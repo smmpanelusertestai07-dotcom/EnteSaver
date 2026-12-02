@@ -522,6 +522,15 @@ func save_settings() -> void:
 	settings_changed.emit()
 
 
+## Writes the settings as they are now, without applying them again or emitting settings_changed
+## (the SETTINGS panel already applied each change): a change survives the app being killed while
+## the panel is still open (SettingsPanel saves a moment after each change and when the app goes
+## to the background).
+func persist_settings() -> void:
+	_sanitize_settings()
+	_save_json(SETTINGS_PATH, settings)
+
+
 ## The profile (level, XP, wins) is signed with a device-bound HMAC; an edited or unsigned file
 ## is rejected and the profile starts fresh (keeping only the player name).
 func _load_profile() -> void:
