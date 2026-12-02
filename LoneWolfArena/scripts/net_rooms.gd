@@ -479,12 +479,25 @@ func quick_pick(ticks := Time.get_ticks_msec(), size := 0, pick := randi()) -> D
 	return fit[absi(pick) % fit.size()] if not fit.is_empty() else {}
 
 
-## The listed card of a room ID ({} when none).
+## The listed card of a room ID ({} when none): for a TYPED ID only (with_code says whether two
+## cards carry it). A row and QUICK JOIN name their room by its host (card_of): anyone can publish a
+## card with the ID of a listed room.
 func by_code(code: String, ticks := Time.get_ticks_msec()) -> Dictionary:
 	for e: Dictionary in list(ticks):
 		if String(e.code) == code:
 			return e
 	return {}
+
+
+## How many listed cards carry the room ID `code`.
+func with_code(code: String, ticks := Time.get_ticks_msec()) -> int:
+	return list(ticks).filter(func(e: Dictionary) -> bool: return String(e.code) == code).size()
+
+
+## The listed card of the host `id` (a row's room; {} when it is gone or its host is blocked).
+func card_of(id: String, ticks := Time.get_ticks_msec()) -> Dictionary:
+	_expire(ticks)
+	return cards.get(id, {}) if id != "" and not Game.is_blocked(id) else {}
 
 
 ## What this phone's public room card says now ({} when it hosts no public room, or its match runs).

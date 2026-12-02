@@ -399,9 +399,10 @@ func _build_room_tab(v: VBoxContainer) -> void:
 			var again := UI.button("TRY ANOTHER PASSWORD", 19, "primary", Vector2(300, 56))
 			again.name = "JoinRetry"
 			var code := String(_room_join_code)
+			var card := cloud.join_card()        # (the same host again: the room picked from the list)
 			again.pressed.connect(func() -> void:
 				Game.cloud_service().leave_join()
-				_ask_room_pin(code, ""))
+				_ask_room_pin(code, "", false, card))
 			row.add_child(again)
 		return
 	# Create (RoomCreate: the ROOM and GAME tabs). A PUBLIC room has no password unless the player
@@ -646,19 +647,20 @@ func _update_rooms_badge() -> void:
 		LobbyDialogs.set_rooms_count(m, n)
 
 
-## Joins a room by its ID (and password, "" for none) and shows how it goes ("room"). A listed
-## room is joined at the host its card names (Cloud.join_room: only that host's signed answers
-## count). A player in a group is asked first (_ask_leave_group): going into a room ends the group
-## they lead, or takes them out of the one they are in.
-func join_public(code: String, pin: String) -> void:
+## Joins a room by its ID (and password, "" for none) and shows how it goes ("room"). card: the
+## listed card of the room the player picked (a row's, QUICK JOIN's): the room is joined at the
+## host THAT card names (Cloud.join_room: only that host's signed answers count), never at another
+## card that carries the same ID (anyone can publish one). No card (a typed ID that is not listed):
+## the host that proves the password. A player in a group is asked first (_ask_leave_group): going
+## into a room ends the group they lead, or takes them out of the one they are in.
+func join_public(code: String, pin: String, card := {}) -> void:
 	Audio.play("ui_click", -4.0)
 	var cloud := Game.cloud_service()
 	if cloud.in_group() and not cloud.in_room() and not _group_ok:
-		_ask_leave_group(join_public.bind(code, pin), "rooms")
+		_ask_leave_group(join_public.bind(code, pin, card), "rooms")
 		return
-	var e := NetRooms.hub().by_code(code)
 	_room_join_code = code
-	cloud.join_room(code, pin, e if int(e.get("sv", 1)) >= NetRooms.SIGNS else {})
+	cloud.join_room(code, pin, card if int(card.get("sv", 1)) >= NetRooms.SIGNS and String(card.get("code", "")) == code else {})
 	open("room")
 
 
@@ -683,23 +685,32 @@ func _ask_leave_group(then: Callable, back_to: String) -> void:
 ## that was there a moment ago): it only says so. typed: the room's ID was typed, no row was aimed at.
 ## A room whose host has a version that does not sign its room's messages (1.10.x) is not joined
 ## from the list: in such a room any player could act as the host.
+## The row is the room of ITS HOST (the card of the row's "id"), never another card that carries
+## the same ID: a made-up card with a listed room's ID would otherwise take the join. A typed ID
+## that two listed cards carry picks neither: the player taps the one they mean.
 func room_tapped(row: Dictionary, typed := false) -> void:
 	var hub := NetRooms.hub()
-	var e := hub.by_code(String(row.get("code", "")))
-	if e.is_empty():
-		note("ROOM %s JUST CLOSED" % String(row.get("code", "")))
+	var code := String(row.get("code", ""))
+	var e := hub.by_code(code) if typed else hub.card_of(String(row.get("id", "")))
+	if e.is_empty() or String(e.get("code", "")) != code:
+		note("ROOM %s JUST CLOSED" % code)
+		return
+	if typed and hub.with_code(code) > 1:
+		note("MORE THAN ONE ROOM SAYS ID %s: TAP THE ONE YOU MEAN IN THE LIST" % code)
 		return
 	if not typed and Time.get_ticks_msec() - hub.moved_ms < TAP_GUARD_MS:
 		note("THE LIST JUST MOVED: TAP THE ROOM AGAIN")
 		return
 	if NetRooms.is_full(e):
 		note("ROOM %s IS FULL" % String(e.code))
+	elif bool(e.get("busy", false)):
+		note("ROOM %s IS PLAYING A MATCH: TRY AGAIN WHEN IT IS BACK" % String(e.code))
 	elif int(e.get("sv", 1)) < NetRooms.SIGNS:
 		note("ROOM %s: ITS HOST MUST UPDATE THE GAME FIRST (AN OLDER VERSION)" % String(e.code))
 	elif bool(e.pw):
-		_ask_room_pin(String(e.code), String(e.name))
+		_ask_room_pin(String(e.code), String(e.name), false, e)
 	else:
-		join_public(String(e.code), "")
+		join_public(String(e.code), "", e)
 
 
 ## The bottom bar's search square (and ENTER in its field): the room of the typed ID. A listed room
@@ -716,20 +727,20 @@ func join_by_id(code: String) -> void:
 		_ask_room_pin(code, "", true)
 
 
-## QUICK JOIN: a room with a free place and no password (of the tab's team size), the one nearest to
-## full first.
+## QUICK JOIN: a room with a free place and no password (of the tab's team size), one by chance
+## among the rooms of the hosts this phone knows best (NetRooms.quick_pick), joined at its host.
 func quick_join() -> void:
 	var e := NetRooms.hub().quick_pick(Time.get_ticks_msec(), rooms_size)
 	if e.is_empty():
 		note("NO OPEN ROOM WITHOUT A PASSWORD RIGHT NOW: CREATE ONE")
 		return
-	join_public(String(e.code), "")
+	join_public(String(e.code), "", e)
 
 
 ## A room's password asked in a popup, then JOIN. maybe: the ID was typed and is not listed (a
 ## private room has a password; one this phone has not heard of yet may have none): JOIN goes with
-## what was typed, empty too.
-func _ask_room_pin(code: String, room_name: String, maybe := false) -> void:
+## what was typed, empty too. card: the listed card of the room picked (its host takes the join).
+func _ask_room_pin(code: String, room_name: String, maybe := false, card := {}) -> void:
 	var v := lobby.dialogs.open_modal("ROOM PASSWORD", 620.0, true)
 	lobby.dialogs.modal.set_meta("on_back", open.bind("rooms"))
 	lobby.dialogs.modal.set_meta("rooms_live", true)     # (the list behind it stays live)
@@ -746,7 +757,7 @@ func _ask_room_pin(code: String, room_name: String, maybe := false) -> void:
 	go.size_flags_horizontal = Control.SIZE_SHRINK_END
 	go.pressed.connect(func() -> void:
 		if pin.text.length() >= 4 or (maybe and pin.text == ""):
-			join_public(code, pin.text))
+			join_public(code, pin.text, card))
 	v.add_child(go)
 
 

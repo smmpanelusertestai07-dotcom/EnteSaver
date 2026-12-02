@@ -2656,6 +2656,14 @@ func joining_code() -> String:
 	return String(_join.get("code", ""))
 
 
+## The host this join is tied to, as join_room takes it ({"id", "pk", "code", "sv"}; {} when none:
+## TRY ANOTHER PASSWORD asks the same host again).
+func join_card() -> Dictionary:
+	if String(_join.get("host", "")) == "":
+		return {}
+	return {"id": String(_join.host), "pk": String(_join.get("pk", "")), "code": String(_join.get("code", "")), "sv": NetRooms.SIGNS}
+
+
 ## Asks to join a custom room with its number and password; join_state tells how it goes.
 ## host: the room's card when it was picked from the list ({"id", "pk"}: NetRooms): only that host's
 ## signed answers count then, so nobody else can answer in its place. Without it (a typed ID) the
@@ -2707,9 +2715,13 @@ func _room_enter(host: String, d: Dictionary) -> void:
 ## A room host's answer to this phone's ask ("rin": let in, with the room group's keys; "rno": a
 ## wrong password, or full). SIGNED (this version's host: its key, the ask's nonce "an", what it
 ## says): from the host this join is tied to it counts at once, from anyone else never; a join tied
-## to no host yet (a typed ID) takes the host of the first signed "rin" for its own. NOT signed (a
-## 1.10.x host), or a "rno" for a join tied to no host: held ANSWER_WAIT_MS (_room_answer_late), so
-## whoever answers faster than the real host cannot turn the join away or into another room.
+## to no host yet (a typed ID) takes for its own the host of the first signed "rin" whose keys
+## open THIS room (they are tagged with the password's key): a signature proves only its signer's
+## key, and anyone who hears the ask in the clear could sign a YES of its own. A signed "rin" that
+## proves no password (no keys, a wrong tag) ties nothing, changes nothing and does not renew the
+## join's patience. NOT signed (a 1.10.x host), or a "rno" for a join tied to no host: held
+## ANSWER_WAIT_MS (_room_answer_late), so whoever answers faster than the real host cannot turn the
+## join away or into another room.
 func _on_room_answer(from: String, d: Dictionary) -> void:
 	var bound := String(_join.get("host", ""))
 	var kind := String(d.t)
@@ -2723,8 +2735,16 @@ func _on_room_answer(from: String, d: Dictionary) -> void:
 				or not verify_signed(String(d.pk), room_answer_text(kind, String(_join.code), my_id, String(d.an), full, sec), String(d.sig)):
 			return
 		if bound == "" and kind == "rin":
-			_join.host = from            # (a typed ID: this host proved itself first)
+			# (a typed ID: tied to this host only once its keys open the room, the password's proof)
+			if sec == "" or join_state != "asking" or in_room():
+				return
+			_join.host = from
 			_join.pk = String(d.pk)
+			_room_enter(from, d)
+			if not in_room():
+				_join.host = ""
+				_join.pk = ""
+				return
 			bound = from
 		if bound != "":
 			_join.erase("pend")
@@ -2761,11 +2781,11 @@ func _room_answer_late(now: int) -> void:
 
 func _room_answer_apply(from: String, d: Dictionary) -> void:
 	var state := "in" if String(d.t) == "rin" else ("full" if typeof(d.get("full")) == TYPE_BOOL and bool(d.full) else "wrong")
-	_join.t = Time.get_ticks_msec()
 	if state == "in" and typeof(d.get("sec")) == TYPE_STRING:
 		_room_enter(from, d)             # a room with slots: its group's keys
 		if not in_room():
-			return                       # (keys that are not this room's: the join goes on asking)
+			return                       # (keys that are not this room's: the join goes on asking, its patience not renewed)
+	_join.t = Time.get_ticks_msec()
 	if state != join_state:
 		join_state = state
 		room_changed.emit()

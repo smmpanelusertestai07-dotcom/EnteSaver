@@ -19,9 +19,13 @@ var t: Node
 ## A LobbyFriends whose page redraw only counts (the create form is built by hand here).
 class DraftFriends extends LobbyFriends:
 	var redraws := 0
+	var opened := ""
 
 	func redraw_room() -> void:
 		redraws += 1
+
+	func open(kind := "online", back := false) -> void:
+		opened = kind + (" (back)" if back else "")
 
 
 static func run(runner: Node) -> void:
@@ -34,6 +38,7 @@ static func run(runner: Node) -> void:
 	me._room_signed()
 	me._room_again()
 	me._room_draft()
+	me._room_tap_host()
 
 
 func _check(ok: bool, what: String) -> void:
@@ -467,6 +472,38 @@ func _room_signed() -> void:
 	_check(guest.join_state == "in" and guest.in_room() and String(guest._grp.host_pk) == host._pk_pem and String(guest._join.host) == host.my_id,
 		"... and the host's signed YES that comes meanwhile wins: the join is tied to that host")
 	guest.leave_join()
+	# Review of 1.11.0: a typed ID's join was tied to the first SIGNED YES before the password's proof, so
+	# anyone who heard the ask could hold every private room's joins with a YES signed by a key of its
+	# own. Now only a YES whose keys open the room (the password's tag) ties it; any other changes nothing.
+	var ph := Cloud.new()
+	ph._use_key(Crypto.new().generate_rsa(2048))
+	var pcode := ph.open_room("4821", {"name": "PRIV"}, "", 2, false)
+	thief.close_room()
+	thief.open_room("", {"name": "PRIV"}, pcode, 2, false)     # (it does not know the password)
+	guest.join_room(pcode, "4821")
+	an = String(guest._join.an)
+	guest._join.t = 1000                                        # (a forged answer must not renew the join's patience)
+	var no_keys := {"t": "rin", "from": thief.my_id, "code": pcode}
+	thief._room_answer(guest.my_id, no_keys, an)
+	var tsec := thief._room_sec(guest._pk_pem)
+	var bad_tag := {"t": "rin", "from": thief.my_id, "code": pcode, "sec": tsec, "rt": thief._room_tag(thief._room_key(pcode, ""), "rin" + tsec, thief.my_id)}
+	thief._room_answer(guest.my_id, bad_tag, an)
+	guest._on_room_answer(thief.my_id, no_keys)
+	guest._on_room_answer(thief.my_id, bad_tag)
+	_check(no_keys.has("sig") and bad_tag.has("sig") and String(guest._join.get("host", "")) == "" and guest.join_state == "asking"
+		and not guest.in_room() and int(guest._join.t) == 1000,
+		"a typed ID: a YES signed by another key without the password's proof ties nothing, lets nobody in, renews no patience")
+	var psec := ph._room_sec(guest._pk_pem)
+	var real := {"t": "rin", "from": ph.my_id, "code": pcode, "sec": psec, "rt": ph._room_tag(ph._room_key(pcode, "4821"), "rin" + psec, ph.my_id)}
+	ph._room_answer(guest.my_id, real, an)
+	guest._on_room_answer(ph.my_id, real)
+	_check(guest.join_state == "in" and guest.in_room() and String(guest._join.host) == ph.my_id and String(guest._grp.host_pk) == ph._pk_pem,
+		"... and the real host's answer, with the password's proof, still lets the player in, tied to that host")
+	guest.leave_join()
+	ph.close_room()
+	ph.free()
+	thief.close_room()
+	thief.open_room("", {"name": "MINE"}, code, 2, true)
 	# a 1.10.x host signs nothing: its answer counts after the wait, its room works as before (nothing is provable there)
 	guest.join_room(code, "")
 	var plain: Dictionary = rin.call(host, "")
@@ -576,6 +613,51 @@ func _room_draft() -> void:
 	(v.find_child("RoomPublic_yes", true, false) as Button).pressed.emit()
 	_check(String(d.pin) == "2468" and not bool(d.pin_auto), "a password the player typed stays when the room type is switched")
 	v.free()
+	lf.lan = null
+	Game.cloud = saved_cloud
+	cl.free()
+
+
+## Review of 1.11.0: a tapped row was joined by its 6-digit ID (the first listed card with that ID),
+## so a made-up card carrying a listed room's ID took the join. A row is joined at ITS host now, QUICK
+## JOIN at the host of the room it picked; a typed ID that two listed cards carry picks neither.
+func _room_tap_host() -> void:
+	var saved_cloud := Game.cloud
+	var cl := Cloud.new()
+	cl._use_key(Crypto.new().generate_rsa(1024))
+	Game.cloud = cl
+	var hub := NetRooms.hub()
+	hub.reset()
+	var now := int(Time.get_unix_time_from_system())
+	var tk := Time.get_ticks_msec()
+	var keys: Array[CryptoKey] = [Crypto.new().generate_rsa(2048), Crypto.new().generate_rsa(2048)]
+	var ids: Array[String] = []
+	for k: CryptoKey in keys:
+		ids.append(k.save_to_string(true).sha256_text().left(32))
+	var f := {"host": "REAL", "name": "REAL ROOM", "size": 1, "filled": 1, "total": 2, "rules": "", "pw": false, "code": "777777"}
+	var copy := f.duplicate()
+	copy.host = "COPY"
+	copy.name = "COPY ROOM"
+	hub.take(ids[0], _room_card(keys[0], copy, now), now, cl.my_id, false, tk)       # (the made-up card came first: by_code finds it)
+	hub.take(ids[1], _room_card(keys[1], f, now), now, cl.my_id, false, tk)
+	_check(hub.with_code("777777") == 2 and String(hub.by_code("777777").id) == ids[0], "two listed cards carry one room ID (%d)" % hub.with_code("777777"))
+	hub.moved_ms = -100000
+	var lf := DraftFriends.new(null)
+	lf.room_tapped(hub.card_of(ids[1]))
+	_check(lf.opened == "room" and cl.join_state == "asking" and String(cl._join.host) == ids[1] and String(cl._join.pk) == keys[1].save_to_string(true),
+		"a tap on the second row is tied to that row's host, its id and key, not the first card with the same ID")
+	cl.leave_join()
+	lf.opened = ""
+	lf.join_by_id("777777")
+	_check(lf.opened == "" and cl.join_state == "" and lf._net_note.contains("TAP THE ONE YOU MEAN"),
+		"a typed ID that two listed cards carry picks neither: the player taps the room in the list (%s)" % lf._net_note)
+	hub.cards.erase(ids[0])
+	lf.quick_join()
+	_check(cl.join_state == "asking" and String(cl._join.host) == ids[1], "QUICK JOIN is tied to the host of the room it picked")
+	cl.leave_join()
+	lf.room_tapped({"id": ids[0], "code": "777777"})
+	_check(lf._net_note.contains("JUST CLOSED") and cl.join_state == "", "a row whose host's card is gone says so, whatever other card carries its ID")
+	hub.reset()
 	lf.lan = null
 	Game.cloud = saved_cloud
 	cl.free()
