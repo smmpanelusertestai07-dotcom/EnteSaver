@@ -695,11 +695,17 @@ func _reach() -> void:
 	me.invited.connect(func(who: String) -> void: shown.append(who))
 	Game.profile.friends = {friend: {"name": "ACE"}}
 	Game.profile.blocked = []
-	for c: Array in [[Game.CHALLENGES_EVERYONE, stranger, made_up.call(stranger), true, "a stranger's"],
-			[Game.CHALLENGES_FRIENDS, stranger, made_up.call(stranger), false, "a stranger's"],
-			[Game.CHALLENGES_FRIENDS, friend, signed, true, "a friend's"],
-			[Game.CHALLENGES_FRIENDS, friend, made_up.call(friend), false, "an unsigned one in a friend's name"],
-			[Game.CHALLENGES_NOBODY, friend, signed, false, "a friend's"]]:
+	# Every challenge must prove its sender, whoever may challenge: an unsigned one is declined at
+	# once also with EVERYONE (nobody challenges under another player's id, and BLOCK holds).
+	for c: Array in [[Game.CHALLENGES_EVERYONE, stranger, made_up.call(stranger), false, "an unsigned stranger's", true],
+			[Game.CHALLENGES_EVERYONE, friend, made_up.call(friend), false, "an unsigned one in a friend's name", true],
+			[Game.CHALLENGES_EVERYONE, friend, signed, true, "a signed stranger's", false],
+			[Game.CHALLENGES_FRIENDS, friend, signed, false, "a signed stranger's", false],
+			[Game.CHALLENGES_FRIENDS, stranger, made_up.call(stranger), false, "a stranger's", true],
+			[Game.CHALLENGES_FRIENDS, friend, signed, true, "a friend's", true],
+			[Game.CHALLENGES_FRIENDS, friend, made_up.call(friend), false, "an unsigned one in a friend's name", true],
+			[Game.CHALLENGES_NOBODY, friend, signed, false, "a friend's", true]]:
+		Game.profile.friends = {friend: {"name": "ACE"}} if c[5] else {}
 		Game.settings.challenges_from = c[0]
 		me._inbox_budget = 8.0
 		me._incoming = {}

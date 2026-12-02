@@ -831,7 +831,10 @@ func _send_connect() -> void:
 	var login: Array = BROKER_LOGINS.get(String(_brokers[_broker_i]) if not _brokers.is_empty() else "", [])
 	# level 4, keep-alive 60 s; the flags: clean session plus the relay's login (connect_flags)
 	body.append_array(PackedByteArray([4, connect_flags(login), 0, 60]))
-	body.append_array(_str("lw" + my_id.left(20)))           # MQTT allows 23-character client ids
+	# A client id of its own for every connection: a relay closes a connection when another one
+	# comes with the same client id, so an id anyone could work out (the player id is public)
+	# would let anyone throw this player off. MQTT allows 23 characters.
+	body.append_array(_str("lw" + _crypto.generate_random_bytes(10).hex_encode()))
 	if login.size() == 2 and String(login[0]) != "":
 		body.append_array(_str(String(login[0])))
 		if String(login[1]) != "":
@@ -1431,15 +1434,17 @@ func cancel_invite(tell := true) -> void:
 
 ## DUEL CHALLENGES FROM (setting challenges_from): may this challenge (`d`, from `from`) be shown?
 ## Everyone, friends only or nobody; the rest are declined at once (the challenger reads
-## DECLINED), so a player who wants quiet is never interrupted. FRIENDS ONLY takes a friend's
-## challenge only when it proves its sender (invite_proven), so nobody gets through by writing a
-## friend's id. A challenge from the custom room this phone asked to join is not one of these: it
+## DECLINED), so a player who wants quiet is never interrupted. Every challenge must prove its
+## sender (invite_proven: every build signs its challenges), so nobody challenges under another
+## player's id or name, a friend's or anyone's, and BLOCK holds. A challenge from the custom room this phone asked to join is not one of these: it
 ## starts the match it asked for.
 func challenge_allowed(from: String, d: Dictionary) -> bool:
+	if not invite_proven(d, from):
+		return false        # whoever may challenge: only a challenge that proves its sender
 	var who_may := int(Game.settings.get("challenges_from", Game.CHALLENGES_EVERYONE))
 	if who_may == Game.CHALLENGES_EVERYONE:
 		return true
-	return who_may == Game.CHALLENGES_FRIENDS and Game.is_friend(from) and invite_proven(d, from)
+	return who_may == Game.CHALLENGES_FRIENDS and Game.is_friend(from)
 
 
 ## What a challenge signs: who sends it, to whom, and the wrapped room keys.
