@@ -210,7 +210,8 @@ func take_damage(amount: float, zone: String, attacker: Fighter, from_pos: Vecto
 	return dmg
 
 
-## Its shot as the other phone fired it: muzzle flash, sound and one tracer (no damage here).
+## Its shot as the other phone fired it: muzzle flash, sound, one tracer, the bullet's impact and its
+## whiz past this phone's player (no damage here).
 func remote_shot(origin: Vector3, dir: Vector3) -> void:
 	if not alive or dir.length() < 0.5:
 		return
@@ -223,8 +224,18 @@ func remote_shot(origin: Vector3, dir: Vector3) -> void:
 	var res := trace(origin, dir, float(d.range) * 1.6)
 	var end_pos: Vector3 = res.position if not res.is_empty() else origin + dir * float(d.range) * 1.6
 	Effects.tracer(self, muzzle, end_pos)
-	if not res.is_empty() and not (res.collider is Area3D):
-		Effects.impact(self, end_pos, res.get("normal", Vector3.UP))
+	var hit_fighter: Fighter = null
+	if not res.is_empty():
+		var col: Object = res.collider
+		if col is Area3D:
+			if (col as Area3D).has_meta("fighter"):
+				hit_fighter = (col as Area3D).get_meta("fighter")
+		else:
+			Effects.impact(self, end_pos, res.get("normal", Vector3.UP))
+			Effects.impact_sound(self, end_pos, col)
+	# (as a bot's shots: the ones that pass this phone's player close by whiz)
+	if arena != null and arena.get("player") is Fighter:
+		_near_miss(arena.get("player") as Fighter, origin, dir, {"target": hit_fighter})
 	Effects.muzzle_flash(self, muzzle, aim_forward(), int(d.pellets) > 1)
 	Audio.play_at(String(d.sound), muzzle, 2.0, float(d.get("pitch", 1.0)) * rng.randf_range(0.95, 1.05), 120.0)
 	if arena and arena.has_method("on_gunshot"):

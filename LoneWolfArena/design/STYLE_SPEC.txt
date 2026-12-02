@@ -264,9 +264,19 @@ reference:
   2 px yellow outline. CONTROLS: SHOOTING (aim precision ASSISTED / MANUAL IN SCOPE / FULL
   MANUAL, left fire button OFF / ALWAYS / WHEN AIMING, hold fire to scope), QUICK BUTTONS (weapon
   switch, reload, the reload ring, free look (off)), MOVEMENT (joystick DYNAMIC (default) /
-  FIXED, run mode TAP / DRAG / MIXED). SENSITIVITY on the reference's 0-100 scale (our 1-200
-  mapped so our defaults read General 65, Red Dot 85, 2x 65, Sniper 75, Free Look 65) with the
-  DEFAULT / HIGH presets. VIBRATION: ENEMIES NEARBY (footsteps on), YOU (taking damage off,
+  FIXED, run mode TAP / DRAG / MIXED). SENSITIVITY on the reference's 0-200 scale with its
+  defaults (General 65, Red Dot 85, 2x 65, Sniper 75, Free Look 65) and the DEFAULT / HIGH
+  presets. Look response (Player.LOOK, measured on the reference with the same strokes on both
+  games; the aim check proves it): the view turns with the finger's place from where it went
+  down, not with its speed, and bringing the finger back turns the view back. The first 8 % of
+  the screen height turns the view at about a quarter of the rate (fine aim; a thumb settling
+  on FIRE does not shake the view), then the full rate up to a third of the screen, then faster
+  and faster (1.8 times at half the screen, 2.3 times from three quarters): at General 65 a
+  stroke of 30 / 60 / 100 / 200 / 300 / 450 / 600 px of a 720 high screen turns 2 / 4 / 14 / 39 /
+  66 / 131 / 216 degrees (the reference: 2 / 4 / 13 / 36 / 63 / 131 / 218). A sensitivity of 0
+  still turns; 200 turns twice as fast as 0. Pitch turns at 0.72 of the yaw's rate. Through a
+  sight the rate follows the zoom. The drag regions on a target's column (the drag shot) keep
+  their own shares of the screen. VIBRATION: ENEMIES NEARBY (footsteps on), YOU (taking damage off,
   shooting off).
   DISPLAY: graphics AUTO / LOW .. EXTREME (AUTO's pick marked, a heat warning before EXTREME) with
   an indented row of picture tiles of our arena at each level (144x81, the level in use framed
@@ -336,8 +346,26 @@ ROUND 8 - OUT OF THE MATCH (checklist)
       tooltip with a thin yellow border.
 - [ ] Popups blur the lobby behind them (about half brightness); plain dark shade at LOW graphics.
 - [ ] The quit question is a normal popup (light header, X, CANCEL / QUIT), not a band.
-- [ ] CUSTOM ROOM list rows: map picture, room name, ID and host, rules, LONE WOLF + team size, n / max,
-      a password mark, the yellow join disc; under it the ID field, QUICK JOIN and the yellow CREATE.
+- [ ] CUSTOM ROOM list (round 9): team-size tabs down the left with the live number of rooms; rows 88 px:
+      the map picture (176 px, its name on a dark strip), then an amber plate brightening to the right
+      (#5C3B0A to #C2820D) under three slanted light bands, a 4 px hazard edge along its foot and a cut
+      bottom-right corner; white caps: room name 21 px over "ID:<code>" and HOST, LONE WOLF over the
+      rules, the team size 21 px over a people mark and n / max, a white padlock for a password, a thin
+      divider and the white join mark (a flag with a plus); a full room dimmed, FULL, last; a room whose
+      host plays an older version dimmed, UPDATE (13 px) in place of the join mark. Rooms keep the order
+      they came in (a new one goes under the open ones; no row jumps under a finger). A yellow 15 px line
+      under the rows when rooms are hidden because their time and the phone's do not agree. Bottom bar,
+      56 px: square REFRESH, the ID field, square PASTE, the white SEARCH square, then light QUICK JOIN
+      and yellow CREATE at the right. No room: the grey hatched block, one line and a big yellow
+      CREATE ROOM. SELECT MODE's CUSTOM ROOM button: a small yellow "<n> OPEN" tag on its top right corner.
+- [ ] CREATE ROOM page (round 9): ROOM / GAME as the page's side tabs, the title top right, rows of a
+      170 px caps label and its control (520 px dark fields, small notched radio tags, grey "?" squares),
+      ROOM TYPE first with its one-line consequence in yellow, the selected map tile yellow-framed,
+      yellow CREATE ROOM centred in the bottom bar.
+- [ ] Inside a room (round 9): the room's name left, "ID <code>" in yellow with a light COPY, the host's
+      password and a PUBLIC / PRIVATE tag right; the rules tags; BLUE / ORANGE places; bottom bar: light
+      CLOSE ROOM / LEAVE, dark INVITE and ROOM CHAT, the mic | speaker pill, yellow START at the right
+      (a player: "THE HOST STARTS THE MATCH").
 - [ ] WARDROBE: OUTFIT / LOBBY POSE / VICTORY POSE tabs on the left; a tap shows the item at once with a
       name tag by the character; EQUIP yellow, EQUIPPED grey and inert.
 - [ ] Match loading: a teaching card (yellow-bar title, grey line, a diagram with dashed yellow

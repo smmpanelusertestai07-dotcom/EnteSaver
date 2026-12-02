@@ -1,19 +1,26 @@
 class_name RoomCreate
 extends RefCounted
-## The CUSTOM ROOM create page (FRIENDS > CUSTOM ROOM, LobbyFriends._build_room_tab), laid out as
-## the reference's: small left tabs ROOM and GAME beside the options, CREATE ROOM under them.
-## ROOM: room name, password, the mode (LONE WOLF), TEAM MODE SOLO (1 VS 1) / DUO (2 VS 2) / SQUAD
-## (4 VS 4) and the players it holds. GAME: presets CLASSIC (today's rules) / CUSTOM and every rule
-## RoomRules plays: ROUNDS, HP, MOVEMENT SPEED, JUMP HEIGHT as dark dropdown fields (a tap steps to
-## the next choice), the GUN rule, and YES / NO rows with small notched radio tags and a "?" help.
-## The draft lives in LobbyFriends (`room_draft`), so a tap that redraws the tab keeps it.
-## Node names: RoomPage_<room|game>, RoomName, RoomPin, RoomMode_<1|2|4>, RoomPlayers,
-## RoomPreset_<classic|custom>, Rule_<rounds|hp|speed|jump|gun_id> (fields), Rule_gun_<pick|fixed|random>,
-## Rule_<key>_<yes|no> (ammo, throw, walls, frags, zone, aim), RoomHelp_<key>, RoomCreate.
+## The CUSTOM ROOM create page (CUSTOM ROOM > CREATE, LobbyFriends "room" with no room open), laid
+## out as the reference's: the page's side tabs ROOM and GAME (build_tabs), the options in rows
+## (build), CREATE ROOM under them in the page's bottom bar (build_foot).
+## ROOM: ROOM TYPE PUBLIC (listed for every player online, the default) / PRIVATE with the plain
+## line that says what that shows, room name, password, the mode (LONE WOLF), the map, TEAM MODE
+## SOLO (1 VS 1) / DUO (2 VS 2) / SQUAD (4 VS 4) and the players it holds. GAME: presets CLASSIC
+## (today's rules) / CUSTOM and every rule RoomRules plays: ROUNDS, HP, MOVEMENT SPEED, JUMP HEIGHT
+## as dark dropdown fields (a tap steps to the next choice), the GUN rule, and YES / NO rows with
+## small notched radio tags and a "?" help.
+## The draft lives in LobbyFriends (`room_draft`), so a tap that redraws the page keeps it.
+## Node names: RoomPage_<room|game>, RoomPublic_<yes|no>, RoomTypeLine, RoomName, RoomPin,
+## RoomGameMode, RoomMap, RoomMode_<1|2|4>, RoomPlayers, RoomPreset_<classic|custom>,
+## Rule_<rounds|hp|speed|jump|gun_id> (fields), Rule_gun_<pick|fixed|random>, Rule_<key>_<yes|no>
+## (ammo, throw, walls, frags, zone, aim), RoomHelp_<key>, RoomCreate.
 
 const LABEL_W := 170.0
 const FIELD_W := 190.0
+const WIDE_W := 520.0              # the ROOM page's fields (name, password, mode, players)
 const ROW_H := 48.0
+const PUBLIC_LINE := "LISTED FOR EVERY PLAYER ONLINE: THEY SEE THE ROOM'S NAME AND YOUR NAME"
+const PRIVATE_LINE := "NOT LISTED: ONLY PLAYERS WHO HAVE ITS ID AND PASSWORD JOIN"
 const YES_NO := [["ammo", "UNLIMITED AMMO", "Reserve ammo never runs out."],
 	["throw", "WALLS AND FRAGS", "NO: nobody has shield walls or frags in this room."],
 	["walls", "UNLIMITED WALLS", "Shield walls come back as they are used (up to 30 a round)."],
@@ -22,40 +29,75 @@ const YES_NO := [["ammo", "UNLIMITED AMMO", "Reserve ammo never runs out."],
 	["aim", "AIM ASSIST", "NO: manual aim for everyone, whatever their own setting says."]]
 
 
-## The page: `lf` holds the draft (room_draft: {page, name, pin, pin_auto, size, rules, public}) and redraws on a change.
-static func build(lf: LobbyFriends) -> Control:
+## The page's side tabs: ROOM and GAME (RoomPage_<room|game>).
+static func build_tabs(lf: LobbyFriends, tabs: VBoxContainer) -> void:
 	var d: Dictionary = lf.room_draft
-	var page := HBoxContainer.new()
-	page.name = "RoomCreatePage"
-	page.add_theme_constant_override("separation", 16)
-	var tabs := VBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
-	page.add_child(tabs)
 	for t: Array in [["room", "ROOM"], ["game", "GAME"]]:
 		var key := String(t[0])
-		var b := UI.side_tab(String(t[1]), String(d.page) == key, 18, Vector2(140, 56))
+		var b := UI.side_tab(String(t[1]), String(d.page) == key, 19, Vector2(0, 64))
 		b.name = "RoomPage_" + key
 		b.pressed.connect(func() -> void:
-			d.page = key
-			lf.redraw_room())
+			if String(d.page) != key:
+				d.page = key
+				lf.redraw_room())
 		tabs.add_child(b)
+
+
+## The options of the open tab: `lf` holds the draft (room_draft: {page, name, pin, pin_auto, size,
+## rules, public}) and redraws on a change.
+static func build(lf: LobbyFriends) -> Control:
+	var d: Dictionary = lf.room_draft
 	var body := VBoxContainer.new()
+	body.name = "RoomCreatePage"
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 8)
-	page.add_child(body)
 	if String(d.page) == "game":
 		_game(lf, body, d)
 	else:
 		_room(lf, body, d)
-	var make := UI.button("CREATE ROOM", 20, "primary", Vector2(230, 56))
+	return body
+
+
+## The page's bottom bar: CREATE ROOM (RoomCreate), yellow, centred.
+static func build_foot(lf: LobbyFriends, v: VBoxContainer) -> void:
+	var bar := HBoxContainer.new()
+	bar.name = "RoomCreateBar"
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	var make := UI.button("CREATE ROOM", 22, "primary", Vector2(300, 60))
 	make.name = "RoomCreate"
-	make.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	make.pressed.connect(lf.create_room)
-	body.add_child(make)
-	return page
+	bar.add_child(make)
+	v.add_child(bar)
 
 
 static func _room(lf: LobbyFriends, body: VBoxContainer, d: Dictionary) -> void:
+	# ROOM TYPE (PUBLIC by default): listed for every player online, or joined by its ID only
+	var public := bool(d.get("public", true))
+	var pub := HBoxContainer.new()
+	pub.add_theme_constant_override("separation", 26)
+	for o: Array in [[true, "PUBLIC"], [false, "PRIVATE"]]:
+		var on := bool(o[0])
+		var r := radio(String(o[1]), public == on)
+		r.name = "RoomPublic_%s" % ("yes" if on else "no")
+		r.pressed.connect(func() -> void:
+			d.public = on
+			if on and bool(d.get("pin_auto", false)):
+				d.pin = ""                       # a public room has no password unless the player types one
+				d.pin_auto = false
+			lf.redraw_room())
+		pub.add_child(r)
+	body.add_child(_row("ROOM TYPE", pub, help(lf, "public", "ROOM TYPE",
+		"PUBLIC: every player online sees the room's name, your name and its ID in CUSTOM ROOM while it is open (a password stays yours; with one, they need it to join). PRIVATE: it is not listed; only players you give the ID and password join.")))
+	var line := UI.label(PUBLIC_LINE if public else PRIVATE_LINE, 14, UI.ACCENT if public else UI.TEXT_DIM, "semi")
+	line.name = "RoomTypeLine"
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var line_row := HBoxContainer.new()
+	line_row.add_theme_constant_override("separation", 12)
+	line_row.add_child(UI.spacer(0.0))
+	(line_row.get_child(0) as Control).custom_minimum_size = Vector2(LABEL_W, 0)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line_row.add_child(line)
+	body.add_child(line_row)
 	var nm := LineEdit.new()
 	nm.name = "RoomName"
 	nm.max_length = RoomRules.NAME_MAX
@@ -67,7 +109,7 @@ static func _room(lf: LobbyFriends, body: VBoxContainer, d: Dictionary) -> void:
 	var pin := LineEdit.new()
 	pin.name = "RoomPin"
 	pin.max_length = 6
-	pin.placeholder_text = "4-6 DIGITS"
+	pin.placeholder_text = "OPTIONAL" if public else "4-6 DIGITS"
 	pin.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 	pin.text = String(d.pin)
 	_style_edit(pin)
@@ -82,30 +124,13 @@ static func _room(lf: LobbyFriends, body: VBoxContainer, d: Dictionary) -> void:
 		d.pin = only
 		d.pin_auto = false)                 # (a password the player typed is kept)
 	body.add_child(_row("PASSWORD", pin))
-	# PUBLIC (default NO: private as before): the room is listed for every player online
-	var pub := HBoxContainer.new()
-	pub.add_theme_constant_override("separation", 18)
-	for o: Array in [[false, "NO (PRIVATE)"], [true, "YES (LISTED)"]]:
-		var on := bool(o[0])
-		var r := radio(String(o[1]), bool(d.get("public", false)) == on)
-		r.name = "RoomPublic_%s" % ("yes" if on else "no")
-		r.pressed.connect(func() -> void:
-			d.public = on
-			if on and bool(d.get("pin_auto", false)):
-				d.pin = ""                       # a public room has no password unless the player types one
-				d.pin_auto = false
-			lf.redraw_room())
-		pub.add_child(r)
-	body.add_child(_row("PUBLIC", pub, help(lf, "public", "PUBLIC",
-		"YES: every player online sees the room's name, your name and its ID in CUSTOM ROOM while it is open (a password stays yours; with one, they need it to join). NO: only players you give the ID join.")))
-	if bool(d.get("public", false)):
-		pin.placeholder_text = "OPTIONAL"
 	var mode := field("LONE WOLF", false)
 	mode.name = "RoomGameMode"
-	body.add_child(_row("MODE", mode, help(lf, "mode", "MODE", "Custom rooms play LONE WOLF on CARGO CAGE: rounds of one life each, the gun picked as the room's rules say.")))
+	mode.custom_minimum_size.x = WIDE_W
+	body.add_child(_row("GAME MODE", mode, help(lf, "mode", "GAME MODE", "Custom rooms play LONE WOLF on CARGO CAGE: rounds of one life each, the gun picked as the room's rules say.")))
 	body.add_child(_row("MAP", _map_tile()))
 	var radios := HBoxContainer.new()
-	radios.add_theme_constant_override("separation", 18)
+	radios.add_theme_constant_override("separation", 26)
 	for m: Array in [[1, "SOLO (1 VS 1)"], [2, "DUO (2 VS 2)"], [4, "SQUAD (4 VS 4)"]]:
 		var n := int(m[0])
 		var r := radio(String(m[1]), int(d.size) == n)
@@ -120,6 +145,7 @@ static func _room(lf: LobbyFriends, body: VBoxContainer, d: Dictionary) -> void:
 	body.add_child(_row("TEAM MODE", radios))
 	var players := field("%d" % (2 * int(d.size)), false)
 	players.name = "RoomPlayers"
+	players.custom_minimum_size.x = WIDE_W
 	body.add_child(_row("PLAYERS", players))
 
 
@@ -230,7 +256,7 @@ static func _row(text: String, c: Control, extra: Control = null) -> HBoxContain
 
 
 static func _style_edit(le: LineEdit) -> void:
-	le.custom_minimum_size = Vector2(380, 46)
+	le.custom_minimum_size = Vector2(WIDE_W, 46)
 	le.add_theme_font_override("font", UI.font("bold"))
 	le.add_theme_font_size_override("font_size", 18)
 	var st := UI.box(Color(0, 0, 0, 0.5), 0, 0, Color.TRANSPARENT, 12.0)

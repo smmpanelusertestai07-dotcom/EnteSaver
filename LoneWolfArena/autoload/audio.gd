@@ -98,6 +98,11 @@ func play_at(sound_name: String, pos: Vector3, volume_db := 0.0, pitch := 1.0, m
 	return p
 
 
+var _music_db := -3.0        # the music's volume without a duck
+var _ducked_db := 0.0
+var _music_tw: Tween         # the one tween on the music's volume (the fade-in, or a duck)
+
+
 func play_music(sound_name: String, volume_db := -3.0) -> void:
 	var s := stream(sound_name)
 	if s == null:
@@ -106,27 +111,31 @@ func play_music(sound_name: String, volume_db := -3.0) -> void:
 	if _music.stream == s and _music.playing:
 		return
 	_music.stream = s
+	_music_db = volume_db
 	_music.volume_db = -40.0
 	_music.play()
-	var tw := create_tween()
-	tw.tween_property(_music, "volume_db", volume_db, 1.2)
+	_music_to(volume_db + _ducked_db, 1.2)
 
 
 func stop_music() -> void:
 	_music.stop()
 
 
-var _ducked_db := 0.0
-
-
-## The music lowered by `db` (negative; 0 brings it back): the lobby's search ducks it 6 dB. Relative
-## to where the music is, so a duck and its undo cancel out.
+## The music lowered by `db` (negative; 0 brings it back): the lobby's search ducks it 6 dB. Always
+## from the music's own volume, whatever fade was running: a duck during the fade-in, or two ducks
+## in a row, end where they should.
 func duck_music(db: float) -> void:
-	var by := db - _ducked_db
-	_ducked_db = db
-	if absf(by) < 0.01:
+	if absf(db - _ducked_db) < 0.01:
 		return
-	create_tween().tween_property(_music, "volume_db", _music.volume_db + by, 0.4)
+	_ducked_db = db
+	_music_to(_music_db + db, 0.4)
+
+
+func _music_to(db: float, seconds: float) -> void:
+	if _music_tw != null and _music_tw.is_valid():
+		_music_tw.kill()
+	_music_tw = create_tween()
+	_music_tw.tween_property(_music, "volume_db", db, seconds)
 
 
 func play_ambience(sound_name: String, volume_db := -10.0) -> void:

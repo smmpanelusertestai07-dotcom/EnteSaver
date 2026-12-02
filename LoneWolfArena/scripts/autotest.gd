@@ -732,5 +732,46 @@ func _run_aim() -> void:
 	_log("AIM red beside the body: %s (want a body hit)" % beside)
 	if not beside.ends_with("body hit"):
 		fails += 1
+	# 6. the look response in free air (Player.LOOK): one stroke of each length from where the
+	# finger goes down, in pixels of a 720 high screen, at the default General sensitivity. The
+	# reference turned 2.0, 3.9, 13.4, 36, 63, 131 and 218 degrees for these strokes whatever
+	# their speed: a slow first stretch, the full rate, then faster and faster. Bringing the finger
+	# back to where it went down turns the view back.
+	p.assist_on = false
+	var sens_was := int(Game.settings.sens_general)
+	Game.settings.sens_general = int(Game.DEFAULT_SETTINGS.sens_general)
+	var look := PackedStringArray()
+	var look_ok := true
+	for want: Array in [[30.0, 2.0], [60.0, 3.9], [100.0, 13.9], [200.0, 38.9], [300.0, 66.0], [450.0, 131.4], [600.0, 216.1]]:
+		var yaw0 := p.aim_yaw
+		var turned := 0.0
+		var last_yaw := yaw0
+		p.look_begin()
+		var left := float(want[0]) * vh / 720.0
+		while left > 0.0:                                # a finger's worth of small moves
+			var step := minf(left, 7.0 * vh / 720.0)
+			p.add_look(Vector2(step, 0.0))
+			left -= step
+			turned += absf(rad_to_deg(wrapf(p.aim_yaw - last_yaw, -PI, PI)))
+			last_yaw = p.aim_yaw
+		look.append("%d px=%.1f" % [int(want[0]), turned])
+		if absf(turned - float(want[1])) > maxf(0.3, float(want[1]) * 0.03):
+			look_ok = false
+	var yaw1 := p.aim_yaw
+	p.look_begin()
+	p.add_look(Vector2(100.0 * vh / 720.0, 0.0))         # one big move out, small ones back
+	for i in 20:
+		p.add_look(Vector2(-5.0 * vh / 720.0, 0.0))
+	var back := rad_to_deg(wrapf(p.aim_yaw - yaw1, -PI, PI))
+	var pitch0 := p.aim_pitch
+	p.look_begin(false, true)
+	p.add_look(Vector2(0.0, -100.0 * vh / 720.0))
+	var up := rad_to_deg(p.aim_pitch - pitch0)
+	Game.settings.sens_general = sens_was
+	p.assist_on = true
+	_log("AIM look response: %s deg; out and back 100 px ends %.2f deg off; 100 px up at the full rate = %.1f deg (want 2.0, 3.9, 13.9, 38.9, 66.0, 131.4, 216.1 within 3%%; 0; about 18)"
+		% [", ".join(look), absf(back), up])
+	if not look_ok or absf(back) > 0.05 or absf(up - 18.0) > 1.0:
+		fails += 1
 	_log("AIM RESULT fails=%d" % fails)
 	get_tree().quit(1 if fails > 0 else 0)

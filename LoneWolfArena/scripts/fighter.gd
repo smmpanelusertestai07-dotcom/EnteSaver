@@ -766,13 +766,22 @@ func _after_shot(w: WeaponState, tally: Dictionary) -> void:
 func _near_miss(me: Fighter, from: Vector3, dir: Vector3, tally: Dictionary) -> void:
 	if not me.alive or not me.is_inside_tree() or tally.get("target") == me:
 		return
-	var head := me.head_position()
+	var at: Variant = whiz_point(me.head_position(), from, dir)
+	if at != null:
+		Audio.play_at("bullet_whiz", at as Vector3, -6.0, rng.randf_range(0.92, 1.1), 30.0)
+
+
+## Where a shot from `from` along `dir` (unit) passes a head close enough to be heard (0.25 to 1.5 m
+## beside it, at least 2 m down the barrel), or null.
+static func whiz_point(head: Vector3, from: Vector3, dir: Vector3) -> Variant:
 	var along := (head - from).dot(dir)
 	if along < 2.0:
-		return
+		return null
 	var closest := from + dir * along
-	if closest.distance_to(head) <= 1.5 and closest.distance_to(head) > 0.25:
-		Audio.play_at("bullet_whiz", closest, -6.0, rng.randf_range(0.92, 1.1), 30.0)
+	var d := closest.distance_to(head)
+	if d <= 1.5 and d > 0.25:
+		return closest
+	return null
 
 
 func _melee(w: WeaponState, base_dir: Vector3) -> bool:

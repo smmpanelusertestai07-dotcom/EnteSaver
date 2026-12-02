@@ -17,9 +17,8 @@ extends Control
 ##    selects it). CONTROLS: SHOOTING (aim precision, left fire button OFF / ALWAYS / WHEN AIMING,
 ##    hold fire to scope), QUICK BUTTONS (weapon switch, reload, the reload ring, free look button),
 ##    MOVEMENT (joystick DYNAMIC / FIXED, run mode). SENSITIVITY: General, Red Dot, 2x Scope,
-##    Sniper Scope and Free Look on the reference's 0-100 scale (sens_shown / sens_value map it to
-##    our stored 1-200 values; the reference's defaults show for ours) with the DEFAULT / HIGH
-##    presets.
+##    Sniper Scope and Free Look on the reference's 0-200 scale (the stored values, with its
+##    defaults; Player.LOOK says what a number turns) with the DEFAULT / HIGH presets.
 ##  - VIBRATION: enemy footsteps, taking damage, shooting (Game.vibrate).
 ##  - DISPLAY: graphics AUTO / LOW .. EXTREME (AUTO marks the level it picked for this phone and
 ##    picks again after a frame-rate change; EXTREME asks first, it can heat the phone) with picture
@@ -71,7 +70,7 @@ const SCENE_KEYS := ["visual_effects", "enemy_outline"]
 ## the pick, MIC and SPEAKER under the character and in a match: VoiceButtons, the status on the
 ## lobby's social panel: LobbySocial, FILL EMPTY PLACES on the mode card's TEAM panel: LobbyDialogs)
 ## or the game's own bookkeeping.
-const NOT_SHOWN := ["settings_version", "mode", "difficulty", "last_pick", "graphics_auto_done", "team_size", "team_status",
+const NOT_SHOWN := ["settings_version", "mode", "difficulty", "practice", "last_pick", "graphics_auto_done", "team_size", "team_status",
 	"team_fill", "mic_mode", "speaker_mode"]
 ## INFORMATION's pictures (tests/shots_settings_pics.gd makes them; hud.png until then).
 const INFO_PIC := {"hit_ring": "info_hit.png", "damage_numbers": "info_hit.png", "enemy_outline": "info_outline.png",
@@ -134,15 +133,12 @@ const SENS_ROWS := [
 	["Sniper Scope", "sens_sniper", "Turning while looking through the sniper scope"],
 	["Free Look", "sens_freelook", "Turning the camera with the eye button"],
 ]
-## The sensitivity scale the rows show (0-100, the reference's) and where our default sits on it:
-## sens_shown / sens_value map it to the stored 1-200 (our default shows as this number).
-const SENS_SHOWN := {"sens_general": 65, "sens_reddot": 85, "sens_2x": 65, "sens_sniper": 75, "sens_freelook": 65}
-## DEFAULT is the defaults; HIGH our quicker set, in the usual order (Red Dot >= General > 2x >
-## Sniper).
+## The rows show the stored numbers: the reference's scale, 0-200. DEFAULT is the defaults (the
+## reference's); HIGH our quicker set, in the usual order (Red Dot >= General > 2x > Sniper).
 const PRESET_NAMES := ["DEFAULT", "HIGH"]
 const SENS_PRESETS := {
-	"DEFAULT": {"sens_general": 100, "sens_reddot": 100, "sens_2x": 100, "sens_sniper": 71, "sens_freelook": 100},
-	"HIGH": {"sens_general": 165, "sens_reddot": 170, "sens_2x": 150, "sens_sniper": 125, "sens_freelook": 140},
+	"DEFAULT": {"sens_general": 65, "sens_reddot": 85, "sens_2x": 65, "sens_sniper": 75, "sens_freelook": 65},
+	"HIGH": {"sens_general": 140, "sens_reddot": 150, "sens_2x": 130, "sens_sniper": 110, "sens_freelook": 120},
 }
 const MENU_W := 210.0
 const PIC_DIR := "res://assets/ui/settings/"
@@ -1053,7 +1049,7 @@ func _build_sensitivity() -> void:
 		if r[1] == "sens_2x":
 			note += " (%s)" % ", ".join(guns_with_sight("2x"))
 		_sens_row(String(r[0]), String(r[1]), note)
-	_hint.text = "0-100. Higher turns faster for the same swipe."
+	_hint.text = "0-200. Higher turns faster for the same swipe."
 
 
 ## The pickable guns' names that aim through `sight` (Player.sight_of).
@@ -1065,36 +1061,9 @@ static func guns_with_sight(sight: String) -> PackedStringArray:
 	return out
 
 
-## A stored sensitivity (1-200, ours) as the row shows it (0-100): our default shows as
-## SENS_SHOWN, the ends as 0 and 100, straight lines between.
-static func sens_shown(key: String, stored: int) -> int:
-	var lim: Array = Game.SETTING_RANGES[key]
-	var lo := float(lim[0])
-	var hi := float(lim[1])
-	var s0 := float(Game.DEFAULT_SETTINGS[key])
-	var d := float(SENS_SHOWN[key])
-	var s := clampf(float(stored), lo, hi)
-	if s <= s0:
-		return roundi(d * (s - lo) / (s0 - lo))
-	return roundi(d + (100.0 - d) * (s - s0) / (hi - s0))
-
-
-## The stored value (1-200) of a sensitivity the row shows as `shown` (0-100): sens_shown's inverse.
-static func sens_value(key: String, shown: int) -> int:
-	var lim: Array = Game.SETTING_RANGES[key]
-	var lo := float(lim[0])
-	var hi := float(lim[1])
-	var s0 := float(Game.DEFAULT_SETTINGS[key])
-	var d := float(SENS_SHOWN[key])
-	var x := clampf(float(shown), 0.0, 100.0)
-	if x <= d:
-		return roundi(lo + (s0 - lo) * x / d)
-	return roundi(s0 + (hi - s0) * (x - d) / (100.0 - d))
-
-
 func _sens_row(title: String, key: String, note: String) -> void:
-	var st := UI.stepper(sens_shown(key, int(Game.settings[key])), 0, 100, func(v: float) -> void:
-		_apply(key, sens_stored(key, int(v)))
+	var st := UI.stepper(int(Game.settings[key]), 0, 200, func(v: float) -> void:
+		_apply(key, int(v))
 		_refresh_preset())
 	st.name = "Sens_" + key
 	(st.get_meta("slider") as Control).custom_minimum_size.x = 150.0
@@ -1113,24 +1082,13 @@ func _sens_row(title: String, key: String, note: String) -> void:
 		return {"pic": pic, "spot": spot, "callout": callout, "value": "", "text": note})
 
 
-## What a sensitivity row stores for the number `shown` it was set to: a preset's own value where
-## that preset reads `shown` (so stepping back to a preset's number is that preset exactly, though
-## the 0-100 steps do not land on every stored value), else sens_value.
-static func sens_stored(key: String, shown: int) -> int:
-	for n: String in PRESET_NAMES:
-		var p: Dictionary = SENS_PRESETS[n]
-		if p.has(key) and sens_shown(key, int(p[key])) == shown:
-			return int(p[key])
-	return sens_value(key, shown)
-
-
-## The preset the sensitivities match as the rows show them (0-100), or -1.
+## The preset the sensitivities match, or -1.
 func _preset_index() -> int:
 	for i in PRESET_NAMES.size():
 		var p: Dictionary = SENS_PRESETS[PRESET_NAMES[i]]
 		var same := true
 		for k: String in p:
-			if sens_shown(k, int(Game.settings[k])) != sens_shown(k, int(p[k])):
+			if int(Game.settings[k]) != int(p[k]):
 				same = false
 		if same:
 			return i
@@ -1142,7 +1100,7 @@ func _apply_preset(i: int) -> void:
 	for k: String in p:
 		_apply(k, int(p[k]))
 		if _sens_rows.has(k):
-			var shown := sens_shown(k, int(p[k]))
+			var shown := int(p[k])
 			var s: HSlider = (_sens_rows[k] as Control).get_meta("slider")
 			s.set_value_no_signal(float(shown))
 			var v := (_sens_rows[k] as HBoxContainer).get_child(0) as Label

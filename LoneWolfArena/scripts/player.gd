@@ -68,6 +68,19 @@ const DRAG_SHOT_WINDOW := 0.15   # s the first shot may wait for a drag that sta
 const DRAG_SHOT_START := 0.04    # no drag by then (or the drag paused): it fires
 const DRAG_SHOT_SETTLE := 0.15   # more s it waits while a drag that ended high on the head or just over it is pulled in
 const HOLD_F_MIN := -3.0         # the lowest height firing holds on a body (0 the chest, 1 the head band's bottom): the feet
+## The look response, measured on the reference with the same strokes on both games (design/
+## STYLE_SPEC "Look response"). The view turns with the finger's place from where it went down,
+## not with its speed: bringing the finger back turns the view back. `yaw` is the full rate in
+## degrees per screen height of drag at sensitivity 0; each 100 of sensitivity (the settings run
+## 0..200) adds `per_100` of that: 200 turns twice as fast as 0, the default 65 about a third
+## faster. Pitch turns at `pitch` of the yaw's rate. `curve` gives the rate as a share of the full
+## one at each distance (screen heights) of the finger from where it went down, straight lines
+## between: a slow first stretch (fine aim, and a thumb settling on FIRE does not shake the
+## view), the full rate from there, and faster and faster past a third of the screen (a long
+## swipe turns right round). Through a sight the rate follows the zoom (the same speed across
+## the screen).
+const LOOK := {"yaw": 136.0, "per_100": 0.5, "pitch": 0.72,
+	"curve": [[0.0, 0.26], [0.0833, 0.26], [0.0833, 1.0], [0.347, 1.0], [0.521, 1.8], [0.729, 2.32]]}
 
 var rig: Node3D
 var yaw_node: Node3D
@@ -83,6 +96,8 @@ var assist_on := true                 # tests compare the aim with and without t
 var room_assist := true               # a custom room's AIM ASSIST rule (RoomRules.aim_assist, set by the arena)
 var aim_zone := ""                    # crosshair on the assist target: "head", "body" or ""
 var _shot_wait := -1.0                # s since the press while the first shot waits (-1: not waiting)
+var _stroke := [Vector2.ZERO, Vector2.ZERO]   # the finger from where it went down (screen heights): a look stroke, FIRE's drag
+var _stroke_plain := [false, false]           # that stroke turns at the full rate all along (a test's plain turn)
 var _v_drag := 0.0                    # vertical look drag since the last physics tick (screen heights)
 var _v_travel := 0.0                  # the thumb's net vertical travel since FIRE went down (+ = up)
 var _v_moved := false                 # the thumb moved up or down in this tick
@@ -195,9 +210,61 @@ static func sens_key(def: Dictionary, aiming: bool) -> String:
 	return "sens_reddot"
 
 
-## Sensitivity for the current view (settings are 1..200, 100 = default speed).
-func _sensitivity() -> float:
-	return maxf(float(Game.settings.get(sens_key(weapon().def, ads), 100)), 1.0) / 100.0
+## How much a sensitivity setting (0..200) speeds the look up: 1 at 0, 2 at 200 (LOOK).
+static func sens_gain(value: float) -> float:
+	return 1.0 + clampf(value, 0.0, 200.0) / 100.0 * float(LOOK.per_100)
+
+
+## Degrees of yaw one pixel of drag gives at the full rate (LOOK), for the view as it is: the
+## hip's or the sight's sensitivity, and through a sight the zoom (the same speed across the screen).
+func look_deg_per_px() -> float:
+	var vh := get_viewport().get_visible_rect().size.y
+	var rate := float(LOOK.yaw) / maxf(vh, 1.0) * sens_gain(float(Game.settings.get(sens_key(weapon().def, ads), 65)))
+	if ads:
+		rate *= tan(deg_to_rad(_fov) * 0.5) / tan(deg_to_rad(FOV_HIP) * 0.5)
+	return rate
+
+
+## A look stroke starts: the finger went down on the look area (FIRE's own drag starts with
+## set_firing). plain: the stroke turns at the full rate all along (a test that wants a plain
+## turn; a player's stroke follows LOOK.curve).
+func look_begin(from_fire_button := false, plain := false) -> void:
+	var k := 1 if from_fire_button else 0
+	_stroke[k] = Vector2.ZERO
+	_stroke_plain[k] = plain
+
+
+## LOOK.curve summed up from 0 to d (screen heights from where the finger went down): the drag at
+## the full rate that turns the view as far.
+static func look_travel(d: float) -> float:
+	var curve: Array = LOOK.curve
+	var sum := 0.0
+	for i in curve.size() - 1:
+		var a: Array = curve[i]
+		var b: Array = curve[i + 1]
+		if d <= float(a[0]):
+			return sum
+		if float(b[0]) > float(a[0]):
+			var x := minf(d, float(b[0]))
+			var at_x := lerpf(float(a[1]), float(b[1]), (x - float(a[0])) / (float(b[0]) - float(a[0])))
+			sum += (x - float(a[0])) * (float(a[1]) + at_x) * 0.5
+	var last: Array = curve[curve.size() - 1]
+	return sum + maxf(d - float(last[0]), 0.0) * float(last[1])
+
+
+## The rate (a share of the full one) of a move (screen heights) of stroke k, which takes the
+## finger from one distance from where it went down to another: exact for any size of move.
+func _stroke_rate(k: int, move: Vector2) -> float:
+	if _stroke_plain[k]:
+		return 1.0
+	var from: Vector2 = _stroke[k]
+	var to := from + move
+	_stroke[k] = to
+	var d0 := from.length()
+	var d1 := to.length()
+	if absf(d1 - d0) < 1e-5:
+		return (look_travel(d0 + 0.001) - look_travel(maxf(d0 - 0.001, 0.0))) / (0.001 + minf(d0, 0.001))
+	return (look_travel(d1) - look_travel(d0)) / (d1 - d0)
 
 
 func reset_for_round(pos: Vector3, yaw: float) -> void:
@@ -277,9 +344,9 @@ func start_free_look() -> void:
 func add_free_look(rel: Vector2) -> void:
 	if not free_look:
 		return
-	var deg_per_px := 130.0 / maxf(get_viewport().get_visible_rect().size.y, 1.0) * maxf(float(Game.settings.sens_freelook), 1.0) / 100.0
+	var deg_per_px := float(LOOK.yaw) / maxf(get_viewport().get_visible_rect().size.y, 1.0) * sens_gain(float(Game.settings.sens_freelook))
 	_free.x -= deg_to_rad(rel.x * deg_per_px)
-	_free.y = clampf(_free.y - deg_to_rad(rel.y * deg_per_px), deg_to_rad(-55.0), deg_to_rad(35.0))
+	_free.y = clampf(_free.y - deg_to_rad(rel.y * deg_per_px * float(LOOK.pitch)), deg_to_rad(-55.0), deg_to_rad(35.0))
 
 
 ## Whether the body keeps its facing while the camera and the aim turn (the free look standing
@@ -350,14 +417,14 @@ func is_free_looking() -> bool:
 func add_look(rel: Vector2, from_fire_button := false) -> void:
 	if not alive:
 		return
-	var s := _sensitivity()
-	if from_fire_button:
-		s *= maxf(float(Game.settings.sens_fire), 1.0) / 100.0
 	var vh := get_viewport().get_visible_rect().size.y
-	var deg_per_px := 130.0 / maxf(vh, 1.0) * s
-	if ads:
-		deg_per_px *= _fov / FOV_HIP
-	var fx := 1.0
+	var deg_per_px := look_deg_per_px()
+	if from_fire_button:
+		deg_per_px *= maxf(float(Game.settings.sens_fire), 1.0) / 100.0
+	# The rate follows the finger's distance from where it went down (LOOK.curve); the drag
+	# regions on a target's column below have their own shares of the screen instead.
+	var rate := _stroke_rate(1 if from_fire_button else 0, rel / maxf(vh, 1.0))
+	var fx := rate
 	if aim_zone != "" and _assist_active():
 		fx = lerpf(1.0, float(ASSIST.friction), _assist_strength())
 	var upward := assist_target != null and _assist_active() and rel.y < 0.0 and absf(rel.x) < absf(rel.y) * 2.0
@@ -372,11 +439,12 @@ func add_look(rel: Vector2, from_fire_button := false) -> void:
 	if upward and not _on_column:
 		aim_yaw += wrapf(_col_yaw - aim_yaw, -PI, PI) * share
 		_on_column = absf(wrapf(_col_yaw - aim_yaw, -PI, PI)) <= _col_tol
-	var dy := -deg_to_rad(rel.y * deg_per_px)
+	var pitch_per_px := deg_per_px * float(LOOK.pitch)
+	var dy := -deg_to_rad(rel.y * pitch_per_px)
 	if _on_column and assist_target != null and _assist_active():
-		aim_pitch = _slowed_pitch(aim_pitch, dy, deg_to_rad(deg_per_px * vh))
+		aim_pitch = _slowed_pitch(aim_pitch, dy, deg_to_rad(pitch_per_px * vh))
 	else:
-		aim_pitch += dy
+		aim_pitch += dy * rate
 	aim_pitch = clampf(aim_pitch, deg_to_rad(PITCH_MIN), deg_to_rad(PITCH_MAX))
 	# On the column the drag follows the body up to the head, which an aiming stance holds off to
 	# one side of the chest (straight up from the chest would graze the side of the head).
@@ -458,6 +526,8 @@ func cancel_input() -> void:
 
 
 func set_firing(on: bool) -> void:
+	if on:
+		look_begin(true)        # FIRE's drag is a stroke of its own (LOOK)
 	# A wall or grenade in hand: FIRE puts it down / throws it when it is let go (a hold aims it
 	# first, the fire button's drag still turns the view).
 	if ready_item != "" or _item_held:

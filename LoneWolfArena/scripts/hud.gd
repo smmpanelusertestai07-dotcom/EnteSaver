@@ -605,6 +605,8 @@ func _on_down(index: int, pos: Vector2) -> void:
 		_start_joystick(index, pos, vs)
 		return
 	_touches[index] = {"kind": "look", "id": ""}
+	if player != null:
+		player.look_begin()        # the look follows the finger from where it went down (Player.LOOK)
 
 
 ## Topmost control under the finger ("" = none): as drawn, the round buttons over the weapon panel

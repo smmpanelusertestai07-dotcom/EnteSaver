@@ -31,7 +31,7 @@ const TEAMS_ONLINE := true
 ## room sets its own (see rounds_to_win()).
 const ROUNDS_TO_WIN := 5
 
-const SETTINGS_VERSION := 8
+const SETTINGS_VERSION := 9
 const DEFAULT_SETTINGS := {
 	"settings_version": SETTINGS_VERSION,
 	"mode": DEFAULT_MODE,
@@ -39,11 +39,11 @@ const DEFAULT_SETTINGS := {
 	"graphics_auto": true,        # the game picks the graphics level for the phone (see AUTO graphics)
 	"graphics_auto_done": false,  # AUTO has measured this phone (until then the next lobby or match does)
 	"fps": 60,
-	"sens_general": 100,
-	"sens_reddot": 100,
-	"sens_2x": 100,               # aiming through a 2x scope (Player.sens_key)
-	"sens_sniper": 71,
-	"sens_freelook": 100,         # free look (the eye button)
+	"sens_general": 65,           # the look sensitivities, 0..200 (Player.LOOK: the reference's scale and defaults)
+	"sens_reddot": 85,
+	"sens_2x": 65,                # aiming through a 2x scope (Player.sens_key)
+	"sens_sniper": 75,
+	"sens_freelook": 65,          # free look (the eye button)
 	"dynamic_joystick": true,     # the stick follows the thumb (the reference's default) or stays put
 	# Vibration (vibrate(), VIBRATE_KEYS), the reference's rows and defaults: in a match (CONTROLS)
 	# an enemy's footsteps close by, taking damage, shooting (heavy shots, a kill); out of a match
@@ -72,6 +72,7 @@ const DEFAULT_SETTINGS := {
 	"difficulty": 1,
 	"last_pick": "ar",
 	"team_size": 1,               # SOLO 1, DUO 2, SQUAD 4: the team size START plays (Game.team_size)
+	"practice": false,            # TRAINING GROUND against the target dummy instead of a bot (Game.practice)
 	# ONLINE (SettingsPanel's tab, scripts/settings_online.gd)
 	"chat": true,                 # chat in an online match (NetChat)
 	"friend_chat": true,          # FRIENDS CHAT: true friends only, false off
@@ -92,7 +93,7 @@ const DEFAULT_SETTINGS := {
 }
 ## Round 8's on / off settings (checked like BOOL_SETTINGS).
 const BOOL_SETTINGS_R8 := ["wall_quick", "hit_ring", "enemy_outline", "gunshot_alerts", "kill_badges", "damage_numbers",
-	"dynamic_crosshair"]
+	"dynamic_crosshair", "practice"]
 ## The values of the setting challenges_from (SettingsOnline shows them in this order).
 const CHALLENGES_EVERYONE := 0
 const CHALLENGES_FRIENDS := 1
@@ -116,8 +117,8 @@ const OLD_MASTER_DEFAULT := 85
 ## Valid ranges of the numeric settings. Values outside them (an edited or corrupted settings
 ## file) are clamped on load and on save, so nothing can index past a list or overdrive a value.
 const SETTING_RANGES := {
-	"graphics": [0, 3], "sens_general": [1, 200], "sens_reddot": [1, 200], "sens_2x": [1, 200],
-	"sens_sniper": [1, 200], "sens_freelook": [1, 200], "vol_sfx": [0, 100], "vol_music": [0, 100],
+	"graphics": [0, 3], "sens_general": [0, 200], "sens_reddot": [0, 200], "sens_2x": [0, 200],
+	"sens_sniper": [0, 200], "sens_freelook": [0, 200], "vol_sfx": [0, 100], "vol_music": [0, 100],
 	"difficulty": [0, 2], "aim_precision": [0, 2], "left_fire": [0, 2], "run_mode": [0, 2],
 	"vol_voice": [0, 100], "mic_mode": [0, 2], "speaker_mode": [0, 2], "challenges_from": [CHALLENGES_EVERYONE, CHALLENGES_NOBODY], "team_status": [0, 2], "team_size": [1, 4],
 }
@@ -220,9 +221,14 @@ var last_result: Dictionary = {}
 var autotest := ""
 var shots_dir := ""
 ## TRAINING GROUND against the target dummy (the lobby's DUMMY chip) instead of a bot: a dummy
-## with endless HP, no zone, no clock, nothing recorded. The chips set it and it stays chosen for
-## this session; an online match ignores it.
-var practice := false
+## with endless HP, no zone, no clock, nothing recorded. The chips set it; kept as the setting
+## "practice" (as the bot's level and the mode are), so the choice is still there after a restart.
+## An online match ignores it.
+var practice: bool:
+	get:
+		return settings.get("practice") is bool and bool(settings.get("practice"))
+	set(value):
+		settings["practice"] = value
 ## The next arena run is a match against another phone (LONE WOLF): `session` is the Cloud
 ## (internet, see scripts/cloud.gd) or the Lan (PLAY WITHOUT INTERNET, scripts/lan.gd: a Cloud whose
 ## room runs over the local network) that connected the two.
@@ -413,6 +419,13 @@ func _migrate_settings(saved: Dictionary) -> void:
 		# say in them (they start on, INFORMATION turns them off).
 		saved.erase("damage_numbers")
 		saved.erase("dynamic_crosshair")
+	if int(version) < 9:
+		# v9: the look turns as the reference's does (Player.LOOK) and the sensitivities are its
+		# own scale, 0..200 with its defaults. A number of the old scale (1..200, 100 our old
+		# default speed) would mean a different speed now, so every older file starts again on the
+		# defaults.
+		for k: String in ["sens_general", "sens_reddot", "sens_2x", "sens_sniper", "sens_freelook"]:
+			saved.erase(k)
 
 
 ## Every setting as on a new install (DELETE MY DATA): the defaults, the fixed behaviour, AUTO

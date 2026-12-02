@@ -71,8 +71,26 @@ static func sanitize(v: Variant) -> Dictionary:
 	out.jump = _choice(d.get("jump"), JUMP, 100)
 	out.gun = String(d.gun) if typeof(d.get("gun")) == TYPE_STRING and String(d.gun) in GUNS else "pick"
 	out.gun_id = String(d.gun_id) if typeof(d.get("gun_id")) == TYPE_STRING and String(d.gun_id) in Weapons.PICKABLE else Weapons.DEFAULT_PICK
-	out.name = Game.clean_name(String(d.name)).left(NAME_MAX) if typeof(d.get("name")) == TYPE_STRING else ""
+	out.name = clean_name(String(d.name)) if typeof(d.get("name")) == TYPE_STRING else ""
 	return out
+
+
+## A room's name as every phone shows it: the letters Game.clean_text keeps and the apostrophe,
+## NAME_MAX characters at most (a player's name is cut at Game.NAME_MAX, a room's is not: before
+## this, "NIGHTFOX21'S ROOM" read "NIGHTFOX21S RO").
+static func clean_name(t: String) -> String:
+	var out := PackedStringArray()
+	for part: String in t.replace("\u2019", "'").split("'"):
+		out.append(Game.clean_text(part, NAME_MAX))
+	var joined := "'".join(out).left(NAME_MAX)
+	while joined.begins_with("'") or joined.ends_with("'") or joined.ends_with(" "):
+		joined = joined.trim_prefix("'").trim_suffix("'").strip_edges()
+	return joined
+
+
+## The name of a room its host left unnamed.
+static func default_name(who: String) -> String:
+	return "%s'S ROOM" % who
 
 
 static func _choice(v: Variant, choices: Array, fallback: int) -> int:

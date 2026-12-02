@@ -1,7 +1,8 @@
 extends SceneTree
 ## A tiny MQTT 3.1.1 broker over WebSocket (QoS 0: CONNECT, SUBSCRIBE with the + and # wildcards,
 ## UNSUBSCRIBE, PUBLISH to every matching subscriber, sender included, RETAINED messages kept per
-## topic and handed to later subscribers (an empty one deletes it), PINGREQ) standing in for the
+## topic and handed to later subscribers with the RETAIN flag (an empty one deletes it; a live
+## delivery goes without the flag, as a real broker's), PINGREQ) standing in for the
 ## public brokers Cloud uses, for tests/cloud_check.gd and tests/room_check.gd:
 ##   godot --headless -s res://tests/mqtt_mock.gd -- 47810 [latency_ms]
 ## latency_ms (tests/sync_check.gd): each PUBLISH reaches its subscribers this much later (in order),
@@ -110,6 +111,9 @@ func _parse(i: int) -> void:
 						_retained.erase(topic3)
 					else:
 						_retained[topic3] = whole
+				# (a live delivery never carries the RETAIN flag: MQTT 3.1.1, 3.3.1.3; the kept copy does)
+				var live := whole.duplicate()
+				live[0] = live[0] & 0xFE
 				var sent := {}
 				for f: String in _subs:
 					if _match(f, topic3):
@@ -117,9 +121,9 @@ func _parse(i: int) -> void:
 							if not sent.has(j):
 								sent[j] = true
 								if _latency_ms > 0:
-									_late.append([Time.get_ticks_msec() + _latency_ms, j, whole])
+									_late.append([Time.get_ticks_msec() + _latency_ms, j, live])
 								else:
-									_send(j, whole)
+									_send(j, live)
 			0xC0:
 				_send(i, PackedByteArray([0xD0, 0]))
 			0xE0:

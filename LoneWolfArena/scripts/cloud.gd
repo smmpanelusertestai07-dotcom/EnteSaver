@@ -68,6 +68,7 @@ signal event_received(kind: String, data: Array)
 signal state_received(state: PackedFloat32Array)
 signal friends_changed                 # a friend request came in or was answered
 signal room_changed                    # the hosted custom room got a player / a join attempt ended
+signal rooms_changed                   # the LIVE list of public rooms changed (a card came, changed or went: NetRooms)
 signal directory_changed               # a player card came in (the ALL PLAYERS list)
 signal chat_received(text: String)     # the opponent's chat line in a match (cleaned, NetChat.MATCH_MAX)
 ## Any match chat line with its sender: team_only for a TEAM line ("tc", sealed under the sender's
@@ -150,6 +151,9 @@ const MAX_MESSAGE := 4096
 const MAX_PEERS := 40
 const INBOX_RATE := 4.0        # inbox messages handled per second (each invite costs an RSA decrypt)
 const JOIN_TIMEOUT_MS := 15000 # a custom-room join attempt gives up after this
+const ANSWER_WAIT_MS := 1200   # a room answer without a signature waits this long for a signed one (join_room)
+const ROOM_SIGNED := ["groster", "gkick", "gend", "gstart"]   # what only a room's host may say: it signs them (_group_send)
+const REJOIN_TIMEOUT_MS := 60000   # back from a room's match: its host is waited for this long (room_resume)
 const MAX_QUEUED := 32         # room events kept for the arena while it loads (queue)
 const ROOM_RULES := {"rounds": 5, "ammo": false, "walls": false, "frags": false}
 const CARD_REFRESH_S := 1800.0             # this phone's card is published again (last seen) every 30 min
@@ -184,6 +188,16 @@ var friend_requests: Dictionary:
 var directory := {}
 var room_code := ""            # custom room this phone hosts: 6 digits ("" = none)
 var room_pin := ""             # its password (digits)
+var room_public := false       # it is listed for every player online (its card: scripts/net_rooms.gd)
+var _rooms_wants := {}         # who wants the public room cards (the CUSTOM ROOM pages, SELECT MODE): start_rooms
+var _rooms_sub_ms := -100000   # when the room cards were last asked for (what comes right after is the relay's kept copy)
+var _room_card_ts := 0         # this phone's last room card's time: each new card is at least a second later
+var _room_card_code := ""      # the room ID of the card this phone has on the relay ("" = none): its closing card names it
+var _room_card_body := PackedByteArray()   # ... and that card as it went out (said again when someone else clears it)
+var _ans_sig := {}             # joiner id -> [the answer's signed text, its signature]: the same answer is signed once
+var room_again := {}           # the room this phone played a match from, to come back to: room_keep / room_resume
+var _host_reopens := false     # the joined room's host opens it again after its match (its roster's "ra")
+var _left_room := {}           # the room this phone was just put out of: {"j": its join, "ok", "ms"} (room_keep)
 var room_rules := {}
 var _gchat_ms := 0             # when this phone last sent a TEAM / ROOM chat line
 var joined_rules := {}         # the rules of the room this phone joined (its host's roster: RoomRules.text)
@@ -597,6 +611,7 @@ func load_stall(since: int) -> bool:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		_paused_unix = Time.get_unix_time_from_system()
+		NetRooms.hub().away(self)        # (a PUBLIC room hosted here leaves the list while the app sleeps)
 	elif what == NOTIFICATION_APPLICATION_RESUMED and _paused_unix > 0.0:
 		_away_wall_ms = maxi(int((Time.get_unix_time_from_system() - _paused_unix) * 1000.0), 0)
 		_paused_unix = 0.0
@@ -788,10 +803,14 @@ func _tick_room(delta: float, now := Time.get_ticks_msec()) -> void:
 		if _join.ask_t <= 0.0 and join_state in ["asking", "in"]:
 			_join.ask_t = 2.0 if join_state == "asking" else 5.0
 			_publish_json(ROOT + "/c/" + String(_join.code), {"t": "ask", "from": my_id, "name": String(Game.profile.name),
-				"bundle": String(Game.profile.bundle), "pk": _pk_pem, "mac": _room_tag(_join.key, "ask", my_id), "rv": RoomRules.TEXT_V})
-		if now - int(_join.t) > JOIN_TIMEOUT_MS and join_state in ["asking", "in"]:
+				"bundle": String(Game.profile.bundle), "pk": _pk_pem, "mac": _room_tag(_join.key, "ask", my_id), "rv": RoomRules.TEXT_V,
+				"an": String(_join.get("an", ""))})
+		var patience := REJOIN_TIMEOUT_MS if room_waiting_host() else JOIN_TIMEOUT_MS
+		if now - int(_join.t) > patience and join_state in ["asking", "in"]:
 			join_state = "none"
 			room_changed.emit()
+		_room_answer_late(now)
+	_pump_rooms(now)
 
 
 # ---------------------------------------------------------------- MQTT 3.1.1 (QoS 0)
@@ -831,7 +850,10 @@ func _send_connect() -> void:
 	var login: Array = BROKER_LOGINS.get(String(_brokers[_broker_i]) if not _brokers.is_empty() else "", [])
 	# level 4, keep-alive 60 s; the flags: clean session plus the relay's login (connect_flags)
 	body.append_array(PackedByteArray([4, connect_flags(login), 0, 60]))
-	body.append_array(_str("lw" + my_id.left(20)))           # MQTT allows 23-character client ids
+	# A client id of its own for every connection: a relay closes a connection when another one
+	# comes with the same client id, so an id anyone could work out (the player id is public)
+	# would let anyone throw this player off. MQTT allows 23 characters.
+	body.append_array(_str("lw" + _crypto.generate_random_bytes(10).hex_encode()))
 	if login.size() == 2 and String(login[0]) != "":
 		body.append_array(_str(String(login[0])))
 		if String(login[1]) != "":
@@ -930,10 +952,11 @@ func _parse() -> void:
 						Game.save_profile()
 					if not _dir_wants.is_empty():
 						_subscribe(ROOT + "/p/+")
-						_subscribe(ROOT + "/rm/+")                 # public room cards (scripts/net_rooms.gd)
+					if not _rooms_wants.is_empty():
+						_listen_rooms()                            # public room cards, from nothing (scripts/net_rooms.gd)
+						rooms_changed.emit()                       # (the open list follows at once: no row of before the break stays)
 					_card_t = 0.0                                  # (re)publish this phone's card now
-					if room_code == "":
-						_publish(ROOT + "/rm/" + my_id, PackedByteArray(), true)   # a room card left by a killed app goes (NetRooms)
+					_room_card_back()                              # a room card left by a killed app goes (NetRooms)
 					if _want_lobby:
 						_subscribe(ROOT + "/lobby")
 						_announce_t = 0.0
@@ -965,20 +988,21 @@ func _parse() -> void:
 				var start := 2 + tl + (2 if (header & 0x06) != 0 else 0)
 				var payload := body.slice(start)
 				if payload.size() <= MAX_MESSAGE:
-					_on_publish(topic, payload)
+					_on_publish(topic, payload, (header & 0x01) != 0)
 			0xD0:                    # PINGRESP: the relay's round trip
 				if _pingreq_ms > 0:
 					relay_rtt = NetPing.smooth(relay_rtt, Time.get_ticks_msec() - _pingreq_ms)
 					_pingreq_ms = 0
 
 
-func _on_publish(topic: String, payload: PackedByteArray) -> void:
+## kept: the relay's stored copy of a retained message, handed over for a new SUBSCRIBE (false:
+## its sender published it just now).
+func _on_publish(topic: String, payload: PackedByteArray, kept := false) -> void:
 	if topic.begins_with(ROOT + "/p/"):
 		_on_card(topic, payload)
 		return
 	if topic.begins_with(ROOT + "/rm/"):        # a public room's card (scripts/net_rooms.gd)
-		if NetRooms.hub().take(topic.trim_prefix(ROOT + "/rm/"), payload, int(Time.get_unix_time_from_system()), my_id):
-			room_changed.emit()
+		_on_room_card(topic.trim_prefix(ROOT + "/rm/"), payload, kept)
 		return
 	if topic.begins_with(ROOT + "/mm/g"):
 		if not _mm.is_empty() and topic == _mm_topic():
@@ -1105,7 +1129,7 @@ func _on_inbox(d: Dictionary) -> void:
 			# The host of the custom room this phone asked to join starts the match: it knows the
 			# room's password, so it is accepted at once with the room's rules.
 			if join_state == "in" and typeof(d.get("rc")) == TYPE_STRING and _crypto.constant_time_compare(
-					_room_tag(_join.key, "inv", from).to_utf8_buffer(), String(d.rc).to_utf8_buffer()):
+					_room_tag(_join.key, "inv", from).to_utf8_buffer(), String(d.rc).to_utf8_buffer()) and _room_host_says(from, d):
 				# This build's host adds the whole rules as text, tagged with the password's key
 				# (RoomRules.text); an older host sends only its four rules.
 				var got := rules_from(d.get("rules"))
@@ -1184,13 +1208,7 @@ func _on_inbox(d: Dictionary) -> void:
 			# The custom room's host: the password was right (wait for START) or wrong; a "rin"
 			# while in the room says it is still open.
 			if join_state in ["asking", "in"] and String(d.get("code", "")) == String(_join.get("code", "")):
-				var state := "in" if String(d.t) == "rin" else ("full" if typeof(d.get("full")) == TYPE_BOOL and bool(d.full) else "wrong")
-				_join.t = Time.get_ticks_msec()
-				if state == "in" and typeof(d.get("sec")) == TYPE_STRING:
-					_room_enter(from, d)        # a room with slots: its group's keys
-				if state != join_state:
-					join_state = state
-					room_changed.emit()
+				_on_room_answer(from, d)
 
 
 # ---------------------------------------------------------------- DUO / SQUAD
@@ -1431,15 +1449,17 @@ func cancel_invite(tell := true) -> void:
 
 ## DUEL CHALLENGES FROM (setting challenges_from): may this challenge (`d`, from `from`) be shown?
 ## Everyone, friends only or nobody; the rest are declined at once (the challenger reads
-## DECLINED), so a player who wants quiet is never interrupted. FRIENDS ONLY takes a friend's
-## challenge only when it proves its sender (invite_proven), so nobody gets through by writing a
-## friend's id. A challenge from the custom room this phone asked to join is not one of these: it
+## DECLINED), so a player who wants quiet is never interrupted. Every challenge must prove its
+## sender (invite_proven: every build signs its challenges), so nobody challenges under another
+## player's id or name, a friend's or anyone's, and BLOCK holds. A challenge from the custom room this phone asked to join is not one of these: it
 ## starts the match it asked for.
 func challenge_allowed(from: String, d: Dictionary) -> bool:
+	if not invite_proven(d, from):
+		return false        # whoever may challenge: only a challenge that proves its sender
 	var who_may := int(Game.settings.get("challenges_from", Game.CHALLENGES_EVERYONE))
 	if who_may == Game.CHALLENGES_EVERYONE:
 		return true
-	return who_may == Game.CHALLENGES_FRIENDS and Game.is_friend(from) and invite_proven(d, from)
+	return who_may == Game.CHALLENGES_FRIENDS and Game.is_friend(from)
 
 
 ## What a challenge signs: who sends it, to whom, and the wrapped room keys.
@@ -1566,6 +1586,10 @@ func forget_me() -> bool:
 	peers.clear()
 	directory.clear()
 	_dir_wants.clear()
+	_rooms_wants.clear()
+	NetRooms.hub().reset()
+	room_again = {}                  # (no room to come back to: room_resume)
+	_left_room = {}
 	_dir_queue.clear()
 	_key = null
 	_pk_pem = ""
@@ -1995,7 +2019,6 @@ func start_directory(by := "window") -> void:
 	_dir_wants[by] = true
 	if first and _connected:
 		_subscribe(ROOT + "/p/+")
-		_subscribe(ROOT + "/rm/+")                 # public room cards (scripts/net_rooms.gd)
 
 
 func stop_directory(by := "window") -> void:
@@ -2004,7 +2027,6 @@ func stop_directory(by := "window") -> void:
 	_dir_queue.clear()
 	if _connected:
 		_unsubscribe(ROOT + "/p/+")
-		_unsubscribe(ROOT + "/rm/+")
 
 
 func _sign(text: String) -> String:
@@ -2373,14 +2395,104 @@ func _on_friend_chat(from: String, d: Dictionary) -> void:
 
 # ---------------------------------------------------------------- custom rooms
 
+## Someone wants the LIVE list of public rooms (`by`: the CUSTOM ROOM pages and SELECT MODE "lobby",
+## a check "check"): the room cards are listened to while anyone does. The list starts from nothing
+## each time the listening starts (NetRooms.reset): the relay hands over the cards of the rooms open
+## now, and a room that closed meanwhile cannot linger.
+func start_rooms(by := "lobby") -> void:
+	var first := _rooms_wants.is_empty()
+	_rooms_wants[by] = true
+	if first:
+		NetRooms.hub().reset()
+		if _connected:
+			_listen_rooms()
+
+
+func stop_rooms(by := "lobby") -> void:
+	if not _rooms_wants.erase(by) or not _rooms_wants.is_empty():
+		return
+	NetRooms.hub().reset()
+	if _connected:
+		_unsubscribe(ROOT + "/rm/+")
+
+
+## REFRESH on the room list: the list from nothing, the relay's kept cards again.
+func refresh_rooms() -> void:
+	if _rooms_wants.is_empty() or not _connected:
+		return
+	_unsubscribe(ROOT + "/rm/+")
+	_listen_rooms()
+	rooms_changed.emit()
+
+
+func _listen_rooms() -> void:
+	NetRooms.hub().reset()
+	_rooms_sub_ms = Time.get_ticks_msec()
+	_subscribe(ROOT + "/rm/+")
+
+
+## A message on a room card topic "/rm/<id>". Another host's: into NetRooms' queue (nothing is
+## checked here: `_pump_rooms` does a few a frame). This phone's own: an empty one that this phone
+## did not send is someone clearing its card (anyone can): NetRooms says the card again.
+func _on_room_card(id: String, payload: PackedByteArray, kept: bool) -> void:
+	var ticks := Time.get_ticks_msec()
+	if id == my_id:
+		if payload.is_empty():
+			NetRooms.hub().cleared(ticks)
+		return
+	if not _rooms_wants.is_empty():
+		NetRooms.hub().offer(id, payload, kept or ticks - _rooms_sub_ms < NetRooms.KEPT_WINDOW_MS, ticks)
+
+
+## Every frame while connected: the room cards that wait for their check (NetRooms.pump) and the
+## rooms whose time is up; rooms_changed when the list changed.
+func _pump_rooms(ticks: int) -> void:
+	if not _rooms_wants.is_empty() and NetRooms.hub().pump(int(Time.get_unix_time_from_system()), my_id, ticks):
+		rooms_changed.emit()
+
+
+## The relay is up (again): a room card a killed app left there goes; the card of a room open now
+## is said again at once (and its topic listened to again).
+func _room_card_back() -> void:
+	_room_card_code = ""
+	if room_code == "":
+		_publish(ROOT + "/rm/" + my_id, PackedByteArray(), true)
+	else:
+		NetRooms.hub().again()
+
+
 ## A PUBLIC room's card (scripts/net_rooms.gd: NetRooms.card_json, signed with this phone's key) as
-## a retained message on this phone's own room topic; {} clears it. False when offline.
-func publish_room_card(fields: Dictionary) -> bool:
+## a retained message on this phone's own room topic; {} clears it. False when offline. Each card's
+## time is at least a second after the last one's (two changes in one second are two cards, and the
+## other phones keep the newer).
+## Taking it back ({}): first a signed CLOSING card (NetRooms.gone_json: only this phone can make
+## it, the other phones drop the room at once), then the empty retained message that clears the
+## relay's copy (all a 1.10.x phone knows). again: the last card once more as it was (someone else
+## cleared it). While a card is out this phone listens to its own topic for that. The times are
+## this phone's own clock (never corrected from what other phones say: NetRooms, A WRONG CLOCK).
+func publish_room_card(fields: Dictionary, again := false) -> bool:
 	if not _connected or _key == null or my_id == "":
 		return false
-	var body := PackedByteArray() if fields.is_empty() \
-		else NetRooms.card_json(fields, my_id, _pk_pem, int(Time.get_unix_time_from_system()), _key).to_utf8_buffer()
-	_publish(ROOT + "/rm/" + my_id, body, true)
+	var topic := ROOT + "/rm/" + my_id
+	var now := int(Time.get_unix_time_from_system())
+	if fields.is_empty():
+		if _room_card_code != "":
+			_room_card_ts = maxi(now, _room_card_ts + 1)
+			_publish(topic, NetRooms.gone_json(my_id, _pk_pem, _room_card_code, _room_card_ts, _key).to_utf8_buffer())
+			_unsubscribe(topic)
+		_room_card_code = ""
+		_room_card_body = PackedByteArray()
+		_publish(topic, PackedByteArray(), true)
+		return true
+	if again and not _room_card_body.is_empty() and _room_card_code == String(fields.get("code", "")):
+		_publish(topic, _room_card_body, true)
+		return true
+	if _room_card_code == "":
+		_subscribe(topic)
+	_room_card_code = String(fields.get("code", ""))
+	_room_card_ts = maxi(now, _room_card_ts + 1)
+	_room_card_body = NetRooms.card_json(fields, my_id, _pk_pem, _room_card_ts, _key).to_utf8_buffer()
+	_publish(topic, _room_card_body, true)
 	return true
 
 
@@ -2397,11 +2509,16 @@ func publish_room_card(fields: Dictionary) -> bool:
 ## group's "gkick" (that id is never let in again while the room is open). START (room_start, the
 ## host's only): SOLO is the 1 vs 1 with the room's rules, DUO / SQUAD the all-human match of the
 ## players in their places (uneven teams allowed, empty places stay empty: never a bot).
-func open_room(pin: String, rules: Dictionary, code := "", size := 1) -> String:
+## public: the room is listed for every player online (NetRooms: its card while the lobby is up).
+func open_room(pin: String, rules: Dictionary, code := "", size := 1, public := false) -> String:
+	return _open_room(pin, rules, "" if OS.has_feature("template") else code, size, public)     # (a chosen ID: checks only)
+
+
+func _open_room(pin: String, rules: Dictionary, code: String, size: int, public: bool) -> String:
 	close_room()
+	room_public = public
 	var r := _crypto.generate_random_bytes(4)
-	room_code = code if code.length() == 6 and code.is_valid_int() and not OS.has_feature("template") \
-		else "%06d" % (r.decode_u32(0) % 1000000)
+	room_code = code if code.length() == 6 and code.is_valid_int() else "%06d" % (r.decode_u32(0) % 1000000)
 	room_pin = pin
 	room_rules = rules_from(rules if not rules.is_empty() or size <= 1 else RoomRules.classic(size))   # ({}: today's)
 	room_guest = {}
@@ -2425,6 +2542,7 @@ func close_room() -> void:
 		_unsubscribe(ROOT + "/c/" + room_code)
 	var was_room := in_room() and String(group.leader) == my_id
 	room_code = ""
+	room_public = false
 	room_guest = {}
 	if was_room:
 		_group_close(true)                # "gend": every player in the room hears it is closed
@@ -2489,11 +2607,66 @@ func start_room_match() -> bool:
 	return ok
 
 
-## Asks to join a custom room with its number and password; join_state tells how it goes.
-func join_room(code: String, pin: String) -> void:
-	_join = {"code": code, "key": _room_key(code, pin), "t": Time.get_ticks_msec(), "ask_t": 0.0}
+## The match of the room this phone is in starts (the lobby, before it closes or leaves the room,
+## which cannot be joined while its match runs): the room is remembered, so `room_resume` brings
+## its players together again after the match. The host: its ID, password, rules, size and whether
+## it is listed. A player: the room's ID and the password's key, only when the host's roster said
+## it opens the room again ("ra": a host of an older version does not).
+func room_keep() -> void:
+	room_again = {}
+	if room_code != "" and in_room() and String(group.leader) == my_id:
+		room_again = {"host": true, "code": room_code, "pin": room_pin, "rules": room_rules.duplicate(true),
+			"size": int(group.get("size", 1)), "public": room_public}
+		return
+	var j: Dictionary = _join
+	var ok := _host_reopens and join_state == "in"
+	if j.is_empty() and not _left_room.is_empty() and Time.get_ticks_msec() - int(_left_room.ms) < 10000:
+		j = _left_room.j                 # (the host's "room closed" came before this phone's match start)
+		ok = bool(_left_room.ok)
+	if ok and not j.is_empty():
+		room_again = {"host": false, "code": String(j.code), "key": j.key, "hid": String(j.get("host", "")), "pk": String(j.get("pk", ""))}
+
+
+## Back in the lobby after a room's match (room_keep): the host opens the same room again (same ID,
+## password, rules, listed as before); a player asks to be let in again and waits for the host up
+## to REJOIN_TIMEOUT_MS (room_waiting_host). False when there is no room to come back to.
+func room_resume() -> bool:
+	var r := room_again
+	room_again = {}
+	if r.is_empty() or my_id == "" or in_session or session_multi or room_code != "" or join_state != "" or not group.is_empty():
+		return false
+	if bool(r.host):
+		_open_room(String(r.pin), r.rules, String(r.code), int(r.size), bool(r.public))
+		return true
+	_join = {"code": String(r.code), "key": r.key, "t": Time.get_ticks_msec(), "ask_t": 0.0, "again": true,
+		"an": _crypto.generate_random_bytes(8).hex_encode(), "host": String(r.get("hid", "")), "pk": String(r.get("pk", ""))}
 	join_state = "asking"
 	room_notice = ""
+	room_changed.emit()
+	return true
+
+
+## Asking to be let back into the room this phone played a match from, while its host is not back yet.
+func room_waiting_host() -> bool:
+	return join_state == "asking" and bool(_join.get("again", false))
+
+
+## The ID of the room this phone asks to join or is in as a player ("" when none).
+func joining_code() -> String:
+	return String(_join.get("code", ""))
+
+
+## Asks to join a custom room with its number and password; join_state tells how it goes.
+## host: the room's card when it was picked from the list ({"id", "pk"}: NetRooms): only that host's
+## signed answers count then, so nobody else can answer in its place. Without it (a typed ID) the
+## first host that proves itself with a signed answer is this join's host; an answer without a
+## signature (a 1.10.x host's) counts only when no signed one came within ANSWER_WAIT_MS.
+func join_room(code: String, pin: String, host := {}) -> void:
+	_join = {"code": code, "key": _room_key(code, pin), "t": Time.get_ticks_msec(), "ask_t": 0.0,
+		"an": _crypto.generate_random_bytes(8).hex_encode(), "host": String(host.get("id", "")), "pk": String(host.get("pk", ""))}
+	join_state = "asking"
+	room_notice = ""
+	_host_reopens = false            # (only this room's host can say it opens the room again: its roster)
 	room_changed.emit()
 
 
@@ -2501,6 +2674,7 @@ func join_room(code: String, pin: String) -> void:
 func leave_join() -> void:
 	_join = {}
 	join_state = ""
+	_host_reopens = false
 	if in_room() and String(group.leader) != my_id:
 		_group_close(true)
 		group_changed.emit()
@@ -2524,8 +2698,117 @@ func _room_enter(host: String, d: Dictionary) -> void:
 		"beat_t": GROUP_BEAT_S, "join_t": 0.0, "leader_ms": Time.get_ticks_msec(), "join_ms": Time.get_ticks_msec(), "joining": true, "manual": true}
 	group = {"gid": gid, "leader": host, "members": [{"id": host, "name": "HOST", "bundle": "default", "team": 0, "slot": 0}],
 		"status": "joining", "mode": "lonewolf", "size": int(sec[80]), "room": String(_join.code)}
+	# (a host that proved itself: its roster, KICK, CLOSE and START count only with its signature, _on_group)
+	_grp.host_pk = String(_join.get("pk", "")) if String(_join.get("host", "")) == host else ""
 	_subscribe(ROOT + "/g/" + gid)
 	group_changed.emit()
+
+
+## A room host's answer to this phone's ask ("rin": let in, with the room group's keys; "rno": a
+## wrong password, or full). SIGNED (this version's host: its key, the ask's nonce "an", what it
+## says): from the host this join is tied to it counts at once, from anyone else never; a join tied
+## to no host yet (a typed ID) takes the host of the first signed "rin" for its own. NOT signed (a
+## 1.10.x host), or a "rno" for a join tied to no host: held ANSWER_WAIT_MS (_room_answer_late), so
+## whoever answers faster than the real host cannot turn the join away or into another room.
+func _on_room_answer(from: String, d: Dictionary) -> void:
+	var bound := String(_join.get("host", ""))
+	var kind := String(d.t)
+	if typeof(d.get("sig")) == TYPE_STRING:
+		if (bound != "" and from != bound) or typeof(d.get("pk")) != TYPE_STRING or typeof(d.get("an")) != TYPE_STRING \
+				or String(d.an) != String(_join.get("an", "-")) or String(d.pk).length() > 1200 or from != String(d.pk).sha256_text().left(32):
+			return
+		var sec := String(d.sec) if typeof(d.get("sec")) == TYPE_STRING else ""
+		var full := typeof(d.get("full")) == TYPE_BOOL and bool(d.full)
+		if sec.length() > 1024 or not _bucket("ra" + from, 2.0, 6.0) \
+				or not verify_signed(String(d.pk), room_answer_text(kind, String(_join.code), my_id, String(d.an), full, sec), String(d.sig)):
+			return
+		if bound == "" and kind == "rin":
+			_join.host = from            # (a typed ID: this host proved itself first)
+			_join.pk = String(d.pk)
+			bound = from
+		if bound != "":
+			_join.erase("pend")
+			_room_answer_apply(from, d)
+			return
+	elif bound != "":
+		return                       # (this join's host signs: an answer without a signature is not its)
+	var pend: Array = _join.get("pend", [])
+	if pend.size() < 4:
+		pend.append({"from": from, "d": d, "ms": Time.get_ticks_msec()})
+		_join.pend = pend
+
+
+## The held room answers whose wait is over (no signed YES came): a YES that gets this phone in
+## counts before a NO (whoever answers first with a NO does not turn the join away), else the first NO.
+func _room_answer_late(now: int) -> void:
+	var pend: Array = _join.get("pend", [])
+	if pend.is_empty() or now - int(pend[0].ms) < ANSWER_WAIT_MS:
+		return
+	_join.erase("pend")
+	if not join_state in ["asking", "in"] or String(_join.get("host", "")) != "":
+		return
+	var was := join_state
+	for p: Dictionary in pend:
+		if String(p.d.t) == "rin":
+			_room_answer_apply(String(p.from), p.d)
+			if join_state == "in" and (was != "in" or in_room()):
+				return
+	for p: Dictionary in pend:
+		if String(p.d.t) != "rin":
+			_room_answer_apply(String(p.from), p.d)
+			return
+
+
+func _room_answer_apply(from: String, d: Dictionary) -> void:
+	var state := "in" if String(d.t) == "rin" else ("full" if typeof(d.get("full")) == TYPE_BOOL and bool(d.full) else "wrong")
+	_join.t = Time.get_ticks_msec()
+	if state == "in" and typeof(d.get("sec")) == TYPE_STRING:
+		_room_enter(from, d)             # a room with slots: its group's keys
+		if not in_room():
+			return                       # (keys that are not this room's: the join goes on asking)
+	if state != join_state:
+		join_state = state
+		room_changed.emit()
+
+
+## What a room's host signs in its answer to a join ask.
+static func room_answer_text(kind: String, code: String, to: String, an: String, full: bool, sec: String) -> String:
+	return "ra|%s|%s|%s|%s|%s|%s" % [kind, code, to, an, "1" if full else "0", sec]
+
+
+## What a room's host signs of a message only it may send in its room (ROOM_SIGNED): the room's
+## group, the message's counter (an old one sent again is refused) and the message as text.
+static func room_ctl_text(gid: String, n: int, ct: String) -> String:
+	return "rc|%s|%d|%s" % [gid, n, ct]
+
+
+## Whether the START of a 1 vs 1 room ("inv" with the room's tag) comes from the room's host: the
+## host this join is tied to (its signed challenge), else the host of the room this phone is in.
+func _room_host_says(from: String, d: Dictionary) -> bool:
+	var bound := String(_join.get("host", ""))
+	if bound != "":
+		return from == bound and invite_proven(d, from)
+	return not in_room() or from == String(group.leader)
+
+
+## The host's answer to a join ask, signed when the asker sent a nonce ("an": this version's does):
+## nobody else can then answer in this host's place. The same answer is signed once.
+func _room_answer(to: String, msg: Dictionary, an: String) -> void:
+	if an != "" and _key != null:
+		var text := room_answer_text(String(msg.t), room_code, to, an, bool(msg.get("full", false)), String(msg.get("sec", "")))
+		var had: Array = _ans_sig.get(to, [])
+		if had.size() != 2 or String(had[0]) != text:
+			had = []
+			if _bucket("rsig", 1.5, 6.0):    # (a flood of asks costs this phone no more signatures than that:
+				if _ans_sig.size() > 64:     #  an answer over it goes out unsigned, its asker asks again)
+					_ans_sig.clear()
+				had = [text, _sign(text)]
+				_ans_sig[to] = had
+		if had.size() == 2:
+			msg.an = an
+			msg.pk = _pk_pem
+			msg.sig = String(had[1])
+	_publish_json(ROOT + "/u/" + to, msg)
 
 
 ## This phone is out of the room it joined (KICK, the host closed it, the host gone): the join ends
@@ -2533,6 +2816,9 @@ func _room_enter(host: String, d: Dictionary) -> void:
 ## says nothing (the room closes then).
 func _room_gone(why: String) -> void:
 	var code := String(group.get("room", ""))
+	# (room_keep: a room its host CLOSED a moment before this phone's match start is the room of that match;
+	# a KICK or a host that left never brings a player back)
+	_left_room = {"j": _join.duplicate(), "ok": _host_reopens and join_state == "in" and why.contains("CLOSED"), "ms": Time.get_ticks_msec()}
 	_group_close(false)
 	_join = {}
 	join_state = ""
@@ -2578,8 +2864,9 @@ func _on_room_ask(d: Dictionary) -> void:
 	var key := _room_key(room_code, room_pin)
 	var right := typeof(d.get("mac")) == TYPE_STRING and _crypto.constant_time_compare(
 		_room_tag(key, "ask", from).to_utf8_buffer(), String(d.mac).to_utf8_buffer())
+	var an := String(d.an) if typeof(d.get("an")) == TYPE_STRING and String(d.an).length() <= 32 and String(d.an).is_valid_hex_number() else ""
 	if not right:
-		_publish_json(ROOT + "/u/" + from, {"t": "rno", "from": my_id, "code": room_code})
+		_room_answer(from, {"t": "rno", "from": my_id, "code": room_code}, an)
 		return
 	if _room_kicked.has(from):
 		return                       # KICKed from this room: not let in again
@@ -2589,11 +2876,11 @@ func _on_room_ask(d: Dictionary) -> void:
 		# An older build (no "rv") plays a DUO / SQUAD room by today's rules whatever the room's,
 		# and a SOLO room by its rounds / ammo / walls / frags only: it would play this room's
 		# rules differently, so it is not let in (it reads ROOM IS FULL).
-		_publish_json(ROOT + "/u/" + from, {"t": "rno", "from": my_id, "code": room_code, "full": true})
+		_room_answer(from, {"t": "rno", "from": my_id, "code": room_code, "full": true}, an)
 		return
 	var slots := in_room()
 	if slots and not _room_let_in(from):
-		_publish_json(ROOT + "/u/" + from, {"t": "rno", "from": my_id, "code": room_code, "full": true})
+		_room_answer(from, {"t": "rno", "from": my_id, "code": room_code, "full": true}, an)
 		return
 	if not slots and not room_guest.is_empty() and String(room_guest.id) != from:
 		return                       # the room is full (1 vs 1)
@@ -2610,7 +2897,7 @@ func _on_room_ask(d: Dictionary) -> void:
 		if sec != "":
 			msg.sec = sec
 			msg.rt = _room_tag(key, "rin" + sec, my_id)
-	_publish_json(ROOT + "/u/" + from, msg)
+	_room_answer(from, msg, an)
 	if fresh:
 		room_changed.emit()
 
@@ -4552,8 +4839,28 @@ func _on_gmatch_answer(from: String, d: Dictionary, accepted: bool) -> bool:
 func _group_send(d: Dictionary) -> void:
 	if _grp.is_empty():
 		return
+	_publish(ROOT + "/g/" + String(_grp.gid), _group_packet(d))
+
+
+## A message to this phone's group as it goes out: this phone's next counter, sealed with the
+## group's keys.
+func _group_packet(d: Dictionary) -> PackedByteArray:
 	_grp.seq = int(_grp.seq) + 1
-	_publish(ROOT + "/g/" + String(_grp.gid), _seal(d, my_id, int(_grp.seq), _grp.aes, _grp.mac))
+	if _key != null and in_room() and String(group.leader) == my_id and String(d.get("k", "")) in ROOM_SIGNED:
+		# What only a room's host may say goes out signed (the message as text "ct", its number
+		# "sn", "hs" over room_ctl_text): every player in the room holds the same room keys, so
+		# without it any of them could send a roster, a KICK, CLOSE or START in the host's name.
+		# The same message again (the roster every GROUP_BEAT_S) keeps its number and signature:
+		# one signature per change, not per beat. A 1.10.x phone reads the plain fields as before.
+		var ct := JSON.stringify(d)
+		if ct != String(_grp.get("ct", "")):
+			_grp.ct = ct
+			_grp.sn = int(_grp.seq)
+			_grp.hs = _sign(room_ctl_text(String(_grp.gid), int(_grp.sn), ct))
+		d.ct = ct
+		d.sn = int(_grp.sn)
+		d.hs = String(_grp.hs)
+	return _seal(d, my_id, int(_grp.seq), _grp.aes, _grp.mac)
 
 
 ## The leader's roster: the truth for every member.
@@ -4573,6 +4880,7 @@ func _roster_msg() -> Dictionary:
 		msg.cj = code_join
 	else:
 		msg.rr = RoomRules.text(room_rules)       # the room's rules for its players (older builds ignore it)
+		msg.ra = 1                                # this host opens the room again after its match (room_resume)
 	return msg
 
 
@@ -4589,6 +4897,7 @@ func _group_close(tell: bool) -> void:
 	_grp = {}
 	group = {}
 	joined_rules = {}
+	_host_reopens = false
 	search_found = 0
 	search_needed = 0
 
@@ -4622,14 +4931,25 @@ func _on_group(payload: PackedByteArray) -> void:
 	if not _group_has(f) and not (leader == my_id and k == "gjoin" and (_grp.invited as Dictionary).has(f)):
 		return                       # only members, and a "gjoin" from an id the leader invited
 	var n := int(d.n)
-	if n <= int((_grp.their as Dictionary).get(f, -1)):
-		return                       # replayed
-	if not _bucket("g" + f, GROUP_RATE, 12.0):
-		return
-	_grp.their[f] = n
+	var host_pk := String(_grp.get("host_pk", ""))
+	var proven := false
+	if host_pk != "" and f == leader and leader != my_id and k in ROOM_SIGNED:
+		# The room's host proved its key when it let this phone in (_on_room_answer): its roster,
+		# KICK, CLOSE and START count only with its signature and a counter of their own, so no
+		# other player in the room can say them, send an old one again, or use up the host's counter.
+		d = _room_ctl(d, k, host_pk)
+		if d.is_empty():
+			return
+		proven = true
+	else:
+		if n <= int((_grp.their as Dictionary).get(f, -1)):
+			return                       # replayed
+		if not _bucket("g" + f, GROUP_RATE, 12.0):
+			return
+		_grp.their[f] = n
 	var now := Time.get_ticks_msec()
 	_grp.seen[f] = now
-	if f == leader:
+	if f == leader and (proven or host_pk == ""):
 		_grp.leader_ms = now
 	match k:
 		"gjoin":
@@ -4663,6 +4983,29 @@ func _on_group(payload: PackedByteArray) -> void:
 				_on_gslot(f, d)
 		"gchat":
 			_on_gchat(f, d)
+
+
+## A signed message of this room's host (ROOM_SIGNED), opened: what its "ct" says, or {} when the
+## signature is not the host's, its number "sn" is older than the last one's, or "ct" is another
+## kind of message than the plain one. The last message once more (same number, same text: the
+## roster's beat) counts without a second check of its signature.
+func _room_ctl(d: Dictionary, k: String, host_pk: String) -> Dictionary:
+	var sn: Variant = d.get("sn")
+	if typeof(d.get("ct")) != TYPE_STRING or typeof(d.get("hs")) != TYPE_STRING or (typeof(sn) != TYPE_FLOAT and typeof(sn) != TYPE_INT):
+		return {}
+	var ct := String(d.ct)
+	var last := int(_grp.get("ctl_n", -1))
+	if int(sn) < last or (int(sn) == last and ct != String(_grp.get("ctl_ct", ""))):
+		return {}
+	if int(sn) > last and (not _bucket("gs" + String(_grp.gid), 4.0, 12.0)
+			or not verify_signed(host_pk, room_ctl_text(String(_grp.gid), int(sn), ct), String(d.hs))):
+		return {}
+	var inner: Variant = JSON.parse_string(ct)
+	if not inner is Dictionary or String((inner as Dictionary).get("k", "")) != k:
+		return {}
+	_grp.ctl_n = int(sn)
+	_grp.ctl_ct = ct
+	return inner as Dictionary
 
 
 ## The room's host: a player taps an empty place ("gslot" {"t": team, "s": the roster slot}); a
@@ -4736,6 +5079,7 @@ func _on_groster(d: Dictionary) -> void:
 			joined_rules = rr
 	if JSON.stringify(joined_rules) != rules_before:
 		room_changed.emit()
+	_host_reopens = in_room() and (d.get("ra") is float or d.get("ra") is int)
 	group.members = list
 	group.status = g_status
 	group.mode = mode

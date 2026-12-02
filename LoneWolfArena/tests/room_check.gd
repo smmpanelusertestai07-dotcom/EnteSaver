@@ -6,8 +6,10 @@ extends Node
 ## the host opens room 424242 (ROOM chat: the guest says hi, the host answers) with password 4821 and rules (first to 1, unlimited walls
 ## and ammo, and this build's RoomRules off their defaults: HP 100, speed 125%, jump 150%, one gun
 ## the whole match (the sniper), no aim assist, a room name); the guest tries a wrong password (refused), then the right one; the host sees it in
-## the room and starts (before that: a PUBLIC room the guest finds on its CUSTOM ROOM list and joins
-## with a tap, and the private room never shows there); both play the match with the room's rules (the host's walls never run out)
+## the room and starts (before that, _public_room: PUBLIC rooms LIVE on the guest's open CUSTOM ROOM list: a new room within about 2 s,
+## its n / max following a join and a leave, QUICK JOIN, a room with a password (the padlock, JOIN BY ID, a wrong password, the right one),
+## the host's CLOSE ROOM (a notice, back on the list, the row gone), both phones hosting at once; the private room never shows there);
+## both play the match with the room's rules (the host's walls never run out)
 ## (the room's rules reach the guest with the room before START; both phones' arenas play HP 100,
 ## the speed, the jump, the sniper without a pick panel, no aim assist) and the host wins. Prints "ROOM CHECK DONE bad=N".
 
@@ -90,7 +92,8 @@ func run(autotest: Node) -> int:
 	# A PUBLIC room (scripts/net_rooms.gd): the host's signed card reaches the guest's CUSTOM ROOM
 	# list, the guest joins it by tapping its row (no password), the host closes it again.
 	await _public_room(cloud, host, other)
-	# Custom room.
+	await _both_host(cloud, host)
+	# Custom room (PRIVATE: never listed, joined by its ID and password).
 	if host:
 		cloud.open_room(PIN, RULES, CODE)
 		if not await _until(func() -> bool: return not cloud.room_guest.is_empty(), 40.0):
@@ -108,6 +111,7 @@ func run(autotest: Node) -> int:
 		if not cloud.start_room_match():
 			return _done("the room's match did not start")
 	else:
+		cloud.start_rooms("check")  # (listening: a private room must never come up here)
 		await at.wait(1.0)          # the host opens the room
 		cloud.join_room(CODE, "0000")
 		if not await _until(func() -> bool: return cloud.join_state == "wrong", 20.0):
@@ -121,8 +125,9 @@ func run(autotest: Node) -> int:
 		elif String(cloud.room_rules_now().name) != "CHECK ROOM":
 			_fail("the room's name did not come with its rules")
 		# a private room is never listed
-		if not NetRooms.hub().by_code(CODE, int(Time.get_unix_time_from_system())).is_empty():
+		if not NetRooms.hub().by_code(CODE).is_empty() or not NetRooms.hub().list().is_empty():
 			_fail("the private room shows in the public list")
+		cloud.stop_rooms("check")
 		await _say(cloud, "hi host")
 		if not await _until(func() -> bool: return _room_lines(cloud, false).any(func(m: Array) -> bool: return String(m[3]) == "WELCOME IN"), 15.0):
 			_fail("the host's ROOM chat answer never arrived")
@@ -184,54 +189,325 @@ func run(autotest: Node) -> int:
 	if not host and winner != b:
 		_fail("guest should lose")
 	await at.wait(1.0)
+	await _back_in_room(cloud, host, other)
 	return _done("")
 
 
-## The public room: the host opens PUB_CODE as PUBLIC (no password), the guest finds its row on the
-## CUSTOM ROOM page and taps it, the host sees the guest come in and closes the room; its card
-## leaves the guest's list.
+## After the room's match both phones go back to the lobby (as the results' LOBBY button does) and
+## are in the SAME room again (Cloud.room_keep / room_resume): the host's is open with its ID,
+## password and rules, still private; the player asks by itself, waits for the host and is let in
+## without typing anything; each sees the room's page (the host with START, the player with LEAVE).
+func _back_in_room(cloud: Cloud, host: bool, other: String) -> void:
+	Game.goto_lobby()
+	if not await _until(func() -> bool: return get_tree().current_scene is Lobby, 20.0):
+		_fail("the lobby never came back after the room's match")
+		return
+	var lobby := get_tree().current_scene as Lobby
+	if host:
+		if not await _until(func() -> bool: return cloud.room_code == CODE and cloud.in_room(), 15.0):
+			_fail("the host's room did not open again after its match (room \"%s\")" % cloud.room_code)
+			return
+		if cloud.room_pin != PIN or cloud.room_public or int(cloud.room_rules.get("hp", 0)) != 100 \
+				or String(cloud.room_rules.get("name", "")) != "CHECK ROOM" or NetRooms.hub().hosting != "":
+			_fail("the room that opened again is not the one the match came from (%s, public %s)" % [str(cloud.room_rules), cloud.room_public])
+		if not await _until(func() -> bool: return cloud.group_members().size() == 2, 40.0):
+			_fail("the player did not come back into the room after its match")
+		elif not cloud.group_members().any(func(m: Dictionary) -> bool: return String(m.id) == other):
+			_fail("the wrong player came back into the room")
+	else:
+		if not await _until(func() -> bool: return cloud.join_state == "in" and cloud.group_members().size() == 2, 40.0):
+			_fail("the player was not let back into the room after its match (state \"%s\", room \"%s\")" % [cloud.join_state, cloud.joining_code()])
+			return
+		if cloud.joining_code() != CODE or int(cloud.room_rules_now().get("hp", 0)) != 100:
+			_fail("the room the player is back in is not the one the match came from (%s)" % str(cloud.room_rules_now()))
+	await at.wait(1.0)
+	var page := lobby.dialogs.modal
+	# (something may be in front, as a player finds it: a notice about the match, the name editor of a
+	# first start; the room's page comes once that is closed)
+	for front: String in ["NoticeOk", "NameOk"]:
+		var b := page.find_child(front, true, false) as Button if page else null
+		if b:
+			at.log_line("in front of the room's page: %s" % front)
+			b.pressed.emit()
+			await at.wait(0.6)
+			page = lobby.dialogs.modal
+	if page == null or page.find_child("RoomHead", true, false) == null or page.find_child("SlotPanel", true, false) == null \
+			or (page.find_child("RoomStart", true, false) != null) != host or (page.find_child("RoomLeave", true, false) == null):
+		_fail("back from the match the room's page should be open (the host with START, the player without)")
+	else:
+		at.log_line("back in room %s after its match: %d in it" % [CODE, cloud.group_members().size()])
+	await at.wait(3.0)                   # (the other phone looks at its side)
+
+
+## PUBLIC rooms, LIVE (the guest's CUSTOM ROOM page is open the whole time; the phones agree on
+## the moment over the friends chat):
+##  1. the guest's list is empty (the empty state with CREATE ROOM) and says so to the host;
+##  2. the host opens PUB_CODE (DUO, PUBLIC as a new room is, no password): its row shows on the
+##     guest's list within about 2 s, reading 1 / 4 with no padlock;
+##  3. the guest taps the row and is in without a password: the card says 2 / 4 within about 2 s;
+##     the guest leaves: 1 / 4 again; QUICK JOIN gets in as well;
+##  4. the host opens LOCK_CODE with a password instead: the row changes to it, with the padlock;
+##     the guest types the ID (JOIN BY ID), a wrong password is refused with TRY ANOTHER PASSWORD,
+##     the right one gets in;
+##  5. the host closes the room: the guest gets the notice and is back on the list, the row gone
+##     within about 2 s.
+## Between those, what the relay lets anyone do (the guest plays the stranger):
+##  2b. an empty message on the host's room topic (it proves nothing): the room stays listed, the
+##      host says its card again, a phone that starts listening after it still gets the room;
+##  3b. another room's card comes while the guest sits in the room: the room's page is not built
+##      again; that card is a 1.10.x host's (no "sv"): 3c. it is listed, a tap joins nothing and
+##      says its host must update, QUICK JOIN does not take it; 3d. it closes the 1.10.x way (an
+##      empty message) and goes about DOUBT_MS later;
+##  3e. JOIN BY ID of a room this phone holds no card of, with no password: in (tied to the host
+##      that proved itself with its signed answer).
 const PUB_CODE := "616161"
+const OLD_CODE := "919191"
+const LOCK_CODE := "717171"
+const LOCK_PIN := "2468"
 func _public_room(cloud: Cloud, host: bool, other: String) -> void:
 	var lobby := get_tree().current_scene as Lobby
 	if lobby == null:
 		_fail("the public room needs the lobby")
 		return
+	var hub := NetRooms.hub()
 	if host:
-		cloud.open_room("", {"name": "OPEN DOORS"}, PUB_CODE, 1)
-		NetRooms.hub().host(PUB_CODE)
-		if not await _until(func() -> bool: return not cloud.room_guest.is_empty(), 40.0):
-			_fail("nobody joined the public room from the list")
-		elif String(cloud.room_guest.id) != other:
+		if not await _until(func() -> bool: return _heard(other, "LIST OPEN"), 40.0):
+			_fail("the guest never said its room list is open")
+		# (the visits are counted as the room's group changes: a short one is not missed between two looks)
+		var visits := {"in": 0, "out": 0, "last": 1, "wrong": false}
+		var watch := func() -> void:
+			var n := cloud.group_members().size()
+			if n >= 2 and int(visits["last"]) < 2:
+				visits["in"] = int(visits["in"]) + 1
+				if not cloud.group_members().any(func(m: Dictionary) -> bool: return String(m.id) == other):
+					visits["wrong"] = true
+			elif n < 2 and int(visits["last"]) >= 2:
+				visits["out"] = int(visits["out"]) + 1
+			visits["last"] = n
+		cloud.group_changed.connect(watch)
+		cloud.open_room("", {"name": "OPEN DOORS"}, PUB_CODE, 2, true)
+		for step: Array in [["in", 1, "nobody joined the public room from the list"], ["out", 1, "the guest's leave was not seen"],
+				["in", 2, "QUICK JOIN did not get the guest in"], ["out", 2, "the guest's second leave was not seen"],
+				["in", 3, "a typed ID with no password did not get the guest in"], ["out", 3, "the guest's third leave was not seen"]]:
+			if not await _until(func() -> bool: return int(visits[String(step[0])]) >= int(step[1]), 30.0):
+				_fail(String(step[2]))
+		cloud.group_changed.disconnect(watch)
+		if bool(visits["wrong"]):
 			_fail("the wrong player joined the public room")
-		else:
-			at.log_line("public room: %s joined from the list" % String(cloud.room_guest.name))
-		await at.wait(1.0)
+		at.log_line("public room: the guest joined from the list, with QUICK JOIN and by its typed ID, and left each time (%d in, %d out)" % [int(visits["in"]), int(visits["out"])])
+		await at.wait(2.5)               # (the guest reads 1 / 4 again)
+		cloud.open_room(LOCK_PIN, {"name": "LOCKED DOORS"}, LOCK_CODE, 1, true)
+		if not await _until(func() -> bool: return not cloud.room_guest.is_empty(), 40.0):
+			_fail("nobody joined the public room with a password")
+		elif String(cloud.room_guest.id) != other:
+			_fail("the wrong player joined the room with a password")
+		await at.wait(1.5)
 		cloud.close_room()
 		await at.wait(1.0)
-		if NetRooms.hub().hosting != "":
+		if hub.hosting != "":
 			_fail("the public room's card was not taken back when it closed")
 		await at.wait(3.0)
 		return
+	var stranger := Crypto.new().generate_rsa(2048)      # (a third player, played by the guest: only its cards)
+	var s_pk := stranger.save_to_string(true)
+	var s_id := s_pk.sha256_text().left(32)
 	lobby.friends.open("rooms")
+	await at.wait(1.5)
+	var page := lobby.dialogs.modal
+	if page == null or page.find_child("RoomsEmpty", true, false) == null or page.find_child("RoomsEmptyCreate", true, false) == null \
+			or not hub.list().is_empty():
+		_fail("with no room open the list should be the empty state with CREATE ROOM (%d listed)" % hub.list().size())
+	await _tell(cloud, other, "list open")
+	# 2. LIVE: the new room's row, while the page stays open
 	var row: Array = [null]
 	if not await _until(func() -> bool:
 			row[0] = lobby.dialogs.modal.find_child("PublicRoom_" + PUB_CODE, true, false) if lobby.dialogs.modal else null
 			return row[0] != null, 30.0):
 		_fail("the public room never showed on the CUSTOM ROOM list")
 		return
-	var e := NetRooms.hub().by_code(PUB_CODE, int(Time.get_unix_time_from_system()))
-	at.log_line("public room card: %s" % str(e))
-	if String(e.get("name", "")) != "OPEN DOORS" or String(e.get("id", "")) != other or bool(e.get("pw", true)) or int(e.get("total", 0)) != 2:
+	var e := hub.by_code(PUB_CODE)
+	var late := Time.get_unix_time_from_system() - float(int(e.get("ts", 0)))
+	at.log_line("public room card: %s, on the list %.1f s after its card's time" % [str(e), late])
+	if late > 3.0:
+		_fail("the new room took %.1f s to show on the open list (about 2 s at most)" % late)
+	if String(e.get("name", "")) != "OPEN DOORS" or String(e.get("id", "")) != other or bool(e.get("pw", true)) or int(e.get("total", 0)) != 4 \
+			or int(e.get("filled", 0)) != 1:
 		_fail("the public room's card does not say what the host opened (%s)" % str(e))
+	# 2b. an empty message on the host's topic, from anyone
+	cloud._publish(Cloud.ROOT + "/rm/" + other, PackedByteArray(), true)
+	await at.wait(float(NetRooms.DOUBT_MS) / 1000.0 + 1.5)
+	if hub.by_code(PUB_CODE).is_empty():
+		_fail("an empty message from anyone took the host's open room off the list")
+	cloud.refresh_rooms()                # (the listening starts from nothing: only what the relay keeps comes)
+	if not await _until(func() -> bool: return not hub.by_code(PUB_CODE).is_empty(), 3.0):
+		_fail("the host did not put its card back on the relay after someone cleared it")
+	await at.wait(0.6)
+	row[0] = lobby.dialogs.modal.find_child("PublicRoom_" + PUB_CODE, true, false) if lobby.dialogs.modal else null
+	if row[0] == null:
+		_fail("the room's row is gone after the list was refreshed")
+		return
+	# 3. a tap joins (no password asked); the count follows the join and the leave
 	(row[0] as Button).pressed.emit()
-	if not await _until(func() -> bool: return cloud.join_state == "in", 20.0):
-		_fail("tapping the public room did not get in (state %s)" % cloud.join_state)
-	# the host closes the room: its card goes from the list
-	if not await _until(func() -> bool: return NetRooms.hub().by_code(PUB_CODE, int(Time.get_unix_time_from_system())).is_empty(), 20.0):
-		_fail("the closed public room stayed on the list")
+	if not await _until(func() -> bool: return cloud.join_state == "in" and cloud.group_members().size() == 2, 20.0):
+		_fail("tapping the public room did not get in (state %s, %d in its group)" % [cloud.join_state, cloud.group_members().size()])
+	if not await _until(func() -> bool: return int(hub.by_code(PUB_CODE).get("filled", 0)) == 2, 2.5):
+		_fail("the room's count did not follow the join within about 2 s (%s)" % str(hub.by_code(PUB_CODE)))
+	await at.wait(1.0)                   # (a visit lasts a moment)
+	var inside := lobby.dialogs.modal
+	if inside == null or inside.find_child("RoomHead", true, false) == null or inside.find_child("RoomLeave", true, false) == null \
+			or inside.find_child("RoomStart", true, false) != null or inside.find_child("SlotPanel", true, false) == null:
+		_fail("a player in the room should see its page: the head, the places, LEAVE and no START")
+	else:
+		# 3b. another room's card (a 1.10.x host's: no "sv") while this phone sits in the room
+		var leave := inside.find_child("RoomLeave", true, false) as Button
+		var old_card: Dictionary = JSON.parse_string(NetRooms.card_json({"host": "OLDHAND", "name": "OLD ROOM", "size": 2, "filled": 1, "total": 4,
+			"rules": "FIRST TO 4", "pw": false, "code": OLD_CODE}, s_id, s_pk, int(Time.get_unix_time_from_system()), stranger))
+		old_card.erase("sv")
+		cloud._publish(Cloud.ROOT + "/rm/" + s_id, JSON.stringify(old_card).to_utf8_buffer(), true)
+		if not await _until(func() -> bool: return not hub.by_code(OLD_CODE).is_empty(), 5.0):
+			_fail("another room's card was not heard while this phone sits in a room")
+		await at.wait(0.5)
+		if lobby.dialogs.modal != inside or not is_instance_valid(leave) or not leave.is_inside_tree():
+			_fail("the room's page was built again because another room's card came")
+		else:
+			leave.pressed.emit()
+	if not await _until(func() -> bool: return int(hub.by_code(PUB_CODE).get("filled", 0)) == 1, 2.5):
+		_fail("the room's count did not follow the leave within about 2 s (%s)" % str(hub.by_code(PUB_CODE)))
+	await at.wait(0.6)
+	# 3c. the 1.10.x host's room: listed, not joined from here
+	var old_row := lobby.dialogs.modal.find_child("PublicRoom_" + OLD_CODE, true, false) as Button if lobby.dialogs.modal else null
+	if old_row == null or int(hub.by_code(OLD_CODE).get("sv", 0)) != 1:
+		_fail("a 1.10.x host's room should be listed, known as an older version's (%s)" % str(hub.by_code(OLD_CODE)))
+	else:
+		old_row.pressed.emit()
+		await at.wait(0.5)
+		if cloud.join_state != "" or not lobby.friends._net_note.contains("UPDATE"):
+			_fail("a tap on a 1.10.x host's room should join nothing and say its host must update (state %s, \"%s\")" % [cloud.join_state, lobby.friends._net_note])
+	var quick := lobby.dialogs.modal.find_child("RoomsQuick", true, false) as Button if lobby.dialogs.modal else null
+	if quick == null:
+		_fail("LEAVE should lead back to the list of rooms")
+	else:
+		quick.pressed.emit()
+	if not await _until(func() -> bool: return cloud.join_state == "in" and cloud.group_members().size() == 2, 20.0):
+		_fail("QUICK JOIN did not get into the open room (state %s, %d in its group)" % [cloud.join_state, cloud.group_members().size()])
+	if not await _until(func() -> bool: return int(hub.by_code(PUB_CODE).get("filled", 0)) == 2, 2.5):
+		_fail("the room's count did not follow the QUICK JOIN within about 2 s (%s)" % str(hub.by_code(PUB_CODE)))
+	await at.wait(1.0)
 	cloud.leave_join()
+	lobby.friends.open("rooms")
+	if not await _until(func() -> bool: return int(hub.by_code(PUB_CODE).get("filled", 0)) == 1, 2.5):
+		_fail("the room's count did not follow the second leave within about 2 s (%s)" % str(hub.by_code(PUB_CODE)))
+	# 3d. the 1.10.x host closes its room the only way it can: an empty message
+	cloud._publish(Cloud.ROOT + "/rm/" + s_id, PackedByteArray(), true)
+	if not await _until(func() -> bool: return hub.by_code(OLD_CODE).is_empty(), float(NetRooms.DOUBT_MS) / 1000.0 + 1.5):
+		_fail("a room closed with an empty message (a 1.10.x host's) stayed on the list")
+	if hub.by_code(PUB_CODE).is_empty():
+		_fail("... and the open room went with it")
+	# 3e. JOIN BY ID of a room this phone holds no card of, with no password
+	hub.cards.erase(other)
+	var typed := lobby.dialogs.modal.find_child("RoomsIdField", true, false) as LineEdit if lobby.dialogs.modal else null
+	if typed == null:
+		_fail("the list's ID field is missing")
+		return
+	typed.text = PUB_CODE
+	(lobby.dialogs.modal.find_child("RoomsJoin", true, false) as Button).pressed.emit()
+	await at.wait(0.5)
+	var no_pin := lobby.dialogs.modal.find_child("RoomPinAsk", true, false) as LineEdit if lobby.dialogs.modal else null
+	if no_pin == null:
+		_fail("a typed ID that is not listed should ask for the password (which may stay empty)")
+	else:
+		(lobby.dialogs.modal.find_child("RoomPinJoin", true, false) as Button).pressed.emit()
+		if not await _until(func() -> bool: return cloud.join_state == "in" and cloud.group_members().size() == 2, 20.0):
+			_fail("a typed ID with no password did not get into the open room (state %s)" % cloud.join_state)
+		elif String(cloud._join.get("host", "")) != other or String(cloud._grp.get("host_pk", "")) == "":
+			_fail("the join by a typed ID is not tied to the host that proved itself")
+		await at.wait(1.0)
+		cloud.leave_join()
+	lobby.friends.open("rooms")
+	if not await _until(func() -> bool: return int(hub.by_code(PUB_CODE).get("filled", 0)) == 1, 4.0):
+		_fail("the room's count did not follow the third leave (%s)" % str(hub.by_code(PUB_CODE)))
+	# 4. the same host's next room has a password: the row changes to it, with the padlock
+	var locked_shown := func() -> bool:
+		var m := lobby.dialogs.modal
+		return bool(hub.by_code(LOCK_CODE).get("pw", false)) and hub.by_code(PUB_CODE).is_empty() and m != null \
+			and m.find_child("PublicRoom_" + LOCK_CODE, true, false) != null and m.find_child("PublicRoom_" + PUB_CODE, true, false) == null
+	if not await _until(locked_shown, 30.0):
+		_fail("the room with a password never replaced the first one on the list (%s)" % str(hub.list()))
+		return
+	var id_field := lobby.dialogs.modal.find_child("RoomsIdField", true, false) as LineEdit
+	id_field.text = LOCK_CODE
+	(lobby.dialogs.modal.find_child("RoomsJoin", true, false) as Button).pressed.emit()
+	await at.wait(0.5)
+	for attempt: Array in [["0000", "wrong"], [LOCK_PIN, "in"]]:
+		var ask := lobby.dialogs.modal.find_child("RoomPinAsk", true, false) as LineEdit if lobby.dialogs.modal else null
+		if ask == null:
+			_fail("a room with a padlock should ask for its password (%s)" % String(attempt[1]))
+			return
+		ask.text = String(attempt[0])
+		(lobby.dialogs.modal.find_child("RoomPinJoin", true, false) as Button).pressed.emit()
+		if not await _until(func() -> bool: return cloud.join_state == String(attempt[1]), 20.0):
+			_fail("password %s should end as \"%s\" (state %s)" % [String(attempt[0]), String(attempt[1]), cloud.join_state])
+			return
+		await at.wait(0.5)
+		if String(attempt[1]) == "wrong":
+			var retry := lobby.dialogs.modal.find_child("JoinRetry", true, false) as Button if lobby.dialogs.modal else null
+			if retry == null:
+				_fail("a wrong password should offer TRY ANOTHER PASSWORD")
+				return
+			retry.pressed.emit()
+			await at.wait(0.5)
+	# 5. the host closes the room: a notice, back on the list, the row gone
+	if not await _until(func() -> bool: return cloud.join_state != "in", 20.0):
+		_fail("the host's CLOSE ROOM never reached the player in the room")
+	if not await _until(func() -> bool: return hub.by_code(LOCK_CODE).is_empty(), 2.5):
+		_fail("the closed room stayed on the list for more than about 2 s")
+	await at.wait(0.5)
+	var ok := lobby.dialogs.modal.find_child("NoticeOk", true, false) as Button if lobby.dialogs.modal else null
+	if ok == null:
+		_fail("the player of a closed room should get a notice")
+	else:
+		ok.pressed.emit()
+		await at.wait(0.6)
+		if lobby.dialogs.modal == null or lobby.dialogs.modal.find_child("RoomsEmpty", true, false) == null:
+			_fail("after the notice the player should be back on the (now empty) list of rooms")
 	lobby.dialogs.close_modal()
 	await at.wait(1.0)
+	if not cloud._rooms_wants.is_empty():
+		_fail("the room cards are still listened to with the pages closed")
+
+
+## Both phones host a PUBLIC room at the same moment: each lists the other's, and both go again.
+func _both_host(cloud: Cloud, host: bool) -> void:
+	var hub := NetRooms.hub()
+	var mine := "818181" if host else "828282"
+	var theirs := "828282" if host else "818181"
+	cloud.start_rooms("check")
+	cloud.open_room("", {"name": "MINE"}, mine, 1, true)
+	if not await _until(func() -> bool: return not hub.by_code(theirs).is_empty(), 30.0):
+		_fail("the other phone's room never showed while this phone hosts its own")
+	elif not hub.by_code(mine).is_empty():
+		_fail("this phone's own room shows on its own list")
+	await at.wait(2.0)
+	cloud.close_room()
+	if not await _until(func() -> bool: return hub.by_code(theirs).is_empty(), 20.0):
+		_fail("the other phone's closed room stayed on the list")
+	cloud.stop_rooms("check")
+	await at.wait(1.0)
+
+
+## A friends chat line to the other phone (again while a second has not passed).
+func _tell(cloud: Cloud, other: String, text: String) -> void:
+	var why := "?"
+	for _i in 12:
+		why = cloud.send_friend_chat(other, text)
+		if why == "":
+			return
+		await at.wait(0.5)
+	_fail("the line \"%s\" could not be sent (%s)" % [text, why])
+
+
+func _heard(other: String, text: String) -> bool:
+	return NetChat.messages(other).any(func(m: Array) -> bool: return not bool(m[1]) and String(m[2]) == text)
 
 
 ## The ROOM chat's lines here (mine or theirs).
