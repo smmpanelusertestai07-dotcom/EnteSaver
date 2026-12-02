@@ -31,6 +31,10 @@ var _fails := 0
 
 
 func run(at: Node) -> int:
+	if OS.get_environment("LW_TOUR") == "look":
+		await look_tour(at)
+		at.log_line("HUD TOUR fails=%d" % _fails)
+		return 1 if _fails > 0 else 0
 	if OS.get_environment("LW_TOUR") == "team":
 		Game.settings.difficulty = 0
 		await at.wait(1.5)
@@ -608,6 +612,216 @@ func _check(ok: bool, what: String, at: Node) -> void:
 	if not ok:
 		_fails += 1
 	at.log_line(("ok: " if ok else "FAIL: ") + what)
+
+
+# ---------------------------------------------------------------- the look (LW_TOUR=look)
+
+## A short tour of the HUD's look, one picture per state, for side-by-side sheets against the
+## private reference (same frame size, 1280x720): the pick panel (first pick, a later one with
+## the ROUNDS strip), the prep, the 1 vs 1 at rest, on target, firing, aiming (red dot, the sniper's
+## scope), the fists, a reload, healing, a camera cutout on the left, the online layer (voice, chat,
+## the bubble), the kill, the target dummy with CHANGE GUN (and a tap on it), a DUO and a SQUAD
+## fight, the HUD editor.
+func look_tour(at: Node) -> void:
+	Game.settings.difficulty = 0
+	Game.settings.damage_numbers = true
+	await at.wait(1.5)
+	Game.goto_arena()
+	await at.wait(1.0)
+	var arena: Node = at.get_tree().current_scene
+	var hud: HUD = arena.get("hud")
+	var p: Player = arena.get("player")
+	var b: Bot = arena.get("bot")
+	var vs: Vector2 = hud.size
+	arena.set("prep_left", 40.0)
+	hud.panels.pick_left = 30.0
+	await at.wait(0.5)
+	await at.shot("look_01_pick")
+	await _tap(at, hud.panels.select_rect().get_center())
+	await at.wait(0.3)
+	hud.open_weapon_pick(Weapons.PICKABLE, "ar", 30.0, func(_id: String) -> void: pass, {"ar": 2, "sniper": 4},
+		RoundRules.picker_rows(9, true))
+	hud.panels.pick_round = 5
+	await at.wait(0.4)
+	await at.shot("look_02_pick_later")
+	hud.close_weapon_pick()
+	arena.set("prep_left", 3.6)
+	await at.wait(0.5)
+	await at.shot("look_03_prepare")
+	await at.wait_for_phase(arena, 1)
+	b.frozen = true
+	await _until(at, func() -> bool: return float(hud._round_banner.t) <= 0.0, 10.0)
+	await at.wait(0.3)
+	await at.shot("look_04_rest")
+	if not await _place_bot(at, arena, p, b):
+		_check(false, "found a spot with the bot in sight", at)
+	for i in 4:
+		_aim_at(p, b.chest_position())
+		await at.wait(0.1)
+	await at.shot("look_05_on_target")
+	var fire_c := HudLayout.center(hud.layout.fire_r, vs)
+	_touch(at, 5, fire_c, true)
+	for i in 8:
+		b.hp = maxf(b.hp, 150.0)
+		_aim_at(p, b.chest_position())
+		_drag(at, 5, fire_c + Vector2(1, 0), Vector2(1, 0))
+		await at.wait(0.06)
+	await at.shot("look_06_firing")
+	_touch(at, 5, fire_c, false)
+	await at.wait(0.5)
+	b.hp = maxf(b.hp, 150.0)
+	p.toggle_ads()
+	for i in 5:
+		_aim_at(p, b.chest_position())
+		await at.wait(0.1)
+	await at.shot("look_07_ads")
+	p.toggle_ads()
+	p.weapons[0].ammo = 2
+	await _tap(at, HudLayout.center(hud.layout.reload, vs))
+	await at.wait(0.5)
+	await at.shot("look_08_reload")
+	await _until(at, func() -> bool: return not p.weapons[0].reloading, 8.0)
+	await _tap(at, HudLayout.weapon_slots(hud.layout.weapons, vs)[2].get_center())
+	await at.wait(0.4)
+	await at.shot("look_09_fists")
+	await _tap(at, HudLayout.weapon_slots(hud.layout.weapons, vs)[1].get_center())
+	await at.wait(0.4)
+	await at.shot("look_09b_sidearm")
+	await _tap(at, HudLayout.weapon_slots(hud.layout.weapons, vs)[0].get_center())
+	await at.wait(0.3)
+	# Sprint (the button lit), crouch, a wall in hand.
+	await _tap(at, HudLayout.center(hud.layout.sprint, vs))
+	await _until(at, func() -> bool: return p.sprinting, 3.0)
+	await at.shot("look_10_sprint")
+	await _tap(at, HudLayout.center(hud.layout.sprint, vs))
+	await at.wait(0.2)
+	await _tap(at, HudLayout.center(hud.layout.crouch, vs))
+	await at.wait(0.4)
+	p.hp = 110.0
+	p.use_medkit()
+	await at.wait(1.2)
+	await at.shot("look_11_crouch_heal")
+	p.cancel_heal()
+	await _tap(at, HudLayout.center(hud.layout.crouch, vs))
+	p.hp = p.hp_max
+	p.set_loadout("sniper")
+	await at.wait(0.6)
+	p.model.visible = false
+	p.toggle_ads()
+	for i in 5:
+		_aim_at(p, b.chest_position())
+		await at.wait(0.1)
+	await at.shot("look_12_scope")
+	p.toggle_ads()
+	p.model.visible = true
+	p.set_loadout("ar")
+	await at.wait(0.4)
+	# A camera cutout on the left.
+	UI.margins_for_test = Vector2(64, 0)
+	hud._update_safe_area()
+	await at.wait(0.3)
+	await at.shot("look_13_cutout")
+	UI.margins_for_test = Vector2(-1, -1)
+	hud._update_safe_area()
+	# The online layer (a stand-in service held still, pointed at a port nobody listens on).
+	OS.set_environment("LW_MQTT_URL", "ws://127.0.0.1:9")
+	var saved_settings: Dictionary = Game.settings.duplicate(true)
+	var cloud := Game.cloud_service()
+	cloud.set_process(false)
+	cloud.status = "online"
+	cloud.relay_rtt = 87
+	cloud.peer_rtt = 49
+	Game.session = cloud
+	Game.settings.push_to_talk = true
+	Game.settings.mic_mode = NetVoice.ALL
+	var net := HudNet.attach(hud)
+	net.add_line("NIGHTFOX21", "NICE SHOT!", false)
+	await at.wait(0.5)
+	await at.shot("look_14_online")
+	net.queue_free()
+	Game.session = null
+	Game.settings = saved_settings
+	await at.wait(0.2)
+	# The kill: the feed line, the badge.
+	b.hp = 20.0
+	_touch(at, 6, fire_c, true)
+	for i in 8:
+		_aim_at(p, b.chest_position())
+		await at.wait(0.08)
+		if not b.alive:
+			break
+	_touch(at, 6, fire_c, false)
+	await at.wait(0.3)
+	await at.shot("look_15_kill")
+	# The target dummy: CHANGE GUN beside the weapon panel; a tap on it opens the pick.
+	Game.practice = true
+	Game.goto_arena()
+	await at.wait(1.0)
+	arena = at.get_tree().current_scene
+	hud = arena.get("hud")
+	if hud.panels.pick_open:
+		await _tap(at, hud.panels.select_rect().get_center())
+	await at.wait_for_phase(arena, 1, 40.0)
+	await _until(at, func() -> bool: return float(hud._round_banner.t) <= 0.0, 10.0)
+	await at.wait(0.3)
+	await at.shot("look_16_dummy")
+	var rc := HudLayout.center(hud.layout.repick, vs)
+	var reach := HudLayout.touch_radius(hud.layout.repick, vs) * 1.15 * 2.0
+	var edge := UI.TOUCH_MIN * 0.5 - 1.0
+	_check(hud._widget_at(rc, vs) == "repick", "a tap on CHANGE GUN is CHANGE GUN's", at)
+	_check(reach >= UI.TOUCH_MIN and hud._widget_at(rc + Vector2(edge, 0), vs) == "repick" and hud._widget_at(rc - Vector2(edge, 0), vs) == "repick"
+		and hud._widget_at(rc + Vector2(0, edge), vs) == "repick" and hud._widget_at(rc - Vector2(0, edge), vs) == "repick",
+		"CHANGE GUN is a full touch target (%d px across)" % roundi(reach), at)
+	await _tap(at, rc)
+	await at.wait(0.5)
+	_check(hud.panels.pick_open, "CHANGE GUN opens the weapon pick in the fight", at)
+	await at.shot("look_17_dummy_pick")
+	hud.panels.finish_pick()
+	Game.practice = false
+	# DUO and SQUAD fights.
+	for n: int in [2, 4]:
+		Game.team_match = TeamArena.offline_match(n, "training", 0)
+		Game.goto_arena()
+		await at.wait(1.2)
+		arena = at.get_tree().current_scene
+		hud = arena.get("hud")
+		arena.set("prep_left", 40.0)
+		await at.wait(0.4)
+		if hud.panels.pick_open:
+			await _tap(at, hud.panels.select_rect().get_center())
+		arena.set("prep_left", 0.5)
+		await at.wait_for_phase(arena, 1, 40.0)
+		for f: Fighter in arena.get("fighters"):
+			if f is Bot:
+				(f as Bot).frozen = true
+		await _until(at, func() -> bool: return float(hud._round_banner.t) <= 0.0, 10.0)
+		await at.wait(0.4)
+		await at.shot("look_18_duo" if n == 2 else "look_19_squad")
+	Game.team_match = {}
+	Game.goto_hud_editor()
+	await at.wait(1.2)
+	await at.shot("look_20_editor")
+	var ed: Node = at.get_tree().current_scene
+	var el: Dictionary = ed.get("layout")
+	_check(String(ed.call("_widget_at", HudLayout.center(el.repick, vs), vs)) == "repick", "CHANGE GUN can be picked up in the HUD editor", at)
+	var online := PackedStringArray()
+	for id: String in HudLayout.NET:
+		if String(ed.call("_widget_at", HudLayout.center(el[id], vs), vs)) == id:
+			online.append(id)
+	_check(online.size() == HudLayout.NET.size(), "an online match's buttons can be picked up in the HUD editor %s" % online, at)
+	# QUICK CHAT's default place lies under the editor's own panel: HIDE folds the panel away, then a
+	# real tap picks the button up (its name shows, with the kind of match it belongs to).
+	var ed_hud: HUD = ed.get("hud")
+	var hide: BaseButton = ed.get("_hide_btn")
+	var folded := true
+	if (ed.get("_panel") as Control).get_global_rect().has_point(HudLayout.center(el.quickchat, vs)):
+		hide.pressed.emit()
+		await at.wait(0.3)
+		folded = not (ed.get("_panel") as Control).get_global_rect().grow(HudLayout.touch_radius(el.quickchat, vs)).has_point(HudLayout.center(el.quickchat, vs))
+	await _tap(at, HudLayout.center(el.quickchat, vs))
+	await at.wait(0.3)
+	_check(folded and ed_hud.selected_id == "quickchat", "HUD editor: with its panel folded (HIDE) a tap picks QUICK CHAT up (%s, %s)" % [folded, ed_hud.selected_id], at)
+	await at.shot("look_21_editor_online_button")
 
 
 # ---------------------------------------------------------------- DUO / SQUAD

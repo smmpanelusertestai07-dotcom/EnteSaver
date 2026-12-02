@@ -2,12 +2,15 @@ extends RefCounted
 ## Unit tests of the screens out of the match (round 8, run from tests/run_tests.gd):
 ## - HISTORY: a win because the opponent left keeps "left_by_them" through a save and a load; old
 ##   entries read as false; a loss never carries it.
-## - PUBLIC rooms (NetRooms): a signed card is listed; a wrong signature, another key's id, a card
-##   older than 2 minutes or from the future, a blocked host, this phone's own, malformed or
-##   over-long fields are not; one card per host (a newer one replaces it, an empty message takes
-##   it away); at most MAX_CARDS kept; QUICK JOIN picks the newest open room without a password.
-## - CREATE: a private room starts with a made-up password; switching PUBLIC on clears it (a public
-##   room has none unless the player types one); a typed password stays.
+## - PUBLIC rooms (NetRooms, the live list): a signed card is listed; a wrong signature, another
+##   key's id, a card too old or from the future, an old card sent again, a blocked host, this
+##   phone's own, malformed or over-long fields are not; one card per host (a newer one replaces
+##   it, an empty message takes it away, a refreshed one that shows the same is no change); a room
+##   leaves the list MAX_AGE_S after its last card; open rooms first, full ones last; the filters
+##   and the count; at most MAX_CARDS kept; QUICK JOIN picks an open room without a password; this
+##   phone's own card (PUBLIC rooms only, none while its match runs).
+## - CREATE: a new room is PUBLIC with no password; PRIVATE starts with a made-up one; switching
+##   back to PUBLIC clears it; a typed password stays.
 ## - WARDROBE's poses: profile lobby_pose / victory_pose are kept when known, else "" (random).
 
 var t: Node
@@ -27,6 +30,9 @@ static func run(runner: Node) -> void:
 	me._history_left_by_them()
 	me._poses()
 	me._rooms()
+	me._rooms_guard()
+	me._room_signed()
+	me._room_again()
 	me._room_draft()
 
 
@@ -102,34 +108,79 @@ func _rooms() -> void:
 	var id := key.save_to_string(true).sha256_text().left(32)
 	var oid := other.save_to_string(true).sha256_text().left(32)
 	var now := int(Time.get_unix_time_from_system())
+	var tk := 5000000                                # this phone's tick clock (ms), moved by hand below
+	var age := NetRooms.MAX_AGE_S
 	var f := {"host": "HOSTY", "name": "FRIDAY FIGHTS", "size": 2, "filled": 1, "total": 4, "rules": "FIRST TO 4 - HP 200",
 		"pw": false, "code": "123456"}
 	var r := NetRooms.new()
-	_check(r.take(id, _room_card(key, f, now), now) and r.list(now).size() == 1 and String(r.list(now)[0].name) == "FRIDAY FIGHTS"
-		and int(r.list(now)[0].total) == 4, "a signed public room card is listed")
+	_check(r.take(id, _room_card(key, f, now), now, "", true, tk) and r.list(tk).size() == 1 and String(r.list(tk)[0].name) == "FRIDAY FIGHTS"
+		and int(r.list(tk)[0].total) == 4, "a signed public room card is listed")
 	# one per host: a newer card replaces it, an older one does not, an empty message removes it
 	var f2 := f.duplicate()
 	f2.filled = 3
-	_check(r.take(id, _room_card(key, f2, now + 1), now + 1) and r.cards.size() == 1 and int(r.cards[id].filled) == 3, "a newer card replaces the host's card")
-	_check(not r.take(id, _room_card(key, f, now - 5), now + 1) and int(r.cards[id].filled) == 3, "an older card does not")
-	_check(r.take(id, PackedByteArray(), now) and r.cards.is_empty(), "an empty message takes the card away")
+	_check(r.take(id, _room_card(key, f2, now + 1), now + 1, "", false, tk) and r.cards.size() == 1 and int(r.cards[id].filled) == 3, "a newer card replaces the host's card")
+	_check(not r.take(id, _room_card(key, f, now - 5), now + 1, "", false, tk) and int(r.cards[id].filled) == 3, "an older card does not")
+	# LIVE: the count follows a second change within the same second (an older version's host stamps both alike)
+	var f3 := f.duplicate()
+	f3.filled = 4
+	_check(r.take(id, _room_card(key, f3, now + 1), now + 1, "", false, tk) and int(r.cards[id].filled) == 4,
+		"a card of the same second that shows another count replaces it when its host sent it just now")
+	_check(not r.take(id, _room_card(key, f3, now + 1), now + 1, "", false, tk), "the same card again changes nothing")
+	_check(not r.take(id, _room_card(key, f2, now + 1), now + 1, "", true, tk) and int(r.cards[id].filled) == 4, "the relay's kept card of the same second does not replace it")
+	var t20 := tk + 20000
+	var c20 := _room_card(key, f3, now + 20)
+	_check(not r.take(id, c20, now + 20, "", false, t20) and int(r.cards[id].seen) == t20,
+		"a refreshed card that shows the same is no change to draw, and keeps the room listed")
+	# An empty message proves nothing (anyone on the relay can send one on any host's topic): it no
+	# longer takes a room away at once (1.10.x: it did). The room goes DOUBT_MS later unless its host
+	# says its card again; only the host's signed closing card takes it away at once.
+	_check(not r.take(id, PackedByteArray(), now + 20, "", false, t20) and r.cards.size() == 1, "an empty message alone takes no room away at once")
+	_check(not r.take(id, c20, now + 20, "", false, t20 + 500) and r.list(t20 + NetRooms.DOUBT_MS + 1).size() == 1,
+		"the host's same card again (it heard its topic cleared) keeps the room listed")
+	r.take(id, PackedByteArray(), now + 21, "", false, t20 + 1000)
+	_check(r.list(t20 + 1000 + NetRooms.DOUBT_MS - 1).size() == 1 and r.list(t20 + 1000 + NetRooms.DOUBT_MS).is_empty(),
+		"an empty message its host does not answer takes the room away DOUBT_MS later (a closed room of a 1.10.x host)")
+	_check(not r.take(id, PackedByteArray(), now + 24, "", false, t20 + 4000) and r.cards.is_empty(), "an empty message for no card changes nothing")
+	_check(not r.take(id, c20, now + 24, "", false, t20 + 4000) and r.cards.is_empty(), "the card of a room that went, sent again by anyone, lists nothing")
+	_check(r.take(id, _room_card(key, f, now + 25), now + 25, "", false, t20 + 5000) and r.list(t20 + 5000).size() == 1, "the host's next card lists the room again")
+	var pem := key.save_to_string(true)
+	_check(not r.take(id, NetRooms.gone_json(id, pem, "123456", now + 26, other).to_utf8_buffer(), now + 26, "", false, t20 + 6000) and r.cards.size() == 1,
+		"a closing card signed with another key takes nothing away")
+	_check(r.take(id, NetRooms.gone_json(id, pem, "123456", now + 26, key).to_utf8_buffer(), now + 26, "", false, t20 + 6000) and r.cards.is_empty(),
+		"the host's signed closing card takes the room away at once")
+	_check(not r.take(id, _room_card(key, f, now + 25), now + 26, "", false, t20 + 6500) and r.cards.is_empty(), "the card from before the closing card lists nothing")
+	_check(r.take(id, _room_card(key, f, now + 27), now + 27, "", false, t20 + 7000) and r.list(t20 + 7000).size() == 1, "a card after the closing card lists the room again")
+	r.reset()
+	_check(r.cards.is_empty() and r.list(tk).is_empty(), "the list starts from nothing when the listening starts again")
 	# the signature, the key and the topic must agree
 	var bad_sig: Dictionary = JSON.parse_string(_room_card(key, f, now).get_string_from_utf8())
 	bad_sig.name = "CHANGED"
 	_check(NetRooms.check(JSON.stringify(bad_sig).to_utf8_buffer(), id, now).is_empty(), "a changed field breaks the signature")
+	_check(not r.take(id, JSON.stringify(bad_sig).to_utf8_buffer(), now, "", false, tk) and r.cards.is_empty(), "... and lists nothing")
 	_check(NetRooms.check(_room_card(other, f, now, id), id, now).is_empty(), "a card for another key's id is refused")
 	_check(NetRooms.check(_room_card(key, f, now), oid, now).is_empty(), "a card on another host's topic is refused")
 	_check(NetRooms.check(_room_card(key, f, now), id, now, id).is_empty(), "this phone's own card is not listed")
-	# expiry: older than 2 minutes, or from the future
-	_check(NetRooms.check(_room_card(key, f, now - NetRooms.MAX_AGE_S - 1), id, now).is_empty(), "a card older than 2 minutes is dropped")
+	# the time: a signed card is believed only for a while (MAX_AGE_S was 120 and CARD_EVERY_S 30 before the live list)
+	_check(NetRooms.check(_room_card(key, f, now - age - 1), id, now).is_empty(), "a card older than MAX_AGE_S is dropped")
 	_check(NetRooms.check(_room_card(key, f, now + 600), id, now).is_empty(), "a card from the future is dropped")
-	r.take(id, _room_card(key, f, now - 100), now - 100)
-	_check(r.list(now + 30).is_empty(), "a listed card expires after 2 minutes")
+	_check(not r.take(id, _room_card(key, f, now - age - 1), now, "", true, tk) and r.cards.is_empty(),
+		"the relay's kept card older than MAX_AGE_S is a dead room's: not listed")
+	_check(not r.take(id, _room_card(key, f, now - NetRooms.LIVE_AGE_S - 1), now, "", false, tk) and r.cards.is_empty(), "an old card sent again lists nothing")
+	_check(not r.take(id, _room_card(key, f, now + 600), now, "", false, tk) and r.cards.is_empty(), "a card from the future lists nothing")
+	_check(r.take(id, _room_card(key, f, now - 100), now, "", false, tk) and r.list(tk + (age - 1) * 1000).size() == 1,
+		"a card its host sends now is listed though that host's clock is 100 s slow")
+	r.reset()
+	r.take(id, _room_card(key, f, now - 50), now, "", true, tk)
+	_check(r.list(tk + (age - 51) * 1000).size() == 1 and r.list(tk + (age - 49) * 1000).is_empty(),
+		"a kept card 50 s old leaves the list once no card came for MAX_AGE_S (a host whose app died)")
+	r.take(id, _room_card(key, f, now), now, "", false, tk)
+	_check(r.list(tk + age * 1000).size() == 1 and r.list(tk + age * 1000 + 1).is_empty(), "a room leaves the list MAX_AGE_S after its last card was heard")
+	_check(NetRooms.CARD_EVERY_S * 3.0 <= float(age) and 30.0 * 2.0 <= float(age), "MAX_AGE_S outlasts three cards of this version and two of the last one")
 	# blocked hosts never show
 	Game.profile.blocked = [{"id": id, "name": "HOSTY", "t": now}]
 	_check(NetRooms.check(_room_card(key, f, now), id, now).is_empty(), "a blocked host's card is refused")
-	r.cards[id] = {"id": id, "ts": now, "filled": 1, "total": 2, "pw": false, "code": "123456"}
-	_check(r.list(now).is_empty(), "a host blocked later leaves the list")
+	r.cards[id] = {"id": id, "ts": now, "seen": tk, "first": 1, "size": 1, "filled": 1, "total": 2, "pw": false, "code": "123456"}
+	_check(r.list(tk).is_empty() and int(r.count(tk).rooms) == 0, "a host blocked later leaves the list (and the count)")
 	Game.profile.blocked = saved_blocked
 	r.cards.clear()
 	# malformed and over-long fields
@@ -143,16 +194,343 @@ func _rooms() -> void:
 	var big := PackedByteArray()
 	big.resize(Cloud.MAX_MESSAGE + 1)
 	_check(NetRooms.check(big, id, now).is_empty() and NetRooms.check("[1,2]".to_utf8_buffer(), id, now).is_empty(), "junk is refused")
-	# the list keeps MAX_CARDS at most (the oldest go), QUICK JOIN the newest open room without a password
-	for i in NetRooms.MAX_CARDS + 5:
-		r.cards["h%03d" % i] = {"id": "h%03d" % i, "ts": now - 60 + i % 50, "filled": 2, "total": 2, "pw": false, "code": "%06d" % i}
-	r.take(id, _room_card(key, f, now), now)
-	_check(r.cards.size() == NetRooms.MAX_CARDS and r.cards.has(id), "at most %d room cards are kept" % NetRooms.MAX_CARDS)
-	_check(String(r.quick_pick(now).get("code", "")) == "123456", "QUICK JOIN: the newest room with a free place")
+	# The order: rooms with a free place first, full ones last; among those in the order they CAME
+	# (changed on purpose: the newest used to go on top, which moved every row under a finger each
+	# time a room opened; now a new room goes under the listed ones). The filters; the count.
+	var mk := func(n: int, size: int, filled: int, pw: bool) -> void:
+		r.cards["h%d" % n] = {"id": "h%d" % n, "ts": now, "seen": tk, "first": n, "name": "R%d" % n, "host": "H", "rules": "", "size": size,
+			"filled": filled, "total": 2 * size, "pw": pw, "code": "%06d" % n, "sv": NetRooms.SIGNS, "rank": 2}
+	mk.call(1, 1, 1, false)
+	mk.call(2, 2, 4, false)          # full
+	mk.call(3, 4, 7, true)
+	mk.call(4, 2, 1, false)
+	var codes := func(l: Array) -> Array: return l.map(func(e: Dictionary) -> String: return String(e.code))
+	_check(codes.call(r.list(tk)) == ["000001", "000003", "000004", "000002"], "the list: open rooms first in the order they came, a full room last (%s)" % str(codes.call(r.list(tk))))
+	_check(codes.call(r.list(tk, 2)) == ["000004", "000002"] and codes.call(r.list(tk, 2, true)) == ["000004"] and r.list(tk, 4, true).size() == 1,
+		"the team-size tab and OPEN ONLY narrow the list")
+	_check(r.count(tk) == {"rooms": 4, "open": 3}, "the count: 4 rooms, 3 with a free place (%s)" % str(r.count(tk)))
+	# QUICK JOIN (changed on purpose: it took the room nearest to full, which a made-up room could
+	# always be): one by chance among the rooms with a free place and no password.
+	_check(String(r.quick_pick(tk, 0, 0).get("code", "")) == "000001" and String(r.quick_pick(tk, 0, 1).get("code", "")) == "000004"
+		and String(r.quick_pick(tk, 2, 7).get("code", "")) == "000004" and r.quick_pick(tk, 4).is_empty(),
+		"QUICK JOIN: one by chance among the rooms with a free place and no password; the tab's size only")
+	r.cards["h4"].rank = 1           # (its host is a player seen in the lobby)
+	_check(codes.call(r.list(tk)) == ["000004", "000001", "000003", "000002"] and String(r.quick_pick(tk, 0, 0).get("code", "")) == "000004"
+		and String(r.quick_pick(tk, 0, 1).get("code", "")) == "000004", "a room of a host this phone knows is listed first, and QUICK JOIN takes it")
+	r.cards["h4"].sv = 1             # (a 1.10.x host: it cannot prove its answers)
+	_check(String(r.quick_pick(tk, 0, 0).get("code", "")) == "000001" and r.quick_pick(tk, 2, 0).is_empty() and r.list(tk).size() == 4,
+		"a room of a host on an older version stays listed, QUICK JOIN never takes it")
+	_check(NetRooms.shown(r.cards["h1"]) != NetRooms.shown(r.cards["h4"]) and not "ts" in NetRooms.shown(r.cards["h1"]), "a row is its visible fields")
+	r.cards.clear()
+	# The list keeps MAX_CARDS at most. Changed on purpose: a full list used to drop the card heard
+	# longest ago for any new one (made-up rooms pushed real ones out); now it takes no room of a host
+	# this phone does not know, and a friend's room takes the place of the unknown one that came last.
+	var saved_friends: Dictionary = (Game.profile.friends as Dictionary).duplicate(true)
+	(Game.profile.friends as Dictionary).erase(id)
+	for i in NetRooms.MAX_CARDS:
+		r.cards["h%03d" % i] = {"id": "h%03d" % i, "ts": now - 60 + i % 50, "seen": tk - 60000 + i * 10, "first": i + 1, "size": 1, "filled": 2, "total": 2,
+			"pw": false, "code": "%06d" % i, "sv": NetRooms.SIGNS, "rank": 2}
+	_check(r._make_place(2) == false and not r.take(id, _room_card(key, f, now + 30), now + 30, "", false, tk) and r.cards.size() == NetRooms.MAX_CARDS
+		and not r.cards.has(id), "a full list (%d rooms) takes no room of a host this phone does not know" % NetRooms.MAX_CARDS)
+	Game.profile.friends[id] = {"name": "HOSTY"}
+	_check(r.take(id, _room_card(key, f, now + 30), now + 30, "", false, tk) and r.cards.size() == NetRooms.MAX_CARDS and r.cards.has(id)
+		and not r.cards.has("h%03d" % (NetRooms.MAX_CARDS - 1)) and r.cards.has("h000") and int(r.cards[id].rank) == 0,
+		"a friend's room takes the place of the unknown room that came last")
+	Game.profile.friends = saved_friends
+	_check(String(r.quick_pick(tk).get("code", "")) == "123456", "QUICK JOIN: the room with a free place among full ones")
 	var locked := f.duplicate()
 	locked.pw = true
-	r.take(id, _room_card(key, locked, now + 1), now + 1)
-	_check(r.quick_pick(now + 1).is_empty() and bool(r.by_code("123456", now + 1).pw), "QUICK JOIN skips a room with a password")
+	r.take(id, _room_card(key, locked, now + 31), now + 31, "", false, tk)
+	_check(r.quick_pick(tk).is_empty() and bool(r.by_code("123456", tk).get("pw", false)), "QUICK JOIN skips a room with a password")
+	# what this phone lists of its own room: PUBLIC rooms only, and not while its match runs
+	var host := Cloud.new()
+	host._use_key(Crypto.new().generate_rsa(1024))
+	host.open_room("", {"name": "MINE"}, "654321", 2)
+	_check(NetRooms.my_fields(host).is_empty(), "a room opened as private has no card")
+	host.open_room("2468", {"name": "MINE"}, "654321", 2, true)
+	var mine := NetRooms.my_fields(host)
+	_check(String(mine.get("code", "")) == "654321" and bool(mine.get("pw", false)) and int(mine.get("filled", 0)) == 1 and int(mine.get("total", 0)) == 4
+		and String(mine.get("name", "")) == "MINE" and not mine.has("pin"), "a PUBLIC room's card: its ID, name, 1 / 4 and that it has a password (never the password)")
+	host.in_session = true
+	_check(NetRooms.my_fields(host).is_empty(), "a room whose match runs has no card (nobody can join it now)")
+	host.in_session = false
+	host.close_room()
+	_check(not host.room_public and NetRooms.my_fields(host).is_empty(), "a closed room has no card")
+	host.free()
+
+
+## The room list against what anyone on the relay can send: the queue and its budget, the same card
+## again, a wrong clock, a 1.10.x card, room names.
+func _rooms_guard() -> void:
+	var now := int(Time.get_unix_time_from_system())
+	var tk := 9000000
+	var f := {"host": "HOSTY", "name": "FRIDAY FIGHTS", "size": 2, "filled": 1, "total": 4, "rules": "FIRST TO 4", "pw": false, "code": "123456"}
+	var keys: Array[CryptoKey] = []
+	var ids: Array[String] = []
+	for i in 3:
+		keys.append(Crypto.new().generate_rsa(2048))
+		ids.append(keys[i].save_to_string(true).sha256_text().left(32))
+	# the queue: nothing is checked when a message comes; a frame checks CHECKS_PER_FRAME at most, a host once in HOST_GAP_MS
+	var r := NetRooms.new()
+	var junk := "{\"t\":\"room\",\"ts\":%d}" % now
+	for i in 50:
+		r.offer("f%031d" % i, junk.to_utf8_buffer(), false, tk)
+	r.offer(ids[0], _room_card(keys[0], f, now), false, tk)
+	_check(r.cards.is_empty() and r._queue.size() == 51, "a flood of room cards only waits in a queue (nothing is checked as it comes)")
+	r.pump(now, "", tk)
+	_check(r._queue.size() == 51 - NetRooms.CHECKS_PER_FRAME and r._checked.size() == NetRooms.CHECKS_PER_FRAME,
+		"a frame checks %d waiting cards at most (%d left)" % [NetRooms.CHECKS_PER_FRAME, r._queue.size()])
+	var frames := 1
+	while not r._queue.is_empty() and frames < 100:
+		r.pump(now, "", tk + frames * 16)
+		frames += 1
+	_check(r.cards.size() == 1 and r.cards.has(ids[0]) and frames <= 14, "the real room behind the flood is listed %d frames later" % frames)
+	var f2 := f.duplicate()
+	for i in 20:
+		f2.filled = 1 + i % 4
+		r.offer(ids[0], _room_card(keys[0], f2, now + 1 + i), false, tk + 300)      # (one host, many cards: only its newest waits)
+	_check(r._queue.size() == 1, "one host's cards wait as one, the newest")
+	r.pump(now + 20, "", tk + 300)
+	_check(r._queue.size() == 1 and int(r.cards[ids[0]].filled) == 1, "a host is checked once in HOST_GAP_MS (its newest card waits)")
+	_check(r.pump(now + 20, "", tk + 300 + NetRooms.HOST_GAP_MS) and int(r.cards[ids[0]].filled) == 4 and r._queue.is_empty(), "... and then its newest card counts")
+	# an empty message that overtakes the card's check starts the doubt with it; the queue's order is kept
+	r.reset()
+	r.offer(ids[1], _room_card(keys[1], f, now), true, tk)
+	r.offer(ids[1], PackedByteArray(), false, tk + 10)
+	r.pump(now, "", tk + 20)
+	_check(r.list(tk + 10 + NetRooms.DOUBT_MS - 1).size() == 1 and r.list(tk + 10 + NetRooms.DOUBT_MS).is_empty(),
+		"an empty message that came while the card waited takes the room away DOUBT_MS after it")
+	# a card of a 1.10.x host (no "sv"): the same signed text, listed, marked as an older version's
+	var old: Dictionary = JSON.parse_string(_room_card(keys[2], f, now).get_string_from_utf8())
+	_check(int(old.v) == 1 and int(old.sv) == NetRooms.SIGNS, "this version's card is a v 1 card that says it signs (sv %d)" % NetRooms.SIGNS)
+	_check(NetRooms.card_text({"id": "i", "name": "N", "host": "H", "size": 2, "filled": 1, "total": 4, "rules": "R", "pw": true, "code": "123456", "ts": 7})
+		== "room|i|N|H|2|1|4|R|1|123456|7", "the signed text of a card is 1.10's: a 1.10.x phone checks this version's cards with it")
+	old.erase("sv")
+	var e := NetRooms.check(JSON.stringify(old).to_utf8_buffer(), ids[2], now)
+	_check(not e.is_empty() and int(e.sv) == 1 and int(NetRooms.check(_room_card(keys[2], f, now), ids[2], now).sv) == NetRooms.SIGNS,
+		"a 1.10.x host's card (no sv) is listed as before, known as an older version's")
+	# a wrong clock on THIS phone: one card that is off stays hidden and is counted; two hosts off alike teach the clock
+	r.reset()
+	var ahead := now + 3 * 3600
+	_check(not r.take(ids[0], _room_card(keys[0], f, ahead), now, "", false, tk) and r.cards.is_empty() and r.hidden_for_time(tk) == 1 and r.skew == 0,
+		"a room whose time is 3 h off this phone's clock is not listed, the page can say one is hidden")
+	_check(r.take(ids[1], _room_card(keys[1], f, ahead + 4), now, "", false, tk) and r.cards.size() == 2 and absi(r.skew - 3 * 3600) <= 4
+		and r.hidden_for_time(tk) == 0, "two hosts off alike: this phone's clock is the wrong one, both rooms are listed (skew %d s)" % r.skew)
+	_check(r.take(ids[2], _room_card(keys[2], f, ahead + 9), now, "", true, tk) and r.cards.size() == 3, "... and the next room of the network's time is listed at once")
+	_check(not r.take(ids[2], _room_card(keys[2], f2, ahead - 400), now, "", false, tk) and int(r.cards[ids[2]].filled) == 1, "an old card of it sent again changes nothing")
+	r.reset()
+	_check(r.skew != 0, "what was learned of the clock stays when the listening starts again")
+	_check(r.take(ids[0], _room_card(keys[0], f, now), now, "", false, tk) and r.skew == 0 and r.cards.size() == 1,
+		"a room whose time agrees with this phone's clock ends the correction")
+	r.skew = 0
+	r.reset()
+	r.take(ids[0], _room_card(keys[0], f, now), now, "", false, tk)
+	r.take(ids[1], _room_card(keys[1], f, ahead), now, "", false, tk)
+	_check(not r.take(ids[2], _room_card(keys[2], f, ahead + 2), now, "", false, tk) and r.skew == 0 and r.cards.size() == 1 and r.hidden_for_time(tk) == 0,
+		"while a listed room agrees with this phone's clock, cards that are off teach nothing and nothing is said (made-up times move no clock)")
+	# this phone's own card keeps this phone's own time, whatever the others' cards taught (they could be made up)
+	var mine := Cloud.new()
+	mine._use_key(keys[0])
+	mine._connected = true
+	var hub := NetRooms.hub()
+	var hub_skew := hub.skew
+	hub.skew = 3 * 3600
+	mine.publish_room_card(f)
+	hub.skew = hub_skew
+	var said: Dictionary = JSON.parse_string(mine._room_card_body.get_string_from_utf8())
+	_check(absi(int(said.ts) - int(Time.get_unix_time_from_system())) <= 2, "this phone's own room card carries its own clock's time, not a learned correction")
+	mine._connected = false
+	mine.free()
+	# the relay comes back while the list is open: the list starts from nothing and its page is told at once; the
+	# relay's kept cards then list the rooms that are open now (a room that closed meanwhile has none)
+	var back := Cloud.new()
+	back._use_key(keys[0])
+	back._rooms_wants["check"] = true
+	hub.reset()
+	hub.take(ids[1], _room_card(keys[1], f, now), now, ids[0], false, tk)
+	hub.take(ids[2], _room_card(keys[2], f, now), now, ids[0], false, tk)
+	var told := [0]
+	back.rooms_changed.connect(func() -> void: told[0] += 1)
+	back._rx = PackedByteArray([0x20, 0x02, 0x00, 0x00])           # CONNACK: the relay answers again
+	back._parse()
+	_check(back._connected and hub.cards.is_empty() and told[0] == 1, "the relay is back: the room list starts from nothing and the open page is told (%d)" % told[0])
+	back._on_room_card(ids[1], _room_card(keys[1], f, now), true)
+	back._pump_rooms(Time.get_ticks_msec())
+	_check(hub.cards.size() == 1 and hub.cards.has(ids[1]) and told[0] == 2, "... the room that is still open comes back from the relay's kept card, the closed one does not")
+	back._rooms_wants.clear()
+	back._connected = false
+	back.free()
+	hub.reset()
+	# room names: 24 characters, an apostrophe kept (the default "<NAME>'S ROOM" of a long name is whole)
+	var long_name := RoomRules.default_name("ABCDEFGHIJKL")
+	_check(RoomRules.NAME_MAX == 24 and RoomRules.clean_name(long_name) == long_name and long_name == "ABCDEFGHIJKL'S ROOM"
+		and RoomRules.clean_name("X".repeat(40)).length() == RoomRules.NAME_MAX and String(RoomRules.sanitize({"name": long_name}).name) == long_name,
+		"a room name keeps %d characters and its apostrophe (%s)" % [RoomRules.NAME_MAX, RoomRules.clean_name(long_name)])
+	var named := f.duplicate()
+	named.name = long_name
+	_check(String(NetRooms.check(_room_card(keys[0], named, now), ids[0], now).get("name", "")) == long_name, "... and the list shows it whole")
+
+
+## Custom rooms: only the room's host can answer a join and say what a host says (the roster, KICK,
+## CLOSE, START), though every player in the room holds the same room keys.
+func _room_signed() -> void:
+	var host := Cloud.new()
+	host._use_key(Crypto.new().generate_rsa(2048))
+	var guest := Cloud.new()
+	guest._use_key(Crypto.new().generate_rsa(2048))
+	var thief := Cloud.new()
+	thief._use_key(Crypto.new().generate_rsa(2048))
+	var code := host.open_room("", {"name": "MINE"}, "654321", 2, true)
+	thief.open_room("", {"name": "MINE"}, code, 2, true)          # (a second "room" with the same ID, to answer in the host's place)
+	var key := host._room_key(code, "")
+	# the answer a host gives to a join ask, as _on_room_ask makes it
+	var rin := func(from: Cloud, nonce: String) -> Dictionary:
+		var sec := from._room_sec(guest._pk_pem)
+		var msg := {"t": "rin", "from": from.my_id, "code": code, "sec": sec, "rt": from._room_tag(key, "rin" + sec, from.my_id)}
+		from._room_answer(guest.my_id, msg, nonce)
+		return msg
+	var late := func() -> int: return Time.get_ticks_msec() + Cloud.ANSWER_WAIT_MS + 50
+	# a join from the list is tied to the host its card names
+	guest.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
+	var an := String(guest._join.an)
+	guest._on_room_answer(thief.my_id, {"t": "rno", "from": thief.my_id, "code": code})
+	guest._room_answer_late(late.call())
+	_check(guest.join_state == "asking", "an unsigned NO from anyone does not end a join from the list")
+	guest._on_room_answer(thief.my_id, rin.call(thief, an))
+	guest._on_room_answer(host.my_id, rin.call(thief, an))
+	guest._room_answer_late(late.call())
+	_check(guest.join_state == "asking" and not guest.in_room(), "another host's signed YES (even in the host's name) does not let it into another room")
+	guest._on_room_answer(host.my_id, rin.call(host, "00ff00ff00ff00ff"))
+	_check(guest.join_state == "asking" and not guest.in_room(), "the host's answer to another ask (an old one sent again) does not count")
+	host._room_let_in(guest.my_id)
+	guest._on_room_answer(host.my_id, rin.call(host, an))
+	_check(guest.join_state == "in" and guest.in_room() and String(guest.group.leader) == host.my_id and String(guest._grp.host_pk) == host._pk_pem,
+		"the host's signed YES lets it in, tied to the host's key")
+	# in the room: the host's roster counts with its signature only
+	host._on_group(guest._group_packet({"k": "gjoin", "name": "GUEST", "bundle": "default"}))
+	var roster := host._group_packet(host._roster_msg())
+	guest._on_group(roster)
+	_check((host.group.members as Array).size() == 2 and (guest.group.members as Array).size() == 2 and not bool(guest._grp.joining),
+		"the host's signed roster puts the player in the room")
+	var hs := String(host._grp.hs)
+	var forge := func(msg: Dictionary) -> PackedByteArray:       # (what any player in the room could send in the host's name)
+		return guest._seal(msg, host.my_id, int(Time.get_unix_time_from_system() * 1000.0) + 500000, guest._grp.aes, guest._grp.mac)
+	guest._on_group(forge.call({"k": "gkick", "id": guest.my_id}))
+	guest._on_group(forge.call({"k": "gend"}))
+	guest._on_group(forge.call({"k": "groster", "members": [[host.my_id, "HOST", "default", 0, 0]], "mode": "lonewolf", "size": 2, "status": "idle", "found": 0}))
+	guest._on_group(forge.call({"k": "gstart", "room": "ab".repeat(16), "aes": "", "mac": "", "size": 2, "roster": []}))
+	_check(guest.in_room() and (guest.group.members as Array).size() == 2 and guest.join_state == "in" and not guest.session_multi,
+		"a KICK, CLOSE, roster or START in the host's name without its signature changes nothing")
+	guest._grp.leader_ms = 0
+	guest._on_group(forge.call({"k": "gbeat"}))
+	_check(int(guest._grp.leader_ms) == 0, "... and does not pass for a sign of life of the host")
+	guest._on_group(host._group_packet(host._roster_msg()))
+	_check(int(guest._grp.leader_ms) > 0 and String(host._grp.hs) == hs, "the roster's beat (the same roster again) costs the host no new signature and counts")
+	host.group.status = "searching"
+	guest._on_group(host._group_packet(host._roster_msg()))
+	_check(String(guest.group.status) == "searching" and String(host._grp.hs) != hs, "a changed roster is signed anew and counts")
+	guest._on_group(roster)
+	_check(String(guest.group.status) == "searching", "an old signed roster sent again changes nothing")
+	var packet := host._group_packet(host._roster_msg())
+	_check(packet.size() <= Cloud.MAX_MESSAGE, "the signed roster of a DUO room fits a message (%d bytes)" % packet.size())
+	guest._on_group(host._group_packet({"k": "gkick", "id": guest.my_id}))
+	_check(not guest.in_room() and guest.join_state == "" and guest.room_notice.contains("REMOVED"), "the host's signed KICK puts the player out")
+	guest.room_notice = ""
+	# the 1 vs 1 START of a room: only from the host the join is tied to, with its signed challenge
+	guest.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
+	var proven := {"pk": host._pk_pem, "sec": "c2Vj", "sig": host._sign(Cloud.invite_text(host.my_id, guest.my_id, "c2Vj"))}
+	_check(guest._room_host_says(host.my_id, proven) and not guest._room_host_says(host.my_id, {"sec": "c2Vj"})
+		and not guest._room_host_says(thief.my_id, {"pk": thief._pk_pem, "sec": "c2Vj", "sig": thief._sign(Cloud.invite_text(thief.my_id, guest.my_id, "c2Vj"))}),
+		"a room's START counts from its host only, with the host's signature")
+	guest.leave_join()
+	# a typed ID (no card): the first host that proves itself is the join's host; an unsigned answer waits for a signed one
+	guest.join_room(code, "")
+	an = String(guest._join.an)
+	guest._on_room_answer(thief.my_id, {"t": "rno", "from": thief.my_id, "code": code})
+	_check(guest.join_state == "asking", "a typed ID: an unsigned NO is held back (ANSWER_WAIT_MS)")
+	guest._on_room_answer(host.my_id, rin.call(host, an))
+	guest._room_answer_late(late.call())
+	_check(guest.join_state == "in" and guest.in_room() and String(guest._grp.host_pk) == host._pk_pem and String(guest._join.host) == host.my_id,
+		"... and the host's signed YES that comes meanwhile wins: the join is tied to that host")
+	guest.leave_join()
+	# a 1.10.x host signs nothing: its answer counts after the wait, its room works as before (nothing is provable there)
+	guest.join_room(code, "")
+	var plain: Dictionary = rin.call(host, "")
+	_check(not plain.has("sig"), "an ask without a nonce (a 1.10.x player's) is answered as before, unsigned")
+	guest._on_room_answer(host.my_id, plain)
+	_check(guest.join_state == "asking", "an unsigned YES waits for a signed one")
+	guest._room_answer_late(late.call())
+	_check(guest.join_state == "in" and guest.in_room() and String(guest._grp.host_pk) == "", "... then counts: a room of a 1.10.x host is joined by its ID as before")
+	guest._on_group(forge.call({"k": "gend"}))
+	_check(not guest.in_room() and guest.room_notice.contains("CLOSED"), "(in such a room the host's messages are not provable: as in 1.10.x)")
+	# the biggest roster (a full SQUAD room, long names, CUSTOM rules) signed still fits a message
+	var big := Cloud.new()
+	big._use_key(Crypto.new().generate_rsa(2048))
+	big.open_room("2468", {"name": "W".repeat(RoomRules.NAME_MAX), "hp": 150, "speed": 120, "zone": false}, "111111", 4, true)
+	for i in range(1, 8):
+		(big.group.members as Array).append({"id": ("%02x" % i).repeat(16), "name": "W".repeat(16), "bundle": "W".repeat(16), "team": i % 2, "slot": i})
+	var big_packet := big._group_packet(big._roster_msg())
+	_check((big.group.members as Array).size() == 8 and big_packet.size() <= Cloud.MAX_MESSAGE * 3 / 4,
+		"the signed roster of a full SQUAD room fits a message with room to spare (%d of %d bytes)" % [big_packet.size(), Cloud.MAX_MESSAGE])
+	for c: Cloud in [host, guest, thief, big]:
+		c.free()
+
+
+## After a room's match: the host's room opens again as it was, a player asks to be let in again.
+func _room_again() -> void:
+	var host := Cloud.new()
+	host._use_key(Crypto.new().generate_rsa(1024))
+	var code := host.open_room("2468", {"name": "MINE", "hp": 100}, "654321", 2, true)
+	_check((host._roster_msg() as Dictionary).has("ra"), "a room's roster says its host opens the room again after the match")
+	host.room_keep()
+	host.close_room()
+	_check(host.room_code == "" and not host.in_room() and bool(host.room_again.get("host", false)), "a room's match starts: the room closes and is remembered")
+	_check(host.room_resume() and host.room_code == code and host.room_pin == "2468" and host.room_public and host.in_room()
+		and int(host.group.size) == 2 and int(host.room_rules.hp) == 100 and String(host.room_rules.name) == "MINE" and host.room_again.is_empty(),
+		"back from the match the host's room is open again: same ID, password, rules, size, still PUBLIC")
+	host.close_room()
+	_check(not host.room_resume() and host.room_code == "", "a room is brought back once only")
+	host.room_keep()
+	_check(host.room_again.is_empty() and not host.room_resume(), "a match that no room started brings no room back")
+	var guest := Cloud.new()
+	guest._use_key(Crypto.new().generate_rsa(1024))
+	guest.join_room(code, "2468")
+	guest.join_state = "in"
+	guest._host_reopens = true
+	guest.room_keep()
+	guest.leave_join()
+	_check(guest.join_state == "" and guest.room_again.get("host", true) == false, "a player's room is remembered when its match starts")
+	_check(guest.room_resume() and guest.join_state == "asking" and guest.joining_code() == code and guest.room_waiting_host(),
+		"back from the match a player asks to be let into the same room again")
+	var t0 := Time.get_ticks_msec()
+	guest._tick_room(0.1, t0 + Cloud.JOIN_TIMEOUT_MS + 2000)
+	_check(guest.join_state == "asking", "... and still waits for its host after the 15 s of a first join")
+	guest._tick_room(0.1, t0 + Cloud.REJOIN_TIMEOUT_MS + 2000)
+	_check(guest.join_state == "none" and not guest.room_waiting_host(), "... until REJOIN_TIMEOUT_MS: NO ROOM FOUND")
+	guest.leave_join()
+	# a host of an older version does not open its room again: its players are not sent to wait
+	guest.join_room(code, "2468")
+	guest.join_state = "in"
+	guest.room_keep()
+	_check(guest.room_again.is_empty(), "a player of an older host's room is not sent back to wait for it")
+	# the host's "room closed" overtook this phone's own match start: the room is remembered all the same
+	guest._host_reopens = true
+	guest._room_gone("ROOM %s WAS CLOSED")
+	guest.room_notice = ""
+	guest.room_keep()
+	_check(String(guest.room_again.get("code", "")) == code, "a room that closed a moment before this phone's match start is remembered too")
+	guest.room_again = {}
+	guest.join_room(code, "2468")
+	guest.join_state = "in"
+	guest._host_reopens = true
+	guest._room_gone("THE HOST REMOVED YOU FROM ROOM %s")
+	guest.room_notice = ""
+	guest.room_keep()
+	_check(guest.room_again.is_empty(), "a kicked player is not sent back to the room")
+	guest.join_room(code, "2468")
+	_check(not guest.room_waiting_host(), "a first join is not a wait for the host")
+	host.free()
+	guest.free()
 
 
 func _room_draft() -> void:
@@ -163,19 +541,26 @@ func _room_draft() -> void:
 	var d: Dictionary = lf.room_draft
 	var v := VBoxContainer.new()
 	lf._build_room_tab(v)
-	var auto_pin := String(d.pin)
-	_check(auto_pin.length() == 4 and bool(d.pin_auto), "a private room starts with a made-up password (%s)" % auto_pin)
-	(v.find_child("RoomPublic_yes", true, false) as Button).pressed.emit()
-	_check(bool(d.public) and String(d.pin) == "" and lf.redraws == 1, "switching PUBLIC on clears the made-up password")
+	_check(bool(d.public) and String(d.pin) == "" and (v.find_child("RoomPin", true, false) as LineEdit).placeholder_text == "OPTIONAL"
+		and (v.find_child("RoomTypeLine", true, false) as Label).text.contains("EVERY PLAYER ONLINE"),
+		"a new room is PUBLIC, says who sees it, and has no password (OPTIONAL)")
+	(v.find_child("RoomPublic_no", true, false) as Button).pressed.emit()
 	v.free()
 	v = VBoxContainer.new()
 	lf._build_room_tab(v)
-	_check(String(d.pin) == "" and (v.find_child("RoomPin", true, false) as LineEdit).placeholder_text == "OPTIONAL",
-		"a PUBLIC room's form leaves the password empty (OPTIONAL)")
+	var auto_pin := String(d.pin)
+	_check(not bool(d.public) and auto_pin.length() == 4 and bool(d.pin_auto) and lf.redraws == 1
+		and not (v.find_child("RoomTypeLine", true, false) as Label).text.contains("EVERY PLAYER ONLINE"),
+		"a PRIVATE room starts with a made-up password (%s)" % auto_pin)
+	(v.find_child("RoomPublic_yes", true, false) as Button).pressed.emit()
+	_check(bool(d.public) and String(d.pin) == "" and lf.redraws == 2, "switching back to PUBLIC clears the made-up password")
+	v.free()
+	v = VBoxContainer.new()
+	lf._build_room_tab(v)
 	(v.find_child("RoomPin", true, false) as LineEdit).text_changed.emit("2468")
 	(v.find_child("RoomPublic_no", true, false) as Button).pressed.emit()
 	(v.find_child("RoomPublic_yes", true, false) as Button).pressed.emit()
-	_check(String(d.pin) == "2468" and not bool(d.pin_auto), "a password the player typed stays when PUBLIC is switched")
+	_check(String(d.pin) == "2468" and not bool(d.pin_auto), "a password the player typed stays when the room type is switched")
 	v.free()
 	lf.lan = null
 	Game.cloud = saved_cloud

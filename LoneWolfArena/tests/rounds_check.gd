@@ -131,7 +131,12 @@ func run(autotest: Node) -> int:
 	var quit := pm.find_child("Quit", true, false) as Button
 	if quit == null:
 		return _done("the in-match settings have no QUIT MATCH")
-	quit.pressed.emit()                    # QUIT MATCH (TRAINING GROUND: one tap; online it asks first)
+	quit.pressed.emit()                    # QUIT MATCH: a counted match asks first
+	await at.wait(0.3)
+	var quit_ok := pm.find_child("ConfirmOk", true, false) as Button
+	if quit_ok == null:
+		return _done("QUIT MATCH against a bot does not ask first")
+	quit_ok.pressed.emit()
 	t = 0.0
 	while (get_tree().current_scene == arena or get_tree().current_scene == null or get_tree().current_scene.name != "Lobby") and t < 20.0:
 		await at.wait(0.25)

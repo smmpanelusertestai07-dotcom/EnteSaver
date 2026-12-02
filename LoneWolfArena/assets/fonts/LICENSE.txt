@@ -5,7 +5,7 @@ Files are unmodified 'latin' subset static instances, saved under the names the 
 ui_semibold.ttf (Rajdhani SemiBold), ui_bold.ttf (Rajdhani Bold)
   Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com)
   https://fonts.google.com/specimen/Rajdhani
-number.ttf (Teko SemiBold)
+number.ttf (Teko SemiBold), number_light.ttf (Teko Light)
   Copyright 2023 The Teko Project Authors (https://www.github.com/googlefonts/teko)
   (original design by Indian Type Foundry)
 title.ttf (Bebas Neue Regular)

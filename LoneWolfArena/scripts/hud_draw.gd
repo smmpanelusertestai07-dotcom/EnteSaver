@@ -7,8 +7,24 @@ extends RefCounted
 const ICON_DIR := "res://assets/ui/icons/"
 
 # Palette (reference look: dark translucent disks, white glyphs, team blue vs enemy orange).
-const BTN_BG := Color(0.16, 0.16, 0.18, 0.6)
-const BTN_RIM := Color(1, 1, 1, 0.24)
+# ONE BUTTON LANGUAGE for the whole HUD (round 9; the conventions of the reference, our own glyphs):
+#   ACTION buttons (button): a charcoal translucent disc WITHOUT a bright rim (a dark hairline keeps
+#     its edge on bright ground) and a white FILLED glyph; pressed: a lighter disc, the glyph a little
+#     smaller; a toggle that is ON: the glyph turns yellow; not usable now: the glyph at 38 %.
+#   ITEM buttons (item_arc + count_badge): the same disc, a thin white arc round its left side and the
+#     count as small digits at the lower right INSIDE the disc (red at none); the item in hand: the
+#     arc and the glyph yellow.
+#   FIRE (fire_frame): a lighter band round the disc, a thin white ring just inside its edge broken
+#     by four notches, a faint dotted ring outside; warm while held.
+#   SMALL utility buttons (small_disc / glyph_button): the gear, voice, chat, marker, CHANGE GUN:
+#     a smaller, a little darker disc, the same glyph rules, never a text label.
+const BTN_BG := Color(0.075, 0.08, 0.09, 0.44)      # (with a widget's 85 %: the ground behind a button keeps 3/4 of its light, as the reference's)
+const FIRE_BG := Color(0.075, 0.08, 0.09, 0.62)     # FIRE's disc: the darkest of the buttons
+const BTN_BG_PRESSED := Color(0.3, 0.31, 0.33, 0.66)
+const BTN_EDGE := Color(0, 0, 0, 0.3)
+const BTN_RIM := Color(1, 1, 1, 0.24)       # (the earlier look's rim: the HUD editor's outlines still use it)
+const SMALL_BG := Color(0.06, 0.065, 0.075, 0.46)
+const INK := Color(0.06, 0.06, 0.07)        # cut-outs drawn over a white glyph
 const GLYPH := Color(1, 1, 1, 0.96)
 const GOLD := Color(1.0, 0.8, 0.26)
 const YELLOW := Color(1.0, 0.82, 0.22)
@@ -26,8 +42,11 @@ const PANEL_BG := Color(0.035, 0.04, 0.05, 0.9)
 const CARD_BG := Color(0.11, 0.12, 0.14, 0.92)
 const SHADOW := Color(0, 0, 0, 0.7)
 const SLOT_BG := Color(0.035, 0.04, 0.05)        # weapon panel slots: near-black at ~0.7 alpha
+const LIGHT_FONT := "res://assets/fonts/number_light.ttf"     # face("light"): the number face's light cut
+const LIGHT_EMBOLDEN := -0.6                     # (without that file: the number face, thinner strokes)
 
 static var _tex := {}
+static var _light: Font = null
 
 
 ## Cached icon texture by name ("v_fire", "weapon_ar", ...); `fallback` is used when missing.
@@ -64,13 +83,30 @@ static func weapon_tex(def: Dictionary) -> Texture2D:
 	return tex(icon_name, "weapon_sg" if icon_name == "weapon_sg_lever" else "weapon_ar")
 
 
+## The HUD's faces: UI.font's kinds plus "light", the number face's light cut for the HUD's
+## read-outs (the rounds in the weapon panel and its slots, the clock, the score), as the
+## reference sets its numbers in a light condensed face.
+static func face(kind: String) -> Font:
+	if kind != "light":
+		return UI.font(kind)
+	if _light == null:
+		if ResourceLoader.exists(LIGHT_FONT):
+			_light = load(LIGHT_FONT)
+		if _light == null:
+			var fv := FontVariation.new()
+			fv.base_font = UI.font("number")
+			fv.variation_embolden = LIGHT_EMBOLDEN
+			_light = fv
+	return _light
+
+
 ## Draws `t` with its vertical centre at pos.y; align: 0 left, 1 centre, 2 right (of pos.x).
 ## Returns the text width.
 static func text(ci: CanvasItem, t: String, pos: Vector2, size: int, col: Color, align := 1,
 		outline := 0, kind := "bold", outline_col := SHADOW) -> float:
 	if t == "" or col.a <= 0.003:
 		return 0.0
-	var f := UI.font(kind)
+	var f := face(kind)
 	size = maxi(size, 6)
 	var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var x := pos.x
@@ -86,7 +122,7 @@ static func text(ci: CanvasItem, t: String, pos: Vector2, size: int, col: Color,
 
 
 static func text_width(t: String, size: int, kind := "bold") -> float:
-	return UI.font(kind).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(size, 6)).x
+	return face(kind).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(size, 6)).x
 
 
 ## Width of text made of coloured parts ([[text, Color], ...]) on one line.
@@ -134,27 +170,69 @@ static func disk(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
 		ci.draw_circle(c, r, col, true, -1.0, true)
 
 
-## Round HUD button: dark translucent disk, faint lighter rim, glyph inside.
+## Round HUD button (the ACTION button of the HUD's button language, see the palette): a charcoal
+## disc without a bright rim, the glyph inside (moved by `glyph_offset`); `active` = a toggle that is on.
 static func button(ci: CanvasItem, c: Vector2, r: float, glyph: Texture2D, opacity: float, pressed := false,
-		active := false, enabled := true, glyph_scale := 0.62) -> void:
-	var bg := BTN_BG
-	if pressed:
-		bg = Color(0.32, 0.33, 0.36, 0.62)
+		active := false, enabled := true, glyph_scale := 0.62, glyph_offset := Vector2.ZERO, fill := BTN_BG) -> void:
+	var bg := BTN_BG_PRESSED if pressed else fill
 	disk(ci, c, r, Color(bg, bg.a * opacity))
-	var rim := GOLD if active else BTN_RIM
-	ring(ci, c, r - 0.75, Color(rim, (0.85 if active else rim.a) * opacity), 1.6 if not active else 2.2)
+	ring(ci, c, r - 0.5, Color(BTN_EDGE, BTN_EDGE.a * opacity), 1.2)
 	var gc := GOLD if active else GLYPH
 	if not enabled:
 		gc = Color(1, 1, 1, 0.38)
 	var gs := r * 2.0 * glyph_scale * (0.92 if pressed else 1.0)
+	icon(ci, glyph, c + glyph_offset, Vector2(gs, gs), Color(gc, gc.a * opacity))
+
+
+## The disc of a SMALL utility button (gear, voice, chat, marker, CHANGE GUN): the caller draws its
+## glyph (white; yellow while `on`) inside. No rim, no label.
+static func small_disc(ci: CanvasItem, c: Vector2, r: float, opacity: float, pressed := false, on := false) -> void:
+	var bg := BTN_BG_PRESSED if pressed else SMALL_BG
+	disk(ci, c, r, Color(bg, (0.8 if on and not pressed else bg.a) * opacity))
+	ring(ci, c, r - 0.5, Color(BTN_EDGE, BTN_EDGE.a * opacity), 1.0)
+
+
+## A SMALL utility button with an icon texture (the settings gear, CHANGE GUN).
+static func glyph_button(ci: CanvasItem, c: Vector2, r: float, glyph: Texture2D, opacity: float, pressed := false,
+		glyph_scale := 0.64, on := false) -> void:
+	small_disc(ci, c, r, opacity, pressed, on)
+	var gs := r * 2.0 * glyph_scale * (0.92 if pressed else 1.0)
+	var gc := GOLD if on else GLYPH
 	icon(ci, glyph, c, Vector2(gs, gs), Color(gc, gc.a * opacity))
 
 
-## Small corner button (the settings gear): a soft dark disk under a bare white glyph.
-static func glyph_button(ci: CanvasItem, c: Vector2, r: float, glyph: Texture2D, opacity: float, pressed := false) -> void:
-	disk(ci, c, r * 1.05, Color(0, 0, 0, (0.5 if pressed else 0.3) * opacity))
-	var gs := r * 2.0 * (0.74 if pressed else 0.8)
-	icon(ci, glyph, c, Vector2(gs, gs), Color(1, 1, 1, 0.96 * opacity))
+## An ITEM button's thin arc round the left side of its disc (medkit, wall, grenade): white, yellow
+## while the item is in hand / in use, faint with none left. The count sits in the gap (count_badge).
+static func item_arc(ci: CanvasItem, c: Vector2, r: float, opacity: float, active := false, enabled := true) -> void:
+	var col := Color(GOLD, 0.95 * opacity) if active else Color(1, 1, 1, (0.82 if enabled else 0.3) * opacity)
+	ci.draw_arc(c, r - 1.5, deg_to_rad(96.0), deg_to_rad(318.0), 40, col, maxf(1.6, r * 0.055), true)
+
+
+## FIRE's frame: a lighter band round the disc, a thin ring just inside the disc's edge broken by
+## four notches (small ticks at the gaps), and a faint dotted ring outside; warm while `pressed`.
+## (The ticks and the dots are one draw command each.)
+static func fire_frame(ci: CanvasItem, c: Vector2, r: float, opacity: float, pressed := false) -> void:
+	ci.draw_arc(c, r * 1.085, 0.0, TAU, 72, Color(1, 1, 1, 0.1 * opacity), r * 0.17, true)
+	var line := Color(1.0, 0.62, 0.34, 0.95 * opacity) if pressed else Color(1, 1, 1, 0.78 * opacity)
+	var lw := maxf(1.6, r * 0.035)
+	var rr := r * 0.93
+	var ticks := PackedVector2Array()
+	for k in 4:
+		var a0 := TAU * k / 4.0
+		ci.draw_arc(c, rr, a0 + deg_to_rad(7.0), a0 + deg_to_rad(83.0), 18, line, lw, true)
+		var d := Vector2.from_angle(a0)
+		ticks.append(c + d * (rr - r * 0.05))
+		ticks.append(c + d * (rr + r * 0.02))
+	ci.draw_multiline(ticks, line, lw, true)
+	var dots := PackedVector2Array()
+	var n := 44
+	for i in n:
+		var a := TAU * i / n
+		var p := c + Vector2.from_angle(a) * r * 1.27
+		var t := Vector2.from_angle(a + PI * 0.5) * maxf(1.0, r * 0.017)
+		dots.append(p - t)
+		dots.append(p + t)
+	ci.draw_multiline(dots, Color(1.0, 0.62, 0.34, 0.5 * opacity) if pressed else Color(1, 1, 1, 0.22 * opacity), maxf(2.0, r * 0.034), true)
 
 
 ## Weapon slot background with its top-right corner cut off (the reference panel shape).
@@ -173,10 +251,10 @@ static func plate(ci: CanvasItem, r: Rect2, alpha := 0.7) -> void:
 	band(ci, Rect2(half.position + Vector2(half.size.x, 0), half.size), Color(0, 0, 0, alpha), Color(0, 0, 0, 0.0))
 
 
-## Small count at the lower right inside a button ("2" medkits).
+## Small count at the lower right inside an item button ("2" medkits): plain digits, no plate.
 static func count_badge(ci: CanvasItem, c: Vector2, r: float, n: int, opacity: float) -> void:
 	var col := Color(1, 1, 1, 0.95 * opacity) if n > 0 else Color(1, 0.45, 0.4, 0.95 * opacity)
-	text(ci, str(n), c + Vector2(r * 0.62, r * 0.5), maxi(int(r * 0.42), 11), col, 1, 3, "bold")
+	text(ci, str(n), c + Vector2(r * 0.6, r * 0.5), maxi(int(r * 0.5), 12), col, 1, 2, "number")
 
 
 ## Parallelogram from its top edge [x0, x1] at y0 to the bottom edge shifted by `slant`.
@@ -210,12 +288,15 @@ static func vband(ci: CanvasItem, r: Rect2, top: Color, bottom: Color) -> void:
 	ci.draw_polygon(pts, PackedColorArray([top, top, bottom, bottom]))
 
 
-## Close button: dark disk with a red X.
+## Close mark of a panel: a bare orange X (no disc), `r` = half its touch square.
 static func close_button(ci: CanvasItem, c: Vector2, r: float, alpha := 1.0) -> void:
-	disk(ci, c, r, Color(0, 0, 0, 0.45 * alpha))
-	var k := r * 0.42
-	ci.draw_line(c + Vector2(-k, -k), c + Vector2(k, k), Color(1.0, 0.36, 0.28, alpha), maxf(2.0, r * 0.16), true)
-	ci.draw_line(c + Vector2(k, -k), c + Vector2(-k, k), Color(1.0, 0.36, 0.28, alpha), maxf(2.0, r * 0.16), true)
+	var k := r * 0.46
+	var col := Color(1.0, 0.45, 0.2, alpha)
+	var w := maxf(2.5, r * 0.17)
+	ci.draw_line(c + Vector2(-k, -k), c + Vector2(k, k), Color(0, 0, 0, 0.5 * alpha), w + 2.0, true)
+	ci.draw_line(c + Vector2(k, -k), c + Vector2(-k, k), Color(0, 0, 0, 0.5 * alpha), w + 2.0, true)
+	ci.draw_line(c + Vector2(-k, -k), c + Vector2(k, k), col, w, true)
+	ci.draw_line(c + Vector2(k, -k), c + Vector2(-k, k), col, w, true)
 
 
 static func time_text(seconds: float) -> String:

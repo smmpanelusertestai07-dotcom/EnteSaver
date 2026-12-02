@@ -28,6 +28,7 @@ static func run(runner: Node) -> void:
 	me._no_input()
 	me._resample()
 	me._system_calls()
+	me._saved_mode()
 	NetVoice.os_granted = saved[0]
 	NetVoice.os_request = saved[1]
 	NetVoice.on_android = saved[2]
@@ -146,8 +147,8 @@ func _system_calls() -> void:
 	NetVoice.os_granted = func() -> bool:
 		calls[0] += 1
 		return true
-	t.add_child(v)
 	Game.settings["mic_mode"] = 0
+	t.add_child(v)
 	v.test_loop = false
 	for i in 30:
 		v._want_capture()
@@ -164,3 +165,25 @@ func _system_calls() -> void:
 	v.free()
 	NetVoice.os_granted = func() -> bool: return granted
 
+
+## A saved MIC MODE with the permission gone: OFF at the start and on the way back into the app
+## (nothing asked: only a tap asks), unless the system's question is open.
+func _saved_mode() -> void:
+	var v := _voice()
+	Game.settings["mic_mode"] = NetVoice.ALL
+	t.add_child(v)
+	_check(NetVoice.mic_mode() == NetVoice.OFF and asked == 0, "a saved MIC MODE with the permission gone starts as OFF, and nothing is asked (%d)" % NetVoice.mic_mode())
+	granted = true
+	Game.settings["mic_mode"] = NetVoice.GROUP
+	v._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	_check(NetVoice.mic_mode() == NetVoice.GROUP, "with the permission there the saved mode stays")
+	granted = false                             # (taken away in the phone's settings meanwhile)
+	v._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	_check(NetVoice.mic_mode() == NetVoice.OFF, "back in the app with the permission taken away the mic is OFF")
+	Game.settings["mic_mode"] = NetVoice.ALL
+	v.ask_mic()                                 # (the system's question opens)
+	v._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	_check(NetVoice.mic_mode() == NetVoice.ALL, "while the system's question is open the mode waits for its answer")
+	Game.settings["mic_mode"] = NetVoice.OFF
+	t.remove_child(v)
+	v.free()

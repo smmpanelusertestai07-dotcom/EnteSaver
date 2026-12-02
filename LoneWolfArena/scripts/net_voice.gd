@@ -480,6 +480,20 @@ func _ready() -> void:
 	add_child(_mic)
 	_out = _new_player()
 	_talkers[ME] = _talker_entry(_out)
+	_check_saved_mode()
+
+
+## A saved MIC MODE other than OFF with the microphone permission gone (taken away in the phone's
+## settings, Android's reset of an unused app's permissions, a restored backup, the app closed while
+## the system's question was open): the buttons would say ON while nothing is sent. The mode goes
+## back to OFF; the player's next tap on MIC MODE asks for the microphone again.
+func _check_saved_mode() -> void:
+	if _asking or mic_mode() == OFF:
+		return                           # (an open question: its answer decides)
+	if not mic_allowed():
+		Game.settings["mic_mode"] = OFF
+		Game.save_settings()
+		changed.emit()
 
 
 func _exit_tree() -> void:
@@ -501,10 +515,12 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
 		_paused = false
 		_granted_ms = -GRANT_CHECK_MS
+		_check_saved_mode()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_focus_lost = true               # (the permission question, a call, the notification shade)
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		_granted_ms = -GRANT_CHECK_MS
+		_check_saved_mode()
 		if capturing:
 			restart_input()              # (another app may have held the microphone meanwhile)
 

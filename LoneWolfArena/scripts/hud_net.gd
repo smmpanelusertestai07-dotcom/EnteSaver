@@ -19,9 +19,14 @@ extends Control
 ##  - under the score bar: the chat feed, the last FEED_LINES lines for FEED_S seconds.
 ## Its buttons take their touches before the HUD does (a child's _input runs first) and mark them
 ## handled; while the chat panel is open the HUD's own input is off (its touches released first),
-## so the panel's buttons and text field get the touches.
+## so the panel's buttons and text field get the touches. Where one of its buttons and one of the
+## HUD's own overlap (a custom layout), the nearer centre takes the tap, as among the HUD's own.
+## The buttons are SMALL utility buttons of the layout's size and opacity (HudLayout.NET: SPEAKER,
+## MIC, QUICK CHAT and MARKER have a place of their own that CUSTOM HUD shows and moves; TALK, CHAT
+## and MUTE follow SPEAKER and MIC). The HUD editor attaches the layer as a `preview`: every button
+## at its place, no touches, no service.
 
-const R := 26.0                  # button radius (touch radius x 1.15: 60 px)
+const R := 26.0                  # the touch radius the buttons' spacing is made for (x 1.15: 60 px)
 const GAP := 12.0
 const FEED_S := 9.0
 const FEED_LINES := 3
@@ -59,14 +64,19 @@ const OLD_TEAM_NOTE := "TEAMMATE CANNOT READ TEAM LINES - USE ALL"     # (Cloud 
 var bubble_tab := "quick"
 ## An online (or LOCAL) match: chat, voice and the other phone's round trip; false: the ping only.
 var net := true
+## The HUD editor's copy: every button drawn at its place (TALK with PUSH TO TALK on), nothing else.
+var preview := false
 
 
-static func attach(h: HUD, online := true) -> HudNet:
+static func attach(h: HUD, online := true, as_preview := false) -> HudNet:
 	var n := HudNet.new()
 	n.name = "HudNet"
 	n.hud = h
 	n.net = online
+	n.preview = as_preview
 	h.add_child(n)
+	if h.panels != null:
+		h.move_child(n, h.panels.get_index())     # under the weapon pick and the scoreboard (as HudTeam)
 	return n
 
 
@@ -74,7 +84,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var cloud := Game.session
-	if cloud == null or not net:
+	if cloud == null or not net or preview:
 		return
 	cloud.chat_from.connect(_on_chat_from)
 	cloud.sticker_from.connect(_on_sticker)
@@ -101,6 +111,8 @@ func _exit_tree() -> void:
 func shown(id: String) -> bool:
 	if not net:
 		return false
+	if preview:
+		return id != "talk" or NetVoice.push_to_talk()
 	match id:
 		"chat", "mute":
 			return bool(Game.settings.chat)
@@ -159,29 +171,48 @@ func button_centers() -> Dictionary:
 func button_at(pos: Vector2) -> String:
 	var c := button_centers()
 	for id: String in c:
-		if pos.distance_to(c[id]) <= _radius(id) * 1.15:
+		if pos.distance_to(c[id]) <= reach(id):
 			return id
 	return ""
 
 
-## A button's radius: the layout's for the bubble and the marker, else R.
+## The layout widget a button takes its size and opacity from: its own (HudLayout.NET), or
+## SPEAKER's for the ones that follow the voice column (TALK, CHAT, MUTE).
+func _widget(id: String) -> Dictionary:
+	if hud == null:
+		return {}
+	var w: Variant = hud.layout.get(id, hud.layout.get("speaker"))
+	return w if w is Dictionary else {}
+
+
+## A button's drawn radius (the layout's size).
 func _radius(id: String) -> float:
-	if id in ["quickchat", "marker"] and hud != null and hud.layout.has(id):
-		return maxf(HudLayout.touch_radius(hud.layout[id], size if size.x > 0.0 else Vector2(1560, 720)), R * 0.9)
-	return R
+	var w := _widget(id)
+	return HudLayout.radius(w, size if size.x > 0.0 else Vector2(1560, 720)) if not w.is_empty() else R
+
+
+## How far from its centre a tap is still the button's (a round button's touch radius x 1.15: 60 px
+## across at least).
+func reach(id: String) -> float:
+	var w := _widget(id)
+	return (HudLayout.touch_radius(w, size if size.x > 0.0 else Vector2(1560, 720)) if not w.is_empty() else R) * 1.15
+
+
+func _opacity(id: String) -> float:
+	return float(_widget(id).get("o", 1.0))
 
 
 # ---------------------------------------------------------------- input
 
 func _input(event: InputEvent) -> void:
-	if hud == null:
+	if hud == null or preview or hud.editor_mode:
 		return
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
 		if t.pressed:
-			if not is_visible_in_tree():
-				return
-			var id := button_at(t.position)
+			if not is_visible_in_tree() or covered(t.position):
+				return              # (what lies over the buttons takes the tap: see covered)
+			var id := takes(t.position)
 			if id != "":
 				_touch[t.index] = id
 				press(id)
@@ -202,6 +233,40 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag and _touch.has((event as InputEventScreenDrag).index):
 		get_viewport().set_input_as_handled()
+
+
+## The button a tap at `pos` presses: "" where there is none, and where one of the HUD's own
+## buttons is nearer (a custom layout that put a control under one of these: the nearer centre takes
+## the tap, as among the HUD's own; with the chat panel or the bubble open the HUD takes no taps).
+func takes(pos: Vector2) -> String:
+	var id := button_at(pos)
+	if id != "" and panel == null and bubble == null and hud.is_processing_input() \
+			and hud.button_distance(pos) < pos.distance_to(button_centers()[id]) / maxf(reach(id) / 1.15, 1.0):
+		return ""
+	return id
+
+
+## Whether something open lies over the buttons at `pos`, so a tap there is not a button's: the
+## weapon pick or the scoreboard (HudPanels, drawn over this layer), MIC MODE (its own catcher takes
+## every tap: a tile inside, beside it the tap that closes it), the inside of the open chat panel
+## or of the quick bubble (their own buttons and text field).
+func covered(pos: Vector2) -> bool:
+	if hud != null and hud.panels != null and hud.panels.visible:
+		return true
+	if voice_popup != null:
+		return true
+	if panel != null and panel.get_global_rect().has_point(pos):
+		return true
+	return bubble != null and bubble.get_global_rect().has_point(pos)
+
+
+## Closes the chat panel, the quick bubble and MIC MODE (the weapon pick or the scoreboard came over
+## them: the HUD's own input, off while one of them was open, has to take the pick's taps).
+func close_overlays() -> void:
+	close_panel()
+	close_bubble()
+	if voice_popup != null and is_instance_valid(voice_popup):
+		voice_popup.queue_free()         # (tree_exited clears voice_popup and turns the HUD's input back on)
 
 
 func press(id: String) -> void:
@@ -250,6 +315,7 @@ func open_voice_popup() -> void:
 		return
 	if panel:
 		close_panel()
+	close_bubble()
 	hud.release_all()
 	hud.set_process_input(false)
 	var c := button_centers()
@@ -257,7 +323,7 @@ func open_voice_popup() -> void:
 	voice_popup = VoiceButtons.open_popup(self, "mic", at + Vector2(R + 12.0, -R), true)
 	voice_popup.tree_exited.connect(func() -> void:
 		voice_popup = null
-		if hud and is_instance_valid(hud) and panel == null:
+		if hud and is_instance_valid(hud) and panel == null and bubble == null:
 			hud.set_process_input(true))
 
 
@@ -429,7 +495,7 @@ func close_panel() -> void:
 	_field = null
 	_panel_note = null
 	DisplayServer.virtual_keyboard_hide()
-	if hud:
+	if hud and bubble == null and voice_popup == null:
 		hud.set_process_input(true)
 
 
@@ -539,7 +605,7 @@ func close_bubble() -> void:
 		return
 	bubble.queue_free()
 	bubble = null
-	if hud and panel == null:
+	if hud and panel == null and voice_popup == null:
 		hud.set_process_input(true)
 
 
@@ -684,6 +750,8 @@ func _process(delta: float) -> void:
 	_note_t = maxf(_note_t - delta, 0.0)
 	if voice and voice.ptt_held and not is_visible_in_tree():
 		voice.ptt_held = false           # the pause menu or the results came over the HUD: no hidden talking
+	if (panel != null or bubble != null or voice_popup != null) and hud != null and hud.panels != null and hud.panels.visible:
+		close_overlays()                 # the weapon pick came over them
 	if not _channel_picked and channel == "all" and team_tabs():
 		var tl: Array = Game.session.team_line_mates()
 		if int(tl[0]) > 0 and int(tl[1]) == int(tl[0]):
@@ -714,6 +782,8 @@ func _draw() -> void:
 	var c := button_centers()
 	for id: String in c:
 		_draw_button(id, c[id])
+	if preview:
+		return
 	_draw_speaking(c)
 	_draw_markers()
 	_draw_feed()
@@ -761,44 +831,48 @@ func _draw_tag(at: Vector2, align: int) -> void:
 	HudDraw.text(self, tag, at, 10, Color(NetPing.GREEN if tag == "DIRECT" else UI.TEXT, 0.85), align, 3, "bold")
 
 
+## One of the HUD's SMALL utility buttons (HudDraw's button language): a dark disc without a rim, a
+## white glyph that turns yellow while the button is on, and NO text label: CHAT is a filled bubble
+## with three dots, MUTE an empty bubble (struck through in red while the feed is muted), TALK a
+## microphone between sound waves (the MIC mode button is the bare microphone).
 func _draw_button(id: String, c: Vector2) -> void:
 	var on := false
 	var crossed := false
-	var label := ""
 	match id:
 		"chat":
 			on = panel != null
-			label = "CHAT"
 		"mute":
 			crossed = feed_muted
-			label = "MUTED" if feed_muted else "MUTE"
 		"talk":
 			on = voice != null and voice.ptt_held
-			label = "TALK"
 		"speaker", "mic":
 			on = id == "mic" and (voice_popup != null or NetVoice.speaking(NetVoice.ME))
 	if id in ["quickchat", "marker"]:
 		_draw_round(id, c)
 		return
-	HudDraw.disk(self, c, R, Color(0.06, 0.06, 0.07, 0.6 if not on else 0.8))
-	HudDraw.ring(self, c, R - 0.75, Color(UI.ACCENT, 0.95) if on else Color(1, 1, 1, 0.35), 2.0 if on else 1.5)
-	var ink := UI.ACCENT if on else Color(1, 1, 1, 0.95)
+	var r := _radius(id)
+	var o := _opacity(id)
+	HudDraw.small_disc(self, c, r, o, _touch.values().has(id), on)
+	var ink := Color(UI.ACCENT, o) if on else Color(1, 1, 1, 0.95 * o)
 	match id:
 		"chat":
-			_bubble(c, ink, true)
+			_bubble(c, r, ink, true)
 		"mute":
-			_bubble(c, ink, false)
+			_bubble(c, r, ink, false)
 		"talk":
-			_mic(c, ink)
+			_mic(c, r, ink)
+			for sx: float in [-1.0, 1.0]:      # (the sound waves: this one talks while it is held)
+				for k in 2:
+					var wr := r * (0.5 + 0.2 * k)
+					var mid := 0.0 if sx > 0.0 else PI
+					draw_arc(c + Vector2(0, -r * 0.1), wr, mid - 0.5, mid + 0.5, 8, Color(ink, ink.a * (0.9 - 0.3 * k)), 2.0, true)
 		"speaker":
-			VoiceButtons.draw_speaker(self, c, R * 0.95, ink, NetVoice.speaker_mode() == NetVoice.OFF, NetVoice.speaker_mode() == NetVoice.GROUP)
+			VoiceButtons.draw_speaker(self, c, r * 0.95, ink, NetVoice.speaker_mode() == NetVoice.OFF, NetVoice.speaker_mode() == NetVoice.GROUP)
 		"mic":
-			VoiceButtons.draw_mic(self, c, R * 0.95, ink, NetVoice.mic_mode() == NetVoice.OFF, NetVoice.mic_mode() == NetVoice.GROUP)
+			VoiceButtons.draw_mic(self, c, r * 0.95, ink, NetVoice.mic_mode() == NetVoice.OFF, NetVoice.mic_mode() == NetVoice.GROUP)
 	if crossed:
-		draw_line(c + Vector2(-R * 0.55, -R * 0.55), c + Vector2(R * 0.55, R * 0.55), Color(0, 0, 0, 0.7), 5.0, true)
-		draw_line(c + Vector2(-R * 0.55, -R * 0.55), c + Vector2(R * 0.55, R * 0.55), UI.BAD, 3.0, true)
-	if label != "":
-		HudDraw.text(self, label, c + Vector2(0, R + 9.0), 11, Color(UI.TEXT, 0.9), 1, 3)
+		draw_line(c + Vector2(-r * 0.55, -r * 0.55), c + Vector2(r * 0.55, r * 0.55), Color(0, 0, 0, 0.7 * o), 5.0, true)
+		draw_line(c + Vector2(-r * 0.55, -r * 0.55), c + Vector2(r * 0.55, r * 0.55), Color(UI.BAD, o), 3.0, true)
 	if id == "mic" and voice != null and voice.capturing and voice.no_input:
 		HudDraw.text(self, NetVoice.NO_INPUT_NOTE, c + Vector2(0, R + 10.0), 11, UI.BAD, 1, 3, "bold")
 
@@ -806,10 +880,10 @@ func _draw_button(id: String, c: Vector2) -> void:
 ## The quick-chat bubble (a round X while its panel is open) and the marker (a map pin's diamond).
 func _draw_round(id: String, c: Vector2) -> void:
 	var r := _radius(id)
+	var o := _opacity(id)
 	var open := id == "quickchat" and bubble != null
-	HudDraw.disk(self, c, r, Color(0.06, 0.06, 0.07, 0.8 if open else 0.55))
-	HudDraw.ring(self, c, r - 0.75, Color(UI.ACCENT, 0.95) if open else Color(1, 1, 1, 0.4), 2.0)
-	var ink := Color(1, 1, 1, 0.95)
+	HudDraw.small_disc(self, c, r, o, _touch.values().has(id), open)
+	var ink := Color(1, 1, 1, 0.95 * o)
 	if open:
 		var k := r * 0.36
 		draw_line(c + Vector2(-k, -k), c + Vector2(k, k), UI.ACCENT, 3.0, true)
@@ -820,39 +894,39 @@ func _draw_round(id: String, c: Vector2) -> void:
 		draw_colored_polygon(PackedVector2Array([Vector2(b.position.x + r * 0.15, b.end.y), Vector2(b.position.x + r * 0.42, b.end.y),
 			Vector2(b.position.x + r * 0.08, b.end.y + r * 0.24)]), ink)
 		for i in 3:
-			draw_circle(b.get_center() + Vector2((i - 1) * r * 0.24, 0), r * 0.065, Color(0.06, 0.06, 0.07), true, -1.0, true)
+			draw_circle(b.get_center() + Vector2((i - 1) * r * 0.24, 0), r * 0.065, Color(0.06, 0.06, 0.07, o), true, -1.0, true)
 	else:
 		var d := r * 0.42
 		var top := c + Vector2(0, -r * 0.12)
 		draw_colored_polygon(PackedVector2Array([top + Vector2(0, -d), top + Vector2(d * 0.8, 0), top + Vector2(0, d), top + Vector2(-d * 0.8, 0)]),
-			HudTeam.slot_color(maxi(member_number(Game.session.my_id if Game.session else ""), 1)))
+			Color(HudTeam.slot_color(maxi(member_number(Game.session.my_id if Game.session else ""), 1)), o))
 		draw_line(top + Vector2(0, d), c + Vector2(0, r * 0.62), ink, 2.0)
 
 
-## A speech bubble (filled with three dots, or an outline).
-func _bubble(c: Vector2, ink: Color, filled: bool) -> void:
-	var r := Rect2(c + Vector2(-R * 0.5, -R * 0.42), Vector2(R, R * 0.68))
-	var tail := PackedVector2Array([Vector2(r.position.x + R * 0.18, r.end.y - 1.0), Vector2(r.position.x + R * 0.46, r.end.y - 1.0),
-		Vector2(r.position.x + R * 0.12, r.end.y + R * 0.26)])
+## A speech bubble in a disc of radius `k` (filled with three dots, or an outline).
+func _bubble(c: Vector2, k: float, ink: Color, filled: bool) -> void:
+	var r := Rect2(c + Vector2(-k * 0.5, -k * 0.42), Vector2(k, k * 0.68))
+	var tail := PackedVector2Array([Vector2(r.position.x + k * 0.18, r.end.y - 1.0), Vector2(r.position.x + k * 0.46, r.end.y - 1.0),
+		Vector2(r.position.x + k * 0.12, r.end.y + k * 0.26)])
 	if filled:
 		draw_rect(r, ink)
 		draw_colored_polygon(tail, ink)
 		for i in 3:
-			draw_circle(r.get_center() + Vector2((i - 1) * R * 0.27, 0), R * 0.07, Color(0.06, 0.06, 0.07), true, -1.0, true)
+			draw_circle(r.get_center() + Vector2((i - 1) * k * 0.27, 0), k * 0.07, Color(0.06, 0.06, 0.07, ink.a), true, -1.0, true)
 	else:
 		draw_rect(r, ink, false, 2.0)
 		draw_polyline(PackedVector2Array([tail[0], tail[2], tail[1]]), ink, 2.0, true)
 
 
-func _mic(c: Vector2, ink: Color) -> void:
-	var w := R * 0.34
-	var top := c.y - R * 0.5
+func _mic(c: Vector2, k: float, ink: Color) -> void:
+	var w := k * 0.34
+	var top := c.y - k * 0.5
 	draw_circle(Vector2(c.x, top + w * 0.5), w * 0.5, ink, true, -1.0, true)
-	draw_rect(Rect2(c.x - w * 0.5, top + w * 0.5, w, R * 0.34), ink)
-	draw_circle(Vector2(c.x, top + w * 0.5 + R * 0.34), w * 0.5, ink, true, -1.0, true)
-	draw_arc(Vector2(c.x, top + w * 0.5 + R * 0.3), R * 0.33, 0.15, PI - 0.15, 16, ink, 2.0, true)
-	draw_line(Vector2(c.x, c.y + R * 0.32), Vector2(c.x, c.y + R * 0.5), ink, 2.0)
-	draw_line(Vector2(c.x - R * 0.2, c.y + R * 0.5), Vector2(c.x + R * 0.2, c.y + R * 0.5), ink, 2.0)
+	draw_rect(Rect2(c.x - w * 0.5, top + w * 0.5, w, k * 0.34), ink)
+	draw_circle(Vector2(c.x, top + w * 0.5 + k * 0.34), w * 0.5, ink, true, -1.0, true)
+	draw_arc(Vector2(c.x, top + w * 0.5 + k * 0.3), k * 0.33, 0.15, PI - 0.15, 16, ink, 2.0, true)
+	draw_line(Vector2(c.x, c.y + k * 0.32), Vector2(c.x, c.y + k * 0.5), ink, 2.0)
+	draw_line(Vector2(c.x - k * 0.2, c.y + k * 0.5), Vector2(c.x + k * 0.2, c.y + k * 0.5), ink, 2.0)
 
 
 ## The players speaking now (NetVoice.speaking), under the voice buttons: a sound mark and the name

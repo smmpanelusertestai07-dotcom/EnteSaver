@@ -168,8 +168,8 @@ UI:   scripts/lobby.gd (member models on the podium, layout), scripts/lobby_team
 Both: run tools/qa/run_checks.sh quick while working and the full suite at the end
 (flock /tmp/lw_checks.lock); commit on your own branch; never push.
 
-6. CUSTOM ROOM WITH SLOTS (1.5.2, Cloud.open_room(pin, rules, code, size))
--------------------------------------------------------------------------
+6. CUSTOM ROOM WITH SLOTS (1.5.2, Cloud.open_room(pin, rules, code, size, public))
+---------------------------------------------------------------------------------
 A room is a group (its own ROOT/g/<gid> room and keys, the host its leader) whose players joined by
 code + password instead of an invite. size: SOLO 1 (2 places), DUO 2 (4), SQUAD 4 (8); team t's
 places are roster slots t * NetGroup.per_team(size) .. + NetGroup.places(size, true) - 1.
@@ -190,7 +190,45 @@ places are roster slots t * NetGroup.per_team(size) .. + NetGroup.places(size, t
 START is the host's only (Cloud.room_start): SOLO = the 1 vs 1 with the room's rules
 (start_room_match), DUO / SQUAD = _group_launch: the all-human match of the players in their places
 (uneven allowed, empty places stay empty, no bots). The room closes when its match starts. A player
-out of the room (gkick, gend, the host silent) gets Cloud.room_notice, shown once by the lobby.
+out of the room (gkick, gend, the host silent) gets Cloud.room_notice, shown once by the lobby
+(with a room page open, the list of rooms follows it).
+BACK INTO THE SAME ROOM after its match (round 9): the lobby calls Cloud.room_keep() when the room's
+match starts (before close_room / leave_join) and Cloud.room_resume() when it is up again after
+the match. The host: the same room again (same ID, password, rules, size, PUBLIC or PRIVATE). A
+player: asks again with the same password key and waits for the host up to REJOIN_TIMEOUT_MS 60 s
+(Cloud.room_waiting_host(): "BACK TO ROOM <id>: WAITING FOR ITS HOST...", CANCEL leaves), only when
+the host's "groster" carried "ra": 1 (this host opens its room again; a host of 1.10 or older does
+not send it, and its players are not sent to wait). Never after a KICK or a host that left; DELETE
+MY DATA forgets it. The places are taken again as the players come back.
+PUBLIC rooms (round 9; a new room is PUBLIC unless its host picks PRIVATE: Cloud.room_public): the
+host's signed ROOM CARD, a retained message on ROOT/rm/<host id>, says the room's name, host, ID,
+size, n / max, two rules tags and whether it has a password (never the password); every 20 s and
+at once on a change; taken back when the room closes, its match starts, the lobby is left or the
+app goes to the background: a signed CLOSING card ("rgone", the rooms list drops the room at once)
+and then the empty retained message that clears the relay's copy (all a 1.10.x phone knows). An
+empty message alone proves nothing (anyone can send one): the room stays listed 2.5 s, its host
+hears its topic cleared and says its card again. The list is live on the phones that have a
+CUSTOM ROOM page or SELECT MODE open (ROOT/rm/+ only then; design/INTERFACES.txt, NetRooms). The
+card's format is 1.10's ("v": 1): both versions list each other's rooms; joining is the "ask"
+above either way (a listed room without a password is asked with the empty password's key), so a
+row that is stale for a moment only ends in ROOM IS FULL or NO ROOM FOUND.
+WHO IS THE HOST (1.11): every player in a room holds the room's keys, so the keys prove nothing
+about who speaks. This version's card says "sv": 2: its host signs (a) its answer to a join ask
+(the ask's nonce "an" in the signed text: an old answer cannot be sent again, nobody else can
+answer in the host's place or turn a join away) and (b) what only a host may say in its room:
+"groster", "gkick", "gend", "gstart" ("ct" = the message as text, "sn" = its number, "hs" = the
+signature; one signature per change, the 3 s roster beat repeats the last one). A join from the
+list is tied to the card's key; a join by a typed ID to the first host whose signed YES verifies.
+The 1 vs 1 START counts from that host only. With 1.10.x: a 1.10.x player joins a room of this
+version as before (it ignores the extra fields; its ask has no nonce and is answered unsigned);
+this version does not join a 1.10.x host's room from the list or by QUICK JOIN (the row reads
+UPDATE, a tap says its host must update), because nothing in such a room is provable; by its
+typed ID it still can, and that room then works as in 1.10.x. NOT covered: the messages of the
+other players to the host (a player in the room can still send "gleave", "gslot" or chat in
+another player's name), and the room password against someone who records an ask and tries
+passwords offline.
+INVITE inside a room sends the room's ID (and the host's password) to a friend as a friends chat
+message (NetChat: RSA to that friend's key), nothing new on the wire.
 
 7. GROUP CODE AND THE DUEL IN A GROUP (1.6, the lobby builder)
 -------------------------------------------------------------

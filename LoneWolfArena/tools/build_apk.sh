@@ -1,7 +1,21 @@
 #!/usr/bin/env bash
-# Builds the signed release APK (arm64-v8a + armeabi-v7a) and checks it.
+# Builds the signed release APK (arm64-v8a + armeabi-v7a) and checks it; or, for Google Play, the
+# signed App Bundle.
 #
 #   tools/build_apk.sh [preset] [out.apk]        preset defaults to "Android"
+#   tools/build_apk.sh Android-AAB out.aab       an App Bundle (any out path that ends in .aab)
+#
+# App Bundle: Google Play takes only bundles, and builds the APKs phones get from it. Godot makes
+# one through its Gradle build: this script unpacks the engine's Gradle template into android/
+# (git-ignored), declares the microphone and Wi-Fi as optional (the game runs without them; Play
+# would otherwise hide it from phones that lack one), and exports the preset "Android-AAB".
+# Needs, on top of the APK build: the Android SDK packages the template names in
+# android/build/config.gradle (Platform 36 and Build-Tools 36.1.0 for Godot 4.7.2), a JDK 17 or
+# newer, and network access for Gradle's first run. The bundle is signed with the same key as the
+# APK: for Play that key is the UPLOAD key. Which key signs what phones get (Play App Signing) is
+# the owner's choice in the Play Console: a copy of this key (nothing changes), or Google's own
+# (then its SHA-256 goes into LW_EXTRA_SIGNERS, see below). LW_BUNDLETOOL=/path/bundletool.jar
+# (or ~/.cache/lonewolf/bundletool.jar) lets the script check the bundle's manifest too.
 #
 # Signing key: LW_KEYSTORE / LW_KEY_ALIAS / LW_KEY_PASS. When LW_KEYSTORE is not set, the key in
 # ~/.lonewolf/release.keystore is used (password in release.pass next to it, both outside the
@@ -24,6 +38,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PRESET="${1:-Android}"
 OUT="${2:-build/LoneWolfArena.apk}"
+AAB=0
+if [[ "$OUT" == *.aab ]] || [ "$PRESET" = "Android-AAB" ]; then
+  AAB=1
+  PRESET="Android-AAB"
+  [[ "$OUT" == *.aab ]] || OUT="build/LoneWolfArena.aab"
+fi
 
 if [ -z "${LW_KEYSTORE:-}" ]; then
   mkdir -p "$HOME/.lonewolf"
@@ -78,7 +98,7 @@ fi
 SECRET="$(tr -d ' \n' < "$SECRET_SRC")"
 [[ "$SECRET" =~ ^[0-9a-f]{32,}$ ]] || { echo "save-signing secret in $SECRET_SRC is not 32+ hex digits"; exit 1; }
 
-trap 'rm -f build_keys.gd build_keys.gd.uid' EXIT
+trap 'rm -f build_keys.gd build_keys.gd.uid; if [ "$AAB" = 1 ]; then rm -rf android; fi' EXIT
 (umask 077; printf '# Written by tools/build_apk.sh for one build and deleted after it. Never commit.\nconst SIGNERS := [%s]\nconst SAVE_SECRET := "%s"\n' \
   "$SIGNERS" "$SECRET" > build_keys.gd)
 
@@ -89,6 +109,39 @@ rm -f build_import.log
 godot --headless --path . res://tests/check.tscn
 godot --headless --path . res://tests/run_tests.tscn
 
+SDK="$(grep -m1 android_sdk_path "${XDG_CONFIG_HOME:-$HOME/.config}/godot/editor_settings-4.7.tres" | sed 's/.*= *"\(.*\)"/\1/')"
+if [ "$AAB" = 1 ]; then
+  # The engine's Gradle template, fresh for every build (what the editor's "Install Android Build
+  # Template" does): unpacked, marked with the engine's version, hidden from the importer.
+  TPL="$(ls -d "${XDG_DATA_HOME:-$HOME/.local/share}"/godot/export_templates/* | sort -V | tail -1)"
+  [ -f "$TPL/android_source.zip" ] || { echo "ERROR: no android_source.zip in the export templates ($TPL)"; exit 1; }
+  rm -rf android
+  mkdir -p android/build
+  unzip -q "$TPL/android_source.zip" -d android/build
+  basename "$TPL" > android/.build_version
+  touch android/build/.gdignore
+  # The SDK packages this template builds with must be there (a missing one fails deep inside Gradle).
+  NEED_BT="$(sed -n "s/.*buildTools *: *'\([^']*\)'.*/\1/p" android/build/config.gradle | head -1)"
+  NEED_API="$(sed -n "s/.*compileSdk *: *\([0-9]*\).*/\1/p" android/build/config.gradle | head -1)"
+  if [ ! -d "$SDK/build-tools/$NEED_BT" ] || [ ! -d "$SDK/platforms/android-$NEED_API" ]; then
+    echo "ERROR: the App Bundle needs Android SDK Build-Tools $NEED_BT and Platform $NEED_API in $SDK"
+    echo "(sdkmanager \"build-tools;$NEED_BT\" \"platforms;android-$NEED_API\")"; exit 1
+  fi
+  # Voice and PLAY WITHOUT INTERNET are optional: without these two lines the permissions imply that
+  # a microphone and Wi-Fi are required, and Play hides the game from devices that lack one.
+  python3 - android/build/src/main/AndroidManifest.xml <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+add = ('    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n'
+       '    <uses-feature android:name="android.hardware.wifi" android:required="false" />\n\n')
+i = t.index("    <application")
+open(p, "w").write(t[:i] + add + t[i:])
+PY
+  # No Gradle daemon left behind (it would idle with more than a gigabyte of memory).
+  export GRADLE_OPTS="${GRADLE_OPTS:-} -Dorg.gradle.daemon=false"
+fi
+
 mkdir -p "$(dirname "$OUT")"
 GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$LW_KEYSTORE" GODOT_ANDROID_KEYSTORE_RELEASE_USER="$LW_KEY_ALIAS" \
 GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$LW_KEY_PASS" \
@@ -97,7 +150,43 @@ test -s "$OUT"
 
 # Checks: signature, permissions, size. Each tool's whole output is captured first:
 # with pipefail, "tool | grep -q" fails when grep stops reading early (the tool gets SIGPIPE).
-SDK="$(grep -m1 android_sdk_path "$HOME/.config/godot/editor_settings-4.7.tres" | sed 's/.*= *"\(.*\)"/\1/')"
+PERMS_OK="android\.permission\.(VIBRATE|INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE|CHANGE_WIFI_MULTICAST_STATE|RECORD_AUDIO)|.*\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+if [ "$AAB" = 1 ]; then
+  # A bundle is signed as a jar (the upload key); phones get APKs Play signs.
+  CERT="$(keytool -printcert -jarfile "$OUT" 2>/dev/null)"
+  SIGNED="$(grep -m1 "SHA256:" <<< "$CERT" | sed 's/.*SHA256: *//' | tr -d ':' | tr 'A-F' 'a-f')"
+  echo "bundle signer SHA-256: $SIGNED"
+  [ "$SIGNED" = "$SIGNER" ] || { echo "ERROR: bundle signer $SIGNED is not the key the game expects ($SIGNER)"; exit 1; }
+  FILES="$(unzip -l "$OUT")"
+  grep -q "assets/build_keys.gdc" <<< "$FILES" || { echo "ERROR: the build keys are missing from the bundle"; exit 1; }
+  if grep -qE "build_(signer|secret)\.txt|build_keys\.gd$" <<< "$FILES"; then
+    echo "ERROR: the bundle carries a plain build key file"; exit 1
+  fi
+  grep -q "base/lib/arm64-v8a/libgodot_android.so" <<< "$FILES" || { echo "ERROR: no 64-bit library in the bundle"; exit 1; }
+  TOOL="${LW_BUNDLETOOL:-$HOME/.cache/lonewolf/bundletool.jar}"
+  if [ -f "$TOOL" ]; then
+    java -jar "$TOOL" validate --bundle="$OUT" > /dev/null
+    MANIFEST="$(java -jar "$TOOL" dump manifest --bundle="$OUT")"
+    grep -oE '(package|android:versionCode|android:versionName|android:minSdkVersion|android:targetSdkVersion)="[^"]*"' <<< "$MANIFEST" | sort -u | tr '\n' ' '; echo
+    PERMS="$(grep -oE '<uses-permission[^>]*android:name="[^"]+"' <<< "$MANIFEST" | sed 's/.*android:name="//; s/"$//' | sort -u)"
+    echo "$PERMS"
+    EXTRA="$(grep -vxE "$PERMS_OK" <<< "$PERMS" || true)"
+    if [ -n "$EXTRA" ]; then
+      echo "ERROR: the bundle requests unexpected permissions: $EXTRA"; exit 1
+    fi
+    for f in microphone wifi; do
+      grep -qE "<uses-feature[^>]*android.hardware.$f\"[^>]*android:required=\"false\"|<uses-feature[^>]*android:required=\"false\"[^>]*android.hardware.$f\"" <<< "$MANIFEST" \
+        || { echo "ERROR: the bundle does not declare android.hardware.$f as optional"; exit 1; }
+    done
+    java -jar "$TOOL" dump config --bundle="$OUT" | grep -q "PAGE_ALIGNMENT_16K" \
+      || { echo "ERROR: the bundle's native libraries are not aligned for 16 KB pages"; exit 1; }
+    echo "bundle manifest, permissions, optional features and 16 KB alignment: ok"
+  else
+    echo "NOTE: no bundletool at $TOOL: the bundle's manifest and permissions were not checked"
+  fi
+  ls -la "$OUT"
+  exit 0
+fi
 BT="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
 CERTS="$("$BT/apksigner" verify --print-certs "$OUT" 2>/dev/null)"
 grep -E "Signer #1 certificate (DN|SHA-256)" <<< "$CERTS"
@@ -121,7 +210,7 @@ grep -E "^package:|uses-permission|sdkVersion|native-code" <<< "$BADGING"
 # The androidx receiver permission comes with the engine's manifest. Anything else (location, ...)
 # fails the build; CI checks the same list.
 PERMS="$(grep -oE "uses-permission: name='[^']+'" <<< "$BADGING" | sed "s/.*name='//; s/'\$//" | sort -u)"
-EXTRA="$(grep -vxE "android\.permission\.(VIBRATE|INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE|CHANGE_WIFI_MULTICAST_STATE|RECORD_AUDIO)|.*\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" <<< "$PERMS" || true)"
+EXTRA="$(grep -vxE "$PERMS_OK" <<< "$PERMS" || true)"
 if [ -n "$EXTRA" ]; then
   echo "ERROR: the APK requests unexpected permissions: $EXTRA"; exit 1
 fi

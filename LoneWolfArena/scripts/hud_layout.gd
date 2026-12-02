@@ -23,6 +23,8 @@ extends RefCounted
 ## default (the owner's choice) and sit up and left of the scope, clear of the middle of the screen.
 ## Earlier defaults (v4 from a 20:9 recording, then the later additions FREE LOOK, LEFT FIRE,
 ## PRONE under the weapon panel and SWITCH beside RELOAD) live on only in saved layouts and MOVED.
+## CHANGE GUN ("repick", shown against TRAINING GROUND's target dummy only) is a widget of its own
+## since round 9: a layout saved before has it beside that layout's weapon panel (`resolve`).
 ## No two default touch areas overlap from 16:10 to 22:9.
 ## A camera cutout at a short side of the screen (`inset`, set by the HUD from UI.safe_margins)
 ## moves the edge-anchored widgets in by its width.
@@ -33,13 +35,17 @@ const MIN_ASPECT := 16.0 / 9.0
 const SIZE_MIN := 0.5            # editor size range relative to the default (50 .. 200 %)
 const SIZE_MAX := 2.0
 const OPACITY_MIN := 0.1         # editor opacity range 10 .. 100 %
-const PANEL_W := 3.3             # weapon panel width in slot heights
+const PANEL_W := 3.14            # weapon panel width in slot heights (0.19 of a 16:9 frame, the reference's)
 const PANEL_H := 2.05            # main slot (1) + gap + the row of small slots
 const STRIP_H := 0.17            # zone status strip under the minimap, in minimap sides
 const MIN_TOUCH := 0.036         # smallest touch radius (screen heights) of a round button (taps count to 1.15 x it: 60 px at 720)
+const REPICK_DX := 2.815         # CHANGE GUN beside a weapon panel: its centre from the panel's, in slot heights (x: to
+const REPICK_DY := -0.08         # the left, clear of the panel; y: level with the main slot's lower edge), as by default
 ## Default places of earlier versions that have moved since: a saved layout that still has the
 ## widget exactly there takes its new default place (size and opacity stay the player's).
-const MOVED := {"prone": [{"x": 0.673, "y": 0.073, "a": "c"}], "swap": [{"x": 0.712, "y": 0.235, "a": "r"}]}
+## (the weapon panel: its default x followed its width, 3.3 -> 3.14 slot heights, to stay in the corner)
+const MOVED := {"prone": [{"x": 0.673, "y": 0.073, "a": "c"}], "swap": [{"x": 0.712, "y": 0.235, "a": "r"}],
+	"weapons": [{"x": 0.9184, "y": 0.1535, "a": "r"}]}
 
 ## The screen's sides that a camera cutout covers, in canvas pixels (x left, y right; the HUD and
 ## the editor keep it up to date from UI.safe_margins): edge-anchored widgets keep their distance
@@ -47,8 +53,12 @@ const MOVED := {"prone": [{"x": 0.673, "y": 0.073, "a": "c"}], "swap": [{"x": 0.
 static var inset := Vector2.ZERO
 
 ## Hit-test order (first wins when two widgets overlap) and editor list.
-const ORDER := ["settings", "weapons", "fire_r", "fire_l", "scope", "freelook", "wall", "jump", "crouch", "prone", "sprint",
+const ORDER := ["settings", "repick", "weapons", "fire_r", "fire_l", "scope", "freelook", "wall", "jump", "crouch", "prone", "sprint",
 	"medkit", "grenade", "reload", "swap", "minimap", "joystick"]
+## The network layer's buttons with a place of their own (an online match: HudNet draws them and
+## takes their touches; TALK, CHAT and MUTE follow SPEAKER and MIC). The HUD editor shows them and
+## moves, sizes and fades them like the rest (after ORDER in its list).
+const NET := ["speaker", "mic", "quickchat", "marker"]
 const DEFAULTS := {
 	"joystick": {"x": 0.135, "y": 0.75, "s": 0.23, "o": 0.8, "a": "l"},
 	"fire_r": {"x": 0.8624, "y": 0.687, "s": 0.17, "o": 0.9, "a": "r"},
@@ -65,11 +75,13 @@ const DEFAULTS := {
 	"reload": {"x": 0.9, "y": 0.47, "s": 0.09, "o": 0.85, "a": "r"},
 	"swap": {"x": 0.848, "y": 0.47, "s": 0.09, "o": 0.85, "a": "r"},
 	"settings": {"x": 0.148, "y": 0.04, "s": 0.06, "o": 0.9, "a": "l"},
-	"weapons": {"x": 0.9184, "y": 0.1535, "s": 0.108, "o": 0.95, "a": "r"},
+	"weapons": {"x": 0.9224, "y": 0.1535, "s": 0.108, "o": 0.95, "a": "r"},
+	# CHANGE GUN (the target dummy only): a small utility button left of the weapon panel, where the
+	# reference's training hall has its own small utility icon (the frame's (0.732, 0.145))
+	"repick": {"x": 0.7856, "y": 0.145, "s": 0.065, "o": 0.95, "a": "r"},
 	"minimap": {"x": 0.0625, "y": 0.137, "s": 0.27, "o": 0.95, "a": "l"},
-	# Voice (HudNet draws them in an online match only; not in ORDER: the HUD's own touches and the
-	# editor leave them to HudNet): the reference's speaker and mic in the column beside the minimap,
-	# under the gear.
+	# Voice (HudNet draws them in an online match only; NET, not ORDER: the HUD's own touches leave
+	# them to HudNet): the reference's speaker and mic in the column beside the minimap, under the gear.
 	"speaker": {"x": 0.148, "y": 0.125, "s": 0.066, "o": 0.9, "a": "l"},
 	"mic": {"x": 0.148, "y": 0.21, "s": 0.066, "o": 0.9, "a": "l"},
 	# (round 8) the quick-chat bubble and, in DUO / SQUAD, the map marker, right of the crosshair
@@ -85,6 +97,7 @@ const LABELS := {
 	"joystick": "MOVE", "fire_r": "FIRE", "fire_l": "LEFT FIRE", "scope": "SCOPE", "jump": "JUMP", "crouch": "CROUCH", "prone": "PRONE",
 	"sprint": "SPRINT", "medkit": "MEDKIT", "wall": "WALL", "grenade": "GRENADE", "settings": "SETTINGS", "freelook": "FREE LOOK",
 	"weapons": "WEAPONS", "minimap": "MAP", "reload": "RELOAD", "swap": "SWITCH", "speaker": "SPEAKER", "mic": "MIC",
+	"repick": "CHANGE GUN", "quickchat": "QUICK CHAT", "marker": "MARKER",
 }
 
 
@@ -125,7 +138,39 @@ static func resolve(overrides: Dictionary) -> Dictionary:
 		d.o = clampf(float(d.o), OPACITY_MIN, 1.0)
 		d.id = id
 		out[id] = d
+	if not (overrides.get("repick") is Dictionary):
+		_beside_panel(out.repick, out.weapons)
 	return out
+
+
+## Puts CHANGE GUN `w` beside the weapon panel `p` when the panel is not at its default place and
+## size: left of the panel (right of it where the panel sits at the left edge), as far from it and
+## as high as by default. So a layout saved before CHANGE GUN was a widget of its
+## own keeps the button beside the panel the player moved; once a layout is saved again, the
+## button's own place is saved with it. (Works in screen heights from the panel's own edge, with
+## the panel kept on screen as `center` keeps it.)
+static func _beside_panel(w: Dictionary, p: Dictionary) -> void:
+	var def: Dictionary = DEFAULTS.weapons
+	if absf(float(p.x) - float(def.x)) < 0.0006 and absf(float(p.y) - float(def.y)) < 0.0006 and String(p.a) == String(def.a) \
+			and absf(float(p.s) - float(def.s)) < 0.0006:
+		return
+	var ps := float(p.s)
+	var half := Vector2(PANEL_W, PANEL_H) * ps * 0.5
+	var m := 0.003
+	var reach := REPICK_DX * ps
+	var x := float(p.x)
+	match String(p.a):
+		"l":
+			var cx := maxf(x * REF_ASPECT, half.x + m)
+			var room := cx - reach >= maxf(float(w.s) * 0.5, MIN_TOUCH) + m
+			x = (cx - reach if room else cx + reach) / REF_ASPECT
+		"r":
+			x = 1.0 - (maxf((1.0 - x) * REF_ASPECT, half.x + m) + reach) / REF_ASPECT
+		_:
+			x -= reach / REF_ASPECT
+	w.x = clampf(x, 0.02, 0.98)
+	w.y = clampf(clampf(float(p.y), half.y + m, maxf(1.0 - half.y - m, half.y + m)) + REPICK_DY * ps, 0.04, 0.98)
+	w.a = String(p.a)
 
 
 ## The sizes a saved widget `id` may have: SIZE_MIN .. SIZE_MAX of its default (of the older default
@@ -248,15 +293,6 @@ static func weapon_slots(w: Dictionary, vs: Vector2) -> Array[Rect2]:
 	for i in 3:
 		out.append(Rect2(Vector2(tl.x + i * (sw + gap), tl.y + s * 1.1), Vector2(sw, s * 0.95)))
 	return out
-
-
-## TRAINING GROUND's CHANGE GUN (HUD._can_repick): a small plate left of the small slots' row,
-## below the score bar's band, as tall as half a slot.
-static func weapon_repick(w: Dictionary, vs: Vector2) -> Rect2:
-	var s := size_px(w, vs)
-	var row := weapon_slots(w, vs)[0]
-	var size := Vector2(s * 1.25, s * 0.56)
-	return Rect2(Vector2(row.position.x - s * 0.1 - size.x, row.get_center().y - size.y * 0.5), size)
 
 
 ## The ping's place (left end, vertical centre) beside the gear `w`, as the reference shows it (a

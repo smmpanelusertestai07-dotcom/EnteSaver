@@ -128,32 +128,188 @@ func run(at: Node) -> int:
 	await at.shot("l05_players")
 	_check(lobby.dialogs.modal.find_child("Tab_room", true, false) == null and lobby.dialogs.modal.find_child("Tab_local", true, false) == null,
 		"FRIENDS keeps FRIENDS / REQUESTS / PLAYERS (CUSTOM ROOM and PLAY WITHOUT INTERNET are pages of their own)")
-	# CUSTOM ROOM: the public rooms (made-up cards), the ID field, QUICK JOIN and CREATE.
+	# CUSTOM ROOM: no room open (the empty state with its big CREATE), then the live list (made-up
+	# cards, put in once the page listens: opening it starts the list from nothing), the team-size
+	# tabs, the bottom bar (REFRESH, the ID field, QUICK JOIN, CREATE).
 	var hub := NetRooms.hub()
-	var rooms_was := hub.cards.duplicate(true)
+	lobby.friends.open("rooms")
+	cloud.status = "online"
+	await at.wait(0.8)
+	var rpage := lobby.dialogs.modal
+	_check(rpage != null and rpage.find_child("RoomsEmpty", true, false) != null and rpage.find_child("RoomsEmptyCreate", true, false) != null
+		and hub.cards.is_empty(), "CUSTOM ROOM with no room open: the empty state with its big CREATE")
+	await at.shot("l06d_rooms_empty")
+	# a room hidden because its time and this phone's clock do not agree (no listed room agrees with this clock): a line says so
+	hub._off["tour-off"] = {"off": 9000, "p": PackedByteArray(), "kept": false, "seen": Time.get_ticks_msec()}
+	cloud.rooms_changed.emit()
+	await at.wait(0.3)
+	var clock_line := rpage.find_child("RoomsClock", true, false) as Label
+	_check(clock_line != null and clock_line.text.begins_with("1 ROOM NOT SHOWN") and rpage.find_child("RoomsEmptyCreate", true, false) != null,
+		"a room hidden for a clock that is off: a line under the empty state says so")
+	await at.shot("l06i_rooms_clock")
+	hub._off.clear()
+	cloud.rooms_changed.emit()
+	await at.wait(0.3)
+	_check(rpage.find_child("RoomsClock", true, false) == null, "... and goes when none is hidden")
 	var rnow := int(Time.get_unix_time_from_system())
 	for r: Array in [["tour-r-1", "FRIDAY FIGHTS", "NIGHTFOX21", 1, 1, "FIRST TO 5 - HP 200", false, "314159"],
 			["tour-r-2", "SQUAD NIGHT", "EMBER_7", 4, 5, "FIRST TO 4 - ONE GUN", true, "271828"],
-			["tour-r-3", "SNIPERS ONLY", "VEXA", 2, 4, "FIRST TO 4 - HP 100", false, "161803"]]:
+			["tour-r-3", "SNIPERS ONLY", "VEXA", 2, 4, "FIRST TO 4 - HP 100", false, "161803"],
+			["tour-r-4", "KITE'S ROOM", "KITE", 2, 3, "FIRST TO 4 - HP 200", false, "141421"],
+			["tour-r-5", "A_VERY_LONG_ROOM_NAME_77", "A_VERY_LONG_NAME_77", 4, 2, "FIRST TO 7 - HP 250", true, "173205"],
+			["tour-r-6", "ONE TAP", "ZORA", 1, 1, "FIRST TO 9 - HP 50", false, "223606"],
+			["tour-r-7", "OLD TIMERS", "GRANITE", 4, 3, "FIRST TO 4 - HP 200", false, "244948"]]:
 		var rid := String(r[0]).sha256_text().left(32)
+		# (the last one's host plays an older version, "sv" 1: listed, dimmed, UPDATE where the join mark is)
 		hub.cards[rid] = {"id": rid, "name": r[1], "host": r[2], "size": r[3], "filled": r[4], "total": 2 * int(r[3]), "rules": r[5],
-			"pw": r[6], "code": r[7], "ts": rnow - hub.cards.size()}
-	lobby.friends.open("rooms")
-	await at.wait(0.8)
-	var rpage := lobby.dialogs.modal
+			"pw": r[6], "code": r[7], "ts": rnow, "seen": Time.get_ticks_msec() + 600000, "first": hub.cards.size() + 1,
+			"sv": 1 if String(r[0]) == "tour-r-7" else NetRooms.SIGNS, "rank": 2}
+	cloud.rooms_changed.emit()
+	await at.wait(0.6)
+	rpage = lobby.dialogs.modal
+	var rrows := rpage.find_child("NetList", true, false) as VBoxContainer if rpage else null
+	var first_row := rrows.get_child(0) as Control if rrows and rrows.get_child_count() > 0 else null
+	var last_row := rrows.get_child(rrows.get_child_count() - 1) as Control if rrows and rrows.get_child_count() > 0 else null
 	_check(rpage != null and rpage.find_child("PublicRoom_314159", true, false) != null and rpage.find_child("RoomsQuick", true, false) != null
 		and rpage.find_child("RoomsCreate", true, false) != null and rpage.find_child("Tab_friends", true, false) == null
+		and rpage.find_child("RoomsEmpty", true, false) == null
 		and (rpage.find_child("PageTitle", true, false) as Label).text == "CUSTOM ROOM", "CUSTOM ROOM lists the public rooms (own page, no FRIENDS tabs)")
+	# (changed on purpose: the newest room used to go on top; rooms now keep the order they came in, so no row moves when one opens)
+	_check(first_row != null and String(first_row.name) == "PublicRoom_314159" and String(last_row.name) == "PublicRoom_161803",
+		"the open rooms in the order they came, the full room last (%s .. %s)" % [first_row.name if first_row else &"-", last_row.name if last_row else &"-"])
+	# the rows are kept: a card that changes one room redraws that row only, a new room goes under the open ones, nothing moves
+	var kept_row := rpage.find_child("PublicRoom_141421", true, false)
+	var squad_row := rpage.find_child("PublicRoom_271828", true, false)
+	var top_id := "tour-r-1".sha256_text().left(32)
+	var squad_id := "tour-r-2".sha256_text().left(32)
+	var open_rows: Array = []        # (the rows of the open rooms, in their places; the full room is the last row)
+	for i in rrows.get_child_count() - 1:
+		open_rows.append(rrows.get_child(i))
+	hub.moved_ms = -100000
+	hub.cards[squad_id].filled = 6
+	var new_id := "tour-r-8".sha256_text().left(32)
+	hub.cards[new_id] = {"id": new_id, "name": "LATE SHOW", "host": "MOTH", "size": 1, "filled": 1, "total": 2, "rules": "FIRST TO 5 - HP 200",
+		"pw": false, "code": "264575", "ts": rnow, "seen": Time.get_ticks_msec() + 600000, "first": 99, "sv": NetRooms.SIGNS, "rank": 2}
+	cloud.rooms_changed.emit()
+	await at.wait(0.3)
+	var late_row := rpage.find_child("PublicRoom_264575", true, false)
+	var same_places := true
+	for i in open_rows.size():
+		same_places = same_places and rrows.get_child(i) == open_rows[i]
+	# (the full room's row is the one row that went down, under the new room: the list says a row moved)
+	_check(is_instance_valid(kept_row) and kept_row == rpage.find_child("PublicRoom_141421", true, false) and rrows.get_child(0) == first_row
+		and same_places and squad_row == rpage.find_child("PublicRoom_271828", true, false) and int((squad_row.get_meta("room") as Dictionary).filled) == 6
+		and late_row != null and late_row.get_index() == rrows.get_child_count() - 2 and rrows.get_child(rrows.get_child_count() - 1) == last_row
+		and hub.moved_ms != -100000,
+		"a changed room and a new one: the open rooms' rows stay the nodes and the places they were, the new room goes under them, above the full one (the new row at %d of %d)" % [
+		late_row.get_index() if late_row else -1, rrows.get_child_count()])
+	hub.moved_ms = -100000
+	hub.cards.erase(top_id)
+	cloud.rooms_changed.emit()           # (the page follows at once: the rows are in their new places now)
+	_check(not is_instance_valid(first_row) or first_row.is_queued_for_deletion() or first_row.get_parent() != rrows, "a closed room's row goes")
+	_check(hub.moved_ms != -100000 and kept_row == rpage.find_child("PublicRoom_141421", true, false), "... the rows under it move up, and the list says it moved")
+	(kept_row as Button).pressed.emit()  # (the finger that was already coming down)
+	await at.wait(0.2)
+	_check(cloud.join_state == "" and lobby.dialogs.modal == rpage, "a tap right after the rows moved joins nothing (the finger aimed at the row that was there)")
+	hub.moved_ms = -100000
+	hub.cards[squad_id].filled = 5
+	var tr1 := "tour-r-1".sha256_text().left(32)
+	hub.cards[tr1] = {"id": tr1, "name": "FRIDAY FIGHTS", "host": "NIGHTFOX21", "size": 1, "filled": 1, "total": 2, "rules": "FIRST TO 5 - HP 200",
+		"pw": false, "code": "314159", "ts": rnow, "seen": Time.get_ticks_msec() + 600000, "first": 0, "sv": NetRooms.SIGNS, "rank": 2}
+	hub.cards.erase(new_id)
+	cloud.rooms_changed.emit()
+	await at.wait(0.3)
+	hub.moved_ms = -100000
+	(rpage.find_child("PublicRoom_244948", true, false) as Button).pressed.emit()
+	await at.wait(0.2)
+	_check(cloud.join_state == "" and lobby.dialogs.modal == rpage, "a room whose host plays an older version is not joined from the list (a notice says why)")
+	# a player in a group is asked before a room is joined: one tap on a row must not end the group
+	var me_was := cloud.my_id
+	if cloud.my_id == "":
+		cloud.my_id = "tour-l-me".sha256_text().left(32)
+	cloud.group = {"gid": "e5".repeat(16), "leader": cloud.my_id, "status": "idle", "mode": "lonewolf", "size": 2,
+		"members": [{"id": cloud.my_id, "name": "ME", "bundle": "default"}, {"id": "tour-l-mate".sha256_text().left(32), "name": "MATE", "bundle": "default"}]}
+	(rpage.find_child("PublicRoom_141421", true, false) as Button).pressed.emit()
+	await at.wait(0.4)
+	var ask_ok := lobby.dialogs.modal.find_child("ConfirmOk", true, false) as Button if lobby.dialogs.modal else null
+	_check(ask_ok != null and ask_ok.text == "LEAVE GROUP" and cloud.join_state == "" and cloud.in_group(),
+		"in a group: a tap on a room asks LEAVE YOUR GROUP? first (nothing is joined, the group stays)")
+	await at.shot("l06h_room_leave_group")
+	if ask_ok:
+		(lobby.dialogs.modal.find_child("ConfirmCancel", true, false) as Button).pressed.emit()
+		await at.wait(0.5)
+		rpage = lobby.dialogs.modal
+		_check(rpage != null and rpage.find_child("PublicRoom_141421", true, false) != null and cloud.join_state == "" and cloud.in_group()
+			and hub.cards.size() == 7, "CANCEL: back on the list (still live), still in the group")
+		(rpage.find_child("PublicRoom_141421", true, false) as Button).pressed.emit()
+		await at.wait(0.4)
+		ask_ok = lobby.dialogs.modal.find_child("ConfirmOk", true, false) as Button if lobby.dialogs.modal else null
+		if ask_ok:
+			ask_ok.pressed.emit()
+		await at.wait(0.5)
+		_check(cloud.join_state == "asking" and cloud.joining_code() == "141421", "LEAVE GROUP: the join goes on (state %s)" % cloud.join_state)
+	cloud.leave_join()
+	cloud.group = {}
+	cloud.my_id = me_was
+	lobby.friends.open("rooms")
+	cloud.status = "online"
+	await at.wait(0.6)
+	rpage = lobby.dialogs.modal
+	var rbar := rpage.find_child("RoomsBar", true, false) as Control
+	var rvs := lobby.get_viewport().get_visible_rect().size
+	_check(rbar != null and rbar.get_global_rect().end.y <= rvs.y and rbar.get_global_rect().end.x <= rvs.x
+		and (rpage.find_child("RoomsCreate", true, false) as Control).get_global_rect().end.x <= rvs.x,
+		"the room list's bottom bar fits the page (ends at %s of %s)" % [str(rbar.get_global_rect().end) if rbar else "-", str(rvs)])
+	_check((rpage.find_child("RoomsCount", true, false) as Label).text == "6 OPEN  ·  1 FULL" and (rpage.find_child("RoomsTab_2", true, false) as Button).text == "DUO  2",
+		"the head and the tabs count the rooms (%s, %s)" % [(rpage.find_child("RoomsCount", true, false) as Label).text, (rpage.find_child("RoomsTab_2", true, false) as Button).text])
 	await at.shot("l06a_rooms")
+	(rpage.find_child("RoomsTab_2", true, false) as Button).pressed.emit()
+	await at.wait(0.5)
+	rpage = lobby.dialogs.modal
+	_check(rpage.find_child("PublicRoom_141421", true, false) != null and rpage.find_child("PublicRoom_314159", true, false) == null
+		and hub.cards.size() == 7, "the DUO tab shows the DUO rooms only (the list is kept)")
+	await at.shot("l06e_rooms_duo")
+	(rpage.find_child("RoomsTab_0", true, false) as Button).pressed.emit()
+	await at.wait(0.5)
+	rpage = lobby.dialogs.modal
 	(rpage.find_child("PublicRoom_271828", true, false) as Button).pressed.emit()
 	await at.wait(0.4)
 	_check(lobby.dialogs.modal != null and lobby.dialogs.modal.find_child("RoomPinAsk", true, false) != null, "a room with a password asks for it")
 	await at.shot("l06c_room_password")
-	hub.cards = rooms_was
+	# a left camera cutout: the list's tabs, rows and bottom bar keep clear of it and still fit
+	UI.margins_for_test = Vector2(90, 0)
+	lobby.friends.open("rooms")
+	cloud.status = "online"
+	await at.wait(0.8)
+	rpage = lobby.dialogs.modal
+	var cut_tab := rpage.find_child("RoomsTab_0", true, false) as Control
+	var cut_bar := rpage.find_child("RoomsBar", true, false) as Control
+	var cut_row := rpage.find_child("PublicRoom_314159", true, false) as Control
+	_check(cut_tab != null and cut_bar != null and cut_row != null and cut_tab.global_position.x >= 90.0
+		and cut_bar.get_global_rect().end.x <= rvs.x and cut_row.get_global_rect().end.x <= rvs.x
+		and (rpage.find_child("RoomsCreate", true, false) as Control).get_global_rect().end.x <= rvs.x,
+		"the room list keeps clear of a left cutout and its bar still fits (tab at %.0f, bar ends at %.0f of %.0f)" % [
+		cut_tab.global_position.x if cut_tab else -1.0, cut_bar.get_global_rect().end.x if cut_bar else -1.0, rvs.x])
+	await at.shot("l06g_rooms_cutout")
+	UI.margins_for_test = Vector2(-1, -1)
+	# SELECT MODE's CUSTOM ROOM button counts the rooms with a free place (6 of the 7).
+	lobby.dialogs.select_mode()
+	cloud.status = "online"
+	await at.wait(1.2)
+	var open_tag := lobby.dialogs.modal.find_child("RoomsOpen", true, false) as Label if lobby.dialogs.modal else null
+	_check(open_tag != null and open_tag.visible and open_tag.text == "6 OPEN" and hub.cards.size() == 7,
+		"SELECT MODE's CUSTOM ROOM button says 6 OPEN (%s)" % (open_tag.text if open_tag else "-"))
+	await at.shot("l06f_modes_rooms_open")
+	hub.reset()
 	lobby.friends.open("room")
 	await at.wait(0.6)
-	_check(lobby.dialogs.modal.find_child("RoomPublic_yes", true, false) != null and lobby.dialogs.modal.find_child("RoomMap", true, false) != null,
-		"CREATE has the PUBLIC switch and the map tile")
+	_check(lobby.dialogs.modal.find_child("RoomPublic_yes", true, false) != null and lobby.dialogs.modal.find_child("RoomMap", true, false) != null
+		and lobby.dialogs.modal.find_child("RoomPage_game", true, false) != null
+		and (lobby.dialogs.modal.find_child("PageTitle", true, false) as Label).text == "CREATE ROOM",
+		"CREATE has ROOM TYPE, the map tile and the ROOM / GAME side tabs")
+	var cbtn := lobby.dialogs.modal.find_child("RoomCreate", true, false) as Control
+	_check(cbtn != null and cbtn.get_global_rect().end.y <= rvs.y and (lobby.dialogs.modal.find_child("RoomPlayers", true, false) as Control).get_global_rect().end.y
+		<= cbtn.get_global_rect().position.y + 1.0, "the ROOM options fit over CREATE ROOM without scrolling")
 	await at.shot("l06_room")
 	# A RUNNING room (SQUAD, this phone hosts): the ID and password, the places, CLOSE ROOM and START,
 	# all inside the page's height.

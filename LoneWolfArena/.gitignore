@@ -1,5 +1,7 @@
 .godot/
 build/
+# The Gradle build template, unpacked by tools/build_apk.sh for an App Bundle (never committed)
+android/
 *.apk
 *.aab
 *.jks
