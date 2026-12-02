@@ -1307,7 +1307,10 @@ QUICK MATCH and the two-phone team search ("seek" on ROOT/mm/seek, ROOT/mm/t<siz
   Cloud.seek_text(id, team (0 the 1 vs 1), saw, c, ts). Cloud._on_seek takes only a signed one newer than that
   seeker's last (one check a second per heard seeker, new ones share a budget; up to 2048 bytes) and
   seeker_seen(id, saw) names this phone in `saw` only when the seek carried this search's fresh word: a made-up or
-  recorded seeker is never challenged. A quick challenge (Cloud.invite(id, {"quick": true}), team_invite(.., quick))
+  recorded seeker is never challenged. A quick challenge goes to a listed player, or (Cloud._challenge_target)
+  to a seeker heard for SEEK_UNLISTED_MS (8 s) whose lobby announce was not taken (the places for strangers
+  are full, or a clock is further off than the announce allows): its "seek" proves its key, the search does
+  not hang on the list; that opponent reads PLAYER. A quick challenge (Cloud.invite(id, {"quick": true}), team_invite(.., quick))
   waits Cloud.QUICK_TIMEOUT_MS (5 s; any other INVITE_TIMEOUT_MS) for the other phone's "acc" in
   Cloud._tick_invites (once the "acc" came, _outgoing.took, the room handshake has INVITE_TIMEOUT_MS: a slow
   connection is not a silent seeker); Cloud.invite_unanswered

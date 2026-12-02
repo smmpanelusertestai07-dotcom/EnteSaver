@@ -494,6 +494,22 @@ func _quick_match() -> void:
 	me._tick_invites(Time.get_ticks_msec() + Cloud.INVITE_TIMEOUT_MS + 500)
 	_check(answers.size() == 2 and me.waiting_for() == "", "and still ends when the room never comes")
 	other._leave_room()
+	# A seeker that is not listed (the places for strangers are full, or a clock is off) is still
+	# challenged after a while: its signed "seek" proves its key. Never a friend's kind of challenge.
+	me.cancel_invite(false)
+	me.peers.erase(other.my_id)
+	_check(not me.invite(other.my_id, {"quick": true}), "a seeker just heard and not listed yet is not challenged (its announce may be on its way)")
+	me._seek_heard[other.my_id]["ms0"] = Time.get_ticks_msec() - Cloud.SEEK_UNLISTED_MS - 1000
+	_check(not me.invite(other.my_id), "a player who is not listed gets no ordinary challenge")
+	me.take(Cloud.ROOT + "/u/" + other.my_id)
+	_check(me.invite(other.my_id, {"quick": true}) and me.waiting_for() == "PLAYER", "heard long enough, it is challenged with its \"seek\"'s key")
+	var by_seek := me.take(Cloud.ROOT + "/u/" + other.my_id)
+	other._inbox_budget = 8.0
+	if not by_seek.is_empty():
+		other._on_inbox(by_seek[-1])
+	accs = other.take(Cloud.ROOT + "/u/" + me.my_id)
+	_check(accs.size() == 1 and String(accs[0].get("t", "")) == "acc", "and that seeker can read the challenge and takes it")
+	other._leave_room()
 	var nm := NetMatch.new()
 	_check(nm.skip_ms(other.my_id, false) == NetMatch.SNUB_MS and nm.skip_ms(other.my_id, true) == NetMatch.SILENT_MS
 		and nm.skip_ms(other.my_id, true) == NetMatch.SILENT_AGAIN_MS,

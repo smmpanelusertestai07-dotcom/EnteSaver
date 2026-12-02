@@ -348,7 +348,8 @@ var _seek_c := ""              # this search's word (as "gseek"'s "c": MM_NONCE_
 var _seek_c0 := ""
 var _seek_c_ms := 0
 var _seek_ts := 0              # the time of this phone's last "seek" (unix ms, each one later)
-var _seek_heard := {}          # id -> {"ts": its last "seek"'s time, "c": its word}
+var _seek_heard := {}          # id -> {"ts": its last "seek"'s time, "c": its word, "pk": its key, "ms0": when first heard}
+const SEEK_UNLISTED_MS := 8000 # a seeker heard this long and not listed is challenged with its "seek"'s key (_challenge_target)
 
 ## GROUPS (design/GROUPS.txt): up to GROUP_MAX players in the lobby, one of them the LEADER, in the
 ## group's own end-to-end encrypted room ROOT/g/<gid> (the match room's packets with the group's
@@ -1340,17 +1341,17 @@ func _on_inbox(d: Dictionary) -> void:
 ## The session it starts is a 1 vs 1 session (this phone hosts) whose session_team says the team.
 ## False when it did not go out.
 func team_invite(peer_id: String, size: int, coop: bool, quick := false) -> bool:
-	if team_byte(size, coop, quick) < 0 or in_session or session_multi or not _outgoing.is_empty() or not peers.has(peer_id) or not _connected:
+	var info := _challenge_target(peer_id, quick)
+	if team_byte(size, coop, quick) < 0 or in_session or session_multi or not _outgoing.is_empty() or info.is_empty() or not _connected:
 		return false
 	var pub := CryptoKey.new()
-	if pub.load_from_string(String(peers[peer_id].pk), true) != OK:
+	if pub.load_from_string(String(info.pk), true) != OK:
 		return false
 	var sec := _crypto.generate_random_bytes(80)
 	sec.append(team_byte(size, coop, quick))
 	var wrapped := _crypto.encrypt(pub, sec)
 	if wrapped.is_empty():
 		return false
-	var info: Dictionary = peers[peer_id]
 	_outgoing = {"id": peer_id, "name": info.name, "bundle": info.bundle, "room": sec.slice(0, 16).hex_encode(),
 		"aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "t": Time.get_ticks_msec(), "quick": quick}
 	is_host = true
@@ -1554,7 +1555,8 @@ func _on_seek(payload: PackedByteArray) -> void:
 		quick_seen.erase(oldest)       # (the one heard longest ago makes room)
 		_seek_heard.erase(oldest)
 	quick_seen[id] = Time.get_ticks_msec()
-	_seek_heard[id] = {"ts": ts, "c": String(d.c)}
+	_seek_heard[id] = {"ts": ts, "c": String(d.c), "pk": pk,
+		"ms0": int((_seek_heard.get(id, {}) as Dictionary).get("ms0", Time.get_ticks_msec()))}
 	seeker_seen.emit(id, saw)
 
 
@@ -1568,23 +1570,37 @@ func _tagged(d: Dictionary, inv: Dictionary, what: String, sender: String) -> bo
 		_tag(inv, what, sender).to_utf8_buffer(), String(d.mac).to_utf8_buffer())
 
 
+## Who a challenge to `peer_id` goes to: {"name", "bundle", "pk"}, {} when it cannot go out. A
+## listed player; for a QUICK MATCH challenge also a seeker this search has heard for
+## SEEK_UNLISTED_MS while its lobby announce was not taken (the places for strangers are full, or
+## one of the two clocks is further off than the announce allows): its signed "seek" proves its
+## key, so the search does not hang on the list. Such an opponent reads PLAYER here.
+func _challenge_target(peer_id: String, quick: bool) -> Dictionary:
+	if peers.has(peer_id):
+		return peers[peer_id]
+	var heard: Dictionary = _seek_heard.get(peer_id, {})
+	if quick and seeking and not heard.is_empty() and Time.get_ticks_msec() - int(heard.get("ms0", 0)) > SEEK_UNLISTED_MS:
+		return {"name": "PLAYER", "bundle": "default", "pk": String(heard.get("pk", ""))}
+	return {}
+
+
 ## Challenges a listed player: its public key wraps a fresh room name and the room's keys. A
 ## QUICK MATCH challenge (extra "quick") never goes out while a challenge or a group invite waits
 ## for this player's answer (answer_waiting): the popup's ACCEPT would enter the friend's room over
 ## it and leave the stranger waiting alone.
 func invite(peer_id: String, extra := {}) -> bool:
-	if in_session or session_multi or not _outgoing.is_empty() or not peers.has(peer_id) or not _connected:
+	var info := _challenge_target(peer_id, bool(extra.get("quick", false)))
+	if in_session or session_multi or not _outgoing.is_empty() or info.is_empty() or not _connected:
 		return false
 	if bool(extra.get("quick", false)) and answer_waiting():
 		return false
 	var pub := CryptoKey.new()
-	if pub.load_from_string(String(peers[peer_id].pk), true) != OK:
+	if pub.load_from_string(String(info.pk), true) != OK:
 		return false
 	var sec := _crypto.generate_random_bytes(80)
 	var wrapped := _crypto.encrypt(pub, sec)
 	if wrapped.is_empty():
 		return false
-	var info: Dictionary = peers[peer_id]
 	_outgoing = {"id": peer_id, "name": info.name, "bundle": info.bundle, "room": sec.slice(0, 16).hex_encode(),
 		"aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "t": Time.get_ticks_msec(), "quick": bool(extra.get("quick", false))}
 	is_host = true
