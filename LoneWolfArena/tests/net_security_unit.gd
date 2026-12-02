@@ -9,7 +9,9 @@ extends RefCounted
 ## friend requests and answers in the inbox (signed, as the ones that wait on the relay), a
 ## team match's ping answers (a budget per sender), a GROUP CODE ask (always an answer) and a
 ## key's text (one spelling: one key, one id; a friend found by an ID's start is found with a
-## warning) and floods (the answer this phone waits for, the table of budgets).
+## warning), floods (the answer this phone waits for, the table of budgets) and a team match's
+## senders (pair keys and tags: no member speaks in another's name) and a challenge's keys
+## (opened only once its sender is proven, answered alike whether they open or not).
 
 var t: Node
 
@@ -60,6 +62,8 @@ static func run(runner: Node) -> void:
 	me._code_ask_answer()
 	me._key_texts()
 	me._floods()
+	me._team_senders()
+	me._blind_answers()
 	Game.profile = saved_profile
 	Game.settings = saved_settings
 	Game.autotest = saved_at
@@ -763,3 +767,131 @@ func _floods() -> void:
 	_check(left == 0, "a GROUP CODE ask with a wrong tag leaves no budget of its own behind (%d)" % left)
 	me.free()
 	real.free()
+
+
+## A member of an all-human match in `room` (its keys `aes`, `mac`, the roster `ids`: id -> slot),
+## in session, with `got` collecting the events it hears ([event, sender]).
+func _member(i: int, ids: Dictionary, host_id: String, room: String, aes: PackedByteArray, mac: PackedByteArray, got: Array) -> RecordingCloud:
+	var p := _phone(i)
+	p._aes = aes
+	p._mac = mac
+	p._room = room
+	p.in_session = true
+	p.session_multi = true
+	p.session_host_id = host_id
+	p.is_host = p.my_id == host_id
+	p._multi = {"ids": ids.duplicate(), "seq": {}, "heard": {}, "live": {}, "ka": {}, "joined": {}, "left": {}, "state_t": {}, "t0": 0}
+	p.event_from.connect(func(e: String, _d: Array, f: String) -> void: got.append([e, f]))
+	return p
+
+
+## Each phone's frame (its "mk" when due), then what each published in the match room reaches the others.
+func _match_round(phones: Array, now: int) -> void:
+	for p: RecordingCloud in phones:
+		p._tick_room(0.016, now)
+	_match_deliver(phones)
+
+
+func _match_deliver(phones: Array) -> void:
+	for p: RecordingCloud in phones:
+		for raw: PackedByteArray in p.take_raw(Cloud.ROOT + "/r/" + p._room):
+			for q: RecordingCloud in phones:
+				if q != p:
+					q._on_room(raw)
+
+
+## S-07 for team matches: every member of an all-human match holds the same room keys and a packet
+## names its own sender, so any member could end the match for all with the host's "bye", or
+## silence the host with one packet carrying a huge counter.
+func _team_senders() -> void:
+	var c := Crypto.new()
+	var aes := c.generate_random_bytes(32)
+	var mac := c.generate_random_bytes(32)
+	var room := c.generate_random_bytes(16).hex_encode()
+	var ids := {}
+	for i in 3:
+		ids[_phone_id(i)] = i
+	var host_id := _phone_id(0)
+	var got_h := []
+	var got_a := []
+	var got_m := []
+	var host := _member(0, ids, host_id, room, aes, mac, got_h)
+	var a := _member(1, ids, host_id, room, aes, mac, got_a)
+	var m := _member(2, ids, host_id, room, aes, mac, got_m)      # (the one that cheats)
+	var all := [host, a, m]
+	var now := Time.get_ticks_msec()
+	for i in 4:
+		_match_round(all, now + 600 * i)
+	_check(a._mk().kin.has(host.my_id) and a._mk().kin.has(m.my_id) and host._mk().kin.has(a.my_id),
+		"the members of a team match give each other pair keys (a signed \"mk\")")
+	host._room_send({"k": "ev", "e": "hit", "d": [1]})
+	_match_deliver(all)
+	_check(got_a.has(["hit", host.my_id]) and got_m.has(["hit", host.my_id]), "the host's events still reach every member")
+	# The cheat speaks in the host's name: its "bye", then a huge counter, sealed with the room keys.
+	a._on_room(m._seal({"k": "ev", "e": "bye", "d": []}, host.my_id, 1 << 40, aes, mac))
+	_check(a.in_session and a.session_multi and not (a._multi.left as Dictionary).has(host.my_id),
+		"a member's made-up \"bye\" in the host's name does not end the match for another member")
+	a._on_room(m._seal({"k": "ev", "e": "fake", "d": []}, host.my_id, 1 << 41, aes, mac))
+	host._room_send({"k": "ev", "e": "hit2", "d": [2]})
+	_match_deliver(all)
+	_check(not got_a.has(["fake", host.my_id]) and got_a.has(["hit2", host.my_id]),
+		"a packet with a huge counter in the host's name is not taken, and does not silence the host")
+	host._on_room(m._seal({"k": "ev", "e": "bye", "d": []}, a.my_id, 1 << 40, aes, mac))
+	_check(not (host._multi.left as Dictionary).has(a.my_id), "nor does a made-up \"bye\" in a member's name make the host drop it")
+	# A recorded "mk" again changes nothing; the host comes back with new keys (an app restart).
+	var host2 := _member(0, ids, host_id, room, aes, mac, got_h)
+	host2._seq = host._seq + 1000        # (a phone that comes back continues from its saved counter)
+	host.session_multi = false
+	host.in_session = false
+	var back := [host2, a, m]
+	for p: RecordingCloud in back:
+		p._buckets.clear()               # (five seconds later: every budget is full again)
+	for i in 6:
+		_match_round(back, now + 5000 + 600 * i)
+	host2._room_send({"k": "ev", "e": "back", "d": [3]})
+	_match_deliver(back)
+	_check(got_a.has(["back", host.my_id]) and a._mk().kin.has(host.my_id) and host2._mk().kin.has(a.my_id),
+		"a member that comes back with new keys is heard, and the pair keys are given again (%s %s %s)" % [
+			got_a.has(["back", host.my_id]), a._mk().kin.has(host.my_id), host2._mk().kin.has(a.my_id)])
+	# A member of an older build sends no "mk" and no tags: its packets count as before.
+	var old := _member(3, {}, host_id, room, aes, mac, [])
+	var ids4 := ids.duplicate()
+	ids4[old.my_id] = 3
+	var got_b := []
+	var b := _member(1, ids4, host_id, room, aes, mac, got_b)
+	b._on_room(old._seal({"k": "ev", "e": "old", "d": []}, old.my_id, 5, aes, mac))
+	_check(got_b.has(["old", old.my_id]), "a member of an older build (no \"mk\", no tags) is still heard")
+	for p: RecordingCloud in [host, host2, a, m, old, b]:
+		p.in_session = false
+		p.session_multi = false
+		p.free()
+
+
+func _phone_id(i: int) -> String:
+	return _key(i).save_to_string(true).sha256_text().left(32)
+
+
+## S-19: a duel challenge was opened (RSA) before its signature was checked, and keys that did not
+## open got silence where keys that did got a "dec": the shape of a padding oracle on this phone's key.
+func _blind_answers() -> void:
+	var me := _phone(0)
+	var other := _phone(1)
+	Game.settings.challenges_from = Game.CHALLENGES_EVERYONE
+	_hear(me, other.hello_msg())
+	_hear(other, me.hello_msg())
+	_check(other.invite(me.my_id), "a challenge goes out")
+	var inv: Dictionary = other.take(Cloud.ROOT + "/u/" + me.my_id)[-1]
+	var bad := inv.duplicate()
+	bad.sec = Marshalls.raw_to_base64(Crypto.new().generate_random_bytes(256))
+	bad.sig = other._sign(Cloud.invite_text(other.my_id, me.my_id, String(bad.sec)))
+	me._on_inbox(bad)
+	var ans: Array = me.take(Cloud.ROOT + "/u/" + other.my_id)
+	_check(ans.size() == 1 and String((ans[0] as Dictionary).get("t", "")) == "dec" and me._incoming.is_empty(),
+		"a proven challenge whose keys do not open is answered as a busy phone answers (%d)" % ans.size())
+	var unproven := inv.duplicate()
+	unproven.erase("sig")
+	me._on_inbox(unproven)
+	_check(me.take(Cloud.ROOT + "/u/" + other.my_id).is_empty() and me._incoming.is_empty(),
+		"a challenge that does not prove its sender is not opened at all")
+	me.free()
+	other.free()

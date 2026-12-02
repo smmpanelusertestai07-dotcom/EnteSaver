@@ -1486,3 +1486,21 @@ Direct path candidates: NetDirect.candidates_from(v, local, own) keeps an addres
   a network this phone is in itself (NetDirect.same_network: the same first two numbers of an own IPv4 address,
   the same first four groups of an own IPv6 one) and only one of them; public addresses as before
   (candidate_ok). An opponent cannot point this phone's hole-punch packets at the machines of its own network.
+Who sent it in an all-human DUO / SQUAD match (ROOT/r/<room>, scripts/cloud.gd "an all-human match: who sent
+  it"): every member holds the same room keys, so each member of this build gives every other member a pair
+  key of their own in a signed "mk" {"k": "mk", "pk", "w": {id: the 32-byte key RSA-wrapped to that member's
+  key}, "mn": the packet's own counter, "sg" over Cloud.mk_text(room, from, mn, w)} (Cloud._mk_tick: when
+  something changed, at most two a second, and every MK_EVERY_MS 2 s in the first MK_FOR_MS 30 s), and puts on
+  every packet "a": MK_TAG 8 bytes per member in the order of the sorted roster ids (HMAC-SHA256 under that
+  pair's key over Cloud.mk_body(room, from, n, d): the packet without "a", "f", "n" as its JSON reads once
+  parsed; zeros for a member it gave no key). Cloud._on_multi: an "mk" is checked first (cheap tests, id ==
+  hash(pk), key_text_ok, budgets "mk"+sender 2 a second and "mkA" 16 a second, the signature, then the wrap
+  is decrypted) and sets that sender's counter to "mn" (a made-up huge counter is undone); a sender whose pair
+  key this phone holds counts only with its tag, checked before the counter. A member back with new keys (app
+  restart, its counter goes on from the file) sends a newer "mk"; an "mk" without a wrap for this phone drops
+  the old key (its packets count unproven until it gives one), and the others send theirs again
+  (_mk().dirty). A member of a build up to 1.11.0 sends no "mk": its packets count as before, unproven; it
+  ignores "mk" and "a". Not covered: the direct UDP pairs (keys from the room's MAC key and the two ids).
+Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite_proven (an unproven one gets
+  no answer; challenge_allowed refuses it anyway), and a proven "inv" / "tinv" / "ginv" whose keys do not open
+  gets Cloud._dec_blind: the "dec" a busy phone sends, under keys nobody has.

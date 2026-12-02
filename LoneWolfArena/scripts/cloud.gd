@@ -803,6 +803,8 @@ func _process(delta: float) -> void:
 ## Every frame while connected (now: the tick clock): the room handshake (and how long a challenge
 ## accepted here may take), the keep-alive while the match loads, the custom-room join.
 func _tick_room(delta: float, now := Time.get_ticks_msec()) -> void:
+	if session_multi and _room != "":
+		_mk_tick(now)                    # (who sent what in an all-human match: the pair keys)
 	if _room != "" and not in_session:
 		_join_t -= delta
 		if _join_t <= 0.0:
@@ -1254,8 +1256,11 @@ func _on_inbox(d: Dictionary) -> void:
 		"inv":
 			if typeof(d.get("sec")) != TYPE_STRING or Game.is_blocked(from):
 				return                   # a blocked player's challenge is ignored (no answer)
+			if not invite_proven(d, from):
+				return                   # (no RSA decrypt before the sender is proven: S-19; challenge_allowed refuses it anyway)
 			var sec := _crypto.decrypt(_key, Marshalls.base64_to_raw(String(d.sec)))
 			if sec.size() != 80:
+				_dec_blind(from)
 				return
 			var inv := {"id": from, "room": sec.slice(0, 16).hex_encode(), "aes": sec.slice(16, 48), "mac": sec.slice(48, 80)}
 			if busy_for_challenge():
@@ -1426,10 +1431,9 @@ func _on_team_invite(from: String, d: Dictionary) -> void:
 	if typeof(d.get("sec")) != TYPE_STRING or Game.is_blocked(from) or not team_invite_proven(d, from):
 		return
 	var sec := _crypto.decrypt(_key, Marshalls.base64_to_raw(String(d.sec)))
-	if sec.size() != 81:
-		return
-	var team := team_from_byte(sec[80])
+	var team := team_from_byte(sec[80]) if sec.size() == 81 else {}
 	if team.is_empty():
+		_dec_blind(from)
 		return
 	var inv := {"id": from, "room": sec.slice(0, 16).hex_encode(), "aes": sec.slice(16, 48), "mac": sec.slice(48, 80),
 		"team": {"size": int(team.size), "coop": bool(team.coop)}}
@@ -1582,6 +1586,14 @@ func _on_seek(payload: PackedByteArray) -> void:
 
 
 ## Proof that the sender holds an invite's keys: an HMAC over what it says, the room and its id.
+## The answer to a proven invite whose keys do not open here (S-19): the same "dec" a busy phone
+## sends, its tag under keys nobody has. A wrong ciphertext and a right one are answered alike, so
+## the answers tell the sender nothing about this phone's key.
+func _dec_blind(to: String) -> void:
+	var junk := {"room": _crypto.generate_random_bytes(16).hex_encode(), "mac": _crypto.generate_random_bytes(32)}
+	_publish_json(ROOT + "/u/" + to, {"t": "dec", "from": my_id, "mac": _tag(junk, "dec", my_id)})
+
+
 func _tag(inv: Dictionary, what: String, sender: String) -> String:
 	return _crypto.hmac_digest(HashingContext.HASH_SHA256, inv.mac, (what + String(inv.room) + sender).to_utf8_buffer()).hex_encode()
 
@@ -3169,11 +3181,14 @@ func _room_send(d: Dictionary) -> void:
 
 
 ## A room message as it goes out: version byte, IV, the AES-256-CBC of the JSON (with this phone's
-## id and the next counter), then the HMAC-SHA256 over all of that.
+## id and the next counter), then the HMAC-SHA256 over all of that. In an all-human match it carries
+## a tag for every member this phone gave a pair key ("a", _mk_tag).
 func _room_packet(d: Dictionary) -> PackedByteArray:
 	_seq += 1
 	if _seq_kept > 0 and _seq >= _seq_kept - 100:
 		_save_resume()               # (the file's counter keeps ahead of the one in use)
+	if session_multi and not _multi.is_empty():
+		_mk_tag(d, _seq)
 	return _seal(d, my_id, _seq, _aes, _mac)
 
 
@@ -4354,6 +4369,7 @@ func _on_group_invite(from: String, d: Dictionary) -> void:
 		return
 	var sec := _crypto.decrypt(_key, Marshalls.base64_to_raw(String(d.sec)))
 	if sec.size() != 81 or not int(sec[80]) in [1, 2, 4]:
+		_dec_blind(from)
 		return
 	var gid := sec.slice(0, 16).hex_encode()
 	var inv := {"id": from, "gid": gid, "room": gid, "aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "size": int(sec[80]),
@@ -5708,11 +5724,175 @@ func _multi_reset() -> void:
 		group_changed.emit()
 
 
+# ---------------------------------------------------------------- an all-human match: who sent it
+# Every member of an all-human match holds the same room keys and a packet names its own sender
+# ("f"): without more, any member could speak in another's name (the host's "bye" that ends the
+# match for all, its "joined", what only the host decides) or silence a member with one packet
+# carrying a huge counter (its real packets then look replayed). So each member of this build
+# gives every other member a key of their own pair (32 random bytes, RSA-wrapped to that member's
+# key) in a signed "mk" (its key "pk", the wraps "w" by id, the packet's own counter "mn", "sg"
+# over mk_text), and puts on every packet one MK_TAG-byte tag per member ("a": HMAC-SHA256 under
+# that pair's key over the room, the sender, the counter and what the packet says; in the order
+# of the sorted roster ids, zeros for a member it has no key for). A member that holds a sender's
+# pair key takes nothing under its id without the right tag, checked before the counter moves,
+# and the first signed "mk" puts that sender's counter back to the true one (what a made-up packet
+# with a huge counter did is undone). A member that comes back with new keys (an app restart)
+# sends a newer signed "mk": the others take its keys and send theirs again. A member of a build up
+# to 1.11.0 sends no "mk": its packets count as before (unproven), and it ignores "mk" and "a".
+# (The direct UDP pairs keep their keys from the room's: see "An all-human match's pairs".)
+const MK_EVERY_MS := 2000        # this phone's "mk" again this often in the first MK_FOR_MS
+const MK_FOR_MS := 30000
+const MK_TAG := 8                # bytes of a member's tag
+const MK_MAX_W := 8              # wraps in one "mk" (a SQUAD match's other members: 7)
+
+
+## This match's pair keys: "pk" the members' proven keys, "kin" the keys of their tags to this
+## phone, "kout" this phone's keys for them, "kw" those keys wrapped, "order" the sorted roster ids.
+func _mk() -> Dictionary:
+	if not _multi.has("mk"):
+		var order: Array = (_multi.get("ids", {}) as Dictionary).keys()
+		order.sort()
+		_multi.mk = {"pk": {}, "kin": {}, "kout": {}, "kw": {}, "order": order, "t": -100000, "t0": Time.get_ticks_msec(),
+			"dirty": true}
+	return _multi.mk
+
+
+## What a member's "mk" signs: the match room, the member, the packet's counter and the wraps.
+static func mk_text(room: String, from: String, n: int, w: Dictionary) -> String:
+	return "mk|%s|%s|%d|%s" % [room, from, n, JSON.stringify(w)]
+
+
+## What a member's tags cover: the match room, the sender, the counter and the packet without "a",
+## "f" and "n", as its JSON reads once parsed (`parsed`: it was; the same text on both phones).
+static func mk_body(room: String, from: String, n: int, d: Dictionary, parsed: bool) -> String:
+	var body := d.duplicate()
+	for k in ["a", "f", "n"]:
+		body.erase(k)
+	var text := JSON.stringify(body) if parsed else JSON.stringify(JSON.parse_string(JSON.stringify(body)))
+	return "%s|%s|%d|%s" % [room, from, n, text]
+
+
+## Every frame in an all-human match: this phone's "mk" when something changed (a member's key
+## learned, a member back with new keys: at most two a second) and every MK_EVERY_MS in its first
+## MK_FOR_MS (a packet sent before a member listened is lost).
+func _mk_tick(now: int) -> void:
+	if _key == null or _multi.is_empty() or my_id == "":
+		return
+	var mk := _mk()
+	if now - int(mk.t) < (500 if bool(mk.dirty) else MK_EVERY_MS) or (not bool(mk.dirty) and now - int(mk.t0) > MK_FOR_MS):
+		return
+	mk.t = now
+	mk.dirty = false
+	_mk_send()
+
+
+## This phone's "mk": its key, and a pair key wrapped for every member whose key it knows (made once
+## per member and match), signed with the counter this packet takes.
+func _mk_send() -> void:
+	var mk := _mk()
+	for id: String in mk.order:
+		if id == my_id or (mk.kw as Dictionary).has(id):
+			continue
+		var pem := _mk_member_pk(id)
+		var pub := CryptoKey.new()
+		if pem == "" or pub.load_from_string(pem, true) != OK:
+			continue
+		var k := _crypto.generate_random_bytes(32)
+		mk.kout[id] = k
+		mk.kw[id] = Marshalls.raw_to_base64(_crypto.encrypt(pub, k))
+	var n := _seq + 1                    # (the counter _room_packet gives it)
+	var w: Dictionary = (mk.kw as Dictionary).duplicate()
+	_room_send({"k": "mk", "pk": _pk_pem, "w": w, "mn": n, "sg": _sign(mk_text(_room, my_id, n, w))})
+
+
+## A member's public key as this phone knows it: from its own "mk", its voice key, the lobby or its
+## card; "" when none is proven to be the member's (its id is the hash of the key's text).
+func _mk_member_pk(id: String) -> String:
+	for pem: Variant in [(_mk().pk as Dictionary).get(id, ""), _vpks.get(id, ""),
+			(peers.get(id, {}) as Dictionary).get("pk", ""), (directory.get(id, {}) as Dictionary).get("pk", "")]:
+		if typeof(pem) == TYPE_STRING and String(pem) != "" and String(pem).sha256_text().left(32) == id and key_text_ok(String(pem)):
+			return String(pem)
+	return ""
+
+
+## A member's "mk": cheap tests, a budget of signature checks (per member and for all), then the
+## signature over its counter. Its wrap for this phone (decrypted only after the signature) is the
+## key its tags here are checked with from now on; no wrap for this phone (it has none: it came
+## back, or did not know this phone's key) means its packets count unproven until it has.
+func _mk_on(d: Dictionary, f: String, n: int) -> void:
+	var w: Variant = d.get("w")
+	var pk: Variant = d.get("pk")
+	var mn: Variant = d.get("mn")
+	if typeof(pk) != TYPE_STRING or typeof(d.get("sg")) != TYPE_STRING or not w is Dictionary or (w as Dictionary).size() > MK_MAX_W \
+			or (typeof(mn) != TYPE_FLOAT and typeof(mn) != TYPE_INT) or int(mn) != n:
+		return
+	for v: Variant in (w as Dictionary).values():
+		if typeof(v) != TYPE_STRING or String(v).length() > 400:
+			return
+	var mk := _mk()
+	var kin: Dictionary = mk.kin
+	if kin.has(f) and n <= int((_multi.seq as Dictionary).get(f, -1)):
+		return                           # (an older "mk" of a member already proven: a replay)
+	if String(pk).sha256_text().left(32) != f or not key_text_ok(String(pk)) \
+			or not _bucket("mk" + f, 2.0, 6.0) or not _bucket("mkA", 16.0, 32.0) \
+			or not verify_signed(String(pk), mk_text(_room, f, n, w as Dictionary), String(d.sg)):
+		return
+	mk.pk[f] = String(pk)
+	var had: PackedByteArray = kin.get(f, PackedByteArray())
+	var mine: Variant = (w as Dictionary).get(my_id)
+	var k := _crypto.decrypt(_key, Marshalls.base64_to_raw(String(mine))) if typeof(mine) == TYPE_STRING else PackedByteArray()
+	if k.size() == 32:
+		kin[f] = k
+	else:
+		kin.erase(f)
+	if had != PackedByteArray(kin.get(f, PackedByteArray())) or not (mk.kout as Dictionary).has(f):
+		mk.dirty = true                  # (it gets this phone's key or pair key: new, or back with new ones)
+	_multi.seq[f] = n                    # (the true counter, whatever a made-up packet said before)
+	_multi.heard[f] = Time.get_ticks_msec()
+
+
+## This phone's tags on a packet it sends in an all-human match (none while it gave no pair key).
+func _mk_tag(d: Dictionary, n: int) -> void:
+	d.erase("a")
+	var mk := _mk()
+	var kout: Dictionary = mk.kout
+	if kout.is_empty():
+		return
+	var text := mk_body(_room, my_id, n, d, false).to_utf8_buffer()
+	var tags := PackedByteArray()
+	for id: String in mk.order:
+		if kout.has(id):
+			tags.append_array(_crypto.hmac_digest(HashingContext.HASH_SHA256, kout[id], text).slice(0, MK_TAG))
+		else:
+			tags.resize(tags.size() + MK_TAG)
+	d["a"] = Marshalls.raw_to_base64(tags)
+
+
+## True when a packet under `f`'s id carries the tag `f`'s pair key makes for this phone.
+func _mk_tag_ok(d: Dictionary, f: String, n: int, key: PackedByteArray) -> bool:
+	var order: Array = _mk().order
+	var at := order.find(my_id)
+	var a: Variant = d.get("a")
+	if at < 0 or typeof(a) != TYPE_STRING or String(a).length() > (MK_TAG * order.size() + 2) / 3 * 4 + 4:
+		return false
+	var tags := Marshalls.base64_to_raw(String(a))
+	if tags.size() != MK_TAG * order.size():
+		return false
+	var want := _crypto.hmac_digest(HashingContext.HASH_SHA256, key, mk_body(_room, f, n, d, true).to_utf8_buffer())
+	return _crypto.constant_time_compare(want.slice(0, MK_TAG), tags.slice(at * MK_TAG, (at + 1) * MK_TAG))
+
+
 func _on_multi(d: Dictionary) -> void:
 	var f := String(d.f)
 	if f == my_id or not (_multi.ids as Dictionary).has(f) or (_multi.left as Dictionary).has(f) or Game.is_blocked(f):
 		return
 	var n := int(d.n)
+	if String(d.get("k", "")) == "mk":
+		_mk_on(d, f, n)              # (before the counter: its signature sets the sender's counter)
+		return
+	var kin: Dictionary = _mk().kin
+	if kin.has(f) and not _mk_tag_ok(d, f, n, kin[f]):
+		return                       # not from f: another member of the match speaking in its name
 	if n <= int((_multi.seq as Dictionary).get(f, -1)):
 		return                       # replayed
 	if not _bucket("m" + f, MULTI_RATE, MULTI_RATE):
