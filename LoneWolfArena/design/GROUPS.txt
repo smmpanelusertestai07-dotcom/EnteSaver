@@ -53,8 +53,9 @@ under the leader's id counts only with a valid "sg", checked BEFORE the counter 
 with a huge counter cannot silence the leader); the counter makes a recorded message useless. A leader
 of a build up to 1.10.2 says none of this: its members (any build) take its messages as before. Members'
 own messages ("gjoin", "gbeat", "gleave", "gchat", "gslot") are not signed yet: a member can still speak
-as another MEMBER (never as the leader). Custom rooms use the same room and do not sign yet (_grp.sign
-unset: the rooms code decides).
+as another MEMBER (never as the leader). Custom rooms use the same room: a room's host signs too (its room
+is made by _group_create), but its guests hold no key of it (Cloud._room_enter sets no _grp.lpk) and take
+its messages as before; the group's voice frames (their own topic) are not signed either.
   "ginv" (inbox ROOT/u/<id>, like "tinv"): {"t":"ginv","from","name","bundle","sec","pk","sig"}
         sec = RSA(invitee pk, gid(16) + aes(32) + mac(32) + size byte), sig over "ginv|from|to|sec".
         Shown only from a friend this phone takes challenges from, while the lobby listens; not in a
