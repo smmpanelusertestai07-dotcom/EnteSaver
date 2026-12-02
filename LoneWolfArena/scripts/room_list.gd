@@ -249,8 +249,8 @@ static func fill(lf: LobbyFriends, cloud: Cloud, list: VBoxContainer, page: Cont
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		list.add_child(l)
 	if hidden > 0:
-		var l := UI.label("%d ROOM%s NOT SHOWN: THE DATE AND TIME OF THIS PHONE LOOK WRONG. SET THEM TO AUTOMATIC IN THE PHONE'S SETTINGS" % [
-			hidden, "" if hidden == 1 else "S"], 15, UI.ACCENT, "bold")
+		var l := UI.label("%d ROOM%s NOT SHOWN: %s TIME AND THIS PHONE'S DO NOT AGREE. CHECK THAT THIS PHONE'S DATE AND TIME ARE SET TO AUTOMATIC" % [
+			hidden, "" if hidden == 1 else "S", "ITS" if hidden == 1 else "THEIR"], 15, UI.ACCENT, "bold")
 		l.name = "RoomsClock"
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

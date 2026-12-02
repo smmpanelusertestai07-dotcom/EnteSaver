@@ -303,6 +303,8 @@ func _rooms_guard() -> void:
 	# a card of a 1.10.x host (no "sv"): the same signed text, listed, marked as an older version's
 	var old: Dictionary = JSON.parse_string(_room_card(keys[2], f, now).get_string_from_utf8())
 	_check(int(old.v) == 1 and int(old.sv) == NetRooms.SIGNS, "this version's card is a v 1 card that says it signs (sv %d)" % NetRooms.SIGNS)
+	_check(NetRooms.card_text({"id": "i", "name": "N", "host": "H", "size": 2, "filled": 1, "total": 4, "rules": "R", "pw": true, "code": "123456", "ts": 7})
+		== "room|i|N|H|2|1|4|R|1|123456|7", "the signed text of a card is 1.10's: a 1.10.x phone checks this version's cards with it")
 	old.erase("sv")
 	var e := NetRooms.check(JSON.stringify(old).to_utf8_buffer(), ids[2], now)
 	_check(not e.is_empty() and int(e.sv) == 1 and int(NetRooms.check(_room_card(keys[2], f, now), ids[2], now).sv) == NetRooms.SIGNS,
@@ -324,8 +326,21 @@ func _rooms_guard() -> void:
 	r.reset()
 	r.take(ids[0], _room_card(keys[0], f, now), now, "", false, tk)
 	r.take(ids[1], _room_card(keys[1], f, ahead), now, "", false, tk)
-	_check(not r.take(ids[2], _room_card(keys[2], f, ahead + 2), now, "", false, tk) and r.skew == 0 and r.cards.size() == 1,
-		"while a listed room agrees with this phone's clock, cards that are off teach nothing (made-up times move no clock)")
+	_check(not r.take(ids[2], _room_card(keys[2], f, ahead + 2), now, "", false, tk) and r.skew == 0 and r.cards.size() == 1 and r.hidden_for_time(tk) == 0,
+		"while a listed room agrees with this phone's clock, cards that are off teach nothing and nothing is said (made-up times move no clock)")
+	# this phone's own card keeps this phone's own time, whatever the others' cards taught (they could be made up)
+	var mine := Cloud.new()
+	mine._use_key(keys[0])
+	mine._connected = true
+	var hub := NetRooms.hub()
+	var hub_skew := hub.skew
+	hub.skew = 3 * 3600
+	mine.publish_room_card(f)
+	hub.skew = hub_skew
+	var said: Dictionary = JSON.parse_string(mine._room_card_body.get_string_from_utf8())
+	_check(absi(int(said.ts) - int(Time.get_unix_time_from_system())) <= 2, "this phone's own room card carries its own clock's time, not a learned correction")
+	mine._connected = false
+	mine.free()
 	# room names: 24 characters, an apostrophe kept (the default "<NAME>'S ROOM" of a long name is whole)
 	var long_name := RoomRules.default_name("ABCDEFGHIJKL")
 	_check(RoomRules.NAME_MAX == 24 and RoomRules.clean_name(long_name) == long_name and long_name == "ABCDEFGHIJKL'S ROOM"

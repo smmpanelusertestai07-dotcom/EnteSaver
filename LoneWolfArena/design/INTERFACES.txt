@@ -1161,9 +1161,12 @@ ROUND 8 - OUT OF THE MATCH
   behind, neither more than FUTURE_S 60 ahead of this phone's clock (an old card sent again lists
   nothing). A WRONG CLOCK here: a signed card outside that window is remembered (OFF_MAX 8); when
   no listed room agrees with this phone's clock and two hosts are off alike (SKEW_SPREAD_S 150),
-  `NetRooms.skew` (network time minus this clock) is learned, the window is measured against it
-  and this phone's own card carries the corrected time; `hidden_for_time(ticks)` = rooms hidden
-  for their time (the list page's RoomsClock line). One card per host (the topic): a newer ts
+  `NetRooms.skew` (network time minus this clock) is learned and the window is measured against
+  it (for reading the list only: this phone's own card keeps its own clock's time, or two made-up
+  cards could move a host's card out of everybody's window; a host with skew != 0 reads on its
+  room page that other players may not see the room); `hidden_for_time(ticks)` = rooms hidden
+  for their time while no listed room agrees with this phone's clock (the list page's RoomsClock
+  line). One card per host (the topic): a newer ts
   replaces it, the same ts only when sent just now and showing something else (1.10 hosts stamp
   two changes of one second alike); the very card held, said again, costs no check. A room goes:
   (1) at once on its host's signed CLOSING card `NetRooms.gone_json(id, pk, code, ts, key)` =
@@ -1179,8 +1182,8 @@ ROUND 8 - OUT OF THE MATCH
   `count(ticks)` {"rooms", "open"}; `quick_pick(ticks, size, pick)`: a free place, no password,
   a host that signs (sv >= SIGNS), one by chance among the best-known rank that has such a room;
   `by_code(code, ticks)`; `shown(e)`: the row's visible fields.
-  The host: `Cloud.publish_room_card(fields, again := false)`: each card's ts is network time, at
-  least a second after the last one's; {} = the signed closing card (not retained), then the
+  The host: `Cloud.publish_room_card(fields, again := false)`: each card's ts is this phone's
+  clock, at least a second after the last one's; {} = the signed closing card (not retained), then the
   empty retained message; again = the last card's very bytes once more. While a card is out the
   host listens to its own topic: an empty message there that it did not send -> `NetRooms.hub().
   cleared(ticks)` -> the card again, at most every RESEND_MS 1000. `NetRooms.hub().process(delta,

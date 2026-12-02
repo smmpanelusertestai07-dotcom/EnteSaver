@@ -42,8 +42,11 @@ extends RefCounted
 ## A WRONG CLOCK: a signed card outside that window is remembered (`_off`, OFF_MAX of them). When no
 ## listed room agrees with this phone's clock and two or more hosts' cards are off alike
 ## (SKEW_SPREAD_S), this phone's clock is the wrong one: `skew` (network time minus this clock) is
-## learned, the window is measured against it, and this phone's own card carries the corrected time.
-## A card off on its own stays hidden and the page says so (`hidden_for_time`).
+## learned and the window is measured against it. It is used for READING the list only: this phone's
+## own card keeps this phone's own time (were it corrected from what others say, two made-up cards
+## could move a host's card out of everybody's window), so a host with a wrong clock is told on its
+## room's page that other players may not see the room. A card off on its own stays hidden; while
+## no listed room agrees with this phone's clock the page says so (`hidden_for_time`).
 ## What it shows anyone online: the room's name, its host's name and its code (the Privacy Notice
 ## says so); the password never leaves the host's phone (only whether there is one).
 
@@ -358,8 +361,13 @@ func _note_off(topic_id: String, off: int, payload: PackedByteArray, kept: bool,
 	return changed
 
 
-## Rooms a signed card of which is hidden because its time and this phone's clock disagree.
+## Rooms a signed card of which is hidden because its time and this phone's clock disagree, while no
+## listed room agrees with this phone's clock (with one that does, the hidden room's host is the
+## one whose clock is off: nothing to say here).
 func hidden_for_time(ticks := Time.get_ticks_msec()) -> int:
+	for k: String in cards:
+		if not bool(cards[k].get("net", false)):
+			return 0
 	var n := 0
 	for k: String in _off:
 		if ticks - int(_off[k].seen) <= MAX_AGE_S * 1000 and not cards.has(k):

@@ -2463,12 +2463,12 @@ func _room_card_back() -> void:
 ## it, the other phones drop the room at once), then the empty retained message that clears the
 ## relay's copy (all a 1.10.x phone knows). again: the last card once more as it was (someone else
 ## cleared it). While a card is out this phone listens to its own topic for that. The times are
-## network time (NetRooms.skew: this phone's clock, corrected when it is wrong).
+## this phone's own clock (never corrected from what other phones say: NetRooms, A WRONG CLOCK).
 func publish_room_card(fields: Dictionary, again := false) -> bool:
 	if not _connected or _key == null or my_id == "":
 		return false
 	var topic := ROOT + "/rm/" + my_id
-	var now := int(Time.get_unix_time_from_system()) + NetRooms.hub().skew
+	var now := int(Time.get_unix_time_from_system())
 	if fields.is_empty():
 		if _room_card_code != "":
 			_room_card_ts = maxi(now, _room_card_ts + 1)

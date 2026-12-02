@@ -305,7 +305,7 @@ ROUND 8 - OUT OF THE MATCH (checklist)
       divider and the white join mark (a flag with a plus); a full room dimmed, FULL, last; a room whose
       host plays an older version dimmed, UPDATE (13 px) in place of the join mark. Rooms keep the order
       they came in (a new one goes under the open ones; no row jumps under a finger). A yellow 15 px line
-      under the rows when rooms are hidden because the phone's date and time look wrong. Bottom bar,
+      under the rows when rooms are hidden because their time and the phone's do not agree. Bottom bar,
       56 px: square REFRESH, the ID field, square PASTE, the white SEARCH square, then light QUICK JOIN
       and yellow CREATE at the right. No room: the grey hatched block, one line and a big yellow
       CREATE ROOM. SELECT MODE's CUSTOM ROOM button: a small yellow "<n> OPEN" tag on its top right corner.

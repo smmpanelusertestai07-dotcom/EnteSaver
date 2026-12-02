@@ -139,6 +139,18 @@ func run(at: Node) -> int:
 	_check(rpage != null and rpage.find_child("RoomsEmpty", true, false) != null and rpage.find_child("RoomsEmptyCreate", true, false) != null
 		and hub.cards.is_empty(), "CUSTOM ROOM with no room open: the empty state with its big CREATE")
 	await at.shot("l06d_rooms_empty")
+	# a room hidden because its time and this phone's clock do not agree (no listed room agrees with this clock): a line says so
+	hub._off["tour-off"] = {"off": 9000, "p": PackedByteArray(), "kept": false, "seen": Time.get_ticks_msec()}
+	cloud.rooms_changed.emit()
+	await at.wait(0.3)
+	var clock_line := rpage.find_child("RoomsClock", true, false) as Label
+	_check(clock_line != null and clock_line.text.begins_with("1 ROOM NOT SHOWN") and rpage.find_child("RoomsEmptyCreate", true, false) != null,
+		"a room hidden for a clock that is off: a line under the empty state says so")
+	await at.shot("l06i_rooms_clock")
+	hub._off.clear()
+	cloud.rooms_changed.emit()
+	await at.wait(0.3)
+	_check(rpage.find_child("RoomsClock", true, false) == null, "... and goes when none is hidden")
 	var rnow := int(Time.get_unix_time_from_system())
 	for r: Array in [["tour-r-1", "FRIDAY FIGHTS", "NIGHTFOX21", 1, 1, "FIRST TO 5 - HP 200", false, "314159"],
 			["tour-r-2", "SQUAD NIGHT", "EMBER_7", 4, 5, "FIRST TO 4 - ONE GUN", true, "271828"],
@@ -167,9 +179,11 @@ func run(at: Node) -> int:
 		"the open rooms in the order they came, the full room last (%s .. %s)" % [first_row.name if first_row else &"-", last_row.name if last_row else &"-"])
 	# the rows are kept: a card that changes one room redraws that row only, a new room goes under the open ones, nothing moves
 	var kept_row := rpage.find_child("PublicRoom_141421", true, false)
+	var squad_row := rpage.find_child("PublicRoom_271828", true, false)
 	var top_id := "tour-r-1".sha256_text().left(32)
+	var squad_id := "tour-r-2".sha256_text().left(32)
 	var moved_was := hub.moved_ms
-	hub.cards[top_id].filled = 2
+	hub.cards[squad_id].filled = 6
 	var new_id := "tour-r-8".sha256_text().left(32)
 	hub.cards[new_id] = {"id": new_id, "name": "LATE SHOW", "host": "MOTH", "size": 1, "filled": 1, "total": 2, "rules": "FIRST TO 5 - HP 200",
 		"pw": false, "code": "264575", "ts": rnow, "seen": Time.get_ticks_msec() + 600000, "first": 99, "sv": NetRooms.SIGNS, "rank": 2}
@@ -177,18 +191,19 @@ func run(at: Node) -> int:
 	await at.wait(0.3)
 	var late_row := rpage.find_child("PublicRoom_264575", true, false)
 	_check(is_instance_valid(kept_row) and kept_row == rpage.find_child("PublicRoom_141421", true, false) and rrows.get_child(0) == first_row
-		and late_row != null and late_row.get_index() == rrows.get_child_count() - 2 and hub.moved_ms == moved_was
-		and bool(first_row.get_meta("full")) == false and int((first_row.get_meta("room") as Dictionary).filled) == 2,
-		"a changed room and a new one: the rows stay the nodes they were, the new room goes under the open ones, no row moves")
+		and squad_row == rpage.find_child("PublicRoom_271828", true, false) and int((squad_row.get_meta("room") as Dictionary).filled) == 6
+		and late_row != null and late_row.get_index() == rrows.get_child_count() - 2 and hub.moved_ms == moved_was,
+		"a changed room and a new one: the rows stay the nodes they were, the new room goes under the open ones, no row moves (the new row at %d of %d)" % [
+		late_row.get_index() if late_row else -1, rrows.get_child_count()])
 	hub.cards.erase(top_id)
-	cloud.rooms_changed.emit()
-	await at.wait(0.3)
+	cloud.rooms_changed.emit()           # (the page follows at once: the rows are in their new places now)
 	_check(not is_instance_valid(first_row) or first_row.is_queued_for_deletion() or first_row.get_parent() != rrows, "a closed room's row goes")
 	_check(hub.moved_ms != moved_was and kept_row == rpage.find_child("PublicRoom_141421", true, false), "... the rows under it move up, and the list says it moved")
-	(kept_row as Button).pressed.emit()
+	(kept_row as Button).pressed.emit()  # (the finger that was already coming down)
 	await at.wait(0.2)
 	_check(cloud.join_state == "" and lobby.dialogs.modal == rpage, "a tap right after the rows moved joins nothing (the finger aimed at the row that was there)")
 	hub.moved_ms = -100000
+	hub.cards[squad_id].filled = 5
 	var tr1 := "tour-r-1".sha256_text().left(32)
 	hub.cards[tr1] = {"id": tr1, "name": "FRIDAY FIGHTS", "host": "NIGHTFOX21", "size": 1, "filled": 1, "total": 2, "rules": "FIRST TO 5 - HP 200",
 		"pw": false, "code": "314159", "ts": rnow, "seen": Time.get_ticks_msec() + 600000, "first": 0, "sv": NetRooms.SIGNS, "rank": 2}

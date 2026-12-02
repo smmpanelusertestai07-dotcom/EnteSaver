@@ -436,7 +436,7 @@ func _build_room_inside(v: VBoxContainer, cloud: Cloud, host: bool) -> void:
 	var id := UI.label("ID  %s" % code, 26, UI.ACCENT, "heavy")
 	id.name = "RoomId"
 	head.add_child(id)
-	var copy := UI.button("COPY", 16, "light", Vector2(96, 44))
+	var copy := UI.button("COPY", 16, "light", Vector2(96, UI.TOUCH_MIN))   # (a full touch target)
 	copy.name = "RoomCopyId"
 	copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	copy.pressed.connect(func() -> void:
@@ -987,6 +987,9 @@ func _refresh_friends() -> void:
 		_net_status.text = ""
 		if cloud.room_code != "" and not room_ready(cloud):
 			_net_status.text = "LISTED IN CUSTOM ROOM: WAITING FOR PLAYERS" if cloud.room_public else "PRIVATE ROOM: SEND ITS ID AND PASSWORD TO YOUR FRIENDS"
+			if cloud.room_public and NetRooms.hub().skew != 0:
+				# (the other rooms' cards say this phone's clock is off: its own card then falls out of their lists)
+				_net_status.text = "THIS PHONE'S DATE AND TIME LOOK WRONG: OTHER PLAYERS MAY NOT SEE THIS ROOM. SET THEM TO AUTOMATIC"
 	elif _net_kind == "rooms":
 		_net_status.text = ""
 	elif listed.is_empty():
