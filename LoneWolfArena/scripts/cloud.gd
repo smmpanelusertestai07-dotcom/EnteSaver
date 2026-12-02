@@ -1140,6 +1140,7 @@ func _on_inbox(d: Dictionary) -> void:
 					got = RoomRules.parse(d.rr)
 					if got.is_empty():
 						return
+				_join.started = true         # (the room's START: room_keep knows its close from a plain CLOSE ROOM)
 				answer(true, got)
 				return
 			# The leader of this phone's group of two starts a DUEL (group_duel): taken at once from
@@ -2432,12 +2433,13 @@ func _listen_rooms() -> void:
 
 
 ## A message on a room card topic "/rm/<id>". Another host's: into NetRooms' queue (nothing is
-## checked here: `_pump_rooms` does a few a frame). This phone's own: an empty one that this phone
-## did not send is someone clearing its card (anyone can): NetRooms says the card again.
+## checked here: `_pump_rooms` does a few a frame). This phone's own: anything but the card it sent
+## (an empty message, other bytes, an older card of its own sent again) is someone clearing or
+## covering its card (anyone can): NetRooms says the card again, so the relay keeps the real one.
 func _on_room_card(id: String, payload: PackedByteArray, kept: bool) -> void:
 	var ticks := Time.get_ticks_msec()
 	if id == my_id:
-		if payload.is_empty():
+		if payload != _room_card_body:
 			NetRooms.hub().cleared(ticks)
 		return
 	if not _rooms_wants.is_empty():
@@ -2620,8 +2622,8 @@ func room_keep() -> void:
 		return
 	var j: Dictionary = _join
 	var ok := _host_reopens and join_state == "in"
-	if j.is_empty() and not _left_room.is_empty() and Time.get_ticks_msec() - int(_left_room.ms) < 10000:
-		j = _left_room.j                 # (the host's "room closed" came before this phone's match start)
+	if j.is_empty() and not _left_room.is_empty() and bool(_left_room.j.get("started", false)) and Time.get_ticks_msec() - int(_left_room.ms) < 10000:
+		j = _left_room.j                 # (the host's "room closed" came after the room's START, before this phone's match start)
 		ok = bool(_left_room.ok)
 	if ok and not j.is_empty():
 		room_again = {"host": false, "code": String(j.code), "key": j.key, "hid": String(j.get("host", "")), "pk": String(j.get("pk", ""))}
@@ -2836,8 +2838,9 @@ func _room_answer(to: String, msg: Dictionary, an: String) -> void:
 ## says nothing (the room closes then).
 func _room_gone(why: String) -> void:
 	var code := String(group.get("room", ""))
-	# (room_keep: a room its host CLOSED a moment before this phone's match start is the room of that match;
-	# a KICK or a host that left never brings a player back)
+	# (room_keep: a room its host CLOSED after the room's START came (_join.started) and a moment before this
+	# phone's match start is the room of that match; a plain CLOSE ROOM, a KICK or a host that left never
+	# brings a player back, whatever match starts next)
 	_left_room = {"j": _join.duplicate(), "ok": _host_reopens and join_state == "in" and why.contains("CLOSED"), "ms": Time.get_ticks_msec()}
 	_group_close(false)
 	_join = {}
@@ -5209,6 +5212,8 @@ func _on_gstart(d: Dictionary) -> void:
 	search_needed = 0
 	search_found = 0
 	group.status = "in_match"
+	if in_room() and not _join.is_empty():
+		_join.started = true             # (the room's START: room_keep knows its close from a plain CLOSE ROOM)
 	_multi_enter(room, aes, mac, size, roster, host)
 	group_changed.emit()
 

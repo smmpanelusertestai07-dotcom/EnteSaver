@@ -97,6 +97,7 @@ var _checked := {}                 # id -> the tick time of its last check
 var _off := {}                     # id -> {"off": its time minus this clock, "p", "seen"}: signed, sent just now, outside the window
 var _resend_at := 0                # the tick time this phone's own card is said again (0: not asked for)
 var _resent_ms := -100000
+var _took := false                 # the last `take` accepted a signed card or closing card (pump: the host's turn)
 
 ## The one list every page reads, kept on the Game autoload (meta "net_rooms"; a static of this
 ## script holding its own instance would never be freed at exit).
@@ -246,10 +247,13 @@ func pump(now: int, me := "", ticks := Time.get_ticks_msec()) -> bool:
 			continue
 		if _checked.size() > 4 * MAX_CARDS:
 			_checked.clear()
-		_checked[id] = ticks
 		done += 1
+		_took = false
 		if take(id, q.p, now, me, bool(q.kept), ticks):
 			changed = true
+		if _took:
+			_checked[id] = ticks     # (only a card that passed uses up its host's turn: junk on a host's topic
+									 #  does not hold its real card back; CHECKS_PER_FRAME still bounds the work)
 		if q.has("doubt") and cards.has(id) and not _doubt.has(id):
 			_doubt[id] = int(q.doubt) + DOUBT_MS
 	return changed
@@ -288,7 +292,10 @@ func take(topic_id: String, payload: PackedByteArray, now: int, me := "", kept :
 		# clock. Or one more card off the clock than are remembered (old cards sent again, a clock far off).
 		return false
 	var e := _entry(d, topic_id, now, me, true)
-	if e.is_empty() or (ts == known and shown(held) == shown(e)):
+	if e.is_empty():
+		return false
+	_took = true
+	if ts == known and shown(held) == shown(e):
 		return false                 # (the same second and the same row: the same card again)
 	if not raw_ok and not net_ok:
 		return _note_off(topic_id, ts - now, payload, now, me, ticks)
@@ -348,6 +355,7 @@ func _take_gone(topic_id: String, d: Dictionary, held: Dictionary, ts: int, me: 
 	if String(d.id) != topic_id or topic_id != String(d.pk).sha256_text().left(32) \
 			or not Cloud.verify_signed(String(d.pk), gone_text(topic_id, String(d.code), ts), String(d.sig)):
 		return false
+	_took = true
 	_gone[topic_id] = ts
 	if _gone.size() > 2 * MAX_CARDS:
 		_gone.clear()

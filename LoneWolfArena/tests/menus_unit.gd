@@ -283,8 +283,9 @@ func _rooms_guard() -> void:
 	r.offer(ids[0], _room_card(keys[0], f, now), false, tk)
 	_check(r.cards.is_empty() and r._queue.size() == 51, "a flood of room cards only waits in a queue (nothing is checked as it comes)")
 	r.pump(now, "", tk)
-	_check(r._queue.size() == 51 - NetRooms.CHECKS_PER_FRAME and r._checked.size() == NetRooms.CHECKS_PER_FRAME,
-		"a frame checks %d waiting cards at most (%d left)" % [NetRooms.CHECKS_PER_FRAME, r._queue.size()])
+	# (changed on purpose, review of 1.11.0: a message that fails its check no longer uses up its host's turn)
+	_check(r._queue.size() == 51 - NetRooms.CHECKS_PER_FRAME and r._checked.is_empty(),
+		"a frame checks %d waiting cards at most (%d left), junk uses up no host's turn" % [NetRooms.CHECKS_PER_FRAME, r._queue.size()])
 	var frames := 1
 	while not r._queue.is_empty() and frames < 100:
 		r.pump(now, "", tk + frames * 16)
@@ -298,6 +299,31 @@ func _rooms_guard() -> void:
 	r.pump(now + 20, "", tk + 300)
 	_check(r._queue.size() == 1 and int(r.cards[ids[0]].filled) == 1, "a host is checked once in HOST_GAP_MS (its newest card waits)")
 	_check(r.pump(now + 20, "", tk + 300 + NetRooms.HOST_GAP_MS) and int(r.cards[ids[0]].filled) == 4 and r._queue.is_empty(), "... and then its newest card counts")
+	# Review of 1.11.0: other bytes on a host's topic (here another host's card) fail their check and use up
+	# no turn of that host: its real card that comes next is checked in the next frame
+	r.reset()
+	r.offer(ids[0], _room_card(keys[1], f, now), false, tk)
+	r.pump(now, "", tk)
+	r.offer(ids[0], _room_card(keys[0], f, now), false, tk + 16)
+	_check(r.pump(now, "", tk + 16) and r.cards.has(ids[0]), "junk on a host's topic does not hold its real card back for HOST_GAP_MS")
+	# ... and the host: anything but its own card on its topic (not only an empty message) is someone
+	# covering it (new openers would get no row): its card is said again
+	var hub0 := NetRooms.hub()
+	var own := Cloud.new()
+	own._use_key(keys[0])
+	own._room_card_body = _room_card(keys[0], f, now)
+	hub0.hosting = "123456"
+	hub0._sent_sig = "sent"
+	hub0._resend_at = 0
+	hub0._resent_ms = -100000
+	own._on_room_card(own.my_id, own._room_card_body, false)
+	_check(hub0._resend_at == 0, "the host hears its own card back: nothing to do")
+	own._on_room_card(own.my_id, _room_card(keys[0], f, now - 30), false)
+	_check(hub0._resend_at != 0, "an older card of its own (or any other bytes) on the host's topic: its card is said again")
+	hub0.hosting = ""
+	hub0._sent_sig = ""
+	hub0._resend_at = 0
+	own.free()
 	# an empty message that overtakes the card's check starts the doubt with it; the queue's order is kept
 	r.reset()
 	r.offer(ids[1], _room_card(keys[1], f, now), true, tk)
@@ -564,12 +590,22 @@ func _room_again() -> void:
 	guest.join_state = "in"
 	guest.room_keep()
 	_check(guest.room_again.is_empty(), "a player of an older host's room is not sent back to wait for it")
-	# the host's "room closed" overtook this phone's own match start: the room is remembered all the same
+	# the host's "room closed" overtook this phone's own match start: the room is remembered all the same.
+	# Changed on purpose (review of 1.11.0): only when the room's START came before the close. A room its
+	# host closed with CLOSE ROOM was taken for the room of any match that started within 10 s after it.
 	guest._host_reopens = true
 	guest._room_gone("ROOM %s WAS CLOSED")
 	guest.room_notice = ""
 	guest.room_keep()
-	_check(String(guest.room_again.get("code", "")) == code, "a room that closed a moment before this phone's match start is remembered too")
+	_check(guest.room_again.is_empty(), "a room its host closed (no START came) is not come back to after an unrelated match")
+	guest.join_room(code, "2468")
+	guest.join_state = "in"
+	guest._host_reopens = true
+	guest._join.started = true          # (the room's START came: the "inv" with the room's tag, or "gstart")
+	guest._room_gone("ROOM %s WAS CLOSED")
+	guest.room_notice = ""
+	guest.room_keep()
+	_check(String(guest.room_again.get("code", "")) == code, "a room that closed after its START, a moment before this phone's match start, is remembered")
 	guest.room_again = {}
 	guest.join_room(code, "2468")
 	guest.join_state = "in"

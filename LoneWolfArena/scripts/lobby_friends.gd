@@ -577,7 +577,7 @@ func room_invite() -> void:
 	what.name = "RoomShare"
 	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(what)
-	var copy := UI.button("COPY", 17, "light", Vector2(110, 48))
+	var copy := UI.button("COPY", 17, "light", Vector2(110, UI.TOUCH_MIN))
 	copy.name = "RoomShareCopy"
 	copy.pressed.connect(func() -> void:
 		DisplayServer.clipboard_set(text)
@@ -603,7 +603,7 @@ func room_invite() -> void:
 		who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		UI.ellipsis(who)
 		row.add_child(who)
-		var b := UI.button("INVITE", 17, "primary", Vector2(150, 48))
+		var b := UI.button("INVITE", 17, "primary", Vector2(150, UI.TOUCH_MIN))
 		b.name = "RoomInvite_" + Cloud.friend_code(fid)
 		b.pressed.connect(func() -> void:
 			var why := Game.cloud_service().send_friend_chat(fid, text)
