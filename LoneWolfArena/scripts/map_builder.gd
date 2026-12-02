@@ -208,6 +208,18 @@ func set_barriers(on: bool) -> void:
 			cs.set_deferred("disabled", not on)
 
 
+## The spawn barriers' bodies, for a sight check that must not count them (they open as the fight
+## starts, but only with the next physics step).
+func barrier_bodies() -> Array[RID]:
+	var out: Array[RID] = []
+	for cs in _barrier_shapes:
+		if is_instance_valid(cs) and cs.get_parent() is CollisionObject3D:
+			var rid := (cs.get_parent() as CollisionObject3D).get_rid()
+			if not out.has(rid):
+				out.append(rid)
+	return out
+
+
 ## Graphics quality 0..3 (LOW..EXTREME): minor decoration hidden on LOW, small props cast
 ## shadows on HIGH / EXTREME only (containers, ramps and the high ground always do; props flat
 ## against the walls - roll-up doors, fire cabinets - and the thin bollards never do: their

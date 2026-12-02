@@ -1185,14 +1185,61 @@ func _next_round() -> void:
 	_start_prep()
 
 
-## The target dummy (TRAINING GROUND's DUMMY): the bot stands still in the open centre bay, facing
-## the player's spawn, and takes every hit without going down.
+## The target dummy (TRAINING GROUND's DUMMY): the bot stands still in plain sight of the player's
+## spawn (practice starts at once, with no search for it), facing the player, and takes every hit
+## without going down.
 func _place_dummy() -> void:
 	bot.frozen = true
 	bot.hold_fire = true
-	bot.global_position = closest_nav_point(zone_center)
+	bot.global_position = dummy_spot()
+	bot.velocity = Vector3.ZERO
 	var d := player.global_position - bot.global_position
 	bot.aim_yaw = atan2(-d.x, -d.z)
+
+
+## The target dummy's distance from the player's spawn (m, in the order tried) and the angles
+## from straight ahead (degrees, in the order tried; negative is to the right: the camera looks
+## over the right shoulder, so the player's own figure covers what stands a little to the left).
+const DUMMY_DISTS := [10.0, 12.0, 8.0, 14.0]
+const DUMMY_SIDES := [0.0, -6.0, -10.0, -14.0, -18.0, -22.0, 6.0, 10.0, 14.0, 18.0, 22.0]
+
+
+## Where the target dummy stands: the first clear spot ahead of the player's spawn (straight ahead
+## first, then a little to the right, then to the left; DUMMY_DISTS metres away) on the spawn's
+## own floor, seen from the spawn's eye from its feet to its head; the open centre bay when the
+## map has no such spot.
+func dummy_spot() -> Vector3:
+	var from: Vector3 = map.spawn_a
+	var eye := from + Vector3.UP * Fighter.EYE_HEIGHT
+	var ahead := Vector3(0, 0, -1).rotated(Vector3.UP, map.spawn_a_yaw)
+	var across := ahead.rotated(Vector3.UP, PI * 0.5)
+	var space := get_world_3d().direct_space_state
+	var skip: Array[RID] = map.barrier_bodies()        # open in the fight, whatever they are now
+	for side: float in DUMMY_SIDES:
+		for dist: float in DUMMY_DISTS:
+			var want := from + ahead.rotated(Vector3.UP, deg_to_rad(side)) * dist
+			var at := closest_nav_point(want)
+			if Vector2(at.x - want.x, at.z - want.z).length() > 0.35:
+				continue                      # no room to stand there (a crate, a wall)
+			# the floor under that spot (the navigation mesh floats above it): the spawn's own level
+			# only, never a ramp or a roof
+			var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+				at + Vector3.UP * 1.2, at + Vector3.DOWN * 1.8, Fighter.MASK_SIGHT, skip))
+			if down.is_empty() or absf(float(down.position.y) - from.y) > 0.03:
+				continue
+			var feet: Vector3 = down.position
+			var clear := true
+			for h: float in [0.25, 0.9, Fighter.EYE_HEIGHT, Fighter.EYE_HEIGHT + 0.25]:
+				for w: float in [-0.4, 0.0, 0.4]:      # the whole figure, not a sliver of it past a crate
+					var point := feet + Vector3.UP * h + across * w
+					if not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, point, Fighter.MASK_SIGHT, skip)).is_empty():
+						clear = false
+						break
+				if not clear:
+					break
+			if clear:
+				return feet
+	return closest_nav_point(zone_center)
 
 
 ## Against the target dummy the gun and the sidearm never run dry (the magazine still needs reloading).
