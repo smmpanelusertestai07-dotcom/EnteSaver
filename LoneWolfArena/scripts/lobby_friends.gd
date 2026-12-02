@@ -210,7 +210,7 @@ const PAGE_HELP := {
 	"online": "Players online now can be challenged: DUEL 1 VS 1. ADD FRIEND works for every player, online or not (an offline player gets the request when they come back).",
 	"friends": "Search any player by ID or name. Friend requests reach players who are offline too. Friends who are online can be challenged to a 1 vs 1 duel.",
 	"requests": "Players who asked to be your friend. ACCEPT adds them to your friends on both phones.",
-	"room": "A new room is PUBLIC: listed for every player online, with a padlock when it has a password. Switch PUBLIC to NO for a private room, joined with its ID and password only. The host picks SOLO, DUO or SQUAD; players take the places they tap. Only the host starts, empty places stay empty.",
+	"room": "A new room is PUBLIC: listed for every player online, with a padlock when it has a password. Pick the ROOM TYPE PRIVATE for a room that is not listed, joined with its ID and password only. The host picks SOLO, DUO or SQUAD; players take the places they tap. Only the host starts, empty places stay empty.",
 	"rooms": "The rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or QUICK JOIN a room with a free place and no password. The tabs on the left show one team size.",
 }
 

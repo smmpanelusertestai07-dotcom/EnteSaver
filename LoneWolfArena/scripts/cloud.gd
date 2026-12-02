@@ -1583,6 +1583,8 @@ func forget_me() -> bool:
 	_dir_wants.clear()
 	_rooms_wants.clear()
 	NetRooms.hub().reset()
+	room_again = {}                  # (no room to come back to: room_resume)
+	_left_room = {}
 	_dir_queue.clear()
 	_key = null
 	_pk_pem = ""
