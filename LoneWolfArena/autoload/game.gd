@@ -10,8 +10,10 @@ const PROFILE_PATH := "user://profile.json"
 const HUD_PATH := "user://hud_layout.json"
 
 ## The two modes START plays (the setting "mode", see `mode`), both on the one map CARGO CAGE:
-## TRAINING GROUND is 1 vs a bot (EASY, NORMAL, HARD) or the target dummy (`practice`), LONE
-## WOLF the online 1 vs 1 (Cloud: START opens the ONLINE window). TRAINING GROUND is the
+## TRAINING GROUND is 1 vs a bot (EASY, NORMAL, HARD; DUO / SQUAD with bot teammates), LONE WOLF
+## online against real players, its TEAM TYPE (team_type()) picked on the lobby's mode card: SOLO
+## (QUICK MATCH, a random player), DUEL (1 vs 1 against the friend in the group), DUO, SQUAD. The
+## target dummy (`practice`) is the mode page's TRAINING button, not a mode. TRAINING GROUND is the
 ## default: on a new install START plays a bot match (the CI emulator test taps START and
 ## expects one).
 const MODE_NAMES := {"training": "TRAINING GROUND", "lonewolf": "LONE WOLF"}
@@ -72,7 +74,8 @@ const DEFAULT_SETTINGS := {
 	"difficulty": 1,
 	"last_pick": "ar",
 	"team_size": 1,               # SOLO 1, DUO 2, SQUAD 4: the team size START plays (Game.team_size)
-	"practice": false,            # TRAINING GROUND against the target dummy instead of a bot (Game.practice)
+	"practice": false,            # the target dummy for the match the mode page's TRAINING button starts (Game.practice)
+	"duel": false,                # LONE WOLF's team type DUEL instead of SOLO: 1 vs 1 against the friend in the group (Game.duel)
 	# ONLINE (SettingsPanel's tab, scripts/settings_online.gd)
 	"chat": true,                 # chat in an online match (NetChat)
 	"friend_chat": true,          # FRIENDS CHAT: true friends only, false off
@@ -93,7 +96,7 @@ const DEFAULT_SETTINGS := {
 }
 ## Round 8's on / off settings (checked like BOOL_SETTINGS).
 const BOOL_SETTINGS_R8 := ["wall_quick", "hit_ring", "enemy_outline", "gunshot_alerts", "kill_badges", "damage_numbers",
-	"dynamic_crosshair", "practice"]
+	"dynamic_crosshair", "practice", "duel"]
 ## The values of the setting challenges_from (SettingsOnline shows them in this order).
 const CHALLENGES_EVERYONE := 0
 const CHALLENGES_FRIENDS := 1
@@ -220,15 +223,24 @@ var last_result: Dictionary = {}
 ## Ignored in exported builds, so an installed game can't be started in a test mode.
 var autotest := ""
 var shots_dir := ""
-## TRAINING GROUND against the target dummy (the lobby's DUMMY chip) instead of a bot: a dummy
-## with endless HP, no zone, no clock, nothing recorded. The chips set it; kept as the setting
-## "practice" (as the bot's level and the mode are), so the choice is still there after a restart.
-## An online match ignores it.
+## The next offline match is against the target dummy (the mode page's TRAINING button) instead of
+## a bot: a dummy with endless HP, no zone, no clock, nothing recorded. Set by that button for the
+## match it starts at once; the lobby clears it whenever it opens (Lobby._ready), so the mode card
+## and START never play the dummy (a save of 1.11 or older that kept the DUMMY choice opens as
+## TRAINING GROUND with its saved bot level). An online match ignores it.
 var practice: bool:
 	get:
 		return settings.get("practice") is bool and bool(settings.get("practice"))
 	set(value):
 		settings["practice"] = value
+## LONE WOLF's team type DUEL (the mode card's TEAM box, the mode page's DUEL tick): with
+## team_size 1, START plays the 1 vs 1 against the friend in the group instead of QUICK MATCH.
+## Kept as the setting "duel" (missing in older saves: SOLO). TRAINING GROUND ignores it.
+var duel: bool:
+	get:
+		return settings.get("duel") is bool and bool(settings.get("duel"))
+	set(value):
+		settings["duel"] = value
 ## The next arena run is a match against another phone (LONE WOLF): `session` is the Cloud
 ## (internet, see scripts/cloud.gd) or the Lan (PLAY WITHOUT INTERNET, scripts/lan.gd: a Cloud whose
 ## room runs over the local network) that connected the two.
@@ -244,6 +256,11 @@ var lan: Lan
 var match_notice: Array = []
 ## DUO / SQUAD (PLAN_TEAMS). The team sizes START offers: 1 SOLO (the 1 vs 1), 2 DUO, 4 SQUAD.
 const TEAM_SIZES := [1, 2, 4]
+## The team types of the mode card's TEAM box (team_type()): the sizes' words, and DUEL (LONE WOLF
+## only: 1 vs 1 against the friend in the group). The player-facing words: TEAM_TYPE_NAMES.
+const TEAM_TYPES := ["solo", "duo", "squad", "duel"]
+const TEAM_TYPE_NAMES := {"solo": "SOLO", "duo": "DUO", "squad": "SQUAD", "duel": "DUEL"}
+const SIZE_TYPES := {1: "solo", 2: "duo", 4: "squad"}
 ## The team size START plays, kept as the setting "team_size" (anything else is SOLO).
 var team_size: int:
 	get:
@@ -259,6 +276,28 @@ var team_size: int:
 ## TeamArena.offline_match / TeamArena.link_match; TeamArena reads it. Cleared ({}) whenever a lobby
 ## opens or a 1 vs 1 starts (WP-B1).
 var team_match := {}
+
+
+## The team type START plays in mode `m` (the current mode by default): "duel" for LONE WOLF with
+## DUEL picked (team_size 1), else the team size's word: "solo", "duo", "squad".
+func team_type(m := "") -> String:
+	var md := m if m != "" else mode
+	if md == "lonewolf" and team_size == 1 and duel:
+		return "duel"
+	return String(SIZE_TYPES.get(team_size, "solo"))
+
+
+## Picks a team type (TEAM_TYPES): its size and, for DUEL, the duel flag (anything else clears it).
+## Not saved here: the caller saves with the mode (LobbyDialogs.pick_type).
+func set_team_type(t: String) -> void:
+	if not t in TEAM_TYPES:
+		return
+	duel = t == "duel"
+	for n: int in SIZE_TYPES:
+		if SIZE_TYPES[n] == t:
+			team_size = n
+	if t == "duel":
+		team_size = 1
 
 
 ## The scene the next match runs in: a team match on this phone (team_arena) or between two phones

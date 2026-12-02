@@ -265,6 +265,44 @@ def _splat():
 
 ICONS["splat"] = _splat()
 
+
+# ---- the lobby's team types (the mode card's TEAM box and its icon at the card's right end) ----
+def _figure(cx, top, k=1.0, lean=0.0, halo=0.0):
+    """A standing figure (our own): round head, shoulders, arms down, two legs, `k` its scale (1 =
+    104 units tall from `top`), `lean` shifts the head and shoulders sideways (a fighter's lean);
+    `halo` > 0 first cuts a black rim that wide around it (a figure in front of another)."""
+    def p(x, y):
+        return "%g %g" % (cx + (x + lean * (1 - y / 104.0)) * k, top + y * k)
+    d = "M%s Q%s %s L%s L%s L%s L%s L%s L%s L%s L%s L%s Z" % (
+        p(-23, 35), p(0, 23), p(23, 35), p(25, 70), p(16, 70), p(15, 104), p(4, 104), p(0, 78),
+        p(-4, 104), p(-15, 104), p(-16, 70), p(-25, 70))
+    head = (cx + lean * k, top + 11 * k, 12 * k)
+    out = ""
+    if halo > 0:
+        out += '<circle cx="%g" cy="%g" r="%g" fill="#000"/>' % (head[0], head[1], head[2] + halo)
+        out += '<path d="%s" fill="#000" stroke="#000" stroke-width="%g" stroke-linejoin="round"/>' % (d, halo * 2)
+    return out + dot(*head) + path(d)
+
+
+def _vs(x, y, h, w=6):
+    """The letters V and S as strokes (no font), `h` tall from (x, y)."""
+    v = path("M%g %g L%g %g L%g %g" % (x, y, x + h * 0.3, y + h, x + h * 0.6, y), False, w)
+    sx = x + h * 0.78
+    s = path("M%g %g C%g %g %g %g %g %g C%g %g %g %g %g %g" % (
+        sx + h * 0.5, y + h * 0.08, sx + h * 0.2, y - h * 0.08, sx - h * 0.05, y + h * 0.12, sx + h * 0.22, y + h * 0.42,
+        sx + h * 0.6, y + h * 0.62, sx + h * 0.35, y + h * 1.12, sx, y + h * 0.9), False, w)
+    return v + s
+
+
+ICONS["team_solo"] = svg(_figure(64, 10, 1.08))
+ICONS["team_duo"] = svg(_figure(35, 14, 0.98) + _figure(93, 14, 0.98))
+ICONS["team_squad"] = svg(_figure(30, 6, 0.78) + _figure(98, 6, 0.78)
+                          + _figure(48, 22, 0.88, 0, 5) + _figure(80, 22, 0.88, 0, 5))
+# Two fighters facing each other, each pointing an arm at the other, and VS between them.
+ICONS["team_duel"] = svg(_figure(24, 16, 0.86, 4) + _figure(104, 16, 0.86, -4)
+                         + line(40, 46, 56, 46, 9) + line(88, 46, 72, 46, 9)
+                         + _vs(47, 74, 26, 6))
+
 # Coloured badge for the elimination banner (kept in colour, not converted to white).
 BADGE = svg(
     # Wings: three angular blades on each side.

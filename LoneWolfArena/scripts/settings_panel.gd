@@ -70,7 +70,7 @@ const SCENE_KEYS := ["visual_effects", "enemy_outline"]
 ## the pick, MIC and SPEAKER under the character and in a match: VoiceButtons, the status on the
 ## lobby's social panel: LobbySocial, FILL EMPTY PLACES on the mode card's TEAM panel: LobbyDialogs)
 ## or the game's own bookkeeping.
-const NOT_SHOWN := ["settings_version", "mode", "difficulty", "practice", "last_pick", "graphics_auto_done", "team_size", "team_status",
+const NOT_SHOWN := ["settings_version", "mode", "difficulty", "practice", "duel", "last_pick", "graphics_auto_done", "team_size", "team_status",
 	"team_fill", "mic_mode", "speaker_mode"]
 ## INFORMATION's pictures (tests/shots_settings_pics.gd makes them; hud.png until then).
 const INFO_PIC := {"hit_ring": "info_hit.png", "damage_numbers": "info_hit.png", "enemy_outline": "info_outline.png",
