@@ -199,6 +199,38 @@ func run(at: Node) -> int:
 	(rpage.find_child("PublicRoom_244948", true, false) as Button).pressed.emit()
 	await at.wait(0.2)
 	_check(cloud.join_state == "" and lobby.dialogs.modal == rpage, "a room whose host plays an older version is not joined from the list (a notice says why)")
+	# a player in a group is asked before a room is joined: one tap on a row must not end the group
+	var me_was := cloud.my_id
+	if cloud.my_id == "":
+		cloud.my_id = "tour-l-me".sha256_text().left(32)
+	cloud.group = {"gid": "e5".repeat(16), "leader": cloud.my_id, "status": "idle", "mode": "lonewolf", "size": 2,
+		"members": [{"id": cloud.my_id, "name": "ME", "bundle": "default"}, {"id": "tour-l-mate".sha256_text().left(32), "name": "MATE", "bundle": "default"}]}
+	(rpage.find_child("PublicRoom_141421", true, false) as Button).pressed.emit()
+	await at.wait(0.4)
+	var ask_ok := lobby.dialogs.modal.find_child("ConfirmOk", true, false) as Button if lobby.dialogs.modal else null
+	_check(ask_ok != null and ask_ok.text == "LEAVE GROUP" and cloud.join_state == "" and cloud.in_group(),
+		"in a group: a tap on a room asks LEAVE YOUR GROUP? first (nothing is joined, the group stays)")
+	await at.shot("l06h_room_leave_group")
+	if ask_ok:
+		(lobby.dialogs.modal.find_child("ConfirmCancel", true, false) as Button).pressed.emit()
+		await at.wait(0.5)
+		rpage = lobby.dialogs.modal
+		_check(rpage != null and rpage.find_child("PublicRoom_141421", true, false) != null and cloud.join_state == "" and cloud.in_group()
+			and hub.cards.size() == 7, "CANCEL: back on the list (still live), still in the group")
+		(rpage.find_child("PublicRoom_141421", true, false) as Button).pressed.emit()
+		await at.wait(0.4)
+		ask_ok = lobby.dialogs.modal.find_child("ConfirmOk", true, false) as Button if lobby.dialogs.modal else null
+		if ask_ok:
+			ask_ok.pressed.emit()
+		await at.wait(0.5)
+		_check(cloud.join_state == "asking" and cloud.joining_code() == "141421", "LEAVE GROUP: the join goes on (state %s)" % cloud.join_state)
+	cloud.leave_join()
+	cloud.group = {}
+	cloud.my_id = me_was
+	lobby.friends.open("rooms")
+	cloud.status = "online"
+	await at.wait(0.6)
+	rpage = lobby.dialogs.modal
 	var rbar := rpage.find_child("RoomsBar", true, false) as Control
 	var rvs := lobby.get_viewport().get_visible_rect().size
 	_check(rbar != null and rbar.get_global_rect().end.y <= rvs.y and rbar.get_global_rect().end.x <= rvs.x

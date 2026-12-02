@@ -1138,45 +1138,91 @@ ROUND 8 - OUT OF THE MATCH
   pages and their popups, SELECT MODE), again on CONNACK, `Cloud.refresh_rooms()` (REFRESH). Each
   time the listening starts the list starts from nothing (`NetRooms.reset()`): the relay hands the
   open rooms' kept cards over, a room closed meanwhile cannot linger.
-  Cloud._on_publish(topic, payload, kept) -> `NetRooms.hub().take(topic id, payload, now, my_id,
-  kept, ticks)` (room_changed when what the rows show changed); kept = the PUBLISH carried the
-  RETAIN flag (the relay's stored copy at SUBSCRIBE) or came within KEPT_WINDOW_MS 2500 of the
-  SUBSCRIBE. Card (`NetRooms.card_json(fields, id, pk, ts, key)`, unchanged since 1.10): {"t":
-  "room", "v": 1, "id", "pk", "host", "name", "size" 1|2|4, "filled", "total" = 2 x size, "rules"
-  (two summary tags, <= 48), "pw" (bool: a password is needed; the password never leaves the
-  host), "code" (6 digits), "ts", "sig"}; sig = RSA-SHA256 over `NetRooms.card_text(d)` =
-  "room|id|name|host|size|filled|total|rules|pw 1/0|code|ts" with the host's player key.
+  Cloud._on_publish(topic, payload, kept) -> `Cloud._on_room_card(id, payload, kept)` ->
+  `NetRooms.hub().offer(topic id, payload, kept, ticks)`: nothing is checked as a message comes, it
+  waits in a queue (one waiting message per host, the newest). `Cloud._pump_rooms(ticks)` (every
+  frame, from _tick_room) -> `NetRooms.hub().pump(now, my_id, ticks)`: at most CHECKS_PER_FRAME 4
+  checks a frame and one per host in HOST_GAP_MS 400, then `take(topic id, payload, now, me, kept,
+  ticks)`; signal `Cloud.rooms_changed` when what the rows show changed (NOT room_changed, which is
+  this phone's own room or join: a page of a room is never rebuilt for another room's card).
+  kept = the PUBLISH carried the RETAIN flag (the relay's stored copy at SUBSCRIBE) or came within
+  KEPT_WINDOW_MS 2500 of the SUBSCRIBE. Card (`NetRooms.card_json(fields, id, pk, ts, key)`): {"t":
+  "room", "v": 1, "sv": NetRooms.SIGNS 2, "id", "pk", "host", "name", "size" 1|2|4, "filled",
+  "total" = 2 x size, "rules" (two summary tags, <= 48), "pw" (bool: a password is needed; the
+  password never leaves the host), "code" (6 digits), "ts", "sig"}; sig = RSA-SHA256 over
+  `NetRooms.card_text(d)` = "room|id|name|host|size|filled|total|rules|pw 1/0|code|ts" with the
+  host's player key (the signed text is 1.10's; "sv" is outside it: 1.10.x cards have none and
+  read as sv 1 = a host that signs neither its join answers nor its room's messages).
   `NetRooms.check(payload, topic_id, now, me, any_age)`: types, lengths (name <=
-  RoomRules.NAME_MAX, host and rules <= FIELD_MAX 48, pk <= 1024), no "|" in the signed text
-  fields, id = sha256(pk)[0:32] = the topic's id, not this phone's own, not a blocked host, the
-  signature (Cloud.verify_signed). The time (`take`): a kept card at most MAX_AGE_S 75 old, a card
-  sent just now at most LIVE_AGE_S 120 behind, neither more than FUTURE_S 60 ahead of this
-  phone's clock (an old card sent again lists nothing). One card per host (the topic): a newer ts
+  RoomRules.NAME_MAX 24, cleaned by `RoomRules.clean_name` (the apostrophe stays), host and rules
+  <= FIELD_MAX 48, pk <= 1024), no "|" in the signed text fields, id = sha256(pk)[0:32] = the
+  topic's id, not this phone's own, not a blocked host, the signature (Cloud.verify_signed). The
+  time (`take`): a kept card at most MAX_AGE_S 75 old, a card sent just now at most LIVE_AGE_S 120
+  behind, neither more than FUTURE_S 60 ahead of this phone's clock (an old card sent again lists
+  nothing). A WRONG CLOCK here: a signed card outside that window is remembered (OFF_MAX 8); when
+  no listed room agrees with this phone's clock and two hosts are off alike (SKEW_SPREAD_S 150),
+  `NetRooms.skew` (network time minus this clock) is learned, the window is measured against it
+  and this phone's own card carries the corrected time; `hidden_for_time(ticks)` = rooms hidden
+  for their time (the list page's RoomsClock line). One card per host (the topic): a newer ts
   replaces it, the same ts only when sent just now and showing something else (1.10 hosts stamp
-  two changes of one second alike), an empty message removes it (and that card never comes back).
-  A room leaves the list MAX_AGE_S after its last card was heard (entry "seen", this phone's tick
-  clock); at most MAX_CARDS 200 (the one heard longest ago goes). `list(ticks, size, open_only)`:
-  rooms with a free place first (the room that came last on top, entry "first"), full ones last;
-  `count(ticks)` {"rooms", "open"}; `quick_pick(ticks, size)`: a free place and no password, the
-  one nearest to full first; `by_code(code, ticks)`; `shown(e)`: the row's visible fields.
-  The host: `Cloud.publish_room_card(fields)` ({} clears the retained card; each card's ts is at
-  least a second after the last one's); `NetRooms.hub().process(delta, cloud)` (from
-  LobbyFriends.process) publishes `NetRooms.my_fields(cloud)` every CARD_EVERY_S 20 s and at once
-  when what it says changes, and clears it when the room closes, is private, its match runs
-  (Cloud.in_match_now) or the lobby is left (`stop(cloud)` in LobbyFriends.on_lobby_exit); `away(cloud)`
-  (Cloud's NOTIFICATION_APPLICATION_PAUSED) clears it while the app sleeps.
+  two changes of one second alike); the very card held, said again, costs no check. A room goes:
+  (1) at once on its host's signed CLOSING card `NetRooms.gone_json(id, pk, code, ts, key)` =
+  {"t": "rgone", "id", "pk", "code", "ts", "sig" over `gone_text` = "rgone|id|code|ts"}; (2)
+  DOUBT_MS 2500 after an EMPTY message on its topic (anyone can send one, it proves nothing; a
+  1.10.x host closes only that way) unless its host says its card again meanwhile; (3) MAX_AGE_S
+  after its last card was heard (entry "seen", this phone's tick clock). After (1)-(3) only a
+  newer card lists that host again. At most MAX_CARDS 200: a full list takes no room of a host
+  this phone does not know; a friend's room (entry "rank" 0) or one of a player seen in the lobby
+  (1) takes the place of the unknown room (2) that came last. `list(ticks, size, open_only)`:
+  rooms with a free place first, full ones last; among those by rank, then in the order they came
+  (entry "first": a new room goes UNDER the listed ones, no row moves when a room opens);
+  `count(ticks)` {"rooms", "open"}; `quick_pick(ticks, size, pick)`: a free place, no password,
+  a host that signs (sv >= SIGNS), one by chance among the best-known rank that has such a room;
+  `by_code(code, ticks)`; `shown(e)`: the row's visible fields.
+  The host: `Cloud.publish_room_card(fields, again := false)`: each card's ts is network time, at
+  least a second after the last one's; {} = the signed closing card (not retained), then the
+  empty retained message; again = the last card's very bytes once more. While a card is out the
+  host listens to its own topic: an empty message there that it did not send -> `NetRooms.hub().
+  cleared(ticks)` -> the card again, at most every RESEND_MS 1000. `NetRooms.hub().process(delta,
+  cloud)` (from LobbyFriends.process) publishes `NetRooms.my_fields(cloud)` every CARD_EVERY_S
+  20 s and at once when what it says changes, and takes it back when the room closes, is private,
+  its match runs (Cloud.in_match_now) or the lobby is left (`stop(cloud)` in
+  LobbyFriends.on_lobby_exit); `away(cloud)` (Cloud's NOTIFICATION_APPLICATION_PAUSED) takes it
+  back while the app sleeps; CONNACK: `Cloud._room_card_back()`.
+  JOINING (`Cloud.join_room(code, pin, host := {})`): the "ask" carries a nonce "an"; this
+  version's host signs its answer ("rin" / "rno": "an", "pk", "sig" over `Cloud.room_answer_text(
+  kind, code, to, an, full, sec)`; at most 1.5 signatures a second, an answer over that goes out
+  unsigned and the asker asks again). host = the room's card ({"id", "pk"}, passed by
+  `LobbyFriends.join_public` when the card's sv >= SIGNS): only that host's signed answers count.
+  Without it (a typed ID) the first host whose signed "rin" verifies is the join's host; answers
+  without a signature (a 1.10.x host's) are held ANSWER_WAIT_MS 1200 and count only when no signed
+  "rin" came (a YES that gets this phone in before a NO). In the room (`_grp.host_pk` = the proven
+  host's key) the host's "groster", "gkick", "gend", "gstart" (Cloud.ROOM_SIGNED) count only
+  signed: the message as text "ct", its number "sn", "hs" over `Cloud.room_ctl_text(gid, sn, ct)`
+  (`Cloud._group_packet` signs once per change: the roster's beat repeats number and signature;
+  `Cloud._room_ctl` refuses an older number). The 1 vs 1 START of a room ("inv" with the room's
+  tag) counts only from that host with its signed challenge (`Cloud._room_host_says`). A 1.10.x
+  phone ignores the extra fields; in a room of a 1.10.x host (joined by its typed ID) nothing is
+  provable, as in 1.10.x.
 - CUSTOM ROOM / PLAY WITHOUT INTERNET are pages of their own (LobbyFriends.open("rooms" | "room" |
   "local"); FRIENDS keeps Tab_friends / Tab_requests / Tab_online). "rooms" (scripts/room_list.gd,
   class RoomList; open("rooms") while in a room or on the way into one opens "room"): side tabs
   RoomsTab_<0|1|2|4> (ALL TEAM SIZES / SOLO / DUO / SQUAD with the live number of rooms,
   LobbyFriends.rooms_size), the head (PUBLIC ROOMS, "?", RoomsCount "n OPEN · m FULL", RoomsOpenOnly:
-  LobbyFriends.rooms_open_only), PublicRoom_<code> rows (a tap: `room_tapped(e)` reads the newest
-  card: JUST CLOSED / FULL notes, a password asked first: RoomPinAsk / RoomPinJoin, else
-  `join_public(code, pin)`), at most NetRooms.LIST_MAX 60 rows (RoomsMore), the empty state
+  LobbyFriends.rooms_open_only), PublicRoom_<code> rows (a tap: `room_tapped(e, typed := false)`
+  reads the newest card: JUST CLOSED / FULL notes; a tap within TAP_GUARD_MS 350 of the rows
+  changing places (`NetRooms.moved_ms`) joins nothing and says THE LIST JUST MOVED; a room whose
+  host has sv < SIGNS is dimmed with UPDATE and a tap says its host must update; a password asked
+  first: RoomPinAsk / RoomPinJoin, else `join_public(code, pin)`), at most NetRooms.LIST_MAX 60
+  rows (RoomsMore), RoomsClock (rooms hidden for this phone's wrong clock), the empty state
   RoomsEmpty with RoomsEmptyCreate, and RoomsBar: RoomsRefresh, RoomsIdField, RoomsPaste (the
   clipboard's digits), RoomsJoin (`join_by_id(code)`: a listed room as a tap, an unlisted ID asks
-  the password of a private room), RoomsQuick (`quick_join()`), RoomsCreate -> "room".
-  `RoomList.fill` draws the rows again only when `RoomList.signature` changes.
+  the password, which may stay empty), RoomsQuick (`quick_join()`), RoomsCreate -> "room".
+  `RoomList.fill` runs only when `RoomList.signature` changes and KEEPS the rows: a row is made
+  once per host (meta "room" = the card, "full"), redrawn when its card shows something else,
+  taken out when its room went. `join_public` and `create_room` ask LEAVE YOUR GROUP? first
+  (`_ask_leave_group(then, back_to)`: ConfirmOk / ConfirmCancel) when this player is in a group
+  with someone: a room ends the group it leads or takes it out of the one it is in.
   SELECT MODE's ModeWay_rooms opens "rooms" and carries RoomsOpen ("<n> OPEN",
   `LobbyDialogs.set_rooms_count(page, n)`, kept live by LobbyFriends._update_rooms_badge).
 - Profile keys (Game.DEFAULT_PROFILE, sanitised in _sanitize_profile): "lobby_pose" (Game.LOBBY_POSES:
