@@ -809,8 +809,18 @@ func look_tour(at: Node) -> void:
 		if String(ed.call("_widget_at", HudLayout.center(el[id], vs), vs)) == id:
 			online.append(id)
 	_check(online.size() == HudLayout.NET.size(), "an online match's buttons can be picked up in the HUD editor %s" % online, at)
+	# QUICK CHAT's default place lies under the editor's own panel: HIDE folds the panel away, then a
+	# real tap picks the button up (its name shows, with the kind of match it belongs to).
+	var ed_hud: HUD = ed.get("hud")
+	var hide: BaseButton = ed.get("_hide_btn")
+	var folded := true
+	if (ed.get("_panel") as Control).get_global_rect().has_point(HudLayout.center(el.quickchat, vs)):
+		hide.pressed.emit()
+		await at.wait(0.3)
+		folded = not (ed.get("_panel") as Control).get_global_rect().grow(HudLayout.touch_radius(el.quickchat, vs)).has_point(HudLayout.center(el.quickchat, vs))
 	await _tap(at, HudLayout.center(el.quickchat, vs))
 	await at.wait(0.3)
+	_check(folded and ed_hud.selected_id == "quickchat", "HUD editor: with its panel folded (HIDE) a tap picks QUICK CHAT up (%s, %s)" % [folded, ed_hud.selected_id], at)
 	await at.shot("look_21_editor_online_button")
 
 
