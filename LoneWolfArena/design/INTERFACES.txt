@@ -143,9 +143,18 @@ listed here. If a part needs something new from the core, add it in its own file
 - the weapon panel (`_draw_weapon_panel`): the main slot is about `_panel_weapon()` (the gun or the
   sidearm in hand, the gun while the fists are out); small slots "weapons:0..2" = `Weapons.CYCLE`
   (gun, sidearm, fists), a tap draws that one
-- the target dummy (`arena.practice`): a CHANGE GUN plate left of the small slots
-  (`HudLayout.weapon_repick`, hit id "weapons:repick") calls `arena.repick()`, which opens the
-  weapon pick during the fight
+- the target dummy (`arena.practice`): CHANGE GUN, a small round ICON button without text (glyph
+  `v_change_gun`, `HudDraw.glyph_button`) left of the small slots, part of the weapon panel (it moves
+  and scales with it in the HUD editor; right of the slots where the panel sits at the left edge).
+  `HudLayout.weapon_repick` is its TOUCH square (never under `UI.TOUCH_MIN`), `repick_radius` its
+  disc; hit id "weapons:repick" calls `arena.repick()`, which opens the weapon pick during the fight
+- the HUD's button language lives in `HudDraw` (scripts/hud_draw.gd, see its palette comment):
+  `button` (ACTION: a charcoal disc without a bright rim, a white filled glyph; `active` turns the
+  glyph yellow), `item_arc` + `count_badge` (ITEM buttons: a thin arc and the count as digits inside
+  the disc), `fire_frame` (FIRE's band, notched ring and dotted ring, to `HUD.FIRE_HALO` past the
+  disc), `small_disc` / `glyph_button` (SMALL utility buttons: gear, voice, chat, marker, CHANGE
+  GUN: no label), `close_button` (a panel's bare orange X). `HUD.feed_verb(verb, head)` is a feed
+  line's verb as drawn (sentence case; the stored verbs stay "KNOCKED", "REVIVED", "LEFT", "")
 - `reveal(f: Fighter, seconds)` (an enemy heard), `shot_heard(f)` (an enemy's shot out of sight: a
   fading minimap mark where it fired, `shots_heard`, HUD.SHOT_SHOW s; in sight the minimap draws it
   as an arrowhead, HudMinimap.enemy_marks), `feed_lines` (kill feed lines: 1 in the 1 vs 1, 3 in teams), `match_over: bool`, `tips_time: float`

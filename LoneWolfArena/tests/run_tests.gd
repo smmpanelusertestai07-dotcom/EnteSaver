@@ -63,6 +63,7 @@ func _ready() -> void:
 	_test_bot_sidearm()
 	_test_sidearm_caps()
 	_test_hud_layout()
+	_test_hud_look()
 	_test_hud_touch_areas()
 	_test_guard()
 	_test_signer_digests()
@@ -515,6 +516,55 @@ func _test_hud_layout() -> void:
 		if absf(c.x - float(sp.x)) > 0.004 or absf(c.y - float(sp.y)) > 0.004 or absf(HudLayout.radius(def[id], pic) / pic.y - float(sp.r)) > 0.004:
 			off_spot.append(id)
 	_check(off_spot.is_empty(), "the settings pictures' callouts sit on the default HUD's buttons %s" % off_spot)
+
+
+## Round 9's HUD look: the weapon panel as wide as the reference's and in the corner (a saved
+## layout with the panel at its earlier default place follows), CHANGE GUN an icon button with a
+## full touch square that never covers another control, the feed's verbs in sentence case.
+func _test_hud_look() -> void:
+	var def := HudLayout.resolve({})
+	var pic := Vector2(1280, 720)
+	var main := HudLayout.weapon_main(def.weapons, pic)
+	_check(absf(main.size.x / pic.x - 0.19) < 0.004 and pic.x - main.end.x < 4.0 and absf(main.get_center().x / pic.x - 0.91) <= 0.01,
+		"the weapon panel is 0.19 of a 16:9 frame wide, in the corner (centre x %.3f)" % (main.get_center().x / pic.x))
+	var old := HudLayout.resolve({"weapons": {"x": 0.9184, "y": 0.1535, "s": 0.13, "o": 0.5, "a": "r"}})
+	_check(old.weapons.x == HudLayout.DEFAULTS.weapons.x and is_equal_approx(old.weapons.s, 0.13) and is_equal_approx(old.weapons.o, 0.5),
+		"a saved weapon panel at its earlier default place follows the new one, keeping its size")
+	var kept := HudLayout.resolve({"weapons": {"x": 0.7, "y": 0.3, "a": "r"}})
+	_check(is_equal_approx(kept.weapons.x, 0.7) and is_equal_approx(kept.weapons.y, 0.3), "a weapon panel the player moved stays where it was put")
+	for vs: Vector2 in [Vector2(1280, 800), pic, Vector2(1560, 720), Vector2(1760, 720), Vector2(2400, 1080)]:
+		var rp := HudLayout.weapon_repick(def.weapons, vs).grow(4)        # (as HUD._widget_at tests it)
+		var meets := PackedStringArray()
+		for id: String in HudLayout.DEFAULTS:
+			var w: Dictionary = def[id]
+			match HudLayout.kind(id):
+				"button":
+					var c := HudLayout.center(w, vs)
+					if _areas_meet([rp], [Vector3(c.x, c.y, HudLayout.touch_radius(w, vs) * 1.15)]):
+						meets.append(id)
+				"panel":
+					var cells: Array = [HudLayout.weapon_main(w, vs)]
+					cells.append_array(HudLayout.weapon_slots(w, vs))
+					for r: Rect2 in cells:
+						if rp.intersects(r.grow(4)):
+							meets.append(id)
+				"square":
+					if rp.intersects(HudLayout.minimap_rect(w, vs)):
+						meets.append(id)
+		var u := HudLayout.unit(vs)
+		if rp.intersects(Rect2(Vector2(vs.x * 0.5 - 0.33 * u, 0.0), Vector2(0.66 * u, 0.09 * u))):
+			meets.append("score bar")
+		var side := minf(rp.size.x, rp.size.y) - 8.0
+		_check(meets.is_empty() and side >= UI.TOUCH_MIN - 0.01 and Rect2(Vector2.ZERO, vs).encloses(rp.grow(-4))
+			and HudLayout.repick_radius(def.weapons, vs) * 2.0 <= side,
+			"CHANGE GUN: a full touch square (%d px) clear of every other control on %s %s" % [roundi(side), vs, meets])
+	var left := HudLayout.resolve({"weapons": {"x": 0.09, "y": 0.5, "a": "l"}})
+	var lp := HudLayout.weapon_repick(left.weapons, pic)
+	_check(lp.position.x >= HudLayout.weapon_slots(left.weapons, pic)[2].end.x and Rect2(Vector2.ZERO, pic).encloses(lp),
+		"CHANGE GUN goes to the right of a weapon panel at the left edge")
+	_check(HUD.feed_verb("", false) == "Eliminated" and HUD.feed_verb("", true) == "Headshot" and HUD.feed_verb("KNOCKED", false) == "Knocked",
+		"the kill feed's verbs are drawn in sentence case")
+	_check(ResourceLoader.exists(HudDraw.ICON_DIR + "v_change_gun.png") and HudDraw.tex("v_change_gun") != null, "CHANGE GUN has its own glyph")
 
 
 ## The default HUD's touch areas never overlap (as HUD._widget_at tests them: round buttons to

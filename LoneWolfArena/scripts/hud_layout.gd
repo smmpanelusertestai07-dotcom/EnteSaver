@@ -33,13 +33,15 @@ const MIN_ASPECT := 16.0 / 9.0
 const SIZE_MIN := 0.5            # editor size range relative to the default (50 .. 200 %)
 const SIZE_MAX := 2.0
 const OPACITY_MIN := 0.1         # editor opacity range 10 .. 100 %
-const PANEL_W := 3.3             # weapon panel width in slot heights
+const PANEL_W := 3.14            # weapon panel width in slot heights (0.19 of a 16:9 frame, the reference's)
 const PANEL_H := 2.05            # main slot (1) + gap + the row of small slots
 const STRIP_H := 0.17            # zone status strip under the minimap, in minimap sides
 const MIN_TOUCH := 0.036         # smallest touch radius (screen heights) of a round button (taps count to 1.15 x it: 60 px at 720)
 ## Default places of earlier versions that have moved since: a saved layout that still has the
 ## widget exactly there takes its new default place (size and opacity stay the player's).
-const MOVED := {"prone": [{"x": 0.673, "y": 0.073, "a": "c"}], "swap": [{"x": 0.712, "y": 0.235, "a": "r"}]}
+## (the weapon panel: its default x followed its width, 3.3 -> 3.14 slot heights, to stay in the corner)
+const MOVED := {"prone": [{"x": 0.673, "y": 0.073, "a": "c"}], "swap": [{"x": 0.712, "y": 0.235, "a": "r"}],
+	"weapons": [{"x": 0.9184, "y": 0.1535, "a": "r"}]}
 
 ## The screen's sides that a camera cutout covers, in canvas pixels (x left, y right; the HUD and
 ## the editor keep it up to date from UI.safe_margins): edge-anchored widgets keep their distance
@@ -65,7 +67,7 @@ const DEFAULTS := {
 	"reload": {"x": 0.9, "y": 0.47, "s": 0.09, "o": 0.85, "a": "r"},
 	"swap": {"x": 0.848, "y": 0.47, "s": 0.09, "o": 0.85, "a": "r"},
 	"settings": {"x": 0.148, "y": 0.04, "s": 0.06, "o": 0.9, "a": "l"},
-	"weapons": {"x": 0.9184, "y": 0.1535, "s": 0.108, "o": 0.95, "a": "r"},
+	"weapons": {"x": 0.9224, "y": 0.1535, "s": 0.108, "o": 0.95, "a": "r"},
 	"minimap": {"x": 0.0625, "y": 0.137, "s": 0.27, "o": 0.95, "a": "l"},
 	# Voice (HudNet draws them in an online match only; not in ORDER: the HUD's own touches and the
 	# editor leave them to HudNet): the reference's speaker and mic in the column beside the minimap,
