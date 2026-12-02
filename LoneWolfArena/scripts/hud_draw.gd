@@ -189,20 +189,29 @@ static func item_arc(ci: CanvasItem, c: Vector2, r: float, opacity: float, activ
 
 ## FIRE's frame: a lighter band round the disc, a thin ring just inside the disc's edge broken by
 ## four notches (small ticks at the gaps), and a faint dotted ring outside; warm while `pressed`.
+## (The ticks and the dots are one draw command each.)
 static func fire_frame(ci: CanvasItem, c: Vector2, r: float, opacity: float, pressed := false) -> void:
 	ci.draw_arc(c, r * 1.085, 0.0, TAU, 72, Color(1, 1, 1, 0.1 * opacity), r * 0.17, true)
 	var line := Color(1.0, 0.62, 0.34, 0.95 * opacity) if pressed else Color(1, 1, 1, 0.78 * opacity)
 	var lw := maxf(1.6, r * 0.035)
 	var rr := r * 0.93
+	var ticks := PackedVector2Array()
 	for k in 4:
 		var a0 := TAU * k / 4.0
 		ci.draw_arc(c, rr, a0 + deg_to_rad(7.0), a0 + deg_to_rad(83.0), 18, line, lw, true)
 		var d := Vector2.from_angle(a0)
-		ci.draw_line(c + d * (rr - r * 0.05), c + d * (rr + r * 0.02), line, lw, true)
-	var dots := 44
-	var dc := Color(1.0, 0.62, 0.34, 0.5 * opacity) if pressed else Color(1, 1, 1, 0.2 * opacity)
-	for i in dots:
-		ci.draw_circle(c + Vector2.from_angle(TAU * i / dots) * r * 1.27, maxf(1.0, r * 0.018), dc, true, -1.0, true)
+		ticks.append(c + d * (rr - r * 0.05))
+		ticks.append(c + d * (rr + r * 0.02))
+	ci.draw_multiline(ticks, line, lw, true)
+	var dots := PackedVector2Array()
+	var n := 44
+	for i in n:
+		var a := TAU * i / n
+		var p := c + Vector2.from_angle(a) * r * 1.27
+		var t := Vector2.from_angle(a + PI * 0.5) * maxf(1.0, r * 0.017)
+		dots.append(p - t)
+		dots.append(p + t)
+	ci.draw_multiline(dots, Color(1.0, 0.62, 0.34, 0.5 * opacity) if pressed else Color(1, 1, 1, 0.22 * opacity), maxf(2.0, r * 0.034), true)
 
 
 ## Weapon slot background with its top-right corner cut off (the reference panel shape).
