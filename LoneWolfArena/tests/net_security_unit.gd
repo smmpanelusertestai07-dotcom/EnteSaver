@@ -4,7 +4,7 @@ extends RefCounted
 ## code what a hostile phone could publish on the public relay, with no relay at all:
 ## the lobby announce (signed, a time window, checked a few a frame, friends and known players
 ## first), the DUO / SQUAD search ("gseek" signed, a fresh word against recorded ones, a silent
-## host skipped).
+## host skipped), the group's room (the leader's messages signed: no member speaks as the leader).
 
 var t: Node
 
@@ -48,6 +48,7 @@ static func run(runner: Node) -> void:
 	Game.autotest = "unit"                  # nothing is saved
 	me._lobby_announce()
 	me._group_search()
+	me._group_leader()
 	Game.profile = saved_profile
 	Game.settings = saved_settings
 	Game.autotest = saved_at
@@ -307,3 +308,93 @@ func _group_search() -> void:
 	for p: RecordingCloud in all:
 		p.group_search_stop()
 		p.free()
+
+
+## The leader `lead` invites `who` (a friend, in the lobby), who accepts and is let in.
+func _join_group(lead: RecordingCloud, who: RecordingCloud, others: Array) -> void:
+	_hear(lead, who.hello_msg())
+	lead.group_invite(who.my_id)
+	for d: Dictionary in lead.take(Cloud.ROOT + "/u/" + who.my_id):
+		who._inbox_budget = 8.0
+		who._on_inbox(d)
+	who.answer_group_invite(true)
+	var room := Cloud.ROOT + "/g/" + String(lead._grp.gid)
+	who._tick_group(0.1, Time.get_ticks_msec())
+	for raw: PackedByteArray in who.take_raw(room):
+		lead._on_group(raw)
+	for raw: PackedByteArray in lead.take_raw(room):
+		for m: RecordingCloud in [who] + others:
+			m._on_group(raw)
+
+
+## S-07 (groups): the group room's keys are shared by every member and a packet names its own
+## sender, so any member could speak as the leader: REMOVE someone, DISBAND, rewrite the roster,
+## START a match into keys of its own, or silence the leader with one packet with a huge counter.
+func _group_leader() -> void:
+	var lead := _phone(0)
+	var mate := _phone(1)
+	var bad := _phone(2)
+	var ring := func(_n: String) -> void: pass
+	for c: RecordingCloud in [lead, mate, bad]:
+		c.group_invited.connect(ring)
+	Game.add_friend(lead.my_id, "LEAD")
+	Game.add_friend(mate.my_id, "MATE")
+	Game.add_friend(bad.my_id, "BAD")
+	Game.team_size = 4
+	_join_group(lead, mate, [])
+	_join_group(lead, bad, [mate])
+	_check(mate.in_group() and (mate.group.members as Array).size() == 3 and String(mate._grp.lpk) == lead._pk_pem
+		and (bad.group.members as Array).size() == 3, "a group of three: the members hold the leader's key from its signed invite")
+	var gid := String(lead._grp.gid)
+	var room := Cloud.ROOT + "/g/" + gid
+	var n := Cloud._group_seq0() * 4         # (far above the leader's own counter)
+	# 1. The member `bad` speaks as the leader.
+	mate._on_group(bad._seal({"k": "gkick", "id": mate.my_id}, lead.my_id, n, bad._grp.aes, bad._grp.mac))
+	_check(mate.in_group(), "a REMOVE a member made up in the leader's name removes nobody")
+	mate._on_group(bad._seal({"k": "gend"}, lead.my_id, n + 1, bad._grp.aes, bad._grp.mac))
+	_check(mate.in_group(), "nor does a made-up DISBAND end the group")
+	var fake_roster := lead._roster_msg()
+	fake_roster.erase("sg")
+	fake_roster["members"] = NetGroup.pack_members([{"id": lead.my_id, "name": "LEAD", "bundle": "default", "team": 0, "slot": 0},
+		{"id": mate.my_id, "name": "MATE", "bundle": "default", "team": 0, "slot": 1}])
+	mate._on_group(bad._seal(fake_roster, lead.my_id, n + 2, bad._grp.aes, bad._grp.mac))
+	_check((mate.group.members as Array).size() == 3, "a made-up roster changes nothing")
+	var aes := Marshalls.raw_to_base64(Crypto.new().generate_random_bytes(32))
+	mate._on_group(bad._seal({"k": "gstart", "room": "ab".repeat(16), "aes": aes, "mac": aes, "size": 2, "host": bad.my_id,
+		"roster": NetGroup.pack_roster(NetGroup.match_roster(mate.group.members))}, lead.my_id, n + 3, bad._grp.aes, bad._grp.mac))
+	_check(not mate.session_multi, "a made-up START takes nobody into a match")
+	# ... with a real signature of the leader's taken from another message: not this message's.
+	lead._group_roster()
+	var real_raw: PackedByteArray = lead.take_raw(room)[-1]
+	var real: Dictionary = lead._unseal(real_raw, lead._grp.aes, lead._grp.mac)
+	mate._on_group(bad._seal({"k": "gend", "sg": String(real.sg)}, lead.my_id, int(real.n), bad._grp.aes, bad._grp.mac))
+	_check(mate.in_group(), "the leader's signature of one message does not sign another")
+	# 2. The leader's own messages still count after the made-up counters, and only once.
+	mate._on_group(real_raw)
+	_check(int(mate._grp.their[lead.my_id]) == int(real.n), "the real leader is heard after made-up packets with huge counters")
+	lead.set_group_mode("lonewolf", 2)
+	var changed: PackedByteArray = lead.take_raw(room)[-1]
+	mate._on_group(changed)
+	_check(int(mate.group.size) == 2, "the leader's signed roster is taken")
+	lead.set_group_mode("lonewolf", 4)
+	mate._on_group(lead.take_raw(room)[-1])
+	mate._on_group(changed)
+	_check(int(mate.group.size) == 4, "a recorded roster of the leader's, played again, is not")
+	# 3. The leader's REMOVE, signed, works.
+	lead.kick_from_group(bad.my_id)
+	for raw: PackedByteArray in lead.take_raw(room):
+		if not bad._grp.is_empty():
+			bad._on_group(raw)
+		mate._on_group(raw)
+	_check(not bad.in_group() and mate.in_group() and (mate.group.members as Array).size() == 2, "the leader's own REMOVE removes the member")
+	# 4. A group whose leader does not sign (a build up to 1.10.2): its messages count as before.
+	mate._grp.lpk = ""
+	var plain := lead._roster_msg()
+	plain.erase("sg")
+	plain["size"] = 2
+	mate._on_group(lead._seal(plain, lead.my_id, Cloud._group_seq0() * 8, lead._grp.aes, lead._grp.mac))
+	_check(int(mate.group.size) == 2, "an older leader's unsigned roster is still taken by its members")
+	for id: String in [lead.my_id, mate.my_id, bad.my_id]:
+		Game.profile.friends.erase(id)
+	for c: RecordingCloud in [lead, mate, bad]:
+		c.free()

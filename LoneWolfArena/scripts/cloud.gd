@@ -3848,8 +3848,16 @@ func _group_has(id: String) -> bool:
 
 
 ## What a group invite signs: who sends it, to whom, and the wrapped group keys with the size.
-static func group_invite_text(from: String, to: String, sec: String) -> String:
-	return "ginv|%s|%s|%s" % [from, to, sec]
+## `signs`: the invite of a leader that signs what it says in the group's room ("v": 2, see
+## _group_send): it is part of what is signed, so nobody can take it out of an invite.
+static func group_invite_text(from: String, to: String, sec: String, signs := false) -> String:
+	return "%s|%s|%s|%s" % ["ginv2" if signs else "ginv", from, to, sec]
+
+
+## Whether a group invite says its leader signs its messages in the group's room ("v": 2).
+static func group_invite_signs(d: Dictionary) -> bool:
+	var v: Variant = d.get("v")
+	return (v is float or v is int) and float(v) >= 2.0
 
 
 ## A group invite signed by its sender's key, whose hash is the id it claims (always required).
@@ -3858,7 +3866,7 @@ func group_invite_proven(d: Dictionary, from: String) -> bool:
 		if typeof(d.get(k)) != TYPE_STRING:
 			return false
 	return String(d.pk).length() <= 1200 and from == String(d.pk).sha256_text().left(32) \
-		and verify_signed(String(d.pk), group_invite_text(from, my_id, String(d.sec)), String(d.sig))
+		and verify_signed(String(d.pk), group_invite_text(from, my_id, String(d.sec), group_invite_signs(d)), String(d.sig))
 
 
 ## The leader (or a solo: the first invite makes the group, this phone its leader) invites a friend:
@@ -3889,8 +3897,8 @@ func group_invite(friend_id: String) -> bool:
 	var sec_text := Marshalls.raw_to_base64(wrapped)
 	_code_kicked.erase(friend_id)
 	(_grp.invited as Dictionary)[friend_id] = Time.get_ticks_msec()
-	_publish_json(ROOT + "/u/" + friend_id, {"t": "ginv", "from": my_id, "name": String(Game.profile.name),
-		"bundle": String(Game.profile.bundle), "sec": sec_text, "pk": _pk_pem, "sig": _sign(group_invite_text(my_id, friend_id, sec_text))})
+	_publish_json(ROOT + "/u/" + friend_id, {"t": "ginv", "from": my_id, "name": String(Game.profile.name), "v": 2,
+		"bundle": String(Game.profile.bundle), "sec": sec_text, "pk": _pk_pem, "sig": _sign(group_invite_text(my_id, friend_id, sec_text, true))})
 	group_changed.emit()
 	return true
 
@@ -3909,7 +3917,8 @@ func _group_create(size: int) -> void:
 	seek_stop()                          # (a QUICK MATCH search ends: a group never plays a random 1 vs 1)
 	var gid := _crypto.generate_random_bytes(16).hex_encode()
 	_grp = {"gid": gid, "aes": _crypto.generate_random_bytes(32), "mac": _crypto.generate_random_bytes(32), "seq": _group_seq0(),
-		"their": {}, "seen": {}, "invited": {}, "beat_t": 0.0, "join_t": 0.0, "leader_ms": Time.get_ticks_msec(), "joining": false, "manual": false}
+		"their": {}, "seen": {}, "invited": {}, "beat_t": 0.0, "join_t": 0.0, "leader_ms": Time.get_ticks_msec(), "joining": false, "manual": false,
+		"sign": true}                    # (this phone leads it: it signs what it says in the room, _group_send)
 	group = {"gid": gid, "leader": my_id, "members": [_me_entry()], "status": "idle", "mode": "lonewolf", "size": size}
 	NetGroup.arrange(group.members, size, false)
 	_subscribe(ROOT + "/g/" + gid)
@@ -3926,7 +3935,8 @@ func _on_group_invite(from: String, d: Dictionary) -> void:
 	if sec.size() != 81 or not int(sec[80]) in [1, 2, 4]:
 		return
 	var gid := sec.slice(0, 16).hex_encode()
-	var inv := {"id": from, "gid": gid, "room": gid, "aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "size": int(sec[80])}
+	var inv := {"id": from, "gid": gid, "room": gid, "aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "size": int(sec[80]),
+		"lpk": String(d.pk) if group_invite_signs(d) else ""}      # (the key its leader signs with; "" a build up to 1.10.2)
 	var busy := in_session or session_multi or in_group() or (not group.is_empty() and not is_group_leader()) or not _ginv.is_empty() or in_room() \
 			or _room != "" or _accept_ms != 0       # (a duel's room handshake under way: no popup over it)
 	if busy or not Game.is_friend(from) or not NetMatch.allowed(from, my_id) or group_invited.get_connections().is_empty():
@@ -3964,7 +3974,8 @@ func answer_group_invite(accept: bool) -> void:
 	if not group.is_empty():
 		_group_close(false)
 	_grp = {"gid": inv.gid, "aes": inv.aes, "mac": inv.mac, "seq": _group_seq0(), "their": {}, "seen": {}, "invited": {},
-		"beat_t": GROUP_BEAT_S, "join_t": 0.0, "leader_ms": Time.get_ticks_msec(), "join_ms": Time.get_ticks_msec(), "joining": true, "manual": false}
+		"beat_t": GROUP_BEAT_S, "join_t": 0.0, "leader_ms": Time.get_ticks_msec(), "join_ms": Time.get_ticks_msec(), "joining": true, "manual": false,
+		"lpk": String(inv.get("lpk", ""))}
 	group = {"gid": inv.gid, "leader": inv.id, "members": [{"id": inv.id, "name": inv.name, "bundle": inv.bundle, "team": 0, "slot": 0}],
 		"status": "joining", "mode": "lonewolf", "size": int(inv.size)}
 	_subscribe(ROOT + "/g/" + String(inv.gid))
@@ -4298,8 +4309,9 @@ func _on_code_ask(d: Dictionary, accepted := false) -> Dictionary:
 	var b := String(CharacterModel.bundle_info(String(d.get("bundle", "default")) if typeof(d.get("bundle")) == TYPE_STRING else "default").id)
 	if not peers.has(from) and peers.size() < MAX_PEERS:
 		peers[from] = {"name": who if who != "" else "PLAYER", "bundle": b, "pk": String(d.pk), "seen": Time.get_ticks_msec()}
+	# ("pk" and "rt2": this leader signs what it says in the group's room, see _group_send)
 	var msg := {"t": "gin", "from": my_id, "name": String(Game.profile.name), "bundle": String(Game.profile.bundle), "sec": sec,
-		"rt": _code_tag(key, "gin" + sec + my_id)}
+		"rt": _code_tag(key, "gin" + sec + my_id), "pk": _pk_pem, "rt2": _code_tag(key, "gin2" + sec + my_id + _pk_pem)}
 	_publish_json(ROOT + "/u/" + from, msg)
 	group_changed.emit()
 	return msg
@@ -4385,8 +4397,14 @@ func _on_code_answer(from: String, d: Dictionary) -> void:
 	var who := Game.clean_name(String(d.get("name", ""))) if typeof(d.get("name")) == TYPE_STRING else ""
 	var b := String(CharacterModel.bundle_info(String(d.get("bundle", "default")) if typeof(d.get("bundle")) == TYPE_STRING else "default").id)
 	var gid := sec.slice(0, 16).hex_encode()
+	# The leader's key, when its answer says it signs its messages in the group's room.
+	var lpk := String(d.get("pk", "")) if typeof(d.get("pk")) == TYPE_STRING and typeof(d.get("rt2")) == TYPE_STRING else ""
+	if lpk != "" and (lpk.length() > 1200 or from != lpk.sha256_text().left(32) or not _crypto.constant_time_compare(
+			_code_tag(key, "gin2" + sec_text + from + lpk).to_utf8_buffer(), String(d.rt2).to_utf8_buffer())):
+		lpk = ""
 	_grp = {"gid": gid, "aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "seq": _group_seq0(), "their": {}, "seen": {}, "invited": {},
-		"beat_t": GROUP_BEAT_S, "join_t": 0.0, "leader_ms": Time.get_ticks_msec(), "join_ms": Time.get_ticks_msec(), "joining": true, "manual": false}
+		"beat_t": GROUP_BEAT_S, "join_t": 0.0, "leader_ms": Time.get_ticks_msec(), "join_ms": Time.get_ticks_msec(), "joining": true, "manual": false,
+		"lpk": lpk}
 	group = {"gid": gid, "leader": from, "members": [{"id": from, "name": who if who != "" else "PLAYER", "bundle": b, "team": 0, "slot": 0}],
 		"status": "joining", "mode": "lonewolf", "size": int(sec[80]), "code": code}
 	_subscribe(ROOT + "/g/" + gid)
@@ -4768,11 +4786,27 @@ func _on_gmatch_answer(from: String, d: Dictionary, accepted: bool) -> bool:
 	return true
 
 
+## A message into the group's room. The LEADER of a group signs every one ("sg" over
+## group_msg_text: the group, this phone, the packet's counter and all it says): the room's keys
+## are shared by every member and a packet names its own sender, so without it any member could
+## speak as the leader (a new roster, REMOVE, DISBAND, a START into a match of its own).
 func _group_send(d: Dictionary) -> void:
 	if _grp.is_empty():
 		return
 	_grp.seq = int(_grp.seq) + 1
+	if bool(_grp.get("sign", false)) and _key != null:
+		d["sg"] = _sign(group_msg_text(String(_grp.gid), my_id, int(_grp.seq), d))
 	_publish(ROOT + "/g/" + String(_grp.gid), _seal(d, my_id, int(_grp.seq), _grp.aes, _grp.mac))
+
+
+## What the leader's signature over a group room message covers: the group, the sender, the
+## packet's counter (a recorded one is of no use: counters only go up) and everything the message
+## says, as its JSON reads once parsed (the same text on both phones).
+static func group_msg_text(gid: String, from: String, n: int, d: Dictionary) -> String:
+	var body := d.duplicate()
+	for k in ["sg", "f", "n"]:
+		body.erase(k)
+	return "grp|%s|%s|%d|%s" % [gid, from, n, JSON.stringify(JSON.parse_string(JSON.stringify(body)))]
 
 
 ## The leader's roster: the truth for every member.
@@ -4843,6 +4877,14 @@ func _on_group(payload: PackedByteArray) -> void:
 	var n := int(d.n)
 	if n <= int((_grp.their as Dictionary).get(f, -1)):
 		return                       # replayed
+	# A leader that signs (its invite or its code answer said so, with its key): whatever comes
+	# under its id counts only with its signature, checked before the counter moves (a made-up
+	# packet with a huge counter would otherwise silence the real leader).
+	var lpk := String(_grp.get("lpk", ""))
+	if lpk != "" and f == leader:
+		if typeof(d.get("sg")) != TYPE_STRING or not _bucket("gL", 20.0, 20.0) \
+				or not verify_signed(lpk, group_msg_text(String(_grp.gid), f, n, d), String(d.sg)):
+			return
 	if not _bucket("g" + f, GROUP_RATE, 12.0):
 		return
 	_grp.their[f] = n

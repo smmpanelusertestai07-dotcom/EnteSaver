@@ -43,6 +43,18 @@ Group room: ROOT/g/<gid> (gid 32 hex), packets exactly like match rooms (_room_p
 IV, AES-256-CBC JSON with "f" sender id and "n" counter per sender, HMAC-SHA256), with the group's
 own AES and HMAC keys. A receiver keeps a counter per sender (replays dropped) and accepts only
 current members (plus a "gjoin" from an id the leader invited).
+The LEADER SIGNS every message it sends there: "sg" over Cloud.group_msg_text(gid, leader id, n, the
+message as its JSON reads once parsed) with its RSA key (Cloud._group_send, _grp.sign). The room's keys
+are shared by every member and a packet names its own sender, so without it any member could speak as
+the leader. A member holds the leader's key (_grp.lpk) from the invite or the code answer that said the
+leader signs: "ginv" {"v": 2, ..., sig over "ginv2|from|to|sec"} (the "v" is part of what is signed), or
+"gin" {..., "pk", "rt2" = code tag over "gin2" + sec + leader id + pk}. With that key, whatever arrives
+under the leader's id counts only with a valid "sg", checked BEFORE the counter moves (a made-up packet
+with a huge counter cannot silence the leader); the counter makes a recorded message useless. A leader
+of a build up to 1.10.2 says none of this: its members (any build) take its messages as before. Members'
+own messages ("gjoin", "gbeat", "gleave", "gchat", "gslot") are not signed yet: a member can still speak
+as another MEMBER (never as the leader). Custom rooms use the same room and do not sign yet (_grp.sign
+unset: the rooms code decides).
   "ginv" (inbox ROOT/u/<id>, like "tinv"): {"t":"ginv","from","name","bundle","sec","pk","sig"}
         sec = RSA(invitee pk, gid(16) + aes(32) + mac(32) + size byte), sig over "ginv|from|to|sec".
         Shown only from a friend this phone takes challenges from, while the lobby listens; not in a

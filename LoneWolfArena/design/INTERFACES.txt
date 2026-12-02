@@ -1298,3 +1298,7 @@ DUO / SQUAD search ("gseek" on ROOT/mm/g<size>): signed, a fresh word against re
   skipped: design/GROUPS.txt section 2 (Matchmaking). Cloud.gseek_text, _mm_hears(id), _mm_word_ok(word),
   _mm_snub(id, now); consts MM_DECIDE_MS, MM_NONCE_S, MM_SNUB_MAX_MS. search_found counts this unit and the
   units that hear it.
+Group room (ROOT/g/<gid>): the leader signs every message ("sg"), members check it with the key the invite /
+  code answer gave them: design/GROUPS.txt section 2. Cloud.group_msg_text(gid, from, n, d),
+  group_invite_text(from, to, sec, signs), group_invite_signs(d); _grp.sign (leader), _grp.lpk (member, "" = a
+  leader that does not sign).
