@@ -1281,8 +1281,8 @@ func _draw_weapon_panel(vs: Vector2) -> void:
 	var ax := main.position.x + s * 0.13
 	var ay := main.position.y + s * 0.34
 	var mag_col := Color(1, 1, 1, 0.98 * dim * o) if ammo > 0 else Color(1.0, 0.36, 0.3, o)
-	var aw := HudDraw.text(self, str(ammo), Vector2(ax, ay), int(s * 0.56), mag_col, 0, 2, "number")
-	HudDraw.text(self, "/%d" % reserve, Vector2(ax + aw + s * 0.03, ay + s * 0.08), int(s * 0.3), Color(1, 1, 1, 0.85 * dim * o), 0, 2, "number")
+	var aw := HudDraw.text(self, str(ammo), Vector2(ax, ay), int(s * 0.56), mag_col, 0, 2, "light")
+	HudDraw.text(self, "/%d" % reserve, Vector2(ax + aw + s * 0.03, ay + s * 0.08), int(s * 0.3), Color(1, 1, 1, 0.85 * dim * o), 0, 2, "light")
 	var status := "Reload" if gun_sel else "Tap to switch"
 	var st_col := Color(1, 1, 1, 0.86 * dim * o)
 	if reloading:
@@ -1334,11 +1334,13 @@ func _panel_bar(main: Rect2, s: float) -> Rect2:
 	return Rect2(main.position.x + s * 0.13, main.end.y - s * 0.13, main.size.x - s * 0.26, maxf(2.5, s * 0.05))
 
 
-## A small slot's cell: dark like the main slot; the one in hand lighter with a yellow line under it.
+## A small slot's cell: dark like the main slot and with the same cut corner, smaller; the one in
+## hand lighter with a yellow line under it.
 func _slot_cell(r: Rect2, sel: bool, pressed: bool, o: float) -> void:
-	draw_rect(r, Color(HudDraw.SLOT_BG, (0.86 if pressed else 0.76) * o))
+	var cut := r.size.y * 0.14
+	HudDraw.slot_rect(self, r, cut, Color(HudDraw.SLOT_BG, (0.86 if pressed else 0.76) * o))
 	if sel:
-		draw_rect(r, Color(1, 1, 1, 0.1 * o))
+		HudDraw.slot_rect(self, r, cut, Color(1, 1, 1, 0.1 * o))
 		draw_rect(Rect2(r.position.x, r.end.y - 3.0, r.size.x, 3.0), Color(HudDraw.YELLOW, 0.95 * o))
 
 
@@ -1950,8 +1952,8 @@ func _draw_score_bar(vs: Vector2, u: float) -> void:
 	HudDraw.slanted(self, ox0, ox0 + pw, 0.0, ph, -sl, HudDraw.ORANGE)
 	HudDraw.slanted(self, ox0, ox0 + pw, 0.0, ph * 0.45, -sl * 0.45, Color(1, 1, 1, 0.1))
 	var nfs := int(0.064 * u)
-	HudDraw.text(self, str(mine), Vector2(bx0 + pw * 0.5 + sl * 0.5, ph * 0.52), nfs, Color.WHITE, 1, 0, "number")
-	HudDraw.text(self, str(theirs), Vector2(ox0 + pw * 0.5 - sl * 0.5, ph * 0.52), nfs, Color.WHITE, 1, 0, "number")
+	HudDraw.text(self, str(mine), Vector2(bx0 + pw * 0.5 + sl * 0.5, ph * 0.52), nfs, Color.WHITE, 1, 0, "light")
+	HudDraw.text(self, str(theirs), Vector2(ox0 + pw * 0.5 - sl * 0.5, ph * 0.52), nfs, Color.WHITE, 1, 0, "light")
 	var bh := 0.03 * u
 	var by := 0.018 * u
 	var bw := 0.13 * u
@@ -1963,7 +1965,7 @@ func _draw_score_bar(vs: Vector2, u: float) -> void:
 	var oxl := ox0 + pw - sl * by / ph + gap
 	HudDraw.slanted(self, oxl, oxl + bw, by, bh, -bs, Color(0.08, 0.1, 0.12, 0.55))
 	HudDraw.slanted(self, oxl, oxl + bw * hp_bot, by, bh, -bs, HudDraw.ORANGE)
-	HudDraw.text(self, HudDraw.time_text(t), Vector2(cx, ph * 0.36), int(0.046 * u), HudDraw.RED if red else Color.WHITE, 1, 2, "number")
+	HudDraw.text(self, HudDraw.time_text(t), Vector2(cx, ph * 0.36), int(0.046 * u), HudDraw.RED if red else Color.WHITE, 1, 2, "light")
 	HudDraw.text_parts(self, [["Objective: ", Color(1, 1, 1, 0.95)], [str(goal), HudDraw.YELLOW]], Vector2(cx, ph * 0.8), int(0.027 * u), 1, 2, "semi")
 
 

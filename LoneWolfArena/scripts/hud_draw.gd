@@ -41,8 +41,10 @@ const PANEL_BG := Color(0.035, 0.04, 0.05, 0.9)
 const CARD_BG := Color(0.11, 0.12, 0.14, 0.92)
 const SHADOW := Color(0, 0, 0, 0.7)
 const SLOT_BG := Color(0.035, 0.04, 0.05)        # weapon panel slots: near-black at ~0.7 alpha
+const LIGHT_EMBOLDEN := -0.6                     # face("light"): the number face, thinner strokes
 
 static var _tex := {}
+static var _light: Font = null
 
 
 ## Cached icon texture by name ("v_fire", "weapon_ar", ...); `fallback` is used when missing.
@@ -79,13 +81,26 @@ static func weapon_tex(def: Dictionary) -> Texture2D:
 	return tex(icon_name, "weapon_sg" if icon_name == "weapon_sg_lever" else "weapon_ar")
 
 
+## The HUD's faces: UI.font's kinds plus "light", the number face with thinner strokes for the
+## HUD's big read-outs (the rounds in the weapon panel, the clock, the score).
+static func face(kind: String) -> Font:
+	if kind != "light":
+		return UI.font(kind)
+	if _light == null:
+		var fv := FontVariation.new()
+		fv.base_font = UI.font("number")
+		fv.variation_embolden = LIGHT_EMBOLDEN
+		_light = fv
+	return _light
+
+
 ## Draws `t` with its vertical centre at pos.y; align: 0 left, 1 centre, 2 right (of pos.x).
 ## Returns the text width.
 static func text(ci: CanvasItem, t: String, pos: Vector2, size: int, col: Color, align := 1,
 		outline := 0, kind := "bold", outline_col := SHADOW) -> float:
 	if t == "" or col.a <= 0.003:
 		return 0.0
-	var f := UI.font(kind)
+	var f := face(kind)
 	size = maxi(size, 6)
 	var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var x := pos.x
@@ -101,7 +116,7 @@ static func text(ci: CanvasItem, t: String, pos: Vector2, size: int, col: Color,
 
 
 static func text_width(t: String, size: int, kind := "bold") -> float:
-	return UI.font(kind).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(size, 6)).x
+	return face(kind).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(size, 6)).x
 
 
 ## Width of text made of coloured parts ([[text, Color], ...]) on one line.
