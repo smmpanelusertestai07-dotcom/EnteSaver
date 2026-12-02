@@ -2605,6 +2605,7 @@ func join_room(code: String, pin: String) -> void:
 	_join = {"code": code, "key": _room_key(code, pin), "t": Time.get_ticks_msec(), "ask_t": 0.0}
 	join_state = "asking"
 	room_notice = ""
+	_host_reopens = false            # (only this room's host can say it opens the room again: its roster)
 	room_changed.emit()
 
 
@@ -2612,6 +2613,7 @@ func join_room(code: String, pin: String) -> void:
 func leave_join() -> void:
 	_join = {}
 	join_state = ""
+	_host_reopens = false
 	if in_room() and String(group.leader) != my_id:
 		_group_close(true)
 		group_changed.emit()
@@ -2644,7 +2646,9 @@ func _room_enter(host: String, d: Dictionary) -> void:
 ## says nothing (the room closes then).
 func _room_gone(why: String) -> void:
 	var code := String(group.get("room", ""))
-	_left_room = {"j": _join.duplicate(), "ok": _host_reopens and join_state == "in", "ms": Time.get_ticks_msec()}
+	# (room_keep: a room its host CLOSED a moment before this phone's match start is the room of that match;
+	# a KICK or a host that left never brings a player back)
+	_left_room = {"j": _join.duplicate(), "ok": _host_reopens and join_state == "in" and why.contains("CLOSED"), "ms": Time.get_ticks_msec()}
 	_group_close(false)
 	_join = {}
 	join_state = ""

@@ -267,6 +267,13 @@ func _room_again() -> void:
 	_check(String(guest.room_again.get("code", "")) == code, "a room that closed a moment before this phone's match start is remembered too")
 	guest.room_again = {}
 	guest.join_room(code, "2468")
+	guest.join_state = "in"
+	guest._host_reopens = true
+	guest._room_gone("THE HOST REMOVED YOU FROM ROOM %s")
+	guest.room_notice = ""
+	guest.room_keep()
+	_check(guest.room_again.is_empty(), "a kicked player is not sent back to the room")
+	guest.join_room(code, "2468")
 	_check(not guest.room_waiting_host(), "a first join is not a wait for the host")
 	host.free()
 	guest.free()
