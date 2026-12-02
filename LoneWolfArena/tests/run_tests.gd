@@ -98,6 +98,11 @@ func _ready() -> void:
 	_test_release_fixes()
 	_test_safe_saves()
 	_test_clear_cache()
+	_test_music_duck()
+	_test_row_tap()
+	_test_ask_slots()
+	_test_whiz()
+	_test_practice_kept()
 	_test_no_sprint_firing()
 	_test_move_speeds()
 	_test_lobby_ui_rules()
@@ -2718,8 +2723,9 @@ func _test_release_fixes() -> void:
 		_check(FileAccess.get_file_as_string(path).contains("application/config/version"), "%s shows the project's version" % path)
 	_check(not FileAccess.get_file_as_string("res://scripts/lobby.gd").contains("application/config/version"),
 		"the lobby shows no version (as the reference: only before the lobby)")
-	_check(PauseMenu.quit_question(false, true).is_empty(), "TRAINING GROUND's QUIT MATCH quits at one tap")
-	_check(not PauseMenu.asks_before_quit("training", false), "TRAINING GROUND (solo or DUO / SQUAD) does not ask")
+	_check(PauseMenu.quit_question(false, true).is_empty(), "the target dummy's QUIT MATCH quits at one tap")
+	_check(not PauseMenu.asks_before_quit("training", false, true), "the target dummy (nothing counted) does not ask")
+	_check(PauseMenu.asks_before_quit("training", false), "TRAINING GROUND against a bot (counted) asks before QUIT MATCH")
 	_check(PauseMenu.asks_before_quit("duo", false) and PauseMenu.asks_before_quit("squad", false),
 		"a DUO / SQUAD against bots (the search found nobody; counted) asks before QUIT MATCH")
 	_check(PauseMenu.asks_before_quit("lonewolf", true), "an online match asks before QUIT MATCH")
@@ -2801,6 +2807,101 @@ func _test_clear_cache() -> void:
 		and CacheCleaner.size_text(13 * 1048576) == "13.0 MB", "a second clear frees nothing; sizes read as B, KB, MB")
 	for rel: String in kept:
 		DirAccess.remove_absolute(root.path_join(rel))
+
+
+func _test_music_duck() -> void:
+	Audio.stop_music()
+	Audio.duck_music(0.0)
+	Audio.play_music("lobby_music", -4.0)
+	Audio.duck_music(-6.0)                       # a search that already runs when the lobby opens
+	Audio._music_tw.custom_step(2.0)
+	_check(absf(Audio._music.volume_db + 10.0) < 0.01, "a duck during the music's fade-in ends 6 dB under the music (%.2f dB)" % Audio._music.volume_db)
+	Audio.duck_music(0.0)
+	Audio._music_tw.custom_step(1.0)
+	_check(absf(Audio._music.volume_db + 4.0) < 0.01, "the search over, the music is back on its own volume (%.2f dB)" % Audio._music.volume_db)
+	Audio.duck_music(-6.0)
+	Audio._music_tw.custom_step(0.2)             # SEARCH, then CANCEL at once
+	Audio.duck_music(0.0)
+	Audio._music_tw.custom_step(1.0)
+	_check(absf(Audio._music.volume_db + 4.0) < 0.01, "a search cancelled at once leaves the music where it was (%.2f dB)" % Audio._music.volume_db)
+	Audio.stop_music()
+	Audio.duck_music(-6.0)
+	Audio.play_music("lobby_music", -4.0)        # the music starts while a search runs
+	Audio._music_tw.custom_step(2.0)
+	_check(absf(Audio._music.volume_db + 10.0) < 0.01, "music that starts during a search starts ducked (%.2f dB)" % Audio._music.volume_db)
+	Audio.duck_music(0.0)
+	Audio.stop_music()
+
+
+func _test_row_tap() -> void:
+	var row := Control.new()
+	row.size = Vector2(300, 60)
+	add_child(row)
+	var taps := [0]
+	UI.on_tap(row, func() -> void: taps[0] += 1)
+	var touch := func(at: Vector2, pressed: bool) -> void:
+		var e := InputEventScreenTouch.new()
+		e.position = at
+		e.pressed = pressed
+		row.gui_input.emit(e)
+	var mouse := func(at: Vector2, pressed: bool) -> void:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.position = at
+		e.global_position = at
+		e.pressed = pressed
+		row.gui_input.emit(e)
+	touch.call(Vector2(40, 30), true)
+	_check(taps[0] == 0, "a finger put down on a list row does nothing yet (a drag would scroll the list)")
+	touch.call(Vector2(40, 30 + UI.SCROLL_DEADZONE + 30), false)
+	_check(taps[0] == 0, "a finger that moved off as a scroll is no tap")
+	touch.call(Vector2(40, 30), true)
+	mouse.call(Vector2(40, 30), true)            # (the engine's doubled press)
+	touch.call(Vector2(43, 31), false)
+	mouse.call(Vector2(43, 31), false)
+	_check(taps[0] == 1, "a tap on a list row runs its action once, on the release (%d)" % taps[0])
+	touch.call(Vector2(40, 30), false)
+	_check(taps[0] == 1, "a release with no press before it is no tap")
+	row.queue_free()
+
+
+func _test_ask_slots() -> void:
+	var layer := Node.new()
+	add_child(layer)
+	var notices: Array[Control] = []
+	for i in 2:
+		var c := Control.new()
+		c.offset_top = LobbyNet.TOAST_TOP + float(LobbyNet.free_toast_slot(layer)) * LobbyNet.TOAST_STEP
+		layer.add_child(c)
+		notices.append(c)
+	_check(notices[0].offset_top != notices[1].offset_top and LobbyNet.free_toast_slot(layer) == 2, "two asks stand under each other")
+	notices[0].queue_free()                      # the first one is answered
+	var third := LobbyNet.TOAST_TOP + float(LobbyNet.free_toast_slot(layer)) * LobbyNet.TOAST_STEP
+	_check(third != notices[1].offset_top and third == LobbyNet.TOAST_TOP, "a third ask takes the answered one's row, not the open one's (%d)" % int(third))
+	layer.queue_free()
+
+
+func _test_whiz() -> void:
+	var head := Vector3(0, 1.6, 10)
+	var from := Vector3(0, 1.6, 0)
+	var near: Variant = Fighter.whiz_point(head, from, (Vector3(0.8, 1.6, 10) - from).normalized())
+	_check(near != null and (near as Vector3).distance_to(head) < 1.0, "a shot that passes 0.8 m beside the head whizzes there")
+	_check(Fighter.whiz_point(head, from, Vector3(0, 0, 1)) == null, "a shot through the head does not whiz (it hits)")
+	_check(Fighter.whiz_point(head, from, (Vector3(4, 1.6, 10) - from).normalized()) == null, "a shot 4 m wide is not heard")
+	_check(Fighter.whiz_point(Vector3(0.5, 1.6, 1), from, Vector3(0, 0, 1)) == null, "a muzzle 1 m away gives no whiz")
+	_check(Fighter.whiz_point(head, from, Vector3(0, 0, -1)) == null, "a shot the other way gives no whiz")
+
+
+func _test_practice_kept() -> void:
+	var saved := Game.settings.duplicate(true)
+	Game.practice = true
+	_check(Game.settings.get("practice") == true and Game.practice, "the DUMMY choice is a setting (kept over a restart, as the bot's level is)")
+	Game.settings["practice"] = "yes"
+	Game._sanitize_settings()
+	_check(not Game.practice and Game.settings.practice == false, "a broken value of it is the default: a bot")
+	Game.practice = false
+	_check(Game.DEFAULT_SETTINGS.practice == false, "a new player starts against a bot")
+	Game.settings = saved
 
 
 func _test_no_sprint_firing() -> void:

@@ -649,7 +649,7 @@ static func ask_toast(owner_lobby: Lobby, text: String, seconds: float, on_accep
 	p.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	p.offset_left = -TOAST_W * 0.5
 	p.offset_right = TOAST_W * 0.5
-	p.offset_top = 10.0 + float(layer.get_child_count()) * 84.0
+	p.offset_top = TOAST_TOP + float(free_toast_slot(layer)) * TOAST_STEP
 	layer.add_child(p)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -678,6 +678,23 @@ static func ask_toast(owner_lobby: Lobby, text: String, seconds: float, on_accep
 	p.get_tree().create_timer(seconds).timeout.connect(answer.bind(false))
 	alert(true)
 	return p
+
+
+const TOAST_TOP := 10.0
+const TOAST_STEP := 84.0
+
+
+## The highest row of the notice layer that no notice stands on. An answered notice frees its row, so
+## the next one never lands on a notice that is still open.
+static func free_toast_slot(layer: Node) -> int:
+	var taken := {}
+	for c in layer.get_children():
+		if c is Control and not c.is_queued_for_deletion():
+			taken[roundi(((c as Control).offset_top - TOAST_TOP) / TOAST_STEP)] = true
+	var slot := 0
+	while taken.has(slot):
+		slot += 1
+	return slot
 
 
 ## A sound for an invite (ui_invite, with a short vibration when the vibration setting allows) or a

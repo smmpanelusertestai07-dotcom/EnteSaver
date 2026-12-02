@@ -330,12 +330,9 @@ func _fill() -> void:
 		var who := String((cloud.peers[id] as Dictionary).get("name", "PLAYER"))
 		var row := _row(cloud, id, who if who != "" else "PLAYER")
 		row.name = "SocialOnline_" + Cloud.friend_code(id)
-		# (a tap on the row opens the player's card)
+		# (a tap on the row opens the player's card: on the finger's release, so a drag scrolls the list)
 		row.mouse_filter = Control.MOUSE_FILTER_STOP
-		row.gui_input.connect(func(e: InputEvent) -> void:
-			if (e is InputEventMouseButton and (e as InputEventMouseButton).pressed and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT) \
-					or (e is InputEventScreenTouch and (e as InputEventScreenTouch).pressed):
-				lobby.profile_ui.open_player(id))
+		UI.on_tap(row, func() -> void: lobby.profile_ui.open_player(id))
 		_list.add_child(row)
 
 

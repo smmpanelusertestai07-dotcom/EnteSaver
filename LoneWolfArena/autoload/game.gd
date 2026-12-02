@@ -72,6 +72,7 @@ const DEFAULT_SETTINGS := {
 	"difficulty": 1,
 	"last_pick": "ar",
 	"team_size": 1,               # SOLO 1, DUO 2, SQUAD 4: the team size START plays (Game.team_size)
+	"practice": false,            # TRAINING GROUND against the target dummy instead of a bot (Game.practice)
 	# ONLINE (SettingsPanel's tab, scripts/settings_online.gd)
 	"chat": true,                 # chat in an online match (NetChat)
 	"friend_chat": true,          # FRIENDS CHAT: true friends only, false off
@@ -92,7 +93,7 @@ const DEFAULT_SETTINGS := {
 }
 ## Round 8's on / off settings (checked like BOOL_SETTINGS).
 const BOOL_SETTINGS_R8 := ["wall_quick", "hit_ring", "enemy_outline", "gunshot_alerts", "kill_badges", "damage_numbers",
-	"dynamic_crosshair"]
+	"dynamic_crosshair", "practice"]
 ## The values of the setting challenges_from (SettingsOnline shows them in this order).
 const CHALLENGES_EVERYONE := 0
 const CHALLENGES_FRIENDS := 1
@@ -220,9 +221,14 @@ var last_result: Dictionary = {}
 var autotest := ""
 var shots_dir := ""
 ## TRAINING GROUND against the target dummy (the lobby's DUMMY chip) instead of a bot: a dummy
-## with endless HP, no zone, no clock, nothing recorded. The chips set it and it stays chosen for
-## this session; an online match ignores it.
-var practice := false
+## with endless HP, no zone, no clock, nothing recorded. The chips set it; kept as the setting
+## "practice" (as the bot's level and the mode are), so the choice is still there after a restart.
+## An online match ignores it.
+var practice: bool:
+	get:
+		return settings.get("practice") is bool and bool(settings.get("practice"))
+	set(value):
+		settings["practice"] = value
 ## The next arena run is a match against another phone (LONE WOLF): `session` is the Cloud
 ## (internet, see scripts/cloud.gd) or the Lan (PLAY WITHOUT INTERNET, scripts/lan.gd: a Cloud whose
 ## room runs over the local network) that connected the two.

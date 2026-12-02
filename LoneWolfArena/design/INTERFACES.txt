@@ -399,7 +399,7 @@ listed here. If a part needs something new from the core, add it in its own file
 - `PauseMenu.new()` (Control, works while paused): the in-match menu behind the HUD's gear and
   Android back, signal `closed`. It is the settings at once (`settings`, a `SettingsPanel` with
   `in_match = true`, added at the end of the frame it opens in) with `Quit` (QUIT MATCH: TRAINING
-  GROUND quits at one tap; any other match, online or a DUO / SQUAD against bots, asks first,
+  GROUND's target dummy quits at one tap; any other match, online or against bots, asks first,
   `PauseMenu.asks_before_quit` / `PauseMenu.quit_question`, in the panel's own
   question `Confirm` (`SettingsPanel.ask`) with ConfirmCancel / ConfirmOk "QUIT": a counted match
   is a defeat, LEFT in HISTORY; back closes the question first) at the foot of
@@ -581,7 +581,7 @@ listed here. If a part needs something new from the core, add it in its own file
   size chips both go through `LobbyDialogs.pick_size(m, n)`); the
   opponent chips `Diff_EASY|NORMAL|HARD|DUMMY` (row `Difficulty`) are on the TRAINING GROUND card:
   a tap picks TRAINING GROUND with that opponent and closes SELECT MODE; DUMMY sets
-  `Game.practice` (session only, an online match ignores it). START: TRAINING
+  `Game.practice` (kept as the setting "practice", so the choice outlives a restart; an online match ignores it). START: TRAINING
   GROUND -> `Loading.start_match` (caption LOADING); LONE WOLF -> `friends.open("online")`.
   `Game.count_match(mode)` and `Game.record_match(result)` count the totals and
   `profile.modes[mode]` (matches, wins, kills); the target dummy counts nowhere.

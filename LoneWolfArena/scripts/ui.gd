@@ -692,6 +692,39 @@ static func style_scroll(sc: ScrollContainer) -> void:
 const SCROLL_DEADZONE := 12
 
 
+## A tap on `control` (a row of a scrolling list that is no Button): `action` runs when the finger
+## comes UP, and only if it moved less than SCROLL_DEADZONE (a drag scrolls the list). The engine
+## doubles a touch as a mouse press: one tap runs the action once.
+static func on_tap(control: Control, action: Callable) -> void:
+	var down := {}       # where the finger / the mouse went down
+	var last := [-1000]  # when the action ran last (ticks ms)
+	control.gui_input.connect(func(e: InputEvent) -> void:
+		var kind := ""
+		var at := Vector2.ZERO
+		var pressed := false
+		if e is InputEventMouseButton and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			kind = "mouse"
+			at = (e as InputEventMouseButton).global_position
+			pressed = (e as InputEventMouseButton).pressed
+		elif e is InputEventScreenTouch:
+			kind = "touch"
+			at = control.get_global_transform_with_canvas() * (e as InputEventScreenTouch).position
+			pressed = (e as InputEventScreenTouch).pressed
+		if kind == "":
+			return
+		if pressed:
+			down[kind] = at
+			return
+		if not down.has(kind):
+			return
+		var moved := at.distance_to(down[kind])
+		down.erase(kind)
+		var now := Time.get_ticks_msec()
+		if moved < float(SCROLL_DEADZONE) and now - int(last[0]) > 250:
+			last[0] = now
+			action.call())
+
+
 ## A finger drag scrolls `sc` wherever it starts on its rows. Buttons and plates keep a touch to
 ## themselves (MOUSE_FILTER_STOP), so only the gaps between rows would scroll: every such control
 ## under `content` passes the touch on to `sc` too. A tap still presses the button under it; once
