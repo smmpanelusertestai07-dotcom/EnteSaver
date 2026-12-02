@@ -5747,13 +5747,14 @@ const MK_MAX_W := 8              # wraps in one "mk" (a SQUAD match's other memb
 
 
 ## This match's pair keys: "pk" the members' proven keys, "kin" the keys of their tags to this
-## phone, "kout" this phone's keys for them, "kw" those keys wrapped, "order" the sorted roster ids.
+## phone ("win": as they came wrapped), "kout" this phone's keys for them, "kw" those keys wrapped,
+## "order" the sorted roster ids.
 func _mk() -> Dictionary:
 	if not _multi.has("mk"):
 		var order: Array = (_multi.get("ids", {}) as Dictionary).keys()
 		order.sort()
-		_multi.mk = {"pk": {}, "kin": {}, "kout": {}, "kw": {}, "order": order, "t": -100000, "t0": Time.get_ticks_msec(),
-			"dirty": true}
+		_multi.mk = {"pk": {}, "kin": {}, "win": {}, "kout": {}, "kw": {}, "order": order, "t": -100000,
+			"t0": Time.get_ticks_msec(), "dirty": true}
 	return _multi.mk
 
 
@@ -5831,20 +5832,23 @@ func _mk_on(d: Dictionary, f: String, n: int) -> void:
 			return
 	var mk := _mk()
 	var kin: Dictionary = mk.kin
-	if kin.has(f) and n <= int((_multi.seq as Dictionary).get(f, -1)):
-		return                           # (an older "mk" of a member already proven: a replay)
+	var mine: Variant = (w as Dictionary).get(my_id)
+	if kin.has(f) and (n <= int((_multi.seq as Dictionary).get(f, -1)) or (typeof(mine) == TYPE_STRING
+			and String(mine) == String((mk.win as Dictionary).get(f, "")) and String(pk) == String((mk.pk as Dictionary).get(f, "")))):
+		return                           # (an older "mk" of a proven member, or its same keys again: no check, no decrypt)
 	if String(pk).sha256_text().left(32) != f or not key_text_ok(String(pk)) \
 			or not _bucket("mk" + f, 2.0, 6.0) or not _bucket("mkA", 16.0, 32.0) \
 			or not verify_signed(String(pk), mk_text(_room, f, n, w as Dictionary), String(d.sg)):
 		return
 	mk.pk[f] = String(pk)
 	var had: PackedByteArray = kin.get(f, PackedByteArray())
-	var mine: Variant = (w as Dictionary).get(my_id)
 	var k := _crypto.decrypt(_key, Marshalls.base64_to_raw(String(mine))) if typeof(mine) == TYPE_STRING else PackedByteArray()
 	if k.size() == 32:
 		kin[f] = k
+		mk.win[f] = String(mine)
 	else:
 		kin.erase(f)
+		(mk.win as Dictionary).erase(f)
 	if had != PackedByteArray(kin.get(f, PackedByteArray())) or not (mk.kout as Dictionary).has(f):
 		mk.dirty = true                  # (it gets this phone's key or pair key: new, or back with new ones)
 	_multi.seq[f] = n                    # (the true counter, whatever a made-up packet said before)
