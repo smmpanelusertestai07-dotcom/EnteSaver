@@ -78,7 +78,7 @@ its messages as before; the group's voice frames (their own topic) are not signe
                                                       that group (NetChat.group_*). Builds before 1.9
                                                       ignore it (no "gchat" case in their match).
 Matchmaking (never retained): ROOT/mm/g<size> ("g2" DUO, "g4" SQUAD), every SEEK_S from each
-searching LEADER (a solo searcher is a leader of 1): {"t":"gseek","id","pk","m":[[id,name,bundle],..],
+searching LEADER (a solo searcher is a leader of 1): {"t":"gseek2","id","pk","m":[[id,name,bundle],..],
 "saw":[leader id + the word that leader said],"c":its own word,"ts":unix ms,"sig"}. SIGNED (sig over
 Cloud.gseek_text(id, size, m, saw, c, ts) by the key the id is the hash of; "ts" later with each one):
 an unsigned or made-up "gseek" is not heard. "c" is a random word the sender changes every MM_NONCE_S
@@ -87,8 +87,9 @@ search's word of now or the one before, so a recorded "gseek" is neither counted
 offered a match, nor waited for. A full table (MM_UNITS_MAX) gives a place to a unit that hears this one
 before one that does not. A lower unit that hears this one and could make the match from what this one
 hears, but sends no "gmatch" within MM_DECIDE_MS (6 s), is skipped MM_SNUB_MS (20 s, doubled each further
-time, Cloud._mm_snub) and the next lowest decides. Builds up to 1.10.2 sign no "gseek": the two kinds
-search side by side on the same topic and are never matched with each other (nobody waits for the other).
+time, Cloud._mm_snub) and the next lowest decides. Builds up to 1.10.2 say "gseek", unsigned: this build
+does not hear that kind, and they do not hear "gseek2" (they would count its units as found and never be
+matched with them): the two kinds search side by side on the same topic (nobody waits for the other).
 The searching leader with the lowest id among those it sees becomes the MATCH HOST: it picks
 units (groups whole, never split) until 2 x size humans fit two teams, then sends each other unit's
 leader a signed "gmatch" (inbox, RSA-wrapped like "ginv"): room, aes, mac, size, roster (slot ->

@@ -312,7 +312,7 @@ func _team_seek() -> void:
 	var ts := [Cloud.unix_ms()]
 	var seek := func(o: Cloud, team: int) -> PackedByteArray:
 		ts[0] += 1
-		return JSON.stringify({"t": "seek", "id": o.my_id, "pk": o._pk_pem, "saw": [], "c": "0a0a0a0a", "ts": ts[0],
+		return JSON.stringify({"t": Cloud.SEEK_KIND, "id": o.my_id, "pk": o._pk_pem, "saw": [], "c": "0a0a0a0a", "ts": ts[0],
 			"sig": o._sign(Cloud.seek_text(o.my_id, team, [], "0a0a0a0a", ts[0]))}).to_utf8_buffer()
 	me.team_seek_start(2)
 	me.send_seek([])
@@ -323,7 +323,7 @@ func _team_seek() -> void:
 	me._on_publish(Cloud.ROOT + "/mm/t2", seek.call(others[2], 2))
 	_check(seen == [others[2].my_id] and me.quick_seen.keys() == [others[2].my_id], "a DUO search hears only DUO seekers (%s)" % str(seen))
 	for i in 300:
-		me._on_seek(JSON.stringify({"t": "seek", "id": "%032x" % (i + 1), "saw": []}).to_utf8_buffer())
+		me._on_seek(JSON.stringify({"t": Cloud.SEEK_KIND, "id": "%032x" % (i + 1), "saw": []}).to_utf8_buffer())
 	_check(me.quick_seen.size() == 1, "a flood of made-up seekers is not heard (%d)" % me.quick_seen.size())
 	for i in Cloud.QUICK_SEEN_MAX:
 		me.quick_seen["%032x" % (i + 1)] = Time.get_ticks_msec() + i

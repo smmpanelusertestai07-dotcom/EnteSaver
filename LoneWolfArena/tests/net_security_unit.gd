@@ -223,7 +223,7 @@ func _lobby_announce() -> void:
 ## by the word that leader said.
 func _gseek(p: Cloud, saw: Array, word: String, ts: int) -> PackedByteArray:
 	var m := [[p.my_id, "P", "default"]]
-	return JSON.stringify({"t": "gseek", "id": p.my_id, "pk": p._pk_pem, "m": m, "saw": saw, "c": word, "ts": ts,
+	return JSON.stringify({"t": Cloud.GSEEK_KIND, "id": p.my_id, "pk": p._pk_pem, "m": m, "saw": saw, "c": word, "ts": ts,
 		"sig": p._sign(Cloud.gseek_text(p.my_id, 2, m, saw, word, ts))}).to_utf8_buffer()
 
 
@@ -259,10 +259,22 @@ func _group_search() -> void:
 	_check(said.has("sig") and said.has("ts") and Cloud.verify_signed(me._pk_pem,
 		Cloud.gseek_text(me.my_id, 2, said.m, said.saw, String(said.c), int(said.ts)), String(said.sig)),
 		"a searching unit's \"gseek\" is signed by its leader's key")
+	# (a build up to 1.10.2 takes only "gseek": it would count this unit's players as found and
+	# never be matched with them; under its own kind it does not hear this search at all)
+	_check(String(said.t) == Cloud.GSEEK_KIND and Cloud.GSEEK_KIND != "gseek", "and goes out under a kind older builds do not take for theirs")
+	var old_kind := said.duplicate()
+	old_kind["t"] = "gseek"
+	var third: RecordingCloud = others[0]
+	var heard_before: int = (third._mm.units as Dictionary).size()
+	(third._mm.units as Dictionary).erase(me.my_id)
+	(third._mm.last as Dictionary).erase(me.my_id)
+	third._on_gseek(JSON.stringify(old_kind).to_utf8_buffer())
+	_check(not (third._mm.units as Dictionary).has(me.my_id) and heard_before > 0, "an older build's kind of \"gseek\" is not heard here either")
+	third._on_gseek(JSON.stringify(said).to_utf8_buffer())
 	var ghost := _fake("lowunit", me.my_id)
-	me._on_gseek(JSON.stringify({"t": "gseek", "id": ghost[0], "pk": ghost[1], "m": [[ghost[0], "X", "default"]],
+	me._on_gseek(JSON.stringify({"t": Cloud.GSEEK_KIND, "id": ghost[0], "pk": ghost[1], "m": [[ghost[0], "X", "default"]],
 		"saw": [me.my_id]}).to_utf8_buffer())
-	me._on_gseek(JSON.stringify({"t": "gseek", "id": ghost[0], "pk": ghost[1], "m": [[ghost[0], "X", "default"]],
+	me._on_gseek(JSON.stringify({"t": Cloud.GSEEK_KIND, "id": ghost[0], "pk": ghost[1], "m": [[ghost[0], "X", "default"]],
 		"saw": [me.my_id + String(me._mm.c)], "c": "abcd", "ts": Cloud.unix_ms(), "sig": "A".repeat(344)}).to_utf8_buffer())
 	_check(not (me._mm.units as Dictionary).has(ghost[0]), "a made-up searching unit is not heard")
 	_mm_round(four)
@@ -311,7 +323,7 @@ func _group_search() -> void:
 	# 4. A flood of well-formed made-up units costs a bounded number of signature checks.
 	for i in 100:
 		var f := _fake("mmflood%d" % i)
-		me._on_gseek(JSON.stringify({"t": "gseek", "id": f[0], "pk": f[1], "m": [[f[0], "F", "default"]], "saw": [], "c": "ffff",
+		me._on_gseek(JSON.stringify({"t": Cloud.GSEEK_KIND, "id": f[0], "pk": f[1], "m": [[f[0], "F", "default"]], "saw": [], "c": "ffff",
 			"ts": ts, "sig": "A".repeat(344)}).to_utf8_buffer())
 	_check(float(me._buckets["gseek"][0]) < 1.0 and (me._mm.units as Dictionary).size() <= 4, "a flood of made-up units uses up its own small budget and lists none")
 	# 5. A full table: a unit that hears this one takes the place of one that does not.
@@ -425,7 +437,7 @@ func _group_leader() -> void:
 
 ## A 1 vs 1 "seek" of the phone `p` as it would publish it.
 func _seek(p: Cloud, saw: Array, word: String, ts: int) -> PackedByteArray:
-	return JSON.stringify({"t": "seek", "id": p.my_id, "pk": p._pk_pem, "saw": saw, "c": word, "ts": ts,
+	return JSON.stringify({"t": Cloud.SEEK_KIND, "id": p.my_id, "pk": p._pk_pem, "saw": saw, "c": word, "ts": ts,
 		"sig": p._sign(Cloud.seek_text(p.my_id, 0, saw, word, ts))}).to_utf8_buffer()
 
 
@@ -445,8 +457,8 @@ func _quick_match() -> void:
 		"a searching phone's \"seek\" is signed by its key")
 	# 1. Made-up seekers that name this phone.
 	var ghost := "f".repeat(32)
-	me._on_seek(JSON.stringify({"t": "seek", "id": ghost, "saw": [me.my_id]}).to_utf8_buffer())
-	me._on_seek(JSON.stringify({"t": "seek", "id": ghost, "pk": "x", "saw": [me.my_id + String(mine.c)], "c": "aaaa", "ts": Cloud.unix_ms(),
+	me._on_seek(JSON.stringify({"t": Cloud.SEEK_KIND, "id": ghost, "saw": [me.my_id]}).to_utf8_buffer())
+	me._on_seek(JSON.stringify({"t": Cloud.SEEK_KIND, "id": ghost, "pk": "x", "saw": [me.my_id + String(mine.c)], "c": "aaaa", "ts": Cloud.unix_ms(),
 		"sig": "A".repeat(344)}).to_utf8_buffer())
 	_check(seen.is_empty() and me.quick_seen.is_empty(), "a made-up seeker is not heard: nobody is challenged for it")
 	# 2. A real seeker: it sees this phone NOW only with this search's word.
@@ -460,6 +472,7 @@ func _quick_match() -> void:
 	me.send_seek([other.my_id])
 	var named: Dictionary = me.take(Cloud.SEEK_TOPIC)[-1]
 	_check(named.saw == [other.my_id + "0a0a0a0a"], "this phone's \"seek\" names the seekers it heard with their words")
+	_check(String(named.t) == Cloud.SEEK_KIND and Cloud.SEEK_KIND != "seek", "and goes out under a kind older builds do not take for theirs")
 	# 3. A quick challenge waits QUICK_TIMEOUT_MS, a friend's INVITE_TIMEOUT_MS; the search tells
 	# no answer from a decline.
 	_hear(me, other.hello_msg())

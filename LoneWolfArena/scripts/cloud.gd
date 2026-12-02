@@ -343,6 +343,12 @@ const QUICK_SEEN_MAX := 64     # seekers remembered by a search (a flood of made
 ## A QUICK MATCH challenge is answered by the other phone itself (it is searching too): one not
 ## answered this long has failed (a friend's challenge waits INVITE_TIMEOUT_MS for a person).
 const QUICK_TIMEOUT_MS := 5000
+## The signed search messages' kinds ("t"). Builds up to 1.10.2 say "seek" / "gseek" unsigned and
+## would take this build's ones for their own kind (count their players as found, challenge them,
+## and never get a match with them): under another name they do not hear them at all, as this
+## build does not hear theirs. The two kinds search side by side.
+const SEEK_KIND := "seek2"
+const GSEEK_KIND := "gseek2"
 var invite_unanswered := false # the last challenge that failed got no answer at all (false: it was declined)
 var _seek_c := ""              # this search's word (as "gseek"'s "c": MM_NONCE_S), the one before, when it changed
 var _seek_c0 := ""
@@ -1504,7 +1510,7 @@ func send_seek(saw: Array) -> bool:
 	for id: Variant in saw.slice(0, 8):
 		named.append(String(id) + String((_seek_heard.get(String(id), {}) as Dictionary).get("c", "")))
 	_seek_ts = maxi(unix_ms(), _seek_ts + 1)
-	_publish_json(_seek_topic(), {"t": "seek", "id": my_id, "pk": _pk_pem, "saw": named, "c": _seek_c, "ts": _seek_ts,
+	_publish_json(_seek_topic(), {"t": SEEK_KIND, "id": my_id, "pk": _pk_pem, "saw": named, "c": _seek_c, "ts": _seek_ts,
 		"sig": _sign(seek_text(my_id, seek_team, named, _seek_c, _seek_ts))})
 	return true
 
@@ -1522,7 +1528,7 @@ func _on_seek(payload: PackedByteArray) -> void:
 	if not seeking or payload.size() > 2048:
 		return
 	var d: Variant = JSON.parse_string(payload.get_string_from_utf8())
-	if not d is Dictionary or String((d as Dictionary).get("t", "")) != "seek":
+	if not d is Dictionary or String((d as Dictionary).get("t", "")) != SEEK_KIND:
 		return
 	for k in ["id", "pk", "sig", "c"]:
 		if typeof(d.get(k)) != TYPE_STRING:
@@ -4587,7 +4593,7 @@ func group_duel_tag(sender: String) -> String:
 
 # ---------------------------------------------------------------- matchmaking (gseek / gmatch)
 # Every searching LEADER (a solo searcher leads a unit of one) says "gseek" on ROOT/mm/g<size>
-# every MM_SEEK_S (never retained): {"t": "gseek", "id", "pk", "m": [[id, name, bundle], ...] (its
+# every MM_SEEK_S (never retained): {"t": "gseek2" (GSEEK_KIND), "id", "pk", "m": [[id, name, bundle], ...] (its
 # unit, leader first), "saw": [leader ids it heard]}. Units are never split. The leader with the
 # lowest id among itself and the units that see it is the MATCH HOST: once the units it hears fill
 # two teams exactly (NetGroup.pick_units) it sends each other unit's leader a signed "gmatch" to the
@@ -4665,7 +4671,7 @@ func _on_gseek(payload: PackedByteArray) -> void:
 	if _mm.is_empty() or payload.size() > MAX_MESSAGE:
 		return
 	var d: Variant = JSON.parse_string(payload.get_string_from_utf8())
-	if not d is Dictionary or String((d as Dictionary).get("t", "")) != "gseek":
+	if not d is Dictionary or String((d as Dictionary).get("t", "")) != GSEEK_KIND:
 		return
 	for k in ["id", "pk", "sig", "c"]:
 		if typeof(d.get(k)) != TYPE_STRING:
@@ -4760,7 +4766,7 @@ func _tick_mm(delta: float, now: int) -> void:
 			saw.append(id + String(units[id].c))
 		var unit := _mm_unit()
 		_mm.ts = maxi(unix_ms(), int(_mm.ts) + 1)
-		_publish_json(_mm_topic(), {"t": "gseek", "id": my_id, "pk": _pk_pem, "m": unit, "saw": saw, "c": String(_mm.c), "ts": int(_mm.ts),
+		_publish_json(_mm_topic(), {"t": GSEEK_KIND, "id": my_id, "pk": _pk_pem, "m": unit, "saw": saw, "c": String(_mm.c), "ts": int(_mm.ts),
 			"sig": _sign(gseek_text(my_id, int(_mm.size), unit, saw, String(_mm.c), int(_mm.ts)))})
 	var mine := _mm_unit().size()
 	var found := mine
