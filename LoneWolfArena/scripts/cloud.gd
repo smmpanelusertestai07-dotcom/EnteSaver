@@ -951,6 +951,7 @@ func _parse() -> void:
 						_subscribe(ROOT + "/p/+")
 					if not _rooms_wants.is_empty():
 						_listen_rooms()                            # public room cards, from nothing (scripts/net_rooms.gd)
+						rooms_changed.emit()                       # (the open list follows at once: no row of before the break stays)
 					_card_t = 0.0                                  # (re)publish this phone's card now
 					_room_card_back()                              # a room card left by a killed app goes (NetRooms)
 					if _want_lobby:

@@ -341,6 +341,26 @@ func _rooms_guard() -> void:
 	_check(absi(int(said.ts) - int(Time.get_unix_time_from_system())) <= 2, "this phone's own room card carries its own clock's time, not a learned correction")
 	mine._connected = false
 	mine.free()
+	# the relay comes back while the list is open: the list starts from nothing and its page is told at once; the
+	# relay's kept cards then list the rooms that are open now (a room that closed meanwhile has none)
+	var back := Cloud.new()
+	back._use_key(keys[0])
+	back._rooms_wants["check"] = true
+	hub.reset()
+	hub.take(ids[1], _room_card(keys[1], f, now), now, ids[0], false, tk)
+	hub.take(ids[2], _room_card(keys[2], f, now), now, ids[0], false, tk)
+	var told := [0]
+	back.rooms_changed.connect(func() -> void: told[0] += 1)
+	back._rx = PackedByteArray([0x20, 0x02, 0x00, 0x00])           # CONNACK: the relay answers again
+	back._parse()
+	_check(back._connected and hub.cards.is_empty() and told[0] == 1, "the relay is back: the room list starts from nothing and the open page is told (%d)" % told[0])
+	back._on_room_card(ids[1], _room_card(keys[1], f, now), true)
+	back._pump_rooms(Time.get_ticks_msec())
+	_check(hub.cards.size() == 1 and hub.cards.has(ids[1]) and told[0] == 2, "... the room that is still open comes back from the relay's kept card, the closed one does not")
+	back._rooms_wants.clear()
+	back._connected = false
+	back.free()
+	hub.reset()
 	# room names: 24 characters, an apostrophe kept (the default "<NAME>'S ROOM" of a long name is whole)
 	var long_name := RoomRules.default_name("ABCDEFGHIJKL")
 	_check(RoomRules.NAME_MAX == 24 and RoomRules.clean_name(long_name) == long_name and long_name == "ABCDEFGHIJKL'S ROOM"
