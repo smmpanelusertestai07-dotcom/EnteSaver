@@ -17,10 +17,11 @@ fetch() { # family-slug weight out-name
     curl -fsS -o "$OUT/$3.woff2" "$url"; echo "ok  $3.woff2 <- $url"
   fi
 }
-# Saved under the names scripts/ui.gd loads.
+# Saved under the names scripts/ui.gd loads (number_light: HudDraw.face("light"), the HUD's read-outs).
 fetch rajdhani   600 ui_semibold
 fetch rajdhani   700 ui_bold
 fetch teko       600 number
+fetch teko       300 number_light
 fetch bebas-neue 400 title
 
 for p in rajdhani teko bebas-neue; do
@@ -35,7 +36,7 @@ done
   echo "ui_semibold.ttf (Rajdhani SemiBold), ui_bold.ttf (Rajdhani Bold)"
   echo "  Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com)"
   echo "  https://fonts.google.com/specimen/Rajdhani"
-  echo "number.ttf (Teko SemiBold)"
+  echo "number.ttf (Teko SemiBold), number_light.ttf (Teko Light)"
   echo "  Copyright 2023 The Teko Project Authors (https://www.github.com/googlefonts/teko)"
   echo "  (original design by Indian Type Foundry)"
   echo "title.ttf (Bebas Neue Regular)"

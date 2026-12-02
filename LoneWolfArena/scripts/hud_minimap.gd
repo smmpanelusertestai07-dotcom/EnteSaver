@@ -111,7 +111,7 @@ static func view_world_rect(xf: Transform2D, side: float) -> Rect2:
 func _draw() -> void:
 	var s := size
 	var o := opacity
-	draw_rect(Rect2(Vector2.ZERO, s), Color(0.16, 0.17, 0.19, 0.9 * o))     # dark slate outside the map
+	draw_rect(Rect2(Vector2.ZERO, s), Color(HudDraw.SLOT_BG, 0.76 * o))      # outside the map: the weapon panel's dark translucent ground
 	if hud == null or hud.editor_mode or hud.arena == null or hud.player == null:
 		_placeholder(s, o, turns())
 		_frame(s, o)
@@ -243,9 +243,9 @@ static func enemy_marks(fighters: Array, me: Fighter, team: HudTeam, seen: Dicti
 	return out
 
 
+## A plain dark square like the reference's map: one dark hairline round it, no light inner line.
 func _frame(s: Vector2, o: float) -> void:
-	draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.55 * o), false, 2.0)
-	draw_rect(Rect2(Vector2(1.5, 1.5), s - Vector2(3, 3)), Color(1, 1, 1, 0.16 * o), false, 1.0)
+	draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.5 * o), false, 1.0)
 
 
 ## Editor / loading stand-in: dark plan with a few blocks and the arrow. `turn` (the setting): the

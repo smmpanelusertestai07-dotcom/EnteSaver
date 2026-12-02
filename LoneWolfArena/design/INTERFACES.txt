@@ -146,13 +146,32 @@ listed here. If a part needs something new from the core, add it in its own file
 - the weapon panel (`_draw_weapon_panel`): the main slot is about `_panel_weapon()` (the gun or the
   sidearm in hand, the gun while the fists are out); small slots "weapons:0..2" = `Weapons.CYCLE`
   (gun, sidearm, fists), a tap draws that one
-- the target dummy (`arena.practice`): a CHANGE GUN plate left of the small slots
-  (`HudLayout.weapon_repick`, hit id "weapons:repick") calls `arena.repick()`, which opens the
-  weapon pick during the fight
+- the target dummy (`arena.practice`): CHANGE GUN, a small round ICON button without text (glyph
+  `v_change_gun`, `HudDraw.glyph_button`), the layout widget "repick" (HudLayout.DEFAULTS / ORDER,
+  HUD.BUTTONS): by default left of the weapon panel and clear of it (the frame's (0.732, 0.145)),
+  movable and sizeable in the HUD editor like every button (selected there: "CHANGE GUN (TRAINING GROUND ONLY)"). It shows only while
+  `HUD._can_repick()` (`_button_visible`); `HUD.button_enabled("repick")` is false, so the settings'
+  HUD picture leaves it out. A layout saved before it was a widget of its own has it beside that
+  layout's weapon panel (`HudLayout._beside_panel`: REPICK_DX / REPICK_DY slot heights from the
+  panel's centre as by default, right of the panel at the left edge). Its touch
+  area is a round button's (`touch_radius` x 1.15: 60 px across at 720); hit id "repick" calls
+  `arena.repick()`, which opens the weapon pick during the fight
+- the HUD's button language lives in `HudDraw` (scripts/hud_draw.gd, see its palette comment):
+  `button` (ACTION: a charcoal disc without a bright rim, a white filled glyph; `active` turns the
+  glyph yellow; `fill`: the disc's colour, `BTN_BG` or FIRE's darker `FIRE_BG`), `item_arc` + `count_badge` (ITEM buttons: a thin arc and the count as digits inside
+  the disc), `fire_frame` (FIRE's band, notched ring and dotted ring, to `HUD.FIRE_HALO` past the
+  disc), `small_disc` / `glyph_button` (SMALL utility buttons: gear, voice, chat, marker, CHANGE
+  GUN: no label), `close_button` (a panel's bare orange X). `HudDraw.face(kind)` is the HUD's font
+  lookup: UI.font's kinds plus "light" (the number face's light cut, assets/fonts/number_light.ttf:
+  the weapon panel's rounds and its slots', the clock, the score; `text` / `text_width` take it as
+  their `kind`).
+  `HUD.feed_verb(verb, head)` is a feed line's verb as drawn (sentence case; the stored verbs stay
+  "KNOCKED", "REVIVED", "LEFT", "")
 - `reveal(f: Fighter, seconds)` (an enemy heard), `shot_heard(f)` (an enemy's shot out of sight: a
   fading minimap mark where it fired, `shots_heard`, HUD.SHOT_SHOW s; in sight the minimap draws it
   as an arrowhead, HudMinimap.enemy_marks), `feed_lines` (kill feed lines: 1 in the 1 vs 1, 3 in teams), `match_over: bool`, `tips_time: float`
-- `editor_mode`, `selected_id`, `layout` (used by the HUD editor)
+- `editor_mode`, `selected_id`, `layout` (used by the HUD editor), `editor_panel` (the editor's own
+  panel rect, set by HudEditor: widget labels are placed off it)
 - read by the screenshot tours: `panels` (HudPanels: weapon pick + scoreboard), `seen`
   ({Fighter: bool} line of sight, refreshed 10x per second)
 - helpers live in their own files: `hud_draw.gd` (HudDraw: icons, buttons, text, shapes shared
@@ -165,13 +184,21 @@ listed here. If a part needs something new from the core, add it in its own file
   gear on the left, the default, at `HudLayout.ping_box(gear, vs, score)`, about `HudNet.PING_AT`
   (0.278, 0.031) and kept clear of the score bar, compact when it must be; under the weapon panel when
   the player moved the gear to the right), round SPEAKER / MIC buttons at HudLayout's
-  "speaker" / "mic" (keys in DEFAULTS, not in ORDER: HudNet owns their touches; in the column beside
-  the minimap under the gear; SPEAKER toggles OFF/back, MIC opens `VoiceButtons.open_popup(.., "mic", .., true)`,
+  "speaker" / "mic" (keys in DEFAULTS and, with "quickchat" / "marker", in `HudLayout.NET`, not in
+  ORDER: HudNet owns their touches and draws each at the layout's place, size (`HudLayout.radius`)
+  and opacity; in the column beside the minimap under the gear; SPEAKER toggles OFF/back, MIC opens `VoiceButtons.open_popup(.., "mic", .., true)`,
   node "VoicePopup"), TALK under MIC with PUSH TO TALK, the players speaking now under them, then
   CHAT / MUTE (NetChat) in the next column (under the gear when there are no voice buttons and the
   gear sits in that column), the chat feed under the score bar (`feed`, `add_line`, `send`),
   the chat panel `ChatPanel` (`open_panel`, `close_panel`; the HUD's input is off while it is open).
-  Its buttons take their touches before the HUD (a child's _input runs first). Every other match
+  Its buttons take their touches before the HUD (a child's _input runs first): `HudNet.takes(pos)`
+  is the button a press belongs to, inside its circle of `reach(id)` (the layout's touch radius x
+  1.15) unless one of the HUD's own buttons is nearer in its own touch radii
+  (`HUD.button_distance(pos)`), so a control the player put beside a network button keeps its taps;
+  none while a panel of the HUD, the MIC MODE popup, the chat panel or the quick chat bubble lies
+  over the place (`HudNet.covered`). `HudNet.attach(hud, true, true)` is the HUD editor's preview:
+  every network button drawn at the layout's values, no input, no ping; the editor moves, sizes and
+  fades the four `HudLayout.NET` widgets, TALK / CHAT / MUTE follow SPEAKER / MIC. Every other match
   (TRAINING GROUND) gets it too with `net` false (`HudNet.attach(hud, false)`): only the ping chip,
   the relay's round trip while connected (`Cloud.relay_ping()`), else a grey "--", no tag.
 
@@ -1366,8 +1393,9 @@ Team chat and quick talk (cloud.gd _on_talk, hud_net.gd):
     (2 s), Cloud.markers id -> {"p", "t"}, live_markers() drops them after MARKER_MS (15 s).
   - Signals: chat_from(text, from_id, team_only) (chat_received stays for old listeners), sticker_from(id,
     from_id), marker_from(from_id, pos).
-  - HudLayout DEFAULTS (voice block, not ORDER): "quickchat" {0.61, 0.355, s 0.055, a "c"}, "marker" {0.66, 0.354,
-    s 0.06, a "c"}; HudNet draws and handles both (MARKER only with human teammates).
+  - HudLayout DEFAULTS (voice block, `HudLayout.NET`, not ORDER): "quickchat" {0.61, 0.355, s 0.055, a "c"},
+    "marker" {0.66, 0.354, s 0.06, a "c"}; HudNet draws and handles both (MARKER only with human teammates) at
+    the layout's size and opacity; the HUD editor moves them like any widget.
 GROUP CODE ask (JOIN BY CODE off): the leader listens on its code's bucket while it leads in the lobby; a valid
   "gask" with JOIN BY CODE off becomes Cloud.code_asks[from] (one per joiner, CODE_ASKS_MIN 3 a minute, blocked
   askers dropped silently), signal code_asked(from_id, from_name), and the joiner gets "gwait" {rt} (code_state

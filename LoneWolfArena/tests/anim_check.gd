@@ -414,6 +414,7 @@ func _check_throw() -> void:
 	_check_bullet_holes(arena, p)
 	_check_frag_feed(arena, p)
 	await _check_dummy_gun_change()
+	await _check_net_layer_taps()
 
 
 ## The wall and grenade buttons only take the item in hand; FIRE uses it when let go, the same
@@ -680,8 +681,8 @@ func _check_frag_feed(arena: Node, p: Fighter) -> void:
 	_expect(not b.alive and not feed.is_empty() and String(feed[0].weapon) == "FRAG", "a frag kill reads FRAG in the kill feed (%s)" % [str(feed[0]) if not feed.is_empty() else "empty"])
 
 
-## TARGET DUMMY: CHANGE GUN (the plate left of the weapon panel's small slots; the middle slot is
-## the sidearm's) opens the weapon pick in the fight, and the pick gives both fighters the new gun.
+## TARGET DUMMY: CHANGE GUN (the icon button left of the weapon panel; the middle slot
+## is the sidearm's) opens the weapon pick in the fight, and the pick gives both fighters the new gun.
 func _check_dummy_gun_change() -> void:
 	Game.practice = true
 	Game.goto_arena()
@@ -698,17 +699,16 @@ func _check_dummy_gun_change() -> void:
 			and p.can_see(dummy.global_position + Vector3.UP * 0.25) and side > -1.0 and side < 23.0,
 		"the target dummy stands in plain sight of the spawn, 8 to 14 m ahead, not to the left where the own figure covers it (%.1f m, %.0f deg to the right, head %s, chest %s, feet %s)" % [
 			away, side, p.can_see(dummy.head_position()), p.can_see(dummy.chest_position()), p.can_see(dummy.global_position + Vector3.UP * 0.25)])
-	var plate := HudLayout.weapon_repick(hud.layout.weapons, hud.size)
-	var tapped := hud._widget_at(plate.get_center(), hud.size)
+	var tapped := hud._widget_at(HudLayout.center(hud.layout.repick, hud.size), hud.size)
 	var middle := hud._widget_at(HudLayout.weapon_slots(hud.layout.weapons, hud.size)[1].get_center(), hud.size)
 	arena.call("repick")
 	var opened := hud.panels.pick_open
 	hud.panels.select("sg")
 	hud.panels.finish_pick()
 	var b: Fighter = arena.get("bot")
-	_expect(tapped == "weapons:repick" and middle == "weapons:1" and opened and p.gun().id == "sg" and b.gun().id == "sg"
+	_expect(tapped == "repick" and middle == "weapons:1" and opened and p.gun().id == "sg" and b.gun().id == "sg"
 			and p.sidearm() != null and p.sidearm().id == Weapons.SIDEARM,
-		"the dummy's CHANGE GUN plate reopens the pick in the fight, the sidearm kept (%s, %s, %s, %s)" % [tapped, middle, opened, p.gun().id])
+		"the dummy's CHANGE GUN button reopens the pick in the fight, the sidearm kept (%s, %s, %s, %s)" % [tapped, middle, opened, p.gun().id])
 	Game.practice = false
 
 
@@ -721,6 +721,127 @@ class Sampler extends Node:
 
 	func _process(_delta: float) -> void:
 		on_frame.call()
+
+
+func _net_tap(pos: Vector2) -> void:
+	at.touch(4, at._win(pos), true)
+	await at.wait(0.1)
+	at.touch(4, at._win(pos), false)
+	await at.wait(0.25)
+
+
+## The first point of `r` (a 6 px grid) that lies in the hit circle of the network layer's button
+## `id` ("": of any button), or (-1, -1).
+func _point_on_button(net: HudNet, r: Rect2, id := "") -> Vector2:
+	var y := r.position.y + 6.0
+	while y < r.end.y - 5.0:
+		var x := r.position.x + 6.0
+		while x < r.end.x - 5.0:
+			var hit := net.button_at(Vector2(x, y))
+			if hit != "" and (id == "" or hit == id):
+				return Vector2(x, y)
+			x += 6.0
+		y += 6.0
+	return Vector2(-1, -1)
+
+
+## The online layer's buttons (HudNet) against what opens over them, with real taps: a tap inside
+## the open chat panel, MIC MODE or the quick bubble is not the button's under it; MIC closes an
+## open bubble and the HUD takes touches again once both are gone; the buttons lie under the weapon
+## pick and the scoreboard, which keep their taps; a pick that opens closes the chat panel.
+func _check_net_layer_taps() -> void:
+	OS.set_environment("LW_MQTT_URL", "ws://127.0.0.1:9")     # a stand-in service held still: nobody listens there
+	var saved: Dictionary = Game.settings.duplicate(true)
+	var cloud := Game.cloud_service()
+	cloud.set_process(false)
+	cloud.status = "online"
+	Game.settings.merge({"push_to_talk": false, "mic_mode": NetVoice.OFF, "chat": true}, true)
+	Game.goto_arena()
+	await at.wait(1.0)
+	var arena: Node = get_tree().current_scene
+	var hud: HUD = arena.get("hud")
+	await at.wait_for_phase(arena, 1, 40.0)
+	await at.wait(0.3)
+	Game.session = cloud
+	var net := HudNet.attach(hud)
+	await at.wait(0.4)
+	var c := net.button_centers()
+	_expect(c.has("chat") and c.has("mute") and c.has("mic") and c.has("quickchat") and net.get_index() < hud.panels.get_index(),
+		"the online layer shows CHAT, MUTE, MIC and QUICK CHAT, under the weapon pick and the scoreboard (%s)" % str(c.keys()))
+	# The chat panel: a tap inside it, on MUTE's circle, is the panel's.
+	await _net_tap(c.chat)
+	var opened := net.panel != null
+	var spot := _point_on_button(net, net.panel.get_global_rect()) if opened else Vector2(-1, -1)
+	var under := net.button_at(spot) if spot.x >= 0.0 else ""
+	if spot.x >= 0.0:
+		await _net_tap(spot)
+	_expect(opened and net.panel != null and not net.feed_muted and (spot.x < 0.0 or net.covered(spot)),
+		"a tap inside the open chat panel is not the button's under it (%s at %s: panel %s, muted %s)" % [under, spot, net.panel != null, net.feed_muted])
+	net.close_panel()
+	net.feed_muted = false
+	await at.wait(0.2)
+	# MIC MODE: a tap inside its box is the box's.
+	await _net_tap(c.mic)
+	await at.wait(0.45)                    # (past the popup's opening grace)
+	var popup_open := net.voice_popup != null
+	var box: Control = net.voice_popup.find_child("MicModeBox", true, false) if popup_open else null
+	spot = _point_on_button(net, box.get_global_rect()) if box != null else Vector2(-1, -1)
+	under = net.button_at(spot) if spot.x >= 0.0 else ""
+	if spot.x >= 0.0:
+		await _net_tap(spot)
+	_expect(popup_open and box != null and not net.feed_muted and net.panel == null and net.bubble == null,
+		"a tap inside MIC MODE is not the button's under it (%s at %s: muted %s, panel %s)" % [under, spot, net.feed_muted, net.panel != null])
+	if net.voice_popup != null:
+		net.voice_popup.queue_free()
+	await at.wait(0.3)
+	# The quick bubble: its inside is its own; MIC closes it, and with MIC MODE gone the HUD takes touches again.
+	await _net_tap(c.quickchat)
+	var bubble_open := net.bubble != null
+	spot = _point_on_button(net, net.bubble.get_global_rect()) if bubble_open else Vector2(-1, -1)
+	if spot.x >= 0.0:
+		await _net_tap(spot)
+	var kept := net.bubble != null
+	await _net_tap(c.mic)
+	await at.wait(0.45)
+	var mic_over_bubble := net.voice_popup != null and net.bubble == null
+	await _net_tap(Vector2(hud.size.x * 0.5, hud.size.y * 0.9))        # beside MIC MODE: closes it
+	await at.wait(0.2)
+	_expect(bubble_open and kept and mic_over_bubble and net.voice_popup == null and hud.is_processing_input(),
+		"a tap inside the quick bubble keeps it; MIC closes it, and the HUD takes touches again after MIC MODE (bubble %s kept %s, mic %s, popup %s, input %s)" % [
+			bubble_open, kept, mic_over_bubble, net.voice_popup != null, hud.is_processing_input()])
+	# The weapon pick lies over the buttons: a tap on the card under QUICK CHAT picks that gun.
+	hud.open_weapon_pick(Weapons.PICKABLE, "ar", 30.0, func(_id: String) -> void: pass)
+	await at.wait(0.3)
+	var card := -1
+	for i in hud.panels.pick_options.size():
+		if hud.panels.card_rect(i).has_point(c.quickchat):
+			card = i
+	if card >= 0:
+		await _net_tap(c.quickchat)
+	_expect(net.bubble == null and (card < 0 or hud.panels.pick_choice == String(hud.panels.pick_options[card])) and net.covered(c.quickchat),
+		"a tap on the weapon card under QUICK CHAT picks the gun (card %d, choice %s, bubble %s)" % [card, hud.panels.pick_choice, net.bubble != null])
+	hud.close_weapon_pick()
+	await at.wait(0.2)
+	# A pick that opens while the chat panel is open closes the panel: the pick takes the taps.
+	net.open_panel()
+	await at.wait(0.2)
+	hud.open_weapon_pick(Weapons.PICKABLE, "ar", 30.0, func(_id: String) -> void: pass)
+	await at.wait(0.3)
+	await _net_tap(hud.panels.select_rect().get_center())
+	_expect(net.panel == null and hud.is_processing_input() and not hud.panels.pick_open,
+		"a weapon pick that opens closes the chat panel, and SELECT works (panel %s, input %s, pick %s)" % [net.panel != null, hud.is_processing_input(), hud.panels.pick_open])
+	hud.close_weapon_pick()
+	# The scoreboard lies over QUICK CHAT too.
+	hud._toggle_scoreboard()
+	await at.wait(0.3)
+	var on_board := hud.panels.board_rect().has_point(c.quickchat)
+	await _net_tap(c.quickchat)
+	_expect(hud.panels.board_open and net.bubble == null, "a tap on the scoreboard over QUICK CHAT stays the scoreboard's (on the board %s, bubble %s)" % [on_board, net.bubble != null])
+	hud.panels.close_board()
+	net.queue_free()
+	Game.session = null
+	Game.settings = saved
+	await at.wait(0.2)
 
 
 func _walls() -> int:

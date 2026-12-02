@@ -8,7 +8,7 @@ extends RefCounted
 ## Texts may hold {rounds} (Game.ROUNDS_TO_WIN). MODES spans the width on top, the other groups
 ## fill two columns under it: [icon, title, text].
 const MODES := ["MODES", [
-	["v_crosshair", "TRAINING GROUND", "1 vs a bot (EASY, NORMAL or HARD, picked in SELECT MODE), first to {rounds} rounds on CARGO CAGE. Or the TARGET DUMMY: it never goes down, no zone, no clock, nothing counted; CHANGE GUN beside the weapon panel's small slots switches guns."],
+	["v_crosshair", "TRAINING GROUND", "1 vs a bot (EASY, NORMAL or HARD, picked in SELECT MODE), first to {rounds} rounds on CARGO CAGE. Or the TARGET DUMMY: it never goes down, no zone, no clock, nothing counted; the CHANGE GUN button beside the weapon panel switches guns."],
 	["v_player", "LONE WOLF", "1 vs 1 online against another player, first to {rounds}. START opens the ONLINE list: duel a player online, a friend or a CUSTOM ROOM."],
 ]]
 const GROUPS := [

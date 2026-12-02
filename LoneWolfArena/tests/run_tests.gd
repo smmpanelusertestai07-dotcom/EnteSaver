@@ -63,7 +63,9 @@ func _ready() -> void:
 	_test_bot_sidearm()
 	_test_sidearm_caps()
 	_test_hud_layout()
+	_test_hud_look()
 	_test_hud_touch_areas()
+	_test_hud_net_buttons()
 	_test_guard()
 	_test_signer_digests()
 	_test_settings_sanitize()
@@ -522,6 +524,67 @@ func _test_hud_layout() -> void:
 	_check(off_spot.is_empty(), "the settings pictures' callouts sit on the default HUD's buttons %s" % off_spot)
 
 
+## Round 9's HUD look: the weapon panel as wide as the reference's and in the corner (a saved
+## layout with the panel at its earlier default place follows), CHANGE GUN an icon button of its
+## own with a full touch area (beside the panel in a layout saved before), the feed's verbs in
+## sentence case.
+func _test_hud_look() -> void:
+	var def := HudLayout.resolve({})
+	var pic := Vector2(1280, 720)
+	var main := HudLayout.weapon_main(def.weapons, pic)
+	_check(absf(main.size.x / pic.x - 0.19) < 0.004 and pic.x - main.end.x < 4.0 and absf(main.get_center().x / pic.x - 0.91) <= 0.01,
+		"the weapon panel is 0.19 of a 16:9 frame wide, in the corner (centre x %.3f)" % (main.get_center().x / pic.x))
+	var old := HudLayout.resolve({"weapons": {"x": 0.9184, "y": 0.1535, "s": 0.13, "o": 0.5, "a": "r"}})
+	_check(old.weapons.x == HudLayout.DEFAULTS.weapons.x and is_equal_approx(old.weapons.s, 0.13) and is_equal_approx(old.weapons.o, 0.5),
+		"a saved weapon panel at its earlier default place follows the new one, keeping its size")
+	var kept := HudLayout.resolve({"weapons": {"x": 0.7, "y": 0.3, "a": "r"}})
+	_check(is_equal_approx(kept.weapons.x, 0.7) and is_equal_approx(kept.weapons.y, 0.3), "a weapon panel the player moved stays where it was put")
+	# CHANGE GUN: a button of its own (the target dummy only), a small disc left of the weapon panel
+	# at the default layout (clear of it, level with the main slot: the place the reference gives
+	# its training hall's own small icon), a full touch target; a layout saved before it was a
+	# widget has it beside that layout's panel, a layout that has its place keeps it. (No default
+	# touch areas overlap: _test_hud_touch_areas covers it with the others.)
+	var rw: Dictionary = def.repick
+	for vs: Vector2 in [Vector2(1280, 800), pic, Vector2(1560, 720), Vector2(1760, 720), Vector2(2400, 1080)]:
+		var c := HudLayout.center(rw, vs)
+		var row := HudLayout.weapon_slots(def.weapons, vs)
+		var slot1 := HudLayout.weapon_main(def.weapons, vs)
+		var reach := HudLayout.touch_radius(rw, vs) * 1.15
+		var left_edge := minf(slot1.position.x, row[0].position.x)
+		_check(HudLayout.kind("repick") == "button" and "repick" in HudLayout.ORDER and "repick" in HUD.BUTTONS
+			and c.x + reach < left_edge - 4.0 and c.y > slot1.position.y and c.y < slot1.end.y + 0.012 * vs.y
+			and left_edge - c.x < 0.15 * HudLayout.unit(vs) and reach * 2.0 >= UI.TOUCH_MIN
+			and HudLayout.radius(rw, vs) * 2.0 < 0.07 * HudLayout.unit(vs) + 0.5,
+			"CHANGE GUN: a small button left of the weapon panel, a full touch target (%d px) on %s" % [roundi(reach * 2.0), vs])
+	_check(absf(HudLayout.center(rw, pic).x / pic.x - 0.732) < 0.01 and absf(HudLayout.center(rw, pic).y / pic.y - 0.145) < 0.01,
+		"CHANGE GUN sits at the frame's (0.732, 0.145) on 16:9 (%s)" % [HudLayout.center(rw, pic) / pic])
+	var moved_panels := [{"x": 0.09, "y": 0.5, "a": "l"}, {"x": 0.5, "y": 0.6, "a": "c"}, {"x": 0.7, "y": 0.3, "a": "r"},
+		{"x": 0.9224, "y": 0.1535, "s": 0.2, "a": "r"}, {"x": 0.98, "y": 0.04, "s": 0.15, "a": "r"}, {"x": 0.3, "y": 0.96, "s": 0.2, "a": "l"}]
+	var beside := true
+	for mp: Dictionary in moved_panels:
+		var lay := HudLayout.resolve({"weapons": mp})
+		for vs: Vector2 in [pic, Vector2(1560, 720)]:
+			var c := HudLayout.center(lay.repick, vs)
+			var reach := HudLayout.touch_radius(lay.repick, vs) * 1.15
+			var row := HudLayout.weapon_slots(lay.weapons, vs)
+			var panel := HudLayout.weapon_main(lay.weapons, vs).merge(row[2]).grow(4)
+			var near := Vector2(clampf(c.x, panel.position.x, panel.end.x), clampf(c.y, panel.position.y, panel.end.y))
+			var level := c.y > panel.position.y and c.y < panel.end.y          # (beside it, not above or under)
+			var left_end := String(mp.a) == "l" and float(mp.x) < 0.2
+			if near.distance_to(c) < reach or near.distance_to(c) > 1.3 * float(lay.weapons.s) * HudLayout.unit(vs) or not level \
+					or (c.x > panel.end.x) != left_end or not Rect2(Vector2.ZERO, vs).has_point(c):
+				beside = false
+	_check(beside, "a layout saved before CHANGE GUN was a widget has it beside its weapon panel (clear of it, within 1.3 slot heights)")
+	var own := HudLayout.resolve({"weapons": {"x": 0.09, "y": 0.5, "a": "l"}, "repick": {"x": 0.5, "y": 0.5, "s": 0.065, "o": 0.9, "a": "c"}})
+	_check(is_equal_approx(own.repick.x, 0.5) and is_equal_approx(own.repick.y, 0.5) and own.repick.a == "c"
+		and HudLayout.resolve(HudLayout.to_save(own)).repick.x == own.repick.x, "a CHANGE GUN the player placed stays where it was put")
+	_check(not HUD.button_enabled("repick") and String(HudLayout.LABELS.repick) == "CHANGE GUN",
+		"CHANGE GUN is no part of a match's HUD (the settings' HUD picture leaves it out); the editor names it")
+	_check(HUD.feed_verb("", false) == "Eliminated" and HUD.feed_verb("", true) == "Headshot" and HUD.feed_verb("KNOCKED", false) == "Knocked",
+		"the kill feed's verbs are drawn in sentence case")
+	_check(ResourceLoader.exists(HudDraw.ICON_DIR + "v_change_gun.png") and HudDraw.tex("v_change_gun") != null, "CHANGE GUN has its own glyph")
+
+
 ## The default HUD's touch areas never overlap (as HUD._widget_at tests them: round buttons to
 ## 1.15 x their touch radius, the weapon panel's slots grown 4 px), only the gear on the panel's
 ## corner on purpose, and keep clear of the score bar, from 16:10 to 22:9; a saved layout with PRONE
@@ -571,6 +634,50 @@ func _test_hud_touch_areas() -> void:
 		inside = inside and r.position.x >= 64.0 and r.end.x <= vs.x - 30.0 and HudLayout.center(moved, vs).is_equal_approx(HudLayout.center(def[id], vs))
 	HudLayout.inset = Vector2.ZERO
 	_check(is_equal_approx(shifted, plain) and inside, "a camera cutout moves the edge-anchored widgets in by its width, nothing stays under it")
+
+
+## The network layer's buttons (HudNet): SPEAKER, MIC, QUICK CHAT and MARKER are layout widgets the
+## HUD editor lists after the HUD's own (HudLayout.NET); every one is drawn at its widget's size (TALK,
+## CHAT and MUTE at SPEAKER's) with a full touch area; where a custom layout put one of the HUD's own
+## buttons under one of them, the nearer centre takes the tap.
+func _test_hud_net_buttons() -> void:
+	var listed := true
+	for id: String in HudLayout.NET:
+		listed = listed and HudLayout.DEFAULTS.has(id) and not id in HudLayout.ORDER and HudLayout.LABELS.has(id) and HudLayout.kind(id) == "button"
+	_check(listed and HudLayout.NET.size() == 4, "the network layer's four placed buttons are layout widgets with a name, listed after the HUD's own")
+	var hud := HUD.new()
+	add_child(hud)
+	var vs := hud.size
+	var lay := HudLayout.resolve({})
+	hud.layout = lay
+	var net := HudNet.attach(hud, true, true)            # (the editor's preview: every button, no service)
+	var c := net.button_centers()
+	var sized := c.size() >= 6
+	for id: String in c:
+		var w: Dictionary = lay[id] if lay.has(id) else lay.speaker
+		sized = sized and is_equal_approx(net._radius(id), HudLayout.radius(w, vs)) and net.reach(id) * 2.0 >= UI.TOUCH_MIN \
+			and net.button_at(c[id] + Vector2(net.reach(id) - 1.0, 0)) == id
+	_check(sized and is_equal_approx(net._radius("chat"), net._radius("speaker")) and net.get_index() < hud.panels.get_index(),
+		"the network layer's buttons are drawn at their layout size with a full touch area, under the weapon pick (%s)" % str(c.keys()))
+	lay.speaker.s = 0.1
+	lay.speaker.o = 0.5
+	_check(is_equal_approx(net._radius("speaker"), 0.05 * HudLayout.unit(vs)) and is_equal_approx(net._radius("mute"), net._radius("speaker"))
+		and is_equal_approx(net._opacity("chat"), 0.5) and is_equal_approx(net._opacity("marker"), float(lay.marker.o)),
+		"a size and an opacity set in the HUD editor are the button's (CHAT and MUTE follow SPEAKER)")
+	# A custom layout with PRONE 23 px beside MARKER (the audit's case): each centre keeps its taps.
+	var me := Player.new()
+	hud.player = me
+	var mc: Vector2 = c.marker
+	HudLayout.place(lay.prone, mc + Vector2(23, 0), vs)
+	var pc := HudLayout.center(lay.prone, vs)
+	_check(net.button_at(pc) == "marker" and net.takes(pc) == "" and hud._widget_at(pc, vs) == "prone" and net.takes(mc) == "marker"
+		and net.takes(mc - Vector2(20, 0)) == "marker",
+		"a HUD button under a network button: the nearer centre takes the tap (at PRONE %s, at MARKER %s)" % [net.takes(pc), net.takes(mc)])
+	hud.match_over = true
+	_check(net.takes(pc) == "marker", "with the HUD's controls off the network button keeps its whole circle")
+	hud.player = null
+	me.free()
+	hud.free()
 
 
 ## Whether two lists of touch areas (Vector3 circles x, y, r or Rect2) meet anywhere.

@@ -17,16 +17,18 @@ extends Control
 signal pause_pressed
 
 const BUTTONS := ["fire_r", "fire_l", "scope", "jump", "crouch", "prone", "sprint", "medkit", "wall", "grenade", "freelook",
-	"reload", "swap", "settings"]
+	"reload", "swap", "repick", "settings"]
 const GLYPHS := {
 	"fire_r": "v_fire", "fire_l": "v_fire", "scope": "v_scope", "jump": "stance_jump", "crouch": "stance_crouch",
 	"prone": "stance_prone", "sprint": "stance_sprint", "medkit": "v_medkit", "wall": "v_wall",
 	"grenade": "item_grenade", "settings": "v_settings", "freelook": "v_eye", "reload": "v_mag", "swap": "v_fist",
+	"repick": "v_change_gun",
 }
 const GLYPH_FALLBACK := {"prone": "v_prone", "sprint": "v_sprint", "jump": "v_chevron"}
 const GLYPH_SCALE := {
 	"fire_r": 0.54, "fire_l": 0.54, "scope": 0.58, "jump": 0.72, "crouch": 0.72, "prone": 0.84, "sprint": 0.72,
 	"medkit": 0.52, "wall": 0.54, "grenade": 0.62, "settings": 0.56, "freelook": 0.56, "reload": 0.4, "swap": 0.5,
+	"repick": 0.78,
 }
 const EXTRA_ICONS := ["v_fist", "v_mag", "v_headshot", "v_helmet", "v_vest", "v_zone", "badge_elim", "v_tick",
 	"weapon_ar", "weapon_smg", "weapon_sg", "weapon_sg_lever", "weapon_pistol", "weapon_sidearm", "weapon_sniper", "v_skull", "v_splat"]
@@ -47,10 +49,12 @@ const SPRINT_PUSH := 1.0           # joystick deflection (in ring radii) that co
 const SPRINT_HOLD := 0.12          # seconds past the ring before the sprint locks (pushing further = run)
 const JOY_ZONE_X := 0.4            # floating joystick: the left 40 % of the screen
 const FIRE_TRAVEL := 1.25          # how far a held FIRE button follows the finger (x its radius)
+const FIRE_HALO := 0.29            # FIRE's dotted ring reaches this far past its disc (x its radius; HudDraw.fire_frame)
 const FEED_Y := [0.853, 0.81, 0.767]
 const FEED_Y_SOLO := 0.767         # the 1 vs 1's line: the reference's place, over the bottom row
 const FEED_Y_SOLO2 := 0.80         # ... and a second line at the same time stacks under it
 const FEED_LIFE_SOLO := 3.5        # the 1 vs 1's lines stay a short while (team lines FEED_LIFE)
+const FEED_FONT := "semi"          # the feed's weight: lighter than the HUD's numbers, like the reference's
 ## An opponent who went down by itself (nobody's kill): what out_banner says took them out.
 const OUT_LINES := {"zone": "CAUGHT IN THE ZONE", "fall": "DOWN FROM A FALL", "self": "HIT BY THEIR OWN FRAG"}
 const OUT_ICONS := {"zone": "v_zone", "fall": "v_skull", "self": "item_grenade"}
@@ -62,6 +66,7 @@ var arena: Node
 var layout := {}
 var editor_mode := false
 var selected_id := ""
+var editor_panel := Rect2()        # the HUD editor's own panel (HudEditor keeps it up to date): widget labels keep off it
 var match_over := false
 var tips_time := 0.0
 var minimap: HudMinimap
@@ -610,6 +615,22 @@ func _widget_at(pos: Vector2, vs: Vector2) -> String:
 	var gear: Dictionary = layout.settings
 	if pos.distance_to(HudLayout.center(gear, vs)) <= HudLayout.touch_radius(gear, vs) * 1.15:
 		return "settings"
+	var best := String(_nearest_button(pos, vs)[0])
+	if best != "":
+		return best
+	var panel: Dictionary = layout.weapons
+	if HudLayout.weapon_main(panel, vs).grow(4).has_point(pos):
+		return "weapons:main"
+	var slots := HudLayout.weapon_slots(panel, vs)
+	for i in 3:
+		if slots[i].grow(4).has_point(pos):
+			return "weapons:%d" % i
+	return ""
+
+
+## The visible round button whose centre is nearest to `pos` among those `pos` is a tap on:
+## [id, the distance in touch radii (a tap counts to 1.15)], ["", INF] when there is none.
+func _nearest_button(pos: Vector2, vs: Vector2) -> Array:
 	var best := ""
 	var best_d := INF
 	for id: String in HudLayout.ORDER:
@@ -621,23 +642,23 @@ func _widget_at(pos: Vector2, vs: Vector2) -> String:
 		if d <= 1.15 and d < best_d:
 			best = id
 			best_d = d
-	if best != "":
-		return best
-	var panel: Dictionary = layout.weapons
-	if HudLayout.weapon_main(panel, vs).grow(4).has_point(pos):
-		return "weapons:main"
-	var slots := HudLayout.weapon_slots(panel, vs)
-	for i in 3:
-		if slots[i].grow(4).has_point(pos):
-			return "weapons:%d" % i
-	if _can_repick() and HudLayout.weapon_repick(panel, vs).grow(4).has_point(pos):
-		return "weapons:repick"
-	return ""
+	return [best, best_d]
+
+
+## How near `pos` is to the centre of the HUD button a tap there would press, in that button's
+## touch radii (INF: no button there, or the controls are hidden). The network layer asks before it
+## takes a tap for one of its own buttons: the nearer centre wins (HudNet._input).
+func button_distance(pos: Vector2) -> float:
+	if player == null or match_over or (team != null and not player.alive):
+		return INF
+	return float(_nearest_button(pos, size)[1])
 
 
 func _button_visible(id: String) -> bool:
 	if editor_mode:
 		return true
+	if id == "repick":
+		return _can_repick()            # CHANGE GUN: against the target dummy only
 	if not button_enabled(id):
 		return false
 	match id:
@@ -650,9 +671,12 @@ func _button_visible(id: String) -> bool:
 
 
 ## Whether the settings show a button at all (CONTROLS: the left fire button, RELOAD, SWITCH and free
-## look can be turned off; the editor still shows and places them, marked OFF).
+## look can be turned off; the editor still shows and places them, marked OFF). CHANGE GUN is no
+## part of a match's HUD (the target dummy only, _can_repick; the editor says so when it is selected).
 static func button_enabled(id: String) -> bool:
 	match id:
+		"repick":
+			return false
 		"fire_l":
 			return int(Game.settings.get("left_fire", 0)) != LEFT_FIRE_OFF
 		"reload":
@@ -712,7 +736,7 @@ func _press(id: String, index: int) -> void:
 		"weapons:0", "weapons:1", "weapons:2":
 			# The small slots in SWITCH's order: the gun, the sidearm, the fists.
 			player.select_weapon(Weapons.CYCLE[int(id.substr(8))])
-		"weapons:repick":
+		"repick":
 			release_all()
 			arena.call("repick")
 
@@ -1152,6 +1176,10 @@ func _draw_button(id: String, vs: Vector2) -> void:
 	if id == "settings":
 		HudDraw.glyph_button(self, c, r, _glyph(id), o, pressed)
 		return
+	if id == "repick":
+		# CHANGE GUN (the target dummy): a small utility button without text; opens the weapon pick again.
+		HudDraw.glyph_button(self, c, r, _glyph(id), o, pressed, float(GLYPH_SCALE[id]))
+		return
 	var glyph := _glyph(id)
 	if (id == "fire_r" or id == "fire_l") and not editor_mode:
 		if id == "fire_r":
@@ -1164,15 +1192,24 @@ func _draw_button(id: String, vs: Vector2) -> void:
 	if id == "swap" and player != null and not editor_mode and player.next_weapon() != Weapons.FISTS:
 		glyph = HudDraw.weapon_tex(player.weapons[player.next_weapon()].def)      # what it draws next (a fist: the fists)
 		gscale = 0.62
-	if id == "fire_r":
-		_draw_fire_halo(c, r, o, pressed)
-	HudDraw.button(self, c, r, glyph, o, pressed, act, en, gscale)
-	if count >= 0:
-		HudDraw.count_badge(self, c, r, count, o)
+	# One button language (HudDraw's palette): the disc and its glyph, then what the button's kind
+	# adds: FIRE its notched ring and band, an ITEM button its arc and count, SCOPE its zoom label
+	# (inside the disc, under a smaller reticle).
+	var zl := ""
+	var goff := Vector2.ZERO
 	if id == "scope" and player != null and not editor_mode:
-		var zl := zoom_label(player.weapon().def)
+		zl = zoom_label(player.weapon().def)
 		if zl != "":
-			HudDraw.text(self, zl, c + Vector2(0, r * 0.98), maxi(int(r * 0.42), 10), Color(1, 1, 1, 0.92 * o), 1, 3, "number")
+			gscale *= 0.84
+			goff = Vector2(0, -r * 0.16)
+	HudDraw.button(self, c, r, glyph, o, pressed, act, en, gscale, goff, HudDraw.FIRE_BG if id == "fire_r" else HudDraw.BTN_BG)
+	if id == "fire_r":
+		HudDraw.fire_frame(self, c, r, o, pressed)
+	if count >= 0:
+		HudDraw.item_arc(self, c, r, o, act, en)
+		HudDraw.count_badge(self, c, r, count, o)
+	if zl != "":
+		HudDraw.text(self, zl, c + Vector2(0, r * 0.6), maxi(int(r * 0.46), 11), Color(HudDraw.GOLD if act else Color.WHITE, 0.95 * o), 1, 2, "number")
 	if id == "medkit" and act and player != null:
 		HudDraw.ring(self, c, r + 2.0, Color(HudDraw.GOLD, 0.95 * o), 3.0, player.heal_progress())
 	if id == "reload" and act and player != null:
@@ -1203,16 +1240,6 @@ func _draw_cycle_arrows(c: Vector2, r: float, col: Color, n: int, span: float) -
 			tip - along * hs * 0.3 - out * hs * 0.65]), col)
 
 
-## The main fire button's outer dotted ring (reference look), warm while firing.
-func _draw_fire_halo(c: Vector2, r: float, o: float, pressed: bool) -> void:
-	var rr := r * 1.17
-	var col := Color(1.0, 0.55, 0.3, 0.7 * o) if pressed else Color(1, 1, 1, 0.22 * o)
-	var n := 30
-	for i in n:
-		var a0 := TAU * i / n
-		draw_arc(c, rr, a0, a0 + TAU / n * 0.45, 3, col, 2.0, true)
-
-
 func _draw_joystick(vs: Vector2) -> void:
 	var w: Dictionary = layout.joystick
 	var r := HudLayout.radius(w, vs)
@@ -1220,18 +1247,18 @@ func _draw_joystick(vs: Vector2) -> void:
 	var touching := _joy_touch != -1 and not editor_mode
 	var c := _joy_center if touching else HudLayout.center(w, vs)
 	var a := o * (1.0 if touching else 0.8)
-	HudDraw.disk(self, c, r, Color(1, 1, 1, 0.07 * a))
-	HudDraw.ring(self, c, r, Color(1, 1, 1, 0.34 * a), 2.0)
-	HudDraw.ring(self, c, r * 0.64, Color(1, 1, 1, 0.07 * a), 1.0)
+	# (the reference's stick: a faint disc, a thin ring, thin chevrons, a grey thumb in a dark ring)
+	HudDraw.disk(self, c, r, Color(1, 1, 1, 0.06 * a))
+	HudDraw.ring(self, c, r, Color(1, 1, 1, 0.24 * a), 1.5)
 	for k in 4:
 		var d := Vector2.UP.rotated(k * PI * 0.5)
 		var tip := c + d * r * 0.86
 		var side := d.orthogonal() * r * 0.07
-		draw_polyline(PackedVector2Array([tip - d * r * 0.07 + side, tip, tip - d * r * 0.07 - side]), Color(1, 1, 1, 0.5 * a), 2.0, true)
+		draw_polyline(PackedVector2Array([tip - d * r * 0.07 + side, tip, tip - d * r * 0.07 - side]), Color(1, 1, 1, 0.42 * a), 1.5, true)
 	var kv := _joy_vec.limit_length(1.0) if touching else Vector2.ZERO
 	var kp := c + kv * r * 0.62
-	HudDraw.disk(self, kp, r * 0.36, Color(0.86, 0.87, 0.9, 0.72 * a))
-	HudDraw.ring(self, kp, r * 0.36, Color(1, 1, 1, 0.85 * a), 1.5)
+	HudDraw.disk(self, kp, r * 0.42, Color(0.05, 0.05, 0.06, 0.34 * a))
+	HudDraw.disk(self, kp, r * 0.34, Color(0.74, 0.75, 0.77, (0.8 if touching else 0.66) * a))
 	# Sprint lock cue above the ring (drag / mixed run mode).
 	if touching and int(Game.settings.get("run_mode", 2)) != 0 and player != null:
 		var lc := c + Vector2(0, -r * 1.32)
@@ -1276,42 +1303,42 @@ func _draw_weapon_panel(vs: Vector2) -> void:
 	if picking != "":
 		_draw_picking_slots(main, slots, s, o, picking)
 		return
-	# Ammo: big magazine number + small "/reserve".
-	var ax := main.position.x + s * 0.16
-	var ay := main.position.y + s * 0.38
+	# Ammo: big magazine number + small "/reserve"; under it the hint in sentence case and a lighter
+	# weight (the reference's small HUD labels), the gun's silhouette large on the right and a white
+	# bar the panel's whole width under them (the reload's progress, yellow).
+	var ax := main.position.x + s * 0.13
+	var ay := main.position.y + s * 0.34
 	var mag_col := Color(1, 1, 1, 0.98 * dim * o) if ammo > 0 else Color(1.0, 0.36, 0.3, o)
-	var aw := HudDraw.text(self, str(ammo), Vector2(ax, ay), int(s * 0.56), mag_col, 0, 2, "number")
-	HudDraw.text(self, "/%d" % reserve, Vector2(ax + aw + s * 0.02, ay + s * 0.08), int(s * 0.3), Color(1, 1, 1, 0.85 * dim * o), 0, 2, "number")
-	var status := "RELOAD" if gun_sel else "TAP TO SWITCH"
-	var st_col := Color(1, 1, 1, 0.8 * dim * o)
+	var aw := HudDraw.text(self, str(ammo), Vector2(ax, ay), int(s * 0.56), mag_col, 0, 2, "light")
+	HudDraw.text(self, "/%d" % reserve, Vector2(ax + aw + s * 0.03, ay + s * 0.08), int(s * 0.3), Color(1, 1, 1, 0.85 * dim * o), 0, 2, "light")
+	var status := "Reload" if gun_sel else "Tap to switch"
+	var st_col := Color(1, 1, 1, 0.86 * dim * o)
 	if reloading:
-		status = "RELOADING"
+		status = "Reloading"
 		st_col = Color(HudDraw.YELLOW, o)
 	elif ammo == 0 and int(def.mag) > 0:
-		status = "RELOAD"
+		status = "Reload"
 		st_col = Color(1.0, 0.33, 0.28, o)
-	HudDraw.text(self, status, Vector2(ax, main.position.y + s * 0.76), int(s * 0.23), st_col, 0, 2, "bold")
-	HudDraw.icon(self, HudDraw.weapon_tex(def), Vector2(main.end.x - main.size.x * 0.3, main.position.y + s * 0.44),
-		Vector2(main.size.x * 0.5, s * 0.66), Color(1, 1, 1, 0.97 * dim * o))
-	var ul := Rect2(main.position.x + s * 0.12, main.end.y - s * 0.09, main.size.x - s * 0.24, maxf(2.0, s * 0.035))
+	HudDraw.text(self, status, Vector2(ax, main.position.y + s * 0.68), int(s * 0.24), st_col, 0, 2, "semi")
+	HudDraw.icon(self, HudDraw.weapon_tex(def), Vector2(main.end.x - main.size.x * 0.3, main.position.y + s * 0.4),
+		Vector2(main.size.x * 0.54, s * 0.7), Color(1, 1, 1, 0.97 * dim * o))
+	var ul := _panel_bar(main, s)
 	draw_rect(ul, Color(1, 1, 1, 0.22 * o))
 	draw_rect(Rect2(ul.position, Vector2(ul.size.x * (progress if reloading else 1.0), ul.size.y)),
 		Color(HudDraw.YELLOW, o) if reloading else Color(1, 1, 1, 0.92 * dim * o))
 	# Small slots in SWITCH's order (Weapons.CYCLE): the gun, the sidearm (each with its rounds
-	# left, magazine and reserve), the fists; the one in hand lit gold.
+	# left, magazine and reserve), the fists. All of them the same dark cells (no filled one); the
+	# one in hand is the bright one: a lighter cell, its picture at full white, a yellow line under it.
 	for i in 3:
 		var r := slots[i]
 		var wi: int = Weapons.CYCLE[i]
 		var sel := wi == held
 		var sp := _pressed.has("weapons:%d" % i)
-		draw_rect(r, Color(HudDraw.SLOT_BG, (0.86 if sp else 0.76) * o))
-		if sel:
-			HudDraw.vband(self, r, Color(HudDraw.GOLD, 0.7 * o), Color(HudDraw.GOLD.darkened(0.3), 0.62 * o))
-			draw_rect(Rect2(r.position.x, r.end.y - 2.0, r.size.x, 2.0), Color(1, 0.93, 0.6, o))
+		_slot_cell(r, sel, sp, o)
 		if wi == Weapons.FISTS:
 			HudDraw.icon(self, HudDraw.tex("v_fist"), r.get_center() + Vector2(0, -s * 0.1), Vector2(r.size.y, r.size.y) * 0.5,
-				Color(1, 1, 1, (1.0 if sel else 0.8) * o))
-			_infinity(r.get_center() + Vector2(0, r.size.y * 0.3), s * 0.13, Color(1, 1, 1, 0.9 * o))
+				Color(1, 1, 1, (1.0 if sel else 0.62) * o))
+			_infinity(r.get_center() + Vector2(0, r.size.y * 0.3), s * 0.13, Color(1, 1, 1, (0.95 if sel else 0.7) * o))
 			continue
 		var sd: Dictionary = Weapons.DEFS[Weapons.SIDEARM] if wi == Weapons.SIDE else Weapons.DEFS[Weapons.DEFAULT_PICK]
 		var left := int(sd.mag) + int(sd.reserve)
@@ -1319,16 +1346,29 @@ func _draw_weapon_panel(vs: Vector2) -> void:
 			var ws: WeaponState = player.weapons[wi]
 			sd = ws.def
 			left = ws.ammo + ws.reserve
-		HudDraw.icon(self, HudDraw.weapon_tex(sd), r.get_center() + Vector2(0, -s * 0.08), Vector2(r.size.x * (0.8 if wi == Weapons.GUN else 0.62), r.size.y * 0.5),
-			Color(1, 1, 1, (1.0 if sel else 0.75) * o))
-		HudDraw.text(self, str(left), Vector2(r.position.x + s * 0.08, r.end.y - s * 0.17), int(s * 0.25),
-			Color(1, 1, 1, 0.92 * o) if left > 0 else Color(1.0, 0.36, 0.3, o), 0, 2, "number")
-	if _can_repick():
-		# The target dummy: CHANGE GUN beside the small slots opens the weapon pick again.
-		var rp := HudLayout.weapon_repick(w, vs)
-		draw_rect(rp, Color(HudDraw.SLOT_BG, (0.86 if _pressed.has("weapons:repick") else 0.76) * o))
-		draw_rect(Rect2(rp.position.x, rp.end.y - 2.0, rp.size.x, 2.0), Color(HudDraw.YELLOW, 0.9 * o))
-		HudDraw.text(self, "CHANGE GUN", rp.get_center(), int(s * 0.19), Color(1, 1, 1, 0.92 * o), 1, 2, "bold")
+		HudDraw.icon(self, HudDraw.weapon_tex(sd), r.get_center() + Vector2(0, -s * 0.1), Vector2(r.size.x * (0.8 if wi == Weapons.GUN else 0.62), r.size.y * 0.5),
+			Color(1, 1, 1, (1.0 if sel else 0.62) * o))
+		HudDraw.text(self, str(left), Vector2(r.position.x + s * 0.09, r.end.y - s * 0.24), int(s * 0.3),
+			Color(1, 1, 1, (0.98 if sel else 0.8) * o) if left > 0 else Color(1.0, 0.36, 0.3, o), 0, 2, "light")
+		if not sel:
+			# (the reference's thin line under a slot's rounds; the slot in hand has the yellow one)
+			draw_rect(Rect2(r.position.x + s * 0.09, r.end.y - s * 0.085, r.size.x - s * 0.18, maxf(1.5, s * 0.025)), Color(1, 1, 1, 0.5 * o))
+
+
+## The white bar across the bottom of the weapon panel's main slot.
+func _panel_bar(main: Rect2, s: float) -> Rect2:
+	return Rect2(main.position.x + s * 0.13, main.end.y - s * 0.13, main.size.x - s * 0.26, maxf(2.5, s * 0.05))
+
+
+## A small slot's cell: dark like the main slot and with the same cut corner, smaller; the one in
+## hand lighter with a yellow line under it.
+func _slot_cell(r: Rect2, sel: bool, pressed: bool, o: float) -> void:
+	var cut := r.size.y * 0.14
+	HudDraw.slot_rect(self, r, cut, Color(HudDraw.SLOT_BG, (0.86 if pressed else 0.76) * o))
+	if sel:
+		HudDraw.slot_rect(self, r, cut, Color(1, 1, 1, 0.1 * o))
+		var s := r.size.y / 0.95
+		draw_rect(Rect2(r.position.x + s * 0.09, r.end.y - s * 0.085, r.size.x - s * 0.18, maxf(2.0, s * 0.035)), Color(HudDraw.YELLOW, 0.95 * o))
 
 
 ## The weapon the panel's main slot (and RELOAD) is about: the gun or the sidearm in hand, else
@@ -1353,23 +1393,21 @@ func weapon_picking() -> String:
 ## for the picker), the gun's and the sidearm's small slots empty (the sidearm comes with the
 ## gun), the fists held.
 func _draw_picking_slots(main: Rect2, slots: Array[Rect2], s: float, o: float, picking: String) -> void:
-	var ax := main.position.x + s * 0.16
-	HudDraw.text(self, "--", Vector2(ax, main.position.y + s * 0.38), int(s * 0.5), Color(1, 1, 1, 0.4 * o), 0, 2, "number")
+	var ax := main.position.x + s * 0.13
+	HudDraw.text(self, "--", Vector2(ax, main.position.y + s * 0.34), int(s * 0.5), Color(1, 1, 1, 0.4 * o), 0, 2, "number")
 	var dots := ".".repeat(1 + int(_time * 2.0) % 3)
-	HudDraw.text(self, "PICKING" + dots, Vector2(ax, main.position.y + s * 0.76), int(s * 0.23), Color(HudDraw.YELLOW, 0.9 * o), 0, 2, "bold")
+	HudDraw.text(self, "Picking" + dots, Vector2(ax, main.position.y + s * 0.68), int(s * 0.24), Color(HudDraw.YELLOW, 0.9 * o), 0, 2, "semi")
 	if picking != "picking":
-		HudDraw.icon(self, HudDraw.weapon_tex(Weapons.DEFS[picking]), Vector2(main.end.x - main.size.x * 0.3, main.position.y + s * 0.44),
-			Vector2(main.size.x * 0.5, s * 0.66), Color(1, 1, 1, 0.32 * o))
-	var ul := Rect2(main.position.x + s * 0.12, main.end.y - s * 0.09, main.size.x - s * 0.24, maxf(2.0, s * 0.035))
-	draw_rect(ul, Color(1, 1, 1, 0.22 * o))
+		HudDraw.icon(self, HudDraw.weapon_tex(Weapons.DEFS[picking]), Vector2(main.end.x - main.size.x * 0.3, main.position.y + s * 0.4),
+			Vector2(main.size.x * 0.54, s * 0.7), Color(1, 1, 1, 0.32 * o))
+	draw_rect(_panel_bar(main, s), Color(1, 1, 1, 0.22 * o))
 	for i in 3:
 		var r := slots[i]
-		draw_rect(r, Color(HudDraw.SLOT_BG, 0.76 * o))
-		if Weapons.CYCLE[i] == Weapons.FISTS:
-			HudDraw.vband(self, r, Color(HudDraw.GOLD, 0.7 * o), Color(HudDraw.GOLD.darkened(0.3), 0.62 * o))
-			draw_rect(Rect2(r.position.x, r.end.y - 2.0, r.size.x, 2.0), Color(1, 0.93, 0.6, o))
+		var fists: bool = Weapons.CYCLE[i] == Weapons.FISTS
+		_slot_cell(r, fists, false, o)
+		if fists:
 			HudDraw.icon(self, HudDraw.tex("v_fist"), r.get_center() + Vector2(0, -s * 0.1), Vector2(r.size.y, r.size.y) * 0.5, Color(1, 1, 1, o))
-			_infinity(r.get_center() + Vector2(0, r.size.y * 0.3), s * 0.13, Color(1, 1, 1, 0.9 * o))
+			_infinity(r.get_center() + Vector2(0, r.size.y * 0.3), s * 0.13, Color(1, 1, 1, 0.95 * o))
 
 
 ## TRAINING GROUND's target dummy lets the gun be changed during the fight (Arena.repick).
@@ -1796,7 +1834,7 @@ func _draw_hp_block(vs: Vector2, u: float) -> void:
 	var x0 := float(g.x0)
 	var bar_w := float(g.bar_w)
 	var bar := Rect2(x0 + float(g.fixed), by - bh * 0.5, bar_w, bh)
-	draw_rect(bar.grow(1.0), Color(0, 0, 0, 0.5))
+	draw_rect(bar, Color(0, 0, 0, 0.4))            # (a bare bar like the reference's: no frame, a dark track where HP is gone)
 	var frac := clampf(hp / mx, 0.0, 1.0)
 	var lag := clampf(lag_hp / mx, 0.0, 1.0)
 	if lag > frac:
@@ -1829,13 +1867,13 @@ func _draw_kill_feed(vs: Vector2, u: float) -> void:
 		var t := float(k.t)
 		var a := clampf(t / 0.5, 0.0, 1.0) * clampf((float(k.get("life", FEED_LIFE)) - t) / 0.15, 0.0, 1.0)
 		var head := bool(k.head)
+		# (the verb in sentence case and its colour between the two names, like the reference's line)
 		var parts := [[String(k.killer) + "  ", k.get("kc", Color(1, 1, 1) if not bool(k.mine) else Color(0.75, 0.9, 1.0))],
-			[(String(k.get("verb", "")) if String(k.get("verb", "")) != "" else ("HEADSHOT" if head else "ELIMINATED")) + "  ",
-				k.get("verb_col", HudDraw.FEED_HEAD if head else HudDraw.FEED_ELIM)],
+			[feed_verb(String(k.get("verb", "")), head) + "  ", k.get("verb_col", HudDraw.FEED_HEAD if head else HudDraw.FEED_ELIM)],
 			[String(k.victim), k.get("vc", Color(1, 1, 1))]]
 		if String(k.weapon) != "":
 			parts.append(["  (%s)" % String(k.weapon), Color(1, 1, 1, 0.82)])
-		var tw := HudDraw.parts_width(parts, fs)
+		var tw := HudDraw.parts_width(parts, fs, FEED_FONT)
 		var solo := feed_lines <= 2
 		var y := vs.y * (solo_feed_y(i, mini(_kill_feed.size(), feed_lines)) if solo else float(FEED_Y[i]))
 		if solo:
@@ -1843,7 +1881,14 @@ func _draw_kill_feed(vs: Vector2, u: float) -> void:
 			continue
 		# A dark plate keeps the line readable over the white shirt, the yellow pads and the floor.
 		draw_rect(Rect2(vs.x * 0.5 - tw * 0.5 - fs * 0.6, y - fs * 0.72, tw + fs * 1.2, fs * 1.44), Color(0.03, 0.03, 0.04, 0.5 * a))
-		HudDraw.text_parts(self, parts, Vector2(vs.x * 0.5, y), fs, 1, 3, "bold", a)
+		HudDraw.text_parts(self, parts, Vector2(vs.x * 0.5, y), fs, 1, 3, FEED_FONT, a)
+
+
+## A feed line's verb as drawn: sentence case ("Eliminated", "Headshot", "Knocked"); `verb` "" is
+## the plain elimination.
+static func feed_verb(verb: String, head: bool) -> String:
+	var v := verb if verb != "" else ("HEADSHOT" if head else "ELIMINATED")
+	return v.substr(0, 1).to_upper() + v.substr(1).to_lower()
 
 
 ## The 1 vs 1's feed line `i` (0 = newest) of `n` on screen, as a fraction of the height: one line
@@ -1877,7 +1922,7 @@ func _draw_feed_line(parts: Array, tw: float, icon_name: String, y: float, fs: i
 	if t != null:     # (a dark shadow under the white silhouette: readable over the white shirt too)
 		HudDraw.icon(self, t, Vector2(x0 + isz.x * 0.5 + 1.5, y + 1.5), isz, Color(0, 0, 0, 0.7 * a))
 		HudDraw.icon(self, t, Vector2(x0 + isz.x * 0.5, y), isz, Color(1, 1, 1, 0.92 * a))
-	HudDraw.text_parts(self, parts, Vector2(x0 + iw + tw * 0.5, y), fs, 1, 3, "bold", a)
+	HudDraw.text_parts(self, parts, Vector2(x0 + iw + tw * 0.5, y), fs, 1, 3, FEED_FONT, a)
 
 
 # ---------------------------------------------------------------- top: score bar, zone, prep
@@ -1934,8 +1979,8 @@ func _draw_score_bar(vs: Vector2, u: float) -> void:
 	HudDraw.slanted(self, ox0, ox0 + pw, 0.0, ph, -sl, HudDraw.ORANGE)
 	HudDraw.slanted(self, ox0, ox0 + pw, 0.0, ph * 0.45, -sl * 0.45, Color(1, 1, 1, 0.1))
 	var nfs := int(0.064 * u)
-	HudDraw.text(self, str(mine), Vector2(bx0 + pw * 0.5 + sl * 0.5, ph * 0.52), nfs, Color.WHITE, 1, 0, "number")
-	HudDraw.text(self, str(theirs), Vector2(ox0 + pw * 0.5 - sl * 0.5, ph * 0.52), nfs, Color.WHITE, 1, 0, "number")
+	HudDraw.text(self, str(mine), Vector2(bx0 + pw * 0.5 + sl * 0.5, ph * 0.52), nfs, Color.WHITE, 1, 0, "light")
+	HudDraw.text(self, str(theirs), Vector2(ox0 + pw * 0.5 - sl * 0.5, ph * 0.52), nfs, Color.WHITE, 1, 0, "light")
 	var bh := 0.03 * u
 	var by := 0.018 * u
 	var bw := 0.13 * u
@@ -1947,8 +1992,8 @@ func _draw_score_bar(vs: Vector2, u: float) -> void:
 	var oxl := ox0 + pw - sl * by / ph + gap
 	HudDraw.slanted(self, oxl, oxl + bw, by, bh, -bs, Color(0.08, 0.1, 0.12, 0.55))
 	HudDraw.slanted(self, oxl, oxl + bw * hp_bot, by, bh, -bs, HudDraw.ORANGE)
-	HudDraw.text(self, HudDraw.time_text(t), Vector2(cx, ph * 0.36), int(0.046 * u), HudDraw.RED if red else Color.WHITE, 1, 2, "number")
-	HudDraw.text_parts(self, [["OBJECTIVE: ", Color(1, 1, 1, 0.95)], [str(goal), HudDraw.YELLOW]], Vector2(cx, ph * 0.8), int(0.025 * u), 1, 2, "bold")
+	HudDraw.text(self, HudDraw.time_text(t), Vector2(cx, ph * 0.36), int(0.046 * u), HudDraw.RED if red else Color.WHITE, 1, 2, "light")
+	HudDraw.text_parts(self, [["Objective: ", Color(1, 1, 1, 0.95)], [str(goal), HudDraw.YELLOW]], Vector2(cx, ph * 0.8), int(0.027 * u), 1, 2, "semi")
 
 
 ## The zone strip under the minimap (SAFE ZONE STATIONARY / SHRINKING m:ss / CLOSED): drawn in a
@@ -2594,9 +2639,9 @@ func _draw_editor(vs: Vector2, u: float) -> void:
 	_draw_hp_block(vs, u)
 	_draw_zone_strip(vs)
 	var fs := int(0.03 * u)
-	var feed := [["PLAYER  ", Color.WHITE], ["ELIMINATED  ", HudDraw.FEED_ELIM], ["BOT", Color.WHITE], ["  (VIPER AR)", Color(1, 1, 1, 0.82)]]
+	var feed := [["PLAYER  ", Color.WHITE], ["Eliminated  ", HudDraw.FEED_ELIM], ["BOT", Color.WHITE], ["  (VIPER AR)", Color(1, 1, 1, 0.82)]]
 	var feed_c := Vector2(vs.x * 0.5, vs.y * FEED_Y_SOLO)
-	var feed_w := HudDraw.text_parts(self, feed, feed_c, fs, 1, 3, "bold", 0.8)
+	var feed_w := HudDraw.text_parts(self, feed, feed_c, fs, 1, 3, FEED_FONT, 0.8)
 	_draw_weapon_panel(vs)                    # as in a match: the panel, the buttons, the gear
 	_draw_controls(vs)
 	_draw_button("settings", vs)
@@ -2604,25 +2649,37 @@ func _draw_editor(vs: Vector2, u: float) -> void:
 	# another widget (the small corner gear's label goes beside it, not onto the weapon panel).
 	var taken: Array[Rect2] = [Rect2(feed_c - Vector2(feed_w * 0.5, fs * 0.6), Vector2(feed_w, fs * 1.2))]
 	var widgets: Array[Rect2] = []
-	for wid: String in HudLayout.ORDER:
+	for wid: String in HudLayout.ORDER + HudLayout.NET:
 		var wr := HudLayout.hit_rect(wid, layout[wid], vs)
 		if wid == "minimap":
 			wr.size.y += wr.size.x * HudLayout.STRIP_H
 		elif wid == "fire_r":
-			wr = wr.grow(HudLayout.radius(layout[wid], vs) * 0.17)
+			wr = wr.grow(HudLayout.radius(layout[wid], vs) * FIRE_HALO)
 		widgets.append(wr)
+	if editor_panel.has_area():
+		widgets.append(editor_panel)          # a label under the editor's panel could not be read
+	var preview := get_node_or_null("HudNet") as HudNet
+	if preview != null:
+		# (the online buttons that follow SPEAKER and MIC: TALK, CHAT, MUTE)
+		var nc := preview.button_centers()
+		for nid: String in nc:
+			if not nid in HudLayout.NET:
+				var nr := preview.reach(nid)
+				widgets.append(Rect2((nc[nid] as Vector2) - Vector2(nr, nr), Vector2(nr, nr) * 2.0))
 	var lfs := int(0.022 * u)
-	for id: String in HudLayout.ORDER:
+	for id: String in HudLayout.ORDER + HudLayout.NET:      # (the network layer's buttons: drawn by the editor's HudNet preview)
 		var w: Dictionary = layout[id]
 		var r := HudLayout.hit_rect(id, w, vs)
 		var sel := id == selected_id
+		if id in HudLayout.NET and not sel:
+			continue                       # (their glyphs say what they are; the name shows once one is picked up)
 		var label := String(SHORT_LABELS.get(id, HudLayout.LABELS.get(id, id)))
-		if not button_enabled(id):
+		if id != "repick" and not button_enabled(id):
 			label += " (OFF)"              # turned off in SETTINGS > CONTROLS: placed, not shown in a match
 		# Labels keep clear of the selection ring (r + 5) and of the fire button's dotted halo.
 		var lr0 := r
 		if HudLayout.kind(id) in ["button", "joy"]:
-			lr0 = r.grow((HudLayout.radius(w, vs) * 0.17 if id == "fire_r" else 0.0) + 6.0)
+			lr0 = r.grow((HudLayout.radius(w, vs) * FIRE_HALO if id == "fire_r" else 0.0) + 6.0)
 		var lw := HudDraw.text_width(label, lfs, "bold") + 8.0
 		var lh := lfs * 1.2
 		var below := Vector2(lr0.get_center().x, lr0.end.y + (r.size.y * HudLayout.STRIP_H if HudLayout.kind(id) == "square" else 0.0) + lh * 0.5 + 2.0)
