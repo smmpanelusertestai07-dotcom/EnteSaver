@@ -145,11 +145,14 @@ func run(at: Node) -> int:
 			["tour-r-3", "SNIPERS ONLY", "VEXA", 2, 4, "FIRST TO 4 - HP 100", false, "161803"],
 			["tour-r-4", "KITE'S ROOM", "KITE", 2, 3, "FIRST TO 4 - HP 200", false, "141421"],
 			["tour-r-5", "A_VERY_LONG_ROOM_NAME_77", "A_VERY_LONG_NAME_77", 4, 2, "FIRST TO 7 - HP 250", true, "173205"],
-			["tour-r-6", "ONE TAP", "ZORA", 1, 1, "FIRST TO 9 - HP 50", false, "223606"]]:
+			["tour-r-6", "ONE TAP", "ZORA", 1, 1, "FIRST TO 9 - HP 50", false, "223606"],
+			["tour-r-7", "OLD TIMERS", "GRANITE", 4, 3, "FIRST TO 4 - HP 200", false, "244948"]]:
 		var rid := String(r[0]).sha256_text().left(32)
+		# (the last one's host plays an older version, "sv" 1: listed, dimmed, UPDATE where the join mark is)
 		hub.cards[rid] = {"id": rid, "name": r[1], "host": r[2], "size": r[3], "filled": r[4], "total": 2 * int(r[3]), "rules": r[5],
-			"pw": r[6], "code": r[7], "ts": rnow, "seen": Time.get_ticks_msec() + 600000, "first": hub.cards.size() + 1}
-	cloud.room_changed.emit()
+			"pw": r[6], "code": r[7], "ts": rnow, "seen": Time.get_ticks_msec() + 600000, "first": hub.cards.size() + 1,
+			"sv": 1 if String(r[0]) == "tour-r-7" else NetRooms.SIGNS, "rank": 2}
+	cloud.rooms_changed.emit()
 	await at.wait(0.6)
 	rpage = lobby.dialogs.modal
 	var rrows := rpage.find_child("NetList", true, false) as VBoxContainer if rpage else null
@@ -159,21 +162,56 @@ func run(at: Node) -> int:
 		and rpage.find_child("RoomsCreate", true, false) != null and rpage.find_child("Tab_friends", true, false) == null
 		and rpage.find_child("RoomsEmpty", true, false) == null
 		and (rpage.find_child("PageTitle", true, false) as Label).text == "CUSTOM ROOM", "CUSTOM ROOM lists the public rooms (own page, no FRIENDS tabs)")
-	_check(first_row != null and String(first_row.name) == "PublicRoom_223606" and String(last_row.name) == "PublicRoom_161803",
-		"the newest open room is on top, the full room last (%s .. %s)" % [first_row.name if first_row else &"-", last_row.name if last_row else &"-"])
+	# (changed on purpose: the newest room used to go on top; rooms now keep the order they came in, so no row moves when one opens)
+	_check(first_row != null and String(first_row.name) == "PublicRoom_314159" and String(last_row.name) == "PublicRoom_161803",
+		"the open rooms in the order they came, the full room last (%s .. %s)" % [first_row.name if first_row else &"-", last_row.name if last_row else &"-"])
+	# the rows are kept: a card that changes one room redraws that row only, a new room goes under the open ones, nothing moves
+	var kept_row := rpage.find_child("PublicRoom_141421", true, false)
+	var top_id := "tour-r-1".sha256_text().left(32)
+	var moved_was := hub.moved_ms
+	hub.cards[top_id].filled = 2
+	var new_id := "tour-r-8".sha256_text().left(32)
+	hub.cards[new_id] = {"id": new_id, "name": "LATE SHOW", "host": "MOTH", "size": 1, "filled": 1, "total": 2, "rules": "FIRST TO 5 - HP 200",
+		"pw": false, "code": "264575", "ts": rnow, "seen": Time.get_ticks_msec() + 600000, "first": 99, "sv": NetRooms.SIGNS, "rank": 2}
+	cloud.rooms_changed.emit()
+	await at.wait(0.3)
+	var late_row := rpage.find_child("PublicRoom_264575", true, false)
+	_check(is_instance_valid(kept_row) and kept_row == rpage.find_child("PublicRoom_141421", true, false) and rrows.get_child(0) == first_row
+		and late_row != null and late_row.get_index() == rrows.get_child_count() - 2 and hub.moved_ms == moved_was
+		and bool(first_row.get_meta("full")) == false and int((first_row.get_meta("room") as Dictionary).filled) == 2,
+		"a changed room and a new one: the rows stay the nodes they were, the new room goes under the open ones, no row moves")
+	hub.cards.erase(top_id)
+	cloud.rooms_changed.emit()
+	await at.wait(0.3)
+	_check(not is_instance_valid(first_row) or first_row.is_queued_for_deletion() or first_row.get_parent() != rrows, "a closed room's row goes")
+	_check(hub.moved_ms != moved_was and kept_row == rpage.find_child("PublicRoom_141421", true, false), "... the rows under it move up, and the list says it moved")
+	(kept_row as Button).pressed.emit()
+	await at.wait(0.2)
+	_check(cloud.join_state == "" and lobby.dialogs.modal == rpage, "a tap right after the rows moved joins nothing (the finger aimed at the row that was there)")
+	hub.moved_ms = -100000
+	var tr1 := "tour-r-1".sha256_text().left(32)
+	hub.cards[tr1] = {"id": tr1, "name": "FRIDAY FIGHTS", "host": "NIGHTFOX21", "size": 1, "filled": 1, "total": 2, "rules": "FIRST TO 5 - HP 200",
+		"pw": false, "code": "314159", "ts": rnow, "seen": Time.get_ticks_msec() + 600000, "first": 0, "sv": NetRooms.SIGNS, "rank": 2}
+	hub.cards.erase(new_id)
+	cloud.rooms_changed.emit()
+	await at.wait(0.3)
+	hub.moved_ms = -100000
+	(rpage.find_child("PublicRoom_244948", true, false) as Button).pressed.emit()
+	await at.wait(0.2)
+	_check(cloud.join_state == "" and lobby.dialogs.modal == rpage, "a room whose host plays an older version is not joined from the list (a notice says why)")
 	var rbar := rpage.find_child("RoomsBar", true, false) as Control
 	var rvs := lobby.get_viewport().get_visible_rect().size
 	_check(rbar != null and rbar.get_global_rect().end.y <= rvs.y and rbar.get_global_rect().end.x <= rvs.x
 		and (rpage.find_child("RoomsCreate", true, false) as Control).get_global_rect().end.x <= rvs.x,
 		"the room list's bottom bar fits the page (ends at %s of %s)" % [str(rbar.get_global_rect().end) if rbar else "-", str(rvs)])
-	_check((rpage.find_child("RoomsCount", true, false) as Label).text == "5 OPEN  ·  1 FULL" and (rpage.find_child("RoomsTab_2", true, false) as Button).text == "DUO  2",
+	_check((rpage.find_child("RoomsCount", true, false) as Label).text == "6 OPEN  ·  1 FULL" and (rpage.find_child("RoomsTab_2", true, false) as Button).text == "DUO  2",
 		"the head and the tabs count the rooms (%s, %s)" % [(rpage.find_child("RoomsCount", true, false) as Label).text, (rpage.find_child("RoomsTab_2", true, false) as Button).text])
 	await at.shot("l06a_rooms")
 	(rpage.find_child("RoomsTab_2", true, false) as Button).pressed.emit()
 	await at.wait(0.5)
 	rpage = lobby.dialogs.modal
 	_check(rpage.find_child("PublicRoom_141421", true, false) != null and rpage.find_child("PublicRoom_314159", true, false) == null
-		and hub.cards.size() == 6, "the DUO tab shows the DUO rooms only (the list is kept)")
+		and hub.cards.size() == 7, "the DUO tab shows the DUO rooms only (the list is kept)")
 	await at.shot("l06e_rooms_duo")
 	(rpage.find_child("RoomsTab_0", true, false) as Button).pressed.emit()
 	await at.wait(0.5)

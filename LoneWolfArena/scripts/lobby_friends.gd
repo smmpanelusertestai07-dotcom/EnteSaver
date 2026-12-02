@@ -26,8 +26,8 @@ extends RefCounted
 ## lobby's search tab shows PLAYERS n/N (Cloud.search_found / search_needed) and the time searched,
 ## its X is cancel_search (Cloud.group_search_stop): real players only, no bots. Cloud.group_changed redraws the lobby's group parts (Lobby.on_group_changed).
 ## Node names: Tab_<online|friends|room|local>, NetList, MyId, FriendSearch, FriendAccept,
-## FriendDecline, RoomHead, RoomStart, RoomPin, RoomMode_<1|2|4>, Rule_<key>, RoomCreate, JoinCode, JoinPin,
-## RoomJoin, JoinState, AcceptButton, Player_<friend code> (a list row's name: opens the card),
+## FriendDecline, RoomHead, RoomStart, RoomPin, RoomMode_<1|2|4>, Rule_<key>, RoomCreate, RoomPinAsk,
+## RoomPinJoin, JoinState, AcceptButton, Player_<friend code> (a list row's name: opens the card),
 ## GroupInvitePopup (GroupInviteText, GroupInviteBlock, DeclineButton, AcceptButton).
 
 var lobby: Lobby
@@ -48,6 +48,8 @@ var rooms_size := 0                    # the room list's team-size tab (0 ALL TE
 var rooms_open_only := false           # ... and its OPEN ONLY field (RoomList)
 var _rooms_on := false                 # this lobby asked the cloud for the live room list (Cloud.start_rooms)
 var _rooms_badge := -1                 # the number SELECT MODE's CUSTOM ROOM button shows
+var _group_ok := false                 # the player said yes to leaving their group for a room (_ask_leave_group)
+const TAP_GUARD_MS := 350              # a tap on a room's row this soon after the rows moved is not trusted
 var _dir_on := false                   # this window asked the cloud for the player cards
 var _place := {}                       # the tab and scroll a player's card was opened from: {"kind", "scroll"}
 var _scroll_back := -1                 # open(kind, true) scrolls the new list back there once it is laid out
@@ -644,23 +646,56 @@ func _update_rooms_badge() -> void:
 		LobbyDialogs.set_rooms_count(m, n)
 
 
-## Joins a room by its ID (and password, "" for none) and shows how it goes ("room").
+## Joins a room by its ID (and password, "" for none) and shows how it goes ("room"). A listed
+## room is joined at the host its card names (Cloud.join_room: only that host's signed answers
+## count). A player in a group is asked first (_ask_leave_group): going into a room ends the group
+## they lead, or takes them out of the one they are in.
 func join_public(code: String, pin: String) -> void:
 	Audio.play("ui_click", -4.0)
+	var cloud := Game.cloud_service()
+	if cloud.in_group() and not cloud.in_room() and not _group_ok:
+		_ask_leave_group(join_public.bind(code, pin), "rooms")
+		return
+	var e := NetRooms.hub().by_code(code)
 	_room_join_code = code
-	Game.cloud_service().join_room(code, pin)
+	cloud.join_room(code, pin, e if int(e.get("sv", 1)) >= NetRooms.SIGNS else {})
 	open("room")
 
 
+## "LEAVE YOUR GROUP?" before a room is joined or created by a player in a group (one tap on a row
+## must not end a group without a word): LEAVE GROUP goes on (`then`), CANCEL and back return to
+## the page `back_to` ("rooms": the list, "room": the create form, its draft kept).
+func _ask_leave_group(then: Callable, back_to: String) -> void:
+	var leads := Game.cloud_service().is_group_leader()
+	var go := func() -> void:
+		_group_ok = true
+		then.call()
+		_group_ok = false
+	lobby.dialogs.confirm("LEAVE YOUR GROUP?", "A custom room is a group of its own. %s" % (
+		"Your group ends when you go into a room: its players are back in their own lobbies." if leads
+		else "You leave your group when you go into a room."), "LEAVE GROUP", go, open.bind(back_to))
+	lobby.dialogs.modal.set_meta("rooms_live", true)
+
+
 ## A tap on a room's row: a full room says so, a room with a password asks for it, any other is
-## joined at once. The newest card decides (the row may be a moment old).
-func room_tapped(row: Dictionary) -> void:
-	var e := NetRooms.hub().by_code(String(row.get("code", "")))
+## joined at once. The newest card decides (the row may be a moment old). A tap that comes
+## TAP_GUARD_MS or less after the rows changed places is not trusted (the finger aimed at the room
+## that was there a moment ago): it only says so. typed: the room's ID was typed, no row was aimed at.
+## A room whose host has a version that does not sign its room's messages (1.10.x) is not joined
+## from the list: in such a room any player could act as the host.
+func room_tapped(row: Dictionary, typed := false) -> void:
+	var hub := NetRooms.hub()
+	var e := hub.by_code(String(row.get("code", "")))
 	if e.is_empty():
 		note("ROOM %s JUST CLOSED" % String(row.get("code", "")))
 		return
+	if not typed and Time.get_ticks_msec() - hub.moved_ms < TAP_GUARD_MS:
+		note("THE LIST JUST MOVED: TAP THE ROOM AGAIN")
+		return
 	if NetRooms.is_full(e):
 		note("ROOM %s IS FULL" % String(e.code))
+	elif int(e.get("sv", 1)) < NetRooms.SIGNS:
+		note("ROOM %s: ITS HOST MUST UPDATE THE GAME FIRST (AN OLDER VERSION)" % String(e.code))
 	elif bool(e.pw):
 		_ask_room_pin(String(e.code), String(e.name))
 	else:
@@ -676,7 +711,7 @@ func join_by_id(code: String) -> void:
 		return
 	var e := NetRooms.hub().by_code(code)
 	if not e.is_empty():
-		room_tapped(e)
+		room_tapped(e, true)
 	else:
 		_ask_room_pin(code, "", true)
 
@@ -731,11 +766,15 @@ func create_room() -> void:
 		_net_sig = "-"
 		_refresh_friends()
 		return
+	var cloud := Game.cloud_service()
+	if cloud.in_group() and not cloud.in_room() and not _group_ok:
+		_ask_leave_group(create_room, "room")
+		return
 	var rules: Dictionary = (room_draft.rules as Dictionary).duplicate()
-	rules.name = String(room_draft.name).strip_edges() if String(room_draft.name).strip_edges() != "" \
-		else "%s'S ROOM" % String(Game.profile.name)
+	rules.name = RoomRules.clean_name(String(room_draft.name)) if RoomRules.clean_name(String(room_draft.name)) != "" \
+		else RoomRules.default_name(String(Game.profile.name))
 	# (PUBLIC: its card on the relay while it is open and the lobby is up: NetRooms.process)
-	Game.cloud_service().open_room(p, rules, "", int(room_draft.size), public)
+	cloud.open_room(p, rules, "", int(room_draft.size), public)
 	room_draft.pin = ""
 	room_draft.pin_auto = false
 	open("room")
@@ -1629,9 +1668,18 @@ func _on_room_changed() -> void:
 		return
 	if _net_kind == "room" and lobby.dialogs.modal and is_instance_valid(lobby.dialogs.modal) and _net_list and is_instance_valid(_net_list):
 		if cloud.room_code != "" or cloud.join_state != "":
-			open("room")                 # (the create form keeps what is being typed: no redraw on a room card)
+			open("room")                 # (this phone's own room or join changed; the create form is never redrawn here)
 	elif _net_kind == "rooms" and _net_list and is_instance_valid(_net_list):
-		_refresh_friends()               # a public room card came, changed or went: the list now
+		_refresh_friends()
+
+
+## The LIVE list of public rooms changed (Cloud.rooms_changed: a card came, changed or went): the
+## list page's rows and SELECT MODE's count follow at once. The page of a room this phone sits in is
+## NOT built again for it (a tap on START, KICK or a place in progress would be lost, a notice gone).
+func _on_rooms_changed() -> void:
+	_badge_t = 0.0
+	if _net_kind == "rooms" and _net_list and is_instance_valid(_net_list):
+		_refresh_friends()
 
 
 ## A room's players or places changed (its group): the room tab follows.
@@ -1709,6 +1757,7 @@ func _on_net_ended(reason: String) -> void:
 
 func _connect_net(cloud: Cloud) -> void:
 	cloud.room_changed.connect(_on_room_changed)
+	cloud.rooms_changed.connect(_on_rooms_changed)
 	cloud.friends_changed.connect(_on_friends_changed)
 	cloud.directory_changed.connect(_on_directory_changed)
 	cloud.invited.connect(_on_net_invited)
@@ -1726,7 +1775,7 @@ func _connect_net(cloud: Cloud) -> void:
 
 ## Drops this object's connections (the handlers above) from the service, which outlives the lobby.
 func _disconnect_net(cloud: Cloud) -> void:
-	for sig in ["invited", "invite_cancelled", "invite_failed", "invite_answered", "session_started", "session_ended", "room_changed",
+	for sig in ["invited", "invite_cancelled", "invite_failed", "invite_answered", "session_started", "session_ended", "room_changed", "rooms_changed",
 			"friends_changed", "directory_changed", "friend_chat_changed", "group_changed", "group_invited"]:
 		for c: Dictionary in cloud.get_signal_connection_list(sig):
 			var o := (c.callable as Callable).get_object()

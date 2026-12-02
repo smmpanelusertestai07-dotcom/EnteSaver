@@ -12,10 +12,17 @@ extends RefCounted
 ## with a plus). A full room is dimmed, reads FULL and sorts last. A tap joins (the password asked
 ## first when it has one).
 ## The list is LIVE (NetRooms): a new room, a closed one and every join or leave show within a
-## moment; nothing is drawn again while only the cards' times change.
+## moment; nothing is drawn again while only the cards' times change. The rows are KEPT (fill): a
+## room that stays keeps its node and its place among the rooms of its kind (a new room goes under
+## them), so a finger that comes down on a row joins the room that row showed; when a row above
+## goes, the rows under it move up and NetRooms.moved_ms says so (LobbyFriends.room_tapped lets a
+## tap right after that pass). A room whose host plays an older version that cannot prove its
+## answers is dimmed and reads UPDATE where the join mark is (a tap says why it cannot be joined).
+## Under the rows a line says so when rooms are hidden because this phone's clock is wrong
+## (RoomsClock: NetRooms.hidden_for_time).
 ## Node names: RoomsTab_<0|1|2|4>, RoomsOpenOnly, RoomsCount, PublicRoom_<code>, RoomsMore,
-## RoomsEmpty (RoomsEmptyCreate), RoomsBar with RoomsRefresh, RoomsIdField, RoomsPaste, RoomsJoin
-## (the search square), RoomsQuick, RoomsCreate.
+## RoomsClock, RoomsEmpty (RoomsEmptyCreate), RoomsBar with RoomsRefresh, RoomsIdField, RoomsPaste,
+## RoomsJoin (the search square), RoomsQuick, RoomsCreate.
 
 const SIZE_TABS := [[0, "ALL TEAM SIZES"], [1, "SOLO"], [2, "DUO"], [4, "SQUAD"]]
 const SIZE_WORD := {1: "SOLO", 2: "DUO", 4: "SQUAD"}
@@ -162,14 +169,16 @@ static func icon_button(kind: String) -> Button:
 
 ## What the rows of the page show now, as one text: drawn again only when it changes (a card that
 ## is only refreshed changes nothing here).
-static func signature(rooms: Array, more: int, status: String, lf: LobbyFriends) -> String:
-	var parts := PackedStringArray(["rooms", status, str(lf.rooms_size), str(lf.rooms_open_only), str(more)])
+static func signature(rooms: Array, more: int, status: String, lf: LobbyFriends, hidden := 0) -> String:
+	var parts := PackedStringArray(["rooms", status, str(lf.rooms_size), str(lf.rooms_open_only), str(more), str(hidden)])
 	for e: Dictionary in rooms:
 		parts.append(NetRooms.shown(e))
 	return "|".join(parts)
 
 
-## The list page's rows, the tabs' numbers and the count, from the live list.
+## The list page's rows, the tabs' numbers and the count, from the live list. A row is made once per
+## room (its host) and kept while the room is listed: it is drawn again when what it shows changed,
+## taken out when the room went, and never made again for another room's sake.
 static func fill(lf: LobbyFriends, cloud: Cloud, list: VBoxContainer, page: Control) -> void:
 	var hub := NetRooms.hub()
 	var online := cloud.status == "online"
@@ -177,6 +186,7 @@ static func fill(lf: LobbyFriends, cloud: Cloud, list: VBoxContainer, page: Cont
 	var all: Array = hub.list(ticks) if online else []
 	var rooms: Array = hub.list(ticks, lf.rooms_size, lf.rooms_open_only) if online else []
 	var more := maxi(rooms.size() - NetRooms.LIST_MAX, 0)
+	var hidden := hub.hidden_for_time(ticks) if online else 0
 	rooms = rooms.slice(0, NetRooms.LIST_MAX)
 	if page:
 		for t: Array in SIZE_TABS:
@@ -189,22 +199,61 @@ static func fill(lf: LobbyFriends, cloud: Cloud, list: VBoxContainer, page: Cont
 		if count:
 			var open_n := all.filter(func(e: Dictionary) -> bool: return not NetRooms.is_full(e)).size()
 			count.text = "" if all.is_empty() else "%d OPEN" % open_n if open_n == all.size() else "%d OPEN  ·  %d FULL" % [open_n, all.size() - open_n]
-	var sig := signature(rooms, more, cloud.status, lf)
+	var sig := signature(rooms, more, cloud.status, lf, hidden)
 	if sig == lf._net_sig:
 		return
 	lf._net_sig = sig
+	var have := {}                   # host id -> its row
+	var was := {}                    # host id -> the row's place before
 	for c in list.get_children():
-		list.remove_child(c)
-		c.queue_free()
+		if c.has_meta("room") and not c.is_queued_for_deletion():
+			var rid := String((c.get_meta("room") as Dictionary).id)
+			was[rid] = have.size()
+			have[rid] = c
+		else:
+			list.remove_child(c)         # (the empty state, the lines under the rows)
+			c.queue_free()
+	var at := 0
+	var moved := false
+	for e: Dictionary in rooms:
+		var rid := String(e.id)
+		var b := have.get(rid) as Button
+		if b == null:
+			b = row(lf, e)
+			list.add_child(b)
+		else:
+			have.erase(rid)
+			if int(was[rid]) != at:
+				moved = true             # (a row above went or came: this one is somewhere else now)
+			var had := b.get_meta("room") as Dictionary
+			if NetRooms.shown(had) != NetRooms.shown(e):
+				if String(had.code) != String(e.code):
+					moved = true         # (this host's next room in the same row: a finger aimed at the one before)
+				b.name = "PublicRoom_" + String(e.code)
+				b.queue_redraw()
+			b.set_meta("room", e)
+			b.set_meta("full", NetRooms.is_full(e))
+		list.move_child(b, at)
+		at += 1
+	for rid: String in have:
+		var gone := have[rid] as Control
+		list.remove_child(gone)
+		gone.queue_free()
+	if moved:
+		hub.moved_ms = ticks
 	if rooms.is_empty():
 		list.add_child(empty(lf, online, not all.is_empty()))
-		return
-	for e: Dictionary in rooms:
-		list.add_child(row(lf, e))
 	if more > 0:
 		var l := UI.label("+ %d MORE ROOM%s: PICK A TEAM SIZE OR OPEN ONLY TO NARROW THE LIST" % [more, "" if more == 1 else "S"], 16, UI.TEXT_DIM, "bold")
 		l.name = "RoomsMore"
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		list.add_child(l)
+	if hidden > 0:
+		var l := UI.label("%d ROOM%s NOT SHOWN: THE DATE AND TIME OF THIS PHONE LOOK WRONG. SET THEM TO AUTOMATIC IN THE PHONE'S SETTINGS" % [
+			hidden, "" if hidden == 1 else "S"], 15, UI.ACCENT, "bold")
+		l.name = "RoomsClock"
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		list.add_child(l)
 
 
@@ -237,7 +286,8 @@ static func fit(t: String, w: float, size: int, kind: String) -> String:
 	return t.strip_edges() + "..."
 
 
-## One room's row.
+## One room's row. What it shows is its "room" (the card as listed), set again by `fill` when the
+## card changes: the drawing and the tap read it from there.
 static func row(lf: LobbyFriends, e: Dictionary) -> Button:
 	var b := Button.new()
 	b.name = "PublicRoom_" + String(e.code)
@@ -247,16 +297,18 @@ static func row(lf: LobbyFriends, e: Dictionary) -> Button:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	var map := UI.texture("mode_lonewolf.jpg")
 	var people := UI.icon_texture("v_player")
-	var full := NetRooms.is_full(e)
-	b.set_meta("full", full)
-	b.draw.connect(func() -> void: draw_row(b, e, map, people, full))
+	b.set_meta("room", e)
+	b.set_meta("full", NetRooms.is_full(e))
+	b.draw.connect(func() -> void: draw_row(b, b.get_meta("room") as Dictionary, map, people))
 	for s in ["button_down", "button_up"]:
 		b.connect(s, b.queue_redraw)
-	b.pressed.connect(func() -> void: lf.room_tapped(e))
+	b.pressed.connect(func() -> void: lf.room_tapped(b.get_meta("room") as Dictionary))
 	return b
 
 
-static func draw_row(b: Button, e: Dictionary, map: Texture2D, people: Texture2D, full: bool) -> void:
+static func draw_row(b: Button, e: Dictionary, map: Texture2D, people: Texture2D) -> void:
+	var full := NetRooms.is_full(e)
+	var old := int(e.get("sv", 1)) < NetRooms.SIGNS     # its host cannot prove its answers: not joined from here
 	var sz := b.size
 	var h := sz.y - 4.0                     # (4 px of air under each row)
 	var pic := Rect2(0, 0, PIC_W, h)
@@ -308,8 +360,8 @@ static func draw_row(b: Button, e: Dictionary, map: Texture2D, people: Texture2D
 	if bool(e.pw):
 		draw_lock(b, Vector2(jx - 86.0, h * 0.5 - 2.0), UI.TEXT)
 	b.draw_line(Vector2(jx - 44.0, 20), Vector2(jx - 44.0, h - 24), Color(1, 1, 1, 0.3), 1.0)
-	if full:
-		HudDraw.text(b, "FULL", Vector2(jx, h * 0.5 - 2.0), 17, UI.TEXT, 1, 0, "heavy")
+	if full or old:
+		HudDraw.text(b, "FULL" if full else "UPDATE", Vector2(jx, h * 0.5 - 2.0), 17 if full else 13, UI.TEXT, 1, 0, "heavy")
 		b.draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(sz.x, 0), Vector2(sz.x, h - cut), Vector2(sz.x - cut, h), Vector2(0, h)]),
 			Color(0.04, 0.03, 0.05, 0.5))
 	else:
@@ -318,7 +370,7 @@ static func draw_row(b: Button, e: Dictionary, map: Texture2D, people: Texture2D
 		LobbyTeam.draw_flag(b, jc + Vector2(-4, 0), 30.0, UI.TEXT)
 		b.draw_rect(Rect2(jc.x + 7, jc.y + 7, 14, 4), UI.TEXT)
 		b.draw_rect(Rect2(jc.x + 12, jc.y + 2, 4, 14), UI.TEXT)
-	if b.is_pressed() and not full:
+	if b.is_pressed() and not full and not old:
 		b.draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(sz.x, 0), Vector2(sz.x, h - cut), Vector2(sz.x - cut, h), Vector2(0, h)]),
 			Color(1, 1, 1, 0.12))
 
