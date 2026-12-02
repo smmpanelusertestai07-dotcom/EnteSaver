@@ -182,7 +182,10 @@ func run(at: Node) -> int:
 	var squad_row := rpage.find_child("PublicRoom_271828", true, false)
 	var top_id := "tour-r-1".sha256_text().left(32)
 	var squad_id := "tour-r-2".sha256_text().left(32)
-	var moved_was := hub.moved_ms
+	var open_rows: Array = []        # (the rows of the open rooms, in their places; the full room is the last row)
+	for i in rrows.get_child_count() - 1:
+		open_rows.append(rrows.get_child(i))
+	hub.moved_ms = -100000
 	hub.cards[squad_id].filled = 6
 	var new_id := "tour-r-8".sha256_text().left(32)
 	hub.cards[new_id] = {"id": new_id, "name": "LATE SHOW", "host": "MOTH", "size": 1, "filled": 1, "total": 2, "rules": "FIRST TO 5 - HP 200",
@@ -190,15 +193,21 @@ func run(at: Node) -> int:
 	cloud.rooms_changed.emit()
 	await at.wait(0.3)
 	var late_row := rpage.find_child("PublicRoom_264575", true, false)
+	var same_places := true
+	for i in open_rows.size():
+		same_places = same_places and rrows.get_child(i) == open_rows[i]
+	# (the full room's row is the one row that went down, under the new room: the list says a row moved)
 	_check(is_instance_valid(kept_row) and kept_row == rpage.find_child("PublicRoom_141421", true, false) and rrows.get_child(0) == first_row
-		and squad_row == rpage.find_child("PublicRoom_271828", true, false) and int((squad_row.get_meta("room") as Dictionary).filled) == 6
-		and late_row != null and late_row.get_index() == rrows.get_child_count() - 2 and hub.moved_ms == moved_was,
-		"a changed room and a new one: the rows stay the nodes they were, the new room goes under the open ones, no row moves (the new row at %d of %d)" % [
+		and same_places and squad_row == rpage.find_child("PublicRoom_271828", true, false) and int((squad_row.get_meta("room") as Dictionary).filled) == 6
+		and late_row != null and late_row.get_index() == rrows.get_child_count() - 2 and rrows.get_child(rrows.get_child_count() - 1) == last_row
+		and hub.moved_ms != -100000,
+		"a changed room and a new one: the open rooms' rows stay the nodes and the places they were, the new room goes under them, above the full one (the new row at %d of %d)" % [
 		late_row.get_index() if late_row else -1, rrows.get_child_count()])
+	hub.moved_ms = -100000
 	hub.cards.erase(top_id)
 	cloud.rooms_changed.emit()           # (the page follows at once: the rows are in their new places now)
 	_check(not is_instance_valid(first_row) or first_row.is_queued_for_deletion() or first_row.get_parent() != rrows, "a closed room's row goes")
-	_check(hub.moved_ms != moved_was and kept_row == rpage.find_child("PublicRoom_141421", true, false), "... the rows under it move up, and the list says it moved")
+	_check(hub.moved_ms != -100000 and kept_row == rpage.find_child("PublicRoom_141421", true, false), "... the rows under it move up, and the list says it moved")
 	(kept_row as Button).pressed.emit()  # (the finger that was already coming down)
 	await at.wait(0.2)
 	_check(cloud.join_state == "" and lobby.dialogs.modal == rpage, "a tap right after the rows moved joins nothing (the finger aimed at the row that was there)")
@@ -283,13 +292,13 @@ func run(at: Node) -> int:
 		cut_tab.global_position.x if cut_tab else -1.0, cut_bar.get_global_rect().end.x if cut_bar else -1.0, rvs.x])
 	await at.shot("l06g_rooms_cutout")
 	UI.margins_for_test = Vector2(-1, -1)
-	# SELECT MODE's CUSTOM ROOM button counts the rooms with a free place (5 of the 6).
+	# SELECT MODE's CUSTOM ROOM button counts the rooms with a free place (6 of the 7).
 	lobby.dialogs.select_mode()
 	cloud.status = "online"
 	await at.wait(1.2)
 	var open_tag := lobby.dialogs.modal.find_child("RoomsOpen", true, false) as Label if lobby.dialogs.modal else null
-	_check(open_tag != null and open_tag.visible and open_tag.text == "5 OPEN" and hub.cards.size() == 6,
-		"SELECT MODE's CUSTOM ROOM button says 5 OPEN (%s)" % (open_tag.text if open_tag else "-"))
+	_check(open_tag != null and open_tag.visible and open_tag.text == "6 OPEN" and hub.cards.size() == 7,
+		"SELECT MODE's CUSTOM ROOM button says 6 OPEN (%s)" % (open_tag.text if open_tag else "-"))
 	await at.shot("l06f_modes_rooms_open")
 	hub.reset()
 	lobby.friends.open("room")
