@@ -49,7 +49,9 @@ static func attach(h: HUD, a: Node) -> HudTeam:
 	t.arena = a
 	h.add_child(t)
 	if h.panels != null:
-		h.move_child(t, h.panels.get_index())     # under the weapon pick and the scoreboard
+		# under the weapon pick and the scoreboard, and under the network layer's buttons and chat panel
+		var over: Node = h.get_node_or_null("HudNet")
+		h.move_child(t, (over if over != null else h.panels).get_index())
 	return t
 
 

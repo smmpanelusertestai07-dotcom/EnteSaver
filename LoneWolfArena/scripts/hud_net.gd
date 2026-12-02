@@ -67,6 +67,8 @@ static func attach(h: HUD, online := true) -> HudNet:
 	n.hud = h
 	n.net = online
 	h.add_child(n)
+	if h.panels != null:
+		h.move_child(n, h.panels.get_index())     # under the weapon pick and the scoreboard (as HudTeam)
 	return n
 
 
@@ -179,8 +181,8 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
 		if t.pressed:
-			if not is_visible_in_tree():
-				return
+			if not is_visible_in_tree() or covered(t.position):
+				return              # (what lies over the buttons takes the tap: see covered)
 			var id := button_at(t.position)
 			if id != "":
 				_touch[t.index] = id
@@ -202,6 +204,29 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag and _touch.has((event as InputEventScreenDrag).index):
 		get_viewport().set_input_as_handled()
+
+
+## Whether something open lies over the buttons at `pos`, so a tap there is not a button's: the
+## weapon pick or the scoreboard (HudPanels, drawn over this layer), MIC MODE (its own catcher takes
+## every tap: a tile inside, beside it the tap that closes it), the inside of the open chat panel
+## or of the quick bubble (their own buttons and text field).
+func covered(pos: Vector2) -> bool:
+	if hud != null and hud.panels != null and hud.panels.visible:
+		return true
+	if voice_popup != null:
+		return true
+	if panel != null and panel.get_global_rect().has_point(pos):
+		return true
+	return bubble != null and bubble.get_global_rect().has_point(pos)
+
+
+## Closes the chat panel, the quick bubble and MIC MODE (the weapon pick or the scoreboard came over
+## them: the HUD's own input, off while one of them was open, has to take the pick's taps).
+func close_overlays() -> void:
+	close_panel()
+	close_bubble()
+	if voice_popup != null and is_instance_valid(voice_popup):
+		voice_popup.queue_free()         # (tree_exited clears voice_popup and turns the HUD's input back on)
 
 
 func press(id: String) -> void:
@@ -250,6 +275,7 @@ func open_voice_popup() -> void:
 		return
 	if panel:
 		close_panel()
+	close_bubble()
 	hud.release_all()
 	hud.set_process_input(false)
 	var c := button_centers()
@@ -257,7 +283,7 @@ func open_voice_popup() -> void:
 	voice_popup = VoiceButtons.open_popup(self, "mic", at + Vector2(R + 12.0, -R), true)
 	voice_popup.tree_exited.connect(func() -> void:
 		voice_popup = null
-		if hud and is_instance_valid(hud) and panel == null:
+		if hud and is_instance_valid(hud) and panel == null and bubble == null:
 			hud.set_process_input(true))
 
 
@@ -429,7 +455,7 @@ func close_panel() -> void:
 	_field = null
 	_panel_note = null
 	DisplayServer.virtual_keyboard_hide()
-	if hud:
+	if hud and bubble == null and voice_popup == null:
 		hud.set_process_input(true)
 
 
@@ -539,7 +565,7 @@ func close_bubble() -> void:
 		return
 	bubble.queue_free()
 	bubble = null
-	if hud and panel == null:
+	if hud and panel == null and voice_popup == null:
 		hud.set_process_input(true)
 
 
@@ -684,6 +710,8 @@ func _process(delta: float) -> void:
 	_note_t = maxf(_note_t - delta, 0.0)
 	if voice and voice.ptt_held and not is_visible_in_tree():
 		voice.ptt_held = false           # the pause menu or the results came over the HUD: no hidden talking
+	if (panel != null or bubble != null or voice_popup != null) and hud != null and hud.panels != null and hud.panels.visible:
+		close_overlays()                 # the weapon pick came over them
 	if not _channel_picked and channel == "all" and team_tabs():
 		var tl: Array = Game.session.team_line_mates()
 		if int(tl[0]) > 0 and int(tl[1]) == int(tl[0]):
