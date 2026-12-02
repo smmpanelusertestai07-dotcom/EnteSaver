@@ -690,6 +690,12 @@ func _check_dummy_gun_change() -> void:
 	await at.wait_for_phase(arena, 1, 40.0)
 	var hud: HUD = arena.get("hud")
 	var p: Fighter = arena.get("player")
+	var dummy: Fighter = arena.get("bot")
+	var away := p.global_position.distance_to(dummy.global_position)
+	_expect(away > 7.5 and away < 14.5 and p.can_see(dummy.head_position()) and p.can_see(dummy.chest_position())
+			and p.can_see(dummy.global_position + Vector3.UP * 0.25),
+		"the target dummy stands in plain sight of the spawn, 8 to 14 m ahead (%.1f m, head %s, chest %s, feet %s)" % [
+			away, p.can_see(dummy.head_position()), p.can_see(dummy.chest_position()), p.can_see(dummy.global_position + Vector3.UP * 0.25)])
 	var plate := HudLayout.weapon_repick(hud.layout.weapons, hud.size)
 	var tapped := hud._widget_at(plate.get_center(), hud.size)
 	var middle := hud._widget_at(HudLayout.weapon_slots(hud.layout.weapons, hud.size)[1].get_center(), hud.size)
