@@ -39,14 +39,22 @@ extends RefCounted
 ## a card its host sends while this phone listens is listed when it is newer than that host's last
 ## one and within LIVE_AGE_S of this phone's clock. A room leaves the list MAX_AGE_S after its last
 ## card was heard (a host gone without clearing its card).
-## A WRONG CLOCK: a signed card outside that window is remembered (`_off`, OFF_MAX of them). When no
-## listed room agrees with this phone's clock and two or more hosts' cards are off alike
-## (SKEW_SPREAD_S), this phone's clock is the wrong one: `skew` (network time minus this clock) is
-## learned and the window is measured against it. It is used for READING the list only: this phone's
-## own card keeps this phone's own time (were it corrected from what others say, two made-up cards
-## could move a host's card out of everybody's window), so a host with a wrong clock is told on its
-## room's page that other players may not see the room. A card off on its own stays hidden; while
-## no listed room agrees with this phone's clock the page says so (`hidden_for_time`).
+## A KEPT card outside that window is a DEAD ROOM's (its host's app died, lost the network, or left
+## the card on another relay): it is dropped as it comes, unchecked and uncounted. It says nothing
+## about any clock: a relay hands such cards over at every listening, and after a relay's outage
+## all of them carry nearly the same old time.
+## A WRONG CLOCK: only a signed card its host sends NOW (not a kept one: a dead room sends none, an
+## open one says its card again within CARD_EVERY_S) can be evidence. Outside the window it is
+## remembered (`_off`, OFF_MAX of them, one per host). When no listed room agrees with this phone's
+## clock and two or more hosts' cards are off alike (SKEW_SPREAD_S), this phone's clock is the wrong
+## one: `skew` (network time minus this clock) is learned and the window is measured against it.
+## It holds for this listening only (`reset` forgets it: each listening proves it again from live
+## cards), and a card that agrees with this phone's own clock ends it and takes the rooms listed by
+## it off the list. It is used for READING the list only: this phone's own card keeps this phone's
+## own time (were it corrected from what others say, two made-up cards could move a host's card out
+## of everybody's window), so a host with a wrong clock is told on its room's page that other
+## players may not see the room. A card off on its own stays hidden; while no listed room agrees
+## with this phone's clock the page says so (`hidden_for_time`).
 ## What it shows anyone online: the room's name, its host's name and its code (the Privacy Notice
 ## says so); the password never leaves the host's phone (only whether there is one).
 
@@ -73,7 +81,8 @@ const SKEW_SPREAD_S := 150         # ... their clocks agree when they are this c
 var cards := {}
 ## The room this phone publishes (its code), "" when none.
 var hosting := ""
-## Network time minus this phone's clock (s), learned from the other hosts' cards; 0: the clock is right.
+## Network time minus this phone's clock (s), learned in this listening from the cards other hosts
+## send now; 0: the clock is right (or nothing says otherwise yet).
 var skew := 0
 ## The tick clock (ms) when the order of the listed rooms last changed (a tap right after is not trusted).
 var moved_ms := -100000
@@ -85,7 +94,7 @@ var _order := 0
 var _queue: Array[String] = []     # hosts whose newest message waits for its check, in the order they came
 var _waiting := {}                 # id -> {"p": payload, "kept", "doubt" (an empty message came after it: ticks)}
 var _checked := {}                 # id -> the tick time of its last check
-var _off := {}                     # id -> {"off": its time minus this clock, "p", "kept", "seen"}: signed, outside the window
+var _off := {}                     # id -> {"off": its time minus this clock, "p", "seen"}: signed, sent just now, outside the window
 var _resend_at := 0                # the tick time this phone's own card is said again (0: not asked for)
 var _resent_ms := -100000
 
@@ -274,20 +283,32 @@ func take(topic_id: String, payload: PackedByteArray, now: int, me := "", kept :
 		return false                 # (not newer than what is known of this host: no signature check spent on it)
 	var raw_ok := _in_window(ts, now, kept)
 	var net_ok := skew != 0 and _in_window(ts, now + skew, kept)
-	if not raw_ok and not net_ok and not _off.has(topic_id) and _off.size() >= OFF_MAX:
-		return false                 # a dead room's kept card, an old card sent again, a clock far off
+	if not raw_ok and not net_ok and (kept or (not _off.has(topic_id) and _off.size() >= OFF_MAX)):
+		# The relay's kept card of a dead room: gone here, unchecked, and no word about this phone's
+		# clock. Or one more card off the clock than are remembered (old cards sent again, a clock far off).
+		return false
 	var e := _entry(d, topic_id, now, me, true)
 	if e.is_empty() or (ts == known and shown(held) == shown(e)):
 		return false                 # (the same second and the same row: the same card again)
 	if not raw_ok and not net_ok:
-		return _note_off(topic_id, ts - now, payload, kept, now, me, ticks)
+		return _note_off(topic_id, ts - now, payload, now, me, ticks)
 	_off.erase(topic_id)
-	if raw_ok and not net_ok:
-		skew = 0                     # (a host's clock agrees with this phone's own)
+	var unlisted := false
+	if raw_ok and not net_ok and skew != 0:
+		# A host's clock agrees with this phone's own: the correction was wrong (old cards sent again
+		# can teach one while nothing is listed), and so are the rooms that were listed by it.
+		skew = 0
+		for k: String in cards.keys():
+			if bool(cards[k].get("net", false)):
+				cards.erase(k)
+				_doubt.erase(k)
+				unlisted = true
+		if bool(held.get("net", false)):
+			held = {}
 	var same_room := not held.is_empty() and String(held.code) == String(e.code)
 	e.rank = int(held.get("rank", 2)) if same_room else rank_of(topic_id)
 	if held.is_empty() and cards.size() >= MAX_CARDS and not _make_place(int(e.rank)):
-		return false                 # the list is full of rooms this phone knows as well
+		return unlisted              # the list is full of rooms this phone knows as well
 	e.net = not raw_ok
 	e.seen = ticks - (clampi(now + (0 if raw_ok else skew) - ts, 0, MAX_AGE_S) * 1000 if kept else 0)
 	if same_room:
@@ -295,7 +316,7 @@ func take(topic_id: String, payload: PackedByteArray, now: int, me := "", kept :
 	else:
 		_order += 1
 		e.first = _order
-	var changed := held.is_empty() or shown(held) != shown(e)
+	var changed := unlisted or held.is_empty() or shown(held) != shown(e)
 	cards[topic_id] = e
 	_doubt.erase(topic_id)
 	return changed
@@ -335,12 +356,13 @@ func _take_gone(topic_id: String, d: Dictionary, held: Dictionary, ts: int, me: 
 	return cards.erase(topic_id)
 
 
-## A signed card outside the time window: remembered for the clock check (the header). True when
-## this phone's clock turned out to be the wrong one and the rooms heard so far are listed after all.
-func _note_off(topic_id: String, off: int, payload: PackedByteArray, kept: bool, now: int, me: String, ticks: int) -> bool:
-	_off[topic_id] = {"off": off, "p": payload, "kept": kept, "seen": ticks}
+## A signed card its host sent just now, outside the time window: remembered for the clock check
+## (the header; never the relay's kept copy of a card, `take` drops that). True when this phone's
+## clock turned out to be the wrong one and the rooms heard so far are listed after all.
+func _note_off(topic_id: String, off: int, payload: PackedByteArray, now: int, me: String, ticks: int) -> bool:
+	_off[topic_id] = {"off": off, "p": payload, "seen": ticks}
 	if _off.size() < 2:
-		return false
+		return false                 # (one host's word against this phone's clock: it may be that host's clock)
 	for k: String in cards:
 		if not bool(cards[k].get("net", false)):
 			return false             # a listed room agrees with this phone's clock: those cards are the odd ones
@@ -351,19 +373,20 @@ func _note_off(topic_id: String, off: int, payload: PackedByteArray, kept: bool,
 		hi = maxi(hi, int(_off[k].off))
 	if hi - lo > SKEW_SPREAD_S or hi == skew:
 		return false
-	skew = hi                        # (the newest card's: a kept one is behind by its age)
+	skew = hi                        # (the newest card's)
 	var late := _off
 	_off = {}
 	var changed := false
 	for k: String in late:
-		if take(k, late[k].p, now, me, bool(late[k].kept), ticks):
+		if take(k, late[k].p, now, me, false, ticks):
 			changed = true
 	return changed
 
 
-## Rooms a signed card of which is hidden because its time and this phone's clock disagree, while no
-## listed room agrees with this phone's clock (with one that does, the hidden room's host is the
-## one whose clock is off: nothing to say here).
+## Rooms a signed card of which, sent by its host just now, is hidden because its time and this
+## phone's clock disagree, while no listed room agrees with this phone's clock (with one that does,
+## the hidden room's host is the one whose clock is off: nothing to say here). A dead room's kept
+## card is never one of them.
 func hidden_for_time(ticks := Time.get_ticks_msec()) -> int:
 	for k: String in cards:
 		if not bool(cards[k].get("net", false)):
@@ -376,8 +399,11 @@ func hidden_for_time(ticks := Time.get_ticks_msec()) -> int:
 
 
 ## The listening starts again (the page opened, the relay is back, REFRESH): nothing heard before
-## counts, the relay hands over what is open now. (What was learned of this phone's clock stays.)
+## counts, the relay hands over what is open now. What was learned of this phone's clock goes too:
+## the cards the hosts send in this listening prove it again (a correction kept from before would
+## list the dead rooms' kept cards that fit it, at every opening).
 func reset() -> void:
+	skew = 0
 	cards.clear()
 	_gone.clear()
 	_doubt.clear()

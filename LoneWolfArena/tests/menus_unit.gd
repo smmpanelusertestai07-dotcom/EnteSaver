@@ -318,11 +318,25 @@ func _rooms_guard() -> void:
 		and r.hidden_for_time(tk) == 0, "two hosts off alike: this phone's clock is the wrong one, both rooms are listed (skew %d s)" % r.skew)
 	_check(r.take(ids[2], _room_card(keys[2], f, ahead + 9), now, "", true, tk) and r.cards.size() == 3, "... and the next room of the network's time is listed at once")
 	_check(not r.take(ids[2], _room_card(keys[2], f2, ahead - 400), now, "", false, tk) and int(r.cards[ids[2]].filled) == 1, "an old card of it sent again changes nothing")
+	# Changed on purpose (the review of 1.11.0): what was learned of the clock held across listenings, so
+	# the dead rooms' kept cards that fitted it came back at every opening. It holds for one listening
+	# now, and a card that agrees with this phone's clock takes the rooms listed by it off the list.
 	r.reset()
-	_check(r.skew != 0, "what was learned of the clock stays when the listening starts again")
-	_check(r.take(ids[0], _room_card(keys[0], f, now), now, "", false, tk) and r.skew == 0 and r.cards.size() == 1,
-		"a room whose time agrees with this phone's clock ends the correction")
-	r.skew = 0
+	_check(r.skew == 0 and r.cards.is_empty(), "the listening starts again: what was learned of the clock goes too (the live cards prove it again)")
+	r.take(ids[0], _room_card(keys[0], f, ahead), now, "", false, tk)
+	r.take(ids[1], _room_card(keys[1], f, ahead + 4), now, "", false, tk)
+	_check(r.skew != 0 and r.cards.size() == 2, "... two hosts off alike teach it again (skew %d s)" % r.skew)
+	_check(r.take(ids[2], _room_card(keys[2], f, now), now, "", false, tk) and r.skew == 0 and r.cards.size() == 1 and r.cards.has(ids[2]),
+		"a room whose time agrees with this phone's clock ends the correction and takes the rooms listed by it off the list")
+	# DEAD rooms (review of 1.11.0): the relay's KEPT card of a room whose host is gone is outside the
+	# window; it is dropped as it comes and says nothing about this phone's clock (after a relay's outage
+	# all of them carry nearly the same old time: they once taught a false correction and ghost rows)
+	r.reset()
+	var dead := now - 3 * 3600
+	_check(not r.take(ids[0], _room_card(keys[0], f, dead), now, "", true, tk) and r.cards.is_empty() and r.hidden_for_time(tk) == 0
+		and r.skew == 0 and r._off.is_empty(), "a dead room's kept card (3 h old) is dropped: no row, no RoomsClock line")
+	_check(not r.take(ids[1], _room_card(keys[1], f, dead + 40), now, "", true, tk) and r.cards.is_empty() and r.skew == 0
+		and r.hidden_for_time(tk) == 0 and r.quick_pick(tk).is_empty(), "two dead rooms' kept cards 40 s apart list nothing and teach no clock")
 	r.reset()
 	r.take(ids[0], _room_card(keys[0], f, now), now, "", false, tk)
 	r.take(ids[1], _room_card(keys[1], f, ahead), now, "", false, tk)
