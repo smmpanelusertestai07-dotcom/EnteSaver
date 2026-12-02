@@ -1,6 +1,8 @@
 extends Control
 ## Custom HUD editor: every in-match widget is shown at its place (buttons, joystick, weapon
-## panel, minimap; the score bar, HP block and kill feed for context). Tap a widget to select it,
+## panel, minimap; the score bar, HP block and kill feed for context; an online match's buttons too:
+## SPEAKER, MIC, QUICK CHAT and the DUO / SQUAD MARKER can be moved like the rest, CHAT and MUTE
+## follow SPEAKER, a HudNet preview draws them). Tap a widget to select it,
 ## drag it to move it (its anchor follows the screen third it ends up in), set its size
 ## (50-200 %) and opacity (10-100 %), nudge it with the arrows, RESET to the defaults, SAVE
 ## (Game.save_hud_layout) and BACK to the lobby (a second BACK discards unsaved changes).
@@ -30,6 +32,7 @@ func _ready() -> void:
 	hud.editor_mode = true
 	add_child(hud)
 	hud.layout = layout
+	HudNet.attach(hud, true, true)            # an online match's buttons, at their places
 	_build_panel()
 	_select("fire_r")
 	resized.connect(_place_panel)
@@ -166,6 +169,8 @@ func _select(id: String) -> void:
 	_sel_label.text = "SELECTED: %s" % String(HudLayout.LABELS.get(id, id))
 	if id == "repick":
 		_sel_label.text += " (TRAINING GROUND ONLY)"          # shown against the target dummy only
+	elif id in HudLayout.NET:
+		_sel_label.text += " (ONLINE DUO / SQUAD)" if id == "marker" else " (ONLINE MATCHES)"
 	_sync_sliders()
 
 
@@ -263,7 +268,7 @@ func _input(event: InputEvent) -> void:
 func _widget_at(pos: Vector2, vs: Vector2) -> String:
 	var best := ""
 	var best_d := INF
-	for id: String in HudLayout.ORDER:
+	for id: String in HudLayout.ORDER + HudLayout.NET:
 		if HudLayout.kind(id) in ["panel", "square"]:
 			continue
 		var r := HudLayout.hit_rect(id, layout[id], vs)

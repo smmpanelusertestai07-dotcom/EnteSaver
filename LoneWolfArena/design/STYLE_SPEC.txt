@@ -109,7 +109,11 @@ reference:
   - SMALL utility buttons (gear, SPEAKER, MIC, TALK, CHAT, MUTE, quick chat, marker, CHANGE GUN):
     smaller, a little darker discs (#0F1113 at 60 %), white glyphs, yellow while on / open, and NEVER
     a text label: CHAT is a filled bubble with three dots, MUTE an empty bubble (struck through in red
-    while muted), TALK a microphone between sound waves, MIC the bare microphone.
+    while muted), TALK a microphone between sound waves, MIC the bare microphone. The network's
+    buttons take their size from the layout like every button (SPEAKER / MIC 0.066 h, quick chat
+    0.055 h, marker 0.06 h; TALK, CHAT and MUTE as large as SPEAKER / MIC), each with a touch area
+    of 60 px at least, and the HUD editor shows all of them: SPEAKER, MIC, QUICK CHAT and MARKER
+    move, grow and fade there like any widget.
   - Contextual buttons keep a word (REVIVE / STOP, the spectator's NEXT): the reference labels its
     contextual actions too.
 - HUD typography: numbers (ammo, clock, scores, counts, zoom) in the number face; the big read-outs

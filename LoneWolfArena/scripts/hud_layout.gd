@@ -55,6 +55,10 @@ static var inset := Vector2.ZERO
 ## Hit-test order (first wins when two widgets overlap) and editor list.
 const ORDER := ["settings", "repick", "weapons", "fire_r", "fire_l", "scope", "freelook", "wall", "jump", "crouch", "prone", "sprint",
 	"medkit", "grenade", "reload", "swap", "minimap", "joystick"]
+## The network layer's buttons with a place of their own (an online match: HudNet draws them and
+## takes their touches; TALK, CHAT and MUTE follow SPEAKER and MIC). The HUD editor shows them and
+## moves, sizes and fades them like the rest (after ORDER in its list).
+const NET := ["speaker", "mic", "quickchat", "marker"]
 const DEFAULTS := {
 	"joystick": {"x": 0.135, "y": 0.75, "s": 0.23, "o": 0.8, "a": "l"},
 	"fire_r": {"x": 0.8624, "y": 0.687, "s": 0.17, "o": 0.9, "a": "r"},
@@ -75,9 +79,8 @@ const DEFAULTS := {
 	# CHANGE GUN (the target dummy only): a small utility button left of the panel's small slots
 	"repick": {"x": 0.8223, "y": 0.2129, "s": 0.065, "o": 0.95, "a": "r"},
 	"minimap": {"x": 0.0625, "y": 0.137, "s": 0.27, "o": 0.95, "a": "l"},
-	# Voice (HudNet draws them in an online match only; not in ORDER: the HUD's own touches and the
-	# editor leave them to HudNet): the reference's speaker and mic in the column beside the minimap,
-	# under the gear.
+	# Voice (HudNet draws them in an online match only; NET, not ORDER: the HUD's own touches leave
+	# them to HudNet): the reference's speaker and mic in the column beside the minimap, under the gear.
 	"speaker": {"x": 0.148, "y": 0.125, "s": 0.066, "o": 0.9, "a": "l"},
 	"mic": {"x": 0.148, "y": 0.21, "s": 0.066, "o": 0.9, "a": "l"},
 	# (round 8) the quick-chat bubble and, in DUO / SQUAD, the map marker, right of the crosshair
@@ -93,7 +96,7 @@ const LABELS := {
 	"joystick": "MOVE", "fire_r": "FIRE", "fire_l": "LEFT FIRE", "scope": "SCOPE", "jump": "JUMP", "crouch": "CROUCH", "prone": "PRONE",
 	"sprint": "SPRINT", "medkit": "MEDKIT", "wall": "WALL", "grenade": "GRENADE", "settings": "SETTINGS", "freelook": "FREE LOOK",
 	"weapons": "WEAPONS", "minimap": "MAP", "reload": "RELOAD", "swap": "SWITCH", "speaker": "SPEAKER", "mic": "MIC",
-	"repick": "CHANGE GUN",
+	"repick": "CHANGE GUN", "quickchat": "QUICK CHAT", "marker": "MARKER",
 }
 
 

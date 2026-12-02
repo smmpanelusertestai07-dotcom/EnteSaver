@@ -65,6 +65,7 @@ func _ready() -> void:
 	_test_hud_layout()
 	_test_hud_look()
 	_test_hud_touch_areas()
+	_test_hud_net_buttons()
 	_test_guard()
 	_test_signer_digests()
 	_test_settings_sanitize()
@@ -623,6 +624,50 @@ func _test_hud_touch_areas() -> void:
 		inside = inside and r.position.x >= 64.0 and r.end.x <= vs.x - 30.0 and HudLayout.center(moved, vs).is_equal_approx(HudLayout.center(def[id], vs))
 	HudLayout.inset = Vector2.ZERO
 	_check(is_equal_approx(shifted, plain) and inside, "a camera cutout moves the edge-anchored widgets in by its width, nothing stays under it")
+
+
+## The network layer's buttons (HudNet): SPEAKER, MIC, QUICK CHAT and MARKER are layout widgets the
+## HUD editor lists after the HUD's own (HudLayout.NET); every one is drawn at its widget's size (TALK,
+## CHAT and MUTE at SPEAKER's) with a full touch area; where a custom layout put one of the HUD's own
+## buttons under one of them, the nearer centre takes the tap.
+func _test_hud_net_buttons() -> void:
+	var listed := true
+	for id: String in HudLayout.NET:
+		listed = listed and HudLayout.DEFAULTS.has(id) and not id in HudLayout.ORDER and HudLayout.LABELS.has(id) and HudLayout.kind(id) == "button"
+	_check(listed and HudLayout.NET.size() == 4, "the network layer's four placed buttons are layout widgets with a name, listed after the HUD's own")
+	var hud := HUD.new()
+	add_child(hud)
+	var vs := hud.size
+	var lay := HudLayout.resolve({})
+	hud.layout = lay
+	var net := HudNet.attach(hud, true, true)            # (the editor's preview: every button, no service)
+	var c := net.button_centers()
+	var sized := c.size() >= 6
+	for id: String in c:
+		var w: Dictionary = lay[id] if lay.has(id) else lay.speaker
+		sized = sized and is_equal_approx(net._radius(id), HudLayout.radius(w, vs)) and net.reach(id) * 2.0 >= UI.TOUCH_MIN \
+			and net.button_at(c[id] + Vector2(net.reach(id) - 1.0, 0)) == id
+	_check(sized and is_equal_approx(net._radius("chat"), net._radius("speaker")) and net.get_index() < hud.panels.get_index(),
+		"the network layer's buttons are drawn at their layout size with a full touch area, under the weapon pick (%s)" % str(c.keys()))
+	lay.speaker.s = 0.1
+	lay.speaker.o = 0.5
+	_check(is_equal_approx(net._radius("speaker"), 0.05 * HudLayout.unit(vs)) and is_equal_approx(net._radius("mute"), net._radius("speaker"))
+		and is_equal_approx(net._opacity("chat"), 0.5) and is_equal_approx(net._opacity("marker"), float(lay.marker.o)),
+		"a size and an opacity set in the HUD editor are the button's (CHAT and MUTE follow SPEAKER)")
+	# A custom layout with PRONE 23 px beside MARKER (the audit's case): each centre keeps its taps.
+	var me := Player.new()
+	hud.player = me
+	var mc: Vector2 = c.marker
+	HudLayout.place(lay.prone, mc + Vector2(23, 0), vs)
+	var pc := HudLayout.center(lay.prone, vs)
+	_check(net.button_at(pc) == "marker" and net.takes(pc) == "" and hud._widget_at(pc, vs) == "prone" and net.takes(mc) == "marker"
+		and net.takes(mc - Vector2(20, 0)) == "marker",
+		"a HUD button under a network button: the nearer centre takes the tap (at PRONE %s, at MARKER %s)" % [net.takes(pc), net.takes(mc)])
+	hud.match_over = true
+	_check(net.takes(pc) == "marker", "with the HUD's controls off the network button keeps its whole circle")
+	hud.player = null
+	me.free()
+	hud.free()
 
 
 ## Whether two lists of touch areas (Vector3 circles x, y, r or Rect2) meet anywhere.

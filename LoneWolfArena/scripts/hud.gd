@@ -613,6 +613,22 @@ func _widget_at(pos: Vector2, vs: Vector2) -> String:
 	var gear: Dictionary = layout.settings
 	if pos.distance_to(HudLayout.center(gear, vs)) <= HudLayout.touch_radius(gear, vs) * 1.15:
 		return "settings"
+	var best := String(_nearest_button(pos, vs)[0])
+	if best != "":
+		return best
+	var panel: Dictionary = layout.weapons
+	if HudLayout.weapon_main(panel, vs).grow(4).has_point(pos):
+		return "weapons:main"
+	var slots := HudLayout.weapon_slots(panel, vs)
+	for i in 3:
+		if slots[i].grow(4).has_point(pos):
+			return "weapons:%d" % i
+	return ""
+
+
+## The visible round button whose centre is nearest to `pos` among those `pos` is a tap on:
+## [id, the distance in touch radii (a tap counts to 1.15)], ["", INF] when there is none.
+func _nearest_button(pos: Vector2, vs: Vector2) -> Array:
 	var best := ""
 	var best_d := INF
 	for id: String in HudLayout.ORDER:
@@ -624,16 +640,16 @@ func _widget_at(pos: Vector2, vs: Vector2) -> String:
 		if d <= 1.15 and d < best_d:
 			best = id
 			best_d = d
-	if best != "":
-		return best
-	var panel: Dictionary = layout.weapons
-	if HudLayout.weapon_main(panel, vs).grow(4).has_point(pos):
-		return "weapons:main"
-	var slots := HudLayout.weapon_slots(panel, vs)
-	for i in 3:
-		if slots[i].grow(4).has_point(pos):
-			return "weapons:%d" % i
-	return ""
+	return [best, best_d]
+
+
+## How near `pos` is to the centre of the HUD button a tap there would press, in that button's
+## touch radii (INF: no button there, or the controls are hidden). The network layer asks before it
+## takes a tap for one of its own buttons: the nearer centre wins (HudNet._input).
+func button_distance(pos: Vector2) -> float:
+	if player == null or match_over or (team != null and not player.alive):
+		return INF
+	return float(_nearest_button(pos, size)[1])
 
 
 func _button_visible(id: String) -> bool:
@@ -2627,7 +2643,7 @@ func _draw_editor(vs: Vector2, u: float) -> void:
 	# another widget (the small corner gear's label goes beside it, not onto the weapon panel).
 	var taken: Array[Rect2] = [Rect2(feed_c - Vector2(feed_w * 0.5, fs * 0.6), Vector2(feed_w, fs * 1.2))]
 	var widgets: Array[Rect2] = []
-	for wid: String in HudLayout.ORDER:
+	for wid: String in HudLayout.ORDER + HudLayout.NET:
 		var wr := HudLayout.hit_rect(wid, layout[wid], vs)
 		if wid == "minimap":
 			wr.size.y += wr.size.x * HudLayout.STRIP_H
@@ -2636,8 +2652,16 @@ func _draw_editor(vs: Vector2, u: float) -> void:
 		widgets.append(wr)
 	if editor_panel.has_area():
 		widgets.append(editor_panel)          # a label under the editor's panel could not be read
+	var preview := get_node_or_null("HudNet") as HudNet
+	if preview != null:
+		# (the online buttons that follow SPEAKER and MIC: TALK, CHAT, MUTE)
+		var nc := preview.button_centers()
+		for nid: String in nc:
+			if not nid in HudLayout.NET:
+				var nr := preview.reach(nid)
+				widgets.append(Rect2((nc[nid] as Vector2) - Vector2(nr, nr), Vector2(nr, nr) * 2.0))
 	var lfs := int(0.022 * u)
-	for id: String in HudLayout.ORDER:
+	for id: String in HudLayout.ORDER + HudLayout.NET:      # (the network layer's buttons: drawn by the editor's HudNet preview)
 		var w: Dictionary = layout[id]
 		var r := HudLayout.hit_rect(id, w, vs)
 		var sel := id == selected_id

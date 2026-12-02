@@ -804,6 +804,14 @@ func look_tour(at: Node) -> void:
 	var ed: Node = at.get_tree().current_scene
 	var el: Dictionary = ed.get("layout")
 	_check(String(ed.call("_widget_at", HudLayout.center(el.repick, vs), vs)) == "repick", "CHANGE GUN can be picked up in the HUD editor", at)
+	var online := PackedStringArray()
+	for id: String in HudLayout.NET:
+		if String(ed.call("_widget_at", HudLayout.center(el[id], vs), vs)) == id:
+			online.append(id)
+	_check(online.size() == HudLayout.NET.size(), "an online match's buttons can be picked up in the HUD editor %s" % online, at)
+	await _tap(at, HudLayout.center(el.quickchat, vs))
+	await at.wait(0.3)
+	await at.shot("look_21_editor_online_button")
 
 
 # ---------------------------------------------------------------- DUO / SQUAD
