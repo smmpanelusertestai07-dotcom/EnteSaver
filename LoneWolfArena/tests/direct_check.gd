@@ -168,9 +168,25 @@ func _candidates() -> void:
 	_check(list == [["203.0.113.7", 40000]], "a candidate list from the room keeps the valid entries (%s)" % str(list))
 	var many := []
 	for i in 30:
-		many.append(["10.0.0.%d" % (i + 1), 40000])
+		many.append(["203.0.113.%d" % (i + 1), 40000])
 	_check(NetDirect.candidates_from(many).size() == NetDirect.MAX_CANDIDATES and NetDirect.candidates_from({}).is_empty(),
 		"at most MAX_CANDIDATES are taken")
+	# The security audit's S-20: a hostile opponent named any address of this phone's own network
+	# (or anybody's) and the phone sent its hole-punch packets there. An address of a private range
+	# is taken only in a network this phone is in, and only one.
+	var home := ["192.168.1.20", "fd00:1:2:3:aaaa::1", "fe80::1%wlan0"]
+	var offered := [["192.168.1.7", 40000], ["192.168.1.8", 40000], ["10.0.0.5", 40000], ["172.16.4.4", 40000], ["100.64.1.1", 40000],
+		["::ffff:192.168.1.9", 40000], ["203.0.113.7", 40000]]
+	var kept := NetDirect.candidates_from(offered, false, home)
+	_check(kept == [["192.168.1.7", 40000], ["203.0.113.7", 40000]], "one private address of this phone's own network, no other (%s)" % str(kept))
+	kept = NetDirect.candidates_from(offered, false, ["203.0.113.50", "2409:4040:1:2::9"])
+	_check(kept == [["203.0.113.7", 40000]], "a phone on no private network takes no private address (%s)" % str(kept))
+	kept = NetDirect.candidates_from([["fd00:1:2:3::5", 40000], ["fd00:9:9:9::5", 40000], ["2409:4040:1:2::5", 40000]], false, home)
+	_check(kept == [["fd00:1:2:3::5", 40000], ["2409:4040:1:2::5", 40000]], "the same for IPv6 (%s)" % str(kept))
+	_check(NetDirect.is_private("10.1.2.3") and NetDirect.is_private("172.31.0.1") and not NetDirect.is_private("172.32.0.1")
+		and NetDirect.is_private("100.127.0.1") and not NetDirect.is_private("100.128.0.1") and not NetDirect.is_private("8.8.8.8")
+		and NetDirect.same_network("10.1.2.3", ["10.1.9.9"]) and not NetDirect.same_network("10.1.2.3", ["10.2.2.3"]),
+		"private ranges and networks are told apart")
 	_check(not NetDirect.local_usable("127.0.0.1") and not NetDirect.local_usable("fe80::2") and NetDirect.local_usable("192.168.1.20")
 		and NetDirect.local_usable("2409:4040::9"), "own addresses: no loopback or link-local")
 	if OS.get_environment("LW_DIRECT") == "":

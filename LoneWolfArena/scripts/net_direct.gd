@@ -465,14 +465,71 @@ static func candidate_ok(ip: Variant, p: Variant, local := false) -> bool:
 
 
 ## The other phone's candidate list from a room message: the valid entries ([ip, port]), at most
-## MAX_CANDIDATES.
-static func candidates_from(v: Variant, local := false) -> Array:
+## MAX_CANDIDATES. An address of a private range (a home or office network, a carrier's inner
+## one) is taken only when it lies in a network this phone is in itself, and only one of them: a
+## hostile opponent cannot point this phone's hole-punch packets at the machines of the network
+## it sits in. `own`: this phone's own addresses (IP.get_local_addresses when left empty).
+static func candidates_from(v: Variant, local := false, own: Array = []) -> Array:
 	var out := []
 	if not v is Array:
 		return out
+	if own.is_empty() and not local:
+		own = Array(IP.get_local_addresses())
+	var inner := false
 	for c: Variant in (v as Array).slice(0, MAX_CANDIDATES):
 		if c is Array and (c as Array).size() == 2 and candidate_ok(c[0], c[1], local):
-			out.append([String(c[0]), int(c[1])])
+			var a := String(c[0])
+			if not local and is_private(a):
+				if inner or not same_network(a, own):
+					continue
+				inner = true
+			out.append([a, int(c[1])])
+	return out
+
+
+## True for an address inside a private range: IPv4 10/8, 172.16/12, 192.168/16 and the carriers'
+## 100.64/10, IPv6 fc00::/7, and every IPv4 address written as an IPv6 one (::ffff:...; the plain
+## form is what a phone offers).
+static func is_private(ip: String) -> bool:
+	var low := ip.to_lower()
+	if low.contains(":"):
+		return low.begins_with("fc") or low.begins_with("fd") or low.begins_with("::ffff:")
+	var p := low.split(".")
+	if p.size() != 4:
+		return false
+	var a := int(p[0])
+	var b := int(p[1])
+	return a == 10 or (a == 172 and b >= 16 and b <= 31) or (a == 192 and b == 168) or (a == 100 and b >= 64 and b <= 127)
+
+
+## True when the private address `ip` lies in a network one of `own` (this phone's addresses) is
+## in: the same first two numbers for IPv4 (the game cannot read the network's mask; this covers
+## the usual /16 to /24), the same first four groups for IPv6.
+static func same_network(ip: String, own: Array) -> bool:
+	if ip.to_lower().begins_with("::ffff:"):
+		return false
+	var v6 := ip.contains(":")
+	var mine := _net_part(ip)
+	for o: Variant in own:
+		var other := String(o)
+		if other.contains(":") == v6 and is_private(other) and not other.contains("%") and _net_part(other) == mine:
+			return true
+	return false
+
+
+static func _net_part(ip: String) -> String:
+	if not ip.contains(":"):
+		return ip.get_slice(".", 0) + "." + ip.get_slice(".", 1)
+	var halves := ip.to_lower().split("::")
+	var groups := Array(halves[0].split(":", false))
+	var tail := Array(halves[1].split(":", false)) if halves.size() > 1 else []
+	while groups.size() + tail.size() < 8:
+		groups.append("0")
+	groups.append_array(tail)
+	var out := ""
+	for i in 4:
+		var g := String(groups[i]).lstrip("0")
+		out += (g if g != "" else "0") + ":"
 	return out
 
 

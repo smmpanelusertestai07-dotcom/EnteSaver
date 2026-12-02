@@ -1344,3 +1344,8 @@ Floods: the inbox (ROOT/u/<id>, anyone can write) shares Cloud._inbox_budget, ex
   flood of strangers' messages does not lose it. Cloud._bucket's table holds at most BUCKETS_MAX 512 entries
   (the ones unused for a minute are forgotten first), and a GROUP CODE ask gets a budget of its own only after
   its tag proved that it knows the code.
+Direct path candidates: NetDirect.candidates_from(v, local, own) keeps an address of a private range
+  (NetDirect.is_private: 10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7, any ::ffff: form) only when it lies in
+  a network this phone is in itself (NetDirect.same_network: the same first two numbers of an own IPv4 address,
+  the same first four groups of an own IPv6 one) and only one of them; public addresses as before
+  (candidate_ok). An opponent cannot point this phone's hole-punch packets at the machines of its own network.
