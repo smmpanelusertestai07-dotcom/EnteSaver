@@ -15,8 +15,9 @@ extends Control
 ## frame, and the menu ignores a back request in the frame it was opened; the next back goes to
 ## the settings (a question or the editor over them first), whose closing closes the menu.
 ##
-## QUIT MATCH (online, against bots: every match but TRAINING GROUND's target dummy) opens a small question
-## over the settings (the panel's own: "Confirm", with CANCEL and QUIT): a counted match counts as a defeat and shows as LEFT in
+## QUIT MATCH (online, against bots: every match but TRAINING GROUND's target dummy) opens a question
+## over the settings (the panel's own, in a match the full-width band HudQuestion: "Confirm", with CANCEL and
+## QUIT): a counted match counts as a defeat and shows as LEFT in
 ## HISTORY; the host of an online team match (host_of_team: a TEAM INVITE match whose bots run here,
 ## or an all-human match it referees) is told that its quitting ends the match for the others (label
 ## QuitWarning in the question). Back closes the question first. The target dummy (nothing is counted
@@ -153,8 +154,7 @@ func _on_quit() -> void:
 		l.name = "QuitWarning"
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(540, 0)
-		v.add_child(l)
-		v.move_child(l, 2)                   # (under the question, above CANCEL / QUIT)
+		v.add_child(l)                       # (under the question; the band's buttons are below it)
 
 
 ## Leaves the match: a counted one goes into HISTORY as LEFT (a defeat), then the lobby.

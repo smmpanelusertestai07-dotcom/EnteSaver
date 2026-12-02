@@ -76,6 +76,7 @@ func _ready() -> void:
 	_test_sensitivity_per_sight()
 	_test_controls_settings()
 	_test_settings_panel()
+	_test_in_match_question()
 	_test_delete_my_data()
 	_test_auto_graphics()
 	_test_perf_governor()
@@ -1178,6 +1179,39 @@ func _test_controls_settings() -> void:
 	_check(is_equal_approx(Effects.particle_share, 0.25), "LOW with the effects off: a quarter")
 	Effects.lights_enabled = lights
 	Effects.particle_share = share
+
+
+## Every question in a match is one component, the full-width band (HudQuestion): the settings in a
+## match ask with it (QUIT MATCH, RESET), CANCEL and back only close it (back answers it first, the
+## settings stay), the yes runs once, and the caller's column takes an extra line (the host warning).
+func _test_in_match_question() -> void:
+	var panel := SettingsPanel.new()
+	add_child(panel)
+	panel.in_match = true
+	var hits := [0]
+	var yes := func() -> void: hits[0] += 1
+	var col := panel.ask("QUIT MATCH", "Leave the match?", "QUIT", yes, true)
+	var q := panel._ask_layer as HudQuestion
+	var ok := q.find_child("ConfirmOk", true, false) as Button if q else null
+	_check(q != null and q.name == "Confirm" and col == q.column and ok != null and ok.text == "QUIT"
+		and q.find_child("ConfirmCancel", true, false) != null and is_equal_approx(q._band.anchor_top, HudQuestion.BAND_TOP)
+		and is_equal_approx(q._band.anchor_left, 0.0) and is_equal_approx(q._band.anchor_right, 1.0),
+		"in a match a question is the full-width band with CANCEL and the yes")
+	(q.find_child("ConfirmCancel", true, false) as Button).pressed.emit()
+	_check(panel._ask_layer == null and hits[0] == 0 and q.name == "ConfirmClosed" and not q.visible, "CANCEL closes it, nothing done")
+	panel.ask("QUIT MATCH", "Leave the match?", "QUIT", yes, true)
+	panel.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	_check(panel._ask_layer == null and hits[0] == 0 and panel.is_inside_tree() and not panel.is_queued_for_deletion(),
+		"back closes the question first, the settings stay")
+	panel._ask_reset()
+	_check(panel._ask_layer is HudQuestion, "RESET in a match asks with the band too")
+	panel._close_ask()
+	col = panel.ask("QUIT MATCH", "Leave the match?", "QUIT", yes, true)
+	col.add_child(UI.label("warning"))
+	(panel._ask_layer.find_child("ConfirmOk", true, false) as Button).pressed.emit()
+	(q.find_child("ConfirmOk", true, false) as Button).pressed.emit()          # (an answered one: nothing)
+	_check(panel._ask_layer == null and hits[0] == 1, "the yes runs once")
+	panel.free()
 
 
 ## The settings screen: every setting a player can change is in exactly one tab (whose RESET puts it
