@@ -158,6 +158,13 @@ func _aim_at(p: Player, target: Vector3) -> void:
 	p.forget_aim_hold()
 
 
+## The aim's height on b: 0 the chest, 1 the head's centre (below the chest: negative).
+func _aim_height(p: Player, b: Fighter) -> float:
+	var chest: Vector2 = p.call("_aim_angles_for", b.chest_position())
+	var head: Vector2 = p.call("_aim_angles_for", b.head_position())
+	return (p.aim_pitch - chest.y) / maxf(head.y - chest.y, 1e-5)
+
+
 # ---------------------------------------------------------------- screenshots walkthrough
 
 func _run_screens() -> void:
@@ -575,6 +582,47 @@ func _run_aim() -> void:
 		if zone != String(c[3]):
 			fails += 1
 	_log("AIM thumbs: %s (want jitter, tiny = body; normal, long, slanted = head; huge = over)" % ", ".join(got))
+	# 2b2. slow and uneven thumbs while firing (a careful drag; a touch screen that reports a slow
+	#      finger in whole pixels or in steps): every bit of height adds up, so the head is reached
+	#      all the same; and a slow drag DOWN from the chest stays down (firing holds the height the
+	#      drag left, not the chest).
+	var slow := PackedStringArray()
+	for sc: Array in [["slow 2 s", 0.15, 120, "head"], ["stepped", 0.15, 0, "head"], ["down", -0.03, 60, "body"]]:
+		await _wait(0.5)
+		for k in 3:
+			_aim_at(p, b.chest_position())
+			await get_tree().process_frame
+			await get_tree().physics_frame
+		p.weapon().cancel_reload()
+		p.weapon().ammo = 30
+		p.weapon().cooldown = 0.0
+		p.set_firing(true)
+		var total := absf(float(sc[1])) * vh
+		var dir := -signf(float(sc[1]))               # up is a negative drag
+		if int(sc[2]) == 0:
+			var done := 0.0                           # 5 px every 5 ticks
+			while done < total:
+				p.add_look(Vector2(0, dir * 5.0), true)
+				done += 5.0
+				for k in 5:
+					await get_tree().physics_frame
+		else:
+			var acc := 0.0                            # whole pixels as they add up
+			for i in int(sc[2]):
+				acc += total / float(sc[2])
+				var whole := floorf(acc)
+				if whole >= 1.0:
+					p.add_look(Vector2(0, dir * whole), true)
+					acc -= whole
+				await get_tree().physics_frame
+		await _wait(0.5)
+		var zone := p.aim_zone
+		var height := _aim_height(p, b)
+		p.set_firing(false)
+		slow.append("%s=%s at %.1f" % [sc[0], zone if zone != "" else "over", height])
+		if zone != String(sc[3]) or (String(sc[0]) == "down" and height > -0.5):
+			fails += 1
+	_log("AIM slow thumbs: %s (want slow 2 s, stepped = head; down = body, below -0.5: 0 the chest, 1 the head)" % ", ".join(slow))
 	# 2c. the first bullet goes where the drag that began with the press stopped, through the
 	#     head's middle (an aiming stance holds the head off to one side of the chest)
 	var first := {}

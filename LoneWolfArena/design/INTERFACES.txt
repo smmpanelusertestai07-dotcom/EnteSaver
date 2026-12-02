@@ -13,7 +13,10 @@ listed here. If a part needs something new from the core, add it in its own file
 - the match's mode: `mode` ("training" | "lonewolf", a key of `Game.MODE_NAMES`), `mode_name`
   (what the HUD, scoreboard, pause menu and results show: TRAINING GROUND against the bot or the
   target dummy, LONE WOLF online), `practice` (the target dummy: endless HP, no zone, the clock
-  counts up, nothing recorded), `online` (the opponent is another phone)
+  counts up, nothing recorded; it stands at `dummy_spot()`: the first clear spot ahead of the
+  player's spawn, `DUMMY_DISTS` m away, straight ahead or `DUMMY_SIDES` degrees to a side (right first: the own figure covers the left), on the
+  spawn's floor and seen whole from the spawn; the centre bay if there is none), `online` (the
+  opponent is another phone)
 - the round's clock (scripts/round_rules.gd, `RoundRules`, pure functions the unit tests check):
   the fight is stage 1 (`RoundRules.STAGE1_S` 20 s) then stage 2 (`stage2_time()`: 90 s, a
   SQUAD's 120 s); `round_time()` both, `stage()` 1 / 2, `stage_left()` what the top clock shows
@@ -237,6 +240,12 @@ listed here. If a part needs something new from the core, add it in its own file
 - `add_look(rel_px: Vector2, from_fire_button: bool)`, `set_firing(on)`, `toggle_ads()`,
   `do_jump()`, `toggle_crouch()`, `toggle_prone()`, `do_reload()`, `select_weapon(i)` (a kit index: 0 gun, 1 fists, 2 sidearm),
   `use_medkit()`, `use_shield()`, `use_grenade()`
+- aim hold while firing (aim assist): the thumb's vertical travel since FIRE went down adds up
+  (`add_look` -> `_v_travel`), so a slow or stepped drag counts as a fast one does; with the thumb
+  at rest the assist holds `_anchor` against the recoil: "head", "body" at `_hold_f` (0 the chest,
+  1 the head band's bottom, below 0 under the chest: the height the drag stopped at) or "over"
+  (nothing). `forget_aim_hold()`: the aim was set directly, not dragged (a new press of FIRE,
+  a test's `_aim_at`): firing decides afresh, from the chest. STYLE_SPEC "Aim assist" has the values.
 - state: `hp` (0..Fighter.MAX_HP=200), `alive`, `weapons[i]` (WeaponState: `def`, `ammo`,
   `reserve`, `reloading`, `reload_progress()`, `infinite()`), `current`, `stance`
   (Fighter.Stance.STAND/CROUCH/PRONE), `sprinting`, `ads`, `is_scoped()`, `scope_type()`
@@ -334,7 +343,8 @@ listed here. If a part needs something new from the core, add it in its own file
   `obstacles` (Array[Rect2] X/Z footprints for the minimap/AI), `cover_points` (Array[Vector3])
 - `spawn_a`, `spawn_a_yaw` (player), `spawn_b`, `spawn_b_yaw` (bot); `map_name`; `map_rect`;
   `zone_center`; `zone_start_radius`
-- `set_barriers(on: bool)` red spawn barriers (colliders + glow) during PREP
+- `set_barriers(on: bool)` red spawn barriers (colliders + glow) during PREP; `barrier_bodies()`
+  their bodies, for a sight check that must not count them
 - `apply_quality(g: int)` 0 LOW .. 3 EXTREME
 - Visual layers: the top-down minimap camera sees only layer 1 (floor, containers, crates, the
   white wall caps that outline the walls). Roof, ceiling, trusses and hanging lamps are on 2
