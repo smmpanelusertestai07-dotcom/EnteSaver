@@ -79,15 +79,17 @@ func _check_texts() -> void:
 	room_keys.sort()
 	_check(room_keys == ["code", "filled", "host", "id", "name", "pk", "pw", "rules", "sig", "size", "t", "total", "ts", "v"],
 		"a public room's card carries what the notice lists (%s)" % str(room_keys))
-	# The lobby announce: the ID, name, outfit and public key, and in a match only the flag "im".
+	# The lobby announce: the ID, name, outfit and public key, and in a match only the flag "im";
+	# "ts" and "sig" are its time and its signature (no more about the player than the rest).
 	var hello := Cloud.new()
+	hello._use_key(Crypto.new().generate_rsa(2048))
 	var hi_keys := hello.hello_msg().keys()
 	hello.in_session = true
 	var hi_match := hello.hello_msg().keys()
 	hello.free()
 	hi_keys.sort()
 	hi_match.sort()
-	_check(hi_keys == ["bundle", "id", "name", "pk", "t"] and hi_match == ["bundle", "id", "im", "name", "pk", "t"],
+	_check(hi_keys == ["bundle", "id", "name", "pk", "sig", "t", "ts"] and hi_match == ["bundle", "id", "im", "name", "pk", "sig", "t", "ts"],
 		"the lobby announce carries what the notice lists (%s / %s)" % [str(hi_keys), str(hi_match)])
 	for what: String in ["random player ID, name, outfit and public key", "name card (profile picture, banner and signature line) and level",
 			"the time you were last online", "whether you are in a match right now (only that, nothing about the match)", "match history", "blocked players", "end-to-end encrypted",

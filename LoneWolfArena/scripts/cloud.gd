@@ -147,7 +147,19 @@ const PING_S := 5.0            # PINGREQ while connected: the keep-alive and the
 const PEER_PING_S := 2.0       # encrypted room ping in a match: the round trip to the other phone (peer_rtt)
 const STATE_IDLE_MS := 250     # a state that did not change goes out this often (it is sent twice, then skipped)
 const MAX_MESSAGE := 4096
+## Players in the lobby list at once who are nobody to this phone yet. Friends, the group's members,
+## players asked to be friends and recent opponents come on top of it (their own lists bound them):
+## no crowd of strangers, real or made up, pushes them out (_peer_room).
 const MAX_PEERS := 40
+## A lobby announce is SIGNED by the key its id is the hash of (hello_text) and carries its time
+## ("ts", unix ms). One whose time is further than this from this phone's clock is not taken (a
+## recorded announce cannot be played again later than that), and for a listed player only a newer
+## one than the last. Signatures are checked HELLO_PER_FRAME a frame, listed players and friends
+## first, out of two short queues (HELLO_QUEUE_MAX each): a flood of made-up announces costs a
+## bounded time and no memory, and lists nobody.
+const HELLO_WINDOW_MS := 600000
+const HELLO_PER_FRAME := 3
+const HELLO_QUEUE_MAX := 48
 const INBOX_RATE := 4.0        # inbox messages handled per second (each invite costs an RSA decrypt)
 const JOIN_TIMEOUT_MS := 15000 # a custom-room join attempt gives up after this
 const MAX_QUEUED := 32         # room events kept for the arena while it loads (queue)
@@ -225,6 +237,9 @@ var _inbox_budget := 8.0
 var _crypto := Crypto.new()
 var _dir_wants := {}           # who wants the player cards (the ONLINE window, PROFILE): listened to while any does
 var _dir_queue: Array = []     # cards waiting for their signature check
+var _hi_known: Array = []      # lobby announces waiting for theirs: of listed players, friends, the group's members
+var _hi_new: Array = []        # ... and of players new to this phone
+var _hello_ts := 0             # the time of this phone's last announce: each one is later (unix ms)
 var _card_t := 0.0             # seconds until this phone's card is published again
 var _card_sig := ""            # what the card last published shows (card_key)
 var _card_ts := 0              # its time: each new card is at least a second later (others keep the newest)
@@ -388,6 +403,8 @@ func start_lobby() -> void:
 func stop_lobby() -> void:
 	_want_lobby = false
 	peers.clear()
+	_hi_known.clear()
+	_hi_new.clear()
 	if _connected:
 		_unsubscribe(ROOT + "/lobby")
 	if not in_session and _outgoing.is_empty() and _room == "" and _grp.is_empty() and _ws != null:
@@ -698,6 +715,7 @@ func _process(delta: float) -> void:
 	while not _dir_queue.is_empty() and checked < CARDS_PER_FRAME:
 		checked += 1
 		_check_card(_dir_queue.pop_front())
+	_tick_hellos()
 	if _want_lobby:
 		_announce_t -= delta
 		if in_match_now() != _announced_im:
@@ -1036,13 +1054,29 @@ func _on_publish(topic: String, payload: PackedByteArray) -> void:
 
 ## The lobby announce ("hi"): the id, name, outfit and public key, and "im": true while this phone
 ## plays a match (in_match_now: the FRIENDS / ONLINE rows read IN A MATCH there). Only that flag:
-## never the session's room or code. Without "im" (as before, and every older build) a player
-## reads as in the lobby.
+## never the session's room or code. Without "im" a player reads as in the lobby. It is SIGNED
+## ("sig" over hello_text, with its time "ts" in unix ms, each one later than the last): nobody
+## announces under an id whose key they do not hold, and a recorded announce is of no use after
+## HELLO_WINDOW_MS. Builds up to 1.10.2 read the fields they know and ignore the two new ones.
 func hello_msg() -> Dictionary:
 	var d := {"t": "hi", "id": my_id, "name": String(Game.profile.name), "bundle": String(Game.profile.bundle), "pk": _pk_pem}
 	if in_match_now():
 		d["im"] = true
+	if _key != null:
+		_hello_ts = maxi(unix_ms(), _hello_ts + 1)
+		d["ts"] = _hello_ts
+		d["sig"] = _sign(hello_text(my_id, String(d.name), String(d.bundle), d.has("im"), _hello_ts))
 	return d
+
+
+## What a lobby announce signs: who, the name and outfit as sent, the IN A MATCH flag and the time.
+static func hello_text(id: String, who: String, bundle: String, im: bool, ts: int) -> String:
+	return "hi|%s|%s|%s|%d|%d" % [id, who, bundle, 1 if im else 0, ts]
+
+
+## The wall clock in milliseconds (what the signed lobby and search messages carry as "ts").
+static func unix_ms() -> int:
+	return int(Time.get_unix_time_from_system() * 1000.0)
 
 
 ## Whether this phone is in a match now (a session running, or an all-human one starting).
@@ -1055,24 +1089,105 @@ func peer_in_match(id: String) -> bool:
 	return peers.has(id) and bool((peers[id] as Dictionary).get("im", false))
 
 
+## A lobby announce off the relay (anyone can publish one): the cheap tests here (the fields, the
+## time window, the id is the key's hash, newer than the last one of a listed player), then it
+## waits for its signature check (_tick_hellos). An announce without a signature (a build up to
+## 1.10.2, or a made-up one) is not listed.
 func _on_lobby(d: Dictionary) -> void:
 	if String(d.get("t", "")) != "hi":
 		return
 	var id := String(d.id)
-	if id == my_id or typeof(d.get("pk")) != TYPE_STRING or String(d.pk).length() > 1200 or id != String(d.pk).sha256_text().left(32):
+	var ts: Variant = d.get("ts")
+	if id == my_id or not (ts is float or ts is int):
 		return
-	if not peers.has(id) and peers.size() >= MAX_PEERS:
+	for k in ["pk", "sig", "name", "bundle"]:
+		if typeof(d.get(k)) != TYPE_STRING:
+			return
+	var pk := String(d.pk)
+	if pk.length() > 1200 or String(d.sig).length() > 700 or String(d.name).length() > 64 or String(d.bundle).length() > 64 \
+			or "|" in String(d.name) or "|" in String(d.bundle):
 		return
-	var who := Game.clean_name(String(d.get("name", ""))) if typeof(d.get("name")) == TYPE_STRING else ""
-	var b := String(CharacterModel.bundle_info(String(d.get("bundle", "default")) if typeof(d.get("bundle")) == TYPE_STRING else "default").id)
+	if not absf(float(ts) - float(unix_ms())) <= HELLO_WINDOW_MS:
+		return                       # recorded long ago (or a clock more than ten minutes off)
+	if not Game.is_player_id(id) or id != pk.sha256_text().left(32):
+		return
+	var listed := peers.has(id)
+	if listed and int(ts) <= int((peers[id] as Dictionary).get("ts", 0)):
+		return                       # played again, or out of order
+	var q := _hi_known if listed or _peer_rank(id) >= 2 else _hi_new
+	if q.size() < HELLO_QUEUE_MAX:
+		q.append(d)
+
+
+## The signature checks of waiting announces: HELLO_PER_FRAME a frame, one of them always for a
+## player new to this phone (a flood under listed players' ids cannot keep newcomers out, nor
+## the other way round).
+func _tick_hellos() -> void:
+	var left := HELLO_PER_FRAME
+	if not _hi_new.is_empty():
+		left -= 1
+		_take_hello(_hi_new.pop_front())
+	while left > 0 and not (_hi_known.is_empty() and _hi_new.is_empty()):
+		left -= 1
+		_take_hello(_hi_known.pop_front() if not _hi_known.is_empty() else _hi_new.pop_front())
+
+
+## An announce whose cheap tests passed: listed when its signature is its id's.
+func _take_hello(d: Dictionary) -> void:
+	var id := String(d.id)
+	var ts := int(d.ts)
 	var im := typeof(d.get("im")) == TYPE_BOOL and bool(d.im)
-	var known := peers.has(id) and String(peers[id].name) == who and bool((peers[id] as Dictionary).get("im", false)) == im
 	var new_here := not peers.has(id)
-	peers[id] = {"name": who if who != "" else "PLAYER", "bundle": b, "pk": String(d.pk), "seen": Time.get_ticks_msec(), "im": im}
-	if new_here and _want_lobby:
+	if not new_here and ts <= int((peers[id] as Dictionary).get("ts", 0)):
+		return                       # (a later one was checked meanwhile)
+	if not verify_signed(String(d.pk), hello_text(id, String(d.name), String(d.bundle), im, ts), String(d.sig)):
+		return
+	if new_here and not _peer_room(id):
+		return
+	var who := Game.clean_name(String(d.name))
+	var b := String(CharacterModel.bundle_info(String(d.bundle)).id)
+	var known := not new_here and String(peers[id].name) == who and bool((peers[id] as Dictionary).get("im", false)) == im
+	peers[id] = {"name": who if who != "" else "PLAYER", "bundle": b, "pk": String(d.pk), "seen": Time.get_ticks_msec(), "im": im, "ts": ts}
+	if new_here and _want_lobby and _bucket("hi-reply", 0.5, 2.0):
 		_announce_t = minf(_announce_t, ANNOUNCE_REPLY_S * randf_range(0.5, 1.0))   # so it sees this phone soon too
 	if not known:
 		peers_changed.emit()
+
+
+## How much the player `id` is to this phone: 2 a friend, a member of its group, a player it asked
+## to be friends or a recent opponent; 1 one it holds a signed card of, or heard searching for the
+## same QUICK MATCH; 0 nobody yet.
+func _peer_rank(id: String) -> int:
+	if Game.is_friend(id) or _group_has(id) or (Game.profile.friend_out as Dictionary).has(id):
+		return 2
+	for r: Variant in Game.profile.get("recent", []):
+		if r is Dictionary and String((r as Dictionary).get("id", "")) == id:
+			return 2
+	return 1 if directory.has(id) or quick_seen.has(id) else 0
+
+
+## Whether the lobby list has room for the player `id`, new to it. Rank 2 (_peer_rank) always.
+## The rest share MAX_PEERS places: when those are taken, a player this phone knows (rank 1) takes
+## the place of the unknown one heard longest ago, and an unknown one is not listed.
+func _peer_room(id: String) -> bool:
+	var rank := _peer_rank(id)
+	if rank >= 2:
+		return true
+	var n := 0
+	var out := ""
+	for p: String in peers:
+		var r := _peer_rank(p)
+		if r >= 2:
+			continue
+		n += 1
+		if r < rank and (out == "" or int(peers[p].seen) < int(peers[out].seen)):
+			out = p
+	if n < MAX_PEERS:
+		return true
+	if out == "":
+		return false
+	peers.erase(out)
+	return true
 
 
 func _on_inbox(d: Dictionary) -> void:
@@ -1569,6 +1684,8 @@ func forget_me() -> bool:
 	_connected = false
 	_want_lobby = false
 	peers.clear()
+	_hi_known.clear()
+	_hi_new.clear()
 	directory.clear()
 	_dir_wants.clear()
 	_dir_queue.clear()

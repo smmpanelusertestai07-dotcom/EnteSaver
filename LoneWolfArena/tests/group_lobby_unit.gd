@@ -690,29 +690,33 @@ func _code_leftovers() -> void:
 
 ## IN A MATCH in the FRIENDS / ONLINE lists and the group's INVITE list: the lobby announce's "im".
 func _presence() -> void:
-	var me := _peer(Cloud.new())
-	var other := _peer(Cloud.new())
+	var me := _peer(Cloud.new(), 2048)       # (2048 bits, as the phones make: the announce is signed)
+	var other := _peer(Cloud.new(), 2048)
 	var hi := other.hello_msg()
 	_check(not hi.has("im") and String(hi.get("t", "")) == "hi", "in the lobby the announce carries no IN A MATCH flag")
 	other.in_session = true
 	hi = other.hello_msg()
-	_check(bool(hi.get("im", false)) and hi.keys().size() == 6,
+	# (eight fields: the six of before, and the announce's time and signature)
+	_check(bool(hi.get("im", false)) and hi.keys().size() == 8,
 		"in a match the announce says so (\"im\"), and nothing of the session")
 	other.in_session = false
 	var changed := [0]
 	me.peers_changed.connect(func() -> void: changed[0] += 1)
 	me._on_lobby(other.hello_msg())
+	me._tick_hellos()
 	_check(me.peers.has(other.my_id) and not me.peer_in_match(other.my_id) and changed[0] == 1, "a player in the lobby reads ONLINE")
 	other.session_multi = true
 	me._on_lobby(other.hello_msg())
+	me._tick_hellos()
 	_check(me.peer_in_match(other.my_id) and changed[0] == 2, "their announce from a match: IN A MATCH, the lists redraw")
-	var old_build := other.hello_msg()
-	old_build.erase("im")
-	me._on_lobby(old_build)
-	_check(not me.peer_in_match(other.my_id) and changed[0] == 3, "back in the lobby (or an older build, no flag): ONLINE again")
+	other.session_multi = false
+	me._on_lobby(other.hello_msg())
+	me._tick_hellos()
+	_check(not me.peer_in_match(other.my_id) and changed[0] == 3, "back in the lobby (no flag): ONLINE again")
 	var odd := other.hello_msg()
 	odd["im"] = "yes"
 	me._on_lobby(odd)
+	me._tick_hellos()
 	_check(not me.peer_in_match(other.my_id), "a flag that is not a plain true reads as in the lobby")
 	_check(LobbyFriends.presence_tag("  ·  ONLINE", true) == "  ·  IN A MATCH" and LobbyFriends.presence_tag("  ·  ONLINE", false) == "  ·  ONLINE"
 		and LobbyFriends.presence_tag("  ·  OFFLINE", true) == "  ·  OFFLINE", "a row reads IN A MATCH only for an online player in a match")

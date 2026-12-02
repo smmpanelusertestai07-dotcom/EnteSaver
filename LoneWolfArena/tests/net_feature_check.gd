@@ -8,6 +8,8 @@ extends RefCounted
 ## you (DUEL CHALLENGES FROM, FRIEND REQUESTS: settings and Cloud), the lobby's notice helpers and
 ## the SOUND tab's volumes (VOICE CHAT on its own bus, every slider heard at once).
 
+const NetSecurityUnit := preload("res://tests/net_security_unit.gd")
+
 var t: Node
 
 
@@ -44,6 +46,7 @@ static func run(runner: Node) -> void:
 	Game.profile = saved_profile
 	Game.settings = saved_settings
 	Game.autotest = saved_at
+	NetSecurityUnit.run(runner)             # made-up and replayed messages (tests/net_security_unit.gd)
 
 
 func _check(cond: bool, what: String) -> void:

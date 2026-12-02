@@ -1279,3 +1279,18 @@ Lobby: LobbySocial refreshes its open rows on peers_changed / directory_changed 
   LobbyNet.ask_toast(lobby, text, seconds, on_accept, on_decline), LobbyNet.alert(invite) (ui_invite + vibration
   "lobby" / ui_msg); the chat's quick phrases behind ChatQuickButton (ChatQuickList). Audio.duck_music(db).
   Sounds: assets/audio/ui_invite.wav, ui_msg.wav, match_found.wav (tools/media/make_sfx.py).
+
+ROUND 9 - ONLINE SAFETY (what a phone takes from the public relay; tests/net_security_unit.gd)
+Everything on the relay can be published by anyone. What follows is taken only when it is proven.
+Lobby announce ("hi" on ROOT/lobby): {"t", "id", "name", "bundle", "pk", "im"?, "ts", "sig"}. "sig" signs
+  Cloud.hello_text(id, name, bundle, im, ts) = "hi|id|name|bundle|0 or 1|ts" with the key whose hash is the id;
+  "ts" is the sender's clock in unix ms (Cloud.unix_ms), each announce later than its last. Cloud._on_lobby does
+  the cheap tests (fields, |ts - now| <= HELLO_WINDOW_MS 10 min, id == hash(pk), ts newer than the listed one) and
+  queues it; Cloud._tick_hellos checks HELLO_PER_FRAME 3 signatures a frame out of two queues of HELLO_QUEUE_MAX
+  48 (listed players, friends, the group's members first; one check a frame always for a newcomer).
+  Cloud.peers[id] = {"name", "bundle", "pk", "seen", "im", "ts"}. Places: Cloud._peer_rank(id) 2 = friend, group
+  member, a player asked to be friends, a recent opponent (always listed, on top of MAX_PEERS); 1 = a signed card
+  held, or heard searching the same QUICK MATCH (takes the place of the rank 0 heard longest ago when the 40
+  are taken); 0 = nobody yet (not listed when the 40 are taken). An announce without "sig" (builds up to 1.10.2)
+  is not listed: this phone does not show such a player ONLINE and cannot invite them; they see and can invite
+  this phone as before (their challenges and group invites prove their sender by themselves).
