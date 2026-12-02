@@ -307,8 +307,26 @@ ROUND 8 - OUT OF THE MATCH (checklist)
       tooltip with a thin yellow border.
 - [ ] Popups blur the lobby behind them (about half brightness); plain dark shade at LOW graphics.
 - [ ] The quit question is a normal popup (light header, X, CANCEL / QUIT), not a band.
-- [ ] CUSTOM ROOM list rows: map picture, room name, ID and host, rules, LONE WOLF + team size, n / max,
-      a password mark, the yellow join disc; under it the ID field, QUICK JOIN and the yellow CREATE.
+- [ ] CUSTOM ROOM list (round 9): team-size tabs down the left with the live number of rooms; rows 88 px:
+      the map picture (176 px, its name on a dark strip), then an amber plate brightening to the right
+      (#5C3B0A to #C2820D) under three slanted light bands, a 4 px hazard edge along its foot and a cut
+      bottom-right corner; white caps: room name 21 px over "ID:<code>" and HOST, LONE WOLF over the
+      rules, the team size 21 px over a people mark and n / max, a white padlock for a password, a thin
+      divider and the white join mark (a flag with a plus); a full room dimmed, FULL, last; a room whose
+      host plays an older version dimmed, UPDATE (13 px) in place of the join mark. Rooms keep the order
+      they came in (a new one goes under the open ones; no row jumps under a finger). A yellow 15 px line
+      under the rows when rooms are hidden because their time and the phone's do not agree. Bottom bar,
+      56 px: square REFRESH, the ID field, square PASTE, the white SEARCH square, then light QUICK JOIN
+      and yellow CREATE at the right. No room: the grey hatched block, one line and a big yellow
+      CREATE ROOM. SELECT MODE's CUSTOM ROOM button: a small yellow "<n> OPEN" tag on its top right corner.
+- [ ] CREATE ROOM page (round 9): ROOM / GAME as the page's side tabs, the title top right, rows of a
+      170 px caps label and its control (520 px dark fields, small notched radio tags, grey "?" squares),
+      ROOM TYPE first with its one-line consequence in yellow, the selected map tile yellow-framed,
+      yellow CREATE ROOM centred in the bottom bar.
+- [ ] Inside a room (round 9): the room's name left, "ID <code>" in yellow with a light COPY, the host's
+      password and a PUBLIC / PRIVATE tag right; the rules tags; BLUE / ORANGE places; bottom bar: light
+      CLOSE ROOM / LEAVE, dark INVITE and ROOM CHAT, the mic | speaker pill, yellow START at the right
+      (a player: "THE HOST STARTS THE MATCH").
 - [ ] WARDROBE: OUTFIT / LOBBY POSE / VICTORY POSE tabs on the left; a tap shows the item at once with a
       name tag by the character; EQUIP yellow, EQUIPPED grey and inert.
 - [ ] Match loading: a teaching card (yellow-bar title, grey line, a diagram with dashed yellow

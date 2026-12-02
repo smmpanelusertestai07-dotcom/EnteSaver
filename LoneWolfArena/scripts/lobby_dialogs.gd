@@ -250,6 +250,7 @@ func select_mode() -> void:
 		return
 	var page := open_page("", false)
 	modal.set_meta("mode_page", true)
+	modal.set_meta("rooms_live", true)       # (the room cards are listened to: the count on CUSTOM ROOM)
 	var v: VBoxContainer = page.body
 	v.add_child(_mode_tabs())
 	var row := HBoxContainer.new()
@@ -310,6 +311,34 @@ func _mode_way(kind: String, text: String, icon_name: String) -> Button:
 		else:
 			lobby.friends.open(kind))
 	return b
+
+
+## The number of rooms with a free place on SELECT MODE's CUSTOM ROOM button (ModeWay_rooms): a
+## yellow tag over its top right corner (RoomsOpen: "<n> OPEN"), none at 0. LobbyFriends keeps it
+## live while the page is open.
+static func set_rooms_count(page: Control, n: int) -> void:
+	var b := page.find_child("ModeWay_rooms", true, false) as Button
+	if b == null:
+		return
+	var tag := b.get_node_or_null(^"RoomsOpen") as Label
+	if tag == null:
+		tag = UI.label("", 14, UI.INK, "heavy")
+		tag.name = "RoomsOpen"
+		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tag.add_theme_stylebox_override("normal", UI.chamfer(UI.ACCENT, 6, 0, Color.TRANSPARENT, 8.0))
+		tag.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		tag.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		tag.offset_top = -11
+		tag.offset_bottom = 13
+		tag.offset_right = -6
+		tag.offset_left = -6
+		b.add_child(tag)
+	tag.text = "%d OPEN" % mini(n, 99) if n > 0 else ""
+	tag.visible = n > 0
+	if n > 0:
+		tag.reset_size()
 
 
 ## HOW TO PLAY from the mode page: the help (HowToPlay.page()) as a full page; its X and Android

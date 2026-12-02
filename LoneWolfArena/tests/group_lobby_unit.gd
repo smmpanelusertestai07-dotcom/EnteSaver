@@ -234,9 +234,15 @@ func _room_cloud() -> void:
 	var forged := rin.duplicate()
 	forged.rt = "00".repeat(32)
 	guest._inbox_budget = 8.0
+	# (These answers carry no signature, as a 1.10.x host's: they count once the wait for a signed one
+	# is over, Cloud.ANSWER_WAIT_MS. Changed on purpose: a "rin" whose keys are not the room's used to
+	# read as "in" without the room; now the join goes on asking.)
 	guest._on_inbox(forged)
-	_check(guest.join_state == "in" and not guest.in_room(), "a \"rin\" without the password's tag lets nobody into a group")
+	guest._room_answer_late(Time.get_ticks_msec() + Cloud.ANSWER_WAIT_MS)
+	_check(guest.join_state == "asking" and not guest.in_room(), "a \"rin\" without the password's tag lets nobody into a group (the join goes on asking)")
+	guest._on_inbox(forged)
 	guest._on_inbox(rin)
+	guest._room_answer_late(Time.get_ticks_msec() + Cloud.ANSWER_WAIT_MS)
 	_check(guest.in_room() and String(guest._grp.gid) == String(host._grp.gid) and guest._grp.aes == host._grp.aes and String(guest.group.leader) == host.my_id,
 		"the right \"rin\": the joiner holds the room group's keys")
 	host._on_gjoin(guest.my_id, {"name": "GUEST", "bundle": "default"})

@@ -2507,9 +2507,13 @@ func _test_session_ends() -> void:
 	cl._inbox_budget = 8.0
 	cl.join_room("424242", "4821")
 	cl._on_inbox({"t": "rin", "from": x, "code": "424242"})
+	# (an answer without a signature, as a 1.10.x host's, now counts once the wait for a signed one is over)
+	_check(cl.join_state == "asking", "an unsigned room answer waits for a signed one (ANSWER_WAIT_MS)")
+	cl._room_answer_late(Time.get_ticks_msec() + Cloud.ANSWER_WAIT_MS)
 	_check(cl.join_state == "in", "the custom room's host lets this phone in")
 	cl._join.t = 0                                        # long ago, then the host answers again
 	cl._on_inbox({"t": "rin", "from": x, "code": "424242"})
+	cl._room_answer_late(Time.get_ticks_msec() + Cloud.ANSWER_WAIT_MS)
 	var answered := int(cl._join.t)
 	cl._tick_room(0.1, answered + Cloud.JOIN_TIMEOUT_MS - 1000)
 	_check(answered > 0 and cl.join_state == "in", "a room whose host still answers keeps its guest")
