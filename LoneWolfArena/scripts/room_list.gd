@@ -2,7 +2,7 @@ class_name RoomList
 extends RefCounted
 ## CUSTOM ROOM's list page (LobbyFriends, the "rooms" page), laid out as the reference's room list
 ## with our own drawing: side tabs that filter by team size with the live number of rooms on each
-## (ALL ROOMS / SOLO / DUO / SQUAD), a field at the top right ALL ROOMS / OPEN ONLY (rooms with a free
+## (ALL TEAM SIZES / SOLO / DUO / SQUAD), a field at the top right ALL ROOMS / OPEN ONLY (rooms with a free
 ## place), the rows, and a bottom bar: REFRESH, the room ID field with PASTE and SEARCH, QUICK JOIN and
 ## the yellow CREATE.
 ## A row (PublicRoom_<code>, 88 px): the map's picture with its name on a dark strip, then an amber
@@ -17,12 +17,12 @@ extends RefCounted
 ## RoomsEmpty (RoomsEmptyCreate), RoomsBar with RoomsRefresh, RoomsIdField, RoomsPaste, RoomsJoin
 ## (the search square), RoomsQuick, RoomsCreate.
 
-const SIZE_TABS := [[0, "ALL ROOMS"], [1, "SOLO"], [2, "DUO"], [4, "SQUAD"]]
+const SIZE_TABS := [[0, "ALL TEAM SIZES"], [1, "SOLO"], [2, "DUO"], [4, "SQUAD"]]
 const SIZE_WORD := {1: "SOLO", 2: "DUO", 4: "SQUAD"}
 const ROW_H := 88.0
 const PIC_W := 176.0
-const PLATE_A := Color(0.31, 0.2, 0.035, 0.96)       # the row's plate, left ..
-const PLATE_B := Color(0.66, 0.44, 0.035, 0.96)      # .. to right (white caps stay readable on it)
+const PLATE_A := Color(0.36, 0.23, 0.04, 0.96)       # the row's plate, left ..
+const PLATE_B := Color(0.76, 0.51, 0.05, 0.96)       # .. to right (white caps stay readable on it)
 const MAP_NAME := "CARGO CAGE"
 
 

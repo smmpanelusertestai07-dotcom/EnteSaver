@@ -44,7 +44,7 @@ var _friend_query := ""                # FRIENDS tab search (an ID or a name)
 ## every player online: YES unless the host switches it off); kept while the tab is redrawn.
 var room_draft := {"page": "room", "name": "", "pin": "", "pin_auto": false, "size": 1, "rules": RoomRules.classic(1), "public": true}
 var _room_join_code := ""              # the room this phone asked to join (for its status line)
-var rooms_size := 0                    # the room list's team-size tab (0 ALL ROOMS, 1 SOLO, 2 DUO, 4 SQUAD)
+var rooms_size := 0                    # the room list's team-size tab (0 ALL TEAM SIZES, 1 SOLO, 2 DUO, 4 SQUAD)
 var rooms_open_only := false           # ... and its OPEN ONLY field (RoomList)
 var _rooms_on := false                 # this lobby asked the cloud for the live room list (Cloud.start_rooms)
 var _rooms_badge := -1                 # the number SELECT MODE's CUSTOM ROOM button shows
@@ -224,7 +224,7 @@ func open(kind := "online", back := false) -> void:
 		lobby.dialogs.modal.set_meta("on_back", open.bind("rooms"))     # the create form's X: back to the list
 	var tabs: VBoxContainer = page.tabs
 	if kind == "rooms":
-		RoomList.build_tabs(self, tabs)  # ALL ROOMS / SOLO / DUO / SQUAD
+		RoomList.build_tabs(self, tabs)  # ALL TEAM SIZES / SOLO / DUO / SQUAD
 	elif create_form:
 		RoomCreate.build_tabs(self, tabs)   # ROOM / GAME
 	for t: Array in ([] if own else PAGE_TABS):
@@ -539,6 +539,7 @@ func room_invite() -> void:
 	var text := room_share_text(cloud)
 	var v := lobby.dialogs.open_modal("INVITE TO THE ROOM", 720.0)
 	lobby.dialogs.modal.set_meta("on_back", open.bind("room"))
+	lobby.dialogs.modal.set_meta("rooms_live", true)
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 12)
 	var what := UI.label(text.trim_prefix("JOIN MY CUSTOM ROOM! "), 22, UI.TEXT, "heavy")
@@ -668,6 +669,7 @@ func quick_join() -> void:
 func _ask_room_pin(code: String, room_name: String, maybe := false) -> void:
 	var v := lobby.dialogs.open_modal("ROOM PASSWORD", 620.0, true)
 	lobby.dialogs.modal.set_meta("on_back", open.bind("rooms"))
+	lobby.dialogs.modal.set_meta("rooms_live", true)     # (the list behind it stays live)
 	v.add_child(UI.label("%s  ·  ID %s" % [room_name, code] if room_name != "" else "ROOM ID %s" % code, 20, UI.TEXT, "heavy"))
 	if maybe:
 		var why := UI.label("This room is not on the list: a private room needs its password.", 16, UI.TEXT_DIM, "semi")
@@ -1592,6 +1594,7 @@ func _on_room_changed() -> void:
 		if on_rooms:
 			# (out of the room while its page was open: OK and back lead to the list of rooms)
 			lobby.dialogs.modal.set_meta("on_back", open.bind("rooms"))
+			lobby.dialogs.modal.set_meta("rooms_live", true)
 			var ok := lobby.dialogs.modal.find_child("NoticeOk", true, false) as Button
 			if ok:
 				ok.pressed.connect(open.bind("rooms"))

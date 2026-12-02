@@ -101,7 +101,8 @@ func _check_texts() -> void:
 			"these games never leave the local network", "your name, outfit, player ID and public key", "pairing code",
 			"never to know where you are", "DELETE MY DATA (Settings, ACCOUNT) deletes everything the game keeps on this phone",
 			"asks the relay to delete your player card", "the last chat message to and from each friend",
-			"If you make a custom room PUBLIC, every player online can see its name, your name and player ID, its room ID",
+			"A custom room you create is PUBLIC unless you switch its ROOM TYPE to PRIVATE",
+			"while a public room is open, every player online can see its name, your name and player ID, its room ID",
 			"whether it has a password (never the password)", "a private room is never listed"]:
 		_check(notice.contains(what), "the Privacy Notice says: %s" % what)
 	# A host's beacon (Lan.beacon) tells the local network what the notice lists: name, outfit, player

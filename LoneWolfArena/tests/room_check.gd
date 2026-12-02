@@ -261,8 +261,8 @@ func _public_room(cloud: Cloud, host: bool, other: String) -> void:
 		_fail("the public room's card does not say what the host opened (%s)" % str(e))
 	# 3. a tap joins (no password asked); the count follows the join and the leave
 	(row[0] as Button).pressed.emit()
-	if not await _until(func() -> bool: return cloud.join_state == "in", 20.0):
-		_fail("tapping the public room did not get in (state %s)" % cloud.join_state)
+	if not await _until(func() -> bool: return cloud.join_state == "in" and cloud.group_members().size() == 2, 20.0):
+		_fail("tapping the public room did not get in (state %s, %d in its group)" % [cloud.join_state, cloud.group_members().size()])
 	if not await _until(func() -> bool: return int(hub.by_code(PUB_CODE).get("filled", 0)) == 2, 2.5):
 		_fail("the room's count did not follow the join within about 2 s (%s)" % str(hub.by_code(PUB_CODE)))
 	var inside := lobby.dialogs.modal
@@ -279,11 +279,14 @@ func _public_room(cloud: Cloud, host: bool, other: String) -> void:
 		_fail("LEAVE should lead back to the list of rooms")
 	else:
 		quick.pressed.emit()
-	if not await _until(func() -> bool: return cloud.join_state == "in", 20.0):
-		_fail("QUICK JOIN did not get into the open room (state %s)" % cloud.join_state)
-	await at.wait(0.5)
+	if not await _until(func() -> bool: return cloud.join_state == "in" and cloud.group_members().size() == 2, 20.0):
+		_fail("QUICK JOIN did not get into the open room (state %s, %d in its group)" % [cloud.join_state, cloud.group_members().size()])
+	if not await _until(func() -> bool: return int(hub.by_code(PUB_CODE).get("filled", 0)) == 2, 2.5):
+		_fail("the room's count did not follow the QUICK JOIN within about 2 s (%s)" % str(hub.by_code(PUB_CODE)))
 	cloud.leave_join()
 	lobby.friends.open("rooms")
+	if not await _until(func() -> bool: return int(hub.by_code(PUB_CODE).get("filled", 0)) == 1, 2.5):
+		_fail("the room's count did not follow the second leave within about 2 s (%s)" % str(hub.by_code(PUB_CODE)))
 	# 4. the same host's next room has a password: the row changes to it, with the padlock
 	var locked_shown := func() -> bool:
 		var m := lobby.dialogs.modal
