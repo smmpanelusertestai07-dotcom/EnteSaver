@@ -1294,3 +1294,7 @@ Lobby announce ("hi" on ROOT/lobby): {"t", "id", "name", "bundle", "pk", "im"?, 
   are taken); 0 = nobody yet (not listed when the 40 are taken). An announce without "sig" (builds up to 1.10.2)
   is not listed: this phone does not show such a player ONLINE and cannot invite them; they see and can invite
   this phone as before (their challenges and group invites prove their sender by themselves).
+DUO / SQUAD search ("gseek" on ROOT/mm/g<size>): signed, a fresh word against recorded ones, a silent host
+  skipped: design/GROUPS.txt section 2 (Matchmaking). Cloud.gseek_text, _mm_hears(id), _mm_word_ok(word),
+  _mm_snub(id, now); consts MM_DECIDE_MS, MM_NONCE_S, MM_SNUB_MAX_MS. search_found counts this unit and the
+  units that hear it.

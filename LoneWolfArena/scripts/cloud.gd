@@ -4435,12 +4435,28 @@ func group_duel_tag(sender: String) -> String:
 # leader answers "gacc" (an HMAC with the match keys) or "dec", forwards "gstart" (with the host) in
 # its group room and joins the match room; the host, once every unit took it, does the same for its
 # own unit. A unit that does not answer within MM_ACCEPT_MS is skipped a while and the host seeks on.
+# A "gseek" is SIGNED ("sig" over gseek_text with the key its id is the hash of, "ts" its sender's
+# clock in unix ms, each one later than the last): nobody searches under an id whose key they do
+# not hold. It carries a short random word "c" that its sender changes every MM_NONCE_S, and each
+# "saw" entry is the leader's id followed by the word that leader said last: a unit HEARS this one
+# only when its signed "saw" carries this search's word of now or the one before, so a recorded
+# "gseek" (of another search, or of minutes ago) neither decides, nor is offered a match, nor is
+# counted. A lower unit that hears this one and could make the match from what this one hears but
+# sends no "gmatch" within MM_DECIDE_MS is skipped (longer each time: _mm_snub) and the next lowest
+# decides: a silent host, real or made up, cannot hold the search. Builds up to 1.10.2 sign no
+# "gseek": the two kinds search side by side and are not matched with each other.
 const MM_SEEK_S := 2.0
 const MM_SEEN_MS := 6000              # a searching unit not heard this long is left out
 const MM_ACCEPT_MS := 15000           # the host waits this long for every unit's "gacc"
-const MM_SNUB_MS := 20000             # a unit that did not take the host's "gmatch" is skipped this long
+const MM_SNUB_MS := 20000             # a unit that did not take the host's "gmatch" is skipped this long (doubled each further time)
+const MM_SNUB_MAX_MS := 320000
+const MM_DECIDE_MS := 6000            # a lower unit that could make the match and stays silent this long is skipped
+const MM_NONCE_S := 10.0              # this search's word ("c") changes this often; the one before still counts
 const MM_UNITS_MAX := 24
-var _mm := {}                  # {"size", "seek_t", "units": id -> {"m", "pk", "saw", "ms"}, "snub": id -> ms, "pending": id -> bool, "pend_ms", "room", "aes", "mac", "roster"}
+## {"size", "seek_t", "units": id -> {"m", "pk", "saw": id -> the word it heard, "c": its word, "ms"},
+## "snub": id -> ms it ends, "strikes": id -> times skipped, "pending": id -> bool, "pend_ms", "room",
+## "aes", "mac", "roster", "c", "c0", "c_t", "ts", "last": id -> its last "ts", "wait_id", "wait_ms"}
+var _mm := {}
 
 
 func _mm_topic() -> String:
@@ -4449,8 +4465,9 @@ func _mm_topic() -> String:
 
 func _mm_begin(size: int) -> void:
 	_mm_stop()
-	_mm = {"size": size, "seek_t": 0.0, "units": {}, "snub": {}, "pending": {}, "pend_ms": 0, "room": "", "aes": PackedByteArray(),
-		"mac": PackedByteArray(), "roster": []}
+	_mm = {"size": size, "seek_t": 0.0, "units": {}, "snub": {}, "strikes": {}, "pending": {}, "pend_ms": 0, "room": "",
+		"aes": PackedByteArray(), "mac": PackedByteArray(), "roster": [], "c": _crypto.generate_random_bytes(4).hex_encode(), "c0": "",
+		"c_t": MM_NONCE_S, "ts": 0, "last": {}, "wait_id": "", "wait_ms": 0}
 	if _connected:
 		_subscribe(_mm_topic())
 
@@ -4474,16 +4491,32 @@ func _mm_unit() -> Array:
 	return out
 
 
+## What a "gseek" signs: who searches which size, its unit, who it heard (with their words), its
+## own word and its time.
+static func gseek_text(id: String, size: int, m: Variant, saw: Variant, c: String, ts: int) -> String:
+	return "gseek|%s|%d|%s|%s|%s|%d" % [id, size, JSON.stringify(m), JSON.stringify(saw), c, ts]
+
+
+## A searching unit's "gseek" off the relay (anyone can publish one): the cheap tests first (the
+## fields, the id is the key's hash, newer than its last one, a whole unit, nobody blocked), then
+## its signature, one check a second for a unit already heard and a shared budget for new ones.
 func _on_gseek(payload: PackedByteArray) -> void:
 	if _mm.is_empty() or payload.size() > MAX_MESSAGE:
 		return
 	var d: Variant = JSON.parse_string(payload.get_string_from_utf8())
-	if not d is Dictionary or String((d as Dictionary).get("t", "")) != "gseek" or typeof(d.get("id")) != TYPE_STRING \
-			or typeof(d.get("pk")) != TYPE_STRING:
+	if not d is Dictionary or String((d as Dictionary).get("t", "")) != "gseek":
+		return
+	for k in ["id", "pk", "sig", "c"]:
+		if typeof(d.get(k)) != TYPE_STRING:
+			return                       # (a build up to 1.10.2 signs none: not matched with this one)
+	if not (d.get("ts") is float or d.get("ts") is int) or not d.get("saw") is Array:
 		return
 	var id := String(d.id)
 	var pk := String(d.pk)
-	if id == my_id or not Game.is_player_id(id) or pk.length() > 1200 or id != pk.sha256_text().left(32):
+	var c := String(d.c)
+	var ts := int(d.ts)
+	if id == my_id or not Game.is_player_id(id) or pk.length() > 1200 or String(d.sig).length() > 700 or c.length() > 16 \
+			or id != pk.sha256_text().left(32) or ts <= int((_mm.last as Dictionary).get(id, 0)):
 		return
 	var unit := NetGroup.unit_from(d.get("m"), id, int(_mm.size))
 	if unit.is_empty():
@@ -4492,14 +4525,50 @@ func _on_gseek(payload: PackedByteArray) -> void:
 		if Game.is_blocked(String(m.id)) or String(m.id) == my_id or _group_has(String(m.id)):
 			return                       # never with a blocked player (nor a unit that claims one of ours)
 	var units: Dictionary = _mm.units
-	if not units.has(id) and units.size() >= MM_UNITS_MAX:
+	if not (_bucket("gs" + id, 1.0, 3.0) if units.has(id) else _bucket("gseek", 10.0, 12.0)):
+		return
+	if not verify_signed(pk, gseek_text(id, int(_mm.size), d.get("m"), d.saw, c, ts), String(d.sig)):
 		return
 	var saw := {}
-	if d.get("saw") is Array:
-		for s: Variant in (d.saw as Array).slice(0, MM_UNITS_MAX):
-			if typeof(s) == TYPE_STRING:
-				saw[String(s).left(32)] = true
-	units[id] = {"m": unit, "pk": pk, "saw": saw, "ms": Time.get_ticks_msec()}
+	for s: Variant in (d.saw as Array).slice(0, MM_UNITS_MAX):
+		if typeof(s) == TYPE_STRING:
+			saw[String(s).left(32)] = String(s).substr(32, 16)
+	if not units.has(id) and units.size() >= MM_UNITS_MAX:
+		# Full: a unit that hears this one takes the place of one that does not (heard longest ago).
+		var out := ""
+		for u: String in units:
+			if not _mm_hears(u) and (out == "" or int(units[u].ms) < int(units[out].ms)):
+				out = u
+		if out == "" or not _mm_word_ok(String(saw.get(my_id, ""))):
+			return
+		units.erase(out)
+	var last: Dictionary = _mm.last
+	if last.size() > MM_UNITS_MAX * 8:
+		last.clear()                 # (bounded; at worst one recorded "gseek" is taken once more)
+	last[id] = ts
+	units[id] = {"m": unit, "pk": pk, "saw": saw, "c": c, "ms": Time.get_ticks_msec()}
+
+
+## Whether `word` is this search's word of now or the one before.
+func _mm_word_ok(word: String) -> bool:
+	return word != "" and (word == String(_mm.c) or word == String(_mm.c0))
+
+
+## Whether the unit `id` hears this one NOW: its signed "saw" carries this search's fresh word.
+func _mm_hears(id: String) -> bool:
+	var units: Dictionary = _mm.units
+	return units.has(id) and _mm_word_ok(String((units[id].saw as Dictionary).get(my_id, "")))
+
+
+## Skips the unit `id` a while: MM_SNUB_MS, doubled each further time in this search (a unit that
+## keeps wasting this one's time is asked ever more rarely), MM_SNUB_MAX_MS at most.
+func _mm_snub(id: String, now: int) -> void:
+	var strikes: Dictionary = _mm.strikes
+	if strikes.size() > MM_UNITS_MAX * 8:
+		strikes.clear()
+	var n := int(strikes.get(id, 0))
+	strikes[id] = n + 1
+	_mm.snub[id] = now + mini(MM_SNUB_MS << mini(n, 8), MM_SNUB_MAX_MS)
 
 
 ## Every frame while this leader searches: "gseek", the units heard, the host's pick and its wait.
@@ -4512,16 +4581,31 @@ func _tick_mm(delta: float, now: int) -> void:
 			units.erase(id)
 	var snub: Dictionary = _mm.snub
 	for id: String in snub.keys():
-		if now - int(snub[id]) > MM_SNUB_MS:
+		if now > int(snub[id]):
 			snub.erase(id)
+	_mm.c_t = float(_mm.c_t) - delta
+	if float(_mm.c_t) <= 0.0:
+		_mm.c_t = MM_NONCE_S
+		_mm.c0 = _mm.c
+		_mm.c = _crypto.generate_random_bytes(4).hex_encode()
 	_mm.seek_t = float(_mm.seek_t) - delta
 	if float(_mm.seek_t) <= 0.0:
 		_mm.seek_t = MM_SEEK_S
-		_publish_json(_mm_topic(), {"t": "gseek", "id": my_id, "pk": _pk_pem, "m": _mm_unit(), "saw": units.keys().slice(0, 12)})
+		# (the units that hear this one first: at most 12 are named)
+		var heard := units.keys()
+		heard.sort_custom(func(a: String, b: String) -> bool: return _mm_hears(a) and not _mm_hears(b))
+		var saw := []
+		for id: String in heard.slice(0, 12):
+			saw.append(id + String(units[id].c))
+		var unit := _mm_unit()
+		_mm.ts = maxi(unix_ms(), int(_mm.ts) + 1)
+		_publish_json(_mm_topic(), {"t": "gseek", "id": my_id, "pk": _pk_pem, "m": unit, "saw": saw, "c": String(_mm.c), "ts": int(_mm.ts),
+			"sig": _sign(gseek_text(my_id, int(_mm.size), unit, saw, String(_mm.c), int(_mm.ts)))})
 	var mine := _mm_unit().size()
 	var found := mine
 	for id: String in units:
-		found += (units[id].m as Array).size()
+		if _mm_hears(id):
+			found += (units[id].m as Array).size()
 	found = mini(found, search_needed)
 	if found != search_found:
 		search_found = found
@@ -4537,22 +4621,35 @@ func _tick_mm(delta: float, now: int) -> void:
 		elif now - int(_mm.pend_ms) > MM_ACCEPT_MS:
 			for id: String in pending:
 				if not bool(pending[id]):
-					snub[id] = now
+					_mm_snub(id, now)
 			_mm.pending = {}
 		return
 	# The host: the lowest id among this leader and the units that hear it.
 	var cands := []
+	var lower := ""
 	for id: String in units:
-		if (units[id].saw as Dictionary).has(my_id) and not snub.has(id):
-			if id < my_id:
-				return                   # a lower id decides: its "gmatch" comes here
+		if _mm_hears(id) and not snub.has(id):
 			cands.append(id)
+			if id < my_id and (lower == "" or id < lower):
+				lower = id
 	cands.sort_custom(func(a: String, b: String) -> bool: return (units[a].m as Array).size() > (units[b].m as Array).size())
 	var list := [{"n": mine}]
 	for id: String in cands:
 		list.append({"n": (units[id].m as Array).size()})
 	var pick := NetGroup.pick_units(list, int(_mm.size))
+	if pick.is_empty() or lower == "":
+		_mm.wait_id = ""
 	if pick.is_empty():
+		return
+	if lower != "":
+		# A lower id decides: its "gmatch" comes here. One that could make this match and stays
+		# silent is skipped, and the next lowest decides.
+		if String(_mm.wait_id) != lower:
+			_mm.wait_id = lower
+			_mm.wait_ms = now
+		elif now - int(_mm.wait_ms) > MM_DECIDE_MS:
+			_mm_snub(lower, now)
+			_mm.wait_id = ""
 		return
 	_mm_offer(pick, cands)
 
@@ -4666,7 +4763,7 @@ func _on_gmatch_answer(from: String, d: Dictionary, accepted: bool) -> bool:
 	if accepted:
 		_mm.pending[from] = true
 	else:
-		_mm.snub[from] = Time.get_ticks_msec()
+		_mm_snub(from, Time.get_ticks_msec())
 		_mm.pending = {}               # (the units that took it give up on this host after a while)
 	return true
 

@@ -3,7 +3,8 @@ extends RefCounted
 ## tests/net_feature_check.gd, which tests/run_tests.gd counts). Each case feeds the real Cloud
 ## code what a hostile phone could publish on the public relay, with no relay at all:
 ## the lobby announce (signed, a time window, checked a few a frame, friends and known players
-## first).
+## first), the DUO / SQUAD search ("gseek" signed, a fresh word against recorded ones, a silent
+## host skipped).
 
 var t: Node
 
@@ -17,17 +18,24 @@ class RecordingCloud extends Cloud:
 	func _publish(topic: String, payload: PackedByteArray, retain := false) -> void:
 		sent.append([topic, payload, retain])
 
-	## What it published on `topic` since the last call, as dictionaries.
-	func take(topic: String) -> Array:
+	## What it published on `topic` since the last call (the payloads).
+	func take_raw(topic: String) -> Array:
 		var out := []
 		var rest := []
 		for m: Array in sent:
 			if String(m[0]) == topic:
-				var d: Variant = JSON.parse_string((m[1] as PackedByteArray).get_string_from_utf8())
-				out.append(d if d is Dictionary else {})
+				out.append(m[1])
 			else:
 				rest.append(m)
 		sent = rest
+		return out
+
+	## ... as dictionaries.
+	func take(topic: String) -> Array:
+		var out := []
+		for raw: PackedByteArray in take_raw(topic):
+			var d: Variant = JSON.parse_string(raw.get_string_from_utf8())
+			out.append(d if d is Dictionary else {})
 		return out
 
 
@@ -39,6 +47,7 @@ static func run(runner: Node) -> void:
 	var saved_settings := Game.settings.duplicate(true)
 	Game.autotest = "unit"                  # nothing is saved
 	me._lobby_announce()
+	me._group_search()
 	Game.profile = saved_profile
 	Game.settings = saved_settings
 	Game.autotest = saved_at
@@ -184,3 +193,117 @@ func _lobby_announce() -> void:
 	Game.profile.friends.erase(friend.my_id)
 	for c: Cloud in [me, real, friend, other]:
 		c.free()
+
+
+## A solo "gseek" of the phone `p` as it would publish it: `saw` entries are a leader's id followed
+## by the word that leader said.
+func _gseek(p: Cloud, saw: Array, word: String, ts: int) -> PackedByteArray:
+	var m := [[p.my_id, "P", "default"]]
+	return JSON.stringify({"t": "gseek", "id": p.my_id, "pk": p._pk_pem, "m": m, "saw": saw, "c": word, "ts": ts,
+		"sig": p._sign(Cloud.gseek_text(p.my_id, 2, m, saw, word, ts))}).to_utf8_buffer()
+
+
+## One round of the DUO search between `phones`: each says its "gseek" and every other hears it.
+func _mm_round(phones: Array) -> void:
+	for p: RecordingCloud in phones:
+		p._tick_mm(Cloud.MM_SEEK_S + 0.1, Time.get_ticks_msec())
+	for p: RecordingCloud in phones:
+		for raw: PackedByteArray in p.take_raw(Cloud.ROOT + "/mm/g2"):
+			for q: RecordingCloud in phones:
+				if q != p:
+					q._on_gseek(raw)
+
+
+## S-04: the DUO / SQUAD search. One made-up "gseek" with an id below the real host's (the hash of
+## any text) that named the host in "saw" made every real unit wait for a "gmatch" that never came.
+func _group_search() -> void:
+	var all: Array = []
+	for i in 5:
+		all.append(_phone(i))
+	all.sort_custom(func(a: Cloud, b: Cloud) -> bool: return a.my_id < b.my_id)
+	var low: RecordingCloud = all[0]         # (a real key with the lowest id: the unit that stays silent)
+	var me: RecordingCloud = all[1]
+	var others: Array = all.slice(2)
+	var four: Array = [me] + others
+	var topic := Cloud.ROOT + "/mm/g2"
+	# 1. Four real solo players search DUO; a made-up unit with a lower id names the host.
+	for p: RecordingCloud in four:
+		p.group_start(2)
+	_mm_round(four)
+	me._tick_mm(Cloud.MM_SEEK_S + 0.1, Time.get_ticks_msec())
+	var said: Dictionary = me.take(topic)[-1]
+	_check(said.has("sig") and said.has("ts") and Cloud.verify_signed(me._pk_pem,
+		Cloud.gseek_text(me.my_id, 2, said.m, said.saw, String(said.c), int(said.ts)), String(said.sig)),
+		"a searching unit's \"gseek\" is signed by its leader's key")
+	var ghost := _fake("lowunit", me.my_id)
+	me._on_gseek(JSON.stringify({"t": "gseek", "id": ghost[0], "pk": ghost[1], "m": [[ghost[0], "X", "default"]],
+		"saw": [me.my_id]}).to_utf8_buffer())
+	me._on_gseek(JSON.stringify({"t": "gseek", "id": ghost[0], "pk": ghost[1], "m": [[ghost[0], "X", "default"]],
+		"saw": [me.my_id + String(me._mm.c)], "c": "abcd", "ts": Cloud.unix_ms(), "sig": "A".repeat(344)}).to_utf8_buffer())
+	_check(not (me._mm.units as Dictionary).has(ghost[0]), "a made-up searching unit is not heard")
+	_mm_round(four)
+	_mm_round(four)
+	_check((me._mm.units as Dictionary).size() == 3 and not (me._mm.pending as Dictionary).is_empty() and me.search_found == 4,
+		"the lowest real unit makes the match (units %d, found %d)" % [(me._mm.units as Dictionary).size(), me.search_found])
+	_check(me.take(Cloud.ROOT + "/u/" + String(others[0].my_id)).size() == 1, "its \"gmatch\" goes to each other unit")
+	# 2. A real unit with a lower id that hears this one and never sends its "gmatch".
+	for p: RecordingCloud in four:
+		p.group_search_stop()
+		p.sent.clear()
+		p._buckets.clear()
+		p.group_start(2)
+	_mm_round(four)
+	_mm_round(four)
+	(me._mm.pending as Dictionary).clear()   # (the match it offered meanwhile is not what this case is about)
+	var ts := Cloud.unix_ms()
+	me._on_gseek(_gseek(low, [me.my_id + String(me._mm.c)], "0a0a0a0a", ts))
+	_check(me._mm_hears(low.my_id), "a signed \"gseek\" that carries this search's word: that unit hears this one")
+	me._tick_mm(0.1, Time.get_ticks_msec())
+	_check((me._mm.pending as Dictionary).is_empty() and String(me._mm.wait_id) == low.my_id, "a lower unit that hears this one decides: its \"gmatch\" is waited for")
+	me._mm.wait_ms = int(me._mm.wait_ms) - Cloud.MM_DECIDE_MS - 1
+	me._tick_mm(0.1, Time.get_ticks_msec())
+	_check((me._mm.snub as Dictionary).has(low.my_id), "one that stays silent is skipped")
+	me._tick_mm(0.1, Time.get_ticks_msec())
+	_check(not (me._mm.pending as Dictionary).is_empty(), "and the next lowest unit makes the match: a silent host does not hold the search")
+	var first_end := int(me._mm.snub[low.my_id])
+	me._mm_snub(low.my_id, Time.get_ticks_msec())
+	_check(int(me._mm.snub[low.my_id]) - first_end >= Cloud.MM_SNUB_MS - 100, "skipped again, it is skipped twice as long")
+	# 3. A recorded "gseek" (of the search before, with that search's word) in a new search.
+	var recorded := _gseek(low, [me.my_id + String(me._mm.c)], "0a0a0a0a", ts + 5)
+	for p: RecordingCloud in four:
+		p.group_search_stop()
+		p.sent.clear()
+		p._buckets.clear()                   # (the searches of this test follow each other within the same second)
+		p.group_start(2)
+	me._on_gseek(recorded)
+	_check((me._mm.units as Dictionary).has(low.my_id) and not me._mm_hears(low.my_id), "a recorded \"gseek\" does not carry the new search's word")
+	_mm_round(four)
+	_mm_round(four)
+	me._tick_mm(0.1, Time.get_ticks_msec())
+	_check(not (me._mm.pending as Dictionary).is_empty() and me.search_found == 4, "it neither decides nor is counted: the match is made")
+	var word_then := String(me._mm.units[low.my_id].c) if (me._mm.units as Dictionary).has(low.my_id) else ""
+	me._on_gseek(_gseek(low, [me.my_id + String(me._mm.c)], "0b0b0b0b", ts + 4))
+	_check(word_then == "0a0a0a0a" and String(me._mm.units[low.my_id].c) == "0a0a0a0a", "a \"gseek\" older than the unit's last is not taken")
+	# 4. A flood of well-formed made-up units costs a bounded number of signature checks.
+	for i in 100:
+		var f := _fake("mmflood%d" % i)
+		me._on_gseek(JSON.stringify({"t": "gseek", "id": f[0], "pk": f[1], "m": [[f[0], "F", "default"]], "saw": [], "c": "ffff",
+			"ts": ts, "sig": "A".repeat(344)}).to_utf8_buffer())
+	_check(float(me._buckets["gseek"][0]) < 1.0 and (me._mm.units as Dictionary).size() <= 4, "a flood of made-up units uses up its own small budget and lists none")
+	# 5. A full table: a unit that hears this one takes the place of one that does not.
+	(me._mm.pending as Dictionary).clear()
+	(me._mm.units as Dictionary).clear()
+	for i in Cloud.MM_UNITS_MAX:
+		var id := ("%02d" % i).repeat(16)
+		me._mm.units[id] = {"m": [{"id": id, "name": "G", "bundle": "default"}], "pk": "", "saw": {}, "c": "", "ms": Time.get_ticks_msec() + i}
+	me._buckets.erase("gseek")
+	var o: RecordingCloud = others[0]
+	ts = Cloud.unix_ms() + 1000              # (later than what that unit said in the rounds above)
+	me._on_gseek(_gseek(o, [], "0c0c0c0c", ts))
+	_check(not (me._mm.units as Dictionary).has(o.my_id), "a full table takes no unit that does not hear this one")
+	me._on_gseek(_gseek(o, [me.my_id + String(me._mm.c)], "0c0c0c0c", ts + 1))
+	_check((me._mm.units as Dictionary).has(o.my_id) and (me._mm.units as Dictionary).size() == Cloud.MM_UNITS_MAX
+		and not (me._mm.units as Dictionary).has("00".repeat(16)), "one that hears it takes the place of the stalest that does not")
+	for p: RecordingCloud in all:
+		p.group_search_stop()
+		p.free()
