@@ -182,6 +182,22 @@ func run(at: Node) -> int:
 	await at.wait(0.4)
 	_check(lobby.dialogs.modal != null and lobby.dialogs.modal.find_child("RoomPinAsk", true, false) != null, "a room with a password asks for it")
 	await at.shot("l06c_room_password")
+	# a left camera cutout: the list's tabs, rows and bottom bar keep clear of it and still fit
+	UI.margins_for_test = Vector2(90, 0)
+	lobby.friends.open("rooms")
+	cloud.status = "online"
+	await at.wait(0.8)
+	rpage = lobby.dialogs.modal
+	var cut_tab := rpage.find_child("RoomsTab_0", true, false) as Control
+	var cut_bar := rpage.find_child("RoomsBar", true, false) as Control
+	var cut_row := rpage.find_child("PublicRoom_314159", true, false) as Control
+	_check(cut_tab != null and cut_bar != null and cut_row != null and cut_tab.global_position.x >= 90.0
+		and cut_bar.get_global_rect().end.x <= rvs.x and cut_row.get_global_rect().end.x <= rvs.x
+		and (rpage.find_child("RoomsCreate", true, false) as Control).get_global_rect().end.x <= rvs.x,
+		"the room list keeps clear of a left cutout and its bar still fits (tab at %.0f, bar ends at %.0f of %.0f)" % [
+		cut_tab.global_position.x if cut_tab else -1.0, cut_bar.get_global_rect().end.x if cut_bar else -1.0, rvs.x])
+	await at.shot("l06g_rooms_cutout")
+	UI.margins_for_test = Vector2(-1, -1)
 	# SELECT MODE's CUSTOM ROOM button counts the rooms with a free place (5 of the 6).
 	lobby.dialogs.select_mode()
 	cloud.status = "online"

@@ -30,6 +30,7 @@ static func run(runner: Node) -> void:
 	me._history_left_by_them()
 	me._poses()
 	me._rooms()
+	me._room_again()
 	me._room_draft()
 
 
@@ -219,6 +220,56 @@ func _rooms() -> void:
 	host.close_room()
 	_check(not host.room_public and NetRooms.my_fields(host).is_empty(), "a closed room has no card")
 	host.free()
+
+
+## After a room's match: the host's room opens again as it was, a player asks to be let in again.
+func _room_again() -> void:
+	var host := Cloud.new()
+	host._use_key(Crypto.new().generate_rsa(1024))
+	var code := host.open_room("2468", {"name": "MINE", "hp": 100}, "654321", 2, true)
+	_check((host._roster_msg() as Dictionary).has("ra"), "a room's roster says its host opens the room again after the match")
+	host.room_keep()
+	host.close_room()
+	_check(host.room_code == "" and not host.in_room() and bool(host.room_again.get("host", false)), "a room's match starts: the room closes and is remembered")
+	_check(host.room_resume() and host.room_code == code and host.room_pin == "2468" and host.room_public and host.in_room()
+		and int(host.group.size) == 2 and int(host.room_rules.hp) == 100 and String(host.room_rules.name) == "MINE" and host.room_again.is_empty(),
+		"back from the match the host's room is open again: same ID, password, rules, size, still PUBLIC")
+	host.close_room()
+	_check(not host.room_resume() and host.room_code == "", "a room is brought back once only")
+	host.room_keep()
+	_check(host.room_again.is_empty() and not host.room_resume(), "a match that no room started brings no room back")
+	var guest := Cloud.new()
+	guest._use_key(Crypto.new().generate_rsa(1024))
+	guest.join_room(code, "2468")
+	guest.join_state = "in"
+	guest._host_reopens = true
+	guest.room_keep()
+	guest.leave_join()
+	_check(guest.join_state == "" and guest.room_again.get("host", true) == false, "a player's room is remembered when its match starts")
+	_check(guest.room_resume() and guest.join_state == "asking" and guest.joining_code() == code and guest.room_waiting_host(),
+		"back from the match a player asks to be let into the same room again")
+	var t0 := Time.get_ticks_msec()
+	guest._tick_room(0.1, t0 + Cloud.JOIN_TIMEOUT_MS + 2000)
+	_check(guest.join_state == "asking", "... and still waits for its host after the 15 s of a first join")
+	guest._tick_room(0.1, t0 + Cloud.REJOIN_TIMEOUT_MS + 2000)
+	_check(guest.join_state == "none" and not guest.room_waiting_host(), "... until REJOIN_TIMEOUT_MS: NO ROOM FOUND")
+	guest.leave_join()
+	# a host of an older version does not open its room again: its players are not sent to wait
+	guest.join_room(code, "2468")
+	guest.join_state = "in"
+	guest.room_keep()
+	_check(guest.room_again.is_empty(), "a player of an older host's room is not sent back to wait for it")
+	# the host's "room closed" overtook this phone's own match start: the room is remembered all the same
+	guest._host_reopens = true
+	guest._room_gone("ROOM %s WAS CLOSED")
+	guest.room_notice = ""
+	guest.room_keep()
+	_check(String(guest.room_again.get("code", "")) == code, "a room that closed a moment before this phone's match start is remembered too")
+	guest.room_again = {}
+	guest.join_room(code, "2468")
+	_check(not guest.room_waiting_host(), "a first join is not a wait for the host")
+	host.free()
+	guest.free()
 
 
 func _room_draft() -> void:

@@ -79,11 +79,31 @@ func on_lobby_ready() -> void:
 	# Online presence starts with the lobby, so friends and other players see this phone online
 	# as soon as the game is open.
 	Game.cloud_service().start_lobby()
-	if Game.cloud_service().try_resume():
+	var resuming := Game.cloud_service().try_resume()
+	if resuming:
 		_show_rejoin()
 	if Game.match_notice.size() == 2:
 		lobby.dialogs.notice.call_deferred(String(Game.match_notice[0]), String(Game.match_notice[1]))
 	Game.match_notice = []
+	# Back from a match that a custom room started: the same room again (its host opens it with the
+	# same ID, a player asks to be let in again and waits for the host).
+	var cloud := Game.cloud_service()
+	if not resuming and not cloud.in_session and cloud.room_resume():
+		_room_join_code = cloud.room_code if cloud.room_code != "" else cloud.joining_code()
+		_back_to_room.call_deferred()
+
+
+## The room this phone came back to after its match (on_lobby_ready): its page, after a notice about
+## the match when there is one.
+func _back_to_room() -> void:
+	var m := lobby.dialogs.modal
+	if m == null or not is_instance_valid(m):
+		open("room")
+		return
+	m.set_meta("on_back", open.bind("room"))
+	var ok := m.find_child("NoticeOk", true, false) as Button
+	if ok:
+		ok.pressed.connect(open.bind("room"))
 
 
 ## The app was closed in an online match (a 1 vs 1, or an all-human DUO / SQUAD) and opened again
@@ -353,6 +373,8 @@ func _build_room_tab(v: VBoxContainer) -> void:
 	if cloud.join_state != "":
 		var msg := {"asking": "JOINING ROOM %s...", "in": "JOINING ROOM %s...",
 			"wrong": "WRONG PASSWORD FOR ROOM %s", "full": "ROOM %s IS FULL", "none": "NO ROOM %s FOUND (OR ITS HOST LEFT)"}
+		if cloud.room_waiting_host():
+			msg.asking = "BACK TO ROOM %s: WAITING FOR ITS HOST..."      # (after the room's match: Cloud.room_resume)
 		var st := UI.label(String(msg.get(cloud.join_state, "%s")) % String(_room_join_code), 24, UI.TEXT, "heavy")
 		st.name = "JoinState"
 		v.add_child(st)
@@ -1634,6 +1656,7 @@ func _on_net_session(_host: bool) -> void:
 	Game.online = true
 	Game.session = cloud
 	Game.room_rules = cloud.session_rules.duplicate()
+	cloud.room_keep()                   # (a room's match: the same room again after it, on_lobby_ready)
 	cloud.close_room()
 	cloud.leave_join()
 	lobby.close_layers()                # (a window open meanwhile closes: the match loads)

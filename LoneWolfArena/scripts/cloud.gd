@@ -150,6 +150,7 @@ const MAX_MESSAGE := 4096
 const MAX_PEERS := 40
 const INBOX_RATE := 4.0        # inbox messages handled per second (each invite costs an RSA decrypt)
 const JOIN_TIMEOUT_MS := 15000 # a custom-room join attempt gives up after this
+const REJOIN_TIMEOUT_MS := 60000   # back from a room's match: its host is waited for this long (room_resume)
 const MAX_QUEUED := 32         # room events kept for the arena while it loads (queue)
 const ROOM_RULES := {"rounds": 5, "ammo": false, "walls": false, "frags": false}
 const CARD_REFRESH_S := 1800.0             # this phone's card is published again (last seen) every 30 min
@@ -188,6 +189,9 @@ var room_public := false       # it is listed for every player online (its card:
 var _rooms_wants := {}         # who wants the public room cards (the CUSTOM ROOM pages, SELECT MODE): start_rooms
 var _rooms_sub_ms := -100000   # when the room cards were last asked for (what comes right after is the relay's kept copy)
 var _room_card_ts := 0         # this phone's last room card's time: each new card is at least a second later
+var room_again := {}           # the room this phone played a match from, to come back to: room_keep / room_resume
+var _host_reopens := false     # the joined room's host opens it again after its match (its roster's "ra")
+var _left_room := {}           # the room this phone was just put out of: {"j": its join, "ok", "ms"} (room_keep)
 var room_rules := {}
 var _gchat_ms := 0             # when this phone last sent a TEAM / ROOM chat line
 var joined_rules := {}         # the rules of the room this phone joined (its host's roster: RoomRules.text)
@@ -794,7 +798,8 @@ func _tick_room(delta: float, now := Time.get_ticks_msec()) -> void:
 			_join.ask_t = 2.0 if join_state == "asking" else 5.0
 			_publish_json(ROOT + "/c/" + String(_join.code), {"t": "ask", "from": my_id, "name": String(Game.profile.name),
 				"bundle": String(Game.profile.bundle), "pk": _pk_pem, "mac": _room_tag(_join.key, "ask", my_id), "rv": RoomRules.TEXT_V})
-		if now - int(_join.t) > JOIN_TIMEOUT_MS and join_state in ["asking", "in"]:
+		var patience := REJOIN_TIMEOUT_MS if room_waiting_host() else JOIN_TIMEOUT_MS
+		if now - int(_join.t) > patience and join_state in ["asking", "in"]:
 			join_state = "none"
 			room_changed.emit()
 
@@ -2449,11 +2454,14 @@ func publish_room_card(fields: Dictionary) -> bool:
 ## players in their places (uneven teams allowed, empty places stay empty: never a bot).
 ## public: the room is listed for every player online (NetRooms: its card while the lobby is up).
 func open_room(pin: String, rules: Dictionary, code := "", size := 1, public := false) -> String:
+	return _open_room(pin, rules, "" if OS.has_feature("template") else code, size, public)     # (a chosen ID: checks only)
+
+
+func _open_room(pin: String, rules: Dictionary, code: String, size: int, public: bool) -> String:
 	close_room()
 	room_public = public
 	var r := _crypto.generate_random_bytes(4)
-	room_code = code if code.length() == 6 and code.is_valid_int() and not OS.has_feature("template") \
-		else "%06d" % (r.decode_u32(0) % 1000000)
+	room_code = code if code.length() == 6 and code.is_valid_int() else "%06d" % (r.decode_u32(0) % 1000000)
 	room_pin = pin
 	room_rules = rules_from(rules if not rules.is_empty() or size <= 1 else RoomRules.classic(size))   # ({}: today's)
 	room_guest = {}
@@ -2542,6 +2550,54 @@ func start_room_match() -> bool:
 	return ok
 
 
+## The match of the room this phone is in starts (the lobby, before it closes or leaves the room,
+## which cannot be joined while its match runs): the room is remembered, so `room_resume` brings
+## its players together again after the match. The host: its ID, password, rules, size and whether
+## it is listed. A player: the room's ID and the password's key, only when the host's roster said
+## it opens the room again ("ra": a host of an older version does not).
+func room_keep() -> void:
+	room_again = {}
+	if room_code != "" and in_room() and String(group.leader) == my_id:
+		room_again = {"host": true, "code": room_code, "pin": room_pin, "rules": room_rules.duplicate(true),
+			"size": int(group.get("size", 1)), "public": room_public}
+		return
+	var j: Dictionary = _join
+	var ok := _host_reopens and join_state == "in"
+	if j.is_empty() and not _left_room.is_empty() and Time.get_ticks_msec() - int(_left_room.ms) < 10000:
+		j = _left_room.j                 # (the host's "room closed" came before this phone's match start)
+		ok = bool(_left_room.ok)
+	if ok and not j.is_empty():
+		room_again = {"host": false, "code": String(j.code), "key": j.key}
+
+
+## Back in the lobby after a room's match (room_keep): the host opens the same room again (same ID,
+## password, rules, listed as before); a player asks to be let in again and waits for the host up
+## to REJOIN_TIMEOUT_MS (room_waiting_host). False when there is no room to come back to.
+func room_resume() -> bool:
+	var r := room_again
+	room_again = {}
+	if r.is_empty() or my_id == "" or in_session or session_multi or room_code != "" or join_state != "" or not group.is_empty():
+		return false
+	if bool(r.host):
+		_open_room(String(r.pin), r.rules, String(r.code), int(r.size), bool(r.public))
+		return true
+	_join = {"code": String(r.code), "key": r.key, "t": Time.get_ticks_msec(), "ask_t": 0.0, "again": true}
+	join_state = "asking"
+	room_notice = ""
+	room_changed.emit()
+	return true
+
+
+## Asking to be let back into the room this phone played a match from, while its host is not back yet.
+func room_waiting_host() -> bool:
+	return join_state == "asking" and bool(_join.get("again", false))
+
+
+## The ID of the room this phone asks to join or is in as a player ("" when none).
+func joining_code() -> String:
+	return String(_join.get("code", ""))
+
+
 ## Asks to join a custom room with its number and password; join_state tells how it goes.
 func join_room(code: String, pin: String) -> void:
 	_join = {"code": code, "key": _room_key(code, pin), "t": Time.get_ticks_msec(), "ask_t": 0.0}
@@ -2586,6 +2642,7 @@ func _room_enter(host: String, d: Dictionary) -> void:
 ## says nothing (the room closes then).
 func _room_gone(why: String) -> void:
 	var code := String(group.get("room", ""))
+	_left_room = {"j": _join.duplicate(), "ok": _host_reopens and join_state == "in", "ms": Time.get_ticks_msec()}
 	_group_close(false)
 	_join = {}
 	join_state = ""
@@ -4626,6 +4683,7 @@ func _roster_msg() -> Dictionary:
 		msg.cj = code_join
 	else:
 		msg.rr = RoomRules.text(room_rules)       # the room's rules for its players (older builds ignore it)
+		msg.ra = 1                                # this host opens the room again after its match (room_resume)
 	return msg
 
 
@@ -4642,6 +4700,7 @@ func _group_close(tell: bool) -> void:
 	_grp = {}
 	group = {}
 	joined_rules = {}
+	_host_reopens = false
 	search_found = 0
 	search_needed = 0
 
@@ -4789,6 +4848,7 @@ func _on_groster(d: Dictionary) -> void:
 			joined_rules = rr
 	if JSON.stringify(joined_rules) != rules_before:
 		room_changed.emit()
+	_host_reopens = in_room() and (d.get("ra") is float or d.get("ra") is int)
 	group.members = list
 	group.status = g_status
 	group.mode = mode

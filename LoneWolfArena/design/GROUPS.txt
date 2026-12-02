@@ -144,8 +144,8 @@ UI:   scripts/lobby.gd (member models on the podium, layout), scripts/lobby_team
 Both: run tools/qa/run_checks.sh quick while working and the full suite at the end
 (flock /tmp/lw_checks.lock); commit on your own branch; never push.
 
-6. CUSTOM ROOM WITH SLOTS (1.5.2, Cloud.open_room(pin, rules, code, size))
--------------------------------------------------------------------------
+6. CUSTOM ROOM WITH SLOTS (1.5.2, Cloud.open_room(pin, rules, code, size, public))
+---------------------------------------------------------------------------------
 A room is a group (its own ROOT/g/<gid> room and keys, the host its leader) whose players joined by
 code + password instead of an invite. size: SOLO 1 (2 places), DUO 2 (4), SQUAD 4 (8); team t's
 places are roster slots t * NetGroup.per_team(size) .. + NetGroup.places(size, true) - 1.
@@ -166,7 +166,19 @@ places are roster slots t * NetGroup.per_team(size) .. + NetGroup.places(size, t
 START is the host's only (Cloud.room_start): SOLO = the 1 vs 1 with the room's rules
 (start_room_match), DUO / SQUAD = _group_launch: the all-human match of the players in their places
 (uneven allowed, empty places stay empty, no bots). The room closes when its match starts. A player
-out of the room (gkick, gend, the host silent) gets Cloud.room_notice, shown once by the lobby.
+out of the room (gkick, gend, the host silent) gets Cloud.room_notice, shown once by the lobby
+(with a room page open, the list of rooms follows it).
+PUBLIC rooms (round 9; a new room is PUBLIC unless its host picks PRIVATE: Cloud.room_public): the
+host's signed ROOM CARD, a retained message on ROOT/rm/<host id>, says the room's name, host, ID,
+size, n / max, two rules tags and whether it has a password (never the password); every 20 s and
+at once on a change, cleared (an empty retained message) when the room closes, its match starts,
+the lobby is left or the app goes to the background. The list is live on the phones that have a
+CUSTOM ROOM page or SELECT MODE open (ROOT/rm/+ only then; design/INTERFACES.txt, NetRooms). The
+card's format is 1.10's ("v": 1): both versions list each other's rooms; joining is the "ask"
+above either way (a listed room without a password is asked with the empty password's key), so a
+row that is stale for a moment only ends in ROOM IS FULL or NO ROOM FOUND.
+INVITE inside a room sends the room's ID (and the host's password) to a friend as a friends chat
+message (NetChat: RSA to that friend's key), nothing new on the wire.
 
 7. GROUP CODE AND THE DUEL IN A GROUP (1.6, the lobby builder)
 -------------------------------------------------------------
