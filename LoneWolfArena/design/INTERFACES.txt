@@ -1302,3 +1302,14 @@ Group room (ROOT/g/<gid>): the leader signs every message ("sg"), members check 
   code answer gave them: design/GROUPS.txt section 2. Cloud.group_msg_text(gid, from, n, d),
   group_invite_text(from, to, sec, signs), group_invite_signs(d); _grp.sign (leader), _grp.lpk (member, "" = a
   leader that does not sign).
+QUICK MATCH and the two-phone team search ("seek" on ROOT/mm/seek, ROOT/mm/t<size>): {"t", "id", "pk", "saw":
+  [id + the word that seeker said], "c": own word (changes every MM_NONCE_S), "ts": unix ms, "sig"}, signed over
+  Cloud.seek_text(id, team (0 the 1 vs 1), saw, c, ts). Cloud._on_seek takes only a signed one newer than that
+  seeker's last (one check a second per heard seeker, new ones share a budget; up to 2048 bytes) and
+  seeker_seen(id, saw) names this phone in `saw` only when the seek carried this search's fresh word: a made-up or
+  recorded seeker is never challenged. A quick challenge (Cloud.invite(id, {"quick": true}), team_invite(.., quick))
+  waits Cloud.QUICK_TIMEOUT_MS (5 s; any other INVITE_TIMEOUT_MS) in Cloud._tick_invites; Cloud.invite_unanswered
+  tells a timeout from a decline, and NetMatch.skip_ms(id, unanswered) skips a seeker SNUB_MS (15 s) after a no,
+  SILENT_MS (60 s) the first time it did not answer, SILENT_AGAIN_MS (5 min) each further time (NetTeamMatch:
+  SILENT_MS). Builds up to 1.10.2 sign no "seek" and drop one over 1024 bytes: they and this build do not
+  see each other's searches (each keeps searching).

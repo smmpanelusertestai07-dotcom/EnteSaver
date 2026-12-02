@@ -340,6 +340,15 @@ var seek_team := 0
 ## (which takes it at once), friend or not (play_again_wanted, _on_team_invite).
 var play_again := {}
 const QUICK_SEEN_MAX := 64     # seekers remembered by a search (a flood of made-up ids cannot grow it)
+## A QUICK MATCH challenge is answered by the other phone itself (it is searching too): one not
+## answered this long has failed (a friend's challenge waits INVITE_TIMEOUT_MS for a person).
+const QUICK_TIMEOUT_MS := 5000
+var invite_unanswered := false # the last challenge that failed got no answer at all (false: it was declined)
+var _seek_c := ""              # this search's word (as "gseek"'s "c": MM_NONCE_S), the one before, when it changed
+var _seek_c0 := ""
+var _seek_c_ms := 0
+var _seek_ts := 0              # the time of this phone's last "seek" (unix ms, each one later)
+var _seek_heard := {}          # id -> {"ts": its last "seek"'s time, "c": its word}
 
 ## GROUPS (design/GROUPS.txt): up to GROUP_MAX players in the lobby, one of them the LEADER, in the
 ## group's own end-to-end encrypted room ROOT/g/<gid> (the match room's packets with the group's
@@ -611,6 +620,24 @@ func load_stall(since: int) -> bool:
 	return since - _listen_ms <= LOAD_STALL_MS
 
 
+## Invites that waited too long: a group invite and a challenge here INVITE_TIMEOUT_MS, a
+## challenge sent as long, or QUICK_TIMEOUT_MS when it is a QUICK MATCH one (the other phone
+## answers those by itself); invite_unanswered tells that one from a decline.
+func _tick_invites(now: int) -> void:
+	if not _ginv.is_empty() and now - int(_ginv.t) > INVITE_TIMEOUT_MS:
+		_ginv = {}
+		group_changed.emit()
+	if not _outgoing.is_empty() and not in_session \
+			and now - int(_outgoing.t) > (QUICK_TIMEOUT_MS if bool(_outgoing.get("quick", false)) else INVITE_TIMEOUT_MS):
+		var who := String(_outgoing.name)
+		cancel_invite()
+		invite_unanswered = true
+		invite_answered.emit(false, who)
+	if not _incoming.is_empty() and now - int(_incoming.t) > INVITE_TIMEOUT_MS:
+		_incoming = {}
+		invite_cancelled.emit()
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		_paused_unix = Time.get_unix_time_from_system()
@@ -744,16 +771,7 @@ func _process(delta: float) -> void:
 		_set_away(opp, now - (_last_live if _away_ids.has(opp) else _last_heard) > AWAY_AFTER_MS)
 	if in_session and now - _last_heard > wait_ms:
 		end_session("left")
-	if not _ginv.is_empty() and now - int(_ginv.t) > INVITE_TIMEOUT_MS:
-		_ginv = {}
-		group_changed.emit()
-	if not _outgoing.is_empty() and not in_session and now - int(_outgoing.t) > INVITE_TIMEOUT_MS:
-		var who := String(_outgoing.name)
-		cancel_invite()
-		invite_answered.emit(false, who)
-	if not _incoming.is_empty() and now - int(_incoming.t) > INVITE_TIMEOUT_MS:
-		_incoming = {}
-		invite_cancelled.emit()
+	_tick_invites(now)
 
 
 ## Every frame while connected (now: the tick clock): the room handshake (and how long a challenge
@@ -1272,6 +1290,7 @@ func _on_inbox(d: Dictionary) -> void:
 			if String(_outgoing.get("id", "")) == from and _tagged(d, _outgoing, "dec", from):
 				var who_out := String(_outgoing.name)
 				cancel_invite(false)
+				invite_unanswered = false
 				invite_answered.emit(false, who_out)
 			elif not _grp.is_empty() and (_grp.invited as Dictionary).has(from) \
 					and _tagged(d, {"mac": _grp.mac, "room": _grp.gid}, "dec", from):
@@ -1333,7 +1352,7 @@ func team_invite(peer_id: String, size: int, coop: bool, quick := false) -> bool
 		return false
 	var info: Dictionary = peers[peer_id]
 	_outgoing = {"id": peer_id, "name": info.name, "bundle": info.bundle, "room": sec.slice(0, 16).hex_encode(),
-		"aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "t": Time.get_ticks_msec()}
+		"aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "t": Time.get_ticks_msec(), "quick": quick}
 	is_host = true
 	session_rules = {}
 	session_team = {"size": size, "coop": coop}
@@ -1429,6 +1448,8 @@ func team_seek_start(size: int) -> void:
 	seek_team = size
 	seeking = true
 	quick_seen.clear()
+	_seek_heard.clear()
+	_seek_c = ""
 	if _connected:
 		_subscribe(_seek_topic())
 
@@ -1450,6 +1471,8 @@ func seek_start() -> void:
 		team_seek_stop()               # (a team search running: its topic is left first)
 	seeking = true
 	quick_seen.clear()
+	_seek_heard.clear()
+	_seek_c = ""
 	if _connected:
 		_subscribe(SEEK_TOPIC)
 
@@ -1460,38 +1483,78 @@ func seek_stop() -> void:
 	seeking = false
 	seek_team = 0
 	quick_seen.clear()
+	_seek_heard.clear()
 
 
-## One short-lived "seek" (not retained): this phone's id and the seekers it saw lately (`saw`),
-## so two seekers know they see each other. False while offline.
+## One short-lived "seek" (not retained): this phone's id and key, the seekers it saw lately
+## (`saw`: each id followed by the word that seeker said) and its own word "c", SIGNED ("sig" over
+## seek_text, "ts" its time in unix ms, each one later), so two seekers know they see each other
+## NOW: nobody searches under an id whose key they do not hold, and a recorded "seek" names this
+## phone with an old word. False while offline.
 func send_seek(saw: Array) -> bool:
-	if not _connected or my_id == "":
+	if not _connected or my_id == "" or _key == null:
 		return false
-	_publish_json(_seek_topic(), {"t": "seek", "id": my_id, "saw": saw.slice(0, 8)})
+	var now := Time.get_ticks_msec()
+	if _seek_c == "" or now - _seek_c_ms > int(MM_NONCE_S * 1000.0):
+		_seek_c0 = _seek_c
+		_seek_c = _crypto.generate_random_bytes(4).hex_encode()
+		_seek_c_ms = now
+	var named := []
+	for id: Variant in saw.slice(0, 8):
+		named.append(String(id) + String((_seek_heard.get(String(id), {}) as Dictionary).get("c", "")))
+	_seek_ts = maxi(unix_ms(), _seek_ts + 1)
+	_publish_json(_seek_topic(), {"t": "seek", "id": my_id, "pk": _pk_pem, "saw": named, "c": _seek_c, "ts": _seek_ts,
+		"sig": _sign(seek_text(my_id, seek_team, named, _seek_c, _seek_ts))})
 	return true
 
 
+## What a "seek" signs: who searches what (0 the 1 vs 1, else the team size), who it saw (with
+## their words), its own word and its time.
+static func seek_text(id: String, team: int, saw: Variant, c: String, ts: int) -> String:
+	return "seek|%s|%d|%s|%s|%d" % [id, team, JSON.stringify(saw), c, ts]
+
+
+## A searching player's "seek" off the relay (anyone can publish one): the cheap tests first, then
+## its signature (one check a second for a seeker already heard, a shared budget for new ones).
+## seeker_seen's `saw` names this phone only when the seek carries this search's fresh word.
 func _on_seek(payload: PackedByteArray) -> void:
-	if not seeking or payload.size() > 1024:
+	if not seeking or payload.size() > 2048:
 		return
 	var d: Variant = JSON.parse_string(payload.get_string_from_utf8())
-	if not d is Dictionary or String((d as Dictionary).get("t", "")) != "seek" or typeof(d.get("id")) != TYPE_STRING:
+	if not d is Dictionary or String((d as Dictionary).get("t", "")) != "seek":
 		return
-	var id := String(d.id).left(32)
-	if id == my_id or id == "" or Game.is_blocked(id):
-		return                       # never this phone itself, never a blocked player
+	for k in ["id", "pk", "sig", "c"]:
+		if typeof(d.get(k)) != TYPE_STRING:
+			return                       # (a build up to 1.10.2 signs none: not matched with this one)
+	if not (d.get("ts") is float or d.get("ts") is int) or not d.get("saw") is Array:
+		return
+	var id := String(d.id)
+	var pk := String(d.pk)
+	var ts := int(d.ts)
+	if id == my_id or not Game.is_player_id(id) or Game.is_blocked(id) or pk.length() > 1200 or String(d.sig).length() > 700 \
+			or String(d.c).length() > 16 or (d.saw as Array).size() > 16 or id != pk.sha256_text().left(32) \
+			or ts <= int((_seek_heard.get(id, {}) as Dictionary).get("ts", 0)):
+		return                       # never this phone itself, never a blocked player, never a seek played again
+	if not (_bucket("sk" + id, 1.0, 3.0) if quick_seen.has(id) else _bucket("seek", 10.0, 12.0)):
+		return
+	if not verify_signed(pk, seek_text(id, seek_team, d.saw, String(d.c), ts), String(d.sig)):
+		return
 	var saw: Array = []
-	if d.get("saw") is Array:
-		for s: Variant in d.saw:
-			if typeof(s) == TYPE_STRING:
-				saw.append(String(s).left(32))
+	for s: Variant in d.saw:
+		if typeof(s) == TYPE_STRING:
+			var named := String(s).left(32)
+			var word := String(s).substr(32, 16)
+			if named != my_id or (word != "" and (word == _seek_c or word == _seek_c0)):
+				saw.append(named)
 	if not quick_seen.has(id) and quick_seen.size() >= QUICK_SEEN_MAX:
 		var oldest := ""
 		for k: String in quick_seen:
 			if oldest == "" or int(quick_seen[k]) < int(quick_seen[oldest]):
 				oldest = k
 		quick_seen.erase(oldest)       # (the one heard longest ago makes room)
+		_seek_heard.erase(oldest)
 	quick_seen[id] = Time.get_ticks_msec()
+	_seek_heard[id] = {"ts": ts, "c": String(d.c)}
 	seeker_seen.emit(id, saw)
 
 
@@ -1523,7 +1586,7 @@ func invite(peer_id: String, extra := {}) -> bool:
 		return false
 	var info: Dictionary = peers[peer_id]
 	_outgoing = {"id": peer_id, "name": info.name, "bundle": info.bundle, "room": sec.slice(0, 16).hex_encode(),
-		"aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "t": Time.get_ticks_msec()}
+		"aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "t": Time.get_ticks_msec(), "quick": bool(extra.get("quick", false))}
 	is_host = true
 	session_rules = {}
 	session_team = {}

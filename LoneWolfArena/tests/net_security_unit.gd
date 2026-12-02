@@ -4,7 +4,8 @@ extends RefCounted
 ## code what a hostile phone could publish on the public relay, with no relay at all:
 ## the lobby announce (signed, a time window, checked a few a frame, friends and known players
 ## first), the DUO / SQUAD search ("gseek" signed, a fresh word against recorded ones, a silent
-## host skipped), the group's room (the leader's messages signed: no member speaks as the leader).
+## host skipped), the group's room (the leader's messages signed: no member speaks as the leader),
+## QUICK MATCH ("seek" signed, a quick challenge's short wait, a silent seeker skipped ever longer).
 
 var t: Node
 
@@ -49,6 +50,7 @@ static func run(runner: Node) -> void:
 	me._lobby_announce()
 	me._group_search()
 	me._group_leader()
+	me._quick_match()
 	Game.profile = saved_profile
 	Game.settings = saved_settings
 	Game.autotest = saved_at
@@ -398,3 +400,64 @@ func _group_leader() -> void:
 		Game.profile.friends.erase(id)
 	for c: RecordingCloud in [lead, mate, bad]:
 		c.free()
+
+
+## A 1 vs 1 "seek" of the phone `p` as it would publish it.
+func _seek(p: Cloud, saw: Array, word: String, ts: int) -> PackedByteArray:
+	return JSON.stringify({"t": "seek", "id": p.my_id, "pk": p._pk_pem, "saw": saw, "c": word, "ts": ts,
+		"sig": p._sign(Cloud.seek_text(p.my_id, 0, saw, word, ts))}).to_utf8_buffer()
+
+
+## S-15: QUICK MATCH. A made-up "seek" (any id above this phone's, naming it in "saw") made this
+## phone send a quick challenge and wait 25 s for an answer that never came, over and over.
+func _quick_match() -> void:
+	var a := _phone(0)
+	var b := _phone(1)
+	var me: RecordingCloud = a if a.my_id < b.my_id else b       # (the lower id challenges)
+	var other: RecordingCloud = b if me == a else a
+	var seen := []
+	me.seeker_seen.connect(func(id: String, saw: Array) -> void: seen.append([id, saw.has(me.my_id)]))
+	me.seek_start()
+	me.send_seek([])
+	var mine: Dictionary = me.take(Cloud.SEEK_TOPIC)[-1]
+	_check(mine.has("sig") and Cloud.verify_signed(me._pk_pem, Cloud.seek_text(me.my_id, 0, mine.saw, String(mine.c), int(mine.ts)), String(mine.sig)),
+		"a searching phone's \"seek\" is signed by its key")
+	# 1. Made-up seekers that name this phone.
+	var ghost := "f".repeat(32)
+	me._on_seek(JSON.stringify({"t": "seek", "id": ghost, "saw": [me.my_id]}).to_utf8_buffer())
+	me._on_seek(JSON.stringify({"t": "seek", "id": ghost, "pk": "x", "saw": [me.my_id + String(mine.c)], "c": "aaaa", "ts": Cloud.unix_ms(),
+		"sig": "A".repeat(344)}).to_utf8_buffer())
+	_check(seen.is_empty() and me.quick_seen.is_empty(), "a made-up seeker is not heard: nobody is challenged for it")
+	# 2. A real seeker: it sees this phone NOW only with this search's word.
+	var ts := Cloud.unix_ms()
+	me._on_seek(_seek(other, [me.my_id + "00000000"], "0a0a0a0a", ts))
+	_check(seen == [[other.my_id, false]], "a recorded \"seek\" (the word of another search) does not say it sees this phone now")
+	me._on_seek(_seek(other, [me.my_id + String(mine.c)], "0a0a0a0a", ts + 1))
+	_check(seen.size() == 2 and seen[1] == [other.my_id, true], "a signed \"seek\" with this search's word does")
+	me._on_seek(_seek(other, [me.my_id + String(mine.c)], "0a0a0a0a", ts + 1))
+	_check(seen.size() == 2, "the same \"seek\" played again is not heard twice")
+	me.send_seek([other.my_id])
+	var named: Dictionary = me.take(Cloud.SEEK_TOPIC)[-1]
+	_check(named.saw == [other.my_id + "0a0a0a0a"], "this phone's \"seek\" names the seekers it heard with their words")
+	# 3. A quick challenge waits QUICK_TIMEOUT_MS, a friend's INVITE_TIMEOUT_MS; the search tells
+	# no answer from a decline.
+	_hear(me, other.hello_msg())
+	var answers := []
+	me.invite_answered.connect(func(ok: bool, _who: String) -> void: answers.append([ok, me.invite_unanswered]))
+	_check(me.invite(other.my_id, {"quick": true}), "the seeker, listed from its signed announce, is challenged")
+	me._tick_invites(Time.get_ticks_msec() + Cloud.QUICK_TIMEOUT_MS - 500)
+	_check(answers.is_empty(), "a quick challenge waits for its answer")
+	me._tick_invites(Time.get_ticks_msec() + Cloud.QUICK_TIMEOUT_MS + 500)
+	_check(answers == [[false, true]] and me.waiting_for() == "", "five seconds without an answer: the quick challenge is over (unanswered)")
+	me.invite(other.my_id)
+	me._tick_invites(Time.get_ticks_msec() + Cloud.QUICK_TIMEOUT_MS + 500)
+	_check(answers.size() == 1 and me.waiting_for() != "", "a friend's challenge still waits for the person")
+	me.cancel_invite(false)
+	var nm := NetMatch.new()
+	_check(nm.skip_ms(other.my_id, false) == NetMatch.SNUB_MS and nm.skip_ms(other.my_id, true) == NetMatch.SILENT_MS
+		and nm.skip_ms(other.my_id, true) == NetMatch.SILENT_AGAIN_MS,
+		"a seeker that said no is skipped 15 s; one that did not answer 60 s, then 5 min each time")
+	nm.free()
+	me.seek_stop()
+	a.free()
+	b.free()
