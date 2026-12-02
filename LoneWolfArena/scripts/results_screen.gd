@@ -31,6 +31,9 @@ extends Control
 ## a co-op TEAM INVITE match, REMATCH (node Rematch) after one against the other player, in PLAY
 ## AGAIN's place; none after a forfeit or once a player left (LOBBY only). ADD FRIEND for the other
 ## player of an online match against them, on the head of the opponent's table on page 2.
+## A match a CUSTOM ROOM started (room_match): BACK TO ROOM (node BackToRoom) in LOBBY's place and no
+## REMATCH or PLAY AGAIN (TOGETHER): its host starts the next one from the room, which the lobby opens
+## again for everyone (Cloud.room_resume).
 
 ## The 1 vs 1 table's columns (value labels: value_name(column)).
 const COLUMNS := ["K/D/A", "DAMAGE", "HEADSHOTS", "ACCURACY", "TIME", "HP LEFT"]
@@ -86,6 +89,7 @@ const INVITE_DELAY_MS := 700      # the fresh challenge goes out this long after
 const AWAIT_MS := 12000           # how long a phone waits for the other's fresh challenge
 const GUEST_GRACE_MS := 2500      # with the session gone the old guest first waits this long for the host's
 var _online := false
+var _room_match := false           # a match a custom room started: BACK TO ROOM, no REMATCH (room_match)
 var _enemy_id := ""
 var _peer_id := ""                # the other phone's player (the 1 vs 1 opponent, the teammate or the other team's player)
 var _peer_name := ""
@@ -129,6 +133,11 @@ func setup(result: Dictionary) -> void:
 			_peer_id = String(other.id)
 			_peer_name = String(other.name)
 			_again_team = {"size": int(Game.team_match.size), "coop": bool(Game.team_match.coop)}
+	_room_match = room_match()
+	if _room_match:
+		# (a room's match: its host starts the next one from the room, so no REMATCH / PLAY AGAIN TOGETHER)
+		_online = false
+		_team_again = false
 	_hide_match_hud()
 	_enemy = {} if _team else _enemy_row()
 	_build()
@@ -930,8 +939,8 @@ func _build_footer() -> void:
 	# ADD FRIEND on the opponent's table (page 2).
 	if _online:
 		_build_online()
-	elif _team and _team_online:
-		_build_team_online()
+	elif (_team and _team_online) or _room_match:
+		_build_team_online()           # (ADD FRIEND for the other player while the two are not friends)
 	else:
 		var again := UI.hero_button("PLAY AGAIN", 30, Vector2(0, 46))
 		again.name = "PlayAgain"
@@ -939,10 +948,10 @@ func _build_footer() -> void:
 		_again = again
 		again.pressed.connect(_play_again)
 		add_child(again)
-	var lobby := UI.button("LOBBY", 26, "light", Vector2(0, 46))
-	lobby.name = "Lobby"
+	var lobby := UI.button("BACK TO ROOM" if _room_match else "LOBBY", 22 if _room_match else 26, "light", Vector2(0, 46))
+	lobby.name = "BackToRoom" if _room_match else "Lobby"
 	_place(lobby, 0.836, 0.992)
-	lobby.pressed.connect(Game.goto_lobby)
+	lobby.pressed.connect(Game.goto_lobby)         # (a room's match: the lobby opens the same room again, Cloud.room_resume)
 	add_child(lobby)
 	_lobby = lobby
 	var go := UI.button("CONTINUE", 26, "light", Vector2(0, 46))
@@ -953,6 +962,13 @@ func _build_footer() -> void:
 	_continue = go
 	show_page(1)
 	_page2.modulate.a = 1.0
+
+
+## Whether this match was started from a custom room (Cloud.room_keep remembered the room: the
+## lobby opens it again, its host with the same ID, its players let back in): the results then offer
+## BACK TO ROOM in LOBBY's place and no REMATCH or PLAY AGAIN (the host starts again from the room).
+static func room_match() -> bool:
+	return Game.cloud != null and not Game.cloud.room_again.is_empty()
 
 
 func _place(c: Control, x0: float, x1: float) -> void:
