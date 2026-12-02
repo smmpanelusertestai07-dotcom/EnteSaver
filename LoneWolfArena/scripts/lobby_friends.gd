@@ -225,6 +225,8 @@ func open(kind := "online", back := false) -> void:
 	var cloud := Game.cloud_service()
 	if kind == "rooms" and (cloud.room_code != "" or cloud.join_state in ["asking", "in"]):
 		kind = "room"                    # in a room (or on the way into one): CUSTOM ROOM is that room
+	elif kind == "rooms" and cloud.join_state != "":
+		cloud.leave_join()               # (a join that ended: WRONG PASSWORD, FULL, NOT FOUND; the list starts clean)
 	_net_kind = kind
 	_scroll_back = int(_place.scroll) if back and String(_place.get("kind", "")) == kind else -1
 	_scroll_wait = 2

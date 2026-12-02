@@ -307,7 +307,7 @@ ROUND 8 - OUT OF THE MATCH (checklist)
       and yellow CREATE at the right. No room: the grey hatched block, one line and a big yellow
       CREATE ROOM. SELECT MODE's CUSTOM ROOM button: a small yellow "<n> OPEN" tag on its top right corner.
 - [ ] CREATE ROOM page (round 9): ROOM / GAME as the page's side tabs, the title top right, rows of a
-      170 px caps label and its control (400 px dark fields, small notched radio tags, grey "?" squares),
+      170 px caps label and its control (520 px dark fields, small notched radio tags, grey "?" squares),
       ROOM TYPE first with its one-line consequence in yellow, the selected map tile yellow-framed,
       yellow CREATE ROOM centred in the bottom bar.
 - [ ] Inside a room (round 9): the room's name left, "ID <code>" in yellow with a light COPY, the host's

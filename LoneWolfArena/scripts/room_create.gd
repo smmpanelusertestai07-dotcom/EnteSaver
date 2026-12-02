@@ -17,7 +17,7 @@ extends RefCounted
 
 const LABEL_W := 170.0
 const FIELD_W := 190.0
-const WIDE_W := 400.0              # the ROOM page's fields (name, password, mode, players)
+const WIDE_W := 520.0              # the ROOM page's fields (name, password, mode, players)
 const ROW_H := 48.0
 const PUBLIC_LINE := "LISTED FOR EVERY PLAYER ONLINE: THEY SEE THE ROOM'S NAME AND YOUR NAME"
 const PRIVATE_LINE := "NOT LISTED: ONLY PLAYERS WHO HAVE ITS ID AND PASSWORD JOIN"
