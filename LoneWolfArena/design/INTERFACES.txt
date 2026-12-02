@@ -1318,3 +1318,14 @@ Friend requests and answers ("frq" / "fra"): one signed message, Cloud.waiting_m
   ROOT/fa) and sends the same to the inbox of a listed player; Cloud._on_waiting checks both the same way. An
   unsigned inbox "frq" / "fra" (builds up to 1.10.2 send one beside their signed retained copy) is ignored: the
   signed copy on the relay is what this phone takes from them, at once when it is online.
+Pings in a DUO / SQUAD match ("pi" / "po" in the match room): the host answers each member out of that
+  member's own budget (Cloud._bucket("pi" + sender, 1 a second, 2 at once)): one member's pings never use up the
+  answers the others wait for. (The 1 vs 1 and the LAN keep the single Cloud._pong_budget: one other phone.)
+A GROUP CODE ask always ends in words: Cloud.answer_code_ask(from, yes) returns the answer that went out: a
+  "gin" (let in), a "gno" {"full"} (the group filled up), a "gno" {"no"} (DECLINE, no answer in
+  CODE_ASK_WAIT_MS, or an ACCEPT that cannot go through any more: this phone went into a match, a room or a
+  search), {} only when the ask had run out already (the joiner was told then). LobbySocial.accept_code_ask(id,
+  who) shows COULD NOT LET <NAME> IN with LobbySocial.code_refusal_text(answer). The joiner: Cloud.code_state
+  "said_no" (THE LEADER SAID NO), and "no_answer" (THE LEADER DID NOT ANSWER) when a leader that said "wait"
+  never answered within CODE_ASK_WAIT_MS + 3 s ("none", NO GROUP WITH THIS CODE, only when nobody answered at
+  all). A joiner on a build up to 1.9.x gives up after CODE_WAIT_MS by itself.

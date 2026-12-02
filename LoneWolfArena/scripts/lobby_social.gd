@@ -394,6 +394,8 @@ static func pad_text(state: String) -> String:
 			return "ASKED THE LEADER..."
 		"said_no":
 			return "THE LEADER SAID NO"
+		"no_answer":
+			return "THE LEADER DID NOT ANSWER"
 	return LobbyTeam.code_state_text(state)
 
 
@@ -415,7 +417,29 @@ func _on_code_asked(id: String, who: String) -> void:
 		return
 	var cloud := Game.cloud_service()
 	LobbyNet.ask_toast(lobby, "%s WANTS TO JOIN" % who, Cloud.CODE_ASK_WAIT_MS / 1000.0,
-		func() -> void: cloud.answer_code_ask(id, true), func() -> void: cloud.answer_code_ask(id, false))
+		func() -> void: accept_code_ask(id, who), func() -> void: cloud.answer_code_ask(id, false))
+
+
+## ACCEPT on that notice. When the join cannot go through any more (this phone went into a match,
+## a room or a search meanwhile, or the group filled up) the joiner was told no, and the leader
+## reads why nothing happened.
+func accept_code_ask(id: String, who: String) -> bool:
+	var answer := Game.cloud_service().answer_code_ask(id, true)
+	if String(answer.get("t", "")) == "gin":
+		return true
+	if lobby != null and is_instance_valid(lobby) and lobby.is_inside_tree():
+		LobbyNet.toast(lobby, "COULD NOT LET %s IN" % who, code_refusal_text(answer), func() -> void: pass)
+	return false
+
+
+## Why ACCEPT let nobody in, from Cloud.answer_code_ask's answer: the ask ran out ({}), the group
+## filled up meanwhile ("gno" {"full"}), or this phone cannot take players in now ("gno" {"no"}).
+static func code_refusal_text(answer: Dictionary) -> String:
+	if answer.is_empty():
+		return "THE REQUEST RAN OUT"
+	if answer.get("full") == true:
+		return "THE GROUP IS FULL"
+	return "YOU CANNOT TAKE PLAYERS IN RIGHT NOW"
 
 
 ## GROUP CODE: a keypad (CodePad) for a friend's Cloud.CODE_LEN-digit group code: light grey keys

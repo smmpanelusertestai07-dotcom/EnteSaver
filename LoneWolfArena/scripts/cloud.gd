@@ -4174,7 +4174,7 @@ const CODE_LEN := 10           # 2 bucket digits + 8 secret digits
 const CODE_STRETCH := 10000    # HMAC rounds that make a code's key
 var my_code := ""              # this phone's group code (CODE_LEN digits), made once per run
 var code_join := false         # the leader's switch JOIN BY CODE (off until turned on, every run)
-var code_state := ""           # this phone's own JOIN BY CODE: "", "asking", "in", "full", "none", "blocked", "failed"
+var code_state := ""           # this phone's own JOIN BY CODE: "", "asking", "waiting", "in", "full", "none", "said_no", "no_answer", "blocked", "failed"
 var _cjoin := {}               # {"code", "key", "t", "ask_t"}: the join by code under way
 var _code_topic := ""          # the bucket this phone listens on for asks with its code
 var _code_keys := {}           # code -> its stretched key (the own one, the one being joined)
@@ -4322,8 +4322,10 @@ func _tick_code(delta: float, now: int) -> void:
 			_cjoin.ask_t = CODE_ASK_S
 			_publish_json(code_topic(String(_cjoin.code)), _code_ask_msg())
 		if now - int(_cjoin.t) > (CODE_ASK_WAIT_MS + 3000 if code_state == "waiting" else CODE_WAIT_MS):
+			# (a leader that was asked and never answered is not "no group with this code")
+			var asked := code_state == "waiting"
 			_cjoin = {}
-			code_state = "none"
+			code_state = "no_answer" if asked else "none"
 			group_changed.emit()
 
 
@@ -4402,7 +4404,12 @@ func answer_code_ask(from: String, yes: bool) -> Dictionary:
 	var a: Dictionary = code_asks[from]
 	code_asks.erase(from)
 	if yes and not Game.is_blocked(from):
-		return _on_code_ask(a.d, true)
+		var let_in := _on_code_ask(a.d, true)
+		if not let_in.is_empty():
+			return let_in
+		# ACCEPT cannot go through any more (this phone went into a match, a room or a search
+		# meanwhile): the joiner hears "no" now instead of waiting out its time, and the caller
+		# gets the "gno" back (the lobby tells the leader).
 	if group_code() == "":
 		return {}
 	var no := {"t": "gno", "from": my_id, "no": true, "rt": _code_tag(_code_key(group_code()), "gno" + my_id)}
@@ -5314,10 +5321,11 @@ func _on_multi(d: Dictionary) -> void:
 		"pi":
 			# (the host answers every member, a member only the host; "to" names whose ping it
 			# answers, so a member does not take the host's answer to another member's ping)
+			# A budget of answers per sender (one a second, two at once): one member's pings, however
+			# many, never use up the answers the others wait for.
 			var i: Variant = d.get("i")
-			if (is_host or f == session_host_id) and in_session and (i is float or i is int) and _pong_budget >= 1.0 \
-					and _arena_listens():
-				_pong_budget -= 1.0
+			if (is_host or f == session_host_id) and in_session and (i is float or i is int) and _arena_listens() \
+					and _bucket("pi" + f, 1.0, 2.0):
 				_room_send({"k": "po", "i": int(i), "to": f})
 		"po":
 			var i: Variant = d.get("i")

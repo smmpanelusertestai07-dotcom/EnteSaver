@@ -139,9 +139,9 @@ func _multi_ping() -> void:
 	_check(mem.peer_rtt == -1 and mem._peer_pings.has(5), "a member does not take the host's answer to another member")
 	mem._on_room(host._room_packet({"k": "po", "i": 5}))
 	_check(mem.peer_rtt >= 60 and mem.peer_rtt < 100, "a member takes the host's answer (%d ms)" % mem.peer_rtt)
-	mem._pong_budget = 2.0
+	# (an all-human match keeps a budget of answers per sender, not the 1 vs 1's single one)
 	mem._on_room(host._room_packet({"k": "pi", "i": 9}))
-	_check(is_equal_approx(mem._pong_budget, 1.0), "a member answers the host's ping")
+	_check(mem._buckets.has("pi" + host.my_id) and float(mem._buckets["pi" + host.my_id][0]) < 1.5, "a member answers the host's ping")
 	host.free()
 	mem.free()
 

@@ -6,7 +6,8 @@ extends RefCounted
 ## first), the DUO / SQUAD search ("gseek" signed, a fresh word against recorded ones, a silent
 ## host skipped), the group's room (the leader's messages signed: no member speaks as the leader),
 ## QUICK MATCH ("seek" signed, a quick challenge's short wait, a silent seeker skipped ever longer),
-## friend requests and answers in the inbox (signed, as the ones that wait on the relay).
+## friend requests and answers in the inbox (signed, as the ones that wait on the relay), a
+## team match's ping answers (a budget per sender) and a GROUP CODE ask (always an answer).
 
 var t: Node
 
@@ -53,6 +54,8 @@ static func run(runner: Node) -> void:
 	me._group_leader()
 	me._quick_match()
 	me._friend_inbox()
+	me._pong_per_sender()
+	me._code_ask_answer()
 	Game.profile = saved_profile
 	Game.settings = saved_settings
 	Game.autotest = saved_at
@@ -514,3 +517,83 @@ func _friend_inbox() -> void:
 	Game.profile.friend_in = {}
 	me.free()
 	star.free()
+
+
+## The code audit's finding 12: one shared budget answered every member's ping in a DUO / SQUAD
+## match (1 a second, 3 at once): one member's pings used up the answers of all the others.
+func _pong_per_sender() -> void:
+	var host := RecordingCloud.new()
+	host.my_id = "a".repeat(32)
+	var noisy := "b".repeat(32)
+	var quiet := "c".repeat(32)
+	host._aes = Crypto.new().generate_random_bytes(32)
+	host._mac = Crypto.new().generate_random_bytes(32)
+	host._room = "ab".repeat(16)
+	host._connected = true
+	host.in_session = true
+	host.session_multi = true
+	host.is_host = true
+	host.session_host_id = host.my_id
+	host._multi = {"ids": {host.my_id: 0, noisy: 1, quiet: 2}, "seq": {}, "heard": {}, "live": {}, "ka": {}, "joined": {},
+		"left": {}, "state_t": {}, "t0": 0}
+	host.event_from.connect(func(_k: String, _d: Array, _f: String) -> void: pass)
+	var topic := Cloud.ROOT + "/r/" + host._room
+	for i in 20:
+		host._on_room(host._seal({"k": "pi", "i": i}, noisy, i + 1, host._aes, host._mac))
+	var to_noisy := host.take_raw(topic).size()
+	host._on_room(host._seal({"k": "pi", "i": 7}, quiet, 1, host._aes, host._mac))
+	var to_quiet: Array = host.take_raw(topic)
+	_check(to_noisy == 2, "a member that floods pings gets two answers at once, then one a second (%d)" % to_noisy)
+	_check(to_quiet.size() == 1 and String(host._unseal(to_quiet[0], host._aes, host._mac).get("to", "")) == quiet,
+		"and the other member's ping is still answered")
+	host.in_session = false
+	host.session_multi = false
+	host.free()
+
+
+## The code audit's finding 17: a GROUP CODE ask could end in silence. The leader tapped ACCEPT
+## after its own state had changed (a search, a room, a match): nothing went out, the leader saw
+## nothing happen and the joiner waited out its time.
+func _code_ask_answer() -> void:
+	var lead := _phone(0)
+	var joiner := _phone(1)
+	Game.settings.challenges_from = Game.CHALLENGES_EVERYONE
+	lead._want_lobby = true
+	lead.set_code_join(false)
+	var refused := joiner.join_group_code(lead.group_code())
+	joiner._tick_code(0.1, Time.get_ticks_msec())
+	var asks := joiner.take(Cloud.code_topic(lead.group_code()))
+	_check(refused == "" and asks.size() == 1, "a join by code asks on the code's topic (%s)" % refused)
+	if asks.is_empty():
+		lead.free()
+		joiner.free()
+		return
+	lead._on_code_ask(asks[0])
+	_check(lead.code_asks.has(joiner.my_id), "with JOIN BY CODE off the leader is asked")
+	lead.take(Cloud.ROOT + "/u/" + joiner.my_id)
+	lead.seeking = true                      # (the leader started QUICK MATCH meanwhile)
+	var answer := lead.answer_code_ask(joiner.my_id, true)
+	var told := lead.take(Cloud.ROOT + "/u/" + joiner.my_id)
+	_check(String(answer.get("t", "")) == "gno" and told.size() == 1 and String(told[0].get("t", "")) == "gno",
+		"an ACCEPT that cannot go through any more tells the joiner no at once (%s)" % str(answer.get("t", "")))
+	_check(LobbySocial.code_refusal_text(answer) == "YOU CANNOT TAKE PLAYERS IN RIGHT NOW" and LobbySocial.code_refusal_text({}) == "THE REQUEST RAN OUT"
+		and LobbySocial.code_refusal_text({"t": "gno", "full": true}) == "THE GROUP IS FULL", "and the leader reads why nobody came in")
+	joiner._inbox_budget = 8.0
+	joiner.code_state = "waiting"
+	joiner._on_inbox(told[0])
+	_check(joiner.code_state == "said_no", "the joiner reads the answer instead of waiting")
+	lead.seeking = false
+	# A leader that was asked and then never answers: the joiner's wait ends with its own words.
+	refused = joiner.join_group_code(lead.group_code())
+	_check(refused == "" and not joiner._cjoin.is_empty(), "after a no the same code can be asked again (%s)" % refused)
+	if joiner._cjoin.is_empty():
+		lead.free()
+		joiner.free()
+		return
+	joiner.code_state = "waiting"
+	joiner._cjoin.t = Time.get_ticks_msec() - Cloud.CODE_ASK_WAIT_MS - 4000
+	joiner._tick_code(0.1, Time.get_ticks_msec())
+	_check(joiner.code_state == "no_answer" and LobbySocial.pad_text("no_answer") == "THE LEADER DID NOT ANSWER",
+		"a leader that never answers: the joiner's keypad says so (%s)" % joiner.code_state)
+	lead.free()
+	joiner.free()
