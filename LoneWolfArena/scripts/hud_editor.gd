@@ -68,6 +68,7 @@ func _build_panel() -> void:
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_panel.custom_minimum_size = Vector2(560, 0)
 	_panel.position = Vector2(-280, 66)
+	_panel.resized.connect(_sync_panel_rect)          # (HIDE / SHOW changes its height)
 	add_child(_panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
@@ -133,6 +134,14 @@ func _place_panel() -> void:
 	var hi := HudLayout.weapon_main(layout.weapons, vs).position.x - 8.0
 	var w := maxf(_panel.size.x, _panel.custom_minimum_size.x)
 	_panel.position = Vector2(clampf(vs.x * 0.5 - w * 0.5, lo, maxf(hi - w, lo)), 66.0)
+	_sync_panel_rect()
+
+
+## Tells the HUD where this panel is, so no widget's label is drawn under it.
+func _sync_panel_rect() -> void:
+	if hud != null and _panel != null:
+		hud.editor_panel = Rect2(_panel.position, _panel.size)
+		hud.queue_redraw()
 
 
 ## Small button with a chevron drawn on it (the UI fonts have no arrow glyphs).
@@ -155,6 +164,8 @@ func _select(id: String) -> void:
 		return
 	hud.selected_id = id
 	_sel_label.text = "SELECTED: %s" % String(HudLayout.LABELS.get(id, id))
+	if id == "repick":
+		_sel_label.text += " (TRAINING GROUND ONLY)"          # shown against the target dummy only
 	_sync_sliders()
 
 

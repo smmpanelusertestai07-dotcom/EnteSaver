@@ -765,10 +765,14 @@ func look_tour(at: Node) -> void:
 	await _until(at, func() -> bool: return float(hud._round_banner.t) <= 0.0, 10.0)
 	await at.wait(0.3)
 	await at.shot("look_16_dummy")
-	var rp := HudLayout.weapon_repick(hud.layout.weapons, vs)
-	_check(hud._widget_at(rp.get_center(), vs) == "weapons:repick", "a tap on CHANGE GUN is CHANGE GUN's", at)
-	_check(minf(rp.size.x, rp.size.y) >= UI.TOUCH_MIN - 0.5, "CHANGE GUN is a full touch target (%d x %d px)" % [roundi(rp.size.x), roundi(rp.size.y)], at)
-	await _tap(at, rp.get_center())
+	var rc := HudLayout.center(hud.layout.repick, vs)
+	var reach := HudLayout.touch_radius(hud.layout.repick, vs) * 1.15 * 2.0
+	var edge := UI.TOUCH_MIN * 0.5 - 1.0
+	_check(hud._widget_at(rc, vs) == "repick", "a tap on CHANGE GUN is CHANGE GUN's", at)
+	_check(reach >= UI.TOUCH_MIN and hud._widget_at(rc + Vector2(edge, 0), vs) == "repick" and hud._widget_at(rc - Vector2(edge, 0), vs) == "repick"
+		and hud._widget_at(rc + Vector2(0, edge), vs) == "repick" and hud._widget_at(rc - Vector2(0, edge), vs) == "repick",
+		"CHANGE GUN is a full touch target (%d px across)" % roundi(reach), at)
+	await _tap(at, rc)
 	await at.wait(0.5)
 	_check(hud.panels.pick_open, "CHANGE GUN opens the weapon pick in the fight", at)
 	await at.shot("look_17_dummy_pick")
@@ -797,6 +801,9 @@ func look_tour(at: Node) -> void:
 	Game.goto_hud_editor()
 	await at.wait(1.2)
 	await at.shot("look_20_editor")
+	var ed: Node = at.get_tree().current_scene
+	var el: Dictionary = ed.get("layout")
+	_check(String(ed.call("_widget_at", HudLayout.center(el.repick, vs), vs)) == "repick", "CHANGE GUN can be picked up in the HUD editor", at)
 
 
 # ---------------------------------------------------------------- DUO / SQUAD

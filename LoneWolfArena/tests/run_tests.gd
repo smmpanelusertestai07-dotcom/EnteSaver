@@ -519,8 +519,9 @@ func _test_hud_layout() -> void:
 
 
 ## Round 9's HUD look: the weapon panel as wide as the reference's and in the corner (a saved
-## layout with the panel at its earlier default place follows), CHANGE GUN an icon button with a
-## full touch square that never covers another control, the feed's verbs in sentence case.
+## layout with the panel at its earlier default place follows), CHANGE GUN an icon button of its
+## own with a full touch area (beside the panel in a layout saved before), the feed's verbs in
+## sentence case.
 func _test_hud_look() -> void:
 	var def := HudLayout.resolve({})
 	var pic := Vector2(1280, 720)
@@ -532,36 +533,42 @@ func _test_hud_look() -> void:
 		"a saved weapon panel at its earlier default place follows the new one, keeping its size")
 	var kept := HudLayout.resolve({"weapons": {"x": 0.7, "y": 0.3, "a": "r"}})
 	_check(is_equal_approx(kept.weapons.x, 0.7) and is_equal_approx(kept.weapons.y, 0.3), "a weapon panel the player moved stays where it was put")
+	# CHANGE GUN: a button of its own (the target dummy only), a small disc left of the small slots'
+	# row at the default layout, a full touch target; a layout saved before it was a widget has it
+	# beside that layout's panel, a layout that has its place keeps it. (No default touch areas
+	# overlap: _test_hud_touch_areas covers it with the others.)
+	var rw: Dictionary = def.repick
 	for vs: Vector2 in [Vector2(1280, 800), pic, Vector2(1560, 720), Vector2(1760, 720), Vector2(2400, 1080)]:
-		var rp := HudLayout.weapon_repick(def.weapons, vs).grow(4)        # (as HUD._widget_at tests it)
-		var meets := PackedStringArray()
-		for id: String in HudLayout.DEFAULTS:
-			var w: Dictionary = def[id]
-			match HudLayout.kind(id):
-				"button":
-					var c := HudLayout.center(w, vs)
-					if _areas_meet([rp], [Vector3(c.x, c.y, HudLayout.touch_radius(w, vs) * 1.15)]):
-						meets.append(id)
-				"panel":
-					var cells: Array = [HudLayout.weapon_main(w, vs)]
-					cells.append_array(HudLayout.weapon_slots(w, vs))
-					for r: Rect2 in cells:
-						if rp.intersects(r.grow(4)):
-							meets.append(id)
-				"square":
-					if rp.intersects(HudLayout.minimap_rect(w, vs)):
-						meets.append(id)
-		var u := HudLayout.unit(vs)
-		if rp.intersects(Rect2(Vector2(vs.x * 0.5 - 0.33 * u, 0.0), Vector2(0.66 * u, 0.09 * u))):
-			meets.append("score bar")
-		var side := minf(rp.size.x, rp.size.y) - 8.0
-		_check(meets.is_empty() and side >= UI.TOUCH_MIN - 0.01 and Rect2(Vector2.ZERO, vs).encloses(rp.grow(-4))
-			and HudLayout.repick_radius(def.weapons, vs) * 2.0 <= side,
-			"CHANGE GUN: a full touch square (%d px) clear of every other control on %s %s" % [roundi(side), vs, meets])
-	var left := HudLayout.resolve({"weapons": {"x": 0.09, "y": 0.5, "a": "l"}})
-	var lp := HudLayout.weapon_repick(left.weapons, pic)
-	_check(lp.position.x >= HudLayout.weapon_slots(left.weapons, pic)[2].end.x and Rect2(Vector2.ZERO, pic).encloses(lp),
-		"CHANGE GUN goes to the right of a weapon panel at the left edge")
+		var c := HudLayout.center(rw, vs)
+		var row := HudLayout.weapon_slots(def.weapons, vs)
+		var reach := HudLayout.touch_radius(rw, vs) * 1.15
+		_check(HudLayout.kind("repick") == "button" and "repick" in HudLayout.ORDER and "repick" in HUD.BUTTONS
+			and c.x + reach < row[0].position.x - 4.0 and absf(c.y - row[0].get_center().y) < 0.012 * vs.y
+			and row[0].position.x - c.x < 0.11 * HudLayout.unit(vs) and reach * 2.0 >= UI.TOUCH_MIN
+			and HudLayout.radius(rw, vs) * 2.0 < 0.07 * HudLayout.unit(vs) + 0.5,
+			"CHANGE GUN: a small button left of the small slots, a full touch target (%d px) on %s" % [roundi(reach * 2.0), vs])
+	var moved_panels := [{"x": 0.09, "y": 0.5, "a": "l"}, {"x": 0.5, "y": 0.6, "a": "c"}, {"x": 0.7, "y": 0.3, "a": "r"},
+		{"x": 0.9224, "y": 0.1535, "s": 0.2, "a": "r"}, {"x": 0.98, "y": 0.04, "s": 0.15, "a": "r"}, {"x": 0.3, "y": 0.96, "s": 0.2, "a": "l"}]
+	var beside := true
+	for mp: Dictionary in moved_panels:
+		var lay := HudLayout.resolve({"weapons": mp})
+		for vs: Vector2 in [pic, Vector2(1560, 720)]:
+			var c := HudLayout.center(lay.repick, vs)
+			var reach := HudLayout.touch_radius(lay.repick, vs) * 1.15
+			var row := HudLayout.weapon_slots(lay.weapons, vs)
+			var panel := HudLayout.weapon_main(lay.weapons, vs).merge(row[2]).grow(4)
+			var near := Vector2(clampf(c.x, panel.position.x, panel.end.x), clampf(c.y, panel.position.y, panel.end.y))
+			var on_row := c.y > row[0].position.y - 2.0 and c.y < row[0].end.y + 2.0
+			var left_end := String(mp.a) == "l" and float(mp.x) < 0.2
+			if near.distance_to(c) < reach or near.distance_to(c) > reach + 0.12 * HudLayout.unit(vs) or not on_row \
+					or (c.x > panel.end.x) != left_end or not Rect2(Vector2.ZERO, vs).has_point(c):
+				beside = false
+	_check(beside, "a layout saved before CHANGE GUN was a widget has it beside its weapon panel, on its small slots' row")
+	var own := HudLayout.resolve({"weapons": {"x": 0.09, "y": 0.5, "a": "l"}, "repick": {"x": 0.5, "y": 0.5, "s": 0.065, "o": 0.9, "a": "c"}})
+	_check(is_equal_approx(own.repick.x, 0.5) and is_equal_approx(own.repick.y, 0.5) and own.repick.a == "c"
+		and HudLayout.resolve(HudLayout.to_save(own)).repick.x == own.repick.x, "a CHANGE GUN the player placed stays where it was put")
+	_check(not HUD.button_enabled("repick") and String(HudLayout.LABELS.repick) == "CHANGE GUN",
+		"CHANGE GUN is no part of a match's HUD (the settings' HUD picture leaves it out); the editor names it")
 	_check(HUD.feed_verb("", false) == "Eliminated" and HUD.feed_verb("", true) == "Headshot" and HUD.feed_verb("KNOCKED", false) == "Knocked",
 		"the kill feed's verbs are drawn in sentence case")
 	_check(ResourceLoader.exists(HudDraw.ICON_DIR + "v_change_gun.png") and HudDraw.tex("v_change_gun") != null, "CHANGE GUN has its own glyph")

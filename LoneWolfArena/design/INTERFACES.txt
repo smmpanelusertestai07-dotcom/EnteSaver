@@ -144,10 +144,14 @@ listed here. If a part needs something new from the core, add it in its own file
   sidearm in hand, the gun while the fists are out); small slots "weapons:0..2" = `Weapons.CYCLE`
   (gun, sidearm, fists), a tap draws that one
 - the target dummy (`arena.practice`): CHANGE GUN, a small round ICON button without text (glyph
-  `v_change_gun`, `HudDraw.glyph_button`) left of the small slots, part of the weapon panel (it moves
-  and scales with it in the HUD editor; right of the slots where the panel sits at the left edge).
-  `HudLayout.weapon_repick` is its TOUCH square (never under `UI.TOUCH_MIN`), `repick_radius` its
-  disc; hit id "weapons:repick" calls `arena.repick()`, which opens the weapon pick during the fight
+  `v_change_gun`, `HudDraw.glyph_button`), the layout widget "repick" (HudLayout.DEFAULTS / ORDER,
+  HUD.BUTTONS): by default left of the weapon panel's small slots, movable and sizeable in the HUD
+  editor like every button (selected there: "CHANGE GUN (TRAINING GROUND ONLY)"). It shows only while
+  `HUD._can_repick()` (`_button_visible`); `HUD.button_enabled("repick")` is false, so the settings'
+  HUD picture leaves it out. A layout saved before it was a widget of its own has it beside that
+  layout's weapon panel (`HudLayout._beside_panel`, right of the panel at the left edge). Its touch
+  area is a round button's (`touch_radius` x 1.15: 60 px across at 720); hit id "repick" calls
+  `arena.repick()`, which opens the weapon pick during the fight
 - the HUD's button language lives in `HudDraw` (scripts/hud_draw.gd, see its palette comment):
   `button` (ACTION: a charcoal disc without a bright rim, a white filled glyph; `active` turns the
   glyph yellow), `item_arc` + `count_badge` (ITEM buttons: a thin arc and the count as digits inside
@@ -161,7 +165,8 @@ listed here. If a part needs something new from the core, add it in its own file
 - `reveal(f: Fighter, seconds)` (an enemy heard), `shot_heard(f)` (an enemy's shot out of sight: a
   fading minimap mark where it fired, `shots_heard`, HUD.SHOT_SHOW s; in sight the minimap draws it
   as an arrowhead, HudMinimap.enemy_marks), `feed_lines` (kill feed lines: 1 in the 1 vs 1, 3 in teams), `match_over: bool`, `tips_time: float`
-- `editor_mode`, `selected_id`, `layout` (used by the HUD editor)
+- `editor_mode`, `selected_id`, `layout` (used by the HUD editor), `editor_panel` (the editor's own
+  panel rect, set by HudEditor: widget labels are placed off it)
 - read by the screenshot tours: `panels` (HudPanels: weapon pick + scoreboard), `seen`
   ({Fighter: bool} line of sight, refreshed 10x per second)
 - helpers live in their own files: `hud_draw.gd` (HudDraw: icons, buttons, text, shapes shared

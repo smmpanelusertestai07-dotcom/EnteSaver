@@ -17,18 +17,20 @@ extends Control
 signal pause_pressed
 
 const BUTTONS := ["fire_r", "fire_l", "scope", "jump", "crouch", "prone", "sprint", "medkit", "wall", "grenade", "freelook",
-	"reload", "swap", "settings"]
+	"reload", "swap", "repick", "settings"]
 const GLYPHS := {
 	"fire_r": "v_fire", "fire_l": "v_fire", "scope": "v_scope", "jump": "stance_jump", "crouch": "stance_crouch",
 	"prone": "stance_prone", "sprint": "stance_sprint", "medkit": "v_medkit", "wall": "v_wall",
 	"grenade": "item_grenade", "settings": "v_settings", "freelook": "v_eye", "reload": "v_mag", "swap": "v_fist",
+	"repick": "v_change_gun",
 }
 const GLYPH_FALLBACK := {"prone": "v_prone", "sprint": "v_sprint", "jump": "v_chevron"}
 const GLYPH_SCALE := {
 	"fire_r": 0.54, "fire_l": 0.54, "scope": 0.58, "jump": 0.72, "crouch": 0.72, "prone": 0.84, "sprint": 0.72,
 	"medkit": 0.52, "wall": 0.54, "grenade": 0.62, "settings": 0.56, "freelook": 0.56, "reload": 0.4, "swap": 0.5,
+	"repick": 0.78,
 }
-const EXTRA_ICONS := ["v_fist", "v_mag", "v_headshot", "v_helmet", "v_vest", "v_zone", "badge_elim", "v_tick", "v_change_gun",
+const EXTRA_ICONS := ["v_fist", "v_mag", "v_headshot", "v_helmet", "v_vest", "v_zone", "badge_elim", "v_tick",
 	"weapon_ar", "weapon_smg", "weapon_sg", "weapon_sg_lever", "weapon_pistol", "weapon_sidearm", "weapon_sniper", "v_skull", "v_splat"]
 const SHORT_LABELS := {"settings": "MENU", "fire_l": "L FIRE"}
 const LEFT_FIRE_OFF := 2           # setting left_fire: 0 always, 1 while aiming, 2 off
@@ -64,6 +66,7 @@ var arena: Node
 var layout := {}
 var editor_mode := false
 var selected_id := ""
+var editor_panel := Rect2()        # the HUD editor's own panel (HudEditor keeps it up to date): widget labels keep off it
 var match_over := false
 var tips_time := 0.0
 var minimap: HudMinimap
@@ -630,14 +633,14 @@ func _widget_at(pos: Vector2, vs: Vector2) -> String:
 	for i in 3:
 		if slots[i].grow(4).has_point(pos):
 			return "weapons:%d" % i
-	if _can_repick() and HudLayout.weapon_repick(panel, vs).grow(4).has_point(pos):
-		return "weapons:repick"
 	return ""
 
 
 func _button_visible(id: String) -> bool:
 	if editor_mode:
 		return true
+	if id == "repick":
+		return _can_repick()            # CHANGE GUN: against the target dummy only
 	if not button_enabled(id):
 		return false
 	match id:
@@ -650,9 +653,12 @@ func _button_visible(id: String) -> bool:
 
 
 ## Whether the settings show a button at all (CONTROLS: the left fire button, RELOAD, SWITCH and free
-## look can be turned off; the editor still shows and places them, marked OFF).
+## look can be turned off; the editor still shows and places them, marked OFF). CHANGE GUN is no
+## part of a match's HUD (the target dummy only, _can_repick; the editor says so when it is selected).
 static func button_enabled(id: String) -> bool:
 	match id:
+		"repick":
+			return false
 		"fire_l":
 			return int(Game.settings.get("left_fire", 0)) != LEFT_FIRE_OFF
 		"reload":
@@ -712,7 +718,7 @@ func _press(id: String, index: int) -> void:
 		"weapons:0", "weapons:1", "weapons:2":
 			# The small slots in SWITCH's order: the gun, the sidearm, the fists.
 			player.select_weapon(Weapons.CYCLE[int(id.substr(8))])
-		"weapons:repick":
+		"repick":
 			release_all()
 			arena.call("repick")
 
@@ -1152,6 +1158,10 @@ func _draw_button(id: String, vs: Vector2) -> void:
 	if id == "settings":
 		HudDraw.glyph_button(self, c, r, _glyph(id), o, pressed)
 		return
+	if id == "repick":
+		# CHANGE GUN (the target dummy): a small utility button without text; opens the weapon pick again.
+		HudDraw.glyph_button(self, c, r, _glyph(id), o, pressed, float(GLYPH_SCALE[id]))
+		return
 	var glyph := _glyph(id)
 	if (id == "fire_r" or id == "fire_l") and not editor_mode:
 		if id == "fire_r":
@@ -1322,11 +1332,6 @@ func _draw_weapon_panel(vs: Vector2) -> void:
 			Color(1, 1, 1, (1.0 if sel else 0.62) * o))
 		HudDraw.text(self, str(left), Vector2(r.position.x + s * 0.09, r.end.y - s * 0.2), int(s * 0.25),
 			Color(1, 1, 1, (0.95 if sel else 0.75) * o) if left > 0 else Color(1.0, 0.36, 0.3, o), 0, 2, "number")
-	if _can_repick():
-		# The target dummy: CHANGE GUN, a small icon button (no text) left of the small slots, opens
-		# the weapon pick again. HudLayout.weapon_repick is its touch square (a full touch target).
-		HudDraw.glyph_button(self, HudLayout.weapon_repick(w, vs).get_center(), HudLayout.repick_radius(w, vs),
-			HudDraw.tex("v_change_gun"), o, _pressed.has("weapons:repick"), 0.78)
 
 
 ## The white bar across the bottom of the weapon panel's main slot.
@@ -2629,13 +2634,15 @@ func _draw_editor(vs: Vector2, u: float) -> void:
 		elif wid == "fire_r":
 			wr = wr.grow(HudLayout.radius(layout[wid], vs) * FIRE_HALO)
 		widgets.append(wr)
+	if editor_panel.has_area():
+		widgets.append(editor_panel)          # a label under the editor's panel could not be read
 	var lfs := int(0.022 * u)
 	for id: String in HudLayout.ORDER:
 		var w: Dictionary = layout[id]
 		var r := HudLayout.hit_rect(id, w, vs)
 		var sel := id == selected_id
 		var label := String(SHORT_LABELS.get(id, HudLayout.LABELS.get(id, id)))
-		if not button_enabled(id):
+		if id != "repick" and not button_enabled(id):
 			label += " (OFF)"              # turned off in SETTINGS > CONTROLS: placed, not shown in a match
 		# Labels keep clear of the selection ring (r + 5) and of the fire button's dotted halo.
 		var lr0 := r
