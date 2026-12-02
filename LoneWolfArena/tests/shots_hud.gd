@@ -676,6 +676,10 @@ func look_tour(at: Node) -> void:
 		await at.wait(0.1)
 	await at.shot("look_07_ads")
 	p.toggle_ads()
+	# A low magazine: the panel's bar shows what is left of it, in orange.
+	p.weapons[0].ammo = int(p.weapons[0].def.mag) / 4
+	await at.wait(0.3)
+	await at.shot("look_07b_low_ammo")
 	p.weapons[0].ammo = 2
 	await _tap(at, HudLayout.center(hud.layout.reload, vs))
 	await at.wait(0.5)
@@ -703,6 +707,12 @@ func look_tour(at: Node) -> void:
 	await at.shot("look_11_crouch_heal")
 	p.cancel_heal()
 	await _tap(at, HudLayout.center(hud.layout.crouch, vs))
+	await at.wait(0.4)
+	await _tap(at, HudLayout.center(hud.layout.prone, vs))
+	await at.wait(0.8)
+	await at.shot("look_11b_prone")
+	await _tap(at, HudLayout.center(hud.layout.prone, vs))
+	await at.wait(0.6)
 	p.hp = p.hp_max
 	p.set_loadout("sniper")
 	await at.wait(0.6)
@@ -738,10 +748,34 @@ func look_tour(at: Node) -> void:
 	net.add_line("NIGHTFOX21", "NICE SHOT!", false)
 	await at.wait(0.5)
 	await at.shot("look_14_online")
+	if net.voice != null:
+		net.voice.ptt_held = true            # TALK held: its glyph lit, the disc as dark as ever
+		await at.wait(0.2)
+		await at.shot("look_14b_talk_held")
+		net.voice.ptt_held = false
 	net.queue_free()
 	Game.session = null
 	Game.settings = saved_settings
 	await at.wait(0.2)
+	# QUIT MATCH's question as in a counted online match (the in-match question's look).
+	await _tap(at, HudLayout.center(hud.layout.settings, vs))
+	await at.wait(0.4)
+	var menu := (arena.get("pause_layer") as Node).find_child("PauseMenu", false, false)
+	arena.set("online", true)
+	arena.set("_counted", true)
+	var quit_b := menu.find_child("Quit", true, false) as Button if menu else null
+	if quit_b:
+		await _tap(at, quit_b.get_global_rect().get_center())
+		await at.wait(0.4)
+	_check(menu != null and menu.find_child("ConfirmOk", true, false) != null, "QUIT MATCH asks first", at)
+	await at.shot("look_14c_quit_question")
+	arena.set("online", false)
+	arena.set("_counted", false)
+	for n in (arena.get("pause_layer") as Node).get_children():
+		n.queue_free()
+	at.get_tree().paused = false
+	hud.reload_layout()
+	await at.wait(0.3)
 	# The kill: the feed line, the badge.
 	b.hp = 20.0
 	_touch(at, 6, fire_c, true)

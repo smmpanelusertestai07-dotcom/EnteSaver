@@ -43,13 +43,19 @@ const ROUND_BANNER_TIME := 1.9
 ## RoundRules.BREAK_RESULT_AT), small and without a pop, like the reference's streak icon.
 const KILL_BANNER_TIME := 2.3
 const KILL_X_TIME := 0.9
+## The weapon panel's magazine bar turns orange from this share of a magazine down (the reference's
+## bar was orange at 18 of 42).
+const LOW_MAG := 0.5
+const AMMO_LOW := Color(0.933, 0.671, 0.314)
 ## The first match's tips (our words): small yellow labels under the buttons they name.
 const TIPS := [["joystick", "MOVE"], ["fire_r", "HOLD TO FIRE · DRAG TO AIM"], ["wall", "TAP: SHIELD WALL"]]
 const SPRINT_PUSH := 1.0           # joystick deflection (in ring radii) that counts as past the ring
 const SPRINT_HOLD := 0.12          # seconds past the ring before the sprint locks (pushing further = run)
 const JOY_ZONE_X := 0.4            # floating joystick: the left 40 % of the screen
 const FIRE_TRAVEL := 1.25          # how far a held FIRE button follows the finger (x its radius)
-const FIRE_HALO := 0.29            # FIRE's dotted ring reaches this far past its disc (x its radius; HudDraw.fire_frame)
+const FIRE_HALO := 0.42            # FIRE's dotted ring reaches this far past its disc (x its radius; HudDraw.FIRE_HALO - 1)
+const FIRE_GROW := 1.22            # FIRE held: the whole button drawn this much larger (the reference's 120 -> 147 px)
+const FIRE_GROW_S := 0.08          # ... eased in over this long, and back as long on release (taps stay as they were)
 const FEED_Y := [0.853, 0.81, 0.767]
 const FEED_Y_SOLO := 0.767         # the 1 vs 1's line: the reference's place, over the bottom row
 const FEED_Y_SOLO2 := 0.80         # ... and a second line at the same time stacks under it
@@ -85,6 +91,7 @@ var _auto_sprint := false          # run mode tap / mixed: sprint button
 var _sprint_wanted := false
 var _pressed := {}                 # widget id -> seconds of press highlight
 var _held := {}                    # fire buttons held down
+var _fire_k := 0.0                 # FIRE's growth: 0 at rest .. 1 held (fire_scale)
 var _hit_t := 0.0
 var _hit_head := false
 var _hit_tick := -1                # physics frame of the last hit report (a shot reports its head and body parts)
@@ -890,6 +897,7 @@ func _process(delta: float) -> void:
 		_pressed[k] -= real
 		if _pressed[k] <= 0.0:
 			_pressed.erase(k)
+	_fire_k = move_toward(_fire_k, 1.0 if _held.has("fire_r") else 0.0, real / FIRE_GROW_S)
 	_hit_t = maxf(_hit_t - real, 0.0)
 	_head_icon_t = maxf(_head_icon_t - real, 0.0)
 	_kill_x_t = maxf(_kill_x_t - real, 0.0)
@@ -1202,14 +1210,22 @@ func _draw_button(id: String, vs: Vector2) -> void:
 		if zl != "":
 			gscale *= 0.84
 			goff = Vector2(0, -r * 0.16)
-	HudDraw.button(self, c, r, glyph, o, pressed, act, en, gscale, goff, HudDraw.FIRE_BG if id == "fire_r" else HudDraw.BTN_BG)
 	if id == "fire_r":
-		HudDraw.fire_frame(self, c, r, o, pressed)
+		# FIRE: held, it grows (the reference's x1.22) instead of lighting up; the colours stay.
+		var rs := r * (fire_scale() if not editor_mode else 1.0)
+		HudDraw.button(self, c, rs, glyph, o, false, act, en, gscale, goff, HudDraw.FIRE_BG)
+		HudDraw.fire_frame(self, c, rs, o)
+		return
+	if id == "scope" and act:
+		# Scoped: the reference's soft glow behind the lit reticle.
+		HudDraw.disk(self, c + goff, r * 0.5, Color(HudDraw.ON_INK, 0.1 * o))
+		HudDraw.disk(self, c + goff, r * 0.34, Color(HudDraw.ON_INK, 0.1 * o))
+	HudDraw.button(self, c, r, glyph, o, pressed, act, en, gscale, goff, HudDraw.BTN_BG)
 	if count >= 0:
 		HudDraw.item_arc(self, c, r, o, act, en)
 		HudDraw.count_badge(self, c, r, count, o)
 	if zl != "":
-		HudDraw.text(self, zl, c + Vector2(0, r * 0.6), maxi(int(r * 0.46), 11), Color(HudDraw.GOLD if act else Color.WHITE, 0.95 * o), 1, 2, "number")
+		HudDraw.text(self, zl, c + Vector2(0, r * 0.6), maxi(int(r * 0.46), 11), Color(HudDraw.ON_INK if act else Color.WHITE, 0.95 * o), 1, 2, "number")
 	if id == "medkit" and act and player != null:
 		HudDraw.ring(self, c, r + 2.0, Color(HudDraw.GOLD, 0.95 * o), 3.0, player.heal_progress())
 	if id == "reload" and act and player != null:
@@ -1222,6 +1238,12 @@ func _draw_button(id: String, vs: Vector2) -> void:
 			_draw_cycle_arrows(c, r, mark, 2, 80.0)
 		else:
 			_draw_cycle_arrows(c, r, mark, 1, 285.0)
+
+
+## How much larger FIRE is drawn now: 1 at rest (the HUD editor shows it so), FIRE_GROW while held,
+## eased between (its touch area never changes: HudLayout's radius).
+func fire_scale() -> float:
+	return 1.0 + (FIRE_GROW - 1.0) * smoothstep(0.0, 1.0, _fire_k)
 
 
 ## `n` arrows evenly spread round a button's rim, each an arc of `span` degrees, clockwise.
@@ -1283,18 +1305,15 @@ func _draw_weapon_panel(vs: Vector2) -> void:
 	var reserve := int(def.reserve)
 	var reloading := false
 	var progress := 0.0
-	var gun_sel := true                 # a gun (the round's or the sidearm) in hand: the main slot lit
 	var held := Weapons.GUN
 	if player != null and not editor_mode:
-		var g := _panel_weapon()
+		var g := player.weapon()
 		def = g.def
 		ammo = g.ammo
 		reserve = g.reserve
 		reloading = g.reloading
 		progress = g.reload_progress()
 		held = player.current
-		gun_sel = g == player.weapon()
-	var dim := 1.0 if gun_sel else 0.55
 	var pressed := _pressed.has("weapons:main")
 	# Near-black slots at ~70 % (the reference), the main one with its top-right corner cut.
 	HudDraw.slot_rect(self, main, s * 0.2, Color(HudDraw.SLOT_BG, (0.86 if pressed else 0.76) * o))
@@ -1303,42 +1322,51 @@ func _draw_weapon_panel(vs: Vector2) -> void:
 	if picking != "":
 		_draw_picking_slots(main, slots, s, o, picking)
 		return
-	# Ammo: big magazine number + small "/reserve"; under it the hint in sentence case and a lighter
-	# weight (the reference's small HUD labels), the gun's silhouette large on the right and a white
-	# bar the panel's whole width under them (the reload's progress, yellow).
+	# The main slot shows the weapon IN HAND (the reference's): a gun's big magazine number + small
+	# "/reserve", under it the hint in sentence case and a lighter weight, its silhouette large on the
+	# right and the thin bar of what is left of the magazine (ammo_bar); the fists: the infinity sign
+	# where the rounds go and the fist, no bar.
 	var ax := main.position.x + s * 0.13
 	var ay := main.position.y + s * 0.34
-	var mag_col := Color(1, 1, 1, 0.98 * dim * o) if ammo > 0 else Color(1.0, 0.36, 0.3, o)
-	var aw := HudDraw.text(self, str(ammo), Vector2(ax, ay), int(s * 0.56), mag_col, 0, 2, "light")
-	HudDraw.text(self, "/%d" % reserve, Vector2(ax + aw + s * 0.03, ay + s * 0.08), int(s * 0.3), Color(1, 1, 1, 0.85 * dim * o), 0, 2, "light")
-	var status := "Reload" if gun_sel else "Tap to switch"
-	var st_col := Color(1, 1, 1, 0.86 * dim * o)
-	if reloading:
-		status = "Reloading"
-		st_col = Color(HudDraw.YELLOW, o)
-	elif ammo == 0 and int(def.mag) > 0:
-		status = "Reload"
-		st_col = Color(1.0, 0.33, 0.28, o)
-	HudDraw.text(self, status, Vector2(ax, main.position.y + s * 0.68), int(s * 0.24), st_col, 0, 2, "semi")
-	HudDraw.icon(self, HudDraw.weapon_tex(def), Vector2(main.end.x - main.size.x * 0.3, main.position.y + s * 0.4),
-		Vector2(main.size.x * 0.54, s * 0.7), Color(1, 1, 1, 0.97 * dim * o))
-	var ul := _panel_bar(main, s)
-	draw_rect(ul, Color(1, 1, 1, 0.22 * o))
-	draw_rect(Rect2(ul.position, Vector2(ul.size.x * (progress if reloading else 1.0), ul.size.y)),
-		Color(HudDraw.YELLOW, o) if reloading else Color(1, 1, 1, 0.92 * dim * o))
-	# Small slots in SWITCH's order (Weapons.CYCLE): the gun, the sidearm (each with its rounds
-	# left, magazine and reserve), the fists. All of them the same dark cells (no filled one); the
-	# one in hand is the bright one: a lighter cell, its picture at full white, a yellow line under it.
+	if Weapons.is_melee(def):
+		_infinity(Vector2(ax + s * 0.34, ay + s * 0.04), s * 0.3, Color(1, 1, 1, 0.98 * o))
+		HudDraw.icon(self, HudDraw.tex("v_fist"), Vector2(main.end.x - main.size.x * 0.3, main.position.y + s * 0.46),
+			Vector2(main.size.x * 0.4, s * 0.62), Color(1, 1, 1, 0.97 * o))
+	else:
+		var mag_col := Color(1, 1, 1, 0.98 * o) if ammo > 0 else Color(1.0, 0.36, 0.3, o)
+		var aw := HudDraw.text(self, str(ammo), Vector2(ax, ay), int(s * 0.56), mag_col, 0, 2, "light")
+		HudDraw.text(self, "/%d" % reserve, Vector2(ax + aw + s * 0.03, ay + s * 0.08), int(s * 0.3), Color(1, 1, 1, 0.85 * o), 0, 2, "light")
+		var status := "Reload"
+		var st_col := Color(1, 1, 1, 0.86 * o)
+		if reloading:
+			status = "Reloading"
+			st_col = Color(HudDraw.YELLOW, o)
+		elif ammo == 0 and int(def.mag) > 0:
+			st_col = Color(1.0, 0.33, 0.28, o)
+		HudDraw.text(self, status, Vector2(ax, main.position.y + s * 0.68), int(s * 0.24), st_col, 0, 2, "semi")
+		HudDraw.icon(self, HudDraw.weapon_tex(def), Vector2(main.end.x - main.size.x * 0.3, main.position.y + s * 0.4),
+			Vector2(main.size.x * 0.54, s * 0.7), Color(1, 1, 1, 0.97 * o))
+		var ul := _panel_bar(main, s)
+		draw_rect(ul, Color(0, 0, 0, 0.34 * o))
+		if reloading:
+			draw_rect(Rect2(ul.position, Vector2(ul.size.x * progress, ul.size.y)), Color(HudDraw.YELLOW, o))
+		else:
+			var bar := ammo_bar(ammo, int(def.mag))
+			draw_rect(Rect2(ul.position, Vector2(ul.size.x * float(bar.frac), ul.size.y)),
+				Color(AMMO_LOW, o) if bool(bar.low) else Color(1, 1, 1, 0.92 * o))
+	# The small tiles in SWITCH's order (Weapons.CYCLE: the gun, the sidearm, the fists), a tap takes
+	# that weapon. As the reference's, the one in hand sits in the big panel and its own tile is the
+	# bare dark tile; the others show their silhouette (a gun with its rounds left, magazine and
+	# reserve, over a thin line; the fists with the infinity sign).
 	for i in 3:
 		var r := slots[i]
 		var wi: int = Weapons.CYCLE[i]
-		var sel := wi == held
-		var sp := _pressed.has("weapons:%d" % i)
-		_slot_cell(r, sel, sp, o)
+		_slot_cell(r, _pressed.has("weapons:%d" % i), o)
+		if wi == held:
+			continue
 		if wi == Weapons.FISTS:
-			HudDraw.icon(self, HudDraw.tex("v_fist"), r.get_center() + Vector2(0, -s * 0.1), Vector2(r.size.y, r.size.y) * 0.5,
-				Color(1, 1, 1, (1.0 if sel else 0.62) * o))
-			_infinity(r.get_center() + Vector2(0, r.size.y * 0.3), s * 0.13, Color(1, 1, 1, (0.95 if sel else 0.7) * o))
+			HudDraw.icon(self, HudDraw.tex("v_fist"), r.get_center() + Vector2(0, -s * 0.1), Vector2(r.size.y, r.size.y) * 0.5, Color(1, 1, 1, 0.92 * o))
+			_infinity(r.get_center() + Vector2(0, r.size.y * 0.3), s * 0.13, Color(1, 1, 1, 0.88 * o))
 			continue
 		var sd: Dictionary = Weapons.DEFS[Weapons.SIDEARM] if wi == Weapons.SIDE else Weapons.DEFS[Weapons.DEFAULT_PICK]
 		var left := int(sd.mag) + int(sd.reserve)
@@ -1347,28 +1375,29 @@ func _draw_weapon_panel(vs: Vector2) -> void:
 			sd = ws.def
 			left = ws.ammo + ws.reserve
 		HudDraw.icon(self, HudDraw.weapon_tex(sd), r.get_center() + Vector2(0, -s * 0.1), Vector2(r.size.x * (0.8 if wi == Weapons.GUN else 0.62), r.size.y * 0.5),
-			Color(1, 1, 1, (1.0 if sel else 0.62) * o))
+			Color(1, 1, 1, 0.92 * o))
 		HudDraw.text(self, str(left), Vector2(r.position.x + s * 0.09, r.end.y - s * 0.24), int(s * 0.3),
-			Color(1, 1, 1, (0.98 if sel else 0.8) * o) if left > 0 else Color(1.0, 0.36, 0.3, o), 0, 2, "light")
-		if not sel:
-			# (the reference's thin line under a slot's rounds; the slot in hand has the yellow one)
-			draw_rect(Rect2(r.position.x + s * 0.09, r.end.y - s * 0.085, r.size.x - s * 0.18, maxf(1.5, s * 0.025)), Color(1, 1, 1, 0.5 * o))
+			Color(1, 1, 1, 0.92 * o) if left > 0 else Color(1.0, 0.36, 0.3, o), 0, 2, "light")
+		# (the reference's thin line under a tile's rounds)
+		draw_rect(Rect2(r.position.x + s * 0.09, r.end.y - s * 0.085, r.size.x - s * 0.18, maxf(1.5, s * 0.025)), Color(1, 1, 1, 0.5 * o))
 
 
-## The white bar across the bottom of the weapon panel's main slot.
+## The magazine bar's state (the reference's thin bar under the rounds): `frac` of the magazine left,
+## `low` (drawn orange, AMMO_LOW) from half a magazine down; an empty or a magless weapon: 0.
+static func ammo_bar(ammo: int, mag: int) -> Dictionary:
+	var frac := clampf(float(ammo) / float(mag), 0.0, 1.0) if mag > 0 else 0.0
+	return {"frac": frac, "low": frac <= LOW_MAG}
+
+
+## The thin bar across the bottom of the weapon panel's main slot.
 func _panel_bar(main: Rect2, s: float) -> Rect2:
 	return Rect2(main.position.x + s * 0.13, main.end.y - s * 0.13, main.size.x - s * 0.26, maxf(2.5, s * 0.05))
 
 
-## A small slot's cell: dark like the main slot and with the same cut corner, smaller; the one in
-## hand lighter with a yellow line under it.
-func _slot_cell(r: Rect2, sel: bool, pressed: bool, o: float) -> void:
-	var cut := r.size.y * 0.14
-	HudDraw.slot_rect(self, r, cut, Color(HudDraw.SLOT_BG, (0.86 if pressed else 0.76) * o))
-	if sel:
-		HudDraw.slot_rect(self, r, cut, Color(1, 1, 1, 0.1 * o))
-		var s := r.size.y / 0.95
-		draw_rect(Rect2(r.position.x + s * 0.09, r.end.y - s * 0.085, r.size.x - s * 0.18, maxf(2.0, s * 0.035)), Color(HudDraw.YELLOW, 0.95 * o))
+## A small slot's cell: dark like the main slot and with the same cut corner, smaller (no lit state:
+## the weapon in hand is the big panel's).
+func _slot_cell(r: Rect2, pressed: bool, o: float) -> void:
+	HudDraw.slot_rect(self, r, r.size.y * 0.14, Color(HudDraw.SLOT_BG, (0.86 if pressed else 0.76) * o))
 
 
 ## The weapon the panel's main slot (and RELOAD) is about: the gun or the sidearm in hand, else
@@ -1404,7 +1433,7 @@ func _draw_picking_slots(main: Rect2, slots: Array[Rect2], s: float, o: float, p
 	for i in 3:
 		var r := slots[i]
 		var fists: bool = Weapons.CYCLE[i] == Weapons.FISTS
-		_slot_cell(r, fists, false, o)
+		_slot_cell(r, false, o)
 		if fists:
 			HudDraw.icon(self, HudDraw.tex("v_fist"), r.get_center() + Vector2(0, -s * 0.1), Vector2(r.size.y, r.size.y) * 0.5, Color(1, 1, 1, o))
 			_infinity(r.get_center() + Vector2(0, r.size.y * 0.3), s * 0.13, Color(1, 1, 1, 0.95 * o))

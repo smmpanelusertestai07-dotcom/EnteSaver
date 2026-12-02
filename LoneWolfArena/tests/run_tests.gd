@@ -66,6 +66,7 @@ func _ready() -> void:
 	_test_hud_look()
 	_test_hud_touch_areas()
 	_test_hud_net_buttons()
+	_test_hud_close_up()
 	_test_guard()
 	_test_signer_digests()
 	_test_settings_sanitize()
@@ -677,6 +678,92 @@ func _test_hud_net_buttons() -> void:
 	_check(net.takes(pc) == "marker", "with the HUD's controls off the network button keeps its whole circle")
 	hud.player = null
 	me.free()
+	hud.free()
+
+
+## The reference's close-up notes (round 10): a layout saved by 1.10.x or by 1.11.0 loads with every
+## widget where and as big as it was saved (only a widget still at an old default place that
+## HudLayout.MOVED lists follows its new default, keeping its size and opacity); the new defaults put
+## RELOAD and SWITCH at the reference's quick buttons' places and draw the small utility buttons about
+## 41 px at 720 with a full touch area; the weapon panel's magazine bar; FIRE grows while held (eased,
+## back on release) while its touch area stays as it was.
+func _test_hud_close_up() -> void:
+	# [x, y, s, o, a] of every widget as 1.10.2 saved it untouched (its defaults) ...
+	var v1102 := {"joystick": [0.135, 0.75, 0.23, 0.8, "l"], "fire_r": [0.8624, 0.687, 0.17, 0.9, "r"],
+		"fire_l": [0.044, 0.64, 0.13, 0.85, "l"], "scope": [0.964, 0.53, 0.104, 0.85, "r"], "freelook": [0.964, 0.4, 0.09, 0.85, "r"],
+		"wall": [0.7904, 0.757, 0.098, 0.85, "r"], "jump": [0.964, 0.7, 0.115, 0.85, "r"], "crouch": [0.964, 0.9, 0.115, 0.85, "r"],
+		"prone": [0.8952, 0.9, 0.115, 0.85, "r"], "sprint": [0.136, 0.49, 0.115, 0.85, "l"], "medkit": [0.1832, 0.897, 0.104, 0.85, "l"],
+		"grenade": [0.7408, 0.9, 0.1, 0.85, "r"], "reload": [0.9, 0.47, 0.09, 0.85, "r"], "swap": [0.848, 0.47, 0.09, 0.85, "r"],
+		"settings": [0.148, 0.04, 0.06, 0.9, "l"], "weapons": [0.9184, 0.1535, 0.108, 0.95, "r"], "minimap": [0.0625, 0.137, 0.27, 0.95, "l"],
+		"speaker": [0.148, 0.125, 0.066, 0.9, "l"], "mic": [0.148, 0.21, 0.066, 0.9, "l"], "quickchat": [0.61, 0.355, 0.055, 0.9, "c"],
+		"marker": [0.66, 0.354, 0.06, 0.9, "c"]}
+	# ... as 1.11.0 saved it (the panel at its new place, CHANGE GUN a widget), and a player's own 1.11.0
+	# layout (moved, and sized to the ends of what the editor allowed then).
+	var v1110 := v1102.duplicate(true)
+	v1110.weapons = [0.9224, 0.1535, 0.108, 0.95, "r"]
+	v1110.repick = [0.7856, 0.145, 0.065, 0.95, "r"]
+	var own := v1110.duplicate(true)
+	own.reload = [0.55, 0.62, 0.18, 0.4, "c"]
+	own.swap = [0.3, 0.3, 0.045, 0.6, "l"]
+	own.speaker = [0.2, 0.3, 0.132, 0.9, "l"]
+	own.marker = [0.7, 0.5, 0.03, 0.9, "c"]
+	own.settings = [0.97, 0.05, 0.12, 0.9, "r"]
+	own.scope = [0.9, 0.3, 0.052, 0.85, "r"]
+	var bad := PackedStringArray()
+	for saved_as: Array in [["1.10.2", v1102], ["1.11.0", v1110], ["own 1.11.0", own]]:
+		var save := {"_v": HudLayout.VERSION}
+		var table: Dictionary = saved_as[1]
+		for id: String in table:
+			var w: Array = table[id]
+			save[id] = {"x": w[0], "y": w[1], "s": w[2], "o": w[3], "a": w[4]}
+		var got := HudLayout.resolve(save)
+		for id: String in table:
+			var w: Array = table[id]
+			var moved := HudLayout._at_old_default(id, save[id])
+			var want_x: float = HudLayout.DEFAULTS[id].x if moved else float(w[0])
+			var want_y: float = HudLayout.DEFAULTS[id].y if moved else float(w[1])
+			if not (is_equal_approx(float(got[id].x), want_x) and is_equal_approx(float(got[id].y), want_y)
+					and is_equal_approx(float(got[id].s), float(w[2])) and is_equal_approx(float(got[id].o), float(w[3]))
+					and String(got[id].a) == (String(HudLayout.DEFAULTS[id].a) if moved else String(w[4]))):
+				bad.append("%s %s" % [saved_as[0], id])
+	_check(bad.is_empty(), "saved layouts of 1.10.2 and 1.11.0 load where and as big as they were saved %s" % bad)
+	var def := HudLayout.resolve({})
+	var pic := Vector2(1280, 720)
+	var quick_ok := true
+	for q: Array in [["reload", 0.685], ["swap", 0.615]]:
+		var c := HudLayout.center(def[q[0]], pic) / pic
+		quick_ok = quick_ok and absf(c.x - float(q[1])) < 0.005 and absf(c.y - 0.615) < 0.005
+	_check(quick_ok, "RELOAD and SWITCH sit at the reference's quick reload / quick switch places on 16:9")
+	var small_ok := PackedStringArray()
+	for id: String in ["settings", "speaker", "mic", "quickchat", "repick"]:
+		var d := HudLayout.radius(def[id], pic) * 2.0
+		if d > 42.0 or d < 38.0 or HudLayout.touch_radius(def[id], pic) * 1.15 * 2.0 < UI.TOUCH_MIN:
+			small_ok.append("%s %.1f" % [id, d])
+	_check(small_ok.is_empty(), "the small utility buttons are drawn about 41 px at 720, each a full touch target %s" % small_ok)
+	var b1: Dictionary = HUD.ammo_bar(30, 30)
+	var b2: Dictionary = HUD.ammo_bar(18, 42)
+	var b3: Dictionary = HUD.ammo_bar(16, 30)
+	var b4: Dictionary = HUD.ammo_bar(0, 30)
+	_check(is_equal_approx(float(b1.frac), 1.0) and not bool(b1.low) and bool(b2.low) and absf(float(b2.frac) - 18.0 / 42.0) < 0.001
+		and not bool(b3.low) and bool(b4.low) and float(b4.frac) == 0.0 and float(HUD.ammo_bar(3, 0).frac) == 0.0,
+		"the magazine bar: what is left of the magazine, orange from half a magazine down")
+	var hud := HUD.new()
+	add_child(hud)
+	hud.layout = def
+	var vs := hud.size
+	var fc := HudLayout.center(def.fire_r, vs)
+	var edge := HudLayout.touch_radius(def.fire_r, vs) * 1.1
+	hud._held["fire_r"] = true
+	hud._process(0.04)
+	var half := hud.fire_scale()
+	hud._process(0.06)
+	var grown := hud.fire_scale()
+	var touch_held := hud._widget_at(fc + Vector2(edge, 0), vs) == "fire_r" and hud._widget_at(fc + Vector2(0, edge), vs) == "fire_r"
+	hud._held.erase("fire_r")
+	hud._process(0.1)
+	_check(half > 1.02 and half < HUD.FIRE_GROW - 0.02 and is_equal_approx(grown, HUD.FIRE_GROW) and is_equal_approx(hud.fire_scale(), 1.0)
+		and touch_held and hud._widget_at(fc + Vector2(edge, 0), vs) == "fire_r",
+		"FIRE grows x%.2f while held (eased in %.2f s, back on release), its touch area unchanged" % [HUD.FIRE_GROW, HUD.FIRE_GROW_S])
 	hud.free()
 
 

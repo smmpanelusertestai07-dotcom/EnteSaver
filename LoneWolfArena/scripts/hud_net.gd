@@ -832,7 +832,8 @@ func _draw_tag(at: Vector2, align: int) -> void:
 
 
 ## One of the HUD's SMALL utility buttons (HudDraw's button language): a dark disc without a rim, a
-## white glyph that turns yellow while the button is on, and NO text label: CHAT is a filled bubble
+## white glyph that turns HudDraw.ON_INK while the button is on (the disc stays as it is), and NO text
+## label; the speaker and the mic are struck through when off (the shape tells it too): CHAT is a filled bubble
 ## with three dots, MUTE an empty bubble (struck through in red while the feed is muted), TALK a
 ## microphone between sound waves (the MIC mode button is the bare microphone).
 func _draw_button(id: String, c: Vector2) -> void:
@@ -852,8 +853,8 @@ func _draw_button(id: String, c: Vector2) -> void:
 		return
 	var r := _radius(id)
 	var o := _opacity(id)
-	HudDraw.small_disc(self, c, r, o, _touch.values().has(id), on)
-	var ink := Color(UI.ACCENT, o) if on else Color(1, 1, 1, 0.95 * o)
+	HudDraw.small_disc(self, c, r, o, _touch.values().has(id))
+	var ink := Color(HudDraw.ON_INK, o) if on else Color(1, 1, 1, 0.95 * o)
 	match id:
 		"chat":
 			_bubble(c, r, ink, true)
@@ -877,17 +878,19 @@ func _draw_button(id: String, c: Vector2) -> void:
 		HudDraw.text(self, NetVoice.NO_INPUT_NOTE, c + Vector2(0, R + 10.0), 11, UI.BAD, 1, 3, "bold")
 
 
-## The quick-chat bubble (a round X while its panel is open) and the marker (a map pin's diamond).
+## The quick-chat bubble (a round X in the ON ink while its panel is open) and the marker (the
+## reference's convention: a white map pin with four small arrowheads round it).
 func _draw_round(id: String, c: Vector2) -> void:
 	var r := _radius(id)
 	var o := _opacity(id)
 	var open := id == "quickchat" and bubble != null
-	HudDraw.small_disc(self, c, r, o, _touch.values().has(id), open)
+	HudDraw.small_disc(self, c, r, o, _touch.values().has(id))
 	var ink := Color(1, 1, 1, 0.95 * o)
 	if open:
 		var k := r * 0.36
-		draw_line(c + Vector2(-k, -k), c + Vector2(k, k), UI.ACCENT, 3.0, true)
-		draw_line(c + Vector2(-k, k), c + Vector2(k, -k), UI.ACCENT, 3.0, true)
+		var on := Color(HudDraw.ON_INK, o)
+		draw_line(c + Vector2(-k, -k), c + Vector2(k, k), on, 3.0, true)
+		draw_line(c + Vector2(-k, k), c + Vector2(k, -k), on, 3.0, true)
 	elif id == "quickchat":
 		var b := Rect2(c + Vector2(-r * 0.45, -r * 0.36), Vector2(r * 0.9, r * 0.6))
 		draw_rect(b, ink)
@@ -896,11 +899,18 @@ func _draw_round(id: String, c: Vector2) -> void:
 		for i in 3:
 			draw_circle(b.get_center() + Vector2((i - 1) * r * 0.24, 0), r * 0.065, Color(0.06, 0.06, 0.07, o), true, -1.0, true)
 	else:
-		var d := r * 0.42
-		var top := c + Vector2(0, -r * 0.12)
-		draw_colored_polygon(PackedVector2Array([top + Vector2(0, -d), top + Vector2(d * 0.8, 0), top + Vector2(0, d), top + Vector2(-d * 0.8, 0)]),
-			Color(HudTeam.slot_color(maxi(member_number(Game.session.my_id if Game.session else ""), 1)), o))
-		draw_line(top + Vector2(0, d), c + Vector2(0, r * 0.62), ink, 2.0)
+		# The pin: a round head with a dark hole, narrowing to its point below the centre.
+		var hr := r * 0.26
+		var hc := c + Vector2(0, -r * 0.1)
+		draw_circle(hc, hr, ink, true, -1.0, true)
+		draw_colored_polygon(PackedVector2Array([hc + Vector2(-hr * 0.92, hr * 0.38), hc + Vector2(hr * 0.92, hr * 0.38), c + Vector2(0, r * 0.42)]), ink)
+		draw_circle(hc, hr * 0.42, Color(0.06, 0.06, 0.07, o), true, -1.0, true)
+		# ... and four small arrowheads at the disc's edge, pointing out.
+		for k in 4:
+			var d := Vector2.UP.rotated(k * PI * 0.5)
+			var tip := c + d * r * 0.86
+			var side := d.orthogonal() * r * 0.09
+			draw_colored_polygon(PackedVector2Array([tip, tip - d * r * 0.12 + side, tip - d * r * 0.12 - side]), Color(1, 1, 1, 0.7 * o))
 
 
 ## A speech bubble in a disc of radius `k` (filled with three dots, or an outline).
