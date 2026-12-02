@@ -189,7 +189,54 @@ func run(autotest: Node) -> int:
 	if not host and winner != b:
 		_fail("guest should lose")
 	await at.wait(1.0)
+	await _back_in_room(cloud, host, other)
 	return _done("")
+
+
+## After the room's match both phones go back to the lobby (as the results' LOBBY button does) and
+## are in the SAME room again (Cloud.room_keep / room_resume): the host's is open with its ID,
+## password and rules, still private; the player asks by itself, waits for the host and is let in
+## without typing anything; each sees the room's page (the host with START, the player with LEAVE).
+func _back_in_room(cloud: Cloud, host: bool, other: String) -> void:
+	Game.goto_lobby()
+	if not await _until(func() -> bool: return get_tree().current_scene is Lobby, 20.0):
+		_fail("the lobby never came back after the room's match")
+		return
+	var lobby := get_tree().current_scene as Lobby
+	if host:
+		if not await _until(func() -> bool: return cloud.room_code == CODE and cloud.in_room(), 15.0):
+			_fail("the host's room did not open again after its match (room \"%s\")" % cloud.room_code)
+			return
+		if cloud.room_pin != PIN or cloud.room_public or int(cloud.room_rules.get("hp", 0)) != 100 \
+				or String(cloud.room_rules.get("name", "")) != "CHECK ROOM" or NetRooms.hub().hosting != "":
+			_fail("the room that opened again is not the one the match came from (%s, public %s)" % [str(cloud.room_rules), cloud.room_public])
+		if not await _until(func() -> bool: return cloud.group_members().size() == 2, 40.0):
+			_fail("the player did not come back into the room after its match")
+		elif not cloud.group_members().any(func(m: Dictionary) -> bool: return String(m.id) == other):
+			_fail("the wrong player came back into the room")
+	else:
+		if not await _until(func() -> bool: return cloud.join_state == "in" and cloud.group_members().size() == 2, 40.0):
+			_fail("the player was not let back into the room after its match (state \"%s\", room \"%s\")" % [cloud.join_state, cloud.joining_code()])
+			return
+		if cloud.joining_code() != CODE or int(cloud.room_rules_now().get("hp", 0)) != 100:
+			_fail("the room the player is back in is not the one the match came from (%s)" % str(cloud.room_rules_now()))
+	await at.wait(1.0)
+	var page := lobby.dialogs.modal
+	# (something may be in front, as a player finds it: a notice about the match, the name editor of a
+	# first start; the room's page comes once that is closed)
+	for front: String in ["NoticeOk", "NameOk"]:
+		var b := page.find_child(front, true, false) as Button if page else null
+		if b:
+			at.log_line("in front of the room's page: %s" % front)
+			b.pressed.emit()
+			await at.wait(0.6)
+			page = lobby.dialogs.modal
+	if page == null or page.find_child("RoomHead", true, false) == null or page.find_child("SlotPanel", true, false) == null \
+			or (page.find_child("RoomStart", true, false) != null) != host or (page.find_child("RoomLeave", true, false) == null):
+		_fail("back from the match the room's page should be open (the host with START, the player without)")
+	else:
+		at.log_line("back in room %s after its match: %d in it" % [CODE, cloud.group_members().size()])
+	await at.wait(3.0)                   # (the other phone looks at its side)
 
 
 ## PUBLIC rooms, LIVE (the guest's CUSTOM ROOM page is open the whole time; the phones agree on
@@ -216,14 +263,27 @@ func _public_room(cloud: Cloud, host: bool, other: String) -> void:
 	if host:
 		if not await _until(func() -> bool: return _heard(other, "LIST OPEN"), 40.0):
 			_fail("the guest never said its room list is open")
+		# (the visits are counted as the room's group changes: a short one is not missed between two looks)
+		var visits := {"in": 0, "out": 0, "last": 1, "wrong": false}
+		var watch := func() -> void:
+			var n := cloud.group_members().size()
+			if n >= 2 and int(visits["last"]) < 2:
+				visits["in"] = int(visits["in"]) + 1
+				if not cloud.group_members().any(func(m: Dictionary) -> bool: return String(m.id) == other):
+					visits["wrong"] = true
+			elif n < 2 and int(visits["last"]) >= 2:
+				visits["out"] = int(visits["out"]) + 1
+			visits["last"] = n
+		cloud.group_changed.connect(watch)
 		cloud.open_room("", {"name": "OPEN DOORS"}, PUB_CODE, 2, true)
-		for step: Array in [[2, "nobody joined the public room from the list"], [1, "the guest's leave was not seen"],
-				[2, "QUICK JOIN did not get the guest in"], [1, "the guest's second leave was not seen"]]:
-			if not await _until(func() -> bool: return cloud.group_members().size() == int(step[0]), 30.0):
-				_fail(String(step[1]))
-			elif int(step[0]) == 2 and not cloud.group_members().any(func(m: Dictionary) -> bool: return String(m.id) == other):
-				_fail("the wrong player joined the public room")
-		at.log_line("public room: the guest joined from the list, left, joined with QUICK JOIN and left")
+		for step: Array in [["in", 1, "nobody joined the public room from the list"], ["out", 1, "the guest's leave was not seen"],
+				["in", 2, "QUICK JOIN did not get the guest in"], ["out", 2, "the guest's second leave was not seen"]]:
+			if not await _until(func() -> bool: return int(visits[String(step[0])]) >= int(step[1]), 30.0):
+				_fail(String(step[2]))
+		cloud.group_changed.disconnect(watch)
+		if bool(visits["wrong"]):
+			_fail("the wrong player joined the public room")
+		at.log_line("public room: the guest joined from the list, left, joined with QUICK JOIN and left (%d in, %d out)" % [int(visits["in"]), int(visits["out"])])
 		await at.wait(2.5)               # (the guest reads 1 / 4 again)
 		cloud.open_room(LOCK_PIN, {"name": "LOCKED DOORS"}, LOCK_CODE, 1, true)
 		if not await _until(func() -> bool: return not cloud.room_guest.is_empty(), 40.0):
@@ -265,6 +325,7 @@ func _public_room(cloud: Cloud, host: bool, other: String) -> void:
 		_fail("tapping the public room did not get in (state %s, %d in its group)" % [cloud.join_state, cloud.group_members().size()])
 	if not await _until(func() -> bool: return int(hub.by_code(PUB_CODE).get("filled", 0)) == 2, 2.5):
 		_fail("the room's count did not follow the join within about 2 s (%s)" % str(hub.by_code(PUB_CODE)))
+	await at.wait(1.0)                   # (a visit lasts a moment)
 	var inside := lobby.dialogs.modal
 	if inside == null or inside.find_child("RoomHead", true, false) == null or inside.find_child("RoomLeave", true, false) == null \
 			or inside.find_child("RoomStart", true, false) != null or inside.find_child("SlotPanel", true, false) == null:
@@ -283,6 +344,7 @@ func _public_room(cloud: Cloud, host: bool, other: String) -> void:
 		_fail("QUICK JOIN did not get into the open room (state %s, %d in its group)" % [cloud.join_state, cloud.group_members().size()])
 	if not await _until(func() -> bool: return int(hub.by_code(PUB_CODE).get("filled", 0)) == 2, 2.5):
 		_fail("the room's count did not follow the QUICK JOIN within about 2 s (%s)" % str(hub.by_code(PUB_CODE)))
+	await at.wait(1.0)
 	cloud.leave_join()
 	lobby.friends.open("rooms")
 	if not await _until(func() -> bool: return int(hub.by_code(PUB_CODE).get("filled", 0)) == 1, 2.5):

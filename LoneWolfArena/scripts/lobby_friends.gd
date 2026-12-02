@@ -93,17 +93,21 @@ func on_lobby_ready() -> void:
 		_back_to_room.call_deferred()
 
 
-## The room this phone came back to after its match (on_lobby_ready): its page, after a notice about
-## the match when there is one.
+## The room this phone came back to after its match (on_lobby_ready): its page. Something in front
+## of it (a notice about the match, the name editor of a first start): the page once that closes.
 func _back_to_room() -> void:
 	var m := lobby.dialogs.modal
 	if m == null or not is_instance_valid(m):
+		_back_to_room_now()
+	elif not lobby.dialogs.modal_closed.is_connected(_back_to_room_now):
+		lobby.dialogs.modal_closed.connect(_back_to_room_now, CONNECT_ONE_SHOT | CONNECT_DEFERRED)
+
+
+func _back_to_room_now() -> void:
+	var cloud := Game.cloud_service()
+	var m := lobby.dialogs.modal
+	if (m == null or not is_instance_valid(m)) and (cloud.room_code != "" or cloud.join_state != "") and not _match_loading:
 		open("room")
-		return
-	m.set_meta("on_back", open.bind("room"))
-	var ok := m.find_child("NoticeOk", true, false) as Button
-	if ok:
-		ok.pressed.connect(open.bind("room"))
 
 
 ## The app was closed in an online match (a 1 vs 1, or an all-human DUO / SQUAD) and opened again

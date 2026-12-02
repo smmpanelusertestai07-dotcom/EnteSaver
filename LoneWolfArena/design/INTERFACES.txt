@@ -1112,6 +1112,13 @@ listed here. If a part needs something new from the core, add it in its own file
   DUEL DUEL_W; on MY FRIENDS CHAT CHAT_W and REMOVE REMOVE_W), empty places held by ColumnGap.
 
 ROUND 8 - OUT OF THE MATCH
+- A room after its match (round 9): `Cloud.room_keep()` (LobbyFriends._on_net_session, before the
+  room closes) remembers it in `Cloud.room_again`; `Cloud.room_resume()` (LobbyFriends.
+  on_lobby_ready, when no match is being rejoined) brings it back: the host's room opens again
+  with its ID, password, rules, size and type; a player asks again (join_state "asking",
+  `Cloud.room_waiting_host()`, `Cloud.joining_code()`) for up to REJOIN_TIMEOUT_MS. The room's page
+  opens by itself (LobbyFriends._back_to_room; behind a notice or the name editor, once that
+  closes). design/GROUPS.txt section 6 has the rules ("ra" in the host's roster).
 - PUBLIC custom rooms, the LIVE list (scripts/net_rooms.gd, class NetRooms; `NetRooms.hub()` is
   the one list; a new room is PUBLIC unless its host picks PRIVATE: `Cloud.room_public`, the last
   argument of `Cloud.open_room(pin, rules, code, size, public)`, false again after close_room):
