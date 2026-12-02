@@ -1197,15 +1197,17 @@ func _place_dummy() -> void:
 	bot.aim_yaw = atan2(-d.x, -d.z)
 
 
-## The target dummy's distance from the player's spawn (m, in the order tried) and the angles to
-## either side of straight ahead (degrees, in the order tried).
-const DUMMY_DISTS := [12.0, 10.0, 14.0, 8.0]
-const DUMMY_SIDES := [0.0, 6.0, -6.0, 12.0, -12.0, 18.0, -18.0, 26.0, -26.0]
+## The target dummy's distance from the player's spawn (m, in the order tried) and the angles
+## from straight ahead (degrees, in the order tried; negative is to the right: the camera looks
+## over the right shoulder, so the player's own figure covers what stands a little to the left).
+const DUMMY_DISTS := [10.0, 12.0, 8.0, 14.0]
+const DUMMY_SIDES := [0.0, -6.0, -10.0, -14.0, -18.0, -22.0, 6.0, 10.0, 14.0, 18.0, 22.0]
 
 
 ## Where the target dummy stands: the first clear spot ahead of the player's spawn (straight ahead
-## first, then a little to either side; DUMMY_DISTS metres away) on the spawn's own floor, seen
-## from the spawn's eye from its feet to its head; the open centre bay when the map has no such spot.
+## first, then a little to the right, then to the left; DUMMY_DISTS metres away) on the spawn's
+## own floor, seen from the spawn's eye from its feet to its head; the open centre bay when the
+## map has no such spot.
 func dummy_spot() -> Vector3:
 	var from: Vector3 = map.spawn_a
 	var eye := from + Vector3.UP * Fighter.EYE_HEIGHT
