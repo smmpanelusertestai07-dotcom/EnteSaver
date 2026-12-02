@@ -26,11 +26,12 @@ const PITCH_MAX := 62.0
 
 ## Aim assist tuning. The feel being matched: the crosshair slows down and "sticks" to an enemy
 ## it is over and follows them when they strafe; firing pulls it sideways onto the body and holds
-## it on the part it is on (body or head) against the recoil. An upward drag from the body meets
-## the head as a "stop" that takes a fixed share of the screen in thumb travel at any distance:
-## a tiny drag stays on the body, a normal one ends on the head, only a very long one goes over
-## it (a short overshoot is pulled back onto the head). The first shot waits a moment for a drag
-## that starts with the press.
+## it against the recoil: on the chest after a plain press, and once the thumb has dragged, at the
+## height the drag left it (anywhere on the body, or the head), however slowly or unevenly the
+## thumb moved. An upward drag from the body meets the head as a "stop" that takes a fixed share
+## of the screen in thumb travel at any distance: a tiny drag stays on the body, a normal one ends
+## on the head, only a very long one goes over it (a short overshoot is pulled back onto the
+## head). The first shot waits a moment for a drag that starts with the press.
 const ASSIST := {
 	"strength": 0.9,            # overall assist; each gun scales it by its "assist" factor
 	"range_hip": 30.0,          # metres, hip fire / red dot
@@ -45,13 +46,12 @@ const ASSIST := {
 	"neck_drag": 0.04,          # screen heights of drag from the chest up to the head band
 	"head_drag": 0.26,          # screen heights of drag the head band takes up: the head "stop"
 	"lip_drag": 0.08,           # and the lip over it; a longer drag goes over the head
-	"drag_net": 0.004,          # screen heights of net vertical drag over the last 3 ticks that count
-	                            # as dragging (a resting thumb's jitter cancels out)
+	"drag_dead": 0.006,         # screen heights the thumb must travel up or down after the press before
+	                            # it counts as a drag (a resting thumb's jitter stays inside it)
 	"drag_side": 0.35,          # sideways share an upward drag on the target keeps (the body lock)
 	"track": 1.0,               # share of the target's angular motion the aim follows on target
 	"pull_rate": 20.0,          # 1/s exponential pull toward the aim point while firing (body lock)
 	"pull_max_deg": 160.0,      # deg/s cap of that pull (a fast drag still breaks away)
-	"drag_free": 0.0,           # s after a drag before firing holds the height again
 	"on_target_spread": 0.35,   # spread multiplier while the crosshair is on the target (full strength)
 }
 ## Free look with no button (the default camera): standing still, a look drag turns the camera and
@@ -67,6 +67,7 @@ const HEAD_FOLLOW := 0.9         # rad the held body's head turns at most toward
 const DRAG_SHOT_WINDOW := 0.15   # s the first shot may wait for a drag that starts with the press
 const DRAG_SHOT_START := 0.04    # no drag by then (or the drag paused): it fires
 const DRAG_SHOT_SETTLE := 0.15   # more s it waits while a drag that ended high on the head or just over it is pulled in
+const HOLD_F_MIN := -3.0         # the lowest height firing holds on a body (0 the chest, 1 the head band's bottom): the feet
 
 var rig: Node3D
 var yaw_node: Node3D
@@ -83,8 +84,9 @@ var room_assist := true               # a custom room's AIM ASSIST rule (RoomRul
 var aim_zone := ""                    # crosshair on the assist target: "head", "body" or ""
 var _shot_wait := -1.0                # s since the press while the first shot waits (-1: not waiting)
 var _v_drag := 0.0                    # vertical look drag since the last physics tick (screen heights)
-var _v_recent: Array[float] = [0.0, 0.0, 0.0]   # that drag over the last ticks (jitter cancels out)
-var _since_v_drag := 99.0             # s since the last steady vertical drag (firing holds the height)
+var _v_travel := 0.0                  # the thumb's net vertical travel since FIRE went down (+ = up)
+var _v_moved := false                 # the thumb moved up or down in this tick
+var _hold_f := 0.0                    # the height firing holds on the body: 0 the chest, 1 the head band's bottom
 var _since_v_move := 99.0             # s since the last vertical movement at all (the first shot)
 var _on_column := false               # crosshair level with the target (the drag regions apply)
 var _chest_p := 0.0                   # aim pitch of the chest, the head band's bottom and top and
@@ -95,7 +97,7 @@ var _lip_hi := 0.0
 var _col_yaw := 0.0                   # aim yaw of the target's column and the half width counted on it
 var _col_tol := 0.0
 var _head_yaw := 0.0                  # aim yaw of the target's head (the column's top)
-var _anchor := ""                     # what firing holds since the last drag: "head", "body", "over"
+var _anchor := ""                     # what firing holds since the thumb last moved: "head", "body" (at _hold_f), "over"
 ## The match won: the own character plays its victory pose; the camera stays where it is (no orbit
 ## to the front: the reference shows no camera move after the last kill) and the controls stay off.
 var victory_cam := false
@@ -203,7 +205,9 @@ func reset_for_round(pos: Vector3, yaw: float) -> void:
 	firing = false
 	_shot_wait = -1.0
 	_v_drag = 0.0
-	_v_recent = [0.0, 0.0, 0.0]
+	_v_travel = 0.0
+	_v_moved = false
+	_hold_f = 0.0
 	_anchor = ""
 	_scope_hold = false
 	recoil_pitch = 0.0
@@ -249,6 +253,8 @@ func knock(by: Fighter, headshot := false) -> void:
 ## The aim was set directly (not dragged): firing decides afresh what to hold.
 func forget_aim_hold() -> void:
 	_anchor = ""
+	_v_travel = 0.0
+	_hold_f = 0.0
 
 
 func _assist_active() -> bool:
@@ -466,6 +472,7 @@ func set_firing(on: bool) -> void:
 	var was := firing
 	firing = on and alive and not knocked
 	if firing and not was:
+		forget_aim_hold()        # a new press: the chest (or the head it is on) until the thumb drags
 		var w := weapon()
 		if not Weapons.is_melee(w.def) and not w.infinite() and w.ammo <= 0:
 			Audio.play("dry_click", -6.0)        # (an empty magazine: the click, then the reload)
@@ -685,16 +692,12 @@ func _think(delta: float) -> void:
 	_keyboard_fallback()
 	if move_dir.length() > 0.5:
 		Game.mark("player moved")
-	# Vertical drag: its net amount over the last ticks decides whether firing holds the height (a
-	# resting thumb's jitter cancels out, the end of a drag shows at once); any movement at all
-	# delays the first shot.
-	_v_recent.pop_front()
-	_v_recent.append(_v_drag)
-	var net := 0.0
-	for v in _v_recent:
-		net += v
+	# Vertical drag: the thumb's net travel since the press decides whether it has dragged (a
+	# resting thumb's jitter stays inside the deadband; a slow or uneven drag adds up all the
+	# same); any quick movement delays the first shot.
+	_v_travel -= _v_drag
+	_v_moved = _v_drag != 0.0
 	_since_v_move = 0.0 if absf(_v_drag) > 0.004 else _since_v_move + delta
-	_since_v_drag = 0.0 if absf(net) > float(ASSIST.drag_net) else _since_v_drag + delta
 	_v_drag = 0.0
 	_update_aim_assist(delta)
 	if firing and _shot_wait >= 0.0:
@@ -919,21 +922,32 @@ func _update_aim_assist(delta: float) -> void:
 		_anchor = ""
 	_track_target = assist_target
 	_track_dir = chest_dir
-	# The drag decides what firing holds: where the aim is when it stops (head, also from the lip
-	# just over it; the body; or over the head). The choice stays until the next drag, so a gun's
-	# kick throwing the camera over the head band for a moment can't switch it.
-	if _since_v_drag <= float(ASSIST.drag_free):          # dragging (or just stopped): undecided
+	# The drag decides what firing holds: where the aim is whenever the thumb is still (the head,
+	# also from the lip just over it; the body at that height; or over the head). A plain press
+	# holds the chest. The choice stays until the thumb moves again, so a gun's kick throwing the
+	# camera over the head band for a moment can't switch it; and a slow or uneven drag keeps
+	# every bit of height it gains (each pause holds where it is, not the chest).
+	var dragged := absf(_v_travel) > float(ASSIST.drag_dead)
+	var neck := maxf(_head_lo - _chest_p, 1e-4)
+	if _v_moved and dragged:                              # the thumb is moving: undecided
 		_anchor = ""
 	elif _anchor == "":
-		if not _on_column or aim_pitch < _head_lo:
+		if dragged:
+			if aim_pitch < _head_lo:
+				_anchor = "body"
+				_hold_f = clampf((aim_pitch - _chest_p) / neck, HOLD_F_MIN, 1.0)
+			else:
+				_anchor = "head" if aim_pitch <= _lip_hi else "over"
+		elif not _on_column or aim_pitch < _head_lo:
 			_anchor = "body"
+			_hold_f = 0.0
 		else:
 			_anchor = "head" if aim_pitch <= _lip_hi else "over"
-	# Pull while firing: sideways onto the body always; the height only once the drag has
-	# stopped, onto what it chose (the head or the body) against the recoil; never down from over
-	# the head.
+	# Pull while firing: sideways onto the body always; the height only while the thumb is still,
+	# onto what it chose (the head, or the body at the height it left) against the recoil; never
+	# down from over the head.
 	if firing and strength > 0.0:
-		var want := _aim_angles_for(head) if _anchor == "head" else chest_aim
+		var want := _aim_angles_for(head) if _anchor == "head" else Vector2(chest_aim.x, _chest_p + _hold_f * neck)
 		var err := Vector2(wrapf(want.x - aim_yaw, -PI, PI), want.y - aim_pitch)
 		if _anchor == "" or _anchor == "over":
 			err.y = 0.0
