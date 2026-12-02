@@ -111,7 +111,7 @@ static func view_world_rect(xf: Transform2D, side: float) -> Rect2:
 func _draw() -> void:
 	var s := size
 	var o := opacity
-	draw_rect(Rect2(Vector2.ZERO, s), Color(0.045, 0.05, 0.06, 0.62 * o))   # a dark translucent ground outside the map (the reference's)
+	draw_rect(Rect2(Vector2.ZERO, s), Color(HudDraw.SLOT_BG, 0.76 * o))      # outside the map: the weapon panel's dark translucent ground
 	if hud == null or hud.editor_mode or hud.arena == null or hud.player == null:
 		_placeholder(s, o, turns())
 		_frame(s, o)

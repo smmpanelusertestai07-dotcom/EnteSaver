@@ -124,7 +124,7 @@ reference:
   sentence case and semi-bold ("Reload", "Tap to switch", "Objective: 5", the feed's verbs, the pick
   panel's "Rounds" and "2 Rounds"); panel titles and buttons stay caps.
 - The minimap is a plain dark square: one dark hairline round it, no light frame; outside the
-  floor plan its ground is dark and translucent (#0B0D0F at 62 %), not a filled slate.
+  floor plan its ground is the weapon panel's (`HudDraw.SLOT_BG` at 76 %), not a filled slate.
 - The weapon pick: the title in caps with its rounds yellow, a bare orange X (no disc), a darker
   bar holding the Rounds strip (a yellow mark and "Rounds" at its left end), a flat yellow SELECT.
 - Crosshair: WHITE by default, a thin circle + small centre dot (fixed with four short outer ticks
