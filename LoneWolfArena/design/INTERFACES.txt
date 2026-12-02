@@ -1152,7 +1152,9 @@ ROUND 8 - OUT OF THE MATCH
   password never leaves the host), "code" (6 digits), "ts", "sig"}; sig = RSA-SHA256 over
   `NetRooms.card_text(d)` = "room|id|name|host|size|filled|total|rules|pw 1/0|code|ts" with the
   host's player key (the signed text is 1.10's; "sv" is outside it: 1.10.x cards have none and
-  read as sv 1 = a host that signs neither its join answers nor its room's messages).
+  read as sv 1 = a host that signs neither its join answers nor its room's messages). The Privacy
+  Notice's room sentence lists what the card shows, "sv" as the version of the room messages the
+  game uses (tests/login_check.gd holds the two together).
   `NetRooms.check(payload, topic_id, now, me, any_age)`: types, lengths (name <=
   RoomRules.NAME_MAX 24, cleaned by `RoomRules.clean_name` (the apostrophe stays), host and rules
   <= FIELD_MAX 48, pk <= 1024), no "|" in the signed text fields, id = sha256(pk)[0:32] = the

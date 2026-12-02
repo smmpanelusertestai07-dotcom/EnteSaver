@@ -146,8 +146,8 @@ static func privacy_sections() -> Array:
 			+ "searching, so two searching players can find each other. A custom room you create is PUBLIC unless "
 			+ "you switch its ROOM TYPE to PRIVATE: while a public room is open, every "
 			+ "player online can see its name, your name and player ID, its room ID, its mode and rules, how many "
-			+ "players are in it and whether it has a password (never the password); a private room "
-			+ "is never listed. Like any internet service, the relay sees "
+			+ "players are in it, whether it has a password (never the password) and which version of the room "
+			+ "messages your game uses; a private room is never listed. Like any internet service, the relay sees "
 			+ "your phone's internet (IP) address while it is connected.") % relay],
 		["Matches and chat are end-to-end encrypted", "Everything sent during an online match, chat included, is "
 			+ "encrypted on the two phones, with keys only they hold, before it leaves them: the relay only passes on "
