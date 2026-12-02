@@ -135,11 +135,13 @@ func _place_panel() -> void:
 	var vs := size
 	var lo := HudLayout.minimap_rect(layout.minimap, vs).end.x + 8.0
 	var hi := HudLayout.weapon_main(layout.weapons, vs).position.x - 8.0
-	var rp := HudLayout.center(layout.repick, vs)
-	var rr := HudLayout.touch_radius(layout.repick, vs)
-	if rp.x > vs.x * 0.5 and rp.x < hi and rp.y < 66.0 + maxf(_panel.size.y, 200.0) + rr:
-		hi = rp.x - rr - 8.0
 	var w := maxf(_panel.size.x, _panel.custom_minimum_size.x)
+	# (CHANGE GUN: only where a small step to the left clears it, as at its default place; a button
+	# the player put further in lies under the panel like any other, HIDE shows it)
+	var rp := HudLayout.center(layout.repick, vs)
+	var clear := rp.x - HudLayout.touch_radius(layout.repick, vs) - 8.0
+	if rp.x < hi and rp.y < 66.0 + maxf(_panel.size.y, 200.0) and clear - w >= vs.x * 0.46 - w * 0.5:
+		hi = clear
 	_panel.position = Vector2(clampf(vs.x * 0.5 - w * 0.5, lo, maxf(hi - w, lo)), 66.0)
 	_sync_panel_rect()
 
