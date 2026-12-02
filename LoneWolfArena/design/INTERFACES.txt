@@ -481,13 +481,15 @@ listed here. If a part needs something new from the core, add it in its own file
 - Aim settings on `Player`: `sight_of(def)` ("sniper", "2x", "reddot", "none"), `sens_key(def,
   aiming)` (the sensitivity setting a view turns with), `assist_allowed(aim_precision, aiming)`.
 - The look response on `Player` (`LOOK`: yaw degrees per screen height at sensitivity 0, the
-  share each 100 of sensitivity adds, pitch against yaw, a stroke's slow first stretch and its
-  rate): `sens_gain(value)` (1 at 0, 2 at 200), `look_deg_per_px()` (yaw per pixel past the
-  zone for the view as it is; a sight scales it by its zoom), `look_begin(from_fire_button :=
-  false, past_zone := false)` (a stroke starts: the HUD calls it when a look touch goes down,
-  `set_firing(true)` for FIRE's own drag; `past_zone` for a test's plain turn), `add_look(rel,
-  from_fire_button)` (the stroke's moves). Settings version 9 starts every older file's
-  sensitivities again on the defaults (65 / 85 / 65 / 75 / 65).
+  share each 100 of sensitivity adds, pitch against yaw, and `curve`: the rate as a share of
+  the full one at each distance of the finger from where it went down): `sens_gain(value)` (1
+  at 0, 2 at 200), `look_deg_per_px()` (yaw per pixel at the full rate for the view as it is;
+  a sight scales it by its zoom), `look_travel(d)` (the curve summed up to d screen heights),
+  `look_begin(from_fire_button := false, plain := false)` (a stroke starts: the HUD calls it
+  when a look touch goes down, `set_firing(true)` for FIRE's own drag; `plain` for a test's
+  turn at the full rate), `add_look(rel, from_fire_button)` (the stroke's moves). Settings
+  version 9 starts every older file's sensitivities again on the defaults (65 / 85 / 65 / 75 /
+  65).
 - Lobby Android back closes the top layer (popup: `dialogs.back()`, the popup's own way back;
   settings, PROFILE, wardrobe), then shows a quit dialog (`QuitDialog`, `QuitCancel`,
   `QuitConfirm`); it is ignored during the START overlay.

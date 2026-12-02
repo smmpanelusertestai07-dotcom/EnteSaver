@@ -24,7 +24,7 @@ func run(autotest: Node) -> int:
 	p.global_position = arena.call("closest_nav_point", arena.get("zone_center"))
 	await at.wait(1.0)
 	var vs := get_viewport().get_visible_rect().size
-	p.look_begin(false, true)        # plain turns: past the stroke's slow start (Player.LOOK)
+	p.look_begin(false, true)        # plain turns at the full rate (Player.LOOK)
 	var px_per_deg := 1.0 / p.look_deg_per_px()
 	var from := Vector2(vs.x * 0.62, vs.y * 0.42)          # the free area right of centre
 	await at.shot("cam_00_behind")

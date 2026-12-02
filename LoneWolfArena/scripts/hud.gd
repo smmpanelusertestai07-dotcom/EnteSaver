@@ -601,7 +601,7 @@ func _on_down(index: int, pos: Vector2) -> void:
 		return
 	_touches[index] = {"kind": "look", "id": ""}
 	if player != null:
-		player.look_begin()        # a stroke's first stretch turns the view slowly (Player.LOOK)
+		player.look_begin()        # the look follows the finger from where it went down (Player.LOOK)
 
 
 ## Topmost control under the finger ("" = none): as drawn, the round buttons over the weapon panel

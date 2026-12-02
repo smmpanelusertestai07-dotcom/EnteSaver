@@ -229,13 +229,16 @@ reference:
   FIXED, run mode TAP / DRAG / MIXED). SENSITIVITY on the reference's 0-200 scale with its
   defaults (General 65, Red Dot 85, 2x 65, Sniper 75, Free Look 65) and the DEFAULT / HIGH
   presets. Look response (Player.LOOK, measured on the reference with the same strokes on both
-  games; the aim check proves it): a stroke's first 8 % of the screen height from where the
-  finger went down turns the view at about a quarter of the rate (fine aim; a thumb settling
-  on FIRE does not shake the view), after that the full rate until the finger lifts: at General
-  65 a stroke of 30 / 60 / 100 / 200 / 300 px of a 720 high screen turns 2 / 4 / 14 / 39 / 64
-  degrees. A sensitivity of 0 still turns; 200 turns twice as fast as 0. Pitch turns at 0.72 of
-  the yaw's rate. Through a sight the rate follows the zoom. The drag regions on a target's
-  column (the drag shot) keep their own shares of the screen. VIBRATION: ENEMIES NEARBY (footsteps on), YOU (taking damage off,
+  games; the aim check proves it): the view turns with the finger's place from where it went
+  down, not with its speed, and bringing the finger back turns the view back. The first 8 % of
+  the screen height turns the view at about a quarter of the rate (fine aim; a thumb settling
+  on FIRE does not shake the view), then the full rate up to a third of the screen, then faster
+  and faster (1.8 times at half the screen, 2.3 times from three quarters): at General 65 a
+  stroke of 30 / 60 / 100 / 200 / 300 / 450 / 600 px of a 720 high screen turns 2 / 4 / 14 / 39 /
+  66 / 131 / 216 degrees (the reference: 2 / 4 / 13 / 36 / 63 / 131 / 218). A sensitivity of 0
+  still turns; 200 turns twice as fast as 0. Pitch turns at 0.72 of the yaw's rate. Through a
+  sight the rate follows the zoom. The drag regions on a target's column (the drag shot) keep
+  their own shares of the screen. VIBRATION: ENEMIES NEARBY (footsteps on), YOU (taking damage off,
   shooting off).
   DISPLAY: graphics AUTO / LOW .. EXTREME (AUTO's pick marked, a heat warning before EXTREME) with
   an indented row of picture tiles of our arena at each level (144x81, the level in use framed

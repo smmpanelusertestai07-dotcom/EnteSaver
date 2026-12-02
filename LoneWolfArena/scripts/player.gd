@@ -69,15 +69,18 @@ const DRAG_SHOT_START := 0.04    # no drag by then (or the drag paused): it fire
 const DRAG_SHOT_SETTLE := 0.15   # more s it waits while a drag that ended high on the head or just over it is pulled in
 const HOLD_F_MIN := -3.0         # the lowest height firing holds on a body (0 the chest, 1 the head band's bottom): the feet
 ## The look response, measured on the reference with the same strokes on both games (design/
-## STYLE_SPEC "Look response"). Past the start of a stroke the view turns `yaw` degrees per screen
-## height of drag at sensitivity 0 and each 100 of sensitivity (the settings run 0..200) adds
-## `per_100` of that: 200 turns twice as fast as 0, the default 65 about a third faster. Pitch
-## turns at `pitch` of the yaw's rate. A stroke's first stretch, `zone` screen heights from where
-## the finger went down, turns the view at `zone_rate` of the rate: fine aim for small moves, and
-## a thumb settling on FIRE does not shake the view; once the finger has left the zone the stroke
-## has the full rate until it lifts. Through a sight the rate follows the zoom (the same speed
-## across the screen).
-const LOOK := {"yaw": 136.0, "per_100": 0.5, "pitch": 0.72, "zone": 0.083, "zone_rate": 0.26}
+## STYLE_SPEC "Look response"). The view turns with the finger's place from where it went down,
+## not with its speed: bringing the finger back turns the view back. `yaw` is the full rate in
+## degrees per screen height of drag at sensitivity 0; each 100 of sensitivity (the settings run
+## 0..200) adds `per_100` of that: 200 turns twice as fast as 0, the default 65 about a third
+## faster. Pitch turns at `pitch` of the yaw's rate. `curve` gives the rate as a share of the full
+## one at each distance (screen heights) of the finger from where it went down, straight lines
+## between: a slow first stretch (fine aim, and a thumb settling on FIRE does not shake the
+## view), the full rate from there, and faster and faster past a third of the screen (a long
+## swipe turns right round). Through a sight the rate follows the zoom (the same speed across
+## the screen).
+const LOOK := {"yaw": 136.0, "per_100": 0.5, "pitch": 0.72,
+	"curve": [[0.0, 0.26], [0.0833, 0.26], [0.0833, 1.0], [0.347, 1.0], [0.521, 1.8], [0.729, 2.32]]}
 
 var rig: Node3D
 var yaw_node: Node3D
@@ -94,7 +97,7 @@ var room_assist := true               # a custom room's AIM ASSIST rule (RoomRul
 var aim_zone := ""                    # crosshair on the assist target: "head", "body" or ""
 var _shot_wait := -1.0                # s since the press while the first shot waits (-1: not waiting)
 var _stroke := [Vector2.ZERO, Vector2.ZERO]   # the finger from where it went down (screen heights): a look stroke, FIRE's drag
-var _stroke_live := [false, false]            # that stroke has left its zone (LOOK): the full rate until the finger lifts
+var _stroke_plain := [false, false]           # that stroke turns at the full rate all along (a test's plain turn)
 var _v_drag := 0.0                    # vertical look drag since the last physics tick (screen heights)
 var _v_travel := 0.0                  # the thumb's net vertical travel since FIRE went down (+ = up)
 var _v_moved := false                 # the thumb moved up or down in this tick
@@ -212,8 +215,8 @@ static func sens_gain(value: float) -> float:
 	return 1.0 + clampf(value, 0.0, 200.0) / 100.0 * float(LOOK.per_100)
 
 
-## Degrees of yaw one pixel of drag gives past a stroke's zone, for the view as it is: the hip's
-## or the sight's sensitivity, and through a sight the zoom (the same speed across the screen).
+## Degrees of yaw one pixel of drag gives at the full rate (LOOK), for the view as it is: the
+## hip's or the sight's sensitivity, and through a sight the zoom (the same speed across the screen).
 func look_deg_per_px() -> float:
 	var vh := get_viewport().get_visible_rect().size.y
 	var rate := float(LOOK.yaw) / maxf(vh, 1.0) * sens_gain(float(Game.settings.get(sens_key(weapon().def, ads), 65)))
@@ -223,27 +226,45 @@ func look_deg_per_px() -> float:
 
 
 ## A look stroke starts: the finger went down on the look area (FIRE's own drag starts with
-## set_firing). Its first stretch turns the view slowly (LOOK.zone). past_zone: already past it
-## (a test that wants a plain turn).
-func look_begin(from_fire_button := false, past_zone := false) -> void:
+## set_firing). plain: the stroke turns at the full rate all along (a test that wants a plain
+## turn; a player's stroke follows LOOK.curve).
+func look_begin(from_fire_button := false, plain := false) -> void:
 	var k := 1 if from_fire_button else 0
 	_stroke[k] = Vector2.ZERO
-	_stroke_live[k] = past_zone
+	_stroke_plain[k] = plain
 
 
-## The share of a move (screen heights) of stroke k that is past the stroke's zone: 0 inside it,
-## 1 once the finger has left it, the part past the edge for the move that crosses it.
-func _past_zone(k: int, move: Vector2) -> float:
-	if _stroke_live[k]:
+## LOOK.curve summed up from 0 to d (screen heights from where the finger went down): the drag at
+## the full rate that turns the view as far.
+static func look_travel(d: float) -> float:
+	var curve: Array = LOOK.curve
+	var sum := 0.0
+	for i in curve.size() - 1:
+		var a: Array = curve[i]
+		var b: Array = curve[i + 1]
+		if d <= float(a[0]):
+			return sum
+		if float(b[0]) > float(a[0]):
+			var x := minf(d, float(b[0]))
+			var at_x := lerpf(float(a[1]), float(b[1]), (x - float(a[0])) / (float(b[0]) - float(a[0])))
+			sum += (x - float(a[0])) * (float(a[1]) + at_x) * 0.5
+	var last: Array = curve[curve.size() - 1]
+	return sum + maxf(d - float(last[0]), 0.0) * float(last[1])
+
+
+## The rate (a share of the full one) of a move (screen heights) of stroke k, which takes the
+## finger from one distance from where it went down to another: exact for any size of move.
+func _stroke_rate(k: int, move: Vector2) -> float:
+	if _stroke_plain[k]:
 		return 1.0
 	var from: Vector2 = _stroke[k]
 	var to := from + move
 	_stroke[k] = to
-	var z := float(LOOK.zone)
-	if to.length() <= z:
-		return 0.0
-	_stroke_live[k] = true
-	return clampf((to.length() - z) / maxf(to.length() - from.length(), 1e-6), 0.0, 1.0)
+	var d0 := from.length()
+	var d1 := to.length()
+	if absf(d1 - d0) < 1e-5:
+		return (look_travel(d0 + 0.001) - look_travel(maxf(d0 - 0.001, 0.0))) / (0.001 + minf(d0, 0.001))
+	return (look_travel(d1) - look_travel(d0)) / (d1 - d0)
 
 
 func reset_for_round(pos: Vector3, yaw: float) -> void:
@@ -400,9 +421,9 @@ func add_look(rel: Vector2, from_fire_button := false) -> void:
 	var deg_per_px := look_deg_per_px()
 	if from_fire_button:
 		deg_per_px *= maxf(float(Game.settings.sens_fire), 1.0) / 100.0
-	# The stroke's first stretch turns the view slowly (LOOK); the drag regions on a target's
-	# column below have their own shares of the screen and are not slowed twice.
-	var rate := lerpf(float(LOOK.zone_rate), 1.0, _past_zone(1 if from_fire_button else 0, rel / maxf(vh, 1.0)))
+	# The rate follows the finger's distance from where it went down (LOOK.curve); the drag
+	# regions on a target's column below have their own shares of the screen instead.
+	var rate := _stroke_rate(1 if from_fire_button else 0, rel / maxf(vh, 1.0))
 	var fx := rate
 	if aim_zone != "" and _assist_active():
 		fx = lerpf(1.0, float(ASSIST.friction), _assist_strength())
