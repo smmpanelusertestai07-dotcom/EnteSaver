@@ -198,7 +198,9 @@ listed here. If a part needs something new from the core, add it in its own file
   none while a panel of the HUD, the MIC MODE popup, the chat panel or the quick chat bubble lies
   over the place (`HudNet.covered`). `HudNet.attach(hud, true, true)` is the HUD editor's preview:
   every network button drawn at the layout's values, no input, no ping; the editor moves, sizes and
-  fades the four `HudLayout.NET` widgets, TALK / CHAT / MUTE follow SPEAKER / MIC. Every other match
+  fades the four `HudLayout.NET` widgets, TALK / CHAT / MUTE follow SPEAKER / MIC (the editor's own
+  panel lies over QUICK CHAT's and MARKER's default places: its HIDE folds it to its two top rows,
+  `_panel.reset_size()`, and they can be picked up). Every other match
   (TRAINING GROUND) gets it too with `net` false (`HudNet.attach(hud, false)`): only the ping chip,
   the relay's round trip while connected (`Cloud.relay_ping()`), else a grey "--", no tag.
 

@@ -105,7 +105,11 @@ func _build_panel() -> void:
 	_hide_btn = UI.button("HIDE", 16, "ghost", Vector2(84, 56))
 	_hide_btn.pressed.connect(func() -> void:
 		_body.visible = not _body.visible
-		_hide_btn.text = "HIDE" if _body.visible else "SHOW")
+		_hide_btn.text = "HIDE" if _body.visible else "SHOW"
+		# (a panel grows by itself but never shrinks: without this HIDE left an empty box as tall as
+		# before over the controls under it)
+		_panel.reset_size.call_deferred()
+		_place_panel.call_deferred())
 	sel_row.add_child(_hide_btn)
 	_body = VBoxContainer.new()
 	_body.add_theme_constant_override("separation", 4)
