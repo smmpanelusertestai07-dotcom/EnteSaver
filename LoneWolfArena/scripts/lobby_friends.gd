@@ -40,9 +40,14 @@ var _net_note := ""
 var _net_refresh_t := 0.0
 var _friend_query := ""                # FRIENDS tab search (an ID or a name)
 ## The next custom room as the create page (RoomCreate) edits it: its page (ROOM / GAME), name,
-## password, mode (SOLO 1, DUO 2, SQUAD 4) and rules (RoomRules); kept while the tab is redrawn.
-var room_draft := {"page": "room", "name": "", "pin": "", "pin_auto": false, "size": 1, "rules": RoomRules.classic(1), "public": false}
+## password, mode (SOLO 1, DUO 2, SQUAD 4), rules (RoomRules) and whether it is PUBLIC (listed for
+## every player online: YES unless the host switches it off); kept while the tab is redrawn.
+var room_draft := {"page": "room", "name": "", "pin": "", "pin_auto": false, "size": 1, "rules": RoomRules.classic(1), "public": true}
 var _room_join_code := ""              # the room this phone asked to join (for its status line)
+var rooms_size := 0                    # the room list's team-size tab (0 ALL ROOMS, 1 SOLO, 2 DUO, 4 SQUAD)
+var rooms_open_only := false           # ... and its OPEN ONLY field (RoomList)
+var _rooms_on := false                 # this lobby asked the cloud for the live room list (Cloud.start_rooms)
+var _rooms_badge := -1                 # the number SELECT MODE's CUSTOM ROOM button shows
 var _dir_on := false                   # this window asked the cloud for the player cards
 var _place := {}                       # the tab and scroll a player's card was opened from: {"kind", "scroll"}
 var _scroll_back := -1                 # open(kind, true) scrolls the new list back there once it is laid out
@@ -120,6 +125,9 @@ func on_lobby_exit() -> void:
 	if _dir_on:
 		_dir_on = false
 		cloud.stop_directory("window")
+	if _rooms_on:
+		_rooms_on = false
+		cloud.stop_rooms("lobby")
 	cloud.cancel_invite()
 	if not cloud.in_session:
 		cloud.close_room()
@@ -136,10 +144,12 @@ func on_lobby_exit() -> void:
 func process(delta: float) -> void:
 	_follow_keyboard()
 	NetRooms.hub().process(delta, Game.cloud)
+	_follow_rooms()
 	_badge_t -= delta
 	if _badge_t <= 0.0:
 		_badge_t = 0.5
 		_update_badge()
+		_update_rooms_badge()
 	if _scroll_back >= 0 and _net_scroll and is_instance_valid(_net_scroll):
 		_scroll_wait -= 1
 		if _scroll_wait <= 0:                # two frames: the new list and the window are laid out
@@ -180,8 +190,8 @@ const PAGE_HELP := {
 	"online": "Players online now can be challenged: DUEL 1 VS 1. ADD FRIEND works for every player, online or not (an offline player gets the request when they come back).",
 	"friends": "Search any player by ID or name. Friend requests reach players who are offline too. Friends who are online can be challenged to a 1 vs 1 duel.",
 	"requests": "Players who asked to be your friend. ACCEPT adds them to your friends on both phones.",
-	"room": "PUBLIC rooms are listed for every player online; a private one is joined with its ID and password. The host picks SOLO, DUO or SQUAD; players take the places they tap. Only the host starts, empty places stay empty.",
-	"rooms": "Rooms their hosts made PUBLIC. Tap one to join it (a password is asked only when it has one), type a room ID, or QUICK JOIN the newest room with a free place.",
+	"room": "A new room is PUBLIC: listed for every player online, with a padlock when it has a password. Switch PUBLIC to NO for a private room, joined with its ID and password only. The host picks SOLO, DUO or SQUAD; players take the places they tap. Only the host starts, empty places stay empty.",
+	"rooms": "The rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or QUICK JOIN a room with a free place and no password. The tabs on the left show one team size.",
 }
 
 
@@ -192,18 +202,31 @@ static func requests_caption(n: int) -> String:
 
 
 func open(kind := "online", back := false) -> void:
+	var cloud := Game.cloud_service()
+	if kind == "rooms" and (cloud.room_code != "" or cloud.join_state in ["asking", "in"]):
+		kind = "room"                    # in a room (or on the way into one): CUSTOM ROOM is that room
 	_net_kind = kind
 	_scroll_back = int(_place.scroll) if back and String(_place.get("kind", "")) == kind else -1
 	_scroll_wait = 2
-	var cloud := Game.cloud_service()
 	cloud.start_lobby()
-	cloud.start_directory("window")  # every registered player, online or not
-	_dir_on = true
+	var rooms_page := kind in ["rooms", "room"]
+	if not rooms_page:
+		cloud.start_directory("window")  # every registered player, online or not
+		_dir_on = true
 	var own := OWN_PAGES.has(kind)
-	var page := lobby.dialogs.open_page(String(OWN_PAGES.get(kind, "FRIENDS")), not own)
-	if kind == "room" and cloud.room_code == "" and cloud.join_state == "":
+	var create_form := kind == "room" and cloud.room_code == "" and cloud.join_state == ""
+	var page := lobby.dialogs.open_page("CREATE ROOM" if create_form else String(OWN_PAGES.get(kind, "FRIENDS")),
+		not own or kind == "rooms" or create_form)
+	if rooms_page:
+		lobby.dialogs.modal.set_meta("rooms_live", true)     # the live room list while this page is open (_follow_rooms)
+		_follow_rooms()
+	if create_form:
 		lobby.dialogs.modal.set_meta("on_back", open.bind("rooms"))     # the create form's X: back to the list
 	var tabs: VBoxContainer = page.tabs
+	if kind == "rooms":
+		RoomList.build_tabs(self, tabs)  # ALL ROOMS / SOLO / DUO / SQUAD
+	elif create_form:
+		RoomCreate.build_tabs(self, tabs)   # ROOM / GAME
 	for t: Array in ([] if own else PAGE_TABS):
 		var tk := String(t[0])
 		var cap := requests_caption(cloud.friend_requests.size()) if tk == "requests" else String(t[1])
@@ -224,10 +247,14 @@ func open(kind := "online", back := false) -> void:
 	var v: VBoxContainer = page.body
 	if kind == "friends":
 		_build_friends_tab(v)
+	elif kind == "rooms":
+		RoomList.build_head(self, v, String(PAGE_HELP.rooms))
 	else:
 		# the section title and its "?" (the guide behind it, no paragraph on the page)
 		var title := String(PAGE_HEADS.get(kind, ""))
-		if kind == "room" and (cloud.room_code != "" or cloud.join_state != ""):
+		if create_form:
+			title = "GAME SETTINGS" if String(room_draft.page) == "game" else "ROOM SETTINGS"
+		elif kind == "room":
 			title = "YOUR ROOM"           # (a room open or being joined: not the create form)
 		var head := UI.section(title, 21)
 		head.add_child(UI.help_button(LobbyLan.GUIDE if kind == "local" else String(PAGE_HELP.get(kind, ""))))
@@ -250,10 +277,14 @@ func open(kind := "online", back := false) -> void:
 	_net_list.add_theme_constant_override("separation", 6)
 	_net_scroll.add_child(_net_list)
 	if kind == "room":
-		_build_room_tab(_net_list)       # (in the list's scroll: the create page is taller than the screen)
+		_build_room_tab(_net_list)       # (in the list's scroll: the GAME options can be taller than the screen)
 		UI.drag_scroll(_net_scroll, _net_list)
+		if create_form:
+			RoomCreate.build_foot(self, v)   # (CREATE ROOM under them)
+		elif room_inside(cloud):
+			_build_room_bar(v, cloud, cloud.room_code != "")     # (LEAVE, INVITE, ROOM CHAT, the voice pill, START)
 	elif kind == "rooms":
-		_build_rooms_bar(v)              # (the ID field, QUICK JOIN, CREATE under the list)
+		RoomList.build_bar(self, v)      # (REFRESH, the ID field, QUICK JOIN, CREATE under the list)
 	_net_sig = "-"
 	_net_note = ""
 	_refresh_friends()
@@ -305,32 +336,146 @@ func _build_friends_tab(v: VBoxContainer) -> void:
 	v.add_child(me)
 
 
-## CUSTOM ROOM tab: create one (password, the mode: SOLO 1 VS 1 with its rules, DUO 2 VS 2, SQUAD
-## 4 VS 4) or join one (ID + password). In a room (Cloud.in_room: the room is a group whose players
-## joined by its code): the ID and password, the BLUE / ORANGE places (SlotPanel, host_word HOST: a
-## tap on an empty place moves this player there, Cloud.room_take; the host's KICK on every other
-## player, Cloud.kick_from_group) and the host's START (Cloud.room_start, only the host's works:
-## uneven teams are fine, empty places stay empty, never a bot). A player out of the room (KICK, the
-## room closed, its host gone) is back on the tab with a notice (Cloud.room_notice).
+## The "room" page: the create form (RoomCreate: ROOM TYPE, name, password, the mode: SOLO 1 VS 1
+## with its rules, DUO 2 VS 2, SQUAD 4 VS 4), the way into a room (JoinState: JOINING, WRONG
+## PASSWORD with TRY ANOTHER PASSWORD, FULL, NOT FOUND, each with the way back to the list), or the
+## room itself (_build_room_inside: Cloud.in_room, the room is a group whose players joined by its
+## ID): the BLUE / ORANGE places (SlotPanel, host_word HOST: a tap on an empty place moves this
+## player there, Cloud.room_take; the host's KICK on every other player, Cloud.kick_from_group) and
+## the bottom bar with the host's START (Cloud.room_start, only the host's works: uneven teams are
+## fine, empty places stay empty, never a bot). A player out of the room (KICK, the room closed, its
+## host gone) gets a notice (Cloud.room_notice) and is back on the list of rooms.
 func _build_room_tab(v: VBoxContainer) -> void:
 	var cloud := Game.cloud_service()
-	if cloud.room_code != "":
-		var head := UI.label("ROOM ID  %s     PASSWORD  %s" % [cloud.room_code, cloud.room_pin], 30, UI.TEXT, "heavy")
-		head.name = "RoomHead"
-		v.add_child(head)
-		var size := int(cloud.group.get("size", 1)) if cloud.in_room() else 1
-		v.add_child(UI.label(_room_mode_text(size), 18, UI.TEXT_DIM, "semi"))
-		v.add_child(SlotPanel.rules_strip(cloud.room_rules, size > 1))
-		if cloud.in_room():
-			_room_slots(v, cloud, true)
+	if room_inside(cloud):
+		_build_room_inside(v, cloud, cloud.room_code != "")
+		return
+	if cloud.join_state != "":
+		var msg := {"asking": "JOINING ROOM %s...", "in": "JOINING ROOM %s...",
+			"wrong": "WRONG PASSWORD FOR ROOM %s", "full": "ROOM %s IS FULL", "none": "NO ROOM %s FOUND (OR ITS HOST LEFT)"}
+		var st := UI.label(String(msg.get(cloud.join_state, "%s")) % String(_room_join_code), 24, UI.TEXT, "heavy")
+		st.name = "JoinState"
+		v.add_child(st)
 		var row := HBoxContainer.new()
-		row.alignment = BoxContainer.ALIGNMENT_END
 		row.add_theme_constant_override("separation", 12)
-		var close := UI.button("CLOSE ROOM", 19, "light", Vector2(200, 56))
-		close.pressed.connect(func() -> void:
+		v.add_child(row)
+		var back := UI.button("CANCEL" if cloud.join_state in ["asking", "in"] else "BACK TO THE ROOMS", 19, "light", Vector2(240, 56))
+		back.name = "JoinBack"
+		back.pressed.connect(func() -> void:
+			Game.cloud_service().leave_join()
+			open("rooms"))
+		row.add_child(back)
+		if cloud.join_state == "wrong":
+			var again := UI.button("TRY ANOTHER PASSWORD", 19, "primary", Vector2(300, 56))
+			again.name = "JoinRetry"
+			var code := String(_room_join_code)
+			again.pressed.connect(func() -> void:
+				Game.cloud_service().leave_join()
+				_ask_room_pin(code, ""))
+			row.add_child(again)
+		return
+	# Create (RoomCreate: the ROOM and GAME tabs). A PUBLIC room has no password unless the player
+	# types one; a PRIVATE one gets a made-up password to start from (pin_auto: made up here, not
+	# typed, so switching back to PUBLIC clears it).
+	if String(room_draft.pin) == "" and not bool(room_draft.get("public", true)):
+		room_draft.pin = "%04d" % randi_range(0, 9999)
+		room_draft.pin_auto = true
+	v.add_child(RoomCreate.build(self))
+
+
+## In a room: this phone hosts one, or it joined one and is in its group.
+static func room_inside(cloud: Cloud) -> bool:
+	return cloud.room_code != "" or (cloud.join_state == "in" and cloud.in_room())
+
+
+## Inside a room, the host's view and a player's alike: the head (RoomHead: the room's name, its ID
+## with COPY, the host's password and whether the room is listed), what it plays, its rules strip
+## and the places (SlotPanel). The buttons are the page's bottom bar (_build_room_bar).
+func _build_room_inside(v: VBoxContainer, cloud: Cloud, host: bool) -> void:
+	var size := int(cloud.group.get("size", 1)) if cloud.in_room() else 1
+	var rules: Dictionary = cloud.room_rules if host else cloud.joined_rules
+	var code := cloud.room_code if host else String(cloud.group.get("room", _room_join_code))
+	var head := HBoxContainer.new()
+	head.name = "RoomHead"
+	head.add_theme_constant_override("separation", 14)
+	var nm := UI.label(String(rules.get("name", "")) if String(rules.get("name", "")) != "" else "CUSTOM ROOM", 26, UI.TEXT, "heavy")
+	nm.name = "RoomTitle"
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UI.ellipsis(nm)
+	head.add_child(nm)
+	var id := UI.label("ID  %s" % code, 26, UI.ACCENT, "heavy")
+	id.name = "RoomId"
+	head.add_child(id)
+	var copy := UI.button("COPY", 16, "light", Vector2(96, 44))
+	copy.name = "RoomCopyId"
+	copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	copy.pressed.connect(func() -> void:
+		DisplayServer.clipboard_set(room_share_text(Game.cloud_service()))
+		note("COPIED: SEND IT TO YOUR FRIENDS"))
+	head.add_child(copy)
+	if host:
+		var pw := UI.label("PASSWORD  %s" % cloud.room_pin if cloud.room_pin != "" else "NO PASSWORD", 18, UI.TEXT if cloud.room_pin != "" else UI.TEXT_DIM, "bold")
+		pw.name = "RoomPassword"
+		head.add_child(pw)
+		var kind := UI.label("PUBLIC" if cloud.room_public else "PRIVATE", 14, UI.INK if cloud.room_public else UI.TEXT, "heavy")
+		kind.name = "RoomTypeTag"
+		kind.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		kind.add_theme_stylebox_override("normal", UI.chamfer(UI.ACCENT if cloud.room_public else Color(1, 1, 1, 0.14), 6, 0, Color.TRANSPARENT, 8.0))
+		head.add_child(kind)
+	v.add_child(head)
+	v.add_child(UI.label(_room_mode_text(size), 18, UI.TEXT_DIM, "semi"))
+	if host or not rules.is_empty():         # (an older host sends none: its rules come with START)
+		v.add_child(SlotPanel.rules_strip(rules, size > 1))
+	if cloud.in_room():
+		_room_slots(v, cloud, host)
+
+
+## What COPY and INVITE give of the room: its ID, and the host's password when it has one.
+static func room_share_text(cloud: Cloud) -> String:
+	var code := cloud.room_code if cloud.room_code != "" else String(cloud.group.get("room", ""))
+	var t := "JOIN MY CUSTOM ROOM! ROOM ID: %s" % code
+	if cloud.room_code != "" and cloud.room_pin != "":
+		t += " PASSWORD: %s" % cloud.room_pin
+	return t
+
+
+## The bottom bar inside a room (RoomBar): CLOSE ROOM (the host's) or LEAVE, INVITE (friends
+## online get the room's ID as a chat message), ROOM CHAT, the voice pill (mic | speaker), and at
+## the right the host's START (yellow; greyed until a match can start) or, for a player, the line
+## that the host starts.
+func _build_room_bar(v: VBoxContainer, cloud: Cloud, host: bool) -> void:
+	var bar := HBoxContainer.new()
+	bar.name = "RoomBar"
+	bar.add_theme_constant_override("separation", 10)
+	var out := UI.button("CLOSE ROOM" if host else "LEAVE", 18, "light", Vector2(170, 56))
+	out.name = "RoomLeave"
+	out.pressed.connect(func() -> void:
+		if host:
 			Game.cloud_service().close_room()
-			open("room"))
-		var start := UI.button("START", 22, "primary", Vector2(200, 56))
+		else:
+			Game.cloud_service().leave_join()
+		open("rooms"))
+	bar.add_child(out)
+	var inv := UI.button("INVITE", 18, "dark", Vector2(150, 56))
+	inv.name = "RoomInvite"
+	inv.icon = UI.icon_texture("v_friends")
+	inv.add_theme_constant_override("icon_max_width", 24)
+	inv.pressed.connect(room_invite)
+	bar.add_child(inv)
+	var chat := UI.button("ROOM CHAT", 18, "dark", Vector2(170, 56))
+	chat.name = "RoomChat"
+	chat.disabled = not cloud.in_room()
+	chat.pressed.connect(func() -> void:
+		LobbyNet.open_group(lobby)
+		if lobby.dialogs.modal and is_instance_valid(lobby.dialogs.modal):
+			lobby.dialogs.modal.set_meta("on_back", open.bind("room")))
+	bar.add_child(chat)
+	bar.add_child(_room_voice())
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(gap)
+	if host:
+		var start := UI.button("START", 24, "primary", Vector2(240, 60))
 		start.name = "RoomStart"
 		start.disabled = not room_ready(cloud)
 		start.pressed.connect(func() -> void:
@@ -342,104 +487,132 @@ func _build_room_tab(v: VBoxContainer) -> void:
 				_net_sig = "-"
 				UI.set_caption(start, "START")
 				start.disabled = false)
-		row.add_child(close)
-		row.add_child(start)
-		v.add_child(row)
-		return
-	if cloud.join_state != "":
-		var msg := {"asking": "JOINING ROOM %s...", "in": "IN ROOM %s: WAITING FOR THE HOST TO START",
-			"wrong": "WRONG PASSWORD FOR ROOM %s", "full": "ROOM %s IS FULL", "none": "NO ROOM %s FOUND (OR ITS HOST LEFT)"}
-		var st := UI.label(String(msg.get(cloud.join_state, "%s")) % String(_room_join_code), 24, UI.TEXT, "heavy")
-		st.name = "JoinState"
-		v.add_child(st)
-		if cloud.join_state == "in" and cloud.in_room():
-			var jsize := int(cloud.group.get("size", 1))
-			v.add_child(UI.label(_room_mode_text(jsize), 18, UI.TEXT_DIM, "semi"))
-			if not cloud.joined_rules.is_empty():       # (an older host sends none: its rules come with START)
-				v.add_child(SlotPanel.rules_strip(cloud.joined_rules, jsize > 1))
-			_room_slots(v, cloud, false)
-		var back := UI.button("LEAVE" if cloud.join_state in ["asking", "in"] else "BACK", 19, "light", Vector2(200, 56))
-		back.pressed.connect(func() -> void:
-			Game.cloud_service().leave_join()
-			open("room"))
-		v.add_child(back)
-		return
-	# Create (RoomCreate: the ROOM and GAME pages), then join by ID and password below it.
-	# A private room gets a made-up password to start from; a PUBLIC one none (pin_auto: made up
-	# here, not typed, so switching PUBLIC on clears it).
-	if String(room_draft.pin) == "" and not bool(room_draft.get("public", false)):
-		room_draft.pin = "%04d" % randi_range(0, 9999)
-		room_draft.pin_auto = true
-	v.add_child(RoomCreate.build(self))
-	# Join: room ID + password.
-	var join := HBoxContainer.new()
-	join.add_theme_constant_override("separation", 10)
-	join.add_child(UI.label("JOIN A ROOM", 20, UI.TEXT, "bold"))
-	var code := _text_field("ROOM ID", 6, true)
-	code.name = "JoinCode"
-	join.add_child(code)
-	var jpin := _text_field("PASSWORD", 6, true)
-	jpin.name = "JoinPin"
-	join.add_child(jpin)
-	var go := UI.button("JOIN", 20, "primary", Vector2(150, 56))
-	go.name = "RoomJoin"
-	go.pressed.connect(func() -> void:
-		if code.text.length() != 6 or jpin.text.length() < 4:
-			_net_note = "ENTER THE 6-DIGIT ROOM ID AND ITS PASSWORD"
-			_net_sig = "-"
-			return
-		_room_join_code = code.text
-		Game.cloud_service().join_room(code.text, jpin.text)
-		open("room"))
-	join.add_child(go)
-	v.add_child(join)
-
-
-## CUSTOM ROOM's list page under the list: a room ID field (and its password, asked only when
-## needed), JOIN, QUICK JOIN (the newest public room with a free place and no password) and the
-## yellow CREATE (the create form, "room"). Node names: RoomsIdField, RoomsPinField, RoomsJoin,
-## RoomsQuick, RoomsCreate; rows PublicRoom_<code> (fill_rooms).
-func _build_rooms_bar(v: VBoxContainer) -> void:
-	var bar := HBoxContainer.new()
-	bar.name = "RoomsBar"
-	bar.add_theme_constant_override("separation", 10)
-	var code := _text_field("TAP TO ENTER A ROOM ID", 6, true)
-	code.name = "RoomsIdField"
-	bar.add_child(code)
-	var pin := _text_field("PASSWORD", 6, true)
-	pin.name = "RoomsPinField"
-	pin.custom_minimum_size.x = 150
-	pin.size_flags_horizontal = Control.SIZE_FILL
-	pin.visible = false                # shown when the ID's room needs one (or is not listed)
-	bar.add_child(pin)
-	code.text_changed.connect(func(t: String) -> void:
-		var known := NetRooms.hub().by_code(t, int(Time.get_unix_time_from_system()))
-		pin.visible = t.length() == 6 and (known.is_empty() or bool(known.pw)))
-	var join := UI.button("JOIN", 19, "light", Vector2(120, 56))
-	join.name = "RoomsJoin"
-	join.pressed.connect(func() -> void:
-		if code.text.length() != 6:
-			note("ENTER THE 6-DIGIT ROOM ID")
-			return
-		if pin.visible and pin.text.length() < 4:
-			note("THIS ROOM NEEDS ITS PASSWORD (4 TO 6 DIGITS)")
-			return
-		join_public(code.text, pin.text if pin.visible else ""))
-	bar.add_child(join)
-	var quick := UI.button("QUICK JOIN", 19, "light", Vector2(170, 56))
-	quick.name = "RoomsQuick"
-	quick.pressed.connect(func() -> void:
-		var e := NetRooms.hub().quick_pick(int(Time.get_unix_time_from_system()))
-		if e.is_empty():
-			note("NO OPEN PUBLIC ROOM RIGHT NOW: CREATE ONE")
-			return
-		join_public(String(e.code), ""))
-	bar.add_child(quick)
-	var make := UI.button("CREATE", 22, "primary", Vector2(180, 56))
-	make.name = "RoomsCreate"
-	make.pressed.connect(open.bind("room"))
-	bar.add_child(make)
+		bar.add_child(start)
+	else:
+		var wait := UI.label("THE HOST STARTS THE MATCH", 18, UI.ACCENT, "bold")
+		wait.name = "RoomWait"
+		bar.add_child(wait)
 	v.add_child(bar)
+
+
+## The room's voice pill (RoomVoice): mic | speaker as the lobby's pill under the character (which
+## the page covers); a tap on a half opens its popup (VoiceButtons.open_popup: OFF / ALL / GROUP).
+func _room_voice() -> Control:
+	var pill := Control.new()
+	pill.name = "RoomVoice"
+	pill.custom_minimum_size = VoiceButtons.PILL
+	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pill.mouse_filter = Control.MOUSE_FILTER_STOP
+	pill.draw.connect(func() -> void:
+		var s := pill.size
+		pill.draw_style_box(UI.box(Color(0.02, 0.02, 0.025, 0.66), 22, 1, Color(1, 1, 1, 0.16), 0.0), Rect2(Vector2.ZERO, s))
+		pill.draw_line(Vector2(s.x * 0.5, 9.0), Vector2(s.x * 0.5, s.y - 9.0), Color(1, 1, 1, 0.22), 1.5)
+		var mic := NetVoice.mic_mode()
+		var spk := NetVoice.speaker_mode()
+		VoiceButtons.draw_mic(pill, Vector2(s.x * 0.25, s.y * 0.5), 20.0, UI.ACCENT if NetVoice.speaking(NetVoice.ME) else UI.TEXT,
+			mic == NetVoice.OFF, mic == NetVoice.GROUP)
+		VoiceButtons.draw_speaker(pill, Vector2(s.x * 0.75, s.y * 0.5), 20.0, UI.TEXT, spk == NetVoice.OFF, spk == NetVoice.GROUP))
+	pill.gui_input.connect(func(ev: InputEvent) -> void:
+		var mb := ev as InputEventMouseButton
+		if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT or pill.has_meta("popup"):
+			return
+		pill.accept_event()
+		Audio.play("ui_click", -6.0)
+		var host := lobby.dialogs.modal as Control
+		if host == null:
+			return
+		var pop := VoiceButtons.open_popup(host, "mic" if mb.position.x < pill.size.x * 0.5 else "speaker",
+			pill.global_position + Vector2(pill.size.x * 0.5, -10.0), false)
+		pill.set_meta("popup", true)
+		pop.tree_exited.connect(func() -> void:
+			if is_instance_valid(pill):
+				pill.remove_meta("popup")))
+	NetVoice.hub().changed.connect(pill.queue_redraw)
+	return pill
+
+
+## INVITE inside a room: the friends online now, each with INVITE (RoomInvite_<code>): the room's
+## ID (and the host's password) goes to them as a friends chat message, which only their phone can
+## read. No friend online: the line to send says so, with COPY.
+func room_invite() -> void:
+	var cloud := Game.cloud_service()
+	var text := room_share_text(cloud)
+	var v := lobby.dialogs.open_modal("INVITE TO THE ROOM", 720.0)
+	lobby.dialogs.modal.set_meta("on_back", open.bind("room"))
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 12)
+	var what := UI.label(text.trim_prefix("JOIN MY CUSTOM ROOM! "), 22, UI.TEXT, "heavy")
+	what.name = "RoomShare"
+	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(what)
+	var copy := UI.button("COPY", 17, "light", Vector2(110, 48))
+	copy.name = "RoomShareCopy"
+	copy.pressed.connect(func() -> void:
+		DisplayServer.clipboard_set(text)
+		UI.set_caption(copy, "COPIED"))
+	line.add_child(copy)
+	v.add_child(line)
+	var online: Array = []
+	for fid: String in (Game.profile.friends as Dictionary).keys():
+		if cloud.peers.has(fid) and not Game.is_blocked(fid) and not _in_this_room(cloud, fid):
+			online.append(fid)
+	if online.is_empty():
+		var none := UI.label("No friend is online right now. Send them the room ID yourself: they type it in CUSTOM ROOM.", 18, UI.TEXT_DIM, "semi")
+		none.name = "RoomInviteNone"
+		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		none.custom_minimum_size = Vector2(640, 0)
+		v.add_child(none)
+		return
+	v.add_child(UI.label("FRIENDS ONLINE", 16, UI.TEXT_DIM, "bold"))
+	for fid: String in online.slice(0, 6):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		var who := UI.label(String((cloud.peers[fid] as Dictionary).get("name", "PLAYER")), 20, UI.TEXT, "bold")
+		who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UI.ellipsis(who)
+		row.add_child(who)
+		var b := UI.button("INVITE", 17, "primary", Vector2(150, 48))
+		b.name = "RoomInvite_" + Cloud.friend_code(fid)
+		b.pressed.connect(func() -> void:
+			var why := Game.cloud_service().send_friend_chat(fid, text)
+			b.disabled = why == ""
+			UI.set_caption(b, "SENT" if why == "" else ("WAIT" if why == "WAIT" else "CANNOT")))
+		row.add_child(b)
+		v.add_child(row)
+
+
+static func _in_this_room(cloud: Cloud, id: String) -> bool:
+	for m: Dictionary in cloud.group_members():
+		if String(m.get("id", "")) == id:
+			return true
+	return false
+
+
+## Whether the live room list is wanted now: a page that shows it is open (the CUSTOM ROOM pages,
+## SELECT MODE with its count: the page's meta "rooms_live"). Listened to only then (Cloud.start_rooms).
+func _follow_rooms() -> void:
+	var m := lobby.dialogs.modal if lobby and lobby.dialogs else null
+	var want := m != null and is_instance_valid(m) and m.has_meta("rooms_live")
+	if want == _rooms_on:
+		return
+	_rooms_on = want
+	_rooms_badge = -1
+	if want:
+		Game.cloud_service().start_rooms("lobby")
+	elif Game.cloud:
+		Game.cloud.stop_rooms("lobby")
+
+
+## SELECT MODE's CUSTOM ROOM button (ModeWay_rooms): the number of rooms with a free place, live
+## (LobbyDialogs.set_rooms_count), while that page is open.
+func _update_rooms_badge() -> void:
+	var m := lobby.dialogs.modal if lobby and lobby.dialogs else null
+	if m == null or not is_instance_valid(m) or not m.has_meta("mode_page"):
+		return
+	var n := int(NetRooms.hub().count().open) if Game.cloud_service().status == "online" else 0
+	if n != _rooms_badge:
+		_rooms_badge = n
+		LobbyDialogs.set_rooms_count(m, n)
 
 
 ## Joins a room by its ID (and password, "" for none) and shows how it goes ("room").
@@ -450,81 +623,56 @@ func join_public(code: String, pin: String) -> void:
 	open("room")
 
 
-## The public rooms, newest first: a row per room (fill: the map picture, the room's name and ID,
-## the mode and team size, n / max players, a lock when it has a password, the join arrow); a tap
-## joins it (asks the password first when it has one). Blocked hosts never show (NetRooms).
-func _fill_rooms(cloud: Cloud) -> void:
-	var now := int(Time.get_unix_time_from_system())
-	var rooms := NetRooms.hub().list(now)
-	var sig := "rooms|%s|%s" % [cloud.status, str(rooms)]
-	if sig == _net_sig:
+## A tap on a room's row: a full room says so, a room with a password asks for it, any other is
+## joined at once. The newest card decides (the row may be a moment old).
+func room_tapped(row: Dictionary) -> void:
+	var e := NetRooms.hub().by_code(String(row.get("code", "")))
+	if e.is_empty():
+		note("ROOM %s JUST CLOSED" % String(row.get("code", "")))
 		return
-	_net_sig = sig
-	for c in _net_list.get_children():
-		_net_list.remove_child(c)
-		c.queue_free()
-	if rooms.is_empty():
-		_net_list.add_child(UI.empty_state("NO PUBLIC ROOMS RIGHT NOW" if cloud.status == "online" else "CONNECTING..."))
-	for e: Dictionary in rooms:
-		_net_list.add_child(_room_row(e))
-	UI.drag_scroll(_net_scroll, _net_list)
+	if NetRooms.is_full(e):
+		note("ROOM %s IS FULL" % String(e.code))
+	elif bool(e.pw):
+		_ask_room_pin(String(e.code), String(e.name))
+	else:
+		join_public(String(e.code), "")
 
 
-const ROOM_SIZES := {1: "SOLO · 1 VS 1", 2: "DUO · 2 VS 2", 4: "SQUAD · 4 VS 4"}
-func _room_row(e: Dictionary) -> Button:
-	var b := Button.new()
-	b.name = "PublicRoom_" + String(e.code)
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 86)
-	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
-		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	var map := UI.texture("mode_lonewolf.jpg")
-	var full := int(e.filled) >= int(e.total)
-	b.draw.connect(func() -> void:
-		var sz := b.size
-		var bg := Color(0.2, 0.15, 0.06, 0.92) if not b.is_pressed() else Color(0.32, 0.24, 0.08, 0.95)
-		b.draw_colored_polygon(UI.chamfer_points(Rect2(Vector2.ZERO, sz), 12.0, ["br"]), bg)
-		b.draw_rect(Rect2(0, sz.y - 3.0, sz.x - 12.0, 3.0), Color(UI.ACCENT, 0.85))
-		var pic := Rect2(6, 6, 150, sz.y - 15)
-		if map:
-			b.draw_texture_rect(map, pic, false)
-		else:
-			b.draw_rect(pic, Color(0.1, 0.1, 0.12))
-		b.draw_rect(Rect2(pic.position.x, pic.end.y - 20, pic.size.x, 20), Color(0, 0, 0, 0.6))
-		HudDraw.text(b, "CARGO CAGE", Vector2(pic.get_center().x, pic.end.y - 10), 13, UI.TEXT, 1, 0, "heavy")
-		var x := pic.end.x + 16.0
-		HudDraw.text(b, String(e.name), Vector2(x, 24), 22, UI.TEXT, 0, 0, "heavy")
-		HudDraw.text(b, "ID %s  ·  HOST %s" % [String(e.code), String(e.host)], Vector2(x, 50), 15, UI.TEXT_DIM, 0, 0, "bold")
-		HudDraw.text(b, String(e.rules), Vector2(x, 70), 14, UI.TEXT_DIM, 0, 0, "semi")
-		var cx := sz.x * 0.62
-		HudDraw.text(b, "LONE WOLF", Vector2(cx, 26), 17, UI.TEXT, 0, 0, "heavy")
-		HudDraw.text(b, String(ROOM_SIZES.get(int(e.size), "")), Vector2(cx, 52), 15, UI.ACCENT, 0, 0, "heavy")
-		var px := sz.x - 190.0
-		HudDraw.text(b, "%d / %d" % [int(e.filled), int(e.total)], Vector2(px, sz.y * 0.5), 22, UI.BAD if full else UI.TEXT, 0, 0, "number")
-		if bool(e.pw):
-			HudDraw.text(b, "PASSWORD", Vector2(px, sz.y * 0.5 + 24), 12, UI.TEXT_DIM, 0, 0, "heavy")
-		# the join mark: a flag with a plus, ours
-		var jc := Vector2(sz.x - 50.0, sz.y * 0.5)
-		b.draw_circle(jc, 24.0, Color(UI.ACCENT, 0.95 if not full else 0.35), true, -1.0, true)
-		LobbyTeam.draw_flag(b, jc + Vector2(-3, 0), 22.0, UI.INK)
-		b.draw_rect(Rect2(jc.x + 7, jc.y + 3, 10, 3), UI.INK)
-		b.draw_rect(Rect2(jc.x + 10.5, jc.y - 0.5, 3, 10), UI.INK))
-	b.pressed.connect(func() -> void:
-		if full:
-			note("ROOM %s IS FULL" % String(e.code))
-			return
-		if bool(e.pw):
-			_ask_room_pin(String(e.code), String(e.name))
-		else:
-			join_public(String(e.code), ""))
-	return b
+## The bottom bar's search square (and ENTER in its field): the room of the typed ID. A listed room
+## is joined as a tap on its row would; an ID that is not listed is a private room (or none): its
+## password is asked.
+func join_by_id(code: String) -> void:
+	if code.length() != 6:
+		note("ENTER THE 6-DIGIT ROOM ID")
+		return
+	var e := NetRooms.hub().by_code(code)
+	if not e.is_empty():
+		room_tapped(e)
+	else:
+		_ask_room_pin(code, "", true)
 
 
-## A public room with a password: the password asked in a popup, then JOIN.
-func _ask_room_pin(code: String, room_name: String) -> void:
+## QUICK JOIN: a room with a free place and no password (of the tab's team size), the one nearest to
+## full first.
+func quick_join() -> void:
+	var e := NetRooms.hub().quick_pick(Time.get_ticks_msec(), rooms_size)
+	if e.is_empty():
+		note("NO OPEN ROOM WITHOUT A PASSWORD RIGHT NOW: CREATE ONE")
+		return
+	join_public(String(e.code), "")
+
+
+## A room's password asked in a popup, then JOIN. maybe: the ID was typed and is not listed (a
+## private room has a password; one this phone has not heard of yet may have none): JOIN goes with
+## what was typed, empty too.
+func _ask_room_pin(code: String, room_name: String, maybe := false) -> void:
 	var v := lobby.dialogs.open_modal("ROOM PASSWORD", 620.0, true)
 	lobby.dialogs.modal.set_meta("on_back", open.bind("rooms"))
-	v.add_child(UI.label("%s  ·  ID %s" % [room_name, code], 20, UI.TEXT, "heavy"))
+	v.add_child(UI.label("%s  ·  ID %s" % [room_name, code] if room_name != "" else "ROOM ID %s" % code, 20, UI.TEXT, "heavy"))
+	if maybe:
+		var why := UI.label("This room is not on the list: a private room needs its password.", 16, UI.TEXT_DIM, "semi")
+		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(why)
 	var pin := _text_field("PASSWORD", 6, true)
 	pin.name = "RoomPinAsk"
 	v.add_child(pin)
@@ -532,7 +680,7 @@ func _ask_room_pin(code: String, room_name: String) -> void:
 	go.name = "RoomPinJoin"
 	go.size_flags_horizontal = Control.SIZE_SHRINK_END
 	go.pressed.connect(func() -> void:
-		if pin.text.length() >= 4:
+		if pin.text.length() >= 4 or (maybe and pin.text == ""):
 			join_public(code, pin.text))
 	v.add_child(go)
 
@@ -547,7 +695,7 @@ func redraw_room() -> void:
 ## CREATE ROOM: the draft's password (4 to 6 digits), mode and rules (the name with them).
 func create_room() -> void:
 	var p := String(room_draft.pin)
-	var public := bool(room_draft.get("public", false))
+	var public := bool(room_draft.get("public", true))
 	if p.length() < 4 and not (public and p == ""):
 		_net_note = "THE PASSWORD NEEDS 4 TO 6 DIGITS" if not public else "THE PASSWORD NEEDS 4 TO 6 DIGITS (OR NONE)"
 		_net_sig = "-"
@@ -556,9 +704,8 @@ func create_room() -> void:
 	var rules: Dictionary = (room_draft.rules as Dictionary).duplicate()
 	rules.name = String(room_draft.name).strip_edges() if String(room_draft.name).strip_edges() != "" \
 		else "%s'S ROOM" % String(Game.profile.name)
-	var code := Game.cloud_service().open_room(p, rules, "", int(room_draft.size))
-	if public:
-		NetRooms.hub().host(code)        # its card on the relay every 30 s while it is open
+	# (PUBLIC: its card on the relay while it is open and the lobby is up: NetRooms.process)
+	Game.cloud_service().open_room(p, rules, "", int(room_draft.size), public)
 	room_draft.pin = ""
 	room_draft.pin_auto = false
 	open("room")
@@ -768,7 +915,9 @@ func _refresh_friends() -> void:
 	elif _net_kind in ["friends", "requests"]:
 		_net_status.text = ""
 	elif _net_kind == "room":
-		_net_status.text = "ROOM OPEN: SHARE ITS ID AND PASSWORD" if cloud.room_code != "" else ""
+		_net_status.text = ""
+		if cloud.room_code != "" and not room_ready(cloud):
+			_net_status.text = "LISTED IN CUSTOM ROOM: WAITING FOR PLAYERS" if cloud.room_public else "PRIVATE ROOM: SEND ITS ID AND PASSWORD TO YOUR FRIENDS"
 	elif _net_kind == "rooms":
 		_net_status.text = ""
 	elif listed.is_empty():
@@ -782,7 +931,8 @@ func _refresh_friends() -> void:
 	if _net_kind == "room":
 		return
 	if _net_kind == "rooms":
-		_fill_rooms(cloud)
+		RoomList.fill(self, cloud, _net_list, page)
+		UI.drag_scroll(_net_scroll, _net_list)
 		return
 	if _net_kind == "friends" and lobby.dialogs.modal and cloud.my_id != "":
 		var my := lobby.dialogs.modal.find_child("MyId", true, false) as Label
@@ -1436,13 +1586,21 @@ func _on_room_changed() -> void:
 	if cloud.room_notice != "" and not _match_loading:
 		var why := cloud.room_notice
 		cloud.room_notice = ""
+		var on_rooms := _net_kind in ["room", "rooms"] and lobby.dialogs.modal != null and is_instance_valid(lobby.dialogs.modal) \
+			and lobby.dialogs.modal.has_meta("rooms_live")
 		lobby.dialogs.notice("CUSTOM ROOM", why)
+		if on_rooms:
+			# (out of the room while its page was open: OK and back lead to the list of rooms)
+			lobby.dialogs.modal.set_meta("on_back", open.bind("rooms"))
+			var ok := lobby.dialogs.modal.find_child("NoticeOk", true, false) as Button
+			if ok:
+				ok.pressed.connect(open.bind("rooms"))
 		return
 	if _net_kind == "room" and lobby.dialogs.modal and is_instance_valid(lobby.dialogs.modal) and _net_list and is_instance_valid(_net_list):
 		if cloud.room_code != "" or cloud.join_state != "":
 			open("room")                 # (the create form keeps what is being typed: no redraw on a room card)
-	elif _net_kind == "rooms":
-		_net_sig = "-"                   # a public room card came or went: the list on the next refresh
+	elif _net_kind == "rooms" and _net_list and is_instance_valid(_net_list):
+		_refresh_friends()               # a public room card came, changed or went: the list now
 
 
 ## A room's players or places changed (its group): the room tab follows.

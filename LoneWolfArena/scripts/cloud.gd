@@ -184,6 +184,10 @@ var friend_requests: Dictionary:
 var directory := {}
 var room_code := ""            # custom room this phone hosts: 6 digits ("" = none)
 var room_pin := ""             # its password (digits)
+var room_public := false       # it is listed for every player online (its card: scripts/net_rooms.gd)
+var _rooms_wants := {}         # who wants the public room cards (the CUSTOM ROOM pages, SELECT MODE): start_rooms
+var _rooms_sub_ms := -100000   # when the room cards were last asked for (what comes right after is the relay's kept copy)
+var _room_card_ts := 0         # this phone's last room card's time: each new card is at least a second later
 var room_rules := {}
 var _gchat_ms := 0             # when this phone last sent a TEAM / ROOM chat line
 var joined_rules := {}         # the rules of the room this phone joined (its host's roster: RoomRules.text)
@@ -597,6 +601,7 @@ func load_stall(since: int) -> bool:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		_paused_unix = Time.get_unix_time_from_system()
+		NetRooms.hub().away(self)        # (a PUBLIC room hosted here leaves the list while the app sleeps)
 	elif what == NOTIFICATION_APPLICATION_RESUMED and _paused_unix > 0.0:
 		_away_wall_ms = maxi(int((Time.get_unix_time_from_system() - _paused_unix) * 1000.0), 0)
 		_paused_unix = 0.0
@@ -930,7 +935,8 @@ func _parse() -> void:
 						Game.save_profile()
 					if not _dir_wants.is_empty():
 						_subscribe(ROOT + "/p/+")
-						_subscribe(ROOT + "/rm/+")                 # public room cards (scripts/net_rooms.gd)
+					if not _rooms_wants.is_empty():
+						_listen_rooms()                            # public room cards, from nothing (scripts/net_rooms.gd)
 					_card_t = 0.0                                  # (re)publish this phone's card now
 					if room_code == "":
 						_publish(ROOT + "/rm/" + my_id, PackedByteArray(), true)   # a room card left by a killed app goes (NetRooms)
@@ -965,19 +971,23 @@ func _parse() -> void:
 				var start := 2 + tl + (2 if (header & 0x06) != 0 else 0)
 				var payload := body.slice(start)
 				if payload.size() <= MAX_MESSAGE:
-					_on_publish(topic, payload)
+					_on_publish(topic, payload, (header & 0x01) != 0)
 			0xD0:                    # PINGRESP: the relay's round trip
 				if _pingreq_ms > 0:
 					relay_rtt = NetPing.smooth(relay_rtt, Time.get_ticks_msec() - _pingreq_ms)
 					_pingreq_ms = 0
 
 
-func _on_publish(topic: String, payload: PackedByteArray) -> void:
+## kept: the relay's stored copy of a retained message, handed over for a new SUBSCRIBE (false:
+## its sender published it just now).
+func _on_publish(topic: String, payload: PackedByteArray, kept := false) -> void:
 	if topic.begins_with(ROOT + "/p/"):
 		_on_card(topic, payload)
 		return
 	if topic.begins_with(ROOT + "/rm/"):        # a public room's card (scripts/net_rooms.gd)
-		if NetRooms.hub().take(topic.trim_prefix(ROOT + "/rm/"), payload, int(Time.get_unix_time_from_system()), my_id):
+		var ticks := Time.get_ticks_msec()
+		if not _rooms_wants.is_empty() and NetRooms.hub().take(topic.trim_prefix(ROOT + "/rm/"), payload,
+				int(Time.get_unix_time_from_system()), my_id, kept or ticks - _rooms_sub_ms < NetRooms.KEPT_WINDOW_MS, ticks):
 			room_changed.emit()
 		return
 	if topic.begins_with(ROOT + "/mm/g"):
@@ -1566,6 +1576,8 @@ func forget_me() -> bool:
 	peers.clear()
 	directory.clear()
 	_dir_wants.clear()
+	_rooms_wants.clear()
+	NetRooms.hub().reset()
 	_dir_queue.clear()
 	_key = null
 	_pk_pem = ""
@@ -1995,7 +2007,6 @@ func start_directory(by := "window") -> void:
 	_dir_wants[by] = true
 	if first and _connected:
 		_subscribe(ROOT + "/p/+")
-		_subscribe(ROOT + "/rm/+")                 # public room cards (scripts/net_rooms.gd)
 
 
 func stop_directory(by := "window") -> void:
@@ -2004,7 +2015,6 @@ func stop_directory(by := "window") -> void:
 	_dir_queue.clear()
 	if _connected:
 		_unsubscribe(ROOT + "/p/+")
-		_unsubscribe(ROOT + "/rm/+")
 
 
 func _sign(text: String) -> String:
@@ -2373,13 +2383,53 @@ func _on_friend_chat(from: String, d: Dictionary) -> void:
 
 # ---------------------------------------------------------------- custom rooms
 
+## Someone wants the LIVE list of public rooms (`by`: the CUSTOM ROOM pages and SELECT MODE "lobby",
+## a check "check"): the room cards are listened to while anyone does. The list starts from nothing
+## each time the listening starts (NetRooms.reset): the relay hands over the cards of the rooms open
+## now, and a room that closed meanwhile cannot linger.
+func start_rooms(by := "lobby") -> void:
+	var first := _rooms_wants.is_empty()
+	_rooms_wants[by] = true
+	if first:
+		NetRooms.hub().reset()
+		if _connected:
+			_listen_rooms()
+
+
+func stop_rooms(by := "lobby") -> void:
+	if not _rooms_wants.erase(by) or not _rooms_wants.is_empty():
+		return
+	NetRooms.hub().reset()
+	if _connected:
+		_unsubscribe(ROOT + "/rm/+")
+
+
+## REFRESH on the room list: the list from nothing, the relay's kept cards again.
+func refresh_rooms() -> void:
+	if _rooms_wants.is_empty() or not _connected:
+		return
+	_unsubscribe(ROOT + "/rm/+")
+	_listen_rooms()
+	room_changed.emit()
+
+
+func _listen_rooms() -> void:
+	NetRooms.hub().reset()
+	_rooms_sub_ms = Time.get_ticks_msec()
+	_subscribe(ROOT + "/rm/+")
+
+
 ## A PUBLIC room's card (scripts/net_rooms.gd: NetRooms.card_json, signed with this phone's key) as
-## a retained message on this phone's own room topic; {} clears it. False when offline.
+## a retained message on this phone's own room topic; {} clears it. False when offline. Each card's
+## time is at least a second after the last one's (two changes in one second are two cards, and the
+## other phones keep the newer).
 func publish_room_card(fields: Dictionary) -> bool:
 	if not _connected or _key == null or my_id == "":
 		return false
-	var body := PackedByteArray() if fields.is_empty() \
-		else NetRooms.card_json(fields, my_id, _pk_pem, int(Time.get_unix_time_from_system()), _key).to_utf8_buffer()
+	var body := PackedByteArray()
+	if not fields.is_empty():
+		_room_card_ts = maxi(int(Time.get_unix_time_from_system()), _room_card_ts + 1)
+		body = NetRooms.card_json(fields, my_id, _pk_pem, _room_card_ts, _key).to_utf8_buffer()
 	_publish(ROOT + "/rm/" + my_id, body, true)
 	return true
 
@@ -2397,8 +2447,10 @@ func publish_room_card(fields: Dictionary) -> bool:
 ## group's "gkick" (that id is never let in again while the room is open). START (room_start, the
 ## host's only): SOLO is the 1 vs 1 with the room's rules, DUO / SQUAD the all-human match of the
 ## players in their places (uneven teams allowed, empty places stay empty: never a bot).
-func open_room(pin: String, rules: Dictionary, code := "", size := 1) -> String:
+## public: the room is listed for every player online (NetRooms: its card while the lobby is up).
+func open_room(pin: String, rules: Dictionary, code := "", size := 1, public := false) -> String:
 	close_room()
+	room_public = public
 	var r := _crypto.generate_random_bytes(4)
 	room_code = code if code.length() == 6 and code.is_valid_int() and not OS.has_feature("template") \
 		else "%06d" % (r.decode_u32(0) % 1000000)
@@ -2425,6 +2477,7 @@ func close_room() -> void:
 		_unsubscribe(ROOT + "/c/" + room_code)
 	var was_room := in_room() and String(group.leader) == my_id
 	room_code = ""
+	room_public = false
 	room_guest = {}
 	if was_room:
 		_group_close(true)                # "gend": every player in the room hears it is closed

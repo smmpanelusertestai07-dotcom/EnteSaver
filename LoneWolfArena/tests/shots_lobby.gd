@@ -128,32 +128,78 @@ func run(at: Node) -> int:
 	await at.shot("l05_players")
 	_check(lobby.dialogs.modal.find_child("Tab_room", true, false) == null and lobby.dialogs.modal.find_child("Tab_local", true, false) == null,
 		"FRIENDS keeps FRIENDS / REQUESTS / PLAYERS (CUSTOM ROOM and PLAY WITHOUT INTERNET are pages of their own)")
-	# CUSTOM ROOM: the public rooms (made-up cards), the ID field, QUICK JOIN and CREATE.
+	# CUSTOM ROOM: no room open (the empty state with its big CREATE), then the live list (made-up
+	# cards, put in once the page listens: opening it starts the list from nothing), the team-size
+	# tabs, the bottom bar (REFRESH, the ID field, QUICK JOIN, CREATE).
 	var hub := NetRooms.hub()
-	var rooms_was := hub.cards.duplicate(true)
+	lobby.friends.open("rooms")
+	cloud.status = "online"
+	await at.wait(0.8)
+	var rpage := lobby.dialogs.modal
+	_check(rpage != null and rpage.find_child("RoomsEmpty", true, false) != null and rpage.find_child("RoomsEmptyCreate", true, false) != null
+		and hub.cards.is_empty(), "CUSTOM ROOM with no room open: the empty state with its big CREATE")
+	await at.shot("l06d_rooms_empty")
 	var rnow := int(Time.get_unix_time_from_system())
 	for r: Array in [["tour-r-1", "FRIDAY FIGHTS", "NIGHTFOX21", 1, 1, "FIRST TO 5 - HP 200", false, "314159"],
 			["tour-r-2", "SQUAD NIGHT", "EMBER_7", 4, 5, "FIRST TO 4 - ONE GUN", true, "271828"],
-			["tour-r-3", "SNIPERS ONLY", "VEXA", 2, 4, "FIRST TO 4 - HP 100", false, "161803"]]:
+			["tour-r-3", "SNIPERS ONLY", "VEXA", 2, 4, "FIRST TO 4 - HP 100", false, "161803"],
+			["tour-r-4", "KITE'S ROOM", "KITE", 2, 3, "FIRST TO 4 - HP 200", false, "141421"],
+			["tour-r-5", "A_VERY_LONG_ROOM_NAME_77", "A_VERY_LONG_NAME_77", 4, 2, "FIRST TO 7 - HP 250", true, "173205"],
+			["tour-r-6", "ONE TAP", "ZORA", 1, 1, "FIRST TO 9 - HP 50", false, "223606"]]:
 		var rid := String(r[0]).sha256_text().left(32)
 		hub.cards[rid] = {"id": rid, "name": r[1], "host": r[2], "size": r[3], "filled": r[4], "total": 2 * int(r[3]), "rules": r[5],
-			"pw": r[6], "code": r[7], "ts": rnow - hub.cards.size()}
-	lobby.friends.open("rooms")
-	await at.wait(0.8)
-	var rpage := lobby.dialogs.modal
+			"pw": r[6], "code": r[7], "ts": rnow, "seen": Time.get_ticks_msec() + 600000, "first": hub.cards.size() + 1}
+	cloud.room_changed.emit()
+	await at.wait(0.6)
+	rpage = lobby.dialogs.modal
+	var rrows := rpage.find_child("NetList", true, false) as VBoxContainer if rpage else null
+	var first_row := rrows.get_child(0) as Control if rrows and rrows.get_child_count() > 0 else null
+	var last_row := rrows.get_child(rrows.get_child_count() - 1) as Control if rrows and rrows.get_child_count() > 0 else null
 	_check(rpage != null and rpage.find_child("PublicRoom_314159", true, false) != null and rpage.find_child("RoomsQuick", true, false) != null
 		and rpage.find_child("RoomsCreate", true, false) != null and rpage.find_child("Tab_friends", true, false) == null
+		and rpage.find_child("RoomsEmpty", true, false) == null
 		and (rpage.find_child("PageTitle", true, false) as Label).text == "CUSTOM ROOM", "CUSTOM ROOM lists the public rooms (own page, no FRIENDS tabs)")
+	_check(first_row != null and String(first_row.name) == "PublicRoom_223606" and String(last_row.name) == "PublicRoom_161803",
+		"the newest open room is on top, the full room last (%s .. %s)" % [first_row.name if first_row else &"-", last_row.name if last_row else &"-"])
+	var rbar := rpage.find_child("RoomsBar", true, false) as Control
+	var rvs := lobby.get_viewport().get_visible_rect().size
+	_check(rbar != null and rbar.get_global_rect().end.y <= rvs.y and rbar.get_global_rect().end.x <= rvs.x
+		and (rpage.find_child("RoomsCreate", true, false) as Control).get_global_rect().end.x <= rvs.x,
+		"the room list's bottom bar fits the page (ends at %s of %s)" % [str(rbar.get_global_rect().end) if rbar else "-", str(rvs)])
+	_check((rpage.find_child("RoomsCount", true, false) as Label).text == "5 OPEN  ·  1 FULL" and (rpage.find_child("RoomsTab_2", true, false) as Button).text == "DUO  2",
+		"the head and the tabs count the rooms (%s, %s)" % [(rpage.find_child("RoomsCount", true, false) as Label).text, (rpage.find_child("RoomsTab_2", true, false) as Button).text])
 	await at.shot("l06a_rooms")
+	(rpage.find_child("RoomsTab_2", true, false) as Button).pressed.emit()
+	await at.wait(0.5)
+	rpage = lobby.dialogs.modal
+	_check(rpage.find_child("PublicRoom_141421", true, false) != null and rpage.find_child("PublicRoom_314159", true, false) == null
+		and hub.cards.size() == 6, "the DUO tab shows the DUO rooms only (the list is kept)")
+	await at.shot("l06e_rooms_duo")
+	(rpage.find_child("RoomsTab_0", true, false) as Button).pressed.emit()
+	await at.wait(0.5)
+	rpage = lobby.dialogs.modal
 	(rpage.find_child("PublicRoom_271828", true, false) as Button).pressed.emit()
 	await at.wait(0.4)
 	_check(lobby.dialogs.modal != null and lobby.dialogs.modal.find_child("RoomPinAsk", true, false) != null, "a room with a password asks for it")
 	await at.shot("l06c_room_password")
-	hub.cards = rooms_was
+	# SELECT MODE's CUSTOM ROOM button counts the rooms with a free place (5 of the 6).
+	lobby.dialogs.select_mode()
+	cloud.status = "online"
+	await at.wait(1.2)
+	var open_tag := lobby.dialogs.modal.find_child("RoomsOpen", true, false) as Label if lobby.dialogs.modal else null
+	_check(open_tag != null and open_tag.visible and open_tag.text == "5 OPEN" and hub.cards.size() == 6,
+		"SELECT MODE's CUSTOM ROOM button says 5 OPEN (%s)" % (open_tag.text if open_tag else "-"))
+	await at.shot("l06f_modes_rooms_open")
+	hub.reset()
 	lobby.friends.open("room")
 	await at.wait(0.6)
-	_check(lobby.dialogs.modal.find_child("RoomPublic_yes", true, false) != null and lobby.dialogs.modal.find_child("RoomMap", true, false) != null,
-		"CREATE has the PUBLIC switch and the map tile")
+	_check(lobby.dialogs.modal.find_child("RoomPublic_yes", true, false) != null and lobby.dialogs.modal.find_child("RoomMap", true, false) != null
+		and lobby.dialogs.modal.find_child("RoomPage_game", true, false) != null
+		and (lobby.dialogs.modal.find_child("PageTitle", true, false) as Label).text == "CREATE ROOM",
+		"CREATE has ROOM TYPE, the map tile and the ROOM / GAME side tabs")
+	var cbtn := lobby.dialogs.modal.find_child("RoomCreate", true, false) as Control
+	_check(cbtn != null and cbtn.get_global_rect().end.y <= rvs.y and (lobby.dialogs.modal.find_child("RoomPlayers", true, false) as Control).get_global_rect().end.y
+		<= cbtn.get_global_rect().position.y + 1.0, "the ROOM options fit over CREATE ROOM without scrolling")
 	await at.shot("l06_room")
 	# A RUNNING room (SQUAD, this phone hosts): the ID and password, the places, CLOSE ROOM and START,
 	# all inside the page's height.
