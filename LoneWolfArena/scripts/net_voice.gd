@@ -90,6 +90,7 @@ const PERM_GRANTED := "granted"
 const PERM_DENIED := "denied"                            # refused once: asked again only on the player's next tap
 const PERM_DENIED_FOREVER := "denied_forever"            # "don't ask again": no dialog comes any more, never asked again
 const QUICK_DENIAL_MS := 400                             # a refusal this fast with no dialog seen: "don't ask again"
+const GRANT_CHECK_MS := 1000                             # the capture loop asks the system for the permission this often at most
 
 const STEPS := [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80,
 	88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724,
@@ -141,6 +142,8 @@ var _focus_lost := false                      # the app lost focus since then (t
 var _denials := 0
 var _input_ms := 0                            # when the microphone last gave a frame that was not silence
 var _input_retry := false                     # the one restart after NO_INPUT_MS was made
+var _granted := false                         # the microphone permission as the system last said
+var _granted_ms := -GRANT_CHECK_MS            # ... and when it was asked (a system call: not every frame)
 ## The OS seam (tests replace them): whether RECORD_AUDIO is granted, and the request (true when
 ## granted at once; false when a question is shown, or with "don't ask again" none).
 static var os_granted := func() -> bool: return MIC_PERMISSION in OS.get_granted_permissions()
@@ -266,6 +269,19 @@ static func mic_allowed() -> bool:
 	return tone_source or not on_android or bool(os_granted.call())
 
 
+## mic_allowed() for the capture loop, which runs every frame for the whole run: the system is
+## asked at most once in GRANT_CHECK_MS, and at once after the permission's question was answered
+## or the app came back (the player may have changed it in the phone's settings).
+func _mic_granted() -> bool:
+	if tone_source or not on_android:
+		return true
+	var now := Time.get_ticks_msec()
+	if now - _granted_ms >= GRANT_CHECK_MS:
+		_granted = bool(os_granted.call())
+		_granted_ms = now
+	return _granted
+
+
 ## MIC MODE (the lobby's and the match's popup): a mode other than OFF asks Android for the
 ## microphone the first time; refused, the mode goes back to OFF and mic_refused says so.
 func set_mic_mode(m: int) -> void:
@@ -305,6 +321,7 @@ func set_push_to_talk(on: bool) -> void:
 ## "don't ask again" (PERM_DENIED_FOREVER) Android shows no question any more: nothing is asked,
 ## the mic goes OFF and mic_refused says where to allow it.
 func ask_mic() -> bool:
+	_granted_ms = -GRANT_CHECK_MS        # (the capture loop asks the system again)
 	if mic_allowed():
 		perm_state = PERM_GRANTED
 		return true
@@ -332,6 +349,7 @@ func _on_permission(perm: String, granted: bool) -> void:
 	if perm != MIC_PERMISSION:
 		return
 	_asking = false
+	_granted_ms = -GRANT_CHECK_MS
 	if granted:
 		perm_state = PERM_GRANTED
 		if capturing:
@@ -482,10 +500,13 @@ func _notification(what: int) -> void:
 			_set_capture(false)
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
 		_paused = false
+		_granted_ms = -GRANT_CHECK_MS
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_focus_lost = true               # (the permission question, a call, the notification shade)
-	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and capturing:
-		restart_input()                  # (another app may have held the microphone meanwhile)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_granted_ms = -GRANT_CHECK_MS
+		if capturing:
+			restart_input()              # (another app may have held the microphone meanwhile)
 
 
 func _new_player() -> AudioStreamPlayer:
@@ -504,13 +525,12 @@ func _talker_entry(p: AudioStreamPlayer) -> Dictionary:
 
 
 func _want_capture() -> bool:
-	if not is_inside_tree() or _paused or not mic_allowed():
+	if not is_inside_tree() or _paused:
 		return false
-	if test_loop:
-		return true
-	if sends(mic_mode(), channel(), mates()) == "":
+	# What costs nothing first: with the mic OFF or TALK not held the system is never asked.
+	if not test_loop and (sends(mic_mode(), channel(), mates()) == "" or (push_to_talk() and not ptt_held)):
 		return false
-	return not push_to_talk() or ptt_held
+	return _mic_granted()
 
 
 func _set_capture(on: bool) -> void:

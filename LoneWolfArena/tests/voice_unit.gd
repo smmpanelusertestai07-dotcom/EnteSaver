@@ -27,6 +27,7 @@ static func run(runner: Node) -> void:
 	me._deny_for_good()
 	me._no_input()
 	me._resample()
+	me._system_calls()
 	NetVoice.os_granted = saved[0]
 	NetVoice.os_request = saved[1]
 	NetVoice.on_android = saved[2]
@@ -135,3 +136,31 @@ func _resample() -> void:
 	_check(NetVoice.source_rate() > 0.0, "the capture's rate is known")
 	for n: String in ["ui_invite", "ui_msg", "match_found"]:
 		_check(Audio.stream(n) != null, "the sound %s is shipped" % n)
+
+
+## The capture loop runs every frame of the whole run: with the mic OFF the system is never asked
+## for the permission, with it on once in GRANT_CHECK_MS, and again at once when the app comes back.
+func _system_calls() -> void:
+	var v := _voice()
+	var calls := [0]
+	NetVoice.os_granted = func() -> bool:
+		calls[0] += 1
+		return true
+	t.add_child(v)
+	Game.settings["mic_mode"] = 0
+	v.test_loop = false
+	for i in 30:
+		v._want_capture()
+	_check(calls[0] == 0, "with the mic OFF the capture loop never asks the system for the permission (%d calls in 30 frames)" % calls[0])
+	v.test_loop = true                      # MIC TEST: the microphone runs
+	var on := true
+	for i in 30:
+		on = v._want_capture() and on
+	_check(on and calls[0] == 1, "with the mic on it asks once, not every frame (%d calls in 30 frames)" % calls[0])
+	v._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	_check(v._want_capture() and calls[0] == 2, "back in the app it asks again (%d)" % calls[0])
+	v.test_loop = false
+	t.remove_child(v)
+	v.free()
+	NetVoice.os_granted = func() -> bool: return granted
+
