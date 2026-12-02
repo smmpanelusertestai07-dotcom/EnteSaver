@@ -229,7 +229,7 @@ var _seq := 0
 var _their_seq := -1
 var _join_t := 0.0
 var _announced_im := false     # the "im" (in a match) flag of this phone's last lobby announce
-var _outgoing := {}            # {"id", "name", "bundle", "room", "aes", "mac", "t"}
+var _outgoing := {}            # {"id", "name", "bundle", "room", "aes", "mac", "t", "quick", "took": its "acc" came}
 var _incoming := {}            # {"id", "name", "bundle", "room", "aes", "mac", "t"}
 var _last_heard := 0
 var _last_live := 0             # the last message from the other phone that its arena is up (LOAD_KINDS aside)
@@ -624,14 +624,15 @@ func load_stall(since: int) -> bool:
 
 
 ## Invites that waited too long: a group invite and a challenge here INVITE_TIMEOUT_MS, a
-## challenge sent as long, or QUICK_TIMEOUT_MS when it is a QUICK MATCH one (the other phone
-## answers those by itself); invite_unanswered tells that one from a decline.
+## challenge sent as long, or QUICK_TIMEOUT_MS when it is a QUICK MATCH one that got no "acc" yet
+## (the other phone answers those by itself; once it did, the room handshake has the long wait: a
+## slow connection is not a silent seeker); invite_unanswered tells a timeout from a decline.
 func _tick_invites(now: int) -> void:
 	if not _ginv.is_empty() and now - int(_ginv.t) > INVITE_TIMEOUT_MS:
 		_ginv = {}
 		group_changed.emit()
-	if not _outgoing.is_empty() and not in_session \
-			and now - int(_outgoing.t) > (QUICK_TIMEOUT_MS if bool(_outgoing.get("quick", false)) else INVITE_TIMEOUT_MS):
+	var short := bool(_outgoing.get("quick", false)) and not bool(_outgoing.get("took", false))
+	if not _outgoing.is_empty() and not in_session and now - int(_outgoing.t) > (QUICK_TIMEOUT_MS if short else INVITE_TIMEOUT_MS):
 		var who := String(_outgoing.name)
 		cancel_invite()
 		invite_unanswered = true
@@ -1309,6 +1310,7 @@ func _on_inbox(d: Dictionary) -> void:
 		"acc":
 			if String(_outgoing.get("id", "")) == from and not Game.is_blocked(from) and _tagged(d, _outgoing, "acc", from):
 				_last_heard = Time.get_ticks_msec()     # the room handshake follows
+				_outgoing["took"] = true                # (it answered: the short wait of a quick challenge is over)
 		"frq", "fra":
 			# A friend request or its answer, straight: the same signed message that waits on the
 			# relay (waiting_msg), checked the same way. An unsigned one (builds up to 1.10.2 send

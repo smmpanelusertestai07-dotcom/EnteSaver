@@ -474,6 +474,26 @@ func _quick_match() -> void:
 	me._tick_invites(Time.get_ticks_msec() + Cloud.QUICK_TIMEOUT_MS + 500)
 	_check(answers.size() == 1 and me.waiting_for() != "", "a friend's challenge still waits for the person")
 	me.cancel_invite(false)
+	# A seeker that took the quick challenge ("acc") is no silent one: the room handshake that
+	# follows has the long wait (a slow connection must not read as nobody there).
+	me.take(Cloud.ROOT + "/u/" + other.my_id)
+	other._buckets.clear()
+	_hear(other, me.hello_msg())
+	_check(me.invite(other.my_id, {"quick": true}), "challenged again")
+	var quick_inv: Dictionary = me.take(Cloud.ROOT + "/u/" + other.my_id)[-1]
+	other._inbox_budget = 8.0
+	other.seeking = true
+	other.quick_seen[me.my_id] = Time.get_ticks_msec()
+	other._on_inbox(quick_inv)
+	var accs := other.take(Cloud.ROOT + "/u/" + me.my_id)
+	_check(accs.size() == 1 and String(accs[0].get("t", "")) == "acc", "the other seeker takes it by itself (%s)" % str(accs.map(func(m: Dictionary) -> String: return String(m.get("t", "")))))
+	if not accs.is_empty():
+		me._on_inbox(accs[0])
+	me._tick_invites(Time.get_ticks_msec() + Cloud.QUICK_TIMEOUT_MS + 500)
+	_check(answers.size() == 1 and me.waiting_for() != "", "once its \"acc\" came a quick challenge waits for the room, not five seconds")
+	me._tick_invites(Time.get_ticks_msec() + Cloud.INVITE_TIMEOUT_MS + 500)
+	_check(answers.size() == 2 and me.waiting_for() == "", "and still ends when the room never comes")
+	other._leave_room()
 	var nm := NetMatch.new()
 	_check(nm.skip_ms(other.my_id, false) == NetMatch.SNUB_MS and nm.skip_ms(other.my_id, true) == NetMatch.SILENT_MS
 		and nm.skip_ms(other.my_id, true) == NetMatch.SILENT_AGAIN_MS,
