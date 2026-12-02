@@ -761,27 +761,26 @@ func _draw_tag(at: Vector2, align: int) -> void:
 	HudDraw.text(self, tag, at, 10, Color(NetPing.GREEN if tag == "DIRECT" else UI.TEXT, 0.85), align, 3, "bold")
 
 
+## One of the HUD's SMALL utility buttons (HudDraw's button language): a dark disc without a rim, a
+## white glyph that turns yellow while the button is on, and NO text label: CHAT is a filled bubble
+## with three dots, MUTE an empty bubble (struck through in red while the feed is muted), TALK a
+## microphone between sound waves (the MIC mode button is the bare microphone).
 func _draw_button(id: String, c: Vector2) -> void:
 	var on := false
 	var crossed := false
-	var label := ""
 	match id:
 		"chat":
 			on = panel != null
-			label = "CHAT"
 		"mute":
 			crossed = feed_muted
-			label = "MUTED" if feed_muted else "MUTE"
 		"talk":
 			on = voice != null and voice.ptt_held
-			label = "TALK"
 		"speaker", "mic":
 			on = id == "mic" and (voice_popup != null or NetVoice.speaking(NetVoice.ME))
 	if id in ["quickchat", "marker"]:
 		_draw_round(id, c)
 		return
-	HudDraw.disk(self, c, R, Color(0.06, 0.06, 0.07, 0.6 if not on else 0.8))
-	HudDraw.ring(self, c, R - 0.75, Color(UI.ACCENT, 0.95) if on else Color(1, 1, 1, 0.35), 2.0 if on else 1.5)
+	HudDraw.small_disc(self, c, R, 1.0, false, on)
 	var ink := UI.ACCENT if on else Color(1, 1, 1, 0.95)
 	match id:
 		"chat":
@@ -790,6 +789,11 @@ func _draw_button(id: String, c: Vector2) -> void:
 			_bubble(c, ink, false)
 		"talk":
 			_mic(c, ink)
+			for sx: float in [-1.0, 1.0]:      # (the sound waves: this one talks while it is held)
+				for k in 2:
+					var wr := R * (0.5 + 0.2 * k)
+					var mid := 0.0 if sx > 0.0 else PI
+					draw_arc(c + Vector2(0, -R * 0.1), wr, mid - 0.5, mid + 0.5, 8, Color(ink, ink.a * (0.9 - 0.3 * k)), 2.0, true)
 		"speaker":
 			VoiceButtons.draw_speaker(self, c, R * 0.95, ink, NetVoice.speaker_mode() == NetVoice.OFF, NetVoice.speaker_mode() == NetVoice.GROUP)
 		"mic":
@@ -797,8 +801,6 @@ func _draw_button(id: String, c: Vector2) -> void:
 	if crossed:
 		draw_line(c + Vector2(-R * 0.55, -R * 0.55), c + Vector2(R * 0.55, R * 0.55), Color(0, 0, 0, 0.7), 5.0, true)
 		draw_line(c + Vector2(-R * 0.55, -R * 0.55), c + Vector2(R * 0.55, R * 0.55), UI.BAD, 3.0, true)
-	if label != "":
-		HudDraw.text(self, label, c + Vector2(0, R + 9.0), 11, Color(UI.TEXT, 0.9), 1, 3)
 	if id == "mic" and voice != null and voice.capturing and voice.no_input:
 		HudDraw.text(self, NetVoice.NO_INPUT_NOTE, c + Vector2(0, R + 10.0), 11, UI.BAD, 1, 3, "bold")
 
@@ -807,8 +809,7 @@ func _draw_button(id: String, c: Vector2) -> void:
 func _draw_round(id: String, c: Vector2) -> void:
 	var r := _radius(id)
 	var open := id == "quickchat" and bubble != null
-	HudDraw.disk(self, c, r, Color(0.06, 0.06, 0.07, 0.8 if open else 0.55))
-	HudDraw.ring(self, c, r - 0.75, Color(UI.ACCENT, 0.95) if open else Color(1, 1, 1, 0.4), 2.0)
+	HudDraw.small_disc(self, c, r, 1.0, false, open)
 	var ink := Color(1, 1, 1, 0.95)
 	if open:
 		var k := r * 0.36

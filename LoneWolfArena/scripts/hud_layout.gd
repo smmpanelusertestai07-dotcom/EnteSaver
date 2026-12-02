@@ -250,13 +250,23 @@ static func weapon_slots(w: Dictionary, vs: Vector2) -> Array[Rect2]:
 	return out
 
 
-## TRAINING GROUND's CHANGE GUN (HUD._can_repick): a small plate left of the small slots' row,
-## below the score bar's band, as tall as half a slot.
+## TRAINING GROUND's CHANGE GUN (HUD._can_repick): a small round icon button left of the small
+## slots' row (right of it where the panel sits at the left edge); it moves and scales with the weapon
+## panel. This is its TOUCH square, never smaller than UI.TOUCH_MIN; the disc drawn in its middle is
+## repick_radius.
 static func weapon_repick(w: Dictionary, vs: Vector2) -> Rect2:
 	var s := size_px(w, vs)
-	var row := weapon_slots(w, vs)[0]
-	var size := Vector2(s * 1.25, s * 0.56)
-	return Rect2(Vector2(row.position.x - s * 0.1 - size.x, row.get_center().y - size.y * 0.5), size)
+	var row := weapon_slots(w, vs)
+	var side := maxf(s * 0.74, UI.TOUCH_MIN)
+	var x := row[0].position.x - s * 0.12 - side
+	if x < inset.x + 2.0:
+		x = row[2].end.x + s * 0.12
+	return Rect2(Vector2(x, row[0].get_center().y - side * 0.5), Vector2(side, side))
+
+
+## The radius of CHANGE GUN's disc (a small utility button, like the gear and the voice buttons).
+static func repick_radius(w: Dictionary, vs: Vector2) -> float:
+	return maxf(size_px(w, vs) * 0.3, 20.0)
 
 
 ## The ping's place (left end, vertical centre) beside the gear `w`, as the reference shows it (a

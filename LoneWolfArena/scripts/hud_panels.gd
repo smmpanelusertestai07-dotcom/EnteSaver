@@ -381,8 +381,7 @@ func _draw_pick() -> void:
 	var bc := HudDraw.YELLOW.darkened(0.15) if pressed else HudDraw.YELLOW
 	if watch:
 		bc = Color(0.36, 0.37, 0.4)          # dimmed: the other side selects
-	draw_rect(sr, Color(bc, a))
-	HudDraw.vband(self, Rect2(sr.position, Vector2(sr.size.x, sr.size.y * 0.5)), Color(1, 1, 1, (0.08 if watch else 0.25) * a), Color(1, 1, 1, 0.0))
+	draw_rect(sr, Color(bc, a))            # (flat, like the reference's SELECT: no gloss)
 	HudDraw.text(self, "SELECT", sr.get_center(), int(0.036 * u), Color(0.62, 0.63, 0.66, a) if watch else Color(0.1, 0.07, 0.02, a), 1, 0, "bold")
 	draw_set_transform(Vector2.ZERO)
 
@@ -427,8 +426,8 @@ func _draw_resting(r: Rect2, n: int, a: float, u: float) -> void:
 	var w := maxf(2.0, 0.004 * u)
 	draw_line(c, c + Vector2(0, -cr * 0.62), Color(0.86, 0.88, 0.92, a), w)
 	draw_line(c, c + Vector2(cr * 0.5, cr * 0.18), Color(0.86, 0.88, 0.92, a), w)
-	HudDraw.text(self, "%d ROUND%s" % [n, "" if n == 1 else "S"], Vector2(c.x, c.y + cr + 0.026 * u), int(0.024 * u),
-		Color(0.86, 0.88, 0.92, a), 1, 2, "bold")
+	HudDraw.text(self, "%d Round%s" % [n, "" if n == 1 else "s"], Vector2(c.x, c.y + cr + 0.026 * u), int(0.026 * u),
+		Color(0.86, 0.88, 0.92, a), 1, 2, "semi")
 
 
 ## The ROUNDS strip: "ROUNDS", a numbered disc per round of the match (blue: this player picks its
@@ -436,7 +435,11 @@ func _draw_resting(r: Rect2, n: int, a: float, u: float) -> void:
 func _draw_strip(a: float, u: float) -> void:
 	var pr := pick_rect()
 	var cy := pr.position.y + 0.08 * u + strip_h() * 0.5
-	HudDraw.text(self, "ROUNDS", Vector2(pr.position.x + 0.03 * u, cy), int(0.024 * u), Color(0.72, 0.76, 0.82, a), 0, 0, "bold")
+	# (a darker bar holds the strip; a yellow mark and "Rounds" at its left end, like the reference's)
+	var bar := Rect2(pr.position.x + 0.012 * u, cy - strip_h() * 0.42, pr.size.x - 0.024 * u, strip_h() * 0.84)
+	draw_rect(bar, Color(0, 0, 0, 0.42 * a))
+	draw_rect(Rect2(bar.position.x + 0.008 * u, cy - 0.013 * u, 0.004 * u, 0.026 * u), Color(HudDraw.YELLOW, a))
+	HudDraw.text(self, "Rounds", Vector2(pr.position.x + 0.034 * u, cy), int(0.027 * u), Color(1, 1, 1, 0.92 * a), 0, 0, "semi")
 	var dr := 0.022 * u
 	var first := pick_round - (pick_round - 1) % RoundRules.PICK_ROUNDS
 	for i in pick_strip.size():

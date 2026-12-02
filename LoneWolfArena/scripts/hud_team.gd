@@ -622,8 +622,12 @@ func _draw_revive_button(u: float) -> void:
 	var rv := reviving()
 	var on := rv != null
 	var pressed := _pressed.has("revive")
-	HudDraw.disk(self, c, r, Color(0.05, 0.12, 0.07, 0.82 if pressed else 0.66))
-	HudDraw.ring(self, c, r - 1.0, Color(HudDraw.HEAL_GREEN, 0.95) if on else Color(1, 1, 1, 0.5), 2.0)
+	# (the HUD's button language: a charcoal disc without a bright rim; green while it revives)
+	var bg := HudDraw.BTN_BG_PRESSED if pressed else HudDraw.BTN_BG
+	HudDraw.disk(self, c, r, Color(bg, 0.72))
+	HudDraw.ring(self, c, r - 0.5, HudDraw.BTN_EDGE, 1.2)
+	if on:
+		HudDraw.ring(self, c, r - 1.0, Color(HudDraw.HEAL_GREEN, 0.95), 2.0)
 	var s := r * 0.62
 	var t := s * 0.32
 	var ink := HudDraw.HEAL_GREEN if not on else Color.WHITE

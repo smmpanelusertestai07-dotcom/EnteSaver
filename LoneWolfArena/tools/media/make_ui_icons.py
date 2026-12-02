@@ -84,9 +84,14 @@ def cartridge(cx, cy, w, h, angle):
 # Fire: a cartridge flying up-right with three short blast streaks behind its base.
 ICONS["fire"] = svg(cartridge(74, 52, 32, 96, 45)
                     + line(31, 97, 9, 119, 9) + line(45, 109, 33, 121, 8) + line(19, 83, 7, 95, 8))
-# Scope / aim down sights: reticle.
-ICONS["scope"] = svg(ring(64, 64, 40, 7) + ring(64, 64, 13, 6) + line(64, 8, 64, 38, 7) + line(64, 90, 64, 120, 7)
-                     + line(8, 64, 38, 64, 7) + line(90, 64, 120, 64, 7))
+# Scope / aim down sights: a sight picture - a thin ring, hairlines that stop short of a centre dot
+# and a bracket in each corner (round 9: lighter lines than the first one's double ring, so the zoom
+# label fits under it inside the button).
+ICONS["scope"] = svg(ring(64, 64, 34, 6) + dot(64, 64, 6)
+                     + line(64, 18, 64, 48, 5.5) + line(64, 80, 64, 110, 5.5)
+                     + line(18, 64, 48, 64, 5.5) + line(80, 64, 110, 64, 5.5)
+                     + "".join(path("M%g %g V%g H%g" % (64 + sx * 54, 64 + sy * 34, 64 + sy * 54, 64 + sx * 34), False, 7)
+                               for sx in (-1, 1) for sy in (-1, 1)))
 # Reload: circular arrow around a cartridge.
 ICONS["reload"] = svg(path(arc_path(64, 64, 42, -60, 230), False, 9)
                       + poly([(98, 14), (104, 46), (72, 40)]) + bullet(64, 40, 16, 48))
@@ -188,6 +193,28 @@ ICONS["fist"] = svg(
     + '<path d="M10 66 C10 58 18 56 26 58 L74 64 C84 66 86 80 76 84 L30 88 C18 89 10 80 10 66 Z" fill="%s" stroke="#000" stroke-width="4"/>' % W
     + '<rect x="40" y="94" width="52" height="26" rx="5" fill="%s"/>' % W
     + '<line x1="38" y1="95" x2="94" y2="95" stroke="#000" stroke-width="3.5"/>')
+# Change gun (the target dummy's button; round 9): a short carbine between two arrows that chase
+# each other round it.
+def _turn_arrow(a0, a1, r=52, w=8):
+    """An arc from a0 to a1 (degrees, clockwise) round the icon's middle with an arrow head at a1."""
+    a = math.radians(a1)
+    px, py = 64 + r * math.cos(a), 64 + r * math.sin(a)
+    tx, ty = -math.sin(a), math.cos(a)             # the way the arc runs at its end
+    nx, ny = math.cos(a), math.sin(a)
+    head = [(px + tx * 15, py + ty * 15), (px - tx * 3 + nx * 13, py - ty * 3 + ny * 13),
+            (px - tx * 3 - nx * 13, py - ty * 3 - ny * 13)]
+    return path(arc_path(64, 64, r, a0, a1), False, w) + poly(head)
+
+
+ICONS["change_gun"] = svg(
+    _turn_arrow(196, 318) + _turn_arrow(16, 138)
+    # the carbine: receiver, barrel with a front sight, stock, grip and a curved magazine
+    + '<rect x="40" y="55" width="44" height="13" rx="2" fill="%s"/>' % W
+    + '<rect x="84" y="58" width="22" height="6" rx="1.5" fill="%s"/>' % W
+    + '<rect x="98" y="52" width="4" height="7" fill="%s"/>' % W
+    + poly([(40, 55), (22, 58), (19, 74), (30, 74), (40, 67)])
+    + poly([(46, 68), (57, 68), (53, 84), (43, 84)])
+    + path("M63 68 H76 C76 76 78 82 81 87 L70 90 C66 84 64 76 63 68 Z"))
 # Magazine (reload mark on the crosshair): a curved box magazine with grip ridges.
 ICONS["mag"] = svg(path("M40 10 H82 L86 30 C90 56 98 82 112 104 L80 120 C64 96 52 66 46 34 Z")
                    + '<line x1="58" y1="44" x2="88" y2="38" stroke="#000" stroke-width="5"/>'
