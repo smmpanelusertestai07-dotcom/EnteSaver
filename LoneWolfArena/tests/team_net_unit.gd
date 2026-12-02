@@ -136,7 +136,10 @@ func _team_invites() -> void:
 	var short_sec := Marshalls.raw_to_base64(c.encrypt(pub, c.generate_random_bytes(80)))
 	me._on_inbox({"t": "tinv", "from": rid, "name": "ACE", "sec": short_sec, "pk": rival._pk_pem,
 		"sig": rival._sign(Cloud.team_invite_text(rid, me.my_id, short_sec))})
-	_check(not me.has_invite() and me.sent.is_empty() and shown.is_empty(), "a team invite without its team byte is ignored")
+	# (Answered as a busy phone answers: whether a proven invite's keys open here or not, the sender
+	# hears the same "dec": Cloud._dec_blind, security audit S-19.)
+	_check(not me.has_invite() and shown.is_empty() and me.sent.size() == 1 and String(me.last().get("t", "")) == "dec",
+		"a team invite without its team byte is declined as a busy phone declines, never shown")
 	# FRIENDS ONLY takes a friend's; NOBODY takes none; a blocked friend is ignored.
 	_reset(me)
 	Game.settings.challenges_from = Game.CHALLENGES_FRIENDS

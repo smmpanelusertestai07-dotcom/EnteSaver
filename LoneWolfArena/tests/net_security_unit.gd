@@ -891,7 +891,9 @@ func _blind_answers() -> void:
 	var unproven := inv.duplicate()
 	unproven.erase("sig")
 	me._on_inbox(unproven)
-	_check(me.take(Cloud.ROOT + "/u/" + other.my_id).is_empty() and me._incoming.is_empty(),
-		"a challenge that does not prove its sender is not opened at all")
+	var no: Array = me.take(Cloud.ROOT + "/u/" + other.my_id)
+	_check(no.size() == 1 and String((no[0] as Dictionary).get("t", "")) == "dec" and me._incoming.is_empty()
+			and String((no[0] as Dictionary).get("mac", "")) != other._tag(other._outgoing, "dec", me.my_id),
+		"a challenge that does not prove its sender is declined at once without being opened")
 	me.free()
 	other.free()

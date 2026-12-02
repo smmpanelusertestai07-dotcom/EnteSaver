@@ -1257,7 +1257,8 @@ func _on_inbox(d: Dictionary) -> void:
 			if typeof(d.get("sec")) != TYPE_STRING or Game.is_blocked(from):
 				return                   # a blocked player's challenge is ignored (no answer)
 			if not invite_proven(d, from):
-				return                   # (no RSA decrypt before the sender is proven: S-19; challenge_allowed refuses it anyway)
+				_dec_blind(from)         # (declined at once, never opened: no RSA decrypt before the sender is proven, S-19)
+				return
 			var sec := _crypto.decrypt(_key, Marshalls.base64_to_raw(String(d.sec)))
 			if sec.size() != 80:
 				_dec_blind(from)
