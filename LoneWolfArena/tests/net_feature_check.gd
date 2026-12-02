@@ -744,9 +744,15 @@ func _reach() -> void:
 		and bool(me.sent[0][2]), "and one waiting on the relay is deleted there unread")
 	Game.settings.friend_requests = true
 	me._inbox_budget = 8.0
+	# (a straight request is the signed message too: an unsigned one, as `asker`'s, is nobody's)
 	me._on_inbox({"t": "frq", "from": asker, "name": "NEWBIE", "pk": pk})
+	_check(not me.friend_requests.has(asker) and changed[0] == 0, "a straight request without a signature is not listed")
+	var kn := Crypto.new().generate_rsa(2048)
+	var newbie := kn.save_to_string(true).sha256_text().left(32)
+	me._on_inbox({"t": "frq", "from": newbie, "to": me.my_id, "name": "NEWBIE", "pk": kn.save_to_string(true), "ts": now,
+		"sig": Cloud._sign_with(kn, Cloud.waiting_text("frq", newbie, me.my_id, now))})
 	me._on_waiting(true, ida, waiting)
-	_check(me.friend_requests.has(asker) and me.friend_requests.has(ida) and changed[0] == 2, "with it on both are listed")
+	_check(me.friend_requests.has(newbie) and me.friend_requests.has(ida) and changed[0] == 2, "with it on both are listed")
 	Game.profile.friend_in = {}
 	me.free()
 

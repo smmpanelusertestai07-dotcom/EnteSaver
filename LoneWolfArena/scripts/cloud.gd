@@ -1301,22 +1301,12 @@ func _on_inbox(d: Dictionary) -> void:
 		"acc":
 			if String(_outgoing.get("id", "")) == from and not Game.is_blocked(from) and _tagged(d, _outgoing, "acc", from):
 				_last_heard = Time.get_ticks_msec()     # the room handshake follows
-		"frq":
-			# A friend request: its key proves the sender's id. Already friends: say yes again.
-			if typeof(d.get("pk")) != TYPE_STRING or from != String(d.pk).sha256_text().left(32):
-				return
-			var asker := Game.clean_name(String(d.get("name", ""))) if typeof(d.get("name")) == TYPE_STRING else ""
-			if Game.is_friend(from):
-				_publish_json(ROOT + "/u/" + from, {"t": "fra", "from": my_id, "name": String(Game.profile.name)})
-			elif not Game.is_blocked(from) and requests_allowed() and not friend_requests.has(from) \
-					and friend_requests.size() < Game.MAX_REQUESTS:
-				friend_requests[from] = {"name": asker if asker != "" else "PLAYER", "t": int(Time.get_unix_time_from_system())}
-				Game.save_profile()
-				friends_changed.emit()
-		"fra":
-			if (Game.profile.friend_out as Dictionary).has(from):
-				var friend := Game.clean_name(String(d.get("name", ""))) if typeof(d.get("name")) == TYPE_STRING else ""
-				_became_friends(from, friend)
+		"frq", "fra":
+			# A friend request or its answer, straight: the same signed message that waits on the
+			# relay (waiting_msg), checked the same way. An unsigned one (builds up to 1.10.2 send
+			# one beside the signed copy on the relay, which this phone takes) is nobody's: anyone
+			# could have turned a request into a friendship, or filled the list under any name.
+			_on_waiting(String(d.t) == "frq", from, d)
 		"rin", "rno":
 			# The custom room's host: the password was right (wait for START) or wrong; a "rin"
 			# while in the room says it is still open.
@@ -2105,8 +2095,6 @@ func request_friend(peer_id: String) -> bool:
 	(Game.profile.withdrawn as Array).erase(peer_id)     # a new request: no older one to delete any more
 	Game.save_profile()
 	_publish_waiting("frq", peer_id)
-	if peers.has(peer_id):
-		_publish_json(ROOT + "/u/" + peer_id, {"t": "frq", "from": my_id, "name": String(Game.profile.name), "pk": _pk_pem})
 	friends_changed.emit()
 	return true
 
@@ -2160,7 +2148,6 @@ func answer_friend(peer_id: String, accept: bool) -> void:
 	if accept:
 		Game.add_friend(peer_id, String(req.name))
 		_publish_waiting("fra", peer_id)
-		_publish_json(ROOT + "/u/" + peer_id, {"t": "fra", "from": my_id, "name": String(Game.profile.name)})
 	friends_changed.emit()
 
 
@@ -2325,14 +2312,23 @@ static func _sign_with(key: CryptoKey, text: String) -> String:
 	return Marshalls.raw_to_base64(Crypto.new().sign(HashingContext.HASH_SHA256, text.sha256_buffer(), key))
 
 
-## A friend request ("frq") or its acceptance ("fra") that waits for `to` as a retained message.
+## A friend request ("frq") or its acceptance ("fra") for `to`, signed (waiting_text): it waits
+## for them as a retained message, which a phone that is online takes at once (every phone listens
+## to its own requests and answers), and goes to their inbox as well, the same signed message.
 func _publish_waiting(kind: String, to: String) -> void:
 	if not _connected or _key == null:
 		return
+	var msg := waiting_msg(kind, to)
+	_publish(ROOT + ("/fr/" if kind == "frq" else "/fa/") + to + "/" + my_id, JSON.stringify(msg).to_utf8_buffer(), true)
+	if peers.has(to):
+		_publish_json(ROOT + "/u/" + to, msg)
+
+
+## The signed friend request or answer of this phone for `to`.
+func waiting_msg(kind: String, to: String) -> Dictionary:
 	var ts := int(Time.get_unix_time_from_system())
-	var topic := ROOT + ("/fr/" if kind == "frq" else "/fa/") + to + "/" + my_id
-	_publish(topic, JSON.stringify({"t": kind, "from": my_id, "to": to, "name": String(Game.profile.name), "pk": _pk_pem,
-		"ts": ts, "sig": _sign(waiting_text(kind, my_id, to, ts))}).to_utf8_buffer(), true)
+	return {"t": kind, "from": my_id, "to": to, "name": String(Game.profile.name), "pk": _pk_pem,
+		"ts": ts, "sig": _sign(waiting_text(kind, my_id, to, ts))}
 
 
 func _on_card(topic: String, payload: PackedByteArray) -> void:

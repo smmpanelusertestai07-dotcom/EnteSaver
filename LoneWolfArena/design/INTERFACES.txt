@@ -1313,3 +1313,8 @@ QUICK MATCH and the two-phone team search ("seek" on ROOT/mm/seek, ROOT/mm/t<siz
   SILENT_MS (60 s) the first time it did not answer, SILENT_AGAIN_MS (5 min) each further time (NetTeamMatch:
   SILENT_MS). Builds up to 1.10.2 sign no "seek" and drop one over 1024 bytes: they and this build do not
   see each other's searches (each keeps searching).
+Friend requests and answers ("frq" / "fra"): one signed message, Cloud.waiting_msg(kind, to) = {"t", "from", "to",
+  "name", "pk", "ts", "sig" over waiting_text}. Cloud._publish_waiting keeps it on the relay (retained, ROOT/fr or
+  ROOT/fa) and sends the same to the inbox of a listed player; Cloud._on_waiting checks both the same way. An
+  unsigned inbox "frq" / "fra" (builds up to 1.10.2 send one beside their signed retained copy) is ignored: the
+  signed copy on the relay is what this phone takes from them, at once when it is online.

@@ -5,7 +5,8 @@ extends RefCounted
 ## the lobby announce (signed, a time window, checked a few a frame, friends and known players
 ## first), the DUO / SQUAD search ("gseek" signed, a fresh word against recorded ones, a silent
 ## host skipped), the group's room (the leader's messages signed: no member speaks as the leader),
-## QUICK MATCH ("seek" signed, a quick challenge's short wait, a silent seeker skipped ever longer).
+## QUICK MATCH ("seek" signed, a quick challenge's short wait, a silent seeker skipped ever longer),
+## friend requests and answers in the inbox (signed, as the ones that wait on the relay).
 
 var t: Node
 
@@ -51,6 +52,7 @@ static func run(runner: Node) -> void:
 	me._group_search()
 	me._group_leader()
 	me._quick_match()
+	me._friend_inbox()
 	Game.profile = saved_profile
 	Game.settings = saved_settings
 	Game.autotest = saved_at
@@ -461,3 +463,54 @@ func _quick_match() -> void:
 	me.seek_stop()
 	a.free()
 	b.free()
+
+
+## S-13: friend requests and answers in the inbox were not signed: an "fra" from anyone turned a
+## request this phone had sent into a friendship, and an "frq" listed a request under any id and
+## name (a text that is no key at all).
+func _friend_inbox() -> void:
+	var me := _phone(0)
+	var star := _phone(1)
+	Game.profile.friends = {}
+	Game.profile.friend_out = {}
+	Game.profile.friend_in = {}
+	Game.settings.friend_requests = true
+	# 1. This phone asked `star`; someone else says "yes" in its name.
+	_hear(me, star.hello_msg())
+	_check(me.request_friend(star.my_id), "a friend request goes out")
+	var out := me.take(Cloud.ROOT + "/u/" + star.my_id)
+	_check(out.size() == 1 and out[0].has("sig") and String(out[0].get("to", "")) == star.my_id
+		and Cloud.verify_signed(me._pk_pem, Cloud.waiting_text("frq", me.my_id, star.my_id, int(out[0].ts)), String(out[0].sig)),
+		"the request in the inbox is the signed one")
+	me._inbox_budget = 8.0
+	me._on_inbox({"t": "fra", "from": star.my_id, "name": "STAR"})
+	_check(not Game.is_friend(star.my_id), "an unsigned \"yes\" makes nobody a friend")
+	var now := int(Time.get_unix_time_from_system())
+	me._on_inbox({"t": "fra", "from": star.my_id, "to": me.my_id, "name": "STAR", "pk": star._pk_pem, "ts": now,
+		"sig": me._sign(Cloud.waiting_text("fra", star.my_id, me.my_id, now))})
+	_check(not Game.is_friend(star.my_id), "nor one signed by another key")
+	# 2. A request under a made-up id.
+	var ghost := _fake("ghostfriend")
+	me._on_inbox({"t": "frq", "from": ghost[0], "pk": ghost[1], "name": "ADMIN"})
+	_check(me.friend_requests.is_empty(), "a request whose key is no key is not listed")
+	# 3. The real thing: star's request to this phone, and its answer to this phone's request.
+	star._inbox_budget = 8.0
+	for d: Dictionary in out:
+		star._on_inbox(d)
+	_check(star.friend_requests.has(me.my_id), "the signed request is listed on the other phone")
+	_hear(star, me.hello_msg())
+	Game.profile.friends = {}                # (one profile for both phones here: star's ACCEPT adds its side)
+	star.answer_friend(me.my_id, true)
+	Game.profile.friends = {}
+	Game.profile.friend_out = {star.my_id: {"name": "STAR", "t": now}}
+	var yes := star.take(Cloud.ROOT + "/u/" + me.my_id)
+	_check(yes.size() == 1 and String(yes[0].t) == "fra" and yes[0].has("sig"), "the answer in the inbox is signed too")
+	me._inbox_budget = 8.0
+	for d: Dictionary in yes:
+		me._on_inbox(d)
+	_check(Game.is_friend(star.my_id), "the signed \"yes\" makes them friends")
+	Game.profile.friends = {}
+	Game.profile.friend_out = {}
+	Game.profile.friend_in = {}
+	me.free()
+	star.free()
