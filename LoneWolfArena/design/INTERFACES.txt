@@ -1144,7 +1144,9 @@ ROUND 8 - OUT OF THE MATCH
   frame, from _tick_room) -> `NetRooms.hub().pump(now, my_id, ticks)`: at most CHECKS_PER_FRAME 4
   checks a frame and one per host in HOST_GAP_MS 400, then `take(topic id, payload, now, me, kept,
   ticks)`; signal `Cloud.rooms_changed` when what the rows show changed (NOT room_changed, which is
-  this phone's own room or join: a page of a room is never rebuilt for another room's card).
+  this phone's own room or join: a page of a room is never rebuilt for another room's card); also
+  when the relay answers again while the list is listened to (the list starts from nothing there,
+  so no row of before the break stays), and from `refresh_rooms()`.
   kept = the PUBLISH carried the RETAIN flag (the relay's stored copy at SUBSCRIBE) or came within
   KEPT_WINDOW_MS 2500 of the SUBSCRIBE. Card (`NetRooms.card_json(fields, id, pk, ts, key)`): {"t":
   "room", "v": 1, "sv": NetRooms.SIGNS 2, "id", "pk", "host", "name", "size" 1|2|4, "filled",
