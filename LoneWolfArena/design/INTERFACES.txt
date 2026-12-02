@@ -220,6 +220,12 @@ listed here. If a part needs something new from the core, add it in its own file
 - `add_look(rel_px: Vector2, from_fire_button: bool)`, `set_firing(on)`, `toggle_ads()`,
   `do_jump()`, `toggle_crouch()`, `toggle_prone()`, `do_reload()`, `select_weapon(i)` (a kit index: 0 gun, 1 fists, 2 sidearm),
   `use_medkit()`, `use_shield()`, `use_grenade()`
+- aim hold while firing (aim assist): the thumb's vertical travel since FIRE went down adds up
+  (`add_look` -> `_v_travel`), so a slow or stepped drag counts as a fast one does; with the thumb
+  at rest the assist holds `_anchor` against the recoil: "head", "body" at `_hold_f` (0 the chest,
+  1 the head band's bottom, below 0 under the chest: the height the drag stopped at) or "over"
+  (nothing). `forget_aim_hold()`: the aim was set directly, not dragged (a new press of FIRE,
+  a test's `_aim_at`): firing decides afresh, from the chest. STYLE_SPEC "Aim assist" has the values.
 - state: `hp` (0..Fighter.MAX_HP=200), `alive`, `weapons[i]` (WeaponState: `def`, `ammo`,
   `reserve`, `reloading`, `reload_progress()`, `infinite()`), `current`, `stance`
   (Fighter.Stance.STAND/CROUCH/PRONE), `sprinting`, `ads`, `is_scoped()`, `scope_type()`
