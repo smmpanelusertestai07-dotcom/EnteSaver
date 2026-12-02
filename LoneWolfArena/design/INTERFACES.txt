@@ -1338,3 +1338,9 @@ A player's key text: Cloud.key_text_ok(pk) takes only a public key written exact
   id_search_hint(query, found_by_id): a player found by the start of an ID only is found with a warning (the
   8-character code can be copied by a look-alike identity, the whole ID cannot), several players with one start
   with a louder one, and players found by ID are listed by ID, never by their card's own time.
+Floods: the inbox (ROOT/u/<id>, anyone can write) shares Cloud._inbox_budget, except the answer this phone
+  waits for from that very player (Cloud._inbox_waited(kind, from): "acc" / "dec" to its own challenge, "gin" /
+  "gno" / "gwait" to its own join by code), whose handler tests a tag only the asked player can make first: a
+  flood of strangers' messages does not lose it. Cloud._bucket's table holds at most BUCKETS_MAX 512 entries
+  (the ones unused for a minute are forgotten first), and a GROUP CODE ask gets a budget of its own only after
+  its tag proved that it knows the code.

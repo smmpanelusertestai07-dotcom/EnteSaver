@@ -374,6 +374,7 @@ var _grp := {}                 # the group's keys and bookkeeping: gid, aes, mac
 var _ginv := {}                # the group invite waiting here: {"id", "name", "bundle", "gid", "room", "aes", "mac", "size", "t"}
 var _multi := {}               # the all-human match: ids (id -> slot), seq, heard, ka, joined, left, state_t, t0
 var _buckets := {}             # token buckets per sender (group and match rooms): key -> [tokens, ms]
+const BUCKETS_MAX := 512
 
 
 func _ready() -> void:
@@ -1212,9 +1213,14 @@ func _peer_room(id: String) -> bool:
 
 func _on_inbox(d: Dictionary) -> void:
 	var from := String(d.get("from", "")).left(32)
-	if from == "" or from == my_id or _inbox_budget < 1.0:
+	if from == "" or from == my_id:
 		return
-	_inbox_budget -= 1.0
+	# Anyone can write to this inbox, and everything shares one budget, except the answer this
+	# phone waits for: a flood of strangers' messages must not be what loses it.
+	if not _inbox_waited(String(d.get("t", "")), from):
+		if _inbox_budget < 1.0:
+			return
+		_inbox_budget -= 1.0
 	match String(d.get("t", "")):
 		"inv":
 			if typeof(d.get("sec")) != TYPE_STRING or Game.is_blocked(from):
@@ -3873,14 +3879,37 @@ func send_event(kind: String, data: Array = []) -> void:
 		_room_send({"k": "ev", "e": kind, "d": data})
 
 
+## True for an answer this phone waits for right now from that very player: to its own challenge
+## ("acc" / "dec") or to its own join by code ("gin" / "gno" / "gwait"). Each carries a tag only
+## the asked player can make and its handler tests that first (one HMAC, less than the reading
+## of the message cost), so it is weighed outside the shared budget (within a wide one of its
+## own: beyond that it shares again).
+func _inbox_waited(kind: String, from: String) -> bool:
+	match kind:
+		"acc", "dec":
+			return not _outgoing.is_empty() and String(_outgoing.get("id", "")) == from and _bucket("in-answer", 20.0, 20.0)
+		"gin", "gno", "gwait":
+			return code_state in ["asking", "waiting"] and not _cjoin.is_empty() and _bucket("in-code", 20.0, 20.0)
+	return false
+
+
 ## Whether the match's arena listens (the 1 vs 1's event_received, an all-human match's event_from).
 func _arena_listens() -> bool:
 	return not event_received.get_connections().is_empty() or not event_from.get_connections().is_empty()
 
 
 ## A token bucket per sender and kind (`burst` at once, then `rate` a second): false = drop it.
+## The table is bounded: at BUCKETS_MAX a new key first forgets the buckets nobody used for a
+## minute (full again by then, as a new one is), and all of them if it is still full (every sender
+## gets its burst once more; hundreds of senders within a minute are no table to keep).
 func _bucket(key: String, rate: float, burst: float) -> bool:
 	var now := Time.get_ticks_msec()
+	if _buckets.size() >= BUCKETS_MAX and not _buckets.has(key):
+		for k: String in _buckets.keys():
+			if now - int(_buckets[k][1]) > 60000:
+				_buckets.erase(k)
+		if _buckets.size() >= BUCKETS_MAX:
+			_buckets.clear()
 	var b: Array = _buckets.get(key, [burst, now])
 	var tokens := minf(burst, float(b[0]) + float(now - int(b[1])) / 1000.0 * rate)
 	var ok := tokens >= 1.0
@@ -4364,11 +4393,14 @@ func _on_code_ask(d: Dictionary, accepted := false) -> Dictionary:
 		return {}
 	if in_room() or not is_group_leader() or in_session or session_multi or seeking:
 		return {}
-	if not accepted and (not _bucket("gc", CODE_RATE, 8.0) or not _bucket("gc" + from, 0.5, 3.0)):
+	if not accepted and not _bucket("gc", CODE_RATE, 8.0):
 		return {}
 	var key := _code_key(group_code())
-	if not _crypto.constant_time_compare(_code_tag(key, "gask" + from).to_utf8_buffer(), String(d.mac).to_utf8_buffer()):
+	if String(d.mac).length() > 64 or not _crypto.constant_time_compare(_code_tag(key, "gask" + from).to_utf8_buffer(), String(d.mac).to_utf8_buffer()):
 		return {}                    # another group's code in the same bucket
+	# (the sender's own budget only after the tag: an ask that does not know the code leaves nothing behind)
+	if not accepted and not _bucket("gc" + from, 0.5, 3.0):
+		return {}
 	if not NetMatch.allowed(from, my_id) or _code_kicked.has(from) or typeof(d.get("pk")) != TYPE_STRING \
 			or not key_text_ok(String(d.pk)) or from != String(d.pk).sha256_text().left(32):
 		return {}                    # blocked, not let in by DUEL CHALLENGES FROM, or REMOVEd: no answer

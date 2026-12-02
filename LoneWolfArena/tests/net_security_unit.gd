@@ -9,7 +9,7 @@ extends RefCounted
 ## friend requests and answers in the inbox (signed, as the ones that wait on the relay), a
 ## team match's ping answers (a budget per sender), a GROUP CODE ask (always an answer) and a
 ## key's text (one spelling: one key, one id; a friend found by an ID's start is found with a
-## warning).
+## warning) and floods (the answer this phone waits for, the table of budgets).
 
 var t: Node
 
@@ -59,6 +59,7 @@ static func run(runner: Node) -> void:
 	me._pong_per_sender()
 	me._code_ask_answer()
 	me._key_texts()
+	me._floods()
 	Game.profile = saved_profile
 	Game.settings = saved_settings
 	Game.autotest = saved_at
@@ -672,5 +673,44 @@ func _key_texts() -> void:
 		and LobbySocial.id_search_hint(id.to_upper(), 1) == "" and LobbySocial.id_search_hint(Cloud.friend_code(id), 0) == "",
 		"a player found by the ID's start only is found with a warning, by the whole ID without")
 	Cloud.key_texts_strict = strict
+	me.free()
+	real.free()
+
+
+## S-11: floods. Anyone can write to a phone's inbox and everything shared one budget, so the
+## answer a phone waited for was lost behind strangers' messages; the table of budgets per sender
+## only ever grew.
+func _floods() -> void:
+	var me := _phone(0)
+	var real := _phone(1)
+	Game.settings.challenges_from = Game.CHALLENGES_EVERYONE
+	_hear(me, real.hello_msg())
+	_hear(real, me.hello_msg())
+	_check(me.invite(real.my_id), "a challenge goes out")
+	var inv: Dictionary = me.take(Cloud.ROOT + "/u/" + real.my_id)[-1]
+	real._on_inbox(inv)
+	real.answer(false)
+	var dec: Dictionary = real.take(Cloud.ROOT + "/u/" + me.my_id)[-1]
+	# The inbox under a flood: 200 made-up messages, the budget is gone.
+	for i in 200:
+		me._on_inbox({"t": "inv", "from": String(_fake("flood%d" % (i % 4))[0]), "sec": "AAAA"})
+	_check(me._inbox_budget < 1.0, "a flood uses up the inbox's shared budget")
+	var answered := [false]
+	me.invite_answered.connect(func(_yes: bool, _who: String) -> void: answered[0] = true)
+	me._on_inbox(dec)
+	_check(answered[0] and me._outgoing.is_empty(), "the answer this phone waits for is still heard")
+	# The table of budgets stays bounded, and an ask that does not know the code leaves no entry.
+	for i in 3000:
+		me._bucket("x%d" % i, 1.0, 2.0)
+	_check(me._buckets.size() <= Cloud.BUCKETS_MAX, "the table of budgets is bounded (%d)" % me._buckets.size())
+	me._buckets.clear()
+	me._want_lobby = true
+	for i in 6:
+		var f := _fake("asker%d" % i)
+		me._on_code_ask({"t": "gask", "from": f[0], "pk": f[1], "name": "X", "bundle": "default", "mac": "00".repeat(32)})
+	var left := 0
+	for k: String in me._buckets:
+		left += 1 if k.begins_with("gc") and k != "gc" else 0
+	_check(left == 0, "a GROUP CODE ask with a wrong tag leaves no budget of its own behind (%d)" % left)
 	me.free()
 	real.free()
