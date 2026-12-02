@@ -399,6 +399,39 @@ static func pad_text(state: String) -> String:
 	return LobbyTeam.code_state_text(state)
 
 
+# ---------------------------------------------------------------- a friend found by ID
+
+## The FRIENDS tab's search text as the search uses it: a player ID (letters 0-9 A-F only, 8 to
+## 32 of them: the 8-character code, or the whole ID that COPY gives) is kept whole, anything
+## else is a name (Game.clean_name).
+static func friend_query(text: String) -> String:
+	var q := text.strip_edges().to_upper().trim_prefix("#")
+	return q if is_id_query(q) else Game.clean_name(text)
+
+
+## True for a search text that reads as a player ID or its start.
+static func is_id_query(q: String) -> bool:
+	if q.length() < 8 or q.length() > 32:
+		return false
+	for ch in q:
+		if not ch in "0123456789ABCDEF":
+			return false
+	return true
+
+
+## The line under a search by ID. The start of an ID can be copied (a look-alike identity made
+## until its ID starts with somebody's 8-character code, wearing their name and picture); the
+## whole ID cannot. So a player found by a start only is found with a warning, several players
+## with the same start are never put in an order somebody could choose, and the whole ID (COPY
+## gives it, the search box takes it) finds exactly one player. "" when there is nothing to say.
+static func id_search_hint(query: String, found_by_id: int) -> String:
+	if not is_id_query(query) or found_by_id <= 0 or (query.length() == 32 and found_by_id == 1):
+		return ""
+	if found_by_id > 1:
+		return "SEVERAL PLAYERS' IDS START LIKE THIS: ONE MAY PRETEND TO BE THE OTHER. PASTE YOUR FRIEND'S WHOLE ID (THEIR COPY BUTTON GIVES IT)."
+	return "FOUND BY THE START OF THE ID ONLY. TO BE SURE IT IS YOUR FRIEND, PASTE THEIR WHOLE ID (THEIR COPY BUTTON GIVES IT)."
+
+
 func _on_invite_sound(_who: String) -> void:
 	LobbyNet.alert(true)
 

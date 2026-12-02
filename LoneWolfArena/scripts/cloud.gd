@@ -451,6 +451,8 @@ func _use_key(k: CryptoKey) -> void:
 	_key = k
 	_pk_pem = _key.save_to_string(true)
 	my_id = _pk_pem.sha256_text().left(32)
+	if not key_text_ok(_pk_pem):
+		key_texts_strict = false     # (see key_text_ok: never stricter than this phone's own key)
 
 
 ## The short code a player is known by (the start of the id).
@@ -1127,7 +1129,7 @@ func _on_lobby(d: Dictionary) -> void:
 		return
 	if not absf(float(ts) - float(unix_ms())) <= HELLO_WINDOW_MS:
 		return                       # recorded long ago (or a clock more than ten minutes off)
-	if not Game.is_player_id(id) or id != pk.sha256_text().left(32):
+	if not Game.is_player_id(id) or not key_text_ok(pk) or id != pk.sha256_text().left(32):
 		return
 	var listed := peers.has(id)
 	if listed and int(ts) <= int((peers[id] as Dictionary).get("ts", 0)):
@@ -2183,9 +2185,34 @@ func _sign(text: String) -> String:
 	return Marshalls.raw_to_base64(_crypto.sign(HashingContext.HASH_SHA256, text.sha256_buffer(), _key))
 
 
+# A public key's text exactly as this game writes its own: RSA-2048 with the exponent 65537 in the
+# one spelling the engine gives it (the fixed start of the key's 294 bytes, 256 bytes of an odd
+# modulus with the top bit set, the fixed end, base64 in lines of 64). The engine's loader takes the same
+# key in many spellings (text around it, other line lengths, CRLF...), and a player id is the
+# hash of the TEXT: one key had as many ids as its owner liked. Now one key has one id.
+const PK_LEN := 451
+const PK_PATTERN := "^-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA[g-z0-9+/][A-Za-z0-9+/]{19}\\n" \
+	+ "(?:[A-Za-z0-9+/]{64}\\n){5}[A-Za-z0-9+/][Qw]IDAQAB\\n-----END PUBLIC KEY-----\\n\\z"
+static var _pk_rx: RegEx = null
+## False only on a phone whose own key text is not of that form (no build makes such a key; the
+## engine would have to write keys another way): it then takes key texts as builds up to 1.10.2 did.
+static var key_texts_strict := true
+
+
+## True for a public key text this phone takes as somebody's identity (cheap: no key is loaded).
+static func key_text_ok(pk: String) -> bool:
+	if not key_texts_strict:
+		return pk.length() <= 1200
+	if pk.length() != PK_LEN:
+		return false
+	if _pk_rx == null:
+		_pk_rx = RegEx.create_from_string(PK_PATTERN)
+	return _pk_rx.search(pk) != null
+
+
 ## Checks a signature made with the private key that belongs to `pk` (a PEM public key).
 static func verify_signed(pk: String, text: String, sig: String) -> bool:
-	if pk.length() > 1200 or sig.length() > 700:
+	if sig.length() > 700 or not key_text_ok(pk):
 		return false
 	var pub := CryptoKey.new()
 	if pub.load_from_string(pk, true) != OK:
@@ -4343,7 +4370,7 @@ func _on_code_ask(d: Dictionary, accepted := false) -> Dictionary:
 	if not _crypto.constant_time_compare(_code_tag(key, "gask" + from).to_utf8_buffer(), String(d.mac).to_utf8_buffer()):
 		return {}                    # another group's code in the same bucket
 	if not NetMatch.allowed(from, my_id) or _code_kicked.has(from) or typeof(d.get("pk")) != TYPE_STRING \
-			or String(d.pk).length() > 1200 or from != String(d.pk).sha256_text().left(32):
+			or not key_text_ok(String(d.pk)) or from != String(d.pk).sha256_text().left(32):
 		return {}                    # blocked, not let in by DUEL CHALLENGES FROM, or REMOVEd: no answer
 	if not code_join and not accepted:
 		return _code_pending(from, d, key)

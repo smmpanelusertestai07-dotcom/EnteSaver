@@ -7,7 +7,9 @@ extends RefCounted
 ## host skipped), the group's room (the leader's messages signed: no member speaks as the leader),
 ## QUICK MATCH ("seek" signed, a quick challenge's short wait, a silent seeker skipped ever longer),
 ## friend requests and answers in the inbox (signed, as the ones that wait on the relay), a
-## team match's ping answers (a budget per sender) and a GROUP CODE ask (always an answer).
+## team match's ping answers (a budget per sender), a GROUP CODE ask (always an answer) and a
+## key's text (one spelling: one key, one id; a friend found by an ID's start is found with a
+## warning).
 
 var t: Node
 
@@ -56,6 +58,7 @@ static func run(runner: Node) -> void:
 	me._friend_inbox()
 	me._pong_per_sender()
 	me._code_ask_answer()
+	me._key_texts()
 	Game.profile = saved_profile
 	Game.settings = saved_settings
 	Game.autotest = saved_at
@@ -80,11 +83,23 @@ func _phone(i: int) -> RecordingCloud:
 	return c
 
 
-## An id that is the hash of a text that is no key at all (what a made-up announce carries).
+## An id with a text that reads as a key and is none: a key's fixed start and end around made-up
+## bytes (what a made-up announce or search carries; it passes every cheap test, no signature
+## check).
 func _fake(seed_text: String, below := "") -> Array:
 	var i := 0
 	while true:
-		var pk := "%s-%d" % [seed_text, i]
+		var der := "30820122300d06092a864886f70d01010105000382010f003082010a0282010100".hex_decode()
+		for k in 8:
+			der.append_array(("%s-%d-%d" % [seed_text, i, k]).sha256_buffer())
+		der[33] = der[33] | 0x80
+		der[288] = der[288] | 1
+		der.append_array("0203010001".hex_decode())
+		var b64 := Marshalls.raw_to_base64(der)
+		var pk := "-----BEGIN PUBLIC KEY-----\n"
+		for at in range(0, b64.length(), 64):
+			pk += b64.substr(at, 64) + "\n"
+		pk += "-----END PUBLIC KEY-----\n"
 		var id := pk.sha256_text().left(32)
 		if below == "" or id < below:
 			return [id, pk]
@@ -597,3 +612,65 @@ func _code_ask_answer() -> void:
 		"a leader that never answers: the joiner's keypad says so (%s)" % joiner.code_state)
 	lead.free()
 	joiner.free()
+
+
+## S-16: the player id is the hash of the public key's TEXT, and the engine loads one key in many
+## spellings: one key pair had as many ids as its owner liked, enough to grind an id that starts
+## with somebody's 8-character friend code.
+func _key_texts() -> void:
+	var strict := Cloud.key_texts_strict
+	Cloud.key_texts_strict = true
+	var me := _phone(0)
+	var real := _phone(1)
+	var pk := real._pk_pem
+	var body := pk.trim_prefix("-----BEGIN PUBLIC KEY-----\n").trim_suffix("-----END PUBLIC KEY-----\n")
+	var one_line := body.replace("\n", "")
+	var short_lines := ""
+	for i in range(0, one_line.length(), 32):
+		short_lines += one_line.substr(i, 32) + "\n"
+	var spellings := {
+		"text before the header": "note 1\n" + pk,
+		"text after the footer": pk + "note 1\n",
+		"blank lines at the end": pk + "\n\n",
+		"no last newline": pk.trim_suffix("\n"),
+		"CRLF line ends": pk.replace("\n", "\r\n"),
+		"one long line": "-----BEGIN PUBLIC KEY-----\n" + one_line + "\n-----END PUBLIC KEY-----\n",
+		"lines of 32": "-----BEGIN PUBLIC KEY-----\n" + short_lines + "-----END PUBLIC KEY-----\n",
+		"spaces at line ends": pk.replace("\n", " \n"),
+		"another exponent's end": pk.replace("IDAQAB\n", "IDAQAD\n"),
+	}
+	var text := "anything"
+	var sig := real._sign(text)
+	_check(Cloud.key_text_ok(pk) and Cloud.verify_signed(pk, text, sig), "a key's text as the game writes it is taken")
+	var taken := []
+	for how: String in spellings:
+		var other := String(spellings[how])
+		if Cloud.key_text_ok(other) or Cloud.verify_signed(other, text, sig):
+			taken.append(how)
+		# ... and the look-alike identity it would give (its id is the hash of that spelling):
+		var hi := real.hello_msg()
+		hi["pk"] = other
+		hi["id"] = other.sha256_text().left(32)
+		hi["sig"] = real._sign(Cloud.hello_text(String(hi.id), String(hi.name), String(hi.bundle), false, int(hi.ts)))
+		_hear(me, hi)
+		if me.peers.has(String(hi.id)):
+			taken.append(how + " (listed)")
+	_check(taken.is_empty(), "the same key in any other spelling is nobody's identity (%s)" % ", ".join(PackedStringArray(taken)))
+	_check(not Cloud.key_text_ok("x".repeat(451)) and not Cloud.key_text_ok("") and not Cloud.key_text_ok(pk.to_lower()),
+		"nor is a text that only has a key's length")
+	var made_up := String(_fake("nobody")[1])
+	_check(Cloud.key_text_ok(made_up) and not Cloud.verify_signed(made_up, text, sig),
+		"a made-up text in a key's form passes the cheap test and no signature check")
+	# The search by ID: the whole ID is kept, a start warns, several with one start warn louder.
+	var id := real.my_id
+	_check(LobbySocial.friend_query(" " + id + " ") == id.to_upper() and LobbySocial.friend_query("#" + Cloud.friend_code(id)) == Cloud.friend_code(id)
+		and LobbyFriends._id_matches(id, LobbySocial.friend_query(id)), "the search box takes the whole 32-character ID")
+	_check(LobbySocial.friend_query("wolf 7") == "WOLF 7" and not LobbySocial.is_id_query("WOLF 7") and not LobbySocial.is_id_query("ABCDEF1")
+		and LobbySocial.id_search_hint("WOLF", 3) == "", "a name is searched as a name")
+	_check(LobbySocial.id_search_hint(Cloud.friend_code(id), 1).begins_with("FOUND BY THE START OF THE ID ONLY")
+		and LobbySocial.id_search_hint(Cloud.friend_code(id), 2).begins_with("SEVERAL PLAYERS")
+		and LobbySocial.id_search_hint(id.to_upper(), 1) == "" and LobbySocial.id_search_hint(Cloud.friend_code(id), 0) == "",
+		"a player found by the ID's start only is found with a warning, by the whole ID without")
+	Cloud.key_texts_strict = strict
+	me.free()
+	real.free()

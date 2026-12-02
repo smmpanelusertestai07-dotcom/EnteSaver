@@ -1329,3 +1329,12 @@ A GROUP CODE ask always ends in words: Cloud.answer_code_ask(from, yes) returns 
   "said_no" (THE LEADER SAID NO), and "no_answer" (THE LEADER DID NOT ANSWER) when a leader that said "wait"
   never answered within CODE_ASK_WAIT_MS + 3 s ("none", NO GROUP WITH THIS CODE, only when nobody answered at
   all). A joiner on a build up to 1.9.x gives up after CODE_WAIT_MS by itself.
+A player's key text: Cloud.key_text_ok(pk) takes only a public key written exactly as the game writes its own
+  (RSA-2048, exponent 65537, the engine's one spelling: PK_LEN 451 characters, PK_PATTERN); verify_signed, the
+  lobby announce and the GROUP CODE ask refuse any other spelling before any key is loaded, so one key has one
+  id (an id is the hash of the key's TEXT). Cloud.key_texts_strict is false only on a phone whose own key is not
+  of that form. Finding a friend by ID: LobbySocial.friend_query(text) keeps a whole ID (8 to 32 characters 0-9
+  A-F; the FRIENDS tab's COPY gives the whole ID, its search box takes 32 characters), is_id_query(q),
+  id_search_hint(query, found_by_id): a player found by the start of an ID only is found with a warning (the
+  8-character code can be copied by a look-alike identity, the whole ID cannot), several players with one start
+  with a louder one, and players found by ID are listed by ID, never by their card's own time.

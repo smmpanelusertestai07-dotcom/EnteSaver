@@ -278,7 +278,8 @@ func _build_friends_tab(v: VBoxContainer) -> void:
 	me.add_child(my_id)
 	var copy := UI.button("COPY", 16, "light", Vector2(96, 56))
 	copy.pressed.connect(func() -> void:
-		DisplayServer.clipboard_set(Cloud.friend_code(Game.cloud_service().my_id))
+		# (the whole ID: the search box takes it, and only the whole ID names exactly one player)
+		DisplayServer.clipboard_set(Game.cloud_service().my_id.to_upper())
 		_net_note = "ID COPIED"
 		_net_sig = "-")
 	me.add_child(copy)
@@ -286,7 +287,7 @@ func _build_friends_tab(v: VBoxContainer) -> void:
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	me.add_child(gap)
-	var le := _text_field("FRIEND'S ID OR NAME", 14, false)
+	var le := _text_field("FRIEND'S ID OR NAME", 32, false)
 	le.name = "FriendSearch"
 	le.text = _friend_query
 	le.size_flags_horizontal = Control.SIZE_FILL
@@ -296,7 +297,7 @@ func _build_friends_tab(v: VBoxContainer) -> void:
 	go.name = "FriendSearchGo"
 	go.tooltip_text = "SEARCH"
 	var search := func() -> void:
-		_friend_query = Game.clean_name(le.text)
+		_friend_query = LobbySocial.friend_query(le.text)
 		_net_sig = "-"
 		_refresh_friends()
 	go.pressed.connect(search)
@@ -851,12 +852,15 @@ func _offline_players(cloud: Cloud, query: String) -> Array:
 		if query != "" and not (_id_matches(id, query) or String(cloud.directory[id].name).contains(query)):
 			continue
 		out.append(id)
-	out.sort_custom(func(a: String, b: String) -> bool: return int(cloud.directory[a].ts) > int(cloud.directory[b].ts))
+	if LobbySocial.is_id_query(query):
+		out.sort()                       # (found by ID: no order a card's own time could choose)
+	else:
+		out.sort_custom(func(a: String, b: String) -> bool: return int(cloud.directory[a].ts) > int(cloud.directory[b].ts))
 	return out.slice(0, MAX_ALL_PLAYERS)
 
 
-## A search matches an ID by its start: the 8-character code or the start of the full ID that the
-## profile's COPY puts on the clipboard (the search box keeps its first 14 characters).
+## A search matches an ID by its start: the 8-character code, or the whole ID that COPY puts on
+## the clipboard (the search box takes all 32 characters; LobbySocial.friend_query).
 static func _id_matches(id: String, query: String) -> bool:
 	return id.to_upper().begins_with(query)
 
@@ -1089,16 +1093,26 @@ func _fill_friends(cloud: Cloud, waiting: String) -> void:
 		_net_list.add_child(link)
 	if _friend_query != "":
 		var found := 0
+		var by_id := 0                   # (players the search names by their ID's start)
 		for id: String in cloud.peers:
 			var who := String(cloud.peers[id].name)
 			if not Game.is_blocked(id) and (_id_matches(id, _friend_query) or who.contains(_friend_query)):
 				_net_list.add_child(_search_row(cloud, id, who, waiting, "  ·  ONLINE"))
 				found += 1
+				by_id += 1 if _id_matches(id, _friend_query) else 0
 		for id: String in _offline_players(cloud, _friend_query):
 			_net_list.add_child(_search_row(cloud, id, String(cloud.directory[id].name), waiting, "  ·  " + _ago(int(cloud.directory[id].ts))))
 			found += 1
+			by_id += 1 if _id_matches(id, _friend_query) else 0
 		if found == 0:
 			_net_list.add_child(UI.label("NO PLAYER MATCHES \"%s\"" % _friend_query, 18, UI.TEXT_DIM, "semi"))
+		var hint := LobbySocial.id_search_hint(_friend_query, by_id)
+		if hint != "":
+			var hl := UI.label(hint, 16, UI.TEXT_DIM, "semi")
+			hl.name = "IdSearchHint"
+			hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_net_list.add_child(hl)
 	var friends: Dictionary = Game.profile.friends
 	if friends.is_empty():
 		var empty := UI.empty_state("YOU HAVE NO FRIENDS YET", "FIND PLAYERS")
