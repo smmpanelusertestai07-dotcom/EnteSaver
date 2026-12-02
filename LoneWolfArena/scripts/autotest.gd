@@ -732,5 +732,42 @@ func _run_aim() -> void:
 	_log("AIM red beside the body: %s (want a body hit)" % beside)
 	if not beside.ends_with("body hit"):
 		fails += 1
+	# 6. the look response in free air (Player.LOOK): one stroke of each length from where the
+	# finger goes down, in pixels of a 720 high screen, at the default General sensitivity. The
+	# reference turned 2.0, 3.9, 13.9, 38.9 and 63.9 degrees for these strokes: a slow first stretch,
+	# then the full rate. A stroke that comes back to its start after leaving the zone keeps the
+	# full rate on the way back (it does not end where it began).
+	p.assist_on = false
+	var sens_was := int(Game.settings.sens_general)
+	Game.settings.sens_general = int(Game.DEFAULT_SETTINGS.sens_general)
+	var look := PackedStringArray()
+	var look_ok := true
+	for want: Array in [[30.0, 2.0], [60.0, 3.9], [100.0, 13.9], [200.0, 38.9], [300.0, 63.9]]:
+		var yaw0 := p.aim_yaw
+		p.look_begin()
+		var left := float(want[0]) * vh / 720.0
+		while left > 0.0:                                # a finger's worth of small moves
+			var step := minf(left, 7.0 * vh / 720.0)
+			p.add_look(Vector2(step, 0.0))
+			left -= step
+		var turned := absf(rad_to_deg(wrapf(p.aim_yaw - yaw0, -PI, PI)))
+		look.append("%d px=%.1f" % [int(want[0]), turned])
+		if absf(turned - float(want[1])) > maxf(0.3, float(want[1]) * 0.05):
+			look_ok = false
+	var yaw1 := p.aim_yaw
+	p.look_begin()
+	p.add_look(Vector2(100.0 * vh / 720.0, 0.0))
+	p.add_look(Vector2(-100.0 * vh / 720.0, 0.0))
+	var back := rad_to_deg(wrapf(p.aim_yaw - yaw1, -PI, PI))
+	var pitch0 := p.aim_pitch
+	p.look_begin(false, true)
+	p.add_look(Vector2(0.0, -100.0 * vh / 720.0))
+	var up := rad_to_deg(p.aim_pitch - pitch0)
+	Game.settings.sens_general = sens_was
+	p.assist_on = true
+	_log("AIM look response: %s deg; out and back 100 px ends %.1f deg off; 100 px up past the zone = %.1f deg (want 2.0, 3.9, 13.9, 38.9, 63.9 within 5%%; about 11; about 18)"
+		% [", ".join(look), absf(back), up])
+	if not look_ok or absf(absf(back) - 11.1) > 1.0 or absf(up - 18.0) > 1.0:
+		fails += 1
 	_log("AIM RESULT fails=%d" % fails)
 	get_tree().quit(1 if fails > 0 else 0)

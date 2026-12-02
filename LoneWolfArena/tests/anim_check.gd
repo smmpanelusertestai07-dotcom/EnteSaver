@@ -517,8 +517,8 @@ func _check_free_look(arena: Node, p: Player) -> void:
 	p.move_dir = Vector2.ZERO
 	p.global_position = arena.call("closest_nav_point", arena.get("zone_center"))
 	await at.wait(0.5)
-	var vh := get_viewport().get_visible_rect().size.y
-	var px_per_deg := vh / 130.0 / (maxf(float(Game.settings.sens_general), 1.0) / 100.0)
+	p.look_begin(false, true)        # plain turns: past the stroke's slow start (Player.LOOK)
+	var px_per_deg := 1.0 / p.look_deg_per_px()
 	await _check_free_look_frames(arena, p, px_per_deg)
 	p.face_aim()
 	await get_tree().process_frame

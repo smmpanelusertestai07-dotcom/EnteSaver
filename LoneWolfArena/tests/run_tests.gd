@@ -643,7 +643,7 @@ func _test_settings_sanitize() -> void:
 	Game.settings.last_pick = "railgun"
 	Game._sanitize_settings()
 	_check(Game.settings.sens_reddot == 200, "edited red-dot sensitivity is clamped to 200")
-	_check(Game.settings.sens_general == 1, "edited sensitivity is clamped to 1..200")
+	_check(Game.settings.sens_general == 0, "edited sensitivity is clamped to 0..200")
 	_check(Game.settings.difficulty == 2 and Game.DIFFICULTY_NAMES.size() > Game.settings.difficulty, "difficulty stays a valid index")
 	_check(Game.settings.graphics == 0, "graphics level clamped")
 	_check(Game.settings.fps == 60, "unknown frame rate falls back to 60")
@@ -753,9 +753,9 @@ func _test_minimap() -> void:
 func _test_settings_v6() -> void:
 	var saved := Game.settings.duplicate(true)
 	var d: Dictionary = Game.DEFAULT_SETTINGS
-	_check(Game.SETTINGS_VERSION == 8 and d.settings_version == 8, "settings version 8 (version 8: LEFT FIRE while aiming, tests/hud_feedback_unit.gd)")
-	_check(d.mode == "training" and d.graphics_auto == true and d.graphics == 1 and d.fps == 60 and d.sens_general == 100
-		and d.sens_reddot == 100 and d.sens_2x == 100 and d.sens_sniper == 71 and d.sens_freelook == 100 and d.difficulty == 1
+	_check(Game.SETTINGS_VERSION == 9 and d.settings_version == 9, "settings version 9 (version 8: LEFT FIRE while aiming, tests/hud_feedback_unit.gd; version 9: the reference's sensitivity scale)")
+	_check(d.mode == "training" and d.graphics_auto == true and d.graphics == 1 and d.fps == 60 and d.sens_general == 65
+		and d.sens_reddot == 85 and d.sens_2x == 65 and d.sens_sniper == 75 and d.sens_freelook == 65 and d.difficulty == 1
 		and d.vol_sfx == 90 and d.vol_music == 45 and d.vol_voice == 80 and d.last_pick == "ar", "the settings kept keep their defaults")
 	_check(d.dynamic_joystick == true and d.freelook_button == false, "the reference's defaults: the joystick follows the thumb, no free look button")
 	_check(d.left_fire == 1 and d.reload_button == true and d.switch_button == true, "LEFT FIRE while aiming (v8, the reference's), the owner's RELOAD and SWITCH on")
@@ -779,36 +779,37 @@ func _test_settings_v6() -> void:
 	_check(Game.vibration_on("damage") and not Game.vibration_on("footsteps"), "each row turns its own buzz on and off")
 	# Ranges and on/off values.
 	Game.settings = d.duplicate(true)
-	Game.settings.merge({"sens_freelook": 0, "sens_2x": 900, "vibrate_damage": "yes", "vibration": 0, "graphics_auto": [],
+	Game.settings.merge({"sens_freelook": -3, "sens_2x": 900, "vibrate_damage": "yes", "vibration": 0, "graphics_auto": [],
 		"dynamic_joystick": false, "mode": "battle", "vol_sfx": 140}, true)
 	Game._sanitize_settings()
 	var s := Game.settings
-	_check(s.sens_freelook == 1 and s.sens_2x == 200 and s.vol_sfx == 100, "free look and 2x stay in 1..200, a volume in 0..100")
+	_check(s.sens_freelook == 0 and s.sens_2x == 200 and s.vol_sfx == 100, "free look and 2x stay in 0..200, a volume in 0..100")
 	_check(s.vibrate_damage == false and s.vibration == true and s.graphics_auto == true and s.dynamic_joystick == false,
 		"an on/off setting that is not true or false falls back to its default; a real one is kept")
 	_check(s.mode == "training", "an unknown mode falls back to TRAINING GROUND")
 	s.mode = 7
 	Game._sanitize_settings()
 	_check(s.mode == "training", "a mode must be a mode's name")
-	# A version 4 file (through JSON, as saved): the values that were fixed then have no say, free
-	# look and 2x start at the sensitivity they turned with, a picked graphics level keeps AUTO off.
+	# A version 4 file (through JSON, as saved): the values that were fixed then have no say, a
+	# picked graphics level keeps AUTO off. Its sensitivities were numbers of the old scale: they
+	# start again on version 9's defaults (the reference's scale).
 	var v4: Dictionary = JSON.parse_string(JSON.stringify({"settings_version": 4, "graphics": 2, "sens_general": 150,
 		"sens_reddot": 120, "sens_sniper": 60, "vibration": false, "show_fps": true, "crosshair_color": 2,
 		"crosshair_size": 50, "sens_fire": 30, "dynamic_joystick": false, "difficulty": 2, "damage_numbers": false, "bogus": 1}))
 	Game.settings = d.duplicate(true)
 	Game._apply_saved_settings(v4)
 	s = Game.settings
-	_check(s.settings_version == Game.SETTINGS_VERSION and s.graphics == 2 and s.sens_general == 150 and s.sens_reddot == 120
-		and s.sens_sniper == 60 and s.difficulty == 2, "a version 4 file keeps its settings")
+	_check(s.settings_version == Game.SETTINGS_VERSION and s.graphics == 2 and s.difficulty == 2, "a version 4 file keeps its settings")
+	_check(s.sens_general == 65 and s.sens_reddot == 85 and s.sens_sniper == 75 and s.sens_freelook == 65 and s.sens_2x == 65,
+		"its sensitivities of the old scale start again on the defaults (%s, %s, %s, %s, %s)" % [s.sens_general, s.sens_reddot, s.sens_sniper, s.sens_freelook, s.sens_2x])
 	_check(s.vibration == true and s.vibrate_footsteps == true and s.show_fps == false and s.sens_fire == 100 and s.dynamic_joystick == true
 		and not s.has("crosshair_color") and not s.has("crosshair_size"), "a version 4 file's fixed values give way to version 6's")
-	_check(s.sens_freelook == 150 and s.sens_2x == 120, "free look and 2x start at General and Red Dot (%s, %s)" % [s.sens_freelook, s.sens_2x])
 	_check(s.graphics_auto == false, "a player who picked a graphics level keeps it (AUTO off)")
 	_check(s.mode == "training" and s.damage_numbers == true and not s.has("bogus"), "fixed behaviour wins, unknown keys are dropped")
 	_check(typeof(s.sens_freelook) == TYPE_INT and typeof(s.graphics) == TYPE_INT, "numbers read from JSON are whole numbers again")
 	Game.settings = d.duplicate(true)
 	Game._apply_saved_settings({"settings_version": 4, "graphics": 1})
-	_check(Game.settings.graphics_auto == true and Game.settings.sens_freelook == 100, "at the default graphics level AUTO stays on")
+	_check(Game.settings.graphics_auto == true and Game.settings.sens_freelook == 65, "at the default graphics level AUTO stays on")
 	# A version 5 file: what version 6 dropped goes, a master volume turned down goes into the others,
 	# the joystick and free look take the reference's defaults, vibration off stays off everywhere.
 	var v5: Dictionary = JSON.parse_string(JSON.stringify({"settings_version": 5, "mode": "lonewolf", "graphics_auto": false,
@@ -818,8 +819,8 @@ func _test_settings_v6() -> void:
 	Game.settings = d.duplicate(true)
 	Game._apply_saved_settings(v5)
 	s = Game.settings
-	_check(s.mode == "lonewolf" and s.graphics_auto == false and s.sens_freelook == 90 and s.sens_2x == 110 and s.sens_general == 150
-		and s.left_fire == 1 and s.switch_button == false, "a version 5 file keeps its settings")
+	_check(s.mode == "lonewolf" and s.graphics_auto == false and s.left_fire == 1 and s.switch_button == false, "a version 5 file keeps its settings")
+	_check(s.sens_freelook == 65 and s.sens_2x == 65 and s.sens_general == 65, "a version 5 file's sensitivities start again on the defaults")
 	_check(s.show_fps == false and s.sens_fire == 100 and not s.has("crosshair_color") and not s.has("crosshair_size")
 		and not s.has("vol_master"), "a version 5 file loses the FPS counter, crosshair, fire-button drag and master volume")
 	_check(s.vol_sfx == 45 and s.vol_music == 21 and s.vol_voice == 50, "a master volume at 50 goes into effects, music and voice (%s, %s, %s)"
@@ -836,7 +837,7 @@ func _test_settings_v6() -> void:
 	Game.settings = d.duplicate(true)
 	Game._apply_saved_settings({"settings_version": 1, "sens_general": 40, "sens_reddot": 40, "dynamic_joystick": false, "vol_music": 10})
 	s = Game.settings
-	_check(s.sens_general == 100 and s.sens_freelook == 100 and s.sens_2x == 100 and s.dynamic_joystick == true and s.vol_music == 10,
+	_check(s.sens_general == 65 and s.sens_freelook == 65 and s.sens_2x == 65 and s.dynamic_joystick == true and s.vol_music == 10,
 		"a version 1 file migrates as before")
 	# A version 6 file keeps its choices.
 	var v6: Dictionary = JSON.parse_string(JSON.stringify({"settings_version": 6, "dynamic_joystick": false, "freelook_button": true,
@@ -1025,17 +1026,16 @@ func _test_settings_panel() -> void:
 	var fp: Dictionary = SettingsPanel.SENS_PRESETS.HIGH
 	_check(dp.size() == 5 and sens.all(func(k: String) -> bool: return dp.has(k) and int(dp[k]) == int(Game.DEFAULT_SETTINGS[k])),
 		"the DEFAULT preset is the defaults of all five")
-	# The rows show the reference's 0-100 scale: our defaults read 65 / 85 / 65 / 75 / 65, the ends 0 and 100.
+	# The rows show the stored numbers, the reference's scale: 0-200, the defaults 65 / 85 / 65 / 75 / 65.
 	var scale_ok := true
 	for k: String in sens:
 		var lim: Array = Game.SETTING_RANGES[k]
-		scale_ok = scale_ok and SettingsPanel.sens_shown(k, int(Game.DEFAULT_SETTINGS[k])) == int(SettingsPanel.SENS_SHOWN[k])
-		scale_ok = scale_ok and SettingsPanel.sens_shown(k, int(lim[0])) == 0 and SettingsPanel.sens_shown(k, int(lim[1])) == 100
-		scale_ok = scale_ok and SettingsPanel.sens_value(k, int(SettingsPanel.SENS_SHOWN[k])) == int(Game.DEFAULT_SETTINGS[k])
-		scale_ok = scale_ok and SettingsPanel.sens_value(k, 0) == int(lim[0]) and SettingsPanel.sens_value(k, 100) == int(lim[1])
-		for x in range(0, 101, 5):
-			scale_ok = scale_ok and absi(SettingsPanel.sens_shown(k, SettingsPanel.sens_value(k, x)) - x) <= 1
-	_check(scale_ok and SettingsPanel.SENS_SHOWN.values() == [65, 85, 65, 75, 65], "sensitivity shows 0-100 with our defaults at 65 / 85 / 65 / 75 / 65")
+		scale_ok = scale_ok and int(lim[0]) == 0 and int(lim[1]) == 200
+	_check(scale_ok and sens.map(func(k: String) -> int: return int(Game.DEFAULT_SETTINGS[k])) == [65, 85, 65, 75, 65],
+		"sensitivity is 0-200 with the defaults at 65 / 85 / 65 / 75 / 65")
+	# What a number turns (Player.LOOK): 200 twice as fast as 0, the default General a third faster.
+	_check(is_equal_approx(Player.sens_gain(0), 1.0) and is_equal_approx(Player.sens_gain(200), 2.0) and is_equal_approx(Player.sens_gain(65), 1.325)
+		and is_equal_approx(Player.sens_gain(900), 2.0) and is_equal_approx(Player.sens_gain(-5), 1.0), "a sensitivity of 0 still turns; 200 turns twice as fast")
 	var in_range := fp.size() == 5
 	for k: String in sens:
 		var lim: Array = Game.SETTING_RANGES[k]
@@ -1068,21 +1068,19 @@ func _test_settings_panel() -> void:
 	_check(panel._preset_index() == 1 and Game.settings.sens_2x == fp.sens_2x and Game.settings.sens_freelook == fp.sens_freelook,
 		"the HIGH preset applies all five")
 	var slider: HSlider = (panel._sens_rows.sens_freelook as Control).get_meta("slider")
-	_check(int(slider.value) == SettingsPanel.sens_shown("sens_freelook", int(fp.sens_freelook)), "the preset moves the sliders on the 0-100 scale")
+	_check(int(slider.value) == int(fp.sens_freelook) and is_equal_approx(slider.max_value, 200.0) and is_equal_approx(slider.min_value, 0.0),
+		"the preset moves the sliders (0-200)")
 	slider.value = 50
-	_check(Game.settings.sens_freelook == SettingsPanel.sens_value("sens_freelook", 50) and panel._preset_index() == -1,
+	_check(Game.settings.sens_freelook == 50 and panel._preset_index() == -1,
 		"a slider moved off the preset applies at once")
 	_check(panel._sel == "sens_freelook" and panel.find_child("Preview", true, false).visible, "moving a slider selects its row (the preview follows)")
-	# Stepped back on the 0-100 scale to the preset's numbers, the sliders are that preset again
-	# (its exact stored values: the steps do not land on every stored one).
+	# Stepped back to the preset's numbers, the sliders are that preset again.
 	for k: String in sens:
 		var sl: HSlider = (panel._sens_rows[k] as Control).get_meta("slider")
-		sl.value = SettingsPanel.sens_shown(k, int(fp[k])) - 1
-		sl.value = SettingsPanel.sens_shown(k, int(fp[k]))
+		sl.value = int(fp[k]) - 1
+		sl.value = int(fp[k])
 	_check(panel._preset_index() == 1 and sens.all(func(k: String) -> bool: return int(Game.settings[k]) == int(fp[k])),
 		"sliders stepped back to HIGH's numbers light HIGH and store its values")
-	_check(SettingsPanel.sens_stored("sens_general", 64) == SettingsPanel.sens_value("sens_general", 64)
-		and SettingsPanel.sens_stored("sens_general", 65) == 100, "a number no preset shows stores the scale's value")
 	panel._show_tab(2)
 	# A finger that drags across a row (the list scrolls) leaves the selection; a tap selects it.
 	var joy_row := panel.find_child("Row_joystick", true, false) as Control
