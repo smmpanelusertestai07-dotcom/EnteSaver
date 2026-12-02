@@ -148,21 +148,23 @@ listed here. If a part needs something new from the core, add it in its own file
   (gun, sidearm, fists), a tap draws that one
 - the target dummy (`arena.practice`): CHANGE GUN, a small round ICON button without text (glyph
   `v_change_gun`, `HudDraw.glyph_button`), the layout widget "repick" (HudLayout.DEFAULTS / ORDER,
-  HUD.BUTTONS): by default left of the weapon panel's small slots, movable and sizeable in the HUD
-  editor like every button (selected there: "CHANGE GUN (TRAINING GROUND ONLY)"). It shows only while
+  HUD.BUTTONS): by default left of the weapon panel and clear of it (the frame's (0.732, 0.145)),
+  movable and sizeable in the HUD editor like every button (selected there: "CHANGE GUN (TRAINING GROUND ONLY)"). It shows only while
   `HUD._can_repick()` (`_button_visible`); `HUD.button_enabled("repick")` is false, so the settings'
   HUD picture leaves it out. A layout saved before it was a widget of its own has it beside that
-  layout's weapon panel (`HudLayout._beside_panel`, right of the panel at the left edge). Its touch
+  layout's weapon panel (`HudLayout._beside_panel`: REPICK_DX / REPICK_DY slot heights from the
+  panel's centre as by default, right of the panel at the left edge). Its touch
   area is a round button's (`touch_radius` x 1.15: 60 px across at 720); hit id "repick" calls
   `arena.repick()`, which opens the weapon pick during the fight
 - the HUD's button language lives in `HudDraw` (scripts/hud_draw.gd, see its palette comment):
   `button` (ACTION: a charcoal disc without a bright rim, a white filled glyph; `active` turns the
-  glyph yellow), `item_arc` + `count_badge` (ITEM buttons: a thin arc and the count as digits inside
+  glyph yellow; `fill`: the disc's colour, `BTN_BG` or FIRE's darker `FIRE_BG`), `item_arc` + `count_badge` (ITEM buttons: a thin arc and the count as digits inside
   the disc), `fire_frame` (FIRE's band, notched ring and dotted ring, to `HUD.FIRE_HALO` past the
   disc), `small_disc` / `glyph_button` (SMALL utility buttons: gear, voice, chat, marker, CHANGE
   GUN: no label), `close_button` (a panel's bare orange X). `HudDraw.face(kind)` is the HUD's font
-  lookup: UI.font's kinds plus "light" (the number face with thinner strokes: the weapon panel's
-  rounds, the clock, the score; `text` / `text_width` take it as their `kind`).
+  lookup: UI.font's kinds plus "light" (the number face's light cut, assets/fonts/number_light.ttf:
+  the weapon panel's rounds and its slots', the clock, the score; `text` / `text_width` take it as
+  their `kind`).
   `HUD.feed_verb(verb, head)` is a feed line's verb as drawn (sentence case; the stored verbs stay
   "KNOCKED", "REVIVED", "LEFT", "")
 - `reveal(f: Fighter, seconds)` (an enemy heard), `shot_heard(f)` (an enemy's shot out of sight: a

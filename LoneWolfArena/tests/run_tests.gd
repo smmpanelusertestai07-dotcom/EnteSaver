@@ -534,20 +534,25 @@ func _test_hud_look() -> void:
 		"a saved weapon panel at its earlier default place follows the new one, keeping its size")
 	var kept := HudLayout.resolve({"weapons": {"x": 0.7, "y": 0.3, "a": "r"}})
 	_check(is_equal_approx(kept.weapons.x, 0.7) and is_equal_approx(kept.weapons.y, 0.3), "a weapon panel the player moved stays where it was put")
-	# CHANGE GUN: a button of its own (the target dummy only), a small disc left of the small slots'
-	# row at the default layout, a full touch target; a layout saved before it was a widget has it
-	# beside that layout's panel, a layout that has its place keeps it. (No default touch areas
-	# overlap: _test_hud_touch_areas covers it with the others.)
+	# CHANGE GUN: a button of its own (the target dummy only), a small disc left of the weapon panel
+	# at the default layout (clear of it, level with the main slot: the place the reference gives
+	# its training hall's own small icon), a full touch target; a layout saved before it was a
+	# widget has it beside that layout's panel, a layout that has its place keeps it. (No default
+	# touch areas overlap: _test_hud_touch_areas covers it with the others.)
 	var rw: Dictionary = def.repick
 	for vs: Vector2 in [Vector2(1280, 800), pic, Vector2(1560, 720), Vector2(1760, 720), Vector2(2400, 1080)]:
 		var c := HudLayout.center(rw, vs)
 		var row := HudLayout.weapon_slots(def.weapons, vs)
+		var slot1 := HudLayout.weapon_main(def.weapons, vs)
 		var reach := HudLayout.touch_radius(rw, vs) * 1.15
+		var left_edge := minf(slot1.position.x, row[0].position.x)
 		_check(HudLayout.kind("repick") == "button" and "repick" in HudLayout.ORDER and "repick" in HUD.BUTTONS
-			and c.x + reach < row[0].position.x - 4.0 and absf(c.y - row[0].get_center().y) < 0.012 * vs.y
-			and row[0].position.x - c.x < 0.11 * HudLayout.unit(vs) and reach * 2.0 >= UI.TOUCH_MIN
+			and c.x + reach < left_edge - 4.0 and c.y > slot1.position.y and c.y < slot1.end.y + 0.012 * vs.y
+			and left_edge - c.x < 0.15 * HudLayout.unit(vs) and reach * 2.0 >= UI.TOUCH_MIN
 			and HudLayout.radius(rw, vs) * 2.0 < 0.07 * HudLayout.unit(vs) + 0.5,
-			"CHANGE GUN: a small button left of the small slots, a full touch target (%d px) on %s" % [roundi(reach * 2.0), vs])
+			"CHANGE GUN: a small button left of the weapon panel, a full touch target (%d px) on %s" % [roundi(reach * 2.0), vs])
+	_check(absf(HudLayout.center(rw, pic).x / pic.x - 0.732) < 0.01 and absf(HudLayout.center(rw, pic).y / pic.y - 0.145) < 0.01,
+		"CHANGE GUN sits at the frame's (0.732, 0.145) on 16:9 (%s)" % [HudLayout.center(rw, pic) / pic])
 	var moved_panels := [{"x": 0.09, "y": 0.5, "a": "l"}, {"x": 0.5, "y": 0.6, "a": "c"}, {"x": 0.7, "y": 0.3, "a": "r"},
 		{"x": 0.9224, "y": 0.1535, "s": 0.2, "a": "r"}, {"x": 0.98, "y": 0.04, "s": 0.15, "a": "r"}, {"x": 0.3, "y": 0.96, "s": 0.2, "a": "l"}]
 	var beside := true
@@ -559,12 +564,12 @@ func _test_hud_look() -> void:
 			var row := HudLayout.weapon_slots(lay.weapons, vs)
 			var panel := HudLayout.weapon_main(lay.weapons, vs).merge(row[2]).grow(4)
 			var near := Vector2(clampf(c.x, panel.position.x, panel.end.x), clampf(c.y, panel.position.y, panel.end.y))
-			var on_row := c.y > row[0].position.y - 2.0 and c.y < row[0].end.y + 2.0
+			var level := c.y > panel.position.y and c.y < panel.end.y          # (beside it, not above or under)
 			var left_end := String(mp.a) == "l" and float(mp.x) < 0.2
-			if near.distance_to(c) < reach or near.distance_to(c) > reach + 0.12 * HudLayout.unit(vs) or not on_row \
+			if near.distance_to(c) < reach or near.distance_to(c) > 1.3 * float(lay.weapons.s) * HudLayout.unit(vs) or not level \
 					or (c.x > panel.end.x) != left_end or not Rect2(Vector2.ZERO, vs).has_point(c):
 				beside = false
-	_check(beside, "a layout saved before CHANGE GUN was a widget has it beside its weapon panel, on its small slots' row")
+	_check(beside, "a layout saved before CHANGE GUN was a widget has it beside its weapon panel (clear of it, within 1.3 slot heights)")
 	var own := HudLayout.resolve({"weapons": {"x": 0.09, "y": 0.5, "a": "l"}, "repick": {"x": 0.5, "y": 0.5, "s": 0.065, "o": 0.9, "a": "c"}})
 	_check(is_equal_approx(own.repick.x, 0.5) and is_equal_approx(own.repick.y, 0.5) and own.repick.a == "c"
 		and HudLayout.resolve(HudLayout.to_save(own)).repick.x == own.repick.x, "a CHANGE GUN the player placed stays where it was put")

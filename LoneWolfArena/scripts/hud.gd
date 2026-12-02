@@ -1200,7 +1200,7 @@ func _draw_button(id: String, vs: Vector2) -> void:
 		if zl != "":
 			gscale *= 0.84
 			goff = Vector2(0, -r * 0.16)
-	HudDraw.button(self, c, r, glyph, o, pressed, act, en, gscale, goff)
+	HudDraw.button(self, c, r, glyph, o, pressed, act, en, gscale, goff, HudDraw.FIRE_BG if id == "fire_r" else HudDraw.BTN_BG)
 	if id == "fire_r":
 		HudDraw.fire_frame(self, c, r, o, pressed)
 	if count >= 0:
@@ -1346,8 +1346,11 @@ func _draw_weapon_panel(vs: Vector2) -> void:
 			left = ws.ammo + ws.reserve
 		HudDraw.icon(self, HudDraw.weapon_tex(sd), r.get_center() + Vector2(0, -s * 0.1), Vector2(r.size.x * (0.8 if wi == Weapons.GUN else 0.62), r.size.y * 0.5),
 			Color(1, 1, 1, (1.0 if sel else 0.62) * o))
-		HudDraw.text(self, str(left), Vector2(r.position.x + s * 0.09, r.end.y - s * 0.2), int(s * 0.25),
-			Color(1, 1, 1, (0.95 if sel else 0.75) * o) if left > 0 else Color(1.0, 0.36, 0.3, o), 0, 2, "number")
+		HudDraw.text(self, str(left), Vector2(r.position.x + s * 0.09, r.end.y - s * 0.24), int(s * 0.3),
+			Color(1, 1, 1, (0.98 if sel else 0.8) * o) if left > 0 else Color(1.0, 0.36, 0.3, o), 0, 2, "light")
+		if not sel:
+			# (the reference's thin line under a slot's rounds; the slot in hand has the yellow one)
+			draw_rect(Rect2(r.position.x + s * 0.09, r.end.y - s * 0.085, r.size.x - s * 0.18, maxf(1.5, s * 0.025)), Color(1, 1, 1, 0.5 * o))
 
 
 ## The white bar across the bottom of the weapon panel's main slot.
@@ -1362,7 +1365,8 @@ func _slot_cell(r: Rect2, sel: bool, pressed: bool, o: float) -> void:
 	HudDraw.slot_rect(self, r, cut, Color(HudDraw.SLOT_BG, (0.86 if pressed else 0.76) * o))
 	if sel:
 		HudDraw.slot_rect(self, r, cut, Color(1, 1, 1, 0.1 * o))
-		draw_rect(Rect2(r.position.x, r.end.y - 3.0, r.size.x, 3.0), Color(HudDraw.YELLOW, 0.95 * o))
+		var s := r.size.y / 0.95
+		draw_rect(Rect2(r.position.x + s * 0.09, r.end.y - s * 0.085, r.size.x - s * 0.18, maxf(2.0, s * 0.035)), Color(HudDraw.YELLOW, 0.95 * o))
 
 
 ## The weapon the panel's main slot (and RELOAD) is about: the gun or the sidearm in hand, else
@@ -1828,7 +1832,7 @@ func _draw_hp_block(vs: Vector2, u: float) -> void:
 	var x0 := float(g.x0)
 	var bar_w := float(g.bar_w)
 	var bar := Rect2(x0 + float(g.fixed), by - bh * 0.5, bar_w, bh)
-	draw_rect(bar.grow(1.0), Color(0, 0, 0, 0.5))
+	draw_rect(bar, Color(0, 0, 0, 0.4))            # (a bare bar like the reference's: no frame, a dark track where HP is gone)
 	var frac := clampf(hp / mx, 0.0, 1.0)
 	var lag := clampf(lag_hp / mx, 0.0, 1.0)
 	if lag > frac:
@@ -2665,6 +2669,8 @@ func _draw_editor(vs: Vector2, u: float) -> void:
 		var w: Dictionary = layout[id]
 		var r := HudLayout.hit_rect(id, w, vs)
 		var sel := id == selected_id
+		if id in HudLayout.NET and not sel:
+			continue                       # (their glyphs say what they are; the name shows once one is picked up)
 		var label := String(SHORT_LABELS.get(id, HudLayout.LABELS.get(id, id)))
 		if id != "repick" and not button_enabled(id):
 			label += " (OFF)"              # turned off in SETTINGS > CONTROLS: placed, not shown in a match

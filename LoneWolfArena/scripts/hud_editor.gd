@@ -128,13 +128,17 @@ func _build_panel() -> void:
 
 
 ## Keeps the settings panel in the gap between the minimap and the weapon panel at the top right
-## (centred when the screen is wide enough).
+## (centred when the screen is wide enough), clear of a CHANGE GUN that sits left of that panel.
 func _place_panel() -> void:
 	if _panel == null or layout.is_empty():
 		return
 	var vs := size
 	var lo := HudLayout.minimap_rect(layout.minimap, vs).end.x + 8.0
 	var hi := HudLayout.weapon_main(layout.weapons, vs).position.x - 8.0
+	var rp := HudLayout.center(layout.repick, vs)
+	var rr := HudLayout.touch_radius(layout.repick, vs)
+	if rp.x > vs.x * 0.5 and rp.x < hi and rp.y < 66.0 + maxf(_panel.size.y, 200.0) + rr:
+		hi = rp.x - rr - 8.0
 	var w := maxf(_panel.size.x, _panel.custom_minimum_size.x)
 	_panel.position = Vector2(clampf(vs.x * 0.5 - w * 0.5, lo, maxf(hi - w, lo)), 66.0)
 	_sync_panel_rect()

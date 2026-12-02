@@ -18,11 +18,12 @@ const ICON_DIR := "res://assets/ui/icons/"
 #     by four notches, a faint dotted ring outside; warm while held.
 #   SMALL utility buttons (small_disc / glyph_button): the gear, voice, chat, marker, CHANGE GUN:
 #     a smaller, a little darker disc, the same glyph rules, never a text label.
-const BTN_BG := Color(0.075, 0.08, 0.09, 0.58)
+const BTN_BG := Color(0.075, 0.08, 0.09, 0.44)      # (with a widget's 85 %: the ground behind a button keeps 3/4 of its light, as the reference's)
+const FIRE_BG := Color(0.075, 0.08, 0.09, 0.62)     # FIRE's disc: the darkest of the buttons
 const BTN_BG_PRESSED := Color(0.3, 0.31, 0.33, 0.66)
 const BTN_EDGE := Color(0, 0, 0, 0.3)
 const BTN_RIM := Color(1, 1, 1, 0.24)       # (the earlier look's rim: the HUD editor's outlines still use it)
-const SMALL_BG := Color(0.06, 0.065, 0.075, 0.6)
+const SMALL_BG := Color(0.06, 0.065, 0.075, 0.46)
 const INK := Color(0.06, 0.06, 0.07)        # cut-outs drawn over a white glyph
 const GLYPH := Color(1, 1, 1, 0.96)
 const GOLD := Color(1.0, 0.8, 0.26)
@@ -41,7 +42,8 @@ const PANEL_BG := Color(0.035, 0.04, 0.05, 0.9)
 const CARD_BG := Color(0.11, 0.12, 0.14, 0.92)
 const SHADOW := Color(0, 0, 0, 0.7)
 const SLOT_BG := Color(0.035, 0.04, 0.05)        # weapon panel slots: near-black at ~0.7 alpha
-const LIGHT_EMBOLDEN := -0.6                     # face("light"): the number face, thinner strokes
+const LIGHT_FONT := "res://assets/fonts/number_light.ttf"     # face("light"): the number face's light cut
+const LIGHT_EMBOLDEN := -0.6                     # (without that file: the number face, thinner strokes)
 
 static var _tex := {}
 static var _light: Font = null
@@ -81,16 +83,20 @@ static func weapon_tex(def: Dictionary) -> Texture2D:
 	return tex(icon_name, "weapon_sg" if icon_name == "weapon_sg_lever" else "weapon_ar")
 
 
-## The HUD's faces: UI.font's kinds plus "light", the number face with thinner strokes for the
-## HUD's big read-outs (the rounds in the weapon panel, the clock, the score).
+## The HUD's faces: UI.font's kinds plus "light", the number face's light cut for the HUD's
+## read-outs (the rounds in the weapon panel and its slots, the clock, the score), as the
+## reference sets its numbers in a light condensed face.
 static func face(kind: String) -> Font:
 	if kind != "light":
 		return UI.font(kind)
 	if _light == null:
-		var fv := FontVariation.new()
-		fv.base_font = UI.font("number")
-		fv.variation_embolden = LIGHT_EMBOLDEN
-		_light = fv
+		if ResourceLoader.exists(LIGHT_FONT):
+			_light = load(LIGHT_FONT)
+		if _light == null:
+			var fv := FontVariation.new()
+			fv.base_font = UI.font("number")
+			fv.variation_embolden = LIGHT_EMBOLDEN
+			_light = fv
 	return _light
 
 
@@ -167,8 +173,8 @@ static func disk(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
 ## Round HUD button (the ACTION button of the HUD's button language, see the palette): a charcoal
 ## disc without a bright rim, the glyph inside (moved by `glyph_offset`); `active` = a toggle that is on.
 static func button(ci: CanvasItem, c: Vector2, r: float, glyph: Texture2D, opacity: float, pressed := false,
-		active := false, enabled := true, glyph_scale := 0.62, glyph_offset := Vector2.ZERO) -> void:
-	var bg := BTN_BG_PRESSED if pressed else BTN_BG
+		active := false, enabled := true, glyph_scale := 0.62, glyph_offset := Vector2.ZERO, fill := BTN_BG) -> void:
+	var bg := BTN_BG_PRESSED if pressed else fill
 	disk(ci, c, r, Color(bg, bg.a * opacity))
 	ring(ci, c, r - 0.5, Color(BTN_EDGE, BTN_EDGE.a * opacity), 1.2)
 	var gc := GOLD if active else GLYPH

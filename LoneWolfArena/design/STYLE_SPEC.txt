@@ -75,9 +75,9 @@ reference:
 | Eliminated by | bottom left, 0.56 u wide | 0.13 u high | 1 vs 1, while the eliminated player spectates: dark plate with a red left edge, "ELIMINATED BY <NAME>" (the name red; THE ZONE / A FALL / YOUR OWN FRAG), a thin rule, then the killer's name, the gun's silhouette and name, and "DMG n" (what that player dealt this round) in yellow at the right |
 | Kill feed | bottom centre: 1 vs 1 y 0.77 (one line, a new one replaces it; the reference's place); DUO / SQUAD y 0.77 .. 0.85 (3 lines) | text 0.03 h, semi-bold | "<killer> Headshot / Eliminated <victim> (weapon)": the verb in sentence case and in colour (yellow, a headshot orange) between the white names; the 1 vs 1 line has the gun's silhouette before the text, on a soft highlight fading to both sides |
 | Elimination badge | top centre, y 0.17 | 0.12 h | the player's own kill: our emblem (red-tinted with the head target for a headshot) over ELIMINATED / HEADSHOT and the name on one dark plate; still (no pop, glow or pulse), gone after 2.3 s or when a result band shows |
-| Weapon panel | top-right corner 0.9224, 0.1535, anchor r (the frame's x 0.81 .. 1.0, y 0.04 .. 0.27: 0.19 of a 16:9 frame wide, 3.14 slot heights) | slot 0.108 h | main slot (the gun or the sidearm in hand, the gun dimmed with "Tap to switch" while the fists are out: big mag + small /reserve in the number face's light cut, under them the hint in sentence case and semi-bold ("Reload", "Reloading" yellow, "Picking..."), the gun's white silhouette large on the right, a white bar the slot's whole width under them (yellow: the reload's progress), top-right corner cut; tap = reload) over three square slots in SWITCH's order: gun, sidearm, fists: all the same dark cells (no filled one; each with a small cut top-right corner like the main slot's), the one in hand lighter with its picture at full white and a yellow line under it, the others at 62 %; the gun's and the sidearm's rounds left (red at 0) under their silhouettes; a tap on a slot draws it. |
-| Change gun (TRAINING GROUND's target dummy only) | 0.8223, 0.2129, anchor r (the frame's 0.778, 0.213: left of the weapon panel's small slots) | 0.065 h | a SMALL utility button: a carbine between two chasing arrows, no text; touch area 60 px across; a widget of its own in the HUD editor (selected: "CHANGE GUN (TRAINING GROUND ONLY)"); a layout saved before it was one has it beside that layout's weapon panel |
-| HP block | bottom centre, y 0.948 | bar up to 0.38 h | helmet + vest Lv2 icons, "HP 200/200", white fill (#EBF0F2), green only for the heal preview (label above the bar when space is short) |
+| Weapon panel | top-right corner 0.9224, 0.1535, anchor r (the frame's x 0.81 .. 1.0, y 0.04 .. 0.27: 0.19 of a 16:9 frame wide, 3.14 slot heights) | slot 0.108 h | main slot (the gun or the sidearm in hand, the gun dimmed with "Tap to switch" while the fists are out: big mag + small /reserve in the number face's light cut, under them the hint in sentence case and semi-bold ("Reload", "Reloading" yellow, "Picking..."), the gun's white silhouette large on the right, a white bar the slot's whole width under them (yellow: the reload's progress), top-right corner cut; tap = reload) over three square slots in SWITCH's order: gun, sidearm, fists: all the same dark cells (no filled one; each with a small cut top-right corner like the main slot's), the one in hand lighter with its picture at full white, the others at 62 %; the gun's and the sidearm's rounds left (red at 0) under their silhouettes at the left, in the light cut, over a thin line as wide as the cell's inside (yellow for the one in hand, white for the other); a tap on a slot draws it. |
+| Change gun (TRAINING GROUND's target dummy only) | 0.7856, 0.145, anchor r (the frame's 0.732, 0.145: left of the weapon panel and clear of it, level with the main slot's lower edge, where the reference's training hall has its own small utility icon) | 0.065 h | a SMALL utility button: a carbine between two chasing arrows, no text; touch area 60 px across; a widget of its own in the HUD editor (selected: "CHANGE GUN (TRAINING GROUND ONLY)"); a layout saved before it was one has it beside that layout's weapon panel (as far from it as by default); the HUD editor's own panel keeps clear of it |
+| HP block | bottom centre, y 0.948 | bar up to 0.38 h | helmet + vest Lv2 icons, "HP 200/200", a bare bar: white fill (#EBF0F2), no frame, a dark translucent track where HP is gone, green only for the heal preview (label above the bar when space is short) |
 | Joystick | 0.135, 0.75, anchor l | 0.23 | a faint disc with a thin ring and four thin chevrons, a grey thumb in a dark ring; floating in the left part; push past the ring to sprint |
 | Sprint | 0.136, 0.49, anchor l | 0.115 | running-figure glyph (yellow while the sprint is locked) |
 | Medkit | bottom left 0.1832, 0.897, anchor l | 0.104 | ITEM button: kit glyph, a thin white arc round the disc's left side, the count as small digits at the lower right inside the disc (the arc yellow and a progress ring while healing) |
@@ -97,8 +97,9 @@ reference:
 - Buttons, ONE LANGUAGE for the whole HUD (round 9, HudDraw; the reference's conventions, our own
   glyphs), opacity per button editable:
   - ACTION buttons (fire, scope, jump, crouch, prone, sprint, reload, switch, free look): a
-    charcoal translucent disc (#131417 at 58 %) with NO bright rim (a dark hairline keeps its edge
-    on bright ground) and a white FILLED glyph (0.5 .. 0.84 of the disc); pressed: a lighter disc and
+    charcoal translucent disc (#131417 at 44 %: with a button's own 85 % opacity the ground behind
+    keeps about three quarters of its light, as measured on the reference; FIRE's disc is the
+    darkest at 62 %) with NO bright rim (a dark hairline keeps its edge on bright ground) and a white FILLED glyph (0.5 .. 0.84 of the disc); pressed: a lighter disc and
     the glyph 8 % smaller; a toggle that is ON (crouch, prone, sprint lock, aiming): the glyph turns
     yellow, nothing else; not usable now: the glyph at 38 %.
   - ITEM buttons (medkit, wall, grenade): the same disc, a thin white arc round its left side (from
@@ -107,7 +108,7 @@ reference:
     hand / in use: glyph and arc yellow.
   - FIRE: see its row. LEFT FIRE is a plain action button with the same glyph.
   - SMALL utility buttons (gear, SPEAKER, MIC, TALK, CHAT, MUTE, quick chat, marker, CHANGE GUN):
-    smaller, a little darker discs (#0F1113 at 60 %), white glyphs, yellow while on / open, and NEVER
+    smaller, a little darker discs (#0F1113 at 46 %), white glyphs, yellow while on / open, and NEVER
     a text label: CHAT is a filled bubble with three dots, MUTE an empty bubble (struck through in red
     while muted), TALK a microphone between sound waves, MIC the bare microphone. The network's
     buttons take their size from the layout like every button (SPEAKER / MIC 0.066 h, quick chat
@@ -116,12 +117,14 @@ reference:
     move, grow and fade there like any widget.
   - Contextual buttons keep a word (REVIVE / STOP, the spectator's NEXT): the reference labels its
     contextual actions too.
-- HUD typography: numbers (ammo, clock, scores, counts, zoom) in the number face; the big read-outs
-  (the weapon panel's rounds and reserve, the clock, the score) in its LIGHT cut (thinner strokes,
-  `HudDraw.face("light")`), small counts in the regular cut; small labels on the HUD itself in
+- HUD typography: numbers (ammo, clock, scores, counts, zoom) in the number face; the read-outs
+  (the weapon panel's rounds and reserve and its small slots' rounds, the clock, the score) in its
+  LIGHT cut (the face's own light weight, assets/fonts/number_light.ttf, `HudDraw.face("light")`),
+  the buttons' small counts in the regular cut; small labels on the HUD itself in
   sentence case and semi-bold ("Reload", "Tap to switch", "Objective: 5", the feed's verbs, the pick
   panel's "Rounds" and "2 Rounds"); panel titles and buttons stay caps.
-- The minimap is a plain dark square: one dark hairline round it, no light frame.
+- The minimap is a plain dark square: one dark hairline round it, no light frame; outside the
+  floor plan its ground is dark and translucent (#0B0D0F at 62 %), not a filled slate.
 - The weapon pick: the title in caps with its rounds yellow, a bare orange X (no disc), a darker
   bar holding the Rounds strip (a yellow mark and "Rounds" at its left end), a flat yellow SELECT.
 - Crosshair: WHITE by default, a thin circle + small centre dot (fixed with four short outer ticks
@@ -348,7 +351,7 @@ ROUND 8 - THE MATCH (checklist)
 - [ ] Damage numbers: small bold yellow (heads warm orange), up-left of the head, one per burst.
 - [ ] A hit blooms the crosshair into an orange ring (~1/16 of the width) with a red splash on the target.
 - [ ] One tap on WALL places the shield wall (QUICK WALL on by default).
-- [ ] The minimap shows the whole arena with a white wall outline on dark slate.
+- [ ] The minimap shows the whole arena with a white wall outline on a dark translucent ground.
 - [ ] The controls stay through the round break for a living player.
 - [ ] LEFT FIRE only while aiming by default.
 - [ ] Enemies carry a thin red outline; teammates never.

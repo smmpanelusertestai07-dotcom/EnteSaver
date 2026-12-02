@@ -39,8 +39,8 @@ const PANEL_W := 3.14            # weapon panel width in slot heights (0.19 of a
 const PANEL_H := 2.05            # main slot (1) + gap + the row of small slots
 const STRIP_H := 0.17            # zone status strip under the minimap, in minimap sides
 const MIN_TOUCH := 0.036         # smallest touch radius (screen heights) of a round button (taps count to 1.15 x it: 60 px at 720)
-const REPICK_DX := 2.06          # CHANGE GUN beside a weapon panel: its centre from the panel's, in slot heights (x: to
-const REPICK_DY := 0.55          # the left, past the small slots' row; y: down to that row's middle)
+const REPICK_DX := 2.815         # CHANGE GUN beside a weapon panel: its centre from the panel's, in slot heights (x: to
+const REPICK_DY := -0.08         # the left, clear of the panel; y: level with the main slot's lower edge), as by default
 ## Default places of earlier versions that have moved since: a saved layout that still has the
 ## widget exactly there takes its new default place (size and opacity stay the player's).
 ## (the weapon panel: its default x followed its width, 3.3 -> 3.14 slot heights, to stay in the corner)
@@ -76,8 +76,9 @@ const DEFAULTS := {
 	"swap": {"x": 0.848, "y": 0.47, "s": 0.09, "o": 0.85, "a": "r"},
 	"settings": {"x": 0.148, "y": 0.04, "s": 0.06, "o": 0.9, "a": "l"},
 	"weapons": {"x": 0.9224, "y": 0.1535, "s": 0.108, "o": 0.95, "a": "r"},
-	# CHANGE GUN (the target dummy only): a small utility button left of the panel's small slots
-	"repick": {"x": 0.8223, "y": 0.2129, "s": 0.065, "o": 0.95, "a": "r"},
+	# CHANGE GUN (the target dummy only): a small utility button left of the weapon panel, where the
+	# reference's training hall has its own small utility icon (the frame's (0.732, 0.145))
+	"repick": {"x": 0.7856, "y": 0.145, "s": 0.065, "o": 0.95, "a": "r"},
 	"minimap": {"x": 0.0625, "y": 0.137, "s": 0.27, "o": 0.95, "a": "l"},
 	# Voice (HudNet draws them in an online match only; NET, not ORDER: the HUD's own touches leave
 	# them to HudNet): the reference's speaker and mic in the column beside the minimap, under the gear.
@@ -143,8 +144,8 @@ static func resolve(overrides: Dictionary) -> Dictionary:
 
 
 ## Puts CHANGE GUN `w` beside the weapon panel `p` when the panel is not at its default place and
-## size: left of the small slots' row (right of it where the panel sits at the left edge), where it
-## was drawn while it belonged to the panel. So a layout saved before CHANGE GUN was a widget of its
+## size: left of the panel (right of it where the panel sits at the left edge), as far from it and
+## as high as by default. So a layout saved before CHANGE GUN was a widget of its
 ## own keeps the button beside the panel the player moved; once a layout is saved again, the
 ## button's own place is saved with it. (Works in screen heights from the panel's own edge, with
 ## the panel kept on screen as `center` keeps it.)

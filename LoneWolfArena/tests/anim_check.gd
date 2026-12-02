@@ -681,7 +681,7 @@ func _check_frag_feed(arena: Node, p: Fighter) -> void:
 	_expect(not b.alive and not feed.is_empty() and String(feed[0].weapon) == "FRAG", "a frag kill reads FRAG in the kill feed (%s)" % [str(feed[0]) if not feed.is_empty() else "empty"])
 
 
-## TARGET DUMMY: CHANGE GUN (the icon button left of the weapon panel's small slots; the middle slot
+## TARGET DUMMY: CHANGE GUN (the icon button left of the weapon panel; the middle slot
 ## is the sidearm's) opens the weapon pick in the fight, and the pick gives both fighters the new gun.
 func _check_dummy_gun_change() -> void:
 	Game.practice = true
