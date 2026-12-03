@@ -358,16 +358,27 @@ static func _chat_box(lf: LobbyFriends, root: Control, cloud: Cloud) -> Array:
 		if lf.lobby.dialogs.modal and is_instance_valid(lf.lobby.dialogs.modal):
 			lf.lobby.dialogs.modal.set_meta("on_back", lf.open.bind("room")))
 	p.add_child(reply)
-	if not Game.cloud_service().group_chat_changed.is_connected(_on_chat.bind(lines)):
-		Game.cloud_service().group_chat_changed.connect(_on_chat.bind(lines))
+	var feed := ChatFeed.new()
+	feed.name = "RoomChatFeed"
+	feed.lines = lines
+	feed.cloud = cloud
+	p.add_child(feed)
+	cloud.group_chat_changed.connect(feed.refill)
 	return [sc, lines]
 
 
-static func _on_chat(lines: VBoxContainer) -> void:
-	if is_instance_valid(lines) and lines.is_inside_tree():
-		fill_chat(lines, Game.cloud_service())
-	elif Game.cloud_service().group_chat_changed.is_connected(_on_chat.bind(lines)):
-		Game.cloud_service().group_chat_changed.disconnect(_on_chat.bind(lines))
+## The chat box's live lines: the room chat's signal (Cloud.group_chat_changed) refills them. Its
+## target is this node in the chat box, so the engine drops the connection with the page, and a
+## page built again (a player joins, back from TAP TO REPLY) connects its own box. (Not a bound
+## static callable: Godot takes two of them for equal whatever they bind, so the new box was never
+## connected and the old one's call failed on its freed lines at every line.)
+class ChatFeed extends Node:
+	var lines: VBoxContainer
+	var cloud: Cloud
+
+	func refill() -> void:
+		if is_instance_valid(lines) and lines.is_inside_tree() and is_instance_valid(cloud):
+			RoomPage.fill_chat(lines, cloud)
 
 
 ## The chat box's lines: the last CHAT_LINES of the room chat, "[HOST]" (orange) before the host's

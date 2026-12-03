@@ -76,6 +76,7 @@ static func run(runner: Node) -> void:
 	me._room_held()
 	me._room_looks()
 	me._room_page()
+	me._room_chat_live()
 	me._room_card_ext()
 	me._room_draft()
 	me._room_tap_host()
@@ -1059,6 +1060,42 @@ func _room_page() -> void:
 		"... folded it shows its first four rows, unfolded the rest under them")
 	for g: Node in [solo, duo, odd, four, rest]:
 		g.free()
+
+
+## Review of the room page: its chat box follows the room chat after the page is built again (a
+## player joins, back from TAP TO REPLY). Its connection was a bound static callable, and Godot
+## takes two of those for equal whatever they bind: the new box was never connected, and the old
+## one's call failed on its freed lines at every TEAM / ROOM line, for the rest of the session.
+func _room_chat_live() -> void:
+	var cl := Cloud.new()
+	cl.my_id = "a1".repeat(16)
+	var gid := "cd".repeat(16)
+	cl._grp = {"gid": gid}
+	cl.group = {"gid": gid, "room": "135791", "size": 1, "leader": cl.my_id, "status": "idle",
+		"members": [{"id": cl.my_id, "name": "HOSTA", "bundle": "default", "team": 0, "slot": 0}]}
+	NetChat.reset_for_test()
+	var pages: Array[Control] = []
+	var boxes: Array = []
+	for i in 2:                         # the page, then the page built again
+		var root := Control.new()
+		t.add_child(root)
+		pages.append(root)
+		boxes.append(RoomPage._chat_box(null, root, cl))
+	pages[0].free()                      # (the first page's modal is gone)
+	NetChat.group_add(gid, 0, false, "KITE", "HELLO ROOM")
+	cl.group_chat_changed.emit()
+	var lines := boxes[1][1] as VBoxContainer
+	var said := ""
+	for n: Node in lines.get_children():
+		if n is RichTextLabel:
+			said += (n as RichTextLabel).text
+	_check(said.contains("HELLO ROOM") and lines.find_child("RoomChatNone", false, false) == null
+		and cl.group_chat_changed.get_connections().size() == 1,
+		"the room page's chat box shows a new line after the page was built again; the old page's connection went with it (%d left)" % cl.group_chat_changed.get_connections().size())
+	pages[1].free()
+	_check(cl.group_chat_changed.get_connections().is_empty(), "... and the page's own goes with the page")
+	NetChat.reset_for_test()
+	cl.free()
 
 
 ## The room card's extension (this version): PLAYING and the full rules, signed once more over the
