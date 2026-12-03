@@ -15,7 +15,8 @@ extends Control
 ## 0.836-0.992 W) opens page 2.
 ## Page 2 (node Page2): the two sides under names drawn from SIDE_NAMES (side_names(): two
 ## different ones, the same all through a match; online both phones draw the same pair from the
-## session and the host's side takes the first) with the round score "a VS b" (SideScore), then a
+## session and the host's side takes the first; a custom room's match: the room's BLUE and ORANGE,
+## room_sides) with the round score "a VS b" (SideScore), then a
 ## table per side: K/D/A, DAMAGE first, then HEADSHOTS, ACCURACY, TIME, HP LEFT (node Stats with
 ## YourRow in blue and, when the arena offers scoreboard_rows(), EnemyRow in orange); LOBBY (grey,
 ## node Lobby) in CONTINUE's place.
@@ -365,9 +366,23 @@ static func tagline(kind: String, seed_value: int) -> String:
 
 
 ## [this player's side name, the other side's]: every phone shows the same name for the same side
-## (see sides_for).
+## (see sides_for); a custom room's match the room's own BLUE and ORANGE (room_sides).
 func _pick_sides() -> PackedStringArray:
+	if _room_match:
+		return room_sides(int(Game.cloud.room_again.get("team", -1)) if Game.cloud else -1, Game.team_match if _team else {},
+			Game.online and not _am_host())
 	return sides_for(side_names(_seed()), Game.team_match if _team else {}, Game.online and not _am_host())
+
+
+## [this player's side name, the other side's] in a match a custom room started: the room's page
+## named the sides BLUE and ORANGE (SlotPanel.TEAM_NAMES), so page 2 does too, one name per side.
+## `team`: this player's team in the room at its START (Cloud.room_keep), -1 when not known; a DUO /
+## SQUAD match goes by its roster (sides_for), as does a 1 vs 1 of unknown places (the host BLUE).
+static func room_sides(team: int, team_match: Dictionary, swap: bool) -> PackedStringArray:
+	var pair := PackedStringArray(SlotPanel.TEAM_NAMES)
+	if team_match.is_empty() and team in [0, 1]:
+		return PackedStringArray([pair[team], pair[1 - team]])
+	return sides_for(pair, team_match, swap)
 
 
 ## [this player's side name, the other side's] from the match's `pair` (side_names). A DUO / SQUAD

@@ -2961,7 +2961,7 @@ func room_keep() -> void:
 			ids[String(room_guest.get("id", ""))] = true
 		room_again = {"host": true, "code": room_code, "pin": room_pin, "rules": room_rules.duplicate(true),
 			"size": int(group.get("size", 1)), "public": room_public, "kicked": _room_kicked.duplicate(),
-			"filled": (group.get("members", []) as Array).size(), "ids": ids}
+			"filled": (group.get("members", []) as Array).size(), "ids": ids, "team": _room_team()}
 		if String(was.get("code", "")) != room_code:
 			_room_away_end(was)
 		return
@@ -2973,7 +2973,16 @@ func room_keep() -> void:
 		ok = bool(_left_room.ok)
 	if ok and not j.is_empty():
 		room_again = {"host": false, "code": String(j.code), "key": j.key, "hid": String(j.get("host", "")), "pk": String(j.get("pk", "")),
-			"pw": bool(j.get("pw", false))}
+			"pw": bool(j.get("pw", false)), "team": _room_team()}
+
+
+## This phone's team in its room now (0 BLUE, 1 ORANGE; -1 none): the results of the room's match
+## name the sides as the room's page did (ResultsScreen.room_sides).
+func _room_team() -> int:
+	for m: Dictionary in group.get("members", []):
+		if String(m.get("id", "")) == my_id:
+			return clampi(int(m.get("team", -1)), -1, 1)
+	return -1
 
 
 ## Back in the lobby after a room's match (room_keep): the host opens the same room again (same ID,

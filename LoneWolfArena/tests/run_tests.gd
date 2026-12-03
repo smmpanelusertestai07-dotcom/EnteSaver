@@ -2326,6 +2326,12 @@ func _test_results_pages() -> void:
 		"in a group match every teammate of the host names their side as the host does")
 	_check(ResultsScreen.sides_for(pair, {}, false) == pair and ResultsScreen.sides_for(pair, {}, true) == PackedStringArray([pair[1], pair[0]]),
 		"the 1 vs 1: the host's side takes the first name")
+	# Two-phone hunt: after a SOLO room match page 2 named the sides IRON WOLVES / RED FANGS while the
+	# room's page said BLUE / ORANGE. A room's match names them as the room did, by the player's place.
+	_check(ResultsScreen.room_sides(1, {}, false) == PackedStringArray(["ORANGE", "BLUE"]) and ResultsScreen.room_sides(0, {}, true) == PackedStringArray(["BLUE", "ORANGE"])
+		and ResultsScreen.room_sides(-1, {}, true) == PackedStringArray(["ORANGE", "BLUE"])
+		and ResultsScreen.room_sides(-1, TeamArena.link_roster(2, group, "c", "a", 1), true)[0] == "ORANGE",
+		"a custom room's match names the sides BLUE / ORANGE as the room's page did (the host on ORANGE reads ORANGE)")
 	var two_words := true
 	for n: String in ResultsScreen.SIDE_NAMES:
 		two_words = two_words and n.split(" ").size() == 2 and n == n.to_upper()

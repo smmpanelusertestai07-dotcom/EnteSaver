@@ -616,9 +616,11 @@ func _room_again() -> void:
 	host._use_key(Crypto.new().generate_rsa(1024))
 	var code := host.open_room("2468", {"name": "MINE", "hp": 100}, "654321", 2, true)
 	_check((host._roster_msg() as Dictionary).has("ra"), "a room's roster says its host opens the room again after the match")
+	(host.group.members[0] as Dictionary).team = 1          # (the host sat on ORANGE)
 	host.room_keep()
 	host.close_room()
 	_check(host.room_code == "" and not host.in_room() and bool(host.room_again.get("host", false)), "a room's match starts: the room closes and is remembered")
+	_check(int(host.room_again.get("team", -1)) == 1, "... with the host's side in it (its results name the sides as the room did: ORANGE)")
 	_check(host.room_resume() and host.room_code == code and host.room_pin == "2468" and host.room_public and host.in_room()
 		and int(host.group.size) == 2 and int(host.room_rules.hp) == 100 and String(host.room_rules.name) == "MINE" and host.room_again.is_empty(),
 		"back from the match the host's room is open again: same ID, password, rules, size, still PUBLIC")
