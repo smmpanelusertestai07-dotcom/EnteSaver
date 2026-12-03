@@ -299,17 +299,23 @@ func run(at: Node) -> int:
 	# SELECT MODE's CUSTOM ROOM button counts the rooms with a free place (6 of the 7).
 	lobby.dialogs.select_mode()
 	cloud.status = "online"
-	await at.wait(1.2)
+	# (the count follows the status set just above at the page's next 0.5 s tick: waited for, up to 3 s
+	# of a loaded machine's real time, not a fixed slice that can end just before the tick)
+	await _until(func() -> bool:
+		var tg := lobby.dialogs.modal.find_child("RoomsOpen", true, false) as Label if lobby.dialogs.modal else null
+		return tg != null and tg.visible and tg.text == "5 OPEN", 3.0)
 	var open_tag := lobby.dialogs.modal.find_child("RoomsOpen", true, false) as Label if lobby.dialogs.modal else null
 	_check(open_tag != null and open_tag.visible and open_tag.text == "5 OPEN" and hub.cards.size() == 7,
 		"SELECT MODE's CUSTOM ROOM button counts the rooms that can be joined: 5 OPEN (%s)" % (open_tag.text if open_tag else "-"))
 	await at.shot("l06f_modes_rooms_open")
-	# the page built again while the list stays live and the number is the same: its own tag again
+	# the page built again while the list stays live and the number is the same: its own tag again,
+	# on its first frame (two frames here, whatever the machine's speed: not a wait in seconds)
 	lobby.dialogs.select_mode()
-	await at.wait(0.8)
+	await at.get_tree().process_frame
+	await at.get_tree().process_frame
 	open_tag = lobby.dialogs.modal.find_child("RoomsOpen", true, false) as Label if lobby.dialogs.modal else null
 	_check(open_tag != null and open_tag.visible and open_tag.text == "5 OPEN",
-		"... and the page built again with the same number shows it again (%s)" % (open_tag.text if open_tag else "-"))
+		"... and the page built again with the same number shows it again, on its first frame (%s)" % (open_tag.text if open_tag else "-"))
 	hub.reset()
 	lobby.friends.open("room")
 	await at.wait(0.6)
@@ -661,7 +667,8 @@ func _list_states(at: Node, lobby: Lobby, cloud: Cloud, hub: NetRooms) -> void:
 	_check(refresh.disabled and RoomList.refresh_until > Time.get_ticks_msec() + 8000, "REFRESH reads the list again, then counts 10 s down in its place")
 	await at.shot("l06k_rooms_refresh_wait")
 	RoomList.refresh_until = 0
-	await at.wait(0.4)
+	# (its own 0.25 s timer brings it back: waited for, up to 2 s, not a fixed 0.4 s that a slow frame can outlast)
+	await _until(func() -> bool: return not refresh.disabled, 2.0)
 	_check(not refresh.disabled, "... and is itself again after")
 	# LOOKING FOR ROOMS: an empty list while it is heard
 	var kept := hub.cards.duplicate(true)

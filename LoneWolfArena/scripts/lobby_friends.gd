@@ -170,6 +170,10 @@ func process(delta: float) -> void:
 	_follow_keyboard()
 	NetRooms.hub().process(delta, Game.cloud)
 	_follow_rooms()
+	# a SELECT MODE page just built shows its room count on its first frame, not at the next tick
+	var mp := lobby.dialogs.modal if lobby and lobby.dialogs else null
+	if mp != null and is_instance_valid(mp) and mp.has_meta("mode_page") and not mp.has_meta("rooms_open"):
+		_update_rooms_badge()
 	_badge_t -= delta
 	if _badge_t <= 0.0:
 		_badge_t = 0.5
