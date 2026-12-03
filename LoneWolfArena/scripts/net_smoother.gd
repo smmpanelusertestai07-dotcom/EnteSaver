@@ -15,7 +15,7 @@ const MAX_SAMPLES := 24
 const RELAX := 0.005
 const MAX_SPEED := 15.0            # m/s: faster than any fighter runs, so a carried-on jump is capped
 
-var _samples: Array = []           # [{t (ms, the sender's clock), pos, yaw, pitch}], oldest first
+var _samples: Array = []           # [{t (ms, the sender's clock), pos, yaw, pitch, turn}], oldest first
 var _offset := INF                 # this phone's clock minus the sender's (quickest packet)
 var _offset_at := 0.0              # this phone's clock when the offset was last updated
 
@@ -33,8 +33,9 @@ func offset() -> float:
 	return 0.0 if _offset == INF else _offset
 
 
-## A state from the other phone, `sent_ms` on its clock (-1: none), arriving at `now`.
-func push(pos: Vector3, yaw: float, pitch: float, sent_ms: float, now: float) -> void:
+## A state from the other phone, `sent_ms` on its clock (-1: none), arriving at `now`; `turn` is its
+## drawn body's yaw off the aim (Fighter.body_turn; 0 from a phone that does not send it).
+func push(pos: Vector3, yaw: float, pitch: float, sent_ms: float, now: float, turn := 0.0) -> void:
 	var t := now
 	if sent_ms >= 0.0:
 		t = sent_ms
@@ -52,12 +53,12 @@ func push(pos: Vector3, yaw: float, pitch: float, sent_ms: float, now: float) ->
 				_offset_at = now
 			else:
 				t = float(last.t) + 1.0
-	_samples.append({"t": t, "pos": pos, "yaw": yaw, "pitch": pitch})
+	_samples.append({"t": t, "pos": pos, "yaw": yaw, "pitch": pitch, "turn": turn})
 	while _samples.size() > MAX_SAMPLES:
 		_samples.pop_front()
 
 
-## Where to draw the fighter at `now`: {"pos", "yaw", "pitch"} ({} before the first state).
+## Where to draw the fighter at `now`: {"pos", "yaw", "pitch", "turn"} ({} before the first state).
 func sample(now: float) -> Dictionary:
 	if _samples.is_empty():
 		return {}
@@ -68,7 +69,7 @@ func sample(now: float) -> Dictionary:
 	var first: Dictionary = _samples[0]
 	var last: Dictionary = _samples[_samples.size() - 1]
 	if _samples.size() == 1 or rt <= float(first.t):
-		return {"pos": first.pos, "yaw": float(first.yaw), "pitch": float(first.pitch)}
+		return {"pos": first.pos, "yaw": float(first.yaw), "pitch": float(first.pitch), "turn": float(first.turn)}
 	if rt >= float(last.t):
 		# A gap: the last movement carried on for at most EXTRAP_MS, never below the lower of the
 		# last two heights (a fall is not drawn into the floor).
@@ -80,12 +81,12 @@ func sample(now: float) -> Dictionary:
 			vel = vel.limit_length(MAX_SPEED / 1000.0)
 			pos = (last.pos as Vector3) + vel * minf(rt - float(last.t), EXTRAP_MS)
 			pos.y = maxf(pos.y, minf((prev.pos as Vector3).y, (last.pos as Vector3).y))
-		return {"pos": pos, "yaw": float(last.yaw), "pitch": float(last.pitch)}
+		return {"pos": pos, "yaw": float(last.yaw), "pitch": float(last.pitch), "turn": float(last.turn)}
 	for i in range(_samples.size() - 1):
 		var a: Dictionary = _samples[i]
 		var b: Dictionary = _samples[i + 1]
 		if rt <= float(b.t):
 			var k := clampf((rt - float(a.t)) / maxf(float(b.t) - float(a.t), 0.001), 0.0, 1.0)
 			return {"pos": (a.pos as Vector3).lerp(b.pos, k), "yaw": lerp_angle(float(a.yaw), float(b.yaw), k),
-				"pitch": lerpf(float(a.pitch), float(b.pitch), k)}
-	return {"pos": last.pos, "yaw": float(last.yaw), "pitch": float(last.pitch)}
+				"pitch": lerpf(float(a.pitch), float(b.pitch), k), "turn": lerp_angle(float(a.turn), float(b.turn), k)}
+	return {"pos": last.pos, "yaw": float(last.yaw), "pitch": float(last.pitch), "turn": float(last.turn)}
