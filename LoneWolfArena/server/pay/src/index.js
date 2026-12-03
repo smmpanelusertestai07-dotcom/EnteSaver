@@ -22,6 +22,11 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
     if (PATHS.has(path)) {
+      // TranzUPI posts form fields: the game API (service binding API = wa-api) checks and credits them.
+      const form = (request.headers.get("content-type") || "").includes("x-www-form-urlencoded");
+      if (request.method === "POST" && form && env.API) {
+        return env.API.fetch(new Request("https://wa-api/ntoaa/api/payment-webhook", request));
+      }
       if (request.method === "POST") return webhook(request, env);
       if (request.method === "GET" || request.method === "HEAD") {
         return json(200, { ok: true, service: "payment-webhook", use: "POST" });
