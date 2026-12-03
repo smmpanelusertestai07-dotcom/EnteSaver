@@ -1249,7 +1249,16 @@ ROUND 8 - OUT OF THE MATCH
   host's numbers (`_grp.ctl_n`, `_grp.their[host]`), so a message the host sent before (a roster
   of the player's earlier stay, sent again off the relay) counts for nothing there. A 1.11.0 asker
   sends no "hv" and gets the answer it checks today; a 1.11.0 host's YES has no "hn" and counts
-  as before (no floor). The 1 vs 1 START of a room ("inv" with the room's
+  as before (no floor). Players to host (1.12, S-07 in rooms): a room's player signs what it says
+  (Cloud.PLAYER_SIGNED: "gjoin", "gbeat", "gleave", "gslot", "gchat"; "ct" the message as text, "ps"
+  over `Cloud.room_player_text(gid, from, n, ct)` with the seal's counter n); the host keeps the
+  key of each player whose ask said "hv" (`_grp.signers`, at let-in) and takes such a player's
+  messages only signed by it, checked before its counter moves (`Cloud._player_says`), so another
+  player cannot say its leave, place change or chat line to the host, or silence it with a huge
+  counter; any other kind from it is dropped (a new player kind must join PLAYER_SIGNED). A
+  1.11.0 player (no "hv") is taken as before; a 1.11.0 host reads the plain fields. The other
+  players do not hold each player's key: a chat line in a player's name is checked by the host
+  only. The 1 vs 1 START of a room ("inv" with the room's
   tag) counts only from that host with its signed challenge (`Cloud._room_host_says`). A 1.10.x
   phone ignores the extra fields; in a room of a 1.10.x host (joined by its typed ID) nothing is
   provable, as in 1.10.x.

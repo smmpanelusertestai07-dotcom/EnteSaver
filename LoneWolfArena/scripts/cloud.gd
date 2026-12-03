@@ -153,6 +153,7 @@ const INBOX_RATE := 4.0        # inbox messages handled per second (each invite 
 const JOIN_TIMEOUT_MS := 15000 # a custom-room join attempt gives up after this
 const ANSWER_WAIT_MS := 1200   # a room answer without a signature waits this long for a signed one (join_room)
 const ROOM_SIGNED := ["groster", "gkick", "gend", "gstart"]   # what only a room's host may say: it signs them (_group_send)
+const PLAYER_SIGNED := ["gjoin", "gbeat", "gleave", "gslot", "gchat"]   # what a room's player says: signed by this version's (_group_packet)
 const REJOIN_TIMEOUT_MS := 60000   # back from a room's match: its host is waited for this long (room_resume)
 const HELD_GAP_MS := 20000     # a join its host holds ("rwait": the room's match or results) gives up this long after its last one
 const AWAY_ASKERS := 16        # the players a host away in its room's match tells when the room will not open again (rend)
@@ -3047,6 +3048,12 @@ func _on_room_ask(d: Dictionary) -> void:
 	if slots and not _room_let_in(from):
 		_room_answer(from, {"t": "rno", "from": my_id, "code": room_code, "full": true}, an)
 		return
+	if slots and (d.get("hv") is float or d.get("hv") is int):
+		# (this version's player: what it says in the room counts only signed with this key, _player_says;
+		# an older player's, without "hv", as before)
+		var signers: Dictionary = _grp.get("signers", {})
+		signers[from] = String(d.pk)
+		_grp.signers = signers
 	if not slots and not room_guest.is_empty() and String(room_guest.id) != from:
 		return                       # the room is full (1 vs 1)
 	var who := Game.clean_name(String(d.get("name", ""))) if typeof(d.get("name")) == TYPE_STRING else ""
@@ -5039,6 +5046,14 @@ func _group_packet(d: Dictionary) -> PackedByteArray:
 		d.sn = int(_grp.sn)
 		d.hs = String(_grp.hs)
 		d.erase("lk")      # (the seats' looks ride in the signed text only: the phones that read them read that)
+	elif _key != null and in_room() and String(group.leader) != my_id and String(d.get("k", "")) in PLAYER_SIGNED:
+		# A room's player signs what it says (its join, beat, leave, place change, chat line: "ct" the
+		# message as text, "ps" over room_player_text with this message's counter): every player holds
+		# the same room keys, so without it any of them could say these in its name to the host, or
+		# silence it there with one message of a huge counter. A 1.11.0 host reads the plain fields.
+		var ct := JSON.stringify(d)
+		d.ct = ct
+		d.ps = _sign(room_player_text(String(_grp.gid), my_id, int(_grp.seq), ct))
 	return _seal(d, my_id, int(_grp.seq), _grp.aes, _grp.mac)
 
 
@@ -5157,6 +5172,14 @@ func _on_group(payload: PackedByteArray) -> void:
 	else:
 		if n <= int((_grp.their as Dictionary).get(f, -1)):
 			return                       # replayed
+		var pk_f := String((_grp.get("signers", {}) as Dictionary).get(f, "")) if leader == my_id and in_room() else ""
+		if pk_f != "":
+			# (this version's player in this host's room, _on_room_ask: what it says counts only with its
+			# signature, checked before its counter moves, so a message in its name says nothing and
+			# cannot silence it with a huge counter)
+			d = _player_says(d, k, f, n, pk_f)
+			if d.is_empty():
+				return
 		if not _bucket("g" + f, GROUP_RATE, 12.0):
 			return
 		_grp.their[f] = n
@@ -5219,6 +5242,27 @@ func _room_ctl(d: Dictionary, k: String, host_pk: String) -> Dictionary:
 	_grp.ctl_n = int(sn)
 	_grp.ctl_ct = ct
 	return inner as Dictionary
+
+
+## A message of this version's player in this host's room (PLAYER_SIGNED), opened: what its "ct"
+## says when "ps" is that player's signature over room_player_text (the room's group, the player, the
+## message's counter, the message as text), else {} (unsigned, another key's, another counter's, or
+## another kind than the plain one says).
+func _player_says(d: Dictionary, k: String, f: String, n: int, pk: String) -> Dictionary:
+	if not k in PLAYER_SIGNED or typeof(d.get("ct")) != TYPE_STRING or typeof(d.get("ps")) != TYPE_STRING or String(d.ct).length() > MAX_MESSAGE:
+		return {}
+	if not _bucket("gp" + String(_grp.gid), 20.0, 40.0) or not verify_signed(pk, room_player_text(String(_grp.gid), f, n, String(d.ct)), String(d.ps)):
+		return {}
+	var inner: Variant = JSON.parse_string(String(d.ct))
+	if not inner is Dictionary or String((inner as Dictionary).get("k", "")) != k:
+		return {}
+	return inner as Dictionary
+
+
+## What a room's player signs of what it says in the room (PLAYER_SIGNED): the room's group, the
+## player, the message's counter (the seal's "n") and the message as text.
+static func room_player_text(gid: String, from: String, n: int, ct: String) -> String:
+	return "rp|%s|%s|%d|%s" % [gid, from, n, ct]
 
 
 ## The room's host: a player taps an empty place ("gslot" {"t": team, "s": the roster slot}); a

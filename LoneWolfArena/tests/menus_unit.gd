@@ -71,6 +71,7 @@ static func run(runner: Node) -> void:
 	me._rooms_guard()
 	me._room_signed()
 	me._room_replay_window()
+	me._room_player_signed()
 	me._room_again()
 	me._room_held()
 	me._room_looks()
@@ -846,6 +847,69 @@ func _room_replay_window() -> void:
 		"a new room's ID is not one a listed room already says (%s, %s)" % [fresh, any])
 	hub.cards = kept
 	for c: Cloud in [host, guest]:
+		c.free()
+
+
+## S-07 in rooms, players to host: every player holds the same room keys, so any of them could say a
+## player's leave, place change or chat line in its name to the host, or silence it there with one
+## message of a huge counter. This version's player (its ask said "hv") signs what it says
+## (PLAYER_SIGNED); the host takes it only signed by that player's key, before its counter moves. An
+## older player's (no "hv") counts as before.
+func _room_player_signed() -> void:
+	var host := SpyCloud.new()
+	host._use_key(Crypto.new().generate_rsa(2048))
+	var guest := Cloud.new()
+	guest._use_key(Crypto.new().generate_rsa(2048))
+	var code := host.open_room("", {"name": "SIGNED"}, "654327", 2, true)
+	guest.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
+	host._on_room_ask({"t": "ask", "from": guest.my_id, "name": "GUEST", "bundle": "default", "pk": guest._pk_pem,
+		"mac": guest._room_tag(guest._join.key, "ask", guest.my_id), "rv": RoomRules.TEXT_V, "an": String(guest._join.an), "hv": 1})
+	guest._on_room_answer(host.my_id, host.said[host.said.size() - 1][1])
+	_check(guest.in_room() and String((host._grp.get("signers", {}) as Dictionary).get(guest.my_id, "")) == guest._pk_pem,
+		"the host keeps the key of a player of this version it let in")
+	var gj := guest._group_packet({"k": "gjoin", "name": "GUEST", "bundle": "default"})
+	host._on_group(gj)
+	_check(host._group_has(guest.my_id), "the player's signed join seats it")
+	# what another player in the room could send in the guest's name (it holds the room keys too)
+	var forge := func(msg: Dictionary, n: int) -> PackedByteArray:
+		return host._seal(msg, guest.my_id, n, host._grp.aes, host._grp.mac)
+	var huge := int(Time.get_unix_time_from_system() * 1000.0) + 900000000
+	host._on_group(forge.call({"k": "gslot", "t": 1, "s": 3}, huge))
+	host._on_group(forge.call({"k": "gleave"}, huge + 1))
+	host._on_group(forge.call({"k": "gchat", "x": "FORGED", "ts": 1}, huge + 2))
+	var seat: Array = (host.group.members as Array).filter(func(m: Dictionary) -> bool: return String(m.id) == guest.my_id)
+	_check(host._group_has(guest.my_id) and seat.size() == 1 and not (int(seat[0].team) == 1 and int(seat[0].slot) == 3),
+		"a leave or a place change in the player's name without its signature changes nothing")
+	_check(int((host._grp.their as Dictionary).get(guest.my_id, -1)) < huge, "... and does not move the player's counter (it is not silenced)")
+	var signed_copy := guest._unseal(guest._group_packet({"k": "gslot", "t": 1, "s": 3}), guest._grp.aes, guest._grp.mac)
+	var swapped := signed_copy.duplicate()
+	swapped.t = 0
+	swapped.erase("f")
+	swapped.erase("n")
+	host._on_group(forge.call(swapped, huge + 3))
+	_check(int((host._grp.their as Dictionary).get(guest.my_id, -1)) < huge, "... nor does a signed message sent again with another counter")
+	host._on_group(guest._group_packet({"k": "gslot", "t": 1, "s": 3}))
+	seat = (host.group.members as Array).filter(func(m: Dictionary) -> bool: return String(m.id) == guest.my_id)
+	_check(seat.size() == 1 and int(seat[0].team) == 1 and int(seat[0].slot) == 3, "the player's own signed place change counts")
+	var plain := {"k": "gleave"}
+	host._on_group(host._seal(plain, guest.my_id, int(guest._grp.seq) + 5, host._grp.aes, host._grp.mac))
+	_check(host._group_has(guest.my_id), "an unsigned message of a player of this version is refused")
+	host._on_group(guest._group_packet({"k": "gleave"}))
+	_check(not host._group_has(guest.my_id), "... its own signed leave counts")
+	# an older player (its ask without "hv"): as before
+	var old := Cloud.new()
+	old._use_key(Crypto.new().generate_rsa(2048))
+	old.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
+	host._inbox_budget = 8.0
+	host._on_room_ask({"t": "ask", "from": old.my_id, "name": "OLD", "bundle": "default", "pk": old._pk_pem,
+		"mac": old._room_tag(old._join.key, "ask", old.my_id), "rv": RoomRules.TEXT_V, "an": String(old._join.an)})
+	old._on_room_answer(host.my_id, host.said[host.said.size() - 1][1])
+	host._on_group(host._seal({"k": "gjoin", "name": "OLD", "bundle": "default"}, old.my_id, int(old._grp.seq) + 1, host._grp.aes, host._grp.mac))
+	_check(old.in_room() and not (host._grp.get("signers", {}) as Dictionary).has(old.my_id) and host._group_has(old.my_id),
+		"an older player's unsigned messages count as before")
+	var big := guest._group_packet({"k": "gjoin", "name": "W".repeat(16), "bundle": "W".repeat(16), "lk": [Game.avatar_ids()[0], "hive", Cloud.CARD_LEVEL_MAX]})
+	_check(big.size() <= Cloud.MAX_MESSAGE / 2, "a player's signed join fits a message (%d bytes)" % big.size())
+	for c: Cloud in [host, guest, old]:
 		c.free()
 
 
