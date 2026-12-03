@@ -1695,3 +1695,15 @@ Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite
   PaidInvite (InviteHost, InviteRoom, InviteSize, InviteEntry, InvitePool, InviteJoin, InviteLater,
   InviteMute); CREATE ROOM RoomFee_<0|5|..|50>, RoomFeeLine; the room RoomPaid, RoomInviteAll; the list
   rows' meta "paid" (the CARD), RoomSheetFee; results PaidOutcome, PaidLine.
+- BUY COINS (scripts/lobby_buy.gd): the COINS page's pack cards (ServerApi.PACKS: c10 / c100 / c500
+  / c1000) -> ServerApi.buy (POST /v1/buy) -> the PAY WITH UPI page (QR from qr_svg, countdown,
+  DOWNLOAD QR into Pictures/WolfArena, OPEN PAYMENT PAGE) polling ServerApi.buy_state (GET
+  /v1/buy/<oid>, every BUY_POLL_S, BUY_LATE_S more after the QR expired): paid / failed / expired.
+  BACK asks LEAVE PAYMENT?; the order stays today's last one (ORDER_PATH): CHECK LAST PAYMENT on the
+  COINS page. Bought coins are ServerApi.paid_coins (BOUGHT COINS): never an entry fee.
+- The match's PRIZE banner (scripts/prize_banner.gd): PrizeBanner.attach(hud) in HUD._ready; shown
+  while Server.result_due(); numbers() from ServerApi.paid (fee, size, players: the roster at START).
+  PrizeBanner.draw_trophy is also the room page's POOL / ENTRY chip's and the results' outcome
+  line's (with draw_burst on a win).
+- Checks: tests/server_unit.gd (unit, fake transport), tests/server_live_check.gd (a LOCAL server
+  only), tests/shots_server.gd (the capture tour).

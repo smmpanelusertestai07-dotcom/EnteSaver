@@ -16,7 +16,10 @@ extends RefCounted
 ## - a paid room that closes or a join that ends before START: /cancel, /leave (also when the
 ##   window closes); a START that came first keeps it;
 ## - the invites shown: never muted, a blocked host's, this phone's own, too old or while busy;
-## - the recovery code kept for its account only, never sent, dropped by I SAVED IT and by forget.
+## - the recovery code kept for its account only, never sent, dropped by I SAVED IT and by forget;
+## - BUY COINS: the packs, an order (POST /v1/buy), its state (pending, paid: both balances, expired),
+##   the last order kept for CHECK LAST PAYMENT, the QR's SVG to a texture, the clock;
+## - the prize banner's numbers (the pot, a team game's share, the count up).
 ## The settings' version 10 (PAID CHALLENGE INVITES) is in tests/run_tests.gd's _test_settings_v6.
 
 var t: Node
@@ -25,6 +28,10 @@ var answers: Array = []        # [code, Dictionary] for the next requests, in or
 var cloud: Cloud               # this phone's identity in the tests (a key of its own)
 const RECOVERY_TEST := "user://server_unit_recovery.json"
 const CODE := "ABCD-EFGH-JKLM"
+const ORDER_TEST := "user://server_unit_order.json"
+const OID := "WA0123456789ABCDEF01234567"
+## A tiny valid SVG (three squares, like a QR's corners), base64 as /v1/buy sends qr_svg.
+const QR_B64 := "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOSIgaGVpZ2h0PSIyOSIgdmlld0JveD0iMCAwIDI5IDI5Ij48cmVjdCB3aWR0aD0iMjkiIGhlaWdodD0iMjkiIGZpbGw9IiNmZmYiLz48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNyIgaGVpZ2h0PSI3IiBmaWxsPSIjMDAwIi8+PHJlY3QgeD0iMjAiIHk9IjIiIHdpZHRoPSI3IiBoZWlnaHQ9IjciIGZpbGw9IiMwMDAiLz48cmVjdCB4PSIyIiB5PSIyMCIgd2lkdGg9IjciIGhlaWdodD0iNyIgZmlsbD0iIzAwMCIvPjwvc3ZnPg=="
 
 
 ## The lobby's visibility as the tests set it (ServerApi asks the scene tree otherwise).
@@ -55,6 +62,8 @@ static func run(runner: Node) -> void:
 	me._invites()
 	me._recovery()
 	me._texts()
+	me._buy()
+	me._prize()
 	me.cloud.free()
 
 
@@ -602,4 +611,86 @@ func _texts() -> void:
 	_check(ServerApi.ledger_word("prize") == "PRIZE" and ServerApi.ledger_word("odd") == "ODD"
 		and ServerApi.clean_ledger([{"d": 5, "kind": "daily", "at": 3, "bal": 9}, {"x": 1}, "no"]) == [{"d": 5, "kind": "daily", "ref": "", "at": 3, "bal": 9}],
 		"server: the ledger's rows cleaned and named")
-	_check(ServerApi.PACKS == [100, 500, 1000], "server: BUY COINS shows the 100, 500 and 1000 packs")
+	_check(ServerApi.PACKS.map(func(p: Dictionary) -> String: return ServerApi.pack_text(p)) == ["10 COINS ₹1", "100 COINS ₹10",
+		"500 COINS ₹50", "1000 COINS ₹100"], "server: BUY COINS shows the 10, 100, 500 and 1000 packs with their prices")
+
+
+## BUY COINS on the fake transport: an order, pending, paid (both balances), a broken answer, an
+## expired order, the last order kept for CHECK LAST PAYMENT and forgotten by DELETE MY DATA.
+func _buy() -> void:
+	var api := _api()
+	api.order_path = ORDER_TEST
+	api.drop_order()
+	_check(api.last_order().is_empty(), "buy: no last order at first")
+	_check(ServerApi.buy_err_text("slow") == "TOO MANY ORDERS TODAY" and ServerApi.buy_err_text("pay") == "PAYMENT SERVICE BUSY, TRY AGAIN"
+		and ServerApi.buy_err_text("soon") == "PAYMENT COMING SOON" and ServerApi.buy_err_text("net") == ServerApi.NO_ANSWER, "buy: its errors in words")
+	var got := []
+	var answer := {"ok": true, "oid": OID, "pack": "c100", "coins": 100, "inr": "10.00", "qr_svg": QR_B64, "ttl": 180,
+		"pay_url": "https://tranzupi.com/pay/x"}
+	answers = [[200, answer]]
+	api.buy("c100", func(ok: bool, o: Dictionary, err: String) -> void: got.append([ok, o, err]))
+	var body: Variant = JSON.parse_string(String(sent[0].body)) if not sent.is_empty() else null
+	_check(String(sent[0].path).ends_with("/v1/buy") and body is Dictionary and String((body as Dictionary).get("pack", "")) == "c100",
+		"buy: POST /v1/buy {pack}")
+	var order: Dictionary = got[0][1] if not got.is_empty() else {}
+	_check(not got.is_empty() and got[0][0] and String(order.oid) == OID and int(order.coins) == 100 and String(order.inr) == "10.00"
+		and int(order.until_ms) > Time.get_ticks_msec() + 170000, "buy: the order, its QR's end on this phone's clock")
+	_check(String(api.last_order().get("oid", "")) == OID, "buy: the order is kept as today's last (CHECK LAST PAYMENT)")
+	_check(LobbyBuy.qr_texture(QR_B64) != null and is_equal_approx(LobbyBuy.qr_texture(QR_B64).get_width(), LobbyBuy.QR_PX)
+		and LobbyBuy.qr_texture("") == null and LobbyBuy.qr_texture("bm90IGFuIHN2Zw==") == null, "buy: the QR's SVG becomes a texture of QR_PX")
+	_check(LobbyBuy.clock(180) == "03:00" and LobbyBuy.clock(29) == "00:29" and LobbyBuy.clock(-4) == "00:00"
+		and LobbyBuy.price_line(order) == "₹10.00 · 100 COINS", "buy: the clock and the price line")
+	var states := []
+	answers = [[200, {"ok": true, "oid": OID, "state": "pending", "coins": 100, "paid_coins": 0}],
+		[200, {"ok": true, "oid": OID, "state": "paid", "coins": 100, "paid_coins": 100, "balance": 250}]]
+	api.buy_state(OID, func(ok: bool, st: String, _e: String) -> void: states.append([ok, st]))
+	_check(states == [[true, "pending"]] and api.paid_coins == 0 and String(sent[1].path).ends_with("/v1/buy/" + OID) and String(sent[1].method) == "GET",
+		"buy: GET /v1/buy/<oid>: pending")
+	api.buy_state(OID, func(ok: bool, st: String, _e: String) -> void: states.append([ok, st]))
+	_check(states[1] == [true, "paid"] and api.paid_coins == 100 and api.coins == 250, "buy: paid: BOUGHT COINS and the coins (balance) follow")
+	_check(sent.size() == 4 and String(sent[3].path).ends_with("/v1/me"), "buy: paid: the COINS page's rows read again")
+	_check(LobbyCoins.check_text(true, "paid", "", 100) == "PAYMENT RECEIVED: +100 COINS" and LobbyCoins.check_text(true, "pending", "", 100) == "NOT PAID YET"
+		and LobbyCoins.check_text(true, "expired", "", 5).begins_with("QR EXPIRED") and LobbyCoins.check_text(false, "", "", 5) == ServerApi.NO_ANSWER,
+		"buy: CHECK LAST PAYMENT's words")
+	got.clear()
+	answers = [[200, {"ok": true, "oid": "nope"}]]
+	api.buy("c10", func(ok: bool, o: Dictionary, err: String) -> void: got.append([ok, o, err]))
+	_check(got == [[false, {}, "pay"]] and String(api.last_order().get("oid", "")) == OID, "buy: a broken answer is PAYMENT SERVICE BUSY (the last order stays)")
+	got.clear()
+	answers = [[429, {"ok": false, "err": "slow"}]]
+	api.buy("c10", func(ok: bool, o: Dictionary, err: String) -> void: got.append([ok, o, err]))
+	_check(got == [[false, {}, "slow"]], "buy: 429 slow: TOO MANY ORDERS TODAY")
+	states.clear()
+	answers = [[200, {"ok": true, "oid": OID, "state": "expired", "coins": 100, "paid_coins": 100}]]
+	api.buy_state(OID, func(ok: bool, st: String, _e: String) -> void: states.append([ok, st]))
+	_check(states == [[true, "expired"]], "buy: expired")
+	_check(ServerApi.clean_order({"oid": OID, "ttl": 99999}, 0).ttl == 900 and ServerApi.clean_order({"oid": "WA1"}, 0).is_empty(), "buy: an order cleaned")
+	api.forget()
+	_check(api.last_order().is_empty() and api.paid_coins == 0, "buy: DELETE MY DATA forgets the last order")
+	api.free()
+
+
+func _prize() -> void:
+	var duel := PrizeBanner.numbers({"fee": 20, "size": 1, "players": 2})
+	var squad := PrizeBanner.numbers({"fee": 20, "size": 2, "players": 4})
+	var unknown := PrizeBanner.numbers({"fee": 10, "size": 4})
+	_check(int(duel.pot) == 40 and int(duel.share) == 40 and not bool(duel.team) and PrizeBanner.prize_text(duel, 40) == "PRIZE 40",
+		"prize: a 1 vs 1's pot: the fee of both")
+	_check(int(squad.pot) == 80 and int(squad.share) == 40 and PrizeBanner.prize_text(squad, 40) == "PRIZE 40 EACH",
+		"prize: a team game's pot (fee x roster) and each winner's share")
+	_check(int(unknown.pot) == 80 and int(unknown.share) == 20, "prize: the roster not known: every place")
+	_check(PrizeBanner.counted(80, 0.0) == 0 and PrizeBanner.counted(80, PrizeBanner.COUNT_S) == 80 and PrizeBanner.counted(80, 0.4) > 0
+		and PrizeBanner.counted(80, 0.4) < 80, "prize: the number counts up from 0 when the match starts")
+	var hud := Control.new()
+	hud.size = Vector2(1280, 720)
+	var b := PrizeBanner.attach(hud)
+	b._process(0.1)
+	_check(not b.visible and b.mouse_filter == Control.MOUSE_FILTER_IGNORE, "prize: no paid match, no banner; it never takes a tap")
+	b.force = true
+	b.info = squad
+	b._process(0.1)
+	var r := Rect2(b.position, b.size)
+	var u := HudLayout.unit(hud.size)
+	_check(b.visible and r.position.y >= 0.078 * u and r.end.y < 720 * 0.25 and not r.has_point(Vector2(640, 360))
+		and r.position.x > 1280 * 0.25 and r.end.x < 1280 * 0.75, "prize: small, top centre under the score bar, clear of the crosshair %s" % str(r))
+	hud.free()
