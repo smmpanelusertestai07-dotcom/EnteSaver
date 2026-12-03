@@ -267,6 +267,7 @@ var _dir_wants := {}           # who wants the player cards (the ONLINE window, 
 var _dir_queue: Array = []     # cards waiting for their signature check
 var _hi_known: Array = []      # lobby announces waiting for theirs: of listed players, friends, the group's members
 var _hi_new: Array = []        # ... and of players new to this phone
+var _hello_signers := {}       # friends whose announce came signed while this phone ran (id -> true)
 var _hello_ts := 0             # the time of this phone's last announce: each one is later (unix ms)
 var _card_t := 0.0             # seconds until this phone's card is published again
 var _card_sig := ""            # what the card last published shows (card_key)
@@ -1182,7 +1183,12 @@ func _on_lobby(d: Dictionary) -> void:
 		return
 	var id := String(d.id)
 	var ts: Variant = d.get("ts")
-	if id == my_id or not (ts is float or ts is int):
+	if id == my_id:
+		return
+	if ts == null and d.get("sig") == null:
+		_old_friend_hello(d, id)        # (a build up to 1.11.0 signs no announce)
+		return
+	if not (ts is float or ts is int):
 		return
 	for k in ["pk", "sig", "name", "bundle"]:
 		if typeof(d.get(k)) != TYPE_STRING:
@@ -1201,6 +1207,29 @@ func _on_lobby(d: Dictionary) -> void:
 	var q := _hi_known if listed or _peer_rank(id) >= 2 else _hi_new
 	if q.size() < HELLO_QUEUE_MAX:
 		q.append(d)
+
+
+## An announce without a signature: a build up to 1.11.0's. Listed only for a FRIEND whose own key
+## it carries (its id is the hash of that very key text, in the engine's one spelling) and whose
+## announces never came signed while this phone ran: a friend who has not updated yet still shows
+## in the lobby and can be challenged and invited (what it is sent is sealed to its real key). The
+## name shown is the one saved with the friend, never the announced one; a stranger's unsigned
+## announce lists nobody. (Anyone can still make such a friend look online, or in a match, by
+## sending one: no more than that, and not once the friend's announces come signed.)
+func _old_friend_hello(d: Dictionary, id: String) -> void:
+	if not Game.is_friend(id) or _hello_signers.has(id) or typeof(d.get("pk")) != TYPE_STRING or typeof(d.get("bundle")) != TYPE_STRING:
+		return
+	var pk := String(d.pk)
+	if pk.length() > 1200 or String(d.bundle).length() > 64 or not Game.is_player_id(id) or not key_text_ok(pk) \
+			or id != pk.sha256_text().left(32) or not _bucket("hi-old" + id, 1.0, 3.0):
+		return
+	var im := typeof(d.get("im")) == TYPE_BOOL and bool(d.im)
+	var who := Game.clean_name(String((Game.profile.friends[id] as Dictionary).get("name", "")))
+	var b := String(CharacterModel.bundle_info(String(d.bundle)).id)
+	var known := peers.has(id) and String(peers[id].name) == who and bool((peers[id] as Dictionary).get("im", false)) == im
+	peers[id] = {"name": who if who != "" else "PLAYER", "bundle": b, "pk": pk, "seen": Time.get_ticks_msec(), "im": im, "ts": 0}
+	if not known:
+		peers_changed.emit()
 
 
 ## The signature checks of waiting announces: HELLO_PER_FRAME a frame, one of them always for a
@@ -1226,6 +1255,8 @@ func _take_hello(d: Dictionary) -> void:
 		return                       # (a later one was checked meanwhile)
 	if not verify_signed(String(d.pk), hello_text(id, String(d.name), String(d.bundle), im, ts), String(d.sig)):
 		return
+	if Game.is_friend(id):
+		_hello_signers[id] = true        # (from now on an unsigned announce of this friend is not its own: _old_friend_hello)
 	if new_here and not _peer_room(id):
 		return
 	var who := Game.clean_name(String(d.name))

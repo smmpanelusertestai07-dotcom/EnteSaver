@@ -1250,9 +1250,10 @@ func _blind_answers() -> void:
 
 
 ## What a phone of a build up to 1.11.0 still does with this one (signed challenges since 1.10.0,
-## friend requests signed on the relay since signatures came): its announce is not listed here,
-## yet its challenge is shown and can be accepted, and its friend request arrives by the signed
-## copy it leaves on the relay (its unsigned straight copy is ignored). Nothing waits on the other.
+## friend requests signed on the relay since signatures came): its announce is not listed here
+## (a friend's is, under the name saved here), yet its challenge is shown and can be accepted, and
+## its friend request arrives by the signed copy it leaves on the relay (its unsigned straight copy
+## is ignored). Nothing waits on the other.
 func _older_builds() -> void:
 	var me := _phone(0)
 	var old := _phone(1)
@@ -1281,6 +1282,22 @@ func _older_builds() -> void:
 	var kept := old.waiting_msg("frq", me.my_id)
 	me._on_publish(Cloud.ROOT + "/fr/" + me.my_id + "/" + old.my_id, JSON.stringify(kept).to_utf8_buffer(), true)
 	_check(me.friend_requests.has(old.my_id), "its signed copy waiting on the relay is: the request arrives")
+	# A FRIEND on an older build is listed from its unsigned announce, under the name saved here (not
+	# the one it says), and can be challenged; once its announces came signed, an unsigned one in its
+	# name lists nobody (a recorded one played again).
+	me.friend_requests.clear()
+	Game.profile.friends = {old.my_id: {"name": "OLDPAL"}}
+	var says := hi.duplicate()
+	says["name"] = "ADMIN"
+	_hear(me, says)
+	_check(me.peers.has(old.my_id) and String(me.peers[old.my_id].name) == "OLDPAL",
+		"a friend on an older build is listed from its unsigned announce, under the name saved here")
+	_check(me.invite(old.my_id), "and can be challenged from here")
+	me.cancel_invite(false)
+	_hear(me, old.hello_msg())
+	me.peers.erase(old.my_id)
+	_hear(me, says)
+	_check(not me.peers.has(old.my_id), "once a friend's announce came signed, an unsigned one in its name lists nobody")
 	Game.profile.friends = {}
 	Game.profile.friend_out = {}
 	Game.profile.friend_in = {}

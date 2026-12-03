@@ -1424,7 +1424,11 @@ Lobby announce ("hi" on ROOT/lobby): {"t", "id", "name", "bundle", "pk", "im"?, 
   held, or heard searching the same QUICK MATCH (takes the place of the rank 0 heard longest ago when the 40
   are taken); 0 = nobody yet (not listed when the 40 are taken). An announce without "sig" (builds up to 1.11.0)
   is not listed: this phone does not show such a player ONLINE and cannot invite them; they see and can invite
-  this phone as before (their challenges and group invites prove their sender by themselves).
+  this phone as before (their challenges and group invites prove their sender by themselves). Except a FRIEND's
+  (Cloud._old_friend_hello): one whose "pk" is the friend's own key (id == hash, key_text_ok) is listed under
+  the name saved with the friend (never the announced one), "ts" 0, at most 1 a second ("hi-old" + id), until
+  that friend's first signed announce this run (Cloud._hello_signers): a friend who has not updated shows and
+  can be challenged and invited; a made-up one can only make that friend look online or IN A MATCH.
 DUO / SQUAD search ("gseek2", Cloud.GSEEK_KIND, on ROOT/mm/g<size>): signed, a fresh word against recorded ones, a silent host
   skipped: design/GROUPS.txt section 2 (Matchmaking). Cloud.gseek_text, _mm_hears(id), _mm_word_ok(word),
   _mm_snub(id, now); consts MM_DECIDE_MS, MM_NONCE_S, MM_SNUB_MAX_MS. search_found counts this unit and the
