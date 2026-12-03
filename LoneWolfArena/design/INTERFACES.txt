@@ -1111,17 +1111,27 @@ listed here. If a part needs something new from the core, add it in its own file
   Rule_gun_<pick|fixed|random> (+ Rule_gun_id), rows Rule_<key> with Rule_<key>_<yes|no> and
   RoomHelp_<key> (its help on the status line). The draft: LobbyFriends.room_draft
   ({page, name, pin, pin_auto, size, rules, public: true}).
-- Inside a room (LobbyFriends.room_inside(cloud): hosting, or joined and in its group;
-  `_build_room_inside`): RoomHead (RoomTitle, RoomId, RoomCopyId: the clipboard gets
-  `room_share_text(cloud)`; the host also RoomPassword and RoomTypeTag PUBLIC / PRIVATE), what it
-  plays, SlotPanel.rules_strip (RoomRules, RoomName, RuleTag_<n>; for a player once the roster
-  brought the rules), SlotPanel (places, HostTag, SlotKick_<n> for the host); the page's bottom bar
-  RoomBar (`_build_room_bar`): RoomLeave (CLOSE ROOM for the host, LEAVE for a player; back to the
-  list), RoomInvite (`room_invite()`: popup with RoomShare / RoomShareCopy and RoomInvite_<code>
-  per friend online, which sends room_share_text as a friends chat message; RoomInviteNone when no
-  friend is online), RoomChat (LobbyNet.open_group, back to the room), RoomVoice (mic | speaker,
-  VoiceButtons.open_popup) and the host's RoomStart (disabled until LobbyFriends.room_ready) or a
-  player's RoomWait line.
+- Inside a room (LobbyFriends.room_inside(cloud): hosting, or joined and in its group): the room's
+  own page, scripts/room_page.gd (class RoomPage, `RoomPage.build(lf, page, cloud)`; its header
+  lists every node): RoomHead with this phone's PlayerBanner strip RoomMe (scripts/player_banner.gd,
+  `PlayerBanner.make(info, w, h)`, {name, avatar, banner, level or xp}, unknown ones the defaults;
+  the list and create pages carry the same strip, `RoomPage.own_strip`), the title PageTitle = the
+  room's name (`RoomPage.title`), X RoomLeave (`RoomPage.ask_leave`: CLOSE THIS ROOM? / LEAVE THIS
+  ROOM?); the INFO column RoomInfo (RoomId, RoomCopyId, RoomArena, RoomMode with the padlock,
+  RoomClass, RoomRuleTable with RuleValue_<key>, RoomRulesMore unfolding RoomRulesAll); RoomChatBox
+  (RoomChat: TAP TO REPLY opens the ROOM chat, LobbyNet.open_group); RoomPlayers (RoomCount,
+  RoomStatus = `RoomPage.status(cloud).text`, the same answer that enables RoomStart; SlotPanel seats
+  Slot_<team>_<i>, each taken one a PlayerBanner with HostTag for the host); the action row RoomVoice
+  (RoomSpeaker, RoomMic), RoomInvite (`LobbyFriends.room_invite()`: RoomShare / RoomShareCopy,
+  RoomInvite_<code> per friend online, RoomInviteNone) above the host's RoomStart (dimmed with
+  RoomStartWhy while status says no) or a player's RoomWait. A tap on an empty seat asks CHANGE
+  PLACE? (`RoomPage.ask_place`, then Cloud.room_take); on another player's seat opens their card
+  (`RoomPage.card`: RoomPlayerCard, CardProfile, CardAddFriend, CardMute, the host's CardKick).
+  These questions, the card and START's notices sit OVER the page, as the reference's do
+  (`RoomPage.over` / `ask` / `tell`: layer RoomAsk inside the page's modal, ConfirmOk /
+  ConfirmCancel / NoticeOk; X, CANCEL and back close it, `RoomPage.shut`); while one is open the
+  page is not built again under it (`RoomPage.asking`, LobbyFriends._on_room_changed) and it is
+  built afresh when it closes.
   On the way in (JoinState): JOINING, WRONG PASSWORD (JoinRetry: the password popup again), FULL,
   NOT FOUND, each with JoinBack to the list. Out of a room (Cloud.room_notice: KICK, closed, host
   gone) while a room page is open: the notice, then the list of rooms.
