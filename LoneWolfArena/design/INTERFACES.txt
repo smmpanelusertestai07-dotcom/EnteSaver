@@ -143,9 +143,13 @@ listed here. If a part needs something new from the core, add it in its own file
   in `HUD.OUT_LINES`; no badge, no red X, a line in its place), `banner_kind()` ("", "kill" or the cause),
   `confirm_kill(pos: Vector3)` (the kill's red X, sound and buzz; the arena calls it for an online
   kill, which the other phone reports as its death)
-- the weapon panel (`_draw_weapon_panel`): the main slot is about `_panel_weapon()` (the gun or the
-  sidearm in hand, the gun while the fists are out); small slots "weapons:0..2" = `Weapons.CYCLE`
-  (gun, sidearm, fists), a tap draws that one
+- the weapon panel (`_draw_weapon_panel`): the main slot shows the weapon in hand (`player.weapon()`;
+  the fists: the infinity sign and the fist), its bar `HUD.ammo_bar(ammo, mag)` -> {frac, low} (what
+  is left of the magazine, orange `HUD.AMMO_LOW` from `HUD.LOW_MAG` of it down); RELOAD and a tap on
+  the main slot are about `_panel_weapon()` (the gun or the sidearm in hand); small tiles
+  "weapons:0..2" = `Weapons.CYCLE` (gun, sidearm, fists), the one in hand left bare, a tap draws that
+  one. FIRE held: `fire_scale()` (1 at rest and in the editor .. `HUD.FIRE_GROW` over
+  `HUD.FIRE_GROW_S`), its touch area unchanged
 - the target dummy (`arena.practice`): CHANGE GUN, a small round ICON button without text (glyph
   `v_change_gun`, `HudDraw.glyph_button`), the layout widget "repick" (HudLayout.DEFAULTS / ORDER,
   HUD.BUTTONS): by default left of the weapon panel and clear of it (the frame's (0.732, 0.145)),
@@ -157,11 +161,14 @@ listed here. If a part needs something new from the core, add it in its own file
   area is a round button's (`touch_radius` x 1.15: 60 px across at 720); hit id "repick" calls
   `arena.repick()`, which opens the weapon pick during the fight
 - the HUD's button language lives in `HudDraw` (scripts/hud_draw.gd, see its palette comment):
-  `button` (ACTION: a charcoal disc without a bright rim, a white filled glyph; `active` turns the
-  glyph yellow; `fill`: the disc's colour, `BTN_BG` or FIRE's darker `FIRE_BG`), `item_arc` + `count_badge` (ITEM buttons: a thin arc and the count as digits inside
-  the disc), `fire_frame` (FIRE's band, notched ring and dotted ring, to `HUD.FIRE_HALO` past the
-  disc), `small_disc` / `glyph_button` (SMALL utility buttons: gear, voice, chat, marker, CHANGE
-  GUN: no label), `close_button` (a panel's bare orange X). `HudDraw.face(kind)` is the HUD's font
+  `button` (ACTION: a charcoal two-tone disc without a bright rim, a white filled glyph; `active`
+  turns the glyph `ON_INK`, the disc unchanged; `fill`: the disc's colour, `BTN_BG` or FIRE's plain
+  darker `FIRE_BG`), `two_tone(ci, c, r, col)` / `two_tone_alphas(alpha)` (the discs' darker inner
+  `DISC_INNER` of the radius and lighter band, as dark as `col` on average), `item_arc` +
+  `count_badge` (ITEM buttons: a thin arc and the count as digits inside the disc), `fire_frame`
+  (FIRE's thin ring with four ticks, dark band and dotted halo at `FIRE_HALO` x the radius),
+  `small_disc` / `glyph_button` (SMALL utility buttons: gear, voice, chat, marker, CHANGE GUN: no
+  label), `close_button` (a panel's bare orange X). `HudDraw.face(kind)` is the HUD's font
   lookup: UI.font's kinds plus "light" (the number face's light cut, assets/fonts/number_light.ttf:
   the weapon panel's rounds and its slots', the clock, the score; `text` / `text_width` take it as
   their `kind`).
