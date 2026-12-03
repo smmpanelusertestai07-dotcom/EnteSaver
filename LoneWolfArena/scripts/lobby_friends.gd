@@ -523,7 +523,8 @@ func _follow_rooms() -> void:
 ## SELECT MODE's CUSTOM ROOM button (ModeWay_rooms): the number of rooms with a free place, live
 ## (LobbyDialogs.set_rooms_count), while that page is open. The number a page shows is kept on that
 ## page (its meta "rooms_open"), not here: a page opened again or built again while the list stayed
-## live (from a room page, say) gets its tag at the next tick even when the number is the same.
+## live (from a room page, say) gets its tag even when the number is the same, and on its first
+## frame (process: a mode page without "rooms_open"); the 0.5 s tick follows changes after that.
 func _update_rooms_badge() -> void:
 	var m := lobby.dialogs.modal if lobby and lobby.dialogs else null
 	if m == null or not is_instance_valid(m) or not m.has_meta("mode_page"):
