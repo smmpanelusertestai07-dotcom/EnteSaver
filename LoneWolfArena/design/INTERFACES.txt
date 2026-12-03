@@ -1292,7 +1292,8 @@ ROUND 8 - OUT OF THE MATCH
   (`_ask_leave_group(then, back_to)`: ConfirmOk / ConfirmCancel) when this player is in a group
   with someone: a room ends the group it leads or takes it out of the one it is in.
   SELECT MODE's ModeWay_rooms opens "rooms" and carries RoomsOpen ("<n> OPEN",
-  `LobbyDialogs.set_rooms_count(page, n)`, kept live by LobbyFriends._update_rooms_badge).
+  `LobbyDialogs.set_rooms_count(page, n)`, kept live by LobbyFriends._update_rooms_badge; the number a
+  page shows is kept on that page, meta "rooms_open", so a page built again gets its tag at once).
 - Profile keys (Game.DEFAULT_PROFILE, sanitised in _sanitize_profile): "lobby_pose" (Game.LOBBY_POSES:
   "" random, lobby_hip, lobby_shift, lobby_look), "victory_pose" (Game.VICTORY_POSES: "", victory,
   victory_pose); unknown values read "". CharacterModel.pose_choice (the lobby sets it from

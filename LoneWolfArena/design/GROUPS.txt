@@ -203,10 +203,13 @@ The 1 vs 1 START counts from that host only. With 1.10.x: a 1.10.x player joins 
 version as before (it ignores the extra fields; its ask has no nonce and is answered unsigned);
 this version does not join a 1.10.x host's room from the list or by QUICK JOIN (the row reads
 UPDATE, a tap says its host must update), because nothing in such a room is provable; by its
-typed ID it still can, and that room then works as in 1.10.x. NOT covered: the messages of the
-other players to the host (a player in the room can still send "gleave", "gslot" or chat in
-another player's name), and the room password against someone who records an ask and tries
-passwords offline.
+typed ID it still can, and that room then works as in 1.10.x. NOT covered: a player on 1.10.x or
+1.11.0 signs nothing, so another player in the room can still send "gleave", "gslot" or chat in ITS
+name (this version's players are covered, above); and the room password against someone who records
+an ask, or the host's YES to it ("rt" is made with the password's key over parts the relay shows),
+and tries passwords offline: a made-up password has six digits, a typed one four to six, stretched
+2000 HMAC rounds. Closing it needs a secret of the joiner's sealed to the host's key in the ask and
+mixed into both tags (and, for a typed ID, the host's key first): a change of the room messages.
 INVITE inside a room sends the room's ID (and the host's password) to a friend as a friends chat
 message (NetChat: RSA to that friend's key), nothing new on the wire.
 
