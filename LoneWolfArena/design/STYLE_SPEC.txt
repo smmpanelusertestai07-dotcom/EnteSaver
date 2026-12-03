@@ -362,10 +362,20 @@ ROUND 8 - OUT OF THE MATCH (checklist)
       170 px caps label and its control (520 px dark fields, small notched radio tags, grey "?" squares),
       ROOM TYPE first with its one-line consequence in yellow, the selected map tile yellow-framed,
       yellow CREATE ROOM centred in the bottom bar.
-- [ ] Inside a room (round 9): the room's name left, "ID <code>" in yellow with a light COPY, the host's
-      password and a PUBLIC / PRIVATE tag right; the rules tags; BLUE / ORANGE places; bottom bar: light
-      CLOSE ROOM / LEAVE, dark INVITE and ROOM CHAT, the mic | speaker pill, yellow START at the right
-      (a player: "THE HOST STARTS THE MATCH").
+- [ ] Inside a room (round 10): a top bar with this phone's banner strip at the left (picture, level,
+      name in yellow, a thin XP line), the room's name in white caps at the right and the X (leave,
+      asked first). An INFO column on the left third: "ID <code>" with the COPY mark, the arena picture
+      with its name on a dark strip, the yellow LONE WOLF / team / CLASSIC or CUSTOM line (a padlock for
+      a password), PUBLIC / PRIVATE (the host reads its password there), a two-column rule table (grey
+      labels, white values, a value off CLASSIC yellow; a chevron unfolds all of them over the chat);
+      the room chat's last lines under it ([HOST] orange, names yellow) with TAP TO REPLY. PLAYERS on
+      the right: a people mark, n / max and ONE grey status line, the same rule that dims START; BLUE /
+      ORANGE columns of numbered places, a taken place the player's banner (picture, name, LV, the
+      voice mark; the host's place a small yellow corner, no word). Speaker | mic glyphs under the
+      panel, light INVITE right above the big yellow START in the bottom-right corner (dimmed when it
+      cannot go; a tap says why); a player sees the status in START's place. CHANGE PLACE?, the leave
+      and KICK questions and a player's card (banner, PROFILE, ADD FRIEND, MUTE, a red KICK for the
+      host) are popups over the blurred room page, never in its place.
 - [ ] WARDROBE: OUTFIT / LOBBY POSE / VICTORY POSE tabs on the left; a tap shows the item at once with a
       name tag by the character; EQUIP yellow, EQUIPPED grey and inert.
 - [ ] Match loading: a teaching card (yellow-bar title, grey line, a diagram with dashed yellow
