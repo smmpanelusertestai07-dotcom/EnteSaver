@@ -807,7 +807,7 @@ func _tick_room(delta: float, now := Time.get_ticks_msec()) -> void:
 			_join.ask_t = 2.0 if join_state == "asking" else 5.0
 			_publish_json(ROOT + "/c/" + String(_join.code), {"t": "ask", "from": my_id, "name": String(Game.profile.name),
 				"bundle": String(Game.profile.bundle), "pk": _pk_pem, "mac": _room_tag(_join.key, "ask", my_id), "rv": RoomRules.TEXT_V,
-				"an": String(_join.get("an", ""))})
+				"an": String(_join.get("an", "")), "hv": 1})
 		# (a join its host holds while the room's match runs, "rwait": for as long as the host says so)
 		var patience := HELD_GAP_MS if room_held() else (REJOIN_TIMEOUT_MS if room_waiting_host() else JOIN_TIMEOUT_MS)
 		if now - int(_join.t) > patience and join_state in ["asking", "in"]:
@@ -2787,7 +2787,9 @@ func leave_join() -> void:
 ## A joiner: the host's "rin" carries its room group's keys, RSA-wrapped for this phone's key and
 ## tagged with the password's key over the wrapped part and the host's id. This phone then joins the
 ## group as an invitee does (answer_group_invite): "gjoin" until the host's roster has it.
-func _room_enter(host: String, d: Dictionary) -> void:
+## hn (the host's counter in its signed YES, room_yes; -1 none): the host's messages count from the
+## next one on, so one it sent before this phone came in, sent again off the relay, counts for nothing.
+func _room_enter(host: String, d: Dictionary, hn := -1) -> void:
 	var sec_text := String(d.sec)
 	if in_room() or in_session or session_multi or _key == null or typeof(d.get("rt")) != TYPE_STRING or sec_text.length() > 1024 \
 			or not _crypto.constant_time_compare(_room_tag(_join.key, "rin" + sec_text, host).to_utf8_buffer(), String(d.rt).to_utf8_buffer()):
@@ -2804,6 +2806,9 @@ func _room_enter(host: String, d: Dictionary) -> void:
 		"status": "joining", "mode": "lonewolf", "size": int(sec[80]), "room": String(_join.code)}
 	# (a host that proved itself: its roster, KICK, CLOSE and START count only with its signature, _on_group)
 	_grp.host_pk = String(_join.get("pk", "")) if String(_join.get("host", "")) == host else ""
+	if hn >= 0 and String(_grp.host_pk) != "":
+		_grp.ctl_n = hn                   # (_room_ctl: the host's signed roster, KICK, CLOSE and START)
+		(_grp.their as Dictionary)[host] = hn     # (its other messages: the chat)
 	_subscribe(ROOT + "/g/" + gid)
 	group_changed.emit()
 
@@ -2830,8 +2835,9 @@ func _on_room_answer(from: String, d: Dictionary) -> void:
 			return
 		var sec := String(d.sec) if typeof(d.get("sec")) == TYPE_STRING else ""
 		var full := typeof(d.get("full")) == TYPE_BOOL and bool(d.full)
+		var hn := answer_counter(d.get("hn"))
 		if sec.length() > 1024 or (later and bound == "") or not _bucket("ra" + from, 2.0, 6.0) \
-				or not verify_signed(String(d.pk), room_answer_text(kind, String(_join.code), my_id, String(d.an), full, sec), String(d.sig)):
+				or not verify_signed(String(d.pk), room_answer_text(kind, String(_join.code), my_id, String(d.an), full, sec, hn), String(d.sig)):
 			return
 		if later:
 			# The host this join is tied to plays the room's match (or is on its results): the join
@@ -2854,7 +2860,7 @@ func _on_room_answer(from: String, d: Dictionary) -> void:
 				return
 			_join.host = from
 			_join.pk = String(d.pk)
-			_room_enter(from, d)
+			_room_enter(from, d, hn)
 			if not in_room():
 				_join.host = ""
 				_join.pk = ""
@@ -2862,7 +2868,7 @@ func _on_room_answer(from: String, d: Dictionary) -> void:
 			bound = from
 		if bound != "":
 			_join.erase("pend")
-			_room_answer_apply(from, d)
+			_room_answer_apply(from, d, hn)
 			return
 	elif bound != "" or later:
 		return                       # (this join's host signs: an answer without a signature is not its)
@@ -2893,10 +2899,11 @@ func _room_answer_late(now: int) -> void:
 			return
 
 
-func _room_answer_apply(from: String, d: Dictionary) -> void:
+## (hn: the host's counter its signed YES carried, -1 for none: an unsigned answer's is never taken)
+func _room_answer_apply(from: String, d: Dictionary, hn := -1) -> void:
 	var state := "in" if String(d.t) == "rin" else ("full" if typeof(d.get("full")) == TYPE_BOOL and bool(d.full) else "wrong")
 	if state == "in" and typeof(d.get("sec")) == TYPE_STRING:
-		_room_enter(from, d)             # a room with slots: its group's keys
+		_room_enter(from, d, hn)         # a room with slots: its group's keys
 		if not in_room():
 			return                       # (keys that are not this room's: the join goes on asking, its patience not renewed)
 	_join.t = Time.get_ticks_msec()
@@ -2905,9 +2912,19 @@ func _room_answer_apply(from: String, d: Dictionary) -> void:
 		room_changed.emit()
 
 
-## What a room's host signs in its answer to a join ask.
-static func room_answer_text(kind: String, code: String, to: String, an: String, full: bool, sec: String) -> String:
-	return "ra|%s|%s|%s|%s|%s|%s" % [kind, code, to, an, "1" if full else "0", sec]
+## What a room's host signs in its answer to a join ask. hn: the host's message counter in a YES to a
+## player of this version (room_yes), -1 for none (the text exactly as a 1.10.x / 1.11.0 player checks it).
+static func room_answer_text(kind: String, code: String, to: String, an: String, full: bool, sec: String, hn := -1) -> String:
+	var text := "ra|%s|%s|%s|%s|%s|%s" % [kind, code, to, an, "1" if full else "0", sec]
+	return text if hn < 0 else text + "|hn%d" % hn
+
+
+## The host's counter "hn" off the wire: a whole number >= 0 (a JSON number stays exact below 2^53),
+## else -1 (none: the answer is checked as a 1.11.0 host signs it).
+static func answer_counter(v: Variant) -> int:
+	if not (v is float or v is int) or float(v) != floorf(float(v)) or float(v) < 0.0 or float(v) > 9.0e15:
+		return -1
+	return int(v)
 
 
 ## What a room's host signs of a message only it may send in its room (ROOM_SIGNED): the room's
@@ -2930,7 +2947,8 @@ func _room_host_says(from: String, d: Dictionary) -> bool:
 ## room's ID (the open room's; the room of the match running here for "rwait" / "rend").
 func _room_answer(to: String, msg: Dictionary, an: String, code := "") -> void:
 	if an != "" and _key != null:
-		var text := room_answer_text(String(msg.t), code if code != "" else room_code, to, an, bool(msg.get("full", false)), String(msg.get("sec", "")))
+		var text := room_answer_text(String(msg.t), code if code != "" else room_code, to, an, bool(msg.get("full", false)), String(msg.get("sec", "")),
+			int(msg.get("hn", -1)))
 		var had: Array = _ans_sig.get(to, [])
 		if had.size() != 2 or String(had[0]) != text:
 			had = []
@@ -3029,13 +3047,26 @@ func _on_room_ask(d: Dictionary) -> void:
 		room_guest = {"id": from, "name": String(peers[from].name)}      # (the 1 vs 1's other player)
 	var msg := {"t": "rin", "from": my_id, "code": room_code}
 	if slots and not _group_has(from):
-		var sec := _room_sec(String(d.pk))
-		if sec != "":
-			msg.sec = sec
-			msg.rt = _room_tag(key, "rin" + sec, my_id)
+		msg = room_yes(String(d.pk), key, d.get("hv") is float or d.get("hv") is int)
 	_room_answer(from, msg, an)
 	if fresh:
 		room_changed.emit()
+
+
+## The host's YES to a player it lets into its room's group: the group's keys RSA-wrapped for the
+## player's key ("sec"), tagged with the password's key ("rt"); for a player of this version (its ask
+## said "hv") also this host's message counter now ("hn"), signed with the answer
+## (room_answer_text): a message the host sent before is then not taken from the relay again
+## (_room_enter: nothing older than "hn" counts there). A 1.10.x / 1.11.0 player asks without "hv".
+func room_yes(to_pk: String, key: PackedByteArray, new_reader: bool) -> Dictionary:
+	var msg := {"t": "rin", "from": my_id, "code": room_code}
+	var sec := _room_sec(to_pk)
+	if sec != "":
+		msg.sec = sec
+		msg.rt = _room_tag(key, "rin" + sec, my_id)
+		if new_reader:
+			msg.hn = int(_grp.seq)
+	return msg
 
 
 ## The room password's key (stretched a little: it is only a few digits).

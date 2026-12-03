@@ -70,6 +70,7 @@ static func run(runner: Node) -> void:
 	me._rooms()
 	me._rooms_guard()
 	me._room_signed()
+	me._room_replay_window()
 	me._room_again()
 	me._room_held()
 	me._room_looks()
@@ -767,6 +768,77 @@ func _room_held() -> void:
 ## stays as small as before); a roster without them (a 1.11.0 host's) shows the defaults; anything
 ## that is not one of the game's own pictures and banners with a level in range is dropped.
 ## PlayerBanner shows a missing or unknown banner or picture as the defaults.
+## The window right after a player enters a room: a message its host signed before (a roster of the
+## player's earlier stay, sent again off the relay) counted once there. The host's message counter
+## now rides in its signed YES ("hn", room_yes) and nothing older counts; a copy without it is not the
+## host's answer; an older host's YES (no "hn") still lets the player in, as before.
+func _room_replay_window() -> void:
+	var host := SpyCloud.new()
+	host._use_key(Crypto.new().generate_rsa(2048))
+	var guest := Cloud.new()
+	guest._use_key(Crypto.new().generate_rsa(2048))
+	var code := host.open_room("", {"name": "WINDOW"}, "654325", 2, true)
+	var ask := func() -> Dictionary:     # (this version's ask, as the joiner sends it in _process)
+		return {"t": "ask", "from": guest.my_id, "name": "GUEST", "bundle": "default", "pk": guest._pk_pem,
+			"mac": guest._room_tag(guest._join.key, "ask", guest.my_id), "rv": RoomRules.TEXT_V, "an": String(guest._join.an), "hv": 1}
+	var answer := func() -> Dictionary:
+		host._inbox_budget = 8.0
+		host.said.clear()
+		host._on_room_ask(ask.call())
+		return host.said[host.said.size() - 1][1] if not host.said.is_empty() else {}
+	# the player's first stay: in, seated by the host's signed roster (recorded off the relay)
+	guest.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
+	var yes: Dictionary = answer.call()
+	_check(String(yes.get("t", "")) == "rin" and yes.has("sig") and yes.has("sec") and Cloud.answer_counter(yes.get("hn")) == int(host._grp.seq),
+		"the host's YES to a player of this version carries the host's message counter, signed with it")
+	var stripped := yes.duplicate()
+	stripped.erase("hn")
+	guest._on_room_answer(host.my_id, stripped)
+	var odd := yes.duplicate()
+	odd.hn = int(yes.hn) - 5
+	guest._on_room_answer(host.my_id, odd)
+	_check(not guest.in_room() and guest.join_state == "asking", "... a copy without it, or with another number, is not the host's answer")
+	guest._on_room_answer(host.my_id, yes)
+	_check(guest.in_room() and int(guest._grp.get("ctl_n", -1)) == int(yes.hn) and int((guest._grp.their as Dictionary).get(host.my_id, -1)) == int(yes.hn),
+		"the player enters with the host's counter: nothing older of the host counts")
+	host._on_group(guest._group_packet({"k": "gjoin", "name": "GUEST", "bundle": "default"}))
+	var first_stay := host._group_packet(host._roster_msg())
+	guest._on_group(first_stay)
+	_check(not bool(guest._grp.joining) and (guest.group.members as Array).size() == 2, "the host's newer signed roster seats the player")
+	# the player leaves; the room goes on (a third player's place, a new roster), then the player comes back
+	var bye := guest._group_packet({"k": "gleave"})
+	guest.leave_join()
+	host._on_group(bye)
+	host.group.status = "searching"
+	host._group_packet(host._roster_msg())
+	host.group.status = "idle"
+	guest.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
+	var again: Dictionary = answer.call()
+	guest._on_room_answer(host.my_id, again)
+	_check(guest.in_room() and bool(guest._grp.joining), "the player is let in again")
+	guest._on_group(first_stay)
+	_check(bool(guest._grp.joining) and (guest.group.members as Array).size() == 1,
+		"a roster of its earlier stay, sent again right after it came back, counts for nothing (the window is shut)")
+	host._on_group(guest._group_packet({"k": "gjoin", "name": "GUEST", "bundle": "default"}))
+	guest._on_group(host._group_packet(host._roster_msg()))
+	_check(not bool(guest._grp.joining) and (guest.group.members as Array).size() == 2, "... and the host's new roster counts")
+	bye = guest._group_packet({"k": "gleave"})
+	guest.leave_join()
+	host._on_group(bye)
+	# an older host (1.11.0) signs the YES without a counter: still in, as before (no floor)
+	guest.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
+	var key := host._room_key(code, "")
+	var sec := host._room_sec(guest._pk_pem)
+	var old_yes := {"t": "rin", "from": host.my_id, "code": code, "sec": sec, "rt": host._room_tag(key, "rin" + sec, host.my_id)}
+	host._room_answer(guest.my_id, old_yes, String(guest._join.an))
+	guest._on_room_answer(host.my_id, old_yes)
+	_check(guest.in_room() and int(guest._grp.get("ctl_n", -1)) == -1, "an older host's signed YES without a counter still lets the player in")
+	_check(Cloud.answer_counter(12) == 12 and Cloud.answer_counter(12.0) == 12 and [null, "12", -1, 2.5, 1.0e17, true].all(
+		func(v: Variant) -> bool: return Cloud.answer_counter(v) == -1), "the counter off the wire: a whole number >= 0, else none")
+	for c: Cloud in [host, guest]:
+		c.free()
+
+
 func _room_looks() -> void:
 	var def_banner := String(Game.DEFAULT_PROFILE.banner)
 	var def_avatar := String(Game.DEFAULT_PROFILE.avatar)

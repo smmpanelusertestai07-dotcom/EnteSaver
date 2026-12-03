@@ -1243,7 +1243,13 @@ ROUND 8 - OUT OF THE MATCH
   host's key) the host's "groster", "gkick", "gend", "gstart" (Cloud.ROOM_SIGNED) count only
   signed: the message as text "ct", its number "sn", "hs" over `Cloud.room_ctl_text(gid, sn, ct)`
   (`Cloud._group_packet` signs once per change: the roster's beat repeats number and signature;
-  `Cloud._room_ctl` refuses an older number). The 1 vs 1 START of a room ("inv" with the room's
+  `Cloud._room_ctl` refuses an older number). 1.12: the ask says "hv": 1 and the host's YES with the
+  room's keys (`Cloud.room_yes`) then carries its message counter "hn", signed with the answer
+  (room_answer_text(..., hn) appends "|hn<n>"); the player enters with it as the floor of the
+  host's numbers (`_grp.ctl_n`, `_grp.their[host]`), so a message the host sent before (a roster
+  of the player's earlier stay, sent again off the relay) counts for nothing there. A 1.11.0 asker
+  sends no "hv" and gets the answer it checks today; a 1.11.0 host's YES has no "hn" and counts
+  as before (no floor). The 1 vs 1 START of a room ("inv" with the room's
   tag) counts only from that host with its signed challenge (`Cloud._room_host_says`). A 1.10.x
   phone ignores the extra fields; in a room of a 1.10.x host (joined by its typed ID) nothing is
   provable, as in 1.10.x.
