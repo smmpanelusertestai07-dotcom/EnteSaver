@@ -135,7 +135,7 @@ var _member_slot := {}
 ## The 2D name plates (scripts/lobby_plate.gd): the hero's and, by member id, the members'.
 var _hero_plate: LobbyPlate
 var _member_plates := {}
-## ADD (AddFriendButton): hidden while the team-size box covers its place.
+## ADD (AddFriendButton): hidden while the TEAM box covers its place.
 var _add_btn: Button
 var _group_gid := ""
 ## In START's place for a member: WAITING FOR <LEADER> TO START (or the group's search).
@@ -1245,9 +1245,9 @@ func _start() -> void:
 		"duel_invite":
 			invite_for_duel()
 		"duel_group":
-			dialogs.notice("DUEL", "A DUEL is 1 VS 1 between you and one friend, and your group has %d players. Pick DUO or SQUAD on the mode card's figure to play together, or keep one friend in the group." % group_n)
+			dialogs.notice("DUEL", "A DUEL is 1 VS 1 between you and one friend, and your group has %d players. Pick DUO or SQUAD on the mode card's team icon to play together, or keep one friend in the group." % group_n)
 		"solo_group":
-			dialogs.notice("SOLO", "SOLO is 1 VS 1 against a random player online and is played without a group. Pick DUEL to play your friend, or DUO or SQUAD to play together (the figure on the mode card), or EXIT GROUP to search alone.")
+			dialogs.notice("SOLO", "SOLO is 1 VS 1 against a random player online and is played without a group. Pick DUEL to play your friend, or DUO or SQUAD to play together (the team icon on the mode card), or EXIT GROUP to search alone.")
 		"team_search":
 			start_group(size)
 		"team_later":
@@ -1295,7 +1295,7 @@ func start_group(size: int) -> void:
 	var word := LobbyDialogs.type_name(String(Game.SIZE_TYPES.get(size, "duo")))
 	var n := LobbyTeam.members().size() if LobbyTeam.in_group() else 1
 	if not bool(Game.settings.get("team_fill", true)) and fill_needed(size, n) and not Game.cloud_service().in_room():
-		dialogs.notice("LONE WOLF %s" % word, "FILL EMPTY PLACES is off: no other players join your team, so only a whole team starts (%d players in %s). Invite more players, or tick FILL EMPTY PLACES in the TEAM panel (the figure on the mode card)." % [NetGroup.per_team(size), word])
+		dialogs.notice("LONE WOLF %s" % word, "FILL EMPTY PLACES is off: no other players join your team, so only a whole team starts (%d players in %s). Invite more players, or tick FILL EMPTY PLACES in the TEAM box (the team icon on the mode card)." % [NetGroup.per_team(size), word])
 		return
 	var why := Game.cloud_service().group_start(size)
 	if why != "":
@@ -1808,7 +1808,7 @@ func _process(delta: float) -> void:
 		_refresh_hero_plate()
 
 
-## Android back: closes the top-most layer (settings, the team-size box, a popup: its own way
+## Android back: closes the top-most layer (settings, the TEAM box, a popup: its own way
 ## back, PROFILE, the wardrobe); with nothing open it cancels a running search (the search tab's X), else asks before
 ## quitting; while START's match loading runs it does nothing.
 func _notification(what: int) -> void:

@@ -9,7 +9,7 @@ QA agents (`tools/agents/agents/visual-qa.txt`, `gameplay-tester.txt`) check aga
 ## 1. Mode and round flow (reference: 1v1 "Lone Wolf" duels)
 | Item | Target |
 |---|---|
-| Modes | Two, both 1 vs 1 on the one map CARGO CAGE: TRAINING GROUND (against a bot, EASY / NORMAL / HARD, or the TARGET DUMMY: endless HP, no zone, the clock counts up, nothing counted; it stands in plain sight about 10 m ahead of the spawn, so practice starts at once) and LONE WOLF (online against another player; START opens the ONLINE list). TRAINING GROUND is the default |
+| Modes | Two on the one map CARGO CAGE: TRAINING GROUND (against bots, EASY / NORMAL / HARD; DUO / SQUAD with bot teammates) and LONE WOLF (online against real players; the team type on the mode card: SOLO a random player, DUEL the friend in the group, DUO / SQUAD the group). The TARGET DUMMY (endless HP, no zone, the clock counts up, nothing counted; it stands in plain sight about 10 m ahead of the spawn, so practice starts at once) is the mode page's TRAINING button, not a mode. TRAINING GROUND is the default |
 | Format | First to 5 rounds (best of 9), as in the reference mode; a custom room plays first to 1-7 |
 | Flow | Lobby START -> loading -> PREP 15 s (spawn alcove behind a glowing red floor barrier, red countdown, weapon pick panel; the second round of a pick 5 s) -> "ROUND 1 / AREA: CARGO CAGE" banner -> FIGHT in two stages on the one clock, stage 1 20 s then stage 2 90 s (DUO the same, SQUAD 120 s), fighting in both -> the BREAK (10.5 s, one timer on both phones: the kill at normal speed (no slow motion: the one kill feed line, a small elimination badge, a small ELIMINATED tag over the body with one white burst), at 2.5 s the result band near the top (VICTORY yellow / DEFEAT grey / DRAW) with the top clock red counting the break down, at 5 s a dimmed screen with the two score plates (blue yours, orange theirs) where the winner's number counts up from the old score at 6 s, at 8 s the "ROUND n / AREA" band with MATCH POINT! / FINAL ROUND, then the prep: a round without a pick starts about 15.5 s after the kill; the ELIMINATED BY card stays on top; DUO / SQUAD the same with the team score; round 1's band shows when its fight starts, later rounds' bands only in the break) -> next round (gun picked every 2 rounds, the pick alternates) ... -> the match's end on the same result band (VICTORY! / DEFEAT / DRAW / TIME UP with the rounds, from 2.5 s after the kill; the camera stays, no orbit) -> result |
 | Weapon pick | 1 vs 1: grid of weapons, the chosen gun is used by BOTH players; 15 s (the panel 14 s); a gun picked for a pair of rounds rests for the next 4 rounds, whoever picks (its card greyed with our clock glyph and "n Rounds"); a Rounds strip of numbered discs on a darker bar under the title (blue: this player picks, orange: the other, the current pair ringed yellow); the preselected free gun if the timer ends; the header names the pair of rounds ("PICK FOR ROUNDS 1-2"); the side that does not pick sees the same panel read-only (its own strip, the cooldowns, the ring, SELECT dimmed, "WAITING FOR <NAME> TO PICK FOR ROUNDS 3-4") until the pick lands, then "<NAME> PICKED: <GUN>" under PREPARE. Until a pick round's pick lands both fighters hold the fists only (no gun in hand or on the back) and the weapon panel's main slot reads "--" / PICKING... (the picker's chosen gun dimmed in it). DUO / SQUAD: every fighter picks its own gun in a 10 s prep, no cooldown |
@@ -171,28 +171,39 @@ reference:
   store-like (no currency, no featured or "new" cards); top-right the logo, FRIENDS
   (two busts; the unread badge), the gear and, rightmost, the ping (a wifi mark and a plain number,
   white when good, yellow, red; the match HUD shows the same at 0.278, 0.031); bottom-left a dark translucent bar of main buttons
-  (WARDROBE | PROFILE | ONLINE 1 VS 1, glyph and caption each) with the chat strip above it (a
+  (WARDROBE | PROFILE, glyph and caption each, thin dividers; no ONLINE 1 VS 1: the players online
+  are FRIENDS' PLAYERS tab) with the chat strip above it (a
   speech-bubble square with the unread count and a one-line ticker of the newest friend message,
   "[FRIEND] NAME: text"; a tap opens the chat panel; shorter while group members stand beside the
   hero, so the place under the hero's feet stays free for the voice pill); ADD (person with a plus over its caption) on
   the right edge at mid height opens FRIENDS on PLAYERS; bottom-right the mode card (purple to blue
-  ramp, 2 px yellow frame, the mode name white) (TRAINING GROUND /
-  CARGO CAGE / "BOT: NORMAL · FIRST TO 5" or "TARGET DUMMY"; LONE WOLF / CARGO CAGE / "1 VS 1
-  ONLINE"; a tap opens SELECT MODE, a full page laid out like the reference's mode page: the X box
-  top right, a tab bar at the top centre with its one tab MODES (yellow caps over a 3 px yellow
-  underline on a thin line), the two modes as big picture cards side by side filling the page (the
-  mode's art filling the card, darkened towards the foot; a small yellow tag VS BOT / ONLINE top
-  left; the name in big white caps at the lower left, the yellow line "CARGO CAGE · START: <what
-  START plays>" under it, two grey lines, the size chips, TRAINING GROUND's opponent chips EASY,
-  NORMAL, HARD, DUMMY, the player's numbers at the foot; the picked card framed 2 px yellow), each
-  card with a small "?" at its top right opening a 4-page picture help with page dots, arrows and
-  swipe; a bottom row at the right of dark rectangular buttons with an icon and a caps label:
-  CUSTOM ROOM, PLAY WITHOUT INTERNET (FRIENDS on those tabs) and HOW TO PLAY (a page whose X comes
-  back to the mode page); a figure in a dark disc at the card's right end
-  opens the TEAM panel just above the card: in LONE WOLF the GROUP CODE row (a flag, the code,
-  COPY), yellow tick boxes JOIN BY CODE and FILL EMPTY PLACES, then the picture tiles SOLO / DUO /
-  SQUAD (one, two, four figures; DUEL in a group of two), the current one framed yellow with the
-  tick corner; a member's panel is the same, greyed, showing the leader's choice) and the big yellow START (LONE WOLF: searches for a match). Searching
+  ramp, 2 px yellow frame) as the reference's: two lines, the mode's name in yellow caps (LONE WOLF,
+  TRAINING GROUND) over the arena's name in light grey ("Cargo Cage"; TRAINING GROUND "Cargo Cage  ·
+  Bot: Normal"), and at its right end, behind a thin white divider, the team-type icon in white (our
+  own figures: one = SOLO, two side by side = DUO, four = SQUAD, two facing each other with VS =
+  DUEL; yellow while the TEAM box is open). A tap on the card opens SELECT MODE, a full page laid
+  out like the reference's mode page: the X box top right, a tab bar at the top centre with its one
+  tab MODES (yellow caps over a 3 px yellow underline on a thin line), the modes as big picture cards
+  side by side filling the page, LONE WOLF first (the mode's art filling the card, darkened towards
+  the foot; the name in big white caps at the lower left over a short yellow bar; under them a dark
+  box with the arena's name "Cargo Cage" (one arena: no swap glyph); a dark "?" square in the card's
+  bottom right corner opening a 4-page picture help with page dots, arrows and swipe; on LONE WOLF a
+  DUEL tick box on a dark strip in its top left corner, the same setting as the TEAM box's DUEL tile;
+  no chips, no numbers; the current mode framed 3 px yellow); a tap on a card picks that mode and
+  goes back to the lobby. A bottom row at the right of four dark rectangular buttons (at least 170 x
+  56) with an icon and a caps label: CUSTOM ROOM (with its yellow "<n> OPEN" tag), PLAY WITHOUT
+  INTERNET (FRIENDS on those tabs), TRAINING (the target dummy, at once) and HOW TO PLAY (a page
+  whose X comes back to the mode page). A tap on the team-type icon opens the TEAM box just above the
+  card and as wide as it (near-black, a thin light edge, the cut top-left corner): in LONE WOLF the
+  GROUP CODE row (a flag, the code, COPY) and yellow tick boxes JOIN BY CODE and FILL EMPTY PLACES
+  (the reference's auto-match), then a row of square tiles, each our white figure icon over a caps
+  word: SOLO | DUO | SQUAD | DUEL (TRAINING GROUND: SOLO | DUO | SQUAD and under them EASY | NORMAL |
+  HARD with one to three yellow pips); the chosen ones framed 3 px yellow with the small yellow tick
+  corner; a tile picks at once and the box stays open; a tap outside closes it; a member's box is
+  the same, greyed, showing the leader's choice. The big yellow START plays the card's mode and team
+  type (LONE WOLF SOLO / DUO / SQUAD: searches for a match; DUEL: the friend in the group); when it
+  cannot (DUEL with no friend in the group, SOLO in a group) it is dimmed to about 45 % with the
+  reason in small white caps under START (INVITE A FRIEND TO DUEL) and a tap shows the way on. Searching
   has no popup: a dark search tab with a yellow edge hangs from the top centre (about x 0.37-0.63,
   y 0-0.12): a small line "ESTIMATED 0:10" for the first 10 s, then "STILL SEARCHING...", a big m:ss
   count-up, "PLAYERS n/N" for DUO / SQUAD, a cancel X at its right end (none for a group member);
@@ -207,7 +218,7 @@ reference:
   nothing under the hero (the voice pill's place). No text
   menu, stats chips, name plate, outfit or version text (CUSTOM HUD and HOW TO PLAY are in
   SETTINGS).
-- FRIENDS (FRIENDS top-right, ONLINE 1 VS 1, ADD): a full page over the lobby on the page ramp,
+- FRIENDS (FRIENDS top-right, ADD): a full page over the lobby on the page ramp,
   "FRIENDS" in caps top-right beside the X box in the corner; boxed tabs down the left (0.16 of the
   width): FRIENDS, REQUESTS (with the count), PLAYERS (online now, then ALL PLAYERS), CUSTOM ROOM,
   PLAY WITHOUT INTERNET; BLOCKED as a light button at the foot of the column (PROFILE's BLOCKED).
@@ -345,6 +356,17 @@ ROUND 8 - OUT OF THE MATCH (checklist)
 - [ ] No guide paragraphs on the pages: a 36 px "?" square beside the section title opens a dark
       tooltip with a thin yellow border.
 - [ ] Popups blur the lobby behind them (about half brightness); plain dark shade at LOW graphics.
+- [ ] Mode card (round 10): the mode's name in yellow caps over "Cargo Cage" in light grey (TRAINING
+      GROUND adds "· Bot: <level>"), the white team-type icon behind a thin divider at its right end;
+      no chevron, no art thumbnail, no format line. The bottom bar is WARDROBE | PROFILE only.
+- [ ] Mode page (round 10): LONE WOLF's card first; each card's name bottom-left over a short yellow
+      bar, the dark arena box under it, a dark "?" square in the bottom right corner, LONE WOLF's DUEL
+      tick top left; no chips, no numbers; four dark 56 px buttons bottom right: CUSTOM ROOM, PLAY
+      WITHOUT INTERNET, TRAINING, HOW TO PLAY.
+- [ ] TEAM box (round 10): just above the mode card and as wide as it; square tiles of our white
+      figure icons over caps words (LONE WOLF SOLO | DUO | SQUAD | DUEL; TRAINING GROUND SOLO | DUO |
+      SQUAD over EASY | NORMAL | HARD), the chosen one framed yellow with the tick corner; it stays
+      open on a pick. DUEL with no friend in the group: START dimmed, INVITE A FRIEND TO DUEL on it.
 - [ ] The quit question is a normal popup (light header, X, CANCEL / QUIT), not a band.
 - [ ] CUSTOM ROOM list (round 9): team-size tabs down the left with the live number of rooms; rows 88 px:
       the map picture (176 px, its name on a dark strip), then an amber plate brightening to the right
