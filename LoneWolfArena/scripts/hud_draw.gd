@@ -190,10 +190,11 @@ static func two_tone(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
 
 ## The two layers' opacities for a fill of opacity `alpha`: x the band's (the whole disc), y the
 ## inner disc's drawn over it, so that the inner part is a little darker and the area-weighted mean
-## of the two parts is `alpha`.
+## of the two parts is `alpha`. A nearly opaque fill keeps a denser band, so that the inner part
+## never has to be more than opaque.
 static func two_tone_alphas(alpha: float) -> Vector2:
-	var outer := alpha * DISC_BAND
 	var k := DISC_INNER * DISC_INNER
+	var outer := maxf(alpha * DISC_BAND, (alpha - k) / (1.0 - k))
 	var inner := clampf((alpha - (1.0 - k) * outer) / k, outer, 1.0)
 	return Vector2(outer, 1.0 - (1.0 - inner) / maxf(1.0 - outer, 0.001))
 
