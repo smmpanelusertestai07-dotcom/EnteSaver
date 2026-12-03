@@ -1202,7 +1202,14 @@ ROUND 8 - OUT OF THE MATCH
   host's player key (the signed text is 1.10's; "sv" is outside it: 1.10.x cards have none and
   read as sv 1 = a host that signs neither its join answers nor its room's messages). The Privacy
   Notice's room sentence lists what the card shows, "sv" as the version of the room messages the
-  game uses (tests/login_check.gd holds the two together).
+  game uses (tests/login_check.gd holds the two together). THE EXTENSION (1.12 hosts; an older
+  reader ignores it and checks "sig" as before): "rr" (RoomRules.text: the list's RULES SHEET),
+  "pl" 1 while the room's match runs, "pf" (the players of a playing room) and "xs" = RSA-SHA256
+  over `NetRooms.ext_text(d)` = card_text + "|x|pl 1/0|pf (0: none)|rr"; a reader of this version
+  checks "xs" alone when it is there, and a card whose "xs" fails is read as an older one (the
+  extension dropped). A PLAYING card's signed "filled" is its "total": FULL to a 1.10.x / 1.11.0
+  phone, which so never lists it open, QUICK JOINs it or asks its host (who answers only "rwait",
+  unknown to them); this version reads "pf" as the room's "filled" and the row says PLAYING.
   `NetRooms.check(payload, topic_id, now, me, any_age)`: types, lengths (name <=
   RoomRules.NAME_MAX 24, cleaned by `RoomRules.clean_name` (the apostrophe stays), host and rules
   <= FIELD_MAX 48, pk <= 1024), no "|" in the signed text fields, id = sha256(pk)[0:32] = the
@@ -1238,9 +1245,11 @@ ROUND 8 - OUT OF THE MATCH
   host listens to its own topic: an empty message there that it did not send -> `NetRooms.hub().
   cleared(ticks)` -> the card again, at most every RESEND_MS 1000. `NetRooms.hub().process(delta,
   cloud)` (from LobbyFriends.process) publishes `NetRooms.my_fields(cloud)` every CARD_EVERY_S
-  20 s and at once when what it says changes, and takes it back when the room closes, is private,
-  its match runs (Cloud.in_match_now) or the lobby is left (`stop(cloud)` in
-  LobbyFriends.on_lobby_exit); `away(cloud)` (Cloud's NOTIFICATION_APPLICATION_PAUSED) takes it
+  20 s and at once when what it says changes, and takes it back when the room closes, is private
+  or the lobby is left (`stop(cloud)` in LobbyFriends.on_lobby_exit); while the room's match runs
+  (its host away in it or on its results: Cloud.room_again) the card stays, PLAYING ("pl", above:
+  Cloud keeps calling `process` then), until the room opens again or will not (Cloud.
+  _room_away_end); `away(cloud)` (Cloud's NOTIFICATION_APPLICATION_PAUSED) takes it
   back while the app sleeps; CONNACK: `Cloud._room_card_back()`.
   JOINING (`Cloud.join_room(code, pin, host := {})`): the "ask" carries a nonce "an"; this
   version's host signs its answer ("rin" / "rno": "an", "pk", "sig" over `Cloud.room_answer_text(

@@ -1136,6 +1136,31 @@ func _room_card_ext() -> void:
 		and not e_forged.is_empty() and not bool(e_forged.playing) and not e_changed.is_empty() and not bool(e_changed.playing)
 		and (e_changed.full_rules as Dictionary).is_empty() and not e_bad.is_empty() and not bool(e_bad.playing),
 		"a card without the extension, or with PLAYING or rules added or changed on the way: listed as an older card, no PLAYING, no rules")
+	# Review: the PLAYING card of a host away in its uneven room's match (3 of 4), read by a 1.10.x /
+	# 1.11.0 phone. Its signed base fields say FULL (filled = total): such a phone never lists it as open,
+	# never QUICK JOINs it and never asks the host (who answers only "rwait": 15 s, then NO ROOM FOUND).
+	var away := Cloud.new()
+	away.room_again = {"host": true, "public": true, "code": "135798", "pin": "", "size": 2, "filled": 3,
+		"rules": RoomRules.classic(2, "AWAY ROOM")}
+	var away_f := NetRooms.my_fields(away)
+	away.free()
+	var pjs := NetRooms.card_json(away_f, id, pk, now, key)
+	var pd: Dictionary = JSON.parse_string(pjs)
+	var pe := NetRooms.check(pjs.to_utf8_buffer(), id, now)
+	_check(bool(away_f.get("pl", false)) and Cloud.verify_signed(pk, NetRooms.card_text(pd), String(pd.sig))
+		and int(pd.filled) == 4 and int(pd.total) == 4,
+		"a PLAYING card's signed base fields say FULL (4 / 4) to a phone before the extension: it never joins it")
+	_check(not pe.is_empty() and bool(pe.playing) and int(pe.filled) == 3 and int(pe.total) == 4 and not NetRooms.is_full(pe)
+		and not NetRooms.joinable(pe), "... this version reads it PLAYING with the players it has (3 / 4), not joinable")
+	var stripped := pd.duplicate()
+	stripped.erase("xs")
+	var lied := pd.duplicate()
+	lied.pf = 1
+	var too_many := pd.duplicate()
+	too_many.pf = 5
+	var reads := [stripped, lied, too_many].map(func(x: Dictionary) -> Dictionary: return NetRooms.check(JSON.stringify(x).to_utf8_buffer(), id, now))
+	_check(reads.all(func(r: Dictionary) -> bool: return not r.is_empty() and NetRooms.is_full(r) and not bool(r.playing) and not NetRooms.joinable(r)),
+		"... a copy without its extension, or with its count changed on the way: an older card, FULL, never joinable")
 	# the row states and the counts
 	var hub := NetRooms.new()
 	var tk := Time.get_ticks_msec()

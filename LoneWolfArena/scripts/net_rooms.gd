@@ -22,8 +22,9 @@ extends RefCounted
 ## THE CARD'S EXTENSION (this version's hosts; a reader before it ignores these fields, its "sig"
 ## over the same pinned card_text stays): "rr" the room's full rules (RoomRules.text: the list's
 ## RULES SHEET), "pl": 1 while the room's match runs (its host is away in it or on its results:
-## the row reads PLAYING, nobody joins it, QUICK JOIN skips it), and "xs", the host's signature
-## over ext_text (the card's text and these fields). A reader of this version checks "xs" alone
+## the row reads PLAYING, nobody joins it, QUICK JOIN skips it; its signed "filled" is then its
+## "total", FULL to an older reader, and "pf" the players it has: my_fields), and "xs", the host's
+## signature over ext_text (the card's text and these fields). A reader of this version checks "xs" alone
 ## when it is there (it covers the whole card); a card whose "xs" fails is read as an older one
 ## (its "sig" checked, the extension dropped), so a copy with fields added on the way changes
 ## nothing.
@@ -122,9 +123,10 @@ static func card_text(d: Dictionary) -> String:
 		int(d.filled), int(d.total), String(d.rules), "1" if typeof(d.pw) == TYPE_BOOL and d.pw else "0", String(d.code), int(d.ts)]
 
 
-## The signed text of a card with its extension: card_text and the playing flag and full rules.
+## The signed text of a card with its extension: card_text, the playing flag, the players in a
+## playing room ("pf", 0 when none) and the full rules (last: the only free text).
 static func ext_text(d: Dictionary) -> String:
-	return "%s|x|%s|%s" % [card_text(d), "1" if d.has("pl") else "0", String(d.get("rr", ""))]
+	return "%s|x|%s|%d|%s" % [card_text(d), "1" if d.has("pl") else "0", int(d.get("pf", 0)), String(d.get("rr", ""))]
 
 
 ## The signed text of a closing card.
@@ -145,7 +147,9 @@ static func card_json(fields: Dictionary, id: String, pk: String, ts: int, key: 
 			d.rr = String(fields.rr)
 		if bool(fields.get("pl", false)):
 			d.pl = 1
-		d.xs = Marshalls.raw_to_base64(c.sign(HashingContext.HASH_SHA256, ext_text(d).sha256_buffer(), key))
+			if fields.has("pf"):
+				d.pf = int(fields.pf)
+		d.xs =Marshalls.raw_to_base64(c.sign(HashingContext.HASH_SHA256, ext_text(d).sha256_buffer(), key))
 	return JSON.stringify(d)
 
 
@@ -215,7 +219,8 @@ static func _entry(d: Dictionary, topic_id: String, now: int, me: String, any_ag
 		return {}
 	# the extension: believed with its own signature over the whole card (one check), else dropped
 	var ext := typeof(d.get("xs")) == TYPE_STRING and String(d.xs).length() <= 700 \
-		and (not d.has("pl") or _whole(d.get("pl"), 1, 1)) and (not d.has("rr") or typeof(d.get("rr")) == TYPE_STRING) \
+		and (not d.has("pl") or _whole(d.get("pl"), 1, 1)) and (not d.has("pf") or _whole(d.get("pf"), 1, int(d.total))) \
+		and (not d.has("rr") or typeof(d.get("rr")) == TYPE_STRING) \
 		and String(d.get("rr", "")).length() <= 400 and Cloud.verify_signed(String(d.pk), ext_text(d), String(d.xs))
 	if not ext and not Cloud.verify_signed(String(d.pk), card_text(d), String(d.sig)):
 		return {}
@@ -223,8 +228,11 @@ static func _entry(d: Dictionary, topic_id: String, now: int, me: String, any_ag
 	if who == "":
 		who = "PLAYER"
 	var room := RoomRules.clean_name(String(d.name))
+	# a playing room's signed "filled" is its "total" (FULL to a reader before the extension: never
+	# joined); the players it has are "pf"
+	var filled := int(d.pf) if ext and d.has("pl") and d.has("pf") else int(d.filled)
 	return {"id": id, "host": who, "name": room if room != "" else RoomRules.default_name(who),
-		"size": int(d.size), "filled": int(d.filled), "total": int(d.total), "rules": Game.clean_text(String(d.rules), FIELD_MAX),
+		"size": int(d.size), "filled": filled, "total": int(d.total), "rules": Game.clean_text(String(d.rules), FIELD_MAX),
 		"pw": bool(d.pw), "code": code, "ts": ts, "pk": String(d.pk), "sig": String(d.sig),
 		"sv": int(d.sv) if _whole(d.get("sv"), 1, 99) else 1,
 		"playing": ext and d.has("pl"), "full_rules": RoomRules.parse(d.get("rr")) if ext else {}}
@@ -547,7 +555,11 @@ func card_of(id: String, ticks := Time.get_ticks_msec()) -> Dictionary:
 
 ## What this phone's public room card says now ({} when it hosts no public room). While the room's
 ## match runs (its host away in it or on its results: Cloud.room_again) the card stays, PLAYING
-## ("pl"), until the room opens again after it (or will not: Cloud._room_away_end clears it).
+## ("pl"), until the room opens again after it (or will not: Cloud._room_away_end clears it). Its
+## signed "filled" is then its "total": a 1.10.x / 1.11.0 phone reads none of the extension, and a
+## room with a free place would be open to it (listed, QUICK JOIN) while the host answers its ask
+## with "rwait" (unknown to 1.11.0) or not at all (1.10.x: no "an"): 15 s of JOINING, then NO ROOM
+## FOUND. FULL is never joined there. The players the room has are "pf" (under "xs").
 static func my_fields(cloud: Cloud) -> Dictionary:
 	if cloud == null:
 		return {}
@@ -556,8 +568,9 @@ static func my_fields(cloud: Cloud) -> Dictionary:
 		var a_size := int(was_room.get("size", 1))
 		var a_rules := RoomRules.sanitize(was_room.get("rules", {}))
 		return {"host": String(Game.profile.name), "name": String(a_rules.name), "size": a_size,
-			"filled": clampi(int(was_room.get("filled", 1)), 1, 2 * a_size), "total": 2 * a_size, "rules": summary(a_rules, a_size > 1),
-			"pw": String(was_room.get("pin", "")) != "", "code": String(was_room.code), "rr": RoomRules.text(a_rules), "pl": true}
+			"filled": 2 * a_size, "pf": clampi(int(was_room.get("filled", 1)), 1, 2 * a_size), "total": 2 * a_size,
+			"rules": summary(a_rules, a_size > 1), "pw": String(was_room.get("pin", "")) != "", "code": String(was_room.code),
+			"rr": RoomRules.text(a_rules), "pl": true}
 	if cloud.room_code == "" or not cloud.room_public or not cloud.in_room() \
 			or String(cloud.group.get("leader", "")) != cloud.my_id or cloud.in_match_now():
 		return {}
