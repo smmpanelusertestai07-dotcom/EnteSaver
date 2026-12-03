@@ -432,6 +432,9 @@ func _teams(lobby: Lobby) -> void:
 
 ## A member: WAITING FOR <LEADER>, the leader's LEADER mark, the leader's mode, EXIT GROUP.
 func _member(lobby: Lobby) -> void:
+	var own_was := [Game.mode, Game.team_size, Game.duel]
+	Game.mode = "training"               # (this player's own pick before the group: given back on leaving it)
+	Game.set_team_type("duo")
 	_set_group(ids.ZORA, "lonewolf", 4)
 	await at.wait(0.6)
 	if Game.team_size != 4 or Game.mode != "lonewolf":
@@ -537,6 +540,12 @@ func _member(lobby: Lobby) -> void:
 	await at.wait(0.6)
 	if not cloud.group.is_empty() or not _models(lobby).is_empty() or not lobby.start_btn.is_visible_in_tree():
 		_fail("EXIT GROUP did not leave (models %d)" % _models(lobby).size())
+	if Game.mode != "training" or Game.team_type() != "duo" or _text(lobby.mode_card, "ModeName") != Game.mode_name("training"):
+		_fail("out of the group the card does not show the player's own pick again (%s %s)" % [Game.mode, Game.team_type()])
+	Game.mode = String(own_was[0])
+	Game.team_size = int(own_was[1])
+	Game.duel = bool(own_was[2])
+	lobby._refresh_mode()
 
 
 ## The DUEL in a group of two (the team type DUEL): the leader's START shows MATCHING... (and the podium's + plate,

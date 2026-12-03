@@ -554,6 +554,29 @@ func _duel() -> void:
 	_check(String(mem.opponent.get("id", "")) == lead.my_id and mem._incoming.is_empty() and not mem.is_host,
 		"the member takes the leader's DUEL at once (the usual 1 vs 1 session)")
 	_check(mem.in_group() and lead.in_group(), "both stay in the group")
+	# The leader's DUEL rides in its roster ("dl", only with LONE WOLF SOLO); the member's card reads
+	# it (Lobby.member_duel): the leader's SOLO in a group of two stays SOLO there. A roster without it
+	# (a leader up to 1.11.0) reads DUEL from LONE WOLF size 1 in a group of two, as before; a room has none.
+	lead.set_group_mode("lonewolf", 1, false)
+	var r0 := lead._roster_msg()
+	lead.set_group_mode("lonewolf", 1, true)
+	var r1 := lead._roster_msg()
+	lead.set_group_mode("lonewolf", 2, true)
+	var r2 := lead._roster_msg()
+	_check(int(r0.dl) == 0 and int(r1.dl) == 1 and int(r2.dl) == 0, "the leader's roster carries its DUEL, for LONE WOLF SOLO only")
+	mem._on_groster(r0)
+	var solo_flag: Variant = mem.group.get("duel")
+	mem._on_groster(r1)
+	var duel_flag: Variant = mem.group.get("duel")
+	var older := r1.duplicate()
+	older.erase("dl")
+	mem._on_groster(older)
+	_check(solo_flag == false and duel_flag == true and not mem.group.has("duel"),
+		"the member keeps the leader's DUEL flag from its roster (none from an older leader's)")
+	_check(not Lobby.member_duel({"mode": "lonewolf", "size": 1, "duel": false}, false, 2) and Lobby.member_duel({"mode": "lonewolf", "size": 1, "duel": true}, false, 2)
+		and Lobby.member_duel({"mode": "lonewolf", "size": 1}, false, 2) and not Lobby.member_duel({"mode": "lonewolf", "size": 1}, false, 3)
+		and not Lobby.member_duel({"mode": "lonewolf", "size": 1, "duel": true}, true, 2) and not Lobby.member_duel({"mode": "lonewolf", "size": 2}, false, 2),
+		"a member's card shows DUEL by the leader's flag; an older leader's by LONE WOLF size 1 in a group of two; never in a room")
 	lead.free()
 	mem.free()
 

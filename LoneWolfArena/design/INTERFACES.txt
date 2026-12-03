@@ -664,8 +664,11 @@ listed here. If a part needs something new from the core, add it in its own file
   `Game.practice` (the setting "practice") is the target dummy for the match TRAINING starts: the
   lobby clears it whenever it opens (`Lobby._ready`), so START never plays the dummy and a save of
   1.11 or older that kept the DUMMY choice opens as TRAINING GROUND with its saved bot level; an
-  online match ignores it. A member's mode card follows the leader's group ("mode", "size"; LONE
-  WOLF size 1 in a group of two reads as DUEL: `Lobby.on_group_changed`).
+  online match ignores it. A member's mode card follows the leader's group ("mode", "size" and the
+  leader's DUEL flag "dl": `Lobby.on_group_changed`, `Lobby.member_duel`; see DUEL below) and gives
+  the member's own mode and team type back when it leaves the group (`Lobby._own_pick`, kept across
+  the lobby built again after a match). SELECT MODE's TRAINING waits while a DUEL or another
+  challenge of this phone waits for its answer (WAIT FOR THE DUEL'S ANSWER FIRST).
   `Game.count_match(mode)` and `Game.record_match(result)` count the totals and
   `profile.modes[mode]` (matches, wins, kills); the target dummy counts nowhere.
 - Saves (profile.json, settings.json, hud_layout.json) go through `Game.write_json(path, data)`:
@@ -1141,8 +1144,11 @@ listed here. If a part needs something new from the core, add it in its own file
   the group START is dimmed with INVITE A FRIEND TO DUEL (a tap opens the social panel's friends,
   whose "+" makes the group of two); in a group of 3 or 4 with A DUEL IS FOR A GROUP OF TWO; SOLO
   in a group is dimmed with SOLO PLAYS WITHOUT A GROUP (QUICK MATCH is one player's search). The
-  group carries only "mode" and "size", so a member's phone shows LONE WOLF size 1 in a group of two
-  as DUEL (what a 1.11 leader's START plays there too). Tests: tests/group_lobby_unit.gd
+  leader's roster carries its DUEL ("dl": 1 or 0 out of a room, from `Cloud.set_group_mode(mode,
+  size, duel)`, 1 only with LONE WOLF SOLO; `group.duel` on both phones), so a member's card shows
+  exactly the leader's type (its SOLO in a group of two stays SOLO); a 1.11 leader's roster has no
+  "dl", and its member reads LONE WOLF size 1 in a group of two as DUEL (what that leader's START
+  plays there); a room has no DUEL. Tests: tests/group_lobby_unit.gd
   (_group_code, _duel), tests/group_lobby_check.gd (the member's search tab, plate and TEAMS never
   overlap).
 

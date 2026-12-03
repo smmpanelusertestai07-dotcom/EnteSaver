@@ -4852,10 +4852,11 @@ func kick_from_group(id: String) -> void:
 
 
 ## The leader's SELECT MODE pick, shown to the members (their SELECT MODE follows it).
-func set_group_mode(mode: String, size: int) -> void:
+func set_group_mode(mode: String, size: int, duel := false) -> void:
 	if group.is_empty() or String(group.leader) != my_id or size not in [1, 2, 4] or in_room():
 		return                           # (a room keeps the mode its host opened it with)
 	group.mode = mode.left(16)
+	group.duel = duel and mode == "lonewolf" and size == 1     # (DUEL is LONE WOLF SOLO's: the roster's "dl")
 	if int(group.size) != size:
 		group.size = size
 		NetGroup.arrange(group.members, size, bool(_grp.manual))
@@ -5751,6 +5752,7 @@ func _roster_msg() -> Dictionary:
 	if not in_room():
 		msg.code = group_code()          # (inside the group room's encryption: only members read it)
 		msg.cj = code_join
+		msg.dl = 1 if bool(group.get("duel", false)) else 0    # the leader's DUEL (1.12; older builds read DUEL from the size)
 	else:
 		msg.rr = RoomRules.text(room_rules)       # the room's rules for its players (older builds ignore it)
 		msg.ra = 1                                # this host opens the room again after its match (room_resume)
@@ -6036,7 +6038,7 @@ func _on_groster(d: Dictionary) -> void:
 	if g_status not in ["idle", "searching", "starting", "in_match"]:
 		g_status = "idle"
 	var mode := String(d.get("mode", "lonewolf")).left(16) if typeof(d.get("mode")) == TYPE_STRING else "lonewolf"
-	var before := JSON.stringify([group.members, group.status, group.mode, group.size, search_found, search_needed, group.get("code", ""), group.get("code_join", false)])
+	var before := JSON.stringify([group.members, group.status, group.mode, group.size, search_found, search_needed, group.get("code", ""), group.get("code_join", false), group.get("duel")])
 	if bool(_grp.joining) and code_state == "in":
 		code_state = ""                  # the join by code is done: in the group
 	_grp.joining = false
@@ -6064,10 +6066,15 @@ func _on_groster(d: Dictionary) -> void:
 	group.status = g_status
 	group.mode = mode
 	group.size = size
+	var dl: Variant = d.get("dl")
+	if (dl is float or dl is int) and not in_room():
+		group.duel = int(dl) == 1 and mode == "lonewolf" and size == 1
+	else:
+		group.erase("duel")              # (a leader up to 1.11.0 says nothing: its members read DUEL from the size, Lobby.member_duel)
 	search_needed = 2 * size if g_status == "searching" and size in [2, 4] else 0
 	var found: Variant = d.get("found")
 	search_found = clampi(int(found) if (found is float or found is int) else list.size(), list.size(), search_needed) if search_needed > 0 else 0
-	if JSON.stringify([group.members, group.status, group.mode, group.size, search_found, search_needed, group.get("code", ""), group.get("code_join", false)]) != before:
+	if JSON.stringify([group.members, group.status, group.mode, group.size, search_found, search_needed, group.get("code", ""), group.get("code_join", false), group.get("duel")]) != before:
 		group_changed.emit()
 
 

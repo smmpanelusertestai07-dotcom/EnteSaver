@@ -1293,6 +1293,9 @@ func start_practice() -> void:
 	if search_kind() != "":
 		dialogs.notice("TRAINING", "CANCEL THE SEARCH FIRST")
 		return
+	if duel_waiting() or Game.cloud_service().waiting_for_id() != "":
+		dialogs.notice("TRAINING", "WAIT FOR THE DUEL'S ANSWER FIRST")     # (a challenge out: its match may start any moment)
+		return
 	if LobbyTeam.is_member():
 		dialogs.notice("TRAINING", "EXIT GROUP to practise on the target dummy: your group's leader picks what it plays.")
 		return
@@ -1433,21 +1436,30 @@ func on_group_changed() -> void:
 	var g := LobbyTeam.group()
 	var gid := String(g.get("gid", ""))
 	if LobbyTeam.is_member():
+		if _own_pick.is_empty():
+			_own_pick = {"mode": Game.mode, "size": Game.team_size, "duel": Game.duel}   # (given back on leaving)
 		var m := String(g.get("mode", Game.mode))
 		var n := int(g.get("size", Game.team_size))
-		# The group carries the mode and the size; LONE WOLF with size 1 in a group of two is the
-		# DUEL (what the leader's START plays there, on this version and the ones before it).
-		var d := m == "lonewolf" and n == 1 and LobbyTeam.players() == 2
+		var d := member_duel(g, Game.cloud_service().in_room(), LobbyTeam.players())
 		if Game.MODE_NAMES.has(m) and n in Game.TEAM_SIZES and (m != Game.mode or n != Game.team_size or d != Game.duel):
 			Game.mode = m
 			Game.team_size = n
 			Game.duel = d
 			_refresh_mode()
-	elif gid != "" and gid != _group_gid:
+	elif not _own_pick.is_empty():
+		# Out of the group it followed: this player's own mode and team type again (a DUEL the leader
+		# picked does not stay on the card of a player who has no group).
+		Game.mode = String(_own_pick.mode)
+		Game.team_size = int(_own_pick.size)
+		Game.duel = bool(_own_pick.duel)
+		_own_pick = {}
+		Game.save_settings()
+		_refresh_mode()
+	if not LobbyTeam.is_member() and gid != "" and gid != _group_gid:
 		# (set first: set_group_mode emits group_changed at once, which comes back here; with the
 		# gid not yet remembered that recursed without end, the crash on the first INVITE)
 		_group_gid = gid
-		Game.cloud_service().set_group_mode(Game.mode, Game.team_size)
+		Game.cloud_service().set_group_mode(Game.mode, Game.team_size, Game.duel)
 	_group_gid = gid
 	var list := LobbyTeam.members()
 	_gate_member = LobbyTeam.is_member()
@@ -1455,6 +1467,23 @@ func on_group_changed() -> void:
 	team.on_group_changed()
 	show_group_members(list)
 	update_start_gate()
+
+
+## A member's own mode and team type from before it followed its group's leader ({} when it
+## follows nobody): given back when it leaves the group (on_group_changed). Kept across the lobby
+## built again after a match (static).
+static var _own_pick := {}
+
+
+## Whether a member's card shows DUEL: the leader's flag in the group's roster ("dl": 1.12, Cloud.
+## set_group_mode); a leader up to 1.11.0 sends none, and LONE WOLF with size 1 in a group of two is
+## its DUEL (what its START plays there). A room has no DUEL (its page says the room's mode).
+static func member_duel(g: Dictionary, in_room: bool, players: int) -> bool:
+	if in_room:
+		return false
+	if g.has("duel"):
+		return bool(g.duel)
+	return String(g.get("mode", "")) == "lonewolf" and int(g.get("size", 0)) == 1 and players == 2
 
 
 ## START or, for a member, who starts in its place; while a search runs (search_kind) the greyed

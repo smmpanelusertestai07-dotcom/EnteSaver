@@ -487,7 +487,7 @@ func _duel_tick(card: Control) -> Button:
 		Game.save_settings()
 		lobby._refresh_mode()
 		if LobbyTeam.in_group():
-			Game.cloud_service().set_group_mode(Game.mode, Game.team_size)
+			Game.cloud_service().set_group_mode(Game.mode, Game.team_size, Game.duel)
 		b.queue_redraw()
 		for c: Node in card.get_parent().get_children():     # (the frame leaves the other card)
 			(c as CanvasItem).queue_redraw())
@@ -517,7 +517,7 @@ func _pick(m: String) -> void:
 	close_modal()
 	lobby._refresh_mode()
 	if LobbyTeam.in_group():
-		Game.cloud_service().set_group_mode(Game.mode, Game.team_size)   # the members' cards follow
+		Game.cloud_service().set_group_mode(Game.mode, Game.team_size, Game.duel)   # the members' cards follow
 
 
 # ---------------------------------------------------------------- the TEAM box (the mode card's)

@@ -269,7 +269,9 @@ message (NetChat: RSA to that friend's key), nothing new on the wire.
   as for an invite (the leader keeps a place in _grp.invited). The switch JOIN BY CODE starts OFF
   every run (nobody listens then); the leader's (or solo's) ON, or COPY of the code, turns it on.
   The roster carries the code and the switch ("cj"): a member sees the code and COPY only while
-  the switch is on (Cloud.code_open), else THE LEADER SHARES THE GROUP CODE. A joiner the leader
+  the switch is on (Cloud.code_open), else THE LEADER SHARES THE GROUP CODE. It carries the leader's
+  DUEL too ("dl" 1 / 0, 1.12; LONE WOLF SOLO only): the member's card shows the leader's own type
+  (a 1.11 leader sends none: LONE WOLF size 1 in a group of two reads as DUEL there). A joiner the leader
   never lets in within JOIN_TIMEOUT_MS of the join's start (it entered a match, the group filled;
   its rosters without the joiner do not extend the wait; the same for an invite or a room) or whose "gin" cannot
   be taken reads COULD NOT JOIN: TRY AGAIN (code_state "failed") and may JOIN again.
