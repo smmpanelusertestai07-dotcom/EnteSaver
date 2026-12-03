@@ -10,6 +10,11 @@ mkdir -p "$OUT"
 # Godot's user data (logs, anything a run writes to user://) goes to a scratch folder: the
 # checks never touch the player's own data and parallel runs share nothing (Linux).
 export XDG_DATA_HOME="$(mktemp -d)"
+# No capture talks to the public relays (as tools/qa/run_checks.sh): the lobby goes online by
+# itself, before a tour can point it anywhere, so a walkthrough would otherwise join the real
+# public topics. The default is a closed local port (its connection fails at once, the game plays
+# offline); a caller that runs a tour against tests/mqtt_mock.gd sets LW_MQTT_URL to it first.
+export LW_MQTT_URL="${LW_MQTT_URL:-ws://127.0.0.1:9}"
 W="${RES%x*}"; H="${RES#*x}"
 xvfb-run -a -s "-screen 0 $((W + 40))x$((H + 40))x24" \
   godot --path "$HERE" --rendering-driver opengl3 --resolution "$RES" -- --autotest="$MODE" --shots="$OUT" \
