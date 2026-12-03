@@ -111,7 +111,10 @@ var _invite_ms := 0               # when this phone sends the fresh challenge (0
 var _await_ms := 0                # until when this phone waits for the other's (0: not waiting)
 const REMATCH_GREY_MS := 5000     # an opponent who left: REMATCH greys out this long after the results open
 var _grey_at_ms := 0
-var _paid_line: Label              # the PAID CUSTOM outcome line (PaidLine)
+var _paid_line: Label
+var _paid_fx: Control              # the outcome line's trophy (it draws the win's coin burst too)
+var _paid_age := 0.0
+var _paid_won_at := -100.0              # the PAID CUSTOM outcome line (PaidLine)
 
 
 func setup(result: Dictionary) -> void:
@@ -1007,7 +1010,15 @@ func _build_paid() -> void:
 	h.add_theme_constant_override("separation", 12)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate.add_child(h)
-	h.add_child(LobbyCoins.coin_icon(30.0))
+	var trophy := Control.new()
+	trophy.name = "PaidTrophy"
+	trophy.custom_minimum_size = Vector2(34, 34)
+	trophy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	trophy.draw.connect(func() -> void:
+		PrizeBanner.draw_trophy(trophy, trophy.size * 0.5, 30.0, fmod(_paid_age, PrizeBanner.GLINT_S))
+		PrizeBanner.draw_burst(trophy, trophy.size * 0.5, _paid_age - _paid_won_at))
+	h.add_child(trophy)
+	_paid_fx = trophy
 	var cap := UI.label("PAID CHALLENGE  ·  ENTRY %d" % int(Server.paid.get("fee", 0)), 16, UI.TEXT_DIM, "bold")
 	cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cap.size_flags_vertical = Control.SIZE_FILL
@@ -1039,10 +1050,13 @@ static func paid_team(team_match: Dictionary, kept: int) -> int:
 func _on_paid_line(text: String) -> void:
 	if _paid_line == null or not is_instance_valid(_paid_line):
 		return
+	var was := _paid_line.text
 	_paid_line.text = text
 	var col := UI.TEXT
 	if text.ends_with("COINS WON"):
 		col = UI.ACCENT
+		if not was.ends_with("COINS WON"):
+			_paid_won_at = _paid_age      # the coin burst (once)
 	elif text == "ENTRY LOST":
 		col = UI.TEXT_DIM
 	_paid_line.add_theme_color_override("font_color", col)
@@ -1661,6 +1675,9 @@ func _step_intro() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if is_instance_valid(_paid_fx):
+		_paid_age += delta
+		_paid_fx.queue_redraw()
 	_step_intro()
 	_step_xp()
 	_step_rematch()

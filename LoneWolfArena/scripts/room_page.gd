@@ -830,10 +830,11 @@ static func _paid_parts(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 		chip.draw_colored_polygon(pts, Color(0.06, 0.045, 0.02, 0.9))
 		pts.append(pts[0])
 		chip.draw_polyline(pts, Color(UI.ACCENT, 0.85), 1.5)
-		LobbyCoins.draw_coin(chip, Vector2(30, sz.y * 0.5), 15.0)
+		PrizeBanner.draw_trophy(chip, Vector2(28, sz.y * 0.5 + 1.0), 36.0)
 		var fee := int(now.fee)
-		HudDraw.text(chip, "ENTRY %d" % fee, Vector2(56, 20), 20, UI.ACCENT, 0, 0, "heavy")
-		HudDraw.text(chip, "POOL %d" % ServerApi.pool(fee, int(now.size)), Vector2(56, 43), 16, UI.TEXT, 0, 0, "bold")
+		HudDraw.text(chip, "POOL %d" % ServerApi.pool(fee, int(now.size)), Vector2(54, 20), 20, UI.ACCENT, 0, 0, "heavy")
+		LobbyCoins.draw_coin(chip, Vector2(61, 43), 7.0)
+		HudDraw.text(chip, "ENTRY %d" % fee, Vector2(73, 43), 16, UI.TEXT, 0, 0, "bold")
 		if bool(now.paid):
 			HudDraw.text(chip, "PAID", Vector2(sz.x - 14, sz.y * 0.5), 15, Color(0.6, 0.9, 0.55), 2, 0, "heavy")
 		else:
