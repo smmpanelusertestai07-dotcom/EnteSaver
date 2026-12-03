@@ -2532,8 +2532,7 @@ func open_room(pin: String, rules: Dictionary, code := "", size := 1, public := 
 func _open_room(pin: String, rules: Dictionary, code: String, size: int, public: bool) -> String:
 	close_room()
 	room_public = public
-	var r := _crypto.generate_random_bytes(4)
-	room_code = code if code.length() == 6 and code.is_valid_int() else "%06d" % (r.decode_u32(0) % 1000000)
+	room_code = code if code.length() == 6 and code.is_valid_int() else new_room_code()
 	room_pin = pin
 	room_rules = rules_from(rules if not rules.is_empty() or size <= 1 else RoomRules.classic(size))   # ({}: today's)
 	room_guest = {}
@@ -2550,6 +2549,18 @@ func _open_room(pin: String, rules: Dictionary, code: String, size: int, public:
 	room_changed.emit()
 	group_changed.emit()
 	return room_code
+
+
+## A new room's ID: six random digits that no room on the list says now (NetRooms: two rooms with
+## one ID make a typed ID ambiguous, RoomList asks to tap the one meant), at most 8 draws. draws: the
+## IDs to try first (unit checks).
+func new_room_code(draws := []) -> String:
+	var code := ""
+	for i in 8:
+		code = String(draws[i]) if i < draws.size() else "%06d" % (_crypto.generate_random_bytes(4).decode_u32(0) % 1000000)
+		if NetRooms.hub().with_code(code) == 0:
+			break
+	return code
 
 
 func close_room() -> void:

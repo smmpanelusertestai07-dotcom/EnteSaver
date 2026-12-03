@@ -835,6 +835,16 @@ func _room_replay_window() -> void:
 	_check(guest.in_room() and int(guest._grp.get("ctl_n", -1)) == -1, "an older host's signed YES without a counter still lets the player in")
 	_check(Cloud.answer_counter(12) == 12 and Cloud.answer_counter(12.0) == 12 and [null, "12", -1, 2.5, 1.0e17, true].all(
 		func(v: Variant) -> bool: return Cloud.answer_counter(v) == -1), "the counter off the wire: a whole number >= 0, else none")
+	# S-12 (d): a new room never takes an ID a listed room says (anyone can publish a card with any ID)
+	var hub := NetRooms.hub()
+	var kept := hub.cards.duplicate(true)
+	hub.cards.clear()
+	hub.cards["cd".repeat(16)] = {"id": "cd".repeat(16), "code": "111111", "size": 1, "filled": 1, "total": 2, "seen": Time.get_ticks_msec(), "ts": 1}
+	var fresh := host.new_room_code(["111111", "222222"])
+	var any := host.new_room_code()
+	_check(fresh == "222222" and any.length() == 6 and any.is_valid_int() and any != "111111",
+		"a new room's ID is not one a listed room already says (%s, %s)" % [fresh, any])
+	hub.cards = kept
 	for c: Cloud in [host, guest]:
 		c.free()
 
