@@ -30,7 +30,7 @@ const GLYPH_SCALE := {
 	"medkit": 0.52, "wall": 0.54, "grenade": 0.62, "settings": 0.56, "freelook": 0.56, "reload": 0.4, "swap": 0.5,
 	"repick": 0.78,
 }
-const EXTRA_ICONS := ["v_fist", "v_mag", "v_headshot", "v_helmet", "v_vest", "v_zone", "badge_elim", "v_tick",
+const EXTRA_ICONS := ["v_fist", "v_mag", "v_headshot", "v_helmet", "v_vest", "v_zone", "badge_elim", "v_tick", "v_scope_on",
 	"weapon_ar", "weapon_smg", "weapon_sg", "weapon_sg_lever", "weapon_pistol", "weapon_sidearm", "weapon_sniper", "v_skull", "v_splat"]
 const SHORT_LABELS := {"settings": "MENU", "fire_l": "L FIRE"}
 const LEFT_FIRE_OFF := 2           # setting left_fire: 0 always, 1 while aiming, 2 off
@@ -1217,7 +1217,9 @@ func _draw_button(id: String, vs: Vector2) -> void:
 		HudDraw.fire_frame(self, c, rs, o)
 		return
 	if id == "scope" and act:
-		# Scoped: the reference's soft glow behind the lit reticle.
+		# Scoped: the reference's soft glow behind the lit reticle, its corner brackets turned into
+		# four small triangles pointing outward (v_scope_on).
+		glyph = HudDraw.tex("v_scope_on", "v_scope")
 		HudDraw.disk(self, c + goff, r * 0.5, Color(HudDraw.ON_INK, 0.1 * o))
 		HudDraw.disk(self, c + goff, r * 0.34, Color(HudDraw.ON_INK, 0.1 * o))
 	HudDraw.button(self, c, r, glyph, o, pressed, act, en, gscale, goff, HudDraw.BTN_BG)

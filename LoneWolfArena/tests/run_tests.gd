@@ -756,6 +756,8 @@ func _test_hud_close_up() -> void:
 		var k := HudDraw.DISC_INNER * HudDraw.DISC_INNER
 		tone_ok = tone_ok and inner > t.x + 0.05 and absf(k * inner + (1.0 - k) * t.x - alpha) < 0.002 and t.y >= 0.0
 	_check(tone_ok, "the buttons' two-tone disc: the inner %.2f of the radius darker than the band, as dark as the fill on average" % HudDraw.DISC_INNER)
+	_check(ResourceLoader.exists(HudDraw.ICON_DIR + "v_scope_on.png") and HudDraw.tex("v_scope_on") != null and "v_scope_on" in HUD.EXTRA_ICONS,
+		"SCOPE has its own glyph while aiming (the corner brackets turned into triangles)")
 	var hud := HUD.new()
 	add_child(hud)
 	hud.layout = def
