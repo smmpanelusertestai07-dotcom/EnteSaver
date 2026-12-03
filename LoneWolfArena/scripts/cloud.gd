@@ -5979,6 +5979,9 @@ const MK_EVERY_MS := 2000        # this phone's "mk" again this often in the fir
 const MK_FOR_MS := 30000
 const MK_TAG := 8                # bytes of a member's tag
 const MK_MAX_W := 8              # wraps in one "mk" (a SQUAD match's other members: 7)
+## A "bye" under a member's id without its tag waits this long for the member's own "mk" (S-07):
+## another member speaking in its name before its keys came is then shown up (_bye_unproven).
+const BYE_WAIT_MS := 3000
 
 
 ## This match's pair keys: "pk" the members' proven keys, "kin" the keys of their tags to this
@@ -6207,7 +6210,10 @@ func _on_multi(d: Dictionary) -> void:
 				if typeof(v) not in [TYPE_FLOAT, TYPE_INT, TYPE_STRING, TYPE_BOOL]:
 					return
 			if String(ev) == "bye":
-				_multi_member_left(f)
+				if (_mk().kin as Dictionary).has(f):
+					_multi_member_left(f)            # (its tag was checked above)
+				else:
+					_bye_unproven(f, Time.get_ticks_msec())
 			elif not _arena_listens():
 				if queue.size() < MAX_QUEUED:
 					queue.append([String(ev), data, f])
@@ -6274,10 +6280,35 @@ func _multi_member_left(f: String) -> void:
 		end_session("left")
 
 
+## A "bye" under `f`'s id without f's tag (S-07): from a member of a build up to 1.11.0 (no "mk",
+## no tags), or from another member speaking in f's name before f's "mk" reached this phone (the
+## first second of a match: it could end the match for all in the host's name, or drop any
+## member). It counts only once BYE_WAIT_MS passed without f showing that it signs (a signed "mk",
+## even one with no key for this phone yet): a member that signs is heard leaving by its tag, or
+## by its silence. (_check_members gives the answer.)
+func _bye_unproven(f: String, now: int) -> void:
+	if (_mk().pk as Dictionary).has(f):
+		return                           # f signs: not f's own "bye"
+	if not _multi.has("bye_wait"):
+		_multi.bye_wait = {}
+	if not (_multi.bye_wait as Dictionary).has(f):
+		_multi.bye_wait[f] = now
+
+
 ## Every frame in an all-human match: a member silent AWAY_AFTER_MS is AWAY, silent as long as a
 ## 1 vs 1 opponent may be it has left. An AWAY member stays so while it only says it is loading
-## (LOAD_KINDS: its "live" time is what counts then, as the 1 vs 1's _last_live).
+## (LOAD_KINDS: its "live" time is what counts then, as the 1 vs 1's _last_live). An unproven
+## "bye" (_bye_unproven) counts once its wait is over and its sender never signed.
 func _check_members(now: int) -> void:
+	var waits: Dictionary = _multi.get("bye_wait", {})
+	for id: String in waits.keys():
+		if (_mk().pk as Dictionary).has(id):
+			waits.erase(id)
+		elif now - int(waits[id]) >= BYE_WAIT_MS:
+			waits.erase(id)
+			_multi_member_left(id)
+			if not session_multi:
+				return                   # (the host's: the session is over)
 	for id: String in (_multi.ids as Dictionary).keys():
 		if id == my_id or (_multi.left as Dictionary).has(id):
 			continue

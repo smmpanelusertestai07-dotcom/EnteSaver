@@ -1517,7 +1517,11 @@ Who sent it in an all-human DUO / SQUAD match (ROOT/r/<room>, scripts/cloud.gd "
   restart, its counter goes on from the file) sends a newer "mk"; an "mk" without a wrap for this phone drops
   the old key (its packets count unproven until it gives one), and the others send theirs again
   (_mk().dirty). A member of a build up to 1.11.0 sends no "mk": its packets count as before, unproven; it
-  ignores "mk" and "a". The direct UDP pairs (NetDirect, keys from the room's MAC key and the two ids, which every
+  ignores "mk" and "a". A "bye" event without its sender's tag (Cloud._bye_unproven: a build up to 1.11.0, or
+  another member speaking in its name before the sender's "mk" came, e.g. the host's "bye" in the match's first
+  second) waits BYE_WAIT_MS 3 s in _multi.bye_wait: it is dropped as soon as the sender shows that it signs (a
+  valid "mk", with or without a wrap for this phone: such a member is heard leaving by its tag or its silence),
+  and counts (_multi_member_left) when the wait ends without one (Cloud._check_members). The direct UDP pairs (NetDirect, keys from the room's MAC key and the two ids, which every
   member can make) carry the same proof: "pt" in the sealed JSON, 12 bytes (base64) of HMAC-SHA256 under the
   sender's pair key over NetDirect.pair_tag's text ("dp|" pair label, the sender's direction, the packet's number,
   the JSON without "pt" once parsed); Cloud._pair_tags gives each pair tag_out (kout) and tag_in (kin) every frame,

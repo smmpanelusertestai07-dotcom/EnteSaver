@@ -13,7 +13,7 @@ extends RefCounted
 ## warning), floods (the answer this phone waits for, the table of budgets, the inbox's budgets per
 ## class and per friend) and a team match's
 ## senders (pair keys and tags: no member speaks in another's name, in the room or over a direct
-## pair) and a challenge's keys
+## pair, nor ends the match in another's name in its first second) and a challenge's keys
 ## (opened only once its sender is proven, answered alike whether they open or not).
 
 var t: Node
@@ -69,6 +69,7 @@ static func run(runner: Node) -> void:
 	me._floods()
 	me._inbox_classes()
 	me._team_senders()
+	me._team_first_bye()
 	me._team_direct()
 	me._blind_answers()
 	Game.profile = saved_profile
@@ -1092,6 +1093,56 @@ func _team_senders() -> void:
 	b._on_room(old._seal({"k": "ev", "e": "old", "d": []}, old.my_id, 5, aes, mac))
 	_check(got_b.has(["old", old.my_id]), "a member of an older build (no \"mk\", no tags) is still heard")
 	for p: RecordingCloud in [host, host2, a, m, old, b]:
+		p.in_session = false
+		p.session_multi = false
+		p.free()
+
+
+## S-07, a team match's first second: a member's packets count unproven until its "mk" came, so
+## another member could end the match for all with the host's "bye" (or drop any member with its
+## "bye") as soon as the match room opened. An unproven "bye" waits for its sender's "mk" now
+## (Cloud.BYE_WAIT_MS, 3 s); a member of an older build (never an "mk") is still heard leaving.
+func _team_first_bye() -> void:
+	var c := Crypto.new()
+	var aes := c.generate_random_bytes(32)
+	var mac := c.generate_random_bytes(32)
+	var room := c.generate_random_bytes(16).hex_encode()
+	var ids := {}
+	for i in 3:
+		ids[_phone_id(i)] = i
+	var host_id := _phone_id(0)
+	var host := _member(0, ids, host_id, room, aes, mac, [])
+	var a := _member(1, ids, host_id, room, aes, mac, [])
+	var m := _member(2, ids, host_id, room, aes, mac, [])      # (the one that cheats)
+	var all := [host, a, m]
+	for p: RecordingCloud in all:
+		p._resume_off = true
+	var now := Time.get_ticks_msec()
+	a._on_room(m._seal({"k": "ev", "e": "bye", "d": []}, host.my_id, 1, aes, mac))
+	host._on_room(m._seal({"k": "ev", "e": "bye", "d": []}, a.my_id, 1, aes, mac))
+	_check(a.in_session and a.session_multi and not (a._multi.left as Dictionary).has(host.my_id),
+		"a made-up \"bye\" in the host's name before the host's keys came does not end the match")
+	for i in 3:
+		_match_round(all, now + 600 * i)
+	for p: RecordingCloud in all:
+		p._check_members(now + 3600)
+	_check(a.in_session and a.session_multi and not (a._multi.left as Dictionary).has(host.my_id)
+			and not (host._multi.left as Dictionary).has(a.my_id) and host.in_session,
+		"once the keys came, the made-up \"bye\" in the host's (or a member's) name counts for nothing")
+	# A member of an older build sends no "mk": its own "bye" counts, after the wait.
+	var old := _member(3, {}, host_id, room, aes, mac, [])
+	var ids4 := ids.duplicate()
+	ids4[old.my_id] = 3
+	var b := _member(1, ids4, host_id, room, aes, mac, [])
+	b._resume_off = true
+	var t0 := Time.get_ticks_msec()
+	b._on_room(old._seal({"k": "ev", "e": "bye", "d": []}, old.my_id, 5, aes, mac))
+	b._check_members(t0 + 1000)
+	var waited := not (b._multi.left as Dictionary).has(old.my_id)
+	b._check_members(t0 + 3000 + 100)
+	_check(waited and (b._multi.left as Dictionary).has(old.my_id) and b.in_session,
+		"a member of an older build (no \"mk\") is still heard leaving, once the wait is over")
+	for p: RecordingCloud in [host, a, m, old, b]:
 		p.in_session = false
 		p.session_multi = false
 		p.free()
