@@ -1,6 +1,7 @@
 // Wolf Arena server (LoneWolfArena/design/SERVER.txt): one Cloudflare Worker + one D1 database.
 // fetch: the JSON API under /v1; scheduled: the sweep (wrangler.toml [triggers]).
-import { buy, hello, lobby, me, recover, status } from './accounts.js';
+import { hello, lobby, me, recover, status } from './accounts.js';
+import { WEBHOOK_PATHS, buy, buyState, done, webhook } from './pay.js';
 import { beat, cancel, create, getOne, invite, join, leave, openList, result, start } from './challenges.js';
 import { HttpError, fail, readBody } from './http.js';
 import { sweep } from './settle.js';
@@ -15,6 +16,7 @@ const ROUTES = new Map([
   ['/v1/t/create', ['POST', create]],
   ['/v1/recover', ['POST', recover]],
   ['/v1/buy', ['POST', buy]],
+  ['/v1/pay/done', ['GET', done]],
 ]);
 
 const ACTIONS = { join, leave, cancel, invite, start, beat, result };
@@ -24,6 +26,8 @@ function routeOf(path) {
   const r = ROUTES.get(path);
   if (r) return r;
   const m = TID_PATH.exec(path);
+  const b = /^\/v1\/buy\/(WA[0-9A-F]{24})$/.exec(path);
+  if (b) return ['GET', (cx) => buyState(cx, b[1])];
   if (!m) return null;
   const [, tid, action] = m;
   return action ? ['POST', (cx) => ACTIONS[action](cx, tid)] : ['GET', (cx) => getOne(cx, tid)];
@@ -55,6 +59,7 @@ export default {
   async fetch(req, env) {
     const now = Date.now();
     try {
+      if (WEBHOOK_PATHS.has(new URL(req.url).pathname)) return await webhook(req, env, now);
       return await handle(req, env, now);
     } catch (e) {
       if (e instanceof HttpError) return fail(e.status, e.code, e.extra, now);

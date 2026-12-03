@@ -179,10 +179,3 @@ export async function recover(cx) {
   }
   return ok({ coins: r[5].results[0].coins }, now);
 }
-
-// POST /v1/buy {pack}: payments are not connected (and nothing may be bought: SERVER.txt).
-export async function buy(cx) {
-  parseJson(cx.raw);
-  await authenticate(cx);
-  throw new HttpError(501, 'soon');
-}

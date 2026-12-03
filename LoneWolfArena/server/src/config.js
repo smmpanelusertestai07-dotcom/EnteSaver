@@ -50,3 +50,16 @@ export function testMode(env) {
 if (ALLOW_PAID_STAKES || HOUSE_CUT !== 0) {
   throw new Error('config: paid stakes and a house cut are not implemented (SERVER.txt LEGAL GUARD)');
 }
+
+// BUY COINS (src/pay.js, TranzUPI UPI QR). Bought coins go to paid_coins: never an entry fee
+// (ALLOW_PAID_STAKES) and never cashed out. "c10" is the Rs 1 test pack.
+export const PACKS = Object.freeze([
+  Object.freeze({ id: 'c10', coins: 10, inr: '1.00' }),
+  Object.freeze({ id: 'c100', coins: 100, inr: '10.00' }),
+  Object.freeze({ id: 'c500', coins: 500, inr: '50.00' }),
+  Object.freeze({ id: 'c1000', coins: 1000, inr: '100.00' }),
+]);
+export const ORDERS_PER_DAY = 10; // per account
+export const ORDER_TTL_S = 180; // the QR's life when the payment page does not say
+export const PAY_BASE = 'https://tranzupi.com';
+export const SELF_URL = 'https://wa-api.wolfarena.workers.dev';

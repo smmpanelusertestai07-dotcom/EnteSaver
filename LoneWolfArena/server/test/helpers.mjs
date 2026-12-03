@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
 import worker from '../src/index.js';
 
-const MIGRATIONS = ['0001_init.sql'].map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
+const MIGRATIONS = ['0001_init.sql', '0002_buy.sql'].map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
 
 // ---- D1 stand-in --------------------------------------------------------------------------------
 // prepare(sql).bind(...).first(col?) / all() / run() / raw(), batch([...]) as ONE transaction that
