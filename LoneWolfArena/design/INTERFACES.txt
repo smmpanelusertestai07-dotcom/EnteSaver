@@ -1422,7 +1422,7 @@ Lobby announce ("hi" on ROOT/lobby): {"t", "id", "name", "bundle", "pk", "im"?, 
   Cloud.peers[id] = {"name", "bundle", "pk", "seen", "im", "ts"}. Places: Cloud._peer_rank(id) 2 = friend, group
   member, a player asked to be friends, a recent opponent (always listed, on top of MAX_PEERS); 1 = a signed card
   held, or heard searching the same QUICK MATCH (takes the place of the rank 0 heard longest ago when the 40
-  are taken); 0 = nobody yet (not listed when the 40 are taken). An announce without "sig" (builds up to 1.10.2)
+  are taken); 0 = nobody yet (not listed when the 40 are taken). An announce without "sig" (builds up to 1.11.0)
   is not listed: this phone does not show such a player ONLINE and cannot invite them; they see and can invite
   this phone as before (their challenges and group invites prove their sender by themselves).
 DUO / SQUAD search ("gseek2", Cloud.GSEEK_KIND, on ROOT/mm/g<size>): signed, a fresh word against recorded ones, a silent host
@@ -1450,13 +1450,13 @@ QUICK MATCH and the two-phone team search ("seek2", Cloud.SEEK_KIND, on ROOT/mm/
   connection is not a silent seeker); Cloud.invite_unanswered
   tells a timeout from a decline, and NetMatch.skip_ms(id, unanswered) skips a seeker SNUB_MS (15 s) after a no,
   SILENT_MS (60 s) the first time it did not answer, SILENT_AGAIN_MS (5 min) each further time (NetTeamMatch:
-  SILENT_MS). Builds up to 1.10.2 say "seek" / "gseek", unsigned: this build does not hear those, and its
+  SILENT_MS). Builds up to 1.11.0 say "seek" / "gseek", unsigned: this build does not hear those, and its
   own kinds ("seek2" / "gseek2") are not heard by them (they would count this build's players as found and
   challenge them, and never get a match): the two kinds search side by side, each keeps searching.
 Friend requests and answers ("frq" / "fra"): one signed message, Cloud.waiting_msg(kind, to) = {"t", "from", "to",
   "name", "pk", "ts", "sig" over waiting_text}. Cloud._publish_waiting keeps it on the relay (retained, ROOT/fr or
   ROOT/fa) and sends the same to the inbox of a listed player; Cloud._on_waiting checks both the same way. An
-  unsigned inbox "frq" / "fra" (builds up to 1.10.2 send one beside their signed retained copy) is ignored: the
+  unsigned inbox "frq" / "fra" (builds up to 1.11.0 send one beside their signed retained copy) is ignored: the
   signed copy on the relay is what this phone takes from them, at once when it is online.
 Pings in a DUO / SQUAD match ("pi" / "po" in the match room): the host answers each member out of that
   member's own budget (Cloud._bucket("pi" + sender, 1 a second, 2 at once)): one member's pings never use up the

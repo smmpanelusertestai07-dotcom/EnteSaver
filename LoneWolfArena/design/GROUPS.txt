@@ -51,7 +51,7 @@ leader signs: "ginv" {"v": 2, ..., sig over "ginv2|from|to|sec"} (the "v" is par
 "gin" {..., "pk", "rt2" = code tag over "gin2" + sec + leader id + pk}. With that key, whatever arrives
 under the leader's id counts only with a valid "sg", checked BEFORE the counter moves (a made-up packet
 with a huge counter cannot silence the leader); the counter makes a recorded message useless. A leader
-of a build up to 1.10.2 says none of this: its members (any build) take its messages as before. Every
+of a build up to 1.11.0 says none of this: its members (any build) take its messages as before. Every
 MEMBER signs its own messages too ("gjoin", "gbeat", "gleave", "gchat", "gslot": "sg" over the same
 group_msg_text with its own key, Cloud._group_packet), so no member speaks as another (an EXIT GROUP in its
 name, a huge counter that silences it, its chat). A receiver holds a member's key once that member's signed
@@ -103,7 +103,7 @@ search's word of now or the one before, so a recorded "gseek" is neither counted
 offered a match, nor waited for. A full table (MM_UNITS_MAX) gives a place to a unit that hears this one
 before one that does not. A lower unit that hears this one and could make the match from what this one
 hears, but sends no "gmatch" within MM_DECIDE_MS (6 s), is skipped MM_SNUB_MS (20 s, doubled each further
-time, Cloud._mm_snub) and the next lowest decides. Builds up to 1.10.2 say "gseek", unsigned: this build
+time, Cloud._mm_snub) and the next lowest decides. Builds up to 1.11.0 say "gseek", unsigned: this build
 does not hear that kind, and they do not hear "gseek2" (they would count its units as found and never be
 matched with them): the two kinds search side by side on the same topic (nobody waits for the other).
 The searching leader with the lowest id among those it sees becomes the MATCH HOST: it picks

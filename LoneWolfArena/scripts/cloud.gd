@@ -362,7 +362,7 @@ const QUICK_SEEN_MAX := 64     # seekers remembered by a search (a flood of made
 ## A QUICK MATCH challenge is answered by the other phone itself (it is searching too): one not
 ## answered this long has failed (a friend's challenge waits INVITE_TIMEOUT_MS for a person).
 const QUICK_TIMEOUT_MS := 5000
-## The signed search messages' kinds ("t"). Builds up to 1.10.2 say "seek" / "gseek" unsigned and
+## The signed search messages' kinds ("t"). Builds up to 1.11.0 say "seek" / "gseek" unsigned and
 ## would take this build's ones for their own kind (count their players as found, challenge them,
 ## and never get a match with them): under another name they do not hear them at all, as this
 ## build does not hear theirs. The two kinds search side by side.
@@ -1132,7 +1132,7 @@ func _on_publish(topic: String, payload: PackedByteArray, kept := false) -> void
 ## never the session's room or code. Without "im" a player reads as in the lobby. It is SIGNED
 ## ("sig" over hello_text, with its time "ts" in unix ms, each one later than the last): nobody
 ## announces under an id whose key they do not hold, and a recorded announce is of no use after
-## HELLO_WINDOW_MS. Builds up to 1.10.2 read the fields they know and ignore the two new ones.
+## HELLO_WINDOW_MS. Builds up to 1.11.0 read the fields they know and ignore the two new ones.
 func hello_msg() -> Dictionary:
 	var d := {"t": "hi", "id": my_id, "name": String(Game.profile.name), "bundle": String(Game.profile.bundle), "pk": _pk_pem}
 	if in_match_now():
@@ -1167,7 +1167,7 @@ func peer_in_match(id: String) -> bool:
 ## A lobby announce off the relay (anyone can publish one): the cheap tests here (the fields, the
 ## time window, the id is the key's hash, newer than the last one of a listed player), then it
 ## waits for its signature check (_tick_hellos). An announce without a signature (a build up to
-## 1.10.2, or a made-up one) is not listed.
+## 1.11.0, or a made-up one) is not listed.
 func _on_lobby(d: Dictionary) -> void:
 	if String(d.get("t", "")) != "hi":
 		return
@@ -1370,7 +1370,7 @@ func _on_inbox(d: Dictionary) -> void:
 				_outgoing["took"] = true                # (it answered: the short wait of a quick challenge is over)
 		"frq", "fra":
 			# A friend request or its answer, straight: the same signed message that waits on the
-			# relay (waiting_msg), checked the same way. An unsigned one (builds up to 1.10.2 send
+			# relay (waiting_msg), checked the same way. An unsigned one (builds up to 1.11.0 send
 			# one beside the signed copy on the relay, which this phone takes) is nobody's: anyone
 			# could have turned a request into a friendship, or filled the list under any name.
 			_on_waiting(String(d.t) == "frq", from, d)
@@ -1575,7 +1575,7 @@ func _on_seek(payload: PackedByteArray) -> void:
 		return
 	for k in ["id", "pk", "sig", "c"]:
 		if typeof(d.get(k)) != TYPE_STRING:
-			return                       # (a build up to 1.10.2 signs none: not matched with this one)
+			return                       # (a build up to 1.11.0 signs none: not matched with this one)
 	if not (d.get("ts") is float or d.get("ts") is int) or not d.get("saw") is Array:
 		return
 	var id := String(d.id)
@@ -2278,7 +2278,7 @@ const PK_PATTERN := "^-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCA
 	+ "(?:[A-Za-z0-9+/]{64}\\n){5}[A-Za-z0-9+/][Qw]IDAQAB\\n-----END PUBLIC KEY-----\\n\\z"
 static var _pk_rx: RegEx = null
 ## False only on a phone whose own key text is not of that form (no build makes such a key; the
-## engine would have to write keys another way): it then takes key texts as builds up to 1.10.2 did.
+## engine would have to write keys another way): it then takes key texts as builds up to 1.11.0 did.
 static var key_texts_strict := true
 
 
@@ -4542,7 +4542,7 @@ func _on_group_invite(from: String, d: Dictionary) -> void:
 		return
 	var gid := sec.slice(0, 16).hex_encode()
 	var inv := {"id": from, "gid": gid, "room": gid, "aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "size": int(sec[80]),
-		"lpk": String(d.pk) if group_invite_signs(d) else ""}      # (the key its leader signs with; "" a build up to 1.10.2)
+		"lpk": String(d.pk) if group_invite_signs(d) else ""}      # (the key its leader signs with; "" a build up to 1.11.0)
 	var busy := in_session or session_multi or in_group() or (not group.is_empty() and not is_group_leader()) or not _ginv.is_empty() or in_room() \
 			or _room != "" or _accept_ms != 0       # (a duel's room handshake under way: no popup over it)
 	if busy or not Game.is_friend(from) or not NetMatch.allowed(from, my_id) or group_invited.get_connections().is_empty():
@@ -5077,7 +5077,7 @@ func group_duel_tag(sender: String) -> String:
 # "gseek" (of another search, or of minutes ago) neither decides, nor is offered a match, nor is
 # counted. A lower unit that hears this one and could make the match from what this one hears but
 # sends no "gmatch" within MM_DECIDE_MS is skipped (longer each time: _mm_snub) and the next lowest
-# decides: a silent host, real or made up, cannot hold the search. Builds up to 1.10.2 sign no
+# decides: a silent host, real or made up, cannot hold the search. Builds up to 1.11.0 sign no
 # "gseek": the two kinds search side by side and are not matched with each other.
 const MM_SEEK_S := 2.0
 const MM_SEEN_MS := 6000              # a searching unit not heard this long is left out
@@ -5142,7 +5142,7 @@ func _on_gseek(payload: PackedByteArray) -> void:
 		return
 	for k in ["id", "pk", "sig", "c"]:
 		if typeof(d.get(k)) != TYPE_STRING:
-			return                       # (a build up to 1.10.2 signs none: not matched with this one)
+			return                       # (a build up to 1.11.0 signs none: not matched with this one)
 	if not (d.get("ts") is float or d.get("ts") is int) or not d.get("saw") is Array:
 		return
 	var id := String(d.id)

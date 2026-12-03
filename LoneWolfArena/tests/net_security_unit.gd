@@ -268,7 +268,7 @@ func _group_search() -> void:
 	_check(said.has("sig") and said.has("ts") and Cloud.verify_signed(me._pk_pem,
 		Cloud.gseek_text(me.my_id, 2, said.m, said.saw, String(said.c), int(said.ts)), String(said.sig)),
 		"a searching unit's \"gseek\" is signed by its leader's key")
-	# (a build up to 1.10.2 takes only "gseek": it would count this unit's players as found and
+	# (a build up to 1.11.0 takes only "gseek": it would count this unit's players as found and
 	# never be matched with them; under its own kind it does not hear this search at all)
 	_check(String(said.t) == Cloud.GSEEK_KIND and Cloud.GSEEK_KIND != "gseek", "and goes out under a kind older builds do not take for theirs")
 	var old_kind := said.duplicate()
@@ -431,7 +431,7 @@ func _group_leader() -> void:
 			bad._on_group(raw)
 		mate._on_group(raw)
 	_check(not bad.in_group() and mate.in_group() and (mate.group.members as Array).size() == 2, "the leader's own REMOVE removes the member")
-	# 4. A group whose leader does not sign (a build up to 1.10.2): its messages count as before.
+	# 4. A group whose leader does not sign (a build up to 1.11.0): its messages count as before.
 	mate._grp.lpk = ""
 	var plain := lead._roster_msg()
 	plain.erase("sg")
