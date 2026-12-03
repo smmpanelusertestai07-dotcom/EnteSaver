@@ -33,7 +33,7 @@ const TEAMS_ONLINE := true
 ## room sets its own (see rounds_to_win()).
 const ROUNDS_TO_WIN := 5
 
-const SETTINGS_VERSION := 9
+const SETTINGS_VERSION := 10
 const DEFAULT_SETTINGS := {
 	"settings_version": SETTINGS_VERSION,
 	"mode": DEFAULT_MODE,
@@ -85,6 +85,7 @@ const DEFAULT_SETTINGS := {
 	"team_fill": true,            # the TEAM panel's FILL EMPTY PLACES: a DUO / SQUAD START finds players for the empty places
 	"friend_requests": true,      # FRIEND REQUESTS: off, Cloud ignores them (never shown, never answered)
 	"direct_connect": true,       # DIRECT CONNECTION: the match state straight to the other phone (NetDirect)
+	"paid_invites": true,         # PAID CHALLENGE INVITES: other hosts' INVITE ALL ONLINE pops up in the lobby (LobbyCoins)
 	# Round 8, the match (SETTINGS > IN-MATCH > CONTROLS / INFORMATION)
 	"wall_quick": true,           # QUICK WALL: one tap on WALL places the shield wall at once (Player.use_shield)
 	"hit_ring": true,             # HIT MARKER: the orange ring bloom (true) or the short ticks (false)
@@ -128,7 +129,8 @@ const SETTING_RANGES := {
 ## On/off settings: anything but true or false falls back to the default.
 const BOOL_SETTINGS := ["graphics_auto", "graphics_auto_done", "dynamic_joystick", "vibrate_footsteps", "vibrate_damage",
 	"vibrate_shooting", "vibration", "visual_effects", "reload_button", "switch_button", "reload_on_crosshair", "hold_fire_scope",
-	"freelook_button", "chat", "friend_chat", "show_career", "push_to_talk", "friend_requests", "direct_connect", "minimap_turns", "team_fill"]
+	"freelook_button", "chat", "friend_chat", "show_career", "push_to_talk", "friend_requests", "direct_connect", "minimap_turns", "team_fill",
+	"paid_invites"]
 ## What each kind of buzz (vibrate()) needs on: the reference's vibration rows (CONTROLS) and,
 ## out of a match, the lobby's (ONLINE).
 const VIBRATE_KEYS := {"footsteps": "vibrate_footsteps", "damage": "vibrate_damage", "shooting": "vibrate_shooting",
@@ -465,6 +467,10 @@ func _migrate_settings(saved: Dictionary) -> void:
 		# defaults.
 		for k: String in ["sens_general", "sens_reddot", "sens_2x", "sens_sniper", "sens_freelook"]:
 			saved.erase(k)
+	if int(version) < 10:
+		# v10: PAID CHALLENGE INVITES (Settings, ONLINE) is new with the game's server and coins: an
+		# older file has no say in it, it starts on (the invite popup's MUTE turns it off).
+		saved.erase("paid_invites")
 
 
 ## Every setting as on a new install (DELETE MY DATA): the defaults, the fixed behaviour, AUTO
