@@ -1,0 +1,412 @@
+// PAID CUSTOM challenges: the list, create, the challenge page, join, leave, cancel, invite,
+// start, beat and result.
+//
+// Every coin change is one D1 batch (one transaction) that starts with a conditional statement
+// (the gate: it changes a row only if everything still allows it - enough coins, not busy, still
+// open, not full... - and stamps a fresh random token on it); every other statement of the batch
+// runs only where that token is stamped, so the balance change, its ledger row and the entry
+// change happen together or not at all. The schema adds a second net (balances never negative,
+// one entry per player and challenge, one live entry per player).
+import { FEES, INVITE_GAP, INVITE_TTL, LOBBY_INVITES, MATCH_MAX, OPEN_LIST, OPEN_MAX, SIZES } from './config.js';
+import { authenticate } from './auth.js';
+import { HttpError, bad, ok, parseJson } from './http.js';
+import { loadSnap, refund, refundTail, settleActive, settleSnap, snapStatements, toSnap } from './settle.js';
+import { ID_RE, cleanText, randomHex } from './util.js';
+
+const PAID = new Set(['paid', 'in', 'won', 'lost']);
+
+// CARD (SERVER.txt): one challenge as a list row. paid = players who paid (and were not refunded).
+export const CARD_COLS = `c.tid, c.host, c.host_name, c.name, c.code, c.fee, c.size, c.total, c.pw, c.rules, c.created, c.invited,
+  (SELECT COUNT(*) FROM entries p WHERE p.tid = c.tid AND p.st IN ('paid', 'in', 'won', 'lost')) AS paid`;
+
+export function card(c, paid = c.paid) {
+  return {
+    tid: c.tid,
+    host: c.host,
+    host_name: c.host_name,
+    name: c.name,
+    code: c.code,
+    fee: c.fee,
+    size: c.size,
+    paid,
+    total: c.total,
+    pw: !!c.pw,
+    rules: c.rules,
+    created: c.created,
+    invited: c.invited,
+  };
+}
+
+// The open public challenges the caller's lobby shows as invites: invited within INVITE_TTL and
+// after `since`, not the caller's, not one the caller has an entry in, not full.
+export const invitesStatement = (db, me, since, now) =>
+  db
+    .prepare(`SELECT ${CARD_COLS} FROM challenges c
+      WHERE c.state = 'open' AND c.public = 1 AND c.invited > ?1 AND c.deadline > ?2 AND c.host != ?3
+        AND NOT EXISTS (SELECT 1 FROM entries x WHERE x.tid = c.tid AND x.pid = ?3)
+        AND (SELECT COUNT(*) FROM entries y WHERE y.tid = c.tid AND y.st = 'paid') < c.total
+      ORDER BY c.invited DESC, c.tid LIMIT ?4`)
+    .bind(Math.max(since, now - INVITE_TTL), now, me, LOBBY_INVITES);
+
+const CODE_RE = /^[0-9]{6}$/;
+
+// GET /v1/t/open[?code=NNNNNN]: open public challenges, newest first; with code: the open
+// challenges of that room ID, public or not (a player who types a room's code may join it).
+export async function openList(cx) {
+  const code = cx.url.searchParams.get('code');
+  if (code !== null && !CODE_RE.test(code)) throw bad();
+  await authenticate(cx);
+  const db = cx.env.DB;
+  const r = await (code === null
+    ? db
+        .prepare(`SELECT ${CARD_COLS} FROM challenges c WHERE c.state = 'open' AND c.public = 1 AND c.deadline > ?1
+          ORDER BY c.created DESC, c.tid LIMIT ?2`)
+        .bind(cx.now, OPEN_LIST)
+    : db
+        .prepare(`SELECT ${CARD_COLS} FROM challenges c WHERE c.code = ?3 AND c.state = 'open' AND c.deadline > ?1
+          ORDER BY c.created DESC, c.tid LIMIT ?2`)
+        .bind(cx.now, OPEN_LIST, code)
+  ).all();
+  return ok({ list: r.results.map((c) => card(c)) }, cx.now);
+}
+
+const flag = (v, dflt) => (v === undefined ? dflt : typeof v === 'boolean' ? v : null);
+
+// POST /v1/t/create {code, name, size, fee, rules, public, pw} -> {tid, coins}. The host pays its
+// fee now. 409 "busy" (an active challenge already), 402 "coins".
+export async function create(cx) {
+  const b = parseJson(cx.raw);
+  const code = typeof b.code === 'string' && CODE_RE.test(b.code) ? b.code : null;
+  const name = cleanText(b.name, 1, 24);
+  const size = SIZES.includes(b.size) ? b.size : null;
+  const fee = FEES.includes(b.fee) ? b.fee : null;
+  const rules = b.rules === undefined ? '' : cleanText(b.rules, 0, 300);
+  const pub = flag(b.public, true);
+  const pw = flag(b.pw, false);
+  if (code === null || name === null || size === null || fee === null || rules === null || pub === null || pw === null) throw bad();
+  const acct = await settleActive(cx.env, await authenticate(cx), cx.now);
+  if (acct.active) throw new HttpError(409, 'busy');
+  if (acct.coins < fee) throw new HttpError(402, 'coins');
+  const db = cx.env.DB;
+  const tid = randomHex(8);
+  const op = randomHex(16);
+  const now = cx.now;
+  const gate = 'EXISTS (SELECT 1 FROM challenges WHERE tid = ?1 AND op = ?2)';
+  const r = await db.batch([
+    db
+      .prepare(`INSERT INTO challenges (tid, op, host, host_name, name, code, fee, size, total, public, pw, rules, created, deadline)
+        SELECT ?1, ?2, a.id, a.name, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13 FROM accounts a
+        WHERE a.id = ?3 AND a.closed = 0 AND a.coins >= ?6
+          AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.pid = ?3 AND e.st IN ('paid', 'in'))`)
+      .bind(tid, op, acct.id, name, code, fee, size, 2 * size, pub ? 1 : 0, pw ? 1 : 0, rules, now, now + OPEN_MAX),
+    db
+      .prepare(`INSERT INTO entries (tid, pid, name, amt, st, joined, op)
+        SELECT tid, host, host_name, fee, 'paid', created, op FROM challenges WHERE tid = ?1 AND op = ?2`)
+      .bind(tid, op),
+    db.prepare(`UPDATE accounts SET coins = coins - ?3 WHERE id = ?4 AND ${gate}`).bind(tid, op, fee, acct.id),
+    db
+      .prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, -?3, 'fee', ?1, ?5, coins FROM accounts
+        WHERE id = ?4 AND ${gate}`)
+      .bind(tid, op, fee, acct.id, now),
+    db.prepare('SELECT coins, (SELECT tid FROM entries WHERE pid = ?1 AND st IN (\'paid\', \'in\')) AS active FROM accounts WHERE id = ?1').bind(acct.id),
+  ]);
+  const after = r[4].results[0];
+  if (r[0].meta.changes !== 1) {
+    if (after?.active) throw new HttpError(409, 'busy');
+    if (!after || after.coins < fee) throw new HttpError(402, 'coins');
+    throw new HttpError(409, 'state');
+  }
+  return ok({ tid, coins: after.coins }, now);
+}
+
+function view(snap, me) {
+  const c = snap.c;
+  const mine = snap.entries.find((e) => e.pid === me);
+  return {
+    t: {
+      ...card(c, snap.entries.filter((e) => PAID.has(e.st)).length),
+      state: c.state,
+      started: c.started,
+      ended: c.ended,
+      pot: c.pot,
+      outcome: c.outcome ? JSON.parse(c.outcome) : null,
+      deadline: c.deadline,
+    },
+    players: snap.entries.map((e) => ({ id: e.pid, name: e.name, team: e.team, st: e.st, prize: e.prize })),
+    me: mine ? { st: mine.st, team: mine.team, prize: mine.prize } : null,
+  };
+}
+
+// GET /v1/t/<tid>: the challenge page (a read settles it when the rule decides).
+export async function getOne(cx, tid) {
+  const acct = await authenticate(cx);
+  let snap = await loadSnap(cx.env, tid);
+  if (!snap) throw new HttpError(404, 'none');
+  if (snap.c.state === 'open' || snap.c.state === 'started') {
+    const s = await settleSnap(cx.env, snap, cx.now);
+    if (s.done || s.raced) snap = await loadSnap(cx.env, tid);
+  }
+  return ok(view(snap, acct.id), cx.now);
+}
+
+// POST /v1/t/<tid>/join -> {coins}: pays the fee. 409 "state" (not open), "full", "busy"; 402 "coins".
+// Joining a challenge one is in already answers ok (a repeated call changes nothing).
+export async function join(cx, tid) {
+  parseJson(cx.raw);
+  const acct = await settleActive(cx.env, await authenticate(cx), cx.now);
+  if (acct.active === tid) return ok({ coins: acct.coins }, cx.now);
+  const db = cx.env.DB;
+  const op = randomHex(16);
+  const now = cx.now;
+  const mine = 'EXISTS (SELECT 1 FROM entries WHERE tid = ?1 AND pid = ?2 AND op = ?3)';
+  const r = await db.batch([
+    // the gate: a new entry, or the entry of one who left, paid again
+    db
+      .prepare(`INSERT INTO entries (tid, pid, name, amt, st, joined, op)
+        SELECT c.tid, a.id, a.name, c.fee, 'paid', ?4, ?3 FROM challenges c, accounts a
+        WHERE c.tid = ?1 AND a.id = ?2 AND c.state = 'open' AND c.deadline > ?4 AND a.closed = 0 AND a.coins >= c.fee
+          AND (SELECT COUNT(*) FROM entries x WHERE x.tid = ?1 AND x.st = 'paid') < c.total
+          AND NOT EXISTS (SELECT 1 FROM entries y WHERE y.pid = ?2 AND y.st IN ('paid', 'in'))
+        ON CONFLICT (tid, pid) DO UPDATE SET st = 'paid', amt = excluded.amt, name = excluded.name,
+          joined = excluded.joined, op = excluded.op, team = -1, beat = 0, vote = NULL, voted = 0, cheat = 0, prize = 0
+        WHERE entries.st = 'left'`)
+      .bind(tid, acct.id, op, now),
+    db
+      .prepare(`UPDATE accounts SET coins = coins - (SELECT amt FROM entries WHERE tid = ?1 AND pid = ?2) WHERE id = ?2 AND ${mine}`)
+      .bind(tid, acct.id, op),
+    db
+      .prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal)
+        SELECT e.pid, -e.amt, 'fee', e.tid, ?4, a.coins FROM entries e JOIN accounts a ON a.id = e.pid
+        WHERE e.tid = ?1 AND e.pid = ?2 AND e.op = ?3`)
+      .bind(tid, acct.id, op, now),
+    db
+      .prepare(`SELECT a.coins, (SELECT tid FROM entries WHERE pid = ?2 AND st IN ('paid', 'in')) AS active,
+          c.state, c.deadline, c.total, c.fee, (SELECT COUNT(*) FROM entries WHERE tid = ?1 AND st = 'paid') AS paid
+        FROM accounts a LEFT JOIN challenges c ON c.tid = ?1 WHERE a.id = ?2`)
+      .bind(tid, acct.id),
+  ]);
+  const s = r[3].results[0];
+  if (r[0].meta.changes === 1 || s.active === tid) return ok({ coins: s.coins }, now);
+  if (s.state === null) throw new HttpError(404, 'none');
+  if (s.active) throw new HttpError(409, 'busy');
+  if (s.state !== 'open' || s.deadline <= now) throw new HttpError(409, 'state');
+  if (s.paid >= s.total) throw new HttpError(409, 'full');
+  if (s.coins < s.fee) throw new HttpError(402, 'coins');
+  throw new HttpError(409, 'state');
+}
+
+// The host's leave or cancel: everybody's fee back (open only). Repeating it answers ok.
+async function cancelOwn(cx, tid, host, state) {
+  if (state === 'open') {
+    const r = await refund(cx.env, tid, cx.now, 'cancel', { from: 'open', host, viewer: host });
+    if (r.done) return ok({ coins: r.coins }, cx.now);
+  }
+  const s = await cx.env.DB.prepare('SELECT a.coins, c.state FROM accounts a, challenges c WHERE a.id = ?1 AND c.tid = ?2')
+    .bind(host, tid)
+    .first();
+  if (s && s.state === 'refunded') return ok({ coins: s.coins }, cx.now);
+  throw new HttpError(409, 'state');
+}
+
+const hostAndState = (cx, tid) => cx.env.DB.prepare('SELECT host, state FROM challenges WHERE tid = ?1').bind(tid).first();
+
+// POST /v1/t/<tid>/leave -> {coins}: open only, the fee comes back; the host's leave is a cancel.
+export async function leave(cx, tid) {
+  parseJson(cx.raw);
+  const acct = await authenticate(cx);
+  const c = await hostAndState(cx, tid);
+  if (!c) throw new HttpError(404, 'none');
+  if (c.host === acct.id) return cancelOwn(cx, tid, acct.id, c.state);
+  const db = cx.env.DB;
+  const op = randomHex(16);
+  const mine = 'EXISTS (SELECT 1 FROM entries WHERE tid = ?1 AND pid = ?2 AND op = ?3)';
+  const r = await db.batch([
+    db
+      .prepare(`UPDATE entries SET st = 'left', op = ?3 WHERE tid = ?1 AND pid = ?2 AND st = 'paid'
+        AND EXISTS (SELECT 1 FROM challenges WHERE tid = ?1 AND state = 'open')`)
+      .bind(tid, acct.id, op),
+    db
+      .prepare(`UPDATE accounts SET coins = coins + (SELECT amt FROM entries WHERE tid = ?1 AND pid = ?2) WHERE id = ?2 AND ${mine}`)
+      .bind(tid, acct.id, op),
+    db
+      .prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal)
+        SELECT e.pid, e.amt, 'refund', e.tid, ?4, a.coins FROM entries e JOIN accounts a ON a.id = e.pid
+        WHERE e.tid = ?1 AND e.pid = ?2 AND e.op = ?3`)
+      .bind(tid, acct.id, op, cx.now),
+    db.prepare('SELECT a.coins, (SELECT st FROM entries WHERE tid = ?1 AND pid = ?2) AS st FROM accounts a WHERE a.id = ?2').bind(tid, acct.id),
+  ]);
+  const s = r[3].results[0];
+  // not in it, or out already (left, or refunded at start or by a timeout): nothing to give back
+  if (r[0].meta.changes === 1 || s.st === null || s.st === 'left' || s.st === 'refunded') return ok({ coins: s.coins }, cx.now);
+  throw new HttpError(409, 'state');
+}
+
+// POST /v1/t/<tid>/cancel -> {coins}: the host, open only: everybody's fee back.
+export async function cancel(cx, tid) {
+  parseJson(cx.raw);
+  const acct = await authenticate(cx);
+  const c = await hostAndState(cx, tid);
+  if (!c) throw new HttpError(404, 'none');
+  if (c.host !== acct.id) throw new HttpError(403, 'host');
+  return cancelOwn(cx, tid, acct.id, c.state);
+}
+
+// POST /v1/t/<tid>/invite: the host of an open public challenge invites everybody online, once a
+// challenge and once every INVITE_GAP a host (429 "invited").
+export async function invite(cx, tid) {
+  parseJson(cx.raw);
+  const acct = await authenticate(cx);
+  const db = cx.env.DB;
+  const now = cx.now;
+  const r = await db.batch([
+    db
+      .prepare(`UPDATE challenges SET invited = ?3 WHERE tid = ?1 AND host = ?2 AND state = 'open' AND public = 1
+        AND deadline > ?3 AND invited = 0 AND NOT EXISTS (SELECT 1 FROM challenges h WHERE h.host = ?2 AND h.invited > ?4)`)
+      .bind(tid, acct.id, now, now - INVITE_GAP),
+    db.prepare('SELECT host, state, public, deadline FROM challenges WHERE tid = ?1').bind(tid),
+  ]);
+  if (r[0].meta.changes === 1) return ok({}, now);
+  const c = r[1].results[0];
+  if (!c) throw new HttpError(404, 'none');
+  if (c.host !== acct.id) throw new HttpError(403, 'host');
+  if (c.state !== 'open' || c.deadline <= now || !c.public) throw new HttpError(409, 'state');
+  throw new HttpError(429, 'invited');
+}
+
+// A start's roster: 2..8 distinct player ids, team 0 or 1, both teams used (size limits are
+// checked against the challenge). null when malformed.
+function parseRoster(v) {
+  if (!Array.isArray(v) || v.length < 2 || v.length > 8) return null;
+  const seen = new Set();
+  const out = [];
+  for (const p of v) {
+    if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !ID_RE.test(p.id) || seen.has(p.id)) return null;
+    if (p.team !== 0 && p.team !== 1) return null;
+    seen.add(p.id);
+    out.push({ id: p.id, team: p.team });
+  }
+  return out.some((p) => p.team === 0) && out.some((p) => p.team === 1) ? out : null;
+}
+
+// POST /v1/t/<tid>/start {roster: [{id, team}]} -> {pot}: host only, open only. Every roster
+// player must have paid (409 "unpaid" + ids); paid players left out get their fee back.
+export async function start(cx, tid) {
+  const roster = parseRoster(parseJson(cx.raw).roster);
+  if (!roster) throw bad();
+  const acct = await authenticate(cx);
+  const snap = await loadSnap(cx.env, tid);
+  if (!snap) throw new HttpError(404, 'none');
+  const c = snap.c;
+  if (c.host !== acct.id) throw new HttpError(403, 'host');
+  if (c.state === 'open' && cx.now >= c.deadline) await settleSnap(cx.env, snap, cx.now); // timed out: refund it
+  if (c.state !== 'open' || cx.now >= c.deadline) throw new HttpError(409, 'state');
+  if (roster.length > c.total || [0, 1].some((t) => roster.filter((p) => p.team === t).length > c.size)) throw bad();
+  const paid = new Set(snap.entries.filter((e) => e.st === 'paid').map((e) => e.pid));
+  const unpaid = roster.filter((p) => !paid.has(p.id)).map((p) => p.id);
+  if (unpaid.length) throw new HttpError(409, 'unpaid', { ids: unpaid });
+
+  const db = cx.env.DB;
+  const op = randomHex(16);
+  const now = cx.now;
+  const n = roster.length;
+  const pot = c.fee * n;
+  // ?1 tid, ?2 op, ?3 now, ?4 host, ?5 deadline, ?6 pot, ?7 n, ?8.. the ids, then their teams
+  const ids = roster.map((_, i) => `?${8 + i}`).join(', ');
+  const teams = roster.map((_, i) => `WHEN ?${8 + i} THEN ?${8 + n + i}`).join(' ');
+  const params = [tid, op, now, acct.id, now + MATCH_MAX, pot, n, ...roster.map((p) => p.id), ...roster.map((p) => p.team)];
+  const gate = 'EXISTS (SELECT 1 FROM challenges WHERE tid = ?1 AND op = ?2)';
+  const r = await db.batch([
+    db
+      .prepare(`UPDATE challenges SET state = 'started', started = ?3, deadline = ?5, pot = ?6, op = ?2
+        WHERE tid = ?1 AND state = 'open' AND host = ?4 AND deadline > ?3
+          AND (SELECT COUNT(*) FROM entries WHERE tid = ?1 AND st = 'paid' AND pid IN (${ids})) = ?7`)
+      .bind(...params.slice(0, 7 + n)),
+    db
+      .prepare(`UPDATE entries SET st = 'in', beat = ?3, team = CASE pid ${teams} END
+        WHERE tid = ?1 AND st = 'paid' AND pid IN (${ids}) AND ${gate}`)
+      .bind(...params),
+    // the paid players left out of the roster (still 'paid' now): their fee back
+    ...refundTail(db, tid, op, now, "('paid')"),
+  ]);
+  if (r[0].meta.changes === 1) return ok({ pot }, now);
+  // something changed since the read (a player left, a cancel, a timeout): say what
+  const again = await loadSnap(cx.env, tid);
+  if (again && again.c.state === 'open' && now < again.c.deadline) {
+    const still = new Set(again.entries.filter((e) => e.st === 'paid').map((e) => e.pid));
+    const ids2 = roster.filter((p) => !still.has(p.id)).map((p) => p.id);
+    if (ids2.length) throw new HttpError(409, 'unpaid', { ids: ids2 });
+  }
+  throw new HttpError(409, 'state');
+}
+
+// POST /v1/t/<tid>/beat -> {state}: a roster player, while started (every BEAT_EVERY).
+export async function beat(cx, tid) {
+  parseJson(cx.raw);
+  const acct = await authenticate(cx);
+  const db = cx.env.DB;
+  const r = await db.batch([
+    db
+      .prepare(`UPDATE entries SET beat = ?3 WHERE tid = ?1 AND pid = ?2 AND st = 'in'
+        AND EXISTS (SELECT 1 FROM challenges WHERE tid = ?1 AND state = 'started')`)
+      .bind(tid, acct.id, cx.now),
+    ...snapStatements(db, tid),
+  ]);
+  const snap = toSnap(r[1], r[2]);
+  if (!snap) throw new HttpError(404, 'none');
+  let state = snap.c.state;
+  if (state === 'open' || state === 'started') {
+    const s = await settleSnap(cx.env, snap, cx.now);
+    if (s.done) state = s.state;
+    else if (s.raced) state = (await loadSnap(cx.env, tid)).c.state;
+  }
+  if (r[0].meta.changes !== 1) {
+    if (snap.c.state !== 'started') throw new HttpError(409, 'state');
+    throw new HttpError(403, 'player');
+  }
+  return ok({ state }, cx.now);
+}
+
+const outcomeOf = (snap) => (snap.c.outcome ? JSON.parse(snap.c.outcome) : null);
+
+// POST /v1/t/<tid>/result {win_team, cheat?} -> {settled, outcome?, coins}: a roster player's
+// view of the end (0 | 1: the side that won; -1: a draw / no result). A player's first report
+// counts; cheat = true (this phone's own Guard ended its match) drops its vote.
+export async function result(cx, tid) {
+  const b = parseJson(cx.raw);
+  if (b.win_team !== 0 && b.win_team !== 1 && b.win_team !== -1) throw bad();
+  if (b.cheat !== undefined && typeof b.cheat !== 'boolean') throw bad();
+  const acct = await authenticate(cx);
+  const db = cx.env.DB;
+  const op = randomHex(16);
+  const now = cx.now;
+  const r = await db.batch([
+    db
+      .prepare(`UPDATE entries SET vote = ?3, voted = ?4, cheat = ?5, op = ?6
+        WHERE tid = ?1 AND pid = ?2 AND st = 'in' AND vote IS NULL
+          AND EXISTS (SELECT 1 FROM challenges WHERE tid = ?1 AND state = 'started')`)
+      .bind(tid, acct.id, b.win_team, now, b.cheat === true ? 1 : 0, op),
+    db
+      .prepare(`UPDATE challenges SET first_report = ?3 WHERE tid = ?1 AND state = 'started' AND first_report = 0
+        AND EXISTS (SELECT 1 FROM entries WHERE tid = ?1 AND pid = ?2 AND op = ?4)`)
+      .bind(tid, acct.id, now, op),
+    ...snapStatements(db, tid),
+    db.prepare('SELECT coins FROM accounts WHERE id = ?1').bind(acct.id),
+  ]);
+  let snap = toSnap(r[2], r[3]);
+  if (!snap) throw new HttpError(404, 'none');
+  if (snap.c.state === 'open') throw new HttpError(409, 'state');
+  const me = snap.entries.find((e) => e.pid === acct.id);
+  if (!me || me.team < 0) throw new HttpError(403, 'player');
+  let coins = r[4].results[0].coins;
+  if (snap.c.state === 'started') {
+    const s = await settleSnap(cx.env, snap, now, acct.id);
+    if (s.done) coins = s.coins;
+    if (s.done || s.raced) {
+      const [c2, e2, a2] = await db.batch([...snapStatements(db, tid), db.prepare('SELECT coins FROM accounts WHERE id = ?1').bind(acct.id)]);
+      snap = toSnap(c2, e2);
+      coins = a2.results[0].coins;
+    }
+  }
+  const settled = snap.c.state === 'done' || snap.c.state === 'refunded';
+  return ok(settled ? { settled, outcome: outcomeOf(snap), coins } : { settled, coins }, now);
+}
