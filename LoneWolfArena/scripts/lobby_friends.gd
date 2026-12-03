@@ -423,9 +423,10 @@ func _build_room_tab(v: VBoxContainer) -> void:
 		return
 	# Create (RoomCreate: the ROOM and GAME tabs). A PUBLIC room has no password unless the player
 	# types one; a PRIVATE one gets a made-up password to start from (pin_auto: made up here, not
-	# typed, so switching back to PUBLIC clears it).
+	# typed, so switching back to PUBLIC clears it): six digits, the most the field takes, from the
+	# secure random source (a sniffed join ask is a hundred times harder to guess than four digits).
 	if String(room_draft.pin) == "" and not bool(room_draft.get("public", true)):
-		room_draft.pin = "%04d" % randi_range(0, 9999)
+		room_draft.pin = "%06d" % (Crypto.new().generate_random_bytes(4).decode_u32(0) % 1000000)
 		room_draft.pin_auto = true
 	v.add_child(RoomCreate.build(self))
 

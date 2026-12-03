@@ -1136,9 +1136,9 @@ func _room_draft() -> void:
 	v = VBoxContainer.new()
 	lf._build_room_tab(v)
 	var auto_pin := String(d.pin)
-	_check(not bool(d.public) and auto_pin.length() == 4 and bool(d.pin_auto) and lf.redraws == 1
+	_check(not bool(d.public) and auto_pin.length() == 6 and auto_pin.is_valid_int() and bool(d.pin_auto) and lf.redraws == 1
 		and not (v.find_child("RoomTypeLine", true, false) as Label).text.contains("EVERY PLAYER ONLINE"),
-		"a PRIVATE room starts with a made-up password (%s)" % auto_pin)
+		"a PRIVATE room starts with a made-up password of six digits (%s)" % auto_pin)
 	(v.find_child("RoomPublic_yes", true, false) as Button).pressed.emit()
 	_check(bool(d.public) and String(d.pin) == "" and lf.redraws == 2, "switching back to PUBLIC clears the made-up password")
 	v.free()
