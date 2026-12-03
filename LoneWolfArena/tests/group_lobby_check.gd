@@ -246,19 +246,19 @@ func _team_box_solo(lobby: Lobby) -> void:
 		_fail("the FILL EMPTY PLACES tick does not change the setting")
 	Game.settings.team_fill = fill_was
 	await at.wait(0.3)
-	# A tile picks its size (as SELECT MODE's chip does) and closes the panel.
+	# A tile picks its team type at once and the box stays open on it (1.12: as the reference's).
 	box = lobby.dialogs.size_box
 	await _tap(box.find_child("SizeTile_4", true, false) as Control if box else null)
 	await at.wait(0.4)
-	if Game.team_size != 4 or lobby.dialogs.size_box != null:
-		_fail("the TEAM panel's SQUAD tile does not pick SQUAD (team size %d)" % Game.team_size)
-	await _tap(fig)
-	await at.wait(0.4)
 	box = lobby.dialogs.size_box
+	if Game.team_size != 4 or box == null or not bool((box.find_child("SizeTile_4", true, false) as Control).get_meta("on", false)):
+		_fail("the TEAM panel's SQUAD tile does not pick SQUAD and stay open on it (team size %d)" % Game.team_size)
 	await _tap(box.find_child("SizeTile_2", true, false) as Control if box else null)
 	await at.wait(0.4)
-	if Game.team_size != 2:
+	if Game.team_size != 2 or Game.team_type() != "duo":
 		_fail("the TEAM panel's DUO tile does not pick DUO")
+	lobby.dialogs.close_size_box()
+	await at.wait(0.2)
 
 
 ## Taps the TEAM bar and gives the TEAM panel (null when it did not open).
@@ -539,15 +539,15 @@ func _member(lobby: Lobby) -> void:
 		_fail("EXIT GROUP did not leave (models %d)" % _models(lobby).size())
 
 
-## The DUEL in a group of two: the leader's START shows MATCHING... (and the podium's + plate,
+## The DUEL in a group of two (the team type DUEL): the leader's START shows MATCHING... (and the podium's + plate,
 ## in a group with room, stands right of the hero meanwhile no more: a challenge is out) until the
 ## member's phone takes it; a duel it never takes gives START back with a notice. No relay here: the
 ## check lets Cloud think it is connected so the challenge "goes out" (to nowhere).
 func _duel_plate(lobby: Lobby) -> void:
 	cloud.leave_group()
 	lobby.dialogs.close_modal()
-	var size_was := Game.team_size
-	Game.team_size = 1
+	var type_was := Game.team_type()
+	Game.set_team_type("duel")                               # (1.12: DUEL is the team type, not SOLO)
 	_set_group(cloud.my_id, "lonewolf", 1)
 	(cloud.group.members as Array).resize(2)                 # this player and ZORA
 	cloud.group_changed.emit()
@@ -584,7 +584,7 @@ func _duel_plate(lobby: Lobby) -> void:
 	cloud._retry_t = 0.5
 	cloud.peers.erase(zora)
 	cloud.leave_group()
-	Game.team_size = size_was
+	Game.set_team_type(type_was)
 	await at.wait(0.3)
 
 
