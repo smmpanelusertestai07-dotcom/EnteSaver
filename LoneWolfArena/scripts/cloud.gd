@@ -3634,6 +3634,7 @@ func _tick_pairs(delta: float) -> void:
 			continue
 		var p: NetDirect = _pairs[id]
 		var meta: Dictionary = _pair_meta[id]
+		_pair_tags(id, p)
 		if not bool(meta.peer):
 			meta.ht = float(meta.ht) - delta
 			if float(meta.ht) <= 0.0 and int(meta.hn) < 5:
@@ -3656,6 +3657,17 @@ func _tick_pairs(delta: float) -> void:
 				_on_multi_state(d, id, true)
 			else:
 				_on_multi_voice(d, id)
+
+
+## A pair's tag keys follow the match's pair keys ("mk"): this phone's key for that member on what
+## goes out, and that member's key for this phone required on what comes in once it gave one (a
+## member speaking in another's name over the direct path is not taken, as in the room).
+func _pair_tags(id: String, p: NetDirect) -> void:
+	if not _multi.has("mk"):
+		return
+	var mk: Dictionary = _multi.mk
+	p.tag_out = (mk.kout as Dictionary).get(id, PackedByteArray())
+	p.tag_in = (mk.kin as Dictionary).get(id, PackedByteArray())
 
 
 ## Whether that member's pair is up now (tests, the HUD tag).
@@ -5740,7 +5752,8 @@ func _multi_reset() -> void:
 # with a huge counter did is undone). A member that comes back with new keys (an app restart)
 # sends a newer signed "mk": the others take its keys and send theirs again. A member of a build up
 # to 1.11.0 sends no "mk": its packets count as before (unproven), and it ignores "mk" and "a".
-# (The direct UDP pairs keep their keys from the room's: see "An all-human match's pairs".)
+# The direct UDP pairs (keys from the room's, see "An all-human match's pairs") carry a tag under
+# the same pair keys ("pt", NetDirect.pair_tag; _pair_tags): no member speaks in another's name there either.
 const MK_EVERY_MS := 2000        # this phone's "mk" again this often in the first MK_FOR_MS
 const MK_FOR_MS := 30000
 const MK_TAG := 8                # bytes of a member's tag

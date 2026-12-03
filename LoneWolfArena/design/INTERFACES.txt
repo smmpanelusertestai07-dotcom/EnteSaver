@@ -1500,7 +1500,12 @@ Who sent it in an all-human DUO / SQUAD match (ROOT/r/<room>, scripts/cloud.gd "
   restart, its counter goes on from the file) sends a newer "mk"; an "mk" without a wrap for this phone drops
   the old key (its packets count unproven until it gives one), and the others send theirs again
   (_mk().dirty). A member of a build up to 1.11.0 sends no "mk": its packets count as before, unproven; it
-  ignores "mk" and "a". Not covered: the direct UDP pairs (keys from the room's MAC key and the two ids).
+  ignores "mk" and "a". The direct UDP pairs (NetDirect, keys from the room's MAC key and the two ids, which every
+  member can make) carry the same proof: "pt" in the sealed JSON, 12 bytes (base64) of HMAC-SHA256 under the
+  sender's pair key over NetDirect.pair_tag's text ("dp|" pair label, the sender's direction, the packet's number,
+  the JSON without "pt" once parsed); Cloud._pair_tags gives each pair tag_out (kout) and tag_in (kin) every frame,
+  and NetDirect.open_packet takes nothing without a valid "pt" once tag_in is set (before the number moves and
+  before the address counts). A build up to 1.11.0 ignores "pt" and sends none (no "mk": tag_in stays empty).
 Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite_proven (an unproven one gets
   no answer; challenge_allowed refuses it anyway), and a proven "inv" / "tinv" / "ginv" whose keys do not open
   gets Cloud._dec_blind: the "dec" a busy phone sends, under keys nobody has.

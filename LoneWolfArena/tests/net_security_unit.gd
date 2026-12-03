@@ -10,7 +10,8 @@ extends RefCounted
 ## team match's ping answers (a budget per sender), a GROUP CODE ask (always an answer) and a
 ## key's text (one spelling: one key, one id; a friend found by an ID's start is found with a
 ## warning), floods (the answer this phone waits for, the table of budgets) and a team match's
-## senders (pair keys and tags: no member speaks in another's name) and a challenge's keys
+## senders (pair keys and tags: no member speaks in another's name, in the room or over a direct
+## pair) and a challenge's keys
 ## (opened only once its sender is proven, answered alike whether they open or not).
 
 var t: Node
@@ -63,6 +64,7 @@ static func run(runner: Node) -> void:
 	me._key_texts()
 	me._floods()
 	me._team_senders()
+	me._team_direct()
 	me._blind_answers()
 	Game.profile = saved_profile
 	Game.settings = saved_settings
@@ -865,6 +867,74 @@ func _team_senders() -> void:
 		p.in_session = false
 		p.session_multi = false
 		p.free()
+
+
+## S-07 over a team match's direct UDP pairs: a pair's keys come from the room's and the two ids,
+## so any member could make another pair's keys and send direct packets (states, voice) in a
+## member's name, or one with a huge number that silences the real member's path.
+func _team_direct() -> void:
+	var c := Crypto.new()
+	var aes := c.generate_random_bytes(32)
+	var mac := c.generate_random_bytes(32)
+	var room := c.generate_random_bytes(16).hex_encode()
+	var ids := {}
+	for i in 3:
+		ids[_phone_id(i)] = i
+	var host_id := _phone_id(0)
+	var host := _member(0, ids, host_id, room, aes, mac, [])
+	var a := _member(1, ids, host_id, room, aes, mac, [])
+	var m := _member(2, ids, host_id, room, aes, mac, [])      # (the one that cheats)
+	var all := [host, a, m]
+	var now := Time.get_ticks_msec()
+	for i in 4:
+		_match_round(all, now + 600 * i)
+	# The host's and a's pair as _pairs_begin opens it (LW_DIRECT=local: loopback), and the cheat's
+	# copy of the host's side: it holds the room's keys, so it makes the same pair keys.
+	var label := NetDirect.pair_label_for(a.my_id, host.my_id)
+	var pa := NetDirect.new(NetDirect.dir_low_for(a.my_id, host.my_id), mac, true, label)
+	var ph := NetDirect.new(NetDirect.dir_low_for(host.my_id, a.my_id), mac, true, label)
+	var fake := NetDirect.new(NetDirect.dir_low_for(host.my_id, a.my_id), mac, true, label)
+	_check(pa.open(now) and ph.open(now) and fake.open(now), "three direct sockets open on this machine")
+	a._pairs[host.my_id] = pa
+	a._pair_meta[host.my_id] = {"peer": true, "sent": true, "hn": 0, "ht": 0.0}
+	host._pairs[a.my_id] = ph
+	host._pair_meta[a.my_id] = {"peer": true, "sent": true, "hn": 0, "ht": 0.0}
+	a._tick_pairs(0.016)
+	host._tick_pairs(0.016)
+	fake._send_to({"k": "st", "s": [9, 9, 9], "t": 1}, "127.0.0.1", pa.port, now)
+	_check(_drain(pa, now).is_empty(), "a member's made-up direct packet in another member's name is not taken")
+	fake._out_seq = 1 << 50
+	fake._send_to({"k": "vo", "a": "AAAA"}, "127.0.0.1", pa.port, now)
+	_check(_drain(pa, now).is_empty(), "nor is its made-up voice frame with a huge number")
+	ph._send_to({"k": "st", "s": [1, 2, 3], "t": 2}, "127.0.0.1", pa.port, now)
+	var got := _drain(pa, now)
+	_check(got.size() == 1 and got[0].get("s") == [1.0, 2.0, 3.0],
+		"the real member's direct packets are taken, the made-up huge number silenced nothing (%s)" % str(got))
+	# A member of an older build gives no pair key: its direct packets count as before.
+	var old := NetDirect.new(NetDirect.dir_low_for(m.my_id, a.my_id), mac, true, NetDirect.pair_label_for(m.my_id, a.my_id))
+	var pm := NetDirect.new(NetDirect.dir_low_for(a.my_id, m.my_id), mac, true, NetDirect.pair_label_for(m.my_id, a.my_id))
+	old.open(now)
+	pm.open(now)
+	old._send_to({"k": "st", "s": [4, 5, 6], "t": 3}, "127.0.0.1", pm.port, now)
+	_check(_drain(pm, now).size() == 1, "a pair that holds no key of the other's (an older build) takes its packets as before")
+	for p: NetDirect in [pa, ph, fake, old, pm]:
+		p.close()
+	for p: RecordingCloud in all:
+		p._pairs.clear()
+		p.in_session = false
+		p.session_multi = false
+		p.free()
+
+
+## What a direct path takes within a few ms (its socket's packets read).
+func _drain(p: NetDirect, now: int) -> Array:
+	var got := []
+	for i in 10:
+		OS.delay_msec(2)
+		got.append_array(p.poll(now, 0.0))
+		if not got.is_empty():
+			break
+	return got
 
 
 func _phone_id(i: int) -> String:
