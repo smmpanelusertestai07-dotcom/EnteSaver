@@ -73,6 +73,9 @@ export LW_ROUNDS_TO_WIN=1
 # online steps start tests/mqtt_mock.gd and point LW_MQTT_URL at it; every other step gets this
 # closed local port: its connection fails at once and it plays offline.
 export LW_MQTT_URL=ws://127.0.0.1:9
+# The same for the game's own server (scripts/server_api.gd): a closed local port, so the lobby's
+# hello and polls fail at once and the coins read "--" (tests/server_unit.gd fakes its answers).
+export LW_SERVER_URL=http://127.0.0.1:9
 fail=0
 step() { # step <name> <command...>
   local name="$1"; shift
