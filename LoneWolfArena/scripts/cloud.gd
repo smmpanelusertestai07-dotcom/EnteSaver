@@ -3978,6 +3978,7 @@ func _vk_out(d: Dictionary) -> void:
 		_room_send(d)
 	elif voice_group_ready():
 		_grp.seq = int(_grp.seq) + 1
+		_gv_tag(d, int(_grp.seq))
 		_publish(ROOT + "/g/" + String(_grp.gid) + "/v", _seal(d, my_id, int(_grp.seq), _grp.aes, _grp.mac))
 
 
@@ -4179,6 +4180,7 @@ func send_group_voice(frame: PackedByteArray, group_only := false) -> bool:
 		_vk_sync()
 		d = {"k": "gv", "g": true, "s": Marshalls.raw_to_base64(_vk_seal(frame))}
 	_grp.seq = int(_grp.seq) + 1
+	_gv_tag(d, int(_grp.seq))
 	_publish(ROOT + "/g/" + String(_grp.gid) + "/v", _seal(d, my_id, int(_grp.seq), _grp.aes, _grp.mac))
 	return true
 
@@ -4214,6 +4216,9 @@ func _on_group_voice(payload: PackedByteArray) -> void:
 	var seen: Dictionary = _grp.get("vtheir", {})
 	if int(d.n) <= int(seen.get(f, -1)):
 		return
+	var vk: PackedByteArray = (_grp.get("vi", {}) as Dictionary).get(f, PackedByteArray())
+	if not vk.is_empty() and not _gv_tag_ok(d, f, int(d.n), vk):
+		return                       # not from f: another member speaking (or silencing f) in its name
 	seen[f] = int(d.n)
 	_grp.vtheir = seen
 	if String(d.k) != "gv":
@@ -4229,6 +4234,134 @@ func _on_group_voice(payload: PackedByteArray) -> void:
 	var frame := Marshalls.base64_to_raw(String(a))
 	if NetVoice.frame_ok(frame):
 		voice_from.emit(frame, f, mate)
+
+
+# ---------------------------------------------------------------- the group's voice topic: who sent it
+# The group's voice topic (ROOT/g/<gid>/v) is sealed with the group's keys, which every member holds,
+# and a frame names its own sender: without more, any member could speak in another's name there, or
+# silence it with one frame carrying a huge counter. So each member of this build gives every other
+# member whose key it knows a key of their own pair (32 random bytes, RSA-wrapped to that member's key)
+# in a "gvk" {"w": {id: wrap}} in the group room, signed as everything it says there (_group_packet; a
+# room's host signs its "gvk" too), and puts "gt" on whatever it sends on the voice topic: for each
+# member it gave a key, the first 2 bytes of that member's id and 6 bytes of HMAC-SHA256 under that
+# pair's key over gv_text. A member that holds a sender's key takes nothing under its id there without
+# its tag, checked before the counter moves. A member of a build up to 1.11.0 sends no "gvk" and no
+# tags: its frames count as before; it ignores both.
+const GVK_EVERY_MS := 3000       # this phone's "gvk" again this often for GVK_FOR_MS after a change
+const GVK_FOR_MS := 30000
+
+
+## What a voice-topic tag covers: the group, the sender, the counter and the message without "gt",
+## "f" and "n", as its JSON reads once parsed (`parsed`: it was; the same text on both phones).
+static func gv_text(gid: String, from: String, n: int, d: Dictionary, parsed: bool) -> String:
+	var body := d.duplicate()
+	for k in ["gt", "f", "n"]:
+		body.erase(k)
+	var text := JSON.stringify(body) if parsed else JSON.stringify(JSON.parse_string(JSON.stringify(body)))
+	return "gv|%s|%s|%d|%s" % [gid, from, n, text]
+
+
+## A group member's public key to wrap a voice key to: any text this phone holds whose hash is the
+## member's id (only that member can open the wrap); "" when none.
+func _gvk_pk(id: String) -> String:
+	var lead := id == String(group.get("leader", ""))
+	for pem: Variant in [_member_key(id), (peers.get(id, {}) as Dictionary).get("pk", ""), (directory.get(id, {}) as Dictionary).get("pk", ""),
+			_vpks.get(id, ""), _grp.get("lpk", "") if lead else "", _grp.get("host_pk", "") if lead else ""]:
+		if typeof(pem) == TYPE_STRING and String(pem) != "" and String(pem).sha256_text().left(32) == id and key_text_ok(String(pem)):
+			return String(pem)
+	return ""
+
+
+## Every frame in a group (let in): a key for each member whose key this phone knows and gave none
+## yet, and this phone's "gvk" when that changed (at most two a second) and every GVK_EVERY_MS for
+## GVK_FOR_MS after (a message sent before a member listened is lost).
+func _gvk_tick(now: int) -> void:
+	if _key == null:
+		return
+	if not _grp.has("vo"):
+		_grp.vo = {}
+		_grp.vw = {}
+		_grp.vt = -100000
+		_grp.v0 = -100000
+		_grp.vd = false
+	var vo: Dictionary = _grp.vo
+	var vw: Dictionary = _grp.vw
+	for m: Dictionary in group.members:
+		var id := String(m.id)
+		if id == my_id or vo.has(id):
+			continue
+		var pem := _gvk_pk(id)
+		var pub := CryptoKey.new()
+		if pem == "" or pub.load_from_string(pem, true) != OK:
+			continue
+		var k := _crypto.generate_random_bytes(32)
+		vo[id] = k
+		vw[id] = Marshalls.raw_to_base64(_crypto.encrypt(pub, k))
+		_grp.vd = true
+		_grp.v0 = now
+	var due := (bool(_grp.vd) and now - int(_grp.vt) >= 500) or (now - int(_grp.v0) <= GVK_FOR_MS and now - int(_grp.vt) >= GVK_EVERY_MS)
+	if vw.is_empty() or not due:
+		return
+	_grp.vd = false
+	_grp.vt = now
+	var w := {}
+	for m: Dictionary in group.members:
+		if vw.has(String(m.id)):
+			w[String(m.id)] = vw[String(m.id)]
+	if not w.is_empty():
+		_group_send({"k": "gvk", "w": w})
+
+
+## A member's proven "gvk": its key for its tags to this phone (decrypted once per new wrap). No wrap
+## for this phone (it does not know this phone's key) means its frames count unproven, as before.
+func _on_gvk(f: String, d: Dictionary) -> void:
+	var w: Variant = d.get("w")
+	if not w is Dictionary or (w as Dictionary).size() > MK_MAX_W:
+		return
+	if not _grp.has("vi"):
+		_grp.vi = {}
+		_grp.vwi = {}
+	var mine: Variant = (w as Dictionary).get(my_id)
+	if typeof(mine) != TYPE_STRING or String(mine).length() > 400:
+		(_grp.vi as Dictionary).erase(f)
+		(_grp.vwi as Dictionary).erase(f)
+		return
+	if String(mine) == String((_grp.vwi as Dictionary).get(f, "")) or not _bucket("gvk" + f, 1.0, 3.0):
+		return                           # (its same key again: no decrypt)
+	var k := _crypto.decrypt(_key, Marshalls.base64_to_raw(String(mine)))
+	if k.size() == 32:
+		_grp.vi[f] = k
+		_grp.vwi[f] = String(mine)
+
+
+## This phone's tags on what it sends on the group's voice topic (none while it gave no key).
+func _gv_tag(d: Dictionary, n: int) -> void:
+	d.erase("gt")
+	var vo: Dictionary = _grp.get("vo", {})
+	if vo.is_empty():
+		return
+	var text := gv_text(String(_grp.gid), my_id, n, d, false).to_utf8_buffer()
+	var tags := PackedByteArray()
+	for id: String in vo:
+		tags.append_array(id.left(4).hex_decode())
+		tags.append_array(_crypto.hmac_digest(HashingContext.HASH_SHA256, vo[id], text).slice(0, 6))
+	d["gt"] = Marshalls.raw_to_base64(tags)
+
+
+## True when `d` (from `f`, its counter `n`) carries the tag f's key for this phone makes.
+func _gv_tag_ok(d: Dictionary, f: String, n: int, key: PackedByteArray) -> bool:
+	var gt: Variant = d.get("gt")
+	if typeof(gt) != TYPE_STRING or String(gt).length() > 160:
+		return false
+	var tags := Marshalls.base64_to_raw(String(gt))
+	if tags.is_empty() or tags.size() % 8 != 0:
+		return false
+	var me := my_id.left(4).hex_decode()
+	var want := _crypto.hmac_digest(HashingContext.HASH_SHA256, key, gv_text(String(_grp.gid), f, n, d, true).to_utf8_buffer()).slice(0, 6)
+	for at in range(0, tags.size(), 8):
+		if tags.slice(at, at + 2) == me and _crypto.constant_time_compare(want, tags.slice(at + 2, at + 8)):
+			return true
+	return false
 
 
 func send_event(kind: String, data: Array = []) -> void:
@@ -5301,9 +5434,10 @@ func _group_packet(d: Dictionary) -> PackedByteArray:
 		d.ct = ct
 		d.sn = int(_grp.sn)
 		d.hs = String(_grp.hs)
-	elif _key != null and String(group.get("leader", "")) != my_id:
+	elif _key != null and (String(group.get("leader", "")) != my_id or String(d.get("k", "")) == "gvk"):
 		# A member signs what it says too (with its own key, the same text): no other member can
-		# say it in its name (EXIT GROUP for it, a huge counter that silences it, its chat).
+		# say it in its name (EXIT GROUP for it, a huge counter that silences it, its chat). A
+		# room's host signs its voice keys ("gvk") this way.
 		d["sg"] = _sign(group_msg_text(String(_grp.gid), my_id, int(_grp.seq), d))
 	return _seal(d, my_id, int(_grp.seq), _grp.aes, _grp.mac)
 
@@ -5432,6 +5566,12 @@ func _on_group(payload: PackedByteArray) -> void:
 				_grp.msk = {}
 			_grp.msk[f] = mpk
 			proven = true
+		elif f == leader and host_pk != "" and k == "gvk":
+			# A room's host signs its voice keys as members do (its other messages as before).
+			if typeof(d.get("sg")) != TYPE_STRING or not _bucket("gM", 40.0, 40.0) \
+					or not verify_signed(host_pk, group_msg_text(String(_grp.gid), f, n, d), String(d.sg)):
+				return
+			proven = true
 		if not _bucket("g" + f, GROUP_RATE, 12.0):
 			return
 		_grp.their[f] = n
@@ -5471,6 +5611,9 @@ func _on_group(payload: PackedByteArray) -> void:
 				_on_gslot(f, d)
 		"gchat":
 			_on_gchat(f, d)
+		"gvk":
+			if proven:
+				_on_gvk(f, d)
 
 
 ## A signed message of this room's host (ROOM_SIGNED), opened: what its "ct" says, or {} when the
@@ -5603,6 +5746,7 @@ func _tick_group(delta: float, now: int) -> void:
 			_group_roster()
 		else:
 			_group_send({"k": "gbeat"})
+	_gvk_tick(now)
 	if leader != my_id:
 		if now - int(_grp.leader_ms) > GROUP_TIMEOUT_MS:
 			if in_room():

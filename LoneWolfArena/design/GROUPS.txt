@@ -61,7 +61,17 @@ valid "sg", checked before the counter moves (one budget "gM" of 40 checks a sec
 up to 1.11.0 is never listed (its announce is unsigned) and signs nothing: its messages count as before;
 it ignores the members' "sg". Custom rooms use the same room: a room's host signs too (its room
 is made by _group_create), but its guests hold no key of it (Cloud._room_enter sets no _grp.lpk) and take
-its messages as before; the group's voice frames (their own topic) are not signed either.
+its messages as before (the host's "gvk" below is signed and checked with the host's key). The group's
+voice topic (ROOT/g/<gid>/v: frames "gv", voice keys "vp" / "vk") is sealed with the same shared keys, so
+each member of this build gives every member whose key it knows a pair key of their own in a "gvk"
+{"w": {id: 32 random bytes RSA-wrapped to that member's key}} in the group room (signed like all it says
+there; Cloud._gvk_tick: on a change, then every GVK_EVERY_MS 3 s for GVK_FOR_MS 30 s), and puts "gt" on
+all it sends on the voice topic: per member it gave a key, 2 bytes of that member's id and 6 bytes of
+HMAC-SHA256 under that pair's key over Cloud.gv_text (the group, the sender, the counter, the message
+without "gt", "f", "n" once parsed). A member holding a sender's key (_grp.vi, from its proven "gvk")
+takes nothing under its id on the voice topic without its tag, checked before the counter moves: no
+member speaks in another's name there or silences it with a huge counter. A build up to 1.11.0 sends no
+"gvk" and no tags (its frames count as before) and ignores both.
   "ginv" (inbox ROOT/u/<id>, like "tinv"): {"t":"ginv","from","name","bundle","sec","pk","sig"}
         sec = RSA(invitee pk, gid(16) + aes(32) + mac(32) + size byte), sig over "ginv|from|to|sec".
         Shown only from a friend this phone takes challenges from, while the lobby listens; not in a

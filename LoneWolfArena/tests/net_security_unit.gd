@@ -5,7 +5,7 @@ extends RefCounted
 ## the lobby announce (signed, a time window, checked a few a frame, friends and known players
 ## first), the DUO / SQUAD search ("gseek" signed, a fresh word against recorded ones, a silent
 ## host skipped), the group's room (the leader's and the members' messages signed: no member speaks
-## as the leader or as another member),
+## as the leader or as another member; its voice topic: tags of pair keys),
 ## QUICK MATCH ("seek" signed, a quick challenge's short wait, a silent seeker skipped ever longer),
 ## friend requests and answers in the inbox (signed, as the ones that wait on the relay), a
 ## team match's ping answers (a budget per sender), a GROUP CODE ask (always an answer) and a
@@ -59,6 +59,7 @@ static func run(runner: Node) -> void:
 	me._group_search()
 	me._group_leader()
 	me._group_members()
+	me._group_voice()
 	me._quick_match()
 	me._friend_inbox()
 	me._pong_per_sender()
@@ -495,6 +496,65 @@ func _group_members() -> void:
 	for id: String in [lead.my_id, mate.my_id, bad.my_id]:
 		Game.profile.friends.erase(id)
 	for c: RecordingCloud in [lead, mate, bad]:
+		c.free()
+
+
+## The group's voice topic: sealed with the group's keys too, a frame naming its own sender, so a
+## member could speak there in another member's name, or silence it with one frame carrying a huge
+## counter.
+func _group_voice() -> void:
+	var lead := _phone(0)
+	var mate := _phone(1)
+	var bad := _phone(2)
+	var ring := func(_n: String) -> void: pass
+	for c: RecordingCloud in [lead, mate, bad]:
+		c.group_invited.connect(ring)
+	Game.add_friend(lead.my_id, "LEAD")
+	Game.add_friend(mate.my_id, "MATE")
+	Game.add_friend(bad.my_id, "BAD")
+	Game.team_size = 4
+	_join_group(lead, mate, [])
+	_join_group(lead, bad, [mate])
+	var all := [lead, mate, bad]
+	for c: RecordingCloud in all:
+		for o: RecordingCloud in all:
+			if c != o:
+				_hear(c, o.hello_msg())
+	var room := Cloud.ROOT + "/g/" + String(lead._grp.gid)
+	var now := Time.get_ticks_msec()
+	for i in 3:                              # (each one's frame: its voice keys go out, everyone hears them)
+		for c: RecordingCloud in all:
+			c._tick_group(0.1, now + 700 * i)
+		for c: RecordingCloud in all:
+			for raw: PackedByteArray in c.take_raw(room):
+				for o: RecordingCloud in all:
+					if o != c:
+						o._on_group(raw)
+	_check((lead._grp.get("vi", {}) as Dictionary).has(mate.my_id) and (mate._grp.get("vi", {}) as Dictionary).has(lead.my_id)
+			and (bad._grp.get("vi", {}) as Dictionary).has(mate.my_id),
+		"the members of a group give each other keys for the voice topic (a signed \"gvk\")")
+	var heard := []
+	lead.voice_from.connect(func(_fr: PackedByteArray, from: String, _m: bool) -> void: heard.append(from))
+	var frame := PackedByteArray([1, 0, 0, 0])
+	frame.resize(104)
+	var aes: PackedByteArray = bad._grp.aes
+	var mac: PackedByteArray = bad._grp.mac
+	var n := Cloud._group_seq0() * 4
+	lead._on_group_voice(bad._seal({"k": "gv", "a": Marshalls.raw_to_base64(frame)}, mate.my_id, n, aes, mac))
+	_check(heard.is_empty(), "a member's made-up voice frame in another member's name is not played")
+	var before := heard.size()
+	_check(mate.send_group_voice(frame), "a member speaks on the group's voice topic")
+	for raw: PackedByteArray in mate.take_raw(room + "/v"):
+		lead._on_group_voice(raw)
+	_check(heard.size() == before + 1 and heard[-1] == mate.my_id,
+		"the real member is heard after a made-up frame with a huge counter in its name (%s)" % str(heard))
+	# A member that gave no key (a build up to 1.11.0) is heard as before.
+	(lead._grp.get("vi", {}) as Dictionary).erase(bad.my_id)
+	lead._on_group_voice(bad._seal({"k": "gv", "a": Marshalls.raw_to_base64(frame)}, bad.my_id, n * 2, aes, mac))
+	_check(heard.has(bad.my_id), "an older member's untagged frame is still played")
+	for id: String in [lead.my_id, mate.my_id, bad.my_id]:
+		Game.profile.friends.erase(id)
+	for c: RecordingCloud in all:
 		c.free()
 
 
