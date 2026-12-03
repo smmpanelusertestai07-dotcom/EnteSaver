@@ -103,8 +103,12 @@ jobs:
           GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/ci.keystore" GODOT_ANDROID_KEYSTORE_RELEASE_USER=ci \
           GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=cipass123 \
             godot --headless --path . --export-release "Android-x86_64" build/LoneWolfArena.apk
-          ls -la build
           test -s build/LoneWolfArena.apk
+          # More Android setting changes ride out without the game closing (tools/apk_config_changes.py),
+          # as in a release build (tools/build_apk.sh): the emulator test runs the same kind of APK.
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          LW_KEY_PASS=cipass123 tools/apk_config_changes.sh build/LoneWolfArena.apk "$RUNNER_TEMP/ci.keystore" ci "${bt%/}"
+          ls -la build
 
       - name: Check the APK's permissions
         working-directory: LoneWolfArena

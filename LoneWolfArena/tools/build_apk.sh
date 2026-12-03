@@ -138,6 +138,8 @@ add = ('    <uses-feature android:name="android.hardware.microphone" android:req
 i = t.index("    <application")
 open(p, "w").write(t[:i] + add + t[i:])
 PY
+  # More Android setting changes ride out without the game closing (tools/apk_config_changes.py).
+  python3 tools/apk_config_changes.py manifest android/build/src/main/AndroidManifest.xml
   # No Gradle daemon left behind (it would idle with more than a gigabyte of memory).
   export GRADLE_OPTS="${GRADLE_OPTS:-} -Dorg.gradle.daemon=false"
 fi
@@ -180,7 +182,11 @@ if [ "$AAB" = 1 ]; then
     done
     java -jar "$TOOL" dump config --bundle="$OUT" | grep -q "PAGE_ALIGNMENT_16K" \
       || { echo "ERROR: the bundle's native libraries are not aligned for 16 KB pages"; exit 1; }
-    echo "bundle manifest, permissions, optional features and 16 KB alignment: ok"
+    CFG="$(grep -oE 'android:configChanges="[^"]*"' <<< "$MANIFEST" | head -1)"
+    echo "$CFG"
+    grep -qE 'fontScale|0x5000ffff' <<< "$CFG" \
+      || { echo "ERROR: the bundle's game screen does not ride out font-size changes (configChanges)"; exit 1; }
+    echo "bundle manifest, permissions, optional features, setting changes and 16 KB alignment: ok"
   else
     echo "NOTE: no bundletool at $TOOL: the bundle's manifest and permissions were not checked"
   fi
@@ -188,6 +194,10 @@ if [ "$AAB" = 1 ]; then
   exit 0
 fi
 BT="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
+# More Android setting changes ride out without the game closing (tools/apk_config_changes.py says
+# which and why): the exported APK's manifest gets them, then it is aligned and signed again with
+# the same key.
+LW_KEY_PASS="$LW_KEY_PASS" tools/apk_config_changes.sh "$OUT" "$LW_KEYSTORE" "$LW_KEY_ALIAS" "$BT"
 CERTS="$("$BT/apksigner" verify --print-certs "$OUT" 2>/dev/null)"
 grep -E "Signer #1 certificate (DN|SHA-256)" <<< "$CERTS"
 # The game must accept its own signature, or every match would be voided.

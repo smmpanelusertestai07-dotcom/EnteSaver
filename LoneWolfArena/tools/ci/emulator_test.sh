@@ -44,7 +44,8 @@ adb shell settings put secure immersive_mode_confirmations confirmed
 # started, and the engine then closes the app: seen on a just-booted emulator, where the screen was
 # recreated 3 s after the launch and the test waited for a login that could not come. Wait until
 # the system has handed out the install's broadcasts before launching.
-timeout 120 adb shell am wait-for-broadcast-idle >/dev/null 2>&1 || log "broadcasts still busy after 120 s"
+timeout 120 adb shell am wait-for-broadcast-idle >/dev/null 2>&1 \
+  || log "the system did not report its broadcasts idle within 120 s: launching anyway"
 sleep 3
 adb logcat -c
 launch() { adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; }
@@ -163,6 +164,17 @@ sleep 2
 shot 06_look
 sleep 25
 shot 07_later
+# A system font size change must not close the game: Android recreates a screen for a change it
+# does not list as handled, and the engine closes the app then (tools/apk_config_changes.py).
+pid_before="$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')"
+adb shell settings put system font_scale 1.15
+sleep 10
+pid_after="$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')"
+adb shell settings put system font_scale 1.0
+sleep 4
+log "font size change: game pid ${pid_before:-none} -> ${pid_after:-gone}"
+font_ok=yes
+[ -n "$pid_before" ] && [ "$pid_after" = "$pid_before" ] || font_ok=no
 log "alive after test=$(alive)"
 adb logcat -d > "$OUT/logcat.txt"
 grep -o "\[LoneWolf\].*" "$OUT/logcat.txt" > "$OUT/markers.txt" || true
@@ -178,5 +190,6 @@ done
 if grep -q "\] login ready" "$OUT/markers.txt" && ! grep -q "\] profile created" "$OUT/markers.txt"; then
   log "MISSING marker: profile created (the guest login was shown but not passed)"; status=3
 fi
+if [ "$font_ok" != yes ]; then log "THE GAME CLOSED ON A SYSTEM FONT SIZE CHANGE"; status=4; fi
 if [ "$(alive)" != "yes" ]; then log "GAME NOT RUNNING AT END"; status=2; fi
 exit $status
