@@ -20,8 +20,8 @@ const ICON_DIR := "res://assets/ui/icons/"
 #     count as small digits at the lower right INSIDE the disc (red at none); the item in hand: the
 #     arc and the glyph ON_INK.
 #   FIRE (fire_frame): the darkest, almost opaque disc, a thin light ring on its edge with four
-#     short ticks, a faint dark band and a dotted halo round it; held, the whole button grows
-#     (HUD.fire_scale), its colours unchanged.
+#     short ticks, a faint dark band and a dotted halo round it; held, the disc with its ring and
+#     glyph grows over the band (HUD.fire_scale), its colours unchanged, the halo staying put.
 #   SMALL utility buttons (small_disc / glyph_button): the gear, voice, chat, marker, CHANGE GUN:
 #     a smaller, a little darker two-tone disc, the same glyph rules, never a text label.
 const BTN_BG := Color(0.075, 0.08, 0.09, 0.44)      # (with a widget's 85 %: the ground behind a button keeps 3/4 of its light, as the reference's)
@@ -241,20 +241,25 @@ static func item_arc(ci: CanvasItem, c: Vector2, r: float, opacity: float, activ
 
 
 ## FIRE's frame (the reference's): a thin light-grey ring on the disc's edge with four short ticks at
-## 12, 3, 6 and 9 o'clock, a faint dark band round the disc out to the dotted halo (the drag area,
-## FIRE_HALO x the radius). Its colours never change; held, the caller draws the whole button larger
-## (HUD.fire_scale). (The ticks and the dots are one draw command each.)
+## 12, 3, 6 and 9 o'clock, a faint dark band round the disc out to FIRE_BAND x its resting radius
+## `r`, and the dotted halo (the drag area) at FIRE_HALO x `r`. Its colours never change; held, the
+## caller draws the disc `grow` x larger (HUD.fire_scale) and the ring and ticks go with its edge,
+## over the band (the grown disc covers it), while the halo stays where it is, as the reference's.
+## (The ticks and the dots are one draw command each.)
 const FIRE_HALO := 1.42
-static func fire_frame(ci: CanvasItem, c: Vector2, r: float, opacity: float) -> void:
-	ci.draw_arc(c, r * (1.0 + FIRE_HALO) * 0.5, 0.0, TAU, 72, Color(0, 0, 0, 0.13 * opacity), r * (FIRE_HALO - 1.0), true)
+const FIRE_BAND := 1.22
+static func fire_frame(ci: CanvasItem, c: Vector2, r: float, opacity: float, grow := 1.0) -> void:
+	var rd := r * grow
+	if FIRE_BAND > grow + 0.01:
+		ci.draw_arc(c, r * (grow + FIRE_BAND) * 0.5, 0.0, TAU, 72, Color(0, 0, 0, 0.16 * opacity), r * (FIRE_BAND - grow), true)
 	var line := Color(0.86, 0.86, 0.86, 0.66 * opacity)
-	var lw := maxf(1.5, r * 0.032)
-	ci.draw_arc(c, r - lw * 0.5, 0.0, TAU, 96, line, lw, true)
+	var lw := maxf(1.5, rd * 0.032)
+	ci.draw_arc(c, rd - lw * 0.5, 0.0, TAU, 96, line, lw, true)
 	var ticks := PackedVector2Array()
 	for k in 4:
 		var d := Vector2.from_angle(TAU * k / 4.0)
-		ticks.append(c + d * (r - r * 0.09))
-		ticks.append(c + d * (r - lw * 0.5))
+		ticks.append(c + d * (rd - rd * 0.09))
+		ticks.append(c + d * (rd - lw * 0.5))
 	ci.draw_multiline(ticks, line, lw * 1.15, true)
 	var dots := PackedVector2Array()
 	var n := 56

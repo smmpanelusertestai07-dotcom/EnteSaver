@@ -166,7 +166,7 @@ listed here. If a part needs something new from the core, add it in its own file
   darker `FIRE_BG`), `two_tone(ci, c, r, col)` / `two_tone_alphas(alpha)` (the discs' darker inner
   `DISC_INNER` of the radius and lighter band, as dark as `col` on average), `item_arc` +
   `count_badge` (ITEM buttons: a thin arc and the count as digits inside the disc), `fire_frame`
-  (FIRE's thin ring with four ticks, dark band and dotted halo at `FIRE_HALO` x the radius),
+  (FIRE's thin ring with four ticks on the disc's edge at `grow` x the resting radius, the dark band out to `FIRE_BAND` = `HUD.FIRE_GROW` and the dotted halo at `FIRE_HALO` x the resting radius),
   `small_disc` / `glyph_button` (SMALL utility buttons: gear, voice, chat, marker, CHANGE GUN: no
   label), `close_button` (a panel's bare orange X). `HudDraw.face(kind)` is the HUD's font
   lookup: UI.font's kinds plus "light" (the number face's light cut, assets/fonts/number_light.ttf:

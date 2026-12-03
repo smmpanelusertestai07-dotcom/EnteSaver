@@ -54,7 +54,7 @@ const SPRINT_HOLD := 0.12          # seconds past the ring before the sprint loc
 const JOY_ZONE_X := 0.4            # floating joystick: the left 40 % of the screen
 const FIRE_TRAVEL := 1.25          # how far a held FIRE button follows the finger (x its radius)
 const FIRE_HALO := 0.42            # FIRE's dotted ring reaches this far past its disc (x its radius; HudDraw.FIRE_HALO - 1)
-const FIRE_GROW := 1.22            # FIRE held: the whole button drawn this much larger (the reference's 120 -> 147 px)
+const FIRE_GROW := HudDraw.FIRE_BAND   # FIRE held: its disc drawn this much larger, over its band (the reference's 120 -> 147 px)
 const FIRE_GROW_S := 0.08          # ... eased in over this long, and back as long on release (taps stay as they were)
 const FEED_Y := [0.853, 0.81, 0.767]
 const FEED_Y_SOLO := 0.767         # the 1 vs 1's line: the reference's place, over the bottom row
@@ -1212,9 +1212,9 @@ func _draw_button(id: String, vs: Vector2) -> void:
 			goff = Vector2(0, -r * 0.16)
 	if id == "fire_r":
 		# FIRE: held, it grows (the reference's x1.22) instead of lighting up; the colours stay.
-		var rs := r * (fire_scale() if not editor_mode else 1.0)
-		HudDraw.button(self, c, rs, glyph, o, false, act, en, gscale, goff, HudDraw.FIRE_BG)
-		HudDraw.fire_frame(self, c, rs, o)
+		var k := fire_scale() if not editor_mode else 1.0
+		HudDraw.button(self, c, r * k, glyph, o, false, act, en, gscale, goff, HudDraw.FIRE_BG)
+		HudDraw.fire_frame(self, c, r, o, k)
 		return
 	if id == "scope" and act:
 		# Scoped: the reference's soft glow behind the lit reticle, its corner brackets turned into
