@@ -338,7 +338,8 @@ func _quit_and_wait(cloud: Cloud, host: bool, other: String) -> void:
 
 ## PUBLIC rooms, LIVE (the guest's CUSTOM ROOM page is open the whole time; the phones agree on
 ## the moment over the friends chat):
-##  1. the guest's list is empty (the empty state with CREATE ROOM) and says so to the host;
+##  1. the guest's list is empty (LOOKING FOR ROOMS at first, then the empty state with CREATE ROOM)
+##     and says so to the host;
 ##  2. the host opens PUB_CODE (DUO, PUBLIC as a new room is, no password): its row shows on the
 ##     guest's list within about 2 s, reading 1 / 4 with no padlock;
 ##  3. the guest taps the row and is in without a password: the card says 2 / 4 within about 2 s;
@@ -409,11 +410,15 @@ func _public_room(cloud: Cloud, host: bool, other: String) -> void:
 	var s_pk := stranger.save_to_string(true)
 	var s_id := s_pk.sha256_text().left(32)
 	lobby.friends.open("rooms")
-	await at.wait(1.5)
+	await at.wait(0.6)
 	var page := lobby.dialogs.modal
-	if page == null or page.find_child("RoomsEmpty", true, false) == null or page.find_child("RoomsEmptyCreate", true, false) == null \
+	var looked := page != null and page.find_child("RoomsEmpty", true, false) != null and page.find_child("RoomsEmptyCreate", true, false) == null
+	await at.wait(float(RoomList.LOOK_MS) / 1000.0 + 0.6)     # (LOOKING FOR ROOMS while the relay's kept cards may still come)
+	page = lobby.dialogs.modal
+	if not looked or page == null or page.find_child("RoomsEmpty", true, false) == null or page.find_child("RoomsEmptyCreate", true, false) == null \
 			or not hub.list().is_empty():
-		_fail("with no room open the list should be the empty state with CREATE ROOM (%d listed)" % hub.list().size())
+		_fail("with no room open the list should read LOOKING FOR ROOMS at first, then the empty state with CREATE ROOM (%s, %d listed)" % [
+			"looked" if looked else "no LOOKING", hub.list().size()])
 	await _tell(cloud, other, "list open")
 	# 2. LIVE: the new room's row, while the page stays open
 	var row: Array = [null]
