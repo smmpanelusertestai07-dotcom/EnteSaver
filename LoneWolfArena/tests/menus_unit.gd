@@ -853,9 +853,9 @@ func _room_replay_window() -> void:
 
 ## S-07 in rooms, players to host: every player holds the same room keys, so any of them could say a
 ## player's leave, place change or chat line in its name to the host, or silence it there with one
-## message of a huge counter. This version's player (its ask said "hv") signs what it says
-## (PLAYER_SIGNED); the host takes it only signed by that player's key, before its counter moves. An
-## older player's (no "hv") counts as before.
+## message of a huge counter. This version's player (its ask said "hv") signs what it says once
+## ("sg" over Cloud.group_msg_text, as every member); the host takes it only signed by that player's
+## key, before its counter moves. An older player's (no "hv") counts as before.
 func _room_player_signed() -> void:
 	var host := SpyCloud.new()
 	host._use_key(Crypto.new().generate_rsa(2048))
@@ -869,6 +869,9 @@ func _room_player_signed() -> void:
 	_check(guest.in_room() and String((host._grp.get("signers", {}) as Dictionary).get(guest.my_id, "")) == guest._pk_pem,
 		"the host keeps the key of a player of this version it let in")
 	var gj := guest._group_packet({"k": "gjoin", "name": "GUEST", "bundle": "default"})
+	var gj_open := guest._unseal(gj, guest._grp.aes, guest._grp.mac)
+	_check(typeof(gj_open.get("sg")) == TYPE_STRING and not gj_open.has("ps") and not gj_open.has("ct") and String(gj_open.get("name", "")) == "GUEST",
+		"a player's message carries one signature (\"sg\", as every member's) and no second copy of itself as text")
 	host._on_group(gj)
 	_check(host._group_has(guest.my_id), "the player's signed join seats it")
 	# what another player in the room could send in the guest's name (it holds the room keys too)

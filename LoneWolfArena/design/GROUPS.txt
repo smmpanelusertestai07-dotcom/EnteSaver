@@ -60,9 +60,12 @@ one of its signed messages here verified (_grp.msk); from then on whatever comes
 with a valid "sg", checked before the counter moves (one budget "gM" of 40 checks a second). A member of a
 build up to 1.11.0 signs nothing and is listed only as a FRIEND, from its unsigned announce ("ts" 0, no key
 it signs with: Cloud._old_friend_hello, _member_key): its messages count as before; it ignores the
-members' "sg". Custom rooms use the same room: a room's host signs too (its room
-is made by _group_create), but its guests hold no key of it (Cloud._room_enter sets no _grp.lpk) and take
-its messages as before (the host's "gvk" below is signed and checked with the host's key). The group's
+members' "sg". Custom rooms use the same room, with one rule for each side: the room's host signs
+what only it may say (its roster, KICK, CLOSE, START: Cloud.ROOM_SIGNED, "ct" / "sn" / "hs", INTERFACES.txt)
+and its "gvk" below with "sg" ("sg" is not checked under _grp.lpk there: Cloud._room_enter sets none; its
+players check the host's own key, _grp.host_pk); a room's PLAYER signs all it says once, with this "sg" as
+any member (no second signature): the host checks it under the key the player asked in with (_grp.signers,
+an ask that said "hv"), the other players under the key they know for it (_member_key). The group's
 voice topic (ROOT/g/<gid>/v: frames "gv", voice keys "vp" / "vk") is sealed with the same shared keys, so
 each member of this build gives every member whose key it knows a pair key of their own in a "gvk"
 {"w": {id: 32 random bytes RSA-wrapped to that member's key}} in the group room (signed like all it says
