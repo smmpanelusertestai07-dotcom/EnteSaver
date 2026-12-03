@@ -19,11 +19,19 @@ extends RefCounted
 ## topic's, the signature, never a blocked host's and never this phone's own.
 ## The closing card: {"t": "rgone", "id", "pk", "code", "ts", "sig" over gone_text}: only the host
 ## can take its room off the list at once.
+## THE CARD'S EXTENSION (this version's hosts; a reader before it ignores these fields, its "sig"
+## over the same pinned card_text stays): "rr" the room's full rules (RoomRules.text: the list's
+## RULES SHEET), "pl": 1 while the room's match runs (its host is away in it or on its results:
+## the row reads PLAYING, nobody joins it, QUICK JOIN skips it), and "xs", the host's signature
+## over ext_text (the card's text and these fields). A reader of this version checks "xs" alone
+## when it is there (it covers the whole card); a card whose "xs" fails is read as an older one
+## (its "sig" checked, the extension dropped), so a copy with fields added on the way changes
+## nothing.
 ## WHAT ANYONE ON THE RELAY CAN SEND, AND WHAT IT COSTS HERE:
 ##  - a flood of cards: a message is only put in a queue (`offer`: one waiting card per host, the
-##    newest); `pump` (every frame, Cloud) checks at most CHECKS_PER_FRAME signatures and one per
-##    host in HOST_GAP_MS. A card that is not newer than the one held, or the very same one again,
-##    costs no signature check.
+##    newest); `pump` (every frame, Cloud) checks at most CHECKS_PER_FRAME cards (a signature each;
+##    one more for a card whose extension's own fails) and one per host in HOST_GAP_MS. A card that
+##    is not newer than the one held, or the very same one again, costs no signature check.
 ##  - an empty message on someone's topic (no proof at all): the room stays listed and goes DOUBT_MS
 ##    later unless its host says its card again; a host of this version hears its topic cleared and
 ##    does so at once (`cleared`, the same bytes: no new check anywhere). A 1.10.x host's closed room
@@ -98,6 +106,7 @@ var _off := {}                     # id -> {"off": its time minus this clock, "p
 var _resend_at := 0                # the tick time this phone's own card is said again (0: not asked for)
 var _resent_ms := -100000
 var _took := false                 # the last `take` accepted a signed card or closing card (pump: the host's turn)
+var _frame := -1                   # the frame `process` last ran in (the lobby's and Cloud's calls: once a frame)
 
 ## The one list every page reads, kept on the Game autoload (meta "net_rooms"; a static of this
 ## script holding its own instance would never be freed at exit).
@@ -113,6 +122,11 @@ static func card_text(d: Dictionary) -> String:
 		int(d.filled), int(d.total), String(d.rules), "1" if typeof(d.pw) == TYPE_BOOL and d.pw else "0", String(d.code), int(d.ts)]
 
 
+## The signed text of a card with its extension: card_text and the playing flag and full rules.
+static func ext_text(d: Dictionary) -> String:
+	return "%s|x|%s|%s" % [card_text(d), "1" if d.has("pl") else "0", String(d.get("rr", ""))]
+
+
 ## The signed text of a closing card.
 static func gone_text(id: String, code: String, ts: int) -> String:
 	return "rgone|%s|%s|%d" % [id, code, ts]
@@ -124,7 +138,14 @@ static func card_json(fields: Dictionary, id: String, pk: String, ts: int, key: 
 	var d := {"t": "room", "v": 1, "sv": SIGNS, "id": id, "pk": pk, "host": String(fields.get("host", "")), "name": String(fields.get("name", "")),
 		"size": int(fields.get("size", 1)), "filled": int(fields.get("filled", 0)), "total": int(fields.get("total", 2)),
 		"rules": String(fields.get("rules", "")), "pw": fields.get("pw", false), "code": String(fields.get("code", "")), "ts": ts}
-	d.sig = Marshalls.raw_to_base64(Crypto.new().sign(HashingContext.HASH_SHA256, card_text(d).sha256_buffer(), key))
+	var c := Crypto.new()
+	d.sig = Marshalls.raw_to_base64(c.sign(HashingContext.HASH_SHA256, card_text(d).sha256_buffer(), key))
+	if String(fields.get("rr", "")) != "" or bool(fields.get("pl", false)):
+		if String(fields.get("rr", "")) != "":
+			d.rr = String(fields.rr)
+		if bool(fields.get("pl", false)):
+			d.pl = 1
+		d.xs = Marshalls.raw_to_base64(c.sign(HashingContext.HASH_SHA256, ext_text(d).sha256_buffer(), key))
 	return JSON.stringify(d)
 
 
@@ -190,7 +211,13 @@ static func _entry(d: Dictionary, topic_id: String, now: int, me: String, any_ag
 	var ts := int(d.ts)
 	if id != topic_id or id == me or id != String(d.pk).sha256_text().left(32) or (not any_age and not fresh(ts, now)):
 		return {}
-	if Game.is_blocked(id) or not Cloud.verify_signed(String(d.pk), card_text(d), String(d.sig)):
+	if Game.is_blocked(id):
+		return {}
+	# the extension: believed with its own signature over the whole card (one check), else dropped
+	var ext := typeof(d.get("xs")) == TYPE_STRING and String(d.xs).length() <= 700 \
+		and (not d.has("pl") or _whole(d.get("pl"), 1, 1)) and (not d.has("rr") or typeof(d.get("rr")) == TYPE_STRING) \
+		and String(d.get("rr", "")).length() <= 400 and Cloud.verify_signed(String(d.pk), ext_text(d), String(d.xs))
+	if not ext and not Cloud.verify_signed(String(d.pk), card_text(d), String(d.sig)):
 		return {}
 	var who := Game.clean_name(String(d.host))
 	if who == "":
@@ -199,13 +226,15 @@ static func _entry(d: Dictionary, topic_id: String, now: int, me: String, any_ag
 	return {"id": id, "host": who, "name": room if room != "" else RoomRules.default_name(who),
 		"size": int(d.size), "filled": int(d.filled), "total": int(d.total), "rules": Game.clean_text(String(d.rules), FIELD_MAX),
 		"pw": bool(d.pw), "code": code, "ts": ts, "pk": String(d.pk), "sig": String(d.sig),
-		"sv": int(d.sv) if _whole(d.get("sv"), 1, 99) else 1}
+		"sv": int(d.sv) if _whole(d.get("sv"), 1, 99) else 1,
+		"playing": ext and d.has("pl"), "full_rules": RoomRules.parse(d.get("rr")) if ext else {}}
 
 
 ## What a row shows of a card (its time aside): two cards alike here are the same row.
 static func shown(e: Dictionary) -> String:
-	return "%s|%s|%s|%d|%d|%d|%s|%s|%d" % [String(e.get("code", "")), String(e.get("name", "")), String(e.get("host", "")), int(e.get("size", 1)),
-		int(e.get("filled", 0)), int(e.get("total", 2)), String(e.get("rules", "")), str(bool(e.get("pw", false))), int(e.get("sv", 1))]
+	return "%s|%s|%s|%d|%d|%d|%s|%s|%d|%s" % [String(e.get("code", "")), String(e.get("name", "")), String(e.get("host", "")), int(e.get("size", 1)),
+		int(e.get("filled", 0)), int(e.get("total", 2)), String(e.get("rules", "")), str(bool(e.get("pw", false))), int(e.get("sv", 1)),
+		"P" if bool(e.get("playing", false)) else ""]
 
 
 ## A message on "/rm/<topic_id>" as it comes off the relay (Cloud): nothing is checked here. An
@@ -449,11 +478,13 @@ func list(ticks := Time.get_ticks_msec(), size := 0, open_only := false) -> Arra
 	var out: Array = []
 	for k: String in cards:
 		var e: Dictionary = cards[k]
-		if not Game.is_blocked(k) and (size == 0 or int(e.size) == size) and not (open_only and is_full(e)):
+		if not Game.is_blocked(k) and (size == 0 or int(e.size) == size) and not (open_only and not joinable(e)):
 			out.append(e)
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if is_full(a) != is_full(b):
-			return is_full(b)
+		var a_out := is_full(a) or bool(a.get("playing", false))
+		var b_out := is_full(b) or bool(b.get("playing", false))
+		if a_out != b_out:
+			return b_out
 		if int(a.get("rank", 2)) != int(b.get("rank", 2)):
 			return int(a.get("rank", 2)) < int(b.get("rank", 2))
 		if int(a.get("first", 0)) != int(b.get("first", 0)):
@@ -466,10 +497,16 @@ static func is_full(e: Dictionary) -> bool:
 	return int(e.get("filled", 0)) >= int(e.get("total", 2))
 
 
-## How many rooms are listed and how many of them have a free place: {"rooms", "open"}.
+## Whether a listed room can be joined from here now: a free place, its match not running, its
+## host of a version that proves its answers (SIGNS). The OPEN counts and OPEN ONLY are these.
+static func joinable(e: Dictionary) -> bool:
+	return not is_full(e) and not bool(e.get("playing", false)) and int(e.get("sv", 1)) >= SIGNS
+
+
+## How many rooms are listed and how many of them can be joined now (joinable): {"rooms", "open"}.
 func count(ticks := Time.get_ticks_msec()) -> Dictionary:
 	var all := list(ticks)
-	return {"rooms": all.size(), "open": all.filter(func(e: Dictionary) -> bool: return not is_full(e)).size()}
+	return {"rooms": all.size(), "open": all.filter(joinable).size()}
 
 
 ## QUICK JOIN's room: one with a free place and no password ({} when none), a friend's before a
@@ -508,16 +545,27 @@ func card_of(id: String, ticks := Time.get_ticks_msec()) -> Dictionary:
 	return cards.get(id, {}) if id != "" and not Game.is_blocked(id) else {}
 
 
-## What this phone's public room card says now ({} when it hosts no public room, or its match runs).
+## What this phone's public room card says now ({} when it hosts no public room). While the room's
+## match runs (its host away in it or on its results: Cloud.room_again) the card stays, PLAYING
+## ("pl"), until the room opens again after it (or will not: Cloud._room_away_end clears it).
 static func my_fields(cloud: Cloud) -> Dictionary:
-	if cloud == null or cloud.room_code == "" or not cloud.room_public or not cloud.in_room() \
+	if cloud == null:
+		return {}
+	var was_room: Dictionary = cloud.room_again
+	if cloud.room_code == "" and bool(was_room.get("host", false)) and bool(was_room.get("public", false)):
+		var a_size := int(was_room.get("size", 1))
+		var a_rules := RoomRules.sanitize(was_room.get("rules", {}))
+		return {"host": String(Game.profile.name), "name": String(a_rules.name), "size": a_size,
+			"filled": clampi(int(was_room.get("filled", 1)), 1, 2 * a_size), "total": 2 * a_size, "rules": summary(a_rules, a_size > 1),
+			"pw": String(was_room.get("pin", "")) != "", "code": String(was_room.code), "rr": RoomRules.text(a_rules), "pl": true}
+	if cloud.room_code == "" or not cloud.room_public or not cloud.in_room() \
 			or String(cloud.group.get("leader", "")) != cloud.my_id or cloud.in_match_now():
 		return {}
 	var size := int(cloud.group.get("size", 1))
 	var rules := RoomRules.sanitize(cloud.room_rules)
 	return {"host": String(Game.profile.name), "name": String(rules.name), "size": size,
 		"filled": clampi((cloud.group.get("members", []) as Array).size(), 1, 2 * size), "total": 2 * size,
-		"rules": summary(rules, size > 1), "pw": cloud.room_pin != "", "code": cloud.room_code}
+		"rules": summary(rules, size > 1), "pw": cloud.room_pin != "", "code": cloud.room_code, "rr": RoomRules.text(rules)}
 
 
 ## The rules in a few words for a list row (the first two of RoomRules.summary).
@@ -528,8 +576,8 @@ static func summary(rules: Dictionary, team: bool) -> String:
 
 ## Stops publishing and takes the card off the relay (the room closed, the lobby is left).
 func stop(cloud: Cloud) -> void:
-	if hosting == "":
-		return
+	if hosting == "" or (cloud and bool(my_fields(cloud).get("pl", false))):
+		return                       # (the room's match: its card stays, PLAYING, Cloud keeps it said)
 	hosting = ""
 	_sent_sig = ""
 	_resend_at = 0
@@ -563,11 +611,13 @@ func cleared(ticks := Time.get_ticks_msec()) -> void:
 	_resend_at = maxi(ticks, _resent_ms + RESEND_MS)
 
 
-## Every frame from the lobby: this phone's PUBLIC room's card, again every CARD_EVERY_S and at once
-## when what it says changed; cleared once the room is closed, private or gone.
+## Every frame from the lobby (and from Cloud while the host is away in its room's match: no lobby
+## then): this phone's PUBLIC room's card, again every CARD_EVERY_S and at once when what it says
+## changed; cleared once the room is closed, private or gone. Once a frame, whoever calls.
 func process(delta: float, cloud: Cloud, ticks := Time.get_ticks_msec()) -> void:
-	if cloud == null:
+	if cloud == null or Engine.get_process_frames() == _frame:
 		return
+	_frame = Engine.get_process_frames()
 	var f := my_fields(cloud)
 	if f.is_empty():
 		stop(cloud)

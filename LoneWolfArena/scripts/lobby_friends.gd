@@ -176,6 +176,8 @@ func process(delta: float) -> void:
 		_badge_t = 0.5
 		_update_badge()
 		_update_rooms_badge()
+		if _net_kind == "rooms" and _net_list and is_instance_valid(_net_list):
+			_refresh_friends()           # (LOOKING FOR ROOMS ends on its own: RoomList.fill, RoomList.looking)
 	if _scroll_back >= 0 and _net_scroll and is_instance_valid(_net_scroll):
 		_scroll_wait -= 1
 		if _scroll_wait <= 0:                # two frames: the new list and the window are laid out
@@ -249,6 +251,10 @@ func open(kind := "online", back := false) -> void:
 	if rooms_page:
 		lobby.dialogs.modal.set_meta("rooms_live", true)     # the live room list while this page is open (_follow_rooms)
 		_follow_rooms()
+		if not inside:
+			# this phone's banner strip at the top left, as on the room's page (RoomPage builds its own)
+			var inner := (page.body as Control).get_parent() as Control
+			inner.move_child(RoomPage.own_strip(inner, "PageHead", "PageMe"), (page.body as Control).get_index() + 1)
 	if create_form:
 		lobby.dialogs.modal.set_meta("on_back", open.bind("rooms"))     # the create form's X: back to the list
 	if inside:
@@ -579,8 +585,8 @@ func room_tapped(row: Dictionary, typed := false) -> void:
 		return
 	if NetRooms.is_full(e):
 		note("ROOM %s IS FULL" % String(e.code))
-	elif bool(e.get("busy", false)):
-		note("ROOM %s IS PLAYING A MATCH: TRY AGAIN WHEN IT IS BACK" % String(e.code))
+	elif bool(e.get("playing", false)):
+		note("ROOM %s IS PLAYING A MATCH: JOIN IT WHEN THE MATCH ENDS" % String(e.code))
 	elif int(e.get("sv", 1)) < NetRooms.SIGNS:
 		note("ROOM %s: ITS HOST MUST UPDATE THE GAME FIRST (AN OLDER VERSION)" % String(e.code))
 	elif bool(e.pw):

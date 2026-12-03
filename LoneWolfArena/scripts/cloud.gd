@@ -815,6 +815,8 @@ func _tick_room(delta: float, now := Time.get_ticks_msec()) -> void:
 			room_changed.emit()
 		_room_answer_late(now)
 	_pump_rooms(now)
+	if away_code() != "":
+		NetRooms.hub().process(delta, self, now)     # (the room's match: its card says PLAYING, no lobby here to say it)
 
 
 # ---------------------------------------------------------------- MQTT 3.1.1 (QoS 0)
@@ -2633,7 +2635,8 @@ func room_keep() -> void:
 	room_again = {}
 	if room_code != "" and in_room() and String(group.leader) == my_id:
 		room_again = {"host": true, "code": room_code, "pin": room_pin, "rules": room_rules.duplicate(true),
-			"size": int(group.get("size", 1)), "public": room_public, "kicked": _room_kicked.duplicate()}
+			"size": int(group.get("size", 1)), "public": room_public, "kicked": _room_kicked.duplicate(),
+			"filled": (group.get("members", []) as Array).size()}
 		if String(was.get("code", "")) != room_code:
 			_room_away_end(was)
 		return
@@ -2734,6 +2737,8 @@ func _room_away_end(r: Dictionary) -> void:
 	if not bool(r.get("host", false)):
 		return
 	var code := String(r.code)
+	if NetRooms.hub().hosting == code and room_code != code:
+		NetRooms.hub().stop(self)        # (its PLAYING card goes: the room will not open again)
 	if _connected and room_code != code:
 		_unsubscribe(ROOT + "/c/" + code)
 	var asked: Dictionary = r.get("asked", {})

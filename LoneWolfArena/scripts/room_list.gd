@@ -9,8 +9,16 @@ extends RefCounted
 ## plate that brightens to the right under slanted bands, a hazard edge along its foot and a cut
 ## corner: the room's name over "ID <code>" and its host, the mode over the rules, the team size over
 ## a people mark and n / max, a padlock when it has a password, a divider and the join mark (a flag
-## with a plus). A full room is dimmed, reads FULL and sorts last. A tap joins (the password asked
-## first when it has one).
+## with a plus). A full room is dimmed, reads FULL and sorts last; a room whose match runs reads
+## PLAYING in gold where the join mark is (NetRooms "playing": not joined, QUICK JOIN skips it) and
+## is back to normal when its host opens it again. A tap on the join mark joins (the password asked
+## first when it has one); a tap on the rest of the row opens its RULES SHEET over the list
+## (RoomSheet: the mode in yellow caps, the team size, the whole rule table with what is off
+## CLASSIC in yellow, JOIN at its foot; a tap outside closes it).
+## The head's count: the rooms that can be joined now (NetRooms.joinable), then the full ones and
+## those playing. For LOOK_MS after the listening (re)starts (the page opened, REFRESH, the relay
+## back) an empty list says LOOKING FOR ROOMS. REFRESH re-reads the list at once (back to its top)
+## and then counts REFRESH_S down where its mark is.
 ## The list is LIVE (NetRooms): a new room, a closed one and every join or leave show within a
 ## moment; nothing is drawn again while only the cards' times change. The rows are KEPT (fill): a
 ## room that stays keeps its node and its place among the rooms of its kind (a new room goes under
@@ -31,6 +39,12 @@ const PIC_W := 176.0
 const PLATE_A := Color(0.36, 0.23, 0.04, 0.96)       # the row's plate, left ..
 const PLATE_B := Color(0.76, 0.51, 0.05, 0.96)       # .. to right (white caps stay readable on it)
 const MAP_NAME := "CARGO CAGE"
+const JOIN_W := 104.0                # the join mark's part of a row (a tap there joins, elsewhere: the rules)
+const LOOK_MS := 2000
+const REFRESH_S := 10
+const PLAYING_GOLD := Color(1.0, 0.8, 0.28)
+
+static var refresh_until := 0        # (the countdown outlives the page being built again)
 
 
 ## The side tabs: the team-size filter, each with the number of rooms it would list.
@@ -84,9 +98,16 @@ static func build_bar(lf: LobbyFriends, v: VBoxContainer) -> void:
 	again.name = "RoomsRefresh"
 	again.tooltip_text = "REFRESH"
 	again.pressed.connect(func() -> void:
+		if Time.get_ticks_msec() < refresh_until:
+			return
 		Game.cloud_service().refresh_rooms()
-		lf.note("LIST REFRESHED"))
+		if lf._net_scroll and is_instance_valid(lf._net_scroll):
+			lf._net_scroll.scroll_vertical = 0      # (back to the top: the list is read again)
+		refresh_until = Time.get_ticks_msec() + REFRESH_S * 1000
+		count_down(again))
 	bar.add_child(again)
+	if Time.get_ticks_msec() < refresh_until:
+		count_down(again)
 	var code := lf._text_field("TAP TO ENTER A ROOM ID", 6, true)
 	code.name = "RoomsIdField"
 	code.size_flags_horizontal = Control.SIZE_FILL
@@ -126,6 +147,26 @@ static func build_bar(lf: LobbyFriends, v: VBoxContainer) -> void:
 	v.add_child(bar)
 
 
+## REFRESH after a tap: dimmed, the seconds left where its mark is, itself again at the end.
+static func count_down(b: Button) -> void:
+	b.disabled = true
+	b.queue_redraw()
+	var t := Timer.new()
+	t.wait_time = 0.25
+	t.autostart = true
+	b.add_child(t)
+	t.timeout.connect(func() -> void:
+		if Time.get_ticks_msec() >= refresh_until:
+			b.disabled = false
+			t.queue_free()
+		b.queue_redraw())
+
+
+## Whether an empty list is still being heard: the first LOOK_MS after the listening (re)started.
+static func looking(cloud: Cloud, ticks := Time.get_ticks_msec()) -> bool:
+	return cloud.status == "online" and ticks - cloud._rooms_sub_ms < LOOK_MS
+
+
 ## Only the digits of a text (a pasted "ROOM 123 456" is 123456).
 static func digits(t: String) -> String:
 	var d := ""
@@ -145,10 +186,15 @@ static func icon_button(kind: String) -> Button:
 	b.add_theme_stylebox_override("hover", UI.chamfer(Color(0.27, 0.26, 0.28, 0.95), 6, 1, Color(1, 1, 1, 0.35), 0.0, ["br"]))
 	b.add_theme_stylebox_override("pressed", UI.chamfer(Color(UI.ACCENT, 0.35), 6, 1, UI.ACCENT, 0.0, ["br"]))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("disabled", UI.chamfer(Color(0.14, 0.13, 0.15, 0.95), 6, 1, Color(1, 1, 1, 0.12), 0.0, ["br"]))
 	b.draw.connect(func() -> void:
 		var c := b.size * 0.5
 		var ink := UI.ACCENT if b.is_pressed() else UI.TEXT
-		if kind == "refresh":
+		if kind == "refresh" and b.disabled and Time.get_ticks_msec() < refresh_until:
+			# the countdown in place of the mark
+			var left := ceili(float(refresh_until - Time.get_ticks_msec()) / 1000.0)
+			HudDraw.text(b, str(left), c + Vector2(0, 1), 22, UI.TEXT_DIM, 1, 0, "number")
+		elif kind == "refresh":
 			var r := b.size.y * 0.21
 			for k in 2:
 				var a0 := PI * float(k) + 0.5
@@ -197,9 +243,9 @@ static func fill(lf: LobbyFriends, cloud: Cloud, list: VBoxContainer, page: Cont
 				tab.text = "%s  %d" % [String(t[1]), k] if k > 0 else String(t[1])
 		var count := page.find_child("RoomsCount", true, false) as Label
 		if count:
-			var open_n := all.filter(func(e: Dictionary) -> bool: return not NetRooms.is_full(e)).size()
-			count.text = "" if all.is_empty() else "%d OPEN" % open_n if open_n == all.size() else "%d OPEN  ·  %d FULL" % [open_n, all.size() - open_n]
-	var sig := signature(rooms, more, cloud.status, lf, hidden)
+			count.text = count_text(all)
+	var look := looking(cloud, ticks)
+	var sig := signature(rooms, more, cloud.status + ("|look" if look else ""), lf, hidden)
 	if sig == lf._net_sig:
 		return
 	lf._net_sig = sig
@@ -226,10 +272,11 @@ static func fill(lf: LobbyFriends, cloud: Cloud, list: VBoxContainer, page: Cont
 			if int(was[rid]) != at:
 				moved = true             # (a row above went or came: this one is somewhere else now)
 			var had := b.get_meta("room") as Dictionary
-			if NetRooms.shown(had) != NetRooms.shown(e):
+			if String(b.get_meta("shown", "")) != NetRooms.shown(e):     # (what the row drew last: a card changed in place too)
 				if String(had.code) != String(e.code):
 					moved = true         # (this host's next room in the same row: a finger aimed at the one before)
 				b.name = "PublicRoom_" + String(e.code)
+				b.set_meta("shown", NetRooms.shown(e))
 				b.queue_redraw()
 			b.set_meta("room", e)
 			b.set_meta("full", NetRooms.is_full(e))
@@ -242,7 +289,7 @@ static func fill(lf: LobbyFriends, cloud: Cloud, list: VBoxContainer, page: Cont
 	if moved:
 		hub.moved_ms = ticks
 	if rooms.is_empty():
-		list.add_child(empty(lf, online, not all.is_empty()))
+		list.add_child(empty(lf, online, not all.is_empty(), look))
 	if more > 0:
 		var l := UI.label("+ %d MORE ROOM%s: PICK A TEAM SIZE OR OPEN ONLY TO NARROW THE LIST" % [more, "" if more == 1 else "S"], 16, UI.TEXT_DIM, "bold")
 		l.name = "RoomsMore"
@@ -257,14 +304,31 @@ static func fill(lf: LobbyFriends, cloud: Cloud, list: VBoxContainer, page: Cont
 		list.add_child(l)
 
 
-## Nothing to list: why, and a big CREATE ROOM (no rooms at all), or what the filter hides.
-static func empty(lf: LobbyFriends, online: bool, filtered: bool) -> Control:
+## The head's count: the rooms that can be joined now (OPEN), then the full ones and those playing.
+static func count_text(all: Array) -> String:
+	if all.is_empty():
+		return ""
+	var parts := PackedStringArray(["%d OPEN" % all.filter(NetRooms.joinable).size()])
+	var full_n := all.filter(NetRooms.is_full).size()
+	var play_n := all.filter(func(e: Dictionary) -> bool: return bool(e.get("playing", false)) and not NetRooms.is_full(e)).size()
+	if full_n > 0:
+		parts.append("%d FULL" % full_n)
+	if play_n > 0:
+		parts.append("%d PLAYING" % play_n)
+	return "  ·  ".join(parts)
+
+
+## Nothing to list: why, and a big CREATE ROOM (no rooms at all), or what the filter hides. look:
+## the list is still being heard (looking): LOOKING FOR ROOMS.
+static func empty(lf: LobbyFriends, online: bool, filtered: bool, look := false) -> Control:
 	var word := "ROOMS" if lf.rooms_size == 0 else "%s ROOMS" % String(SIZE_WORD.get(lf.rooms_size, ""))
 	var text := "CONNECTING..." if not online else ("NO %s%s RIGHT NOW" % ["OPEN " if lf.rooms_open_only or not filtered else "", word])
+	if online and look:
+		text = "LOOKING FOR ROOMS..."
 	var box := UI.empty_state(text)
 	box.name = "RoomsEmpty"
 	box.custom_minimum_size.y = 300
-	if not online:
+	if not online or look:
 		return box
 	var sub := UI.label("SEE ALL ROOMS, OR CREATE YOURS" if filtered else "CREATE ONE: IT IS LISTED HERE FOR EVERY PLAYER ONLINE", 17, UI.TEXT_DIM, "semi")
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -298,12 +362,111 @@ static func row(lf: LobbyFriends, e: Dictionary) -> Button:
 	var map := UI.texture("mode_lonewolf.jpg")
 	var people := UI.icon_texture("v_player")
 	b.set_meta("room", e)
+	b.set_meta("shown", NetRooms.shown(e))
 	b.set_meta("full", NetRooms.is_full(e))
 	b.draw.connect(func() -> void: draw_row(b, b.get_meta("room") as Dictionary, map, people))
 	for s in ["button_down", "button_up"]:
 		b.connect(s, b.queue_redraw)
-	b.pressed.connect(func() -> void: lf.room_tapped(b.get_meta("room") as Dictionary))
+	b.gui_input.connect(func(ev: InputEvent) -> void:
+		if (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed) or (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed):
+			b.set_meta("tap_x", (ev as InputEventMouseButton).position.x if ev is InputEventMouseButton else (ev as InputEventScreenTouch).position.x))
+	b.pressed.connect(func() -> void:
+		var x := float(b.get_meta("tap_x", b.size.x))
+		b.remove_meta("tap_x")
+		if x >= b.size.x - JOIN_W:
+			lf.room_tapped(b.get_meta("room") as Dictionary)     # (the join mark: joined at once)
+		else:
+			rules_sheet(lf, b.get_meta("room") as Dictionary))
 	return b
+
+
+## A row's RULES SHEET over the list (RoomSheet, in the page: the live list goes on under it): the
+## room's name, the mode line in yellow caps with the team size at the right, its whole rule table
+## (a value off CLASSIC in yellow; a host of a version before the table sends only its summary),
+## JOIN at the foot (as the join mark: its password asked first). A tap outside closes it.
+static func rules_sheet(lf: LobbyFriends, e: Dictionary) -> void:
+	var page := lf.lobby.dialogs.modal if lf.lobby and lf.lobby.dialogs else null
+	if page == null or not is_instance_valid(page):
+		return
+	var old := page.find_child("RoomSheet", false, false)
+	if old:
+		page.remove_child(old)
+		old.queue_free()
+	Audio.play("ui_click", -4.0)
+	var shade := Button.new()            # (the dim outside the sheet: a tap closes it)
+	shade.name = "RoomSheet"
+	shade.focus_mode = Control.FOCUS_NONE
+	UI.full_rect(shade)
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		shade.add_theme_stylebox_override(st, UI.box(Color(0, 0, 0, 0.6), 0, 0, Color.TRANSPARENT, 0.0))
+	shade.pressed.connect(func() -> void:
+		Audio.play("ui_click", -6.0)
+		shade.queue_free())
+	page.add_child(shade)
+	var size := int(e.get("size", 1))
+	var rules: Dictionary = e.get("full_rules", {})
+	var p := Panel.new()
+	p.name = "RoomSheetPanel"
+	p.mouse_filter = Control.MOUSE_FILTER_STOP     # (a tap on the sheet itself does not close it)
+	p.add_theme_stylebox_override("panel", UI.chamfer(Color(0.07, 0.06, 0.075, 0.98), 12, 1, Color(1, 1, 1, 0.12), 0.0, ["br"]))
+	var w := 600.0
+	var h := 200.0 + ceilf(RoomRules.table(rules, size > 1).size() / 2.0) * 26.0 if not rules.is_empty() else 250.0     # (as tall as its table)
+	p.anchor_left = 0.5
+	p.anchor_right = 0.5
+	p.anchor_top = 0.5
+	p.anchor_bottom = 0.5
+	p.offset_left = -w * 0.5
+	p.offset_right = w * 0.5
+	p.offset_top = -h * 0.5
+	p.offset_bottom = h * 0.5
+	shade.add_child(p)
+	p.draw.connect(func() -> void: p.draw_rect(Rect2(0, 0, 64, 3), UI.ACCENT))
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 22
+	v.offset_right = -22
+	v.offset_top = 16
+	v.offset_bottom = -16
+	v.add_theme_constant_override("separation", 8)
+	p.add_child(v)
+	var nm := UI.label(String(e.get("name", "CUSTOM ROOM")).to_upper(), 24, UI.TEXT, "heavy")
+	nm.name = "RoomSheetName"
+	UI.ellipsis(nm)
+	v.add_child(nm)
+	var mode_row := HBoxContainer.new()
+	v.add_child(mode_row)
+	var classic := RoomRules.is_classic(rules, size > 1) if not rules.is_empty() else false
+	var mode := UI.label("LONE WOLF  ·  %s%s" % [String(SIZE_WORD.get(size, "SOLO")), ("  ·  CLASSIC" if classic else "  ·  CUSTOM") if not rules.is_empty() else ""],
+		19, UI.ACCENT, "heavy")
+	mode.name = "RoomSheetMode"
+	mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mode_row.add_child(mode)
+	var vs := UI.label("%d VS %d" % [size, size], 19, UI.TEXT, "heavy")
+	vs.name = "RoomSheetSize"
+	mode_row.add_child(vs)
+	if not rules.is_empty():
+		var g := RoomPage.rule_grid(rules, size > 1)
+		g.name = "RoomSheetRules"
+		v.add_child(g)
+	else:
+		var sum := UI.label(String(e.get("rules", "")), 18, UI.TEXT, "bold")
+		sum.name = "RoomSheetSummary"
+		v.add_child(sum)
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(gap)
+	var join := UI.button("JOIN", 24, "primary", Vector2(0, 64))
+	join.name = "RoomSheetJoin"
+	join.disabled = not NetRooms.joinable(e)
+	if bool(e.get("playing", false)):
+		UI.set_caption(join, "PLAYING A MATCH")
+	elif NetRooms.is_full(e):
+		UI.set_caption(join, "FULL")
+	join.pressed.connect(func() -> void:
+		shade.queue_free()
+		lf.room_tapped(e))
+	v.add_child(join)
 
 
 static func draw_row(b: Button, e: Dictionary, map: Texture2D, people: Texture2D) -> void:
@@ -360,17 +523,23 @@ static func draw_row(b: Button, e: Dictionary, map: Texture2D, people: Texture2D
 	if bool(e.pw):
 		draw_lock(b, Vector2(jx - 86.0, h * 0.5 - 2.0), UI.TEXT)
 	b.draw_line(Vector2(jx - 44.0, 20), Vector2(jx - 44.0, h - 24), Color(1, 1, 1, 0.3), 1.0)
+	var playing := bool(e.get("playing", false))
 	if full or old:
 		HudDraw.text(b, "FULL" if full else "UPDATE", Vector2(jx, h * 0.5 - 2.0), 17 if full else 13, UI.TEXT, 1, 0, "heavy")
 		b.draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(sz.x, 0), Vector2(sz.x, h - cut), Vector2(sz.x - cut, h), Vector2(0, h)]),
 			Color(0.04, 0.03, 0.05, 0.5))
+	elif playing:
+		# its match runs: PLAYING in gold where the join mark is, the row a little dimmed
+		b.draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(sz.x, 0), Vector2(sz.x, h - cut), Vector2(sz.x - cut, h), Vector2(0, h)]),
+			Color(0.04, 0.03, 0.05, 0.38))
+		HudDraw.text(b, "PLAYING", Vector2(jx - 4.0, h * 0.5 - 2.0), 15, PLAYING_GOLD, 1, 2, "heavy")
 	else:
 		# the join mark: a flag with a plus, ours
 		var jc := Vector2(jx, h * 0.5 - 3.0)
 		LobbyTeam.draw_flag(b, jc + Vector2(-4, 0), 30.0, UI.TEXT)
 		b.draw_rect(Rect2(jc.x + 7, jc.y + 7, 14, 4), UI.TEXT)
 		b.draw_rect(Rect2(jc.x + 12, jc.y + 2, 4, 14), UI.TEXT)
-	if b.is_pressed() and not full and not old:
+	if b.is_pressed() and not full and not old and not playing:
 		b.draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(sz.x, 0), Vector2(sz.x, h - cut), Vector2(sz.x - cut, h), Vector2(0, h)]),
 			Color(1, 1, 1, 0.12))
 

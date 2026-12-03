@@ -113,15 +113,7 @@ static func build(lf: LobbyFriends, page: Dictionary, cloud: Cloud) -> Dictionar
 	if close:
 		close.name = "RoomLeave"
 	# the top bar: this phone's banner strip
-	var head := Control.new()
-	head.name = "RoomHead"
-	head.position = Vector2(8, 6)
-	head.size = Vector2(340, 60)
-	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(head)
-	var me := PlayerBanner.make(PlayerBanner.mine(), 340.0, 60.0)
-	me.name = "RoomMe"
-	head.add_child(me)
+	own_strip(root, "RoomHead", "RoomMe")
 	_info_panel(lf, root, cloud, host, size, rules)
 	var lines := _chat_box(lf, root, cloud)
 	var note := _players_panel(lf, root, cloud, size)
@@ -157,6 +149,21 @@ static func follow_status(root: Control) -> void:
 		var why_b := start.find_child("RoomStartWhy", false, false) as Control
 		if why_b:
 			why_b.visible = start.disabled
+
+
+## This phone's banner strip in a CUSTOM ROOM page's top bar, at its left (the room's page, and
+## the list and create pages: LobbyFriends.open). head_name / me_name: its holder and the strip.
+static func own_strip(parent: Control, head_name: String, me_name: String) -> Control:
+	var head := Control.new()
+	head.name = head_name
+	head.position = Vector2(8, 6)
+	head.size = Vector2(340, 60)
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(head)
+	var me := PlayerBanner.make(PlayerBanner.mine(), 340.0, 60.0)
+	me.name = me_name
+	head.add_child(me)
+	return head
 
 
 static func _panel(name: String) -> Panel:

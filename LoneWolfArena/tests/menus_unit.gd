@@ -74,6 +74,7 @@ static func run(runner: Node) -> void:
 	me._room_held()
 	me._room_looks()
 	me._room_page()
+	me._room_card_ext()
 	me._room_draft()
 	me._room_tap_host()
 
@@ -912,6 +913,65 @@ func _room_page() -> void:
 		"... folded it shows its first four rows, unfolded the rest under them")
 	for g: Node in [solo, duo, odd, four, rest]:
 		g.free()
+
+
+## The room card's extension (this version): PLAYING and the full rules, signed once more over the
+## whole card. A reader before it verifies the same pinned text; a copy with fields added or changed
+## on the way is read as an older card (listed, no extension). The row states and the OPEN counts:
+## only a room that can be joined now is OPEN; QUICK JOIN skips a room whose match runs.
+func _room_card_ext() -> void:
+	var key := Crypto.new().generate_rsa(2048)
+	var pk := key.save_to_string(true)
+	var id := pk.sha256_text().left(32)
+	var now := int(Time.get_unix_time_from_system())
+	var rules := RoomRules.classic(2, "EXT ROOM")
+	rules.hp = 150
+	var base := {"host": "HOSTA", "name": "EXT ROOM", "size": 2, "filled": 2, "total": 4, "rules": "FIRST TO 4 - HP 150", "pw": false, "code": "135799"}
+	var f := base.duplicate()
+	f.rr = RoomRules.text(rules)
+	f.pl = true
+	var js := NetRooms.card_json(f, id, pk, now, key)
+	var d: Dictionary = JSON.parse_string(js)
+	var e := NetRooms.check(js.to_utf8_buffer(), id, now)
+	_check(not e.is_empty() and bool(e.playing) and int((e.full_rules as Dictionary).get("hp", 0)) == 150 and not NetRooms.joinable(e)
+		and js.length() < Cloud.MAX_MESSAGE, "a card that says PLAYING and its full rules (signed over the whole card) is read so (%d bytes)" % js.length())
+	_check(Cloud.verify_signed(pk, NetRooms.card_text(d), String(d.sig)) and NetRooms.card_text(d) == NetRooms.card_text(JSON.parse_string(NetRooms.card_json(base, id, pk, now, key))),
+		"... and a reader before the extension still checks the same pinned text with the card's \"sig\"")
+	var plain: Dictionary = JSON.parse_string(NetRooms.card_json(base, id, pk, now, key))
+	var e_plain := NetRooms.check(JSON.stringify(plain).to_utf8_buffer(), id, now)
+	var forged := plain.duplicate()
+	forged.pl = 1
+	forged.xs = d.xs
+	var e_forged := NetRooms.check(JSON.stringify(forged).to_utf8_buffer(), id, now)
+	var changed := d.duplicate()
+	changed.rr = RoomRules.text(RoomRules.classic(2))
+	var e_changed := NetRooms.check(JSON.stringify(changed).to_utf8_buffer(), id, now)
+	var bad_type := d.duplicate()
+	bad_type.pl = "yes"
+	var e_bad := NetRooms.check(JSON.stringify(bad_type).to_utf8_buffer(), id, now)
+	_check(not e_plain.is_empty() and not bool(e_plain.playing) and (e_plain.full_rules as Dictionary).is_empty()
+		and not e_forged.is_empty() and not bool(e_forged.playing) and not e_changed.is_empty() and not bool(e_changed.playing)
+		and (e_changed.full_rules as Dictionary).is_empty() and not e_bad.is_empty() and not bool(e_bad.playing),
+		"a card without the extension, or with PLAYING or rules added or changed on the way: listed as an older card, no PLAYING, no rules")
+	# the row states and the counts
+	var hub := NetRooms.new()
+	var tk := Time.get_ticks_msec()
+	var mk := func(code: String, filled: int, playing: bool, sv: int) -> Dictionary:
+		return {"id": code.sha256_text().left(32), "name": "R" + code, "host": "H", "size": 1, "filled": filled, "total": 2, "rules": "", "pw": false,
+			"code": code, "ts": now, "seen": tk + 600000, "first": int(code), "sv": sv, "rank": 2, "playing": playing}
+	for c: Dictionary in [mk.call("100001", 1, false, NetRooms.SIGNS), mk.call("100002", 2, false, NetRooms.SIGNS),
+			mk.call("100003", 1, true, NetRooms.SIGNS), mk.call("100004", 1, false, 1)]:
+		hub.cards[String(c.id)] = c
+	var all := hub.list(tk)
+	var open_only := hub.list(tk, 0, true)
+	var picks := {}
+	for i in 30:
+		picks[String(hub.quick_pick(tk, 0, i).get("code", ""))] = true
+	_check(int(hub.count(tk).open) == 1 and open_only.size() == 1 and String(open_only[0].code) == "100001" and picks.keys() == ["100001"]
+		and RoomList.count_text(all) == "1 OPEN  ·  1 FULL  ·  1 PLAYING" and RoomList.count_text([]) == ""
+		and String(all[all.size() - 1].code) in ["100002", "100003"] and String(all[all.size() - 2].code) in ["100002", "100003"],
+		"row states: OPEN counts the rooms that can be joined now (not full, not playing, a host that proves its answers); QUICK JOIN and OPEN ONLY too; full and playing rooms sort last (%s)" % RoomList.count_text(all))
+	_check(NetRooms.shown(mk.call("100003", 1, true, 2)) != NetRooms.shown(mk.call("100003", 1, false, 2)), "a room that starts or ends its match is drawn again (its row's text changes)")
 
 
 func _room_draft() -> void:
