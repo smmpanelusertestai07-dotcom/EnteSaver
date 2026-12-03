@@ -19,9 +19,47 @@ var t: Node
 ## A LobbyFriends whose page redraw only counts (the create form is built by hand here).
 class DraftFriends extends LobbyFriends:
 	var redraws := 0
+	var opened := ""
 
 	func redraw_room() -> void:
 		redraws += 1
+
+	func open(kind := "online", back := false) -> void:
+		opened = kind + (" (back)" if back else "")
+
+
+## A Cloud "on line" that keeps what it would say ([topic, message]) and the topics it leaves,
+## instead of sending anything.
+class SpyCloud extends Cloud:
+	var said: Array = []
+	var left: Array = []
+
+	func _publish_json(topic: String, d: Dictionary) -> void:
+		said.append([topic, d.duplicate(true)])
+
+	func _unsubscribe(topic: String) -> void:
+		left.append(topic)
+
+	func _send_packet(_p: PackedByteArray) -> void:
+		pass
+
+
+## A Cloud whose START sends nothing: SOLO's 1 vs 1 goes when a player joined, DUO / SQUAD's launch
+## is only counted (RoomPage.status against Cloud.room_start).
+class StartSpy extends Cloud:
+	var launched := 0
+
+	func start_room_match() -> bool:
+		return not room_guest.is_empty()
+
+	func _group_launch(_size: int) -> void:
+		launched += 1
+
+	func _publish_json(_topic: String, _d: Dictionary) -> void:
+		pass
+
+	func _send_packet(_p: PackedByteArray) -> void:
+		pass
 
 
 static func run(runner: Node) -> void:
@@ -32,8 +70,16 @@ static func run(runner: Node) -> void:
 	me._rooms()
 	me._rooms_guard()
 	me._room_signed()
+	me._room_replay_window()
+	me._room_player_signed()
 	me._room_again()
+	me._room_held()
+	me._room_looks()
+	me._room_page()
+	me._room_chat_live()
+	me._room_card_ext()
 	me._room_draft()
+	me._room_tap_host()
 
 
 func _check(ok: bool, what: String) -> void:
@@ -278,8 +324,9 @@ func _rooms_guard() -> void:
 	r.offer(ids[0], _room_card(keys[0], f, now), false, tk)
 	_check(r.cards.is_empty() and r._queue.size() == 51, "a flood of room cards only waits in a queue (nothing is checked as it comes)")
 	r.pump(now, "", tk)
-	_check(r._queue.size() == 51 - NetRooms.CHECKS_PER_FRAME and r._checked.size() == NetRooms.CHECKS_PER_FRAME,
-		"a frame checks %d waiting cards at most (%d left)" % [NetRooms.CHECKS_PER_FRAME, r._queue.size()])
+	# (changed on purpose, review of 1.11.0: a message that fails its check no longer uses up its host's turn)
+	_check(r._queue.size() == 51 - NetRooms.CHECKS_PER_FRAME and r._checked.is_empty(),
+		"a frame checks %d waiting cards at most (%d left), junk uses up no host's turn" % [NetRooms.CHECKS_PER_FRAME, r._queue.size()])
 	var frames := 1
 	while not r._queue.is_empty() and frames < 100:
 		r.pump(now, "", tk + frames * 16)
@@ -293,6 +340,31 @@ func _rooms_guard() -> void:
 	r.pump(now + 20, "", tk + 300)
 	_check(r._queue.size() == 1 and int(r.cards[ids[0]].filled) == 1, "a host is checked once in HOST_GAP_MS (its newest card waits)")
 	_check(r.pump(now + 20, "", tk + 300 + NetRooms.HOST_GAP_MS) and int(r.cards[ids[0]].filled) == 4 and r._queue.is_empty(), "... and then its newest card counts")
+	# Review of 1.11.0: other bytes on a host's topic (here another host's card) fail their check and use up
+	# no turn of that host: its real card that comes next is checked in the next frame
+	r.reset()
+	r.offer(ids[0], _room_card(keys[1], f, now), false, tk)
+	r.pump(now, "", tk)
+	r.offer(ids[0], _room_card(keys[0], f, now), false, tk + 16)
+	_check(r.pump(now, "", tk + 16) and r.cards.has(ids[0]), "junk on a host's topic does not hold its real card back for HOST_GAP_MS")
+	# ... and the host: anything but its own card on its topic (not only an empty message) is someone
+	# covering it (new openers would get no row): its card is said again
+	var hub0 := NetRooms.hub()
+	var own := Cloud.new()
+	own._use_key(keys[0])
+	own._room_card_body = _room_card(keys[0], f, now)
+	hub0.hosting = "123456"
+	hub0._sent_sig = "sent"
+	hub0._resend_at = 0
+	hub0._resent_ms = -100000
+	own._on_room_card(own.my_id, own._room_card_body, false)
+	_check(hub0._resend_at == 0, "the host hears its own card back: nothing to do")
+	own._on_room_card(own.my_id, _room_card(keys[0], f, now - 30), false)
+	_check(hub0._resend_at != 0, "an older card of its own (or any other bytes) on the host's topic: its card is said again")
+	hub0.hosting = ""
+	hub0._sent_sig = ""
+	hub0._resend_at = 0
+	own.free()
 	# an empty message that overtakes the card's check starts the doubt with it; the queue's order is kept
 	r.reset()
 	r.offer(ids[1], _room_card(keys[1], f, now), true, tk)
@@ -318,11 +390,25 @@ func _rooms_guard() -> void:
 		and r.hidden_for_time(tk) == 0, "two hosts off alike: this phone's clock is the wrong one, both rooms are listed (skew %d s)" % r.skew)
 	_check(r.take(ids[2], _room_card(keys[2], f, ahead + 9), now, "", true, tk) and r.cards.size() == 3, "... and the next room of the network's time is listed at once")
 	_check(not r.take(ids[2], _room_card(keys[2], f2, ahead - 400), now, "", false, tk) and int(r.cards[ids[2]].filled) == 1, "an old card of it sent again changes nothing")
+	# Changed on purpose (the review of 1.11.0): what was learned of the clock held across listenings, so
+	# the dead rooms' kept cards that fitted it came back at every opening. It holds for one listening
+	# now, and a card that agrees with this phone's clock takes the rooms listed by it off the list.
 	r.reset()
-	_check(r.skew != 0, "what was learned of the clock stays when the listening starts again")
-	_check(r.take(ids[0], _room_card(keys[0], f, now), now, "", false, tk) and r.skew == 0 and r.cards.size() == 1,
-		"a room whose time agrees with this phone's clock ends the correction")
-	r.skew = 0
+	_check(r.skew == 0 and r.cards.is_empty(), "the listening starts again: what was learned of the clock goes too (the live cards prove it again)")
+	r.take(ids[0], _room_card(keys[0], f, ahead), now, "", false, tk)
+	r.take(ids[1], _room_card(keys[1], f, ahead + 4), now, "", false, tk)
+	_check(r.skew != 0 and r.cards.size() == 2, "... two hosts off alike teach it again (skew %d s)" % r.skew)
+	_check(r.take(ids[2], _room_card(keys[2], f, now), now, "", false, tk) and r.skew == 0 and r.cards.size() == 1 and r.cards.has(ids[2]),
+		"a room whose time agrees with this phone's clock ends the correction and takes the rooms listed by it off the list")
+	# DEAD rooms (review of 1.11.0): the relay's KEPT card of a room whose host is gone is outside the
+	# window; it is dropped as it comes and says nothing about this phone's clock (after a relay's outage
+	# all of them carry nearly the same old time: they once taught a false correction and ghost rows)
+	r.reset()
+	var dead := now - 3 * 3600
+	_check(not r.take(ids[0], _room_card(keys[0], f, dead), now, "", true, tk) and r.cards.is_empty() and r.hidden_for_time(tk) == 0
+		and r.skew == 0 and r._off.is_empty(), "a dead room's kept card (3 h old) is dropped: no row, no RoomsClock line")
+	_check(not r.take(ids[1], _room_card(keys[1], f, dead + 40), now, "", true, tk) and r.cards.is_empty() and r.skew == 0
+		and r.hidden_for_time(tk) == 0 and r.quick_pick(tk).is_empty(), "two dead rooms' kept cards 40 s apart list nothing and teach no clock")
 	r.reset()
 	r.take(ids[0], _room_card(keys[0], f, now), now, "", false, tk)
 	r.take(ids[1], _room_card(keys[1], f, ahead), now, "", false, tk)
@@ -453,6 +539,38 @@ func _room_signed() -> void:
 	_check(guest.join_state == "in" and guest.in_room() and String(guest._grp.host_pk) == host._pk_pem and String(guest._join.host) == host.my_id,
 		"... and the host's signed YES that comes meanwhile wins: the join is tied to that host")
 	guest.leave_join()
+	# Review of 1.11.0: a typed ID's join was tied to the first SIGNED YES before the password's proof, so
+	# anyone who heard the ask could hold every private room's joins with a YES signed by a key of its
+	# own. Now only a YES whose keys open the room (the password's tag) ties it; any other changes nothing.
+	var ph := Cloud.new()
+	ph._use_key(Crypto.new().generate_rsa(2048))
+	var pcode := ph.open_room("4821", {"name": "PRIV"}, "", 2, false)
+	thief.close_room()
+	thief.open_room("", {"name": "PRIV"}, pcode, 2, false)     # (it does not know the password)
+	guest.join_room(pcode, "4821")
+	an = String(guest._join.an)
+	guest._join.t = 1000                                        # (a forged answer must not renew the join's patience)
+	var no_keys := {"t": "rin", "from": thief.my_id, "code": pcode}
+	thief._room_answer(guest.my_id, no_keys, an)
+	var tsec := thief._room_sec(guest._pk_pem)
+	var bad_tag := {"t": "rin", "from": thief.my_id, "code": pcode, "sec": tsec, "rt": thief._room_tag(thief._room_key(pcode, ""), "rin" + tsec, thief.my_id)}
+	thief._room_answer(guest.my_id, bad_tag, an)
+	guest._on_room_answer(thief.my_id, no_keys)
+	guest._on_room_answer(thief.my_id, bad_tag)
+	_check(no_keys.has("sig") and bad_tag.has("sig") and String(guest._join.get("host", "")) == "" and guest.join_state == "asking"
+		and not guest.in_room() and int(guest._join.t) == 1000,
+		"a typed ID: a YES signed by another key without the password's proof ties nothing, lets nobody in, renews no patience")
+	var psec := ph._room_sec(guest._pk_pem)
+	var real := {"t": "rin", "from": ph.my_id, "code": pcode, "sec": psec, "rt": ph._room_tag(ph._room_key(pcode, "4821"), "rin" + psec, ph.my_id)}
+	ph._room_answer(guest.my_id, real, an)
+	guest._on_room_answer(ph.my_id, real)
+	_check(guest.join_state == "in" and guest.in_room() and String(guest._join.host) == ph.my_id and String(guest._grp.host_pk) == ph._pk_pem,
+		"... and the real host's answer, with the password's proof, still lets the player in, tied to that host")
+	guest.leave_join()
+	ph.close_room()
+	ph.free()
+	thief.close_room()
+	thief.open_room("", {"name": "MINE"}, code, 2, true)
 	# a 1.10.x host signs nothing: its answer counts after the wait, its room works as before (nothing is provable there)
 	guest.join_room(code, "")
 	var plain: Dictionary = rin.call(host, "")
@@ -467,8 +585,15 @@ func _room_signed() -> void:
 	var big := Cloud.new()
 	big._use_key(Crypto.new().generate_rsa(2048))
 	big.open_room("2468", {"name": "W".repeat(RoomRules.NAME_MAX), "hp": 150, "speed": 120, "zone": false}, "111111", 4, true)
+	var long_avatar := ""
+	for a: String in Game.avatar_ids():
+		long_avatar = a if a.length() > long_avatar.length() else long_avatar
+	var long_banner := ""
+	for b: String in Game.BANNERS:
+		long_banner = b if b.length() > long_banner.length() else long_banner
 	for i in range(1, 8):
-		(big.group.members as Array).append({"id": ("%02x" % i).repeat(16), "name": "W".repeat(16), "bundle": "W".repeat(16), "team": i % 2, "slot": i})
+		(big.group.members as Array).append({"id": ("%02x" % i).repeat(16), "name": "W".repeat(16), "bundle": "W".repeat(16), "team": i % 2, "slot": i,
+			"lk": [long_avatar, long_banner, Cloud.CARD_LEVEL_MAX]})       # (each seat's look too, 1.12)
 	var big_packet := big._group_packet(big._roster_msg())
 	_check((big.group.members as Array).size() == 8 and big_packet.size() <= Cloud.MAX_MESSAGE * 3 / 4,
 		"the signed roster of a full SQUAD room fits a message with room to spare (%d of %d bytes)" % [big_packet.size(), Cloud.MAX_MESSAGE])
@@ -513,12 +638,22 @@ func _room_again() -> void:
 	guest.join_state = "in"
 	guest.room_keep()
 	_check(guest.room_again.is_empty(), "a player of an older host's room is not sent back to wait for it")
-	# the host's "room closed" overtook this phone's own match start: the room is remembered all the same
+	# the host's "room closed" overtook this phone's own match start: the room is remembered all the same.
+	# Changed on purpose (review of 1.11.0): only when the room's START came before the close. A room its
+	# host closed with CLOSE ROOM was taken for the room of any match that started within 10 s after it.
 	guest._host_reopens = true
 	guest._room_gone("ROOM %s WAS CLOSED")
 	guest.room_notice = ""
 	guest.room_keep()
-	_check(String(guest.room_again.get("code", "")) == code, "a room that closed a moment before this phone's match start is remembered too")
+	_check(guest.room_again.is_empty(), "a room its host closed (no START came) is not come back to after an unrelated match")
+	guest.join_room(code, "2468")
+	guest.join_state = "in"
+	guest._host_reopens = true
+	guest._join.started = true          # (the room's START came: the "inv" with the room's tag, or "gstart")
+	guest._room_gone("ROOM %s WAS CLOSED")
+	guest.room_notice = ""
+	guest.room_keep()
+	_check(String(guest.room_again.get("code", "")) == code, "a room that closed after its START, a moment before this phone's match start, is remembered")
 	guest.room_again = {}
 	guest.join_room(code, "2468")
 	guest.join_state = "in"
@@ -531,6 +666,520 @@ func _room_again() -> void:
 	_check(not guest.room_waiting_host(), "a first join is not a wait for the host")
 	host.free()
 	guest.free()
+
+
+## Phone test of 1.11.0: the player who QUIT a room's match waited on "WAITING FOR ITS HOST" and gave up
+## (NO ROOM FOUND) while its host was still on the match's results, the room about to open again. Now
+## the host, away in the room's match or on its results, still answers the room's asks: "rwait",
+## signed for that ask; the player's join then waits for as long as the host keeps saying so (HELD_GAP_MS
+## after the last word), and the host's "rend" (the room will not open again) ends it at once.
+func _room_held() -> void:
+	var host := SpyCloud.new()
+	host._use_key(Crypto.new().generate_rsa(2048))
+	host._connected = true
+	var guest := Cloud.new()
+	guest._use_key(Crypto.new().generate_rsa(2048))
+	var thief := Cloud.new()
+	thief._use_key(Crypto.new().generate_rsa(2048))
+	var code := host.open_room("2468", {"name": "MINE"}, "654322", 1, false)
+	var kicked_id := "ab".repeat(16)
+	host._room_kicked[kicked_id] = true
+	var topic := Cloud.ROOT + "/c/" + code
+	guest.join_room(code, "2468", {"id": host.my_id, "pk": host._pk_pem})      # (tied to its host, as a join from the list is)
+	guest.join_state = "in"
+	guest._host_reopens = true
+	guest._join.started = true
+	# the room's match starts on both
+	host.room_keep()
+	host.close_room()
+	_check(host.away_code() == code and not host.left.has(topic) and host.room_code == "",
+		"the room's match starts: the room closes, but its host still hears the room's asks")
+	guest.room_keep()
+	guest.leave_join()
+	# the player quits the match: back in the lobby it asks to be let in again
+	_check(guest.room_resume() and guest.room_waiting_host() and not guest.room_held(), "the player who left the match asks to be let back in")
+	var ask_of := func(c: Cloud, key: PackedByteArray, an: String) -> PackedByteArray:
+		return JSON.stringify({"t": "ask", "from": c.my_id, "name": "GUEST", "bundle": "default", "pk": c._pk_pem,
+			"mac": c._room_tag(key, "ask", c.my_id), "rv": RoomRules.TEXT_V, "an": an}).to_utf8_buffer()
+	var answers := func(to: String) -> Array:
+		return host.said.filter(func(s: Array) -> bool: return String(s[0]) == Cloud.ROOT + "/u/" + to)
+	host._on_publish(topic, ask_of.call(guest, guest._join.key, String(guest._join.an)))
+	var said: Array = answers.call(guest.my_id)
+	_check(said.size() == 1 and String(said[0][1].t) == "rwait" and said[0][1].has("sig") and String(said[0][1].code) == code,
+		"the host away in the room's match answers its player's ask: wait (signed)")
+	host._on_publish(topic, ask_of.call(thief, host._room_key(code, "0000"), "00ff00ff00ff00ff"))
+	host._on_publish(topic, ask_of.call(thief, host._room_key(code, "2468"), ""))
+	_check((answers.call(thief.my_id) as Array).is_empty(), "... a wrong password, or an ask that could not check a signature, is not answered meanwhile")
+	var kicked := Cloud.new()
+	kicked._use_key(Crypto.new().generate_rsa(1024))
+	kicked_id = kicked.my_id
+	host.room_again.kicked[kicked_id] = true
+	host._on_publish(topic, ask_of.call(kicked, host._room_key(code, "2468"), "00ff00ff00ff00ff"))
+	_check((answers.call(kicked_id) as Array).is_empty(), "... nor a player its host KICKed from the room")
+	if said.is_empty():
+		for c: Cloud in [host, guest, thief, kicked]:
+			c.free()
+		return
+	var wait: Dictionary = said[0][1]
+	# a wait in the host's name signed by another key, or without a signature: nothing
+	var forged := {"t": "rwait", "from": host.my_id, "code": code}
+	thief._room_answer(guest.my_id, forged, String(guest._join.an), code)
+	guest._on_inbox(forged)
+	guest._on_inbox({"t": "rwait", "from": host.my_id, "code": code})
+	guest._room_answer_late(Time.get_ticks_msec() + Cloud.ANSWER_WAIT_MS + 50)
+	_check(not guest.room_held() and guest.join_state == "asking", "a wait in the host's name that its key did not sign holds nothing")
+	var t0 := Time.get_ticks_msec()
+	guest._on_inbox(wait)
+	_check(guest.room_held() and guest.room_waiting_host() and guest.join_state == "asking", "the host's signed wait holds the player's join")
+	guest._tick_room(0.1, t0 + Cloud.HELD_GAP_MS - 1000)
+	guest._join.t = t0 + Cloud.REJOIN_TIMEOUT_MS                 # (its host kept saying so, every ask, for a minute)
+	guest._tick_room(0.1, t0 + Cloud.REJOIN_TIMEOUT_MS + Cloud.HELD_GAP_MS - 1000)
+	_check(guest.join_state == "asking", "... past REJOIN_TIMEOUT_MS for as long as its host keeps saying so")
+	guest._tick_room(0.1, t0 + Cloud.REJOIN_TIMEOUT_MS + Cloud.HELD_GAP_MS + 1000)
+	_check(guest.join_state == "none", "... and gives up HELD_GAP_MS after the host's last word (the host's phone gone): NO ROOM FOUND")
+	# the host back in the lobby: the same room opens again, its KICKs kept; its asks go to the open room
+	_check(host.room_resume() and host.room_code == code and host._room_kicked.has(kicked_id) and host.away_code() == "",
+		"back in the lobby the host opens the same room again, its KICKs still kept")
+	# the room will not open again (another match starts on the host first): every player who asked hears it
+	host.close_room()
+	host.room_again = {}
+	host.open_room("2468", {"name": "MINE"}, code, 1, false)
+	host.room_keep()
+	host.close_room()
+	guest.leave_join()
+	guest.room_again = {"host": false, "code": code, "key": host._room_key(code, "2468"), "hid": host.my_id, "pk": host._pk_pem}
+	guest.room_resume()
+	host._on_publish(topic, ask_of.call(guest, guest._join.key, String(guest._join.an)))
+	guest._on_inbox((answers.call(guest.my_id) as Array).back()[1])
+	_check(guest.room_held(), "(a player waits for the room's host again)")
+	host.said.clear()
+	host.left.clear()
+	host.room_keep()                    # (a match that no room started)
+	var ends: Array = answers.call(guest.my_id)
+	_check(host.away_code() == "" and host.left.has(topic) and ends.size() == 1 and String(ends[0][1].t) == "rend" and ends[0][1].has("sig"),
+		"the room will not open again: its host leaves its asks and tells the player who asked (signed)")
+	if not ends.is_empty():
+		guest._on_inbox(ends[0][1])
+	_check(guest.join_state == "closed" and not guest.room_held(), "... whose join ends at once: ROOM WAS CLOSED BY ITS HOST")
+	for c: Cloud in [host, guest, thief, kicked]:
+		c.free()
+
+
+## A room's seats show each player's banner, picture and level (1.12): a player's "gjoin" says its
+## look, the host's roster carries the looks in its signed text only (the plain copy for 1.10.x
+## stays as small as before); a roster without them (a 1.11.0 host's) shows the defaults; anything
+## that is not one of the game's own pictures and banners with a level in range is dropped.
+## PlayerBanner shows a missing or unknown banner or picture as the defaults.
+## The window right after a player enters a room: a message its host signed before (a roster of the
+## player's earlier stay, sent again off the relay) counted once there. The host's message counter
+## now rides in its signed YES ("hn", room_yes) and nothing older counts; a copy without it is not the
+## host's answer; an older host's YES (no "hn") still lets the player in, as before.
+func _room_replay_window() -> void:
+	var host := SpyCloud.new()
+	host._use_key(Crypto.new().generate_rsa(2048))
+	var guest := Cloud.new()
+	guest._use_key(Crypto.new().generate_rsa(2048))
+	var code := host.open_room("", {"name": "WINDOW"}, "654325", 2, true)
+	var ask := func() -> Dictionary:     # (this version's ask, as the joiner sends it in _process)
+		return {"t": "ask", "from": guest.my_id, "name": "GUEST", "bundle": "default", "pk": guest._pk_pem,
+			"mac": guest._room_tag(guest._join.key, "ask", guest.my_id), "rv": RoomRules.TEXT_V, "an": String(guest._join.an), "hv": 1}
+	var answer := func() -> Dictionary:
+		host._inbox_budget = 8.0
+		host.said.clear()
+		host._on_room_ask(ask.call())
+		return host.said[host.said.size() - 1][1] if not host.said.is_empty() else {}
+	# the player's first stay: in, seated by the host's signed roster (recorded off the relay)
+	guest.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
+	var yes: Dictionary = answer.call()
+	_check(String(yes.get("t", "")) == "rin" and yes.has("sig") and yes.has("sec") and Cloud.answer_counter(yes.get("hn")) == int(host._grp.seq),
+		"the host's YES to a player of this version carries the host's message counter, signed with it")
+	var stripped := yes.duplicate()
+	stripped.erase("hn")
+	guest._on_room_answer(host.my_id, stripped)
+	var odd := yes.duplicate()
+	odd.hn = int(yes.hn) - 5
+	guest._on_room_answer(host.my_id, odd)
+	_check(not guest.in_room() and guest.join_state == "asking", "... a copy without it, or with another number, is not the host's answer")
+	guest._on_room_answer(host.my_id, yes)
+	_check(guest.in_room() and int(guest._grp.get("ctl_n", -1)) == int(yes.hn) and int((guest._grp.their as Dictionary).get(host.my_id, -1)) == int(yes.hn),
+		"the player enters with the host's counter: nothing older of the host counts")
+	host._on_group(guest._group_packet({"k": "gjoin", "name": "GUEST", "bundle": "default"}))
+	var first_stay := host._group_packet(host._roster_msg())
+	guest._on_group(first_stay)
+	_check(not bool(guest._grp.joining) and (guest.group.members as Array).size() == 2, "the host's newer signed roster seats the player")
+	# the player leaves; the room goes on (a third player's place, a new roster), then the player comes back
+	var bye := guest._group_packet({"k": "gleave"})
+	guest.leave_join()
+	host._on_group(bye)
+	host.group.status = "searching"
+	host._group_packet(host._roster_msg())
+	host.group.status = "idle"
+	guest.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
+	var again: Dictionary = answer.call()
+	guest._on_room_answer(host.my_id, again)
+	_check(guest.in_room() and bool(guest._grp.joining), "the player is let in again")
+	guest._on_group(first_stay)
+	_check(bool(guest._grp.joining) and (guest.group.members as Array).size() == 1,
+		"a roster of its earlier stay, sent again right after it came back, counts for nothing (the window is shut)")
+	host._on_group(guest._group_packet({"k": "gjoin", "name": "GUEST", "bundle": "default"}))
+	guest._on_group(host._group_packet(host._roster_msg()))
+	_check(not bool(guest._grp.joining) and (guest.group.members as Array).size() == 2, "... and the host's new roster counts")
+	bye = guest._group_packet({"k": "gleave"})
+	guest.leave_join()
+	host._on_group(bye)
+	# an older host (1.11.0) signs the YES without a counter: still in, as before (no floor)
+	guest.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
+	var key := host._room_key(code, "")
+	var sec := host._room_sec(guest._pk_pem)
+	var old_yes := {"t": "rin", "from": host.my_id, "code": code, "sec": sec, "rt": host._room_tag(key, "rin" + sec, host.my_id)}
+	host._room_answer(guest.my_id, old_yes, String(guest._join.an))
+	guest._on_room_answer(host.my_id, old_yes)
+	_check(guest.in_room() and int(guest._grp.get("ctl_n", -1)) == -1, "an older host's signed YES without a counter still lets the player in")
+	_check(Cloud.answer_counter(12) == 12 and Cloud.answer_counter(12.0) == 12 and [null, "12", -1, 2.5, 1.0e17, true].all(
+		func(v: Variant) -> bool: return Cloud.answer_counter(v) == -1), "the counter off the wire: a whole number >= 0, else none")
+	# S-12 (d): a new room never takes an ID a listed room says (anyone can publish a card with any ID)
+	var hub := NetRooms.hub()
+	var kept := hub.cards.duplicate(true)
+	hub.cards.clear()
+	hub.cards["cd".repeat(16)] = {"id": "cd".repeat(16), "code": "111111", "size": 1, "filled": 1, "total": 2, "seen": Time.get_ticks_msec(), "ts": 1}
+	var fresh := host.new_room_code(["111111", "222222"])
+	var any := host.new_room_code()
+	_check(fresh == "222222" and any.length() == 6 and any.is_valid_int() and any != "111111",
+		"a new room's ID is not one a listed room already says (%s, %s)" % [fresh, any])
+	hub.cards = kept
+	for c: Cloud in [host, guest]:
+		c.free()
+
+
+## S-07 in rooms, players to host: every player holds the same room keys, so any of them could say a
+## player's leave, place change or chat line in its name to the host, or silence it there with one
+## message of a huge counter. This version's player (its ask said "hv") signs what it says
+## (PLAYER_SIGNED); the host takes it only signed by that player's key, before its counter moves. An
+## older player's (no "hv") counts as before.
+func _room_player_signed() -> void:
+	var host := SpyCloud.new()
+	host._use_key(Crypto.new().generate_rsa(2048))
+	var guest := Cloud.new()
+	guest._use_key(Crypto.new().generate_rsa(2048))
+	var code := host.open_room("", {"name": "SIGNED"}, "654327", 2, true)
+	guest.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
+	host._on_room_ask({"t": "ask", "from": guest.my_id, "name": "GUEST", "bundle": "default", "pk": guest._pk_pem,
+		"mac": guest._room_tag(guest._join.key, "ask", guest.my_id), "rv": RoomRules.TEXT_V, "an": String(guest._join.an), "hv": 1})
+	guest._on_room_answer(host.my_id, host.said[host.said.size() - 1][1])
+	_check(guest.in_room() and String((host._grp.get("signers", {}) as Dictionary).get(guest.my_id, "")) == guest._pk_pem,
+		"the host keeps the key of a player of this version it let in")
+	var gj := guest._group_packet({"k": "gjoin", "name": "GUEST", "bundle": "default"})
+	host._on_group(gj)
+	_check(host._group_has(guest.my_id), "the player's signed join seats it")
+	# what another player in the room could send in the guest's name (it holds the room keys too)
+	var forge := func(msg: Dictionary, n: int) -> PackedByteArray:
+		return host._seal(msg, guest.my_id, n, host._grp.aes, host._grp.mac)
+	var huge := int(Time.get_unix_time_from_system() * 1000.0) + 900000000
+	host._on_group(forge.call({"k": "gslot", "t": 1, "s": 3}, huge))
+	host._on_group(forge.call({"k": "gleave"}, huge + 1))
+	host._on_group(forge.call({"k": "gchat", "x": "FORGED", "ts": 1}, huge + 2))
+	var seat: Array = (host.group.members as Array).filter(func(m: Dictionary) -> bool: return String(m.id) == guest.my_id)
+	_check(host._group_has(guest.my_id) and seat.size() == 1 and not (int(seat[0].team) == 1 and int(seat[0].slot) == 3),
+		"a leave or a place change in the player's name without its signature changes nothing")
+	_check(int((host._grp.their as Dictionary).get(guest.my_id, -1)) < huge, "... and does not move the player's counter (it is not silenced)")
+	var signed_copy := guest._unseal(guest._group_packet({"k": "gslot", "t": 1, "s": 3}), guest._grp.aes, guest._grp.mac)
+	var swapped := signed_copy.duplicate()
+	swapped.t = 0
+	swapped.erase("f")
+	swapped.erase("n")
+	host._on_group(forge.call(swapped, huge + 3))
+	_check(int((host._grp.their as Dictionary).get(guest.my_id, -1)) < huge, "... nor does a signed message sent again with another counter")
+	host._on_group(guest._group_packet({"k": "gslot", "t": 1, "s": 3}))
+	seat = (host.group.members as Array).filter(func(m: Dictionary) -> bool: return String(m.id) == guest.my_id)
+	_check(seat.size() == 1 and int(seat[0].team) == 1 and int(seat[0].slot) == 3, "the player's own signed place change counts")
+	var plain := {"k": "gleave"}
+	host._on_group(host._seal(plain, guest.my_id, int(guest._grp.seq) + 5, host._grp.aes, host._grp.mac))
+	_check(host._group_has(guest.my_id), "an unsigned message of a player of this version is refused")
+	host._on_group(guest._group_packet({"k": "gleave"}))
+	_check(not host._group_has(guest.my_id), "... its own signed leave counts")
+	# an older player (its ask without "hv"): as before
+	var old := Cloud.new()
+	old._use_key(Crypto.new().generate_rsa(2048))
+	old.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
+	host._inbox_budget = 8.0
+	host._on_room_ask({"t": "ask", "from": old.my_id, "name": "OLD", "bundle": "default", "pk": old._pk_pem,
+		"mac": old._room_tag(old._join.key, "ask", old.my_id), "rv": RoomRules.TEXT_V, "an": String(old._join.an)})
+	old._on_room_answer(host.my_id, host.said[host.said.size() - 1][1])
+	host._on_group(host._seal({"k": "gjoin", "name": "OLD", "bundle": "default"}, old.my_id, int(old._grp.seq) + 1, host._grp.aes, host._grp.mac))
+	_check(old.in_room() and not (host._grp.get("signers", {}) as Dictionary).has(old.my_id) and host._group_has(old.my_id),
+		"an older player's unsigned messages count as before")
+	var big := guest._group_packet({"k": "gjoin", "name": "W".repeat(16), "bundle": "W".repeat(16), "lk": [Game.avatar_ids()[0], "hive", Cloud.CARD_LEVEL_MAX]})
+	_check(big.size() <= Cloud.MAX_MESSAGE / 2, "a player's signed join fits a message (%d bytes)" % big.size())
+	for c: Cloud in [host, guest, old]:
+		c.free()
+
+
+func _room_looks() -> void:
+	var def_banner := String(Game.DEFAULT_PROFILE.banner)
+	var def_avatar := String(Game.DEFAULT_PROFILE.avatar)
+	var pic := String(Game.avatar_ids()[Game.avatar_ids().size() - 1])
+	var none := PlayerBanner.look({})
+	_check(String(none.name) == "PLAYER" and String(none.banner) == def_banner and String(none.avatar) == def_avatar and int(none.level) == 0
+		and float(none.progress) < 0.0, "PlayerBanner: no info at all shows the default banner and picture, no level")
+	var odd := PlayerBanner.look({"name": "  <b>wolf</b> ", "banner": "../../secret", "avatar": 7, "level": 100000})
+	_check(String(odd.banner) == def_banner and String(odd.avatar) == def_avatar and int(odd.level) == Cloud.CARD_LEVEL_MAX
+		and not String(odd.name).contains("<"), "... an unknown banner or picture shows the defaults, a level is kept in range, the name is cleaned")
+	var good := PlayerBanner.look({"name": "Wolf", "banner": "hive", "avatar": pic, "xp": Game.XP_PER_LEVEL * 3 + Game.XP_PER_LEVEL / 2})
+	_check(String(good.banner) == "hive" and String(good.avatar) == pic and int(good.level) == 4 and is_equal_approx(float(good.progress), 0.5),
+		"... a known banner and picture are shown, the level and the XP line come from the xp")
+	var strip := PlayerBanner.make({"name": "", "banner": "nope", "avatar": "nope"}, 320.0, 60.0)
+	var seat := PlayerBanner.make(PlayerBanner.from_member({"id": "ab".repeat(16), "name": "OLD PHONE", "leader": true}), 310.0, 56.0)
+	_check(strip.size == Vector2(320, 60) and (strip.find_child("PlayerBannerName", true, false) as Label).text == "PLAYER"
+		and (seat.find_child("PlayerBannerName", true, false) as Label).text == "OLD PHONE" and seat.find_child("HostTag", true, false) != null
+		and PlayerBanner.look(seat.info).banner == def_banner and int(PlayerBanner.look(seat.info).level) == 0,
+		"PlayerBanner.make: a strip and a seat; a member whose phone said no look (an older one) sits with the defaults")
+	strip.free()
+	seat.free()
+	_check(Cloud.look_from([pic, "hive", 12]) == [pic, "hive", 12], "a look off the wire: [picture, banner, level]")
+	var bad_looks: Array = [null, "x", [], [pic, "hive"], [pic, "nope", 3], ["../x", "hive", 3], [pic, "hive", 0], [pic, "hive", 1000],
+		[pic, "hive", 2.5], [pic, "hive", "3"], [pic, 5, 3], [pic, "hive", 3, "more"]]
+	_check(bad_looks.all(func(v: Variant) -> bool: return Cloud.look_from(v).is_empty()), "... anything else is dropped")
+	# a host and a player in a DUO room
+	var host := Cloud.new()
+	host._use_key(Crypto.new().generate_rsa(2048))
+	var guest := Cloud.new()
+	guest._use_key(Crypto.new().generate_rsa(2048))
+	var code := host.open_room("", {"name": "LOOKS"}, "654323", 2, true)
+	var key := host._room_key(code, "")
+	guest.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
+	var sec := host._room_sec(guest._pk_pem)
+	var yes := {"t": "rin", "from": host.my_id, "code": code, "sec": sec, "rt": host._room_tag(key, "rin" + sec, host.my_id)}
+	host._room_answer(guest.my_id, yes, String(guest._join.an))
+	host._room_let_in(guest.my_id)
+	guest._on_room_answer(host.my_id, yes)
+	host._on_group(guest._group_packet({"k": "gjoin", "name": "GUEST", "bundle": "default", "lk": [pic, "hive", 7]}))
+	var mine: Dictionary = host.group_members().filter(func(m: Dictionary) -> bool: return bool(m.me))[0]
+	var theirs: Array = host.group_members().filter(func(m: Dictionary) -> bool: return String(m.id) == guest.my_id)
+	_check(theirs.size() == 1 and theirs[0].lk == [pic, "hive", 7] and mine.lk == Cloud.my_look(), "the host seats the player with the look its \"gjoin\" said")
+	var packet := host._group_packet(host._roster_msg())
+	var plain := guest._unseal(packet, guest._grp.aes, guest._grp.mac)
+	var inner: Variant = JSON.parse_string(String(plain.get("ct", "")))
+	_check(not plain.has("lk") and inner is Dictionary and ((inner as Dictionary).get("lk", {}) as Dictionary).has(guest.my_id),
+		"the roster carries the looks in its signed text only")
+	guest._on_group(packet)
+	var host_seat: Array = guest.group_members().filter(func(m: Dictionary) -> bool: return bool(m.leader))
+	_check(host_seat.size() == 1 and host_seat[0].lk == Cloud.my_look() and PlayerBanner.look(PlayerBanner.from_member(host_seat[0])).banner == String(Cloud.my_look()[1]),
+		"the player's seats show the host's look from the signed roster")
+	# a roster as a 1.11.0 host sends it (no looks), and one with a look that is not the game's own
+	var older := host._roster_msg()
+	older.erase("lk")
+	guest._on_groster(older)
+	host_seat = guest.group_members().filter(func(m: Dictionary) -> bool: return bool(m.leader))
+	var odd_roster := host._roster_msg()
+	odd_roster.lk = {host.my_id: ["evil", "hive", 3]}
+	guest._on_groster(odd_roster)
+	var odd_seat: Array = guest.group_members().filter(func(m: Dictionary) -> bool: return bool(m.leader))
+	_check(host_seat.size() == 1 and (host_seat[0].lk as Array).is_empty() and PlayerBanner.look(PlayerBanner.from_member(host_seat[0])).avatar == def_avatar
+		and odd_seat.size() == 1 and (odd_seat[0].lk as Array).is_empty() and guest.group_members().size() == 2,
+		"a roster without looks (an older host's), or with a look not the game's own: the seat shows the defaults, the room works as before")
+	for c: Cloud in [host, guest]:
+		c.free()
+
+
+## The room's page: its one status line and START come from one rule (RoomPage.status), and that
+## rule agrees with what Cloud.room_start does, for every roster (SOLO, DUO, SQUAD; any split of the
+## places; host or player; the SOLO player joined or not; online or not; a match already starting).
+## The rule table shows in yellow exactly the values off CLASSIC.
+func _room_page() -> void:
+	var c := StartSpy.new()
+	c.my_id = "a1".repeat(16)
+	var others := ["b2", "c3", "d4", "e5", "f6", "a7", "b8", "c9"].map(func(h: String) -> String: return h.repeat(16))
+	var wrong := []
+	var tried := 0
+	var texts := {}
+	for size: int in [1, 2, 4]:
+		var places := NetGroup.places(size, true)
+		var per := NetGroup.per_team(size)
+		for a in range(places + 1):
+			for b in range(places + 1):
+				for hosting: bool in [true, false]:
+					if a + b < (1 if hosting else 2):
+						continue
+					for guest: bool in [true, false]:
+						for online: bool in [true, false]:
+							for busy: bool in [false, true]:
+								# the members: a on side 0, b on side 1; this phone first (the host's seat when hosting)
+								var ids: Array = [c.my_id] + others
+								var members := []
+								for k in range(a + b):
+									var side := 0 if k < a else 1
+									var i := k if k < a else k - a
+									members.append({"id": ids[k], "name": "P%d" % k, "bundle": "default", "team": side, "slot": side * per + i})
+								var leader := c.my_id if hosting else String(members[1].id if members.size() > 1 else others[0])
+								c._grp = {"gid": "ab".repeat(16)}
+								c.group = {"gid": "ab".repeat(16), "room": "135791", "size": size, "leader": leader, "members": members, "status": "idle"}
+								c.room_code = "135791" if hosting else ""
+								c.room_guest = {"id": others[0], "name": "P1"} if guest and hosting else {}
+								c._connected = online
+								c.status = "online" if online else "offline"
+								c._outgoing = {"id": others[0]} if busy else {}
+								var st := RoomPage.status(c)
+								var went := c.room_start() == ""
+								tried += 1
+								texts[String(st.text).get_slice(" (", 0)] = true
+								if bool(st.ok) != went:
+									wrong.append("%s %dv%d host=%s guest=%s online=%s busy=%s: \"%s\" but START %s" % [
+										RoomList.SIZE_WORD.get(size, "?"), a, b, hosting, guest, online, busy, st.text, "goes" if went else "is refused"])
+	c._outgoing = {}
+	_check(wrong.is_empty() and tried > 200, "the room's status line and START agree for every roster (%d tried)%s" % [
+		tried, "" if wrong.is_empty() else ": " + str(wrong.slice(0, 3))])
+	_check(texts.has("NOT ENOUGH PLAYERS") and texts.has("A PLAYER IS JOINING...") and texts.has("EACH SIDE NEEDS A PLAYER")
+		and texts.has("WAITING FOR THE HOST TO START") and texts.has("THE SIDES ARE UNEVEN") and texts.has("READY: TAP START")
+		and texts.has("STARTING...") and texts.has("OFFLINE: RECONNECTING..."), "... and it says every one of its lines somewhere (%s)" % str(texts.keys()))
+	c.group = {}
+	c._grp = {}
+	c.room_code = ""
+	c.free()
+	# the rule table: yellow is off CLASSIC (a team room's CLASSIC is first to 4)
+	var yellow := func(g: GridContainer) -> Array:
+		var out := []
+		for n: Node in g.get_children():
+			if n.name.begins_with("RuleValue_") and (n as Label).get_theme_color("font_color") == UI.ACCENT:
+				out.append(n.name.trim_prefix("RuleValue_"))
+		return out
+	var solo := RoomPage.rule_grid(RoomRules.classic(1), false)
+	var duo := RoomPage.rule_grid(RoomRules.classic(2), true)
+	var odd_rules := RoomRules.classic(1)
+	odd_rules.hp = 150
+	odd_rules.zone = false
+	odd_rules.rounds = 4
+	var odd := RoomPage.rule_grid(odd_rules, false)
+	var four := RoomPage.rule_grid(odd_rules, false, 4)
+	var rest := RoomPage.rule_grid(odd_rules, false, -1, 4)
+	_check(yellow.call(solo).is_empty() and yellow.call(duo).is_empty(), "a CLASSIC room's rule table has no yellow value (SOLO and DUO)")
+	_check(yellow.call(odd) == ["rounds", "hp", "zone"] and (odd.find_child("RuleValue_hp", false, false) as Label).text == "150"
+		and (odd.find_child("RuleValue_jump", false, false) as Label).get_theme_color("font_color") == UI.TEXT,
+		"... a CUSTOM room's values off CLASSIC are yellow, the rest white (%s)" % str(yellow.call(odd)))
+	_check(four.get_child_count() == 4 * 2 and rest.get_child_count() == (RoomRules.table(odd_rules).size() - 4) * 2
+		and four.find_child("RuleValue_jump", false, false) != null and rest.find_child("RuleValue_jump", false, false) == null,
+		"... folded it shows its first four rows, unfolded the rest under them")
+	for g: Node in [solo, duo, odd, four, rest]:
+		g.free()
+
+
+## Review of the room page: its chat box follows the room chat after the page is built again (a
+## player joins, back from TAP TO REPLY). Its connection was a bound static callable, and Godot
+## takes two of those for equal whatever they bind: the new box was never connected, and the old
+## one's call failed on its freed lines at every TEAM / ROOM line, for the rest of the session.
+func _room_chat_live() -> void:
+	var cl := Cloud.new()
+	cl.my_id = "a1".repeat(16)
+	var gid := "cd".repeat(16)
+	cl._grp = {"gid": gid}
+	cl.group = {"gid": gid, "room": "135791", "size": 1, "leader": cl.my_id, "status": "idle",
+		"members": [{"id": cl.my_id, "name": "HOSTA", "bundle": "default", "team": 0, "slot": 0}]}
+	NetChat.reset_for_test()
+	var pages: Array[Control] = []
+	var boxes: Array = []
+	for i in 2:                         # the page, then the page built again
+		var root := Control.new()
+		t.add_child(root)
+		pages.append(root)
+		boxes.append(RoomPage._chat_box(null, root, cl))
+	pages[0].free()                      # (the first page's modal is gone)
+	NetChat.group_add(gid, 0, false, "KITE", "HELLO ROOM")
+	cl.group_chat_changed.emit()
+	var lines := boxes[1][1] as VBoxContainer
+	var said := ""
+	for n: Node in lines.get_children():
+		if n is RichTextLabel:
+			said += (n as RichTextLabel).text
+	_check(said.contains("HELLO ROOM") and lines.find_child("RoomChatNone", false, false) == null
+		and cl.group_chat_changed.get_connections().size() == 1,
+		"the room page's chat box shows a new line after the page was built again; the old page's connection went with it (%d left)" % cl.group_chat_changed.get_connections().size())
+	pages[1].free()
+	_check(cl.group_chat_changed.get_connections().is_empty(), "... and the page's own goes with the page")
+	NetChat.reset_for_test()
+	cl.free()
+
+
+## The room card's extension (this version): PLAYING and the full rules, signed once more over the
+## whole card. A reader before it verifies the same pinned text; a copy with fields added or changed
+## on the way is read as an older card (listed, no extension). The row states and the OPEN counts:
+## only a room that can be joined now is OPEN; QUICK JOIN skips a room whose match runs.
+func _room_card_ext() -> void:
+	var key := Crypto.new().generate_rsa(2048)
+	var pk := key.save_to_string(true)
+	var id := pk.sha256_text().left(32)
+	var now := int(Time.get_unix_time_from_system())
+	var rules := RoomRules.classic(2, "EXT ROOM")
+	rules.hp = 150
+	var base := {"host": "HOSTA", "name": "EXT ROOM", "size": 2, "filled": 2, "total": 4, "rules": "FIRST TO 4 - HP 150", "pw": false, "code": "135799"}
+	var f := base.duplicate()
+	f.rr = RoomRules.text(rules)
+	f.pl = true
+	var js := NetRooms.card_json(f, id, pk, now, key)
+	var d: Dictionary = JSON.parse_string(js)
+	var e := NetRooms.check(js.to_utf8_buffer(), id, now)
+	_check(not e.is_empty() and bool(e.playing) and int((e.full_rules as Dictionary).get("hp", 0)) == 150 and not NetRooms.joinable(e)
+		and js.length() < Cloud.MAX_MESSAGE, "a card that says PLAYING and its full rules (signed over the whole card) is read so (%d bytes)" % js.length())
+	_check(Cloud.verify_signed(pk, NetRooms.card_text(d), String(d.sig)) and NetRooms.card_text(d) == NetRooms.card_text(JSON.parse_string(NetRooms.card_json(base, id, pk, now, key))),
+		"... and a reader before the extension still checks the same pinned text with the card's \"sig\"")
+	var plain: Dictionary = JSON.parse_string(NetRooms.card_json(base, id, pk, now, key))
+	var e_plain := NetRooms.check(JSON.stringify(plain).to_utf8_buffer(), id, now)
+	var forged := plain.duplicate()
+	forged.pl = 1
+	forged.xs = d.xs
+	var e_forged := NetRooms.check(JSON.stringify(forged).to_utf8_buffer(), id, now)
+	var changed := d.duplicate()
+	changed.rr = RoomRules.text(RoomRules.classic(2))
+	var e_changed := NetRooms.check(JSON.stringify(changed).to_utf8_buffer(), id, now)
+	var bad_type := d.duplicate()
+	bad_type.pl = "yes"
+	var e_bad := NetRooms.check(JSON.stringify(bad_type).to_utf8_buffer(), id, now)
+	_check(not e_plain.is_empty() and not bool(e_plain.playing) and (e_plain.full_rules as Dictionary).is_empty()
+		and not e_forged.is_empty() and not bool(e_forged.playing) and not e_changed.is_empty() and not bool(e_changed.playing)
+		and (e_changed.full_rules as Dictionary).is_empty() and not e_bad.is_empty() and not bool(e_bad.playing),
+		"a card without the extension, or with PLAYING or rules added or changed on the way: listed as an older card, no PLAYING, no rules")
+	# Review: the PLAYING card of a host away in its uneven room's match (3 of 4), read by a 1.10.x /
+	# 1.11.0 phone. Its signed base fields say FULL (filled = total): such a phone never lists it as open,
+	# never QUICK JOINs it and never asks the host (who answers only "rwait": 15 s, then NO ROOM FOUND).
+	var away := Cloud.new()
+	away.room_again = {"host": true, "public": true, "code": "135798", "pin": "", "size": 2, "filled": 3,
+		"rules": RoomRules.classic(2, "AWAY ROOM")}
+	var away_f := NetRooms.my_fields(away)
+	away.free()
+	var pjs := NetRooms.card_json(away_f, id, pk, now, key)
+	var pd: Dictionary = JSON.parse_string(pjs)
+	var pe := NetRooms.check(pjs.to_utf8_buffer(), id, now)
+	_check(bool(away_f.get("pl", false)) and Cloud.verify_signed(pk, NetRooms.card_text(pd), String(pd.sig))
+		and int(pd.filled) == 4 and int(pd.total) == 4,
+		"a PLAYING card's signed base fields say FULL (4 / 4) to a phone before the extension: it never joins it")
+	_check(not pe.is_empty() and bool(pe.playing) and int(pe.filled) == 3 and int(pe.total) == 4 and not NetRooms.is_full(pe)
+		and not NetRooms.joinable(pe), "... this version reads it PLAYING with the players it has (3 / 4), not joinable")
+	var stripped := pd.duplicate()
+	stripped.erase("xs")
+	var lied := pd.duplicate()
+	lied.pf = 1
+	var too_many := pd.duplicate()
+	too_many.pf = 5
+	var reads := [stripped, lied, too_many].map(func(x: Dictionary) -> Dictionary: return NetRooms.check(JSON.stringify(x).to_utf8_buffer(), id, now))
+	_check(reads.all(func(r: Dictionary) -> bool: return not r.is_empty() and NetRooms.is_full(r) and not bool(r.playing) and not NetRooms.joinable(r)),
+		"... a copy without its extension, or with its count changed on the way: an older card, FULL, never joinable")
+	# the row states and the counts
+	var hub := NetRooms.new()
+	var tk := Time.get_ticks_msec()
+	var mk := func(code: String, filled: int, playing: bool, sv: int) -> Dictionary:
+		return {"id": code.sha256_text().left(32), "name": "R" + code, "host": "H", "size": 1, "filled": filled, "total": 2, "rules": "", "pw": false,
+			"code": code, "ts": now, "seen": tk + 600000, "first": int(code), "sv": sv, "rank": 2, "playing": playing}
+	for c: Dictionary in [mk.call("100001", 1, false, NetRooms.SIGNS), mk.call("100002", 2, false, NetRooms.SIGNS),
+			mk.call("100003", 1, true, NetRooms.SIGNS), mk.call("100004", 1, false, 1)]:
+		hub.cards[String(c.id)] = c
+	var all := hub.list(tk)
+	var open_only := hub.list(tk, 0, true)
+	var picks := {}
+	for i in 30:
+		picks[String(hub.quick_pick(tk, 0, i).get("code", ""))] = true
+	_check(int(hub.count(tk).open) == 1 and open_only.size() == 1 and String(open_only[0].code) == "100001" and picks.keys() == ["100001"]
+		and RoomList.count_text(all) == "1 OPEN  ·  1 FULL  ·  1 PLAYING" and RoomList.count_text([]) == ""
+		and String(all[all.size() - 1].code) in ["100002", "100003"] and String(all[all.size() - 2].code) in ["100002", "100003"],
+		"row states: OPEN counts the rooms that can be joined now (not full, not playing, a host that proves its answers); QUICK JOIN and OPEN ONLY too; full and playing rooms sort last (%s)" % RoomList.count_text(all))
+	_check(NetRooms.shown(mk.call("100003", 1, true, 2)) != NetRooms.shown(mk.call("100003", 1, false, 2)), "a room that starts or ends its match is drawn again (its row's text changes)")
 
 
 func _room_draft() -> void:
@@ -549,9 +1198,9 @@ func _room_draft() -> void:
 	v = VBoxContainer.new()
 	lf._build_room_tab(v)
 	var auto_pin := String(d.pin)
-	_check(not bool(d.public) and auto_pin.length() == 4 and bool(d.pin_auto) and lf.redraws == 1
+	_check(not bool(d.public) and auto_pin.length() == 6 and auto_pin.is_valid_int() and bool(d.pin_auto) and lf.redraws == 1
 		and not (v.find_child("RoomTypeLine", true, false) as Label).text.contains("EVERY PLAYER ONLINE"),
-		"a PRIVATE room starts with a made-up password (%s)" % auto_pin)
+		"a PRIVATE room starts with a made-up password of six digits (%s)" % auto_pin)
 	(v.find_child("RoomPublic_yes", true, false) as Button).pressed.emit()
 	_check(bool(d.public) and String(d.pin) == "" and lf.redraws == 2, "switching back to PUBLIC clears the made-up password")
 	v.free()
@@ -562,6 +1211,51 @@ func _room_draft() -> void:
 	(v.find_child("RoomPublic_yes", true, false) as Button).pressed.emit()
 	_check(String(d.pin) == "2468" and not bool(d.pin_auto), "a password the player typed stays when the room type is switched")
 	v.free()
+	lf.lan = null
+	Game.cloud = saved_cloud
+	cl.free()
+
+
+## Review of 1.11.0: a tapped row was joined by its 6-digit ID (the first listed card with that ID),
+## so a made-up card carrying a listed room's ID took the join. A row is joined at ITS host now, QUICK
+## JOIN at the host of the room it picked; a typed ID that two listed cards carry picks neither.
+func _room_tap_host() -> void:
+	var saved_cloud := Game.cloud
+	var cl := Cloud.new()
+	cl._use_key(Crypto.new().generate_rsa(1024))
+	Game.cloud = cl
+	var hub := NetRooms.hub()
+	hub.reset()
+	var now := int(Time.get_unix_time_from_system())
+	var tk := Time.get_ticks_msec()
+	var keys: Array[CryptoKey] = [Crypto.new().generate_rsa(2048), Crypto.new().generate_rsa(2048)]
+	var ids: Array[String] = []
+	for k: CryptoKey in keys:
+		ids.append(k.save_to_string(true).sha256_text().left(32))
+	var f := {"host": "REAL", "name": "REAL ROOM", "size": 1, "filled": 1, "total": 2, "rules": "", "pw": false, "code": "777777"}
+	var copy := f.duplicate()
+	copy.host = "COPY"
+	copy.name = "COPY ROOM"
+	hub.take(ids[0], _room_card(keys[0], copy, now), now, cl.my_id, false, tk)       # (the made-up card came first: by_code finds it)
+	hub.take(ids[1], _room_card(keys[1], f, now), now, cl.my_id, false, tk)
+	_check(hub.with_code("777777") == 2 and String(hub.by_code("777777").id) == ids[0], "two listed cards carry one room ID (%d)" % hub.with_code("777777"))
+	hub.moved_ms = -100000
+	var lf := DraftFriends.new(null)
+	lf.room_tapped(hub.card_of(ids[1]))
+	_check(lf.opened == "room" and cl.join_state == "asking" and String(cl._join.host) == ids[1] and String(cl._join.pk) == keys[1].save_to_string(true),
+		"a tap on the second row is tied to that row's host, its id and key, not the first card with the same ID")
+	cl.leave_join()
+	lf.opened = ""
+	lf.join_by_id("777777")
+	_check(lf.opened == "" and cl.join_state == "" and lf._net_note.contains("TAP THE ONE YOU MEAN"),
+		"a typed ID that two listed cards carry picks neither: the player taps the room in the list (%s)" % lf._net_note)
+	hub.cards.erase(ids[0])
+	lf.quick_join()
+	_check(cl.join_state == "asking" and String(cl._join.host) == ids[1], "QUICK JOIN is tied to the host of the room it picked")
+	cl.leave_join()
+	lf.room_tapped({"id": ids[0], "code": "777777"})
+	_check(lf._net_note.contains("JUST CLOSED") and cl.join_state == "", "a row whose host's card is gone says so, whatever other card carries its ID")
+	hub.reset()
 	lf.lan = null
 	Game.cloud = saved_cloud
 	cl.free()

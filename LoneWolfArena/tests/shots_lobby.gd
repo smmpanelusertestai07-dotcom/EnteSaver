@@ -260,9 +260,13 @@ func run(at: Node) -> int:
 	_check(rbar != null and rbar.get_global_rect().end.y <= rvs.y and rbar.get_global_rect().end.x <= rvs.x
 		and (rpage.find_child("RoomsCreate", true, false) as Control).get_global_rect().end.x <= rvs.x,
 		"the room list's bottom bar fits the page (ends at %s of %s)" % [str(rbar.get_global_rect().end) if rbar else "-", str(rvs)])
-	_check((rpage.find_child("RoomsCount", true, false) as Label).text == "6 OPEN  ·  1 FULL" and (rpage.find_child("RoomsTab_2", true, false) as Button).text == "DUO  2",
+	# (changed on purpose: OPEN counts the rooms that can be joined from here, NetRooms.joinable; the
+	# room of a host on an older version is listed but not one of them)
+	_check((rpage.find_child("RoomsCount", true, false) as Label).text == "5 OPEN  ·  1 FULL" and (rpage.find_child("RoomsTab_2", true, false) as Button).text == "DUO  2",
 		"the head and the tabs count the rooms (%s, %s)" % [(rpage.find_child("RoomsCount", true, false) as Label).text, (rpage.find_child("RoomsTab_2", true, false) as Button).text])
 	await at.shot("l06a_rooms")
+	await _list_states(at, lobby, cloud, hub)
+	rpage = lobby.dialogs.modal
 	(rpage.find_child("RoomsTab_2", true, false) as Button).pressed.emit()
 	await at.wait(0.5)
 	rpage = lobby.dialogs.modal
@@ -295,11 +299,23 @@ func run(at: Node) -> int:
 	# SELECT MODE's CUSTOM ROOM button counts the rooms with a free place (6 of the 7).
 	lobby.dialogs.select_mode()
 	cloud.status = "online"
-	await at.wait(1.2)
+	# (the count follows the status set just above at the page's next 0.5 s tick: waited for, up to 3 s
+	# of a loaded machine's real time, not a fixed slice that can end just before the tick)
+	await _until(func() -> bool:
+		var tg := lobby.dialogs.modal.find_child("RoomsOpen", true, false) as Label if lobby.dialogs.modal else null
+		return tg != null and tg.visible and tg.text == "5 OPEN", 3.0)
 	var open_tag := lobby.dialogs.modal.find_child("RoomsOpen", true, false) as Label if lobby.dialogs.modal else null
-	_check(open_tag != null and open_tag.visible and open_tag.text == "6 OPEN" and hub.cards.size() == 7,
-		"SELECT MODE's CUSTOM ROOM button says 6 OPEN (%s)" % (open_tag.text if open_tag else "-"))
+	_check(open_tag != null and open_tag.visible and open_tag.text == "5 OPEN" and hub.cards.size() == 7,
+		"SELECT MODE's CUSTOM ROOM button counts the rooms that can be joined: 5 OPEN (%s)" % (open_tag.text if open_tag else "-"))
 	await at.shot("l06f_modes_rooms_open")
+	# the page built again while the list stays live and the number is the same: its own tag again,
+	# on its first frame (two frames here, whatever the machine's speed: not a wait in seconds)
+	lobby.dialogs.select_mode()
+	await at.get_tree().process_frame
+	await at.get_tree().process_frame
+	open_tag = lobby.dialogs.modal.find_child("RoomsOpen", true, false) as Label if lobby.dialogs.modal else null
+	_check(open_tag != null and open_tag.visible and open_tag.text == "5 OPEN",
+		"... and the page built again with the same number shows it again, on its first frame (%s)" % (open_tag.text if open_tag else "-"))
 	hub.reset()
 	lobby.friends.open("room")
 	await at.wait(0.6)
@@ -329,10 +345,13 @@ func run(at: Node) -> int:
 	await at.wait(0.6)
 	var rstart := lobby.dialogs.modal.find_child("RoomStart", true, false) as Control
 	var rhead := lobby.dialogs.modal.find_child("RoomHead", true, false) as Control
+	var rplayers := lobby.dialogs.modal.find_child("RoomPlayers", true, false) as Control
 	var vs_r := lobby.get_viewport().get_visible_rect().size
-	_check(rstart != null and rhead != null and rstart.get_global_rect().end.y <= vs_r.y and rhead.global_position.y >= 60.0
-		and rstart.get_global_rect().end.x <= vs_r.x, "a running room's places and START fit the page (START ends at %.0f of %.0f)" % [
-		rstart.get_global_rect().end.y if rstart else -1.0, vs_r.y])
+	# (changed on purpose: the room's page as the reference's, RoomHead is its top bar, the places
+	# in the PLAYERS panel under it)
+	_check(rstart != null and rhead != null and rplayers != null and rstart.get_global_rect().end.y <= vs_r.y
+		and rplayers.global_position.y >= rhead.get_global_rect().end.y and rstart.get_global_rect().end.x <= vs_r.x,
+		"a running room's places and START fit the page (START ends at %.0f of %.0f)" % [rstart.get_global_rect().end.y if rstart else -1.0, vs_r.y])
 	await at.shot("l06b_room_running")
 	lobby._refresh_hero_plate()
 	var room_plate := lobby.find_child("HeroPlate", true, false) as LobbyPlate
@@ -587,6 +606,93 @@ func _team_screens(at: Node, lobby: Lobby, cloud: Cloud) -> void:
 	cloud.group_changed.emit()
 	cloud.my_id = my_was
 	await at.wait(0.6)
+
+
+## The list's row states (the live list as the tour set it): a room whose match runs reads
+## PLAYING, is not counted OPEN, not joined, skipped by QUICK JOIN and back to normal after; a tap
+## on a row's body opens its RULES SHEET (a tap outside closes it, JOIN joins as the join mark);
+## REFRESH counts down; an empty list says LOOKING FOR ROOMS while it is heard.
+func _list_states(at: Node, lobby: Lobby, cloud: Cloud, hub: NetRooms) -> void:
+	var rpage := lobby.dialogs.modal
+	var play_id := "tour-r-6".sha256_text().left(32)
+	var one_id := "tour-r-1".sha256_text().left(32)
+	(hub.cards[play_id] as Dictionary).playing = true
+	(hub.cards[one_id] as Dictionary).playing = true
+	cloud.rooms_changed.emit()
+	await at.wait(0.4)
+	var play_row := rpage.find_child("PublicRoom_223606", true, false) as Button
+	var count := (rpage.find_child("RoomsCount", true, false) as Label).text
+	_check(play_row != null and bool((play_row.get_meta("room") as Dictionary).get("playing", false)) and count == "3 OPEN  ·  1 FULL  ·  2 PLAYING",
+		"a room whose match runs reads PLAYING and is not counted OPEN (%s)" % count)
+	var picks := {}
+	for i in 40:
+		picks[String(hub.quick_pick(Time.get_ticks_msec(), 0, i).get("code", ""))] = true
+	_check(not picks.has("223606") and not picks.has("314159") and not picks.is_empty(), "QUICK JOIN never picks a room whose match runs (%s)" % str(picks.keys()))
+	await at.shot("l06i_rooms_playing")
+	play_row.pressed.emit()
+	await at.wait(0.3)
+	_check(cloud.join_state == "" and lobby.friends._net_note.contains("PLAYING A MATCH"), "a tap on a PLAYING room joins nothing and says why")
+	(hub.cards[play_id] as Dictionary).playing = false
+	(hub.cards[one_id] as Dictionary).playing = false
+	cloud.rooms_changed.emit()
+	await at.wait(0.4)
+	count = (rpage.find_child("RoomsCount", true, false) as Label).text
+	_check(count == "5 OPEN  ·  1 FULL", "... and back to normal when its match is over (%s)" % count)
+	# the RULES SHEET: a tap on a row's body
+	var sq_rules := RoomRules.classic(4, "SQUAD NIGHT")
+	sq_rules.hp = 150
+	sq_rules.zone = false
+	(hub.cards["tour-r-2".sha256_text().left(32)] as Dictionary).full_rules = sq_rules
+	var sq_row := rpage.find_child("PublicRoom_271828", true, false) as Button
+	sq_row.set_meta("tap_x", 60.0)       # (a finger on the row's picture, not on its join mark)
+	sq_row.pressed.emit()
+	await at.wait(0.3)
+	var sheet := rpage.find_child("RoomSheet", true, false) as Button
+	var hp := sheet.find_child("RuleValue_hp", true, false) as Label if sheet else null
+	var jump := sheet.find_child("RuleValue_jump", true, false) as Label if sheet else null
+	_check(sheet != null and hp != null and hp.get_theme_color("font_color") == UI.ACCENT and jump.get_theme_color("font_color") == UI.TEXT
+		and (sheet.find_child("RoomSheetMode", true, false) as Label).text.begins_with("LONE WOLF  ·  SQUAD")
+		and (sheet.find_child("RoomSheetSize", true, false) as Label).text == "4 VS 4" and sheet.find_child("RoomSheetJoin", true, false) != null
+		and cloud.join_state == "", "a tap on a row's body opens its RULES SHEET over the list (off CLASSIC in yellow, JOIN at its foot), nothing joined")
+	await at.shot("l06j_rooms_rules_sheet")
+	if sheet:
+		sheet.pressed.emit()             # (a tap outside the sheet)
+	await at.wait(0.2)
+	_check(rpage.find_child("RoomSheet", true, false) == null or (rpage.find_child("RoomSheet", true, false) as Node).is_queued_for_deletion(),
+		"a tap outside closes the sheet")
+	# REFRESH: read again at once, then its countdown where its mark is
+	var refresh := rpage.find_child("RoomsRefresh", true, false) as Button
+	refresh.pressed.emit()
+	await at.wait(0.3)
+	_check(refresh.disabled and RoomList.refresh_until > Time.get_ticks_msec() + 8000, "REFRESH reads the list again, then counts 10 s down in its place")
+	await at.shot("l06k_rooms_refresh_wait")
+	RoomList.refresh_until = 0
+	# (its own 0.25 s timer brings it back: waited for, up to 2 s, not a fixed 0.4 s that a slow frame can outlast)
+	await _until(func() -> bool: return not refresh.disabled, 2.0)
+	_check(not refresh.disabled, "... and is itself again after")
+	# LOOKING FOR ROOMS: an empty list while it is heard
+	var kept := hub.cards.duplicate(true)
+	hub.cards.clear()
+	cloud._rooms_sub_ms = Time.get_ticks_msec()
+	cloud.rooms_changed.emit()
+	await at.wait(0.3)
+	var said := rpage.find_child("RoomsEmpty", true, false)
+	_check(said != null and _shows(said, "LOOKING FOR ROOMS"), "an empty list just after the listening started says LOOKING FOR ROOMS")
+	await at.shot("l06l_rooms_looking")
+	await at.wait(2.4)
+	said = rpage.find_child("RoomsEmpty", true, false)
+	_check(said != null and not _shows(said, "LOOKING FOR ROOMS") and _shows(said, "NO OPEN ROOMS RIGHT NOW"), "... and after a moment that there are none")
+	hub.cards = kept
+	cloud._rooms_sub_ms = -100000
+	cloud.rooms_changed.emit()
+	await at.wait(0.3)
+
+
+func _shows(root: Node, part: String) -> bool:
+	for c in root.find_children("*", "Label", true, false):
+		if (c as Label).text.contains(part):
+			return true
+	return false
 
 
 func _check(ok: bool, what: String) -> void:

@@ -274,7 +274,7 @@ static func radio(text: String, on: bool) -> Button:
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(0, ROW_H)
+	b.custom_minimum_size = Vector2(0, UI.TOUCH_MIN)         # (a full touch target; the tag drawn is small)
 	b.add_theme_font_override("font", UI.font("bold"))
 	b.add_theme_font_size_override("font_size", 16)
 	for c: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
@@ -328,20 +328,22 @@ static func field(text: String, live: bool) -> Button:
 	return b
 
 
-## The small grey "?" square: its option's help in a notice.
+## The small grey "?" square (30 px drawn in a 56 px touch area, as UI.help_button): its option's
+## help in a notice.
 static func help(lf: LobbyFriends, key: String, title: String, text: String) -> Button:
 	var b := Button.new()
 	b.name = "RoomHelp_" + key
-	b.text = "?"
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(30, 30)
+	b.custom_minimum_size = Vector2(UI.TOUCH_MIN, UI.TOUCH_MIN)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.add_theme_font_override("font", UI.font("heavy"))
-	b.add_theme_font_size_override("font_size", 16)
-	b.add_theme_color_override("font_color", UI.INK)
-	var st := UI.box(Color(0.62, 0.62, 0.64), 2, 0, Color.TRANSPARENT, 4.0)
 	for s: String in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
-		b.add_theme_stylebox_override(s, st)
+		b.add_theme_stylebox_override(s, StyleBoxEmpty.new())
+	b.draw.connect(func() -> void:
+		var r := Rect2((b.size - Vector2(30, 30)) * 0.5, Vector2(30, 30))
+		b.draw_rect(r, Color(0.78, 0.78, 0.8) if b.is_pressed() else Color(0.62, 0.62, 0.64))
+		HudDraw.text(b, "?", r.get_center(), 16, UI.INK, 1, 0, "heavy"))
+	b.button_down.connect(b.queue_redraw)
+	b.button_up.connect(b.queue_redraw)
 	b.pressed.connect(func() -> void: lf.room_help(title, text))
 	return b
 

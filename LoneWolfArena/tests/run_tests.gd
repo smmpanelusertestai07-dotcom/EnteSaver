@@ -2119,6 +2119,23 @@ func _test_results_pages() -> void:
 	_check(rs.page == 1 and p1.visible and not p2.visible, "Android back on page 2 goes back to page 1")
 	rs.free()
 	Game.online = keep_online
+	# Phone test of 1.11.0: after a custom room's match the results offered REMATCH (greyed) and a LOBBY that
+	# went back to the room; now BACK TO ROOM and no REMATCH (the room's host starts again from the room)
+	var cl := Game.cloud_service()
+	var keep_again := cl.room_again
+	for host_side: bool in [true, false]:
+		cl.room_again = {"host": true, "code": "123456"} if host_side else {"host": false, "code": "123456", "key": PackedByteArray(), "hid": "", "pk": ""}
+		var rr := ResultsScreen.new()
+		add_child(rr)
+		rr.setup({"won": host_side, "draw": false, "invalid": false, "kills": 1, "damage": 200, "headshots": 1, "accuracy": 40.0, "time": 60.0,
+			"xp": 0, "enemy": "RIVAL", "enemy_id": "ab".repeat(16), "mode": "LONE WOLF", "mode_id": "lonewolf", "map": "CARGO CAGE", "weapon": "M4A1",
+			"score_player": 1, "score_bot": 0, "hp_left": 80, "difficulty": "", "taken": 50, "deaths": 0})
+		var back := rr.find_child("BackToRoom", true, false) as Button
+		_check(back != null and back.text == "BACK TO ROOM" and rr.find_child("Lobby", true, false) == null and rr.find_child("Rematch", true, false) == null
+			and rr.find_child("PlayAgain", true, false) == null and rr.find_child("PlayAgainTogether", true, false) == null,
+			"after a custom room's match the %s's results offer BACK TO ROOM and no REMATCH or PLAY AGAIN" % ("host" if host_side else "player"))
+		rr.free()
+	cl.room_again = keep_again
 
 
 ## The SPECTATING card: the kit the player carried when eliminated, ADD FRIEND's states for the

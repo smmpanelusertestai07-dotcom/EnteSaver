@@ -235,16 +235,23 @@ about who speaks. This version's card says "sv": 2: its host signs (a) its answe
 (the ask's nonce "an" in the signed text: an old answer cannot be sent again, nobody else can
 answer in the host's place or turn a join away) and (b) what only a host may say in its room:
 "groster", "gkick", "gend", "gstart" ("ct" = the message as text, "sn" = its number, "hs" = the
-signature; one signature per change, the 3 s roster beat repeats the last one). A join from the
+signature; one signature per change, the 3 s roster beat repeats the last one; 1.12: the YES that
+lets a player in also carries, signed, the host's message counter "hn" when the ask said "hv", and
+nothing of the host's older than it counts on that player's phone; and the other way, this
+version's player signs its join, beat, leave, place change and chat line, and a host of this
+version takes them only signed by the key that player asked with). A join from the
 list is tied to the card's key; a join by a typed ID to the first host whose signed YES verifies.
 The 1 vs 1 START counts from that host only. With 1.10.x: a 1.10.x player joins a room of this
 version as before (it ignores the extra fields; its ask has no nonce and is answered unsigned);
 this version does not join a 1.10.x host's room from the list or by QUICK JOIN (the row reads
 UPDATE, a tap says its host must update), because nothing in such a room is provable; by its
-typed ID it still can, and that room then works as in 1.10.x. NOT covered: the messages of the
-other players to the host (a player in the room can still send "gleave", "gslot" or chat in
-another player's name), and the room password against someone who records an ask and tries
-passwords offline.
+typed ID it still can, and that room then works as in 1.10.x. NOT covered: a player on 1.10.x or
+1.11.0 signs nothing, so another player in the room can still send "gleave", "gslot" or chat in ITS
+name (this version's players are covered, above); and the room password against someone who records
+an ask, or the host's YES to it ("rt" is made with the password's key over parts the relay shows),
+and tries passwords offline: a made-up password has six digits, a typed one four to six, stretched
+2000 HMAC rounds. Closing it needs a secret of the joiner's sealed to the host's key in the ask and
+mixed into both tags (and, for a typed ID, the host's key first): a change of the room messages.
 INVITE inside a room sends the room's ID (and the host's password) to a friend as a friends chat
 message (NetChat: RSA to that friend's key), nothing new on the wire.
 

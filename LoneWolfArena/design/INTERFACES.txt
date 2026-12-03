@@ -1105,23 +1105,33 @@ listed here. If a part needs something new from the core, add it in its own file
   RoomCreateBar > RoomCreate).
   ROOM: ROOM TYPE RoomPublic_<yes|no> (PUBLIC, the default / PRIVATE) with RoomHelp_public and the
   plain line RoomTypeLine (RoomCreate.PUBLIC_LINE / PRIVATE_LINE: who sees the room), RoomName,
-  RoomPin (OPTIONAL for a PUBLIC room; a PRIVATE one starts with a made-up password, pin_auto),
+  RoomPin (OPTIONAL for a PUBLIC room; a PRIVATE one starts with a made-up six-digit password, pin_auto),
   RoomGameMode (LONE WOLF), RoomMap, RoomMode_<1|2|4>, RoomPlayers; GAME:
   RoomPreset_<classic|custom>, fields Rule_<rounds|hp|speed|jump> (a tap steps the choice),
   Rule_gun_<pick|fixed|random> (+ Rule_gun_id), rows Rule_<key> with Rule_<key>_<yes|no> and
   RoomHelp_<key> (its help on the status line). The draft: LobbyFriends.room_draft
   ({page, name, pin, pin_auto, size, rules, public: true}).
-- Inside a room (LobbyFriends.room_inside(cloud): hosting, or joined and in its group;
-  `_build_room_inside`): RoomHead (RoomTitle, RoomId, RoomCopyId: the clipboard gets
-  `room_share_text(cloud)`; the host also RoomPassword and RoomTypeTag PUBLIC / PRIVATE), what it
-  plays, SlotPanel.rules_strip (RoomRules, RoomName, RuleTag_<n>; for a player once the roster
-  brought the rules), SlotPanel (places, HostTag, SlotKick_<n> for the host); the page's bottom bar
-  RoomBar (`_build_room_bar`): RoomLeave (CLOSE ROOM for the host, LEAVE for a player; back to the
-  list), RoomInvite (`room_invite()`: popup with RoomShare / RoomShareCopy and RoomInvite_<code>
-  per friend online, which sends room_share_text as a friends chat message; RoomInviteNone when no
-  friend is online), RoomChat (LobbyNet.open_group, back to the room), RoomVoice (mic | speaker,
-  VoiceButtons.open_popup) and the host's RoomStart (disabled until LobbyFriends.room_ready) or a
-  player's RoomWait line.
+- Inside a room (LobbyFriends.room_inside(cloud): hosting, or joined and in its group): the room's
+  own page, scripts/room_page.gd (class RoomPage, `RoomPage.build(lf, page, cloud)`; its header
+  lists every node): RoomHead with this phone's PlayerBanner strip RoomMe (scripts/player_banner.gd,
+  `PlayerBanner.make(info, w, h)`, {name, avatar, banner, level or xp}, unknown ones the defaults;
+  the list and create pages carry the same strip, `RoomPage.own_strip`), the title PageTitle = the
+  room's name (`RoomPage.title`), X RoomLeave (`RoomPage.ask_leave`: CLOSE THIS ROOM? / LEAVE THIS
+  ROOM?); the INFO column RoomInfo (RoomId, RoomCopyId, RoomArena, RoomMode with the padlock,
+  RoomClass, RoomRuleTable with RuleValue_<key>, RoomRulesMore unfolding RoomRulesAll); RoomChatBox
+  (RoomChat: TAP TO REPLY opens the ROOM chat, LobbyNet.open_group); RoomPlayers (RoomCount,
+  RoomStatus = `RoomPage.status(cloud).text`, the same answer that enables RoomStart; SlotPanel seats
+  Slot_<team>_<i>, each taken one a PlayerBanner with HostTag for the host); the action row RoomVoice
+  (RoomSpeaker, RoomMic), RoomInvite (`LobbyFriends.room_invite()`: RoomShare / RoomShareCopy,
+  RoomInvite_<code> per friend online, RoomInviteNone) above the host's RoomStart (dimmed with
+  RoomStartWhy while status says no) or a player's RoomWait. A tap on an empty seat asks CHANGE
+  PLACE? (`RoomPage.ask_place`, then Cloud.room_take); on another player's seat opens their card
+  (`RoomPage.card`: RoomPlayerCard, CardProfile, CardAddFriend, CardMute, the host's CardKick).
+  These questions, the card and START's notices sit OVER the page, as the reference's do
+  (`RoomPage.over` / `ask` / `tell`: layer RoomAsk inside the page's modal, ConfirmOk /
+  ConfirmCancel / NoticeOk; X, CANCEL and back close it, `RoomPage.shut`); while one is open the
+  page is not built again under it (`RoomPage.asking`, LobbyFriends._on_room_changed) and it is
+  built afresh when it closes.
   On the way in (JoinState): JOINING, WRONG PASSWORD (JoinRetry: the password popup again), FULL,
   NOT FOUND, each with JoinBack to the list. Out of a room (Cloud.room_notice: KICK, closed, host
   gone) while a room page is open: the notice, then the list of rooms.
@@ -1192,7 +1202,14 @@ ROUND 8 - OUT OF THE MATCH
   host's player key (the signed text is 1.10's; "sv" is outside it: 1.10.x cards have none and
   read as sv 1 = a host that signs neither its join answers nor its room's messages). The Privacy
   Notice's room sentence lists what the card shows, "sv" as the version of the room messages the
-  game uses (tests/login_check.gd holds the two together).
+  game uses (tests/login_check.gd holds the two together). THE EXTENSION (1.12 hosts; an older
+  reader ignores it and checks "sig" as before): "rr" (RoomRules.text: the list's RULES SHEET),
+  "pl" 1 while the room's match runs, "pf" (the players of a playing room) and "xs" = RSA-SHA256
+  over `NetRooms.ext_text(d)` = card_text + "|x|pl 1/0|pf (0: none)|rr"; a reader of this version
+  checks "xs" alone when it is there, and a card whose "xs" fails is read as an older one (the
+  extension dropped). A PLAYING card's signed "filled" is its "total": FULL to a 1.10.x / 1.11.0
+  phone, which so never lists it open, QUICK JOINs it or asks its host (who answers only "rwait",
+  unknown to them); this version reads "pf" as the room's "filled" and the row says PLAYING.
   `NetRooms.check(payload, topic_id, now, me, any_age)`: types, lengths (name <=
   RoomRules.NAME_MAX 24, cleaned by `RoomRules.clean_name` (the apostrophe stays), host and rules
   <= FIELD_MAX 48, pk <= 1024), no "|" in the signed text fields, id = sha256(pk)[0:32] = the
@@ -1228,9 +1245,11 @@ ROUND 8 - OUT OF THE MATCH
   host listens to its own topic: an empty message there that it did not send -> `NetRooms.hub().
   cleared(ticks)` -> the card again, at most every RESEND_MS 1000. `NetRooms.hub().process(delta,
   cloud)` (from LobbyFriends.process) publishes `NetRooms.my_fields(cloud)` every CARD_EVERY_S
-  20 s and at once when what it says changes, and takes it back when the room closes, is private,
-  its match runs (Cloud.in_match_now) or the lobby is left (`stop(cloud)` in
-  LobbyFriends.on_lobby_exit); `away(cloud)` (Cloud's NOTIFICATION_APPLICATION_PAUSED) takes it
+  20 s and at once when what it says changes, and takes it back when the room closes, is private
+  or the lobby is left (`stop(cloud)` in LobbyFriends.on_lobby_exit); while the room's match runs
+  (its host away in it or on its results: Cloud.room_again) the card stays, PLAYING ("pl", above:
+  Cloud keeps calling `process` then), until the room opens again or will not (Cloud.
+  _room_away_end); `away(cloud)` (Cloud's NOTIFICATION_APPLICATION_PAUSED) takes it
   back while the app sleeps; CONNACK: `Cloud._room_card_back()`.
   JOINING (`Cloud.join_room(code, pin, host := {})`): the "ask" carries a nonce "an"; this
   version's host signs its answer ("rin" / "rno": "an", "pk", "sig" over `Cloud.room_answer_text(
@@ -1243,7 +1262,22 @@ ROUND 8 - OUT OF THE MATCH
   host's key) the host's "groster", "gkick", "gend", "gstart" (Cloud.ROOM_SIGNED) count only
   signed: the message as text "ct", its number "sn", "hs" over `Cloud.room_ctl_text(gid, sn, ct)`
   (`Cloud._group_packet` signs once per change: the roster's beat repeats number and signature;
-  `Cloud._room_ctl` refuses an older number). The 1 vs 1 START of a room ("inv" with the room's
+  `Cloud._room_ctl` refuses an older number). 1.12: the ask says "hv": 1 and the host's YES with the
+  room's keys (`Cloud.room_yes`) then carries its message counter "hn", signed with the answer
+  (room_answer_text(..., hn) appends "|hn<n>"); the player enters with it as the floor of the
+  host's numbers (`_grp.ctl_n`, `_grp.their[host]`), so a message the host sent before (a roster
+  of the player's earlier stay, sent again off the relay) counts for nothing there. A 1.11.0 asker
+  sends no "hv" and gets the answer it checks today; a 1.11.0 host's YES has no "hn" and counts
+  as before (no floor). Players to host (1.12, S-07 in rooms): a room's player signs what it says
+  (Cloud.PLAYER_SIGNED: "gjoin", "gbeat", "gleave", "gslot", "gchat"; "ct" the message as text, "ps"
+  over `Cloud.room_player_text(gid, from, n, ct)` with the seal's counter n); the host keeps the
+  key of each player whose ask said "hv" (`_grp.signers`, at let-in) and takes such a player's
+  messages only signed by it, checked before its counter moves (`Cloud._player_says`), so another
+  player cannot say its leave, place change or chat line to the host, or silence it with a huge
+  counter; any other kind from it is dropped (a new player kind must join PLAYER_SIGNED). A
+  1.11.0 player (no "hv") is taken as before; a 1.11.0 host reads the plain fields. The other
+  players do not hold each player's key: a chat line in a player's name is checked by the host
+  only. The 1 vs 1 START of a room ("inv" with the room's
   tag) counts only from that host with its signed challenge (`Cloud._room_host_says`). A 1.10.x
   phone ignores the extra fields; in a room of a 1.10.x host (joined by its typed ID) nothing is
   provable, as in 1.10.x.
@@ -1267,7 +1301,8 @@ ROUND 8 - OUT OF THE MATCH
   (`_ask_leave_group(then, back_to)`: ConfirmOk / ConfirmCancel) when this player is in a group
   with someone: a room ends the group it leads or takes it out of the one it is in.
   SELECT MODE's ModeWay_rooms opens "rooms" and carries RoomsOpen ("<n> OPEN",
-  `LobbyDialogs.set_rooms_count(page, n)`, kept live by LobbyFriends._update_rooms_badge).
+  `LobbyDialogs.set_rooms_count(page, n)`, kept live by LobbyFriends._update_rooms_badge; the number a
+  page shows is kept on that page, meta "rooms_open", so a page built again gets its tag at once).
 - Profile keys (Game.DEFAULT_PROFILE, sanitised in _sanitize_profile): "lobby_pose" (Game.LOBBY_POSES:
   "" random, lobby_hip, lobby_shift, lobby_look), "victory_pose" (Game.VICTORY_POSES: "", victory,
   victory_pose); unknown values read "". CharacterModel.pose_choice (the lobby sets it from

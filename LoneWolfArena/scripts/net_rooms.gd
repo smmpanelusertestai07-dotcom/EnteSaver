@@ -19,11 +19,20 @@ extends RefCounted
 ## topic's, the signature, never a blocked host's and never this phone's own.
 ## The closing card: {"t": "rgone", "id", "pk", "code", "ts", "sig" over gone_text}: only the host
 ## can take its room off the list at once.
+## THE CARD'S EXTENSION (this version's hosts; a reader before it ignores these fields, its "sig"
+## over the same pinned card_text stays): "rr" the room's full rules (RoomRules.text: the list's
+## RULES SHEET), "pl": 1 while the room's match runs (its host is away in it or on its results:
+## the row reads PLAYING, nobody joins it, QUICK JOIN skips it; its signed "filled" is then its
+## "total", FULL to an older reader, and "pf" the players it has: my_fields), and "xs", the host's
+## signature over ext_text (the card's text and these fields). A reader of this version checks "xs" alone
+## when it is there (it covers the whole card); a card whose "xs" fails is read as an older one
+## (its "sig" checked, the extension dropped), so a copy with fields added on the way changes
+## nothing.
 ## WHAT ANYONE ON THE RELAY CAN SEND, AND WHAT IT COSTS HERE:
 ##  - a flood of cards: a message is only put in a queue (`offer`: one waiting card per host, the
-##    newest); `pump` (every frame, Cloud) checks at most CHECKS_PER_FRAME signatures and one per
-##    host in HOST_GAP_MS. A card that is not newer than the one held, or the very same one again,
-##    costs no signature check.
+##    newest); `pump` (every frame, Cloud) checks at most CHECKS_PER_FRAME cards (a signature each;
+##    one more for a card whose extension's own fails) and one per host in HOST_GAP_MS. A card that
+##    is not newer than the one held, or the very same one again, costs no signature check.
 ##  - an empty message on someone's topic (no proof at all): the room stays listed and goes DOUBT_MS
 ##    later unless its host says its card again; a host of this version hears its topic cleared and
 ##    does so at once (`cleared`, the same bytes: no new check anywhere). A 1.10.x host's closed room
@@ -39,14 +48,22 @@ extends RefCounted
 ## a card its host sends while this phone listens is listed when it is newer than that host's last
 ## one and within LIVE_AGE_S of this phone's clock. A room leaves the list MAX_AGE_S after its last
 ## card was heard (a host gone without clearing its card).
-## A WRONG CLOCK: a signed card outside that window is remembered (`_off`, OFF_MAX of them). When no
-## listed room agrees with this phone's clock and two or more hosts' cards are off alike
-## (SKEW_SPREAD_S), this phone's clock is the wrong one: `skew` (network time minus this clock) is
-## learned and the window is measured against it. It is used for READING the list only: this phone's
-## own card keeps this phone's own time (were it corrected from what others say, two made-up cards
-## could move a host's card out of everybody's window), so a host with a wrong clock is told on its
-## room's page that other players may not see the room. A card off on its own stays hidden; while
-## no listed room agrees with this phone's clock the page says so (`hidden_for_time`).
+## A KEPT card outside that window is a DEAD ROOM's (its host's app died, lost the network, or left
+## the card on another relay): it is dropped as it comes, unchecked and uncounted. It says nothing
+## about any clock: a relay hands such cards over at every listening, and after a relay's outage
+## all of them carry nearly the same old time.
+## A WRONG CLOCK: only a signed card its host sends NOW (not a kept one: a dead room sends none, an
+## open one says its card again within CARD_EVERY_S) can be evidence. Outside the window it is
+## remembered (`_off`, OFF_MAX of them, one per host). When no listed room agrees with this phone's
+## clock and two or more hosts' cards are off alike (SKEW_SPREAD_S), this phone's clock is the wrong
+## one: `skew` (network time minus this clock) is learned and the window is measured against it.
+## It holds for this listening only (`reset` forgets it: each listening proves it again from live
+## cards), and a card that agrees with this phone's own clock ends it and takes the rooms listed by
+## it off the list. It is used for READING the list only: this phone's own card keeps this phone's
+## own time (were it corrected from what others say, two made-up cards could move a host's card out
+## of everybody's window), so a host with a wrong clock is told on its room's page that other
+## players may not see the room. A card off on its own stays hidden; while no listed room agrees
+## with this phone's clock the page says so (`hidden_for_time`).
 ## What it shows anyone online: the room's name, its host's name and its code (the Privacy Notice
 ## says so); the password never leaves the host's phone (only whether there is one).
 
@@ -73,7 +90,8 @@ const SKEW_SPREAD_S := 150         # ... their clocks agree when they are this c
 var cards := {}
 ## The room this phone publishes (its code), "" when none.
 var hosting := ""
-## Network time minus this phone's clock (s), learned from the other hosts' cards; 0: the clock is right.
+## Network time minus this phone's clock (s), learned in this listening from the cards other hosts
+## send now; 0: the clock is right (or nothing says otherwise yet).
 var skew := 0
 ## The tick clock (ms) when the order of the listed rooms last changed (a tap right after is not trusted).
 var moved_ms := -100000
@@ -85,9 +103,11 @@ var _order := 0
 var _queue: Array[String] = []     # hosts whose newest message waits for its check, in the order they came
 var _waiting := {}                 # id -> {"p": payload, "kept", "doubt" (an empty message came after it: ticks)}
 var _checked := {}                 # id -> the tick time of its last check
-var _off := {}                     # id -> {"off": its time minus this clock, "p", "kept", "seen"}: signed, outside the window
+var _off := {}                     # id -> {"off": its time minus this clock, "p", "seen"}: signed, sent just now, outside the window
 var _resend_at := 0                # the tick time this phone's own card is said again (0: not asked for)
 var _resent_ms := -100000
+var _took := false                 # the last `take` accepted a signed card or closing card (pump: the host's turn)
+var _frame := -1                   # the frame `process` last ran in (the lobby's and Cloud's calls: once a frame)
 
 ## The one list every page reads, kept on the Game autoload (meta "net_rooms"; a static of this
 ## script holding its own instance would never be freed at exit).
@@ -103,6 +123,12 @@ static func card_text(d: Dictionary) -> String:
 		int(d.filled), int(d.total), String(d.rules), "1" if typeof(d.pw) == TYPE_BOOL and d.pw else "0", String(d.code), int(d.ts)]
 
 
+## The signed text of a card with its extension: card_text, the playing flag, the players in a
+## playing room ("pf", 0 when none) and the full rules (last: the only free text).
+static func ext_text(d: Dictionary) -> String:
+	return "%s|x|%s|%d|%s" % [card_text(d), "1" if d.has("pl") else "0", int(d.get("pf", 0)), String(d.get("rr", ""))]
+
+
 ## The signed text of a closing card.
 static func gone_text(id: String, code: String, ts: int) -> String:
 	return "rgone|%s|%s|%d" % [id, code, ts]
@@ -114,7 +140,16 @@ static func card_json(fields: Dictionary, id: String, pk: String, ts: int, key: 
 	var d := {"t": "room", "v": 1, "sv": SIGNS, "id": id, "pk": pk, "host": String(fields.get("host", "")), "name": String(fields.get("name", "")),
 		"size": int(fields.get("size", 1)), "filled": int(fields.get("filled", 0)), "total": int(fields.get("total", 2)),
 		"rules": String(fields.get("rules", "")), "pw": fields.get("pw", false), "code": String(fields.get("code", "")), "ts": ts}
-	d.sig = Marshalls.raw_to_base64(Crypto.new().sign(HashingContext.HASH_SHA256, card_text(d).sha256_buffer(), key))
+	var c := Crypto.new()
+	d.sig = Marshalls.raw_to_base64(c.sign(HashingContext.HASH_SHA256, card_text(d).sha256_buffer(), key))
+	if String(fields.get("rr", "")) != "" or bool(fields.get("pl", false)):
+		if String(fields.get("rr", "")) != "":
+			d.rr = String(fields.rr)
+		if bool(fields.get("pl", false)):
+			d.pl = 1
+			if fields.has("pf"):
+				d.pf = int(fields.pf)
+		d.xs =Marshalls.raw_to_base64(c.sign(HashingContext.HASH_SHA256, ext_text(d).sha256_buffer(), key))
 	return JSON.stringify(d)
 
 
@@ -180,22 +215,34 @@ static func _entry(d: Dictionary, topic_id: String, now: int, me: String, any_ag
 	var ts := int(d.ts)
 	if id != topic_id or id == me or id != String(d.pk).sha256_text().left(32) or (not any_age and not fresh(ts, now)):
 		return {}
-	if Game.is_blocked(id) or not Cloud.verify_signed(String(d.pk), card_text(d), String(d.sig)):
+	if Game.is_blocked(id):
+		return {}
+	# the extension: believed with its own signature over the whole card (one check), else dropped
+	var ext := typeof(d.get("xs")) == TYPE_STRING and String(d.xs).length() <= 700 \
+		and (not d.has("pl") or _whole(d.get("pl"), 1, 1)) and (not d.has("pf") or _whole(d.get("pf"), 1, int(d.total))) \
+		and (not d.has("rr") or typeof(d.get("rr")) == TYPE_STRING) \
+		and String(d.get("rr", "")).length() <= 400 and Cloud.verify_signed(String(d.pk), ext_text(d), String(d.xs))
+	if not ext and not Cloud.verify_signed(String(d.pk), card_text(d), String(d.sig)):
 		return {}
 	var who := Game.clean_name(String(d.host))
 	if who == "":
 		who = "PLAYER"
 	var room := RoomRules.clean_name(String(d.name))
+	# a playing room's signed "filled" is its "total" (FULL to a reader before the extension: never
+	# joined); the players it has are "pf"
+	var filled := int(d.pf) if ext and d.has("pl") and d.has("pf") else int(d.filled)
 	return {"id": id, "host": who, "name": room if room != "" else RoomRules.default_name(who),
-		"size": int(d.size), "filled": int(d.filled), "total": int(d.total), "rules": Game.clean_text(String(d.rules), FIELD_MAX),
+		"size": int(d.size), "filled": filled, "total": int(d.total), "rules": Game.clean_text(String(d.rules), FIELD_MAX),
 		"pw": bool(d.pw), "code": code, "ts": ts, "pk": String(d.pk), "sig": String(d.sig),
-		"sv": int(d.sv) if _whole(d.get("sv"), 1, 99) else 1}
+		"sv": int(d.sv) if _whole(d.get("sv"), 1, 99) else 1,
+		"playing": ext and d.has("pl"), "full_rules": RoomRules.parse(d.get("rr")) if ext else {}}
 
 
 ## What a row shows of a card (its time aside): two cards alike here are the same row.
 static func shown(e: Dictionary) -> String:
-	return "%s|%s|%s|%d|%d|%d|%s|%s|%d" % [String(e.get("code", "")), String(e.get("name", "")), String(e.get("host", "")), int(e.get("size", 1)),
-		int(e.get("filled", 0)), int(e.get("total", 2)), String(e.get("rules", "")), str(bool(e.get("pw", false))), int(e.get("sv", 1))]
+	return "%s|%s|%s|%d|%d|%d|%s|%s|%d|%s" % [String(e.get("code", "")), String(e.get("name", "")), String(e.get("host", "")), int(e.get("size", 1)),
+		int(e.get("filled", 0)), int(e.get("total", 2)), String(e.get("rules", "")), str(bool(e.get("pw", false))), int(e.get("sv", 1)),
+		"P" if bool(e.get("playing", false)) else ""]
 
 
 ## A message on "/rm/<topic_id>" as it comes off the relay (Cloud): nothing is checked here. An
@@ -237,10 +284,13 @@ func pump(now: int, me := "", ticks := Time.get_ticks_msec()) -> bool:
 			continue
 		if _checked.size() > 4 * MAX_CARDS:
 			_checked.clear()
-		_checked[id] = ticks
 		done += 1
+		_took = false
 		if take(id, q.p, now, me, bool(q.kept), ticks):
 			changed = true
+		if _took:
+			_checked[id] = ticks     # (only a card that passed uses up its host's turn: junk on a host's topic
+									 #  does not hold its real card back; CHECKS_PER_FRAME still bounds the work)
 		if q.has("doubt") and cards.has(id) and not _doubt.has(id):
 			_doubt[id] = int(q.doubt) + DOUBT_MS
 	return changed
@@ -274,20 +324,35 @@ func take(topic_id: String, payload: PackedByteArray, now: int, me := "", kept :
 		return false                 # (not newer than what is known of this host: no signature check spent on it)
 	var raw_ok := _in_window(ts, now, kept)
 	var net_ok := skew != 0 and _in_window(ts, now + skew, kept)
-	if not raw_ok and not net_ok and not _off.has(topic_id) and _off.size() >= OFF_MAX:
-		return false                 # a dead room's kept card, an old card sent again, a clock far off
+	if not raw_ok and not net_ok and (kept or (not _off.has(topic_id) and _off.size() >= OFF_MAX)):
+		# The relay's kept card of a dead room: gone here, unchecked, and no word about this phone's
+		# clock. Or one more card off the clock than are remembered (old cards sent again, a clock far off).
+		return false
 	var e := _entry(d, topic_id, now, me, true)
-	if e.is_empty() or (ts == known and shown(held) == shown(e)):
+	if e.is_empty():
+		return false
+	_took = true
+	if ts == known and shown(held) == shown(e):
 		return false                 # (the same second and the same row: the same card again)
 	if not raw_ok and not net_ok:
-		return _note_off(topic_id, ts - now, payload, kept, now, me, ticks)
+		return _note_off(topic_id, ts - now, payload, now, me, ticks)
 	_off.erase(topic_id)
-	if raw_ok and not net_ok:
-		skew = 0                     # (a host's clock agrees with this phone's own)
+	var unlisted := false
+	if raw_ok and not net_ok and skew != 0:
+		# A host's clock agrees with this phone's own: the correction was wrong (old cards sent again
+		# can teach one while nothing is listed), and so are the rooms that were listed by it.
+		skew = 0
+		for k: String in cards.keys():
+			if bool(cards[k].get("net", false)):
+				cards.erase(k)
+				_doubt.erase(k)
+				unlisted = true
+		if bool(held.get("net", false)):
+			held = {}
 	var same_room := not held.is_empty() and String(held.code) == String(e.code)
 	e.rank = int(held.get("rank", 2)) if same_room else rank_of(topic_id)
 	if held.is_empty() and cards.size() >= MAX_CARDS and not _make_place(int(e.rank)):
-		return false                 # the list is full of rooms this phone knows as well
+		return unlisted              # the list is full of rooms this phone knows as well
 	e.net = not raw_ok
 	e.seen = ticks - (clampi(now + (0 if raw_ok else skew) - ts, 0, MAX_AGE_S) * 1000 if kept else 0)
 	if same_room:
@@ -295,7 +360,7 @@ func take(topic_id: String, payload: PackedByteArray, now: int, me := "", kept :
 	else:
 		_order += 1
 		e.first = _order
-	var changed := held.is_empty() or shown(held) != shown(e)
+	var changed := unlisted or held.is_empty() or shown(held) != shown(e)
 	cards[topic_id] = e
 	_doubt.erase(topic_id)
 	return changed
@@ -327,6 +392,7 @@ func _take_gone(topic_id: String, d: Dictionary, held: Dictionary, ts: int, me: 
 	if String(d.id) != topic_id or topic_id != String(d.pk).sha256_text().left(32) \
 			or not Cloud.verify_signed(String(d.pk), gone_text(topic_id, String(d.code), ts), String(d.sig)):
 		return false
+	_took = true
 	_gone[topic_id] = ts
 	if _gone.size() > 2 * MAX_CARDS:
 		_gone.clear()
@@ -335,12 +401,13 @@ func _take_gone(topic_id: String, d: Dictionary, held: Dictionary, ts: int, me: 
 	return cards.erase(topic_id)
 
 
-## A signed card outside the time window: remembered for the clock check (the header). True when
-## this phone's clock turned out to be the wrong one and the rooms heard so far are listed after all.
-func _note_off(topic_id: String, off: int, payload: PackedByteArray, kept: bool, now: int, me: String, ticks: int) -> bool:
-	_off[topic_id] = {"off": off, "p": payload, "kept": kept, "seen": ticks}
+## A signed card its host sent just now, outside the time window: remembered for the clock check
+## (the header; never the relay's kept copy of a card, `take` drops that). True when this phone's
+## clock turned out to be the wrong one and the rooms heard so far are listed after all.
+func _note_off(topic_id: String, off: int, payload: PackedByteArray, now: int, me: String, ticks: int) -> bool:
+	_off[topic_id] = {"off": off, "p": payload, "seen": ticks}
 	if _off.size() < 2:
-		return false
+		return false                 # (one host's word against this phone's clock: it may be that host's clock)
 	for k: String in cards:
 		if not bool(cards[k].get("net", false)):
 			return false             # a listed room agrees with this phone's clock: those cards are the odd ones
@@ -351,19 +418,20 @@ func _note_off(topic_id: String, off: int, payload: PackedByteArray, kept: bool,
 		hi = maxi(hi, int(_off[k].off))
 	if hi - lo > SKEW_SPREAD_S or hi == skew:
 		return false
-	skew = hi                        # (the newest card's: a kept one is behind by its age)
+	skew = hi                        # (the newest card's)
 	var late := _off
 	_off = {}
 	var changed := false
 	for k: String in late:
-		if take(k, late[k].p, now, me, bool(late[k].kept), ticks):
+		if take(k, late[k].p, now, me, false, ticks):
 			changed = true
 	return changed
 
 
-## Rooms a signed card of which is hidden because its time and this phone's clock disagree, while no
-## listed room agrees with this phone's clock (with one that does, the hidden room's host is the
-## one whose clock is off: nothing to say here).
+## Rooms a signed card of which, sent by its host just now, is hidden because its time and this
+## phone's clock disagree, while no listed room agrees with this phone's clock (with one that does,
+## the hidden room's host is the one whose clock is off: nothing to say here). A dead room's kept
+## card is never one of them.
 func hidden_for_time(ticks := Time.get_ticks_msec()) -> int:
 	for k: String in cards:
 		if not bool(cards[k].get("net", false)):
@@ -376,8 +444,11 @@ func hidden_for_time(ticks := Time.get_ticks_msec()) -> int:
 
 
 ## The listening starts again (the page opened, the relay is back, REFRESH): nothing heard before
-## counts, the relay hands over what is open now. (What was learned of this phone's clock stays.)
+## counts, the relay hands over what is open now. What was learned of this phone's clock goes too:
+## the cards the hosts send in this listening prove it again (a correction kept from before would
+## list the dead rooms' kept cards that fit it, at every opening).
 func reset() -> void:
+	skew = 0
 	cards.clear()
 	_gone.clear()
 	_doubt.clear()
@@ -415,11 +486,13 @@ func list(ticks := Time.get_ticks_msec(), size := 0, open_only := false) -> Arra
 	var out: Array = []
 	for k: String in cards:
 		var e: Dictionary = cards[k]
-		if not Game.is_blocked(k) and (size == 0 or int(e.size) == size) and not (open_only and is_full(e)):
+		if not Game.is_blocked(k) and (size == 0 or int(e.size) == size) and not (open_only and not joinable(e)):
 			out.append(e)
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if is_full(a) != is_full(b):
-			return is_full(b)
+		var a_out := is_full(a) or bool(a.get("playing", false))
+		var b_out := is_full(b) or bool(b.get("playing", false))
+		if a_out != b_out:
+			return b_out
 		if int(a.get("rank", 2)) != int(b.get("rank", 2)):
 			return int(a.get("rank", 2)) < int(b.get("rank", 2))
 		if int(a.get("first", 0)) != int(b.get("first", 0)):
@@ -432,10 +505,16 @@ static func is_full(e: Dictionary) -> bool:
 	return int(e.get("filled", 0)) >= int(e.get("total", 2))
 
 
-## How many rooms are listed and how many of them have a free place: {"rooms", "open"}.
+## Whether a listed room can be joined from here now: a free place, its match not running, its
+## host of a version that proves its answers (SIGNS). The OPEN counts and OPEN ONLY are these.
+static func joinable(e: Dictionary) -> bool:
+	return not is_full(e) and not bool(e.get("playing", false)) and int(e.get("sv", 1)) >= SIGNS
+
+
+## How many rooms are listed and how many of them can be joined now (joinable): {"rooms", "open"}.
 func count(ticks := Time.get_ticks_msec()) -> Dictionary:
 	var all := list(ticks)
-	return {"rooms": all.size(), "open": all.filter(func(e: Dictionary) -> bool: return not is_full(e)).size()}
+	return {"rooms": all.size(), "open": all.filter(joinable).size()}
 
 
 ## QUICK JOIN's room: one with a free place and no password ({} when none), a friend's before a
@@ -453,7 +532,9 @@ func quick_pick(ticks := Time.get_ticks_msec(), size := 0, pick := randi()) -> D
 	return fit[absi(pick) % fit.size()] if not fit.is_empty() else {}
 
 
-## The listed card of a room ID ({} when none).
+## The listed card of a room ID ({} when none): for a TYPED ID only (with_code says whether two
+## cards carry it). A row and QUICK JOIN name their room by its host (card_of): anyone can publish a
+## card with the ID of a listed room.
 func by_code(code: String, ticks := Time.get_ticks_msec()) -> Dictionary:
 	for e: Dictionary in list(ticks):
 		if String(e.code) == code:
@@ -461,16 +542,43 @@ func by_code(code: String, ticks := Time.get_ticks_msec()) -> Dictionary:
 	return {}
 
 
-## What this phone's public room card says now ({} when it hosts no public room, or its match runs).
+## How many listed cards carry the room ID `code`.
+func with_code(code: String, ticks := Time.get_ticks_msec()) -> int:
+	return list(ticks).filter(func(e: Dictionary) -> bool: return String(e.code) == code).size()
+
+
+## The listed card of the host `id` (a row's room; {} when it is gone or its host is blocked).
+func card_of(id: String, ticks := Time.get_ticks_msec()) -> Dictionary:
+	_expire(ticks)
+	return cards.get(id, {}) if id != "" and not Game.is_blocked(id) else {}
+
+
+## What this phone's public room card says now ({} when it hosts no public room). While the room's
+## match runs (its host away in it or on its results: Cloud.room_again) the card stays, PLAYING
+## ("pl"), until the room opens again after it (or will not: Cloud._room_away_end clears it). Its
+## signed "filled" is then its "total": a 1.10.x / 1.11.0 phone reads none of the extension, and a
+## room with a free place would be open to it (listed, QUICK JOIN) while the host answers its ask
+## with "rwait" (unknown to 1.11.0) or not at all (1.10.x: no "an"): 15 s of JOINING, then NO ROOM
+## FOUND. FULL is never joined there. The players the room has are "pf" (under "xs").
 static func my_fields(cloud: Cloud) -> Dictionary:
-	if cloud == null or cloud.room_code == "" or not cloud.room_public or not cloud.in_room() \
+	if cloud == null:
+		return {}
+	var was_room: Dictionary = cloud.room_again
+	if cloud.room_code == "" and bool(was_room.get("host", false)) and bool(was_room.get("public", false)):
+		var a_size := int(was_room.get("size", 1))
+		var a_rules := RoomRules.sanitize(was_room.get("rules", {}))
+		return {"host": String(Game.profile.name), "name": String(a_rules.name), "size": a_size,
+			"filled": 2 * a_size, "pf": clampi(int(was_room.get("filled", 1)), 1, 2 * a_size), "total": 2 * a_size,
+			"rules": summary(a_rules, a_size > 1), "pw": String(was_room.get("pin", "")) != "", "code": String(was_room.code),
+			"rr": RoomRules.text(a_rules), "pl": true}
+	if cloud.room_code == "" or not cloud.room_public or not cloud.in_room() \
 			or String(cloud.group.get("leader", "")) != cloud.my_id or cloud.in_match_now():
 		return {}
 	var size := int(cloud.group.get("size", 1))
 	var rules := RoomRules.sanitize(cloud.room_rules)
 	return {"host": String(Game.profile.name), "name": String(rules.name), "size": size,
 		"filled": clampi((cloud.group.get("members", []) as Array).size(), 1, 2 * size), "total": 2 * size,
-		"rules": summary(rules, size > 1), "pw": cloud.room_pin != "", "code": cloud.room_code}
+		"rules": summary(rules, size > 1), "pw": cloud.room_pin != "", "code": cloud.room_code, "rr": RoomRules.text(rules)}
 
 
 ## The rules in a few words for a list row (the first two of RoomRules.summary).
@@ -481,8 +589,8 @@ static func summary(rules: Dictionary, team: bool) -> String:
 
 ## Stops publishing and takes the card off the relay (the room closed, the lobby is left).
 func stop(cloud: Cloud) -> void:
-	if hosting == "":
-		return
+	if hosting == "" or (cloud and bool(my_fields(cloud).get("pl", false))):
+		return                       # (the room's match: its card stays, PLAYING, Cloud keeps it said)
 	hosting = ""
 	_sent_sig = ""
 	_resend_at = 0
@@ -516,11 +624,13 @@ func cleared(ticks := Time.get_ticks_msec()) -> void:
 	_resend_at = maxi(ticks, _resent_ms + RESEND_MS)
 
 
-## Every frame from the lobby: this phone's PUBLIC room's card, again every CARD_EVERY_S and at once
-## when what it says changed; cleared once the room is closed, private or gone.
+## Every frame from the lobby (and from Cloud while the host is away in its room's match: no lobby
+## then): this phone's PUBLIC room's card, again every CARD_EVERY_S and at once when what it says
+## changed; cleared once the room is closed, private or gone. Once a frame, whoever calls.
 func process(delta: float, cloud: Cloud, ticks := Time.get_ticks_msec()) -> void:
-	if cloud == null:
+	if cloud == null or Engine.get_process_frames() == _frame:
 		return
+	_frame = Engine.get_process_frames()
 	var f := my_fields(cloud)
 	if f.is_empty():
 		stop(cloud)
