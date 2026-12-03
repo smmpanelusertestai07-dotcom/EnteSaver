@@ -1269,8 +1269,8 @@ func _test_settings_panel() -> void:
 	_check(panel.find_child("Toggle_show_fps", true, false) == null and panel.find_child("Toggle_vibration", true, false) == null
 		and panel.find_child("ClearCache", true, false) == null, "DISPLAY: no FPS counter, vibration or cache rows")
 	panel._on_graphics(3)
-	_check(Game.settings.graphics == 2 and Game.settings.graphics_auto == false and panel._graphics_note.text.begins_with("Low"),
-		"picking HIGH turns AUTO off")
+	_check(Game.settings.graphics == 2 and Game.settings.graphics_auto == false and panel._graphics_note.text.begins_with("High:"),
+		"picking HIGH turns AUTO off; the note tells what HIGH does (%s)" % panel._graphics_note.text)
 	panel._on_graphics(4)
 	_check(panel._ask_layer != null and Game.settings.graphics == 2 and (gseg.get_child(3) as Button).button_pressed
 		and not (gseg.get_child(4) as Button).button_pressed, "EXTREME asks first (it can heat the phone); the row keeps HIGH meanwhile")
