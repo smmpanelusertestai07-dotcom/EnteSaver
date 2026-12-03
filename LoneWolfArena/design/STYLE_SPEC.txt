@@ -188,7 +188,8 @@ reference:
   the foot; the name in big white caps at the lower left over a short yellow bar; under them a dark
   box with the arena's name "Cargo Cage" (one arena: no swap glyph); a dark "?" square in the card's
   bottom right corner opening a 4-page picture help with page dots, arrows and swipe; on LONE WOLF a
-  DUEL tick box on a dark strip in its top left corner, the same setting as the TEAM box's DUEL tile;
+  DUEL tick box on a dark strip in its top left corner, the same setting as the TEAM box's DUEL tile
+  (a tap ticks or unticks it and picks LONE WOLF, whose card takes the frame; the page stays open);
   no chips, no numbers; the current mode framed 3 px yellow); a tap on a card picks that mode and
   goes back to the lobby. A bottom row at the right of four dark rectangular buttons (at least 170 x
   56) with an icon and a caps label: CUSTOM ROOM (with its yellow "<n> OPEN" tag), PLAY WITHOUT

@@ -223,8 +223,9 @@ func notice(title: String, text: String) -> void:
 ## (ModeTitle) over a short yellow bar, under them a dark box with the arena's name (ModeArena: our
 ## one arena, so no swap glyph), a "?" square in its bottom right corner (Help_<m>: the mode's
 ## picture help), and on LONE WOLF a DUEL tick box in its top left corner (DuelTick: the setting
-## duel, the same as the TEAM box's DUEL tile); no chips, no numbers (the team type and the bot's
-## level are on the TEAM box, the numbers in PROFILE). The current mode's card is framed yellow.
+## duel, the same as the TEAM box's DUEL tile; a tap picks LONE WOLF too and the page stays open);
+## no chips, no numbers (the team type and the bot's level are on the TEAM box, the numbers in
+## PROFILE). The current mode's card is framed yellow.
 ## A tap on a card picks that mode (kept as the setting "mode") and goes back to the lobby, whose
 ## mode card shows it. A group member gets a notice instead (the leader picks).
 const MODE_ORDER := ["lonewolf", "training"]
@@ -448,8 +449,11 @@ func _help_button(m: String) -> Button:
 
 
 ## LONE WOLF's DUEL tick in its card's top left corner (DuelTick, a 56 px touch area): a tick box
-## and the word DUEL on a dark strip; ticked = the team type DUEL (the setting duel, as the TEAM
-## box's DUEL tile; unticked = SOLO). A tap ticks or unticks it and keeps the page open.
+## and the word DUEL on a dark strip; ticked = LONE WOLF's team type DUEL (the setting duel, as the
+## TEAM box's DUEL tile; unticked = SOLO). A tap ticks or unticks it, picks LONE WOLF too (saved, the
+## yellow frame moves to its card, the lobby's mode card and a group follow: from TRAINING GROUND
+## SQUAD a tick is LONE WOLF DUEL, never TRAINING GROUND played 1 vs 1) and keeps the page open; a
+## group member's tap does what a tap on the card does (_pick: the leader's choice stands).
 func _duel_tick(card: Control) -> Button:
 	var b := Button.new()
 	b.name = "DuelTick"
@@ -474,14 +478,19 @@ func _duel_tick(card: Control) -> Button:
 	b.button_up.connect(b.queue_redraw)
 	b.pressed.connect(func() -> void:
 		Audio.play("ui_click", -4.0)
+		if LobbyTeam.is_member():
+			_pick("lonewolf")
+			return
 		var to := not (Game.duel and Game.team_size == 1)
+		Game.mode = "lonewolf"
 		Game.set_team_type("duel" if to else "solo")
 		Game.save_settings()
 		lobby._refresh_mode()
-		if LobbyTeam.in_group() and Game.mode == "lonewolf":
+		if LobbyTeam.in_group():
 			Game.cloud_service().set_group_mode(Game.mode, Game.team_size)
 		b.queue_redraw()
-		card.queue_redraw())
+		for c: Node in card.get_parent().get_children():     # (the frame leaves the other card)
+			(c as CanvasItem).queue_redraw())
 	return b
 
 

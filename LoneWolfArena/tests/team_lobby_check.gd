@@ -5,7 +5,8 @@ extends Node
 ## - a team match left over is cleared when the lobby opens;
 ## - the mode page (the mode card opens it): LONE WOLF's card first, then TRAINING GROUND's, no size
 ##   or level chips on them; a tap on a card picks that mode and goes back to the lobby; LONE WOLF's
-##   DUEL tick picks DUEL and SOLO again and keeps the page open;
+##   DUEL tick picks DUEL and SOLO again and keeps the page open, and from TRAINING GROUND SQUAD it
+##   picks LONE WOLF DUEL (START: INVITE A FRIEND TO DUEL), never TRAINING GROUND played 1 vs 1;
 ## - the mode card's TEAM box (the team-type icon at its right end): just above the card and as wide
 ##   as it; TRAINING GROUND's tiles SOLO / DUO / SQUAD and EASY / NORMAL / HARD, LONE WOLF's SOLO /
 ##   DUO / SQUAD / DUEL; a tile picks at once and the box stays open on the new choice; a tap outside
@@ -66,7 +67,7 @@ func run(autotest: Node) -> int:
 
 ## The mode page: LONE WOLF's card left of TRAINING GROUND's, no chips on them, 56 px targets; a tap on
 ## a card picks its mode and closes the page; LONE WOLF's DUEL tick picks DUEL (and SOLO again) and
-## keeps the page open.
+## keeps the page open; from TRAINING GROUND SQUAD the tick picks LONE WOLF DUEL.
 func _select_mode(lobby: Lobby) -> void:
 	var card := lobby.find_child("ModeCard", true, false) as Control
 	await _tap(card)
@@ -105,6 +106,29 @@ func _select_mode(lobby: Lobby) -> void:
 	await _tap_card(popup.find_child("Mode_training", true, false) as Control if popup else null)
 	if Game.mode != "training" or lobby.dialogs.modal != null or _text(card, "ModeName") != "TRAINING GROUND":
 		_fail("a tap on TRAINING GROUND's card does not pick it")
+	# From TRAINING GROUND SQUAD the DUEL tick picks LONE WOLF too (saved; the lobby's card follows):
+	# never TRAINING GROUND played 1 vs 1 with a DUEL flag that START does not play.
+	Game.set_team_type("squad")
+	Game.save_settings()
+	lobby._refresh_mode()
+	await _tap(card)
+	await at.wait(0.5)
+	popup = lobby.dialogs.modal
+	tick = popup.find_child("DuelTick", true, false) as Control if popup else null
+	await _tap(tick)
+	await at.wait(0.3)
+	var why := lobby.start_btn.get_node_or_null(^"StartReason") as Label
+	if Game.mode != "lonewolf" or Game.team_type() != "duel" or popup == null or lobby.dialogs.modal != popup \
+			or _text(card, "ModeName") != "LONE WOLF" or why == null or not why.visible or why.text != "INVITE A FRIEND TO DUEL":
+		_fail("the DUEL tick from TRAINING GROUND SQUAD does not pick LONE WOLF DUEL (and keep the page open): %s %s, the card %s" % [
+			Game.mode, Game.team_type(), _text(card, "ModeName")])
+	await _tap(tick)
+	await at.wait(0.3)
+	if Game.mode != "lonewolf" or Game.team_type() != "solo":
+		_fail("the DUEL tick does not untick to LONE WOLF SOLO: %s %s" % [Game.mode, Game.team_type()])
+	await _tap_card(popup.find_child("Mode_training", true, false) as Control if popup else null)
+	if Game.mode != "training" or Game.team_type() != "solo" or lobby.dialogs.modal != null:
+		_fail("a tap on TRAINING GROUND's card after the DUEL tick does not pick TRAINING GROUND SOLO: %s %s" % [Game.mode, Game.team_type()])
 
 
 ## The mode card's TEAM box: the icon at the card's right end opens it just above the card and as

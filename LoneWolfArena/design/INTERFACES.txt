@@ -598,7 +598,8 @@ listed here. If a part needs something new from the core, add it in its own file
   `LobbyDialogs.MODE_ORDER` (`Mode_lonewolf`, then `Mode_training`; each: the art, `ModeTitle`
   bottom-left over a short yellow bar, `ModeArena` in a dark box, the "?" square `Help_<m>` in its
   bottom right corner opening `LobbyDialogs.mode_help(m)` -> `ModeHelp`, LONE WOLF's `DuelTick` top
-  left: DUEL on / SOLO, the same setting as the TEAM box's DUEL tile; no chips, no numbers), the
+  left: DUEL on / SOLO, the same setting as the TEAM box's DUEL tile, a tap also picks LONE WOLF
+  (saved, a group follows) and the page stays open; no chips, no numbers), the
   bottom row `ModeWays` (`LobbyDialogs.MODE_WAYS`, each at least `WAY_SIZE`, 170 x 56) with
   `ModeWay_rooms` (FRIENDS on CUSTOM ROOM, its live "<n> OPEN" tag `RoomsOpen`:
   `LobbyDialogs.set_rooms_count`), `ModeWay_local` (PLAY WITHOUT INTERNET), `ModeWay_training`
