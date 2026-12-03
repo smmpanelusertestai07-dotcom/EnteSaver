@@ -44,6 +44,14 @@ class SpyCloud extends Cloud:
 		pass
 
 
+## A Cloud that keeps what it publishes ([topic, payload, retain]).
+class PubSpy extends Cloud:
+	var sent: Array = []
+
+	func _publish(topic: String, payload: PackedByteArray, retain := false) -> void:
+		sent.append([topic, payload, retain])
+
+
 ## A Cloud whose START sends nothing: SOLO's 1 vs 1 goes when a player joined, DUO / SQUAD's launch
 ## is only counted (RoomPage.status against Cloud.room_start).
 class StartSpy extends Cloud:
@@ -74,6 +82,7 @@ static func run(runner: Node) -> void:
 	me._room_player_signed()
 	me._room_again()
 	me._room_held()
+	me._room_card_relay_back()
 	me._room_looks()
 	me._room_page()
 	me._room_chat_live()
@@ -763,6 +772,31 @@ func _room_held() -> void:
 	_check(guest.join_state == "closed" and not guest.room_held(), "... whose join ends at once: ROOM WAS CLOSED BY ITS HOST")
 	for c: Cloud in [host, guest, thief, kicked]:
 		c.free()
+
+
+## Review of the room lane: the relay came back (CONNACK) while the host played its PUBLIC room's
+## match: its PLAYING card was cleared off the relay (an empty retained message) and the room left the
+## list until the card's next CARD_EVERY_S. Now it is said again at once; with no room, a card a
+## killed app left is still cleared.
+func _room_card_relay_back() -> void:
+	var c := PubSpy.new()
+	c.my_id = "c4".repeat(16)
+	c.room_again = {"host": true, "public": true, "code": "135799", "pin": "", "size": 1, "filled": 2,
+		"rules": RoomRules.classic(1, "AWAY ROOM")}
+	var hub := NetRooms.hub()
+	var was_every := hub._every
+	var clears := func() -> int:
+		return c.sent.filter(func(m: Array) -> bool:
+			return String(m[0]) == Cloud.ROOT + "/rm/" + c.my_id and (m[1] as PackedByteArray).is_empty()).size()
+	hub._every = 15.0
+	c._room_card_back()
+	_check(c.away_code() == "135799" and clears.call() == 0 and is_zero_approx(hub._every),
+		"the relay back while the host plays its room's match: its PLAYING card is said again at once, never cleared")
+	c.room_again = {}
+	c._room_card_back()
+	_check(clears.call() == 1, "... with no room open or playing, a card a killed app left on the relay is cleared")
+	hub._every = was_every
+	c.free()
 
 
 ## A room's seats show each player's banner, picture and level (1.12): a player's "gjoin" says its

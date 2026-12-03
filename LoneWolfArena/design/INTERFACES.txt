@@ -1323,7 +1323,9 @@ ROUND 8 - OUT OF THE MATCH
   (its host away in it or on its results: Cloud.room_again) the card stays, PLAYING ("pl", above:
   Cloud keeps calling `process` then), until the room opens again or will not (Cloud.
   _room_away_end); `away(cloud)` (Cloud's NOTIFICATION_APPLICATION_PAUSED) takes it
-  back while the app sleeps; CONNACK: `Cloud._room_card_back()`.
+  back while the app sleeps; CONNACK: `Cloud._room_card_back()` (a card a killed app left goes; the
+  open room's card, or the PLAYING one while its host is away in the room's match, is said again at
+  once, never cleared).
   JOINING (`Cloud.join_room(code, pin, host := {})`): the "ask" carries a nonce "an"; this
   version's host signs its answer ("rin" / "rno": "an", "pk", "sig" over `Cloud.room_answer_text(
   kind, code, to, an, full, sec)`; at most 1.5 signatures a second, an answer over that goes out

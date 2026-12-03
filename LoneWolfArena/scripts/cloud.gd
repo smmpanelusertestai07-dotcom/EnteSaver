@@ -2772,11 +2772,12 @@ func _pump_rooms(ticks: int) -> void:
 		rooms_changed.emit()
 
 
-## The relay is up (again): a room card a killed app left there goes; the card of a room open now
-## is said again at once (and its topic listened to again).
+## The relay is up (again): a room card a killed app left there goes; the card of a room open now,
+## or of the room whose match this host plays (PLAYING, away_code), is said again at once (and its
+## topic listened to again): clearing that one left the room off the list until its next card.
 func _room_card_back() -> void:
 	_room_card_code = ""
-	if room_code == "":
+	if room_code == "" and away_code() == "":
 		_publish(ROOT + "/rm/" + my_id, PackedByteArray(), true)
 	else:
 		NetRooms.hub().again()
