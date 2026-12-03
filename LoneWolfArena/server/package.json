@@ -1,0 +1,20 @@
+{
+  "name": "wa-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Wolf Arena server: guest accounts, coins and paid custom challenges (Cloudflare Worker + D1)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.mjs",
+    "db:local": "wrangler d1 migrations apply wolf-arena --local",
+    "dev": "wrangler dev --local --port 8787 --test-scheduled",
+    "smoke": "node tools/smoke.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.163.0"
+  }
+}

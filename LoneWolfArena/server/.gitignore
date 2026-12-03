@@ -1,0 +1,8 @@
+# Installed by npm (wrangler and its tools): never committed.
+node_modules/
+# Local state of `wrangler dev` / `wrangler d1 ... --local` (a local SQLite copy of the database).
+.wrangler/
+# Local secrets for `wrangler dev`, if anybody ever adds one.
+.dev.vars
+.dev.vars.*
+*.log
