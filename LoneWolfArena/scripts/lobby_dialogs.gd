@@ -230,10 +230,12 @@ func notice(title: String, text: String) -> void:
 const MODE_ORDER := ["lonewolf", "training"]
 const MODE_WAYS := [["rooms", "CUSTOM ROOM", "v_friends"], ["local", "PLAY WITHOUT INTERNET", "v_online"],
 	["training", "TRAINING", "v_crosshair"], ["help", "HOW TO PLAY", "v_info"]]
-## The one arena (both modes), as the mode page's arena box and the lobby's mode card show it.
-const ARENA := "CARGO CAGE"
-## The mode page's bottom row: each button at least this big (the reference's ~170 x 44).
-const WAY_SIZE := Vector2(170, 48)
+## The one arena (both modes), as the mode page's arena box and the lobby's mode card show it (in
+## light words, not caps, as the reference's map line).
+const ARENA := "Cargo Cage"
+## The mode page's bottom row: each button at least this big (the reference's ~170 x 44, as tall
+## as our smallest touch target, UI.TOUCH_MIN).
+const WAY_SIZE := Vector2(170, UI.TOUCH_MIN)
 
 
 func select_mode() -> void:
@@ -374,7 +376,7 @@ func _mode_choice(m: String) -> Button:
 	title.offset_bottom = -62
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(title)
-	var arena := UI.label(ARENA, 18, UI.TEXT, "bold")
+	var arena := UI.label(ARENA, 19, Color(0.9, 0.89, 0.92), "semi")
 	arena.name = "ModeArena"
 	arena.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	arena.offset_left = 18
@@ -394,7 +396,7 @@ func _mode_choice(m: String) -> Button:
 			PackedColorArray([clear, clear, dark, dark]))
 		# the short yellow bar under the name, the dark box behind the arena's name
 		card.draw_rect(Rect2(20, s.y - 60, 34, 4), UI.ACCENT)
-		var aw := UI.font("bold").get_string_size(ARENA, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		var aw := UI.font("semi").get_string_size(ARENA, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
 		card.draw_rect(Rect2(0, s.y - 48, 18 + aw + 22, 36), Color(0.04, 0.035, 0.05, 0.78))
 		if card.is_pressed():
 			card.draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.15))

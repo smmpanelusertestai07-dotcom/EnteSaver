@@ -1184,7 +1184,6 @@ func _draw_mode_card() -> void:
 	var purple := Color(0.37, 0.21, 0.58, a)        # (#5E3595)
 	var blue := Color(0.23, 0.33, 0.77, a)          # (#3B55C4)
 	c.draw_polygon(pts, PackedColorArray([purple, purple.lerp(blue, 0.6), blue, blue.lerp(purple, 0.3), purple]))
-	c.draw_rect(Rect2(0, 0, s.x * 0.6, s.y), Color(0, 0, 0, 0.16))
 	var dx := s.x - CARD_ICON_W
 	c.draw_line(Vector2(dx, 12), Vector2(dx, s.y - 12), Color(1, 1, 1, 0.42), 1.5)
 	var hot := c.is_hovered() or c.is_pressed()
@@ -1210,7 +1209,7 @@ func _refresh_mode() -> void:
 ## type is the icon at the card's right end.)
 static func mode_line(m := "") -> String:
 	var md := m if m != "" else Game.mode
-	var arena := LobbyDialogs.ARENA.capitalize()
+	var arena := LobbyDialogs.ARENA
 	if md == "training":
 		var level := String(Game.DIFFICULTY_NAMES[clampi(int(Game.settings.difficulty), 0, Game.DIFFICULTY_NAMES.size() - 1)])
 		return "%s  ·  Bot: %s" % [arena, level.capitalize()]
@@ -1236,7 +1235,7 @@ func _start() -> void:
 	if start_btn.disabled or LobbyTeam.is_member():
 		return                          # (a member's START is the leader's: GroupWaitLeader shows instead)
 	var size := Game.team_size
-	var group_n := LobbyTeam.members().size()
+	var group_n := LobbyTeam.players()
 	match start_route(Game.mode, size, Game.TEAMS_ONLINE, group_n, Game.duel):
 		"quick":
 			Game.team_match = {}
@@ -1421,7 +1420,7 @@ func on_group_changed() -> void:
 		var n := int(g.get("size", Game.team_size))
 		# The group carries the mode and the size; LONE WOLF with size 1 in a group of two is the
 		# DUEL (what the leader's START plays there, on this version and the ones before it).
-		var d := m == "lonewolf" and n == 1 and LobbyTeam.members().size() == 2
+		var d := m == "lonewolf" and n == 1 and LobbyTeam.players() == 2
 		if Game.MODE_NAMES.has(m) and n in Game.TEAM_SIZES and (m != Game.mode or n != Game.team_size or d != Game.duel):
 			Game.mode = m
 			Game.team_size = n
@@ -1457,7 +1456,7 @@ func update_start_gate() -> void:
 	_wait_leader.visible = text != ""
 	_matching.visible = (searching or duel_waiting()) and not start_btn.disabled
 	start_btn.visible = text == "" and not _matching.visible
-	_show_gate("" if _gate_member or start_btn.disabled else start_gate(Game.mode, Game.team_size, LobbyTeam.members().size(), Game.duel))
+	_show_gate("" if _gate_member or start_btn.disabled else start_gate(Game.mode, Game.team_size, LobbyTeam.players(), Game.duel))
 	var box_ok := LobbyDialogs.size_box_allowed(_gate_member, searching)
 	var fig := mode_card.get_node_or_null(^"SizeBoxButton") as Control if mode_card else null
 	if fig:
