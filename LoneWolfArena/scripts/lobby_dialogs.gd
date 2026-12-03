@@ -266,6 +266,9 @@ func select_mode() -> void:
 	for w: Array in MODE_WAYS:
 		ways.add_child(_mode_way(String(w[0]), String(w[1]), String(w[2])))
 	v.add_child(UI.spacer(4))
+	# CUSTOM ROOM's count from the room cards already heard, at once (LobbyFriends keeps it live after
+	# this, twice a second, only when the count changes).
+	set_rooms_count(modal, int(NetRooms.hub().count().open) if Game.cloud and Game.cloud.status == "online" else 0)
 
 
 ## The mode page's tab bar (ModeTabs): one tab, MODES (ModeTab), yellow caps over a 3 px yellow
