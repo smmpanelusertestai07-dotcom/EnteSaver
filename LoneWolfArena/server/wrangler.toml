@@ -7,6 +7,8 @@ workers_dev = true
 [vars]
 # "true": START_COINS / DAILY_COINS are given (every coin is free; nothing can be bought).
 TEST_MODE = "true"
+# The owner's test accounts (ids, comma separated): their bought coins can pay entry fees.
+TEST_STAKERS = ""
 
 [[d1_databases]]
 binding = "DB"

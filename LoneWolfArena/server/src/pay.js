@@ -75,9 +75,9 @@ export async function buyState(cx, oid) {
   const o = await db.prepare('SELECT * FROM pay_orders WHERE oid = ?1 AND pid = ?2').bind(oid, acct.id).first();
   if (!o) throw new HttpError(404, 'none');
   const state = o.state === 'pending' ? await confirm(cx.env, o, cx.now) : o.state;
-  const a = await db.prepare('SELECT paid_coins FROM accounts WHERE id = ?1').bind(acct.id).first();
+  const a = await db.prepare('SELECT coins, paid_coins FROM accounts WHERE id = ?1').bind(acct.id).first();
   const shown = state === 'pending' && cx.now > o.expires ? 'expired' : state;
-  return ok({ oid, state: shown, coins: o.coins, paid_coins: a ? a.paid_coins : 0 }, cx.now);
+  return ok({ oid, state: shown, coins: o.coins, paid_coins: a ? a.paid_coins : 0, balance: a ? a.coins : 0 }, cx.now);
 }
 
 // Asks TranzUPI; adds the coins on SUCCESS. Returns the order's state now.
@@ -94,19 +94,30 @@ async function confirm(env, o, now) {
   return o.state;
 }
 
+// TEST STAKERS: the owner's own test accounts (Worker variable TEST_STAKERS, ids split by commas)
+// get bought coins as normal coins, so they can pay entry fees while paid challenges are tested.
+// Everyone else's bought coins stay in paid_coins (legal guard, config ALLOW_PAID_STAKES).
+export function isTestStaker(env, pid) {
+  return String(env.TEST_STAKERS || '').split(',').map((x) => x.trim()).includes(pid);
+}
+
 async function credit(env, o, now, utr) {
   const db = env.DB;
   const op = randomHex(16);
   const mine = 'EXISTS (SELECT 1 FROM pay_orders WHERE oid = ?1 AND op = ?2)';
+  const free = isTestStaker(env, o.pid);
+  const col = free ? 'coins' : 'paid_coins';
+  const d = free ? '?3' : '0';
+  const pd = free ? '0' : '?3';
   await db.batch([
     db
       .prepare("UPDATE pay_orders SET state = 'paid', paid_at = ?3, utr = ?4, op = ?2 WHERE oid = ?1 AND state IN ('pending', 'failed')")
       .bind(o.oid, op, now, utr),
-    db.prepare(`UPDATE accounts SET paid_coins = paid_coins + ?3 WHERE id = ?4 AND ${mine}`).bind(o.oid, op, o.coins, o.pid),
+    db.prepare(`UPDATE accounts SET ${col} = ${col} + ?3 WHERE id = ?4 AND ${mine}`).bind(o.oid, op, o.coins, o.pid),
     db
       .prepare(
         `INSERT INTO ledger (pid, d, pd, kind, ref, at, bal)
-         SELECT id, 0, ?3, 'buy', ?1, ?5, coins FROM accounts WHERE id = ?4 AND ${mine}`
+         SELECT id, ${d}, ${pd}, 'buy', ?1, ?5, coins FROM accounts WHERE id = ?4 AND ${mine}`
       )
       .bind(o.oid, op, o.coins, o.pid, now),
   ]);

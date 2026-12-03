@@ -129,3 +129,17 @@ test('at most 10 orders a day per player; no key: 501 soon', async () => {
   const [b] = await players(env2, 1, 'G');
   assert.equal((await post(env2, b, '/v1/buy', { pack: 'c10' })).status, 501);
 });
+
+test('a TEST_STAKERS account gets bought coins as normal coins (usable for entry fees)', async () => {
+  fakeGateway();
+  const env = makeEnv({ TRANZUPI_KEY: 'k' });
+  const [a] = await players(env, 1, 'H');
+  env.TEST_STAKERS = `x, ${a.id}`;
+  const before = q1(env, 'SELECT coins FROM accounts WHERE id = ?', a.id).coins;
+  const { oid } = (await post(env, a, '/v1/buy', { pack: 'c100' })).body;
+  gw.status = 'SUCCESS';
+  assert.equal((await get(env, a, `/v1/buy/${oid}`)).body.state, 'paid');
+  assert.equal(q1(env, 'SELECT coins FROM accounts WHERE id = ?', a.id).coins, before + 100);
+  assert.equal(paidCoins(env, a), 0);
+  audit(env);
+});
