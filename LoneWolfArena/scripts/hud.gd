@@ -257,8 +257,10 @@ func break_step() -> String:
 
 
 ## A score plate's number now: the old score until the break's tick, then the new one
-## (`mine`: this side's plate).
+## (`mine`: this side's plate); 0 with no break on screen (nothing to count from).
 func break_score(mine: bool) -> int:
+	if _break.is_empty():
+		return 0
 	var after := int(_break.mine if mine else _break.theirs)
 	var gained := int(_break.won) == (1 if mine else -1)
 	return RoundRules.break_score(float(_break.age), after - 1 if gained else after, after)

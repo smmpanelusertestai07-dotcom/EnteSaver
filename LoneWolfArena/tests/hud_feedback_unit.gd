@@ -152,6 +152,8 @@ func _test_break_controls() -> void:
 	var me := Player.new()
 	hud.player = me
 	hud.arena = a
+	_check(hud._break.is_empty() and hud.break_score(true) == 0 and hud.break_score(false) == 0,
+		"no break on screen: the plates' break score is 0 (no error on an empty break)")
 	_check(hud.controls_shown(), "in the fight the controls show")
 	hud.match_over = true
 	hud._break = {"age": RoundRules.BREAK_RESULT_AT + 0.5, "title": "VICTORY", "round": 2}
