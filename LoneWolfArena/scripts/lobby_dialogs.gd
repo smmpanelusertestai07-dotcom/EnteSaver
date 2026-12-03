@@ -893,10 +893,13 @@ func _focus_name_field(field_id: int) -> void:
 
 # ---------------------------------------------------------------- quit
 
-## "QUIT THE GAME?" in the normal popup frame, as every other question (quit_popup).
+## "QUIT THE GAME?" in the normal popup frame, as every other question (quit_popup). QUIT first
+## calls off a PAID CUSTOM room not started yet (ServerApi.leave_then: every fee back).
 func confirm_quit() -> void:
 	close_modal()
-	modal = quit_popup(lobby.ui, close_modal, func() -> void: lobby.get_tree().quit(),
+	modal = quit_popup(lobby.ui, close_modal, func() -> void:
+		var tree := lobby.get_tree()
+		Server.leave_then(func() -> void: tree.quit()),
 		"Your name, outfits, settings and progress stay saved on this phone.")
 
 

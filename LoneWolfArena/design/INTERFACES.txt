@@ -1657,3 +1657,53 @@ Who sent it in an all-human DUO / SQUAD match (ROOT/r/<room>, scripts/cloud.gd "
 Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite_proven (an unproven one gets
   no answer; challenge_allowed refuses it anyway), and a proven "inv" / "tinv" / "ginv" whose keys do not open
   gets Cloud._dec_blind: the "dec" a busy phone sends, under keys nobody has.
+
+## The game's server: coins and PAID CUSTOM rooms (design/SERVER.txt; scripts/server_api.gd, lobby_coins.gd)
+- `ServerApi` (scripts/server_api.gd), the autoload `Server` (after Game): one request queue
+  (`request(method, path, body, done(ok, data, err), front)`, one call at a time, `HTTP_TIMEOUT_S` 8 s,
+  JSON), every call but GET /v1/status signed with Cloud's key (`headers_for`: X-WA-Id, X-WA-Ts =
+  `next_ts(now, last)`, X-WA-Sig = `Cloud.sign_text(signed_text(method, base_path() + path, ts, body))`);
+  401 "hello" -> hello, then the call once more; 409 "ts" -> a newer time, once more. `BASE_URL`,
+  LW_SERVER_URL overrides it outside release builds (tools/qa sets a dead local one). `transport`
+  (Callable(req, done(code, text))) and `identity` (a Cloud) replace HTTP and Game.cloud in tests.
+- When it talks: `hello()` once a run when the lobby is on screen and Cloud has its key, then
+  `poll_lobby()` every `POLL_S` 20 s while `should_poll(lobby shown, focused, has key)`; `fetch_open()`
+  on the room list (REFRESH: force), `fetch_me()` / `fetch_status()` on COINS; in a paid match `/beat`
+  every `BEAT_S` and `report_result` at its end. State: `coins` (-1 unknown), `test_mode`, `daily`,
+  `ledger`, `invites` (CARDs), `open_list`, `active_tid`, `paid` (the challenge this phone hosts or
+  joined; see its doc), signals coins_changed, invites_changed, open_changed, account_changed,
+  paid_changed. Errors in words: `err_text(err)` (SERVER.txt's table, "net" = NO_ANSWER).
+- Recovery code: `keep_recovery(code, id)` (user://server_recovery.json, hello's first answer),
+  `kept_recovery(id)`, `drop_recovery()` (I SAVED IT); never sent anywhere.
+- Hook points: CREATE ROOM with a fee (LobbyFriends._create_paid: `Cloud.reserve_room_code`, then
+  `create_challenge`, then `Cloud.open_room(.., code, ..)` and `Cloud.room_tid`); a paid join
+  (LobbyFriends.join_public / join_invite / pay_in_room: `LobbyCoins.confirm_fee`, `join_challenge`,
+  then the Cloud join); before START every frame `follow_paid` (a room closed or a join ended:
+  `drop_paid` = /cancel or /leave; `paid.team` follows the room); the host's START
+  (RoomPage.start_paid: `start_challenge(roster_from(members, size))`, then Cloud.room_start); the
+  match's start (LobbyFriends._on_net_session: `match_starting(cloud)`, before the room closes; a
+  player's START that came before its room closed counts too: `Cloud.room_started_code`); the end
+  (ResultsScreen._build_paid: `report_result(win_team(won, draw, invalid, team), invalid, on_line)`,
+  `outcome_line`); the lobby's QUIT (`leave_then`); DELETE MY DATA (`drop_paid`, `forget`).
+- Cloud: `room_tid`, `reserve_room_code()`, `sign_text(text)`, `public_key_pem()`, `has_identity()`,
+  `room_started_code()`. Game: setting "paid_invites" (default true; SETTINGS_VERSION 10), Settings
+  > ONLINE > PAID CHALLENGE INVITES.
+- Node names: CoinPill (lobby top bar), COINS page CoinsPage / CoinsBalance / CoinsCount / CoinsDaily /
+  CoinsLedger (CoinsRow_<n>) / CoinsPack_<100|500|1000> (CoinsBuy_<n>, disabled) / CoinsPlayerId /
+  CoinsRecovery (CoinsRecoveryCode, CoinsSaved) / CoinsRestore; RESTORE popup RestoreCode, RestoreGo,
+  RestoreNote; the fee question FeeHead, FeeText, FeeLine, ConfirmCancel, ConfirmOk; the invite
+  PaidInvite (InviteHost, InviteRoom, InviteSize, InviteEntry, InvitePool, InviteJoin, InviteLater,
+  InviteMute); CREATE ROOM RoomFee_<0|5|..|50>, RoomFeeLine; the room RoomPaid, RoomInviteAll; the list
+  rows' meta "paid" (the CARD), RoomSheetFee; results PaidOutcome, PaidLine.
+- BUY COINS (scripts/lobby_buy.gd): the COINS page's pack cards (ServerApi.PACKS: c10 / c100 / c500
+  / c1000) -> ServerApi.buy (POST /v1/buy) -> the PAY WITH UPI page (QR from qr_svg, countdown,
+  DOWNLOAD QR into Pictures/WolfArena, OPEN PAYMENT PAGE) polling ServerApi.buy_state (GET
+  /v1/buy/<oid>, every BUY_POLL_S, BUY_LATE_S more after the QR expired): paid / failed / expired.
+  BACK asks LEAVE PAYMENT?; the order stays today's last one (ORDER_PATH): CHECK LAST PAYMENT on the
+  COINS page. Bought coins are ServerApi.paid_coins (BOUGHT COINS): never an entry fee.
+- The match's PRIZE banner (scripts/prize_banner.gd): PrizeBanner.attach(hud) in HUD._ready; shown
+  while Server.result_due(); numbers() from ServerApi.paid (fee, size, players: the roster at START).
+  PrizeBanner.draw_trophy is also the room page's POOL / ENTRY chip's and the results' outcome
+  line's (with draw_burst on a win).
+- Checks: tests/server_unit.gd (unit, fake transport), tests/server_live_check.gd (a LOCAL server
+  only), tests/shots_server.gd (the capture tour).

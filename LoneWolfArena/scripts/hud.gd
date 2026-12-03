@@ -12,7 +12,8 @@ extends Control
 ##  - feedback: damage numbers, hit marker, headshot icon, the elimination X and badge, damage
 ##    direction arcs, low-HP pulse;
 ##  - match info: duel score bar with timer, prep countdown, round banner, minimap (hud_minimap.gd)
-##    with the safe-zone strip, HP block, kill feed; weapon pick + scoreboard (hud_panels.gd).
+##    with the safe-zone strip, HP block, kill feed; weapon pick + scoreboard (hud_panels.gd); a
+##    PAID CUSTOM match's prize banner under the score bar (prize_banner.gd).
 
 signal pause_pressed
 
@@ -141,6 +142,7 @@ func _ready() -> void:
 	minimap.name = "Minimap"
 	minimap.hud = self
 	add_child(minimap)
+	PrizeBanner.attach(self)          # a PAID CUSTOM match's prize (hidden otherwise)
 	panels = HudPanels.new()
 	panels.name = "Panels"
 	panels.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

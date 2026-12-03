@@ -16,6 +16,7 @@ const TeamRulesUnit := preload("res://tests/team_rules_unit.gd")   # DUO / SQUAD
 const TeamNetUnit := preload("res://tests/team_net_unit.gd")       # DUO / SQUAD: WP-N fills it
 const GroupLobbyUnit := preload("res://tests/group_lobby_unit.gd") # GROUPS: the lobby (UI)
 const HudFeedbackUnit := preload("res://tests/hud_feedback_unit.gd") # round 8: the match feedback
+const ServerUnit := preload("res://tests/server_unit.gd")       # the game's server: coins, PAID CUSTOM, BUY COINS
 const VoiceUnit := preload("res://tests/voice_unit.gd")             # round 8: the microphone's permission, input, resampling
 
 var _fails := 0
@@ -120,6 +121,7 @@ func _ready() -> void:
 	GroupLobbyUnit.run(self)      # GROUPS in the lobby: bar, START gating, podium, texts (tests/group_lobby_unit.gd)
 	preload("res://tests/menus_unit.gd").run(self)   # out of the match, round 8 (tests/menus_unit.gd)
 	HudFeedbackUnit.run(self)     # round 8: death card, damage numbers, minimap, feed, wall, migration (tests/hud_feedback_unit.gd)
+	ServerUnit.run(self)          # the game's server client: signing, retries, polls, paid rooms, buying (tests/server_unit.gd)
 	VoiceUnit.run(self)           # the microphone through its OS seam (tests/voice_unit.gd)
 	print("TESTS: %d passed, %d failed" % [_passes, _fails])
 	get_tree().quit(1 if _fails > 0 else 0)
@@ -985,7 +987,7 @@ func _test_minimap() -> void:
 func _test_settings_v6() -> void:
 	var saved := Game.settings.duplicate(true)
 	var d: Dictionary = Game.DEFAULT_SETTINGS
-	_check(Game.SETTINGS_VERSION == 9 and d.settings_version == 9, "settings version 9 (version 8: LEFT FIRE while aiming, tests/hud_feedback_unit.gd; version 9: the reference's sensitivity scale)")
+	_check(Game.SETTINGS_VERSION == 10 and d.settings_version == 10, "settings version 10 (version 8: LEFT FIRE while aiming, tests/hud_feedback_unit.gd; version 9: the reference's sensitivity scale; version 10: PAID CHALLENGE INVITES, tests/server_unit.gd)")
 	_check(d.mode == "training" and d.graphics_auto == true and d.graphics == 1 and d.fps == 60 and d.sens_general == 65
 		and d.sens_reddot == 85 and d.sens_2x == 65 and d.sens_sniper == 75 and d.sens_freelook == 65 and d.difficulty == 1
 		and d.vol_sfx == 90 and d.vol_music == 45 and d.vol_voice == 80 and d.last_pick == "ar", "the settings kept keep their defaults")

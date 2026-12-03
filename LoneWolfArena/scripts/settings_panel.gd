@@ -73,7 +73,7 @@ const TAB_KEYS := [
 	["aim_precision", "left_fire", "hold_fire_scope", "switch_button", "reload_button", "reload_on_crosshair",
 		"freelook_button", "dynamic_joystick", "run_mode", "wall_quick"],
 	["vol_sfx", "vol_music", "vol_voice", "push_to_talk"],
-	["chat", "friend_chat", "show_career", "challenges_from", "friend_requests", "vibration", "direct_connect"],
+	["chat", "friend_chat", "show_career", "challenges_from", "friend_requests", "paid_invites", "vibration", "direct_connect"],
 	[],
 	[],
 	["vibrate_footsteps", "vibrate_damage", "vibrate_shooting"],

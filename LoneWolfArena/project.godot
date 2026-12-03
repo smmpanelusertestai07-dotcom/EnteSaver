@@ -23,6 +23,7 @@ driver/enable_input=true
 
 Guard="*res://autoload/guard.gd"
 Game="*res://autoload/game.gd"
+Server="*res://scripts/server_api.gd"
 Audio="*res://autoload/audio.gd"
 
 [debug]

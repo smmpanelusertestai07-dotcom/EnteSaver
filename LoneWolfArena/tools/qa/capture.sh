@@ -15,6 +15,9 @@ export XDG_DATA_HOME="$(mktemp -d)"
 # public topics. The default is a closed local port (its connection fails at once, the game plays
 # offline); a caller that runs a tour against tests/mqtt_mock.gd sets LW_MQTT_URL to it first.
 export LW_MQTT_URL="${LW_MQTT_URL:-ws://127.0.0.1:9}"
+# ... and the game's own server (scripts/server_api.gd) the same: a tour fakes its answers
+# (ServerApi.transport) or sets LW_SERVER_URL itself.
+export LW_SERVER_URL="${LW_SERVER_URL:-http://127.0.0.1:9}"
 W="${RES%x*}"; H="${RES#*x}"
 xvfb-run -a -s "-screen 0 $((W + 40))x$((H + 40))x24" \
   godot --path "$HERE" --rendering-driver opengl3 --resolution "$RES" -- --autotest="$MODE" --shots="$OUT" \

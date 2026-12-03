@@ -17,9 +17,10 @@ extends Node
 ##   ages, and the player card still carries what the notice lists (Cloud.card_text, card2_text,
 ##   card3_text, my_card), chat and voice as they work (NetChat, NetVoice), the direct connection
 ##   (NetDirect: its STUN servers, the IP address the opponent learns, OFF), PLAY WITHOUT INTERNET
-##   (scripts/lan.gd: what a host's beacon tells the local network, nothing leaves it), DELETE MY
-##   DATA (Cloud.forget_me). Change the notice (Login.privacy_sections) together with what goes
-##   online or on the local network;
+##   (scripts/lan.gd: what a host's beacon tells the local network, nothing leaves it), the game's
+##   server (scripts/server_api.gd: its host, what hello sends, what it keeps, the recovery code),
+##   DELETE MY DATA (Cloud.forget_me). Change the notice (Login.privacy_sections) together with what
+##   goes online or on the local network; the Terms of Use say coins are free and never money;
 ## - DELETE MY DATA from the lobby's settings (ACCOUNT): asked twice, a waiting screen that back
 ##   does not close, the game's memory as a new install's, a notice that the relay could not be
 ##   reached (only a dead local one is known here), and its OK opens the guest login.
@@ -99,15 +100,27 @@ func _check_texts() -> void:
 			"keeps your last unread message", "never a blocked player", "sent only while you speak", "never stored",
 			"no microphone unless you turn MIC on",
 			"On unless you turn DIRECT CONNECTION off", "your opponent's game learns your phone's IP address", "each other player of that match who has it on too",
-			"Turned off, your phone never sends its address", "Apart from the relay and the direct connection above",
-			"No account, no e-mail address or phone number, no ads, no analytics", "Uninstall the game, or clear its data",
+			"Turned off, your phone never sends its address", "Apart from the relay, the game's server and the direct connection above",
+			"No login, no e-mail address or phone number, no ads, no analytics", "Uninstall the game, or clear its data",
 			"these games never leave the local network", "your name, outfit, player ID and public key", "pairing code",
 			"never to know where you are", "DELETE MY DATA (Settings, ACCOUNT) deletes everything the game keeps on this phone",
 			"asks the relay to delete your player card", "the last chat message to and from each friend",
 			"A custom room you create is PUBLIC unless you switch its ROOM TYPE to PRIVATE",
 			"while a public room is open, every player online can see its name, your name and player ID, its room ID",
-			"whether it has a password (never the password)", "which version of the room messages your game uses", "a private room is never listed"]:
+			"whether it has a password (never the password)", "which version of the room messages your game uses", "a private room is never listed",
+			"your player ID, name and public key and which version of the game you play", "your coins and their history",
+			"your paid challenge entries and their results", "internet (IP) address only for abuse limits",
+			"keeps nothing else about you", "A paid room is always public", "PAID CHALLENGE INVITES",
+			"never sends it anywhere", "The game's server is not asked to delete anything", "no coin can ever be cashed out", "the game never sees your bank or UPI details"]:
 		_check(notice.contains(what), "the Privacy Notice says: %s" % what)
+	# The game's server (ServerApi): the notice names its host, and what goes there is what it lists:
+	# hello's name, public key and version; a host's challenge (room ID, name, team size, entry fee,
+	# rules, listed, password or not). A request that carries more needs the notice changed.
+	var server := ServerApi.BASE_URL.get_slice("://", 1).get_slice("/", 0).get_slice(":", 0)
+	_check(notice.contains("own server (%s)" % server), "the Privacy Notice names the game's server %s" % server)
+	var hello_keys := ServerApi.hello_body(null).keys()
+	hello_keys.sort()
+	_check(hello_keys == ["name", "pk", "ver"], "the server's hello carries what the notice lists (%s)" % str(hello_keys))
 	# A host's beacon (Lan.beacon) tells the local network what the notice lists: name, outfit, player
 	# ID and public key, plus the protocol, its port and a random nonce. A beacon that says more needs
 	# the notice changed.
@@ -121,6 +134,9 @@ func _check_texts() -> void:
 		terms += String(sct[0]) + "\n" + String(sct[1]) + "\n"
 	_check(terms.contains("Play fair") and terms.contains("provided as is") and terms.contains("nothing to buy"),
 		"the Terms of Use: fair play, as is, free")
+	_check(terms.contains("cannot be bought, sold, traded or cashed out") and terms.contains("have no money value")
+		and terms.contains("every fee comes back") and terms.contains("BOUGHT COINS") and terms.contains("they never pay an entry fee"),
+		"the Terms of Use: coins are free, never money, fees come back; bought coins never pay an entry fee")
 	_check(not (notice + terms).contains("http") and not (notice + terms).contains("www."), "the documents carry no web links")
 	var probe := Cloud.new()
 	_check(probe.has_method("forget_me") and terms.contains("DELETE MY DATA"),

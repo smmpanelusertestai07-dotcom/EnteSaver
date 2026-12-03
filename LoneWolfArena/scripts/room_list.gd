@@ -15,6 +15,11 @@ extends RefCounted
 ## first when it has one); a tap on the rest of the row opens its RULES SHEET over the list
 ## (RoomSheet: the mode in yellow caps, the team size, the whole rule table with what is off
 ## CLASSIC in yellow, JOIN at its foot; a tap outside closes it).
+## A PAID CUSTOM room (its challenge on the game's server: ServerApi.fetch_open's list, matched by
+## the room's ID and its host, ServerApi.card_for) is marked on its picture: our coin and "ENTRY 20"
+## in gold on a dark band at its top, "POOL 80" (the fee x the places) on its foot strip; its RULES
+## SHEET says the same under the mode line (RoomSheetFee). Its JOIN asks the fee first
+## (LobbyFriends.join_public). The list is read from the server when the page opens and on REFRESH.
 ## The head's count: the rooms that can be joined now (NetRooms.joinable), then the full ones and
 ## those playing. For LOOK_MS after the listening (re)starts (the page opened, REFRESH, the relay
 ## back) an empty list says LOOKING FOR ROOMS. REFRESH re-reads the list at once (back to its top)
@@ -101,6 +106,7 @@ static func build_bar(lf: LobbyFriends, v: VBoxContainer) -> void:
 		if Time.get_ticks_msec() < refresh_until:
 			return
 		Game.cloud_service().refresh_rooms()
+		Server.fetch_open(true)          # (the PAID rooms again too)
 		if lf._net_scroll and is_instance_valid(lf._net_scroll):
 			lf._net_scroll.scroll_vertical = 0      # (back to the top: the list is read again)
 		refresh_until = Time.get_ticks_msec() + REFRESH_S * 1000
@@ -218,8 +224,13 @@ static func icon_button(kind: String) -> Button:
 static func signature(rooms: Array, more: int, status: String, lf: LobbyFriends, hidden := 0) -> String:
 	var parts := PackedStringArray(["rooms", status, str(lf.rooms_size), str(lf.rooms_open_only), str(more), str(hidden)])
 	for e: Dictionary in rooms:
-		parts.append(NetRooms.shown(e))
+		parts.append(shown(e))
 	return "|".join(parts)
+
+
+## What a row shows of its room: its card (NetRooms.shown) and its ENTRY when it is a PAID room.
+static func shown(e: Dictionary) -> String:
+	return NetRooms.shown(e) + Server.paid_tag(String(e.get("code", "")), String(e.get("id", "")))
 
 
 ## The list page's rows, the tabs' numbers and the count, from the live list. A row is made once per
@@ -272,14 +283,15 @@ static func fill(lf: LobbyFriends, cloud: Cloud, list: VBoxContainer, page: Cont
 			if int(was[rid]) != at:
 				moved = true             # (a row above went or came: this one is somewhere else now)
 			var had := b.get_meta("room") as Dictionary
-			if String(b.get_meta("shown", "")) != NetRooms.shown(e):     # (what the row drew last: a card changed in place too)
+			if String(b.get_meta("shown", "")) != shown(e):     # (what the row drew last: a card changed in place too)
 				if String(had.code) != String(e.code):
 					moved = true         # (this host's next room in the same row: a finger aimed at the one before)
 				b.name = "PublicRoom_" + String(e.code)
-				b.set_meta("shown", NetRooms.shown(e))
+				b.set_meta("shown", shown(e))
 				b.queue_redraw()
 			b.set_meta("room", e)
 			b.set_meta("full", NetRooms.is_full(e))
+			b.set_meta("paid", Server.card_for(String(e.code), String(e.id)))
 		list.move_child(b, at)
 		at += 1
 	for rid: String in have:
@@ -362,9 +374,10 @@ static func row(lf: LobbyFriends, e: Dictionary) -> Button:
 	var map := UI.texture("mode_lonewolf.jpg")
 	var people := UI.icon_texture("v_player")
 	b.set_meta("room", e)
-	b.set_meta("shown", NetRooms.shown(e))
+	b.set_meta("shown", shown(e))
 	b.set_meta("full", NetRooms.is_full(e))
-	b.draw.connect(func() -> void: draw_row(b, b.get_meta("room") as Dictionary, map, people))
+	b.set_meta("paid", Server.card_for(String(e.code), String(e.id)))
+	b.draw.connect(func() -> void: draw_row(b, b.get_meta("room") as Dictionary, map, people, b.get_meta("paid", {}) as Dictionary))
 	for s in ["button_down", "button_up"]:
 		b.connect(s, b.queue_redraw)
 	b.gui_input.connect(func(ev: InputEvent) -> void:
@@ -411,6 +424,9 @@ static func rules_sheet(lf: LobbyFriends, e: Dictionary) -> void:
 	p.add_theme_stylebox_override("panel", UI.chamfer(Color(0.07, 0.06, 0.075, 0.98), 12, 1, Color(1, 1, 1, 0.12), 0.0, ["br"]))
 	var w := 600.0
 	var h := 200.0 + ceilf(RoomRules.table(rules, size > 1).size() / 2.0) * 26.0 if not rules.is_empty() else 250.0     # (as tall as its table)
+	var pc := Server.card_for(String(e.get("code", "")), String(e.get("id", "")))
+	if not pc.is_empty():
+		h += 40.0                        # (its ENTRY line)
 	p.anchor_left = 0.5
 	p.anchor_right = 0.5
 	p.anchor_top = 0.5
@@ -444,6 +460,10 @@ static func rules_sheet(lf: LobbyFriends, e: Dictionary) -> void:
 	var vs := UI.label("%d VS %d" % [size, size], 19, UI.TEXT, "heavy")
 	vs.name = "RoomSheetSize"
 	mode_row.add_child(vs)
+	if not pc.is_empty():
+		var fee := int(pc.fee)
+		v.add_child(LobbyCoins.coin_line("ENTRY %d COINS  ·  POOL %d  ·  %d / %d PAID" % [fee, ServerApi.pool(fee, size), int(pc.get("paid", 0)),
+			2 * size], 18, UI.ACCENT, "RoomSheetFee"))
 	if not rules.is_empty():
 		var g := RoomPage.rule_grid(rules, size > 1)
 		g.name = "RoomSheetRules"
@@ -469,7 +489,7 @@ static func rules_sheet(lf: LobbyFriends, e: Dictionary) -> void:
 	v.add_child(join)
 
 
-static func draw_row(b: Button, e: Dictionary, map: Texture2D, people: Texture2D) -> void:
+static func draw_row(b: Button, e: Dictionary, map: Texture2D, people: Texture2D, pc := {}) -> void:
 	var full := NetRooms.is_full(e)
 	var old := int(e.get("sv", 1)) < NetRooms.SIGNS     # its host cannot prove its answers: not joined from here
 	var sz := b.size
@@ -502,7 +522,17 @@ static func draw_row(b: Button, e: Dictionary, map: Texture2D, people: Texture2D
 	else:
 		b.draw_rect(pic, Color(0.1, 0.1, 0.12))
 	b.draw_rect(Rect2(0, pic.end.y - 22, pic.size.x, 22), Color(0, 0, 0, 0.62))
-	HudDraw.text(b, MAP_NAME, Vector2(pic.get_center().x, pic.end.y - 11), 14, UI.TEXT, 1, 0, "heavy")
+	if pc.is_empty():
+		HudDraw.text(b, MAP_NAME, Vector2(pic.get_center().x, pic.end.y - 11), 14, UI.TEXT, 1, 0, "heavy")
+	else:
+		# a PAID room: our coin and ENTRY on a band over the picture's top, the POOL on its foot
+		var fee := int(pc.get("fee", 0))
+		b.draw_rect(Rect2(0, 0, pic.size.x, 28), Color(0, 0, 0, 0.74))
+		b.draw_rect(Rect2(0, 27, pic.size.x, 1), Color(UI.ACCENT, 0.8))
+		LobbyCoins.draw_coin(b, Vector2(17, 14), 9.5)
+		HudDraw.text(b, "ENTRY %d" % fee, Vector2(33, 14), 17, UI.ACCENT, 0, 0, "heavy")
+		HudDraw.text(b, "POOL %d" % ServerApi.pool(fee, int(e.get("size", 1))), Vector2(pic.get_center().x, pic.end.y - 11), 14,
+			UI.TEXT, 1, 0, "heavy")
 	b.draw_rect(pic, Color(0, 0, 0, 0.55), false, 1.0)
 	# the columns: name and ID, mode and rules, team size and players, lock, join
 	var c2 := x0 + w * 0.5

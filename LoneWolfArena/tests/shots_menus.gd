@@ -99,6 +99,10 @@ func run(at: Node) -> int:
 	_check(marks.has("ui start"), "lobby reports the START position")
 	_check(lobby.find_child("Coins", true, false) == null and lobby.find_child("FeatureCard", true, false) == null
 		and _find_label(lobby, "OFFLINE") == null, "no coin strip, OFFLINE chip or featured card in the lobby")
+	var pill := lobby.find_child("CoinPill", true, false) as Control
+	var pcard := lobby.find_child("PlayerCard", true, false) as Control
+	_check(pill != null and pcard != null and pill.get_global_rect().position.x >= pcard.get_global_rect().end.x
+		and pill.size.y >= 56.0, "the coin pill sits right of the player card, a full touch target")
 	var bar := lobby.find_child("BottomBar", true, false) as Control
 	var ward := lobby.find_child("BundlesButton", true, false) as Button
 	var prof_btn := lobby.find_child("ProfileButton", true, false) as Button

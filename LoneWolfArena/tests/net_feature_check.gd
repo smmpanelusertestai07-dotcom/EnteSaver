@@ -636,8 +636,8 @@ func _voice_units(frame: PackedByteArray) -> void:
 
 func _settings() -> void:
 	_check(SettingsPanel.TABS[4] == "ONLINE" and SettingsPanel.TAB_KEYS[4] == ["chat", "friend_chat", "show_career",
-		"challenges_from", "friend_requests", "vibration", "direct_connect"],
-		"the ONLINE tab: chat, friends chat, SHOW MY CAREER, challenges, requests, vibration out of a match, direct connection (voice: SOUND)")
+		"challenges_from", "friend_requests", "paid_invites", "vibration", "direct_connect"],
+		"the ONLINE tab: chat, friends chat, SHOW MY CAREER, challenges, requests, paid invites, vibration out of a match, direct connection (voice: SOUND)")
 	_check(Game.DEFAULT_SETTINGS.chat == true and Game.DEFAULT_SETTINGS.friend_chat == true and Game.DEFAULT_SETTINGS.show_career == true
 		and Game.DEFAULT_SETTINGS.mic_mode == NetVoice.OFF, "chat and the public career on by default, the mic off until asked for")
 	Game.settings = Game.DEFAULT_SETTINGS.duplicate(true)
@@ -648,9 +648,9 @@ func _settings() -> void:
 	t.add_child(panel)
 	panel._show_tab(4)
 	_check(["Toggle_chat", "Toggle_friend_chat", "Toggle_show_career", "Toggle_challenges_from",
-		"Toggle_friend_requests", "Toggle_vibration", "Toggle_direct_connect"].all(func(n: String) -> bool:
+		"Toggle_friend_requests", "Toggle_paid_invites", "Toggle_vibration", "Toggle_direct_connect"].all(func(n: String) -> bool:
 		return panel.find_child(n, true, false) != null) and panel.find_child("Toggle_voice_chat", true, false) == null,
-		"the ONLINE tab shows its seven settings (no VOICE CHAT: the voice is under the character, in a match and in SOUND)")
+		"the ONLINE tab shows its eight settings (no VOICE CHAT: the voice is under the character, in a match and in SOUND)")
 	var duel := panel.find_child("Toggle_challenges_from", true, false)
 	(duel.get_child(2) as Button).pressed.emit()
 	_check(Game.settings.challenges_from == Game.CHALLENGES_NOBODY, "DUEL CHALLENGES FROM's third choice is NOBODY")
