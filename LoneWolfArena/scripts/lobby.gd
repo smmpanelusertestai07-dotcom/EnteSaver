@@ -5,16 +5,24 @@ extends Node3D
 ## UI in the reference lobby's layout (original art, nothing to buy: no currency, no store):
 ## the player card (profile picture, name + EDIT, level, XP line: a tap opens PROFILE) top-left;
 ## the logo, the ping chip, FRIENDS and the settings gear top-right; the bar of main buttons
-## bottom-left (WARDROBE, ONLINE 1 VS 1); bottom-right the mode card (TRAINING GROUND with the
-## bot's level or the target dummy, or LONE WOLF, on CARGO CAGE; a tap opens SELECT MODE, where
-## the opponent and the team size SOLO / DUO / SQUAD are picked too; the figure at its right end
-## opens the TEAM panel above it: the group code, JOIN BY CODE, FILL EMPTY PLACES and the size
-## tiles, LobbyDialogs.open_size_box) and the big START. START plays
-## the card's mode at its size (start_route): TRAINING GROUND shows the match loading overlay
-## (Loading.start_match) and enters the arena (DUO / SQUAD: the player and bot teammates against
-## bots, TeamArena.offline_match); LONE WOLF searches for a random opponent (SOLO: QUICK MATCH,
-## scripts/net_match.gd; DUO / SQUAD: Cloud.group_start, real players only, design/GROUPS.txt; in a
-## group of two, SOLO is a DUEL between the two: start_duel). A search has no popup: the search tab
+## bottom-left (WARDROBE, PROFILE; the players online are FRIENDS' PLAYERS tab, top-right and ADD);
+## bottom-right the MODE CARD over the big START: the mode's name in yellow caps (LONE WOLF,
+## TRAINING GROUND) over the arena's name in light grey (TRAINING GROUND with the bot's level:
+## mode_line), and at its right end, behind a thin divider, the TEAM-TYPE icon (SizeBoxButton: one
+## figure SOLO, two DUO, four SQUAD, two facing each other with VS DUEL). A tap on the card opens
+## the mode page (SELECT MODE, LobbyDialogs.select_mode: the modes as picture cards, CUSTOM ROOM,
+## PLAY WITHOUT INTERNET, TRAINING = the target dummy at once, HOW TO PLAY); a tap on the icon opens
+## the TEAM box just above the card (LobbyDialogs.open_size_box: LONE WOLF SOLO / DUO / SQUAD /
+## DUEL with the group's rows: the group code, JOIN BY CODE, FILL EMPTY PLACES; TRAINING GROUND
+## SOLO / DUO / SQUAD and the bot's level). START plays the card's mode and team type (start_route):
+## TRAINING GROUND shows the match loading overlay (Loading.start_match) and enters the arena (DUO /
+## SQUAD: the player and bot teammates against bots, TeamArena.offline_match); LONE WOLF SOLO
+## searches for a random player (QUICK MATCH, scripts/net_match.gd; not from a group: START is
+## dimmed, SOLO PLAYS WITHOUT A GROUP), DUEL plays the friend in a group of two (start_duel; with no
+## friend in the group START is dimmed with INVITE A FRIEND TO DUEL and a tap opens the social
+## panel's friends), DUO / SQUAD the group's match or search (Cloud.group_start, real players only,
+## design/GROUPS.txt). A dimmed START (start_gate) says why on it and a tap shows the way on. A
+## search has no popup: the search tab
 ## (SearchTab, scripts/lobby_search.gd) drops from the top centre with the time searched and a
 ## cancel X, START turns into the greyed MATCHING... plate, and the lobby stays usable (a tap on the
 ## mode card says CANCEL THE SEARCH FIRST; the match found closes whatever window is open). In
@@ -28,13 +36,13 @@ extends Node3D
 ## This file has the 3D stage, the top bar, the bottom bar, the mode card, START, the settings
 ## panel and input. Four parts have their own files: helpers the lobby makes, which build under
 ## `ui` and reach back through their `lobby`: LobbyDialogs (`dialogs`: the popup frame, SELECT
-## MODE with the opponent chips, the name editor, the quit dialog), LobbyFriends (`friends`:
-## ONLINE 1 VS 1, FRIENDS, custom rooms, the net signals), LobbyWardrobe (`wardrobe_ui`: WARDROBE),
+## MODE, the TEAM box, the name editor, the quit dialog), LobbyFriends (`friends`: FRIENDS and its
+## PLAYERS, custom rooms, the net signals), LobbyWardrobe (`wardrobe_ui`: WARDROBE),
 ## LobbyProfile (`profile_ui`: PROFILE and another player's card) and LobbyTeam (`team`: the TEAM
 ## bar and its invites).
-## Node names used by the screenshot walkthrough and the tests: StartButton, ModeCard (with
-## SizeBoxButton), BottomBar,
-## BundlesButton (WARDROBE), OnlineButton (ONLINE 1 VS 1), FriendsButton (FRIENDS: the unread
+## Node names used by the screenshot walkthrough and the tests: StartButton (StartReason: the
+## dimmed START's why), ModeCard (ModeName, ModeFormat: the second line, SizeBoxButton), BottomBar,
+## BundlesButton (WARDROBE), ProfileButton, FriendsButton (FRIENDS: the unread
 ## badge), SettingsButton, Bundle_<id>, EquipButton, GroupWaitLeader, MatchingPlate, SearchLayer
 ## with SearchTab (SearchLine, SearchTimer, SearchPlayers, SearchCancel); 3D: GroupMembers with
 ## GroupModel_<1..3> (CharacterModel), each with NamePlate and, on the leader, LeaderMark (data: the
@@ -127,7 +135,7 @@ var _member_slot := {}
 ## The 2D name plates (scripts/lobby_plate.gd): the hero's and, by member id, the members'.
 var _hero_plate: LobbyPlate
 var _member_plates := {}
-## ADD (AddFriendButton): hidden while the team-size box covers its place.
+## ADD (AddFriendButton): hidden while the TEAM box covers its place.
 var _add_btn: Button
 var _group_gid := ""
 ## In START's place for a member: WAITING FOR <LEADER> TO START (or the group's search).
@@ -149,6 +157,7 @@ var _duel_with := ""
 
 func _ready() -> void:
 	Game.team_match = {}             # a team match is set up by START or a team invite, never left over
+	Game.practice = false            # the target dummy is the TRAINING button's match only (start_practice)
 	_build_stage()
 	_build_ui()
 	if not bool(Game.profile.get("name_set", false)):
@@ -790,8 +799,9 @@ func _pencil_button(plate := Vector2(56, 56)) -> Button:
 	return b
 
 
-## The bar of main buttons bottom-left, as the reference lobby's: WARDROBE and ONLINE 1 VS 1, a
-## glyph and a caption each with a thin divider between, on a dark translucent strip.
+## The bar of main buttons bottom-left, as the reference lobby's: WARDROBE and PROFILE, a glyph and
+## a caption each with a thin divider between, on a dark translucent strip. (No ONLINE 1 VS 1: LONE
+## WOLF's team types are on the mode card; the players online are FRIENDS' PLAYERS tab.)
 func _build_bottom_bar(root: Control) -> void:
 	var bar := PanelContainer.new()
 	bar.name = "BottomBar"
@@ -810,7 +820,6 @@ func _build_bottom_bar(root: Control) -> void:
 	var items := [
 		["WARDROBE", "v_wardrobe", "BundlesButton", _open_wardrobe],
 		["PROFILE", "v_profile", "ProfileButton", _open_profile],
-		["ONLINE 1 VS 1", "v_online", "OnlineButton", _open_friends.bind("online")],
 	]
 	for i in items.size():
 		if i > 0:
@@ -1031,6 +1040,19 @@ func _build_right_column(root: Control) -> void:
 	start_btn.offset_bottom = -12
 	start_btn.pressed.connect(_start)
 	root.add_child(start_btn)
+	# Why a dimmed START cannot play the team type picked (start_gate): a line on its lower part.
+	var why := UI.label("", 15, UI.TEXT, "heavy")
+	why.name = "StartReason"
+	UI.outlined(why, 3, Color(0, 0, 0, 0.45))
+	why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	why.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	why.offset_left = 18
+	why.offset_right = -50
+	why.offset_top = -28
+	why.offset_bottom = -8
+	why.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	why.visible = false
+	start_btn.add_child(why)
 	# A member's phone shows who starts in START's place (GROUPS.txt 1).
 	_wait_leader = PanelContainer.new()
 	_wait_leader.name = "GroupWaitLeader"
@@ -1059,8 +1081,8 @@ func _build_right_column(root: Control) -> void:
 	_matching.offset_bottom = -12
 	_matching.visible = false
 	root.add_child(_matching)
-	# Mode card above it: the mode START plays (name, map, format, the mode's art); a tap opens
-	# SELECT MODE.
+	# Mode card above it (as the reference's): the mode's name over the arena's, the team-type icon
+	# at its right end; a tap opens SELECT MODE, the icon the TEAM box.
 	mode_card = Button.new()
 	mode_card.name = "ModeCard"
 	mode_card.focus_mode = Control.FOCUS_NONE
@@ -1082,44 +1104,46 @@ func _build_right_column(root: Control) -> void:
 		_select_mode())
 	root.add_child(mode_card)
 	var text := VBoxContainer.new()
-	text.position = Vector2(20, 2)
-	text.add_theme_constant_override("separation", -4)
+	text.position = Vector2(22, 5)
+	text.size = Vector2(418 - CARD_ICON_W - 30, 62)
+	text.add_theme_constant_override("separation", -2)
 	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mode_card.add_child(text)
-	_mode_label = UI.shadowed(UI.label("", 32, UI.TEXT, "heavy"))
+	_mode_label = UI.shadowed(UI.label("", 30, UI.ACCENT, "heavy"))
 	_mode_label.name = "ModeName"
+	UI.ellipsis(_mode_label)
 	text.add_child(_mode_label)
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 12)
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	text.add_child(line)
-	line.add_child(UI.label("CARGO CAGE", 22, UI.TEXT, "heavy"))
-	_mode_sub = UI.label("", 14, UI.TEXT_DIM, "bold")
+	_mode_sub = UI.label("", 19, Color(0.85, 0.84, 0.88), "semi")
 	_mode_sub.name = "ModeFormat"
-	_mode_sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	line.add_child(_mode_sub)
+	UI.ellipsis(_mode_sub)
+	text.add_child(_mode_sub)
 	mode_card.add_child(_build_size_box_button())
 	_refresh_mode()
 
 
-## The figure at the mode card's right end (SizeBoxButton, over the art's right part): a tap opens
-## the team-size box just above the card (LobbyDialogs.open_size_box) instead of SELECT MODE.
-## Hidden for a group member and during a search (update_start_gate).
+## The mode card's right end: the team-type icon's width, behind a thin divider.
+const CARD_ICON_W := 74.0
+
+
+## The team-type icon at the mode card's right end (SizeBoxButton, behind a thin divider): the
+## chosen type's figure (v_team_<type>), white, yellow while the TEAM box is open; a tap opens the
+## TEAM box just above the card (LobbyDialogs.open_size_box) instead of SELECT MODE. Hidden during
+## a search (update_start_gate).
 func _build_size_box_button() -> Button:
 	var b := Button.new()
 	b.name = "SizeBoxButton"
 	b.focus_mode = Control.FOCUS_NONE
 	b.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-	b.offset_left = -UI.TOUCH_MIN - 2.0
-	b.offset_right = -2.0
+	b.offset_left = -CARD_ICON_W
+	b.offset_right = 0.0
 	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	b.draw.connect(func() -> void:
-		var c := b.size * 0.5
+		var c := b.size * 0.5 + Vector2(2, 0)
 		var hot := b.is_hovered() or b.is_pressed() or dialogs.size_box != null
-		b.draw_circle(c, 21.0, Color(0, 0, 0, 0.72), true, -1.0, true)
-		b.draw_circle(c, 21.0, UI.ACCENT if hot else Color(1, 1, 1, 0.5), false, 2.0, true)
-		HudDraw.icon(b, HudDraw.tex("v_player"), c, Vector2(26, 26), UI.ACCENT if hot else Color.WHITE))
+		if b.is_pressed():
+			b.draw_rect(Rect2(Vector2(2, 4), b.size - Vector2(4, 8)), Color(1, 1, 1, 0.1))
+		HudDraw.icon(b, HudDraw.tex("v_team_" + Game.team_type()), c, Vector2(46, 46), UI.ACCENT if hot else Color.WHITE))
 	for sig in ["mouse_entered", "mouse_exited", "button_down", "button_up"]:
 		b.connect(sig, b.queue_redraw)
 	b.pressed.connect(func() -> void:
@@ -1150,6 +1174,8 @@ static func draw_mode_art(ci: CanvasItem, m: String, dest: Rect2) -> void:
 	ci.draw_texture_rect_region(tex, dest, src)
 
 
+## The mode card: the purple to blue ramp with its cut top-left corner, a 2 px yellow frame, the
+## thin divider before the team-type icon.
 func _draw_mode_card() -> void:
 	var c := mode_card
 	var s := c.size
@@ -1158,46 +1184,36 @@ func _draw_mode_card() -> void:
 	var purple := Color(0.37, 0.21, 0.58, a)        # (#5E3595)
 	var blue := Color(0.23, 0.33, 0.77, a)          # (#3B55C4)
 	c.draw_polygon(pts, PackedColorArray([purple, purple.lerp(blue, 0.6), blue, blue.lerp(purple, 0.3), purple]))
-	c.draw_rect(Rect2(0, 0, s.x * 0.55, s.y), Color(0, 0, 0, 0.18))
-	var thumb := Rect2(s.x - 128, 6, 120, s.y - 12)
-	draw_mode_art(c, Game.mode, thumb)
-	c.draw_rect(thumb, Color(1, 1, 1, 0.35), false, 1.5)
-	# a dropdown chevron beside the mode name: tap to choose the other mode
+	var dx := s.x - CARD_ICON_W
+	c.draw_line(Vector2(dx, 12), Vector2(dx, s.y - 12), Color(1, 1, 1, 0.42), 1.5)
 	var hot := c.is_hovered() or c.is_pressed()
-	var cx := s.x - 150.0
-	c.draw_polyline(PackedVector2Array([Vector2(cx - 9, 18), Vector2(cx, 27), Vector2(cx + 9, 18)]),
-		UI.ACCENT if hot else Color(1, 1, 1, 0.8), 3.0, true)
 	var frame := pts.duplicate()
 	frame.append(pts[0])
 	c.draw_polyline(frame, UI.ACCENT if not hot else UI.ACCENT.lightened(0.3), 2.0, true)
 
 
-## The mode card follows Game.mode and the opponent chosen in SELECT MODE (the bot's level, or
-## Game.practice: the target dummy).
+## The mode card follows Game.mode, the team type and the bot's level (the TEAM box, SELECT MODE).
 func _refresh_mode() -> void:
 	_mode_label.text = Game.mode_name()
-	_mode_sub.text = mode_format()
+	_mode_sub.text = mode_line()
 	mode_card.queue_redraw()
+	var fig := mode_card.get_node_or_null(^"SizeBoxButton") as Control
+	if fig:
+		fig.queue_redraw()
 	team.refresh()
+	update_start_gate()
 
 
-## The mode card's format line (short: the card's art is beside it): LONE WOLF "1 VS 1 ONLINE"
-## (DUO / SQUAD: "DUO  ·  2 VS 2 ONLINE", or "DUO: NEXT UPDATE" while Game.TEAMS_ONLINE is off);
-## TRAINING GROUND "BOT: <level>  ·  FIRST TO n" (DUO / SQUAD: "SQUAD  ·  BOT: <level>"), or
-## "TARGET DUMMY".
-static func mode_format(teams_online := Game.TEAMS_ONLINE) -> String:
-	var size := Game.team_size
-	var word := String(LobbyDialogs.SIZE_NAMES.get(size, "SOLO"))
-	if Game.mode != "training":
-		if size == 1:
-			return "1 VS 1 ONLINE"
-		return "%s  ·  %d VS %d ONLINE" % [word, size, size] if teams_online else "%s: NEXT UPDATE" % word
-	var level := String(Game.DIFFICULTY_NAMES[clampi(int(Game.settings.difficulty), 0, Game.DIFFICULTY_NAMES.size() - 1)])
-	if size > 1:
-		return "%s  ·  BOT: %s" % [word, level]
-	if Game.practice:
-		return "TARGET DUMMY"
-	return "BOT: %s  ·  FIRST TO %d" % [level, Game.rounds_to_win()]
+## The mode card's second line, the arena's name in light grey as the reference's map line:
+## "Cargo Cage"; TRAINING GROUND with the bot's level, "Cargo Cage  ·  Bot: Normal". (The team
+## type is the icon at the card's right end.)
+static func mode_line(m := "") -> String:
+	var md := m if m != "" else Game.mode
+	var arena := LobbyDialogs.ARENA
+	if md == "training":
+		var level := String(Game.DIFFICULTY_NAMES[clampi(int(Game.settings.difficulty), 0, Game.DIFFICULTY_NAMES.size() - 1)])
+		return "%s  ·  Bot: %s" % [arena, level.capitalize()]
+	return arena
 
 
 ## The player card top-left follows the profile (PROFILE picks the picture, the editor the name).
@@ -1207,25 +1223,31 @@ func refresh_player_card() -> void:
 		_avatar_view.queue_redraw()
 
 
-## START plays the mode on the card at its team size (start_route): TRAINING GROUND loads the
-## match at once (SOLO: against the bot or the target dummy; DUO / SQUAD: the player and bot
-## teammates against bots); LONE WOLF searches for a random opponent (SOLO: QUICK MATCH, NetMatch;
-## DUO / SQUAD: TeamMatch, which plays against bots when nobody is found). The match loads once
-## another searching player is found. Friends' duels and custom rooms are in the ONLINE window
-## (FRIENDS top-right); a friend joins a DUO / SQUAD through the TEAM bar.
+## START plays the mode on the card with its team type (start_route): TRAINING GROUND loads the
+## match at once (SOLO: against the bot; DUO / SQUAD: the player and bot teammates against bots);
+## LONE WOLF SOLO searches for a random player (QUICK MATCH, NetMatch), DUEL plays the friend in a
+## group of two (start_duel), DUO / SQUAD the group's match or search (start_group). A type that
+## cannot start now leaves START dimmed with the reason on it (start_gate); a tap on it shows the
+## way on: DUEL with no friend in the group opens the social panel's friends (an invite makes the
+## group of two), the rest explain in a notice. A friend joins a group through the social panel or
+## the TEAM bar; custom rooms are on the mode page.
 func _start() -> void:
 	if start_btn.disabled or LobbyTeam.is_member():
 		return                          # (a member's START is the leader's: GroupWaitLeader shows instead)
 	var size := Game.team_size
-	match start_route(Game.mode, size, Game.TEAMS_ONLINE, LobbyTeam.members().size()):
+	var group_n := LobbyTeam.players()
+	match start_route(Game.mode, size, Game.TEAMS_ONLINE, group_n, Game.duel):
 		"quick":
-			if LobbyTeam.in_group():
-				dialogs.notice("LONE WOLF 1 VS 1", "EXIT GROUP to play 1 VS 1, or pick DUO or SQUAD in SELECT MODE to play with your group.")
-				return
 			Game.team_match = {}
 			NetMatch.open(self)
 		"duel":
 			start_duel()
+		"duel_invite":
+			invite_for_duel()
+		"duel_group":
+			dialogs.notice("DUEL", "A DUEL is 1 VS 1 between you and one friend, and your group has %d players. Pick DUO or SQUAD on the mode card's team icon to play together, or keep one friend in the group." % group_n)
+		"solo_group":
+			dialogs.notice("SOLO", "SOLO is 1 VS 1 against a random player online and is played without a group. Pick DUEL to play your friend, or DUO or SQUAD to play together (the team icon on the mode card), or EXIT GROUP to search alone.")
 		"team_search":
 			start_group(size)
 		"team_later":
@@ -1238,15 +1260,42 @@ func _start() -> void:
 			load_match()
 
 
+## DUEL picked and no friend in the group: the social panel's friends, whose "+" invites one into
+## a group of two (online teams on, not in a room; else FRIENDS).
+func invite_for_duel() -> void:
+	if Game.TEAMS_ONLINE and not Game.cloud_service().in_room():
+		social.open("friends")
+	else:
+		_open_friends("friends")
+
+
+## The mode page's TRAINING button: the target dummy at once (Game.practice for this match only:
+## endless HP, no zone, no clock, nothing counted), whatever the mode card holds; not while a
+## search runs or for a group member (the leader's lobby).
+func start_practice() -> void:
+	if search_kind() != "":
+		dialogs.notice("TRAINING", "CANCEL THE SEARCH FIRST")
+		return
+	if LobbyTeam.is_member():
+		dialogs.notice("TRAINING", "EXIT GROUP to practise on the target dummy: your group's leader picks what it plays.")
+		return
+	if start_btn.disabled:
+		return
+	dialogs.close_modal()
+	Game.practice = true
+	Game.team_match = {}
+	load_match()
+
+
 ## LONE WOLF DUO / SQUAD (GROUPS.txt 1): the leader (or a solo, who leads itself) starts the group's
 ## match or its search for real players (Cloud.group_start); a text back is a notice (a group of 3 in
 ## DUO...). Searching: the search tab with PLAYERS n/N (search_kind "group").
 func start_group(size: int) -> void:
 	Game.team_match = {}
-	var word := String(LobbyDialogs.SIZE_NAMES.get(size, "DUO"))
+	var word := LobbyDialogs.type_name(String(Game.SIZE_TYPES.get(size, "duo")))
 	var n := LobbyTeam.members().size() if LobbyTeam.in_group() else 1
 	if not bool(Game.settings.get("team_fill", true)) and fill_needed(size, n) and not Game.cloud_service().in_room():
-		dialogs.notice("LONE WOLF %s" % word, "FILL EMPTY PLACES is off: no other players join your team, so only a whole team starts (%d players in %s). Invite more players, or tick FILL EMPTY PLACES in the TEAM panel (the figure on the mode card)." % [NetGroup.per_team(size), word])
+		dialogs.notice("LONE WOLF %s" % word, "FILL EMPTY PLACES is off: no other players join your team, so only a whole team starts (%d players in %s). Invite more players, or tick FILL EMPTY PLACES in the TEAM box (the team icon on the mode card)." % [NetGroup.per_team(size), word])
 		return
 	var why := Game.cloud_service().group_start(size)
 	if why != "":
@@ -1369,9 +1418,13 @@ func on_group_changed() -> void:
 	if LobbyTeam.is_member():
 		var m := String(g.get("mode", Game.mode))
 		var n := int(g.get("size", Game.team_size))
-		if Game.MODE_NAMES.has(m) and n in Game.TEAM_SIZES and (m != Game.mode or n != Game.team_size):
+		# The group carries the mode and the size; LONE WOLF with size 1 in a group of two is the
+		# DUEL (what the leader's START plays there, on this version and the ones before it).
+		var d := m == "lonewolf" and n == 1 and LobbyTeam.players() == 2
+		if Game.MODE_NAMES.has(m) and n in Game.TEAM_SIZES and (m != Game.mode or n != Game.team_size or d != Game.duel):
 			Game.mode = m
 			Game.team_size = n
+			Game.duel = d
 			_refresh_mode()
 	elif gid != "" and gid != _group_gid:
 		# (set first: set_group_mode emits group_changed at once, which comes back here; with the
@@ -1403,12 +1456,30 @@ func update_start_gate() -> void:
 	_wait_leader.visible = text != ""
 	_matching.visible = (searching or duel_waiting()) and not start_btn.disabled
 	start_btn.visible = text == "" and not _matching.visible
+	_show_gate("" if _gate_member or start_btn.disabled else start_gate(Game.mode, Game.team_size, LobbyTeam.players(), Game.duel))
 	var box_ok := LobbyDialogs.size_box_allowed(_gate_member, searching)
 	var fig := mode_card.get_node_or_null(^"SizeBoxButton") as Control if mode_card else null
 	if fig:
 		fig.visible = box_ok
 	if not box_ok:
 		dialogs.close_size_box()
+
+
+## START dimmed with `why` on its lower part (StartReason), as the reference's START that cannot
+## start (the same yellow at about 45 %); "" gives the bright START back. Still tappable: _start
+## shows the way on.
+func _show_gate(why: String) -> void:
+	var lbl := start_btn.get_node_or_null(^"StartReason") as Label
+	if lbl == null or lbl.text == why and lbl.visible == (why != ""):
+		return
+	lbl.text = why
+	lbl.visible = why != ""
+	start_btn.self_modulate = Color(0.47, 0.47, 0.47) if why != "" else Color.WHITE
+	var cap := start_btn.get_node_or_null(^"Caption") as Label
+	if cap:
+		cap.offset_bottom = -22.0 if why != "" else 0.0
+		cap.add_theme_font_size_override("font_size", 40 if why != "" else 52)
+		cap.modulate = Color(0.55, 0.5, 0.4) if why != "" else Color.WHITE
 
 
 ## Which of the 3 spots each other member takes: a member keeps theirs while in the group, a new one
@@ -1581,17 +1652,33 @@ func _refresh_hero_plate() -> void:
 		grouped and not Game.cloud_service().in_room())
 
 
-## What START does for a mode and a team size: "training" (the 1 vs 1 against the bot or the
-## dummy), "training_team" (DUO / SQUAD against bots on this phone), "quick" (the 1 vs 1 QUICK
-## MATCH), "team_search" (the group's DUO / SQUAD: Cloud.group_start) or "team_later" (online teams
-## switched off); "duel" for SOLO in a group of exactly two (`group_n`: the group's players, 0 or 1
-## for a solo): the 1 vs 1 between the two (start_duel).
-static func start_route(m: String, size: int, teams_online := Game.TEAMS_ONLINE, group_n := 0) -> String:
+## What START does for a mode, a team size and LONE WOLF's DUEL (`group_n`: the group's players,
+## 0 or 1 for a solo): TRAINING GROUND "training" (the 1 vs 1 against the bot) or "training_team"
+## (DUO / SQUAD against bots on this phone); LONE WOLF SOLO "quick" (QUICK MATCH) alone, in a group
+## "solo_group" (dimmed: SOLO is played without a group, the QUICK MATCH search is one player's);
+## DUEL "duel" in a group of exactly two (start_duel), "duel_invite" with no friend in the group
+## (dimmed: INVITE A FRIEND TO DUEL), "duel_group" in a group of 3 or 4 (dimmed); DUO / SQUAD
+## "team_search" (the group's DUO / SQUAD: Cloud.group_start) or "team_later" (online teams off).
+static func start_route(m: String, size: int, teams_online := Game.TEAMS_ONLINE, group_n := 0, duel := false) -> String:
 	if m == "lonewolf":
+		if size <= 1 and duel:
+			if group_n == 2:
+				return "duel"
+			return "duel_invite" if group_n < 2 else "duel_group"
 		if size <= 1:
-			return "duel" if group_n == 2 else "quick"
+			return "quick" if group_n < 2 else "solo_group"
 		return "team_search" if teams_online else "team_later"
 	return "training_team" if size > 1 else "training"
+
+
+## The routes START cannot play now, with the reason the dimmed START shows (start_gate).
+const GATE_REASONS := {"duel_invite": "INVITE A FRIEND TO DUEL", "duel_group": "A DUEL IS FOR A GROUP OF TWO",
+	"solo_group": "SOLO PLAYS WITHOUT A GROUP"}
+
+
+## Why START cannot play the mode card's choice now ("" when it can): GATE_REASONS of its route.
+static func start_gate(m: String, size: int, group_n: int, duel: bool) -> String:
+	return String(GATE_REASONS.get(start_route(m, size, Game.TEAMS_ONLINE, group_n, duel), ""))
 
 
 ## The match on this phone loads now (Game.team_match set by the caller: {} for the 1 vs 1).
@@ -1721,7 +1808,7 @@ func _process(delta: float) -> void:
 		_refresh_hero_plate()
 
 
-## Android back: closes the top-most layer (settings, the team-size box, a popup: its own way
+## Android back: closes the top-most layer (settings, the TEAM box, a popup: its own way
 ## back, PROFILE, the wardrobe); with nothing open it cancels a running search (the search tab's X), else asks before
 ## quitting; while START's match loading runs it does nothing.
 func _notification(what: int) -> void:

@@ -2,33 +2,22 @@ class_name LobbyDialogs
 extends RefCounted
 ## The lobby's popups: the popup frame they share (open_modal / close_modal, one at a time, in
 ## `modal`; back() is the header X and Android back: a popup's own way back, else close), the
-## full pages' frame (open_page: FRIENDS, SELECT MODE, HOW TO PLAY from it), SELECT MODE (a full
-## page with the mode cards, TRAINING GROUND's opponent chips and the other ways to play; the "?" on
-## each card opens that mode's picture help, mode_help: scripts/mode_help.gd), the player name editor with the first-start name
-## prompt, a confirmation (confirm()), a message with one OK (notice()) and the "Quit the game?"
-## dialog. The lobby makes it (Lobby.dialogs) and its parts open popups through it; everything is
-## built under the lobby's UI layer. (HOW TO PLAY is in SETTINGS, and on SELECT MODE's bottom row:
-## scripts/how_to_play.gd.)
+## full pages' frame (open_page: FRIENDS, SELECT MODE, HOW TO PLAY from it), SELECT MODE (the mode
+## page: the modes as picture cards and the other ways to play; the "?" on each card opens that
+## mode's picture help, mode_help: scripts/mode_help.gd), the mode card's TEAM box (the team type:
+## SOLO / DUO / SQUAD / DUEL, TRAINING GROUND's bot level, the group's rows), the player name
+## editor with the first-start name prompt, a confirmation (confirm()), a message with one OK
+## (notice()) and the "Quit the game?" dialog. The lobby makes it (Lobby.dialogs) and its parts open
+## popups through it; everything is built under the lobby's UI layer. (HOW TO PLAY is in SETTINGS,
+## and on SELECT MODE's bottom row: scripts/how_to_play.gd.)
 ## Node names: Modal (or QuitDialog) with its Frame (a page: PageBg, PageTitle, PageTabs, PageFoot,
-## PageBody), Close, ModeTabs / ModeTab, ModeCards, Mode_<training|lonewolf> (ModeTitle, ModeStart),
-## ModeWays with ModeWay_<room|local|help>, Sizes with
-## Size_<1|2|4> (SOLO, DUO, SQUAD: on both mode cards; LONE WOLF's SOLO in a group of two reads
-## DUEL · YOU VS <NAME>: size_chip_text), Difficulty with
-## Diff_<EASY|NORMAL|HARD|DUMMY>, ModeStats, NameEdit, NameRandom, NamePreview, NameOk,
-## Help_<training|lonewolf> (the "?" on a card) opening ModeHelp, SizeBox (the mode card's
-## team-size box: SizeBoxPanel with SizeTile_<1|2|4>), ConfirmCancel, ConfirmOk, NoticeText, NoticeOk, QuitCancel, QuitConfirm. Markers: "name prompt"
-## and "ui name_ok" (the emulator test taps OK there).
-
-## SELECT MODE: what each mode's card says under its name ({rounds}: Game.ROUNDS_TO_WIN).
-const MODE_INFO := {
-	"training": {"tag": "VS BOT", "lines": ["1 VS A BOT, OR THE TARGET DUMMY TO PRACTISE YOUR AIM:"]},
-	"lonewolf": {"tag": "ONLINE", "lines": ["1 VS 1 AGAINST ANOTHER PLAYER", "PLAYERS ONLINE, FRIENDS OR A CUSTOM ROOM"]},
-}
-## TRAINING GROUND's opponents in SELECT MODE: the bot's levels (Game.DIFFICULTY_NAMES), then the
-## target dummy (SOLO only: a team match is always against bots).
-const DUMMY := "DUMMY"
-## SELECT MODE's size chips (Game.TEAM_SIZES): the players a team, on both mode cards.
-const SIZE_NAMES := {1: "SOLO", 2: "DUO", 4: "SQUAD"}
+## PageBody), Close, ModeTabs / ModeTab, ModeCards, Mode_<lonewolf|training> (ModeTitle, ModeArena,
+## Help_<m> the "?" opening ModeHelp, DuelTick on LONE WOLF's), ModeWays with
+## ModeWay_<rooms|local|training|help> (RoomsOpen on rooms), SizeBox (the mode card's TEAM box:
+## SizeBoxPanel with GroupCodeRow / GroupCodeSwitch / TeamFillTick in LONE WOLF, TypeTiles with
+## SizeTile_<1|2|4|duel>, LevelTiles with LevelTile_<EASY|NORMAL|HARD> in TRAINING GROUND), NameEdit,
+## NameRandom, NamePreview, NameOk, ConfirmCancel, ConfirmOk, NoticeText, NoticeOk, QuitCancel,
+## QuitConfirm. Markers: "name prompt" and "ui name_ok" (the emulator test taps OK there).
 
 ## A popup closed (also when another one replaces it): a challenge that waited shows then.
 signal modal_closed
@@ -221,24 +210,33 @@ func notice(title: String, text: String) -> void:
 	row.add_child(ok)
 
 
-# ---------------------------------------------------------------- select mode
+# ---------------------------------------------------------------- select mode (the mode page)
 
-## SELECT MODE (the lobby's mode card opens it): a full page laid out like the reference's mode
-## page (open_page without side tabs: the X box top right, Android back closes it). A tab bar at the
-## top centre with its one tab MODES (ModeTabs / ModeTab: yellow caps over a yellow underline); the
-## two modes as big picture cards side by side (Mode_<m>: the mode's art filling the card, the name
-## in big white caps at the lower left, CARGO CAGE and what START plays under it, the size chips,
-## TRAINING GROUND's opponent chips, the player's numbers ModeStats, the "?" Help_<m> in the top
-## right corner; the picked card has a 2 px yellow frame); and a bottom row of dark buttons with an
-## icon and a caps label for the other ways to play (ModeWays: ModeWay_rooms CUSTOM ROOM and
-## ModeWay_local PLAY WITHOUT INTERNET open those pages of their own, ModeWay_help HOW TO PLAY opens
-## the help as a page whose X and back come back here). A tap on a card picks its mode, which START
-## then plays (kept as the setting "mode"), and closes the page; on TRAINING GROUND's card the
-## chips pick its opponent too (a bot's level, kept as the setting "difficulty", or the target dummy
-## for this session: Game.practice), which also picks TRAINING GROUND. A group member gets a notice
-## instead (the leader picks).
+## SELECT MODE (the lobby's mode card opens it), laid out like the reference's mode page: a full
+## page (open_page without side tabs: the X box top right, Android back closes it), one tab MODES
+## at the top centre (ModeTabs / ModeTab: yellow caps over a yellow underline), the modes as big
+## picture cards (ModeCards: Mode_<m> in MODE_ORDER, LONE WOLF first) and a bottom right row of
+## four dark buttons with an icon and a caps label (ModeWays: ModeWay_rooms CUSTOM ROOM with its
+## live count of open rooms, ModeWay_local PLAY WITHOUT INTERNET, ModeWay_training TRAINING: the
+## target dummy at once, Lobby.start_practice; ModeWay_help HOW TO PLAY: a page whose X and back
+## come back here). A card: the mode's art filling it, the name in white caps at its lower left
+## (ModeTitle) over a short yellow bar, under them a dark box with the arena's name (ModeArena: our
+## one arena, so no swap glyph), a "?" square in its bottom right corner (Help_<m>: the mode's
+## picture help), and on LONE WOLF a DUEL tick box in its top left corner (DuelTick: the setting
+## duel, the same as the TEAM box's DUEL tile; a tap picks LONE WOLF too and the page stays open);
+## no chips, no numbers (the team type and the bot's level are on the TEAM box, the numbers in
+## PROFILE). The current mode's card is framed yellow.
+## A tap on a card picks that mode (kept as the setting "mode") and goes back to the lobby, whose
+## mode card shows it. A group member gets a notice instead (the leader picks).
+const MODE_ORDER := ["lonewolf", "training"]
 const MODE_WAYS := [["rooms", "CUSTOM ROOM", "v_friends"], ["local", "PLAY WITHOUT INTERNET", "v_online"],
-	["help", "HOW TO PLAY", "v_info"]]
+	["training", "TRAINING", "v_crosshair"], ["help", "HOW TO PLAY", "v_info"]]
+## The one arena (both modes), as the mode page's arena box and the lobby's mode card show it (in
+## light words, not caps, as the reference's map line).
+const ARENA := "Cargo Cage"
+## The mode page's bottom row: each button at least this big (the reference's ~170 x 44, as tall
+## as our smallest touch target, UI.TOUCH_MIN).
+const WAY_SIZE := Vector2(170, UI.TOUCH_MIN)
 
 
 func select_mode() -> void:
@@ -246,7 +244,7 @@ func select_mode() -> void:
 		# In a group the leader picks (Cloud.group's mode / size, shown on the mode card).
 		var who := LobbyTeam.leader_name(LobbyTeam.members())
 		notice("SELECT MODE", "%s picks the mode while you are in their group: %s %s. EXIT GROUP to pick your own." % [
-			who if who != "" else "The leader", Game.mode_name(), String(SIZE_NAMES.get(Game.team_size, "SOLO"))])
+			who if who != "" else "The leader", Game.mode_name(), type_name(Game.team_type())])
 		return
 	var page := open_page("", false)
 	modal.set_meta("mode_page", true)
@@ -256,10 +254,11 @@ func select_mode() -> void:
 	var row := HBoxContainer.new()
 	row.name = "ModeCards"
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	row.add_theme_constant_override("separation", 18)
+	row.add_theme_constant_override("separation", 14)
 	v.add_child(row)
-	for m: String in Game.MODE_NAMES:
+	for m: String in MODE_ORDER:
 		row.add_child(_mode_choice(m))
+	v.add_child(UI.spacer(6))
 	var ways := HBoxContainer.new()
 	ways.name = "ModeWays"
 	ways.alignment = BoxContainer.ALIGNMENT_END
@@ -267,6 +266,10 @@ func select_mode() -> void:
 	v.add_child(ways)
 	for w: Array in MODE_WAYS:
 		ways.add_child(_mode_way(String(w[0]), String(w[1]), String(w[2])))
+	v.add_child(UI.spacer(4))
+	# CUSTOM ROOM's count from the room cards already heard, at once (LobbyFriends keeps it live after
+	# this, twice a second, only when the count changes).
+	set_rooms_count(modal, int(NetRooms.hub().count().open) if Game.cloud and Game.cloud.status == "online" else 0)
 
 
 ## The mode page's tab bar (ModeTabs): one tab, MODES (ModeTab), yellow caps over a 3 px yellow
@@ -297,20 +300,26 @@ func _mode_tabs() -> Control:
 	return bar
 
 
-## A button of the mode page's bottom row (ModeWay_<kind>): dark, an icon and a caps label.
+## A button of the mode page's bottom row (ModeWay_<kind>): dark, an icon and a caps label, at
+## least WAY_SIZE (wider when its words need it).
 func _mode_way(kind: String, text: String, icon_name: String) -> Button:
-	var b := UI.button(text, 18, "dark", Vector2(0, 60))
+	var b := UI.button(text, 17, "dark", WAY_SIZE)
 	b.name = "ModeWay_" + kind
 	b.icon = UI.icon_texture(icon_name)
-	b.add_theme_constant_override("icon_max_width", 28)
+	b.add_theme_constant_override("icon_max_width", 26)
 	b.add_theme_constant_override("h_separation", 10)
-	b.custom_minimum_size.x = maxf(200.0, UI.font("bold").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 84.0)
-	b.pressed.connect(func() -> void:
-		if kind == "help":
-			how_to_play()
-		else:
-			lobby.friends.open(kind))
+	b.custom_minimum_size.x = maxf(WAY_SIZE.x, UI.font("bold").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 76.0)
+	b.pressed.connect(_on_way.bind(kind))
 	return b
+
+
+func _on_way(kind: String) -> void:
+	if kind == "help":
+		how_to_play()
+	elif kind == "training":
+		lobby.start_practice()
+	else:
+		lobby.friends.open(kind)
 
 
 ## The number of rooms with a free place on SELECT MODE's CUSTOM ROOM button (ModeWay_rooms): a
@@ -349,68 +358,54 @@ func how_to_play() -> void:
 	modal.set_meta("on_back", select_mode)
 
 
-## What START plays in a mode at the current team size, for its card on the mode page (the lobby's
-## mode card says the same for the picked mode: Lobby.mode_format).
-static func start_line(m: String, size := Game.team_size, teams_online := Game.TEAMS_ONLINE) -> String:
-	var word := String(SIZE_NAMES.get(size, "SOLO"))
-	if m != "training":
-		if size == 1:
-			return "1 VS 1 ONLINE"
-		return "%s  ·  %d VS %d ONLINE" % [word, size, size] if teams_online else "%s: NEXT UPDATE" % word
-	var level := String(Game.DIFFICULTY_NAMES[clampi(int(Game.settings.difficulty), 0, Game.DIFFICULTY_NAMES.size() - 1)])
-	if size > 1:
-		return "%s  ·  BOT: %s" % [word, level]
-	if Game.practice and Game.mode == "training":
-		return "TARGET DUMMY"
-	return "1 VS BOT: %s  ·  FIRST TO %d" % [level, Game.rounds_to_win()]
-
-
-## What a mode's card in SELECT MODE says under its name for a team size (1 SOLO, 2 DUO, 4 SQUAD):
-## the lines of MODE_INFO for SOLO; DUO and SQUAD say who plays whom (TRAINING GROUND: the bot's
-## level; LONE WOLF: real players only, never bots, or "NEXT UPDATE" while Game.TEAMS_ONLINE is off).
-static func mode_lines(m: String, size: int, teams_online := Game.TEAMS_ONLINE) -> Array:
-	if size <= 1:
-		var info: Dictionary = MODE_INFO.get(m, MODE_INFO[Game.DEFAULT_MODE])
-		return info.lines
-	var word := String(SIZE_NAMES.get(size, "DUO"))
-	var mates := "A BOT" if size == 2 else "%d BOTS" % (size - 1)
-	if m == "lonewolf":
-		if not teams_online:
-			return ["ONLINE DUO / SQUAD: NEXT UPDATE", "PLAY DUO AND SQUAD IN TRAINING GROUND"]
-		return ["%s · %d VS %d · REAL PLAYERS" % [word, size, size], "YOUR GROUP OF FRIENDS, OR PLAYERS FOUND ONLINE"]
-	var level := String(Game.DIFFICULTY_NAMES[clampi(int(Game.settings.difficulty), 0, Game.DIFFICULTY_NAMES.size() - 1)])
-	return ["%s · YOU + %s VS %d BOTS · BOT: %s" % [word, mates, size, level], "DUMMY IS SOLO ONLY"]
-
-
-## One mode's card on the mode page (node Mode_<m>): the mode's art filling the card, darkened
-## towards its foot where the words sit; a 2 px yellow frame on the current mode. TRAINING GROUND's
-## has the opponent chips (row Difficulty); LONE WOLF's keeps their height empty so both cards' names
-## and size chips line up.
+## One mode's card on the mode page (node Mode_<m>), in the reference's recipe: the art filling
+## it, darkened towards its foot; the name (ModeTitle) at the lower left over a short yellow bar;
+## the arena box (ModeArena) under them; the "?" square bottom right (Help_<m>); LONE WOLF's DUEL
+## tick top left (DuelTick); a 3 px yellow frame on the current mode.
 func _mode_choice(m: String) -> Button:
-	var info: Dictionary = MODE_INFO.get(m, MODE_INFO[Game.DEFAULT_MODE])
 	var card := Button.new()
 	card.name = "Mode_" + m
 	card.focus_mode = Control.FOCUS_NONE
-	card.custom_minimum_size = Vector2(420, 380)
+	card.custom_minimum_size = Vector2(360, 300)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	card.clip_contents = true
 	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		card.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	var title := UI.shadowed(UI.label(Game.mode_name(m), 42, UI.TEXT, "heavy"), Vector2(0, 3), Color(0, 0, 0, 0.7))
+	title.name = "ModeTitle"
+	title.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	title.offset_left = 18
+	title.offset_top = -112
+	title.offset_bottom = -62
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(title)
+	var arena := UI.label(ARENA, 19, Color(0.9, 0.89, 0.92), "semi")
+	arena.name = "ModeArena"
+	arena.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	arena.offset_left = 18
+	arena.offset_top = -46
+	arena.offset_bottom = -14
+	arena.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	arena.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(arena)
 	card.draw.connect(func() -> void:
 		var s := card.size
 		Lobby.draw_mode_art(card, m, Rect2(Vector2.ZERO, s))
-		var y0 := s.y * 0.22
-		var y1 := maxf(s.y - 300.0, y0 + 40.0)
+		# the foot darkened under the words (the art stays bright above)
+		var y0 := s.y * 0.45
 		var clear := Color(0.03, 0.025, 0.04, 0.0)
-		var dark := Color(0.03, 0.025, 0.04, 0.86)
-		card.draw_polygon(PackedVector2Array([Vector2(0, y0), Vector2(s.x, y0), Vector2(s.x, y1), Vector2(0, y1)]),
+		var dark := Color(0.03, 0.025, 0.04, 0.82)
+		card.draw_polygon(PackedVector2Array([Vector2(0, y0), Vector2(s.x, y0), Vector2(s.x, s.y), Vector2(0, s.y)]),
 			PackedColorArray([clear, clear, dark, dark]))
-		card.draw_rect(Rect2(0, y1, s.x, s.y - y1), dark)
+		# the short yellow bar under the name, the dark box behind the arena's name
+		card.draw_rect(Rect2(20, s.y - 60, 34, 4), UI.ACCENT)
+		var aw := UI.font("semi").get_string_size(ARENA, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+		card.draw_rect(Rect2(0, s.y - 48, 18 + aw + 22, 36), Color(0.04, 0.035, 0.05, 0.78))
 		if card.is_pressed():
 			card.draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.15))
 		if Game.mode == m:
-			card.draw_rect(Rect2(Vector2(1, 1), s - Vector2(2, 2)), UI.ACCENT, false, 2.0)
+			card.draw_rect(Rect2(Vector2(1.5, 1.5), s - Vector2(3, 3)), UI.ACCENT, false, 3.0)
 		elif card.is_hovered() or card.is_pressed():
 			card.draw_rect(Rect2(Vector2(1, 1), s - Vector2(2, 2)), Color(1, 1, 1, 0.6), false, 2.0)
 		else:
@@ -418,79 +413,84 @@ func _mode_choice(m: String) -> Button:
 	for sig in ["mouse_entered", "mouse_exited", "button_down", "button_up"]:
 		card.connect(sig, card.queue_redraw)
 	card.add_child(_help_button(m))
-	var tag := PanelContainer.new()
-	tag.add_theme_stylebox_override("panel", UI.chamfer(UI.ACCENT, 6, 0, Color.TRANSPARENT, 8.0, ["br"]))
-	tag.add_child(UI.label(String(info.tag), 16, UI.INK, "heavy"))
-	tag.position = Vector2(12, 12)
-	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(tag)
-	# The words sit at the card's foot over the darkened art, the numbers on the bottom line.
-	var v := VBoxContainer.new()
-	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	v.offset_left = 20
-	v.offset_right = -20
-	v.offset_bottom = -12
-	v.alignment = BoxContainer.ALIGNMENT_END
-	v.add_theme_constant_override("separation", 0)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(v)
-	var name_l := UI.shadowed(UI.label(Game.mode_name(m), 44, UI.TEXT, "heavy"), Vector2(0, 3), Color(0, 0, 0, 0.7))
-	name_l.name = "ModeTitle"
-	v.add_child(name_l)
-	var where := UI.label("CARGO CAGE  ·  START: %s" % start_line(m), 18, UI.ACCENT, "heavy")
-	where.name = "ModeStart"
-	UI.ellipsis(where)
-	v.add_child(where)
-	var lines := mode_lines(m, Game.team_size)
-	for i in maxi(lines.size(), 2):         # two lines on both cards: their chips line up
-		var l := UI.label(String(lines[i]) if i < lines.size() else " ", 15, Color(UI.TEXT, 0.78), "bold")
-		UI.ellipsis(l)
-		v.add_child(l)
-	v.add_child(UI.spacer(8))
-	v.add_child(_size_chips(m))
-	v.add_child(UI.spacer(6))
-	if m == "training":
-		v.add_child(_opponent_chips())
-	else:
-		var keep := UI.spacer(UI.TOUCH_MIN)
-		keep.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(keep)
-	v.add_child(UI.spacer(8))
-	var n: Dictionary = (Game.profile.modes as Dictionary).get(m, {})
-	var stats := UI.label("MATCHES %d   ·   WINS %d   ·   KILLS %d" % [int(n.get("matches", 0)), int(n.get("wins", 0)), int(n.get("kills", 0))],
-		15, UI.TEXT_DIM, "bold")
-	stats.name = "ModeStats"
-	v.add_child(stats)
+	if m == "lonewolf":
+		card.add_child(_duel_tick(card))
 	card.pressed.connect(func() -> void:
 		Audio.play("ui_select", -6.0)
 		_pick(m))
 	return card
 
 
-## The "?" at the top right of a mode card's art (node Help_<m>): a small dark disc with a
-## yellow "?" on a 56 px touch area; a tap opens the mode's picture help instead of picking it.
+## The "?" square in a mode card's bottom right corner (node Help_<m>): a dark square with a white
+## "?" on a 56 px touch area; a tap opens the mode's picture help instead of picking it.
 func _help_button(m: String) -> Button:
 	var b := Button.new()
 	b.name = "Help_" + m
 	b.focus_mode = Control.FOCUS_NONE
-	b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	b.offset_left = -UI.TOUCH_MIN - 4.0
-	b.offset_right = -4.0
-	b.offset_top = 4.0
-	b.offset_bottom = UI.TOUCH_MIN + 4.0
+	b.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	b.offset_left = -UI.TOUCH_MIN - 2.0
+	b.offset_right = -2.0
+	b.offset_top = -UI.TOUCH_MIN - 2.0
+	b.offset_bottom = -2.0
 	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	b.draw.connect(func() -> void:
-		var c := b.size * 0.5
 		var hot := b.is_hovered() or b.is_pressed()
-		b.draw_circle(c, 18.0, Color(0, 0, 0, 0.72), true, -1.0, true)
-		b.draw_circle(c, 18.0, UI.ACCENT if hot else Color(1, 1, 1, 0.55), false, 2.0, true)
-		HudDraw.text(b, "?", c + Vector2(0, 1), 24, UI.ACCENT, 1, 0, "heavy"))
+		var sq := Rect2(b.size - Vector2(44, 44), Vector2(34, 34))
+		b.draw_rect(sq, Color(0.16, 0.15, 0.17, 0.92) if not hot else Color(UI.ACCENT, 0.9))
+		b.draw_rect(sq, Color(1, 1, 1, 0.3), false, 1.0)
+		HudDraw.text(b, "?", sq.get_center() + Vector2(0, 1), 24, UI.INK if hot else UI.TEXT, 1, 0, "heavy"))
 	for sig in ["mouse_entered", "mouse_exited", "button_down", "button_up"]:
 		b.connect(sig, b.queue_redraw)
 	b.pressed.connect(func() -> void:
 		Audio.play("ui_click", -4.0)
 		mode_help(m))
+	return b
+
+
+## LONE WOLF's DUEL tick in its card's top left corner (DuelTick, a 56 px touch area): a tick box
+## and the word DUEL on a dark strip; ticked = LONE WOLF's team type DUEL (the setting duel, as the
+## TEAM box's DUEL tile; unticked = SOLO). A tap ticks or unticks it, picks LONE WOLF too (saved, the
+## yellow frame moves to its card, the lobby's mode card and a group follow: from TRAINING GROUND
+## SQUAD a tick is LONE WOLF DUEL, never TRAINING GROUND played 1 vs 1) and keeps the page open; a
+## group member's tap does what a tap on the card does (_pick: the leader's choice stands).
+func _duel_tick(card: Control) -> Button:
+	var b := Button.new()
+	b.name = "DuelTick"
+	b.focus_mode = Control.FOCUS_NONE
+	b.position = Vector2(0, 0)
+	b.size = Vector2(150, UI.TOUCH_MIN)
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.draw.connect(func() -> void:
+		var on := Game.duel and Game.team_size == 1
+		b.draw_rect(Rect2(0, 6, 134, 40), Color(0.03, 0.025, 0.04, 0.72))
+		var bx := Rect2(12, 15, 22, 22)
+		if on:
+			b.draw_rect(bx, UI.ACCENT)
+			b.draw_polyline(PackedVector2Array([bx.position + Vector2(4, 11), bx.position + Vector2(9, 17), bx.position + Vector2(18, 5)]),
+				UI.INK, 3.0, true)
+		else:
+			b.draw_rect(bx, Color(0, 0, 0, 0.4))
+			b.draw_rect(bx, Color(1, 1, 1, 0.85 if b.is_pressed() else 0.65), false, 2.0)
+		HudDraw.text(b, "DUEL", Vector2(44, 26), 19, UI.TEXT, 0, 0, "heavy"))
+	b.button_down.connect(b.queue_redraw)
+	b.button_up.connect(b.queue_redraw)
+	b.pressed.connect(func() -> void:
+		Audio.play("ui_click", -4.0)
+		if LobbyTeam.is_member():
+			_pick("lonewolf")
+			return
+		var to := not (Game.duel and Game.team_size == 1)
+		Game.mode = "lonewolf"
+		Game.set_team_type("duel" if to else "solo")
+		Game.save_settings()
+		lobby._refresh_mode()
+		if LobbyTeam.in_group():
+			Game.cloud_service().set_group_mode(Game.mode, Game.team_size)
+		b.queue_redraw()
+		for c: Node in card.get_parent().get_children():     # (the frame leaves the other card)
+			(c as CanvasItem).queue_redraw())
 	return b
 
 
@@ -504,115 +504,9 @@ func mode_help(m: String) -> ModeHelp:
 	return help
 
 
-## A mode card's team sizes (row Sizes: Size_1 SOLO, Size_2 DUO, Size_4 SQUAD); the current one
-## (Game.team_size) is lit. A tap picks the size with the card's mode and closes SELECT MODE; a team
-## is never against the target dummy, so DUO and SQUAD pick the bot again.
-func _size_chips(m: String) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.name = "Sizes"
-	row.add_theme_constant_override("separation", 6)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var group := ButtonGroup.new()
-	for n: int in Game.TEAM_SIZES:
-		var word := size_chip_text(m, n, LobbyTeam.members())
-		var b := _chip(word, "Size_%d" % n, n == Game.team_size, group)
-		if word.length() > 8:
-			b.add_theme_font_size_override("font_size", 14)
-		b.pressed.connect(func() -> void:
-			Audio.play("ui_select", -6.0)
-			pick_size(m, n))
-		row.add_child(b)
-	return row
-
-
-## A team size picked with a mode, from SELECT MODE's chips and the mode card's team-size box
-## alike: the size (a team is never against the target dummy, so DUO and SQUAD pick the bot
-## again), then the mode as a tap on its card (_pick: kept, the popup closes, the lobby's card and
-## a group follow).
-func pick_size(m: String, n: int) -> void:
-	if not (n in Game.TEAM_SIZES):
-		return
-	Game.team_size = n
-	if n > 1:
-		Game.practice = false
-	_pick(m)
-
-
-## A size chip's word: SOLO / DUO / SQUAD; in LONE WOLF with a group of exactly two, SOLO is the
-## duel between the two: "DUEL · YOU VS <NAME>" (START plays it: Lobby.start_duel). `members`:
-## Cloud.group_members() (this player marked "me").
-static func size_chip_text(m: String, n: int, members: Array) -> String:
-	if m == "lonewolf" and n == 1 and members.size() == 2:
-		for p: Dictionary in members:
-			if not bool(p.get("me", false)):
-				return "DUEL · YOU VS %s" % String(p.get("name", "PLAYER"))
-	return String(SIZE_NAMES.get(n, "SOLO"))
-
-
-## TRAINING GROUND's opponent (row Difficulty): EASY, NORMAL and HARD bots, then the target dummy
-## (Diff_<name>, SOLO only: greyed in DUO and SQUAD); the current one is lit while TRAINING GROUND
-## is the mode.
-func _opponent_chips() -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.name = "Difficulty"
-	row.add_theme_constant_override("separation", 6)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var group := ButtonGroup.new()
-	for i in Game.DIFFICULTY_NAMES.size():
-		row.add_child(_opponent_chip(String(Game.DIFFICULTY_NAMES[i]), i, group))
-	row.add_child(_opponent_chip(DUMMY, -1, group))
-	return row
-
-
-## A chip for TRAINING GROUND's opponent: a bot level (idx into Game.DIFFICULTY_NAMES) or, with
-## idx -1, the target dummy. A tap picks it with TRAINING GROUND and closes SELECT MODE.
-func _opponent_chip(text: String, idx: int, group: ButtonGroup) -> Button:
-	var b := _chip(text, "Diff_" + text, Game.practice if idx < 0 else (not Game.practice and idx == int(Game.settings.difficulty)), group)
-	if idx < 0 and Game.team_size > 1:
-		b.disabled = true                 # DUMMY IS SOLO ONLY (the card's line says so)
-	b.pressed.connect(func() -> void:
-		Audio.play("ui_select", -6.0)
-		Game.practice = idx < 0
-		if idx >= 0:
-			Game.settings.difficulty = idx
-		else:
-			Game.team_size = 1
-		_pick("training"))
-	return b
-
-
-## One chip of SELECT MODE (a size or an opponent): toggled in its group, lit when picked.
-func _chip(text: String, node_name: String, lit: bool, group: ButtonGroup) -> Button:
-	var b := Button.new()
-	b.name = node_name
-	b.toggle_mode = true
-	b.button_group = group
-	b.button_pressed = lit
-	b.focus_mode = Control.FOCUS_NONE
-	b.text = text
-	b.custom_minimum_size = Vector2(96, UI.TOUCH_MIN)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.add_theme_font_override("font", UI.font("bold"))
-	b.add_theme_font_size_override("font_size", 17)
-	var off := UI.chamfer(Color(0, 0, 0, 0.55), 8, 1, Color(1, 1, 1, 0.2), 8.0, ["tl", "br"], 0.0)
-	var hov := UI.chamfer(Color(1, 1, 1, 0.1), 8, 1, Color(1, 1, 1, 0.35), 8.0, ["tl", "br"], 0.0)
-	var on := UI.chamfer(UI.ACCENT, 8, 0, Color.TRANSPARENT, 8.0, ["tl", "br"], 0.0)
-	b.add_theme_stylebox_override("normal", off)
-	b.add_theme_stylebox_override("hover", hov)
-	b.add_theme_stylebox_override("pressed", on)
-	b.add_theme_stylebox_override("hover_pressed", on)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.add_theme_color_override("font_color", UI.TEXT)
-	b.add_theme_color_override("font_hover_color", UI.TEXT)
-	b.add_theme_color_override("font_pressed_color", UI.INK)
-	b.add_theme_color_override("font_hover_pressed_color", UI.INK)
-	b.add_theme_color_override("font_disabled_color", Color(UI.TEXT_DIM, 0.45))
-	b.add_theme_stylebox_override("disabled", UI.chamfer(Color(0, 0, 0, 0.3), 8, 1, Color(1, 1, 1, 0.08), 8.0, ["tl", "br"], 0.0))
-	return b
-
-
-## A mode picked in SELECT MODE: kept (the setting "mode", saved with the bot's level), the popup
-## closes and the lobby's mode card follows.
+## A mode picked on the mode page (a card) or with the TEAM box (a tile): kept (the setting "mode",
+## saved with the team type and the bot's level), the mode page closes and the lobby's mode card
+## follows; in a group the members' cards follow too.
 func _pick(m: String) -> void:
 	if LobbyTeam.is_member():
 		close_modal()                   # (the leader's choice stands: Lobby.on_group_changed)
@@ -626,47 +520,54 @@ func _pick(m: String) -> void:
 		Game.cloud_service().set_group_mode(Game.mode, Game.team_size)   # the members' cards follow
 
 
-# ---------------------------------------------------------------- the TEAM panel (team-size box)
+# ---------------------------------------------------------------- the TEAM box (the mode card's)
 
-## The mode card's TEAM panel (node SizeBox, open while not null; the panel SizeBoxPanel): the
-## figure on the card's right end (Lobby: SizeBoxButton) opens it just above the card, its right
-## edge on the card's. In LONE WOLF with online teams (the group's place, LobbyTeam.bar_shown) and
-## not in a room: the GROUP CODE row (LobbyTeam.code_row: the code and COPY; a member's only while
-## the leader's JOIN BY CODE is on, else THE LEADER SHARES THE GROUP CODE), the tick JOIN BY CODE
-## (GroupCodeSwitch: Cloud.set_code_join, the leader's or a solo's; a member sees the leader's
-## read-only) and the tick FILL EMPTY PLACES (TeamFillTick, the leader's or a solo's: the setting
-## team_fill, on by default; off, a DUO / SQUAD START never puts other players in the group's own
-## team, so only a whole team starts, still searching for opponents: Lobby.fill_needed). Then a picture tile per team
-## size of the card's mode (SizeTile_<1|2|4>: SOLO / DUO / SQUAD with one, two or four figures; in
-## LONE WOLF with a group of exactly two SOLO reads DUEL with YOU VS <NAME> under it, as SELECT
-## MODE's chip: size_tile_text); the current one has a yellow frame and the tick corner. A tile
-## picks that size as SELECT MODE's chip does (pick_size) and closes the panel; a group member's
-## tiles show the leader's choice and do nothing. A tap anywhere outside it, or Android back,
-## closes it. Not during a search (the lobby hides the figure then and closes an open panel:
-## size_box_allowed).
+## The mode card's TEAM box, as the reference's (node SizeBox, open while not null; the panel
+## SizeBoxPanel): the team-type icon at the card's right end (Lobby: SizeBoxButton) opens it just
+## above the card and as wide as it. In LONE WOLF with online teams (the group's place,
+## LobbyTeam.bar_shown) and not in a room, first the group's rows: the GROUP CODE row
+## (LobbyTeam.code_row: the code and COPY; a member's only while the leader's JOIN BY CODE is on,
+## else THE LEADER SHARES THE GROUP CODE), the tick JOIN BY CODE (GroupCodeSwitch: Cloud.set_code_join,
+## the leader's or a solo's; a member sees the leader's read-only) and the tick FILL EMPTY PLACES
+## (TeamFillTick, the leader's or a solo's: the setting team_fill, on by default; off, a DUO / SQUAD
+## START never puts other players in the group's own team, so only a whole team starts, still
+## searching for opponents: Lobby.fill_needed; the reference's auto-match). Then square tiles, our
+## own figure icon over a caps label (SizeTile_<1|2|4|duel>): LONE WOLF SOLO | DUO | SQUAD | DUEL;
+## TRAINING GROUND SOLO | DUO | SQUAD and under them the bot's level EASY | NORMAL | HARD
+## (LevelTile_<EASY|NORMAL|HARD>); the chosen ones framed yellow with the tick corner. A tile picks
+## at once (pick_type, pick_level: kept, the mode card and a group follow) and the box stays open
+## on the new choice; a tap anywhere outside it, or Android back, closes it. A group member's box
+## shows the leader's choice, greyed, and does nothing. Not during a search (the lobby hides the
+## icon then and closes an open box: size_box_allowed).
 var size_box: Control
+const TILE_H := 88.0
+const LEVEL_TILE_H := 58.0
 
 
-## Whether the TEAM panel may open now: not while searching (a member sees it read-only).
+## Whether the TEAM box may open now: not while searching (a member sees it read-only).
 static func size_box_allowed(_member: bool, searching: bool) -> bool:
 	return not searching
 
 
-## A tile's words in the TEAM panel: [the big word, the small line under it]. SOLO in LONE WOLF
-## with a group of two is the DUEL between the two (Lobby.start_duel plays it).
-static func size_tile_text(m: String, n: int, members: Array) -> Array:
-	var chip := size_chip_text(m, n, members)
-	if chip.begins_with("DUEL · "):
-		return ["DUEL", chip.trim_prefix("DUEL · ")]
-	match n:
-		2:
-			return ["DUO", "2 VS 2"]
-		4:
-			return ["SQUAD", "4 VS 4"]
-	return ["SOLO", "1 VS 1"]
+## The team types a mode's TEAM box offers, in its order (DUEL is LONE WOLF's only).
+static func box_types(m: String) -> Array:
+	return ["solo", "duo", "squad", "duel"] if m == "lonewolf" else ["solo", "duo", "squad"]
 
 
-## Whether the TEAM panel shows the group's rows (code, JOIN BY CODE, FILL EMPTY PLACES): where the
+## A team type's word on its tile and in notices: SOLO, DUO, SQUAD, DUEL.
+static func type_name(t: String) -> String:
+	return String(Game.TEAM_TYPE_NAMES.get(t, "SOLO"))
+
+
+## A tile's node name: SizeTile_<1|2|4> for the sizes, SizeTile_duel.
+static func tile_node(t: String) -> String:
+	for n: int in Game.SIZE_TYPES:
+		if Game.SIZE_TYPES[n] == t:
+			return "SizeTile_%d" % n
+	return "SizeTile_" + t
+
+
+## Whether the TEAM box shows the group's rows (code, JOIN BY CODE, FILL EMPTY PLACES): where the
 ## group lives (LONE WOLF with online teams, or already in a group), never in a custom room.
 static func team_rows_shown(m: String, grouped: bool, in_room: bool, teams_online := Game.TEAMS_ONLINE) -> bool:
 	return LobbyTeam.bar_shown(m, grouped, teams_online) and not in_room
@@ -690,11 +591,12 @@ func open_size_box(fade := true) -> void:
 	lobby.ui.add_child(size_box)
 	var panel := PanelContainer.new()
 	panel.name = "SizeBoxPanel"
-	panel.add_theme_stylebox_override("panel", UI.chamfer(Color(0.06, 0.055, 0.05, 0.96), 12, 1, Color(UI.ACCENT, 0.5), 12.0, ["tl"]))
+	var ps := UI.chamfer(Color(0.045, 0.04, 0.05, 0.95), 10, 1, Color(1, 1, 1, 0.12), 10.0, ["tl"])
+	panel.add_theme_stylebox_override("panel", ps)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	size_box.add_child(panel)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 4)
 	panel.add_child(v)
 	var m := Game.mode
 	if team_rows_shown(m, LobbyTeam.in_group(), cloud.in_room()):
@@ -713,21 +615,29 @@ func open_size_box(fade := true) -> void:
 				Game.save_settings())
 			fill.name = "TeamFillTick"
 			v.add_child(fill)
-	else:
-		v.add_child(UI.label("TEAM SIZE  ·  %s" % Game.mode_name(), 16, UI.TEXT_DIM, "bold"))
+		v.add_child(UI.spacer(2))
 	var row := HBoxContainer.new()
+	row.name = "TypeTiles"
 	row.add_theme_constant_override("separation", 6)
 	v.add_child(row)
-	for n: int in Game.TEAM_SIZES:
-		row.add_child(_size_tile(m, n, not member))
-	# Just above the mode card, its right edge on the card's.
+	var current := Game.team_type(m)
+	for t: String in box_types(m):
+		row.add_child(_type_tile(m, t, t == current, not member))
+	if m == "training":
+		var lv := HBoxContainer.new()
+		lv.name = "LevelTiles"
+		lv.add_theme_constant_override("separation", 6)
+		v.add_child(lv)
+		for i in Game.DIFFICULTY_NAMES.size():
+			lv.add_child(_level_tile(i, not member))
+	# Just above the mode card and as wide as it, its right edge on the card's.
 	var r := card.get_global_rect()
 	var w := r.size.x
 	panel.size = Vector2(w, 0)
 	panel.reset_size()
 	panel.custom_minimum_size.x = w
 	var h := panel.get_combined_minimum_size().y
-	panel.position = Vector2(r.end.x - w, r.position.y - 8.0 - h)
+	panel.position = Vector2(r.end.x - w, r.position.y - 6.0 - h)
 	if fade:
 		panel.modulate.a = 0.0
 		panel.create_tween().tween_property(panel, "modulate:a", 1.0, 0.12)
@@ -737,16 +647,21 @@ func close_size_box() -> void:
 	if size_box:
 		size_box.queue_free()
 		size_box = null
+		if lobby.mode_card:
+			var fig := lobby.mode_card.get_node_or_null(^"SizeBoxButton") as Control
+			if fig:
+				fig.queue_redraw()
 
 
-## The open TEAM panel follows the group (a member sees the leader's choice; the code's switch).
+## The open TEAM box follows the group (a member sees the leader's choice; the code's switch) and
+## a tile's pick (it stays open on the new choice).
 func refresh_size_box() -> void:
 	if size_box != null and is_instance_valid(size_box):
 		open_size_box(false)
 
 
-## A tick row of the TEAM panel: a yellow box with a tick when on, the words beside it; `on_tap`
-## then the panel redraws. Read-only (`may` false): greyed, a tap does nothing.
+## A tick row of the TEAM box: a yellow box with a tick when on, the words beside it; `on_tap`
+## then the box redraws. Read-only (`may` false): greyed, a tap does nothing.
 func _tick_row(text: String, on: bool, may: bool, on_tap: Callable) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
@@ -779,52 +694,102 @@ func _tick_row(text: String, on: bool, may: bool, on_tap: Callable) -> Button:
 	return b
 
 
-## One tile of the TEAM panel (SizeTile_<n>): one, two or four figures, the word and its line; the
-## current size framed yellow with the tick corner. `may` false (a group member): the leader's
-## choice, shown only.
-func _size_tile(m: String, n: int, may := true) -> Button:
-	var words := size_tile_text(m, n, LobbyTeam.members())
+## The look the TEAM box's tiles share: a dark square, the chosen one framed yellow with the tick
+## corner; `a` dims a member's read-only tiles.
+static func _draw_tile(b: Button, lit: bool, a: float) -> void:
+	var sz := b.size
+	b.draw_rect(Rect2(Vector2.ZERO, sz), Color(1, 1, 1, 0.12 * a) if b.is_pressed() else Color(0.09, 0.085, 0.1, 0.9 * a))
+	if lit:
+		b.draw_rect(Rect2(Vector2(1.5, 1.5), sz - Vector2(3, 3)), Color(UI.ACCENT, a), false, 3.0)
+		UI.draw_tick_corner(b, sz, 24.0)
+	else:
+		b.draw_rect(Rect2(Vector2(0.5, 0.5), sz - Vector2(1, 1)), Color(1, 1, 1, 0.16 * a), false, 1.0)
+
+
+## One team-type tile of the TEAM box (SizeTile_<1|2|4|duel>): its figure icon (v_team_<t>) over
+## its caps word, the chosen one framed yellow. `may` false (a group member): shown only.
+func _type_tile(m: String, t: String, lit: bool, may := true) -> Button:
 	var b := Button.new()
-	b.name = "SizeTile_%d" % n
+	b.name = tile_node(t)
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 104)
+	b.custom_minimum_size = Vector2(0, TILE_H)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.disabled = not may
+	b.set_meta("on", lit)
 	for st in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	var lit := n == Game.team_size
 	b.draw.connect(func() -> void:
+		var a := 1.0 if may else 0.5
+		_draw_tile(b, lit, a)
 		var sz := b.size
-		var a := 1.0 if may else 0.5          # a member's tiles: read-only, dimmed like the tick rows
-		b.draw_rect(Rect2(Vector2.ZERO, sz), Color(1, 1, 1, 0.1 * a) if b.is_pressed() else Color(0, 0, 0, 0.5 * a))
-		# the figures: one for SOLO, two for DUO, four (two rows deep) for SQUAD
-		var fig := HudDraw.tex("v_player")
-		var ink := Color(UI.ACCENT if lit else Color(1, 1, 1, 0.9), a * (UI.ACCENT.a if lit else 0.9))
-		var spots: Array = [[Vector2(0, 0), 1.0]]
-		if n == 2:
-			spots = [[Vector2(-11, 0), 1.0], [Vector2(11, 0), 1.0]]
-		elif n >= 4:
-			spots = [[Vector2(-17, -5), 0.8], [Vector2(17, -5), 0.8], [Vector2(-7, 2), 0.95], [Vector2(9, 2), 0.95]]
-		for sp: Array in spots:
-			HudDraw.icon(b, fig, Vector2(sz.x * 0.5, sz.y * 0.32) + (sp[0] as Vector2), Vector2(34, 34) * float(sp[1]), ink)
-		HudDraw.text(b, String(words[0]), Vector2(sz.x * 0.5, sz.y * 0.66), 19, Color(UI.ACCENT if lit else UI.TEXT, a), 1, 0, "heavy")
-		var sub := String(words[1])
-		var fs := 12
-		while fs > 9 and HudDraw.text_width(sub, fs, "bold") > sz.x - 10.0:
-			fs -= 1
-		HudDraw.text(b, sub, Vector2(sz.x * 0.5, sz.y * 0.86), fs, Color(UI.TEXT_DIM, UI.TEXT_DIM.a * a), 1, 0, "bold")
-		if lit:
-			b.draw_rect(Rect2(Vector2(1.5, 1.5), sz - Vector2(3, 3)), Color(UI.ACCENT, a), false, 3.0)
-			UI.draw_tick_corner(b, sz, 26.0)
-		else:
-			b.draw_rect(Rect2(Vector2(0.5, 0.5), sz - Vector2(1, 1)), Color(1, 1, 1, 0.18 * a), false, 1.0))
+		HudDraw.icon(b, HudDraw.tex("v_team_" + t), Vector2(sz.x * 0.5, sz.y * 0.38), Vector2(44, 44), Color(1, 1, 1, 0.95 * a))
+		HudDraw.text(b, type_name(t), Vector2(sz.x * 0.5, sz.y * 0.8), 17, Color(UI.TEXT, a), 1, 0, "heavy"))
 	for sig in ["mouse_entered", "mouse_exited", "button_down", "button_up"]:
 		b.connect(sig, b.queue_redraw)
 	b.pressed.connect(func() -> void:
 		Audio.play("ui_select", -6.0)
-		close_size_box()
-		pick_size(m, n))
+		pick_type(m, t)
+		refresh_size_box())
 	return b
+
+
+## One bot-level tile of TRAINING GROUND's TEAM box (LevelTile_<EASY|NORMAL|HARD>): the word over
+## one to three pips, the chosen level framed yellow.
+func _level_tile(idx: int, may := true) -> Button:
+	var word := String(Game.DIFFICULTY_NAMES[idx])
+	var lit := idx == clampi(int(Game.settings.difficulty), 0, Game.DIFFICULTY_NAMES.size() - 1)
+	var b := Button.new()
+	b.name = "LevelTile_" + word
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, LEVEL_TILE_H)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.disabled = not may
+	b.set_meta("on", lit)
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.draw.connect(func() -> void:
+		var a := 1.0 if may else 0.5
+		_draw_tile(b, lit, a)
+		var sz := b.size
+		HudDraw.text(b, word, Vector2(sz.x * 0.5, sz.y * 0.4), 17, Color(UI.TEXT, a), 1, 0, "heavy")
+		for i in 3:
+			var c := Vector2(sz.x * 0.5 + (i - 1) * 14.0, sz.y * 0.74)
+			var pip := PackedVector2Array([c + Vector2(0, -5), c + Vector2(5, 0), c + Vector2(0, 5), c + Vector2(-5, 0)])
+			b.draw_colored_polygon(pip, Color(UI.ACCENT, a) if i <= idx else Color(1, 1, 1, 0.22 * a)))
+	for sig in ["mouse_entered", "mouse_exited", "button_down", "button_up"]:
+		b.connect(sig, b.queue_redraw)
+	b.pressed.connect(func() -> void:
+		Audio.play("ui_select", -6.0)
+		pick_level(idx)
+		refresh_size_box())
+	return b
+
+
+## A team type picked with a mode (the TEAM box's tiles; pick_size for a size): the type (Game.
+## set_team_type: its size, DUEL's flag), then the mode as a tap on its card (_pick: kept, the
+## lobby's card and a group follow). DUEL is LONE WOLF's only.
+func pick_type(m: String, t: String) -> void:
+	if not t in box_types(m):
+		return
+	if LobbyTeam.is_member():
+		return
+	Game.set_team_type(t)
+	_pick(m)
+
+
+## A team size picked with a mode (SOLO 1, DUO 2, SQUAD 4): pick_type with its type.
+func pick_size(m: String, n: int) -> void:
+	if n in Game.TEAM_SIZES:
+		pick_type(m, String(Game.SIZE_TYPES[n]))
+
+
+## TRAINING GROUND's bot level picked on its TEAM box (the setting difficulty): kept, the mode card
+## follows.
+func pick_level(idx: int) -> void:
+	if LobbyTeam.is_member() or idx < 0 or idx >= Game.DIFFICULTY_NAMES.size():
+		return
+	Game.settings.difficulty = idx
+	_pick("training")
 
 
 # ---------------------------------------------------------------- player name

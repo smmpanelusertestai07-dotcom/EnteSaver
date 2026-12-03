@@ -63,6 +63,13 @@ static func in_group() -> bool:
 	return Game.cloud_service().in_group()
 
 
+## How many players the group has (0 in none; 1 alone in one): the count of Cloud.group's members,
+## without copying them (the lobby asks 4 times a second: Lobby.update_start_gate).
+static func players() -> int:
+	var g := group()
+	return (g.get("members", []) as Array).size() if not g.is_empty() and g.get("members") is Array else 0
+
+
 ## True when not in a group too (a solo leads itself).
 static func is_leader() -> bool:
 	return Game.cloud_service().is_group_leader()

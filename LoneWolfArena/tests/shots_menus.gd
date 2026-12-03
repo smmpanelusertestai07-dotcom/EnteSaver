@@ -4,10 +4,11 @@ extends Node
 ## Boot/loading screen, the first-start name prompt (top of the screen, RANDOM, OK), lobby (the
 ## reference's layout: the bottom bar's captions bright, FRIENDS and the gear top-right, no left
 ## menu, stats chips, name plate or version; drag to turn the character, START position report),
-## the modes (mode card, SELECT MODE with the opponent chips, the "?" picture help of each mode
-## card (every page; arrow, swipe, dot; X and back), the DUMMY chip, LONE WOLF's START opens
-## the QUICK MATCH search, CANCEL; the size chips and the mode card's team-size box), name edit (pencil tap, long name ends in "..."), the player card (opens
-## PROFILE), the wardrobe (card tap, every outfit listed), ONLINE 1 VS 1 and FRIENDS, every
+## the modes (mode card, the mode page with its picture cards, the "?" picture help of each mode
+## card (every page; arrow, swipe, dot; X and back), LONE WOLF's START opens the QUICK MATCH search,
+## CANCEL; the mode card's TEAM box with the bot's level and the team types), name edit (pencil tap,
+## long name ends in "..."), the player card (opens PROFILE), the wardrobe (card tap, every outfit
+## listed), the players online (ADD) and FRIENDS, every
 ## settings tab (tab and sub-tab taps, HIGH graphics, EXTREME's question, the HUD page's CUSTOM, a
 ## CONTROLS row's picture, the HIGH / DEFAULT sensitivity presets, RESET's question, ACCOUNT with the Privacy Notice and DELETE MY DATA's question), HOW TO
 ## PLAY from the settings (MODES on top), the quit dialog, the match card of an online match, START ->
@@ -100,11 +101,12 @@ func run(at: Node) -> int:
 		and _find_label(lobby, "OFFLINE") == null, "no coin strip, OFFLINE chip or featured card in the lobby")
 	var bar := lobby.find_child("BottomBar", true, false) as Control
 	var ward := lobby.find_child("BundlesButton", true, false) as Button
-	var online_btn := lobby.find_child("OnlineButton", true, false) as Button
 	var prof_btn := lobby.find_child("ProfileButton", true, false) as Button
-	_check(bar != null and ward != null and online_btn != null and prof_btn != null and ward.text == "WARDROBE" and online_btn.text == "ONLINE 1 VS 1"
-		and prof_btn.text == "PROFILE" and bar.is_ancestor_of(ward) and bar.is_ancestor_of(online_btn) and bar.is_ancestor_of(prof_btn),
-		"the bottom bar: WARDROBE, PROFILE and ONLINE 1 VS 1")
+	# (1.12, on purpose: no ONLINE 1 VS 1 there; LONE WOLF's team types are on the mode card and the
+	# players online are FRIENDS' PLAYERS tab)
+	_check(bar != null and ward != null and prof_btn != null and ward.text == "WARDROBE" and prof_btn.text == "PROFILE"
+		and bar.is_ancestor_of(ward) and bar.is_ancestor_of(prof_btn) and lobby.find_child("OnlineButton", true, false) == null
+		and bar.find_children("*", "Button", true, false).size() == 2, "the bottom bar: WARDROBE and PROFILE, no ONLINE 1 VS 1")
 	var strip := lobby.find_child("ChatStrip", true, false) as Control
 	var add_btn := lobby.find_child("AddFriendButton", true, false) as Control
 	_check(strip != null and bar != null and strip.get_global_rect().end.y <= bar.get_global_rect().position.y
@@ -125,7 +127,7 @@ func run(at: Node) -> int:
 		"no left menu, stats chips, outfit or version text, no name plate: the name only in the player card")
 	var lum := await _caption_lum(ward)
 	_check(lum >= 230.0, "the bar's captions are drawn bright (WARDROBE max lum %.0f)" % lum)
-	for c: Control in [ward, prof_btn, online_btn, pals, gear, strip, add_btn]:
+	for c: Control in [ward, prof_btn, pals, gear, strip, add_btn]:
 		_check(c.size.y >= UI.TOUCH_MIN and c.size.x >= UI.TOUCH_MIN, "%s is a full touch target" % c.name)
 	# Drag on the character turns it.
 	var model := lobby.get("model") as Node3D
@@ -164,19 +166,21 @@ func run(at: Node) -> int:
 	_back()
 	await _settle(0.3)
 	_check(lobby.find_child("Profile", true, false) == null and lobby.get("_modal") == null, "back closes PROFILE")
-	# ONLINE 1 VS 1 (the bottom bar) opens the ONLINE window on its ONLINE tab, FRIENDS on FRIENDS.
-	await _tap(online_btn)
+	# The players online (the ONLINE 1 VS 1 button's list until 1.11): ADD opens FRIENDS on PLAYERS,
+	# FRIENDS on FRIENDS with the PLAYERS tab beside it.
+	await _tap(add_btn)
 	await _settle(0.6)
 	var win := lobby.get("_modal") as Control
 	_check(win != null and win.find_child("Tab_online", true, false) != null and String(lobby.friends.get("_net_kind")) == "online",
-		"ONLINE 1 VS 1 opens the ONLINE window")
+		"ADD opens FRIENDS on PLAYERS (the players online)")
 	await at.shot("m04_online")
 	_back()
 	await _settle(0.4)
 	await _tap(pals)
 	await _settle(0.6)
 	win = lobby.get("_modal") as Control
-	_check(win != null and String(lobby.friends.get("_net_kind")) == "friends", "FRIENDS opens the ONLINE window on FRIENDS")
+	_check(win != null and String(lobby.friends.get("_net_kind")) == "friends" and win.find_child("Tab_online", true, false) != null,
+		"FRIENDS opens the ONLINE window on FRIENDS, its PLAYERS tab beside it")
 	await at.shot("m04b_friends")
 	_back()
 	await _settle(0.4)
@@ -287,9 +291,11 @@ func run(at: Node) -> int:
 		var standard := _find_text(sp, "DEFAULT")
 		if standard:
 			await _tap(standard)
+		# (1.10.2 moved the defaults to the reference's 0-200 scale: the preset's own values, as HIGH's)
 		var dp: Dictionary = SettingsPanel.SENS_PRESETS.DEFAULT
 		_check(int(Game.settings.sens_general) == int(dp.sens_general) and int(Game.settings.sens_sniper) == int(dp.sens_sniper)
-			and int(Game.settings.sens_2x) == int(dp.sens_2x), "DEFAULT preset sets its values")
+			and int(Game.settings.sens_2x) == int(dp.sens_2x),
+			"DEFAULT preset sets its values (%d / %d)" % [int(dp.sens_general), int(dp.sens_sniper)])
 		# RESET asks first; CANCEL keeps everything.
 		await _tap(sp.find_child("Reset", true, false) as Control)
 		await _settle(0.4)
@@ -486,61 +492,41 @@ func run(at: Node) -> int:
 	return _fails
 
 
-## The two modes in the lobby: the mode card shows TRAINING GROUND (the default) against the NORMAL
-## bot; SELECT MODE offers both, with TRAINING GROUND's opponent chips (the bot's level or the
-## DUMMY) on its card; LONE WOLF's START opens the QUICK MATCH search (CANCEL stops it); back to
-## TRAINING GROUND at the end.
+## The two modes in the lobby: the mode card shows TRAINING GROUND (the default) over "Cargo Cage ·
+## Bot: Normal" and the team type's figure at its right end; the mode page offers both as picture
+## cards (LONE WOLF first, no chips: the team type and the bot's level are on the mode card's TEAM
+## box) and the bottom row with TRAINING (the target dummy, at once); the TEAM box picks the bot's
+## level and DUO; LONE WOLF's START opens the QUICK MATCH search (CANCEL stops it); back to TRAINING
+## GROUND SOLO at the end.
 func _tour_modes(lobby: Node) -> void:
 	var card := lobby.find_child("ModeCard", true, false) as Control
 	_check(lobby.find_child("PracticeButton", true, false) == null and lobby.find_child("Difficulty", true, false) == null,
-		"the lobby has no opponent chips of its own: they are in SELECT MODE")
-	_check(card != null and _label_text(card, "ModeName") == "TRAINING GROUND" and _find_label(card, "CARGO CAGE") != null,
-		"the mode card shows TRAINING GROUND on CARGO CAGE")
-	_check(_label_text(card, "ModeFormat") == "BOT: NORMAL  ·  FIRST TO %d" % Game.rounds_to_win(),
-		"the mode card names the bot and the real round count (%s)" % _label_text(card, "ModeFormat"))
-	# SELECT MODE from the mode card: both modes, the opponent chips on TRAINING GROUND's card.
+		"the lobby has no opponent chips of its own")
+	_check(card != null and _label_text(card, "ModeName") == "TRAINING GROUND" and _label_text(card, "ModeFormat") == "Cargo Cage  ·  Bot: Normal",
+		"the mode card: TRAINING GROUND over the arena and the bot's level (%s)" % _label_text(card, "ModeFormat"))
+	# The mode page from the mode card: both modes as picture cards, no chips; the four ways.
 	await _tap(card)
 	await _settle(0.6)
 	var popup := lobby.get("_modal") as Control
-	var tg := popup.find_child("Mode_training", true, false) if popup else null
-	var chips := tg.find_child("Difficulty", true, false) if tg else null
-	_check(popup != null and tg != null and popup.find_child("Mode_lonewolf", true, false) != null,
-		"the mode card opens SELECT MODE with both modes")
-	_check(chips != null and chips.get_child_count() == Game.DIFFICULTY_NAMES.size() + 1 and chips.find_child("Diff_DUMMY", false, false) != null
-		and (chips.find_child("Diff_NORMAL", false, false) as Button).button_pressed, "TRAINING GROUND's card offers EASY, NORMAL, HARD and the DUMMY")
+	var tg := popup.find_child("Mode_training", true, false) as Control if popup else null
+	var lw := popup.find_child("Mode_lonewolf", true, false) as Control if popup else null
+	_check(popup != null and tg != null and lw != null and lw.global_position.x < tg.global_position.x,
+		"the mode card opens the mode page: LONE WOLF's card, then TRAINING GROUND's")
+	_check(popup != null and popup.find_child("Difficulty", true, false) == null and popup.find_child("Sizes", true, false) == null
+		and popup.find_child("ModeStats", true, false) == null, "no size or level chips, no numbers on the mode cards")
+	var ways := popup.find_child("ModeWays", true, false) as Control if popup else null
+	_check(ways != null and ways.get_child_count() == 4 and ways.find_child("ModeWay_training", false, false) != null,
+		"the mode page's bottom row: CUSTOM ROOM, PLAY WITHOUT INTERNET, TRAINING, HOW TO PLAY")
 	await _at.shot("m02b_select_mode")
 	await _tour_mode_help(lobby)
-	popup = lobby.get("_modal") as Control
-	chips = popup.find_child("Difficulty", true, false) if popup else null
-	# The DUMMY chip: the target dummy instead of a bot (the card says so); it closes SELECT MODE.
-	await _tap(chips.find_child("Diff_DUMMY", false, false) as Control if chips else null)
-	await _settle(0.4)
-	_check(Game.practice and Game.mode == "training" and lobby.get("_modal") == null and _label_text(card, "ModeFormat") == "TARGET DUMMY",
-		"DUMMY picks the target dummy and closes SELECT MODE")
-	await _at.shot("m02e_lobby_dummy")
-	await _tap(card)
-	await _settle(0.5)
-	popup = lobby.get("_modal") as Control
-	await _tap(popup.find_child("Diff_HARD", true, false) as Control if popup else null)
-	await _settle(0.4)
-	_check(not Game.practice and int(Game.settings.difficulty) == 2 and _label_text(card, "ModeFormat").begins_with("BOT: HARD"),
-		"HARD picks the bot again, at its level")
-	await _tap(card)
-	await _settle(0.5)
-	popup = lobby.get("_modal") as Control
-	await _tap(popup.find_child("Diff_NORMAL", true, false) as Control if popup else null)
-	await _settle(0.4)
-	_check(int(Game.settings.difficulty) == 1 and not Game.practice, "NORMAL again")
 	# LONE WOLF.
-	await _tap(card)
-	await _settle(0.5)
 	popup = lobby.get("_modal") as Control
 	if popup:
 		await _tap_art(popup.find_child("Mode_lonewolf", true, false) as Control)
 		await _settle(0.5)
-	_check(Game.mode == "lonewolf" and lobby.get("_modal") == null and Game.settings.mode == "lonewolf", "picking LONE WOLF keeps it and closes the popup")
-	_check(_label_text(card, "ModeName") == "LONE WOLF" and _label_text(card, "ModeFormat") == "1 VS 1 ONLINE",
-		"the LONE WOLF card says 1 VS 1 ONLINE")
+	_check(Game.mode == "lonewolf" and lobby.get("_modal") == null and Game.settings.mode == "lonewolf", "picking LONE WOLF keeps it and closes the page")
+	_check(_label_text(card, "ModeName") == "LONE WOLF" and _label_text(card, "ModeFormat") == "Cargo Cage" and Game.team_type() == "solo",
+		"the mode card: LONE WOLF over the arena, SOLO")
 	await _at.shot("m02c_lobby_lone_wolf")
 	# LONE WOLF's START searches for a random opponent (QUICK MATCH: the search tab at the top with
 	# the time and its X; no popup, no match loads by itself); the X stops the search.
@@ -559,7 +545,7 @@ func _tour_modes(lobby: Node) -> void:
 		await _settle(0.4)
 	_check(tab != null and not tab.is_visible_in_tree() and quick != null and not quick.searching and not Game.cloud_service().seeking,
 		"the search tab's X stops the search")
-	# And back to TRAINING GROUND (a tap on its card, away from the chips).
+	# And back to TRAINING GROUND.
 	await _tap(card)
 	await _settle(0.5)
 	popup = lobby.get("_modal") as Control
@@ -567,43 +553,39 @@ func _tour_modes(lobby: Node) -> void:
 		await _tap_art(popup.find_child("Mode_training", true, false) as Control)
 		await _settle(0.5)
 	_check(Game.mode == "training" and _label_text(card, "ModeName") == "TRAINING GROUND"
-		and _label_text(card, "ModeFormat").begins_with("BOT: NORMAL"), "TRAINING GROUND is picked again")
-	# DUO / SQUAD: the size chips on the mode cards; DUO shows the TEAM bar (+ INVITE), SOLO hides it.
-	await _tap(card)
-	await _settle(0.5)
-	popup = lobby.get("_modal") as Control
-	var duo := popup.find_child("Mode_training", true, false).find_child("Size_2", true, false) as Control if popup else null
-	await _tap(duo)
-	await _settle(0.5)
+		and _label_text(card, "ModeFormat") == "Cargo Cage  ·  Bot: Normal", "TRAINING GROUND is picked again")
+	# The TEAM box from the team-type icon at the card's right end: HARD, then DUO (the box stays
+	# open on each pick), then a tap outside closes it.
+	await _tap(card.find_child("SizeBoxButton", true, false) as Control)
+	await _settle(0.4)
+	var dialogs: LobbyDialogs = lobby.get("dialogs")
+	var box := dialogs.size_box
+	_check(box != null and box.find_child("SizeTile_2", true, false) != null and box.find_child("LevelTile_HARD", true, false) != null
+		and lobby.get("_modal") == null, "the mode card's icon opens the TEAM box (not the mode page)")
+	await _tap(box.find_child("LevelTile_HARD", true, false) as Control if box else null)
+	await _settle(0.4)
+	_check(int(Game.settings.difficulty) == 2 and dialogs.size_box != null and _label_text(card, "ModeFormat") == "Cargo Cage  ·  Bot: Hard",
+		"HARD on the TEAM box picks the bot's level")
+	box = dialogs.size_box
+	await _tap(box.find_child("SizeTile_2", true, false) as Control if box else null)
+	await _settle(0.4)
+	await _at.shot("m02g_size_box")
 	# (The TEAM bar became LONE WOLF's GROUP bar in 1.5: TRAINING GROUND's DUO plays with bots and
 	# shows no group bar; tests/group_lobby_check.gd checks the bar.)
 	var group_bar := lobby.find_child("TeamBar", true, false) as Control
-	_check(Game.team_size == 2 and _label_text(card, "ModeFormat") == "DUO  ·  BOT: NORMAL" and group_bar != null
-		and not group_bar.is_visible_in_tree(), "TRAINING DUO: the mode card says so, no TEAM bar (bot teammates)")
-	await _at.shot("m02f_lobby_duo")
-	# The team-size box from the figure at the card's right end: DUO lit; SOLO there picks SOLO.
-	await _tap(card.find_child("SizeBoxButton", true, false) as Control)
-	await _settle(0.4)
-	var box := lobby.get("dialogs").size_box as Control
-	_check(box != null and box.find_child("SizeTile_2", true, false) != null and lobby.get("_modal") == null,
-		"the mode card's figure opens the team-size box (not SELECT MODE)")
-	await _at.shot("m02g_size_box")
+	_check(Game.team_size == 2 and Game.team_type() == "duo" and group_bar != null and not group_bar.is_visible_in_tree(),
+		"TRAINING DUO: no TEAM bar (bot teammates)")
+	box = dialogs.size_box
+	await _tap(box.find_child("LevelTile_NORMAL", true, false) as Control if box else null)
+	await _settle(0.3)
+	box = dialogs.size_box
 	await _tap(box.find_child("SizeTile_1", true, false) as Control if box else null)
+	await _settle(0.3)
+	await _tap_at(Vector2(get_viewport().get_visible_rect().size.x * 0.5, 60.0))
 	await _settle(0.4)
-	_check(Game.team_size == 1 and lobby.get("dialogs").size_box == null and _label_text(card, "ModeFormat").begins_with("BOT: NORMAL"),
-		"SOLO in the box picks SOLO and closes it")
-	await _tap(card)
-	await _settle(0.5)
-	popup = lobby.get("_modal") as Control
-	await _tap(popup.find_child("Mode_training", true, false).find_child("Size_2", true, false) as Control if popup else null)
-	await _settle(0.5)
-	await _tap(card)
-	await _settle(0.5)
-	popup = lobby.get("_modal") as Control
-	await _tap(popup.find_child("Mode_training", true, false).find_child("Size_1", true, false) as Control if popup else null)
-	await _settle(0.5)
-	_check(Game.team_size == 1 and group_bar != null and not group_bar.is_visible_in_tree() and _label_text(card, "ModeFormat").begins_with("BOT: NORMAL"),
-		"SOLO again")
+	_check(Game.team_size == 1 and dialogs.size_box == null and int(Game.settings.difficulty) == 1
+		and _label_text(card, "ModeFormat") == "Cargo Cage  ·  Bot: Normal", "SOLO and NORMAL again, a tap outside closes the box")
+	await _at.shot("m02f_lobby_training")
 
 
 ## The "?" on each SELECT MODE card: its picture help (ModeHelp) with a page per shot, turned by
@@ -660,7 +642,7 @@ func _tour_mode_help(lobby: Node) -> void:
 			and Game.mode == mode_was, "%s closes the help, back to SELECT MODE" % ("X" if m == "lonewolf" else "Android back"))
 
 
-## A real tap on a SELECT MODE card's art (its upper part: the mode, never a chip).
+## A real tap on a SELECT MODE card's art (its upper middle: the mode, never the DUEL tick or the "?").
 func _tap_art(c: Control) -> void:
 	if c == null:
 		_check(false, "tap target exists")

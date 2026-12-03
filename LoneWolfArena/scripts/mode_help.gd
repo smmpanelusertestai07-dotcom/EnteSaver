@@ -3,8 +3,9 @@ extends VBoxContainer
 ## The short picture help of a mode (the "?" on its SELECT MODE card opens it in a popup:
 ## LobbyDialogs.mode_help): a few pages, each a picture we draw ourselves from the game's own
 ## shapes and icons (the two fighters and the score to 5, the shared gun pick with the ROUNDS
-## strip and the rest, the two-stage clock and the closing zone, the kit with SWITCH, a group and
-## its GROUP CODE, the bot levels and the dummy) over a title and one or two lines of text. The
+## strip and the rest, the two-stage clock and the closing zone, the kit with SWITCH, LONE WOLF's
+## team types as the TEAM box's tiles, the bot levels and the dummy) over a title and one or two
+## lines of text. The
 ## page dots under it show where the reader is; the arrows either side (HelpPrev, HelpNext), a
 ## swipe across the picture, or a tap on a dot turns the page; the popup's X and Android back
 ## close it. HOW TO PLAY in SETTINGS stays the full text (scripts/how_to_play.gd).
@@ -17,10 +18,10 @@ const PAGES := {
 		["duel", "ONE ON ONE", "You against another player on CARGO CAGE. Knock them out and the round is yours; whoever takes 5 rounds first wins the match."],
 		["pick", "ONE GUN FOR BOTH", "Every 2 rounds one of you picks the gun you both fight with, taking turns: the ROUNDS strip shows whose pick it is. A gun picked rests for the next 4 rounds."],
 		["clock", "TWO STAGES, ONE ZONE", "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the safe zone closes in. Outside it you lose HP, faster the longer you stay; at time-out the higher HP wins."],
-		["group", "PLAY WITH FRIENDS", "Pick DUO or SQUAD to play with your group against real players. INVITE friends who are online, or share your GROUP CODE so they join at once."],
+		["types", "SOLO, DUEL, DUO, SQUAD", "SOLO: a random player. DUEL: 1 VS 1 with the friend in your group. DUO and SQUAD: your group against real players. Pick one on the mode card's team icon."],
 	],
 	"training": [
-		["bot", "PRACTISE YOUR WAY", "Fight a bot at EASY, NORMAL or HARD, round by round as online, or pick DUMMY to train your aim: no zone, no clock, nothing counted. DUO and SQUAD put bot teammates beside you."],
+		["bot", "PRACTISE YOUR WAY", "Fight a bot at EASY, NORMAL or HARD, round by round as online; DUO and SQUAD put bot teammates beside you. TRAINING on the mode page: the dummy, nothing counted."],
 		["pick", "ONE GUN FOR BOTH", "Every 2 rounds one side picks the gun both fight with, taking turns: the ROUNDS strip shows whose pick it is. A gun picked rests for the next 4 rounds."],
 		["clock", "TWO STAGES, ONE ZONE", "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the safe zone closes in. Outside it you lose HP, faster the longer you stay; at time-out the higher HP wins."],
 		["kit", "YOUR KIT", "Every round: the gun picked, the WREN 9 sidearm and your fists. SWITCH beside RELOAD goes gun, sidearm, fists; a tap on a slot of the weapon panel draws that one."],
@@ -201,8 +202,8 @@ static func _draw_picture(ci: Control, kind: String) -> void:
 			_pic_pick(ci, s)
 		"clock":
 			_pic_clock(ci, s)
-		"group":
-			_pic_group(ci, s)
+		"types":
+			_pic_types(ci, s)
 		"bot":
 			_pic_bot(ci, s)
 		"kit":
@@ -322,29 +323,22 @@ static func _pic_clock(ci: CanvasItem, s: Vector2) -> void:
 	HudDraw.text(ci, "OUTSIDE: HP DRAINS", hall.position + Vector2(10, hall.size.y - 18), 14, Color(0.6, 0.78, 1.0), 0, 2, "bold")
 
 
-static func _pic_group(ci: CanvasItem, s: Vector2) -> void:
-	var g := s.y * 0.72
-	for i in 4:
-		var foot := Vector2(s.x * (0.14 + i * 0.12), g)
-		_fighter(ci, foot, s.y * (0.5 if i == 0 else 0.42), HudDraw.BLUE if i == 0 else HudDraw.BLUE.lightened(0.18))
-		if i == 0:
-			HudDraw.icon(ci, HudDraw.tex("v_star"), foot + Vector2(0, -s.y * 0.58), Vector2(22, 22), UI.ACCENT)
-	HudDraw.text(ci, "LEADER", Vector2(s.x * 0.14, g + 18), 14, UI.ACCENT, 1, 2, "heavy")
-	HudDraw.text(ci, "DUO 2 VS 2   ·   SQUAD 4 VS 4", Vector2(s.x * 0.32, s.y * 0.9), 16, Color.WHITE, 1, 2, "bold")
-	# The GROUP CODE plate with its copy glyph, and an invite arrow.
-	var r := Rect2(Vector2(s.x * 0.62, s.y * 0.2), Vector2(s.x * 0.32, s.y * 0.3))
-	ci.draw_rect(r, Color(0, 0, 0, 0.55))
-	ci.draw_rect(r, Color(UI.ACCENT, 0.7), false, 2.0)
-	HudDraw.text(ci, "GROUP CODE", r.position + Vector2(r.size.x * 0.5, 22), 15, UI.TEXT_DIM, 1, 0, "bold")
-	HudDraw.text(ci, "48213 07956", r.position + Vector2(r.size.x * 0.44, r.size.y * 0.62), 26, UI.ACCENT, 1, 0, "number")
-	var cp := r.position + Vector2(r.size.x * 0.9, r.size.y * 0.62)
-	ci.draw_rect(Rect2(cp + Vector2(-8, -10), Vector2(13, 15)), Color.WHITE, false, 2.0)
-	ci.draw_rect(Rect2(cp + Vector2(-4, -6), Vector2(13, 15)), Color.WHITE, false, 2.0)
-	var inv := Rect2(Vector2(s.x * 0.62, s.y * 0.58), Vector2(s.x * 0.32, s.y * 0.18))
-	ci.draw_rect(inv, Color(1, 1, 1, 0.08))
-	HudDraw.text(ci, "+ INVITE", inv.get_center(), 20, Color.WHITE, 1, 0, "heavy")
-	ci.draw_line(Vector2(s.x * 0.6, s.y * 0.48), Vector2(s.x * 0.53, s.y * 0.48), Color(UI.ACCENT, 0.8), 3.0)
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(s.x * 0.52, s.y * 0.48), Vector2(s.x * 0.535, s.y * 0.46), Vector2(s.x * 0.535, s.y * 0.5)]), UI.ACCENT)
+## LONE WOLF's team types as the mode card's TEAM box shows them: a square tile each, our figure
+## icon over the word and what it plays; DUEL framed yellow (the friend in the group).
+static func _pic_types(ci: CanvasItem, s: Vector2) -> void:
+	var types := [["solo", "SOLO", "1 VS 1  ·  RANDOM"], ["duel", "DUEL", "1 VS 1  ·  FRIEND"], ["duo", "DUO", "2 VS 2"], ["squad", "SQUAD", "4 VS 4"]]
+	var side := minf(s.y * 0.62, s.x * 0.19)
+	var gap := side * 0.12
+	var x0 := (s.x - side * 4.0 - gap * 3.0) * 0.5
+	var y0 := s.y * 0.12
+	for i in types.size():
+		var r := Rect2(Vector2(x0 + i * (side + gap), y0), Vector2(side, side))
+		var lit := i == 1
+		ci.draw_rect(r, Color(0.09, 0.085, 0.1, 0.92))
+		ci.draw_rect(r.grow(-1.5) if lit else r, UI.ACCENT if lit else Color(1, 1, 1, 0.18), false, 3.0 if lit else 1.0)
+		HudDraw.icon(ci, HudDraw.tex("v_team_" + String(types[i][0])), r.position + Vector2(side * 0.5, side * 0.4), Vector2(side, side) * 0.52, Color.WHITE)
+		HudDraw.text(ci, String(types[i][1]), r.position + Vector2(side * 0.5, side * 0.82), 20, UI.TEXT, 1, 0, "heavy")
+		HudDraw.text(ci, String(types[i][2]), r.get_center() + Vector2(0, side * 0.5 + 18), 14, UI.ACCENT if lit else UI.TEXT_DIM, 1, 2, "bold")
 
 
 static func _pic_bot(ci: CanvasItem, s: Vector2) -> void:

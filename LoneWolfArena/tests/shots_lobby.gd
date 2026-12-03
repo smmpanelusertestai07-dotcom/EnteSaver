@@ -3,10 +3,13 @@ extends Node
 ## local port nobody listens on and held still, so no public relay is reached):
 ##   tools/qa/capture.sh <out_dir> 1280x720 script:res://tests/shots_lobby.gd
 ## The lobby, the FRIENDS page on each tab (friends, requests, players, custom room, no internet,
-## and the empty friends list), the chat panel, a confirmation popup, SELECT MODE, the team-size
-## box (the TEAM panel) and LONE WOLF: a solo's TEAM panel, a group of 4 with the TEAM bar, the hero
-## left and the members to its right, the TEAM panel from the left (also with a left camera
-## cutout) and a member's read-only TEAM panel. Returns the failed checks.
+## and the empty friends list), the chat panel, a confirmation popup, SELECT MODE (the mode page),
+## the mode card's TEAM box in TRAINING GROUND, the lobby in LONE WOLF with each team type (SOLO,
+## DUO, SQUAD, DUEL with START dimmed: INVITE A FRIEND TO DUEL, also with a left camera cutout),
+## then a solo's TEAM box, a group of 4 with the TEAM bar, the hero left and the members to its
+## right, the TEAM panel from the left (also with a left camera cutout), a member's read-only TEAM
+## box, and a group of two with DUEL (START plays it) and with SOLO (dimmed). Returns the failed
+## checks.
 
 const PEOPLE := [["tour-l-fox", "NIGHTFOX21", "shadow", 23, true, false], ["tour-l-kite", "KITE", "default", 9, true, true],
 	["tour-l-ember", "EMBER_7", "default", 41, false, false]]
@@ -478,7 +481,7 @@ func run(at: Node) -> int:
 		await at.wait(0.3)
 	_check(has_x and lobby.dialogs.modal == null, "a tap on the mode page's X closes it")
 	# With a left camera cutout the page keeps its cards and buttons clear of it.
-	UI.margins_for_test = Vector2(90, 40)
+	await _cutout(lobby, Vector2(90, 40))
 	lobby.dialogs.close_modal()
 	lobby.dialogs.select_mode()
 	await at.wait(0.6)
@@ -486,7 +489,7 @@ func run(at: Node) -> int:
 	_check(cards != null and cards.global_position.x >= 90.0, "the mode page keeps clear of a left cutout")
 	_check_mode_page(lobby)
 	await at.shot("l10b_select_mode_cutout")
-	UI.margins_for_test = Vector2(-1, -1)
+	await _cutout(lobby, Vector2(-1, -1))
 	# HOW TO PLAY on its bottom row: a page whose X comes back to the mode page.
 	var how := lobby.dialogs.modal.find_child("ModeWay_help", true, false) as Button if lobby.dialogs.modal else null
 	if how:
@@ -498,19 +501,50 @@ func run(at: Node) -> int:
 	await at.wait(0.3)
 	_check(lobby.dialogs.modal != null and lobby.dialogs.modal.find_child("Mode_lonewolf", true, false) != null, "HOW TO PLAY's X goes back to the mode page")
 	lobby.dialogs.close_modal()
+	# The mode card's TEAM box in TRAINING GROUND: SOLO / DUO / SQUAD and the bot's level, no DUEL.
+	Game.mode = "training"
+	Game.set_team_type("solo")
+	lobby._refresh_mode()
 	lobby.dialogs.open_size_box()
-	await at.wait(0.4)
-	await at.wait(0.1)
+	await at.wait(0.5)
 	var add_b := lobby.find_child("AddFriendButton", true, false) as Control
 	_check(add_b != null and not add_b.visible, "the team-size box hides ADD under it")
+	var box0 := lobby.dialogs.size_box
+	_check(box0 != null and box0.find_child("SizeTile_4", true, false) != null and box0.find_child("LevelTile_HARD", true, false) != null
+		and box0.find_child("SizeTile_duel", true, false) == null, "TRAINING GROUND's TEAM box: SOLO / DUO / SQUAD and the bot's level")
+	_check_box_place(lobby)
 	await at.shot("l11_size_box")
 	lobby.dialogs.close_size_box()
-	# LONE WOLF: the GROUP bar.
+	_check(_text(lobby, "ModeName") == "TRAINING GROUND" and _text(lobby, "ModeFormat") == "Cargo Cage  ·  Bot: Normal",
+		"the mode card: TRAINING GROUND over the arena and the bot's level (%s)" % _text(lobby, "ModeFormat"))
+	# LONE WOLF with each team type: the icon at the card's right end follows; DUEL without a friend
+	# dims START with its reason (also with a left camera cutout).
 	Game.mode = "lonewolf"
 	Game.settings.mode = "lonewolf"
+	var shots := {"solo": "l12_lobby_lone_wolf", "duo": "l12b_lobby_duo", "squad": "l12c_lobby_squad", "duel": "l12d_lobby_duel_no_friend"}
+	for t: String in shots:
+		Game.set_team_type(t)
+		lobby._refresh_mode()
+		await at.wait(0.6)
+		var why := lobby.start_btn.get_node_or_null(^"StartReason") as Label
+		var dimmed := why != null and why.visible and why.text == "INVITE A FRIEND TO DUEL"
+		_check(_text(lobby, "ModeName") == "LONE WOLF" and _text(lobby, "ModeFormat") == "Cargo Cage" and dimmed == (t == "duel")
+			and lobby.start_btn.is_visible_in_tree(), "LONE WOLF %s on the mode card, START %s" % [t, "dimmed: INVITE A FRIEND TO DUEL" if t == "duel" else "bright"])
+		await at.shot(String(shots[t]))
+	await _cutout(lobby, Vector2(90, 40))
+	await at.wait(0.4)
+	var vw := lobby.get_viewport().get_visible_rect().size.x
+	var strip := lobby.find_child("ChatStrip", true, false) as Control
+	var why3 := lobby.start_btn.get_node_or_null(^"StartReason") as Label
+	_check(strip != null and strip.get_global_rect().position.x >= 90.0 and lobby.mode_card.get_global_rect().end.x <= vw - 40.0 + 0.5
+		and lobby.start_btn.get_global_rect().end.x <= vw - 40.0 + 0.5 and why3 != null and why3.visible,
+		"DUEL's lobby keeps clear of a camera cutout on both sides (chat strip at %.0f, mode card ends at %.0f of %.0f)" % [
+		strip.get_global_rect().position.x if strip else -1.0, lobby.mode_card.get_global_rect().end.x, vw])
+	await at.shot("l12e_lobby_duel_cutout")
+	await _cutout(lobby, Vector2(-1, -1))
+	Game.set_team_type("solo")
 	lobby._refresh_mode()
-	await at.wait(0.6)
-	await at.shot("l12_lobby_lone_wolf")
+	await at.wait(0.4)
 	await _team_screens(at, lobby, cloud)
 	Game.profile = saved_profile
 	Game.settings = saved_settings
@@ -526,7 +560,7 @@ func _team_screens(at: Node, lobby: Lobby, cloud: Cloud) -> void:
 	cloud.my_id = me_id
 	if cloud.my_code == "":
 		cloud.my_code = "4213579086"
-	Game.team_size = 4
+	Game.set_team_type("squad")
 	lobby._refresh_mode()
 	lobby.dialogs.open_size_box()
 	await at.wait(0.5)
@@ -579,7 +613,7 @@ func _team_screens(at: Node, lobby: Lobby, cloud: Cloud) -> void:
 		% [str(exit.get_global_rect()) if exit else "no DISBAND", str(vs)])
 	await at.shot("l14b_team_panel")
 	lobby.dialogs.close_modal()
-	UI.margins_for_test = Vector2(90, 0)
+	await _cutout(lobby, Vector2(90, 0))
 	lobby.team.open_panel()
 	await at.wait(1.0)
 	panel = lobby.dialogs.modal.find_child("TeamPanel", true, false) as Control if lobby.dialogs.modal else null
@@ -588,8 +622,9 @@ func _team_screens(at: Node, lobby: Lobby, cloud: Cloud) -> void:
 	await at.shot("l14c_team_panel_cutout")
 	lobby.dialogs.close_modal()
 	await at.wait(0.3)
+	_check(lobby._main_ui.offset_left == 90.0, "the group's lobby keeps clear of a left cutout")
 	await at.shot("l14d_group_lobby_cutout")
-	UI.margins_for_test = Vector2(-1, -1)
+	await _cutout(lobby, Vector2(-1, -1))
 	# a member's view: the mode card's TEAM panel shows the leader's choice
 	mem.push_front(mem.pop_at(1))
 	NetGroup.arrange(mem, 2, false)
@@ -601,6 +636,30 @@ func _team_screens(at: Node, lobby: Lobby, cloud: Cloud) -> void:
 	await at.wait(0.5)
 	await at.shot("l15_member_team_panel")
 	lobby.dialogs.close_size_box()
+	# A group of two with DUEL picked (this phone leads): START plays the duel, bright; SOLO there is
+	# dimmed (QUICK MATCH is one player's search).
+	var two := [{"id": me_id, "name": String(Game.profile.name), "bundle": "default"}, {"id": ids[0], "name": "NIGHTFOX21", "bundle": "shadow"}]
+	NetGroup.arrange(two, 1, false)
+	cloud.group = {"gid": "c3".repeat(16), "leader": me_id, "status": "idle", "mode": "lonewolf", "size": 1, "members": two}
+	Game.mode = "lonewolf"
+	Game.set_team_type("duel")
+	cloud.group_changed.emit()
+	await at.wait(1.0)
+	var why2 := lobby.start_btn.get_node_or_null(^"StartReason") as Label
+	_check(LobbyTeam.members().size() == 2 and lobby.start_btn.is_visible_in_tree() and why2 != null and not why2.visible
+		and Lobby.start_route("lonewolf", Game.team_size, true, 2, Game.duel) == "duel", "a group of two with DUEL: START plays the duel")
+	await at.shot("l16_group_duel")
+	lobby.dialogs.open_size_box()
+	await at.wait(0.5)
+	var duel_tile := lobby.dialogs.size_box.find_child("SizeTile_duel", true, false) as Control if lobby.dialogs.size_box else null
+	_check(duel_tile != null and bool(duel_tile.get_meta("on", false)), "the TEAM box shows DUEL picked")
+	await at.shot("l16b_group_duel_box")
+	lobby.dialogs.close_size_box()
+	Game.set_team_type("solo")
+	lobby._refresh_mode()
+	await at.wait(0.5)
+	_check(why2 != null and why2.visible and why2.text == "SOLO PLAYS WITHOUT A GROUP", "SOLO in a group of two: START dimmed with its reason")
+	await at.shot("l16c_group_solo")
 	cloud.group = {}
 	cloud._grp = {}
 	cloud.group_changed.emit()
@@ -703,14 +762,16 @@ func _check(ok: bool, what: String) -> void:
 		print("ok    " + what)
 
 
-## SELECT MODE as a page: the MODES tab, both cards side by side filling the page between the tab bar
-## and the bottom row, inside the screen, the picked card framed; the bottom row's three ways.
+## SELECT MODE as a page: the MODES tab, both cards side by side (LONE WOLF first) filling the page
+## between the tab bar and the bottom row, inside the screen, in the reference's recipe (the name, the
+## arena box, the "?" in the bottom right corner, LONE WOLF's DUEL tick top left; no chips, no
+## numbers); the bottom row's four ways at the right.
 func _check_mode_page(lobby: Lobby) -> void:
 	var page := lobby.dialogs.modal
 	var vs := lobby.get_viewport().get_visible_rect().size
 	var tab := page.find_child("ModeTab", true, false) as Label if page else null
-	var a := page.find_child("Mode_training", true, false) as Control if page else null
-	var b := page.find_child("Mode_lonewolf", true, false) as Control if page else null
+	var a := page.find_child("Mode_lonewolf", true, false) as Control if page else null
+	var b := page.find_child("Mode_training", true, false) as Control if page else null
 	var ways := page.find_child("ModeWays", true, false) as Control if page else null
 	_check(page != null and page.has_meta("page") and tab != null and tab.text == "MODES", "SELECT MODE is a page with the MODES tab")
 	if a == null or b == null or ways == null:
@@ -720,13 +781,52 @@ func _check_mode_page(lobby: Lobby) -> void:
 	var rb := b.get_global_rect()
 	_check(absf(ra.position.y - rb.position.y) < 1.0 and ra.end.x < rb.position.x and ra.size.y >= 300.0 and rb.end.x <= vs.x
 		and ra.end.y < ways.get_global_rect().position.y and ways.get_global_rect().end.y <= vs.y,
-		"the mode cards stand side by side above the bottom row, on the screen (%s %s)" % [str(ra), str(rb)])
-	for k: String in ["rooms", "local", "help"]:
+		"the mode cards stand side by side above the bottom row, LONE WOLF first, on the screen (%s %s)" % [str(ra), str(rb)])
+	var last_x := -1.0
+	for k: String in ["rooms", "local", "training", "help"]:
 		var w := ways.find_child("ModeWay_" + k, true, false) as Button
-		_check(w != null and w.size.y >= UI.TOUCH_MIN and w.get_global_rect().end.x <= vs.x, "the bottom row has %s" % k)
+		_check(w != null and w.size.y >= UI.TOUCH_MIN and w.get_global_rect().end.x <= vs.x and w.global_position.x > last_x,
+			"the bottom row has %s, in its place" % k)
+		if w:
+			last_x = w.global_position.x
+	for card: Control in [a, b]:
+		var m := String(card.name).trim_prefix("Mode_")
+		var help := card.find_child("Help_" + m, true, false) as Control
+		var arena := card.find_child("ModeArena", true, false) as Label
+		var rc := card.get_global_rect()
+		_check(help != null and help.get_global_rect().end.distance_to(rc.end) < 4.0 and help.size.x >= UI.TOUCH_MIN
+			and arena != null and arena.text == "Cargo Cage" and card.find_children("*", "BaseButton", true, false).size() == (2 if m == "lonewolf" else 1),
+			"%s's card: the arena box, the ? in its bottom right corner, no chips" % m)
+	var tick := a.find_child("DuelTick", true, false) as Control
+	_check(tick != null and tick.get_global_rect().position.distance_to(ra.position) < 4.0 and tick.size.y >= UI.TOUCH_MIN,
+		"LONE WOLF's card has the DUEL tick in its top left corner")
 	var ta := a.find_child("ModeTitle", true, false) as Control
 	var tb := b.find_child("ModeTitle", true, false) as Control
 	_check(ta != null and tb != null and absf(ta.global_position.y - tb.global_position.y) < 1.0, "both cards' names line up")
+
+
+## The TEAM box stands just above the mode card, as wide as it, inside the screen.
+## Stands in for a phone's camera cutout (Vector2(-1, -1) takes it away) and lays the lobby out for
+## it before the next shot: the lobby follows a cutout on a resize and once a second of game time
+## (UI.keep_clear_of_cutout), and in a slow capture the game's clock runs behind the tour's waits,
+## so a shot could show the layout before the change.
+func _cutout(lobby: Lobby, m: Vector2) -> void:
+	UI.margins_for_test = m
+	lobby._main_ui.resized.emit()
+	await _at_ref.wait(0.2)
+
+
+func _check_box_place(lobby: Lobby) -> void:
+	var panel := lobby.dialogs.size_box.find_child("SizeBoxPanel", true, false) as Control if lobby.dialogs.size_box else null
+	var pr := panel.get_global_rect() if panel else Rect2()
+	var cr := lobby.mode_card.get_global_rect()
+	_check(panel != null and pr.end.y <= cr.position.y + 0.5 and pr.end.y >= cr.position.y - 20.0 and absf(pr.size.x - cr.size.x) < 1.0
+		and absf(pr.end.x - cr.end.x) < 1.0 and pr.position.y >= 0.0, "the TEAM box is just above the mode card, as wide as it (%s over %s)" % [str(pr), str(cr)])
+
+
+func _text(root: Node, node_name: String) -> String:
+	var l := root.find_child(node_name, true, false) as Label if root else null
+	return l.text if l else ""
 
 
 ## Waits (game time, 0.1 s steps) until cond() is true or `seconds` pass.

@@ -485,7 +485,7 @@ listed here. If a part needs something new from the core, add it in its own file
   the card ROOT/p/<id>, friend requests and answers either way (ROOT/fr, ROOT/fa) and friends'
   chat messages either way (ROOT/fm), then DISCONNECT.
 - Touch targets are `UI.TOUCH_MIN` (56 canvas px) at least: buttons, the settings' segmented
-  choices and -/+ steppers, the lobby's opponent chips and menu rows, the pause and results
+  choices and -/+ steppers, the lobby's TEAM box tiles and menu rows, the pause and results
   buttons, the login's links.
 - Camera cutout: `UI.safe_margins(viewport)` is the screen's left and right sides a cutout covers
   (canvas px; zero on desktop builds; `UI.margins_for_test` stands in for one in checks);
@@ -521,7 +521,8 @@ listed here. If a part needs something new from the core, add it in its own file
   settings, PROFILE, wardrobe), then shows a quit dialog (`QuitDialog`, `QuitCancel`,
   `QuitConfirm`); it is ignored during the START overlay.
 - The lobby (`Lobby`, scripts/lobby.gd: stage, top bar, the bottom bar `BottomBar` with WARDROBE
-  `BundlesButton`, PROFILE `ProfileButton` and ONLINE 1 VS 1 `OnlineButton`, the chat strip above it
+  `BundlesButton` and PROFILE `ProfileButton` (no ONLINE 1 VS 1 since 1.12: the players online are
+  FRIENDS' PLAYERS tab, which ADD and FRIENDS open), the chat strip above it
   `ChatStrip` (UI.TOUCH_MIN tall, its icon and ticker centred; `chat_strip_width()`: CHAT_W, shorter with
   group members so the voice pill's place under the hero's feet stays free, also with a cutout; its ticker `ChatTicker`, `chat_ticker_friend()`: the friend it opens), ADD
   `AddFriendButton` on the right (FRIENDS on PLAYERS), FRIENDS `FriendsButton` and the gear
@@ -535,7 +536,8 @@ listed here. If a part needs something new from the core, add it in its own file
   popup's meta "on_back" Callable, else close),
   `confirm(title, text, ok_text, on_ok, on_cancel, danger)` (`ConfirmOk`, `ConfirmCancel`),
   `notice(title, text)` (one OK: `NoticeText`, `NoticeOk`); SELECT
-  MODE `select_mode()` with TRAINING GROUND's opponent chips, the name editor, the quit dialog),
+  MODE `select_mode()` (the mode page) and the mode card's TEAM box `open_size_box()`, the name
+  editor, the quit dialog),
   `friends`
   (`LobbyFriends`: the FRIENDS page `open(kind, back)`, kind friends / requests / online (PLAYERS) /
   room / local, boxed tabs `Tab_<kind>`, BLOCKED `FriendsBlocked` (PROFILE's BLOCKED), on FRIENDS
@@ -580,36 +582,62 @@ listed here. If a part needs something new from the core, add it in its own file
   is taken back (`withdraw_request(id, notify)`: offline its deletion on the relay waits in the
   profile's "withdrawn" until the next connection); Cloud ignores a blocked player's challenge,
   acceptance, friend request, room request and room "join".
-- Modes (both 1 vs 1 on CARGO CAGE): `Game.mode` is "training" (TRAINING GROUND, vs a bot or the
-  target dummy, the default) or "lonewolf" (LONE WOLF, online 1 vs 1), kept as the setting
-  "mode"; `Game.MODE_NAMES`, `Game.mode_name(m := "")`, `Game.ROUNDS_TO_WIN` (5) and
-  `Game.rounds_to_win(online_match)`. The lobby's mode card (`ModeCard`: `ModeName`,
-  `ModeFormat`: `Lobby.mode_format()`, "BOT: <level>  ·  FIRST TO n", "TARGET DUMMY" or "1 VS 1
-  ONLINE") opens SELECT MODE (`LobbyDialogs.select_mode()`: a full page, `open_page("", false)`
-  with no side tabs, in `Modal`: the tab bar `ModeTabs` / `ModeTab` "MODES", the cards
-  `Mode_training` / `Mode_lonewolf` in `ModeCards` (`ModeTitle`, `ModeStart`: "CARGO CAGE · START:
-  <LobbyDialogs.start_line(m)>"), the bottom row `ModeWays` with `ModeWay_room` / `ModeWay_local`
-  (FRIENDS on CUSTOM ROOM / PLAY WITHOUT INTERNET) and `ModeWay_help` (`how_to_play()`: HOW TO PLAY
-  as a page, X and back return to SELECT MODE); X and back close it; a group member gets a notice
-  instead; each card's "?" `Help_<m>` opens that mode's picture help, `LobbyDialogs.mode_help(m)` -> `ModeHelp`
-  (scripts/mode_help.gd: `ModeHelp.PAGES`, `pages_of(m)`, `show_page(i)`, `turn(step)`, nodes
-  HelpPicture, HelpTitle, HelpText, HelpDots / HelpDot_<i>, HelpPrev, HelpNext; X and back return to
-  SELECT MODE). The figure `SizeBoxButton` at the mode card's right end opens the TEAM panel above
-  the card (`LobbyDialogs.open_size_box(fade)`, `size_box`, `refresh_size_box()` on group_changed,
-  nodes SizeBox / SizeBoxPanel / SizeTile_<1|2|4> (picture tiles), `size_tile_text(m, n, members)`,
-  `size_box_allowed(member, searching)`: not during a search; a member's is read-only); in LONE WOLF
-  with online teams and not in a room (`team_rows_shown(m, grouped, in_room)`) it also has the
-  GroupCodeRow (`LobbyTeam.code_row`) or GroupCodeNote (`LobbyTeam.code_note`), the tick
-  GroupCodeSwitch (JOIN BY CODE = `Cloud.set_code_join`) and, for the leader or a solo, the tick
-  TeamFillTick (FILL EMPTY PLACES = setting `team_fill`, default true; off, `Lobby.start_group`
+- Modes (both on CARGO CAGE): `Game.mode` is "training" (TRAINING GROUND, vs bots, the default) or
+  "lonewolf" (LONE WOLF, online against real players), kept as the setting "mode"; `Game.MODE_NAMES`,
+  `Game.mode_name(m := "")`, `Game.ROUNDS_TO_WIN` (5) and `Game.rounds_to_win(online_match)`. The
+  TEAM TYPE START plays: `Game.team_type(m := "")` -> "solo" | "duo" | "squad" | "duel" (DUEL: LONE
+  WOLF with team_size 1 and `Game.duel`, the setting "duel", default false; TRAINING GROUND never
+  has it), `Game.set_team_type(t)` (its size, DUEL's flag; the caller saves), `Game.TEAM_TYPES`,
+  `Game.TEAM_TYPE_NAMES`, `Game.SIZE_TYPES` {1: "solo", 2: "duo", 4: "squad"}. The lobby's mode card
+  (`ModeCard`, as the reference's): `ModeName` the mode's name in yellow caps over `ModeFormat`
+  (`Lobby.mode_line(m := "")`: the arena's name `LobbyDialogs.ARENA` "Cargo Cage", TRAINING GROUND
+  with the bot's level "Cargo Cage  ·  Bot: Normal"), at its right end behind a thin divider the
+  team-type icon `SizeBoxButton` (v_team_<type>, `Lobby.CARD_ICON_W` wide). A tap on the card opens
+  SELECT MODE (`LobbyDialogs.select_mode()`: a full page, `open_page("", false)` with no side tabs,
+  in `Modal`: the tab bar `ModeTabs` / `ModeTab` "MODES", the cards in `ModeCards` in
+  `LobbyDialogs.MODE_ORDER` (`Mode_lonewolf`, then `Mode_training`; each: the art, `ModeTitle`
+  bottom-left over a short yellow bar, `ModeArena` in a dark box, the "?" square `Help_<m>` in its
+  bottom right corner opening `LobbyDialogs.mode_help(m)` -> `ModeHelp`, LONE WOLF's `DuelTick` top
+  left: DUEL on / SOLO, the same setting as the TEAM box's DUEL tile, a tap also picks LONE WOLF
+  (saved, a group follows) and the page stays open; no chips, no numbers), the
+  bottom row `ModeWays` (`LobbyDialogs.MODE_WAYS`, each at least `WAY_SIZE`, 170 x 56) with
+  `ModeWay_rooms` (FRIENDS on CUSTOM ROOM, its live "<n> OPEN" tag `RoomsOpen`:
+  `LobbyDialogs.set_rooms_count`), `ModeWay_local` (PLAY WITHOUT INTERNET), `ModeWay_training`
+  (TRAINING: `Lobby.start_practice()`, the target dummy at once) and `ModeWay_help` (`how_to_play()`:
+  HOW TO PLAY as a page, X and back return to SELECT MODE); a tap on a card picks its mode
+  (`LobbyDialogs._pick(m)`: saved, the page closes, the mode card and a group follow); X and back
+  close it; a group member gets a notice instead. `ModeHelp` (scripts/mode_help.gd: `ModeHelp.PAGES`,
+  `pages_of(m)`, `show_page(i)`, `turn(step)`, nodes HelpPicture, HelpTitle, HelpText, HelpDots /
+  HelpDot_<i>, HelpPrev, HelpNext; X and back return to SELECT MODE). A tap on `SizeBoxButton` opens
+  the TEAM box just above the card and as wide as it (`LobbyDialogs.open_size_box(fade)`,
+  `size_box`, `close_size_box()`, `refresh_size_box()` on group_changed and after a tile, nodes
+  SizeBox / SizeBoxPanel; `size_box_allowed(member, searching)`: not during a search; a member's is
+  read-only): in LONE WOLF with online teams and not in a room (`team_rows_shown(m, grouped,
+  in_room)`) first the GroupCodeRow (`LobbyTeam.code_row`) or GroupCodeNote (`LobbyTeam.code_note`),
+  the tick GroupCodeSwitch (JOIN BY CODE = `Cloud.set_code_join`) and, for the leader or a solo, the
+  tick TeamFillTick (FILL EMPTY PLACES = setting `team_fill`, default true; off, `Lobby.start_group`
   refuses a DUO / SQUAD START that needs strangers in the group's own team: `Lobby.fill_needed(size,
-  group_n)`, true when group_n < `NetGroup.per_team(size)` (a solo, a SQUAD group of 2 or 3); a
-  whole team still searches for opponents; not in a room): a tile and SELECT MODE's
-  size chips both go through `LobbyDialogs.pick_size(m, n)`); the
-  opponent chips `Diff_EASY|NORMAL|HARD|DUMMY` (row `Difficulty`) are on the TRAINING GROUND card:
-  a tap picks TRAINING GROUND with that opponent and closes SELECT MODE; DUMMY sets
-  `Game.practice` (kept as the setting "practice", so the choice outlives a restart; an online match ignores it). START: TRAINING
-  GROUND -> `Loading.start_match` (caption LOADING); LONE WOLF -> `friends.open("online")`.
+  group_n)`, true when group_n < `NetGroup.per_team(size)` (a solo, a SQUAD group of 2 or 3); a whole
+  team still searches for opponents; not in a room); then `TypeTiles` with
+  `SizeTile_<1|2|4|duel>` (`LobbyDialogs.box_types(m)`: LONE WOLF SOLO / DUO / SQUAD / DUEL,
+  TRAINING GROUND without DUEL; `tile_node(t)`, `type_name(t)`; a tile's meta "on" is the chosen
+  one) and in TRAINING GROUND `LevelTiles` with `LevelTile_<EASY|NORMAL|HARD>` (the setting
+  "difficulty"). A tile picks at once and the box stays open (`pick_type(m, t)`, `pick_size(m, n)`,
+  `pick_level(idx)`); a tap outside and Android back close it. START (`Lobby._start`) follows
+  `Lobby.start_route(m, size, teams_online, group_n, duel)`: TRAINING GROUND "training" /
+  "training_team" (`Loading.start_match`, caption LOADING); LONE WOLF SOLO "quick" (QUICK MATCH,
+  `NetMatch.open`) alone and "solo_group" in a group; DUEL "duel" in a group of exactly two
+  (`start_duel`: `Cloud.group_duel`), "duel_invite" with no friend in the group (`invite_for_duel`:
+  the social panel's friends), "duel_group" in a group of 3 or 4; DUO / SQUAD "team_search"
+  (`start_group`) or "team_later" (online teams off). The routes START cannot play are dimmed with
+  their reason on START (`StartReason`; `Lobby.start_gate(m, size, group_n, duel)` from
+  `Lobby.GATE_REASONS`: INVITE A FRIEND TO DUEL, A DUEL IS FOR A GROUP OF TWO, SOLO PLAYS WITHOUT A
+  GROUP); a tap still shows the way on. `LobbyTeam.players()`: the group's size (0 in none).
+  `Game.practice` (the setting "practice") is the target dummy for the match TRAINING starts: the
+  lobby clears it whenever it opens (`Lobby._ready`), so START never plays the dummy and a save of
+  1.11 or older that kept the DUMMY choice opens as TRAINING GROUND with its saved bot level; an
+  online match ignores it. A member's mode card follows the leader's group ("mode", "size"; LONE
+  WOLF size 1 in a group of two reads as DUEL: `Lobby.on_group_changed`).
   `Game.count_match(mode)` and `Game.record_match(result)` count the totals and
   `profile.modes[mode]` (matches, wins, kills); the target dummy counts nowhere.
 - Saves (profile.json, settings.json, hud_layout.json) go through `Game.write_json(path, data)`:
@@ -779,8 +807,9 @@ listed here. If a part needs something new from the core, add it in its own file
   ModalOk, DocScroll, QuitDialog, QuitCancel, QuitConfirm, BackButton, NameField, NameRandom,
   NameHint, Avatar_<id>, Banner_<id>, NameCard, PlayerId, GuestBadge, ConfirmButton, Welcome.
 - Every button that the screenshot walkthrough (scripts/autotest.gd) uses keeps its node name:
-  `StartButton`, `ModeCard`, `Mode_<mode>`, `Diff_<chip>`, `SettingsButton`, `BundlesButton`
-  (WARDROBE), `OnlineButton` (ONLINE 1 VS 1), `FriendsButton` (FRIENDS), `Bundle_<id>`,
+  `StartButton` (`StartReason`), `ModeCard` (`ModeName`, `ModeFormat`, `SizeBoxButton`),
+  `Mode_<mode>`, `ModeWay_<kind>`, `SizeTile_<1|2|4|duel>`, `LevelTile_<level>`, `SettingsButton`,
+  `BundlesButton` (WARDROBE), `ProfileButton`, `FriendsButton` (FRIENDS), `Bundle_<id>`,
   `EquipButton`, `PlayerCard` (opens PROFILE; its pencil `EditName`,
   a 56 px touch target around its plate, the name editor), `PlayerName`,
   `Logo`, `Modal`, `PlayAgain`, `Lobby`, `Close`, `SaveButton`.
@@ -803,15 +832,16 @@ listed here. If a part needs something new from the core, add it in its own file
   (`LobbyTeam.bar_shown`), declines incoming team invites in the lobby (LobbyFriends._on_net_invited),
   gives no team match for a session (`LobbyFriends.session_team_match` -> {}), and LONE WOLF with
   DUO / SQUAD shows "ONLINE DUO / SQUAD: NEXT UPDATE" (START: a notice). TRAINING DUO / SQUAD play.
-- `Game.team_size` (setting team_size 1 / 2 / 4): SELECT MODE's chips `Size_1` SOLO, `Size_2` DUO,
-  `Size_4` SQUAD on both mode cards (a tap picks the card's mode and the size; DUO / SQUAD unset the
-  dummy, `Diff_DUMMY` is disabled in them: "DUMMY IS SOLO ONLY"). Mode card line:
-  `Lobby.mode_format()`; SELECT MODE card lines: `LobbyDialogs.mode_lines(m, size)`.
-- START (`Lobby.start_route(mode, size)`): training SOLO -> today's match (`Game.team_match = {}`);
-  training DUO / SQUAD -> `Game.team_match = TeamArena.offline_match(size, "training",
-  settings.difficulty)` then `Lobby.load_match()` (Game.online false, Loading.start_match);
-  lonewolf SOLO -> `Game.team_match = {}`, NetMatch.open; lonewolf DUO / SQUAD -> `TeamMatch.open
-  (lobby, size)`; online teams off -> a notice.
+- `Game.team_size` (setting team_size 1 / 2 / 4) with `Game.duel` (setting duel) is the team type
+  (`Game.team_type()`): the mode card's TEAM box tiles `SizeTile_1` SOLO, `SizeTile_2` DUO,
+  `SizeTile_4` SQUAD and LONE WOLF's `SizeTile_duel` DUEL (see Modes above). The mode card's line:
+  `Lobby.mode_line()`.
+- START (`Lobby.start_route(mode, size, teams_online, group_n, duel)`): training SOLO -> today's
+  match (`Game.team_match = {}`); training DUO / SQUAD -> `Game.team_match =
+  TeamArena.offline_match(size, "training", settings.difficulty)` then `Lobby.load_match()`
+  (Game.online false, Loading.start_match); lonewolf SOLO alone -> `Game.team_match = {}`,
+  NetMatch.open; lonewolf DUO / SQUAD -> `Lobby.start_group(size)` (Cloud.group_start); DUEL -> see
+  DUEL below; online teams off -> a notice.
 - `Game.team_match` is set only by START, TeamMatch's fill and LobbyFriends._on_net_session
   (`session_team_match`: `TeamArena.link_match(size, coop, host, guest, cloud.is_host,
   (host_id + guest_id).hash())`, host / guest = {"id", "name", "bundle"} from the profile and
@@ -1073,13 +1103,19 @@ listed here. If a part needs something new from the core, add it in its own file
   answered only for players `NetMatch.allowed` lets in and not REMOVEd this run). A group made or
   joined ends a QUICK MATCH search (`Cloud.seek_stop`, NetMatch stops when `Cloud.seeking` is false);
   leaving the lobby ends a leader's or solo's DUO / SQUAD search (`LobbyFriends.on_lobby_exit`).
-- DUEL: in a group of exactly 2, SELECT MODE's `Size_1` reads "DUEL · YOU VS <NAME>"
-  (`LobbyDialogs.size_chip_text`), `Lobby.start_route(m, size, teams_online, group_n)` gives "duel"
-  and the leader's START calls `Lobby.start_duel()` -> `Cloud.group_duel()`: a plain duel challenge
-  (`invite`) with "gd" = `Cloud.group_duel_tag(leader)` (HMAC with the group's MAC key), which the
-  member's phone takes at once from its leader only. The usual 1 vs 1 match and results; the group
-  stays. A group of 3 or 4 with SOLO keeps the notice. Tests: tests/group_lobby_unit.gd (_group_code,
-  _duel), tests/group_lobby_check.gd (the member's search tab, plate and TEAMS never overlap).
+- DUEL (1.12: LONE WOLF's team type, the TEAM box's `SizeTile_duel` or the mode page's
+  `DuelTick`; until 1.11 it was SOLO in a group of two): in a group of exactly 2
+  `Lobby.start_route(m, 1, teams_online, 2, true)` gives "duel" and the leader's START calls
+  `Lobby.start_duel()` -> `Cloud.group_duel()`: a plain duel challenge (`invite`) with "gd" =
+  `Cloud.group_duel_tag(leader)` (HMAC with the group's MAC key), which the member's phone takes at
+  once from its leader only. The usual 1 vs 1 match and results; the group stays. With no friend in
+  the group START is dimmed with INVITE A FRIEND TO DUEL (a tap opens the social panel's friends,
+  whose "+" makes the group of two); in a group of 3 or 4 with A DUEL IS FOR A GROUP OF TWO; SOLO
+  in a group is dimmed with SOLO PLAYS WITHOUT A GROUP (QUICK MATCH is one player's search). The
+  group carries only "mode" and "size", so a member's phone shows LONE WOLF size 1 in a group of two
+  as DUEL (what a 1.11 leader's START plays there too). Tests: tests/group_lobby_unit.gd
+  (_group_code, _duel), tests/group_lobby_check.gd (the member's search tab, plate and TEAMS never
+  overlap).
 
 ## Custom rooms: rules, create page, room chat (1.9, scripts/room_rules.gd, room_create.gd)
 - `RoomRules` (scripts/room_rules.gd): the one object the arenas play a room's rules by. Keys and
