@@ -181,6 +181,7 @@ const ROOM_SIGNED := ["groster", "gkick", "gend", "gstart"]   # what only a room
 const REJOIN_TIMEOUT_MS := 60000   # back from a room's match: its host is waited for this long (room_resume)
 const HELD_GAP_MS := 20000     # a join its host holds ("rwait": the room's match or results) gives up this long after its last one
 const AWAY_ASKERS := 16        # the players a host away in its room's match tells when the room will not open again (rend)
+const AWAY_NEW := 4            # ... of them not in the room at its START (the first ones whose key loads): the rest are not answered
 const MAX_QUEUED := 32         # room events kept for the arena while it loads (queue)
 const ROOM_RULES := {"rounds": 5, "ammo": false, "walls": false, "frags": false}
 const CARD_REFRESH_S := 1800.0             # this phone's card is published again (last seen) every 30 min
@@ -2952,9 +2953,15 @@ func room_keep() -> void:
 	var was := room_again
 	room_again = {}
 	if room_code != "" and in_room() and String(group.leader) == my_id:
+		var ids := {}                     # (the room's players now: the ones its asks are answered for first, _on_room_ask_away)
+		for m: Dictionary in group.get("members", []):
+			if String(m.get("id", "")) != my_id:
+				ids[String(m.get("id", ""))] = true
+		if not room_guest.is_empty():
+			ids[String(room_guest.get("id", ""))] = true
 		room_again = {"host": true, "code": room_code, "pin": room_pin, "rules": room_rules.duplicate(true),
 			"size": int(group.get("size", 1)), "public": room_public, "kicked": _room_kicked.duplicate(),
-			"filled": (group.get("members", []) as Array).size()}
+			"filled": (group.get("members", []) as Array).size(), "ids": ids}
 		if String(was.get("code", "")) != room_code:
 			_room_away_end(was)
 		return
@@ -3024,7 +3031,10 @@ func away_code() -> String:
 ## tied to this host takes it, Cloud._on_room_answer). The room opens again when this phone is back
 ## in the lobby (room_resume) and lets them in then; a KICKed player is not answered, a wrong
 ## password is answered once the room is open again. An asker without a nonce (a build before 1.11
-## that would not check the signature) is not answered either: it waits as before.
+## that would not check the signature) is not answered either: it waits as before. Only the room's
+## players at its START (room_again.ids) and the first AWAY_NEW others whose key loads are answered,
+## the room's players with a signing budget of their own: made-up ids (anyone who knows the password
+## can send asks under as many as it likes) cost this phone no signature and leave them unanswered.
 func _on_room_ask_away(d: Dictionary) -> void:
 	var from := String(d.get("from", "")).left(32)
 	if String(d.get("t", "")) != "ask" or from == "" or from == my_id or _inbox_budget < 1.0 or Game.is_blocked(from):
@@ -3042,10 +3052,15 @@ func _on_room_ask_away(d: Dictionary) -> void:
 			_room_tag(room_again.k, "ask", from).to_utf8_buffer(), String(d.mac).to_utf8_buffer()):
 		return
 	var asked: Dictionary = room_again.get("asked", {})
+	var ids: Dictionary = room_again.get("ids", {})
+	if not ids.has(from) and not asked.has(from):
+		var others := asked.keys().filter(func(id: String) -> bool: return not ids.has(id)).size()
+		if others >= AWAY_NEW or asked.size() >= AWAY_ASKERS or CryptoKey.new().load_from_string(String(d.pk), true) != OK:
+			return
 	if asked.has(from) or asked.size() < AWAY_ASKERS:
 		asked[from] = an
 		room_again.asked = asked
-	_room_answer(from, {"t": "rwait", "from": my_id, "code": code}, an, code)
+	_room_answer(from, {"t": "rwait", "from": my_id, "code": code}, an, code, "rsig-k" if ids.has(from) else "rsig")
 
 
 ## The room this host was away from (room_again) will not open again (another match started, or
@@ -3262,15 +3277,16 @@ func _room_host_says(from: String, d: Dictionary) -> bool:
 
 ## The host's answer to a join ask, signed when the asker sent a nonce ("an": this version's does):
 ## nobody else can then answer in this host's place. The same answer is signed once. code: the
-## room's ID (the open room's; the room of the match running here for "rwait" / "rend").
-func _room_answer(to: String, msg: Dictionary, an: String, code := "") -> void:
+## room's ID (the open room's; the room of the match running here for "rwait" / "rend"). budget: the
+## key of the signing budget ("rsig"; the room's own players asking a host away have "rsig-k").
+func _room_answer(to: String, msg: Dictionary, an: String, code := "", budget := "rsig") -> void:
 	if an != "" and _key != null:
 		var text := room_answer_text(String(msg.t), code if code != "" else room_code, to, an, bool(msg.get("full", false)), String(msg.get("sec", "")),
 			int(msg.get("hn", -1)))
 		var had: Array = _ans_sig.get(to, [])
 		if had.size() != 2 or String(had[0]) != text:
 			had = []
-			if _bucket("rsig", 1.5, 6.0):    # (a flood of asks costs this phone no more signatures than that:
+			if _bucket(budget, 1.5, 6.0):    # (a flood of asks costs this phone no more signatures than that:
 				if _ans_sig.size() > 64:     #  an answer over it goes out unsigned, its asker asks again)
 					_ans_sig.clear()
 				had = [text, _sign(text)]

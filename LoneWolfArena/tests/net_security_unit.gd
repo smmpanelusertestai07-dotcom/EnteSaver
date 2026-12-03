@@ -1016,7 +1016,10 @@ func _inbox_classes() -> void:
 ## S-11 in rooms: a custom room's answers ("rin" / "rno" / "rwait" / "rend") shared the inbox's
 ## budget of everything else, so a flood of made-up messages lost the word of the host that holds a
 ## join (its room's match on: "rwait") and the join gave up, NO ROOM FOUND. The answer of the host a
-## join is tied to now has a wide budget of its own (Cloud._inbox_waited).
+## join is tied to now has a wide budget of its own (Cloud._inbox_waited). And the host away answered
+## (and signed for) an ask under any made-up id that knew the password: now only the room's players at
+## its START and the first AWAY_NEW others whose key loads, the room's players from a signing budget
+## of their own (Cloud._on_room_ask_away).
 func _room_answer_flood() -> void:
 	var host := _phone(0)
 	var guest := _phone(1)
@@ -1047,6 +1050,28 @@ func _room_answer_flood() -> void:
 	_check(not guest._inbox_waited("rwait", "ab".repeat(16)), "... an answer under another id than the join's host has no budget of its own")
 	guest._on_inbox(said[0])
 	_check(guest.room_held() and guest.join_state == "asking", "the host's signed wait is still heard: it holds the player's join")
+	var room_key := host._room_key(code, "2468")
+	var ask_as := func(id: String, pk: String) -> void:
+		host._inbox_budget = 8.0
+		host._on_publish(Cloud.ROOT + "/c/" + code, JSON.stringify({"t": "ask", "from": id, "name": "X", "bundle": "default", "pk": pk,
+			"mac": host._room_tag(room_key, "ask", id), "rv": RoomRules.TEXT_V, "an": "00ff00ff00ff00ff"}).to_utf8_buffer())
+	var junk_pk := "-----BEGIN PUBLIC KEY-----\nnot a key\n-----END PUBLIC KEY-----\n"
+	ask_as.call(junk_pk.sha256_text().left(32), junk_pk)
+	var answered := 0
+	for i in Cloud.AWAY_NEW + 2:
+		var f := _fake("away%d" % i)
+		ask_as.call(String(f[0]), String(f[1]))
+		answered += host.take(Cloud.ROOT + "/u/" + String(f[0])).size()
+	_check(host.take(Cloud.ROOT + "/u/" + junk_pk.sha256_text().left(32)).is_empty() and answered == Cloud.AWAY_NEW - 1,
+		"the host away answers askers its room did not have up to AWAY_NEW (the player above one of them: %d made-up ids answered), none whose key does not load" % answered)
+	var mate := _phone(2)
+	(host.room_again.ids as Dictionary)[mate.my_id] = true      # (a player of the room at its START)
+	host._buckets["rsig"] = [0.0, Time.get_ticks_msec()]        # (made-up asks used up the answers' signatures)
+	ask_as.call(mate.my_id, mate._pk_pem)
+	var to_mate := host.take(Cloud.ROOT + "/u/" + mate.my_id)
+	_check(to_mate.size() == 1 and String(to_mate[0].get("t", "")) == "rwait" and to_mate[0].has("sig"),
+		"... a player of the room at its START is answered all the same, signed from a budget of its own")
+	mate.free()
 	host.free()
 	guest.free()
 

@@ -220,7 +220,11 @@ player: asks again with the same password key and waits for the host up to REJOI
 (Cloud.room_waiting_host(): "BACK TO ROOM <id>: WAITING FOR ITS HOST...", CANCEL leaves), only when
 the host's "groster" carried "ra": 1 (this host opens its room again; a host of 1.10 or older does
 not send it, and its players are not sent to wait). Never after a KICK or a host that left; DELETE
-MY DATA forgets it. The places are taken again as the players come back.
+MY DATA forgets it. The places are taken again as the players come back. Meanwhile the host (away
+in the match or on its results) answers a right ask "rwait" (signed: the join waits on) for the
+room's players at its START (room_again "ids", a signing budget of their own) and for the first
+AWAY_NEW 4 other ids whose key loads; any other id gets nothing and costs no signature
+(Cloud._on_room_ask_away). A player's wait for its host's answers has its own inbox budget.
 PUBLIC rooms (round 9; a new room is PUBLIC unless its host picks PRIVATE: Cloud.room_public): the
 host's signed ROOM CARD, a retained message on ROOT/rm/<host id>, says the room's name, host, ID,
 size, n / max, two rules tags and whether it has a password (never the password); every 20 s and
