@@ -844,6 +844,22 @@ func _key_texts() -> void:
 		and LobbySocial.id_search_hint(Cloud.friend_code(id), 2).begins_with("SEVERAL PLAYERS")
 		and LobbySocial.id_search_hint(id.to_upper(), 1) == "" and LobbySocial.id_search_hint(Cloud.friend_code(id), 0) == "",
 		"a player found by the ID's start only is found with a warning, by the whole ID without")
+	# The code and its 2ND PART (16 characters, 64 bits: no look-alike can be made for them) name
+	# one player; ADD FRIEND asks first only for a shorter start (LobbyFriends.add_friend).
+	var code16 := id.to_upper().left(16)
+	_check(LobbySocial.id_part2(id) == id.to_upper().substr(8, 8) and LobbyFriends.part2_text(id) == "2ND PART:  " + id.to_upper().substr(8, 8)
+		and LobbyFriends.part2_text("") == "2ND PART:  --------", "the 2ND PART of an ID is its characters 9 to 16")
+	_check(LobbySocial.friend_query(Cloud.friend_code(id) + " " + LobbySocial.id_part2(id).to_lower()) == code16
+		and LobbySocial.friend_query("dead beef") == "DEAD BEEF" and LobbySocial.id_search_hint(code16, 1) == ""
+		and LobbySocial.id_search_hint(code16, 2).begins_with("SEVERAL PLAYERS"),
+		"the code and its 2ND PART typed with a space are one ID, found with no warning (a short name stays a name)")
+	_check(LobbySocial.id_needs_check(Cloud.friend_code(id), id) and LobbySocial.id_needs_check(id.to_upper().left(12), id)
+		and not LobbySocial.id_needs_check(code16, id) and not LobbySocial.id_needs_check(id.to_upper(), id)
+		and not LobbySocial.id_needs_check("WOLF", id) and not LobbySocial.id_needs_check("", id)
+		and not LobbySocial.id_needs_check(Cloud.friend_code(me.my_id), id),
+		"ADD FRIEND asks first for a player found by a start shorter than the code and its 2ND PART, only")
+	var question := LobbySocial.id_check_text("NIGHTFOX", id)
+	_check(question.begins_with("NIGHTFOX") and question.ends_with(LobbySocial.id_part2(id)), "the question names the player and shows the 2ND PART")
 	Cloud.key_texts_strict = strict
 	me.free()
 	real.free()

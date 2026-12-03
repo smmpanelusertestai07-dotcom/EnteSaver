@@ -399,10 +399,14 @@ static func pad_text(state: String) -> String:
 # ---------------------------------------------------------------- a friend found by ID
 
 ## The FRIENDS tab's search text as the search uses it: a player ID (letters 0-9 A-F only, 8 to
-## 32 of them: the 8-character code, or the whole ID that COPY gives) is kept whole, anything
-## else is a name (Game.clean_name).
+## 32 of them: the 8-character code, the code and its 2ND PART, or the whole ID that COPY gives)
+## is kept whole, anything else is a name (Game.clean_name). The code and its 2ND PART typed with
+## a space between are one ID (16 characters or more without the spaces: a name is not taken for one).
 static func friend_query(text: String) -> String:
 	var q := text.strip_edges().to_upper().trim_prefix("#")
+	var joined := q.replace(" ", "")
+	if joined.length() >= 16 and is_id_query(joined):
+		return joined
 	return q if is_id_query(q) else Game.clean_name(text)
 
 
@@ -422,11 +426,37 @@ static func is_id_query(q: String) -> bool:
 ## with the same start are never put in an order somebody could choose, and the whole ID (COPY
 ## gives it, the search box takes it) finds exactly one player. "" when there is nothing to say.
 static func id_search_hint(query: String, found_by_id: int) -> String:
-	if not is_id_query(query) or found_by_id <= 0 or (query.length() == 32 and found_by_id == 1):
+	if not is_id_query(query) or found_by_id <= 0 or (query.length() >= ID_SURE and found_by_id == 1):
 		return ""
 	if found_by_id > 1:
 		return "SEVERAL PLAYERS' IDS START LIKE THIS: ONE MAY PRETEND TO BE THE OTHER. PASTE YOUR FRIEND'S WHOLE ID (THEIR COPY BUTTON GIVES IT)."
-	return "FOUND BY THE START OF THE ID ONLY. TO BE SURE IT IS YOUR FRIEND, PASTE THEIR WHOLE ID (THEIR COPY BUTTON GIVES IT)."
+	return "FOUND BY THE START OF THE ID ONLY. TO BE SURE IT IS YOUR FRIEND, TYPE THE 2ND PART OF THEIR ID AFTER IT (UNDER YOUR ID ON THEIR FRIENDS TAB) OR PASTE THEIR WHOLE ID."
+
+
+## How many characters of an ID name one player for sure: the 8-character code (32 bits) can be
+## matched by making keys until one fits, in hours on one core; the code and its 2ND PART (64
+## bits) cannot.
+const ID_SURE := 16
+
+
+## The 2ND PART of a player's ID: its characters 9 to 16. The FRIENDS tab shows a player's own
+## under YOUR ID (LobbyFriends._build_friends_tab).
+static func id_part2(id: String) -> String:
+	return id.substr(8, 8).to_upper()
+
+
+## True when ADD FRIEND for the player `id` asks first (LobbyFriends.add_friend): the search
+## `query` found them by the start of an ID only, shorter than the code and its 2ND PART.
+static func id_needs_check(query: String, id: String) -> bool:
+	return is_id_query(query) and query.length() < ID_SURE and id.to_upper().begins_with(query)
+
+
+## That question: the 2ND PART of the ID found, to be compared with the one the friend reads on
+## their own FRIENDS tab before the request goes.
+static func id_check_text(who: String, id: String) -> String:
+	return ("%s was found by the start of the ID only, and somebody else can make an ID that starts the same, with the same "
+		+ "name and picture. Ask your friend for the 2ND PART of their ID (under YOUR ID on their FRIENDS tab). It must be:  %s") % [
+		who, id_part2(id)]
 
 
 func _on_invite_sound(_who: String) -> void:

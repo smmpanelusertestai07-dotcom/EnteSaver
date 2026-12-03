@@ -1334,7 +1334,8 @@ func _duel(id: String) -> void:
 
 
 func _add_friend(id: String) -> void:
-	lobby.friends.add_friend(id)
+	if not lobby.friends.add_friend(id, open_player.bind(id, _player_back)):
+		return                           # (a player found by the start of an ID only: asked first, then this card again)
 	_player_note = "" if Game.cloud_service().friend_asked(id) else "COULD NOT SEND THE REQUEST (NO CONNECTION?): TRY AGAIN"
 	_fill_player()
 
