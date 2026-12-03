@@ -36,6 +36,12 @@ extends RefCounted
 ##     player in the room ("dh" / "dc" with "to"). So with DIRECT CONNECTION on, this phone's
 ##     addresses go (end-to-end encrypted inside the match room) to each other player of that match
 ##     who has it on too, and never to anyone else. A pair carries the state and voice frames.
+##     Every member of the match holds the room's keys, so it could make any pair's keys as well
+##     and send packets in another member's name: so a pair's packets also carry "pt", a tag under
+##     the pair key the sender gave the other in its signed "mk" (Cloud, "an all-human match: who
+##     sent it"): tag_out on what goes out, tag_in required on what comes in once the other phone
+##     gave one (checked before the packet's number moves or its address counts). A member of a
+##     build up to 1.11.0 gives none and ignores "pt": its packets count as before.
 ## What comes in goes through the same checks as the relay's (Cloud, Arena's token buckets and item
 ## caps, RemoteFighter's finite numbers). Automated runs stay off unless LW_DIRECT=local: then the
 ## only candidate is 127.0.0.1 and no STUN server is asked (two copies on one machine).
@@ -93,6 +99,8 @@ var _mapped := {}                # STUN answers: "ip|port" -> [ip, port]
 var _regathers := 0
 var _v4_only := false            # the socket could open for IPv4 only (no IPv6 sends then)
 var _was_up := false
+var tag_out := PackedByteArray()  # a pair: the key of this phone's tags to the other ("mk"; empty: none)
+var tag_in := PackedByteArray()   # a pair: the key of the other's tags to this phone (empty: none required)
 
 
 ## Off, on or "local" for this run: off in automated runs unless LW_DIRECT=local, else the
@@ -383,7 +391,24 @@ func _send_to(d: Dictionary, ip: String, to_port: int, now: int) -> void:
 		return
 	d["h"] = 1 if heard(now) else 0
 	_sock.set_dest_address(ip, to_port)
-	_sock.put_packet(seal(JSON.stringify(d).to_utf8_buffer()))
+	_sock.put_packet(packet(d))
+
+
+## A packet as it goes out (`d` and, in a pair with a key, its tag "pt" over the next number).
+func packet(d: Dictionary) -> PackedByteArray:
+	d.erase("pt")
+	if not tag_out.is_empty():
+		d["pt"] = pair_tag(tag_out, label, 0 if host else 1, _out_seq + 1, d)
+	return seal(JSON.stringify(d).to_utf8_buffer())
+
+
+## A pair's tag: HMAC-SHA256 under `key` over the pair, the sender's direction, the packet's number
+## and what it says without "pt", as its JSON reads once parsed (the same text on both phones).
+func pair_tag(key: PackedByteArray, pair_label: String, dir: int, seq: int, d: Dictionary) -> String:
+	var body := d.duplicate()
+	body.erase("pt")
+	var text := "dp|%s|%d|%d|%s" % [pair_label, dir, seq, JSON.stringify(JSON.parse_string(JSON.stringify(body)))]
+	return Marshalls.raw_to_base64(_crypto.hmac_digest(HashingContext.HASH_SHA256, key, text.to_utf8_buffer()).slice(0, 12))
 
 
 # ---------------------------------------------------------------- sealed packets
@@ -431,6 +456,13 @@ func open_packet(pkt: PackedByteArray) -> Dictionary:
 	var d: Variant = JSON.parse_string(plain.slice(0, plain.size() - pad).get_string_from_utf8())
 	if not d is Dictionary:
 		return {}
+	if not tag_in.is_empty():
+		# The other member gave this phone a pair key: what has no tag of it is another member of
+		# the match (it holds the room's keys) speaking in its name. Before the number moves.
+		var pt: Variant = (d as Dictionary).get("pt")
+		if typeof(pt) != TYPE_STRING or String(pt).length() != 16 or not _crypto.constant_time_compare(
+				pair_tag(tag_in, label, 1 if host else 0, seq, d).to_utf8_buffer(), String(pt).to_utf8_buffer()):
+			return {}
 	_in_seq = seq
 	return d
 
@@ -465,14 +497,71 @@ static func candidate_ok(ip: Variant, p: Variant, local := false) -> bool:
 
 
 ## The other phone's candidate list from a room message: the valid entries ([ip, port]), at most
-## MAX_CANDIDATES.
-static func candidates_from(v: Variant, local := false) -> Array:
+## MAX_CANDIDATES. An address of a private range (a home or office network, a carrier's inner
+## one) is taken only when it lies in a network this phone is in itself, and only one of them: a
+## hostile opponent cannot point this phone's hole-punch packets at the machines of the network
+## it sits in. `own`: this phone's own addresses (IP.get_local_addresses when left empty).
+static func candidates_from(v: Variant, local := false, own: Array = []) -> Array:
 	var out := []
 	if not v is Array:
 		return out
+	if own.is_empty() and not local:
+		own = Array(IP.get_local_addresses())
+	var inner := false
 	for c: Variant in (v as Array).slice(0, MAX_CANDIDATES):
 		if c is Array and (c as Array).size() == 2 and candidate_ok(c[0], c[1], local):
-			out.append([String(c[0]), int(c[1])])
+			var a := String(c[0])
+			if not local and is_private(a):
+				if inner or not same_network(a, own):
+					continue
+				inner = true
+			out.append([a, int(c[1])])
+	return out
+
+
+## True for an address inside a private range: IPv4 10/8, 172.16/12, 192.168/16 and the carriers'
+## 100.64/10, IPv6 fc00::/7, and every IPv4 address written as an IPv6 one (::ffff:...; the plain
+## form is what a phone offers).
+static func is_private(ip: String) -> bool:
+	var low := ip.to_lower()
+	if low.contains(":"):
+		return low.begins_with("fc") or low.begins_with("fd") or low.begins_with("::ffff:")
+	var p := low.split(".")
+	if p.size() != 4:
+		return false
+	var a := int(p[0])
+	var b := int(p[1])
+	return a == 10 or (a == 172 and b >= 16 and b <= 31) or (a == 192 and b == 168) or (a == 100 and b >= 64 and b <= 127)
+
+
+## True when the private address `ip` lies in a network one of `own` (this phone's addresses) is
+## in: the same first two numbers for IPv4 (the game cannot read the network's mask; this covers
+## the usual /16 to /24), the same first four groups for IPv6.
+static func same_network(ip: String, own: Array) -> bool:
+	if ip.to_lower().begins_with("::ffff:"):
+		return false
+	var v6 := ip.contains(":")
+	var mine := _net_part(ip)
+	for o: Variant in own:
+		var other := String(o)
+		if other.contains(":") == v6 and is_private(other) and not other.contains("%") and _net_part(other) == mine:
+			return true
+	return false
+
+
+static func _net_part(ip: String) -> String:
+	if not ip.contains(":"):
+		return ip.get_slice(".", 0) + "." + ip.get_slice(".", 1)
+	var halves := ip.to_lower().split("::")
+	var groups := Array(halves[0].split(":", false))
+	var tail := Array(halves[1].split(":", false)) if halves.size() > 1 else []
+	while groups.size() + tail.size() < 8:
+		groups.append("0")
+	groups.append_array(tail)
+	var out := ""
+	for i in 4:
+		var g := String(groups[i]).lstrip("0")
+		out += (g if g != "" else "0") + ":"
 	return out
 
 

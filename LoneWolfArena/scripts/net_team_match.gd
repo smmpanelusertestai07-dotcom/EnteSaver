@@ -181,7 +181,8 @@ func _on_seeker(id: String, saw: Array) -> void:
 
 func _on_answered(accepted: bool, _who: String) -> void:
 	if searching and not accepted and _asked != "":
-		_snubbed[_asked] = Time.get_ticks_msec()
+		# (one that did not answer the quick invite at all is skipped NetMatch.SILENT_MS, not SNUB_MS)
+		_snubbed[_asked] = Time.get_ticks_msec() + (NetMatch.SILENT_MS - SNUB_MS if Game.cloud_service().invite_unanswered else 0)
 		_asked = ""
 
 

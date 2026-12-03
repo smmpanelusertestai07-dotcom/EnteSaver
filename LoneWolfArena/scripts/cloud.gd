@@ -148,8 +148,33 @@ const PING_S := 5.0            # PINGREQ while connected: the keep-alive and the
 const PEER_PING_S := 2.0       # encrypted room ping in a match: the round trip to the other phone (peer_rtt)
 const STATE_IDLE_MS := 250     # a state that did not change goes out this often (it is sent twice, then skipped)
 const MAX_MESSAGE := 4096
+## An MQTT packet longer than this (no message of the game comes near: MAX_MESSAGE and a topic) is
+## dropped as its bytes come, never kept whole: anyone can publish on the shared topics, and a
+## packet's length field can say up to 256 MB.
+const MAX_PACKET_IN := 16384
+## Players in the lobby list at once who are nobody to this phone yet. Friends, the group's members,
+## players asked to be friends and recent opponents come on top of it (their own lists bound them):
+## no crowd of strangers, real or made up, pushes them out (_peer_room).
 const MAX_PEERS := 40
+## A lobby announce is SIGNED by the key its id is the hash of (hello_text) and carries its time
+## ("ts", unix ms). One whose time is further than this from this phone's clock is not taken (a
+## recorded announce cannot be played again later than that), and for a listed player only a newer
+## one than the last. Signatures are checked HELLO_PER_FRAME a frame, listed players and friends
+## first, out of two short queues (HELLO_QUEUE_MAX each): a flood of made-up announces costs a
+## bounded time and no memory, and lists nobody.
+const HELLO_WINDOW_MS := 600000
+const HELLO_PER_FRAME := 3
+const HELLO_QUEUE_MAX := 48
 const INBOX_RATE := 4.0        # inbox messages handled per second (each invite costs an RSA decrypt)
+## The inbox's budgets per class and per known player (_inbox_take): the kinds with a class budget
+## of their own (the bucket's key), and the rates (a second) and bursts. Friend requests have the
+## larger burst: the relay hands every one waiting for this phone over at once on connecting (one
+## left over waits there for the next connection).
+const INBOX_CLASS := {"inv": "in-ci", "tinv": "in-ci", "ginv": "in-ci", "frq": "in-cf", "fra": "in-cf"}
+const INBOX_CLASS_RATE := 2.0
+const INBOX_CLASS_BURST := {"in-ci": 6.0, "in-cf": 12.0}
+const INBOX_OWN_RATE := 2.0
+const INBOX_OWN_BURST := 6.0
 const JOIN_TIMEOUT_MS := 15000 # a custom-room join attempt gives up after this
 const ANSWER_WAIT_MS := 1200   # a room answer without a signature waits this long for a signed one (join_room)
 const ROOM_SIGNED := ["groster", "gkick", "gend", "gstart"]   # what only a room's host may say: it signs them (_group_send)
@@ -214,6 +239,7 @@ var _ws: WebSocketPeer
 var _connected := false        # CONNACK received
 var _sent_connect := false
 var _rx := PackedByteArray()
+var _rx_skip := 0              # bytes of an oversized packet (MAX_PACKET_IN) still to drop as they come
 var _pid := 0
 var _ping_t := 0.0
 var _announce_t := 0.0
@@ -231,7 +257,7 @@ var _seq := 0
 var _their_seq := -1
 var _join_t := 0.0
 var _announced_im := false     # the "im" (in a match) flag of this phone's last lobby announce
-var _outgoing := {}            # {"id", "name", "bundle", "room", "aes", "mac", "t"}
+var _outgoing := {}            # {"id", "name", "bundle", "room", "aes", "mac", "t", "quick", "took": its "acc" came}
 var _incoming := {}            # {"id", "name", "bundle", "room", "aes", "mac", "t"}
 var _last_heard := 0
 var _last_live := 0             # the last message from the other phone that its arena is up (LOAD_KINDS aside)
@@ -239,6 +265,10 @@ var _inbox_budget := 8.0
 var _crypto := Crypto.new()
 var _dir_wants := {}           # who wants the player cards (the ONLINE window, PROFILE): listened to while any does
 var _dir_queue: Array = []     # cards waiting for their signature check
+var _hi_known: Array = []      # lobby announces waiting for theirs: of listed players, friends, the group's members
+var _hi_new: Array = []        # ... and of players new to this phone
+var _hello_signers := {}       # friends whose announce came signed while this phone ran (id -> true)
+var _hello_ts := 0             # the time of this phone's last announce: each one is later (unix ms)
 var _card_t := 0.0             # seconds until this phone's card is published again
 var _card_sig := ""            # what the card last published shows (card_key)
 var _card_ts := 0              # its time: each new card is at least a second later (others keep the newest)
@@ -339,6 +369,22 @@ var seek_team := 0
 ## (which takes it at once), friend or not (play_again_wanted, _on_team_invite).
 var play_again := {}
 const QUICK_SEEN_MAX := 64     # seekers remembered by a search (a flood of made-up ids cannot grow it)
+## A QUICK MATCH challenge is answered by the other phone itself (it is searching too): one not
+## answered this long has failed (a friend's challenge waits INVITE_TIMEOUT_MS for a person).
+const QUICK_TIMEOUT_MS := 5000
+## The signed search messages' kinds ("t"). Builds up to 1.11.0 say "seek" / "gseek" unsigned and
+## would take this build's ones for their own kind (count their players as found, challenge them,
+## and never get a match with them): under another name they do not hear them at all, as this
+## build does not hear theirs. The two kinds search side by side.
+const SEEK_KIND := "seek2"
+const GSEEK_KIND := "gseek2"
+var invite_unanswered := false # the last challenge that failed got no answer at all (false: it was declined)
+var _seek_c := ""              # this search's word (as "gseek"'s "c": MM_NONCE_S), the one before, when it changed
+var _seek_c0 := ""
+var _seek_c_ms := 0
+var _seek_ts := 0              # the time of this phone's last "seek" (unix ms, each one later)
+var _seek_heard := {}          # id -> {"ts": its last "seek"'s time, "c": its word, "pk": its key, "ms0": when first heard}
+const SEEK_UNLISTED_MS := 8000 # a seeker heard this long and not listed is challenged with its "seek"'s key (_challenge_target)
 
 ## GROUPS (design/GROUPS.txt): up to GROUP_MAX players in the lobby, one of them the LEADER, in the
 ## group's own end-to-end encrypted room ROOT/g/<gid> (the match room's packets with the group's
@@ -364,6 +410,7 @@ var _grp := {}                 # the group's keys and bookkeeping: gid, aes, mac
 var _ginv := {}                # the group invite waiting here: {"id", "name", "bundle", "gid", "room", "aes", "mac", "size", "t"}
 var _multi := {}               # the all-human match: ids (id -> slot), seq, heard, ka, joined, left, state_t, t0
 var _buckets := {}             # token buckets per sender (group and match rooms): key -> [tokens, ms]
+const BUCKETS_MAX := 512
 
 
 func _ready() -> void:
@@ -402,6 +449,8 @@ func start_lobby() -> void:
 func stop_lobby() -> void:
 	_want_lobby = false
 	peers.clear()
+	_hi_known.clear()
+	_hi_new.clear()
 	if _connected:
 		_unsubscribe(ROOT + "/lobby")
 	if not in_session and _outgoing.is_empty() and _room == "" and _grp.is_empty() and _ws != null:
@@ -439,6 +488,8 @@ func _use_key(k: CryptoKey) -> void:
 	_key = k
 	_pk_pem = _key.save_to_string(true)
 	my_id = _pk_pem.sha256_text().left(32)
+	if not key_text_ok(_pk_pem):
+		key_texts_strict = false     # (see key_text_ok: never stricter than this phone's own key)
 
 
 ## The short code a player is known by (the start of the id).
@@ -453,6 +504,7 @@ func _connect() -> void:
 	_ws.supported_protocols = PackedStringArray(["mqtt"])
 	_ws.inbound_buffer_size = 1 << 20      # a public broker forwards anyone's messages up to 1 MB
 	_rx.clear()
+	_rx_skip = 0
 	_connected = false
 	_sent_connect = false
 	_connect_t = 0.0
@@ -491,6 +543,7 @@ func _reconnect() -> void:
 	_ws = null
 	_connected = false
 	_rx.clear()
+	_rx_skip = 0
 	status = "offline"
 	_retry_t = 0.5
 
@@ -608,6 +661,25 @@ func load_stall(since: int) -> bool:
 	return since - _listen_ms <= LOAD_STALL_MS
 
 
+## Invites that waited too long: a group invite and a challenge here INVITE_TIMEOUT_MS, a
+## challenge sent as long, or QUICK_TIMEOUT_MS when it is a QUICK MATCH one that got no "acc" yet
+## (the other phone answers those by itself; once it did, the room handshake has the long wait: a
+## slow connection is not a silent seeker); invite_unanswered tells a timeout from a decline.
+func _tick_invites(now: int) -> void:
+	if not _ginv.is_empty() and now - int(_ginv.t) > INVITE_TIMEOUT_MS:
+		_ginv = {}
+		group_changed.emit()
+	var short := bool(_outgoing.get("quick", false)) and not bool(_outgoing.get("took", false))
+	if not _outgoing.is_empty() and not in_session and now - int(_outgoing.t) > (QUICK_TIMEOUT_MS if short else INVITE_TIMEOUT_MS):
+		var who := String(_outgoing.name)
+		cancel_invite()
+		invite_unanswered = true
+		invite_answered.emit(false, who)
+	if not _incoming.is_empty() and now - int(_incoming.t) > INVITE_TIMEOUT_MS:
+		_incoming = {}
+		invite_cancelled.emit()
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		_paused_unix = Time.get_unix_time_from_system()
@@ -713,6 +785,7 @@ func _process(delta: float) -> void:
 	while not _dir_queue.is_empty() and checked < CARDS_PER_FRAME:
 		checked += 1
 		_check_card(_dir_queue.pop_front())
+	_tick_hellos()
 	if _want_lobby:
 		_announce_t -= delta
 		if in_match_now() != _announced_im:
@@ -741,21 +814,14 @@ func _process(delta: float) -> void:
 		_set_away(opp, now - (_last_live if _away_ids.has(opp) else _last_heard) > AWAY_AFTER_MS)
 	if in_session and now - _last_heard > wait_ms:
 		end_session("left")
-	if not _ginv.is_empty() and now - int(_ginv.t) > INVITE_TIMEOUT_MS:
-		_ginv = {}
-		group_changed.emit()
-	if not _outgoing.is_empty() and not in_session and now - int(_outgoing.t) > INVITE_TIMEOUT_MS:
-		var who := String(_outgoing.name)
-		cancel_invite()
-		invite_answered.emit(false, who)
-	if not _incoming.is_empty() and now - int(_incoming.t) > INVITE_TIMEOUT_MS:
-		_incoming = {}
-		invite_cancelled.emit()
+	_tick_invites(now)
 
 
 ## Every frame while connected (now: the tick clock): the room handshake (and how long a challenge
 ## accepted here may take), the keep-alive while the match loads, the custom-room join.
 func _tick_room(delta: float, now := Time.get_ticks_msec()) -> void:
+	if session_multi and _room != "":
+		_mk_tick(now)                    # (who sent what in an all-human match: the pair keys)
 	if _room != "" and not in_session:
 		_join_t -= delta
 		if _join_t <= 0.0:
@@ -912,6 +978,8 @@ func _publish_json(topic: String, d: Dictionary) -> void:
 
 
 func _parse() -> void:
+	if _rx_skip > 0 and not _rx_drop():
+		return
 	while _rx.size() >= 2:
 		var mult := 1
 		var length := 0
@@ -929,6 +997,12 @@ func _parse() -> void:
 			if i > 4:
 				_rx.clear()            # malformed
 			return
+		if length > MAX_PACKET_IN:
+			_last_rx_ms = Time.get_ticks_msec()
+			_rx_skip = i + length
+			if not _rx_drop():
+				return
+			continue
 		if _rx.size() < i + length:
 			return
 		var header := _rx[0]
@@ -995,6 +1069,14 @@ func _parse() -> void:
 					_pingreq_ms = 0
 
 
+## Drops what has come of an oversized packet (_rx_skip bytes still to go); true once it is gone.
+func _rx_drop() -> bool:
+	var k := mini(_rx_skip, _rx.size())
+	_rx = _rx.slice(k)
+	_rx_skip -= k
+	return _rx_skip == 0
+
+
 ## kept: the relay's stored copy of a retained message, handed over for a new SUBSCRIBE (false:
 ## its sender published it just now).
 func _on_publish(topic: String, payload: PackedByteArray, kept := false) -> void:
@@ -1057,13 +1139,29 @@ func _on_publish(topic: String, payload: PackedByteArray, kept := false) -> void
 
 ## The lobby announce ("hi"): the id, name, outfit and public key, and "im": true while this phone
 ## plays a match (in_match_now: the FRIENDS / ONLINE rows read IN A MATCH there). Only that flag:
-## never the session's room or code. Without "im" (as before, and every older build) a player
-## reads as in the lobby.
+## never the session's room or code. Without "im" a player reads as in the lobby. It is SIGNED
+## ("sig" over hello_text, with its time "ts" in unix ms, each one later than the last): nobody
+## announces under an id whose key they do not hold, and a recorded announce is of no use after
+## HELLO_WINDOW_MS. Builds up to 1.11.0 read the fields they know and ignore the two new ones.
 func hello_msg() -> Dictionary:
 	var d := {"t": "hi", "id": my_id, "name": String(Game.profile.name), "bundle": String(Game.profile.bundle), "pk": _pk_pem}
 	if in_match_now():
 		d["im"] = true
+	if _key != null:
+		_hello_ts = maxi(unix_ms(), _hello_ts + 1)
+		d["ts"] = _hello_ts
+		d["sig"] = _sign(hello_text(my_id, String(d.name), String(d.bundle), d.has("im"), _hello_ts))
 	return d
+
+
+## What a lobby announce signs: who, the name and outfit as sent, the IN A MATCH flag and the time.
+static func hello_text(id: String, who: String, bundle: String, im: bool, ts: int) -> String:
+	return "hi|%s|%s|%s|%d|%d" % [id, who, bundle, 1 if im else 0, ts]
+
+
+## The wall clock in milliseconds (what the signed lobby and search messages carry as "ts").
+static func unix_ms() -> int:
+	return int(Time.get_unix_time_from_system() * 1000.0)
 
 
 ## Whether this phone is in a match now (a session running, or an all-human one starting).
@@ -1076,37 +1174,155 @@ func peer_in_match(id: String) -> bool:
 	return peers.has(id) and bool((peers[id] as Dictionary).get("im", false))
 
 
+## A lobby announce off the relay (anyone can publish one): the cheap tests here (the fields, the
+## time window, the id is the key's hash, newer than the last one of a listed player), then it
+## waits for its signature check (_tick_hellos). An announce without a signature (a build up to
+## 1.11.0, or a made-up one) is not listed.
 func _on_lobby(d: Dictionary) -> void:
 	if String(d.get("t", "")) != "hi":
 		return
 	var id := String(d.id)
-	if id == my_id or typeof(d.get("pk")) != TYPE_STRING or String(d.pk).length() > 1200 or id != String(d.pk).sha256_text().left(32):
+	var ts: Variant = d.get("ts")
+	if id == my_id:
 		return
-	if not peers.has(id) and peers.size() >= MAX_PEERS:
+	if ts == null and d.get("sig") == null:
+		_old_friend_hello(d, id)        # (a build up to 1.11.0 signs no announce)
 		return
-	var who := Game.clean_name(String(d.get("name", ""))) if typeof(d.get("name")) == TYPE_STRING else ""
-	var b := String(CharacterModel.bundle_info(String(d.get("bundle", "default")) if typeof(d.get("bundle")) == TYPE_STRING else "default").id)
+	if not (ts is float or ts is int):
+		return
+	for k in ["pk", "sig", "name", "bundle"]:
+		if typeof(d.get(k)) != TYPE_STRING:
+			return
+	var pk := String(d.pk)
+	if pk.length() > 1200 or String(d.sig).length() > 700 or String(d.name).length() > 64 or String(d.bundle).length() > 64 \
+			or "|" in String(d.name) or "|" in String(d.bundle):
+		return
+	if not absf(float(ts) - float(unix_ms())) <= HELLO_WINDOW_MS:
+		return                       # recorded long ago (or a clock more than ten minutes off)
+	if not Game.is_player_id(id) or not key_text_ok(pk) or id != pk.sha256_text().left(32):
+		return
+	var listed := peers.has(id)
+	if listed and int(ts) <= int((peers[id] as Dictionary).get("ts", 0)):
+		return                       # played again, or out of order
+	var q := _hi_known if listed or _peer_rank(id) >= 2 else _hi_new
+	if q.size() < HELLO_QUEUE_MAX:
+		q.append(d)
+
+
+## An announce without a signature: a build up to 1.11.0's. Listed only for a FRIEND whose own key
+## it carries (its id is the hash of that very key text, in the engine's one spelling) and whose
+## announces never came signed while this phone ran: a friend who has not updated yet still shows
+## in the lobby and can be challenged and invited (what it is sent is sealed to its real key). The
+## name shown is the one saved with the friend, never the announced one; a stranger's unsigned
+## announce lists nobody. (Anyone can still make such a friend look online, or in a match, by
+## sending one: no more than that, and not once the friend's announces come signed.)
+func _old_friend_hello(d: Dictionary, id: String) -> void:
+	if not Game.is_friend(id) or _hello_signers.has(id) or typeof(d.get("pk")) != TYPE_STRING or typeof(d.get("bundle")) != TYPE_STRING:
+		return
+	var pk := String(d.pk)
+	if pk.length() > 1200 or String(d.bundle).length() > 64 or not Game.is_player_id(id) or not key_text_ok(pk) \
+			or id != pk.sha256_text().left(32) or not _bucket("hi-old" + id, 1.0, 3.0):
+		return
 	var im := typeof(d.get("im")) == TYPE_BOOL and bool(d.im)
+	var who := Game.clean_name(String((Game.profile.friends[id] as Dictionary).get("name", "")))
+	var b := String(CharacterModel.bundle_info(String(d.bundle)).id)
 	var known := peers.has(id) and String(peers[id].name) == who and bool((peers[id] as Dictionary).get("im", false)) == im
+	peers[id] = {"name": who if who != "" else "PLAYER", "bundle": b, "pk": pk, "seen": Time.get_ticks_msec(), "im": im, "ts": 0}
+	if not known:
+		peers_changed.emit()
+
+
+## The signature checks of waiting announces: HELLO_PER_FRAME a frame, one of them always for a
+## player new to this phone (a flood under listed players' ids cannot keep newcomers out, nor
+## the other way round).
+func _tick_hellos() -> void:
+	var left := HELLO_PER_FRAME
+	if not _hi_new.is_empty():
+		left -= 1
+		_take_hello(_hi_new.pop_front())
+	while left > 0 and not (_hi_known.is_empty() and _hi_new.is_empty()):
+		left -= 1
+		_take_hello(_hi_known.pop_front() if not _hi_known.is_empty() else _hi_new.pop_front())
+
+
+## An announce whose cheap tests passed: listed when its signature is its id's.
+func _take_hello(d: Dictionary) -> void:
+	var id := String(d.id)
+	var ts := int(d.ts)
+	var im := typeof(d.get("im")) == TYPE_BOOL and bool(d.im)
 	var new_here := not peers.has(id)
-	peers[id] = {"name": who if who != "" else "PLAYER", "bundle": b, "pk": String(d.pk), "seen": Time.get_ticks_msec(), "im": im}
-	if new_here and _want_lobby:
+	if not new_here and ts <= int((peers[id] as Dictionary).get("ts", 0)):
+		return                       # (a later one was checked meanwhile)
+	if not verify_signed(String(d.pk), hello_text(id, String(d.name), String(d.bundle), im, ts), String(d.sig)):
+		return
+	if Game.is_friend(id):
+		_hello_signers[id] = true        # (from now on an unsigned announce of this friend is not its own: _old_friend_hello)
+	if new_here and not _peer_room(id):
+		return
+	var who := Game.clean_name(String(d.name))
+	var b := String(CharacterModel.bundle_info(String(d.bundle)).id)
+	var known := not new_here and String(peers[id].name) == who and bool((peers[id] as Dictionary).get("im", false)) == im
+	peers[id] = {"name": who if who != "" else "PLAYER", "bundle": b, "pk": String(d.pk), "seen": Time.get_ticks_msec(), "im": im, "ts": ts}
+	if new_here and _want_lobby and _bucket("hi-reply", 0.5, 2.0):
 		_announce_t = minf(_announce_t, ANNOUNCE_REPLY_S * randf_range(0.5, 1.0))   # so it sees this phone soon too
 	if not known:
 		peers_changed.emit()
 
 
+## How much the player `id` is to this phone: 2 a friend, a member of its group, a player it asked
+## to be friends or a recent opponent; 1 one it holds a signed card of, or heard searching for the
+## same QUICK MATCH; 0 nobody yet.
+func _peer_rank(id: String) -> int:
+	if Game.is_friend(id) or _group_has(id) or (Game.profile.friend_out as Dictionary).has(id):
+		return 2
+	for r: Variant in Game.profile.get("recent", []):
+		if r is Dictionary and String((r as Dictionary).get("id", "")) == id:
+			return 2
+	return 1 if directory.has(id) or quick_seen.has(id) else 0
+
+
+## Whether the lobby list has room for the player `id`, new to it. Rank 2 (_peer_rank) always.
+## The rest share MAX_PEERS places: when those are taken, a player this phone knows (rank 1) takes
+## the place of the unknown one heard longest ago, and an unknown one is not listed.
+func _peer_room(id: String) -> bool:
+	var rank := _peer_rank(id)
+	if rank >= 2:
+		return true
+	var n := 0
+	var out := ""
+	for p: String in peers:
+		var r := _peer_rank(p)
+		if r >= 2:
+			continue
+		n += 1
+		if r < rank and (out == "" or int(peers[p].seen) < int(peers[out].seen)):
+			out = p
+	if n < MAX_PEERS:
+		return true
+	if out == "":
+		return false
+	peers.erase(out)
+	return true
+
+
 func _on_inbox(d: Dictionary) -> void:
 	var from := String(d.get("from", "")).left(32)
-	if from == "" or from == my_id or _inbox_budget < 1.0:
+	if from == "" or from == my_id:
 		return
-	_inbox_budget -= 1.0
+	# Anyone can write to this inbox under any id: a flood of strangers' messages must not be what
+	# loses the answer this phone waits for, a friend's message, or a message of another class.
+	if not _inbox_take(String(d.get("t", "")), from):
+		return
 	match String(d.get("t", "")):
 		"inv":
 			if typeof(d.get("sec")) != TYPE_STRING or Game.is_blocked(from):
 				return                   # a blocked player's challenge is ignored (no answer)
+			if not invite_proven(d, from):
+				_dec_blind(from)         # (declined at once, never opened: no RSA decrypt before the sender is proven, S-19)
+				return
 			var sec := _crypto.decrypt(_key, Marshalls.base64_to_raw(String(d.sec)))
 			if sec.size() != 80:
+				_dec_blind(from)
 				return
 			var inv := {"id": from, "room": sec.slice(0, 16).hex_encode(), "aes": sec.slice(16, 48), "mac": sec.slice(48, 80)}
 			if busy_for_challenge():
@@ -1178,6 +1394,7 @@ func _on_inbox(d: Dictionary) -> void:
 			if String(_outgoing.get("id", "")) == from and _tagged(d, _outgoing, "dec", from):
 				var who_out := String(_outgoing.name)
 				cancel_invite(false)
+				invite_unanswered = false
 				invite_answered.emit(false, who_out)
 			elif not _grp.is_empty() and (_grp.invited as Dictionary).has(from) \
 					and _tagged(d, {"mac": _grp.mac, "room": _grp.gid}, "dec", from):
@@ -1188,22 +1405,13 @@ func _on_inbox(d: Dictionary) -> void:
 		"acc":
 			if String(_outgoing.get("id", "")) == from and not Game.is_blocked(from) and _tagged(d, _outgoing, "acc", from):
 				_last_heard = Time.get_ticks_msec()     # the room handshake follows
-		"frq":
-			# A friend request: its key proves the sender's id. Already friends: say yes again.
-			if typeof(d.get("pk")) != TYPE_STRING or from != String(d.pk).sha256_text().left(32):
-				return
-			var asker := Game.clean_name(String(d.get("name", ""))) if typeof(d.get("name")) == TYPE_STRING else ""
-			if Game.is_friend(from):
-				_publish_json(ROOT + "/u/" + from, {"t": "fra", "from": my_id, "name": String(Game.profile.name)})
-			elif not Game.is_blocked(from) and requests_allowed() and not friend_requests.has(from) \
-					and friend_requests.size() < Game.MAX_REQUESTS:
-				friend_requests[from] = {"name": asker if asker != "" else "PLAYER", "t": int(Time.get_unix_time_from_system())}
-				Game.save_profile()
-				friends_changed.emit()
-		"fra":
-			if (Game.profile.friend_out as Dictionary).has(from):
-				var friend := Game.clean_name(String(d.get("name", ""))) if typeof(d.get("name")) == TYPE_STRING else ""
-				_became_friends(from, friend)
+				_outgoing["took"] = true                # (it answered: the short wait of a quick challenge is over)
+		"frq", "fra":
+			# A friend request or its answer, straight: the same signed message that waits on the
+			# relay (waiting_msg), checked the same way. An unsigned one (builds up to 1.11.0 send
+			# one beside the signed copy on the relay, which this phone takes) is nobody's: anyone
+			# could have turned a request into a friendship, or filled the list under any name.
+			_on_waiting(String(d.t) == "frq", from, d, true)
 		"rin", "rno":
 			# The custom room's host: the password was right (wait for START) or wrong; a "rin"
 			# while in the room says it is still open.
@@ -1221,19 +1429,19 @@ func _on_inbox(d: Dictionary) -> void:
 ## The session it starts is a 1 vs 1 session (this phone hosts) whose session_team says the team.
 ## False when it did not go out.
 func team_invite(peer_id: String, size: int, coop: bool, quick := false) -> bool:
-	if team_byte(size, coop, quick) < 0 or in_session or session_multi or not _outgoing.is_empty() or not peers.has(peer_id) or not _connected:
+	var info := _challenge_target(peer_id, quick)
+	if team_byte(size, coop, quick) < 0 or in_session or session_multi or not _outgoing.is_empty() or info.is_empty() or not _connected:
 		return false
 	var pub := CryptoKey.new()
-	if pub.load_from_string(String(peers[peer_id].pk), true) != OK:
+	if pub.load_from_string(String(info.pk), true) != OK:
 		return false
 	var sec := _crypto.generate_random_bytes(80)
 	sec.append(team_byte(size, coop, quick))
 	var wrapped := _crypto.encrypt(pub, sec)
 	if wrapped.is_empty():
 		return false
-	var info: Dictionary = peers[peer_id]
 	_outgoing = {"id": peer_id, "name": info.name, "bundle": info.bundle, "room": sec.slice(0, 16).hex_encode(),
-		"aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "t": Time.get_ticks_msec()}
+		"aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "t": Time.get_ticks_msec(), "quick": quick}
 	is_host = true
 	session_rules = {}
 	session_team = {"size": size, "coop": coop}
@@ -1285,10 +1493,9 @@ func _on_team_invite(from: String, d: Dictionary) -> void:
 	if typeof(d.get("sec")) != TYPE_STRING or Game.is_blocked(from) or not team_invite_proven(d, from):
 		return
 	var sec := _crypto.decrypt(_key, Marshalls.base64_to_raw(String(d.sec)))
-	if sec.size() != 81:
-		return
-	var team := team_from_byte(sec[80])
+	var team := team_from_byte(sec[80]) if sec.size() == 81 else {}
 	if team.is_empty():
+		_dec_blind(from)
 		return
 	var inv := {"id": from, "room": sec.slice(0, 16).hex_encode(), "aes": sec.slice(16, 48), "mac": sec.slice(48, 80),
 		"team": {"size": int(team.size), "coop": bool(team.coop)}}
@@ -1329,6 +1536,8 @@ func team_seek_start(size: int) -> void:
 	seek_team = size
 	seeking = true
 	quick_seen.clear()
+	_seek_heard.clear()
+	_seek_c = ""
 	if _connected:
 		_subscribe(_seek_topic())
 
@@ -1350,6 +1559,8 @@ func seek_start() -> void:
 		team_seek_stop()               # (a team search running: its topic is left first)
 	seeking = true
 	quick_seen.clear()
+	_seek_heard.clear()
+	_seek_c = ""
 	if _connected:
 		_subscribe(SEEK_TOPIC)
 
@@ -1360,42 +1571,91 @@ func seek_stop() -> void:
 	seeking = false
 	seek_team = 0
 	quick_seen.clear()
+	_seek_heard.clear()
 
 
-## One short-lived "seek" (not retained): this phone's id and the seekers it saw lately (`saw`),
-## so two seekers know they see each other. False while offline.
+## One short-lived "seek" (not retained): this phone's id and key, the seekers it saw lately
+## (`saw`: each id followed by the word that seeker said) and its own word "c", SIGNED ("sig" over
+## seek_text, "ts" its time in unix ms, each one later), so two seekers know they see each other
+## NOW: nobody searches under an id whose key they do not hold, and a recorded "seek" names this
+## phone with an old word. False while offline.
 func send_seek(saw: Array) -> bool:
-	if not _connected or my_id == "":
+	if not _connected or my_id == "" or _key == null:
 		return false
-	_publish_json(_seek_topic(), {"t": "seek", "id": my_id, "saw": saw.slice(0, 8)})
+	var now := Time.get_ticks_msec()
+	if _seek_c == "" or now - _seek_c_ms > int(MM_NONCE_S * 1000.0):
+		_seek_c0 = _seek_c
+		_seek_c = _crypto.generate_random_bytes(4).hex_encode()
+		_seek_c_ms = now
+	var named := []
+	for id: Variant in saw.slice(0, 8):
+		named.append(String(id) + String((_seek_heard.get(String(id), {}) as Dictionary).get("c", "")))
+	_seek_ts = maxi(unix_ms(), _seek_ts + 1)
+	_publish_json(_seek_topic(), {"t": SEEK_KIND, "id": my_id, "pk": _pk_pem, "saw": named, "c": _seek_c, "ts": _seek_ts,
+		"sig": _sign(seek_text(my_id, seek_team, named, _seek_c, _seek_ts))})
 	return true
 
 
+## What a "seek" signs: who searches what (0 the 1 vs 1, else the team size), who it saw (with
+## their words), its own word and its time.
+static func seek_text(id: String, team: int, saw: Variant, c: String, ts: int) -> String:
+	return "seek|%s|%d|%s|%s|%d" % [id, team, JSON.stringify(saw), c, ts]
+
+
+## A searching player's "seek" off the relay (anyone can publish one): the cheap tests first, then
+## its signature (one check a second for a seeker already heard, a shared budget for new ones).
+## seeker_seen's `saw` names this phone only when the seek carries this search's fresh word.
 func _on_seek(payload: PackedByteArray) -> void:
-	if not seeking or payload.size() > 1024:
+	if not seeking or payload.size() > 2048:
 		return
 	var d: Variant = JSON.parse_string(payload.get_string_from_utf8())
-	if not d is Dictionary or String((d as Dictionary).get("t", "")) != "seek" or typeof(d.get("id")) != TYPE_STRING:
+	if not d is Dictionary or String((d as Dictionary).get("t", "")) != SEEK_KIND:
 		return
-	var id := String(d.id).left(32)
-	if id == my_id or id == "" or Game.is_blocked(id):
-		return                       # never this phone itself, never a blocked player
+	for k in ["id", "pk", "sig", "c"]:
+		if typeof(d.get(k)) != TYPE_STRING:
+			return                       # (a build up to 1.11.0 signs none: not matched with this one)
+	if not (d.get("ts") is float or d.get("ts") is int) or not d.get("saw") is Array:
+		return
+	var id := String(d.id)
+	var pk := String(d.pk)
+	var ts := int(d.ts)
+	if id == my_id or not Game.is_player_id(id) or Game.is_blocked(id) or pk.length() > 1200 or String(d.sig).length() > 700 \
+			or String(d.c).length() > 16 or (d.saw as Array).size() > 16 or id != pk.sha256_text().left(32) \
+			or ts <= int((_seek_heard.get(id, {}) as Dictionary).get("ts", 0)):
+		return                       # never this phone itself, never a blocked player, never a seek played again
+	if not (_bucket("sk" + id, 1.0, 3.0) if quick_seen.has(id) else _bucket("seek", 10.0, 12.0)):
+		return
+	if not verify_signed(pk, seek_text(id, seek_team, d.saw, String(d.c), ts), String(d.sig)):
+		return
 	var saw: Array = []
-	if d.get("saw") is Array:
-		for s: Variant in d.saw:
-			if typeof(s) == TYPE_STRING:
-				saw.append(String(s).left(32))
+	for s: Variant in d.saw:
+		if typeof(s) == TYPE_STRING:
+			var named := String(s).left(32)
+			var word := String(s).substr(32, 16)
+			if named != my_id or (word != "" and (word == _seek_c or word == _seek_c0)):
+				saw.append(named)
 	if not quick_seen.has(id) and quick_seen.size() >= QUICK_SEEN_MAX:
 		var oldest := ""
 		for k: String in quick_seen:
 			if oldest == "" or int(quick_seen[k]) < int(quick_seen[oldest]):
 				oldest = k
 		quick_seen.erase(oldest)       # (the one heard longest ago makes room)
+		_seek_heard.erase(oldest)
 	quick_seen[id] = Time.get_ticks_msec()
+	_seek_heard[id] = {"ts": ts, "c": String(d.c), "pk": pk,
+		"ms0": int((_seek_heard.get(id, {}) as Dictionary).get("ms0", Time.get_ticks_msec()))}
 	seeker_seen.emit(id, saw)
 
 
 ## Proof that the sender holds an invite's keys: an HMAC over what it says, the room and its id.
+## The answer to a proven invite whose keys do not open here (S-19): the same "dec" a busy phone
+## sends, its tag under keys nobody has. A wrong ciphertext and a right one are answered alike, so
+## the answers tell the sender nothing about this phone's key.
+func _dec_blind(to: String) -> void:
+	var junk := {"room": _crypto.generate_random_bytes(16).hex_encode(), "mac": _crypto.generate_random_bytes(32)}
+	_publish_json(ROOT + "/u/" + to, {"t": "dec", "from": my_id, "mac": _tag(junk, "dec", my_id)})
+
+
 func _tag(inv: Dictionary, what: String, sender: String) -> String:
 	return _crypto.hmac_digest(HashingContext.HASH_SHA256, inv.mac, (what + String(inv.room) + sender).to_utf8_buffer()).hex_encode()
 
@@ -1405,25 +1665,39 @@ func _tagged(d: Dictionary, inv: Dictionary, what: String, sender: String) -> bo
 		_tag(inv, what, sender).to_utf8_buffer(), String(d.mac).to_utf8_buffer())
 
 
+## Who a challenge to `peer_id` goes to: {"name", "bundle", "pk"}, {} when it cannot go out. A
+## listed player; for a QUICK MATCH challenge also a seeker this search has heard for
+## SEEK_UNLISTED_MS while its lobby announce was not taken (the places for strangers are full, or
+## one of the two clocks is further off than the announce allows): its signed "seek" proves its
+## key, so the search does not hang on the list. Such an opponent reads PLAYER here.
+func _challenge_target(peer_id: String, quick: bool) -> Dictionary:
+	if peers.has(peer_id):
+		return peers[peer_id]
+	var heard: Dictionary = _seek_heard.get(peer_id, {})
+	if quick and seeking and not heard.is_empty() and Time.get_ticks_msec() - int(heard.get("ms0", 0)) > SEEK_UNLISTED_MS:
+		return {"name": "PLAYER", "bundle": "default", "pk": String(heard.get("pk", ""))}
+	return {}
+
+
 ## Challenges a listed player: its public key wraps a fresh room name and the room's keys. A
 ## QUICK MATCH challenge (extra "quick") never goes out while a challenge or a group invite waits
 ## for this player's answer (answer_waiting): the popup's ACCEPT would enter the friend's room over
 ## it and leave the stranger waiting alone.
 func invite(peer_id: String, extra := {}) -> bool:
-	if in_session or session_multi or not _outgoing.is_empty() or not peers.has(peer_id) or not _connected:
+	var info := _challenge_target(peer_id, bool(extra.get("quick", false)))
+	if in_session or session_multi or not _outgoing.is_empty() or info.is_empty() or not _connected:
 		return false
 	if bool(extra.get("quick", false)) and answer_waiting():
 		return false
 	var pub := CryptoKey.new()
-	if pub.load_from_string(String(peers[peer_id].pk), true) != OK:
+	if pub.load_from_string(String(info.pk), true) != OK:
 		return false
 	var sec := _crypto.generate_random_bytes(80)
 	var wrapped := _crypto.encrypt(pub, sec)
 	if wrapped.is_empty():
 		return false
-	var info: Dictionary = peers[peer_id]
 	_outgoing = {"id": peer_id, "name": info.name, "bundle": info.bundle, "room": sec.slice(0, 16).hex_encode(),
-		"aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "t": Time.get_ticks_msec()}
+		"aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "t": Time.get_ticks_msec(), "quick": bool(extra.get("quick", false))}
 	is_host = true
 	session_rules = {}
 	session_team = {}
@@ -1584,6 +1858,8 @@ func forget_me() -> bool:
 	_connected = false
 	_want_lobby = false
 	peers.clear()
+	_hi_known.clear()
+	_hi_new.clear()
 	directory.clear()
 	_dir_wants.clear()
 	_rooms_wants.clear()
@@ -1944,8 +2220,6 @@ func request_friend(peer_id: String) -> bool:
 	(Game.profile.withdrawn as Array).erase(peer_id)     # a new request: no older one to delete any more
 	Game.save_profile()
 	_publish_waiting("frq", peer_id)
-	if peers.has(peer_id):
-		_publish_json(ROOT + "/u/" + peer_id, {"t": "frq", "from": my_id, "name": String(Game.profile.name), "pk": _pk_pem})
 	friends_changed.emit()
 	return true
 
@@ -1999,7 +2273,6 @@ func answer_friend(peer_id: String, accept: bool) -> void:
 	if accept:
 		Game.add_friend(peer_id, String(req.name))
 		_publish_waiting("fra", peer_id)
-		_publish_json(ROOT + "/u/" + peer_id, {"t": "fra", "from": my_id, "name": String(Game.profile.name)})
 	friends_changed.emit()
 
 
@@ -2033,9 +2306,34 @@ func _sign(text: String) -> String:
 	return Marshalls.raw_to_base64(_crypto.sign(HashingContext.HASH_SHA256, text.sha256_buffer(), _key))
 
 
+# A public key's text exactly as this game writes its own: RSA-2048 with the exponent 65537 in the
+# one spelling the engine gives it (the fixed start of the key's 294 bytes, 256 bytes of an odd
+# modulus with the top bit set, the fixed end, base64 in lines of 64). The engine's loader takes the same
+# key in many spellings (text around it, other line lengths, CRLF...), and a player id is the
+# hash of the TEXT: one key had as many ids as its owner liked. Now one key has one id.
+const PK_LEN := 451
+const PK_PATTERN := "^-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA[g-z0-9+/][A-Za-z0-9+/]{19}\\n" \
+	+ "(?:[A-Za-z0-9+/]{64}\\n){5}[A-Za-z0-9+/][Qw]IDAQAB\\n-----END PUBLIC KEY-----\\n\\z"
+static var _pk_rx: RegEx = null
+## False only on a phone whose own key text is not of that form (no build makes such a key; the
+## engine would have to write keys another way): it then takes key texts as builds up to 1.11.0 did.
+static var key_texts_strict := true
+
+
+## True for a public key text this phone takes as somebody's identity (cheap: no key is loaded).
+static func key_text_ok(pk: String) -> bool:
+	if not key_texts_strict:
+		return pk.length() <= 1200
+	if pk.length() != PK_LEN:
+		return false
+	if _pk_rx == null:
+		_pk_rx = RegEx.create_from_string(PK_PATTERN)
+	return _pk_rx.search(pk) != null
+
+
 ## Checks a signature made with the private key that belongs to `pk` (a PEM public key).
 static func verify_signed(pk: String, text: String, sig: String) -> bool:
-	if pk.length() > 1200 or sig.length() > 700:
+	if sig.length() > 700 or not key_text_ok(pk):
 		return false
 	var pub := CryptoKey.new()
 	if pub.load_from_string(pk, true) != OK:
@@ -2162,14 +2460,23 @@ static func _sign_with(key: CryptoKey, text: String) -> String:
 	return Marshalls.raw_to_base64(Crypto.new().sign(HashingContext.HASH_SHA256, text.sha256_buffer(), key))
 
 
-## A friend request ("frq") or its acceptance ("fra") that waits for `to` as a retained message.
+## A friend request ("frq") or its acceptance ("fra") for `to`, signed (waiting_text): it waits
+## for them as a retained message, which a phone that is online takes at once (every phone listens
+## to its own requests and answers), and goes to their inbox as well, the same signed message.
 func _publish_waiting(kind: String, to: String) -> void:
 	if not _connected or _key == null:
 		return
+	var msg := waiting_msg(kind, to)
+	_publish(ROOT + ("/fr/" if kind == "frq" else "/fa/") + to + "/" + my_id, JSON.stringify(msg).to_utf8_buffer(), true)
+	if peers.has(to):
+		_publish_json(ROOT + "/u/" + to, msg)
+
+
+## The signed friend request or answer of this phone for `to`.
+func waiting_msg(kind: String, to: String) -> Dictionary:
 	var ts := int(Time.get_unix_time_from_system())
-	var topic := ROOT + ("/fr/" if kind == "frq" else "/fa/") + to + "/" + my_id
-	_publish(topic, JSON.stringify({"t": kind, "from": my_id, "to": to, "name": String(Game.profile.name), "pk": _pk_pem,
-		"ts": ts, "sig": _sign(waiting_text(kind, my_id, to, ts))}).to_utf8_buffer(), true)
+	return {"t": kind, "from": my_id, "to": to, "name": String(Game.profile.name), "pk": _pk_pem,
+		"ts": ts, "sig": _sign(waiting_text(kind, my_id, to, ts))}
 
 
 func _on_card(topic: String, payload: PackedByteArray) -> void:
@@ -2260,8 +2567,8 @@ func _check_card(payload: PackedByteArray) -> void:
 
 
 ## A signed friend request or answer that waited for this phone (retained): checked, used once,
-## then deleted from the broker.
-func _on_waiting(is_request: bool, from: String, d: Dictionary) -> void:
+## then deleted from the broker. `charged`: it came through the inbox, whose budget it has passed.
+func _on_waiting(is_request: bool, from: String, d: Dictionary, charged := false) -> void:
 	var kind := "frq" if is_request else "fra"
 	var topic := ROOT + ("/fr/" if is_request else "/fa/") + my_id + "/" + from
 	for k in ["from", "to", "name", "pk", "sig"]:
@@ -2274,9 +2581,8 @@ func _on_waiting(is_request: bool, from: String, d: Dictionary) -> void:
 	if String(d.from) != from or String(d.to) != my_id or from == my_id or from != String(d.pk).sha256_text().left(32) \
 			or ts > now + 600 or now - ts > REQUEST_MAX_AGE_S:
 		return
-	if _inbox_budget < 1.0:
-		return
-	_inbox_budget -= 1.0
+	if not charged and not _inbox_take(kind, from):
+		return                           # (one waiting on the relay stays there: read at the next connection)
 	if not verify_signed(String(d.pk), waiting_text(kind, from, my_id, ts), String(d.sig)):
 		return
 	var who := Game.clean_name(String(d.name))
@@ -2936,11 +3242,14 @@ func _room_send(d: Dictionary) -> void:
 
 
 ## A room message as it goes out: version byte, IV, the AES-256-CBC of the JSON (with this phone's
-## id and the next counter), then the HMAC-SHA256 over all of that.
+## id and the next counter), then the HMAC-SHA256 over all of that. In an all-human match it carries
+## a tag for every member this phone gave a pair key ("a", _mk_tag).
 func _room_packet(d: Dictionary) -> PackedByteArray:
 	_seq += 1
 	if _seq_kept > 0 and _seq >= _seq_kept - 100:
 		_save_resume()               # (the file's counter keeps ahead of the one in use)
+	if session_multi and not _multi.is_empty():
+		_mk_tag(d, _seq)
 	return _seal(d, my_id, _seq, _aes, _mac)
 
 
@@ -3385,6 +3694,7 @@ func _tick_pairs(delta: float) -> void:
 			continue
 		var p: NetDirect = _pairs[id]
 		var meta: Dictionary = _pair_meta[id]
+		_pair_tags(id, p)
 		if not bool(meta.peer):
 			meta.ht = float(meta.ht) - delta
 			if float(meta.ht) <= 0.0 and int(meta.hn) < 5:
@@ -3407,6 +3717,17 @@ func _tick_pairs(delta: float) -> void:
 				_on_multi_state(d, id, true)
 			else:
 				_on_multi_voice(d, id)
+
+
+## A pair's tag keys follow the match's pair keys ("mk"): this phone's key for that member on what
+## goes out, and that member's key for this phone required on what comes in once it gave one (a
+## member speaking in another's name over the direct path is not taken, as in the room).
+func _pair_tags(id: String, p: NetDirect) -> void:
+	if not _multi.has("mk"):
+		return
+	var mk: Dictionary = _multi.mk
+	p.tag_out = (mk.kout as Dictionary).get(id, PackedByteArray())
+	p.tag_in = (mk.kin as Dictionary).get(id, PackedByteArray())
 
 
 ## Whether that member's pair is up now (tests, the HUD tag).
@@ -3694,6 +4015,7 @@ func _vk_out(d: Dictionary) -> void:
 		_room_send(d)
 	elif voice_group_ready():
 		_grp.seq = int(_grp.seq) + 1
+		_gv_tag(d, int(_grp.seq))
 		_publish(ROOT + "/g/" + String(_grp.gid) + "/v", _seal(d, my_id, int(_grp.seq), _grp.aes, _grp.mac))
 
 
@@ -3895,6 +4217,7 @@ func send_group_voice(frame: PackedByteArray, group_only := false) -> bool:
 		_vk_sync()
 		d = {"k": "gv", "g": true, "s": Marshalls.raw_to_base64(_vk_seal(frame))}
 	_grp.seq = int(_grp.seq) + 1
+	_gv_tag(d, int(_grp.seq))
 	_publish(ROOT + "/g/" + String(_grp.gid) + "/v", _seal(d, my_id, int(_grp.seq), _grp.aes, _grp.mac))
 	return true
 
@@ -3930,6 +4253,9 @@ func _on_group_voice(payload: PackedByteArray) -> void:
 	var seen: Dictionary = _grp.get("vtheir", {})
 	if int(d.n) <= int(seen.get(f, -1)):
 		return
+	var vk: PackedByteArray = (_grp.get("vi", {}) as Dictionary).get(f, PackedByteArray())
+	if not vk.is_empty() and not _gv_tag_ok(d, f, int(d.n), vk):
+		return                       # not from f: another member speaking (or silencing f) in its name
 	seen[f] = int(d.n)
 	_grp.vtheir = seen
 	if String(d.k) != "gv":
@@ -3947,9 +4273,173 @@ func _on_group_voice(payload: PackedByteArray) -> void:
 		voice_from.emit(frame, f, mate)
 
 
+# ---------------------------------------------------------------- the group's voice topic: who sent it
+# The group's voice topic (ROOT/g/<gid>/v) is sealed with the group's keys, which every member holds,
+# and a frame names its own sender: without more, any member could speak in another's name there, or
+# silence it with one frame carrying a huge counter. So each member of this build gives every other
+# member whose key it knows a key of their own pair (32 random bytes, RSA-wrapped to that member's key)
+# in a "gvk" {"w": {id: wrap}} in the group room, signed as everything it says there (_group_packet; a
+# room's host signs its "gvk" too), and puts "gt" on whatever it sends on the voice topic: for each
+# member it gave a key, the first 2 bytes of that member's id and 6 bytes of HMAC-SHA256 under that
+# pair's key over gv_text. A member that holds a sender's key takes nothing under its id there without
+# its tag, checked before the counter moves. A member of a build up to 1.11.0 sends no "gvk" and no
+# tags: its frames count as before; it ignores both.
+const GVK_EVERY_MS := 3000       # this phone's "gvk" again this often for GVK_FOR_MS after a change
+const GVK_FOR_MS := 30000
+
+
+## What a voice-topic tag covers: the group, the sender, the counter and the message without "gt",
+## "f" and "n", as its JSON reads once parsed (`parsed`: it was; the same text on both phones).
+static func gv_text(gid: String, from: String, n: int, d: Dictionary, parsed: bool) -> String:
+	var body := d.duplicate()
+	for k in ["gt", "f", "n"]:
+		body.erase(k)
+	var text := JSON.stringify(body) if parsed else JSON.stringify(JSON.parse_string(JSON.stringify(body)))
+	return "gv|%s|%s|%d|%s" % [gid, from, n, text]
+
+
+## A group member's public key to wrap a voice key to: any text this phone holds whose hash is the
+## member's id (only that member can open the wrap); "" when none.
+func _gvk_pk(id: String) -> String:
+	var lead := id == String(group.get("leader", ""))
+	for pem: Variant in [_member_key(id), (peers.get(id, {}) as Dictionary).get("pk", ""), (directory.get(id, {}) as Dictionary).get("pk", ""),
+			_vpks.get(id, ""), _grp.get("lpk", "") if lead else "", _grp.get("host_pk", "") if lead else ""]:
+		if typeof(pem) == TYPE_STRING and String(pem) != "" and String(pem).sha256_text().left(32) == id and key_text_ok(String(pem)):
+			return String(pem)
+	return ""
+
+
+## Every frame in a group (let in): a key for each member whose key this phone knows and gave none
+## yet, and this phone's "gvk" when that changed (at most two a second) and every GVK_EVERY_MS for
+## GVK_FOR_MS after (a message sent before a member listened is lost).
+func _gvk_tick(now: int) -> void:
+	if _key == null:
+		return
+	if not _grp.has("vo"):
+		_grp.vo = {}
+		_grp.vw = {}
+		_grp.vt = -100000
+		_grp.v0 = -100000
+		_grp.vd = false
+	var vo: Dictionary = _grp.vo
+	var vw: Dictionary = _grp.vw
+	for m: Dictionary in group.members:
+		var id := String(m.id)
+		if id == my_id or vo.has(id):
+			continue
+		var pem := _gvk_pk(id)
+		var pub := CryptoKey.new()
+		if pem == "" or pub.load_from_string(pem, true) != OK:
+			continue
+		var k := _crypto.generate_random_bytes(32)
+		vo[id] = k
+		vw[id] = Marshalls.raw_to_base64(_crypto.encrypt(pub, k))
+		_grp.vd = true
+		_grp.v0 = now
+	var due := (bool(_grp.vd) and now - int(_grp.vt) >= 500) or (now - int(_grp.v0) <= GVK_FOR_MS and now - int(_grp.vt) >= GVK_EVERY_MS)
+	if vw.is_empty() or not due:
+		return
+	_grp.vd = false
+	_grp.vt = now
+	var w := {}
+	for m: Dictionary in group.members:
+		if vw.has(String(m.id)):
+			w[String(m.id)] = vw[String(m.id)]
+	if not w.is_empty():
+		_group_send({"k": "gvk", "w": w})
+
+
+## A member's proven "gvk": its key for its tags to this phone (decrypted once per new wrap). No wrap
+## for this phone (it does not know this phone's key) means its frames count unproven, as before.
+func _on_gvk(f: String, d: Dictionary) -> void:
+	var w: Variant = d.get("w")
+	if not w is Dictionary or (w as Dictionary).size() > MK_MAX_W:
+		return
+	if not _grp.has("vi"):
+		_grp.vi = {}
+		_grp.vwi = {}
+	var mine: Variant = (w as Dictionary).get(my_id)
+	if typeof(mine) != TYPE_STRING or String(mine).length() > 400:
+		(_grp.vi as Dictionary).erase(f)
+		(_grp.vwi as Dictionary).erase(f)
+		return
+	if String(mine) == String((_grp.vwi as Dictionary).get(f, "")) or not _bucket("gvk" + f, 1.0, 3.0):
+		return                           # (its same key again: no decrypt)
+	var k := _crypto.decrypt(_key, Marshalls.base64_to_raw(String(mine)))
+	if k.size() == 32:
+		_grp.vi[f] = k
+		_grp.vwi[f] = String(mine)
+
+
+## This phone's tags on what it sends on the group's voice topic (none while it gave no key).
+func _gv_tag(d: Dictionary, n: int) -> void:
+	d.erase("gt")
+	var vo: Dictionary = _grp.get("vo", {})
+	if vo.is_empty():
+		return
+	var text := gv_text(String(_grp.gid), my_id, n, d, false).to_utf8_buffer()
+	var tags := PackedByteArray()
+	for id: String in vo:
+		tags.append_array(id.left(4).hex_decode())
+		tags.append_array(_crypto.hmac_digest(HashingContext.HASH_SHA256, vo[id], text).slice(0, 6))
+	d["gt"] = Marshalls.raw_to_base64(tags)
+
+
+## True when `d` (from `f`, its counter `n`) carries the tag f's key for this phone makes.
+func _gv_tag_ok(d: Dictionary, f: String, n: int, key: PackedByteArray) -> bool:
+	var gt: Variant = d.get("gt")
+	if typeof(gt) != TYPE_STRING or String(gt).length() > 160:
+		return false
+	var tags := Marshalls.base64_to_raw(String(gt))
+	if tags.is_empty() or tags.size() % 8 != 0:
+		return false
+	var me := my_id.left(4).hex_decode()
+	var want := _crypto.hmac_digest(HashingContext.HASH_SHA256, key, gv_text(String(_grp.gid), f, n, d, true).to_utf8_buffer()).slice(0, 6)
+	for at in range(0, tags.size(), 8):
+		if tags.slice(at, at + 2) == me and _crypto.constant_time_compare(want, tags.slice(at + 2, at + 8)):
+			return true
+	return false
+
+
 func send_event(kind: String, data: Array = []) -> void:
 	if in_session:
 		_room_send({"k": "ev", "e": kind, "d": data})
+
+
+## The inbox's budgets (S-11): whether a message of `kind` under the id `from` is read now. Anyone
+## can write to the inbox under any id, so no budget may be one that strangers' messages share with
+## what matters: the answer this phone waits for has a wide one of its own (_inbox_waited); a
+## friend, a member of the group, a player asked to be friends or a recent opponent (_peer_rank 2)
+## one per player (spent, it shares the rest's); the rest share one budget per class: challenges
+## and invites (each may cost a signature check and an RSA decrypt), friend requests and answers,
+## and everything else (_inbox_budget). A flood of made-up challenges then drops made-up
+## challenges, not a friend's challenge, a friend request or a room's answer.
+func _inbox_take(kind: String, from: String) -> bool:
+	if _inbox_waited(kind, from):
+		return true
+	if _peer_rank(from) >= 2 and _bucket("ib" + from, INBOX_OWN_RATE, INBOX_OWN_BURST):
+		return true
+	var cls := String(INBOX_CLASS.get(kind, ""))
+	if cls != "":
+		return _bucket(cls, INBOX_CLASS_RATE, float(INBOX_CLASS_BURST[cls]))
+	if _inbox_budget < 1.0:
+		return false
+	_inbox_budget -= 1.0
+	return true
+
+
+## True for an answer this phone waits for right now from that very player: to its own challenge
+## ("acc" / "dec") or to its own join by code ("gin" / "gno" / "gwait"). Each carries a tag only
+## the asked player can make and its handler tests that first (one HMAC, less than the reading
+## of the message cost), so it is weighed outside the shared budget (within a wide one of its
+## own: beyond that it shares again).
+func _inbox_waited(kind: String, from: String) -> bool:
+	match kind:
+		"acc", "dec":
+			return not _outgoing.is_empty() and String(_outgoing.get("id", "")) == from and _bucket("in-answer", 20.0, 20.0)
+		"gin", "gno", "gwait":
+			return code_state in ["asking", "waiting"] and not _cjoin.is_empty() and _bucket("in-code", 20.0, 20.0)
+	return false
 
 
 ## Whether the match's arena listens (the 1 vs 1's event_received, an all-human match's event_from).
@@ -3958,8 +4448,17 @@ func _arena_listens() -> bool:
 
 
 ## A token bucket per sender and kind (`burst` at once, then `rate` a second): false = drop it.
+## The table is bounded: at BUCKETS_MAX a new key first forgets the buckets nobody used for a
+## minute (full again by then, as a new one is), and all of them if it is still full (every sender
+## gets its burst once more; hundreds of senders within a minute are no table to keep).
 func _bucket(key: String, rate: float, burst: float) -> bool:
 	var now := Time.get_ticks_msec()
+	if _buckets.size() >= BUCKETS_MAX and not _buckets.has(key):
+		for k: String in _buckets.keys():
+			if now - int(_buckets[k][1]) > 60000:
+				_buckets.erase(k)
+		if _buckets.size() >= BUCKETS_MAX:
+			_buckets.clear()
 	var b: Array = _buckets.get(key, [burst, now])
 	var tokens := minf(burst, float(b[0]) + float(now - int(b[1])) / 1000.0 * rate)
 	var ok := tokens >= 1.0
@@ -4013,8 +4512,16 @@ func _group_has(id: String) -> bool:
 
 
 ## What a group invite signs: who sends it, to whom, and the wrapped group keys with the size.
-static func group_invite_text(from: String, to: String, sec: String) -> String:
-	return "ginv|%s|%s|%s" % [from, to, sec]
+## `signs`: the invite of a leader that signs what it says in the group's room ("v": 2, see
+## _group_send): it is part of what is signed, so nobody can take it out of an invite.
+static func group_invite_text(from: String, to: String, sec: String, signs := false) -> String:
+	return "%s|%s|%s|%s" % ["ginv2" if signs else "ginv", from, to, sec]
+
+
+## Whether a group invite says its leader signs its messages in the group's room ("v": 2).
+static func group_invite_signs(d: Dictionary) -> bool:
+	var v: Variant = d.get("v")
+	return (v is float or v is int) and float(v) >= 2.0
 
 
 ## A group invite signed by its sender's key, whose hash is the id it claims (always required).
@@ -4023,7 +4530,7 @@ func group_invite_proven(d: Dictionary, from: String) -> bool:
 		if typeof(d.get(k)) != TYPE_STRING:
 			return false
 	return String(d.pk).length() <= 1200 and from == String(d.pk).sha256_text().left(32) \
-		and verify_signed(String(d.pk), group_invite_text(from, my_id, String(d.sec)), String(d.sig))
+		and verify_signed(String(d.pk), group_invite_text(from, my_id, String(d.sec), group_invite_signs(d)), String(d.sig))
 
 
 ## The leader (or a solo: the first invite makes the group, this phone its leader) invites a friend:
@@ -4054,8 +4561,8 @@ func group_invite(friend_id: String) -> bool:
 	var sec_text := Marshalls.raw_to_base64(wrapped)
 	_code_kicked.erase(friend_id)
 	(_grp.invited as Dictionary)[friend_id] = Time.get_ticks_msec()
-	_publish_json(ROOT + "/u/" + friend_id, {"t": "ginv", "from": my_id, "name": String(Game.profile.name),
-		"bundle": String(Game.profile.bundle), "sec": sec_text, "pk": _pk_pem, "sig": _sign(group_invite_text(my_id, friend_id, sec_text))})
+	_publish_json(ROOT + "/u/" + friend_id, {"t": "ginv", "from": my_id, "name": String(Game.profile.name), "v": 2,
+		"bundle": String(Game.profile.bundle), "sec": sec_text, "pk": _pk_pem, "sig": _sign(group_invite_text(my_id, friend_id, sec_text, true))})
 	group_changed.emit()
 	return true
 
@@ -4074,7 +4581,8 @@ func _group_create(size: int) -> void:
 	seek_stop()                          # (a QUICK MATCH search ends: a group never plays a random 1 vs 1)
 	var gid := _crypto.generate_random_bytes(16).hex_encode()
 	_grp = {"gid": gid, "aes": _crypto.generate_random_bytes(32), "mac": _crypto.generate_random_bytes(32), "seq": _group_seq0(),
-		"their": {}, "seen": {}, "invited": {}, "beat_t": 0.0, "join_t": 0.0, "leader_ms": Time.get_ticks_msec(), "joining": false, "manual": false}
+		"their": {}, "seen": {}, "invited": {}, "beat_t": 0.0, "join_t": 0.0, "leader_ms": Time.get_ticks_msec(), "joining": false, "manual": false,
+		"sign": true}                    # (this phone leads it: it signs what it says in the room, _group_send)
 	group = {"gid": gid, "leader": my_id, "members": [_me_entry()], "status": "idle", "mode": "lonewolf", "size": size}
 	NetGroup.arrange(group.members, size, false)
 	_subscribe(ROOT + "/g/" + gid)
@@ -4089,9 +4597,11 @@ func _on_group_invite(from: String, d: Dictionary) -> void:
 		return
 	var sec := _crypto.decrypt(_key, Marshalls.base64_to_raw(String(d.sec)))
 	if sec.size() != 81 or not int(sec[80]) in [1, 2, 4]:
+		_dec_blind(from)
 		return
 	var gid := sec.slice(0, 16).hex_encode()
-	var inv := {"id": from, "gid": gid, "room": gid, "aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "size": int(sec[80])}
+	var inv := {"id": from, "gid": gid, "room": gid, "aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "size": int(sec[80]),
+		"lpk": String(d.pk) if group_invite_signs(d) else ""}      # (the key its leader signs with; "" a build up to 1.11.0)
 	var busy := in_session or session_multi or in_group() or (not group.is_empty() and not is_group_leader()) or not _ginv.is_empty() or in_room() \
 			or _room != "" or _accept_ms != 0       # (a duel's room handshake under way: no popup over it)
 	if busy or not Game.is_friend(from) or not NetMatch.allowed(from, my_id) or group_invited.get_connections().is_empty():
@@ -4129,7 +4639,8 @@ func answer_group_invite(accept: bool) -> void:
 	if not group.is_empty():
 		_group_close(false)
 	_grp = {"gid": inv.gid, "aes": inv.aes, "mac": inv.mac, "seq": _group_seq0(), "their": {}, "seen": {}, "invited": {},
-		"beat_t": GROUP_BEAT_S, "join_t": 0.0, "leader_ms": Time.get_ticks_msec(), "join_ms": Time.get_ticks_msec(), "joining": true, "manual": false}
+		"beat_t": GROUP_BEAT_S, "join_t": 0.0, "leader_ms": Time.get_ticks_msec(), "join_ms": Time.get_ticks_msec(), "joining": true, "manual": false,
+		"lpk": String(inv.get("lpk", ""))}
 	group = {"gid": inv.gid, "leader": inv.id, "members": [{"id": inv.id, "name": inv.name, "bundle": inv.bundle, "team": 0, "slot": 0}],
 		"status": "joining", "mode": "lonewolf", "size": int(inv.size)}
 	_subscribe(ROOT + "/g/" + String(inv.gid))
@@ -4269,7 +4780,7 @@ const CODE_LEN := 10           # 2 bucket digits + 8 secret digits
 const CODE_STRETCH := 10000    # HMAC rounds that make a code's key
 var my_code := ""              # this phone's group code (CODE_LEN digits), made once per run
 var code_join := false         # the leader's switch JOIN BY CODE (off until turned on, every run)
-var code_state := ""           # this phone's own JOIN BY CODE: "", "asking", "in", "full", "none", "blocked", "failed"
+var code_state := ""           # this phone's own JOIN BY CODE: "", "asking", "waiting", "in", "full", "none", "said_no", "no_answer", "blocked", "failed"
 var _cjoin := {}               # {"code", "key", "t", "ask_t"}: the join by code under way
 var _code_topic := ""          # the bucket this phone listens on for asks with its code
 var _code_keys := {}           # code -> its stretched key (the own one, the one being joined)
@@ -4417,8 +4928,10 @@ func _tick_code(delta: float, now: int) -> void:
 			_cjoin.ask_t = CODE_ASK_S
 			_publish_json(code_topic(String(_cjoin.code)), _code_ask_msg())
 		if now - int(_cjoin.t) > (CODE_ASK_WAIT_MS + 3000 if code_state == "waiting" else CODE_WAIT_MS):
+			# (a leader that was asked and never answered is not "no group with this code")
+			var asked := code_state == "waiting"
 			_cjoin = {}
-			code_state = "none"
+			code_state = "no_answer" if asked else "none"
 			group_changed.emit()
 
 
@@ -4430,13 +4943,16 @@ func _on_code_ask(d: Dictionary, accepted := false) -> Dictionary:
 		return {}
 	if in_room() or not is_group_leader() or in_session or session_multi or seeking:
 		return {}
-	if not accepted and (not _bucket("gc", CODE_RATE, 8.0) or not _bucket("gc" + from, 0.5, 3.0)):
+	if not accepted and not _bucket("gc", CODE_RATE, 8.0):
 		return {}
 	var key := _code_key(group_code())
-	if not _crypto.constant_time_compare(_code_tag(key, "gask" + from).to_utf8_buffer(), String(d.mac).to_utf8_buffer()):
+	if String(d.mac).length() > 64 or not _crypto.constant_time_compare(_code_tag(key, "gask" + from).to_utf8_buffer(), String(d.mac).to_utf8_buffer()):
 		return {}                    # another group's code in the same bucket
+	# (the sender's own budget only after the tag: an ask that does not know the code leaves nothing behind)
+	if not accepted and not _bucket("gc" + from, 0.5, 3.0):
+		return {}
 	if not NetMatch.allowed(from, my_id) or _code_kicked.has(from) or typeof(d.get("pk")) != TYPE_STRING \
-			or String(d.pk).length() > 1200 or from != String(d.pk).sha256_text().left(32):
+			or not key_text_ok(String(d.pk)) or from != String(d.pk).sha256_text().left(32):
 		return {}                    # blocked, not let in by DUEL CHALLENGES FROM, or REMOVEd: no answer
 	if not code_join and not accepted:
 		return _code_pending(from, d, key)
@@ -4463,8 +4979,9 @@ func _on_code_ask(d: Dictionary, accepted := false) -> Dictionary:
 	var b := String(CharacterModel.bundle_info(String(d.get("bundle", "default")) if typeof(d.get("bundle")) == TYPE_STRING else "default").id)
 	if not peers.has(from) and peers.size() < MAX_PEERS:
 		peers[from] = {"name": who if who != "" else "PLAYER", "bundle": b, "pk": String(d.pk), "seen": Time.get_ticks_msec()}
+	# ("pk" and "rt2": this leader signs what it says in the group's room, see _group_send)
 	var msg := {"t": "gin", "from": my_id, "name": String(Game.profile.name), "bundle": String(Game.profile.bundle), "sec": sec,
-		"rt": _code_tag(key, "gin" + sec + my_id)}
+		"rt": _code_tag(key, "gin" + sec + my_id), "pk": _pk_pem, "rt2": _code_tag(key, "gin2" + sec + my_id + _pk_pem)}
 	_publish_json(ROOT + "/u/" + from, msg)
 	group_changed.emit()
 	return msg
@@ -4496,7 +5013,12 @@ func answer_code_ask(from: String, yes: bool) -> Dictionary:
 	var a: Dictionary = code_asks[from]
 	code_asks.erase(from)
 	if yes and not Game.is_blocked(from):
-		return _on_code_ask(a.d, true)
+		var let_in := _on_code_ask(a.d, true)
+		if not let_in.is_empty():
+			return let_in
+		# ACCEPT cannot go through any more (this phone went into a match, a room or a search
+		# meanwhile): the joiner hears "no" now instead of waiting out its time, and the caller
+		# gets the "gno" back (the lobby tells the leader).
 	if group_code() == "":
 		return {}
 	var no := {"t": "gno", "from": my_id, "no": true, "rt": _code_tag(_code_key(group_code()), "gno" + my_id)}
@@ -4550,8 +5072,14 @@ func _on_code_answer(from: String, d: Dictionary) -> void:
 	var who := Game.clean_name(String(d.get("name", ""))) if typeof(d.get("name")) == TYPE_STRING else ""
 	var b := String(CharacterModel.bundle_info(String(d.get("bundle", "default")) if typeof(d.get("bundle")) == TYPE_STRING else "default").id)
 	var gid := sec.slice(0, 16).hex_encode()
+	# The leader's key, when its answer says it signs its messages in the group's room.
+	var lpk := String(d.get("pk", "")) if typeof(d.get("pk")) == TYPE_STRING and typeof(d.get("rt2")) == TYPE_STRING else ""
+	if lpk != "" and (lpk.length() > 1200 or from != lpk.sha256_text().left(32) or not _crypto.constant_time_compare(
+			_code_tag(key, "gin2" + sec_text + from + lpk).to_utf8_buffer(), String(d.rt2).to_utf8_buffer())):
+		lpk = ""
 	_grp = {"gid": gid, "aes": sec.slice(16, 48), "mac": sec.slice(48, 80), "seq": _group_seq0(), "their": {}, "seen": {}, "invited": {},
-		"beat_t": GROUP_BEAT_S, "join_t": 0.0, "leader_ms": Time.get_ticks_msec(), "join_ms": Time.get_ticks_msec(), "joining": true, "manual": false}
+		"beat_t": GROUP_BEAT_S, "join_t": 0.0, "leader_ms": Time.get_ticks_msec(), "join_ms": Time.get_ticks_msec(), "joining": true, "manual": false,
+		"lpk": lpk}
 	group = {"gid": gid, "leader": from, "members": [{"id": from, "name": who if who != "" else "PLAYER", "bundle": b, "team": 0, "slot": 0}],
 		"status": "joining", "mode": "lonewolf", "size": int(sec[80]), "code": code}
 	_subscribe(ROOT + "/g/" + gid)
@@ -4591,7 +5119,7 @@ func group_duel_tag(sender: String) -> String:
 
 # ---------------------------------------------------------------- matchmaking (gseek / gmatch)
 # Every searching LEADER (a solo searcher leads a unit of one) says "gseek" on ROOT/mm/g<size>
-# every MM_SEEK_S (never retained): {"t": "gseek", "id", "pk", "m": [[id, name, bundle], ...] (its
+# every MM_SEEK_S (never retained): {"t": "gseek2" (GSEEK_KIND), "id", "pk", "m": [[id, name, bundle], ...] (its
 # unit, leader first), "saw": [leader ids it heard]}. Units are never split. The leader with the
 # lowest id among itself and the units that see it is the MATCH HOST: once the units it hears fill
 # two teams exactly (NetGroup.pick_units) it sends each other unit's leader a signed "gmatch" to the
@@ -4600,12 +5128,28 @@ func group_duel_tag(sender: String) -> String:
 # leader answers "gacc" (an HMAC with the match keys) or "dec", forwards "gstart" (with the host) in
 # its group room and joins the match room; the host, once every unit took it, does the same for its
 # own unit. A unit that does not answer within MM_ACCEPT_MS is skipped a while and the host seeks on.
+# A "gseek" is SIGNED ("sig" over gseek_text with the key its id is the hash of, "ts" its sender's
+# clock in unix ms, each one later than the last): nobody searches under an id whose key they do
+# not hold. It carries a short random word "c" that its sender changes every MM_NONCE_S, and each
+# "saw" entry is the leader's id followed by the word that leader said last: a unit HEARS this one
+# only when its signed "saw" carries this search's word of now or the one before, so a recorded
+# "gseek" (of another search, or of minutes ago) neither decides, nor is offered a match, nor is
+# counted. A lower unit that hears this one and could make the match from what this one hears but
+# sends no "gmatch" within MM_DECIDE_MS is skipped (longer each time: _mm_snub) and the next lowest
+# decides: a silent host, real or made up, cannot hold the search. Builds up to 1.11.0 sign no
+# "gseek": the two kinds search side by side and are not matched with each other.
 const MM_SEEK_S := 2.0
 const MM_SEEN_MS := 6000              # a searching unit not heard this long is left out
 const MM_ACCEPT_MS := 15000           # the host waits this long for every unit's "gacc"
-const MM_SNUB_MS := 20000             # a unit that did not take the host's "gmatch" is skipped this long
+const MM_SNUB_MS := 20000             # a unit that did not take the host's "gmatch" is skipped this long (doubled each further time)
+const MM_SNUB_MAX_MS := 320000
+const MM_DECIDE_MS := 6000            # a lower unit that could make the match and stays silent this long is skipped
+const MM_NONCE_S := 10.0              # this search's word ("c") changes this often; the one before still counts
 const MM_UNITS_MAX := 24
-var _mm := {}                  # {"size", "seek_t", "units": id -> {"m", "pk", "saw", "ms"}, "snub": id -> ms, "pending": id -> bool, "pend_ms", "room", "aes", "mac", "roster"}
+## {"size", "seek_t", "units": id -> {"m", "pk", "saw": id -> the word it heard, "c": its word, "ms"},
+## "snub": id -> ms it ends, "strikes": id -> times skipped, "pending": id -> bool, "pend_ms", "room",
+## "aes", "mac", "roster", "c", "c0", "c_t", "ts", "last": id -> its last "ts", "wait_id", "wait_ms"}
+var _mm := {}
 
 
 func _mm_topic() -> String:
@@ -4614,8 +5158,9 @@ func _mm_topic() -> String:
 
 func _mm_begin(size: int) -> void:
 	_mm_stop()
-	_mm = {"size": size, "seek_t": 0.0, "units": {}, "snub": {}, "pending": {}, "pend_ms": 0, "room": "", "aes": PackedByteArray(),
-		"mac": PackedByteArray(), "roster": []}
+	_mm = {"size": size, "seek_t": 0.0, "units": {}, "snub": {}, "strikes": {}, "pending": {}, "pend_ms": 0, "room": "",
+		"aes": PackedByteArray(), "mac": PackedByteArray(), "roster": [], "c": _crypto.generate_random_bytes(4).hex_encode(), "c0": "",
+		"c_t": MM_NONCE_S, "ts": 0, "last": {}, "wait_id": "", "wait_ms": 0}
 	if _connected:
 		_subscribe(_mm_topic())
 
@@ -4639,16 +5184,32 @@ func _mm_unit() -> Array:
 	return out
 
 
+## What a "gseek" signs: who searches which size, its unit, who it heard (with their words), its
+## own word and its time.
+static func gseek_text(id: String, size: int, m: Variant, saw: Variant, c: String, ts: int) -> String:
+	return "gseek|%s|%d|%s|%s|%s|%d" % [id, size, JSON.stringify(m), JSON.stringify(saw), c, ts]
+
+
+## A searching unit's "gseek" off the relay (anyone can publish one): the cheap tests first (the
+## fields, the id is the key's hash, newer than its last one, a whole unit, nobody blocked), then
+## its signature, one check a second for a unit already heard and a shared budget for new ones.
 func _on_gseek(payload: PackedByteArray) -> void:
 	if _mm.is_empty() or payload.size() > MAX_MESSAGE:
 		return
 	var d: Variant = JSON.parse_string(payload.get_string_from_utf8())
-	if not d is Dictionary or String((d as Dictionary).get("t", "")) != "gseek" or typeof(d.get("id")) != TYPE_STRING \
-			or typeof(d.get("pk")) != TYPE_STRING:
+	if not d is Dictionary or String((d as Dictionary).get("t", "")) != GSEEK_KIND:
+		return
+	for k in ["id", "pk", "sig", "c"]:
+		if typeof(d.get(k)) != TYPE_STRING:
+			return                       # (a build up to 1.11.0 signs none: not matched with this one)
+	if not (d.get("ts") is float or d.get("ts") is int) or not d.get("saw") is Array:
 		return
 	var id := String(d.id)
 	var pk := String(d.pk)
-	if id == my_id or not Game.is_player_id(id) or pk.length() > 1200 or id != pk.sha256_text().left(32):
+	var c := String(d.c)
+	var ts := int(d.ts)
+	if id == my_id or not Game.is_player_id(id) or pk.length() > 1200 or String(d.sig).length() > 700 or c.length() > 16 \
+			or id != pk.sha256_text().left(32) or ts <= int((_mm.last as Dictionary).get(id, 0)):
 		return
 	var unit := NetGroup.unit_from(d.get("m"), id, int(_mm.size))
 	if unit.is_empty():
@@ -4657,14 +5218,63 @@ func _on_gseek(payload: PackedByteArray) -> void:
 		if Game.is_blocked(String(m.id)) or String(m.id) == my_id or _group_has(String(m.id)):
 			return                       # never with a blocked player (nor a unit that claims one of ours)
 	var units: Dictionary = _mm.units
-	if not units.has(id) and units.size() >= MM_UNITS_MAX:
+	if not (_bucket("gs" + id, 1.0, 3.0) if units.has(id) else _bucket("gseek", 10.0, 12.0)):
+		return
+	if not verify_signed(pk, gseek_text(id, int(_mm.size), d.get("m"), d.saw, c, ts), String(d.sig)):
 		return
 	var saw := {}
-	if d.get("saw") is Array:
-		for s: Variant in (d.saw as Array).slice(0, MM_UNITS_MAX):
-			if typeof(s) == TYPE_STRING:
-				saw[String(s).left(32)] = true
-	units[id] = {"m": unit, "pk": pk, "saw": saw, "ms": Time.get_ticks_msec()}
+	for s: Variant in (d.saw as Array).slice(0, MM_UNITS_MAX):
+		if typeof(s) == TYPE_STRING:
+			saw[String(s).left(32)] = String(s).substr(32, 16)
+	if not units.has(id) and units.size() >= MM_UNITS_MAX:
+		# Full: a unit that hears this one takes the place of one that does not (heard longest ago),
+		# and a unit with a friend or a player this phone knows in it (_mm_rank) the place of one
+		# with nobody it knows: made-up units that hear this one (each with a real key of its own)
+		# cannot keep a friend's unit out.
+		var rank := _mm_rank(unit)
+		var out := ""
+		for u: String in units:
+			if (not _mm_hears(u) or _mm_rank(units[u].m) < rank) and (out == "" or int(units[u].ms) < int(units[out].ms)):
+				out = u
+		if out == "" or not _mm_word_ok(String(saw.get(my_id, ""))):
+			return
+		units.erase(out)
+	var last: Dictionary = _mm.last
+	if last.size() > MM_UNITS_MAX * 8:
+		last.clear()                 # (bounded; at worst one recorded "gseek" is taken once more)
+	last[id] = ts
+	units[id] = {"m": unit, "pk": pk, "saw": saw, "c": c, "ms": Time.get_ticks_msec()}
+
+
+## How much a searching unit (its members) is to this phone: the highest _peer_rank among them.
+func _mm_rank(members: Array) -> int:
+	var best := 0
+	for m: Variant in members:
+		if m is Dictionary:
+			best = maxi(best, _peer_rank(String((m as Dictionary).get("id", ""))))
+	return best
+
+
+## Whether `word` is this search's word of now or the one before.
+func _mm_word_ok(word: String) -> bool:
+	return word != "" and (word == String(_mm.c) or word == String(_mm.c0))
+
+
+## Whether the unit `id` hears this one NOW: its signed "saw" carries this search's fresh word.
+func _mm_hears(id: String) -> bool:
+	var units: Dictionary = _mm.units
+	return units.has(id) and _mm_word_ok(String((units[id].saw as Dictionary).get(my_id, "")))
+
+
+## Skips the unit `id` a while: MM_SNUB_MS, doubled each further time in this search (a unit that
+## keeps wasting this one's time is asked ever more rarely), MM_SNUB_MAX_MS at most.
+func _mm_snub(id: String, now: int) -> void:
+	var strikes: Dictionary = _mm.strikes
+	if strikes.size() > MM_UNITS_MAX * 8:
+		strikes.clear()
+	var n := int(strikes.get(id, 0))
+	strikes[id] = n + 1
+	_mm.snub[id] = now + mini(MM_SNUB_MS << mini(n, 8), MM_SNUB_MAX_MS)
 
 
 ## Every frame while this leader searches: "gseek", the units heard, the host's pick and its wait.
@@ -4677,16 +5287,31 @@ func _tick_mm(delta: float, now: int) -> void:
 			units.erase(id)
 	var snub: Dictionary = _mm.snub
 	for id: String in snub.keys():
-		if now - int(snub[id]) > MM_SNUB_MS:
+		if now > int(snub[id]):
 			snub.erase(id)
+	_mm.c_t = float(_mm.c_t) - delta
+	if float(_mm.c_t) <= 0.0:
+		_mm.c_t = MM_NONCE_S
+		_mm.c0 = _mm.c
+		_mm.c = _crypto.generate_random_bytes(4).hex_encode()
 	_mm.seek_t = float(_mm.seek_t) - delta
 	if float(_mm.seek_t) <= 0.0:
 		_mm.seek_t = MM_SEEK_S
-		_publish_json(_mm_topic(), {"t": "gseek", "id": my_id, "pk": _pk_pem, "m": _mm_unit(), "saw": units.keys().slice(0, 12)})
+		# (the units that hear this one first: at most 12 are named)
+		var heard := units.keys()
+		heard.sort_custom(func(a: String, b: String) -> bool: return _mm_hears(a) and not _mm_hears(b))
+		var saw := []
+		for id: String in heard.slice(0, 12):
+			saw.append(id + String(units[id].c))
+		var unit := _mm_unit()
+		_mm.ts = maxi(unix_ms(), int(_mm.ts) + 1)
+		_publish_json(_mm_topic(), {"t": GSEEK_KIND, "id": my_id, "pk": _pk_pem, "m": unit, "saw": saw, "c": String(_mm.c), "ts": int(_mm.ts),
+			"sig": _sign(gseek_text(my_id, int(_mm.size), unit, saw, String(_mm.c), int(_mm.ts)))})
 	var mine := _mm_unit().size()
 	var found := mine
 	for id: String in units:
-		found += (units[id].m as Array).size()
+		if _mm_hears(id):
+			found += (units[id].m as Array).size()
 	found = mini(found, search_needed)
 	if found != search_found:
 		search_found = found
@@ -4702,22 +5327,35 @@ func _tick_mm(delta: float, now: int) -> void:
 		elif now - int(_mm.pend_ms) > MM_ACCEPT_MS:
 			for id: String in pending:
 				if not bool(pending[id]):
-					snub[id] = now
+					_mm_snub(id, now)
 			_mm.pending = {}
 		return
 	# The host: the lowest id among this leader and the units that hear it.
 	var cands := []
+	var lower := ""
 	for id: String in units:
-		if (units[id].saw as Dictionary).has(my_id) and not snub.has(id):
-			if id < my_id:
-				return                   # a lower id decides: its "gmatch" comes here
+		if _mm_hears(id) and not snub.has(id):
 			cands.append(id)
+			if id < my_id and (lower == "" or id < lower):
+				lower = id
 	cands.sort_custom(func(a: String, b: String) -> bool: return (units[a].m as Array).size() > (units[b].m as Array).size())
 	var list := [{"n": mine}]
 	for id: String in cands:
 		list.append({"n": (units[id].m as Array).size()})
 	var pick := NetGroup.pick_units(list, int(_mm.size))
+	if pick.is_empty() or lower == "":
+		_mm.wait_id = ""
 	if pick.is_empty():
+		return
+	if lower != "":
+		# A lower id decides: its "gmatch" comes here. One that could make this match and stays
+		# silent is skipped, and the next lowest decides.
+		if String(_mm.wait_id) != lower:
+			_mm.wait_id = lower
+			_mm.wait_ms = now
+		elif now - int(_mm.wait_ms) > MM_DECIDE_MS:
+			_mm_snub(lower, now)
+			_mm.wait_id = ""
 		return
 	_mm_offer(pick, cands)
 
@@ -4831,11 +5469,16 @@ func _on_gmatch_answer(from: String, d: Dictionary, accepted: bool) -> bool:
 	if accepted:
 		_mm.pending[from] = true
 	else:
-		_mm.snub[from] = Time.get_ticks_msec()
+		_mm_snub(from, Time.get_ticks_msec())
 		_mm.pending = {}               # (the units that took it give up on this host after a while)
 	return true
 
 
+## A message into the group's room. The LEADER of a group signs every one ("sg" over
+## group_msg_text: the group, this phone, the packet's counter and all it says): the room's keys
+## are shared by every member and a packet names its own sender, so without it any member could
+## speak as the leader (a new roster, REMOVE, DISBAND, a START into a match of its own). A custom
+## room's host signs what only it may say in its own way (ROOM_SIGNED, _group_packet).
 func _group_send(d: Dictionary) -> void:
 	if _grp.is_empty():
 		return
@@ -4846,7 +5489,10 @@ func _group_send(d: Dictionary) -> void:
 ## group's keys.
 func _group_packet(d: Dictionary) -> PackedByteArray:
 	_grp.seq = int(_grp.seq) + 1
-	if _key != null and in_room() and String(group.leader) == my_id and String(d.get("k", "")) in ROOM_SIGNED:
+	if _key != null and not in_room() and bool(_grp.get("sign", false)):
+		# A group's leader (not a room's host: below) signs all it says ("sg", group_msg_text).
+		d["sg"] = _sign(group_msg_text(String(_grp.gid), my_id, int(_grp.seq), d))
+	elif _key != null and in_room() and String(group.leader) == my_id and String(d.get("k", "")) in ROOM_SIGNED:
 		# What only a room's host may say goes out signed (the message as text "ct", its number
 		# "sn", "hs" over room_ctl_text): every player in the room holds the same room keys, so
 		# without it any of them could send a roster, a KICK, CLOSE or START in the host's name.
@@ -4860,7 +5506,37 @@ func _group_packet(d: Dictionary) -> PackedByteArray:
 		d.ct = ct
 		d.sn = int(_grp.sn)
 		d.hs = String(_grp.hs)
+	elif _key != null and (String(group.get("leader", "")) != my_id or String(d.get("k", "")) == "gvk"):
+		# A member signs what it says too (with its own key, the same text): no other member can
+		# say it in its name (EXIT GROUP for it, a huge counter that silences it, its chat). A
+		# room's host signs its voice keys ("gvk") this way.
+		d["sg"] = _sign(group_msg_text(String(_grp.gid), my_id, int(_grp.seq), d))
 	return _seal(d, my_id, int(_grp.seq), _grp.aes, _grp.mac)
+
+
+## The key a member of this phone's group signs what it says with (_group_packet), as this phone
+## knows it: from a signed message of its here before, or from its signed lobby announce (the
+## build that signs the one signs the other). "" for a member of a build up to 1.11.0, or one this
+## phone never heard announce: its messages count unproven, as before. (A friend listed from an
+## unsigned announce, _old_friend_hello, has "ts" 0: a build that signs none of this.)
+func _member_key(f: String) -> String:
+	var known := String((_grp.get("msk", {}) as Dictionary).get(f, ""))
+	if known != "":
+		return known
+	var p: Dictionary = peers.get(f, {})
+	if int(p.get("ts", 0)) > 0 and typeof(p.get("pk")) == TYPE_STRING and String(p.pk).sha256_text().left(32) == f:
+		return String(p.pk)
+	return ""
+
+
+## What the leader's signature over a group room message covers: the group, the sender, the
+## packet's counter (a recorded one is of no use: counters only go up) and everything the message
+## says, as its JSON reads once parsed (the same text on both phones).
+static func group_msg_text(gid: String, from: String, n: int, d: Dictionary) -> String:
+	var body := d.duplicate()
+	for k in ["sg", "f", "n"]:
+		body.erase(k)
+	return "grp|%s|%s|%d|%s" % [gid, from, n, JSON.stringify(JSON.parse_string(JSON.stringify(body)))]
 
 
 ## The leader's roster: the truth for every member.
@@ -4944,6 +5620,31 @@ func _on_group(payload: PackedByteArray) -> void:
 	else:
 		if n <= int((_grp.their as Dictionary).get(f, -1)):
 			return                       # replayed
+		# A group's leader that signs (its invite or its code answer said so, with its key):
+		# whatever comes under its id counts only with its signature, checked before the counter
+		# moves (a made-up packet with a huge counter would otherwise silence the real leader).
+		var lpk := String(_grp.get("lpk", ""))
+		if lpk != "" and f == leader:
+			if typeof(d.get("sg")) != TYPE_STRING or not _bucket("gL", 20.0, 20.0) \
+					or not verify_signed(lpk, group_msg_text(String(_grp.gid), f, n, d), String(d.sg)):
+				return
+			proven = true
+		elif f != leader and _member_key(f) != "":
+			# A member that signs: the same, with its own key (no member speaks as another member).
+			var mpk := _member_key(f)
+			if typeof(d.get("sg")) != TYPE_STRING or not _bucket("gM", 40.0, 40.0) \
+					or not verify_signed(mpk, group_msg_text(String(_grp.gid), f, n, d), String(d.sg)):
+				return
+			if not _grp.has("msk"):
+				_grp.msk = {}
+			_grp.msk[f] = mpk
+			proven = true
+		elif f == leader and host_pk != "" and k == "gvk":
+			# A room's host signs its voice keys as members do (its other messages as before).
+			if typeof(d.get("sg")) != TYPE_STRING or not _bucket("gM", 40.0, 40.0) \
+					or not verify_signed(host_pk, group_msg_text(String(_grp.gid), f, n, d), String(d.sg)):
+				return
+			proven = true
 		if not _bucket("g" + f, GROUP_RATE, 12.0):
 			return
 		_grp.their[f] = n
@@ -4983,6 +5684,9 @@ func _on_group(payload: PackedByteArray) -> void:
 				_on_gslot(f, d)
 		"gchat":
 			_on_gchat(f, d)
+		"gvk":
+			if proven:
+				_on_gvk(f, d)
 
 
 ## A signed message of this room's host (ROOM_SIGNED), opened: what its "ct" says, or {} when the
@@ -5115,6 +5819,7 @@ func _tick_group(delta: float, now: int) -> void:
 			_group_roster()
 		else:
 			_group_send({"k": "gbeat"})
+	_gvk_tick(now)
 	if leader != my_id:
 		if now - int(_grp.leader_ms) > GROUP_TIMEOUT_MS:
 			if in_room():
@@ -5300,16 +6005,202 @@ func _multi_reset() -> void:
 		group_changed.emit()
 
 
+# ---------------------------------------------------------------- an all-human match: who sent it
+# Every member of an all-human match holds the same room keys and a packet names its own sender
+# ("f"): without more, any member could speak in another's name (the host's "bye" that ends the
+# match for all, its "joined", what only the host decides) or silence a member with one packet
+# carrying a huge counter (its real packets then look replayed). So each member of this build
+# gives every other member a key of their own pair (32 random bytes, RSA-wrapped to that member's
+# key) in a signed "mk" (its key "pk", the wraps "w" by id, the packet's own counter "mn", "sg"
+# over mk_text), and puts on every packet one MK_TAG-byte tag per member ("a": HMAC-SHA256 under
+# that pair's key over the room, the sender, the counter and what the packet says; in the order
+# of the sorted roster ids, zeros for a member it has no key for). A member that holds a sender's
+# pair key takes nothing under its id without the right tag, checked before the counter moves,
+# and the first signed "mk" puts that sender's counter back to the true one (what a made-up packet
+# with a huge counter did is undone). A member that comes back with new keys (an app restart)
+# sends a newer signed "mk": the others take its keys and send theirs again. A member of a build up
+# to 1.11.0 sends no "mk": its packets count as before (unproven), and it ignores "mk" and "a".
+# The direct UDP pairs (keys from the room's, see "An all-human match's pairs") carry a tag under
+# the same pair keys ("pt", NetDirect.pair_tag; _pair_tags): no member speaks in another's name there either.
+const MK_EVERY_MS := 2000        # this phone's "mk" again this often in the first MK_FOR_MS
+const MK_FOR_MS := 30000
+const MK_TAG := 8                # bytes of a member's tag
+const MK_MAX_W := 8              # wraps in one "mk" (a SQUAD match's other members: 7)
+## A "bye" under a member's id without its tag waits this long for the member's own "mk" (S-07):
+## another member speaking in its name before its keys came is then shown up (_bye_unproven).
+const BYE_WAIT_MS := 3000
+## The same window for the rest of what a member says in another's name (S-07): its events and chat
+## lines, held from a member known to sign until its pair key for this phone came (_multi_hold).
+const HOLD_KINDS := ["ev", "chat", "tc", "qc", "tq", "stk", "tm"]
+const HOLD_MAX := 24             # packets held for one member at most (more are dropped)
+
+
+## This match's pair keys: "pk" the members' proven keys, "kin" the keys of their tags to this
+## phone ("win": as they came wrapped), "kout" this phone's keys for them, "kw" those keys wrapped,
+## "order" the sorted roster ids.
+func _mk() -> Dictionary:
+	if not _multi.has("mk"):
+		var order: Array = (_multi.get("ids", {}) as Dictionary).keys()
+		order.sort()
+		_multi.mk = {"pk": {}, "kin": {}, "win": {}, "kout": {}, "kw": {}, "order": order, "t": -100000,
+			"t0": Time.get_ticks_msec(), "dirty": true}
+	return _multi.mk
+
+
+## What a member's "mk" signs: the match room, the member, the packet's counter and the wraps.
+static func mk_text(room: String, from: String, n: int, w: Dictionary) -> String:
+	return "mk|%s|%s|%d|%s" % [room, from, n, JSON.stringify(w)]
+
+
+## What a member's tags cover: the match room, the sender, the counter and the packet without "a",
+## "f" and "n", as its JSON reads once parsed (`parsed`: it was; the same text on both phones).
+static func mk_body(room: String, from: String, n: int, d: Dictionary, parsed: bool) -> String:
+	var body := d.duplicate()
+	for k in ["a", "f", "n"]:
+		body.erase(k)
+	var text := JSON.stringify(body) if parsed else JSON.stringify(JSON.parse_string(JSON.stringify(body)))
+	return "%s|%s|%d|%s" % [room, from, n, text]
+
+
+## Every frame in an all-human match: this phone's "mk" when something changed (a member's key
+## learned, a member back with new keys: at most two a second) and every MK_EVERY_MS in its first
+## MK_FOR_MS (a packet sent before a member listened is lost).
+func _mk_tick(now: int) -> void:
+	if _key == null or _multi.is_empty() or my_id == "":
+		return
+	var mk := _mk()
+	if now - int(mk.t) < (500 if bool(mk.dirty) else MK_EVERY_MS) or (not bool(mk.dirty) and now - int(mk.t0) > MK_FOR_MS):
+		return
+	mk.t = now
+	mk.dirty = false
+	_mk_send()
+
+
+## This phone's "mk": its key, and a pair key wrapped for every member whose key it knows (made once
+## per member and match), signed with the counter this packet takes.
+func _mk_send() -> void:
+	var mk := _mk()
+	for id: String in mk.order:
+		if id == my_id or (mk.kw as Dictionary).has(id):
+			continue
+		var pem := _mk_member_pk(id)
+		var pub := CryptoKey.new()
+		if pem == "" or pub.load_from_string(pem, true) != OK:
+			continue
+		var k := _crypto.generate_random_bytes(32)
+		mk.kout[id] = k
+		mk.kw[id] = Marshalls.raw_to_base64(_crypto.encrypt(pub, k))
+	var n := _seq + 1                    # (the counter _room_packet gives it)
+	var w: Dictionary = (mk.kw as Dictionary).duplicate()
+	_room_send({"k": "mk", "pk": _pk_pem, "w": w, "mn": n, "sg": _sign(mk_text(_room, my_id, n, w))})
+
+
+## A member's public key as this phone knows it: from its own "mk", its voice key, the lobby or its
+## card; "" when none is proven to be the member's (its id is the hash of the key's text).
+func _mk_member_pk(id: String) -> String:
+	for pem: Variant in [(_mk().pk as Dictionary).get(id, ""), _vpks.get(id, ""),
+			(peers.get(id, {}) as Dictionary).get("pk", ""), (directory.get(id, {}) as Dictionary).get("pk", "")]:
+		if typeof(pem) == TYPE_STRING and String(pem) != "" and String(pem).sha256_text().left(32) == id and key_text_ok(String(pem)):
+			return String(pem)
+	return ""
+
+
+## A member's "mk": cheap tests, a budget of signature checks (per member and for all), then the
+## signature over its counter. Its wrap for this phone (decrypted only after the signature) is the
+## key its tags here are checked with from now on; no wrap for this phone (it has none: it came
+## back, or did not know this phone's key) means its packets count unproven until it has.
+func _mk_on(d: Dictionary, f: String, n: int) -> void:
+	var w: Variant = d.get("w")
+	var pk: Variant = d.get("pk")
+	var mn: Variant = d.get("mn")
+	if typeof(pk) != TYPE_STRING or typeof(d.get("sg")) != TYPE_STRING or not w is Dictionary or (w as Dictionary).size() > MK_MAX_W \
+			or (typeof(mn) != TYPE_FLOAT and typeof(mn) != TYPE_INT) or int(mn) != n:
+		return
+	for v: Variant in (w as Dictionary).values():
+		if typeof(v) != TYPE_STRING or String(v).length() > 400:
+			return
+	var mk := _mk()
+	var kin: Dictionary = mk.kin
+	var mine: Variant = (w as Dictionary).get(my_id)
+	if kin.has(f) and (n <= int((_multi.seq as Dictionary).get(f, -1)) or (typeof(mine) == TYPE_STRING
+			and String(mine) == String((mk.win as Dictionary).get(f, "")) and String(pk) == String((mk.pk as Dictionary).get(f, "")))):
+		return                           # (an older "mk" of a proven member, or its same keys again: no check, no decrypt)
+	if String(pk).sha256_text().left(32) != f or not key_text_ok(String(pk)) \
+			or not _bucket("mk" + f, 2.0, 6.0) or not _bucket("mkA", 16.0, 32.0) \
+			or not verify_signed(String(pk), mk_text(_room, f, n, w as Dictionary), String(d.sg)):
+		return
+	mk.pk[f] = String(pk)
+	var had: PackedByteArray = kin.get(f, PackedByteArray())
+	var k := _crypto.decrypt(_key, Marshalls.base64_to_raw(String(mine))) if typeof(mine) == TYPE_STRING else PackedByteArray()
+	if k.size() == 32:
+		kin[f] = k
+		mk.win[f] = String(mine)
+	else:
+		kin.erase(f)
+		(mk.win as Dictionary).erase(f)
+	if had != PackedByteArray(kin.get(f, PackedByteArray())) or not (mk.kout as Dictionary).has(f):
+		mk.dirty = true                  # (it gets this phone's key or pair key: new, or back with new ones)
+	_multi.seq[f] = n                    # (the true counter, whatever a made-up packet said before)
+	_multi.heard[f] = Time.get_ticks_msec()
+	if kin.has(f):
+		_multi_release(f)                # (what f said meanwhile: each one with f's tag counts)
+
+
+## This phone's tags on a packet it sends in an all-human match (none while it gave no pair key).
+func _mk_tag(d: Dictionary, n: int) -> void:
+	d.erase("a")
+	var mk := _mk()
+	var kout: Dictionary = mk.kout
+	if kout.is_empty():
+		return
+	var text := mk_body(_room, my_id, n, d, false).to_utf8_buffer()
+	var tags := PackedByteArray()
+	for id: String in mk.order:
+		if kout.has(id):
+			tags.append_array(_crypto.hmac_digest(HashingContext.HASH_SHA256, kout[id], text).slice(0, MK_TAG))
+		else:
+			tags.resize(tags.size() + MK_TAG)
+	d["a"] = Marshalls.raw_to_base64(tags)
+
+
+## True when a packet under `f`'s id carries the tag `f`'s pair key makes for this phone.
+func _mk_tag_ok(d: Dictionary, f: String, n: int, key: PackedByteArray) -> bool:
+	var order: Array = _mk().order
+	var at := order.find(my_id)
+	var a: Variant = d.get("a")
+	if at < 0 or typeof(a) != TYPE_STRING or String(a).length() > (MK_TAG * order.size() + 2) / 3 * 4 + 4:
+		return false
+	var tags := Marshalls.base64_to_raw(String(a))
+	if tags.size() != MK_TAG * order.size():
+		return false
+	var want := _crypto.hmac_digest(HashingContext.HASH_SHA256, key, mk_body(_room, f, n, d, true).to_utf8_buffer())
+	return _crypto.constant_time_compare(want.slice(0, MK_TAG), tags.slice(at * MK_TAG, (at + 1) * MK_TAG))
+
+
 func _on_multi(d: Dictionary) -> void:
 	var f := String(d.f)
 	if f == my_id or not (_multi.ids as Dictionary).has(f) or (_multi.left as Dictionary).has(f) or Game.is_blocked(f):
 		return
 	var n := int(d.n)
+	if String(d.get("k", "")) == "mk":
+		_mk_on(d, f, n)              # (before the counter: its signature sets the sender's counter)
+		return
+	var kin: Dictionary = _mk().kin
+	if kin.has(f) and not _mk_tag_ok(d, f, n, kin[f]):
+		return                       # not from f: another member of the match speaking in its name
+	if not kin.has(f) and _multi_hold(d, f, n):
+		return                       # (S-07: it waits for f's pair key, before the counter moves: _multi_release)
 	if n <= int((_multi.seq as Dictionary).get(f, -1)):
 		return                       # replayed
 	if not _bucket("m" + f, MULTI_RATE, MULTI_RATE):
 		return
 	_multi.seq[f] = n
+	_multi_take(d, f)
+
+
+## What an all-human match's packet says, once it passed the tests of _on_multi (or, held, those of
+## _multi_release).
+func _multi_take(d: Dictionary, f: String) -> void:
 	var now := Time.get_ticks_msec()
 	_multi.heard[f] = now
 	if is_host or f == session_host_id:
@@ -5338,10 +6229,11 @@ func _on_multi(d: Dictionary) -> void:
 		"pi":
 			# (the host answers every member, a member only the host; "to" names whose ping it
 			# answers, so a member does not take the host's answer to another member's ping)
+			# A budget of answers per sender (one a second, two at once): one member's pings, however
+			# many, never use up the answers the others wait for.
 			var i: Variant = d.get("i")
-			if (is_host or f == session_host_id) and in_session and (i is float or i is int) and _pong_budget >= 1.0 \
-					and _arena_listens():
-				_pong_budget -= 1.0
+			if (is_host or f == session_host_id) and in_session and (i is float or i is int) and _arena_listens() \
+					and _bucket("pi" + f, 1.0, 2.0):
 				_room_send({"k": "po", "i": int(i), "to": f})
 		"po":
 			var i: Variant = d.get("i")
@@ -5379,7 +6271,10 @@ func _on_multi(d: Dictionary) -> void:
 				if typeof(v) not in [TYPE_FLOAT, TYPE_INT, TYPE_STRING, TYPE_BOOL]:
 					return
 			if String(ev) == "bye":
-				_multi_member_left(f)
+				if (_mk().kin as Dictionary).has(f):
+					_multi_member_left(f)            # (its tag was checked above)
+				else:
+					_bye_unproven(f, Time.get_ticks_msec())
 			elif not _arena_listens():
 				if queue.size() < MAX_QUEUED:
 					queue.append([String(ev), data, f])
@@ -5446,10 +6341,94 @@ func _multi_member_left(f: String) -> void:
 		end_session("left")
 
 
+## S-07, a match's first second: a member's events and chat lines (HOLD_KINDS; "bye" waits its own
+## way, _bye_unproven) count unproven until its pair key for this phone came, so another member
+## could speak in its name meanwhile: the host's referee events, a line in anyone's name. From a
+## member known to sign (its signed "mk" came, or its signed lobby announce or group messages:
+## _member_key, the group leader's key) such a packet is held, at most HOLD_MAX per member, before
+## its counter moves, until that key comes (_multi_release: only those with the member's tag count)
+## or BYE_WAIT_MS passed since the first one (_check_members: then all count, as before). A member
+## not known to sign (a build up to 1.11.0) is heard at once, as before. True when held.
+func _multi_hold(d: Dictionary, f: String, n: int) -> bool:
+	var k := String(d.get("k", ""))
+	if not in_session or not k in HOLD_KINDS or (k == "ev" and String(d.get("e", "")) == "bye") \
+			or (_multi.get("hold_done", {}) as Dictionary).has(f):
+		return false
+	if not (_mk().pk as Dictionary).has(f) and _member_key(f) == "" \
+			and not (f == String(group.get("leader", "")) and String(_grp.get("lpk", "")) != ""):
+		return false
+	if not _multi.has("hold"):
+		_multi.hold = {}
+	var hold: Dictionary = _multi.hold
+	if not hold.has(f):
+		hold[f] = {"ms": Time.get_ticks_msec(), "p": []}
+	var held: Array = hold[f].p
+	for e: Array in held:
+		if int(e[1]) == n:
+			return true                  # (the same packet again)
+	if held.size() < HOLD_MAX:
+		held.append([d, n])
+	return true
+
+
+## What `f` said while held (_multi_hold), in its order: with f's pair key for this phone only what
+## carries f's tag, without one (it never came) all of it, as an unproven member's. f is not held again.
+func _multi_release(f: String) -> void:
+	var hold: Dictionary = _multi.get("hold", {})
+	if not _multi.has("hold_done"):
+		_multi.hold_done = {}
+	_multi.hold_done[f] = true
+	if not hold.has(f):
+		return
+	var held: Array = hold[f].p
+	hold.erase(f)
+	held.sort_custom(func(x: Array, y: Array) -> bool: return int(x[1]) < int(y[1]))
+	for e: Array in held:
+		if _multi.is_empty() or (_multi.left as Dictionary).has(f):
+			return
+		var kin: Dictionary = _mk().kin
+		var n := int(e[1])
+		if kin.has(f) and not _mk_tag_ok(e[0], f, n, kin[f]):
+			continue                     # not f's: another member spoke in its name
+		_multi.seq[f] = maxi(int((_multi.seq as Dictionary).get(f, -1)), n)
+		_multi_take(e[0], f)
+
+
+## A "bye" under `f`'s id without f's tag (S-07): from a member of a build up to 1.11.0 (no "mk",
+## no tags), or from another member speaking in f's name before f's "mk" reached this phone (the
+## first second of a match: it could end the match for all in the host's name, or drop any
+## member). It counts only once BYE_WAIT_MS passed without f showing that it signs (a signed "mk",
+## even one with no key for this phone yet): a member that signs is heard leaving by its tag, or
+## by its silence. (_check_members gives the answer.)
+func _bye_unproven(f: String, now: int) -> void:
+	if (_mk().pk as Dictionary).has(f):
+		return                           # f signs: not f's own "bye"
+	if not _multi.has("bye_wait"):
+		_multi.bye_wait = {}
+	if not (_multi.bye_wait as Dictionary).has(f):
+		_multi.bye_wait[f] = now
+
+
 ## Every frame in an all-human match: a member silent AWAY_AFTER_MS is AWAY, silent as long as a
 ## 1 vs 1 opponent may be it has left. An AWAY member stays so while it only says it is loading
-## (LOAD_KINDS: its "live" time is what counts then, as the 1 vs 1's _last_live).
+## (LOAD_KINDS: its "live" time is what counts then, as the 1 vs 1's _last_live). An unproven
+## "bye" (_bye_unproven) counts once its wait is over and its sender never signed.
 func _check_members(now: int) -> void:
+	var waits: Dictionary = _multi.get("bye_wait", {})
+	for id: String in waits.keys():
+		if (_mk().pk as Dictionary).has(id):
+			waits.erase(id)
+		elif now - int(waits[id]) >= BYE_WAIT_MS:
+			waits.erase(id)
+			_multi_member_left(id)
+			if not session_multi:
+				return                   # (the host's: the session is over)
+	var hold: Dictionary = _multi.get("hold", {})
+	for id: String in hold.keys():
+		if now - int(hold[id].ms) >= BYE_WAIT_MS:
+			_multi_release(id)           # (its key for this phone never came: it counts as before)
+			if not session_multi:
+				return
 	for id: String in (_multi.ids as Dictionary).keys():
 		if id == my_id or (_multi.left as Dictionary).has(id):
 			continue

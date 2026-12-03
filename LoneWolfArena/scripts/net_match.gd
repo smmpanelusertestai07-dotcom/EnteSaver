@@ -15,17 +15,25 @@ extends Node
 ## No popup: the lobby's search tab (SearchTab, Lobby.search_tab) shows the time searched and
 ## status_line(), its X (and Android back with no window open) calls cancel(); the lobby stays
 ## usable meanwhile. Friends' direct duels (ONLINE 1 VS 1) are untouched.
+## A "seek" is signed and names the seekers it saw with their fresh words (Cloud.send_seek /
+## _on_seek): a made-up or recorded seeker is never challenged. A real one that takes no quick
+## challenge costs this search Cloud.QUICK_TIMEOUT_MS (5 s) once, then is skipped SILENT_MS, and
+## SILENT_AGAIN_MS each further time: it cannot hold the search.
 
 const SEEK_S := 2.0
 const SEEN_MS := 6000          # a seeker not heard this long is left out of "saw"
 const SNUB_MS := 15000         # a seeker that said no (or never got going) is skipped this long
+const SILENT_MS := 60000       # one that did not answer the quick challenge at all: this long
+const SILENT_AGAIN_MS := 300000   # ... and this long each further time
+const SNUBBED_MAX := 256       # seekers remembered as skipped (the oldest lists are dropped whole)
 
 var lobby: Lobby
 var searching := false
 var elapsed := 0.0
 var _seek_t := 0.0
 var _asked := ""               # the seeker our quick challenge went to
-var _snubbed := {}             # id -> ms
+var _snubbed := {}             # id -> ms it ends
+var _silent := {}              # id -> times it left a quick challenge unanswered
 
 
 ## START in LONE WOLF: opens the search (or brings back the one running).
@@ -125,7 +133,7 @@ func _on_seeker(id: String, saw: Array) -> void:
 	var cloud := Game.cloud_service()
 	if not searching or cloud.in_session or not cloud.opponent.is_empty() or cloud.waiting_for() != "" or cloud.answer_waiting():
 		return                       # (a friend's challenge or group invite waits for this player's answer)
-	if not allowed(id, cloud.my_id) or Time.get_ticks_msec() - int(_snubbed.get(id, -SNUB_MS)) < SNUB_MS:
+	if not allowed(id, cloud.my_id) or Time.get_ticks_msec() < int(_snubbed.get(id, 0)):
 		return
 	# Both see each other: the lower id challenges, the other one waits for it.
 	if cloud.my_id < id and saw.has(cloud.my_id) and cloud.invite(id, {"quick": true}):
@@ -134,8 +142,20 @@ func _on_seeker(id: String, saw: Array) -> void:
 
 func _on_answered(accepted: bool, _who: String) -> void:
 	if searching and not accepted and _asked != "":
-		_snubbed[_asked] = Time.get_ticks_msec()
+		_snubbed[_asked] = Time.get_ticks_msec() + skip_ms(_asked, Game.cloud_service().invite_unanswered)
 		_asked = ""
+
+
+## How long the seeker `id` is skipped after its quick challenge failed: SNUB_MS when it said no,
+## SILENT_MS the first time it did not answer at all and SILENT_AGAIN_MS each further time.
+func skip_ms(id: String, unanswered: bool) -> int:
+	if _snubbed.size() > SNUBBED_MAX:
+		_snubbed.clear()
+		_silent.clear()
+	if not unanswered:
+		return SNUB_MS
+	_silent[id] = int(_silent.get(id, 0)) + 1
+	return SILENT_MS if int(_silent[id]) == 1 else SILENT_AGAIN_MS
 
 
 func _on_failed(_who: String) -> void:

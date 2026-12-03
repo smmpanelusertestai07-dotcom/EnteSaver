@@ -391,7 +391,72 @@ static func pad_text(state: String) -> String:
 			return "ASKED THE LEADER..."
 		"said_no":
 			return "THE LEADER SAID NO"
+		"no_answer":
+			return "THE LEADER DID NOT ANSWER"
 	return LobbyTeam.code_state_text(state)
+
+
+# ---------------------------------------------------------------- a friend found by ID
+
+## The FRIENDS tab's search text as the search uses it: a player ID (letters 0-9 A-F only, 8 to
+## 32 of them: the 8-character code, the code and its 2ND PART, or the whole ID that COPY gives)
+## is kept whole, anything else is a name (Game.clean_name). The code and its 2ND PART typed with
+## a space between are one ID (16 characters or more without the spaces: a name is not taken for one).
+static func friend_query(text: String) -> String:
+	var q := text.strip_edges().to_upper().trim_prefix("#")
+	var joined := q.replace(" ", "")
+	if joined.length() >= 16 and is_id_query(joined):
+		return joined
+	return q if is_id_query(q) else Game.clean_name(text)
+
+
+## True for a search text that reads as a player ID or its start.
+static func is_id_query(q: String) -> bool:
+	if q.length() < 8 or q.length() > 32:
+		return false
+	for ch in q:
+		if not ch in "0123456789ABCDEF":
+			return false
+	return true
+
+
+## The line under a search by ID. The start of an ID can be copied (a look-alike identity made
+## until its ID starts with somebody's 8-character code, wearing their name and picture); the
+## whole ID cannot. So a player found by a start only is found with a warning, several players
+## with the same start are never put in an order somebody could choose, and the whole ID (COPY
+## gives it, the search box takes it) finds exactly one player. "" when there is nothing to say.
+static func id_search_hint(query: String, found_by_id: int) -> String:
+	if not is_id_query(query) or found_by_id <= 0 or (query.length() >= ID_SURE and found_by_id == 1):
+		return ""
+	if found_by_id > 1:
+		return "SEVERAL PLAYERS' IDS START LIKE THIS: ONE MAY PRETEND TO BE THE OTHER. PASTE YOUR FRIEND'S WHOLE ID (THEIR COPY BUTTON GIVES IT)."
+	return "FOUND BY THE START OF THE ID ONLY. TO BE SURE IT IS YOUR FRIEND, TYPE THE 2ND PART OF THEIR ID AFTER IT (UNDER YOUR ID ON THEIR FRIENDS TAB) OR PASTE THEIR WHOLE ID."
+
+
+## How many characters of an ID name one player for sure: the 8-character code (32 bits) can be
+## matched by making keys until one fits, in hours on one core; the code and its 2ND PART (64
+## bits) cannot.
+const ID_SURE := 16
+
+
+## The 2ND PART of a player's ID: its characters 9 to 16. The FRIENDS tab shows a player's own
+## under YOUR ID (LobbyFriends._build_friends_tab).
+static func id_part2(id: String) -> String:
+	return id.substr(8, 8).to_upper()
+
+
+## True when ADD FRIEND for the player `id` asks first (LobbyFriends.add_friend): the search
+## `query` found them by the start of an ID only, shorter than the code and its 2ND PART.
+static func id_needs_check(query: String, id: String) -> bool:
+	return is_id_query(query) and query.length() < ID_SURE and id.to_upper().begins_with(query)
+
+
+## That question: the 2ND PART of the ID found, to be compared with the one the friend reads on
+## their own FRIENDS tab before the request goes.
+static func id_check_text(who: String, id: String) -> String:
+	return ("%s was found by the start of the ID only, and somebody else can make an ID that starts the same, with the same "
+		+ "name and picture. Ask your friend for the 2ND PART of their ID (under YOUR ID on their FRIENDS tab). It must be:  %s") % [
+		who, id_part2(id)]
 
 
 func _on_invite_sound(_who: String) -> void:
@@ -412,7 +477,29 @@ func _on_code_asked(id: String, who: String) -> void:
 		return
 	var cloud := Game.cloud_service()
 	LobbyNet.ask_toast(lobby, "%s WANTS TO JOIN" % who, Cloud.CODE_ASK_WAIT_MS / 1000.0,
-		func() -> void: cloud.answer_code_ask(id, true), func() -> void: cloud.answer_code_ask(id, false))
+		func() -> void: accept_code_ask(id, who), func() -> void: cloud.answer_code_ask(id, false))
+
+
+## ACCEPT on that notice. When the join cannot go through any more (this phone went into a match,
+## a room or a search meanwhile, or the group filled up) the joiner was told no, and the leader
+## reads why nothing happened.
+func accept_code_ask(id: String, who: String) -> bool:
+	var answer := Game.cloud_service().answer_code_ask(id, true)
+	if String(answer.get("t", "")) == "gin":
+		return true
+	if lobby != null and is_instance_valid(lobby) and lobby.is_inside_tree():
+		LobbyNet.toast(lobby, "COULD NOT LET %s IN" % who, code_refusal_text(answer), func() -> void: pass)
+	return false
+
+
+## Why ACCEPT let nobody in, from Cloud.answer_code_ask's answer: the ask ran out ({}), the group
+## filled up meanwhile ("gno" {"full"}), or this phone cannot take players in now ("gno" {"no"}).
+static func code_refusal_text(answer: Dictionary) -> String:
+	if answer.is_empty():
+		return "THE REQUEST RAN OUT"
+	if answer.get("full") == true:
+		return "THE GROUP IS FULL"
+	return "YOU CANNOT TAKE PLAYERS IN RIGHT NOW"
 
 
 ## GROUP CODE: a keypad (CodePad) for a friend's Cloud.CODE_LEN-digit group code: light grey keys

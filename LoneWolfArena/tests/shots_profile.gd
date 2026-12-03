@@ -244,6 +244,7 @@ func run(at: Node) -> int:
 	await _settle(0.5)
 	_check(lobby.find_child("Profile", true, false) == null and (lobby.get("_main_ui") as Control).visible, "back closes PROFILE")
 	await _tour_cards(lobby, cloud)
+	await _tour_id_check(lobby, cloud)
 	await _tour_challenge(lobby, cloud)
 	return _done(saved_profile)
 
@@ -382,6 +383,128 @@ func _tour_cards(lobby: Node, cloud: Cloud) -> void:
 			"closing the card brings the ONLINE list back where it was (%d, was %d)" % [ns2.scroll_vertical if ns2 else -1, spot])
 	_back()
 	await _settle(0.4)
+
+
+## Finding a friend by ID (LobbyFriends.add_friend): the FRIENDS tab shows this player's own 2ND
+## PART under YOUR ID (the head row still fits). A player found by the 8-character code (which a
+## look-alike identity can copy) is asked about before ADD FRIEND: IS IT YOUR FRIEND? with the 2ND
+## PART of their ID; CANCEL sends nothing and comes back to the search, ADD FRIEND sends (the relay
+## here is dead: the window says it could not). The same from their card: asked, then the card
+## again. The code and the 2ND PART typed with a space find the same player, with no warning, and
+## ADD FRIEND asks nothing.
+func _tour_id_check(lobby: Node, cloud: Cloud) -> void:
+	var friends: Object = lobby.get("friends")
+	var who := _id("tour-crowd-2")
+	var code := Cloud.friend_code(who)
+	await _tap(lobby.find_child("FriendsButton", true, false) as Control)
+	await _settle(0.5)
+	var win := lobby.get("_modal") as Control
+	if win:
+		await _tap(win.find_child("Tab_friends", true, false) as Control)
+		await _settle(0.6)
+	win = lobby.get("_modal") as Control
+	var part2 := win.find_child("MyIdPart2", true, false) as Label if win else null
+	_check(part2 != null and part2.text == "2ND PART:  " + LobbySocial.id_part2(cloud.my_id) and part2.is_visible_in_tree()
+		and _text_fits(part2) and _text_fits(win.find_child("MyId", true, false) as Label),
+		"the FRIENDS tab shows the ID's 2ND PART under YOUR ID")
+	# (the head row, at the narrowest canvas too: a row wider than the page's body would push the
+	# body past its right margin)
+	var body := win.find_child("PageBody", true, false) as Control if win else null
+	for w: int in [1280, 1560]:
+		get_tree().root.size = Vector2i(w, 720)
+		await _settle(0.3)
+		var room := (body.get_parent() as Control).get_global_rect().end.x - 21.5 if body else 0.0
+		_check(body != null and body.get_global_rect().end.x <= room and _text_fits(part2),
+			"the FRIENDS tab's head row (YOUR ID and its 2ND PART, COPY, the search) fits the page at %d x 720 (%.0f / %.0f)" % [
+			w, body.get_global_rect().end.x if body else -1.0, room])
+	# Found by the 8-character code: ADD FRIEND asks first.
+	var le := win.find_child("FriendSearch", true, false) as LineEdit if win else null
+	if le:
+		le.text = code
+		await _tap(win.find_child("FriendSearchGo", true, false) as Control)
+		await _settle(0.5)
+	win = lobby.get("_modal") as Control
+	var add := win.find_child("Add_" + code, true, false) as Button if win else null
+	_check(add != null and add.text == "ADD FRIEND" and win.find_child("IdSearchHint", true, false) != null,
+		"a player found by the 8-character code: ADD FRIEND, and the warning under the list")
+	await _tap(add)
+	await _settle(0.5)
+	var ask := lobby.get("_modal") as Control
+	_check(ask != null and ask.find_child("ConfirmOk", true, false) != null and ask.find_child("FriendSearch", true, false) == null
+		and _label_has(ask, LobbySocial.id_part2(who)) and _label_has(ask, String(CROWD[2][0])) and not cloud.friend_asked(who)
+		and String(friends.get("_net_note")) == "",
+		"ADD FRIEND for a player found by the code asks first, with the 2ND PART of their ID, and sends nothing yet")
+	_touch_targets(ask, "the ADD FRIEND question")
+	await _at.shot("p09c_id_check")
+	if ask:
+		await _tap(ask.find_child("ConfirmCancel", true, false) as Control)
+		await _settle(0.6)
+	win = lobby.get("_modal") as Control
+	add = win.find_child("Add_" + code, true, false) as Button if win else null
+	_check(add != null and (win.find_child("FriendSearch", true, false) as LineEdit).text == code
+		and String(friends.get("_net_note")) == "" and not cloud.friend_asked(who),
+		"CANCEL on the question sends nothing and comes back to the search")
+	await _tap(add)
+	await _settle(0.5)
+	ask = lobby.get("_modal") as Control
+	if ask and ask.find_child("ConfirmOk", true, false) != null:
+		await _tap(ask.find_child("ConfirmOk", true, false) as Control)
+		await _settle(0.6)
+	win = lobby.get("_modal") as Control
+	_check(win != null and win.find_child("Add_" + code, true, false) != null
+		and String(friends.get("_net_note")) == "COULD NOT SEND THE REQUEST, TRY AGAIN",
+		"ADD FRIEND on the question sends the request (the relay here is dead: the window says so)")
+	# The same from the player's card: asked first, the card again after.
+	var name_btn := win.find_child("Player_" + code, true, false) as Control if win else null
+	if name_btn:
+		await _tap(name_btn)
+		await _settle(0.6)
+	var pop := lobby.get("_modal") as Control
+	var card_add := pop.find_child("PlayerFriend", true, false) as Button if pop else null
+	_check(card_add != null and card_add.text == "ADD FRIEND", "the card of a player found by the code offers ADD FRIEND")
+	await _tap(card_add)
+	await _settle(0.5)
+	ask = lobby.get("_modal") as Control
+	_check(ask != null and ask.find_child("ConfirmOk", true, false) != null and _label_has(ask, LobbySocial.id_part2(who))
+		and ask.find_child("PlayerCardPopup", true, false) == null, "ADD FRIEND on that card asks first too")
+	if ask:
+		await _tap(ask.find_child("ConfirmCancel", true, false) as Control)
+		await _settle(0.6)
+	pop = lobby.get("_modal") as Control
+	_check(pop != null and pop.find_child("PlayerCardPopup", true, false) != null and _text(pop, "CardName") == String(CROWD[2][0])
+		and not cloud.friend_asked(who), "CANCEL brings the card back, nothing sent")
+	_back()
+	await _settle(0.6)
+	# The code and its 2ND PART (typed with a space, in small letters): no warning, no question.
+	win = lobby.get("_modal") as Control
+	le = win.find_child("FriendSearch", true, false) as LineEdit if win else null
+	if le:
+		le.text = code + " " + LobbySocial.id_part2(who).to_lower()
+		await _tap(win.find_child("FriendSearchGo", true, false) as Control)
+		await _settle(0.5)
+	win = lobby.get("_modal") as Control
+	add = win.find_child("Add_" + code, true, false) as Button if win else null
+	_check(String(friends.get("_friend_query")) == who.to_upper().left(16) and add != null
+		and win.find_child("IdSearchHint", true, false) == null, "the code and its 2ND PART find the player, with no warning")
+	friends.set("_net_note", "")
+	await _tap(add)
+	await _settle(0.5)
+	win = lobby.get("_modal") as Control
+	_check(win != null and win.find_child("ConfirmOk", true, false) == null and win.find_child("FriendSearch", true, false) != null
+		and String(friends.get("_net_note")) == "COULD NOT SEND THE REQUEST, TRY AGAIN",
+		"found by the code and its 2ND PART: ADD FRIEND asks nothing, the request goes at once")
+	friends.set("_friend_query", "")
+	_back()
+	await _settle(0.4)
+	_check(lobby.get("_modal") == null, "back closes the FRIENDS window")
+
+
+## Whether a Label under `root` has `part` in its text.
+func _label_has(root: Node, part: String) -> bool:
+	for n in root.find_children("*", "Label", true, false):
+		if (n as Label).text.contains(part):
+			return true
+	return false
 
 
 ## A played-in profile: numbers, a dozen matches, a friend, two blocked players.

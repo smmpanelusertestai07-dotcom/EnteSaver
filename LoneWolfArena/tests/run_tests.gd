@@ -2449,8 +2449,9 @@ func _test_blocking() -> void:
 	Game.autotest = at
 
 
-## The FRIENDS tab's search matches an ID by its start: the 8-character code or the start of the
-## whole ID that COPY puts on the clipboard (the search box keeps 14 characters, upper-case).
+## The FRIENDS tab's search matches an ID by its start: the 8-character code or the whole ID
+## that COPY puts on the clipboard (the search box takes all 32 characters, upper-case; the rest
+## of it in tests/net_security_unit.gd).
 func _test_id_search() -> void:
 	var id := "someone".sha256_text().left(32)
 	_check(LobbyFriends._id_matches(id, Cloud.friend_code(id)) and LobbyFriends._id_matches(id, id.to_upper().left(14))

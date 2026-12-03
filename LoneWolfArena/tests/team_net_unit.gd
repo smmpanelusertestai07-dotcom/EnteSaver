@@ -136,7 +136,10 @@ func _team_invites() -> void:
 	var short_sec := Marshalls.raw_to_base64(c.encrypt(pub, c.generate_random_bytes(80)))
 	me._on_inbox({"t": "tinv", "from": rid, "name": "ACE", "sec": short_sec, "pk": rival._pk_pem,
 		"sig": rival._sign(Cloud.team_invite_text(rid, me.my_id, short_sec))})
-	_check(not me.has_invite() and me.sent.is_empty() and shown.is_empty(), "a team invite without its team byte is ignored")
+	# (Answered as a busy phone answers: whether a proven invite's keys open here or not, the sender
+	# hears the same "dec": Cloud._dec_blind, security audit S-19.)
+	_check(not me.has_invite() and shown.is_empty() and me.sent.size() == 1 and String(me.last().get("t", "")) == "dec",
+		"a team invite without its team byte is declined as a busy phone declines, never shown")
 	# FRIENDS ONLY takes a friend's; NOBODY takes none; a blocked friend is ignored.
 	_reset(me)
 	Game.settings.challenges_from = Game.CHALLENGES_FRIENDS
@@ -295,40 +298,60 @@ func _reset(me: RecordingCloud) -> void:
 	me.session_team = {}
 	me.sent.clear()
 	me._inbox_budget = 8.0
+	me._buckets.clear()                  # (the inbox's budgets per class too: every case starts with all of them full)
 
 
 func _team_seek() -> void:
 	var me := RecordingCloud.new()
-	me.my_id = "a1".repeat(16)
+	me._use_key(Crypto.new().generate_rsa(2048))
 	me._connected = true
 	var seen := []
 	me.seeker_seen.connect(func(id: String, _saw: Array) -> void: seen.append(id))
-	var seek := func(id: String) -> PackedByteArray:
-		return JSON.stringify({"t": "seek", "id": id, "saw": []}).to_utf8_buffer()
+	# (a "seek" is signed by its sender's key and says which search it is of: tests/net_security_unit.gd)
+	var others := []
+	for i in 3:
+		var o := Cloud.new()
+		o._use_key(Crypto.new().generate_rsa(2048))
+		others.append(o)
+	var ts := [Cloud.unix_ms()]
+	var seek := func(o: Cloud, team: int) -> PackedByteArray:
+		ts[0] += 1
+		return JSON.stringify({"t": Cloud.SEEK_KIND, "id": o.my_id, "pk": o._pk_pem, "saw": [], "c": "0a0a0a0a", "ts": ts[0],
+			"sig": o._sign(Cloud.seek_text(o.my_id, team, [], "0a0a0a0a", ts[0]))}).to_utf8_buffer()
 	me.team_seek_start(2)
 	me.send_seek([])
 	_check(me.seeking and me.seek_team == 2 and String(me.sent[0][0]) == Cloud.ROOT + "/mm/t2", "a DUO search seeks on ROOT/mm/t2")
-	me._on_publish(Cloud.SEEK_TOPIC, seek.call("b1".repeat(16)))
-	me._on_publish(Cloud.ROOT + "/mm/t4", seek.call("b2".repeat(16)))
-	me._on_publish(Cloud.ROOT + "/mm/t2", seek.call("b3".repeat(16)))
-	_check(seen == ["b3".repeat(16)] and me.quick_seen.keys() == ["b3".repeat(16)], "a DUO search hears only DUO seekers (%s)" % str(seen))
+	me._on_publish(Cloud.SEEK_TOPIC, seek.call(others[0], 0))
+	me._on_publish(Cloud.ROOT + "/mm/t4", seek.call(others[1], 4))
+	me._on_publish(Cloud.ROOT + "/mm/t2", seek.call(others[1], 4))
+	me._on_publish(Cloud.ROOT + "/mm/t2", seek.call(others[2], 2))
+	_check(seen == [others[2].my_id] and me.quick_seen.keys() == [others[2].my_id], "a DUO search hears only DUO seekers (%s)" % str(seen))
 	for i in 300:
-		me._on_seek(seek.call("%032x" % (i + 1)))
-	_check(me.quick_seen.size() <= Cloud.QUICK_SEEN_MAX and me.quick_seen.has("%032x" % 300), "a flood of seekers keeps quick_seen at %d at most (%d)" % [Cloud.QUICK_SEEN_MAX, me.quick_seen.size()])
+		me._on_seek(JSON.stringify({"t": Cloud.SEEK_KIND, "id": "%032x" % (i + 1), "saw": []}).to_utf8_buffer())
+	_check(me.quick_seen.size() == 1, "a flood of made-up seekers is not heard (%d)" % me.quick_seen.size())
+	for i in Cloud.QUICK_SEEN_MAX:
+		me.quick_seen["%032x" % (i + 1)] = Time.get_ticks_msec() + i
+	me.quick_seen.erase(others[2].my_id)
+	me._buckets.clear()
+	me._on_seek(seek.call(others[2], 2))
+	_check(me.quick_seen.size() <= Cloud.QUICK_SEEN_MAX and me.quick_seen.has(others[2].my_id) and not me.quick_seen.has("%032x" % 1),
+		"quick_seen holds %d seekers at most, the one heard longest ago makes room (%d)" % [Cloud.QUICK_SEEN_MAX, me.quick_seen.size()])
 	me.seek_start()
 	me.sent.clear()
 	me.send_seek([])
 	_check(me.seek_team == 0 and me.quick_seen.is_empty() and String(me.sent[0][0]) == Cloud.SEEK_TOPIC, "the 1 vs 1 search after a team search seeks on its own topic")
 	seen.clear()
-	me._on_publish(Cloud.ROOT + "/mm/t2", seek.call("b4".repeat(16)))
-	me._on_publish(Cloud.SEEK_TOPIC, seek.call("b5".repeat(16)))
-	_check(seen == ["b5".repeat(16)], "the 1 vs 1 search hears only 1 vs 1 seekers")
+	me._on_publish(Cloud.ROOT + "/mm/t2", seek.call(others[0], 2))
+	me._on_publish(Cloud.SEEK_TOPIC, seek.call(others[1], 0))
+	_check(seen == [others[1].my_id], "the 1 vs 1 search hears only 1 vs 1 seekers")
 	me.team_seek_start(4)
 	me.team_seek_stop()
 	_check(not me.seeking and me.seek_team == 0 and me.quick_seen.is_empty(), "team_seek_stop ends the search")
 	me.team_seek_start(3)
 	_check(not me.seeking, "no team search for another size")
 	me.free()
+	for o: Cloud in others:
+		o.free()
 
 
 func _privacy() -> void:

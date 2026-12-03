@@ -8,6 +8,8 @@ extends RefCounted
 ## you (DUEL CHALLENGES FROM, FRIEND REQUESTS: settings and Cloud), the lobby's notice helpers and
 ## the SOUND tab's volumes (VOICE CHAT on its own bus, every slider heard at once).
 
+const NetSecurityUnit := preload("res://tests/net_security_unit.gd")
+
 var t: Node
 
 
@@ -44,6 +46,7 @@ static func run(runner: Node) -> void:
 	Game.profile = saved_profile
 	Game.settings = saved_settings
 	Game.autotest = saved_at
+	NetSecurityUnit.run(runner)             # made-up and replayed messages (tests/net_security_unit.gd)
 
 
 func _check(cond: bool, what: String) -> void:
@@ -136,9 +139,9 @@ func _multi_ping() -> void:
 	_check(mem.peer_rtt == -1 and mem._peer_pings.has(5), "a member does not take the host's answer to another member")
 	mem._on_room(host._room_packet({"k": "po", "i": 5}))
 	_check(mem.peer_rtt >= 60 and mem.peer_rtt < 100, "a member takes the host's answer (%d ms)" % mem.peer_rtt)
-	mem._pong_budget = 2.0
+	# (an all-human match keeps a budget of answers per sender, not the 1 vs 1's single one)
 	mem._on_room(host._room_packet({"k": "pi", "i": 9}))
-	_check(is_equal_approx(mem._pong_budget, 1.0), "a member answers the host's ping")
+	_check(mem._buckets.has("pi" + host.my_id) and float(mem._buckets["pi" + host.my_id][0]) < 1.5, "a member answers the host's ping")
 	host.free()
 	mem.free()
 
@@ -741,9 +744,15 @@ func _reach() -> void:
 		and bool(me.sent[0][2]), "and one waiting on the relay is deleted there unread")
 	Game.settings.friend_requests = true
 	me._inbox_budget = 8.0
+	# (a straight request is the signed message too: an unsigned one, as `asker`'s, is nobody's)
 	me._on_inbox({"t": "frq", "from": asker, "name": "NEWBIE", "pk": pk})
+	_check(not me.friend_requests.has(asker) and changed[0] == 0, "a straight request without a signature is not listed")
+	var kn := Crypto.new().generate_rsa(2048)
+	var newbie := kn.save_to_string(true).sha256_text().left(32)
+	me._on_inbox({"t": "frq", "from": newbie, "to": me.my_id, "name": "NEWBIE", "pk": kn.save_to_string(true), "ts": now,
+		"sig": Cloud._sign_with(kn, Cloud.waiting_text("frq", newbie, me.my_id, now))})
 	me._on_waiting(true, ida, waiting)
-	_check(me.friend_requests.has(asker) and me.friend_requests.has(ida) and changed[0] == 2, "with it on both are listed")
+	_check(me.friend_requests.has(newbie) and me.friend_requests.has(ida) and changed[0] == 2, "with it on both are listed")
 	Game.profile.friend_in = {}
 	me.free()
 

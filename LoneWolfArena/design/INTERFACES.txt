@@ -1410,3 +1410,136 @@ Lobby: LobbySocial refreshes its open rows on peers_changed / directory_changed 
   LobbyNet.ask_toast(lobby, text, seconds, on_accept, on_decline), LobbyNet.alert(invite) (ui_invite + vibration
   "lobby" / ui_msg); the chat's quick phrases behind ChatQuickButton (ChatQuickList). Audio.duck_music(db).
   Sounds: assets/audio/ui_invite.wav, ui_msg.wav, match_found.wav (tools/media/make_sfx.py).
+
+ROUND 9 - ONLINE SAFETY (what a phone takes from the public relay; tests/net_security_unit.gd)
+Everything on the relay can be published by anyone. What follows is taken only when it is proven.
+Lobby announce ("hi" on ROOT/lobby): {"t", "id", "name", "bundle", "pk", "im"?, "ts", "sig"}. "sig" signs
+  Cloud.hello_text(id, name, bundle, im, ts) = "hi|id|name|bundle|0 or 1|ts" with the key whose hash is the id;
+  "ts" is the sender's clock in unix ms (Cloud.unix_ms), each announce later than its last. Cloud._on_lobby does
+  the cheap tests (fields, |ts - now| <= HELLO_WINDOW_MS 10 min, id == hash(pk), ts newer than the listed one) and
+  queues it; Cloud._tick_hellos checks HELLO_PER_FRAME 3 signatures a frame out of two queues of HELLO_QUEUE_MAX
+  48 (listed players, friends, the group's members first; one check a frame always for a newcomer).
+  Cloud.peers[id] = {"name", "bundle", "pk", "seen", "im", "ts"}. Places: Cloud._peer_rank(id) 2 = friend, group
+  member, a player asked to be friends, a recent opponent (always listed, on top of MAX_PEERS); 1 = a signed card
+  held, or heard searching the same QUICK MATCH (takes the place of the rank 0 heard longest ago when the 40
+  are taken); 0 = nobody yet (not listed when the 40 are taken). An announce without "sig" (builds up to 1.11.0)
+  is not listed: this phone does not show such a player ONLINE and cannot invite them; they see and can invite
+  this phone as before (their challenges and group invites prove their sender by themselves). Except a FRIEND's
+  (Cloud._old_friend_hello): one whose "pk" is the friend's own key (id == hash, key_text_ok) is listed under
+  the name saved with the friend (never the announced one), "ts" 0, at most 1 a second ("hi-old" + id), until
+  that friend's first signed announce this run (Cloud._hello_signers): a friend who has not updated shows and
+  can be challenged and invited; a made-up one can only make that friend look online or IN A MATCH.
+DUO / SQUAD search ("gseek2", Cloud.GSEEK_KIND, on ROOT/mm/g<size>): signed, a fresh word against recorded ones, a silent host
+  skipped: design/GROUPS.txt section 2 (Matchmaking). Cloud.gseek_text, _mm_hears(id), _mm_word_ok(word),
+  _mm_snub(id, now); consts MM_DECIDE_MS, MM_NONCE_S, MM_SNUB_MAX_MS. search_found counts this unit and the
+  units that hear it.
+Group room (ROOT/g/<gid>): the leader signs every message ("sg"), members check it with the key the invite /
+  code answer gave them: design/GROUPS.txt section 2. Cloud.group_msg_text(gid, from, n, d),
+  group_invite_text(from, to, sec, signs), group_invite_signs(d); _grp.sign (leader), _grp.lpk (member, "" = a
+  leader that does not sign). Every member signs its own messages the same way ("sg", its own key); a receiver
+  checks them with Cloud._member_key(id) (its signed lobby announce in peers, or _grp.msk once one verified;
+  a friend listed from an unsigned announce, _old_friend_hello, has "ts" 0 and names no key: it signs nothing).
+  The group's voice topic carries tags of pair keys given in a signed "gvk" (Cloud._gvk_tick, _on_gvk, _gv_tag,
+  _gv_tag_ok, gv_text): design/GROUPS.txt section 2.
+QUICK MATCH and the two-phone team search ("seek2", Cloud.SEEK_KIND, on ROOT/mm/seek, ROOT/mm/t<size>): {"t", "id", "pk", "saw":
+  [id + the word that seeker said], "c": own word (changes every MM_NONCE_S), "ts": unix ms, "sig"}, signed over
+  Cloud.seek_text(id, team (0 the 1 vs 1), saw, c, ts). Cloud._on_seek takes only a signed one newer than that
+  seeker's last (one check a second per heard seeker, new ones share a budget; up to 2048 bytes) and
+  seeker_seen(id, saw) names this phone in `saw` only when the seek carried this search's fresh word: a made-up or
+  recorded seeker is never challenged. A quick challenge goes to a listed player, or (Cloud._challenge_target)
+  to a seeker heard for SEEK_UNLISTED_MS (8 s) whose lobby announce was not taken (the places for strangers
+  are full, or a clock is further off than the announce allows): its "seek" proves its key, the search does
+  not hang on the list; that opponent reads PLAYER. A quick challenge (Cloud.invite(id, {"quick": true}), team_invite(.., quick))
+  waits Cloud.QUICK_TIMEOUT_MS (5 s; any other INVITE_TIMEOUT_MS) for the other phone's "acc" in
+  Cloud._tick_invites (once the "acc" came, _outgoing.took, the room handshake has INVITE_TIMEOUT_MS: a slow
+  connection is not a silent seeker); Cloud.invite_unanswered
+  tells a timeout from a decline, and NetMatch.skip_ms(id, unanswered) skips a seeker SNUB_MS (15 s) after a no,
+  SILENT_MS (60 s) the first time it did not answer, SILENT_AGAIN_MS (5 min) each further time (NetTeamMatch:
+  SILENT_MS). Builds up to 1.11.0 say "seek" / "gseek", unsigned: this build does not hear those, and its
+  own kinds ("seek2" / "gseek2") are not heard by them (they would count this build's players as found and
+  challenge them, and never get a match): the two kinds search side by side, each keeps searching.
+Friend requests and answers ("frq" / "fra"): one signed message, Cloud.waiting_msg(kind, to) = {"t", "from", "to",
+  "name", "pk", "ts", "sig" over waiting_text}. Cloud._publish_waiting keeps it on the relay (retained, ROOT/fr or
+  ROOT/fa) and sends the same to the inbox of a listed player; Cloud._on_waiting checks both the same way. An
+  unsigned inbox "frq" / "fra" (builds up to 1.11.0 send one beside their signed retained copy) is ignored: the
+  signed copy on the relay is what this phone takes from them, at once when it is online.
+Pings in a DUO / SQUAD match ("pi" / "po" in the match room): the host answers each member out of that
+  member's own budget (Cloud._bucket("pi" + sender, 1 a second, 2 at once)): one member's pings never use up the
+  answers the others wait for. (The 1 vs 1 and the LAN keep the single Cloud._pong_budget: one other phone.)
+A GROUP CODE ask always ends in words: Cloud.answer_code_ask(from, yes) returns the answer that went out: a
+  "gin" (let in), a "gno" {"full"} (the group filled up), a "gno" {"no"} (DECLINE, no answer in
+  CODE_ASK_WAIT_MS, or an ACCEPT that cannot go through any more: this phone went into a match, a room or a
+  search), {} only when the ask had run out already (the joiner was told then). LobbySocial.accept_code_ask(id,
+  who) shows COULD NOT LET <NAME> IN with LobbySocial.code_refusal_text(answer). The joiner: Cloud.code_state
+  "said_no" (THE LEADER SAID NO), and "no_answer" (THE LEADER DID NOT ANSWER) when a leader that said "wait"
+  never answered within CODE_ASK_WAIT_MS + 3 s ("none", NO GROUP WITH THIS CODE, only when nobody answered at
+  all). A joiner on a build up to 1.9.x gives up after CODE_WAIT_MS by itself.
+A player's key text: Cloud.key_text_ok(pk) takes only a public key written exactly as the game writes its own
+  (RSA-2048, exponent 65537, the engine's one spelling: PK_LEN 451 characters, PK_PATTERN); verify_signed, the
+  lobby announce and the GROUP CODE ask refuse any other spelling before any key is loaded, so one key has one
+  id (an id is the hash of the key's TEXT). Cloud.key_texts_strict is false only on a phone whose own key is not
+  of that form. Finding a friend by ID: LobbySocial.friend_query(text) keeps a whole ID (8 to 32 characters 0-9
+  A-F; the FRIENDS tab's COPY gives the whole ID, its search box takes 32 characters), is_id_query(q),
+  id_search_hint(query, found_by_id): a player found by the start of an ID only is found with a warning (the
+  8-character code can be copied by a look-alike identity, the whole ID cannot), several players with one start
+  with a louder one, and players found by ID are listed by ID, never by their card's own time.
+  The 2ND PART of an ID (LobbySocial.id_part2: characters 9 to 16) shows under YOUR ID on the FRIENDS tab
+  (MyIdPart2). The code and its 2ND PART (ID_SURE 16 characters, 64 bits) name one player: typed with or without
+  a space between, they are found with no warning. ADD FRIEND for a player the search found by a shorter start
+  (LobbySocial.id_needs_check) asks first (LobbyFriends.add_friend(id, back) returns false then): IS IT YOUR
+  FRIEND? shows the 2ND PART of their ID (id_check_text) to compare with the friend's own; ADD FRIEND sends the
+  request, CANCEL sends nothing; either opens `back` (the FRIENDS window, or the player card it came from).
+Floods: the inbox (ROOT/u/<id>, anyone can write under any id) is weighed by Cloud._inbox_take(kind, from).
+  The answer this phone waits for from that very player (Cloud._inbox_waited(kind, from): "acc" / "dec" to its
+  own challenge, "gin" / "gno" / "gwait" to its own join by code), whose handler tests a tag only the asked
+  player can make first, has a wide budget of its own: a flood of strangers' messages does not lose it. A
+  player of _peer_rank 2 (a friend, a member of the group, a player asked to be friends, a recent opponent) has
+  a budget of its own ("ib" + id, INBOX_OWN_RATE 2 a second, 6 at once; spent, it shares the rest's). The rest
+  share one budget per class: challenges and invites ("inv", "tinv", "ginv": bucket "in-ci") and friend
+  requests and answers ("frq", "fra", also the ones waiting on the relay: "in-cf"), INBOX_CLASS_RATE 2 a second,
+  6 at once for challenges, 12 for friend requests (the relay hands all waiting ones over on connecting; one
+  left over waits there for the next connection), and everything else Cloud._inbox_budget (INBOX_RATE 4 a second, 8 at once; friend chat and
+  room asks too). A flood of made-up challenges drops made-up challenges, not a friend's challenge, a friend
+  request or a room's answer, and the "dec" an unproven challenge gets stays within its class. Cloud._bucket's table holds at most BUCKETS_MAX 512 entries
+  (the ones unused for a minute are forgotten first), and a GROUP CODE ask gets a budget of its own only after
+  its tag proved that it knows the code. An MQTT packet whose length says more than Cloud.MAX_PACKET_IN (16 kB; the
+  game's messages stay under MAX_MESSAGE) is dropped as its bytes come (Cloud._rx_skip, _rx_drop), never kept whole.
+Direct path candidates: NetDirect.candidates_from(v, local, own) keeps an address of a private range
+  (NetDirect.is_private: 10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7, any ::ffff: form) only when it lies in
+  a network this phone is in itself (NetDirect.same_network: the same first two numbers of an own IPv4 address,
+  the same first four groups of an own IPv6 one) and only one of them; public addresses as before
+  (candidate_ok). An opponent cannot point this phone's hole-punch packets at the machines of its own network.
+Who sent it in an all-human DUO / SQUAD match (ROOT/r/<room>, scripts/cloud.gd "an all-human match: who sent
+  it"): every member holds the same room keys, so each member of this build gives every other member a pair
+  key of their own in a signed "mk" {"k": "mk", "pk", "w": {id: the 32-byte key RSA-wrapped to that member's
+  key}, "mn": the packet's own counter, "sg" over Cloud.mk_text(room, from, mn, w)} (Cloud._mk_tick: when
+  something changed, at most two a second, and every MK_EVERY_MS 2 s in the first MK_FOR_MS 30 s), and puts on
+  every packet "a": MK_TAG 8 bytes per member in the order of the sorted roster ids (HMAC-SHA256 under that
+  pair's key over Cloud.mk_body(room, from, n, d): the packet without "a", "f", "n" as its JSON reads once
+  parsed; zeros for a member it gave no key). Cloud._on_multi: an "mk" is checked first (cheap tests, id ==
+  hash(pk), key_text_ok, budgets "mk"+sender 2 a second and "mkA" 16 a second, the signature, then the wrap
+  is decrypted) and sets that sender's counter to "mn" (a made-up huge counter is undone); a sender whose pair
+  key this phone holds counts only with its tag, checked before the counter. A member back with new keys (app
+  restart, its counter goes on from the file) sends a newer "mk"; an "mk" without a wrap for this phone drops
+  the old key (its packets count unproven until it gives one), and the others send theirs again
+  (_mk().dirty). A member of a build up to 1.11.0 sends no "mk": its packets count as before, unproven; it
+  ignores "mk" and "a". A "bye" event without its sender's tag (Cloud._bye_unproven: a build up to 1.11.0, or
+  another member speaking in its name before the sender's "mk" came, e.g. the host's "bye" in the match's first
+  second) waits BYE_WAIT_MS 3 s in _multi.bye_wait: it is dropped as soon as the sender shows that it signs (a
+  valid "mk", with or without a wrap for this phone: such a member is heard leaving by its tag or its silence),
+  and counts (_multi_member_left) when the wait ends without one (Cloud._check_members). The rest of what a member
+  says in that window (Cloud.HOLD_KINDS: its events, chat, quick chat, stickers, team markers) is held when the
+  sender is known to sign (its verified "mk", its signed announce or group messages: _member_key, the leader's
+  _grp.lpk) and this phone has no pair key of its yet (Cloud._multi_hold, _multi.hold, at most HOLD_MAX 24 a
+  member, before the counter moves): when that key comes (_mk_on) only the held packets with the sender's tag
+  count, in their order (_multi_release); when BYE_WAIT_MS passes first all of them count, as an unproven
+  member's (Cloud._check_members); either way that member is not held again. A member not known to sign (a build
+  up to 1.11.0) is heard at once, as before. The direct UDP pairs (NetDirect, keys from the room's MAC key and the two ids, which every
+  member can make) carry the same proof: "pt" in the sealed JSON, 12 bytes (base64) of HMAC-SHA256 under the
+  sender's pair key over NetDirect.pair_tag's text ("dp|" pair label, the sender's direction, the packet's number,
+  the JSON without "pt" once parsed); Cloud._pair_tags gives each pair tag_out (kout) and tag_in (kin) every frame,
+  and NetDirect.open_packet takes nothing without a valid "pt" once tag_in is set (before the number moves and
+  before the address counts). A build up to 1.11.0 ignores "pt" and sends none (no "mk": tag_in stays empty).
+Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite_proven (an unproven one gets
+  no answer; challenge_allowed refuses it anyway), and a proven "inv" / "tinv" / "ginv" whose keys do not open
+  gets Cloud._dec_blind: the "dec" a busy phone sends, under keys nobody has.
