@@ -4116,7 +4116,7 @@ func group_members() -> Array:
 		return out
 	for m: Dictionary in group.members:
 		out.append({"id": String(m.id), "name": String(m.name), "bundle": String(m.bundle), "leader": String(m.id) == String(group.leader),
-			"me": String(m.id) == my_id, "team": int(m.team), "slot": int(m.slot)})
+			"me": String(m.id) == my_id, "team": int(m.team), "slot": int(m.slot), "lk": my_look() if String(m.id) == my_id else m.get("lk", [])})
 	return out
 
 
@@ -4977,6 +4977,7 @@ func _group_packet(d: Dictionary) -> PackedByteArray:
 		d.ct = ct
 		d.sn = int(_grp.sn)
 		d.hs = String(_grp.hs)
+		d.erase("lk")      # (the seats' looks ride in the signed text only: the phones that read them read that)
 	return _seal(d, my_id, int(_grp.seq), _grp.aes, _grp.mac)
 
 
@@ -4998,7 +4999,40 @@ func _roster_msg() -> Dictionary:
 	else:
 		msg.rr = RoomRules.text(room_rules)       # the room's rules for its players (older builds ignore it)
 		msg.ra = 1                                # this host opens the room again after its match (room_resume)
+		msg.lk = room_looks()                     # each player's banner, picture and level (older builds ignore it)
 	return msg
+
+
+## This phone's look on a room's seat: [picture, banner, level] (Game.avatar_ids, Game.BANNERS,
+## 1..CARD_LEVEL_MAX): names of the game's own pictures and banners and a number, nothing else.
+static func my_look() -> Array:
+	return [String(Game.profile.get("avatar", "")), String(Game.profile.get("banner", "")),
+		clampi(1 + int(Game.profile.get("xp", 0)) / Game.XP_PER_LEVEL, 1, CARD_LEVEL_MAX)]
+
+
+## A look off the wire (a "gjoin"'s, a roster's): [picture, banner, level] with a known picture and
+## banner and a level in range; [] when it is anything else.
+static func look_from(v: Variant) -> Array:
+	if not v is Array or (v as Array).size() != 3:
+		return []
+	var a := v as Array
+	if typeof(a[0]) != TYPE_STRING or typeof(a[1]) != TYPE_STRING or not (a[2] is int or a[2] is float) \
+			or not String(a[0]) in Game.avatar_ids() or not String(a[1]) in Game.BANNERS or float(a[2]) != float(int(a[2])) \
+			or int(a[2]) < 1 or int(a[2]) > CARD_LEVEL_MAX:
+		return []
+	return [String(a[0]), String(a[1]), int(a[2])]
+
+
+## The room's looks for its roster: {id: [picture, banner, level]}, this host's own and each
+## player's that said it ("gjoin"; an older player's is left out: its seat shows the defaults).
+func room_looks() -> Dictionary:
+	var out := {}
+	for m: Dictionary in group.get("members", []):
+		if String(m.id) == my_id:
+			out[my_id] = my_look()
+		elif not (m.get("lk", []) as Array).is_empty():
+			out[String(m.id)] = m.lk
+	return out
 
 
 ## Leaves the group here (tell: "gleave", the leader's "gend") and forgets its keys.
@@ -5153,6 +5187,12 @@ func _on_gjoin(f: String, d: Dictionary) -> void:
 		if search_needed > 0:
 			search_found = members.size()
 		group_changed.emit()
+	var lk := look_from(d.get("lk"))
+	if room and not lk.is_empty():
+		for m: Dictionary in members:
+			if String(m.id) == f and m.get("lk", []) != lk:
+				m.lk = lk                    # (the player's banner, picture and level on its seat)
+				group_changed.emit()
 	_group_roster()
 
 
@@ -5197,6 +5237,12 @@ func _on_groster(d: Dictionary) -> void:
 	if JSON.stringify(joined_rules) != rules_before:
 		room_changed.emit()
 	_host_reopens = in_room() and (d.get("ra") is float or d.get("ra") is int)
+	if in_room() and d.get("lk") is Dictionary:
+		var looks: Dictionary = d.lk
+		for m: Dictionary in list:
+			var lk := look_from(looks.get(String(m.id)))
+			if not lk.is_empty():
+				m.lk = lk
 	group.members = list
 	group.status = g_status
 	group.mode = mode
@@ -5217,7 +5263,10 @@ func _tick_group(delta: float, now: int) -> void:
 		_grp.join_t = float(_grp.join_t) - delta
 		if float(_grp.join_t) <= 0.0:
 			_grp.join_t = GROUP_JOIN_S
-			_group_send({"k": "gjoin", "name": String(Game.profile.name), "bundle": String(Game.profile.bundle)})
+			var gj := {"k": "gjoin", "name": String(Game.profile.name), "bundle": String(Game.profile.bundle)}
+			if in_room():
+				gj.lk = my_look()              # (the room's seats show it; builds before 1.12 ignore it)
+			_group_send(gj)
 		if now - int(_grp.join_ms) > JOIN_TIMEOUT_MS:
 			if in_room():
 				_room_gone("ROOM %s DID NOT LET YOU IN")

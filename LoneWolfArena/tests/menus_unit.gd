@@ -54,6 +54,7 @@ static func run(runner: Node) -> void:
 	me._room_signed()
 	me._room_again()
 	me._room_held()
+	me._room_looks()
 	me._room_draft()
 	me._room_tap_host()
 
@@ -561,8 +562,15 @@ func _room_signed() -> void:
 	var big := Cloud.new()
 	big._use_key(Crypto.new().generate_rsa(2048))
 	big.open_room("2468", {"name": "W".repeat(RoomRules.NAME_MAX), "hp": 150, "speed": 120, "zone": false}, "111111", 4, true)
+	var long_avatar := ""
+	for a: String in Game.avatar_ids():
+		long_avatar = a if a.length() > long_avatar.length() else long_avatar
+	var long_banner := ""
+	for b: String in Game.BANNERS:
+		long_banner = b if b.length() > long_banner.length() else long_banner
 	for i in range(1, 8):
-		(big.group.members as Array).append({"id": ("%02x" % i).repeat(16), "name": "W".repeat(16), "bundle": "W".repeat(16), "team": i % 2, "slot": i})
+		(big.group.members as Array).append({"id": ("%02x" % i).repeat(16), "name": "W".repeat(16), "bundle": "W".repeat(16), "team": i % 2, "slot": i,
+			"lk": [long_avatar, long_banner, Cloud.CARD_LEVEL_MAX]})       # (each seat's look too, 1.12)
 	var big_packet := big._group_packet(big._roster_msg())
 	_check((big.group.members as Array).size() == 8 and big_packet.size() <= Cloud.MAX_MESSAGE * 3 / 4,
 		"the signed roster of a full SQUAD room fits a message with room to spare (%d of %d bytes)" % [big_packet.size(), Cloud.MAX_MESSAGE])
@@ -731,6 +739,78 @@ func _room_held() -> void:
 		guest._on_inbox(ends[0][1])
 	_check(guest.join_state == "closed" and not guest.room_held(), "... whose join ends at once: ROOM WAS CLOSED BY ITS HOST")
 	for c: Cloud in [host, guest, thief, kicked]:
+		c.free()
+
+
+## A room's seats show each player's banner, picture and level (1.12): a player's "gjoin" says its
+## look, the host's roster carries the looks in its signed text only (the plain copy for 1.10.x
+## stays as small as before); a roster without them (a 1.11.0 host's) shows the defaults; anything
+## that is not one of the game's own pictures and banners with a level in range is dropped.
+## PlayerBanner shows a missing or unknown banner or picture as the defaults.
+func _room_looks() -> void:
+	var def_banner := String(Game.DEFAULT_PROFILE.banner)
+	var def_avatar := String(Game.DEFAULT_PROFILE.avatar)
+	var pic := String(Game.avatar_ids()[Game.avatar_ids().size() - 1])
+	var none := PlayerBanner.look({})
+	_check(String(none.name) == "PLAYER" and String(none.banner) == def_banner and String(none.avatar) == def_avatar and int(none.level) == 0
+		and float(none.progress) < 0.0, "PlayerBanner: no info at all shows the default banner and picture, no level")
+	var odd := PlayerBanner.look({"name": "  <b>wolf</b> ", "banner": "../../secret", "avatar": 7, "level": 100000})
+	_check(String(odd.banner) == def_banner and String(odd.avatar) == def_avatar and int(odd.level) == Cloud.CARD_LEVEL_MAX
+		and not String(odd.name).contains("<"), "... an unknown banner or picture shows the defaults, a level is kept in range, the name is cleaned")
+	var good := PlayerBanner.look({"name": "Wolf", "banner": "hive", "avatar": pic, "xp": Game.XP_PER_LEVEL * 3 + Game.XP_PER_LEVEL / 2})
+	_check(String(good.banner) == "hive" and String(good.avatar) == pic and int(good.level) == 4 and is_equal_approx(float(good.progress), 0.5),
+		"... a known banner and picture are shown, the level and the XP line come from the xp")
+	var strip := PlayerBanner.make({"name": "", "banner": "nope", "avatar": "nope"}, 320.0, 60.0)
+	var seat := PlayerBanner.make(PlayerBanner.from_member({"id": "ab".repeat(16), "name": "OLD PHONE", "leader": true}), 310.0, 56.0)
+	_check(strip.size == Vector2(320, 60) and (strip.find_child("PlayerBannerName", true, false) as Label).text == "PLAYER"
+		and (seat.find_child("PlayerBannerName", true, false) as Label).text == "OLD PHONE" and seat.find_child("HostTag", true, false) != null
+		and PlayerBanner.look(seat.info).banner == def_banner and int(PlayerBanner.look(seat.info).level) == 0,
+		"PlayerBanner.make: a strip and a seat; a member whose phone said no look (an older one) sits with the defaults")
+	strip.free()
+	seat.free()
+	_check(Cloud.look_from([pic, "hive", 12]) == [pic, "hive", 12], "a look off the wire: [picture, banner, level]")
+	var bad_looks: Array = [null, "x", [], [pic, "hive"], [pic, "nope", 3], ["../x", "hive", 3], [pic, "hive", 0], [pic, "hive", 1000],
+		[pic, "hive", 2.5], [pic, "hive", "3"], [pic, 5, 3], [pic, "hive", 3, "more"]]
+	_check(bad_looks.all(func(v: Variant) -> bool: return Cloud.look_from(v).is_empty()), "... anything else is dropped")
+	# a host and a player in a DUO room
+	var host := Cloud.new()
+	host._use_key(Crypto.new().generate_rsa(2048))
+	var guest := Cloud.new()
+	guest._use_key(Crypto.new().generate_rsa(2048))
+	var code := host.open_room("", {"name": "LOOKS"}, "654323", 2, true)
+	var key := host._room_key(code, "")
+	guest.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
+	var sec := host._room_sec(guest._pk_pem)
+	var yes := {"t": "rin", "from": host.my_id, "code": code, "sec": sec, "rt": host._room_tag(key, "rin" + sec, host.my_id)}
+	host._room_answer(guest.my_id, yes, String(guest._join.an))
+	host._room_let_in(guest.my_id)
+	guest._on_room_answer(host.my_id, yes)
+	host._on_group(guest._group_packet({"k": "gjoin", "name": "GUEST", "bundle": "default", "lk": [pic, "hive", 7]}))
+	var mine: Dictionary = host.group_members().filter(func(m: Dictionary) -> bool: return bool(m.me))[0]
+	var theirs: Array = host.group_members().filter(func(m: Dictionary) -> bool: return String(m.id) == guest.my_id)
+	_check(theirs.size() == 1 and theirs[0].lk == [pic, "hive", 7] and mine.lk == Cloud.my_look(), "the host seats the player with the look its \"gjoin\" said")
+	var packet := host._group_packet(host._roster_msg())
+	var plain := guest._unseal(packet, guest._grp.aes, guest._grp.mac)
+	var inner: Variant = JSON.parse_string(String(plain.get("ct", "")))
+	_check(not plain.has("lk") and inner is Dictionary and ((inner as Dictionary).get("lk", {}) as Dictionary).has(guest.my_id),
+		"the roster carries the looks in its signed text only")
+	guest._on_group(packet)
+	var host_seat: Array = guest.group_members().filter(func(m: Dictionary) -> bool: return bool(m.leader))
+	_check(host_seat.size() == 1 and host_seat[0].lk == Cloud.my_look() and PlayerBanner.look(PlayerBanner.from_member(host_seat[0])).banner == String(Cloud.my_look()[1]),
+		"the player's seats show the host's look from the signed roster")
+	# a roster as a 1.11.0 host sends it (no looks), and one with a look that is not the game's own
+	var older := host._roster_msg()
+	older.erase("lk")
+	guest._on_groster(older)
+	host_seat = guest.group_members().filter(func(m: Dictionary) -> bool: return bool(m.leader))
+	var odd_roster := host._roster_msg()
+	odd_roster.lk = {host.my_id: ["evil", "hive", 3]}
+	guest._on_groster(odd_roster)
+	var odd_seat: Array = guest.group_members().filter(func(m: Dictionary) -> bool: return bool(m.leader))
+	_check(host_seat.size() == 1 and (host_seat[0].lk as Array).is_empty() and PlayerBanner.look(PlayerBanner.from_member(host_seat[0])).avatar == def_avatar
+		and odd_seat.size() == 1 and (odd_seat[0].lk as Array).is_empty() and guest.group_members().size() == 2,
+		"a roster without looks (an older host's), or with a look not the game's own: the seat shows the defaults, the room works as before")
+	for c: Cloud in [host, guest]:
 		c.free()
 
 
