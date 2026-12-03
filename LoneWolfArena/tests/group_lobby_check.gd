@@ -580,6 +580,13 @@ func _duel_plate(lobby: Lobby) -> void:
 		_fail("the leader's DUEL start does not show MATCHING... while the member's phone answers (to %s; notice %s; team size %d)"
 			% [cloud.waiting_for(), _text(lobby.dialogs.modal, "NoticeText"), Game.team_size])
 	await at.shot("g09_duel_matching")
+	# SELECT MODE's TRAINING meanwhile waits for the duel's answer (the lobby lane's review: it loaded the dummy).
+	lobby.start_practice()
+	await at.wait(0.3)
+	if lobby.start_btn.disabled or Game.practice or lobby.dialogs.modal == null or not _find_text(lobby.dialogs.modal, "WAIT FOR THE DUEL'S ANSWER FIRST"):
+		_fail("TRAINING while the DUEL waits must say WAIT FOR THE DUEL'S ANSWER FIRST and load nothing")
+	lobby.dialogs.close_modal()
+	await at.wait(0.2)
 	# The member's phone never takes it: START comes back, a notice says so.
 	cloud.cancel_invite(false)
 	cloud.invite_answered.emit(false, "ZORA")
