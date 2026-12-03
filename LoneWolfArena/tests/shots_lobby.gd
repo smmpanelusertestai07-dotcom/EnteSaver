@@ -462,7 +462,7 @@ func run(at: Node) -> int:
 		await at.wait(0.3)
 	_check(has_x and lobby.dialogs.modal == null, "a tap on the mode page's X closes it")
 	# With a left camera cutout the page keeps its cards and buttons clear of it.
-	UI.margins_for_test = Vector2(90, 40)
+	await _cutout(lobby, Vector2(90, 40))
 	lobby.dialogs.close_modal()
 	lobby.dialogs.select_mode()
 	await at.wait(0.6)
@@ -470,7 +470,7 @@ func run(at: Node) -> int:
 	_check(cards != null and cards.global_position.x >= 90.0, "the mode page keeps clear of a left cutout")
 	_check_mode_page(lobby)
 	await at.shot("l10b_select_mode_cutout")
-	UI.margins_for_test = Vector2(-1, -1)
+	await _cutout(lobby, Vector2(-1, -1))
 	# HOW TO PLAY on its bottom row: a page whose X comes back to the mode page.
 	var how := lobby.dialogs.modal.find_child("ModeWay_help", true, false) as Button if lobby.dialogs.modal else null
 	if how:
@@ -512,10 +512,17 @@ func run(at: Node) -> int:
 		_check(_text(lobby, "ModeName") == "LONE WOLF" and _text(lobby, "ModeFormat") == "Cargo Cage" and dimmed == (t == "duel")
 			and lobby.start_btn.is_visible_in_tree(), "LONE WOLF %s on the mode card, START %s" % [t, "dimmed: INVITE A FRIEND TO DUEL" if t == "duel" else "bright"])
 		await at.shot(String(shots[t]))
-	UI.margins_for_test = Vector2(90, 40)
-	await at.wait(0.6)
+	await _cutout(lobby, Vector2(90, 40))
+	await at.wait(0.4)
+	var vw := lobby.get_viewport().get_visible_rect().size.x
+	var strip := lobby.find_child("ChatStrip", true, false) as Control
+	var why3 := lobby.start_btn.get_node_or_null(^"StartReason") as Label
+	_check(strip != null and strip.get_global_rect().position.x >= 90.0 and lobby.mode_card.get_global_rect().end.x <= vw - 40.0 + 0.5
+		and lobby.start_btn.get_global_rect().end.x <= vw - 40.0 + 0.5 and why3 != null and why3.visible,
+		"DUEL's lobby keeps clear of a camera cutout on both sides (chat strip at %.0f, mode card ends at %.0f of %.0f)" % [
+		strip.get_global_rect().position.x if strip else -1.0, lobby.mode_card.get_global_rect().end.x, vw])
 	await at.shot("l12e_lobby_duel_cutout")
-	UI.margins_for_test = Vector2(-1, -1)
+	await _cutout(lobby, Vector2(-1, -1))
 	Game.set_team_type("solo")
 	lobby._refresh_mode()
 	await at.wait(0.4)
@@ -587,7 +594,7 @@ func _team_screens(at: Node, lobby: Lobby, cloud: Cloud) -> void:
 		% [str(exit.get_global_rect()) if exit else "no DISBAND", str(vs)])
 	await at.shot("l14b_team_panel")
 	lobby.dialogs.close_modal()
-	UI.margins_for_test = Vector2(90, 0)
+	await _cutout(lobby, Vector2(90, 0))
 	lobby.team.open_panel()
 	await at.wait(1.0)
 	panel = lobby.dialogs.modal.find_child("TeamPanel", true, false) as Control if lobby.dialogs.modal else null
@@ -596,8 +603,9 @@ func _team_screens(at: Node, lobby: Lobby, cloud: Cloud) -> void:
 	await at.shot("l14c_team_panel_cutout")
 	lobby.dialogs.close_modal()
 	await at.wait(0.3)
+	_check(lobby._main_ui.offset_left == 90.0, "the group's lobby keeps clear of a left cutout")
 	await at.shot("l14d_group_lobby_cutout")
-	UI.margins_for_test = Vector2(-1, -1)
+	await _cutout(lobby, Vector2(-1, -1))
 	# a member's view: the mode card's TEAM panel shows the leader's choice
 	mem.push_front(mem.pop_at(1))
 	NetGroup.arrange(mem, 2, false)
@@ -692,6 +700,16 @@ func _check_mode_page(lobby: Lobby) -> void:
 
 
 ## The TEAM box stands just above the mode card, as wide as it, inside the screen.
+## Stands in for a phone's camera cutout (Vector2(-1, -1) takes it away) and lays the lobby out for
+## it before the next shot: the lobby follows a cutout on a resize and once a second of game time
+## (UI.keep_clear_of_cutout), and in a slow capture the game's clock runs behind the tour's waits,
+## so a shot could show the layout before the change.
+func _cutout(lobby: Lobby, m: Vector2) -> void:
+	UI.margins_for_test = m
+	lobby._main_ui.resized.emit()
+	await _at_ref.wait(0.2)
+
+
 func _check_box_place(lobby: Lobby) -> void:
 	var panel := lobby.dialogs.size_box.find_child("SizeBoxPanel", true, false) as Control if lobby.dialogs.size_box else null
 	var pr := panel.get_global_rect() if panel else Rect2()
