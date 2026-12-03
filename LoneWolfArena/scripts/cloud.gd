@@ -5504,13 +5504,14 @@ func _group_packet(d: Dictionary) -> PackedByteArray:
 ## The key a member of this phone's group signs what it says with (_group_packet), as this phone
 ## knows it: from a signed message of its here before, or from its signed lobby announce (the
 ## build that signs the one signs the other). "" for a member of a build up to 1.11.0, or one this
-## phone never heard announce: its messages count unproven, as before.
+## phone never heard announce: its messages count unproven, as before. (A friend listed from an
+## unsigned announce, _old_friend_hello, has "ts" 0: a build that signs none of this.)
 func _member_key(f: String) -> String:
 	var known := String((_grp.get("msk", {}) as Dictionary).get(f, ""))
 	if known != "":
 		return known
 	var p: Dictionary = peers.get(f, {})
-	if p.has("ts") and typeof(p.get("pk")) == TYPE_STRING and String(p.pk).sha256_text().left(32) == f:
+	if int(p.get("ts", 0)) > 0 and typeof(p.get("pk")) == TYPE_STRING and String(p.pk).sha256_text().left(32) == f:
 		return String(p.pk)
 	return ""
 

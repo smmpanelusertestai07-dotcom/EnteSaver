@@ -497,6 +497,16 @@ func _group_members() -> void:
 	(lead._grp.get("msk", {}) as Dictionary).erase(bad.my_id)
 	lead._on_group(bad._seal({"k": "gbeat"}, bad.my_id, n * 2, aes, mac))
 	_check(int((lead._grp.their as Dictionary).get(bad.my_id, -1)) == n * 2, "an older member's unsigned beat still counts")
+	# ... nor when it is a FRIEND listed from its unsigned announce (_old_friend_hello): that lists
+	# its key, but not as one it signs with.
+	var plain_hi := bad.hello_msg()
+	plain_hi.erase("ts")
+	plain_hi.erase("sig")
+	lead._hello_signers.erase(bad.my_id)
+	_hear(lead, plain_hi)
+	lead._on_group(bad._seal({"k": "gbeat"}, bad.my_id, n * 2 + 1, aes, mac))
+	_check(lead.peers.has(bad.my_id) and int((lead._grp.their as Dictionary).get(bad.my_id, -1)) == n * 2 + 1,
+		"an older member's unsigned beat still counts when it is a friend listed from its unsigned announce")
 	for id: String in [lead.my_id, mate.my_id, bad.my_id]:
 		Game.profile.friends.erase(id)
 	for c: RecordingCloud in [lead, mate, bad]:
