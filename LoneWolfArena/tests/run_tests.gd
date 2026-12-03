@@ -1796,6 +1796,7 @@ func _test_modes() -> void:
 	_test_rounds_to_win()
 	_test_mode_counters()
 	_test_match_card()
+	_test_start_screens()
 
 
 ## "FIRST TO n": 5, a custom room's own number online (1-7), LW_ROUNDS_TO_WIN in test runs.
@@ -1856,6 +1857,92 @@ func _test_match_card() -> void:
 	var online_dummy := Loading.match_info(true, "VIPER", true, 2, 5)
 	var words := " ".join(PackedStringArray(online_dummy.chips))
 	_check(online_dummy.mode == "LONE WOLF" and not "BOT" in words and not "DUMMY" in words, "an online match never shows a bot or the dummy")
+
+
+## The start screens (the reference's conventions): the studio mark is a plain fade in, a hold under a
+## second and a cut to black; the loading percent never runs back and never reads 100; the boot line
+## reads LOADING..., the percent, the last status; the way from launch to the next screen is no
+## longer than 1.11.0's (its 2.4 s sting, then its boot screen's 0.4 s fade out).
+func _test_start_screens() -> void:
+	_check(IntroSting.mark_alpha(0.0) == 0.0 and is_equal_approx(IntroSting.mark_alpha(IntroSting.FADE_IN * 0.5), 0.5)
+		and IntroSting.mark_alpha(IntroSting.FADE_IN) == 1.0 and IntroSting.mark_alpha(IntroSting.HOLD_END - 0.01) == 1.0
+		and IntroSting.mark_alpha(IntroSting.HOLD_END) == 0.0 and IntroSting.FADE_IN <= 0.35
+		and IntroSting.HOLD_END - IntroSting.FADE_IN < 1.0 and IntroSting.LENGTH > IntroSting.HOLD_END,
+		"the studio mark: a plain fade in, a hold under a second, a cut to black, a black gap")
+	_check(Loading.pct_text(0.0) == "0%" and Loading.pct_text(0.5) == "50%" and Loading.pct_text(0.999) == "99%"
+		and Loading.pct_text(1.0) == "99%" and Loading.pct_text(1.4) == "99%" and Loading.pct_text(-0.3) == "0%",
+		"a loading percent reads 0..99, never 100")
+	_check(Loading.step_progress(0.6, 0.2, 0.016, 10.0) == 0.6 and Loading.step_progress(0.2, 0.6, 0.016, 10.0) > 0.2,
+		"the shown progress follows its goal up and never back")
+	_check(Loading.boot_text(0.0, 0.0, false) == "LOADING..." and Loading.boot_text(Loading.LOADING_S * 0.5, 0.4, false) == "LOADING..."
+		and Loading.boot_text(0.8, 0.42, false) == "42%" and Loading.boot_text(2.0, 0.99, true) == Loading.LAST_STATUS,
+		"the boot line: LOADING..., the percent, the last status")
+	# A boot whose loads report a little less now and then (never back on screen); the files in at 2.0 s.
+	var dt := 1.0 / 60.0
+	var shown := 0.0
+	var vis := 0.0
+	var texts: Array[String] = []
+	var last := -1
+	var back := false
+	var t := 0.0
+	var done_at := -1.0
+	while t < 8.0 and done_at < 0.0:
+		t += dt
+		if t >= IntroSting.LENGTH:
+			vis += dt
+		var target := minf(1.0, t / 2.0) - (0.05 if int(t * 10.0) % 3 == 0 and t < 2.0 else 0.0)
+		shown = Loading.boot_step(shown, target, vis, dt)
+		var line := Loading.boot_text(vis, shown, false)
+		if line.ends_with("%"):
+			back = back or line.to_int() < last
+			last = line.to_int()
+		if texts.is_empty() or (texts[-1] != line and not (texts[-1].ends_with("%") and line.ends_with("%"))):
+			texts.append(line)
+		if Loading.boot_complete(shown, target, vis):
+			done_at = t
+	_check(texts.size() == 2 and texts[0] == "LOADING..." and texts[1].ends_with("%") and not back and last <= 99 and done_at > 0.0,
+		"a boot reads LOADING... then a percent that never runs back (%s, last %d%%)" % [texts, last])
+	# Launch to the next screen with the files already in (a warm start): no longer than 1.11.0's.
+	var now_s := _boot_seconds(func(_t: float) -> float: return 1.0)
+	var old_s := _old_boot_seconds(func(_t: float) -> float: return 1.0)
+	_check(now_s <= old_s and now_s > IntroSting.LENGTH + Loading.VISIBLE_MIN,
+		"a warm start leaves the boot screen after %.2fs (1.11.0: %.2fs)" % [now_s, old_s])
+	# ...and with files that take 2.6 s (this desktop's cold boot).
+	now_s = _boot_seconds(func(x: float) -> float: return minf(1.0, x / 2.6))
+	old_s = _old_boot_seconds(func(x: float) -> float: return minf(1.0, x / 2.6))
+	_check(now_s <= old_s, "a slower load leaves the boot screen after %.2fs (1.11.0: %.2fs)" % [now_s, old_s])
+
+
+## Seconds from launch until the boot screen cuts away, for loads that are `target.call(t)` done.
+func _boot_seconds(target: Callable) -> float:
+	var dt := 1.0 / 60.0
+	var shown := 0.0
+	var vis := 0.0
+	var t := 0.0
+	while t < 20.0:
+		t += dt
+		if t >= IntroSting.LENGTH:
+			vis += dt
+		var goal: float = target.call(t)
+		shown = Loading.boot_step(shown, goal, vis, dt)
+		if Loading.boot_complete(shown, goal, vis):
+			return t + Loading.STATUS_S
+	return 99.0
+
+
+## The same for 1.11.0's boot (its constants: a 2.4 s sting, a 2.4 s floor at rate 6 to 0.985, a 0.4 s
+## fade out), the baseline the start must not grow past.
+func _old_boot_seconds(target: Callable) -> float:
+	var dt := 1.0 / 60.0
+	var shown := 0.0
+	var t := 0.0
+	while t < 20.0:
+		t += dt
+		var goal: float = target.call(t)
+		shown = maxf(shown, lerpf(shown, minf(goal, clampf(t / 2.4, 0.0, 1.0)), minf(1.0, dt * 6.0)))
+		if goal >= 1.0 and t >= 2.4 and shown > 0.985:
+			return maxf(t, 2.4) + 0.4
+	return 99.0
 
 
 ## The profile keys of version 2 (guest login, profile page, numbers per mode, friend requests,
@@ -2950,9 +3037,12 @@ func _test_release_fixes() -> void:
 	var clear: Color = ProjectSettings.get_setting("rendering/environment/defaults/default_clear_color")
 	_check(clear.get_luminance() < 0.05, "scene changes never flash a light clear colour (%s)" % str(clear))
 	var ver := String(ProjectSettings.get_setting("application/config/version", ""))
-	_check(ver == "1.11.0", "the version shown (loading, login) is the project's 1.11.0 (%s)" % ver)
-	for path: String in ["res://scripts/loading.gd", "res://scripts/login.gd"]:
-		_check(FileAccess.get_file_as_string(path).contains("application/config/version"), "%s shows the project's version" % path)
+	_check(ver == "1.11.0", "the version shown (login) is the project's 1.11.0 (%s)" % ver)
+	# The version is on the login screen only (the reference's convention); the boot screen has none.
+	_check(FileAccess.get_file_as_string("res://scripts/login.gd").contains("application/config/version"),
+		"the login screen shows the project's version")
+	_check(not FileAccess.get_file_as_string("res://scripts/loading.gd").contains("application/config/version"),
+		"the boot screen shows no version")
 	_check(not FileAccess.get_file_as_string("res://scripts/lobby.gd").contains("application/config/version"),
 		"the lobby shows no version (as the reference: only before the lobby)")
 	_check(PauseMenu.quit_question(false, true).is_empty(), "the target dummy's QUIT MATCH quits at one tap")

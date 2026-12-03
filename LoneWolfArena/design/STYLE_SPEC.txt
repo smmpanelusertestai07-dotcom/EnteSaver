@@ -156,13 +156,29 @@ reference:
 | Aim checks (`--autotest=aim`) | pull onto body < 0.6 s; drag sweep from the chest: body, then >= 15 % of the screen on the head, then over the head; while firing: a jittering thumb and a 2 % flick stay on the body, 15 %, 30 % and slanted (22 % up, 12 % sideways) flicks end on the head, 50 % goes over; slow thumbs while firing: 15 % in 2 s (whole pixels as they add up) and 15 % in steps (5 px every 5 ticks) end on the head, a 3 % drag down stays below the chest; first bullet: a 12 % flick with the press = head (its line passing < 0.07 m beside the head's middle), no drag = body; on-target % with assist > without; red crosshair only on the body |
 
 ## 5. Screens
-- Loading (boot, the main scene): full-bleed key art of our own character in a container yard
-  at sunset (slow push-in), logo top-left, a thin gold progress bar near the bottom with the
-  percentage, status text and rotating tips, the version.
-- Match loading (START / an online challenge / PLAY AGAIN): key-art backdrop, the mode + map
-  card (TRAINING GROUND or LONE WOLF / CARGO CAGE) with chips: FIRST TO 5, 1 VS BOT, BOT: <level>
-  (or TARGET DUMMY); online FIRST TO n, 1 VS 1 ONLINE and the opponent's name, never a bot; big
-  map wordmark, the bar.
+- Start (the reference's order): black -> the studio mark (our emblem on black: a plain 0.3 s fade
+  in, held to 1.0 s, cut to black, 0.3 s of black; no sound, no other animation; a tap after 0.4 s
+  cuts it short) -> the boot screen cut in -> (the guest login, first start only) -> a cut to the
+  lobby. Launch to the next screen is no longer than 1.11.0's (unit: _test_start_screens).
+- Loading (boot, the main scene): ONE static full-bleed key art of our own character in a container
+  yard at sunset (no zoom), a light shade at the top and a soft dark vignette over the foot; our logo
+  small in the top-right corner (18 % of the width, 6 % from the right edge, 2.2 % from the top);
+  a hair-thin line across the bottom: an 8 px near-black track with fine diagonal hatching, 86 % of
+  the width from x 0.07, its centre at 0.955 of the height, a 4 px yellow fill with a lighter top
+  edge and a small spark (and three short ticks) at its head. One line of small white caps (16 px,
+  soft shadow) centred just above it: LOADING... while the bar is empty (0.3 s after the mark), then
+  the percent, then PREPARING THE ARENA... for 0.3 s once the files are in; then a cut. The percent
+  never runs back and never reads 100 (99 at most). No tips and no version on this screen.
+- Login (first start): the boot screen's art and logo (top right, same place and size), the
+  version small in the top-left corner on a little dark plate (the only screen that shows it),
+  PLAY AS GUEST, the guest note and the terms line at the foot; WELCOME, then a cut to the lobby.
+- Match loading (START / an online challenge / PLAY AGAIN): the key art dark and blurred, the
+  teaching card (yellow-bar title, grey line, the diagram with dashed yellow callouts) and the mode
+  + map card (TRAINING GROUND or LONE WOLF / CARGO CAGE) with chips: FIRST TO 5, 1 VS BOT, BOT:
+  <level> (or TARGET DUMMY); online FIRST TO n, 1 VS 1 ONLINE and the opponent's name, never a bot;
+  the logo top right as at boot; the same line a little higher (0.913) and shorter (82.6 %) with
+  "LOADING <MODE> (CARGO CAGE)..." centred over it on a soft dark band, the percent right of its end
+  and ONE tip in caps centred under it (the tips live here). It comes and goes with a cut.
 - Lobby hero: a drag turns it 360 degrees (a full turn in about one screen width), no swing back,
   the angle kept for the session (after a match too); idle: lobby_idle with a look round every
   5-9 s and now and then a cheer.
@@ -369,8 +385,9 @@ ROUND 8 - OUT OF THE MATCH (checklist)
 - [ ] WARDROBE: OUTFIT / LOBBY POSE / VICTORY POSE tabs on the left; a tap shows the item at once with a
       name tag by the character; EQUIP yellow, EQUIPPED grey and inert.
 - [ ] Match loading: a teaching card (yellow-bar title, grey line, a diagram with dashed yellow
-      callouts), the logo top right, a 4 px full-width line at y 0.92 with the % at its right end,
-      "LOADING <MODE> (CARGO CAGE)..." above its left end, a caps tip under it.
+      callouts) over the dark blurred key art, the logo small top right, the hatched line at y 0.913
+      with the % right of its end, "LOADING <MODE> (CARGO CAGE)..." centred over it, one caps tip
+      under it.
 - [ ] Lobby ping chip: the wifi mark alone (coloured by quality); the number on a tap.
 - [ ] HISTORY: a forfeit win reads VICTORY over a grey OPPONENT LEFT.
 
