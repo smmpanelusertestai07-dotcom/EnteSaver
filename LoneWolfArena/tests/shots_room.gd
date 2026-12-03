@@ -209,8 +209,9 @@ func _room_pages(at: Node, lobby: Lobby, cloud: Cloud) -> void:
 			await _tap(at, lobby.dialogs.modal.find_child("Slot_0_2", true, false) as Control)
 			var card := lobby.dialogs.modal
 			_check(card != null and card.find_child("RoomPlayerCard", true, false) != null and card.find_child("CardProfile", true, false) != null
-				and card.find_child("CardMute", true, false) != null and card.find_child("CardKick", true, false) != null,
-				"a tap on another player's place opens their card (PROFILE, MUTE, KICK for the host)")
+				and card.find_child("CardMute", true, false) != null and card.find_child("CardKick", true, false) != null
+				and card.find_child("RoomAsk", true, false) != null and card.find_child("RoomPage", true, false) != null,
+				"a tap on another player's place opens their card over the room's page (PROFILE, MUTE, KICK for the host)")
 			await at.shot("room3_player_card")
 			lobby.friends.open("room")
 			await at.wait(0.3)
@@ -219,17 +220,20 @@ func _room_pages(at: Node, lobby: Lobby, cloud: Cloud) -> void:
 		if String(c[0]) == "squad_uneven_host":
 			await _tap(at, lobby.dialogs.modal.find_child("Slot_0_3", true, false) as Control)
 			var ask := lobby.dialogs.modal
-			_check(ask != null and ask.find_child("ConfirmOk", true, false) != null and ask.find_child("ConfirmCancel", true, false) != null,
-				"a tap on an empty place asks CHANGE PLACE? (CANCEL | CONFIRM)")
+			_check(ask != null and ask.find_child("ConfirmOk", true, false) != null and ask.find_child("ConfirmCancel", true, false) != null
+				and ask.find_child("RoomPage", true, false) != null and ask.find_child("RoomAsk", true, false) != null,
+				"a tap on an empty place asks CHANGE PLACE? (CANCEL | CONFIRM) over the room's page, as the reference does")
 			await at.shot("room3_change_place")
 			await _tap(at, ask.find_child("ConfirmCancel", true, false) as Control)
 			await _tap(at, lobby.dialogs.modal.find_child("RoomLeave", true, false) as Control)
 			var leave := lobby.dialogs.modal
-			_check(leave != null and leave.find_child("ConfirmOk", true, false) != null and cloud.room_code == "482913",
-				"X asks first: CLOSE THIS ROOM? (the room stays open meanwhile)")
+			_check(leave != null and leave.find_child("ConfirmOk", true, false) != null and cloud.room_code == "482913"
+				and leave.find_child("RoomPage", true, false) != null,
+				"X asks first: CLOSE THIS ROOM? over the room's page (the room stays open meanwhile)")
 			await at.shot("room3_close_ask")
 			await _tap(at, leave.find_child("ConfirmCancel", true, false) as Control)
-			_check(lobby.dialogs.modal != null and lobby.dialogs.modal.find_child("RoomPage", true, false) != null, "... CANCEL: back on the room's page")
+			_check(lobby.dialogs.modal != null and lobby.dialogs.modal.find_child("RoomPage", true, false) != null
+				and lobby.dialogs.modal.find_child("RoomAsk", true, false) == null, "... CANCEL: back on the room's page, the question gone")
 		if String(c[0]) == "duo_player":
 			UI.margins_for_test = Vector2(90, 0)
 			lobby.friends.open("room")

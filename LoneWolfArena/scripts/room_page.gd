@@ -475,13 +475,11 @@ static func ask_place(lf: LobbyFriends, t: int, i: int) -> void:
 	var cloud := Game.cloud_service()
 	var size := int(cloud.group.get("size", 1))
 	var n := t * NetGroup.places(size, true) + i + 1
-	var back := lf.open.bind("room")
-	lf.lobby.dialogs.confirm("CHANGE PLACE?", "Move to place %d (%s)?" % [n, String(SlotPanel.TEAM_NAMES[t])], "CONFIRM", func() -> void:
+	ask(lf, "CHANGE PLACE?", "Move to place %d (%s)?" % [n, String(SlotPanel.TEAM_NAMES[t])], "CONFIRM", func() -> void:
 		var ok := Game.cloud_service().room_take(t, i)
 		lf.open("room")
 		if not ok:
-			lf.note("THAT PLACE IS TAKEN"), back)
-	lf.lobby.dialogs.modal.set_meta("rooms_live", true)
+			lf.note("THAT PLACE IS TAKEN"))
 
 
 ## Another player's place: their card (RoomPlayerCard): their banner, PROFILE, ADD FRIEND (or that
@@ -495,10 +493,7 @@ static func card(lf: LobbyFriends, id: String) -> void:
 	if m.is_empty() or bool(m.get("me", false)):
 		return
 	var who := String(m.get("name", "PLAYER"))
-	var v := lf.lobby.dialogs.open_modal("PLAYER", 700.0)
-	var modal := lf.lobby.dialogs.modal
-	modal.set_meta("on_back", lf.open.bind("room"))
-	modal.set_meta("rooms_live", true)
+	var v := over(lf, "PLAYER", 700.0)
 	var info := PlayerBanner.from_member(m)
 	info.style = "strip"
 	var ban := PlayerBanner.make(info, 640.0, 72.0)
@@ -509,7 +504,9 @@ static func card(lf: LobbyFriends, id: String) -> void:
 	v.add_child(row)
 	var prof := UI.button("PROFILE", 18, "dark", Vector2(150, UI.TOUCH_MIN))
 	prof.name = "CardProfile"
-	prof.pressed.connect(func() -> void: lf.lobby.profile_ui.open_player(id, "room"))
+	prof.pressed.connect(func() -> void:
+		shut(lf, false)
+		lf.lobby.profile_ui.open_player(id, "room"))
 	row.add_child(prof)
 	if not Game.is_friend(id):
 		var asked := cloud.friend_asked(id)
@@ -531,9 +528,9 @@ static func card(lf: LobbyFriends, id: String) -> void:
 		var kick := UI.button("KICK", 18, "danger", Vector2(130, UI.TOUCH_MIN))
 		kick.name = "CardKick"
 		kick.pressed.connect(func() -> void:
-			lf.lobby.dialogs.confirm("KICK PLAYER?", "Put %s out of the room? They cannot come back into it." % who, "KICK", func() -> void:
+			ask(lf, "KICK PLAYER?", "Put %s out of the room? They cannot come back into it." % who, "KICK", func() -> void:
 				Game.cloud_service().kick_from_group(id)
-				lf.open("room"), lf.open.bind("room"), true))
+				lf.open("room"), true))
 		row.add_child(kick)
 
 
@@ -544,14 +541,134 @@ static func ask_leave(lf: LobbyFriends) -> void:
 	var host := cloud.room_code != ""
 	var title_text := "CLOSE THIS ROOM?" if host else "LEAVE THIS ROOM?"
 	var text := "The room closes for everyone in it: they go back to the lobby." if host else "You leave the room. You can join it again while it is open."
-	lf.lobby.dialogs.confirm(title_text, text, "OK", func() -> void:
+	ask(lf, title_text, text, "OK", func() -> void:
 		var c := Game.cloud_service()
 		if c.room_code != "":
 			c.close_room()
 		else:
 			c.leave_join()
-		lf.open("rooms"), lf.open.bind("room"))
-	lf.lobby.dialogs.modal.set_meta("rooms_live", true)
+		lf.open("rooms"))
+
+
+## A small popup OVER the room's page, as the reference asks its questions over the room (the room
+## dimmed behind, not gone): the game's popup look (UI.popup_header with its X, UI.popup_body) on a
+## shade inside the page's own modal. Its X, CANCEL and Android back close it (shut) and give the
+## page its own back again; while it is open the page is not built again (LobbyFriends.
+## _on_room_changed), and it is built afresh when it closes. One at a time. Returns its column.
+## Node names: RoomAsk (the layer), RoomAskFrame.
+static func over(lf: LobbyFriends, head_text: String, width := 680.0) -> VBoxContainer:
+	var modal := lf.lobby.dialogs.modal
+	var back_was: Variant = modal.get_meta("on_back") if modal.has_meta("on_back") else null
+	var old := modal.get_node_or_null("RoomAsk")
+	if old:
+		back_was = old.get_meta("page_back", null)
+		_drop(old)
+	var m := Control.new()
+	m.name = "RoomAsk"
+	UI.full_rect(m)
+	m.mouse_filter = Control.MOUSE_FILTER_STOP
+	m.set_meta("page_back", back_was)
+	modal.add_child(m)
+	var shade := UI.blur_shade(0.6)
+	UI.full_rect(shade)
+	m.add_child(shade)
+	var frame := VBoxContainer.new()
+	frame.name = "RoomAskFrame"
+	frame.add_theme_constant_override("separation", 0)
+	frame.anchor_left = 0.5
+	frame.anchor_right = 0.5
+	frame.anchor_top = 0.5
+	frame.anchor_bottom = 0.5
+	frame.offset_left = -width * 0.5
+	frame.offset_right = width * 0.5
+	frame.grow_vertical = Control.GROW_DIRECTION_BOTH
+	m.add_child(frame)
+	var head := UI.popup_header(head_text, 26, 56.0)
+	(head.get_node("Close") as Button).pressed.connect(shut.bind(lf))
+	frame.add_child(head)
+	var panel := UI.popup_body()
+	frame.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	panel.add_child(v)
+	modal.set_meta("on_back", shut.bind(lf))
+	m.modulate.a = 0.0
+	m.create_tween().tween_property(m, "modulate:a", 1.0, 0.12)
+	return v
+
+
+## Closes the popup over the room's page (over). rebuild: the page is built afresh (what changed
+## while the popup was open shows); false when what comes next builds it (OK's action, PROFILE).
+static func shut(lf: LobbyFriends, rebuild := true) -> void:
+	var modal := lf.lobby.dialogs.modal
+	if modal == null or not is_instance_valid(modal):
+		return
+	var m := modal.get_node_or_null("RoomAsk")
+	if m == null:
+		return
+	var was: Variant = m.get_meta("page_back", null)
+	if was is Callable and (was as Callable).is_valid():
+		modal.set_meta("on_back", was)
+	else:
+		modal.remove_meta("on_back")
+	_drop(m)
+	if rebuild:
+		lf.open("room")
+
+
+## (out of the tree at once, freed after: a popup may close from one of its own buttons)
+static func _drop(n: Node) -> void:
+	n.name = "RoomAskGone"
+	n.get_parent().remove_child(n)
+	n.queue_free()
+
+
+## Whether a popup is open over the room's page (the page is then not built again under it).
+static func asking(lf: LobbyFriends) -> bool:
+	var modal := lf.lobby.dialogs.modal if lf.lobby and lf.lobby.dialogs else null
+	return modal != null and is_instance_valid(modal) and modal.get_node_or_null("RoomAsk") != null
+
+
+## A yes / no question over the room's page (over): CANCEL, X and back close it; OK closes it,
+## then on_ok. Node names: ConfirmCancel, ConfirmOk (as the game's other questions).
+static func ask(lf: LobbyFriends, head_text: String, text: String, ok_text: String, on_ok: Callable, danger := false) -> void:
+	var v := over(lf, head_text)
+	var t := UI.label(text, 20, UI.TEXT, "semi")
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	t.custom_minimum_size = Vector2(600, 0)
+	v.add_child(t)
+	v.add_child(UI.spacer(4))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+	var cancel := UI.button("CANCEL", 20, "light", Vector2(190, 56))
+	cancel.name = "ConfirmCancel"
+	cancel.pressed.connect(shut.bind(lf))
+	row.add_child(cancel)
+	var ok := UI.button(ok_text, 22, "danger" if danger else "primary", Vector2(210, 56))
+	ok.name = "ConfirmOk"
+	ok.pressed.connect(func() -> void:
+		shut(lf, false)
+		on_ok.call())
+	row.add_child(ok)
+
+
+## A message with one OK over the room's page (over). Node names: NoticeText, NoticeOk.
+static func tell(lf: LobbyFriends, head_text: String, text: String) -> void:
+	var v := over(lf, head_text)
+	var t := UI.label(text, 21, UI.TEXT, "semi")
+	t.name = "NoticeText"
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	t.custom_minimum_size = Vector2(600, 0)
+	v.add_child(t)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	v.add_child(row)
+	var ok := UI.button("OK", 22, "primary", Vector2(190, 56))
+	ok.name = "NoticeOk"
+	ok.pressed.connect(shut.bind(lf))
+	row.add_child(ok)
 
 
 ## The action row: voice (speaker | mic), INVITE above START (or, for a player, the status there).
@@ -617,11 +734,7 @@ static func _action_row(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 	start.pressed.connect(func() -> void:
 		var why := Game.cloud_service().room_start()
 		if why != "":
-			lf.lobby.dialogs.notice("CANNOT START", why)
-			lf.lobby.dialogs.modal.set_meta("on_back", lf.open.bind("room"))
-			var ok := lf.lobby.dialogs.modal.find_child("NoticeOk", true, false) as Button
-			if ok:
-				ok.pressed.connect(lf.open.bind("room"))
+			tell(lf, "CANNOT START", why)
 			return
 		start.disabled = true
 		UI.set_caption(start, "STARTING")
@@ -640,11 +753,7 @@ static func _action_row(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 		why_b.add_theme_stylebox_override(s, StyleBoxEmpty.new())
 	why_b.pressed.connect(func() -> void:
 		Audio.play("ui_click", -6.0)
-		lf.lobby.dialogs.notice("NOT YET", String(status(Game.cloud_service()).text))
-		lf.lobby.dialogs.modal.set_meta("on_back", lf.open.bind("room"))
-		var ok := lf.lobby.dialogs.modal.find_child("NoticeOk", true, false) as Button
-		if ok:
-			ok.pressed.connect(lf.open.bind("room")))
+		tell(lf, "NOT YET", String(status(Game.cloud_service()).text)))
 	start.add_child(why_b)
 
 

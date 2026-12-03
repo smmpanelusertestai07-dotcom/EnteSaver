@@ -1537,8 +1537,9 @@ func _on_room_changed() -> void:
 				ok.pressed.connect(open.bind("rooms"))
 		return
 	if _net_kind == "room" and lobby.dialogs.modal and is_instance_valid(lobby.dialogs.modal) and _net_list and is_instance_valid(_net_list):
-		if cloud.room_code != "" or cloud.join_state != "":
-			open("room")                 # (this phone's own room or join changed; the create form is never redrawn here)
+		if (cloud.room_code != "" or cloud.join_state != "") and not RoomPage.asking(self):
+			open("room")                 # (this phone's own room or join changed; the create form is never redrawn here;
+			                             #  a question over the room's page keeps it: the page is built when it closes)
 	elif _net_kind == "rooms" and _net_list and is_instance_valid(_net_list):
 		_refresh_friends()
 
