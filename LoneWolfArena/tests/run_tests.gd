@@ -66,6 +66,7 @@ func _ready() -> void:
 	_test_hud_look()
 	_test_hud_touch_areas()
 	_test_hud_net_buttons()
+	_test_hud_close_up()
 	_test_guard()
 	_test_signer_digests()
 	_test_settings_sanitize()
@@ -75,6 +76,7 @@ func _ready() -> void:
 	_test_sensitivity_per_sight()
 	_test_controls_settings()
 	_test_settings_panel()
+	_test_in_match_question()
 	_test_delete_my_data()
 	_test_auto_graphics()
 	_test_perf_governor()
@@ -680,6 +682,116 @@ func _test_hud_net_buttons() -> void:
 	hud.free()
 
 
+## The reference's close-up notes (round 10): a layout saved by 1.10.x or by 1.11.0 loads with every
+## widget where and as big as it was saved (only a widget still at an old default place that
+## HudLayout.MOVED lists follows its new default, keeping its size and opacity); RELOAD and SWITCH,
+## on by default, keep 1.11.0's places up and left of SCOPE (the reference's place for its quick
+## buttons, which it ships off, lies where aim drags start: they act on touch-down) at the reference's
+## size; the small utility buttons drawn about 41 px at 720 with a full touch area; the weapon panel's
+## magazine bar; FIRE grows while held (eased, back on release) while its touch area stays as it was.
+func _test_hud_close_up() -> void:
+	# [x, y, s, o, a] of every widget as 1.10.2 saved it untouched (its defaults) ...
+	var v1102 := {"joystick": [0.135, 0.75, 0.23, 0.8, "l"], "fire_r": [0.8624, 0.687, 0.17, 0.9, "r"],
+		"fire_l": [0.044, 0.64, 0.13, 0.85, "l"], "scope": [0.964, 0.53, 0.104, 0.85, "r"], "freelook": [0.964, 0.4, 0.09, 0.85, "r"],
+		"wall": [0.7904, 0.757, 0.098, 0.85, "r"], "jump": [0.964, 0.7, 0.115, 0.85, "r"], "crouch": [0.964, 0.9, 0.115, 0.85, "r"],
+		"prone": [0.8952, 0.9, 0.115, 0.85, "r"], "sprint": [0.136, 0.49, 0.115, 0.85, "l"], "medkit": [0.1832, 0.897, 0.104, 0.85, "l"],
+		"grenade": [0.7408, 0.9, 0.1, 0.85, "r"], "reload": [0.9, 0.47, 0.09, 0.85, "r"], "swap": [0.848, 0.47, 0.09, 0.85, "r"],
+		"settings": [0.148, 0.04, 0.06, 0.9, "l"], "weapons": [0.9184, 0.1535, 0.108, 0.95, "r"], "minimap": [0.0625, 0.137, 0.27, 0.95, "l"],
+		"speaker": [0.148, 0.125, 0.066, 0.9, "l"], "mic": [0.148, 0.21, 0.066, 0.9, "l"], "quickchat": [0.61, 0.355, 0.055, 0.9, "c"],
+		"marker": [0.66, 0.354, 0.06, 0.9, "c"]}
+	# ... as 1.11.0 saved it (the panel at its new place, CHANGE GUN a widget), and a player's own 1.11.0
+	# layout (moved, and sized to the ends of what the editor allowed then).
+	var v1110 := v1102.duplicate(true)
+	v1110.weapons = [0.9224, 0.1535, 0.108, 0.95, "r"]
+	v1110.repick = [0.7856, 0.145, 0.065, 0.95, "r"]
+	var own := v1110.duplicate(true)
+	own.reload = [0.55, 0.62, 0.18, 0.4, "c"]
+	own.swap = [0.3, 0.3, 0.045, 0.6, "l"]
+	own.speaker = [0.2, 0.3, 0.132, 0.9, "l"]
+	own.marker = [0.7, 0.5, 0.03, 0.9, "c"]
+	own.settings = [0.97, 0.05, 0.12, 0.9, "r"]
+	own.scope = [0.9, 0.3, 0.052, 0.85, "r"]
+	var bad := PackedStringArray()
+	for saved_as: Array in [["1.10.2", v1102], ["1.11.0", v1110], ["own 1.11.0", own]]:
+		var save := {"_v": HudLayout.VERSION}
+		var table: Dictionary = saved_as[1]
+		for id: String in table:
+			var w: Array = table[id]
+			save[id] = {"x": w[0], "y": w[1], "s": w[2], "o": w[3], "a": w[4]}
+		var got := HudLayout.resolve(save)
+		for id: String in table:
+			var w: Array = table[id]
+			var moved := HudLayout._at_old_default(id, save[id])
+			var want_x: float = HudLayout.DEFAULTS[id].x if moved else float(w[0])
+			var want_y: float = HudLayout.DEFAULTS[id].y if moved else float(w[1])
+			if not (is_equal_approx(float(got[id].x), want_x) and is_equal_approx(float(got[id].y), want_y)
+					and is_equal_approx(float(got[id].s), float(w[2])) and is_equal_approx(float(got[id].o), float(w[3]))
+					and String(got[id].a) == (String(HudLayout.DEFAULTS[id].a) if moved else String(w[4]))):
+				bad.append("%s %s" % [saved_as[0], id])
+	_check(bad.is_empty(), "saved layouts of 1.10.2 and 1.11.0 load where and as big as they were saved %s" % bad)
+	var def := HudLayout.resolve({})
+	var pic := Vector2(1280, 720)
+	var quick_ok := true
+	for q: Array in [["reload", 0.875], ["swap", 0.81]]:
+		var c := HudLayout.center(def[q[0]], pic) / pic
+		quick_ok = (quick_ok and absf(c.x - float(q[1])) < 0.005 and absf(c.y - 0.47) < 0.005
+			and is_equal_approx(float(def[q[0]].s), 0.086))
+	_check(quick_ok, "RELOAD and SWITCH (on by default) keep 1.11.0's places up and left of SCOPE on 16:9, the reference's size")
+	# Out of the aim area: wholly in FIRE's column and above it, never between the crosshair and
+	# FIRE, where a drag that starts on one of them would swap or reload instead of turning.
+	var in_aim := PackedStringArray()
+	for sv: Vector2 in [Vector2(1280, 800), pic, Vector2(1560, 720), Vector2(1760, 720), Vector2(2400, 1080)]:
+		var fire_at := HudLayout.center(def.fire_r, sv)
+		var fire_reach := HudLayout.touch_radius(def.fire_r, sv) * 1.15
+		for id: String in ["reload", "swap"]:
+			var at := HudLayout.center(def[id], sv)
+			var reach := HudLayout.touch_radius(def[id], sv) * 1.15
+			if at.x - reach < fire_at.x - fire_reach or at.y + reach > fire_at.y - fire_reach:
+				in_aim.append("%s on %s" % [id, sv])
+	_check(in_aim.is_empty(), "RELOAD and SWITCH sit in FIRE's column above it, out of the aim area %s" % in_aim)
+	var small_ok := PackedStringArray()
+	for id: String in ["settings", "speaker", "mic", "quickchat", "repick"]:
+		var d := HudLayout.radius(def[id], pic) * 2.0
+		if d > 42.0 or d < 38.0 or HudLayout.touch_radius(def[id], pic) * 1.15 * 2.0 < UI.TOUCH_MIN:
+			small_ok.append("%s %.1f" % [id, d])
+	_check(small_ok.is_empty(), "the small utility buttons are drawn about 41 px at 720, each a full touch target %s" % small_ok)
+	var b1: Dictionary = HUD.ammo_bar(30, 30)
+	var b2: Dictionary = HUD.ammo_bar(18, 42)
+	var b3: Dictionary = HUD.ammo_bar(16, 30)
+	var b4: Dictionary = HUD.ammo_bar(0, 30)
+	_check(is_equal_approx(float(b1.frac), 1.0) and not bool(b1.low) and bool(b2.low) and absf(float(b2.frac) - 18.0 / 42.0) < 0.001
+		and not bool(b3.low) and bool(b4.low) and float(b4.frac) == 0.0 and float(HUD.ammo_bar(3, 0).frac) == 0.0,
+		"the magazine bar: what is left of the magazine, orange from half a magazine down")
+	# The two-tone disc: the inner disc darker than the band, as dark as the fill on average.
+	var tone_ok := true
+	for alpha: float in [HudDraw.BTN_BG.a * 0.85, HudDraw.SMALL_BG.a * 0.9, HudDraw.BTN_BG_PRESSED.a, 0.2, 0.95]:
+		var t := HudDraw.two_tone_alphas(alpha)
+		var inner := 1.0 - (1.0 - t.x) * (1.0 - t.y)
+		var k := HudDraw.DISC_INNER * HudDraw.DISC_INNER
+		tone_ok = tone_ok and inner > t.x + 0.05 and absf(k * inner + (1.0 - k) * t.x - alpha) < 0.002 and t.y >= 0.0
+	_check(tone_ok, "the buttons' two-tone disc: the inner %.2f of the radius darker than the band, as dark as the fill on average" % HudDraw.DISC_INNER)
+	_check(ResourceLoader.exists(HudDraw.ICON_DIR + "v_scope_on.png") and HudDraw.tex("v_scope_on") != null and "v_scope_on" in HUD.EXTRA_ICONS,
+		"SCOPE has its own glyph while aiming (the corner brackets turned into triangles)")
+	var hud := HUD.new()
+	add_child(hud)
+	hud.layout = def
+	var vs := hud.size
+	var fc := HudLayout.center(def.fire_r, vs)
+	var edge := HudLayout.touch_radius(def.fire_r, vs) * 1.1
+	hud._held["fire_r"] = true
+	hud._process(0.04)
+	var half := hud.fire_scale()
+	hud._process(0.06)
+	var grown := hud.fire_scale()
+	var touch_held := hud._widget_at(fc + Vector2(edge, 0), vs) == "fire_r" and hud._widget_at(fc + Vector2(0, edge), vs) == "fire_r"
+	hud._held.erase("fire_r")
+	hud._process(0.1)
+	_check(half > 1.02 and half < HUD.FIRE_GROW - 0.02 and is_equal_approx(grown, HUD.FIRE_GROW) and is_equal_approx(hud.fire_scale(), 1.0)
+		and touch_held and hud._widget_at(fc + Vector2(edge, 0), vs) == "fire_r",
+		"FIRE grows x%.2f while held (eased in %.2f s, back on release), its touch area unchanged" % [HUD.FIRE_GROW, HUD.FIRE_GROW_S])
+	hud.free()
+
+
 ## Whether two lists of touch areas (Vector3 circles x, y, r or Rect2) meet anywhere.
 func _areas_meet(a: Array, b: Array) -> bool:
 	for p: Variant in a:
@@ -1091,6 +1203,39 @@ func _test_controls_settings() -> void:
 	_check(is_equal_approx(Effects.particle_share, 0.25), "LOW with the effects off: a quarter")
 	Effects.lights_enabled = lights
 	Effects.particle_share = share
+
+
+## Every question in a match is one component, the full-width band (HudQuestion): the settings in a
+## match ask with it (QUIT MATCH, RESET), CANCEL and back only close it (back answers it first, the
+## settings stay), the yes runs once, and the caller's column takes an extra line (the host warning).
+func _test_in_match_question() -> void:
+	var panel := SettingsPanel.new()
+	add_child(panel)
+	panel.in_match = true
+	var hits := [0]
+	var yes := func() -> void: hits[0] += 1
+	var col := panel.ask("QUIT MATCH", "Leave the match?", "QUIT", yes, true)
+	var q := panel._ask_layer as HudQuestion
+	var ok := q.find_child("ConfirmOk", true, false) as Button if q else null
+	_check(q != null and q.name == "Confirm" and col == q.column and ok != null and ok.text == "QUIT"
+		and q.find_child("ConfirmCancel", true, false) != null and is_equal_approx(q._band.anchor_top, HudQuestion.BAND_TOP)
+		and is_equal_approx(q._band.anchor_left, 0.0) and is_equal_approx(q._band.anchor_right, 1.0),
+		"in a match a question is the full-width band with CANCEL and the yes")
+	(q.find_child("ConfirmCancel", true, false) as Button).pressed.emit()
+	_check(panel._ask_layer == null and hits[0] == 0 and q.name == "ConfirmClosed" and not q.visible, "CANCEL closes it, nothing done")
+	panel.ask("QUIT MATCH", "Leave the match?", "QUIT", yes, true)
+	panel.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	_check(panel._ask_layer == null and hits[0] == 0 and panel.is_inside_tree() and not panel.is_queued_for_deletion(),
+		"back closes the question first, the settings stay")
+	panel._ask_reset()
+	_check(panel._ask_layer is HudQuestion, "RESET in a match asks with the band too")
+	panel._close_ask()
+	col = panel.ask("QUIT MATCH", "Leave the match?", "QUIT", yes, true)
+	col.add_child(UI.label("warning"))
+	(panel._ask_layer.find_child("ConfirmOk", true, false) as Button).pressed.emit()
+	(q.find_child("ConfirmOk", true, false) as Button).pressed.emit()          # (an answered one: nothing)
+	_check(panel._ask_layer == null and hits[0] == 1, "the yes runs once")
+	panel.free()
 
 
 ## The settings screen: every setting a player can change is in exactly one tab (whose RESET puts it
@@ -1685,6 +1830,7 @@ func _test_modes() -> void:
 	_test_rounds_to_win()
 	_test_mode_counters()
 	_test_match_card()
+	_test_start_screens()
 
 
 ## "FIRST TO n": 5, a custom room's own number online (1-7), LW_ROUNDS_TO_WIN in test runs.
@@ -1745,6 +1891,92 @@ func _test_match_card() -> void:
 	var online_dummy := Loading.match_info(true, "VIPER", true, 2, 5)
 	var words := " ".join(PackedStringArray(online_dummy.chips))
 	_check(online_dummy.mode == "LONE WOLF" and not "BOT" in words and not "DUMMY" in words, "an online match never shows a bot or the dummy")
+
+
+## The start screens (the reference's conventions): the studio mark is a plain fade in, a hold under a
+## second and a cut to black; the loading percent never runs back and never reads 100; the boot line
+## reads LOADING..., the percent, the last status; the way from launch to the next screen is no
+## longer than 1.11.0's (its 2.4 s sting, then its boot screen's 0.4 s fade out).
+func _test_start_screens() -> void:
+	_check(IntroSting.mark_alpha(0.0) == 0.0 and is_equal_approx(IntroSting.mark_alpha(IntroSting.FADE_IN * 0.5), 0.5)
+		and IntroSting.mark_alpha(IntroSting.FADE_IN) == 1.0 and IntroSting.mark_alpha(IntroSting.HOLD_END - 0.01) == 1.0
+		and IntroSting.mark_alpha(IntroSting.HOLD_END) == 0.0 and IntroSting.FADE_IN <= 0.35
+		and IntroSting.HOLD_END - IntroSting.FADE_IN < 1.0 and IntroSting.LENGTH > IntroSting.HOLD_END,
+		"the studio mark: a plain fade in, a hold under a second, a cut to black, a black gap")
+	_check(Loading.pct_text(0.0) == "0%" and Loading.pct_text(0.5) == "50%" and Loading.pct_text(0.999) == "99%"
+		and Loading.pct_text(1.0) == "99%" and Loading.pct_text(1.4) == "99%" and Loading.pct_text(-0.3) == "0%",
+		"a loading percent reads 0..99, never 100")
+	_check(Loading.step_progress(0.6, 0.2, 0.016, 10.0) == 0.6 and Loading.step_progress(0.2, 0.6, 0.016, 10.0) > 0.2,
+		"the shown progress follows its goal up and never back")
+	_check(Loading.boot_text(0.0, 0.0, false) == "LOADING..." and Loading.boot_text(Loading.LOADING_S * 0.5, 0.4, false) == "LOADING..."
+		and Loading.boot_text(0.8, 0.42, false) == "42%" and Loading.boot_text(2.0, 0.99, true) == Loading.LAST_STATUS,
+		"the boot line: LOADING..., the percent, the last status")
+	# A boot whose loads report a little less now and then (never back on screen); the files in at 2.0 s.
+	var dt := 1.0 / 60.0
+	var shown := 0.0
+	var vis := 0.0
+	var texts: Array[String] = []
+	var last := -1
+	var back := false
+	var t := 0.0
+	var done_at := -1.0
+	while t < 8.0 and done_at < 0.0:
+		t += dt
+		if t >= IntroSting.LENGTH:
+			vis += dt
+		var target := minf(1.0, t / 2.0) - (0.05 if int(t * 10.0) % 3 == 0 and t < 2.0 else 0.0)
+		shown = Loading.boot_step(shown, target, vis, dt)
+		var line := Loading.boot_text(vis, shown, false)
+		if line.ends_with("%"):
+			back = back or line.to_int() < last
+			last = line.to_int()
+		if texts.is_empty() or (texts[-1] != line and not (texts[-1].ends_with("%") and line.ends_with("%"))):
+			texts.append(line)
+		if Loading.boot_complete(shown, target, vis):
+			done_at = t
+	_check(texts.size() == 2 and texts[0] == "LOADING..." and texts[1].ends_with("%") and not back and last <= 99 and done_at > 0.0,
+		"a boot reads LOADING... then a percent that never runs back (%s, last %d%%)" % [texts, last])
+	# Launch to the next screen with the files already in (a warm start): no longer than 1.11.0's.
+	var now_s := _boot_seconds(func(_t: float) -> float: return 1.0)
+	var old_s := _old_boot_seconds(func(_t: float) -> float: return 1.0)
+	_check(now_s <= old_s and now_s > IntroSting.LENGTH + Loading.VISIBLE_MIN,
+		"a warm start leaves the boot screen after %.2fs (1.11.0: %.2fs)" % [now_s, old_s])
+	# ...and with files that take 2.6 s (this desktop's cold boot).
+	now_s = _boot_seconds(func(x: float) -> float: return minf(1.0, x / 2.6))
+	old_s = _old_boot_seconds(func(x: float) -> float: return minf(1.0, x / 2.6))
+	_check(now_s <= old_s, "a slower load leaves the boot screen after %.2fs (1.11.0: %.2fs)" % [now_s, old_s])
+
+
+## Seconds from launch until the boot screen cuts away, for loads that are `target.call(t)` done.
+func _boot_seconds(target: Callable) -> float:
+	var dt := 1.0 / 60.0
+	var shown := 0.0
+	var vis := 0.0
+	var t := 0.0
+	while t < 20.0:
+		t += dt
+		if t >= IntroSting.LENGTH:
+			vis += dt
+		var goal: float = target.call(t)
+		shown = Loading.boot_step(shown, goal, vis, dt)
+		if Loading.boot_complete(shown, goal, vis):
+			return t + Loading.STATUS_S
+	return 99.0
+
+
+## The same for 1.11.0's boot (its constants: a 2.4 s sting, a 2.4 s floor at rate 6 to 0.985, a 0.4 s
+## fade out), the baseline the start must not grow past.
+func _old_boot_seconds(target: Callable) -> float:
+	var dt := 1.0 / 60.0
+	var shown := 0.0
+	var t := 0.0
+	while t < 20.0:
+		t += dt
+		var goal: float = target.call(t)
+		shown = maxf(shown, lerpf(shown, minf(goal, clampf(t / 2.4, 0.0, 1.0)), minf(1.0, dt * 6.0)))
+		if goal >= 1.0 and t >= 2.4 and shown > 0.985:
+			return maxf(t, 2.4) + 0.4
+	return 99.0
 
 
 ## The profile keys of version 2 (guest login, profile page, numbers per mode, friend requests,
@@ -2857,9 +3089,12 @@ func _test_release_fixes() -> void:
 	var clear: Color = ProjectSettings.get_setting("rendering/environment/defaults/default_clear_color")
 	_check(clear.get_luminance() < 0.05, "scene changes never flash a light clear colour (%s)" % str(clear))
 	var ver := String(ProjectSettings.get_setting("application/config/version", ""))
-	_check(ver == "1.11.0", "the version shown (loading, login) is the project's 1.11.0 (%s)" % ver)
-	for path: String in ["res://scripts/loading.gd", "res://scripts/login.gd"]:
-		_check(FileAccess.get_file_as_string(path).contains("application/config/version"), "%s shows the project's version" % path)
+	_check(ver == "1.11.0", "the version shown (login) is the project's 1.11.0 (%s)" % ver)
+	# The version is on the login screen only (the reference's convention); the boot screen has none.
+	_check(FileAccess.get_file_as_string("res://scripts/login.gd").contains("application/config/version"),
+		"the login screen shows the project's version")
+	_check(not FileAccess.get_file_as_string("res://scripts/loading.gd").contains("application/config/version"),
+		"the boot screen shows no version")
 	_check(not FileAccess.get_file_as_string("res://scripts/lobby.gd").contains("application/config/version"),
 		"the lobby shows no version (as the reference: only before the lobby)")
 	_check(PauseMenu.quit_question(false, true).is_empty(), "the target dummy's QUIT MATCH quits at one tap")

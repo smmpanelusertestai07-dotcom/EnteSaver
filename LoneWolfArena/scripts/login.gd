@@ -3,10 +3,11 @@ extends Control
 ## The guest login and the first profile setup (scenes/login.tscn). Game.goto_login() starts a
 ## session here until the player has passed it (profile.guest_ok); returning players go straight
 ## to the lobby.
-## 1. GUEST LOGIN: the key art with a slow push-in and the logo where the boot screen has them (the
-##    hand-over keeps them in place), PLAY AS GUEST, the note that guest progress lives only on
-##    this phone, and the consent line whose Terms of Use and Privacy Notice open as in-game
-##    popups (no web links; nothing on this screen goes online). Version bottom-right.
+## 1. GUEST LOGIN: the key art with a slow push-in and the logo small in the top-right corner, where
+##    the boot screen has them, PLAY AS GUEST, the note that guest progress lives only on this
+##    phone, and the consent line whose Terms of Use and Privacy Notice open as in-game popups (no
+##    web links; nothing on this screen goes online). The version small in the top-left corner (the
+##    only screen that shows it).
 ## 2. CREATE PROFILE (first time only): the name (the name editor's rules: 14 characters at most,
 ##    Game.clean_name, RANDOM rolls one), a profile picture (Game.avatar_ids()), a name card
 ##    (Game.BANNERS), a live preview of the card and the player ID, made on the phone without
@@ -28,7 +29,6 @@ const NAME_EMPTY := "TYPE A NAME OR TAP RANDOM"
 ## The outfit portraits (assets/ui/bundle_<id>.png, 300 x 400) as profile pictures: head and
 ## shoulders.
 const PORTRAIT_CROP := Rect2(88, 2, 104, 104)
-const LOGO_H := 132.0                 # the boot screen's logo (loading.gd _build_boot)
 const COL_W := 576.0                  # the profile step's left column (name, pictures, cards)
 const CARD := Vector2(600, 200)       # the name card preview (the banners' 3:1)
 const BOX_H := 720.0
@@ -284,22 +284,9 @@ func _build_guest() -> void:
 	_guest_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UI.full_rect(_guest_ui)
 	add_child(_guest_ui)
-	var lg_tex := UI.texture("logo.png")
-	if lg_tex:
-		# the boot screen's logo, at its place and size
-		var lg := TextureRect.new()
-		lg.name = "Logo"
-		lg.texture = lg_tex
-		lg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		lg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
-		lg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		lg.anchor_left = 0.035
-		lg.anchor_top = 0.045
-		lg.anchor_right = 0.035
-		lg.anchor_bottom = 0.045
-		lg.offset_right = LOGO_H * lg_tex.get_width() / float(lg_tex.get_height())
-		lg.offset_bottom = LOGO_H
-		lg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# the boot screen's logo, at its place and size: small in the top-right corner
+	var lg := Loading.make_logo("Logo", get_viewport_rect().size)
+	if lg:
 		_guest_ui.add_child(lg)
 	var col := VBoxContainer.new()
 	col.name = "GuestColumn"
@@ -334,15 +321,24 @@ func _build_guest() -> void:
 	consent.add_child(_plain(" and the "))
 	consent.add_child(_link("Privacy Notice", "PrivacyLink", func() -> void: _open_doc("PRIVACY NOTICE", privacy_sections())))
 	col.add_child(consent)
-	var ver := UI.label("v%s" % ProjectSettings.get_setting("application/config/version", "1.0"), 15, Color(1, 1, 1, 0.55), "semi")
+	# The version, small in the top-left corner on a little dark plate (the only screen that shows it).
+	var ver := UI.label("v%s" % ProjectSettings.get_setting("application/config/version", "1.0"), 14, Color(1, 1, 1, 0.9), "semi")
 	ver.name = "Version"
-	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	ver.offset_left = -160
-	ver.offset_right = -22
-	ver.offset_top = -34
-	ver.offset_bottom = -10
-	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_guest_ui.add_child(ver)
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color(0.05, 0.07, 0.12, 0.72)
+	plate.content_margin_left = 8
+	plate.content_margin_right = 8
+	plate.content_margin_top = 2
+	plate.content_margin_bottom = 2
+	ver.add_theme_stylebox_override("normal", plate)
+	ver.position = Vector2(14, 10)
+	var corner := Control.new()
+	corner.name = "VersionCorner"
+	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UI.full_rect(corner)
+	corner.add_child(ver)
+	_guest_ui.add_child(corner)
+	UI.keep_clear_of_cutout(corner)
 	_guest_ui.modulate.a = 0.0
 	var tw := create_tween()
 	tw.tween_interval(0.12)
@@ -881,7 +877,7 @@ func _confirm() -> void:
 
 
 ## WELCOME: the choices fade, the name card moves to the middle and grows, WELCOME pops in above
-## it; then a fade to the lobby.
+## it; then a cut to the lobby.
 func _welcome() -> void:
 	_step = "welcome"
 	_name_field.editable = false
@@ -913,9 +909,8 @@ func _welcome() -> void:
 	pop.tween_property(hi, "scale", Vector2.ONE, 0.3).set_delay(0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	pop.tween_property(ready_l, "modulate:a", 1.0, 0.25).set_delay(0.45)
 	var go := create_tween()
-	go.tween_interval(1.5)
-	go.tween_property(_fade, "color:a", 1.0, 0.3)
-	go.tween_callback(Game.goto_lobby)
+	go.tween_interval(1.7)
+	go.tween_callback(Game.goto_lobby)              # a cut to the lobby (no fade)
 
 
 ## Puts the on-screen keyboard away (where there is one: a desktop has none and would warn).

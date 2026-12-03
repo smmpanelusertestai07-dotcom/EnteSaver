@@ -165,11 +165,11 @@ const PIC_DIR := "res://assets/ui/settings/"
 ## picture heights), as tests/shots_settings_pics.gd measured them. "center" is the crosshair.
 const SPOTS := {
 	"fire_r": {"x": 0.828, "y": 0.687, "r": 0.085}, "fire_l": {"x": 0.055, "y": 0.64, "r": 0.065},
-	"scope": {"x": 0.955, "y": 0.53, "r": 0.052}, "freelook": {"x": 0.955, "y": 0.4, "r": 0.045},
-	"reload": {"x": 0.875, "y": 0.47, "r": 0.045}, "swap": {"x": 0.81, "y": 0.47, "r": 0.045},
+	"scope": {"x": 0.955, "y": 0.53, "r": 0.061}, "freelook": {"x": 0.955, "y": 0.4, "r": 0.045},
+	"reload": {"x": 0.875, "y": 0.47, "r": 0.043}, "swap": {"x": 0.81, "y": 0.47, "r": 0.043},
 	"sprint": {"x": 0.17, "y": 0.49, "r": 0.057}, "joystick": {"x": 0.169, "y": 0.75, "r": 0.115},
 	"center": {"x": 0.5, "y": 0.5, "r": 0.05},
-	"wall": {"x": 0.738, "y": 0.757, "r": 0.049}, "minimap": {"x": 0.078, "y": 0.137, "r": 0.135},
+	"wall": {"x": 0.738, "y": 0.757, "r": 0.053}, "minimap": {"x": 0.078, "y": 0.137, "r": 0.135},
 	"top": {"x": 0.5, "y": 0.2, "r": 0.06}, "feed": {"x": 0.5, "y": 0.77, "r": 0.05},
 }
 ## Colours of this page (design/STYLE_SPEC.txt, SETTINGS). The column and the rows are the kit's
@@ -1335,7 +1335,9 @@ func _ask_reset() -> void:
 
 ## A question over the panel (the in-match QUIT MATCH asks with it too): ok_text runs on_ok,
 ## CANCEL (or back) only closes it; `danger` makes the OK button red (a step that cannot be undone).
-## Returns the question's column (title, text, then the buttons' row) for a caller's extra line.
+## In a match the question is the in-match band (HudQuestion: CANCEL light grey, the yes yellow).
+## Returns the question's column for a caller's extra line under the question (the popup's column
+## ends with the buttons' row: add the line above it).
 func ask(title: String, text: String, ok_text: String, on_ok: Callable, danger := false) -> VBoxContainer:
 	_ask(title, text, ok_text, on_ok, danger)
 	return _ask_col
@@ -1343,6 +1345,17 @@ func ask(title: String, text: String, ok_text: String, on_ok: Callable, danger :
 
 func _ask(title: String, text: String, ok_text: String, on_ok: Callable, danger := false) -> void:
 	_close_ask()
+	if in_match:
+		var q := HudQuestion.create(title, text, ok_text)
+		q.answered.connect(func(agreed: bool) -> void:
+			if _ask_layer == q:
+				_ask_layer = null
+			if agreed:
+				on_ok.call())
+		add_child(q)
+		_ask_layer = q
+		_ask_col = q.column
+		return
 	var layer := Control.new()
 	layer.name = "Confirm"
 	UI.full_rect(layer)
@@ -1385,8 +1398,11 @@ func _ask(title: String, text: String, ok_text: String, on_ok: Callable, danger 
 
 func _close_ask() -> void:
 	if _ask_layer and is_instance_valid(_ask_layer):
-		_ask_layer.name = "ConfirmClosed"       # a question asked right after takes the name "Confirm"
-		_ask_layer.queue_free()
+		if _ask_layer is HudQuestion:
+			(_ask_layer as HudQuestion).dismiss()   # (as CANCEL: renamed, hidden, freed)
+		else:
+			_ask_layer.name = "ConfirmClosed"       # a question asked right after takes the name "Confirm"
+			_ask_layer.queue_free()
 	_ask_layer = null
 
 

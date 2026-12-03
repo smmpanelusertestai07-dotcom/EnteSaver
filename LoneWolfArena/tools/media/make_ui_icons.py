@@ -303,6 +303,14 @@ ICONS["team_duel"] = svg(_figure(24, 16, 0.86, 4) + _figure(104, 16, 0.86, -4)
                          + line(40, 46, 56, 46, 9) + line(88, 46, 72, 46, 9)
                          + _vs(47, 74, 26, 6))
 
+# Scope while aiming (round 10, the reference's convention: the corner brackets turn into four
+# small filled triangles pointing outward); drawn in the ON ink by the HUD.
+ICONS["scope_on"] = svg(ring(64, 64, 34, 6) + dot(64, 64, 6)
+                        + line(64, 18, 64, 48, 5.5) + line(64, 80, 64, 110, 5.5)
+                        + line(18, 64, 48, 64, 5.5) + line(80, 64, 110, 64, 5.5)
+                        + "".join(poly([(64 + sx * 58, 64 + sy * 58), (64 + sx * 58, 64 + sy * 39), (64 + sx * 39, 64 + sy * 58)])
+                                  for sx in (-1, 1) for sy in (-1, 1)))
+
 # Coloured badge for the elimination banner (kept in colour, not converted to white).
 BADGE = svg(
     # Wings: three angular blades on each side.

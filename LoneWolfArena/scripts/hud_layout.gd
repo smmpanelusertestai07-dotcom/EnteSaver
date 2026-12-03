@@ -20,7 +20,13 @@ extends RefCounted
 ## on the left (sprint a little lower than the reference's, clear of the DUO / SQUAD team list
 ## under the minimap), the MEDKIT bottom left. The left fire button shows only while aiming by default
 ## (Game.DEFAULT_SETTINGS, settings v8, as the reference ships it); RELOAD and SWITCH are on by
-## default (the owner's choice) and sit up and left of the scope, clear of the middle of the screen.
+## default (the owner's choice) and so stay up and left of the scope, out of the middle of the
+## screen: the reference's own place for its quick reload and quick weapon switch, side by side up
+## and left of FIRE (the frame's (0.685, 0.615) and (0.615, 0.615)), lies where right-thumb aim drags
+## start, and there those buttons act on touch-down; the reference can put them there because it
+## ships them off. Sizes follow the reference's close-up notes: FIRE 0.17,
+## the action buttons 0.106-0.122, the small utility buttons 0.057 drawn (their touch area stays
+## MIN_TOUCH: 60 px across at 720), MARKER between them.
 ## Earlier defaults (v4 from a 20:9 recording, then the later additions FREE LOOK, LEFT FIRE,
 ## PRONE under the weapon panel and SWITCH beside RELOAD) live on only in saved layouts and MOVED.
 ## CHANGE GUN ("repick", shown against TRAINING GROUND's target dummy only) is a widget of its own
@@ -63,36 +69,42 @@ const DEFAULTS := {
 	"joystick": {"x": 0.135, "y": 0.75, "s": 0.23, "o": 0.8, "a": "l"},
 	"fire_r": {"x": 0.8624, "y": 0.687, "s": 0.17, "o": 0.9, "a": "r"},
 	"fire_l": {"x": 0.044, "y": 0.64, "s": 0.13, "o": 0.85, "a": "l"},
-	"scope": {"x": 0.964, "y": 0.53, "s": 0.104, "o": 0.85, "a": "r"},
+	"scope": {"x": 0.964, "y": 0.53, "s": 0.122, "o": 0.85, "a": "r"},
 	"freelook": {"x": 0.964, "y": 0.4, "s": 0.09, "o": 0.85, "a": "r"},
-	"wall": {"x": 0.7904, "y": 0.757, "s": 0.098, "o": 0.85, "a": "r"},
+	"wall": {"x": 0.7904, "y": 0.757, "s": 0.106, "o": 0.85, "a": "r"},
 	"jump": {"x": 0.964, "y": 0.7, "s": 0.115, "o": 0.85, "a": "r"},
 	"crouch": {"x": 0.964, "y": 0.9, "s": 0.115, "o": 0.85, "a": "r"},
 	"prone": {"x": 0.8952, "y": 0.9, "s": 0.115, "o": 0.85, "a": "r"},
 	"sprint": {"x": 0.136, "y": 0.49, "s": 0.115, "o": 0.85, "a": "l"},
-	"medkit": {"x": 0.1832, "y": 0.897, "s": 0.104, "o": 0.85, "a": "l"},
-	"grenade": {"x": 0.7408, "y": 0.9, "s": 0.1, "o": 0.85, "a": "r"},
-	"reload": {"x": 0.9, "y": 0.47, "s": 0.09, "o": 0.85, "a": "r"},
-	"swap": {"x": 0.848, "y": 0.47, "s": 0.09, "o": 0.85, "a": "r"},
-	"settings": {"x": 0.148, "y": 0.04, "s": 0.06, "o": 0.9, "a": "l"},
+	"medkit": {"x": 0.1832, "y": 0.897, "s": 0.108, "o": 0.85, "a": "l"},
+	"grenade": {"x": 0.7408, "y": 0.9, "s": 0.106, "o": 0.85, "a": "r"},
+	# RELOAD and SWITCH (on by default): up and left of the scope, in FIRE's column above it, never
+	# between the crosshair and FIRE (the header); the size of the reference's quick buttons
+	"reload": {"x": 0.9, "y": 0.47, "s": 0.086, "o": 0.85, "a": "r"},
+	"swap": {"x": 0.848, "y": 0.47, "s": 0.086, "o": 0.85, "a": "r"},
+	"settings": {"x": 0.148, "y": 0.04, "s": 0.057, "o": 0.9, "a": "l"},
 	"weapons": {"x": 0.9224, "y": 0.1535, "s": 0.108, "o": 0.95, "a": "r"},
 	# CHANGE GUN (the target dummy only): a small utility button left of the weapon panel, where the
 	# reference's training hall has its own small utility icon (the frame's (0.732, 0.145))
-	"repick": {"x": 0.7856, "y": 0.145, "s": 0.065, "o": 0.95, "a": "r"},
+	"repick": {"x": 0.7856, "y": 0.145, "s": 0.056, "o": 0.95, "a": "r"},
 	"minimap": {"x": 0.0625, "y": 0.137, "s": 0.27, "o": 0.95, "a": "l"},
 	# Voice (HudNet draws them in an online match only; NET, not ORDER: the HUD's own touches leave
 	# them to HudNet): the reference's speaker and mic in the column beside the minimap, under the gear.
-	"speaker": {"x": 0.148, "y": 0.125, "s": 0.066, "o": 0.9, "a": "l"},
-	"mic": {"x": 0.148, "y": 0.21, "s": 0.066, "o": 0.9, "a": "l"},
+	"speaker": {"x": 0.148, "y": 0.125, "s": 0.057, "o": 0.9, "a": "l"},
+	"mic": {"x": 0.148, "y": 0.21, "s": 0.057, "o": 0.9, "a": "l"},
 	# (round 8) the quick-chat bubble and, in DUO / SQUAD, the map marker, right of the crosshair
-	"quickchat": {"x": 0.61, "y": 0.355, "s": 0.055, "o": 0.9, "a": "c"},
-	"marker": {"x": 0.66, "y": 0.354, "s": 0.06, "o": 0.9, "a": "c"},
+	"quickchat": {"x": 0.61, "y": 0.355, "s": 0.057, "o": 0.9, "a": "c"},
+	"marker": {"x": 0.66, "y": 0.354, "s": 0.082, "o": 0.9, "a": "c"},
 }
 ## The default sizes until the defaults followed the reference's 16:9 layout: a saved layout made
 ## with them keeps its sizes (the size range a saved widget is held to covers both, size_range).
 const OLD_SIZES := {"joystick": 0.23, "fire_r": 0.26, "fire_l": 0.15, "scope": 0.104, "freelook": 0.09, "wall": 0.11,
 	"jump": 0.166, "crouch": 0.166, "prone": 0.104, "sprint": 0.131, "medkit": 0.104, "grenade": 0.13, "reload": 0.1,
 	"swap": 0.1, "settings": 0.046, "weapons": 0.152, "minimap": 0.27}
+## The default sizes of 1.11.0 that the reference's close-up notes changed (the small utility buttons
+## a little smaller, SCOPE, MARKER and the item buttons larger): a layout saved with them keeps them.
+const SIZES_1110 := {"scope": 0.104, "wall": 0.098, "medkit": 0.104, "grenade": 0.1, "reload": 0.09, "swap": 0.09,
+	"settings": 0.06, "repick": 0.065, "speaker": 0.066, "mic": 0.066, "quickchat": 0.055, "marker": 0.06}
 const LABELS := {
 	"joystick": "MOVE", "fire_r": "FIRE", "fire_l": "LEFT FIRE", "scope": "SCOPE", "jump": "JUMP", "crouch": "CROUCH", "prone": "PRONE",
 	"sprint": "SPRINT", "medkit": "MEDKIT", "wall": "WALL", "grenade": "GRENADE", "settings": "SETTINGS", "freelook": "FREE LOOK",
@@ -173,12 +185,16 @@ static func _beside_panel(w: Dictionary, p: Dictionary) -> void:
 	w.a = String(p.a)
 
 
-## The sizes a saved widget `id` may have: SIZE_MIN .. SIZE_MAX of its default (of the older default
-## too, OLD_SIZES, so a layout saved before keeps its sizes), at most 0.45 of the screen height.
+## The sizes a saved widget `id` may have: SIZE_MIN .. SIZE_MAX of its default (of the older defaults
+## too, OLD_SIZES and SIZES_1110, so a layout saved before keeps its sizes), at most 0.45 of the screen height.
 static func size_range(id: String) -> Vector2:
-	var now := float(DEFAULTS[id].s)
-	var old := float(OLD_SIZES.get(id, now))
-	return Vector2(minf(now, old) * SIZE_MIN, minf(maxf(now, old) * SIZE_MAX, 0.45))
+	var lo := float(DEFAULTS[id].s)
+	var hi := lo
+	for sizes: Dictionary in [OLD_SIZES, SIZES_1110]:
+		if sizes.has(id):
+			lo = minf(lo, float(sizes[id]))
+			hi = maxf(hi, float(sizes[id]))
+	return Vector2(lo * SIZE_MIN, minf(hi * SIZE_MAX, 0.45))
 
 
 ## True when a saved widget still sits exactly at a default place it had in an earlier version.
@@ -287,7 +303,7 @@ static func weapon_main(w: Dictionary, vs: Vector2) -> Rect2:
 static func weapon_slots(w: Dictionary, vs: Vector2) -> Array[Rect2]:
 	var s := size_px(w, vs)
 	var tl := center(w, vs) - Vector2(PANEL_W, PANEL_H) * s * 0.5
-	var gap := s * 0.07
+	var gap := s * 0.03                 # (the reference's tiles: 2 px apart at 720)
 	var sw := (PANEL_W * s - gap * 2.0) / 3.0
 	var out: Array[Rect2] = []
 	for i in 3:

@@ -143,9 +143,13 @@ listed here. If a part needs something new from the core, add it in its own file
   in `HUD.OUT_LINES`; no badge, no red X, a line in its place), `banner_kind()` ("", "kill" or the cause),
   `confirm_kill(pos: Vector3)` (the kill's red X, sound and buzz; the arena calls it for an online
   kill, which the other phone reports as its death)
-- the weapon panel (`_draw_weapon_panel`): the main slot is about `_panel_weapon()` (the gun or the
-  sidearm in hand, the gun while the fists are out); small slots "weapons:0..2" = `Weapons.CYCLE`
-  (gun, sidearm, fists), a tap draws that one
+- the weapon panel (`_draw_weapon_panel`): the main slot shows the weapon in hand (`player.weapon()`;
+  the fists: the infinity sign and the fist), its bar `HUD.ammo_bar(ammo, mag)` -> {frac, low} (what
+  is left of the magazine, orange `HUD.AMMO_LOW` from `HUD.LOW_MAG` of it down); RELOAD and a tap on
+  the main slot are about `_panel_weapon()` (the gun or the sidearm in hand); small tiles
+  "weapons:0..2" = `Weapons.CYCLE` (gun, sidearm, fists), the one in hand left bare, a tap draws that
+  one. FIRE held: `fire_scale()` (1 at rest and in the editor .. `HUD.FIRE_GROW` over
+  `HUD.FIRE_GROW_S`), its touch area unchanged
 - the target dummy (`arena.practice`): CHANGE GUN, a small round ICON button without text (glyph
   `v_change_gun`, `HudDraw.glyph_button`), the layout widget "repick" (HudLayout.DEFAULTS / ORDER,
   HUD.BUTTONS): by default left of the weapon panel and clear of it (the frame's (0.732, 0.145)),
@@ -157,11 +161,14 @@ listed here. If a part needs something new from the core, add it in its own file
   area is a round button's (`touch_radius` x 1.15: 60 px across at 720); hit id "repick" calls
   `arena.repick()`, which opens the weapon pick during the fight
 - the HUD's button language lives in `HudDraw` (scripts/hud_draw.gd, see its palette comment):
-  `button` (ACTION: a charcoal disc without a bright rim, a white filled glyph; `active` turns the
-  glyph yellow; `fill`: the disc's colour, `BTN_BG` or FIRE's darker `FIRE_BG`), `item_arc` + `count_badge` (ITEM buttons: a thin arc and the count as digits inside
-  the disc), `fire_frame` (FIRE's band, notched ring and dotted ring, to `HUD.FIRE_HALO` past the
-  disc), `small_disc` / `glyph_button` (SMALL utility buttons: gear, voice, chat, marker, CHANGE
-  GUN: no label), `close_button` (a panel's bare orange X). `HudDraw.face(kind)` is the HUD's font
+  `button` (ACTION: a charcoal two-tone disc without a bright rim, a white filled glyph; `active`
+  turns the glyph `ON_INK`, the disc unchanged; `fill`: the disc's colour, `BTN_BG` or FIRE's plain
+  darker `FIRE_BG`), `two_tone(ci, c, r, col)` / `two_tone_alphas(alpha)` (the discs' darker inner
+  `DISC_INNER` of the radius and lighter band, as dark as `col` on average), `item_arc` +
+  `count_badge` (ITEM buttons: a thin arc and the count as digits inside the disc), `fire_frame`
+  (FIRE's thin ring with four ticks on the disc's edge at `grow` x the resting radius, the dark band out to `FIRE_BAND` = `HUD.FIRE_GROW` and the dotted halo at `FIRE_HALO` x the resting radius),
+  `small_disc` / `glyph_button` (SMALL utility buttons: gear, voice, chat, marker, CHANGE GUN: no
+  label), `close_button` (a panel's bare orange X). `HudDraw.face(kind)` is the HUD's font
   lookup: UI.font's kinds plus "light" (the number face's light cut, assets/fonts/number_light.ttf:
   the weapon panel's rounds and its slots', the clock, the score; `text` / `text_width` take it as
   their `kind`).
@@ -198,7 +205,9 @@ listed here. If a part needs something new from the core, add it in its own file
   none while a panel of the HUD, the MIC MODE popup, the chat panel or the quick chat bubble lies
   over the place (`HudNet.covered`). `HudNet.attach(hud, true, true)` is the HUD editor's preview:
   every network button drawn at the layout's values, no input, no ping; the editor moves, sizes and
-  fades the four `HudLayout.NET` widgets, TALK / CHAT / MUTE follow SPEAKER / MIC. Every other match
+  fades the four `HudLayout.NET` widgets, TALK / CHAT / MUTE follow SPEAKER / MIC (the editor's own
+  panel lies over QUICK CHAT's and MARKER's default places: its HIDE folds it to its two top rows,
+  `_panel.reset_size()`, and they can be picked up). Every other match
   (TRAINING GROUND) gets it too with `net` false (`HudNet.attach(hud, false)`): only the ping chip,
   the relay's round trip while connected (`Cloud.relay_ping()`), else a grey "--", no tag.
 
@@ -366,17 +375,25 @@ listed here. If a part needs something new from the core, add it in its own file
 - Main scene: `scenes/loading.tscn` (`Loading`, scripts/loading.gd). The boot screen preloads
   the character, animation and prop GLBs, the sounds and the lobby on worker threads, keeps
   them referenced by the root node `LoadingCache` (meta `resources`) for the app's lifetime,
-  then calls `Game.goto_login()` (after `TIMEOUT_S` at the latest; loads still running then are
+  then cuts to `Game.goto_login()` (after `TIMEOUT_S` at the latest; loads still running then are
   handed to the `LoadingCache` node, a `Loading.Cache`, which collects them as they finish).
+  Its own time (`LOADING_S`, `VISIBLE_MIN`, `STATUS_S`) runs once the studio mark is gone; the
+  bar: `boot_step(shown, target, vis_t, delta)` / `boot_complete(...)`, the line over it:
+  `boot_text(vis_t, shown, complete)` (LOADING..., `pct_text()` 0..99 %, `LAST_STATUS`);
+  `step_progress()` never goes back. Nodes: Content (kept clear of a cutout), BootLogo,
+  ProgressLine (`draw_line_bar(ci, size, frac)`), ProgressText. `make_logo(name, viewport_size)` /
+  `place_logo()` put the logo top right (boot, match card, login). `blurred_art()` is the key art
+  blurred once for the match card.
   Automated runs skip it; `Loading.hold_for_test = true` keeps it up for a screenshot tour.
   Once the loads are in, a `ShaderWarmup` (scripts/shader_warmup.gd, under the root) draws the
   arena and a fighter off-screen for a few frames so their shaders compile there, not in a
   match's first frames (`ShaderWarmup.kept` holds the materials; not in automated or headless runs).
-- `IntroSting` (scripts/intro_sting.gd): the launch sting, `IntroSting.play_over(host)` puts it
-  over the boot screen in its own CanvasLayer `IntroLayer` (layer 90) while the boot loads run;
-  the boot screen leaves only once `IntroSting.playing(host)` is false. 2.4 s (`LENGTH`), synced
-  to intro_sting.wav (impact `HIT` 0.90 s); a tap or back after 0.4 s skips it; at the end the
-  lockup lands on the boot screen's logo. Automated runs skip it unless
+- `IntroSting` (scripts/intro_sting.gd): the studio mark at launch, `IntroSting.play_over(host)` puts
+  it over the boot screen in its own CanvasLayer `IntroLayer` (layer 90) while the boot loads run;
+  the boot screen counts its own time only once `IntroSting.playing(host)` is false. On black the
+  emblem (assets/ui/emblem.png) fades in over `FADE_IN` 0.3 s, holds to `HOLD_END` 1.0 s, is cut to
+  black and the layer goes at `LENGTH` 1.3 s (`mark_alpha(t)`); no sound (intro_sting.wav is no
+  longer played); a tap or back after 0.4 s cuts to the boot screen. Automated runs skip it unless
   `IntroSting.show_for_test`; `hold_at(t)` freezes it for screenshots.
 - `Loading.start_match(host)`: match-loading overlay (CanvasLayer 100, mode + map card
   `MatchCard`: `MatchMode`, `MatchChips`; the texts come from the static
@@ -797,7 +814,7 @@ listed here. If a part needs something new from the core, add it in its own file
   avatar, banner)`: name (`Game.clean_name`: A-Z, 0-9, space, _ - . with accented Latin letters
   as plain ones, the rest left out; the lobby's name editor shows the result as it is typed in
   `NamePreview` and keeps an empty one open), `name_set`, `guest_ok`, `avatar`, `banner`, then
-  `Game.save_profile()`; WELCOME, then `Game.goto_lobby()`. Shared art helpers:
+  `Game.save_profile()`; WELCOME, then a cut to `Game.goto_lobby()`. Shared art helpers:
   `Login.avatar_texture(id)` (the emblem or an outfit portrait's head) and
   `Login.banner_texture(id)` (`Game.BANNERS[i]` = assets/ui/banners/banner_<i+1>.png). The
   Privacy Notice (`Login.privacy_sections()`) states what cloud.gd shares (the player card's
@@ -805,7 +822,8 @@ listed here. If a part needs something new from the core, add it in its own file
   (tests/login_check.gd checks it). The player ID comes from `Cloud.prepare_identity()` (the key
   made or loaded without going online). Node names: GuestButton, TermsLink, PrivacyLink, Modal,
   ModalOk, DocScroll, QuitDialog, QuitCancel, QuitConfirm, BackButton, NameField, NameRandom,
-  NameHint, Avatar_<id>, Banner_<id>, NameCard, PlayerId, GuestBadge, ConfirmButton, Welcome.
+  NameHint, Avatar_<id>, Banner_<id>, NameCard, PlayerId, GuestBadge, ConfirmButton, Welcome,
+  Logo (`Loading.make_logo`, top right as at boot), Version (top left, in VersionCorner).
 - Every button that the screenshot walkthrough (scripts/autotest.gd) uses keeps its node name:
   `StartButton` (`StartReason`), `ModeCard` (`ModeName`, `ModeFormat`, `SizeBoxButton`),
   `Mode_<mode>`, `ModeWay_<kind>`, `SizeTile_<1|2|4|duel>`, `LevelTile_<level>`, `SettingsButton`,
@@ -1368,7 +1386,8 @@ ROUND 8 - OUT OF THE MATCH
 - Player card: the outfit as its wardrobe picture (`LobbyProfile.outfit_thumb(id)`, node
   PlayerOutfit). Match loading: TeachHead (TeachTitle, TeachSub), MatchCard (MatchMode,
   MatchChips, MatchDesc), MatchLogo, TeachCard (topic zone | wall | rounds; `Loading.topic_for_test`),
-  ProgressLine / ProgressPct / ProgressStatus ("LOADING <MODE> (CARGO CAGE)...") / ProgressTip.
+  ProgressLine / ProgressPct (`pct_text`, never 100) / StatusBand + ProgressStatus ("LOADING <MODE>
+  (CARGO CAGE)...") / ProgressTip (one of `Loading.TIPS`), all under Content.
 
 ROUND 8 - THE MATCH
 - Settings (Game.DEFAULT_SETTINGS, SETTINGS_VERSION 8; on / off in Game.BOOL_SETTINGS_R8): wall_quick

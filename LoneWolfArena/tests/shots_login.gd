@@ -1,8 +1,9 @@
 extends Node
-## Intro sting and guest login screenshot tour, with real-input and layout checks:
+## Start screens and guest login screenshot tour, with real-input and layout checks:
 ##   tools/qa/capture.sh <out_dir> 1560x720 script:res://tests/shots_login.gd
-## (also 1280x720 and 1024x768). The intro sting over the boot screen (the streak, just after the
-## impact, the wordmark being written, the title, the outro) and its hand-over to the boot screen;
+## (also 1280x720 and 1024x768). The studio mark over the boot screen (fading in, held, the black
+## gap) and the boot screen after it (LOADING..., the percent that never runs back nor reads 100,
+## the last status; the logo top right, no tips, no version, the thin bar);
 ## the guest login (everything on screen, nothing overlapping, touch targets); the Privacy Notice
 ## and the Terms of Use (link taps, scrolled to the end, OK and back close them); back asks before
 ## quitting; the profile step (RANDOM, a picture, a card, the live preview, the player ID, an
@@ -36,25 +37,81 @@ func _intro_tour() -> void:
 	var ld := await _wait_scene("Loading", 20.0)
 	var layer := ld.get_node_or_null(IntroSting.LAYER_NAME) if ld else null
 	var intro := layer.get_child(0) as IntroSting if layer else null
-	_check(intro != null, "the boot screen plays the intro sting on top")
+	_check(intro != null, "the boot screen plays the studio mark on top")
 	if intro:
-		for f: Array in [[0.55, "l01_intro_streak"], [0.97, "l02_intro_impact"], [1.22, "l03_intro_wordmark"],
-				[1.8, "l04_intro_title"], [2.22, "l05_intro_outro"]]:
+		for f: Array in [[0.12, "l01_mark_fading_in"], [0.6, "l02_mark"], [1.1, "l03_mark_black_gap"]]:
 			intro.hold_at(float(f[0]))
 			await _settle(0.1)
 			await _at.shot(String(f[1]))
-		_check(IntroSting.playing(ld) and not ld.get("_leaving"), "the boot screen waits for the sting")
-		intro.hold_at(2.3)
+		_check(is_equal_approx(IntroSting.mark_alpha(IntroSting.FADE_IN * 0.5), 0.5) and IntroSting.mark_alpha(0.6) == 1.0
+			and IntroSting.mark_alpha(IntroSting.HOLD_END) == 0.0 and IntroSting.HOLD_END - IntroSting.FADE_IN < 1.0
+			and IntroSting.LENGTH < 1.6, "the mark: a plain fade in (%.1fs), a hold under a second, a cut to black" % IntroSting.FADE_IN)
+		var text := ld.get("_text") as Label
+		_check(IntroSting.playing(ld) and not ld.get("_leaving") and text != null and text.text == "LOADING..."
+			and float(ld.get("progress")) == 0.0, "the boot screen waits for the mark, its bar empty")
 		intro.hold_at(-1.0)
 		var t := 0.0
 		while IntroSting.playing(ld) and t < 3.0:
 			await _at.wait(0.1)
 			t += 0.1
-		_check(not IntroSting.playing(ld), "the sting ends by itself and lets the boot screen go on")
-		await _settle(0.3)
-		await _at.shot("l06_boot_after_intro")
+		_check(not IntroSting.playing(ld), "the mark ends by itself and lets the boot screen go on")
+		await _boot_tour(ld)
 	IntroSting.show_for_test = false
 	Loading.hold_for_test = false
+
+
+## The boot screen after the mark: LOADING... with the bar empty, then the percent (never back,
+## never 100 %), then the last status sentence once the files are in; the logo top right, no tips
+## and no version.
+func _boot_tour(ld: Node) -> void:
+	var text := ld.get("_text") as Label
+	if text == null:
+		_check(false, "the boot screen has its line of text over the bar")
+		return
+	var stages: Array[String] = []
+	var last_pct := -1
+	var back := false
+	var hundred := false
+	var shots := {}
+	var t := 0.0
+	while t < 15.0:
+		var now := text.text
+		var stage := "loading" if now == "LOADING..." else ("status" if now == Loading.LAST_STATUS else "percent")
+		if stages.is_empty() or stages[-1] != stage:
+			stages.append(stage)
+		if stage == "percent":
+			if not (now.ends_with("%") and now.trim_suffix("%").is_valid_int()):
+				_check(false, "the boot line is LOADING..., a percent or the status (%s)" % now)
+			var pct := now.trim_suffix("%").to_int()
+			back = back or pct < last_pct
+			hundred = hundred or pct >= 100
+			last_pct = pct
+		if not shots.has(stage) and (stage != "percent" or last_pct >= 30):
+			shots[stage] = true
+			await _at.shot({"loading": "l04_boot_loading", "percent": "l05_boot_percent", "status": "l06_boot_status"}[stage])
+		if stage == "status" and shots.has("status"):
+			break
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	_check(stages == ["loading", "percent", "status"], "the boot line reads LOADING..., then the percent, then the status (%s)" % [stages])
+	_check(not back and not hundred and last_pct > 0, "the percent never runs back and never reads 100 (last %d%%)" % last_pct)
+	_check(bool(ld.get("done")) and Loading.pct_text(1.0) == "99%", "the status shows once the files are in; a full load reads 99 at most")
+	var logo := _find(ld, "BootLogo")
+	var vs := get_viewport().get_visible_rect().size
+	_inside(logo)
+	_check(logo != null and logo.get_global_rect().position.x > vs.x * 0.7 and logo.get_global_rect().end.y < vs.y * 0.15
+		and absf(logo.size.x - vs.x * Loading.LOGO_W) <= 2.0, "the logo sits small in the top-right corner (%s)" % (logo.get_global_rect() if logo else Rect2()))
+	var words := ""
+	for l in ld.find_children("*", "Label", true, false):
+		if (l as Label).is_visible_in_tree():
+			words += (l as Label).text + "|"
+	var version := "v%s" % ProjectSettings.get_setting("application/config/version", "1.0")
+	_check(not words.contains(version) and Loading.TIPS.all(func(tip: String) -> bool: return not words.contains(tip.to_upper())),
+		"no tips and no version on the boot screen (%s)" % words)
+	var bar := _find(ld, "ProgressLine")
+	_check(bar != null and absf(bar.size.x - vs.x * Loading.BAR_W) <= 2.0 and bar.size.y == Loading.TRACK
+		and absf(bar.get_global_rect().get_center().y - vs.y * Loading.BAR_Y) <= 1.0,
+		"the bar: a hair-thin line across the bottom (%s)" % (bar.get_global_rect() if bar else Rect2()))
 
 
 func _guest_tour(login: Node) -> void:
@@ -76,6 +133,11 @@ func _guest_tour(login: Node) -> void:
 	_apart(note, consent)
 	_apart(logo, guest)
 	_apart(consent, ver)
+	var vs := get_viewport().get_visible_rect().size
+	_check(ver != null and ver.get_global_rect().position.x < vs.x * 0.15 and ver.get_global_rect().end.y < vs.y * 0.1,
+		"the version sits small in the top-left corner (%s)" % (ver.get_global_rect() if ver else Rect2()))
+	_check(logo != null and logo.get_global_rect().position.x > vs.x * 0.7 and logo.get_global_rect().end.y < vs.y * 0.15,
+		"the logo sits in the top-right corner as on the boot screen (%s)" % (logo.get_global_rect() if logo else Rect2()))
 	_check(note != null and note.get_line_count() <= note.get_visible_line_count(), "the guest note shows all its lines")
 	# The Privacy Notice: a tap on its link; it names the relays, scrolls to its end; OK closes it.
 	await _tap(_find(login, "PrivacyLink"))

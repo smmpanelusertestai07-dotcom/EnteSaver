@@ -8,25 +8,34 @@ const ICON_DIR := "res://assets/ui/icons/"
 
 # Palette (reference look: dark translucent disks, white glyphs, team blue vs enemy orange).
 # ONE BUTTON LANGUAGE for the whole HUD (round 9; the conventions of the reference, our own glyphs):
-#   ACTION buttons (button): a charcoal translucent disc WITHOUT a bright rim (a dark hairline keeps
-#     its edge on bright ground) and a white FILLED glyph; pressed: a lighter disc, the glyph a little
-#     smaller; a toggle that is ON: the glyph turns yellow; not usable now: the glyph at 38 %.
+#   ACTION buttons (button): a charcoal translucent TWO-TONE disc (two_tone: the inner DISC_INNER of
+#     the radius a little darker than a thin outer band, the reference's) WITHOUT a bright rim (a dark
+#     hairline keeps its edge on bright ground) and a white FILLED glyph; pressed: a lighter disc, the
+#     glyph a little smaller; not usable now: the glyph at 38 %.
+#   ON (one rule for every button, the reference's): a toggle that is on (crouched, prone, scoped,
+#     the sprint locked, TALK held, a panel open...) keeps its dark disc and only its GLYPH turns the
+#     pale yellow ON_INK: no filled or yellow disc, no thick ring. Where the reference also tells a
+#     state by shape, ours does too (the speaker and the mic struck through when off).
 #   ITEM buttons (item_arc + count_badge): the same disc, a thin white arc round its left side and the
 #     count as small digits at the lower right INSIDE the disc (red at none); the item in hand: the
-#     arc and the glyph yellow.
-#   FIRE (fire_frame): a lighter band round the disc, a thin white ring just inside its edge broken
-#     by four notches, a faint dotted ring outside; warm while held.
+#     arc and the glyph ON_INK.
+#   FIRE (fire_frame): the darkest, almost opaque disc, a thin light ring on its edge with four
+#     short ticks, a faint dark band and a dotted halo round it; held, the disc with its ring and
+#     glyph grows over the band (HUD.fire_scale), its colours unchanged, the halo staying put.
 #   SMALL utility buttons (small_disc / glyph_button): the gear, voice, chat, marker, CHANGE GUN:
-#     a smaller, a little darker disc, the same glyph rules, never a text label.
+#     a smaller, a little darker two-tone disc, the same glyph rules, never a text label.
 const BTN_BG := Color(0.075, 0.08, 0.09, 0.44)      # (with a widget's 85 %: the ground behind a button keeps 3/4 of its light, as the reference's)
-const FIRE_BG := Color(0.075, 0.08, 0.09, 0.62)     # FIRE's disc: the darkest of the buttons
+const FIRE_BG := Color(0.09, 0.071, 0.051, 0.92)    # FIRE's disc: near-black warm brown, almost opaque (the reference's)
 const BTN_BG_PRESSED := Color(0.3, 0.31, 0.33, 0.66)
+const DISC_INNER := 0.78                    # two_tone: the darker inner disc's share of the radius
+const DISC_BAND := 0.75                     # ... and the outer band's opacity as a share of the fill's
 const BTN_EDGE := Color(0, 0, 0, 0.3)
 const BTN_RIM := Color(1, 1, 1, 0.24)       # (the earlier look's rim: the HUD editor's outlines still use it)
 const SMALL_BG := Color(0.06, 0.065, 0.075, 0.46)
 const INK := Color(0.06, 0.06, 0.07)        # cut-outs drawn over a white glyph
 const GLYPH := Color(1, 1, 1, 0.96)
 const GOLD := Color(1.0, 0.8, 0.26)
+const ON_INK := Color(0.996, 0.886, 0.475)    # an ON button's glyph (the reference's pale yellow); its disc stays as it is
 const YELLOW := Color(1.0, 0.82, 0.22)
 const BLUE := Color(0.106, 0.569, 0.851)
 const ORANGE := Color(0.875, 0.447, 0.216)
@@ -36,7 +45,7 @@ const DMG_BODY := Color(0.93, 0.86, 0.36)
 const DMG_HEAD := Color(0.898, 0.224, 0.208)
 const FEED_ELIM := Color(0.85, 0.78, 0.32)
 const FEED_HEAD := Color(1.0, 0.6, 0.18)
-const HP_WHITE := Color(0.92, 0.94, 0.95)
+const HP_WHITE := Color(0.933, 0.886, 0.851)   # the reference's warm off-white HP fill
 const HEAL_GREEN := Color(0.36, 0.86, 0.42)
 const PANEL_BG := Color(0.035, 0.04, 0.05, 0.9)
 const CARD_BG := Color(0.11, 0.12, 0.14, 0.92)
@@ -170,14 +179,37 @@ static func disk(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
 		ci.draw_circle(c, r, col, true, -1.0, true)
 
 
+## A button's two-tone disc (the reference's common recipe): a thin outer band lighter (more
+## see-through) than the inner disc of DISC_INNER x the radius; on average as dark as `col` alone
+## (the ground behind a button keeps the light it was tuned to).
+static func two_tone(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	var a := two_tone_alphas(col.a)
+	disk(ci, c, r, Color(col, a.x))
+	disk(ci, c, r * DISC_INNER, Color(col, a.y))
+
+
+## The two layers' opacities for a fill of opacity `alpha`: x the band's (the whole disc), y the
+## inner disc's drawn over it, so that the inner part is a little darker and the area-weighted mean
+## of the two parts is `alpha`. A nearly opaque fill keeps a denser band, so that the inner part
+## never has to be more than opaque.
+static func two_tone_alphas(alpha: float) -> Vector2:
+	var k := DISC_INNER * DISC_INNER
+	var outer := maxf(alpha * DISC_BAND, (alpha - k) / (1.0 - k))
+	var inner := clampf((alpha - (1.0 - k) * outer) / k, outer, 1.0)
+	return Vector2(outer, 1.0 - (1.0 - inner) / maxf(1.0 - outer, 0.001))
+
+
 ## Round HUD button (the ACTION button of the HUD's button language, see the palette): a charcoal
 ## disc without a bright rim, the glyph inside (moved by `glyph_offset`); `active` = a toggle that is on.
 static func button(ci: CanvasItem, c: Vector2, r: float, glyph: Texture2D, opacity: float, pressed := false,
 		active := false, enabled := true, glyph_scale := 0.62, glyph_offset := Vector2.ZERO, fill := BTN_BG) -> void:
 	var bg := BTN_BG_PRESSED if pressed else fill
-	disk(ci, c, r, Color(bg, bg.a * opacity))
+	if fill == FIRE_BG:
+		disk(ci, c, r, Color(bg, bg.a * opacity))      # (FIRE: one almost opaque disc, its frame round it)
+	else:
+		two_tone(ci, c, r, Color(bg, bg.a * opacity))
 	ring(ci, c, r - 0.5, Color(BTN_EDGE, BTN_EDGE.a * opacity), 1.2)
-	var gc := GOLD if active else GLYPH
+	var gc := ON_INK if active else GLYPH
 	if not enabled:
 		gc = Color(1, 1, 1, 0.38)
 	var gs := r * 2.0 * glyph_scale * (0.92 if pressed else 1.0)
@@ -185,54 +217,60 @@ static func button(ci: CanvasItem, c: Vector2, r: float, glyph: Texture2D, opaci
 
 
 ## The disc of a SMALL utility button (gear, voice, chat, marker, CHANGE GUN): the caller draws its
-## glyph (white; yellow while `on`) inside. No rim, no label.
-static func small_disc(ci: CanvasItem, c: Vector2, r: float, opacity: float, pressed := false, on := false) -> void:
+## glyph inside (white; ON_INK while the button is on: the disc itself never changes for that).
+## No rim, no label.
+static func small_disc(ci: CanvasItem, c: Vector2, r: float, opacity: float, pressed := false) -> void:
 	var bg := BTN_BG_PRESSED if pressed else SMALL_BG
-	disk(ci, c, r, Color(bg, (0.8 if on and not pressed else bg.a) * opacity))
+	two_tone(ci, c, r, Color(bg, bg.a * opacity))
 	ring(ci, c, r - 0.5, Color(BTN_EDGE, BTN_EDGE.a * opacity), 1.0)
 
 
 ## A SMALL utility button with an icon texture (the settings gear, CHANGE GUN).
 static func glyph_button(ci: CanvasItem, c: Vector2, r: float, glyph: Texture2D, opacity: float, pressed := false,
 		glyph_scale := 0.64, on := false) -> void:
-	small_disc(ci, c, r, opacity, pressed, on)
+	small_disc(ci, c, r, opacity, pressed)
 	var gs := r * 2.0 * glyph_scale * (0.92 if pressed else 1.0)
-	var gc := GOLD if on else GLYPH
+	var gc := ON_INK if on else GLYPH
 	icon(ci, glyph, c, Vector2(gs, gs), Color(gc, gc.a * opacity))
 
 
-## An ITEM button's thin arc round the left side of its disc (medkit, wall, grenade): white, yellow
+## An ITEM button's thin arc round the left side of its disc (medkit, wall, grenade): white, ON_INK
 ## while the item is in hand / in use, faint with none left. The count sits in the gap (count_badge).
 static func item_arc(ci: CanvasItem, c: Vector2, r: float, opacity: float, active := false, enabled := true) -> void:
-	var col := Color(GOLD, 0.95 * opacity) if active else Color(1, 1, 1, (0.82 if enabled else 0.3) * opacity)
+	var col := Color(ON_INK, 0.95 * opacity) if active else Color(1, 1, 1, (0.82 if enabled else 0.3) * opacity)
 	ci.draw_arc(c, r - 1.5, deg_to_rad(96.0), deg_to_rad(318.0), 40, col, maxf(1.6, r * 0.055), true)
 
 
-## FIRE's frame: a lighter band round the disc, a thin ring just inside the disc's edge broken by
-## four notches (small ticks at the gaps), and a faint dotted ring outside; warm while `pressed`.
+## FIRE's frame (the reference's): a thin light-grey ring on the disc's edge with four short ticks at
+## 12, 3, 6 and 9 o'clock, a faint dark band round the disc out to FIRE_BAND x its resting radius
+## `r`, and the dotted halo (the drag area) at FIRE_HALO x `r`. Its colours never change; held, the
+## caller draws the disc `grow` x larger (HUD.fire_scale) and the ring and ticks go with its edge,
+## over the band (the grown disc covers it), while the halo stays where it is, as the reference's.
 ## (The ticks and the dots are one draw command each.)
-static func fire_frame(ci: CanvasItem, c: Vector2, r: float, opacity: float, pressed := false) -> void:
-	ci.draw_arc(c, r * 1.085, 0.0, TAU, 72, Color(1, 1, 1, 0.1 * opacity), r * 0.17, true)
-	var line := Color(1.0, 0.62, 0.34, 0.95 * opacity) if pressed else Color(1, 1, 1, 0.78 * opacity)
-	var lw := maxf(1.6, r * 0.035)
-	var rr := r * 0.93
+const FIRE_HALO := 1.42
+const FIRE_BAND := 1.22
+static func fire_frame(ci: CanvasItem, c: Vector2, r: float, opacity: float, grow := 1.0) -> void:
+	var rd := r * grow
+	if FIRE_BAND > grow + 0.01:
+		ci.draw_arc(c, r * (grow + FIRE_BAND) * 0.5, 0.0, TAU, 72, Color(0, 0, 0, 0.16 * opacity), r * (FIRE_BAND - grow), true)
+	var line := Color(0.86, 0.86, 0.86, 0.66 * opacity)
+	var lw := maxf(1.5, rd * 0.032)
+	ci.draw_arc(c, rd - lw * 0.5, 0.0, TAU, 96, line, lw, true)
 	var ticks := PackedVector2Array()
 	for k in 4:
-		var a0 := TAU * k / 4.0
-		ci.draw_arc(c, rr, a0 + deg_to_rad(7.0), a0 + deg_to_rad(83.0), 18, line, lw, true)
-		var d := Vector2.from_angle(a0)
-		ticks.append(c + d * (rr - r * 0.05))
-		ticks.append(c + d * (rr + r * 0.02))
-	ci.draw_multiline(ticks, line, lw, true)
+		var d := Vector2.from_angle(TAU * k / 4.0)
+		ticks.append(c + d * (rd - rd * 0.09))
+		ticks.append(c + d * (rd - lw * 0.5))
+	ci.draw_multiline(ticks, line, lw * 1.15, true)
 	var dots := PackedVector2Array()
-	var n := 44
+	var n := 56
 	for i in n:
 		var a := TAU * i / n
-		var p := c + Vector2.from_angle(a) * r * 1.27
-		var t := Vector2.from_angle(a + PI * 0.5) * maxf(1.0, r * 0.017)
+		var p := c + Vector2.from_angle(a) * r * FIRE_HALO
+		var t := Vector2.from_angle(a + PI * 0.5) * maxf(0.8, r * 0.012)
 		dots.append(p - t)
 		dots.append(p + t)
-	ci.draw_multiline(dots, Color(1.0, 0.62, 0.34, 0.5 * opacity) if pressed else Color(1, 1, 1, 0.22 * opacity), maxf(2.0, r * 0.034), true)
+	ci.draw_multiline(dots, Color(1, 1, 1, 0.24 * opacity), maxf(1.6, r * 0.026), true)
 
 
 ## Weapon slot background with its top-right corner cut off (the reference panel shape).
