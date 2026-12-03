@@ -171,7 +171,7 @@ func _room_pages(at: Node, lobby: Lobby, cloud: Cloud) -> void:
 			cloud.joined_rules = RoomRules.sanitize(c[8])
 			cloud.joined_public = 1 if bool(c[4]) else 0
 		NetChat.reset_for_test()
-		NetChat.group_add(String(cloud._grp.gid), 0, false, String(Game.profile.name) if host else long_name, "WELCOME! TWO MINUTES AND WE START")
+		NetChat.group_add(String(cloud._grp.gid), 0, false, String(Game.profile.name) if host else long_name, "WELCOME! TWO MINUTES AND WE START", leader)
 		NetChat.group_add(String(cloud._grp.gid), 0, false, "KITE", "READY WHEN YOU ARE [b]bold[/b]")
 		if String(c[0]) == "squad_host_full":
 			NetVoice.hub()._heard[String(others[1])] = Time.get_ticks_msec() + 600000      # (KITE talking)

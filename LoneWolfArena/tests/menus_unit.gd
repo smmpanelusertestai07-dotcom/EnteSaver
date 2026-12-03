@@ -1086,12 +1086,19 @@ func _room_chat_live() -> void:
 		boxes.append(RoomPage._chat_box(null, root, cl))
 	pages[0].free()                      # (the first page's modal is gone)
 	NetChat.group_add(gid, 0, false, "KITE", "HELLO ROOM")
+	NetChat.group_add(gid, 0, false, "HOSTA", "NOT THE HOST", "ef".repeat(16))      # (another player under the host's name)
+	NetChat.group_add(gid, 0, true, "HOSTA", "THE HOST SAYS", cl.my_id)
 	cl.group_chat_changed.emit()
 	var lines := boxes[1][1] as VBoxContainer
 	var said := ""
+	var tagged := []
 	for n: Node in lines.get_children():
 		if n is RichTextLabel:
 			said += (n as RichTextLabel).text
+			if (n as RichTextLabel).text.contains("[HOST]"):
+				tagged.append((n as RichTextLabel).text)
+	_check(tagged.size() == 1 and String(tagged[0]).contains("THE HOST SAYS"),
+		"the room chat tags [HOST] by the sender's id: a player who takes the host's name is not tagged (%d tagged)" % tagged.size())
 	_check(said.contains("HELLO ROOM") and lines.find_child("RoomChatNone", false, false) == null
 		and cl.group_chat_changed.get_connections().size() == 1,
 		"the room page's chat box shows a new line after the page was built again; the old page's connection went with it (%d left)" % cl.group_chat_changed.get_connections().size())

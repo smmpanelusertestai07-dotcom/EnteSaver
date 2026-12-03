@@ -382,16 +382,14 @@ class ChatFeed extends Node:
 
 
 ## The chat box's lines: the last CHAT_LINES of the room chat, "[HOST]" (orange) before the host's
-## lines, the name in yellow, the text in white.
+## lines (by the sender's id: a player who takes the host's name is not tagged), the name in yellow,
+## the text in white.
 static func fill_chat(lines: VBoxContainer, cloud: Cloud) -> void:
 	for c in lines.get_children():
 		lines.remove_child(c)
 		c.queue_free()
 	var gid := String(cloud._grp.get("gid", "")) if cloud.in_room() else ""
-	var host_name := ""
-	for m: Dictionary in cloud.group_members():
-		if bool(m.get("leader", false)):
-			host_name = String(m.get("name", ""))
+	var host_id := String(cloud.group.get("leader", ""))
 	var msgs := NetChat.group_messages(gid)
 	for e: Array in msgs.slice(maxi(msgs.size() - CHAT_LINES, 0)):
 		var who := String(e[2])
@@ -403,7 +401,7 @@ static func fill_chat(lines: VBoxContainer, cloud: Cloud) -> void:
 		rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rt.add_theme_font_override("normal_font", UI.font("bold"))
 		rt.add_theme_font_size_override("normal_font_size", 16)
-		var tag := "[color=#%s][HOST][/color]" % HOST_ORANGE.to_html(false) if who == host_name and host_name != "" else ""
+		var tag := "[color=#%s][HOST][/color]" % HOST_ORANGE.to_html(false) if host_id != "" and e.size() > 4 and String(e[4]) == host_id else ""
 		rt.text = "%s[color=#%s]%s:[/color] [color=#%s]%s[/color]" % [tag, UI.ACCENT.to_html(false), _bb(who), UI.TEXT.to_html(false), _bb(String(e[3]))]
 		lines.add_child(rt)
 	if msgs.is_empty():

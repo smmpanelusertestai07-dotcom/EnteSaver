@@ -1190,7 +1190,9 @@ listed here. If a part needs something new from the core, add it in its own file
   room's name (`RoomPage.title`), X RoomLeave (`RoomPage.ask_leave`: CLOSE THIS ROOM? / LEAVE THIS
   ROOM?); the INFO column RoomInfo (RoomId, RoomCopyId, RoomArena, RoomMode with the padlock,
   RoomClass, RoomRuleTable with RuleValue_<key>, RoomRulesMore unfolding RoomRulesAll); RoomChatBox
-  (RoomChat: TAP TO REPLY opens the ROOM chat, LobbyNet.open_group); RoomPlayers (RoomCount,
+  (RoomChat: its last lines, [HOST] before a line whose sender's id is the room's leader, never by
+  the name, which anyone may take: NetChat keeps [ts, mine, name, text, id]; TAP TO REPLY opens the
+  ROOM chat, LobbyNet.open_group); RoomPlayers (RoomCount,
   RoomStatus = `RoomPage.status(cloud).text`, the same answer that enables RoomStart; SlotPanel seats
   Slot_<team>_<i>, each taken one a PlayerBanner with HostTag for the host); the action row RoomVoice
   (RoomSpeaker, RoomMic), RoomInvite (`LobbyFriends.room_invite()`: RoomShare / RoomShareCopy,

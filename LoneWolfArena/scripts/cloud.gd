@@ -2662,7 +2662,7 @@ func send_group_chat(text: String) -> String:
 	_gchat_ms = now
 	var ts := int(Time.get_unix_time_from_system())
 	_group_send({"k": "gchat", "x": line, "ts": ts})
-	NetChat.group_add(String(_grp.gid), ts, true, String(Game.profile.name), line)
+	NetChat.group_add(String(_grp.gid), ts, true, String(Game.profile.name), line, my_id)
 	group_chat_changed.emit()
 	return ""
 
@@ -2678,7 +2678,7 @@ func _on_gchat(f: String, d: Dictionary) -> void:
 	for m: Dictionary in group.members:
 		if String(m.id) == f:
 			who = String(m.get("name", "PLAYER"))
-	NetChat.group_add(String(_grp.gid), int(Time.get_unix_time_from_system()), false, who, line)
+	NetChat.group_add(String(_grp.gid), int(Time.get_unix_time_from_system()), false, who, line, f)
 	group_chat_changed.emit()
 
 

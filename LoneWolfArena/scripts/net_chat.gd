@@ -268,15 +268,16 @@ static func forget(id: String) -> void:
 ## the group room's own end-to-end encryption (Cloud.send_group_chat, "gchat"), at most FRIEND_MAX
 ## characters, one message a second from a phone (the others drop faster ones: Cloud's group rate).
 ## Kept in memory only, for the group it was said in (a new group starts empty): [[ts, mine, name,
-## text], ...], the last HISTORY_MAX.
+## text, sender id], ...], the last HISTORY_MAX (the id: what a ROOM chat's [HOST] goes by, never the
+## name, which any player may take).
 static var _group := {"gid": "", "msgs": [], "unread": 0}
 
 
-static func group_add(gid: String, ts: int, mine: bool, who: String, text: String) -> void:
+static func group_add(gid: String, ts: int, mine: bool, who: String, text: String, from := "") -> void:
 	if String(_group.gid) != gid:
 		_group = {"gid": gid, "msgs": [], "unread": 0}
 	var msgs: Array = _group.msgs
-	msgs.append([ts, mine, who, text])
+	msgs.append([ts, mine, who, text, from])
 	while msgs.size() > HISTORY_MAX:
 		msgs.pop_front()
 	if not mine:
