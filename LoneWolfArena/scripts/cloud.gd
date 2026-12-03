@@ -6016,6 +6016,10 @@ const MK_MAX_W := 8              # wraps in one "mk" (a SQUAD match's other memb
 ## A "bye" under a member's id without its tag waits this long for the member's own "mk" (S-07):
 ## another member speaking in its name before its keys came is then shown up (_bye_unproven).
 const BYE_WAIT_MS := 3000
+## The same window for the rest of what a member says in another's name (S-07): its events and chat
+## lines, held from a member known to sign until its pair key for this phone came (_multi_hold).
+const HOLD_KINDS := ["ev", "chat", "tc", "qc", "tq", "stk", "tm"]
+const HOLD_MAX := 24             # packets held for one member at most (more are dropped)
 
 
 ## This match's pair keys: "pk" the members' proven keys, "kin" the keys of their tags to this
@@ -6125,6 +6129,8 @@ func _mk_on(d: Dictionary, f: String, n: int) -> void:
 		mk.dirty = true                  # (it gets this phone's key or pair key: new, or back with new ones)
 	_multi.seq[f] = n                    # (the true counter, whatever a made-up packet said before)
 	_multi.heard[f] = Time.get_ticks_msec()
+	if kin.has(f):
+		_multi_release(f)                # (what f said meanwhile: each one with f's tag counts)
 
 
 ## This phone's tags on a packet it sends in an all-human match (none while it gave no pair key).
@@ -6169,11 +6175,19 @@ func _on_multi(d: Dictionary) -> void:
 	var kin: Dictionary = _mk().kin
 	if kin.has(f) and not _mk_tag_ok(d, f, n, kin[f]):
 		return                       # not from f: another member of the match speaking in its name
+	if not kin.has(f) and _multi_hold(d, f, n):
+		return                       # (S-07: it waits for f's pair key, before the counter moves: _multi_release)
 	if n <= int((_multi.seq as Dictionary).get(f, -1)):
 		return                       # replayed
 	if not _bucket("m" + f, MULTI_RATE, MULTI_RATE):
 		return
 	_multi.seq[f] = n
+	_multi_take(d, f)
+
+
+## What an all-human match's packet says, once it passed the tests of _on_multi (or, held, those of
+## _multi_release).
+func _multi_take(d: Dictionary, f: String) -> void:
 	var now := Time.get_ticks_msec()
 	_multi.heard[f] = now
 	if is_host or f == session_host_id:
@@ -6314,6 +6328,59 @@ func _multi_member_left(f: String) -> void:
 		end_session("left")
 
 
+## S-07, a match's first second: a member's events and chat lines (HOLD_KINDS; "bye" waits its own
+## way, _bye_unproven) count unproven until its pair key for this phone came, so another member
+## could speak in its name meanwhile: the host's referee events, a line in anyone's name. From a
+## member known to sign (its signed "mk" came, or its signed lobby announce or group messages:
+## _member_key, the group leader's key) such a packet is held, at most HOLD_MAX per member, before
+## its counter moves, until that key comes (_multi_release: only those with the member's tag count)
+## or BYE_WAIT_MS passed since the first one (_check_members: then all count, as before). A member
+## not known to sign (a build up to 1.11.0) is heard at once, as before. True when held.
+func _multi_hold(d: Dictionary, f: String, n: int) -> bool:
+	var k := String(d.get("k", ""))
+	if not in_session or not k in HOLD_KINDS or (k == "ev" and String(d.get("e", "")) == "bye") \
+			or (_multi.get("hold_done", {}) as Dictionary).has(f):
+		return false
+	if not (_mk().pk as Dictionary).has(f) and _member_key(f) == "" \
+			and not (f == String(group.get("leader", "")) and String(_grp.get("lpk", "")) != ""):
+		return false
+	if not _multi.has("hold"):
+		_multi.hold = {}
+	var hold: Dictionary = _multi.hold
+	if not hold.has(f):
+		hold[f] = {"ms": Time.get_ticks_msec(), "p": []}
+	var held: Array = hold[f].p
+	for e: Array in held:
+		if int(e[1]) == n:
+			return true                  # (the same packet again)
+	if held.size() < HOLD_MAX:
+		held.append([d, n])
+	return true
+
+
+## What `f` said while held (_multi_hold), in its order: with f's pair key for this phone only what
+## carries f's tag, without one (it never came) all of it, as an unproven member's. f is not held again.
+func _multi_release(f: String) -> void:
+	var hold: Dictionary = _multi.get("hold", {})
+	if not _multi.has("hold_done"):
+		_multi.hold_done = {}
+	_multi.hold_done[f] = true
+	if not hold.has(f):
+		return
+	var held: Array = hold[f].p
+	hold.erase(f)
+	held.sort_custom(func(x: Array, y: Array) -> bool: return int(x[1]) < int(y[1]))
+	for e: Array in held:
+		if _multi.is_empty() or (_multi.left as Dictionary).has(f):
+			return
+		var kin: Dictionary = _mk().kin
+		var n := int(e[1])
+		if kin.has(f) and not _mk_tag_ok(e[0], f, n, kin[f]):
+			continue                     # not f's: another member spoke in its name
+		_multi.seq[f] = maxi(int((_multi.seq as Dictionary).get(f, -1)), n)
+		_multi_take(e[0], f)
+
+
 ## A "bye" under `f`'s id without f's tag (S-07): from a member of a build up to 1.11.0 (no "mk",
 ## no tags), or from another member speaking in f's name before f's "mk" reached this phone (the
 ## first second of a match: it could end the match for all in the host's name, or drop any
@@ -6343,6 +6410,12 @@ func _check_members(now: int) -> void:
 			_multi_member_left(id)
 			if not session_multi:
 				return                   # (the host's: the session is over)
+	var hold: Dictionary = _multi.get("hold", {})
+	for id: String in hold.keys():
+		if now - int(hold[id].ms) >= BYE_WAIT_MS:
+			_multi_release(id)           # (its key for this phone never came: it counts as before)
+			if not session_multi:
+				return
 	for id: String in (_multi.ids as Dictionary).keys():
 		if id == my_id or (_multi.left as Dictionary).has(id):
 			continue

@@ -13,7 +13,7 @@ extends RefCounted
 ## warning), floods (the answer this phone waits for, the table of budgets, the inbox's budgets per
 ## class and per friend) and a team match's
 ## senders (pair keys and tags: no member speaks in another's name, in the room or over a direct
-## pair, nor ends the match in another's name in its first second) and a challenge's keys
+## pair, nor ends the match or speaks in another's name in its first second) and a challenge's keys
 ## (opened only once its sender is proven, answered alike whether they open or not).
 
 var t: Node
@@ -70,6 +70,7 @@ static func run(runner: Node) -> void:
 	me._inbox_classes()
 	me._team_senders()
 	me._team_first_bye()
+	me._team_first_words()
 	me._team_direct()
 	me._blind_answers()
 	me._older_builds()
@@ -1153,6 +1154,69 @@ func _team_first_bye() -> void:
 	b._check_members(t0 + 3000 + 100)
 	_check(waited and (b._multi.left as Dictionary).has(old.my_id) and b.in_session,
 		"a member of an older build (no \"mk\") is still heard leaving, once the wait is over")
+	for p: RecordingCloud in [host, a, m, old, b]:
+		p.in_session = false
+		p.session_multi = false
+		p.free()
+
+
+## S-07, a team match's first second beyond "bye": a member's events and chat lines counted
+## unproven until its pair key for this phone came (its "mk" with a wrap for this phone), so another
+## member could speak in its name in that window (the host's referee events, a chat line). From a
+## member known to sign (its signed lobby announce, its signed group messages, its "mk"), such a
+## packet now waits for that key and counts only with its tag (Cloud._multi_hold); one not known
+## to sign (a build up to 1.11.0) is heard at once, as before, and nothing waits longer than
+## Cloud.BYE_WAIT_MS.
+func _team_first_words() -> void:
+	var c := Crypto.new()
+	var aes := c.generate_random_bytes(32)
+	var mac := c.generate_random_bytes(32)
+	var room := c.generate_random_bytes(16).hex_encode()
+	var ids := {}
+	for i in 4:
+		ids[_phone_id(i)] = i
+	var host_id := _phone_id(0)
+	var got := []
+	var host := _member(0, ids, host_id, room, aes, mac, [])
+	var a := _member(1, ids, host_id, room, aes, mac, got)
+	var m := _member(2, ids, host_id, room, aes, mac, [])      # (the one that cheats)
+	var old := _member(3, ids, host_id, room, aes, mac, [])    # (an older build: no "mk", never heard announce)
+	var all := [host, a, m]
+	for p: RecordingCloud in [host, a, m, old]:
+		p._resume_off = true
+	_hear(a, host.hello_msg())                # (the host's signed announce: a knows it signs)
+	var lines := []
+	a.chat_from.connect(func(line: String, f: String, _team: bool) -> void: lines.append([line, f]))
+	a._on_room(m._seal({"k": "ev", "e": "round", "d": [9, 0]}, host.my_id, 7, aes, mac))
+	a._on_room(m._seal({"k": "chat", "x": "I GIVE UP"}, host.my_id, 8, aes, mac))
+	_check(got.is_empty() and lines.is_empty(),
+		"a made-up event and chat line in the host's name, before its keys came, are not taken at once")
+	var now := Time.get_ticks_msec()
+	for i in 3:
+		_match_round(all, now + 600 * i)
+	a._check_members(now + 3600)
+	_check(got.is_empty() and lines.is_empty() and (a._mk().kin as Dictionary).has(host.my_id),
+		"once the host's key for this phone came, the made-up event and line count for nothing")
+	host.send_event("round", [1, 0])
+	_match_deliver(all)
+	_check(got.size() == 1 and got[0] == ["round", host.my_id], "the host's own event counts")
+	old._seq = 40
+	old.send_event("dn", [3])
+	for raw: PackedByteArray in old.take_raw(Cloud.ROOT + "/r/" + room):
+		a._on_room(raw)
+	_check(got.size() == 2 and got[1] == ["dn", old.my_id], "an older member's event (no \"mk\") is heard at once, as before")
+	# A member known to sign whose key for this phone never comes: what it said counts after the wait.
+	var b := _member(1, ids, host_id, room, aes, mac, [])
+	var got_b := []
+	b.event_from.connect(func(e: String, _d: Array, f: String) -> void: got_b.append([e, f]))
+	b._resume_off = true
+	_hear(b, host.hello_msg())
+	var t0 := Time.get_ticks_msec()
+	b._on_room(m._seal({"k": "ev", "e": "dn", "d": [2]}, host.my_id, 9, aes, mac))
+	b._check_members(t0 + 1000)
+	var held := got_b.is_empty()
+	b._check_members(t0 + 3000 + 100)
+	_check(held and got_b.size() == 1, "a held packet whose sender's key never comes counts once the wait is over (nothing hangs)")
 	for p: RecordingCloud in [host, a, m, old, b]:
 		p.in_session = false
 		p.session_multi = false

@@ -1437,7 +1437,8 @@ Group room (ROOT/g/<gid>): the leader signs every message ("sg"), members check 
   code answer gave them: design/GROUPS.txt section 2. Cloud.group_msg_text(gid, from, n, d),
   group_invite_text(from, to, sec, signs), group_invite_signs(d); _grp.sign (leader), _grp.lpk (member, "" = a
   leader that does not sign). Every member signs its own messages the same way ("sg", its own key); a receiver
-  checks them with Cloud._member_key(id) (its signed lobby announce in peers, or _grp.msk once one verified).
+  checks them with Cloud._member_key(id) (its signed lobby announce in peers, or _grp.msk once one verified;
+  a friend listed from an unsigned announce, _old_friend_hello, has "ts" 0 and names no key: it signs nothing).
   The group's voice topic carries tags of pair keys given in a signed "gvk" (Cloud._gvk_tick, _on_gvk, _gv_tag,
   _gv_tag_ok, gv_text): design/GROUPS.txt section 2.
 QUICK MATCH and the two-phone team search ("seek2", Cloud.SEEK_KIND, on ROOT/mm/seek, ROOT/mm/t<size>): {"t", "id", "pk", "saw":
@@ -1526,7 +1527,14 @@ Who sent it in an all-human DUO / SQUAD match (ROOT/r/<room>, scripts/cloud.gd "
   another member speaking in its name before the sender's "mk" came, e.g. the host's "bye" in the match's first
   second) waits BYE_WAIT_MS 3 s in _multi.bye_wait: it is dropped as soon as the sender shows that it signs (a
   valid "mk", with or without a wrap for this phone: such a member is heard leaving by its tag or its silence),
-  and counts (_multi_member_left) when the wait ends without one (Cloud._check_members). The direct UDP pairs (NetDirect, keys from the room's MAC key and the two ids, which every
+  and counts (_multi_member_left) when the wait ends without one (Cloud._check_members). The rest of what a member
+  says in that window (Cloud.HOLD_KINDS: its events, chat, quick chat, stickers, team markers) is held when the
+  sender is known to sign (its verified "mk", its signed announce or group messages: _member_key, the leader's
+  _grp.lpk) and this phone has no pair key of its yet (Cloud._multi_hold, _multi.hold, at most HOLD_MAX 24 a
+  member, before the counter moves): when that key comes (_mk_on) only the held packets with the sender's tag
+  count, in their order (_multi_release); when BYE_WAIT_MS passes first all of them count, as an unproven
+  member's (Cloud._check_members); either way that member is not held again. A member not known to sign (a build
+  up to 1.11.0) is heard at once, as before. The direct UDP pairs (NetDirect, keys from the room's MAC key and the two ids, which every
   member can make) carry the same proof: "pt" in the sealed JSON, 12 bytes (base64) of HMAC-SHA256 under the
   sender's pair key over NetDirect.pair_tag's text ("dp|" pair label, the sender's direction, the packet's number,
   the JSON without "pt" once parsed); Cloud._pair_tags gives each pair tag_out (kout) and tag_in (kin) every frame,
