@@ -20,6 +20,8 @@ extends Node
 ## - LONE WOLF x DUO searches real players only (Cloud's search: the search tab PLAYERS 1/4, no bots, no
 ##   match against bots ever); CANCEL stops it;
 ## - TRAINING GROUND x SQUAD loads scenes/team_arena.tscn with eight fighters' roster;
+## - the mode page's TRAINING button loads the target dummy at once; the lobby after it has the
+##   dummy off and the mode card as it was;
 ## - every touch target on the way is at least 56 px.
 ## Screenshots when run through tools/qa/capture.sh (script:res://tests/team_lobby_check.gd).
 ## Prints "TEAM LOBBY CHECK DONE bad=N".
@@ -54,7 +56,9 @@ func run(autotest: Node) -> int:
 	await _team_invite(lobby)
 	await _quick_clears(lobby)
 	await _team_search(lobby)
-	await _training_squad(lobby)
+	lobby = await _training_squad(lobby)
+	if lobby:
+		await _training_dummy(lobby)
 	Game.set_team_type("solo")
 	Game.mode = "training"
 	return _done("")
@@ -305,20 +309,48 @@ func _team_search(lobby: Lobby) -> void:
 		_fail("the search tab's X does not stop the search")
 
 
-## TRAINING GROUND x SQUAD loads the team arena on this phone.
-func _training_squad(lobby: Lobby) -> void:
+## TRAINING GROUND x SQUAD loads the team arena on this phone; gives the lobby that opens after it.
+func _training_squad(lobby: Lobby) -> Lobby:
 	await _pick(lobby, "training", "squad")
 	await _tap(lobby.start_btn)
 	if not await _until(func() -> bool: return get_tree().current_scene is TeamArena, 20.0):
 		_fail("TRAINING SQUAD did not load the team arena")
-		return
+		return null
 	var tm := Game.team_match
 	if String(get_tree().current_scene.scene_file_path) != "res://scenes/team_arena.tscn" or int(tm.get("size", 0)) != 4 \
 			or (tm.get("roster", []) as Array).size() != 8 or String(tm.get("mode_id", "")) != "training" or Game.online:
 		_fail("TRAINING SQUAD is not the 4 vs 4 team match on this phone (%s)" % str(tm.get("size")))
 	await at.wait(1.0)
+	var arena := get_tree().current_scene
 	Game.goto_lobby()
-	await _new_lobby(null)
+	return await _new_lobby(arena)
+
+
+## The mode page's TRAINING button: the target dummy at once (whatever the mode card holds: here
+## LONE WOLF DUO), the 1 vs 1 arena with practice on; back in the lobby the dummy is off again and
+## the mode card still shows LONE WOLF DUO (START never plays the dummy).
+func _training_dummy(lobby: Lobby) -> void:
+	await _pick(lobby, "lonewolf", "duo")
+	await _tap(lobby.mode_card)
+	await at.wait(0.5)
+	var popup := lobby.dialogs.modal
+	await _tap(popup.find_child("ModeWay_training", true, false) as Control if popup else null)
+	if not await _until(func() -> bool:
+			var sc := get_tree().current_scene
+			return sc != null and sc != lobby and not sc is Lobby and not sc is TeamArena and sc.get("practice") != null, 20.0):
+		_fail("TRAINING on the mode page did not load the arena")
+		return
+	var arena := get_tree().current_scene
+	await at.wait(1.0)
+	if not bool(arena.get("practice")) or Game.online or not Game.team_match.is_empty():
+		_fail("TRAINING's match is not the target dummy on this phone")
+	Game.goto_lobby()
+	var back := await _new_lobby(arena)
+	if back == null:
+		_fail("no lobby after TRAINING")
+		return
+	if Game.practice or Game.mode != "lonewolf" or Game.team_type() != "duo" or _text(back, "ModeName") != "LONE WOLF":
+		_fail("after TRAINING the lobby does not keep LONE WOLF DUO without the dummy (%s %s, practice %s)" % [Game.mode, Game.team_type(), str(Game.practice)])
 
 
 # ---------------------------------------------------------------- helpers
