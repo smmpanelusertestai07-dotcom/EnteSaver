@@ -492,7 +492,8 @@ static func ask_place(lf: LobbyFriends, t: int, i: int) -> void:
 
 
 ## Another player's place: their card (RoomPlayerCard): their banner, PROFILE, ADD FRIEND (or that
-## a request went), MUTE / UNMUTE and, for the host, KICK (asked first). Back: the room's page.
+## a request went: REQUEST SENT only once it did, TRY AGAIN when it could not go), MUTE / UNMUTE and,
+## for the host, KICK (asked first). Back: the room's page.
 static func card(lf: LobbyFriends, id: String) -> void:
 	var cloud := Game.cloud_service()
 	var m := {}
@@ -523,9 +524,11 @@ static func card(lf: LobbyFriends, id: String) -> void:
 		add.name = "CardAddFriend"
 		add.disabled = asked
 		add.pressed.connect(func() -> void:
-			lf.add_friend(id)
-			add.disabled = true
-			UI.set_caption(add, "REQUEST SENT"))
+			if not lf.add_friend(id, func() -> void: lf.open("room")):
+				return                   # (IS IT YOUR FRIEND? asked first: nothing went yet)
+			var sent := Game.cloud_service().friend_asked(id)
+			add.disabled = sent
+			UI.set_caption(add, "REQUEST SENT" if sent else "TRY AGAIN"))
 		row.add_child(add)
 	var mute := UI.button("UNMUTE" if NetVoice.is_muted(id) else "MUTE", 18, "dark", Vector2(140, UI.TOUCH_MIN))
 	mute.name = "CardMute"

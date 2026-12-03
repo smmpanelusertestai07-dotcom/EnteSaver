@@ -213,6 +213,10 @@ func _room_pages(at: Node, lobby: Lobby, cloud: Cloud) -> void:
 				and card.find_child("RoomAsk", true, false) != null and card.find_child("RoomPage", true, false) != null,
 				"a tap on another player's place opens their card over the room's page (PROFILE, MUTE, KICK for the host)")
 			await at.shot("room3_player_card")
+			var add_btn := card.find_child("CardAddFriend", true, false) as Button
+			await _tap(at, add_btn)
+			_check(add_btn != null and is_instance_valid(add_btn) and not add_btn.disabled and not Game.cloud_service().friend_asked(String(others[1])),
+				"ADD FRIEND that could not go (no relay here) does not say REQUEST SENT: it can be tapped again")
 			lobby.friends.open("room")
 			await at.wait(0.3)
 			NetVoice.set_muted(String(others[4]), false)
