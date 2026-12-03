@@ -291,7 +291,10 @@ func run(at: Node) -> int:
 		var standard := _find_text(sp, "DEFAULT")
 		if standard:
 			await _tap(standard)
-		_check(int(Game.settings.sens_general) == 100 and int(Game.settings.sens_sniper) == 71, "DEFAULT preset sets 100 / 71")
+		# (1.10.2 moved the defaults to the reference's 0-200 scale: the preset's own values, as HIGH's)
+		var dp: Dictionary = SettingsPanel.SENS_PRESETS.DEFAULT
+		_check(int(Game.settings.sens_general) == int(dp.sens_general) and int(Game.settings.sens_sniper) == int(dp.sens_sniper),
+			"DEFAULT preset sets its values (%d / %d)" % [int(dp.sens_general), int(dp.sens_sniper)])
 		# RESET asks first; CANCEL keeps everything.
 		await _tap(sp.find_child("Reset", true, false) as Control)
 		await _settle(0.4)
