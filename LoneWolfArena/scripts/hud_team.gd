@@ -288,7 +288,7 @@ func blocked_rects() -> Array[Rect2]:
 	var net := hud.get_node_or_null("HudNet") as HudNet
 	if net != null:
 		var ping := HudLayout.ping_box(hud.layout.settings, vs, hud.score_rect())
-		if not ping.is_empty():
+		if not ping.is_empty() and net.ping_shown():
 			out.append(ping.rect)          # the ping chip beside the gear (online)
 		var cs := net.button_centers()
 		for id: String in cs:

@@ -3957,8 +3957,8 @@ static func link_tag_for(up: int, live: int) -> String:
 	return "DIRECT" if up >= live else "DIRECT %d/%d" % [up, live]
 
 
-## The relay's round trip while this phone is connected to it, else -1 (the ping chip of a match
-## without the other phone: TRAINING GROUND).
+## The relay's round trip while this phone is connected to it, else -1. (An offline match shows
+## no ping: HudNet.ping_shown.)
 func relay_ping() -> int:
 	return relay_rtt if _connected else -1
 

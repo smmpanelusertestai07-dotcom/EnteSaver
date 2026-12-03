@@ -1,8 +1,8 @@
 class_name HudNet
 extends Control
 ## The match HUD's network layer (HUD.bind adds it to every match: HudNet.attach). Offline
-## (TRAINING GROUND, `net` false) it is only the ping chip: the relay's round trip while this
-## phone is connected to it (Cloud.relay_ping), else a grey "--", with no tag. Online (and LOCAL):
+## (TRAINING GROUND and every other match against bots, `net` false) it shows nothing: no ping (an
+## offline match has no round trip to show), no buttons. Online (and LOCAL):
 ##  - beside the gear (top left, right of the minimap's column, the reference's place; under the
 ##    weapon panel when the player moved the gear to the right): the round trip of the path to the other
 ##    phone (NetPing: Cloud.match_ping: the direct round trip while the direct path is up, else
@@ -62,7 +62,7 @@ var _tabs: Dictionary = {}       # "team" / "all" -> the panel's tab Button
 var bubble: PanelContainer
 const OLD_TEAM_NOTE := "TEAMMATE CANNOT READ TEAM LINES - USE ALL"     # (Cloud OLD TEAM: a 1.9.1 teammate)
 var bubble_tab := "quick"
-## An online (or LOCAL) match: chat, voice and the other phone's round trip; false: the ping only.
+## An online (or LOCAL) match: chat, voice and the other phone's round trip; false: nothing (no ping).
 var net := true
 ## The HUD editor's copy: every button drawn at its place (TALK with PUSH TO TALK on), nothing else.
 var preview := false
@@ -761,7 +761,7 @@ func _process(delta: float) -> void:
 
 func ping_ms() -> int:
 	if not net:
-		return Game.cloud.relay_ping() if Game.cloud != null else -1
+		return -1                        # (an offline match shows no ping: ping_shown)
 	var cloud := Game.session
 	if cloud == null:
 		return -1
@@ -775,10 +775,16 @@ func link_tag() -> String:
 	return cloud.link_tag() if cloud != null and net else ""
 
 
+## Whether the ping chip shows: in an online (or LOCAL) match only, never in a match against bots.
+func ping_shown() -> bool:
+	return net
+
+
 func _draw() -> void:
 	if hud == null or hud.layout.is_empty():
 		return
-	_draw_ping()
+	if ping_shown():
+		_draw_ping()
 	var c := button_centers()
 	for id: String in c:
 		_draw_button(id, c[id])

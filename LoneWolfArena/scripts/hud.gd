@@ -176,7 +176,7 @@ func bind(p: Player, a: Node) -> void:
 	player.damaged.connect(_on_damaged)
 	_hp_lag = player.hp
 	_hp_last = player.hp
-	# The ping chip in every match; chat and voice in an online one (scripts/hud_net.gd).
+	# The ping chip, chat and voice in an online (or LOCAL) match; nothing offline (scripts/hud_net.gd).
 	HudNet.attach(self, bool(a.get("online")))
 	# DUO / SQUAD: teammates, ally tags, knocked markers, REVIVE, spectating (scripts/hud_team.gd).
 	if HudTeam.wanted(a):

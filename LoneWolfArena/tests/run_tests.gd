@@ -680,6 +680,14 @@ func _test_hud_net_buttons() -> void:
 	hud.player = null
 	me.free()
 	hud.free()
+	# An offline match (TRAINING against a bot): the layer shows nothing, no ping chip either.
+	var off_hud := HUD.new()
+	add_child(off_hud)
+	off_hud.layout = HudLayout.resolve({})
+	var off := HudNet.attach(off_hud, false)
+	_check(not off.ping_shown() and off.ping_ms() == -1 and off.button_centers().is_empty() and off.link_tag() == "",
+		"an offline match shows no ping and no network buttons")
+	off_hud.free()
 
 
 ## The reference's close-up notes (round 10): a layout saved by 1.10.x or by 1.11.0 loads with every

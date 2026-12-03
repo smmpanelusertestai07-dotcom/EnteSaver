@@ -208,8 +208,8 @@ listed here. If a part needs something new from the core, add it in its own file
   fades the four `HudLayout.NET` widgets, TALK / CHAT / MUTE follow SPEAKER / MIC (the editor's own
   panel lies over QUICK CHAT's and MARKER's default places: its HIDE folds it to its two top rows,
   `_panel.reset_size()`, and they can be picked up). Every other match
-  (TRAINING GROUND) gets it too with `net` false (`HudNet.attach(hud, false)`): only the ping chip,
-  the relay's round trip while connected (`Cloud.relay_ping()`), else a grey "--", no tag.
+  (TRAINING GROUND, any match against bots) gets it too with `net` false (`HudNet.attach(hud,
+  false)`): it shows nothing, no ping chip either (`HudNet.ping_shown()` false, `ping_ms()` -1).
 
 ## HUD layout (scripts/hud_layout.gd, version 5)
 - A movable widget is a Dictionary {x, y, s, o, a}: `x` centre in widths of the 20:9 reference
