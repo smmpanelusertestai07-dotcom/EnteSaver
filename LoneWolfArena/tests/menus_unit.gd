@@ -44,6 +44,24 @@ class SpyCloud extends Cloud:
 		pass
 
 
+## A Cloud whose START sends nothing: SOLO's 1 vs 1 goes when a player joined, DUO / SQUAD's launch
+## is only counted (RoomPage.status against Cloud.room_start).
+class StartSpy extends Cloud:
+	var launched := 0
+
+	func start_room_match() -> bool:
+		return not room_guest.is_empty()
+
+	func _group_launch(_size: int) -> void:
+		launched += 1
+
+	func _publish_json(_topic: String, _d: Dictionary) -> void:
+		pass
+
+	func _send_packet(_p: PackedByteArray) -> void:
+		pass
+
+
 static func run(runner: Node) -> void:
 	var me := new()
 	me.t = runner
@@ -55,6 +73,7 @@ static func run(runner: Node) -> void:
 	me._room_again()
 	me._room_held()
 	me._room_looks()
+	me._room_page()
 	me._room_draft()
 	me._room_tap_host()
 
@@ -812,6 +831,87 @@ func _room_looks() -> void:
 		"a roster without looks (an older host's), or with a look not the game's own: the seat shows the defaults, the room works as before")
 	for c: Cloud in [host, guest]:
 		c.free()
+
+
+## The room's page: its one status line and START come from one rule (RoomPage.status), and that
+## rule agrees with what Cloud.room_start does, for every roster (SOLO, DUO, SQUAD; any split of the
+## places; host or player; the SOLO player joined or not; online or not; a match already starting).
+## The rule table shows in yellow exactly the values off CLASSIC.
+func _room_page() -> void:
+	var c := StartSpy.new()
+	c.my_id = "a1".repeat(16)
+	var others := ["b2", "c3", "d4", "e5", "f6", "a7", "b8", "c9"].map(func(h: String) -> String: return h.repeat(16))
+	var wrong := []
+	var tried := 0
+	var texts := {}
+	for size: int in [1, 2, 4]:
+		var places := NetGroup.places(size, true)
+		var per := NetGroup.per_team(size)
+		for a in range(places + 1):
+			for b in range(places + 1):
+				for hosting: bool in [true, false]:
+					if a + b < (1 if hosting else 2):
+						continue
+					for guest: bool in [true, false]:
+						for online: bool in [true, false]:
+							for busy: bool in [false, true]:
+								# the members: a on side 0, b on side 1; this phone first (the host's seat when hosting)
+								var ids: Array = [c.my_id] + others
+								var members := []
+								for k in range(a + b):
+									var side := 0 if k < a else 1
+									var i := k if k < a else k - a
+									members.append({"id": ids[k], "name": "P%d" % k, "bundle": "default", "team": side, "slot": side * per + i})
+								var leader := c.my_id if hosting else String(members[1].id if members.size() > 1 else others[0])
+								c._grp = {"gid": "ab".repeat(16)}
+								c.group = {"gid": "ab".repeat(16), "room": "135791", "size": size, "leader": leader, "members": members, "status": "idle"}
+								c.room_code = "135791" if hosting else ""
+								c.room_guest = {"id": others[0], "name": "P1"} if guest and hosting else {}
+								c._connected = online
+								c.status = "online" if online else "offline"
+								c._outgoing = {"id": others[0]} if busy else {}
+								var st := RoomPage.status(c)
+								var went := c.room_start() == ""
+								tried += 1
+								texts[String(st.text).get_slice(" (", 0)] = true
+								if bool(st.ok) != went:
+									wrong.append("%s %dv%d host=%s guest=%s online=%s busy=%s: \"%s\" but START %s" % [
+										RoomList.SIZE_WORD.get(size, "?"), a, b, hosting, guest, online, busy, st.text, "goes" if went else "is refused"])
+	c._outgoing = {}
+	_check(wrong.is_empty() and tried > 200, "the room's status line and START agree for every roster (%d tried)%s" % [
+		tried, "" if wrong.is_empty() else ": " + str(wrong.slice(0, 3))])
+	_check(texts.has("NOT ENOUGH PLAYERS") and texts.has("A PLAYER IS JOINING...") and texts.has("EACH SIDE NEEDS A PLAYER")
+		and texts.has("WAITING FOR THE HOST TO START") and texts.has("THE SIDES ARE UNEVEN") and texts.has("READY: TAP START")
+		and texts.has("STARTING...") and texts.has("OFFLINE: RECONNECTING..."), "... and it says every one of its lines somewhere (%s)" % str(texts.keys()))
+	c.group = {}
+	c._grp = {}
+	c.room_code = ""
+	c.free()
+	# the rule table: yellow is off CLASSIC (a team room's CLASSIC is first to 4)
+	var yellow := func(g: GridContainer) -> Array:
+		var out := []
+		for n: Node in g.get_children():
+			if n.name.begins_with("RuleValue_") and (n as Label).get_theme_color("font_color") == UI.ACCENT:
+				out.append(n.name.trim_prefix("RuleValue_"))
+		return out
+	var solo := RoomPage.rule_grid(RoomRules.classic(1), false)
+	var duo := RoomPage.rule_grid(RoomRules.classic(2), true)
+	var odd_rules := RoomRules.classic(1)
+	odd_rules.hp = 150
+	odd_rules.zone = false
+	odd_rules.rounds = 4
+	var odd := RoomPage.rule_grid(odd_rules, false)
+	var four := RoomPage.rule_grid(odd_rules, false, 4)
+	var rest := RoomPage.rule_grid(odd_rules, false, -1, 4)
+	_check(yellow.call(solo).is_empty() and yellow.call(duo).is_empty(), "a CLASSIC room's rule table has no yellow value (SOLO and DUO)")
+	_check(yellow.call(odd) == ["rounds", "hp", "zone"] and (odd.find_child("RuleValue_hp", false, false) as Label).text == "150"
+		and (odd.find_child("RuleValue_jump", false, false) as Label).get_theme_color("font_color") == UI.TEXT,
+		"... a CUSTOM room's values off CLASSIC are yellow, the rest white (%s)" % str(yellow.call(odd)))
+	_check(four.get_child_count() == 4 * 2 and rest.get_child_count() == (RoomRules.table(odd_rules).size() - 4) * 2
+		and four.find_child("RuleValue_jump", false, false) != null and rest.find_child("RuleValue_jump", false, false) == null,
+		"... folded it shows its first four rows, unfolded the rest under them")
+	for g: Node in [solo, duo, odd, four, rest]:
+		g.free()
 
 
 func _room_draft() -> void:

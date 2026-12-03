@@ -243,13 +243,25 @@ func open(kind := "online", back := false) -> void:
 		_dir_on = true
 	var own := OWN_PAGES.has(kind)
 	var create_form := kind == "room" and cloud.room_code == "" and cloud.join_state == ""
+	var inside := kind == "room" and room_inside(cloud)
 	var page := lobby.dialogs.open_page("CREATE ROOM" if create_form else String(OWN_PAGES.get(kind, "FRIENDS")),
-		not own or kind == "rooms" or create_form)
+		(not own or kind == "rooms" or create_form) and not inside)
 	if rooms_page:
 		lobby.dialogs.modal.set_meta("rooms_live", true)     # the live room list while this page is open (_follow_rooms)
 		_follow_rooms()
 	if create_form:
 		lobby.dialogs.modal.set_meta("on_back", open.bind("rooms"))     # the create form's X: back to the list
+	if inside:
+		# the room's own page (RoomPage): its X asks first; the page keeps its note, chat lines and scroll here
+		lobby.dialogs.modal.set_meta("on_back", RoomPage.ask_leave.bind(self))
+		var built := RoomPage.build(self, page, cloud)
+		_net_status = built.note
+		_net_list = built.lines
+		_net_scroll = built.scroll
+		_net_sig = "-"
+		_net_note = ""
+		_refresh_friends()
+		return
 	var tabs: VBoxContainer = page.tabs
 	if kind == "rooms":
 		RoomList.build_tabs(self, tabs)  # ALL TEAM SIZES / SOLO / DUO / SQUAD
@@ -309,8 +321,6 @@ func open(kind := "online", back := false) -> void:
 		UI.drag_scroll(_net_scroll, _net_list)
 		if create_form:
 			RoomCreate.build_foot(self, v)   # (CREATE ROOM under them)
-		elif room_inside(cloud):
-			_build_room_bar(v, cloud, cloud.room_code != "")     # (LEAVE, INVITE, ROOM CHAT, the voice pill, START)
 	elif kind == "rooms":
 		RoomList.build_bar(self, v)      # (REFRESH, the ID field, QUICK JOIN, CREATE under the list)
 	_net_sig = "-"
@@ -365,19 +375,14 @@ func _build_friends_tab(v: VBoxContainer) -> void:
 
 
 ## The "room" page: the create form (RoomCreate: ROOM TYPE, name, password, the mode: SOLO 1 VS 1
-## with its rules, DUO 2 VS 2, SQUAD 4 VS 4), the way into a room (JoinState: JOINING, WRONG
-## PASSWORD with TRY ANOTHER PASSWORD, FULL, NOT FOUND, each with the way back to the list), or the
-## room itself (_build_room_inside: Cloud.in_room, the room is a group whose players joined by its
-## ID): the BLUE / ORANGE places (SlotPanel, host_word HOST: a tap on an empty place moves this
-## player there, Cloud.room_take; the host's KICK on every other player, Cloud.kick_from_group) and
-## the bottom bar with the host's START (Cloud.room_start, only the host's works: uneven teams are
-## fine, empty places stay empty, never a bot). A player out of the room (KICK, the room closed, its
-## host gone) gets a notice (Cloud.room_notice) and is back on the list of rooms.
+## with its rules, DUO 2 VS 2, SQUAD 4 VS 4) or the way into a room (JoinState: JOINING, WRONG
+## PASSWORD with TRY ANOTHER PASSWORD, FULL, NOT FOUND, each with the way back to the list). The
+## room itself (room_inside: hosting it, or in its group) is RoomPage's page (open builds it): the
+## BLUE / ORANGE places, the host's START (Cloud.room_start, only the host's works: uneven teams
+## are fine, empty places stay empty, never a bot). A player out of the room (KICK, the room
+## closed, its host gone) gets a notice (Cloud.room_notice) and is back on the list of rooms.
 func _build_room_tab(v: VBoxContainer) -> void:
 	var cloud := Game.cloud_service()
-	if room_inside(cloud):
-		_build_room_inside(v, cloud, cloud.room_code != "")
-		return
 	if cloud.join_state != "":
 		var msg := {"asking": "JOINING ROOM %s...", "in": "JOINING ROOM %s...",
 			"wrong": "WRONG PASSWORD FOR ROOM %s", "full": "ROOM %s IS FULL", "none": "NO ROOM %s FOUND (OR ITS HOST LEFT)",
@@ -424,48 +429,6 @@ static func room_inside(cloud: Cloud) -> bool:
 	return cloud.room_code != "" or (cloud.join_state == "in" and cloud.in_room())
 
 
-## Inside a room, the host's view and a player's alike: the head (RoomHead: the room's name, its ID
-## with COPY, the host's password and whether the room is listed), what it plays, its rules strip
-## and the places (SlotPanel). The buttons are the page's bottom bar (_build_room_bar).
-func _build_room_inside(v: VBoxContainer, cloud: Cloud, host: bool) -> void:
-	var size := int(cloud.group.get("size", 1)) if cloud.in_room() else 1
-	var rules: Dictionary = cloud.room_rules if host else cloud.joined_rules
-	var code := cloud.room_code if host else String(cloud.group.get("room", _room_join_code))
-	var head := HBoxContainer.new()
-	head.name = "RoomHead"
-	head.add_theme_constant_override("separation", 14)
-	var nm := UI.label(String(rules.get("name", "")) if String(rules.get("name", "")) != "" else "CUSTOM ROOM", 26, UI.TEXT, "heavy")
-	nm.name = "RoomTitle"
-	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UI.ellipsis(nm)
-	head.add_child(nm)
-	var id := UI.label("ID  %s" % code, 26, UI.ACCENT, "heavy")
-	id.name = "RoomId"
-	head.add_child(id)
-	var copy := UI.button("COPY", 16, "light", Vector2(96, UI.TOUCH_MIN))   # (a full touch target)
-	copy.name = "RoomCopyId"
-	copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	copy.pressed.connect(func() -> void:
-		DisplayServer.clipboard_set(room_share_text(Game.cloud_service()))
-		note("COPIED: SEND IT TO YOUR FRIENDS"))
-	head.add_child(copy)
-	if host:
-		var pw := UI.label("PASSWORD  %s" % cloud.room_pin if cloud.room_pin != "" else "NO PASSWORD", 18, UI.TEXT if cloud.room_pin != "" else UI.TEXT_DIM, "bold")
-		pw.name = "RoomPassword"
-		head.add_child(pw)
-		var kind := UI.label("PUBLIC" if cloud.room_public else "PRIVATE", 14, UI.INK if cloud.room_public else UI.TEXT, "heavy")
-		kind.name = "RoomTypeTag"
-		kind.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		kind.add_theme_stylebox_override("normal", UI.chamfer(UI.ACCENT if cloud.room_public else Color(1, 1, 1, 0.14), 6, 0, Color.TRANSPARENT, 8.0))
-		head.add_child(kind)
-	v.add_child(head)
-	v.add_child(UI.label(_room_mode_text(size), 18, UI.TEXT_DIM, "semi"))
-	if host or not rules.is_empty():         # (an older host sends none: its rules come with START)
-		v.add_child(SlotPanel.rules_strip(rules, size > 1))
-	if cloud.in_room():
-		_room_slots(v, cloud, host)
-
-
 ## What COPY and INVITE give of the room: its ID, and the host's password when it has one.
 static func room_share_text(cloud: Cloud) -> String:
 	var code := cloud.room_code if cloud.room_code != "" else String(cloud.group.get("room", ""))
@@ -473,98 +436,6 @@ static func room_share_text(cloud: Cloud) -> String:
 	if cloud.room_code != "" and cloud.room_pin != "":
 		t += " PASSWORD: %s" % cloud.room_pin
 	return t
-
-
-## The bottom bar inside a room (RoomBar): CLOSE ROOM (the host's) or LEAVE, INVITE (friends
-## online get the room's ID as a chat message), ROOM CHAT, the voice pill (mic | speaker), and at
-## the right the host's START (yellow; greyed until a match can start) or, for a player, the line
-## that the host starts.
-func _build_room_bar(v: VBoxContainer, cloud: Cloud, host: bool) -> void:
-	var bar := HBoxContainer.new()
-	bar.name = "RoomBar"
-	bar.add_theme_constant_override("separation", 10)
-	var out := UI.button("CLOSE ROOM" if host else "LEAVE", 18, "light", Vector2(170, 56))
-	out.name = "RoomLeave"
-	out.pressed.connect(func() -> void:
-		if host:
-			Game.cloud_service().close_room()
-		else:
-			Game.cloud_service().leave_join()
-		open("rooms"))
-	bar.add_child(out)
-	var inv := UI.button("INVITE", 18, "dark", Vector2(150, 56))
-	inv.name = "RoomInvite"
-	inv.icon = UI.icon_texture("v_friends")
-	inv.add_theme_constant_override("icon_max_width", 24)
-	inv.pressed.connect(room_invite)
-	bar.add_child(inv)
-	var chat := UI.button("ROOM CHAT", 18, "dark", Vector2(170, 56))
-	chat.name = "RoomChat"
-	chat.disabled = not cloud.in_room()
-	chat.pressed.connect(func() -> void:
-		LobbyNet.open_group(lobby)
-		if lobby.dialogs.modal and is_instance_valid(lobby.dialogs.modal):
-			lobby.dialogs.modal.set_meta("on_back", open.bind("room")))
-	bar.add_child(chat)
-	bar.add_child(_room_voice())
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(gap)
-	if host:
-		var start := UI.button("START", 24, "primary", Vector2(240, 60))
-		start.name = "RoomStart"
-		start.disabled = not room_ready(cloud)
-		start.pressed.connect(func() -> void:
-			start.disabled = true
-			UI.set_caption(start, "STARTING")
-			var why := Game.cloud_service().room_start()
-			if why != "":
-				_net_note = why
-				_net_sig = "-"
-				UI.set_caption(start, "START")
-				start.disabled = false)
-		bar.add_child(start)
-	else:
-		var wait := UI.label("THE HOST STARTS THE MATCH", 18, UI.ACCENT, "bold")
-		wait.name = "RoomWait"
-		bar.add_child(wait)
-	v.add_child(bar)
-
-
-## The room's voice pill (RoomVoice): mic | speaker as the lobby's pill under the character (which
-## the page covers); a tap on a half opens its popup (VoiceButtons.open_popup: OFF / ALL / GROUP).
-func _room_voice() -> Control:
-	var pill := Control.new()
-	pill.name = "RoomVoice"
-	pill.custom_minimum_size = VoiceButtons.PILL
-	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pill.mouse_filter = Control.MOUSE_FILTER_STOP
-	pill.draw.connect(func() -> void:
-		var s := pill.size
-		pill.draw_style_box(UI.box(Color(0.02, 0.02, 0.025, 0.66), 22, 1, Color(1, 1, 1, 0.16), 0.0), Rect2(Vector2.ZERO, s))
-		pill.draw_line(Vector2(s.x * 0.5, 9.0), Vector2(s.x * 0.5, s.y - 9.0), Color(1, 1, 1, 0.22), 1.5)
-		var mic := NetVoice.mic_mode()
-		var spk := NetVoice.speaker_mode()
-		VoiceButtons.draw_mic(pill, Vector2(s.x * 0.25, s.y * 0.5), 20.0, UI.ACCENT if NetVoice.speaking(NetVoice.ME) else UI.TEXT,
-			mic == NetVoice.OFF, mic == NetVoice.GROUP)
-		VoiceButtons.draw_speaker(pill, Vector2(s.x * 0.75, s.y * 0.5), 20.0, UI.TEXT, spk == NetVoice.OFF, spk == NetVoice.GROUP))
-	pill.gui_input.connect(func(ev: InputEvent) -> void:
-		var mb := ev as InputEventMouseButton
-		if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT or pill.has_meta("popup"):
-			return
-		pill.accept_event()
-		Audio.play("ui_click", -6.0)
-		var host := lobby.dialogs.modal as Control
-		if host == null:
-			return
-		var pop := VoiceButtons.open_popup(host, "mic" if mb.position.x < pill.size.x * 0.5 else "speaker",
-			pill.global_position + Vector2(pill.size.x * 0.5, -10.0), false)
-		pill.set_meta("popup", true)
-		pop.tree_exited.connect(func() -> void:
-			if is_instance_valid(pill):
-				pill.remove_meta("popup")))
-	NetVoice.hub().changed.connect(pill.queue_redraw)
-	return pill
 
 
 ## INVITE inside a room: the friends online now, each with INVITE (RoomInvite_<code>): the room's
@@ -803,23 +674,6 @@ func room_help(title: String, text: String) -> void:
 	_refresh_friends()
 
 
-## The room's places (SlotPanel): its players by name in BLUE / ORANGE; a tap on an empty place
-## moves this player there; the host also has KICK on every other player.
-func _room_slots(v: VBoxContainer, cloud: Cloud, host: bool) -> void:
-	var size := int(cloud.group.get("size", 1))
-	var panel := SlotPanel.new()
-	panel.take_empty = true
-	panel.kick = host
-	panel.host_word = "HOST"
-	panel.slot_tapped.connect(func(t: int, i: int) -> void:
-		if not Game.cloud_service().room_take(t, i):
-			_net_note = "THAT PLACE IS TAKEN"
-			_net_sig = "-")
-	panel.kick_tapped.connect(func(id: String) -> void: Game.cloud_service().kick_from_group(id))
-	v.add_child(panel)
-	panel.show_slots(NetGroup.places(size, true), room_entries(cloud.group_members(), size))
-
-
 ## The room's players as SlotPanel entries: each in their team's place (Cloud's slot is the roster
 ## slot, team * per_team + place), the host tagged.
 static func room_entries(list: Array, size: int) -> Array:
@@ -828,24 +682,15 @@ static func room_entries(list: Array, size: int) -> Array:
 	for m: Dictionary in list:
 		var t := clampi(int(m.get("team", 0)), 0, 1)
 		out.append({"id": String(m.get("id", "")), "name": String(m.get("name", "PLAYER")), "team": t,
-			"slot": int(m.get("slot", 0)) - t * base, "host": bool(m.get("leader", false)), "me": bool(m.get("me", false))})
+			"slot": int(m.get("slot", 0)) - t * base, "host": bool(m.get("leader", false)), "me": bool(m.get("me", false)),
+			"lk": m.get("lk", [])})
 	return out
 
 
 ## Whether the host's START can go: SOLO once the other player is in, DUO / SQUAD once both teams
-## have a player (uneven is fine).
+## have a player (uneven is fine). RoomPage.status decides it, with the line the room's page says.
 static func room_ready(cloud: Cloud) -> bool:
-	if not cloud.in_room() or int(cloud.group.get("size", 1)) == 1:
-		return not cloud.room_guest.is_empty()
-	return NetGroup.plan(cloud.group.members, int(cloud.group.size)) == "match"
-
-
-## What the room plays: SOLO 1 VS 1, DUO / SQUAD between the players in the places (its rules
-## under it: SlotPanel.rules_strip).
-func _room_mode_text(size: int) -> String:
-	if size == 1:
-		return "SOLO  ·  1 VS 1"
-	return "%s  ·  %d VS %d  ·  REAL PLAYERS, EMPTY PLACES STAY EMPTY" % ["DUO" if size == 2 else "SQUAD", size, size]
+	return bool(RoomPage.status(cloud).ok)
 
 
 ## A text box in the lobby's style; digits_only keeps only 0-9 and opens the number keyboard.
@@ -1001,11 +846,11 @@ func _refresh_friends() -> void:
 		_net_status.text = ""
 	elif _net_kind == "room":
 		_net_status.text = ""
-		if cloud.room_code != "" and not room_ready(cloud):
+		if cloud.room_code != "" and not room_ready(cloud) and not room_inside(cloud):
 			_net_status.text = "LISTED IN CUSTOM ROOM: WAITING FOR PLAYERS" if cloud.room_public else "PRIVATE ROOM: SEND ITS ID AND PASSWORD TO YOUR FRIENDS"
-			if cloud.room_public and NetRooms.hub().skew != 0:
-				# (the other rooms' cards say this phone's clock is off: its own card then falls out of their lists)
-				_net_status.text = "THIS PHONE'S DATE AND TIME LOOK WRONG: OTHER PLAYERS MAY NOT SEE THIS ROOM. SET THEM TO AUTOMATIC"
+		if cloud.room_code != "" and cloud.room_public and NetRooms.hub().skew != 0:
+			# (the other rooms' cards say this phone's clock is off: its own card then falls out of their lists)
+			_net_status.text = "THIS PHONE'S DATE AND TIME LOOK WRONG: OTHER PLAYERS MAY NOT SEE THIS ROOM. SET THEM TO AUTOMATIC"
 	elif _net_kind == "rooms":
 		_net_status.text = ""
 	elif listed.is_empty():

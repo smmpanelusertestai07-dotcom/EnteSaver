@@ -329,10 +329,13 @@ func run(at: Node) -> int:
 	await at.wait(0.6)
 	var rstart := lobby.dialogs.modal.find_child("RoomStart", true, false) as Control
 	var rhead := lobby.dialogs.modal.find_child("RoomHead", true, false) as Control
+	var rplayers := lobby.dialogs.modal.find_child("RoomPlayers", true, false) as Control
 	var vs_r := lobby.get_viewport().get_visible_rect().size
-	_check(rstart != null and rhead != null and rstart.get_global_rect().end.y <= vs_r.y and rhead.global_position.y >= 60.0
-		and rstart.get_global_rect().end.x <= vs_r.x, "a running room's places and START fit the page (START ends at %.0f of %.0f)" % [
-		rstart.get_global_rect().end.y if rstart else -1.0, vs_r.y])
+	# (changed on purpose: the room's page as the reference's, RoomHead is its top bar, the places
+	# in the PLAYERS panel under it)
+	_check(rstart != null and rhead != null and rplayers != null and rstart.get_global_rect().end.y <= vs_r.y
+		and rplayers.global_position.y >= rhead.get_global_rect().end.y and rstart.get_global_rect().end.x <= vs_r.x,
+		"a running room's places and START fit the page (START ends at %.0f of %.0f)" % [rstart.get_global_rect().end.y if rstart else -1.0, vs_r.y])
 	await at.shot("l06b_room_running")
 	lobby._refresh_hero_plate()
 	var room_plate := lobby.find_child("HeroPlate", true, false) as LobbyPlate

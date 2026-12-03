@@ -254,6 +254,9 @@ func _room_cloud() -> void:
 	_check(int(host.group_members()[1].team) == 0 and int(host.group_members()[1].slot) == 1, "\"gslot\" moves a player to an empty place")
 	_check(host.room_start() != "" and not LobbyFriends.room_ready(host), "one team empty: START waits")
 	host._on_gslot(guest.my_id, {"t": 1, "s": 3})
+	# (changed on purpose: START also waits for the relay, RoomPage.status; this host has none)
+	_check(not LobbyFriends.room_ready(host) and String(RoomPage.status(host).text).begins_with("OFFLINE"), "offline: START waits, and says so")
+	host.status = "online"
 	_check(LobbyFriends.room_ready(host), "a player on each team: START can go (1 VS 1 in DUO's places)")
 	host.kick_from_group(guest.my_id)
 	host._on_room_ask(ask)

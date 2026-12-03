@@ -641,22 +641,45 @@ func _room(lobby: Lobby) -> void:
 	popup = lobby.dialogs.modal
 	panel = popup.find_child("SlotPanel", true, false) if popup else null
 	var start := popup.find_child("RoomStart", true, false) as Button if popup else null
-	var kick := panel.find_child("SlotKick_2", true, false) as Button if panel else null
-	if panel == null or kick == null or start == null or start.disabled or _find_label(panel.find_child("Slot_1_0", true, false), "ZORA") == null:
-		_fail("a DUO room does not show ZORA on ORANGE with KICK and START")
+	# (changed on purpose, the room's page as the reference's: KICK is on the other player's card, a
+	# tap on an empty place asks CHANGE PLACE? first; START also waits for the relay, as the page's
+	# status line says (RoomPage.status), so this phone with no relay is offline and START dimmed)
+	if start == null or not start.disabled or not _text(popup, "RoomStatus").begins_with("OFFLINE"):
+		_fail("offline, the room's START should be dimmed and its line say OFFLINE (%s)" % _text(popup, "RoomStatus"))
+	var status_was := cloud.status
+	if cloud._ws != null:                # (as if the relay were there: the roster is what is checked here;
+		cloud._ws.close()                # no relay attempts meanwhile, they would say "connecting" again)
+		cloud._ws = null
+	cloud._retry_t = 1.0e9
+	cloud.status = "online"
+	lobby.friends.open("room")
+	await at.wait(0.4)
+	popup = lobby.dialogs.modal
+	panel = popup.find_child("SlotPanel", true, false) if popup else null
+	start = popup.find_child("RoomStart", true, false) as Button if popup else null
+	if panel == null or start == null or start.disabled or _find_label(panel.find_child("Slot_1_0", true, false), "ZORA") == null:
+		_fail("a DUO room does not show ZORA on ORANGE with START")
 		return
 	_touch_ok(popup)
 	await at.shot("g08_room_duo")
 	await _tap(panel.find_child("Slot_0_1", true, false) as Control)
 	await at.wait(0.4)
+	await _tap(lobby.dialogs.modal.find_child("ConfirmOk", true, false) as Control if lobby.dialogs.modal else null)
+	await at.wait(0.4)
 	if int(cloud.group_members()[0].slot) != 1:
-		_fail("a tap on an empty place does not move the host there (%s)" % str(cloud.group_members()[0]))
+		_fail("a tap on an empty place (CHANGE PLACE? CONFIRM) does not move the host there (%s)" % str(cloud.group_members()[0]))
 	panel = lobby.dialogs.modal.find_child("SlotPanel", true, false) if lobby.dialogs.modal else null
-	await _tap(panel.find_child("SlotKick_2", true, false) as Control if panel else null)
+	await _tap(panel.find_child("Slot_1_0", true, false) as Control if panel else null)
+	await at.wait(0.4)
+	await _tap(lobby.dialogs.modal.find_child("CardKick", true, false) as Control if lobby.dialogs.modal else null)
+	await at.wait(0.3)
+	await _tap(lobby.dialogs.modal.find_child("ConfirmOk", true, false) as Control if lobby.dialogs.modal else null)
 	await at.wait(0.4)
 	start = lobby.dialogs.modal.find_child("RoomStart", true, false) as Button if lobby.dialogs.modal else null
 	if cloud.group_members().size() != 1 or start == null or not start.disabled:
 		_fail("KICK does not remove the player (or START does not wait again)")
+	cloud.status = status_was
+	cloud._retry_t = 0.5
 	cloud.close_room()
 	# A player in someone's room, KICKed: back in the lobby with a notice.
 	var key := Crypto.new().generate_random_bytes(32)

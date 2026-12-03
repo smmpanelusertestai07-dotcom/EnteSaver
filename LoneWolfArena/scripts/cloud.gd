@@ -203,6 +203,7 @@ var _left_room := {}           # the room this phone was just put out of: {"j": 
 var room_rules := {}
 var _gchat_ms := 0             # when this phone last sent a TEAM / ROOM chat line
 var joined_rules := {}         # the rules of the room this phone joined (its host's roster: RoomRules.text)
+var joined_public := -1        # whether the room this phone joined is listed (its host's roster "pb": 1 / 0; -1 unknown)
 var room_guest := {}           # {"id", "name"}: who joined it with the right password
 var join_state := ""           # custom room this phone joins: "", "asking", "in", "wrong", "full", "none"
 var room_notice := ""          # why this phone is out of the room it joined (KICK, closed, host gone): the lobby says it once
@@ -2643,7 +2644,8 @@ func room_keep() -> void:
 		j = _left_room.j                 # (the host's "room closed" came after the room's START, before this phone's match start)
 		ok = bool(_left_room.ok)
 	if ok and not j.is_empty():
-		room_again = {"host": false, "code": String(j.code), "key": j.key, "hid": String(j.get("host", "")), "pk": String(j.get("pk", ""))}
+		room_again = {"host": false, "code": String(j.code), "key": j.key, "hid": String(j.get("host", "")), "pk": String(j.get("pk", "")),
+			"pw": bool(j.get("pw", false))}
 
 
 ## Back in the lobby after a room's match (room_keep): the host opens the same room again (same ID,
@@ -2659,12 +2661,23 @@ func room_resume() -> bool:
 		_open_room(String(r.pin), r.rules, String(r.code), int(r.size), bool(r.public))
 		_room_kicked = (r.get("kicked", {}) as Dictionary).duplicate()     # (KICKed before the match: still not let in)
 		return true
-	_join = {"code": String(r.code), "key": r.key, "t": Time.get_ticks_msec(), "ask_t": 0.0, "again": true,
+	_join = {"code": String(r.code), "key": r.key, "t": Time.get_ticks_msec(), "ask_t": 0.0, "again": true, "pw": bool(r.get("pw", false)),
 		"an": _crypto.generate_random_bytes(8).hex_encode(), "host": String(r.get("hid", "")), "pk": String(r.get("pk", ""))}
 	join_state = "asking"
 	room_notice = ""
 	room_changed.emit()
 	return true
+
+
+## Whether the room this phone hosts or sits in has a password (a player: it typed one to get in).
+func room_locked() -> bool:
+	return room_pin != "" if room_code != "" else bool(_join.get("pw", false))
+
+
+## Whether the room this phone hosts or sits in is listed for every player: 1 yes, 0 no, -1 not
+## known (a player in a room of a host before 1.12, joined by its ID).
+func room_listed() -> int:
+	return (1 if room_public else 0) if room_code != "" else joined_public
 
 
 ## Asking to be let back into the room this phone played a match from, while its host is not back yet.
@@ -2747,8 +2760,9 @@ func join_card() -> Dictionary:
 ## first host that proves itself with a signed answer is this join's host; an answer without a
 ## signature (a 1.10.x host's) counts only when no signed one came within ANSWER_WAIT_MS.
 func join_room(code: String, pin: String, host := {}) -> void:
-	_join = {"code": code, "key": _room_key(code, pin), "t": Time.get_ticks_msec(), "ask_t": 0.0,
+	_join = {"code": code, "key": _room_key(code, pin), "t": Time.get_ticks_msec(), "ask_t": 0.0, "pw": pin != "",
 		"an": _crypto.generate_random_bytes(8).hex_encode(), "host": String(host.get("id", "")), "pk": String(host.get("pk", ""))}
+	joined_public = 1 if not host.is_empty() else -1     # (picked from the list: a listed room)
 	join_state = "asking"
 	room_notice = ""
 	_host_reopens = false            # (only this room's host can say it opens the room again: its roster)
@@ -5000,6 +5014,7 @@ func _roster_msg() -> Dictionary:
 		msg.rr = RoomRules.text(room_rules)       # the room's rules for its players (older builds ignore it)
 		msg.ra = 1                                # this host opens the room again after its match (room_resume)
 		msg.lk = room_looks()                     # each player's banner, picture and level (older builds ignore it)
+		msg.pb = 1 if room_public else 0          # whether the room is listed (its page's PUBLIC / PRIVATE; older builds ignore it)
 	return msg
 
 
@@ -5237,6 +5252,8 @@ func _on_groster(d: Dictionary) -> void:
 	if JSON.stringify(joined_rules) != rules_before:
 		room_changed.emit()
 	_host_reopens = in_room() and (d.get("ra") is float or d.get("ra") is int)
+	if in_room() and (d.get("pb") is float or d.get("pb") is int):
+		joined_public = 1 if int(d.pb) == 1 else 0
 	if in_room() and d.get("lk") is Dictionary:
 		var looks: Dictionary = d.lk
 		for m: Dictionary in list:

@@ -215,6 +215,34 @@ func forced_gun(draw: int) -> String:
 	return ""
 
 
+## The rules as the room's RULE TABLE shows them (RoomPage, the list's rules sheet): rows [key,
+## label, value, differs] in the table's order (ROUNDS TO WIN, HP, MOVEMENT SPEED, JUMP HEIGHT first:
+## the four the folded table shows); `differs` = the value is not the CLASSIC preset's (yellow).
+static func table(r: Dictionary, team := false) -> Array:
+	var s := sanitize(r)
+	var c := classic(2 if team else 1)
+	var gun := "YOUR PICK"
+	match String(s.gun):
+		"fixed":
+			gun = String(Weapons.DEFS[String(s.gun_id)].name).to_upper() if Weapons.DEFS.has(String(s.gun_id)) else "ONE GUN"
+		"random":
+			gun = "RANDOM"
+	var rows := [
+		["rounds", "ROUNDS TO WIN", str(int(s.rounds)), int(s.rounds) != int(c.rounds)],
+		["hp", "HP", str(int(s.hp)), int(s.hp) != int(c.hp)],
+		["speed", "MOVEMENT SPEED", "%d%%" % int(s.speed), int(s.speed) != int(c.speed)],
+		["jump", "JUMP HEIGHT", "%d%%" % int(s.jump), int(s.jump) != int(c.jump)],
+		["gun", "GUNS", gun, String(s.gun) != String(c.gun)],
+		["throw", "WALLS AND FRAGS", "YES" if bool(s.throw) else "NONE", bool(s.throw) != bool(c.throw)],
+		["walls", "WALLS", "UNLIMITED" if bool(s.walls) else "NORMAL", bool(s.walls) != bool(c.walls)],
+		["frags", "FRAGS", "UNLIMITED" if bool(s.frags) else "NORMAL", bool(s.frags) != bool(c.frags)],
+		["ammo", "AMMO", "UNLIMITED" if bool(s.ammo) else "NORMAL", bool(s.ammo) != bool(c.ammo)],
+		["zone", "SAFE ZONE", "CLOSES" if bool(s.zone) else "NEVER", bool(s.zone) != bool(c.zone)],
+		["aim", "AIM ASSIST", "ALLOWED" if bool(s.aim) else "OFF", bool(s.aim) != bool(c.aim)],
+	]
+	return rows
+
+
 ## The rules as short lines for the room's lobby (SlotPanel's RULES strip, the room tab).
 static func summary(r: Dictionary, team := false) -> PackedStringArray:
 	var s := sanitize(r)

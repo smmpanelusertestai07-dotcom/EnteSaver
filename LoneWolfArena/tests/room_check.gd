@@ -467,7 +467,14 @@ func _public_room(cloud: Cloud, host: bool, other: String) -> void:
 		if lobby.dialogs.modal != inside or not is_instance_valid(leave) or not leave.is_inside_tree():
 			_fail("the room's page was built again because another room's card came")
 		else:
+			# (changed on purpose: X leaves the room's page, asked first: LEAVE THIS ROOM? OK)
 			leave.pressed.emit()
+			await at.wait(0.3)
+			var asked := lobby.dialogs.modal.find_child("ConfirmOk", true, false) as Button if lobby.dialogs.modal else null
+			if asked == null:
+				_fail("X on the room's page did not ask LEAVE THIS ROOM?")
+			else:
+				asked.pressed.emit()
 	if not await _until(func() -> bool: return int(hub.by_code(PUB_CODE).get("filled", 0)) == 1, 2.5):
 		_fail("the room's count did not follow the leave within about 2 s (%s)" % str(hub.by_code(PUB_CODE)))
 	await at.wait(0.6)
