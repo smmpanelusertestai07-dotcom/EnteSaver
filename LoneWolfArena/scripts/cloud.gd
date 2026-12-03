@@ -148,6 +148,10 @@ const PING_S := 5.0            # PINGREQ while connected: the keep-alive and the
 const PEER_PING_S := 2.0       # encrypted room ping in a match: the round trip to the other phone (peer_rtt)
 const STATE_IDLE_MS := 250     # a state that did not change goes out this often (it is sent twice, then skipped)
 const MAX_MESSAGE := 4096
+## An MQTT packet longer than this (no message of the game comes near: MAX_MESSAGE and a topic) is
+## dropped as its bytes come, never kept whole: anyone can publish on the shared topics, and a
+## packet's length field can say up to 256 MB.
+const MAX_PACKET_IN := 16384
 ## Players in the lobby list at once who are nobody to this phone yet. Friends, the group's members,
 ## players asked to be friends and recent opponents come on top of it (their own lists bound them):
 ## no crowd of strangers, real or made up, pushes them out (_peer_room).
@@ -226,6 +230,7 @@ var _ws: WebSocketPeer
 var _connected := false        # CONNACK received
 var _sent_connect := false
 var _rx := PackedByteArray()
+var _rx_skip := 0              # bytes of an oversized packet (MAX_PACKET_IN) still to drop as they come
 var _pid := 0
 var _ping_t := 0.0
 var _announce_t := 0.0
@@ -489,6 +494,7 @@ func _connect() -> void:
 	_ws.supported_protocols = PackedStringArray(["mqtt"])
 	_ws.inbound_buffer_size = 1 << 20      # a public broker forwards anyone's messages up to 1 MB
 	_rx.clear()
+	_rx_skip = 0
 	_connected = false
 	_sent_connect = false
 	_connect_t = 0.0
@@ -527,6 +533,7 @@ func _reconnect() -> void:
 	_ws = null
 	_connected = false
 	_rx.clear()
+	_rx_skip = 0
 	status = "offline"
 	_retry_t = 0.5
 
@@ -961,6 +968,8 @@ func _publish_json(topic: String, d: Dictionary) -> void:
 
 
 func _parse() -> void:
+	if _rx_skip > 0 and not _rx_drop():
+		return
 	while _rx.size() >= 2:
 		var mult := 1
 		var length := 0
@@ -978,6 +987,12 @@ func _parse() -> void:
 			if i > 4:
 				_rx.clear()            # malformed
 			return
+		if length > MAX_PACKET_IN:
+			_last_rx_ms = Time.get_ticks_msec()
+			_rx_skip = i + length
+			if not _rx_drop():
+				return
+			continue
 		if _rx.size() < i + length:
 			return
 		var header := _rx[0]
@@ -1042,6 +1057,14 @@ func _parse() -> void:
 				if _pingreq_ms > 0:
 					relay_rtt = NetPing.smooth(relay_rtt, Time.get_ticks_msec() - _pingreq_ms)
 					_pingreq_ms = 0
+
+
+## Drops what has come of an oversized packet (_rx_skip bytes still to go); true once it is gone.
+func _rx_drop() -> bool:
+	var k := mini(_rx_skip, _rx.size())
+	_rx = _rx.slice(k)
+	_rx_skip -= k
+	return _rx_skip == 0
 
 
 ## kept: the relay's stored copy of a retained message, handed over for a new SUBSCRIBE (false:

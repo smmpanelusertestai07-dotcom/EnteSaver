@@ -1480,7 +1480,8 @@ Floods: the inbox (ROOT/u/<id>, anyone can write) shares Cloud._inbox_budget, ex
   "gno" / "gwait" to its own join by code), whose handler tests a tag only the asked player can make first: a
   flood of strangers' messages does not lose it. Cloud._bucket's table holds at most BUCKETS_MAX 512 entries
   (the ones unused for a minute are forgotten first), and a GROUP CODE ask gets a budget of its own only after
-  its tag proved that it knows the code.
+  its tag proved that it knows the code. An MQTT packet whose length says more than Cloud.MAX_PACKET_IN (16 kB; the
+  game's messages stay under MAX_MESSAGE) is dropped as its bytes come (Cloud._rx_skip, _rx_drop), never kept whole.
 Direct path candidates: NetDirect.candidates_from(v, local, own) keeps an address of a private range
   (NetDirect.is_private: 10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7, any ::ffff: form) only when it lies in
   a network this phone is in itself (NetDirect.same_network: the same first two numbers of an own IPv4 address,

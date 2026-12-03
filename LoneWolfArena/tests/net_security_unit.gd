@@ -767,8 +767,46 @@ func _floods() -> void:
 	for k: String in me._buckets:
 		left += 1 if k.begins_with("gc") and k != "gc" else 0
 	_check(left == 0, "a GROUP CODE ask with a wrong tag leaves no budget of its own behind (%d)" % left)
+	# A packet whose length says 300 kB (anyone can publish on the lobby topic) comes in pieces: it
+	# is dropped as it comes, never kept whole, and the next packet is read as usual.
+	var big := _mqtt_publish(Cloud.ROOT + "/lobby", PackedByteArray(), 300000)
+	var most := 0
+	me._rx.append_array(big)
+	me._parse()
+	for i in 3:
+		var piece := PackedByteArray()
+		piece.resize(100000)
+		me._rx.append_array(piece)
+		most = maxi(most, me._rx.size())
+		me._parse()
+		most = maxi(most, me._rx.size())
+	me.peers.clear()
+	me._rx.append_array(_mqtt_publish(Cloud.ROOT + "/lobby", JSON.stringify(real.hello_msg()).to_utf8_buffer()))
+	me._parse()
+	me._tick_hellos()
+	_check(most <= 100000 + 16 and me.peers.has(real.my_id),
+		"an oversized packet is dropped as it comes (at most %d bytes kept), the next one is read" % most)
 	me.free()
 	real.free()
+
+
+## An MQTT PUBLISH (QoS 0) of `payload` on `topic`; `say_len` > 0: a header that says that length
+## (the bytes are the caller's to send).
+func _mqtt_publish(topic: String, payload: PackedByteArray, say_len := 0) -> PackedByteArray:
+	var tb := topic.to_utf8_buffer()
+	var rest := PackedByteArray([tb.size() >> 8, tb.size() & 0xFF])
+	rest.append_array(tb)
+	rest.append_array(payload)
+	var n := say_len if say_len > 0 else rest.size()
+	var out := PackedByteArray([0x30])
+	while true:
+		var b := n % 128
+		n /= 128
+		out.append(b | (0x80 if n > 0 else 0))
+		if n == 0:
+			break
+	out.append_array(rest)
+	return out
 
 
 ## A member of an all-human match in `room` (its keys `aes`, `mac`, the roster `ids`: id -> slot),
