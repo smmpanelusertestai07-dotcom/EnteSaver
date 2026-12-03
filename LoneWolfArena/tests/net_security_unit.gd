@@ -354,6 +354,25 @@ func _group_search() -> void:
 	me._on_gseek(_gseek(o, [me.my_id + String(me._mm.c)], "0c0c0c0c", ts + 1))
 	_check((me._mm.units as Dictionary).has(o.my_id) and (me._mm.units as Dictionary).size() == Cloud.MM_UNITS_MAX
 		and not (me._mm.units as Dictionary).has("00".repeat(16)), "one that hears it takes the place of the stalest that does not")
+	# 6. A full table of units that all hear this one (made-up ones, each with a real key of its own,
+	# can): a stranger's unit still waits outside, a friend's takes the place of one with nobody this
+	# phone knows in it.
+	(me._mm.units as Dictionary).clear()
+	for i in Cloud.MM_UNITS_MAX:
+		var id := ("%02d" % (i + 40)).repeat(16)
+		me._mm.units[id] = {"m": [{"id": id, "name": "G", "bundle": "default"}], "pk": "", "saw": {me.my_id: String(me._mm.c)},
+			"c": "", "ms": Time.get_ticks_msec() + i}
+	me._buckets.erase("gseek")
+	var stranger: RecordingCloud = others[1]
+	var pal: RecordingCloud = others[2]
+	Game.add_friend(pal.my_id, "PAL")
+	ts = Cloud.unix_ms() + 2000
+	me._on_gseek(_gseek(stranger, [me.my_id + String(me._mm.c)], "0d0d0d0d", ts))
+	_check(not (me._mm.units as Dictionary).has(stranger.my_id), "a full table of units that hear this one takes no stranger's unit")
+	me._on_gseek(_gseek(pal, [me.my_id + String(me._mm.c)], "0e0e0e0e", ts))
+	_check((me._mm.units as Dictionary).has(pal.my_id) and (me._mm.units as Dictionary).size() == Cloud.MM_UNITS_MAX,
+		"a friend's unit takes the place of one with nobody this phone knows in it")
+	Game.profile.friends.erase(pal.my_id)
 	for p: RecordingCloud in all:
 		p.group_search_stop()
 		p.free()

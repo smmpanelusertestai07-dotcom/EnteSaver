@@ -5227,10 +5227,14 @@ func _on_gseek(payload: PackedByteArray) -> void:
 		if typeof(s) == TYPE_STRING:
 			saw[String(s).left(32)] = String(s).substr(32, 16)
 	if not units.has(id) and units.size() >= MM_UNITS_MAX:
-		# Full: a unit that hears this one takes the place of one that does not (heard longest ago).
+		# Full: a unit that hears this one takes the place of one that does not (heard longest ago),
+		# and a unit with a friend or a player this phone knows in it (_mm_rank) the place of one
+		# with nobody it knows: made-up units that hear this one (each with a real key of its own)
+		# cannot keep a friend's unit out.
+		var rank := _mm_rank(unit)
 		var out := ""
 		for u: String in units:
-			if not _mm_hears(u) and (out == "" or int(units[u].ms) < int(units[out].ms)):
+			if (not _mm_hears(u) or _mm_rank(units[u].m) < rank) and (out == "" or int(units[u].ms) < int(units[out].ms)):
 				out = u
 		if out == "" or not _mm_word_ok(String(saw.get(my_id, ""))):
 			return
@@ -5240,6 +5244,15 @@ func _on_gseek(payload: PackedByteArray) -> void:
 		last.clear()                 # (bounded; at worst one recorded "gseek" is taken once more)
 	last[id] = ts
 	units[id] = {"m": unit, "pk": pk, "saw": saw, "c": c, "ms": Time.get_ticks_msec()}
+
+
+## How much a searching unit (its members) is to this phone: the highest _peer_rank among them.
+func _mm_rank(members: Array) -> int:
+	var best := 0
+	for m: Variant in members:
+		if m is Dictionary:
+			best = maxi(best, _peer_rank(String((m as Dictionary).get("id", ""))))
+	return best
 
 
 ## Whether `word` is this search's word of now or the one before.

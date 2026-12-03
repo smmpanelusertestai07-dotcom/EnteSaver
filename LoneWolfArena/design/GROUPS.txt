@@ -102,7 +102,8 @@ an unsigned or made-up "gseek" is not heard. "c" is a random word the sender cha
 (10 s); a unit HEARS this one (Cloud._mm_hears) only when its signed "saw" names this leader with this
 search's word of now or the one before, so a recorded "gseek" is neither counted (search_found), nor
 offered a match, nor waited for. A full table (MM_UNITS_MAX) gives a place to a unit that hears this one
-before one that does not. A lower unit that hears this one and could make the match from what this one
+before one that does not, and to a unit with a friend or a player this phone knows in it (Cloud._mm_rank:
+the highest _peer_rank of its members) before one with nobody it knows. A lower unit that hears this one and could make the match from what this one
 hears, but sends no "gmatch" within MM_DECIDE_MS (6 s), is skipped MM_SNUB_MS (20 s, doubled each further
 time, Cloud._mm_snub) and the next lowest decides. Builds up to 1.11.0 say "gseek", unsigned: this build
 does not hear that kind, and they do not hear "gseek2" (they would count its units as found and never be
