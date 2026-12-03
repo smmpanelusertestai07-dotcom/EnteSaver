@@ -56,10 +56,12 @@ reference:
   team list under the minimap;
 - the reference's quick RELOAD and quick weapon SWITCH buttons start on (the owner's wish; the
   reference ships them off), LEFT FIRE (hold to fire with the left thumb) shows while aiming, as
-  the reference's; each can be changed in SETTINGS > CONTROLS. They sit where the reference puts
-  them when they are on: LEFT FIRE on the left edge under the team list's place, RELOAD and SWITCH
-  side by side up and left of FIRE (the frame's (0.685, 0.615) and (0.615, 0.615)); a layout saved
-  before keeps them where it had them;
+  the reference's; each can be changed in SETTINGS > CONTROLS. LEFT FIRE sits where the reference
+  puts it, on the left edge under the team list's place. RELOAD and SWITCH, at the reference's size,
+  stay out of the middle of the screen, up and left of SCOPE in FIRE's column above it: the
+  reference's place for them (side by side up and left of FIRE, the frame's (0.685, 0.615) and
+  (0.615, 0.615)) lies where right-thumb aim drags start and they act on touch-down, which only a
+  player who turns them on meets there; a player can still move them there in CUSTOM HUD;
 - a FREE LOOK eye can be turned on (off by default, as the reference's free camera button);
 - free look needs no button (as the reference): standing still, a drag on the free area takes the
   camera round the character, 360 degrees, its face too, and the body keeps its facing (the head
@@ -90,8 +92,8 @@ reference:
 | Jump | right edge, right of FIRE 0.964, 0.70, anchor r | 0.115 | leaping-figure silhouette |
 | Crouch | bottom-right corner 0.964, 0.90, anchor r | 0.115 | crouching-figure silhouette |
 | Prone | left of CROUCH 0.8952, 0.90, anchor r | 0.115 | lying-figure silhouette |
-| Reload | up and left of FIRE 0.748, 0.615, anchor r (the reference's quick reload: the frame's (0.685, 0.615)) | 0.086 | magazine glyph with a turning arrow; reloads the gun or the sidearm in hand; grey on a full magazine, without reserve or with the fists out; a yellow progress ring round it while reloading (and the white one round the crosshair) |
-| Switch | beside RELOAD on its left 0.692, 0.615, anchor r (the reference's quick weapon switch: the frame's (0.615, 0.615)) | 0.086 | the next weapon's glyph (the sidearm with the gun out, the fist with the sidearm out, the gun with the fists out) between two chasing arrows; gun -> sidearm -> fists -> gun (only the fists before a pick lands) |
+| Reload | up and left of SCOPE 0.90, 0.47, anchor r (in FIRE's column above it, out of the aim area: on by default, section 3) | 0.086 (the reference's quick reload) | magazine glyph with a turning arrow; reloads the gun or the sidearm in hand; grey on a full magazine, without reserve or with the fists out; a yellow progress ring round it while reloading (and the white one round the crosshair) |
+| Switch | beside RELOAD on its left 0.848, 0.47, anchor r | 0.086 (the reference's quick weapon switch) | the next weapon's glyph (the sidearm with the gun out, the fist with the sidearm out, the gun with the fists out) between two chasing arrows; gun -> sidearm -> fists -> gun (only the fists before a pick lands) |
 | Grenade | bottom, left of PRONE 0.7408, 0.90, anchor r (the reference's throwable place) | 0.106 | ITEM button: grenade silhouette, arc and count |
 | Settings / pause | top, right of the minimap 0.148, 0.04, anchor l (the reference's column) | 0.057 (41 px at 720; touch radius >= 0.036 h, a tap counts to 1.15 x it: 60 px) | SMALL button: a white gear on a small dark disc; the ping (the signal mark and the number, DIRECT / RELAY under it) right of it |
 | Scoreboard | (no button) | - | a tap on the score bar opens it |

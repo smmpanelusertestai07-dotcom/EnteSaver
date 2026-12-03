@@ -20,9 +20,11 @@ extends RefCounted
 ## on the left (sprint a little lower than the reference's, clear of the DUO / SQUAD team list
 ## under the minimap), the MEDKIT bottom left. The left fire button shows only while aiming by default
 ## (Game.DEFAULT_SETTINGS, settings v8, as the reference ships it); RELOAD and SWITCH are on by
-## default (the owner's choice) and sit where the reference puts its optional quick reload and quick
-## weapon switch: side by side up and left of FIRE (until 1.11.0 up and left of the scope; a saved
-## layout keeps them where it has them). Sizes follow the reference's close-up notes: FIRE 0.17,
+## default (the owner's choice) and so stay up and left of the scope, out of the middle of the
+## screen: the reference's own place for its quick reload and quick weapon switch, side by side up
+## and left of FIRE (the frame's (0.685, 0.615) and (0.615, 0.615)), lies where right-thumb aim drags
+## start, and there those buttons act on touch-down; the reference can put them there because it
+## ships them off. Sizes follow the reference's close-up notes: FIRE 0.17,
 ## the action buttons 0.106-0.122, the small utility buttons 0.057 drawn (their touch area stays
 ## MIN_TOUCH: 60 px across at 720), MARKER between them.
 ## Earlier defaults (v4 from a 20:9 recording, then the later additions FREE LOOK, LEFT FIRE,
@@ -76,10 +78,10 @@ const DEFAULTS := {
 	"sprint": {"x": 0.136, "y": 0.49, "s": 0.115, "o": 0.85, "a": "l"},
 	"medkit": {"x": 0.1832, "y": 0.897, "s": 0.108, "o": 0.85, "a": "l"},
 	"grenade": {"x": 0.7408, "y": 0.9, "s": 0.106, "o": 0.85, "a": "r"},
-	# RELOAD and SWITCH: the reference's optional quick reload and quick weapon switch, side by side
-	# up and left of FIRE (the frame's (0.685, 0.615) and (0.615, 0.615)), anchored with FIRE
-	"reload": {"x": 0.748, "y": 0.615, "s": 0.086, "o": 0.85, "a": "r"},
-	"swap": {"x": 0.692, "y": 0.615, "s": 0.086, "o": 0.85, "a": "r"},
+	# RELOAD and SWITCH (on by default): up and left of the scope, in FIRE's column above it, never
+	# between the crosshair and FIRE (the header); the size of the reference's quick buttons
+	"reload": {"x": 0.9, "y": 0.47, "s": 0.086, "o": 0.85, "a": "r"},
+	"swap": {"x": 0.848, "y": 0.47, "s": 0.086, "o": 0.85, "a": "r"},
 	"settings": {"x": 0.148, "y": 0.04, "s": 0.057, "o": 0.9, "a": "l"},
 	"weapons": {"x": 0.9224, "y": 0.1535, "s": 0.108, "o": 0.95, "a": "r"},
 	# CHANGE GUN (the target dummy only): a small utility button left of the weapon panel, where the

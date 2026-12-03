@@ -684,10 +684,11 @@ func _test_hud_net_buttons() -> void:
 
 ## The reference's close-up notes (round 10): a layout saved by 1.10.x or by 1.11.0 loads with every
 ## widget where and as big as it was saved (only a widget still at an old default place that
-## HudLayout.MOVED lists follows its new default, keeping its size and opacity); the new defaults put
-## RELOAD and SWITCH at the reference's quick buttons' places and draw the small utility buttons about
-## 41 px at 720 with a full touch area; the weapon panel's magazine bar; FIRE grows while held (eased,
-## back on release) while its touch area stays as it was.
+## HudLayout.MOVED lists follows its new default, keeping its size and opacity); RELOAD and SWITCH,
+## on by default, keep 1.11.0's places up and left of SCOPE (the reference's place for its quick
+## buttons, which it ships off, lies where aim drags start: they act on touch-down) at the reference's
+## size; the small utility buttons drawn about 41 px at 720 with a full touch area; the weapon panel's
+## magazine bar; FIRE grows while held (eased, back on release) while its touch area stays as it was.
 func _test_hud_close_up() -> void:
 	# [x, y, s, o, a] of every widget as 1.10.2 saved it untouched (its defaults) ...
 	var v1102 := {"joystick": [0.135, 0.75, 0.23, 0.8, "l"], "fire_r": [0.8624, 0.687, 0.17, 0.9, "r"],
@@ -731,10 +732,23 @@ func _test_hud_close_up() -> void:
 	var def := HudLayout.resolve({})
 	var pic := Vector2(1280, 720)
 	var quick_ok := true
-	for q: Array in [["reload", 0.685], ["swap", 0.615]]:
+	for q: Array in [["reload", 0.875], ["swap", 0.81]]:
 		var c := HudLayout.center(def[q[0]], pic) / pic
-		quick_ok = quick_ok and absf(c.x - float(q[1])) < 0.005 and absf(c.y - 0.615) < 0.005
-	_check(quick_ok, "RELOAD and SWITCH sit at the reference's quick reload / quick switch places on 16:9")
+		quick_ok = (quick_ok and absf(c.x - float(q[1])) < 0.005 and absf(c.y - 0.47) < 0.005
+			and is_equal_approx(float(def[q[0]].s), 0.086))
+	_check(quick_ok, "RELOAD and SWITCH (on by default) keep 1.11.0's places up and left of SCOPE on 16:9, the reference's size")
+	# Out of the aim area: wholly in FIRE's column and above it, never between the crosshair and
+	# FIRE, where a drag that starts on one of them would swap or reload instead of turning.
+	var in_aim := PackedStringArray()
+	for sv: Vector2 in [Vector2(1280, 800), pic, Vector2(1560, 720), Vector2(1760, 720), Vector2(2400, 1080)]:
+		var fire_at := HudLayout.center(def.fire_r, sv)
+		var fire_reach := HudLayout.touch_radius(def.fire_r, sv) * 1.15
+		for id: String in ["reload", "swap"]:
+			var at := HudLayout.center(def[id], sv)
+			var reach := HudLayout.touch_radius(def[id], sv) * 1.15
+			if at.x - reach < fire_at.x - fire_reach or at.y + reach > fire_at.y - fire_reach:
+				in_aim.append("%s on %s" % [id, sv])
+	_check(in_aim.is_empty(), "RELOAD and SWITCH sit in FIRE's column above it, out of the aim area %s" % in_aim)
 	var small_ok := PackedStringArray()
 	for id: String in ["settings", "speaker", "mic", "quickchat", "repick"]:
 		var d := HudLayout.radius(def[id], pic) * 2.0
