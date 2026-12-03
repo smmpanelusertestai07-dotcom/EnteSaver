@@ -1,0 +1,13 @@
+# Wolf Arena payment webhook (see src/index.js). A Worker of its own, apart from the game API
+# (../wrangler.toml), on the same D1 database with its own migrations table.
+name = "wa-pay"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wolf-arena"
+database_id = "0773e314-8ad7-48bb-aac5-e0d9fd98f7c7"
+migrations_dir = "migrations"
+migrations_table = "d1_migrations_pay"
