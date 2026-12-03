@@ -1,0 +1,88 @@
+// Small helpers: bytes, hashes, random tokens, the IST day, input checks.
+import { DAY, IST_OFFSET } from './config.js';
+
+const encoder = new TextEncoder();
+export const utf8 = (s) => encoder.encode(s);
+
+const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
+
+export function toHex(buf) {
+  const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < b.length; i++) s += HEX[b[i]];
+  return s;
+}
+
+export async function sha256Hex(data) {
+  return toHex(await crypto.subtle.digest('SHA-256', typeof data === 'string' ? utf8(data) : data));
+}
+
+export const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+
+export function randomHex(bytes) {
+  const b = new Uint8Array(bytes);
+  crypto.getRandomValues(b);
+  return toHex(b);
+}
+
+// Strict standard base64 (with padding, no whitespace).
+const B64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+export function b64decode(s) {
+  if (typeof s !== 'string' || !B64_RE.test(s)) return null;
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export function b64encode(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+// The IST (UTC+5:30) day a moment falls on, as a day number and as YYYY-MM-DD.
+export const istDay = (ms) => Math.floor((ms + IST_OFFSET) / DAY);
+export const istDate = (ms) => new Date(istDay(ms) * DAY).toISOString().slice(0, 10);
+
+// Recovery codes: 12 letters without I and O (nothing to mix up with 1 and 0), shown ABCD-EFGH-JKLM.
+export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const CODE_LETTERS_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/;
+
+export function newRecoveryCode() {
+  const out = [];
+  while (out.length < 12) {
+    const b = new Uint8Array(16);
+    crypto.getRandomValues(b);
+    // 240 = 10 * 24: bytes from 240 up are skipped so every letter is equally likely
+    for (const x of b) if (x < 240 && out.length < 12) out.push(CODE_ALPHABET[x % 24]);
+  }
+  const s = out.join('');
+  return `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8)}`;
+}
+
+// A typed code as its 12 letters (case, spaces and dashes do not matter), or null.
+export function recoveryLetters(v) {
+  if (typeof v !== 'string' || v.length > 40) return null;
+  const s = v.toUpperCase().replace(/[\s-]/g, '');
+  return CODE_LETTERS_RE.test(s) ? s : null;
+}
+
+// Text a player typed: trimmed, min..max characters (code points), nothing unprintable
+// (control, format such as bidi overrides or zero-width marks, surrogate halves, private use,
+// line or paragraph separators). Returns the trimmed text or null.
+const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\u2028\u2029]/u;
+
+export function cleanText(v, min, max) {
+  if (typeof v !== 'string' || v.length > max * 2 + 16) return null;
+  const t = v.trim();
+  const n = [...t].length;
+  if (n < min || n > max || UNPRINTABLE.test(t)) return null;
+  return t;
+}
+
+export const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+
+export const ID_RE = /^[0-9a-f]{32}$/;
+export const TID_RE = /^[0-9a-f]{16}$/;
