@@ -166,6 +166,13 @@ const HELLO_WINDOW_MS := 600000
 const HELLO_PER_FRAME := 3
 const HELLO_QUEUE_MAX := 48
 const INBOX_RATE := 4.0        # inbox messages handled per second (each invite costs an RSA decrypt)
+## The inbox's budgets per class and per known player (_inbox_take): the kinds with a class budget
+## of their own (the bucket's key), and the rates (a second) and bursts.
+const INBOX_CLASS := {"inv": "in-ci", "tinv": "in-ci", "ginv": "in-ci", "frq": "in-cf", "fra": "in-cf"}
+const INBOX_CLASS_RATE := 2.0
+const INBOX_CLASS_BURST := 6.0
+const INBOX_OWN_RATE := 2.0
+const INBOX_OWN_BURST := 6.0
 const JOIN_TIMEOUT_MS := 15000 # a custom-room join attempt gives up after this
 const ANSWER_WAIT_MS := 1200   # a room answer without a signature waits this long for a signed one (join_room)
 const ROOM_SIGNED := ["groster", "gkick", "gend", "gstart"]   # what only a room's host may say: it signs them (_group_send)
@@ -1269,12 +1276,10 @@ func _on_inbox(d: Dictionary) -> void:
 	var from := String(d.get("from", "")).left(32)
 	if from == "" or from == my_id:
 		return
-	# Anyone can write to this inbox, and everything shares one budget, except the answer this
-	# phone waits for: a flood of strangers' messages must not be what loses it.
-	if not _inbox_waited(String(d.get("t", "")), from):
-		if _inbox_budget < 1.0:
-			return
-		_inbox_budget -= 1.0
+	# Anyone can write to this inbox under any id: a flood of strangers' messages must not be what
+	# loses the answer this phone waits for, a friend's message, or a message of another class.
+	if not _inbox_take(String(d.get("t", "")), from):
+		return
 	match String(d.get("t", "")):
 		"inv":
 			if typeof(d.get("sec")) != TYPE_STRING or Game.is_blocked(from):
@@ -1373,7 +1378,7 @@ func _on_inbox(d: Dictionary) -> void:
 			# relay (waiting_msg), checked the same way. An unsigned one (builds up to 1.11.0 send
 			# one beside the signed copy on the relay, which this phone takes) is nobody's: anyone
 			# could have turned a request into a friendship, or filled the list under any name.
-			_on_waiting(String(d.t) == "frq", from, d)
+			_on_waiting(String(d.t) == "frq", from, d, true)
 		"rin", "rno":
 			# The custom room's host: the password was right (wait for START) or wrong; a "rin"
 			# while in the room says it is still open.
@@ -2529,8 +2534,8 @@ func _check_card(payload: PackedByteArray) -> void:
 
 
 ## A signed friend request or answer that waited for this phone (retained): checked, used once,
-## then deleted from the broker.
-func _on_waiting(is_request: bool, from: String, d: Dictionary) -> void:
+## then deleted from the broker. `charged`: it came through the inbox, whose budget it has passed.
+func _on_waiting(is_request: bool, from: String, d: Dictionary, charged := false) -> void:
 	var kind := "frq" if is_request else "fra"
 	var topic := ROOT + ("/fr/" if is_request else "/fa/") + my_id + "/" + from
 	for k in ["from", "to", "name", "pk", "sig"]:
@@ -2543,9 +2548,8 @@ func _on_waiting(is_request: bool, from: String, d: Dictionary) -> void:
 	if String(d.from) != from or String(d.to) != my_id or from == my_id or from != String(d.pk).sha256_text().left(32) \
 			or ts > now + 600 or now - ts > REQUEST_MAX_AGE_S:
 		return
-	if _inbox_budget < 1.0:
-		return
-	_inbox_budget -= 1.0
+	if not charged and not _inbox_take(kind, from):
+		return                           # (one waiting on the relay stays there: read at the next connection)
 	if not verify_signed(String(d.pk), waiting_text(kind, from, my_id, ts), String(d.sig)):
 		return
 	var who := Game.clean_name(String(d.name))
@@ -4367,6 +4371,28 @@ func _gv_tag_ok(d: Dictionary, f: String, n: int, key: PackedByteArray) -> bool:
 func send_event(kind: String, data: Array = []) -> void:
 	if in_session:
 		_room_send({"k": "ev", "e": kind, "d": data})
+
+
+## The inbox's budgets (S-11): whether a message of `kind` under the id `from` is read now. Anyone
+## can write to the inbox under any id, so no budget may be one that strangers' messages share with
+## what matters: the answer this phone waits for has a wide one of its own (_inbox_waited); a
+## friend, a member of the group, a player asked to be friends or a recent opponent (_peer_rank 2)
+## one per player (spent, it shares the rest's); the rest share one budget per class: challenges
+## and invites (each may cost a signature check and an RSA decrypt), friend requests and answers,
+## and everything else (_inbox_budget). A flood of made-up challenges then drops made-up
+## challenges, not a friend's challenge, a friend request or a room's answer.
+func _inbox_take(kind: String, from: String) -> bool:
+	if _inbox_waited(kind, from):
+		return true
+	if _peer_rank(from) >= 2 and _bucket("ib" + from, INBOX_OWN_RATE, INBOX_OWN_BURST):
+		return true
+	var cls := String(INBOX_CLASS.get(kind, ""))
+	if cls != "":
+		return _bucket(cls, INBOX_CLASS_RATE, INBOX_CLASS_BURST)
+	if _inbox_budget < 1.0:
+		return false
+	_inbox_budget -= 1.0
+	return true
 
 
 ## True for an answer this phone waits for right now from that very player: to its own challenge

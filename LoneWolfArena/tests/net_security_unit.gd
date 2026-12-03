@@ -10,7 +10,8 @@ extends RefCounted
 ## friend requests and answers in the inbox (signed, as the ones that wait on the relay), a
 ## team match's ping answers (a budget per sender), a GROUP CODE ask (always an answer) and a
 ## key's text (one spelling: one key, one id; a friend found by an ID's start is found with a
-## warning), floods (the answer this phone waits for, the table of budgets) and a team match's
+## warning), floods (the answer this phone waits for, the table of budgets, the inbox's budgets per
+## class and per friend) and a team match's
 ## senders (pair keys and tags: no member speaks in another's name, in the room or over a direct
 ## pair) and a challenge's keys
 ## (opened only once its sender is proven, answered alike whether they open or not).
@@ -66,6 +67,7 @@ static func run(runner: Node) -> void:
 	me._code_ask_answer()
 	me._key_texts()
 	me._floods()
+	me._inbox_classes()
 	me._team_senders()
 	me._team_direct()
 	me._blind_answers()
@@ -882,7 +884,8 @@ func _floods() -> void:
 	# The inbox under a flood: 200 made-up messages, the budget is gone.
 	for i in 200:
 		me._on_inbox({"t": "inv", "from": String(_fake("flood%d" % (i % 4))[0]), "sec": "AAAA"})
-	_check(me._inbox_budget < 1.0, "a flood uses up the inbox's shared budget")
+	_check(float((me._buckets.get("in-ci", [9.0]) as Array)[0]) < 1.0,
+		"a flood of challenges uses up the challenges' budget (Cloud.INBOX_CLASS)")
 	var answered := [false]
 	me.invite_answered.connect(func(_yes: bool, _who: String) -> void: answered[0] = true)
 	me._on_inbox(dec)
@@ -921,6 +924,60 @@ func _floods() -> void:
 		"an oversized packet is dropped as it comes (at most %d bytes kept), the next one is read" % most)
 	me.free()
 	real.free()
+
+
+## S-11: the inbox's budgets. Every kind from every sender shared one budget (4 a second): a flood
+## of made-up challenges (an unsigned one costs a stranger nothing) dropped a friend's real
+## challenge and every friend request with it. A friend has a budget of its own, and the rest share
+## one per class, so the flood only drops made-up challenges.
+func _inbox_classes() -> void:
+	var me := _phone(0)
+	var pal := _phone(1)
+	var stranger := _phone(2)
+	Game.settings.challenges_from = Game.CHALLENGES_EVERYONE
+	Game.settings.friend_requests = true
+	Game.profile.friends = {}
+	Game.profile.friend_out = {}
+	Game.profile.friend_in = {}
+	_hear(me, pal.hello_msg())
+	_hear(pal, me.hello_msg())
+	_hear(stranger, me.hello_msg())
+	Game.profile.friends = {pal.my_id: {"name": "PAL", "t": 0}}
+	var shown := []
+	me.invited.connect(func(who: String) -> void: shown.append(who))     # (a lobby listens: the popup)
+	var decs := 0
+	for i in 200:
+		me._on_inbox({"t": "inv", "from": String(_fake("cflood%d" % (i % 4))[0]), "sec": "AAAA"})
+	for m: Array in me.sent:
+		decs += 1 if String(m[0]).begins_with(Cloud.ROOT + "/u/") else 0
+	me.sent.clear()
+	_check(decs <= 7, "made-up challenges are answered at most their budget's worth (%d of 200; 6 at once)" % decs)
+	_check(pal.invite(me.my_id), "a friend's challenge goes out")
+	me._on_inbox(pal.take(Cloud.ROOT + "/u/" + me.my_id)[-1])
+	_check(shown.size() == 1 and String(me._incoming.get("id", "")) == pal.my_id, "a friend's challenge is heard through a flood of made-up ones")
+	me.answer(false)
+	me.sent.clear()
+	_check(stranger.request_friend(me.my_id), "a stranger's friend request goes out")
+	for d: Dictionary in stranger.take(Cloud.ROOT + "/u/" + me.my_id):
+		me._on_inbox(d)
+	_check(me.friend_requests.has(stranger.my_id), "a friend request is heard through a flood of made-up challenges")
+	# The other way round: a flood of made-up friend requests leaves a stranger's challenge heard.
+	me.friend_requests.clear()
+	for i in 200:
+		var f := _fake("rflood%d" % (i % 4))
+		me._on_inbox({"t": "frq", "from": String(f[0]), "to": me.my_id, "name": "X", "pk": String(f[1]), "ts": 0, "sig": "AAAA"})
+	me._buckets.erase("in-ci")     # (a few seconds after the first flood: the challenges' budget is full again)
+	_hear(me, stranger.hello_msg())
+	_check(stranger.invite(me.my_id), "a stranger's challenge goes out")
+	me._on_inbox(stranger.take(Cloud.ROOT + "/u/" + me.my_id)[-1])
+	_check(shown.size() == 2 and String(me._incoming.get("id", "")) == stranger.my_id, "a stranger's challenge is heard through a flood of made-up friend requests")
+	me.answer(false)
+	Game.profile.friends = {}
+	Game.profile.friend_out = {}
+	Game.profile.friend_in = {}
+	me.free()
+	pal.free()
+	stranger.free()
 
 
 ## An MQTT PUBLISH (QoS 0) of `payload` on `topic`; `say_len` > 0: a header that says that length

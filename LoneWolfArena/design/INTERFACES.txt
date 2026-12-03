@@ -1484,10 +1484,17 @@ A player's key text: Cloud.key_text_ok(pk) takes only a public key written exact
   (LobbySocial.id_needs_check) asks first (LobbyFriends.add_friend(id, back) returns false then): IS IT YOUR
   FRIEND? shows the 2ND PART of their ID (id_check_text) to compare with the friend's own; ADD FRIEND sends the
   request, CANCEL sends nothing; either opens `back` (the FRIENDS window, or the player card it came from).
-Floods: the inbox (ROOT/u/<id>, anyone can write) shares Cloud._inbox_budget, except the answer this phone
-  waits for from that very player (Cloud._inbox_waited(kind, from): "acc" / "dec" to its own challenge, "gin" /
-  "gno" / "gwait" to its own join by code), whose handler tests a tag only the asked player can make first: a
-  flood of strangers' messages does not lose it. Cloud._bucket's table holds at most BUCKETS_MAX 512 entries
+Floods: the inbox (ROOT/u/<id>, anyone can write under any id) is weighed by Cloud._inbox_take(kind, from).
+  The answer this phone waits for from that very player (Cloud._inbox_waited(kind, from): "acc" / "dec" to its
+  own challenge, "gin" / "gno" / "gwait" to its own join by code), whose handler tests a tag only the asked
+  player can make first, has a wide budget of its own: a flood of strangers' messages does not lose it. A
+  player of _peer_rank 2 (a friend, a member of the group, a player asked to be friends, a recent opponent) has
+  a budget of its own ("ib" + id, INBOX_OWN_RATE 2 a second, 6 at once; spent, it shares the rest's). The rest
+  share one budget per class: challenges and invites ("inv", "tinv", "ginv": bucket "in-ci") and friend
+  requests and answers ("frq", "fra", also the ones waiting on the relay: "in-cf"), INBOX_CLASS_RATE 2 a second,
+  6 at once each, and everything else Cloud._inbox_budget (INBOX_RATE 4 a second, 8 at once; friend chat and
+  room asks too). A flood of made-up challenges drops made-up challenges, not a friend's challenge, a friend
+  request or a room's answer, and the "dec" an unproven challenge gets stays within its class. Cloud._bucket's table holds at most BUCKETS_MAX 512 entries
   (the ones unused for a minute are forgotten first), and a GROUP CODE ask gets a budget of its own only after
   its tag proved that it knows the code. An MQTT packet whose length says more than Cloud.MAX_PACKET_IN (16 kB; the
   game's messages stay under MAX_MESSAGE) is dropped as its bytes come (Cloud._rx_skip, _rx_drop), never kept whole.
