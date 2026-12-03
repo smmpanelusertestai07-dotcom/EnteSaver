@@ -650,6 +650,17 @@ listed here. If a part needs something new from the core, add it in its own file
   their reason on START (`StartReason`; `Lobby.start_gate(m, size, group_n, duel)` from
   `Lobby.GATE_REASONS`: INVITE A FRIEND TO DUEL, A DUEL IS FOR A GROUP OF TWO, SOLO PLAYS WITHOUT A
   GROUP); a tap still shows the way on. `LobbyTeam.players()`: the group's size (0 in none).
+  In a CUSTOM ROOM (`Lobby.in_room_now(cloud)`: Cloud.in_room, or a host's room open before its
+  group exists), host or player, START reads IN ROOM and opens the room's page again
+  (`Lobby.open_room_page`: the layers over the lobby close, LobbyFriends.open("room")), never a
+  match: 1.11.0's START played a TRAINING match there and the lobby leaving closed the room for
+  everyone in it. The mode card is dimmed (`Lobby.MODE_CARD_DIM`; a tap opens the room's page, no
+  TEAM box), SELECT MODE's TRAINING (`start_practice`) opens the room's page too, and the top tab
+  `RoomTab` ("IN ROOM n/m": `Lobby.room_tab_text`, the room's players and places as its page's
+  RoomCount; a yellow plate at the top centre on SearchLayer) shows while the lobby is in view with
+  nothing over it (no popup, page, settings, PROFILE, wardrobe, search tab, match loading) and
+  opens the room's page. The room is left only on its page (its X and Android back ask CLOSE THIS
+  ROOM? / LEAVE THIS ROOM?: RoomPage.ask_leave).
   `Game.practice` (the setting "practice") is the target dummy for the match TRAINING starts: the
   lobby clears it whenever it opens (`Lobby._ready`), so START never plays the dummy and a save of
   1.11 or older that kept the DUMMY choice opens as TRAINING GROUND with its saved bot level; an

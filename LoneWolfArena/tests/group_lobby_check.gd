@@ -661,6 +661,12 @@ func _room(lobby: Lobby) -> void:
 		return
 	_touch_ok(popup)
 	await at.shot("g08_room_duo")
+	await _in_room_lobby(lobby)
+	popup = lobby.dialogs.modal
+	panel = popup.find_child("SlotPanel", true, false) if popup else null
+	if panel == null:
+		_fail("the room's page did not open again from the lobby")
+		return
 	await _tap(panel.find_child("Slot_0_1", true, false) as Control)
 	await at.wait(0.4)
 	await _tap(lobby.dialogs.modal.find_child("ConfirmOk", true, false) as Control if lobby.dialogs.modal else null)
@@ -694,6 +700,58 @@ func _room(lobby: Lobby) -> void:
 		_fail("a kicked player is not told (%s)" % _text(lobby.dialogs.modal, "NoticeText"))
 	lobby.dialogs.close_modal()
 	await at.wait(0.2)
+
+
+## The host with its DUO room open sees the lobby (here: the room's page closed without leaving,
+## as a window over it can): the lobby never leaves the room by itself (two-phone hunt H1: 1.11.0's
+## START played a TRAINING match there and closed the room for everyone). START reads IN ROOM and
+## opens the room's page, with TRAINING GROUND on the card too; the mode card is dimmed and opens
+## the page; the top tab RoomTab says IN ROOM 2/4 and opens it; SELECT MODE's TRAINING opens it.
+## The room stays open throughout and no match loads.
+func _in_room_lobby(lobby: Lobby) -> void:
+	var code := cloud.room_code
+	var mode_was := Game.mode
+	var size_was := Game.team_size
+	Game.mode = "training"
+	Game.team_size = 1
+	lobby.dialogs.close_modal()
+	await at.wait(0.5)
+	var tab := lobby.room_tab
+	var cap := lobby.start_btn.get_node_or_null(^"Caption") as Label
+	if tab == null or not tab.is_visible_in_tree() or tab.text != "IN ROOM 2/4" or tab.size.y < UI.TOUCH_MIN:
+		_fail("the lobby in a room shows no IN ROOM 2/4 tab at the top (%s)" % (tab.text if tab else "none"))
+	if cap == null or cap.text != "IN ROOM" or lobby.mode_card.modulate.a > 0.6 or lobby.start_btn.disabled:
+		_fail("the lobby in a room: START should read IN ROOM and the mode card be dimmed (%s, %.2f)" % [cap.text if cap else "?", lobby.mode_card.modulate.a])
+	await at.shot("g08b_lobby_in_room")
+	var page_open := func() -> bool:
+		return lobby.dialogs.modal != null and lobby.dialogs.modal.find_child("RoomPage", true, false) != null
+	await _tap(lobby.start_btn)
+	await at.wait(0.5)
+	if not page_open.call() or lobby.start_btn.disabled or not cloud.in_room() or cloud.room_code != code:
+		_fail("START in a room (TRAINING GROUND on the card) must open the room's page, keep the room and load no match")
+	if tab != null and tab.visible:
+		_fail("the IN ROOM tab still shows over the room's page")
+	lobby.dialogs.close_modal()
+	await at.wait(0.4)
+	await _tap(lobby.mode_card)
+	await at.wait(0.5)
+	if not page_open.call() or lobby.dialogs.modal.has_meta("mode_page"):
+		_fail("the dimmed mode card in a room must open the room's page, not SELECT MODE")
+	lobby.dialogs.close_modal()
+	await at.wait(0.4)
+	lobby.start_practice()               # (SELECT MODE's TRAINING, as the mode page calls it)
+	await at.wait(0.5)
+	if not page_open.call() or lobby.start_btn.disabled or Game.practice:
+		_fail("TRAINING in a room must open the room's page and load no match")
+	lobby.dialogs.close_modal()
+	await at.wait(0.4)
+	await _tap(tab)
+	await at.wait(0.5)
+	if not page_open.call() or not cloud.in_room() or cloud.room_code != code:
+		_fail("the IN ROOM tab must open the room's page")
+	Game.mode = mode_was
+	Game.team_size = size_was
+	lobby.update_start_gate()
 
 
 # ---------------------------------------------------------------- helpers

@@ -148,6 +148,10 @@ var _gate_leader_name := ""
 ## and the plate that stands in START's place while a search runs.
 var search_tab: SearchTab
 var _search_layer: CanvasLayer
+## While this phone hosts or sits in a CUSTOM ROOM (in_room_now): a small tab at the top centre
+## ("IN ROOM n/m") that leads back to the room's page whenever the lobby shows with nothing open
+## over it (_follow_room).
+var room_tab: Button
 var _matching: Button
 var _search_was := ""
 ## The member the leader's DUEL challenge went to (start_duel), "" when none waits: MATCHING...
@@ -649,6 +653,8 @@ func _build_ui() -> void:
 	UI.keep_clear_of_cutout(holder)
 	search_tab = SearchTab.new()
 	holder.add_child(search_tab)
+	room_tab = _build_room_tab()
+	holder.add_child(room_tab)
 
 
 func _build_top_bar(root: Control) -> void:
@@ -1098,6 +1104,9 @@ func _build_right_column(root: Control) -> void:
 		mode_card.connect(sig, mode_card.queue_redraw)
 	mode_card.pressed.connect(func() -> void:
 		Audio.play("ui_click", -4.0)
+		if in_room_now(Game.cloud_service()):
+			open_room_page()            # (dimmed in a room: the room's page holds its mode)
+			return
 		if search_kind() != "":
 			dialogs.notice("SELECT MODE", "CANCEL THE SEARCH FIRST")
 			return
@@ -1232,7 +1241,12 @@ func refresh_player_card() -> void:
 ## group of two), the rest explain in a notice. A friend joins a group through the social panel or
 ## the TEAM bar; custom rooms are on the mode page.
 func _start() -> void:
-	if start_btn.disabled or LobbyTeam.is_member():
+	if start_btn.disabled:
+		return
+	if in_room_now(Game.cloud_service()):
+		open_room_page()                # (in a room START reads IN ROOM: it never starts another match there)
+		return
+	if LobbyTeam.is_member():
 		return                          # (a member's START is the leader's: GroupWaitLeader shows instead)
 	var size := Game.team_size
 	var group_n := LobbyTeam.players()
@@ -1273,6 +1287,9 @@ func invite_for_duel() -> void:
 ## endless HP, no zone, no clock, nothing counted), whatever the mode card holds; not while a
 ## search runs or for a group member (the leader's lobby).
 func start_practice() -> void:
+	if in_room_now(Game.cloud_service()):
+		open_room_page()                # (a match here would close the room for everyone in it)
+		return
 	if search_kind() != "":
 		dialogs.notice("TRAINING", "CANCEL THE SEARCH FIRST")
 		return
@@ -1448,16 +1465,23 @@ func update_start_gate() -> void:
 	if _wait_leader == null:
 		return
 	var searching := search_kind() != ""
+	var room := in_room_now(Game.cloud_service())
 	var text := ""
-	if _gate_member and not searching:
+	if _gate_member and not searching and not room:
 		text = LobbyTeam.start_gate_text(true, false, _gate_leader_name)
 	if _wait_label.text != text:
 		_wait_label.text = text
 	_wait_leader.visible = text != ""
-	_matching.visible = (searching or duel_waiting()) and not start_btn.disabled
+	_matching.visible = (searching or duel_waiting()) and not start_btn.disabled and not room
 	start_btn.visible = text == "" and not _matching.visible
-	_show_gate("" if _gate_member or start_btn.disabled else start_gate(Game.mode, Game.team_size, LobbyTeam.players(), Game.duel))
-	var box_ok := LobbyDialogs.size_box_allowed(_gate_member, searching)
+	_show_gate("" if _gate_member or start_btn.disabled or room else start_gate(Game.mode, Game.team_size, LobbyTeam.players(), Game.duel))
+	# In a room (host or player) START is IN ROOM, back to the room's page, and the mode card is dimmed.
+	var cap := start_btn.get_node_or_null(^"Caption") as Label
+	if cap and not start_btn.disabled and cap.text != ("IN ROOM" if room else "START"):
+		UI.set_caption(start_btn, "IN ROOM" if room else "START")
+	if mode_card and mode_card.modulate.a != (MODE_CARD_DIM if room else 1.0):
+		mode_card.modulate = Color(1, 1, 1, MODE_CARD_DIM if room else 1.0)
+	var box_ok := LobbyDialogs.size_box_allowed(_gate_member, searching) and not room
 	var fig := mode_card.get_node_or_null(^"SizeBoxButton") as Control if mode_card else null
 	if fig:
 		fig.visible = box_ok
@@ -1681,6 +1705,76 @@ static func start_gate(m: String, size: int, group_n: int, duel: bool) -> String
 	return String(GATE_REASONS.get(start_route(m, size, Game.TEAMS_ONLINE, group_n, duel), ""))
 
 
+## The mode card's opacity while this phone is in a CUSTOM ROOM (dimmed: the room holds the mode).
+const MODE_CARD_DIM := 0.45
+
+
+## Whether this phone hosts a CUSTOM ROOM or sits in one (Cloud.in_room; a host's room open before
+## its group exists too). Then the lobby never leaves the room by itself: START reads IN ROOM and
+## opens the room's page again, as do the dimmed mode card and SELECT MODE's TRAINING, and the top
+## tab RoomTab ("IN ROOM n/m") leads back to it (1.11.0's START played a TRAINING match there and
+## closed the room for everyone in it). The room is left only on its page (X: CLOSE THIS ROOM? /
+## LEAVE THIS ROOM?).
+static func in_room_now(cloud: Cloud) -> bool:
+	return cloud != null and (cloud.in_room() or cloud.room_code != "")
+
+
+## The top tab's text in a room: "IN ROOM n/m" (the players in it and its places, as the room's
+## page counts them: RoomCount), "IN ROOM" before the room's group exists, "" out of a room.
+static func room_tab_text(cloud: Cloud) -> String:
+	if not in_room_now(cloud):
+		return ""
+	if not cloud.in_room():
+		return "IN ROOM"
+	return "IN ROOM %d/%d" % [cloud.group_members().size(), NetGroup.cap(int(cloud.group.get("size", 1)), true)]
+
+
+## Back to the room's page (START's IN ROOM, the dimmed mode card, the top tab): what is open over
+## the lobby closes first.
+func open_room_page() -> void:
+	close_layers()
+	friends.open("room")
+
+
+## The top tab RoomTab: a small yellow plate hanging from the top centre (as the search tab), with
+## the room's count; a tap opens the room's page (open_room_page).
+func _build_room_tab() -> Button:
+	var b := Button.new()
+	b.name = "RoomTab"
+	b.visible = false
+	b.focus_mode = Control.FOCUS_NONE
+	b.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	b.offset_left = -130.0
+	b.offset_right = 130.0
+	b.offset_top = 0.0
+	b.offset_bottom = UI.TOUCH_MIN
+	b.add_theme_font_override("font", UI.font("heavy"))
+	b.add_theme_font_size_override("font_size", 22)
+	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(st, SearchTab.INK_DARK)
+	var plate := UI.chamfer(UI.ACCENT, 14, 2, UI.ACCENT_EDGE, 10.0, ["bl", "br"])
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		b.add_theme_stylebox_override(st, plate)
+	b.pressed.connect(func() -> void:
+		Audio.play("ui_click", -4.0)
+		open_room_page())
+	return b
+
+
+## Every frame: the top tab shows in a room while the lobby is in view (no popup, page, panel or
+## window over it; no search tab, no match loading) and follows the room's count.
+func _follow_room() -> void:
+	if room_tab == null:
+		return
+	var t := room_tab_text(Game.cloud_service())
+	var shown := t != "" and dialogs.modal == null and dialogs.size_box == null and _find_settings() == null \
+		and profile_ui.layer == null and wardrobe == null and not search_tab.is_shown() and not start_btn.disabled
+	if room_tab.visible != shown:
+		room_tab.visible = shown
+	if shown and room_tab.text != t:
+		room_tab.text = t
+
+
 ## The match on this phone loads now (Game.team_match set by the caller: {} for the 1 vs 1).
 func load_match() -> void:
 	Game.online = false
@@ -1796,6 +1890,7 @@ func _process(delta: float) -> void:
 	team.process(delta)
 	social.process()
 	_follow_search(delta)
+	_follow_room()
 	if group_view:
 		group_view.visible = wardrobe == null      # the wardrobe's view is the hero's alone
 	_place_plates()

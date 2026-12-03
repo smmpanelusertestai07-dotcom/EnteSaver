@@ -217,9 +217,13 @@ func _room_cloud() -> void:
 	var gk := Crypto.new().generate_rsa(1024)
 	host._use_key(hk)
 	guest._use_key(gk)
+	_check(not Lobby.in_room_now(host) and Lobby.room_tab_text(host) == "" and not Lobby.in_room_now(null),
+		"out of a room the lobby's START is START and no IN ROOM tab shows")
 	host.open_room("4821", {}, "424242", 2)
 	_check(host.in_room() and int(host.group.size) == 2 and String(host.group.room) == "424242" and host.is_group_leader(),
 		"a DUO room is the host's own group")
+	_check(Lobby.in_room_now(host) and Lobby.room_tab_text(host) == "IN ROOM 1/4",
+		"the host in its DUO room: the lobby is IN ROOM (its top tab IN ROOM 1/4; START opens the room's page, H1)")
 	guest.join_room("424242", "4821")
 	var ask := {"t": "ask", "from": guest.my_id, "name": "GUEST", "bundle": "default", "pk": guest._pk_pem,
 		"mac": guest._room_tag(guest._join.key, "ask", guest.my_id)}
@@ -246,6 +250,8 @@ func _room_cloud() -> void:
 	host._on_gjoin(guest.my_id, {"name": "GUEST", "bundle": "default"})
 	var m := host.group_members()
 	_check(m.size() == 2 and int(m[1].team) == 1 and int(m[1].slot) == 2, "the newcomer takes ORANGE's first place (%s)" % str(m))
+	_check(Lobby.room_tab_text(host) == "IN ROOM 2/4" and Lobby.in_room_now(guest) and String(guest.group.room) == "424242",
+		"the room's count follows its players (IN ROOM 2/4); a player in someone's room is IN ROOM too")
 	host._on_gslot(guest.my_id, {"t": 0, "s": 0})
 	_check(int(host.group_members()[1].slot) == 2, "a place the host holds cannot be taken")
 	host._on_gslot(guest.my_id, {"t": 0, "s": 1})
@@ -261,6 +267,7 @@ func _room_cloud() -> void:
 	_check(host.group_members().size() == 1 and not (host._grp.invited as Dictionary).has(guest.my_id), "a KICKed player is not let in again")
 	host.close_room()
 	_check(not host.in_room() and host.group.is_empty(), "CLOSE ROOM ends the room's group")
+	_check(not Lobby.in_room_now(host) and Lobby.room_tab_text(host) == "", "a closed room: START is START again")
 	# An older build (an "ask" without "rv") plays a DUO room by today's rules: a room set to
 	# FIRST TO 7 keeps it out; with "rv" (this build) it gets in.
 	host.open_room("4821", RoomRules.classic(2), "424242", 2)
