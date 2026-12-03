@@ -47,7 +47,6 @@ var _room_join_code := ""              # the room this phone asked to join (for 
 var rooms_size := 0                    # the room list's team-size tab (0 ALL TEAM SIZES, 1 SOLO, 2 DUO, 4 SQUAD)
 var rooms_open_only := false           # ... and its OPEN ONLY field (RoomList)
 var _rooms_on := false                 # this lobby asked the cloud for the live room list (Cloud.start_rooms)
-var _rooms_badge := -1                 # the number SELECT MODE's CUSTOM ROOM button shows
 var _group_ok := false                 # the player said yes to leaving their group for a room (_ask_leave_group)
 const TAP_GUARD_MS := 350              # a tap on a room's row this soon after the rows moved is not trusted
 var _dir_on := false                   # this window asked the cloud for the player cards
@@ -511,7 +510,6 @@ func _follow_rooms() -> void:
 	if want == _rooms_on:
 		return
 	_rooms_on = want
-	_rooms_badge = -1
 	if want:
 		Game.cloud_service().start_rooms("lobby")
 	elif Game.cloud:
@@ -519,14 +517,16 @@ func _follow_rooms() -> void:
 
 
 ## SELECT MODE's CUSTOM ROOM button (ModeWay_rooms): the number of rooms with a free place, live
-## (LobbyDialogs.set_rooms_count), while that page is open.
+## (LobbyDialogs.set_rooms_count), while that page is open. The number a page shows is kept on that
+## page (its meta "rooms_open"), not here: a page opened again or built again while the list stayed
+## live (from a room page, say) gets its tag at the next tick even when the number is the same.
 func _update_rooms_badge() -> void:
 	var m := lobby.dialogs.modal if lobby and lobby.dialogs else null
 	if m == null or not is_instance_valid(m) or not m.has_meta("mode_page"):
 		return
 	var n := int(NetRooms.hub().count().open) if Game.cloud_service().status == "online" else 0
-	if n != _rooms_badge:
-		_rooms_badge = n
+	if int(m.get_meta("rooms_open", -1)) != n:
+		m.set_meta("rooms_open", n)
 		LobbyDialogs.set_rooms_count(m, n)
 
 

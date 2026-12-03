@@ -304,6 +304,12 @@ func run(at: Node) -> int:
 	_check(open_tag != null and open_tag.visible and open_tag.text == "5 OPEN" and hub.cards.size() == 7,
 		"SELECT MODE's CUSTOM ROOM button counts the rooms that can be joined: 5 OPEN (%s)" % (open_tag.text if open_tag else "-"))
 	await at.shot("l06f_modes_rooms_open")
+	# the page built again while the list stays live and the number is the same: its own tag again
+	lobby.dialogs.select_mode()
+	await at.wait(0.8)
+	open_tag = lobby.dialogs.modal.find_child("RoomsOpen", true, false) as Label if lobby.dialogs.modal else null
+	_check(open_tag != null and open_tag.visible and open_tag.text == "5 OPEN",
+		"... and the page built again with the same number shows it again (%s)" % (open_tag.text if open_tag else "-"))
 	hub.reset()
 	lobby.friends.open("room")
 	await at.wait(0.6)
