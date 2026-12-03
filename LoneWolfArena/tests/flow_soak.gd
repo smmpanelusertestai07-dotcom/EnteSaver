@@ -5,6 +5,11 @@ extends Node
 ## Each match: prep (weapon pick timer), fight until the bot is killed (alternating with the
 ## player being killed or a time-out), results screen, back to the lobby.
 ## A killed fighter must stay on the floor. Prints one line per round and "FLOW SOAK DONE bad=N".
+## The lobby plays offline here (run_checks.sh points every step without a relay of its own at a
+## closed local port), so nothing published on the public relays can change the counts.
+
+## Over a limit at the end: measured again every 0.5 s for up to this long before it counts.
+const SETTLE_S := 8.0
 
 var bad := 0
 var at: Node
@@ -63,14 +68,28 @@ func run(autotest: Node) -> int:
 			base_nodes = nodes
 			base_objects = objects
 			base_mem = mem
-		at.log_line("round %d (%s): nodes=%d objects=%d orphans=%d static_mem=%.1f MB" % [
-			i, ["bot killed", "player killed", "time-out"][i % 3], nodes, objects, orphans, mem / 1048576.0])
+		at.log_line("round %d (%s): nodes=%d objects=%d resources=%d orphans=%d static_mem=%.1f MB" % [
+			i, ["bot killed", "player killed", "time-out"][i % 3], nodes, objects,
+			int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)), orphans, mem / 1048576.0])
 		if orphans > 0:
 			_fail("round %d: %d orphan nodes" % [i, orphans])
 	if rounds >= 4:
 		var nodes := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 		var objects := int(Performance.get_monitor(Performance.OBJECT_COUNT))
 		var mem := int(Performance.get_monitor(Performance.MEMORY_STATIC))
+		# A lobby just opened can still hold the last match's resources for a moment (a free at the
+		# end of a frame, a thread's last reference): before calling the growth a leak, let it settle
+		# for up to SETTLE_S and measure again. A leak stays; the log says what was measured when.
+		var waited := 0.0
+		while (mem > base_mem + 24 * 1048576 or objects > base_objects + 400) and waited < SETTLE_S:
+			await at.wait(0.5)
+			waited += 0.5
+			nodes = int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+			objects = int(Performance.get_monitor(Performance.OBJECT_COUNT))
+			mem = int(Performance.get_monitor(Performance.MEMORY_STATIC))
+		if waited > 0.0:
+			at.log_line("measured again %.1f s later: nodes=%d objects=%d resources=%d static_mem=%.1f MB" % [
+				waited, nodes, objects, int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)), mem / 1048576.0])
 		if nodes > base_nodes + 5:
 			_fail("node count grew from %d to %d across rounds" % [base_nodes, nodes])
 		if objects > base_objects + 400:

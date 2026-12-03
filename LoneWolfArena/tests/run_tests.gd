@@ -1115,7 +1115,8 @@ func _test_settings_panel() -> void:
 		"the tabs and the not-shown list name real settings")
 	_check(SettingsPanel.TABS == ["DISPLAY", "SENSITIVITY", "CONTROLS", "SOUND", "ONLINE", "ACCOUNT", "HUD", "VIBRATION", "INFORMATION"]
 		and SettingsPanel.MENU.map(func(m: Array) -> String: return String(m[0])) == ["IN-MATCH", "DISPLAY", "SOUND", "ONLINE", "ACCOUNT"]
-		and SettingsPanel.MENU[0][1] == [6, 2, 1, 7, 8], "the tabs: IN-MATCH (HUD, CONTROLS, SENSITIVITY, VIBRATION, INFORMATION), DISPLAY, SOUND, ONLINE, ACCOUNT")
+		and SettingsPanel.MENU[0][1] == [6, 2, 8, 1, 7], "the tabs: IN-MATCH (HUD, CONTROLS, INFORMATION, SENSITIVITY, VIBRATION), DISPLAY, SOUND, ONLINE, ACCOUNT")
+	_check(SettingsPanel.LOBBY_ONLY == ["ONLINE", "ACCOUNT"], "in a match the column leaves out ONLINE and ACCOUNT")
 	var pages := []
 	for m: Array in SettingsPanel.MENU:
 		pages.append_array(m[1])
@@ -1185,6 +1186,15 @@ func _test_settings_panel() -> void:
 	slider.value = 50
 	_check(Game.settings.sens_freelook == 50 and panel._preset_index() == -1,
 		"a slider moved off the preset applies at once")
+	_check(panel._save_timer != null and not panel._save_timer.is_stopped()
+		and is_equal_approx(panel._save_timer.wait_time, SettingsPanel.SAVE_DELAY_S),
+		"a change starts the short save timer (it is written even if the app is killed with the panel open)")
+	var fl_row := panel.find_child("Row_sens_freelook", true, false) as Control
+	_check(not bool(Game.settings.freelook_button) and fl_row != null and fl_row.modulate.a < 0.9,
+		"Free Look is dimmed while the free look button is off (it turns nothing then)")
+	_check(SettingsPanel.GRAPHICS_NOTES.size() == Game.GRAPHICS_NAMES.size()
+		and String(SettingsPanel.GRAPHICS_NOTES[1]).begins_with("Medium: shadows"),
+		"each graphics level has its own true note (shadows and glow from MEDIUM)")
 	_check(panel._sel == "sens_freelook" and panel.find_child("Preview", true, false).visible, "moving a slider selects its row (the preview follows)")
 	# Stepped back to the preset's numbers, the sliders are that preset again.
 	for k: String in sens:
@@ -1259,8 +1269,8 @@ func _test_settings_panel() -> void:
 	_check(panel.find_child("Toggle_show_fps", true, false) == null and panel.find_child("Toggle_vibration", true, false) == null
 		and panel.find_child("ClearCache", true, false) == null, "DISPLAY: no FPS counter, vibration or cache rows")
 	panel._on_graphics(3)
-	_check(Game.settings.graphics == 2 and Game.settings.graphics_auto == false and panel._graphics_note.text.begins_with("Low"),
-		"picking HIGH turns AUTO off")
+	_check(Game.settings.graphics == 2 and Game.settings.graphics_auto == false and panel._graphics_note.text.begins_with("High:"),
+		"picking HIGH turns AUTO off; the note tells what HIGH does (%s)" % panel._graphics_note.text)
 	panel._on_graphics(4)
 	_check(panel._ask_layer != null and Game.settings.graphics == 2 and (gseg.get_child(3) as Button).button_pressed
 		and not (gseg.get_child(4) as Button).button_pressed, "EXTREME asks first (it can heat the phone); the row keeps HIGH meanwhile")

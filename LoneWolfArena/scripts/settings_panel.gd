@@ -46,9 +46,26 @@ extends Control
 
 signal closed
 
+## A change is written to settings.json this long after the last one (and when the app goes to the
+## background, and when the panel closes): a setting survives the app being killed meanwhile.
+const SAVE_DELAY_S := 0.5
+## The graphics row's note for a level picked by hand: what that level really does (Arena.apply_graphics:
+## the 3D resolution 70 / 85 / 100 %, shadows and glow from MEDIUM, smooth edges (MSAA) from HIGH,
+## the finer shadow map from EXTREME; Effects.configure: lights on shots from HIGH).
+const GRAPHICS_NOTES := [
+	"Low: 70 % resolution, no shadows or glow; runs best on older phones",
+	"Medium: shadows and glow, 85 % resolution",
+	"High: full resolution, smooth edges, lights on shots and blasts",
+	"Extreme: as High, with finer shadows",
+]
+
 const TABS := ["DISPLAY", "SENSITIVITY", "CONTROLS", "SOUND", "ONLINE", "ACCOUNT", "HUD", "VIBRATION", "INFORMATION"]
 ## The tab column top to bottom: [caption, its pages (indices into TABS; more than one: sub-tabs)].
-const MENU := [["IN-MATCH", [6, 2, 1, 7, 8]], ["DISPLAY", [0]], ["SOUND", [3]], ["ONLINE", [4]], ["ACCOUNT", [5]]]
+## IN-MATCH's sub-tabs in the reference's order: HUD, CONTROLS, INFORMATION, SENSITIVITY, VIBRATION.
+const MENU := [["IN-MATCH", [6, 2, 8, 1, 7]], ["DISPLAY", [0]], ["SOUND", [3]], ["ONLINE", [4]], ["ACCOUNT", [5]]]
+## Column entries left out while a match runs (as the reference's in-match settings): ONLINE's switches
+## act from the next match on, and ACCOUNT's DELETE MY DATA works only in the lobby.
+const LOBBY_ONLY := ["ONLINE", "ACCOUNT"]
 ## The settings each page shows, and its RESET puts back (HUD and ACCOUNT have none: no RESET).
 const TAB_KEYS := [
 	["graphics_auto", "graphics", "fps", "visual_effects", "minimap_turns"],
@@ -126,6 +143,8 @@ const FREELOOK_NOTES := [
 ## the values of version 5 keep their meaning).
 const LEFT_FIRE_VALUES := [2, 0, 1]
 ## The sensitivity rows top to bottom: [title, setting, note].
+## The Free Look row's note while the free look button is off (CONTROLS): the slider has no effect then.
+const FREELOOK_OFF_NOTE := "Only with the free look button: turn it on in CONTROLS"
 const SENS_ROWS := [
 	["General", "sens_general", "How fast the camera turns when you drag the right side"],
 	["Red Dot", "sens_reddot", "Turning while aiming down the red-dot sight"],
@@ -198,10 +217,17 @@ var busy := false
 var in_match := false
 ## Set by the in-match menu (PauseMenu): CUSTOM then opens the editor over the match.
 var edit_hud := Callable()
+var _save_timer: Timer
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_save_timer = Timer.new()
+	_save_timer.name = "SaveSoon"
+	_save_timer.one_shot = true
+	_save_timer.wait_time = SAVE_DELAY_S
+	_save_timer.timeout.connect(Game.persist_settings)
+	add_child(_save_timer)
 	var scene := get_tree().current_scene
 	if scene and scene.has_method("open_pause"):
 		in_match = true
@@ -230,6 +256,8 @@ func _ready() -> void:
 	_menu.custom_minimum_size = Vector2(MENU_W - 16.0, 0)
 	add_child(_menu)
 	for m in MENU.size():
+		if in_match and String(MENU[m][0]) in LOBBY_ONLY:
+			continue
 		var b := _menu_button(String(MENU[m][0]), m)
 		_menu.add_child(b)
 		_menu_buttons[m] = b
@@ -419,6 +447,13 @@ func _apply(key: String, value: Variant) -> void:
 		Game.vibrate(40, String(kind))  # a short buzz: this is what it does
 	if _prows.has(_sel):
 		_refresh_preview()
+	save_soon()
+
+
+## Writes the settings SAVE_DELAY_S after the last change (one write for a slider dragged along).
+func save_soon() -> void:
+	if _save_timer and _save_timer.is_inside_tree():
+		_save_timer.start()
 
 
 ## The MENU entry that holds page `page`.
@@ -916,7 +951,7 @@ func _build_display() -> void:
 	var fps_seg := UI.segmented(labels, fps_sel, func(v: int) -> void: _set_fps(int(fps_opts[v])), 17, 104.0)
 	fps_seg.name = "FpsChoice"
 	_body.add_child(_plate("Frame rate", fps_seg, _fps_note(fps_opts)))
-	_body.add_child(_plate("Visual effects", _toggle("visual_effects"), "Lights on shots and blasts, full sparks; off helps weak phones"))
+	_body.add_child(_plate("Visual effects", _toggle("visual_effects"), "All the sparks, and lights on shots and blasts from High graphics; off helps weak phones"))
 	_body.add_child(UI.spacer(4))
 	_body.add_child(UI.section("MINIMAP"))
 	var turns := bool(Game.settings.minimap_turns)
@@ -984,6 +1019,7 @@ func _set_graphics(i: int) -> void:
 	Game.apply_settings()
 	Game.settings_changed.emit()          # the arena / lobby re-apply graphics at once
 	_refresh_graphics()
+	save_soon()
 
 
 func _set_fps(f: int) -> void:
@@ -994,6 +1030,7 @@ func _set_fps(f: int) -> void:
 	if bool(Game.settings.graphics_auto):
 		Game.start_auto_graphics()        # AUTO picks again for the new frame rate
 		Game.settings_changed.emit()
+	save_soon()
 
 
 ## The graphics row as the settings are now: AUTO or the level selected, AUTO's pick marked
@@ -1022,7 +1059,7 @@ func _refresh_graphics() -> void:
 		elif auto:
 			_graphics_note.text = "AUTO picked %s for this phone" % picked
 		else:
-			_graphics_note.text = "Low runs best on older phones; Extreme adds shadows, MSAA and glow"
+			_graphics_note.text = String(GRAPHICS_NOTES[level])
 
 
 ## The dim note under a UI.plate_row's title.
@@ -1078,8 +1115,15 @@ func _sens_row(title: String, key: String, note: String) -> void:
 	elif key != "sens_general":
 		spot = "scope"
 		callout = "Aim, then drag to turn"
-	_prow(key, title, st, func() -> Dictionary:
+	# Free look turns only with the eye button: without it the number changes nothing (it stays
+	# settable), the row is dimmed and its note says where the button is.
+	var idle := key == "sens_freelook" and not bool(Game.settings.freelook_button)
+	if idle:
+		note = FREELOOK_OFF_NOTE
+	var row := _prow(key, title, st, func() -> Dictionary:
 		return {"pic": pic, "spot": spot, "callout": callout, "value": "", "text": note})
+	if idle:
+		row.modulate.a = 0.55
 
 
 ## The preset the sensitivities match, or -1.
@@ -1152,6 +1196,10 @@ func _build_controls() -> void:
 		return {"pic": "hud.png", "spot": "swipe", "callout": "Drag the right side to look around", "value": "OFF",
 			"text": FREELOOK_NOTES[0]})
 	_body.add_child(UI.spacer(2))
+	_body.add_child(UI.section("ITEMS"))      # (before MOVEMENT, where the reference has its throwables)
+	_switch_prow("wall_quick", "Quick wall", "wall", "TAP to place the wall",
+		"Tap WALL to place it at once; the gun stays in hand", "Tap WALL to take the wall in hand, then FIRE to place it")
+	_body.add_child(UI.spacer(2))
 	_body.add_child(UI.section("MOVEMENT"))
 	var dynamic := bool(Game.settings.dynamic_joystick)
 	var joy_seg := UI.segmented(JOYSTICK_NAMES, 0 if dynamic else 1, _set_joystick, 16, 130.0)
@@ -1167,10 +1215,6 @@ func _build_controls() -> void:
 		var v := clampi(int(Game.settings.run_mode), 0, RUN_MODE_NAMES.size() - 1)
 		return {"pic": "hud.png", "spot": "joystick" if v == 1 else "sprint", "callout": ["Tap to sprint", "Push past the ring", "Tap, or push past the ring"][v],
 			"value": RUN_MODE_NAMES[v], "text": RUN_MODE_NOTES[v]})
-	_body.add_child(UI.spacer(2))
-	_body.add_child(UI.section("ITEMS"))
-	_switch_prow("wall_quick", "Quick wall", "wall", "TAP to place the wall",
-		"QUICK WALL - TAP WALL TO PLACE IT AT ONCE; the gun stays in hand", "Tap WALL to take the wall in hand, then FIRE to place it")
 
 
 # ---------------------------------------------------------------- INFORMATION
@@ -1469,6 +1513,7 @@ func _reset_tab() -> void:
 	if "graphics" in keys or keys.any(func(k: String) -> bool: return k in SCENE_KEYS):
 		Game.settings_changed.emit()
 	_show_tab(_current)
+	save_soon()
 
 
 ## Closes the panel the way its X does (saved, `closed` emitted, freed); nothing while a task runs
@@ -1489,6 +1534,9 @@ func _close() -> void:
 ## never while something was opened on top of it (a challenge popup in the lobby: that one takes
 ## the back) or a task runs (busy).
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		Game.persist_settings()      # (the phone may end the app while it is in the background)
+		return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_inside_tree():
 		if covered() or busy:
 			return

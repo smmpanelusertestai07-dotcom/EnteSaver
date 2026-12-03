@@ -64,6 +64,11 @@ LOGS="$(mktemp -d)"
 export XDG_DATA_HOME="$LOGS/userdata"
 # Matches are first to 5 rounds; the checks play one-round matches unless they test the rounds.
 export LW_ROUNDS_TO_WIN=1
+# No check talks to the public relays. The lobby goes online by itself, so without this every step
+# would join the real public topics and count whatever anyone publishes there at that moment. The
+# online steps start tests/mqtt_mock.gd and point LW_MQTT_URL at it; every other step gets this
+# closed local port: its connection fails at once and it plays offline.
+export LW_MQTT_URL=ws://127.0.0.1:9
 fail=0
 step() { # step <name> <command...>
   local name="$1"; shift
