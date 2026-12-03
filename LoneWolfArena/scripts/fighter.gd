@@ -107,6 +107,10 @@ var healing := false
 var heal_left := 0.0
 var aim_yaw := 0.0
 var aim_pitch := 0.0
+## The drawn body's yaw off the aim (radians; the model turns by it): the player's body faces where
+## it runs, or keeps its facing while it stands and the camera goes round (Player._update_body_turn);
+## an online opponent's comes with its state (RemoteFighter); a bot's stays 0.
+var body_turn := 0.0
 var move_dir := Vector2.ZERO
 var want_jump := false
 var frozen := false
@@ -217,7 +221,13 @@ func set_loadout(weapon_id: String) -> void:
 ## visible part of the body counts (spheres left gaps at the shoulders, hips, knees and limbs).
 ## Zones: "head", "body" (the arms too) and "limb" (legs and feet, less damage).
 ## Entry: zone, end A, end B ("" = a sphere at A), radius, extension past B (m).
-const HEAD_RADIUS := 0.15            # the head's hit zone, a sphere (the aim's head band too)
+## The head is a sphere of HEAD_RADIUS (the aim's head band too) HEAD_LIFT m above the head bone
+## along the head's up, fitted to the head the mesh has: about 0.245 m from the chin to the crown
+## with the hair, 0.19 m wide (tests/head_share_check.gd measures it). The earlier sphere (0.15 m,
+## 0.07 m up) reached 6 cm past the head on either side and 8 cm over the hair: near misses counted
+## as headshots.
+const HEAD_RADIUS := 0.12
+const HEAD_LIFT := 0.025
 const HITBOX_DEFS := {
 	"head": ["head", "head", "", HEAD_RADIUS, 0.0],
 	"neck": ["body", "neck", "head", 0.075, 0.0],
@@ -275,7 +285,7 @@ func _update_hitboxes() -> void:
 		var area: Area3D = _boxes[key]
 		var a := model.bone_position(String(d[1]))
 		if String(d[2]) == "":
-			area.global_position = a + (model.head_up() * 0.07 if key == "head" else Vector3.ZERO)
+			area.global_position = a + (model.head_up() * HEAD_LIFT if key == "head" else Vector3.ZERO)
 			continue
 		var b := model.bone_position(String(d[2]))
 		var axis := b - a
@@ -578,6 +588,9 @@ func reset_for_round(pos: Vector3, yaw: float) -> void:
 	global_position = pos
 	aim_yaw = yaw
 	aim_pitch = 0.0
+	body_turn = 0.0
+	if model != null:
+		model.rotation.y = 0.0
 	set_stance(Stance.STAND, true)
 	collision_layer = LAYER_BODY
 	collision_mask = LAYER_WORLD | LAYER_BODY | LAYER_SHIELD
@@ -1103,13 +1116,24 @@ func _physics_process(delta: float) -> void:
 	model.sprint = sprinting
 	model.aiming = ads
 	model.update_locomotion(Vector2(local_v.x, -local_v.z), stance, now_floor, delta)
-	model.set_aim(aim_pitch, aim_forward())
+	_set_model_aim()
 
 
-## The yaw the model is drawn at (locomotion plays relative to it): the aim's, except while the
-## player's free look holds the body still (Player.drawn_yaw).
+## The yaw the model is drawn at (locomotion plays relative to it, so a body that faces where it
+## runs plays the forward run): the aim's plus body_turn.
 func drawn_yaw() -> float:
-	return aim_yaw
+	return aim_yaw + body_turn
+
+
+## The model's aim: along the aim. A body turned off it (body_turn) points its gun the way it faces
+## (along the aim the gun would stick out sideways or through the chest), and the chest's bend after
+## the pitch fades out with the turn (with the aim behind it, it would bend backwards).
+func _set_model_aim() -> void:
+	if absf(body_turn) <= 0.01:
+		model.set_aim(aim_pitch, aim_forward())
+		return
+	var pitch := aim_pitch * maxf(cos(body_turn), 0.0)
+	model.set_aim(pitch, -(Basis(Vector3.UP, drawn_yaw()) * Basis(Vector3.RIGHT, pitch)).z)
 
 
 func _land() -> void:

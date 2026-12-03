@@ -27,11 +27,13 @@ const PITCH_MAX := 62.0
 ## Aim assist tuning. The feel being matched: the crosshair slows down and "sticks" to an enemy
 ## it is over and follows them when they strafe; firing pulls it sideways onto the body and holds
 ## it against the recoil: on the chest after a plain press, and once the thumb has dragged, at the
-## height the drag left it (anywhere on the body, or the head), however slowly or unevenly the
-## thumb moved. An upward drag from the body meets the head as a "stop" that takes a fixed share
-## of the screen in thumb travel at any distance: a tiny drag stays on the body, a normal one ends
-## on the head, only a very long one goes over it (a short overshoot is pulled back onto the
-## head). The first shot waits a moment for a drag that starts with the press.
+## height the drag left it (anywhere on the body, or the head), however slowly or
+## unevenly the thumb moved. A headshot needs the crosshair on the head (its hit zone): an upward
+## drag from the body meets the head as a small "stop" that takes a fixed share of the screen in
+## thumb travel at any distance (head_drag): a tiny drag stays on the body, one of about the right
+## length ends on the head, a longer one goes over it and stays there (nothing pulls it back down
+## onto the head, and a crosshair beside the head holds the body). The first shot waits a moment
+## for a drag that starts with the press.
 const ASSIST := {
 	"strength": 0.9,            # overall assist; each gun scales it by its "assist" factor
 	"range_hip": 30.0,          # metres, hip fire / red dot
@@ -42,10 +44,10 @@ const ASSIST := {
 	"track_deg": 3.0,           # tracking keeps following while the crosshair is this close to the body
 	"friction": 0.4,            # look sensitivity multiplier on the body (lower = stickier)
 	"head_band": HEAD_RADIUS,   # m around the head centre that counts as the head: its hit zone
-	"lip": 0.25,                # m over the head band that still slows a drag and pulls back to the head
 	"neck_drag": 0.04,          # screen heights of drag from the chest up to the head band
-	"head_drag": 0.26,          # screen heights of drag the head band takes up: the head "stop"
-	"lip_drag": 0.08,           # and the lip over it; a longer drag goes over the head
+	"head_drag": 0.05,          # screen heights of drag the head band takes up (the head "stop"); a
+	                            # longer drag goes over the head (it took 0.26, with a lip over it
+	                            # that pulled an overshoot back: most drags ended on the head)
 	"drag_dead": 0.006,         # screen heights the thumb must travel up or down after the press before
 	                            # it counts as a drag (a resting thumb's jitter stays inside it)
 	"drag_side": 0.35,          # sideways share an upward drag on the target keeps (the body lock)
@@ -54,19 +56,28 @@ const ASSIST := {
 	"pull_max_deg": 160.0,      # deg/s cap of that pull (a fast drag still breaks away)
 	"on_target_spread": 0.35,   # spread multiplier while the crosshair is on the target (full strength)
 }
-## Free look with no button (the default camera): standing still, a look drag turns the camera and
-## the aim around the character while its body keeps facing where it stood, so the camera can go
-## all the way round to its face (body_turn holds the drawn body's yaw off the aim). Anything that
-## acts along the aim turns the body back: moving (in BODY_TURN_RATE: it turns, then runs away from
-## the camera), aiming, an item in hand or firing (at once: the shots leave where the crosshair is,
-## the camera stays put). Running, a drag turns the run with the camera. The eye button (setting
-## Free look button) still turns only the camera, also while running.
-const BODY_TURN_RATE := 16.0
-const BODY_HOLD_SPEED := 1.0     # m/s: slower than this the body counts as standing still
+## Where the drawn body faces (Fighter.body_turn, its yaw off the aim), each frame (facing_mode):
+## - "aim": firing, aiming down a sight, an item in hand or thrown, knocked, the victory pose, and
+##   moving within FACE_RUN_DELAY s after any of those: the body faces the crosshair and strafes.
+##   Firing, the sight and an item turn it there at once (face_aim: the shots leave where the
+##   crosshair is, the camera stays put);
+## - "run": moving otherwise (the stick, or the auto sprint): the body turns to where it moves,
+##   camera-relative (stick up: away from the camera; sideways: to that side; down: round, running
+##   toward the camera), at BODY_TURN_RATE and at most BODY_TURN_MAX, on the floor and in the air,
+##   and plays the forward run (no strafing legs). A look drag turns the camera and the run together:
+##   the body keeps its angle to the camera (stick up: its back stays to it);
+## - "hold": standing still (the free look with no button, the default camera): a look drag turns
+##   the camera and the aim round the character while its body keeps facing where it stood, so the
+##   camera can go all the way round to its face; its head looks toward the camera's look.
+## The eye button (setting Free look button) still turns only the camera, also while running.
+const BODY_TURN_RATE := 14.0     # 1/s: the turn toward where the body should face (exponential) ...
+const BODY_TURN_MAX := 14.0      # ... at most this fast (rad/s: half a turn in about a quarter second)
+const FACE_RUN_DELAY := 0.45     # s the moving body keeps facing the crosshair after a shot, the sight or an item
+const MOVE_FACE_MIN := 0.12      # stick deflection from which the body counts as moving (the HUD's dead zone)
 const HEAD_FOLLOW := 0.9         # rad the held body's head turns at most toward the camera's look
 const DRAG_SHOT_WINDOW := 0.15   # s the first shot may wait for a drag that starts with the press
 const DRAG_SHOT_START := 0.04    # no drag by then (or the drag paused): it fires
-const DRAG_SHOT_SETTLE := 0.15   # more s it waits while a drag that ended high on the head or just over it is pulled in
+const DRAG_SHOT_SETTLE := 0.15   # more s it waits while a drag that ended high on the head is pulled to its middle
 const HOLD_F_MIN := -3.0         # the lowest height firing holds on a body (0 the chest, 1 the head band's bottom): the feet
 ## The look response, measured on the reference with the same strokes on both games (design/
 ## STYLE_SPEC "Look response"). The view turns with the finger's place from where it went down,
@@ -104,11 +115,10 @@ var _v_moved := false                 # the thumb moved up or down in this tick
 var _hold_f := 0.0                    # the height firing holds on the body: 0 the chest, 1 the head band's bottom
 var _since_v_move := 99.0             # s since the last vertical movement at all (the first shot)
 var _on_column := false               # crosshair level with the target (the drag regions apply)
-var _chest_p := 0.0                   # aim pitch of the chest, the head band's bottom and top and
-var _head_lo := 0.0                   # the lip's top (the drag regions' edges)
+var _chest_p := 0.0                   # aim pitch of the chest and of the head band's bottom and top
+var _head_lo := 0.0                   # (the drag regions' edges)
 var _head_hi := 0.0
-var _head_in := 0.0                   # top of the head's inner half (a drag from over it settles there)
-var _lip_hi := 0.0
+var _head_in := 0.0                   # top of the head's inner half (a drag that ends over it settles there)
 var _col_yaw := 0.0                   # aim yaw of the target's column and the half width counted on it
 var _col_tol := 0.0
 var _head_yaw := 0.0                  # aim yaw of the target's head (the column's top)
@@ -118,8 +128,8 @@ var _anchor := ""                     # what firing holds since the thumb last m
 var victory_cam := false
 var free_look := false                # eye button held: the camera turns around you, the aim stays
 var _free := Vector2.ZERO             # the free look's camera yaw / pitch offset (radians)
-var body_turn := 0.0                  # drawn body's yaw off the aim (radians; free look standing still)
 var _turn_aim := INF                  # aim_yaw when body_turn was last updated
+var _since_aim := 99.0                # s since the body last had to face the crosshair (facing_mode)
 var spectating: Fighter               # eliminated: whose view the camera follows (the killer)
 var _spectate_wait := 0.0             # s left on the own fall before the camera goes to them
 var _watched: Fighter                 # whom the camera followed last frame (a new one: a cut, no sweep)
@@ -285,6 +295,7 @@ func reset_for_round(pos: Vector3, yaw: float) -> void:
 	free_look = false
 	_free = Vector2.ZERO
 	face_aim()
+	_since_aim = FACE_RUN_DELAY
 	_track_target = null
 	spectating = null
 	put_away_item()
@@ -349,12 +360,37 @@ func add_free_look(rel: Vector2) -> void:
 	_free.y = clampf(_free.y - deg_to_rad(rel.y * deg_per_px * float(LOOK.pitch)), deg_to_rad(-55.0), deg_to_rad(35.0))
 
 
-## Whether the body keeps its facing while the camera and the aim turn (the free look standing
-## still): alive, on its feet or crouched / prone, not moving, aiming, firing or holding an item.
+## What makes the body face the crosshair: firing, aiming down a sight (or the held sniper
+## scope), an item in hand or a throw on its way.
+func acts_along_aim() -> bool:
+	return firing or ads or _scope_hold or ready_item != "" or _item_held or _throwing
+
+
+## The stick (or the auto sprint) moves the body.
+func stick_moves() -> bool:
+	return move_dir.length() > MOVE_FACE_MIN
+
+
+## How the drawn body faces now (see BODY_TURN_RATE): "aim", "run" or "hold"; "" once eliminated
+## (the fall plays where the body faced).
+func facing_mode() -> String:
+	if not alive:
+		return ""
+	if knocked or victory_cam or acts_along_aim() or (stick_moves() and _since_aim < FACE_RUN_DELAY):
+		return "aim"
+	return "run" if stick_moves() else "hold"
+
+
+## Whether the body keeps its facing while the camera and the aim turn (standing still: the free
+## look), on its feet or crouched / prone.
 func body_holds() -> bool:
-	return alive and not knocked and not victory_cam and not firing and not ads and not sprinting \
-		and ready_item == "" and not _item_held and not _throwing and move_dir.length() <= 0.12 \
-		and Vector2(velocity.x, velocity.z).length() < BODY_HOLD_SPEED
+	return facing_mode() == "hold"
+
+
+## The yaw off the aim the running body turns to: where the stick points, camera-relative (0 stick
+## up, +PI/2 left, -PI/2 right, PI down).
+func run_turn() -> float:
+	return atan2(-move_dir.x, move_dir.y)
 
 
 ## The body faces the aim again at once (firing, aiming, an item in hand, a new round).
@@ -372,34 +408,33 @@ func face_aim() -> void:
 			model.place_gun()    # (a shot this frame leaves from the muzzle on the crosshair)
 
 
-## Each frame: while the body holds, the aim's turn since the last frame goes into body_turn (the
-## body stays, the camera goes round); otherwise the body turns back to the aim.
+## Each frame, the facing (facing_mode): holding, the aim's turn since the last frame goes into
+## body_turn (the body stays, the camera goes round); otherwise body_turn goes to its goal, 0 (the
+## crosshair) or run_turn() (where it runs), quickly but not at once. Relative to the aim, so a look
+## drag turns a running body with the camera.
 func _update_body_turn(delta: float) -> void:
 	if _turn_aim == INF:
 		_turn_aim = aim_yaw
 	var d := wrapf(aim_yaw - _turn_aim, -PI, PI)
 	_turn_aim = aim_yaw
-	if not alive:
-		pass                         # (the fall plays where the body faced: no turn at the end)
-	elif body_holds():
+	var mode := facing_mode()
+	_since_aim = 0.0 if mode != "" and acts_along_aim() else _since_aim + delta
+	if mode == "hold":
 		body_turn = wrapf(body_turn - d, -PI, PI)
-	else:
-		body_turn = lerpf(body_turn, 0.0, 1.0 - exp(-BODY_TURN_RATE * delta))
-		if absf(body_turn) < 0.003:
-			body_turn = 0.0
+	elif mode != "":                 # (eliminated: the fall plays where the body faced, no turn)
+		var goal := run_turn() if mode == "run" else 0.0
+		var step := wrapf(goal - body_turn, -PI, PI) * (1.0 - exp(-BODY_TURN_RATE * delta))
+		body_turn = wrapf(body_turn + clampf(step, -BODY_TURN_MAX * delta, BODY_TURN_MAX * delta), -PI, PI)
+		if absf(wrapf(goal - body_turn, -PI, PI)) < 0.003:
+			body_turn = goal
 	if model != null:
 		model.rotation.y = body_turn
 		if model.aim_mod:
 			# The held body looks where the camera looks (the head and a little of the chest),
-			# up to HEAD_FOLLOW; with the camera round at its face it looks ahead again.
-			var want := clampf(-body_turn, -HEAD_FOLLOW, HEAD_FOLLOW) if alive and absf(body_turn) < 1.9 else 0.0
+			# up to HEAD_FOLLOW; with the camera round at its face it looks ahead again. Running it
+			# looks where it runs.
+			var want := clampf(-body_turn, -HEAD_FOLLOW, HEAD_FOLLOW) if mode == "hold" and absf(body_turn) < 1.9 else 0.0
 			model.aim_mod.twist = lerpf(model.aim_mod.twist, want, 1.0 - exp(-6.0 * delta))
-
-
-## The drawn body's yaw (locomotion is played relative to it, so a body still turning back to the
-## aim runs sideways for that moment instead of sliding).
-func drawn_yaw() -> float:
-	return aim_yaw + body_turn
 
 
 ## Letting go eases the camera back behind the shoulder.
@@ -462,31 +497,31 @@ func _column_yaw(p: float) -> float:
 
 ## Moves the pitch by dy (radians, + = up) through the target's regions. per_screen is the raw
 ## pitch one screen height of drag gives; each region takes its share of the screen in drag
-## whatever the distance (scaled by the assist): the neck from the chest to the head band, the
-## head band (the stop), the lip over it. The body below the chest has the plain friction and
-## free air is above the lip. Exact for any event size: one big touch event can't skip the head.
+## whatever the distance (scaled by the assist): the neck from the chest to the head band, and the
+## head band (the stop). The body below the chest has the plain friction and free air is above the
+## head. Exact for any event size: one big touch event can't skip the head.
 func _slowed_pitch(p: float, dy: float, per_screen: float) -> float:
 	var k := clampf(_assist_strength(), 0.0, 1.0)
 	if k <= 0.0:
 		return p + dy
 	var f_body := lerpf(1.0, float(ASSIST.friction), k)
-	var edges := [minf(_chest_p, _head_lo - 1e-4), _head_lo, _head_hi, _lip_hi]
-	var shares := [float(ASSIST.neck_drag), float(ASSIST.head_drag), float(ASSIST.lip_drag)]
-	var f := [f_body, 1.0, 1.0, 1.0, 1.0]       # below the chest, neck, head band, lip, above
-	for i in 3:
+	var edges := [minf(_chest_p, _head_lo - 1e-4), _head_lo, _head_hi]
+	var shares := [float(ASSIST.neck_drag), float(ASSIST.head_drag)]
+	var f := [f_body, 1.0, 1.0, 1.0]       # below the chest, the neck, the head band, above it
+	for i in 2:
 		var budget := float(shares[i]) * k * per_screen
-		f[i + 1] = clampf((float(edges[i + 1]) - float(edges[i])) / maxf(budget, 1e-6), 0.02, f_body if i < 2 else 1.0)
+		f[i + 1] = clampf((float(edges[i + 1]) - float(edges[i])) / maxf(budget, 1e-6), 0.02, f_body)
 	var left := dy
-	for step in 6:
+	for step in 5:
 		if absf(left) < 1e-7:
 			break
 		var probe := p + signf(left) * 1e-6
 		var region := 0
-		while region < 4 and probe > float(edges[region]):
+		while region < 3 and probe > float(edges[region]):
 			region += 1
 		var fr: float = f[region]
 		var edge := INF if left > 0.0 else -INF
-		if left > 0.0 and region < 4:
+		if left > 0.0 and region < 3:
 			edge = float(edges[region])
 		elif left < 0.0 and region > 0:
 			edge = float(edges[region - 1])
@@ -557,7 +592,7 @@ func set_firing(on: bool) -> void:
 		sprinting = false
 		free_look = false        # shots go where you aim: the camera snaps back first
 		_free = Vector2.ZERO
-		face_aim()               # (and a body turned by the free look faces the crosshair at once)
+		face_aim()               # (and a body turned away, standing or running, faces the crosshair at once)
 	# Snipers: holding FIRE scopes in, releasing shoots (setting "hold fire to scope").
 	if scope_type() == "sniper" and Game.settings.hold_fire_scope:
 		if firing and not was and not ads:
@@ -647,6 +682,8 @@ func quick_wall() -> bool:
 	var f := aim_forward()
 	if not deploy_shield(Vector3(f.x, 0.0, f.z), wall_distance()):
 		return false
+	face_aim()                      # (the toss goes where the wall stands, ahead along the aim)
+	_since_aim = 0.0
 	if model:
 		model.play_throw()          # the toss; the foam sets at once
 	Game.mark("player wall")
@@ -774,8 +811,7 @@ func _think(delta: float) -> void:
 		# The first shot leaves when the drag that began with the press stops (or never came);
 		# manual aim (Aim precision) fires it at once.
 		_shot_wait += delta
-		var settling := _on_column and assist_target != null and aim_pitch > _head_in and aim_pitch <= _lip_hi \
-			and _shot_wait < DRAG_SHOT_WINDOW + DRAG_SHOT_SETTLE
+		var settling := aim_zone == "head" and aim_pitch > _head_in and _shot_wait < DRAG_SHOT_WINDOW + DRAG_SHOT_SETTLE
 		# just beside a target: the pull puts the crosshair on it first (at most DRAG_SHOT_WINDOW)
 		settling = settling or (assist_target != null and aim_zone == "" and not _on_column and _shot_wait < DRAG_SHOT_WINDOW)
 		if not _assist_active() or ((_shot_wait >= DRAG_SHOT_WINDOW or (_shot_wait >= DRAG_SHOT_START and _since_v_move >= 0.03)) and not settling):
@@ -894,15 +930,17 @@ func _crosshair_meets(f: Fighter) -> bool:
 
 
 ## The reference's bullet magnetism: a shot fired while the crosshair is red goes into the torso
-## (within MAGNET_KEEP of its line, pelvis to neck, on the side the crosshair is); on the head it
-## goes where the crosshair is (a headshot needs the head). Spread and cover still apply; the
-## sniper scope gets none.
+## (within MAGNET_KEEP of its line, the pelvis to between the shoulders, on the side the crosshair
+## is); on the head it goes where the crosshair is (a headshot needs the head). The line ends a
+## head's height under the head's zone (up to the neck it bent shots from beside the head into it).
+## Spread and cover still apply; the sniper scope gets none.
 const MAGNET_KEEP := 0.1
 func _magnet_dir(start: Vector3, fwd: Vector3) -> Vector3:
 	var f := _red_target
 	if f == null or not f.alive or not _assist_active() or is_scoped() or _zone_on(f) == "head":
 		return fwd
-	var a := _closest_on_segment(start, fwd, f.model.bone_position("pelvis"), f.model.bone_position("neck"))
+	var top := (f.model.bone_position("upperarm_l") + f.model.bone_position("upperarm_r")) * 0.5
+	var a := _closest_on_segment(start, fwd, f.model.bone_position("pelvis"), top)
 	var off := start + fwd * maxf((a - start).dot(fwd), 0.0) - a       # the crosshair's ray beside it
 	if off.length() <= MAGNET_KEEP:
 		return fwd
@@ -973,7 +1011,6 @@ func _update_aim_assist(delta: float) -> void:
 	_head_lo = _aim_angles_for(head - Vector3.UP * band).y
 	_head_hi = _aim_angles_for(head + Vector3.UP * band).y
 	_head_in = _aim_angles_for(head + Vector3.UP * band * 0.5).y
-	_lip_hi = _aim_angles_for(head + Vector3.UP * (band + float(ASSIST.lip))).y
 	var d := xf.origin.distance_to(head)
 	_col_yaw = chest_aim.x
 	_head_yaw = _aim_angles_for(head).x
@@ -992,27 +1029,25 @@ func _update_aim_assist(delta: float) -> void:
 		_anchor = ""
 	_track_target = assist_target
 	_track_dir = chest_dir
-	# The drag decides what firing holds: where the aim is whenever the thumb is still (the head,
-	# also from the lip just over it; the body at that height; or over the head). A plain press
-	# holds the chest. The choice stays until the thumb moves again, so a gun's kick throwing the
-	# camera over the head band for a moment can't switch it; and a slow or uneven drag keeps
-	# every bit of height it gains (each pause holds where it is, not the chest).
+	# The drag decides what firing holds, where the aim is whenever the thumb is still: the head
+	# only with the crosshair on it (its hit zone); over the head nothing (no pull down onto it);
+	# anything else the height where it is (the body from the feet up; beside the head too). A
+	# plain press holds the chest (or the head the crosshair is on). The choice stays until the
+	# thumb moves again, so a gun's kick throwing the camera off the head for a moment can't switch
+	# it; and a slow or uneven drag keeps every bit of height it gains (each pause holds where it
+	# is, not the chest).
 	var dragged := absf(_v_travel) > float(ASSIST.drag_dead)
 	var neck := maxf(_head_lo - _chest_p, 1e-4)
 	if _v_moved and dragged:                              # the thumb is moving: undecided
 		_anchor = ""
 	elif _anchor == "":
-		if dragged:
-			if aim_pitch < _head_lo:
-				_anchor = "body"
-				_hold_f = clampf((aim_pitch - _chest_p) / neck, HOLD_F_MIN, 1.0)
-			else:
-				_anchor = "head" if aim_pitch <= _lip_hi else "over"
-		elif not _on_column or aim_pitch < _head_lo:
-			_anchor = "body"
-			_hold_f = 0.0
+		if aim_zone == "head":
+			_anchor = "head"
+		elif aim_pitch > _head_hi and (dragged or _on_column):
+			_anchor = "over"
 		else:
-			_anchor = "head" if aim_pitch <= _lip_hi else "over"
+			_anchor = "body"
+			_hold_f = maxf((aim_pitch - _chest_p) / neck, HOLD_F_MIN) if dragged else 0.0
 	# Pull while firing: sideways onto the body always; the height only while the thumb is still,
 	# onto what it chose (the head, or the body at the height it left) against the recoil; never
 	# down from over the head.
@@ -1051,13 +1086,6 @@ func _physics_process(delta: float) -> void:
 	_tick_from = global_position
 	super(delta)
 	_tick_to = global_position
-	if alive and model != null and absf(body_turn) > 0.01:
-		# A body turned away from the aim does not bend its chest after it (it would bend backwards
-		# with the camera in front): the bend fades out with the turn. Its gun points the way the
-		# drawn body faces (along the camera it would stick out sideways or through the chest);
-		# face_aim puts it back on the crosshair before a shot.
-		var pitch := aim_pitch * maxf(cos(body_turn), 0.0)
-		model.set_aim(pitch, -(Basis(Vector3.UP, drawn_yaw()) * Basis(Vector3.RIGHT, pitch)).z)
 
 
 ## Where the body is drawn this frame: at more frames than ticks a second, between the last tick's

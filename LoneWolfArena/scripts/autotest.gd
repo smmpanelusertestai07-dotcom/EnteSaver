@@ -466,9 +466,10 @@ func _run_perf() -> void:
 
 ## Aim-assist checks (headless): a frozen bot stands 14 m in front of the player.
 ##  1. start 3 deg off the chest, hold FIRE: the pull must bring the crosshair onto the body;
-##  2. a drag from the chest: tiny stays on the body, a normal (also slanted) one stops on the
-##     head, a huge one goes over it; a resting thumb's jitter keeps the body; the first bullet
-##     follows the drag (through the head's middle);
+##  2. a drag from the chest: tiny stays on the body, one of about the head's length (also
+##     slanted) stops on the head, a long or huge one goes over it (the head stop is small: a
+##     headshot needs the crosshair on the head); a resting thumb's jitter keeps the body; the
+##     first bullet follows the drag (through the head's middle);
 ##  3. the bot strafes: with assist the crosshair stays on target more often than without;
 ##  4. crosshair_on_target (red crosshair) is true on the body, false 8 deg away;
 ##  5. red just beside the body (the ray itself misses): a shot fired there hits the body.
@@ -523,8 +524,8 @@ func _run_aim() -> void:
 	_log("AIM pull: on target after %.2fs (want < 0.6s)" % acquired)
 	if acquired < 0.0 or acquired > 0.6:
 		fails += 1
-	# 2. drag sweep from the chest in small steps: body, then the head band (the stop takes a
-	#    good share of the screen), then over the head
+	# 2. drag sweep from the chest in small steps: body, then the head band (a small stop: 2-10 %
+	#    of the screen), then over the head
 	var vh := get_viewport().get_visible_rect().size.y
 	var step_px := maxf(2.0, vh / 320.0)
 	await _wait(0.3)
@@ -546,16 +547,17 @@ func _run_aim() -> void:
 	var clean := first_head > 0 and zones.slice(0, first_head).count("body") == first_head \
 		and zones.slice(first_head, last_head + 1).count("head") == head_run
 	var head_share := head_run * step_px / vh
-	_log("AIM drag sweep: body for %.0f%% of the screen, head for %.0f%%, then over the head=%s (want >0, >=15, true)" % [
+	_log("AIM drag sweep: body for %.0f%% of the screen, head for %.0f%%, then over the head=%s (want >0, 2-10, true)" % [
 		maxi(first_head, 0) * step_px / vh * 100.0, head_share * 100.0, over])
-	if not clean or head_share < 0.15 or not over:
+	if not clean or head_share < 0.02 or head_share > 0.1 or not over:
 		fails += 1
 	b.invulnerable = false
 	b.endless_hp = true             # hits count, HP stays
-	# 2b. real thumbs while firing: a resting thumb's jitter keeps the body; flicks of a normal
-	#     length (also slanted) end on the head; a tiny one stays on the body; a huge one goes over.
-	var cases := [["jitter", 0.0, 0.0, "body"], ["tiny", 0.02, 0.0, "body"], ["normal", 0.15, 0.0, "head"],
-		["long", 0.3, 0.0, "head"], ["slanted", 0.22, 0.12, "head"], ["huge", 0.5, 0.0, ""]]
+	# 2b. real thumbs while firing: a resting thumb's jitter keeps the body; flicks of the head's
+	#     length (also slanted) end on the head; a tiny one stays on the body; a long or huge one
+	#     goes over (nothing pulls it back down).
+	var cases := [["jitter", 0.0, 0.0, "body"], ["tiny", 0.02, 0.0, "body"], ["normal", 0.06, 0.0, "head"],
+		["slanted", 0.06, 0.03, "head"], ["long", 0.15, 0.0, ""], ["huge", 0.5, 0.0, ""]]
 	var got := PackedStringArray()
 	for c: Array in cases:
 		await _wait(0.5)
@@ -581,13 +583,13 @@ func _run_aim() -> void:
 		got.append("%s=%s" % [c[0], zone if zone != "" else "over"])
 		if zone != String(c[3]):
 			fails += 1
-	_log("AIM thumbs: %s (want jitter, tiny = body; normal, long, slanted = head; huge = over)" % ", ".join(got))
+	_log("AIM thumbs: %s (want jitter, tiny = body; normal, slanted = head; long, huge = over)" % ", ".join(got))
 	# 2b2. slow and uneven thumbs while firing (a careful drag; a touch screen that reports a slow
 	#      finger in whole pixels or in steps): every bit of height adds up, so the head is reached
 	#      all the same; and a slow drag DOWN from the chest stays down (firing holds the height the
 	#      drag left, not the chest).
 	var slow := PackedStringArray()
-	for sc: Array in [["slow 2 s", 0.15, 120, "head"], ["stepped", 0.15, 0, "head"], ["down", -0.03, 60, "body"]]:
+	for sc: Array in [["slow 2 s", 0.06, 120, "head"], ["stepped", 0.06, 0, "head"], ["down", -0.03, 60, "body"]]:
 		await _wait(0.5)
 		for k in 3:
 			_aim_at(p, b.chest_position())
@@ -654,8 +656,8 @@ func _run_aim() -> void:
 		p.fired.connect(on_fired)
 		p.set_firing(true)
 		if trial == "drag":
-			for i in 4:                 # a quick 12 % flick with the press
-				p.add_look(Vector2(0, -0.03 * vh), true)
+			for i in 4:                 # a quick 6 % flick with the press
+				p.add_look(Vector2(0, -0.015 * vh), true)
 				await get_tree().physics_frame
 		for i in 30:
 			await get_tree().physics_frame

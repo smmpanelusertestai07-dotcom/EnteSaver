@@ -10,6 +10,8 @@
 #                          signer list parsing, settings clamping, results honours
 #   --autotest=sim         a full headless match (scripted player vs bot) ends with results
 #   --autotest=aim         aim assist: pull, head stop, tracking with vs without, red crosshair
+#   tests/head_share_check.gd  the head's hit zone fits the mesh's head; random upward drags rarely
+#                          end on the head; the bots' share of hits on the head
 #   tests/login_check.gd   guest login, first profile setup, the Privacy Notice true to cloud.gd
 #   tests/shots_profile.gd PROFILE and other players' cards with real taps and swipes: CAREER,
 #                          HISTORY (a row opens the opponent's card), BLOCKED (UNBLOCK, BLOCK asked
@@ -98,6 +100,7 @@ step unit godot --headless --path . res://tests/run_tests.tscn
 if [ "${1:-}" != "quick" ]; then
   step sim godot --headless --path . -- --autotest=sim
   step aim godot --headless --path . -- --autotest=aim
+  step head_share godot --headless --path . -- --autotest=script:res://tests/head_share_check.gd
   step login godot --headless --path . -- --autotest=script:res://tests/login_check.gd
   step profile godot --headless --path . -- --autotest=script:res://tests/shots_profile.gd
   step anim godot --headless --path . -- --autotest=script:res://tests/anim_check.gd

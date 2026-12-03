@@ -11,10 +11,21 @@ extends Bot
 ## phone reports.
 
 const STATE_SIZE := 10
+## The state's flags also carry where its body faces (Fighter.body_turn: the player's faces where it
+## runs): FACING_SENT, and the yaw off the aim in FACING_STEPS steps round from bit 7 up (whole
+## numbers a float holds exactly). The bots' states (their bodies face the aim) and an older build's
+## leave FACING_SENT off: the body is drawn facing the aim. An older build reads only the low bits.
+const FACING_SENT := 64
+const FACING_STEPS := 1024
+## A shot of its own turns its body to the aim at once and holds it there this long (s), whatever
+## the states drawn a little in the past still say (they lag the shot).
+const SHOT_FACE_S := 0.35
 
 var _net_pos := Vector3.INF
 var _net_yaw := 0.0
 var _net_pitch := 0.0
+var _net_turn := 0.0
+var _shot_at := -99.0      # when its last shot showed (_now)
 var _net_floor := true
 var _net_y := INF          # the height in the last state (a rise off the floor is a jump)
 var _net_heal := false
@@ -67,13 +78,25 @@ func held_recently(index: int) -> bool:
 ## [x, y, z, yaw, pitch, stance, flags, weapon index, hp, round]; the weapon index is the kit's
 ## (Weapons.GUN, FISTS, SIDE), clamped to the kit on arrival; flags: 1 sprint, 2 ads,
 ## 4 healing, 8 on the floor; DUO / SQUAD only (never in the 1 vs 1): 16 knocked (the hp value is
-## then the knock HP), 32 reviving a teammate.
+## then the knock HP), 32 reviving a teammate; the player's: its body's facing (facing_bits).
 static func pack(f: Fighter, round_index := 1) -> PackedFloat32Array:
 	var flags := (1 if f.sprinting else 0) | (2 if f.ads else 0) | (4 if f.healing else 0) | (8 if f.is_on_floor() else 0) \
-		| (16 if f.knocked else 0) | (32 if f.reviving != null else 0)
+		| (16 if f.knocked else 0) | (32 if f.reviving != null else 0) | (facing_bits(f.body_turn) if f.is_player else 0)
 	var at := f.global_position
 	return PackedFloat32Array([at.x, at.y, at.z, f.aim_yaw, f.aim_pitch, float(f.stance), float(flags), float(f.current),
 		f.knock_hp if f.knocked else f.hp, float(round_index)])
+
+
+## The flags that carry a body's facing, `turn` its yaw off the aim (radians).
+static func facing_bits(turn: float) -> int:
+	return FACING_SENT | (posmod(roundi(wrapf(turn, -PI, PI) / TAU * FACING_STEPS), FACING_STEPS) << 7)
+
+
+## The body's yaw off the aim that a state's flags carry (0: facing the aim, also when not sent).
+static func facing_from(flags: int) -> float:
+	if (flags & FACING_SENT) == 0:
+		return 0.0
+	return wrapf(float((flags >> 7) % FACING_STEPS) * TAU / FACING_STEPS, -PI, PI)
 
 
 func reset_for_round(pos: Vector3, yaw: float) -> void:
@@ -81,6 +104,8 @@ func reset_for_round(pos: Vector3, yaw: float) -> void:
 	_net_pos = pos
 	_net_yaw = yaw
 	_net_pitch = 0.0
+	_net_turn = 0.0
+	_shot_at = -99.0
 	_net_heal = false
 	hp_left = hp
 	_hp_reported = hp
@@ -97,11 +122,11 @@ func apply_state(s: PackedFloat32Array, sent_ms := -1) -> void:
 	if not (is_finite(pos.x) and is_finite(pos.y) and is_finite(pos.z)) or pos.length() > 500.0 or not is_finite(s[3]) \
 			or not is_finite(s[4]):
 		return
-	_smooth.push(pos, s[3], clampf(s[4], -1.5, 1.5), float(sent_ms), float(Time.get_ticks_msec()))
+	var flags := int(s[6])
+	_smooth.push(pos, s[3], clampf(s[4], -1.5, 1.5), float(sent_ms), float(Time.get_ticks_msec()), facing_from(flags))
 	var st := clampi(int(s[5]), 0, 2)
 	if st != int(stance):
 		set_stance(st as Fighter.Stance, true)
-	var flags := int(s[6])
 	sprinting = (flags & 1) != 0
 	ads = (flags & 2) != 0
 	var on_floor := (flags & 8) != 0
@@ -161,6 +186,7 @@ func _physics_process(delta: float) -> void:
 		_net_pos = at.pos
 		_net_yaw = float(at.yaw)
 		_net_pitch = float(at.pitch)
+		_net_turn = float(at.turn)
 	var prev := global_position
 	if global_position.distance_to(_net_pos) > 4.0:
 		global_position = _net_pos          # too far behind (a hitch): jump (no run, no step sound)
@@ -171,14 +197,19 @@ func _physics_process(delta: float) -> void:
 	velocity = (global_position - prev) / maxf(delta, 0.0001)
 	aim_yaw = lerp_angle(aim_yaw, _net_yaw, 1.0 - exp(-30.0 * delta))
 	aim_pitch = lerpf(aim_pitch, _net_pitch, 1.0 - exp(-30.0 * delta))
+	# Its body faces where its phone draws it: where it runs, or still while its camera goes round
+	# (a shot of its own: the aim, for a moment).
+	var turn := 0.0 if _now() - _shot_at < SHOT_FACE_S else _net_turn
+	body_turn = wrapf(lerp_angle(body_turn, turn, 1.0 - exp(-30.0 * delta)), -PI, PI)
 	rotation.y = aim_yaw
+	model.rotation.y = body_turn
 	var w := weapon()
 	w.tick(delta)
-	var local_v := Basis(Vector3.UP, aim_yaw).inverse() * velocity
+	var local_v := Basis(Vector3.UP, drawn_yaw()).inverse() * velocity
 	model.sprint = sprinting
 	model.aiming = ads
 	model.update_locomotion(Vector2(local_v.x, -local_v.z), stance, _net_floor, delta)
-	model.set_aim(aim_pitch, aim_forward())
+	_set_model_aim()
 	# Its steps as loud as a bot's (a run carries, a walk or a crouch only close by) and its
 	# footprints on the minimap: the other phone sends no steps, they follow its movement here.
 	_footsteps(delta, _net_floor)
@@ -217,6 +248,13 @@ func remote_shot(origin: Vector3, dir: Vector3) -> void:
 		return
 	dir = dir.normalized()
 	var d := weapon().def
+	_shot_at = _now()
+	if absf(body_turn) > 0.01:
+		body_turn = 0.0                  # (its phone turned it to the crosshair for the shot)
+		model.rotation.y = 0.0
+		if model.is_inside_tree():
+			model.set_aim(aim_pitch, aim_forward())
+			model.place_gun()
 	var muzzle := model.muzzle_position()
 	model.on_fire()
 	if Weapons.is_melee(d):
