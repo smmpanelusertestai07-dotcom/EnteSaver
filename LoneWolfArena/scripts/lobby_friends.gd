@@ -42,7 +42,7 @@ var _friend_query := ""                # FRIENDS tab search (an ID or a name)
 ## The next custom room as the create page (RoomCreate) edits it: its page (ROOM / GAME), name,
 ## password, mode (SOLO 1, DUO 2, SQUAD 4), rules (RoomRules) and whether it is PUBLIC (listed for
 ## every player online: YES unless the host switches it off); kept while the tab is redrawn.
-var room_draft := {"page": "room", "name": "", "pin": "", "pin_auto": false, "size": 1, "rules": RoomRules.classic(1), "public": true}
+var room_draft := {"page": "room", "name": "", "pin": "", "pin_auto": false, "size": 1, "rules": RoomRules.classic(1), "public": true, "fee": 0}
 var _room_join_code := ""              # the room this phone asked to join (for its status line)
 var rooms_size := 0                    # the room list's team-size tab (0 ALL TEAM SIZES, 1 SOLO, 2 DUO, 4 SQUAD)
 var rooms_open_only := false           # ... and its OPEN ONLY field (RoomList)
@@ -65,6 +65,7 @@ const MAX_ALL_PLAYERS := 60            # offline players listed under ALL PLAYER
 
 var lan: LobbyLan                      # the tab PLAY WITHOUT INTERNET
 var _match_loading := false            # this lobby is loading an online match (_on_net_session)
+var _creating := false                 # a PAID CUSTOM room's CREATE waits for the game's server (_create_paid)
 
 
 func _init(owner_lobby: Lobby) -> void:
@@ -77,6 +78,7 @@ func _init(owner_lobby: Lobby) -> void:
 func on_lobby_ready() -> void:
 	_connect_net(Game.cloud_service())
 	lobby.dialogs.modal_closed.connect(_on_modal_closed, CONNECT_DEFERRED)
+	Server.open_changed.connect(_on_open_changed)      # (the room list marks its PAID rows)
 	# Online presence starts with the lobby, so friends and other players see this phone online
 	# as soon as the game is open.
 	Game.cloud_service().start_lobby()
@@ -142,6 +144,8 @@ func _show_rejoin() -> void:
 ## The lobby is leaving the tree.
 func on_lobby_exit() -> void:
 	lan.on_lobby_exit()
+	if Server.open_changed.is_connected(_on_open_changed):
+		Server.open_changed.disconnect(_on_open_changed)
 	var cloud := Game.cloud
 	if cloud == null:
 		return
@@ -170,6 +174,7 @@ func process(delta: float) -> void:
 	_follow_keyboard()
 	NetRooms.hub().process(delta, Game.cloud)
 	_follow_rooms()
+	LobbyCoins.process(self)            # (a host's INVITE ALL ONLINE: its popup over a bare lobby)
 	# a SELECT MODE page just built shows its room count on its first frame, not at the next tick
 	var mp := lobby.dialogs.modal if lobby and lobby.dialogs else null
 	if mp != null and is_instance_valid(mp) and mp.has_meta("mode_page") and not mp.has_meta("rooms_open"):
@@ -254,6 +259,8 @@ func open(kind := "online", back := false) -> void:
 	if rooms_page:
 		lobby.dialogs.modal.set_meta("rooms_live", true)     # the live room list while this page is open (_follow_rooms)
 		_follow_rooms()
+		if kind == "rooms" or (inside and cloud.room_code == ""):
+			Server.fetch_open()          # the PAID rooms (their rows marked; a player's room page: its ENTRY)
 		if not inside:
 			# this phone's banner strip at the top left, as on the room's page (RoomPage builds its own)
 			var inner := (page.body as Control).get_parent() as Control
@@ -550,15 +557,88 @@ func _update_rooms_badge() -> void:
 ## card that carries the same ID (anyone can publish one). No card (a typed ID that is not listed):
 ## the host that proves the password. A player in a group is asked first (_ask_leave_group): going
 ## into a room ends the group they lead, or takes them out of the one they are in.
-func join_public(code: String, pin: String, card := {}) -> void:
+## A PAID CUSTOM room (its challenge on the game's server: `pc`, else the one the server has for
+## this ID and host: ServerApi.fetch_code asks it while the server answers, ServerApi.card_for is the
+## list's) asks its ENTRY FEE first and joins only once the fee is paid (_pay_entry); a fee the
+## server did not take says why, and the room is not joined. checked: the server was asked already.
+func join_public(code: String, pin: String, card := {}, pc := {}, checked := false) -> void:
 	Audio.play("ui_click", -4.0)
 	var cloud := Game.cloud_service()
 	if cloud.in_group() and not cloud.in_room() and not _group_ok:
-		_ask_leave_group(join_public.bind(code, pin, card), "rooms")
+		_ask_leave_group(join_public.bind(code, pin, card, pc), "rooms")
+		return
+	if pc.is_empty() and not checked and Server.reachable():
+		note("LOOKING AT ROOM %s..." % code)
+		Server.fetch_code(code, func(ok: bool, list: Array) -> void:
+			if not is_instance_valid(lobby) or not lobby.is_inside_tree() or _net_kind != "rooms":
+				return               # (the player went somewhere else meanwhile)
+			var found := ServerApi.paid_card(list, code, String(card.get("id", ""))) if ok else {}
+			join_public(code, pin, card, found, true))
+		return
+	if pc.is_empty():
+		pc = Server.card_for(code, String(card.get("id", "")))
+	if not pc.is_empty() and String(Server.paid.get("tid", "")) != String(pc.get("tid", "")):
+		_pay_entry(pc, _join_now.bind(code, pin, card, true), "rooms")
+		return
+	_join_now(code, pin, card)
+
+
+## The room joined (join_public, after its fee when it has one: `paid`; a room this phone went into
+## meanwhile keeps it, and the fee comes back by itself, ServerApi.follow_paid).
+func _join_now(code: String, pin: String, card: Dictionary, paid := false) -> void:
+	var cloud := Game.cloud_service()
+	if paid and (cloud.room_code != "" or cloud.join_state in ["asking", "in"]):
 		return
 	_room_join_code = code
 	cloud.join_room(code, pin, card if int(card.get("sv", 1)) >= NetRooms.SIGNS and String(card.get("code", "")) == code else {})
 	open("room")
+
+
+## A paid room's ENTRY FEE: asked (LobbyCoins.confirm_fee; CANCEL and back open the page `back_to`),
+## then paid (ServerApi.join_challenge: /v1/t/<tid>/join), then `then`. While the server answers the
+## page says PAYING THE ENTRY FEE...; an answer that is not ok says why there (_paid_error).
+func _pay_entry(pc: Dictionary, then: Callable, back_to: String) -> void:
+	LobbyCoins.confirm_fee(lobby, pc, func() -> void:
+		open(back_to)
+		note("PAYING THE ENTRY FEE...")
+		Server.join_challenge(pc, func(ok: bool, _data: Dictionary, err: String) -> void:
+			if not is_instance_valid(lobby) or not lobby.is_inside_tree():
+				return               # (the lobby went: a fee paid comes back by itself, ServerApi.follow_paid)
+			if not ok:
+				_paid_error(err, back_to)
+				return
+			then.call()), open.bind(back_to))
+
+
+## What the game's server said no with (ServerApi.err_text), on the page `kind` when it is the one
+## open (its status line), else in a notice.
+func _paid_error(err: String, kind: String) -> void:
+	var text := ServerApi.err_text(err if err != "" else "net")
+	var m := lobby.dialogs.modal
+	if _net_kind == kind and m != null and is_instance_valid(m) and _net_list and is_instance_valid(_net_list) and not RoomPage.asking(self):
+		note(text)
+	else:
+		lobby.dialogs.notice("PAID CHALLENGE", text)
+
+
+## An invite's JOIN (LobbyCoins.show_invite: a host's INVITE ALL ONLINE): the list of rooms, then
+## that host's room as its row's JOIN goes: its password asked when it has one, the fee asked and
+## paid, the room joined (at the host's listed card when this phone has it, else by the room's ID).
+func join_invite(pc: Dictionary) -> void:
+	var code := String(pc.get("code", ""))
+	var e := NetRooms.hub().card_of(String(pc.get("host", "")))
+	var card := e if String(e.get("code", "")) == code else {}
+	open("rooms")
+	if bool(pc.get("pw", false)) or bool(card.get("pw", false)):
+		_ask_room_pin(code, String(pc.get("name", "")), card.is_empty(), card, pc)
+	else:
+		join_public(code, "", card, pc)
+
+
+## A paid room this phone sits in without its fee paid (joined before the room was known to be paid):
+## the fee asked and paid from the room's page (RoomPage: its ENTRY chip), then the page again.
+func pay_in_room(pc: Dictionary) -> void:
+	_pay_entry(pc, open.bind("room"), "room")
 
 
 ## "LEAVE YOUR GROUP?" before a room is joined or created by a player in a group (one tap on a row
@@ -637,7 +717,7 @@ func quick_join() -> void:
 ## A room's password asked in a popup, then JOIN. maybe: the ID was typed and is not listed (a
 ## private room has a password; one this phone has not heard of yet may have none): JOIN goes with
 ## what was typed, empty too. card: the listed card of the room picked (its host takes the join).
-func _ask_room_pin(code: String, room_name: String, maybe := false, card := {}) -> void:
+func _ask_room_pin(code: String, room_name: String, maybe := false, card := {}, pc := {}) -> void:
 	var v := lobby.dialogs.open_modal("ROOM PASSWORD", 620.0, true)
 	lobby.dialogs.modal.set_meta("on_back", open.bind("rooms"))
 	lobby.dialogs.modal.set_meta("rooms_live", true)     # (the list behind it stays live)
@@ -654,7 +734,7 @@ func _ask_room_pin(code: String, room_name: String, maybe := false, card := {}) 
 	go.size_flags_horizontal = Control.SIZE_SHRINK_END
 	go.pressed.connect(func() -> void:
 		if pin.text.length() >= 4 or (maybe and pin.text == ""):
-			join_public(code, pin.text, card))
+			join_public(code, pin.text, card, pc))
 	v.add_child(go)
 
 
@@ -665,8 +745,11 @@ func redraw_room() -> void:
 	_scroll_back = at
 
 
-## CREATE ROOM: the draft's password (4 to 6 digits), mode and rules (the name with them).
+## CREATE ROOM: the draft's password (4 to 6 digits), mode and rules (the name with them); with an
+## ENTRY FEE the challenge on the game's server first (_create_paid).
 func create_room() -> void:
+	if _creating:
+		return
 	var p := String(room_draft.pin)
 	var public := bool(room_draft.get("public", true))
 	if p.length() < 4 and not (public and p == ""):
@@ -681,11 +764,44 @@ func create_room() -> void:
 	var rules: Dictionary = (room_draft.rules as Dictionary).duplicate()
 	rules.name = RoomRules.clean_name(String(room_draft.name)) if RoomRules.clean_name(String(room_draft.name)) != "" \
 		else RoomRules.default_name(String(Game.profile.name))
+	var fee := int(room_draft.get("fee", 0))
+	if fee > 0:
+		_create_paid(p, rules, fee)
+		return
 	# (PUBLIC: its card on the relay while it is open and the lobby is up: NetRooms.process)
 	cloud.open_room(p, rules, "", int(room_draft.size), public)
 	room_draft.pin = ""
 	room_draft.pin_auto = false
 	open("room")
+
+
+## CREATE ROOM with an ENTRY FEE (a PAID CUSTOM room, always PUBLIC): the room's ID drawn first
+## (Cloud.reserve_room_code), the challenge made on the game's server with the host's own fee
+## (ServerApi.create_challenge: /v1/t/create), and only then the room opens with that ID, carrying
+## the challenge's tid (Cloud.room_tid). An answer that is not ok says why on the create page and
+## no room opens; a room this phone went into meanwhile keeps it (the fee comes back by itself).
+func _create_paid(p: String, rules: Dictionary, fee: int) -> void:
+	var cloud := Game.cloud_service()
+	var size := int(room_draft.size)
+	var code := cloud.reserve_room_code()
+	_creating = true
+	note("PAYING THE ENTRY FEE...")
+	Server.create_challenge({"code": code, "name": String(rules.get("name", "")), "size": size, "fee": fee,
+			"rules": RoomRules.text(rules), "public": true, "pw": p != ""}, func(ok: bool, _data: Dictionary, err: String) -> void:
+		_creating = false
+		if not is_instance_valid(lobby) or not lobby.is_inside_tree():
+			return
+		if not ok:
+			_paid_error(err, "room")
+			return
+		var c := Game.cloud_service()
+		if c.room_code != "" or c.join_state in ["asking", "in"]:
+			return
+		c.open_room(p, rules, code, size, true)
+		c.room_tid = String(Server.paid.get("tid", ""))
+		room_draft.pin = ""
+		room_draft.pin_auto = false
+		open("room"))
 
 
 ## A "?" on the create page: its help on the status line.
@@ -1615,6 +1731,12 @@ func _on_rooms_changed() -> void:
 		_refresh_friends()
 
 
+## The game's server listed its open PAID CUSTOM rooms (ServerApi.fetch_open): the list's rows mark them.
+func _on_open_changed() -> void:
+	if _net_kind == "rooms" and _net_list and is_instance_valid(_net_list):
+		_refresh_friends()
+
+
 ## A room's players or places changed (its group): the room tab follows.
 func _on_room_group_changed() -> void:
 	var cloud := Game.cloud_service()
@@ -1643,6 +1765,7 @@ func _on_net_session(_host: bool) -> void:
 	Game.online = true
 	Game.session = cloud
 	Game.room_rules = cloud.session_rules.duplicate()
+	Server.match_starting(cloud)        # (a PAID CUSTOM room's match: its challenge is this match's, before the room closes)
 	cloud.room_keep()                   # (a room's match: the same room again after it, on_lobby_ready)
 	cloud.close_room()
 	cloud.leave_join()

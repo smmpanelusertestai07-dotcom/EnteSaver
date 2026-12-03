@@ -195,8 +195,12 @@ static func _erasing_screen(panel: SettingsPanel) -> Control:
 ## identity (Cloud.forget_me; PLAY WITHOUT INTERNET's copy of it too), then the game's memory as
 ## on a new install: settings, profile (the guest login comes back), HUD layout, the chats and the
 ## session's choices. The files are erase_files'. Returns whether the relay was told.
+## The game's server: a PAID CUSTOM room not started yet is called off first (its fees back), then
+## all this phone knew of it goes (ServerApi.forget: the coins shown, the recovery code kept here).
 static func forget_everything() -> bool:
 	var told := false
+	Server.drop_paid()
+	Server.forget()
 	if Game.cloud:
 		told = Game.cloud.forget_me()
 	if Game.lan:

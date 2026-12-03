@@ -2,8 +2,10 @@ class_name Lobby
 extends Node3D
 ## Lobby: our character large on a lit hexagonal podium in a container yard at sunset (cheap
 ## 3D: a few boxes and props, fog, one shadowed light), in the middle; drag on it to turn it.
-## UI in the reference lobby's layout (original art, nothing to buy: no currency, no store):
-## the player card (profile picture, name + EDIT, level, XP line: a tap opens PROFILE) top-left;
+## UI in the reference lobby's layout (original art, nothing to buy: no store; the coins are free):
+## the player card (profile picture, name + EDIT, level, XP line: a tap opens PROFILE) top-left, the
+## COIN PILL right of it (CoinPill: the coins on the game's server, "--" while it cannot be reached;
+## a tap opens the COINS page, scripts/lobby_coins.gd);
 ## the logo, the ping chip, FRIENDS and the settings gear top-right; the bar of main buttons
 ## bottom-left (WARDROBE, PROFILE; the players online are FRIENDS' PLAYERS tab, top-right and ADD);
 ## bottom-right the MODE CARD over the big START: the mode's name in yellow caps (LONE WOLF,
@@ -731,6 +733,10 @@ func _build_top_bar(root: Control) -> void:
 		xp.draw_rect(Rect2(Vector2.ZERO, xp.size), Color(1, 1, 1, 0.15))
 		xp.draw_rect(Rect2(Vector2.ZERO, Vector2(xp.size.x * Game.level_progress(), xp.size.y)), UI.ACCENT))
 	card.add_child(xp)
+	# The coin pill right of the card (LobbyCoins): the coins on the game's server; a tap: COINS.
+	var pill := LobbyCoins.pill(self)
+	pill.position = Vector2(312, 3)
+	root.add_child(pill)
 	# Logo wordmark centred at about 0.75 W (the reference's place), glyph buttons top-right.
 	var lg := UI.texture("logo.png")
 	if lg:

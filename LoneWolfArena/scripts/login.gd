@@ -121,9 +121,10 @@ static func privacy_sections() -> Array:
 		stun.append(String(srv[0]))
 	var card_days := roundi(Cloud.CARD_MAX_AGE_S / 86400.0)
 	var request_days := roundi(Cloud.REQUEST_MAX_AGE_S / 86400.0)
+	var server := ServerApi.BASE_URL.get_slice("://", 1).get_slice("/", 0).get_slice(":", 0)
 	return [
-		["", "Wolf Arena has no accounts and no servers of its own. This is everything it keeps and everything "
-			+ "it shares."],
+		["", "Wolf Arena has no logins. Its own server keeps only your COINS (below); everything else stays on "
+			+ "your phone or goes through the relays named here. This is everything it keeps and everything it shares."],
 		["Stored only on this phone", "Your player name, profile picture, name card and outfit, your settings and "
 			+ "control layout, your match stats, match history and level, your friends list, friend requests and "
 			+ ("blocked players, your last %d chat messages with each friend, and the random key pair behind your player ID. ") % NetChat.HISTORY_MAX
@@ -149,6 +150,21 @@ static func privacy_sections() -> Array:
 			+ "players are in it, whether it has a password (never the password) and which version of the room "
 			+ "messages your game uses; a private room is never listed. Like any internet service, the relay sees "
 			+ "your phone's internet (IP) address while it is connected.") % relay],
+		["The game's server: coins and paid rooms", ("COINS and PAID CUSTOM rooms use the game's own server (%s). "
+			+ "There is no login: your phone signs what it sends with the key behind your player ID. The server keeps "
+			+ "your player ID, name and public key and which version of the game you play; your coins and their history "
+			+ "(each change: welcome and daily coins, entry fees, refunds, prizes); and your paid challenge entries and "
+			+ "their results (as a host: the room ID, name, team size, rules, entry fee and whether it has a password; "
+			+ "for every player: the side they played on and the winner their phone reported). It uses your phone's "
+			+ "internet (IP) address only for abuse limits (how many new accounts one address makes in a day: it stores "
+			+ "only a scrambled form of the address with the day, deleted after two days) and keeps nothing else about "
+			+ "you. Your phone asks it only while the lobby is on screen and while a paid room's match "
+			+ "runs. A paid room is always public: while it is open, players online can see its name, your name and "
+			+ "player ID, its room ID, team size and entry fee, how many players paid and whether it has a password, and "
+			+ "INVITE ALL ONLINE shows it in their lobbies (PAID CHALLENGE INVITES, Settings, ONLINE, turns these off "
+			+ "for you). Your recovery code (COINS, ACCOUNT) is made once by the server, which keeps only a scrambled "
+			+ "form of it; your phone keeps the code until you tap I SAVED IT and never sends it anywhere: only RESTORE "
+			+ "COINS sends a code you type.") % server],
 		["Matches and chat are end-to-end encrypted", "Everything sent during an online match, chat included, is "
 			+ "encrypted on the two phones, with keys only they hold, before it leaves them: the relay only passes on "
 			+ "scrambled data. A chat message to a friend is encrypted so that only your friend's phone can read it; "
@@ -176,10 +192,10 @@ static func privacy_sections() -> Array:
 			+ "find you; nobody joins without the pairing code your screen shows. The match, chat and voice included, "
 			+ "is end-to-end encrypted with keys only the two phones hold. The game uses the Wi-Fi permissions only to "
 			+ "find the other phone, never to know where you are."],
-		["What the game never does", "No account, no e-mail address or phone number, no ads, no analytics or "
+		["What the game never does", "No login, no e-mail address or phone number, no ads, no analytics or "
 			+ "tracking, no location, no contacts or camera, no microphone unless you turn MIC on, and nothing "
-			+ "to buy. Apart from the relay and the direct connection above, and the phone you play with on your "
-			+ "own network, nothing leaves your phone."],
+			+ "to buy: coins are free and can never be bought or cashed out. Apart from the relay, the game's server "
+			+ "and the direct connection above, and the phone you play with on your own network, nothing leaves your phone."],
 		["Remove everything", ("DELETE MY DATA (Settings, ACCOUNT) deletes everything the game keeps on this phone, "
 			+ "your player ID included, for good. With internet, it first asks the relay to delete your player card, the "
 			+ "friend requests you sent or got that are still waiting there, your answers to them and the last chat "
@@ -187,7 +203,10 @@ static func privacy_sections() -> Array:
 			+ "Storage): that too deletes everything on this phone, but asks the relay nothing. Whatever a relay still "
 			+ "keeps (after that, without internet, or on a backup relay used before): other players' games stop showing "
 			+ "your player card %d days after you were last online, and friend requests and chat messages you sent are "
-			+ "dropped after %d days.") % [card_days, request_days]],
+			+ "dropped after %d days. The game's server is not asked to delete anything: your coin account stays there "
+			+ "under your old player ID (its name, public key, coins and their history, and its challenge entries), and "
+			+ "no game can sign in to it again once the key behind that ID is gone, unless you saved its recovery code "
+			+ "(RESTORE COINS moves its coins to a new account and closes the old one).") % [card_days, request_days]],
 	]
 
 
@@ -201,9 +220,16 @@ static func terms_sections() -> Array:
 		["Be decent", "Pick a name that does not insult, threaten or pretend to be someone else. Do not harass other "
 			+ "players or flood them with invites, friend requests or messages."],
 		["Online play", "Online play runs over free public message relays that we do not run. They can be slow or "
-			+ "unavailable at any time, and a match can drop."],
-		["Your progress", "Your progress is kept only on this phone. If you uninstall the game, clear its data or use "
-			+ "DELETE MY DATA (Settings, ACCOUNT), it is gone for good."],
+			+ "unavailable at any time, and a match can drop. COINS and PAID CUSTOM rooms need the game's own server, "
+			+ "which can be unavailable too: coins then show -- and paid rooms cannot be made or joined."],
+		["Coins", "Coins are free game points: the game gives them (welcome coins, and daily coins in the test "
+			+ "season). They cannot be bought, sold, traded or cashed out, have no money value and never leave the "
+			+ "game. A PAID CUSTOM room's entry fee is paid in coins: the winners share the pool, and every fee comes "
+			+ "back when the match does not start or its players do not agree on a result. A balance can be corrected "
+			+ "after a fault or abuse."],
+		["Your progress", "Your progress is kept only on this phone, your coins on the game's server. If you "
+			+ "uninstall the game, clear its data or use DELETE MY DATA (Settings, ACCOUNT), your progress is gone for "
+			+ "good, and your coins too unless you saved the recovery code (COINS, ACCOUNT)."],
 		["As is", "The game is provided as is, without any warranty. As far as the law allows, we are not liable "
 			+ "for any loss that comes from using it."],
 		["Changes", "These terms can change with an update of the game; the version in your game applies."],

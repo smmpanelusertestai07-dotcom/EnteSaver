@@ -35,6 +35,11 @@ extends Control
 ## A match a CUSTOM ROOM started (room_match): BACK TO ROOM (node BackToRoom) in LOBBY's place and no
 ## REMATCH or PLAY AGAIN (TOGETHER): its host starts the next one from the room, which the lobby opens
 ## again for everyone (Cloud.room_resume).
+## A PAID CUSTOM room's match (ServerApi.result_due): this phone tells the game's server the side
+## that won as this screen shows it (ServerApi.report_result with win_team: BLUE 0, ORANGE 1, -1 for
+## a draw or INVALID; cheat when this phone's Guard voided the match) and shows the outcome line on
+## both pages, above the buttons (PaidOutcome with PaidLine: "+80 COINS WON", "ENTRY LOST",
+## "REFUNDED 20 COINS", or WAITING FOR THE RESULT... until the server has decided).
 
 ## The 1 vs 1 table's columns (value labels: value_name(column)).
 const COLUMNS := ["K/D/A", "DAMAGE", "HEADSHOTS", "ACCURACY", "TIME", "HP LEFT"]
@@ -106,6 +111,7 @@ var _invite_ms := 0               # when this phone sends the fresh challenge (0
 var _await_ms := 0                # until when this phone waits for the other's (0: not waiting)
 const REMATCH_GREY_MS := 5000     # an opponent who left: REMATCH greys out this long after the results open
 var _grey_at_ms := 0
+var _paid_line: Label              # the PAID CUSTOM outcome line (PaidLine)
 
 
 func setup(result: Dictionary) -> void:
@@ -975,8 +981,71 @@ func _build_footer() -> void:
 	go.pressed.connect(show_page.bind(2))
 	add_child(go)
 	_continue = go
+	_build_paid()
 	show_page(1)
 	_page2.modulate.a = 1.0
+
+
+## A PAID CUSTOM room's match: the outcome plate above the buttons (both pages) and this phone's
+## report of the end (see the header). Nothing for any other match.
+func _build_paid() -> void:
+	if not Server.result_due():
+		return
+	var plate := PanelContainer.new()
+	plate.name = "PaidOutcome"
+	plate.anchor_left = 0.38
+	plate.anchor_right = 0.992
+	plate.anchor_top = 0.812
+	plate.anchor_bottom = 0.872
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st := UI.chamfer(Color(0.06, 0.045, 0.02, 0.9), 10, 1, Color(UI.ACCENT, 0.75), 14.0, ["tl", "br"])
+	st.content_margin_top = 2
+	st.content_margin_bottom = 2
+	plate.add_theme_stylebox_override("panel", st)
+	add_child(plate)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(h)
+	h.add_child(LobbyCoins.coin_icon(30.0))
+	var cap := UI.label("PAID CHALLENGE  ·  ENTRY %d" % int(Server.paid.get("fee", 0)), 16, UI.TEXT_DIM, "bold")
+	cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cap.size_flags_vertical = Control.SIZE_FILL
+	h.add_child(cap)
+	_paid_line = UI.ellipsis(UI.label(ServerApi.WAITING_LINE, 22, UI.TEXT, "heavy"))
+	_paid_line.name = "PaidLine"
+	_paid_line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_paid_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_paid_line.size_flags_vertical = Control.SIZE_FILL
+	h.add_child(_paid_line)
+	var invalid: bool = _result.get("invalid", false) == true
+	var team := paid_team(Game.team_match if _team else {}, int(Server.paid.get("team", -1)))
+	Server.report_result(ServerApi.win_team(_result.get("won", false) == true, _result.get("draw", false) == true, invalid, team),
+		invalid, _on_paid_line)
+
+
+## This player's side for a paid challenge's report: its team in a DUO / SQUAD match's roster
+## (`team_match`: Game.team_match), else `kept` (its side in the room at the START: ServerApi).
+static func paid_team(team_match: Dictionary, kept: int) -> int:
+	var slot := int(team_match.get("my_slot", -1))
+	for e: Variant in team_match.get("roster", []):
+		if e is Dictionary and int((e as Dictionary).get("slot", -2)) == slot:
+			return clampi(int((e as Dictionary).get("team", 0)), 0, 1)
+	return kept
+
+
+## The outcome line as the server's answer gives it (ServerApi.outcome_line): gold for a prize, grey
+## for ENTRY LOST.
+func _on_paid_line(text: String) -> void:
+	if _paid_line == null or not is_instance_valid(_paid_line):
+		return
+	_paid_line.text = text
+	var col := UI.TEXT
+	if text.ends_with("COINS WON"):
+		col = UI.ACCENT
+	elif text == "ENTRY LOST":
+		col = UI.TEXT_DIM
+	_paid_line.add_theme_color_override("font_color", col)
 
 
 ## Whether this match was started from a custom room (Cloud.room_keep remembered the room: the

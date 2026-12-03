@@ -195,8 +195,10 @@ reference:
   the angle kept for the session (after a match too); idle: lobby_idle with a look round every
   5-9 s and now and then a cheer.
 - Lobby (the reference lobby's layout): character large on a lit podium in the middle of a 3D
-  container yard; player card top-left (emblem avatar, level, name with EDIT, XP line) and nothing
-  store-like (no currency, no featured or "new" cards); top-right the logo, FRIENDS
+  container yard; player card top-left (emblem avatar, level, name with EDIT, XP line), right of it
+  the coin pill (our gold coin and the count from the game's server, "--" grey while it is not known,
+  a small yellow dot while a recovery code waits to be written down; a tap opens COINS) and nothing
+  store-like (no shop, no featured or "new" cards; COINS' packs are greyed PAYMENT COMING SOON); top-right the logo, FRIENDS
   (two busts; the unread badge), the gear and, rightmost, the ping (a wifi mark and a plain number,
   white when good, yellow, red; the match HUD shows the same at 0.278, 0.031); bottom-left a dark translucent bar of main buttons
   (WARDROBE | PROFILE, glyph and caption each, thin dividers; no ONLINE 1 VS 1: the players online
@@ -427,6 +429,17 @@ ROUND 8 - OUT OF THE MATCH (checklist)
       cannot go; a tap says why); a player sees the status in START's place. CHANGE PLACE?, the leave
       and KICK questions and a player's card (banner, PROFILE, ADD FRIEND, MUTE, a red KICK for the
       host) are popups over the blurred room page, never in its place.
+- [ ] PAID CUSTOM (coins on the game's server): our coin everywhere (a gold disc, a darker rim and edge
+      under it, an inner ring, a small dark fang mark; never another game's coin). COINS page: BALANCE
+      (the coin and the count 46 px), RECENT COINS rows (what, when, +n / -n, the balance), BUY COINS
+      three dark packs with stacked coins and a greyed PAYMENT COMING SOON, ACCOUNT (PLAYER ID, the
+      recovery code in a yellow-framed box with I SAVED IT, RESTORE COINS). CREATE ROOM's ENTRY FEE row
+      (FREE | 5 ... 50 radio tags) with its yellow line. A paid row on the list: a dark band over the
+      picture's top with the coin and "ENTRY n" in yellow, "POOL n" on its foot strip. In the room: the
+      ENTRY chip between the banner strip and the title (coin, ENTRY in yellow, POOL, PAID / TAP TO
+      PAY), the host's dark INVITE ALL ONLINE left of INVITE. The fee question and a host's invite are
+      normal popups. Results: a dark yellow-framed plate above the buttons, the coin, PAID CHALLENGE ·
+      ENTRY n and the outcome line (a prize yellow, ENTRY LOST grey).
 - [ ] WARDROBE: OUTFIT / LOBBY POSE / VICTORY POSE tabs on the left; a tap shows the item at once with a
       name tag by the character; EQUIP yellow, EQUIPPED grey and inert.
 - [ ] Match loading: a teaching card (yellow-bar title, grey line, a diagram with dashed yellow

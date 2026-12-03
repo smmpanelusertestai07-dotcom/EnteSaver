@@ -217,6 +217,11 @@ var directory := {}
 var room_code := ""            # custom room this phone hosts: 6 digits ("" = none)
 var room_pin := ""             # its password (digits)
 var room_public := false       # it is listed for every player online (its card: scripts/net_rooms.gd)
+## The PAID CUSTOM challenge of the room this phone hosts: its id on the game's server ("" = a free
+## room; ServerApi.create_challenge). Set by the lobby once the room is open, cleared with the room
+## (close_room): a paid room that closes before its START is called off on the server (ServerApi.follow_paid).
+var room_tid := ""
+var _reserved_code := ""       # a room ID drawn ahead (reserve_room_code): open_room takes it in any build
 var _rooms_wants := {}         # who wants the public room cards (the CUSTOM ROOM pages, SELECT MODE): start_rooms
 var _rooms_sub_ms := -100000   # when the room cards were last asked for (what comes right after is the relay's kept copy)
 var _room_card_ts := 0         # this phone's last room card's time: each new card is at least a second later
@@ -2321,6 +2326,23 @@ func _sign(text: String) -> String:
 	return Marshalls.raw_to_base64(_crypto.sign(HashingContext.HASH_SHA256, text.sha256_buffer(), _key))
 
 
+## This phone's signature over `text` (base64 of RSASSA-PKCS1-v1_5 / SHA-256 with its key, as every
+## message it signs), "" while the key does not exist yet: the game's server checks its requests
+## with it (ServerApi).
+func sign_text(text: String) -> String:
+	return _sign(text) if _key != null else ""
+
+
+## This phone's public key as it shares it (PEM text: its id is the hash of exactly this text).
+func public_key_pem() -> String:
+	return _pk_pem
+
+
+## Whether this phone's key exists (prepare_identity is done): the id and signatures can be used.
+func has_identity() -> bool:
+	return _key != null and my_id != ""
+
+
 # A public key's text exactly as this game writes its own: RSA-2048 with the exponent 65537 in the
 # one spelling the engine gives it (the fixed start of the key's 294 bytes, 256 bytes of an odd
 # modulus with the top bit set, the fixed end, base64 in lines of 64). The engine's loader takes the same
@@ -2834,7 +2856,16 @@ func publish_room_card(fields: Dictionary, again := false) -> bool:
 ## players in their places (uneven teams allowed, empty places stay empty: never a bot).
 ## public: the room is listed for every player online (NetRooms: its card while the lobby is up).
 func open_room(pin: String, rules: Dictionary, code := "", size := 1, public := false) -> String:
-	return _open_room(pin, rules, "" if OS.has_feature("template") else code, size, public)     # (a chosen ID: checks only)
+	var drawn := code != "" and code == _reserved_code     # (an ID reserve_room_code drew: any build)
+	_reserved_code = ""
+	return _open_room(pin, rules, code if drawn or not OS.has_feature("template") else "", size, public)     # (a chosen ID: checks only)
+
+
+## A new room's ID drawn before the room opens (new_room_code), for a PAID CUSTOM room: the game's
+## server is told the ID first (ServerApi.create_challenge), then open_room opens the room with it.
+func reserve_room_code() -> String:
+	_reserved_code = new_room_code()
+	return _reserved_code
 
 
 func _open_room(pin: String, rules: Dictionary, code: String, size: int, public: bool) -> String:
@@ -2878,6 +2909,7 @@ func close_room() -> void:
 	room_code = ""
 	room_public = false
 	room_guest = {}
+	room_tid = ""                     # (a paid room's challenge is called off by ServerApi.follow_paid)
 	if was_room:
 		_group_close(true)                # "gend": every player in the room hears it is closed
 		group_changed.emit()
@@ -3091,6 +3123,18 @@ func _room_away_end(r: Dictionary) -> void:
 ## The ID of the room this phone asks to join or is in as a player ("" when none).
 func joining_code() -> String:
 	return String(_join.get("code", ""))
+
+
+## The ID of the room whose START reached this phone as a player while its match is on its way: the
+## join that START came for, or the room its host closed for that match a moment ago (room_keep's
+## window); "" otherwise. A PAID CUSTOM room's challenge stays this match's meanwhile (ServerApi).
+func room_started_code() -> String:
+	if bool(_join.get("started", false)):
+		return String(_join.get("code", ""))
+	var j: Dictionary = _left_room.get("j", {})
+	if bool(j.get("started", false)) and Time.get_ticks_msec() - int(_left_room.get("ms", 0)) < 10000:
+		return String(j.get("code", ""))
+	return ""
 
 
 ## The host this join is tied to, as join_room takes it ({"id", "pk", "code", "sv"}; {} when none:
