@@ -39,17 +39,36 @@ adb shell wm size 720x1280
 adb shell wm density 280
 # Skip the one-time "Viewing full screen" immersive-mode hint, which covers the game.
 adb shell settings put secure immersive_mode_confirmations confirmed
+# Android is still settling a fresh install for a moment (its broadcasts, the resource overlays).
+# A game started in that moment can have its screen recreated by Android before the engine has
+# started, and the engine then closes the app: seen on a just-booted emulator, where the screen was
+# recreated 3 s after the launch and the test waited for a login that could not come. Wait until
+# the system has handed out the install's broadcasts before launching.
+timeout 120 adb shell am wait-for-broadcast-idle >/dev/null 2>&1 || log "broadcasts still busy after 120 s"
+sleep 3
 adb logcat -c
-adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+launch() { adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; }
+launch
 # After the intro sting and the boot screen a fresh install opens the guest login; a player who
 # passed it before goes straight to the lobby.
 first=""
+relaunched=no
 for ((i = 0; i < 150; i += 2)); do
   if has_mark "login ready"; then first=login; break; fi
   if has_mark "lobby ready"; then first=lobby; break; fi
+  # Gone without reaching a screen: a crash fails here; a close by the engine (the case above) gets
+  # one more launch, and the log says so.
+  if [ "$i" -ge 10 ] && [ "$relaunched" = no ] && [ "$(alive)" = no ]; then
+    if adb logcat -d 2>/dev/null | grep -qE "Process: com\.lonewolf\.arena|>>> com\.lonewolf\.arena|Fatal signal .*lonewolf\.arena"; then
+      log "CRASH AT START"; break
+    fi
+    log "the game is not running ${i}s after the launch and did not crash: launching it again"
+    relaunched=yes
+    launch
+  fi
   sleep 2
 done
-log "first screen: ${first:-none} after ${i}s"
+log "first screen: ${first:-none} after ${i}s (launched again: $relaunched)"
 sleep 8
 shot 01_start
 read -r W H < <(python3 -c "import struct;d=open('$OUT/01_start.png','rb').read(24);print(*struct.unpack('>II',d[16:24]))")
