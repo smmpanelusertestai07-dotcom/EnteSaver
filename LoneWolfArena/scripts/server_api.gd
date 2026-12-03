@@ -47,7 +47,15 @@ const RESULT_TRIES := 6                       # GET /v1/t/<tid> after /result, w
 const RESULT_GAP_S := 5.0                     # .. this far apart
 const QUIT_WAIT_S := 1.5                      # the lobby's QUIT waits this long for /cancel or /leave
 const FEES := [5, 10, 20, 30, 40, 50]
-const PACKS := [100, 500, 1000]
+## BUY COINS' packs (POST /v1/buy {pack}): id, coins, the price in rupees. Bought coins are kept
+## apart (paid_coins: BOUGHT COINS) and never pay an entry fee (the server's legal guard).
+const PACKS := [{"id": "c10", "coins": 10, "inr": 1}, {"id": "c100", "coins": 100, "inr": 10},
+	{"id": "c500", "coins": 500, "inr": 50}, {"id": "c1000", "coins": 1000, "inr": 100}]
+const BUY_POLL_S := 3.0                       # GET /v1/buy/<oid> this often while the PAY page is open ..
+const BUY_LATE_S := 60.0                      # .. and this long after its QR expired (a late payment counts)
+const ORDER_PATH := "user://server_last_order.json"
+## What BUY COINS says for the server's codes (else err_text).
+const BUY_ERR_TEXT := {"slow": "TOO MANY ORDERS TODAY", "pay": "PAYMENT SERVICE BUSY, TRY AGAIN", "soon": "PAYMENT COMING SOON"}
 const STATUS_PATH := "/v1/status"
 const HELLO_PATH := "/v1/hello"
 const RECOVERY_PATH := "user://server_recovery.json"
@@ -69,11 +77,12 @@ const LATER_LINE := "THE RESULT WILL SHOW IN YOUR COINS"
 ## A coin change's kind (the ledger) in words.
 const GameCode := preload("res://autoload/game.gd")      # (its static save helpers)
 const LEDGER_WORDS := {"start": "WELCOME COINS", "daily": "DAILY COINS", "fee": "ENTRY FEE", "refund": "REFUND",
-	"prize": "PRIZE", "recover_out": "MOVED TO A NEW PHONE", "recover_in": "RESTORED WITH A CODE", "admin": "CORRECTION"}
+	"prize": "PRIZE", "recover_out": "MOVED TO A NEW PHONE", "recover_in": "RESTORED WITH A CODE", "admin": "CORRECTION",
+	"buy": "BOUGHT COINS"}
 
 ## The account's coins: -1 while not known (no answer yet, or the server cannot be reached).
 var coins := -1
-var paid_coins := 0
+var paid_coins := 0             # BOUGHT COINS (never an entry fee)
 ## The server's test mode (GET /v1/status: the free daily coins are a test-season offer), and the
 ## daily coins this run's hello brought (0: none today, or not asked yet).
 var test_mode := false
@@ -102,6 +111,7 @@ var server_offset := 0
 var transport := Callable()
 var identity: Cloud = null
 var recovery_path := RECOVERY_PATH     # where hello keeps the recovery code (tests: a file of their own)
+var order_path := ORDER_PATH           # the last BUY COINS order (tests: a file of their own)
 var _queue: Array = []
 var _busy := false
 var _pumping := false
@@ -383,7 +393,7 @@ func fetch_me(done := Callable()) -> void:
 	request("GET", "/v1/me", null, func(ok: bool, data: Dictionary, err: String) -> void:
 		if ok:
 			_set_coins(int(data.get("coins", coins)))
-			paid_coins = int(data.get("paid_coins", 0))
+			paid_coins = maxi(int(data.get("paid_coins", 0)), 0)
 			active_tid = String(data.get("active", "")) if data.get("active") is String else ""
 			ledger = clean_ledger(data.get("ledger", []))
 			ledger_ms = Time.get_ticks_msec()
@@ -500,9 +510,93 @@ func forget() -> void:
 	_seen = {}
 	_set_coins(-1)
 	drop_recovery(recovery_path)
+	drop_order()
+	paid_coins = 0
 	paid_changed.emit()
 	invites_changed.emit()
 	account_changed.emit()
+
+
+# ---------------------------------------------------------------- BUY COINS
+
+## The pack `id` of PACKS ({} for none).
+static func pack_of(id: String) -> Dictionary:
+	for p: Dictionary in PACKS:
+		if String(p.id) == id:
+			return p
+	return {}
+
+
+## A pack card's text: "100 COINS ₹10".
+static func pack_text(p: Dictionary) -> String:
+	return "%d COINS ₹%d" % [int(p.get("coins", 0)), int(p.get("inr", 0))]
+
+
+## What BUY COINS says for an error code.
+static func buy_err_text(err: String) -> String:
+	return String(BUY_ERR_TEXT.get(err, err_text(err)))
+
+
+## POST /v1/buy {pack}: a UPI order. done(ok, order, err): order {oid, pack, coins, inr, qr_svg,
+## pay_url, ttl, until_ms: when its QR expires on this phone's clock (Time.get_ticks_msec)}. The
+## order is kept as the last one (CHECK LAST PAYMENT) for the day.
+func buy(pack_id: String, done: Callable) -> void:
+	request("POST", "/v1/buy", {"pack": pack_id}, func(ok: bool, data: Dictionary, err: String) -> void:
+		var order := clean_order(data, Time.get_ticks_msec()) if ok else {}
+		if ok and order.is_empty():
+			ok = false
+			err = "pay"
+		if ok:
+			keep_order(order)
+		done.call(ok, order, err))
+
+
+## An order as /v1/buy answers it, kept to well-formed fields ({} when it is not one).
+static func clean_order(d: Dictionary, now_ticks: int) -> Dictionary:
+	var oid: Variant = d.get("oid")
+	if not oid is String or not (oid as String).begins_with("WA") or (oid as String).length() != 26:
+		return {}
+	var ttl := clampi(int(d.get("ttl", 180)), 0, 900)
+	return {"oid": String(oid), "pack": String(d.get("pack", "")), "coins": int(d.get("coins", 0)), "inr": String(d.get("inr", "")),
+		"qr_svg": String(d.get("qr_svg", "")) if d.get("qr_svg") is String else "",
+		"pay_url": String(d.get("pay_url", "")) if d.get("pay_url") is String else "", "ttl": ttl, "until_ms": now_ticks + ttl * 1000}
+
+
+## GET /v1/buy/<oid>: done(ok, state, err), state "pending" | "paid" | "failed" | "expired". Both
+## balances follow its answer (paid_coins; "balance": the coins, which a test account's purchase
+## also raises).
+func buy_state(oid: String, done: Callable) -> void:
+	request("GET", "/v1/buy/%s" % oid.uri_encode(), null, func(ok: bool, data: Dictionary, err: String) -> void:
+		var state := String(data.get("state", "")) if ok and data.get("state") is String else ""
+		if ok:
+			var before := paid_coins
+			paid_coins = maxi(int(data.get("paid_coins", paid_coins)), 0)
+			if data.get("balance") is float or data.get("balance") is int:
+				_set_coins(int(data.balance))
+			if state == "paid":
+				ledger_ms = -1               # (the COINS page reads its rows again)
+				fetch_me()
+			if before != paid_coins or state == "paid":
+				account_changed.emit()
+		done.call(ok and state != "", state, err))
+
+
+## The order kept for CHECK LAST PAYMENT, with its day (the next day it is gone).
+func keep_order(order: Dictionary) -> void:
+	GameCode.write_json(order_path, {"oid": order.oid, "coins": order.coins, "inr": order.inr, "pack": order.pack,
+		"day": Time.get_date_string_from_system()})
+
+
+## The last order of today ({} none): {oid, coins, inr, pack}.
+func last_order() -> Dictionary:
+	var d := GameCode.read_json(order_path)
+	if String(d.get("day", "")) != Time.get_date_string_from_system() or not d.get("oid") is String:
+		return {}
+	return d
+
+
+func drop_order() -> void:
+	drop_recovery(order_path)
 
 
 # ---------------------------------------------------------------- paid challenges
@@ -669,9 +763,13 @@ func follow_paid() -> void:
 	if not paid_alive(paid, cloud.room_tid, cloud.joining_code(), cloud.join_state):
 		drop_paid()
 		return
-	var team := team_of(cloud.group.get("members", []) as Array, cloud.my_id)
+	var members: Array = cloud.group.get("members", []) as Array
+	var team := team_of(members, cloud.my_id)
 	if team >= 0:
 		paid.team = team                     # (the side /result names: this player's at the room's START)
+	var seated := roster_from(members, int(paid.get("size", 1))).size()
+	if seated >= 2:
+		paid.players = seated                # (the prize banner's pot: the fee of each player seated)
 
 
 ## Whether the START of the paid challenge's room reached this phone (a player's: Cloud.room_started_code)
@@ -810,6 +908,7 @@ func start_challenge(roster: Array, done := Callable()) -> void:
 	var tid := String(paid.tid)
 	request("POST", "/v1/t/%s/start" % tid, {"roster": roster}, func(ok: bool, data: Dictionary, err: String) -> void:
 		if ok and String(paid.get("tid", "")) == tid and not bool(paid.get("started", false)):
+			paid.players = roster.size()
 			_mark_started()
 		if done.is_valid():
 			done.call(ok, data, err))

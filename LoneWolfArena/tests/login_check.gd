@@ -111,7 +111,7 @@ func _check_texts() -> void:
 			"your player ID, name and public key and which version of the game you play", "your coins and their history",
 			"your paid challenge entries and their results", "internet (IP) address only for abuse limits",
 			"keeps nothing else about you", "A paid room is always public", "PAID CHALLENGE INVITES",
-			"never sends it anywhere", "The game's server is not asked to delete anything", "coins are free and can never be bought"]:
+			"never sends it anywhere", "The game's server is not asked to delete anything", "no coin can ever be cashed out", "the game never sees your bank or UPI details"]:
 		_check(notice.contains(what), "the Privacy Notice says: %s" % what)
 	# The game's server (ServerApi): the notice names its host, and what goes there is what it lists:
 	# hello's name, public key and version; a host's challenge (room ID, name, team size, entry fee,
@@ -135,7 +135,8 @@ func _check_texts() -> void:
 	_check(terms.contains("Play fair") and terms.contains("provided as is") and terms.contains("nothing to buy"),
 		"the Terms of Use: fair play, as is, free")
 	_check(terms.contains("cannot be bought, sold, traded or cashed out") and terms.contains("have no money value")
-		and terms.contains("every fee comes back"), "the Terms of Use: coins are free, never money, fees come back")
+		and terms.contains("every fee comes back") and terms.contains("BOUGHT COINS") and terms.contains("they never pay an entry fee"),
+		"the Terms of Use: coins are free, never money, fees come back; bought coins never pay an entry fee")
 	_check(not (notice + terms).contains("http") and not (notice + terms).contains("www."), "the documents carry no web links")
 	var probe := Cloud.new()
 	_check(probe.has_method("forget_me") and terms.contains("DELETE MY DATA"),

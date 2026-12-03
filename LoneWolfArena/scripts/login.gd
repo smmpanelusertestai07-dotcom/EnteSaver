@@ -164,7 +164,9 @@ static func privacy_sections() -> Array:
 			+ "INVITE ALL ONLINE shows it in their lobbies (PAID CHALLENGE INVITES, Settings, ONLINE, turns these off "
 			+ "for you). Your recovery code (COINS, ACCOUNT) is made once by the server, which keeps only a scrambled "
 			+ "form of it; your phone keeps the code until you tap I SAVED IT and never sends it anywhere: only RESTORE "
-			+ "COINS sends a code you type.") % server],
+			+ "COINS sends a code you type. BUY COINS: the server keeps each order (its number, the pack, the price, "
+			+ "whether it was paid and the payment's UPI reference) and asks the payment service (TranzUPI) to make and "
+			+ "check it; you pay in your own UPI app, so the game never sees your bank or UPI details.") % server],
 		["Matches and chat are end-to-end encrypted", "Everything sent during an online match, chat included, is "
 			+ "encrypted on the two phones, with keys only they hold, before it leaves them: the relay only passes on "
 			+ "scrambled data. A chat message to a friend is encrypted so that only your friend's phone can read it; "
@@ -194,7 +196,8 @@ static func privacy_sections() -> Array:
 			+ "find the other phone, never to know where you are."],
 		["What the game never does", "No login, no e-mail address or phone number, no ads, no analytics or "
 			+ "tracking, no location, no contacts or camera, no microphone unless you turn MIC on, and nothing "
-			+ "to buy: coins are free and can never be bought or cashed out. Apart from the relay, the game's server "
+			+ "paid without you: BUY COINS is a UPI payment you make in your own UPI app, and no coin can ever be cashed "
+			+ "out. Apart from the relay, the game's server, the payment service when you buy coins "
 			+ "and the direct connection above, and the phone you play with on your own network, nothing leaves your phone."],
 		["Remove everything", ("DELETE MY DATA (Settings, ACCOUNT) deletes everything the game keeps on this phone, "
 			+ "your player ID included, for good. With internet, it first asks the relay to delete your player card, the "
@@ -224,7 +227,9 @@ static func terms_sections() -> Array:
 			+ "which can be unavailable too: coins then show -- and paid rooms cannot be made or joined."],
 		["Coins", "Coins are free game points: the game gives them (welcome coins, and daily coins in the test "
 			+ "season). They cannot be bought, sold, traded or cashed out, have no money value and never leave the "
-			+ "game. A PAID CUSTOM room's entry fee is paid in coins: the winners share the pool, and every fee comes "
+			+ "game. BOUGHT COINS (BUY COINS, paid with UPI) are kept apart: they never pay an entry fee, cannot be "
+			+ "sold, traded or cashed out and are not refunded once added. A payment that went through is added even "
+			+ "when you left its page (CHECK LAST PAYMENT, COINS). A PAID CUSTOM room's entry fee is paid in coins: the winners share the pool, and every fee comes "
 			+ "back when the match does not start or its players do not agree on a result. A balance can be corrected "
 			+ "after a fault or abuse."],
 		["Your progress", "Your progress is kept only on this phone, your coins on the game's server. If you "

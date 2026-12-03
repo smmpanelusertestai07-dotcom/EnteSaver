@@ -102,7 +102,7 @@ static func waiting_code() -> bool:
 
 # ---------------------------------------------------------------- the COINS page
 
-## The COINS page: the balance and the newest changes, BUY COINS (not connected), the account
+## The COINS page: the balances (COINS, BOUGHT COINS) and the newest changes, BUY COINS (LobbyBuy), the account
 ## (player ID, the recovery code, RESTORE COINS). Asks /v1/me (and /v1/status once) when it opens
 ## and follows what comes (Server.account_changed, coins_changed).
 static func open_page(lobby: Lobby) -> void:
@@ -160,7 +160,7 @@ class PageFollow extends Node:
 				c.queue_free()
 		LobbyCoins._balance(left)
 		LobbyCoins._ledger(left)
-		LobbyCoins._packs(right)
+		LobbyCoins._packs(lobby, right)
 		LobbyCoins._account(lobby, right)
 
 
@@ -193,6 +193,17 @@ static func _balance(col: VBoxContainer) -> void:
 	w.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	w.size_flags_vertical = Control.SIZE_FILL
 	h.add_child(w)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(gap)
+	var bought := UI.label(ServerApi.coins_text(Server.paid_coins if Server.coins >= 0 else -1), 34, UI.TEXT if Server.coins >= 0 else UI.TEXT_DIM, "number")
+	bought.name = "CoinsBought"
+	bought.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(bought)
+	var bw := UI.label("BOUGHT\nCOINS", 15, UI.TEXT_DIM, "heavy")
+	bw.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	bw.size_flags_vertical = Control.SIZE_FILL
+	h.add_child(bw)
 	var note := ""
 	if Server.closed:
 		note = "%s: THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE, SO ITS COINS ARE THERE NOW" % ServerApi.err_text("closed")
@@ -206,7 +217,7 @@ static func _balance(col: VBoxContainer) -> void:
 		l.name = "CoinsDaily" if Server.coins >= 0 else "CoinsOffline"
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(l)
-	var free := UI.label("Coins are free in this version and stay in the game: they cannot be bought, sold or cashed out.", 14, UI.TEXT_DIM, "semi")
+	var free := UI.label("COINS pay entry fees. BOUGHT COINS never pay an entry fee. No coin can be sold or cashed out.", 14, UI.TEXT_DIM, "semi")
 	free.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(free)
 
@@ -276,40 +287,72 @@ static func _date(ms: int) -> String:
 	return "%d %s %02d:%02d" % [int(d.day), months[clampi(int(d.month) - 1, 0, 11)], int(d.hour), int(d.minute)]
 
 
-## BUY COINS: three packs, each greyed with PAYMENT COMING SOON (payments are not connected: nothing
-## is called, nothing is sold).
-static func _packs(col: VBoxContainer) -> void:
+## BUY COINS: the packs (ServerApi.PACKS), each a card to tap: a UPI order and its PAY page
+## (LobbyBuy). CHECK LAST PAYMENT under them while today's last order is kept (one GET when tapped).
+static func _packs(lobby: Lobby, col: VBoxContainer) -> void:
 	col.add_child(UI.section("BUY COINS"))
 	var row := HBoxContainer.new()
 	row.name = "CoinsPacks"
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", 8)
 	col.add_child(row)
-	for n: int in ServerApi.PACKS:
-		var p := PanelContainer.new()
-		p.name = "CoinsPack_%d" % n
-		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var st := UI.chamfer(Color(0.07, 0.06, 0.075, 0.9), 8, 1, Color(1, 1, 1, 0.1), 10.0, ["br"])
-		p.add_theme_stylebox_override("panel", st)
-		row.add_child(p)
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 6)
-		p.add_child(v)
-		var stack := Control.new()
-		stack.custom_minimum_size = Vector2(0, 50)
-		stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var k := ServerApi.PACKS.find(n)
-		stack.draw.connect(func() -> void:
-			var c := Vector2(stack.size.x * 0.5, stack.size.y * 0.5)
+	for k in ServerApi.PACKS.size():
+		var pk: Dictionary = ServerApi.PACKS[k]
+		var b := Button.new()
+		b.name = "CoinsBuy_%s" % String(pk.id)
+		b.custom_minimum_size = Vector2(0, 112)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.focus_mode = Control.FOCUS_NONE
+		b.disabled = Server.closed
+		for st_name in ["normal", "hover", "pressed", "disabled", "focus"]:
+			b.add_theme_stylebox_override(st_name, StyleBoxEmpty.new())
+		row.add_child(b)
+		b.draw.connect(func() -> void:
+			var s := b.size
+			var r := Rect2(Vector2.ZERO, s)
+			var bg := Color(0.16, 0.12, 0.1, 0.95) if b.is_pressed() else Color(0.07, 0.06, 0.075, 0.9)
+			var pts := UI.chamfer_points(r, 10.0, ["br"])
+			b.draw_colored_polygon(pts, bg)
+			pts.append(pts[0])
+			b.draw_polyline(pts, Color(UI.ACCENT, 0.7) if b.is_pressed() else Color(1, 1, 1, 0.12), 1.0)
+			var c := Vector2(s.x * 0.5, 26.0)
 			for j in k + 1:
-				draw_coin(stack, c + Vector2((j - k * 0.5) * 18.0, -j * 3.0 + 2.0), 18.0))
-		v.add_child(stack)
-		var amount := UI.label("%d COINS" % n, 20, UI.TEXT, "heavy")
-		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(amount)
-		var b := UI.button("PAYMENT COMING SOON", 12, "dark", Vector2(0, UI.TOUCH_MIN))
-		b.name = "CoinsBuy_%d" % n
-		b.disabled = true
-		v.add_child(b)
+				draw_coin(b, c + Vector2((j - k * 0.5) * 13.0, -j * 2.0 + 2.0), 14.0)
+			HudDraw.text(b, "%d COINS" % int(pk.coins), Vector2(s.x * 0.5, 62.0), 20, UI.TEXT, 1, 0, "heavy")
+			HudDraw.text(b, "₹%d" % int(pk.inr), Vector2(s.x * 0.5, 92.0), 24, UI.ACCENT, 1, 0, "number"))
+		for sig in ["button_down", "button_up"]:
+			b.connect(sig, b.queue_redraw)
+		b.pressed.connect(LobbyBuy.start.bind(lobby, String(pk.id)))
+	var last := Server.last_order()
+	if not last.is_empty():
+		var check := UI.button("CHECK LAST PAYMENT  ·  %d COINS" % int(last.get("coins", 0)), 17, "dark", Vector2(0, UI.TOUCH_MIN))
+		check.name = "CoinsCheckLast"
+		col.add_child(check)
+		var said := UI.label("", 15, UI.ACCENT, "bold")
+		said.name = "CoinsCheckNote"
+		said.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(said)
+		check.pressed.connect(func() -> void:
+			check.disabled = true
+			said.text = "ASKING..."
+			Server.buy_state(String(last.oid), func(ok: bool, state: String, err: String) -> void:
+				if not is_instance_valid(said):
+					return
+				check.disabled = false
+				said.text = check_text(ok, state, err, int(last.get("coins", 0)))))
+
+
+## What CHECK LAST PAYMENT says of the last order's state.
+static func check_text(ok: bool, state: String, err: String, n: int) -> String:
+	if not ok:
+		return ServerApi.buy_err_text(err if err != "" else "net")
+	match state:
+		"paid":
+			return "PAYMENT RECEIVED: +%d COINS" % n
+		"failed":
+			return "PAYMENT FAILED"
+		"expired":
+			return "QR EXPIRED: NO PAYMENT CAME"
+	return "NOT PAID YET"
 
 
 ## ACCOUNT: the player ID, the recovery code while it is kept here (I SAVED IT), RESTORE COINS.
