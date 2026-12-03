@@ -1,0 +1,129 @@
+// Who is calling. An account is the phone's Cloud identity: an RSA-2048 key, its id the first 32
+// hex characters of SHA-256 of the public key's PEM text. Every call but GET /v1/status is signed:
+//   X-WA-Id: <id>   X-WA-Ts: <unix ms, newer than the last one taken>   X-WA-Sig: <base64>
+// over "WA1\n<METHOD>\n<PATH with query>\n<TS>\n<SHA-256 hex of the body>" (RSASSA-PKCS1-v1_5,
+// SHA-256: what Godot's Crypto.sign(HASH_SHA256, text.sha256_buffer(), key) makes).
+import { KEY_CACHE, PK_MAX, RATE, RATE_WINDOW } from './config.js';
+import { HttpError } from './http.js';
+import { ID_RE, b64decode, b64encode, toHex, utf8 } from './util.js';
+
+const HEAD = '-----BEGIN PUBLIC KEY-----\n';
+const TAIL = '-----END PUBLIC KEY-----\n';
+const ALG = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
+
+// The DER of a public key text written exactly as the game writes it (and as Node / OpenSSL do):
+// the PEM armour, base64 in lines of 64 with LF, a final LF. Any other spelling of the same key
+// would hash to another id, so only this one is taken: one key, one account.
+export function pemDer(pem) {
+  if (typeof pem !== 'string' || pem.length > PK_MAX || !pem.startsWith(HEAD) || !pem.endsWith(TAIL)) return null;
+  const body = pem.slice(HEAD.length, pem.length - TAIL.length);
+  const der = b64decode(body.replaceAll('\n', ''));
+  if (!der || der.length === 0) return null;
+  const b64 = b64encode(der);
+  let wrapped = '';
+  for (let i = 0; i < b64.length; i += 64) wrapped += b64.slice(i, i + 64) + '\n';
+  return wrapped === body ? der : null;
+}
+
+// A verify key for an RSA-2048 (exponent 65537) public key text, or null.
+export async function importPk(pem) {
+  const der = pemDer(pem);
+  if (!der) return null;
+  let key;
+  try {
+    key = await crypto.subtle.importKey('spki', der, ALG, false, ['verify']);
+  } catch {
+    return null;
+  }
+  const alg = key.algorithm;
+  if (alg.modulusLength !== 2048 || toHex(alg.publicExponent).replace(/^0+/, '') !== '10001') return null;
+  return key;
+}
+
+// Imported keys per isolate (an id's key never changes: the id is the key's hash). Callers only
+// pass a pem that hashes to the id (hello checks it; stored keys were checked at hello).
+const keys = new Map();
+
+export async function keyFor(id, pem) {
+  const hit = keys.get(id);
+  if (hit) {
+    keys.delete(id); // least recently used goes first
+    keys.set(id, hit);
+    return hit;
+  }
+  const key = await importPk(pem);
+  if (!key) return null;
+  keys.set(id, key);
+  if (keys.size > KEY_CACHE) keys.delete(keys.keys().next().value);
+  return key;
+}
+
+export const keyCacheSize = () => keys.size;
+
+const TS_RE = /^[1-9][0-9]{0,15}$/;
+
+// The three auth headers, checked for form only (401 "sig" when one is missing or malformed).
+export function authHeaders(req) {
+  const id = req.headers.get('x-wa-id');
+  const ts = req.headers.get('x-wa-ts');
+  const sig = req.headers.get('x-wa-sig');
+  if (!id || !ID_RE.test(id) || !ts || !TS_RE.test(ts) || !sig || sig.length > 700) throw new HttpError(401, 'sig');
+  const t = Number(ts);
+  if (!Number.isSafeInteger(t)) throw new HttpError(401, 'sig');
+  return { id, ts: t, tsText: ts, sig };
+}
+
+export const signedText = (cx, tsText) => `WA1\n${cx.method}\n${cx.pathq}\n${tsText}\n${cx.bodyHash}`;
+
+export async function verifySig(key, text, sigB64) {
+  const sig = b64decode(sigB64);
+  if (!sig || sig.length !== 256) return false;
+  try {
+    return await crypto.subtle.verify(ALG.name, key, sig, utf8(text));
+  } catch {
+    return false;
+  }
+}
+
+// The account, its live entry (active challenge) and that challenge's clock, in one read.
+export const ACCOUNT_SQL = `SELECT a.id, a.pk, a.name, a.coins, a.paid_coins, a.last_ts, a.closed,
+  e.tid AS active, c.state AS a_state, c.deadline AS a_deadline, c.first_report AS a_first
+FROM accounts a
+LEFT JOIN entries e ON e.pid = a.id AND e.st IN ('paid', 'in')
+LEFT JOIN challenges c ON c.tid = e.tid
+WHERE a.id = ?1`;
+
+export const readAccount = (env, id) => env.DB.prepare(ACCOUNT_SQL).bind(id).first();
+
+// Takes a verified call's ts (it must be newer than the last one: no replay) and counts it
+// against the rate limit, in one conditional write: two calls with the same ts cannot both pass.
+const TAKE_SQL = `UPDATE accounts SET last_ts = ?2, seen = ?3,
+  rate_n = CASE WHEN ?3 >= rate_win + ?4 OR ?3 < rate_win THEN 1 ELSE rate_n + 1 END,
+  rate_win = CASE WHEN ?3 >= rate_win + ?4 OR ?3 < rate_win THEN ?3 ELSE rate_win END
+WHERE id = ?1 AND last_ts < ?2 AND closed = 0
+RETURNING rate_n`;
+
+export async function take(cx, h, acct) {
+  if (acct.closed) throw new HttpError(403, 'closed');
+  if (h.ts <= acct.last_ts) throw new HttpError(409, 'ts', { last: acct.last_ts });
+  const r = await cx.env.DB.prepare(TAKE_SQL).bind(h.id, h.ts, cx.now, RATE_WINDOW).first();
+  if (!r) {
+    // another call of this id took this ts (or a newer one) first, or a recovery closed it
+    const now = await cx.env.DB.prepare('SELECT last_ts, closed FROM accounts WHERE id = ?1').bind(h.id).first();
+    if (now?.closed) throw new HttpError(403, 'closed');
+    throw new HttpError(409, 'ts', { last: now ? now.last_ts : h.ts });
+  }
+  if (r.rate_n > RATE) throw new HttpError(429, 'slow');
+}
+
+// The caller's account for any signed call but hello: 401 "hello" (unknown id), 401 "sig",
+// 403 "closed", 409 "ts", 429 "slow".
+export async function authenticate(cx) {
+  const h = authHeaders(cx.req);
+  const acct = await readAccount(cx.env, h.id);
+  if (!acct) throw new HttpError(401, 'hello');
+  const key = await keyFor(h.id, acct.pk);
+  if (!key || !(await verifySig(key, signedText(cx, h.tsText), h.sig))) throw new HttpError(401, 'sig');
+  await take(cx, h, acct);
+  return acct;
+}
