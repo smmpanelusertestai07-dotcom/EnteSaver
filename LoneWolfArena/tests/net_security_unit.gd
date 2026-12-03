@@ -68,6 +68,7 @@ static func run(runner: Node) -> void:
 	me._key_texts()
 	me._floods()
 	me._inbox_classes()
+	me._room_answer_flood()
 	me._team_senders()
 	me._team_first_bye()
 	me._team_first_words()
@@ -1010,6 +1011,44 @@ func _inbox_classes() -> void:
 	me.free()
 	pal.free()
 	stranger.free()
+
+
+## S-11 in rooms: a custom room's answers ("rin" / "rno" / "rwait" / "rend") shared the inbox's
+## budget of everything else, so a flood of made-up messages lost the word of the host that holds a
+## join (its room's match on: "rwait") and the join gave up, NO ROOM FOUND. The answer of the host a
+## join is tied to now has a wide budget of its own (Cloud._inbox_waited).
+func _room_answer_flood() -> void:
+	var host := _phone(0)
+	var guest := _phone(1)
+	Game.profile.friends = {}
+	Game.profile.friend_out = {}
+	var code := host.open_room("2468", {"name": "HELD"}, "654329", 1, false)
+	guest.join_room(code, "2468", {"id": host.my_id, "pk": host._pk_pem})      # (tied to its host, as a join from the list is)
+	guest.join_state = "in"
+	guest._host_reopens = true
+	guest._join.started = true
+	host.room_keep()                 # (the room's match starts on both: its host away in it)
+	host.close_room()
+	guest.room_keep()
+	guest.leave_join()
+	_check(guest.room_resume() and guest.room_waiting_host() and guest._peer_rank(host.my_id) < 2,
+		"(the player who left the room's match asks its host, no friend of it, to be let back in)")
+	host._on_publish(Cloud.ROOT + "/c/" + code, JSON.stringify({"t": "ask", "from": guest.my_id, "name": "GUEST", "bundle": "default",
+		"pk": guest._pk_pem, "mac": guest._room_tag(guest._join.key, "ask", guest.my_id), "rv": RoomRules.TEXT_V, "an": String(guest._join.an)}).to_utf8_buffer())
+	var said := host.take(Cloud.ROOT + "/u/" + guest.my_id)
+	_check(said.size() == 1 and String(said[0].get("t", "")) == "rwait" and said[0].has("sig"), "the host away in the room's match answers: wait (signed)")
+	if said.size() != 1:
+		host.free()
+		guest.free()
+		return
+	for i in 200:
+		guest._on_inbox({"t": "zz", "from": "%032d" % (i % 8 + 1)})
+	_check(guest._inbox_budget < 1.0, "a flood of made-up messages uses up the inbox's shared budget")
+	_check(not guest._inbox_waited("rwait", "ab".repeat(16)), "... an answer under another id than the join's host has no budget of its own")
+	guest._on_inbox(said[0])
+	_check(guest.room_held() and guest.join_state == "asking", "the host's signed wait is still heard: it holds the player's join")
+	host.free()
+	guest.free()
 
 
 ## An MQTT PUBLISH (QoS 0) of `payload` on `topic`; `say_len` > 0: a header that says that length

@@ -4592,12 +4592,13 @@ func send_event(kind: String, data: Array = []) -> void:
 
 ## The inbox's budgets (S-11): whether a message of `kind` under the id `from` is read now. Anyone
 ## can write to the inbox under any id, so no budget may be one that strangers' messages share with
-## what matters: the answer this phone waits for has a wide one of its own (_inbox_waited); a
-## friend, a member of the group, a player asked to be friends or a recent opponent (_peer_rank 2)
-## one per player (spent, it shares the rest's); the rest share one budget per class: challenges
-## and invites (each may cost a signature check and an RSA decrypt), friend requests and answers,
-## and everything else (_inbox_budget). A flood of made-up challenges then drops made-up
-## challenges, not a friend's challenge, a friend request or a room's answer.
+## what matters: the answer this phone waits for (to its challenge, its join by code, its join of a
+## custom room) has a wide one of its own (_inbox_waited); a friend, a member of the group, a player
+## asked to be friends or a recent opponent (_peer_rank 2) one per player (spent, it shares the
+## rest's); the rest share one budget per class: challenges and invites (each may cost a signature
+## check and an RSA decrypt), friend requests and answers, and everything else (_inbox_budget). A
+## flood of made-up messages of any kind then drops made-up messages, not a friend's challenge, a
+## friend request or the word of the room's host a join waits for.
 func _inbox_take(kind: String, from: String) -> bool:
 	if _inbox_waited(kind, from):
 		return true
@@ -4623,6 +4624,12 @@ func _inbox_waited(kind: String, from: String) -> bool:
 			return not _outgoing.is_empty() and String(_outgoing.get("id", "")) == from and _bucket("in-answer", 20.0, 20.0)
 		"gin", "gno", "gwait":
 			return code_state in ["asking", "waiting"] and not _cjoin.is_empty() and _bucket("in-code", 20.0, 20.0)
+		"rin", "rno", "rwait", "rend":
+			# (or to its own join of a custom room, from the host it is tied to, or any host while
+			# none is, a typed ID's: a signed answer is checked within a budget per sender, an
+			# unsigned one only held, _on_room_answer. Without it a flood of made-up messages lost
+			# the word of the host that holds the join, "rwait", and the join gave up.)
+			return join_state in ["asking", "in"] and String(_join.get("host", "")) in ["", from] and _bucket("in-room", 20.0, 20.0)
 	return false
 
 
