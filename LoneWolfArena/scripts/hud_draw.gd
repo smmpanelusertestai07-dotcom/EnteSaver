@@ -8,9 +8,10 @@ const ICON_DIR := "res://assets/ui/icons/"
 
 # Palette (reference look: dark translucent disks, white glyphs, team blue vs enemy orange).
 # ONE BUTTON LANGUAGE for the whole HUD (round 9; the conventions of the reference, our own glyphs):
-#   ACTION buttons (button): a charcoal translucent disc WITHOUT a bright rim (a dark hairline keeps
-#     its edge on bright ground) and a white FILLED glyph; pressed: a lighter disc, the glyph a little
-#     smaller; not usable now: the glyph at 38 %.
+#   ACTION buttons (button): a charcoal translucent TWO-TONE disc (two_tone: the inner DISC_INNER of
+#     the radius a little darker than a thin outer band, the reference's) WITHOUT a bright rim (a dark
+#     hairline keeps its edge on bright ground) and a white FILLED glyph; pressed: a lighter disc, the
+#     glyph a little smaller; not usable now: the glyph at 38 %.
 #   ON (one rule for every button, the reference's): a toggle that is on (crouched, prone, scoped,
 #     the sprint locked, TALK held, a panel open...) keeps its dark disc and only its GLYPH turns the
 #     pale yellow ON_INK: no filled or yellow disc, no thick ring. Where the reference also tells a
@@ -22,10 +23,12 @@ const ICON_DIR := "res://assets/ui/icons/"
 #     short ticks, a faint dark band and a dotted halo round it; held, the whole button grows
 #     (HUD.fire_scale), its colours unchanged.
 #   SMALL utility buttons (small_disc / glyph_button): the gear, voice, chat, marker, CHANGE GUN:
-#     a smaller, a little darker disc, the same glyph rules, never a text label.
+#     a smaller, a little darker two-tone disc, the same glyph rules, never a text label.
 const BTN_BG := Color(0.075, 0.08, 0.09, 0.44)      # (with a widget's 85 %: the ground behind a button keeps 3/4 of its light, as the reference's)
 const FIRE_BG := Color(0.09, 0.071, 0.051, 0.92)    # FIRE's disc: near-black warm brown, almost opaque (the reference's)
 const BTN_BG_PRESSED := Color(0.3, 0.31, 0.33, 0.66)
+const DISC_INNER := 0.78                    # two_tone: the darker inner disc's share of the radius
+const DISC_BAND := 0.75                     # ... and the outer band's opacity as a share of the fill's
 const BTN_EDGE := Color(0, 0, 0, 0.3)
 const BTN_RIM := Color(1, 1, 1, 0.24)       # (the earlier look's rim: the HUD editor's outlines still use it)
 const SMALL_BG := Color(0.06, 0.065, 0.075, 0.46)
@@ -176,12 +179,34 @@ static func disk(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
 		ci.draw_circle(c, r, col, true, -1.0, true)
 
 
+## A button's two-tone disc (the reference's common recipe): a thin outer band lighter (more
+## see-through) than the inner disc of DISC_INNER x the radius; on average as dark as `col` alone
+## (the ground behind a button keeps the light it was tuned to).
+static func two_tone(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	var a := two_tone_alphas(col.a)
+	disk(ci, c, r, Color(col, a.x))
+	disk(ci, c, r * DISC_INNER, Color(col, a.y))
+
+
+## The two layers' opacities for a fill of opacity `alpha`: x the band's (the whole disc), y the
+## inner disc's drawn over it, so that the inner part is a little darker and the area-weighted mean
+## of the two parts is `alpha`.
+static func two_tone_alphas(alpha: float) -> Vector2:
+	var outer := alpha * DISC_BAND
+	var k := DISC_INNER * DISC_INNER
+	var inner := clampf((alpha - (1.0 - k) * outer) / k, outer, 1.0)
+	return Vector2(outer, 1.0 - (1.0 - inner) / maxf(1.0 - outer, 0.001))
+
+
 ## Round HUD button (the ACTION button of the HUD's button language, see the palette): a charcoal
 ## disc without a bright rim, the glyph inside (moved by `glyph_offset`); `active` = a toggle that is on.
 static func button(ci: CanvasItem, c: Vector2, r: float, glyph: Texture2D, opacity: float, pressed := false,
 		active := false, enabled := true, glyph_scale := 0.62, glyph_offset := Vector2.ZERO, fill := BTN_BG) -> void:
 	var bg := BTN_BG_PRESSED if pressed else fill
-	disk(ci, c, r, Color(bg, bg.a * opacity))
+	if fill == FIRE_BG:
+		disk(ci, c, r, Color(bg, bg.a * opacity))      # (FIRE: one almost opaque disc, its frame round it)
+	else:
+		two_tone(ci, c, r, Color(bg, bg.a * opacity))
 	ring(ci, c, r - 0.5, Color(BTN_EDGE, BTN_EDGE.a * opacity), 1.2)
 	var gc := ON_INK if active else GLYPH
 	if not enabled:
@@ -195,7 +220,7 @@ static func button(ci: CanvasItem, c: Vector2, r: float, glyph: Texture2D, opaci
 ## No rim, no label.
 static func small_disc(ci: CanvasItem, c: Vector2, r: float, opacity: float, pressed := false) -> void:
 	var bg := BTN_BG_PRESSED if pressed else SMALL_BG
-	disk(ci, c, r, Color(bg, bg.a * opacity))
+	two_tone(ci, c, r, Color(bg, bg.a * opacity))
 	ring(ci, c, r - 0.5, Color(BTN_EDGE, BTN_EDGE.a * opacity), 1.0)
 
 

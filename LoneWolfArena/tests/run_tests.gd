@@ -748,6 +748,14 @@ func _test_hud_close_up() -> void:
 	_check(is_equal_approx(float(b1.frac), 1.0) and not bool(b1.low) and bool(b2.low) and absf(float(b2.frac) - 18.0 / 42.0) < 0.001
 		and not bool(b3.low) and bool(b4.low) and float(b4.frac) == 0.0 and float(HUD.ammo_bar(3, 0).frac) == 0.0,
 		"the magazine bar: what is left of the magazine, orange from half a magazine down")
+	# The two-tone disc: the inner disc darker than the band, as dark as the fill on average.
+	var tone_ok := true
+	for alpha: float in [HudDraw.BTN_BG.a * 0.85, HudDraw.SMALL_BG.a * 0.9, HudDraw.BTN_BG_PRESSED.a, 0.2, 0.95]:
+		var t := HudDraw.two_tone_alphas(alpha)
+		var inner := 1.0 - (1.0 - t.x) * (1.0 - t.y)
+		var k := HudDraw.DISC_INNER * HudDraw.DISC_INNER
+		tone_ok = tone_ok and inner > t.x + 0.05 and absf(k * inner + (1.0 - k) * t.x - alpha) < 0.002 and t.y >= 0.0
+	_check(tone_ok, "the buttons' two-tone disc: the inner %.2f of the radius darker than the band, as dark as the fill on average" % HudDraw.DISC_INNER)
 	var hud := HUD.new()
 	add_child(hud)
 	hud.layout = def
