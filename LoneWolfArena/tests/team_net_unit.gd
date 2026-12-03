@@ -298,6 +298,7 @@ func _reset(me: RecordingCloud) -> void:
 	me.session_team = {}
 	me.sent.clear()
 	me._inbox_budget = 8.0
+	me._buckets.clear()                  # (the inbox's budgets per class too: every case starts with all of them full)
 
 
 func _team_seek() -> void:

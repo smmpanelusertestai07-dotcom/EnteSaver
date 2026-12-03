@@ -72,6 +72,7 @@ static func run(runner: Node) -> void:
 	me._team_first_bye()
 	me._team_direct()
 	me._blind_answers()
+	me._older_builds()
 	Game.profile = saved_profile
 	Game.settings = saved_settings
 	Game.autotest = saved_at
@@ -1246,3 +1247,43 @@ func _blind_answers() -> void:
 		"a challenge that does not prove its sender is declined at once without being opened")
 	me.free()
 	other.free()
+
+
+## What a phone of a build up to 1.11.0 still does with this one (signed challenges since 1.10.0,
+## friend requests signed on the relay since signatures came): its announce is not listed here,
+## yet its challenge is shown and can be accepted, and its friend request arrives by the signed
+## copy it leaves on the relay (its unsigned straight copy is ignored). Nothing waits on the other.
+func _older_builds() -> void:
+	var me := _phone(0)
+	var old := _phone(1)
+	Game.settings.challenges_from = Game.CHALLENGES_EVERYONE
+	Game.settings.friend_requests = true
+	Game.profile.friends = {}
+	Game.profile.friend_out = {}
+	Game.profile.friend_in = {}
+	var hi := old.hello_msg()
+	hi.erase("ts")
+	hi.erase("sig")
+	_hear(me, hi)
+	_check(not me.peers.has(old.my_id) and not me.invite(old.my_id), "an older build's announce is not listed here (no challenge to it from here)")
+	_hear(old, me.hello_msg())
+	var shown := []
+	me.invited.connect(func(_who: String) -> void: shown.append(1))
+	_check(old.invite(me.my_id), "the older phone challenges this one")
+	me._on_inbox(old.take(Cloud.ROOT + "/u/" + me.my_id)[-1])
+	_check(shown.size() == 1 and String(me._incoming.get("id", "")) == old.my_id, "its challenge is shown here though it is not listed")
+	me.answer(true)
+	var acc: Array = me.take(Cloud.ROOT + "/u/" + old.my_id)
+	_check(acc.size() == 1 and String((acc[0] as Dictionary).get("t", "")) == "acc", "and ACCEPT answers it at once")
+	me._leave_room()
+	me._on_inbox({"t": "frq", "from": old.my_id, "name": "OLD", "pk": old._pk_pem})
+	_check(not me.friend_requests.has(old.my_id), "an older build's unsigned straight friend request is not listed")
+	var kept := old.waiting_msg("frq", me.my_id)
+	me._on_publish(Cloud.ROOT + "/fr/" + me.my_id + "/" + old.my_id, JSON.stringify(kept).to_utf8_buffer(), true)
+	_check(me.friend_requests.has(old.my_id), "its signed copy waiting on the relay is: the request arrives")
+	Game.profile.friends = {}
+	Game.profile.friend_out = {}
+	Game.profile.friend_in = {}
+	me.friend_requests.clear()
+	me.free()
+	old.free()
