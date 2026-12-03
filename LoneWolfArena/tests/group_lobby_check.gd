@@ -652,8 +652,7 @@ func _room(lobby: Lobby) -> void:
 		cloud._ws = null
 	cloud._retry_t = 1.0e9
 	cloud.status = "online"
-	lobby.friends.open("room")
-	await at.wait(0.4)
+	await at.wait(0.7)                   # (the page follows the relay without being built again: RoomPage.follow_status)
 	popup = lobby.dialogs.modal
 	panel = popup.find_child("SlotPanel", true, false) if popup else null
 	start = popup.find_child("RoomStart", true, false) as Button if popup else null

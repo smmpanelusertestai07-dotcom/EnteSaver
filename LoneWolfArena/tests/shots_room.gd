@@ -281,11 +281,20 @@ func _fits(lobby: Lobby) -> bool:
 	var players := page.find_child("RoomPlayers", true, false) as Control
 	if info.get_global_rect().intersects(players.get_global_rect()):
 		return false
-	for n in ["RoomCopyId", "RoomSpeaker", "RoomMic", "RoomInvite", "RoomLeave", "RoomChat"]:
+	for n in ["RoomCopyId", "RoomSpeaker", "RoomMic", "RoomInvite", "RoomLeave", "RoomChat", "RoomRulesMore"]:
 		var c := page.find_child(n, true, false) as Control
 		if c == null or c.size.y < UI.TOUCH_MIN - 0.5:
 			print("[shots_room] not a touch target: %s %s" % [n, str(c.size) if c else "missing"])
 			return false
+	for b in page.find_children("*", "BaseButton", true, false):
+		var c := b as Control
+		if c.is_visible_in_tree() and (c.size.y < UI.TOUCH_MIN - 0.5 or c.size.x < UI.TOUCH_MIN - 0.5):
+			print("[shots_room] a button smaller than a touch target: %s %s" % [c.name, str(c.size)])
+			return false
+	var more := page.find_child("RoomRulesMore", true, false) as Control
+	if more.get_global_rect().end.y > info.get_global_rect().end.y + 0.5:
+		print("[shots_room] the chevron overflows the INFO panel: %s" % str(more.get_global_rect()))
+		return false
 	for b in page.find_children("Slot_*", "Button", true, false):
 		if (b as Control).size.y < UI.TOUCH_MIN - 0.5 or (b as Control).get_global_rect().end.y > players.get_global_rect().end.y + 0.5:
 			print("[shots_room] seat %s %s" % [b.name, str((b as Control).get_global_rect())])

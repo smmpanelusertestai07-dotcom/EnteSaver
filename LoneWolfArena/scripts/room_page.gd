@@ -32,7 +32,7 @@ const INFO_W := 0.35                     # the INFO column's share of the page's
 const TOP := 72.0                        # the panels start under the top bar
 const INFO_BOTTOM := 502.0               # the INFO panel's foot; the chat box below it
 const PLAYERS_BOTTOM := 562.0            # the PLAYERS panel's foot; INVITE and START below it
-const PIC_H := 180.0                     # the arena's picture (the list rows' thumbnail, larger)
+const PIC_H := 176.0                     # the arena's picture (the list rows' thumbnail, larger)
 const SEAT_H := 56.0                     # a seat's bar: a touch target
 const CHAT_LINES := 6
 const HOST_ORANGE := Color(0.96, 0.52, 0.2)
@@ -126,7 +126,37 @@ static func build(lf: LobbyFriends, page: Dictionary, cloud: Cloud) -> Dictionar
 	var lines := _chat_box(lf, root, cloud)
 	var note := _players_panel(lf, root, cloud, size)
 	_action_row(lf, root, cloud, host)
+	# the status line and START follow the room between rebuilds (the relay back, a match starting)
+	var live := Timer.new()
+	live.name = "RoomLive"
+	live.wait_time = 0.5
+	live.autostart = true
+	live.timeout.connect(follow_status.bind(root))
+	root.add_child(live)
 	return {"note": note, "lines": lines[1], "scroll": lines[0]}
+
+
+## The page's status line, START (dimmed or not, its reason under a tap) and a player's line in
+## START's place, from status() again: the room page is rebuilt when its players change, this
+## follows what changes without them (the relay lost or back, a match starting or not).
+static func follow_status(root: Control) -> void:
+	if not is_instance_valid(root) or not root.is_inside_tree():
+		return
+	var st := status(Game.cloud_service())
+	var said := root.find_child("RoomStatus", true, false) as Label
+	if said and said.text != String(st.text):
+		said.text = String(st.text)
+	var wait := root.find_child("RoomWait", false, false) as Label
+	if wait and wait.text != String(st.text):
+		wait.text = String(st.text)
+	var start := root.find_child("RoomStart", false, false) as Button
+	if start and start.disabled == bool(st.ok):
+		start.disabled = not bool(st.ok)
+		if bool(st.ok):
+			UI.set_caption(start, "START")     # (a start that did not go: START again)
+		var why_b := start.find_child("RoomStartWhy", false, false) as Control
+		if why_b:
+			why_b.visible = start.disabled
 
 
 static func _panel(name: String) -> Panel:
@@ -214,7 +244,7 @@ static func _info_panel(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 	table.name = "RoomRuleTable"
 	v.add_child(table)
 	var more := _glyph_button("RoomRulesMore", "chevron")
-	more.custom_minimum_size = Vector2(0, 40)
+	more.custom_minimum_size = Vector2(0, UI.TOUCH_MIN)
 	more.size_flags_horizontal = Control.SIZE_FILL
 	more.pressed.connect(func() -> void: _toggle_rules(root, rules, size > 1, more))
 	v.add_child(more)
