@@ -57,29 +57,53 @@ func _routing() -> void:
 		and Lobby.start_route("lonewolf", 4, true) == "team_search", "START in LONE WOLF: SOLO QUICK MATCH, DUO / SQUAD the team search")
 	_check(Lobby.start_route("lonewolf", 2, false) == "team_later" and Lobby.start_route("lonewolf", 1, false) == "quick"
 		and Lobby.start_route("training", 4, false) == "training_team", "online teams off: only LONE WOLF DUO / SQUAD waits for the next update")
+	# The mode card (1.12): the mode's name over the arena's (TRAINING GROUND with the bot's level),
+	# the team type as the icon at its right end (Game.team_type).
 	Game.settings.difficulty = 1
 	Game.practice = false
+	Game.duel = false
 	Game.mode = "training"
 	Game.team_size = 2
-	_check(Lobby.mode_format() == "DUO  ·  BOT: NORMAL", "the mode card in TRAINING DUO (%s)" % Lobby.mode_format())
-	Game.practice = true
-	_check(Lobby.mode_format().begins_with("DUO"), "a team match is never against the dummy")
-	Game.practice = false
+	_check(Lobby.mode_line() == "Cargo Cage  ·  Bot: Normal" and Game.team_type() == "duo", "the mode card in TRAINING DUO (%s)" % Lobby.mode_line())
+	Game.settings.difficulty = 2
+	_check(Lobby.mode_line() == "Cargo Cage  ·  Bot: Hard", "the bot's level on the mode card")
+	Game.settings.difficulty = 1
 	Game.team_size = 4
-	_check(Lobby.mode_format() == "SQUAD  ·  BOT: NORMAL", "the mode card in TRAINING SQUAD")
+	Game.duel = true
+	_check(Game.team_type() == "squad" and Game.team_type("lonewolf") == "squad", "DUEL is SOLO's only: a SQUAD stays SQUAD")
 	Game.mode = "lonewolf"
-	_check(Lobby.mode_format(true) == "SQUAD  ·  4 VS 4 ONLINE" and Lobby.mode_format(false) == "SQUAD: NEXT UPDATE",
-		"the mode card in LONE WOLF SQUAD, online teams on and off")
 	Game.team_size = 1
-	_check(Lobby.mode_format() == "1 VS 1 ONLINE", "LONE WOLF SOLO is the 1 vs 1 as before")
+	_check(Lobby.mode_line() == "Cargo Cage" and Game.team_type() == "duel" and Game.team_type("training") == "solo",
+		"the mode card in LONE WOLF DUEL; TRAINING GROUND has no DUEL")
+	Game.set_team_type("squad")
+	_check(Game.team_size == 4 and not Game.duel and Game.team_type() == "squad", "a tile picks SQUAD")
+	Game.set_team_type("duel")
+	_check(Game.team_size == 1 and Game.duel and Game.team_type() == "duel", "a tile picks DUEL")
+	Game.set_team_type("solo")
+	_check(Game.team_size == 1 and not Game.duel and Game.team_type() == "solo", "a tile picks SOLO")
+	Game.set_team_type("trio")
+	_check(Game.team_type() == "solo", "an unknown type changes nothing")
+	# Every mode and type starts the right thing (no group).
+	var want := {["training", "solo"]: "training", ["training", "duo"]: "training_team", ["training", "squad"]: "training_team",
+		["lonewolf", "solo"]: "quick", ["lonewolf", "duo"]: "team_search", ["lonewolf", "squad"]: "team_search", ["lonewolf", "duel"]: "duel_invite"}
+	for k: Array in want:
+		Game.mode = String(k[0])
+		Game.set_team_type(String(k[1]))
+		var got := Lobby.start_route(Game.mode, Game.team_size, true, 0, Game.duel)
+		_check(got == String(want[k]), "START in %s %s: %s (got %s)" % [k[0], k[1], want[k], got])
+	# Saves from before 1.12: no "duel" key (SOLO), a kept DUMMY choice ("practice": the lobby clears
+	# it, the mode card shows TRAINING GROUND with the saved bot level).
+	Game.settings = Game.DEFAULT_SETTINGS.duplicate(true)
+	Game._apply_saved_settings({"settings_version": 9, "mode": "training", "team_size": 1, "practice": true, "difficulty": 2})
+	_check(not Game.duel and Game.team_type() == "solo" and Game.mode == "training" and int(Game.settings.difficulty) == 2,
+		"a 1.11 save loads: TRAINING GROUND SOLO, HARD kept, no DUEL")
+	Game._apply_saved_settings({"settings_version": 9, "mode": "lonewolf", "team_size": 4, "duel": "yes"})
+	_check(Game.team_type() == "squad" and not Game.duel, "a wrongly typed duel reads as SOLO's default (false)")
+	Game._apply_saved_settings({"settings_version": 9, "mode": "lonewolf", "team_size": 1, "duel": true})
+	_check(Game.team_type() == "duel", "DUEL is kept by a save")
 	Game.mode = "training"
-	_check(Lobby.mode_format() == "BOT: NORMAL  ·  FIRST TO %d" % Game.rounds_to_win(), "TRAINING SOLO as before")
-	_check(LobbyDialogs.mode_lines("training", 1) == LobbyDialogs.MODE_INFO.training.lines
-		and LobbyDialogs.mode_lines("lonewolf", 1) == LobbyDialogs.MODE_INFO.lonewolf.lines, "SELECT MODE's SOLO lines are today's")
-	var duo: Array = LobbyDialogs.mode_lines("training", 2)
-	_check(String(duo[0]) == "DUO · YOU + A BOT VS 2 BOTS · BOT: NORMAL" and "DUMMY IS SOLO ONLY" in duo, "TRAINING DUO's card lines (%s)" % str(duo))
-	_check(String(LobbyDialogs.mode_lines("lonewolf", 4, true)[0]) == "SQUAD · 4 VS 4 · REAL PLAYERS"
-		and String(LobbyDialogs.mode_lines("lonewolf", 2, false)[0]) == "ONLINE DUO / SQUAD: NEXT UPDATE", "LONE WOLF DUO / SQUAD card lines")
+	Game.team_size = 1
+	Game.duel = false
 	_check(TeamMatch.fill_s() >= 1.0 and TeamMatch.FILL_S == 25.0, "the team search plays bots after FILL_S (LW_FILL_S in tests)")
 	_check(Loading.team_rounds_to_win() >= 1, "a team match is first to TEAM_ROUNDS_TO_WIN (LW_ROUNDS_TO_WIN in tests)")
 	Game.settings = saved

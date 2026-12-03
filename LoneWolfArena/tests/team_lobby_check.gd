@@ -162,9 +162,9 @@ func _size_box(lobby: Lobby) -> void:
 	await _tap(fig)
 	await at.wait(0.3)
 	var words := []
-	for k in [1, 2, 4]:
-		words.append(LobbyDialogs.size_tile_text("lonewolf", k, LobbyTeam.members())[0])
-	if lobby.dialogs.size_box == null or words != ["SOLO", "DUO", "SQUAD"]:
+	for t: String in LobbyDialogs.box_types("lonewolf"):
+		words.append(LobbyDialogs.type_name(t))
+	if lobby.dialogs.size_box == null or words != ["SOLO", "DUO", "SQUAD", "DUEL"]:
 		_fail("LONE WOLF's team-size box is not SOLO / DUO / SQUAD (%s)" % str(words))
 	await at.shot("t02c_size_box_lone_wolf")
 	lobby.dialogs.close_size_box()

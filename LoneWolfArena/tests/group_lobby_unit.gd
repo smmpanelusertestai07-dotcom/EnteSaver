@@ -58,13 +58,11 @@ func _texts() -> void:
 	_check(LobbyTeam.start_gate_text(true, true, "ME") == "" and LobbyTeam.start_gate_text(false, true, "") == "",
 		"the leader's and a solo's START works")
 	_check(LobbyFriends.group_invite_text("VIPER") == "VIPER invites you to their group", "GROUP INVITE's words")
-	var duo: Array = LobbyDialogs.mode_lines("lonewolf", 2, true)
-	var squad: Array = LobbyDialogs.mode_lines("lonewolf", 4, true)
-	_check(String(duo[0]) == "DUO · 2 VS 2 · REAL PLAYERS" and String(squad[0]) == "SQUAD · 4 VS 4 · REAL PLAYERS",
-		"SELECT MODE's LONE WOLF DUO / SQUAD lines (%s / %s)" % [duo[0], squad[0]])
-	for line: String in duo + squad:
-		_check(not "BOT" in line, "LONE WOLF online never mentions bots (%s)" % line)
-	_check(String(LobbyDialogs.mode_lines("training", 2)[0]).contains("BOTS"), "TRAINING keeps its bots")
+	# The TEAM box names the team types (the mode page has no chips any more: 1.12).
+	_check(LobbyDialogs.box_types("lonewolf") == ["solo", "duo", "squad", "duel"] and LobbyDialogs.box_types("training") == ["solo", "duo", "squad"],
+		"the TEAM box: LONE WOLF SOLO / DUO / SQUAD / DUEL, TRAINING GROUND without DUEL")
+	_check(LobbyDialogs.type_name("duel") == "DUEL" and LobbyDialogs.type_name("squad") == "SQUAD" and LobbyDialogs.tile_node("duel") == "SizeTile_duel"
+		and LobbyDialogs.tile_node("duo") == "SizeTile_2", "the TEAM box's words and tile names")
 
 
 func _gating() -> void:
@@ -498,15 +496,20 @@ func _group_code() -> void:
 		c.free()
 
 
-## The DUEL in a group of two: START routes it, SELECT MODE names it, the member takes it at once.
+## The DUEL in a group of two: START routes the DUEL type, the gates say why it cannot start
+## elsewhere (changed on purpose in 1.12: SOLO in a group of two is no longer the hidden duel), the
+## member takes it at once.
 func _duel() -> void:
-	_check(Lobby.start_route("lonewolf", 1, true, 2) == "duel" and Lobby.start_route("lonewolf", 1, true, 0) == "quick"
-		and Lobby.start_route("lonewolf", 1, true, 3) == "quick" and Lobby.start_route("lonewolf", 2, true, 2) == "team_search"
-		and Lobby.start_route("training", 1, true, 2) == "training", "START: a group of two with SOLO plays the DUEL, 3 or 4 keep the notice")
-	var two := [{"id": "a", "name": "ME", "me": true}, {"id": "b", "name": "VIPER", "me": false}]
-	_check(LobbyDialogs.size_chip_text("lonewolf", 1, two) == "DUEL · YOU VS VIPER" and LobbyDialogs.size_chip_text("lonewolf", 1, []) == "SOLO"
-		and LobbyDialogs.size_chip_text("lonewolf", 2, two) == "DUO" and LobbyDialogs.size_chip_text("training", 1, two) == "SOLO"
-		and LobbyDialogs.size_chip_text("lonewolf", 1, two + [{"id": "c", "name": "Z"}]) == "SOLO", "SELECT MODE's SOLO chip: DUEL · YOU VS <NAME>")
+	_check(Lobby.start_route("lonewolf", 1, true, 2, true) == "duel" and Lobby.start_route("lonewolf", 1, true, 0, true) == "duel_invite"
+		and Lobby.start_route("lonewolf", 1, true, 1, true) == "duel_invite" and Lobby.start_route("lonewolf", 1, true, 3, true) == "duel_group"
+		and Lobby.start_route("lonewolf", 1, true, 4, true) == "duel_group", "START with DUEL: a group of two plays it, none or 3-4 are gated")
+	_check(Lobby.start_route("lonewolf", 1, true, 2) == "solo_group" and Lobby.start_route("lonewolf", 1, true, 0) == "quick"
+		and Lobby.start_route("lonewolf", 1, true, 3) == "solo_group" and Lobby.start_route("lonewolf", 2, true, 2, true) == "team_search"
+		and Lobby.start_route("training", 1, true, 2, true) == "training", "SOLO plays QUICK MATCH alone only; DUEL is LONE WOLF SOLO's only")
+	_check(Lobby.start_gate("lonewolf", 1, 0, true) == "INVITE A FRIEND TO DUEL" and Lobby.start_gate("lonewolf", 1, 2, true) == ""
+		and Lobby.start_gate("lonewolf", 1, 3, true) == "A DUEL IS FOR A GROUP OF TWO" and Lobby.start_gate("lonewolf", 1, 2, false) == "SOLO PLAYS WITHOUT A GROUP"
+		and Lobby.start_gate("lonewolf", 1, 0, false) == "" and Lobby.start_gate("training", 1, 0, true) == "" and Lobby.start_gate("lonewolf", 4, 2, false) == "",
+		"START's gate: the reasons on the dimmed START")
 	var lead := _peer(Cloud.new(), 2048)        # (a challenge's signature is checked as a 2048-bit one)
 	var mem := _peer(Cloud.new())
 	lead.my_code = "7700777001"
