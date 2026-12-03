@@ -17,7 +17,10 @@ extends Node
 ## - at more frames than physics ticks the camera and the own model move between ticks
 ## - free look with no button: standing still a drag takes the camera round to the character's
 ##   face and the body stays; firing turns the body to the crosshair at once; moving turns it back
-##   and a drag while running turns the run; the eye button (when on) still turns only the camera;
+##   and a drag while running turns the run; running sideways or back the body faces where it runs
+##   (also in the air), firing faces the crosshair at once and the run's facing comes back only
+##   after Player.FACE_RUN_DELAY; the facing goes online in the state's flags (older states: the
+##   aim); the eye button (when on) still turns only the camera;
 ##   at 120 FPS with fewer physics ticks the held body's drawn yaw stays fixed while the camera turns
 ## - a gun pick keeps the frame-rate governor's resolution; bullet holes share one MultiMesh;
 ##   a frag kill reads FRAG; the target dummy's CHANGE GUN slot reopens the weapon pick
@@ -573,6 +576,50 @@ func _check_free_look(arena: Node, p: Player) -> void:
 	_expect(absf(wrapf(p.aim_yaw - run_yaw - deg_to_rad(60.0), -PI, PI)) < 0.05 and absf(p.body_turn) < 0.05,
 		"running: a drag turns the run with the camera (the back stays to it)")
 	_expect(v.length() > 0.3 and v.normalized().dot(_flat(p.aim_forward())) > 0.9, "running: the run follows the new direction (%.1f m/s, %.2f)" % [v.length(), v.normalized().dot(_flat(p.aim_forward()))])
+	# Sideways and back the body faces where it runs (the forward run plays), in the air too.
+	for want: Array in [[Vector2(-1, 0), PI / 2.0, "left"], [Vector2(1, 0), -PI / 2.0, "right"], [Vector2(0, -1), PI, "back"]]:
+		for i in 30:
+			p.move_dir = want[0]
+			await get_tree().physics_frame
+		await get_tree().process_frame
+		var lv := Basis(Vector3.UP, p.drawn_yaw()).inverse() * p.velocity
+		_expect(absf(wrapf(p.body_turn - float(want[1]), -PI, PI)) < 0.1 and -lv.z > absf(lv.x) * 3.0,
+			"running %s: the body faces where it runs and runs forward (%.2f rad)" % [want[2], p.body_turn])
+	p.want_jump = true
+	for i in 6:
+		p.move_dir = Vector2(0, 1)
+		await get_tree().physics_frame
+	for i in 14:
+		p.move_dir = Vector2(1, 0)
+		await get_tree().physics_frame
+	await get_tree().process_frame
+	_expect(not p.is_on_floor() and absf(wrapf(p.body_turn + PI / 2.0, -PI, PI)) < 0.5,
+		"jumping: the body turns to the side the stick points in the air (%.2f rad)" % p.body_turn)
+	for i in 40:
+		p.move_dir = Vector2(1, 0)
+		await get_tree().physics_frame
+	p.set_firing(true)
+	_expect(absf(p.body_turn) < 0.001, "firing while running sideways: the body faces the crosshair at once")
+	for i in 12:
+		p.move_dir = Vector2(1, 0)
+		await get_tree().physics_frame
+	p.set_firing(false)
+	for i in 12:                                    # 0.2 s after: still on the crosshair (strafing)
+		p.move_dir = Vector2(1, 0)
+		await get_tree().physics_frame
+	await get_tree().process_frame
+	var held := absf(p.body_turn) < 0.05
+	for i in 45:
+		p.move_dir = Vector2(1, 0)
+		await get_tree().physics_frame
+	await get_tree().process_frame
+	_expect(held and absf(wrapf(p.body_turn + PI / 2.0, -PI, PI)) < 0.1,
+		"after firing the body keeps facing the crosshair a moment, then turns back to the run (%.2f rad)" % p.body_turn)
+	# Online: the facing rides in the state's flags; a state without it (an older build) faces the aim.
+	var st := RemoteFighter.pack(p)
+	_expect(absf(wrapf(RemoteFighter.facing_from(int(st[6])) - p.body_turn, -PI, PI)) < 0.01 and int(st[6]) & 15 == int(st[6]) % 16
+		and RemoteFighter.facing_from(8) == 0.0, "online: the state carries the body's facing (older states: the aim)")
+	p.move_dir = Vector2.ZERO
 	# The eye button (an option): only the camera turns, the run and the aim stay; FIRE snaps it back.
 	var was_btn: Variant = Game.settings.get("freelook_button", false)
 	Game.settings["freelook_button"] = true
