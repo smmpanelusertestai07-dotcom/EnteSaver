@@ -28,6 +28,22 @@ class DraftFriends extends LobbyFriends:
 		opened = kind + (" (back)" if back else "")
 
 
+## A Cloud "on line" that keeps what it would say ([topic, message]) and the topics it leaves,
+## instead of sending anything.
+class SpyCloud extends Cloud:
+	var said: Array = []
+	var left: Array = []
+
+	func _publish_json(topic: String, d: Dictionary) -> void:
+		said.append([topic, d.duplicate(true)])
+
+	func _unsubscribe(topic: String) -> void:
+		left.append(topic)
+
+	func _send_packet(_p: PackedByteArray) -> void:
+		pass
+
+
 static func run(runner: Node) -> void:
 	var me := new()
 	me.t = runner
@@ -37,6 +53,7 @@ static func run(runner: Node) -> void:
 	me._rooms_guard()
 	me._room_signed()
 	me._room_again()
+	me._room_held()
 	me._room_draft()
 	me._room_tap_host()
 
@@ -618,6 +635,103 @@ func _room_again() -> void:
 	_check(not guest.room_waiting_host(), "a first join is not a wait for the host")
 	host.free()
 	guest.free()
+
+
+## Phone test of 1.11.0: the player who QUIT a room's match waited on "WAITING FOR ITS HOST" and gave up
+## (NO ROOM FOUND) while its host was still on the match's results, the room about to open again. Now
+## the host, away in the room's match or on its results, still answers the room's asks: "rwait",
+## signed for that ask; the player's join then waits for as long as the host keeps saying so (HELD_GAP_MS
+## after the last word), and the host's "rend" (the room will not open again) ends it at once.
+func _room_held() -> void:
+	var host := SpyCloud.new()
+	host._use_key(Crypto.new().generate_rsa(2048))
+	host._connected = true
+	var guest := Cloud.new()
+	guest._use_key(Crypto.new().generate_rsa(2048))
+	var thief := Cloud.new()
+	thief._use_key(Crypto.new().generate_rsa(2048))
+	var code := host.open_room("2468", {"name": "MINE"}, "654322", 1, false)
+	var kicked_id := "ab".repeat(16)
+	host._room_kicked[kicked_id] = true
+	var topic := Cloud.ROOT + "/c/" + code
+	guest.join_room(code, "2468", {"id": host.my_id, "pk": host._pk_pem})      # (tied to its host, as a join from the list is)
+	guest.join_state = "in"
+	guest._host_reopens = true
+	guest._join.started = true
+	# the room's match starts on both
+	host.room_keep()
+	host.close_room()
+	_check(host.away_code() == code and not host.left.has(topic) and host.room_code == "",
+		"the room's match starts: the room closes, but its host still hears the room's asks")
+	guest.room_keep()
+	guest.leave_join()
+	# the player quits the match: back in the lobby it asks to be let in again
+	_check(guest.room_resume() and guest.room_waiting_host() and not guest.room_held(), "the player who left the match asks to be let back in")
+	var ask_of := func(c: Cloud, key: PackedByteArray, an: String) -> PackedByteArray:
+		return JSON.stringify({"t": "ask", "from": c.my_id, "name": "GUEST", "bundle": "default", "pk": c._pk_pem,
+			"mac": c._room_tag(key, "ask", c.my_id), "rv": RoomRules.TEXT_V, "an": an}).to_utf8_buffer()
+	var answers := func(to: String) -> Array:
+		return host.said.filter(func(s: Array) -> bool: return String(s[0]) == Cloud.ROOT + "/u/" + to)
+	host._on_publish(topic, ask_of.call(guest, guest._join.key, String(guest._join.an)))
+	var said: Array = answers.call(guest.my_id)
+	_check(said.size() == 1 and String(said[0][1].t) == "rwait" and said[0][1].has("sig") and String(said[0][1].code) == code,
+		"the host away in the room's match answers its player's ask: wait (signed)")
+	host._on_publish(topic, ask_of.call(thief, host._room_key(code, "0000"), "00ff00ff00ff00ff"))
+	host._on_publish(topic, ask_of.call(thief, host._room_key(code, "2468"), ""))
+	_check((answers.call(thief.my_id) as Array).is_empty(), "... a wrong password, or an ask that could not check a signature, is not answered meanwhile")
+	var kicked := Cloud.new()
+	kicked._use_key(Crypto.new().generate_rsa(1024))
+	kicked_id = kicked.my_id
+	host.room_again.kicked[kicked_id] = true
+	host._on_publish(topic, ask_of.call(kicked, host._room_key(code, "2468"), "00ff00ff00ff00ff"))
+	_check((answers.call(kicked_id) as Array).is_empty(), "... nor a player its host KICKed from the room")
+	if said.is_empty():
+		for c: Cloud in [host, guest, thief, kicked]:
+			c.free()
+		return
+	var wait: Dictionary = said[0][1]
+	# a wait in the host's name signed by another key, or without a signature: nothing
+	var forged := {"t": "rwait", "from": host.my_id, "code": code}
+	thief._room_answer(guest.my_id, forged, String(guest._join.an), code)
+	guest._on_inbox(forged)
+	guest._on_inbox({"t": "rwait", "from": host.my_id, "code": code})
+	guest._room_answer_late(Time.get_ticks_msec() + Cloud.ANSWER_WAIT_MS + 50)
+	_check(not guest.room_held() and guest.join_state == "asking", "a wait in the host's name that its key did not sign holds nothing")
+	var t0 := Time.get_ticks_msec()
+	guest._on_inbox(wait)
+	_check(guest.room_held() and guest.room_waiting_host() and guest.join_state == "asking", "the host's signed wait holds the player's join")
+	guest._tick_room(0.1, t0 + Cloud.HELD_GAP_MS - 1000)
+	guest._join.t = t0 + Cloud.REJOIN_TIMEOUT_MS                 # (its host kept saying so, every ask, for a minute)
+	guest._tick_room(0.1, t0 + Cloud.REJOIN_TIMEOUT_MS + Cloud.HELD_GAP_MS - 1000)
+	_check(guest.join_state == "asking", "... past REJOIN_TIMEOUT_MS for as long as its host keeps saying so")
+	guest._tick_room(0.1, t0 + Cloud.REJOIN_TIMEOUT_MS + Cloud.HELD_GAP_MS + 1000)
+	_check(guest.join_state == "none", "... and gives up HELD_GAP_MS after the host's last word (the host's phone gone): NO ROOM FOUND")
+	# the host back in the lobby: the same room opens again, its KICKs kept; its asks go to the open room
+	_check(host.room_resume() and host.room_code == code and host._room_kicked.has(kicked_id) and host.away_code() == "",
+		"back in the lobby the host opens the same room again, its KICKs still kept")
+	# the room will not open again (another match starts on the host first): every player who asked hears it
+	host.close_room()
+	host.room_again = {}
+	host.open_room("2468", {"name": "MINE"}, code, 1, false)
+	host.room_keep()
+	host.close_room()
+	guest.leave_join()
+	guest.room_again = {"host": false, "code": code, "key": host._room_key(code, "2468"), "hid": host.my_id, "pk": host._pk_pem}
+	guest.room_resume()
+	host._on_publish(topic, ask_of.call(guest, guest._join.key, String(guest._join.an)))
+	guest._on_inbox((answers.call(guest.my_id) as Array).back()[1])
+	_check(guest.room_held(), "(a player waits for the room's host again)")
+	host.said.clear()
+	host.left.clear()
+	host.room_keep()                    # (a match that no room started)
+	var ends: Array = answers.call(guest.my_id)
+	_check(host.away_code() == "" and host.left.has(topic) and ends.size() == 1 and String(ends[0][1].t) == "rend" and ends[0][1].has("sig"),
+		"the room will not open again: its host leaves its asks and tells the player who asked (signed)")
+	if not ends.is_empty():
+		guest._on_inbox(ends[0][1])
+	_check(guest.join_state == "closed" and not guest.room_held(), "... whose join ends at once: ROOM WAS CLOSED BY ITS HOST")
+	for c: Cloud in [host, guest, thief, kicked]:
+		c.free()
 
 
 func _room_draft() -> void:

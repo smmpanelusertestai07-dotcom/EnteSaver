@@ -380,9 +380,14 @@ func _build_room_tab(v: VBoxContainer) -> void:
 		return
 	if cloud.join_state != "":
 		var msg := {"asking": "JOINING ROOM %s...", "in": "JOINING ROOM %s...",
-			"wrong": "WRONG PASSWORD FOR ROOM %s", "full": "ROOM %s IS FULL", "none": "NO ROOM %s FOUND (OR ITS HOST LEFT)"}
+			"wrong": "WRONG PASSWORD FOR ROOM %s", "full": "ROOM %s IS FULL", "none": "NO ROOM %s FOUND (OR ITS HOST LEFT)",
+			"closed": "ROOM %s WAS CLOSED BY ITS HOST"}
 		if cloud.room_waiting_host():
 			msg.asking = "BACK TO ROOM %s: WAITING FOR ITS HOST..."      # (after the room's match: Cloud.room_resume)
+		if cloud.room_held():
+			# (its host plays the room's match or is on its results: the join waits for as long as that lasts)
+			msg.asking = "BACK TO ROOM %s: ITS HOST IS FINISHING THE MATCH..." if cloud.room_waiting_host() \
+				else "ROOM %s IS PLAYING A MATCH: WAITING FOR IT TO END..."
 		var st := UI.label(String(msg.get(cloud.join_state, "%s")) % String(_room_join_code), 24, UI.TEXT, "heavy")
 		st.name = "JoinState"
 		v.add_child(st)

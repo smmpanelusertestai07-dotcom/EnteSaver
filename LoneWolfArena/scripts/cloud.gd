@@ -154,6 +154,8 @@ const JOIN_TIMEOUT_MS := 15000 # a custom-room join attempt gives up after this
 const ANSWER_WAIT_MS := 1200   # a room answer without a signature waits this long for a signed one (join_room)
 const ROOM_SIGNED := ["groster", "gkick", "gend", "gstart"]   # what only a room's host may say: it signs them (_group_send)
 const REJOIN_TIMEOUT_MS := 60000   # back from a room's match: its host is waited for this long (room_resume)
+const HELD_GAP_MS := 20000     # a join its host holds ("rwait": the room's match or results) gives up this long after its last one
+const AWAY_ASKERS := 16        # the players a host away in its room's match tells when the room will not open again (rend)
 const MAX_QUEUED := 32         # room events kept for the arena while it loads (queue)
 const ROOM_RULES := {"rounds": 5, "ammo": false, "walls": false, "frags": false}
 const CARD_REFRESH_S := 1800.0             # this phone's card is published again (last seen) every 30 min
@@ -805,7 +807,8 @@ func _tick_room(delta: float, now := Time.get_ticks_msec()) -> void:
 			_publish_json(ROOT + "/c/" + String(_join.code), {"t": "ask", "from": my_id, "name": String(Game.profile.name),
 				"bundle": String(Game.profile.bundle), "pk": _pk_pem, "mac": _room_tag(_join.key, "ask", my_id), "rv": RoomRules.TEXT_V,
 				"an": String(_join.get("an", ""))})
-		var patience := REJOIN_TIMEOUT_MS if room_waiting_host() else JOIN_TIMEOUT_MS
+		# (a join its host holds while the room's match runs, "rwait": for as long as the host says so)
+		var patience := HELD_GAP_MS if room_held() else (REJOIN_TIMEOUT_MS if room_waiting_host() else JOIN_TIMEOUT_MS)
 		if now - int(_join.t) > patience and join_state in ["asking", "in"]:
 			join_state = "none"
 			room_changed.emit()
@@ -973,6 +976,8 @@ func _parse() -> void:
 						_subscribe(_mm_topic())
 					if room_code != "":
 						_subscribe(ROOT + "/c/" + room_code)
+					elif away_code() != "":
+						_subscribe(ROOT + "/c/" + away_code())
 				else:
 					# The relay refused this phone (a login it no longer takes, or it is full):
 					# trying it again cannot help, so the next relay right away (_next_broker).
@@ -1051,6 +1056,10 @@ func _on_publish(topic: String, payload: PackedByteArray, kept := false) -> void
 		var a: Variant = JSON.parse_string(payload.get_string_from_utf8())
 		if a is Dictionary:
 			_on_room_ask(a)
+	elif room_code == "" and away_code() != "" and topic == ROOT + "/c/" + away_code():
+		var w: Variant = JSON.parse_string(payload.get_string_from_utf8())
+		if w is Dictionary:
+			_on_room_ask_away(w)
 
 
 # ---------------------------------------------------------------- lobby and invites
@@ -1205,9 +1214,10 @@ func _on_inbox(d: Dictionary) -> void:
 			if (Game.profile.friend_out as Dictionary).has(from):
 				var friend := Game.clean_name(String(d.get("name", ""))) if typeof(d.get("name")) == TYPE_STRING else ""
 				_became_friends(from, friend)
-		"rin", "rno":
+		"rin", "rno", "rwait", "rend":
 			# The custom room's host: the password was right (wait for START) or wrong; a "rin"
-			# while in the room says it is still open.
+			# while in the room says it is still open. "rwait" / "rend" (kinds builds before 1.12
+			# ignore): the room's match is on, wait for it / the room will not open again.
 			if join_state in ["asking", "in"] and String(d.get("code", "")) == String(_join.get("code", "")):
 				_on_room_answer(from, d)
 
@@ -2540,8 +2550,8 @@ func _open_room(pin: String, rules: Dictionary, code: String, size: int, public:
 
 
 func close_room() -> void:
-	if room_code != "" and _connected:
-		_unsubscribe(ROOT + "/c/" + room_code)
+	if room_code != "" and _connected and room_code != away_code():
+		_unsubscribe(ROOT + "/c/" + room_code)    # (the room of the match starting here: still heard, _on_room_ask_away)
 	var was_room := in_room() and String(group.leader) == my_id
 	room_code = ""
 	room_public = false
@@ -2614,12 +2624,19 @@ func start_room_match() -> bool:
 ## its players together again after the match. The host: its ID, password, rules, size and whether
 ## it is listed. A player: the room's ID and the password's key, only when the host's roster said
 ## it opens the room again ("ra": a host of an older version does not).
+## The host's room, meanwhile, still answers asks to join it (_on_room_ask_away): its players who
+## left the match early wait for it (room_held) instead of giving up while the match or its results
+## run on here. Its KICKs stay with it.
 func room_keep() -> void:
+	var was := room_again
 	room_again = {}
 	if room_code != "" and in_room() and String(group.leader) == my_id:
 		room_again = {"host": true, "code": room_code, "pin": room_pin, "rules": room_rules.duplicate(true),
-			"size": int(group.get("size", 1)), "public": room_public}
+			"size": int(group.get("size", 1)), "public": room_public, "kicked": _room_kicked.duplicate()}
+		if String(was.get("code", "")) != room_code:
+			_room_away_end(was)
 		return
+	_room_away_end(was)                  # (another match than the room's: the room it waited for will not open again)
 	var j: Dictionary = _join
 	var ok := _host_reopens and join_state == "in"
 	if j.is_empty() and not _left_room.is_empty() and bool(_left_room.j.get("started", false)) and Time.get_ticks_msec() - int(_left_room.ms) < 10000:
@@ -2636,9 +2653,11 @@ func room_resume() -> bool:
 	var r := room_again
 	room_again = {}
 	if r.is_empty() or my_id == "" or in_session or session_multi or room_code != "" or join_state != "" or not group.is_empty():
+		_room_away_end(r)
 		return false
 	if bool(r.host):
 		_open_room(String(r.pin), r.rules, String(r.code), int(r.size), bool(r.public))
+		_room_kicked = (r.get("kicked", {}) as Dictionary).duplicate()     # (KICKed before the match: still not let in)
 		return true
 	_join = {"code": String(r.code), "key": r.key, "t": Time.get_ticks_msec(), "ask_t": 0.0, "again": true,
 		"an": _crypto.generate_random_bytes(8).hex_encode(), "host": String(r.get("hid", "")), "pk": String(r.get("pk", ""))}
@@ -2651,6 +2670,62 @@ func room_resume() -> bool:
 ## Asking to be let back into the room this phone played a match from, while its host is not back yet.
 func room_waiting_host() -> bool:
 	return join_state == "asking" and bool(_join.get("again", false))
+
+
+## Asking to join a room whose host said it is in the room's match or on its results ("rwait",
+## signed by the host this join is tied to): the join waits for as long as the host keeps saying so
+## (HELD_GAP_MS after its last word) instead of giving up.
+func room_held() -> bool:
+	return join_state == "asking" and _join.has("held")
+
+
+## The ID of the room this phone hosts and plays the match of, or whose results it is on
+## (room_again): asks to join it are still answered then (_on_room_ask_away). "" when none.
+func away_code() -> String:
+	return String(room_again.code) if bool(room_again.get("host", false)) else ""
+
+
+## The host away in its room's match (or on its results, room_again): a player with the room's
+## password who asks to join is told to wait ("rwait", signed for that ask like "rin": only a join
+## tied to this host takes it, Cloud._on_room_answer). The room opens again when this phone is back
+## in the lobby (room_resume) and lets them in then; a KICKed player is not answered, a wrong
+## password is answered once the room is open again. An asker without a nonce (a build before 1.11
+## that would not check the signature) is not answered either: it waits as before.
+func _on_room_ask_away(d: Dictionary) -> void:
+	var from := String(d.get("from", "")).left(32)
+	if String(d.get("t", "")) != "ask" or from == "" or from == my_id or _inbox_budget < 1.0 or Game.is_blocked(from):
+		return
+	_inbox_budget -= 1.0
+	if typeof(d.get("pk")) != TYPE_STRING or String(d.pk).length() > 1200 or from != String(d.pk).sha256_text().left(32):
+		return
+	var an := String(d.an) if typeof(d.get("an")) == TYPE_STRING and String(d.an).length() <= 32 and String(d.an).is_valid_hex_number() else ""
+	if an == "" or (room_again.get("kicked", {}) as Dictionary).has(from):
+		return
+	var code := String(room_again.code)
+	if not room_again.has("k"):
+		room_again.k = _room_key(code, String(room_again.pin))    # (once: the key is slow to make on purpose)
+	if typeof(d.get("mac")) != TYPE_STRING or not _crypto.constant_time_compare(
+			_room_tag(room_again.k, "ask", from).to_utf8_buffer(), String(d.mac).to_utf8_buffer()):
+		return
+	var asked: Dictionary = room_again.get("asked", {})
+	if asked.has(from) or asked.size() < AWAY_ASKERS:
+		asked[from] = an
+		room_again.asked = asked
+	_room_answer(from, {"t": "rwait", "from": my_id, "code": code}, an, code)
+
+
+## The room this host was away from (room_again) will not open again (another match started, or
+## the lobby could not open it): its asks are no longer heard and each player who asked to come back
+## hears so at once ("rend", signed: its join ends, Cloud._on_room_answer).
+func _room_away_end(r: Dictionary) -> void:
+	if not bool(r.get("host", false)):
+		return
+	var code := String(r.code)
+	if _connected and room_code != code:
+		_unsubscribe(ROOT + "/c/" + code)
+	var asked: Dictionary = r.get("asked", {})
+	for id: String in asked:
+		_room_answer(id, {"t": "rend", "from": my_id, "code": code}, String(asked[id]), code)
 
 
 ## The ID of the room this phone asks to join or is in as a player ("" when none).
@@ -2723,18 +2798,36 @@ func _room_enter(host: String, d: Dictionary) -> void:
 ## proves no password (no keys, a wrong tag) ties nothing, changes nothing and does not renew the
 ## join's patience. NOT signed (a 1.10.x host), or a "rno" for a join tied to no host: held
 ## ANSWER_WAIT_MS (_room_answer_late), so whoever answers faster than the real host cannot turn the
-## join away or into another room.
+## join away or into another room. "rwait" / "rend" (the host plays the room's match, or is on its
+## results: _on_room_ask_away) count only signed by the host this join is tied to, while asking:
+## the join waits on (room_held), or ends ("closed": the room will not open again).
 func _on_room_answer(from: String, d: Dictionary) -> void:
 	var bound := String(_join.get("host", ""))
 	var kind := String(d.t)
+	var later := kind in ["rwait", "rend"]
 	if typeof(d.get("sig")) == TYPE_STRING:
 		if (bound != "" and from != bound) or typeof(d.get("pk")) != TYPE_STRING or typeof(d.get("an")) != TYPE_STRING \
 				or String(d.an) != String(_join.get("an", "-")) or String(d.pk).length() > 1200 or from != String(d.pk).sha256_text().left(32):
 			return
 		var sec := String(d.sec) if typeof(d.get("sec")) == TYPE_STRING else ""
 		var full := typeof(d.get("full")) == TYPE_BOOL and bool(d.full)
-		if sec.length() > 1024 or not _bucket("ra" + from, 2.0, 6.0) \
+		if sec.length() > 1024 or (later and bound == "") or not _bucket("ra" + from, 2.0, 6.0) \
 				or not verify_signed(String(d.pk), room_answer_text(kind, String(_join.code), my_id, String(d.an), full, sec), String(d.sig)):
+			return
+		if later:
+			# The host this join is tied to plays the room's match (or is on its results): the join
+			# waits for it, for as long as it says so (room_held), or ends at its word ("rend").
+			if join_state != "asking":
+				return
+			if kind == "rend":
+				join_state = "closed"
+				_join.erase("held")
+				room_changed.emit()
+				return
+			_join.t = Time.get_ticks_msec()
+			if not _join.has("held"):
+				_join.held = true
+				room_changed.emit()
 			return
 		if bound == "" and kind == "rin":
 			# (a typed ID: tied to this host only once its keys open the room, the password's proof)
@@ -2752,7 +2845,7 @@ func _on_room_answer(from: String, d: Dictionary) -> void:
 			_join.erase("pend")
 			_room_answer_apply(from, d)
 			return
-	elif bound != "":
+	elif bound != "" or later:
 		return                       # (this join's host signs: an answer without a signature is not its)
 	var pend: Array = _join.get("pend", [])
 	if pend.size() < 4:
@@ -2814,10 +2907,11 @@ func _room_host_says(from: String, d: Dictionary) -> bool:
 
 
 ## The host's answer to a join ask, signed when the asker sent a nonce ("an": this version's does):
-## nobody else can then answer in this host's place. The same answer is signed once.
-func _room_answer(to: String, msg: Dictionary, an: String) -> void:
+## nobody else can then answer in this host's place. The same answer is signed once. code: the
+## room's ID (the open room's; the room of the match running here for "rwait" / "rend").
+func _room_answer(to: String, msg: Dictionary, an: String, code := "") -> void:
 	if an != "" and _key != null:
-		var text := room_answer_text(String(msg.t), room_code, to, an, bool(msg.get("full", false)), String(msg.get("sec", "")))
+		var text := room_answer_text(String(msg.t), code if code != "" else room_code, to, an, bool(msg.get("full", false)), String(msg.get("sec", "")))
 		var had: Array = _ans_sig.get(to, [])
 		if had.size() != 2 or String(had[0]) != text:
 			had = []

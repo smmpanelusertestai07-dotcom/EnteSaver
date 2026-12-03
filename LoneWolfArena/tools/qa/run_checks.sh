@@ -35,7 +35,9 @@
 #                          with the other's id; the direct UDP path (LW_DIRECT=local: loopback,
 #                          no STUN) comes up, carries the state, and falls back to the relay when
 #                          the guest's UDP is blocked mid-match
-#   tests/room_check.gd    friends (request, accept) and a custom room (password, rules, host START) online
+#   tests/room_check.gd    friends (request, accept) and a custom room (password, rules, host START) online;
+#                          both back in the room after its match; a player who quits the room's next match
+#                          waits for its host on its results (45 s) and is let back in
 #   tests/quick_check.gd   QUICK MATCH: a lone search never pairs with itself and CANCEL stops it; two
 #                          searching copies find each other and play the match (lower id hosts)
 #   tests/drop_check.gd    online matches that end early or nearly: a slow load is waited for, a quit
@@ -102,10 +104,10 @@ if [ "${1:-}" != "quick" ]; then
     LW_NET_ROLE=host timeout 150 godot --headless --path . -- --autotest=script:res://tests/cloud_check.gd > "$0" 2>&1 &
     h=$!; LW_NET_ROLE=guest timeout 150 godot --headless --path . -- --autotest=script:res://tests/cloud_check.gd; g=$?
     wait $h; r=$?; kill $m 2>/dev/null; echo "--- host:"; cat "$0"; [ $g -eq 0 ] && [ $r -eq 0 ]' "$LOGS/cloud_host.txt"
-  step room bash -c 'timeout 200 godot --headless -s res://tests/mqtt_mock.gd -- 47811 > /dev/null 2>&1 & m=$!
+  step room bash -c 'timeout 290 godot --headless -s res://tests/mqtt_mock.gd -- 47811 > /dev/null 2>&1 & m=$!
     sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47811
-    LW_NET_ROLE=host timeout 170 godot --headless --path . -- --autotest=script:res://tests/room_check.gd > "$0" 2>&1 &
-    h=$!; LW_NET_ROLE=guest timeout 170 godot --headless --path . -- --autotest=script:res://tests/room_check.gd; g=$?
+    LW_NET_ROLE=host timeout 260 godot --headless --path . -- --autotest=script:res://tests/room_check.gd > "$0" 2>&1 &
+    h=$!; LW_NET_ROLE=guest timeout 260 godot --headless --path . -- --autotest=script:res://tests/room_check.gd; g=$?
     wait $h; r=$?; kill $m 2>/dev/null; echo "--- host:"; cat "$0"; [ $g -eq 0 ] && [ $r -eq 0 ]' "$LOGS/room_host.txt"
   # tests/voice_check.gd: voice between two copies (a generated tone for the microphone, LW_VOICE_TONE=1): the
   # 1 vs 1, a custom room's group (DUO, waiting) and its DUO match; GROUP never reaches an enemy; with LW_DIRECT=local

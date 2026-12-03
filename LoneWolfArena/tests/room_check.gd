@@ -11,7 +11,10 @@ extends Node
 ## the host's CLOSE ROOM (a notice, back on the list, the row gone), both phones hosting at once; the private room never shows there);
 ## both play the match with the room's rules (the host's walls never run out)
 ## (the room's rules reach the guest with the room before START; both phones' arenas play HP 100,
-## the speed, the jump, the sniper without a pick panel, no aim assist) and the host wins. Prints "ROOM CHECK DONE bad=N".
+## the speed, the jump, the sniper without a pick panel, no aim assist) and the host wins; both are back in
+## the same room after it; the room's second match the guest QUITs at once, the host stays on its results
+## (BACK TO ROOM, no REMATCH) for 45 s while the guest waits for it, and both are in the room again
+## (_quit_and_wait). Prints "ROOM CHECK DONE bad=N".
 
 const CODE := "424242"
 const RULES := {"rounds": 1, "walls": true, "ammo": true, "frags": false, "hp": 100, "speed": 125, "jump": 150,
@@ -189,7 +192,9 @@ func run(autotest: Node) -> int:
 	if not host and winner != b:
 		_fail("guest should lose")
 	await at.wait(1.0)
-	await _back_in_room(cloud, host, other)
+	if not await _back_in_room(cloud, host, other):
+		return _done("")
+	await _quit_and_wait(cloud, host, other)
 	return _done("")
 
 
@@ -197,33 +202,48 @@ func run(autotest: Node) -> int:
 ## are in the SAME room again (Cloud.room_keep / room_resume): the host's is open with its ID,
 ## password and rules, still private; the player asks by itself, waits for the host and is let in
 ## without typing anything; each sees the room's page (the host with START, the player with LEAVE).
-func _back_in_room(cloud: Cloud, host: bool, other: String) -> void:
-	Game.goto_lobby()
+## go: false when this phone is already back in the lobby (the player who quit the match). Whether
+## both are back in the room.
+func _back_in_room(cloud: Cloud, host: bool, other: String, go := true, wait_s := 40.0) -> bool:
+	if go:
+		Game.goto_lobby()
 	if not await _until(func() -> bool: return get_tree().current_scene is Lobby, 20.0):
 		_fail("the lobby never came back after the room's match")
-		return
+		return false
 	var lobby := get_tree().current_scene as Lobby
 	if host:
 		if not await _until(func() -> bool: return cloud.room_code == CODE and cloud.in_room(), 15.0):
 			_fail("the host's room did not open again after its match (room \"%s\")" % cloud.room_code)
-			return
+			return false
 		if cloud.room_pin != PIN or cloud.room_public or int(cloud.room_rules.get("hp", 0)) != 100 \
 				or String(cloud.room_rules.get("name", "")) != "CHECK ROOM" or NetRooms.hub().hosting != "":
 			_fail("the room that opened again is not the one the match came from (%s, public %s)" % [str(cloud.room_rules), cloud.room_public])
-		if not await _until(func() -> bool: return cloud.group_members().size() == 2, 40.0):
+		if not await _until(func() -> bool: return cloud.group_members().size() == 2, wait_s):
 			_fail("the player did not come back into the room after its match")
+			return false
 		elif not cloud.group_members().any(func(m: Dictionary) -> bool: return String(m.id) == other):
 			_fail("the wrong player came back into the room")
 	else:
-		if not await _until(func() -> bool: return cloud.join_state == "in" and cloud.group_members().size() == 2, 40.0):
+		if not await _until(func() -> bool: return cloud.join_state == "in" and cloud.group_members().size() == 2, wait_s):
 			_fail("the player was not let back into the room after its match (state \"%s\", room \"%s\")" % [cloud.join_state, cloud.joining_code()])
-			return
+			return false
 		if cloud.joining_code() != CODE or int(cloud.room_rules_now().get("hp", 0)) != 100:
 			_fail("the room the player is back in is not the one the match came from (%s)" % str(cloud.room_rules_now()))
 	await at.wait(1.0)
+	var page: Node = await _page_in_front(lobby)
+	if page == null or page.find_child("RoomHead", true, false) == null or page.find_child("SlotPanel", true, false) == null \
+			or (page.find_child("RoomStart", true, false) != null) != host or (page.find_child("RoomLeave", true, false) == null):
+		_fail("back from the match the room's page should be open (the host with START, the player without)")
+	else:
+		at.log_line("back in room %s after its match: %d in it" % [CODE, cloud.group_members().size()])
+	await at.wait(3.0)                   # (the other phone looks at its side)
+	return true
+
+
+## The lobby's page, once what may be in front of it is closed (as a player finds it: a notice about
+## the match, the name editor of a first start).
+func _page_in_front(lobby: Lobby) -> Node:
 	var page := lobby.dialogs.modal
-	# (something may be in front, as a player finds it: a notice about the match, the name editor of a
-	# first start; the room's page comes once that is closed)
 	for front: String in ["NoticeOk", "NameOk"]:
 		var b := page.find_child(front, true, false) as Button if page else null
 		if b:
@@ -231,12 +251,89 @@ func _back_in_room(cloud: Cloud, host: bool, other: String) -> void:
 			b.pressed.emit()
 			await at.wait(0.6)
 			page = lobby.dialogs.modal
-	if page == null or page.find_child("RoomHead", true, false) == null or page.find_child("SlotPanel", true, false) == null \
-			or (page.find_child("RoomStart", true, false) != null) != host or (page.find_child("RoomLeave", true, false) == null):
-		_fail("back from the match the room's page should be open (the host with START, the player without)")
-	else:
-		at.log_line("back in room %s after its match: %d in it" % [CODE, cloud.group_members().size()])
-	await at.wait(3.0)                   # (the other phone looks at its side)
+	return page
+
+
+## Phone test of 1.11.0: the player who QUIT a room's match waited on "BACK TO ROOM nnnnnn: WAITING FOR
+## ITS HOST..." and gave up (NO ROOM FOUND) while the host was still on the match's results; the room
+## was alive and its host came back to it. The room's second match: the guest QUITs it in its first
+## fight (the pause menu's QUIT MATCH), so the host wins (the opponent left) and stays on its results
+## for 45 s (BACK TO ROOM there, no REMATCH); the guest, back in the lobby, waits the whole time, held
+## by the host's answers ("ITS HOST IS FINISHING THE MATCH", Cloud.room_held) and never giving up; the
+## host taps BACK TO ROOM and the guest is back in the room by itself.
+const RESULTS_S := 45.0
+func _quit_and_wait(cloud: Cloud, host: bool, other: String) -> void:
+	var lobby := get_tree().current_scene as Lobby
+	if host:
+		var start := lobby.dialogs.modal.find_child("RoomStart", true, false) as Button if lobby and lobby.dialogs.modal else null
+		if start == null or not await _until(func() -> bool: return not cloud.room_guest.is_empty(), 20.0):
+			_fail("the host could not START the room's second match (START %s, player %s)" % [start != null, str(cloud.room_guest)])
+			return
+		start.pressed.emit()
+	if not await _until(func() -> bool: return get_tree().current_scene != null and get_tree().current_scene.name == "Arena", 40.0):
+		_fail("the room's second match never loaded")
+		return
+	var arena: Node = get_tree().current_scene
+	await at.wait_for_phase(arena, 1, 60.0)
+	if not is_instance_valid(arena) or arena.get("phase") != 1:
+		_fail("the room's second match never reached its first fight")
+		return
+	if not host:
+		await at.wait(1.0)
+		arena.call("open_pause")
+		await at.wait(0.5)
+		var menu: Node = null
+		for c: Node in (arena.get("pause_layer") as Node).get_children():
+			if c is PauseMenu:
+				menu = c
+		if menu == null:
+			_fail("the pause menu (QUIT MATCH) did not open")
+			return
+		menu.call("_quit_now")               # (QUIT MATCH, its question answered QUIT)
+		if not await _until(func() -> bool: return get_tree().current_scene is Lobby and cloud.room_waiting_host(), 20.0):
+			_fail("the player who quit is not asking to be let back into the room (state \"%s\")" % cloud.join_state)
+			return
+		if not await _until(func() -> bool: return cloud.room_held(), 15.0):
+			_fail("the host on its results never told the player to wait for it")
+		lobby = get_tree().current_scene as Lobby
+		var page: Node = await _page_in_front(lobby)
+		var said := page.find_child("JoinState", true, false) as Label if page else null
+		if said == null or not said.text.contains("FINISHING THE MATCH"):
+			_fail("the player's page should say its host is finishing the match (\"%s\")" % (said.text if said else "no page"))
+		else:
+			at.log_line("the player waits: \"%s\"" % said.text)
+		# the whole time the host sits on its results, the player waits (never NO ROOM FOUND)
+		var waited := 0.0
+		while cloud.join_state == "asking" and waited < RESULTS_S + 40.0:
+			await at.wait(0.5)
+			waited += 0.5
+		if cloud.join_state != "in":
+			_fail("the player gave up waiting for the room's host after %.0f s (state \"%s\")" % [waited, cloud.join_state])
+			return
+		at.log_line("the player was let back in after waiting %.0f s for the host on its results" % waited)
+		if waited < RESULTS_S - 10.0:
+			_fail("the player was let in before its host left its results (%.0f s)" % waited)
+		await _back_in_room(cloud, host, other, false, 20.0)
+		return
+	if not await _until(func() -> bool: return bool(arena.get("_result_shown")), 30.0):
+		_fail("the host's match did not end when the player quit")
+		return
+	var back: Array = [null]
+	if not await _until(func() -> bool:
+			back[0] = get_tree().current_scene.find_child("BackToRoom", true, false) if get_tree().current_scene else null
+			return back[0] != null, 20.0):
+		_fail("the host's results of the room's match should offer BACK TO ROOM")
+		return
+	var scene := get_tree().current_scene
+	if scene.find_child("Rematch", true, false) != null or scene.find_child("Lobby", true, false) != null:
+		_fail("the results of a room's match should offer no REMATCH and no LOBBY besides BACK TO ROOM")
+	at.log_line("the host stays %.0f s on its results (BACK TO ROOM)" % RESULTS_S)
+	await at.wait(RESULTS_S)
+	if not is_instance_valid(back[0]) or cloud.away_code() != CODE:
+		_fail("the host left its results, or forgot its room, while it sat there")
+		return
+	(back[0] as Button).pressed.emit()
+	await _back_in_room(cloud, host, other, false, 30.0)
 
 
 ## PUBLIC rooms, LIVE (the guest's CUSTOM ROOM page is open the whole time; the phones agree on
