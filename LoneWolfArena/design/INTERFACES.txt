@@ -1432,7 +1432,8 @@ DUO / SQUAD search ("gseek2", Cloud.GSEEK_KIND, on ROOT/mm/g<size>): signed, a f
 Group room (ROOT/g/<gid>): the leader signs every message ("sg"), members check it with the key the invite /
   code answer gave them: design/GROUPS.txt section 2. Cloud.group_msg_text(gid, from, n, d),
   group_invite_text(from, to, sec, signs), group_invite_signs(d); _grp.sign (leader), _grp.lpk (member, "" = a
-  leader that does not sign).
+  leader that does not sign). Every member signs its own messages the same way ("sg", its own key); a receiver
+  checks them with Cloud._member_key(id) (its signed lobby announce in peers, or _grp.msk once one verified).
 QUICK MATCH and the two-phone team search ("seek2", Cloud.SEEK_KIND, on ROOT/mm/seek, ROOT/mm/t<size>): {"t", "id", "pk", "saw":
   [id + the word that seeker said], "c": own word (changes every MM_NONCE_S), "ts": unix ms, "sig"}, signed over
   Cloud.seek_text(id, team (0 the 1 vs 1), saw, c, ts). Cloud._on_seek takes only a signed one newer than that

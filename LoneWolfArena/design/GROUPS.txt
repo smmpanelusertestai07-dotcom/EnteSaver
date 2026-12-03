@@ -51,9 +51,15 @@ leader signs: "ginv" {"v": 2, ..., sig over "ginv2|from|to|sec"} (the "v" is par
 "gin" {..., "pk", "rt2" = code tag over "gin2" + sec + leader id + pk}. With that key, whatever arrives
 under the leader's id counts only with a valid "sg", checked BEFORE the counter moves (a made-up packet
 with a huge counter cannot silence the leader); the counter makes a recorded message useless. A leader
-of a build up to 1.10.2 says none of this: its members (any build) take its messages as before. Members'
-own messages ("gjoin", "gbeat", "gleave", "gchat", "gslot") are not signed yet: a member can still speak
-as another MEMBER (never as the leader). Custom rooms use the same room: a room's host signs too (its room
+of a build up to 1.10.2 says none of this: its members (any build) take its messages as before. Every
+MEMBER signs its own messages too ("gjoin", "gbeat", "gleave", "gchat", "gslot": "sg" over the same
+group_msg_text with its own key, Cloud._group_packet), so no member speaks as another (an EXIT GROUP in its
+name, a huge counter that silences it, its chat). A receiver holds a member's key once that member's signed
+lobby announce was listed (Cloud.peers with "ts": the build that signs the one signs the other) or one of
+its signed messages here verified (_grp.msk); from then on whatever comes under its id counts only with a
+valid "sg", checked before the counter moves (one budget "gM" of 40 checks a second). A member of a build
+up to 1.11.0 is never listed (its announce is unsigned) and signs nothing: its messages count as before;
+it ignores the members' "sg". Custom rooms use the same room: a room's host signs too (its room
 is made by _group_create), but its guests hold no key of it (Cloud._room_enter sets no _grp.lpk) and take
 its messages as before; the group's voice frames (their own topic) are not signed either.
   "ginv" (inbox ROOT/u/<id>, like "tinv"): {"t":"ginv","from","name","bundle","sec","pk","sig"}

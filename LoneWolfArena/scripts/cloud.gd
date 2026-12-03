@@ -5301,7 +5301,25 @@ func _group_packet(d: Dictionary) -> PackedByteArray:
 		d.ct = ct
 		d.sn = int(_grp.sn)
 		d.hs = String(_grp.hs)
+	elif _key != null and String(group.get("leader", "")) != my_id:
+		# A member signs what it says too (with its own key, the same text): no other member can
+		# say it in its name (EXIT GROUP for it, a huge counter that silences it, its chat).
+		d["sg"] = _sign(group_msg_text(String(_grp.gid), my_id, int(_grp.seq), d))
 	return _seal(d, my_id, int(_grp.seq), _grp.aes, _grp.mac)
+
+
+## The key a member of this phone's group signs what it says with (_group_packet), as this phone
+## knows it: from a signed message of its here before, or from its signed lobby announce (the
+## build that signs the one signs the other). "" for a member of a build up to 1.11.0, or one this
+## phone never heard announce: its messages count unproven, as before.
+func _member_key(f: String) -> String:
+	var known := String((_grp.get("msk", {}) as Dictionary).get(f, ""))
+	if known != "":
+		return known
+	var p: Dictionary = peers.get(f, {})
+	if p.has("ts") and typeof(p.get("pk")) == TYPE_STRING and String(p.pk).sha256_text().left(32) == f:
+		return String(p.pk)
+	return ""
 
 
 ## What the leader's signature over a group room message covers: the group, the sender, the
@@ -5403,6 +5421,16 @@ func _on_group(payload: PackedByteArray) -> void:
 			if typeof(d.get("sg")) != TYPE_STRING or not _bucket("gL", 20.0, 20.0) \
 					or not verify_signed(lpk, group_msg_text(String(_grp.gid), f, n, d), String(d.sg)):
 				return
+			proven = true
+		elif f != leader and _member_key(f) != "":
+			# A member that signs: the same, with its own key (no member speaks as another member).
+			var mpk := _member_key(f)
+			if typeof(d.get("sg")) != TYPE_STRING or not _bucket("gM", 40.0, 40.0) \
+					or not verify_signed(mpk, group_msg_text(String(_grp.gid), f, n, d), String(d.sg)):
+				return
+			if not _grp.has("msk"):
+				_grp.msk = {}
+			_grp.msk[f] = mpk
 			proven = true
 		if not _bucket("g" + f, GROUP_RATE, 12.0):
 			return

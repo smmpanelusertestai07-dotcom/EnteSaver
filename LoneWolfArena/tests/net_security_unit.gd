@@ -4,7 +4,8 @@ extends RefCounted
 ## code what a hostile phone could publish on the public relay, with no relay at all:
 ## the lobby announce (signed, a time window, checked a few a frame, friends and known players
 ## first), the DUO / SQUAD search ("gseek" signed, a fresh word against recorded ones, a silent
-## host skipped), the group's room (the leader's messages signed: no member speaks as the leader),
+## host skipped), the group's room (the leader's and the members' messages signed: no member speaks
+## as the leader or as another member),
 ## QUICK MATCH ("seek" signed, a quick challenge's short wait, a silent seeker skipped ever longer),
 ## friend requests and answers in the inbox (signed, as the ones that wait on the relay), a
 ## team match's ping answers (a budget per sender), a GROUP CODE ask (always an answer) and a
@@ -57,6 +58,7 @@ static func run(runner: Node) -> void:
 	me._lobby_announce()
 	me._group_search()
 	me._group_leader()
+	me._group_members()
 	me._quick_match()
 	me._friend_inbox()
 	me._pong_per_sender()
@@ -435,6 +437,61 @@ func _group_leader() -> void:
 	plain["size"] = 2
 	mate._on_group(lead._seal(plain, lead.my_id, Cloud._group_seq0() * 8, lead._grp.aes, lead._grp.mac))
 	_check(int(mate.group.size) == 2, "an older leader's unsigned roster is still taken by its members")
+	for id: String in [lead.my_id, mate.my_id, bad.my_id]:
+		Game.profile.friends.erase(id)
+	for c: RecordingCloud in [lead, mate, bad]:
+		c.free()
+
+
+## S-07 (groups), the members: every member holds the room's keys and a packet names its own
+## sender, so a member could make the leader drop another member (its EXIT GROUP), silence it with
+## one packet carrying a huge counter (its real beats then look replayed, and the leader drops it
+## as silent), or chat in its name.
+func _group_members() -> void:
+	var lead := _phone(0)
+	var mate := _phone(1)
+	var bad := _phone(2)
+	var ring := func(_n: String) -> void: pass
+	for c: RecordingCloud in [lead, mate, bad]:
+		c.group_invited.connect(ring)
+	Game.add_friend(lead.my_id, "LEAD")
+	Game.add_friend(mate.my_id, "MATE")
+	Game.add_friend(bad.my_id, "BAD")
+	Game.team_size = 4
+	_join_group(lead, mate, [])
+	_join_group(lead, bad, [mate])
+	for c: RecordingCloud in [lead, mate, bad]:
+		for o: RecordingCloud in [lead, mate, bad]:
+			if c != o:
+				_hear(c, o.hello_msg())          # (all three in the lobby: each one's signed announce)
+	var room := Cloud.ROOT + "/g/" + String(lead._grp.gid)
+	var aes: PackedByteArray = bad._grp.aes
+	var mac: PackedByteArray = bad._grp.mac
+	var n := Cloud._group_seq0() * 4         # (far above the members' own counters)
+	lead._on_group(bad._seal({"k": "gleave"}, mate.my_id, n, aes, mac))
+	_check((lead.group.members as Array).size() == 3, "a member's made-up EXIT GROUP in another member's name drops nobody")
+	lead._on_group(bad._seal({"k": "gbeat"}, mate.my_id, n + 1, aes, mac))
+	mate._group_send({"k": "gbeat"})
+	var beat: PackedByteArray = mate.take_raw(room)[-1]
+	lead._on_group(beat)
+	var real_n := int(lead._unseal(beat, aes, mac).n)
+	_check(int((lead._grp.their as Dictionary).get(mate.my_id, -1)) == real_n,
+		"the real member's beat is heard after a made-up one with a huge counter in its name")
+	var chats := [0]
+	lead.group_chat_changed.connect(func() -> void: chats[0] += 1)
+	lead._on_group(bad._seal({"k": "gchat", "x": "HI ITS MATE", "ts": 1}, mate.my_id, n + 3, aes, mac))
+	_check(chats[0] == 0 and int((lead._grp.their as Dictionary).get(mate.my_id, -1)) == real_n,
+		"nor does a member's made-up chat line in another's name count")
+	# The member's own EXIT GROUP, signed, still drops it.
+	mate.leave_group()
+	for raw: PackedByteArray in mate.take_raw(room):
+		lead._on_group(raw)
+	_check((lead.group.members as Array).size() == 2, "a member's own EXIT GROUP drops it")
+	# A member of an older build signs nothing (and its announce was not listed): it counts as before.
+	lead.peers.erase(bad.my_id)
+	(lead._grp.get("msk", {}) as Dictionary).erase(bad.my_id)
+	lead._on_group(bad._seal({"k": "gbeat"}, bad.my_id, n * 2, aes, mac))
+	_check(int((lead._grp.their as Dictionary).get(bad.my_id, -1)) == n * 2, "an older member's unsigned beat still counts")
 	for id: String in [lead.my_id, mate.my_id, bad.my_id]:
 		Game.profile.friends.erase(id)
 	for c: RecordingCloud in [lead, mate, bad]:
