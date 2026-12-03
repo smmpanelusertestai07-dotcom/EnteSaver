@@ -167,10 +167,12 @@ const HELLO_PER_FRAME := 3
 const HELLO_QUEUE_MAX := 48
 const INBOX_RATE := 4.0        # inbox messages handled per second (each invite costs an RSA decrypt)
 ## The inbox's budgets per class and per known player (_inbox_take): the kinds with a class budget
-## of their own (the bucket's key), and the rates (a second) and bursts.
+## of their own (the bucket's key), and the rates (a second) and bursts. Friend requests have the
+## larger burst: the relay hands every one waiting for this phone over at once on connecting (one
+## left over waits there for the next connection).
 const INBOX_CLASS := {"inv": "in-ci", "tinv": "in-ci", "ginv": "in-ci", "frq": "in-cf", "fra": "in-cf"}
 const INBOX_CLASS_RATE := 2.0
-const INBOX_CLASS_BURST := 6.0
+const INBOX_CLASS_BURST := {"in-ci": 6.0, "in-cf": 12.0}
 const INBOX_OWN_RATE := 2.0
 const INBOX_OWN_BURST := 6.0
 const JOIN_TIMEOUT_MS := 15000 # a custom-room join attempt gives up after this
@@ -4388,7 +4390,7 @@ func _inbox_take(kind: String, from: String) -> bool:
 		return true
 	var cls := String(INBOX_CLASS.get(kind, ""))
 	if cls != "":
-		return _bucket(cls, INBOX_CLASS_RATE, INBOX_CLASS_BURST)
+		return _bucket(cls, INBOX_CLASS_RATE, float(INBOX_CLASS_BURST[cls]))
 	if _inbox_budget < 1.0:
 		return false
 	_inbox_budget -= 1.0

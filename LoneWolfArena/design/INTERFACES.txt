@@ -1492,7 +1492,8 @@ Floods: the inbox (ROOT/u/<id>, anyone can write under any id) is weighed by Clo
   a budget of its own ("ib" + id, INBOX_OWN_RATE 2 a second, 6 at once; spent, it shares the rest's). The rest
   share one budget per class: challenges and invites ("inv", "tinv", "ginv": bucket "in-ci") and friend
   requests and answers ("frq", "fra", also the ones waiting on the relay: "in-cf"), INBOX_CLASS_RATE 2 a second,
-  6 at once each, and everything else Cloud._inbox_budget (INBOX_RATE 4 a second, 8 at once; friend chat and
+  6 at once for challenges, 12 for friend requests (the relay hands all waiting ones over on connecting; one
+  left over waits there for the next connection), and everything else Cloud._inbox_budget (INBOX_RATE 4 a second, 8 at once; friend chat and
   room asks too). A flood of made-up challenges drops made-up challenges, not a friend's challenge, a friend
   request or a room's answer, and the "dec" an unproven challenge gets stays within its class. Cloud._bucket's table holds at most BUCKETS_MAX 512 entries
   (the ones unused for a minute are forgotten first), and a GROUP CODE ask gets a budget of its own only after
