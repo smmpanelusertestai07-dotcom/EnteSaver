@@ -1365,8 +1365,7 @@ func _draw_weapon_panel(vs: Vector2) -> void:
 		if wi == held:
 			continue
 		if wi == Weapons.FISTS:
-			HudDraw.icon(self, HudDraw.tex("v_fist"), r.get_center() + Vector2(0, -s * 0.1), Vector2(r.size.y, r.size.y) * 0.5, Color(1, 1, 1, 0.92 * o))
-			_infinity(r.get_center() + Vector2(0, r.size.y * 0.3), s * 0.13, Color(1, 1, 1, 0.88 * o))
+			_fist_tile(r, s, 0.92 * o)
 			continue
 		var sd: Dictionary = Weapons.DEFS[Weapons.SIDEARM] if wi == Weapons.SIDE else Weapons.DEFS[Weapons.DEFAULT_PICK]
 		var left := int(sd.mag) + int(sd.reserve)
@@ -1392,6 +1391,13 @@ static func ammo_bar(ammo: int, mag: int) -> Dictionary:
 ## The thin bar across the bottom of the weapon panel's main slot.
 func _panel_bar(main: Rect2, s: float) -> Rect2:
 	return Rect2(main.position.x + s * 0.13, main.end.y - s * 0.13, main.size.x - s * 0.26, maxf(2.5, s * 0.05))
+
+
+## The fists' tile (the reference's): the fist a little right of the middle, the infinity sign at the
+## lower left where a gun's rounds left go.
+func _fist_tile(r: Rect2, s: float, a: float) -> void:
+	HudDraw.icon(self, HudDraw.tex("v_fist"), r.get_center() + Vector2(r.size.x * 0.06, -s * 0.12), Vector2(r.size.y, r.size.y) * 0.5, Color(1, 1, 1, a))
+	_infinity(Vector2(r.position.x + s * 0.22, r.end.y - s * 0.24), s * 0.13, Color(1, 1, 1, 0.96 * a))
 
 
 ## A small slot's cell: dark like the main slot and with the same cut corner, smaller (no lit state:
@@ -1435,8 +1441,7 @@ func _draw_picking_slots(main: Rect2, slots: Array[Rect2], s: float, o: float, p
 		var fists: bool = Weapons.CYCLE[i] == Weapons.FISTS
 		_slot_cell(r, false, o)
 		if fists:
-			HudDraw.icon(self, HudDraw.tex("v_fist"), r.get_center() + Vector2(0, -s * 0.1), Vector2(r.size.y, r.size.y) * 0.5, Color(1, 1, 1, o))
-			_infinity(r.get_center() + Vector2(0, r.size.y * 0.3), s * 0.13, Color(1, 1, 1, 0.95 * o))
+			_fist_tile(r, s, o)
 
 
 ## TRAINING GROUND's target dummy lets the gun be changed during the fight (Arena.repick).
