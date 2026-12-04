@@ -203,6 +203,41 @@ describe('refunds: each part back to the wallet it came from', () => {
     audit(env);
   });
 
+  test('the coin history says why each refund came: a leave, left out at the start, how it ended', async () => {
+    clock.set(T0);
+    const env = realEnv();
+    const ps = await four(env, 'Y');
+    const [a, b, c, d] = ps;
+    const tid = await challenge(env, a, [b, c, d], { fee: 10, size: 2 });
+    clock.add(MIN);
+    assert.equal((await post(env, d, `/v1/t/${tid}/leave`)).status, 200);
+    clock.add(MIN);
+    assert.equal((await post(env, d, `/v1/t/${tid}/join`)).status, 200);
+    clock.add(MIN);
+    await startWith(env, a, tid, [[a, 0], [c, 1]]);
+    clock.add(MIN);
+    await report(env, a, tid, 0);
+    assert.equal((await report(env, c, tid, 1)).body.outcome.why, 'split');
+    clock.add(MIN);
+    const t2 = await challenge(env, b, [d], { fee: 5, name: 'SECOND ROOM' });
+    clock.add(MIN);
+    assert.equal((await post(env, b, `/v1/t/${t2}/cancel`)).status, 200);
+    const refunds = async (p) => (await get(env, p, '/v1/tx')).body.rows.filter((r) => r.kind === 'refund').map((r) => r.reason);
+    assert.deepEqual(await refunds(d), [
+      'Refund: SECOND ROOM (host closed the room)',
+      'Refund: TEST ROOM (left out of the match)',
+      'Refund: TEST ROOM (you left)',
+    ]);
+    assert.deepEqual(await refunds(b), ['Refund: TEST ROOM (left out of the match)'], 'the host of SECOND ROOM paid nothing: no refund');
+    assert.deepEqual(await refunds(a), ['Refund: TEST ROOM (players did not agree on the result)']);
+    assert.deepEqual(await refunds(c), ['Refund: TEST ROOM (players did not agree on the result)']);
+    // a refund whose challenge is not there any more: no reason made up
+    q(env, 'DELETE FROM entries WHERE tid = ?', t2);
+    q(env, 'DELETE FROM challenges WHERE tid = ?', t2);
+    assert.equal((await refunds(d))[0], 'Refund');
+    audit(env);
+  });
+
   test('a started match nobody reports: refunded at its deadline, each part to its wallet', async () => {
     clock.set(T0);
     const env = realEnv();

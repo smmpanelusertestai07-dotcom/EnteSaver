@@ -169,7 +169,7 @@ const text = (status, s) => new Response(s, { status, headers: { 'content-type':
 // GET /v1/tx -> {rows: newest 50 coin changes with a reason (and the order of a buy, the request of
 //                a withdrawal), orders: newest 30 orders in any state}
 //   row: {at, kind, d, pd, w, ref, reason, withdrawal: {upi, state, note} | null, order | null}
-const TX_SQL = `SELECT l.at, l.kind, l.d, l.pd, l.w, l.ref, l.note, c.name AS cname, c.outcome AS cout,
+const TX_SQL = `SELECT l.at, l.kind, l.d, l.pd, l.w, l.ref, l.note, c.name AS cname, c.outcome AS cout, c.tid AS ctid, c.started AS cstart, c.ended AS cend,
     o.oid, o.inr, o.utr, o.state, o.pack, w.upi, w.state AS wstate, w.note AS wnote
   FROM ledger l
   LEFT JOIN challenges c ON l.kind IN ('fee', 'refund', 'prize') AND c.tid = l.ref
@@ -191,12 +191,20 @@ const WHY = {
 const room = (r) => (r.cname ? `: ${r.cname}` : '');
 const told = (prefix, note) => (note ? `${prefix}: ${note}` : prefix);
 
+// Why one refund row came, told by its own moment (a refund row's `at` is the `now` of the call
+// that wrote it): at the challenge's end (ended), how it ended (the outcome's why); at its start
+// (started), the player was left out of the roster; at any other moment, the player left.
 function refundWhy(r) {
-  try {
-    return WHY[JSON.parse(r.cout || '{}').why] || '';
-  } catch {
-    return '';
+  if (!r.ctid) return ''; // (the challenge is not there any more)
+  if (r.cend !== null && r.at === r.cend) {
+    try {
+      return WHY[JSON.parse(r.cout || '{}').why] || '';
+    } catch {
+      return '';
+    }
   }
+  if (r.cstart !== null && r.at === r.cstart) return 'left out of the match';
+  return 'you left';
 }
 
 // A ledger row's reason as the player reads it (r: a TX_SQL row: kind, d, w, note and the joined
