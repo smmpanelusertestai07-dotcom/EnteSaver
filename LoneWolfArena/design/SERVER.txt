@@ -65,7 +65,8 @@ AUTH (every /v1 call except GET /v1/status, POST /v1/restore/find and GET /v1/pa
   "server".
 
 RUNTIME SETTINGS (src/settings.js; the contract's part B: the owner changes them in the admin panel
-and every phone follows, with no game update)
+and the server and every phone with a game that reads them follow, with no game update; 1.13.0 and
+older read none of them: OLD GAMES below)
 - Table `config` (k TEXT PRIMARY KEY, v TEXT NOT NULL = JSON, at, by): one row per key that was ever
   changed. A key with no row, or whose stored value does not pass its check, has its default: a bad
   row can never break the game, and reading the settings never throws.
@@ -105,6 +106,16 @@ and every phone follows, with no game update)
   /v1/status, /v1/hello, every read (me, lobby, the open list, a challenge's page, /v1/tx, an
   order's state), a challenge's leave and cancel (they give fees back), beat and result (a running
   match goes on to its end), the restore calls, the payment webhook, /v1/pay/done and the cron.
+- OLD GAMES: 1.12.0 and 1.13.0 read none of these settings. They keep their own lists (room fees 5,
+  10, 20, 30, 40, 50; packs c10 = 10 coins for Rs 1, c100 = 100 for Rs 10, c500 = 500 for Rs 50,
+  c1000 = 1000 for Rs 100; withdrawals of 50 and 100) and show no notice, maintenance text or
+  update request (min_version_code and update_url cannot reach them). The server checks their
+  requests against the settings all the same: a fee, pack or amount the settings no longer have
+  gets 400 "bad" (1.13.0 says SERVER NOT REACHABLE; for a withdrawal, CHECK UPI ID), a part
+  switched off 403 "off" and maintenance 503 (both SERVER NOT REACHABLE); a pack changed under the
+  same id is sold at its new coins and price while their button shows the old ones. With the
+  defaults, only their withdrawal of 50 fails (withdraw_amounts [100], the owner's choice). The
+  admin panel's SETTINGS page says this next to each of these settings.
 
 WALLETS (the contract's part A)
 - accounts.coins is the whole balance; accounts.win_coins is its WINNING part (paid match prizes,
@@ -124,7 +135,8 @@ WALLETS (the contract's part A)
 
 ENDPOINTS (every answer also carries ok and now; [gate]: RUNTIME SETTINGS)
 GET  /v1/status                      -> {v: 1, test_mode, fees, cfg}
-     - fees = cfg.fees (as 1.12.0 / 1.13.0 read it); cfg: every runtime setting.
+     - fees = cfg.fees, a copy at the top; cfg: every runtime setting. 1.12.0 and 1.13.0 read only
+       test_mode here (RUNTIME SETTINGS, OLD GAMES).
 POST /v1/hello {pk, name, ver}       -> {id, coins, win_coins, fresh, recovery, daily, bonus}
      - Creates the account on first sight: coins = START_COINS (200 in test mode, else 0) + the
        welcome bonus, fresh = true, recovery = a one-time 12-letter code "ABCD-EFGH-JKLM" (letters

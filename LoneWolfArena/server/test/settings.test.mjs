@@ -184,6 +184,15 @@ describe('the loader', () => {
     assert.equal(defaults(undefined).max_accounts, 100);
   });
 
+  test('OLD GAMES: the defaults keep every room fee and coin pack 1.12.0 / 1.13.0 offer; only their withdrawal of 50 is not taken', () => {
+    // those games read no setting: their lists are fixed in them (scripts/server_api.gd of 1.13.0)
+    const d = defaults({});
+    for (const fee of [5, 10, 20, 30, 40, 50]) assert.ok(d.fees.includes(fee), `fee ${fee}`);
+    const packs = Object.fromEntries(d.packs.map((p) => [p.id, [p.coins, p.inr]]));
+    assert.deepEqual([packs.c10, packs.c100, packs.c500, packs.c1000], [[10, '1.00'], [100, '10.00'], [500, '50.00'], [1000, '100.00']]);
+    assert.deepEqual([50, 100].filter((a) => d.withdraw_amounts.includes(a)), [100], "the owner's choice: 50 fails on those phones (SERVER.txt OLD GAMES)");
+  });
+
   test('fromRows: a missing row, a row that is not JSON or fails its check, gets the default; never throws', () => {
     const d = defaults({});
     assert.deepEqual(fromRows({}, []), d);

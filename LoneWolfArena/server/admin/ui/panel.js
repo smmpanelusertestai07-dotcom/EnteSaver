@@ -1402,19 +1402,23 @@
   }
 
   // ---------------------------------------------------------------- SETTINGS
+  // (OLD: what phones on game 1.13.0 or older do: they read none of these settings, keep their own
+  // fixed lists, and show a refused request as SERVER NOT REACHABLE; the server checks every
+  // request against the settings all the same)
+  const OLD = 'Phones on game 1.13.0 or older';
   const SET = {
-    maintenance: ['MAINTENANCE', 'When this has text, the game is CLOSED for everybody and shows this text. Empty: the game is open.', 'text'],
-    notice: ['NOTICE', 'One line every phone shows on the main screen. Empty: no notice.', 'text'],
-    features: ['SWITCHES', 'Parts of the game, on or off for everybody.', 'features'],
-    fees: ['ROOM FEES', 'The entry fees (coins) a player can choose for a paid room: 1 to 8 different numbers.', 'list'],
-    packs: ['COIN PACKS', 'What BUY COINS sells: a short id (a-z 0-9), the coins, the price in rupees. 1 to 8 packs.', 'packs'],
-    withdraw_amounts: ['WITHDRAWAL AMOUNTS', `The amounts of ${WIN} a player can withdraw: 1 to 8 different numbers.`, 'list'],
+    maintenance: ['MAINTENANCE', `When this has text, the game is CLOSED for everybody and shows this text. Empty: the game is open. ${OLD} do not show the text: their coin actions say SERVER NOT REACHABLE.`, 'text'],
+    notice: ['NOTICE', `One line every phone shows on the main screen. Empty: no notice. ${OLD} do not show it.`, 'text'],
+    features: ['SWITCHES', `Parts of the game, on or off for everybody. ${OLD} still show the buttons of a part that is off: pressing one says SERVER NOT REACHABLE.`, 'features'],
+    fees: ['ROOM FEES', `The entry fees (coins) a player can choose for a paid room: 1 to 8 different numbers. ${OLD} always offer 5, 10, 20, 30, 40 and 50: a room with a fee that is not here fails there (SERVER NOT REACHABLE).`, 'list'],
+    packs: ['COIN PACKS', `What BUY COINS sells: a short id (a-z 0-9), the coins, the price in rupees. 1 to 8 packs. ${OLD} always show c10 (10 coins for ₹1), c100 (100 for ₹10), c500 (500 for ₹50) and c1000 (1000 for ₹100): a pack that is not here fails there (SERVER NOT REACHABLE), and a pack changed here is sold at its new coins and price while their button shows the old ones.`, 'packs'],
+    withdraw_amounts: ['WITHDRAWAL AMOUNTS', `The amounts of ${WIN} a player can withdraw: 1 to 8 different numbers. ${OLD} always offer 50 and 100: an amount that is not here fails there (they say CHECK UPI ID).`, 'list'],
     gift_amounts: ['GIFT AMOUNTS', `The amounts of ${DEP} a player can gift to another: 1 to 8 different numbers.`, 'list'],
     gift_daily_max: ['GIFTS A DAY', 'The most coins one player can gift in one day (India time).', 'int'],
     signup_bonus: ['WELCOME BONUS', `The ${DEP} a new player gets on joining. 0: none.`, 'int'],
     max_accounts: ['PLAYER LIMIT', 'The most accounts the server takes; new players are refused once it is full. 0: no new players.', 'int'],
-    min_version_code: ['MINIMUM GAME VERSION', 'Phones with an older game (its version code) are asked to update. 0: no minimum.', 'int'],
-    update_url: ['UPDATE LINK', 'Where an old phone gets the new game: an address that starts with https. Empty: none.', 'text'],
+    min_version_code: ['MINIMUM GAME VERSION', `Phones with an older game (its version code) are asked to update. 0: no minimum. Only a game that reads this setting can ask: ${OLD} never do, so this cannot move them.`, 'int'],
+    update_url: ['UPDATE LINK', `Where an old phone gets the new game: an address that starts with https. Empty: none. ${OLD} do not read it.`, 'text'],
     chat_keep_h: ['CHAT KEPT FOR (HOURS)', 'How long chat messages are kept: 1 to 168 hours.', 'int'],
   };
   const FEATURE_TEXT = [
@@ -1442,7 +1446,9 @@
     const rest = d.list.filter((x) => !Object.hasOwn(SET, x.key)).map((x) => x.key);
     view.show(
       'SETTINGS',
-      h('p.help', { text: 'Every phone and the game server follow a change within about a minute. No game update is needed.' }),
+      h('p.help', {
+        text: `The game server follows a change within about a minute, and so does every phone with a game that reads these settings, with no update. ${OLD} read none of them and keep their own room fees, coin packs and withdrawal amounts: before you remove or change one of those, read its note below.`,
+      }),
       h('div.grid2', null, [...order, ...rest].map((k) => settingCard(d.list.find((x) => x.key === k)))),
     );
   }
