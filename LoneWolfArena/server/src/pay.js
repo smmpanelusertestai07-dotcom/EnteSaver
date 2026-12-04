@@ -224,3 +224,15 @@ export async function tx(cx) {
   }));
   return ok({ rows, orders }, cx.now);
 }
+
+// The cron's safety net: if a webhook was lost, the newest pending orders of the last 24 h are
+// asked again (at most 5 a run), so a paid order is credited even when the app was closed.
+export async function sweepOrders(env, now) {
+  if (!env.TRANZUPI_KEY) return 0;
+  const r = await env.DB.prepare(
+    "SELECT * FROM pay_orders WHERE state = 'pending' AND created > ?1 AND created < ?2 ORDER BY created DESC LIMIT 5"
+  ).bind(now - DAY, now - 60 * 1000).all();
+  let paid = 0;
+  for (const o of r.results) if ((await confirm(env, o, now)) === 'paid') paid++;
+  return paid;
+}

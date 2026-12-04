@@ -165,3 +165,16 @@ test('GET /v1/tx: rows with reasons and the buy order; orders list shows expired
   const o2 = r.body.orders.find((x) => x.oid === second);
   assert.equal(o2.state, 'expired');
 });
+
+test('the cron credits a paid order whose webhook never came', async () => {
+  fakeGateway();
+  const env = makeEnv({ TRANZUPI_KEY: 'k' });
+  const [a] = await players(env, 1, 'S');
+  await post(env, a, '/v1/buy', { pack: 'c100' });
+  gw.status = 'SUCCESS';
+  clock.add(2 * 60 * 1000);
+  await worker.scheduled({}, env);
+  assert.equal(paidCoins(env, a), 100);
+  await worker.scheduled({}, env);
+  assert.equal(paidCoins(env, a), 100, 'once');
+});

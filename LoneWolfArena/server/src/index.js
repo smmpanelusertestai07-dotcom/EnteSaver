@@ -1,7 +1,7 @@
 // Wolf Arena server (LoneWolfArena/design/SERVER.txt): one Cloudflare Worker + one D1 database.
 // fetch: the JSON API under /v1; scheduled: the sweep (wrangler.toml [triggers]).
 import { hello, lobby, me, recover, status } from './accounts.js';
-import { WEBHOOK_PATHS, buy, buyState, done, tx, webhook } from './pay.js';
+import { WEBHOOK_PATHS, buy, buyState, done, sweepOrders, tx, webhook } from './pay.js';
 import { beat, cancel, create, getOne, invite, join, leave, openList, result, start } from './challenges.js';
 import { HttpError, fail, readBody } from './http.js';
 import { sweep } from './settle.js';
@@ -71,6 +71,8 @@ export default {
   },
 
   async scheduled(controller, env) {
+    const paid = await sweepOrders(env, Date.now()).catch(() => 0);
+    if (paid) console.log(`wa-api sweep: ${paid} late payments credited`);
     const r = await sweep(env, Date.now());
     if (r.due || r.pruned) console.log(`wa-api sweep: ${r.settled}/${r.due} settled, ${r.failed} failed, ${r.pruned} ip rows pruned`);
   },
