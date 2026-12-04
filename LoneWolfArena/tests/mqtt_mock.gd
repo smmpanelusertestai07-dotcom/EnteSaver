@@ -13,6 +13,12 @@ extends SceneTree
 ##    relay's okTopic / mayRetain, relay/src/mqtt.js): a retained message that may not be kept is
 ##    neither kept nor sent on; a bad topic, a QoS above 0, a payload over MAX_PAYLOAD, more than
 ##    MAX_SUBS subscriptions or a packet the relay does not take close the connection.
+##  - A LONG FILTER ENDS ITS MESSAGE: the relay as it runs looks a new subscription's retained
+##    messages up with a LIKE pattern (relay/src/index.js sendRetained), which SQLite takes up to
+##    LIKE_MAX bytes only: a filter whose part before the first wildcard is longer (an inbox u/, a
+##    match room r/, a group g/, a phone's own rm/<id>) faults there once the relay keeps any
+##    message, after the SUBACK, and whatever came after that SUBSCRIBE in the same WebSocket
+##    message is lost. Packets after one are a broken rule here.
 ##  - QoS 0: SUBSCRIBE / UNSUBSCRIBE (several filters a packet, "+" and "#"), PUBLISH to every
 ##    matching subscriber (the sender too), RETAINED messages (MAX_RETAINED) kept per topic and
 ##    handed to later subscribers with the RETAIN flag (an empty one deletes it; a live delivery
@@ -34,11 +40,12 @@ const CLOCK_SLACK_MS := 12 * 3600 * 1000      # the relay's numbers (server/rela
 const MAX_PAYLOAD := 256 * 1024
 const MAX_RETAINED := 5000
 const MAX_SUBS := 40
+const LIKE_MAX := 50                           # SQLite's LIKE pattern limit where the relay runs (bytes)
 const RATE_PER_S := 120
 const HEX := "0123456789abcdef"
 
 ## One entry per connection (its index is its number, never reused): {"ws", "rx", "user", "subs",
-## "sec", "n", "peak", "in" (logged in)}, {} once it is gone.
+## "sec", "n", "peak", "subs_max", "pay_max", "in" (logged in)}, {} once it is gone.
 var _clients: Array = []
 var _server := TCPServer.new()
 var _retained := {}           # topic -> the whole PUBLISH packet kept for later subscribers (RETAIN set)
@@ -84,7 +91,7 @@ func _process(delta: float) -> bool:
 		ws.supported_protocols = PackedStringArray(["mqtt"])
 		ws.inbound_buffer_size = MAX_PAYLOAD + 4096
 		ws.accept_stream(_server.take_connection())
-		_clients.append({"ws": ws, "rx": PackedByteArray(), "user": "", "subs": [], "sec": 0, "n": 0, "peak": 0, "in": false})
+		_clients.append({"ws": ws, "rx": PackedByteArray(), "user": "", "subs": [], "sec": 0, "n": 0, "peak": 0, "subs_max": 0, "pay_max": 0, "in": false})
 	for i in _clients.size():
 		var c: Dictionary = _clients[i]
 		if c.is_empty():
@@ -183,6 +190,7 @@ func _parse(i: int, bytes: int) -> bool:
 					return _broken(i, "PUBLISH to a topic the relay refuses: %s" % topic)
 				if body.size() - 2 - tl > MAX_PAYLOAD:
 					return _broken(i, "a payload over MAX_PAYLOAD on %s" % topic)
+				c.pay_max = maxi(int(c.pay_max), body.size() - 2 - tl)
 				var empty := body.size() <= 2 + tl
 				if header & 0x01:
 					kinds.append("R:" + topic_class(topic))
@@ -222,6 +230,7 @@ func _parse(i: int, bytes: int) -> bool:
 						subs.append(f)
 					if String(c.user) == "" and f.begins_with(ROOT + "/u/"):
 						c.user = f.get_slice("/", 3)        # (a build that logs in to nobody: its inbox names it)
+				c.subs_max = maxi(int(c.subs_max), subs.size())
 				if subs.size() > MAX_SUBS:
 					return _broken(i, "%d subscriptions held at once (MAX_SUBS %d): %s" % [subs.size(), MAX_SUBS, str(subs)])
 				var ack := PackedByteArray([0x90, 2 + filters.size(), body[0], body[1]])
@@ -232,6 +241,9 @@ func _parse(i: int, bytes: int) -> bool:
 					for kept: String in _retained:
 						if matches(f, kept):
 							_send(i, _retained[kept])
+				for f: String in filters:
+					if rx.size() > 0 and like_length(f) > LIKE_MAX:
+						return _broken(i, "packets after a SUBSCRIBE to %s in one WebSocket message: the relay as it runs loses them (its retained lookup faults on a filter this long)" % f)
 			0xA0:
 				var gone := _filters(body, false)
 				if gone.is_empty():
@@ -359,6 +371,18 @@ static func may_retain(me: String, topic: String, empty: bool) -> bool:
 	return false
 
 
+## The length in bytes of the LIKE pattern the relay looks a filter's retained messages up with
+## (relay/src/index.js sendRetained): the filter's part before the first wildcard, with a backslash
+## before each backslash, "%" and "_" in it, and a "%" at the end.
+static func like_length(filter: String) -> int:
+	var cut := filter.length()
+	for w: String in ["+", "#"]:
+		if filter.find(w) >= 0:
+			cut = mini(cut, filter.find(w))
+	var fixed := filter.left(cut)
+	return fixed.to_utf8_buffer().size() + fixed.count("\\") + fixed.count("%") + fixed.count("_") + 1
+
+
 ## A topic's class for the log: its third level ("lobby", "u", "r", "g", "p", ...), "g/v" for a
 ## group's voice.
 static func topic_class(t: String) -> String:
@@ -404,8 +428,8 @@ func _drop(i: int) -> void:
 	if c.is_empty():
 		return
 	if int(c.peak) > 0:
-		print("MOCK connection %d (%s) closed: at most %d packets in a second, %d subscriptions held" % [i, _who(i),
-			int(c.peak), (c.subs as Array).size()])
+		print("MOCK connection %d (%s) closed: at most %d packets in a second, %d subscriptions at once, payloads up to %d bytes"
+			% [i, _who(i), int(c.peak), int(c.subs_max), int(c.pay_max)])
 	var ws: WebSocketPeer = c.ws
 	if ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		ws.close()
@@ -416,5 +440,5 @@ func _drop(i: int) -> void:
 func _summary() -> void:
 	for i in _clients.size():
 		if not (_clients[i] as Dictionary).is_empty():
-			print("MOCK connection %d (%s): at most %d packets in a second, %d subscriptions held" % [i, _who(i),
-				int(_clients[i].peak), (_clients[i].subs as Array).size()])
+			print("MOCK connection %d (%s): at most %d packets in a second, %d subscriptions at once, payloads up to %d bytes"
+				% [i, _who(i), int(_clients[i].peak), int(_clients[i].subs_max), int(_clients[i].pay_max)])

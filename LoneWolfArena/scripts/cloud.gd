@@ -674,6 +674,16 @@ func _on_refused() -> void:
 	_link_reset()
 
 
+## Whether a link that closed was the relay refusing the login: closed cleanly (a close frame with
+## 1000) after this phone's CONNECT and before any CONNACK came through. The relay (and the checks'
+## test relay) sends CONNACK 5 and closes at once; both arrive together, and the WebSocket keeps
+## nothing of what came with a close (STATE_CLOSED, no packet to read), so the close is all this
+## phone sees of a refusal. Any other close is a link that failed: no close frame (-1: the network
+## went away), the relay's host going away (1001, 1006, 1011), or one after the CONNACK.
+static func closed_as_refused(connected: bool, sent_connect: bool, close_code: int) -> bool:
+	return not connected and sent_connect and close_code == 1000
+
+
 ## Why the relay refused this phone, from the game's server: "full", "closed", "hello" (no answer to
 ## its hello yet: the account may not exist) or "refused".
 static func refusal(full: bool, closed: bool, hello_ok: bool) -> String:
@@ -898,10 +908,14 @@ func _process(delta: float) -> void:
 	_ws.poll()
 	var st := _ws.get_ready_state()
 	if st == WebSocketPeer.STATE_CLOSED:
+		var refused := closed_as_refused(_connected, _sent_connect, _ws.get_close_code())
 		_ws = null
 		_connected = false
 		if in_session:
 			_note_absent(_last_rx_ms)        # (the match goes on: this phone connects again, AWAY meanwhile)
+		if refused:
+			_on_refused()                    # (its CONNACK 5 came with the close: closed_as_refused)
+			return
 		_link_failed()
 		_link_reset()
 		return
@@ -1087,7 +1101,8 @@ func _send_packet(p: PackedByteArray) -> void:
 
 ## Puts waiting packets on the wire, as many as the pace allows (SEND_RATE a second, SEND_BURST at
 ## once: under the relay's RATE_PER_S), in ONE WebSocket message (FLUSH_MAX bytes at most: the rest
-## in the next). force: all of them now (the app going to sleep, the link closing).
+## in the next; a SUBSCRIBE ends its message, ends_message). force: all of them now (the app going
+## to sleep, the link closing).
 func _flush(force := false) -> void:
 	_flush_due = false
 	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
@@ -1099,13 +1114,27 @@ func _flush(force := false) -> void:
 	while not _out_q.is_empty() and (force or _out_tokens >= 1.0):
 		var msg := PackedByteArray()
 		while not _out_q.is_empty() and (force or _out_tokens >= 1.0) and msg.size() < FLUSH_MAX:
-			msg.append_array(_out_q.pop_front())
+			var p: PackedByteArray = _out_q.pop_front()
+			msg.append_array(p)
 			_out_tokens -= 1.0
+			if ends_message(p):
+				break
 		_ws.send(msg)
 		_ws.poll()
 	if _out_q.is_empty() and _bye_after_flush:
 		_bye_after_flush = false
 		_ws.close()                      # (DELETE MY DATA: everything said, the DISCONNECT last)
+
+
+## Whether a packet is the last of the WebSocket message it goes out in: a SUBSCRIBE. The relay
+## answers it and then sends the filter's retained messages, and a fault there ends its handling of
+## the whole message: whatever came after the SUBSCRIBE in it would be lost. (server/relay as it is
+## now, once it keeps any message, faults on every filter whose part before the first wildcard is
+## over 49 bytes, as SQLite takes a LIKE pattern of 50 bytes at most: an inbox u/, a match room r/,
+## a group g/, this phone's own rm/<id>. Of those only rm/<id> keeps a message, this phone's own
+## card, never needed back.)
+static func ends_message(p: PackedByteArray) -> bool:
+	return not p.is_empty() and p[0] == 0x82
 
 
 ## The pace's packets in hand after `elapsed_ms`: SEND_RATE more a second, SEND_BURST at most.
@@ -1268,7 +1297,7 @@ func _parse() -> void:
 
 
 ## The relay took this phone (CONNACK 0). It holds nothing of an earlier link, so everything this
-## phone listens to is asked for again here (one WebSocket message: _flush), and what it has to say
+## phone listens to is asked for again here (a few WebSocket messages: _flush), and what it has to say
 ## on a new link goes out: the round trip at once (a PINGREQ), the lobby announce, its card when it
 ## changed or was never published this run (not at every connection: CARD_REFRESH_S).
 func _on_connack() -> void:

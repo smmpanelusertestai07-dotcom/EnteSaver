@@ -10,7 +10,8 @@ extends RefCounted
 ## - the start-up order (login_ready: the server's hello first, HELLO_WAIT_MS at most) and the CONNACK 5
 ##   paths: no account yet -> the hello goes, the relay again within a second of its answer; SERVER IS
 ##   FULL / a closed account -> offline with the lobby's words, asked again only REFUSED_RETRY_S later;
-##   refused with an account -> REFUSED_RETRY_S at the soonest;
+##   refused with an account -> REFUSED_RETRY_S at the soonest; a refusal seen only as the relay's
+##   clean close before any CONNACK (closed_as_refused) counts as one; a SUBSCRIBE ends its message;
 ## - the back-off (retry_delay, _link_failed): doubling, capped (lower in a match), jittered, never
 ##   under 0.7 s; a link that broke soon keeps the count growing, a long one starts it over;
 ## - presence: alone in the lobby nothing after the first announce; with another player one every
@@ -219,6 +220,18 @@ func _refused(key: CryptoKey) -> void:
 			subs.append(p.slice(6, 6 + ((p[4] << 8) | p[5])).get_string_from_utf8())
 	_check(subs.has(Cloud.ROOT + "/u/" + c.my_id) and subs.has(Cloud.waiting_filter(c.my_id)) and subs.has(Cloud.ROOT + "/lobby")
 		and not subs.has(Cloud.ROOT + "/fr/" + c.my_id + "/+"), "on the new link: the inbox, one filter for what waits (fr / fa / fm), the lobby (%s)" % str(subs))
+	# Both relays send CONNACK 5 and close at once: the WebSocket shows only the close (1000).
+	_check(Cloud.closed_as_refused(false, true, 1000), "a clean close after the CONNECT and before any CONNACK is the relay's refusal")
+	_check(not Cloud.closed_as_refused(false, true, -1) and not Cloud.closed_as_refused(false, true, 1006)
+		and not Cloud.closed_as_refused(false, true, 1001) and not Cloud.closed_as_refused(true, true, 1000)
+		and not Cloud.closed_as_refused(false, false, 1000),
+		"... and nothing else is: no close frame (the network), the host going away, a close after the CONNACK or before the CONNECT")
+	# Each SUBSCRIBE ends its WebSocket message: a fault in the relay's retained lookup that follows
+	# it loses nothing else (server/relay as it is: a LIKE pattern over 50 bytes, any longer filter).
+	var long := subs.filter(func(f: String) -> bool: return Mock.like_length(f) > Mock.LIKE_MAX).size()
+	_check(long > 0 and c.packets.all(func(p: PackedByteArray) -> bool: return Cloud.ends_message(p) == (p[0] == 0x82))
+		and not Cloud.ends_message(PackedByteArray()),
+		"every SUBSCRIBE ends its WebSocket message, nothing else does (filters too long for the relay's lookup here: %d)" % long)
 	Server.identity = null
 	Server.transport = Callable()
 	Server._busy = saved_q[0]
