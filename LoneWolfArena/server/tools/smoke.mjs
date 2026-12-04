@@ -448,7 +448,9 @@ async function relaySteps(A, B) {
   const c = new Socket();
   await c.send(CONNECT(B.id, relayPass(B, A.sk)));
   const refused = await c.take(1);
-  await new Promise((r) => setTimeout(r, 500));
+  // The relay closes right after CONNACK 5, but over a real network the close handshake can take
+  // a few seconds to arrive (about 2.2 s measured against the deployed relay): wait up to 8 s.
+  for (let waited = 0; !c.closed && waited < 8000; waited += 100) await new Promise((r) => setTimeout(r, 100));
   step('a password signed by another account\'s key: CONNACK 5, closed', same(refused, [{ type: 2, body: [0, 5] }]) && c.closed, `${refused.map(pub).join(' ')}${c.closed ? ', closed' : ', still open'}`);
   for (const x of [a, b, c]) x.close();
 }
