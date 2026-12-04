@@ -623,11 +623,13 @@ func _pairs_unit() -> void:
 	cl.status = "online"
 	cl.peer_rtt = 150
 	_check(cl.match_ping() == 150, "the host with d's pair down: the room ping, slower than its pairs (%d)" % cl.match_ping())
+	_check(cl.states_by_relay(Time.get_ticks_msec()), "a live member's pair down: the states go through the relay too (its voice frames wait for them)")
 	cl.peer_rtt = 30
 	_check(cl.match_ping() == 60, "... or its slowest pair when that is the slower path (%d)" % cl.match_ping())
 	cl.peer_rtt = 150
 	cl._multi.left = {"d": true}
 	_check(cl.match_ping() == 60, "every live member's pair up: its slowest pair, the relay not counted (%d)" % cl.match_ping())
+	_check(not cl.states_by_relay(Time.get_ticks_msec()), "every live member's pair up: no state through the relay")
 	cl._multi.left = {}
 	cl.is_host = false
 	cl.session_host_id = "b"

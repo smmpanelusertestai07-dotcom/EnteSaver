@@ -25,7 +25,11 @@ extends RefCounted
 ## - the topics: every topic and filter the game uses passes the relay's okTopic, every filter its
 ##   maySubscribe, every live message mayPublish and every retained one mayRetain (as its owner);
 ##   the fr / fa / fm filters bring this phone's waiting messages and nothing else; what the relay
-##   refuses (a filter over every class, someone else's private messages or card) it refuses.
+##   refuses (a filter over every class, someone else's private messages or card) it refuses;
+## - a match's voice through the relay rides with the state (Cloud._hold_voice): a frame waits for
+##   this phone's next state and leaves right after it (one WebSocket message), goes at once while
+##   no state flows (before the first, standing still), alone once it waited VOICE_HOLD_MS, never
+##   behind the next frame, and a room left drops it.
 
 const Mock := preload("res://tests/mqtt_mock.gd")
 
@@ -53,6 +57,14 @@ class Spy extends Cloud:
 		return said.filter(func(m: Array) -> bool: return String(m[0]) == ROOT + "/lobby" and String((m[1] as Dictionary).get("t", "")) == kind)
 
 
+## A Cloud that keeps the kinds of the match-room messages it would send, in order.
+class RoomSpy extends Cloud:
+	var kinds: Array = []
+
+	func _room_send(d: Dictionary) -> void:
+		kinds.append(String(d.get("k", "")))
+
+
 static func run(runner: Node) -> void:
 	var me := new()
 	me.t = runner
@@ -71,6 +83,7 @@ static func run(runner: Node) -> void:
 	me._pace()
 	me._groups(key)
 	me._topics(key, other)
+	me._voice_rides()
 	Server.hello_ok = saved_server[0]
 	Server.full = saved_server[1]
 	Server.closed = saved_server[2]
@@ -509,4 +522,55 @@ func _topics(key: CryptoKey, other_key: CryptoKey) -> void:
 		if first_delete < 0 and bool(c.raw[k][2]):
 			first_delete = k
 	_check(bye_at >= 0 and bye_at < first_delete, "... after a bye to the lobby (%d, %d)" % [bye_at, first_delete])
+	c.free()
+
+
+## The relay's host bills every WebSocket message it gets, and in a match through the relay a voice
+## frame went out in a message of its own (a state leaves in the physics step, a frame later in the
+## frame): the frame now waits for this phone's next state and leaves with it (Cloud._hold_voice).
+func _voice_rides() -> void:
+	var c := RoomSpy.new()
+	c.in_session = true
+	c._room = "r"
+	var samples := PackedFloat32Array()
+	samples.resize(NetVoice.FRAME_SAMPLES)
+	for i in samples.size():
+		samples[i] = 0.3 * sin(float(i) * 0.35)
+	var frame := NetVoice.encode(samples)
+	var st := PackedFloat32Array()
+	st.resize(RemoteFighter.STATE_SIZE)
+	c.send_voice(frame)
+	_check(c.kinds == ["vo"] and c._voice_held.is_empty(), "before the first state a voice frame goes through the relay at once (%s)" % str(c.kinds))
+	c.kinds.clear()
+	c.send_state(st)
+	c.send_voice(frame)
+	_check(c.kinds == ["st"] and not c._voice_held.is_empty() and c.relay_voice_out == 2,
+		"while the states flow a frame waits for the next one (%s)" % str(c.kinds))
+	OS.delay_msec(2)
+	st[0] = 1.0
+	c.send_state(st)
+	_check(c.kinds == ["st", "st", "vo"] and c._voice_held.is_empty(),
+		"... and leaves right after it, in the same WebSocket message (%s)" % str(c.kinds))
+	c.kinds.clear()
+	c.send_voice(frame)
+	var at := c._voice_held_ms
+	c._tick_held_voice(at + Cloud.VOICE_HOLD_MS - 1)
+	_check(c.kinds.is_empty(), "a frame that meets no state still waits under VOICE_HOLD_MS")
+	c._tick_held_voice(at + Cloud.VOICE_HOLD_MS)
+	_check(c.kinds == ["vo"] and c._voice_held.is_empty(), "... and goes alone at VOICE_HOLD_MS (%s)" % str(c.kinds))
+	c.kinds.clear()
+	c._state_ms = Time.get_ticks_msec()
+	c.send_voice(frame)
+	c.send_voice(frame)
+	_check(c.kinds == ["vo"] and not c._voice_held.is_empty(), "a new frame sends the one that waits first, in order (%s)" % str(c.kinds))
+	c._leave_room()
+	_check(c._voice_held.is_empty(), "leaving the room drops a frame that waits")
+	c._room = "r"
+	c.kinds.clear()
+	c._state_ms = Time.get_ticks_msec()
+	c._same_n = 2
+	c.send_voice(frame)
+	_check(c.kinds == ["vo"] and c._voice_held.is_empty(), "standing still (a state only every STATE_IDLE_MS) a frame goes at once (%s)" % str(c.kinds))
+	c.in_session = false
+	c._room = ""
 	c.free()

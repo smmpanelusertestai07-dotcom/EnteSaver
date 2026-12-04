@@ -178,6 +178,7 @@ const LOAD_KEEP_MS := 30000    # a new session's keep-alives while its arena loa
 ## keep-alives said it was loading, is waited for this much longer than SILENCE_MS.
 const LOAD_STALL_MS := 6000
 const PEER_PING_S := 2.0      # encrypted room ping in a match: the round trip to the other phone (peer_rtt)
+const VOICE_HOLD_MS := 60     # a voice frame for the relay waits at most this long for this phone's next state (_hold_voice)
 const STATE_IDLE_MS := 250     # a state that did not change goes out this often (it is sent twice, then skipped)
 const MAX_MESSAGE := 4096
 ## An MQTT packet longer than this (no message of the game comes near: MAX_MESSAGE and a topic) is
@@ -410,6 +411,8 @@ var _pair_meta := {}
 var pair_states_in := 0        # states taken from the pairs this session (tests)
 var state_counts := {}         # member id -> [states taken from the relay, from its pair] this session (tests)
 var relay_voice_out := 0       # voice frames sent through the relay this session (tests)
+var _voice_held := {}          # a voice frame for the relay that waits for this phone's next state (_hold_voice), {} if none
+var _voice_held_ms := 0
 ## Map markers (HudNet's MARKER button): id (this phone: my_id) -> {"p": Vector3, "t": ms}, one live
 ## marker per player for MARKER_MS; this phone places at most one per MARKER_EVERY_MS.
 const MARKER_MS := 15000
@@ -1004,6 +1007,7 @@ func _process(delta: float) -> void:
 ## Every frame while connected (now: the tick clock): the room handshake (and how long a challenge
 ## accepted here may take), the keep-alive while the match loads, the custom-room join.
 func _tick_room(delta: float, now := Time.get_ticks_msec()) -> void:
+	_tick_held_voice(now)
 	if session_multi and _room != "":
 		_mk_tick(now)                    # (who sent what in an all-human match: the pair keys)
 	if _room != "" and not in_session:
@@ -2323,6 +2327,7 @@ func _leave_room() -> void:
 	if _room != "":
 		_unsubscribe(ROOT + "/r/" + _room)
 	_room = ""
+	_voice_held = {}
 	_accept_ms = 0
 	_aes = PackedByteArray()
 	_mac = PackedByteArray()
@@ -4148,7 +4153,20 @@ func send_state(s: PackedFloat32Array) -> bool:
 	else:
 		relay_states_out += 1
 		_room_send({"k": "st", "s": a, "t": now})
+	_send_held_voice()                   # (right after the state: the same WebSocket message)
 	return true
+
+
+## Whether this phone's states go through the relay now: the 1 vs 1's without its direct path up,
+## an all-human match's while any live member's pair is down (send_state).
+func states_by_relay(now: int) -> bool:
+	if session_multi:
+		for id: String in _live_members():
+			var p: NetDirect = _pairs.get(id)
+			if p == null or not p.can_send(now):
+				return true
+		return false
+	return not (direct != null and direct.can_send(now))
 
 
 ## A state from the other phone (the relay's "st" or the direct path's): STATE_SIZE numbers and
@@ -4595,11 +4613,16 @@ func team_line_open(a: Variant, from: String) -> Variant:
 ## One voice frame (NetVoice, only while the player speaks) to the match: everyone ("vo", what
 ## every build plays), or the own team only ("vg": older builds ignore it, the other team's drop it).
 ## When every phone it is for has its direct path up (the 1 vs 1's, or each recipient's pair) it
-## goes over those paths only, else through the relay only.
+## goes over those paths only, else through the relay only (with the next state: _hold_voice).
+## In an all-human match the frame is "au": "a" there is the member tags every packet of the match
+## room carries (_mk_tag), which took the frame's place, so a "vo" through the relay reached no one
+## once the members' pair keys were given (up to 1.13: such a match's MIC ALL was heard only over
+## the direct pairs).
 func send_voice(frame: PackedByteArray, group_only := false) -> void:
 	if not in_session or not NetVoice.frame_ok(frame):
 		return
-	var d := {"k": "vo", "a": Marshalls.raw_to_base64(frame)}
+	var d := {"k": "vo"}
+	d["au" if session_multi else "a"] = Marshalls.raw_to_base64(frame)
 	if group_only:
 		_vk_sync()
 		d = {"k": "vg", "s": Marshalls.raw_to_base64(_vk_seal(frame))}
@@ -4622,7 +4645,41 @@ func send_voice(frame: PackedByteArray, group_only := false) -> void:
 				(_pairs[id] as NetDirect).send_voice(d, now)
 			return
 	relay_voice_out += 1
+	# (a state goes through the relay within state_interval: the player moves, the match runs; standing
+	# still, states go only every STATE_IDLE_MS and the frame goes at once)
+	if _same_n <= 1 and now - _state_ms <= roundi(state_interval * 1000.0) + 20 and states_by_relay(now):
+		_hold_voice(d, now)
+	else:
+		_send_held_voice()
+		_room_send(d)
+
+
+## A voice frame for the relay waits for this phone's next state (VOICE_HOLD_MS at most) and goes
+## out right after it, so both leave in one WebSocket message: the relay's host bills every message
+## it gets, and a frame sent at once always took one of its own (a state goes out in the physics
+## step, a voice frame later in the frame: two flushes). A moving player who talks sends 20
+## messages a second instead of 30. The other phone starts playing a talker only with
+## NetVoice.START_FRAMES (200 ms) in hand, so the wait is not heard.
+func _hold_voice(d: Dictionary, now: int) -> void:
+	_send_held_voice()                   # (one that met no state goes first: in order)
+	_voice_held = d
+	_voice_held_ms = now
+
+
+## The frame that waits (_hold_voice), now: right after a state, or alone (_tick_held_voice).
+func _send_held_voice() -> void:
+	if _voice_held.is_empty():
+		return
+	var d := _voice_held
+	_voice_held = {}
 	_room_send(d)
+
+
+## Every frame while connected: the frame that waits goes alone once it waited VOICE_HOLD_MS (no
+## state came: a slow frame, or the player just stopped).
+func _tick_held_voice(now: int) -> void:
+	if not _voice_held.is_empty() and now - _voice_held_ms >= VOICE_HOLD_MS:
+		_send_held_voice()
 
 
 ## The voice channel the GROUP keys belong to: the match room, or the group / room.
@@ -7011,13 +7068,14 @@ func _multi_take(d: Dictionary, f: String) -> void:
 				event_from.emit(String(ev), data, f)
 
 
-## A member's voice frame (the room's or its pair's): "vo" to everyone, "vg" to the sender's team only
-## (under its GROUP key, _vk_open); with the SPEAKER on, never from a blocked player, at most
-## NetVoice.MAX_FRAMES_S a second from one member, each a frame NetVoice can play.
+## A member's voice frame (the room's or its pair's): "vo" to everyone (its frame "au", send_voice;
+## "a" from a member that tags nothing), "vg" to the sender's team only (under its GROUP key,
+## _vk_open); with the SPEAKER on, never from a blocked player, at most NetVoice.MAX_FRAMES_S a
+## second from one member, each a frame NetVoice can play.
 func _on_multi_voice(d: Dictionary, f: String) -> void:
 	var kind := String(d.get("k", ""))
 	var mate := voice_mate(f)
-	var a: Variant = d.get("a") if kind == "vo" else _vk_b64(d.get("s"), f, mate)
+	var a: Variant = d.get("au", d.get("a")) if kind == "vo" else _vk_b64(d.get("s"), f, mate)
 	if in_session and kind in ["vo", "vg"] and typeof(a) == TYPE_STRING and String(a).length() <= NetVoice.MAX_B64 and NetVoice.speaker_mode() != NetVoice.OFF \
 			and (kind == "vo" or mate) and not Game.is_blocked(f) and _bucket("v" + f, NetVoice.MAX_FRAMES_S, NetVoice.MAX_FRAMES_S):
 		var frame := Marshalls.base64_to_raw(String(a))

@@ -70,6 +70,7 @@ static func run(runner: Node) -> void:
 	me._inbox_classes()
 	me._room_answer_flood()
 	me._team_senders()
+	me._team_voice()
 	me._team_first_bye()
 	me._team_first_words()
 	me._team_direct()
@@ -1188,6 +1189,55 @@ func _team_senders() -> void:
 	b._on_room(old._seal({"k": "ev", "e": "old", "d": []}, old.my_id, 5, aes, mac))
 	_check(got_b.has(["old", old.my_id]), "a member of an older build (no \"mk\", no tags) is still heard")
 	for p: RecordingCloud in [host, host2, a, m, old, b]:
+		p.in_session = false
+		p.session_multi = false
+		p.free()
+
+
+## An all-human match's MIC ALL through the relay (no pair up): every packet of its room carries the
+## member tags under "a" (_mk_tag), which took the place of the voice frame ("vo" "a"), so once the
+## pair keys were given nobody heard it (measured: tools/qa/relay_load.sh, about one frame of 400
+## came through). The frame is "au" there now: it reaches every other member as sent, under the
+## sender's tag; a frame put in another member's name is not played.
+func _team_voice() -> void:
+	var c := Crypto.new()
+	var aes := c.generate_random_bytes(32)
+	var mac := c.generate_random_bytes(32)
+	var room := c.generate_random_bytes(16).hex_encode()
+	var ids := {}
+	for i in 3:
+		ids[_phone_id(i)] = i
+	var host_id := _phone_id(0)
+	var host := _member(0, ids, host_id, room, aes, mac, [])
+	var a := _member(1, ids, host_id, room, aes, mac, [])
+	var m := _member(2, ids, host_id, room, aes, mac, [])
+	var all := [host, a, m]
+	var heard := []
+	for p: RecordingCloud in [host, m]:
+		var who := p.my_id
+		p.voice_from.connect(func(f: PackedByteArray, from: String, _mate: bool) -> void: heard.append([who, from, f]))
+	var now := Time.get_ticks_msec()
+	for i in 4:
+		_match_round(all, now + 600 * i)
+	_check(host._mk().kin.has(a.my_id) and m._mk().kin.has(a.my_id), "the members gave each other pair keys (their packets carry tags)")
+	var samples := PackedFloat32Array()
+	samples.resize(NetVoice.FRAME_SAMPLES)
+	for i in samples.size():
+		samples[i] = 0.3 * sin(float(i) * 0.2)
+	var frame := NetVoice.encode(samples)
+	var saved_speaker: Variant = Game.settings.get("speaker_mode", NetVoice.ALL)
+	Game.settings.speaker_mode = NetVoice.ALL
+	a.send_voice(frame)
+	_match_deliver(all)
+	var got := func(to: String) -> int:
+		return heard.filter(func(h: Array) -> bool: return h[0] == to and h[1] == a.my_id and h[2] == frame).size()
+	_check(got.call(host.my_id) == 1 and got.call(m.my_id) == 1 and heard.size() == 2,
+		"MIC ALL through the relay reaches every other member of an all-human match as sent (%d, %d)" % [got.call(host.my_id), got.call(m.my_id)])
+	heard.clear()
+	host._on_room(m._seal({"k": "vo", "au": Marshalls.raw_to_base64(frame)}, a.my_id, a._seq + 7, aes, mac))
+	_check(heard.is_empty(), "a voice frame put in another member's name is not played")
+	Game.settings.speaker_mode = saved_speaker
+	for p: RecordingCloud in all:
 		p.in_session = false
 		p.session_multi = false
 		p.free()
