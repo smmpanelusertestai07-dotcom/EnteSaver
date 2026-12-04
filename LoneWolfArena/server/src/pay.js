@@ -186,6 +186,7 @@ const WHY = {
   split: 'players did not agree on the result',
   draw: 'draw',
   nowinner: 'no winner',
+  admin: 'refunded by admin', // the admin panel's FORCE REFUND
 };
 
 const room = (r) => (r.cname ? `: ${r.cname}` : '');

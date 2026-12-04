@@ -11,7 +11,7 @@
 // Errors: 400 "amount" {amounts} (not one of cfg.gift_amounts); 402 "deposit" {deposit};
 // 404 "to" (no such open account, or the sender); 429 "cap" {left} (cfg.gift_daily_max for this
 // IST day, counted from the sender's 'gift' ledger rows); 403 "off" / 503 "maintenance" (index.js).
-import { authenticate } from './auth.js';
+import { authenticate, closedError } from './auth.js';
 import { DAY, IST_OFFSET } from './config.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { cfgOf } from './settings.js';
@@ -94,7 +94,7 @@ export async function gift(cx) {
   const g = r[5].results[0];
   if (r[0].meta.changes === 1) return answer(g, cx.now);
   if (g.rid !== null) return replay(g);
-  if (g.closed) throw new HttpError(403, 'closed');
+  if (g.closed) throw await closedError(cx.env, acct.id);
   if (g.rclosed === null || g.rclosed !== 0) throw new HttpError(404, 'to');
   const deposit = g.coins - g.win_coins;
   if (deposit < b.amount) throw new HttpError(402, 'deposit', { deposit });

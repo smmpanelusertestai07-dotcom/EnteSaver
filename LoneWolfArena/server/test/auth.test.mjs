@@ -295,6 +295,18 @@ describe('signatures', () => {
     assert.equal((await post(env, b, '/v1/recover', { code })).status, 200);
     for (const r of [await get(env, a, '/v1/me'), await hello(env, a)]) assert.deepEqual([r.status, r.body.err], [403, 'closed']);
   });
+
+  test('an account the admin panel blocked (closed = 1, blocked = 1) is refused: 403 "blocked"; unblocked it works again', async () => {
+    const env = makeEnv();
+    const a = new Player('BLK');
+    await hello(env, a);
+    q(env, 'UPDATE accounts SET closed = 1, blocked = 1 WHERE id = ?', a.id);
+    for (const r of [await get(env, a, '/v1/me'), await hello(env, a), await get(env, a, '/v1/lobby'), await post(env, a, '/v1/restore/forget')]) {
+      assert.deepEqual([r.status, r.body.err], [403, 'blocked']);
+    }
+    q(env, 'UPDATE accounts SET closed = 0, blocked = 0 WHERE id = ?', a.id);
+    assert.equal((await get(env, a, '/v1/me')).status, 200);
+  });
 });
 
 describe('limits', () => {
