@@ -1,14 +1,14 @@
 // Logging in, the login guard and the sessions (SERVER.txt ADMIN PANEL, SECURITY): the cookie and
-// its flags, wrong passwords and unknown users alike, the per-IP and global locks, the 12 h and
-// 2 h limits, LOG OUT, LOG OUT EVERYWHERE, the sessions list, the password change, and nothing
-// secret in any answer.
+// its flags, wrong passwords and unknown users alike, the per-IP and global locks (requests sent one
+// by one and all at once), a new secret path, the 12 h and 2 h limits, LOG OUT, LOG OUT EVERYWHERE,
+// the sessions list, the password change, and nothing secret in any answer.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { ITER, derive } from '../src/password.js';
-import { FAIL_ALL_MAX, FAIL_IP_MAX, IDLE_MAX, LOCK, REAUTH_MAX, SESSION_MAX, SESSIONS_PER_USER, agentOf } from '../src/session.js';
+import { FAIL_ALL_MAX, FAIL_ALL_WINDOW, FAIL_IP_MAX, IDLE_MAX, LOCK, REAUTH_MAX, SESSION_MAX, SESSIONS_PER_USER, agentOf } from '../src/session.js';
 import { MIN, SEC, T0, clock, q, q1 } from '../../test/helpers.mjs';
-import { Browser, PASSWORD, addAdmin, adminEnv, loggedIn } from './helpers.mjs';
+import { Browser, ORIGIN, PASSWORD, addAdmin, adminEnv, loggedIn } from './helpers.mjs';
 
 before(() => clock.set(T0));
 beforeEach(() => clock.set(T0));
@@ -31,6 +31,42 @@ async function derivations(fn) {
     delete crypto.subtle.deriveBits;
   }
 }
+
+// Sends every request at once (as a script would). Every password derivation is held until
+// `refused` requests have been answered (or 3 s have passed), so the order in which the requests
+// reach the database, not the speed of a derivation, decides which passwords are checked.
+// -> {answers, derived (how many passwords were checked), by (how many got each status)}
+async function atOnce(sends, refused) {
+  const orig = crypto.subtle.deriveBits;
+  let open;
+  const gate = new Promise((r) => (open = r));
+  const timer = setTimeout(() => open(), 3000);
+  let derived = 0;
+  let answered = 0;
+  crypto.subtle.deriveBits = async function (...args) {
+    derived++;
+    await gate;
+    return orig.apply(this, args);
+  };
+  try {
+    const answers = await Promise.all(
+      sends.map((send) =>
+        send().then((r) => {
+          if (++answered >= refused) open();
+          return r;
+        }),
+      ),
+    );
+    const by = {};
+    for (const r of answers) by[r.status] = (by[r.status] ?? 0) + 1;
+    return { answers, derived, by };
+  } finally {
+    clearTimeout(timer);
+    delete crypto.subtle.deriveBits;
+  }
+}
+
+const wrong = (i) => ({ name: 'owner', password: `wrong password ${i}` });
 
 describe('login', () => {
   test('the right name and password: a session cookie with every flag; only its hash is stored, and the IP only as a keyed hash', async () => {
@@ -76,6 +112,7 @@ describe('login', () => {
       const { result: r, seen } = await derivations(() => b.post('login', body));
       assert.deepEqual([r.status, r.body, seen], [400, { ok: false, err: 'bad' }, []], JSON.stringify(body));
     }
+    assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM admin_fails').n, 0, 'nor counted');
   });
 
   test('a password is checked as typed (any case of the name, the password exactly), and an unusable stored row never lets anyone in', async () => {
@@ -136,22 +173,47 @@ describe('the login guard', () => {
     assert.equal((await b.post('login', { name: 'owner', password: PASSWORD })).status, 200);
   });
 
-  test(`${FAIL_ALL_MAX} failures in an hour from anywhere lock every login for 15 minutes`, async () => {
+  test(`${FAIL_ALL_MAX} failures within an hour from anywhere refuse every login while ${FAIL_ALL_MAX} are within the hour (the lock's 15 minutes at least)`, async () => {
     const env = adminEnv();
     await addAdmin(env);
+    const admin = await loggedIn(env, 'owner', { make: false, ip: '203.0.113.30' }); // logged in before
     for (let i = 0; i < FAIL_ALL_MAX; i++) {
       clock.add(MIN);
       const r = await new Browser(env, { ip: `198.18.${i}.1` }).post('login', { name: i % 2 ? 'owner' : 'admin', password: 'wrong password!' });
       assert.equal(r.status, 401, `failure ${i + 1}`);
     }
-    const lockedAt = Date.now();
+    // the failures came at T0 + 1, 2, ... 30 minutes: logins are refused until the first is an hour old
+    const freeAt = T0 + MIN + HOUR;
     const fresh = new Browser(env, { ip: '198.19.0.1' });
+    const { result: r1, seen } = await derivations(() => fresh.post('login', { name: 'owner', password: PASSWORD }));
+    assert.deepEqual([r1.status, r1.body, seen], [429, { ok: false, err: 'slow', wait: (freeAt - Date.now()) / 1000 }, []]);
+    assert.equal(r1.headers.get('retry-after'), String((freeAt - Date.now()) / 1000));
+    const s1 = await admin.get('sessions');
+    assert.deepEqual([s1.body.fails, s1.body.locked], [FAIL_ALL_MAX, freeAt], 'the ADMIN page shows the failures of the last hour and until when logins are refused');
+    clock.set(T0 + FAIL_ALL_MAX * MIN + LOCK);
+    assert.deepEqual((await fresh.post('login', { name: 'owner', password: PASSWORD })).body, { ok: false, err: 'slow', wait: (freeAt - Date.now()) / 1000 }, 'the lock is over, the hour is still full');
+    clock.set(freeAt - SEC);
+    assert.deepEqual((await fresh.post('login', { name: 'owner', password: PASSWORD })).body, { ok: false, err: 'slow', wait: 1 });
+    clock.set(freeAt);
+    assert.equal((await fresh.post('login', { name: 'owner', password: PASSWORD })).status, 200, 'the first failure is out of the hour');
+    const s2 = await fresh.get('sessions');
+    assert.deepEqual([s2.body.fails, s2.body.locked], [FAIL_ALL_MAX - 1, 0]);
+  });
+
+  test(`${FAIL_ALL_MAX} failures spread over the hour: every login waits the lock's 15 minutes`, async () => {
+    const env = adminEnv();
+    await addAdmin(env);
+    for (let i = 0; i < FAIL_ALL_MAX; i++) {
+      clock.add(2 * MIN);
+      assert.equal((await new Browser(env, { ip: `198.18.${i}.2` }).post('login', wrong(i))).status, 401, `failure ${i + 1}`);
+    }
+    const lockedAt = Date.now(); // the first failure leaves the hour 2 minutes from now; the lock lasts longer
+    const fresh = new Browser(env, { ip: '198.19.0.2' });
     assert.deepEqual((await fresh.post('login', { name: 'owner', password: PASSWORD })).body, { ok: false, err: 'slow', wait: LOCK / 1000 });
+    clock.set(lockedAt + LOCK - SEC);
+    assert.deepEqual((await fresh.post('login', { name: 'owner', password: PASSWORD })).body, { ok: false, err: 'slow', wait: 1 });
     clock.set(lockedAt + LOCK);
-    const r = await fresh.post('login', { name: 'owner', password: PASSWORD });
-    assert.equal(r.status, 200);
-    const s = await fresh.get('sessions');
-    assert.deepEqual([s.body.fails, s.body.locked], [FAIL_ALL_MAX, 0], 'the ADMIN page shows the failures of the last hour');
+    assert.equal((await fresh.post('login', { name: 'owner', password: PASSWORD })).status, 200);
   });
 
   test('a session cannot try passwords faster than a login: the password change\'s check counts as a failure', async () => {
@@ -163,6 +225,87 @@ describe('the login guard', () => {
     }
     assert.deepEqual([(await b.post('password/check', { password: PASSWORD })).status], [429]);
     assert.equal((await b.get('me')).status, 200, 'the session itself goes on');
+  });
+
+  test(`50 logins at once from one IP: ${FAIL_IP_MAX} passwords are checked, the other 45 are refused without a check; then the IP is locked`, async () => {
+    const env = adminEnv();
+    await addAdmin(env);
+    const N = 50;
+    const { answers, derived, by } = await atOnce(
+      Array.from({ length: N }, (_, i) => () => new Browser(env, { ip: '192.0.2.50' }).post('login', wrong(i))),
+      N - FAIL_IP_MAX,
+    );
+    assert.deepEqual([derived, by], [FAIL_IP_MAX, { 401: FAIL_IP_MAX, 429: N - FAIL_IP_MAX }]);
+    for (const r of answers.filter((x) => x.status === 429)) assert.deepEqual(r.body, { ok: false, err: 'slow', wait: LOCK / 1000 });
+    assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM admin_fails').n, FAIL_IP_MAX, 'the five failures');
+    const { result: r, seen } = await derivations(() => new Browser(env, { ip: '192.0.2.50' }).post('login', { name: 'owner', password: PASSWORD }));
+    assert.deepEqual([r.status, r.body.wait, seen], [429, LOCK / 1000, []], 'the right password from that IP is not checked');
+    assert.equal((await new Browser(env, { ip: '192.0.2.51' }).post('login', { name: 'owner', password: PASSWORD })).status, 200, 'another IP');
+  });
+
+  test(`the right password among 60 wrong ones, all at once from one IP: only ${FAIL_IP_MAX} are checked, and it gets in only as one of them`, async () => {
+    const env = adminEnv();
+    await addAdmin(env);
+    const ip = '192.0.2.60';
+    const sends = Array.from({ length: 60 }, (_, i) => () => new Browser(env, { ip }).post('login', wrong(i)));
+    sends.push(() => new Browser(env, { ip }).post('login', { name: 'owner', password: PASSWORD }));
+    const { answers, derived, by } = await atOnce(sends, sends.length - FAIL_IP_MAX);
+    assert.deepEqual([derived, by[429]], [FAIL_IP_MAX, sends.length - FAIL_IP_MAX], 'five passwords checked, no more');
+    const right = answers.at(-1);
+    if (right.status === 200) {
+      assert.equal(by[401], FAIL_IP_MAX - 1, 'the right one was one of the five checked');
+    } else {
+      assert.deepEqual([right.status, by[401]], [429, FAIL_IP_MAX], 'the right one came too late: refused without a check');
+      assert.equal((await new Browser(env, { ip }).post('login', { name: 'owner', password: PASSWORD })).status, 429, 'and that IP stays locked');
+    }
+  });
+
+  test(`100 logins at once from 100 IPs: ${FAIL_ALL_MAX} passwords are checked, then every login is refused for the hour, the right one too`, async () => {
+    const env = adminEnv();
+    await addAdmin(env);
+    const admin = await loggedIn(env, 'owner', { make: false, ip: '203.0.113.31' });
+    const N = 100;
+    const { derived, by } = await atOnce(
+      Array.from({ length: N }, (_, i) => () => new Browser(env, { ip: `198.18.${i}.7` }).post('login', wrong(i))),
+      N - FAIL_ALL_MAX,
+    );
+    assert.deepEqual([derived, by], [FAIL_ALL_MAX, { 401: FAIL_ALL_MAX, 429: N - FAIL_ALL_MAX }]);
+    assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM admin_fails').n, FAIL_ALL_MAX);
+    const { result: r, seen } = await derivations(() => new Browser(env, { ip: '198.19.0.7' }).post('login', { name: 'owner', password: PASSWORD }));
+    assert.deepEqual([r.status, r.body.wait, seen], [429, FAIL_ALL_WINDOW / 1000, []], 'refused, unchecked, until the burst is an hour old');
+    const s = await admin.get('sessions');
+    assert.deepEqual([s.body.fails, s.body.locked], [FAIL_ALL_MAX, T0 + FAIL_ALL_WINDOW]);
+    clock.set(T0 + FAIL_ALL_WINDOW);
+    assert.equal((await new Browser(env, { ip: '198.19.0.7' }).post('login', { name: 'owner', password: PASSWORD })).status, 200);
+  });
+
+  test('a stolen session cannot try passwords at once either: the password change\'s check is guarded the same way', async () => {
+    const env = adminEnv();
+    const b = await loggedIn(env);
+    const N = 20;
+    const { answers, derived, by } = await atOnce(
+      Array.from({ length: N }, (_, i) => () => b.post('password/check', { password: `guess number ${i}` })),
+      N - FAIL_IP_MAX,
+    );
+    assert.deepEqual([derived, by], [FAIL_IP_MAX, { 401: FAIL_IP_MAX, 429: N - FAIL_IP_MAX }]);
+    assert.ok(answers.filter((r) => r.status === 401).every((r) => r.body.err === 'password'));
+    assert.equal((await b.post('password/check', { password: PASSWORD })).status, 429, 'that IP is locked now');
+    assert.equal(q1(env, 'SELECT reauth FROM admin_sessions').reauth, 0, 'no check passed');
+  });
+
+  test('a new ADMIN_PATH starts the guard afresh: a lockout ends at once, and the old path is a bare 404', async () => {
+    const env = adminEnv();
+    await addAdmin(env);
+    for (let i = 0; i < FAIL_ALL_MAX; i++) assert.equal((await new Browser(env, { ip: `198.18.${i}.3` }).post('login', wrong(i))).status, 401);
+    const ip = '198.18.0.3'; // one of them (its own count is 1)
+    assert.equal((await new Browser(env, { ip }).post('login', { name: 'owner', password: PASSWORD })).status, 429, 'every login is refused');
+    const NEW = randomBytes(32).toString('base64url');
+    env.ADMIN_PATH = NEW;
+    assert.equal((await new Browser(env, { ip }).post('login', { name: 'owner', password: PASSWORD })).status, 404, 'the old path is gone');
+    const b = new Browser(env, { ip, base: `${ORIGIN}/${NEW}/` });
+    assert.equal((await b.post('login', { name: 'owner', password: PASSWORD })).status, 200, 'the new path is not locked');
+    const s = await b.get('sessions');
+    assert.deepEqual([s.body.fails, s.body.locked], [0, 0], "the old path's failures do not count");
   });
 });
 

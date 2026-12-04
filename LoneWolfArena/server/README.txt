@@ -141,6 +141,15 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     (the same body and headers as any missing page); without the secret, every path does. A new
     ADMIN_PATH moves the panel to a new link at once (the old one answers 404); sessions do not
     depend on it, so after a leak also use LOG OUT EVERYWHERE (ADMIN page) or change the password.
+    WHEN THE LINK HAS LEAKED, OR EVERY LOGIN IS LOCKED ("Too many wrong passwords", for everybody):
+    whoever has the link can keep every login locked, the owner's too (30 wrong passwords an hour
+    are enough). The way back in: set a new ADMIN_PATH (DEPLOY below: npx wrangler secret put
+    ADMIN_PATH). The old link answers 404 at once, and the login guard belongs to the path: at the
+    new link it starts afresh, so the owner can log in at once. Then LOG OUT EVERYWHERE (ADMIN page)
+    and change the password if it may be known. Without a new path (a lock the owner made himself),
+    either wait (at most an hour) or end it with
+      npx wrangler d1 execute wolf-arena --remote --command "DELETE FROM admin_locks; DELETE FROM admin_fails"
+    (whoever has the link can lock it again at once).
 
   DEPLOY (after the migrations and wa-api: DEPLOY above)
     cd LoneWolfArena/server/admin
@@ -213,10 +222,13 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
       Path=/); only their SHA-256 is stored. A session ends 12 h after its login, after 2 h without
       a call, at LOG OUT or LOG OUT EVERYWHERE, and when the password changes (except the browser
       that changed it).
-    - The login guard: 5 wrong passwords from one IP within 15 minutes lock that IP for 15 minutes;
-      30 in an hour from anywhere lock every login for 15 minutes (429, with Retry-After). "No such
-      user" and "wrong password" get the same answer after the same work. An IP is kept only as a
-      keyed hash.
+    - The login guard: every password check is counted before the password is checked, in one D1
+      batch, so requests sent all at once get no more checks than requests sent one by one: at
+      most 5 from one IP within 15 minutes and 30 within an hour from anywhere. The 5th wrong
+      password from an IP locks that IP for 15 minutes; the 30th within the hour locks every login
+      for 15 minutes, and for as long as 30 are within the hour (429, with Retry-After). A new
+      ADMIN_PATH starts the guard afresh (THE PRIVATE LINK above). "No such user" and "wrong
+      password" get the same answer after the same work. An IP is kept only as a keyed hash.
     - CSRF: every API call needs the header X-WA-Admin: 1; a change is a POST with JSON and the
       panel's own Origin; a GET never changes anything. Every answer carries the CSP (the page's
       own scripts, styles, images and calls only; never framed), nosniff, DENY, no-referrer, HSTS,

@@ -32,17 +32,18 @@ CREATE TABLE admin_sessions (
 );
 CREATE INDEX admin_sessions_user ON admin_sessions (user, created);
 
--- The login guard: failed password checks (kept one hour) and the locks they set (an IP after 5 in
--- 15 minutes; every login after 30 in an hour; each lock for 15 minutes).
+-- The login guard: password checks (written before the check; a wrong one stays a failure, kept
+-- one hour) and the locks they set (an IP after 5 in 15 minutes; every login after 30 in an hour;
+-- each lock for 15 minutes). admin/src/session.js.
 CREATE TABLE admin_fails (
   n INTEGER PRIMARY KEY,
   at INTEGER NOT NULL,
-  ip TEXT NOT NULL                       -- the keyed hash of the IP
+  ip TEXT NOT NULL                       -- the secret path's tag + the keyed hash of the IP
 );
 CREATE INDEX admin_fails_ip ON admin_fails (ip, at);
 CREATE INDEX admin_fails_at ON admin_fails (at);
 CREATE TABLE admin_locks (
-  k TEXT PRIMARY KEY,                    -- "ip:" + the keyed hash of an IP, or "all"
+  k TEXT PRIMARY KEY,                    -- "ip:" + an admin_fails ip, or "all:" + the path's tag
   until INTEGER NOT NULL
 );
 

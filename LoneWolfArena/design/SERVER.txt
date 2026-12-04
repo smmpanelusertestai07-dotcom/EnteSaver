@@ -349,8 +349,8 @@ TABLES (migrations/0001..0007, applied in order; D1 runs each file as one batch)
   admin_users     name, salt, hash, iter, created, changed           (0007: ADMIN PANEL, LOGIN)
   admin_sessions  id (the SHA-256 of the cookie's token), user, created, seen, expires, reauth, ip
                   (a keyed hash), agent
-  admin_fails     n, at, ip (a keyed hash)                           (0007: the login guard)
-  admin_locks     k ("ip:<keyed hash>" or "all"), until
+  admin_fails     n, at, ip (the path's tag + the keyed IP)          (0007: the login guard)
+  admin_locks     k ("ip:<tag + keyed IP>" or "all:<tag>"), until
   admin_log       n, at, user, action, target, detail (JSON), reason, op (unique), tok
                                                                      (0007: the audit log)
   0007 also adds accounts.blocked (0 or 1: ADMIN PANEL, BLOCK) and the indexes ledger_kind_n (kind,
@@ -440,11 +440,19 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
   user's password changes (a session older than admin_users.changed is void). An admin keeps at
   most 10 sessions (the oldest goes). GET me -> {user, expires}; GET sessions; POST sessions/end
   {sid}.
-  THE GUARD: a failed password check is kept an hour (admin_fails: the keyed IP). 5 from one IP
-  within 15 minutes lock that IP, 30 in an hour from anywhere lock every login, each for 15
-  minutes (admin_locks): 429 "slow" {wait} without the password being checked. "No such user" and
-  "wrong password" get the same 401 "login" after the same work (a derivation with a stand-in
-  salt, the same writes).
+  THE GUARD: every password check (a login, POST password/check) is written down BEFORE the
+  password is checked (admin_fails: the path's tag + the keyed IP), by one batch that writes it
+  only while no lock is set, the IP has fewer than 5 within 15 minutes and fewer than 30 are within
+  the hour; else 429 "slow" {wait} (with Retry-After) and nothing is checked. D1 runs one batch at
+  a time, so requests sent all at once get no more checks than requests sent one by one. A wrong
+  password leaves its row (a failure, kept an hour): the 5th from one IP within 15 minutes locks
+  that IP for 15 minutes, the 30th within the hour locks every login for 15 minutes, and logins
+  stay refused while 30 failures are within the hour (admin_locks): at most 30 wrong passwords an
+  hour in all. A right password deletes its row and the IP's other failures and lock. The rows and
+  locks carry a tag of ADMIN_PATH (an HMAC under it, which tells nothing about it): a new
+  ADMIN_PATH starts the guard afresh and so ends a lockout at once (README.txt, THE PRIVATE LINK).
+  "No such user" and "wrong password" get the same 401 "login" after the same work (a derivation
+  with a stand-in salt, the same writes).
   PASSWORD CHANGE: POST password/check {password} (a wrong one counts as a failed login), then
   within 5 minutes POST password {password}: every session of that admin ends; this browser gets a
   new cookie.

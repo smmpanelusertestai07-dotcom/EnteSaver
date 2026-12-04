@@ -38,19 +38,21 @@ export async function fetchAdmin(env, url, init) {
 }
 
 export class Browser {
+  // o.base: the panel's address (another secret path than SECRET)
   constructor(env, o = {}) {
     this.env = env;
     this.cookie = '';
     this.ip = o.ip ?? '203.0.113.5';
     this.origin = o.origin ?? ORIGIN;
     this.ua = o.ua ?? UA_PHONE;
+    this.base = o.base ?? BASE;
     this.lastSetCookie = null;
   }
 
   async raw(method, path, body, headers = {}) {
     const h = { 'cf-connecting-ip': this.ip, 'user-agent': this.ua, ...headers };
     if (this.cookie) h.cookie = `__Host-wa_admin=${this.cookie}`;
-    const res = await fetchAdmin(this.env, BASE + path, { method, headers: h, body });
+    const res = await fetchAdmin(this.env, this.base + path, { method, headers: h, body });
     const set = res.headers.get('set-cookie');
     if (set) {
       this.lastSetCookie = set;
