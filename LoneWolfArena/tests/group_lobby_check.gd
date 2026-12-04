@@ -321,6 +321,15 @@ func _leader(lobby: Lobby) -> void:
 				_fail("Platform_%d does not stand under its character" % n)
 	if not is_equal_approx(lobby.model.position.y, Lobby.LINEUP_TOP):
 		_fail("the hero does not stand on his round platform (%.2f)" % lobby.model.position.y)
+	var key := lobby.get_node_or_null(^"KeyLight") as SpotLight3D
+	var fill := lobby.get_node_or_null(^"FillLight") as OmniLight3D
+	if key == null or fill == null or key.spot_angle != Lobby.KEY_ANGLE[1] or fill.position != Lobby.FILL_POS[1]:
+		_fail("the key and fill lights do not take the whole row")
+	else:
+		for cm: CharacterModel in models:
+			var to := (cm.global_position + Vector3(0, 1.0, 0) - key.global_position).normalized()
+			if rad_to_deg(acos(to.dot(-key.global_transform.basis.z))) > key.spot_angle - 4.0:
+				_fail("%s stands outside the key light's cone" % cm.name)
 	# The voice's mic / speaker pill stands beside the hero's plate under his feet; the two stay
 	# clear of the chat strip with the hero further left, also with a left camera cutout (the strip
 	# moves right, the 3D hero does not).
@@ -343,6 +352,14 @@ func _leader(lobby: Lobby) -> void:
 		if strip == null or not strip.is_visible_in_tree() or strip.get_global_rect().intersects(pr) or strip.get_global_rect().intersects(hr):
 			_fail("the chat strip %s runs into the hero's plate %s or the voice pill %s (cutout %d)" % [str(strip.get_global_rect() if strip else Rect2()), str(hr), str(pr), int(cut)])
 	UI.margins_for_test = Vector2(-1, -1)
+	# a 4:3 tablet sees less to the sides: the camera steps back, the whole row stays in frame
+	win.size = Vector2i(960, 720)
+	await at.wait(0.6)
+	var vs43 := lobby.get_viewport().get_visible_rect().size
+	for cm: CharacterModel in [lobby.model] + _models(lobby):
+		var fx := lobby.camera.unproject_position(cm.global_position).x / vs43.x
+		if fx < 0.08 or fx > 0.92:
+			_fail("%s stands out of a 4:3 screen's frame (%.2f)" % [cm.name, fx])
 	win.size = win_was
 	await at.wait(0.3)
 	var team_bar := lobby.find_child("TeamBar", true, false) as Control

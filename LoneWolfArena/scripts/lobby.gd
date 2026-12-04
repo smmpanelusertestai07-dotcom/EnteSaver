@@ -98,6 +98,12 @@ const HERO_X_GROUP := 0.42
 const CAM_GROUP_DIST := 3.9
 const CAM_GROUP_Y := 0.96
 const CAM_GROUP_LOOK_Y := 0.84
+## The key light's cone and the fill light: [alone, in the line-up]. The row widens the key's cone so
+## its outer members stand in it too, and moves the fill in front of the row's middle, reaching the
+## far one (the same lights, set on a change: _sync_lineup).
+const KEY_ANGLE := [28.0, 38.0]
+const FILL_POS := [Vector3(-1.6, 1.5, 2.6), Vector3(0.5, 1.6, 2.9)]
+const FILL_RANGE := [6.0, 7.5]
 const SKYLINE := "res://assets/ui/lobby_skyline.png"
 ## The art each mode shows (mode card, SELECT MODE): [texture, the part of it to show]. LONE
 ## WOLF is the two fighters facing off, TRAINING GROUND our hero aiming at a far-off target.
@@ -307,8 +313,12 @@ func hero_x() -> float:
 ## little higher, looking a little down, so the whole row and its plates stand clear of the bars).
 func _main_view() -> Array:
 	if not _member_models.is_empty():
-		var gx := _cam_x(HERO_X_GROUP, CAM_GROUP_DIST)
-		return [Vector3(gx, CAM_GROUP_Y, CAM_GROUP_DIST), Vector3(gx, CAM_GROUP_LOOK_Y, 0.0)]
+		# (a screen narrower than 16:9, a tablet's, sees less to the sides: the camera steps back so the
+		# row's far member stays in frame)
+		var vs := get_viewport().get_visible_rect().size
+		var d := CAM_GROUP_DIST * maxf(1.0, (16.0 / 9.0) / (vs.x / maxf(vs.y, 1.0)))
+		var gx := _cam_x(HERO_X_GROUP, d)
+		return [Vector3(gx, CAM_GROUP_Y, d), Vector3(gx, CAM_GROUP_LOOK_Y, 0.0)]
 	var x := _cam_x(HERO_X, CAM_DIST)
 	return [Vector3(x, CAM_Y, CAM_DIST), Vector3(x, CAM_LOOK_Y, 0.0)]
 
@@ -420,7 +430,7 @@ func _build_stage() -> void:
 	key.position = Vector3(3.1, 4.0, 2.7)
 	key.light_energy = 2.5
 	key.spot_range = 12.0
-	key.spot_angle = 28.0
+	key.spot_angle = KEY_ANGLE[0]
 	key.spot_attenuation = 0.8
 	key.light_color = Color(1.0, 0.9, 0.8)
 	add_child(key)
@@ -442,9 +452,10 @@ func _build_stage() -> void:
 	add_child(rim2)
 	rim2.look_at(Vector3(0, 1.2, 0))
 	var fill := OmniLight3D.new()
-	fill.position = Vector3(-1.6, 1.5, 2.6)
+	fill.name = "FillLight"
+	fill.position = FILL_POS[0]
 	fill.light_energy = 0.42
-	fill.omni_range = 6.0
+	fill.omni_range = FILL_RANGE[0]
 	fill.light_color = Color(0.75, 0.8, 1.0)
 	add_child(fill)
 	camera = Camera3D.new()
@@ -591,6 +602,7 @@ func _build_lineup() -> void:
 		base.mesh = disc
 		base.material_override = _plate_mat
 		base.position.y = LINEUP_TOP * 0.5
+		base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF     # (a low disc: no shadow worth a pass)
 		p.add_child(base)
 		var side := CylinderMesh.new()
 		side.top_radius = r + 0.012
@@ -1867,9 +1879,10 @@ func lineup_on() -> bool:
 
 ## The stage follows the group: with members (and no wardrobe) the hexagonal podium gives way to
 ## the round platforms (the hero steps down onto his, LINEUP_TOP; each taken spot's scales in, a
-## spot left scales out) and the aura's wolf draws in beside the hero (LobbyAura.set_lineup); alone,
-## the podium is back. Cheap to call every frame: it only acts on a change (or `force`, when the
-## spots may have changed), and then only on the platforms whose state changed.
+## spot left scales out), the aura's wolf draws in beside the hero (LobbyAura.set_lineup) and the
+## key and fill lights take the whole row (KEY_ANGLE, FILL_POS); alone, the podium is back. Cheap to
+## call every frame: it only acts on a change (or `force`, when the spots may have changed), and then
+## only on the platforms whose state changed.
 func _sync_lineup(force := false) -> void:
 	var on := not _member_models.is_empty() and wardrobe == null
 	if on == _lineup_on and not force:
@@ -1881,6 +1894,14 @@ func _sync_lineup(force := false) -> void:
 		model.position.y = LINEUP_TOP if on else PODIUM_TOP
 	if aura:
 		aura.set_lineup(on)
+	var i := 1 if on else 0
+	var key := get_node_or_null(^"KeyLight") as SpotLight3D
+	if key:
+		key.spot_angle = KEY_ANGLE[i]
+	var fill := get_node_or_null(^"FillLight") as OmniLight3D
+	if fill:
+		fill.position = FILL_POS[i]
+		fill.omni_range = FILL_RANGE[i]
 	if _lineup == null:
 		return
 	_lineup.visible = on

@@ -132,6 +132,8 @@ func run(at: Node) -> int:
 	_check(absf(px - Lobby.HERO_X) < 0.02, "alone: the hero stands in the middle (%.3f)" % px)
 	_check(is_equal_approx(lobby.model.position.y, Lobby.PODIUM_TOP) and _wolf(lobby) == LobbyAura.LAYERS.AuraWolf[2],
 		"alone: the hero back on the podium's top, the wolf as before")
+	_check((lobby.get_node(^"KeyLight") as SpotLight3D).spot_angle == Lobby.KEY_ANGLE[0]
+		and (lobby.get_node(^"FillLight") as OmniLight3D).position == Lobby.FILL_POS[0], "alone: the key and fill lights on the hero again")
 	_check(_add(lobby).visible, "alone: ADD on the right")
 	await at.shot("s08_alone_again")
 	cloud.my_id = my_was
@@ -243,6 +245,13 @@ func _frame(lobby: Lobby, n: int, what: String) -> void:
 			"%s: Platform_%d %s" % [what, k, "under its player" if want_on else "gone (a free place)"])
 	_check(is_equal_approx(lobby.model.position.y, Lobby.LINEUP_TOP), "%s: the hero on his platform" % what)
 	_check(_wolf(lobby) == LobbyAura.LINEUP_WOLF[1], "%s: the aura's wolf drawn in beside the hero" % what)
+	var key := lobby.get_node(^"KeyLight") as SpotLight3D
+	_check(key.spot_angle == Lobby.KEY_ANGLE[1] and (lobby.get_node(^"FillLight") as OmniLight3D).position == Lobby.FILL_POS[1],
+		"%s: the key and fill lights take the row" % what)
+	for cm: CharacterModel in models:
+		var to := (cm.global_position + Vector3(0, 1.0, 0) - key.global_position).normalized()
+		var deg := rad_to_deg(acos(to.dot(-key.global_transform.basis.z)))
+		_check(deg < key.spot_angle - 4.0, "%s: %s inside the key light's cone (%.0f deg)" % [what, "the hero" if cm == lobby.model else String(cm.name), deg])
 	# the plates: one under each player's feet, apart, clear of the controls
 	var plates: Array = [lobby.find_child("HeroPlate", true, false)] + lobby.find_children("MemberPlate_*", "LobbyPlate", true, false)
 	plates = plates.filter(func(p: Variant) -> bool: return p is LobbyPlate and not (p as Node).is_queued_for_deletion())
