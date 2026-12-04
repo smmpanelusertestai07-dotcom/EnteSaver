@@ -11,7 +11,7 @@ extends RefCounted
 ##    RETAINED message on ROOT/fm/<to>/<from>, so a friend who is online gets it at once and one who
 ##    is offline finds the last unread one when the game next connects; their phone deletes it from
 ##    the relay once read. The last HISTORY_MAX messages with each friend are kept on this phone
-##    only (CHAT_PATH, left out of phone backups like every save). Setting FRIENDS CHAT (FRIENDS
+##    only (CHAT_PATH, left out of phone backups like every save), none older than CHAT_KEEP_HOURS. Setting FRIENDS CHAT (FRIENDS
 ##    ONLY / OFF): only friends, never a blocked player.
 ## Text: Game.clean_text's characters (A-Z, 0-9, space, _ - .) plus EXTRA punctuation, upper case,
 ## accented letters folded to plain ones, everything else left out.
@@ -21,6 +21,10 @@ const FRIEND_MAX := 100
 const RATE_S := 2.0               # match chat: one line per this many seconds
 const FRIEND_RATE_MS := 1000      # friends chat: one message a second at most
 const HISTORY_MAX := 50
+## A friend's message older than this is deleted: from this phone's saved history (at load too) and
+## from the chat on screen (it asks `messages` again every half second). The TEAM / ROOM chat and a
+## match's chat are kept in memory only and never saved.
+const CHAT_KEEP_HOURS := 24
 const EXTRA := [",", "!", "?", "'", ":", "(", ")", "+", "/", "#"]
 const QUICK := ["GG", "NICE SHOT!", "WAIT!", "REMATCH?", "GOOD LUCK!", "WELL PLAYED", "OOPS!", "HELLO!"]
 ## The match's quick-chat bubble (round 8, HudNet): a DUO / SQUAD's own team set (ids from TEAM_BASE),
@@ -145,6 +149,33 @@ static func _load() -> void:
 			_store[id] = {"pk": String((e as Dictionary).get("pk", "")) if (e as Dictionary).get("pk") is String else "",
 				"last": _int((e as Dictionary).get("last")), "sent": _int((e as Dictionary).get("sent")),
 				"unread": clampi(_int((e as Dictionary).get("unread")), 0, HISTORY_MAX), "msgs": msgs.slice(-HISTORY_MAX)}
+	if prune(_now_s()):
+		_save()
+
+
+static func _now_s() -> int:
+	return int(Time.get_unix_time_from_system())
+
+
+## Whether a message sent or received at `ts` (unix seconds) is still kept at `now_s`.
+static func kept(ts: int, now_s: int) -> bool:
+	return now_s - ts < CHAT_KEEP_HOURS * 3600
+
+
+## Deletes every friend's message older than CHAT_KEEP_HOURS (an unread one too: the unread count
+## follows); true when one went (the caller saves).
+static func prune(now_s: int) -> bool:
+	var gone := false
+	for id: String in _store:
+		var e: Dictionary = _store[id]
+		var msgs: Array = e.msgs
+		var keep: Array = msgs.filter(func(m: Array) -> bool: return kept(int(m[0]), now_s))
+		if keep.size() != msgs.size():
+			gone = true
+			e.msgs = keep
+			var theirs := keep.filter(func(m: Array) -> bool: return not bool(m[1])).size()
+			e.unread = mini(int(e.unread), theirs)
+	return gone
 
 
 static func _int(v: Variant) -> int:
@@ -163,9 +194,12 @@ static func _entry(id: String) -> Dictionary:
 	return _store[id]
 
 
-## The messages with a friend, oldest first: [[ts, mine, text], ...].
+## The messages with a friend, oldest first: [[ts, mine, text], ...] (none older than CHAT_KEEP_HOURS).
 static func messages(id: String) -> Array:
 	_load()
+	if _store.has(id) and not (_store[id].msgs as Array).is_empty() and not kept(int(_store[id].msgs[0][0]), _now_s()):
+		if prune(_now_s()):
+			_save()
 	return (_store[id].msgs as Array).duplicate() if _store.has(id) else []
 
 

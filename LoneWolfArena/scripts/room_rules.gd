@@ -108,8 +108,8 @@ static func text(r: Dictionary) -> String:
 
 ## text() read back ({} when it is not one: too long, another layout, wrong types).
 static func parse(t: Variant) -> Dictionary:
-	if typeof(t) != TYPE_STRING or String(t).length() > 400:
-		return {}
+	if typeof(t) != TYPE_STRING or String(t).length() > 400 or not String(t).begins_with("["):
+		return {}                    # (a free text, a paid card's rules typed by hand: not ours)
 	var a: Variant = JSON.parse_string(String(t))
 	if not a is Array or (a as Array).size() < 14 or not (a[0] is float or a[0] is int) or int(a[0]) != TEXT_V:
 		return {}

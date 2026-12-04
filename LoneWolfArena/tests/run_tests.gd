@@ -17,6 +17,7 @@ const TeamNetUnit := preload("res://tests/team_net_unit.gd")       # DUO / SQUAD
 const GroupLobbyUnit := preload("res://tests/group_lobby_unit.gd") # GROUPS: the lobby (UI)
 const HudFeedbackUnit := preload("res://tests/hud_feedback_unit.gd") # round 8: the match feedback
 const ServerUnit := preload("res://tests/server_unit.gd")       # the game's server: coins, PAID CUSTOM, BUY COINS
+const Ui3Unit := preload("res://tests/ui3_unit.gd")             # 1.13: TRANSACTIONS, orders, PAID CUSTOM, chat keep, KeyboardLift
 const VoiceUnit := preload("res://tests/voice_unit.gd")             # round 8: the microphone's permission, input, resampling
 
 var _fails := 0
@@ -123,6 +124,7 @@ func _ready() -> void:
 	HudFeedbackUnit.run(self)     # round 8: death card, damage numbers, minimap, feed, wall, migration (tests/hud_feedback_unit.gd)
 	preload("res://tests/hit_feedback_unit.gd").run(self)   # 1.13 HIT FEEDBACK: outline, marker, numbers, direction, v11 (tests/hit_feedback_unit.gd)
 	ServerUnit.run(self)          # the game's server client: signing, retries, polls, paid rooms, buying (tests/server_unit.gd)
+	Ui3Unit.run(self)             # 1.13: TRANSACTIONS, orders kept, the pill's total, withdraw, server full, chat keep, typing bar
 	VoiceUnit.run(self)           # the microphone through its OS seam (tests/voice_unit.gd)
 	print("TESTS: %d passed, %d failed" % [_passes, _fails])
 	get_tree().quit(1 if _fails > 0 else 0)

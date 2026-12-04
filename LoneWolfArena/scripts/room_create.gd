@@ -4,16 +4,16 @@ extends RefCounted
 ## out as the reference's: the page's side tabs ROOM and GAME (build_tabs), the options in rows
 ## (build), CREATE ROOM under them in the page's bottom bar (build_foot).
 ## ROOM: ROOM TYPE PUBLIC (listed for every player online, the default) / PRIVATE with the plain
-## line that says what that shows, room name, password, ENTRY FEE (FREE or a fee in coins: a PAID
-## CUSTOM room on the game's server, always PUBLIC; the line under it says the pool and what happens to
-## the fees), the mode (LONE WOLF), the map, TEAM MODE SOLO (1 VS 1) / DUO (2 VS 2) / SQUAD (4 VS 4)
+## line that says what that shows, room name, password, ENTRY FEE (only for a PAID CUSTOM room,
+## CREATE on that tab: 5 .. 50 coins, no FREE, always PUBLIC; the line under it says the pool and what
+## happens to the fees; a free room has no fee row), the mode (LONE WOLF), the map, TEAM MODE SOLO (1 VS 1) / DUO (2 VS 2) / SQUAD (4 VS 4)
 ## and the players it holds. GAME: presets CLASSIC
 ## (today's rules) / CUSTOM and every rule RoomRules plays: ROUNDS, HP, MOVEMENT SPEED, JUMP HEIGHT
 ## as dark dropdown fields (a tap steps to the next choice), the GUN rule, and YES / NO rows with
 ## small notched radio tags and a "?" help.
 ## The draft lives in LobbyFriends (`room_draft`), so a tap that redraws the page keeps it.
 ## Node names: RoomPage_<room|game>, RoomPublic_<yes|no>, RoomTypeLine, RoomName, RoomPin,
-## RoomFee_<0|5|10|20|30|40|50> (0: FREE), RoomFeeLine, RoomGameMode, RoomMap, RoomMode_<1|2|4>, RoomPlayers, RoomPreset_<classic|custom>,
+## RoomFee_<5|10|20|30|40|50>, RoomFeeLine, RoomGameMode, RoomMap, RoomMode_<1|2|4>, RoomPlayers, RoomPreset_<classic|custom>,
 ## Rule_<rounds|hp|speed|jump|gun_id> (fields), Rule_gun_<pick|fixed|random>, Rule_<key>_<yes|no>
 ## (ammo, throw, walls, frags, zone, aim), RoomHelp_<key>, RoomCreate.
 
@@ -24,6 +24,8 @@ const ROW_H := 48.0
 const PUBLIC_LINE := "LISTED FOR EVERY PLAYER ONLINE: THEY SEE THE ROOM'S NAME AND YOUR NAME"
 const PRIVATE_LINE := "NOT LISTED: ONLY PLAYERS WHO HAVE ITS ID AND PASSWORD JOIN"
 const FREE_LINE := "FREE ROOM: NO COINS"
+## When the host's own fee is taken (the server takes it at START, not at CREATE).
+const HOST_FEE_LINE := "Entry fee is taken from you only when the match starts. Cancel any time before that for free."
 const YES_NO := [["ammo", "UNLIMITED AMMO", "Reserve ammo never runs out."],
 	["throw", "WALLS AND FRAGS", "NO: nobody has shield walls or frags in this room."],
 	["walls", "UNLIMITED WALLS", "Shield walls come back as they are used (up to 30 a round)."],
@@ -61,13 +63,13 @@ static func build(lf: LobbyFriends) -> Control:
 	return body
 
 
-## The page's bottom bar: CREATE ROOM (RoomCreate), yellow, centred; with an ENTRY FEE it says the
-## fee the host pays on it (create_caption).
+## The page's bottom bar: CREATE ROOM (RoomCreate), yellow, centred; CREATE PAID ROOM for a paid one
+## (create_caption: nothing is paid on it, the host's fee is taken at START).
 static func build_foot(lf: LobbyFriends, v: VBoxContainer) -> void:
 	var bar := HBoxContainer.new()
 	bar.name = "RoomCreateBar"
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	var make := UI.button(create_caption(int(lf.room_draft.get("fee", 0))), 22, "primary", Vector2(300, 60))
+	var make := UI.button(create_caption(int(lf.room_draft.get("fee", 0)) if bool(lf.room_draft.get("paid", false)) else 0), 22, "primary", Vector2(300, 60))
 	make.name = "RoomCreate"
 	make.pressed.connect(lf.create_room)
 	bar.add_child(make)
@@ -76,22 +78,22 @@ static func build_foot(lf: LobbyFriends, v: VBoxContainer) -> void:
 
 ## CREATE ROOM's caption: with an ENTRY FEE, what the host pays on it.
 static func create_caption(fee: int) -> String:
-	return "CREATE ROOM" if fee <= 0 else "CREATE · PAY %d" % fee
+	return "CREATE ROOM" if fee <= 0 else "CREATE PAID ROOM"
 
 
-## The line under ENTRY FEE: FREE_LINE, or the fee everybody pays (the host now), the pool of a full
-## room (ServerApi.pool) and where the fees go.
+## The line under ENTRY FEE: FREE_LINE, or the fee everybody pays, the pool of a full room
+## (ServerApi.pool) and when the host's own fee is taken (HOST_FEE_LINE).
 static func fee_line(fee: int, size: int) -> String:
 	if fee <= 0:
 		return FREE_LINE
-	return "EVERY PLAYER PAYS %d COINS, YOU TOO: THE WINNERS SHARE UP TO %d. REFUNDED IF THE MATCH DOES NOT START. ALWAYS PUBLIC" % [
-		fee, ServerApi.pool(fee, size)]
+	return "EVERY PLAYER PAYS %d COINS: THE WINNERS SHARE UP TO %d. ALWAYS PUBLIC. %s" % [
+		fee, ServerApi.pool(fee, size), HOST_FEE_LINE.to_upper()]
 
 
 static func _room(lf: LobbyFriends, body: VBoxContainer, d: Dictionary) -> void:
 	# ROOM TYPE (PUBLIC by default): listed for every player online, or joined by its ID only
 	var public := bool(d.get("public", true))
-	var fee := int(d.get("fee", 0))
+	var fee := int(d.get("fee", 0)) if bool(d.get("paid", false)) else 0
 	var pub := HBoxContainer.new()
 	pub.add_theme_constant_override("separation", 26)
 	for o: Array in [[true, "PUBLIC"], [false, "PRIVATE"]]:
@@ -99,8 +101,8 @@ static func _room(lf: LobbyFriends, body: VBoxContainer, d: Dictionary) -> void:
 		var r := radio(String(o[1]), public == on)
 		r.name = "RoomPublic_%s" % ("yes" if on else "no")
 		r.pressed.connect(func() -> void:
-			if not on and int(d.get("fee", 0)) > 0:
-				lf.room_help("ROOM TYPE", "A ROOM WITH AN ENTRY FEE IS ALWAYS PUBLIC: PICK FREE FIRST")
+			if not on and bool(d.get("paid", false)):
+				lf.room_help("ROOM TYPE", "A PAID ROOM IS ALWAYS PUBLIC: FREE ROOMS ARE ON THE CUSTOM ROOM TAB")
 				return
 			d.public = on
 			if on and bool(d.get("pin_auto", false)):
@@ -146,34 +148,41 @@ static func _room(lf: LobbyFriends, body: VBoxContainer, d: Dictionary) -> void:
 		d.pin = only
 		d.pin_auto = false)                 # (a password the player typed is kept)
 	body.add_child(_row("PASSWORD", pin))
-	# ENTRY FEE: FREE, or coins every player pays (a PAID CUSTOM room: always PUBLIC)
-	var fees := HBoxContainer.new()
-	fees.add_theme_constant_override("separation", 14)
-	for n: int in ServerApi.fee_choices():
-		var r := radio("FREE" if n == 0 else str(n), fee == n)
-		r.name = "RoomFee_%d" % n
-		r.pressed.connect(func() -> void:
-			d.fee = n
-			if n > 0:
+	# ENTRY FEE (a PAID CUSTOM room only: CREATE on the PAID CUSTOM tab): coins every player pays,
+	# 5 .. 50, no FREE; the room is always PUBLIC. A free room (the CUSTOM ROOM tab) has no fee row.
+	if bool(d.get("paid", false)):
+		var fees := HBoxContainer.new()
+		fees.add_theme_constant_override("separation", 14)
+		for n: int in ServerApi.create_fees(true):
+			var r := radio(str(n), fee == n)
+			r.name = "RoomFee_%d" % n
+			r.pressed.connect(func() -> void:
+				d.fee = n
 				d.public = true
 				if bool(d.get("pin_auto", false)):
 					d.pin = ""
 					d.pin_auto = false
-			lf.redraw_room())
-		fees.add_child(r)
-	body.add_child(_row("ENTRY FEE", fees, help(lf, "fee", "ENTRY FEE",
-		"Coins every player pays to play, you too: the winners share the pool; every fee comes back if the match does not start or no result is agreed. Coins are free (COINS in the lobby).")))
-	var fl := UI.label(fee_line(fee, int(d.size)), 14, UI.ACCENT if fee > 0 else UI.TEXT_DIM, "semi")
-	fl.name = "RoomFeeLine"
-	fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var fl_row := HBoxContainer.new()
-	fl_row.add_theme_constant_override("separation", 12)
-	var fl_gap := UI.spacer(0.0)
-	fl_gap.custom_minimum_size = Vector2(LABEL_W, 0)
-	fl_row.add_child(fl_gap)
-	fl_row.add_child(fl)
-	body.add_child(fl_row)
+				lf.redraw_room())
+			fees.add_child(r)
+		var mark := Control.new()
+		mark.name = "RoomFeeMark"
+		mark.custom_minimum_size = Vector2(40, UI.TOUCH_MIN)
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mark.draw.connect(func() -> void: PrizeBanner.draw_paid_icon(mark, mark.size * 0.5, 32.0))
+		fees.add_child(mark)
+		body.add_child(_row("ENTRY FEE", fees, help(lf, "fee", "ENTRY FEE",
+			"Coins every player pays to play, you too: the winners share the pool; every fee comes back if the match does not start or no result is agreed. Add coins on the COINS page.")))
+		var fl := UI.label(fee_line(fee, int(d.size)), 14, UI.ACCENT, "semi")
+		fl.name = "RoomFeeLine"
+		fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var fl_row := HBoxContainer.new()
+		fl_row.add_theme_constant_override("separation", 12)
+		var fl_gap := UI.spacer(0.0)
+		fl_gap.custom_minimum_size = Vector2(LABEL_W, 0)
+		fl_row.add_child(fl_gap)
+		fl_row.add_child(fl)
+		body.add_child(fl_row)
 	var mode := field("LONE WOLF", false)
 	mode.name = "RoomGameMode"
 	mode.custom_minimum_size.x = WIDE_W

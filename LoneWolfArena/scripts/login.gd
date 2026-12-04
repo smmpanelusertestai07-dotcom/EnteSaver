@@ -225,10 +225,10 @@ static func terms_sections() -> Array:
 		["Online play", "Online play runs over free public message relays that we do not run. They can be slow or "
 			+ "unavailable at any time, and a match can drop. COINS and PAID CUSTOM rooms need the game's own server, "
 			+ "which can be unavailable too: coins then show -- and paid rooms cannot be made or joined."],
-		["Coins", "Coins are free game points: the game gives them (welcome coins, and daily coins in the test "
-			+ "season). They cannot be bought, sold, traded or cashed out, have no money value and never leave the "
-			+ "game. BOUGHT COINS (BUY COINS, paid with UPI) are kept apart: they never pay an entry fee, cannot be "
-			+ "sold, traded or cashed out and are not refunded once added. A payment that went through is added even "
+		["Coins", "Coins are game points: the game gives some (welcome coins, and daily coins in the test "
+			+ "season) and BUY COINS (paid with UPI) adds more, which join the same balance and can pay an entry fee. "
+			+ "Coins cannot be sold, traded or cashed out, have no money value, never leave the game and are not "
+			+ "refunded once bought. A payment that went through is added even "
 			+ "when you left its page (CHECK LAST PAYMENT, COINS). A PAID CUSTOM room's entry fee is paid in coins: the winners share the pool, and every fee comes "
 			+ "back when the match does not start or its players do not agree on a result. A balance can be corrected "
 			+ "after a fault or abuse."],

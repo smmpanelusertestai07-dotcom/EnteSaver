@@ -42,10 +42,11 @@ var _friend_query := ""                # FRIENDS tab search (an ID or a name)
 ## The next custom room as the create page (RoomCreate) edits it: its page (ROOM / GAME), name,
 ## password, mode (SOLO 1, DUO 2, SQUAD 4), rules (RoomRules) and whether it is PUBLIC (listed for
 ## every player online: YES unless the host switches it off); kept while the tab is redrawn.
-var room_draft := {"page": "room", "name": "", "pin": "", "pin_auto": false, "size": 1, "rules": RoomRules.classic(1), "public": true, "fee": 0}
+var room_draft := {"page": "room", "name": "", "pin": "", "pin_auto": false, "size": 1, "rules": RoomRules.classic(1), "public": true, "fee": 0, "paid": false}
 var _room_join_code := ""              # the room this phone asked to join (for its status line)
 var rooms_size := 0                    # the room list's team-size tab (0 ALL TEAM SIZES, 1 SOLO, 2 DUO, 4 SQUAD)
 var rooms_open_only := false           # ... and its OPEN ONLY field (RoomList)
+var rooms_paid := false                # the CUSTOM ROOM page's tab: CUSTOM ROOM (free rooms) or PAID CUSTOM
 var _rooms_on := false                 # this lobby asked the cloud for the live room list (Cloud.start_rooms)
 var _group_ok := false                 # the player said yes to leaving their group for a room (_ask_leave_group)
 const TAP_GUARD_MS := 350              # a tap on a room's row this soon after the rows moved is not trusted
@@ -55,8 +56,6 @@ var _scroll_back := -1                 # open(kind, true) scrolls the new list b
 var _scroll_wait := 0
 var _badge_n := -1                     # the unread count the ONLINE 1 VS 1 row shows
 var _badge_t := 0.0
-var _kb_field: LineEdit = null         # the text field the popup is lifted for (_lift_for_keyboard)
-var _kb_seen := false                  # the on-screen keyboard was up for it (_follow_keyboard)
 const ADD_W := 150.0                   # the list rows' fixed columns (_player_row)
 const DUEL_W := 170.0
 const CHAT_W := 130.0
@@ -171,7 +170,6 @@ func on_lobby_exit() -> void:
 ## Every frame: the open list follows the service (players, requests, invites); the unread badge;
 ## a PUBLIC room this phone hosts keeps its card on the relay (NetRooms).
 func process(delta: float) -> void:
-	_follow_keyboard()
 	NetRooms.hub().process(delta, Game.cloud)
 	_follow_rooms()
 	LobbyCoins.process(self)            # (a host's INVITE ALL ONLINE: its popup over a bare lobby)
@@ -227,7 +225,7 @@ const PAGE_HELP := {
 	"friends": "Search any player by ID or name. Friend requests reach players who are offline too. Friends who are online can be challenged to a 1 vs 1 duel.",
 	"requests": "Players who asked to be your friend. ACCEPT adds them to your friends on both phones.",
 	"room": "A new room is PUBLIC: listed for every player online, with a padlock when it has a password. Pick the ROOM TYPE PRIVATE for a room that is not listed, joined with its ID and password only. The host picks SOLO, DUO or SQUAD; players take the places they tap. Only the host starts, empty places stay empty.",
-	"rooms": "The rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or QUICK JOIN a room with a free place and no password. The tabs on the left show one team size.",
+	"rooms": "The free rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or QUICK JOIN a room with a free place and no password. The tabs on the left show one team size. Rooms with an entry fee are on the PAID CUSTOM tab.",
 }
 
 
@@ -254,7 +252,8 @@ func open(kind := "online", back := false) -> void:
 	var own := OWN_PAGES.has(kind)
 	var create_form := kind == "room" and cloud.room_code == "" and cloud.join_state == ""
 	var inside := kind == "room" and room_inside(cloud)
-	var page := lobby.dialogs.open_page("CREATE ROOM" if create_form else String(OWN_PAGES.get(kind, "FRIENDS")),
+	var page := lobby.dialogs.open_page(("CREATE PAID ROOM" if bool(room_draft.get("paid", false)) else "CREATE ROOM") if create_form
+		else String(OWN_PAGES.get(kind, "FRIENDS")),
 		(not own or kind == "rooms" or create_form) and not inside)
 	if rooms_page:
 		lobby.dialogs.modal.set_meta("rooms_live", true)     # the live room list while this page is open (_follow_rooms)
@@ -613,6 +612,9 @@ func _pay_entry(pc: Dictionary, then: Callable, back_to: String) -> void:
 ## What the game's server said no with (ServerApi.err_text), on the page `kind` when it is the one
 ## open (its status line), else in a notice.
 func _paid_error(err: String, kind: String) -> void:
+	if err == "coins":
+		LobbyCoins.not_enough(lobby, 0, open.bind(kind))      # (with ADD COINS)
+		return
 	var text := ServerApi.err_text(err if err != "" else "net")
 	var m := lobby.dialogs.modal
 	if _net_kind == kind and m != null and is_instance_valid(m) and _net_list and is_instance_valid(_net_list) and not RoomPage.asking(self):
@@ -621,18 +623,45 @@ func _paid_error(err: String, kind: String) -> void:
 		lobby.dialogs.notice("PAID CHALLENGE", text)
 
 
-## An invite's JOIN (LobbyCoins.show_invite: a host's INVITE ALL ONLINE): the list of rooms, then
-## that host's room as its row's JOIN goes: its password asked when it has one, the fee asked and
-## paid, the room joined (at the host's listed card when this phone has it, else by the room's ID).
-func join_invite(pc: Dictionary) -> void:
+## CREATE on the CUSTOM ROOM page: the create form of a free room (no fee) or, from PAID CUSTOM, of a
+## paid one (its fee row 5 .. 50, no FREE: the last fee picked, 10 at first).
+func create_page(paid: bool) -> void:
+	room_draft.paid = paid
+	if not paid:
+		room_draft.fee = 0
+	elif not int(room_draft.get("fee", 0)) in ServerApi.FEES:
+		room_draft.fee = 10
+	if paid:
+		room_draft.public = true
+	open("room")
+
+
+## JOIN on a PAID CUSTOM card: a full one says so, NOT ENOUGH COINS asks for coins first; else as an
+## invite's JOIN: the password asked when it has one, the fee asked and paid, the room joined (at
+## the host's listed card when this phone has it, else by the room's ID).
+func join_paid(pc: Dictionary) -> void:
+	if int(pc.get("paid", 0)) >= int(pc.get("total", 2)):
+		note("ROOM %s IS FULL" % String(pc.get("code", "")))
+		return
+	if LobbyCoins.short_of(int(pc.get("fee", 0))) and String(Server.paid.get("tid", "")) != String(pc.get("tid", "")):
+		LobbyCoins.not_enough(lobby, int(pc.get("fee", 0)), open.bind("rooms"))
+		return
 	var code := String(pc.get("code", ""))
 	var e := NetRooms.hub().card_of(String(pc.get("host", "")))
 	var card := e if String(e.get("code", "")) == code else {}
-	open("rooms")
 	if bool(pc.get("pw", false)) or bool(card.get("pw", false)):
 		_ask_room_pin(code, String(pc.get("name", "")), card.is_empty(), card, pc)
 	else:
 		join_public(code, "", card, pc)
+
+
+## An invite's JOIN (LobbyCoins.show_invite: a host's INVITE ALL ONLINE): the list of rooms, then
+## that host's room as its row's JOIN goes: its password asked when it has one, the fee asked and
+## paid, the room joined (at the host's listed card when this phone has it, else by the room's ID).
+func join_invite(pc: Dictionary) -> void:
+	rooms_paid = true
+	open("rooms")
+	join_paid(pc)
 
 
 ## A paid room this phone sits in without its fee paid (joined before the room was known to be paid):
@@ -764,8 +793,11 @@ func create_room() -> void:
 	var rules: Dictionary = (room_draft.rules as Dictionary).duplicate()
 	rules.name = RoomRules.clean_name(String(room_draft.name)) if RoomRules.clean_name(String(room_draft.name)) != "" \
 		else RoomRules.default_name(String(Game.profile.name))
-	var fee := int(room_draft.get("fee", 0))
+	var fee := int(room_draft.get("fee", 0)) if bool(room_draft.get("paid", false)) else 0
 	if fee > 0:
+		if LobbyCoins.short_of(fee):
+			LobbyCoins.not_enough(lobby, fee, open.bind("room"))
+			return
 		_create_paid(p, rules, fee)
 		return
 	# (PUBLIC: its card on the relay while it is open and the lobby is up: NetRooms.process)
@@ -785,7 +817,7 @@ func _create_paid(p: String, rules: Dictionary, fee: int) -> void:
 	var size := int(room_draft.size)
 	var code := cloud.reserve_room_code()
 	_creating = true
-	note("PAYING THE ENTRY FEE...")
+	note("CREATING THE PAID ROOM...")
 	Server.create_challenge({"code": code, "name": String(rules.get("name", "")), "size": size, "fee": fee,
 			"rules": RoomRules.text(rules), "public": true, "pw": p != ""}, func(ok: bool, _data: Dictionary, err: String) -> void:
 		_creating = false
@@ -846,7 +878,6 @@ func _text_field(placeholder: String, max_len: int, digits_only: bool) -> LineEd
 	le.add_theme_stylebox_override("focus", UI.chamfer(Color(0, 0, 0, 0.5), 8, 2, UI.ACCENT, 14.0, ["br"]))
 	le.add_theme_color_override("font_color", UI.TEXT)
 	le.add_theme_color_override("caret_color", UI.ACCENT)
-	le.editing_toggled.connect(func(on: bool) -> void: _lift_for_keyboard(le, on))
 	if digits_only:
 		le.text_changed.connect(func(t: String) -> void:
 			var d := ""
@@ -857,91 +888,6 @@ func _text_field(placeholder: String, max_len: int, digits_only: bool) -> LineEd
 				le.text = d
 				le.caret_column = d.length())
 	return le
-
-
-## The on-screen keyboard covers about the lower half of a landscape screen and the immersive
-## window is not resized for it: while a text field is being typed in, the popup moves up until the
-## field sits in the top fifth of the screen (and back down when the typing ends). The chat panel
-## stays where it is: only its input row and quick phrases rise (its conversation, ChatConv, gets a
-## bottom margin, so the history above them shrinks), with the field at about the screen's middle.
-func _lift_for_keyboard(le: LineEdit, on: bool) -> void:
-	# (a page lifts its content column, PageBody; a popup its Frame; the chat panel pads ChatConv)
-	var modal := lobby.dialogs.modal
-	var frame := _lift_target(modal)
-	if frame == null or not le.is_inside_tree():
-		return
-	var lifted := float(frame.get_meta("lifted", 0.0))
-	_apply_lift(frame, 0.0)
-	if on:
-		var top := 0.42 if frame.has_meta("lift_pad") else 0.2
-		_apply_lift(frame, maxf(le.get_global_rect().position.y + lifted - lobby.get_viewport().get_visible_rect().size.y * top, 0.0))
-	_kb_field = le if on else null
-	_kb_seen = false
-
-
-## While a field is lifted for typing, the on-screen keyboard's real height (DisplayServer, on a
-## phone): the popup sits just above the keyboard (a chat's history stays in view when there is
-## room), and comes back down when the keyboard goes away while the field keeps its focus (Android's
-## back closes only the keyboard). Desktop reports no keyboard: the lift stays as typing began.
-func _follow_keyboard() -> void:
-	if _kb_field == null:
-		return
-	if not is_instance_valid(_kb_field) or not _kb_field.is_inside_tree():
-		_kb_field = null
-		return
-	var kb := DisplayServer.virtual_keyboard_get_height()
-	if kb > 0:
-		_kb_seen = true
-		_place_above_keyboard(_kb_field, kb)
-	elif _kb_seen:
-		var le := _kb_field
-		_lift_for_keyboard(le, false)
-		le.release_focus()
-
-
-## What a text field's lift moves: the chat panel's conversation (ChatConv, padded from below),
-## a popup's Frame, a page's PageBody.
-static func _lift_target(modal: Control) -> Control:
-	if modal == null or not is_instance_valid(modal):
-		return null
-	var conv := modal.find_child("ChatConv", true, false) as Control
-	if conv:
-		return conv
-	var f := modal.get_node_or_null("Frame") as Control
-	return f if f else modal.find_child("PageBody", true, false) as Control
-
-
-## Sets a lift target's lift (pixels up): a popup or page moves up by it; the chat's conversation
-## (meta "lift_pad": its own bottom margin) gets that much more bottom margin, at most what its
-## history can give up, so the panel and its header never move.
-static func _apply_lift(t: Control, lift: float) -> void:
-	var was := float(t.get_meta("lifted", 0.0))
-	if t.has_meta("lift_pad"):
-		var pad := int(t.get_meta("lift_pad"))
-		var mc := t as MarginContainer
-		var spare := maxf(t.size.y - (mc.get_combined_minimum_size().y - was), 0.0)
-		lift = minf(lift, spare)
-		mc.add_theme_constant_override("margin_bottom", pad + int(lift))
-	else:
-		t.offset_top += was - lift
-		t.offset_bottom += was - lift
-	t.set_meta("lifted", lift)
-
-
-## Lifts the popup just enough that the field clears a keyboard kb_px (screen pixels) high, at most
-## until the field is near the top of the screen.
-func _place_above_keyboard(le: LineEdit, kb_px: int) -> void:
-	var modal := lobby.dialogs.modal
-	var frame := _lift_target(modal)
-	if frame == null:
-		return
-	var vh := lobby.get_viewport().get_visible_rect().size.y
-	var kb_top := vh - float(kb_px) * vh / maxf(float(DisplayServer.window_get_size().y), 1.0)
-	var lifted := float(frame.get_meta("lifted", 0.0))
-	var r := le.get_global_rect()
-	var lift := clampf(r.end.y + lifted + 12.0 - kb_top, 0.0, maxf(r.position.y + lifted - vh * 0.06, 0.0))
-	if absf(lift - lifted) > 1.0:
-		_apply_lift(frame, lift)
 
 
 func _refresh_friends() -> void:
