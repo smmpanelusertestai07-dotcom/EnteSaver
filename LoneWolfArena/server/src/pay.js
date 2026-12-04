@@ -74,9 +74,9 @@ export async function buyState(cx, oid) {
   const o = await db.prepare('SELECT * FROM pay_orders WHERE oid = ?1 AND pid = ?2').bind(oid, acct.id).first();
   if (!o) throw new HttpError(404, 'none');
   const state = o.state === 'pending' ? await confirm(cx.env, o, cx.now) : o.state;
-  const a = await db.prepare('SELECT coins, paid_coins FROM accounts WHERE id = ?1').bind(acct.id).first();
+  const a = await db.prepare('SELECT coins, win_coins, paid_coins FROM accounts WHERE id = ?1').bind(acct.id).first();
   const shown = state === 'pending' && cx.now > o.expires ? 'expired' : state;
-  return ok({ oid, state: shown, coins: o.coins, paid_coins: a ? a.paid_coins : 0, balance: a ? a.coins : 0 }, cx.now);
+  return ok({ oid, state: shown, coins: o.coins, paid_coins: a ? a.paid_coins : 0, balance: a ? a.coins : 0, win_coins: a ? a.win_coins : 0 }, cx.now);
 }
 
 // Asks TranzUPI; adds the coins on SUCCESS. Returns the order's state now.
@@ -165,8 +165,8 @@ const text = (status, s) => new Response(s, { status, headers: { 'content-type':
 
 // GET /v1/tx -> {rows: newest 50 coin changes with a reason (and the order of a buy),
 //                orders: newest 30 orders in any state}
-const TX_SQL = `SELECT l.at, l.kind, l.d, l.pd, l.ref, c.name AS cname, c.outcome AS cout,
-    o.oid, o.inr, o.utr, o.state, o.pack, w.upi
+const TX_SQL = `SELECT l.at, l.kind, l.d, l.pd, l.w, l.ref, c.name AS cname, c.outcome AS cout,
+    o.oid, o.inr, o.utr, o.state, o.pack, w.upi, w.state AS wstate
   FROM ledger l
   LEFT JOIN challenges c ON l.kind IN ('fee', 'refund', 'prize') AND c.tid = l.ref
   LEFT JOIN pay_orders o ON l.kind = 'buy' AND o.oid = l.ref
@@ -198,7 +198,7 @@ export function reasonOf(r) {
     }
     case 'buy': return `Coins bought (UPI ₹${r.inr || '?'})`;
     case 'test': return 'Test coins (team code)';
-    case 'withdraw': return `Withdrawal to ${r.upi || 'UPI'} (TEST - no money sent)`;
+    case 'withdraw': return `Withdrawal to ${r.upi || 'UPI'} (${r.wstate || 'requested'})`;
     case 'recover_in': return 'Coins moved from your old phone';
     case 'recover_out': return 'Coins moved to your new phone';
     default: return 'Adjusted by support';
@@ -210,7 +210,8 @@ export async function tx(cx) {
   const db = cx.env.DB;
   const [l, o] = await db.batch([db.prepare(TX_SQL).bind(acct.id), db.prepare(ORDERS_SQL).bind(acct.id)]);
   const rows = l.results.map((r) => ({
-    at: r.at, kind: r.kind, d: r.d, pd: r.pd, ref: r.ref, reason: reasonOf(r),
+    at: r.at, kind: r.kind, d: r.d, pd: r.pd, w: r.w, ref: r.ref, reason: reasonOf(r),
+    withdrawal: r.kind === 'withdraw' ? { upi: r.upi, state: r.wstate || 'requested' } : null,
     order: r.oid ? { oid: r.oid, inr: r.inr, utr: r.utr, state: r.state, pack: r.pack } : null,
   }));
   const orders = o.results.map((x) => ({

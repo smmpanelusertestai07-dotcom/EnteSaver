@@ -118,7 +118,7 @@ export async function me(cx) {
   const db = cx.env.DB;
   const [a, l] = await db.batch([db.prepare(ACCOUNT_SQL).bind(acct.id), db.prepare(LEDGER_SQL).bind(acct.id, LEDGER_SHOWN)]);
   const s = a.results[0];
-  return ok({ id: s.id, coins: s.coins, paid_coins: s.paid_coins, active: s.active || '', ledger: l.results }, cx.now);
+  return ok({ id: s.id, coins: s.coins, win_coins: s.win_coins, paid_coins: s.paid_coins, active: s.active || '', ledger: l.results }, cx.now);
 }
 
 const MS_RE = /^[0-9]{1,16}$/;
@@ -132,7 +132,7 @@ export async function lobby(cx) {
   const db = cx.env.DB;
   const [a, inv] = await db.batch([db.prepare(ACCOUNT_SQL).bind(acct.id), invitesStatement(db, acct.id, since, cx.now)]);
   const mine = a.results[0];
-  return ok({ coins: mine.coins, active: mine.active || '', invites: inv.results.map((c) => card(c)) }, cx.now);
+  return ok({ coins: mine.coins, win_coins: mine.win_coins, active: mine.active || '', invites: inv.results.map((c) => card(c)) }, cx.now);
 }
 
 // POST /v1/recover {code} -> {coins}: moves the coins of the account the code belongs to onto
@@ -169,19 +169,20 @@ export async function recover(cx) {
       .bind(old.id, op, acct.id, now, hash),
     db
       .prepare(`UPDATE accounts SET coins = coins + (SELECT o.coins FROM accounts o WHERE o.id = ?1),
-          paid_coins = paid_coins + (SELECT o.paid_coins FROM accounts o WHERE o.id = ?1)
+          paid_coins = paid_coins + (SELECT o.paid_coins FROM accounts o WHERE o.id = ?1),
+          win_coins = win_coins + (SELECT o.win_coins FROM accounts o WHERE o.id = ?1)
         WHERE id = ?3 AND ${moved}`)
       .bind(old.id, op, acct.id),
     db
-      .prepare(`INSERT INTO ledger (pid, d, pd, kind, ref, at, bal)
-        SELECT m.id, o.coins, o.paid_coins, 'recover_in', o.id, ?4, m.coins FROM accounts o, accounts m
+      .prepare(`INSERT INTO ledger (pid, d, pd, w, kind, ref, at, bal)
+        SELECT m.id, o.coins, o.paid_coins, o.win_coins, 'recover_in', o.id, ?4, m.coins FROM accounts o, accounts m
         WHERE o.id = ?1 AND o.op = ?2 AND m.id = ?3`)
       .bind(old.id, op, acct.id, now),
     db
-      .prepare(`INSERT INTO ledger (pid, d, pd, kind, ref, at, bal)
-        SELECT id, -coins, -paid_coins, 'recover_out', ?3, ?4, 0 FROM accounts WHERE id = ?1 AND op = ?2`)
+      .prepare(`INSERT INTO ledger (pid, d, pd, w, kind, ref, at, bal)
+        SELECT id, -coins, -paid_coins, -win_coins, 'recover_out', ?3, ?4, 0 FROM accounts WHERE id = ?1 AND op = ?2`)
       .bind(old.id, op, acct.id, now),
-    db.prepare('UPDATE accounts SET coins = 0, paid_coins = 0 WHERE id = ?1 AND op = ?2').bind(old.id, op),
+    db.prepare('UPDATE accounts SET coins = 0, paid_coins = 0, win_coins = 0 WHERE id = ?1 AND op = ?2').bind(old.id, op),
     db.prepare('SELECT coins FROM accounts WHERE id = ?1').bind(acct.id),
   ]);
   if (r[0].meta.changes !== 1) {

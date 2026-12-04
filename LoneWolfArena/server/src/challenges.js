@@ -157,21 +157,22 @@ export async function join(cx, tid) {
   const r = await db.batch([
     // the gate: a new entry, or the entry of one who left, paid again
     db
-      .prepare(`INSERT INTO entries (tid, pid, name, amt, st, joined, op)
-        SELECT c.tid, a.id, a.name, c.fee, 'paid', ?4, ?3 FROM challenges c, accounts a
+      .prepare(`INSERT INTO entries (tid, pid, name, amt, st, joined, op, win_amt)
+        SELECT c.tid, a.id, a.name, c.fee, 'paid', ?4, ?3, MAX(0, c.fee - (a.coins - a.win_coins)) FROM challenges c, accounts a
         WHERE c.tid = ?1 AND a.id = ?2 AND c.state = 'open' AND c.deadline > ?4 AND a.closed = 0 AND a.coins >= c.fee
           AND (SELECT COUNT(*) FROM entries x WHERE x.tid = ?1 AND x.st = 'paid') < c.total
           AND NOT EXISTS (SELECT 1 FROM entries y WHERE y.pid = ?2 AND y.st IN ('paid', 'in'))
         ON CONFLICT (tid, pid) DO UPDATE SET st = 'paid', amt = excluded.amt, name = excluded.name,
-          joined = excluded.joined, op = excluded.op, held = 1, team = -1, beat = 0, vote = NULL, voted = 0, cheat = 0, prize = 0
+          joined = excluded.joined, op = excluded.op, held = 1, win_amt = excluded.win_amt, team = -1, beat = 0, vote = NULL, voted = 0, cheat = 0, prize = 0
         WHERE entries.st = 'left'`)
       .bind(tid, acct.id, op, now),
     db
-      .prepare(`UPDATE accounts SET coins = coins - (SELECT amt FROM entries WHERE tid = ?1 AND pid = ?2) WHERE id = ?2 AND ${mine}`)
+      .prepare(`UPDATE accounts SET coins = coins - (SELECT amt FROM entries WHERE tid = ?1 AND pid = ?2),
+          win_coins = win_coins - (SELECT win_amt FROM entries WHERE tid = ?1 AND pid = ?2) WHERE id = ?2 AND ${mine}`)
       .bind(tid, acct.id, op),
     db
-      .prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal)
-        SELECT e.pid, -e.amt, 'fee', e.tid, ?4, a.coins FROM entries e JOIN accounts a ON a.id = e.pid
+      .prepare(`INSERT INTO ledger (pid, d, w, kind, ref, at, bal)
+        SELECT e.pid, -e.amt, -e.win_amt, 'fee', e.tid, ?4, a.coins FROM entries e JOIN accounts a ON a.id = e.pid
         WHERE e.tid = ?1 AND e.pid = ?2 AND e.op = ?3`)
       .bind(tid, acct.id, op, now),
     db
@@ -223,11 +224,12 @@ export async function leave(cx, tid) {
         AND EXISTS (SELECT 1 FROM challenges WHERE tid = ?1 AND state = 'open')`)
       .bind(tid, acct.id, op),
     db
-      .prepare(`UPDATE accounts SET coins = coins + (SELECT amt FROM entries WHERE tid = ?1 AND pid = ?2) WHERE id = ?2 AND ${mine}`)
+      .prepare(`UPDATE accounts SET coins = coins + (SELECT amt FROM entries WHERE tid = ?1 AND pid = ?2),
+          win_coins = win_coins + (SELECT win_amt FROM entries WHERE tid = ?1 AND pid = ?2) WHERE id = ?2 AND ${mine}`)
       .bind(tid, acct.id, op),
     db
-      .prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal)
-        SELECT e.pid, e.amt, 'refund', e.tid, ?4, a.coins FROM entries e JOIN accounts a ON a.id = e.pid
+      .prepare(`INSERT INTO ledger (pid, d, w, kind, ref, at, bal)
+        SELECT e.pid, e.amt, e.win_amt, 'refund', e.tid, ?4, a.coins FROM entries e JOIN accounts a ON a.id = e.pid
         WHERE e.tid = ?1 AND e.pid = ?2 AND e.op = ?3`)
       .bind(tid, acct.id, op, cx.now),
     db.prepare('SELECT a.coins, (SELECT st FROM entries WHERE tid = ?1 AND pid = ?2) AS st FROM accounts a WHERE a.id = ?2').bind(tid, acct.id),
@@ -329,16 +331,18 @@ export async function start(cx, tid) {
       .bind(...params),
     // the host's own fee (not taken at create): stamped with this op so the charge runs once
     db
-      .prepare(`UPDATE entries SET held = 1, op = ?2
+      .prepare(`UPDATE entries SET held = 1, op = ?2,
+          win_amt = MAX(0, amt - (SELECT a.coins - a.win_coins FROM accounts a WHERE a.id = ?3))
         WHERE tid = ?1 AND pid = ?3 AND st = 'in' AND held = 0 AND ${gate}`)
       .bind(tid, op, acct.id),
     db
-      .prepare(`UPDATE accounts SET coins = coins - (SELECT amt FROM entries WHERE tid = ?1 AND pid = ?3)
+      .prepare(`UPDATE accounts SET coins = coins - (SELECT amt FROM entries WHERE tid = ?1 AND pid = ?3),
+          win_coins = win_coins - (SELECT win_amt FROM entries WHERE tid = ?1 AND pid = ?3)
         WHERE id = ?3 AND EXISTS (SELECT 1 FROM entries WHERE tid = ?1 AND pid = ?3 AND op = ?2)`)
       .bind(tid, op, acct.id),
     db
-      .prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal)
-        SELECT e.pid, -e.amt, 'fee', e.tid, ?4, a.coins FROM entries e JOIN accounts a ON a.id = e.pid
+      .prepare(`INSERT INTO ledger (pid, d, w, kind, ref, at, bal)
+        SELECT e.pid, -e.amt, -e.win_amt, 'fee', e.tid, ?4, a.coins FROM entries e JOIN accounts a ON a.id = e.pid
         WHERE e.tid = ?1 AND e.pid = ?3 AND e.op = ?2`)
       .bind(tid, op, acct.id, now),
     // the paid players left out of the roster (still 'paid' now): their fee back
