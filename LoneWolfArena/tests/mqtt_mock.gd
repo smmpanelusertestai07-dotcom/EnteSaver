@@ -8,21 +8,30 @@ extends SceneTree
 ##    (Whether the signature is the account's is the real relay's own check: tests/run_tests.gd
 ##    signs and verifies the password, tools/qa/relay_e2e.sh logs in to the relay's code itself.)
 ##    LW_MOCK_REFUSE=N refuses the first N logins that would pass (the game's CONNACK 5 paths);
-##    LW_MOCK_LOGIN=open takes any CONNECT (to measure builds before 1.14, which log in to nobody).
-##  - TOPICS: every topic and filter must pass ok_topic and a retained publish may_retain (the
-##    relay's okTopic / mayRetain, relay/src/mqtt.js): a retained message that may not be kept is
-##    neither kept nor sent on; a bad topic, a QoS above 0, a payload over MAX_PAYLOAD, more than
-##    MAX_SUBS subscriptions or a packet the relay does not take close the connection.
-##  - A LONG FILTER ENDS ITS MESSAGE: the relay as it runs looks a new subscription's retained
-##    messages up with a LIKE pattern (relay/src/index.js sendRetained), which SQLite takes up to
-##    LIKE_MAX bytes only: a filter whose part before the first wildcard is longer (an inbox u/, a
-##    match room r/, a group g/, a phone's own rm/<id>) faults there once the relay keeps any
-##    message, after the SUBACK, and whatever came after that SUBSCRIBE in the same WebSocket
-##    message is lost. Packets after one are a broken rule here.
+##    LW_MOCK_LOGIN=open takes any CONNECT and holds nobody to the topic rules (to measure builds
+##    before 1.14, which log in to nobody). An account keeps its MAX_CONNS_PER_ID newest links (a
+##    newer one closes the oldest).
+##  - TOPICS (the relay's mqtt.js): every topic and filter passes ok_topic (under ROOT, a wildcard
+##    only as a whole level of a filter); a filter may_subscribe (one class at a time; of the private
+##    classes u, fr, fa, fm only the account's own: else SUBACK 0x80, nothing comes through it); a
+##    publish may_publish (the cards p/<id>, rm/<id> only by <id>; a request, answer or chat line
+##    fr|fa|fm/<to>/<from> only by <from>, and <to> may delete it; nothing else retained): a refused
+##    one is neither kept nor sent on. A retained message is kept up to MAX_RETAINED_PAYLOAD bytes,
+##    MAX_RETAINED_PER_ID per writer and MAX_RETAINED in all. A bad topic, a QoS above 0, a payload
+##    over MAX_PAYLOAD, more than MAX_SUBS subscriptions or a packet the relay does not take close the
+##    connection.
+##  - A LONG FILTER ENDS ITS MESSAGE: the relay's first version looked a new subscription's retained
+##    messages up with a LIKE pattern, which SQLite takes up to LIKE_MAX bytes only: a filter whose
+##    part before the first wildcard is longer (an inbox u/, the waiting fr / fa / fm, a match room
+##    r/, a group g/, a phone's own rm/<id>) faulted there once it kept any message, after the
+##    SUBACK, and whatever came after that SUBSCRIBE in the same WebSocket message was lost. Packets
+##    after one are still a broken rule here (the game must not depend on which version runs).
 ##  - QoS 0: SUBSCRIBE / UNSUBSCRIBE (several filters a packet, "+" and "#"), PUBLISH to every
-##    matching subscriber (the sender too), RETAINED messages (MAX_RETAINED) kept per topic and
-##    handed to later subscribers with the RETAIN flag (an empty one deletes it; a live delivery
-##    goes without the flag), PINGREQ, DISCONNECT.
+##    matching subscriber (the sender too), RETAINED messages kept per topic and handed to later
+##    subscribers with the RETAIN flag (an empty one deletes it; a live delivery goes without the
+##    flag), PINGREQ, DISCONNECT.
+## (The relay's retention, its alarm deleting what is older than a week or a chat line older than
+## the server's chat_keep_h, is not played here: no check runs that long.)
 ## Each broken rule prints "RELAY RULE BROKEN: ..." (run_checks.sh keeps this output and fails the
 ## run on such a line). More than RATE_PER_S packets in one second from a connection prints "RELAY
 ## RATE ..." (the relay drops that connection; this one only says so: on a busy machine its own
@@ -36,13 +45,20 @@ extends SceneTree
 ## (default 180).
 
 const ROOT := "lonewolfarena/v1"
-const CLOCK_SLACK_MS := 12 * 3600 * 1000      # the relay's numbers (server/relay/src/index.js)
-const MAX_PAYLOAD := 256 * 1024
+const CLOCK_SLACK_MS := 12 * 3600 * 1000      # the relay's numbers (server/relay/src)
+const MAX_PAYLOAD := 16 * 1024
 const MAX_RETAINED := 5000
+const MAX_RETAINED_PAYLOAD := 8 * 1024
+const MAX_RETAINED_PER_ID := 128
 const MAX_SUBS := 40
-const LIKE_MAX := 50                           # SQLite's LIKE pattern limit where the relay runs (bytes)
+const MAX_CONNS_PER_ID := 3
+const TOPIC_MAX := 200
+const LIKE_MAX := 50                           # SQLite's LIKE pattern limit (the relay's first version: bytes)
 const RATE_PER_S := 120
 const HEX := "0123456789abcdef"
+const PRIVATE := ["u", "fr", "fa", "fm"]       # classes whose topics belong to one account (may_subscribe)
+const CARDS := ["p", "rm"]                     # classes whose topics carry their writer's id (may_publish)
+const LETTERS := ["fr", "fa", "fm"]
 
 ## One entry per connection (its index is its number, never reused): {"ws", "rx", "user", "subs",
 ## "sec", "n", "peak", "subs_max", "pay_max", "in" (logged in)}, {} once it is gone.
@@ -177,6 +193,7 @@ func _parse(i: int, bytes: int) -> bool:
 				return false
 			c.in = true
 			_send(i, PackedByteArray([0x20, 2, 0, 0]))
+			_only_newest(i)
 			continue
 		match header & 0xF0:
 			0x30:
@@ -188,21 +205,21 @@ func _parse(i: int, bytes: int) -> bool:
 				var topic := body.slice(2, 2 + tl).get_string_from_utf8()
 				if not ok_topic(topic):
 					return _broken(i, "PUBLISH to a topic the relay refuses: %s" % topic)
-				if body.size() - 2 - tl > MAX_PAYLOAD:
+				var pay_n := body.size() - 2 - tl
+				if pay_n > MAX_PAYLOAD:
 					return _broken(i, "a payload over MAX_PAYLOAD on %s" % topic)
-				c.pay_max = maxi(int(c.pay_max), body.size() - 2 - tl)
-				var empty := body.size() <= 2 + tl
-				if header & 0x01:
-					kinds.append("R:" + topic_class(topic))
-					if not may_retain(String(c.user), topic, empty):
-						print("RELAY RULE BROKEN: connection %d (%s) may not keep a retained message on %s (not kept, not sent)" % [i, _who(i), topic])
-						continue
-					if empty:
-						_retained.erase(topic)
-					elif _retained.has(topic) or _retained.size() < MAX_RETAINED:
-						_retained[topic] = whole
-				else:
-					kinds.append("P:" + topic_class(topic))
+				c.pay_max = maxi(int(c.pay_max), pay_n)
+				var empty := pay_n == 0
+				var retain := header & 0x01 != 0
+				kinds.append(("R:" if retain else "P:") + topic_class(topic))
+				if not _open_login and not may_publish(String(c.user), topic, retain, empty):
+					print("RELAY RULE BROKEN: connection %d (%s) may not publish%s on %s (not kept, not sent)" % [i, _who(i),
+						" a retained message" if retain else "", topic])
+					continue
+				if retain:
+					var not_kept := _keep(topic, whole, empty, pay_n)
+					if not_kept != "":
+						print("RELAY RULE BROKEN: connection %d (%s): %s (not kept; sent on to who listens now)" % [i, _who(i), not_kept])
 				# (a live delivery never carries the RETAIN flag: MQTT 3.1.1, 3.3.1.3; the kept copy does)
 				var live := whole.duplicate()
 				live[0] = live[0] & 0xFE
@@ -223,21 +240,26 @@ func _parse(i: int, bytes: int) -> bool:
 					return _broken(i, "a malformed SUBSCRIBE")
 				kinds.append("SUB/%d" % filters.size())
 				var subs: Array = c.subs
+				var granted: Array[String] = []
+				var ack := PackedByteArray([0x90, 2 + filters.size(), body[0], body[1]])
 				for f: String in filters:
 					if not ok_topic(f, true):
 						return _broken(i, "SUBSCRIBE to a filter the relay refuses: %s" % f)
-					if not subs.has(f):
-						subs.append(f)
 					if String(c.user) == "" and f.begins_with(ROOT + "/u/"):
 						c.user = f.get_slice("/", 3)        # (a build that logs in to nobody: its inbox names it)
+					if not _open_login and not may_subscribe(String(c.user), f):
+						print("RELAY RULE BROKEN: connection %d (%s) may not subscribe to %s (SUBACK 0x80: nothing comes through it)" % [i, _who(i), f])
+						ack.append(0x80)
+						continue
+					ack.append(0)
+					granted.append(f)
+					if not subs.has(f):
+						subs.append(f)
 				c.subs_max = maxi(int(c.subs_max), subs.size())
 				if subs.size() > MAX_SUBS:
 					return _broken(i, "%d subscriptions held at once (MAX_SUBS %d): %s" % [subs.size(), MAX_SUBS, str(subs)])
-				var ack := PackedByteArray([0x90, 2 + filters.size(), body[0], body[1]])
-				for f: String in filters:
-					ack.append(0)
 				_send(i, ack)
-				for f: String in filters:
+				for f: String in granted:
 					for kept: String in _retained:
 						if matches(f, kept):
 							_send(i, _retained[kept])
@@ -349,26 +371,99 @@ static func _filters(b: PackedByteArray, qos: bool) -> PackedStringArray:
 	return out
 
 
-## Any topic or filter the game uses lives under ROOT, has no NUL, a topic no wildcard (okTopic).
+## Any topic or filter the game uses lives under ROOT and has at most TOPIC_MAX characters, no NUL;
+## a topic has no wildcard; in a filter "+" is a whole level and "#" the whole last level (okTopic).
 static func ok_topic(t: String, filter := false) -> bool:
-	if t.length() > 200 or not t.begins_with(ROOT + "/") or t.to_utf8_buffer().has(0):
+	if t.length() > TOPIC_MAX or not t.begins_with(ROOT + "/") or t.to_utf8_buffer().has(0):
 		return false
-	return filter or not (t.contains("+") or t.contains("#"))
+	var levels := t.split("/")
+	for k in levels.size():
+		var l := levels[k]
+		if not filter:
+			if l.contains("+") or l.contains("#"):
+				return false
+		elif (l.contains("+") and l != "+") or (l.contains("#") and (l != "#" or k != levels.size() - 1)):
+			return false
+	return true
 
 
-## Who may keep a retained message on a topic (mayRetain): one's own card (p/<me>, rm/<me>); a
-## friend request / answer / chat line (fr|fa|fm/<to>/<from>) only its sender, and either side may
-## delete one (an empty message).
-static func may_retain(me: String, topic: String, empty: bool) -> bool:
+## Whether account `me` may subscribe to a filter (ok_topic already, maySubscribe): one class at a
+## time (no wildcard in the class level), and of the private classes only its own: u/<me>,
+## fr|fa|fm/<me>/<from or +>. Anything else (the lobby, cards, rooms, groups, searches) is open.
+static func may_subscribe(me: String, filter: String) -> bool:
+	var s := filter.split("/")
+	if s.size() < 3 or s[2] == "+" or s[2] == "#":
+		return false
+	if not PRIVATE.has(s[2]):
+		return true
+	if s.size() < 4 or s[3] != me:
+		return false
+	return s.size() == 4 if s[2] == "u" else s.size() == 5
+
+
+## Whether account `me` may publish on a topic (ok_topic already), retained or not (mayPublish):
+## p/<id>, rm/<id> only <id> itself; fr|fa|fm/<to>/<from> only <from>, to an account id, and <to>
+## may delete a retained one (it was read, or answered); any other class: anyone, never retained.
+static func may_publish(me: String, topic: String, retain: bool, empty: bool) -> bool:
 	var s := topic.split("/")
-	if s.size() < 3 or s[0] + "/" + s[1] != ROOT:
+	if s.size() < 3:
 		return false
-	var kind := s[2]
-	if (kind == "p" or kind == "rm") and s.size() == 4:
-		return s[3] == me
-	if (kind == "fr" or kind == "fa" or kind == "fm") and s.size() == 5:
-		return s[4] == me or (empty and s[3] == me)
-	return false
+	if CARDS.has(s[2]):
+		return s.size() == 4 and s[3] == me
+	if LETTERS.has(s[2]):
+		if s.size() != 5:
+			return false
+		if s[4] == me:
+			return is_id(s[3]) or (retain and empty)
+		return retain and empty and s[3] == me
+	return not retain
+
+
+## Who may write a retained message (a stored one) on a topic: may_publish's rule for retained.
+static func may_retain(me: String, topic: String, empty: bool) -> bool:
+	return may_publish(me, topic, true, empty)
+
+
+static func is_id(s: String) -> bool:
+	return s.length() == 32 and _is_hex(s)
+
+
+## Keeps (or with an empty payload deletes) the retained copy of a topic may_retain allowed: "" when
+## done, else why not (the relay then only passes the message on): over MAX_RETAINED_PAYLOAD bytes,
+## its writer (the topic's last 32 characters) at MAX_RETAINED_PER_ID, or MAX_RETAINED in all.
+func _keep(topic: String, whole: PackedByteArray, empty: bool, pay_n: int) -> String:
+	if empty:
+		_retained.erase(topic)
+		return ""
+	if pay_n > MAX_RETAINED_PAYLOAD:
+		return "a retained message of %d bytes on %s (MAX_RETAINED_PAYLOAD %d)" % [pay_n, topic, MAX_RETAINED_PAYLOAD]
+	if not _retained.has(topic):
+		if _retained.size() >= MAX_RETAINED:
+			return "MAX_RETAINED (%d) messages kept already: %s" % [MAX_RETAINED, topic]
+		var mine := 0
+		for t: String in _retained:
+			if t.right(32) == topic.right(32):
+				mine += 1
+		if mine >= MAX_RETAINED_PER_ID:
+			return "its writer keeps MAX_RETAINED_PER_ID (%d) messages already: %s" % [MAX_RETAINED_PER_ID, topic]
+	_retained[topic] = whole
+	return ""
+
+
+## An account keeps its MAX_CONNS_PER_ID newest links (the relay's onlyNewest: a phone that changed
+## networks may leave a dead one behind): connection i just logged in, the oldest others go.
+func _only_newest(i: int) -> void:
+	var user := String((_clients[i] as Dictionary).get("user", ""))
+	if user == "" or _open_login:
+		return
+	var others: Array[int] = []
+	for j in range(_clients.size() - 1, -1, -1):          # (newest first: connections are numbered in order)
+		var o: Dictionary = _clients[j]
+		if j != i and not o.is_empty() and bool(o.in) and String(o.user) == user:
+			others.append(j)
+	for k in range(MAX_CONNS_PER_ID - 1, others.size()):
+		print("MOCK closes connection %d (%s): its account has %d newer links" % [others[k], _who(others[k]), MAX_CONNS_PER_ID])
+		_drop(others[k])
 
 
 ## The length in bytes of the LIKE pattern the relay looks a filter's retained messages up with

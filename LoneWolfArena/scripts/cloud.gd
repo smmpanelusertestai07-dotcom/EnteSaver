@@ -144,10 +144,11 @@ const SEND_RATE := 80.0
 const SEND_BURST := 30.0
 const SEND_QUEUE_MAX := 2000              # packets waiting at most (DELETE MY DATA's are the most)
 const FLUSH_MAX := 65536                  # bytes in one WebSocket message at most
-## The relay's own limits (server/relay/src/index.js; the checks' relay, tests/mqtt_mock.gd, holds
-## the game to them): subscriptions at once, a message's payload.
+## The relay's own limits (server/relay/src; the checks' relay, tests/mqtt_mock.gd, holds the game to
+## them): subscriptions at once, a message's payload (no message of the game comes near it: a card
+## is at most MAX_MESSAGE, the largest message about 2.2 KB).
 const MAX_SUBS := 40
-const MAX_PAYLOAD := 256 * 1024
+const MAX_PAYLOAD := 16 * 1024
 ## The lobby: this phone's announce goes out again every PRESENCE_S while anyone else is in the lobby
 ## (a player new to this phone gets one within ANNOUNCE_REPLY_S: _take_hello), and a player whose
 ## last word is PEER_TIMEOUT_MS old has left it (two announces lost, and some).
@@ -1127,12 +1128,13 @@ func _flush(force := false) -> void:
 
 
 ## Whether a packet is the last of the WebSocket message it goes out in: a SUBSCRIBE. The relay
-## answers it and then sends the filter's retained messages, and a fault there ends its handling of
-## the whole message: whatever came after the SUBSCRIBE in it would be lost. (server/relay as it is
-## now, once it keeps any message, faults on every filter whose part before the first wildcard is
-## over 49 bytes, as SQLite takes a LIKE pattern of 50 bytes at most: an inbox u/, a match room r/,
-## a group g/, this phone's own rm/<id>. Of those only rm/<id> keeps a message, this phone's own
-## card, never needed back.)
+## answers it and then sends the filter's retained messages, and a fault there would end its
+## handling of the whole message: whatever came after the SUBSCRIBE in it would be lost. (The relay's
+## first version looked retained messages up with a LIKE pattern, which SQLite there takes up to 50
+## bytes: once it kept any message it faulted on every filter longer than 49 bytes before its first
+## wildcard, an inbox u/, the waiting fr / fa / fm, a match room r/, a group g/, this phone's own
+## rm/<id>, and the waiting messages never came. The version with the topic rules, maySubscribe,
+## reads them by key.)
 static func ends_message(p: PackedByteArray) -> bool:
 	return not p.is_empty() and p[0] == 0x82
 
@@ -1310,7 +1312,8 @@ func _on_connack() -> void:
 	_send_ping(_up_ms)                                 # the round trip shows at once
 	_subscribe(ROOT + "/u/" + my_id)
 	_gv_topic = ""                                     # (the group's voice topic is listened to again)
-	_subscribe(waiting_filter(my_id))                  # friend requests, their answers, friends' chat (fr / fa / fm)
+	for f: String in waiting_filters(my_id):
+		_subscribe(f)                                  # friend requests, their answers, friends' chat (fr / fa / fm)
 	if not (Game.profile.withdrawn as Array).is_empty():
 		_send_withdrawals()                            # requests taken back while offline
 		Game.save_profile()
@@ -1344,11 +1347,13 @@ func _on_connack() -> void:
 		_subscribe(ROOT + "/c/" + away_code())
 
 
-## The one filter that brings this phone what waits for it as retained messages: friend requests
-## (fr/<id>/<from>), the answers to its own (fa/<id>/<from>) and friends' chat lines (fm/<id>/<from>);
-## one filter instead of three (the relay looks through its kept messages once per filter).
-static func waiting_filter(id: String) -> String:
-	return ROOT + "/+/" + id + "/+"
+## The filters that bring this phone what waits for it as retained messages: friend requests
+## (fr/<id>/<from>), the answers to its own (fa/<id>/<from>) and friends' chat lines (fm/<id>/<from>).
+## One per class: the relay takes a filter of one class at a time, and of these private classes only
+## the phone's own (server/relay mqtt.js maySubscribe: any other filter gets SUBACK 0x80 and brings
+## nothing).
+static func waiting_filters(id: String) -> Array[String]:
+	return [ROOT + "/fr/" + id + "/+", ROOT + "/fa/" + id + "/+", ROOT + "/fm/" + id + "/+"]
 
 
 ## Drops what has come of an oversized packet (_rx_skip bytes still to go); true once it is gone.
@@ -3126,8 +3131,9 @@ func _listen_rooms() -> void:
 
 ## A message on a room card topic "/rm/<id>". Another host's: into NetRooms' queue (nothing is
 ## checked here: `_pump_rooms` does a few a frame). This phone's own: anything but the card it sent
-## (an empty message, other bytes, an older card of its own sent again) is someone clearing or
-## covering its card (anyone can): NetRooms says the card again, so the relay keeps the real one.
+## (an empty message, other bytes, an older card of its own sent again) clears or covers its card
+## (on the relay only this account may publish there, mayPublish: an earlier run of the app whose
+## link is still open): NetRooms says the card again, so the relay keeps the real one.
 func _on_room_card(id: String, payload: PackedByteArray, kept: bool) -> void:
 	var ticks := Time.get_ticks_msec()
 	if id == my_id:

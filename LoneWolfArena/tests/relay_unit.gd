@@ -22,9 +22,10 @@ extends RefCounted
 ##   RATE_PER_S packets in one calendar second, and a heavy match's steady rate is never held back;
 ## - groups and rooms: the beat every GROUP_SLOW_BEAT_S between phones of this version only (each
 ##   says "bt"), GROUP_BEAT_S with an older one; seated in a room's group no join asks;
-## - the topics: every topic and filter the game uses passes the relay's okTopic, every retained
-##   message it writes passes mayRetain (as its owner), the fr / fa / fm filter brings this phone's
-##   waiting messages and nothing else.
+## - the topics: every topic and filter the game uses passes the relay's okTopic, every filter its
+##   maySubscribe, every live message mayPublish and every retained one mayRetain (as its owner);
+##   the fr / fa / fm filters bring this phone's waiting messages and nothing else; what the relay
+##   refuses (a filter over every class, someone else's private messages or card) it refuses.
 
 const Mock := preload("res://tests/mqtt_mock.gd")
 
@@ -218,8 +219,11 @@ func _refused(key: CryptoKey) -> void:
 	for p: PackedByteArray in c.packets:
 		if p[0] == 0x82:
 			subs.append(p.slice(6, 6 + ((p[4] << 8) | p[5])).get_string_from_utf8())
-	_check(subs.has(Cloud.ROOT + "/u/" + c.my_id) and subs.has(Cloud.waiting_filter(c.my_id)) and subs.has(Cloud.ROOT + "/lobby")
-		and not subs.has(Cloud.ROOT + "/fr/" + c.my_id + "/+"), "on the new link: the inbox, one filter for what waits (fr / fa / fm), the lobby (%s)" % str(subs))
+	var waiting := [Cloud.ROOT + "/fr/" + c.my_id + "/+", Cloud.ROOT + "/fa/" + c.my_id + "/+", Cloud.ROOT + "/fm/" + c.my_id + "/+"]
+	_check(subs.has(Cloud.ROOT + "/u/" + c.my_id) and waiting.all(func(f: String) -> bool: return subs.has(f)) and subs.has(Cloud.ROOT + "/lobby"),
+		"on the new link: the inbox, a filter for each class of what waits (fr / fa / fm), the lobby (%s)" % str(subs))
+	_check(subs.all(func(f: String) -> bool: return Mock.ok_topic(f, true) and Mock.may_subscribe(c.my_id, f)),
+		"the relay grants every one of them (one class a filter, only this phone's own private ones)")
 	# Both relays send CONNACK 5 and close at once: the WebSocket shows only the close (1000).
 	_check(Cloud.closed_as_refused(false, true, 1000), "a clean close after the CONNECT and before any CONNACK is the relay's refusal")
 	_check(not Cloud.closed_as_refused(false, true, -1) and not Cloud.closed_as_refused(false, true, 1006)
@@ -227,7 +231,7 @@ func _refused(key: CryptoKey) -> void:
 		and not Cloud.closed_as_refused(false, false, 1000),
 		"... and nothing else is: no close frame (the network), the host going away, a close after the CONNACK or before the CONNECT")
 	# Each SUBSCRIBE ends its WebSocket message: a fault in the relay's retained lookup that follows
-	# it loses nothing else (server/relay as it is: a LIKE pattern over 50 bytes, any longer filter).
+	# it loses nothing else (the relay's first version: a LIKE pattern over 50 bytes, any longer filter).
 	var long := subs.filter(func(f: String) -> bool: return Mock.like_length(f) > Mock.LIKE_MAX).size()
 	_check(long > 0 and c.packets.all(func(p: PackedByteArray) -> bool: return Cloud.ends_message(p) == (p[0] == 0x82))
 		and not Cloud.ends_message(PackedByteArray()),
@@ -441,20 +445,36 @@ func _topics(key: CryptoKey, other_key: CryptoKey) -> void:
 	var me := c.my_id
 	var o := other_key.save_to_string(true).sha256_text().left(32)
 	var r := Cloud.ROOT
-	var f := Cloud.waiting_filter(me)
-	_check(Mock.ok_topic(f, true) and Mock.matches(f, r + "/fr/" + me + "/" + o) and Mock.matches(f, r + "/fa/" + me + "/" + o)
-		and Mock.matches(f, r + "/fm/" + me + "/" + o), "one filter brings this phone's friend requests, answers and chat lines")
-	_check(not Mock.matches(f, r + "/p/" + me) and not Mock.matches(f, r + "/u/" + me) and not Mock.matches(f, r + "/fr/" + o + "/" + me)
-		and not Mock.matches(f, r + "/lobby") and not Mock.matches(f, r + "/fm/" + o + "/" + me), "... and nothing meant for others")
-	# Every topic and filter the game uses (the functions that make them).
+	var waiting := Cloud.waiting_filters(me)
+	var brings := func(tp: String) -> bool: return waiting.any(func(f: String) -> bool: return Mock.matches(f, tp))
+	_check(waiting.size() == 3 and brings.call(r + "/fr/" + me + "/" + o) and brings.call(r + "/fa/" + me + "/" + o)
+		and brings.call(r + "/fm/" + me + "/" + o), "the waiting filters bring this phone's friend requests, answers and chat lines")
+	_check(not brings.call(r + "/p/" + me) and not brings.call(r + "/u/" + me) and not brings.call(r + "/fr/" + o + "/" + me)
+		and not brings.call(r + "/lobby") and not brings.call(r + "/fm/" + o + "/" + me), "... and nothing meant for others")
+	# Every topic and filter the game uses (the functions that make them), as the relay's rules see
+	# this phone's account: okTopic, maySubscribe for a filter, mayPublish for a live message.
 	c.seek_team = 0
-	var topics := [r + "/lobby", r + "/u/" + o, r + "/p/" + me, r + "/rm/" + me, r + "/fr/" + o + "/" + me, r + "/fa/" + o + "/" + me,
-		r + "/fm/" + o + "/" + me, Cloud.SEEK_TOPIC, c._seek_topic(), r + "/mm/t2", r + "/mm/g4", r + "/c/123456", Cloud.code_topic("4812345678"),
-		r + "/r/" + "ab".repeat(16), r + "/g/" + "cd".repeat(16), r + "/g/" + "cd".repeat(16) + "/v"]
-	for tp: String in topics:
+	var live := [r + "/lobby", r + "/u/" + o, r + "/rm/" + me, Cloud.SEEK_TOPIC, c._seek_topic(), r + "/mm/t2", r + "/mm/g4", r + "/c/123456",
+		Cloud.code_topic("4812345678"), r + "/r/" + "ab".repeat(16), r + "/g/" + "cd".repeat(16), r + "/g/" + "cd".repeat(16) + "/v"]
+	for tp: String in live:
+		_check(Mock.ok_topic(tp) and Mock.may_publish(me, tp, false, false), "the relay passes on this phone's live message on %s" % tp)
+	for tp: String in [r + "/p/" + me, r + "/fr/" + o + "/" + me, r + "/fa/" + o + "/" + me, r + "/fm/" + o + "/" + me]:
 		_check(Mock.ok_topic(tp), "the relay takes the topic %s" % tp)
-	for fl: String in [r + "/p/+", r + "/rm/+", f]:
-		_check(Mock.ok_topic(fl, true) and not Mock.ok_topic(fl), "the relay takes the filter %s (and only as a filter)" % fl)
+	var filters := [r + "/u/" + me, r + "/lobby", r + "/p/+", r + "/rm/+", r + "/rm/" + me, Cloud.SEEK_TOPIC, r + "/mm/t2", r + "/mm/g4",
+		r + "/c/123456", Cloud.code_topic("4812345678"), r + "/r/" + "ab".repeat(16), r + "/g/" + "cd".repeat(16), r + "/g/" + "cd".repeat(16) + "/v"]
+	filters.append_array(waiting)
+	for fl: String in filters:
+		_check(Mock.ok_topic(fl, true) and Mock.may_subscribe(me, fl), "the relay grants this phone the filter %s" % fl)
+	for fl: String in [r + "/p/+", r + "/rm/+", waiting[0]]:
+		_check(not Mock.ok_topic(fl), "... %s only as a filter" % fl)
+	# (what the relay refuses: a filter over every class, another phone's private messages, a card
+	# or a message in someone else's name)
+	_check(not Mock.may_subscribe(me, r + "/+/" + me + "/+") and not Mock.may_subscribe(me, r + "/fr/" + o + "/+")
+		and not Mock.may_subscribe(me, r + "/u/" + o) and not Mock.may_subscribe(me, r + "/fm/+/" + me),
+		"the relay refuses a filter over every class and another phone's private ones")
+	_check(not Mock.may_publish(me, r + "/rm/" + o, false, true) and not Mock.may_publish(me, r + "/p/" + o, false, false)
+		and not Mock.may_publish(me, r + "/fr/" + me + "/" + o, true, false) and not Mock.may_publish(me, r + "/lobby", true, false),
+		"... and a card or a request in someone else's name, a retained message on a shared topic")
 	# Every retained message the game writes, as the relay's mayRetain sees its owner.
 	c.raw.clear()
 	c._publish_card()

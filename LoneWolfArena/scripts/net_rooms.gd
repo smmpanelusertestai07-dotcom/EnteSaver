@@ -28,7 +28,9 @@ extends RefCounted
 ## when it is there (it covers the whole card); a card whose "xs" fails is read as an older one
 ## (its "sig" checked, the extension dropped), so a copy with fields added on the way changes
 ## nothing.
-## WHAT ANYONE ON THE RELAY CAN SEND, AND WHAT IT COSTS HERE:
+## WHAT ANYONE ON THE RELAY CAN SEND, AND WHAT IT COSTS HERE (the game's relay lets only a topic's
+## own account publish on "/rm/<id>", mayPublish: what follows also holds against a relay that
+## does not, or a player who makes accounts for it):
 ##  - a flood of cards: a message is only put in a queue (`offer`: one waiting card per host, the
 ##    newest); `pump` (every frame, Cloud) checks at most CHECKS_PER_FRAME cards (a signature each;
 ##    one more for a card whose extension's own fails) and one per host in HOST_GAP_MS. A card that
