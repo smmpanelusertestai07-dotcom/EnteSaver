@@ -4,13 +4,15 @@ extends RefCounted
 ## - TRANSACTIONS (GET /v1/tx): ledger rows and orders merged (an order with a ledger row once; a
 ##   pending / failed / expired one from `orders`; one made here the server did not list), newest
 ##   first, the filters ALL / ADDED / MATCHES / WITHDRAWALS, the status pills, IST times, rupees,
-##   reasons kept to one printable line; 404 "route" says SERVER NOT REACHABLE;
+##   reasons kept to one printable line; each row's wallets (w: the diamonds' part) and a
+##   withdrawal's state (REQUESTED / PAID / REJECTED) and note; 404 "route" says SERVER NOT REACHABLE;
 ## - the orders kept here: a list (ORDERS_MAX, a day at most), check_orders asks each one not
 ##   finished once, keeps the end, says coins_added for a paid one;
 ## - a buy that turns paid raises the pill's one balance by the pack's coins (the server adds them to
 ##   the coins; an older one's paid_coins are counted in too);
-## - WITHDRAW (/v1/withdraw): its body, the coins, error texts, UPI IDs; no team code call is left;
-## - SERVER IS FULL (403 "server_full" on a first hello);
+## - WITHDRAW (/v1/withdraw): its body, both wallets, error texts, UPI IDs, the amounts (100 only by
+##   default; the server's otherwise); no team code call is left;
+## - SERVER IS FULL (403 "server_full" on a first hello), with the server's own limit;
 ## - PAID CUSTOM's list (team size, free places first) and its CREATE fees; the glint's timing;
 ## - friends' chat: CHAT_KEEP_HOURS, old messages deleted (the unread count follows), the TEAM /
 ##   ROOM chat in memory only;
@@ -72,10 +74,11 @@ func _tx_items() -> void:
 	var now := 1764800000000
 	var rows := [
 		{"at": now - 1000, "kind": "fee", "d": -20, "pd": 0, "ref": "t1", "reason": "Entry fee: Friday Brawl", "order": null},
-		{"at": now - 500, "kind": "prize", "d": 40, "pd": 0, "ref": "t1", "reason": "Prize won: Friday Brawl", "order": null},
+		{"at": now - 500, "kind": "prize", "d": 40, "pd": 0, "w": 40, "ref": "t1", "reason": "Prize won: Friday Brawl", "order": null, "withdrawal": null},
 		{"at": now - 3000, "kind": "buy", "d": 0, "pd": 100, "ref": OID_A, "reason": "Coins bought (UPI ₹10.00)",
 			"order": {"oid": OID_A, "inr": "10.00", "utr": "412345678901", "state": "paid", "pack": "c100"}},
-		{"at": now - 200, "kind": "withdraw", "d": -50, "pd": 0, "ref": "w1", "reason": "Withdrawal to x@y (TEST - no money sent)", "order": null},
+		{"at": now - 200, "kind": "withdraw", "d": -100, "pd": 0, "w": -100, "ref": "w1", "reason": "Withdrawal to x@y (requested)", "order": null,
+			"withdrawal": {"upi": "x@y", "state": "requested", "note": ""}},
 		{"at": now - 100, "kind": "test", "d": 1000, "pd": 0, "ref": "", "reason": "Test coins (team code)", "order": null},
 		{"kind": "fee"}, "junk"]
 	var orders := [
@@ -102,13 +105,53 @@ func _tx_items() -> void:
 		and ServerApi.tx_filter(items, "withdrawals").size() == 1 and ServerApi.tx_filter(items, "all").size() == 8,
 		"tx: ADDED (buys, team code), MATCHES (fee, prize), WITHDRAWALS")
 	var wd: Dictionary = ServerApi.tx_filter(items, "withdrawals")[0]
-	_check(int(wd.d) == -50 and ServerApi.tx_reason(wd) == "WITHDRAWAL TO X@Y (TEST - NO MONEY SENT)" and (wd.order as Dictionary).is_empty(),
-		"tx: a withdrawal in coins, no rupees")
+	_check(int(wd.d) == -100 and int(wd.w) == -100 and ServerApi.tx_reason(wd) == "WITHDRAWAL TO X@Y" and (wd.order as Dictionary).is_empty()
+		and String(wd.withdrawal.state) == "requested" and ServerApi.wd_state_text(String(wd.withdrawal.state)) == "REQUESTED",
+		"tx: a withdrawal: 100 diamonds, its state on a chip (not in the words), no rupees")
+	var prize: Dictionary = items.filter(func(e: Dictionary) -> bool: return String(e.kind) == "prize")[0]
+	var fee: Dictionary = items.filter(func(e: Dictionary) -> bool: return String(e.kind) == "fee")[0]
+	_check(ServerApi.tx_parts(prize) == [0, 40] and ServerApi.tx_parts(fee) == [-20, 0] and ServerApi.tx_parts(buy) == [100, 0]
+		and (fee.withdrawal as Dictionary).is_empty(), "tx: which wallet moved: a prize's diamonds, a fee's coins (a row of before the wallets: coins)")
 	_check(ServerApi.ist_text(1764800000000) == "04 DEC 2025  ·  03:43 IST", "tx: IST time (%s)" % ServerApi.ist_text(1764800000000))
 	_check(ServerApi.clean_reason("Prize:\n<b>x</b>" + "y".repeat(100)).length() == ServerApi.TX_REASON_MAX
 		and not ServerApi.clean_reason("a\nb").contains("\n"), "tx: a reason kept to one line, TX_REASON_MAX long")
 	_check(ServerApi.inr_text("10.00") == "₹10" and ServerApi.inr_text(10.5) == "₹10.50" and ServerApi.inr_text(null) == "", "tx: rupees")
-	_check(ServerApi.tx_reason({"kind": "daily", "reason": ""}) == "DAILY COINS", "tx: no reason: the kind's words")
+	_check(ServerApi.tx_reason({"kind": "daily", "reason": ""}) == "DAILY COINS" and ServerApi.tx_reason({"kind": "bonus", "reason": ""}) == "WELCOME BONUS"
+		and ServerApi.tx_reason({"kind": "withdraw_back", "reason": ""}) == "WITHDRAWAL RETURNED", "tx: no reason: the kind's words")
+	_tx_withdrawals()
+
+
+## The three states of a withdrawal (REQUESTED, PAID, REJECTED with its note, the diamonds back),
+## the WITHDRAWALS chip, a broken withdrawal kept to what may show, a welcome bonus under ADDED.
+func _tx_withdrawals() -> void:
+	var rows := [
+		{"at": 50, "kind": "withdraw", "d": -100, "w": -100, "ref": "w1", "reason": "Withdrawal to a@okbank (paid)",
+			"withdrawal": {"upi": "a@okbank", "state": "paid", "note": "UTR 412345678901"}},
+		{"at": 40, "kind": "withdraw_back", "d": 100, "w": 100, "ref": "w2", "reason": "Withdrawal rejected: Name does not match",
+			"withdrawal": {"upi": "a@okbank", "state": "rejected", "note": "Name does not match"}},
+		{"at": 30, "kind": "withdraw", "d": -100, "w": -100, "ref": "w2", "reason": "Withdrawal to a@okbank (rejected)",
+			"withdrawal": {"upi": "a@okbank", "state": "REJECTED", "note": "Name does not match\nthe UPI ID" + "x".repeat(300)}},
+		{"at": 20, "kind": "withdraw", "d": -100, "w": -100, "ref": "w3", "reason": "Withdrawal to a@okbank (requested)",
+			"withdrawal": {"upi": "a@okbank", "state": "requested", "note": ""}},
+		{"at": 15, "kind": "withdraw", "d": -100, "w": -500, "ref": "w4", "reason": "", "withdrawal": {"upi": 5, "state": "odd", "note": 7}},
+		{"at": 10, "kind": "bonus", "d": 10, "w": 0, "ref": "", "reason": "Welcome bonus", "withdrawal": null, "order": null},
+		{"at": 5, "kind": "fee", "d": -20, "w": -5, "ref": "t1", "reason": "Entry fee: X", "withdrawal": "junk"}]
+	var items := ServerApi.tx_items(rows, [], [])
+	var wds := ServerApi.tx_filter(items, "withdrawals")
+	_check(wds.size() == 5 and ServerApi.tx_filter(items, "added").size() == 1 and String(ServerApi.tx_filter(items, "added")[0].kind) == "bonus"
+		and ServerApi.tx_filter(items, "matches").size() == 1, "tx: WITHDRAWALS lists every row of a withdrawal (the diamonds back too); a welcome bonus is ADDED")
+	var states := wds.map(func(e: Dictionary) -> String: return ServerApi.wd_state_text(String(e.withdrawal.state)))
+	_check(states == ["PAID", "REJECTED", "REJECTED", "REQUESTED", "REQUESTED"], "tx: the chips: PAID, REJECTED, REQUESTED (an unknown state: REQUESTED) %s" % str(states))
+	_check(String(wds[0].withdrawal.note) == "UTR 412345678901" and ServerApi.tx_reason(wds[0]) == "WITHDRAWAL TO A@OKBANK"
+		and ServerApi.tx_reason(wds[1]) == "WITHDRAWAL REJECTED: NAME DOES NOT MATCH" and ServerApi.tx_parts(wds[1]) == [0, 100],
+		"tx: a paid one's note; a rejected one gives the diamonds back with the reason")
+	var long_note := String(wds[2].withdrawal.note)
+	_check(long_note.length() == ServerApi.TX_NOTE_MAX and not long_note.contains("\n") and long_note.begins_with("Name does not match the UPI ID"),
+		"tx: a note kept to one line, TX_NOTE_MAX long")
+	_check(int(wds[4].w) == -100 and String(wds[4].withdrawal.upi) == "" and String(wds[4].withdrawal.note) == "" and ServerApi.tx_reason(wds[4]) == "WITHDRAWAL",
+		"tx: a broken row: the diamonds' part never above the change, no UPI or note shown, the kind's words")
+	var fee: Dictionary = items.filter(func(e: Dictionary) -> bool: return String(e.kind) == "fee")[0]
+	_check((fee.withdrawal as Dictionary).is_empty() and ServerApi.tx_parts(fee) == [-15, -5], "tx: a fee paid partly with diamonds: both parts")
 
 
 func _tx_fetch() -> void:
@@ -182,18 +225,24 @@ func _buy_raises_pill() -> void:
 
 func _withdraw() -> void:
 	var api := _api()
-	api._set_coins(1010)
+	api._set_coins(1010, 200)
 	_check(not api.has_method("test_coins"), "no TEAM CODE call left (/v1/testcoins is gone)")
 	_check(ServerApi.clean_upi(" Name.1@okBank ") == "name.1@okbank" and ServerApi.clean_upi("name") == "" and ServerApi.clean_upi("a@b@c") == ""
 		and ServerApi.clean_upi("x@bank") == "" and ServerApi.clean_upi("ab@b1") == "" and ServerApi.clean_upi("a b@bank") == "",
 		"withdraw: a UPI ID like name@bank")
-	answers = [[200, {"ok": true, "wid": "W1", "amount": 50, "state": "test", "note": "TEST", "coins": 960}]]
+	answers = [[200, {"ok": true, "wid": "W1", "amount": 100, "state": "requested", "note": "", "coins": 910, "win_coins": 100}]]
 	var wd := []
-	api.withdraw("name@bank", 50, func(ok: bool, data: Dictionary, err: String) -> void: wd.append([ok, data.get("wid", ""), err]))
-	_check(String(sent.back().path).ends_with("/v1/withdraw") and JSON.parse_string(String(sent.back().body)) == {"upi": "name@bank", "amount": 50.0}
-		and wd == [[true, "W1", ""]] and api.coins == 960, "withdraw: POST /v1/withdraw {upi, amount}, the coins follow")
-	_check(ServerApi.withdraw_err("coins") == "NOT ENOUGH COINS" and ServerApi.withdraw_err("bad") == "CHECK UPI ID"
-		and ServerApi.withdraw_err("slow") == "MAX 3 REQUESTS A DAY" and ServerApi.WITHDRAW_AMOUNTS == [50, 100], "withdraw: its error texts, 50 and 100 coins")
+	api.withdraw("name@bank", 100, func(ok: bool, data: Dictionary, err: String) -> void: wd.append([ok, data.get("wid", ""), err]))
+	_check(String(sent.back().path).ends_with("/v1/withdraw") and JSON.parse_string(String(sent.back().body)) == {"upi": "name@bank", "amount": 100.0}
+		and wd == [[true, "W1", ""]] and api.coins == 910 and api.win_coins == 100 and api.deposit_coins == 810,
+		"withdraw: POST /v1/withdraw {upi, amount}; both wallets follow (100 diamonds out)")
+	_check(ServerApi.withdraw_err("win") == "NOT ENOUGH DIAMONDS: ONLY DIAMONDS CAN BE WITHDRAWN, NOT COINS"
+		and ServerApi.withdraw_err("coins") == "NOT ENOUGH DIAMONDS FOR THIS AMOUNT" and ServerApi.withdraw_err("bad").contains("CHECK THE UPI ID")
+		and ServerApi.withdraw_err("slow").begins_with("MAX 3 REQUESTS A DAY") and ServerApi.withdraw_err("amount").contains("PICK ONE SHOWN HERE")
+		and ServerApi.withdraw_err("net") == ServerApi.NO_ANSWER and ServerApi.UPI_ERR_TEXT == "CHECK UPI ID", "withdraw: its error texts, in plain words")
+	_check(ServerApi.WITHDRAW_AMOUNTS == [100] and api.withdraw_amounts() == [100], "withdraw: 100 diamonds only (the default: minimum and maximum 100)")
+	api.set_cfg(ServerApi.clean_cfg({"withdraw_amounts": [500, 100, 200]}))
+	_check(api.withdraw_amounts() == [100, 200, 500], "withdraw: the server's amounts (cfg.withdraw_amounts)")
 	api.free()
 
 
@@ -242,7 +291,9 @@ func _server_full() -> void:
 	api.hello()
 	_check(sent.size() == 1 and got == [[false, "server_full"]] and not api._hello_wait, "server full: nothing signed sent after it, no hello again")
 	_check(ServerApi.err_text("server_full") == "SERVER IS FULL" and ServerApi.SERVER_FULL_TEXT.contains("100 PLAYERS MAX")
-		and ServerApi.SERVER_FULL_TEXT.contains("ASK THE OWNER FOR A SPOT"), "server full: what it says")
+		and ServerApi.SERVER_FULL_TEXT.contains("ASK THE OWNER FOR A SPOT") and api.full_text() == ServerApi.SERVER_FULL_TEXT, "server full: what it says")
+	api.set_cfg(ServerApi.clean_cfg({"max_accounts": 300}))
+	_check(api.full_text().contains("300 PLAYERS MAX"), "server full: with the server's own limit (cfg.max_accounts)")
 	api.forget()
 	_check(not api.full, "server full: a new key asks again")
 	api.free()

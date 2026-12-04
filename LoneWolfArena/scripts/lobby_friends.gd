@@ -624,13 +624,14 @@ func _paid_error(err: String, kind: String) -> void:
 
 
 ## CREATE on the CUSTOM ROOM page: the create form of a free room (no fee) or, from PAID CUSTOM, of a
-## paid one (its fee row 5 .. 50, no FREE: the last fee picked, 10 at first).
+## paid one (its fee row: the server's fees, no FREE; the last fee picked while the server still
+## takes it, else Server.pick_fee's: 10 at first).
 func create_page(paid: bool) -> void:
 	room_draft.paid = paid
 	if not paid:
 		room_draft.fee = 0
-	elif not int(room_draft.get("fee", 0)) in ServerApi.FEES:
-		room_draft.fee = 10
+	else:
+		room_draft.fee = Server.pick_fee(int(room_draft.get("fee", 0)))
 	if paid:
 		room_draft.public = true
 	open("room")

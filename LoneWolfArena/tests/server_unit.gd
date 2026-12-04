@@ -8,7 +8,7 @@ extends RefCounted
 ## - 401 "hello": hello, then the call once more, never twice; 409 "ts": max(now, last + 1), once
 ##   more; 403 "closed" (the coins moved to another phone): no call any more, until DELETE MY DATA;
 ## - the lobby's poll only while the lobby shows, the app has the focus and the key exists;
-## - CREATE ROOM's ENTRY FEE row (FREE, 5 ... 50) and its lines; a PAID row marked by its room ID AND
+## - CREATE ROOM's ENTRY FEE row (the server's fees: 5 ... 50 by default) and its lines; a PAID row marked by its room ID AND
 ##   host (never another host's room with the same ID); the roster START sends and "unpaid"'s names;
 ##   a room's ID asked at the server (/v1/t/open?code=); /t/create's body; /beat until the challenge
 ##   is no longer "started"; win_team (BLUE 0, ORANGE 1, -1); the outcome lines (this player's own
@@ -19,7 +19,16 @@ extends RefCounted
 ## - the recovery code kept for its account only, never sent, dropped by I SAVED IT and by forget;
 ## - BUY COINS: the packs, an order (POST /v1/buy), its state (pending, paid: both balances, expired),
 ##   the last order kept for CHECK LAST PAYMENT, the QR's SVG to a texture, the clock;
-## - the prize banner's numbers (the pot, a team game's share, the count up).
+## - the prize banner's numbers (the pot, a team game's share, the count up);
+## - THE TWO WALLETS: the balance and its WINNING part (diamonds) from every answer that carries
+##   them, deposit = the rest, "--" until an answer said both, an old server's answers (winning 0),
+##   an entry fee (deposit first), a prize (diamonds), a refund, a withdrawal;
+## - RUNTIME SETTINGS (GET /v1/status's cfg): cleaned key by key (types, ranges, list sizes; the
+##   defaults else), asked when the lobby shows and every CFG_REFRESH_S while it does (CFG_MAINT_S
+##   in a maintenance, CFG_RETRY_S after no answer), a 503 "maintenance" / 403 "off" answer taken at
+##   once and the settings asked again soon, UPDATE NEEDED against VERSION_CODE (the same as
+##   export_presets.cfg's version/code), the server's account limit in SERVER IS FULL;
+## - the welcome bonus: a ledger's "bonus" row due once per account and row, then kept as shown.
 ## The settings' version 10 (PAID CHALLENGE INVITES) is in tests/run_tests.gd's _test_settings_v6.
 
 var t: Node
@@ -30,6 +39,7 @@ const RECOVERY_TEST := "user://server_unit_recovery.json"
 const CODE := "ABCD-EFGH-JKLM"
 const ORDER_TEST := "user://server_unit_order.json"
 const OID := "WA0123456789ABCDEF01234567"
+const BONUS_TEST := "user://server_unit_bonus.json"
 ## A tiny valid SVG (three squares, like a QR's corners), base64 as /v1/buy sends qr_svg.
 const QR_B64 := "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOSIgaGVpZ2h0PSIyOSIgdmlld0JveD0iMCAwIDI5IDI5Ij48cmVjdCB3aWR0aD0iMjkiIGhlaWdodD0iMjkiIGZpbGw9IiNmZmYiLz48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNyIgaGVpZ2h0PSI3IiBmaWxsPSIjMDAwIi8+PHJlY3QgeD0iMjAiIHk9IjIiIHdpZHRoPSI3IiBoZWlnaHQ9IjciIGZpbGw9IiMwMDAiLz48cmVjdCB4PSIyIiB5PSIyMCIgd2lkdGg9IjciIGhlaWdodD0iNyIgZmlsbD0iIzAwMCIvPjwvc3ZnPg=="
 
@@ -64,6 +74,12 @@ static func run(runner: Node) -> void:
 	me._texts()
 	me._buy()
 	me._prize()
+	me._wallets()
+	me._cfg_clean()
+	me._cfg_fetch()
+	me._cfg_closed()
+	me._version()
+	me._bonus()
 	me.cloud.free()
 
 
@@ -80,12 +96,16 @@ func _transport(req: Dictionary, done: Callable) -> void:
 	done.call(int(a[0]), JSON.stringify(a[1]))
 
 
-## A fresh client on the fake transport, signing with `cloud`.
-func _api(shown := false) -> ServerApi:
+## A fresh client on the fake transport, signing with `cloud`. The runtime settings are held still
+## (no GET /v1/status from _process) unless `cfg` (the settings' own tests).
+func _api(shown := false, cfg := false) -> ServerApi:
 	var api: ServerApi = ShownServer.new() if shown else ServerApi.new()
 	api.transport = _transport
 	api.identity = cloud
 	api.recovery_path = RECOVERY_TEST
+	api.bonus_path = BONUS_TEST
+	if not cfg:
+		api._cfg_t = 1.0e9
 	sent.clear()
 	answers.clear()
 	return api
@@ -169,11 +189,13 @@ func _retries() -> void:
 	var api := _api()
 	var got := []
 	var hello_ok := {"ok": true, "id": cloud.my_id, "coins": 200, "fresh": true, "recovery": CODE, "daily": 50, "now": 1}
-	answers = [[401, {"ok": false, "err": "hello"}], [200, hello_ok], [200, {"ok": true, "coins": 200, "ledger": [], "now": 2}]]
+	answers = [[401, {"ok": false, "err": "hello"}], [200, hello_ok], [200, {"ok": true, "coins": 200, "ledger": [], "now": 2}],
+		[200, {"ok": true, "coins": 200, "ledger": [], "now": 3}]]
 	api.fetch_me(func(ok: bool, _d: Dictionary, err: String) -> void: got.append([ok, err]))
 	var paths := sent.map(func(r: Dictionary) -> String: return String(r.path).trim_prefix(ServerApi.base_path()))
-	_check(paths == ["/v1/me", ServerApi.HELLO_PATH, "/v1/me"] and got == [[true, ""]],
+	_check(paths.slice(0, 3) == ["/v1/me", ServerApi.HELLO_PATH, "/v1/me"] and got == [[true, ""]],
 		"server: 401 hello -> hello, then the call once more (%s)" % str(paths))
+	_check(paths.size() == 4 and paths[3] == "/v1/me", "server: a new account (fresh): its ledger read too (the welcome bonus)")
 	var hb: Variant = JSON.parse_string(String(sent[1].body)) if sent.size() > 1 else null
 	_check(hb is Dictionary and String((hb as Dictionary).get("pk", "")) == cloud.public_key_pem() and (hb as Dictionary).has("name")
 		and (hb as Dictionary).has("ver"), "server: hello carries the public key, the name and the version")
@@ -181,7 +203,7 @@ func _retries() -> void:
 	_check(ServerApi.kept_recovery(cloud.my_id, RECOVERY_TEST) == CODE, "server: the first hello's recovery code is kept on this phone")
 	got.clear()
 	sent.clear()
-	answers = [[401, {"ok": false, "err": "hello"}], [200, hello_ok], [401, {"ok": false, "err": "hello"}], [200, {"ok": true}]]
+	answers = [[401, {"ok": false, "err": "hello"}], [200, hello_ok.merged({"fresh": false}, true)], [401, {"ok": false, "err": "hello"}], [200, {"ok": true}]]
 	api.fetch_me(func(ok: bool, _d: Dictionary, err: String) -> void: got.append([ok, err]))
 	_check(sent.size() == 3 and got == [[false, "hello"]], "server: a second 401 is an answer, not another hello")
 	got.clear()
@@ -245,10 +267,18 @@ func _polling() -> void:
 
 
 func _fees() -> void:
-	_check(ServerApi.fee_choices() == [0, 5, 10, 20, 30, 40, 50] and ServerApi.FEES == [5, 10, 20, 30, 40, 50],
-		"server: the fees are 5, 10, 20, 30, 40 and 50")
-	_check(ServerApi.create_fees(true) == [5, 10, 20, 30, 40, 50] and ServerApi.create_fees(false).is_empty(),
+	var api := _api()
+	_check(api.fee_choices() == [0, 5, 10, 20, 30, 40, 50] and ServerApi.FEES == [5, 10, 20, 30, 40, 50] and api.fees() == ServerApi.FEES,
+		"server: the fees are 5, 10, 20, 30, 40 and 50 (the defaults, until the server says others)")
+	_check(api.create_fees(true) == [5, 10, 20, 30, 40, 50] and api.create_fees(false).is_empty(),
 		"server: CREATE on PAID CUSTOM offers 5 .. 50 (no FREE), on CUSTOM ROOM no fee")
+	_check(api.pick_fee(20) == 20 and api.pick_fee(0) == 10 and api.pick_fee(7) == 10, "server: the draft's fee kept while offered, else 10")
+	api.set_cfg(ServerApi.clean_cfg({"fees": [25, 15, 100]}))
+	_check(api.create_fees(true) == [15, 25, 100] and api.fee_choices() == [0, 15, 25, 100] and api.pick_fee(20) == 25 and api.pick_fee(100) == 100,
+		"server: the owner's fees (cfg.fees, in rising order) are the ones offered; a fee no longer offered: the second one")
+	api.set_cfg(ServerApi.clean_cfg({"fees": [40]}))
+	_check(api.pick_fee(5) == 40, "server: one fee offered: that one")
+	api.free()
 	var lf := LobbyFriends.new(null)
 	lf.room_draft.page = "room"
 	lf.room_draft.fee = 20
@@ -263,11 +293,20 @@ func _fees() -> void:
 	var line := page.find_child("RoomFeeLine", true, false) as Label
 	_check(texts == ["5", "10", "20", "30", "40", "50"] and on20 != null and bool(on20.get_meta("on"))
 		and page.find_child("RoomFee_0", true, false) == null, "server: the paid create page's ENTRY FEE row (%s), the draft's fee chosen, no FREE" % str(texts))
-	_check(line != null and line.text == RoomCreate.fee_line(20, 2) and line.text.contains("UP TO 80") and RoomCreate.fee_line(0, 2) == RoomCreate.FREE_LINE,
-		"server: the line under it says the pool of a full room")
+	_check(line != null and line.text == RoomCreate.fee_line(20, 2) and line.text.contains("UP TO 80 DIAMONDS") and RoomCreate.fee_line(0, 2) == RoomCreate.FREE_LINE,
+		"server: the line under it says the pool of a full room, in diamonds (a prize goes to the WINNING wallet)")
 	_check(RoomCreate.create_caption(0) == "CREATE ROOM" and RoomCreate.create_caption(20) == "CREATE PAID ROOM"
 		and RoomCreate.fee_line(20, 2).contains("ONLY WHEN THE MATCH STARTS"), "server: CREATE PAID ROOM pays nothing: the host's fee is taken at START")
 	page.free()
+	# the server's own fees (Server.cfg): the row offers them
+	Server.set_cfg(ServerApi.clean_cfg({"fees": [15, 25, 60]}))
+	lf.room_draft.fee = 25
+	page = RoomCreate.build(lf)
+	_check(page.find_child("RoomFee_15", true, false) != null and page.find_child("RoomFee_60", true, false) != null
+		and page.find_child("RoomFee_5", true, false) == null and bool((page.find_child("RoomFee_25", true, false) as Button).get_meta("on")),
+		"server: the create page's fee row is the server's fees (cfg.fees)")
+	page.free()
+	Server.set_cfg(ServerApi.default_cfg())
 	# the free tab's create page: no fee row, whatever fee a paid draft left
 	lf.room_draft.paid = false
 	page = RoomCreate.build(lf)
@@ -288,9 +327,13 @@ func _paid_rows() -> void:
 	var card_b := ServerApi.clean_card(other)
 	_check(String(card_a.get("tid", "")) == "t1" and int(card_a.get("fee", 0)) == 20 and String(card_a.get("host_name", "")) == "ANNA",
 		"server: a CARD is taken cleaned")
-	_check(ServerApi.clean_card(raw.merged({"fee": 7}, true)).is_empty() and ServerApi.clean_card(raw.merged({"size": 3}, true)).is_empty()
+	_check(ServerApi.clean_card(raw.merged({"fee": 0}, true)).is_empty() and ServerApi.clean_card(raw.merged({"fee": -5}, true)).is_empty()
+		and ServerApi.clean_card(raw.merged({"fee": ServerApi.FEE_MAX + 1}, true)).is_empty() and ServerApi.clean_card(raw.merged({"fee": "20"}, true)).is_empty()
+		and ServerApi.clean_card(raw.merged({"fee": 2.5}, true)).is_empty() and ServerApi.clean_card(raw.merged({"size": 3}, true)).is_empty()
 		and ServerApi.clean_card(raw.merged({"tid": ""}, true)).is_empty() and ServerApi.clean_card("x").is_empty(),
-		"server: a CARD with a fee or size off the list, or no tid, is dropped")
+		"server: a CARD with no fee (or not a whole number in range), a size off the list or no tid is dropped")
+	_check(int(ServerApi.clean_card(raw.merged({"fee": 7}, true)).get("fee", 0)) == 7,
+		"server: a CARD's fee need not be one offered now (a room made before the owner changed the fees)")
 	_check(String(ServerApi.paid_card([card_a, card_b], "123456", host_a).get("tid", "")) == "t1"
 		and String(ServerApi.paid_card([card_a, card_b], "123456", host_b).get("tid", "")) == "t2"
 		and ServerApi.paid_card([card_a], "123456", host_b).is_empty() and ServerApi.paid_card([card_a], "654321", host_a).is_empty(),
@@ -364,7 +407,8 @@ func _closed() -> void:
 	api.forget()
 	answers = [[200, {"ok": true, "coins": 0, "fresh": true, "recovery": "", "daily": 0}]]
 	api._process(1.5)
-	_check(not api.closed and sent.size() == 2 and String(sent[1].path).ends_with(ServerApi.HELLO_PATH), "server: DELETE MY DATA (a new key): hello again")
+	_check(not api.closed and sent.size() == 3 and String(sent[1].path).ends_with(ServerApi.HELLO_PATH) and String(sent[2].path).ends_with("/v1/me"),
+		"server: DELETE MY DATA (a new key): hello again (a new account: its ledger read)")
 	api.free()
 
 
@@ -434,17 +478,17 @@ func _outcome() -> void:
 	var me := cloud.my_id
 	var won := {"win_team": 1, "prize_each": 40, "winners": [me, "q"]}
 	var lost := {"win_team": 0, "prize_each": 40, "winners": ["q"]}
-	_check(ServerApi.outcome_line("done", won, "", me, 20) == "+40 COINS WON" and ServerApi.outcome_line("done", lost, "", me, 20) == "ENTRY LOST"
-		and ServerApi.outcome_line("done", lost, "won", me, 20) == "+40 COINS WON" and ServerApi.outcome_line("done", won, "lost", "z", 20) == "ENTRY LOST",
-		"server: +N COINS WON / ENTRY LOST")
-	_check(ServerApi.outcome_line("refunded", {}, "", me, 20) == "REFUNDED 20 COINS"
-		and ServerApi.outcome_line("done", {"win_team": -1, "prize_each": 0, "winners": []}, "", me, 20) == "REFUNDED 20 COINS"
-		and ServerApi.outcome_line("started", {}, "refunded", me, 10) == "REFUNDED 10 COINS", "server: REFUNDED N COINS")
-	_check(ServerApi.outcome_line("done", won, "won", me, 20, 41) == "+41 COINS WON" and ServerApi.outcome_line("done", won, "", me, 20, 0) == "+40 COINS WON",
+	_check(ServerApi.outcome_line("done", won, "", me, 20) == "+40 DIAMONDS WON" and ServerApi.outcome_line("done", lost, "", me, 20) == "ENTRY LOST"
+		and ServerApi.outcome_line("done", lost, "won", me, 20) == "+40 DIAMONDS WON" and ServerApi.outcome_line("done", won, "lost", "z", 20) == "ENTRY LOST",
+		"server: +N DIAMONDS WON (a prize goes to the WINNING wallet) / ENTRY LOST")
+	_check(ServerApi.outcome_line("refunded", {}, "", me, 20) == "ENTRY FEE 20 REFUNDED"
+		and ServerApi.outcome_line("done", {"win_team": -1, "prize_each": 0, "winners": []}, "", me, 20) == "ENTRY FEE 20 REFUNDED"
+		and ServerApi.outcome_line("started", {}, "refunded", me, 10) == "ENTRY FEE 10 REFUNDED", "server: ENTRY FEE N REFUNDED")
+	_check(ServerApi.outcome_line("done", won, "won", me, 20, 41) == "+41 DIAMONDS WON" and ServerApi.outcome_line("done", won, "", me, 20, 0) == "+40 DIAMONDS WON",
 		"server: the prize this player won (me.prize: a share's leftover coins too)")
 	var page := {"t": {"state": "done", "outcome": won}, "players": [], "me": {"st": "won", "team": 1, "prize": 41}}
-	_check(ServerApi.page_line(page, me, 20) == "+41 COINS WON" and ServerApi.page_line({"t": {"state": "started", "outcome": null}, "me": null}, me, 20) == ServerApi.WAITING_LINE
-		and ServerApi.page_line({"t": {"state": "started"}, "me": {"st": "refunded", "prize": 0}}, me, 20) == "REFUNDED 20 COINS",
+	_check(ServerApi.page_line(page, me, 20) == "+41 DIAMONDS WON" and ServerApi.page_line({"t": {"state": "started", "outcome": null}, "me": null}, me, 20) == ServerApi.WAITING_LINE
+		and ServerApi.page_line({"t": {"state": "started"}, "me": {"st": "refunded", "prize": 0}}, me, 20) == "ENTRY FEE 20 REFUNDED",
 		"server: GET /v1/t/<tid>'s line (left out of the roster at START: the fee back)")
 	_check(ServerApi.outcome_line("started", {}, "paid", me, 20) == ServerApi.WAITING_LINE and ServerApi.outcome_line("", {}, "", me, 20) == ServerApi.WAITING_LINE
 		and ServerApi.WAITING_LINE == "WAITING FOR THE RESULT...", "server: WAITING FOR THE RESULT... while it is not decided")
@@ -456,7 +500,7 @@ func _outcome() -> void:
 	var body: Variant = JSON.parse_string(String(sent[0].body)) if not sent.is_empty() else null
 	_check(String(sent[0].path).ends_with("/v1/t/t5/result") and body is Dictionary and int((body as Dictionary).win_team) == 1
 		and (body as Dictionary).cheat == false, "server: /result carries the side that won and cheat")
-	_check(lines == [ServerApi.WAITING_LINE, "+40 COINS WON"] and api.coins == 240 and not api.result_due(),
+	_check(lines == [ServerApi.WAITING_LINE, "+40 DIAMONDS WON"] and api.coins == 240 and not api.result_due(),
 		"server: the outcome line: WAITING at once, the prize once settled")
 	_check(sent.size() == 2 and String(sent[1].path).ends_with("/v1/t/t5") and String(sent[1].method) == "GET",
 		"server: a prize won: the challenge read once for this player's own prize")
@@ -467,10 +511,10 @@ func _outcome() -> void:
 	api.paid = {"tid": "t6", "fee": 20, "role": "player", "code": "1", "started": true, "team": 0}
 	answers = [[200, {"ok": true, "settled": true, "outcome": won, "coins": 240}], [200, page.merged({"ok": true})]]
 	api.report_result(0, false, func(x: String) -> void: lines.append(x))
-	_check(lines == [ServerApi.WAITING_LINE, "+40 COINS WON", "+41 COINS WON"], "server: then the line with this player's own prize (%s)" % str(lines))
+	_check(lines == [ServerApi.WAITING_LINE, "+40 DIAMONDS WON", "+41 DIAMONDS WON"], "server: then the line with this player's own prize (%s)" % str(lines))
 	lines.clear()
 	api._read_outcome("t5", 20, me, 0, func(x: String) -> void: lines.append(x))
-	_check(lines == [ServerApi.LATER_LINE], "server: the reads done, the line says the coins will show it")
+	_check(lines == [ServerApi.LATER_LINE] and ServerApi.LATER_LINE.contains("COINS PAGE"), "server: the reads done, the line says the COINS page will show it")
 	api.free()
 
 
@@ -537,7 +581,7 @@ func _invites() -> void:
 	var host_blocked := "d".repeat(32)
 	var raw := {"tid": "i1", "host": host_ok, "host_name": "CARL", "name": "ROOM", "code": "121212", "fee": 10, "size": 1, "invited": now}
 	api.take_invites([raw, raw, raw.merged({"tid": "i2", "host": host_blocked}, true), raw.merged({"tid": "i3", "host": cloud.my_id}, true),
-		raw.merged({"tid": "i4", "fee": 3}, true)])
+		raw.merged({"tid": "i4", "fee": 0}, true)])
 	_check(api.invites.size() == 3, "server: invites taken once each, well-formed only")
 	api.take_invites([raw])
 	_check(api.invites.size() == 3, "server: an invite shown before never comes back")
@@ -579,8 +623,9 @@ func _recovery() -> void:
 		"server: I SAVED IT drops it from this phone")
 	# hello keeps it; no request ever carries it; forget drops it
 	var api := _api()
-	answers = [[200, {"ok": true, "coins": 200, "fresh": true, "recovery": CODE, "daily": 0, "now": 1}], [200, {"ok": true, "coins": 200}],
-		[200, {"ok": true, "coins": 200, "ledger": []}], [200, {"ok": true, "coins": 200}]]
+	answers = [[200, {"ok": true, "coins": 200, "fresh": true, "recovery": CODE, "daily": 0, "now": 1}], [200, {"ok": true, "coins": 200, "ledger": []}],
+		[200, {"ok": true, "coins": 200}], [200, {"ok": true, "coins": 200, "ledger": []}], [200, {"ok": true, "coins": 200}],
+		[200, {"ok": true, "coins": 200, "win_coins": 0, "ledger": []}]]
 	api.hello()
 	api.poll_lobby()
 	api.fetch_me()
@@ -589,8 +634,10 @@ func _recovery() -> void:
 	for r: Dictionary in sent:
 		if String(r.url).contains("ABCD") or String(r.body).contains(CODE) or " ".join(r.headers as PackedStringArray).contains(CODE):
 			leaked = true
-	_check(ServerApi.kept_recovery(cloud.my_id, path) == CODE and sent.size() == 4 and not leaked, "server: the kept recovery code is never sent")
-	_check(String(sent[3].body).contains("WXYZ-WXYZ-WXYZ"), "server: RESTORE COINS sends only the code typed")
+	var paths := sent.map(func(r: Dictionary) -> String: return String(r.path).trim_prefix(ServerApi.base_path()))
+	_check(ServerApi.kept_recovery(cloud.my_id, path) == CODE and sent.size() == 6 and not leaked, "server: the kept recovery code is never sent (%s)" % str(paths))
+	_check(paths.size() == 6 and paths[4] == "/v1/recover" and String(sent[4].body).contains("WXYZ-WXYZ-WXYZ") and paths[5] == "/v1/me",
+		"server: RESTORE COINS sends only the code typed; both wallets read after it")
 	api.forget()
 	_check(ServerApi.kept_recovery(cloud.my_id, path) == "" and api.coins == -1 and api.paid.is_empty() and api.invites.is_empty(),
 		"server: DELETE MY DATA forgets the coins shown and the recovery code")
@@ -622,6 +669,8 @@ func _texts() -> void:
 		"server: the ledger's rows cleaned and named")
 	_check(ServerApi.PACKS.map(func(p: Dictionary) -> String: return ServerApi.pack_text(p)) == ["10 COINS ₹1", "100 COINS ₹10",
 		"500 COINS ₹50", "1000 COINS ₹100"], "server: BUY COINS shows the 10, 100, 500 and 1000 packs with their prices")
+	_check(ServerApi.pack_text({"coins": 50, "inr": 4.5}) == "50 COINS ₹4.50" and ServerApi.pack_text({"coins": 20, "inr": "2.00"}) == "20 COINS ₹2",
+		"server: a pack's price with paise (the server's packs)")
 
 
 ## BUY COINS on the fake transport: an order, pending, paid (both balances), a broken answer, an
@@ -703,3 +752,270 @@ func _prize() -> void:
 	_check(b.visible and r.position.y >= 0.078 * u and r.end.y < 720 * 0.25 and not r.has_point(Vector2(640, 360))
 		and r.position.x > 1280 * 0.25 and r.end.x < 1280 * 0.75, "prize: small, top centre under the score bar, clear of the crosshair %s" % str(r))
 	hud.free()
+
+
+## THE TWO WALLETS: what each answer says of the balance and its WINNING part (the diamonds).
+func _wallets() -> void:
+	var api := _api()
+	api.order_path = ORDER_TEST
+	var changes := [0]
+	api.coins_changed.connect(func(_n: int) -> void: changes[0] += 1)
+	_check(api.coins == -1 and not api.wallets_known() and api.wallet_text(api.win_coins) == "--" and api.wallet_text(api.deposit_coins) == "--",
+		"wallets: nothing known at first: both read \"--\"")
+	answers = [[200, {"ok": true, "coins": 120, "fresh": false, "recovery": "", "daily": 0}]]
+	api.hello()
+	_check(api.coins == 120 and not api.wallets_known() and api.wallet_text(api.deposit_coins) == "--",
+		"wallets: hello says the balance only: the wallets wait for the lobby's poll (never a wrong split)")
+	answers = [[200, {"ok": true, "coins": 120, "win_coins": 45, "active": "", "invites": [], "now": 5}]]
+	api.poll_lobby()
+	_check(api.wallets_known() and api.win_coins == 45 and api.deposit_coins == 75 and api.wallet_text(api.win_coins) == "45"
+		and api.wallet_text(api.deposit_coins) == "75" and api.total_coins() == 120, "wallets: /v1/lobby: 45 diamonds (WINNING) and 75 coins (DEPOSIT) of 120")
+	var n: int = changes[0]
+	answers = [[200, {"ok": true, "coins": 120, "win_coins": 60, "ledger": []}]]
+	api.fetch_me()
+	_check(changes[0] == n + 1 and api.win_coins == 60 and api.deposit_coins == 60, "wallets: /v1/me: only the split moved: coins_changed all the same")
+	answers = [[200, {"ok": true, "coins": 50, "win_coins": 80, "ledger": []}]]
+	api.fetch_me()
+	_check(api.coins == 50 and api.win_coins == 50 and api.deposit_coins == 0, "wallets: WINNING never above the balance, DEPOSIT never negative")
+	answers = [[200, {"ok": true, "coins": 90, "active": "", "invites": [], "now": 6}]]
+	api.poll_lobby()
+	_check(api.coins == 90 and api.win_coins == 0 and api.deposit_coins == 90 and api.wallets_known() and api.wallet_text(api.win_coins) == "0",
+		"wallets: an old server's answer (no win_coins): winning 0, no \"--\"")
+	# an entry fee takes the deposit first: the WINNING part only drops down to the balance
+	answers = [[200, {"ok": true, "coins": 100, "win_coins": 30, "ledger": []}], [200, {"ok": true, "coins": 50}]]
+	api.fetch_me()
+	api.join_challenge({"tid": "j1", "fee": 50, "code": "121212", "host": "h", "size": 1})
+	_check(api.coins == 50 and api.win_coins == 30 and api.deposit_coins == 20 and api.wallets_known(),
+		"wallets: a fee of 50 from 70 coins and 30 diamonds: the coins pay it")
+	api.paid = {"tid": "j1", "role": "host", "fee": 40, "code": "1", "size": 1, "started": false}
+	answers = [[200, {"ok": true, "coins": 10}]]
+	api.start_challenge([{"id": "a", "team": 0}, {"id": "b", "team": 1}])
+	_check(api.coins == 10 and api.win_coins == 10 and api.deposit_coins == 0, "wallets: a fee of 40 from 20 coins and 30 diamonds: 20 coins, then 20 diamonds")
+	answers = [[200, {"ok": true, "settled": true, "outcome": {"win_team": 0, "prize_each": 80, "winners": [cloud.my_id, "q"]}, "coins": 90}]]
+	api.report_result(0, false, func(_x: String) -> void: pass)
+	_check(api.coins == 90 and api.win_coins == 90 and api.deposit_coins == 0, "wallets: a prize goes to the diamonds (WINNING)")
+	api.paid = {"tid": "j2", "role": "player", "fee": 20, "code": "2", "size": 1, "started": false}
+	api._poll_t = 50.0
+	answers = [[200, {"ok": true, "coins": 110}]]
+	api.drop_paid()
+	_check(api.coins == 110 and api.win_coins == 90 and api.deposit_coins == 20 and api._poll_t <= 1.0,
+		"wallets: a fee back: counted as coins at once, the lobby's poll soon says both exactly")
+	answers = [[402, {"ok": false, "err": "win"}]]
+	var wd := []
+	api.withdraw("name@bank", 100, func(ok: bool, _d: Dictionary, err: String) -> void: wd.append([ok, err]))
+	_check(wd == [[false, "win"]] and api.coins == 110 and ServerApi.withdraw_err("win").contains("ONLY DIAMONDS CAN BE WITHDRAWN")
+		and ServerApi.withdraw_err("coins").begins_with("NOT ENOUGH DIAMONDS"), "wallets: 402 win: only diamonds are withdrawn, never coins")
+	answers = [[200, {"ok": true, "coins": 120, "win_coins": 100, "ledger": []}],
+		[200, {"ok": true, "wid": "W9", "amount": 100, "state": "requested", "note": "", "coins": 20, "win_coins": 0}]]
+	api.fetch_me()
+	api.tx_ms = 5
+	api.withdraw("name@bank", 100, func(ok: bool, d: Dictionary, err: String) -> void: wd.append([ok, String(d.get("wid", "")), err]))
+	_check(wd[1] == [true, "W9", ""] and api.coins == 20 and api.win_coins == 0 and api.deposit_coins == 20 and api.tx_ms == -1,
+		"wallets: a withdrawal takes 100 diamonds; TRANSACTIONS reads again")
+	answers = [[200, {"ok": true, "oid": OID, "state": "paid", "coins": 100, "paid_coins": 0, "balance": 120, "win_coins": 0}],
+		[200, {"ok": true, "coins": 120, "win_coins": 0, "ledger": []}]]
+	api.buy_state(OID, func(_ok: bool, _s: String, _e: String) -> void: pass)
+	_check(api.coins == 120 and api.deposit_coins == 120 and api.win_coins == 0, "wallets: a payment: the coins it brought are DEPOSIT")
+	api.forget()
+	_check(not api.wallets_known() and api.wallet_text(api.deposit_coins) == "--", "wallets: DELETE MY DATA: \"--\" until the new account's answer")
+	api.drop_order()
+	api.free()
+
+
+## RUNTIME SETTINGS: GET /v1/status's cfg cleaned key by key.
+func _cfg_clean() -> void:
+	var d := ServerApi.default_cfg()
+	_check(ServerApi.clean_cfg(null) == d and ServerApi.clean_cfg("x") == d and ServerApi.clean_cfg({}) == d and ServerApi.clean_cfg([1]) == d,
+		"cfg: nothing (an old server) or not a Dictionary: the built-in defaults")
+	_check(d.fees == ServerApi.FEES and d.packs == ServerApi.PACKS and d.withdraw_amounts == [100]
+		and d.features == {"buy": true, "paid": true, "withdraw": true, "gift": true} and d.notice == "" and d.maintenance == ""
+		and int(d.min_version_code) == 0 and d.update_url == "" and int(d.signup_bonus) == 10 and d.gift_amounts == [1, 5, 10]
+		and int(d.gift_daily_max) == 50 and int(d.max_accounts) == 100 and int(d.chat_keep_h) == 24,
+		"cfg: the defaults (withdraw 100 only, a welcome bonus of 10, gifts of 1, 5, 10 up to 50 a day, everything on)")
+	var good := {"fees": [50, 10, 10, 25], "packs": [{"id": "p_1", "coins": 120, "inr": "12.50"}, {"id": "big-2", "coins": 1000, "inr": 99}],
+		"withdraw_amounts": [200, 100], "features": {"buy": false, "gift": false}, "notice": "  Double prizes\ttonight!\n  ",
+		"maintenance": "", "min_version_code": 31, "update_url": "https://example.com/wolf-arena", "chat_keep_h": 48, "max_accounts": 250,
+		"signup_bonus": 0, "gift_amounts": [5, 1], "gift_daily_max": 20, "something_new": {"a": 1}}
+	var c := ServerApi.clean_cfg(good)
+	_check(c.fees == [10, 25, 50] and c.withdraw_amounts == [100, 200] and c.gift_amounts == [1, 5], "cfg: number lists kept once each, in rising order")
+	_check(c.packs == [{"id": "p_1", "coins": 120, "inr": 12.5}, {"id": "big-2", "coins": 1000, "inr": 99.0}], "cfg: the packs taken, the price a number")
+	_check(c.features == {"buy": false, "paid": true, "withdraw": true, "gift": false}, "cfg: a part not said stays on")
+	_check(c.notice == "Double prizes tonight!" and int(c.min_version_code) == 31 and c.update_url == "https://example.com/wolf-arena"
+		and int(c.chat_keep_h) == 48 and int(c.max_accounts) == 250 and int(c.signup_bonus) == 0 and int(c.gift_daily_max) == 20
+		and not c.has("something_new") and c.keys().size() == d.keys().size(), "cfg: texts on one line, numbers in range kept, keys this build does not know left out")
+	var bad := {"fees": [5, "10"], "packs": [{"id": "UPPER", "coins": 10, "inr": 1}], "withdraw_amounts": [0], "features": {"buy": "no", "paid": 0},
+		"notice": 42, "maintenance": ["x"], "min_version_code": "31", "update_url": "http://example.com", "chat_keep_h": 0,
+		"max_accounts": -1, "signup_bonus": 2.5, "gift_amounts": [1, 2, 3, 4, 5, 6, 7, 8, 9], "gift_daily_max": 1e12}
+	_check(ServerApi.clean_cfg(bad) == d, "cfg: a wrong type, a number out of range or a list too long: that key's default")
+	_check(ServerApi.clean_amounts([1, 2.0, 3], 10, 8) == [1, 2, 3] and ServerApi.clean_amounts([1, 2.5], 10, 8).is_empty()
+		and ServerApi.clean_amounts([11], 10, 8).is_empty() and ServerApi.clean_amounts([], 10, 8).is_empty() and ServerApi.clean_amounts(null, 10, 8).is_empty()
+		and ServerApi.clean_amounts([1, null], 10, 8).is_empty() and ServerApi.clean_amounts([true], 10, 8).is_empty(), "cfg: a list of whole numbers in range, else none")
+	var pk := {"id": "a", "coins": 10, "inr": 1}
+	_check(ServerApi.clean_packs([pk, pk]).is_empty() and ServerApi.clean_packs([pk.merged({"id": "x".repeat(ServerApi.PACK_ID_MAX + 1)}, true)]).is_empty()
+		and ServerApi.clean_packs([pk.merged({"coins": 0}, true)]).is_empty() and ServerApi.clean_packs([pk.merged({"inr": "abc"}, true)]).is_empty()
+		and ServerApi.clean_packs([pk.merged({"inr": 0.5}, true)]).is_empty() and ServerApi.clean_packs([pk.merged({"id": "a b"}, true)]).is_empty()
+		and ServerApi.clean_packs(["a"]).is_empty() and ServerApi.clean_packs([pk]).size() == 1
+		and ServerApi.clean_packs([pk, pk.merged({"id": "b"}, true), pk.merged({"id": "c"}, true), pk.merged({"id": "d"}, true), pk.merged({"id": "e"}, true),
+			pk.merged({"id": "f"}, true), pk.merged({"id": "g"}, true), pk.merged({"id": "h"}, true), pk.merged({"id": "i"}, true)]).is_empty(),
+		"cfg: a pack list with any broken pack, or more than PACKS_MAX, is not taken")
+	var long := "N".repeat(ServerApi.CFG_TEXT_MAX + 40)
+	_check(ServerApi.clean_text(long, ServerApi.CFG_TEXT_MAX).length() == ServerApi.CFG_TEXT_MAX and ServerApi.clean_text("a\u0001b c", 20) == "a b c"
+		and ServerApi.clean_text(null, 20) == "", "cfg: a text kept printable, on one line, at most CFG_TEXT_MAX")
+	_check(ServerApi.clean_url("https://example.com/x?a=1") == "https://example.com/x?a=1" and ServerApi.clean_url("http://example.com") == ""
+		and ServerApi.clean_url("javascript:alert(1)") == "" and ServerApi.clean_url("https://a@example.com") == "" and ServerApi.clean_url("https://localhost/x") == ""
+		and ServerApi.clean_url("https://example.com/a b") == "" and ServerApi.clean_url("https://" + "x".repeat(400) + ".com") == "" and ServerApi.clean_url(5) == "",
+		"cfg: the update link: only an https:// address with nothing odd in it")
+	_check(ServerApi.clean_int(31.0, 0, 100, -1) == 31 and ServerApi.clean_int(31.5, 0, 100, -1) == -1 and ServerApi.clean_int("31", 0, 100, -1) == -1
+		and ServerApi.clean_int(101, 0, 100, -1) == -1 and ServerApi.clean_int(true, 0, 100, -1) == -1, "cfg: a whole number in range, else the default")
+
+
+## RUNTIME SETTINGS: when GET /v1/status is asked.
+func _cfg_fetch() -> void:
+	var api := _api(true, true) as ShownServer
+	var nokey := Cloud.new()
+	api.identity = nokey                 # (no key: no hello, no poll; the settings are unsigned)
+	var changed := [0]
+	api.config_changed.connect(func() -> void: changed[0] += 1)
+	var status := {"ok": true, "v": 2, "test_mode": false, "fees": [5, 10], "now": 1,
+		"cfg": {"fees": [5, 10], "notice": "Server update at 10 PM", "withdraw_amounts": [100]}}
+	answers = [[200, status]]
+	api._process(0.1)
+	_check(sent.size() == 1 and String(sent[0].path).ends_with(ServerApi.STATUS_PATH) and not _headers(sent[0]).has("X-WA-Sig"),
+		"cfg: the lobby shows: GET /v1/status at once (unsigned: before the account too)")
+	_check(api.fees() == [5, 10] and api.notice() == "Server update at 10 PM" and api.withdraw_amounts() == [100] and api.cfg_ms >= 0 and changed[0] == 1,
+		"cfg: the settings taken (config_changed)")
+	api._process(ServerApi.CFG_REFRESH_S - 5.0)
+	_check(sent.size() == 1, "cfg: not again before CFG_REFRESH_S")
+	answers = [[200, status]]
+	api._process(6.0)
+	_check(sent.size() == 2 and changed[0] == 1, "cfg: again every CFG_REFRESH_S while the lobby shows; the same settings: no config_changed")
+	api.shown = false
+	api._process(ServerApi.CFG_REFRESH_S * 3.0)
+	_check(sent.size() == 2, "cfg: not while the lobby is not on screen")
+	api.cfg_ms = Time.get_ticks_msec() - int(ServerApi.CFG_REFRESH_S * 1000.0) - 10
+	api.shown = true
+	answers = [[200, status.merged({"cfg": {"maintenance": "Coins are being counted", "features": {"buy": false}}}, true)]]
+	api._process(0.5)
+	var early := sent.size()
+	api._process(0.6)
+	_check(early == 2 and sent.size() == 3, "cfg: the lobby again after a long while: the settings within a second")
+	_check(api.maintenance() == "Coins are being counted" and not api.feature("buy") and api.feature("paid") and api.fees() == ServerApi.FEES
+		and changed[0] == 2 and api.closed_why("paid") == "Coins are being counted" and api.notice() == "",
+		"cfg: a maintenance: its text for every paid part; a key the server left out: the default")
+	api._process(ServerApi.CFG_MAINT_S - 1.0)
+	var maint_n := sent.size()
+	answers = [[200, status]]
+	api._process(1.5)
+	_check(maint_n == 3 and sent.size() == 4 and api.maintenance() == "" and api.feature("buy") and api.closed_why("buy") == "",
+		"cfg: in a maintenance asked every CFG_MAINT_S: open again soon after it ends")
+	answers = []
+	api._process(ServerApi.CFG_REFRESH_S + 1.0)
+	var failed_n := sent.size()
+	var kept := api.notice()
+	api._process(ServerApi.CFG_RETRY_S - 1.0)
+	var still := sent.size()
+	answers = [[200, {"ok": true, "v": 1, "test_mode": true, "fees": [5]}]]
+	api._process(1.5)
+	_check(failed_n == 5 and kept == "Server update at 10 PM" and still == 5 and sent.size() == 6, "cfg: no answer: the settings kept, asked again CFG_RETRY_S later")
+	_check(api.cfg == ServerApi.default_cfg() and api.test_mode, "cfg: an old server (no cfg): the built-in defaults")
+	nokey.free()
+	api.free()
+
+
+## RUNTIME SETTINGS: a call answered 503 "maintenance" or 403 "off".
+func _cfg_closed() -> void:
+	var api := _api(true, true) as ShownServer
+	api._cfg_t = 1.0e9
+	api.hello_ok = true
+	var got := []
+	answers = [[503, {"ok": false, "err": "maintenance", "msg": "Back at 6 PM\n"}]]
+	api.request("POST", "/v1/buy", {"pack": "c10"}, func(ok: bool, _d: Dictionary, err: String) -> void: got.append([ok, err]))
+	_check(got == [[false, "maintenance"]] and api.maintenance() == "Back at 6 PM" and api.closed_why("withdraw") == "Back at 6 PM"
+		and ServerApi.err_text("maintenance") == ServerApi.CLOSED_TEXT and ServerApi.CLOSED_TEXT == "NOT AVAILABLE RIGHT NOW",
+		"cfg: 503 maintenance: taken at once; the page says NOT AVAILABLE RIGHT NOW with the server's text")
+	var nokey := Cloud.new()
+	api.identity = nokey
+	answers = [[200, {"ok": true, "v": 2, "cfg": {}}]]
+	api._process(ServerApi.CFG_NOW_S + 0.1)
+	_check(sent.size() == 2 and String(sent[1].path).ends_with(ServerApi.STATUS_PATH) and api.maintenance() == "",
+		"cfg: then the settings asked again soon (here: open again)")
+	api.identity = cloud
+	answers = [[403, {"ok": false, "err": "off", "what": "withdraw"}]]
+	api.withdraw("name@bank", 100, func(ok: bool, _d: Dictionary, err: String) -> void: got.append([ok, err]))
+	_check(got[1] == [false, "off"] and not api.feature("withdraw") and api.feature("buy") and api.closed_why("withdraw") == ServerApi.OFF_TEXT.withdraw
+		and api.closed_why("buy") == "" and ServerApi.withdraw_err("off") == ServerApi.CLOSED_TEXT and api.maintenance() == "",
+		"cfg: 403 off: that part switched off at once, with its own sentence")
+	api.identity = nokey
+	api._process(ServerApi.CFG_NOW_S + 0.1)
+	_check(sent.size() == 3, "cfg: at most one quick refresh every CFG_SOON_S")
+	api._cfg_soon_ms -= int(ServerApi.CFG_SOON_S * 1000.0) + 1
+	api.identity = cloud
+	answers = [[403, {"ok": false, "err": "off", "what": "zzz"}], [403, {"ok": false, "err": "off"}]]
+	api.request("POST", "/v1/x", {})
+	api.request("POST", "/v1/x", {})
+	_check(api.maintenance() == "" and api.feature("buy") and api.feature("paid"), "cfg: 403 off for a part this build does not know: nothing switched off")
+	api.identity = nokey
+	answers = [[200, {"ok": true, "v": 2, "cfg": {"features": {"withdraw": true}}}]]
+	api._process(ServerApi.CFG_NOW_S + 0.1)
+	_check(sent.size() == 6 and String(sent[5].path).ends_with(ServerApi.STATUS_PATH) and api.feature("withdraw"), "cfg: later, the settings asked again soon")
+	nokey.free()
+	api.free()
+
+
+## UPDATE NEEDED: this build's version code against the server's minimum.
+func _version() -> void:
+	var codes := []
+	var f := FileAccess.open("res://export_presets.cfg", FileAccess.READ)
+	if f:
+		for line in f.get_as_text().split("\n"):
+			if line.begins_with("version/code="):
+				codes.append(int(line.get_slice("=", 1)))
+	_check(not codes.is_empty() and codes.all(func(c: int) -> bool: return c == ServerApi.VERSION_CODE),
+		"cfg: ServerApi.VERSION_CODE (%d) is export_presets.cfg's version/code %s: bump both together" % [ServerApi.VERSION_CODE, str(codes)])
+	var api := _api()
+	_check(not api.update_needed() and api.update_url() == "", "cfg: no minimum version: no update needed")
+	api.set_cfg(ServerApi.clean_cfg({"min_version_code": ServerApi.VERSION_CODE}))
+	_check(not api.update_needed(), "cfg: this very version: no update needed")
+	api.set_cfg(ServerApi.clean_cfg({"min_version_code": ServerApi.VERSION_CODE + 1, "update_url": "https://example.com/get"}))
+	_check(api.update_needed() and api.update_url() == "https://example.com/get", "cfg: a newer one asked: UPDATE NEEDED, with its link")
+	api.set_cfg(ServerApi.clean_cfg({"max_accounts": 250}))
+	_check(api.full_text().contains("250 PLAYERS MAX") and api.full_text().contains("ASK THE OWNER FOR A SPOT")
+		and ServerApi.SERVER_FULL_FMT % ServerApi.MAX_ACCOUNTS == ServerApi.SERVER_FULL_TEXT, "cfg: SERVER IS FULL says the server's own limit")
+	api.free()
+
+
+## THE WELCOME BONUS: a new account's "bonus" row, shown once.
+func _bonus() -> void:
+	var path := BONUS_TEST
+	ServerApi.drop_recovery(path)
+	var now := Cloud.unix_ms()
+	var ledger := [{"d": 5, "kind": "daily", "ref": "", "at": now - 1000, "bal": 15}, {"d": 10, "kind": "bonus", "ref": "", "at": now - 5000, "bal": 10}]
+	_check(ServerApi.bonus_row(ServerApi.clean_ledger(ledger)) == {"d": 10, "at": now - 5000} and ServerApi.bonus_row([]).is_empty()
+		and ServerApi.bonus_row([{"d": 0, "kind": "bonus", "at": 1}]).is_empty(), "bonus: the ledger's welcome bonus row")
+	var api := _api()
+	var ready := [0]
+	api.bonus_ready.connect(func() -> void: ready[0] += 1)
+	var me := {"ok": true, "coins": 15, "win_coins": 0, "ledger": ledger, "now": now}
+	answers = [[200, me]]
+	api.fetch_me()
+	_check(ready[0] == 1 and int(api.bonus_due.get("d", 0)) == 10, "bonus: a welcome bonus not shown yet: due (bonus_ready)")
+	answers = [[200, me]]
+	api.fetch_me()
+	_check(ready[0] == 1, "bonus: said once while due")
+	api.bonus_shown()
+	_check(api.bonus_due.is_empty() and ServerApi.bonus_seen(cloud.my_id, now - 5000, path), "bonus: shown: kept on this phone")
+	answers = [[200, me]]
+	api.fetch_me()
+	_check(ready[0] == 1 and api.bonus_due.is_empty(), "bonus: never again for this account")
+	_check(not ServerApi.bonus_seen("z".repeat(32), now - 5000, path), "bonus: another account's is not seen")
+	ServerApi.drop_recovery(path)
+	answers = [[200, me.merged({"ledger": [{"d": 10, "kind": "bonus", "ref": "", "at": now - ServerApi.BONUS_SHOW_MS - 60000, "bal": 10}]}, true)]]
+	api.fetch_me()
+	_check(ready[0] == 1 and api.bonus_due.is_empty(), "bonus: an old one (an account of before, the game installed again later): not shown")
+	answers = [[200, {"ok": true, "coins": 10, "fresh": true, "recovery": "", "daily": 0, "now": now}], [200, me]]
+	api.hello()
+	_check(ready[0] == 2 and int(api.bonus_due.get("d", 0)) == 10, "bonus: a new account's first hello: its ledger read, the bonus due")
+	api.forget()
+	_check(api.bonus_due.is_empty(), "bonus: DELETE MY DATA forgets it")
+	ServerApi.drop_recovery(path)
+	api.free()

@@ -20,7 +20,7 @@ const LEAVE_TEXT := "If you already paid, your coins will still be added automat
 
 ## A pack's tap: CREATING ORDER... over the COINS page, then the PAY page (or why not).
 static func start(lobby: Lobby, pack_id: String) -> void:
-	var p := ServerApi.pack_of(pack_id)
+	var p := Server.pack_of(pack_id)
 	if p.is_empty():
 		return
 	Audio.play("ui_click", -4.0)
