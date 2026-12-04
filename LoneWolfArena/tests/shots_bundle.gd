@@ -87,10 +87,13 @@ func run(at: Node) -> int:
 		b.global_position = arena.call("closest_nav_point", p.global_position + fwd * 9.0)
 		await at.wait(0.6)
 		await at.shot("b06_match")
-		b.take_damage(9999.0, "head", p, p.global_position)
+		# the bot goes down in every round (FIRST TO n; LW_ROUNDS_TO_WIN=1 makes it one) until the results
 		var start := Time.get_ticks_msec()
-		while not arena.get("_result_shown") and Time.get_ticks_msec() - start < 90000:
+		while not arena.get("_result_shown") and Time.get_ticks_msec() - start < 240000:
+			if arena.get("phase") == 1 and b.alive:
+				b.take_damage(9999.0, "head", p, p.global_position)
 			await at.wait(0.5)
+		_check(bool(arena.get("_result_shown")), "the match ends on its results")
 		await at.wait(1.5)
 		await at.shot("b07_results")
 	Game.profile = saved_profile

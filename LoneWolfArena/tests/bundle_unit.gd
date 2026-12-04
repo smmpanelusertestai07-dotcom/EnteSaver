@@ -14,7 +14,8 @@ extends RefCounted
 ## - the lobby (Lobby.wear): the aura on the hero only with this outfit (two quads and a few embers,
 ##   no script per frame), the podium's edge and light pool in its blue, the stage's amber back with
 ##   another outfit; on LOW the aura stands still and the embers are off;
-## - the aura's art (tools/media/make_aura.py) and its import (lossless, kept out of VRAM compression).
+## - the aura's art (tools/media/make_aura.py: a translucent wolf facing right, its eye white-hot,
+##   its jaw open, clear of the quad's edges) and its import (lossless, kept out of VRAM compression).
 
 var t: Node
 
@@ -27,6 +28,7 @@ static func run(runner: Node) -> void:
 	me._unknown_ids()
 	me._glow_and_outline()
 	me._lobby_stage()
+	me._wolf_art()
 
 
 func _check(cond: bool, what: String) -> void:
@@ -230,3 +232,33 @@ func _lobby_stage() -> void:
 	lobby.free()
 	m.free()
 	Game.settings = saved
+
+
+## The flame wolf as tools/media/make_aura.py draws it (the source picture, read without the
+## renderer): a translucent spirit (dim on average), clear of the quad's edges (no mipmap bleed),
+## facing right with its eye white-hot, the jaw open (the mouth dim under a lit snout).
+func _wolf_art() -> void:
+	var img := Image.new()
+	var err := img.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/textures/aura_wolf.png"))
+	_check(err == OK and img.get_width() == 512 and img.get_height() == 512, "the wolf's art: 512 x 512")
+	if err != OK or img.get_width() != 512 or img.get_height() != 512:
+		return
+	img.convert(Image.FORMAT_L8)
+	var sum := 0.0
+	for y in range(0, 512, 2):
+		for x in range(0, 512, 2):
+			sum += img.get_pixel(x, y).r
+	var mean := sum / (256.0 * 256.0)
+	var ring := 0.0
+	for i in 512:
+		for j: int in [0, 1, 510, 511]:
+			ring = maxf(ring, maxf(img.get_pixel(i, j).r, img.get_pixel(j, i).r))
+	_check(mean > 0.1 and mean < 0.35, "the wolf is translucent (mean %.2f)" % mean)
+	_check(ring < 0.1, "the wolf keeps clear of the quad's edges")
+	_check(_px(img, 0.652, 0.333) > 0.95, "its eye is white-hot")
+	_check(_px(img, 0.75, 0.52) < 0.3 and _px(img, 0.85, 0.41) > 0.3, "its jaw is open under a lit snout")
+	_check(_px(img, 0.985, 0.41) < 0.05, "it faces right, the nose clear of the edge")
+
+
+func _px(img: Image, u: float, v: float) -> float:
+	return img.get_pixel(int(u * img.get_width()), int(v * img.get_height())).r

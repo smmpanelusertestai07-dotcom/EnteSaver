@@ -2,11 +2,13 @@
 fire rising behind the hero, and flames round his body. Drawn here as intensity masks (the shader
 colours them: deep blue, neon blue, a white-hot core, and makes them flicker and rise).
 
-The wolf: the game's own wolf mark (tools/media/make_icon.py: a faceted low-poly head, the eye
-slanted, the ears up) turned into a side view with the mouth open: the same flat facets and
-seams, its outline and seams lit like neon tubes, the eye white-hot; flame tongues stream up and
-back from the brow, the ears and the mane, and the neck dissolves into fire. It faces right (away
-from the hero, who stands to its left on screen).
+The wolf: a snarling wolf head in side view, facing right (away from the hero, who stands to its
+left on screen): the ear up, the eye slanted under a heavy brow, the lips drawn back from the
+fangs. Its fur flows back along the face and up and back in the mane as strands of fire (noise
+smeared along the fur's flow), a rim of light runs round it, brightest on top, the eye and the
+fangs are white-hot, the middle stays dim (a spirit: one sees through it). The mane breaks into
+curled tongues of flame, more flames stream up and back off its crown, and the neck dissolves
+into fire.
 
 Writes into assets/textures/ (lossless, mipmaps: soft gradients that VRAM compression would
 band; listed in tools/qa/texture_import.py's SKIP):
@@ -36,35 +38,6 @@ OUT = arg("--out", os.path.join(ROOT, "assets", "textures"))
 PREVIEW = arg("--preview")
 SS = 2                       # drawn at twice the size, filtered down
 
-# The side view, facing right, in a unit box (y down). Named like make_icon.py's points.
-W = {
-    "NT": (0.935, 0.425), "NB": (0.925, 0.488), "UL": (0.80, 0.515), "MC": (0.615, 0.545),
-    "LF": (0.845, 0.618), "LT": (0.835, 0.672), "JB": (0.64, 0.715), "TH": (0.52, 0.775),
-    "S1": (0.83, 0.372), "S2": (0.70, 0.322), "BR": (0.625, 0.262), "EF": (0.565, 0.205),
-    "ET": (0.515, 0.02), "EB": (0.395, 0.175),
-    "M1": (0.31, 0.215), "M2": (0.215, 0.28), "M3": (0.265, 0.345), "M4": (0.12, 0.415),
-    "M5": (0.205, 0.49), "M6": (0.065, 0.575), "M7": (0.185, 0.635), "M8": (0.085, 0.755),
-    "M9": (0.245, 0.79), "M10": (0.19, 0.93), "M11": (0.36, 0.885), "M12": (0.43, 0.975),
-    "CK": (0.47, 0.60), "C2": (0.40, 0.69),
-    "E1": (0.605, 0.358), "E2": (0.715, 0.325), "E3": (0.69, 0.368), "E4": (0.625, 0.388),
-}
-OUTLINE = ["NT", "NB", "UL", "MC", "LF", "LT", "JB", "TH", "M12", "M11", "M10", "M9", "M8", "M7", "M6", "M5",
-           "M4", "M3", "M2", "M1", "EB", "ET", "EF", "BR", "S2", "S1"]
-# The facets' seams (as the mark's): brow, cheek, jaw, the snout's ridge, the mane's layers.
-SEAMS = [("S2", "E2"), ("BR", "E1"), ("EF", "E1"), ("E4", "MC"), ("E1", "CK"), ("CK", "JB"), ("CK", "TH"),
-         ("M3", "CK"), ("M5", "C2"), ("C2", "TH"), ("S1", "UL"), ("EB", "M3"), ("C2", "M9")]
-# Facet shades (the mark's light from above): brighter facets glow a little more.
-FACETS = [(("S1", "S2", "E2", "E3", "UL", "NB", "NT"), 1.0), (("S2", "BR", "E1", "E2"), 1.15),
-          (("BR", "EF", "E1"), 1.1), (("EF", "ET", "EB", "M3", "CK", "E1"), 0.95),
-          (("E4", "E3", "UL", "MC"), 0.85), (("E1", "E4", "MC", "JB", "CK"), 0.8),
-          (("CK", "JB", "TH"), 0.65), (("M3", "M5", "C2", "CK"), 0.75), (("C2", "M9", "M11", "M12", "TH"), 0.6),
-          (("M1", "M2", "M3", "EB"), 0.9), (("M3", "M4", "M5"), 0.7), (("M5", "M6", "M7", "M9", "C2"), 0.62)]
-EYE = ["E1", "E2", "E3", "E4"]
-INNER_EAR = [(0.50, 0.075), (0.455, 0.19), (0.535, 0.195)]
-FANGS = [[(0.842, 0.508), (0.822, 0.6), (0.802, 0.515)], [(0.735, 0.522), (0.722, 0.585), (0.705, 0.527)],
-         [(0.808, 0.622), (0.80, 0.563), (0.785, 0.626)]]
-NOSE = [(0.935, 0.425), (0.905, 0.405), (0.885, 0.44), (0.925, 0.47)]
-
 
 def tileable_noise(n, scale, seed):
     """Smooth periodic noise in 0..1 (n x n), features about `scale` px (filtered white noise)."""
@@ -85,68 +58,244 @@ def stretched_noise(h, w, sx, sy, seed):
     return np.clip(a, 0, 1)
 
 
-def poly(d, names, fill, scale):
-    d.polygon([(W[k][0] * scale, W[k][1] * scale) for k in names], fill=fill)
+def catmull(points, n=16, closed=False):
+    """A Catmull-Rom curve through the points (n samples a span)."""
+    P = np.asarray(points, float)
+    P = np.vstack([P[-1:], P, P[:2]]) if closed else np.vstack([P[:1], P, P[-1:]])
+    out = []
+    for i in range(1, len(P) - 2):
+        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
+        for t in np.linspace(0, 1, n, endpoint=False):
+            out.append(0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
+                              + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+    if not closed:
+        out.append(P[-2])
+    return np.array(out)
+
+
+def resample(poly, step):
+    """The polyline's points every `step` along it, and its length."""
+    seg = np.diff(poly, axis=0)
+    L = np.r_[0, np.cumsum(np.hypot(seg[:, 0], seg[:, 1]))]
+    s = np.arange(0, L[-1], step)
+    return np.stack([np.interp(s, L, poly[:, 0]), np.interp(s, L, poly[:, 1])], 1), L[-1]
+
+
+def lic(noise, dirx, diry, steps, h):
+    """Smear noise along the direction field (both ways): fur strands, flame streaks."""
+    H, W = noise.shape
+    yy, xx = np.mgrid[0:H, 0:W].astype(float)
+    acc = noise.copy()
+    wsum = np.ones_like(noise)
+    for sgn in (1, -1):
+        px, py = xx.copy(), yy.copy()
+        for k in range(1, steps + 1):
+            ix = np.clip(px, 0, W - 1).astype(int)
+            iy = np.clip(py, 0, H - 1).astype(int)
+            px = px + sgn * dirx[iy, ix] * h
+            py = py + sgn * diry[iy, ix] * h
+            w = 1 - k / (steps + 1)
+            acc += w * ndimage.map_coordinates(noise, [py, px], order=1, mode="nearest")
+            wsum += w
+    return acc / wsum
+
+
+def smoothstep(a, b, x):
+    """0 below a, 1 above b, smooth between."""
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+# The head, facing right, in a unit box (y down): its outline from the nose over the head to the
+# neck and back along the jaw and the open mouth.
+FACE_TOP = [(0.955, 0.402), (0.94, 0.366), (0.885, 0.347), (0.80, 0.333), (0.73, 0.305), (0.67, 0.262),
+            (0.615, 0.21)]
+EAR = [(0.615, 0.21), (0.59, 0.13), (0.552, 0.018), (0.50, 0.10), (0.458, 0.178)]
+MANE = [(0.458, 0.178), (0.36, 0.20), (0.255, 0.255), (0.165, 0.35), (0.10, 0.48), (0.075, 0.63),
+        (0.10, 0.79), (0.15, 0.95)]
+BOTTOM = [(0.15, 0.95), (0.29, 0.985), (0.43, 0.975)]
+THROAT = [(0.43, 0.975), (0.49, 0.875), (0.545, 0.785), (0.60, 0.725)]
+JAW = [(0.60, 0.725), (0.68, 0.688), (0.76, 0.658), (0.825, 0.632), (0.85, 0.603)]
+LOWER_LIP = [(0.85, 0.603), (0.835, 0.585), (0.78, 0.576), (0.70, 0.56), (0.645, 0.535), (0.607, 0.503)]
+UPPER_LIP = [(0.607, 0.503), (0.65, 0.49), (0.72, 0.478), (0.80, 0.47), (0.875, 0.465), (0.93, 0.455),
+             (0.955, 0.43), (0.955, 0.402)]
+MOUTH = LOWER_LIP + UPPER_LIP[1:-2]
+FANGS = [[(0.897, 0.461), (0.866, 0.465), (0.878, 0.54)],      # upper canine
+         [(0.93, 0.455), (0.915, 0.458), (0.925, 0.482)],       # upper incisor
+         [(0.80, 0.469), (0.778, 0.472), (0.79, 0.503)],        # upper premolar
+         [(0.825, 0.584), (0.798, 0.579), (0.812, 0.522)],      # lower canine
+         [(0.755, 0.571), (0.736, 0.567), (0.746, 0.545)]]      # lower premolar
+EYE_UP = [(0.697, 0.349), (0.668, 0.326), (0.635, 0.316), (0.606, 0.318)]
+EYE_LO = [(0.606, 0.318), (0.64, 0.338), (0.675, 0.347), (0.697, 0.349)]
+BROW = [(0.725, 0.326), (0.69, 0.304), (0.64, 0.286), (0.585, 0.282)]
+WRINKLES = [[(0.77 + 0.032 * i, 0.352), (0.772 + 0.032 * i, 0.372), (0.785 + 0.032 * i, 0.398)]
+            for i in range(3)]
+NOSE = (0.936, 0.392)
+CHEEK = [(0.545, 0.255), (0.505, 0.36), (0.49, 0.47), (0.515, 0.6), (0.57, 0.71)]
+EAR_IN = [(0.595, 0.205), (0.572, 0.12), (0.552, 0.06)]
+
+
+def outline():
+    """The head's outline as one closed polygon (the mouth open: the lips run into it)."""
+    parts = [catmull(FACE_TOP, 20), catmull(EAR, 10), catmull(MANE, 16),
+             catmull(BOTTOM, 12), catmull(THROAT, 10), catmull(JAW, 14),
+             catmull(LOWER_LIP, 12), catmull(UPPER_LIP, 14)]
+    return np.vstack(parts)
+
+
+def tongues_along(base, n, length, width, lean, curl, seed, inset=0.02, jitter=0.35):
+    """Flame tongues of fur along a curve that runs like the outline (outward is on the right-hand
+    side of the travel, as seen): n tapered curved blades rooted just inside the curve, pointing
+    out and `lean` of the way up and back, their tips curling up by `curl`."""
+    rng = np.random.default_rng(seed)
+    pts, _ = resample(catmull(base, 24), 0.002)
+    seg = np.gradient(pts, axis=0)
+    seg /= np.linalg.norm(seg, axis=1, keepdims=True)
+    normal = np.stack([-seg[:, 1], seg[:, 0]], 1)
+    polys = []
+    m = len(pts)
+    for i in range(n):
+        f = (i + 0.5 + rng.uniform(-jitter, jitter)) / n
+        j = int(np.clip(f, 0, 1) * (m - 1))
+        p = pts[j] - normal[j] * inset
+        d = normal[j] * (1 - lean) + np.array([-0.5, -0.86]) * lean
+        d /= np.linalg.norm(d)
+        perp = np.array([-d[1], d[0]])
+        L = length * rng.uniform(0.6, 1.3)
+        Wd = width * rng.uniform(0.75, 1.25)
+        c = rng.uniform(0.6, 1.4) * curl
+        t = np.linspace(0, 1, 14)
+        up = np.array([0.0, -1.0])
+        centre = p[None] + d[None] * (L * t)[:, None] + up[None] * (c * L * t ** 2)[:, None]
+        half = (Wd / 2) * (1 - t) ** 0.9
+        left = centre + perp[None] * half[:, None]
+        right = centre - perp[None] * half[:, None]
+        polys.append(np.vstack([left, right[::-1]]))
+    return polys
+
+
+def draw_mask(size, polys, width=0, fill=255, closed=True):
+    """Polygons filled (or polylines `width` wide), drawn at SS times the size and filtered down."""
+    S = size * SS
+    im = Image.new("L", (S, S), 0)
+    d = ImageDraw.Draw(im)
+    for p in polys:
+        q = [(float(x) * S, float(y) * S) for x, y in p]
+        if closed and width == 0:
+            d.polygon(q, fill=fill)
+        else:
+            d.line(q, fill=fill, width=max(1, int(width * S)), joint="curve")
+    return np.asarray(im.resize((size, size), Image.LANCZOS), float) / 255.0
+
+
+def warp(a, amount, seed, scale):
+    """Displace an image by smooth noise (curls the flames)."""
+    S = a.shape[0]
+    yy, xx = np.mgrid[0:S, 0:S].astype(float)
+    ox = (stretched_noise(S, S, S / scale, S / scale, seed) - 0.5) * 2 * amount * S
+    oy = (stretched_noise(S, S, S / scale, S / scale, seed + 1) - 0.5) * 2 * amount * S
+    return ndimage.map_coordinates(a, [yy + oy, xx + ox], order=1, mode="constant")
 
 
 def wolf_head(size=512):
-    S = size * SS
-    body = Image.new("L", (S, S), 0)
-    db = ImageDraw.Draw(body)
-    poly(db, OUTLINE, 255, S)
-    shade = Image.new("L", (S, S), 0)
-    ds = ImageDraw.Draw(shade)
-    for names, k in FACETS:
-        poly(ds, names, int(min(255, 150 * k)), S)
-    lines = Image.new("L", (S, S), 0)
-    dl = ImageDraw.Draw(lines)
-    lw = int(0.028 * S)
-    dl.line([(W[k][0] * S, W[k][1] * S) for k in OUTLINE + OUTLINE[:1]], fill=255, width=lw, joint="curve")
-    for a, b in SEAMS:
-        dl.line([(W[a][0] * S, W[a][1] * S), (W[b][0] * S, W[b][1] * S)], fill=150, width=max(2, lw // 2))
-    dl.polygon([(x * S, y * S) for x, y in INNER_EAR], fill=120)
-    for f in FANGS:
-        dl.polygon([(x * S, y * S) for x, y in f], fill=230)
-    dl.polygon([(x * S, y * S) for x, y in NOSE], fill=200)
-    eye = Image.new("L", (S, S), 0)
-    poly(ImageDraw.Draw(eye), EYE, 255, S)
-
-    def down(im):
-        return np.asarray(im.resize((size, size), Image.LANCZOS), float) / 255.0
-    m, sh, ln, ey = down(body), down(shade), down(lines), down(eye)
-    yy, xx = np.mgrid[0:size, 0:size] / size
-    # the head: facets of dim fire with brighter wisps rising inside (the shader makes them flow),
-    # lit seams and outline, a white-hot eye with a halo
-    wisp = stretched_noise(size, size, size / 30, size / 7, 5)
-    head = m * (0.25 + 0.24 * sh + 0.38 * np.clip((wisp - 0.42) * 2.5, 0, 1)) * (1.15 - 0.4 * yy)
-    head = np.maximum(head, ln * 0.92)
-    head = np.maximum(head, ey)
-    head = np.maximum(head, ndimage.gaussian_filter(ey, size / 60) * 1.6)
-    # the neck dissolves into fire: the head fades out below 75 % of the box, with tongues
-    fade = np.clip((0.97 - yy) / 0.22, 0, 1)
-    tong = stretched_noise(size, size, size / 22, size / 6, 7)
-    head *= np.clip(fade * (0.6 + 0.8 * tong), 0, 1)
-    # flames streaming up and back from the edges that face up or back (brow, ears, mane)
-    gy = ndimage.sobel(ndimage.gaussian_filter(m, 2.0), axis=0)
-    gx = ndimage.sobel(ndimage.gaussian_filter(m, 2.0), axis=1)
-    src = np.clip(gy + 0.7 * np.clip(gx, 0, None), 0, None)
-    src = ndimage.gaussian_filter(src, size / 160)
-    src /= max(src.max(), 1e-6)
+    """The flame wolf's intensity (0..1, size x size)."""
+    S = size
+    yy, xx = np.mgrid[0:S, 0:S] / S
+    out_line = outline()
+    tuft_polys = (tongues_along(MANE[:-1], 13, 0.13, 0.065, 0.6, 0.55, 3)
+                  + tongues_along(MANE[1:], 8, 0.08, 0.05, 0.4, 0.4, 5, inset=0.035)
+                  + tongues_along(THROAT, 5, 0.06, 0.045, 0.15, -0.15, 4))
+    m = np.maximum(draw_mask(S, [out_line]), draw_mask(S, tuft_polys))
+    mouth = draw_mask(S, [MOUTH])
+    m = np.clip(m - mouth, 0, 1)
+    # outward normals and the distance in from the edge
+    sm = ndimage.gaussian_filter(m, 2.0)
+    gy, gx = np.gradient(sm)
+    gl = np.hypot(gx, gy) + 1e-6
+    nx, ny = -gx / gl, -gy / gl                        # outward
+    din = ndimage.distance_transform_edt(m > 0.5) / S
+    # the fur's flow: back along the face, up and back in the mane
+    w = smoothstep(0.45, 0.68, xx)
+    fx = -(0.55 * (1 - w) + 1.0 * w)
+    fy = -(0.85 * (1 - w) + 0.18 * w)
+    fl = np.hypot(fx, fy)
+    fx, fy = fx / fl, fy / fl
+    rng = np.random.default_rng(7)
+    n1 = ndimage.gaussian_filter(rng.random((S, S)), 0.7)
+    strands = lic(n1, fx, fy, 12, 1.4)
+    strands = (strands - strands.mean()) / (strands.std() + 1e-6)
+    n2 = ndimage.gaussian_filter(rng.random((S, S)), 2.2)
+    big = lic(n2, fx, fy, 10, 3.0)
+    big = (big - big.mean()) / (big.std() + 1e-6)
+    fur = np.clip(0.5 + 0.32 * strands + 0.14 * big, 0, 1)
+    # the head's light: from above (the forehead, the snout's ridge), a rim round the edge; the
+    # middle darker (a spirit: one sees through it)
+    top = np.clip(-ny, 0, 1)
+    rim = np.exp(-din / 0.014) * (0.5 + 0.5 * top)
+    deep_in = smoothstep(0.0, 0.14, din)
+    face = smoothstep(0.56, 0.7, xx)               # the face: calmer fur, so its lines read
+    vol = m * (0.1 + 0.1 * (1 - yy) + (0.42 - 0.14 * face) * fur ** 1.7) * (1 - 0.28 * deep_in)
+    head = vol + m * rim * 0.72
+    # the face's lines: the brow, the snarl's wrinkles, the lips, the inner ear's edge
+    lines = np.zeros((S, S))
+    lines = np.maximum(lines, draw_mask(S, [catmull(BROW, 10)], width=0.012, closed=False) * 0.85)
+    lines = np.maximum(lines, draw_mask(S, [catmull(w_, 8) for w_ in WRINKLES], width=0.006, closed=False) * 0.42)
+    lines = np.maximum(lines, draw_mask(S, [catmull(UPPER_LIP[:-2], 10), catmull(LOWER_LIP, 10)], width=0.008,
+                                        closed=False) * 0.8)
+    lines = np.maximum(lines, draw_mask(S, [catmull(EAR_IN, 8)], width=0.007, closed=False) * 0.55)
+    lines = ndimage.gaussian_filter(lines, 0.6)
+    head = np.maximum(head, lines * m)
+    # the cheek's ruff: a soft lit fold in the fur from behind the eye down to the throat
+    cheek = ndimage.gaussian_filter(draw_mask(S, [catmull(CHEEK, 12)], width=0.02, closed=False), 3.0)
+    head = head + cheek * m * (0.3 + 0.5 * fur) * 0.45
+    # the inner ear and the mouth darker; the teeth white-hot; the nose a dark tip with a shine
+    head = head * (1 - 0.5 * draw_mask(S, [[(0.588, 0.2), (0.556, 0.06), (0.515, 0.14), (0.49, 0.19)]]))
+    head = np.maximum(head, mouth * 0.1)
+    teeth = draw_mask(S, FANGS)
+    head = np.maximum(head, teeth * 0.95)
+    nose = np.exp(-(((xx - NOSE[0]) / 0.024) ** 2 + ((yy - NOSE[1]) / 0.02) ** 2))
+    head = head * (1 - 0.55 * nose) + 0.55 * np.exp(-(((xx - 0.93) / 0.012) ** 2 + ((yy - 0.378) / 0.006) ** 2))
+    # the eye: white-hot with a halo
+    eye = draw_mask(S, [np.vstack([catmull(EYE_UP, 8), catmull(EYE_LO, 8)])])
+    head = np.maximum(head, eye)
+    head = head + ndimage.gaussian_filter(eye, S / 55) * 1.6
+    # the neck dissolves into fire below 70 % of the box
+    tong = stretched_noise(S, S, S / 24, S / 6, 17)
+    fade = np.clip((0.97 - yy) / 0.27, 0, 1)
+    head *= np.clip(fade * (0.5 + 1.0 * tong), 0, 1)
+    # flames: streaming up and back from the edges facing up or back (the mane, the ear, the brow)
+    edge = np.exp(-din / 0.01) * m
+    src = edge * np.clip(top + 0.9 * np.clip(-nx, 0, 1), 0, 1) * (1 - smoothstep(0.6, 0.78, xx)) * fade
+    src = ndimage.gaussian_filter(src, 1.5)
     flames = np.zeros_like(m)
-    for k in range(1, 48):
-        dy, dx = -k * size * 0.0058, -k * size * 0.0024
-        sh_ = ndimage.shift(src, (dy, dx), order=1, mode="constant")
-        flames = np.maximum(flames, sh_ * (0.94 ** k))
-    t1 = stretched_noise(size, size, size / 16, size / 3.2, 11)
-    t2 = stretched_noise(size, size, size / 36, size / 7, 12)
-    tongues = np.clip((t1 * 0.65 + t2 * 0.45 - 0.3) * 2.6, 0, 1)
-    flames = ndimage.gaussian_filter(flames * tongues, 1.4)
-    flames *= 1 - 0.7 * m
-    out = np.maximum(head, flames * 0.95)
-    out = np.maximum(out, ndimage.gaussian_filter(out, size / 45) * 0.75)       # a soft halo
-    # keep clear of the box's border (mipmaps, the quad's edge)
-    edge = np.minimum.reduce([xx, 1 - xx, yy, 1 - yy])
-    out *= np.clip(edge / 0.03, 0, 1)
+    for k in range(1, 70):
+        dy = -k * S * 0.0047
+        dx = -k * S * 0.0017
+        sh = ndimage.shift(src, (dy, dx), order=1, mode="constant")
+        flames = np.maximum(flames, sh * (0.966 ** k))
+    t1 = stretched_noise(S, S, S / 14, S / 3.0, 11)
+    t2 = stretched_noise(S, S, S / 30, S / 6.0, 12)
+    tongues = np.clip((t1 * 0.6 + t2 * 0.5 - 0.27) * 2.5, 0, 1)
+    flames = warp(flames * tongues, 0.025, 31, 7)
+    flames = ndimage.gaussian_filter(flames, 1.3) * (1 - 0.9 * m)
+    # long blades of flame off the crown and the mane, bright at the root and fading to the tip
+    im = Image.new("L", (S * SS, S * SS), 0)
+    d = ImageDraw.Draw(im)
+    for poly in (tongues_along([(0.62, 0.2), (0.5, 0.17), (0.36, 0.2), (0.22, 0.3), (0.12, 0.46), (0.08, 0.62)],
+                               9, 0.26, 0.085, 0.8, 0.5, 21, inset=0.05)
+                 + tongues_along(MANE[3:], 6, 0.2, 0.07, 0.75, 0.6, 22, inset=0.04)):
+        n = len(poly) // 2
+        for i in range(n - 1):
+            quad = [poly[i], poly[i + 1], poly[len(poly) - 2 - i], poly[len(poly) - 1 - i]]
+            v = int(255 * (1 - i / (n - 1)) ** 1.3)
+            d.polygon([(float(x) * S * SS, float(y) * S * SS) for x, y in quad], fill=v)
+    blades = np.asarray(im.resize((S, S), Image.LANCZOS), float) / 255.0
+    blades = ndimage.gaussian_filter(warp(blades, 0.012, 41, 9), 2.2) * (1 - 0.9 * m)
+    flames = np.maximum(flames, blades * 0.75)
+    out = np.maximum(head, flames)
+    out = out + ndimage.gaussian_filter(out, S / 40) * 0.4          # a soft halo
+    edge_box = np.minimum.reduce([xx, 1 - xx, yy, 1 - yy])
+    out *= np.clip(edge_box / 0.03, 0, 1)
     return np.clip(out, 0, 1)
 
 

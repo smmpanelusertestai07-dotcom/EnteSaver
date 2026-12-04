@@ -20,7 +20,7 @@ const EMBERS := 10
 ## [mask, size (m), offset (m: right, up, toward the camera from the hero's feet), strength,
 ## rise speed, wobble] of each quad.
 const LAYERS := {
-	"AuraWolf": ["res://assets/textures/aura_wolf.png", Vector2(1.3, 1.3), Vector3(0.58, 1.58, -0.75), 1.3, 0.16, 0.022],
+	"AuraWolf": ["res://assets/textures/aura_wolf.png", Vector2(1.3, 1.3), Vector3(0.58, 1.58, -0.75), 1.45, 0.16, 0.022],
 	"AuraFlames": ["res://assets/textures/aura_flames.png", Vector2(1.35, 2.3), Vector3(0.0, 1.12, -0.42), 0.85, 0.32, 0.035],
 }
 const NOISE := "res://assets/textures/aura_noise.png"
