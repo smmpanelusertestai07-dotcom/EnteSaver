@@ -225,7 +225,7 @@ static var full_told := false          # the SERVER IS FULL notice was shown thi
 
 ## The SERVER IS FULL notice's text, with the server's own limit.
 static func full_note() -> String:
-	return "This is a private test with %d players max, and every spot is taken. Ask the owner for a spot.\n\nPRACTICE and PLAY WITHOUT INTERNET still work." \
+	return "This is a private test with %d players max, and every spot is taken. The game asks again the next time it starts.\n\nPRACTICE and PLAY WITHOUT INTERNET still work." \
 		% int(Server.cfg.get("max_accounts", ServerApi.MAX_ACCOUNTS))
 
 

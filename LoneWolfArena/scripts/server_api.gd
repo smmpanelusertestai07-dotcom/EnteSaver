@@ -166,8 +166,8 @@ const ERR_TEXT := {
 }
 ## A new account refused (403 "server_full"): what the lobby, the COINS page and PAID CUSTOM say
 ## (full_text: with the server's own limit, cfg.max_accounts; SERVER_FULL_TEXT is it at the default).
-const SERVER_FULL_FMT := "SERVER IS FULL: THIS IS A PRIVATE TEST (%d PLAYERS MAX). ASK THE OWNER FOR A SPOT."
-const SERVER_FULL_TEXT := "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). ASK THE OWNER FOR A SPOT."
+const SERVER_FULL_FMT := "SERVER IS FULL: THIS IS A PRIVATE TEST (%d PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS."
+const SERVER_FULL_TEXT := "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS."
 const NO_ANSWER := "SERVER NOT REACHABLE"
 ## The results screen's outcome line while the server has not decided, and after the last read.
 const WAITING_LINE := "WAITING FOR THE RESULT..."

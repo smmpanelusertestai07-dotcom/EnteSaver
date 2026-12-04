@@ -979,7 +979,7 @@ func _version() -> void:
 	api.set_cfg(ServerApi.clean_cfg({"min_version_code": ServerApi.VERSION_CODE + 1, "update_url": "https://example.com/get"}))
 	_check(api.update_needed() and api.update_url() == "https://example.com/get", "cfg: a newer one asked: UPDATE NEEDED, with its link")
 	api.set_cfg(ServerApi.clean_cfg({"max_accounts": 250}))
-	_check(api.full_text().contains("250 PLAYERS MAX") and api.full_text().contains("ASK THE OWNER FOR A SPOT")
+	_check(api.full_text().contains("250 PLAYERS MAX") and api.full_text().contains("ASKS AGAIN THE NEXT TIME IT STARTS") and not api.full_text().contains("OWNER")
 		and ServerApi.SERVER_FULL_FMT % ServerApi.MAX_ACCOUNTS == ServerApi.SERVER_FULL_TEXT, "cfg: SERVER IS FULL says the server's own limit")
 	api.free()
 
