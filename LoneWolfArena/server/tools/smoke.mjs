@@ -2,38 +2,61 @@
 // Wolf Arena server smoke test:
 //   node tools/smoke.mjs http://127.0.0.1:8787            a local `wrangler dev` (npx wrangler dev --local)
 //   node tools/smoke.mjs https://<the API's address> --live   the deployed Worker
+//   ... --relay ws://127.0.0.1:8788/mqtt                   also the relay (wss://<its address>/mqtt)
 //
 // Makes two brand-new test accounts (fresh RSA-2048 keys, kept only in memory: they touch no real
 // player) and walks the API the way two phones would: status (the runtime settings), hello x2 (the
 // welcome bonus), a gift and the same gift again (moved once), a challenge joined, left, joined
 // again and cancelled (every fee back), a PAID CUSTOM 1 v 1 that A wins (the fee from DEPOSIT, the
 // prize to WINNING), the withdrawal checks, restore save / find / forget, both players' coin
-// history, a buy of a pack that does not exist. Prints PASS / FAIL / SKIP per step and the final
-// balances; exits 1 when a step failed.
+// history, a buy of a pack that does not exist. With --relay, the same two accounts then sign in to
+// the relay: login, the subscription rules, a retained card, a message from B to A, a card B may
+// not write, and a password signed by the wrong key. Prints PASS / FAIL / SKIP per step and the
+// final balances; exits 1 when a step failed.
 //
 // What a run leaves on the server: two accounts (they count against max_accounts and against the
 // IP's NEW_ACCOUNTS_PER_IP for the day, and each got the welcome bonus), one challenge played and
 // one cancelled. Coins move only between its own two accounts. It makes no withdrawal request (it
-// stops before one could succeed), no payment order and keeps no restore blob. A server address
-// that is not this machine needs --live, so that the deployed game is never used by mistake.
+// stops before one could succeed), no payment order and keeps no restore blob; on the relay it
+// subscribes to nothing but its own two accounts' topics and deletes its card again. A server
+// address that is not this machine needs --live, so that the deployed game is never used by mistake.
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 
-const args = process.argv.slice(2);
-const live = args.includes('--live');
-const BASE = (args.find((a) => !a.startsWith('--')) || '').replace(/\/+$/, '');
 const LOCAL = new Set(['127.0.0.1', 'localhost', '[::1]', '0.0.0.0']);
 
 function usage(why) {
-  console.log(`${why}\n\nusage: node tools/smoke.mjs <API address> [--live]\n  e.g. node tools/smoke.mjs http://127.0.0.1:8787  (wrangler dev)\n  An address that is not this machine also needs --live: a run makes two accounts there.`);
+  console.log(
+    `${why}\n\nusage: node tools/smoke.mjs <API address> [--live] [--relay <relay address>]\n` +
+      '  e.g. node tools/smoke.mjs http://127.0.0.1:8787 --relay ws://127.0.0.1:8788/mqtt  (wrangler dev)\n' +
+      '  An address that is not this machine also needs --live: a run makes two accounts there.',
+  );
   process.exit(2);
 }
-let host = '';
-try {
-  host = new URL(BASE).hostname;
-} catch {
-  usage(BASE ? `not an address: ${BASE}` : 'which server? (there is no default)');
+
+const args = process.argv.slice(2);
+let live = false;
+let BASE = '';
+let RELAY = '';
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--live') live = true;
+  else if (args[i] === '--relay') RELAY = args[++i] || usage('--relay needs the relay\'s address');
+  else if (!BASE && !args[i].startsWith('--')) BASE = args[i].replace(/\/+$/, '');
+  else usage(`what is ${args[i]}?`);
 }
-if (!LOCAL.has(host) && !live) usage(`${host} is not this machine: add --live to run against it (it makes two accounts there).`);
+for (const [what, url, schemes] of [
+  ['API', BASE, ['http:', 'https:']],
+  ['relay', RELAY, ['ws:', 'wss:']],
+]) {
+  if (what === 'relay' && !url) continue;
+  let u = null;
+  try {
+    u = new URL(url);
+  } catch {
+    usage(url ? `not an address: ${url}` : 'which server? (there is no default)');
+  }
+  if (!schemes.includes(u.protocol)) usage(`the ${what}'s address starts with ${schemes.join(' or ')}`);
+  if (!LOCAL.has(u.hostname) && !live) usage(`${u.hostname} is not this machine: add --live to run against it (it makes two accounts there).`);
+}
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
@@ -286,6 +309,148 @@ async function main() {
   const endA = await A.me();
   const endB = await B.me();
   console.log(`      final: A ${wallet(endA)}, B ${wallet(endB)}`);
+  if (RELAY) await relaySteps(A, B);
+}
+
+// ---- the relay (SERVER.txt THE RELAY), with the packets the game builds (scripts/cloud.gd) ------
+const ROOT = 'lonewolfarena/v1';
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+const str = (t) => {
+  const b = enc.encode(t);
+  return [b.length >> 8, b.length & 255, ...b];
+};
+function packet(head, body) {
+  const len = [];
+  let n = body.length;
+  do {
+    let b = n % 128;
+    n = Math.floor(n / 128);
+    if (n > 0) b |= 128;
+    len.push(b);
+  } while (n > 0);
+  return Uint8Array.from([head, ...len, ...body]);
+}
+const CONNECT = (user, pass) => packet(0x10, [...str('MQTT'), 4, 0xc2, 0, 60, ...str('lw' + randomBytes(10).toString('hex')), ...str(user), ...str(pass)]);
+const SUBSCRIBE = (pid, ...filters) => packet(0x82, [pid >> 8, pid & 255, ...filters.flatMap((f) => [...str(f), 0])]);
+const UNSUBSCRIBE = (pid, ...filters) => packet(0xa2, [pid >> 8, pid & 255, ...filters.flatMap((f) => str(f))]);
+const PUBLISH = (topic, text, retain = false) => packet(retain ? 0x31 : 0x30, [...str(topic), ...enc.encode(text)]);
+const DISCONNECT = Uint8Array.from([0xe0, 0]);
+
+// The relay's password: "<unix ms>.<base64 signature>" over the relay's signed text.
+function relayPass(p, key = p.sk) {
+  const ts = Date.now();
+  const t = `WA1\nRELAY\n/mqtt\n${ts}\n${sha256('')}`;
+  return `${ts}.${sign('sha256', Buffer.from(t, 'utf8'), key).toString('base64')}`;
+}
+
+// The packets of a byte buffer: PUBLISH as {type: 3, topic, text, retain}, others {type, body}.
+function parse(buf) {
+  const out = [];
+  let i = 0;
+  while (i + 2 <= buf.length) {
+    let mult = 1;
+    let len = 0;
+    let j = i + 1;
+    for (;;) {
+      const b = buf[j++];
+      len += (b & 127) * mult;
+      mult *= 128;
+      if (!(b & 128)) break;
+    }
+    const body = buf.subarray(j, j + len);
+    const type = buf[i] >> 4;
+    if (type === 3) {
+      const n = (body[0] << 8) | body[1];
+      out.push({ type, topic: dec.decode(body.subarray(2, 2 + n)), text: dec.decode(body.subarray(2 + n)), retain: (buf[i] & 1) === 1 });
+    } else out.push({ type, body: [...body] });
+    i = j + len;
+  }
+  return out;
+}
+
+class Socket {
+  constructor() {
+    this.got = [];
+    this.closed = false;
+    this.ws = new WebSocket(RELAY, ['mqtt']);
+    this.ws.binaryType = 'arraybuffer';
+    this.ws.onmessage = (e) => this.got.push(...parse(new Uint8Array(e.data)));
+    this.ws.onclose = () => {
+      this.closed = true;
+    };
+    this.open = new Promise((done) => {
+      this.ws.onopen = () => done(true);
+      this.ws.onerror = () => done(false);
+    });
+  }
+
+  async send(b) {
+    if (!(await this.open) || this.closed) return false;
+    this.ws.send(b);
+    return true;
+  }
+
+  // The packets that came, once there are n of them or ms passed (then a short wait for strays).
+  async take(n = 1, ms = 5000) {
+    const t0 = Date.now();
+    while (this.got.length < n && !this.closed && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 300));
+    const g = this.got;
+    this.got = [];
+    return g;
+  }
+
+  close() {
+    try {
+      if (!this.closed) this.ws.send(DISCONNECT);
+      this.ws.close();
+    } catch {
+      /* gone */
+    }
+  }
+}
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const pub = (p) => (p.type === 3 ? `${p.retain ? '*' : ''}${p.topic.slice(ROOT.length + 1)}=${p.text}` : `type ${p.type} ${p.body.join(',')}`);
+
+async function relaySteps(A, B) {
+  console.log(`      the relay: ${RELAY}`);
+  const card = `${ROOT}/p/${A.id}`;
+  const a = new Socket();
+  const up = (await a.send(CONNECT(A.id, relayPass(A)))) === true;
+  if (!step('the relay answers', up, up ? '' : 'no WebSocket')) return;
+  step('A signs in: CONNACK 0', same(await a.take(1), [{ type: 2, body: [0, 0] }]));
+  await a.send(SUBSCRIBE(1, `${ROOT}/u/${A.id}`, `${ROOT}/u/${B.id}`, card, `${ROOT}/#`));
+  const sa = await a.take(1);
+  step('A subscribes: its own u/ and its card granted, B\'s u/ and the whole tree refused (0x80)', same(sa, [{ type: 9, body: [0, 1, 0, 0x80, 0, 0x80] }]), sa.map(pub).join(' '));
+  await a.send(PUBLISH(card, 'SMOKE CARD', true));
+  const echo = await a.take(1);
+  step('A\'s retained card comes to its own subscription', same(echo.map(pub), ['p/' + A.id + '=SMOKE CARD']), echo.map(pub).join(' '));
+  const b = new Socket();
+  await b.send(CONNECT(B.id, relayPass(B)));
+  step('B signs in: CONNACK 0', same(await b.take(1), [{ type: 2, body: [0, 0] }]));
+  await b.send(SUBSCRIBE(2, card));
+  const sb = await b.take(2);
+  step('B subscribes to A\'s card: the stored copy, flagged retained', same(sb.map(pub), ['type 9 0,2,0', `*p/${A.id}=SMOKE CARD`]), sb.map(pub).join(' '));
+  await b.send(PUBLISH(`${ROOT}/u/${A.id}`, 'SMOKE HELLO'));
+  await b.send(PUBLISH(card, 'NOT A\'S CARD', true));
+  const toA = await a.take(1);
+  step('B\'s message reaches A; a card of A that B writes does not', same(toA.map(pub), [`u/${A.id}=SMOKE HELLO`]), toA.map(pub).join(' '));
+  await a.send(PUBLISH(card, '', true)); // A deletes its card
+  await a.take(1);
+  await b.take(1, 500);
+  await b.send(UNSUBSCRIBE(3, card));
+  await b.take(1);
+  await b.send(SUBSCRIBE(4, card));
+  const again = await b.take(2, 1500);
+  step('A deletes its card: a new subscription finds nothing stored', same(again.map(pub), ['type 9 0,4,0']), again.map(pub).join(' '));
+  const c = new Socket();
+  await c.send(CONNECT(B.id, relayPass(B, A.sk)));
+  const refused = await c.take(1);
+  await new Promise((r) => setTimeout(r, 500));
+  step('a password signed by another account\'s key: CONNACK 5, closed', same(refused, [{ type: 2, body: [0, 5] }]) && c.closed, `${refused.map(pub).join(' ')}${c.closed ? ', closed' : ', still open'}`);
+  for (const x of [a, b, c]) x.close();
 }
 
 await main();

@@ -33,7 +33,8 @@ FILES
   relay/test/*.test.mjs      the relay's tests (stand-ins for the Durable Object's storage, sockets
                              and alarm; the game's own packets)
   pay/test/*.test.mjs        wa-pay's tests
-  tools/smoke.mjs            walks the API against a running Worker the way two phones would
+  tools/smoke.mjs            walks the API (and with --relay the relay) against running Workers the
+                             way two phones would
 
 NEEDS
   Node 22.5 or newer (node:sqlite for the tests). npm install once (wrangler, into node_modules/,
@@ -61,7 +62,8 @@ RUN LOCALLY (nothing here touches the deployed Workers or their database)
   The relay, on the same local database: once wa-api is up (two that start at the same moment can
   find the local database locked), in a second terminal:
     cd relay && npx wrangler dev --local --port 8788 --persist-to ../.wrangler/state
-  It answers at ws://127.0.0.1:8788/mqtt.
+  It answers at ws://127.0.0.1:8788/mqtt; the smoke test checks both:
+    node tools/smoke.mjs http://127.0.0.1:8787 --relay ws://127.0.0.1:8788/mqtt
   The game uses wa-api with the environment variable LW_SERVER_URL=http://127.0.0.1:8787 (an Android
   phone on the same network needs the computer's address and --ip 0.0.0.0).
 
@@ -80,9 +82,10 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
   4. cd relay && npx wrangler deploy                         (wa-relay)
      Its first hourly alarm deletes the retained messages older than 7 days, the chat lines older
      than chat_keep_h (24 h), and those of accounts that are closed or gone.
-  5. node tools/smoke.mjs https://wa-api.wolfarena.workers.dev --live
+  5. node tools/smoke.mjs https://wa-api.wolfarena.workers.dev --live --relay wss://wa-relay.wolfarena.workers.dev/mqtt
      It makes two accounts on the live server: they count against max_accounts (100) and get the
-     welcome bonus. Skip it when the accounts are needed for players.
+     welcome bonus. Skip it when the accounts are needed for players. On the relay it uses only
+     its own two accounts' topics and deletes its card again.
   wa-pay (pay/) is deployed on its own (cd pay && npx wrangler deploy).
   Later schema changes: a new migrations/000N_*.sql file, then step 2 again. Never edit an applied
   migration.
