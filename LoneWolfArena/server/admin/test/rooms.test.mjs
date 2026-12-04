@@ -61,6 +61,21 @@ describe('the list', () => {
     assert.equal((await b.get('rooms', { state: 'started' })).status, 400);
   });
 
+  test('a room lists its host first, then the others as they joined, the ones who left last, whatever their ids', async () => {
+    const env = freshEnv();
+    const tid = '00000000000000aa';
+    const id = (c) => c.repeat(32);
+    // the host's id sorts last, and everybody joined at the same moment: only the rule decides
+    q(env, `INSERT INTO challenges (tid, host, host_name, name, code, fee, size, total, created, deadline, state)
+      VALUES (?, ?, 'HOST', 'ORDER', '123456', 10, 2, 4, ?, ?, 'open')`, tid, id('f'), T0, T0 + OPEN_MAX);
+    for (const [c, name, st, joined] of [['0', 'A', 'paid', T0], ['f', 'HOST', 'paid', T0], ['7', 'LEFT', 'left', T0], ['3', 'B', 'paid', T0], ['1', 'LATE', 'paid', T0 + MIN]]) {
+      q(env, 'INSERT INTO entries (tid, pid, name, amt, st, joined, held) VALUES (?, ?, ?, 10, ?, ?, 1)', tid, id(c), name, st, joined);
+    }
+    const b = await loggedIn(env);
+    const r = await b.get('rooms', { state: 'open' });
+    assert.deepEqual(r.body.list[0].entries.map((e) => e.name), ['HOST', 'A', 'B', 'LATE', 'LEFT']);
+  });
+
   test('50 a page, newest first', async () => {
     const env = freshEnv();
     for (let i = 0; i < 60; i++) {

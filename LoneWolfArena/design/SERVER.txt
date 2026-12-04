@@ -519,7 +519,8 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
     WINNING change and the reason the player reads. GET orders?state=&q=&after= -> the coin orders
     (q: an order id, a UTR or a player), never an order's secrets.
   ROOMS: GET rooms?state=open|running|done|refunded|all -> {list, next, counts}: the paid challenges
-    with their entries (the ones past their deadline marked). FORCE REFUND: POST rooms/refund {tid,
+    with their entries (the host first, then as they joined, the ones who left last; the rooms past
+    their deadline marked). FORCE REFUND: POST rooms/refund {tid,
     reason, op} -> {again, state}: an open or running challenge becomes 'refunded' (outcome
     "admin") and every live entry's fee goes back to the wallets it came from, through the refund
     statements of src/settle.js; a challenge that settled meanwhile: 409, nothing happens.

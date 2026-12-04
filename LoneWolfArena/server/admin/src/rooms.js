@@ -18,7 +18,9 @@ const outcomeOf = (t) => {
   }
 };
 
-// GET rooms?state=open|running|done|refunded|all&after= -> {list: [{..., entries}], next, counts}
+// GET rooms?state=open|running|done|refunded|all&after= -> {list: [{..., entries}], next, counts}.
+// A room's entries: the host first, then the others in the order they joined (the same moment: by
+// id), the ones who left last.
 export async function rooms(cx) {
   const s = cx.url.searchParams;
   const want = s.get('state') || 'all';
@@ -41,8 +43,8 @@ export async function rooms(cx) {
   const entries = tids.length
     ? (
         await db
-          .prepare(`SELECT tid, pid, name, amt, win_amt, held, st, team, prize, vote FROM entries WHERE tid IN (SELECT value FROM json_each(?1))
-            ORDER BY tid, st = 'left', joined, pid`)
+          .prepare(`SELECT e.tid, e.pid, e.name, e.amt, e.win_amt, e.held, e.st, e.team, e.prize, e.vote FROM entries e JOIN challenges c ON c.tid = e.tid
+            WHERE e.tid IN (SELECT value FROM json_each(?1)) ORDER BY e.tid, e.st = 'left', e.pid != c.host, e.joined, e.pid`)
           .bind(JSON.stringify(tids))
           .all()
       ).results
