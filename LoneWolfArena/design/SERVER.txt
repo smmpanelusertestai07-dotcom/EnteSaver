@@ -147,6 +147,13 @@ POST /v1/hello {pk, name, ver}       -> {id, coins, win_coins, fresh, recovery, 
        per account: never to an account that exists, to a recovered one, or for a hello repeated
        after a crash. bonus = what this call gave. The account cap below comes first: a refused new
        account gets nothing.
+     - It is once per ACCOUNT, not per person: a player on a new phone (or after a reset, when
+       RESTORE finds nothing) gets the bonus for the new account, and RESTORE COINS then moves the
+       old account's coins, its bonus among them, onto it: 20 coins of bonus in all. A DELETEd
+       account's phone gets one again too (ADMIN PANEL, DELETE). What limits this: max_accounts
+       counts closed accounts, and each new account needs a hello (20 new accounts an IP a day).
+       One bonus per person would need RESTORE COINS to take the second one back: the owner's call
+       (not done).
      - pk: the game's PEM text of an RSA-2048 key (exponent 65537, base64 in lines of 64, at most
        600 characters), else 400 "bad".
      - Updates name (1..16 printable chars, trimmed) and ver (the version name, <= 24 chars, or the

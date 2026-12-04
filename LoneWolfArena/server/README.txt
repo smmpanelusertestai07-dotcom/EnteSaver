@@ -201,6 +201,9 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     count and the total. The box leaves out every account that got the welcome bonus when it was
     made and everybody an earlier run paid, so a second run pays nobody; blocked accounts and
     accounts a recovery closed get nothing.
+    The bonus is once per account, not per person: a player who starts on a new phone and then
+    uses RESTORE COINS ends up with both accounts' bonuses (SERVER.txt hello, WELCOME BONUS). One
+    bonus per person is the owner's call; nothing takes the second one back now.
     The same through the API (with the session cookie of a login):
       GET  /<ADMIN_PATH>/api/bonus/preview?amount=10&wallet=deposit&reason=Welcome%20bonus&once=1
            -> {count, total}
