@@ -1,14 +1,19 @@
 class_name Cloud
 extends Node
-## Internet 1 vs 1 with no account and no server of our own: free public MQTT brokers (TLS
-## WebSocket) only relay messages, and everything in a match is end-to-end encrypted on the two
-## phones, so the relay sees scrambled bytes. It is the game's only transport: LONE WOLF (online
-## 1 vs 1) plays through it, the arena reaches it as Game.session.
+## Internet play through the game's own relay (RELAY_URL: MQTT 3.1.1 over a TLS WebSocket, run on
+## Cloudflare next to the game's server). The relay only passes messages on (and keeps the few
+## retained ones named below), and everything in a match is end-to-end encrypted on the phones, so
+## it sees scrambled bytes. It is the game's only transport: LONE WOLF (online 1 vs 1) plays through
+## it, the arena reaches it as Game.session. How a phone logs in, keeps its link and stays cheap to
+## run: "THE RELAY" below.
 ##
 ## Lobby (topic ROOT/lobby): from the first time the game's lobby opens (presence then stays on,
-## through matches too) every phone announces {id, name, outfit, RSA-2048 public key} every 5 s
-## (and soon after it first hears a player new to it, so a phone that just came online sees the
-## others within a second or so) and lists the others; the id is a hash of the key, so nobody can
+## through matches too) every phone announces {id, name, outfit, RSA-2048 public key} when it comes
+## online, when what it says changes, soon after it first hears a player new to it (so a phone that
+## just came online sees the others within a second or so) and every PRESENCE_S while anyone else is
+## in the lobby to hear it; its signed "bye" (stop_lobby, the app going to the background) takes it
+## off the others' lists at once, and a phone gone without one leaves them PEER_TIMEOUT_MS after its
+## last word. Each phone lists the others; the id is a hash of the key, so nobody can
 ## announce someone else's id with their own key. DUEL 1 VS 1 sends that phone (topic ROOT/u/<id>)
 ## a fresh room name, AES-256 key and HMAC key encrypted with its public key, signed with the
 ## sender's key (invite_text); the answers carry an HMAC only the holders of those keys can make. In the room (ROOT/r/<room>) every message is
@@ -32,16 +37,18 @@ extends Node
 ## addressed to that one player in the match room), so with DIRECT CONNECTION on this phone's
 ## addresses go, end-to-end encrypted inside the match room, to each other player of that match
 ## who has it on too. Voice frames take the direct paths too when every phone they are for has one up.
-## Anyone can publish to a public broker, so invites are rate limited and the list is capped. The
-## lobby shows names, outfits and public keys only; nothing is stored by the game anywhere but on
-## the phone (a live 1 vs 1's sealed session file, so a closed app can rejoin it: see "the session
-## file" below).
+## Every player on the relay can publish on the shared topics, so invites are rate limited and the
+## list is capped. The lobby shows names, outfits and public keys only; what the relay keeps for a
+## while is the retained messages below (cards, waiting friend requests and answers, a friend's last
+## chat lines, public room cards); the rest of a match stays on the phones (a live 1 vs 1's sealed
+## session file, so a closed app can rejoin it: see "the session file" below).
 ## Each player decides who reaches them (the ONLINE settings): DUEL CHALLENGES FROM everyone,
 ## friends only or nobody (challenge_allowed: the others are declined at once, unseen) and FRIEND
 ## REQUESTS on or off (requests_allowed: off, they are ignored).
 ##
-## Player cards (topic ROOT/p/<id>, kept by the broker as a RETAINED message): every phone that
-## has gone online leaves {id, name, outfit, public key, last-seen time} signed with its own key,
+## Player cards (topic ROOT/p/<id>, kept by the relay as a RETAINED message): every phone that
+## has gone online leaves {id, name, outfit, public key, last-seen time} signed with its own key
+## (once a run when it first connects, again when it changes and every CARD_REFRESH_S online),
 ## so the ONLINE tab can list every player who ever played, online or not, and a friend request
 ## can reach a player who is offline: it waits as a retained, signed message on ROOT/fr/<to>/<from>
 ## (the answer on ROOT/fa/<to>/<from>) until that phone comes online, which then clears it.
@@ -98,29 +105,55 @@ signal peer_away_changed(id: String, away: bool)   # a match player fell silent 
 const ROOT := "lonewolfarena/v1"
 ## QUICK MATCH (NetMatch): searching players say so here every SEEK_S, never retained.
 const SEEK_TOPIC := ROOT + "/mm/seek"
-## The relays, nearest to the players first (every phone settles on the same one, see
-## _maybe_return_home). FreeMQTT runs in Mumbai (about 25 ms from Indian networks, measured with
-## free public probes on 2026-11-05) and asks for the shared login its operator publishes on its
-## home page for everyone (not an account, not a secret). Some networks (public Wi-Fi, offices,
-## colleges) let only port 443 out: shiftr.io's public relay listens there, so it comes second
-## (checked on 2026-11-05 from a network open only on 443: connected, a retained message relayed
-## in 132 ms), then HiveMQ (Frankfurt) and EMQX (Europe / US), and last the TBMQ demo relay, also
-## on 443. All are free and need no account.
-const BROKERS := ["wss://broker.freemqtt.com:8084/mqtt", "wss://public.cloud.shiftr.io:443/mqtt",
-	"wss://broker.hivemq.com:8884/mqtt", "wss://broker.emqx.io:8084/mqtt", "wss://demo.tbmq.io:443/mqtt"]
-## Relays that refuse anonymous clients: [user, password], both published by the relay itself for
-## everyone (an empty password is left out of CONNECT).
-const BROKER_LOGINS := {"wss://broker.freemqtt.com:8084/mqtt": ["freemqtt", "public"],
-	"wss://public.cloud.shiftr.io:443/mqtt": ["public", "public"], "wss://demo.tbmq.io:443/mqtt": ["demo", ""]}
-## A phone that could not reach the first relay (three tries, or it refused the phone) stays on the
-## one it reached for this long before trying the first again when alone there: a network that
-## blocks the first relay's port would otherwise keep it offline most of the time.
-const HOME_RETRY_MS := 300000
-## The lobby announcement's period: light on the free relays (whose terms ask for light use); a
-## player new to this phone gets an answer within ANNOUNCE_REPLY_S instead (_on_lobby).
-const ANNOUNCE_S := 5.0
+## THE RELAY: the game's own (server/relay), on port 443 like any web page, so a network that lets
+## only the web out still plays. A build that is not a release takes LW_MQTT_URL instead (checks).
+const RELAY_URL := "wss://wa-relay.wolfarena.workers.dev/mqtt"
+const RELAY_PATH := "/mqtt"               # what the login's signature names (relay_text)
+const CONNECT_FLAGS := 0xC2               # CONNECT: a user name, a password, a clean session
+## The server's hello makes the account the relay checks: the first login of a run waits this long
+## at most for that hello's answer (the server may be slow or down: an older account gets in anyway).
+const HELLO_WAIT_MS := 6000
+## The wait before connecting again after a failed or dropped link (retry_delay): RETRY_MIN_S at
+## first, twice as long each further failure up to RETRY_MAX_S (RETRY_MATCH_S in a match: its other
+## phones wait for this one), each with +-RETRY_JITTER of chance, so phones dropped together (the
+## relay restarting) do not all come back in the same second. A link that lasted STABLE_MS starts
+## the count over; one that broke sooner keeps it growing (no tight loop of short links).
+const RETRY_MIN_S := 1.0
+const RETRY_MAX_S := 30.0
+const RETRY_MATCH_S := 4.0
+const RETRY_JITTER := 0.3
+const STABLE_MS := 30000
+const CONNACK_WAIT_S := 10.0              # a connection the relay has not answered by then is closed and tried again
+## The relay said no (CONNACK 5) to an account the server knows: asked again this long later at the
+## soonest (a closed account: the server's next answer says so, Server.closed, and the asking stops).
+const REFUSED_RETRY_S := 300.0
+## The WebSocket's own pings (not MQTT packets): the relay's host answers them without waking the
+## relay and does not bill them. They keep the link open through phone networks and find a dead
+## one: no answer by the next ping and the WebSocket closes (then a new connection).
+const HEARTBEAT_S := 20.0
+## A message of this phone's that the relay sends back to it (its lobby announce) or a PINGREQ not
+## answered this long: the link is dead (the network changed, the relay is gone): a new connection.
+const ECHO_WAIT_MS := 10000
+## While the lobby's ping chip is on screen (want_rtt) the relay's round trip is measured again this
+## often (a PINGREQ when nothing else measured it).
+const RTT_FRESH_MS := 60000
+## Outgoing packets, paced under the relay's RATE_PER_S (120 a calendar second, or it cuts the link):
+## SEND_RATE a second with a burst of SEND_BURST; what is over waits (in order) for the next frames.
+## A frame's packets go out as one WebSocket message (the relay's host bills messages, not packets).
+const SEND_RATE := 80.0
+const SEND_BURST := 30.0
+const SEND_QUEUE_MAX := 2000              # packets waiting at most (DELETE MY DATA's are the most)
+const FLUSH_MAX := 65536                  # bytes in one WebSocket message at most
+## The relay's own limits (server/relay/src/index.js; the checks' relay, tests/mqtt_mock.gd, holds
+## the game to them): subscriptions at once, a message's payload.
+const MAX_SUBS := 40
+const MAX_PAYLOAD := 256 * 1024
+## The lobby: this phone's announce goes out again every PRESENCE_S while anyone else is in the lobby
+## (a player new to this phone gets one within ANNOUNCE_REPLY_S: _take_hello), and a player whose
+## last word is PEER_TIMEOUT_MS old has left it (two announces lost, and some).
+const PRESENCE_S := 60.0
 const ANNOUNCE_REPLY_S := 0.6
-const PEER_TIMEOUT_MS := 12000   # two announcements lost in a row: the player has left the lobby
+const PEER_TIMEOUT_MS := 150000
 const INVITE_TIMEOUT_MS := 25000
 const SILENCE_MS := 8000
 ## A phone that was away, or heard nothing at all from the relay, this long in a match has dropped
@@ -136,20 +169,18 @@ const SELF_GRACE_MS := AWAY_GRACE_MS - 1500
 ## What a phone says while its match loads (keep-alive, the direct link's offer): heard from an
 ## AWAY phone, these do not bring its fighter back (its arena is not up to report it yet).
 const LOAD_KINDS := ["ka", "dh", "dc"]
-const QUIET_MS := 15000        # nothing at all from the relay this long outside a match: the link is dead
-const KEEP_ALIVE_MS := 60000   # the keep-alive CONNECT asks for: the relay has dropped a phone away longer
+const AWAY_RECONNECT_MS := 60000   # the app away (paused, a frozen frame) this long: its link is made new
 const LOAD_KEEP_MS := 30000    # a new session's keep-alives while its arena loads stop after this
 ## A match loading (the scene change, the loading overlay) and the first seconds after its arena
 ## listens freeze the game while shaders compile (8 s on a phone's first load): a frame gap then is
 ## the load, not this phone away (only an app pause still counts), and the other phone, whose
 ## keep-alives said it was loading, is waited for this much longer than SILENCE_MS.
 const LOAD_STALL_MS := 6000
-const PING_S := 5.0            # PINGREQ while connected: the keep-alive and the relay round trip (relay_rtt)
-const PEER_PING_S := 2.0       # encrypted room ping in a match: the round trip to the other phone (peer_rtt)
+const PEER_PING_S := 2.0      # encrypted room ping in a match: the round trip to the other phone (peer_rtt)
 const STATE_IDLE_MS := 250     # a state that did not change goes out this often (it is sent twice, then skipped)
 const MAX_MESSAGE := 4096
 ## An MQTT packet longer than this (no message of the game comes near: MAX_MESSAGE and a topic) is
-## dropped as its bytes come, never kept whole: anyone can publish on the shared topics, and a
+## dropped as its bytes come, never kept whole: any player can publish on the shared topics, and a
 ## packet's length field can say up to 256 MB.
 const MAX_PACKET_IN := 16384
 ## Players in the lobby list at once who are nobody to this phone yet. Friends, the group's members,
@@ -184,7 +215,9 @@ const AWAY_ASKERS := 16        # the players a host away in its room's match tel
 const AWAY_NEW := 4            # ... of them not in the room at its START (the first ones whose key loads): the rest are not answered
 const MAX_QUEUED := 32         # room events kept for the arena while it loads (queue)
 const ROOM_RULES := {"rounds": 5, "ammo": false, "walls": false, "frags": false}
-const CARD_REFRESH_S := 1800.0             # this phone's card is published again (last seen) every 30 min
+## This phone's card is published again (its "last seen") this often while online, and at the first
+## connection of a run; not at every connection (each one a write the relay stores).
+const CARD_REFRESH_S := 7200.0
 const CARD_MAX_AGE_S := 60 * 86400         # cards not refreshed for 60 days are not listed
 const REQUEST_MAX_AGE_S := 30 * 86400      # waiting friend requests and answers older than this are dropped
 const MAX_DIRECTORY := 400
@@ -194,7 +227,7 @@ const CARD_FIELD_MAX := 64                 # longest avatar, banner or signature
 const CARD_CHANGE_S := 1.5                 # a changed card goes out this long after the change
 
 var state_interval := 0.05     # seconds between state packets (20 a second)
-var relay_rtt := -1            # ms, round trip to the relay (MQTT ping), -1 until measured on this connection
+var relay_rtt := -1            # ms, round trip to the relay (an own announce's echo, a PINGREQ), -1 until measured on this connection
 var peer_rtt := -1             # ms, round trip to the other phone in a match (room ping), -1 until it answered
 var last_state_sent_ms := -1   # the sender's clock on the state just received (-1: an older build sent none)
 var my_id := ""                # hash of this phone's public key (set once the key exists)
@@ -204,6 +237,9 @@ var is_host := false
 var opponent := {}             # {"id", "name", "bundle"}
 var queue: Array = []
 var status := ""               # "preparing", "connecting", "online", "offline"
+## Why the relay said no to this phone (CONNACK 5), "" when it did not: "hello" (no account yet: the
+## server's hello comes first), "full" (SERVER IS FULL), "closed" (the account is closed), "refused".
+var relay_refused := ""
 var session_rules := {}        # the custom room's rules for this session ({} = a plain duel)
 ## Friend requests to answer and the ones this phone sent live in the (signed) profile, so they
 ## survive a restart: id -> {"name", "t"}.
@@ -239,18 +275,30 @@ var room_guest := {}           # {"id", "name"}: who joined it with the right pa
 var join_state := ""           # custom room this phone joins: "", "asking", "in", "wrong", "full", "none"
 var room_notice := ""          # why this phone is out of the room it joined (KICK, closed, host gone): the lobby says it once
 var _room_kicked := {}         # ids this host KICKed from its room: never let in again while it is open
-var _brokers: Array = BROKERS
-var _broker_i := 0
-var _fail_n := 0               # failed connects in a row on the current broker
-var _home_bad_ms := -1         # when the first relay last failed this phone (may_return_home), -1 never
-var _alone_t := 0.0            # seconds on a backup broker with nobody else in the lobby
+var _fail_n := 0               # failed or short links in a row (retry_delay)
+var _up_ms := -1               # when the relay last took this phone (CONNACK 0; -1: not on this link)
+var _want_ms := -1             # when this phone first wanted the relay while its server's hello had not answered
+var _refused_ms := 0           # when the relay last said no (relay_refused)
 var _ws: WebSocketPeer
+var _out_q: Array[PackedByteArray] = []   # packets waiting for the wire (_flush)
+var _out_tokens := SEND_BURST
+var _out_ms := 0               # when the tokens were last counted
+var _flush_due := false        # a _flush is called for (deferred: once a frame)
+var _bye_after_flush := false  # the link closes once the queue is out (DELETE MY DATA)
+## The subscriptions the relay holds for this link (filter -> true): MAX_SUBS at most.
+var _subs := {}
+var _echo_ts := 0              # the time ("ts") of this phone's own announce on its way back (0: none)
+var _echo_ms := 0              # ... when it went out: its echo times relay_rtt
+var _rtt_ms := -100000         # when relay_rtt was last measured
+var _rtt_want_ms := -100000    # when the ping chip last asked for it (want_rtt)
+var _lobby_heard_ms := -1000000   # when another phone's announce last came (presence then goes on)
+var _announce_due := false     # an announce goes out when _announce_t runs out, whoever is there
+var _announced_who := ""       # the name and outfit the last announce said
 var _connected := false        # CONNACK received
 var _sent_connect := false
 var _rx := PackedByteArray()
 var _rx_skip := 0              # bytes of an oversized packet (MAX_PACKET_IN) still to drop as they come
 var _pid := 0
-var _ping_t := 0.0
 var _announce_t := 0.0
 var _retry_t := 0.0
 var _connect_t := 0.0
@@ -426,14 +474,19 @@ func _ready() -> void:
 	name = "Cloud"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	NetVoice.hub()                   # (it plays the players' voice_from and sends the microphone's)
-	if not OS.has_feature("template") and OS.get_environment("LW_MQTT_URL") != "":
-		_brokers = [OS.get_environment("LW_MQTT_URL")]      # tests: a local broker
 	if not OS.has_feature("template") and OS.get_environment("LW_AWAY_GRACE_MS").is_valid_int():
 		_grace_override = maxi(int(OS.get_environment("LW_AWAY_GRACE_MS")), AWAY_AFTER_MS + 2000)    # tests only
 
 
 func configured() -> bool:
 	return true
+
+
+## The relay this build talks to: RELAY_URL; outside a release build LW_MQTT_URL when it is set (the
+## checks' local relay, or a closed port that keeps a check offline: never the live relay).
+static func relay_url() -> String:
+	var env := OS.get_environment("LW_MQTT_URL") if not OS.has_feature("template") else ""
+	return env if env != "" else RELAY_URL
 
 
 # ---------------------------------------------------------------- connection
@@ -452,10 +505,14 @@ func start_lobby() -> void:
 		_connect()
 		if _connected:
 			_subscribe(ROOT + "/lobby")
-			_announce_t = 0.0
+			_announce_soon(0.0)
 
 
+## Leaves the lobby: a signed "bye" takes this phone off the others' lists at once; the link closes
+## when nothing else of this phone's needs it.
 func stop_lobby() -> void:
+	if _connected and _want_lobby:
+		_say_bye()
 	_want_lobby = false
 	peers.clear()
 	_hi_known.clear()
@@ -464,9 +521,11 @@ func stop_lobby() -> void:
 		_unsubscribe(ROOT + "/lobby")
 	if not in_session and _outgoing.is_empty() and _room == "" and _grp.is_empty() and _ws != null:
 		_send_packet(PackedByteArray([0xE0, 0x00]))
+		_flush(true)
 		_ws.close()
 		_ws = null
 		_connected = false
+		_link_reset()
 
 
 func _make_key() -> void:
@@ -506,42 +565,136 @@ static func friend_code(id: String) -> String:
 	return id.left(8).to_upper()
 
 
+## Opens the link to the relay, when none is open and this phone may log in now (login_ready: the
+## game's server made its account first); otherwise the next try waits (_retry_t, in _process).
 func _connect() -> void:
-	if _ws != null:
+	if _ws != null or _key == null:
+		return
+	var now := Time.get_ticks_msec()
+	if Server.full or Server.closed:
+		relay_refused = "full" if Server.full else "closed"     # (the relay takes neither: offline_line says why)
+		status = "offline"
+		_retry_t = REFUSED_RETRY_S
+		return
+	if _want_ms < 0:
+		_want_ms = now
+	if not login_ready(Server.hello_ok, now - _want_ms, relay_url() != RELAY_URL):
+		status = "connecting"
+		_retry_t = 0.25                  # (asked again soon: the hello's answer opens the way)
 		return
 	_ws = WebSocketPeer.new()
 	_ws.supported_protocols = PackedStringArray(["mqtt"])
-	_ws.inbound_buffer_size = 1 << 20      # a public broker forwards anyone's messages up to 1 MB
+	_ws.inbound_buffer_size = 1 << 20      # (the relay hands over every kept card at once when the ONLINE list opens)
+	_ws.outbound_buffer_size = 1 << 18
+	_ws.heartbeat_interval = HEARTBEAT_S
 	_rx.clear()
 	_rx_skip = 0
 	_connected = false
 	_sent_connect = false
 	_connect_t = 0.0
-	_last_rx_ms = Time.get_ticks_msec()
+	_last_rx_ms = now
+	_link_reset()
 	relay_rtt = -1
-	_pingreq_ms = 0
-	if _ws.connect_to_url(String(_brokers[_broker_i])) != OK:
+	if _ws.connect_to_url(relay_url()) != OK:
 		_ws = null
-		_next_broker()
+		_link_failed()
 		return
 	status = "connecting"
 
 
-## Every phone should sit on the SAME broker or players never see each other: a dropped
-## connection retries the first broker (three tries) before falling back to the next one, and a
-## phone that is alone on a backup broker goes back to the first one (see _process).
-func _next_broker() -> void:
-	_fail_n += 1
-	if _fail_n >= 3 and not in_session:      # (a match stays on its relay: the other phone is there)
-		if _broker_i == 0 and _brokers.size() > 1:
-			_home_bad_ms = Time.get_ticks_msec()        # (the first relay is out of reach from here for now)
-		_broker_i = (_broker_i + 1) % _brokers.size()
-		_fail_n = 0
-	_retry_t = 2.0
+## Whether to log in to the relay now: it takes only accounts the game's server made (at their first
+## hello), so once that hello answered (hello_ok); before it did, only after HELLO_WAIT_MS of waiting
+## (waited_ms: the server may be down while an account from an earlier run exists), and at once with
+## a test relay (checks: no server of their own; tests/mqtt_mock.gd checks the login's form).
+static func login_ready(hello_ok: bool, waited_ms: int, test_relay: bool) -> bool:
+	return hello_ok or test_relay or waited_ms >= HELLO_WAIT_MS
+
+
+## The wait (s) before the n-th try in a row (n >= 1) to connect: RETRY_MIN_S, twice that each further
+## time up to RETRY_MAX_S (RETRY_MATCH_S in a match), and +-RETRY_JITTER of it at random (r: 0..1).
+static func retry_delay(n: int, in_match: bool, r: float) -> float:
+	var wait := minf(RETRY_MIN_S * pow(2.0, clampi(n - 1, 0, 16)), RETRY_MATCH_S if in_match else RETRY_MAX_S)
+	return wait * (1.0 + RETRY_JITTER * (2.0 * clampf(r, 0.0, 1.0) - 1.0))
+
+
+## A link that could not be opened, was closed, never answered or went dead: the next try after
+## retry_delay. One that broke within STABLE_MS of the relay taking it counts as a failure too, so
+## a link the relay keeps cutting is never tried again in a tight loop.
+func _link_failed(now := Time.get_ticks_msec()) -> void:
+	if _up_ms >= 0 and now - _up_ms >= STABLE_MS:
+		_fail_n = 1                      # (a good link broke: the first, short wait)
+	else:
+		_fail_n += 1
+	_up_ms = -1
+	_retry_t = retry_delay(_fail_n, in_session, randf())
 	status = "offline"
 
 
-## Drops a connection that went dead without closing and connects again soon; a match going on
+## What a link holds on the relay's side and on its way there, forgotten with it.
+func _link_reset() -> void:
+	_subs.clear()
+	_out_q.clear()
+	_out_tokens = SEND_BURST
+	_out_ms = Time.get_ticks_msec()
+	_bye_after_flush = false
+	_echo_ts = 0
+	_pingreq_ms = 0
+
+
+## The relay said no (CONNACK 5; it closes the link). Why, from what the game's server said
+## (relay_refused), and when to ask again: no account yet ("hello": the server's hello first, then
+## the relay at once, _process; a server that does not answer: after a growing wait); SERVER IS FULL
+## or a closed account ("full", "closed"): not this run (the lobby says why: offline_line); an
+## account the server knows ("refused": a clock more than 12 h off before the server's clock was
+## known, a passing fault): REFUSED_RETRY_S later at the soonest.
+func _on_refused() -> void:
+	relay_refused = refusal(Server.full, Server.closed, Server.hello_ok)
+	_refused_ms = Time.get_ticks_msec()
+	_fail_n += 1
+	_up_ms = -1
+	match relay_refused:
+		"hello":
+			_retry_t = maxf(retry_delay(_fail_n, false, randf()), 30.0)
+			Server.hello()
+		"refused":
+			_retry_t = REFUSED_RETRY_S * (1.0 + RETRY_JITTER * randf())
+		_:
+			_retry_t = REFUSED_RETRY_S
+	_connected = false
+	status = "offline"
+	if _ws != null:
+		_ws.close()
+	_ws = null
+	_link_reset()
+
+
+## Why the relay refused this phone, from the game's server: "full", "closed", "hello" (no answer to
+## its hello yet: the account may not exist) or "refused".
+static func refusal(full: bool, closed: bool, hello_ok: bool) -> String:
+	if full:
+		return "full"
+	if closed:
+		return "closed"
+	return "refused" if hello_ok else "hello"
+
+
+## The ONLINE window's line while this phone is not online: what it waits for, in the player's words.
+func offline_line() -> String:
+	if status == "preparing":
+		return "GETTING READY..."
+	if status == "connecting":
+		return "CONNECTING..."
+	match relay_refused:
+		"full":
+			return "SERVER IS FULL: ONLINE PLAY NEEDS A SPOT. PLAY WITHOUT INTERNET STILL WORKS"
+		"closed":
+			return "THIS ACCOUNT MOVED TO ANOTHER PHONE: NO ONLINE PLAY HERE. PLAY WITHOUT INTERNET STILL WORKS"
+		"hello", "refused":
+			return "THE GAME'S SERVER HAS NOT LET THIS PHONE IN YET: RETRYING..."
+	return "NO INTERNET: RETRYING... OR TAP PLAY WITHOUT INTERNET"
+
+
+## Drops a link that went dead without closing and connects again (_link_failed); a match going on
 ## goes on (its room is subscribed again on the CONNACK, keys and counters kept): this phone is away
 ## from it meanwhile (_note_absent).
 func _reconnect() -> void:
@@ -553,8 +706,8 @@ func _reconnect() -> void:
 	_connected = false
 	_rx.clear()
 	_rx_skip = 0
-	status = "offline"
-	_retry_t = 0.5
+	_link_failed()
+	_link_reset()
 
 
 ## Once a frame (now: the tick clock): how long this phone was gone since the last frame, the gap
@@ -562,8 +715,8 @@ func _reconnect() -> void:
 ## phone sleeps). Away a while in a match, this phone was absent (_note_absent): it asks for the
 ## match's state when back. Absent about as long as the other phone waits (self_grace_ms), it is
 ## this phone that dropped out of the match (the other may have ended it by now): whatever waits in
-## its buffer (old states, the other's "bye") must not say otherwise. Away longer than the
-## keep-alive, its link is gone too.
+## its buffer (old states, the other's "bye") must not say otherwise. Away longer than
+## AWAY_RECONNECT_MS, its link is made new (a phone network may have dropped it meanwhile).
 func _check_away(now: int) -> void:
 	var away := now - _frame_ms if _frame_ms >= 0 else 0
 	if load_stall(_frame_ms if _frame_ms >= 0 else now):
@@ -575,7 +728,7 @@ func _check_away(now: int) -> void:
 		_note_absent(now - away)
 	if in_session and _absent and now - _absent_ms > self_grace_ms():
 		end_session("connection lost")
-	if away > KEEP_ALIVE_MS and _ws != null:
+	if away > AWAY_RECONNECT_MS and _ws != null:
 		_reconnect()
 
 
@@ -693,9 +846,17 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		_paused_unix = Time.get_unix_time_from_system()
 		NetRooms.hub().away(self)        # (a PUBLIC room hosted here leaves the list while the app sleeps)
+		if _connected and _want_lobby:
+			_say_bye()                   # (the others take this phone off their lists while it sleeps)
+		if _ws != null:
+			_flush(true)                 # (now: the next frame comes only when the app is back)
 	elif what == NOTIFICATION_APPLICATION_RESUMED and _paused_unix > 0.0:
 		_away_wall_ms = maxi(int((Time.get_unix_time_from_system() - _paused_unix) * 1000.0), 0)
 		_paused_unix = 0.0
+		if _want_lobby:
+			_announce_soon(0.0)          # back: listed again by the others at once
+		if _ws == null and relay_refused == "":
+			_retry_t = minf(_retry_t, 0.5)     # (offline: the network may be back with the app)
 
 
 func _process(delta: float) -> void:
@@ -718,6 +879,9 @@ func _process(delta: float) -> void:
 			_connect()
 	if _ws == null:
 		if (_want_lobby or in_session) and _key != null:
+			if relay_refused == "hello" and Server.hello_ok:
+				relay_refused = ""
+				_retry_t = minf(_retry_t, randf_range(0.2, 1.0))     # the account exists now: the relay again
 			_retry_t -= delta
 			if _retry_t <= 0.0:
 				_connect()
@@ -730,7 +894,8 @@ func _process(delta: float) -> void:
 		_connected = false
 		if in_session:
 			_note_absent(_last_rx_ms)        # (the match goes on: this phone connects again, AWAY meanwhile)
-		_next_broker()
+		_link_failed()
+		_link_reset()
 		return
 	if st == WebSocketPeer.STATE_OPEN:
 		if not _sent_connect:
@@ -740,43 +905,30 @@ func _process(delta: float) -> void:
 			n += 1
 			_rx.append_array(_ws.get_packet())
 		_parse()
+		if _ws == null:
+			return                       # (the relay said no: _on_refused)
+		if not _out_q.is_empty():
+			_flush()                     # (what the pace held back last frame)
 	_connect_t += delta
-	if not _connected and _connect_t > 8.0:
-		_ws.close()          # no answer from this broker: try the next one
+	if not _connected and _connect_t > CONNACK_WAIT_S and not _bye_after_flush:
+		_ws.close()          # no answer from the relay: a new try after a wait
 		_ws = null
-		_next_broker()
+		_link_failed()
+		_link_reset()
 		return
 	if not _connected:
 		return
-	# Every phone hears its own lobby announcement (5 s), the ping's answer (5 s) and in a match
-	# its own room messages back from the relay: nothing at all for this long means the link died
-	# without closing (the network went away, the relay stalls). In a match that is this phone
-	# away (it connects again), not the other one leaving.
-	if Time.get_ticks_msec() - _last_rx_ms > (AWAY_MS if in_session else QUIET_MS):
+	var now0 := Time.get_ticks_msec()
+	# A link dead without closing (the network went away, a phone moved from Wi-Fi to mobile data,
+	# the relay stalls): in a match nothing at all heard for AWAY_MS (its room is never that quiet:
+	# the pings), anywhere an own message (the lobby announce, a PINGREQ) not back in ECHO_WAIT_MS.
+	# In a match that is this phone away (it connects again), not the other one leaving. (An idle
+	# link that dies says so through the WebSocket's own pings: HEARTBEAT_S.)
+	if (in_session and now0 - _last_rx_ms > AWAY_MS) or echo_overdue(now0, _echo_ts, _echo_ms, _pingreq_ms):
 		_reconnect()
 		return
-	if _broker_i != 0 and not in_session and _room == "" and room_code == "" and _outgoing.is_empty() \
-			and _join.is_empty() and peers.is_empty() and may_return_home(Time.get_ticks_msec(), _home_bad_ms):
-		_alone_t += delta
-		if _alone_t > 20.0:
-			_alone_t = 0.0
-			_broker_i = 0
-			_fail_n = 0
-			_send_packet(PackedByteArray([0xE0, 0x00]))
-			_ws.close()
-			_ws = null
-			_connected = false
-			_retry_t = 0.5
-			status = "offline"
-			return
-	else:
-		_alone_t = 0.0
-	_ping_t -= delta
-	if _ping_t <= 0.0:
-		_ping_t = PING_S
-		if _pingreq_ms == 0 or Time.get_ticks_msec() - _pingreq_ms > 4 * int(PING_S * 1000.0):
-			_pingreq_ms = Time.get_ticks_msec()        # (an answer lost on the way: measure afresh)
-		_send_packet(PackedByteArray([0xC0, 0x00]))
+	if _pingreq_ms == 0 and now0 - _rtt_want_ms < 2000 and now0 - _rtt_ms > RTT_FRESH_MS:
+		_send_ping(now0)                 # (the lobby's ping chip is on screen: its number kept fresh)
 	_pong_budget = minf(_pong_budget + delta, 3.0)
 	_tick_room(delta)
 	if not _grp.is_empty():
@@ -796,13 +948,7 @@ func _process(delta: float) -> void:
 		_check_card(_dir_queue.pop_front())
 	_tick_hellos()
 	if _want_lobby:
-		_announce_t -= delta
-		if in_match_now() != _announced_im:
-			_announce_t = minf(_announce_t, 0.0)     # (a match began or ended: friends see it at once)
-		if _announce_t <= 0.0:
-			_announce_t = ANNOUNCE_S
-			_announced_im = in_match_now()
-			_publish_json(ROOT + "/lobby", hello_msg())
+		_tick_presence(delta, Time.get_ticks_msec())
 	var now := Time.get_ticks_msec()
 	var gone := []
 	for id in peers:
@@ -915,46 +1061,102 @@ static func _packet(header: int, body: PackedByteArray) -> PackedByteArray:
 	return out
 
 
-## The WebSocket writes what is queued when it is polled: polling right after the send puts a
-## state or a hit on the wire now instead of a frame later.
+## A packet for the relay: it waits for the end of the frame (_flush, called once, deferred), where
+## everything the frame made goes out as one WebSocket message at the pace the relay allows. A state
+## or a hit so still leaves in the frame it was made in.
 func _send_packet(p: PackedByteArray) -> void:
-	if _ws != null and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
-		_ws.send(p)
+	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN or _out_q.size() >= SEND_QUEUE_MAX:
+		return
+	_out_q.append(p)
+	if not _flush_due:
+		_flush_due = true
+		_flush.call_deferred()
+
+
+## Puts waiting packets on the wire, as many as the pace allows (SEND_RATE a second, SEND_BURST at
+## once: under the relay's RATE_PER_S), in ONE WebSocket message (FLUSH_MAX bytes at most: the rest
+## in the next). force: all of them now (the app going to sleep, the link closing).
+func _flush(force := false) -> void:
+	_flush_due = false
+	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		_out_q.clear()
+		return
+	var now := Time.get_ticks_msec()
+	_out_tokens = pace_refill(_out_tokens, now - _out_ms)
+	_out_ms = now
+	while not _out_q.is_empty() and (force or _out_tokens >= 1.0):
+		var msg := PackedByteArray()
+		while not _out_q.is_empty() and (force or _out_tokens >= 1.0) and msg.size() < FLUSH_MAX:
+			msg.append_array(_out_q.pop_front())
+			_out_tokens -= 1.0
+		_ws.send(msg)
 		_ws.poll()
+	if _out_q.is_empty() and _bye_after_flush:
+		_bye_after_flush = false
+		_ws.close()                      # (DELETE MY DATA: everything said, the DISCONNECT last)
 
 
+## The pace's packets in hand after `elapsed_ms`: SEND_RATE more a second, SEND_BURST at most.
+static func pace_refill(tokens: float, elapsed_ms: int) -> float:
+	return minf(tokens + float(maxi(elapsed_ms, 0)) * SEND_RATE / 1000.0, SEND_BURST)
+
+
+## The CONNECT: MQTT 3.1.1, a clean session, no keep-alive of MQTT's own (0: the WebSocket's pings
+## keep the link, HEARTBEAT_S), the login (relay_password) with the time on the server's clock.
 func _send_connect() -> void:
-	var body := _str("MQTT")
-	var login: Array = BROKER_LOGINS.get(String(_brokers[_broker_i]) if not _brokers.is_empty() else "", [])
-	# level 4, keep-alive 60 s; the flags: clean session plus the relay's login (connect_flags)
-	body.append_array(PackedByteArray([4, connect_flags(login), 0, 60]))
-	# A client id of its own for every connection: a relay closes a connection when another one
-	# comes with the same client id, so an id anyone could work out (the player id is public)
-	# would let anyone throw this player off. MQTT allows 23 characters.
-	body.append_array(_str("lw" + _crypto.generate_random_bytes(10).hex_encode()))
-	if login.size() == 2 and String(login[0]) != "":
-		body.append_array(_str(String(login[0])))
-		if String(login[1]) != "":
-			body.append_array(_str(String(login[1])))
-	_send_packet(_packet(0x10, body))
+	# A client id of its own for every connection (MQTT allows 23 characters): an id anyone could work
+	# out would let anyone who logs in throw this player off where a relay keeps one link per id.
+	_send_packet(connect_packet("lw" + _crypto.generate_random_bytes(10).hex_encode(), my_id,
+		relay_password(unix_ms() + Server.server_offset, _key)))
 	_sent_connect = true
 
 
-## CONNECT's flags for a relay's login ([user, password] or none): clean session (0x02), a user
-## name (0x80) when there is one, a password (0x40) only with a user name and when not empty.
-static func connect_flags(login: Array) -> int:
-	var f := 0x02
-	if login.size() == 2 and String(login[0]) != "":
-		f |= 0x80
-		if String(login[1]) != "":
-			f |= 0x40
-	return f
+static func connect_packet(client_id: String, user: String, password: String) -> PackedByteArray:
+	var body := _str("MQTT")
+	body.append_array(PackedByteArray([4, CONNECT_FLAGS, 0, 0]))     # level 4, the flags, keep-alive 0
+	body.append_array(_str(client_id))
+	body.append_array(_str(user))
+	body.append_array(_str(password))
+	return _packet(0x10, body)
 
 
-## Whether a phone alone on a backup relay goes back to the first now: not within HOME_RETRY_MS of
-## the first one failing it (home_bad_ms: when it last did, -1 never).
-static func may_return_home(now: int, home_bad_ms: int) -> bool:
-	return home_bad_ms < 0 or now - home_bad_ms > HOME_RETRY_MS
+## What the relay's login signs (server/relay/src/index.js relayText): the text every call to the
+## game's server signs (ServerApi.signed_text) for "RELAY /mqtt" with an empty body.
+static func relay_text(ts: int) -> String:
+	return "WA1\nRELAY\n%s\n%d\n%s" % [RELAY_PATH, ts, "".sha256_text()]
+
+
+## The CONNECT's password: "<ts>.<signature>", the base64 RSA signature (as every message this phone
+## signs) of relay_text(ts) with `key`; ts in unix ms, on the server's clock.
+static func relay_password(ts: int, key: CryptoKey) -> String:
+	return "%d.%s" % [ts, _sign_with(key, relay_text(ts))]
+
+
+## Whether a message of this phone's is overdue (the link is dead): its own announce on its way back
+## since echo_ms (echo_ts not 0), or a PINGREQ since pingreq_ms (not 0), ECHO_WAIT_MS ago or more.
+static func echo_overdue(now: int, echo_ts: int, echo_ms: int, pingreq_ms: int) -> bool:
+	return (echo_ts != 0 and now - echo_ms >= ECHO_WAIT_MS) or (pingreq_ms != 0 and now - pingreq_ms >= ECHO_WAIT_MS)
+
+
+## An MQTT PINGREQ: its PINGRESP times the relay's round trip.
+func _send_ping(now: int) -> void:
+	_pingreq_ms = now
+	_send_packet(PackedByteArray([0xC0, 0x00]))
+
+
+## A new sample of the relay's round trip (ms).
+func _rtt_sample(ms: int) -> void:
+	relay_rtt = NetPing.smooth(relay_rtt, ms)
+	_rtt_ms = Time.get_ticks_msec()
+
+
+## The lobby's ping chip is on screen (it asks every half second): its number is kept fresh
+## (RTT_FRESH_MS). now: a tap on it: measured again unless that was just done.
+func want_rtt(now := false) -> void:
+	var t := Time.get_ticks_msec()
+	_rtt_want_ms = t
+	if now and _connected and _pingreq_ms == 0 and t - _rtt_ms > 5000:
+		_send_ping(t)
 
 
 func _next_pid() -> PackedByteArray:
@@ -962,7 +1164,14 @@ func _next_pid() -> PackedByteArray:
 	return PackedByteArray([_pid >> 8, _pid & 0xFF])
 
 
+## SUBSCRIBE (QoS 0). The relay keeps a link's subscriptions until UNSUBSCRIBE (MAX_SUBS at most: one
+## more cuts the link), so every listening here ends with _unsubscribe; _subs counts them.
 func _subscribe(topic: String) -> void:
+	if not _subs.has(topic) and _subs.size() >= MAX_SUBS:
+		push_warning("Cloud: no more than %d subscriptions on the relay: %s is not listened to" % [MAX_SUBS, topic])
+		return
+	if _ws != null and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		_subs[topic] = true
 	var body := _next_pid()
 	body.append_array(_str(topic))
 	body.append(0)
@@ -970,12 +1179,13 @@ func _subscribe(topic: String) -> void:
 
 
 func _unsubscribe(topic: String) -> void:
+	_subs.erase(topic)
 	var body := _next_pid()
 	body.append_array(_str(topic))
 	_send_packet(_packet(0xA2, body))
 
 
-## retain: the broker keeps the message for whoever subscribes later (an empty retained message
+## retain: the relay keeps the message for whoever subscribes later (an empty retained message
 ## deletes the kept one).
 func _publish(topic: String, payload: PackedByteArray, retain := false) -> void:
 	if not _connected:
@@ -1024,48 +1234,10 @@ func _parse() -> void:
 		match header & 0xF0:
 			0x20:                    # CONNACK
 				if body.size() >= 2 and body[1] == 0:
-					_connected = true
-					_fail_n = 0
-					status = "online"
-					_ping_t = 0.0                                  # the first ping now: the round trip shows at once
-					_subscribe(ROOT + "/u/" + my_id)
-					_gv_topic = ""                                 # (the group's voice topic is listened to again)
-					_subscribe(ROOT + "/fr/" + my_id + "/+")      # friend requests waiting for this phone
-					_subscribe(ROOT + "/fa/" + my_id + "/+")      # answers to the ones it sent
-					_subscribe(ROOT + "/fm/" + my_id + "/+")      # friends' chat messages (NetChat)
-					if not (Game.profile.withdrawn as Array).is_empty():
-						_send_withdrawals()                        # requests taken back while offline
-						Game.save_profile()
-					if not _dir_wants.is_empty():
-						_subscribe(ROOT + "/p/+")
-					if not _rooms_wants.is_empty():
-						_listen_rooms()                            # public room cards, from nothing (scripts/net_rooms.gd)
-						rooms_changed.emit()                       # (the open list follows at once: no row of before the break stays)
-					_card_t = 0.0                                  # (re)publish this phone's card now
-					_room_card_back()                              # a room card left by a killed app goes (NetRooms)
-					if _want_lobby:
-						_subscribe(ROOT + "/lobby")
-						_announce_t = 0.0
-					if seeking:
-						_subscribe(_seek_topic())
-					if _room != "":
-						_subscribe(ROOT + "/r/" + _room)
-					if _resume_emit:
-						_resume_emit = false
-						session_started.emit.call_deferred(is_host)     # (the lobby loads the arena)
-					if not _grp.is_empty():
-						_subscribe(ROOT + "/g/" + String(_grp.gid))
-					if not _mm.is_empty():
-						_subscribe(_mm_topic())
-					if room_code != "":
-						_subscribe(ROOT + "/c/" + room_code)
-					elif away_code() != "":
-						_subscribe(ROOT + "/c/" + away_code())
+					_on_connack()
 				else:
-					# The relay refused this phone (a login it no longer takes, or it is full):
-					# trying it again cannot help, so the next relay right away (_next_broker).
-					_fail_n = maxi(_fail_n, 2)
-					_ws.close()
+					_on_refused()        # (the relay closes the link: nothing more comes on it)
+					return
 			0x30:                    # PUBLISH
 				if body.size() < 2:
 					continue
@@ -1079,8 +1251,63 @@ func _parse() -> void:
 					_on_publish(topic, payload, (header & 0x01) != 0)
 			0xD0:                    # PINGRESP: the relay's round trip
 				if _pingreq_ms > 0:
-					relay_rtt = NetPing.smooth(relay_rtt, Time.get_ticks_msec() - _pingreq_ms)
+					_rtt_sample(Time.get_ticks_msec() - _pingreq_ms)
 					_pingreq_ms = 0
+
+
+## The relay took this phone (CONNACK 0). It holds nothing of an earlier link, so everything this
+## phone listens to is asked for again here (one WebSocket message: _flush), and what it has to say
+## on a new link goes out: the round trip at once (a PINGREQ), the lobby announce, its card when it
+## changed or was never published this run (not at every connection: CARD_REFRESH_S).
+func _on_connack() -> void:
+	_connected = true
+	_up_ms = Time.get_ticks_msec()
+	_want_ms = -1
+	relay_refused = ""
+	status = "online"
+	_subs.clear()
+	_send_ping(_up_ms)                                 # the round trip shows at once
+	_subscribe(ROOT + "/u/" + my_id)
+	_gv_topic = ""                                     # (the group's voice topic is listened to again)
+	_subscribe(waiting_filter(my_id))                  # friend requests, their answers, friends' chat (fr / fa / fm)
+	if not (Game.profile.withdrawn as Array).is_empty():
+		_send_withdrawals()                            # requests taken back while offline
+		Game.save_profile()
+	if not _dir_wants.is_empty():
+		_subscribe(ROOT + "/p/+")
+	if not _rooms_wants.is_empty():
+		_listen_rooms()                                # public room cards, from nothing (scripts/net_rooms.gd)
+		rooms_changed.emit()                           # (the open list follows at once: no row of before the break stays)
+	if _card_ts == 0 or card_key(my_card()) != _card_sig:
+		_card_t = 0.0                                  # this phone's card: never published this run, or changed
+	_room_card_back()                                  # a room card left by a killed app goes (NetRooms)
+	if _want_lobby:
+		_subscribe(ROOT + "/lobby")
+		_announce_soon(0.0)
+	if seeking:
+		_subscribe(_seek_topic())
+	if _room != "":
+		_subscribe(ROOT + "/r/" + _room)
+	if _resume_emit:
+		_resume_emit = false
+		session_started.emit.call_deferred(is_host)     # (the lobby loads the arena)
+	if not _grp.is_empty():
+		_subscribe(ROOT + "/g/" + String(_grp.gid))
+		if _grp.has("beat_t"):
+			_grp.beat_t = 0.0                          # (the group hears this phone again at once)
+	if not _mm.is_empty():
+		_subscribe(_mm_topic())
+	if room_code != "":
+		_subscribe(ROOT + "/c/" + room_code)
+	elif away_code() != "":
+		_subscribe(ROOT + "/c/" + away_code())
+
+
+## The one filter that brings this phone what waits for it as retained messages: friend requests
+## (fr/<id>/<from>), the answers to its own (fa/<id>/<from>) and friends' chat lines (fm/<id>/<from>);
+## one filter instead of three (the relay looks through its kept messages once per filter).
+static func waiting_filter(id: String) -> String:
+	return ROOT + "/+/" + id + "/+"
 
 
 ## Drops what has come of an oversized packet (_rx_skip bytes still to go); true once it is gone.
@@ -1127,7 +1354,7 @@ func _on_publish(topic: String, payload: PackedByteArray, kept := false) -> void
 				_on_waiting(topic.get_slice("/", 2) == "fr", topic.get_slice("/", 4), w)
 		return
 	if topic == ROOT + "/lobby" or topic == ROOT + "/u/" + my_id:
-		# Anyone can publish there: a lobby announcement needs its "id", an inbox message its "from".
+		# Any player can publish there: a lobby announcement needs its "id", an inbox message its "from".
 		var json := JSON.new()
 		if json.parse(payload.get_string_from_utf8()) != OK or not json.data is Dictionary:
 			return
@@ -1172,6 +1399,64 @@ func hello_msg() -> Dictionary:
 	return d
 
 
+## The lobby announce's clock (see the top): one that is due (this phone came online or back, what it
+## says changed, a player new to it just announced) goes out whoever is there; else one every
+## PRESENCE_S while anyone else is in the lobby to hear it (presence_needed). now: the tick clock.
+func _tick_presence(delta: float, now: int) -> void:
+	if in_match_now() != _announced_im:
+		_announce_soon(0.0)                  # (a match began or ended: friends see it at once)
+	elif _who_key() != _announced_who and not _announce_due:
+		_announce_soon(CARD_CHANGE_S)        # (a new name or outfit: a run of taps makes one announce)
+	_announce_t -= delta
+	if _announce_t > 0.0:
+		return
+	_announce_t = PRESENCE_S
+	if _announce_due or presence_needed(peers.size(), now - _lobby_heard_ms):
+		_announce_due = false
+		_send_hello(now)
+
+
+## An announce goes out `after` seconds from now at the latest, whoever is in the lobby.
+func _announce_soon(after: float) -> void:
+	_announce_due = true
+	_announce_t = minf(_announce_t, after)
+
+
+## Whether the regular announce is needed: anyone else listed here (listed) or heard in the lobby
+## within PEER_TIMEOUT_MS (heard_ago_ms: a player this phone does not list may still list it).
+static func presence_needed(listed: int, heard_ago_ms: int) -> bool:
+	return listed > 0 or heard_ago_ms < PEER_TIMEOUT_MS
+
+
+func _send_hello(now: int) -> void:
+	var d := hello_msg()
+	_announced_im = d.has("im")
+	_announced_who = _who_key()
+	if _echo_ts == 0 and d.has("ts"):
+		_echo_ts = int(d.ts)                 # (its echo times the relay's round trip: _on_lobby)
+		_echo_ms = now
+	_publish_json(ROOT + "/lobby", d)
+
+
+## What the announce says of this phone's look (a change is announced).
+func _who_key() -> String:
+	return String(Game.profile.name) + "|" + String(Game.profile.bundle)
+
+
+## This phone leaves the lobby (stop_lobby, the app to the background, DELETE MY DATA): a SIGNED
+## "bye" {"t": "bye", "id", "ts", "sig" over bye_text} takes it off the others' lists at once (they
+## check it with the key its announce carried: nobody can say it for another player).
+func _say_bye() -> void:
+	if _key == null or my_id == "":
+		return
+	_hello_ts = maxi(unix_ms(), _hello_ts + 1)
+	_publish_json(ROOT + "/lobby", {"t": "bye", "id": my_id, "ts": _hello_ts, "sig": _sign(bye_text(my_id, _hello_ts))})
+
+
+static func bye_text(id: String, ts: int) -> String:
+	return "bye|%s|%d" % [id, ts]
+
+
 ## What a lobby announce signs: who, the name and outfit as sent, the IN A MATCH flag and the time.
 static func hello_text(id: String, who: String, bundle: String, im: bool, ts: int) -> String:
 	return "hi|%s|%s|%s|%d|%d" % [id, who, bundle, 1 if im else 0, ts]
@@ -1192,17 +1477,26 @@ func peer_in_match(id: String) -> bool:
 	return peers.has(id) and bool((peers[id] as Dictionary).get("im", false))
 
 
-## A lobby announce off the relay (anyone can publish one): the cheap tests here (the fields, the
+## A lobby announce off the relay (any player can publish one): the cheap tests here (the fields, the
 ## time window, the id is the key's hash, newer than the last one of a listed player), then it
 ## waits for its signature check (_tick_hellos). An announce without a signature (a build up to
 ## 1.11.0, or a made-up one) is not listed.
 func _on_lobby(d: Dictionary) -> void:
-	if String(d.get("t", "")) != "hi":
+	var kind := String(d.get("t", ""))
+	if kind == "bye":
+		_on_bye(d)
+		return
+	if kind != "hi" or typeof(d.get("id")) != TYPE_STRING:
 		return
 	var id := String(d.id)
 	var ts: Variant = d.get("ts")
 	if id == my_id:
+		if _echo_ts != 0 and (ts is float or ts is int) and int(ts) == _echo_ts:
+			_rtt_sample(Time.get_ticks_msec() - _echo_ms)     # (this phone's own announce, back from the relay)
+			_echo_ts = 0
 		return
+	if Game.is_player_id(id):
+		_lobby_heard_ms = Time.get_ticks_msec()     # (someone else is in the lobby: presence_needed)
 	if ts == null and d.get("sig") == null:
 		_old_friend_hello(d, id)        # (a build up to 1.11.0 signs no announce)
 		return
@@ -1250,6 +1544,19 @@ func _old_friend_hello(d: Dictionary, id: String) -> void:
 		peers_changed.emit()
 
 
+## Another phone's "bye" (_say_bye): only for a listed player, newer than its last word and inside
+## HELLO_WINDOW_MS; it waits for its signature check with the announces (_take_hello).
+func _on_bye(d: Dictionary) -> void:
+	var id := String(d.get("id", "")) if typeof(d.get("id")) == TYPE_STRING else ""
+	var ts: Variant = d.get("ts")
+	if not peers.has(id) or not (ts is float or ts is int) or typeof(d.get("sig")) != TYPE_STRING or String(d.sig).length() > 700:
+		return
+	if int(ts) <= int((peers[id] as Dictionary).get("ts", 0)) or not absf(float(ts) - float(unix_ms())) <= HELLO_WINDOW_MS:
+		return
+	if _hi_known.size() < HELLO_QUEUE_MAX:
+		_hi_known.append(d)
+
+
 ## The signature checks of waiting announces: HELLO_PER_FRAME a frame, one of them always for a
 ## player new to this phone (a flood under listed players' ids cannot keep newcomers out, nor
 ## the other way round).
@@ -1263,9 +1570,16 @@ func _tick_hellos() -> void:
 		_take_hello(_hi_known.pop_front() if not _hi_known.is_empty() else _hi_new.pop_front())
 
 
-## An announce whose cheap tests passed: listed when its signature is its id's.
+## An announce whose cheap tests passed: listed when its signature is its id's. A "bye": the player
+## leaves the list when it is signed with the key its announce carried.
 func _take_hello(d: Dictionary) -> void:
 	var id := String(d.id)
+	if String(d.get("t", "")) == "bye":
+		if peers.has(id) and int(d.ts) > int((peers[id] as Dictionary).get("ts", 0)) \
+				and verify_signed(String(peers[id].pk), bye_text(id, int(d.ts)), String(d.sig)):
+			peers.erase(id)
+			peers_changed.emit()
+		return
 	var ts := int(d.ts)
 	var im := typeof(d.get("im")) == TYPE_BOOL and bool(d.im)
 	var new_here := not peers.has(id)
@@ -1282,7 +1596,7 @@ func _take_hello(d: Dictionary) -> void:
 	var known := not new_here and String(peers[id].name) == who and bool((peers[id] as Dictionary).get("im", false)) == im
 	peers[id] = {"name": who if who != "" else "PLAYER", "bundle": b, "pk": String(d.pk), "seen": Time.get_ticks_msec(), "im": im, "ts": ts}
 	if new_here and _want_lobby and _bucket("hi-reply", 0.5, 2.0):
-		_announce_t = minf(_announce_t, ANNOUNCE_REPLY_S * randf_range(0.5, 1.0))   # so it sees this phone soon too
+		_announce_soon(ANNOUNCE_REPLY_S * randf_range(0.5, 1.0))     # so it sees this phone soon too
 	if not known:
 		peers_changed.emit()
 
@@ -1622,7 +1936,7 @@ static func seek_text(id: String, team: int, saw: Variant, c: String, ts: int) -
 	return "seek|%s|%d|%s|%s|%d" % [id, team, JSON.stringify(saw), c, ts]
 
 
-## A searching player's "seek" off the relay (anyone can publish one): the cheap tests first, then
+## A searching player's "seek" off the relay (any player can publish one): the cheap tests first, then
 ## its signature (one check a second for a seeker already heard, a shared budget for new ones).
 ## seeker_seen's `saw` names this phone only when the seek carries this search's fresh word.
 func _on_seek(payload: PackedByteArray) -> void:
@@ -1857,6 +2171,8 @@ func forget_me() -> bool:
 	leave_join()
 	var told := _connected and my_id != ""
 	if told:
+		if _want_lobby:
+			_say_bye()                   # (off the others' lobby lists at once)
 		var p: Dictionary = Game.profile
 		var gone := {ROOT + "/p/" + my_id: true, ROOT + "/rm/" + my_id: true}     # (the room card: NetRooms)
 		for id: Variant in (p.friend_out as Dictionary).keys() + (p.withdrawn as Array):
@@ -1871,7 +2187,8 @@ func forget_me() -> bool:
 		for topic: String in gone:
 			_publish(topic, PackedByteArray(), true)
 		_send_packet(PackedByteArray([0xE0, 0x00]))
-		_connect_t = 0.0             # (the link closes by itself; _process drops it after 8 s at most)
+		_bye_after_flush = true      # (the link closes once all of it is out, at the relay's pace: _flush)
+		_connect_t = 0.0
 	elif _ws != null:
 		_ws.close()
 		_ws = null
@@ -2014,7 +2331,7 @@ func _save_resume() -> void:
 		return
 	_resume_save_ms = Time.get_ticks_msec()
 	_seq_kept = _seq + SEQ_RESERVE
-	var d := {"v": RESUME_V, "me": my_id, "relay": String(_brokers[_broker_i]), "room": _room,
+	var d := {"v": RESUME_V, "me": my_id, "relay": relay_url(), "room": _room,
 		"aes": Marshalls.raw_to_base64(_aes), "mac": Marshalls.raw_to_base64(_mac), "opp": opponent.duplicate(),
 		"host": is_host, "rules": session_rules.duplicate(), "seq": _seq_kept, "their": _their_seq,
 		"t": _in_match_unix, "note": resume_note.duplicate()}
@@ -2137,14 +2454,6 @@ func try_resume() -> bool:
 		resume_note = {}
 		clear_resume()
 		return false
-	var i := _brokers.find(String(d.relay))
-	if i >= 0 and i != _broker_i:
-		_broker_i = i                # the relay the other phone is on
-		if _ws != null:
-			_ws.close()
-			_ws = null
-			_connected = false
-			_retry_t = 0.0
 	var now := Time.get_ticks_msec()
 	var o: Dictionary = d.opp
 	opponent = {"id": String(o.id), "name": String(o.get("name", "PLAYER")), "bundle": String(o.get("bundle", "default"))}
@@ -2249,7 +2558,7 @@ func friend_asked(peer_id: String) -> bool:
 
 
 ## Takes back a friend request this phone sent (blocking that player, drop_player): no longer
-## waiting for an answer here, and its retained copy on the broker is deleted, so it does not
+## waiting for an answer here, and its retained copy on the relay is deleted, so it does not
 ## reach them later (a phone that is offline gets it when it comes back). Offline the delete waits
 ## in the profile ("withdrawn", kept over a restart) and goes out as soon as the relay answers
 ## again (CONNACK). notify: emits friends_changed (a caller that redraws its own list passes
@@ -2304,7 +2613,7 @@ func _became_friends(id: String, friend_name: String) -> void:
 
 # ---------------------------------------------------------------- player cards (ALL PLAYERS)
 
-## Someone wants every player card the broker keeps: `by` names who (the ONLINE window "window",
+## Someone wants every player card the relay keeps: `by` names who (the ONLINE window "window",
 ## PROFILE's BLOCKED and the cards it opens "profile"); the cards are listened to while anyone
 ## does, so one closing does not cut off the other.
 func start_directory(by := "window") -> void:
@@ -2526,7 +2835,7 @@ func _on_card(topic: String, payload: PackedByteArray) -> void:
 		_dir_queue.append(payload)
 
 
-## A card off the broker (anyone can publish one): checked field by field, its signature verified
+## A card off the relay (any player can publish one): checked field by field, its signature verified
 ## (v2: "sig2" over every field; a card without "v" is v1: "sig" over the name, outfit and time),
 ## then listed with every shown value cleaned. A card over MAX_MESSAGE bytes, wrong types, an
 ## over-long field, a "|" inside a v2 field (it would blur where the signed fields part) or a level
@@ -2604,7 +2913,7 @@ func _check_card(payload: PackedByteArray) -> void:
 
 
 ## A signed friend request or answer that waited for this phone (retained): checked, used once,
-## then deleted from the broker. `charged`: it came through the inbox, whose budget it has passed.
+## then deleted from the relay. `charged`: it came through the inbox, whose budget it has passed.
 func _on_waiting(is_request: bool, from: String, d: Dictionary, charged := false) -> void:
 	var kind := "frq" if is_request else "fra"
 	var topic := ROOT + ("/fr/" if is_request else "/fa/") + my_id + "/" + from
@@ -3561,7 +3870,7 @@ func _on_room(msg: PackedByteArray) -> void:
 		return                       # our own message coming back, or someone else's
 	var n: Variant = d.get("n", 0)
 	if int(n) <= _their_seq:
-		return                       # replayed (the broker keeps one sender's messages in order)
+		return                       # replayed (the relay keeps one sender's messages in order)
 	_their_seq = int(n)
 	_last_heard = Time.get_ticks_msec()
 	_present(_last_heard)            # (this phone is back in the match: it hears the other one)
@@ -5452,7 +5761,7 @@ static func gseek_text(id: String, size: int, m: Variant, saw: Variant, c: Strin
 	return "gseek|%s|%d|%s|%s|%s|%d" % [id, size, JSON.stringify(m), JSON.stringify(saw), c, ts]
 
 
-## A searching unit's "gseek" off the relay (anyone can publish one): the cheap tests first (the
+## A searching unit's "gseek" off the relay (any player can publish one): the cheap tests first (the
 ## fields, the id is the key's hash, newer than its last one, a whole unit, nobody blocked), then
 ## its signature, one check a second for a unit already heard and a shared budget for new ones.
 func _on_gseek(payload: PackedByteArray) -> void:

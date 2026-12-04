@@ -16,11 +16,14 @@ app (Ente Saver) and must not be touched for game work.
   review a branch for these (and for exploitable debug hooks) before pushing.
 - Reference screenshots of other games are for private analysis only: keep them outside the
   repo (or in a git-ignored `reference_private/` folder) and never ship or commit them.
-- No servers of our own, no accounts, no ads/analytics SDKs, no downloads at runtime: everything
-  ships inside the APK. The owner-requested 1 vs 1 against other players (the LONE WOLF mode)
-  has two transports: ONLINE (scripts/cloud.gd: free public MQTT brokers only relay messages;
-  everything in a match is end-to-end encrypted on the phones; the lobby shows only a random id,
-  the name, the outfit and a public key) and PLAY WITHOUT INTERNET (scripts/lan.gd, owner's request
+- Our own server and relay on Cloudflare, nothing of anyone else's: no ads/analytics SDKs, no
+  downloads at runtime: everything ships inside the APK. Play against other players has two
+  transports: ONLINE (scripts/cloud.gd: the game's own relay, server/relay, signs a player in with
+  the key of their player ID, no password or e-mail, and only passes messages on, keeping just a
+  player's public card, a waiting friend request or answer and the last unread chat line to a
+  friend; everything in a match is end-to-end encrypted on the phones; the lobby shows only a
+  random id, the name, the outfit and a public key; coins and PAID CUSTOM rooms go through the
+  game's own server, scripts/server_api.gd and server/) and PLAY WITHOUT INTERNET (scripts/lan.gd, owner's request
   2026-11: two phones on the same Wi-Fi or one phone's hotspot, found by UDP broadcast, paired with
   a short code the host shows, the match end-to-end encrypted over a direct connection; nothing
   leaves the local network). Hence the APK's permissions are exactly VIBRATE, INTERNET (Android

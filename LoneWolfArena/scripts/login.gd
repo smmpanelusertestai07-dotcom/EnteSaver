@@ -105,17 +105,13 @@ static func create_profile(player_name: String, avatar: String, banner: String) 
 	Game.save_profile()
 
 
-## The Privacy Notice as [title, text] sections, true to scripts/cloud.gd and autoload/game.gd:
-## the relays are Cloud.BROKERS, the ages Cloud.CARD_MAX_AGE_S and REQUEST_MAX_AGE_S, the chat's
-## limits NetChat.HISTORY_MAX, the voice NetVoice (the microphone only with MIC on, and only in a
-## match, group or room; sent only while the player speaks or holds TALK).
+## The Privacy Notice as [title, text] sections, true to scripts/cloud.gd, scripts/server_api.gd and
+## autoload/game.gd: the relay is Cloud.RELAY_URL, the server ServerApi.BASE_URL (every network address
+## in the game's scripts is named: tests/login_check.gd), the ages Cloud.CARD_MAX_AGE_S and
+## REQUEST_MAX_AGE_S, the chat's limits NetChat.HISTORY_MAX, the voice NetVoice (the microphone only
+## with MIC on, and only in a match, group or room; sent only while the player speaks or holds TALK).
 static func privacy_sections() -> Array:
-	var hosts := PackedStringArray()
-	for url: String in Cloud.BROKERS:
-		hosts.append(url.get_slice("://", 1).get_slice("/", 0).get_slice(":", 0))
-	var relay := hosts[0]
-	if hosts.size() > 1:
-		relay += ", or " + ", ".join(hosts.slice(1)) + " as a backup"
+	var relay := Cloud.RELAY_URL.get_slice("://", 1).get_slice("/", 0).get_slice(":", 0)
 	var stun := PackedStringArray()
 	for srv: Array in NetDirect.STUN_SERVERS:
 		stun.append(String(srv[0]))
@@ -123,8 +119,9 @@ static func privacy_sections() -> Array:
 	var request_days := roundi(Cloud.REQUEST_MAX_AGE_S / 86400.0)
 	var server := ServerApi.BASE_URL.get_slice("://", 1).get_slice("/", 0).get_slice(":", 0)
 	return [
-		["", "Wolf Arena has no logins. Its own server keeps only your COINS (below); everything else stays on "
-			+ "your phone or goes through the relays named here. This is everything it keeps and everything it shares."],
+		["", "Wolf Arena has no passwords and no e-mail sign-up: your phone makes a random key pair, and your "
+			+ "player ID comes from it. Online play goes through the game's own relay and server, both run on "
+			+ "Cloudflare. This is everything the game keeps and everything it shares."],
 		["Stored only on this phone", "Your player name, profile picture, name card and outfit, your settings and "
 			+ "control layout, your match stats, match history and level, your friends list, friend requests and "
 			+ ("blocked players, your last %d chat messages with each friend, and the random key pair behind your player ID. ") % NetChat.HISTORY_MAX
@@ -133,29 +130,33 @@ static func privacy_sections() -> Array:
 			+ "They stay in the game's private storage on this phone and are left "
 			+ "out of phone backups. To spot edited saves, the game signs them with a key made from this phone's "
 			+ "device ID; that ID never leaves the phone."],
-		["Shared only when online", ("While you play and the phone has internet, the game connects to a free public "
-			+ "message relay (%s) so friends can see you online, add you and challenge you. It shares your random "
-			+ "player ID, name, outfit and public key there, your name card (profile picture, banner and signature "
-			+ "line) and level, your career summary (matches, wins, kills, K/D and headshot rate) unless you turn "
-			+ "SHOW MY CAREER off (Settings, ONLINE), and the time you were last online: your player card, which the "
-			+ "relay keeps so friends can find you and send you requests while you are offline. While you are "
-			+ "online it also says whether you are in a match right now (only that, nothing about the match), so "
-			+ "friends see IN A MATCH. Invites (duel "
-			+ "challenges and TEAM INVITES) and friend requests carry no more than that: a TEAM INVITE's team size "
-			+ "travels encrypted inside it. While you search for a random match (QUICK MATCH, or a DUO or SQUAD "
-			+ "match), your phone also tells the relay your player ID and the IDs of the other players it saw "
+		["The game's relay", ("While you play and the phone has internet, the game connects to its own relay "
+			+ "(%s), signed in with your player ID. The relay only passes messages on between players' phones. "
+			+ "While you are online it tells the players in the lobby your random player ID, name, outfit and public "
+			+ "key, and whether you are in a match right now (only that, nothing about the match), so friends see you "
+			+ "ONLINE or IN A MATCH. The relay keeps a few things for a limited time: your player card (your player "
+			+ "ID, name, outfit and public key, your name card (profile picture, banner and signature line) and level, "
+			+ "your career summary (matches, wins, kills, K/D and headshot rate) unless you turn SHOW MY CAREER off "
+			+ "(Settings, ONLINE), and the time you were last online), so friends can find you and send you requests "
+			+ "while you are offline; friend requests and their answers until the other phone takes them; your last "
+			+ "unread chat message to each friend; and while a public custom room you host is open, its card. "
+			+ "Invites (duel challenges and TEAM INVITES) and friend requests carry no more than that: a TEAM INVITE's "
+			+ "team size travels encrypted inside it. While you search for a random match (QUICK MATCH, or a DUO or "
+			+ "SQUAD match), your phone also tells the relay your player ID and the IDs of the other players it saw "
 			+ "searching, so two searching players can find each other. A custom room you create is PUBLIC unless "
 			+ "you switch its ROOM TYPE to PRIVATE: while a public room is open, every "
 			+ "player online can see its name, your name and player ID, its room ID, its mode and rules, how many "
 			+ "players are in it, whether it has a password (never the password) and which version of the room "
 			+ "messages your game uses; a private room is never listed. Like any internet service, the relay sees "
-			+ "your phone's internet (IP) address while it is connected.") % relay],
-		["The game's server: coins and paid rooms", ("COINS and PAID CUSTOM rooms use the game's own server (%s). "
-			+ "There is no login: your phone signs what it sends with the key behind your player ID. The server keeps "
-			+ "your player ID, name and public key and which version of the game you play; your coins and their history "
-			+ "(each change: welcome and daily coins, entry fees, refunds, prizes); and your paid challenge entries and "
-			+ "their results (as a host: the room ID, name, team size, rules, entry fee and whether it has a password; "
-			+ "for every player: the side they played on and the winner their phone reported). It uses your phone's "
+			+ "your phone's internet (IP) address while it is connected; it does not store it.") % relay],
+		["The game's server: your account and coins", ("COINS and PAID CUSTOM rooms use the game's own server (%s). "
+			+ "There is no password: your phone signs what it sends with the key behind your player ID. The server "
+			+ "keeps your account: your player ID, name and public key and which version of the game you play; your "
+			+ "coins and their history (each change: welcome and daily coins, entry fees, refunds, prizes, purchases "
+			+ "and withdrawals); and your paid challenge entries and their results (as a host: the room ID, name, team "
+			+ "size, rules, entry fee and whether it has a password; for every player: the side they played on and the "
+			+ "winner their phone reported). When you ask for a withdrawal of your winnings, it keeps that request "
+			+ "with the UPI ID you give for it; at no other time does it have a UPI ID of yours. It uses your phone's "
 			+ "internet (IP) address only for abuse limits (how many new accounts one address makes in a day: it stores "
 			+ "only a scrambled form of the address with the day, deleted after two days) and keeps nothing else about "
 			+ "you. Your phone asks it only while the lobby is on screen and while a paid room's match "
@@ -166,13 +167,13 @@ static func privacy_sections() -> Array:
 			+ "form of it; your phone keeps the code until you tap I SAVED IT and never sends it anywhere: only RESTORE "
 			+ "COINS sends a code you type. BUY COINS: the server keeps each order (its number, the pack, the price, "
 			+ "whether it was paid and the payment's UPI reference) and asks the payment service (TranzUPI) to make and "
-			+ "check it; you pay in your own UPI app, so the game never sees your bank or UPI details.") % server],
-		["Matches and chat are end-to-end encrypted", "Everything sent during an online match, chat included, is "
-			+ "encrypted on the two phones, with keys only they hold, before it leaves them: the relay only passes on "
-			+ "scrambled data. A chat message to a friend is encrypted so that only your friend's phone can read it; "
-			+ "while they are offline the relay keeps your last unread message for them, and their game deletes it "
-			+ "from the relay once it has it. Only friends can message you, never a blocked player; Settings, ONLINE "
-			+ "turns chat off."],
+			+ "check it; you pay in your own UPI app, so the game never sees your bank details.") % server],
+		["Matches, chat and voice are end-to-end encrypted", "Everything sent during an online match, chat and voice "
+			+ "included, is encrypted on the players' phones, with keys only they hold, before it leaves them: the relay "
+			+ "only passes on scrambled data. A chat message to a friend is encrypted so that only your friend's phone "
+			+ "can read it; while they are offline the relay keeps your last unread message for them, and their game "
+			+ "deletes it from the relay once it has it. Only friends can message you, never a blocked player; "
+			+ "Settings, ONLINE turns chat off."],
 		["Direct connection", ("On unless you turn DIRECT CONNECTION off (Settings, ONLINE). For a faster match, "
 			+ "the two phones then try to send the game's moves straight to each other instead of through the "
 			+ "relay. To find the way, your phone asks public STUN servers (%s) for the internet address they see, "
@@ -194,19 +195,19 @@ static func privacy_sections() -> Array:
 			+ "find you; nobody joins without the pairing code your screen shows. The match, chat and voice included, "
 			+ "is end-to-end encrypted with keys only the two phones hold. The game uses the Wi-Fi permissions only to "
 			+ "find the other phone, never to know where you are."],
-		["What the game never does", "No login, no e-mail address or phone number, no ads, no analytics or "
+		["What the game never does", "No password, no e-mail address or phone number, no ads, no analytics or "
 			+ "tracking, no location, no contacts or camera, no microphone unless you turn MIC on, and nothing "
-			+ "paid without you: BUY COINS is a UPI payment you make in your own UPI app, and no coin can ever be cashed "
-			+ "out. Apart from the relay, the game's server, the payment service when you buy coins "
-			+ "and the direct connection above, and the phone you play with on your own network, nothing leaves your phone."],
+			+ "paid without you: BUY COINS is a UPI payment you make in your own UPI app. Apart from the game's relay "
+			+ "and server, the direct connection above and the phone you play with on your own network, nothing "
+			+ "leaves your phone."],
 		["Remove everything", ("DELETE MY DATA (Settings, ACCOUNT) deletes everything the game keeps on this phone, "
 			+ "your player ID included, for good. With internet, it first asks the relay to delete your player card, the "
 			+ "friend requests you sent or got that are still waiting there, your answers to them and the last chat "
 			+ "message to and from each friend. Uninstall the game, or clear its data (Android Settings, Apps, Wolf Arena, "
-			+ "Storage): that too deletes everything on this phone, but asks the relay nothing. Whatever a relay still "
-			+ "keeps (after that, without internet, or on a backup relay used before): other players' games stop showing "
-			+ "your player card %d days after you were last online, and friend requests and chat messages you sent are "
-			+ "dropped after %d days. The game's server is not asked to delete anything: your coin account stays there "
+			+ "Storage): that too deletes everything on this phone, but asks the relay nothing. Whatever the relay still "
+			+ "keeps (after that, or when there was no internet): other players' games stop showing your player card "
+			+ "%d days after you were last online, and friend requests and chat messages you sent are dropped after "
+			+ "%d days at the latest. The game's server is not asked to delete anything: your coin account stays there "
 			+ "under your old player ID (its name, public key, coins and their history, and its challenge entries), and "
 			+ "no game can sign in to it again once the key behind that ID is gone, unless you saved its recovery code "
 			+ "(RESTORE COINS moves its coins to a new account and closes the old one).") % [card_days, request_days]],
@@ -222,7 +223,7 @@ static func terms_sections() -> Array:
 			+ "detects tampering does not count."],
 		["Be decent", "Pick a name that does not insult, threaten or pretend to be someone else. Do not harass other "
 			+ "players or flood them with invites, friend requests or messages."],
-		["Online play", "Online play runs over free public message relays that we do not run. They can be slow or "
+		["Online play", "Online play runs over the game's own relay, which can be slow or "
 			+ "unavailable at any time, and a match can drop. COINS and PAID CUSTOM rooms need the game's own server, "
 			+ "which can be unavailable too: coins then show -- and paid rooms cannot be made or joined."],
 		["Coins", "Coins are game points: the game gives some (welcome coins, and daily coins in the test "

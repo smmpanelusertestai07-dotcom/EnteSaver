@@ -126,6 +126,7 @@ func _ready() -> void:
 	ServerUnit.run(self)          # the game's server client: signing, retries, polls, paid rooms, buying (tests/server_unit.gd)
 	Ui3Unit.run(self)             # 1.13: TRANSACTIONS, orders kept, the pill's total, withdraw, server full, chat keep, typing bar
 	VoiceUnit.run(self)           # the microphone through its OS seam (tests/voice_unit.gd)
+	preload("res://tests/relay_unit.gd").run(self)   # the game's own relay: login, CONNACK 5, back-off, presence, pace (tests/relay_unit.gd)
 	print("TESTS: %d passed, %d failed" % [_passes, _fails])
 	get_tree().quit(1 if _fails > 0 else 0)
 
@@ -2484,7 +2485,7 @@ func _test_card_v2() -> void:
 	_check(e.get("v") == 2 and e.get("name") == "SWIFTWOLF42" and e.get("bundle") == "neon" and e.get("avatar") == "royal"
 		and e.get("banner") == "hive" and e.get("level") == 12 and e.get("signature") == "ONE MORE ROUND" and e.get("ts") == now,
 		"a v2 card is listed with every field (%s)" % str(e))
-	# A changed field (anyone can publish to a public relay) fails the signature.
+	# A changed field (any player can publish on the relay) fails the signature.
 	for k: String in ["name", "bundle", "avatar", "banner", "level", "signature", "ts"]:
 		var t := card.duplicate()
 		t[k] = {"name": "FAKENAME", "bundle": "royal", "avatar": "shadow", "banner": "scope", "level": 99, "signature": "SEND ME GOLD",
@@ -2689,27 +2690,7 @@ func _test_blocking() -> void:
 	cl.directory[z] = {"name": "ZED", "bundle": "default", "pk": "", "ts": 1}
 	_check(cl.request_friend(z) and cl.friend_asked(z) and p.withdrawn.is_empty(),
 		"a new request to a player cancels the deletion still waiting for them")
-	# A relay that refuses the phone (CONNACK return code 5: not authorised, say its shared login
-	# changed) is left for the next relay at once, not asked twice more (_next_broker on the close).
-	cl._ws = WebSocketPeer.new()
-	cl._fail_n = 0
-	var relay_before: int = cl._broker_i
-	cl._rx = PackedByteArray([0x20, 0x02, 0x00, 0x05])
-	cl._parse()
-	cl._next_broker()
-	_check(cl._broker_i == (relay_before + 1) % cl._brokers.size() and cl._fail_n == 0,
-		"a relay that refuses the phone (CONNACK 5) is left for the next relay at once")
-	_check(relay_before != 0 or cl._home_bad_ms >= 0, "the first relay failing the phone is remembered (may_return_home)")
-	# Networks that let only port 443 out still reach a relay; each login as its relay publishes it.
-	_check(String(Cloud.BROKERS[1]).contains(":443/") and Cloud.BROKERS.size() >= 4,
-		"a relay on port 443 comes right after the first one (%s)" % str(Cloud.BROKERS))
-	_check(Cloud.connect_flags([]) == 0x02 and Cloud.connect_flags(["freemqtt", "public"]) == 0xC2
-		and Cloud.connect_flags(["demo", ""]) == 0x82, "CONNECT's flags: no login, user and password, user only")
-	for url: String in Cloud.BROKER_LOGINS:
-		_check(url in Cloud.BROKERS and (Cloud.BROKER_LOGINS[url] as Array).size() == 2, "the login of %s is for a relay in the list" % url)
-	_check(Cloud.may_return_home(10000, -1) and not Cloud.may_return_home(10000 + Cloud.HOME_RETRY_MS - 1, 10000)
-		and Cloud.may_return_home(10000 + Cloud.HOME_RETRY_MS + 1, 10000),
-		"a phone the first relay failed stays on the one it reached for HOME_RETRY_MS")
+	# (the relay's login, its CONNACK 5 and the back-off: tests/relay_unit.gd)
 	cl._ws = null
 	cl.free()
 	them.free()

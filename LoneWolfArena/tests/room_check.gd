@@ -2,7 +2,7 @@ extends Node
 ## Friends and custom rooms end to end (Cloud through tests/mqtt_mock.gd, started by
 ## tools/qa/run_checks.sh). The guest (LW_NET_ROLE=guest) asks the host to be friends and the host
 ## accepts; each phone lists the other's signed player card (v2: picture, banner, level and
-## signature, kept by the broker) and sees a new banner arrive once the other phone changes it;
+## signature, kept by the relay) and sees a new banner arrive once the other phone changes it;
 ## the host opens room 424242 (ROOM chat: the guest says hi, the host answers) with password 4821 and rules (first to 1, unlimited walls
 ## and ammo, and this build's RoomRules off their defaults: HP 100, speed 125%, jump 150%, one gun
 ## the whole match (the sniper), no aim assist, a room name); the guest tries a wrong password (refused), then the right one; the host sees it in
@@ -56,7 +56,7 @@ func run(autotest: Node) -> int:
 		_fail("not friends after the request was accepted")
 	if not cloud.friend_requests.is_empty() or not (Game.profile.friend_out as Dictionary).is_empty():
 		_fail("friend requests left over after the answer")
-	# ALL PLAYERS: the other phone's signed card (v3, with its career) is kept by the broker and listed whole; a
+	# ALL PLAYERS: the other phone's signed card (v3, with its career) is kept by the relay and listed whole; a
 	# change of its banner publishes it again.
 	cloud.start_directory()
 	if not await _until(func() -> bool: return cloud.directory.has(other), 20.0):

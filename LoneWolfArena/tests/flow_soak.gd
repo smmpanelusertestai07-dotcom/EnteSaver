@@ -6,7 +6,7 @@ extends Node
 ## player being killed or a time-out), results screen, back to the lobby.
 ## A killed fighter must stay on the floor. Prints one line per round and "FLOW SOAK DONE bad=N".
 ## The lobby plays offline here (run_checks.sh points every step without a relay of its own at a
-## closed local port), so nothing published on the public relays can change the counts.
+## closed local port), so nothing published on a relay can change the counts.
 
 ## Over a limit at the end: measured again every 0.5 s for up to this long before it counts.
 const SETTLE_S := 8.0

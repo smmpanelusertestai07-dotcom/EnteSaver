@@ -139,7 +139,7 @@ func _guest_tour(login: Node) -> void:
 	_check(logo != null and logo.get_global_rect().position.x > vs.x * 0.7 and logo.get_global_rect().end.y < vs.y * 0.15,
 		"the logo sits in the top-right corner as on the boot screen (%s)" % (logo.get_global_rect() if logo else Rect2()))
 	_check(note != null and note.get_line_count() <= note.get_visible_line_count(), "the guest note shows all its lines")
-	# The Privacy Notice: a tap on its link; it names the relays, scrolls to its end; OK closes it.
+	# The Privacy Notice: a tap on its link; it names the game's relay and server, scrolls to its end; OK closes it.
 	await _tap(_find(login, "PrivacyLink"))
 	await _settle(0.4)
 	var modal := login.get("_modal") as Control
@@ -149,9 +149,9 @@ func _guest_tour(login: Node) -> void:
 		var all := ""
 		for l in modal.find_children("*", "Label", true, false):
 			all += (l as Label).text + "\n"
-		for url: String in Cloud.BROKERS:
+		for url: String in [Cloud.RELAY_URL, ServerApi.BASE_URL]:
 			var host := url.get_slice("://", 1).get_slice("/", 0).get_slice(":", 0)
-			_check(all.contains(host), "the notice names the relay %s" % host)
+			_check(all.contains(host), "the notice names %s" % host)
 		var scroll := modal.find_child("DocScroll", true, false) as ScrollContainer
 		_inside(modal.find_child("ModalOk", true, false) as Control)
 		_tall(modal.find_child("ModalOk", true, false) as Control, 56.0)

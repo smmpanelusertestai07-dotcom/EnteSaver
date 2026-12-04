@@ -1,0 +1,427 @@
+extends RefCounted
+## The game's own relay (scripts/cloud.gd, "THE RELAY"; its code: server/relay/src), run from
+## tests/run_tests.gd:
+## - the login: relay_text is the text every call to the game's server signs (ServerApi.signed_text)
+##   for "RELAY /mqtt" with no body, exactly the relay's relayText; relay_password "<ms>.<signature>"
+##   verifies with the player's public key (for that time only) and passes the checks' relay
+##   (tests/mqtt_mock.gd login_error), which refuses a time 13 h off and a user that is not an id;
+##   the CONNECT is MQTT 3.1.1, a clean session with a user and a password, keep-alive 0, and its time
+##   is on the server's clock (Server.server_offset);
+## - the start-up order (login_ready: the server's hello first, HELLO_WAIT_MS at most) and the CONNACK 5
+##   paths: no account yet -> the hello goes, the relay again within a second of its answer; SERVER IS
+##   FULL / a closed account -> offline with the lobby's words, asked again only REFUSED_RETRY_S later;
+##   refused with an account -> REFUSED_RETRY_S at the soonest;
+## - the back-off (retry_delay, _link_failed): doubling, capped (lower in a match), jittered, never
+##   under 0.7 s; a link that broke soon keeps the count growing, a long one starts it over;
+## - presence: alone in the lobby nothing after the first announce; with another player one every
+##   PRESENCE_S; a newcomer answered within ANNOUNCE_REPLY_S; a match at once, a new look after
+##   CARD_CHANGE_S; the own announce's echo times relay_rtt, one overdue is a dead link; a signed
+##   "bye" takes its player off the list (a forged or an old one does not);
+## - the pace: a burst of packets (DELETE MY DATA's deletes) never puts more than the relay's
+##   RATE_PER_S packets in one calendar second, and a heavy match's steady rate is never held back;
+## - the topics: every topic and filter the game uses passes the relay's okTopic, every retained
+##   message it writes passes mayRetain (as its owner), the fr / fa / fm filter brings this phone's
+##   waiting messages and nothing else.
+
+const Mock := preload("res://tests/mqtt_mock.gd")
+
+var t: Node
+
+
+## A Cloud that keeps what it would send: JSON messages, raw publishes and packets.
+class Spy extends Cloud:
+	var said: Array = []          # [topic, Dictionary]
+	var raw: Array = []           # [topic, payload, retain]
+	var packets: Array = []
+
+	func _publish(topic: String, payload: PackedByteArray, retain := false) -> void:
+		raw.append([topic, payload, retain])
+
+	func _publish_json(topic: String, d: Dictionary) -> void:
+		said.append([topic, d.duplicate(true)])
+		_publish(topic, JSON.stringify(d).to_utf8_buffer())
+
+	func _send_packet(p: PackedByteArray) -> void:
+		packets.append(p)
+
+	## The lobby messages of kind `kind` said so far.
+	func lobby(kind := "hi") -> Array:
+		return said.filter(func(m: Array) -> bool: return String(m[0]) == ROOT + "/lobby" and String((m[1] as Dictionary).get("t", "")) == kind)
+
+
+static func run(runner: Node) -> void:
+	var me := new()
+	me.t = runner
+	var saved_profile := Game.profile.duplicate(true)
+	var saved_settings := Game.settings.duplicate(true)
+	var saved_at := Game.autotest
+	var saved_server := [Server.hello_ok, Server.full, Server.closed, Server.server_offset, Server.transport, Server.identity]
+	Game.autotest = "unit"                  # nothing is saved
+	var key := Crypto.new().generate_rsa(2048)
+	var other := Crypto.new().generate_rsa(2048)
+	me._login(key)
+	me._start_order(key)
+	me._refused(key)
+	me._backoff()
+	me._presence(key, other)
+	me._pace()
+	me._topics(key, other)
+	Server.hello_ok = saved_server[0]
+	Server.full = saved_server[1]
+	Server.closed = saved_server[2]
+	Server.server_offset = saved_server[3]
+	Server.transport = saved_server[4]
+	Server.identity = saved_server[5]
+	NetChat.reset_for_test()
+	Game.profile = saved_profile
+	Game.settings = saved_settings
+	Game.autotest = saved_at
+
+
+func _check(ok: bool, what: String) -> void:
+	t._check(ok, what)
+
+
+## The strings of a CONNECT packet: [protocol, level, flags, keep-alive, client id, user, password].
+static func _read_connect(p: PackedByteArray) -> Array:
+	var i := 1
+	while p[i] & 0x80:
+		i += 1
+	var b := p.slice(i + 1)
+	var out := []
+	var o := 0
+	var proto_n := (b[0] << 8) | b[1]
+	out.append(b.slice(2, 2 + proto_n).get_string_from_utf8())
+	o = 2 + proto_n
+	out.append(int(b[o]))
+	out.append(int(b[o + 1]))
+	out.append((b[o + 2] << 8) | b[o + 3])
+	o += 4
+	for _k in 3:
+		var n := (b[o] << 8) | b[o + 1]
+		out.append(b.slice(o + 2, o + 2 + n).get_string_from_utf8())
+		o += 2 + n
+	return out
+
+
+func _login(key: CryptoKey) -> void:
+	var pk := key.save_to_string(true)
+	var id := pk.sha256_text().left(32)
+	var ts := 1796400000123
+	_check(Cloud.relay_text(ts) == "WA1\nRELAY\n/mqtt\n1796400000123\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+		"the relay's login signs its own text (server/relay relayText)")
+	_check(Cloud.relay_text(ts) == ServerApi.signed_text("RELAY", "/mqtt", ts, ""), "... the server's signed text for RELAY /mqtt with no body")
+	var pw := Cloud.relay_password(ts, key)
+	var dot := pw.find(".")
+	var sig := Marshalls.base64_to_raw(pw.substr(dot + 1))
+	var pub := CryptoKey.new()
+	pub.load_from_string(pk, true)
+	var c := Crypto.new()
+	_check(pw.left(dot) == str(ts) and sig.size() == 256 and c.verify(HashingContext.HASH_SHA256, Cloud.relay_text(ts).sha256_buffer(), sig, pub),
+		"the password is <ms>.<signature> and verifies with the player's public key")
+	_check(not c.verify(HashingContext.HASH_SHA256, Cloud.relay_text(ts + 1).sha256_buffer(), sig, pub), "... for its own time only")
+	var err := Mock.login_error(id, pw, ts + 1000)
+	_check(err == "", "the checks' relay takes the login (%s)" % err)
+	_check(Mock.login_error(id, pw, ts + 13 * 3600 * 1000) != "" and Mock.login_error(id, pw, ts - 13 * 3600 * 1000) != ""
+		and Mock.login_error(id, pw, ts + 11 * 3600 * 1000) == "", "a time 13 h off is refused, 11 h is not (the relay's CLOCK_SLACK)")
+	_check(Mock.login_error("PLAYER", pw, ts) != "" and Mock.login_error(id, "x" + pw, ts) != "" and Mock.login_error(id, str(ts) + ".abc", ts) != "",
+		"a user that is not an id, a bad time, a short signature: refused")
+	var f := _read_connect(Cloud.connect_packet("lw01", id, pw))
+	_check(f[0] == "MQTT" and f[1] == 4 and f[2] == 0xC2 and f[3] == 0 and f[4] == "lw01" and f[5] == id and f[6] == pw,
+		"CONNECT: MQTT 3.1.1, clean session, user and password, keep-alive 0 (the WebSocket pings keep the link) (%s)" % str(f.slice(0, 5)))
+	# The time on the server's clock: a phone 13 h behind it still gets in.
+	var spy := Spy.new()
+	spy._use_key(key)
+	Server.server_offset = 13 * 3600 * 1000
+	spy._send_connect()
+	var sent := _read_connect(spy.packets.back())
+	var their := int(String(sent[6]).get_slice(".", 0))
+	_check(sent[5] == id and absi(their - (Cloud.unix_ms() + Server.server_offset)) < 5000 and spy._sent_connect,
+		"the CONNECT signs in as the player, its time on the server's clock (Server.server_offset)")
+	_check(Mock.login_error(id, String(sent[6]), Cloud.unix_ms() + Server.server_offset) == "", "... which the relay takes")
+	var cids := {}
+	for _i in 3:
+		spy._send_connect()
+		cids[String(_read_connect(spy.packets.back())[4])] = true
+	_check(cids.size() == 3, "every link has a client id of its own")
+	Server.server_offset = 0
+	spy.free()
+
+
+func _start_order(key: CryptoKey) -> void:
+	_check(Cloud.login_ready(true, 0, false), "the server's hello answered: the relay at once")
+	_check(not Cloud.login_ready(false, Cloud.HELLO_WAIT_MS - 1, false), "no answer to the hello yet: the relay waits")
+	_check(Cloud.login_ready(false, Cloud.HELLO_WAIT_MS, false), "... HELLO_WAIT_MS at most (an account from an earlier run gets in)")
+	_check(Cloud.login_ready(false, 0, true), "a test relay: at once")
+	_check(Cloud.relay_url() == Cloud.RELAY_URL or OS.get_environment("LW_MQTT_URL") != "", "the relay is RELAY_URL unless a check names its own")
+	var c := Spy.new()
+	c._use_key(key)
+	c._want_lobby = true
+	Server.closed = false
+	Server.full = true
+	c._connect()
+	_check(c._ws == null and c.status == "offline" and c.relay_refused == "full" and c._retry_t >= Cloud.REFUSED_RETRY_S
+		and c.offline_line().begins_with("SERVER IS FULL"), "SERVER IS FULL: no link at all, the lobby says so, not asked again soon")
+	Server.full = false
+	Server.closed = true
+	c._connect()
+	_check(c._ws == null and c.relay_refused == "closed" and c.offline_line().contains("MOVED TO ANOTHER PHONE"),
+		"a closed account: no link, the lobby says why")
+	Server.closed = false
+	c.free()
+
+
+func _refused(key: CryptoKey) -> void:
+	var asked: Array = []
+	Server.transport = func(req: Dictionary, done: Callable) -> void:
+		asked.append(String(req.get("path", "")))
+		done.call(0, "")                 # (no answer: the hello failed)
+	var c := Spy.new()
+	c._use_key(key)
+	c._want_lobby = true
+	var saved_q := [Server._busy, Server._queue.duplicate(), Server._hello_wait]
+	Server._busy = false                 # (no call of an earlier test in the way)
+	Server._queue = []
+	Server._hello_wait = false
+	Server.identity = c
+	Server.hello_ok = false
+	Server.full = false
+	Server.closed = false
+	c._connected = false
+	c._rx = PackedByteArray([0x20, 0x02, 0x00, 0x05])     # CONNACK 5
+	c._parse()
+	_check(not c._connected and c.status == "offline" and c.relay_refused == "hello" and c._retry_t >= 30.0
+		and asked.any(func(p: String) -> bool: return p.ends_with(ServerApi.HELLO_PATH)),
+		"CONNACK 5 before the server's hello answered: the hello goes now, the relay waits (%s, %.1f s)" % [str(asked), c._retry_t])
+	_check(c.offline_line().contains("RETRYING"), "... and the lobby says it is retrying")
+	Server.hello_ok = true               # the hello answers: the account exists
+	c._process(0.0)
+	_check(c.relay_refused == "" and c._retry_t > 0.0 and c._retry_t <= 1.0, "the hello answered: the relay again within a second (%.2f s)" % c._retry_t)
+	c._rx = PackedByteArray([0x20, 0x02, 0x00, 0x05])
+	c._parse()
+	_check(c.relay_refused == "refused" and c._retry_t >= Cloud.REFUSED_RETRY_S, "refused with an account the server knows: asked again REFUSED_RETRY_S later")
+	Server.full = true
+	c._rx = PackedByteArray([0x20, 0x02, 0x00, 0x05])
+	c._parse()
+	_check(c.relay_refused == "full" and c._retry_t >= Cloud.REFUSED_RETRY_S and c.offline_line().begins_with("SERVER IS FULL"),
+		"refused while the server is full: offline with the lobby's words, no retry storm")
+	Server.full = false
+	c._rx = PackedByteArray([0x20, 0x02, 0x00, 0x00])     # CONNACK 0
+	c._parse()
+	_check(c._connected and c.status == "online" and c.relay_refused == "" and c._pingreq_ms > 0,
+		"CONNACK 0: online, the refusal forgotten, the round trip measured at once")
+	var subs := []
+	for p: PackedByteArray in c.packets:
+		if p[0] == 0x82:
+			subs.append(p.slice(6, 6 + ((p[4] << 8) | p[5])).get_string_from_utf8())
+	_check(subs.has(Cloud.ROOT + "/u/" + c.my_id) and subs.has(Cloud.waiting_filter(c.my_id)) and subs.has(Cloud.ROOT + "/lobby")
+		and not subs.has(Cloud.ROOT + "/fr/" + c.my_id + "/+"), "on the new link: the inbox, one filter for what waits (fr / fa / fm), the lobby (%s)" % str(subs))
+	Server.identity = null
+	Server.transport = Callable()
+	Server._busy = saved_q[0]
+	Server._queue = saved_q[1]
+	Server._hello_wait = saved_q[2]
+	c.free()
+
+
+func _backoff() -> void:
+	_check(is_equal_approx(Cloud.retry_delay(1, false, 0.5), Cloud.RETRY_MIN_S) and is_equal_approx(Cloud.retry_delay(2, false, 0.5), 2.0 * Cloud.RETRY_MIN_S)
+		and is_equal_approx(Cloud.retry_delay(3, false, 0.5), 4.0 * Cloud.RETRY_MIN_S), "the wait doubles: 1 s, 2 s, 4 s")
+	_check(is_equal_approx(Cloud.retry_delay(40, false, 0.5), Cloud.RETRY_MAX_S) and is_equal_approx(Cloud.retry_delay(40, true, 0.5), Cloud.RETRY_MATCH_S),
+		"... up to RETRY_MAX_S, RETRY_MATCH_S in a match (its other players wait for this phone)")
+	var lo := Cloud.retry_delay(1, false, 0.0)
+	var hi := Cloud.retry_delay(1, false, 1.0)
+	_check(lo >= 0.7 * Cloud.RETRY_MIN_S - 0.001 and hi <= 1.3 * Cloud.RETRY_MIN_S + 0.001 and hi - lo > 0.5 * Cloud.RETRY_MIN_S,
+		"each wait has its jitter, and is never under 0.7 s: no tight loop (%.2f .. %.2f)" % [lo, hi])
+	var c := Spy.new()
+	c._up_ms = -1
+	var waits := []
+	for _i in 4:
+		c._link_failed()
+		waits.append(c._retry_t)
+	_check(c._fail_n == 4 and waits[3] > waits[0] * 4.0 and c.status == "offline", "failed tries in a row wait longer each time (%s)" % str(waits))
+	c._up_ms = 500000                               # a link the relay cut 2 s after taking it
+	c._link_failed(502000)
+	_check(c._fail_n == 5, "a link that broke soon after the relay took it counts as one more failure")
+	c._up_ms = 500000
+	c._link_failed(500000 + Cloud.STABLE_MS)
+	_check(c._fail_n == 1 and c._retry_t <= 1.3 * Cloud.RETRY_MIN_S, "a good link that broke: the count starts over, back within a second or so")
+	c.free()
+
+
+func _presence(key: CryptoKey, other_key: CryptoKey) -> void:
+	Game.profile.name = "LONEWOLF"
+	var a := Spy.new()
+	a._use_key(key)
+	a._connected = true
+	a._want_lobby = true
+	var now := 10000000
+	a._lobby_heard_ms = now - 10 * Cloud.PEER_TIMEOUT_MS
+	a._announce_soon(0.0)
+	a._tick_presence(0.016, now)
+	_check(a.lobby().size() == 1, "coming online: an announce at once")
+	for i in 600:
+		a._tick_presence(1.0, now + 1000 * (i + 1))
+	_check(a.lobby().size() == 1, "alone in the lobby: nothing more in 10 minutes (%d)" % a.lobby().size())
+	now += 600000
+	a.said.clear()
+	a.peers["0123456789abcdef0123456789abcdef"] = {"name": "X", "bundle": "default", "pk": "", "seen": now, "ts": 0}
+	for i in 600:
+		a._tick_presence(1.0, now + 1000 * (i + 1))
+	var n := a.lobby().size()
+	_check(n >= 9 and n <= 11, "with another player in the lobby: one announce a minute (%d in 10 minutes)" % n)
+	a.peers.clear()
+	# A newcomer's signed announce: answered within ANNOUNCE_REPLY_S.
+	var b := Spy.new()
+	b._use_key(other_key)
+	b._connected = true
+	b._want_lobby = true
+	var hb := b.hello_msg()
+	a.said.clear()
+	a._announce_t = Cloud.PRESENCE_S
+	a._on_lobby(hb)
+	a._tick_hellos()
+	_check(a.peers.has(b.my_id) and a._announce_t <= Cloud.ANNOUNCE_REPLY_S, "a newcomer is listed and answered soon")
+	a._tick_presence(Cloud.ANNOUNCE_REPLY_S, now)
+	_check(a.lobby().size() == 1, "... within ANNOUNCE_REPLY_S")
+	# The own announce's echo times the relay's round trip; one that never comes means a dead link.
+	var mine: Dictionary = a.lobby().back()[1]
+	a.relay_rtt = -1
+	a._echo_ts = int(mine.ts)
+	a._echo_ms = Time.get_ticks_msec() - 80
+	a._on_lobby(mine)
+	_check(a.relay_rtt >= 80 and a.relay_rtt < 2000 and a._echo_ts == 0, "this phone's own announce back from the relay times relay_rtt (%d ms)" % a.relay_rtt)
+	_check(Cloud.echo_overdue(50000, 7, 50000 - Cloud.ECHO_WAIT_MS, 0) and not Cloud.echo_overdue(50000, 7, 49000, 0)
+		and Cloud.echo_overdue(50000, 0, 0, 50000 - Cloud.ECHO_WAIT_MS) and not Cloud.echo_overdue(50000, 0, 0, 0),
+		"an own announce or a PINGREQ not back within ECHO_WAIT_MS: the link is dead")
+	# A match beginning: at once. A new name: CARD_CHANGE_S later (a run of taps, one announce).
+	a.said.clear()
+	a.in_session = true
+	a._tick_presence(0.016, now)
+	_check(a.lobby().size() == 1 and bool((a.lobby()[0][1] as Dictionary).get("im", false)), "a match begins: friends see IN A MATCH at once")
+	a.in_session = false
+	a._tick_presence(0.016, now)
+	a.said.clear()
+	Game.profile.name = "LONEWOLF2"
+	a._tick_presence(0.016, now)
+	var soon := a.lobby().size()
+	a._tick_presence(Cloud.CARD_CHANGE_S, now)
+	_check(soon == 0 and a.lobby().size() == 1 and String((a.lobby()[0][1] as Dictionary).name) == "LONEWOLF2", "a new name goes out CARD_CHANGE_S later")
+	# A signed bye takes the player off the list; one signed by another key, or an old one, does not.
+	b._say_bye()
+	var bye: Dictionary = b.lobby("bye").back()[1]
+	_check(bye.keys().size() == 4 and bye.has("id") and bye.has("ts") and bye.has("sig"), "a bye carries the ID, its time and its signature only")
+	var forged := bye.duplicate()
+	forged.sig = Cloud._sign_with(key, Cloud.bye_text(b.my_id, int(bye.ts)))
+	a._on_lobby(forged)
+	a._tick_hellos()
+	_check(a.peers.has(b.my_id), "a bye signed with another key changes nothing")
+	var old := bye.duplicate()
+	old.ts = int(hb.ts) - 1
+	old.sig = Cloud._sign_with(other_key, Cloud.bye_text(b.my_id, int(old.ts)))
+	a._on_lobby(old)
+	a._tick_hellos()
+	_check(a.peers.has(b.my_id), "a bye older than the player's last announce changes nothing")
+	a._on_lobby(bye)
+	a._tick_hellos()
+	_check(not a.peers.has(b.my_id), "the player's own bye takes it off the list at once")
+	# Idle in the lobby: at most about 2 messages a minute (PRESENCE_S; the WebSocket's pings are free).
+	_check(60.0 / Cloud.PRESENCE_S <= 2.0 and Cloud.HEARTBEAT_S >= 15.0 and Cloud.PEER_TIMEOUT_MS > 2 * int(Cloud.PRESENCE_S * 1000.0),
+		"an idle phone announces at most twice a minute; a player is dropped only after two announces lost")
+	a.free()
+	b.free()
+
+
+func _pace() -> void:
+	# 400 packets at once (DELETE MY DATA with many friends), sent at 60 frames a second.
+	var tokens := Cloud.SEND_BURST
+	var waiting := 400
+	var per_s := {}
+	var last := 0
+	var ms := 0
+	while waiting > 0 and ms < 60000:
+		tokens = Cloud.pace_refill(tokens, ms - last)
+		last = ms
+		var n := 0
+		while waiting > 0 and tokens >= 1.0:
+			waiting -= 1
+			tokens -= 1.0
+			n += 1
+		per_s[ms / 1000] = int(per_s.get(ms / 1000, 0)) + n
+		ms += 16
+	var worst: int = per_s.values().max()
+	_check(waiting == 0 and worst <= Mock.RATE_PER_S, "a burst of 400 packets goes out in %d s, %d in the busiest second (the relay cuts over %d)"
+		% [ms / 1000, worst, Mock.RATE_PER_S])
+	# A heavy match over the relay (a packet a frame at 60 frames a second: states, voice, events,
+	# pings) is never held back.
+	tokens = Cloud.SEND_BURST
+	var held := 0
+	last = 0
+	for f in 600:
+		ms = f * 16
+		tokens = Cloud.pace_refill(tokens, ms - last)
+		last = ms
+		if tokens >= 1.0:
+			tokens -= 1.0
+		else:
+			held += 1
+	_check(held == 0, "a packet every frame (62 a second) is never held back (%d frames held)" % held)
+	_check(Cloud.SEND_BURST + Cloud.SEND_RATE < Mock.RATE_PER_S, "the pace's worst second (burst and rate) stays under the relay's RATE_PER_S")
+
+
+func _topics(key: CryptoKey, other_key: CryptoKey) -> void:
+	var c := Spy.new()
+	c._use_key(key)
+	c._connected = true
+	var me := c.my_id
+	var o := other_key.save_to_string(true).sha256_text().left(32)
+	var r := Cloud.ROOT
+	var f := Cloud.waiting_filter(me)
+	_check(Mock.ok_topic(f, true) and Mock.matches(f, r + "/fr/" + me + "/" + o) and Mock.matches(f, r + "/fa/" + me + "/" + o)
+		and Mock.matches(f, r + "/fm/" + me + "/" + o), "one filter brings this phone's friend requests, answers and chat lines")
+	_check(not Mock.matches(f, r + "/p/" + me) and not Mock.matches(f, r + "/u/" + me) and not Mock.matches(f, r + "/fr/" + o + "/" + me)
+		and not Mock.matches(f, r + "/lobby") and not Mock.matches(f, r + "/fm/" + o + "/" + me), "... and nothing meant for others")
+	# Every topic and filter the game uses (the functions that make them).
+	c.seek_team = 0
+	var topics := [r + "/lobby", r + "/u/" + o, r + "/p/" + me, r + "/rm/" + me, r + "/fr/" + o + "/" + me, r + "/fa/" + o + "/" + me,
+		r + "/fm/" + o + "/" + me, Cloud.SEEK_TOPIC, c._seek_topic(), r + "/mm/t2", r + "/mm/g4", r + "/c/123456", Cloud.code_topic("4812345678"),
+		r + "/r/" + "ab".repeat(16), r + "/g/" + "cd".repeat(16), r + "/g/" + "cd".repeat(16) + "/v"]
+	for tp: String in topics:
+		_check(Mock.ok_topic(tp), "the relay takes the topic %s" % tp)
+	for fl: String in [r + "/p/+", r + "/rm/+", f]:
+		_check(Mock.ok_topic(fl, true) and not Mock.ok_topic(fl), "the relay takes the filter %s (and only as a filter)" % fl)
+	# Every retained message the game writes, as the relay's mayRetain sees its owner.
+	c.raw.clear()
+	c._publish_card()
+	c._publish_waiting("frq", o)
+	c._publish_waiting("fra", o)
+	Game.profile.friends[o] = {"name": "OTTO"}
+	NetChat.cache_key(o, other_key.save_to_string(true))
+	Game.settings.friend_chat = true
+	var chat := c.send_friend_chat(o, "HELLO")
+	c.publish_room_card({"host": "H", "name": "R", "size": 1, "filled": 1, "total": 2, "rules": "X", "pw": false, "code": "123456"})
+	var kept := c.raw.filter(func(m: Array) -> bool: return bool(m[2]))
+	var kinds := {}
+	for m: Array in kept:
+		kinds[String(m[0]).get_slice("/", 2)] = true
+		_check(Mock.may_retain(me, String(m[0]), (m[1] as PackedByteArray).is_empty()), "the relay keeps %s from this phone" % m[0])
+	_check(chat == "" and kinds.has("p") and kinds.has("fr") and kinds.has("fa") and kinds.has("fm") and kinds.has("rm"),
+		"the card, a request, an answer, a chat line and a room card are all retained writes (%s)" % str(kinds.keys()))
+	# DELETE MY DATA's deletes: every one is this phone's to make.
+	Game.profile.friend_out[o] = {"name": "OTTO", "t": 1}
+	Game.profile.friend_in["ef".repeat(16)] = {"name": "IVY", "t": 1}
+	c.raw.clear()
+	c._want_lobby = true
+	c.forget_me()
+	var deletes := c.raw.filter(func(m: Array) -> bool: return bool(m[2]))
+	_check(deletes.size() >= 8 and deletes.all(func(m: Array) -> bool: return (m[1] as PackedByteArray).is_empty() and Mock.may_retain(me, String(m[0]), true)),
+		"DELETE MY DATA's deletes are all this phone's to make (%d)" % deletes.size())
+	var bye_at := -1
+	var first_delete := -1
+	for k in c.raw.size():
+		if bye_at < 0 and String(c.raw[k][0]) == r + "/lobby" and not bool(c.raw[k][2]):
+			bye_at = k
+		if first_delete < 0 and bool(c.raw[k][2]):
+			first_delete = k
+	_check(bye_at >= 0 and bye_at < first_delete, "... after a bye to the lobby (%d, %d)" % [bye_at, first_delete])
+	c.free()

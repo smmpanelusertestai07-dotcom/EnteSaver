@@ -746,7 +746,8 @@ listed here. If a part needs something new from the core, add it in its own file
   (`Lobby.close_layers`, from LobbyFriends._on_net_session). Test: tests/quick_check.gd.
 - Online extras: ping `NetPing` (a wifi mark + a plain number, white < GOOD_MS, yellow < FAIR_MS,
   red, grey "--"; `NetPing.lobby_chip()` "PingChip", the last item of the lobby top bar's right
-  group, after the gear: `Cloud.relay_rtt`, MQTT PINGREQ -> PINGRESP every `Cloud.PING_S`; in a match
+  group, after the gear: `Cloud.relay_rtt`, the own lobby announce's echo or an MQTT PINGREQ -> PINGRESP
+  (at each connection, on a tap, every `Cloud.RTT_FRESH_MS` while the chip shows: `Cloud.want_rtt`); in a match
   `Cloud.peer_rtt`, an encrypted room ping every `Cloud.PEER_PING_S` (an all-human match: members
   ping the host and the host the members, answers "po" carry "to" = whose ping); `Cloud.match_ping()` is the
   direct round trip while the direct path is up, and HudNet's tag says DIRECT or RELAY). Direct path
@@ -832,7 +833,8 @@ listed here. If a part needs something new from the core, add it in its own file
   `Login.avatar_texture(id)` (the emblem or an outfit portrait's head) and
   `Login.banner_texture(id)` (`Game.BANNERS[i]` = assets/ui/banners/banner_<i+1>.png). The
   Privacy Notice (`Login.privacy_sections()`) states what cloud.gd shares (the player card's
-  fields, Cloud.BROKERS hosts, the card and request ages): change it with them
+  fields, the hosts of Cloud.RELAY_URL and ServerApi.BASE_URL: every URL a script names, the card and
+  request ages): change it with them
   (tests/login_check.gd checks it). The player ID comes from `Cloud.prepare_identity()` (the key
   made or loaded without going online). Node names: GuestButton, TermsLink, PrivacyLink, Modal,
   ModalOk, DocScroll, QuitDialog, QuitCancel, QuitConfirm, BackButton, NameField, NameRandom,
@@ -1523,8 +1525,8 @@ Lobby: LobbySocial refreshes its open rows on peers_changed / directory_changed 
   "lobby" / ui_msg); the chat's quick phrases behind ChatQuickButton (ChatQuickList). Audio.duck_music(db).
   Sounds: assets/audio/ui_invite.wav, ui_msg.wav, match_found.wav (tools/media/make_sfx.py).
 
-ROUND 9 - ONLINE SAFETY (what a phone takes from the public relay; tests/net_security_unit.gd)
-Everything on the relay can be published by anyone. What follows is taken only when it is proven.
+ROUND 9 - ONLINE SAFETY (what a phone takes from the relay; tests/net_security_unit.gd)
+Everything on the relay can be published by any player. What follows is taken only when it is proven.
 Lobby announce ("hi" on ROOT/lobby): {"t", "id", "name", "bundle", "pk", "im"?, "ts", "sig"}. "sig" signs
   Cloud.hello_text(id, name, bundle, im, ts) = "hi|id|name|bundle|0 or 1|ts" with the key whose hash is the id;
   "ts" is the sender's clock in unix ms (Cloud.unix_ms), each announce later than its last. Cloud._on_lobby does

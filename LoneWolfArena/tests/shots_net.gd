@@ -1,6 +1,6 @@
 extends Node
 ## Screenshot tour of the online extras (made-up players; the online service is pointed at a
-## local port nobody listens on and held still, so no public relay is reached):
+## local port nobody listens on and held still, so no relay is reached):
 ##   tools/qa/capture.sh <out_dir> 1560x720 script:res://tests/shots_net.gd
 ## The lobby's ping chip, a friend's chat window, a player card with its CAREER block, a friend's
 ## message as a notice with the unread badge, the settings' ONLINE tab (top and end) and SOUND

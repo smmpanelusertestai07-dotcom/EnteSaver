@@ -181,7 +181,7 @@ static func rank_of(id: String) -> int:
 	return 1 if Game.cloud != null and Game.cloud.peers.has(id) else 2
 
 
-## A card off the broker (anyone can publish one) from topic owner `topic_id`: the cleaned entry, or
+## A card off the relay (any player can publish one) from topic owner `topic_id`: the cleaned entry, or
 ## {} when anything is wrong (see the header). `me`: this phone's id (its own card is not listed).
 ## any_age: the card's time is not held against this phone's clock here (`take` has done it).
 static func check(payload: PackedByteArray, topic_id: String, now: int, me := "", any_age := false) -> Dictionary:

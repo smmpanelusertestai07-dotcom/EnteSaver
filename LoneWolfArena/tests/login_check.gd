@@ -13,8 +13,9 @@ extends Node
 ## - the intro sting: automated runs skip it, a tap before SKIP_AFTER is ignored and one after it
 ##   skips, it ends by itself, and IntroSting.playing() follows it;
 ## - the Privacy Notice stays true to scripts/cloud.gd (and scripts/net_rooms.gd's public room
-##   card): every relay host, the card and request
-##   ages, and the player card still carries what the notice lists (Cloud.card_text, card2_text,
+##   card): every network address in the game's scripts (the relay's and the server's hosts: a new
+##   one fails until the notice names it), "what leaves your phone" as the code has it, the card and
+##   request ages, and the player card still carries what the notice lists (Cloud.card_text, card2_text,
 ##   card3_text, my_card), chat and voice as they work (NetChat, NetVoice), the direct connection
 ##   (NetDirect: its STUN servers, the IP address the opponent learns, OFF), PLAY WITHOUT INTERNET
 ##   (scripts/lan.gd: what a host's beacon tells the local network, nothing leaves it), the game's
@@ -50,9 +51,26 @@ func _check_texts() -> void:
 	var notice := ""
 	for sct: Array in Login.privacy_sections():
 		notice += String(sct[0]) + "\n" + String(sct[1]) + "\n"
-	for url: String in Cloud.BROKERS:
-		var host := url.get_slice("://", 1).get_slice("/", 0).get_slice(":", 0)
-		_check(notice.contains(host), "the Privacy Notice names the relay %s" % host)
+	# Every network address written in the game's scripts (the relay, the server: a URL literal) is
+	# named in the notice, so a new one (another service the game talks to) fails here until the
+	# notice says so; the relay the game uses is the one named, and nothing of the other people's
+	# relays the game used up to 1.13 is left in it.
+	var hosts := _script_hosts()
+	_check(hosts.has(Cloud.RELAY_URL.get_slice("://", 1).get_slice("/", 0)) and hosts.has(ServerApi.BASE_URL.get_slice("://", 1).get_slice("/", 0)),
+		"the scan of the scripts finds the relay's and the server's addresses (%s)" % str(hosts))
+	for host: String in hosts:
+		_check(notice.contains(host.get_slice(":", 0)), "the Privacy Notice names %s, an address the game connects to" % host)
+	_check(Cloud.relay_url() == Cloud.RELAY_URL or not OS.has_feature("template"), "a release build talks only to RELAY_URL")
+	for gone: String in ["public message relay", "public relay", "broker", "backup relay"]:
+		_check(not notice.containsn(gone), "the Privacy Notice no longer speaks of a %s" % gone)
+	# What leaves the phone, as the code has it: the game's relay and server (the addresses above),
+	# the direct connection (NetDirect's STUN servers, the other players' phones), the local network's
+	# phone (Lan). A destination added to the code needs this sentence changed with it.
+	var leaves := notice.substr(notice.find("Apart from"), notice.find("nothing leaves your phone") - notice.find("Apart from"))
+	_check(notice.find("Apart from") >= 0 and notice.find("nothing leaves your phone") > notice.find("Apart from")
+		and leaves.contains("relay") and leaves.contains("server") and (NetDirect.STUN_SERVERS.is_empty() or leaves.contains("direct connection"))
+		and leaves.contains("your own network") and not leaves.contains("payment service"),
+		"the Privacy Notice says what leaves the phone: the relay, the server, the direct connection, the local network (%s)" % leaves)
 	for srv: Array in NetDirect.STUN_SERVERS:
 		_check(notice.contains(String(srv[0])), "the Privacy Notice names the STUN server %s" % srv[0])
 	_check(notice.contains("%d days after you were last online" % roundi(Cloud.CARD_MAX_AGE_S / 86400.0))
@@ -93,6 +111,9 @@ func _check_texts() -> void:
 	hi_match.sort()
 	_check(hi_keys == ["bundle", "id", "name", "pk", "sig", "t", "ts"] and hi_match == ["bundle", "id", "im", "name", "pk", "sig", "t", "ts"],
 		"the lobby announce carries what the notice lists (%s / %s)" % [str(hi_keys), str(hi_match)])
+	# The CONNECT's login names the player ID and a signature, nothing more (Cloud.connect_packet).
+	var login := Cloud.connect_packet("lw0", "id", "1.sig")
+	_check(login.size() == 2 + 10 + 2 + 3 + 2 + 2 + 2 + 5, "the relay's login carries the player ID and a signature only (%d bytes)" % login.size())
 	for what: String in ["random player ID, name, outfit and public key", "name card (profile picture, banner and signature line) and level",
 			"the time you were last online", "whether you are in a match right now (only that, nothing about the match)", "match history", "blocked players", "end-to-end encrypted",
 			"career summary (matches, wins, kills, K/D and headshot rate) unless you turn SHOW MY CAREER off",
@@ -100,8 +121,10 @@ func _check_texts() -> void:
 			"keeps your last unread message", "never a blocked player", "sent only while you speak", "never stored",
 			"no microphone unless you turn MIC on",
 			"On unless you turn DIRECT CONNECTION off", "your opponent's game learns your phone's IP address", "each other player of that match who has it on too",
-			"Turned off, your phone never sends its address", "Apart from the relay, the game's server and the direct connection above",
-			"No login, no e-mail address or phone number, no ads, no analytics", "Uninstall the game, or clear its data",
+			"Turned off, your phone never sends its address", "No password, no e-mail address or phone number, no ads, no analytics",
+			"Uninstall the game, or clear its data", "The relay only passes messages on", "for a limited time",
+			"friend requests and their answers until the other phone takes them", "your last unread chat message to each friend",
+			"signed in with your player ID", "it does not store it", "both run on Cloudflare",
 			"these games never leave the local network", "your name, outfit, player ID and public key", "pairing code",
 			"never to know where you are", "DELETE MY DATA (Settings, ACCOUNT) deletes everything the game keeps on this phone",
 			"asks the relay to delete your player card", "the last chat message to and from each friend",
@@ -111,7 +134,9 @@ func _check_texts() -> void:
 			"your player ID, name and public key and which version of the game you play", "your coins and their history",
 			"your paid challenge entries and their results", "internet (IP) address only for abuse limits",
 			"keeps nothing else about you", "A paid room is always public", "PAID CHALLENGE INVITES",
-			"never sends it anywhere", "The game's server is not asked to delete anything", "no coin can ever be cashed out", "the game never sees your bank or UPI details"]:
+			"never sends it anywhere", "The game's server is not asked to delete anything", "the game never sees your bank details",
+			"When you ask for a withdrawal of your winnings, it keeps that request with the UPI ID you give for it",
+			"at no other time does it have a UPI ID of yours", "Matches, chat and voice are end-to-end encrypted"]:
 		_check(notice.contains(what), "the Privacy Notice says: %s" % what)
 	# The game's server (ServerApi): the notice names its host, and what goes there is what it lists:
 	# hello's name, public key and version; a host's challenge (room ID, name, team size, entry fee,
@@ -142,6 +167,21 @@ func _check_texts() -> void:
 	_check(probe.has_method("forget_me") and terms.contains("DELETE MY DATA"),
 		"DELETE MY DATA is what the notice and the terms say it is (Cloud.forget_me)")
 	probe.free()
+
+
+## The host (with its port, if any) of every network address written in the game's scripts: the
+## "ws://", "wss://", "http://" and "https://" string literals of scripts/ and autoload/.
+func _script_hosts() -> Array:
+	var re := RegEx.create_from_string("\"(?:wss?|https?)://([^/\"]+)")
+	var out: Array = []
+	for dir: String in ["res://scripts", "res://autoload"]:
+		for f: String in DirAccess.get_files_at(dir):
+			if not f.ends_with(".gd"):
+				continue
+			for m: RegExMatch in re.search_all(FileAccess.get_file_as_string(dir + "/" + f)):
+				if not out.has(m.get_string(1)):
+					out.append(m.get_string(1))
+	return out
 
 
 func _check_art() -> void:

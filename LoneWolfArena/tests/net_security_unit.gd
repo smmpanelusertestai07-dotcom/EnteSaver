@@ -1,7 +1,7 @@
 extends RefCounted
 ## Unit tests of the online protocol's defences against made-up and replayed messages (run from
 ## tests/net_feature_check.gd, which tests/run_tests.gd counts). Each case feeds the real Cloud
-## code what a hostile phone could publish on the public relay, with no relay at all:
+## code what a hostile phone could publish on the relay (any player can), with no relay at all:
 ## the lobby announce (signed, a time window, checked a few a frame, friends and known players
 ## first), the DUO / SQUAD search ("gseek" signed, a fresh word against recorded ones, a silent
 ## host skipped), the group's room (the leader's and the members' messages signed: no member speaks
