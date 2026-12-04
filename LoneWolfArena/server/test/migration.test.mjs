@@ -1,6 +1,7 @@
-// MIGRATIONS 0006 and 0007 on a database that has lived (0001-0005 with data, as the live one has;
-// then 0006 with data of its own): every row kept, the new tables and columns there, and the server
-// working on it at once (also on 0006 alone: wa-api runs on a database 0007 has not reached yet).
+// MIGRATIONS 0006, 0007 and 0008 on a database that has lived (0001-0005 with data, as the live one
+// has; then 0006 and 0007 with data of their own): every row kept, the new tables and columns there,
+// and the server working on it at once (also on 0006 alone: wa-api runs on a database 0007 has not
+// reached yet).
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { IST_OFFSET } from '../src/config.js';
@@ -16,6 +17,7 @@ const DAY_MS = 24 * 3600 * 1000;
 const OLD = MIGRATION_FILES.filter((f) => f < '0006');
 const NEW = MIGRATION_FILES.filter((f) => f >= '0006' && f < '0007');
 const SEVEN = MIGRATION_FILES.filter((f) => f >= '0007' && f < '0008');
+const EIGHT = MIGRATION_FILES.filter((f) => f >= '0008' && f < '0009');
 const schema = (db) => db.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all();
 const freshUpTo = (last) => {
   const fresh = new D1Shim();
@@ -194,5 +196,60 @@ test('0007 on a lived database (0001-0006 with data): every row kept, accounts.b
   const h = await hello(env, c);
   assert.deepEqual([h.status, h.body.coins, h.body.bonus], [200, 245, 0]);
   assert.equal((await post(env, a, '/v1/t/fedcba9876543210/leave')).status, 200);
+  audit(env);
+});
+
+// What 0007 added that 0008 must keep, and an order in every state: a paid one (from lived()), one
+// pending now, one pending since two days, one failed; an admin user, session and audit row.
+function lived7(a, b, c) {
+  const DB = lived6(a, b, c);
+  for (const f of SEVEN) DB.db.exec(migrationSql(f));
+  const order = DB.db.prepare(`INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires)
+    VALUES (?, ?, 'c10', 10, '1.00', ?, 'https://tranzupi.com/pay/y', ?, ?, ?)`);
+  order.run('WA00000000000000000000000B', c.id, 'vk-b', 'pending', T0 - 60000, T0 + 120000);
+  order.run('WA00000000000000000000000C', c.id, 'vk-c', 'pending', T0 - 2 * DAY_MS, T0 - 2 * DAY_MS + 180000);
+  order.run('WA00000000000000000000000D', a.id, 'vk-d', 'failed', T0 - 3600000, T0 - 3600000 + 180000);
+  DB.db.exec(`INSERT INTO admin_users (name, salt, hash, iter, created, changed) VALUES ('owner', 's', 'h', 40000, ${T0 - DAY_MS}, ${T0 - DAY_MS})`);
+  DB.db.exec(`INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok) VALUES (${T0 - 1000}, 'owner', 'login', 'owner', '{}', '', 'op-login-1', '')`);
+  return DB;
+}
+
+test('0008 on a lived database (0001-0007 with data): every row and order kept, the state orphan allowed, the server works on it', async () => {
+  clock.set(T0);
+  assert.deepEqual(EIGHT, ['0008_orphan_orders.sql'], 'the migration this test is about');
+  const [a, b, c] = [new Player('ALPHA'), new Player('BRAVO'), new Player('CHARLIE')];
+  const DB = lived7(a, b, c);
+  const env = { DB, TEST_MODE: 'false' };
+  const tables = ['accounts', 'challenges', 'entries', 'ledger', 'ip_days', 'pay_orders', 'withdrawals', 'config', 'restores', 'gifts',
+    'admin_users', 'admin_log'];
+  const before = Object.fromEntries(tables.map((t) => [t, q(env, `SELECT * FROM ${t} ORDER BY rowid`)]));
+  assert.equal(before.pay_orders.length, 4);
+  // the old CHECK: an order could not be 'orphan' before 0008
+  assert.throws(() => DB.db.exec("UPDATE pay_orders SET state = 'orphan' WHERE oid = 'WA00000000000000000000000D'"), /CHECK/);
+  audit(env);
+
+  for (const f of EIGHT) DB.db.exec(migrationSql(f));
+
+  assert.equal(q1(env, 'PRAGMA integrity_check').integrity_check, 'ok');
+  for (const t of tables.filter((x) => x !== 'pay_orders')) assert.deepEqual(q(env, `SELECT * FROM ${t} ORDER BY rowid`), before[t], `${t}: every row kept`);
+  // pay_orders is a new table now (new rowids): the same rows, every column
+  const byOid = (rows) => [...rows].sort((x, y) => (x.oid < y.oid ? -1 : 1));
+  assert.deepEqual(byOid(q(env, 'SELECT * FROM pay_orders')), byOid(before.pay_orders), 'pay_orders: every order kept, every column');
+  const idx = q(env, "SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'pay_orders' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+  assert.deepEqual(idx.map((r) => r.name), ['pay_orders_created', 'pay_orders_pid'], 'both indexes again');
+  assert.equal(q1(env, "SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'pay_orders_v2'").n, 0, 'no table left behind');
+  DB.db.exec("UPDATE pay_orders SET state = 'orphan' WHERE oid = 'WA00000000000000000000000D'");
+  DB.db.exec("UPDATE pay_orders SET state = 'failed' WHERE oid = 'WA00000000000000000000000D'");
+  assert.throws(() => DB.db.exec("UPDATE pay_orders SET state = 'refunded' WHERE oid = 'WA00000000000000000000000D'"), /CHECK/, 'still no other state');
+  assert.throws(() => DB.db.exec("UPDATE pay_orders SET coins = 0 WHERE oid = 'WA00000000000000000000000D'"), /CHECK/, 'coins > 0 kept');
+  assert.throws(() => DB.db.exec("INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires) SELECT oid, pid, pack, coins, inr, vkey, url, state, created, expires FROM pay_orders LIMIT 1"), /UNIQUE|PRIMARY/, 'oid the key');
+  // the same schema as a database made from nothing
+  assert.deepEqual(schema(DB.db), schema(freshUpTo(EIGHT[0]).db));
+  audit(env);
+
+  // the server on it: the orders read as before
+  const orders = (await get(env, c, '/v1/tx')).body.orders;
+  assert.deepEqual(orders.map((o) => [o.oid.slice(-1), o.state]), [['B', 'pending'], ['C', 'expired']]);
+  assert.equal((await get(env, a, '/v1/tx')).body.rows.find((r) => r.kind === 'buy').order.state, 'paid');
   audit(env);
 });

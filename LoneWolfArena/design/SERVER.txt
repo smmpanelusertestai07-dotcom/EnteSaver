@@ -220,9 +220,17 @@ POST /v1/buy {pack}  [buy]           -> {oid, pack, coins, inr, qr_svg (base64 S
        502 "pay" when the gateway does not answer.
      - A payment counts only after TranzUPI's check-order-status says SUCCESS for the same order and
        amount (asked by GET /v1/buy/<oid>, by the webhook, and by the cron for a webhook that was
-       lost); the coins (DEPOSIT) are added once (a state guard in the same batch).
-GET  /v1/buy/<oid>                   -> {oid, state: pending|paid|failed|expired, coins (the pack's),
-                                          paid_coins, balance, win_coins}
+       lost); the coins (DEPOSIT) are added once (a state guard in the same batch). A pending or
+       failed order of any age still becomes paid when the SUCCESS comes.
+     - When the order's account is gone at that moment (the admin panel's DELETE), the order becomes
+       'orphan' instead, with its UTR and time: no coins go anywhere, and the admin panel shows it
+       to be refunded by UPI (HOME, TRANSACTIONS). A phone that came back before the payment (the
+       same key: the same id) gets the coins on its new account as usual.
+GET  /v1/buy/<oid>                   -> {oid, state: pending|paid|failed|expired|orphan, coins (the
+                                          pack's), paid_coins, balance, win_coins}
+     - orphan: paid while the account had been deleted (see above); only a phone whose deleted
+       account came back can see it. 1.13.0 does not know the word and shows such an order as not
+       paid yet.
      - The game keeps its orders (user://server_last_order.json: up to 10, at most 24 h old) and
        asks each unfinished one once, 1 s apart, at the app's start and on the COINS page.
 GET  /v1/pay/done                    -> a small HTML page (where the payment page sends the browser)
@@ -326,7 +334,7 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
   same D1 batch (one transaction) as the balance change; a challenge settles once (a state guard in
   the same batch), so a repeat can never pay twice.
 
-TABLES (migrations/0001..0007, applied in order; D1 runs each file as one batch)
+TABLES (migrations/0001..0008, applied in order; D1 runs each file as one batch)
   accounts     id, pk, name, ver, coins, win_coins, paid_coins, last_ts, rate_win, rate_n, created,
                seen, daily_day, rec_hash, closed, closed_at, moved_to, op, blocked (0007)
   challenges   tid, host, host_name, name, code, fee, size, total, public, pw, rules, created,
@@ -335,7 +343,8 @@ TABLES (migrations/0001..0007, applied in order; D1 runs each file as one batch)
                prize, op
   ledger       n, pid, d, pd, w, kind, ref, at, bal, note
   ip_days      h (a salted hash of an IP with its day), day, n, op
-  pay_orders   oid, pid, pack, coins, inr, vkey, url, state, created, expires, paid_at, utr, op
+  pay_orders   oid, pid, pack, coins, inr, vkey, url, state (pending | paid | failed | orphan),
+               created, expires, paid_at, utr, op
   withdrawals  wid, pid, upi, amount, state (requested | paid | rejected), created, done_at, note,
                by, op
   config       k, v, at, by                                       (0006: RUNTIME SETTINGS)
@@ -355,6 +364,8 @@ TABLES (migrations/0001..0007, applied in order; D1 runs each file as one batch)
                                                                      (0007: the audit log)
   0007 also adds accounts.blocked (0 or 1: ADMIN PANEL, BLOCK) and the indexes ledger_kind_n (kind,
   n), ledger_ref (ref, n) and pay_orders_created (created) for the panel's lists.
+  0008 lets an order be 'orphan' (BUY COINS: paid after its account was deleted): pay_orders is
+  copied into a new table with the wider CHECK (every row kept), then its two indexes again.
 
 THE RELAY (wa-relay, relay/; the contract's part C)
 - wss://wa-relay.wolfarena.workers.dev/mqtt: MQTT 3.1.1 over WebSocket (subprotocol "mqtt"), the
@@ -468,7 +479,8 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
 - THE PAGES
   HOME: GET home -> accounts (all, open, blocked, moved; the limit max_accounts), seen in the last 5
     minutes and 24 h, new today, the coins in play (DEPOSIT, WINNING, held in rooms), withdrawals
-    waiting (count, coins), today's paid orders (count, rupees), rooms open and running, the
+    waiting (count, coins), today's paid orders (count, rupees), the orphan orders to refund by UPI
+    (orphans: count, rupees; a tile only when there are any), rooms open and running, the
     maintenance text, the notice and the switches.
   BONUS TO ALL (on HOME): GET bonus/preview?amount=&wallet=&reason=&once= -> {count, total}; POST
     bonus {amount 1..10000, wallet: deposit (default) | winning, reason 1..80, once, expect, op} ->
@@ -504,20 +516,25 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
       this ADD.
     BLOCK: POST user/block {id, reason, confirm, op}; UNBLOCK: POST user/unblock {id, reason?, op}.
       See BLOCK below.
-    DELETE: POST user/delete {id, reason, confirm, op}: refused (409 "busy") while the account is in
-      an open or running paid room, hosts one, or has an order of the last 24 h still pending. One
-      batch: its waiting withdrawals are rejected (the coins back to WINNING of the account the
-      player's coins are in now, "Withdrawal rejected: Account deleted: <reason>"), the coins left
-      are written off (kind writeoff, "Removed (account deleted): <reason>"), its restore row and
-      the account row are deleted. The ledger, orders, withdrawals, entries and gifts stay for the
-      books. The phone's next hello makes a new account (with a welcome bonus, while there is room).
+    DELETE: POST user/delete {id, reason, confirm, op}: refused while the account is in an open or
+      running paid room or hosts one (409 "busy"), or has an order of the last 24 h still pending
+      (409 "orders" {until}: most payments come within minutes). One batch: its waiting
+      withdrawals are rejected (the coins back to WINNING of the account the player's coins are in
+      now, "Withdrawal rejected: Account deleted: <reason>"), the coins left are written off (kind
+      writeoff, "Removed (account deleted): <reason>"), its restore row and the account row are
+      deleted. The ledger, orders, withdrawals, entries and gifts stay for the books. The phone's
+      next hello makes a new account (with a welcome bonus, while there is room). A payment that
+      still comes after the delete (an older pending order, or a failed one TranzUPI turns to
+      SUCCESS) adds no coins: the order becomes 'orphan' (BUY COINS), shown on HOME and in the
+      orders as PAID, PLAYER DELETED, to refund by UPI with its UTR.
     confirm (BLOCK and DELETE): the player's name (any case) or the first 8 characters of the id,
       checked in the batch's gate; else nothing happens (409).
   TRANSACTIONS: GET ledger?pid=&q=&kind=&from=&to=&ref=&before= -> {list, next}: the ledger of
     every account, newest first (q: a player; kind: one ledger kind, gift for the gifts; from / to:
     IST dates; ref: an order, a challenge, a withdrawal or "L<n>"), each row with its DEPOSIT and
     WINNING change and the reason the player reads. GET orders?state=&q=&after= -> the coin orders
-    (q: an order id, a UTR or a player), never an order's secrets.
+    (state: pending | paid | failed | expired | orphan; q: an order id, a UTR or a player), never an
+    order's secrets.
   ROOMS: GET rooms?state=open|running|done|refunded|all -> {list, next, counts}: the paid challenges
     with their entries (the host first, then as they joined, the ones who left last; the rooms past
     their deadline marked). FORCE REFUND: POST rooms/refund {tid,

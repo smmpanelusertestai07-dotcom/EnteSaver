@@ -245,11 +245,14 @@ export async function unblock(cx) {
 }
 
 // POST user/delete {id, reason, confirm, op}: removes the account so its phone can start again as a
-// new player. Only when it is in no open or running challenge and has no payment that may still
-// arrive (an order of the last 24 h still pending). In one batch: its waiting withdrawals are
-// rejected (the coins back to WINNING, a withdraw_back row each), its remaining coins are written
-// off (a writeoff row), its restore blob is deleted, then the account row. The ledger, orders,
-// withdrawals, entries and gifts stay for the books.
+// new player. Only when it is in no open or running challenge and started no payment in the last
+// 24 h that is still pending (the time a payment is likely to come in). In one batch: its waiting
+// withdrawals are rejected (the coins back to WINNING, a withdraw_back row each), its remaining coins
+// are written off (a writeoff row), its restore blob is deleted, then the account row. The ledger,
+// orders, withdrawals, entries and gifts stay for the books. A payment that still comes after the
+// delete (an older pending order, or a failed one TranzUPI turns to SUCCESS) adds no coins: its order
+// becomes 'orphan', which ORDERS and HOME show for a refund by UPI (src/pay.js credit). If the same
+// phone has come back by then (the same id), the coins go to its new account.
 export async function remove(cx) {
   const b = cx.body;
   const id = idOf(b.id);
@@ -303,7 +306,10 @@ export async function remove(cx) {
     const a = await whyNot(db, id);
     if (a.active || a.hosting) throw new HttpError(409, 'busy', { msg: 'This player is in an open or running paid room: refund the room or wait for its end.' });
     if (a.pending && a.pending > cx.now - DAY) {
-      throw new HttpError(409, 'orders', { until: a.pending + DAY, msg: 'This player started a payment in the last 24 hours that may still arrive: block the player now, delete later.' });
+      throw new HttpError(409, 'orders', {
+        until: a.pending + DAY,
+        msg: 'This player started a payment in the last 24 hours that may still come in: delete after that. (A payment that comes after a delete adds no coins: COIN ORDERS shows it as PAID, PLAYER DELETED, to refund by UPI.)',
+      });
     }
     if (a.waiting > 0 && a.home === null) {
       throw new HttpError(409, 'gone', { msg: 'The account this one moved to is gone, so its waiting withdrawals cannot go back: answer them first.' });

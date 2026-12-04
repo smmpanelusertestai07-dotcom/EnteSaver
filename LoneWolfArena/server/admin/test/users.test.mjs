@@ -7,6 +7,7 @@ import { after, before, describe, test } from 'node:test';
 import { DAY } from '../../src/config.js';
 import { MIN, Player, T0, audit, challenge, clock, get, give, hello, makeKeys, post, q, q1, send, setCfg, wallet } from '../../test/helpers.mjs';
 import { Client, makeHubFor } from '../../relay/test/fakes.mjs';
+import worker from '../../src/index.js';
 import { adminEnv, loggedIn, logRows, newOp } from './helpers.mjs';
 
 before(async () => {
@@ -313,7 +314,7 @@ describe('DELETE', () => {
     clock.add(DAY);
     assert.equal((await del(guest, 'GUEST')).status, 401, 'a day later the session has ended (12 h at most)');
     await b.login();
-    assert.equal((await del(guest, 'GUEST')).status, 200, 'a day later the payment cannot come any more');
+    assert.equal((await del(guest, 'GUEST')).status, 200, 'a day later the delete goes ahead (a payment that still comes: the orphan tests below)');
     assert.equal(q(env, 'SELECT COUNT(*) AS n FROM admin_log WHERE action = ?', 'delete')[0].n, 1);
     audit(env);
   });
@@ -392,6 +393,132 @@ describe('DELETE', () => {
     assert.equal(q(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind = 'writeoff'")[0].n, 0, 'nothing left to write off');
     assert.equal(await relayLogin(env, old), 5);
     audit(env);
+  });
+});
+
+// A payment that comes after a DELETE (an older pending order, or a failed one TranzUPI turns to
+// SUCCESS): a stand-in for TranzUPI that knows each order's amount, and its webhook.
+function fakeGateway() {
+  const gw = { status: {}, amounts: {}, real: globalThis.fetch };
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    const f = new URLSearchParams(String(init.body ?? ''));
+    if (u.endsWith('/api/create-order')) {
+      gw.amounts[f.get('order_id')] = f.get('amount');
+      gw.vkey = { ...gw.vkey, [f.get('order_id')]: f.get('verify_key') };
+      return Response.json({ status: true, result: { orderId: f.get('order_id'), payment_url: 'https://tranzupi.com/pay/TOKEN9' } });
+    }
+    if (u === 'https://tranzupi.com/pay/TOKEN9') return new Response('<img id="qr-image" src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" alt="">');
+    if (u.endsWith('/api/check-order-status')) {
+      const oid = f.get('order_id');
+      return Response.json({ status: 'COMPLETED', result: { orderId: oid, status: gw.status[oid] ?? 'PENDING', amount: gw.amounts[oid], utr: `UTR${oid.slice(-6)}` } });
+    }
+    throw new Error(`unexpected fetch ${u}`);
+  };
+  gw.restore = () => {
+    globalThis.fetch = gw.real;
+  };
+  return gw;
+}
+const webhook = async (env, gw, oid) => {
+  const res = await worker.fetch(new Request('https://wa-api.example/ntoaa/api/payment-webhook', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ order_id: oid, amount: gw.amounts[oid], verify_key: gw.vkey[oid], status: 'SUCCESS' }).toString(),
+  }), env);
+  return [res.status, await res.text()];
+};
+const buyRows = (env, oid) => q(env, "SELECT pid, d FROM ledger WHERE kind = 'buy' AND ref = ?", oid);
+
+describe('a payment after a DELETE', () => {
+  test('adds no coins: the order becomes orphan (UTR and time kept), ORDERS and HOME show it to refund by UPI', async () => {
+    const env = freshEnv();
+    env.TRANZUPI_KEY = 'k-test';
+    const gw = fakeGateway();
+    try {
+      const a = await player(env, 'Payer');
+      const keep = await player(env, 'Keeper');
+      // a pending order made 25 h before the delete, and one that failed an hour before it
+      const old = (await post(env, a, '/v1/buy', { pack: 'c10' })).body.oid;
+      clock.add(DAY);
+      const failed = (await post(env, a, '/v1/buy', { pack: 'c100' })).body.oid;
+      gw.status[failed] = 'FAILURE';
+      assert.equal((await get(env, a, `/v1/buy/${failed}`)).body.state, 'failed');
+      clock.add(60 * MIN);
+      const b = await loggedIn(env);
+      const del = await b.post('user/delete', { id: a.id, reason: 'asked to', confirm: 'Payer', op: newOp() });
+      assert.deepEqual(del.body, { ok: true, again: false, deleted: true }, 'no pending order of the last 24 h: the delete goes ahead');
+      audit(env);
+
+      // TranzUPI says SUCCESS for both after all
+      clock.add(MIN);
+      const at = Date.now();
+      gw.status[failed] = 'SUCCESS';
+      gw.status[old] = 'SUCCESS';
+      assert.deepEqual(await webhook(env, gw, failed), [200, 'OK']);
+      assert.deepEqual(await webhook(env, gw, old), [200, 'OK']);
+      const orders = q(env, 'SELECT oid, state, paid_at, utr FROM pay_orders ORDER BY created');
+      assert.deepEqual(orders, [
+        { oid: old, state: 'orphan', paid_at: at, utr: `UTR${old.slice(-6)}` },
+        { oid: failed, state: 'orphan', paid_at: at, utr: `UTR${failed.slice(-6)}` },
+      ]);
+      assert.equal(q1(env, 'SELECT id FROM accounts WHERE id = ?', a.id), null, 'no account was made for the coins');
+      assert.deepEqual([...buyRows(env, old), ...buyRows(env, failed)], [], 'no buy row anywhere');
+      audit(env);
+      // the same webhook again, and the cron: nothing changes
+      clock.add(MIN);
+      assert.deepEqual(await webhook(env, gw, failed), [200, 'OK'], 'answered, so TranzUPI stops sending it');
+      await worker.scheduled({}, env);
+      assert.deepEqual(q(env, 'SELECT oid, state, paid_at, utr FROM pay_orders ORDER BY created'), orders);
+      audit(env);
+
+      // the panel: HOME shows the money to send back, ORDERS the orders, apart from the paid ones
+      const home = (await b.get('home')).body;
+      assert.deepEqual([home.orphans, home.orders_today], [{ n: 2, inr: '11.00' }, { n: 0, inr: '0.00' }]);
+      const list = (await b.get('orders', { state: 'orphan' })).body.list;
+      assert.deepEqual(list.map((o) => [o.oid, o.state, o.name, o.inr, o.utr, o.paid_at]), [
+        [failed, 'orphan', null, '10.00', `UTR${failed.slice(-6)}`, at],
+        [old, 'orphan', null, '1.00', `UTR${old.slice(-6)}`, at],
+      ]);
+      assert.deepEqual((await b.get('orders', { state: 'paid' })).body.list, []);
+      assert.deepEqual((await b.get('user', { id: a.id })).body.orders.map((o) => o.state), ['orphan', 'orphan']);
+
+      // the phone comes back later (the same id): a new account, without those coins; it sees the
+      // orders as orphan (a game that does not know the word shows them as not paid)
+      const back = await hello(env, a);
+      assert.deepEqual([back.status, back.body.fresh, back.body.coins], [200, true, 0]);
+      assert.deepEqual((await get(env, a, `/v1/buy/${failed}`)).body.state, 'orphan');
+      assert.deepEqual((await get(env, a, '/v1/tx')).body.orders.map((o) => o.state), ['orphan', 'orphan']);
+      assert.deepEqual(wallet(env, a), { coins: 0, win_coins: 0, deposit: 0 });
+      assert.deepEqual(wallet(env, keep), { coins: 0, win_coins: 0, deposit: 0 }, 'nobody else got them either');
+      audit(env);
+    } finally {
+      gw.restore();
+    }
+  });
+
+  test('when the phone came back before the payment, the coins go to its new account, once', async () => {
+    const env = freshEnv();
+    env.TRANZUPI_KEY = 'k-test';
+    const gw = fakeGateway();
+    try {
+      const a = await player(env, 'Comeback');
+      const oid = (await post(env, a, '/v1/buy', { pack: 'c100' })).body.oid;
+      clock.add(DAY + MIN);
+      const b = await loggedIn(env);
+      assert.equal((await b.post('user/delete', { id: a.id, reason: 'asked to', confirm: 'Comeback', op: newOp() })).status, 200);
+      assert.equal((await hello(env, a)).status, 200, 'the same phone, a new account with the same id');
+      gw.status[oid] = 'SUCCESS';
+      assert.deepEqual(await webhook(env, gw, oid), [200, 'OK']);
+      assert.deepEqual(await webhook(env, gw, oid), [200, 'OK']);
+      assert.equal(q1(env, 'SELECT state FROM pay_orders WHERE oid = ?', oid).state, 'paid');
+      assert.deepEqual(buyRows(env, oid), [{ pid: a.id, d: 100 }], 'one buy row');
+      assert.deepEqual(wallet(env, a), { coins: 100, win_coins: 0, deposit: 100 });
+      assert.deepEqual((await b.get('home')).body.orphans, { n: 0, inr: '0.00' });
+      audit(env);
+    } finally {
+      gw.restore();
+    }
   });
 });
 

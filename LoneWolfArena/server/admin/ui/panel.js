@@ -628,6 +628,9 @@
         tile('IN ROOMS NOW', num(d.escrow), 'coins held by open and running rooms', '#/rooms'),
         tile('ROOMS', `${num(d.rooms.open)} open`, `${num(d.rooms.running)} running`, '#/rooms'),
         tile('PAID TODAY', `₹${d.orders_today.inr}`, plural(d.orders_today.n, 'coin order', 'coin orders'), hrefOf('tx', { tab: 'orders', state: 'paid' })),
+        d.orphans && d.orphans.n > 0
+          ? tile('TO REFUND BY UPI', `₹${d.orphans.inr}`, `${plural(d.orphans.n, 'payment', 'payments')} after a delete: no coins went anywhere`, hrefOf('tx', { tab: 'orders', state: 'orphan' }), true)
+          : null,
       ),
       h('div.grid2', null, status, bonusCard()),
     );
@@ -1057,7 +1060,7 @@
       'form.form',
       null,
       h('p.help', {
-        text: `Removes the account, so its phone starts again as a new player. Waiting withdrawals are rejected (the coins back to ${WIN}), then the coins left are written off. Not while the player is in a paid room or has a payment of the last 24 hours that may still arrive. The history stays.`,
+        text: `Removes the account, so its phone starts again as a new player. Waiting withdrawals are rejected (the coins back to ${WIN}), then the coins left are written off. Not while the player is in a paid room, or started a payment in the last 24 hours that has not come in. A payment that still arrives after the delete adds no coins: it shows under COIN ORDERS as PAID, PLAYER DELETED, to refund by UPI. The history stays.`,
       }),
       field('REASON', reason),
       field("TYPE THE PLAYER'S NAME TO CONFIRM", typed, `Or the first 8 characters of the id: ${short(a.id)}`),
@@ -1162,14 +1165,18 @@
     ['pending', 'PENDING'],
     ['failed', 'FAILED'],
     ['expired', 'EXPIRED'],
+    ['orphan', 'PAID, PLAYER DELETED'],
   ];
 
   function orderRow(o) {
     return h(
       'div.item',
       null,
-      h('div.item-top', null, h('span.item-name.big', { text: `₹${o.inr}` }), badge(o.state === 'paid' ? 'paid' : o.state, o.state)),
+      h('div.item-top', null, h('span.item-name.big', { text: `₹${o.inr}` }), badge(o.state, o.state === 'orphan' ? 'paid, player deleted' : o.state)),
       h('div.item-line', null, `${num(o.coins)} coins (pack ${o.pack})`, h('span.sep', { text: '·' }), who(o.pid, o.name)),
+      o.state === 'orphan'
+        ? h('div.item-line.warn-line', { text: `Paid after this player was deleted: no coins went anywhere. Refund ₹${o.inr} by UPI (the UTR below is the payment).` })
+        : null,
       h(
         'div.item-line',
         null,

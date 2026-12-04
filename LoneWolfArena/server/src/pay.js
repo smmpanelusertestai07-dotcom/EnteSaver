@@ -70,7 +70,9 @@ export async function buy(cx) {
   return ok({ oid, pack: pack.id, coins: pack.coins, inr: pack.inr, qr_svg: qr, ttl, pay_url: url }, now);
 }
 
-// GET /v1/buy/<oid> -> {oid, state: pending | paid | failed | expired, coins, paid_coins}
+// GET /v1/buy/<oid> -> {oid, state: pending | paid | failed | expired | orphan, coins, paid_coins}
+// (orphan: paid while the account had been deleted, so no coins came; only a phone whose deleted
+// account came back can see one, and a game that does not know the word shows it as not paid yet)
 export async function buyState(cx, oid) {
   const acct = await authenticate(cx);
   const db = cx.env.DB;
@@ -96,17 +98,24 @@ async function confirm(env, o, now) {
   return o.state;
 }
 
+// The payment of an order came: one batch. With its account there, the order becomes 'paid' and
+// its coins and 'buy' ledger row follow. With its account gone (the admin panel deleted it after
+// the order was made), the order becomes 'orphan' (paid_at and the UTR kept): no coins go anywhere,
+// and the panel shows the order to be refunded by UPI. Only a pending or failed order changes (the
+// first SUCCESS wins). Returns the order's state after the batch.
 async function credit(env, o, now, utr) {
   const db = env.DB;
   const op = randomHex(16);
-  const mine = 'EXISTS (SELECT 1 FROM pay_orders WHERE oid = ?1 AND op = ?2)';
+  const mine = "EXISTS (SELECT 1 FROM pay_orders WHERE oid = ?1 AND op = ?2 AND state = 'paid')";
+  const owned = 'EXISTS (SELECT 1 FROM accounts WHERE id = pay_orders.pid)';
   // bought coins are ordinary coins (config ALLOW_PAID_STAKES): they pay entry fees too
   const col = 'coins';
   const d = '?3';
   const pd = '0';
-  await db.batch([
+  const r = await db.batch([
     db
-      .prepare("UPDATE pay_orders SET state = 'paid', paid_at = ?3, utr = ?4, op = ?2 WHERE oid = ?1 AND state IN ('pending', 'failed')")
+      .prepare(`UPDATE pay_orders SET state = CASE WHEN ${owned} THEN 'paid' ELSE 'orphan' END, paid_at = ?3, utr = ?4, op = ?2
+        WHERE oid = ?1 AND state IN ('pending', 'failed')`)
       .bind(o.oid, op, now, utr),
     db.prepare(`UPDATE accounts SET ${col} = ${col} + ?3 WHERE id = ?4 AND ${mine}`).bind(o.oid, op, o.coins, o.pid),
     db
@@ -115,8 +124,9 @@ async function credit(env, o, now, utr) {
          SELECT id, ${d}, ${pd}, 'buy', ?1, ?5, coins FROM accounts WHERE id = ?4 AND ${mine}`
       )
       .bind(o.oid, op, o.coins, o.pid, now),
+    db.prepare('SELECT state FROM pay_orders WHERE oid = ?1').bind(o.oid),
   ]);
-  return 'paid'; // by this batch or an earlier one
+  return r[3].results[0]?.state ?? 'paid'; // (made so by this batch or an earlier one)
 }
 
 // TranzUPI's webhook (form fields order_id, amount, utr, verify_key, ...). Its word alone adds
@@ -143,7 +153,7 @@ export async function webhook(req, env, now) {
   const o = await env.DB.prepare('SELECT * FROM pay_orders WHERE oid = ?1').bind(oid).first();
   if (!o) return text(200, 'OK');
   if (!same(f.get('verify_key') || '', o.vkey)) return text(401, 'bad verify_key');
-  if (o.state === 'paid') return text(200, 'OK');
+  if (o.state === 'paid' || o.state === 'orphan') return text(200, 'OK');
   const state = await confirm(env, o, now);
   return state === 'pending' ? text(503, 'not confirmed yet') : text(200, 'OK'); // 503: it is sent again
 }

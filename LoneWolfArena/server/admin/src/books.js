@@ -116,7 +116,8 @@ export async function ledger(cx) {
   return ok(await ledgerPage(cx.env.DB, f));
 }
 
-const ORDER_STATES = ['pending', 'paid', 'failed', 'expired'];
+// orphan: paid after its account was deleted (no coins went anywhere: refund it by UPI)
+const ORDER_STATES = ['pending', 'paid', 'failed', 'expired', 'orphan'];
 
 const orderRow = (o, now) => ({
   oid: o.oid, pid: o.pid, name: o.name ?? null, pack: o.pack, coins: o.coins, inr: o.inr, utr: o.utr, created: o.created, paid_at: o.paid_at,

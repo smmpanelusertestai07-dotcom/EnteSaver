@@ -11,7 +11,7 @@ goes into the APK.
 FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the cron (every 5 minutes)
-  migrations/0001..0007      the schema, applied in order (SERVER.txt TABLES)
+  migrations/0001..0008      the schema, applied in order (SERVER.txt TABLES)
   src/index.js               the router (fetch: the routes and their gates) and the cron (scheduled)
   src/config.js              every constant and the runtime settings' defaults (SERVER.txt CONSTANTS)
   src/settings.js            the runtime settings: one check per key, the defaults, the 30 s cache
@@ -60,14 +60,15 @@ TEST
   with a fake clock: the money rules after every scenario (test/helpers.mjs audit: balances = the
   ledger, WINNING within coins, nothing made or lost by a match), the two wallets, no double pay or
   refund, races, timeouts, the decision rule, signatures, replays, limits, input checks, every
-  runtime setting, restore, gifts, the welcome bonus, and migration 0006 on a database that has
-  0001-0005 data in it. For the relay: the packets, the topic rules, login, the limits, retained
-  messages, fan-out and the retention alarm, with the game's own subscriptions. For the admin panel:
-  the private link and its bare 404, the headers on every answer, CSRF, login, the login guard,
-  sessions, the password change, make_admin.mjs, every list, every change's effect on the wallets,
-  the ledger, the states and the audit log (double taps, two admins at once, the money rules after
-  each), BONUS TO ALL with the one-time "Welcome bonus", the settings and wa-api obeying them, and
-  names like <img src=x onerror=alert(1)> coming back as plain data.
+  runtime setting, restore, gifts, the welcome bonus, and migrations 0006, 0007 and 0008 on a
+  database that has the earlier ones and data in it. For the relay: the packets, the topic rules,
+  login, the limits, retained messages, fan-out and the retention alarm, with the game's own
+  subscriptions. For the admin panel: the private link and its bare 404, the headers on every
+  answer, CSRF, login, the login guard (also under many requests at once), sessions, the password
+  change, make_admin.mjs, every list, every change's effect on the wallets, the ledger, the states
+  and the audit log (double taps, two admins at once, the money rules after each), a payment that
+  comes after a DELETE, BONUS TO ALL with the one-time "Welcome bonus", the settings and wa-api
+  obeying them, and names like <img src=x onerror=alert(1)> coming back as plain data.
 
 RUN LOCALLY (nothing here touches the deployed Workers or their database)
   npx wrangler d1 migrations apply wolf-arena --local        (a local copy of the database; again
@@ -105,8 +106,9 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      The live database is at 0005: this applies 0006 (the tables config, restores and gifts, the
      withdrawals' note and by, the ledger's note and new kinds), then 0007 (the admin panel's
      tables admin_users, admin_sessions, admin_fails, admin_locks, admin_log; accounts.blocked;
-     indexes for the panel's lists). Every existing row is kept. The running wa-api works on with
-     both; the new wa-api and wa-admin need them, so they come first.
+     indexes for the panel's lists), then 0008 (pay_orders copied into a new table that also allows
+     the state 'orphan': a payment after a DELETE). Every existing row is kept. The running wa-api
+     works on with all three; the new wa-api and wa-admin need them, so they come first.
   3. npx wrangler deploy                                     (wa-api)
      TEST_MODE and MAX_ACCOUNTS come from [vars] in wrangler.toml ("true" gives start and daily
      coins). TRANZUPI_KEY is a Worker secret (npx wrangler secret put TRANZUPI_KEY), never a file.
@@ -248,7 +250,10 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   and its relay connections already open close (and its retained messages go) at the relay's next
   hourly alarm; restore, recovery and gifts to it are refused. Its coins, recovery code and restore
   copy are kept for an UNBLOCK. DELETE removes the account row (after the panel's checks), so the
-  phone can start again as a new player; the ledger, orders and withdrawals stay for the books.
+  phone can start again as a new player; the ledger, orders and withdrawals stay for the books. A
+  payment that comes after a DELETE adds no coins anywhere: its order turns 'orphan' and HOME shows
+  a TO REFUND BY UPI tile (COIN ORDERS, state PAID, PLAYER DELETED, with the UTR): send that money
+  back by UPI by hand.
 
 LIMITS TO KEEP IN MIND (free plan)
   - 100,000 Worker requests a day for the whole game; the lobby poll (every 20 s while the lobby is

@@ -310,7 +310,7 @@ input[readonly] { color: var(--dim); }
   vertical-align: middle;
 }
 .b-open, .b-running { color: var(--win); }
-.b-blocked, .b-rejected, .b-stuck, .b-failed { color: var(--bad); }
+.b-blocked, .b-rejected, .b-stuck, .b-failed, .b-orphan { color: var(--bad); }
 .b-moved, .b-requested, .b-pending, .b-waiting { color: var(--orange); }
 .b-deleted, .b-expired, .b-refunded, .b-left, .b-kind { color: var(--dim); }
 .b-paid, .b-done, .b-good, .b-in { color: var(--good); }
@@ -354,6 +354,7 @@ a.item:hover { background: rgba(255, 255, 255, 0.05); text-decoration: none; }
 .item-name { flex: 1 1 auto; min-width: 0; font-weight: 800; font-size: 17px; overflow-wrap: anywhere; }
 .item-line { margin-top: 4px; color: var(--dim); font-size: 14px; overflow-wrap: anywhere; }
 .item-line b { color: var(--text); font-weight: 800; }
+.item-line.warn-line { color: var(--bad); font-weight: 700; }
 .item-actions { margin-top: 12px; max-width: 640px; }
 .lbl { margin-right: 4px; color: var(--dim); font-size: 12px; font-weight: 800; letter-spacing: 0.04em; }
 .sep { padding: 0 6px; color: var(--dim); }

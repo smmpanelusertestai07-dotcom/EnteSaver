@@ -114,7 +114,7 @@ describe('the ledger', () => {
 });
 
 describe('the orders', () => {
-  test('by state (pending, paid, failed, expired), by order id, UTR or player; never the order secrets', async () => {
+  test('by state (pending, paid, failed, expired, orphan), by order id, UTR or player; never the order secrets', async () => {
     const env = freshEnv();
     const [a, z] = [await player(env, 'Asha'), await player(env, 'Zed')];
     clock.set(T0 + 2 * DAY);
@@ -123,9 +123,12 @@ describe('the orders', () => {
     order(env, 'WA00000000000000000000000B', a, 'pending', now - 60 * MIN);
     order(env, 'WA00000000000000000000000C', z, 'paid', now - 90 * MIN, { paid_at: now - 89 * MIN, utr: 'UTR123', inr: '50.00' });
     order(env, 'WA00000000000000000000000D', z, 'failed', now - 120 * MIN);
+    order(env, 'WA00000000000000000000000E', { id: 'de1e7ed0'.repeat(4) }, 'orphan', now - 150 * MIN, { paid_at: now - 30 * MIN, utr: 'UTR999' });
     const b = await loggedIn(env);
     const r = await b.get('orders');
-    assert.deepEqual(r.body.list.map((x) => [x.oid.slice(-1), x.name, x.state]), [['A', 'Asha', 'pending'], ['B', 'Asha', 'expired'], ['C', 'Zed', 'paid'], ['D', 'Zed', 'failed']]);
+    assert.deepEqual(r.body.list.map((x) => [x.oid.slice(-1), x.name, x.state]), [
+      ['A', 'Asha', 'pending'], ['B', 'Asha', 'expired'], ['C', 'Zed', 'paid'], ['D', 'Zed', 'failed'], ['E', null, 'orphan'],
+    ]);
     assert.deepEqual(r.body.list[2], { oid: 'WA00000000000000000000000C', pid: z.id, name: 'Zed', pack: 'c100', coins: 100, inr: '50.00', utr: 'UTR123', created: now - 90 * MIN, paid_at: now - 89 * MIN, state: 'paid' });
     assert.ok(!r.text.includes('secret-verify-key') && !r.text.includes('pay.example'), 'never the verify key or the payment page');
     const oids = async (params) => (await b.get('orders', params)).body.list.map((x) => x.oid.slice(-1));
@@ -133,6 +136,8 @@ describe('the orders', () => {
     assert.deepEqual(await oids({ state: 'expired' }), ['B']);
     assert.deepEqual(await oids({ state: 'paid' }), ['C']);
     assert.deepEqual(await oids({ state: 'failed' }), ['D']);
+    assert.deepEqual(await oids({ state: 'orphan' }), ['E'], 'paid after its account was deleted');
+    assert.deepEqual(await oids({ q: 'UTR999' }), ['E']);
     assert.deepEqual(await oids({ q: 'wa00000000000000000000000c' }), ['C'], 'an order id, any case');
     assert.deepEqual(await oids({ q: 'UTR123' }), ['C'], 'a UTR');
     assert.deepEqual(await oids({ q: 'ash' }), ['A', 'B'], 'a name');
@@ -182,6 +187,8 @@ test('HOME: the numbers at a glance', async () => {
   order(env, 'WA0000000000000000000000E1', a, 'paid', T0, { paid_at: T0, inr: '10.00' });
   order(env, 'WA0000000000000000000000E2', a, 'paid', T0, { paid_at: T0, inr: '55.50' });
   order(env, 'WA0000000000000000000000E3', a, 'paid', T0 - DAY, { paid_at: T0 - DAY });
+  // paid today after its account was deleted: to refund, never in PAID TODAY
+  order(env, 'WA0000000000000000000000E4', { id: 'de1e7ed0'.repeat(4) }, 'orphan', T0 - DAY, { paid_at: T0, inr: '100.00', utr: 'UTR555' });
   q(env, 'UPDATE accounts SET seen = ? WHERE id = ?', T0 - 2 * DAY, c.id);
   const b = await loggedIn(env);
   const r = await b.get('home');
@@ -190,7 +197,7 @@ test('HOME: the numbers at a glance', async () => {
     // DEPOSIT: Asha 40 - her 10 fee, Zed 30 (a host pays at START); WINNING: Asha 200 - 100 asked for;
     // escrow: Asha's fee in the open room and the running room's pot
     deposit: 30 + 30, winning: 100, escrow: 10 + 20, withdrawals: { n: 1, coins: 100 }, orders_today: { n: 2, inr: '65.50' },
-    rooms: { open: 1, running: 1 }, maintenance: '', notice: '', features: { buy: true, paid: true, withdraw: true, gift: true },
+    orphans: { n: 1, inr: '100.00' }, rooms: { open: 1, running: 1 }, maintenance: '', notice: '', features: { buy: true, paid: true, withdraw: true, gift: true },
   });
   assert.ok(open && running);
 });
