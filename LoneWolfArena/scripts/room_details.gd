@@ -652,7 +652,9 @@ func _show() -> void:
 			note = "You need %d more coins to join: add coins on the COINS page." % (fee - Server.total_coins())
 			note_col = UI.BAD.lightened(0.3)
 		else:
-			note = "The fee is taken from your coins first, then your diamonds."
+			note = LobbyCoins.fee_split_text(fee)     # (the coins do not cover it: what the diamonds pay)
+			if note == "":
+				note = "The fee is taken from your coins first, then your diamonds."
 		if bool(room.get("pw", false)):
 			note += " The host's password is asked when you join."
 	elif bool(room.get("pw", false)):

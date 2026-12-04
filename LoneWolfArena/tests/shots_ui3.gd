@@ -261,6 +261,28 @@ func run(at: Node) -> int:
 	_check(m.find_child("NoCoinsAdd", true, false) != null and _text(m, "NoCoinsHaveCoins/Text") == "2 COINS"
 		and _text(m, "NoCoinsHaveGems/Text") == "3 DIAMONDS" and _fits(m), "JOIN without the fee: NOT ENOUGH COINS, both wallets, ADD COINS")
 	await at.shot("u05_not_enough")
+	# the fee question when the coins do not cover the fee: what the diamonds pay is said
+	_coins = 30
+	_win = 25
+	Server._set_coins(30, 25)
+	lobby.friends.open("rooms")
+	await at.wait(0.6)
+	await _tap(lobby.dialogs.modal.find_child("PaidDetails_424242", true, false) as Control)
+	await at.wait(0.4)
+	var split_sheet := lobby.dialogs.modal.find_child("RoomDetails", true, false) as RoomDetails
+	_check(split_sheet != null and _text(split_sheet, "DetailsNote") == "The fee takes your 5 coins and 15 diamonds.",
+		"VIEW DETAILS: what the diamonds pay of the fee when the coins do not cover it")
+	if split_sheet:
+		split_sheet.close(true)
+	await at.wait(0.3)
+	await _tap(lobby.dialogs.modal.find_child("PaidJoin_424242", true, false) as Control)
+	await at.wait(0.5)
+	m = lobby.dialogs.modal
+	_check(m.find_child("ConfirmOk", true, false) != null and _text(m, "FeeText") == LobbyCoins.FEE_RULES + " The fee takes your 5 coins and 15 diamonds."
+		and _text(m, "FeePool/Text") == "PRIZE POOL UP TO 80 DIAMONDS" and _fits(m),
+		"the fee question: the fee once, the pool in diamonds, what the diamonds pay of it")
+	await at.shot("u05b_fee_from_diamonds")
+	lobby.dialogs.close_modal()
 	_coins = keep
 	_win = keep_win
 	Server._set_coins(keep, keep_win)

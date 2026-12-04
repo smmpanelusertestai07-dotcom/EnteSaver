@@ -147,6 +147,9 @@ func run(at: Node) -> int:
 	LobbyCoins.confirm_fee(lobby, card, func() -> void: pass)
 	await at.wait(0.5)
 	_check(_fits(lobby.dialogs.modal), "the fee question fits")
+	var pool := lobby.dialogs.modal.find_child("FeePool", true, false)
+	_check(_text(lobby.dialogs.modal, "FeeText") == LobbyCoins.FEE_RULES and pool != null and _text(pool, "Text") == "PRIZE POOL UP TO 80 DIAMONDS",
+		"the fee question says the fee once (its head), the prize pool in diamonds, then what happens to the fees")
 	await at.shot("s12_fee_question")
 	lobby.dialogs.close_modal()
 	# the match's PRIZE banner (a 2 vs 2 paid challenge: PRIZE 40 EACH)

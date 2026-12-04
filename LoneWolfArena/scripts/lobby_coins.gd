@@ -1729,14 +1729,30 @@ static func restore_error(err: String) -> String:
 
 # ---------------------------------------------------------------- paid challenges
 
-## The ENTRY FEE question's sentence.
+## What happens to a paid room's fees (the ENTRY FEE question says it under the fee and the pool).
+const FEE_RULES := "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or no result is agreed."
+
+
+## A paid room's fee and what happens to it (the room page's PAID chip).
 static func fee_text(fee: int) -> String:
-	return "ENTRY FEE %d COINS - the winners share the prize pool as diamonds - refunded if the match does not start or no result is agreed" % fee
+	return "ENTRY FEE %d COINS. %s" % [fee, FEE_RULES]
+
+
+## What the diamonds pay of a fee the coins do not cover (the server takes the coins first, then the
+## diamonds): "" when the coins cover it, or when the wallets are not known.
+static func fee_split_text(fee: int) -> String:
+	var dep := Server.deposit_coins
+	if Server.coins < 0 or fee <= 0 or dep >= fee:
+		return ""
+	if dep == 0:
+		return "You have no coins: the fee comes from your diamonds."
+	return "The fee takes your %d coins and %d diamonds." % [dep, fee - dep]
 
 
 ## Before a paid room is joined: its fee in coins (FeeHead), the prize pool in diamonds (FeePool),
-## what happens to the fee (FeeText), the room and this player's wallets (FeeLine); CANCEL (also X,
-## back: `back`) or JOIN (on_ok).
+## what happens to the fees and, when the coins do not cover the fee, what the diamonds pay
+## (FeeText), the room and this player's wallets (FeeLine); CANCEL (also X, back: `back`) or JOIN
+## (on_ok).
 static func confirm_fee(lobby: Lobby, card: Dictionary, on_ok: Callable, back := Callable()) -> void:
 	var fee := int(card.get("fee", 0))
 	if short_of(fee):
@@ -1751,8 +1767,9 @@ static func confirm_fee(lobby: Lobby, card: Dictionary, on_ok: Callable, back :=
 	top.add_theme_constant_override("separation", 30)
 	v.add_child(top)
 	top.add_child(coin_line("ENTRY FEE %d COINS" % fee, 26, UI.ACCENT, "FeeHead"))
-	top.add_child(gem_line("PRIZE POOL UP TO %d" % ServerApi.pool(fee, int(card.get("size", 1))), 22, GEM_BLUE, "FeePool"))
-	var t := UI.label(fee_text(fee), 19, UI.TEXT, "semi")
+	top.add_child(gem_line("PRIZE POOL UP TO %d DIAMONDS" % ServerApi.pool(fee, int(card.get("size", 1))), 22, GEM_BLUE, "FeePool"))
+	var split := fee_split_text(fee)
+	var t := UI.label(FEE_RULES + (" " + split if split != "" else ""), 19, UI.TEXT, "semi")     # (the fee is on the line above: not said twice)
 	t.name = "FeeText"
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.custom_minimum_size = Vector2(640, 0)

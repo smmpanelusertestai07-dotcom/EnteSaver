@@ -320,6 +320,17 @@ func _wallet_ui() -> void:
 	# the prize in diamonds, the fee in coins
 	_check(LobbyCoins.fee_text(10).begins_with("ENTRY FEE 10 COINS") and LobbyCoins.fee_text(10).contains("diamonds"),
 		"fee question: the fee in coins, the prize in diamonds")
+	var keep_c := Server.coins           # (set straight: no signal, the wallets' known state kept)
+	var keep_w := Server.win_coins
+	var splits: Array = []
+	for cw: Array in [[30, 25], [40, 40], [300, 25], [20, 0], [-1, 0]]:
+		Server.coins = int(cw[0])
+		Server.win_coins = int(cw[1])
+		splits.append(LobbyCoins.fee_split_text(20))
+	Server.coins = keep_c
+	Server.win_coins = keep_w
+	_check(splits == ["The fee takes your 5 coins and 15 diamonds.", "You have no coins: the fee comes from your diamonds.", "", "", ""],
+		"fee question: what the diamonds pay of a fee the coins do not cover; nothing when the coins cover it or are not known (%s)" % str(splits))
 	_check(PrizeBanner.prize_amount({"team": true}, 40) == "40 EACH" and PrizeBanner.prize_amount({}, 80) == "80"
 		and PrizeBanner.prize_text({}, 80) == "PRIZE 80", "prize banner: PRIZE, our gem, then the diamonds")
 	_check(ResultsScreen.won_line(ServerApi.WON_FMT % 40) and not ResultsScreen.won_line("ENTRY LOST") and not ResultsScreen.won_line(ServerApi.REFUND_FMT % 20)
