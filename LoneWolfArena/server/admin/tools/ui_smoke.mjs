@@ -111,11 +111,13 @@ async function seed(env) {
     const r = await post(env, from, '/v1/gift', { to: to.id, amount, op: `gift_${randomBytes(8).toString('hex')}` });
     assert.equal(r.status, 200, JSON.stringify(r.body));
   }
-  // coin orders: one paid (credited as pay.js credits it), one waiting, one failed
+  // coin orders: one paid (credited as pay.js credits it), one waiting, one failed, and one paid
+  // after its account was deleted (an orphan: no coins anywhere, to refund by UPI)
   const order = (p, st, inr, coins, ago) => {
     const oid = `WA${randomBytes(12).toString('hex').toUpperCase()}`;
+    const paid = st === 'paid' || st === 'orphan';
     q(env, `INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires, paid_at, utr)
-      VALUES (?, ?, ?, ?, ?, 'v', 'u', ?, ?, ?, ?, ?)`, oid, p.id, `c${coins}`, coins, inr, st, now - ago, now - ago + 3 * MIN, st === 'paid' ? now - ago + MIN : 0, st === 'paid' ? '412345678901' : '');
+      VALUES (?, ?, ?, ?, ?, 'v', 'u', ?, ?, ?, ?, ?)`, oid, p.id, `c${coins}`, coins, inr, st, now - ago, now - ago + 3 * MIN, paid ? now - ago + MIN : 0, paid ? '412345678901' : '');
     if (st === 'paid') {
       q(env, 'UPDATE accounts SET coins = coins + ?, paid_coins = paid_coins + ? WHERE id = ?', coins, coins, p.id);
       q(env, "INSERT INTO ledger (pid, d, pd, w, kind, ref, at, bal) SELECT id, ?, ?, 0, 'buy', ?, ?, coins FROM accounts WHERE id = ?", coins, coins, oid, now - ago + MIN, p.id);
@@ -125,6 +127,7 @@ async function seed(env) {
   order(ravi, 'paid', '50.00', 55, 40 * MIN);
   order(priya, 'pending', '10.00', 10, 2 * MIN);
   order(sneha, 'failed', '10.00', 10, 90 * MIN);
+  order({ id: 'de1e7ed0'.repeat(4) }, 'orphan', '20.00', 200, 30 * MIN);
   // a recovery: Old Phone's coins moved to New Phone, the old account closed (as accounts.js does)
   const o = q1(env, 'SELECT coins, paid_coins, win_coins FROM accounts WHERE id = ?', old.id);
   q(env, 'UPDATE accounts SET coins = coins + ?, paid_coins = paid_coins + ?, win_coins = win_coins + ? WHERE id = ?', o.coins, o.paid_coins, o.win_coins, fresh.id);
@@ -229,6 +232,7 @@ async function phone(browser, base, origin, env, d, out) {
   await page.getByLabel('PASSWORD', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'LOG IN' }).click();
   await heading(page, 'HOME');
+  await page.getByText('TO REFUND BY UPI').waitFor();
   await check(page, tag, out, '02-home');
 
   // BONUS TO ALL: the one-time "Welcome bonus" for the players from before it existed
@@ -355,6 +359,7 @@ async function phone(browser, base, origin, env, d, out) {
   await page.getByText('Bonus: Welcome bonus').first().waitFor();
   await page.getByRole('link', { name: 'COIN ORDERS' }).click();
   await page.getByText('₹50.00').waitFor();
+  await page.getByText('Paid after this player was deleted: no coins went anywhere. Refund ₹20.00 by UPI').waitFor();
   await check(page, tag, out, '15-tx-orders');
 
   // ROOMS: FORCE REFUND of the stuck one
