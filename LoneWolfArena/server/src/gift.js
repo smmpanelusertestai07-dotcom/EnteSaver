@@ -10,7 +10,9 @@
 // call answered and moves nothing (409 "op" if it comes with another receiver or amount).
 // Errors: 400 "amount" {amounts} (not one of cfg.gift_amounts); 402 "deposit" {deposit};
 // 404 "to" (no such open account, or the sender); 429 "cap" {left} (cfg.gift_daily_max for this
-// IST day, counted from the sender's 'gift' ledger rows); 403 "off" / 503 "maintenance" (index.js).
+// IST day, counted from the sender's 'gift' ledger rows since the account was made: after an admin
+// DELETE the same phone's new account has the same id, and the old rows stay for the books); 403
+// "off" / 503 "maintenance" (index.js).
 import { authenticate, closedError } from './auth.js';
 import { DAY, IST_OFFSET } from './config.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
@@ -39,7 +41,7 @@ export async function gift(cx) {
   const cfg = await cfgOf(cx);
   const db = cx.env.DB;
   const READ = `SELECT s.coins, s.win_coins, s.closed, (SELECT closed FROM accounts WHERE id = ?4) AS rclosed,
-      (SELECT COALESCE(SUM(-d), 0) FROM ledger WHERE pid = ?1 AND kind = 'gift' AND d < 0 AND at >= ?5) AS sent,
+      (SELECT COALESCE(SUM(-d), 0) FROM ledger WHERE pid = ?1 AND kind = 'gift' AND d < 0 AND at >= MAX(?5, s.created)) AS sent,
       g.rid, g.amount, g.name, g.coins AS g_coins, g.win_coins AS g_win
     FROM accounts s LEFT JOIN gifts g ON g.pid = s.id AND g.op = ?7 WHERE s.id = ?1`;
   // ?1 the sender, ?2 the token, ?3 amount, ?4 the receiver, ?5 the day's start, ?6 the day's cap,
@@ -64,7 +66,7 @@ export async function gift(cx) {
         WHERE id = ?1 AND closed = 0 AND coins - win_coins >= ?3 AND ?4 != ?1
           AND EXISTS (SELECT 1 FROM accounts r WHERE r.id = ?4 AND r.closed = 0)
           AND NOT EXISTS (SELECT 1 FROM gifts WHERE pid = ?1 AND op = ?7)
-          AND (SELECT COALESCE(SUM(-d), 0) FROM ledger WHERE pid = ?1 AND kind = 'gift' AND d < 0 AND at >= ?5) + ?3 <= ?6`,
+          AND (SELECT COALESCE(SUM(-d), 0) FROM ledger WHERE pid = ?1 AND kind = 'gift' AND d < 0 AND at >= MAX(?5, accounts.created)) + ?3 <= ?6`,
       P,
     ),
     statement(db, `UPDATE accounts SET coins = coins + ?3 WHERE id = ?4 AND ${stamped}`, P),

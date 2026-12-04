@@ -22,7 +22,12 @@ export async function withdraw(cx) {
   if (!UPI_RE.test(upi) || !amounts.includes(b.amount)) throw bad();
   const acct = await authenticate(cx);
   const db = cx.env.DB;
-  const n = await db.prepare('SELECT COUNT(*) AS n FROM withdrawals WHERE pid = ?1 AND created > ?2').bind(acct.id, cx.now - DAY).first();
+  // (only this account's own requests: after an admin DELETE the same phone's new account has the
+  // same id, and the old one's rows stay for the books)
+  const n = await db
+    .prepare('SELECT COUNT(*) AS n FROM withdrawals WHERE pid = ?1 AND created > ?2 AND created >= (SELECT created FROM accounts WHERE id = ?1)')
+    .bind(acct.id, cx.now - DAY)
+    .first();
   if (Number(n.n) >= WITHDRAWS_PER_DAY) throw new HttpError(429, 'slow');
   const wid = 'WD' + randomHex(8).toUpperCase();
   const op = randomHex(16);

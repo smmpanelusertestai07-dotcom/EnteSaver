@@ -35,7 +35,12 @@ export async function buy(cx) {
   if (!pack) throw bad();
   const db = cx.env.DB;
   const now = cx.now;
-  const n = await db.prepare('SELECT COUNT(*) AS n FROM pay_orders WHERE pid = ?1 AND created > ?2').bind(acct.id, now - DAY).first();
+  // (only this account's own orders: after an admin DELETE the same phone's new account has the
+  // same id, and the old one's orders stay for the books)
+  const n = await db
+    .prepare('SELECT COUNT(*) AS n FROM pay_orders WHERE pid = ?1 AND created > ?2 AND created >= (SELECT created FROM accounts WHERE id = ?1)')
+    .bind(acct.id, now - DAY)
+    .first();
   if (Number(n.n) >= ORDERS_PER_DAY) throw new HttpError(429, 'slow');
   const oid = 'WA' + randomHex(12).toUpperCase();
   const vkey = randomHex(16);

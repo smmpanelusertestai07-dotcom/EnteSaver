@@ -255,7 +255,8 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   phone can start again as a new player; the ledger, orders and withdrawals stay for the books.
   DELETE is refused while the player is blocked (the phone would be back at once as a new player,
   with the welcome bonus): BLOCK is the way to keep someone out; UNBLOCK, then DELETE, lets the
-  phone start again. A
+  phone start again. The phone comes back with the same id: its coin history still shows the old
+  rows, the DELETE reason too (so write it for the player to read). A
   payment that comes after a DELETE adds no coins anywhere: its order turns 'orphan' and HOME shows
   a TO REFUND BY UPI tile (COIN ORDERS, state PAID, PLAYER DELETED, with the UTR): send that money
   back by UPI by hand.

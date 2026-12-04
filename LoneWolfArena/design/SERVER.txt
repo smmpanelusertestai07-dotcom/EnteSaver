@@ -287,8 +287,10 @@ GIFTS (the spectator's SEND COINS; the contract's part E; src/gift.js)
   "op" when it comes with another receiver or amount).
 - Errors: 400 "amount" {amounts} (not one of cfg.gift_amounts); 402 "deposit" {deposit}; 404 "to"
   (no such open account, or the sender); 429 "cap" {left} (more than cfg.gift_daily_max coins given
-  in this IST day, counted from the sender's gift rows); 403 "off" {what: "gift"}; 503
-  "maintenance".
+  in this IST day, counted from the sender's gift rows since its account was made); 403 "off"
+  {what: "gift"}; 503 "maintenance". (Gift rows, the 3 withdrawal requests in 24 hours and the 10
+  orders a day count only what was made since the account was made. That matters after an admin
+  DELETE: the same phone's new account has the same id, and the old rows stay for the books.)
 
 RESTORE AFTER A REINSTALL (the contract's part D; src/restore.js)
 - A reinstall wipes the app's storage and with it the account's key. Before that, the phone leaves
@@ -537,11 +539,14 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
       account the player's coins are in now, "Withdrawal rejected: Account deleted: <reason>"), the
       coins left are written off (kind writeoff, "Removed (account deleted): <reason>"), its
       restore row and the account row are deleted. The ledger, orders, withdrawals, entries and
-      gifts stay for the books. The phone's next hello makes a new account (with a welcome bonus,
-      while there is room). A payment that still comes after the delete (an older pending order,
-      or a failed one TranzUPI turns to SUCCESS) adds no coins: the order becomes 'orphan' (BUY
-      COINS), shown on HOME and in the orders as PAID, PLAYER DELETED, to refund by UPI with its
-      UTR.
+      gifts stay for the books. The phone's next hello makes a new account with the same id (with
+      a welcome bonus, while there is room): its coin history still shows the old rows, with the
+      DELETE reason and the rejected withdrawals (their UPI id), so the panel's field says REASON
+      (THE PLAYER MAY READ IT); the day's limits (gifts, withdrawal requests, orders) count only
+      the new account's own rows. A payment that still comes after the delete (an older pending
+      order, or a failed one TranzUPI turns to SUCCESS) adds no coins: the order becomes 'orphan'
+      (BUY COINS), shown on HOME and in the orders as PAID, PLAYER DELETED, to refund by UPI with
+      its UTR.
     confirm (BLOCK and DELETE): the player's name (any case) or the first 8 characters of the id,
       checked in the batch's gate; else nothing happens (409).
   TRANSACTIONS: GET ledger?pid=&q=&kind=&from=&to=&ref=&before= -> {list, next}: the ledger of

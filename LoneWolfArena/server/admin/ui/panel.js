@@ -1070,9 +1070,9 @@
       'form.form',
       null,
       h('p.help', {
-        text: `Removes the account, so its phone starts again as a new player (to keep someone out, BLOCK instead). Waiting withdrawals are rejected (the coins back to ${WIN}), then the coins left are written off. Not while the player is in a paid room, or started a payment in the last 24 hours that has not come in. A payment that still arrives after the delete adds no coins: it shows under COIN ORDERS as PAID, PLAYER DELETED, to refund by UPI. The history stays.`,
+        text: `Removes the account, so its phone starts again as a new player (to keep someone out, BLOCK instead). Waiting withdrawals are rejected (the coins back to ${WIN}), then the coins left are written off. Not while the player is in a paid room, or started a payment in the last 24 hours that has not come in. A payment that still arrives after the delete adds no coins: it shows under COIN ORDERS as PAID, PLAYER DELETED, to refund by UPI. The history stays: the same phone comes back with the same id, and its coin history still shows the old rows, with this reason and the rejected withdrawals.`,
       }),
-      field('REASON', reason),
+      field('REASON (THE PLAYER MAY READ IT)', reason),
       field("TYPE THE PLAYER'S NAME TO CONFIRM", typed, `Or the first 8 characters of the id: ${short(a.id)}`),
       out,
       submit,

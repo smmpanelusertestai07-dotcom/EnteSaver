@@ -4,7 +4,7 @@
 // money rules after each.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { DAY } from '../../src/config.js';
+import { DAY, ORDERS_PER_DAY, WITHDRAWS_PER_DAY } from '../../src/config.js';
 import { MIN, Player, T0, audit, challenge, clock, get, give, hello, makeKeys, post, q, q1, send, setCfg, wallet } from '../../test/helpers.mjs';
 import { Client, makeHubFor } from '../../relay/test/fakes.mjs';
 import worker from '../../src/index.js';
@@ -543,6 +543,47 @@ describe('a payment after a DELETE', () => {
       gw.restore();
     }
   });
+});
+
+test("the phone a DELETE let start again has the day's limits of a new player (gifts, withdrawals, orders)", async () => {
+  const env = freshEnv({ gift_daily_max: 20 });
+  env.TRANZUPI_KEY = 'k-test';
+  const gw = fakeGateway();
+  try {
+    const a = await player(env, 'Again');
+    const friend = await player(env, 'Pal');
+    give(env, a, 20, 100 * WITHDRAWS_PER_DAY);
+    // the old account used up today's limits
+    for (let i = 0; i < 2; i++) assert.equal((await gift(env, a, friend, 10)).status, 200);
+    assert.deepEqual([(await gift(env, a, friend, 1)).body.err], ['cap']);
+    for (let i = 0; i < WITHDRAWS_PER_DAY; i++) assert.equal((await post(env, a, '/v1/withdraw', { upi: 'again@ybl', amount: 100 })).status, 200);
+    assert.equal((await post(env, a, '/v1/withdraw', { upi: 'again@ybl', amount: 100 })).body.err, 'slow');
+    clock.add(30 * MIN);
+    for (let i = 0; i < ORDERS_PER_DAY; i++) {
+      q(env, "INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires) VALUES (?, ?, 'c10', 10, '1.00', 'k', 'u', 'failed', ?, ?)",
+        `WA${String(i).padStart(24, '0')}`, a.id, Date.now() - i * MIN, Date.now() - i * MIN + 3 * MIN);
+    }
+    assert.equal((await post(env, a, '/v1/buy', { pack: 'c10' })).body.err, 'slow');
+    clock.add(MIN);
+    const b = await loggedIn(env);
+    assert.equal((await b.post('user/delete', { id: a.id, reason: 'start again', confirm: 'Again', op: newOp() })).status, 200);
+    clock.add(MIN);
+    // the same phone, the same day: a new account with the same id; only its own rows count
+    const back = await hello(env, a);
+    assert.equal(back.body.fresh, true);
+    give(env, a, 30, 100);
+    assert.equal((await gift(env, a, friend, 10)).status, 200, 'the gift cap counts only the new account');
+    assert.equal((await gift(env, a, friend, 10)).status, 200);
+    const capped = await gift(env, a, friend, 1);
+    assert.deepEqual([capped.status, capped.body.err, capped.body.left], [429, 'cap', 0], 'and it still holds for the new account');
+    assert.equal((await post(env, a, '/v1/withdraw', { upi: 'again@ybl', amount: 100 })).status, 200, 'its own first withdrawal request');
+    const order = await post(env, a, '/v1/buy', { pack: 'c10' });
+    assert.equal(order.status, 200, JSON.stringify(order.body));
+    assert.deepEqual(wallet(env, a), { coins: back.body.coins + 10, win_coins: 0, deposit: back.body.coins + 10 }, 'its welcome coins + 30 - 20 gifted; 100 asked for');
+    audit(env);
+  } finally {
+    gw.restore();
+  }
 });
 
 test('names that look like markup come back as plain data in the list and on the page', async () => {

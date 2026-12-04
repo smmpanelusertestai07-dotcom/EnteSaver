@@ -334,7 +334,7 @@ async function phone(browser, base, origin, env, d, out) {
   await page.goto(`${base}#/user/${d.gone.id}`);
   await heading(page, 'Gone Player');
   const del = cardOf(page, 'DELETE');
-  await del.getByLabel('REASON', { exact: true }).fill('Asked to start again');
+  await del.getByLabel('REASON (THE PLAYER MAY READ IT)').fill('Asked to start again');
   await del.getByLabel(/TYPE THE PLAYER/).fill(d.gone.id.slice(0, 8));
   await del.getByRole('button', { name: 'DELETE', exact: true }).click();
   await del.getByRole('button', { name: 'YES, DELETE' }).click();
