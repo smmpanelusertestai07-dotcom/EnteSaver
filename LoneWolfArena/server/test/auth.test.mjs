@@ -36,14 +36,42 @@ after(() => clock.restore());
 const CODE_RE = /^[A-HJ-NP-Z]{4}-[A-HJ-NP-Z]{4}-[A-HJ-NP-Z]{4}$/;
 
 describe('status', () => {
-  test('GET /v1/status needs no signature and says the fees and the mode', async () => {
-    const env = makeEnv();
+  test('GET /v1/status needs no signature and says the fees, the mode and every runtime setting', async () => {
+    const env = makeEnv({}, {});
     const r = await send(env, new Request('http://wa.test/v1/status'));
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body, { ok: true, v: 1, test_mode: true, fees: [5, 10, 20, 30, 40, 50], now: T0 });
+    assert.deepEqual(r.body, {
+      ok: true,
+      v: 1,
+      test_mode: true,
+      fees: [5, 10, 20, 30, 40, 50],
+      cfg: {
+        fees: [5, 10, 20, 30, 40, 50],
+        packs: [
+          { id: 'c10', coins: 10, inr: '1.00' },
+          { id: 'c100', coins: 100, inr: '10.00' },
+          { id: 'c500', coins: 500, inr: '50.00' },
+          { id: 'c1000', coins: 1000, inr: '100.00' },
+        ],
+        withdraw_amounts: [100],
+        features: { buy: true, paid: true, withdraw: true, gift: true },
+        notice: '',
+        maintenance: '',
+        min_version_code: 0,
+        update_url: '',
+        chat_keep_h: 24,
+        max_accounts: 100,
+        signup_bonus: 10,
+        gift_amounts: [1, 5, 10],
+        gift_daily_max: 50,
+      },
+      now: T0,
+    });
     const off = await send(makeEnv({ TEST_MODE: 'false' }), new Request('http://wa.test/v1/status'));
     assert.equal(off.body.test_mode, false);
-    assert.equal(env.DB.calls, 0, 'no database');
+    assert.equal(env.DB.calls, 1, 'one read of the settings');
+    await send(env, new Request('http://wa.test/v1/status'));
+    assert.equal(env.DB.calls, 1, 'then kept for a while (SETTINGS_TTL)');
   });
 
   test('unknown route 404, wrong method 405, buy 501 "soon"', async () => {

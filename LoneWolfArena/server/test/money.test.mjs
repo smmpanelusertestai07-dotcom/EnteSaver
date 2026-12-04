@@ -433,7 +433,7 @@ describe('recovery', () => {
     ]);
     for (const p of [b, c]) assert.deepEqual([(await post(env, p, '/v1/recover', { code })).body.err], ['code']);
     assert.equal((await get(env, old, '/v1/me')).body.err, 'closed');
-    assert.deepEqual((await get(env, b, '/v1/me')).body.ledger[0], { d: 260, kind: 'recover_in', ref: old.id, at: T0, bal: 460 });
+    assert.deepEqual((await get(env, b, '/v1/me')).body.ledger[0], { d: 260, w: 0, kind: 'recover_in', ref: old.id, at: T0, bal: 460 });
     audit(env);
   });
 

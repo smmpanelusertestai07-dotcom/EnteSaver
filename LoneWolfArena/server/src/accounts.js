@@ -1,29 +1,23 @@
-// Accounts: status, hello (creates the account; daily coins), me, the lobby poll, recovery, buy.
-import {
-  API_VERSION,
-  DAILY_COINS,
-  FEES,
-  IP_SALT,
-  LEDGER_SHOWN,
-  MAX_ACCOUNTS,
-  NEW_ACCOUNTS_PER_IP,
-  PK_MAX,
-  START_COINS,
-  testMode,
-} from './config.js';
+// Accounts: status, hello (creates the account: the welcome bonus; daily coins), me, the lobby poll,
+// recovery.
+import { API_VERSION, DAILY_COINS, IP_SALT, LEDGER_SHOWN, NEW_ACCOUNTS_PER_IP, PK_MAX, START_COINS, testMode } from './config.js';
 import { ACCOUNT_SQL, authHeaders, authenticate, keyFor, readAccount, signedText, take, verifySig } from './auth.js';
 import { invitesStatement, card } from './challenges.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
+import { cfgOf } from './settings.js';
 import { isDue, settleActive, settleTid } from './settle.js';
 import { cleanText, isInt, istDate, istDay, newRecoveryCode, randomHex, recoveryLetters, sha256Hex } from './util.js';
 
-// GET /v1/status (no auth, no database).
-export function status(cx) {
-  return ok({ v: API_VERSION, test_mode: testMode(cx.env), fees: FEES }, cx.now);
+// GET /v1/status (no auth) -> {v, test_mode, fees, cfg}: cfg is every runtime setting as it is
+// now (settings.js: at most one database read every SETTINGS_TTL per isolate); fees = cfg.fees.
+export async function status(cx) {
+  const cfg = await cfgOf(cx);
+  return ok({ v: API_VERSION, test_mode: testMode(cx.env), fees: cfg.fees, cfg }, cx.now);
 }
 
-// POST /v1/hello {pk, name, ver} -> {id, coins, fresh, recovery, daily}: signed with the key in
-// the body (the id must be the start of its hash); creates the account on first sight.
+// POST /v1/hello {pk, name, ver} -> {id, coins, win_coins, fresh, recovery, daily, bonus}: signed
+// with the key in the body (the id must be the start of its hash); creates the account on first
+// sight. bonus: the welcome bonus this call gave (only the call that made the account).
 export async function hello(cx) {
   const b = parseJson(cx.raw);
   const name = cleanText(b.name, 1, 16);
@@ -54,19 +48,26 @@ export async function hello(cx) {
     db
       .prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, ?2, 'daily', '', ?3, coins FROM accounts WHERE id = ?1 AND op = ?4`)
       .bind(id, daily, now, op),
-    db.prepare('SELECT coins FROM accounts WHERE id = ?1').bind(id),
+    db.prepare('SELECT coins, win_coins FROM accounts WHERE id = ?1').bind(id),
   ]);
-  return ok({ id, coins: r[3].results[0].coins, fresh: false, recovery: '', daily: r[1].meta.changes === 1 ? daily : 0 }, now);
+  const a = r[3].results[0];
+  return ok({ id, coins: a.coins, win_coins: a.win_coins, fresh: false, recovery: '', daily: r[1].meta.changes === 1 ? daily : 0, bonus: 0 }, now);
 }
 
-// The first hello of an id: START_COINS (test mode), a one-time recovery code (only its hash is
-// kept), at most NEW_ACCOUNTS_PER_IP new accounts per IP and IST day (the IP is kept only as a
-// salted hash with the day). The creation day's daily coins are the start coins.
-function maxAccounts(env) {
-  const v = Number(env.MAX_ACCOUNTS);
-  return Number.isSafeInteger(v) && v > 0 ? v : MAX_ACCOUNTS;
-}
+// The accounts that count against the runtime setting max_accounts: every account row, closed ones
+// too. (An account closed by a recovery keeps its place until the admin panel deletes it: else a
+// fresh account's welcome bonus could be collected again and again by recovering new accounts
+// into one, each recovery freeing the place the next new account takes.)
+const ALL_ACCOUNTS = 'SELECT COUNT(*) AS n FROM accounts';
 
+// The first hello of an id: START_COINS (test mode), the welcome bonus (the runtime setting
+// signup_bonus, DEPOSIT coins with a 'bonus' ledger row), a one-time recovery code (only its hash
+// is kept), at most max_accounts accounts on the whole server (403 "server_full"), at most
+// NEW_ACCOUNTS_PER_IP new accounts per IP and IST day (the IP is kept only as a salted hash with
+// the day). The creation day's daily coins are the start coins. All of it is one batch: the
+// account row exists exactly when its start and bonus rows do, so a bonus is given once per
+// account (a hello repeated after a crash finds the account and gives nothing; two at once: one
+// batch makes the account, the other fails on its id and writes nothing).
 async function createAccount(cx, h, pk, name, ver) {
   const db = cx.env.DB;
   const now = cx.now;
@@ -74,11 +75,14 @@ async function createAccount(cx, h, pk, name, ver) {
   const ipHash = await sha256Hex(`${ip}|${istDate(now)}|${IP_SALT}`);
   const recovery = newRecoveryCode();
   const recHash = await sha256Hex(recovery.replaceAll('-', ''));
-  const coins = testMode(cx.env) ? START_COINS : 0;
-  const cap = maxAccounts(cx.env);
-  const full = await db.prepare('SELECT COUNT(*) AS n FROM accounts').first();
+  const start = testMode(cx.env) ? START_COINS : 0;
+  const cfg = await cfgOf(cx);
+  const cap = cfg.max_accounts;
+  const bonus = cfg.signup_bonus;
+  const full = await db.prepare(ALL_ACCOUNTS).first();
   if (full.n >= cap) throw new HttpError(403, 'server_full');
   const op = randomHex(16);
+  const made = 'FROM accounts WHERE id = ?1 AND op = ?2';
   let r;
   try {
     r = await db.batch([
@@ -89,12 +93,10 @@ async function createAccount(cx, h, pk, name, ver) {
       db
         .prepare(`INSERT INTO accounts (id, pk, name, ver, coins, last_ts, rate_win, rate_n, created, seen, daily_day, rec_hash, op)
           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?7, ?7, ?8, ?9, ?10 WHERE EXISTS (SELECT 1 FROM ip_days WHERE h = ?11 AND op = ?10)
-            AND (SELECT COUNT(*) FROM accounts) < ?12`)
-        .bind(h.id, pk, name, ver, coins, h.ts, now, istDay(now), recHash, op, ipHash, cap),
-      db
-        .prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, coins, 'start', '', created, coins FROM accounts
-          WHERE id = ?1 AND op = ?2 AND coins > 0`)
-        .bind(h.id, op),
+            AND (${ALL_ACCOUNTS}) < ?12`)
+        .bind(h.id, pk, name, ver, start + bonus, h.ts, now, istDay(now), recHash, op, ipHash, cap),
+      db.prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, ?3, 'start', '', created, ?3 ${made} AND ?3 > 0`).bind(h.id, op, start),
+      db.prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, ?3, 'bonus', '', created, coins ${made} AND ?3 > 0`).bind(h.id, op, bonus),
     ]);
   } catch (e) {
     // the same new id said hello twice at once: the other call made the account (nothing of this
@@ -104,15 +106,15 @@ async function createAccount(cx, h, pk, name, ver) {
     throw e;
   }
   if (r[1].meta.changes !== 1) {
-    const n = await db.prepare('SELECT COUNT(*) AS n FROM accounts').first();
+    const n = await db.prepare(ALL_ACCOUNTS).first();
     throw n.n >= cap ? new HttpError(403, 'server_full') : new HttpError(429, 'accounts');
   }
-  return ok({ id: h.id, coins, fresh: true, recovery, daily: 0 }, now);
+  return ok({ id: h.id, coins: start + bonus, win_coins: 0, fresh: true, recovery, daily: 0, bonus }, now);
 }
 
-const LEDGER_SQL = 'SELECT d, kind, ref, at, bal FROM ledger WHERE pid = ?1 ORDER BY n DESC LIMIT ?2';
+const LEDGER_SQL = 'SELECT d, w, kind, ref, at, bal FROM ledger WHERE pid = ?1 ORDER BY n DESC LIMIT ?2';
 
-// GET /v1/me -> {id, coins, paid_coins, active, ledger (newest 20)}
+// GET /v1/me -> {id, coins, win_coins, paid_coins, active, ledger (newest 20: {d, w, kind, ref, at, bal})}
 export async function me(cx) {
   const acct = await settleActive(cx.env, await authenticate(cx), cx.now);
   const db = cx.env.DB;
@@ -123,7 +125,7 @@ export async function me(cx) {
 
 const MS_RE = /^[0-9]{1,16}$/;
 
-// GET /v1/lobby?since=<ms> -> {coins, active, invites (max 5, newest first)}: the lobby's poll.
+// GET /v1/lobby?since=<ms> -> {coins, win_coins, active, invites (max 5, newest first)}: the lobby's poll.
 export async function lobby(cx) {
   const s = cx.url.searchParams.get('since');
   if (s !== null && !(MS_RE.test(s) && Number.isSafeInteger(Number(s)))) throw bad();
@@ -135,8 +137,9 @@ export async function lobby(cx) {
   return ok({ coins: mine.coins, win_coins: mine.win_coins, active: mine.active || '', invites: inv.results.map((c) => card(c)) }, cx.now);
 }
 
-// POST /v1/recover {code} -> {coins}: moves the coins of the account the code belongs to onto
-// the caller's account and closes that one; a code works once. 404 "code" (no such code),
+// POST /v1/recover {code} -> {coins, win_coins}: moves the coins of the account the code belongs to (the
+// whole balance with its winning part, and old paid_coins) onto the caller's account and closes
+// that one for good: its restore blob goes too; a code works once. 404 "code" (no such code),
 // 409 "self" (the caller's own code), 409 "busy" (that account is in a live challenge).
 export async function recover(cx) {
   const letters = recoveryLetters(parseJson(cx.raw).code);
@@ -183,7 +186,9 @@ export async function recover(cx) {
         SELECT id, -coins, -paid_coins, -win_coins, 'recover_out', ?3, ?4, 0 FROM accounts WHERE id = ?1 AND op = ?2`)
       .bind(old.id, op, acct.id, now),
     db.prepare('UPDATE accounts SET coins = 0, paid_coins = 0, win_coins = 0 WHERE id = ?1 AND op = ?2').bind(old.id, op),
-    db.prepare('SELECT coins FROM accounts WHERE id = ?1').bind(acct.id),
+    // a closed account's key is never handed back (restore.js)
+    db.prepare(`DELETE FROM restores WHERE pid = ?1 AND ${moved}`).bind(old.id, op),
+    db.prepare('SELECT coins, win_coins FROM accounts WHERE id = ?1').bind(acct.id),
   ]);
   if (r[0].meta.changes !== 1) {
     const again = await db.prepare(OLD_SQL).bind(hash).first();
@@ -191,5 +196,6 @@ export async function recover(cx) {
     if (again.active) throw new HttpError(409, 'busy');
     throw new HttpError(409, 'state');
   }
-  return ok({ coins: r[5].results[0].coins }, now);
+  const mine = r.at(-1).results[0];
+  return ok({ coins: mine.coins, win_coins: mine.win_coins }, now);
 }

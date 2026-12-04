@@ -3,8 +3,9 @@
 // check-order-status says SUCCESS for the same order and amount; the coins are added once
 // (a state guard in the same D1 batch). Bought coins go to coins (config ALLOW_PAID_STAKES).
 import { authenticate } from './auth.js';
-import { DAY, ORDERS_PER_DAY, ORDER_TTL_S, PACKS, PAY_BASE, SELF_URL } from './config.js';
+import { DAY, ORDERS_PER_DAY, ORDER_TTL_S, PAY_BASE, SELF_URL } from './config.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
+import { cfgOf } from './settings.js';
 import { randomHex, toHex, utf8 } from './util.js';
 
 export const OID_RE = /^WA[0-9A-F]{24}$/;
@@ -23,12 +24,14 @@ async function gateway(env, path, fields) {
 const clip = (v, n = 40) => (typeof v === 'string' || typeof v === 'number' ? String(v).replace(/[^\x20-\x7e]/g, '').slice(0, n) : '');
 const paise = (v) => Math.round(Number(v) * 100);
 
-// POST /v1/buy {pack} -> {oid, pack, coins, inr, qr_svg (base64 SVG), ttl (s), pay_url}
+// POST /v1/buy {pack} -> {oid, pack, coins, inr, qr_svg (base64 SVG), ttl (s), pay_url}. pack: the
+// id of one of the runtime setting `packs` (400 "bad" else); its coins and price are taken from
+// there now and kept with the order (a later change of the packs does not change an order).
 export async function buy(cx) {
   const b = parseJson(cx.raw);
   const acct = await authenticate(cx);
   if (!cx.env.TRANZUPI_KEY) throw new HttpError(501, 'soon');
-  const pack = PACKS.find((p) => p.id === b.pack);
+  const pack = (await cfgOf(cx)).packs.find((p) => p.id === b.pack);
   if (!pack) throw bad();
   const db = cx.env.DB;
   const now = cx.now;
@@ -163,14 +166,15 @@ function same(a, b) {
 
 const text = (status, s) => new Response(s, { status, headers: { 'content-type': 'text/plain' } });
 
-// GET /v1/tx -> {rows: newest 50 coin changes with a reason (and the order of a buy),
-//                orders: newest 30 orders in any state}
-const TX_SQL = `SELECT l.at, l.kind, l.d, l.pd, l.w, l.ref, c.name AS cname, c.outcome AS cout,
-    o.oid, o.inr, o.utr, o.state, o.pack, w.upi, w.state AS wstate
+// GET /v1/tx -> {rows: newest 50 coin changes with a reason (and the order of a buy, the request of
+//                a withdrawal), orders: newest 30 orders in any state}
+//   row: {at, kind, d, pd, w, ref, reason, withdrawal: {upi, state, note} | null, order | null}
+const TX_SQL = `SELECT l.at, l.kind, l.d, l.pd, l.w, l.ref, l.note, c.name AS cname, c.outcome AS cout,
+    o.oid, o.inr, o.utr, o.state, o.pack, w.upi, w.state AS wstate, w.note AS wnote
   FROM ledger l
   LEFT JOIN challenges c ON l.kind IN ('fee', 'refund', 'prize') AND c.tid = l.ref
   LEFT JOIN pay_orders o ON l.kind = 'buy' AND o.oid = l.ref
-  LEFT JOIN withdrawals w ON l.kind = 'withdraw' AND w.wid = l.ref
+  LEFT JOIN withdrawals w ON l.kind IN ('withdraw', 'withdraw_back') AND w.wid = l.ref
   WHERE l.pid = ?1 ORDER BY l.n DESC LIMIT 50`;
 const ORDERS_SQL = `SELECT oid, inr, coins, pack, state, utr, created, expires FROM pay_orders
   WHERE pid = ?1 ORDER BY created DESC LIMIT 30`;
@@ -184,26 +188,43 @@ const WHY = {
   nowinner: 'no winner',
 };
 
-export function reasonOf(r) {
-  const room = r.cname ? `: ${r.cname}` : '';
-  switch (r.kind) {
-    case 'start': return 'Welcome coins';
-    case 'daily': return 'Daily coins';
-    case 'fee': return `Entry fee${room}`;
-    case 'prize': return `Prize won${room}`;
-    case 'refund': {
-      let why = '';
-      try { why = WHY[JSON.parse(r.cout || '{}').why] || ''; } catch { why = ''; }
-      return `Refund${room}${why ? ' (' + why + ')' : ''}`;
-    }
-    case 'buy': return `Coins bought (UPI ₹${r.inr || '?'})`;
-    case 'test': return 'Test coins (team code)';
-    case 'withdraw': return `Withdrawal to ${r.upi || 'UPI'} (${r.wstate || 'requested'})`;
-    case 'recover_in': return 'Coins moved from your old phone';
-    case 'recover_out': return 'Coins moved to your new phone';
-    default: return 'Adjusted by support';
+const room = (r) => (r.cname ? `: ${r.cname}` : '');
+const told = (prefix, note) => (note ? `${prefix}: ${note}` : prefix);
+
+function refundWhy(r) {
+  try {
+    return WHY[JSON.parse(r.cout || '{}').why] || '';
+  } catch {
+    return '';
   }
 }
+
+// A ledger row's reason as the player reads it (r: a TX_SQL row: kind, d, w, note and the joined
+// challenge / order / withdrawal). One entry per kind; a kind not listed reads as an admin's.
+// note is plain text (an admin's reason, a player's name): the game shows it as text, never markup.
+const REASONS = {
+  start: () => 'Welcome coins',
+  daily: () => 'Daily coins',
+  bonus: () => 'Welcome bonus',
+  fee: (r) => `Entry fee${room(r)}`,
+  prize: (r) => `Prize won${room(r)}`,
+  refund: (r) => {
+    const why = refundWhy(r);
+    return `Refund${room(r)}${why ? ' (' + why + ')' : ''}`;
+  },
+  buy: (r) => `Coins bought (UPI ₹${r.inr || '?'})`,
+  test: () => 'Test coins (team code)',
+  withdraw: (r) => `Withdrawal to ${r.upi || 'UPI'} (${r.wstate || 'requested'})`,
+  withdraw_back: (r) => told('Withdrawal rejected', r.note || r.wnote),
+  recover_in: () => 'Coins moved from your old phone',
+  recover_out: () => 'Coins moved to your new phone',
+  gift: (r) => `${r.d < 0 ? 'Gift to' : 'Gift from'} ${r.note || 'a player'}`,
+  admin: (r) => (!r.note ? 'Adjusted by admin' : r.d < 0 || (r.d === 0 && r.w < 0) ? `Removed by admin: ${r.note}` : `Added by admin: ${r.note}`),
+  admin_bonus: (r) => told('Bonus', r.note),
+  writeoff: (r) => told('Removed (account deleted)', r.note),
+};
+
+export const reasonOf = (r) => (Object.hasOwn(REASONS, r.kind) ? REASONS[r.kind] : REASONS.admin)(r);
 
 export async function tx(cx) {
   const acct = await authenticate(cx);
@@ -211,7 +232,7 @@ export async function tx(cx) {
   const [l, o] = await db.batch([db.prepare(TX_SQL).bind(acct.id), db.prepare(ORDERS_SQL).bind(acct.id)]);
   const rows = l.results.map((r) => ({
     at: r.at, kind: r.kind, d: r.d, pd: r.pd, w: r.w, ref: r.ref, reason: reasonOf(r),
-    withdrawal: r.kind === 'withdraw' ? { upi: r.upi, state: r.wstate || 'requested' } : null,
+    withdrawal: r.upi !== null && r.upi !== undefined ? { upi: r.upi, state: r.wstate || 'requested', note: r.wnote || '' } : null,
     order: r.oid ? { oid: r.oid, inr: r.inr, utr: r.utr, state: r.state, pack: r.pack } : null,
   }));
   const orders = o.results.map((x) => ({

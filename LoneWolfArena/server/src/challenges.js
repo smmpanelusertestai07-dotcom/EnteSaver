@@ -7,9 +7,10 @@
 // runs only where that token is stamped, so the balance change, its ledger row and the entry
 // change happen together or not at all. The schema adds a second net (balances never negative,
 // one entry per player and challenge, one live entry per player).
-import { FEES, INVITE_GAP, INVITE_TTL, LOBBY_INVITES, MATCH_MAX, OPEN_LIST, OPEN_MAX, SIZES } from './config.js';
+import { INVITE_GAP, INVITE_TTL, LOBBY_INVITES, MATCH_MAX, OPEN_LIST, OPEN_MAX, SIZES } from './config.js';
 import { authenticate } from './auth.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
+import { cfgOf } from './settings.js';
 import { loadSnap, refund, refundTail, settleActive, settleSnap, snapStatements, toSnap } from './settle.js';
 import { ID_RE, cleanText, randomHex } from './util.js';
 
@@ -72,15 +73,16 @@ export async function openList(cx) {
 
 const flag = (v, dflt) => (v === undefined ? dflt : typeof v === 'boolean' ? v : null);
 
-// POST /v1/t/create {code, name, size, fee, rules, public, pw} -> {tid, coins}. The host needs the
-// fee in coins but pays nothing now: the fee is taken at the start (a cancel before that costs
-// nothing). 409 "busy" (an active challenge already), 402 "coins".
+// POST /v1/t/create {code, name, size, fee, rules, public, pw} -> {tid, coins, win_coins}. The host
+// needs the fee in coins but pays nothing now: the fee is taken at the start (a cancel before that
+// costs nothing). fee: one of the runtime setting `fees`. 409 "busy" (an active challenge
+// already), 402 "coins".
 export async function create(cx) {
   const b = parseJson(cx.raw);
   const code = typeof b.code === 'string' && CODE_RE.test(b.code) ? b.code : null;
   const name = cleanText(b.name, 1, 24);
   const size = SIZES.includes(b.size) ? b.size : null;
-  const fee = FEES.includes(b.fee) ? b.fee : null;
+  const fee = (await cfgOf(cx)).fees.includes(b.fee) ? b.fee : null;
   const rules = b.rules === undefined ? '' : cleanText(b.rules, 0, 300);
   const pub = flag(b.public, true);
   const pw = flag(b.pw, false);
@@ -103,7 +105,7 @@ export async function create(cx) {
       .prepare(`INSERT INTO entries (tid, pid, name, amt, st, joined, op, held)
         SELECT tid, host, host_name, fee, 'paid', created, op, 0 FROM challenges WHERE tid = ?1 AND op = ?2`)
       .bind(tid, op),
-    db.prepare('SELECT coins, (SELECT tid FROM entries WHERE pid = ?1 AND st IN (\'paid\', \'in\')) AS active FROM accounts WHERE id = ?1').bind(acct.id),
+    db.prepare('SELECT coins, win_coins, (SELECT tid FROM entries WHERE pid = ?1 AND st IN (\'paid\', \'in\')) AS active FROM accounts WHERE id = ?1').bind(acct.id),
   ]);
   const after = r[2].results[0];
   if (r[0].meta.changes !== 1) {
@@ -111,7 +113,7 @@ export async function create(cx) {
     if (!after || after.coins < fee) throw new HttpError(402, 'coins');
     throw new HttpError(409, 'state');
   }
-  return ok({ tid, coins: after.coins }, now);
+  return ok({ tid, coins: after.coins, win_coins: after.win_coins }, now);
 }
 
 function view(snap, me) {
@@ -144,12 +146,13 @@ export async function getOne(cx, tid) {
   return ok(view(snap, acct.id), cx.now);
 }
 
-// POST /v1/t/<tid>/join -> {coins}: pays the fee. 409 "state" (not open), "full", "busy"; 402 "coins".
+// POST /v1/t/<tid>/join -> {coins, win_coins}: pays the fee (DEPOSIT coins first, WINNING coins
+// for the rest: entries.win_amt). 409 "state" (not open), "full", "busy"; 402 "coins".
 // Joining a challenge one is in already answers ok (a repeated call changes nothing).
 export async function join(cx, tid) {
   parseJson(cx.raw);
   const acct = await settleActive(cx.env, await authenticate(cx), cx.now);
-  if (acct.active === tid) return ok({ coins: acct.coins }, cx.now);
+  if (acct.active === tid) return ok({ coins: acct.coins, win_coins: acct.win_coins }, cx.now);
   const db = cx.env.DB;
   const op = randomHex(16);
   const now = cx.now;
@@ -176,13 +179,13 @@ export async function join(cx, tid) {
         WHERE e.tid = ?1 AND e.pid = ?2 AND e.op = ?3`)
       .bind(tid, acct.id, op, now),
     db
-      .prepare(`SELECT a.coins, (SELECT tid FROM entries WHERE pid = ?2 AND st IN ('paid', 'in')) AS active,
+      .prepare(`SELECT a.coins, a.win_coins, (SELECT tid FROM entries WHERE pid = ?2 AND st IN ('paid', 'in')) AS active,
           c.state, c.deadline, c.total, c.fee, (SELECT COUNT(*) FROM entries WHERE tid = ?1 AND st = 'paid') AS paid
         FROM accounts a LEFT JOIN challenges c ON c.tid = ?1 WHERE a.id = ?2`)
       .bind(tid, acct.id),
   ]);
   const s = r[3].results[0];
-  if (r[0].meta.changes === 1 || s.active === tid) return ok({ coins: s.coins }, now);
+  if (r[0].meta.changes === 1 || s.active === tid) return ok({ coins: s.coins, win_coins: s.win_coins }, now);
   if (s.state === null) throw new HttpError(404, 'none');
   if (s.active) throw new HttpError(409, 'busy');
   if (s.state !== 'open' || s.deadline <= now) throw new HttpError(409, 'state');
@@ -195,20 +198,21 @@ export async function join(cx, tid) {
 async function cancelOwn(cx, tid, host, state) {
   if (state === 'open') {
     const r = await refund(cx.env, tid, cx.now, 'cancel', { from: 'open', host, viewer: host });
-    if (r.done) return ok({ coins: r.coins }, cx.now);
+    if (r.done) return ok({ coins: r.coins, win_coins: r.win_coins }, cx.now);
   }
-  const s = await cx.env.DB.prepare('SELECT a.coins, c.state FROM accounts a, challenges c WHERE a.id = ?1 AND c.tid = ?2')
+  const s = await cx.env.DB.prepare('SELECT a.coins, a.win_coins, c.state FROM accounts a, challenges c WHERE a.id = ?1 AND c.tid = ?2')
     .bind(host, tid)
     .first();
-  if (s && s.state === 'refunded') return ok({ coins: s.coins }, cx.now);
+  if (s && s.state === 'refunded') return ok({ coins: s.coins, win_coins: s.win_coins }, cx.now);
   throw new HttpError(409, 'state');
 }
 
-const coinsOf = (db, id) => db.prepare('SELECT coins FROM accounts WHERE id = ?1').bind(id);
+const coinsOf = (db, id) => db.prepare('SELECT coins, win_coins FROM accounts WHERE id = ?1').bind(id);
 
 const hostAndState = (cx, tid) => cx.env.DB.prepare('SELECT host, state FROM challenges WHERE tid = ?1').bind(tid).first();
 
-// POST /v1/t/<tid>/leave -> {coins}: open only, the fee comes back; the host's leave is a cancel.
+// POST /v1/t/<tid>/leave -> {coins, win_coins}: open only, the fee comes back (each part to the
+// wallet it came from); the host's leave is a cancel.
 export async function leave(cx, tid) {
   parseJson(cx.raw);
   const acct = await authenticate(cx);
@@ -232,15 +236,15 @@ export async function leave(cx, tid) {
         SELECT e.pid, e.amt, e.win_amt, 'refund', e.tid, ?4, a.coins FROM entries e JOIN accounts a ON a.id = e.pid
         WHERE e.tid = ?1 AND e.pid = ?2 AND e.op = ?3`)
       .bind(tid, acct.id, op, cx.now),
-    db.prepare('SELECT a.coins, (SELECT st FROM entries WHERE tid = ?1 AND pid = ?2) AS st FROM accounts a WHERE a.id = ?2').bind(tid, acct.id),
+    db.prepare('SELECT a.coins, a.win_coins, (SELECT st FROM entries WHERE tid = ?1 AND pid = ?2) AS st FROM accounts a WHERE a.id = ?2').bind(tid, acct.id),
   ]);
   const s = r[3].results[0];
   // not in it, or out already (left, or refunded at start or by a timeout): nothing to give back
-  if (r[0].meta.changes === 1 || s.st === null || s.st === 'left' || s.st === 'refunded') return ok({ coins: s.coins }, cx.now);
+  if (r[0].meta.changes === 1 || s.st === null || s.st === 'left' || s.st === 'refunded') return ok({ coins: s.coins, win_coins: s.win_coins }, cx.now);
   throw new HttpError(409, 'state');
 }
 
-// POST /v1/t/<tid>/cancel -> {coins}: the host, open only: everybody's fee back.
+// POST /v1/t/<tid>/cancel -> {coins, win_coins}: the host, open only: everybody's fee back.
 export async function cancel(cx, tid) {
   parseJson(cx.raw);
   const acct = await authenticate(cx);
@@ -287,7 +291,7 @@ function parseRoster(v) {
   return out.some((p) => p.team === 0) && out.some((p) => p.team === 1) ? out : null;
 }
 
-// POST /v1/t/<tid>/start {roster: [{id, team}]} -> {pot, coins}: host only, open only. Every
+// POST /v1/t/<tid>/start {roster: [{id, team}]} -> {pot, coins, win_coins}: host only, open only. Every
 // roster player must have paid (409 "unpaid" + ids); paid players left out get their fee back.
 // The host, when in the roster, pays the fee now (402 "coins" when short).
 export async function start(cx, tid) {
@@ -349,8 +353,9 @@ export async function start(cx, tid) {
     ...refundTail(db, tid, op, now, "('paid')"),
     coinsOf(db, acct.id),
   ]);
-  const coins = r[r.length - 1].results[0]?.coins ?? 0;
-  if (r[0].meta.changes === 1) return ok({ pot, coins }, now);
+  const mine = r[r.length - 1].results[0];
+  const coins = mine?.coins ?? 0;
+  if (r[0].meta.changes === 1) return ok({ pot, coins, win_coins: mine?.win_coins ?? 0 }, now);
   // something changed since the read (a player left, a cancel, a timeout): say what
   const again = await loadSnap(cx.env, tid);
   if (again && again.c.state === 'open' && now < again.c.deadline) {
@@ -391,7 +396,7 @@ export async function beat(cx, tid) {
 
 const outcomeOf = (snap) => (snap.c.outcome ? JSON.parse(snap.c.outcome) : null);
 
-// POST /v1/t/<tid>/result {win_team, cheat?} -> {settled, outcome?, coins}: a roster player's
+// POST /v1/t/<tid>/result {win_team, cheat?} -> {settled, outcome?, coins, win_coins}: a roster player's
 // view of the end (0 | 1: the side that won; -1: a draw / no result). A player's first report
 // counts; cheat = true (this phone's own Guard ended its match) drops its vote.
 export async function result(cx, tid) {
@@ -413,23 +418,23 @@ export async function result(cx, tid) {
         AND EXISTS (SELECT 1 FROM entries WHERE tid = ?1 AND pid = ?2 AND op = ?4)`)
       .bind(tid, acct.id, now, op),
     ...snapStatements(db, tid),
-    db.prepare('SELECT coins FROM accounts WHERE id = ?1').bind(acct.id),
+    coinsOf(db, acct.id),
   ]);
   let snap = toSnap(r[2], r[3]);
   if (!snap) throw new HttpError(404, 'none');
   if (snap.c.state === 'open') throw new HttpError(409, 'state');
   const me = snap.entries.find((e) => e.pid === acct.id);
   if (!me || me.team < 0) throw new HttpError(403, 'player');
-  let coins = r[4].results[0].coins;
+  let { coins, win_coins } = r[4].results[0];
   if (snap.c.state === 'started') {
     const s = await settleSnap(cx.env, snap, now, acct.id);
-    if (s.done) coins = s.coins;
+    if (s.done) ({ coins, win_coins } = s);
     if (s.done || s.raced) {
-      const [c2, e2, a2] = await db.batch([...snapStatements(db, tid), db.prepare('SELECT coins FROM accounts WHERE id = ?1').bind(acct.id)]);
+      const [c2, e2, a2] = await db.batch([...snapStatements(db, tid), coinsOf(db, acct.id)]);
       snap = toSnap(c2, e2);
-      coins = a2.results[0].coins;
+      ({ coins, win_coins } = a2.results[0]);
     }
   }
   const settled = snap.c.state === 'done' || snap.c.state === 'refunded';
-  return ok(settled ? { settled, outcome: outcomeOf(snap), coins } : { settled, coins }, now);
+  return ok(settled ? { settled, outcome: outcomeOf(snap), coins, win_coins } : { settled, coins, win_coins }, now);
 }
