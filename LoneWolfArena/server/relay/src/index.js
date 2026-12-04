@@ -4,26 +4,12 @@
 // for a limited time (src/hub.js: the login, the limits, the rules and the retention; src/mqtt.js:
 // the packets and the topic rules). It reads the accounts and the runtime settings from the game's
 // D1 database (no migrations of its own). Nothing is logged.
+//
+// This main module exports only the fetch handler and the Durable Object class: workerd refuses to
+// start a Worker whose main module exports anything else (a number, a helper), so the constants and
+// helpers stay in hub.js and mqtt.js (../test/entry.test.mjs checks this).
 import { DurableObject } from 'cloudflare:workers';
 import { makeHub } from './hub.js';
-
-export {
-  CHECK_CHUNK,
-  CLOCK_SLACK,
-  CONNECT_WAIT,
-  KEEP_MAX,
-  MAX_CONNS,
-  MAX_CONNS_PER_ID,
-  MAX_PAYLOAD,
-  MAX_RETAINED,
-  MAX_RETAINED_PAYLOAD,
-  MAX_RETAINED_PER_ID,
-  MAX_SUBS,
-  PRUNE_EVERY,
-  RATE_PER_S,
-  relayText,
-} from './hub.js';
-export { ROOT, packet } from './mqtt.js';
 
 export default {
   async fetch(req, env) {
