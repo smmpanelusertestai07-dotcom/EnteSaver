@@ -115,6 +115,14 @@ func run(at: Node) -> int:
 	var chip := m.find_child("RoomPaid", true, false) as Control
 	var inv := m.find_child("RoomInviteAll", true, false) as Control
 	_check(chip != null and chip.visible and inv != null and inv.visible and inv.size.y >= 56.0, "the paid room shows PRIZE / ENTRY and INVITE ALL ONLINE")
+	var when := m.find_child("RoomFeeWhen", true, false) as Label
+	var hit := ""
+	for n: String in ["RoomInvite", "RoomInviteAll", "RoomStart", "RoomVoice"]:
+		var o := m.find_child(n, true, false) as Control
+		if when and o and o.is_visible_in_tree() and o.get_global_rect().intersects(when.get_global_rect()):
+			hit += " " + n
+	_check(when != null and when.is_visible_in_tree() and hit == "" and when.get_line_count() * when.get_line_height() <= when.size.y,
+		"the host's line (the fee is taken at the start) clear of INVITE, START and the voice%s" % hit)
 	await at.shot("s10_paid_room")
 	# an invite, then the fee question
 	cloud.close_room()

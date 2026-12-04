@@ -655,7 +655,8 @@ static func kind_tab(lf: LobbyFriends, paid: bool) -> Button:
 static func fill_paid(lf: LobbyFriends, list: VBoxContainer, page: Control) -> void:
 	if Server.open_ms < 0 or Time.get_ticks_msec() - Server.open_ms > PAID_POLL_MS:
 		Server.fetch_open()
-	var all: Array = Server.open_list
+	var shut := Server.closed_why("paid")
+	var all: Array = [] if shut != "" else Server.open_list     # (closed: no room counts either)
 	var rooms := ServerApi.paid_rooms(all, lf.rooms_size)
 	if lf.rooms_open_only:
 		rooms = rooms.filter(func(c: Dictionary) -> bool: return int(c.get("paid", 0)) < int(c.get("total", 2)))
@@ -671,7 +672,6 @@ static func fill_paid(lf: LobbyFriends, list: VBoxContainer, page: Control) -> v
 			var open_n := all.filter(func(c: Dictionary) -> bool: return int(c.get("paid", 0)) < int(c.get("total", 2))).size()
 			count.text = "%d OPEN" % open_n if not all.is_empty() else ""
 	var reach := Server.reachable()
-	var shut := Server.closed_why("paid")
 	var parts := PackedStringArray(["paid", str(lf.rooms_size), str(lf.rooms_open_only), str(reach), str(Server.open_ms >= 0), shut])
 	for c: Dictionary in rooms:
 		parts.append("%s:%s:%d:%d:%d:%s" % [String(c.tid), String(c.code), int(c.fee), int(c.paid), int(c.size), String(c.get("rules", "")).md5_text()])
@@ -708,7 +708,8 @@ static func paid_closed(lf: LobbyFriends, why: String) -> Control:
 	strip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	strip.custom_minimum_size.x = 620
 	box.add_child(strip)
-	var sub := UI.label("FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB. YOUR COINS AND DIAMONDS ARE SAFE.", 17, UI.TEXT_DIM, "semi")
+	var sub := UI.label(("" if why.to_upper().contains("FREE ROOMS") else "FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB. ")
+		+ "YOUR COINS AND DIAMONDS ARE SAFE.", 17, UI.TEXT_DIM, "semi")
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(sub)

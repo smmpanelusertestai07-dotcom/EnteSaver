@@ -32,7 +32,8 @@ extends RefCounted
 ##    and "ENTRY 20" (coins), and PAID,
 ##    or TAP TO PAY for a player in it whose fee is not paid: the fee asked and paid, LobbyFriends.
 ##    pay_in_room); the host's INVITE ALL ONLINE left of INVITE (RoomInviteAll: once, then INVITED;
-##    every player online with PAID CHALLENGE INVITES on gets the room's popup); the host's START
+##    every player online with PAID CHALLENGE INVITES on gets the room's popup); left of the host's
+##    START, when its own fee is taken (RoomFeeWhen: RoomCreate.HOST_FEE_LINE); the host's START
 ##    sends the seated players and their sides first (ServerApi.start_challenge with roster_from)
 ##    and starts the match only when the server took them ("unpaid": who has not paid, by name).
 
@@ -783,9 +784,12 @@ static func _action_row(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 		fee_note.name = "RoomFeeWhen"
 		fee_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		fee_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_corner(fee_note, 300.0, 52.0)
-		fee_note.offset_top -= 84.0
-		fee_note.offset_bottom -= 84.0
+		fee_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		# between the voice glyphs and START, on START's middle: INVITE's row above stays clear
+		_corner(fee_note, 0.0, 78.0)
+		fee_note.anchor_left = INFO_W
+		fee_note.offset_left = 26.0 + 56.0 * 2.0 + 14.0 + 16.0      # (RoomVoice's right end, a gap)
+		fee_note.offset_right = -8.0 - 300.0 - 14.0                 # (START's left end, a gap)
 		fee_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		root.add_child(fee_note)
 	# dimmed, a tap says why (the same line as the players panel's head)

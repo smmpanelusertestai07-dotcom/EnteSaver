@@ -82,7 +82,8 @@ func run(at: Node) -> int:
 	Server.fetch_config()
 	await at.wait(0.5)
 	var line := lobby.find_child("LobbyNotice", true, false) as Control
-	_check(line != null and line.visible and line.size.y >= 56.0 and _top_bar_clear(lobby), "the notice: one line under the wallets, clear of the rest")
+	_check(line != null and line.visible and line.size.y >= 56.0 and line.size.x == LobbyCoins.NOTICE_W and _top_bar_clear(lobby),
+		"the notice: one line under the wallets, clear of the rest")
 	await at.shot("u01d_notice")
 	# CUSTOM ROOM: free rooms in the hub, paid challenges from the server
 	lobby.friends.rooms_paid = false
@@ -263,6 +264,7 @@ func run(at: Node) -> int:
 	_check(a100 != null and a100.disabled and _text(m, "WithdrawNeed") == "YOU NEED 100 DIAMONDS TO WITHDRAW"
 		and (m.find_child("WithdrawGo", true, false) as Button).disabled and _text(m, "WithdrawHave") == "60",
 		"WITHDRAW with 60 diamonds: 100 greyed (NEED 40 MORE), YOU NEED 100 DIAMONDS TO WITHDRAW")
+	_check(m.find_child("CoinsPaidGo", true, false) != null, "WITHDRAW short of diamonds: where they are won (PAID CUSTOM)")
 	_check(_fits(m), "WITHDRAW: every text fits")
 	await at.shot("u13a_withdraw_short")
 	# WITHDRAW with them
@@ -272,7 +274,8 @@ func run(at: Node) -> int:
 	LobbyCoins.open_withdraw(lobby)
 	await at.wait(0.5)
 	m = lobby.dialogs.modal
-	_check(m.find_child("WithdrawBanner", true, false) == null and not (m.find_child("WithdrawAmount_100", true, false) as Button).disabled
+	_check(m.find_child("WithdrawBanner", true, false) == null and m.find_child("CoinsPaidGo", true, false) == null
+		and not (m.find_child("WithdrawAmount_100", true, false) as Button).disabled
 		and _text(m, "WithdrawRate") == "100 DIAMONDS = ₹100" and not _text(m, "WithdrawNeed").contains("NEED")
 		and (m.find_child("WithdrawAmount_100", true, false) as Control).size.y >= 56.0,
 		"WITHDRAW: 100 DIAMONDS = ₹100, the server's amounts (100), no test banner")
@@ -304,6 +307,9 @@ func run(at: Node) -> int:
 	Server.coins_added.emit(100)
 	await at.wait(0.35)
 	await at.shot("u17_coins_added")
+	var toast := lobby.find_child("LobbyToast", true, false)
+	if toast:
+		toast.queue_free()                # (its tap is the player's: the tour goes on without it)
 	# parts switched off by the owner: the buttons stay and say NOT AVAILABLE RIGHT NOW and why
 	await at.wait(1.2)
 	_cfg = {"features": {"buy": false, "withdraw": false, "paid": false}}
@@ -329,6 +335,9 @@ func run(at: Node) -> int:
 	m = lobby.dialogs.modal
 	_check(m.find_child("PaidClosed", true, false) != null and m.find_child("PaidEmptyCreate", true, false) != null and not _has_code(m),
 		"PAID CUSTOM switched off: NOT AVAILABLE RIGHT NOW, CREATE PAID ROOM stays")
+	var all_tab := m.find_child("RoomsTab_0", true, false) as Button
+	_check(_text(m, "RoomsCount") == "" and all_tab != null and not all_tab.text.right(1).is_valid_int(),
+		"PAID CUSTOM switched off: no room counts (%s, '%s')" % [all_tab.text if all_tab else "?", _text(m, "RoomsCount")])
 	await at.shot("u19c_paid_closed")
 	lobby.dialogs.close_modal()
 	# a maintenance: the lobby's line says the server's text; every part says it

@@ -283,6 +283,9 @@ func _wallet_ui() -> void:
 			_check(x0 >= clear - 0.01 and (LobbyCoins.tab_shift(sw, w) == 0.0 or absf(x0 - clear) < 0.01) and x0 + w <= sw,
 				"top tabs: %d wide on a %d px screen start at %.0f, clear of the wallets (%.0f)" % [w, sw, x0, clear])
 	_check(LobbyCoins.tab_shift(1560.0, 340.0) == 0.0 and LobbyCoins.tab_shift(1280.0, 340.0) > 0.0, "top tabs: centred at 19.5:9, moved at 16:9")
+	_check(LobbyCoins.notice_w([]) == LobbyCoins.NOTICE_W and LobbyCoins.notice_w([700.0]) == 700.0 - 8.0 - LobbyCoins.BAR_X
+		and LobbyCoins.notice_w([clear]) == LobbyCoins.BAR_W and LobbyCoins.notice_w([200.0, 900.0]) == LobbyCoins.BAR_W,
+		"notice line: NOTICE_W wide, up to a top tab shown, never narrower than the wallets")
 	_check(LobbyCoins.pile_of(0, 4) == 0 and LobbyCoins.pile_of(3, 4) == 3 and LobbyCoins.pile_of(0, 1) == 1 and LobbyCoins.pile_of(5, 6) == 3
 		and LobbyCoins.pile_of(0, 8) == 0 and LobbyCoins.pile_of(7, 8) == 3, "add coins: piles grow with the pack, whatever their number")
 	# the lobby's notice line, what a closed part says, UPDATE NEEDED

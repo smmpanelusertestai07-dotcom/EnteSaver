@@ -39,6 +39,7 @@ const PILL_W := 140.0
 const PILL_GAP := 6.0
 const BAR_X := 312.0                 # where the lobby puts the wallet bar (right of the player card)
 const BAR_W := PILL_W * 2.0 + PILL_GAP
+const NOTICE_W := 560.0              # the notice line's width at most (narrower while a top tab is shown)
 const COIN_DARK := Color(0.45, 0.28, 0.0)
 ## Our gem's pictures (tools/media/make_gem.py) and how much of each the gem fills across (its
 ## scale times the girdle's width): gem.png for big uses (20 px radius and up), gem_small.png below.
@@ -522,7 +523,7 @@ static func draw_mark(ci: CanvasItem, c: Vector2, r: float, kind: String) -> voi
 			ci.draw_circle(c + Vector2(0, 4.6) * u, 1.6 * u, UI.INK)
 
 
-## The lobby's one quiet line under the wallet bar (LobbyNotice, BAR_W wide; hidden when it has
+## The lobby's one quiet line under the wallet bar (LobbyNotice, notice_w wide; hidden when it has
 ## nothing to say): UPDATE NEEDED (a tap: the panel), else the maintenance (the paid parts closed:
 ## the server's text), else the owner's notice (cfg.notice). Followed on Server.config_changed; a tap
 ## shows the whole text.
@@ -581,12 +582,14 @@ static func notice_now() -> Array:
 
 
 ## The lobby's top-centre tabs (`tabs`: the search tab, the room tab, anchored to the top centre of
-## `holder`) move right on a screen too narrow for them to clear the wallet bar (16:9 to 18:9), and
-## the logo (`logo`) hides while the search tab would cover it (16:9 only).
-static func keep_tabs_clear(holder: Control, tabs: Array, logo: Control) -> void:
+## `holder`) move right on a screen too narrow for them to clear the wallet bar (16:9 to 18:9), the
+## logo (`logo`) hides while the search tab would cover it (16:9 only), and the notice line under
+## the wallets (`notice`) runs NOTICE_W wide, or up to a tab that is shown (notice_w).
+static func keep_tabs_clear(holder: Control, tabs: Array, logo: Control, notice: Control = null) -> void:
 	var place := func() -> void:
 		if not is_instance_valid(holder):
 			return
+		var shown: Array[float] = []
 		for t: Control in tabs:
 			if not is_instance_valid(t):
 				continue
@@ -596,7 +599,15 @@ static func keep_tabs_clear(holder: Control, tabs: Array, logo: Control) -> void
 			var shift := tab_shift(holder.size.x, w)
 			t.offset_left = -w * 0.5 + shift
 			t.offset_right = w * 0.5 + shift
+			if t.visible:
+				shown.append(holder.size.x * 0.5 + t.offset_left)
+		if notice and is_instance_valid(notice):
+			notice.custom_minimum_size.x = notice_w(shown)
+			notice.size.x = notice.custom_minimum_size.x
+			notice.queue_redraw()
 	holder.resized.connect(place)
+	for t: Control in tabs:
+		t.visibility_changed.connect(place)
 	place.call()
 	if logo == null or tabs.is_empty():
 		return
@@ -613,6 +624,15 @@ static func keep_tabs_clear(holder: Control, tabs: Array, logo: Control) -> void
 ## How far right a top-centre tab `w` wide moves on a screen `screen_w` wide to clear the wallet bar.
 static func tab_shift(screen_w: float, w: float) -> float:
 	return maxf(0.0, BAR_X + BAR_W + 8.0 - (screen_w - w) * 0.5)
+
+
+## The notice line's width: NOTICE_W, or up to 8 px short of the left edge of a top tab shown
+## (`tab_lefts`), never narrower than the wallets.
+static func notice_w(tab_lefts: Array) -> float:
+	var right := BAR_X + NOTICE_W
+	for x: float in tab_lefts:
+		right = minf(right, x - 8.0)
+	return maxf(BAR_W, right - BAR_X)
 
 
 # ---------------------------------------------------------------- the COINS page
@@ -976,9 +996,12 @@ static func _packs(lobby: Lobby, col: VBoxContainer) -> void:
 			HudDraw.text(b, "%d COINS" % int(pk.coins), Vector2(s.x * 0.5, 124.0), 26, UI.TEXT, 1, 0, "heavy")
 			HudDraw.text(b, price, Vector2(s.x * 0.5, 158.0), 30, UI.ACCENT, 1, 0, "number")
 			var buy := Rect2(12, s.y - 60, s.x - 24, 48)
-			if shut:
+			if shut or b.disabled:
 				b.draw_rect(buy, Color(0.25, 0.22, 0.2, 0.95))
-				HudDraw.text(b, RoomList.fit(ServerApi.CLOSED_TEXT, buy.size.x - 12.0, 16, "heavy"), buy.get_center(), 16, UI.TEXT_DIM, 1, 0, "heavy")
+				if shut:
+					HudDraw.text(b, RoomList.fit(ServerApi.CLOSED_TEXT, buy.size.x - 12.0, 16, "heavy"), buy.get_center(), 16, UI.TEXT_DIM, 1, 0, "heavy")
+				else:
+					HudDraw.text(b, "BUY", buy.get_center(), 24, UI.TEXT_DIM, 1, 0, "heavy")
 				return
 			b.draw_rect(buy, UI.ACCENT.darkened(0.15) if b.is_pressed() else UI.ACCENT)
 			b.draw_rect(Rect2(buy.position.x, buy.end.y - 3, buy.size.x, 3), UI.ACCENT_EDGE)
@@ -1250,7 +1273,8 @@ static func coin_field(placeholder: String, max_len: int) -> LineEdit:
 ## Left the form: the UPI ID (WithdrawUpi, checked like name@bank), the amounts the server takes now
 ## (WithdrawAmount_<n>: the diamonds and their rupees; one the diamonds cannot cover is greyed and
 ## says how many more it needs), YOU NEED n DIAMONDS TO WITHDRAW (WithdrawNeed) when none is covered,
-## the note (WithdrawNote: why not), WITHDRAW (WithdrawGo: a confirm, then POST /v1/withdraw). Right
+## the note (WithdrawNote: why not), WITHDRAW (WithdrawGo: a confirm, then POST /v1/withdraw) and,
+## short of diamonds, WIN DIAMONDS IN PAID CUSTOM ROOMS (CoinsWinHint: PAID CUSTOM). Right
 ## the DIAMONDS the player has (WithdrawHave), the rate (WithdrawRate: "100 DIAMONDS = ₹100") and how
 ## it works (WithdrawHow). Switched off (or a maintenance): NOT AVAILABLE RIGHT NOW and why on top
 ## (WithdrawClosed), WITHDRAW greyed. Done: the request's panel (withdraw_done).
@@ -1347,6 +1371,8 @@ static func open_withdraw(lobby: Lobby, upi := "") -> void:
 	go.name = "WithdrawGo"
 	go.disabled = why != "" or need.text != "" or amounts.is_empty() or Server.closed or Server.full
 	form.add_child(go)
+	if need.text != "":
+		form.add_child(_win_hint(lobby))          # (short of diamonds: where they are won)
 	go.pressed.connect(func() -> void:
 		var id := ServerApi.clean_upi(le.text)
 		if id == "":

@@ -658,7 +658,8 @@ func _build_ui() -> void:
 	holder.add_child(search_tab)
 	room_tab = _build_room_tab()
 	holder.add_child(room_tab)
-	LobbyCoins.keep_tabs_clear(holder, [search_tab, room_tab], root.get_node_or_null(^"Logo") as Control)   # (clear of the wallets)
+	LobbyCoins.keep_tabs_clear(holder, [search_tab, room_tab], root.get_node_or_null(^"Logo") as Control,
+		root.get_node_or_null(^"LobbyNotice") as Control)   # (clear of the wallets and the notice)
 
 
 func _build_top_bar(root: Control) -> void:
