@@ -928,7 +928,8 @@
       if (a.state !== 'moved') actions.push(coinsCard(a, reload));
       if (a.state === 'open') actions.push(blockCard(a, reload));
       if (a.state === 'blocked') actions.push(unblockCard(a, reload));
-      actions.push(deleteCard(a, reload));
+      // never DELETE a blocked player: its phone would be back at once as a new player
+      if (a.state !== 'blocked') actions.push(deleteCard(a, reload));
     }
     const [ledgerList, ledgerMore] = pager(d.ledger, (before) => api('GET', 'ledger', { pid: id, before }), (r) => ledgerRow(r, false), 'No coin history.');
     const [giftList, giftMore] = pager(gifts, (before) => api('GET', 'ledger', { pid: id, kind: 'gift', before }), (r) => ledgerRow(r, false), 'No gifts sent or received.');
@@ -1036,7 +1037,16 @@
     const reason = textBox({ maxLength: 120 });
     const out = msgLine();
     const submit = h('button.btn.btn-primary', { type: 'submit', text: 'UNBLOCK' });
-    const form = h('form.form', null, field('REASON (OPTIONAL)', reason), out, submit);
+    const form = h(
+      'form.form',
+      null,
+      h('p.help', {
+        text: 'A blocked player cannot be deleted: its phone would start again at once as a new player, with the welcome bonus. To keep the player out, keep the block. To let the phone start again, UNBLOCK, then DELETE.',
+      }),
+      field('REASON (OPTIONAL)', reason),
+      out,
+      submit,
+    );
     confirmFlow({
       form,
       submit,
@@ -1060,7 +1070,7 @@
       'form.form',
       null,
       h('p.help', {
-        text: `Removes the account, so its phone starts again as a new player. Waiting withdrawals are rejected (the coins back to ${WIN}), then the coins left are written off. Not while the player is in a paid room, or started a payment in the last 24 hours that has not come in. A payment that still arrives after the delete adds no coins: it shows under COIN ORDERS as PAID, PLAYER DELETED, to refund by UPI. The history stays.`,
+        text: `Removes the account, so its phone starts again as a new player (to keep someone out, BLOCK instead). Waiting withdrawals are rejected (the coins back to ${WIN}), then the coins left are written off. Not while the player is in a paid room, or started a payment in the last 24 hours that has not come in. A payment that still arrives after the delete adds no coins: it shows under COIN ORDERS as PAID, PLAYER DELETED, to refund by UPI. The history stays.`,
       }),
       field('REASON', reason),
       field("TYPE THE PLAYER'S NAME TO CONFIRM", typed, `Or the first 8 characters of the id: ${short(a.id)}`),

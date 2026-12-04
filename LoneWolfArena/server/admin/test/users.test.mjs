@@ -374,6 +374,29 @@ describe('DELETE', () => {
     audit(env);
   });
 
+  test('never a blocked player (its phone would be back at once as a new player): 409 "blocked"; UNBLOCK, then DELETE', async () => {
+    const env = freshEnv({ signup_bonus: 10 });
+    const x = await player(env, 'Cheater');
+    give(env, x, 30);
+    const b = await loggedIn(env);
+    assert.equal((await b.post('user/block', { id: x.id, reason: 'cheating', confirm: 'Cheater', op: newOp() })).status, 200);
+    const op = newOp();
+    const r = await b.post('user/delete', { id: x.id, reason: 'cheating', confirm: 'Cheater', op });
+    assert.deepEqual([r.status, r.body.err], [409, 'blocked']);
+    assert.match(r.body.msg, /UNBLOCK first/);
+    assert.deepEqual(q1(env, 'SELECT closed, blocked, coins FROM accounts WHERE id = ?', x.id), { closed: 1, blocked: 1, coins: 40 }, 'still blocked, the coins kept');
+    assert.deepEqual(logRows(env, 'delete'), [], 'no audit row');
+    assert.equal(q(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind = 'writeoff'")[0].n, 0);
+    // the phone stays out: no new account, no second welcome bonus
+    assert.deepEqual([(await get(env, x, '/v1/me')).body.err, (await hello(env, x)).status], ['blocked', 403]);
+    assert.equal(q(env, "SELECT COUNT(*) AS n FROM ledger WHERE pid = ? AND kind = 'bonus'", x.id)[0].n, 1);
+    // the same op after an UNBLOCK is a new try: it deletes
+    assert.equal((await b.post('user/unblock', { id: x.id, reason: 'to delete', op: newOp() })).status, 200);
+    assert.deepEqual((await b.post('user/delete', { id: x.id, reason: 'cheating', confirm: 'Cheater', op })).body, { ok: true, again: false, deleted: true });
+    assert.equal(q1(env, 'SELECT id FROM accounts WHERE id = ?', x.id), null);
+    audit(env);
+  });
+
   test('deleting an account a recovery closed sends its waiting withdrawals back to the phone the player uses now', async () => {
     const env = freshEnv();
     const old = await player(env, 'OldOne');

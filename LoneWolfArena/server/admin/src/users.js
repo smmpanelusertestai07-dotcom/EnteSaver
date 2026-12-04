@@ -245,8 +245,11 @@ export async function unblock(cx) {
 }
 
 // POST user/delete {id, reason, confirm, op}: removes the account so its phone can start again as a
-// new player. Only when it is in no open or running challenge and started no payment in the last
-// 24 h that is still pending (the time a payment is likely to come in). In one batch: its waiting
+// new player. Never while it is blocked: the phone keeps its key, so its next hello would make the
+// same id again at once as a new open account (with the welcome bonus); BLOCK is what keeps a player
+// out, and UNBLOCK then DELETE is the way to let the phone start again. Only when it is in no open or
+// running challenge and started no payment in the last 24 h that is still pending (the time a
+// payment is likely to come in). In one batch: its waiting
 // withdrawals are rejected (the coins back to WINNING, a withdraw_back row each), its remaining coins
 // are written off (a writeoff row), its restore blob is deleted, then the account row. The ledger,
 // orders, withdrawals, entries and gifts stay for the books. A payment that still comes after the
@@ -279,7 +282,7 @@ export async function remove(cx) {
             'back_to', CASE WHEN ${WAITING} > 0 AND ${home} != ?5 THEN ${home} END,
             'written_off', json_object('deposit', a.coins - a.win_coins,
               'winning', a.win_coins + CASE WHEN ${home} = ?5 THEN ${WAITING} ELSE 0 END, 'paid_coins', a.paid_coins)), ?7, ?1, ?2
-        FROM accounts a WHERE a.id = ?5 AND ${CONFIRMED}
+        FROM accounts a WHERE a.id = ?5 AND ${CONFIRMED} AND a.blocked = 0
           AND NOT EXISTS (SELECT 1 FROM entries WHERE pid = ?5 AND st IN ('paid', 'in'))
           AND NOT EXISTS (SELECT 1 FROM challenges WHERE host = ?5 AND state IN ('open', 'started'))
           AND NOT EXISTS (SELECT 1 FROM pay_orders WHERE pid = ?5 AND state = 'pending' AND created > ?9)
@@ -304,6 +307,11 @@ export async function remove(cx) {
   );
   if (res.state === 'no') {
     const a = await whyNot(db, id);
+    if (a.blocked) {
+      throw new HttpError(409, 'blocked', {
+        msg: 'This player is blocked. A delete would let the phone start again at once as a new player (with the welcome bonus). To keep the player out, keep the block; to let the phone start again, UNBLOCK first, then DELETE.',
+      });
+    }
     if (a.active || a.hosting) throw new HttpError(409, 'busy', { msg: 'This player is in an open or running paid room: refund the room or wait for its end.' });
     if (a.pending && a.pending > cx.now - DAY) {
       throw new HttpError(409, 'orders', {

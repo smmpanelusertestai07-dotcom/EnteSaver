@@ -250,7 +250,10 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   and its relay connections already open close (and its retained messages go) at the relay's next
   hourly alarm; restore, recovery and gifts to it are refused. Its coins, recovery code and restore
   copy are kept for an UNBLOCK. DELETE removes the account row (after the panel's checks), so the
-  phone can start again as a new player; the ledger, orders and withdrawals stay for the books. A
+  phone can start again as a new player; the ledger, orders and withdrawals stay for the books.
+  DELETE is refused while the player is blocked (the phone would be back at once as a new player,
+  with the welcome bonus): BLOCK is the way to keep someone out; UNBLOCK, then DELETE, lets the
+  phone start again. A
   payment that comes after a DELETE adds no coins anywhere: its order turns 'orphan' and HOME shows
   a TO REFUND BY UPI tile (COIN ORDERS, state PAID, PLAYER DELETED, with the UTR): send that money
   back by UPI by hand.

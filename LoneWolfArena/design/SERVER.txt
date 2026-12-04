@@ -516,17 +516,20 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
       this ADD.
     BLOCK: POST user/block {id, reason, confirm, op}; UNBLOCK: POST user/unblock {id, reason?, op}.
       See BLOCK below.
-    DELETE: POST user/delete {id, reason, confirm, op}: refused while the account is in an open or
-      running paid room or hosts one (409 "busy"), or has an order of the last 24 h still pending
-      (409 "orders" {until}: most payments come within minutes). One batch: its waiting
-      withdrawals are rejected (the coins back to WINNING of the account the player's coins are in
-      now, "Withdrawal rejected: Account deleted: <reason>"), the coins left are written off (kind
-      writeoff, "Removed (account deleted): <reason>"), its restore row and the account row are
-      deleted. The ledger, orders, withdrawals, entries and gifts stay for the books. The phone's
-      next hello makes a new account (with a welcome bonus, while there is room). A payment that
-      still comes after the delete (an older pending order, or a failed one TranzUPI turns to
-      SUCCESS) adds no coins: the order becomes 'orphan' (BUY COINS), shown on HOME and in the
-      orders as PAID, PLAYER DELETED, to refund by UPI with its UTR.
+    DELETE: POST user/delete {id, reason, confirm, op}: refused while the account is blocked (409
+      "blocked": the phone keeps its key, so a delete would let it start again at once as a new
+      player with the welcome bonus; BLOCK keeps a player out, UNBLOCK then DELETE lets the phone
+      start again), while it is in an open or running paid room or hosts one (409 "busy"), or has an
+      order of the last 24 h still pending (409 "orders" {until}: most payments come within
+      minutes). One batch: its waiting withdrawals are rejected (the coins back to WINNING of the
+      account the player's coins are in now, "Withdrawal rejected: Account deleted: <reason>"), the
+      coins left are written off (kind writeoff, "Removed (account deleted): <reason>"), its
+      restore row and the account row are deleted. The ledger, orders, withdrawals, entries and
+      gifts stay for the books. The phone's next hello makes a new account (with a welcome bonus,
+      while there is room). A payment that still comes after the delete (an older pending order,
+      or a failed one TranzUPI turns to SUCCESS) adds no coins: the order becomes 'orphan' (BUY
+      COINS), shown on HOME and in the orders as PAID, PLAYER DELETED, to refund by UPI with its
+      UTR.
     confirm (BLOCK and DELETE): the player's name (any case) or the first 8 characters of the id,
       checked in the batch's gate; else nothing happens (409).
   TRANSACTIONS: GET ledger?pid=&q=&kind=&from=&to=&ref=&before= -> {list, next}: the ledger of
@@ -551,7 +554,8 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
   refuses the account's login at once (CONNACK 5) and closes its connections already open (and
   deletes its retained messages) at its next hourly alarm; restore (find), recovery and gifts to it
   are refused, as for any closed account. Its coins, recovery code and restore row stay; ADD /
-  MINUS may still correct it; it gets no BONUS TO ALL and still counts against max_accounts.
+  MINUS may still correct it; it gets no BONUS TO ALL and still counts against max_accounts. It
+  cannot be DELETEd while blocked (409 "blocked"): a delete is what lets a phone start again.
   UNBLOCK: closed = 0, blocked = 0, only for a blocked account. An account a recovery closed
   (moved_to set, blocked = 0) can be neither blocked nor unblocked, so RESTORE COINS keeps its
   meaning.
