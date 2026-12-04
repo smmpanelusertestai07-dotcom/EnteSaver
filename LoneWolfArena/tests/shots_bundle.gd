@@ -1,6 +1,6 @@
 extends Node
 ## Screenshot tour of the legendary outfit (CharacterModel.LEGENDARY_ID) where a player sees it:
-##   tools/qa/capture.sh <out_dir> 1560x720 script:res://tests/shots_bundle.gd
+##   LW_ROUNDS_TO_WIN=1 tools/qa/capture.sh <out_dir> 1560x720 script:res://tests/shots_bundle.gd
 ## b01 the lobby with the outfit worn (front, its aura behind the hero, the podium's edge in its
 ## blue), b02 the hero turned round (back), b03 the same on LOW graphics (the aura's static glow),
 ## b04 the wardrobe with the outfit's card picked, b05 another outfit picked there (no aura), b06 a
@@ -87,12 +87,15 @@ func run(at: Node) -> int:
 		b.global_position = arena.call("closest_nav_point", p.global_position + fwd * 9.0)
 		await at.wait(0.6)
 		await at.shot("b06_match")
-		# the bot goes down in every round (FIRST TO n; LW_ROUNDS_TO_WIN=1 makes it one) until the results
+		# the bot goes down in every round until the results (FIRST TO n: LW_ROUNDS_TO_WIN=1 makes it
+		# one round; the breaks between rounds sped up, as each next round sets the time scale back)
 		var start := Time.get_ticks_msec()
 		while not arena.get("_result_shown") and Time.get_ticks_msec() - start < 240000:
+			Engine.time_scale = 4.0
 			if arena.get("phase") == 1 and b.alive:
 				b.take_damage(9999.0, "head", p, p.global_position)
-			await at.wait(0.5)
+			await at.wait(0.25)
+		Engine.time_scale = 1.0
 		_check(bool(arena.get("_result_shown")), "the match ends on its results")
 		await at.wait(1.5)
 		await at.shot("b07_results")
