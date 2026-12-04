@@ -201,6 +201,10 @@ func _apply_quality() -> void:
 	if motes:
 		motes.visible = g >= 1 and bool(Game.settings.visual_effects)
 		motes.emitting = motes.visible
+	# an outfit's emission (CharacterModel.glow_wanted): off on LOW, on every model on the stage
+	for cm: Variant in [model] + _member_models.values():
+		if is_instance_valid(cm):
+			(cm as CharacterModel).set_glow(g >= 1)
 	PerfGovernor.attach(self, float(q[0]), false)
 
 

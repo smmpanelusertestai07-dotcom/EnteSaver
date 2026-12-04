@@ -21,6 +21,7 @@ const OUTFIT_COLORS := {
 	"neon": Color(0.22, 0.86, 0.96),        # NEON STRIKER: its cyan edge
 	"shadow": Color(0.92, 0.33, 0.30),      # SHADOW OPS: red night light
 	"royal": Color(1.0, 0.74, 0.18),        # ROYAL GOLD: gold
+	"wolf": Color(0.20, 0.56, 1.0),         # NIGHT ALPHA: its neon blue (bluer than NEON STRIKER's cyan)
 }
 
 ## The categories: [kind, tab caption] and each pose's name and line ("" = the game's choice).

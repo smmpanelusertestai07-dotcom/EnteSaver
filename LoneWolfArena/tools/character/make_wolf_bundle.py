@@ -1,0 +1,941 @@
+"""The legendary outfit NIGHT ALPHA (bundle id "wolf"), made without Blender: it wears meshes that
+character.glb already has (the NEON STRIKER jacket with its tee and trousers, its mask and shoes,
+the SHADOW OPS gloves) with textures of its own, painted here in UV space.
+
+How: every mesh is baked into a UV-space G-buffer (for each texel the triangle's rest-pose position
+and normal, its UV island, its bone weights; padded past the islands' borders so mipmaps never bleed
+black). The garment's open edges (the jacket's front edges and hem, the cuffs, the collar, the tee's
+hem, the trousers' ankles) are found as the boundary loops of the mesh welded by position, and
+every texel knows its 3D distance to them; the motifs are drawn by 3D position, so they run on
+across UV seams and islands without a break: the chest wolf (the game's own wolf mark from
+tools/media/make_icon.py drawn as neon line art) spans the open jacket's fronts, the pocket flaps
+and the tee between them as one picture from the front; the back wolf is drawn the right way round
+for a viewer behind; nothing is mirrored or stretched. The fabric keeps the source textures' fine
+grain (MakeHuman CC0), re-graded to black.
+
+Writes into assets/character/ (with Godot .import settings like the other outfits' textures:
+lossless, mipmaps):
+  character_wolf_Jacket.jpg      1024  jacket, tee and joggers (albedo)
+  character_wolf_Jacket_glow.png 1024  their glow (emission mask, the neon blue: grey = strength)
+  character_wolf_Mask.jpg         256  the face mask with the wolf muzzle line art
+  character_wolf_Mask_glow.png    256
+  character_wolf_Gloves.png       512  fingerless gloves (alpha cuts the fingers free)
+  character_wolf_Gloves_glow.png  512  the wrist bands
+  character_wolf_Shoes.jpg        512  black and white sneakers, blue soles
+  character_wolf_Shoes_glow.png   512
+and adds (or replaces) the "wolf" bundle in assets/character/manifest.json: its meshes, the body
+parts it hides, and "skins": the textures that replace each mesh's own while it is worn (read by
+scripts/character_model.gd). The lobby's aura art (the flame wolf head) is made by
+tools/media/make_aura.py.
+
+usage: python3 tools/character/make_wolf_bundle.py [--out DIR] [--preview DIR]
+  --out DIR      write the textures there instead of assets/character (the manifest is left alone)
+  --preview DIR  also write UV-layout previews (islands, edges, regions) for checking
+Needs numpy, Pillow and scipy (as tools/media/make_icon.py). Deterministic."""
+from __future__ import annotations
+
+import io
+import json
+import math
+import os
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+from scipy import ndimage
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools", "media"))
+from gltf_read import Glb  # noqa: E402
+import make_icon as WOLF  # noqa: E402  (the game's wolf mark: P, OUTLINE_R, FACETS, EYE, NOSE, ...)
+
+ARGS = sys.argv[1:]
+
+
+def arg(name, default=None):
+    return ARGS[ARGS.index(name) + 1] if name in ARGS else default
+
+
+CHAR = os.path.join(ROOT, "assets", "character")
+OUT = arg("--out", CHAR)
+PREVIEW = arg("--preview")
+GLB = os.path.join(CHAR, "character.glb")
+BUNDLE = "wolf"
+NAME = "NIGHT ALPHA"
+
+# The bundle: the meshes it wears (existing ones), the texture each gets, the body parts it hides.
+JACKET, MASK, GLOVES, SHOES = "Outfit_neon_Jacket", "Outfit_neon_Mask", "Outfit_shadow_Gloves", "Outfit_neon_Shoes"
+# The jacket covers the arms and legs (it carries the tee and the trousers); the gloves are
+# fingerless, so the hands stay; the shoes enclose the feet.
+HIDE = ["Body_ArmsUpper", "Body_ArmsLower", "Body_LegsUpper", "Body_LegsLower", "Body_Feet"]
+
+# Colours (sRGB 0..1). The blacks are lifted off pure black so the outfit still reads in a dim
+# match; the neon is the game's cyan pushed to blue.
+JACKET_BLACK = np.array([0.085, 0.088, 0.098])
+TEE_BLACK = np.array([0.072, 0.074, 0.082])
+JOGGER_BLACK = np.array([0.105, 0.108, 0.118])
+RIB_BLACK = np.array([0.060, 0.062, 0.070])
+WHITE = np.array([0.90, 0.91, 0.92])
+SILVER = np.array([0.66, 0.68, 0.72])
+NEON = np.array([0.20, 0.72, 1.00])        # the glow's colour in the albedo (the emission adds light)
+NEON_CORE = np.array([0.78, 0.95, 1.00])   # the hot centre of a lit line
+GUNMETAL = np.array([0.30, 0.32, 0.36])
+EMBLEM_FILL = np.array([0.025, 0.06, 0.13])   # the wolves' dark navy ground
+
+AX_X, AX_Y, AX_Z = np.eye(3)
+# The chest wolf: centre (rest pose, m), its box (the mark fills 91 % of it: ~14 cm wide, between
+# the chest pockets and under the lapels' tips) and the clear margin round it.
+CHEST_C = np.array([0.0, 1.285, 0.16])
+CHEST_BOX = 0.165
+CHEST_CLEAR = 0.008
+# The joggers (rest pose heights, m): the cargo pockets' centre, the left thigh's band, the
+# hanging straps' angle round the thigh from the front (rad), their buckle and their end.
+POCKET_Y = 0.70
+BAND_Y = 0.845
+STRAP_ANGLE = 0.55
+STRAP_BUCKLE = 0.80
+STRAP_END = 0.60
+
+
+# ---------------------------------------------------------------- UV bake
+
+class Bake:
+    """A mesh's UV-space G-buffer at size x size: per texel cov (covered by a triangle), tri, isl
+    (UV island), pos and nrm (rest pose, glTF axes), w (barycentric) and the mesh arrays."""
+
+    def __init__(self, glb, mesh_name, size, pad=8):
+        m = glb.mesh(mesh_name)
+        self.name = mesh_name
+        self.size = size
+        self.P = m["POSITION"].astype(np.float64)
+        self.N = m["NORMAL"].astype(np.float64)
+        self.UV = m["TEXCOORD_0"].astype(np.float64)
+        self.J = m["JOINTS_0"].astype(np.int64)
+        self.W = m["WEIGHTS_0"].astype(np.float64)
+        self.F = m["indices"]
+        self.bones = glb.bone_names()
+        self._islands()
+        self._raster()
+        self._pad(pad)
+
+    def _islands(self):
+        parent = np.arange(len(self.P))
+
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+        for a, b, c in self.F:
+            ra = find(a)
+            parent[find(b)] = ra
+            parent[find(c)] = ra
+        roots = np.array([find(i) for i in range(len(self.P))])
+        _, self.vert_isl = np.unique(roots, return_inverse=True)
+        self.tri_isl = self.vert_isl[self.F[:, 0]]
+
+    def _raster(self):
+        s = self.size
+        self.tri = np.full((s, s), -1, np.int64)
+        self.w = np.zeros((s, s, 3))
+        uv = self.UV * s
+        for t, (a, b, c) in enumerate(self.F):
+            pa, pb, pc = uv[a], uv[b], uv[c]
+            x0 = max(int(math.floor(min(pa[0], pb[0], pc[0]) - 0.5)), 0)
+            x1 = min(int(math.ceil(max(pa[0], pb[0], pc[0]) + 0.5)), s - 1)
+            y0 = max(int(math.floor(min(pa[1], pb[1], pc[1]) - 0.5)), 0)
+            y1 = min(int(math.ceil(max(pa[1], pb[1], pc[1]) + 0.5)), s - 1)
+            if x1 < x0 or y1 < y0:
+                continue
+            xs, ys = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+            d = (pb[1] - pc[1]) * (pa[0] - pc[0]) + (pc[0] - pb[0]) * (pa[1] - pc[1])
+            if abs(d) < 1e-12:
+                continue
+            w0 = ((pb[1] - pc[1]) * (xs - pc[0]) + (pc[0] - pb[0]) * (ys - pc[1])) / d
+            w1 = ((pc[1] - pa[1]) * (xs - pc[0]) + (pa[0] - pc[0]) * (ys - pc[1])) / d
+            w2 = 1.0 - w0 - w1
+            eps = -1e-6
+            inside = (w0 >= eps) & (w1 >= eps) & (w2 >= eps)
+            if not inside.any():
+                continue
+            yy, xx = np.nonzero(inside)
+            self.tri[y0 + yy, x0 + xx] = t
+            self.w[y0 + yy, x0 + xx] = np.stack([w0[inside], w1[inside], w2[inside]], -1)
+        self.cov = self.tri >= 0
+        self._attrs()
+
+    def _attrs(self):
+        t = np.where(self.cov, self.tri, 0)
+        f = self.F[t]                                  # (s, s, 3) vertex ids
+        w = self.w[..., :, None]
+        self.pos = (self.P[f] * w).sum(-2)
+        n = (self.N[f] * w).sum(-2)
+        self.nrm = n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
+        self.isl = np.where(self.cov, self.tri_isl[t], -1)
+
+    def _pad(self, pad):
+        """Texels outside the islands take their nearest covered texel's triangle (pad px)."""
+        if pad <= 0:
+            return
+        dist, (iy, ix) = ndimage.distance_transform_edt(~self.cov, return_indices=True)
+        grow = (~self.cov) & (dist <= pad)
+        self.tri[grow] = self.tri[iy[grow], ix[grow]]
+        self.w[grow] = self.w[iy[grow], ix[grow]]
+        self.inside = self.cov.copy()            # the real islands (stitches, alpha)
+        self.cov = self.tri >= 0
+        self._attrs()
+
+    def vertex_scalar(self, values):
+        """A per-vertex scalar interpolated to the texels."""
+        t = np.where(self.cov, self.tri, 0)
+        return (values[self.F[t]] * self.w).sum(-1)
+
+    def bone_weight(self, pred):
+        """Per texel: the summed skin weight of the bones whose name passes pred."""
+        sel = np.array([bool(pred(b)) for b in self.bones])
+        vw = (self.W * sel[self.J]).sum(-1)
+        return self.vertex_scalar(vw)
+
+    def island_mask(self, ids):
+        return np.isin(self.isl, list(ids)) & self.cov
+
+    def edge_distance(self, segments):
+        """3D distance (m) from every covered texel to the nearest of `segments` (k, 2, 3)."""
+        out = np.full((self.size, self.size), np.inf)
+        if len(segments) == 0:
+            return out
+        idx = np.nonzero(self.cov)
+        p = self.pos[idx]
+        a = segments[:, 0][None]
+        ab = (segments[:, 1] - segments[:, 0])[None]
+        best = np.full(len(p), np.inf)
+        for s0 in range(0, len(p), 20000):
+            q = p[s0:s0 + 20000, None, :]
+            t = np.clip(((q - a) * ab).sum(-1) / np.maximum((ab * ab).sum(-1), 1e-12), 0.0, 1.0)
+            d = np.linalg.norm(q - (a + ab * t[..., None]), axis=-1)
+            best[s0:s0 + 20000] = d.min(1)
+        out[idx] = best
+        return out
+
+
+def _open_edges(bake):
+    """The open edges of the mesh welded by position: (welded vertex ids, {(wa, wb): (u, v, tri)})."""
+    key = np.round(bake.P / 2e-4).astype(np.int64)
+    _, wid = np.unique(key, axis=0, return_inverse=True)
+    wid = wid.ravel()
+    seen = {}
+    for t, (a, b, c) in enumerate(bake.F):
+        for u, v in ((a, b), (b, c), (c, a)):
+            k = (min(wid[u], wid[v]), max(wid[u], wid[v]))
+            seen[k] = None if k in seen else (u, v, t)
+    return wid, {k: e for k, e in seen.items() if e is not None}
+
+
+def boundary_segments(bake):
+    """The open edges of a mesh welded by position: [(p0, p1, island)] per boundary edge."""
+    _, edges = _open_edges(bake)
+    return [(bake.P[u], bake.P[v], int(bake.tri_isl[t])) for u, v, t in edges.values()]
+
+
+def boundary_loops(bake, islands):
+    """The open edges of the given islands chained in order: a list of (n, 3) point arrays."""
+    wid, edges = _open_edges(bake)
+    adj, pos = {}, {}
+    for (ka, kb), (u, v, t) in edges.items():
+        if bake.tri_isl[t] not in islands:
+            continue
+        adj.setdefault(ka, []).append(kb)
+        adj.setdefault(kb, []).append(ka)
+        pos[wid[u]] = bake.P[u]
+        pos[wid[v]] = bake.P[v]
+    loops, done = [], set()
+    for s in adj:
+        if s in done:
+            continue
+        loop, prev, cur = [s], None, s
+        done.add(s)
+        while True:
+            nxt = [n for n in adj[cur] if n != prev and n not in done]
+            if not nxt:
+                break
+            prev, cur = cur, nxt[0]
+            loop.append(cur)
+            done.add(cur)
+        loops.append(np.array([pos[i] for i in loop]))
+    return loops
+
+
+def opening_edge(loop, neck):
+    """A collar's loop split at its two lowest points (the lapels' tips): the half nearer the neck
+    (the opening: the hood's edge, not the edge lying on the shoulders), as segments (k, 2, 3)."""
+    y = loop[:, 1]
+    i0 = int(np.argmin(y))
+    other = np.nonzero(np.sign(loop[:, 0]) != np.sign(loop[i0, 0]))[0]
+    i1 = int(other[np.argmin(y[other])])
+    a, b = sorted((i0, i1))
+    halves = [loop[a:b + 1], np.concatenate([loop[b:], loop[:a + 1]])]
+    r = [np.hypot(h[:, 0] - neck[0], h[:, 2] - neck[2]).mean() for h in halves]
+    inner = halves[int(np.argmin(r))]
+    return np.stack([inner[:-1], inner[1:]], 1)
+
+
+def pick(segs, cond):
+    sel = [np.stack([a, b]) for a, b, i in segs if cond(a, b, i)]
+    return np.array(sel) if sel else np.zeros((0, 2, 3))
+
+
+# ---------------------------------------------------------------- drawing helpers
+
+def smooth_band(d, lo, hi, soft):
+    """1 inside [lo, hi] (metres), soft edges of `soft` m (anti-aliased bands along edges)."""
+    return np.clip((d - lo) / soft + 0.5, 0, 1) * np.clip((hi - d) / soft + 0.5, 0, 1)
+
+
+def noise(size, scale, seed, octaves=3):
+    """Smooth value noise in 0..1 (size x size), feature size `scale` px."""
+    rng = np.random.default_rng(seed)
+    acc = np.zeros((size, size))
+    amp, tot = 1.0, 0.0
+    for o in range(octaves):
+        cells = max(2, int(size / (scale / (2 ** o))))
+        g = rng.random((cells + 1, cells + 1))
+        im = Image.fromarray((g * 255).astype(np.uint8)).resize((size, size), Image.BICUBIC)
+        acc += np.asarray(im, float) / 255.0 * amp
+        tot += amp
+        amp *= 0.5
+    return acc / tot
+
+
+def luminance_detail(img_bytes, size, strength):
+    """The source texture's fine grain as a multiplier around 1 (large shading removed)."""
+    im = Image.open(io.BytesIO(img_bytes)).convert("L").resize((size, size), Image.LANCZOS)
+    a = np.asarray(im, float) / 255.0
+    blur = ndimage.gaussian_filter(a, size / 128.0)
+    rel = (a + 0.02) / (blur + 0.02)
+    return 1.0 + (np.clip(rel, 0.4, 1.8) - 1.0) * strength
+
+
+def wolf_art(res, line=0.024, facet_lines=True):
+    """The game's wolf mark (tools/media/make_icon.py) as neon line art: (lines, fill, eyes) as
+    float arrays res x res in 0..1. The art spans x 0..1, y 0..1 of the box (y down)."""
+    S = res * 4
+
+    def tp(pts):
+        return [(x * S, y * S) for x, y in pts]
+    sil = [tuple(p) for p in wolf_silhouette()]
+    lines = Image.new("L", (S, S), 0)
+    d = ImageDraw.Draw(lines)
+    lw = max(2, int(line * S))
+    d.line(tp(sil + [sil[0]]), fill=255, width=lw, joint="curve")
+    if facet_lines:
+        # the inner facet seams that draw the face (brow, cheeks, muzzle), thinner
+        keys = [("T0", "F1"), ("F1", "E3"), ("F1", "F2"), ("F2", "C3"), ("F2", "N1"), ("F0", "N0"), ("N1", "N2"),
+                ("N2", "M1"), ("N1", "N3"), ("F3", "N2"), ("F2", "F3"), ("E1", "F1")]
+        for side in (0, 1):
+            for a, b in keys:
+                pts = [WOLF.P[a], WOLF.P[b]]
+                if side:
+                    pts = WOLF.mirror(pts)
+                d.line(tp(pts), fill=200, width=max(1, int(lw * 0.55)))
+    fill = Image.new("L", (S, S), 0)
+    fd = ImageDraw.Draw(fill)
+    fd.polygon(tp(sil), fill=255)
+    eyes = Image.new("L", (S, S), 0)
+    ed = ImageDraw.Draw(eyes)
+    for side in (0, 1):
+        f = WOLF.mirror if side else (lambda p: p)
+        ed.polygon(tp(f(WOLF.EYE)), fill=255)
+        d.line(tp(f(WOLF.INNER_EAR) + [f(WOLF.INNER_EAR)[0]]), fill=230, width=max(1, int(lw * 0.6)))
+    ed.polygon(tp(WOLF.NOSE), fill=255)
+    out = []
+    for im in (lines, fill, eyes):
+        out.append(np.asarray(im.resize((res, res), Image.LANCZOS), float) / 255.0)
+    return out
+
+
+def wolf_silhouette():
+    """The wolf mark's outline (closed polygon, (n, 2), x 0..1 right, y 0..1 down)."""
+    sil_r = [WOLF.P[k] for k in WOLF.OUTLINE_R]
+    return np.array(sil_r + WOLF.mirror(sil_r[::-1])[1:-1], float)
+
+
+def polygon_distance(xy, poly, mask):
+    """Distance from the points xy[mask] (2D) to the closed polygon's edges (inf elsewhere)."""
+    out = np.full(xy.shape[:-1], np.inf)
+    p = xy[mask]
+    a = poly
+    ab = np.roll(poly, -1, axis=0) - poly
+    best = np.full(len(p), np.inf)
+    for s0 in range(0, len(p), 50000):
+        q = p[s0:s0 + 50000, None, :]
+        t = np.clip(((q - a) * ab).sum(-1) / np.maximum((ab * ab).sum(-1), 1e-12), 0.0, 1.0)
+        best[s0:s0 + 50000] = np.linalg.norm(q - (a + ab * t[..., None]), axis=-1).min(1)
+    out[mask] = best
+    return out
+
+
+def sample(img, u, v):
+    """Bilinear sample of a 2D float array (or HxWxC) at u, v in 0..1 (outside: 0)."""
+    h, w = img.shape[:2]
+    x = u * w - 0.5
+    y = v * h - 0.5
+    ok = (u >= 0) & (u <= 1) & (v >= 0) & (v <= 1)
+    coords = [np.clip(y, 0, h - 1), np.clip(x, 0, w - 1)]
+    if img.ndim == 2:
+        r = ndimage.map_coordinates(img, coords, order=1, mode="nearest")
+    else:
+        r = np.stack([ndimage.map_coordinates(img[..., c], coords, order=1, mode="nearest") for c in range(img.shape[2])], -1)
+    return np.where(ok if img.ndim == 2 else ok[..., None], r, 0)
+
+
+def project(bake, centre, right, up, normal, width, height, facing=0.25):
+    """(u, v, ok) of a planar decal: centre, its right / up axes and the normal it faces (texels
+    whose surface is not across that direction get ok = False; either side of the surface counts:
+    the cloth is one layer drawn double-sided and some panels' normals point inward). u runs along
+    `right`, v down along -up."""
+    rel = bake.pos - centre
+    u = (rel @ right) / width + 0.5
+    v = 0.5 - (rel @ up) / height
+    ok = bake.cov & (np.abs(bake.nrm @ normal) > facing) & (u >= 0) & (u <= 1) & (v >= 0) & (v <= 1)
+    return u, v, ok
+
+
+def blend(base, col, a):
+    a = np.clip(a, 0, 1)[..., None]
+    return base * (1 - a) + np.asarray(col) * a
+
+
+def rib(bake, axis_pos, pitch, depth):
+    """Knit rib shading: stripes across the band (a multiplier around 1)."""
+    return 1.0 + depth * np.sin(axis_pos / pitch * 2 * np.pi)
+
+
+def stitches(bake, mask, inset_px, dash_px, seed=0):
+    """A dashed stitch line `inset_px` inside the border of each island in mask (0..1)."""
+    d = ndimage.distance_transform_edt(mask)
+    line = np.clip(1.0 - np.abs(d - inset_px) / 0.9, 0, 1)
+    yy, xx = np.mgrid[0:bake.size, 0:bake.size]
+    dash = (np.sin((xx + yy) / dash_px * np.pi) > -0.2).astype(float)
+    return line * dash * mask
+
+
+def save_jpg(path, rgb, quality=88):
+    Image.fromarray((np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB").save(path, quality=quality, optimize=True)
+
+
+def save_png(path, arr, mode):
+    a = (np.clip(arr, 0, 1) * 255 + 0.5).astype(np.uint8)
+    Image.fromarray(a, mode).save(path, optimize=True)
+
+
+def write_import(path):
+    """Godot import settings like the other character textures: lossless, mipmaps."""
+    res = "res://" + os.path.relpath(path, ROOT).replace(os.sep, "/")
+    lines = ["[remap]", "", 'importer="texture"', 'type="CompressedTexture2D"', "", "[deps]", "",
+             'source_file="%s"' % res, "", "[params]", "",
+             "compress/mode=0", "compress/high_quality=false", "compress/lossy_quality=0.7",
+             "compress/uastc_level=0", "compress/rdo_quality_loss=0.0", "compress/hdr_compression=1",
+             "compress/normal_map=0", "compress/channel_pack=0", "mipmaps/generate=true", "mipmaps/limit=-1",
+             "roughness/mode=0", 'roughness/src_normal=""', "process/channel_remap/red=0",
+             "process/channel_remap/green=1", "process/channel_remap/blue=2", "process/channel_remap/alpha=3",
+             "process/fix_alpha_border=true", "process/premult_alpha=false", "process/normal_map_invert_y=false",
+             "process/hdr_as_srgb=false", "process/hdr_clamp_exposure=false", "process/size_limit=0",
+             "detect_3d/compress_to=0", ""]
+    imp = path + ".import"
+    if os.path.exists(imp):
+        old = open(imp).read()
+        # keep Godot's uid / dest lines: rewrite only the [params] block
+        head = old.split("[params]")[0]
+        open(imp, "w").write(head + "\n".join(lines[lines.index("[params]"):]))
+        return
+    open(imp, "w").write("\n".join(lines))
+
+
+# ---------------------------------------------------------------- the jacket (+ tee, joggers)
+
+def paint_jacket(glb, heads):
+    S = 1024
+    b = Bake(glb, JACKET, S)
+    segs = boundary_segments(b)
+    # Islands by what they are (found from their rest-pose places, not hard-coded ids).
+    cent = {}
+    for i in np.unique(b.vert_isl):
+        cent[i] = b.P[b.vert_isl == i].mean(0)
+
+    def ids(cond):
+        return [i for i, c in cent.items() if cond(c, b.P[b.vert_isl == i])]
+    legs = ids(lambda c, p: p[:, 1].min() < 0.3)
+    sleeves = ids(lambda c, p: abs(c[0]) > 0.3)
+    jacket_shell = ids(lambda c, p: c[1] > 0.85 and abs(c[0]) <= 0.3 and i_is_jacket(p))
+    collar = ids(lambda c, p: c[1] > 1.4 and abs(c[0]) > 0.04 and p[:, 1].min() > 1.25 and p[:, 1].min() < 1.3)
+    tee = [i for i in ids(lambda c, p: c[1] > 0.85 and abs(c[0]) <= 0.3) if i not in jacket_shell and i not in collar]
+    shell = set(jacket_shell) | set(sleeves) | set(collar)
+    m_legs = b.island_mask(legs)
+    m_shell = b.island_mask(shell)
+    m_tee = b.island_mask(tee)
+    m_sleeve = b.island_mask(sleeves)
+    m_collar = b.island_mask(collar)
+    leg_side = np.zeros((S, S))
+    for i in legs:
+        leg_side[b.island_mask([i])] = 1.0 if cent[i][0] > 0 else -1.0
+
+    # The open edges: the jacket's (front edges + hem: one loop), the cuffs, the collar's opening
+    # (the hood's edge round the neck, not its edge lying on the shoulders); the tee's hem; the
+    # joggers' ankles.
+    shell_segs = [s for s in segs if s[2] in shell and s[2] not in collar and s[2] not in sleeves]
+    hem_y = min(min(a[1], bb[1]) for a, bb, _ in shell_segs)
+    hem = pick(shell_segs, lambda a, bb, i: max(a[1], bb[1]) < hem_y + 0.035)
+    zip_e = pick(shell_segs, lambda a, bb, i: min(a[1], bb[1]) >= hem_y + 0.035 and a[2] > 0.02 and bb[2] > 0.02)
+    cuffs = pick(segs, lambda a, bb, i: i in sleeves)
+    opening = np.concatenate([opening_edge(lp, heads["neck_01"]) for lp in boundary_loops(b, set(collar))])
+    tee_hem = pick(segs, lambda a, bb, i: i in tee and max(a[1], bb[1]) < 1.0)
+    ankles = pick(segs, lambda a, bb, i: i in legs and max(a[1], bb[1]) < 0.2)
+    d_hem = b.edge_distance(hem)
+    d_zip = b.edge_distance(zip_e)
+    d_cuff = b.edge_distance(cuffs)
+    d_open = b.edge_distance(opening)
+    d_teehem = b.edge_distance(tee_hem)
+    d_ankle = b.edge_distance(ankles)
+
+    # The chest wolf, placed first: nothing else (zip, piping, stitches) crosses it. One picture
+    # across the jacket's fronts, the tee between them and the lapels' tips, as seen from the front.
+    res = 768
+    lines, fill, eyes = wolf_art(res)
+    u, v, ok = project(b, CHEST_C, AX_X, AX_Y, AX_Z, CHEST_BOX, CHEST_BOX, 0.3)
+    front = (b.pos[..., 2] > 0.05) & ~m_legs & ~m_sleeve & b.cov
+    ok &= front
+    ln, fl, ey = (sample(a, u, v) * ok for a in (lines, fill, eyes))
+    # every front texel's distance (m, in the front plane) to the wolf's silhouette: the zip, the
+    # stitches and the wear keep clear of it, the piping swerves round it at its usual offset
+    sil = wolf_silhouette()
+    poly = np.stack([CHEST_C[0] + (sil[:, 0] - 0.5) * CHEST_BOX, CHEST_C[1] + (0.5 - sil[:, 1]) * CHEST_BOX], 1)
+    d_em = np.where(fl > 0.5, 0.0, np.where(front, polygon_distance(b.pos[..., :2], poly, front), np.inf))
+    clear = np.clip((d_em - CHEST_CLEAR) / 0.002, 0, 1)
+
+    grain = luminance_detail(glb.image("neon_Jacket"), S, 0.55)
+    fine = noise(S, 6, 11, 2)
+    broad = noise(S, 90, 12, 3)
+    col = np.zeros((S, S, 3))
+    # base fabrics
+    shell_c = JACKET_BLACK * (0.86 + 0.28 * broad)[..., None] * grain[..., None]
+    col = np.where(m_shell[..., None], shell_c, col)
+    tee_c = TEE_BLACK * (0.92 + 0.16 * fine)[..., None]
+    col = np.where(m_tee[..., None], tee_c, col)
+    # light wear: the jacket's edges a little lighter
+    wear = np.clip(1 - np.minimum(np.minimum(d_hem, d_cuff), d_zip) / 0.025, 0, 1) * (noise(S, 14, 13) > 0.55)
+    col = col * (1 + 0.35 * wear * m_shell * clear)[..., None]
+
+    # --- the jacket: a gunmetal zip on the front edges, the piping beside it
+    zip_teeth = smooth_band(d_zip, 0.0, 0.006, 0.0015) * m_shell * (b.pos[..., 1] > hem_y + 0.04) * clear
+    teeth = (np.sin(b.pos[..., 1] / 0.0042 * 2 * np.pi) > -0.1) * 0.35 + 0.65
+    col = blend(col, GUNMETAL * teeth[..., None], zip_teeth)
+    pipe_zip = smooth_band(np.minimum(d_zip, d_em), 0.009, 0.0145, 0.002) * m_shell
+    # hem: a ribbed waistband with a glowing line along its top and a lit edge
+    band = smooth_band(d_hem, -1, 0.05, 0.003) * m_shell
+    col = blend(col, RIB_BLACK * rib(b, b.pos[..., 0] + b.pos[..., 2], 0.006, 0.18)[..., None], band)
+    pipe_hem = (smooth_band(d_hem, 0.046, 0.052, 0.0018) + smooth_band(d_hem, 0.0, 0.0045, 0.0015)) * m_shell
+    # cuffs: ribbed, a glowing ring
+    cband = smooth_band(d_cuff, -1, 0.045, 0.003) * m_sleeve
+    col = blend(col, RIB_BLACK * rib(b, b.pos[..., 1] * 0.7 + b.pos[..., 2], 0.005, 0.2)[..., None], cband)
+    pipe_cuff = (smooth_band(d_cuff, 0.038, 0.045, 0.0018) + smooth_band(d_cuff, 0.0, 0.004, 0.0015)) * m_sleeve
+    # the collar (the hood's rim lying round the neck): ribbed black, its opening lit
+    col = blend(col, RIB_BLACK * 1.15, m_collar * 0.6)
+    pipe_collar = smooth_band(np.minimum(d_open, d_em + 0.006), 0.003, 0.0085, 0.0018) * m_collar
+    # sleeves: a thin glowing line down the outer side, shoulder to cuff
+    pipe_sleeve = np.zeros((S, S))
+    for side in (1, -1):
+        sh = heads["upperarm_l" if side > 0 else "upperarm_r"]
+        el = heads["lowerarm_l" if side > 0 else "lowerarm_r"]
+        wr = heads["hand_l" if side > 0 else "hand_r"]
+        for a0, a1 in ((sh, el), (el, wr)):
+            ax = (a1 - a0) / np.linalg.norm(a1 - a0)
+            out = np.cross(ax, np.array([0.0, 0.0, 1.0])) * -side      # away from the body
+            out = out / np.linalg.norm(out)
+            rel = b.pos - a0
+            t = rel @ ax
+            seg_len = np.linalg.norm(a1 - a0)
+            radial = rel - t[..., None] * ax
+            rn = radial / np.maximum(np.linalg.norm(radial, axis=-1, keepdims=True), 1e-9)
+            ang = np.arccos(np.clip(rn @ out, -1, 1))
+            r = np.linalg.norm(radial, axis=-1)
+            arc = ang * r
+            on = (t > -0.01) & (t < seg_len + 0.01) & (d_cuff > 0.05)
+            pipe_sleeve = np.maximum(pipe_sleeve, smooth_band(arc, -1, 0.0028, 0.0015) * on * m_sleeve * (side * b.pos[..., 0] > 0))
+    # stitching along the panels' seams (the UV islands' borders), slightly lighter
+    st = stitches(b, b.inside & m_shell, 3.2, 3.0) + stitches(b, b.inside & m_legs, 3.2, 3.0)
+    col = col * (1 + 0.9 * np.clip(st, 0, 1) * clear)[..., None]
+
+    # --- the tee: black jersey, a white hem showing at the waist under the jacket
+    white = smooth_band(d_teehem, -1, 0.06, 0.004) * m_tee
+    col = blend(col, WHITE * (0.94 + 0.06 * fine)[..., None], white)
+
+    # --- the chest wolf: a dark navy patch, neon lines, lit eyes
+    col = blend(col, EMBLEM_FILL, fl * 0.92)
+    col = blend(col, NEON, ln)
+    col = blend(col, NEON_CORE, np.clip(ey * 1.2, 0, 1))
+    chest_glow = np.maximum.reduce([ln, ey, fl * 0.12])
+    # --- the back wolf: bigger, the right way round for a viewer behind (right = -x)
+    c_back = np.array([0.0, 1.27, -0.12])
+    u, v, ok = project(b, c_back, -AX_X, AX_Y, -AX_Z, 0.27, 0.27, 0.3)
+    ok &= (b.pos[..., 2] < 0.0) & m_shell & ~m_sleeve
+    ln_b, fl_b, ey_b = (sample(a, u, v) * ok for a in (lines, fill, eyes))
+    col = blend(col, EMBLEM_FILL, fl_b * 0.75)
+    col = blend(col, NEON, ln_b)
+    col = blend(col, NEON_CORE, np.clip(ey_b * 1.2, 0, 1))
+    back_glow = np.maximum.reduce([ln_b, ey_b, fl_b * 0.1])
+    # --- a small wolf high on the left sleeve (outer side, facing out and forward)
+    sh, el = heads["upperarm_l"], heads["lowerarm_l"]
+    ax = (sh - el) / np.linalg.norm(sh - el)
+    outward = np.cross(ax, AX_Z)                 # away from the body (+x, up)
+    outward /= np.linalg.norm(outward)
+    nrm = outward * 0.75 + np.array([0.0, 0.0, 0.66])
+    nrm /= np.linalg.norm(nrm)
+    right = np.cross(ax, nrm)
+    right /= np.linalg.norm(right)
+    c_sl = sh + (el - sh) * 0.36 + nrm * 0.05
+    u, v, ok = project(b, c_sl, right, ax, nrm, 0.075, 0.075, 0.45)
+    ok &= m_sleeve & (b.pos[..., 0] > 0) & (((b.pos - (sh + el) * 0.5) @ nrm) > 0)    # the near side only
+    ln_s, fl_s, ey_s = (sample(a, u, v) * ok for a in (lines, fill, eyes))
+    col = blend(col, EMBLEM_FILL, fl_s * 0.8)
+    col = blend(col, NEON, ln_s)
+    col = blend(col, NEON_CORE, ey_s)
+    sleeve_glow = np.maximum(ln_s, ey_s)
+
+    # --- the joggers
+    jog = paint_joggers(b, leg_side, d_ankle, heads)
+    col = np.where(m_legs[..., None], jog["col"], col)
+
+    piping = np.clip(pipe_zip + pipe_hem + pipe_cuff + pipe_collar + pipe_sleeve, 0, 1) * (fl < 0.5)
+    col = blend(col, NEON, piping)
+    glow = np.clip(np.maximum.reduce([piping, chest_glow, back_glow * 0.9, sleeve_glow, jog["glow"]]), 0, 1)
+    glow = np.maximum(glow, ndimage.gaussian_filter(glow, 1.2) * 0.6)
+    regions = {"shell": m_shell, "tee": m_tee, "legs": m_legs, "sleeves": m_sleeve}
+    return b, col, glow, regions
+
+
+def i_is_jacket(p):
+    """A jacket panel (back or front with pockets), not the tee: it reaches the hem (y < 0.93)
+    or is a pocket on the front (z > 0.1, x off centre)."""
+    c = p.mean(0)
+    return p[:, 1].min() < 0.94 or (abs(c[0]) > 0.07 and c[2] > 0.1 and (p[:, 1].max() - p[:, 1].min()) < 0.12)
+
+
+def leg_frame(b, heads, s):
+    """Per texel, round the thigh of side s (+1 left, -1 right): (theta, r): the angle round the
+    leg (0 = the front, +pi/2 = the outer side) and the distance from the hip-to-knee axis."""
+    a0 = heads["thigh_l" if s > 0 else "thigh_r"]
+    a1 = heads["calf_l" if s > 0 else "calf_r"]
+    ax = (a1 - a0) / np.linalg.norm(a1 - a0)
+    fwd = AX_Z - (AX_Z @ ax) * ax
+    fwd /= np.linalg.norm(fwd)
+    out = AX_X * s
+    out = out - (out @ ax) * ax - (out @ fwd) * fwd
+    out /= np.linalg.norm(out)
+    rel = b.pos - a0
+    radial = rel - (rel @ ax)[..., None] * ax
+    return np.arctan2(radial @ out, radial @ fwd), np.linalg.norm(radial, axis=-1)
+
+
+def paint_joggers(b, leg_side, d_ankle, heads):
+    """Black cargo joggers: ribbed ankle cuffs, knee seams, a cargo pocket on each outer thigh, a
+    strap hanging down the front of each thigh from under the jacket (black webbing, glowing
+    edges, a buckle, eyelets, a metal tip), a buckled band round the left thigh, a chain looping
+    from the left strap round the hip, stitched back pockets."""
+    S = b.size
+    m_legs = leg_side != 0
+    fine = noise(S, 5, 21, 2)
+    broad = noise(S, 70, 22, 3)
+    col = np.empty((S, S, 3))
+    col[:] = JOGGER_BLACK
+    col *= (0.84 + 0.22 * broad + 0.08 * fine)[..., None]
+    glow = np.zeros((S, S))
+    x, y, z = b.pos[..., 0], b.pos[..., 1], b.pos[..., 2]
+    # ankle cuffs: a ribbed band
+    cuff = smooth_band(d_ankle, -1, 0.06, 0.004)
+    col = blend(col, RIB_BLACK * rib(b, x + z, 0.005, 0.22)[..., None], cuff)
+    for s in (1, -1):
+        on = leg_side == s
+        k = heads["calf_l" if s > 0 else "calf_r"]
+        # knee seams: two curved lines across the front of the knee
+        for dy in (0.045, -0.035):
+            curve = np.abs((y - (k[1] + dy)) - 6.0 * (x - k[0]) ** 2)
+            line = np.clip(1 - curve / 0.0022, 0, 1) * (z > k[2] + 0.02) * (np.abs(x - k[0]) < 0.065) * on
+            col = col * (1 + 0.8 * line)[..., None]
+        th, r = leg_frame(b, heads, s)
+        # the cargo pocket on the outer thigh: a panel, its flap, stitched edges
+        pa = (th - np.pi / 2) * r / 0.07          # across the pocket, -1..1
+        py = (y - POCKET_Y) / 0.075               # up the pocket, -1..1
+        pocket = on & (np.abs(pa) < 1) & (np.abs(py) < 1)
+        col = blend(col, JOGGER_BLACK * 0.8, pocket * 0.9)
+        edge = on & (((np.abs(np.abs(pa) - 0.93) < 0.05) & (np.abs(py) < 1))
+                     | ((np.abs(np.abs(py) - 0.94) < 0.05) & (np.abs(pa) < 1)))
+        col = col * (1 + 0.9 * edge)[..., None]
+        flap = on & (np.abs(pa) < 1.05) & (py > 0.45) & (py < 1.1)
+        col = blend(col, JOGGER_BLACK * 0.6, flap * 0.95)
+        col = col * (1 + 0.7 * (on & (np.abs(pa) < 1.0) & (np.abs(py - 0.53) < 0.03)))[..., None]
+        if s > 0:
+            # a buckled band round the outer half of the left thigh (no glow: the straps carry it)
+            bt = on & (np.abs(y - BAND_Y) < 0.011) & (th > 0.25) & (th < 2.7)
+            col = blend(col, RIB_BLACK * 0.75 * (1 + 0.1 * np.sin(th * r / 0.003 * 2 * np.pi))[..., None], bt)
+            col = col * (1 + 0.6 * (bt & (np.abs(np.abs(y - BAND_Y) - 0.0085) < 0.0014)))[..., None]
+            bk = on & (np.abs(y - BAND_Y) < 0.016) & (np.abs((th - 1.35) * r) < 0.017)
+            bh = on & (np.abs(y - BAND_Y) < 0.0075) & (np.abs((th - 1.35) * r) < 0.009)
+            col = blend(col, SILVER, bk & ~bh)
+            col = blend(col, RIB_BLACK * 0.5, bh)
+        # the hanging strap down the front of the thigh
+        hw = 0.012                                # half its width
+        sa = (th - STRAP_ANGLE) * r / hw          # across the strap, -1..1
+        along = on & (y < 0.95) & (y > STRAP_END)
+        strap = along & (np.abs(sa) < 1)
+        weave = 1 + 0.12 * np.sin(y / 0.003 * 2 * np.pi)
+        col = blend(col, RIB_BLACK * 0.75 * weave[..., None], strap)
+        sedge = along & (np.abs(np.abs(sa) - 0.8) < 0.16)
+        col = blend(col, NEON, sedge)
+        glow = np.maximum(glow, sedge * 0.95)
+        buckle = on & (np.abs(sa) < 1.45) & (np.abs(y - STRAP_BUCKLE) < 0.015)
+        hole = on & (np.abs(sa) < 0.8) & (np.abs(y - STRAP_BUCKLE) < 0.0065)
+        col = blend(col, SILVER, buckle & ~hole)
+        col = blend(col, RIB_BLACK * 0.5, hole)
+        for ey_ in (STRAP_BUCKLE - 0.06, STRAP_BUCKLE - 0.095, STRAP_BUCKLE - 0.13):
+            col = blend(col, SILVER, on & ((sa * hw) ** 2 + (y - ey_) ** 2 < 0.0034 ** 2))
+        col = blend(col, SILVER * 0.9, on & (np.abs(sa) < 1.0) & (y < STRAP_END + 0.016) & (y > STRAP_END - 0.002))
+        if s > 0:
+            # the chain: from the strap's top, sagging round the hip to the back pocket
+            t0, t1 = STRAP_ANGLE + 0.12, 2.5
+            f = np.clip((th - t0) / (t1 - t0), 0, 1)
+            sag = 0.905 - 0.105 * np.sin(np.pi * f)
+            arc = (th - t0) * r
+            k_ = np.floor(arc / 0.0135 + 0.5)
+            du = arc - k_ * 0.0135
+            span = on & (th > t0) & (th < t1) & (r > 0.04)
+            for dv0, shade in ((0.0035, None), (0.0, SILVER)):
+                dv = y - sag + dv0
+                ring = ((du / 0.0105) ** 2 + (dv / 0.0064) ** 2)
+                link = span & np.where(k_ % 2 == 0, (ring < 1) & (ring > 0.35), (np.abs(du) < 0.009) & (np.abs(dv) < 0.0022))
+                if shade is None:
+                    col = col * (1 - 0.55 * link)[..., None]         # its shadow on the cloth
+                else:
+                    col = blend(col, shade * (1.0 + 0.3 * np.clip(dv / 0.006, -1, 1))[..., None], link)
+    # back pockets: stitched outlines on the seat
+    for s in (1, -1):
+        px = s * 0.085
+        bx = (x - px) / 0.06
+        by_ = (y - 0.90) / 0.065
+        back = m_legs & (z < -0.04) & (b.nrm[..., 2] < -0.3)
+        pk = back & ((np.abs(np.abs(bx) - 1) < 0.045) & (np.abs(by_) < 1) | (np.abs(by_ + 1) < 0.045) & (np.abs(bx) < 1)
+                     | (np.abs(by_ - 0.72) < 0.04) & (np.abs(bx) < 1))
+        col = col * (1 + 0.8 * pk)[..., None]
+    return {"col": col, "glow": glow}
+
+
+# ---------------------------------------------------------------- the mask
+
+def paint_mask(glb):
+    S = 256
+    b = Bake(glb, MASK, S, pad=6)
+    col = np.zeros((S, S, 3))
+    col[:] = np.array([0.05, 0.052, 0.06])
+    col *= (0.9 + 0.2 * noise(S, 4, 31, 2))[..., None]
+    # the wolf muzzle in line art, drawn on the mask's front (x -0.07..0.07, y 1.545..1.69)
+    art = mask_art(512)
+    u, v, ok = project(b, np.array([0.0, 1.615, 0.17]), np.array([1.0, 0, 0]), np.array([0, 1.0, 0]),
+                       np.array([0, 0, 1.0]), 0.135, 0.135, 0.05)
+    ok &= b.pos[..., 2] > 0.06
+    ln = sample(art, u, v) * ok
+    col = blend(col, NEON, ln)
+    # the straps (ear loops): black with a thin lit edge where they leave the mask
+    glow = np.maximum(ln, ndimage.gaussian_filter(ln, 1.0) * 0.6)
+    return b, col, glow
+
+
+def mask_art(res):
+    """Our wolf muzzle: the nose pad, the bridge and the snout's outline, the lips' W with two
+    fangs, whisker dots. Unit box over the mask's front, y down."""
+    S = res * 4
+    im = Image.new("L", (S, S), 0)
+    d = ImageDraw.Draw(im)
+
+    def p(x, y):
+        return (x * S, y * S)
+    w = int(0.022 * S)
+    # nose pad (an inverted rounded triangle) high on the bridge
+    d.polygon([p(0.40, 0.26), p(0.60, 0.26), p(0.555, 0.335), p(0.50, 0.36), p(0.445, 0.335)], fill=255)
+    # the bridge: two lines rising from the nose to the top edge
+    d.line([p(0.43, 0.26), p(0.40, 0.08)], fill=255, width=int(w * 0.8))
+    d.line([p(0.57, 0.26), p(0.60, 0.08)], fill=255, width=int(w * 0.8))
+    # philtrum down to the lips
+    d.line([p(0.50, 0.36), p(0.50, 0.49)], fill=255, width=w)
+    # the lips: a wide W, corners turned up
+    d.line([p(0.17, 0.43), p(0.28, 0.52), p(0.40, 0.535), p(0.50, 0.49), p(0.60, 0.535), p(0.72, 0.52), p(0.83, 0.43)],
+           fill=255, width=w, joint="curve")
+    # fangs from the upper lip
+    for s in (-1, 1):
+        x0 = 0.5 + s * 0.135
+        d.polygon([p(x0 - 0.035, 0.528), p(x0 + 0.035, 0.528), p(x0 + s * 0.012, 0.66)], fill=255)
+    # small teeth between them
+    for x0 in (0.44, 0.50, 0.56):
+        d.polygon([p(x0 - 0.018, 0.515), p(x0 + 0.018, 0.515), p(x0, 0.575)], fill=200)
+    # the snout's outline from the bridge out to the cheeks
+    d.line([p(0.40, 0.10), p(0.24, 0.24), p(0.12, 0.40)], fill=255, width=int(w * 0.8), joint="curve")
+    d.line([p(0.60, 0.10), p(0.76, 0.24), p(0.88, 0.40)], fill=255, width=int(w * 0.8), joint="curve")
+    # the chin's chevron
+    d.line([p(0.34, 0.72), p(0.50, 0.80), p(0.66, 0.72)], fill=230, width=int(w * 0.75), joint="curve")
+    # whisker dots
+    for s in (-1, 1):
+        for (x0, y0) in ((0.30, 0.36), (0.25, 0.40), (0.33, 0.42)):
+            cx = 0.5 + s * (0.5 - x0)
+            r = 0.014
+            d.ellipse([p(cx - r, y0 - r), p(cx + r, y0 + r)], fill=220)
+    return np.asarray(im.resize((res, res), Image.LANCZOS), float) / 255.0
+
+
+# ---------------------------------------------------------------- gloves and shoes
+
+def paint_gloves(glb, heads):
+    S = 512
+    b = Bake(glb, GLOVES, S, pad=6)
+    col = np.zeros((S, S, 3))
+    col[:] = np.array([0.07, 0.072, 0.08])
+    col *= (0.88 + 0.24 * noise(S, 5, 41, 2))[..., None]
+    alpha = np.ones((S, S))
+    # fingerless: cut where the middle and end segments of the fingers weigh most (from the
+    # second knuckle out), with a short rolled edge
+    tips = b.bone_weight(lambda n: n.split("_")[0] in ("index", "middle", "ring", "pinky", "thumb")
+                         and n.split("_")[1] in ("02", "03"))
+    alpha = np.where(tips > 0.5, 0.0, 1.0)
+    roll = (tips > 0.32) & (tips <= 0.5)
+    col = blend(col, RIB_BLACK * 0.8, roll)
+    # wrist band: a glowing strap round the cuff with a silver stud
+    glow = np.zeros((S, S))
+    for side, hand, fore in ((1, "hand_l", "lowerarm_l"), (-1, "hand_r", "lowerarm_r")):
+        h, f = heads[hand], heads[fore]
+        ax = (h - f) / np.linalg.norm(h - f)
+        t = (b.pos - h) @ ax                 # metres past the wrist toward the fingers
+        on = b.cov & (side * b.pos[..., 0] > 0)
+        # (the glove's cuff opens 1.3 cm up the forearm from the wrist)
+        band = on & (t < 0.024)
+        col = blend(col, RIB_BLACK, band)
+        lines = on & ((np.abs(t + 0.0085) < 0.0026) | (np.abs(t - 0.0175) < 0.0026))
+        col = blend(col, NEON, lines)
+        glow = np.maximum(glow, lines * 1.0)
+    glow = np.maximum(glow, ndimage.gaussian_filter(glow, 1.0) * 0.6)
+    return b, col, glow, alpha
+
+
+def paint_shoes(glb):
+    """Black high-tops (the trousers cover their tops) with a white toe box, heel counter and
+    rim, and a lit blue midsole all round (the sole's light, the outfit's signature from afar)."""
+    S = 512
+    b = Bake(glb, SHOES, S, pad=6)
+    base = luminance_detail(glb.image("neon_Shoes"), S, 0.6)
+    y = b.pos[..., 1]
+    z = b.pos[..., 2]
+    col = np.empty((S, S, 3))
+    col[:] = np.array([0.075, 0.078, 0.088])                      # black upper
+    col *= base[..., None]
+    # white toe box and heel counter
+    toe = (z > 0.135) & (y < 0.09) & (y > 0.026)
+    heel = (z < 0.005) & (y < 0.09) & (y > 0.026)
+    col = blend(col, WHITE * base[..., None], toe | heel)
+    # a white rim over the midsole, the midsole lit blue, a dark outsole with lit tread
+    rim = (y <= 0.031) & (y > 0.0245)
+    col = blend(col, WHITE * 0.95, rim)
+    mid = (y <= 0.0245) & (y > 0.005)
+    lit = NEON * 0.85 + NEON_CORE * 0.15 * np.clip(1 - np.abs(y - 0.015) / 0.008, 0, 1)[..., None]
+    col = blend(col, lit, mid)
+    out = y <= 0.005
+    col = blend(col, np.array([0.06, 0.065, 0.075]), out)
+    tread = out & (np.sin(z / 0.012 * 2 * np.pi) > 0.6)
+    col = blend(col, NEON * 0.85, tread)
+    # the collar's top edge glows (above the trousers' hem only in a jump)
+    collar_e = (y > 0.2)
+    col = blend(col, NEON, collar_e)
+    glow = np.clip(mid * 1.0 + tread * 0.7 + collar_e * 0.8, 0, 1)
+    glow = np.maximum(glow, ndimage.gaussian_filter(glow, 1.0) * 0.6)
+    return b, col, glow
+
+
+# ---------------------------------------------------------------- manifest
+
+def update_manifest(skins):
+    path = os.path.join(CHAR, "manifest.json")
+    m = json.load(open(path))
+    tri = {x["name"]: x["triangles"] for x in m["meshes"]}
+    meshes = [JACKET, MASK, GLOVES, SHOES]
+    base = m.get("triangles_body_head_hair_face", 0)
+    entry = {
+        "id": BUNDLE, "display_name": NAME, "meshes": meshes, "hide": HIDE, "skins": skins,
+        "outfit_triangles": sum(tri[n] for n in meshes),
+        "total_triangles_with_full_body_hair": base + sum(tri[n] for n in meshes),
+        "visible_triangles_when_hide_applied": base + sum(tri[n] for n in meshes) - sum(tri.get(h, 0) for h in HIDE),
+        "made_by": "tools/character/make_wolf_bundle.py (UV-space painting on the listed meshes; no Blender)",
+    }
+    m["bundles"] = [x for x in m["bundles"] if x.get("id") != BUNDLE] + [entry]
+    note = ("NIGHT ALPHA (wolf) = the NEON STRIKER jacket (male_casualsuit05: jacket, tee and trousers), its "
+            "medical mask and shoes05, and the SHADOW OPS toigo short gloves, with their own textures painted by "
+            "tools/character/make_wolf_bundle.py over the MakeHuman CC0 fabric grain: black zip jacket with neon "
+            "piping, the game's wolf mark on chest, back and sleeve, black tee with a white hem, cargo joggers "
+            "with straps and a chain, a wolf-muzzle mask, fingerless gloves (alpha), black and white sneakers; "
+            "glow (emission) masks for the neon parts.")
+    m["notes"] = [n for n in m.get("notes", []) if not n.startswith("NIGHT ALPHA")] + [note]
+    with open(path, "w") as f:
+        json.dump(m, f, indent=1)
+    print("updated", path)
+
+
+# ---------------------------------------------------------------- preview
+
+def preview_layout(b, col, glow, name):
+    if not PREVIEW:
+        return
+    os.makedirs(PREVIEW, exist_ok=True)
+    rgb = np.clip(col, 0, 1)
+    g = np.clip(glow, 0, 1)[..., None] * np.array([0.3, 0.8, 1.0])
+    out = np.clip(rgb + g, 0, 1)
+    Image.fromarray((out * 255).astype(np.uint8)).save(os.path.join(PREVIEW, "layout_%s.png" % name))
+
+
+def main():
+    glb = Glb(GLB)
+    heads = glb.bone_heads()
+    os.makedirs(OUT, exist_ok=True)
+    skins = {}
+
+    def put(mesh, key, albedo, glow, alpha=None, roughness=0.75, ext="jpg"):
+        a_name = "character_%s_%s.%s" % (BUNDLE, key, ext)
+        g_name = "character_%s_%s_glow.png" % (BUNDLE, key)
+        a_path = os.path.join(OUT, a_name)
+        g_path = os.path.join(OUT, g_name)
+        if alpha is None:
+            save_jpg(a_path, albedo)
+        else:
+            save_png(a_path, np.concatenate([np.clip(albedo, 0, 1), alpha[..., None]], -1), "RGBA")
+        save_png(g_path, glow, "L")
+        if OUT == CHAR:
+            write_import(a_path)
+            write_import(g_path)
+        skins[mesh] = {"albedo": a_name, "glow": g_name, "roughness": roughness}
+        if alpha is not None:
+            skins[mesh]["alpha_cut"] = True
+        print("wrote", a_name, g_name)
+
+    b, col, glow, _ = paint_jacket(glb, heads)
+    preview_layout(b, col, glow, "jacket")
+    put(JACKET, "Jacket", col, glow, roughness=0.72)
+    b, col, glow = paint_mask(glb)
+    preview_layout(b, col, glow, "mask")
+    put(MASK, "Mask", col, glow, roughness=0.8)
+    b, col, glow, alpha = paint_gloves(glb, heads)
+    preview_layout(b, col * alpha[..., None], glow, "gloves")
+    put(GLOVES, "Gloves", col, glow, alpha=alpha, roughness=0.65, ext="png")
+    b, col, glow = paint_shoes(glb)
+    preview_layout(b, col, glow, "shoes")
+    put(SHOES, "Shoes", col, glow, roughness=0.55)
+    if OUT == CHAR:
+        update_manifest(skins)
+
+
+if __name__ == "__main__":
+    main()

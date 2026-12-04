@@ -2,7 +2,8 @@ class_name ShaderWarmup
 extends SubViewport
 ## Builds the arena (MapBuilder: its floor, walls, props, lights and environment, and a fighter) once in a tiny
 ## off-screen viewport of its own world while the boot screen is up (Loading), draws it for a few
-## frames from a player's spawn and from above, then frees it (an outlined enemy too). The renderer (Compatibility) compiles
+## frames from a player's spawn and from above, then frees it (an outlined enemy too, and the
+## legendary outfit's glowing skins). The renderer (Compatibility) compiles
 ## a material's shaders the first time it is drawn: on a phone's first match that froze the arena's
 ## first frames for seconds. The materials stay referenced (`kept`), so their compiled shaders are
 ## still there when the real arena builds the same ones. Automated runs skip it (Loading).
@@ -12,6 +13,7 @@ static var kept: Array = []       # the warmed materials (their shaders stay com
 
 var _cam: Camera3D
 var _map: MapBuilder
+var _legend: Array[CharacterModel] = []
 var _frames := 0
 var _t0 := 0
 
@@ -43,6 +45,16 @@ func _ready() -> void:
 	foe.setup(String(Game.profile.get("bundle", "default")))
 	foe.set_outline(true)
 	foe.global_position = model.global_position + _cam.global_basis.x * 0.8
+	# The legendary outfit's glowing skins (their emission is a shader of its own) on a teammate
+	# and an enemy, unless the player wears it already.
+	if String(CharacterModel.bundle_info(String(Game.profile.get("bundle", ""))).id) != CharacterModel.LEGENDARY_ID:
+		for i in 2:
+			var w := CharacterModel.new()
+			root.add_child(w)
+			w.setup(CharacterModel.LEGENDARY_ID)
+			w.set_outline(i == 1)
+			w.global_position = model.global_position - _cam.global_basis.x * (0.8 + 0.8 * i)
+			_legend.append(w)
 
 
 func _process(_delta: float) -> void:
@@ -54,6 +66,15 @@ func _process(_delta: float) -> void:
 		_cam.global_transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 30.0, 0))
 	elif _frames >= FRAMES * 3:
 		_keep_materials(self)
+		# the legendary skins were drawn for their shaders only: their textures need not stay
+		# loaded (a texture is a material parameter, not part of its shader)
+		for w in _legend:
+			for mi: MeshInstance3D in w.find_children("*", "MeshInstance3D", true, false):
+				for i in (mi.mesh.get_surface_count() if mi.mesh else 0):
+					var m := mi.get_surface_override_material(i) as BaseMaterial3D
+					if m and m.emission_enabled:
+						m.albedo_texture = null
+						m.emission_texture = null
 		Game.mark("shader warm-up: %d materials in %.1f s" % [kept.size(), (Time.get_ticks_msec() - _t0) / 1000.0])
 		set_process(false)
 		queue_free()
