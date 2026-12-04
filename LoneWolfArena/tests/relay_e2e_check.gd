@@ -11,7 +11,18 @@ extends Node
 ##         again within seconds.
 ##   full  the server is full (MAX_ACCOUNTS reached): no account, so no link to the relay, and the
 ##         lobby says SERVER IS FULL; nothing is tried again for as long as it waits.
+## Friends through what the relay keeps, each message sent while the other phone is OFFLINE: two
+## players, A and B (each its own data folder), run one after the other, their ids passed in files
+## in LW_E2E_SHARE:
+##   fb1   B comes online once: its account, its card on the relay;
+##   fa1   A finds B's kept card (ALL PLAYERS) and asks B to be friends: the request waits;
+##   fb2   B is back: the request comes from the relay's kept copy (fr/<B>/+); B accepts and sends
+##         A a chat line (A's key from A's kept card): the answer and the line wait;
+##   fa2   A is back: the answer (fa/<A>/+) makes them friends, the chat line (fm/<A>/+) reads.
+##         (A check saves no profile: what A's would hold after fa1, its request to B, is put back.)
 ## Prints "RELAY E2E DONE bad=N".
+
+const FRIEND_LINE := "HELLO FROM B"
 
 var bad := 0
 var at: Node
@@ -23,6 +34,8 @@ func run(autotest: Node) -> int:
 	var role := OS.get_environment("LW_E2E_ROLE")
 	if role == "late":
 		Server.transport = func(req: Dictionary, done: Callable) -> void: _held.append([req, done])
+	if role == "fa2":
+		Game.profile.friend_out[_peer_id("fb")] = {"name": "PLAYER", "t": int(Time.get_unix_time_from_system())}
 	if not await _until(func() -> bool: return get_tree().current_scene is Lobby, 30.0):
 		return _done("the lobby never came up")
 	var cloud := Game.cloud_service()
@@ -31,9 +44,70 @@ func run(autotest: Node) -> int:
 		await _late(cloud)
 	elif role == "full":
 		await _full(cloud)
+	elif role in ["fb1", "fa1", "fb2", "fa2"]:
+		await _friends(cloud, role)
 	else:
-		_fail("LW_E2E_ROLE is late or full")
+		_fail("LW_E2E_ROLE is late, full, fb1, fa1, fb2 or fa2")
 	return _done("")
+
+
+func _friends(cloud: Cloud, role: String) -> void:
+	if not await _until(func() -> bool: return cloud.status == "online", 30.0):
+		_fail("%s: never online (%s, '%s')" % [role, cloud.status, cloud.relay_refused])
+		return
+	var f := FileAccess.open(OS.get_environment("LW_E2E_SHARE").path_join(role.left(2) + ".id"), FileAccess.WRITE)
+	f.store_string(cloud.my_id)
+	f.close()
+	match role:
+		"fb1":
+			if not await _until(func() -> bool: return cloud._card_ts > 0, 10.0):
+				_fail("B's card never went out")
+				return
+			await at.wait(1.5)
+			at.log_line("ok   B online once: its account, its card on the relay")
+		"fa1":
+			var b := _peer_id("fb")
+			cloud.start_directory("e2e")
+			if not await _until(func() -> bool: return cloud.directory.has(b), 15.0):
+				_fail("A never got B's card kept on the relay (p/+)")
+				return
+			if not cloud.request_friend(b):
+				_fail("A could not ask B to be friends")
+				return
+			await at.wait(1.5)
+			at.log_line("ok   A found B's kept card and asked B to be friends while B was offline")
+		"fb2":
+			var a := _peer_id("fa")
+			if not await _until(func() -> bool: return cloud.friend_requests.has(a), 15.0):
+				_fail("B never got the friend request kept for it on the relay (fr/<B>/+)")
+				return
+			at.log_line("ok   B got the friend request that waited on the relay")
+			cloud.answer_friend(a, true)
+			cloud.start_directory("e2e")
+			if not await _until(func() -> bool: return cloud.friend_key(a) != "", 15.0):
+				_fail("B never got A's key (A's kept card)")
+				return
+			var why := cloud.send_friend_chat(a, FRIEND_LINE)
+			if why != "":
+				_fail("B's chat line to A did not go out (%s)" % why)
+				return
+			await at.wait(1.5)
+			at.log_line("ok   B accepted and sent A a chat line: both wait on the relay for A")
+		"fa2":
+			var b := _peer_id("fb")
+			if not await _until(func() -> bool: return Game.is_friend(b), 15.0):
+				_fail("A never got B's answer kept for it on the relay (fa/<A>/+)")
+				return
+			at.log_line("ok   A got the answer that waited on the relay: A and B are friends")
+			if not await _until(func() -> bool: return NetChat.messages(b).any(func(m: Array) -> bool: return not bool(m[1]) and String(m[2]) == FRIEND_LINE), 10.0):
+				_fail("A never got B's chat line kept for it on the relay (fm/<A>/+)")
+				return
+			at.log_line("ok   A read the chat line that waited on the relay")
+
+
+## The id the other player's run wrote (fa / fb).
+func _peer_id(who: String) -> String:
+	return FileAccess.get_file_as_string(OS.get_environment("LW_E2E_SHARE").path_join(who + ".id")).strip_edges()
 
 
 func _late(cloud: Cloud) -> void:
