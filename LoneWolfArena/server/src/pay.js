@@ -170,3 +170,57 @@ function same(a, b) {
 }
 
 const text = (status, s) => new Response(s, { status, headers: { 'content-type': 'text/plain' } });
+
+// GET /v1/tx -> {rows: newest 50 coin changes with a reason (and the order of a buy),
+//                orders: newest 30 orders in any state}
+const TX_SQL = `SELECT l.at, l.kind, l.d, l.pd, l.ref, c.name AS cname, c.outcome AS cout,
+    o.oid, o.inr, o.utr, o.state, o.pack
+  FROM ledger l
+  LEFT JOIN challenges c ON l.kind IN ('fee', 'refund', 'prize') AND c.tid = l.ref
+  LEFT JOIN pay_orders o ON l.kind = 'buy' AND o.oid = l.ref
+  WHERE l.pid = ?1 ORDER BY l.n DESC LIMIT 50`;
+const ORDERS_SQL = `SELECT oid, inr, coins, pack, state, utr, created, expires FROM pay_orders
+  WHERE pid = ?1 ORDER BY created DESC LIMIT 30`;
+const WHY = {
+  cancel: 'host closed the room',
+  timeout: 'match did not start in time',
+  noreport: 'no result was reported',
+  novotes: 'no result was agreed',
+  split: 'players did not agree on the result',
+  draw: 'draw',
+  nowinner: 'no winner',
+};
+
+export function reasonOf(r) {
+  const room = r.cname ? `: ${r.cname}` : '';
+  switch (r.kind) {
+    case 'start': return 'Welcome coins';
+    case 'daily': return 'Daily coins';
+    case 'fee': return `Entry fee${room}`;
+    case 'prize': return `Prize won${room}`;
+    case 'refund': {
+      let why = '';
+      try { why = WHY[JSON.parse(r.cout || '{}').why] || ''; } catch { why = ''; }
+      return `Refund${room}${why ? ' (' + why + ')' : ''}`;
+    }
+    case 'buy': return `Coins bought (UPI ₹${r.inr || '?'})`;
+    case 'recover_in': return 'Coins moved from your old phone';
+    case 'recover_out': return 'Coins moved to your new phone';
+    default: return 'Adjusted by support';
+  }
+}
+
+export async function tx(cx) {
+  const acct = await authenticate(cx);
+  const db = cx.env.DB;
+  const [l, o] = await db.batch([db.prepare(TX_SQL).bind(acct.id), db.prepare(ORDERS_SQL).bind(acct.id)]);
+  const rows = l.results.map((r) => ({
+    at: r.at, kind: r.kind, d: r.d, pd: r.pd, ref: r.ref, reason: reasonOf(r),
+    order: r.oid ? { oid: r.oid, inr: r.inr, utr: r.utr, state: r.state, pack: r.pack } : null,
+  }));
+  const orders = o.results.map((x) => ({
+    oid: x.oid, inr: x.inr, coins: x.coins, pack: x.pack, utr: x.utr, created: x.created,
+    state: x.state === 'pending' && cx.now > x.expires ? 'expired' : x.state,
+  }));
+  return ok({ rows, orders }, cx.now);
+}

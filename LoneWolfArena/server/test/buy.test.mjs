@@ -143,3 +143,25 @@ test('a TEST_STAKERS account gets bought coins as normal coins (usable for entry
   assert.equal(paidCoins(env, a), 0);
   audit(env);
 });
+
+test('GET /v1/tx: rows with reasons and the buy order; orders list shows expired ones', async () => {
+  fakeGateway();
+  const env = makeEnv({ TRANZUPI_KEY: 'k' });
+  const [a] = await players(env, 1, 'T');
+  const first = (await post(env, a, '/v1/buy', { pack: 'c100' })).body.oid;
+  gw.status = 'SUCCESS';
+  await get(env, a, `/v1/buy/${first}`);
+  gw.status = 'PENDING';
+  const second = (await post(env, a, '/v1/buy', { pack: 'c10' })).body.oid;
+  clock.add(300 * 1000);
+  const r = await get(env, a, '/v1/tx');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const buyRow = r.body.rows.find((x) => x.kind === 'buy');
+  assert.equal(buyRow.reason, 'Coins bought (UPI ₹10.00)');
+  assert.equal(buyRow.order.oid, first);
+  assert.equal(buyRow.order.utr, '454525454245');
+  assert.equal(buyRow.order.state, 'paid');
+  assert.equal(r.body.rows.find((x) => x.kind === 'start').reason, 'Welcome coins');
+  const o2 = r.body.orders.find((x) => x.oid === second);
+  assert.equal(o2.state, 'expired');
+});

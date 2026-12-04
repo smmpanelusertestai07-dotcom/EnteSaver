@@ -1,7 +1,7 @@
 // Wolf Arena server (LoneWolfArena/design/SERVER.txt): one Cloudflare Worker + one D1 database.
 // fetch: the JSON API under /v1; scheduled: the sweep (wrangler.toml [triggers]).
 import { hello, lobby, me, recover, status } from './accounts.js';
-import { WEBHOOK_PATHS, buy, buyState, done, webhook } from './pay.js';
+import { WEBHOOK_PATHS, buy, buyState, done, tx, webhook } from './pay.js';
 import { beat, cancel, create, getOne, invite, join, leave, openList, result, start } from './challenges.js';
 import { HttpError, fail, readBody } from './http.js';
 import { sweep } from './settle.js';
@@ -17,6 +17,7 @@ const ROUTES = new Map([
   ['/v1/recover', ['POST', recover]],
   ['/v1/buy', ['POST', buy]],
   ['/v1/pay/done', ['GET', done]],
+  ['/v1/tx', ['GET', tx]],
 ]);
 
 const ACTIONS = { join, leave, cancel, invite, start, beat, result };
