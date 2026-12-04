@@ -33,7 +33,7 @@ const TEAMS_ONLINE := true
 ## room sets its own (see rounds_to_win()).
 const ROUNDS_TO_WIN := 5
 
-const SETTINGS_VERSION := 10
+const SETTINGS_VERSION := 11
 const DEFAULT_SETTINGS := {
 	"settings_version": SETTINGS_VERSION,
 	"mode": DEFAULT_MODE,
@@ -88,16 +88,25 @@ const DEFAULT_SETTINGS := {
 	"paid_invites": true,         # PAID CHALLENGE INVITES: other hosts' INVITE ALL ONLINE pops up in the lobby (LobbyCoins)
 	# Round 8, the match (SETTINGS > IN-MATCH > CONTROLS / INFORMATION)
 	"wall_quick": true,           # QUICK WALL: one tap on WALL places the shield wall at once (Player.use_shield)
-	"hit_ring": true,             # HIT MARKER: the orange ring bloom (true) or the short ticks (false)
-	"enemy_outline": true,        # ENEMY OUTLINE: a thin red outline on the other side's fighters (CharacterModel)
+	"hit_ring": false,            # HIT MARKER STYLE: the X with the ring bloom (true) or the X alone (false, v11)
+	"enemy_outline": true,        # ENEMY OUTLINE: a coloured edge round the other side's fighters (CharacterModel)
 	"gunshot_alerts": true,       # GUNSHOT ALERTS: marks toward unseen shooters within 60 m (HUD)
 	"kill_badges": true,          # KILL STREAK BADGES: the elimination badge and streak words (HUD)
 	"damage_numbers": true,       # DAMAGE NUMBERS (fixed on until v8)
 	"dynamic_crosshair": true,    # CROSSHAIR DYNAMIC (widens with the spread) / FIXED (fixed on until v8)
+	# 1.13, SETTINGS > IN-MATCH > HIT FEEDBACK (v11): the colours are indices into the lists named
+	"outline_color": 0,           # OUTLINE COLOR: CharacterModel.OUTLINE_COLORS (RED)
+	"hit_marker": true,           # HIT MARKER: the X at the crosshair on a hit (HUD)
+	"hit_marker_color": 0,        # HIT MARKER COLOR: HUD.MARKER_COLORS (WHITE)
+	"headshot_color": 0,          # HEADSHOT COLOR: HUD.HEAD_COLORS (YELLOW), the head's marker and numbers
+	"hit_sound": true,            # HIT SOUND: the tick of a hit and a headshot (the kill's sound stays)
+	"damage_color": 0,            # DAMAGE COLOR: HUD.DAMAGE_COLORS (YELLOW)
+	"damage_style": 0,            # DAMAGE NUMBERS STYLE: HUD.DMG_FLOAT (each hit rises from where it hit) / HUD.DMG_STACK
+	"damage_direction": true,     # DAMAGE DIRECTION: the red marks toward whoever hit you (HUD)
 }
 ## Round 8's on / off settings (checked like BOOL_SETTINGS).
 const BOOL_SETTINGS_R8 := ["wall_quick", "hit_ring", "enemy_outline", "gunshot_alerts", "kill_badges", "damage_numbers",
-	"dynamic_crosshair", "practice", "duel"]
+	"dynamic_crosshair", "practice", "duel", "hit_marker", "hit_sound", "damage_direction"]
 ## The values of the setting challenges_from (SettingsOnline shows them in this order).
 const CHALLENGES_EVERYONE := 0
 const CHALLENGES_FRIENDS := 1
@@ -125,6 +134,7 @@ const SETTING_RANGES := {
 	"sens_sniper": [0, 200], "sens_freelook": [0, 200], "vol_sfx": [0, 100], "vol_music": [0, 100],
 	"difficulty": [0, 2], "aim_precision": [0, 2], "left_fire": [0, 2], "run_mode": [0, 2],
 	"vol_voice": [0, 100], "mic_mode": [0, 2], "speaker_mode": [0, 2], "challenges_from": [CHALLENGES_EVERYONE, CHALLENGES_NOBODY], "team_status": [0, 2], "team_size": [1, 4],
+	"outline_color": [0, 4], "hit_marker_color": [0, 4], "headshot_color": [0, 4], "damage_color": [0, 4], "damage_style": [0, 1],
 }
 ## On/off settings: anything but true or false falls back to the default.
 const BOOL_SETTINGS := ["graphics_auto", "graphics_auto_done", "dynamic_joystick", "vibrate_footsteps", "vibrate_damage",
@@ -471,6 +481,11 @@ func _migrate_settings(saved: Dictionary) -> void:
 		# v10: PAID CHALLENGE INVITES (Settings, ONLINE) is new with the game's server and coins: an
 		# older file has no say in it, it starts on (the invite popup's MUTE turns it off).
 		saved.erase("paid_invites")
+	if int(version) < 11:
+		# v11 (1.13): HIT FEEDBACK. The hit marker is an X at the crosshair; the orange ring bloom
+		# is a style to pick (HIT MARKER STYLE), so every older file starts on the X alone. The new
+		# keys (colours, hit sound, number style, damage direction) start on their defaults.
+		saved.erase("hit_ring")
 
 
 ## Every setting as on a new install (DELETE MY DATA): the defaults, the fixed behaviour, AUTO

@@ -121,6 +121,7 @@ func _ready() -> void:
 	GroupLobbyUnit.run(self)      # GROUPS in the lobby: bar, START gating, podium, texts (tests/group_lobby_unit.gd)
 	preload("res://tests/menus_unit.gd").run(self)   # out of the match, round 8 (tests/menus_unit.gd)
 	HudFeedbackUnit.run(self)     # round 8: death card, damage numbers, minimap, feed, wall, migration (tests/hud_feedback_unit.gd)
+	preload("res://tests/hit_feedback_unit.gd").run(self)   # 1.13 HIT FEEDBACK: outline, marker, numbers, direction, v11 (tests/hit_feedback_unit.gd)
 	ServerUnit.run(self)          # the game's server client: signing, retries, polls, paid rooms, buying (tests/server_unit.gd)
 	VoiceUnit.run(self)           # the microphone through its OS seam (tests/voice_unit.gd)
 	print("TESTS: %d passed, %d failed" % [_passes, _fails])
@@ -987,7 +988,7 @@ func _test_minimap() -> void:
 func _test_settings_v6() -> void:
 	var saved := Game.settings.duplicate(true)
 	var d: Dictionary = Game.DEFAULT_SETTINGS
-	_check(Game.SETTINGS_VERSION == 10 and d.settings_version == 10, "settings version 10 (version 8: LEFT FIRE while aiming, tests/hud_feedback_unit.gd; version 9: the reference's sensitivity scale; version 10: PAID CHALLENGE INVITES, tests/server_unit.gd)")
+	_check(Game.SETTINGS_VERSION == 11 and d.settings_version == 11, "settings version 11 (version 8: LEFT FIRE while aiming, tests/hud_feedback_unit.gd; version 9: the reference's sensitivity scale; version 10: PAID CHALLENGE INVITES, tests/server_unit.gd; version 11: HIT FEEDBACK, tests/hit_feedback_unit.gd)")
 	_check(d.mode == "training" and d.graphics_auto == true and d.graphics == 1 and d.fps == 60 and d.sens_general == 65
 		and d.sens_reddot == 85 and d.sens_2x == 65 and d.sens_sniper == 75 and d.sens_freelook == 65 and d.difficulty == 1
 		and d.vol_sfx == 90 and d.vol_music == 45 and d.vol_voice == 80 and d.last_pick == "ar", "the settings kept keep their defaults")
@@ -1268,9 +1269,9 @@ func _test_settings_panel() -> void:
 	_check(shown.keys().all(func(k: String) -> bool: return Game.DEFAULT_SETTINGS.has(k))
 		and SettingsPanel.NOT_SHOWN.all(func(k: String) -> bool: return Game.DEFAULT_SETTINGS.has(k) and not shown.has(k)),
 		"the tabs and the not-shown list name real settings")
-	_check(SettingsPanel.TABS == ["DISPLAY", "SENSITIVITY", "CONTROLS", "SOUND", "ONLINE", "ACCOUNT", "HUD", "VIBRATION", "INFORMATION"]
+	_check(SettingsPanel.TABS == ["DISPLAY", "SENSITIVITY", "CONTROLS", "SOUND", "ONLINE", "ACCOUNT", "HUD", "VIBRATION", "INFORMATION", "HIT FEEDBACK"]
 		and SettingsPanel.MENU.map(func(m: Array) -> String: return String(m[0])) == ["IN-MATCH", "DISPLAY", "SOUND", "ONLINE", "ACCOUNT"]
-		and SettingsPanel.MENU[0][1] == [6, 2, 8, 1, 7], "the tabs: IN-MATCH (HUD, CONTROLS, INFORMATION, SENSITIVITY, VIBRATION), DISPLAY, SOUND, ONLINE, ACCOUNT")
+		and SettingsPanel.MENU[0][1] == [6, 2, 8, 9, 1, 7], "the tabs: IN-MATCH (HUD, CONTROLS, INFORMATION, HIT FEEDBACK, SENSITIVITY, VIBRATION), DISPLAY, SOUND, ONLINE, ACCOUNT")
 	_check(SettingsPanel.LOBBY_ONLY == ["ONLINE", "ACCOUNT"], "in a match the column leaves out ONLINE and ACCOUNT")
 	var pages := []
 	for m: Array in SettingsPanel.MENU:

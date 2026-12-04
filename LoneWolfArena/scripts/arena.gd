@@ -896,9 +896,11 @@ func apply_graphics() -> void:
 		map.apply_quality(g)
 
 
-## ENEMY OUTLINE (setting enemy_outline): the red outline on every fighter of the other side.
+## ENEMY OUTLINE (setting enemy_outline, colour outline_color): the outline on every fighter of the
+## other side (CharacterModel.set_outline).
 func apply_outlines() -> void:
 	var on := bool(Game.settings.get("enemy_outline", true))
+	CharacterModel.set_outline_color(int(Game.settings.get("outline_color", 0)))
 	for f: Fighter in fighters:
 		if is_instance_valid(f) and f.model != null:
 			f.model.set_outline(on and is_enemy(f))

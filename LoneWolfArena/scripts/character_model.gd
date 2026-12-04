@@ -372,40 +372,48 @@ func _fix_materials(mi: MeshInstance3D) -> void:
 			mi.set_surface_override_material(s, sm)
 
 
-## ENEMY OUTLINE (round 8): an inverted hull drawn after each outer body surface (next_pass) in
-## red: unshaded, front faces culled, pushed out along the normals a few mm and at least about
-## 1 px on screen, so a dark outfit on a dark container still reads. Only the skin (Body_*) and
-## outfit (Outfit_*) meshes get it, never the eyes, brows, lashes, hair or any alpha-cut surface
-## (OUTLINE_SKIP). Its depth is pushed back depth_back_m (screen position unchanged), so the
-## hull shows only against what lies well behind the fighter: never through its own face, fingers
-## or clothes. The arena turns it on for the other side's fighters only (never teammates, never
-## the lobby or the results).
+## ENEMY OUTLINE (1.13, replacing round 8's): a clean coloured edge round the other side's
+## fighters, the reference's look made our way. Two parts, both cheap in Compatibility:
+##  - every surface of the fighter (skin, outfit, hair, eyes) writes OUTLINE_STENCIL into the
+##    stencil buffer where it is drawn (BaseMaterial3D's custom stencil: no extra draw);
+##  - the skin (Body_*) and outfit (Outfit_*) surfaces get a next_pass inverted hull (front faces
+##    culled, unshaded, no lights, no shadows) pushed out along the normals OUTLINE_PX px on screen
+##    (720p px, at any range: a far fighter keeps a readable edge) and drawn only where the
+##    stencil is NOT the fighter's: the edge shows outside the silhouette only, never across the
+##    face, the hands or a sleeve in front of the chest.
+## The hull keeps its true depth, so walls and crates hide it with the fighter: the outline shows
+## exactly where the fighter itself is in sight (no seeing through cover). The vertex step runs
+## after skinning, so it follows every animation. Cost: one more draw of each outlined skin and
+## outfit surface (about 8-10 per fighter, the vertex work of the fighter again and only a thin
+## ring of fragments) and one shader compiled at the warm-up (ShaderWarmup). The colour is the
+## setting outline_color (OUTLINE_COLORS), one shared material for every enemy.
+const OUTLINE_STENCIL := 1
+const OUTLINE_PX := 2.0
 const OUTLINE_SHADER := """
 shader_type spatial;
-render_mode unshaded, cull_front, shadows_disabled, depth_draw_opaque, fog_disabled;
+render_mode unshaded, cull_front, shadows_disabled, depth_draw_never, fog_disabled, skip_vertex_transform;
+stencil_mode read, compare_not_equal, 1;
 uniform vec4 color : source_color = vec4(0.95, 0.12, 0.1, 1.0);
-uniform float grow_m = 0.0025;
-uniform float min_px = 1.0;
-uniform float depth_back_m = 0.12;
+uniform float width_px = 2.0;
+uniform float grow_m = 0.004;
 void vertex() {
-	VERTEX += NORMAL * grow_m;
-	vec4 view = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	vec4 clip = PROJECTION_MATRIX * view;
-	vec3 n = mat3(MODELVIEW_MATRIX) * NORMAL;
+	vec3 n = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz + n * grow_m;
+	vec4 clip = PROJECTION_MATRIX * vec4(VERTEX, 1.0);
 	vec2 dir = (PROJECTION_MATRIX * vec4(n, 0.0)).xy;
 	if (length(dir) > 0.0001) {
-		clip.xy += normalize(dir) * min_px * (VIEWPORT_SIZE.y / 720.0) * 2.0 / VIEWPORT_SIZE * clip.w;
+		clip.xy += normalize(dir) * width_px * (2.0 / 720.0) * vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0) * clip.w;
 	}
-	// Depth as if the hull sat depth_back_m further away (x/y unchanged): it loses to the
-	// fighter's own nearby surfaces and wins only against the background.
-	vec4 back = PROJECTION_MATRIX * vec4(view.xy, view.z - depth_back_m, 1.0);
-	clip.z = back.z / back.w * clip.w;
 	POSITION = clip;
 }
 void fragment() {
 	ALBEDO = color.rgb;
 }
 """
+## The outline's colours (setting outline_color, by value): RED (default), YELLOW, PURPLE, WHITE, CYAN.
+const OUTLINE_COLORS := [Color(1.0, 0.13, 0.1), Color(1.0, 0.86, 0.1), Color(0.72, 0.3, 1.0), Color(1, 1, 1),
+	Color(0.15, 0.92, 1.0)]
+const OUTLINE_COLOR_NAMES := ["RED", "YELLOW", "PURPLE", "WHITE", "CYAN"]
 static var _outline_mat: ShaderMaterial
 var outlined := false
 
@@ -416,12 +424,24 @@ static func outline_material() -> ShaderMaterial:
 		sh.code = OUTLINE_SHADER
 		_outline_mat = ShaderMaterial.new()
 		_outline_mat.shader = sh
-		_outline_mat.render_priority = -1
+		_outline_mat.set_shader_parameter("width_px", OUTLINE_PX)
+		set_outline_color(int(Game.settings.get("outline_color", 0)))
 	return _outline_mat
 
 
-## Meshes that never carry the outline (small inner parts and alpha-cut cards: a hull round them
-## would ring the eyes or paint the brows red).
+## The outline's colour for every enemy (an index into OUTLINE_COLORS).
+static func set_outline_color(i: int) -> void:
+	if _outline_mat != null:
+		_outline_mat.set_shader_parameter("color", outline_color(i))
+
+
+static func outline_color(i: int) -> Color:
+	return OUTLINE_COLORS[clampi(i, 0, OUTLINE_COLORS.size() - 1)]
+
+
+## Meshes that never carry the hull (small inner parts and alpha-cut cards: a hull round them
+## would ring the eyes or draw the hair's cards); they still write the stencil, so the hull of the
+## head never shows across them.
 const OUTLINE_SKIP := ["Eyes", "Eyebrows", "Eyelashes", "Hair", "Teeth", "Tongue"]
 
 
@@ -433,8 +453,19 @@ static func outline_mesh_ok(mesh_name: String) -> bool:
 	return mesh_name.begins_with("Body_") or mesh_name.begins_with("Outfit_")
 
 
-## Turns the enemy outline on or off on the outer body surfaces (weapons, kit, eyes, brows, lashes,
-## hair and alpha-cut surfaces stay plain).
+## Marks a surface's material as part of the fighter's silhouette (stencil write) or not.
+static func _stencil(bm: BaseMaterial3D, on: bool) -> void:
+	if on:
+		bm.stencil_mode = BaseMaterial3D.STENCIL_MODE_CUSTOM
+		bm.stencil_flags = BaseMaterial3D.STENCIL_FLAG_WRITE
+		bm.stencil_compare = BaseMaterial3D.STENCIL_COMPARE_ALWAYS
+		bm.stencil_reference = OUTLINE_STENCIL
+	else:
+		bm.stencil_mode = BaseMaterial3D.STENCIL_MODE_DISABLED
+
+
+## Turns the enemy outline on or off: every surface writes the stencil, the skin and outfit carry
+## the hull (weapons and kit stay plain).
 func set_outline(on: bool) -> void:
 	if on == outlined:
 		return
@@ -449,11 +480,13 @@ func set_outline(on: bool) -> void:
 			var m := mi.get_surface_override_material(i)
 			if m is BaseMaterial3D:
 				var bm := m as BaseMaterial3D
+				_stencil(bm, on)
 				bm.next_pass = mat if ok and bm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED else null
 	if fallback:
 		for c in find_children("*", "MeshInstance3D", true, false):
 			var fm := (c as MeshInstance3D).material_override
 			if fm is BaseMaterial3D and c != weapon_node and not (weapon_node != null and weapon_node.is_ancestor_of(c)):
+				_stencil(fm as BaseMaterial3D, on)
 				(fm as BaseMaterial3D).next_pass = mat
 
 

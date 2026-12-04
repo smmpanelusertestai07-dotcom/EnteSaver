@@ -19,6 +19,9 @@ extends Control
 ##    MOVEMENT (joystick DYNAMIC / FIXED, run mode). SENSITIVITY: General, Red Dot, 2x Scope,
 ##    Sniper Scope and Free Look on the reference's 0-200 scale (the stored values, with its
 ##    defaults; Player.LOOK says what a number turns) with the DEFAULT / HIGH presets.
+##  - INFORMATION: the crosshair, gunshot alerts, kill badges. HIT FEEDBACK (1.13): the enemy outline
+##    and its colour, the hit marker (on, style, colour, headshot colour, sound), damage numbers (on,
+##    FLOAT / STACK, colour) and the damage direction, each row with a live preview (_draw_live).
 ##  - VIBRATION: enemy footsteps, taking damage, shooting (Game.vibrate).
 ##  - DISPLAY: graphics AUTO / LOW .. EXTREME (AUTO marks the level it picked for this phone and
 ##    picks again after a frame-rate change; EXTREME asks first, it can heat the phone) with picture
@@ -59,10 +62,12 @@ const GRAPHICS_NOTES := [
 	"Extreme: as High, with finer shadows",
 ]
 
-const TABS := ["DISPLAY", "SENSITIVITY", "CONTROLS", "SOUND", "ONLINE", "ACCOUNT", "HUD", "VIBRATION", "INFORMATION"]
+const TABS := ["DISPLAY", "SENSITIVITY", "CONTROLS", "SOUND", "ONLINE", "ACCOUNT", "HUD", "VIBRATION", "INFORMATION",
+	"HIT FEEDBACK"]
 ## The tab column top to bottom: [caption, its pages (indices into TABS; more than one: sub-tabs)].
-## IN-MATCH's sub-tabs in the reference's order: HUD, CONTROLS, INFORMATION, SENSITIVITY, VIBRATION.
-const MENU := [["IN-MATCH", [6, 2, 8, 1, 7]], ["DISPLAY", [0]], ["SOUND", [3]], ["ONLINE", [4]], ["ACCOUNT", [5]]]
+## IN-MATCH's sub-tabs in the reference's order: HUD, CONTROLS, INFORMATION, SENSITIVITY, VIBRATION,
+## with our HIT FEEDBACK (1.13) after INFORMATION.
+const MENU := [["IN-MATCH", [6, 2, 8, 9, 1, 7]], ["DISPLAY", [0]], ["SOUND", [3]], ["ONLINE", [4]], ["ACCOUNT", [5]]]
 ## Column entries left out while a match runs (as the reference's in-match settings): ONLINE's switches
 ## act from the next match on, and ACCOUNT's DELETE MY DATA works only in the lobby.
 const LOBBY_ONLY := ["ONLINE", "ACCOUNT"]
@@ -77,12 +82,14 @@ const TAB_KEYS := [
 	[],
 	[],
 	["vibrate_footsteps", "vibrate_damage", "vibrate_shooting"],
-	["damage_numbers", "hit_ring", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges"],
+	["dynamic_crosshair", "gunshot_alerts", "kill_badges"],
+	["enemy_outline", "outline_color", "hit_marker", "hit_ring", "hit_marker_color", "headshot_color", "hit_sound",
+		"damage_numbers", "damage_style", "damage_color", "damage_direction"],
 ]
-## The pages with the preview picture on the left (CONTROLS, SENSITIVITY).
-const PREVIEW_TABS := [1, 2, 8]
+## The pages with the preview picture on the left (SENSITIVITY, CONTROLS, INFORMATION, HIT FEEDBACK).
+const PREVIEW_TABS := [1, 2, 8, 9]
 ## Settings the scene applies when they change (Game.settings_changed); the rest are read live.
-const SCENE_KEYS := ["visual_effects", "enemy_outline"]
+const SCENE_KEYS := ["visual_effects", "enemy_outline", "outline_color"]
 ## Settings no tab shows: chosen elsewhere (the mode and the bot level in SELECT MODE, the gun at
 ## the pick, MIC and SPEAKER under the character and in a match: VoiceButtons, the status on the
 ## lobby's social panel: LobbySocial, FILL EMPTY PLACES on the mode card's TEAM panel: LobbyDialogs)
@@ -90,8 +97,7 @@ const SCENE_KEYS := ["visual_effects", "enemy_outline"]
 const NOT_SHOWN := ["settings_version", "mode", "difficulty", "practice", "duel", "last_pick", "graphics_auto_done", "team_size", "team_status",
 	"team_fill", "mic_mode", "speaker_mode"]
 ## INFORMATION's pictures (tests/shots_settings_pics.gd makes them; hud.png until then).
-const INFO_PIC := {"hit_ring": "info_hit.png", "damage_numbers": "info_hit.png", "enemy_outline": "info_outline.png",
-	"gunshot_alerts": "info_gunshot.png"}
+const INFO_PIC := {"gunshot_alerts": "info_gunshot.png"}
 const GRAPHICS_CHOICES := ["AUTO", "LOW", "MEDIUM", "HIGH", "EXTREME"]
 ## The minimap (setting minimap_turns: TURNS WITH VIEW true, NORTH UP false) and what each does.
 const MINIMAP_NAMES := ["TURNS WITH VIEW", "NORTH UP"]
@@ -218,6 +224,9 @@ var in_match := false
 ## Set by the in-match menu (PauseMenu): CUSTOM then opens the editor over the match.
 var edit_hud := Callable()
 var _save_timer: Timer
+## HIT FEEDBACK's live preview: its clock, and the outlined fighter's little 3D view (outline rows).
+var _live_t := 0.0
+var _outline_view: SubViewportContainer
 
 
 func _ready() -> void:
@@ -445,6 +454,8 @@ func _apply(key: String, value: Variant) -> void:
 	var kind: Variant = Game.VIBRATE_KEYS.find_key(key)
 	if kind != null and bool(value):
 		Game.vibrate(40, String(kind))  # a short buzz: this is what it does
+	if key == "hit_sound" and bool(value):
+		Audio.play("hit_head", -4.0)    # the sound it turns on
 	if _prows.has(_sel):
 		_refresh_preview()
 	save_soon()
@@ -490,6 +501,7 @@ func _show_tab(i: int) -> void:
 	_graphics_note = null
 	_minimap_note = null
 	_cache_note = null
+	_free_outline_view()
 	if _footer and is_instance_valid(_footer):
 		_footer.queue_free()
 	_footer = null
@@ -518,6 +530,8 @@ func _show_tab(i: int) -> void:
 			_build_vibration()
 		8:
 			_build_information()
+		9:
+			_build_hit_feedback()
 	if not _prows.is_empty():
 		_select(String(_prows.keys()[0]))
 	# A finger drag that starts on a row scrolls the tab (a tap still presses); a slider keeps its
@@ -543,6 +557,9 @@ func _layout() -> void:
 		var pic_h := _pic_h()
 		_desc.position = Vector2(12, pic_h + 8.0)
 		_desc.size = Vector2(w - 24.0, _pane.size.y - pic_h - 12.0)
+		if _outline_view and _outline_view.visible:
+			_outline_view.position = Vector2(4, 4)
+			_outline_view.size = Vector2(w - 8.0, pic_h - 4.0)
 		_pane.queue_redraw()
 		x = left + w + 8.0
 	_scroll.offset_left = x
@@ -672,6 +689,7 @@ func preview_info() -> Dictionary:
 
 func _refresh_preview() -> void:
 	var inf := preview_info()
+	_show_outline_view(Rect2(4, 4, _pane.size.x - 8.0, _pic_h() - 4.0) if String(inf.get("live", "")) == "outline" else Rect2())
 	if inf.is_empty():
 		_desc.text = ""
 	else:
@@ -689,6 +707,9 @@ func _draw_preview() -> void:
 	_pane.draw_rect(Rect2(Vector2.ZERO, _pane.size), Color(0.03, 0.025, 0.035, 0.85))
 	var box := Rect2(4, 4, w - 8.0, ph - 4.0)
 	var inf := preview_info()
+	if inf.has("live"):
+		_draw_live(box, String(inf.live))
+		return
 	var tex := UI.texture(PIC_DIR + String(inf.get("pic", "hud.png")))
 	var spot_id := String(inf.get("spot", ""))
 	var spot: Dictionary = SPOTS.get(spot_id, {"x": 0.62, "y": 0.5, "r": 0.0})
@@ -895,11 +916,15 @@ static func draw_layout(ci: CanvasItem, r: Rect2) -> void:
 	HudLayout.inset = saved_inset
 
 
-## The HUD page's picture follows a layout saved while it shows (the editor over a match).
-func _process(_delta: float) -> void:
+## The HUD page's picture follows a layout saved while it shows (the editor over a match); HIT
+## FEEDBACK's preview plays.
+func _process(delta: float) -> void:
 	if _hud_tile and is_instance_valid(_hud_tile) and not is_same(_hud_seen, Game.hud_layout):
 		_hud_seen = Game.hud_layout
 		_hud_tile.queue_redraw()
+	if _current == 9 and _pane.visible:
+		_live_t += delta
+		_pane.queue_redraw()
 
 
 ## CUSTOM (node EditHud): saves the settings, then `open` opens the editor (the lobby's scene, or
@@ -1221,22 +1246,15 @@ func _build_controls() -> void:
 
 ## IN-MATCH > INFORMATION (round 8): what the match tells you, built like CONTROLS (the picture on
 ## the left, the rows on the right, the selected row framed in yellow, its line under the picture).
+## The hit marker, damage numbers and the enemy outline have their own page: HIT FEEDBACK.
 func _build_information() -> void:
-	_body.add_child(UI.section("HITS"))
-	_info_prow("damage_numbers", "Damage numbers", "center", "Damage over the target's head",
-		"The damage you deal shows in small numbers by the target's head, one per burst", "No damage numbers")
-	_prow("hit_ring", "Hit marker", _seg_bool("hit_ring", ["RING", "TICKS"]), func() -> Dictionary:
-		var ring := bool(Game.settings.hit_ring)
-		return {"pic": INFO_PIC.get("hit_ring", "hud.png"), "spot": "center", "callout": "A hit", "value": "RING" if ring else "TICKS",
-			"text": "A hit blooms the crosshair into an orange ring" if ring else "A hit shows four short ticks round the crosshair"})
+	_body.add_child(UI.section("CROSSHAIR"))
 	_prow("dynamic_crosshair", "Crosshair", _seg_bool("dynamic_crosshair", ["DYNAMIC", "FIXED"]), func() -> Dictionary:
 		var dyn := bool(Game.settings.dynamic_crosshair)
 		return {"pic": "hud.png", "spot": "center", "callout": "Your crosshair", "value": "DYNAMIC" if dyn else "FIXED",
 			"text": "The ring widens while you move, jump or spray" if dyn else "The ring keeps one size"})
 	_body.add_child(UI.spacer(2))
 	_body.add_child(UI.section("ENEMIES"))
-	_info_prow("enemy_outline", "Enemy outline", "center", "A thin red edge",
-		"Fighters of the other side get a thin red outline", "No outline on the other side's fighters")
 	_info_prow("gunshot_alerts", "Gunshot alerts", "center", "Shots you cannot see",
 		"Marks round the crosshair point to shooters off screen within 60 m; fainter further away", "No marks for gunshots off screen")
 	_info_prow("kill_badges", "Kill streak badges", "top", "Your elimination",
@@ -1284,6 +1302,297 @@ func _set_joystick(v: int) -> void:
 
 func _set_precision(v: int) -> void:
 	_apply("aim_precision", v)
+
+
+# ---------------------------------------------------------------- HIT FEEDBACK
+
+## IN-MATCH > HIT FEEDBACK (1.13): the enemy outline, the hit marker, damage numbers and the
+## incoming-damage marks, each with a live preview on the left drawn the way the match draws it
+## (HudHits; the outline rows: an outlined fighter in a little 3D view of its own). Colours are
+## rows of swatches (node "Colors_<setting>").
+func _build_hit_feedback() -> void:
+	_body.add_child(UI.section("ENEMY OUTLINE"))
+	_live_row("enemy_outline", "Enemy outline", _toggle("enemy_outline"), "outline", func(on: bool) -> String:
+		return ("Enemies get a coloured edge, wherever you can see them (never through walls; never teammates)" if on
+			else "No outline on the other side's fighters"))
+	_live_row("outline_color", "Outline color", _swatches("outline_color", CharacterModel.OUTLINE_COLORS,
+		CharacterModel.OUTLINE_COLOR_NAMES), "outline", func(_on: bool) -> String:
+		return "The edge's colour: pick one that stands out on the walls you fight by")
+	_body.add_child(UI.spacer(2))
+	_body.add_child(UI.section("HIT MARKER"))
+	_live_row("hit_marker", "Hit marker", _toggle("hit_marker"), "marker", func(on: bool) -> String:
+		return ("An X at the crosshair when your shot hits: larger in the headshot colour for the head, a red X that pops for a kill"
+			if on else "No marker at the crosshair (the kill's sound stays)"))
+	_live_row("hit_ring", "Marker style", _seg_bool("hit_ring", ["X + RING", "X"]), "marker", func(on: bool) -> String:
+		return "The X with a ring blooming out round the crosshair" if on else "The X alone")
+	_live_row("hit_marker_color", "Hit marker color", _swatches("hit_marker_color", HudHits.MARKER_COLORS,
+		HudHits.MARKER_NAMES), "marker", func(_on: bool) -> String:
+		return "The colour of a hit's X (a kill's is always red)")
+	_live_row("headshot_color", "Headshot color", _swatches("headshot_color", HudHits.HEAD_COLORS, HudHits.HEAD_NAMES),
+		"marker", func(_on: bool) -> String:
+		return "A headshot's X and its damage numbers")
+	_live_row("hit_sound", "Hit sound", _toggle("hit_sound"), "marker", func(on: bool) -> String:
+		return "A short tick with each hit, a sharper one for the head" if on else "Hits are silent (the kill's sound stays)")
+	_body.add_child(UI.spacer(2))
+	_body.add_child(UI.section("DAMAGE NUMBERS"))
+	_live_row("damage_numbers", "Damage numbers", _toggle("damage_numbers"), "numbers", func(on: bool) -> String:
+		return "The damage you deal shows as numbers on the target" if on else "No damage numbers")
+	_live_row("damage_style", "Number style", _seg_index("damage_style", HudHits.STYLE_NAMES), "numbers", func(_on: bool) -> String:
+		return ("Every hit its own number, rising from where it hit; quick hits line up side by side"
+			if int(Game.settings.damage_style) == HudHits.DMG_FLOAT else "One number by the head that adds up a burst"))
+	_live_row("damage_color", "Damage color", _swatches("damage_color", HudHits.DAMAGE_COLORS, HudHits.DAMAGE_NAMES),
+		"numbers", func(_on: bool) -> String:
+		return "The colour of a body hit's number (a headshot's is larger, in the headshot colour)")
+	_body.add_child(UI.spacer(2))
+	_body.add_child(UI.section("INCOMING DAMAGE"))
+	_live_row("damage_direction", "Damage direction", _toggle("damage_direction"), "direction", func(on: bool) -> String:
+		return ("A red mark round the crosshair points to whoever hit you, for a moment" if on
+			else "No marks: only the red screen edges tell you were hit"))
+
+
+## A row of HIT FEEDBACK: its control, the live preview `live` ("outline", "marker", "numbers",
+## "direction") and the line under it (`text` gets whether the row's switch is on).
+func _live_row(key: String, title: String, control: Control, live: String, text: Callable) -> void:
+	_prow(key, title, control, func() -> Dictionary:
+		var v: Variant = Game.settings.get(key)
+		var shown := ""
+		if v is bool:
+			shown = "ON" if bool(v) else "OFF"
+		elif key == "outline_color":
+			shown = String(CharacterModel.OUTLINE_COLOR_NAMES[clampi(int(v), 0, 4)])
+		elif key == "hit_marker_color":
+			shown = String(HudHits.MARKER_NAMES[clampi(int(v), 0, 4)])
+		elif key == "headshot_color":
+			shown = String(HudHits.HEAD_NAMES[clampi(int(v), 0, 4)])
+		elif key == "damage_color":
+			shown = String(HudHits.DAMAGE_NAMES[clampi(int(v), 0, 4)])
+		elif key == "damage_style":
+			shown = String(HudHits.STYLE_NAMES[clampi(int(v), 0, 1)])
+		if key == "hit_ring":
+			shown = "X + RING" if bool(v) else "X"
+		return {"live": live, "value": shown, "text": text.call(v is bool and bool(v))})
+
+
+## Choices of an index setting as segments.
+func _seg_index(key: String, names: Array) -> Control:
+	var seg := UI.segmented(names, clampi(int(Game.settings[key]), 0, names.size() - 1), func(v: int) -> void: _apply(key, v), 14, 104.0)
+	seg.name = "Choice_" + key
+	_dark_segments(seg)
+	return seg
+
+
+## A colour setting as a row of square swatches (node "Colors_<key>", each a toggle named by its
+## colour): the picked one framed in yellow.
+func _swatches(key: String, colors: Array, names: Array) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.name = "Colors_" + key
+	h.alignment = BoxContainer.ALIGNMENT_END
+	h.add_theme_constant_override("separation", 6)
+	var group := ButtonGroup.new()
+	group.allow_unpress = false
+	var at := clampi(int(Game.settings[key]), 0, colors.size() - 1)
+	for i in colors.size():
+		var b := Button.new()
+		b.name = String(names[i])
+		b.tooltip_text = String(names[i])
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = i == at
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(UI.TOUCH_MIN - 6.0, UI.TOUCH_MIN - 6.0)
+		for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		var col: Color = colors[i]
+		b.draw.connect(func() -> void:
+			var r := Rect2(Vector2.ZERO, b.size)
+			b.draw_rect(r, SEG_OFF)
+			b.draw_rect(r.grow(-9.0), col)
+			b.draw_rect(r.grow(-9.0), Color(0, 0, 0, 0.5), false, 1.0)
+			if b.button_pressed:
+				b.draw_rect(r.grow(-1.5), UI.ACCENT, false, 3.0)
+			else:
+				b.draw_rect(r.grow(-0.5), Color(1, 1, 1, 0.3), false, 1.0))
+		var idx := i
+		b.pressed.connect(func() -> void:
+			Audio.play("ui_select", -6.0)
+			_apply(key, idx))
+		h.add_child(b)
+	return h
+
+
+## HIT FEEDBACK's live preview in `box`: "outline" the outlined fighter (_show_outline_view),
+## else our arena (arena.png) at the match's own scale round the crosshair with the marker,
+## numbers or damage marks playing in a loop (LIVE_LOOP s), drawn by HudHits as in a match.
+const LIVE_LOOP := 2.4
+func _draw_live(box: Rect2, live: String) -> void:
+	if live == "outline":
+		return                   # (the 3D view lies over the picture's place: _show_outline_view)
+	var tex := UI.texture(PIC_DIR + "arena.png")
+	var u := 540.0                             # the match's size on a 720 px high screen, three quarters
+	var k := u / 720.0
+	if tex:
+		var ts := tex.get_size()
+		var sc := 720.0 / ts.y * k             # picture px -> preview px (the picture is a whole screen)
+		var crop_size := box.size / sc
+		var crop := Rect2(ts * 0.5 - crop_size * 0.5, crop_size)
+		_pane.draw_texture_rect_region(tex, box, crop, Color(0.78, 0.78, 0.8))
+	else:
+		_pane.draw_rect(box, Color(0.16, 0.15, 0.17))
+	var c := box.get_center()
+	var t := fmod(_live_t, LIVE_LOOP)
+	var ring_r := 0.028 * u
+	if live != "direction":
+		HudDraw.ring(_pane, c, ring_r, Color(0, 0, 0, 0.3), 3.0)
+		HudDraw.ring(_pane, c, ring_r, Color(1, 1, 1, 0.92), 1.4)
+		HudDraw.disk(_pane, c, 2.6, Color(0, 0, 0, 0.45))
+		HudDraw.disk(_pane, c, 1.7, Color(1, 1, 1))
+	match live:
+		"marker":
+			# a body hit, a headshot, then a kill
+			if bool(Game.settings.hit_marker):
+				for hit: Array in [[0.15, "body"], [0.85, "head"], [1.55, "kill"]]:
+					HudHits.draw_marker(_pane, c, u, String(hit[1]), t - float(hit[0]), ring_r, bool(Game.settings.hit_ring))
+			_live_caption(box, ["", "HIT", "HEADSHOT", "KILL"][_live_step(t, [0.15, 0.85, 1.55])])
+		"numbers":
+			if bool(Game.settings.damage_numbers):
+				for n: Dictionary in live_numbers(t, int(Game.settings.damage_style), u):
+					HudHits.draw_number(_pane, c + (n.at as Vector2), float(n.amount), bool(n.head),
+						HudHits.number_size(float(n.amount), bool(n.head), u), float(n.a))
+		"direction":
+			HudDraw.ring(_pane, c, ring_r, Color(1, 1, 1, 0.5), 1.4)
+			if bool(Game.settings.damage_direction):
+				# hits from behind-left, then from the right
+				for hit: Array in [[0.1, -PI * 0.5 - 2.4, 0.4], [1.2, 0.15, 0.9]]:
+					var age := t - float(hit[0])
+					if age >= 0.0 and age < 1.0:
+						HudHits.draw_dir(_pane, c, u, float(hit[1]), clampf((1.0 - age) / 0.4, 0.0, 1.0), float(hit[2]))
+
+
+## Which of the loop's moments (`starts`, in s) is showing at `t`: 0 before the first, else 1 + its index.
+static func _live_step(t: float, starts: Array) -> int:
+	var n := 0
+	for i in starts.size():
+		if t >= float(starts[i]):
+			n = i + 1
+	return n
+
+
+func _live_caption(box: Rect2, text: String) -> void:
+	if text == "":
+		return
+	var f := UI.font("bold")
+	var tw := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	_pane.draw_rect(Rect2(box.position.x + 8.0, box.end.y - 32.0, tw + 16.0, 24.0), Color(0, 0, 0, 0.6))
+	_pane.draw_string(f, Vector2(box.position.x + 16.0, box.end.y - 14.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UI.ACCENT)
+
+
+## The preview's damage numbers `t` s into its loop (`style` HudHits.DMG_FLOAT / DMG_STACK): a quick
+## burst of four body hits, then a headshot. Each: {at (px from the crosshair), amount, head, a}.
+## FLOAT: each hit its own number in its lane, rising; STACK: one number adding the burst up, then
+## the headshot's own.
+const LIVE_HITS := [[0.1, 23.0, false], [0.22, 23.0, false], [0.34, 23.0, false], [0.46, 23.0, false], [1.15, 58.0, true]]
+static func live_numbers(t: float, style: int, u: float) -> Array:
+	var out := []
+	var target := Vector2(0.02 * u, -0.07 * u)        # where the shots land: the target's chest by the crosshair
+	if style == HudHits.DMG_FLOAT:
+		var lane := 0
+		var prev := -10.0
+		for h: Array in LIVE_HITS:
+			var at := float(h[0])
+			lane = lane + 1 if at - prev < 0.35 else 0
+			prev = at
+			var age := t - at
+			if age < 0.0 or age >= HudHits.FLOAT_LIFE:
+				continue
+			out.append({"at": target + HudHits.float_lane(lane, u) - Vector2(0.0, HudHits.float_rise(age, u)),
+				"amount": float(h[1]), "head": bool(h[2]), "a": HudHits.float_alpha(age)})
+		return out
+	var sum := 0.0
+	var last := -1.0
+	for h: Array in LIVE_HITS:
+		if bool(h[2]) or float(h[0]) > t:
+			continue
+		sum += float(h[1])
+		last = float(h[0])
+	var head_at := target + Vector2(-0.03 * u, -0.12 * u)
+	if last >= 0.0 and t - last < HUD.DMG_LIFE:
+		out.append({"at": head_at - Vector2(0.0, (t - 0.1) * 0.06 * u), "amount": sum, "head": false,
+			"a": clampf((HUD.DMG_LIFE - (t - last)) / 0.25, 0.0, 1.0)})
+	var hh: Array = LIVE_HITS[LIVE_HITS.size() - 1]
+	var hage := t - float(hh[0])
+	if hage >= 0.0 and hage < HUD.DMG_LIFE:
+		out.append({"at": head_at + Vector2(0.05 * u, 0.0) - Vector2(0.0, hage * 0.06 * u), "amount": float(hh[1]), "head": true,
+			"a": clampf((HUD.DMG_LIFE - hage) / 0.25, 0.0, 1.0)})
+	return out
+
+
+## The outline rows' preview: an outlined fighter (CharacterModel, ENEMY OUTLINE's own material)
+## before a container wall in a little 3D view of its own world, built when such a row is picked
+## and freed with the page (or when another row is picked: an empty `box`). Off, the same fighter
+## without the edge.
+func _show_outline_view(box: Rect2) -> void:
+	if box.size.x < 8.0:
+		if _outline_view:
+			_outline_view.visible = false
+		return
+	if _outline_view == null:
+		_outline_view = SubViewportContainer.new()
+		_outline_view.name = "OutlineView"
+		_outline_view.stretch = true
+		_outline_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var vp := SubViewport.new()
+		vp.own_world_3d = true
+		vp.msaa_3d = Viewport.MSAA_DISABLED
+		vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+		_outline_view.add_child(vp)
+		var root := Node3D.new()
+		vp.add_child(root)
+		var env := WorldEnvironment.new()
+		env.environment = Environment.new()
+		env.environment.background_mode = Environment.BG_COLOR
+		env.environment.background_color = Color(0.5, 0.52, 0.55)
+		env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.environment.ambient_light_color = Color(0.75, 0.75, 0.78)
+		root.add_child(env)
+		var sun := DirectionalLight3D.new()
+		sun.rotation = Vector3(-0.7, 0.6, 0.0)
+		root.add_child(sun)
+		# Behind the fighter: a dark blue container wall and a pale concrete floor (where an edge
+		# must still read).
+		for part: Array in [[Vector3(6.0, 3.0, 0.2), Vector3(0.0, 1.5, -1.2), Color(0.1, 0.22, 0.45)],
+				[Vector3(6.0, 0.1, 4.0), Vector3(0.0, -0.05, 0.0), Color(0.62, 0.62, 0.6)]]:
+			var mi := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = part[0]
+			mi.mesh = bm
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = part[2]
+			mi.material_override = mat
+			mi.position = part[1]
+			root.add_child(mi)
+		var model := CharacterModel.new()
+		model.name = "Fighter"
+		root.add_child(model)
+		model.setup("shadow")
+		model.rotation.y = PI - 0.4          # (facing the camera, a little turned)
+		var cam := Camera3D.new()
+		cam.fov = 40.0
+		root.add_child(cam)
+		cam.look_at_from_position(Vector3(0.0, 1.05, 2.9), Vector3(0.0, 0.9, 0.0))
+		_pane.add_child(_outline_view)
+	_outline_view.position = box.position
+	_outline_view.size = box.size
+	_outline_view.visible = true
+	var m := _outline_view.find_child("Fighter", true, false) as CharacterModel
+	if m:
+		CharacterModel.set_outline_color(int(Game.settings.outline_color))
+		m.set_outline(bool(Game.settings.enemy_outline))
+
+
+func _free_outline_view() -> void:
+	if _outline_view and is_instance_valid(_outline_view):
+		_outline_view.queue_free()
+	_outline_view = null
 
 
 # ---------------------------------------------------------------- VIBRATION

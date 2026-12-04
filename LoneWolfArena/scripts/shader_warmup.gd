@@ -2,7 +2,7 @@ class_name ShaderWarmup
 extends SubViewport
 ## Builds the arena (MapBuilder: its floor, walls, props, lights and environment, and a fighter) once in a tiny
 ## off-screen viewport of its own world while the boot screen is up (Loading), draws it for a few
-## frames from a player's spawn and from above, then frees it. The renderer (Compatibility) compiles
+## frames from a player's spawn and from above, then frees it (an outlined enemy too). The renderer (Compatibility) compiles
 ## a material's shaders the first time it is drawn: on a phone's first match that froze the arena's
 ## first frames for seconds. The materials stay referenced (`kept`), so their compiled shaders are
 ## still there when the real arena builds the same ones. Automated runs skip it (Loading).
@@ -37,6 +37,12 @@ func _ready() -> void:
 	root.add_child(model)
 	model.setup(String(Game.profile.get("bundle", "default")))
 	model.global_position = _map.spawn_a + (_map.zone_center - _map.spawn_a).normalized() * 3.0
+	# ... and an enemy beside it with the ENEMY OUTLINE (its stencil variants and the hull's shader).
+	var foe := CharacterModel.new()
+	root.add_child(foe)
+	foe.setup(String(Game.profile.get("bundle", "default")))
+	foe.set_outline(true)
+	foe.global_position = model.global_position + _cam.global_basis.x * 0.8
 
 
 func _process(_delta: float) -> void:
