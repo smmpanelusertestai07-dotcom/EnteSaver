@@ -349,10 +349,11 @@ func _quit_and_wait(cloud: Cloud, host: bool, other: String) -> void:
 ##     the right one gets in;
 ##  5. the host closes the room: the guest gets the notice and is back on the list, the row gone
 ##     within about 2 s.
-## Between those (the guest plays a third player, the stranger, whose cards it hands to its own
-## client as the relay would: _from_stranger):
-##  2b. REFRESH (the listening from nothing) gets the open room again from the card the relay keeps
-##      (nobody but the host can clear or cover that card on the relay);
+## Between those, what the relay lets anyone do (the guest plays the stranger): LIVE messages on
+## any room topic (_live_on_room_topic; the relay passes those on, and keeps a retained one only
+## from the topic's own account, mayRetain):
+##  2b. an empty message on the host's room topic (it proves nothing): the room stays listed, the
+##      host says its card again, a phone that starts listening after it still gets the room;
 ##  3b. another room's card comes while the guest sits in the room: the room's page is not built
 ##      again; that card is a 1.10.x host's (no "sv"): 3c. it is listed, a tap joins nothing and
 ##      says its host must update, QUICK JOIN does not take it; 3d. it closes the 1.10.x way (an
@@ -436,11 +437,14 @@ func _public_room(cloud: Cloud, host: bool, other: String) -> void:
 	if String(e.get("name", "")) != "OPEN DOORS" or String(e.get("id", "")) != other or bool(e.get("pw", true)) or int(e.get("total", 0)) != 4 \
 			or int(e.get("filled", 0)) != 1:
 		_fail("the public room's card does not say what the host opened (%s)" % str(e))
-	# 2b. the relay keeps the open room's card: REFRESH (the listening from nothing) gets it again.
-	# (Nobody but its host can clear or cover it there: the relay's mayRetain, tests/relay_unit.gd.)
-	cloud.refresh_rooms()
+	# 2b. an empty message on the host's topic, from anyone
+	_live_on_room_topic(cloud, other, PackedByteArray())
+	await at.wait(float(NetRooms.DOUBT_MS) / 1000.0 + 1.5)
+	if hub.by_code(PUB_CODE).is_empty():
+		_fail("an empty message from anyone took the host's open room off the list")
+	cloud.refresh_rooms()                # (the listening starts from nothing: only what the relay keeps comes)
 	if not await _until(func() -> bool: return not hub.by_code(PUB_CODE).is_empty(), 3.0):
-		_fail("REFRESH did not bring the open room back from the card the relay keeps")
+		_fail("after someone's empty message the relay did not hand over the open room's card")
 	await at.wait(0.6)
 	row[0] = lobby.dialogs.modal.find_child("PublicRoom_" + PUB_CODE, true, false) if lobby.dialogs.modal else null
 	if row[0] == null:
@@ -463,7 +467,7 @@ func _public_room(cloud: Cloud, host: bool, other: String) -> void:
 		var old_card: Dictionary = JSON.parse_string(NetRooms.card_json({"host": "OLDHAND", "name": "OLD ROOM", "size": 2, "filled": 1, "total": 4,
 			"rules": "FIRST TO 4", "pw": false, "code": OLD_CODE}, s_id, s_pk, int(Time.get_unix_time_from_system()), stranger))
 		old_card.erase("sv")
-		_from_stranger(cloud, s_id, JSON.stringify(old_card).to_utf8_buffer())
+		_live_on_room_topic(cloud, s_id, JSON.stringify(old_card).to_utf8_buffer())
 		if not await _until(func() -> bool: return not hub.by_code(OLD_CODE).is_empty(), 5.0):
 			_fail("another room's card was not heard while this phone sits in a room")
 		await at.wait(0.5)
@@ -505,7 +509,7 @@ func _public_room(cloud: Cloud, host: bool, other: String) -> void:
 	if not await _until(func() -> bool: return int(hub.by_code(PUB_CODE).get("filled", 0)) == 1, 2.5):
 		_fail("the room's count did not follow the second leave within about 2 s (%s)" % str(hub.by_code(PUB_CODE)))
 	# 3d. the 1.10.x host closes its room the only way it can: an empty message
-	_from_stranger(cloud, s_id, PackedByteArray())
+	_live_on_room_topic(cloud, s_id, PackedByteArray())
 	if not await _until(func() -> bool: return hub.by_code(OLD_CODE).is_empty(), float(NetRooms.DOUBT_MS) / 1000.0 + 1.5):
 		_fail("a room closed with an empty message (a 1.10.x host's) stayed on the list")
 	if hub.by_code(PUB_CODE).is_empty():
@@ -617,12 +621,13 @@ func _heard(other: String, text: String) -> bool:
 	return NetChat.messages(other).any(func(m: Array) -> bool: return not bool(m[1]) and String(m[2]) == text)
 
 
-## A message on the third player's room topic (the stranger, played by the guest: only its cards),
-## handed to this phone's own client as the relay hands one on. Through the relay it could not go:
-## the relay keeps a retained card only from the account whose topic it is (mayRetain), and a
-## message on that topic from anyone else is neither kept nor passed on.
-func _from_stranger(cloud: Cloud, s_id: String, payload: PackedByteArray) -> void:
-	cloud._on_publish(Cloud.ROOT + "/rm/" + s_id, payload, false)
+## A live message (not retained) on the room topic of `id`, sent through the relay by this phone.
+## The relay passes a live message on whatever topic it names; only a retained one must come from
+## the topic's own account (mayRetain: refused, it is neither kept nor passed on). So any player
+## can send these, and what is checked is the game's defence (signed cards, DOUBT_MS, the host
+## saying its card again).
+func _live_on_room_topic(cloud: Cloud, id: String, payload: PackedByteArray) -> void:
+	cloud._publish(Cloud.ROOT + "/rm/" + id, payload, false)
 
 
 ## The ROOM chat's lines here (mine or theirs).
