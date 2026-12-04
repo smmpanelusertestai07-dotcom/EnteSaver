@@ -5,18 +5,17 @@ extends RefCounted
 ## - the order's QR on a white square (padding round it, so a phone's camera can read it), the
 ##   price and coins under it, "Scan with any UPI app", the order ID in small text;
 ## - a countdown to the QR's end (red under RED_S), DOWNLOAD QR (a PNG of the white square into the
-##   phone's Pictures/WolfArena) and OPEN PAYMENT PAGE (the payment service's own page);
+##   phone's Pictures/WolfArena), BACK and CANCEL (both only close the page: ask_leave);
 ## - GET /v1/buy/<oid> every ServerApi.BUY_POLL_S while the page is open, and BUY_LATE_S more after
 ##   the QR expired (a late payment still counts): paid -> PAYMENT RECEIVED (a tick, DONE); failed
 ##   -> PAYMENT FAILED; expired -> QR EXPIRED (each with TRY AGAIN: a new order of the same pack).
-## BACK asks LEAVE PAYMENT? (LEAVE / STAY); the order stays the last one of the day: the COINS page
-## then shows CHECK LAST PAYMENT (one GET when tapped). Bought coins land in BOUGHT COINS and never
-## pay an entry fee (the server's legal guard).
+## The order is kept on this phone (ServerApi.keep_order) until it is finished: the COINS page and the
+## app's start ask about it (ServerApi.check_orders), so paying and then leaving never loses coins.
 
 const RED_S := 30
 const QR_PX := 300.0                    # the QR's side on the page
 const SAVE_DIR := "WolfArena"           # in the phone's Pictures folder
-const PAY_HOST := "https://tranzupi.com/pay/"   # OPEN PAYMENT PAGE opens only the payment service's page
+const LEAVE_TEXT := "If you already paid, your coins will still be added automatically."
 
 
 ## A pack's tap: CREATING ORDER... over the COINS page, then the PAY page (or why not).
@@ -115,7 +114,7 @@ static func open_pay(lobby: Lobby, order: Dictionary) -> void:
 	qr.texture = qr_texture(String(order.get("qr_svg", "")))
 	wv.add_child(qr)
 	if qr.texture == null:
-		var none := UI.label("NO QR: USE OPEN PAYMENT PAGE", 18, UI.INK, "heavy")
+		var none := UI.label("NO QR: TRY AGAIN", 18, UI.INK, "heavy")
 		none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		wv.add_child(none)
 	var price := UI.label(price_line(order), 24, UI.INK, "heavy")
@@ -150,10 +149,20 @@ static func open_pay(lobby: Lobby, order: Dictionary) -> void:
 	save.name = "PayDownload"
 	save.disabled = qr.texture == null
 	col.add_child(save)
-	var web := UI.button("OPEN PAYMENT PAGE", 20, "dark", Vector2(0, UI.TOUCH_MIN))
-	web.name = "PayOpen"
-	web.disabled = not String(order.get("pay_url", "")).begins_with(PAY_HOST)
-	col.add_child(web)
+	var row := HBoxContainer.new()
+	row.name = "PayButtons"
+	row.add_theme_constant_override("separation", 12)
+	col.add_child(row)
+	var back := UI.button("BACK", 20, "dark", Vector2(0, UI.TOUCH_MIN))
+	back.name = "PayBack"
+	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	back.pressed.connect(ask_leave.bind(lobby, order))
+	row.add_child(back)
+	var cancel := UI.button("CANCEL", 20, "dark", Vector2(0, UI.TOUCH_MIN))
+	cancel.name = "PayCancel"
+	cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cancel.pressed.connect(ask_leave.bind(lobby, order, true))
+	row.add_child(cancel)
 	var note := UI.label("WAITING FOR YOUR PAYMENT...", 17, UI.ACCENT, "bold")
 	note.name = "PayNote"
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -161,7 +170,6 @@ static func open_pay(lobby: Lobby, order: Dictionary) -> void:
 	save.pressed.connect(func() -> void:
 		note.text = "QR SAVED TO GALLERY - open your UPI app > Scan > upload from gallery" if save_qr(white, order) \
 			else "TAKE A SCREENSHOT INSTEAD")
-	web.pressed.connect(func() -> void: OS.shell_open(String(order.pay_url)))
 	var watch := PayWatch.new()
 	watch.name = "PayWatch"
 	watch.lobby = lobby
@@ -199,9 +207,11 @@ static func save_qr(card: Control, order: Dictionary) -> bool:
 	return shot.get_region(r).save_png(dir.path_join("WolfArena-%s.png" % String(order.get("oid", "QR")))) == OK
 
 
-## BACK on the PAY page: LEAVE PAYMENT? (STAY builds the page again, the same order).
-static func ask_leave(lobby: Lobby, order: Dictionary) -> void:
-	lobby.dialogs.confirm("LEAVE PAYMENT?", "If you already paid, your coins will still be added.", "LEAVE",
+## BACK (the X, the phone's back, PayBack) and CANCEL (PayCancel) on the PAY page: they only close it,
+## never the order (LEAVE_TEXT: a payment made still adds its coins: the server credits it by itself,
+## and the COINS page and the app's start ask about every order not finished). STAY: the same page.
+static func ask_leave(lobby: Lobby, order: Dictionary, cancel := false) -> void:
+	lobby.dialogs.confirm("CANCEL PAYMENT?" if cancel else "LEAVE PAYMENT?", LEAVE_TEXT, "CANCEL PAYMENT" if cancel else "LEAVE",
 		LobbyCoins.open_page.bind(lobby), open_pay.bind(lobby, order))
 	var stay := lobby.dialogs.modal.find_child("ConfirmCancel", true, false) as Button
 	if stay:
@@ -243,7 +253,7 @@ static func show_end(lobby: Lobby, page: Control, order: Dictionary, state: Stri
 	t.size_flags_vertical = Control.SIZE_FILL
 	row.add_child(t)
 	if state == "paid":
-		var sub := UI.label("BOUGHT COINS: %d" % Server.paid_coins, 18, UI.TEXT_DIM, "bold")
+		var sub := UI.label("YOU HAVE %s COINS" % ServerApi.coins_text(Server.total_coins()), 18, UI.TEXT_DIM, "bold")
 		sub.name = "PayEndSub"
 		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(sub)

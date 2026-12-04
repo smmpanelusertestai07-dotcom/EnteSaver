@@ -246,24 +246,33 @@ func _polling() -> void:
 
 func _fees() -> void:
 	_check(ServerApi.fee_choices() == [0, 5, 10, 20, 30, 40, 50] and ServerApi.FEES == [5, 10, 20, 30, 40, 50],
-		"server: ENTRY FEE offers FREE, 5, 10, 20, 30, 40 and 50")
+		"server: the fees are 5, 10, 20, 30, 40 and 50")
+	_check(ServerApi.create_fees(true) == [5, 10, 20, 30, 40, 50] and ServerApi.create_fees(false).is_empty(),
+		"server: CREATE on PAID CUSTOM offers 5 .. 50 (no FREE), on CUSTOM ROOM no fee")
 	var lf := LobbyFriends.new(null)
 	lf.room_draft.page = "room"
 	lf.room_draft.fee = 20
+	lf.room_draft.paid = true
 	lf.room_draft.size = 2
 	var page := RoomCreate.build(lf)
 	var texts := []
-	for n: int in ServerApi.fee_choices():
+	for n: int in ServerApi.FEES:
 		var r := page.find_child("RoomFee_%d" % n, true, false) as Button
 		texts.append(r.text if r else "?")
 	var on20 := page.find_child("RoomFee_20", true, false) as Button
-	var on0 := page.find_child("RoomFee_0", true, false) as Button
 	var line := page.find_child("RoomFeeLine", true, false) as Label
-	_check(texts == ["FREE", "5", "10", "20", "30", "40", "50"] and on20 != null and bool(on20.get_meta("on")) and on0 != null
-		and not bool(on0.get_meta("on")), "server: the create page's ENTRY FEE row (%s), the draft's fee chosen" % str(texts))
+	_check(texts == ["5", "10", "20", "30", "40", "50"] and on20 != null and bool(on20.get_meta("on"))
+		and page.find_child("RoomFee_0", true, false) == null, "server: the paid create page's ENTRY FEE row (%s), the draft's fee chosen, no FREE" % str(texts))
 	_check(line != null and line.text == RoomCreate.fee_line(20, 2) and line.text.contains("UP TO 80") and RoomCreate.fee_line(0, 2) == RoomCreate.FREE_LINE,
 		"server: the line under it says the pool of a full room")
-	_check(RoomCreate.create_caption(0) == "CREATE ROOM" and RoomCreate.create_caption(20) == "CREATE · PAY 20", "server: CREATE says the host's fee")
+	_check(RoomCreate.create_caption(0) == "CREATE ROOM" and RoomCreate.create_caption(20) == "CREATE PAID ROOM"
+		and RoomCreate.fee_line(20, 2).contains("ONLY WHEN THE MATCH STARTS"), "server: CREATE PAID ROOM pays nothing: the host's fee is taken at START")
+	page.free()
+	# the free tab's create page: no fee row, whatever fee a paid draft left
+	lf.room_draft.paid = false
+	page = RoomCreate.build(lf)
+	_check(page.find_child("RoomFee_20", true, false) == null and page.find_child("RoomFeeLine", true, false) == null,
+		"server: a free room's create page has no ENTRY FEE row")
 	page.free()
 
 

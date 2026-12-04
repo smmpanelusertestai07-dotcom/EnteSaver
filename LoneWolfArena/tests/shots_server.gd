@@ -38,8 +38,8 @@ func run(at: Node) -> int:
 	LobbyCoins.open_page(lobby)
 	await at.wait(0.8)
 	var m := lobby.dialogs.modal
-	_check(m.find_child("CoinsBought", true, false) != null and (m.find_child("CoinsBought", true, false) as Label).text == "100",
-		"COINS shows COINS and BOUGHT COINS")
+	_check(m.find_child("CoinsBought", true, false) == null and (m.find_child("CoinsCount", true, false) as Label).text == "1350",
+		"COINS shows one balance, every coin owned")
 	for id in ["c10", "c100", "c500", "c1000"]:
 		var b := m.find_child("CoinsBuy_" + id, true, false) as Control
 		_check(b != null and b.size.y >= 56.0 and b.size.x >= 56.0, "pack %s is a card to tap (%s)" % [id, str(b.size if b else Vector2.ZERO)])
@@ -54,7 +54,8 @@ func run(at: Node) -> int:
 	_check(m.find_child("PayQr", true, false) != null and (m.find_child("PayQr", true, false) as TextureRect).texture != null,
 		"PAY WITH UPI shows the order's QR")
 	_check(_fits(m), "PAY page: every text fits its box")
-	for n in ["PayDownload", "PayOpen"]:
+	_check(m.find_child("PayOpen", true, false) == null, "no OPEN PAYMENT PAGE: the QR is paid in the app")
+	for n in ["PayDownload", "PayBack", "PayCancel"]:
 		var b := m.find_child(n, true, false) as Control
 		_check(b != null and b.size.y >= 56.0, "%s is 56 px high" % n)
 	await at.wait(1.0)
@@ -63,6 +64,7 @@ func run(at: Node) -> int:
 	lobby.dialogs.back()
 	await at.wait(0.4)
 	_check((lobby.dialogs.modal.find_child("ConfirmCancel", true, false) as Button).text == "STAY", "BACK asks LEAVE PAYMENT? with STAY")
+	_check((lobby.dialogs.modal.find_child("ConfirmCancel", true, false) as Button) != null and _modal_has_text(lobby, LobbyBuy.LEAVE_TEXT), "BACK says the coins still come")
 	await at.shot("s05_leave_payment")
 	await _tap(lobby.dialogs.modal.find_child("ConfirmCancel", true, false) as Control)
 	m = lobby.dialogs.modal
@@ -90,20 +92,18 @@ func run(at: Node) -> int:
 	Server.keep_order(order)
 	LobbyCoins.open_page(lobby)
 	await at.wait(0.6)
-	var check := lobby.dialogs.modal.find_child("CoinsCheckLast", true, false) as Button
-	_check(check != null, "COINS shows CHECK LAST PAYMENT for today's last order")
-	await _tap(check)
-	await at.wait(0.4)
-	_check((lobby.dialogs.modal.find_child("CoinsCheckNote", true, false) as Label).text == "NOT PAID YET", "CHECK LAST PAYMENT asks once")
+	await at.wait(0.6)
+	var said := lobby.dialogs.modal.find_child("CoinsCheckNote", true, false) as Label
+	_check(said != null and said.text.begins_with("NO NEW PAYMENT YET"), "COINS asks about the unfinished order by itself (%s)" % (said.text if said else "?"))
 	await at.shot("s08_check_last_payment")
 	Server.drop_order()
 	# CREATE ROOM with an ENTRY FEE, then the paid room's page
 	lobby.friends.room_draft.fee = 20
-	lobby.friends.open("room")
+	lobby.friends.create_page(true)
 	await at.wait(0.8)
 	m = lobby.dialogs.modal
 	_check(m.find_child("RoomFee_20", true, false) != null and _fits(m), "CREATE ROOM's ENTRY FEE row fits")
-	for n: int in ServerApi.fee_choices():
+	for n: int in ServerApi.FEES:
 		var r := m.find_child("RoomFee_%d" % n, true, false) as Control
 		_check(r != null and r.size.y >= 56.0, "fee %d: 56 px high" % n)
 	await at.shot("s09_create_fee")
@@ -252,6 +252,14 @@ func _results() -> ResultsScreen:
 	rs.setup(r)
 	await _at.wait(2.0)
 	return rs
+
+
+## Whether a label of the open popup says `text`.
+func _modal_has_text(lobby: Lobby, text: String) -> bool:
+	for n: Node in lobby.dialogs.modal.find_children("*", "Label", true, false):
+		if (n as Label).text == text:
+			return true
+	return false
 
 
 ## Every Label and Button in `c` shows its whole text (no cut text).

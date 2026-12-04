@@ -428,18 +428,24 @@ func run(at: Node) -> int:
 		var fy := cframe.global_position.y
 		var xy := cclose.global_position.y
 		var ly := cfield.global_position.y
-		lobby.friends._lift_for_keyboard(cfield, true)
+		# a fake 330 px keyboard: KeyboardLift's bar sits on it with the text and SEND; nothing moves
+		var kb := lobby.get_node(^"/root/Keyboard") as KeyboardLift
+		cfield.grab_focus()
+		cfield.text = "SEE YOU IN THE ROOM"
+		KeyboardLift.fake_height = 330
 		await at.wait(0.3)
 		var vs := lobby.get_viewport().get_visible_rect().size
 		_check(is_equal_approx(cframe.global_position.y, fy) and is_equal_approx(cclose.global_position.y, xy) and absf(cframe.size.y - vs.y) < 1.0
-			and cfield.global_position.y < ly - 100.0 and cfield.get_global_rect().end.y <= vs.y * 0.6,
-			"typing in the chat lifts only the input row (field %.0f -> %.0f), the panel stays" % [ly, cfield.global_position.y])
+			and absf(cfield.global_position.y - ly) < 1.0 and kb.bar.visible and absf(kb.bar.position.y + kb.bar.size.y - (vs.y - 330.0)) < 1.0
+			and kb.ok.text == "SEND", "typing in the chat: the bar with SEND right on the keyboard, the panel stays (bar %.0f)" % kb.bar.position.y)
 		_check(cout.get_global_rect().has_point(Vector2(5, vs.y - 5)) and cout.get_global_rect().has_point(Vector2(vs.x - 5, 5)),
 			"the chat's outside covers the whole lobby")
 		await at.shot("l08c_chat_typing")
-		lobby.friends._lift_for_keyboard(cfield, false)
+		KeyboardLift.fake_height = 0
 		await at.wait(0.2)
-		_check(absf(cfield.global_position.y - ly) < 1.0, "the input row comes back down after typing")
+		KeyboardLift.fake_height = -1
+		_check(not kb.bar.visible and not cfield.has_focus(), "the keyboard closed: the bar goes, the typing ends")
+		cfield.text = ""
 	else:
 		_check(false, "the chat panel has its Frame, Close, field and outside")
 	# a left camera cutout: the panel's background still starts at the edge, its content clear of it

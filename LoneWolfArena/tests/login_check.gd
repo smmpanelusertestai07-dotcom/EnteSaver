@@ -134,9 +134,9 @@ func _check_texts() -> void:
 		terms += String(sct[0]) + "\n" + String(sct[1]) + "\n"
 	_check(terms.contains("Play fair") and terms.contains("provided as is") and terms.contains("nothing to buy"),
 		"the Terms of Use: fair play, as is, free")
-	_check(terms.contains("cannot be bought, sold, traded or cashed out") and terms.contains("have no money value")
-		and terms.contains("every fee comes back") and terms.contains("BOUGHT COINS") and terms.contains("they never pay an entry fee"),
-		"the Terms of Use: coins are free, never money, fees come back; bought coins never pay an entry fee")
+	_check(terms.contains("cannot be sold, traded or cashed out") and terms.contains("have no money value")
+		and terms.contains("every fee comes back") and terms.contains("BUY COINS") and terms.contains("join the same balance"),
+		"the Terms of Use: coins are never money, fees come back; bought coins join the one balance")
 	_check(not (notice + terms).contains("http") and not (notice + terms).contains("www."), "the documents carry no web links")
 	var probe := Cloud.new()
 	_check(probe.has_method("forget_me") and terms.contains("DELETE MY DATA"),

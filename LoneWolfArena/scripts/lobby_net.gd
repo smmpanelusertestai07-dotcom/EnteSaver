@@ -202,11 +202,9 @@ func build(v: VBoxContainer) -> void:
 	sep.custom_minimum_size = Vector2(1, 0)
 	sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(sep)
-	# (typing lifts only the input row and the quick phrases: LobbyFriends._apply_lift pads this
-	# from below, the history shrinks, the panel and its header stay put)
+	# (typing: KeyboardLift's bar sits on the keyboard with the text and SEND; the panel stays put)
 	var conv_m := MarginContainer.new()
 	conv_m.name = "ChatConv"
-	conv_m.set_meta("lift_pad", 8)
 	conv_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for side: String in ["left", "right", "top", "bottom"]:
 		conv_m.add_theme_constant_override("margin_" + side, 12 if side in ["left", "right"] else 8)
@@ -265,6 +263,7 @@ func build(v: VBoxContainer) -> void:
 	row.add_child(qbtn)
 	_field = lobby.friends._text_field("MESSAGE (%d CHARACTERS)" % NetChat.FRIEND_MAX, NetChat.FRIEND_MAX, false)
 	_field.name = "ChatField"
+	_field.set_meta("kb_keep", true)          # (SEND on the keyboard's bar: the typing goes on)
 	_field.text_submitted.connect(func(_t2: String) -> void: send())
 	row.add_child(_field)
 	var send_b := UI.button("SEND", 20, "primary", Vector2(120, 56))

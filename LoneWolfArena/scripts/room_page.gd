@@ -777,6 +777,16 @@ static func _action_row(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 		else:
 			go.call())
 	root.add_child(start)
+	if not Server.room_paid(Game.cloud_service()).is_empty() and bool(paid_state(Game.cloud_service()).get("host", false)):
+		var fee_note := UI.label(RoomCreate.HOST_FEE_LINE, 14, UI.ACCENT, "bold")
+		fee_note.name = "RoomFeeWhen"
+		fee_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		fee_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_corner(fee_note, 300.0, 52.0)
+		fee_note.offset_top -= 84.0
+		fee_note.offset_bottom -= 84.0
+		fee_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(fee_note)
 	# dimmed, a tap says why (the same line as the players panel's head)
 	var why_b := Button.new()
 	why_b.name = "RoomStartWhy"
@@ -830,7 +840,7 @@ static func _paid_parts(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 		chip.draw_colored_polygon(pts, Color(0.06, 0.045, 0.02, 0.9))
 		pts.append(pts[0])
 		chip.draw_polyline(pts, Color(UI.ACCENT, 0.85), 1.5)
-		PrizeBanner.draw_trophy(chip, Vector2(28, sz.y * 0.5 + 1.0), 36.0)
+		PrizeBanner.draw_paid_icon(chip, Vector2(28, sz.y * 0.5 + 1.0), 38.0, PrizeBanner.glint_at(Time.get_ticks_msec(), PrizeBanner.GLINT_S))
 		var fee := int(now.fee)
 		HudDraw.text(chip, "POOL %d" % ServerApi.pool(fee, int(now.size)), Vector2(54, 20), 20, UI.ACCENT, 0, 0, "heavy")
 		LobbyCoins.draw_coin(chip, Vector2(61, 43), 7.0)
@@ -848,6 +858,7 @@ static func _paid_parts(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 			lf.pay_in_room(now.card as Dictionary)
 		else:
 			tell(lf, "PAID CHALLENGE", LobbyCoins.fee_text(int(now.fee))))
+	PrizeBanner.glint_on(chip)
 	root.add_child(chip)
 	if not host:
 		return
@@ -897,10 +908,17 @@ static func start_paid(lf: LobbyFriends, start: Button, go: Callable) -> void:
 		start.disabled = false
 		UI.set_caption(start, "START")
 		var why := ServerApi.err_text(err)
+		if err == "coins":
+			why = start_coins_text(int(Server.paid.get("fee", 0)))
 		if err == "unpaid":
 			why = "%s: %s. THEY PAY THE ENTRY FEE (THE ENTRY CHIP AT THE TOP OF THEIR ROOM) OR LEAVE THE ROOM." % [why,
 				ServerApi.unpaid_names(data.get("ids", []), members)]
 		tell(lf, "CANNOT START", why))
+
+
+## What START says when the host no longer has its own fee (402 "coins": the room stays open).
+static func start_coins_text(fee: int) -> String:
+	return "YOU NEED %d COINS TO START THIS MATCH: ADD COINS ON THE COINS PAGE, THEN START. THE ROOM STAYS OPEN." % fee
 
 
 ## Puts c in the page's bottom-right corner, w x h.

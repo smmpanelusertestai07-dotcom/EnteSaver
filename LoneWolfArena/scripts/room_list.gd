@@ -70,10 +70,9 @@ static func build_tabs(lf: LobbyFriends, tabs: VBoxContainer) -> void:
 static func build_head(lf: LobbyFriends, v: VBoxContainer, help_text: String) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 10)
-	var title := UI.section("PUBLIC ROOMS", 21)
-	title.add_child(UI.help_button(help_text))
-	title.mouse_filter = Control.MOUSE_FILTER_PASS
-	head.add_child(title)
+	head.add_child(kind_tab(lf, false))
+	head.add_child(kind_tab(lf, true))
+	head.add_child(UI.help_button(PAID_HELP if lf.rooms_paid else help_text))
 	var n := UI.label("", 18, UI.ACCENT, "heavy")
 	n.name = "RoomsCount"
 	n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -142,13 +141,14 @@ static func build_bar(lf: LobbyFriends, v: VBoxContainer) -> void:
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(gap)
-	var quick := UI.button("QUICK JOIN", 19, "light", Vector2(200, UI.TOUCH_MIN))
-	quick.name = "RoomsQuick"
-	quick.pressed.connect(lf.quick_join)
-	bar.add_child(quick)
-	var make := UI.button("CREATE", 22, "primary", Vector2(210, UI.TOUCH_MIN))
+	if not lf.rooms_paid:
+		var quick := UI.button("QUICK JOIN", 19, "light", Vector2(200, UI.TOUCH_MIN))
+		quick.name = "RoomsQuick"
+		quick.pressed.connect(lf.quick_join)
+		bar.add_child(quick)
+	var make := UI.button("CREATE PAID" if lf.rooms_paid else "CREATE", 22, "primary", Vector2(250 if lf.rooms_paid else 210, UI.TOUCH_MIN))
 	make.name = "RoomsCreate"
-	make.pressed.connect(lf.open.bind("room"))
+	make.pressed.connect(lf.create_page.bind(lf.rooms_paid))
 	bar.add_child(make)
 	v.add_child(bar)
 
@@ -237,11 +237,15 @@ static func shown(e: Dictionary) -> String:
 ## room (its host) and kept while the room is listed: it is drawn again when what it shows changed,
 ## taken out when the room went, and never made again for another room's sake.
 static func fill(lf: LobbyFriends, cloud: Cloud, list: VBoxContainer, page: Control) -> void:
+	if lf.rooms_paid:
+		fill_paid(lf, list, page)
+		return
 	var hub := NetRooms.hub()
 	var online := cloud.status == "online"
 	var ticks := Time.get_ticks_msec()
-	var all: Array = hub.list(ticks) if online else []
-	var rooms: Array = hub.list(ticks, lf.rooms_size, lf.rooms_open_only) if online else []
+	var free := func(e: Dictionary) -> bool: return Server.card_for(String(e.get("code", "")), String(e.get("id", ""))).is_empty()
+	var all: Array = hub.list(ticks).filter(free) if online else []          # (PAID rooms: the PAID CUSTOM tab's)
+	var rooms: Array = hub.list(ticks, lf.rooms_size, lf.rooms_open_only).filter(free) if online else []
 	var more := maxi(rooms.size() - NetRooms.LIST_MAX, 0)
 	var hidden := hub.hidden_for_time(ticks) if online else 0
 	rooms = rooms.slice(0, NetRooms.LIST_MAX)
@@ -348,7 +352,7 @@ static func empty(lf: LobbyFriends, online: bool, filtered: bool, look := false)
 	var make := UI.hero_button("CREATE ROOM", 30, Vector2(340, 72))
 	make.name = "RoomsEmptyCreate"
 	make.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	make.pressed.connect(lf.open.bind("room"))
+	make.pressed.connect(lf.create_page.bind(false))
 	box.add_child(make)
 	return box
 
@@ -579,3 +583,328 @@ static func draw_lock(ci: CanvasItem, c: Vector2, col: Color) -> void:
 	ci.draw_arc(c + Vector2(0, -4), 7.0, PI, TAU, 12, col, 3.0, true)
 	ci.draw_rect(Rect2(c + Vector2(-10, -4), Vector2(20, 15)), col)
 	ci.draw_rect(Rect2(c + Vector2(-1.5, 1), Vector2(3, 6)), Color(0.2, 0.13, 0.02))
+
+
+# ---------------------------------------------------------------- PAID CUSTOM
+
+## PAID CUSTOM (the second tab of the CUSTOM ROOM page, RoomsKind_paid; the first, RoomsKind_free,
+## lists the free rooms only): the open paid challenges from the game's server (ServerApi.open_list:
+## /v1/t/open, read when the tab opens, on REFRESH and every PAID_POLL_MS while it is shown), each a
+## card of its own (PaidRoom_<code>, PAID_ROW_H): a gold frame, our PAID mark (a trophy with a coin,
+## PrizeBanner.draw_paid_icon, glinting now and then), the room's name, its host and ID, the mode and
+## team size, ENTRY and POOL in big numbers, the players paid / places, a padlock, its rules in one
+## line, the time left before it closes, and JOIN (the fee asked first: LobbyFriends.join_paid). A
+## tap on the rest of the card opens its DETAILS (paid_sheet: everything, ALL its rules). The side tabs filter by team size here too; OPEN ONLY hides the full
+## ones. Off the server: SERVER NOT REACHABLE (PaidEmpty). CREATE PAID makes a paid room
+## (LobbyFriends.create_page: the fee row 5 .. 50, no FREE).
+const PAID_HELP := "PAID CUSTOM rooms ask an ENTRY FEE in coins from every player, the host too: the winners share the POOL. Every fee comes back if the match does not start or no result is agreed. Free rooms are on the CUSTOM ROOM tab."
+const PAID_ROW_H := 136.0
+const PAID_POLL_MS := 20000
+const PAID_JOIN_W := 132.0
+const GOLD_DARK := Color(0.16, 0.11, 0.03, 0.97)
+const GOLD_MID := Color(0.36, 0.25, 0.05, 0.97)
+
+
+## A kind tab of the CUSTOM ROOM page: CUSTOM ROOM (free rooms) or PAID CUSTOM (our PAID mark, gold).
+static func kind_tab(lf: LobbyFriends, paid: bool) -> Button:
+	var on := lf.rooms_paid == paid
+	var b := Button.new()
+	b.name = "RoomsKind_paid" if paid else "RoomsKind_free"
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(250 if paid else 220, UI.TOUCH_MIN)
+	b.set_meta("on", on)
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	var word := "PAID CUSTOM" if paid else "CUSTOM ROOM"
+	b.draw.connect(func() -> void:
+		var s := b.size
+		var pts := UI.chamfer_points(Rect2(Vector2.ZERO, s), 10.0, ["br"])
+		var bg := (UI.ACCENT if not paid else PrizeBanner.GOLD_HI) if on else (GOLD_DARK if paid else UI.TAB_DARK)
+		b.draw_colored_polygon(pts, bg)
+		if on:
+			b.draw_rect(Rect2(0, s.y - 3, s.x - 10, 3), UI.ACCENT_EDGE)
+		else:
+			pts.append(pts[0])
+			b.draw_polyline(pts, Color(UI.ACCENT, 0.7) if paid else Color(1, 1, 1, 0.2), 1.5)
+		var x := 16.0
+		if paid:
+			PrizeBanner.draw_paid_icon(b, Vector2(32, s.y * 0.5), 34.0, PrizeBanner.glint_at(Time.get_ticks_msec(), PrizeBanner.GLINT_S, 0.4))
+			x = 56.0
+		HudDraw.text(b, word, Vector2(x, s.y * 0.5), 21, UI.INK if on else (PrizeBanner.GOLD_HI if paid else UI.TEXT), 0, 0, "heavy"))
+	if paid:
+		PrizeBanner.glint_on(b, 0.4)
+	b.pressed.connect(func() -> void:
+		if lf.rooms_paid != paid:
+			Audio.play("ui_select", -6.0)
+			lf.rooms_paid = paid
+			lf.open("rooms"))
+	return b
+
+
+## PAID CUSTOM's list (fill's, on its tab): the cards drawn again only when what they show changed.
+static func fill_paid(lf: LobbyFriends, list: VBoxContainer, page: Control) -> void:
+	if Server.open_ms < 0 or Time.get_ticks_msec() - Server.open_ms > PAID_POLL_MS:
+		Server.fetch_open()
+	var all: Array = Server.open_list
+	var rooms := ServerApi.paid_rooms(all, lf.rooms_size)
+	if lf.rooms_open_only:
+		rooms = rooms.filter(func(c: Dictionary) -> bool: return int(c.get("paid", 0)) < int(c.get("total", 2)))
+	if page:
+		for t: Array in SIZE_TABS:
+			var n := int(t[0])
+			var tab := page.find_child("RoomsTab_%d" % n, true, false) as Button
+			if tab:
+				var k := ServerApi.paid_rooms(all, n).size()
+				tab.text = "%s  %d" % [String(t[1]), k] if k > 0 else String(t[1])
+		var count := page.find_child("RoomsCount", true, false) as Label
+		if count:
+			var open_n := all.filter(func(c: Dictionary) -> bool: return int(c.get("paid", 0)) < int(c.get("total", 2))).size()
+			count.text = "%d OPEN" % open_n if not all.is_empty() else ""
+	var reach := Server.reachable()
+	var parts := PackedStringArray(["paid", str(lf.rooms_size), str(lf.rooms_open_only), str(reach), str(Server.open_ms >= 0)])
+	for c: Dictionary in rooms:
+		parts.append("%s:%s:%d:%d:%d:%s" % [String(c.tid), String(c.code), int(c.fee), int(c.paid), int(c.size), String(c.get("rules", "")).md5_text()])
+	var sig := "|".join(parts)
+	if sig == lf._net_sig:
+		for kid in list.get_children():
+			if kid is Button:
+				(kid as Button).queue_redraw()      # (the time left before each closes)
+		return
+	lf._net_sig = sig
+	for c in list.get_children():
+		list.remove_child(c)
+		c.queue_free()
+	if rooms.is_empty():
+		list.add_child(paid_empty(lf, reach, not all.is_empty()))
+		return
+	for i in rooms.size():
+		list.add_child(paid_row(lf, rooms[i] as Dictionary, i))
+
+
+## PAID CUSTOM with nothing to list: SERVER NOT REACHABLE, or none (a big CREATE PAID ROOM).
+static func paid_empty(lf: LobbyFriends, reach: bool, filtered: bool) -> Control:
+	var text := "NO PAID ROOMS RIGHT NOW" if reach or not Server.open_list.is_empty() else ServerApi.NO_ANSWER
+	if Server.full:
+		text = ServerApi.err_text("server_full")
+	var box := UI.empty_state(text)
+	box.name = "PaidEmpty"
+	box.custom_minimum_size.y = 300
+	var sub := UI.label(ServerApi.SERVER_FULL_TEXT if Server.full else "PAID CUSTOM NEEDS THE GAME'S SERVER: FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB" if text == ServerApi.NO_ANSWER
+		else ("SEE ALL TEAM SIZES, OR CREATE YOURS" if filtered else "CREATE ONE: EVERY PLAYER ONLINE SEES IT HERE"), 17, UI.TEXT_DIM, "semi")
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(sub)
+	if text != ServerApi.NO_ANSWER and not Server.full:
+		var make := UI.hero_button("CREATE PAID ROOM", 28, Vector2(380, 72))
+		make.name = "PaidEmptyCreate"
+		make.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		make.pressed.connect(lf.create_page.bind(true))
+		box.add_child(make)
+	return box
+
+
+## One PAID CUSTOM card (meta "paid": its CARD). A tap anywhere joins (JOIN at its right end says so).
+static func paid_row(lf: LobbyFriends, c: Dictionary, i: int) -> Button:
+	var b := Button.new()
+	b.name = "PaidRoom_" + String(c.code)
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, PAID_ROW_H)
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.set_meta("paid", c)
+	var people := UI.icon_texture("v_player")
+	b.draw.connect(func() -> void: draw_paid_row(b, b.get_meta("paid") as Dictionary, people))
+	for s in ["button_down", "button_up"]:
+		b.connect(s, b.queue_redraw)
+	PrizeBanner.glint_on(b, float(i) * 0.9)
+	b.gui_input.connect(func(ev: InputEvent) -> void:
+		if (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed) or (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed):
+			b.set_meta("tap_x", (ev as InputEventMouseButton).position.x if ev is InputEventMouseButton else (ev as InputEventScreenTouch).position.x))
+	b.pressed.connect(func() -> void:
+		var x := float(b.get_meta("tap_x", b.size.x))
+		b.remove_meta("tap_x")
+		if x >= b.size.x - PAID_JOIN_W:
+			lf.join_paid(b.get_meta("paid") as Dictionary)       # (JOIN: the fee asked first)
+		else:
+			paid_sheet(lf, b.get_meta("paid") as Dictionary))    # (the rest: every detail, all its rules)
+	return b
+
+
+## A paid card's rules in one line: the create page's settings read back (RoomRules.summary), else
+## the text as it came; "" for none.
+static func rules_line(c: Dictionary) -> String:
+	var r := ServerApi.card_rules(c)
+	if not r.is_empty():
+		return "  ·  ".join(RoomRules.summary(r, int(c.get("size", 1)) > 1))
+	return ServerApi.clean_reason(c.get("rules", "")).to_upper()
+
+
+## A PAID CUSTOM card's DETAILS over the list (PaidSheet, a tap outside closes it): every setting of
+## the room seen from outside: its name, host, ID, the mode and team size, ENTRY, POOL, the players
+## paid, a password, the time left before it closes, and ALL its rules (the room's rule table when
+## they are the create page's settings, else their whole text, wrapped); JOIN at the foot.
+static func paid_sheet(lf: LobbyFriends, c: Dictionary) -> void:
+	var page := lf.lobby.dialogs.modal if lf.lobby and lf.lobby.dialogs else null
+	if page == null or not is_instance_valid(page):
+		return
+	var old := page.find_child("PaidSheet", false, false)
+	if old:
+		page.remove_child(old)
+		old.queue_free()
+	Audio.play("ui_click", -4.0)
+	var shade := Button.new()
+	shade.name = "PaidSheet"
+	shade.focus_mode = Control.FOCUS_NONE
+	UI.full_rect(shade)
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		shade.add_theme_stylebox_override(st, UI.box(Color(0, 0, 0, 0.6), 0, 0, Color.TRANSPARENT, 0.0))
+	shade.pressed.connect(func() -> void:
+		Audio.play("ui_click", -6.0)
+		shade.queue_free())
+	page.add_child(shade)
+	var size := int(c.get("size", 1))
+	var fee := int(c.get("fee", 0))
+	var rules := ServerApi.card_rules(c)
+	var p := PanelContainer.new()
+	p.name = "PaidSheetPanel"
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	p.add_theme_stylebox_override("panel", UI.chamfer(GOLD_DARK, 12, 2, PrizeBanner.GOLD_HI, 22.0, ["br"]))
+	p.anchor_left = 0.5
+	p.anchor_right = 0.5
+	p.anchor_top = 0.5
+	p.anchor_bottom = 0.5
+	p.offset_left = -380
+	p.offset_right = 380
+	p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	shade.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	p.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 14)
+	v.add_child(top)
+	var mark := Control.new()
+	mark.custom_minimum_size = Vector2(64, 64)
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.draw.connect(func() -> void: PrizeBanner.draw_paid_icon(mark, mark.size * 0.5, 56.0, PrizeBanner.glint_at(Time.get_ticks_msec(), PrizeBanner.GLINT_S)))
+	PrizeBanner.glint_on(mark)
+	top.add_child(mark)
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 0)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(tv)
+	var nm := UI.label(String(c.get("name", "PAID ROOM")).to_upper(), 26, UI.TEXT, "heavy")
+	nm.name = "PaidSheetName"
+	UI.ellipsis(nm)
+	tv.add_child(nm)
+	var host := String(c.get("host_name", ""))
+	tv.add_child(UI.label("HOST %s  ·  ID %s%s" % [host if host != "" else "PLAYER", String(c.get("code", "")), "  ·  PASSWORD" if bool(c.get("pw", false)) else ""],
+		17, Color(1, 1, 1, 0.8), "bold"))
+	var left := ServerApi.left_text(ServerApi.time_left(c, Cloud.unix_ms() + Server.server_offset))
+	var tl := UI.label(left, 17, PrizeBanner.GOLD_HI, "heavy")
+	tl.name = "PaidSheetLeft"
+	top.add_child(tl)
+	var nums := HBoxContainer.new()
+	nums.add_theme_constant_override("separation", 30)
+	v.add_child(nums)
+	nums.add_child(LobbyCoins.coin_line("ENTRY %d" % fee, 24, UI.TEXT, "PaidSheetEntry"))
+	nums.add_child(LobbyCoins.coin_line("POOL %d" % ServerApi.pool(fee, size), 24, PrizeBanner.GOLD_HI, "PaidSheetPool"))
+	var mode := UI.label("LONE WOLF  ·  %s %d VS %d  ·  %d / %d PAID" % [String(SIZE_WORD.get(size, "SOLO")), size, size, int(c.get("paid", 0)), 2 * size],
+		20, UI.ACCENT, "heavy")
+	mode.name = "PaidSheetMode"
+	nums.add_child(mode)
+	v.add_child(UI.section("RULES", 18))
+	if not rules.is_empty():
+		var g := RoomPage.rule_grid(rules, size > 1)
+		g.name = "PaidSheetRules"
+		v.add_child(g)
+	else:
+		var raw := String(c.get("rules", "")).strip_edges()
+		var t := UI.label(raw if raw != "" else "CLASSIC RULES", 17, UI.TEXT, "bold")
+		t.name = "PaidSheetRulesText"
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		t.custom_minimum_size = Vector2(700, 0)
+		v.add_child(t)
+	var fee_t := UI.label(LobbyCoins.fee_text(fee), 15, UI.TEXT_DIM, "semi")
+	fee_t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	fee_t.custom_minimum_size = Vector2(700, 0)
+	v.add_child(fee_t)
+	var full := int(c.get("paid", 0)) >= int(c.get("total", 2))
+	var join := UI.button("ROOM FULL" if full else "JOIN FOR %d" % fee, 24, "primary", Vector2(0, 60))
+	join.name = "PaidSheetJoin"
+	join.disabled = full
+	join.pressed.connect(func() -> void:
+		shade.queue_free()
+		lf.join_paid(c))
+	v.add_child(join)
+
+
+static func draw_paid_row(b: Button, c: Dictionary, people: Texture2D) -> void:
+	var sz := b.size
+	var h := sz.y - 6.0
+	var cut := 16.0
+	var full := int(c.get("paid", 0)) >= int(c.get("total", 2))
+	var fee := int(c.get("fee", 0))
+	var size := int(c.get("size", 1))
+	var pts := PackedVector2Array([Vector2(0, 0), Vector2(sz.x, 0), Vector2(sz.x, h - cut), Vector2(sz.x - cut, h), Vector2(0, h)])
+	b.draw_polygon(pts, PackedColorArray([GOLD_DARK, GOLD_MID, GOLD_MID, GOLD_MID, GOLD_DARK]))
+	# a soft slanted sheen and the gold frame (a thin inner line under it)
+	var sheen := PackedVector2Array([Vector2(sz.x * 0.42, 0), Vector2(sz.x * 0.5, 0), Vector2(sz.x * 0.46, h), Vector2(sz.x * 0.38, h)])
+	b.draw_colored_polygon(sheen, Color(1, 0.9, 0.5, 0.05))
+	var edge := pts.duplicate()
+	edge.append(pts[0])
+	b.draw_polyline(edge, PrizeBanner.GOLD_HI if not full else Color(PrizeBanner.GOLD_LO, 0.6), 2.5)
+	b.draw_rect(Rect2(5, 5, sz.x - 10 - cut, h - 10), Color(PrizeBanner.GOLD_LO, 0.35), false, 1.0)
+	# the badge: our PAID mark on a dark tile
+	var badge := Rect2(10, 10, h - 20, h - 20)
+	b.draw_rect(badge, Color(0, 0, 0, 0.45))
+	b.draw_rect(badge, Color(PrizeBanner.GOLD_LO, 0.8), false, 1.5)
+	var glint := PrizeBanner.glint_at(Time.get_ticks_msec(), PrizeBanner.GLINT_S, float(b.get_meta("glint_phase", 0.0)))
+	PrizeBanner.draw_paid_icon(b, badge.get_center() + Vector2(0, 2), badge.size.y * 0.78, glint)
+	# the name, host and ID
+	var x0 := badge.end.x + 16.0
+	var w := sz.x - x0 - PAID_JOIN_W
+	var c1 := x0
+	var c2 := x0 + w * 0.42
+	var c3 := x0 + w * 0.62
+	var c4 := x0 + w * 0.84
+	HudDraw.text(b, fit(String(c.get("name", "PAID ROOM")).to_upper(), c2 - c1 - 14.0, 22, "heavy"), Vector2(c1, 26), 22, UI.TEXT, 0, 0, "heavy")
+	var host := String(c.get("host_name", ""))
+	HudDraw.text(b, fit("HOST %s" % (host if host != "" else "PLAYER"), c2 - c1 - 14.0, 16, "bold"), Vector2(c1, 54), 16, Color(1, 1, 1, 0.8), 0, 0, "bold")
+	HudDraw.text(b, "ID:%s  ·  LONE WOLF %s %d VS %d" % [String(c.get("code", "")), String(SIZE_WORD.get(size, "SOLO")), size, size], Vector2(c1, 80), 15,
+		Color(1, 1, 1, 0.7), 0, 0, "bold")
+	# the rules in one line (all of them on a tap: paid_sheet) and the time left before it closes
+	var left := ServerApi.left_text(ServerApi.time_left(c, Cloud.unix_ms() + Server.server_offset))
+	var lw := HudDraw.text_width(left, 15, "heavy") if left != "" else 0.0
+	var rl := rules_line(c)
+	HudDraw.text(b, fit("RULES: %s" % (rl if rl != "" else "CLASSIC"), sz.x - PAID_JOIN_W - c1 - lw - 30.0, 15, "bold"), Vector2(c1, 108), 15,
+		UI.ACCENT, 0, 0, "bold")
+	if left != "":
+		HudDraw.text(b, left, Vector2(sz.x - PAID_JOIN_W - 8.0, 108), 15, PrizeBanner.GOLD_HI, 2, 0, "heavy")
+	# ENTRY and POOL: big numbers
+	HudDraw.text(b, "ENTRY", Vector2(c2, 24), 15, Color(1, 1, 1, 0.7), 0, 0, "heavy")
+	LobbyCoins.draw_coin(b, Vector2(c2 + 13, 60), 13.0)
+	HudDraw.text(b, str(fee), Vector2(c2 + 34, 60), 36, UI.TEXT, 0, 0, "number")
+	HudDraw.text(b, "POOL", Vector2(c3, 24), 15, PrizeBanner.GOLD_HI, 0, 0, "heavy")
+	PrizeBanner.draw_trophy(b, Vector2(c3 + 13, 60), 28.0)
+	HudDraw.text(b, str(ServerApi.pool(fee, size)), Vector2(c3 + 34, 60), 36, PrizeBanner.GOLD_HI, 0, 0, "number")
+	# the players: paid / places
+	HudDraw.text(b, "PLAYERS", Vector2(c4, 24), 15, Color(1, 1, 1, 0.7), 1, 0, "heavy")
+	var n_text := "%d / %d" % [int(c.get("paid", 0)), int(c.get("total", 2))]
+	var nw := HudDraw.text_width(n_text, 24, "number")
+	HudDraw.icon(b, people, Vector2(c4 - nw * 0.5 - 8.0, 60), Vector2(22, 22), UI.TEXT)
+	HudDraw.text(b, n_text, Vector2(c4 + 10.0, 60), 24, UI.BAD.lightened(0.25) if full else UI.TEXT, 1, 0, "number")
+	if bool(c.get("pw", false)):
+		draw_lock(b, Vector2(c4 + 52, 26), Color(1, 1, 1, 0.75))
+	# JOIN
+	var jr := Rect2(sz.x - PAID_JOIN_W + 6.0, 22, PAID_JOIN_W - 22.0, h - 44)
+	var jp := PackedVector2Array([jr.position, Vector2(jr.end.x, jr.position.y), Vector2(jr.end.x, jr.end.y - 10), Vector2(jr.end.x - 10, jr.end.y), Vector2(jr.position.x, jr.end.y)])
+	if full:
+		b.draw_colored_polygon(jp, Color(0.25, 0.22, 0.2, 0.9))
+		HudDraw.text(b, "FULL", jr.get_center(), 22, UI.TEXT_DIM, 1, 0, "heavy")
+	else:
+		b.draw_colored_polygon(jp, UI.ACCENT.darkened(0.15) if b.is_pressed() else UI.ACCENT)
+		b.draw_rect(Rect2(jr.position.x, jr.end.y - 3, jr.size.x - 10, 3), UI.ACCENT_EDGE)
+		HudDraw.text(b, "JOIN", jr.get_center(), 26, UI.INK, 1, 0, "heavy")
+	if b.is_pressed() and not full:
+		b.draw_colored_polygon(pts, Color(1, 1, 1, 0.08))

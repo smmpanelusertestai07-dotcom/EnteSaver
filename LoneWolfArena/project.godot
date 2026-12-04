@@ -25,6 +25,7 @@ Guard="*res://autoload/guard.gd"
 Game="*res://autoload/game.gd"
 Server="*res://scripts/server_api.gd"
 Audio="*res://autoload/audio.gd"
+Keyboard="*res://scripts/keyboard_lift.gd"
 
 [debug]
 

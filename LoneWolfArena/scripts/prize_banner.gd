@@ -133,6 +133,66 @@ static func draw_trophy(ci: CanvasItem, c: Vector2, h: float, glint := -1.0) -> 
 		ci.draw_circle(g, 1.6 * s * k, a)
 
 
+## The PAID CUSTOM mark (ours): the gold trophy with our coin leaning on its foot at the right, `h`
+## high, centred on `c`; glint as draw_trophy's (the coin catches it a moment later). The CUSTOM
+## ROOM page's PAID CUSTOM tab, its cards and a paid room's ENTRY chip draw it.
+static func draw_paid_icon(ci: CanvasItem, c: Vector2, h: float, glint := -1.0) -> void:
+	var s := h / 32.0
+	draw_trophy(ci, c + Vector2(-4.0, -1.0) * s, h * 0.9, glint)
+	var cc := c + Vector2(8.5, 8.0) * s
+	LobbyCoins.draw_coin(ci, cc, 7.2 * s)
+	var g := glint - 0.25
+	if g >= 0.0 and g < 0.5:
+		var k := sin(g / 0.5 * PI)
+		ci.draw_circle(cc + Vector2(-2.6, -2.6) * s, 1.8 * s * k, Color(1, 1, 0.9, 0.9 * k))
+
+
+## Whether a glint cycle of `cycle` s is in its first 0.8 s at `t_ms` (offset `phase` s): the
+## drawings that glint redraw only then (cheap: a list of cards, a tab).
+static func glinting(t_ms: int, cycle: float, phase := 0.0) -> bool:
+	return fmod(float(t_ms) / 1000.0 + phase, cycle) < 0.8
+
+
+## The glint time of a cycle at `t_ms` (seconds into it), as draw_trophy takes it.
+static func glint_at(t_ms: int, cycle: float, phase := 0.0) -> float:
+	return fmod(float(t_ms) / 1000.0 + phase, cycle)
+
+
+const GLINT_GROUP := "paid_glint"
+
+## A drawing with a trophy that glints (a PAID CUSTOM card, its tab, a paid room's chip): `c` is
+## drawn again while its glint runs (a `cycle` of GLINT_S, offset `phase` s), and not between glints. One
+## GlintTicker under the tree's root serves them all.
+static func glint_on(c: CanvasItem, phase := 0.0, cycle := GLINT_S) -> void:
+	c.set_meta("glint_phase", phase)
+	c.set_meta("glint_cycle", cycle)
+	c.add_to_group(GLINT_GROUP)
+	var hook := func() -> void:
+		var root := c.get_tree().root
+		if root.get_node_or_null(^"PaidGlintTicker") == null:
+			var t := GlintTicker.new()
+			t.name = "PaidGlintTicker"
+			root.add_child.call_deferred(t)
+	if c.is_inside_tree():
+		hook.call()
+	else:
+		c.tree_entered.connect(hook, CONNECT_ONE_SHOT)
+
+
+## The glint's clock: a drawing of GLINT_GROUP is drawn again while its glint runs, once more after.
+class GlintTicker extends Node:
+	func _process(_delta: float) -> void:
+		var now := Time.get_ticks_msec()
+		for n: Node in get_tree().get_nodes_in_group(GLINT_GROUP):
+			var ci := n as CanvasItem
+			if ci == null or not ci.is_visible_in_tree():
+				continue
+			var on := PrizeBanner.glinting(now, float(ci.get_meta("glint_cycle", GLINT_S)), float(ci.get_meta("glint_phase", 0.0)))
+			if on or bool(ci.get_meta("glint_was", false)):
+				ci.queue_redraw()
+			ci.set_meta("glint_was", on)
+
+
 ## The results screen's coin burst (a win): coins flying out of `c` and falling, over `t` seconds
 ## (0 .. BURST_S); nothing after.
 const BURST_S := 1.4

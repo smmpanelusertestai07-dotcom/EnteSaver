@@ -11,11 +11,12 @@ WHY AND WHAT
 - Players never log in. The account is the phone's existing guest identity: the RSA-2048 key
   Cloud makes (user://net_identity.key) and its id (Cloud.my_id = the first 32 hex characters of the
   SHA-256 of the public key's PEM text).
-- LEGAL GUARD: India's Online Gaming Act 2025 bans games where money (or anything bought with money)
-  is staked to win. So in this version every coin is FREE (welcome + daily coins); nothing can be
-  bought (BUY COINS says "coming soon"). The account keeps bought coins apart ("paid_coins", always 0
-  now) and the server setting ALLOW_PAID_STAKES (false) keeps them out of entry fees. Do not change
-  that without legal advice. No coin ever leaves the game (no withdrawal, no cash prize).
+- LEGAL NOTE: India's Online Gaming Act 2025 bans games where money (or anything bought with money)
+  is staked to win. Earlier versions kept bought coins apart ("paid_coins") and out of entry fees.
+  Since 1.13.0, by the owner's decision on the live server, BUY COINS adds bought coins to the normal
+  `coins` of EVERY account and they can pay PAID CUSTOM entry fees (paid_coins stays 0; the game shows
+  one balance). That is a legal question for the owner, not a technical one. WITHDRAW is a TEST MODE
+  request that is only recorded: no money is sent.
 
 LIMITS OF THE FREE PLAN (design for them)
 - 100,000 requests a day for the whole game (resets 05:30 IST); 10 ms CPU per request; D1 5 GB.
@@ -66,6 +67,10 @@ POST /v1/hello {pk, name, ver}       -> {ok, id, coins, fresh, recovery, daily, 
      - New accounts per IP (CF-Connecting-IP): 20 a day (carrier NAT puts many phones behind one
        IP), then 429 "accounts". No IP is stored: only the hex SHA-256 of (ip + "|" + IST date +
        "|" + IP_SALT) with its day; the cron deletes those rows after 2 days.
+     - At most 100 accounts in all (a private test): a NEW account past that is 403 "server_full"
+       (an account made before is never refused). The game then sends nothing signed for the rest
+       of the run (ServerApi.full), says SERVER IS FULL once over the lobby and on COINS / PAID
+       CUSTOM; PRACTICE and PLAY WITHOUT INTERNET go on.
 GET  /v1/me                          -> {ok, id, coins, paid_coins, active: tid|"", ledger: [{d, kind,
                                           ref, at, bal}] (newest 20)}
 GET  /v1/lobby?since=<ms>            -> {ok, coins, active, invites: [CARD...] (max 5, newest first), now}
@@ -80,8 +85,8 @@ POST /v1/t/create {code, name, size, fee, rules, public, pw}
                                      -> {ok, tid, coins}
      - code: the custom room's 6-digit ID; size 1 | 2 | 4 (players a side); fee in FEES;
        name 1..24 chars; rules <= 300 chars (RoomRules.text).
-     - The host pays the fee now (it plays too). One active challenge per player (host or not):
-       409 "busy". Not enough coins: 402 "coins". It stays open at most OPEN_MAX (deadline =
+     - Nothing is taken at create (the host's fee is taken at START), but the host must have the
+       fee: 402 "coins". One active challenge per player (host or not): 409 "busy". It stays open at most OPEN_MAX (deadline =
        created + 20 min).
 GET  /v1/t/<tid>                     -> {ok, t: CARD + {state, started, ended, pot, outcome, deadline},
                                           players: [{id, name, team, st, prize}],
@@ -103,7 +108,10 @@ POST /v1/t/<tid>/cancel {}           -> {ok, coins}       (host only, 403 "host"
 POST /v1/t/<tid>/invite {}           -> {ok}              (host, open + public; once a challenge and
                                                            once every 5 min a host: 429 "invited")
 POST /v1/t/<tid>/start {roster: [{id, team}]}
-                                     -> {ok, pot}
+                                     -> {ok, pot, coins}
+     - The host's own fee is taken now (coins: the host's balance after it); 402 "coins" when the
+       host has not got it (the game says "You need <fee> coins to start this match" and the room
+       stays open). A host's cancel before START costs nothing.
      - Host only (403 "host"), open only (409 "state"). Every roster id must have paid (409
        "unpaid" + "ids": [...]); 2 <= roster <= total; team 0 (BLUE) or 1 (ORANGE); at most `size`
        a team; both teams used (else 400 "bad").
@@ -124,7 +132,19 @@ POST /v1/recover {code}              -> {ok, coins}       (moves the coins (and 
                                                            code; 409 "self": the caller's own code;
                                                            409 "busy": that account is in a live
                                                            challenge)
-POST /v1/buy {pack}                  -> 501 "soon"         (payments are not connected)
+POST /v1/buy {pack}                  -> {ok, oid, coins, inr, qr_svg, ttl}  (a UPI order)
+GET  /v1/buy/<oid>                   -> {ok, state: pending|paid|failed|expired, coins, paid_coins}
+     - The game keeps its orders (user://server_last_order.json: up to 10, at most 24 h old) and
+       asks each unfinished one once, 1 s apart, at the app's start and on the COINS page.
+GET  /v1/tx                          -> {ok, rows: [{at, kind, d, pd, ref, reason, order}], orders:
+                                          [{oid, inr, coins, pack, state, utr, created}]}
+     - kind: buy | fee | prize | refund | withdraw (d negative) | test (old team-code rows). TRANSACTIONS' chips: ALL,
+       ADDED (buy, test), MATCHES (fee, prize, refund), WITHDRAWALS (withdraw).
+(POST /v1/testcoins, the 1.13.0 test team code, is gone: 404. The game has no TEAM CODE.)
+POST /v1/withdraw {upi, amount}      -> {ok, wid, amount, state: "test", note, coins}  (TEST MODE:
+                                                           recorded, nothing sent; amount 50 | 100;
+                                                           402 "coins", 400 "bad" CHECK UPI ID,
+                                                           429 "slow" MAX 3 REQUESTS A DAY)
 
 DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read and the cron)
 - present = roster players who reported (a report with cheat = true is dropped: that player is not
@@ -179,6 +199,7 @@ ERROR CODES -> TEXT
   unpaid "SOME PLAYERS HAVE NOT PAID" | state "THIS CHALLENGE IS CLOSED" | slow / accounts
   "TOO MANY REQUESTS, TRY LATER" | invited "ALREADY INVITED" | soon "PAYMENT COMING SOON" |
   code "CODE NOT FOUND" | self "THIS IS YOUR OWN CODE" | closed "COINS MOVED TO ANOTHER PHONE" |
+  server_full "SERVER IS FULL" (with SERVER_FULL_TEXT) |
   anything else or no answer "SERVER NOT REACHABLE"
   (other codes: bad, big, route, method, server, none, host, player.)
 

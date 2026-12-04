@@ -567,8 +567,7 @@ listed here. If a part needs something new from the core, add it in its own file
   BLOCK (`ChallengeBlock`, asked first), DECLINE (`DeclineButton`, also its X and back) and
   ACCEPT (`AcceptButton`), and waits while the open popup is busy (a question, a text being typed)
   until `modal_closed`; a friend's REMOVE (`FriendRemove`) asks first; ACCEPT / DECLINE of a
-  friend request need the relay; a text field being typed in lifts the popup into the top fifth,
-  clear of the on-screen keyboard), `wardrobe_ui`
+  friend request need the relay; typing anywhere shows the KEYBOARD BAR, below), `wardrobe_ui`
   (`LobbyWardrobe`: WARDROBE, every outfit free; `LobbyWardrobe.outfit_color(id)`) and
   `profile_ui` (`LobbyProfile`, below). Their scrolling lists (PROFILE's tabs, `NetScroll`, HOW TO PLAY,
   WARDROBE's outfits) go
@@ -771,9 +770,8 @@ listed here. If a part needs something new from the core, add it in its own file
   content in "Safe", clear of a left cutout), "ChatOutside" (the whole screen behind the panel: a
   tap beside it goes back, nothing in the lobby under it can be pressed), "ChatTab_friends", "Close",
   the friends column "ChatPeople" with "ChatPerson_<code>" (metas "unread", "online"; filled again on
-  every friend_chat_changed and peers_changed), the conversation "ChatConv" (typing pads it from
-  below, LobbyFriends._apply_lift: only the input row and the quick phrases rise, the panel and its
-  header stay), "ChatField", "ChatSend", quick phrases "Quick_<n>", "FriendChat", message
+  every friend_chat_changed and peers_changed), the conversation "ChatConv" (typing: the KEYBOARD
+  BAR, the panel stays), "ChatField" (meta kb_keep), "ChatSend", quick phrases "Quick_<n>", "FriendChat", message
   rows "ChatMine_<n>" / "ChatTheirs_<n>", `time_text(ts, now, tz_s)`).
   Lobby notices (lobby only, never in a match): `LobbyNet.toast(lobby, text, caption, on_tap,
   icon)` ("LobbyToast" in the lobby's CanvasLayer "NoticeLayer", layer 20, TOAST_S): a friend's
@@ -1697,13 +1695,36 @@ Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite
   rows' meta "paid" (the CARD), RoomSheetFee; results PaidOutcome, PaidLine.
 - BUY COINS (scripts/lobby_buy.gd): the COINS page's pack cards (ServerApi.PACKS: c10 / c100 / c500
   / c1000) -> ServerApi.buy (POST /v1/buy) -> the PAY WITH UPI page (QR from qr_svg, countdown,
-  DOWNLOAD QR into Pictures/WolfArena, OPEN PAYMENT PAGE) polling ServerApi.buy_state (GET
-  /v1/buy/<oid>, every BUY_POLL_S, BUY_LATE_S more after the QR expired): paid / failed / expired.
-  BACK asks LEAVE PAYMENT?; the order stays today's last one (ORDER_PATH): CHECK LAST PAYMENT on the
-  COINS page. Bought coins are ServerApi.paid_coins (BOUGHT COINS): never an entry fee.
+  DOWNLOAD QR into Pictures/WolfArena) polling ServerApi.buy_state (GET /v1/buy/<oid>, every
+  BUY_POLL_S, BUY_LATE_S more after the QR expired): paid / failed / expired. BACK and CANCEL only
+  close it; the orders are kept (ORDER_PATH, up to 10, a day) and asked about at the app's start and
+  on the COINS page (`check_orders`). Bought coins go into the one balance (`coins`) and can pay entry fees (1.13.0).
 - The match's PRIZE banner (scripts/prize_banner.gd): PrizeBanner.attach(hud) in HUD._ready; shown
   while Server.result_due(); numbers() from ServerApi.paid (fee, size, players: the roster at START).
   PrizeBanner.draw_trophy is also the room page's POOL / ENTRY chip's and the results' outcome
   line's (with draw_burst on a win).
 - Checks: tests/server_unit.gd (unit, fake transport), tests/server_live_check.gd (a LOCAL server
-  only), tests/shots_server.gd (the capture tour).
+  only), tests/shots_server.gd (the capture tour); 1.13.0's: tests/ui3_unit.gd, tests/shots_ui3.gd.
+- 1.13.0: CUSTOM ROOM has two tabs, RoomsKind_free / RoomsKind_paid (LobbyFriends.rooms_paid).
+  PAID CUSTOM (RoomList.fill_paid: /v1/t/open every PAID_POLL_MS) lists PaidRoom_<code> cards
+  (RoomList.paid_row / draw_paid_row: name, host, ID, mode and team size, ENTRY, POOL, paid / places,
+  padlock, rules in one line (`rules_line`), "CLOSES IN m:ss" (`ServerApi.time_left`, `left_text`),
+  JOIN); a tap beside JOIN opens PaidSheet (`paid_sheet`: everything, the whole rule table from
+  `ServerApi.card_rules`, or the text as it came). JOIN -> `LobbyFriends.join_paid`; CREATE PAID ->
+  `LobbyFriends.create_page(true)` (fee row RoomFee_5..50, no FREE; `RoomCreate.HOST_FEE_LINE`).
+  Our PAID mark: `PrizeBanner.draw_paid_icon` (a trophy with a coin), `PrizeBanner.glint_on(c)`
+  (one GlintTicker redraws only while a glint runs).
+- COINS page (LobbyCoins.open_page): CoinsCount = `Server.total_coins()` (one balance; an older
+  server's paid_coins counted in), CoinsTx -> TRANSACTIONS (`open_tx`, TxFilter_<all|added|
+  matches|withdrawals>, TxRow_<n>, TxError), ADD COINS: CoinsWithdraw (`open_withdraw`: WithdrawUpi, WithdrawAmount_<50|100>,
+  WithdrawGo, WithdrawDone), CoinsBuy_<c10|c100|c500|c1000>. `not_enough(lobby, need)` (NoCoins,
+  NoCoinsAdd), `short_of(fee)`. The pill: CoinPill with PillFx (shine, the coin burst on a rise and
+  on `Server.coins_added`). Server: `fetch_tx`, `check_orders`, `kept_orders`,
+  `withdraw`, `full` / `full_changed` (403 "server_full": LobbyCoins.FULL_NOTE once over the lobby).
+  PAY page: PayBack / PayCancel only close it (`LobbyBuy.LEAVE_TEXT`).
+- KEYBOARD BAR (scripts/keyboard_lift.gd, the autoload `Keyboard`, layer 120): any focused editable
+  LineEdit / TextEdit while DisplayServer.virtual_keyboard_get_height() > 0 shows KbBar (KbText, the
+  text mirrored; KbOk, "OK" / "SEND" for ChatField / meta kb_action) right on the keyboard; the page
+  stays. Metas on a field: kb_action, kb_keep (OK sends and typing goes on), no_kb_bar.
+  `KeyboardLift.fake_height` (tests). Friends chat: `NetChat.CHAT_KEEP_HOURS` 24 (`prune`); team
+  and room chat are memory only.
