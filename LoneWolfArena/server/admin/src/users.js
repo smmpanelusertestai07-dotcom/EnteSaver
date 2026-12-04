@@ -1,0 +1,328 @@
+// USERS: the list of every account (search, sort, paged), one account with everything about it, and
+// the actions: ADD / MINUS coins, BLOCK, UNBLOCK, DELETE. Every action is a guarded change (db.js).
+import { HttpError, ok } from './http.js';
+import { GATED, HEX_RE, HOME, ID_RE, NEW_OP, PAGE, amountOf, bad, change, cursorOf, idRange, newTok, opOf, page, stmt, textOf } from './db.js';
+import { Where, ledgerPage, likeOf, ordersPage, searchOf } from './books.js';
+import { DAY } from '../../src/config.js';
+
+export const COINS_MAX = 100000; // coins one ADD or MINUS may move
+
+const stateOf = (a) => (a.closed ? (a.blocked ? 'blocked' : 'moved') : 'open');
+
+const SORTS = {
+  seen: 'a.seen', // newest activity first (the default)
+  deposit: '(a.coins - a.win_coins)',
+  winning: 'a.win_coins',
+  created: 'a.created',
+};
+
+// GET users?q=&sort=seen|deposit|winning|created&after= -> {list, next, count (the first page only)}
+export async function users(cx) {
+  const s = cx.url.searchParams;
+  const sort = s.get('sort') || 'seen';
+  if (!Object.hasOwn(SORTS, sort)) throw bad('sort', 'No such order.');
+  const key = SORTS[sort];
+  const text = searchOf(s.get('q'));
+  const after = cursorOf(s.get('after'), true);
+  const w = new Where();
+  if (text) {
+    // a name (any part of it, any case) or the start of an id
+    if (HEX_RE.test(text)) w.add(`(a.name LIKE $1 ESCAPE '\\' OR (a.id >= $2 AND a.id < $3))`, likeOf(text), ...idRange(text));
+    else w.add(`a.name LIKE $1 ESCAPE '\\'`, likeOf(text));
+  }
+  const searched = [w.sql, [...w.params]];
+  if (after) w.add(`(${key} < $1 OR (${key} = $1 AND a.id > $2))`, after.n, after.key);
+  const db = cx.env.DB;
+  const list = db
+    .prepare(`SELECT a.id, a.name, a.ver, a.coins, a.win_coins, a.created, a.seen, a.closed, a.blocked, ${key} AS k FROM accounts a
+      WHERE ${w.sql} ORDER BY k DESC, a.id LIMIT ${PAGE + 1}`)
+    .bind(...w.params);
+  const reads = [list];
+  if (!after) reads.push(db.prepare(`SELECT COUNT(*) AS n FROM accounts a WHERE ${searched[0]}`).bind(...searched[1]));
+  const r = await db.batch(reads);
+  const p = page(
+    r[0].results.map((a) => ({
+      id: a.id, name: a.name, ver: a.ver, deposit: a.coins - a.win_coins, winning: a.win_coins, created: a.created, seen: a.seen,
+      state: stateOf(a), k: a.k,
+    })),
+    (x) => `${x.k}.${x.id}`,
+  );
+  for (const x of p.list) delete x.k;
+  return ok({ ...p, count: after ? null : r[1].results[0].n });
+}
+
+function idOf(v) {
+  if (typeof v !== 'string' || !ID_RE.test(v)) throw bad('id', 'A player id: 32 characters 0-9 a-f.');
+  return v;
+}
+
+// GET user?id= -> everything about one account: {account, moved_from, withdrawals, orders, rooms,
+// log, ledger: {list, next}}; account null for a deleted one ({deleted} says when and why).
+export async function user(cx) {
+  const id = idOf(cx.url.searchParams.get('id'));
+  const db = cx.env.DB;
+  const r = await db.batch([
+    db
+      .prepare(`SELECT a.id, a.name, a.ver, a.coins, a.win_coins, a.paid_coins, a.created, a.seen, a.closed, a.closed_at, a.blocked,
+          a.moved_to, a.rec_hash IS NOT NULL AS has_code, (SELECT at FROM restores WHERE pid = a.id) AS restore_at,
+          (SELECT tid FROM entries WHERE pid = a.id AND st IN ('paid', 'in')) AS active,
+          (SELECT name FROM accounts m WHERE m.id = a.moved_to) AS moved_to_name
+        FROM accounts a WHERE a.id = ?1`)
+      .bind(id),
+    db
+      .prepare(`SELECT l.ref AS id, l.at, l.d, l.w, o.name FROM ledger l LEFT JOIN accounts o ON o.id = l.ref
+        WHERE l.pid = ?1 AND l.kind = 'recover_in' ORDER BY l.n DESC LIMIT 20`)
+      .bind(id),
+    db
+      .prepare('SELECT wid, upi, amount, state, created, done_at, note, by FROM withdrawals WHERE pid = ?1 ORDER BY created DESC, wid DESC LIMIT 20')
+      .bind(id),
+    db
+      .prepare(`SELECT c.tid, c.name, c.code, c.fee, c.size, c.state, c.created, c.started, c.ended, c.host = ?1 AS host,
+          e.st, e.team, e.amt, e.win_amt, e.held, e.prize
+        FROM entries e JOIN challenges c ON c.tid = e.tid WHERE e.pid = ?1 ORDER BY c.created DESC, c.tid LIMIT 20`)
+      .bind(id),
+    db.prepare('SELECT n, at, user, action, detail, reason FROM admin_log WHERE target = ?1 ORDER BY n DESC LIMIT 20').bind(id),
+  ]);
+  const a = r[0].results[0];
+  const log = r[4].results.map((x) => ({ ...x, detail: parseDetail(x.detail) }));
+  const [ledger, orders] = await Promise.all([ledgerPage(db, { pid: id }), ordersPage(db, cx.now, { pid: id })]);
+  const account = a
+    ? {
+        id: a.id, name: a.name, ver: a.ver, deposit: a.coins - a.win_coins, winning: a.win_coins, coins: a.coins, paid_coins: a.paid_coins,
+        created: a.created, seen: a.seen, state: stateOf(a), closed_at: a.closed_at, moved_to: a.moved_to, moved_to_name: a.moved_to_name,
+        has_code: a.has_code === 1, restore_at: a.restore_at, active: a.active,
+      }
+    : null;
+  if (!account && ledger.list.length === 0 && log.length === 0) throw new HttpError(404, 'none', { msg: 'No such player.' });
+  const blockRow = account && account.state === 'blocked' ? log.find((x) => x.action === 'block') : null;
+  const deletedRow = account ? null : log.find((x) => x.action === 'delete');
+  return ok({
+    account,
+    block: blockRow ? { at: blockRow.at, by: blockRow.user, reason: blockRow.reason } : null,
+    deleted: deletedRow ? { at: deletedRow.at, by: deletedRow.user, reason: deletedRow.reason, name: deletedRow.detail.name ?? '' } : null,
+    moved_from: r[1].results,
+    withdrawals: r[2].results,
+    rooms: r[3].results.map((x) => ({ ...x, host: x.host === 1 })),
+    orders: orders.list.slice(0, 20),
+    log,
+    ledger,
+  });
+}
+
+export function parseDetail(t) {
+  try {
+    const v = JSON.parse(t);
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+// Why a refused change was refused, read after it.
+async function whyNot(db, id) {
+  const a = await db
+    .prepare(`SELECT name, coins, win_coins, closed, blocked, (SELECT tid FROM entries WHERE pid = ?1 AND st IN ('paid', 'in')) AS active,
+        (SELECT tid FROM challenges WHERE host = ?1 AND state IN ('open', 'started')) AS hosting,
+        (SELECT MAX(created) FROM pay_orders WHERE pid = ?1 AND state = 'pending') AS pending,
+        (SELECT COUNT(*) FROM withdrawals WHERE pid = ?1 AND state = 'requested') AS waiting, ${HOME('?1')} AS home
+      FROM accounts WHERE id = ?1`)
+    .bind(id)
+    .first();
+  if (!a) throw new HttpError(404, 'none', { msg: 'No such player (deleted?).' });
+  return a;
+}
+
+const answered = (res, extra) => ok({ again: res.state === 'again', ...extra });
+
+const confirmOf = (b) => {
+  if (typeof b.confirm !== 'string' || b.confirm.length > 80 || b.confirm.trim() === '') {
+    throw bad('confirm', "Type the player's name (or the first 8 characters of the id) to confirm.");
+  }
+  return b.confirm.trim();
+};
+// the typed name (any case) or the first 8 characters of the id, checked in the gate itself
+const CONFIRMED = '(a.name = ?6 COLLATE NOCASE OR substr(a.id, 1, 8) = lower(?6))';
+
+// POST user/coins {id, action: add | minus, wallet: deposit | winning, amount, reason, op}
+//   -> {again, deposit, winning}. A ledger row (kind 'admin', note = the reason) the player reads as
+//   "Added by admin: <reason>" / "Removed by admin: <reason>". Never below zero in either wallet;
+//   not on an account a recovery closed (409 "moved"); 409 "low" {have}: not that many to take.
+export async function coins(cx) {
+  const b = cx.body;
+  const id = idOf(b.id);
+  const op = opOf(b);
+  if (b.action !== 'add' && b.action !== 'minus') throw bad('action', 'ADD or MINUS.');
+  if (b.wallet !== 'deposit' && b.wallet !== 'winning') throw bad('wallet', 'DEPOSIT (COINS) or WINNING (DIAMONDS).');
+  const amount = amountOf(b.amount, COINS_MAX);
+  const reason = textOf(b.reason, 'reason', 1, 120);
+  const d = b.action === 'add' ? amount : -amount;
+  const w = b.wallet === 'winning' ? d : 0;
+  const action = b.action === 'add' ? 'coins_add' : 'coins_minus';
+  const tok = newTok();
+  const db = cx.env.DB;
+  // ?5 id, ?6 d, ?7 w, ?8 reason, ?9 wallet, ?10 action
+  const P = [op, tok, cx.now, cx.session.user, id, d, w, reason, b.wallet, action];
+  const res = await change(
+    db,
+    [
+      stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
+        SELECT ?3, ?4, ?10, a.id, json_object('name', a.name, 'wallet', ?9, 'amount', abs(?6),
+            'deposit', json_object('before', a.coins - a.win_coins, 'after', a.coins - a.win_coins + ?6 - ?7),
+            'winning', json_object('before', a.win_coins, 'after', a.win_coins + ?7)), ?8, ?1, ?2
+        FROM accounts a WHERE a.id = ?5 AND (a.closed = 0 OR a.blocked = 1)
+          AND a.win_coins + ?7 >= 0 AND (a.coins + ?6) - (a.win_coins + ?7) >= 0 AND ${NEW_OP}`, P),
+      stmt(db, `UPDATE accounts SET coins = coins + ?6, win_coins = win_coins + ?7 WHERE id = ?5 AND ${GATED}`, P),
+      stmt(db, `INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
+        SELECT id, ?6, ?7, 'admin', 'L' || (SELECT n FROM admin_log WHERE op = ?1), ?3, coins, ?8 FROM accounts WHERE id = ?5 AND ${GATED}`, P),
+    ],
+    op, tok, action, id,
+  );
+  const a = await whyNot(db, id);
+  if (res.state === 'no') {
+    if (a.closed && !a.blocked) throw new HttpError(409, 'moved', { msg: 'A recovery moved this account to another phone: change the coins of the new one.' });
+    const have = b.wallet === 'winning' ? a.win_coins : a.coins - a.win_coins;
+    throw new HttpError(409, 'low', { have, msg: `This player has only ${have} ${b.wallet === 'winning' ? 'WINNING (DIAMONDS)' : 'DEPOSIT (COINS)'}.` });
+  }
+  return answered(res, { deposit: a.coins - a.win_coins, winning: a.win_coins });
+}
+
+// POST user/block {id, reason, confirm, op}: closes the account (closed = 1, blocked = 1): the API
+// answers it 403 "blocked", the relay refuses its login (its sockets close and its retained messages
+// go at the relay's next hourly alarm), restore and recovery do not serve it. Its coins stay.
+export async function block(cx) {
+  const b = cx.body;
+  const id = idOf(b.id);
+  const op = opOf(b);
+  const reason = textOf(b.reason, 'reason', 1, 120);
+  const confirm = confirmOf(b);
+  const tok = newTok();
+  const db = cx.env.DB;
+  const P = [op, tok, cx.now, cx.session.user, id, confirm, reason];
+  const res = await change(
+    db,
+    [
+      stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
+        SELECT ?3, ?4, 'block', a.id, json_object('name', a.name, 'state', json_object('before', 'open', 'after', 'blocked'),
+            'deposit', a.coins - a.win_coins, 'winning', a.win_coins,
+            'in_room', (SELECT tid FROM entries WHERE pid = a.id AND st IN ('paid', 'in'))), ?7, ?1, ?2
+        FROM accounts a WHERE a.id = ?5 AND a.closed = 0 AND ${CONFIRMED} AND ${NEW_OP}`, P),
+      stmt(db, `UPDATE accounts SET closed = 1, blocked = 1, closed_at = ?3 WHERE id = ?5 AND closed = 0 AND ${GATED}`, P),
+    ],
+    op, tok, 'block', id,
+  );
+  if (res.state === 'no') {
+    const a = await whyNot(db, id);
+    if (a.closed) throw new HttpError(409, 'state', { msg: a.blocked ? 'This player is blocked already.' : 'A recovery closed this account already.' });
+    throw bad('confirm', "That is not this player's name (or the first 8 characters of the id).");
+  }
+  return answered(res, { state: 'blocked' });
+}
+
+// POST user/unblock {id, reason?, op}: opens a blocked account again (never one a recovery closed).
+export async function unblock(cx) {
+  const b = cx.body;
+  const id = idOf(b.id);
+  const op = opOf(b);
+  const reason = textOf(b.reason, 'reason', 0, 120);
+  const tok = newTok();
+  const db = cx.env.DB;
+  const P = [op, tok, cx.now, cx.session.user, id, reason];
+  const res = await change(
+    db,
+    [
+      stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
+        SELECT ?3, ?4, 'unblock', a.id, json_object('name', a.name, 'state', json_object('before', 'blocked', 'after', 'open')), ?6, ?1, ?2
+        FROM accounts a WHERE a.id = ?5 AND a.blocked = 1 AND ${NEW_OP}`, P),
+      stmt(db, `UPDATE accounts SET closed = 0, blocked = 0, closed_at = 0 WHERE id = ?5 AND blocked = 1 AND ${GATED}`, P),
+    ],
+    op, tok, 'unblock', id,
+  );
+  if (res.state === 'no') {
+    const a = await whyNot(db, id);
+    throw new HttpError(409, 'state', { msg: a.closed ? 'A recovery closed this account: it cannot be opened again.' : 'This player is not blocked.' });
+  }
+  return answered(res, { state: 'open' });
+}
+
+// POST user/delete {id, reason, confirm, op}: removes the account so its phone can start again as a
+// new player. Never while it is blocked: the phone keeps its key, so its next hello would make the
+// same id again at once as a new open account (with the welcome bonus); BLOCK is what keeps a player
+// out, and UNBLOCK then DELETE is the way to let the phone start again. Only when it is in no open or
+// running challenge and started no payment in the last 24 h that is still pending (the time a
+// payment is likely to come in). In one batch: its waiting
+// withdrawals are rejected (the coins back to WINNING, a withdraw_back row each), its remaining coins
+// are written off (a writeoff row), its restore blob is deleted, then the account row. The ledger,
+// orders, withdrawals, entries and gifts stay for the books. A payment that still comes after the
+// delete (an older pending order, or a failed one TranzUPI turns to SUCCESS) adds no coins: its order
+// becomes 'orphan', which ORDERS and HOME show for a refund by UPI (src/pay.js credit). If the same
+// phone has come back by then (the same id), the coins go to its new account.
+export async function remove(cx) {
+  const b = cx.body;
+  const id = idOf(b.id);
+  const op = opOf(b);
+  const reason = textOf(b.reason, 'reason', 1, 120);
+  const confirm = confirmOf(b);
+  const tok = newTok();
+  const db = cx.env.DB;
+  const back = `Account deleted: ${reason}`.slice(0, 160);
+  // ?5 id, ?6 confirm, ?7 reason, ?8 the rejected withdrawals' note, ?9 a day ago
+  const P = [op, tok, cx.now, cx.session.user, id, confirm, reason, back, cx.now - DAY];
+  const WAITING = "(SELECT COALESCE(SUM(amount), 0) FROM withdrawals WHERE pid = ?5 AND state = 'requested')";
+  // where the waiting withdrawals' coins go: this account (then written off with the rest), or the
+  // account a recovery moved this one to (the player's coins live there now)
+  const home = HOME('?5');
+  const res = await change(
+    db,
+    [
+      stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
+        SELECT ?3, ?4, 'delete', a.id, json_object('name', a.name, 'created', a.created,
+            'state', CASE WHEN a.closed = 0 THEN 'open' WHEN a.blocked = 1 THEN 'blocked' ELSE 'moved' END,
+            'deposit', a.coins - a.win_coins, 'winning', a.win_coins, 'paid_coins', a.paid_coins,
+            'withdrawals_rejected', (SELECT COUNT(*) FROM withdrawals WHERE pid = ?5 AND state = 'requested'),
+            'back_to', CASE WHEN ${WAITING} > 0 AND ${home} != ?5 THEN ${home} END,
+            'written_off', json_object('deposit', a.coins - a.win_coins,
+              'winning', a.win_coins + CASE WHEN ${home} = ?5 THEN ${WAITING} ELSE 0 END, 'paid_coins', a.paid_coins)), ?7, ?1, ?2
+        FROM accounts a WHERE a.id = ?5 AND ${CONFIRMED} AND a.blocked = 0
+          AND NOT EXISTS (SELECT 1 FROM entries WHERE pid = ?5 AND st IN ('paid', 'in'))
+          AND NOT EXISTS (SELECT 1 FROM challenges WHERE host = ?5 AND state IN ('open', 'started'))
+          AND NOT EXISTS (SELECT 1 FROM pay_orders WHERE pid = ?5 AND state = 'pending' AND created > ?9)
+          AND (${WAITING} = 0 OR ${home} IS NOT NULL)
+          AND ${NEW_OP}`, P),
+      // the waiting withdrawals back to WINNING, one row each, oldest first, with the balance after each
+      stmt(db, `INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
+        SELECT h.id, w.amount, w.amount, 'withdraw_back', w.wid, ?3,
+            h.coins + SUM(w.amount) OVER (ORDER BY w.created, w.wid ROWS UNBOUNDED PRECEDING), ?8
+        FROM withdrawals w JOIN accounts h ON h.id = ${home}
+        WHERE w.pid = ?5 AND w.state = 'requested' AND ${GATED} ORDER BY w.created, w.wid`, P),
+      stmt(db, `UPDATE accounts SET coins = coins + ${WAITING}, win_coins = win_coins + ${WAITING} WHERE id = ${home} AND ${GATED}`, P),
+      stmt(db, `UPDATE withdrawals SET state = 'rejected', note = ?8, by = ?4, done_at = ?3 WHERE pid = ?5 AND state = 'requested' AND ${GATED}`, P),
+      // what is left on this account, written off
+      stmt(db, `INSERT INTO ledger (pid, d, pd, w, kind, ref, at, bal, note)
+        SELECT id, -coins, -paid_coins, -win_coins, 'writeoff', 'L' || (SELECT n FROM admin_log WHERE op = ?1), ?3, 0, ?7
+        FROM accounts WHERE id = ?5 AND (coins > 0 OR paid_coins > 0) AND ${GATED}`, P),
+      stmt(db, `DELETE FROM restores WHERE pid = ?5 AND ${GATED}`, P),
+      stmt(db, `DELETE FROM accounts WHERE id = ?5 AND ${GATED}`, P),
+    ],
+    op, tok, 'delete', id,
+  );
+  if (res.state === 'no') {
+    const a = await whyNot(db, id);
+    if (a.blocked) {
+      throw new HttpError(409, 'blocked', {
+        msg: 'This player is blocked. A delete would let the phone start again at once as a new player (with the welcome bonus). To keep the player out, keep the block; to let the phone start again, UNBLOCK first, then DELETE.',
+      });
+    }
+    if (a.active || a.hosting) throw new HttpError(409, 'busy', { msg: 'This player is in an open or running paid room: refund the room or wait for its end.' });
+    if (a.pending && a.pending > cx.now - DAY) {
+      throw new HttpError(409, 'orders', {
+        until: a.pending + DAY,
+        msg: 'This player started a payment in the last 24 hours that may still come in: delete after that. (A payment that comes after a delete adds no coins: COIN ORDERS shows it as PAID, PLAYER DELETED, to refund by UPI.)',
+      });
+    }
+    if (a.waiting > 0 && a.home === null) {
+      throw new HttpError(409, 'gone', { msg: 'The account this one moved to is gone, so its waiting withdrawals cannot go back: answer them first.' });
+    }
+    throw bad('confirm', "That is not this player's name (or the first 8 characters of the id).");
+  }
+  return answered(res, { deleted: true });
+}

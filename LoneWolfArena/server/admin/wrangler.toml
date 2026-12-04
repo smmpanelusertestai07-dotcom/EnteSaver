@@ -1,0 +1,19 @@
+# Wolf Arena admin panel (see src/index.js and ../README.txt ADMIN PANEL). A Worker of its own on the
+# game's D1 database; it has no migrations of its own (../migrations, applied from the folder above).
+# Its one secret, ADMIN_PATH (the panel's private path, 32 or more random URL-safe characters), is set
+# with `npx wrangler secret put ADMIN_PATH` and is never written in a file.
+name = "wa-admin"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+# The page's own files (ui/) are bundled into the Worker as text and served by it.
+rules = [
+  { type = "Text", globs = ["**/ui/*.html", "**/ui/*.css", "**/ui/*.js", "**/ui/*.svg"], fallthrough = false },
+]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wolf-arena"
+database_id = "0773e314-8ad7-48bb-aac5-e0d9fd98f7c7"

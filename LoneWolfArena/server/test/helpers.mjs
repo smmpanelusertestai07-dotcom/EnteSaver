@@ -2,12 +2,17 @@
 // clock, and the money audit every test can run.
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPair, generateKeyPairSync, sign } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
 import worker from '../src/index.js';
+import { forgetSettings } from '../src/settings.js';
 
-const MIGRATIONS = ['0001_init.sql', '0002_buy.sql', '0003_team_withdraw.sql', '0004_host_fee_at_start.sql', '0005_win_wallet.sql'].map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
+// Every migration of migrations/, in order (as `wrangler d1 migrations apply` runs them).
+const MIGRATION_DIR = new URL('../migrations/', import.meta.url);
+export const MIGRATION_FILES = readdirSync(MIGRATION_DIR).filter((f) => /^\d{4}_.*\.sql$/.test(f)).sort();
+export const migrationSql = (f) => readFileSync(new URL(f, MIGRATION_DIR), 'utf8');
+const MIGRATIONS = MIGRATION_FILES.map(migrationSql);
 
 // ---- D1 stand-in --------------------------------------------------------------------------------
 // prepare(sql).bind(...).first(col?) / all() / run() / raw(), batch([...]) as ONE transaction that
@@ -120,10 +125,29 @@ class ShimStatement {
   }
 }
 
-export function makeEnv(vars = {}) {
+// A fresh database with every migration, in test mode. cfg: runtime settings stored in the table
+// `config` (as the admin panel stores them). The default turns the welcome bonus off so the money
+// tests count only what they move; the bonus has its own tests (pass {} for the real defaults).
+export function makeEnv(vars = {}, cfg = { signup_bonus: 0 }) {
   const DB = new D1Shim();
   for (const sql of MIGRATIONS) DB.db.exec(sql);
-  return { DB, TEST_MODE: 'true', ...vars };
+  const env = { DB, TEST_MODE: 'true', ...vars };
+  for (const [k, v] of Object.entries(cfg)) setCfg(env, k, v);
+  return env;
+}
+
+// Stores one runtime setting (any JSON, checked or not: the loader must cope) and makes the
+// server read the settings again at once.
+export function setCfg(env, k, v) {
+  env.DB.db
+    .prepare("INSERT INTO config (k, v, at, by) VALUES (?, ?, 0, 'test') ON CONFLICT (k) DO UPDATE SET v = excluded.v")
+    .run(k, typeof v === 'string' && v.startsWith('RAW:') ? v.slice(4) : JSON.stringify(v));
+  forgetSettings(env);
+}
+
+export function dropCfg(env, k) {
+  env.DB.db.prepare('DELETE FROM config WHERE k = ?').run(k);
+  forgetSettings(env);
 }
 
 // direct SQL for checks (not through the Worker)
@@ -248,6 +272,20 @@ export async function sweep(env) {
 }
 
 export const coins = (env, p) => q1(env, 'SELECT coins FROM accounts WHERE id = ?', p.id).coins;
+// {coins, win_coins, deposit} of a player as the database has them
+export function wallet(env, p) {
+  const a = q1(env, 'SELECT coins, win_coins FROM accounts WHERE id = ?', p.id);
+  return { coins: a.coins, win_coins: a.win_coins, deposit: a.coins - a.win_coins };
+}
+
+// Adds DEPOSIT and WINNING coins the way an admin does: the balance change with its 'admin'
+// ledger row (d = both, w = the winning part).
+export function give(env, p, deposit = 0, win = 0) {
+  env.DB.db.prepare('UPDATE accounts SET coins = coins + ?, win_coins = win_coins + ? WHERE id = ?').run(deposit + win, win, p.id);
+  env.DB.db
+    .prepare("INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note) SELECT id, ?, ?, 'admin', '', ?, coins, 'test' FROM accounts WHERE id = ?")
+    .run(deposit + win, win, Date.now(), p.id);
+}
 
 // A challenge: host creates it (fee, size), the others join; returns the tid.
 export async function challenge(env, host, others = [], o = {}) {
@@ -276,40 +314,62 @@ export async function startWith(env, host, tid, roster) {
 }
 
 // ---- the money audit ----------------------------------------------------------------------------
-// Coins are only made by start / daily / admin ledger rows; everything else moves them:
-//   SUM(balances) + escrow (fees held by open or started challenges) = coins ever made.
-// Plus: every balance is the sum of its ledger rows (and the last row's bal); each paid fee comes
-// back (refund) or out (prize) at most once; each challenge's escrow matches its state.
+// Coins are made (or taken out of the game) only by the kinds in MADE; everything else moves them:
+//   SUM(balances) + escrow (fees held by open or started challenges) = SUM(d) of the MADE rows.
+// Per account: coins = SUM(d), win_coins = SUM(w), paid_coins = SUM(pd) of its ledger rows, the
+// last row's bal = coins, 0 <= win_coins <= coins. Per entry: its fee comes back (refund) or out
+// (prize) at most once, each part to its wallet. Per challenge: its escrow matches its state and a
+// settled one created or lost nothing. Gifts: two rows each (sender -, receiver +), DEPOSIT only.
+export const MADE = ['start', 'daily', 'bonus', 'admin', 'admin_bonus', 'buy', 'test', 'withdraw', 'withdraw_back', 'writeoff'];
+
 export function audit(env) {
-  const made = q1(env, "SELECT COALESCE(SUM(d), 0) AS s FROM ledger WHERE kind IN ('start', 'daily', 'admin', 'buy', 'test', 'withdraw')").s;
+  const made = q1(env, `SELECT COALESCE(SUM(d), 0) AS s FROM ledger WHERE kind IN (${MADE.map((k) => `'${k}'`).join(', ')})`).s;
   const balances = q1(env, 'SELECT COALESCE(SUM(coins), 0) AS s FROM accounts').s;
   const escrow = q1(env, "SELECT COALESCE(SUM(amt * held), 0) AS s FROM entries WHERE st IN ('paid', 'in')").s;
   assert.equal(balances + escrow, made, 'balances + escrow = coins ever given');
+  const kinds = q(env, `SELECT DISTINCT kind FROM ledger WHERE kind NOT IN (${MADE.map((k) => `'${k}'`).join(', ')})`).map((r) => r.kind);
+  for (const k of kinds) assert.ok(['fee', 'refund', 'prize', 'recover_in', 'recover_out', 'gift'].includes(k), `a kind the audit knows: ${k}`);
 
   const drift = q(
     env,
-    `SELECT a.id, a.coins, a.paid_coins,
+    `SELECT a.id, a.coins, a.win_coins, a.paid_coins,
        (SELECT COALESCE(SUM(d), 0) FROM ledger l WHERE l.pid = a.id) AS s,
+       (SELECT COALESCE(SUM(w), 0) FROM ledger l WHERE l.pid = a.id) AS ws,
        (SELECT COALESCE(SUM(pd), 0) FROM ledger l WHERE l.pid = a.id) AS ps,
        (SELECT bal FROM ledger l WHERE l.pid = a.id ORDER BY n DESC LIMIT 1) AS last
      FROM accounts a`,
-  ).filter((r) => r.s !== r.coins || r.ps !== r.paid_coins || (r.last !== null && r.last !== r.coins));
-  assert.deepEqual(drift, [], 'every balance = the sum of its ledger rows');
+  ).filter(
+    (r) =>
+      r.s !== r.coins ||
+      r.ws !== r.win_coins ||
+      r.ps !== r.paid_coins ||
+      (r.last !== null && r.last !== r.coins) ||
+      r.win_coins < 0 ||
+      r.win_coins > r.coins,
+  );
+  assert.deepEqual(drift, [], 'every balance and its winning part = the sums of its ledger rows; 0 <= win_coins <= coins');
 
   const entries = q(
     env,
-    `SELECT e.tid, e.pid, e.st, e.held,
+    `SELECT e.tid, e.pid, e.st, e.held, e.amt, e.win_amt,
        (SELECT COUNT(*) FROM ledger l WHERE l.pid = e.pid AND l.ref = e.tid AND l.kind = 'fee') AS fees,
        (SELECT COUNT(*) FROM ledger l WHERE l.pid = e.pid AND l.ref = e.tid AND l.kind = 'refund') AS refunds,
-       (SELECT COUNT(*) FROM ledger l WHERE l.pid = e.pid AND l.ref = e.tid AND l.kind = 'prize') AS prizes
+       (SELECT COUNT(*) FROM ledger l WHERE l.pid = e.pid AND l.ref = e.tid AND l.kind = 'prize') AS prizes,
+       (SELECT COUNT(*) FROM ledger l WHERE l.pid = e.pid AND l.ref = e.tid AND l.kind IN ('fee', 'refund')
+          AND NOT ((l.kind = 'fee' AND l.d = -e.amt AND l.w = -e.win_amt) OR (l.kind = 'refund' AND l.d = e.amt AND l.w = e.win_amt))) AS odd
      FROM entries e`,
   ).filter(
     (r) =>
       r.prizes > 1 ||
+      r.win_amt < 0 ||
+      r.win_amt > r.amt ||
       (r.held === 0 && r.fees + r.refunds + r.prizes > 0) || // a host's fee not taken yet: no money moved
-      r.fees - r.refunds - r.prizes !== (r.held && ['paid', 'in', 'lost'].includes(r.st) ? 1 : 0),
+      r.fees - r.refunds - r.prizes !== (r.held && ['paid', 'in', 'lost'].includes(r.st) ? 1 : 0) ||
+      // (a player who left and joined again pays again with the parts of that time: only the
+      // last fee row must match the entry; earlier pairs cancel out)
+      (r.fees <= 1 && r.odd > 0),
   );
-  assert.deepEqual(entries, [], 'each fee refunded or paid out at most once');
+  assert.deepEqual(entries, [], 'each fee refunded or paid out at most once, each part to its wallet');
 
   const challenges = q(
     env,
@@ -318,21 +378,36 @@ export function audit(env) {
        (SELECT COUNT(*) FROM entries e WHERE e.tid = c.tid AND e.st IN ('paid', 'in')) AS live,
        (SELECT COALESCE(SUM(amt), 0) FROM entries e WHERE e.tid = c.tid AND e.st = 'in') AS held,
        (SELECT COALESCE(SUM(prize), 0) FROM entries e WHERE e.tid = c.tid) AS prizes,
-       (SELECT COALESCE(SUM(amt), 0) FROM entries e WHERE e.tid = c.tid AND e.st IN ('won', 'lost')) AS played
+       (SELECT COALESCE(SUM(amt), 0) FROM entries e WHERE e.tid = c.tid AND e.st IN ('won', 'lost')) AS played,
+       (SELECT COALESCE(SUM(amt * held), 0) FROM entries e WHERE e.tid = c.tid AND e.st IN ('paid', 'in')) AS escrow,
+       (SELECT COALESCE(SUM(d), 0) FROM ledger l WHERE l.ref = c.tid AND l.kind IN ('fee', 'refund', 'prize')) AS net,
+       (SELECT COALESCE(SUM(d), 0) FROM ledger l WHERE l.ref = c.tid AND l.kind = 'prize') AS paidout,
+       (SELECT COALESCE(SUM(w), 0) FROM ledger l WHERE l.ref = c.tid AND l.kind = 'prize') AS wonw
      FROM challenges c`,
   ).filter(
     (r) =>
       r.paid > r.total ||
+      r.net !== -r.escrow || // what the players paid in and got back = what the challenge holds now
+      r.paidout !== r.wonw || // a prize goes to WINNING, all of it
       (r.state === 'open' && r.live !== r.paid) ||
       (r.state === 'started' && (r.held !== r.pot || r.paid !== 0)) ||
-      (r.state === 'done' && (r.live !== 0 || r.prizes !== r.pot || r.played !== r.pot)) ||
-      (r.state === 'refunded' && (r.live !== 0 || r.prizes !== 0)),
+      (r.state === 'done' && (r.live !== 0 || r.prizes !== r.pot || r.played !== r.pot || r.paidout !== r.pot)) ||
+      (r.state === 'refunded' && (r.live !== 0 || r.prizes !== 0 || r.paidout !== 0)),
   );
-  assert.deepEqual(challenges, [], 'challenge escrow matches its state');
+  assert.deepEqual(challenges, [], 'challenge escrow matches its state; a settled challenge made or lost nothing');
+
+  const gifts = q1(
+    env,
+    `SELECT (SELECT COUNT(*) FROM gifts) AS g, (SELECT COALESCE(SUM(amount), 0) FROM gifts) AS amt,
+       (SELECT COUNT(*) FROM ledger WHERE kind = 'gift') AS rows, (SELECT COALESCE(SUM(d), 0) FROM ledger WHERE kind = 'gift') AS net,
+       (SELECT COALESCE(SUM(-d), 0) FROM ledger WHERE kind = 'gift' AND d < 0) AS sent,
+       (SELECT COUNT(*) FROM ledger WHERE kind = 'gift' AND (w != 0 OR d = 0)) AS odd`,
+  );
+  assert.deepEqual([gifts.rows, gifts.net, gifts.sent, gifts.odd], [2 * gifts.g, 0, gifts.amt, 0], 'gifts: two DEPOSIT rows each, nothing made or lost');
 
   const twice = q(env, "SELECT pid, COUNT(*) AS n FROM entries WHERE st IN ('paid', 'in') GROUP BY pid HAVING n > 1");
   assert.deepEqual(twice, [], 'one active challenge per player');
-  const negative = q(env, 'SELECT id FROM accounts WHERE coins < 0 OR paid_coins < 0');
+  const negative = q(env, 'SELECT id FROM accounts WHERE coins < 0 OR paid_coins < 0 OR win_coins < 0');
   assert.deepEqual(negative, [], 'no negative balance');
   return { made, balances, escrow };
 }

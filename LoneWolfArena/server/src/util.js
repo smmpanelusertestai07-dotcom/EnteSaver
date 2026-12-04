@@ -26,7 +26,7 @@ export function randomHex(bytes) {
 }
 
 // Strict standard base64 (with padding, no whitespace).
-const B64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+export const B64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
 export function b64decode(s) {
   if (typeof s !== 'string' || !B64_RE.test(s)) return null;

@@ -96,7 +96,12 @@ describe('schema nets', () => {
 
   test('ledger kinds and challenge states are closed lists', () => {
     const env = makeEnv();
-    assert.throws(() => env.DB.db.prepare("INSERT INTO ledger (pid, d, kind, at, bal) VALUES ('a', 1, 'gift', 1, 1)").run(), /CHECK/);
+    for (const kind of ['magic', 'GIFT', 'support', '']) {
+      assert.throws(() => env.DB.db.prepare("INSERT INTO ledger (pid, d, kind, at, bal) VALUES ('a', 1, ?, 1, 1)").run(kind), /CHECK/, kind);
+    }
+    for (const kind of ['bonus', 'gift', 'admin_bonus', 'withdraw_back', 'writeoff']) {
+      env.DB.db.prepare("INSERT INTO ledger (pid, d, kind, at, bal) VALUES ('a', 1, ?, 1, 1)").run(kind);
+    }
     assert.throws(
       () =>
         env.DB.db

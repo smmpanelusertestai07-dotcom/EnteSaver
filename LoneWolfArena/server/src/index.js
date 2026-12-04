@@ -1,39 +1,75 @@
 // Wolf Arena server (LoneWolfArena/design/SERVER.txt): one Cloudflare Worker + one D1 database.
 // fetch: the JSON API under /v1; scheduled: the sweep (wrangler.toml [triggers]).
 import { hello, lobby, me, recover, status } from './accounts.js';
-import { withdraw } from './team.js';
+import { gift } from './gift.js';
+import { withdraw } from './withdraw.js';
 import { WEBHOOK_PATHS, buy, buyState, done, sweepOrders, tx, webhook } from './pay.js';
 import { beat, cancel, create, getOne, invite, join, leave, openList, result, start } from './challenges.js';
+import { RESTORE_BODY } from './config.js';
 import { HttpError, fail, readBody } from './http.js';
+import { restoreFind, restoreForget, restoreSave } from './restore.js';
+import { cfgOf } from './settings.js';
 import { sweep } from './settle.js';
 import { EMPTY_SHA256, sha256Hex } from './util.js';
 
+// A route: [method, handler, gate, body cap]. The gate is what the owner can close with the
+// runtime settings (settings.js), checked before anything else of the call (before the body is
+// read and the caller is checked):
+//   'paid' | 'buy' | 'withdraw' | 'gift'
+//                 closed while `maintenance` has a text (503 "maintenance" {msg}) and by its own
+//                 switch features.<gate> = false (403 "off" {what});
+//   'money'       closed by `maintenance` only.
+// Never closed: status, hello, every read, a challenge's leave and cancel (they give fees back),
+// beat and result (a running match goes on to its end), an order's state (a payment made is
+// always credited), the restore calls, the payment webhook and the cron.
 const ROUTES = new Map([
   ['/v1/status', ['GET', status]],
   ['/v1/hello', ['POST', hello]],
   ['/v1/me', ['GET', me]],
   ['/v1/lobby', ['GET', lobby]],
   ['/v1/t/open', ['GET', openList]],
-  ['/v1/t/create', ['POST', create]],
-  ['/v1/recover', ['POST', recover]],
-  ['/v1/buy', ['POST', buy]],
+  ['/v1/t/create', ['POST', create, 'paid']],
+  ['/v1/recover', ['POST', recover, 'money']],
+  ['/v1/buy', ['POST', buy, 'buy']],
   ['/v1/pay/done', ['GET', done]],
   ['/v1/tx', ['GET', tx]],
-  ['/v1/withdraw', ['POST', withdraw]],
+  ['/v1/withdraw', ['POST', withdraw, 'withdraw']],
+  ['/v1/gift', ['POST', gift, 'gift']],
+  ['/v1/restore/save', ['POST', restoreSave, '', RESTORE_BODY]],
+  ['/v1/restore/find', ['POST', restoreFind]],
+  ['/v1/restore/forget', ['POST', restoreForget]],
 ]);
 
-const ACTIONS = { join, leave, cancel, invite, start, beat, result };
+const ACTIONS = {
+  join: [join, 'paid'],
+  leave: [leave],
+  cancel: [cancel],
+  invite: [invite, 'paid'],
+  start: [start, 'paid'],
+  beat: [beat],
+  result: [result],
+};
 const TID_PATH = /^\/v1\/t\/([0-9a-f]{16})(?:\/(join|leave|cancel|invite|start|beat|result))?$/;
+const OID_PATH = /^\/v1\/buy\/(WA[0-9A-F]{24})$/;
 
 function routeOf(path) {
   const r = ROUTES.get(path);
   if (r) return r;
-  const m = TID_PATH.exec(path);
-  const b = /^\/v1\/buy\/(WA[0-9A-F]{24})$/.exec(path);
+  const b = OID_PATH.exec(path);
   if (b) return ['GET', (cx) => buyState(cx, b[1])];
+  const m = TID_PATH.exec(path);
   if (!m) return null;
   const [, tid, action] = m;
-  return action ? ['POST', (cx) => ACTIONS[action](cx, tid)] : ['GET', (cx) => getOne(cx, tid)];
+  if (!action) return ['GET', (cx) => getOne(cx, tid)];
+  const [fn, gate] = ACTIONS[action];
+  return ['POST', (cx) => fn(cx, tid), gate];
+}
+
+// Refuses a call of a gated route that the settings close now.
+async function closed(cx, gate) {
+  const cfg = await cfgOf(cx);
+  if (cfg.maintenance) throw new HttpError(503, 'maintenance', { msg: cfg.maintenance });
+  if (gate !== 'money' && !cfg.features[gate]) throw new HttpError(403, 'off', { what: gate });
 }
 
 const NO_BODY = new Uint8Array(0);
@@ -42,9 +78,8 @@ async function handle(req, env, now) {
   const url = new URL(req.url);
   const route = routeOf(url.pathname);
   if (!route) throw new HttpError(404, 'route');
-  const [method, fn] = route;
+  const [method, fn, gate, cap] = route;
   if (req.method !== method) throw new HttpError(405, 'method');
-  const raw = method === 'GET' ? NO_BODY : await readBody(req);
   const cx = {
     req,
     env,
@@ -52,9 +87,15 @@ async function handle(req, env, now) {
     now,
     method,
     pathq: url.pathname + url.search, // what the client signed: the path with its query string
-    raw,
-    bodyHash: raw.length === 0 ? EMPTY_SHA256 : await sha256Hex(raw),
+    raw: NO_BODY,
+    bodyHash: EMPTY_SHA256,
+    cfg: null, // the runtime settings, once this call asked for them (settings.js cfgOf)
   };
+  if (gate) await closed(cx, gate);
+  if (method !== 'GET') {
+    cx.raw = await readBody(req, cap);
+    if (cx.raw.length > 0) cx.bodyHash = await sha256Hex(cx.raw);
+  }
   return fn(cx);
 }
 

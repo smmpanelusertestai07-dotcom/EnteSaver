@@ -89,11 +89,19 @@ export function refundTail(db, tid, op, now, sts = LIVE) {
   ];
 }
 
-const coinsOf = (db, id) => db.prepare('SELECT coins FROM accounts WHERE id = ?1').bind(id);
+const coinsOf = (db, id) => db.prepare('SELECT coins, win_coins FROM accounts WHERE id = ?1').bind(id);
 
-// Refunds everybody's fee. o.from 'open': the host's cancel (o.host) or a timeout; 'started': a
-// vote rule, guarded by the number of votes the decision saw (o.votes). o.viewer: also read that
-// account's coins after. Returns {done} (false: the guard did not hold, nothing was changed).
+// The viewer's balances read at the end of a settle batch ({} when there is no viewer).
+const viewed = (r, viewer) => {
+  if (!viewer) return {};
+  const a = r.at(-1).results[0];
+  return { coins: a?.coins, win_coins: a?.win_coins };
+};
+
+// Refunds everybody's fee, each part to the wallet it came from (entries.win_amt back to WINNING).
+// o.from 'open': the host's cancel (o.host) or a timeout; 'started': a vote rule, guarded by the
+// number of votes the decision saw (o.votes). o.viewer: also read that account's coins after.
+// Returns {done, state, coins?, win_coins?} (done false: the guard did not hold, nothing was changed).
 export async function refund(env, tid, now, why, o) {
   const db = env.DB;
   const op = randomHex(16);
@@ -112,12 +120,12 @@ export async function refund(env, tid, now, why, o) {
   const stmts = [gate, ...refundTail(db, tid, op, now)];
   if (o.viewer) stmts.push(coinsOf(db, o.viewer));
   const r = await db.batch(stmts);
-  return { done: r[0].meta.changes === 1, state: 'refunded', coins: o.viewer ? r.at(-1).results[0]?.coins : undefined };
+  return { done: r[0].meta.changes === 1, state: 'refunded', ...viewed(r, o.viewer) };
 }
 
 // Pays the pot to the roster players of team `win`: floor(pot / winners) each, the remainder to
-// the winner with the lowest id. Guarded: still started, the same votes, the same winners, and
-// the escrow of the roster still equal to the pot.
+// the winner with the lowest id, all of it into WINNING (win_coins). Guarded: still started, the
+// same votes, the same winners, and the escrow of the roster still equal to the pot.
 async function payout(env, snap, now, win, viewer) {
   const db = env.DB;
   const c = snap.c;
@@ -158,7 +166,7 @@ async function payout(env, snap, now, win, viewer) {
   ];
   if (viewer) stmts.push(coinsOf(db, viewer));
   const r = await db.batch(stmts);
-  return { done: r[0].meta.changes === 1, state: 'done', coins: viewer ? r.at(-1).results[0]?.coins : undefined };
+  return { done: r[0].meta.changes === 1, state: 'done', ...viewed(r, viewer) };
 }
 
 // Runs the rule on a snapshot and, when it decides, writes the decision. Returns {done: true,
