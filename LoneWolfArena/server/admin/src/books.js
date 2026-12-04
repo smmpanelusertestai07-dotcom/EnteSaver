@@ -1,6 +1,6 @@
 // TRANSACTIONS: the ledger of every account (search and filters) and the coin orders.
 import { HttpError, ok } from './http.js';
-import { ID_RE, OID_RE, PAGE, bad, cursorOf, page } from './db.js';
+import { HEX_RE, ID_RE, OID_RE, PAGE, bad, cursorOf, idRange, page } from './db.js';
 import { reasonOf } from '../../src/pay.js';
 import { DAY, IST_OFFSET } from '../../src/config.js';
 
@@ -23,8 +23,9 @@ export class Where {
   }
 }
 
-// The search box: a name (part of it, any case) or an id (its start, 2 to 32 hex).
-const like = (t) => `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+// The search box: a name (part of it, any case) or an id (its start, 2 to 32 hex). likeOf: the
+// LIKE pattern of "contains this text" (with ESCAPE '\').
+export const likeOf = (t) => `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 export function searchOf(v) {
   if (v === null || v === undefined) return '';
@@ -34,11 +35,14 @@ export function searchOf(v) {
   return t;
 }
 
-// The accounts a search text means, as SQL on the column `col` (an account id).
+// The accounts a search text means, as SQL on the column `col` (an account id): the name of an
+// account that exists, or the start of an id (a deleted account's too: its rows keep the id).
 export function whoSql(w, col, text) {
-  const hex = /^[0-9a-fA-F]{2,32}$/.test(text) ? `${text.toLowerCase()}%` : null;
-  if (hex) w.add(`${col} IN (SELECT id FROM accounts WHERE name LIKE $1 ESCAPE '\\' OR id LIKE $2)`, like(text), hex);
-  else w.add(`${col} IN (SELECT id FROM accounts WHERE name LIKE $1 ESCAPE '\\')`, like(text));
+  if (HEX_RE.test(text)) {
+    w.add(`(${col} IN (SELECT id FROM accounts WHERE name LIKE $1 ESCAPE '\\') OR (${col} >= $2 AND ${col} < $3))`, likeOf(text), ...idRange(text));
+  } else {
+    w.add(`${col} IN (SELECT id FROM accounts WHERE name LIKE $1 ESCAPE '\\')`, likeOf(text));
+  }
 }
 
 export const KINDS = Object.freeze([
@@ -132,8 +136,9 @@ export async function ordersPage(db, now, f) {
       w.add('o.oid = $1', t.toUpperCase());
     } else {
       // a UTR (the bank's reference), a player's name, or the start of a player's id
-      const hex = /^[0-9a-fA-F]{2,32}$/.test(t) ? `${t.toLowerCase()}%` : '';
-      w.add(`(o.utr = $1 OR o.pid IN (SELECT id FROM accounts WHERE name LIKE $2 ESCAPE '\\' OR ($3 != '' AND id LIKE $3)))`, t, like(t), hex);
+      const named = `o.pid IN (SELECT id FROM accounts WHERE name LIKE $2 ESCAPE '\\')`;
+      if (HEX_RE.test(t)) w.add(`(o.utr = $1 OR ${named} OR (o.pid >= $3 AND o.pid < $4))`, t, likeOf(t), ...idRange(t));
+      else w.add(`(o.utr = $1 OR ${named})`, t, likeOf(t));
     }
   }
   if (f.after) w.add('(o.created < $1 OR (o.created = $1 AND o.oid < $2))', f.after.n, f.after.key);

@@ -13,6 +13,23 @@ import { cleanText, randomHex } from '../../src/util.js';
 export const GATED = 'EXISTS (SELECT 1 FROM admin_log WHERE op = ?1 AND tok = ?2)';
 export const NEW_OP = 'NOT EXISTS (SELECT 1 FROM admin_log WHERE op = ?1)';
 
+// The account a player's coins are in now, as SQL (pid: a parameter or a subquery of parameters,
+// never a column of an outer query): the account itself, or for an account a recovery closed
+// (closed = 1, moved_to set) the end of its moved_to chain (a phone that recovered onto another
+// one, and that one again: at most 8 hops). NULL when the chain ends at an account that is gone.
+// A blocked account (closed = 1, moved_to '') is its own home. A rejected withdrawal's coins go here.
+export const HOME = (pid) => `(WITH RECURSIVE hop(id, nxt, n) AS (
+    SELECT id, CASE WHEN closed = 1 AND moved_to != '' THEN moved_to END, 0 FROM accounts WHERE id = ${pid}
+    UNION ALL
+    SELECT a.id, CASE WHEN a.closed = 1 AND a.moved_to != '' THEN a.moved_to END, hop.n + 1 FROM hop JOIN accounts a ON a.id = hop.nxt
+      WHERE hop.n < 8)
+  SELECT id FROM hop WHERE nxt IS NULL)`;
+
+// A typed start of an account id (2 to 32 hex) as an index range [lo, hi) on an id column: LIKE
+// cannot use the index (it ignores case), a range can.
+export const HEX_RE = /^[0-9a-fA-F]{2,32}$/;
+export const idRange = (t) => [t.toLowerCase(), `${t.toLowerCase()}g`];
+
 export const bad = (field, msg) => new HttpError(400, 'bad', { field, msg });
 
 // A statement bound to the first N of `params`, N being the highest ?N its SQL uses (D1 wants

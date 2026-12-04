@@ -1,8 +1,8 @@
 // USERS: the list of every account (search, sort, paged), one account with everything about it, and
 // the actions: ADD / MINUS coins, BLOCK, UNBLOCK, DELETE. Every action is a guarded change (db.js).
 import { HttpError, ok } from './http.js';
-import { GATED, ID_RE, NEW_OP, PAGE, amountOf, bad, change, cursorOf, newTok, opOf, page, stmt, textOf } from './db.js';
-import { Where, ledgerPage, ordersPage, searchOf } from './books.js';
+import { GATED, HEX_RE, HOME, ID_RE, NEW_OP, PAGE, amountOf, bad, change, cursorOf, idRange, newTok, opOf, page, stmt, textOf } from './db.js';
+import { Where, ledgerPage, likeOf, ordersPage, searchOf } from './books.js';
 import { DAY } from '../../src/config.js';
 
 export const COINS_MAX = 100000; // coins one ADD or MINUS may move
@@ -26,9 +26,9 @@ export async function users(cx) {
   const after = cursorOf(s.get('after'), true);
   const w = new Where();
   if (text) {
-    const like = `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    const hex = /^[0-9a-fA-F]{2,32}$/.test(text) ? `${text.toLowerCase()}%` : '';
-    w.add(`(a.name LIKE $1 ESCAPE '\\' OR ($2 != '' AND a.id LIKE $2))`, like, hex);
+    // a name (any part of it, any case) or the start of an id
+    if (HEX_RE.test(text)) w.add(`(a.name LIKE $1 ESCAPE '\\' OR (a.id >= $2 AND a.id < $3))`, likeOf(text), ...idRange(text));
+    else w.add(`a.name LIKE $1 ESCAPE '\\'`, likeOf(text));
   }
   const searched = [w.sql, [...w.params]];
   if (after) w.add(`(${key} < $1 OR (${key} = $1 AND a.id > $2))`, after.n, after.key);
@@ -123,7 +123,8 @@ async function whyNot(db, id) {
   const a = await db
     .prepare(`SELECT name, coins, win_coins, closed, blocked, (SELECT tid FROM entries WHERE pid = ?1 AND st IN ('paid', 'in')) AS active,
         (SELECT tid FROM challenges WHERE host = ?1 AND state IN ('open', 'started')) AS hosting,
-        (SELECT MAX(created) FROM pay_orders WHERE pid = ?1 AND state = 'pending') AS pending
+        (SELECT MAX(created) FROM pay_orders WHERE pid = ?1 AND state = 'pending') AS pending,
+        (SELECT COUNT(*) FROM withdrawals WHERE pid = ?1 AND state = 'requested') AS waiting, ${HOME('?1')} AS home
       FROM accounts WHERE id = ?1`)
     .bind(id)
     .first();
@@ -261,6 +262,9 @@ export async function remove(cx) {
   // ?5 id, ?6 confirm, ?7 reason, ?8 the rejected withdrawals' note, ?9 a day ago
   const P = [op, tok, cx.now, cx.session.user, id, confirm, reason, back, cx.now - DAY];
   const WAITING = "(SELECT COALESCE(SUM(amount), 0) FROM withdrawals WHERE pid = ?5 AND state = 'requested')";
+  // where the waiting withdrawals' coins go: this account (then written off with the rest), or the
+  // account a recovery moved this one to (the player's coins live there now)
+  const home = HOME('?5');
   const res = await change(
     db,
     [
@@ -269,21 +273,24 @@ export async function remove(cx) {
             'state', CASE WHEN a.closed = 0 THEN 'open' WHEN a.blocked = 1 THEN 'blocked' ELSE 'moved' END,
             'deposit', a.coins - a.win_coins, 'winning', a.win_coins, 'paid_coins', a.paid_coins,
             'withdrawals_rejected', (SELECT COUNT(*) FROM withdrawals WHERE pid = ?5 AND state = 'requested'),
-            'written_off', json_object('deposit', a.coins - a.win_coins, 'winning', a.win_coins + ${WAITING}, 'paid_coins', a.paid_coins)), ?7, ?1, ?2
+            'back_to', CASE WHEN ${WAITING} > 0 AND ${home} != ?5 THEN ${home} END,
+            'written_off', json_object('deposit', a.coins - a.win_coins,
+              'winning', a.win_coins + CASE WHEN ${home} = ?5 THEN ${WAITING} ELSE 0 END, 'paid_coins', a.paid_coins)), ?7, ?1, ?2
         FROM accounts a WHERE a.id = ?5 AND ${CONFIRMED}
           AND NOT EXISTS (SELECT 1 FROM entries WHERE pid = ?5 AND st IN ('paid', 'in'))
           AND NOT EXISTS (SELECT 1 FROM challenges WHERE host = ?5 AND state IN ('open', 'started'))
           AND NOT EXISTS (SELECT 1 FROM pay_orders WHERE pid = ?5 AND state = 'pending' AND created > ?9)
+          AND (${WAITING} = 0 OR ${home} IS NOT NULL)
           AND ${NEW_OP}`, P),
-      // the waiting withdrawals back, one row each, oldest first, with the balance after each
+      // the waiting withdrawals back to WINNING, one row each, oldest first, with the balance after each
       stmt(db, `INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
-        SELECT w.pid, w.amount, w.amount, 'withdraw_back', w.wid, ?3,
-            a.coins + SUM(w.amount) OVER (ORDER BY w.created, w.wid ROWS UNBOUNDED PRECEDING), ?8
-        FROM withdrawals w JOIN accounts a ON a.id = w.pid
+        SELECT h.id, w.amount, w.amount, 'withdraw_back', w.wid, ?3,
+            h.coins + SUM(w.amount) OVER (ORDER BY w.created, w.wid ROWS UNBOUNDED PRECEDING), ?8
+        FROM withdrawals w JOIN accounts h ON h.id = ${home}
         WHERE w.pid = ?5 AND w.state = 'requested' AND ${GATED} ORDER BY w.created, w.wid`, P),
-      stmt(db, `UPDATE accounts SET coins = coins + ${WAITING}, win_coins = win_coins + ${WAITING} WHERE id = ?5 AND ${GATED}`, P),
+      stmt(db, `UPDATE accounts SET coins = coins + ${WAITING}, win_coins = win_coins + ${WAITING} WHERE id = ${home} AND ${GATED}`, P),
       stmt(db, `UPDATE withdrawals SET state = 'rejected', note = ?8, by = ?4, done_at = ?3 WHERE pid = ?5 AND state = 'requested' AND ${GATED}`, P),
-      // what is left, written off
+      // what is left on this account, written off
       stmt(db, `INSERT INTO ledger (pid, d, pd, w, kind, ref, at, bal, note)
         SELECT id, -coins, -paid_coins, -win_coins, 'writeoff', 'L' || (SELECT n FROM admin_log WHERE op = ?1), ?3, 0, ?7
         FROM accounts WHERE id = ?5 AND (coins > 0 OR paid_coins > 0) AND ${GATED}`, P),
@@ -297,6 +304,9 @@ export async function remove(cx) {
     if (a.active || a.hosting) throw new HttpError(409, 'busy', { msg: 'This player is in an open or running paid room: refund the room or wait for its end.' });
     if (a.pending && a.pending > cx.now - DAY) {
       throw new HttpError(409, 'orders', { until: a.pending + DAY, msg: 'This player started a payment in the last 24 hours that may still arrive: block the player now, delete later.' });
+    }
+    if (a.waiting > 0 && a.home === null) {
+      throw new HttpError(409, 'gone', { msg: 'The account this one moved to is gone, so its waiting withdrawals cannot go back: answer them first.' });
     }
     throw bad('confirm', "That is not this player's name (or the first 8 characters of the id).");
   }

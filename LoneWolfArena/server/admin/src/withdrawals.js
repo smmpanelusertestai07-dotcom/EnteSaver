@@ -4,7 +4,7 @@
 // "Withdrawal rejected: <reason>"). A guarded change: only a request still 'requested' is answered,
 // once, whoever taps first.
 import { HttpError, ok } from './http.js';
-import { GATED, NEW_OP, PAGE, WID_RE, bad, change, cursorOf, newTok, opOf, page, stmt, textOf } from './db.js';
+import { GATED, HOME, NEW_OP, PAGE, WID_RE, bad, change, cursorOf, newTok, opOf, page, stmt, textOf } from './db.js';
 import { Where } from './books.js';
 
 const STATES = ['requested', 'paid', 'rejected'];
@@ -41,9 +41,12 @@ export async function withdrawals(cx) {
   return ok({ ...p, counts });
 }
 
-// POST withdrawals/answer {wid, action: paid | rejected, note, op} -> {again, state}
-//   paid: note optional (0..120); rejected: the reason required (1..120).
-//   409 "state" {state, by}: answered already (by another tap or admin); 404 "none".
+// POST withdrawals/answer {wid, action: paid | rejected, note, op} -> {again, state, back_to}
+//   paid: note optional (0..120); rejected: the reason required (1..120). A rejected request's coins
+//   go back to WINNING of the account the player's coins are in now (db.js HOME: the account
+//   itself, or the account a recovery moved it to since the request); back_to: that account (null
+//   for paid). 409 "state" {state, by}: answered already (another tap or another admin); 409 "gone":
+//   a rejection with no account left to take the coins; 404 "none".
 export async function answer(cx) {
   const b = cx.body;
   if (typeof b.wid !== 'string' || !WID_RE.test(b.wid)) throw bad('wid', 'No such request.');
@@ -56,6 +59,7 @@ export async function answer(cx) {
   // ?5 wid, ?6 the new state, ?7 note
   const P = [op, tok, cx.now, cx.session.user, b.wid, b.action, note];
   const BACK = "?6 = 'rejected'";
+  const home = HOME('(SELECT pid FROM withdrawals WHERE wid = ?5)');
   const res = await change(
     db,
     [
@@ -63,26 +67,30 @@ export async function answer(cx) {
         SELECT ?3, ?4, CASE ?6 WHEN 'paid' THEN 'withdrawal_paid' ELSE 'withdrawal_rejected' END, w.wid,
             json_object('player', w.pid, 'name', a.name, 'upi', w.upi, 'amount', w.amount,
               'state', json_object('before', w.state, 'after', ?6),
-              'winning', json_object('before', a.win_coins, 'after', a.win_coins + CASE WHEN ${BACK} THEN w.amount ELSE 0 END)), ?7, ?1, ?2
-        FROM withdrawals w LEFT JOIN accounts a ON a.id = w.pid
-        WHERE w.wid = ?5 AND w.state = 'requested' AND (?6 = 'paid' OR a.id IS NOT NULL) AND ${NEW_OP}`, P),
+              'back_to', CASE WHEN ${BACK} THEN h.id END,
+              'winning', CASE WHEN ${BACK} THEN json_object('before', h.win_coins, 'after', h.win_coins + w.amount) END), ?7, ?1, ?2
+        FROM withdrawals w LEFT JOIN accounts a ON a.id = w.pid LEFT JOIN accounts h ON h.id = ${home}
+        WHERE w.wid = ?5 AND w.state = 'requested' AND (?6 = 'paid' OR h.id IS NOT NULL) AND ${NEW_OP}`, P),
       stmt(db, `UPDATE withdrawals SET state = ?6, note = ?7, by = ?4, done_at = ?3 WHERE wid = ?5 AND state = 'requested' AND ${GATED}`, P),
       stmt(db, `UPDATE accounts SET coins = coins + (SELECT amount FROM withdrawals WHERE wid = ?5),
           win_coins = win_coins + (SELECT amount FROM withdrawals WHERE wid = ?5)
-        WHERE id = (SELECT pid FROM withdrawals WHERE wid = ?5) AND ${BACK} AND ${GATED}`, P),
+        WHERE id = ${home} AND ${BACK} AND ${GATED}`, P),
       stmt(db, `INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
-        SELECT w.pid, w.amount, w.amount, 'withdraw_back', w.wid, ?3, a.coins, ?7 FROM withdrawals w JOIN accounts a ON a.id = w.pid
+        SELECT h.id, w.amount, w.amount, 'withdraw_back', w.wid, ?3, h.coins, ?7 FROM withdrawals w JOIN accounts h ON h.id = ${home}
         WHERE w.wid = ?5 AND ${BACK} AND ${GATED}`, P),
     ],
     op, tok, action, b.wid,
   );
-  const now = await db.prepare('SELECT state, by FROM withdrawals WHERE wid = ?1').bind(b.wid).first();
+  const now = await db
+    .prepare("SELECT state, by, (SELECT json_extract(detail, '$.back_to') FROM admin_log WHERE op = ?2) AS back_to FROM withdrawals WHERE wid = ?1")
+    .bind(b.wid, op)
+    .first();
   if (!now) throw new HttpError(404, 'none', { msg: 'No such request.' });
   if (res.state === 'no') {
     if (now.state !== 'requested') {
       throw new HttpError(409, 'state', { state: now.state, by: now.by, msg: `This request was answered already (${now.state === 'paid' ? 'DONE' : 'REJECTED'} by ${now.by || 'someone'}).` });
     }
-    throw new HttpError(409, 'none', { msg: 'The player of this request is gone: it cannot be rejected.' });
+    throw new HttpError(409, 'gone', { msg: "The player's account is gone, so the coins cannot go back: mark it DONE if it was paid, or leave it." });
   }
-  return ok({ again: res.state === 'again', state: now.state });
+  return ok({ again: res.state === 'again', state: now.state, back_to: now.back_to ?? null });
 }
