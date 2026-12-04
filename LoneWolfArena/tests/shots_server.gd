@@ -2,10 +2,11 @@ extends Node
 ## Screenshot tour of the game's server parts, with the server faked (ServerApi.transport answers
 ## from `_answer`; nothing leaves the machine) and the online service held still:
 ##   tools/qa/capture.sh <out_dir> 1280x720 script:res://tests/shots_server.gd
-## The lobby's coin pill, the COINS page (both balances, BUY COINS' packs), CREATING ORDER, the PAY
+## The lobby's wallet bar, the COINS page (both wallets, ADD COINS' packs), CREATING ORDER, the PAY
 ## WITH UPI page, LEAVE PAYMENT?, PAYMENT RECEIVED, QR EXPIRED, CHECK LAST PAYMENT, CREATE ROOM's
-## ENTRY FEE row, the paid room's page (POOL / ENTRY chip, INVITE ALL ONLINE), an invite, the fee
-## question, the match's PRIZE banner and the results' outcome line (a win: the coin burst).
+## ENTRY FEE row, the paid room's page (PRIZE / ENTRY chip, INVITE ALL ONLINE), an invite, the fee
+## question, the match's PRIZE banner and the results' outcome line (a win: our gem, a burst of
+## diamonds). The server here is an older one (no win_coins): every coin is a COIN, 0 DIAMONDS.
 ## Checks on the way: touch targets of 56 px, texts that fit, the banner clear of the crosshair.
 ## Returns the failed checks.
 
@@ -38,8 +39,9 @@ func run(at: Node) -> int:
 	LobbyCoins.open_page(lobby)
 	await at.wait(0.8)
 	var m := lobby.dialogs.modal
-	_check(m.find_child("CoinsBought", true, false) == null and (m.find_child("CoinsCount", true, false) as Label).text == "1350",
-		"COINS shows one balance, every coin owned")
+	_check(m.find_child("CoinsBought", true, false) == null and _text(m, "CoinsDepositCount") == "1350" and _text(m, "CoinsWinCount") == "0",
+		"COINS: an older server's answer (no win_coins): every coin owned in COINS, 0 DIAMONDS (%s, %s)" % [_text(m, "CoinsDepositCount"),
+		_text(m, "CoinsWinCount")])
 	for id in ["c10", "c100", "c500", "c1000"]:
 		var b := m.find_child("CoinsBuy_" + id, true, false) as Control
 		_check(b != null and b.size.y >= 56.0 and b.size.x >= 56.0, "pack %s is a card to tap (%s)" % [id, str(b.size if b else Vector2.ZERO)])
@@ -112,7 +114,7 @@ func run(at: Node) -> int:
 	m = lobby.dialogs.modal
 	var chip := m.find_child("RoomPaid", true, false) as Control
 	var inv := m.find_child("RoomInviteAll", true, false) as Control
-	_check(chip != null and chip.visible and inv != null and inv.visible and inv.size.y >= 56.0, "the paid room shows POOL / ENTRY and INVITE ALL ONLINE")
+	_check(chip != null and chip.visible and inv != null and inv.visible and inv.size.y >= 56.0, "the paid room shows PRIZE / ENTRY and INVITE ALL ONLINE")
 	await at.shot("s10_paid_room")
 	# an invite, then the fee question
 	cloud.close_room()
@@ -157,11 +159,13 @@ func run(at: Node) -> int:
 		var vs := get_viewport().get_visible_rect().size
 		_check(not r.has_point(vs * 0.5) and r.end.y < vs.y * 0.25, "the banner keeps clear of the crosshair %s" % str(r))
 	await at.shot("s13_prize_banner")
-	# the results' outcome line: a win, the coin burst
+	# the results' outcome line: a win, our gem and a burst of diamonds
 	var rs := await _results()
 	await at.wait(0.5)
 	var line := rs.find_child("PaidLine", true, false) as Label
-	_check(line != null and line.text == "+40 COINS WON", "the results: +40 COINS WON (%s)" % (line.text if line else "?"))
+	var gem := rs.find_child("PaidGem", true, false) as Control
+	_check(line != null and line.text == "+40 DIAMONDS WON" and gem != null and gem.visible,
+		"the results: our gem and +40 DIAMONDS WON (%s)" % (line.text if line else "?"))
 	await at.shot("s14_results_won")
 	Server.paid = {}
 	Server.transport = Callable()
@@ -252,6 +256,12 @@ func _results() -> ResultsScreen:
 	rs.setup(r)
 	await _at.wait(2.0)
 	return rs
+
+
+## The text of the Label `node_name` in `c` ("?" when there is none).
+func _text(c: Node, node_name: String) -> String:
+	var l := c.find_child(node_name, true, false) as Label
+	return l.text if l else "?"
 
 
 ## Whether a label of the open popup says `text`.

@@ -12,6 +12,11 @@ extends RefCounted
 ##   the coins; an older one's paid_coins are counted in too);
 ## - WITHDRAW (/v1/withdraw): its body, both wallets, error texts, UPI IDs, the amounts (100 only by
 ##   default; the server's otherwise); no team code call is left;
+## - the two wallets on the pages (LobbyCoins): the top bar's COINS and DIAMONDS pills, WITHDRAW's
+##   amount picked / NEED n MORE / YOU NEED 100 DIAMONDS TO WITHDRAW, the lobby's notice line (UPDATE
+##   NEEDED first, then a maintenance, then the notice), what a closed part says, the online routes
+##   UPDATE NEEDED stops (PRACTICE never), the top tabs moved clear of the wallets, the prize in
+##   diamonds (the fee question, the banner, the results' line);
 ## - SERVER IS FULL (403 "server_full" on a first hello), with the server's own limit;
 ## - PAID CUSTOM's list (team size, free places first) and its CREATE fees; the glint's timing;
 ## - friends' chat: CHAT_KEEP_HOURS, old messages deleted (the unread count follows), the TEAM /
@@ -37,6 +42,7 @@ static func run(runner: Node) -> void:
 	me._orders()
 	me._buy_raises_pill()
 	me._withdraw()
+	me._wallet_ui()
 	me._paid_list()
 	me._paid_details()
 	me._server_full()
@@ -244,6 +250,73 @@ func _withdraw() -> void:
 	api.set_cfg(ServerApi.clean_cfg({"withdraw_amounts": [500, 100, 200]}))
 	_check(api.withdraw_amounts() == [100, 200, 500], "withdraw: the server's amounts (cfg.withdraw_amounts)")
 	api.free()
+
+
+## The wallets as the pages show them (LobbyCoins, with the game's Server autoload: its settings
+## swapped for a moment and put back).
+func _wallet_ui() -> void:
+	# WITHDRAW's amounts
+	_check(LobbyCoins.pick_amount([100], 0, 250) == 100 and LobbyCoins.pick_amount([100, 200, 500], 200, 250) == 200
+		and LobbyCoins.pick_amount([100, 200, 500], 500, 250) == 100 and LobbyCoins.pick_amount([100, 200], 300, -1) == 100
+		and LobbyCoins.pick_amount([100, 200], 0, 40) == 100 and LobbyCoins.pick_amount([], 100, 500) == 0,
+		"withdraw: the amount picked kept when covered, else the first one covered, else the smallest")
+	_check(LobbyCoins.amount_line(100, 250) == "= ₹100" and LobbyCoins.amount_line(100, 60) == "NEED 40 MORE" and LobbyCoins.amount_line(100, -1) == "= ₹100",
+		"withdraw: an amount's line: its rupees (1 diamond = ₹1), or how many diamonds it still needs")
+	_check(LobbyCoins.need_line([100], 60) == "YOU NEED 100 DIAMONDS TO WITHDRAW" and LobbyCoins.need_line([100], 100) == ""
+		and LobbyCoins.need_line([100], -1) == "" and LobbyCoins.need_line([200, 500], 150) == "YOU NEED 200 DIAMONDS TO WITHDRAW"
+		and LobbyCoins.need_line([], 0) == "", "withdraw: YOU NEED 100 DIAMONDS TO WITHDRAW when none is covered")
+	# the top bar: COINS and DIAMONDS side by side, each a 56 px button with its "+"
+	var bar := LobbyCoins.pill(null)
+	var coin := bar.get_node_or_null(^"CoinPill") as Button
+	var gem := bar.get_node_or_null(^"GemPill") as Button
+	_check(coin != null and gem != null and coin.size.y >= UI.TOUCH_MIN and gem.size.y >= UI.TOUCH_MIN
+		and gem.position.x >= coin.position.x + coin.size.x and gem.position.x + gem.size.x <= LobbyCoins.BAR_W + 0.5
+		and coin.get_node_or_null(^"CoinPillFx") != null and gem.get_node_or_null(^"GemPillFx") != null,
+		"top bar: COINS then DIAMONDS side by side, 56 px high, inside the bar's width")
+	bar.free()
+	_check(LobbyCoins.BAR_X + LobbyCoins.BAR_W <= 1280.0 * 0.5 + 20.0, "top bar: the wallets stay in the left half")
+	# the top tabs move right only when the screen is too narrow for them to clear the wallets
+	var clear := LobbyCoins.BAR_X + LobbyCoins.BAR_W + 8.0
+	for w: float in [340.0, 260.0]:
+		for sw: float in [1280.0, 1440.0, 1560.0]:
+			var x0 := (sw - w) * 0.5 + LobbyCoins.tab_shift(sw, w)
+			_check(x0 >= clear - 0.01 and (LobbyCoins.tab_shift(sw, w) == 0.0 or absf(x0 - clear) < 0.01) and x0 + w <= sw,
+				"top tabs: %d wide on a %d px screen start at %.0f, clear of the wallets (%.0f)" % [w, sw, x0, clear])
+	_check(LobbyCoins.tab_shift(1560.0, 340.0) == 0.0 and LobbyCoins.tab_shift(1280.0, 340.0) > 0.0, "top tabs: centred at 19.5:9, moved at 16:9")
+	_check(LobbyCoins.pile_of(0, 4) == 0 and LobbyCoins.pile_of(3, 4) == 3 and LobbyCoins.pile_of(0, 1) == 1 and LobbyCoins.pile_of(5, 6) == 3
+		and LobbyCoins.pile_of(0, 8) == 0 and LobbyCoins.pile_of(7, 8) == 3, "add coins: piles grow with the pack, whatever their number")
+	# the lobby's notice line, what a closed part says, UPDATE NEEDED
+	var keep: Dictionary = Server.cfg
+	Server.cfg = ServerApi.clean_cfg({})
+	_check(LobbyCoins.notice_now() == ["", ""] and LobbyCoins.closed_words(["buy", "withdraw"]) == "" and not Server.update_needed(),
+		"settings: by default no notice line, nothing closed, no update needed")
+	Server.cfg = ServerApi.clean_cfg({"notice": "  New season\nstarts friday  "})
+	_check(LobbyCoins.notice_now() == ["notice", "New season starts friday"], "notice: the owner's line, one line, trimmed (%s)" % str(LobbyCoins.notice_now()))
+	Server.cfg = ServerApi.clean_cfg({"notice": "x", "features": {"withdraw": false, "buy": false, "paid": true}})
+	var off := LobbyCoins.closed_words(["buy", "withdraw"])
+	_check(off.contains(String(ServerApi.OFF_TEXT.buy)) and off.contains(String(ServerApi.OFF_TEXT.withdraw)) and Server.closed_why("paid") == ""
+		and LobbyCoins.closed_words(["withdraw", "withdraw"]) == String(ServerApi.OFF_TEXT.withdraw),
+		"switched off: each part's own words, once (%s)" % off)
+	Server.cfg = ServerApi.clean_cfg({"notice": "x", "maintenance": "Back at 6 PM", "features": {"withdraw": false}})
+	_check(LobbyCoins.notice_now() == ["maintenance", "Back at 6 PM"] and LobbyCoins.closed_words(["buy", "withdraw"]) == "Back at 6 PM"
+		and Server.closed_why("paid") == "Back at 6 PM", "maintenance: before the notice; every part says the server's text")
+	Server.cfg = ServerApi.clean_cfg({"maintenance": "Back at 6 PM", "min_version_code": ServerApi.VERSION_CODE + 1, "update_url": "https://example.com/wolf.apk"})
+	_check(Server.update_needed() and String(LobbyCoins.notice_now()[0]) == "update" and String(LobbyCoins.notice_now()[1]).begins_with(ServerApi.UPDATE_TITLE)
+		and Server.update_url() == "https://example.com/wolf.apk", "update needed: said first in the lobby's line, with the link")
+	Server.cfg = ServerApi.clean_cfg({"min_version_code": ServerApi.VERSION_CODE})
+	_check(not Server.update_needed(), "update needed: not for this very version")
+	Server.cfg = keep
+	for route in ["quick", "duel", "duel_invite", "team_search"]:
+		_check(route in LobbyCoins.ONLINE_ROUTES, "update needed: %s (online play) waits for the update" % route)
+	_check(Lobby.start_route("lonewolf", 1) in LobbyCoins.ONLINE_ROUTES and not Lobby.start_route("training", 1) in LobbyCoins.ONLINE_ROUTES
+		and not Lobby.start_route("training", 2) in LobbyCoins.ONLINE_ROUTES, "update needed: PRACTICE (training) keeps working")
+	# the prize in diamonds, the fee in coins
+	_check(LobbyCoins.fee_text(10).begins_with("ENTRY FEE 10 COINS") and LobbyCoins.fee_text(10).contains("diamonds"),
+		"fee question: the fee in coins, the prize in diamonds")
+	_check(PrizeBanner.prize_amount({"team": true}, 40) == "40 EACH" and PrizeBanner.prize_amount({}, 80) == "80"
+		and PrizeBanner.prize_text({}, 80) == "PRIZE 80", "prize banner: PRIZE, our gem, then the diamonds")
+	_check(ResultsScreen.won_line(ServerApi.WON_FMT % 40) and not ResultsScreen.won_line("ENTRY LOST") and not ResultsScreen.won_line(ServerApi.REFUND_FMT % 20)
+		and not ResultsScreen.won_line(ServerApi.WAITING_LINE), "results: a prize line (+40 DIAMONDS WON) shows our gem")
 
 
 func _paid_list() -> void:

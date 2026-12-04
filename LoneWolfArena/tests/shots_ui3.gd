@@ -1,21 +1,31 @@
 extends Node
-## Screenshot tour of 1.13's coins and PAID CUSTOM pages, with the game's server faked
-## (ServerApi.transport answers from `_answer`; nothing leaves the machine) and the online service
-## held still, free rooms put in the room list by hand:
-##   tools/qa/capture.sh <out_dir> 1280x720 script:res://tests/shots_ui3.gd
-## The coin pill at 0 with its "+", CUSTOM ROOM's free tab (no paid room in it) and PAID CUSTOM's
-## cards, CREATE PAID ROOM (5 .. 50, no FREE), NOT ENOUGH COINS, the COINS page (big balance, ADD
-## COINS cards, WITHDRAW), TRANSACTIONS (ALL, ADDED, WITHDRAWALS, SERVER NOT REACHABLE), the UPI ID
-## typed over a fake keyboard (KeyboardLift's bar), WITHDRAW (TEST MODE) and its request, the PAY page's BACK / CANCEL, a payment found paid.
-## Checks on the way: 56 px touch targets, the bar right on the fake keyboard, texts that fit.
+## Screenshot tour of the coins and PAID CUSTOM pages - the two wallets, COINS (the DEPOSIT wallet:
+## bought coins for entry fees) and DIAMONDS (the WINNING wallet: prizes, the only ones withdrawn) -
+## with the game's server faked (ServerApi.transport answers from `_answer`; nothing leaves the
+## machine) and the online service held still, free rooms put in the room list by hand:
+##   tools/qa/capture.sh <out_dir> 1280x720 script:res://tests/shots_ui3.gd   (and 1560x720)
+## The top bar's COINS and DIAMONDS at 0 with their "+", both rising (their bursts), the WELCOME
+## BONUS once, the lobby's notice line, CUSTOM ROOM's free tab and PAID CUSTOM's cards (ENTRY in
+## coins, PRIZE POOL in diamonds) and DETAILS, CREATE PAID ROOM, NOT ENOUGH COINS, the COINS page
+## (both wallets, the total, ADD COINS cards; opened from the diamonds' "+": WIN DIAMONDS IN PAID
+## CUSTOM ROOMS), TRANSACTIONS (ALL with each row's wallet, ADDED, WITHDRAWALS with REQUESTED / PAID /
+## REJECTED and the notes, SERVER NOT REACHABLE), the UPI ID typed over a fake keyboard (KeyboardLift's
+## bar), WITHDRAW short of diamonds (YOU NEED 100 DIAMONDS TO WITHDRAW) and with them, its request
+## (REQUEST SENT), the PAY page's BACK / CANCEL, a payment found paid, parts switched off (NOT
+## AVAILABLE RIGHT NOW), a maintenance, UPDATE NEEDED, the server full.
+## Checks on the way: 56 px touch targets, the bar right on the fake keyboard, texts that fit, the
+## top bar's parts clear of each other.
 
 const OID := "WA00C0FFEE00C0FFEE00C0FFEE"
 const KB := 330                       # the fake keyboard's height (canvas px)
+const BONUS_FILE := "user://shots_ui3_bonus.json"
 
 var _fails := 0
 var _at: Node
-var _coins := 0
-var _paid_coins := 0
+var _coins := 0                       # the whole balance the fake server says
+var _win := 0                         # its WINNING part (the diamonds)
+var _bonus_at := 0                    # the ledger's welcome bonus row (0: none)
+var _cfg := {}                        # GET /v1/status's cfg ({}: an older server's none)
 var _tx_route := false
 var _hosts: Array = []                # [key, id] of the free and paid rooms' hosts
 
@@ -24,6 +34,9 @@ func run(at: Node) -> int:
 	_at = at
 	if DisplayServer.get_name() == "headless":
 		get_tree().root.size = Vector2i(1280, 720)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(BONUS_FILE))
+	var keep_bonus_path := Server.bonus_path
+	Server.bonus_path = BONUS_FILE
 	Server.transport = _fake
 	await at.wait(1.5)
 	var lobby := get_tree().current_scene as Lobby
@@ -32,14 +45,45 @@ func run(at: Node) -> int:
 	cloud.status = "online"
 	Server.hello()
 	Server.poll_lobby()
+	Server.fetch_config()
 	await at.wait(0.8)
-	var pill := lobby.find_child("CoinPill", true, false) as Control
-	_check(pill != null and Server.total_coins() == 0, "a new account: the pill shows 0 with its +")
+	if lobby.dialogs.modal:
+		lobby.dialogs.close_modal()       # (a new install's CHOOSE YOUR NAME: closed keeps the name)
+		await at.wait(0.3)
+	# the top bar: COINS and DIAMONDS side by side, each with its "+"
+	var coin := lobby.find_child("CoinPill", true, false) as Control
+	var gem := lobby.find_child("GemPill", true, false) as Control
+	_check(coin != null and gem != null and coin.size.y >= 56.0 and gem.size.y >= 56.0 and Server.wallets_known()
+		and Server.deposit_coins == 0 and Server.win_coins == 0, "a new account: COINS 0 and DIAMONDS 0, each a 56 px button with its +")
+	_check(_top_bar_clear(lobby), "the top bar: the wallets clear of the player card, the tabs and the logo")
 	await at.shot("u01_pill_zero")
 	_coins = 1350
+	_win = 120
 	Server.poll_lobby()
 	await at.wait(0.3)
+	_check(Server.deposit_coins == 1230 and Server.win_coins == 120, "both wallets from the server's answer (1230 coins, 120 diamonds)")
 	await at.shot("u01b_pill_burst")
+	# the welcome bonus: the ledger's bonus row, shown once over the bare lobby
+	await at.wait(1.2)
+	_bonus_at = Cloud.unix_ms() - 60000
+	Server.fetch_me()
+	await at.wait(0.6)
+	var m := lobby.dialogs.modal
+	_check(m != null and m.find_child("WelcomeBonus", true, false) != null and _text(m, "BonusAmount") == "+10 COINS"
+		and m.find_child("BonusOk", true, false) != null, "WELCOME BONUS +10 COINS (the row's amount) over the lobby")
+	await at.shot("u01c_welcome_bonus")
+	if m:
+		await _tap(m.find_child("BonusOk", true, false) as Control)
+	Server.fetch_me()
+	await at.wait(0.6)
+	_check(lobby.dialogs.modal == null and Server.bonus_due.is_empty(), "the welcome bonus shows once")
+	# the owner's notice: one quiet line under the wallets
+	_cfg = {"notice": "NEW SEASON STARTS FRIDAY: DOUBLE XP ALL WEEKEND"}
+	Server.fetch_config()
+	await at.wait(0.5)
+	var line := lobby.find_child("LobbyNotice", true, false) as Control
+	_check(line != null and line.visible and line.size.y >= 56.0 and _top_bar_clear(lobby), "the notice: one line under the wallets, clear of the rest")
+	await at.shot("u01d_notice")
 	# CUSTOM ROOM: free rooms in the hub, paid challenges from the server
 	lobby.friends.rooms_paid = false
 	lobby.friends.open("rooms")
@@ -49,7 +93,7 @@ func run(at: Node) -> int:
 	cloud.status = "online"
 	cloud.rooms_changed.emit()
 	await at.wait(1.0)
-	var m := lobby.dialogs.modal
+	m = lobby.dialogs.modal
 	_check(m.find_child("RoomsKind_free", true, false) != null and m.find_child("RoomsKind_paid", true, false) != null, "CUSTOM ROOM has its two tabs")
 	_check(m.find_child("PublicRoom_111111", true, false) != null and m.find_child("PublicRoom_424242", true, false) == null,
 		"the free tab lists free rooms only (the paid one is on PAID CUSTOM)")
@@ -69,8 +113,9 @@ func run(at: Node) -> int:
 	var sheet := m.find_child("PaidSheet", true, false) as Control
 	_check(sheet != null and sheet.find_child("PaidSheetRules", true, false) != null
 		and (sheet.find_child("PaidSheetLeft", true, false) as Label).text.begins_with("CLOSES IN")
-		and sheet.find_child("PaidSheetPool", true, false) != null and sheet.find_child("PaidSheetJoin", true, false) != null,
-		"a paid card's DETAILS: entry, pool, mode, time left, the whole rule table, JOIN")
+		and _text(sheet, "PaidSheetEntry/Text") == "ENTRY 20" and _text(sheet, "PaidSheetPool/Text") == "PRIZE 80"
+		and sheet.find_child("PaidSheetJoin", true, false) != null,
+		"a paid card's DETAILS: entry (coins), prize (diamonds), mode, time left, the whole rule table, JOIN")
 	await at.shot("u03b_paid_details")
 	if sheet:
 		sheet.queue_free()
@@ -79,7 +124,7 @@ func run(at: Node) -> int:
 	await at.wait(0.8)
 	m = lobby.dialogs.modal
 	_check(m.find_child("RoomFee_0", true, false) == null and m.find_child("RoomFee_10", true, false) != null, "CREATE PAID: 5 .. 50, no FREE")
-	for n: int in ServerApi.FEES:
+	for n: int in Server.fees():
 		var r := m.find_child("RoomFee_%d" % n, true, false) as Control
 		_check(r != null and r.size.y >= 56.0, "fee %d: 56 px high" % n)
 	await at.shot("u04_create_paid")
@@ -87,47 +132,76 @@ func run(at: Node) -> int:
 	await at.wait(0.6)
 	_check(lobby.dialogs.modal.find_child("RoomFee_10", true, false) == null, "CREATE on the free tab: no fee row")
 	await at.shot("u04b_create_free")
-	# NOT ENOUGH COINS
+	# NOT ENOUGH COINS (5 in all: the fee takes the coins first, then the diamonds)
 	var keep := Server.coins
-	Server._set_coins(5)
-	var was_paid := Server.paid_coins
-	Server.paid_coins = 0
+	var keep_win := Server.win_coins
+	Server._set_coins(5, 3)
 	lobby.friends.rooms_paid = true
 	lobby.friends.open("rooms")
 	await at.wait(0.6)
 	await _tap(lobby.dialogs.modal.find_child("PaidRoom_424242", true, false) as Control)
 	await at.wait(0.5)
-	_check(lobby.dialogs.modal.find_child("NoCoinsAdd", true, false) != null, "JOIN without the fee: NOT ENOUGH COINS with ADD COINS")
+	m = lobby.dialogs.modal
+	_check(m.find_child("NoCoinsAdd", true, false) != null and _text(m, "NoCoinsHaveCoins/Text") == "2 COINS"
+		and _text(m, "NoCoinsHaveGems/Text") == "3 DIAMONDS" and _fits(m), "JOIN without the fee: NOT ENOUGH COINS, both wallets, ADD COINS")
 	await at.shot("u05_not_enough")
-	Server.paid_coins = was_paid
-	Server._set_coins(keep)
-	# COINS
+	Server._set_coins(keep, keep_win)
+	# COINS: both wallets side by side, the total
 	LobbyCoins.open_page(lobby)
 	await at.wait(0.9)
 	m = lobby.dialogs.modal
-	_check((m.find_child("CoinsCount", true, false) as Label).text == "1350" and m.find_child("CoinsTx", true, false) != null
-		and m.find_child("CoinsWithdraw", true, false) != null and m.find_child("CoinsTeamBanner", true, false) == null
-		and m.find_child("CoinsBought", true, false) == null, "COINS: one big balance, TRANSACTIONS, WITHDRAW (no team code)")
+	var cw := m.find_child("CoinsWallet_coins", true, false) as Control
+	var dw := m.find_child("CoinsWallet_diamonds", true, false) as Control
+	_check(_text(m, "CoinsDepositCount") == "1230" and _text(m, "CoinsWinCount") == "120" and _text(m, "CoinsTotal") == "TOTAL  1350"
+		and m.find_child("CoinsTx", true, false) != null and m.find_child("CoinsTeamBanner", true, false) == null,
+		"COINS: COINS 1230 and DIAMONDS 120, TOTAL 1350, TRANSACTIONS (no team code)")
+	_check(cw != null and dw != null and absf(cw.size.y - dw.size.y) < 1.0 and dw.position.x > cw.position.x + cw.size.x - 1.0
+		and absf(cw.size.x - dw.size.x) < 2.0, "COINS: the two wallets side by side, the same size")
+	for n in ["CoinsAddGo", "CoinsWithdraw", "CoinsTx"]:
+		var b := m.find_child(n, true, false) as Control
+		_check(b != null and b.size.y >= 56.0, "%s is 56 px high" % n)
 	for id in ["c10", "c100", "c500", "c1000"]:
 		var b := m.find_child("CoinsBuy_" + id, true, false) as Control
 		_check(b != null and b.size.y >= 200.0, "ADD COINS card %s is big" % id)
-	_check(m.find_child("CoinsDaily", true, false) == null, "no daily coins note")
+	_check(m.find_child("CoinsDaily", true, false) == null and m.find_child("CoinsWinHint", true, false) == null and _fits(m),
+		"COINS: no daily coins note, no diamonds hint from the coins' +, every text fits")
 	await at.shot("u06_coins_page")
 	var sc := m.find_child("CoinsScroll", true, false) as ScrollContainer
 	sc.scroll_vertical = 2000
 	await at.wait(0.4)
 	await at.shot("u07_coins_account")
+	# the diamonds' "+": the COINS page on its DIAMONDS side
+	lobby.dialogs.close_modal()
+	await at.wait(0.2)
+	await _tap(lobby.find_child("GemPill", true, false) as Control)
+	await at.wait(0.8)
+	m = lobby.dialogs.modal
+	_check(m != null and _text(m, "CoinsWinHintText") == "WIN DIAMONDS IN PAID CUSTOM ROOMS" and m.find_child("CoinsPaidGo", true, false) != null
+		and _fits(m), "the diamonds' +: COINS on its DIAMONDS side, WIN DIAMONDS IN PAID CUSTOM ROOMS")
+	await at.shot("u06b_coins_win")
 	# TRANSACTIONS
 	await _tap(m.find_child("CoinsTx", true, false) as Control)
 	await at.wait(0.8)
 	m = lobby.dialogs.modal
-	_check(m.find_child("TxRow_0", true, false) != null and m.find_child("TxFilter_withdrawals", true, false) != null, "TRANSACTIONS lists the rows")
+	_check(m.find_child("TxRow_0", true, false) != null and m.find_child("TxFilter_withdrawals", true, false) != null
+		and _text(m, "TxBalance/Text") == "1230" and _text(m, "TxGems/Text") == "120", "TRANSACTIONS lists the rows, both wallets at the top")
+	var prize := _row(m, "prize")
+	var fee2 := _row(m, "fee", -5)
+	_check(prize != null and _text(prize, "TxGemAmount") == "+80" and prize.find_child("TxAmount", true, false) == null
+		and fee2 != null and _text(fee2, "TxAmount") == "-15" and _text(fee2, "TxGemAmount") == "-5",
+		"TRANSACTIONS: each row with its wallet (a prize in diamonds, a fee from both)")
 	await at.shot("u08_tx_all")
 	await _tap(m.find_child("TxFilter_added", true, false) as Control)
 	await at.wait(0.3)
 	await at.shot("u09_tx_added")
 	await _tap(m.find_child("TxFilter_withdrawals", true, false) as Control)
 	await at.wait(0.3)
+	var states: Array = []
+	for n: Node in m.find_children("TxState", "", true, false):
+		states.append(String(n.get_meta("text", "")))
+	_check("REQUESTED" in states and "PAID" in states and "REJECTED" in states and m.find_child("TxNote", true, false) != null,
+		"WITHDRAWALS: REQUESTED, PAID and REJECTED chips with the notes %s" % str(states))
+	_check(_fits(m), "TRANSACTIONS: every text fits")
 	await at.shot("u09b_tx_withdrawals")
 	await _tap(m.find_child("TxFilter_all", true, false) as Control)
 	_tx_route = true
@@ -159,9 +233,11 @@ func run(at: Node) -> int:
 	lobby.dialogs.close_modal()
 	# the chat's bar (SEND) over a fake keyboard
 	var fox := "f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0"
+	Game.add_friend(fox, "NIGHTFOX21")      # (a chat is with a friend)
 	LobbyNet.open(lobby, fox, "NIGHTFOX21", "friends")
 	await at.wait(0.8)
-	var cf := lobby.dialogs.modal.find_child("ChatField", true, false) as LineEdit
+	var cf := lobby.dialogs.modal.find_child("ChatField", true, false) as LineEdit if lobby.dialogs.modal else null
+	_check(cf != null, "a friend's chat opens with its text box")
 	if cf:
 		keys = _fake_keyboard()
 		cf.grab_focus()
@@ -174,22 +250,46 @@ func run(at: Node) -> int:
 		KeyboardLift.fake_height = -1
 		cf.release_focus()
 		keys.queue_free()
-	# WITHDRAW
+	lobby.dialogs.close_modal()
+	(Game.profile.friends as Dictionary).erase(fox)
+	# WITHDRAW short of diamonds: 100 greyed, YOU NEED 100 DIAMONDS TO WITHDRAW
+	_win = 60
+	Server.poll_lobby()
+	await at.wait(0.3)
 	LobbyCoins.open_withdraw(lobby)
 	await at.wait(0.5)
 	m = lobby.dialogs.modal
-	_check(m.find_child("WithdrawBanner", true, false) != null and m.find_child("WithdrawAmount_100", true, false) != null, "WITHDRAW: TEST MODE banner, 50 / 100")
+	var a100 := m.find_child("WithdrawAmount_100", true, false) as Button
+	_check(a100 != null and a100.disabled and _text(m, "WithdrawNeed") == "YOU NEED 100 DIAMONDS TO WITHDRAW"
+		and (m.find_child("WithdrawGo", true, false) as Button).disabled and _text(m, "WithdrawHave") == "60",
+		"WITHDRAW with 60 diamonds: 100 greyed (NEED 40 MORE), YOU NEED 100 DIAMONDS TO WITHDRAW")
+	_check(_fits(m), "WITHDRAW: every text fits")
+	await at.shot("u13a_withdraw_short")
+	# WITHDRAW with them
+	_win = 120
+	Server.poll_lobby()
+	await at.wait(0.3)
+	LobbyCoins.open_withdraw(lobby)
+	await at.wait(0.5)
+	m = lobby.dialogs.modal
+	_check(m.find_child("WithdrawBanner", true, false) == null and not (m.find_child("WithdrawAmount_100", true, false) as Button).disabled
+		and _text(m, "WithdrawRate") == "100 DIAMONDS = ₹100" and not _text(m, "WithdrawNeed").contains("NEED")
+		and (m.find_child("WithdrawAmount_100", true, false) as Control).size.y >= 56.0,
+		"WITHDRAW: 100 DIAMONDS = ₹100, the server's amounts (100), no test banner")
 	(m.find_child("WithdrawUpi", true, false) as LineEdit).text = "wolf"
 	await _tap(m.find_child("WithdrawGo", true, false) as Control)
-	_check((m.find_child("WithdrawNote", true, false) as Label).text == "CHECK UPI ID", "a UPI ID that is not one: CHECK UPI ID")
+	_check(_text(m, "WithdrawNote") == "CHECK UPI ID", "a UPI ID that is not one: CHECK UPI ID")
 	(m.find_child("WithdrawUpi", true, false) as LineEdit).text = "wolf.player@okbank"
+	(m.find_child("WithdrawNote", true, false) as Label).text = ""
 	await at.shot("u13_withdraw")
 	await _tap(m.find_child("WithdrawGo", true, false) as Control)
 	await at.wait(0.3)
 	await at.shot("u13b_withdraw_confirm")
 	await _tap(lobby.dialogs.modal.find_child("ConfirmOk", true, false) as Control)
 	await at.wait(0.6)
-	_check(lobby.dialogs.modal.find_child("WithdrawDone", true, false) != null, "the request's panel")
+	m = lobby.dialogs.modal
+	_check(m.find_child("WithdrawDone", true, false) != null and _text(m, "WithdrawSent") == "REQUEST SENT" and _text(m, "WithdrawId") == "W0000042"
+		and Server.win_coins == 20 and _fits(m), "the request: REQUEST SENT with its ID; the diamonds follow (20 left)")
 	await at.shot("u14_withdraw_done")
 	# the PAY page: BACK and CANCEL only close it
 	var order := ServerApi.clean_order({"oid": OID, "pack": "c100", "coins": 100, "inr": "10.00", "qr_svg": "", "ttl": 180}, Time.get_ticks_msec())
@@ -204,9 +304,64 @@ func run(at: Node) -> int:
 	Server.coins_added.emit(100)
 	await at.wait(0.35)
 	await at.shot("u17_coins_added")
-	# a new install the server has no room for (403 server_full): said once over the lobby, the pill
-	# reads FULL, the COINS page says why; nothing else changes
+	# parts switched off by the owner: the buttons stay and say NOT AVAILABLE RIGHT NOW and why
 	await at.wait(1.2)
+	_cfg = {"features": {"buy": false, "withdraw": false, "paid": false}}
+	Server.fetch_config()
+	await at.wait(0.4)
+	LobbyCoins.open_page(lobby)
+	await at.wait(0.6)
+	m = lobby.dialogs.modal
+	_check(m.find_child("CoinsClosed", true, false) != null and _text(m, "CoinsDepositSub") == ServerApi.CLOSED_TEXT
+		and _text(m, "CoinsWinSub") == ServerApi.CLOSED_TEXT and bool((m.find_child("CoinsBuy_c10", true, false) as Control).get_meta("closed", false))
+		and not (m.find_child("CoinsWithdraw", true, false) as Button).disabled and not _has_code(m), "switched off: COINS says NOT AVAILABLE RIGHT NOW, no error code")
+	await at.shot("u19_feature_off")
+	await _tap(m.find_child("CoinsWithdraw", true, false) as Control)
+	await at.wait(0.3)
+	m = lobby.dialogs.modal
+	_check(m.find_child("ClosedNotice", true, false) != null and _text(m, "NoticeText") == String(ServerApi.OFF_TEXT.withdraw),
+		"WITHDRAW switched off: NOT AVAILABLE RIGHT NOW and why")
+	await at.shot("u19b_closed_notice")
+	lobby.dialogs.close_modal()
+	lobby.friends.rooms_paid = true
+	lobby.friends.open("rooms")
+	await at.wait(0.8)
+	m = lobby.dialogs.modal
+	_check(m.find_child("PaidClosed", true, false) != null and m.find_child("PaidEmptyCreate", true, false) != null and not _has_code(m),
+		"PAID CUSTOM switched off: NOT AVAILABLE RIGHT NOW, CREATE PAID ROOM stays")
+	await at.shot("u19c_paid_closed")
+	lobby.dialogs.close_modal()
+	# a maintenance: the lobby's line says the server's text; every part says it
+	_cfg = {"maintenance": "SERVER MAINTENANCE TILL 6 PM. PRACTICE STILL WORKS.", "notice": "NEW SEASON STARTS FRIDAY"}
+	Server.fetch_config()
+	await at.wait(0.5)
+	_check(LobbyCoins.notice_now()[0] == "maintenance" and (lobby.find_child("LobbyNotice", true, false) as Control).visible,
+		"a maintenance: the lobby's line says it (before the notice)")
+	await at.shot("u20_maintenance")
+	# UPDATE NEEDED: the online parts show the panel; PRACTICE goes on
+	_cfg = {"min_version_code": ServerApi.VERSION_CODE + 1, "update_url": "https://example.com/wolf-arena.apk"}
+	Server.fetch_config()
+	await at.wait(0.5)
+	_check(LobbyCoins.notice_now()[0] == "update", "update needed: the lobby's line says UPDATE NEEDED")
+	await at.shot("u21_update_line")
+	LobbyCoins.open_page(lobby)
+	await at.wait(0.5)
+	m = lobby.dialogs.modal
+	_check(m.find_child("UpdateNeeded", true, false) != null and m.find_child("UpdateGo", true, false) != null
+		and m.find_child("CoinsPage", true, false) == null and _fits(m), "update needed: COINS shows UPDATE NEEDED with UPDATE")
+	await at.shot("u21b_update_needed")
+	lobby.dialogs.close_modal()
+	lobby.friends.rooms_paid = true
+	lobby.friends.open("rooms")
+	await at.wait(0.4)
+	_check(lobby.dialogs.modal != null and lobby.dialogs.modal.find_child("UpdateNeeded", true, false) != null, "update needed: PAID CUSTOM too")
+	lobby.dialogs.close_modal()
+	_check(not Lobby.start_route("training", 1) in LobbyCoins.ONLINE_ROUTES, "update needed: PRACTICE keeps working")
+	_cfg = {}
+	Server.fetch_config()
+	await at.wait(0.4)
+	# a new install the server has no room for (403 server_full): said once over the lobby, the pills
+	# read FULL, the COINS page says why; nothing else changes
 	Server.full = true
 	Server._set_coins(-1)
 	LobbyCoins.full_told = false
@@ -217,13 +372,81 @@ func run(at: Node) -> int:
 	lobby.dialogs.close_modal()
 	LobbyCoins.open_page(lobby)
 	await at.wait(0.6)
-	_check((lobby.dialogs.modal.find_child("CoinsOffline", true, false) as Label).text == ServerApi.SERVER_FULL_TEXT
+	_check(_text(lobby.dialogs.modal, "CoinsOffline") == Server.full_text()
 		and (lobby.dialogs.modal.find_child("CoinsBuy_c10", true, false) as Button).disabled, "COINS: the server is full")
 	await at.shot("u18b_coins_full")
 	lobby.dialogs.close_modal()
 	Server.full = false
 	Server.transport = Callable()
+	Server.bonus_path = keep_bonus_path
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(BONUS_FILE))
 	return _fails
+
+
+## Whether the lobby's top bar parts keep clear of each other: the player card, the wallets, the
+## notice line (when shown), the search and room tabs (when shown) and the logo (when shown).
+func _top_bar_clear(lobby: Lobby) -> bool:
+	var parts := {}
+	for n in ["WalletBar", "LobbyNotice", "SearchTab", "RoomTab", "Logo"]:
+		var c := lobby.find_child(n, true, false) as Control
+		if c and c.is_visible_in_tree():
+			parts[n] = c.get_global_rect()
+	var ok := parts.has("WalletBar")
+	var names := parts.keys()
+	for i in names.size():
+		for j in range(i + 1, names.size()):
+			var a: Rect2 = parts[names[i]]
+			var b: Rect2 = parts[names[j]]
+			if a.grow(-1.0).intersects(b.grow(-1.0)):
+				print("[shots_ui3] overlap: %s %s / %s %s" % [names[i], str(a), names[j], str(b)])
+				ok = false
+	var card := lobby.find_child("EditName", true, false) as Control
+	if card and parts.has("WalletBar") and card.get_global_rect().end.x > (parts.WalletBar as Rect2).position.x:
+		print("[shots_ui3] the wallets cover the player card")
+		ok = false
+	return ok
+
+
+## A TRANSACTIONS row of the kind `kind` (and that diamonds' part, when given).
+func _row(m: Control, kind: String, w := 0) -> Control:
+	for n: Node in m.find_children("TxRow_*", "", true, false):
+		var e: Dictionary = n.get_meta("tx", {})
+		if String(e.get("kind", "")) == kind and (w == 0 or int(e.get("w", 0)) == w):
+			return n as Control
+	return null
+
+
+## The text of the Label at `path` under `c` (a name, or name/child), "?" when there is none.
+func _text(c: Node, path: String) -> String:
+	if c == null:
+		return "?"
+	var parts := path.split("/")
+	var n := c.find_child(parts[0], true, false)
+	if n and parts.size() > 1:
+		n = n.get_node_or_null(NodePath(parts[1]))
+	return (n as Label).text if n is Label else "?"
+
+
+## Whether a label of `c` shows an error code (a word of the server's: "off", "maintenance", 403 / 503).
+func _has_code(c: Control) -> bool:
+	for n: Node in c.find_children("*", "Label", true, false):
+		var t := (n as Label).text
+		if t in ["off", "maintenance", "OFF", "MAINTENANCE"] or t.contains("403") or t.contains("503"):
+			return true
+	return false
+
+
+## Every Label in `c` that does not wrap shows its whole text (no cut text).
+func _fits(c: Control) -> bool:
+	var ok := true
+	for n: Node in c.find_children("*", "Label", true, false):
+		var l := n as Label
+		if l.is_visible_in_tree() and l.autowrap_mode == TextServer.AUTOWRAP_OFF and l.text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING:
+			var w := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
+			if w > l.size.x + 2.0:
+				print("[shots_ui3] cut: '%s' %.0f > %.0f" % [l.text, w, l.size.x])
+				ok = false
+	return ok
 
 
 ## Two free rooms and one with the paid challenge's ID and host in the hub (as the relay's cards
@@ -269,15 +492,18 @@ func _fake(req: Dictionary, done: Callable) -> void:
 	done.call_deferred(int(a[0]), JSON.stringify(a[1]))
 
 
-func _answer(method: String, path: String, _body: String) -> Array:
+func _answer(method: String, path: String, body: String) -> Array:
 	var me := Game.cloud_service().my_id
 	var now := Cloud.unix_ms()
 	if path == ServerApi.HELLO_PATH:
-		return [200, {"ok": true, "id": me, "coins": _coins, "fresh": false, "recovery": "", "daily": 0}]
+		return [200, {"ok": true, "id": me, "coins": _coins, "win_coins": _win, "fresh": false, "recovery": "", "daily": 0}]
 	if path.begins_with("/v1/lobby"):
-		return [200, {"ok": true, "coins": _coins, "paid_coins": _paid_coins, "active": "", "invites": []}]
+		return [200, {"ok": true, "coins": _coins, "win_coins": _win, "active": "", "invites": []}]
 	if path == "/v1/me":
-		return [200, {"ok": true, "coins": _coins, "paid_coins": _paid_coins, "active": "", "ledger": []}]
+		var ledger: Array = []
+		if _bonus_at > 0:
+			ledger.append({"d": 10, "kind": "bonus", "ref": "", "at": _bonus_at, "bal": 10})
+		return [200, {"ok": true, "coins": _coins, "win_coins": _win, "active": "", "ledger": ledger}]
 	if path.begins_with("/v1/t/open"):
 		var host: String = _hosts[2] if _hosts.size() > 2 else "c".repeat(32)
 		var r1 := RoomRules.classic(2, "FRIDAY BRAWL")
@@ -292,22 +518,35 @@ func _answer(method: String, path: String, _body: String) -> Array:
 		if _tx_route:
 			return [404, {"ok": false, "err": "route"}]
 		return [200, {"ok": true, "rows": [
-			{"at": now - 600000, "kind": "prize", "d": 80, "pd": 0, "ref": "t9", "reason": "Prize won: Friday Brawl", "order": null},
-			{"at": now - 1800000, "kind": "fee", "d": -20, "pd": 0, "ref": "t9", "reason": "Entry fee: Friday Brawl", "order": null},
-			{"at": now - 3600000, "kind": "buy", "d": 100, "pd": 0, "ref": OID, "reason": "Coins bought (UPI ₹10.00)",
+			{"at": now - 600000, "kind": "prize", "d": 80, "w": 80, "ref": "t9", "reason": "Prize won: Friday Brawl", "order": null},
+			{"at": now - 1800000, "kind": "fee", "d": -20, "w": 0, "ref": "t9", "reason": "Entry fee: Friday Brawl", "order": null},
+			{"at": now - 2400000, "kind": "withdraw", "d": -100, "w": -100, "ref": "W0000041", "reason": "Withdrawal to wolf.player@okbank (requested)",
+				"withdrawal": {"upi": "wolf.player@okbank", "state": "requested", "note": ""}},
+			{"at": now - 3600000, "kind": "buy", "d": 100, "w": 0, "ref": OID, "reason": "Coins bought (UPI ₹10.00)",
 				"order": {"oid": OID, "inr": "10.00", "utr": "412345678901", "state": "paid", "pack": "c100"}},
-			{"at": now - 5000000, "kind": "withdraw", "d": -50, "pd": 0, "ref": "W7", "reason": "Withdrawal to wolf@okbank (TEST - no money sent)", "order": null},
-			{"at": now - 7000000, "kind": "refund", "d": 20, "pd": 0, "ref": "t8", "reason": "Refund: Night Duel (host closed the room)", "order": null},
-			{"at": now - 9000000, "kind": "start", "d": 0, "pd": 0, "ref": "", "reason": "Welcome", "order": null}],
+			{"at": now - 5000000, "kind": "withdraw", "d": -100, "w": -100, "ref": "W0000040", "reason": "Withdrawal to wolf.player@okbank (paid)",
+				"withdrawal": {"upi": "wolf.player@okbank", "state": "paid", "note": "Paid by UPI, UTR 412345678902"}},
+			{"at": now - 6000000, "kind": "withdraw_back", "d": 100, "w": 100, "ref": "W0000039", "reason": "Withdrawal rejected: the name does not match",
+				"withdrawal": {"upi": "wolf@okbank", "state": "rejected", "note": "The name on this UPI ID does not match. Your diamonds are back."}},
+			{"at": now - 6100000, "kind": "withdraw", "d": -100, "w": -100, "ref": "W0000039", "reason": "Withdrawal to wolf@okbank (rejected)",
+				"withdrawal": {"upi": "wolf@okbank", "state": "rejected", "note": "The name on this UPI ID does not match."}},
+			{"at": now - 7000000, "kind": "refund", "d": 20, "w": 0, "ref": "t8", "reason": "Refund: Night Duel (host closed the room)", "order": null},
+			{"at": now - 7100000, "kind": "fee", "d": -20, "w": -5, "ref": "t8", "reason": "Entry fee: Night Duel", "order": null},
+			{"at": now - 9000000, "kind": "bonus", "d": 10, "w": 0, "ref": "", "reason": "Welcome bonus", "order": null}],
 			"orders": [{"oid": "WA00BEEF00BEEF00BEEF00BEEF", "inr": "50.00", "coins": 500, "pack": "c500", "state": "pending", "utr": "", "created": now - 120000},
 				{"oid": "WA00DEAD00DEAD00DEAD00DEAD", "inr": "1.00", "coins": 10, "pack": "c10", "state": "expired", "utr": "", "created": now - 8000000}]}]
 	if path == "/v1/withdraw":
-		_coins -= 50
-		return [200, {"ok": true, "wid": "W0000042", "amount": 50, "state": "test", "note": "TEST", "coins": _coins}]
+		var ask: Variant = JSON.parse_string(body)
+		var amount := int((ask as Dictionary).get("amount", 0)) if ask is Dictionary else 0
+		if amount > _win:
+			return [402, {"ok": false, "err": "win"}]
+		_coins -= amount
+		_win -= amount
+		return [200, {"ok": true, "wid": "W0000042", "amount": amount, "state": "requested", "note": "", "coins": _coins, "win_coins": _win}]
 	if path.begins_with("/v1/buy/"):
-		return [200, {"ok": true, "state": "pending", "paid_coins": _paid_coins, "balance": _coins}]
+		return [200, {"ok": true, "state": "pending", "balance": _coins, "win_coins": _win}]
 	if path == ServerApi.STATUS_PATH:
-		return [200, {"ok": true, "v": 1, "test_mode": true, "fees": ServerApi.FEES}]
+		return [200, {"ok": true, "v": 2, "test_mode": false, "fees": ServerApi.FEES, "cfg": _cfg}]
 	return [200, {"ok": true}] if method == "GET" else [200, {"ok": true}]
 
 

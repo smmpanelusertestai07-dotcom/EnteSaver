@@ -3,13 +3,14 @@ extends Control
 ## The PAID CUSTOM match's prize banner (the HUD's child, only while this phone's match is a paid
 ## challenge: ServerApi.result_due): top centre under the score bar, small, never under a finger
 ## (mouse ignored) and clear of the crosshair, the minimap and the kill feed. A gold trophy (drawn
-## here: draw_trophy) that glints and pulses every GLINT_S, "PRIZE n" counting up from 0 when the
-## match starts (COUNT_S), "ENTRY n" with the coin, and a soft shine across it every SHINE_S.
+## here: draw_trophy) that glints and pulses every GLINT_S, "PRIZE" with our gem and the prize in
+## DIAMONDS counting up from 0 when the match starts (COUNT_S), "ENTRY n" with our coin (the fee
+## is in COINS), and a soft shine across it every SHINE_S.
 ## A team game shows the share of each winner ("PRIZE 40 EACH"); a 1 vs 1 the whole pot. The prep
 ## countdown shows it too (the HUD draws it from the start of the match). Its numbers: numbers().
 ## draw_trophy is also the room page's ENTRY chip's and the results screen's outcome line's.
 
-const W := 300.0
+const W := 360.0
 const H := 46.0
 const TOP_GAP := 8.0                 # under the score bar
 const COUNT_S := 1.6
@@ -23,6 +24,7 @@ var hud: Control
 var age := 0.0
 var force := false                   # (tours and tests: shown without a paid challenge)
 var info := {}                       # numbers() of the challenge shown
+var _prize_w := -1.0                 # the width of "PRIZE" (measured once)
 
 
 ## Puts a banner on `hud` (it hides itself whenever the match is not a paid challenge's).
@@ -31,6 +33,7 @@ static func attach(on: Control) -> PrizeBanner:
 	b.name = "PrizeBanner"
 	b.hud = on
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS     # (the gem)
 	b.size = Vector2(W, H)
 	on.add_child(b)
 	return b
@@ -49,9 +52,14 @@ static func numbers(p: Dictionary) -> Dictionary:
 	return {"fee": fee, "pot": pot, "share": pot / maxi(players / 2, 1), "team": per_side > 1}
 
 
-## The prize text: "PRIZE 80", a team game's "PRIZE 40 EACH" (shown: the number so far).
+## The prize text: "PRIZE 80", a team game's "PRIZE 40 EACH" (shown: the number so far), in DIAMONDS.
 static func prize_text(n: Dictionary, shown: int) -> String:
-	return "PRIZE %d%s" % [shown, " EACH" if bool(n.get("team", false)) else ""]
+	return "PRIZE " + prize_amount(n, shown)
+
+
+## The prize text's amount, which the banner draws after our gem: "80", a team game's "40 EACH".
+static func prize_amount(n: Dictionary, shown: int) -> String:
+	return "%d%s" % [shown, " EACH" if bool(n.get("team", false)) else ""]
 
 
 ## The number shown `t` seconds after the match started: 0 counting up to `to` over COUNT_S (eased).
@@ -94,7 +102,13 @@ func _draw() -> void:
 	var gt := fmod(age, GLINT_S)
 	draw_trophy(self, Vector2(28, size.y * 0.5 + 1.0), 32.0, gt)
 	var prize := counted(int(info.get("share" if bool(info.get("team", false)) else "pot", 0)), age)
-	HudDraw.text(self, prize_text(info, prize), Vector2(54, size.y * 0.5), 22, UI.ACCENT, 0, 2, "heavy")
+	var y := size.y * 0.5
+	if _prize_w < 0.0:
+		_prize_w = HudDraw.text_width("PRIZE", 22, "heavy")
+	HudDraw.text(self, "PRIZE", Vector2(54, y), 22, UI.ACCENT, 0, 2, "heavy")
+	var gx := 54.0 + _prize_w + 17.0
+	LobbyCoins.draw_gem(self, Vector2(gx, y), 10.5)
+	HudDraw.text(self, prize_amount(info, prize), Vector2(gx + 15.0, y), 22, LobbyCoins.GEM_BLUE, 0, 2, "heavy")
 	var fee := int(info.get("fee", 0))
 	var ex := size.x - 12.0
 	var ew := HudDraw.text_width("ENTRY %d" % fee, 15, "bold")
@@ -193,13 +207,13 @@ class GlintTicker extends Node:
 			ci.set_meta("glint_was", on)
 
 
-## The results screen's coin burst (a win): coins flying out of `c` and falling, over `t` seconds
-## (0 .. BURST_S); nothing after.
+## The results screen's burst (a win): coins, or (gems) diamonds - a paid match's prize - flying out
+## of `c` and falling, over `t` seconds (0 .. BURST_S); nothing after.
 const BURST_S := 1.4
 const BURST_N := 14
 
 
-static func draw_burst(ci: CanvasItem, c: Vector2, t: float) -> void:
+static func draw_burst(ci: CanvasItem, c: Vector2, t: float, gems := false) -> void:
 	if t < 0.0 or t > BURST_S:
 		return
 	var k := t / BURST_S
@@ -208,8 +222,12 @@ static func draw_burst(ci: CanvasItem, c: Vector2, t: float) -> void:
 		var speed := 150.0 + 60.0 * fmod(i * 0.618, 1.0)
 		var p := c + Vector2(cos(ang), sin(ang)) * speed * t + Vector2(0, 260.0 * t * t)
 		var r := 7.0 * (1.0 - 0.4 * k)
-		var col := Color(1, 1, 1, 1.0 - k * k)
-		ci.draw_set_transform(p, 0.0, Vector2(absf(cos(t * 9.0 + i)) * 0.8 + 0.2, 1.0))
-		ci.draw_circle(Vector2.ZERO, r, Color(UI.ACCENT_EDGE, col.a))
-		ci.draw_circle(Vector2(-0.8, -0.8), r * 0.72, Color(UI.ACCENT, col.a))
+		var a := 1.0 - k * k
+		var spin := absf(cos(t * 9.0 + i)) * 0.8 + 0.2
+		if gems:
+			LobbyCoins.draw_mini_gem(ci, p, r * 1.05, spin, a)
+			continue
+		ci.draw_set_transform(p, 0.0, Vector2(spin, 1.0))
+		ci.draw_circle(Vector2.ZERO, r, Color(UI.ACCENT_EDGE, a))
+		ci.draw_circle(Vector2(-0.8, -0.8), r * 0.72, Color(UI.ACCENT, a))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

@@ -237,6 +237,9 @@ static func requests_caption(n: int) -> String:
 
 func open(kind := "online", back := false) -> void:
 	var cloud := Game.cloud_service()
+	if kind == "rooms" and Server.update_needed() and cloud.room_code == "" and cloud.join_state == "":
+		LobbyCoins.update_panel(lobby)   # (a version the server no longer takes: no online rooms until the update)
+		return
 	if kind == "rooms" and (cloud.room_code != "" or cloud.join_state in ["asking", "in"]):
 		kind = "room"                    # in a room (or on the way into one): CUSTOM ROOM is that room
 	elif kind == "rooms" and cloud.join_state != "":
@@ -615,6 +618,9 @@ func _paid_error(err: String, kind: String) -> void:
 	if err == "coins":
 		LobbyCoins.not_enough(lobby, 0, open.bind(kind))      # (with ADD COINS)
 		return
+	if err in ["maintenance", "off"]:
+		LobbyCoins.closed_notice(lobby, "paid", open.bind(kind))   # (NOT AVAILABLE RIGHT NOW and why)
+		return
 	var text := ServerApi.err_text(err if err != "" else "net")
 	var m := lobby.dialogs.modal
 	if _net_kind == kind and m != null and is_instance_valid(m) and _net_list and is_instance_valid(_net_list) and not RoomPage.asking(self):
@@ -625,8 +631,12 @@ func _paid_error(err: String, kind: String) -> void:
 
 ## CREATE on the CUSTOM ROOM page: the create form of a free room (no fee) or, from PAID CUSTOM, of a
 ## paid one (its fee row: the server's fees, no FREE; the last fee picked while the server still
-## takes it, else Server.pick_fee's: 10 at first).
+## takes it, else Server.pick_fee's: 10 at first). Paid rooms closed (switched off, a maintenance):
+## NOT AVAILABLE RIGHT NOW and why instead.
 func create_page(paid: bool) -> void:
+	if paid and Server.closed_why("paid") != "":
+		LobbyCoins.closed_notice(lobby, "paid", open.bind("rooms"))   # (switched off, or a maintenance)
+		return
 	room_draft.paid = paid
 	if not paid:
 		room_draft.fee = 0
@@ -637,10 +647,14 @@ func create_page(paid: bool) -> void:
 	open("room")
 
 
-## JOIN on a PAID CUSTOM card: a full one says so, NOT ENOUGH COINS asks for coins first; else as an
-## invite's JOIN: the password asked when it has one, the fee asked and paid, the room joined (at
-## the host's listed card when this phone has it, else by the room's ID).
+## JOIN on a PAID CUSTOM card: paid rooms closed say NOT AVAILABLE RIGHT NOW and why, a full one says
+## so, NOT ENOUGH COINS asks for coins first; else as an invite's JOIN: the password asked when it
+## has one, the fee asked and paid, the room joined (at the host's listed card when this phone has
+## it, else by the room's ID).
 func join_paid(pc: Dictionary) -> void:
+	if Server.closed_why("paid") != "":
+		LobbyCoins.closed_notice(lobby, "paid", open.bind("rooms"))   # (switched off, or a maintenance)
+		return
 	if int(pc.get("paid", 0)) >= int(pc.get("total", 2)):
 		note("ROOM %s IS FULL" % String(pc.get("code", "")))
 		return

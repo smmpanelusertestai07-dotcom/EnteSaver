@@ -253,7 +253,7 @@ static func show_end(lobby: Lobby, page: Control, order: Dictionary, state: Stri
 	t.size_flags_vertical = Control.SIZE_FILL
 	row.add_child(t)
 	if state == "paid":
-		var sub := UI.label("YOU HAVE %s COINS" % ServerApi.coins_text(Server.total_coins()), 18, UI.TEXT_DIM, "bold")
+		var sub := UI.label("YOU HAVE %s COINS" % LobbyCoins.deposit_text(), 18, UI.TEXT_DIM, "bold")
 		sub.name = "PayEndSub"
 		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(sub)

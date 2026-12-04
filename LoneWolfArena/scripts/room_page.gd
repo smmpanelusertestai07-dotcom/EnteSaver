@@ -28,7 +28,8 @@ extends RefCounted
 ##    status() says it cannot go; a tap on it dimmed shows the same reason: RoomStartWhy). A player
 ##    who is not the host sees the status in START's place (RoomWait). No READY step.
 ##  * A PAID CUSTOM room (its challenge on the game's server, ServerApi): the top bar's ENTRY chip
-##    between this phone's strip and the title (RoomPaid: our coin, "ENTRY 20", "POOL 80", and PAID,
+##    between this phone's strip and the title (RoomPaid: our gem and "PRIZE 80" (diamonds), our coin
+##    and "ENTRY 20" (coins), and PAID,
 ##    or TAP TO PAY for a player in it whose fee is not paid: the fee asked and paid, LobbyFriends.
 ##    pay_in_room); the host's INVITE ALL ONLINE left of INVITE (RoomInviteAll: once, then INVITED;
 ##    every player online with PAID CHALLENGE INVITES on gets the room's popup); the host's START
@@ -818,14 +819,15 @@ static func paid_state(cloud: Cloud) -> Dictionary:
 	return {"fee": int(c.fee), "size": int(c.size), "host": false, "paid": false, "card": c}
 
 
-## The PAID parts: the ENTRY chip in the top bar (RoomPaid; shown while the room is a paid one,
-## follow_status) and the host's INVITE ALL ONLINE (RoomInviteAll).
+## The PAID parts: the PRIZE (diamonds) and ENTRY (coins) chip in the top bar (RoomPaid; shown while
+## the room is a paid one, follow_status) and the host's INVITE ALL ONLINE (RoomInviteAll).
 static func _paid_parts(lf: LobbyFriends, root: Control, cloud: Cloud, host: bool) -> void:
 	var chip := Button.new()
 	chip.name = "RoomPaid"
 	chip.focus_mode = Control.FOCUS_NONE
 	chip.position = Vector2(360, 6)
 	chip.size = Vector2(300, 60)
+	chip.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS     # (the prize's gem)
 	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		chip.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	var ps := paid_state(cloud)
@@ -842,7 +844,8 @@ static func _paid_parts(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 		chip.draw_polyline(pts, Color(UI.ACCENT, 0.85), 1.5)
 		PrizeBanner.draw_paid_icon(chip, Vector2(28, sz.y * 0.5 + 1.0), 38.0, PrizeBanner.glint_at(Time.get_ticks_msec(), PrizeBanner.GLINT_S))
 		var fee := int(now.fee)
-		HudDraw.text(chip, "POOL %d" % ServerApi.pool(fee, int(now.size)), Vector2(54, 20), 20, UI.ACCENT, 0, 0, "heavy")
+		LobbyCoins.draw_gem(chip, Vector2(61, 20), 7.5)
+		HudDraw.text(chip, "PRIZE %d" % ServerApi.pool(fee, int(now.size)), Vector2(73, 20), 19, LobbyCoins.GEM_BLUE, 0, 0, "heavy")
 		LobbyCoins.draw_coin(chip, Vector2(61, 43), 7.0)
 		HudDraw.text(chip, "ENTRY %d" % fee, Vector2(73, 43), 16, UI.TEXT, 0, 0, "bold")
 		if bool(now.paid):

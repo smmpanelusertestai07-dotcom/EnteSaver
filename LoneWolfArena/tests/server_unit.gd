@@ -649,8 +649,8 @@ func _recovery() -> void:
 
 
 func _texts() -> void:
-	_check(LobbyCoins.fee_text(20) == "ENTRY FEE 20 COINS - the winners share the pool - refunded if the match does not start or no result is agreed",
-		"server: the fee question's sentence")
+	_check(LobbyCoins.fee_text(20) == "ENTRY FEE 20 COINS - the winners share the prize pool as diamonds - refunded if the match does not start or no result is agreed",
+		"server: the fee question's sentence (the fee in coins, the prize in diamonds)")
 	_check(ServerApi.err_text("coins") == "NOT ENOUGH COINS" and ServerApi.err_text("busy") == "YOU ARE ALREADY IN A PAID CHALLENGE"
 		and ServerApi.err_text("full") == "ROOM FULL" and ServerApi.err_text("unpaid") == "SOME PLAYERS HAVE NOT PAID"
 		and ServerApi.err_text("state") == "THIS CHALLENGE IS CLOSED" and ServerApi.err_text("slow") == "TOO MANY REQUESTS, TRY LATER"
