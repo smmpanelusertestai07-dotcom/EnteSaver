@@ -30,8 +30,10 @@ extends Node3D
 ## mode card says CANCEL THE SEARCH FIRST; the match found closes whatever window is open). In
 ## LONE WOLF the right-hand social panel (LobbySocial) invites online friends into a group of up to
 ## 4; in a group the TEAM bar under the player card (LobbyTeam, scripts/lobby_team.gd) opens the
-## TEAM panel; the hero steps left and the other members stand to its right, smaller, with name
-## plates and a LEADER mark (show_group_members); only the leader's START works (a member
+## TEAM panel, and the group stands in the LINE-UP (show_group_members): everyone in one row facing
+## the camera, the hero in front a little left of the middle, the others beside him, each on his own
+## round platform with a ring in his colour and his name plate under his feet (the leader's crown,
+## a ready tick, the mic), ADD on the right while a place is free; only the leader's START works (a member
 ## sees GroupWaitLeader "WAITING FOR <LEADER> TO START" in its place). WARDROBE opens the outfit picker
 ## (every outfit free: item cards, preview on the podium, EQUIP / BACK). CUSTOM HUD and HOW TO PLAY
 ## are in SETTINGS (the gear).
@@ -46,9 +48,11 @@ extends Node3D
 ## dimmed START's why), ModeCard (ModeName, ModeFormat: the second line, SizeBoxButton), BottomBar,
 ## BundlesButton (WARDROBE), ProfileButton, FriendsButton (FRIENDS: the unread
 ## badge), SettingsButton, Bundle_<id>, EquipButton, GroupWaitLeader, MatchingPlate, SearchLayer
-## with SearchTab (SearchLine, SearchTimer, SearchPlayers, SearchCancel); 3D: GroupMembers with
-## GroupModel_<1..3> (CharacterModel), each with NamePlate and, on the leader, LeaderMark (data: the
-## 2D plates HeroPlate and MemberPlate_<1..3>, scripts/lobby_plate.gd, show them under the feet).
+## with SearchTab (SearchLine, SearchTimer, SearchPlayers, SearchCancel), AddFriendButton (ADD); 3D:
+## HexPodium (Podium, PodiumEdge, PodiumPool), LineUp with Platform_<0..3> (each: Disc, Ring, TopRing,
+## Pool), GroupMembers with GroupModel_<1..3> (CharacterModel), each with NamePlate and, on the leader,
+## LeaderMark (data: the 2D plates HeroPlate and MemberPlate_<1..3>, scripts/lobby_plate.gd, show
+## them under the feet).
 
 const PODIUM_TOP := 0.24
 ## The podium's edge (amber like the UI accent, kept within 0..1: the Compatibility renderer clamps
@@ -67,15 +71,33 @@ const CAM_FOV := 38.0
 const HERO_X := 0.5
 const WARD_X := 0.78
 const MODEL_YAW := PI - 0.32
-## The group's other members (GROUPS.txt 1, the reference's team lobby): with members in the group
-## the hero stands further left on the screen (HERO_X_GROUP, the camera moves) and the members stand
-## to its right, a little smaller: the first on the podium's right edge, the next two behind on the
-## floor, further right (clear of the mode card); each turned a little toward the middle. Nothing
-## stands under the hero (the voice's pill goes there) and there is no "+" plate on the podium.
-const MEMBER_SCALE := 0.86
-const MEMBER_SPOTS := [Vector3(0.76, PODIUM_TOP, -0.38), Vector3(1.5, 0.0, -1.45), Vector3(2.2, 0.0, -2.1)]
-const MEMBER_YAWS := [PI - 0.42, PI - 0.55, PI - 0.66]
-const HERO_X_GROUP := 0.40
+## The group's LINE-UP (GROUPS.txt 1, the reference's team lobby and the owner's concept of it): with
+## members in the group everyone stands in ONE ROW facing the camera, each on his own round platform
+## with a glowing ring in a member colour (node LineUp: Platform_0 the hero's in HERO_RING blue,
+## Platform_<n> member spot n's in MEMBER_COLORS[n - 1]), the name plates under the feet. The hero
+## stays where he stands alone (x = 0), on the front platform: the largest on screen; the camera
+## (CAM_GROUP_*) puts him at HERO_X_GROUP of the width, a little left of the middle, and frames the
+## row clear of the bars, the mode card and START at 16:9 and wider. The hexagonal podium gives way
+## to the round platforms while the row stands (it is back for the wardrobe's view and alone); the
+## platforms are low discs (LINEUP_TOP: everyone's feet, the hero's too while the row stands).
+## MEMBER_SPOTS in the order they fill: the first member beside the hero on his right, the second
+## on his left, the third further right; a little behind the hero (the outer one a bit further),
+## a touch smaller, each turned a little toward the middle (MEMBER_YAWS). A free place stays empty
+## (no "+" plate on the stage); ADD on the right edge fills it.
+const LINEUP_TOP := 0.1
+const MEMBER_SCALE := 0.97
+const MEMBER_SPOTS := [Vector3(1.05, LINEUP_TOP, -0.75), Vector3(-1.17, LINEUP_TOP, -0.75), Vector3(2.27, LINEUP_TOP, -1.2)]
+const MEMBER_YAWS := [PI - 0.14, PI + 0.3, PI - 0.36]
+## The member spots' ring colours: purple, orange, yellow (a full row reads orange, blue, purple,
+## yellow from the left); the hero's ring is blue. Kept within 0..1 (the renderer clamps brighter).
+const MEMBER_COLORS := [Color(0.7, 0.32, 1.0), Color(1.0, 0.45, 0.08), Color(1.0, 0.8, 0.1)]
+const HERO_RING := Color(0.16, 0.58, 1.0)
+const PLATFORM_R := 0.54              # the hero's round platform (radius, m)
+const PLATFORM_R_MEMBER := 0.5        # a member's
+const HERO_X_GROUP := 0.42
+const CAM_GROUP_DIST := 3.9
+const CAM_GROUP_Y := 0.96
+const CAM_GROUP_LOOK_Y := 0.84
 const SKYLINE := "res://assets/ui/lobby_skyline.png"
 ## The art each mode shows (mode card, SELECT MODE): [texture, the part of it to show]. LONE
 ## WOLF is the two fighters facing off, TRAINING GROUND our hero aiming at a far-off target.
@@ -140,10 +162,17 @@ const STAGE_QUALITY := [[0.85, Viewport.MSAA_DISABLED], [1.0, Viewport.MSAA_2X],
 var _vp_msaa := Viewport.MSAA_DISABLED
 var _vp_scale := 1.0
 var _vp_ssaa := Viewport.SCREEN_SPACE_AA_DISABLED
-## The group's other members on the podium: the node GroupMembers, id -> CharacterModel, id -> spot.
+## The group's other members in the line-up: the node GroupMembers, id -> CharacterModel, id -> spot.
 var group_view: Node3D
 var _member_models := {}
 var _member_slot := {}
+## The hexagonal podium (HexPodium: its top, edge and light pool) and the line-up's round platforms
+## (LineUp: Platform_0 the hero's, Platform_<n> member spot n's); _lineup_on: the row stands now.
+var _hex: Node3D
+var _lineup: Node3D
+var _lineup_on := false
+var _plat_shown := {}               # Platform_<n> → shown (what _sync_lineup last made it)
+var _plat_tweens := {}              # Platform_<n> → its running scale tween
 ## The 2D name plates (scripts/lobby_plate.gd): the hero's and, by member id, the members'.
 var _hero_plate: LobbyPlate
 var _member_plates := {}
@@ -237,6 +266,7 @@ func _dress_stage() -> void:
 		model.add_child(aura)
 		var g := clampi(int(Game.settings.graphics), 0, STAGE_QUALITY.size() - 1)
 		aura.set_quality(g, bool(Game.settings.visual_effects))
+		aura.set_lineup(_lineup_on)
 	if aura:
 		aura.set_shown(on)
 	if podium_edge:
@@ -268,13 +298,18 @@ func _cam_x(frac: float, dist: float) -> float:
 	return -(frac - 0.5) * 2.0 * tan(deg_to_rad(CAM_FOV * 0.5)) * aspect * dist
 
 
-## Where the hero stands on the screen: HERO_X alone, HERO_X_GROUP with group members beside it.
+## Where the hero stands on the screen: HERO_X alone, HERO_X_GROUP in the line-up.
 func hero_x() -> float:
 	return HERO_X_GROUP if not _member_models.is_empty() else HERO_X
 
 
+## The main view: the hero alone (CAM_*), or the line-up's frame (CAM_GROUP_*: further back, a
+## little higher, looking a little down, so the whole row and its plates stand clear of the bars).
 func _main_view() -> Array:
-	var x := _cam_x(hero_x(), CAM_DIST)
+	if not _member_models.is_empty():
+		var gx := _cam_x(HERO_X_GROUP, CAM_GROUP_DIST)
+		return [Vector3(gx, CAM_GROUP_Y, CAM_GROUP_DIST), Vector3(gx, CAM_GROUP_LOOK_Y, 0.0)]
+	var x := _cam_x(HERO_X, CAM_DIST)
 	return [Vector3(x, CAM_Y, CAM_DIST), Vector3(x, CAM_LOOK_Y, 0.0)]
 
 
@@ -363,6 +398,7 @@ func _build_stage() -> void:
 	floor_mi.material_override = floor_m
 	add_child(floor_mi)
 	_build_podium()
+	_build_lineup()
 	_build_backdrop()
 	_build_motes()
 	# Character.
@@ -439,9 +475,17 @@ func _unshaded(c: Color, additive := false, tex: Texture2D = null) -> StandardMa
 	return m
 
 
-## Hexagonal podium: diamond-plate top, dark steel side, glowing yellow edge, a warm light pool.
+## Hexagonal podium (HexPodium): diamond-plate top, dark steel side, glowing yellow edge, a warm
+## light pool. Its metal (_plate_mat) also tops the line-up's round platforms.
+var _plate_mat: StandardMaterial3D
+
+
 func _build_podium() -> void:
+	_hex = Node3D.new()
+	_hex.name = "HexPodium"
+	add_child(_hex)
 	var top_m := StandardMaterial3D.new()
+	_plate_mat = top_m
 	top_m.albedo_color = Color(0.42, 0.42, 0.44)
 	top_m.metallic = 0.75
 	top_m.roughness = 0.38
@@ -462,11 +506,12 @@ func _build_podium() -> void:
 	hex.radial_segments = 6
 	hex.rings = 1
 	var pod := MeshInstance3D.new()
+	pod.name = "Podium"
 	pod.mesh = hex
 	pod.material_override = top_m
 	pod.position = Vector3(0, PODIUM_TOP * 0.5, 0)
 	pod.rotation.y = PI / 6.0
-	add_child(pod)
+	_hex.add_child(pod)
 	# glowing edge: a thin, slightly larger hex just under the top
 	var edge := CylinderMesh.new()
 	edge.top_radius = 1.035
@@ -483,7 +528,7 @@ func _build_podium() -> void:
 	em.material_override = _unshaded(PODIUM_EDGE)
 	em.position = Vector3(0, PODIUM_TOP - 0.03, 0)
 	em.rotation.y = PI / 6.0
-	add_child(em)
+	_hex.add_child(em)
 	podium_edge = em
 	# light pool on the floor around the podium
 	var glow := UI.texture("res://assets/textures/glow.png")
@@ -495,8 +540,101 @@ func _build_podium() -> void:
 		q.name = "PodiumPool"
 		q.material_override = _unshaded(PODIUM_POOL, true, glow)
 		q.position = Vector3(0, 0.01, 0)
-		add_child(q)
+		_hex.add_child(q)
 		podium_pool = q
+
+
+## The line-up's round platforms (LineUp, hidden until the row stands): Platform_0 under the hero
+## (PLATFORM_R), Platform_<n> on member spot n (PLATFORM_R_MEMBER). Each one: a low disc of the
+## podium's diamond plate (LINEUP_TOP high: everyone's feet), one band round its side with a bright
+## ring at the top and a dimmer one at the foot, a thin ring of light on its top and a pool of light
+## on the floor, in its ring colour; 4 draw calls, all built here once (the ring art: two gradients
+## made in memory, no texture file), nothing runs per frame.
+func _build_lineup() -> void:
+	_lineup = Node3D.new()
+	_lineup.name = "LineUp"
+	_lineup.visible = false
+	add_child(_lineup)
+	var band := GradientTexture2D.new()
+	band.width = 4
+	band.height = 64
+	band.fill_from = Vector2(0, 0)
+	band.fill_to = Vector2(0, 1)
+	band.gradient = _gradient([0.0, 0.16, 0.3, 0.72, 0.84, 1.0], [Color.WHITE, Color(1, 1, 1, 0.95), Color(0, 0, 0, 0),
+		Color(0, 0, 0, 0), Color(0.5, 0.5, 0.5, 0.5), Color(0.6, 0.6, 0.6, 0.6)])
+	var ring := GradientTexture2D.new()
+	ring.width = 128
+	ring.height = 128
+	ring.fill = GradientTexture2D.FILL_RADIAL
+	ring.fill_from = Vector2(0.5, 0.5)
+	ring.fill_to = Vector2(1.0, 0.5)
+	ring.gradient = _gradient([0.0, 0.6, 0.7, 0.75, 0.8, 0.9, 0.95, 1.0], [Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0.35, 0.35, 0.35, 0.35),
+		Color.WHITE, Color(0.35, 0.35, 0.35, 0.35), Color(0, 0, 0, 0), Color(0.4, 0.4, 0.4, 0.4), Color(0, 0, 0, 0)])
+	var glow := UI.texture("res://assets/textures/glow.png")
+	for i in MEMBER_SPOTS.size() + 1:
+		var hero := i == 0
+		var r := PLATFORM_R if hero else PLATFORM_R_MEMBER
+		var col: Color = HERO_RING if hero else MEMBER_COLORS[i - 1]
+		var p := Node3D.new()
+		p.name = "Platform_%d" % i
+		var spot: Vector3 = Vector3.ZERO if hero else MEMBER_SPOTS[i - 1]
+		p.position = Vector3(spot.x, 0.0, spot.z)
+		_lineup.add_child(p)
+		var disc := CylinderMesh.new()
+		disc.top_radius = r
+		disc.bottom_radius = r * 1.06
+		disc.height = LINEUP_TOP
+		disc.radial_segments = 40
+		disc.rings = 1
+		var base := MeshInstance3D.new()
+		base.name = "Disc"
+		base.mesh = disc
+		base.material_override = _plate_mat
+		base.position.y = LINEUP_TOP * 0.5
+		p.add_child(base)
+		var side := CylinderMesh.new()
+		side.top_radius = r + 0.012
+		side.bottom_radius = r * 1.06 + 0.012
+		side.height = LINEUP_TOP
+		side.radial_segments = 40
+		side.rings = 1
+		side.cap_top = false
+		side.cap_bottom = false
+		var rim := MeshInstance3D.new()
+		rim.name = "Ring"
+		rim.mesh = side
+		var rim_m := _unshaded(col, true, band)
+		rim_m.uv1_scale = Vector3(1, 2, 1)        # (a cylinder's side spans v 0..0.5: the band top to foot)
+		rim.material_override = rim_m
+		rim.position.y = LINEUP_TOP * 0.5
+		rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.add_child(rim)
+		var top := MeshInstance3D.new()
+		top.name = "TopRing"
+		var tq := PlaneMesh.new()
+		tq.size = Vector2(r * 2.0, r * 2.0)
+		top.mesh = tq
+		top.material_override = _unshaded(Color(col, 0.9), true, ring)
+		top.position.y = LINEUP_TOP + 0.004
+		top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.add_child(top)
+		if glow:
+			var pool := MeshInstance3D.new()
+			pool.name = "Pool"
+			var pq := PlaneMesh.new()
+			pq.size = Vector2(r * 3.4, r * 3.4)
+			pool.mesh = pq
+			pool.material_override = _unshaded(Color(col, 0.75), true, glow)
+			pool.position.y = 0.012
+			pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			p.add_child(pool)
+
+
+static func _gradient(offsets: Array, colors: Array) -> Gradient:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array(offsets)
+	g.colors = PackedColorArray(colors)
+	return g
 
 
 ## The yard: container stacks either side, a long container behind with our emblem, a gantry
@@ -970,14 +1108,17 @@ var _chat_shown := ""
 var _chat_t := 0.0
 
 
-## The chat strip's width: CHAT_W, but with group members beside it the hero stands further left
-## (HERO_X_GROUP), so the strip ends short of the voice pill's place under the hero's feet (the
+## The chat strip's width: CHAT_W, but in the line-up the hero stands further left (HERO_X_GROUP)
+## with his plate and the voice pill side by side under his feet, so the strip ends short of that
+## pair (half the plate as wide as its name, the gap, half the pill: VOICE_PLACE_LEFT at least; the
 ## hero is 3D: a left camera cutout moves the strip right, not the hero).
 func chat_strip_width() -> float:
 	if _member_models.is_empty():
 		return CHAT_W
 	var vp := get_viewport()
-	var free := hero_x() * vp.get_visible_rect().size.x - VOICE_PLACE_LEFT - UI.safe_margins(vp).x - 12.0
+	var plate_w := _hero_plate.fit_size(true).x if _hero_plate else LobbyPlate.ROW_HERO.x
+	var half := maxf(VOICE_PLACE_LEFT, (plate_w + LobbyPlate.PILL_GAP + VoiceButtons.PILL.x) * 0.5 + 6.0)
+	var free := hero_x() * vp.get_visible_rect().size.x - half - UI.safe_margins(vp).x - 12.0
 	return clampf(floorf(free), 180.0, CHAT_W)
 
 
@@ -1022,8 +1163,10 @@ func _group_unread() -> int:
 	return NetChat.group_unread(String(Game.cloud.group.get("gid", "")))
 
 
-## ADD (right side, as the reference's add-friend button): a person with a plus over its caption;
-## opens FRIENDS on PLAYERS, where every player can be added.
+## ADD (right side, as the reference's add button): a person with a plus over its caption. Alone it
+## opens FRIENDS on PLAYERS, where every player can be added; in a group it fills the line-up's free
+## place: the invite list (the social panel's FRIENDS: a friend's "+" invites, GROUP CODE), and it
+## shows only while a place is free (add_shown).
 func _build_add_button(root: Control) -> void:
 	var b := Button.new()
 	b.name = "AddFriendButton"
@@ -1045,9 +1188,27 @@ func _build_add_button(root: Control) -> void:
 	b.button_up.connect(b.queue_redraw)
 	b.pressed.connect(func() -> void:
 		Audio.play("ui_click", -4.0)
-		_open_friends("online"))
+		if add_invites():
+			social.open("friends")
+		else:
+			_open_friends("online"))
 	root.add_child(b)
 	_add_btn = b
+
+
+## Whether ADD invites into the group (in a group that is not a room, with the social panel's arrow
+## there: online teams on) rather than opening FRIENDS > PLAYERS.
+func add_invites() -> bool:
+	var c := Game.cloud_service()
+	return c.in_group() and not c.in_room() and social.arrow != null and social.arrow.visible
+
+
+## ADD shows with no TEAM box over its place, and in a group (not a room) only while one of its
+## places is free: `players` in a group of at most `max_n`.
+static func add_shown(size_box_open: bool, grouped: bool, in_room: bool, players: int, max_n := Cloud.GROUP_MAX) -> bool:
+	if size_box_open:
+		return false
+	return not grouped or in_room or players < max_n
 
 
 ## One button of the bottom bar: the glyph and the caption, white, accent while pressed.
@@ -1603,9 +1764,12 @@ static func member_slots(old: Dictionary, ids: Array) -> Dictionary:
 	return out
 
 
-## The other members on the podium (group_members, without this player): added with a short
-## scale-in, dropped with a scale-out, their outfit changed in place; the name plate and the
-## LEADER mark follow. They share the hero's materials and cast no shadow (the phone's budget).
+## The other members in the line-up (group_members, without this player): added with a short
+## scale-in on their spot's platform, dropped with a scale-out, their outfit changed in place; the
+## name plate (crown for the leader, a tick for the others: in the group, ready for the leader's
+## START; the mic: speaking, muted here) and the LEADER mark follow. They share the hero's
+## materials and cast no shadow (the phone's budget). The row stands from the first member on
+## (_sync_lineup: the round platforms, the camera's frame).
 func show_group_members(list: Array) -> void:
 	if group_view == null:
 		return
@@ -1624,9 +1788,10 @@ func show_group_members(list: Array) -> void:
 	for id: String in others:
 		var m: Dictionary = info[id]
 		var bundle := String(m.get("bundle", "default"))
+		var slot := int(_member_slot[id])
 		var cm := _member_models.get(id) as CharacterModel
 		if cm == null or not is_instance_valid(cm):
-			cm = _add_member(id, int(_member_slot[id]), bundle)
+			cm = _add_member(id, slot, bundle)
 		elif cm.bundle != bundle:
 			cm.apply_bundle(bundle)
 		var plate := cm.get_node_or_null(^"NamePlate") as Label3D
@@ -1637,14 +1802,18 @@ func show_group_members(list: Array) -> void:
 			mark.visible = bool(m.get("leader", false))
 		var p2 := _member_plates.get(id) as LobbyPlate
 		if p2 and is_instance_valid(p2):
-			p2.name = "MemberPlate_%d" % (int(_member_slot[id]) + 1)
+			p2.name = "MemberPlate_%d" % (slot + 1)
+			p2.member_id = id
+			p2.ring = MEMBER_COLORS[slot]
+			p2.platform_r = PLATFORM_R_MEMBER
 			p2.show_member(String(m.get("name", "PLAYER")), LobbyTeam.member_level(m), bool(m.get("leader", false)), false)
+	_sync_lineup(true)
 	_refresh_hero_plate()
-	# the hero steps left while members stand beside it (back to the middle when alone again)
+	# the camera frames the row while members stand in it (back on the hero alone when alone again)
 	var view := _main_view()
 	if camera != null and wardrobe == null and not (view[0] as Vector3).is_equal_approx(_cam_to_pos):
 		_move_camera(view[0], view[1])
-	_refresh_chat_strip()            # (its width: the voice pill's place under the hero stays free)
+	_refresh_chat_strip()            # (its width: the hero's plate and voice pill stay free)
 
 
 func _add_member(id: String, slot: int, bundle: String) -> CharacterModel:
@@ -1690,6 +1859,61 @@ func _drop_member(id: String) -> void:
 	tw.tween_callback(cm.queue_free)
 
 
+## Whether the line-up stands now: members in the group and no wardrobe open (the wardrobe's view
+## is the hero's alone, on the hexagonal podium).
+func lineup_on() -> bool:
+	return _lineup_on
+
+
+## The stage follows the group: with members (and no wardrobe) the hexagonal podium gives way to
+## the round platforms (the hero steps down onto his, LINEUP_TOP; each taken spot's scales in, a
+## spot left scales out) and the aura's wolf draws in beside the hero (LobbyAura.set_lineup); alone,
+## the podium is back. Cheap to call every frame: it only acts on a change (or `force`, when the
+## spots may have changed), and then only on the platforms whose state changed.
+func _sync_lineup(force := false) -> void:
+	var on := not _member_models.is_empty() and wardrobe == null
+	if on == _lineup_on and not force:
+		return
+	_lineup_on = on
+	if _hex:
+		_hex.visible = not on
+	if model:
+		model.position.y = LINEUP_TOP if on else PODIUM_TOP
+	if aura:
+		aura.set_lineup(on)
+	if _lineup == null:
+		return
+	_lineup.visible = on
+	var taken := {0: true}
+	for id: String in _member_slot:
+		if _member_models.has(id):
+			taken[int(_member_slot[id]) + 1] = true
+	for p: Node in _lineup.get_children():
+		var p3 := p as Node3D
+		var want := on and taken.has(int(String(p.name).trim_prefix("Platform_")))
+		if want == bool(_plat_shown.get(p.name, false)):
+			continue
+		_plat_shown[p.name] = want
+		var old := _plat_tweens.get(p.name) as Tween
+		if old and old.is_valid():
+			old.kill()
+		_plat_tweens.erase(p.name)
+		if want:
+			p3.visible = true
+			p3.scale = Vector3(0.01, 1.0, 0.01)
+			var tw := p3.create_tween()
+			tw.tween_property(p3, "scale", Vector3.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_plat_tweens[p.name] = tw
+		elif on:
+			# its member left (the model scales out the same way, _drop_member)
+			var tw2 := p3.create_tween()
+			tw2.tween_property(p3, "scale", Vector3(0.01, 1.0, 0.01), 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+			tw2.tween_callback(p3.hide)
+			_plat_tweens[p.name] = tw2
+		else:
+			p3.visible = false
+
+
 ## A member's meshes take the hero's materials (the same GLB meshes: one set of materials for every
 ## model on the podium) and cast no shadow.
 func _share_looks(cm: CharacterModel) -> void:
@@ -1714,20 +1938,23 @@ static func _plate(text: String) -> Label3D:
 	return l
 
 
-## The name plates' places this frame: each under its character's feet (LobbyPlate.place), then,
-## nearest the camera first (lowest on screen), a plate that would overlap one already placed or
-## the mode card moves up just clear of it.
+## The name plates' places this frame: each under its character's feet (LobbyPlate.place; in the
+## line-up on its platform's front rim), then, nearest the camera first (lowest on screen), a plate
+## that would overlap one already placed or the mode card moves up just clear of it. In the line-up
+## the voice pill stands beside the hero's plate (pill_place), not under it.
 func _place_plates() -> void:
 	var shown: Array = []
 	for p2: Variant in [_hero_plate] + _member_plates.values():
-		if p2 is LobbyPlate and is_instance_valid(p2) and (p2 as LobbyPlate).place():
-			shown.append(p2)
+		if p2 is LobbyPlate and is_instance_valid(p2):
+			(p2 as LobbyPlate).lineup = _lineup_on
+			if (p2 as LobbyPlate).place():
+				shown.append(p2)
 	shown.sort_custom(func(a: LobbyPlate, b: LobbyPlate) -> bool: return a.global_position.y > b.global_position.y)
 	var taken: Array = []
 	if mode_card and mode_card.is_visible_in_tree():
 		taken.append(mode_card.get_global_rect().grow(4.0))
 	var pill := _main_ui.get_node_or_null(^"VoicePill") as Control
-	if pill and pill.visible:
+	if pill and pill.visible and not _lineup_on:
 		taken.append(pill.get_global_rect())
 	for p2: LobbyPlate in shown:
 		var r := Rect2(p2.global_position, p2.size)
@@ -1741,6 +1968,20 @@ func _place_plates() -> void:
 				break
 		p2.global_position = r.position
 		taken.append(r)
+	if _lineup_on and _hero_plate and _hero_plate.visible:
+		_pill_at = Vector2(_hero_plate.global_position.x + _hero_plate.size.x + LobbyPlate.PILL_GAP,
+			_hero_plate.global_position.y + (_hero_plate.size.y - VoiceButtons.PILL.y) * 0.5).round()
+	elif not _lineup_on:
+		_pill_at = Vector2.INF
+
+
+## In the line-up: the voice pill's top-left on screen (beside the hero's plate, worked out with the
+## plates each frame); Vector2.INF alone, when the pill keeps its own place under the hero's feet.
+var _pill_at := Vector2.INF
+
+
+func pill_place() -> Vector2:
+	return _pill_at
 
 
 ## This player's own plate: the name, the level, the flag when leading a group, the leave glyph in
@@ -1751,6 +1992,8 @@ func _refresh_hero_plate() -> void:
 		return
 	if _hero_plate.anchor == null and model != null:
 		_hero_plate.anchor = model
+	_hero_plate.ring = HERO_RING
+	_hero_plate.platform_r = PLATFORM_R
 	var grouped := LobbyTeam.in_group()
 	_hero_plate.show_member(String(Game.profile.name), Game.level(), grouped and LobbyTeam.is_leader(),
 		grouped and not Game.cloud_service().in_room())
@@ -1936,13 +2179,16 @@ func _input(event: InputEvent) -> void:
 			_idle_t = 0.0
 
 
-## Where a drag turns the character: around it, clear of the bars and the mode card.
+## Where a drag turns the character: around it, clear of the bars and the mode card (in the
+## line-up only round the hero, not over the members beside him).
 func _in_drag_zone(p: Vector2) -> bool:
 	var vs := get_viewport().get_visible_rect().size
 	var x := p.x / vs.x
 	var y := p.y / vs.y
 	if wardrobe:
 		return x > 0.62 and y > 0.1 and y < 0.68
+	if _lineup_on:
+		return x > hero_x() - 0.1 and x < hero_x() + 0.09 and y > 0.1 and y < 0.8
 	return x > hero_x() - 0.22 and x < hero_x() + 0.16 and y > 0.1 and y < 0.86
 
 
@@ -1973,9 +2219,11 @@ func _process(delta: float) -> void:
 	_follow_room()
 	if group_view:
 		group_view.visible = wardrobe == null      # the wardrobe's view is the hero's alone
+	_sync_lineup()
 	_place_plates()
 	if _add_btn:
-		_add_btn.visible = dialogs.size_box == null
+		var c := Game.cloud_service()
+		_add_btn.visible = add_shown(dialogs.size_box != null, c.in_group(), c.in_room(), LobbyTeam.players())
 	_gate_t -= delta
 	if _gate_t <= 0.0:
 		_gate_t = 0.25

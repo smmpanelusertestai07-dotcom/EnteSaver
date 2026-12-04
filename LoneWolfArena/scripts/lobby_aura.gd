@@ -23,6 +23,9 @@ const LAYERS := {
 	"AuraWolf": ["res://assets/textures/aura_wolf.png", Vector2(1.3, 1.3), Vector3(0.58, 1.58, -0.75), 1.45, 0.16, 0.022],
 	"AuraFlames": ["res://assets/textures/aura_flames.png", Vector2(1.35, 2.3), Vector3(0.0, 1.12, -0.42), 0.85, 0.32, 0.035],
 }
+## The wolf in the group's line-up (Lobby._sync_lineup, set_lineup): [size, offset], smaller and
+## closer to the hero, so it rises over his shoulder and stays clear of the member beside him.
+const LINEUP_WOLF := [Vector2(1.0, 1.0), Vector3(0.24, 1.56, -0.8)]
 const NOISE := "res://assets/textures/aura_noise.png"
 const SHADER := """
 shader_type spatial;
@@ -170,3 +173,13 @@ func _update_embers() -> void:
 ## Whether the fire moves (for the tests and the screenshot tour).
 func animated() -> bool:
 	return _animated
+
+
+## The group's line-up stands (the wolf drawn in beside the hero: LINEUP_WOLF) or the hero is alone
+## (LAYERS). Two values set on a change, nothing per frame.
+func set_lineup(on: bool) -> void:
+	for mi in _quads:
+		if mi.name == "AuraWolf":
+			var l: Array = LAYERS.AuraWolf
+			(mi.mesh as QuadMesh).size = LINEUP_WOLF[0] if on else l[1]
+			(mi.material_override as ShaderMaterial).set_shader_parameter("offset", LINEUP_WOLF[1] if on else l[2])

@@ -9,8 +9,9 @@ extends Node
 ##   size); the social panel's "+" only on an online friend; an invite that cannot go out (no relay)
 ##   says so; its GROUP CODE keypad (JOIN BY CODE); a friend in a match (the announce's "im") reads
 ##   IN A MATCH there and in FRIENDS, "+" and DUEL 1 VS 1 greyed;
-## - the leader of 4: the hero steps left, three member models to its right with name plates; the
-##   TEAM bar under the player card opens the TEAM panel: REMOVE on each other member (asked first)
+## - the leader of 4: the line-up (one row: one member left of the hero, two right, each on his
+##   round platform, the hexagonal podium gone; the voice pill beside the hero's plate, both clear
+##   of the chat strip, with and without a camera cutout), name plates; the TEAM bar under the player card opens the TEAM panel: REMOVE on each other member (asked first)
 ##   drops them, DISBAND GROUP, + INVITE greyed (full), TEAMS, the 10-digit code with COPY unclipped,
 ##   all on the screen;
 ## - START (leader, DUO): a group of 3 is told why it cannot start offline; a group of 2 searches:
@@ -281,7 +282,7 @@ func _leader(lobby: Lobby) -> void:
 	await at.wait(0.6)
 	var models := _models(lobby)
 	if models.size() != 3:
-		_fail("the podium has %d member models, not 3" % models.size())
+		_fail("the line-up has %d member models, not 3" % models.size())
 	var names: Array = []
 	for cm: CharacterModel in models:
 		var plate := cm.get_node_or_null(^"NamePlate") as Label3D
@@ -297,30 +298,50 @@ func _leader(lobby: Lobby) -> void:
 	var heroes := lobby.find_children("*", "CharacterModel", true, false).filter(func(n: Node) -> bool: return not n.is_queued_for_deletion())
 	if heroes.size() != 4:
 		_fail("the lobby has %d character models, not the hero + 3" % heroes.size())
-	# The hero steps left, the members stand to its right (no + plate anywhere).
-	if not is_equal_approx(lobby.hero_x(), Lobby.HERO_X_GROUP):
-		_fail("the hero does not step left with members beside it")
+	# (moved on purpose, the squad line-up) Everyone in one row facing the camera: the hero in front
+	# a little left of the middle, the first member on his right, the second on his left, the third
+	# further right, each on his own round platform (the hexagonal podium gives way); no + plate.
+	if not is_equal_approx(lobby.hero_x(), Lobby.HERO_X_GROUP) or not lobby.lineup_on():
+		_fail("the line-up does not stand with members in the group")
 	await at.wait(0.6)
 	var hero_px := lobby.camera.unproject_position(lobby.model.global_position).x
+	var sides := [0, 0]
 	for cm: CharacterModel in models:
-		if lobby.camera.unproject_position(cm.global_position).x <= hero_px:
-			_fail("a member's model does not stand right of the hero")
-	# The voice's mic / speaker pill (112 x 44, centred under the hero's feet, kept over the bottom
-	# bar) stays clear of the chat strip with the hero further left, also with a left camera cutout
-	# (the strip moves right, the 3D hero does not).
+		sides[0 if lobby.camera.unproject_position(cm.global_position).x < hero_px else 1] += 1
+	if sides != [1, 2]:
+		_fail("the row is not one member left of the hero and two right (%s)" % str(sides))
+	var hex := lobby.find_child("HexPodium", true, false) as Node3D
+	var row := lobby.find_child("LineUp", true, false) as Node3D
+	if hex == null or hex.visible or row == null or not row.visible:
+		_fail("the hexagonal podium does not give way to the line-up's platforms")
+	else:
+		for n in 4:
+			var plat := row.get_node_or_null("Platform_%d" % n) as Node3D
+			if plat == null or not plat.visible or not plat.scale.is_equal_approx(Vector3.ONE):
+				_fail("Platform_%d does not stand under its character" % n)
+	if not is_equal_approx(lobby.model.position.y, Lobby.LINEUP_TOP):
+		_fail("the hero does not stand on his round platform (%.2f)" % lobby.model.position.y)
+	# The voice's mic / speaker pill stands beside the hero's plate under his feet; the two stay
+	# clear of the chat strip with the hero further left, also with a left camera cutout (the strip
+	# moves right, the 3D hero does not).
 	var win := get_tree().root
 	var win_was := win.size
 	win.size = Vector2i(1280, 720)          # (a 16:9 phone: the headless window is square)
 	for cut: float in [0.0, 90.0]:
 		UI.margins_for_test = Vector2(cut, 0.0)
 		await at.wait(1.2)
-		var vs := lobby.get_viewport().get_visible_rect().size
-		var feet := lobby.camera.unproject_position(lobby.model.global_position + Vector3(0, 0.12, 0))
-		var pill := Rect2(feet - Vector2(56, 22), Vector2(112, 44))
-		pill.position.y = clampf(pill.position.y, 80.0, vs.y - 92.0 - 44.0)
+		var pill := lobby.find_child("VoicePill", true, false) as Control
+		var plate := lobby.find_child("HeroPlate", true, false) as Control
 		var strip := lobby.find_child("ChatStrip", true, false) as Control
-		if strip == null or not strip.is_visible_in_tree() or strip.get_global_rect().intersects(pill):
-			_fail("the chat strip %s runs into the voice pill's place %s under the hero (cutout %d)" % [str(strip.get_global_rect() if strip else Rect2()), str(pill), int(cut)])
+		if pill == null or not pill.is_visible_in_tree() or plate == null or not plate.is_visible_in_tree():
+			_fail("no voice pill or hero plate under the hero in the line-up (cutout %d)" % int(cut))
+			continue
+		var pr := pill.get_global_rect()
+		var hr := plate.get_global_rect()
+		if absf(pr.position.x - hr.end.x - LobbyPlate.PILL_GAP) > 1.5 or absf(pr.get_center().y - hr.get_center().y) > 1.5:
+			_fail("the voice pill %s does not stand beside the hero's plate %s (cutout %d)" % [str(pr), str(hr), int(cut)])
+		if strip == null or not strip.is_visible_in_tree() or strip.get_global_rect().intersects(pr) or strip.get_global_rect().intersects(hr):
+			_fail("the chat strip %s runs into the hero's plate %s or the voice pill %s (cutout %d)" % [str(strip.get_global_rect() if strip else Rect2()), str(hr), str(pr), int(cut)])
 	UI.margins_for_test = Vector2(-1, -1)
 	win.size = win_was
 	await at.wait(0.3)
@@ -787,13 +808,13 @@ func _set_group(leader: String, m: String, n: int) -> void:
 	cloud.group_changed.emit()
 
 
-## The member models on the podium (not the hero; none on their way out).
+## The member models in the line-up (not the hero; none on their way out).
 func _models(lobby: Lobby) -> Array:
 	var gv := lobby.find_child("GroupMembers", true, false)
 	if gv == null:
 		return []
 	return gv.get_children().filter(func(n: Node) -> bool: return n is CharacterModel and not n.is_queued_for_deletion() \
-		and String(n.name) != "GroupModelGone")
+		and not String(n.name).begins_with("GroupModelGone"))
 
 
 func _new_lobby(old: Node) -> Lobby:

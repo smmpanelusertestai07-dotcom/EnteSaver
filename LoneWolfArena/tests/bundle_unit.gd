@@ -13,7 +13,8 @@ extends RefCounted
 ## - the wardrobe's colour and portrait;
 ## - the lobby (Lobby.wear): the aura on the hero only with this outfit (two quads and a few embers,
 ##   no script per frame), the podium's edge and light pool in its blue, the stage's amber back with
-##   another outfit; on LOW the aura stands still and the embers are off;
+##   another outfit; on LOW the aura stands still and the embers are off; in the group's line-up
+##   its wolf draws in beside the hero (LobbyAura.set_lineup), clear of the member on his right;
 ## - the aura's art (tools/media/make_aura.py: a translucent wolf facing right, its eye white-hot,
 ##   its jaw open, clear of the quad's edges) and its import (lossless, kept out of VRAM compression).
 
@@ -222,6 +223,18 @@ func _lobby_stage() -> void:
 			and pool.albedo_color == Lobby.PODIUM_POOL, "another outfit: the aura hidden, the amber back")
 		lobby.wear(id)
 		_check(lobby.aura == aura and aura.visible and embers.emitting, "worn again: the same aura back (none made twice)")
+		# the group's line-up: the wolf drawn in beside the hero, clear of the member on his right
+		var wolf := aura.find_child("AuraWolf", false, false) as MeshInstance3D
+		var wm := wolf.material_override as ShaderMaterial
+		var solo: Array = LobbyAura.LAYERS.AuraWolf
+		aura.set_lineup(true)
+		var wq := (wolf.mesh as QuadMesh).size
+		var off: Vector3 = wm.get_shader_parameter("offset")
+		_check(wq.x < (solo[1] as Vector2).x and off.x < (solo[2] as Vector3).x
+			and off.x + wq.x * 0.5 < (Lobby.MEMBER_SPOTS[0] as Vector3).x - 0.25,
+			"the line-up: a smaller wolf by the hero's shoulder, clear of the member beside him (%s, %s)" % [str(wq), str(off)])
+		aura.set_lineup(false)
+		_check((wolf.mesh as QuadMesh).size == solo[1] and wm.get_shader_parameter("offset") == solo[2], "alone: the wolf as before")
 		lobby.wear("nobody_knows_this_one")
 		_check(m.bundle == "default" and not aura.visible, "an unknown outfit: ROOKIE, no aura")
 	var imp := FileAccess.get_file_as_string("res://assets/textures/aura_wolf.png.import")

@@ -119,7 +119,7 @@ func _ready() -> void:
 	TeamHudUnit.run(self)         # DUO / SQUAD match HUD and results (tests/team_hud_unit.gd)
 	TeamRulesUnit.run(self)       # DUO / SQUAD rules: knocks, revives, rounds (tests/team_rules_unit.gd)
 	TeamNetUnit.run(self)         # DUO / SQUAD between two phones (tests/team_net_unit.gd)
-	GroupLobbyUnit.run(self)      # GROUPS in the lobby: bar, START gating, podium, texts (tests/group_lobby_unit.gd)
+	GroupLobbyUnit.run(self)      # GROUPS in the lobby: bar, START gating, the line-up, texts (tests/group_lobby_unit.gd)
 	preload("res://tests/menus_unit.gd").run(self)   # out of the match, round 8 (tests/menus_unit.gd)
 	HudFeedbackUnit.run(self)     # round 8: death card, damage numbers, minimap, feed, wall, migration (tests/hud_feedback_unit.gd)
 	preload("res://tests/hit_feedback_unit.gd").run(self)   # 1.13 HIT FEEDBACK: outline, marker, numbers, direction, v11 (tests/hit_feedback_unit.gd)
