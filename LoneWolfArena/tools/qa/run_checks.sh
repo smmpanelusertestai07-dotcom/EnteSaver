@@ -10,8 +10,8 @@
 #                          signer list parsing, settings clamping, results honours
 #   --autotest=sim         a full headless match (scripted player vs bot) ends with results
 #   --autotest=aim         aim assist: pull, head stop, tracking with vs without, red crosshair
-#   tests/head_share_check.gd  the head's hit zone fits the mesh's head; random upward drags rarely
-#                          end on the head; the bots' share of hits on the head
+#   tests/head_share_check.gd  the head's hit zone fits the mesh's head; no drag = body, a flick = a drag headshot (every gun);
+#                          no lasting head lock; the bots' share of hits on the head
 #   tests/login_check.gd   guest login, first profile setup, the Privacy Notice true to cloud.gd
 #   tests/shots_profile.gd PROFILE and other players' cards with real taps and swipes: CAREER,
 #                          HISTORY (a row opens the opponent's card), BLOCKED (UNBLOCK, BLOCK asked

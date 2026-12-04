@@ -640,11 +640,75 @@ func _check_free_look(arena: Node, p: Player) -> void:
 	p.end_free_look()
 	Game.settings["freelook_button"] = was_btn
 	_expect(not hud.call("_button_visible", "freelook") or bool(was_btn), "the eye button is off again by default")
+	await _check_air_look(p, px_per_deg)
 	p.move_dir = Vector2.ZERO
 	p.assist_on = true
 	for pair in others:
 		(pair[0] as Fighter).frozen = bool(pair[1])
 	hud.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## The jump's free look (Player.air_look_allowed): run mode TAP, running and in the air, a look
+## swipe turns only the camera (past the side, to the face) while the aim, the run's direction and
+## the body's facing stay; letting go eases the camera back behind the run; FIRE turns the aim to
+## the camera's crosshair. Run mode MIXED: the same swipe turns the run (as on the floor).
+func _check_air_look(p: Player, px_per_deg: float) -> void:
+	var was_mode: Variant = Game.settings.get("run_mode", 2)
+	for mode: int in [0, 2]:
+		Game.settings["run_mode"] = mode
+		for i in 30:                                 # run ahead on the floor, facing the run
+			p.move_dir = Vector2(0, 1)
+			await get_tree().physics_frame
+		var keep := p.aim_yaw
+		var run_dir := Vector2(p.velocity.x, p.velocity.z).normalized()
+		p.want_jump = true
+		for i in 4:
+			p.move_dir = Vector2(0, 1)
+			await get_tree().physics_frame
+		p.look_begin(false, true)
+		for i in 9:                                  # a swipe of 160 degrees in the air
+			p.move_dir = Vector2(0, 1)
+			p.add_look(Vector2(-18.0 * px_per_deg, 0.0), false)
+			await get_tree().physics_frame
+		await get_tree().process_frame
+		var cam_off := absf(wrapf(p.yaw_node.rotation.y - p.aim_yaw, -PI, PI))
+		var now_dir := Vector2(p.velocity.x, p.velocity.z).normalized()
+		if mode == 0:
+			_expect(not p.is_on_floor() and absf(wrapf(p.aim_yaw - keep, -PI, PI)) < 0.01 and cam_off > 2.0
+				and now_dir.dot(run_dir) > 0.98 and absf(p.body_turn) < 0.1,
+				"jump's free look (run mode TAP): the camera went %.0f deg round, the aim, the run and the body's facing stayed" % rad_to_deg(cam_off))
+			p.look_end()
+			for i in 21:                             # 0.35 s
+				p.move_dir = Vector2(0, 1)
+				await get_tree().physics_frame
+				await get_tree().process_frame
+			_expect(absf(wrapf(p.yaw_node.rotation.y - p.aim_yaw, -PI, PI)) < 0.1 and absf(wrapf(p.aim_yaw - keep, -PI, PI)) < 0.01,
+				"jump's free look: let go, the camera is back behind the run in 0.35 s")
+			p.want_jump = true                       # again, and FIRE during it: the aim goes to the camera's crosshair
+			for i in 4:
+				p.move_dir = Vector2(0, 1)
+				await get_tree().physics_frame
+			p.look_begin(false, true)
+			for i in 5:
+				p.move_dir = Vector2(0, 1)
+				p.add_look(Vector2(-18.0 * px_per_deg, 0.0), false)
+				await get_tree().physics_frame
+			await get_tree().process_frame
+			var cam_yaw := p.yaw_node.rotation.y
+			p.set_firing(true)
+			await get_tree().process_frame
+			_expect(absf(wrapf(p.aim_yaw - keep, -PI, PI)) > 1.0 and absf(wrapf(p.yaw_node.rotation.y - cam_yaw, -PI, PI)) < 0.1
+				and absf(p.body_turn) < 0.001, "jump's free look: FIRE turns the aim to the camera's crosshair (the view stays)")
+			p.set_firing(false)
+			p.look_end()
+		else:
+			_expect(absf(wrapf(p.aim_yaw - keep, -PI, PI)) > 2.0 and cam_off < 0.1,
+				"run mode MIXED: the same swipe in the air turns the run with the camera")
+			p.look_end()
+		for i in 40:
+			p.move_dir = Vector2.ZERO
+			await get_tree().physics_frame
+	Game.settings["run_mode"] = was_mode
 
 
 ## At more frames than physics ticks a second (90 / 120 FPS) a drag on every frame turns the

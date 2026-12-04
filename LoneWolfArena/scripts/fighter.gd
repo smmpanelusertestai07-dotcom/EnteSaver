@@ -111,6 +111,12 @@ var aim_pitch := 0.0
 ## it runs, or keeps its facing while it stands and the camera goes round (Player._update_body_turn);
 ## an online opponent's comes with its state (RemoteFighter); a bot's stays 0.
 var body_turn := 0.0
+## The next shot's pellets that leave along a line of their own (the player's drag headshot): the
+## first focus_pellets of them go along focus_dir with focus_spread of the spread. perform_shot
+## uses them for that one shot and clears them.
+var focus_dir := Vector3.ZERO
+var focus_pellets := 0
+var focus_spread := 1.0
 var move_dir := Vector2.ZERO
 var want_jump := false
 var frozen := false
@@ -656,6 +662,12 @@ func is_firing_recently() -> bool:
 ## (camera-aligned for the player, eyes for bots). Returns true if a shot happened.
 func perform_shot(ray_origin: Vector3, base_dir: Vector3) -> bool:
 	var w := weapon()
+	var focus := focus_dir
+	var focused := focus_pellets if focus != Vector3.ZERO else 0
+	var focus_k := focus_spread
+	focus_dir = Vector3.ZERO
+	focus_pellets = 0
+	focus_spread = 1.0
 	if not w.can_fire() or healing or not alive or stance_lock > 0.0 or hold_fire or round_over or knocked or reviving != null:
 		return false
 	if sprinting:
@@ -671,7 +683,7 @@ func perform_shot(ray_origin: Vector3, base_dir: Vector3) -> bool:
 	var tally := new_tally()
 	var pellets := int(d.pellets)
 	for i in pellets:
-		var dir := Weapons.spread_dir(base_dir, spread, rng)
+		var dir := Weapons.spread_dir(base_dir, spread, rng) if i >= focused else Weapons.spread_dir(focus, spread * focus_k, rng)
 		var res := trace(ray_origin, dir, d.range * 1.6)
 		var end_pos: Vector3 = ray_origin + dir * float(d.range) * 1.6
 		if not res.is_empty():

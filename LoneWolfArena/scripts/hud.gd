@@ -800,6 +800,8 @@ func _on_up(index: int, canceled := false) -> void:
 			_sprint_lock = false
 		"free":
 			player.end_free_look()
+		"look":
+			player.look_end()
 		"fire":
 			_held.erase(String(t.id))
 			var still := false
