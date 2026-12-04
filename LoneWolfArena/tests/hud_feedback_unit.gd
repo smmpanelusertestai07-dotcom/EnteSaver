@@ -63,9 +63,11 @@ func _test_death_card() -> void:
 	foe.free()
 
 
-## A 10-hit burst (one hit every 0.1 s) makes at most 3 numbers, each within 0.1u of the head
-## point; a hit 0.4 s after the last one starts a new number.
+## STACK numbers: a 10-hit burst (one hit every 0.1 s) makes at most 3 numbers, each within 0.1u of
+## the head point; a hit 0.4 s after the last one starts a new number (FLOAT: tests/hit_feedback_unit.gd).
 func _test_damage_numbers() -> void:
+	var keep: Variant = Game.settings.get("damage_style", 0)
+	Game.settings.damage_style = HudHits.DMG_STACK
 	var hud := _hud()
 	var foe := Fighter.new()
 	var u := 720.0
@@ -91,6 +93,7 @@ func _test_damage_numbers() -> void:
 	_check(hud._dmg_size(20.0, false, u) <= int(0.05 * u) and hud._dmg_size(20.0, false, u) >= int(0.032 * u), "numbers are 0.032u .. 0.05u")
 	hud.free()
 	foe.free()
+	Game.settings.damage_style = keep
 
 
 ## v8: LEFT FIRE moves from always (0) to while aiming (1) only in older files still on the old
@@ -104,8 +107,8 @@ func _test_migration_v8() -> void:
 		_check(int(Game.settings.left_fire) == int(case[2]), "a v%d file with left_fire %d reads %d (got %d)" % [case[0], case[1], case[2], int(Game.settings.left_fire)])
 	Game.settings = Game.DEFAULT_SETTINGS.duplicate(true)
 	Game._apply_saved_settings({"settings_version": 7, "wall_quick": "yes", "hit_ring": 3})
-	_check(Game.settings.wall_quick == true and Game.settings.hit_ring == true and Game.settings.enemy_outline == true
-		and Game.settings.gunshot_alerts == true and Game.settings.kill_badges == true, "round 8's switches start on and bad values fall back")
+	_check(Game.settings.wall_quick == true and Game.settings.hit_ring == false and Game.settings.enemy_outline == true
+		and Game.settings.gunshot_alerts == true and Game.settings.kill_badges == true, "round 8's switches start on (the ring style off since v11) and bad values fall back")
 	Game.settings = keep
 
 

@@ -143,12 +143,24 @@ reference:
   for shotguns, a dot for the sniper, a small circle for the fists); the rifles' circle widens with
   movement/firing; turns RED only when a shot would hit (the crosshair's ray meets the enemy before
   cover); red-dot reticle when aiming (ADS), full scope for the sniper.
-- Damage numbers: yellow, bold, outlined, float up; headshots orange-red and larger; every shot its
-  own number, the HP it really took (a shotgun shell's pellets add up, its head part a number of
-  its own); numbers still showing line up side by side.
-- Hit marker: white X; headshot: orange X + head icon; kill: big red X on the enemy and the
-  elimination badge (our emblem) with HEADSHOT / ELIMINATED and the victim's name plate.
-- Damage direction: red arc segments around the centre; low HP: red vignette pulse.
+- Damage numbers (1.13, SETTINGS > IN-MATCH > HIT FEEDBACK; HudHits): bold slanted digits with a
+  dark edge, DAMAGE COLOR (yellow default; white, orange, cyan, green); headshots 1.3x larger in the
+  HEADSHOT COLOR (red instead when that is too close to the body's colour). Style FLOAT (default):
+  every hit its own number rising from the point it hit, quick hits on one target side by side in
+  lanes, a shotgun shell's pellets one number, its head part its own; STACK: one number by the head
+  adding up a burst (round 8's look).
+- Hit marker: an X of four short diagonal ticks just outside the crosshair ring that pops in and
+  fades (0.24 s): a hit in HIT MARKER COLOR (white default; red, yellow, green, cyan), a headshot
+  larger in the HEADSHOT COLOR (yellow default; orange, red, pink, cyan) + head icon, a kill a
+  larger, thicker red X with a bigger pop (0.5 s; the X on the enemy only when it is away from the
+  crosshair) and the elimination badge. MARKER STYLE X (default) / X + RING (the orange-ring bloom
+  of round 8 in the marker's colour). HIT SOUND on / off (the kill's sound stays).
+- Damage direction (setting, on by default): a tapered red arc round the crosshair (0.19u) with a
+  pointer toward the shooter, one per shooter (a new hit moves and strengthens it), 1.6 s; low HP:
+  red vignette pulse.
+- Enemy outline (setting, on; OUTLINE COLOR red default, yellow, purple, white, cyan): a 2 px (at
+  720p, any range) edge round the other side's fighters only, outside their silhouette (stencil
+  masked hull), hidden by cover like the fighter itself.
 - Prep: big red countdown digits; round banner: horizontal band blue (left) fading to orange (right).
 
 ## 4. Game feel (numbers)
@@ -451,13 +463,13 @@ ROUND 8 - OUT OF THE MATCH (checklist)
 
 ROUND 8 - THE MATCH (checklist)
 - [ ] 16:9: the ELIMINATED BY card ends left of the HP block's first icon; no HP 0/200 after a death.
-- [ ] Damage numbers: small bold yellow (heads warm orange), up-left of the head, one per burst.
-- [ ] A hit blooms the crosshair into an orange ring (~1/16 of the width) with a red splash on the target.
+- [ ] Damage numbers: small bold yellow (heads larger, the headshot colour), FLOAT from the hit point (STACK: one per burst).
+- [ ] A hit shows the X marker at the crosshair (X + RING: the ring blooms ~1/16 of the width) with a red splash on the target.
 - [ ] One tap on WALL places the shield wall (QUICK WALL on by default).
 - [ ] The minimap shows the whole arena with a white wall outline on a dark translucent ground.
 - [ ] The controls stay through the round break for a living player.
 - [ ] LEFT FIRE only while aiming by default.
-- [ ] Enemies carry a thin red outline; teammates never.
+- [ ] Enemies carry a 2 px outline (red by default) outside their silhouette; teammates never.
 - [ ] The 1 vs 1 kill feed: two lines (0.767, 0.80), about 3.5 s; zone deaths name no killer.
 - [ ] Zone damage: red splats at the screen edges.
 - [ ] The break: near-black screen, one blue / orange split band, the changed number sparks.
