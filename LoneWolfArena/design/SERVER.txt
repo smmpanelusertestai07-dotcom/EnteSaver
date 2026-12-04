@@ -14,6 +14,8 @@ WHY AND WHAT
               reads the accounts and the runtime settings from D1 and writes nothing there.
     wa-pay    pay/: the payment webhook's address, kept apart from the API: TranzUPI's form posts go
               on to wa-api (a service binding); other calls are only recorded (table pay_events).
+    wa-admin  admin/: the owner's admin panel (ADMIN PANEL), a website under a secret path. Every
+              change it makes is one guarded D1 batch with its audit row.
 - Players never log in. The account is the phone's existing guest identity: the RSA-2048 key
   Cloud makes (user://net_identity.key) and its id (Cloud.my_id = the first 32 hex characters of the
   SHA-256 of the public key's PEM text).
@@ -55,7 +57,8 @@ AUTH (every /v1 call except GET /v1/status, POST /v1/restore/find and GET /v1/pa
   the first 32 hex of SHA-256(pk text). Every other call is checked against the key stored at hello.
 - Unknown id: 401 "hello" (the client calls hello, then repeats the call once). Bad signature: 401
   "sig". Ts not newer: 409 "ts" + "last" (the last ts taken; the client takes ts = max(now,
-  last + 1) and repeats once). An account whose coins a recovery moved away: 403 "closed".
+  last + 1) and repeats once). An account whose coins a recovery moved away: 403 "closed"; an
+  account the admin panel blocked: 403 "blocked" (ADMIN PANEL, BLOCK).
 - More than 60 calls a minute from one id (a fixed one-minute window): 429 "slow".
 - Bodies: a JSON object, at most 4 KB (POST /v1/restore/save: 9 KB) (413 "big"); a malformed body or
   field: 400 "bad". Unknown path: 404 "route"; wrong method: 405 "method"; a server fault: 500
@@ -295,7 +298,7 @@ COIN HISTORY (GET /v1/tx reason; src/pay.js REASONS: one entry per ledger kind)
   - A refund's why is told by the row's own moment: at the challenge's end, how it ended (host closed
     the room | match did not start in time | no result was reported | no result was agreed | players
     did not agree on the result | draw | no winner); at its start, "left out of the match"; at any
-    other moment, "you left".
+    other moment, "you left"; after the admin panel's FORCE REFUND, "refunded by admin".
   - A ": <note>" part is left out when the note is "" (withdraw_back: the withdrawal's note then).
   - A kind this server does not know reads like admin. A note is plain text (an admin's reason, a
     player's name): the game shows it as text, never markup.
@@ -323,9 +326,9 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
   same D1 batch (one transaction) as the balance change; a challenge settles once (a state guard in
   the same batch), so a repeat can never pay twice.
 
-TABLES (migrations/0001..0006, applied in order; D1 runs each file as one batch)
+TABLES (migrations/0001..0007, applied in order; D1 runs each file as one batch)
   accounts     id, pk, name, ver, coins, win_coins, paid_coins, last_ts, rate_win, rate_n, created,
-               seen, daily_day, rec_hash, closed, closed_at, moved_to, op
+               seen, daily_day, rec_hash, closed, closed_at, moved_to, op, blocked (0007)
   challenges   tid, host, host_name, name, code, fee, size, total, public, pw, rules, created,
                invited, state, started, ended, deadline, pot, first_report, outcome, op
   entries      (tid, pid), name, amt, win_amt, held, st, team, joined, beat, vote, voted, cheat,
@@ -343,6 +346,15 @@ TABLES (migrations/0001..0006, applied in order; D1 runs each file as one batch)
   SQLite cannot change a CHECK; every row and its n are kept), and the index ledger_kind (pid,
   kind, at). The schema refuses negative balances, win_coins below 0, a second entry for the same
   player and challenge, and a second live entry for a player.
+  admin_users     name, salt, hash, iter, created, changed           (0007: ADMIN PANEL, LOGIN)
+  admin_sessions  id (the SHA-256 of the cookie's token), user, created, seen, expires, reauth, ip
+                  (a keyed hash), agent
+  admin_fails     n, at, ip (a keyed hash)                           (0007: the login guard)
+  admin_locks     k ("ip:<keyed hash>" or "all"), until
+  admin_log       n, at, user, action, target, detail (JSON), reason, op (unique), tok
+                                                                     (0007: the audit log)
+  0007 also adds accounts.blocked (0 or 1: ADMIN PANEL, BLOCK) and the indexes ledger_kind_n (kind,
+  n), ledger_ref (ref, n) and pay_orders_created (created) for the panel's lists.
 
 THE RELAY (wa-relay, relay/; the contract's part C)
 - wss://wa-relay.wolfarena.workers.dev/mqtt: MQTT 3.1.1 over WebSocket (subprotocol "mqtt"), the
@@ -390,6 +402,136 @@ THE RELAY (wa-relay, relay/; the contract's part C)
   key, one count, the accounts checked 400 ids a query. When D1 does not answer, nothing is deleted
   for an account's sake (the times still apply) and the alarm comes again an hour later.
 
+ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: server/README.txt)
+- THE PRIVATE LINK: https://wa-admin.wolfarena.workers.dev/<ADMIN_PATH>/. ADMIN_PATH is a Worker
+  secret (32 to 128 of A-Z a-z 0-9 _ -), never in a file or a test. Any other path, a wrong
+  ADMIN_PATH, or no secret set: the same bare 404 "Not found" (the same body and headers);
+  "/<ADMIN_PATH>" without its slash: 308 to the page. The page (ui/index.html, panel.css, panel.js,
+  icon.svg) is served by the Worker itself: no framework, no CDN, no request anywhere else; one
+  single-page app for a phone (360 px wide) and a desktop, in the game's colours, with the game's
+  words for the wallets: DEPOSIT (COINS) and WINNING (DIAMONDS).
+- THE API: /<ADMIN_PATH>/api/<name>, JSON in and out ({ok: true, ...} / {ok: false, err, ...}); a GET
+  reads, a POST changes. Every call needs the header X-WA-Admin: 1 (and, when the browser sends
+  Sec-Fetch-Site, "same-origin"); a POST also an Origin equal to the panel's own and Content-Type
+  application/json: else 403 "csrf", before anything is read. Without a live session (every call
+  but login): 401 "auth". A POST body is a JSON object of at most 16 KB (413 "big"). Other answers:
+  400 "bad" {field, msg}, 404 "none", 409 (see each change), 429 "slow" {wait} (with Retry-After),
+  500 "server". A method or a name the API does not have: the bare 404.
+- EVERY ANSWER (the 404 too): Content-Security-Policy "default-src 'none'; script-src 'self';
+  style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self';
+  frame-ancestors 'none'", X-Content-Type-Options nosniff, X-Frame-Options DENY, Referrer-Policy
+  no-referrer, Strict-Transport-Security max-age=63072000; includeSubDomains, Cache-Control
+  no-store, X-Robots-Tag noindex, nofollow, noarchive, Cross-Origin-Opener-Policy and
+  Cross-Origin-Resource-Policy same-origin, a Permissions-Policy that denies the camera, the
+  microphone, the location, payments and USB. The page has no inline script or style, and puts
+  every text from the database (players' names, UPI ids, notes, reasons, the notice) into the page
+  only as text, never as markup.
+- LOGIN: admin_users; there is no default user and no built-in password: admin/tools/make_admin.mjs
+  (the name and the password from the environment or stdin, never the command line) prints the
+  INSERT for `wrangler d1 execute`; the same name again sets a new password. Name: 3 to 32 of a-z 0-9
+  _ . - (typed in any case). Password: 12 to 256 characters, at least 5 different ones, not
+  containing the name. Hash: PBKDF2-HMAC-SHA256, a salt of 16 random bytes per user, ITER = 40,000
+  rounds (measured in workerd: about 5 ms of the free plan's 10 ms of CPU; server/README.txt ADMIN
+  PANEL), 32 bytes; compared in constant time; each row keeps its own rounds.
+  POST login {name, password} -> {user} and the cookie __Host-wa_admin = 32 random bytes (Secure,
+  HttpOnly, SameSite=Strict, Path=/). admin_sessions keeps only the token's SHA-256, the IP as a
+  keyed hash, and the browser in a few words. A session ends 12 h after the login, after 2 h
+  without a call, at LOG OUT (POST logout) or LOG OUT EVERYWHERE (POST logout_all), and when its
+  user's password changes (a session older than admin_users.changed is void). An admin keeps at
+  most 10 sessions (the oldest goes). GET me -> {user, expires}; GET sessions; POST sessions/end
+  {sid}.
+  THE GUARD: a failed password check is kept an hour (admin_fails: the keyed IP). 5 from one IP
+  within 15 minutes lock that IP, 30 in an hour from anywhere lock every login, each for 15
+  minutes (admin_locks): 429 "slow" {wait} without the password being checked. "No such user" and
+  "wrong password" get the same 401 "login" after the same work (a derivation with a stand-in
+  salt, the same writes).
+  PASSWORD CHANGE: POST password/check {password} (a wrong one counts as a failed login), then
+  within 5 minutes POST password {password}: every session of that admin ends; this browser gets a
+  new cookie.
+- A CHANGE is ONE D1 batch. Its first statement writes the audit row (admin_log: at, user, action,
+  target, detail = JSON with before and after, reason) only when the change may happen (the coins
+  are there, the request is still waiting ...) and its op is new; it stamps the row with the batch's
+  own token, and every other statement runs only where that row has that token. So the change, its
+  ledger rows and its audit row are written together or not at all. op: a token the page makes for
+  each form (16 to 64 of A-Z a-z 0-9 _ -) and keeps until the change succeeds: the same op again (a
+  double tap, a retry, a second admin's old form) changes nothing and answers {again: true}.
+  Logins, log-outs and password changes are logged too. Nothing in the panel edits or deletes the
+  log. Every query has bound parameters; every list is 50 rows a page with a cursor for the next.
+- THE PAGES
+  HOME: GET home -> accounts (all, open, blocked, moved; the limit max_accounts), seen in the last 5
+    minutes and 24 h, new today, the coins in play (DEPOSIT, WINNING, held in rooms), withdrawals
+    waiting (count, coins), today's paid orders (count, rupees), rooms open and running, the
+    maintenance text, the notice and the switches.
+  BONUS TO ALL (on HOME): GET bonus/preview?amount=&wallet=&reason=&once= -> {count, total}; POST
+    bonus {amount 1..10000, wallet: deposit (default) | winning, reason 1..80, once, expect, op} ->
+    {again, count, total}. One set-based batch for every open account (closed = 0: neither blocked
+    nor moved): the balance, a ledger row each (kind admin_bonus, note = the reason, ref "L<n>" =
+    the audit row; the player reads "Bonus: <reason>"), and one audit row bonus_all {wallet, amount,
+    once, accounts, total}. The gate counts again: when the count is not `expect` (the number the
+    confirm showed), 409 "count" {count, total} and nothing is paid. once: leaves out the accounts
+    that had an admin_bonus with this reason (any case) and, for the reason "Welcome bonus", the
+    accounts whose first hello gave them the welcome bonus (kind bonus). The one-time welcome bonus
+    for the accounts made before signup_bonus existed is this call: 10, deposit, "Welcome bonus",
+    once.
+  WITHDRAWALS: GET withdrawals?state=requested|paid|rejected|all -> {list, next, counts} (waiting
+    ones oldest first, the others newest first); each with the player, the UPI id, the coins, the
+    times and the answer. POST withdrawals/answer {wid, action: paid | rejected, note, op} -> {again,
+    state, back_to}: paid (note 0..120 characters, e.g. the bank reference; no coins move) or
+    rejected (a reason 1..120: the coins go back to WINNING in the same batch, a withdraw_back row
+    the player reads as "Withdrawal rejected: <reason>"). Only a request still 'requested' is
+    answered, once: else 409 "state" {state, by}. A rejected request's coins go to the account the
+    player's coins are in now: the account itself or, after a recovery, the end of its moved_to
+    chain (at most 8 hops); when that account is gone, 409 "gone" (only DONE is left). The game's
+    /v1/tx shows the state and the note.
+  USERS: GET users?q=&sort=seen|deposit|winning|created -> {list, next, count}: every account,
+    newest activity first (or by coins), with DEPOSIT (COINS), WINNING (DIAMONDS), created, last
+    seen, version and state (open | blocked | moved); q: a part of the name (any case) or the start
+    of the id. GET user?id= -> the account, the account it was moved from, its withdrawals, orders,
+    rooms, the audit rows about it and its ledger (gifts both ways); for a deleted account, when and
+    why.
+    ADD / MINUS: POST user/coins {id, action: add | minus, wallet: deposit | winning, amount
+      1..100000, reason 1..120, op} -> {again, deposit, winning}: a ledger row of kind admin
+      ("Added by admin: <reason>" / "Removed by admin: <reason>"). Never below zero in either wallet
+      (409 "low" {have}); not on an account a recovery closed (409 "moved"). BONUS for one player is
+      this ADD.
+    BLOCK: POST user/block {id, reason, confirm, op}; UNBLOCK: POST user/unblock {id, reason?, op}.
+      See BLOCK below.
+    DELETE: POST user/delete {id, reason, confirm, op}: refused (409 "busy") while the account is in
+      an open or running paid room, hosts one, or has an order of the last 24 h still pending. One
+      batch: its waiting withdrawals are rejected (the coins back to WINNING of the account the
+      player's coins are in now, "Withdrawal rejected: Account deleted: <reason>"), the coins left
+      are written off (kind writeoff, "Removed (account deleted): <reason>"), its restore row and
+      the account row are deleted. The ledger, orders, withdrawals, entries and gifts stay for the
+      books. The phone's next hello makes a new account (with a welcome bonus, while there is room).
+    confirm (BLOCK and DELETE): the player's name (any case) or the first 8 characters of the id,
+      checked in the batch's gate; else nothing happens (409).
+  TRANSACTIONS: GET ledger?pid=&q=&kind=&from=&to=&ref=&before= -> {list, next}: the ledger of
+    every account, newest first (q: a player; kind: one ledger kind, gift for the gifts; from / to:
+    IST dates; ref: an order, a challenge, a withdrawal or "L<n>"), each row with its DEPOSIT and
+    WINNING change and the reason the player reads. GET orders?state=&q=&after= -> the coin orders
+    (q: an order id, a UTR or a player), never an order's secrets.
+  ROOMS: GET rooms?state=open|running|done|refunded|all -> {list, next, counts}: the paid challenges
+    with their entries (the ones past their deadline marked). FORCE REFUND: POST rooms/refund {tid,
+    reason, op} -> {again, state}: an open or running challenge becomes 'refunded' (outcome
+    "admin") and every live entry's fee goes back to the wallets it came from, through the refund
+    statements of src/settle.js; a challenge that settled meanwhile: 409, nothing happens.
+  SETTINGS: GET settings -> {list: [{key, value (in force), def, stored, bad, at, by}]}. POST
+    settings {key, value, reason?, op}: the value is checked by the loader's own check (400 "bad"
+    {field: "value", msg} says what is allowed) and stored as checked; POST settings/reset {key, op}
+    deletes the row (the default again). Every phone follows within about 30 s (RUNTIME SETTINGS).
+  ADMIN: the password change, the sessions, and GET log?action=&target=&before= -> the audit log,
+    newest first, with the player each row is about.
+- BLOCK: closed = 1 and blocked = 1. The API answers every signed call 403 "blocked"; the relay
+  refuses the account's login at once (CONNACK 5) and closes its connections already open (and
+  deletes its retained messages) at its next hourly alarm; restore (find), recovery and gifts to it
+  are refused, as for any closed account. Its coins, recovery code and restore row stay; ADD /
+  MINUS may still correct it; it gets no BONUS TO ALL and still counts against max_accounts.
+  UNBLOCK: closed = 0, blocked = 0, only for a blocked account. An account a recovery closed
+  (moved_to set, blocked = 0) can be neither blocked nor unblocked, so RESTORE COINS keeps its
+  meaning.
+- Nothing secret is answered or logged: no password, hash, salt, session token or session id, IP,
+  restore blob or order secret (an internal fault logs only its message).
+
 CLIENT (the game)
 - ServerApi (autoload "Server"): one queue, one request at a time, 8 s timeout, signs with Cloud.
   hello once per app run when the lobby opens (after Cloud.prepare_identity), then GET /v1/lobby
@@ -427,6 +569,8 @@ ERROR CODES -> TEXT
   server_full "SERVER IS FULL" (with SERVER_FULL_TEXT) |
   anything else or no answer "SERVER NOT REACHABLE"
   (other codes: bad, big, route, method, server, none, host, player, pay.)
+  blocked (403: the admin panel blocked this account; a game that does not know the code shows
+  SERVER NOT REACHABLE and keeps trying, unlike "closed").
   Codes of the runtime settings, the wallets, gifts and restore (the game's own words for them):
   maintenance {msg} (show msg), off {what}, win, deposit {deposit}, amount {amounts}, to, cap
   {left}, op, rate.
@@ -448,3 +592,7 @@ CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   The relay's (relay/src/hub.js): CLOCK_SLACK 12 h; MAX_PAYLOAD 16 KB; MAX_RETAINED 5000;
   MAX_RETAINED_PAYLOAD 8 KB; MAX_RETAINED_PER_ID 128; MAX_SUBS 40; RATE_PER_S 120; MAX_CONNS 2000;
   MAX_CONNS_PER_ID 3; CONNECT_WAIT 30 s; PRUNE_EVERY 1 h; KEEP_MAX 7 days; CHECK_CHUNK 400.
+  The admin panel's (admin/src): ITER 40000 (a stored row may have 10000..100000); PW_MIN 12; PW_MAX
+  256; SESSION_MAX 12 h; IDLE_MAX 2 h; SEEN_STEP 1 min; REAUTH_MAX 5 min; SESSIONS_PER_USER 10;
+  FAIL_IP_MAX 5 in 15 min; FAIL_ALL_MAX 30 an hour; LOCK 15 min; PAGE 50; COINS_MAX 100000 (one ADD
+  or MINUS); BONUS_MAX 10000 (each, one BONUS TO ALL); ADMIN_BODY 16 KB. Worker secret: ADMIN_PATH.
