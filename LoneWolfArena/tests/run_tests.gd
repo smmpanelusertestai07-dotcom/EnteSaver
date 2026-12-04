@@ -3108,7 +3108,7 @@ func _test_release_fixes() -> void:
 	var clear: Color = ProjectSettings.get_setting("rendering/environment/defaults/default_clear_color")
 	_check(clear.get_luminance() < 0.05, "scene changes never flash a light clear colour (%s)" % str(clear))
 	var ver := String(ProjectSettings.get_setting("application/config/version", ""))
-	_check(ver == "1.12.0", "the version shown (login) is the project's 1.12.0 (%s)" % ver)
+	_check(ver == "1.13.0", "the version shown (login) is the project's 1.13.0 (%s)" % ver)
 	# The version is on the login screen only (the reference's convention); the boot screen has none.
 	_check(FileAccess.get_file_as_string("res://scripts/login.gd").contains("application/config/version"),
 		"the login screen shows the project's version")
