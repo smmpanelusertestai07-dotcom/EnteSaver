@@ -19,6 +19,8 @@ extends RefCounted
 ##   "bye" takes its player off the list (a forged or an old one does not);
 ## - the pace: a burst of packets (DELETE MY DATA's deletes) never puts more than the relay's
 ##   RATE_PER_S packets in one calendar second, and a heavy match's steady rate is never held back;
+## - groups and rooms: the beat every GROUP_SLOW_BEAT_S between phones of this version only (each
+##   says "bt"), GROUP_BEAT_S with an older one; seated in a room's group no join asks;
 ## - the topics: every topic and filter the game uses passes the relay's okTopic, every retained
 ##   message it writes passes mayRetain (as its owner), the fr / fa / fm filter brings this phone's
 ##   waiting messages and nothing else.
@@ -65,6 +67,7 @@ static func run(runner: Node) -> void:
 	me._backoff()
 	me._presence(key, other)
 	me._pace()
+	me._groups(key)
 	me._topics(key, other)
 	Server.hello_ok = saved_server[0]
 	Server.full = saved_server[1]
@@ -367,6 +370,55 @@ func _pace() -> void:
 			held += 1
 	_check(held == 0, "a packet every frame (62 a second) is never held back (%d frames held)" % held)
 	_check(Cloud.SEND_BURST + Cloud.SEND_RATE < Mock.RATE_PER_S, "the pace's worst second (burst and rate) stays under the relay's RATE_PER_S")
+
+
+## Groups and rooms: the beat slows down between phones of this version only; a player seated in
+## a room's group asks the host nothing more (the group's beats say the room is there).
+func _groups(key: CryptoKey) -> void:
+	var c := Spy.new()
+	c._use_key(key)
+	var a := "a1".repeat(16)
+	var b := "b2".repeat(16)
+	var cr := Crypto.new()
+	c._grp = {"gid": "cd".repeat(16), "seq": 0, "aes": cr.generate_random_bytes(32), "mac": cr.generate_random_bytes(32)}
+	c.group = {"leader": c.my_id, "members": [{"id": c.my_id}, {"id": a}, {"id": b}]}
+	_check(c.group_beat_s() == Cloud.GROUP_BEAT_S and c._group_timeout_ms(a) == Cloud.GROUP_TIMEOUT_MS,
+		"a group of older phones: the beat and the wait as before")
+	c._grp.slow = {a: true}
+	_check(c.group_beat_s() == Cloud.GROUP_BEAT_S and c._group_timeout_ms(a) == Cloud.GROUP_SLOW_TIMEOUT_MS
+		and c._group_timeout_ms(b) == Cloud.GROUP_TIMEOUT_MS, "a leader with an older member beats as before; a member of this version is waited for longer")
+	c._grp.slow[b] = true
+	_check(c.group_beat_s() == Cloud.GROUP_SLOW_BEAT_S, "a leader whose members are all of this version beats every GROUP_SLOW_BEAT_S")
+	c.group.leader = a
+	_check(c.group_beat_s() == Cloud.GROUP_SLOW_BEAT_S, "a member of a leader of this version beats slowly")
+	(c._grp.slow as Dictionary).erase(a)
+	_check(c.group_beat_s() == Cloud.GROUP_BEAT_S, "... of an older leader as before")
+	_check(Cloud.GROUP_SLOW_TIMEOUT_MS >= 3 * int(Cloud.GROUP_SLOW_BEAT_S * 1000.0) and Cloud.GROUP_TIMEOUT_MS >= 3 * int(Cloud.GROUP_BEAT_S * 1000.0),
+		"a phone has left only after three beats did not come")
+	var beat := {"k": "gbeat"}
+	var sealed := c._group_packet(beat)
+	var back := c._unseal(sealed, c._grp.aes, c._grp.mac)
+	_check(beat.has("bt") and back.has("bt"), "what this phone says in its group says it is of this version (bt)")
+	c.free()
+	# Seated in a room's group: no asks; still joining: asks, and the join gives up in time.
+	var g := Spy.new()
+	g._use_key(key)
+	g._connected = true
+	g._grp = {"gid": "ef".repeat(16), "joining": false}
+	g.group = {"leader": a, "room": "123456", "members": [{"id": a}, {"id": g.my_id}]}
+	g._join = {"code": "123456", "key": cr.generate_random_bytes(32), "t": 100000, "ask_t": 0.0}
+	g.join_state = "in"
+	for i in 30:
+		g._tick_room(1.0, 100000 + 1000 * (i + 1))
+	var asks := g.said.filter(func(m: Array) -> bool: return String(m[0]).begins_with(Cloud.ROOT + "/c/"))
+	_check(asks.is_empty() and g.join_state == "in", "seated in the room's group: no asks in 30 s, the room kept (%d)" % asks.size())
+	g._grp.joining = true
+	g._join.t = 200000
+	for i in 30:
+		g._tick_room(1.0, 200000 + 1000 * (i + 1))
+	asks = g.said.filter(func(m: Array) -> bool: return String(m[0]).begins_with(Cloud.ROOT + "/c/"))
+	_check(asks.size() >= 2 and g.join_state == "none", "a join not seated yet asks, and gives up when nobody answers (%d asks)" % asks.size())
+	g.free()
 
 
 func _topics(key: CryptoKey, other_key: CryptoKey) -> void:

@@ -455,6 +455,12 @@ const SEEK_UNLISTED_MS := 8000 # a seeker heard this long and not listed is chal
 const GROUP_MAX := NetGroup.MAX
 const GROUP_BEAT_S := 3.0             # the leader's roster and each member's beat
 const GROUP_TIMEOUT_MS := 12000       # a member (or the leader) silent this long has left the group
+## Between phones of this version (each group message of theirs says "bt"): the beat every
+## GROUP_SLOW_BEAT_S, and silent GROUP_SLOW_TIMEOUT_MS has left (a phone leaving says so at once:
+## "gleave", "gend"; one gone without a word is noticed that much later). A phone watched by an
+## older one (the leader by any older member, a member by an older leader) beats GROUP_BEAT_S.
+const GROUP_SLOW_BEAT_S := 10.0
+const GROUP_SLOW_TIMEOUT_MS := 35000
 const GROUP_RATE := 6.0               # group room messages taken per second and sender (burst 12)
 const MULTI_RATE := 120.0             # match room messages taken per second and member (states, events)
 var group := {}
@@ -879,9 +885,11 @@ func _process(delta: float) -> void:
 			_connect()
 	if _ws == null:
 		if (_want_lobby or in_session) and _key != null:
-			if relay_refused == "hello" and Server.hello_ok:
+			if relay_refused == "hello" and (Server.hello_ok or Server.full or Server.closed):
 				relay_refused = ""
-				_retry_t = minf(_retry_t, randf_range(0.2, 1.0))     # the account exists now: the relay again
+				# (the server answered: the account exists now, the relay again; or there is none,
+				# and _connect says so without asking the relay: SERVER IS FULL, a closed account)
+				_retry_t = minf(_retry_t, randf_range(0.2, 1.0))
 			_retry_t -= delta
 			if _retry_t <= 0.0:
 				_connect()
@@ -1019,9 +1027,13 @@ func _tick_room(delta: float, now := Time.get_ticks_msec()) -> void:
 			_room_send({"k": "pi", "i": _ping_n})
 	if not _join.is_empty() and not in_session:
 		# Asking to join, then (let in) asking again now and then: the host answers while its room
-		# is open, so a room that closed or a host that left is noticed (join_state "none").
+		# is open, so a room that closed or a host that left is noticed (join_state "none"). Seated
+		# in the room's group, its own beats tell that (GROUP_TIMEOUT_MS: _room_gone): no asks then.
+		var seated := join_state == "in" and in_room() and not bool(_grp.get("joining", false))
+		if seated:
+			_join.t = now
 		_join.ask_t = float(_join.ask_t) - delta
-		if _join.ask_t <= 0.0 and join_state in ["asking", "in"]:
+		if _join.ask_t <= 0.0 and join_state in ["asking", "in"] and not seated:
 			_join.ask_t = 2.0 if join_state == "asking" else 5.0
 			_publish_json(ROOT + "/c/" + String(_join.code), {"t": "ask", "from": my_id, "name": String(Game.profile.name),
 				"bundle": String(Game.profile.bundle), "pk": _pk_pem, "mac": _room_tag(_join.key, "ask", my_id), "rv": RoomRules.TEXT_V,
@@ -5048,7 +5060,8 @@ func _bucket(key: String, rate: float, burst: float) -> bool:
 # GROUP_BEAT_S), "gleave" (EXIT GROUP), "gkick" {id} (the leader's REMOVE), "gend" (DISBAND),
 # "gstart" {room, aes, mac, size, roster: [[slot, id, name, bundle, team]]} (the leader's START of the
 # group's own match: every member joins that match room). Silent GROUP_TIMEOUT_MS: a member is
-# dropped by the leader; the leader silent that long, the group is gone.
+# dropped by the leader; the leader silent that long, the group is gone (between phones of this
+# version, whose messages say "bt": GROUP_SLOW_BEAT_S and GROUP_SLOW_TIMEOUT_MS, group_beat_s).
 const GROUP_JOIN_S := 1.0
 
 
@@ -5710,6 +5723,7 @@ func group_duel_tag(sender: String) -> String:
 # decides: a silent host, real or made up, cannot hold the search. Builds up to 1.11.0 sign no
 # "gseek": the two kinds search side by side and are not matched with each other.
 const MM_SEEK_S := 2.0
+const MM_ALONE_S := 6.0               # ... no other unit heard: this often (a unit new to it is answered at once)
 const MM_SEEN_MS := 6000              # a searching unit not heard this long is left out
 const MM_ACCEPT_MS := 15000           # the host waits this long for every unit's "gacc"
 const MM_SNUB_MS := 20000             # a unit that did not take the host's "gmatch" is skipped this long (doubled each further time)
@@ -5814,6 +5828,8 @@ func _on_gseek(payload: PackedByteArray) -> void:
 	if last.size() > MM_UNITS_MAX * 8:
 		last.clear()                 # (bounded; at worst one recorded "gseek" is taken once more)
 	last[id] = ts
+	if not units.has(id):
+		_mm.seek_t = minf(float(_mm.seek_t), 0.2)     # a unit new to this search hears it at once
 	units[id] = {"m": unit, "pk": pk, "saw": saw, "c": c, "ms": Time.get_ticks_msec()}
 
 
@@ -5867,7 +5883,7 @@ func _tick_mm(delta: float, now: int) -> void:
 		_mm.c = _crypto.generate_random_bytes(4).hex_encode()
 	_mm.seek_t = float(_mm.seek_t) - delta
 	if float(_mm.seek_t) <= 0.0:
-		_mm.seek_t = MM_SEEK_S
+		_mm.seek_t = MM_SEEK_S if not units.is_empty() else MM_ALONE_S
 		# (the units that hear this one first: at most 12 are named)
 		var heard := units.keys()
 		heard.sort_custom(func(a: String, b: String) -> bool: return _mm_hears(a) and not _mm_hears(b))
@@ -6060,6 +6076,7 @@ func _group_send(d: Dictionary) -> void:
 ## group's keys.
 func _group_packet(d: Dictionary) -> PackedByteArray:
 	_grp.seq = int(_grp.seq) + 1
+	d["bt"] = 1                          # (this version's: it beats slowly with phones that say so too, group_beat_s)
 	if _key != null and not in_room() and bool(_grp.get("sign", false)):
 		# A group's leader (not a room's host: below) signs all it says ("sg", group_msg_text).
 		d["sg"] = _sign(group_msg_text(String(_grp.gid), my_id, int(_grp.seq), d))
@@ -6264,6 +6281,10 @@ func _on_group(payload: PackedByteArray) -> void:
 		_grp.their[f] = n
 	var now := Time.get_ticks_msec()
 	_grp.seen[f] = now
+	if d.has("bt"):
+		if not _grp.has("slow"):
+			_grp.slow = {}
+		_grp.slow[f] = true              # (a phone of this version: group_beat_s, _group_timeout_ms)
 	if f == leader and (proven or host_pk == ""):
 		_grp.leader_ms = now
 	match k:
@@ -6450,14 +6471,14 @@ func _tick_group(delta: float, now: int) -> void:
 		return
 	_grp.beat_t = float(_grp.beat_t) - delta
 	if float(_grp.beat_t) <= 0.0:
-		_grp.beat_t = GROUP_BEAT_S
+		_grp.beat_t = group_beat_s()
 		if leader == my_id:
 			_group_roster()
 		else:
 			_group_send({"k": "gbeat"})
 	_gvk_tick(now)
 	if leader != my_id:
-		if now - int(_grp.leader_ms) > GROUP_TIMEOUT_MS:
+		if now - int(_grp.leader_ms) > _group_timeout_ms(leader):
 			if in_room():
 				_room_gone("THE HOST OF ROOM %s LEFT")
 			else:
@@ -6466,7 +6487,7 @@ func _tick_group(delta: float, now: int) -> void:
 		return
 	var gone := []
 	for m: Dictionary in group.members:
-		if String(m.id) != my_id and now - int((_grp.seen as Dictionary).get(String(m.id), now)) > GROUP_TIMEOUT_MS:
+		if String(m.id) != my_id and now - int((_grp.seen as Dictionary).get(String(m.id), now)) > _group_timeout_ms(String(m.id)):
 			gone.append(String(m.id))
 	for id: String in gone:
 		_group_drop(id)
@@ -6478,6 +6499,28 @@ func _tick_group(delta: float, now: int) -> void:
 	if (group.members as Array).size() <= 1 and pending.is_empty() and search_needed == 0 and not in_room():
 		_group_close(false)              # nobody joined and no invite waits: no group (a room stays open)
 		group_changed.emit()
+
+
+## The beat this phone keeps in its group: GROUP_SLOW_BEAT_S when every phone that watches it said
+## "bt" (this version's: the leader for a member, every other member for the leader), else
+## GROUP_BEAT_S.
+func group_beat_s() -> float:
+	if _grp.is_empty() or not _grp.has("slow"):
+		return GROUP_BEAT_S
+	var slow: Dictionary = _grp.slow
+	var leader := String(group.get("leader", ""))
+	if leader != my_id:
+		return GROUP_SLOW_BEAT_S if slow.has(leader) else GROUP_BEAT_S
+	for m: Dictionary in group.get("members", []):
+		if String(m.id) != my_id and not slow.has(String(m.id)):
+			return GROUP_BEAT_S
+	return GROUP_SLOW_BEAT_S
+
+
+## How long the phone `id` may be silent in this group before it has left: GROUP_SLOW_TIMEOUT_MS for
+## one that said "bt" (it beats slowly), else GROUP_TIMEOUT_MS.
+func _group_timeout_ms(id: String) -> int:
+	return GROUP_SLOW_TIMEOUT_MS if _grp.has("slow") and (_grp.slow as Dictionary).has(id) else GROUP_TIMEOUT_MS
 
 
 ## The leader starts the group's own match: a fresh match room and keys (inside the group room's

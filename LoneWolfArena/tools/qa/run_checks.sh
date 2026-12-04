@@ -2,6 +2,7 @@
 # Every automated check of Lone Wolf Arena, the same set CI runs. Run from anywhere:
 #   tools/qa/run_checks.sh            all checks (a few minutes)
 #   tools/qa/run_checks.sh quick      import, compile check and unit tests only
+#   LW_CHECKS="cloud room" tools/qa/run_checks.sh    only the steps named (any of the ones below)
 # Checks (each fails the run on its own):
 #   textures               the 3D textures keep their phone import settings (texture_import.py)
 #   tests/check.tscn       every script compiles with the autoloads present
@@ -81,6 +82,7 @@ export LW_SERVER_URL=http://127.0.0.1:9
 fail=0
 step() { # step <name> <command...>
   local name="$1"; shift
+  if [ -n "${LW_CHECKS:-}" ] && [[ " $LW_CHECKS " != *" $name "* ]]; then return 0; fi
   if "$@" > "$LOGS/$name.log" 2>&1; then
     echo "ok    $name"
   else
