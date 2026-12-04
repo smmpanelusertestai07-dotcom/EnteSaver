@@ -145,14 +145,14 @@ static func run_delete(panel: SettingsPanel) -> void:
 
 
 ## What the notice after the deletion says: everything on the phone is gone, and whether the relay
-## was asked to delete its copies (else how long the old card stays listed).
+## was asked to delete its copies (else when the relay deletes them by itself: Cloud.RELAY_KEEP_DAYS).
 static func done_text(told: bool) -> String:
 	if told:
 		return ("Everything Wolf Arena kept on this phone is deleted, and the relay was asked to delete your player card, "
 			+ "friend requests and messages.")
 	return ("Everything Wolf Arena kept on this phone is deleted. The relay could not be reached: if this phone was ever "
-		+ "online, other players' games stop showing your old player card %d days after you were last online.") \
-		% roundi(Cloud.CARD_MAX_AGE_S / 86400.0)
+		+ "online, the relay deletes your old player card and messages by itself once they are %d days old (your card "
+		+ "is renewed only while you are online).") % Cloud.RELAY_KEEP_DAYS
 
 
 ## The waiting screen over the panel (node "Erasing"): a dark box with the title, a line that

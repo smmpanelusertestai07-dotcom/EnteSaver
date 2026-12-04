@@ -115,8 +115,7 @@ static func privacy_sections() -> Array:
 	var stun := PackedStringArray()
 	for srv: Array in NetDirect.STUN_SERVERS:
 		stun.append(String(srv[0]))
-	var card_days := roundi(Cloud.CARD_MAX_AGE_S / 86400.0)
-	var request_days := roundi(Cloud.REQUEST_MAX_AGE_S / 86400.0)
+	var keep_days := Cloud.RELAY_KEEP_DAYS
 	var server := ServerApi.BASE_URL.get_slice("://", 1).get_slice("/", 0).get_slice(":", 0)
 	return [
 		["", "Wolf Arena has no passwords and no e-mail sign-up: your phone makes a random key pair, and your "
@@ -134,7 +133,8 @@ static func privacy_sections() -> Array:
 			+ "(%s), signed in with your player ID. The relay only passes messages on between players' phones. "
 			+ "While you are online it tells the players in the lobby your random player ID, name, outfit and public "
 			+ "key, and whether you are in a match right now (only that, nothing about the match), so friends see you "
-			+ "ONLINE or IN A MATCH. The relay keeps a few things for a limited time: your player card (your player "
+			+ "ONLINE or IN A MATCH. The relay keeps a few things for a limited time (it deletes each once it is %d "
+			+ "days old): your player card (your player "
 			+ "ID, name, outfit and public key, your name card (profile picture, banner and signature line) and level, "
 			+ "your career summary (matches, wins, kills, K/D and headshot rate) unless you turn SHOW MY CAREER off "
 			+ "(Settings, ONLINE), and the time you were last online), so friends can find you and send you requests "
@@ -148,7 +148,7 @@ static func privacy_sections() -> Array:
 			+ "player online can see its name, your name and player ID, its room ID, its mode and rules, how many "
 			+ "players are in it, whether it has a password (never the password) and which version of the room "
 			+ "messages your game uses; a private room is never listed. Like any internet service, the relay sees "
-			+ "your phone's internet (IP) address while it is connected; it does not store it.") % relay],
+			+ "your phone's internet (IP) address while it is connected; it does not store it.") % [relay, keep_days]],
 		["The game's server: your account and coins", ("COINS and PAID CUSTOM rooms use the game's own server (%s). "
 			+ "There is no password: your phone signs what it sends with the key behind your player ID. The server "
 			+ "keeps your account: your player ID, name and public key and which version of the game you play; your "
@@ -205,12 +205,12 @@ static func privacy_sections() -> Array:
 			+ "friend requests you sent or got that are still waiting there, your answers to them and the last chat "
 			+ "message to and from each friend. Uninstall the game, or clear its data (Android Settings, Apps, Wolf Arena, "
 			+ "Storage): that too deletes everything on this phone, but asks the relay nothing. Whatever the relay still "
-			+ "keeps (after that, or when there was no internet): other players' games stop showing your player card "
-			+ "%d days after you were last online, and friend requests and chat messages you sent are dropped after "
-			+ "%d days at the latest. The game's server is not asked to delete anything: your coin account stays there "
+			+ "keeps (after that, or when there was no internet), it deletes by itself once it is %d days old, your "
+			+ "player card included (it is renewed only while you are online); an unread chat message may go sooner. "
+			+ "The game's server is not asked to delete anything: your coin account stays there "
 			+ "under your old player ID (its name, public key, coins and their history, and its challenge entries), and "
 			+ "no game can sign in to it again once the key behind that ID is gone, unless you saved its recovery code "
-			+ "(RESTORE COINS moves its coins to a new account and closes the old one).") % [card_days, request_days]],
+			+ "(RESTORE COINS moves its coins to a new account and closes the old one).") % keep_days],
 	]
 
 

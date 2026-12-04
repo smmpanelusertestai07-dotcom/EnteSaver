@@ -73,9 +73,13 @@ func _check_texts() -> void:
 		"the Privacy Notice says what leaves the phone: the relay, the server, the direct connection, the local network (%s)" % leaves)
 	for srv: Array in NetDirect.STUN_SERVERS:
 		_check(notice.contains(String(srv[0])), "the Privacy Notice names the STUN server %s" % srv[0])
-	_check(notice.contains("%d days after you were last online" % roundi(Cloud.CARD_MAX_AGE_S / 86400.0))
-		and notice.contains("dropped after %d days" % roundi(Cloud.REQUEST_MAX_AGE_S / 86400.0)),
-		"the Privacy Notice gives the card and request ages of cloud.gd")
+	# How long the relay keeps things: its own retention (Cloud.RELAY_KEEP_DAYS, the relay's KEEP_MAX),
+	# where the notice lists what it keeps and under DELETE MY DATA; the games' own ages (a card no
+	# longer listed, a request dropped) are longer and never come into play.
+	_check(notice.contains("for a limited time (it deletes each once it is %d days old)" % Cloud.RELAY_KEEP_DAYS)
+		and notice.contains("it deletes by itself once it is %d days old, your player card included" % Cloud.RELAY_KEEP_DAYS)
+		and Cloud.RELAY_KEEP_DAYS * 86400 <= mini(Cloud.CARD_MAX_AGE_S, Cloud.REQUEST_MAX_AGE_S),
+		"the Privacy Notice gives the relay's retention of cloud.gd (%d days)" % Cloud.RELAY_KEEP_DAYS)
 	# What the player card carries (Cloud.card_text: id, name, outfit, time; card v2's card2_text adds
 	# the picture, banner, level and signature from Cloud.my_card; the card adds the public key) is
 	# what the notice lists. A card that carries more needs the notice changed.
@@ -332,8 +336,9 @@ func _check_delete_my_data() -> void:
 		t += 0.2
 	_check(ok != null and ok.visible, "the deletion ends with a notice (%.1fs)" % t)
 	var said := (erasing.find_child("EraseText", true, false) as Label).text if erasing else ""
-	_check(said.contains("Everything Wolf Arena kept on this phone is deleted") and said.contains("could not be reached"),
-		"the notice says what was deleted, and that the relay could not be reached (%s)" % said)
+	_check(said.contains("Everything Wolf Arena kept on this phone is deleted") and said.contains("could not be reached")
+		and said.contains("by itself once they are %d days old" % Cloud.RELAY_KEEP_DAYS),
+		"the notice says what was deleted, that the relay could not be reached, and when it deletes by itself (%s)" % said)
 	_check(not bool(Game.profile.guest_ok) and Game.profile.name == "ROOKIE" and int(Game.profile.xp) == 0
 		and Game.cloud.my_id == "" and Game.settings.vibrate_damage == false, "a new install's profile and settings, no player ID")
 	if ok:
