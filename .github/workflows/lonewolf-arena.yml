@@ -213,13 +213,13 @@ jobs:
       # The app and its downloaded game data (no account files) carry over between runs.
       - name: Restore the app from an earlier run
         id: app_cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # actions/cache 5.1.0 (Node 24)
         with:
           path: ref_app
           key: ref-app-${{ inputs.reference_app }}-${{ steps.week.outputs.w }}
 
       - name: Restore the game data from an earlier run
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # actions/cache 5.1.0 (Node 24)
         with:
           path: ref_state
           key: ref-state-${{ inputs.reference_app }}-${{ github.run_id }}
@@ -247,7 +247,7 @@ jobs:
 
       - name: Save the app for later runs
         if: steps.app_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # actions/cache 5.1.0 (Node 24)
         with:
           path: ref_app
           key: ref-app-${{ inputs.reference_app }}-${{ steps.week.outputs.w }}
@@ -280,7 +280,7 @@ jobs:
 
       - name: Save the game data for later runs
         if: always() && hashFiles('ref_state/**') != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # actions/cache 5.1.0 (Node 24)
         with:
           path: ref_state
           key: ref-state-${{ inputs.reference_app }}-${{ github.run_id }}
@@ -333,7 +333,7 @@ jobs:
         run: echo "w=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
 
       - name: Restore the app from an earlier run
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # actions/cache 5.1.0 (Node 24)
         with:
           path: ref_app
           key: ref-app-${{ inputs.reference_app }}-${{ steps.week.outputs.w }}
