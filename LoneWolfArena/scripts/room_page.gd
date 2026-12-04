@@ -780,7 +780,7 @@ static func _action_row(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 			go.call())
 	root.add_child(start)
 	if not Server.room_paid(Game.cloud_service()).is_empty() and bool(paid_state(Game.cloud_service()).get("host", false)):
-		var fee_note := UI.label(RoomCreate.HOST_FEE_LINE, 14, UI.ACCENT, "bold")
+		var fee_note := UI.label(RoomCreate.HOST_FEE_LINE.replace(". ", ".\n"), 14, UI.ACCENT, "bold")   # (a sentence a line)
 		fee_note.name = "RoomFeeWhen"
 		fee_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		fee_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
