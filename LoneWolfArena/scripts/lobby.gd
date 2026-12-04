@@ -51,6 +51,10 @@ extends Node3D
 ## 2D plates HeroPlate and MemberPlate_<1..3>, scripts/lobby_plate.gd, show them under the feet).
 
 const PODIUM_TOP := 0.24
+## The podium's edge (amber like the UI accent, kept within 0..1: the Compatibility renderer clamps
+## brighter colours per channel, which turned an "HDR" amber into yellow-lime) and its light pool.
+const PODIUM_EDGE := Color(1.0, 0.68, 0.05)
+const PODIUM_POOL := Color(1.0, 0.55, 0.25, 0.55)
 ## Camera: distance and heights of the main and wardrobe views; the x offset is worked out per
 ## screen aspect so the character stands at HERO_X (main) / WARD_X (wardrobe) of the width.
 const CAM_DIST := 3.55
@@ -82,6 +86,12 @@ const MODE_ART := {
 
 var model: CharacterModel
 var camera: Camera3D
+## The podium's glowing edge and its light pool on the floor: amber, or the blue of an outfit with
+## an aura while the hero wears it (wear).
+var podium_edge: MeshInstance3D
+var podium_pool: MeshInstance3D
+## The aura of the outfit the hero wears (LobbyAura, on his model; made the first time one is worn).
+var aura: LobbyAura
 var ui: CanvasLayer
 var start_btn: Button
 ## The mode card above START (node ModeCard: opens SELECT MODE) and what follows the mode.
@@ -201,11 +211,38 @@ func _apply_quality() -> void:
 	if motes:
 		motes.visible = g >= 1 and bool(Game.settings.visual_effects)
 		motes.emitting = motes.visible
+	if aura:
+		aura.set_quality(g, bool(Game.settings.visual_effects))
 	# an outfit's emission (CharacterModel.glow_wanted): off on LOW, on every model on the stage
 	for cm: Variant in [model] + _member_models.values():
 		if is_instance_valid(cm):
 			(cm as CharacterModel).set_glow(g >= 1)
 	PerfGovernor.attach(self, float(q[0]), false)
+
+
+## Puts an outfit on the hero (the saved one, or the WARDROBE's preview) with what goes with it on
+## the stage: an outfit with an aura (CharacterModel.BUNDLE_INFO) gets it behind the hero and the
+## podium's edge and light in its blue; any other outfit, the stage's own amber.
+func wear(bundle_id: String) -> void:
+	if model == null:
+		return
+	model.apply_bundle(bundle_id)
+	_dress_stage()
+
+
+func _dress_stage() -> void:
+	var on := model != null and bool(CharacterModel.bundle_info(model.bundle).get("aura", false))
+	if on and aura == null:
+		aura = LobbyAura.new()
+		model.add_child(aura)
+		var g := clampi(int(Game.settings.graphics), 0, STAGE_QUALITY.size() - 1)
+		aura.set_quality(g, bool(Game.settings.visual_effects))
+	if aura:
+		aura.set_shown(on)
+	if podium_edge:
+		(podium_edge.material_override as StandardMaterial3D).albedo_color = LobbyAura.EDGE_COLOR if on else PODIUM_EDGE
+	if podium_pool:
+		(podium_pool.material_override as StandardMaterial3D).albedo_color = LobbyAura.POOL_COLOR if on else PODIUM_POOL
 
 
 func _mark_start() -> void:
@@ -336,6 +373,7 @@ func _build_stage() -> void:
 	model.setup(String(Game.profile.bundle), false)
 	model.pose_choice = String(Game.profile.lobby_pose)    # WARDROBE > LOBBY POSE ("" = random)
 	model.play_lobby(true)          # the hero also cheers now and then
+	_dress_stage()
 	group_view = Node3D.new()
 	group_view.name = "GroupMembers"
 	add_child(group_view)
@@ -440,12 +478,13 @@ func _build_podium() -> void:
 	edge.rings = 1
 	var em := MeshInstance3D.new()
 	em.mesh = edge
-	# amber like the UI accent. Kept within 0..1: the Compatibility renderer clamps brighter
-	# colours per channel, which turned an "HDR" amber into yellow-lime (R = G = 1)
-	em.material_override = _unshaded(Color(1.0, 0.68, 0.05))
+	# amber like the UI accent (PODIUM_EDGE); an outfit with an aura turns it blue (wear)
+	em.name = "PodiumEdge"
+	em.material_override = _unshaded(PODIUM_EDGE)
 	em.position = Vector3(0, PODIUM_TOP - 0.03, 0)
 	em.rotation.y = PI / 6.0
 	add_child(em)
+	podium_edge = em
 	# light pool on the floor around the podium
 	var glow := UI.texture("res://assets/textures/glow.png")
 	if glow:
@@ -453,9 +492,11 @@ func _build_podium() -> void:
 		var qm := PlaneMesh.new()
 		qm.size = Vector2(5.5, 5.5)
 		q.mesh = qm
-		q.material_override = _unshaded(Color(1.0, 0.55, 0.25, 0.55), true, glow)
+		q.name = "PodiumPool"
+		q.material_override = _unshaded(PODIUM_POOL, true, glow)
 		q.position = Vector3(0, 0.01, 0)
 		add_child(q)
+		podium_pool = q
 
 
 ## The yard: container stacks either side, a long container behind with our emblem, a gantry

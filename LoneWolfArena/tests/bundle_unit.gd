@@ -9,7 +9,11 @@ extends RefCounted
 ##   received from another phone;
 ## - the glow: on from MEDIUM, off on LOW (set_glow), and the enemy outline on the skins (stencil
 ##   everywhere, the hull on the opaque ones);
-## - the wardrobe's colour for it.
+## - the wardrobe's colour and portrait;
+## - the lobby (Lobby.wear): the aura on the hero only with this outfit (two quads and a few embers,
+##   no script per frame), the podium's edge and light pool in its blue, the stage's amber back with
+##   another outfit; on LOW the aura stands still and the embers are off;
+## - the aura's art (tools/media/make_aura.py) and its import (lossless, kept out of VRAM compression).
 
 var t: Node
 
@@ -21,6 +25,7 @@ static func run(runner: Node) -> void:
 	me._wearing()
 	me._unknown_ids()
 	me._glow_and_outline()
+	me._lobby_stage()
 
 
 func _check(cond: bool, what: String) -> void:
@@ -49,6 +54,7 @@ func _entry() -> void:
 			files_ok = files_ok and ResourceLoader.exists(CharacterModel.SKIN_DIR + String(s.get(k, "")))
 	_check(files_ok, "its skins' textures exist")
 	_check(LobbyWardrobe.OUTFIT_COLORS.has(id), "the wardrobe has its colour")
+	_check(UI.texture("bundle_%s.png" % id) != null, "the wardrobe has its portrait")
 	_check(Game.avatar_ids().has(id), "its portrait is a profile picture too")
 
 
@@ -148,5 +154,60 @@ func _glow_and_outline() -> void:
 	var nm := (m.meshes["Outfit_neon_Jacket"] as MeshInstance3D).get_surface_override_material(0) as BaseMaterial3D
 	_check(nm.stencil_mode == BaseMaterial3D.STENCIL_MODE_CUSTOM and nm.next_pass == CharacterModel.outline_material(),
 		"the outline stays on an outfit put on while outlined")
+	m.free()
+	Game.settings = saved
+
+
+func _lobby_stage() -> void:
+	var id := CharacterModel.LEGENDARY_ID
+	var saved: Dictionary = Game.settings.duplicate(true)
+	Game.settings.graphics = 2
+	Game.settings.visual_effects = true
+	var lobby := Lobby.new()
+	var m := CharacterModel.new()
+	t.add_child(m)
+	m.setup("default", false)
+	lobby.model = m
+	lobby.podium_edge = MeshInstance3D.new()
+	lobby.podium_edge.material_override = StandardMaterial3D.new()
+	lobby.podium_pool = MeshInstance3D.new()
+	lobby.podium_pool.material_override = StandardMaterial3D.new()
+	var edge := lobby.podium_edge.material_override as StandardMaterial3D
+	var pool := lobby.podium_pool.material_override as StandardMaterial3D
+	lobby.wear("neon")
+	_check(lobby.aura == null and edge.albedo_color == Lobby.PODIUM_EDGE, "no aura for an outfit without one: the amber podium")
+	lobby.wear(id)
+	var aura := lobby.aura
+	_check(aura != null and aura.get_parent() == m and aura.visible, "NIGHT ALPHA: its aura on the hero")
+	_check(edge.albedo_color == LobbyAura.EDGE_COLOR and pool.albedo_color == LobbyAura.POOL_COLOR,
+		"the podium's edge and light pool in its blue")
+	if aura:
+		var quads := aura.find_children("*", "MeshInstance3D", false, false)
+		var embers := aura.find_child("AuraEmbers", false, false) as GPUParticles3D
+		_check(quads.size() == 2 and embers != null and embers.amount <= 12, "two quads and a handful of embers")
+		_check(not aura.is_processing() and not aura.is_physics_processing(), "no script runs per frame")
+		var mat := (quads[0] as MeshInstance3D).material_override as ShaderMaterial
+		_check(mat != null and mat.shader.code.contains("blend_add") and mat.shader.code.contains("depth_draw_never")
+			and mat.get_shader_parameter("art") != null, "additive, depth-tested, with its art")
+		_check(aura.animated() and embers.emitting and float(mat.get_shader_parameter("flow")) == 1.0, "MEDIUM up: it moves, embers rise")
+		aura.set_quality(0, true)
+		_check(not aura.animated() and not embers.emitting and float(mat.get_shader_parameter("flow")) == 0.0,
+			"LOW: a still glow, no embers")
+		aura.set_quality(2, false)
+		_check(not aura.animated() and not embers.emitting, "VISUAL EFFECTS off: still too")
+		aura.set_quality(2, true)
+		lobby.wear("royal")
+		_check(not aura.visible and not embers.emitting and edge.albedo_color == Lobby.PODIUM_EDGE
+			and pool.albedo_color == Lobby.PODIUM_POOL, "another outfit: the aura hidden, the amber back")
+		lobby.wear(id)
+		_check(lobby.aura == aura and aura.visible and embers.emitting, "worn again: the same aura back (none made twice)")
+		lobby.wear("nobody_knows_this_one")
+		_check(m.bundle == "default" and not aura.visible, "an unknown outfit: ROOKIE, no aura")
+	var imp := FileAccess.get_file_as_string("res://assets/textures/aura_wolf.png.import")
+	_check(imp.contains("compress/mode=0") and imp.contains("mipmaps/generate=true"), "the aura's art is lossless with mipmaps")
+	lobby.podium_edge.free()
+	lobby.podium_pool.free()
+	lobby.friends.lan.friends = null    # (the lobby breaks this cycle in _exit_tree; this one was never in the tree)
+	lobby.free()
 	m.free()
 	Game.settings = saved

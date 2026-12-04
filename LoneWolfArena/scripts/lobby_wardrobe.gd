@@ -350,7 +350,7 @@ func _bundle_card(b: Dictionary, group: ButtonGroup) -> Button:
 	card.pressed.connect(func() -> void:
 		Audio.play("ui_select", -6.0)
 		preview_bundle = id
-		lobby.model.apply_bundle(id)
+		lobby.wear(id)
 		_update_ward_info()
 		for other in _ward_grid.get_children():
 			(other as Control).queue_redraw())
@@ -405,7 +405,7 @@ func close() -> void:
 		var m := lobby.model
 		if m:
 			if m.bundle != String(Game.profile.bundle):
-				m.apply_bundle(String(Game.profile.bundle))
+				lobby.wear(String(Game.profile.bundle))
 			m.pose_choice = String(Game.profile.lobby_pose)
 			m.play_lobby(true)
 		preview_bundle = String(Game.profile.bundle)

@@ -27,10 +27,7 @@ func run(at: Node) -> int:
 	Game.settings.graphics = 2
 	Game.settings_changed.emit()
 	Game.profile.bundle = id
-	if lobby.has_method("wear"):
-		lobby.call("wear", id)
-	else:
-		lobby.model.apply_bundle(id)
+	lobby.wear(id)
 	await at.wait(1.6)
 	_check(lobby.model.bundle == id, "the hero wears " + id)
 	await at.shot("b01_lobby_front")
