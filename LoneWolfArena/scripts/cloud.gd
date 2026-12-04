@@ -4388,21 +4388,28 @@ func relay_ping() -> int:
 	return relay_rtt if _connected else -1
 
 
-## The match HUD's ping: the direct round trip while that path is up, else the room ping (NetPing).
+## The match HUD's ping: the round trip of the path the match state takes. A 1 vs 1: the direct
+## path's while it is up, else the room ping through the relay (NetPing). An all-human match: a
+## member, its pair with the host (who referees) while up, else the room ping; the host, the slowest
+## path its state takes: its pairs that are up and, while any live member's is not (that member gets
+## the state through the relay: send_state), the room ping too.
 func match_ping() -> int:
 	if direct_up() and direct.rtt >= 0:
 		return direct.rtt
+	var relayed := NetPing.match_ms(peer_rtt, relay_rtt, status == "online")
 	if session_multi and not _pairs.is_empty():
-		# A member: its pair with the host while up; the host: the slowest of its pairs that are up.
 		var now := Time.get_ticks_msec()
 		var worst := -1
-		for id: String in _pairs:
-			var p: NetDirect = _pairs[id]
-			if p.can_send(now) and p.rtt >= 0 and (is_host or id == session_host_id):
+		var by_relay := false
+		for id: String in (_live_members() if is_host else [session_host_id]):
+			var p: NetDirect = _pairs.get(id)
+			if p != null and p.can_send(now):
 				worst = maxi(worst, p.rtt)
+			else:
+				by_relay = true
 		if worst >= 0:
-			return worst
-	return NetPing.match_ms(peer_rtt, relay_rtt, status == "online")
+			return maxi(worst, relayed) if by_relay else worst
+	return relayed
 
 
 static func compact_state(s: PackedFloat32Array) -> Array:

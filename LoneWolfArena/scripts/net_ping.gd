@@ -11,7 +11,9 @@ extends RefCounted
 ##  - Match HUD (HudNet, top left beside the gear column): Cloud.match_ping, the round trip of the
 ##    path the match state takes: the direct path's own ping (NetDirect.rtt) while it is up, else
 ##    the room ping through the relay to the other phone and back (Cloud.peer_rtt), the relay's
-##    value until the first answer (`match_ms`); a small DIRECT / RELAY tag says which.
+##    value until the first answer (`match_ms`); a small DIRECT / RELAY tag says which. In a DUO /
+##    SQUAD against other players the host shows the slowest path its state takes (its direct
+##    pairs, and the relay while any player's pair is down: DIRECT n/m).
 ## A new sample is averaged with the last value (`smooth`), so one late packet does not make the
 ## number jump about, while a lasting change shows within a few samples.
 

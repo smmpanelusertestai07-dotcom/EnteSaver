@@ -607,6 +607,35 @@ func _pairs_unit() -> void:
 		and Cloud.link_tag_for(1, 1) == "DIRECT" and Cloud.link_tag_for(0, 0) == "RELAY", "the link tag: RELAY, DIRECT n/m, DIRECT")
 	cl._multi.left = {"c": true, "d": true}
 	_check(cl._live_members() == ["b"], "the live members leave out this phone and those who LEFT")
+	# The match HUD's ping follows the paths the state takes (match_ping): the host, its slowest pair
+	# that is up and, while a live member's pair is down (that one gets the state through the
+	# relay), the room ping too; a member, its pair with the host, else the room ping.
+	var ab_up := NetDirect.new(true, mac, true, "a|b")
+	var ac_up := NetDirect.new(true, mac, true, "a|c")
+	for p: NetDirect in [ab_up, ac_up]:
+		p._rx_ms = Time.get_ticks_msec()
+		p._peer_hears = true
+	ab_up.rtt = 40
+	ac_up.rtt = 60
+	cl._pairs = {"b": ab_up, "c": ac_up}
+	cl._multi.left = {}
+	cl.is_host = true
+	cl.status = "online"
+	cl.peer_rtt = 150
+	_check(cl.match_ping() == 150, "the host with d's pair down: the room ping, slower than its pairs (%d)" % cl.match_ping())
+	cl.peer_rtt = 30
+	_check(cl.match_ping() == 60, "... or its slowest pair when that is the slower path (%d)" % cl.match_ping())
+	cl.peer_rtt = 150
+	cl._multi.left = {"d": true}
+	_check(cl.match_ping() == 60, "every live member's pair up: its slowest pair, the relay not counted (%d)" % cl.match_ping())
+	cl._multi.left = {}
+	cl.is_host = false
+	cl.session_host_id = "b"
+	_check(cl.match_ping() == 40, "a member: its pair with the host (%d)" % cl.match_ping())
+	cl.session_host_id = "d"
+	_check(cl.match_ping() == 150, "a member whose pair with the host is down: the room ping (%d)" % cl.match_ping())
+	cl.status = "offline"
+	_check(cl.match_ping() == -1, "offline with no pair to the host: no ping (%d)" % cl.match_ping())
 	cl._pairs = {}
 	cl._pair_meta = {}
 	cl.in_session = false
