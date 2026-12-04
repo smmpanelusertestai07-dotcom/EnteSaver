@@ -2,16 +2,20 @@
 // rounds, a 32-byte result; compared in constant time. The same code makes the first user
 // (tools/make_admin.mjs) and checks a login, so the two always agree.
 //
-// ITER was chosen by measuring (README.txt, ADMIN PANEL): one derivation in workerd (wrangler 4.163,
-// `wrangler dev --local`, an Intel Xeon at 2.30 GHz with SHA extensions) took 1.2 ms at 10,000
-// rounds, 2.95 ms at 25,000, 5.9 ms at 50,000 and 12.1 ms at 100,000 (the median of 15 runs of 10
-// derivations each, timed from outside). The free plan gives a request 10 ms of CPU: 50,000 rounds
-// leave room for the rest of the request, and no request of the panel derives more than once (a
-// password change checks the old password in one call and sets the new one in the next).
-// Workers refuse more than 100,000 rounds.
+// ITER was chosen by measuring (README.txt, ADMIN PANEL), on 4 Dec 2026: one derivation (importKey
+// + deriveBits, as derive() does) in workerd under `wrangler dev --local` (wrangler 4.163.0, an
+// Intel Xeon at 2.30 GHz with SHA extensions), timed from outside as (a request with 10
+// derivations - a request with none) / 10, the median of 15 such runs, in three sessions:
+//   10,000 rounds 1.3-1.6 ms; 25,000 3.5-4.0 ms; 40,000 5.1 ms; 50,000 6.6-7.1 ms; 100,000 12.4-13.5 ms
+// (a Worker's clock does not move while it computes, so it cannot time itself). The free plan gives
+// a request 10 ms of CPU: 40,000 rounds (about 5 ms) leave about half of it for the rest of the
+// request and for an edge machine slower than this one; 50,000 would leave less than a third.
+// No request of the panel derives more than once (a password change checks the old password in
+// one call and sets the new one in the next). Workers refuse more than 100,000 rounds. Each user's
+// rounds are stored with the hash, so a new ITER applies to new passwords (make_admin, a change).
 import { randomHex, toHex } from '../../src/util.js';
 
-export const ITER = 50000;
+export const ITER = 40000;
 export const ITER_MIN = 10000; // (the table's CHECK too)
 export const ITER_MAX = 100000;
 export const PW_MIN = 12; // characters

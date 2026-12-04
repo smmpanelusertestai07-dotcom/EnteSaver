@@ -88,6 +88,19 @@ describe('login', () => {
     q(env, "INSERT INTO admin_users (name, salt, hash, iter, created, changed) VALUES ('blank', '00000000000000000000000000000000', ?, 50000, 0, 0)", '0'.repeat(64));
     assert.equal((await new Browser(env, { ip: '198.51.100.10' }).post('login', { name: 'blank', password: PASSWORD })).status, 401);
   });
+
+  test('a password stored with other rounds (an older ITER) is checked with its own rounds; a new one gets ITER', async () => {
+    const env = adminEnv();
+    const salt = '0123456789abcdef0123456789abcdef';
+    const OTHER = ITER === 50000 ? 25000 : 50000;
+    q(env, "INSERT INTO admin_users (name, salt, hash, iter, created, changed) VALUES ('older', ?, ?, ?, 0, 0)", salt, await derive(PASSWORD, salt, OTHER), OTHER);
+    const b = new Browser(env);
+    const { result: r, seen } = await derivations(() => b.post('login', { name: 'older', password: PASSWORD }));
+    assert.deepEqual([r.status, seen], [200, [OTHER]]);
+    assert.equal((await b.post('password/check', { password: PASSWORD })).status, 200);
+    assert.equal((await b.post('password', { password: 'the newer passphrase 77' })).status, 200);
+    assert.equal(q1(env, "SELECT iter FROM admin_users WHERE name = 'older'").iter, ITER);
+  });
 });
 
 describe('the login guard', () => {
@@ -103,6 +116,7 @@ describe('the login guard', () => {
     const { result: r, seen } = await derivations(() => bad.post('login', { name: 'owner', password: PASSWORD }));
     assert.deepEqual([r.status, r.body, seen], [429, { ok: false, err: 'slow', wait: LOCK / 1000 }, []]);
     assert.equal(r.headers.get('set-cookie'), null);
+    assert.equal(r.headers.get('retry-after'), String(LOCK / 1000));
     assert.equal((await new Browser(env, { ip: '192.0.2.2' }).post('login', { name: 'owner', password: PASSWORD })).status, 200, 'another IP');
     clock.set(lockedAt + LOCK - SEC);
     assert.deepEqual((await bad.post('login', { name: 'owner', password: PASSWORD })).body, { ok: false, err: 'slow', wait: 1 });

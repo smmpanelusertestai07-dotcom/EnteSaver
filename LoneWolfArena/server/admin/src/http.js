@@ -32,7 +32,9 @@ export const notFound = () => respond(404, 'Not found\n', 'text/plain; charset=u
 
 export const json = (status, obj, extra) => respond(status, JSON.stringify(obj), 'application/json; charset=utf-8', extra);
 export const ok = (obj, extra) => json(200, { ok: true, ...obj }, extra);
-export const fail = (e) => json(e.status, { ok: false, err: e.code, ...(e.extra || {}) });
+// a 429 also says in Retry-After how many seconds to wait (the body says it too, as wait)
+export const fail = (e) =>
+  json(e.status, { ok: false, err: e.code, ...(e.extra || {}) }, e.status === 429 && e.extra?.wait > 0 ? { 'retry-after': String(e.extra.wait) } : undefined);
 
 // THE SECRET PATH: the panel lives under https://<host>/<ADMIN_PATH>/, ADMIN_PATH being a Worker
 // secret of 32 to 128 URL-safe characters. Without a usable one every path is the bare 404.
