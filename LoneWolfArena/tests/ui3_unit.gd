@@ -19,6 +19,9 @@ extends RefCounted
 ##   diamonds (the fee question, the banner, the results' line);
 ## - SERVER IS FULL (403 "server_full" on a first hello), with the server's own limit;
 ## - PAID CUSTOM's list (team size, free places first) and its CREATE fees; the glint's timing;
+## - VIEW DETAILS (RoomDetails): the challenge page read (GET /v1/t/<tid>: who holds a place, the host
+##   first; 404 "none" = gone), a room's state (open, full, started, closed, shut, mine; a free room's
+##   playing and update), the time left, how the prize is shared, the places, the rules as text;
 ## - friends' chat: CHAT_KEEP_HOURS, old messages deleted (the unread count follows), the TEAM /
 ##   ROOM chat in memory only;
 ## - KeyboardLift: the bar on top of a fake keyboard, its caption, its mirror, OK = the field's ENTER.
@@ -45,6 +48,7 @@ static func run(runner: Node) -> void:
 	me._wallet_ui()
 	me._paid_list()
 	me._paid_details()
+	me._view_details()
 	me._server_full()
 	me._chat_keep()
 	me._keyboard()
@@ -353,6 +357,95 @@ func _paid_details() -> void:
 	_check(got == [[true, ""], [false, "coins"]] and api.coins == 40 and RoomPage.start_coins_text(10).begins_with("YOU NEED 10 COINS TO START THIS MATCH"),
 		"paid start: 402 coins, the room stays")
 	api.free()
+
+
+func _view_details() -> void:
+	# the challenge page as VIEW DETAILS reads it
+	var page := ServerApi.details_page({"t": {"state": "open", "deadline": 5000, "host": "H"}, "players": [
+		{"id": "A", "name": "alpha", "st": "paid"}, {"id": "H", "name": "Host One", "st": "paid"}, {"id": "B", "name": "", "st": "paid"},
+		{"id": "C", "name": "GONE", "st": "refunded"}, {"id": "D", "name": "LEFTY", "st": "left"}, "junk", {"id": "E", "name": "X", "st": 5},
+		{"id": "F", "name": "WINNER", "st": "won"}]})
+	_check(String(page.state) == "open" and int(page.deadline) == 5000 and int(page.paid) == 4 and bool(page.host_in)
+		and page.names == ["HOST ONE", "ALPHA", "PLAYER", "WINNER"], "details page: the players holding a place, the host first, names cleaned")
+	page = ServerApi.details_page({"t": {"state": "weird", "deadline": -5, "host": "H"}})
+	_check(String(page.state) == "" and int(page.deadline) == 0 and int(page.paid) == -1 and (page.names as Array).is_empty() and not bool(page.host_in),
+		"details page: an unknown state, a bad deadline, no players listed")
+	page = ServerApi.details_page({"t": "x", "players": "y"})
+	_check(String(page.state) == "" and int(page.paid) == -1, "details page: a broken answer reads as nothing known")
+	var many: Array = []
+	for i in 10:
+		many.append({"id": str(i), "name": "P%d" % i, "st": "in"})
+	page = ServerApi.details_page({"t": {"state": "started", "deadline": 9}, "players": many})
+	_check(int(page.paid) == 10 and (page.names as Array).size() == ServerApi.MAX_PLACES and not bool(page.host_in), "details page: at most a SQUAD room's names")
+	_check(String(ServerApi.card_by_tid([{"tid": "a"}, "junk", {"tid": "b", "code": "2"}], "b").get("code", "")) == "2"
+		and ServerApi.card_by_tid([{"tid": ""}], "").is_empty() and ServerApi.card_by_tid([], "a").is_empty(), "card_by_tid: the card of a challenge in the list")
+	var api := _api()
+	answers = [[200, {"ok": true, "t": {"tid": "0123456789abcdef", "state": "open", "deadline": 99, "host": "H"}, "players": [{"id": "H", "name": "hosty", "st": "paid"}], "me": null}],
+		[404, {"ok": false, "err": "none"}]]
+	var got := []
+	var keep := func(ok: bool, d: Dictionary) -> void: got.append([ok, d])
+	api.fetch_challenge("0123456789abcdef", keep)
+	_check(sent.size() == 1 and String(sent[0].method) == "GET" and String(sent[0].path).ends_with("/v1/t/0123456789abcdef")
+		and (sent[0].headers as PackedStringArray).size() >= 3 and got.size() == 1 and bool(got[0][0]) and String(got[0][1].state) == "open"
+		and got[0][1].names == ["HOSTY"] and bool(got[0][1].host_in), "fetch_challenge: GET /v1/t/<tid>, signed, its page read")
+	api.fetch_challenge("0123456789abcdef", keep)
+	_check(got.size() == 2 and bool(got[1][0]) and String(got[1][1].state) == "gone", "fetch_challenge: 404 none is a room gone")
+	api.fetch_challenge("0123456789abcdef", keep)
+	_check(got.size() == 3 and not bool(got[2][0]) and (got[2][1] as Dictionary).is_empty(), "fetch_challenge: no answer is nothing known")
+	api.free()
+	# a paid room's state
+	var made := 1_000_000
+	var now := made + 60_000
+	var c := {"host": "H", "paid": 2, "total": 4, "created": made}
+	var open := {"state": "open"}
+	_check(RoomDetails.paid_state(c, open, true, now, "", "ME") == "open" and RoomDetails.paid_state(c, {}, true, now, "", "") == "open",
+		"details: a room with a free place is open (its page read or not)")
+	_check(RoomDetails.paid_state(c, open, true, now, "PAID ROOMS ARE CLOSED", "ME") == "shut" and RoomDetails.paid_state(c, open, true, now, "", "H") == "mine",
+		"details: paid rooms closed by the server; this phone's own room")
+	_check(RoomDetails.paid_state(c, {"state": "started"}, true, now, "", "") == "started" and RoomDetails.paid_state(c, {"state": "started"}, false, now, "", "") == "started",
+		"details: its match started (out of the list then)")
+	for st in ["done", "refunded", "gone"]:
+		_check(RoomDetails.paid_state(c, {"state": st}, true, now, "", "") == "closed", "details: a room %s is closed" % st)
+	_check(RoomDetails.paid_state(c, {}, false, now, "", "") == "closed" and RoomDetails.paid_state(c, open, false, now, "", "") == "open",
+		"details: gone from the list is closed, unless its page says it is open")
+	_check(RoomDetails.paid_state(c, {}, true, made + ServerApi.OPEN_MAX_MS + 1, "", "") == "closed"
+		and RoomDetails.paid_state(c, {"state": "open", "deadline": made + ServerApi.OPEN_MAX_MS + 60_000}, true, made + ServerApi.OPEN_MAX_MS + 1, "", "") == "open",
+		"details: its time ran out (the server's deadline first when its page said one)")
+	var full := c.duplicate()
+	full.paid = 4
+	_check(RoomDetails.paid_state(full, open, true, now, "", "") == "full" and RoomDetails.paid_state(full, {"state": "refunded"}, true, now, "", "") == "closed",
+		"details: every place taken is full")
+	# a free room's state
+	var e := {"filled": 1, "total": 2, "sv": NetRooms.SIGNS}
+	var e_full := e.duplicate()
+	e_full.filled = 2
+	var e_old := e.duplicate()
+	e_old.sv = 1
+	var e_play := e.duplicate()
+	e_play.playing = true
+	_check(RoomDetails.free_state(e) == "open" and RoomDetails.free_state({}) == "closed" and RoomDetails.free_state(e_full) == "full"
+		and RoomDetails.free_state(e_old) == "update" and RoomDetails.free_state(e_play) == "playing", "details: a free room's open, closed, full, update, playing")
+	# the time left, the share, the places, the names, the rules
+	_check(RoomDetails.left_ms(c, {"deadline": made + 90_000}, made + 30_000) == 60_000 and RoomDetails.left_ms(c, {}, now) == ServerApi.OPEN_MAX_MS - 60_000
+		and RoomDetails.left_ms(c, {"deadline": made}, made + 1) == 0 and RoomDetails.left_ms({}, {}, now) == -1, "details: the time left (the page's deadline first)")
+	_check(RoomDetails.share_text(25, 1) == "The winner gets all 50 diamonds."
+		and RoomDetails.share_text(20, 2) == "The winning team shares it: 40 diamonds each when every place is taken."
+		and RoomDetails.share_text(10, 4) == "The winning team shares it: 20 diamonds each when every place is taken.", "details: how the prize pool is shared")
+	_check(RoomDetails.places(4, 2, "HOSTY", ["HOSTY", "ALPHA"], true) == [["HOSTY", true], ["ALPHA", false], ["", false], ["", false]]
+		and RoomDetails.places(4, 3, "HOSTY", ["HOSTY", "ALPHA"], true)[2] == ["PLAYER", false]
+		and RoomDetails.places(2, 1, "KESTREL", [], false) == [["KESTREL", true], ["", false]]
+		and RoomDetails.places(4, 1, "X", ["ALPHA", "BETA"], false) == [["ALPHA", false], ["", false], ["", false], ["", false]]
+		and RoomDetails.places(2, 5, "X", [], false).size() == 2 and RoomDetails.places(2, -1, "X", [], false) == [["", false], ["", false]],
+		"details: the places (the page's names first, PLAYER for one taken since, the host first without names, OPEN)")
+	_check(RoomDetails.room_title({"name": " friday brawl "}, true) == "FRIDAY BRAWL" and RoomDetails.room_title({}, true) == "PAID ROOM"
+		and RoomDetails.room_title({}, false) == "CUSTOM ROOM" and RoomDetails.host_of({"host_name": "NIGHTFOX"}, true) == "NIGHTFOX"
+		and RoomDetails.host_of({"host": "KESTREL"}, false) == "KESTREL" and RoomDetails.host_of({}, true) == "PLAYER", "details: the room's name and host")
+	var r := RoomRules.classic(1, "X")
+	r.hp = 100
+	_check(int(RoomDetails.rules_of({"rules": RoomRules.text(r)}, true).get("hp", 0)) == 100 and RoomDetails.rules_of({"full_rules": {"hp": 50}}, false) == {"hp": 50}
+		and RoomDetails.rules_of({"full_rules": "bad"}, false).is_empty() and RoomDetails.rules_of({"rules": "free text"}, true).is_empty(), "details: a room's rule table")
+	_check(RoomDetails.rules_text({"rules": " pistols only\nno grenades "}) == "pistols only no grenades" and RoomDetails.rules_text({}) == "CLASSIC RULES"
+		and RoomDetails.rules_text({"rules": "x".repeat(400)}).length() == RoomDetails.RULES_TEXT_MAX, "details: typed rules on one line, cut to fit")
 
 
 func _server_full() -> void:

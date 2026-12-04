@@ -5,8 +5,10 @@ extends Node
 ## machine) and the online service held still, free rooms put in the room list by hand:
 ##   tools/qa/capture.sh <out_dir> 1280x720 script:res://tests/shots_ui3.gd   (and 1560x720)
 ## The top bar's COINS and DIAMONDS at 0 with their "+", both rising (their bursts), the WELCOME
-## BONUS once, the lobby's notice line, CUSTOM ROOM's free tab and PAID CUSTOM's cards (ENTRY in
-## coins, PRIZE POOL in diamonds) and DETAILS, CREATE PAID ROOM, NOT ENOUGH COINS, the COINS page
+## BONUS once, the lobby's notice line, CUSTOM ROOM's free tab and a free room's VIEW DETAILS, PAID
+## CUSTOM's cards (ENTRY in coins, PRIZE POOL in diamonds, JOIN over VIEW DETAILS) and VIEW DETAILS
+## (who paid, every rule, the room filling and closing while it is open, a SQUAD room with typed
+## rules, a player short of coins), CREATE PAID ROOM, NOT ENOUGH COINS, the COINS page
 ## (both wallets, the total, ADD COINS cards; opened from the diamonds' "+": WIN DIAMONDS IN PAID
 ## CUSTOM ROOMS), TRANSACTIONS (ALL with each row's wallet, ADDED, WITHDRAWALS with REQUESTED / PAID /
 ## REJECTED and the notes, SERVER NOT REACHABLE), the UPI ID typed over a fake keyboard (KeyboardLift's
@@ -14,7 +16,7 @@ extends Node
 ## (REQUEST SENT), the PAY page's BACK / CANCEL, a payment found paid, parts switched off (NOT
 ## AVAILABLE RIGHT NOW), a maintenance, UPDATE NEEDED, the server full.
 ## Checks on the way: 56 px touch targets, the bar right on the fake keyboard, texts that fit, the
-## top bar's parts clear of each other.
+## top bar's parts clear of each other, VIEW DETAILS whole on the screen.
 
 const OID := "WA00C0FFEE00C0FFEE00C0FFEE"
 const KB := 330                       # the fake keyboard's height (canvas px)
@@ -28,6 +30,11 @@ var _bonus_at := 0                    # the ledger's welcome bonus row (0: none)
 var _cfg := {}                        # GET /v1/status's cfg ({}: an older server's none)
 var _tx_route := false
 var _hosts: Array = []                # [key, id] of the free and paid rooms' hosts
+var _t1_paid := 2                     # FRIDAY BRAWL (t1): the players who paid,
+var _t1_state := "open"               # its page's state,
+var _t1_listed := true                # whether GET /v1/t/open lists it,
+var _t1_made := 0                     # and when it was made (server ms)
+var _paths: Array = []                # the paths asked of the fake server (the newest 200)
 
 
 func run(at: Node) -> int:
@@ -99,6 +106,21 @@ func run(at: Node) -> int:
 	_check(m.find_child("PublicRoom_111111", true, false) != null and m.find_child("PublicRoom_424242", true, false) == null,
 		"the free tab lists free rooms only (the paid one is on PAID CUSTOM)")
 	await at.shot("u02_free_tab")
+	# a free room's VIEW DETAILS: a tap on its row's body (not its join mark): the same sheet, no money
+	var free_row := m.find_child("PublicRoom_111111", true, false) as Button
+	free_row.set_meta("tap_x", 120.0)
+	await _tap(free_row)
+	await at.wait(0.4)
+	var fsheet := m.find_child("RoomDetails", true, false) as Control
+	_check(fsheet != null and _text(fsheet, "DetailsName") == "FRIDAY FIGHTS" and _text(fsheet, "DetailsIdHost") == "ROOM ID 111111   ·   HOST HOSTY"
+		and _text(fsheet, "DetailsFree") == "FREE" and fsheet.find_child("DetailsEntry", true, false) == null and fsheet.find_child("DetailsWallet", true, false) == null
+		and _text(fsheet, "DetailsCount") == "1 / 4" and _slot(fsheet, 0) == "HOSTY" and _slot_host(fsheet, 0) and _slot(fsheet, 1) == "OPEN"
+		and _text(fsheet, "DetailsState") == "OPEN" and _text(fsheet, "DetailsRulesText") == "FIRST TO 4 - HP 200" and _fits(fsheet) and _on_screen(fsheet),
+		"a free room's VIEW DETAILS: FREE, its host in the first place, OPEN places, its rules, JOIN")
+	await at.shot("u02b_free_details")
+	await _tap(fsheet.find_child("DetailsClose", true, false) as Control)
+	_check(m.find_child("RoomDetails", true, false) == null or (m.find_child("RoomDetails", true, false) as Node).is_queued_for_deletion(),
+		"its X closes it")
 	await _tap(m.find_child("RoomsKind_paid", true, false) as Control)
 	await at.wait(1.2)
 	m = lobby.dialogs.modal
@@ -107,20 +129,111 @@ func run(at: Node) -> int:
 	_check((m.find_child("RoomsCreate", true, false) as Button).text == "CREATE PAID", "PAID CUSTOM's CREATE makes a paid room")
 	await at.wait(0.4)
 	await at.shot("u03_paid_tab")
-	# a tap on the card (not on JOIN): every detail from outside
-	card.set_meta("tap_x", 120.0)
-	await _tap(card)
-	await at.wait(0.6)
-	var sheet := m.find_child("PaidSheet", true, false) as Control
-	_check(sheet != null and sheet.find_child("PaidSheetRules", true, false) != null
-		and (sheet.find_child("PaidSheetLeft", true, false) as Label).text.begins_with("CLOSES IN")
-		and _text(sheet, "PaidSheetEntry/Text") == "ENTRY 20" and _text(sheet, "PaidSheetPool/Text") == "PRIZE 80"
-		and sheet.find_child("PaidSheetJoin", true, false) != null,
-		"a paid card's DETAILS: entry (coins), prize (diamonds), mode, time left, the whole rule table, JOIN")
+	# each card: JOIN over VIEW DETAILS, both inside it; a full room's JOIN says FULL and is off
+	var join_b := m.find_child("PaidJoin_424242", true, false) as Button
+	var more_b := m.find_child("PaidDetails_424242", true, false) as Button
+	var full_b := m.find_child("PaidJoin_616161", true, false) as Button
+	_check(join_b != null and more_b != null and full_b != null and join_b.size.y >= 56.0 and more_b.size.y >= 56.0
+		and join_b.text == "JOIN" and not join_b.disabled and more_b.text == "VIEW DETAILS" and full_b.text == "FULL" and full_b.disabled
+		and more_b.get_global_rect().position.y >= join_b.get_global_rect().end.y and card.get_global_rect().encloses(join_b.get_global_rect())
+		and card.get_global_rect().encloses(more_b.get_global_rect()) and _fits(card),
+		"each paid card: JOIN over VIEW DETAILS inside it, 56 px each; a full room's JOIN says FULL and is off")
+	# VIEW DETAILS: everything about the room from outside, without joining it
+	await _tap(more_b)
+	await at.wait(0.8)
+	var sheet := m.find_child("RoomDetails", true, false) as Control
+	_check(sheet != null and _text(sheet, "DetailsName") == "FRIDAY BRAWL" and _text(sheet, "DetailsIdHost") == "ROOM ID 424242   ·   HOST NIGHTFOX"
+		and _text(sheet, "DetailsMapName") == RoomList.MAP_NAME and _text(sheet, "DetailsMode") == "LONE WOLF"
+		and _text(sheet, "DetailsSize") == "DUO  ·  2 VS 2" and _text(sheet, "DetailsPassword") == "NO"
+		and _text(sheet, "DetailsEntry/Text") == "20 COINS" and _text(sheet, "DetailsPool/Text") == "80 DIAMONDS"
+		and _text(sheet, "DetailsShare").contains("40 diamonds each") and _text(sheet, "DetailsState").begins_with("CLOSES IN 1"),
+		"VIEW DETAILS: name, room ID, host, map, mode, team size, password, entry fee, prize pool and its share, time left")
+	_check(_asked("/v1/t/t1") and _text(sheet, "DetailsCount") == "2 / 4" and _slot(sheet, 0) == "NIGHTFOX" and _slot_host(sheet, 0)
+		and _slot(sheet, 1) == "VIPER" and not _slot_host(sheet, 1) and _slot(sheet, 2) == "OPEN" and _slot(sheet, 3) == "OPEN",
+		"VIEW DETAILS: who paid (GET /v1/t/<tid>: the host first, a refunded player not listed), then the open places")
+	var hp := sheet.find_child("RuleValue_hp", true, false) as Label if sheet else null
+	var rkeys := sheet.find_children("RuleKey_*", "Label", true, false) if sheet else []
+	_check(sheet.find_child("DetailsRules", true, false) != null and rkeys.size() == RoomRules.table({}).size() and hp != null and hp.text == "100"
+		and hp.get_theme_color("font_color") == UI.ACCENT and _text(sheet, "DetailsRulesHint") == "YELLOW: CHANGED FROM CLASSIC",
+		"VIEW DETAILS: every rule the host set, in words (%d rows), the changed ones in yellow" % rkeys.size())
+	var join_d := sheet.find_child("DetailsJoin", true, false) as Button if sheet else null
+	_check(join_d != null and not join_d.disabled and join_d.size.y >= 56.0 and _text(sheet, "JoinWord") == "JOIN FOR" and _text(sheet, "JoinFee") == "20"
+		and _text(sheet, "DetailsCoins/Text") == "1230 COINS" and _text(sheet, "DetailsGems/Text") == "120 DIAMONDS"
+		and _text(sheet, "DetailsNote").contains("coins first, then your diamonds") and _fits(sheet) and _on_screen(sheet),
+		"VIEW DETAILS: JOIN FOR 20 with this player's coins and diamonds; every text fits, all of it on the screen")
 	await at.shot("u03b_paid_details")
-	if sheet:
-		sheet.queue_free()
+	# while it is open the room fills: a third player pays (the server's page), then the last place (the list)
+	_t1_paid = 3
+	await _until(func() -> bool: return _slot(sheet, 2) == "BLAZE", RoomDetails.POLL_S + 3.0)
+	_check(_text(sheet, "DetailsCount") == "3 / 4" and _slot(sheet, 2) == "BLAZE" and not join_d.disabled, "VIEW DETAILS follows the room: a third player paid (its name)")
+	_t1_paid = 4
+	Server.fetch_open(true)
+	await _until(func() -> bool: return _text(sheet, "DetailsState") == "ROOM FULL", 3.0)
+	await _until(func() -> bool: return _slot(sheet, 3) == "ORCA", 3.0)
+	_check(_text(sheet, "DetailsState") == "ROOM FULL" and join_d.disabled and join_d.text == "ROOM FULL" and _slot(sheet, 3) == "ORCA"
+		and _text(sheet, "DetailsNote") == RoomDetails.STATE_NOTES.full, "the room filled while VIEW DETAILS was open: ROOM FULL (the last name at once), JOIN off")
+	await at.shot("u03c_details_full")
+	# ... a place frees again: JOIN again
+	_t1_paid = 3
+	Server.fetch_open(true)
+	await _until(func() -> bool: return not join_d.disabled, RoomDetails.POLL_S + 3.0)
+	_check(not join_d.disabled and _text(sheet, "DetailsState").begins_with("CLOSES IN"), "a place freed again: JOIN again")
+	# ... and the room closes (called off: refunded, gone from the list)
+	_t1_state = "refunded"
+	_t1_listed = false
+	Server.fetch_open(true)
+	await _until(func() -> bool: return _text(sheet, "DetailsState") == "ROOM CLOSED", 4.0)
+	_check(_text(sheet, "DetailsState") == "ROOM CLOSED" and join_d.disabled and _text(sheet, "DetailsNote") == RoomDetails.STATE_NOTES.closed
+		and _slot(sheet, 0) == "NIGHTFOX" and _slot(sheet, 3) == "-", "the room closed while VIEW DETAILS was open: ROOM CLOSED, JOIN off, no place OPEN")
+	await at.shot("u03d_details_closed")
+	_t1_state = "open"
+	_t1_listed = true
+	_t1_paid = 2
+	Server.fetch_open(true)
+	await at.wait(0.6)
+	# Android back closes the sheet, not the page under it
+	lobby.dialogs.back()
 	await at.wait(0.2)
+	_check(lobby.dialogs.modal == m and (m.find_child("RoomDetails", true, false) == null or (m.find_child("RoomDetails", true, false) as Node).is_queued_for_deletion()),
+		"back closes VIEW DETAILS and keeps the PAID CUSTOM page")
+	await at.wait(0.3)
+	# a full SQUAD room whose host typed the rules: a tap on the rest of its card
+	await _tap(m.find_child("PaidRoom_616161", true, false) as Control)
+	await at.wait(0.8)
+	sheet = m.find_child("RoomDetails", true, false) as Control
+	_check(sheet != null and _text(sheet, "DetailsSize") == "SQUAD  ·  4 VS 4" and _text(sheet, "DetailsCount") == "8 / 8"
+		and _slot(sheet, 0) == "MONSOON" and _slot_host(sheet, 0) and _slot(sheet, 7) == "STORM" and _text(sheet, "DetailsState") == "ROOM FULL"
+		and _text(sheet, "DetailsRulesText") == "Pistols only, no grenades, best of 5" and _text(sheet, "DetailsRulesHint") == "AS THE ROOM LISTS THEM"
+		and _text(sheet, "DetailsShare").contains("20 diamonds each") and (sheet.find_child("DetailsJoin", true, false) as Button).disabled
+		and _fits(sheet) and _on_screen(sheet), "a full SQUAD room's VIEW DETAILS: 8 names, ROOM FULL, its rules as the host typed them")
+	await at.shot("u03e_details_squad")
+	await _tap(sheet.find_child("DetailsClose", true, false) as Control)
+	# a room with a password, this player short of coins: what is missing, and JOIN asks first
+	var keep_c := Server.coins
+	var keep_w := Server.win_coins
+	_coins = 5                           # (the fake server says the same at its next poll)
+	_win = 3
+	Server._set_coins(5, 3)
+	await _tap(m.find_child("PaidDetails_515151", true, false) as Control)
+	await at.wait(0.8)
+	sheet = m.find_child("RoomDetails", true, false) as Control
+	_check(sheet != null and _text(sheet, "DetailsPassword") == "YES" and _text(sheet, "DetailsShare") == "The winner gets all 100 diamonds."
+		and _text(sheet, "DetailsNote") == "You need 45 more coins to join: add coins on the COINS page. The host's password is asked when you join."
+		and _text(sheet, "DetailsCoins/Text") == "2 COINS" and _text(sheet, "DetailsGems/Text") == "3 DIAMONDS" and _fits(sheet) and _on_screen(sheet),
+		"VIEW DETAILS short of coins: how many more, the password asked at JOIN")
+	await at.shot("u03f_details_short")
+	await _tap(sheet.find_child("DetailsJoin", true, false) as Control)
+	await at.wait(0.5)
+	m = lobby.dialogs.modal
+	_check(m != null and m.find_child("NoCoinsAdd", true, false) != null and m.find_child("RoomDetails", true, false) == null,
+		"its JOIN: the sheet closes, NOT ENOUGH COINS asks first")
+	_coins = keep_c
+	_win = keep_w
+	Server._set_coins(keep_c, keep_w)
+	lobby.friends.rooms_paid = true
+	lobby.friends.open("rooms")
+	await at.wait(0.8)
+	m = lobby.dialogs.modal
 	await _tap(m.find_child("RoomsCreate", true, false) as Control)
 	await at.wait(0.8)
 	m = lobby.dialogs.modal
@@ -136,16 +249,20 @@ func run(at: Node) -> int:
 	# NOT ENOUGH COINS (5 in all: the fee takes the coins first, then the diamonds)
 	var keep := Server.coins
 	var keep_win := Server.win_coins
+	_coins = 5
+	_win = 3
 	Server._set_coins(5, 3)
 	lobby.friends.rooms_paid = true
 	lobby.friends.open("rooms")
 	await at.wait(0.6)
-	await _tap(lobby.dialogs.modal.find_child("PaidRoom_424242", true, false) as Control)
+	await _tap(lobby.dialogs.modal.find_child("PaidJoin_424242", true, false) as Control)
 	await at.wait(0.5)
 	m = lobby.dialogs.modal
 	_check(m.find_child("NoCoinsAdd", true, false) != null and _text(m, "NoCoinsHaveCoins/Text") == "2 COINS"
 		and _text(m, "NoCoinsHaveGems/Text") == "3 DIAMONDS" and _fits(m), "JOIN without the fee: NOT ENOUGH COINS, both wallets, ADD COINS")
 	await at.shot("u05_not_enough")
+	_coins = keep
+	_win = keep_win
 	Server._set_coins(keep, keep_win)
 	# COINS: both wallets side by side, the total
 	LobbyCoins.open_page(lobby)
@@ -416,6 +533,38 @@ func _top_bar_clear(lobby: Lobby) -> bool:
 	return ok
 
 
+## The name VIEW DETAILS shows in its place `i` ("OPEN" for a free place), "?" when there is none.
+func _slot(sheet: Control, i: int) -> String:
+	var slot := sheet.find_child("DetailsSlot_%d" % i, true, false) if sheet else null
+	var l := slot.find_child("Name", true, false) as Label if slot else null
+	return l.text if l else "?"
+
+
+## Whether VIEW DETAILS marks its place `i` as the host's.
+func _slot_host(sheet: Control, i: int) -> bool:
+	var slot := sheet.find_child("DetailsSlot_%d" % i, true, false) if sheet else null
+	var tag := slot.find_child("Host", true, false) as Label if slot else null
+	return tag != null and tag.visible
+
+
+## Whether VIEW DETAILS' panel is whole on the screen.
+func _on_screen(sheet: Control) -> bool:
+	var p := sheet.find_child("DetailsPanel", true, false) as Control if sheet else null
+	return p != null and get_viewport().get_visible_rect().grow(0.5).encloses(p.get_global_rect())
+
+
+## Whether the fake server was asked `path` (lately).
+func _asked(path: String) -> bool:
+	return path in _paths
+
+
+## Waits until `cond` holds, `limit` s at most.
+func _until(cond: Callable, limit: float) -> void:
+	var end := Time.get_ticks_msec() + int(limit * 1000.0)
+	while not bool(cond.call()) and Time.get_ticks_msec() < end:
+		await _at.wait(0.2)
+
+
 ## A TRANSACTIONS row of the kind `kind` (and that diamonds' part, when given).
 func _row(m: Control, kind: String, w := 0) -> Control:
 	for n: Node in m.find_children("TxRow_*", "", true, false):
@@ -497,6 +646,9 @@ func _fake_keyboard() -> CanvasLayer:
 
 
 func _fake(req: Dictionary, done: Callable) -> void:
+	_paths.append(String(req.path).trim_prefix(ServerApi.base_path()))
+	if _paths.size() > 200:
+		_paths.pop_front()
 	var a := _answer(String(req.method), String(req.path).trim_prefix(ServerApi.base_path()), String(req.body))
 	done.call_deferred(int(a[0]), JSON.stringify(a[1]))
 
@@ -514,15 +666,12 @@ func _answer(method: String, path: String, body: String) -> Array:
 			ledger.append({"d": 10, "kind": "bonus", "ref": "", "at": _bonus_at, "bal": 10})
 		return [200, {"ok": true, "coins": _coins, "win_coins": _win, "active": "", "ledger": ledger}]
 	if path.begins_with("/v1/t/open"):
-		var host: String = _hosts[2] if _hosts.size() > 2 else "c".repeat(32)
-		var r1 := RoomRules.classic(2, "FRIDAY BRAWL")
-		r1.hp = 100
-		r1.speed = 125
-		r1.rounds = 7
-		return [200, {"ok": true, "list": [
-			{"tid": "t1", "host": host, "host_name": "NIGHTFOX", "name": "FRIDAY BRAWL", "code": "424242", "fee": 20, "size": 2, "paid": 2, "total": 4, "pw": false, "created": now - 60000, "rules": RoomRules.text(r1)},
-			{"tid": "t2", "host": "d".repeat(32), "host_name": "KESTREL", "name": "HIGH STAKES DUEL", "code": "515151", "fee": 50, "size": 1, "paid": 1, "total": 2, "pw": true, "created": now - 30000, "rules": RoomRules.text(RoomRules.classic(1, "HIGH STAKES DUEL"))},
-			{"tid": "t3", "host": "e".repeat(32), "host_name": "MONSOON", "name": "SQUAD SUNDAY", "code": "616161", "fee": 10, "size": 4, "paid": 8, "total": 8, "pw": false, "created": now - 90000, "rules": "Pistols only, no grenades, best of 5"}]}]
+		var cards := _cards(now)
+		if not _t1_listed:
+			cards.remove_at(0)
+		return [200, {"ok": true, "list": cards}]
+	if method == "GET" and path in ["/v1/t/t1", "/v1/t/t2", "/v1/t/t3"]:
+		return [200, _page(path.trim_prefix("/v1/t/"), now)]
 	if path == "/v1/tx":
 		if _tx_route:
 			return [404, {"ok": false, "err": "route"}]
@@ -557,6 +706,47 @@ func _answer(method: String, path: String, body: String) -> Array:
 	if path == ServerApi.STATUS_PATH:
 		return [200, {"ok": true, "v": 2, "test_mode": false, "fees": ServerApi.FEES, "cfg": _cfg}]
 	return [200, {"ok": true}] if method == "GET" else [200, {"ok": true}]
+
+
+## The open challenges the fake server lists (FRIDAY BRAWL first: its players and state follow the tour).
+func _cards(now: int) -> Array:
+	var host: String = _hosts[2] if _hosts.size() > 2 else "c".repeat(32)
+	var r1 := RoomRules.classic(2, "FRIDAY BRAWL")
+	r1.hp = 100
+	r1.speed = 125
+	r1.rounds = 7
+	if _t1_made == 0:
+		_t1_made = now - 60000
+	return [
+		{"tid": "t1", "host": host, "host_name": "NIGHTFOX", "name": "FRIDAY BRAWL", "code": "424242", "fee": 20, "size": 2, "paid": _t1_paid, "total": 4, "pw": false, "created": _t1_made, "rules": RoomRules.text(r1)},
+		{"tid": "t2", "host": "d".repeat(32), "host_name": "KESTREL", "name": "HIGH STAKES DUEL", "code": "515151", "fee": 50, "size": 1, "paid": 1, "total": 2, "pw": true, "created": now - 30000, "rules": RoomRules.text(RoomRules.classic(1, "HIGH STAKES DUEL"))},
+		{"tid": "t3", "host": "e".repeat(32), "host_name": "MONSOON", "name": "SQUAD SUNDAY", "code": "616161", "fee": 10, "size": 4, "paid": 8, "total": 8, "pw": false, "created": now - 90000, "rules": "Pistols only, no grenades, best of 5"}]
+
+
+## A challenge's page (GET /v1/t/<tid>) as the server sends it: its card, state and deadline, and
+## every entry (a refunded one too: the game lists the players holding a place only).
+func _page(tid: String, now: int) -> Dictionary:
+	var card: Dictionary = {}
+	for c: Dictionary in _cards(now):
+		if String(c.tid) == tid:
+			card = c.duplicate()
+	var players: Array = []
+	match tid:
+		"t1":
+			players = [{"id": "v".repeat(32), "name": "viper", "team": 0, "st": "paid", "prize": 0},
+				{"id": String(card.host), "name": "NIGHTFOX", "team": 0, "st": "paid", "prize": 0},
+				{"id": "q".repeat(32), "name": "QUITTER", "team": 0, "st": "refunded", "prize": 0}]
+			for n: String in ["BLAZE", "ORCA"].slice(0, maxi(_t1_paid - 2, 0)):
+				players.append({"id": n.sha256_text().left(32), "name": n, "team": 0, "st": "paid", "prize": 0})
+			card.state = _t1_state
+		"t2":
+			players = [{"id": String(card.host), "name": "KESTREL", "team": 0, "st": "paid", "prize": 0}]
+		"t3":
+			players = [{"id": String(card.host), "name": "MONSOON", "team": 0, "st": "paid", "prize": 0}]
+			for n: String in ["TIDE", "SQUALL", "DRIZZLE", "GALE", "HAIL", "MIST", "STORM"]:
+				players.append({"id": n.sha256_text().left(32), "name": n, "team": 0, "st": "paid", "prize": 0})
+	card.merge({"state": "open", "started": 0, "ended": 0, "pot": 0, "outcome": null, "deadline": int(card.get("created", now)) + ServerApi.OPEN_MAX_MS})
+	return {"ok": true, "t": card, "players": players, "me": null}
 
 
 func _tap(c: Control) -> void:

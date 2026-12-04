@@ -16,7 +16,8 @@ extends Button
 ## the fee on it.
 ## LIVE: every TICK_S it looks at the room again: the list this phone has (Server.open_list, asked
 ## again every RoomList.PAID_POLL_MS; a free room: its card in NetRooms) and, for a paid room, the
-## server's page every POLL_S (ServerApi.fetch_challenge: the names and the state). A room that
+## server's page every POLL_S, and at once when the list's count of its players changed
+## (ServerApi.fetch_challenge: the names and the state). A room that
 ## fills says ROOM FULL, one whose match started MATCH STARTED (a free room's: PLAYING A MATCH), one
 ## that closed (called off, timed out, its card gone) ROOM CLOSED, paid rooms the server closed NOT
 ## AVAILABLE RIGHT NOW: the state chip at its top, the note at its foot and JOIN say so and JOIN
@@ -30,7 +31,7 @@ extends Button
 
 const W_MAX := 1180.0
 const MAP_SIZE := Vector2(260, 128)
-const MONEY_W := 300.0
+const MONEY_W := 320.0
 const KEY_W := 104.0
 const SLOT_H := 38.0
 const TICK_S := 1.0
@@ -56,7 +57,7 @@ var state := ""             # open, full, started, playing, closed, update, mine
 var _listed := true         # a paid room: in the last list read since this opened
 var _gone := false          # a free room: its card left NetRooms
 var _seen: Array = []       # a paid room: the list last read here (Server.open_list: a new Array at each answer)
-var _poll_t := 0.0
+var _poll_at := 0          # a paid room: when its page is asked next (Time.get_ticks_msec: a slow frame does not stretch it)
 var _asking := false
 var _back_was: Variant = null
 var _holder: Control
@@ -480,7 +481,7 @@ func _build_rules(v: VBoxContainer) -> void:
 		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		t.custom_minimum_size.x = 600.0
 		v.add_child(t)
-		hint.text = "AS THE HOST WROTE THEM"
+		hint.text = "AS THE ROOM LISTS THEM"
 		return
 	var g := RoomPage.rule_grid(rules, team)
 	g.name = "DetailsRules"
@@ -556,12 +557,11 @@ func _tick() -> void:
 			_seen = Server.open_list
 			var c := ServerApi.card_by_tid(_seen, String(room.get("tid", "")))
 			_listed = not c.is_empty()
+			if not _listed or int(c.get("paid", 0)) != places_taken():
+				_poll_at = 0             # (gone from the list, or its players changed: the server's page says why / who, at once)
 			if _listed:
 				room = c.duplicate()
-			else:
-				_poll_t = 0.0            # (gone from the list: the server's page says why, at once)
-		_poll_t -= TICK_S
-		if _poll_t <= 0.0 and not _asking and not state in ["closed", "started", "shut"]:
+		if Time.get_ticks_msec() >= _poll_at and not _asking and not state in ["closed", "started", "shut"]:
 			_ask_page()
 	else:
 		var e := NetRooms.hub().card_of(String(room.get("id", "")))
@@ -577,7 +577,7 @@ func _ask_page() -> void:
 	if tid == "":
 		return
 	_asking = true
-	_poll_t = POLL_S
+	_poll_at = Time.get_ticks_msec() + int(POLL_S * 1000.0)
 	Server.fetch_challenge(tid, _on_page)
 
 
@@ -585,6 +585,10 @@ func _on_page(ok: bool, got: Dictionary) -> void:
 	_asking = false
 	if not ok:
 		return
+	if String(got.get("state", "")) in ["refunded", "gone"] and not page.is_empty():
+		got = got.duplicate()            # (called off: its fees went back, so no one holds a place now; the
+		for k: String in ["paid", "names", "host_in"]:    # places keep the players it had)
+			got[k] = page.get(k, got.get(k))
 	page = got
 	if int(got.get("paid", -1)) >= 0:
 		room.paid = int(got.paid)
@@ -622,11 +626,12 @@ func _show() -> void:
 	_put_text(_count_l, "%d / %d" % [n, total])
 	var names: Array = page.get("names", []) if paid else []
 	var list := places(total, n, host_of(room, paid), names, bool(page.get("host_in", false)) if paid else true)
+	var free_word := "OPEN" if state in ["open", "full", "mine"] else "-"     # (a place no one can take now: no OPEN)
 	for i in mini(list.size(), _slots.size()):
 		var who := String(list[i][0])
 		var parts: Array = _slots[i]
 		var nl := parts[0] as Label
-		_put_text(nl, who if who != "" else "OPEN")
+		_put_text(nl, who if who != "" else free_word)
 		_put_color(nl, UI.TEXT if who != "" else Color(1, 1, 1, 0.38))
 		(parts[1] as Label).visible = bool(list[i][1])
 		(parts[2] as Control).modulate = Color(1, 1, 1, 1.0 if who != "" else 0.3)
@@ -644,7 +649,7 @@ func _show() -> void:
 		if paid_in:
 			note = "Your fee for this room is paid: JOIN takes you in."
 		elif LobbyCoins.short_of(fee):
-			note = "YOU NEED %d MORE COINS TO JOIN: ADD COINS ON THE COINS PAGE." % (fee - Server.total_coins())
+			note = "You need %d more coins to join: add coins on the COINS page." % (fee - Server.total_coins())
 			note_col = UI.BAD.lightened(0.3)
 		else:
 			note = "The fee is taken from your coins first, then your diamonds."
