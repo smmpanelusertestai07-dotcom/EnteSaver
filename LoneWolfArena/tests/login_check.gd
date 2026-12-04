@@ -20,7 +20,10 @@ extends Node
 ##   (scripts/lan.gd: what a host's beacon tells the local network, nothing leaves it), the game's
 ##   server (scripts/server_api.gd: its host, what hello sends, what it keeps, the recovery code),
 ##   DELETE MY DATA (Cloud.forget_me). Change the notice (Login.privacy_sections) together with what
-##   goes online or on the local network; the Terms of Use say coins are free and never money;
+##   goes online or on the local network; the Terms of Use say what the coins and diamonds really do
+##   (bought by UPI, the fee held by the server, the prize in diamonds, the refund, WITHDRAW checked and
+##   paid by hand, a rejection given back with its reason, not passed between players, 18+), and none
+##   of: a law, legality, warnings, safety or security talk, support or contacts, the owner;
 ## - DELETE MY DATA from the lobby's settings (ACCOUNT): asked twice, a waiting screen that back
 ##   does not close, the game's memory as a new install's, a notice that the relay could not be
 ##   reached (only a dead local one is known here), and its OK opens the guest login.
@@ -132,11 +135,18 @@ func _check_texts() -> void:
 	var terms := ""
 	for sct: Array in Login.terms_sections():
 		terms += String(sct[0]) + "\n" + String(sct[1]) + "\n"
-	_check(terms.contains("Play fair") and terms.contains("provided as is") and terms.contains("nothing to buy"),
-		"the Terms of Use: fair play, as is, free")
-	_check(terms.contains("cannot be sold, traded or cashed out") and terms.contains("have no money value")
-		and terms.contains("every fee comes back") and terms.contains("BUY COINS") and terms.contains("join the same balance"),
-		"the Terms of Use: coins are never money, fees come back; bought coins join the one balance")
+	_check(terms.contains("shooter for phones") and terms.contains("Play fair") and terms.contains("Keep chat decent")
+		and terms.contains("does not insult") and terms.contains("goes through the game's own server") and terms.contains("provided as is")
+		and terms.contains("can change with an update"), "the Terms of Use: the game, fair play, names and chat, the game's own server, as is, changes")
+	_check(terms.contains("bought with UPI") and terms.contains("server holds your fee") and terms.contains("prize is paid in DIAMONDS")
+		and terms.contains("every fee comes back to the wallet it came from") and terms.contains("Only diamonds can be withdrawn")
+		and terms.contains("checks and pays by hand") and terms.contains("gives the diamonds back, with the reason")
+		and terms.contains("cannot be sold, traded or passed to another player") and terms.contains("adults (18+)")
+		and terms.contains("coins and diamonds on the game's server"), "the Terms of Use: what the coins and diamonds do, for adults")
+	var lower := terms.to_lower()
+	for word: String in ["nothing to buy", "message relays", " law", "legal", "jurisdiction", "court", "gambl", "betting", "warning",
+			"safety", "security", "support", "contact", "e-mail", "email", "phone number", "owner", "no money value", "cashed out"]:
+		_check(not lower.contains(word), "the Terms of Use do not say \"%s\"" % word)
 	_check(not (notice + terms).contains("http") and not (notice + terms).contains("www."), "the documents carry no web links")
 	var probe := Cloud.new()
 	_check(probe.has_method("forget_me") and terms.contains("DELETE MY DATA"),
