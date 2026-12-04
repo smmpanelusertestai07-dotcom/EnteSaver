@@ -1,8 +1,7 @@
 // BUY COINS through TranzUPI (a UPI QR the player scans). The API key is the Worker secret
 // TRANZUPI_KEY and never leaves the server. A payment counts only after TranzUPI's
 // check-order-status says SUCCESS for the same order and amount; the coins are added once
-// (a state guard in the same D1 batch). LEGAL GUARD: bought coins go to paid_coins only, which
-// never pay an entry fee (config ALLOW_PAID_STAKES) and never leave the game.
+// (a state guard in the same D1 batch). Bought coins go to coins (config ALLOW_PAID_STAKES).
 import { authenticate } from './auth.js';
 import { DAY, ORDERS_PER_DAY, ORDER_TTL_S, PACKS, PAY_BASE, SELF_URL } from './config.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
@@ -94,21 +93,14 @@ async function confirm(env, o, now) {
   return o.state;
 }
 
-// TEST STAKERS: the owner's own test accounts (Worker variable TEST_STAKERS, ids split by commas)
-// get bought coins as normal coins, so they can pay entry fees while paid challenges are tested.
-// Everyone else's bought coins stay in paid_coins (legal guard, config ALLOW_PAID_STAKES).
-export function isTestStaker(env, pid) {
-  return String(env.TEST_STAKERS || '').split(',').map((x) => x.trim()).includes(pid);
-}
-
 async function credit(env, o, now, utr) {
   const db = env.DB;
   const op = randomHex(16);
   const mine = 'EXISTS (SELECT 1 FROM pay_orders WHERE oid = ?1 AND op = ?2)';
-  const free = isTestStaker(env, o.pid);
-  const col = free ? 'coins' : 'paid_coins';
-  const d = free ? '?3' : '0';
-  const pd = free ? '0' : '?3';
+  // bought coins are ordinary coins (config ALLOW_PAID_STAKES): they pay entry fees too
+  const col = 'coins';
+  const d = '?3';
+  const pd = '0';
   await db.batch([
     db
       .prepare("UPDATE pay_orders SET state = 'paid', paid_at = ?3, utr = ?4, op = ?2 WHERE oid = ?1 AND state IN ('pending', 'failed')")

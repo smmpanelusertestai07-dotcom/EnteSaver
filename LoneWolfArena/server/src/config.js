@@ -30,10 +30,9 @@ export const NEW_ACCOUNTS_PER_IP = 20; // per IST day (carrier NAT puts many pho
 export const IP_SALT = 'wolf-arena/ip-day/v1';
 export const IP_KEEP_DAYS = 2; // the sweep deletes counters of days before yesterday
 
-// LEGAL GUARD (SERVER.txt): bought coins (paid_coins) never pay an entry fee. v1 has no code path
-// that stakes paid coins at all; turning this on needs legal advice AND new code, so the Worker
-// refuses to start if somebody flips it.
-export const ALLOW_PAID_STAKES = false;
+// Owner's decision (private test, at most MAX_ACCOUNTS accounts): bought coins are ordinary coins
+// and pay entry fees like any others. There is still no payout code (withdrawals are only recorded).
+export const ALLOW_PAID_STAKES = true;
 export const HOUSE_CUT = 0; // percent of a pot kept back (0: winners share all of it)
 
 export const IST_OFFSET = 330 * MINUTE; // IST = UTC+5:30
@@ -50,12 +49,11 @@ export function testMode(env) {
   return String(env?.TEST_MODE ?? '').trim().toLowerCase() === 'true';
 }
 
-if (ALLOW_PAID_STAKES || HOUSE_CUT !== 0) {
-  throw new Error('config: paid stakes and a house cut are not implemented (SERVER.txt LEGAL GUARD)');
+if (HOUSE_CUT !== 0) {
+  throw new Error('config: a house cut is not implemented');
 }
 
-// BUY COINS (src/pay.js, TranzUPI UPI QR). Bought coins go to paid_coins: never an entry fee
-// (ALLOW_PAID_STAKES) and never cashed out. "c10" is the Rs 1 test pack.
+// BUY COINS (src/pay.js, TranzUPI UPI QR). Bought coins go to coins (ALLOW_PAID_STAKES). "c10" is the Rs 1 test pack.
 export const PACKS = Object.freeze([
   Object.freeze({ id: 'c10', coins: 10, inr: '1.00' }),
   Object.freeze({ id: 'c100', coins: 100, inr: '10.00' }),

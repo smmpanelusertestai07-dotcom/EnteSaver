@@ -395,8 +395,8 @@ describe('conservation', () => {
 });
 
 describe('legal guard', () => {
-  test('ALLOW_PAID_STAKES is false: bought coins (paid_coins) never pay an entry fee', async () => {
-    assert.equal(ALLOW_PAID_STAKES, false);
+  test('ALLOW_PAID_STAKES is on; leftover paid_coins (from before) still never pay an entry fee', async () => {
+    assert.equal(ALLOW_PAID_STAKES, true);
     clock.set(T0);
     const env = makeEnv();
     const [a, b] = await players(env, 2);

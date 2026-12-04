@@ -8,24 +8,11 @@ before(async () => {
 });
 const coins = (env, p) => q1(env, 'SELECT coins FROM accounts WHERE id = ?', p.id).coins;
 
-test('team code gives 1000 test coins once; wrong code refused', async () => {
-  const env = makeEnv({ TEST_TEAM_CODE: 'WOLF7Q2X' });
-  const [a] = await players(env, 1, 'K');
-  assert.equal((await post(env, a, '/v1/testcoins', { code: 'nope' })).body.err, 'code');
-  const r = await post(env, a, '/v1/testcoins', { code: 'wolf7q2x' });
-  assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(coins(env, a), 1200);
-  assert.equal((await post(env, a, '/v1/testcoins', { code: 'WOLF7Q2X' })).body.err, 'used');
-  assert.equal(coins(env, a), 1200);
-  assert.equal((await post(env, a, '/v1/testcoins', { code: 'x' }, {})).status, 403);
-  assert.equal((await post(makeEnv(), a, '/v1/testcoins', { code: '' })).status, 401); // unknown account there
-  audit(env);
-});
-
 test('withdraw: TEST MODE records the request, takes coins, shows in /v1/tx; checks', async () => {
-  const env = makeEnv({ TEST_TEAM_CODE: 'C' });
+  const env = makeEnv();
   const [a] = await players(env, 1, 'W');
-  await post(env, a, '/v1/testcoins', { code: 'C' });
+  q(env, 'UPDATE accounts SET coins = coins + 1000 WHERE id = ?', a.id);
+  q(env, "INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, 1000, 'admin', '', 0, coins FROM accounts WHERE id = ?", a.id);
   assert.equal((await post(env, a, '/v1/withdraw', { upi: 'bad upi', amount: 50 })).status, 400);
   assert.equal((await post(env, a, '/v1/withdraw', { upi: 'me@okaxis', amount: 70 })).status, 400);
   const r = await post(env, a, '/v1/withdraw', { upi: 'me@okaxis', amount: 100 });
@@ -49,4 +36,10 @@ test('withdraw needs enough coins', async () => {
   const [a] = await players(env, 1, 'N');
   assert.equal(coins(env, a), 0);
   assert.equal((await post(env, a, '/v1/withdraw', { upi: 'me@ybl', amount: 50 })).body.err, 'coins');
+});
+
+test('the team code route is gone', async () => {
+  const env = makeEnv({ TEST_TEAM_CODE: 'C' });
+  const [a] = await players(env, 1, 'Z');
+  assert.equal((await post(env, a, '/v1/testcoins', { code: 'C' })).status, 404);
 });

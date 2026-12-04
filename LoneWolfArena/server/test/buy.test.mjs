@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, before, test } from 'node:test';
 import worker from '../src/index.js';
-import { T0, audit, clock, get, makeEnv, makeKeys, players, post, q, q1 } from './helpers.mjs';
+import { T0, audit, challenge, clock, get, makeEnv, makeKeys, players, post, q, q1 } from './helpers.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -37,7 +37,11 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-const paidCoins = (env, p) => q1(env, 'SELECT paid_coins FROM accounts WHERE id = ?', p.id).paid_coins;
+// coins bought so far (they land in coins; paid_coins stays 0)
+const paidCoins = (env, p) => {
+  assert.equal(q1(env, 'SELECT paid_coins FROM accounts WHERE id = ?', p.id).paid_coins, 0);
+  return q1(env, "SELECT COALESCE(SUM(d), 0) AS s FROM ledger WHERE pid = ? AND kind = 'buy'", p.id).s;
+};
 
 function hook(env, fields) {
   const body = new URLSearchParams(fields).toString();
@@ -86,11 +90,13 @@ test('status: pending, then expired after the QR ends, then SUCCESS adds paid co
   gw.amount = '1.00';
   const r = await get(env, a, `/v1/buy/${oid}`);
   assert.equal(r.body.state, 'paid');
-  assert.equal(r.body.paid_coins, 10);
-  assert.equal((await get(env, a, `/v1/buy/${oid}`)).body.paid_coins, 10, 'no second credit');
-  assert.equal(q1(env, 'SELECT coins FROM accounts WHERE id = ?', a.id).coins, free, 'free coins untouched');
+  assert.equal(paidCoins(env, a), 10);
+  const bal = r.body.balance;
+  assert.equal((await get(env, a, `/v1/buy/${oid}`)).body.balance, bal, 'no second credit');
+  assert.equal(paidCoins(env, a), 10);
+  assert.equal(q1(env, 'SELECT coins FROM accounts WHERE id = ?', a.id).coins, free + 10, 'bought coins land in coins');
   const rows = q(env, "SELECT d, pd, kind, ref FROM ledger WHERE pid = ? AND kind = 'buy'", a.id);
-  assert.deepEqual(rows, [{ d: 0, pd: 10, kind: 'buy', ref: oid }]);
+  assert.deepEqual(rows, [{ d: 10, pd: 0, kind: 'buy', ref: oid }]);
   audit(env);
 });
 
@@ -130,17 +136,18 @@ test('at most 10 orders a day per player; no key: 501 soon', async () => {
   assert.equal((await post(env2, b, '/v1/buy', { pack: 'c10' })).status, 501);
 });
 
-test('a TEST_STAKERS account gets bought coins as normal coins (usable for entry fees)', async () => {
+test('bought coins are ordinary coins (usable for entry fees) for every account', async () => {
   fakeGateway();
   const env = makeEnv({ TRANZUPI_KEY: 'k' });
   const [a] = await players(env, 1, 'H');
-  env.TEST_STAKERS = `x, ${a.id}`;
   const before = q1(env, 'SELECT coins FROM accounts WHERE id = ?', a.id).coins;
   const { oid } = (await post(env, a, '/v1/buy', { pack: 'c100' })).body;
   gw.status = 'SUCCESS';
   assert.equal((await get(env, a, `/v1/buy/${oid}`)).body.state, 'paid');
   assert.equal(q1(env, 'SELECT coins FROM accounts WHERE id = ?', a.id).coins, before + 100);
-  assert.equal(paidCoins(env, a), 0);
+  assert.equal(paidCoins(env, a), 100);
+  const tid = await challenge(env, a, [], { fee: 50 });
+  assert.ok(tid, 'a room made with bought coins');
   audit(env);
 });
 
