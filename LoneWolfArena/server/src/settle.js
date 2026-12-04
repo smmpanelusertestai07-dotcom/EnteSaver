@@ -79,10 +79,11 @@ export const LIVE = "('paid', 'in')";
 // states `sts` gets its fee back (a ledger row each), then is marked refunded.
 export function refundTail(db, tid, op, now, sts = LIVE) {
   return [
-    db.prepare(`UPDATE accounts SET coins = coins + (SELECT e.amt * e.held FROM entries e WHERE e.tid = ?1 AND e.pid = accounts.id AND e.st IN ${sts})
+    db.prepare(`UPDATE accounts SET coins = coins + (SELECT e.amt * e.held FROM entries e WHERE e.tid = ?1 AND e.pid = accounts.id AND e.st IN ${sts}),
+        win_coins = win_coins + (SELECT e.win_amt * e.held FROM entries e WHERE e.tid = ?1 AND e.pid = accounts.id AND e.st IN ${sts})
       WHERE id IN (SELECT pid FROM entries WHERE tid = ?1 AND st IN ${sts}) AND ${GATE}`).bind(tid, op),
-    db.prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal)
-      SELECT e.pid, e.amt, 'refund', e.tid, ?3, a.coins FROM entries e JOIN accounts a ON a.id = e.pid
+    db.prepare(`INSERT INTO ledger (pid, d, w, kind, ref, at, bal)
+      SELECT e.pid, e.amt, e.win_amt, 'refund', e.tid, ?3, a.coins FROM entries e JOIN accounts a ON a.id = e.pid
       WHERE e.tid = ?1 AND e.st IN ${sts} AND e.held = 1 AND ${GATE} ORDER BY e.pid`).bind(tid, op, now),
     db.prepare(`UPDATE entries SET st = 'refunded' WHERE tid = ?1 AND st IN ${sts} AND ${GATE}`).bind(tid, op),
   ];
@@ -144,12 +145,13 @@ async function payout(env, snap, now, win, viewer) {
         WHERE tid = ?1 AND st = 'in' AND team = ?6 AND ${GATE}`)
       .bind(c.tid, op, each, winners[0], rest, win),
     db
-      .prepare(`UPDATE accounts SET coins = coins + (SELECT e.prize FROM entries e WHERE e.tid = ?1 AND e.pid = accounts.id)
+      .prepare(`UPDATE accounts SET coins = coins + (SELECT e.prize FROM entries e WHERE e.tid = ?1 AND e.pid = accounts.id),
+          win_coins = win_coins + (SELECT e.prize FROM entries e WHERE e.tid = ?1 AND e.pid = accounts.id)
         WHERE id IN (SELECT pid FROM entries WHERE tid = ?1 AND st = 'won') AND ${GATE}`)
       .bind(c.tid, op),
     db
-      .prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal)
-        SELECT e.pid, e.prize, 'prize', e.tid, ?3, a.coins FROM entries e JOIN accounts a ON a.id = e.pid
+      .prepare(`INSERT INTO ledger (pid, d, w, kind, ref, at, bal)
+        SELECT e.pid, e.prize, e.prize, 'prize', e.tid, ?3, a.coins FROM entries e JOIN accounts a ON a.id = e.pid
         WHERE e.tid = ?1 AND e.st = 'won' AND ${GATE} ORDER BY e.pid`)
       .bind(c.tid, op, now),
     db.prepare(`UPDATE entries SET st = 'lost' WHERE tid = ?1 AND st = 'in' AND ${GATE}`).bind(c.tid, op),

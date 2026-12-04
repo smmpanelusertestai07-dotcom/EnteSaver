@@ -1,7 +1,7 @@
 // Withdrawals.
-// - POST /v1/withdraw {upi, amount}: TEST MODE only. The request is recorded and the coins are taken,
-//   but NO money is ever sent (there is no payout code). Real cash-out stays off: buying coins,
-//   staking them and cashing out winnings is an online money game (India, Online Gaming Act 2025).
+// - POST /v1/withdraw {upi, amount}: takes WINNING coins only (accounts.win_coins, from paid match
+//   prizes) and records a request (state 'requested'). There is no payout code: the owner pays by
+//   hand and may mark it 'paid' or 'rejected' in the database.
 import { authenticate } from './auth.js';
 import { DAY } from './config.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
@@ -24,13 +24,16 @@ export async function withdraw(cx) {
   const wid = 'WD' + randomHex(8).toUpperCase();
   const op = randomHex(16);
   const r = await db.batch([
-    db.prepare('UPDATE accounts SET coins = coins - ?3, op = ?2 WHERE id = ?1 AND coins >= ?3').bind(acct.id, op, b.amount),
+    // only winning coins can be withdrawn
+    db.prepare('UPDATE accounts SET coins = coins - ?3, win_coins = win_coins - ?3, op = ?2 WHERE id = ?1 AND win_coins >= ?3 AND coins >= ?3')
+      .bind(acct.id, op, b.amount),
     db.prepare(`INSERT INTO withdrawals (wid, pid, upi, amount, state, created, op)
-        SELECT ?4, id, ?5, ?3, 'test', ?6, ?2 FROM accounts WHERE id = ?1 AND op = ?2`).bind(acct.id, op, b.amount, wid, upi, cx.now),
-    db.prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, -?3, 'withdraw', ?4, ?5, coins
+        SELECT ?4, id, ?5, ?3, 'requested', ?6, ?2 FROM accounts WHERE id = ?1 AND op = ?2`).bind(acct.id, op, b.amount, wid, upi, cx.now),
+    db.prepare(`INSERT INTO ledger (pid, d, w, kind, ref, at, bal) SELECT id, -?3, -?3, 'withdraw', ?4, ?5, coins
         FROM accounts WHERE id = ?1 AND op = ?2`).bind(acct.id, op, b.amount, wid, cx.now),
-    db.prepare('SELECT coins FROM accounts WHERE id = ?1').bind(acct.id),
+    db.prepare('SELECT coins, win_coins FROM accounts WHERE id = ?1').bind(acct.id),
   ]);
-  if (r[0].meta.changes !== 1) throw new HttpError(402, 'coins');
-  return ok({ wid, amount: b.amount, state: 'test', note: 'TEST MODE: no money is sent', coins: r[3].results[0].coins }, cx.now);
+  const a = r[3].results[0];
+  if (r[0].meta.changes !== 1) throw new HttpError(402, a && a.coins >= b.amount ? 'win' : 'coins');
+  return ok({ wid, amount: b.amount, state: 'requested', note: 'Withdrawal request received. It is paid to your UPI ID after the owner checks it.', coins: a.coins, win_coins: a.win_coins }, cx.now);
 }
