@@ -14,7 +14,7 @@ import { istDay, randomHex } from './util.js';
 const CH_SQL = `SELECT tid, host, host_name, name, code, fee, size, total, public, pw, rules, created, invited,
   state, started, ended, deadline, pot, first_report, outcome FROM challenges WHERE tid = ?1`;
 // (a player who joined and left more than once keeps one row: at most 2 x size entries are live)
-const EN_SQL = `SELECT pid, name, amt, st, team, joined, beat, vote, voted, cheat, prize FROM entries
+const EN_SQL = `SELECT pid, name, amt, held, st, team, joined, beat, vote, voted, cheat, prize FROM entries
   WHERE tid = ?1 ORDER BY st = 'left', joined, pid LIMIT 64`;
 
 export const snapStatements = (db, tid) => [db.prepare(CH_SQL).bind(tid), db.prepare(EN_SQL).bind(tid)];
@@ -79,11 +79,11 @@ export const LIVE = "('paid', 'in')";
 // states `sts` gets its fee back (a ledger row each), then is marked refunded.
 export function refundTail(db, tid, op, now, sts = LIVE) {
   return [
-    db.prepare(`UPDATE accounts SET coins = coins + (SELECT e.amt FROM entries e WHERE e.tid = ?1 AND e.pid = accounts.id AND e.st IN ${sts})
+    db.prepare(`UPDATE accounts SET coins = coins + (SELECT e.amt * e.held FROM entries e WHERE e.tid = ?1 AND e.pid = accounts.id AND e.st IN ${sts})
       WHERE id IN (SELECT pid FROM entries WHERE tid = ?1 AND st IN ${sts}) AND ${GATE}`).bind(tid, op),
     db.prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal)
       SELECT e.pid, e.amt, 'refund', e.tid, ?3, a.coins FROM entries e JOIN accounts a ON a.id = e.pid
-      WHERE e.tid = ?1 AND e.st IN ${sts} AND ${GATE} ORDER BY e.pid`).bind(tid, op, now),
+      WHERE e.tid = ?1 AND e.st IN ${sts} AND e.held = 1 AND ${GATE} ORDER BY e.pid`).bind(tid, op, now),
     db.prepare(`UPDATE entries SET st = 'refunded' WHERE tid = ?1 AND st IN ${sts} AND ${GATE}`).bind(tid, op),
   ];
 }

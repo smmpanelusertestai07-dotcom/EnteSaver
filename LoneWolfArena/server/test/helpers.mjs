@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
 import worker from '../src/index.js';
 
-const MIGRATIONS = ['0001_init.sql', '0002_buy.sql', '0003_team_withdraw.sql'].map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
+const MIGRATIONS = ['0001_init.sql', '0002_buy.sql', '0003_team_withdraw.sql', '0004_host_fee_at_start.sql'].map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
 
 // ---- D1 stand-in --------------------------------------------------------------------------------
 // prepare(sql).bind(...).first(col?) / all() / run() / raw(), batch([...]) as ONE transaction that
@@ -283,7 +283,7 @@ export async function startWith(env, host, tid, roster) {
 export function audit(env) {
   const made = q1(env, "SELECT COALESCE(SUM(d), 0) AS s FROM ledger WHERE kind IN ('start', 'daily', 'admin', 'buy', 'test', 'withdraw')").s;
   const balances = q1(env, 'SELECT COALESCE(SUM(coins), 0) AS s FROM accounts').s;
-  const escrow = q1(env, "SELECT COALESCE(SUM(amt), 0) AS s FROM entries WHERE st IN ('paid', 'in')").s;
+  const escrow = q1(env, "SELECT COALESCE(SUM(amt * held), 0) AS s FROM entries WHERE st IN ('paid', 'in')").s;
   assert.equal(balances + escrow, made, 'balances + escrow = coins ever given');
 
   const drift = q(
@@ -298,12 +298,17 @@ export function audit(env) {
 
   const entries = q(
     env,
-    `SELECT e.tid, e.pid, e.st,
+    `SELECT e.tid, e.pid, e.st, e.held,
        (SELECT COUNT(*) FROM ledger l WHERE l.pid = e.pid AND l.ref = e.tid AND l.kind = 'fee') AS fees,
        (SELECT COUNT(*) FROM ledger l WHERE l.pid = e.pid AND l.ref = e.tid AND l.kind = 'refund') AS refunds,
        (SELECT COUNT(*) FROM ledger l WHERE l.pid = e.pid AND l.ref = e.tid AND l.kind = 'prize') AS prizes
      FROM entries e`,
-  ).filter((r) => r.prizes > 1 || r.fees - r.refunds - r.prizes !== (['paid', 'in', 'lost'].includes(r.st) ? 1 : 0));
+  ).filter(
+    (r) =>
+      r.prizes > 1 ||
+      (r.held === 0 && r.fees + r.refunds + r.prizes > 0) || // a host's fee not taken yet: no money moved
+      r.fees - r.refunds - r.prizes !== (r.held && ['paid', 'in', 'lost'].includes(r.st) ? 1 : 0),
+  );
   assert.deepEqual(entries, [], 'each fee refunded or paid out at most once');
 
   const challenges = q(

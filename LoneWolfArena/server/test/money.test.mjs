@@ -68,14 +68,14 @@ function rng(seed) {
 }
 
 describe('fees and refunds', () => {
-  test('create: the host pays now (with a ledger row); 402 "coins"; 409 "busy"', async () => {
+  test('create: the host needs the fee but pays nothing yet (no ledger row); 402 "coins"; 409 "busy"', async () => {
     clock.set(T0);
     const env = makeEnv();
     const [a, b] = await players(env, 2);
     const r = await post(env, a, '/v1/t/create', { code: '000001', name: 'ROOM', size: 2, fee: 50, rules: '[3]', public: true, pw: true });
     assert.equal(r.status, 200);
-    assert.equal(r.body.coins, 150);
-    assert.deepEqual(q(env, "SELECT d, kind, ref, bal FROM ledger WHERE pid = ? AND kind = 'fee'", a.id), [{ d: -50, kind: 'fee', ref: r.body.tid, bal: 150 }]);
+    assert.equal(r.body.coins, 200);
+    assert.deepEqual(q(env, "SELECT d FROM ledger WHERE pid = ? AND kind = 'fee'", a.id), []);
     const busy = await post(env, a, '/v1/t/create', { code: '000002', name: 'ROOM', size: 1, fee: 5 });
     assert.deepEqual([busy.status, busy.body.err], [409, 'busy']);
     setCoins(env, b, 19);
@@ -102,7 +102,7 @@ describe('fees and refunds', () => {
     const j = await post(env, b, `/v1/t/${tid}/join`);
     assert.deepEqual([j.status, j.body.coins], [200, 170]);
     assert.equal((await post(env, b, `/v1/t/${tid}/join`)).body.coins, 170, 'a repeated join is free');
-    assert.equal((await post(env, a, `/v1/t/${tid}/join`)).body.coins, 170, 'the host is in already');
+    assert.equal((await post(env, a, `/v1/t/${tid}/join`)).body.coins, 200, 'the host is in already (and pays at the start)');
     const full = await post(env, c, `/v1/t/${tid}/join`);
     assert.deepEqual([full.status, full.body.err], [409, 'full']);
     const other = await challenge(env, c, [], { fee: 30, code: '999999' });
@@ -146,7 +146,8 @@ describe('fees and refunds', () => {
     assert.deepEqual([r.status, r.body.coins], [200, 200]);
     assert.equal((await post(env, a, `/v1/t/${tid}/cancel`)).status, 200);
     assert.deepEqual([coins(env, a), coins(env, b), coins(env, c)], [200, 200, 200]);
-    assert.equal(q1(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind = 'refund'").n, 3);
+    assert.equal(q1(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind = 'refund'").n, 2, 'the host paid nothing, so gets no refund row');
+    assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM ledger WHERE pid = ?', a.id).n, 1, 'a cancel cuts nothing from the host');
     assert.equal((await post(env, b, `/v1/t/${tid}/join`)).body.err, 'state');
     audit(env);
   });
@@ -172,6 +173,23 @@ describe('fees and refunds', () => {
     assert.equal((await post(env, a, `/v1/t/${tid}/start`, roster([a, 0], [b, 1]))).body.err, 'state');
     // c and d are free again
     assert.equal((await post(env, c, '/v1/t/create', { code: '777777', name: 'NEXT', size: 1, fee: 5 })).status, 200);
+    audit(env);
+  });
+
+  test('start: the host pays the fee now, once; 402 "coins" (nothing changed) when the host is short', async () => {
+    clock.set(T0);
+    const env = makeEnv();
+    const [a, b] = await players(env, 2);
+    const tid = await challenge(env, a, [b], { fee: 50 });
+    setCoins(env, a, 49);
+    const short = await post(env, a, `/v1/t/${tid}/start`, roster([a, 0], [b, 1]));
+    assert.deepEqual([short.status, short.body.err, st(env, tid), coins(env, a), coins(env, b)], [402, 'coins', 'open', 49, 150]);
+    setCoins(env, a, 120);
+    const s = await post(env, a, `/v1/t/${tid}/start`, roster([a, 0], [b, 1]));
+    assert.deepEqual([s.status, s.body.pot, s.body.coins, coins(env, a)], [200, 100, 70, 70]);
+    assert.deepEqual(q(env, "SELECT d, kind, bal FROM ledger WHERE pid = ? AND kind = 'fee'", a.id), [{ d: -50, kind: 'fee', bal: 70 }]);
+    assert.equal((await post(env, a, `/v1/t/${tid}/start`, roster([a, 0], [b, 1]))).body.err, 'state');
+    assert.equal(coins(env, a), 70, 'charged once');
     audit(env);
   });
 
@@ -277,7 +295,7 @@ describe('races', () => {
       const out = await Promise.all(r.shuffle(calls).map((f) => f()));
       for (const o of out) if (o && o.status) assert.ok([200, 403, 409].includes(o.status), JSON.stringify(o.body));
       assert.deepEqual([st(env, tid), coins(env, a), coins(env, b), coins(env, c)], ['refunded', 200, 200, 200]);
-      assert.equal(q1(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind = 'refund'").n, 3);
+      assert.equal(q1(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind = 'refund'").n, 2);
       audit(env);
     }
   });
@@ -322,7 +340,8 @@ describe('races', () => {
       const out = await Promise.all(r.shuffle(calls).map((f) => f()));
       assert.equal(out.filter((o) => o.status === 200).length, 1, JSON.stringify(out.map((o) => o.body.err)));
       assert.equal(live(env, a).length, 1);
-      assert.ok(coins(env, a) === 5 || coins(env, a) === 10);
+      // a join pays now (15 - 10); a create pays nothing until the start
+      assert.ok([5, 15].includes(coins(env, a)), String(coins(env, a)));
       audit(env);
     }
   });

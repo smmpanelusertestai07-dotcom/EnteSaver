@@ -139,17 +139,20 @@ describe('/v1/me', () => {
     clock.set(T0);
     const env = makeEnv();
     const [a, b] = await players(env, 2);
+    // b joins and leaves (a fee and a refund row each); the host pays nothing until a start
     for (let i = 0; i < 12; i++) {
-      const tid = await challenge(env, a, [], { fee: 5, code: String(200000 + i) });
+      const tid = await challenge(env, a, [b], { fee: 5, code: String(200000 + i) });
+      await post(env, b, `/v1/t/${tid}/leave`);
       await post(env, a, `/v1/t/${tid}/cancel`);
     }
     const tid = await challenge(env, a, [b], { fee: 10 });
-    const me = (await get(env, a, '/v1/me')).body;
-    assert.deepEqual([me.id, me.coins, me.paid_coins, me.active], [a.id, 190, 0, tid]);
+    const me = (await get(env, b, '/v1/me')).body;
+    assert.deepEqual([me.id, me.coins, me.paid_coins, me.active], [b.id, 190, 0, tid]);
     assert.equal(me.ledger.length, LEDGER_SHOWN);
     assert.deepEqual(me.ledger[0], { d: -10, kind: 'fee', ref: tid, at: T0, bal: 190 });
     assert.deepEqual(me.ledger[1], { d: 5, kind: 'refund', ref: me.ledger[1].ref, at: T0, bal: 200 });
-    assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM ledger WHERE pid = ?', a.id).n, 26);
+    assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM ledger WHERE pid = ?', b.id).n, 26);
+    assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM ledger WHERE pid = ?', a.id).n, 1, 'creates and cancels cost the host nothing');
     void MIN;
     audit(env);
   });
