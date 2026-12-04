@@ -3,10 +3,11 @@ extends RefCounted
 ## tests/run_tests.gd:
 ## - its entry: id, name, rarity, line, the aura flag; the manifest's bundle (meshes in the
 ##   character, body parts it hides, skins whose textures exist);
-## - wearing it: its meshes shown, the hidden parts hidden, its own textures and glow on the
-##   shared meshes; another outfit gets those meshes' own materials back; an id this game does
-##   not know wears ROOKIE (never the bare body) on the model, in a saved profile and in a card
-##   received from another phone;
+## - wearing it: its meshes shown, the hidden parts hidden, its own textures and glow on its own
+##   pieces (jacket, hood, joggers, high-tops) and on the meshes it shares (the NEON STRIKER mask,
+##   the SHADOW OPS gloves); another outfit gets those shared meshes' own materials back; an id this
+##   game does not know wears ROOKIE (never the bare body) on the model, in a saved profile and in a
+##   card received from another phone;
 ## - the glow: on from MEDIUM, off on LOW (set_glow), and the enemy outline on the skins (stencil
 ##   everywhere, the hull on the opaque ones);
 ## - the wardrobe's colour and portrait;
@@ -73,10 +74,11 @@ func _wearing() -> void:
 		elif n in def.hide:
 			shown_ok = shown_ok and not mi.visible
 	_check(shown_ok, "its meshes shown, every other outfit's hidden, the covered body parts hidden")
-	var jacket: MeshInstance3D = m.meshes.get("Outfit_neon_Jacket")
+	var jacket: MeshInstance3D = m.meshes.get("Outfit_wolf_Jacket")
+	var mask: MeshInstance3D = m.meshes.get("Outfit_neon_Mask")
 	var gloves: MeshInstance3D = m.meshes.get("Outfit_shadow_Gloves")
-	_check(jacket != null and gloves != null, "it wears the jacket and the gloves")
-	if jacket == null or gloves == null:
+	_check(jacket != null and mask != null and gloves != null, "it wears its jacket, the mask and the gloves")
+	if jacket == null or mask == null or gloves == null:
 		m.free()
 		return
 	var jm := jacket.get_surface_override_material(0) as StandardMaterial3D
@@ -85,16 +87,33 @@ func _wearing() -> void:
 	_check(jm != null and jm.emission_texture != null and jm.emission_operator == BaseMaterial3D.EMISSION_OP_MULTIPLY,
 		"the jacket's neon glows (an emission mask)")
 	_check(jm != null and jm.rim_enabled, "the skin keeps the character's rim light")
+	var own_ok := true
+	for n: String in ["Outfit_wolf_Hood", "Outfit_wolf_Joggers", "Outfit_wolf_Shoes"]:
+		var mi: MeshInstance3D = m.meshes.get(n)
+		var sm: StandardMaterial3D = null
+		if mi:
+			sm = mi.get_surface_override_material(0) as StandardMaterial3D
+		own_ok = own_ok and (mi != null and mi.visible and sm != null and sm.albedo_texture != null
+			and sm.albedo_texture.resource_path.ends_with("character_wolf_%s.jpg" % n.get_slice("_", 2))
+			and sm.emission_texture != null)
+	_check(own_ok, "the hood, the joggers and the high-tops wear their own textures and glow")
+	var mm := mask.get_surface_override_material(0) as StandardMaterial3D
+	_check(mm != null and mm.albedo_texture != null and mm.albedo_texture.resource_path.ends_with("character_wolf_Mask.jpg"),
+		"the shared mask wears the outfit's own texture")
 	var gm := gloves.get_surface_override_material(0) as StandardMaterial3D
 	_check(gm != null and gm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR, "the gloves are fingerless (alpha cut)")
-	# NEON STRIKER wears the same jacket: its own texture comes back, without the glow
+	# NEON STRIKER wears the same mask: its own texture comes back, without the glow; its own jacket
+	# goes on, the wolf's comes off
 	m.apply_bundle("neon")
-	var nm := jacket.get_surface_override_material(0) as StandardMaterial3D
-	_check(jacket.visible and nm != jm and nm.albedo_texture != null
-		and nm.albedo_texture.resource_path.ends_with("character_neon_Jacket.jpg") and not nm.emission_enabled,
-		"NEON STRIKER gets its own jacket back")
+	var nm := mask.get_surface_override_material(0) as StandardMaterial3D
+	_check(mask.visible and nm != mm and nm.albedo_texture != null
+		and nm.albedo_texture.resource_path.ends_with("character_neon_Mask.jpg") and not nm.emission_enabled,
+		"NEON STRIKER gets its own mask back")
+	_check(not jacket.visible and (m.meshes["Outfit_neon_Jacket"] as MeshInstance3D).visible,
+		"NEON STRIKER: its own jacket on, the wolf's off")
 	m.apply_bundle(id)
-	_check(jacket.get_surface_override_material(0) == jm, "wearing it again reuses its materials (no new ones)")
+	_check(jacket.get_surface_override_material(0) == jm and mask.get_surface_override_material(0) == mm,
+		"wearing it again reuses its materials (no new ones)")
 	m.apply_bundle("shadow")
 	_check((gloves.get_surface_override_material(0) as BaseMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_DISABLED,
 		"SHADOW OPS gets its whole gloves back")
@@ -130,7 +149,7 @@ func _glow_and_outline() -> void:
 	var m := CharacterModel.new()
 	t.add_child(m)
 	m.setup(id, false)
-	var jm := (m.meshes["Outfit_neon_Jacket"] as MeshInstance3D).get_surface_override_material(0) as StandardMaterial3D
+	var jm := (m.meshes["Outfit_wolf_Jacket"] as MeshInstance3D).get_surface_override_material(0) as StandardMaterial3D
 	_check(not jm.emission_enabled, "a model made on LOW does not glow")
 	m.set_glow(true)
 	_check(jm.emission_enabled, "set_glow(true) lights the neon")

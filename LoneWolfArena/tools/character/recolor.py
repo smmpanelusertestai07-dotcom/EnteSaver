@@ -37,6 +37,10 @@ def _regions(a, rules, default=None, keep_detail=0.8):
 def recipe(name, texs):
     d = texs.get("diffuseTexture")
     key = name[len("Outfit_"):]
+    if key.startswith("wolf_"):
+        # NIGHT ALPHA's own pieces: a plain material (no texture in the GLB); the game dresses them
+        # in the skins tools/character/make_wolf_bundle.py paints
+        return {"color": BLACK + (1.0,), "rough": 0.75}
     if key == "default_Top":
         return {"color": WHITE + (1.0,), "rough": 0.85}
     if key == "default_Shorts":

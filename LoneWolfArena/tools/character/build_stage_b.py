@@ -192,7 +192,7 @@ bm.free()
 print("shorts cut at %.3f, tris %d" % (cut_z, tri_count(sh)))
 
 # --- subdivide the very low-poly cargo pants (MPFB would subdivide them at render time)
-for name in ["Outfit_desert_Pants", "Outfit_shadow_Pants"]:
+for name in ["Outfit_desert_Pants", "Outfit_shadow_Pants", "Outfit_wolf_Joggers"]:
     ob = bpy.data.objects[name]
     m = ob.modifiers.new("Subsurf", 'SUBSURF')
     m.levels = 1
@@ -204,6 +204,118 @@ for name in ["Outfit_desert_Pants", "Outfit_shadow_Pants"]:
     for v in me2.vertices:
         v.co += v.normal * 0.004
     print(name, "subdivided ->", tri_count(ob))
+
+# --- NIGHT ALPHA (wolf): the casual suit without its jeans (the joggers take their place), the
+#     monk's hood lying off the head made shorter and laid on the back like a hoodie's, the
+#     sneakers' sock widened into high-top shafts, the cargo pants tapered into joggers whose cuffs
+#     end over the shafts (the textures: tools/character/make_wolf_bundle.py)
+def linked_parts(bm_):
+    """Lists of faces, one per connected piece of a bmesh."""
+    bm_.faces.ensure_lookup_table()
+    seen, out = set(), []
+    for f in bm_.faces:
+        if f.index in seen:
+            continue
+        seen.add(f.index)
+        stack, part = [f], []
+        while stack:
+            g = stack.pop()
+            part.append(g)
+            for e in g.edges:
+                for h in e.link_faces:
+                    if h.index not in seen:
+                        seen.add(h.index)
+                        stack.append(h)
+        out.append(part)
+    return out
+
+
+wj = bpy.data.objects["Outfit_wolf_Jacket"]
+bm = bmesh.new()
+bm.from_mesh(wj.data)
+jeans = [f for part in linked_parts(bm) if min(v.co.z for f in part for v in f.verts) < 0.3 for f in part]
+bmesh.ops.delete(bm, geom=jeans, context='FACES')
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+bm.to_mesh(wj.data)
+bm.free()
+print("wolf jacket: removed the jeans (%d faces), tris now %d" % (len(jeans), tri_count(wj)))
+
+# the high-tops: the sneakers' sock (from the shoe's collar, 5 cm up, to 22 cm) widened into a
+# padded shaft round the ankle, the shoe's own collar a little fuller
+boots = bpy.data.objects["Outfit_wolf_Shoes"]
+for side in (1, -1):
+    vs = [v for v in boots.data.vertices if np.sign(v.co.x) == side and v.co.z > 0.045]
+    top = np.array([v.co[:] for v in vs if v.co.z > 0.2])
+    c_top = top[:, :2].mean(0)
+    for v in vs:
+        t = np.clip((v.co.z - 0.05) / 0.06, 0, 1)
+        t = t * t * (3 - 2 * t)
+        c = c_top
+        rel = np.array(v.co[:2]) - c
+        r = np.linalg.norm(rel)
+        if r > 1e-6:
+            v.co.x, v.co.y = c + rel / r * (r + 0.009 * t + 0.003)
+print("wolf shoes: the sock widened into high-top shafts")
+jog = bpy.data.objects["Outfit_wolf_Joggers"]
+CUFF_Z = 0.185                     # the joggers end 3.5 cm under the shafts' top: the cuff overlaps it
+bco = np.array([v.co[:] for v in boots.data.vertices])
+jco = np.array([v.co[:] for v in jog.data.vertices])
+for side in (1, -1):
+    ring = bco[(np.sign(bco[:, 0]) == side) & (np.abs(bco[:, 2] - CUFF_Z) < 0.02)]
+    c_cuff = ring[:, :2].mean(0)
+    r_boot = np.linalg.norm(ring[:, :2] - c_cuff, axis=1).mean()
+    knee = jco[(np.sign(jco[:, 0]) == side) & (np.abs(jco[:, 2] - knee_z) < 0.03)]
+    c_knee = knee[:, :2].mean(0)
+    low = jco[(np.sign(jco[:, 0]) == side) & (np.abs(jco[:, 2] - CUFF_Z) < 0.03)]
+    c_low = low[:, :2].mean(0)
+    r_low = np.linalg.norm(low[:, :2] - c_low, axis=1).mean()
+    k_min = (r_boot + 0.008) / r_low
+    for v in jog.data.vertices:
+        if np.sign(v.co.x) != side or v.co.z >= knee_z - 0.04:
+            continue
+        t = np.clip((knee_z - 0.04 - v.co.z) / (knee_z - 0.04 - CUFF_Z), 0, 1)
+        t = t * t * (3 - 2 * t)
+        # the leg's centre at this height, from the knee to the boot's collar
+        c = c_knee + (c_cuff - c_knee) * np.clip((knee_z - v.co.z) / (knee_z - CUFF_Z), 0, 1)
+        k = 1.0 + (k_min - 1.0) * t
+        rel = np.array(v.co[:2]) - c
+        v.co.x, v.co.y = c + rel * k
+    print("wolf joggers: side %+d tapered to %.3f (boot collar r %.3f)" % (side, k_min, r_boot))
+bm = bmesh.new()
+bm.from_mesh(jog.data)
+bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, CUFF_Z),
+                       plane_no=(0, 0, 1), clear_inner=True)
+bm.normal_update()
+edge = [e for e in bm.edges if e.is_boundary and all(abs(v.co.z - CUFF_Z) < 0.01 for v in e.verts)]
+res = bmesh.ops.extrude_edge_only(bm, edges=edge)
+for v in [g for g in res["geom"] if isinstance(g, bmesh.types.BMVert)]:
+    # the cuff's inside: folded in and up so it has a thickness seen from below
+    cx = 0.19 if v.co.x > 0 else -0.19
+    d = Vector((cx - v.co.x, -0.02 - v.co.y, 0.0))
+    if d.length > 1e-6:
+        d.normalize()
+    v.co += d * 0.007 + Vector((0, 0, 0.02))
+bm.to_mesh(jog.data)
+bm.free()
+print("wolf joggers: cut at %.3f, tris %d" % (CUFF_Z, tri_count(jog)))
+
+hood = bpy.data.objects["Outfit_wolf_Hood"]
+jbvh = BVHTree.FromObject(wj, bpy.context.evaluated_depsgraph_get())
+HOOD_TOP = 1.47                    # below this the monk's long point is drawn up (half as long)
+for v in hood.data.vertices:
+    if v.co.z < HOOD_TOP:
+        v.co.z = HOOD_TOP - (HOOD_TOP - v.co.z) * 0.5
+    loc, nrm_, idx_, dist = jbvh.find_nearest(v.co, 0.3)
+    if loc is not None and dist > 0.02 and v.co.y > 0.0:
+        # lie on the back: half of what stands off the jacket by more than 2 cm
+        v.co = loc + (v.co - loc).normalized() * (0.02 + (dist - 0.02) * 0.5)
+# its UVs fill the texture (the monk's hood used a corner of the robe's atlas)
+uvl = hood.data.uv_layers.active.data
+uv_ = np.array([d.uv[:] for d in uvl])
+lo_, hi_ = uv_.min(0), uv_.max(0)
+for d in uvl:
+    d.uv = tuple(0.02 + 0.96 * (np.array(d.uv[:]) - lo_) / (hi_ - lo_))
+print("wolf hood: shortened, laid on the back, its UVs spread over the texture")
 
 # --- helmet: remove the dense camouflage-net shell (largest loose part), keep shell/band/strap/buckles
 hel = bpy.data.objects["Outfit_shadow_Helmet"]
@@ -371,7 +483,9 @@ for ob in [o for o in bpy.data.objects if o.name.startswith("Outfit_")]:
 
 for outer_n, inner_n in [("Outfit_default_Top", "Outfit_default_Shorts"), ("Outfit_desert_Shirt", "Outfit_desert_Pants"),
                          ("Outfit_shadow_Top", "Outfit_shadow_Pants"), ("Outfit_desert_Pants", "Outfit_desert_Boots"),
-                         ("Outfit_shadow_Pants", "Outfit_shadow_Boots"), ("Outfit_shadow_Top", "Outfit_shadow_Gloves")]:
+                         ("Outfit_shadow_Pants", "Outfit_shadow_Boots"), ("Outfit_shadow_Top", "Outfit_shadow_Gloves"),
+                         ("Outfit_wolf_Jacket", "Outfit_wolf_Joggers"), ("Outfit_wolf_Joggers", "Outfit_wolf_Shoes"),
+                         ("Outfit_wolf_Jacket", "Outfit_shadow_Gloves"), ("Outfit_wolf_Hood", "Outfit_wolf_Jacket")]:
     resolve_layers(bpy.data.objects[outer_n], bpy.data.objects[inner_n])
 
 # --- footwear: lift so the sole sits exactly on Z=0 (feet are always hidden under footwear)
@@ -389,6 +503,7 @@ DEC_TARGETS = {
     "Outfit_shadow_Gloves": 1800, "Outfit_desert_Boots": 2400, "Outfit_shadow_Boots": 2400,
     "Outfit_royal_Shoes": 2200, "Outfit_default_Shoes": 2200, "Outfit_neon_Shoes": 2200,
     "Outfit_neon_Jacket": 5200, "Outfit_shadow_Top": 3600, "Hair_Default": 3500,
+    "Outfit_wolf_Jacket": 3660, "Outfit_wolf_Hood": 1100, "Outfit_wolf_Shoes": 2200,
 }
 for name, tgt in DEC_TARGETS.items():
     ob = bpy.data.objects.get(name)
@@ -452,7 +567,7 @@ print("decimate body %d -> %d" % (before, tri_count(body)))
 # --- garments vs the final (decimated) body: push garment verts that sit inside the skin outwards
 for gname in ["Outfit_default_Top", "Outfit_default_Shorts", "Outfit_desert_Shirt", "Outfit_desert_Pants",
               "Outfit_neon_Jacket", "Outfit_shadow_Top", "Outfit_shadow_Pants", "Outfit_royal_Suit",
-              "Outfit_shadow_Gloves", "Outfit_neon_Mask"]:
+              "Outfit_shadow_Gloves", "Outfit_neon_Mask", "Outfit_wolf_Jacket", "Outfit_wolf_Joggers", "Outfit_wolf_Hood"]:
     resolve_layers(bpy.data.objects[gname], body, margin=0.007, reach=0.03)
 # the thin, skin-tight ROOKIE tee: inflate it away from the skin so it never intersects when posed
 def inflate_from_body(ob, amount):
@@ -470,7 +585,7 @@ inflate_from_body(bpy.data.objects["Outfit_default_Top"], 0.008)
 
 # re-run the garment-over-garment pass so the outer layers stay outside after the body pass
 for outer_n, inner_n in [("Outfit_default_Top", "Outfit_default_Shorts"), ("Outfit_desert_Shirt", "Outfit_desert_Pants"),
-                         ("Outfit_shadow_Top", "Outfit_shadow_Pants")]:
+                         ("Outfit_shadow_Top", "Outfit_shadow_Pants"), ("Outfit_wolf_Jacket", "Outfit_wolf_Joggers")]:
     resolve_layers(bpy.data.objects[outer_n], bpy.data.objects[inner_n], margin=0.012, reach=0.045)
 
 # --- inner garments: delete faces that are deeply covered by the outer garment (the outer layer
@@ -501,7 +616,7 @@ def cull_hidden_inner(inner, outer, below=0.03, reach=0.06):
 
 
 for inner_n, outer_n in [("Outfit_default_Shorts", "Outfit_default_Top"), ("Outfit_desert_Pants", "Outfit_desert_Shirt"),
-                         ("Outfit_shadow_Pants", "Outfit_shadow_Top")]:
+                         ("Outfit_shadow_Pants", "Outfit_shadow_Top"), ("Outfit_wolf_Joggers", "Outfit_wolf_Jacket")]:
     cull_hidden_inner(bpy.data.objects[inner_n], bpy.data.objects[outer_n])
 
 # --- reverse pass: body vertices that poke through the interior of (large) garment faces push
@@ -532,10 +647,10 @@ def resolve_inner_points(outer, inner, margin=0.006, reach=0.04, iters=3):
 
 
 for nm in ["Outfit_default_Top", "Outfit_desert_Shirt", "Outfit_shadow_Top", "Outfit_neon_Jacket", "Outfit_royal_Suit",
-           "Outfit_default_Shorts", "Outfit_desert_Pants", "Outfit_shadow_Pants"]:
+           "Outfit_default_Shorts", "Outfit_desert_Pants", "Outfit_shadow_Pants", "Outfit_wolf_Jacket", "Outfit_wolf_Joggers"]:
     resolve_inner_points(bpy.data.objects[nm], body)
 for outer_n, inner_n in [("Outfit_default_Top", "Outfit_default_Shorts"), ("Outfit_desert_Shirt", "Outfit_desert_Pants"),
-                         ("Outfit_shadow_Top", "Outfit_shadow_Pants")]:
+                         ("Outfit_shadow_Top", "Outfit_shadow_Pants"), ("Outfit_wolf_Jacket", "Outfit_wolf_Joggers")]:
     resolve_inner_points(bpy.data.objects[outer_n], bpy.data.objects[inner_n], margin=0.006, iters=2)
 
 # --- tight tops: copy skin weights from the nearest body surface so they deform exactly with the
