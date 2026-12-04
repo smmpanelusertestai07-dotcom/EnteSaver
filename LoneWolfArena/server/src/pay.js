@@ -174,10 +174,11 @@ const text = (status, s) => new Response(s, { status, headers: { 'content-type':
 // GET /v1/tx -> {rows: newest 50 coin changes with a reason (and the order of a buy),
 //                orders: newest 30 orders in any state}
 const TX_SQL = `SELECT l.at, l.kind, l.d, l.pd, l.ref, c.name AS cname, c.outcome AS cout,
-    o.oid, o.inr, o.utr, o.state, o.pack
+    o.oid, o.inr, o.utr, o.state, o.pack, w.upi
   FROM ledger l
   LEFT JOIN challenges c ON l.kind IN ('fee', 'refund', 'prize') AND c.tid = l.ref
   LEFT JOIN pay_orders o ON l.kind = 'buy' AND o.oid = l.ref
+  LEFT JOIN withdrawals w ON l.kind = 'withdraw' AND w.wid = l.ref
   WHERE l.pid = ?1 ORDER BY l.n DESC LIMIT 50`;
 const ORDERS_SQL = `SELECT oid, inr, coins, pack, state, utr, created, expires FROM pay_orders
   WHERE pid = ?1 ORDER BY created DESC LIMIT 30`;
@@ -204,6 +205,8 @@ export function reasonOf(r) {
       return `Refund${room}${why ? ' (' + why + ')' : ''}`;
     }
     case 'buy': return `Coins bought (UPI ₹${r.inr || '?'})`;
+    case 'test': return 'Test coins (team code)';
+    case 'withdraw': return `Withdrawal to ${r.upi || 'UPI'} (TEST - no money sent)`;
     case 'recover_in': return 'Coins moved from your old phone';
     case 'recover_out': return 'Coins moved to your new phone';
     default: return 'Adjusted by support';

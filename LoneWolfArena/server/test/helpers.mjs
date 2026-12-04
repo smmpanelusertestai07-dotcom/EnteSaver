@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
 import worker from '../src/index.js';
 
-const MIGRATIONS = ['0001_init.sql', '0002_buy.sql'].map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
+const MIGRATIONS = ['0001_init.sql', '0002_buy.sql', '0003_team_withdraw.sql'].map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
 
 // ---- D1 stand-in --------------------------------------------------------------------------------
 // prepare(sql).bind(...).first(col?) / all() / run() / raw(), batch([...]) as ONE transaction that
@@ -281,7 +281,7 @@ export async function startWith(env, host, tid, roster) {
 // Plus: every balance is the sum of its ledger rows (and the last row's bal); each paid fee comes
 // back (refund) or out (prize) at most once; each challenge's escrow matches its state.
 export function audit(env) {
-  const made = q1(env, "SELECT COALESCE(SUM(d), 0) AS s FROM ledger WHERE kind IN ('start', 'daily', 'admin', 'buy')").s;
+  const made = q1(env, "SELECT COALESCE(SUM(d), 0) AS s FROM ledger WHERE kind IN ('start', 'daily', 'admin', 'buy', 'test', 'withdraw')").s;
   const balances = q1(env, 'SELECT COALESCE(SUM(coins), 0) AS s FROM accounts').s;
   const escrow = q1(env, "SELECT COALESCE(SUM(amt), 0) AS s FROM entries WHERE st IN ('paid', 'in')").s;
   assert.equal(balances + escrow, made, 'balances + escrow = coins ever given');
