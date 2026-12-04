@@ -110,6 +110,10 @@ BAND_Y = 0.845
 STRAP_ANGLE = 0.55
 STRAP_BUCKLE = 0.80
 STRAP_END = 0.60
+# the second strap, down the outside of the thigh over the cargo pocket (angle, buckle, end)
+STRAP2_ANGLE = 1.95
+STRAP2_BUCKLE = 0.86
+STRAP2_END = 0.66
 
 
 # ---------------------------------------------------------------- UV bake
@@ -640,17 +644,22 @@ def leg_frame(b, heads, s):
 
 
 def paint_joggers(glb, heads):
-    """Black cargo joggers (the cargo pants tapered by the pipeline): ribbed cuffs on the high-tops
-    with a lit ring, knee seams, a cargo pocket on each outer thigh, a strap hanging down the front
-    of each thigh from under the jacket (black webbing, glowing edges, a buckle, eyelets, a metal
-    tip), a buckled band round the left thigh, a chain looping from the left strap round the hip,
-    stitched back pockets."""
+    """Black cargo joggers (the cargo pants eased at the thighs and tapered by the pipeline): ribbed
+    cuffs on the high-tops with a lit ring, knee seams, a cargo pocket on the outer thigh, a strap
+    hanging down the front of the thigh from under the jacket (black webbing, glowing edges, a
+    buckle, eyelets, a metal tip) and a shorter one down the outside over the pocket, a buckled band
+    round the thigh, a chain looping from the front strap round the hip, stitched back pockets.
+    The two legs share one texture (the pants' UVs are mirrored): it is painted on the leg whose
+    texels the bake keeps and the other leg wears it mirrored, so every motif is on both legs."""
     S = 1024
     b = Bake(glb, JOGGERS, S)
     cuffs = pick(boundary_segments(b), lambda a, bb, i: max(a[1], bb[1]) < 0.3)
     d_ankle = b.edge_distance(cuffs)
     leg_side = np.where(b.cov, np.sign(b.pos[..., 0]), 0)
     m_legs = leg_side != 0
+    # the leg whose texels the bake kept (the other one shares them, mirrored): the one-off motifs
+    # (the band, the chain) are drawn on it
+    kept = 1 if (leg_side == 1).sum() >= (leg_side == -1).sum() else -1
     grain = luminance_detail(glb.image("shadow_Pants"), S, 0.5)
     fine = noise(S, 5, 21, 2)
     broad = noise(S, 70, 22, 3)
@@ -685,8 +694,8 @@ def paint_joggers(glb, heads):
         flap = on & (np.abs(pa) < 1.05) & (py > 0.45) & (py < 1.1)
         col = blend(col, JOGGER_BLACK * 0.6, flap * 0.95)
         col = col * (1 + 0.7 * (on & (np.abs(pa) < 1.0) & (np.abs(py - 0.53) < 0.03)))[..., None]
-        if s > 0:
-            # a buckled band round the outer half of the left thigh (no glow: the straps carry it)
+        if s == kept:
+            # a buckled band round the outer half of the thigh (no glow: the straps carry it)
             bt = on & (np.abs(y - BAND_Y) < 0.011) & (th > 0.25) & (th < 2.7)
             col = blend(col, RIB_BLACK * 0.75 * (1 + 0.1 * np.sin(th * r / 0.003 * 2 * np.pi))[..., None], bt)
             col = col * (1 + 0.6 * (bt & (np.abs(np.abs(y - BAND_Y) - 0.0085) < 0.0014)))[..., None]
@@ -695,7 +704,7 @@ def paint_joggers(glb, heads):
             col = blend(col, SILVER, bk & ~bh)
             col = blend(col, RIB_BLACK * 0.5, bh)
         # the hanging strap down the front of the thigh
-        hw = 0.012                                # half its width
+        hw = 0.014                                # half its width
         sa = (th - STRAP_ANGLE) * r / hw          # across the strap, -1..1
         along = on & (y < 0.95) & (y > STRAP_END)
         strap = along & (np.abs(sa) < 1)
@@ -711,7 +720,19 @@ def paint_joggers(glb, heads):
         for ey_ in (STRAP_BUCKLE - 0.06, STRAP_BUCKLE - 0.095, STRAP_BUCKLE - 0.13):
             col = blend(col, SILVER, on & ((sa * hw) ** 2 + (y - ey_) ** 2 < 0.0034 ** 2))
         col = blend(col, SILVER * 0.9, on & (np.abs(sa) < 1.0) & (y < STRAP_END + 0.016) & (y > STRAP_END - 0.002))
-        if s > 0:
+        # the second strap down the outside of the thigh, over the cargo pocket
+        sa2 = (th - STRAP2_ANGLE) * r / 0.011
+        along2 = on & (y < 0.93) & (y > STRAP2_END)
+        col = blend(col, RIB_BLACK * 0.75 * weave[..., None], along2 & (np.abs(sa2) < 1))
+        sedge2 = along2 & (np.abs(np.abs(sa2) - 0.8) < 0.16)
+        col = blend(col, NEON, sedge2)
+        glow = np.maximum(glow, sedge2 * 0.95)
+        buckle2 = on & (np.abs(sa2) < 1.45) & (np.abs(y - STRAP2_BUCKLE) < 0.013)
+        hole2 = on & (np.abs(sa2) < 0.8) & (np.abs(y - STRAP2_BUCKLE) < 0.0055)
+        col = blend(col, SILVER, buckle2 & ~hole2)
+        col = blend(col, RIB_BLACK * 0.5, hole2)
+        col = blend(col, SILVER * 0.9, on & (np.abs(sa2) < 1.0) & (y < STRAP2_END + 0.014) & (y > STRAP2_END - 0.002))
+        if s == kept:
             # the chain: from the strap's top, sagging round the hip to the back pocket
             t0, t1 = STRAP_ANGLE + 0.12, 2.5
             f = np.clip((th - t0) / (t1 - t0), 0, 1)
@@ -873,11 +894,13 @@ def paint_gloves(glb, heads):
 
 
 def paint_shoes(glb):
-    """Black and white high-tops (the sneakers' sock grown into a padded shaft by the pipeline; the
-    joggers' cuffs cover its top): a black upper and shaft, a white toe cap, white laces up the
-    front over a black tongue, a white heel tab, a round white patch on each outer ankle, a white
-    rim over a midsole lit blue all round (the outfit's signature from afar), a dark outsole with
-    lit tread."""
+    """Black and white high-tops (the sneakers' sock grown by the pipeline into a padded shaft flush
+    with the shoe's collar; the joggers' cuffs cover its top): a black upper and shaft; a white toe
+    cap, white side panels along the bottom of the shoe rising toward the heel and a white heel
+    counter; white laces criss-crossed between silver eyelets on a dark tongue up the front; on
+    each outer ankle a black disc with the game's wolf mark in neon (the mark faces front, so it
+    reads the same on both feet, whose UVs are mirrored); a white rim over a midsole lit blue all
+    round (the outfit's signature from afar), a dark outsole with lit tread."""
     S = 512
     b = Bake(glb, SHOES, S, pad=6)
     base = luminance_detail(glb.image("neon_Shoes"), S, 0.6)
@@ -886,26 +909,48 @@ def paint_shoes(glb):
     side = np.sign(x)
     # each foot's centre line: the shaft's centre at its top (y 0.235), the foot's lower down
     cx = side * np.interp(y, [0.07, 0.235], [0.202, 0.187])
+    black = np.array([0.075, 0.078, 0.088])
     col = np.empty((S, S, 3))
-    col[:] = np.array([0.075, 0.078, 0.088])                      # black upper and shaft
+    col[:] = black                                                # black upper and shaft
     col *= base[..., None]
-    # white toe cap
-    toe = (z > 0.15) & (y < 0.075) & (y > 0.026)
-    col = blend(col, WHITE * base[..., None], toe)
-    # laces up the front of the foot and the shaft, on a black tongue
-    across = np.abs(x - cx)
-    lace_zone = (nz > 0.4) & (y > 0.07) & (y < 0.2) & (across < 0.017)
-    bars = (np.sin((y - 0.07) / 0.0115 * 2 * np.pi) > 0.25) & (across < 0.014)
-    col = blend(col, np.array([0.05, 0.052, 0.06]), lace_zone)
-    col = blend(col, WHITE * 0.95, lace_zone & bars)
-    # a white heel tab up the back
-    tab = (nz < -0.5) & (y > 0.035) & (y < 0.17) & (across < 0.012)
-    col = blend(col, WHITE * base[..., None], tab)
-    # a round white patch on the outer ankle, a black ring inside it
-    out = side * nx > 0.55
-    pr = np.hypot(y - 0.13, z - 0.03)
-    col = blend(col, WHITE, out & (pr < 0.019))
-    col = blend(col, np.array([0.06, 0.065, 0.075]), out & (np.abs(pr - 0.011) < 0.0022))
+    white = WHITE * base[..., None]
+    # white toe cap; white side panels along the bottom (their top edge rises from the toe cap to
+    # the heel, a soft curve); a white heel counter
+    col = blend(col, white, (z > 0.15) & (y < 0.075) & (y > 0.026))
+    panel_top = np.interp(z, [-0.06, 0.02, 0.15], [0.072, 0.062, 0.045])
+    sides = (np.abs(nx) > 0.3) & (y > 0.026)
+    col = blend(col, white, sides * smooth_band(panel_top - y, 0.0, 1.0, 0.0015))
+    col = blend(col, white, (nz < -0.45) & (y < 0.085) & (y > 0.026))
+    # the tongue up the front of the foot and the shaft, laces criss-crossed between eyelets
+    u = (x - cx) / 0.013                                          # across the lacing, eyelets at +-1.2
+    v = (y - 0.072) / 0.0125                                      # up it, an eyelet row per unit
+    front = (nz > 0.35) & (y > 0.068) & (y < 0.2)
+    col = blend(col, np.array([0.05, 0.052, 0.06]), front & (np.abs(u) < 1.45))
+    col = col * (1 + 0.5 * (front & (np.abs(np.abs(u) - 1.45) < 0.08)))[..., None]   # the tongue's edge
+    lace = np.zeros_like(u)
+    for k_ in (1, -1):
+        dv = np.abs(((v - (1 + k_ * u) / 2) + 0.5) % 1 - 0.5)
+        lace = np.maximum(lace, np.clip(1 - dv / 0.14, 0, 1) * (np.abs(u) < 1.15))
+    lace *= front & (v > 0.0) & (v < 10.2)
+    col = blend(col, WHITE * 0.95 * (0.82 + 0.18 * np.clip(lace * 1.6, 0, 1))[..., None], np.clip(lace * 2.2, 0, 1))
+    eye_d = np.hypot((np.abs(u) - 1.2) * 0.013, (v - np.round(v)) * 0.0125)
+    eyelets = front & (v > -0.2) & (v < 10.4) & (np.abs(u) < 1.4)
+    col = blend(col, SILVER, eyelets & (eye_d < 0.0022) & (eye_d > 0.0009))
+    # the outer ankle: a black disc, a lit ring round it, the wolf mark in neon inside
+    lines, _, eyes = wolf_art(256, line=0.05, facet_lines=False)
+    disc_glow = np.zeros((S, S))
+    for s in (1, -1):
+        on = (side == s) & (s * nx > 0.45)
+        c_ = np.array([s * 0.25, 0.135, 0.004])
+        pr = np.hypot(y - c_[1], z - c_[2])
+        col = blend(col, black * 0.7, on & (pr < 0.02))
+        ring = on & (np.abs(pr - 0.0195) < 0.0016)
+        col = blend(col, NEON, ring)
+        u_, v_, ok = project(b, c_, np.array([0.0, 0.0, -s]), AX_Y, np.array([s, 0.0, 0.0]), 0.03, 0.03, 0.3)
+        ok &= on & (pr < 0.018)
+        mark = np.maximum(sample(lines, u_, v_), sample(eyes, u_, v_)) * ok
+        col = blend(col, NEON, mark)
+        disc_glow = np.maximum(disc_glow, np.maximum(mark, ring * 0.8))
     # a white rim over the midsole, the midsole lit blue, a dark outsole with lit tread
     rim = (y <= 0.031) & (y > 0.0245)
     col = blend(col, WHITE * 0.95, rim)
@@ -916,7 +961,7 @@ def paint_shoes(glb):
     col = blend(col, np.array([0.06, 0.065, 0.075]), sole)
     tread = sole & (np.sin(z / 0.012 * 2 * np.pi) > 0.6)
     col = blend(col, NEON * 0.85, tread)
-    glow = np.clip(mid * 1.0 + tread * 0.7, 0, 1)
+    glow = np.clip(np.maximum.reduce([mid * 1.0, tread * 0.7, disc_glow]), 0, 1)
     glow = np.maximum(glow, ndimage.gaussian_filter(glow, 1.0) * 0.6)
     return b, col, glow
 

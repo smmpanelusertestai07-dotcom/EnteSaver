@@ -240,25 +240,94 @@ bm.to_mesh(wj.data)
 bm.free()
 print("wolf jacket: removed the jeans (%d faces), tris now %d" % (len(jeans), tri_count(wj)))
 
-# the high-tops: the sneakers' sock (from the shoe's collar, 5 cm up, to 22 cm) widened into a
-# padded shaft round the ankle, the shoe's own collar a little fuller
+def smooth01(t):
+    t = np.clip(t, 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+# the high-tops: the sneakers' second loose piece, the sock, becomes a padded shaft. Round the
+# ankle (each foot's sock axis) it sits flush with the outside of the shoe's collar where it comes
+# out of the shoe (the upper runs on into the shaft: no lip), grows 1 cm fuller above it and rolls
+# out at its top; just under the collar it stays inside the upper's wall, deeper down it is left
+# as it was.
 boots = bpy.data.objects["Outfit_wolf_Shoes"]
+bm = bmesh.new()
+bm.from_mesh(boots.data)
+sock_ids, shoe_ids = set(), set()
+for part in linked_parts(bm):
+    ids = {v.index for f in part for v in f.verts}
+    (sock_ids if max(v.co.z for f in part for v in f.verts) > 0.2 else shoe_ids).update(ids)
+bm.free()
+bco = np.array([v.co[:] for v in boots.data.vertices])
 for side in (1, -1):
-    vs = [v for v in boots.data.vertices if np.sign(v.co.x) == side and v.co.z > 0.045]
-    top = np.array([v.co[:] for v in vs if v.co.z > 0.2])
-    c_top = top[:, :2].mean(0)
-    for v in vs:
-        t = np.clip((v.co.z - 0.05) / 0.06, 0, 1)
-        t = t * t * (3 - 2 * t)
-        c = c_top
-        rel = np.array(v.co[:2]) - c
-        r = np.linalg.norm(rel)
-        if r > 1e-6:
-            v.co.x, v.co.y = c + rel / r * (r + 0.009 * t + 0.003)
-print("wolf shoes: the sock widened into high-top shafts")
+    sock = np.array(sorted(i for i in sock_ids if np.sign(bco[i, 0]) == side))
+    shoe = np.array(sorted(i for i in shoe_ids if np.sign(bco[i, 0]) == side))
+    # the sock's axis leans with the shin: its centre at the collar and at its top
+    c_lo = bco[sock[(bco[sock, 2] > 0.09) & (bco[sock, 2] < 0.13)], :2].mean(0)
+    c_hi = bco[sock[bco[sock, 2] > 0.2], :2].mean(0)
+
+    def axis(z):
+        return c_lo + (c_hi - c_lo) * ((np.asarray(z, float) - 0.11) / 0.11)[..., None]
+
+    def polar(p):
+        """Offset from the axis at the point's height, its angle and radius (p: (3,) or (n, 3))."""
+        d_ = p[..., :2] - axis(p[..., 2])
+        return d_, np.arctan2(d_[..., 1], d_[..., 0]), np.linalg.norm(d_, axis=-1)
+    _, th_up, r_up = polar(bco[shoe])
+    z_up = bco[shoe, 2]
+    moved = 0
+    for i in sock.tolist():
+        v = boots.data.vertices[i]
+        d, th, r = polar(np.array(v.co[:]))
+        if r < 1e-6:
+            continue
+        dth = np.abs((th_up - th + np.pi) % (2 * np.pi) - np.pi)
+        # the collar right round the sock at this angle (not the throat under the tongue, not the toe)
+        wedge = (dth < 0.35) & (r_up < r + 0.025)
+        if not wedge.any():
+            continue
+        h = z_up[wedge].max()                             # the collar's height at this angle
+        rr = r_up[wedge & (z_up > h - 0.006)].max()       # the collar's outside radius there
+        z = v.co.z
+        if z >= h:
+            s = smooth01((z - h) / 0.035)
+            target = (rr + 0.0012) * (1 - s) + (r + 0.010) * s + 0.003 * smooth01((z - 0.205) / 0.025)
+        elif z > h - 0.025:
+            below = wedge & (np.abs(z_up - z) < 0.01)
+            if not below.any():
+                continue
+            target = r_up[below].max() - 0.0015           # hidden just inside the upper's wall
+        else:
+            continue
+        target = min(max(target, r), r + 0.016)           # only outwards, never more than 1.6 cm
+        v.co.x, v.co.y = (np.array(v.co[:2]) - d) + d / r * target
+        moved += 1
+    print("wolf shoes: side %+d, %d sock verts reshaped into the shaft" % (side, moved))
 jog = bpy.data.objects["Outfit_wolf_Joggers"]
 CUFF_Z = 0.185                     # the joggers end 3.5 cm under the shafts' top: the cuff overlaps it
 bco = np.array([v.co[:] for v in boots.data.vertices])
+# relaxed joggers: the thighs and knees eased out round each leg's own axis (up to 1.6 cm at the
+# front, back and outside, little on the inside where the legs meet), nothing at the waistband
+# under the jacket; below the knee the taper takes over
+jco = np.array([v.co[:] for v in jog.data.vertices])
+for side in (1, -1):
+    on = np.sign(jco[:, 0]) == side
+    for v in jog.data.vertices:
+        if np.sign(v.co.x) != side:
+            continue
+        z = v.co.z
+        w = smooth01((0.80 - z) / 0.12) * smooth01((z - (knee_z - 0.1)) / 0.12)
+        if w <= 0:
+            continue
+        sl = jco[on & (np.abs(jco[:, 2] - z) < 0.02)]
+        d = np.array(v.co[:2]) - sl[:, :2].mean(0)
+        r = np.linalg.norm(d)
+        if r < 1e-6:
+            continue
+        outer = d[0] / r * side                           # +1 outside, -1 inside
+        amt = 0.016 * w * (0.55 + 0.45 * outer)
+        v.co.x, v.co.y = np.array(v.co[:2]) + d / r * amt
+print("wolf joggers: eased out at the thighs and knees")
 jco = np.array([v.co[:] for v in jog.data.vertices])
 for side in (1, -1):
     ring = bco[(np.sign(bco[:, 0]) == side) & (np.abs(bco[:, 2] - CUFF_Z) < 0.02)]
@@ -281,23 +350,44 @@ for side in (1, -1):
         rel = np.array(v.co[:2]) - c
         v.co.x, v.co.y = c + rel * k
     print("wolf joggers: side %+d tapered to %.3f (boot collar r %.3f)" % (side, k_min, r_boot))
-bm = bmesh.new()
-bm.from_mesh(jog.data)
-bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, CUFF_Z),
-                       plane_no=(0, 0, 1), clear_inner=True)
-bm.normal_update()
-edge = [e for e in bm.edges if e.is_boundary and all(abs(v.co.z - CUFF_Z) < 0.01 for v in e.verts)]
-res = bmesh.ops.extrude_edge_only(bm, edges=edge)
-for v in [g for g in res["geom"] if isinstance(g, bmesh.types.BMVert)]:
-    # the cuff's inside: folded in and up so it has a thickness seen from below
-    cx = 0.19 if v.co.x > 0 else -0.19
-    d = Vector((cx - v.co.x, -0.02 - v.co.y, 0.0))
-    if d.length > 1e-6:
-        d.normalize()
-    v.co += d * 0.007 + Vector((0, 0, 0.02))
+
+
+def cut_legs(ob, z_cut):
+    """Cuts a garment's legs off below z_cut; returns the bmesh (the caller saves and frees it)
+    and the cut's open edges."""
+    bm_ = bmesh.new()
+    bm_.from_mesh(ob.data)
+    bmesh.ops.bisect_plane(bm_, geom=bm_.verts[:] + bm_.edges[:] + bm_.faces[:], plane_co=(0, 0, z_cut),
+                           plane_no=(0, 0, 1), clear_inner=True)
+    bm_.normal_update()
+    return bm_, [e for e in bm_.edges if e.is_boundary and all(abs(v.co.z - z_cut) < 0.002 for v in e.verts)]
+
+
+# a first cut 3 cm under the cuff: the legs never reach the shoes, so the layer passes below leave
+# the cuff alone; the cuff itself is cut and folded after them (wolf_cuffs)
+bm, _ = cut_legs(jog, CUFF_Z - 0.03)
 bm.to_mesh(jog.data)
 bm.free()
-print("wolf joggers: cut at %.3f, tris %d" % (CUFF_Z, tri_count(jog)))
+
+
+def wolf_cuffs():
+    """The joggers' cuffs, made after every layer pass (they push vertices along their normals,
+    which drove the fold out through the cuff): cut at CUFF_Z and folded inside, each fold vertex
+    moved 6 mm towards its own leg's centre and 2 cm up, so it has a thickness seen from below and
+    can never come out through the cloth."""
+    bm_, edge = cut_legs(jog, CUFF_Z)
+    ring = {v for e in edge for v in e.verts}
+    centre = {s: np.mean([v.co[:2] for v in ring if np.sign(v.co.x) == s], axis=0) for s in (1, -1)}
+    res = bmesh.ops.extrude_edge_only(bm_, edges=edge)
+    for v in [g for g in res["geom"] if isinstance(g, bmesh.types.BMVert)]:
+        d = Vector((*(centre[1 if v.co.x > 0 else -1] - np.array(v.co[:2])), 0.0))
+        if d.length > 1e-6:
+            d.normalize()
+        v.co += d * 0.006 + Vector((0, 0, 0.02))
+    bm_.normal_update()
+    bm_.to_mesh(jog.data)
+    bm_.free()
+    print("wolf joggers: cut at %.3f and folded, tris %d" % (CUFF_Z, tri_count(jog)))
 
 hood = bpy.data.objects["Outfit_wolf_Hood"]
 jbvh = BVHTree.FromObject(wj, bpy.context.evaluated_depsgraph_get())
@@ -652,6 +742,9 @@ for nm in ["Outfit_default_Top", "Outfit_desert_Shirt", "Outfit_shadow_Top", "Ou
 for outer_n, inner_n in [("Outfit_default_Top", "Outfit_default_Shorts"), ("Outfit_desert_Shirt", "Outfit_desert_Pants"),
                          ("Outfit_shadow_Top", "Outfit_shadow_Pants"), ("Outfit_wolf_Jacket", "Outfit_wolf_Joggers")]:
     resolve_inner_points(bpy.data.objects[outer_n], bpy.data.objects[inner_n], margin=0.006, iters=2)
+
+# NIGHT ALPHA's cuffs, now that no pass moves the joggers any more
+wolf_cuffs()
 
 # --- tight tops: copy skin weights from the nearest body surface so they deform exactly with the
 #     skin underneath (keeps the rest-pose clearance in every pose)

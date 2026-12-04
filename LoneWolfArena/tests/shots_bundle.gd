@@ -6,7 +6,8 @@ extends Node
 ## b04 the wardrobe with the outfit's card picked, b05 another outfit picked there (no aura), b06 a
 ## match in third person (a fight), b07 the results with the hero in it. LW_SHOT_BUNDLE=<id> tours
 ## another outfit (a before / after comparison). Headless (tools/qa/run_checks.sh style) the checks
-## run without pictures; LW_SHOT_QUICK=1 stops before the match. Returns the failed checks.
+## run without pictures; LW_SHOT_QUICK=1 stops before the match; LW_SHOT_CLOSE=1 adds close-ups
+## after b02 (_close_ups). Returns the failed checks.
 
 var _fails := 0
 
@@ -36,6 +37,8 @@ func run(at: Node) -> int:
 	await at.wait(0.8)
 	await at.shot("b02_lobby_back")
 	lobby.model.rotation.y = Lobby.MODEL_YAW
+	if OS.get_environment("LW_SHOT_CLOSE") != "":
+		await _close_ups(at, lobby)
 	Game.settings.graphics = 0
 	Game.settings_changed.emit()
 	await at.wait(0.8)
@@ -93,6 +96,35 @@ func run(at: Node) -> int:
 	Game.profile = saved_profile
 	Game.settings = saved_settings
 	return _fails
+
+
+## Close-ups of the hero in the lobby's light (LW_SHOT_CLOSE=1), the details one looks at before
+## calling the outfit done: c01 the face and chest, c02 the legs and shoes, c03 three-quarter,
+## c04 the side, c05 the back, c06 the shoes from low in front. A camera of its own on the main
+## camera's side of the hero (the stage's camera is left alone); the hero turns, as a drag would.
+func _close_ups(at: Node, lobby: Lobby) -> void:
+	var hero := lobby.model
+	var cam := Camera3D.new()
+	cam.fov = 30.0
+	lobby.add_child(cam)
+	var to_cam := lobby.camera.global_position - hero.global_position
+	to_cam.y = 0.0
+	to_cam = to_cam.normalized()
+	var base := hero.global_position
+	# [shot, the hero's turn, look-at height, distance, camera height]
+	for v: Array in [["c01_chest", 0.0, 1.38, 1.3, 1.45], ["c02_legs", 0.0, 0.5, 1.45, 0.62],
+			["c03_three_quarter", 0.8, 0.95, 3.8, 1.0], ["c04_side", PI / 2.0, 0.95, 3.8, 1.0],
+			["c05_back", PI, 1.2, 1.9, 1.35], ["c06_shoes", -0.35, 0.12, 0.95, 0.3]]:
+		hero.rotation.y = wrapf(Lobby.MODEL_YAW + float(v[1]), -PI, PI)
+		cam.global_position = base + to_cam * float(v[3]) + Vector3.UP * float(v[4])
+		cam.look_at(base + Vector3.UP * float(v[2]))
+		cam.current = true
+		await at.wait(0.5)
+		await at.shot(String(v[0]))
+	hero.rotation.y = Lobby.MODEL_YAW
+	lobby.camera.current = true
+	cam.queue_free()
+	await at.wait(0.3)
 
 
 func _check(ok: bool, what: String) -> void:
