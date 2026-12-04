@@ -435,9 +435,10 @@ func run(at: Node) -> int:
 	LobbyCoins.open_page(lobby)
 	await at.wait(0.6)
 	m = lobby.dialogs.modal
-	_check(m.find_child("CoinsClosed", true, false) != null and _text(m, "CoinsDepositSub") == ServerApi.CLOSED_TEXT
+	_check(m.find_child("CoinsClosed", true, false) != null and _text(m.find_child("CoinsClosed", true, false), "ClosedWhy") == LobbyCoins.OFF_BOTH
+		and _text(m, "CoinsDepositSub") == ServerApi.CLOSED_TEXT
 		and _text(m, "CoinsWinSub") == ServerApi.CLOSED_TEXT and bool((m.find_child("CoinsBuy_c10", true, false) as Control).get_meta("closed", false))
-		and not (m.find_child("CoinsWithdraw", true, false) as Button).disabled and not _has_code(m), "switched off: COINS says NOT AVAILABLE RIGHT NOW, no error code")
+		and not (m.find_child("CoinsWithdraw", true, false) as Button).disabled and not _has_code(m), "switched off: COINS says NOT AVAILABLE RIGHT NOW and why in one sentence, no error code")
 	await at.shot("u19_feature_off")
 	await _tap(m.find_child("CoinsWithdraw", true, false) as Control)
 	await at.wait(0.3)

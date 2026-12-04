@@ -638,6 +638,9 @@ static func notice_w(tab_lefts: Array) -> float:
 # ---------------------------------------------------------------- the COINS page
 
 static var check_note := ""          # what the payments' check said last (the page built again keeps it)
+const SCROLL_GAP := 10               # COINS and TRANSACTIONS: the room between their scroll bar and the cards
+## The COINS page when adding coins and withdrawals are both switched off: one sentence, not two.
+const OFF_BOTH := "ADDING COINS AND WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR COINS AND DIAMONDS ARE SAFE."
 static var page_focus := ""          # "win": the page was opened on its DIAMONDS side (the gem's "+")
 
 
@@ -657,6 +660,8 @@ static func open_page(lobby: Lobby, focus := "") -> void:
 	var sc := ScrollContainer.new()
 	sc.name = "CoinsScroll"
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE     # (the bar's lane kept, shown or not: nothing moves when it shows)
+	sc.add_theme_constant_override("scrollbar_h_separation", SCROLL_GAP)
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	UI.style_scroll(sc)
 	body.add_child(sc)
@@ -801,7 +806,8 @@ static func _wallets(lobby: Lobby, col: VBoxContainer) -> void:
 
 
 ## Why the parts `whats` are closed, in one text: the maintenance's (once), else each part's own
-## sentence when it is switched off; "" when they are all open.
+## sentence when it is switched off (adding coins and withdrawals both off: OFF_BOTH, one sentence);
+## "" when they are all open.
 static func closed_words(whats: Array) -> String:
 	if Server.maintenance() != "":
 		return Server.maintenance()
@@ -810,6 +816,9 @@ static func closed_words(whats: Array) -> String:
 		var why := Server.closed_why(w)
 		if why != "" and not why in out:
 			out.append(why)
+	if String(ServerApi.OFF_TEXT.buy) in out and String(ServerApi.OFF_TEXT.withdraw) in out:
+		out.remove_at(out.find(String(ServerApi.OFF_TEXT.withdraw)))
+		out[out.find(String(ServerApi.OFF_TEXT.buy))] = OFF_BOTH
 	return " ".join(out)
 
 
@@ -1073,6 +1082,8 @@ static func open_tx(lobby: Lobby) -> void:
 	var sc := ScrollContainer.new()
 	sc.name = "TxScroll"
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE     # (the bar's lane kept, shown or not: nothing moves when it shows)
+	sc.add_theme_constant_override("scrollbar_h_separation", SCROLL_GAP)
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	UI.style_scroll(sc)
 	root.add_child(sc)

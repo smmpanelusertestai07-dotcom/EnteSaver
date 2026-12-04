@@ -301,9 +301,9 @@ func _wallet_ui() -> void:
 	_check(LobbyCoins.notice_now() == ["notice", "New season starts friday"], "notice: the owner's line, one line, trimmed (%s)" % str(LobbyCoins.notice_now()))
 	Server.cfg = ServerApi.clean_cfg({"notice": "x", "features": {"withdraw": false, "buy": false, "paid": true}})
 	var off := LobbyCoins.closed_words(["buy", "withdraw"])
-	_check(off.contains(String(ServerApi.OFF_TEXT.buy)) and off.contains(String(ServerApi.OFF_TEXT.withdraw)) and Server.closed_why("paid") == ""
-		and LobbyCoins.closed_words(["withdraw", "withdraw"]) == String(ServerApi.OFF_TEXT.withdraw),
-		"switched off: each part's own words, once (%s)" % off)
+	_check(off == LobbyCoins.OFF_BOTH and Server.closed_why("paid") == "" and LobbyCoins.closed_words(["withdraw", "withdraw"]) == String(ServerApi.OFF_TEXT.withdraw)
+		and LobbyCoins.closed_words(["buy"]) == String(ServerApi.OFF_TEXT.buy) and LobbyCoins.closed_words(["paid", "withdraw"]) == String(ServerApi.OFF_TEXT.withdraw),
+		"switched off: each part's own words, once; adding coins and withdrawals both off in one sentence (%s)" % off)
 	Server.cfg = ServerApi.clean_cfg({"notice": "x", "maintenance": "Back at 6 PM", "features": {"withdraw": false}})
 	_check(LobbyCoins.notice_now() == ["maintenance", "Back at 6 PM"] and LobbyCoins.closed_words(["buy", "withdraw"]) == "Back at 6 PM"
 		and Server.closed_why("paid") == "Back at 6 PM", "maintenance: before the notice; every part says the server's text")
