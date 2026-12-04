@@ -1,0 +1,211 @@
+WOLF ARENA SERVER (v1): guest accounts, coins, PAID CUSTOM challenges
+=====================================================================
+
+WHY AND WHAT
+- Matches stay phone-to-phone (Cloud / the relays, as now). The server only keeps what must not
+  live on a phone: the player's account (by its guest id), the COINS, and the PAID CUSTOM
+  challenges (entry fees held by the server, refunds, the prize). The server is the only place a
+  coin balance changes.
+- Hosting: one Cloudflare Worker (free plan) + one D1 database (SQLite). Code: LoneWolfArena/server/
+  (a .gdignore keeps Godot out of it; it is never part of the APK).
+- Players never log in. The account is the phone's existing guest identity: the RSA-2048 key
+  Cloud makes (user://net_identity.key) and its id (Cloud.my_id = the first 32 hex characters of the
+  SHA-256 of the public key's PEM text).
+- LEGAL NOTE: India's Online Gaming Act 2025 bans games where money (or anything bought with money)
+  is staked to win. Earlier versions kept bought coins apart ("paid_coins") and out of entry fees.
+  Since 1.13.0, by the owner's decision on the live server, BUY COINS adds bought coins to the normal
+  `coins` of EVERY account and they can pay PAID CUSTOM entry fees (paid_coins stays 0; the game shows
+  one balance). That is a legal question for the owner, not a technical one. WITHDRAW is a TEST MODE
+  request that is only recorded: no money is sent.
+
+LIMITS OF THE FREE PLAN (design for them)
+- 100,000 requests a day for the whole game (resets 05:30 IST); 10 ms CPU per request; D1 5 GB.
+- The client polls only while the lobby is on screen and the app is in the foreground (every 20 s),
+  one request at a time. If the server is down or over the limit, the game works as before: coins
+  show "--", PAID CUSTOM says the server can't be reached, free rooms are untouched.
+
+TRANSPORT
+- Base URL: ServerApi.BASE_URL (the Worker's workers.dev address); the environment variable
+  LW_SERVER_URL overrides it (tests, a local `wrangler dev` on http://127.0.0.1:8787).
+- JSON in and out (UTF-8). Success: HTTP 200 {"ok": true, ...}. Failure: HTTP 4xx/5xx
+  {"ok": false, "err": "<code>"}; the client shows a short text per code (list at the end).
+- Every response carries "now" (server unix ms).
+
+AUTH (every call except GET /v1/status)
+- Headers: X-WA-Id (32 lowercase hex: Cloud.my_id), X-WA-Ts (unix ms, decimal; must be greater than
+  the last one the server took from this id), X-WA-Sig (base64 of the RSA signature).
+- Signed text (LF line ends, no trailing LF):
+      WA1
+      <METHOD>
+      <PATH with its query string, exactly as sent, e.g. /v1/lobby?since=1700000000000>
+      <TS>
+      <SHA-256 hex (lowercase) of the exact body bytes; of "" for a GET>
+- The client signs with Cloud's key (Cloud._sign: Crypto.sign(HASH_SHA256, text.sha256_buffer())
+  = RSASSA-PKCS1-v1_5 / SHA-256). The Worker verifies with WebCrypto RSASSA-PKCS1-v1_5 SHA-256
+  over the same text bytes.
+- POST /v1/hello carries the public key (body "pk") and is checked against it; the id must equal
+  the first 32 hex of SHA-256(pk text). Every other call is checked against the key stored at hello.
+- Unknown id: 401 "hello" (the client calls hello, then repeats the call once). Bad signature: 401
+  "sig". Ts not newer: 409 "ts" + "last" (the last ts taken; the client takes ts = max(now,
+  last + 1) and repeats once). An account whose coins a recovery moved away: 403 "closed".
+- More than 60 calls a minute from one id (a fixed one-minute window): 429 "slow".
+- Bodies: a JSON object, at most 4 KB (413 "big"); a malformed body or field: 400 "bad". Unknown
+  path: 404 "route"; wrong method: 405 "method"; a server fault: 500 "server".
+
+ENDPOINTS
+GET  /v1/status                      -> {ok, v: 1, test_mode, fees: [5,10,20,30,40,50], now}
+POST /v1/hello {pk, name, ver}       -> {ok, id, coins, fresh, recovery, daily, now}
+     - Creates the account on first sight: coins = START_COINS (200 in test mode, else 0), fresh =
+       true, recovery = a one-time 12-letter code "ABCD-EFGH-JKLM" (letters without I and O; shown
+       once; the server keeps only its hash). Later hellos: fresh = false, recovery = "".
+     - pk: the game's PEM text of an RSA-2048 key (exponent 65537, base64 in lines of 64, at most
+       600 characters), else 400 "bad".
+     - Updates name (1..16 printable chars, trimmed) and ver (the version name, <= 24 chars, or the
+       version code).
+     - Daily coins (test mode): the first hello of an IST day adds DAILY_COINS (50): daily = 50,
+       else 0. Not on the day the account is made (its start coins are that day's).
+     - New accounts per IP (CF-Connecting-IP): 20 a day (carrier NAT puts many phones behind one
+       IP), then 429 "accounts". No IP is stored: only the hex SHA-256 of (ip + "|" + IST date +
+       "|" + IP_SALT) with its day; the cron deletes those rows after 2 days.
+     - At most 100 accounts in all (a private test): a NEW account past that is 403 "server_full"
+       (an account made before is never refused). The game then sends nothing signed for the rest
+       of the run (ServerApi.full), says SERVER IS FULL once over the lobby and on COINS / PAID
+       CUSTOM; PRACTICE and PLAY WITHOUT INTERNET go on.
+GET  /v1/me                          -> {ok, id, coins, paid_coins, active: tid|"", ledger: [{d, kind,
+                                          ref, at, bal}] (newest 20)}
+GET  /v1/lobby?since=<ms>            -> {ok, coins, active, invites: [CARD...] (max 5, newest first), now}
+     - invites: open, public challenges whose host pressed INVITE ALL within INVITE_TTL (10 min)
+       and after `since`, not hosted by the caller, not one the caller has an entry in (joined,
+       left or refunded), not full, not timed out.
+GET  /v1/t/open                      -> {ok, list: [CARD...] (open public challenges, newest first, max 50)}
+     - ?code=NNNNNN: the open challenges with that room ID, public or not.
+     CARD = {tid, host, host_name, name, code, fee, size, paid (players who paid), total (2 x size),
+             pw (bool), rules (text), created, invited (ms or 0)}
+POST /v1/t/create {code, name, size, fee, rules, public, pw}
+                                     -> {ok, tid, coins}
+     - code: the custom room's 6-digit ID; size 1 | 2 | 4 (players a side); fee in FEES;
+       name 1..24 chars; rules <= 300 chars (RoomRules.text).
+     - Nothing is taken at create (the host's fee is taken at START), but the host must have the
+       fee: 402 "coins". One active challenge per player (host or not): 409 "busy". It stays open at most OPEN_MAX (deadline =
+       created + 20 min).
+GET  /v1/t/<tid>                     -> {ok, t: CARD + {state, started, ended, pot, outcome, deadline},
+                                          players: [{id, name, team, st, prize}],
+                                          me: {st, team, prize} | null}
+     state: "open" | "started" | "done" | "refunded". st (an entry): "paid" | "left" | "in" | "won"
+     | "lost" | "refunded". outcome: {win_team: 0|1|-1, prize_each, winners: [id], why} once
+     decided (why: votes | draw | split | novotes | noreport | nowinner | timeout | cancel).
+     No such challenge: 404 "none" (also for every call below). A read settles it when due.
+POST /v1/t/<tid>/join {}             -> {ok, coins}       (pays the fee; open only; 409 "full" when
+                                                           paid == total; 409 "busy"; 402 "coins";
+                                                           a repeat answers ok; one who left may
+                                                           join again and pays again)
+POST /v1/t/<tid>/leave {}            -> {ok, coins}       (open only: the fee comes back; the host's
+                                                           leave is a cancel; not in it or out
+                                                           already: ok, nothing changes; after the
+                                                           start: 409 "state")
+POST /v1/t/<tid>/cancel {}           -> {ok, coins}       (host only, 403 "host"; open only:
+                                                           everybody's fee back; a repeat answers ok)
+POST /v1/t/<tid>/invite {}           -> {ok}              (host, open + public; once a challenge and
+                                                           once every 5 min a host: 429 "invited")
+POST /v1/t/<tid>/start {roster: [{id, team}]}
+                                     -> {ok, pot, coins}
+     - The host's own fee is taken now (coins: the host's balance after it); 402 "coins" when the
+       host has not got it (the game says "You need <fee> coins to start this match" and the room
+       stays open). A host's cancel before START costs nothing.
+     - Host only (403 "host"), open only (409 "state"). Every roster id must have paid (409
+       "unpaid" + "ids": [...]); 2 <= roster <= total; team 0 (BLUE) or 1 (ORANGE); at most `size`
+       a team; both teams used (else 400 "bad").
+     - Paid players not in the roster get their fee back. state -> started, pot = fee x roster,
+       deadline = now + MATCH_MAX (30 min).
+POST /v1/t/<tid>/beat {}             -> {ok, state}       (a roster player, while started: every 30 s;
+                                                           403 "player"; 409 "state" once it ended)
+POST /v1/t/<tid>/result {win_team, cheat?}
+                                     -> {ok, settled, outcome?, coins}
+     - A roster player's view of the end: win_team 0 | 1 (the winning side), -1 a draw / no result.
+       cheat = true when this phone's own Guard ended its match (its vote is dropped).
+     - A player's first report counts; later ones change nothing. Not a roster player: 403
+       "player"; not started yet: 409 "state". Once decided: settled = true + outcome.
+POST /v1/recover {code}              -> {ok, coins}       (moves the coins (and paid_coins) of the
+                                                           account that code belongs to onto the
+                                                           caller's account; the old one is closed;
+                                                           a code works once. 404 "code": no such
+                                                           code; 409 "self": the caller's own code;
+                                                           409 "busy": that account is in a live
+                                                           challenge)
+POST /v1/buy {pack}                  -> {ok, oid, coins, inr, qr_svg, ttl}  (a UPI order)
+GET  /v1/buy/<oid>                   -> {ok, state: pending|paid|failed|expired, coins, paid_coins}
+     - The game keeps its orders (user://server_last_order.json: up to 10, at most 24 h old) and
+       asks each unfinished one once, 1 s apart, at the app's start and on the COINS page.
+GET  /v1/tx                          -> {ok, rows: [{at, kind, d, pd, ref, reason, order}], orders:
+                                          [{oid, inr, coins, pack, state, utr, created}]}
+     - kind: buy | fee | prize | refund | withdraw (d negative) | test (old team-code rows). TRANSACTIONS' chips: ALL,
+       ADDED (buy, test), MATCHES (fee, prize, refund), WITHDRAWALS (withdraw).
+(POST /v1/testcoins, the 1.13.0 test team code, is gone: 404. The game has no TEAM CODE.)
+POST /v1/withdraw {upi, amount}      -> {ok, wid, amount, state: "test", note, coins}  (TEST MODE:
+                                                           recorded, nothing sent; amount 50 | 100;
+                                                           402 "coins", 400 "bad" CHECK UPI ID,
+                                                           429 "slow" MAX 3 REQUESTS A DAY)
+
+DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read and the cron)
+- present = roster players who reported (a report with cheat = true is dropped: that player is not
+  counted at all), plus those who did not report whose last beat is within BEAT_GAP (75 s) of the
+  first report, while that report is less than REPORT_WAIT (120 s) old; after that, while at most
+  half of the roster reported, also those still beating (last beat within BEAT_GAP of now). (A
+  player who left the match stops beating: it has no vote; a player who never reports loses its
+  vote 2 min after the first report, unless the match visibly goes on.)
+- A win_team with more votes than half of `present` wins; when every present player reported (or
+  the deadline passed and the first report is REPORT_WAIT old) and no side has that majority, or
+  the majority says -1: REFUND everybody.
+- Winners = the roster players of the winning team (also ones who left mid-match). Each gets
+  floor(pot / winners); the remainder goes to the winner with the lowest id. House cut: 0.
+- Timeouts: open longer than OPEN_MAX (20 min) -> refund all. Started past its deadline -> decided
+  from the reports there are (no report at all -> refund all).
+- The cron (every 5 min) settles the due challenges (a few a run) and deletes old per-IP rows; a
+  read of a challenge, and any call of one of its players, settles it too when it is due.
+- Every coin change is a ledger row (kind: start, daily, fee, refund, prize, recover_out,
+  recover_in, admin) written in the same D1 batch (one transaction) as the balance change; a
+  challenge settles once (a state guard in the same batch), so a repeat can never pay twice.
+
+CLIENT (the game)
+- ServerApi (autoload "Server"): one queue, one request at a time, 8 s timeout, signs with Cloud.
+  hello once per app run when the lobby opens (after Cloud.prepare_identity), then GET /v1/lobby
+  every 20 s while the lobby (or a lobby page) is on screen and the app is in the foreground.
+- COINS: a coin pill in the lobby's top bar (count; "--" when the server can't be reached). Tap:
+  the COINS page: balance, recent ledger, BUY COINS packs (100 / 500 / 1000 coins; button greyed:
+  "PAYMENT COMING SOON"), the daily coins note (test mode), and the account box: player ID, the
+  recovery code (shown once after the first hello: "write it down to keep your coins on a new
+  phone"), RESTORE COINS (enter a code).
+- CREATE ROOM: an ENTRY FEE row: FREE | 5 | 10 | 20 | 30 | 40 | 50 (coins). A fee makes the room a
+  PAID CUSTOM challenge: the host's CREATE calls /t/create first (its fee is paid), then the room
+  opens as now. Closing the room (or leaving the lobby) before START calls /cancel.
+- The room list: PAID rows show "ENTRY 20" with the coin icon and the prize pool (fee x total);
+  from /t/open matched by code + host id. JOIN on a paid row (or from an invite, or by code into a
+  paid room) asks first: "ENTRY FEE 20 COINS - the winners share the pool - refunded if the match
+  does not start or no result is agreed" -> /join -> then the normal Cloud room join. Leaving the
+  room before START calls /leave.
+- The host's room page (paid, public): INVITE ALL ONLINE (once; then "INVITED").
+- Invites: /v1/lobby's invites show as a popup (host name, room name, team size, ENTRY, POOL) with
+  JOIN / LATER / MUTE. MUTE (and Settings > ONLINE > PAID CHALLENGE INVITES: ON/OFF, setting
+  "paid_invites", default on) hides them. Blocked players' invites never show.
+- START (host, paid room): /start with the room's seated players and teams first; only on ok does
+  the match start. "unpaid" names the players who must pay or leave.
+- In the match: /beat every 30 s. At the end every phone sends /result with the side that won (the
+  same result its results screen shows) and the results screen shows the outcome line:
+  "+80 COINS WON", "ENTRY LOST", "REFUNDED 20 COINS", or "WAITING FOR THE RESULT..." (then reads
+  GET /t/<tid> a few times).
+
+ERROR CODES -> TEXT
+  coins "NOT ENOUGH COINS" | busy "YOU ARE ALREADY IN A PAID CHALLENGE" | full "ROOM FULL" |
+  unpaid "SOME PLAYERS HAVE NOT PAID" | state "THIS CHALLENGE IS CLOSED" | slow / accounts
+  "TOO MANY REQUESTS, TRY LATER" | invited "ALREADY INVITED" | soon "PAYMENT COMING SOON" |
+  code "CODE NOT FOUND" | self "THIS IS YOUR OWN CODE" | closed "COINS MOVED TO ANOTHER PHONE" |
+  server_full "SERVER IS FULL" (with SERVER_FULL_TEXT) |
+  anything else or no answer "SERVER NOT REACHABLE"
+  (other codes: bad, big, route, method, server, none, host, player.)
+
+CONSTANTS (server/src/config.js)
+  FEES [5,10,20,30,40,50]; START_COINS 200; DAILY_COINS 50 (both test mode only); OPEN_MAX 20 min;
+  MATCH_MAX 30 min; BEAT_EVERY 30 s (client); BEAT_GAP 75 s; REPORT_WAIT 120 s; INVITE_TTL 10 min;
+  INVITE_GAP 5 min; RATE 60 a minute; NEW_ACCOUNTS_PER_IP 20 a day; IP_SALT (a constant string);
+  IP rows kept 2 days; body <= 4 KB; pk <= 600 chars; ALLOW_PAID_STAKES false; HOUSE_CUT 0;
+  TEST_MODE true (a Worker variable).

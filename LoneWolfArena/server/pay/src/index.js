@@ -1,0 +1,167 @@
+// Wolf Arena payment webhook: a Cloudflare Worker ("wa-pay"), kept apart from the game API (../src)
+// so a game deploy can never break it and the gateway's secret lives only here.
+//
+// URL: https://wa-pay.wolfarena.workers.dev/ntoaa/api/payment-webhook (also /api/payment-webhook)
+//
+// LEGAL GUARD: payments are not connected. Nothing here adds coins: every call is only recorded in
+// the D1 table pay_events (ids, amount, state), never the payer's email, phone, card or UPI id.
+// Coins for a payment come later, and only after legal advice (design/SERVER.txt: LEGAL GUARD).
+//
+// Signature check: set the Worker secret PAY_WEBHOOK_SECRET (Cloudflare dashboard > Workers & Pages >
+// wa-pay > Settings > Variables and Secrets, type Secret) to the webhook secret entered in the
+// gateway. From then on only signed calls are taken: Razorpay (X-Razorpay-Signature = hex
+// HMAC-SHA256 of the body) and Cashfree (x-webhook-signature = base64 HMAC-SHA256 of
+// x-webhook-timestamp + body). Without the secret, calls are kept marked unverified (200 a day).
+
+const PATHS = new Set(["/ntoaa/api/payment-webhook", "/api/payment-webhook"]);
+const MAX_BODY = 64 * 1024;
+const UNVERIFIED_PER_DAY = 200;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export default {
+  async fetch(request, env) {
+    const path = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
+    if (PATHS.has(path)) {
+      // TranzUPI posts form fields: the game API (service binding API = wa-api) checks and credits them.
+      const form = (request.headers.get("content-type") || "").includes("x-www-form-urlencoded");
+      if (request.method === "POST" && form && env.API) {
+        return env.API.fetch(new Request("https://wa-api/ntoaa/api/payment-webhook", request));
+      }
+      if (request.method === "POST") return webhook(request, env);
+      if (request.method === "GET" || request.method === "HEAD") {
+        return json(200, { ok: true, service: "payment-webhook", use: "POST" });
+      }
+      return json(405, { ok: false, err: "method" });
+    }
+    if (path === "/") return json(200, { ok: true, service: "wa-pay" });
+    return json(404, { ok: false, err: "path" });
+  },
+};
+
+async function webhook(request, env) {
+  if (Number(request.headers.get("content-length") || 0) > MAX_BODY) return json(413, { ok: false, err: "big" });
+  const raw = new Uint8Array(await request.arrayBuffer());
+  if (raw.byteLength > MAX_BODY) return json(413, { ok: false, err: "big" });
+  const header = (name) => (request.headers.get(name) || "").trim();
+  const secret = env.PAY_WEBHOOK_SECRET || "";
+
+  let gateway = "unknown";
+  let signed = false;
+  if (header("x-razorpay-signature")) {
+    gateway = "razorpay";
+    if (secret) signed = same(hex(await hmac(secret, raw)), header("x-razorpay-signature").toLowerCase());
+  } else if (header("x-webhook-signature")) {
+    gateway = "cashfree";
+    if (secret) {
+      const mac = await hmac(secret, join(utf8(header("x-webhook-timestamp")), raw));
+      signed = same(b64(mac), header("x-webhook-signature"));
+    }
+  }
+  if (secret && !signed) return json(401, { ok: false, err: "sig" });
+
+  try {
+    const at = Date.now();
+    if (!signed) {
+      const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM pay_events WHERE verified = 0 AND at > ?")
+        .bind(at - DAY_MS)
+        .first();
+      if (Number(row?.n ?? 0) >= UNVERIFIED_PER_DAY) return json(200, { ok: true });
+    }
+    let body = null;
+    try {
+      body = JSON.parse(new TextDecoder().decode(raw));
+    } catch {
+      body = null;
+    }
+    const f = fields(gateway, body);
+    const bodySha = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", raw)));
+    const eventId = clip(header("x-razorpay-event-id")) || bodySha;
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO pay_events (at, gateway, verified, event, event_id, pay_id, order_id, amount, " +
+        "currency, status, player, body_sha) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    )
+      .bind(at, gateway, signed ? 1 : 0, f.event, eventId, f.payId, f.orderId, f.amount, f.currency, f.status, f.player, bodySha)
+      .run();
+    return json(200, { ok: true });
+  } catch {
+    return json(500, { ok: false, err: "db" }); // the gateway sends it again later
+  }
+}
+
+// The few fields worth keeping; personal data (email, phone, card, UPI id) is never read.
+function fields(gateway, body) {
+  const f = { event: "", payId: "", orderId: "", amount: 0, currency: "", status: "", player: "" };
+  if (!body || typeof body !== "object") return f;
+  if (gateway === "razorpay") {
+    const pay = body.payload?.payment?.entity;
+    const order = body.payload?.order?.entity;
+    const main = pay || order || {};
+    f.event = clip(body.event);
+    f.payId = clip(pay?.id);
+    f.orderId = clip(pay?.order_id || order?.id);
+    f.amount = Number.isSafeInteger(main.amount) && main.amount >= 0 ? main.amount : 0; // paise
+    f.currency = clip(main.currency);
+    f.status = clip(main.status);
+    f.player = playerId(main.notes?.player);
+  } else if (gateway === "cashfree") {
+    const data = body.data || {};
+    f.event = clip(body.type);
+    f.payId = clip(data.payment?.cf_payment_id);
+    f.orderId = clip(data.order?.order_id);
+    const rupees = Number(data.payment?.payment_amount ?? data.order?.order_amount);
+    f.amount = Number.isFinite(rupees) && rupees >= 0 && rupees < 1e9 ? Math.round(rupees * 100) : 0;
+    f.currency = clip(data.payment?.payment_currency || data.order?.order_currency);
+    f.status = clip(data.payment?.payment_status);
+    f.player = playerId(data.order?.order_tags?.player);
+  } else {
+    f.event = clip(body.event || body.type);
+  }
+  return f;
+}
+
+function clip(v) {
+  if (typeof v !== "string" && typeof v !== "number") return "";
+  return String(v).replace(/[^\x20-\x7e]/g, "").slice(0, 64);
+}
+
+function playerId(v) {
+  return typeof v === "string" && /^[0-9a-f]{32}$/.test(v) ? v : "";
+}
+
+async function hmac(secret, data) {
+  const key = await crypto.subtle.importKey("raw", utf8(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, data));
+}
+
+function same(a, b) {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+function utf8(s) {
+  return new TextEncoder().encode(s);
+}
+
+function join(a, b) {
+  const out = new Uint8Array(a.length + b.length);
+  out.set(a, 0);
+  out.set(b, a.length);
+  return out;
+}
+
+function hex(bytes) {
+  return Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+function b64(bytes) {
+  return btoa(String.fromCharCode(...bytes));
+}
+
+function json(status, obj) {
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}

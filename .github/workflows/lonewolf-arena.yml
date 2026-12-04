@@ -103,8 +103,32 @@ jobs:
           GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/ci.keystore" GODOT_ANDROID_KEYSTORE_RELEASE_USER=ci \
           GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=cipass123 \
             godot --headless --path . --export-release "Android-x86_64" build/LoneWolfArena.apk
-          ls -la build
           test -s build/LoneWolfArena.apk
+          # More Android setting changes ride out without the game closing (tools/apk_config_changes.py),
+          # as in a release build (tools/build_apk.sh): the emulator test runs the same kind of APK.
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          LW_KEY_PASS=cipass123 tools/apk_config_changes.sh build/LoneWolfArena.apk "$RUNNER_TEMP/ci.keystore" ci "${bt%/}"
+          ls -la build
+
+      - name: Check the APK's permissions
+        working-directory: LoneWolfArena
+        run: |
+          # Only vibration, INTERNET and the network state (the online 1 vs 1), the Wi-Fi state and
+          # multicast (PLAY WITHOUT INTERNET finds the other phone on the local network, scripts/lan.gd),
+          # the microphone (RECORD_AUDIO: push-to-talk voice, asked for only when VOICE CHAT is turned
+          # on) plus the androidx receiver permission the engine's manifest brings; anything else
+          # (location, ...) fails the run. tools/build_apk.sh checks release builds against the same list.
+          AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | sort -V | tail -1 || true)"
+          [ -n "$AAPT" ] || AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
+          BADGING="$("$AAPT" dump badging build/LoneWolfArena.apk)"
+          grep -E "^package:|uses-permission|uses-feature" <<< "$BADGING" || true
+          PERMS="$(grep -oE "uses-permission: name='[^']+'" <<< "$BADGING" | sed "s/.*name='//; s/'\$//" | sort -u || true)"
+          [ -n "$PERMS" ] || { echo "::error::no permissions read from the APK"; exit 1; }
+          EXTRA="$(grep -vxE "android\.permission\.(VIBRATE|INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE|CHANGE_WIFI_MULTICAST_STATE|RECORD_AUDIO)|.*\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" <<< "$PERMS" || true)"
+          if [ -n "$EXTRA" ]; then
+            echo "::error::the APK requests unexpected permissions: $EXTRA"
+            exit 1
+          fi
 
       - name: Enable KVM for the emulator
         run: |

@@ -84,9 +84,14 @@ def cartridge(cx, cy, w, h, angle):
 # Fire: a cartridge flying up-right with three short blast streaks behind its base.
 ICONS["fire"] = svg(cartridge(74, 52, 32, 96, 45)
                     + line(31, 97, 9, 119, 9) + line(45, 109, 33, 121, 8) + line(19, 83, 7, 95, 8))
-# Scope / aim down sights: reticle.
-ICONS["scope"] = svg(ring(64, 64, 40, 7) + ring(64, 64, 13, 6) + line(64, 8, 64, 38, 7) + line(64, 90, 64, 120, 7)
-                     + line(8, 64, 38, 64, 7) + line(90, 64, 120, 64, 7))
+# Scope / aim down sights: a sight picture - a thin ring, hairlines that stop short of a centre dot
+# and a bracket in each corner (round 9: lighter lines than the first one's double ring, so the zoom
+# label fits under it inside the button).
+ICONS["scope"] = svg(ring(64, 64, 34, 6) + dot(64, 64, 6)
+                     + line(64, 18, 64, 48, 5.5) + line(64, 80, 64, 110, 5.5)
+                     + line(18, 64, 48, 64, 5.5) + line(80, 64, 110, 64, 5.5)
+                     + "".join(path("M%g %g V%g H%g" % (64 + sx * 54, 64 + sy * 34, 64 + sy * 54, 64 + sx * 34), False, 7)
+                               for sx in (-1, 1) for sy in (-1, 1)))
 # Reload: circular arrow around a cartridge.
 ICONS["reload"] = svg(path(arc_path(64, 64, 42, -60, 230), False, 9)
                       + poly([(98, 14), (104, 46), (72, 40)]) + bullet(64, 40, 16, 48))
@@ -127,6 +132,23 @@ ICONS["headshot"] = svg(dot(64, 52, 22) + path("M28 112 C28 88 44 78 64 78 C84 7
                         + ring(64, 52, 36, 5) + line(64, 4, 64, 20, 5) + line(12, 52, 28, 52, 5) + line(100, 52, 116, 52, 5))
 # Alive / player count.
 ICONS["player"] = svg(dot(64, 38, 24) + path("M20 116 C20 84 40 70 64 70 C88 70 108 84 108 116 Z"))
+# Guest (PLAY AS GUEST): a head-and-shoulders bust inside a round frame that cuts it off at the
+# bottom like an avatar picture (the frame keeps it apart from "player" and "headshot").
+ICONS["guest"] = svg('<defs><clipPath id="frame"><circle cx="64" cy="64" r="45"/></clipPath></defs>'
+                     + ring(64, 64, 54, 9)
+                     + '<g clip-path="url(#frame)">' + dot(64, 50, 18)
+                     + path("M24 116 C24 88 42 76 64 76 C86 76 104 88 104 116 Z") + "</g>")
+# Profile / ID card: a card with a photo window (bust inside) and three text lines.
+ICONS["profile"] = svg('<rect x="6" y="20" width="116" height="88" rx="12" fill="%s"/>' % W
+                       + '<rect x="17" y="32" width="44" height="64" rx="7" fill="#000"/>'
+                       + dot(39, 53, 10) + path("M22 96 C22 80 29 71 39 71 C49 71 56 80 56 96 Z")
+                       + '<rect x="71" y="44" width="40" height="9" rx="4.5" fill="#000"/>'
+                       + '<rect x="71" y="60" width="40" height="9" rx="4.5" fill="#000"/>'
+                       + '<rect x="71" y="76" width="27" height="9" rx="4.5" fill="#000"/>')
+# Add friend: a bust with a plus sign beside its head.
+ICONS["friend_add"] = svg(dot(50, 40, 21) + path("M10 114 C10 84 28 70 50 70 C72 70 90 84 90 114 Z")
+                          + '<rect x="97" y="34" width="12" height="40" rx="3" fill="%s"/>' % W
+                          + '<rect x="83" y="48" width="40" height="12" rx="3" fill="%s"/>' % W)
 # Timer.
 ICONS["timer"] = svg(ring(64, 70, 44, 8) + '<rect x="54" y="8" width="20" height="12" rx="3" fill="%s"/>' % W
                      + line(64, 70, 64, 42, 8) + line(64, 70, 84, 82, 8))
@@ -149,8 +171,6 @@ ICONS["trophy"] = svg(path("M34 14 H94 V44 C94 66 80 80 64 80 C48 80 34 66 34 44
                       + '<rect x="56" y="78" width="16" height="18" fill="%s"/><rect x="38" y="96" width="52" height="16" rx="4" fill="%s"/>' % (W, W))
 # Crosshair glyph (settings preview).
 ICONS["crosshair"] = svg(dot(64, 64, 7) + line(64, 14, 64, 44, 8) + line(64, 84, 64, 114, 8) + line(14, 64, 44, 64, 8) + line(84, 64, 114, 64, 8))
-# Coin (offline reward currency).
-ICONS["coin"] = svg(dot(64, 64, 52) + ring(64, 64, 38, 6).replace(W, "#000") + path("M64 40 L76 64 L64 88 L52 64 Z").replace(W, "#000"))
 # Star (XP / level).
 star = [(64 + (52 if k % 2 == 0 else 22) * math.cos(math.radians(-90 + k * 36)),
          66 + (52 if k % 2 == 0 else 22) * math.sin(math.radians(-90 + k * 36))) for k in range(10)]
@@ -173,6 +193,28 @@ ICONS["fist"] = svg(
     + '<path d="M10 66 C10 58 18 56 26 58 L74 64 C84 66 86 80 76 84 L30 88 C18 89 10 80 10 66 Z" fill="%s" stroke="#000" stroke-width="4"/>' % W
     + '<rect x="40" y="94" width="52" height="26" rx="5" fill="%s"/>' % W
     + '<line x1="38" y1="95" x2="94" y2="95" stroke="#000" stroke-width="3.5"/>')
+# Change gun (the target dummy's button; round 9): a short carbine between two arrows that chase
+# each other round it.
+def _turn_arrow(a0, a1, r=52, w=8):
+    """An arc from a0 to a1 (degrees, clockwise) round the icon's middle with an arrow head at a1."""
+    a = math.radians(a1)
+    px, py = 64 + r * math.cos(a), 64 + r * math.sin(a)
+    tx, ty = -math.sin(a), math.cos(a)             # the way the arc runs at its end
+    nx, ny = math.cos(a), math.sin(a)
+    head = [(px + tx * 15, py + ty * 15), (px - tx * 3 + nx * 13, py - ty * 3 + ny * 13),
+            (px - tx * 3 - nx * 13, py - ty * 3 - ny * 13)]
+    return path(arc_path(64, 64, r, a0, a1), False, w) + poly(head)
+
+
+ICONS["change_gun"] = svg(
+    _turn_arrow(196, 318) + _turn_arrow(16, 138)
+    # the carbine: receiver, barrel with a front sight, stock, grip and a curved magazine
+    + '<rect x="40" y="55" width="44" height="13" rx="2" fill="%s"/>' % W
+    + '<rect x="84" y="58" width="22" height="6" rx="1.5" fill="%s"/>' % W
+    + '<rect x="98" y="52" width="4" height="7" fill="%s"/>' % W
+    + poly([(40, 55), (22, 58), (19, 74), (30, 74), (40, 67)])
+    + poly([(46, 68), (57, 68), (53, 84), (43, 84)])
+    + path("M63 68 H76 C76 76 78 82 81 87 L70 90 C66 84 64 76 63 68 Z"))
 # Magazine (reload mark on the crosshair): a curved box magazine with grip ridges.
 ICONS["mag"] = svg(path("M40 10 H82 L86 30 C90 56 98 82 112 104 L80 120 C64 96 52 66 46 34 Z")
                    + '<line x1="58" y1="44" x2="88" y2="38" stroke="#000" stroke-width="5"/>'
@@ -190,7 +232,84 @@ ICONS["prone"] = svg(dot(96, 70, 11) + path("M84 78 L52 84 L14 88", False, 15) +
 ICONS["chevron"] = svg(path("M22 84 L64 42 L106 84", False, 16))
 # Tick (selected weapon card).
 ICONS["tick"] = svg(path("M20 66 L50 96 L108 34", False, 18))
+# Friends (the lobby's FRIENDS button): two busts, the one in front cut free of the one behind.
+ICONS["friends"] = svg(dot(86, 36, 18) + path("M54 106 C54 80 68 68 86 68 C104 68 118 80 118 106 Z")
+                       + '<circle cx="46" cy="46" r="28" fill="#000"/>'
+                       + '<path d="M2 124 C2 86 22 70 46 70 C70 70 90 86 90 124 Z" fill="#000"/>'
+                       + dot(46, 46, 21) + path("M10 118 C10 90 26 78 46 78 C66 78 82 90 82 118 Z"))
+# Online (the lobby's ONLINE 1 VS 1): a globe, its meridian and three parallels.
+ICONS["online"] = svg(ring(64, 64, 50, 7)
+                      + '<ellipse cx="64" cy="64" rx="21" ry="50" fill="none" stroke="%s" stroke-width="6"/>' % W
+                      + line(14, 64, 114, 64, 6) + line(24, 40, 104, 40, 5) + line(24, 88, 104, 88, 5))
 
+
+
+def _splat():
+    """An irregular blob with a few droplets around it (round 8: the hit splash on the target and the
+    zone-damage splats at the screen edges, tinted red where drawn). Seeded, so it never changes."""
+    import random
+    rnd = random.Random(808)
+    pts = []
+    n = 22
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        r = 30 + rnd.uniform(-6, 7) + (16 if i % 4 == 1 else 0) * rnd.uniform(0.4, 1.0)
+        pts.append((64 + r * math.cos(a), 64 + r * math.sin(a)))
+    body = poly(pts)
+    for _ in range(7):
+        a = rnd.uniform(0, 2 * math.pi)
+        d = rnd.uniform(46, 58)
+        body += dot(64 + d * math.cos(a), 64 + d * math.sin(a), rnd.uniform(3, 6.5))
+    return svg(body)
+
+
+ICONS["splat"] = _splat()
+
+
+# ---- the lobby's team types (the mode card's TEAM box and its icon at the card's right end) ----
+def _figure(cx, top, k=1.0, lean=0.0, halo=0.0):
+    """A standing figure (our own): round head, shoulders, arms down, two legs, `k` its scale (1 =
+    104 units tall from `top`), `lean` shifts the head and shoulders sideways (a fighter's lean);
+    `halo` > 0 first cuts a black rim that wide around it (a figure in front of another)."""
+    def p(x, y):
+        return "%g %g" % (cx + (x + lean * (1 - y / 104.0)) * k, top + y * k)
+    d = "M%s Q%s %s L%s L%s L%s L%s L%s L%s L%s L%s L%s Z" % (
+        p(-23, 35), p(0, 23), p(23, 35), p(25, 70), p(16, 70), p(15, 104), p(4, 104), p(0, 78),
+        p(-4, 104), p(-15, 104), p(-16, 70), p(-25, 70))
+    head = (cx + lean * k, top + 11 * k, 12 * k)
+    out = ""
+    if halo > 0:
+        out += '<circle cx="%g" cy="%g" r="%g" fill="#000"/>' % (head[0], head[1], head[2] + halo)
+        out += '<path d="%s" fill="#000" stroke="#000" stroke-width="%g" stroke-linejoin="round"/>' % (d, halo * 2)
+    return out + dot(*head) + path(d)
+
+
+def _vs(x, y, h, w=6):
+    """The letters V and S as strokes (no font), `h` tall from (x, y)."""
+    v = path("M%g %g L%g %g L%g %g" % (x, y, x + h * 0.3, y + h, x + h * 0.6, y), False, w)
+    sx = x + h * 0.78
+    s = path("M%g %g C%g %g %g %g %g %g C%g %g %g %g %g %g" % (
+        sx + h * 0.5, y + h * 0.08, sx + h * 0.2, y - h * 0.08, sx - h * 0.05, y + h * 0.12, sx + h * 0.22, y + h * 0.42,
+        sx + h * 0.6, y + h * 0.62, sx + h * 0.35, y + h * 1.12, sx, y + h * 0.9), False, w)
+    return v + s
+
+
+ICONS["team_solo"] = svg(_figure(64, 10, 1.08))
+ICONS["team_duo"] = svg(_figure(35, 14, 0.98) + _figure(93, 14, 0.98))
+ICONS["team_squad"] = svg(_figure(30, 6, 0.78) + _figure(98, 6, 0.78)
+                          + _figure(48, 22, 0.88, 0, 5) + _figure(80, 22, 0.88, 0, 5))
+# Two fighters facing each other, each pointing an arm at the other, and VS between them.
+ICONS["team_duel"] = svg(_figure(24, 16, 0.86, 4) + _figure(104, 16, 0.86, -4)
+                         + line(40, 46, 56, 46, 9) + line(88, 46, 72, 46, 9)
+                         + _vs(47, 74, 26, 6))
+
+# Scope while aiming (round 10, the reference's convention: the corner brackets turn into four
+# small filled triangles pointing outward); drawn in the ON ink by the HUD.
+ICONS["scope_on"] = svg(ring(64, 64, 34, 6) + dot(64, 64, 6)
+                        + line(64, 18, 64, 48, 5.5) + line(64, 80, 64, 110, 5.5)
+                        + line(18, 64, 48, 64, 5.5) + line(80, 64, 110, 64, 5.5)
+                        + "".join(poly([(64 + sx * 58, 64 + sy * 58), (64 + sx * 58, 64 + sy * 39), (64 + sx * 39, 64 + sy * 58)])
+                                  for sx in (-1, 1) for sy in (-1, 1)))
 
 # Coloured badge for the elimination banner (kept in colour, not converted to white).
 BADGE = svg(

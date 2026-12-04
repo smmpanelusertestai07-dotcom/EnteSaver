@@ -109,6 +109,8 @@ func _wait(sec: float) -> void:
 
 
 func _shot(shot_name: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return          # no renderer (tools/qa/run_checks.sh runs tours this way): the checks run, no picture
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	var path := shots_dir.path_join(shot_name + ".png")
@@ -154,6 +156,13 @@ func _aim_at(p: Player, target: Vector3) -> void:
 	p.aim_yaw = atan2(-dir.x, -dir.z) - deg_to_rad(p.recoil_yaw)
 	p.aim_pitch = asin(clampf(dir.y, -1.0, 1.0)) - deg_to_rad(p.recoil_pitch)
 	p.forget_aim_hold()
+
+
+## The aim's height on b: 0 the chest, 1 the head's centre (below the chest: negative).
+func _aim_height(p: Player, b: Fighter) -> float:
+	var chest: Vector2 = p.call("_aim_angles_for", b.chest_position())
+	var head: Vector2 = p.call("_aim_angles_for", b.head_position())
+	return (p.aim_pitch - chest.y) / maxf(head.y - chest.y, 1e-5)
 
 
 # ---------------------------------------------------------------- screenshots walkthrough
@@ -457,9 +466,10 @@ func _run_perf() -> void:
 
 ## Aim-assist checks (headless): a frozen bot stands 14 m in front of the player.
 ##  1. start 3 deg off the chest, hold FIRE: the pull must bring the crosshair onto the body;
-##  2. a drag from the chest: tiny stays on the body, a normal (also slanted) one stops on the
-##     head, a huge one goes over it; a resting thumb's jitter keeps the body; the first bullet
-##     follows the drag (through the head's middle);
+##  2. a drag from the chest: tiny stays on the body, one of about the head's length (also
+##     slanted) stops on the head, a long or huge one goes over it (the head stop is small: a
+##     headshot needs the crosshair on the head); a resting thumb's jitter keeps the body; the
+##     first bullet follows the drag (through the head's middle);
 ##  3. the bot strafes: with assist the crosshair stays on target more often than without;
 ##  4. crosshair_on_target (red crosshair) is true on the body, false 8 deg away;
 ##  5. red just beside the body (the ray itself misses): a shot fired there hits the body.
@@ -514,8 +524,8 @@ func _run_aim() -> void:
 	_log("AIM pull: on target after %.2fs (want < 0.6s)" % acquired)
 	if acquired < 0.0 or acquired > 0.6:
 		fails += 1
-	# 2. drag sweep from the chest in small steps: body, then the head band (the stop takes a
-	#    good share of the screen), then over the head
+	# 2. drag sweep from the chest in small steps: body, then the head band (a small stop: 2-10 %
+	#    of the screen), then over the head
 	var vh := get_viewport().get_visible_rect().size.y
 	var step_px := maxf(2.0, vh / 320.0)
 	await _wait(0.3)
@@ -543,10 +553,12 @@ func _run_aim() -> void:
 		fails += 1
 	b.invulnerable = false
 	b.endless_hp = true             # hits count, HP stays
-	# 2b. real thumbs while firing: a resting thumb's jitter keeps the body; flicks of a normal
-	#     length (also slanted) end on the head; a tiny one stays on the body; a huge one goes over.
-	var cases := [["jitter", 0.0, 0.0, "body"], ["tiny", 0.02, 0.0, "body"], ["normal", 0.15, 0.0, "head"],
-		["long", 0.3, 0.0, "head"], ["slanted", 0.22, 0.12, "head"], ["huge", 0.5, 0.0, ""]]
+	# 2b. real thumbs while firing: a resting thumb's jitter and a tiny flick keep the body (no
+	#     drag headshot); flicks of a normal length (also slanted, also long) take drag headshots and
+	#     then firing holds the body again (no lasting head lock); a huge one goes over the lip and
+	#     stays there (nothing pulls it back down). [name, up, sideways, zone after, drag headshot]
+	var cases := [["jitter", 0.0, 0.0, "body", false], ["tiny", 0.015, 0.0, "body", false], ["normal", 0.15, 0.0, "body", true],
+		["slanted", 0.22, 0.12, "body", true], ["long", 0.3, 0.0, "body", true], ["huge", 0.6, 0.0, "", null]]
 	var got := PackedStringArray()
 	for c: Array in cases:
 		await _wait(0.5)
@@ -557,6 +569,7 @@ func _run_aim() -> void:
 		p.weapon().cancel_reload()
 		p.weapon().ammo = 30
 		p.weapon().cooldown = 0.0
+		var dragged0 := p.drag_shots
 		p.set_firing(true)
 		if String(c[0]) == "jitter":
 			for i in 60:
@@ -569,10 +582,52 @@ func _run_aim() -> void:
 			await _wait(0.5)
 		var zone := p.aim_zone
 		p.set_firing(false)
-		got.append("%s=%s" % [c[0], zone if zone != "" else "over"])
-		if zone != String(c[3]):
+		var drag_hit := p.drag_shots > dragged0
+		got.append("%s=%s%s" % [c[0], zone if zone != "" else "over", " after drag headshots" if drag_hit else ""])
+		if zone != String(c[3]) or (c[4] != null and drag_hit != bool(c[4])):
 			fails += 1
-	_log("AIM thumbs: %s (want jitter, tiny = body; normal, long, slanted = head; huge = over)" % ", ".join(got))
+	_log("AIM thumbs: %s (want jitter, tiny = body; normal, slanted, long = body after drag headshots; huge = over)" % ", ".join(got))
+	# 2b2. slow and uneven thumbs while firing (a careful drag; a touch screen that reports a slow
+	#      finger in whole pixels or in steps): every bit of height adds up, so the top of the body
+	#      is held all the same (too slow for a drag headshot: no lasting head lock); and a slow drag
+	#      DOWN from the chest stays down (firing holds the height the drag left, not the chest).
+	var slow := PackedStringArray()
+	for sc: Array in [["slow 2 s", 0.06, 120, "body"], ["stepped", 0.06, 0, "body"], ["down", -0.03, 60, "body"]]:
+		await _wait(0.5)
+		for k in 3:
+			_aim_at(p, b.chest_position())
+			await get_tree().process_frame
+			await get_tree().physics_frame
+		p.weapon().cancel_reload()
+		p.weapon().ammo = 30
+		p.weapon().cooldown = 0.0
+		p.set_firing(true)
+		var total := absf(float(sc[1])) * vh
+		var dir := -signf(float(sc[1]))               # up is a negative drag
+		if int(sc[2]) == 0:
+			var done := 0.0                           # 5 px every 5 ticks
+			while done < total:
+				p.add_look(Vector2(0, dir * 5.0), true)
+				done += 5.0
+				for k in 5:
+					await get_tree().physics_frame
+		else:
+			var acc := 0.0                            # whole pixels as they add up
+			for i in int(sc[2]):
+				acc += total / float(sc[2])
+				var whole := floorf(acc)
+				if whole >= 1.0:
+					p.add_look(Vector2(0, dir * whole), true)
+					acc -= whole
+				await get_tree().physics_frame
+		await _wait(0.5)
+		var zone := p.aim_zone
+		var height := _aim_height(p, b)
+		p.set_firing(false)
+		slow.append("%s=%s at %.1f" % [sc[0], zone if zone != "" else "over", height])
+		if zone != String(sc[3]) or (String(sc[0]) == "down" and height > 0.0) or (String(sc[0]) != "down" and height < 0.2):
+			fails += 1
+	_log("AIM slow thumbs: %s (want slow 2 s, stepped = body at 0.2 or over; down = body, below 0: 0 the chest, 1 the head)" % ", ".join(slow))
 	# 2c. the first bullet goes where the drag that began with the press stopped, through the
 	#     head's middle (an aiming stance holds the head off to one side of the chest)
 	var first := {}
@@ -604,8 +659,8 @@ func _run_aim() -> void:
 		p.fired.connect(on_fired)
 		p.set_firing(true)
 		if trial == "drag":
-			for i in 4:                 # a quick 12 % flick with the press
-				p.add_look(Vector2(0, -0.03 * vh), true)
+			for i in 4:                 # a quick 6 % flick with the press
+				p.add_look(Vector2(0, -0.015 * vh), true)
 				await get_tree().physics_frame
 		for i in 30:
 			await get_tree().physics_frame
@@ -681,6 +736,47 @@ func _run_aim() -> void:
 	b.invulnerable = true
 	_log("AIM red beside the body: %s (want a body hit)" % beside)
 	if not beside.ends_with("body hit"):
+		fails += 1
+	# 6. the look response in free air (Player.LOOK): one stroke of each length from where the
+	# finger goes down, in pixels of a 720 high screen, at the default General sensitivity. The
+	# reference turned 2.0, 3.9, 13.4, 36, 63, 131 and 218 degrees for these strokes whatever
+	# their speed: a slow first stretch, the full rate, then faster and faster. Bringing the finger
+	# back to where it went down turns the view back.
+	p.assist_on = false
+	var sens_was := int(Game.settings.sens_general)
+	Game.settings.sens_general = int(Game.DEFAULT_SETTINGS.sens_general)
+	var look := PackedStringArray()
+	var look_ok := true
+	for want: Array in [[30.0, 2.0], [60.0, 3.9], [100.0, 13.9], [200.0, 38.9], [300.0, 66.0], [450.0, 131.4], [600.0, 216.1]]:
+		var yaw0 := p.aim_yaw
+		var turned := 0.0
+		var last_yaw := yaw0
+		p.look_begin()
+		var left := float(want[0]) * vh / 720.0
+		while left > 0.0:                                # a finger's worth of small moves
+			var step := minf(left, 7.0 * vh / 720.0)
+			p.add_look(Vector2(step, 0.0))
+			left -= step
+			turned += absf(rad_to_deg(wrapf(p.aim_yaw - last_yaw, -PI, PI)))
+			last_yaw = p.aim_yaw
+		look.append("%d px=%.1f" % [int(want[0]), turned])
+		if absf(turned - float(want[1])) > maxf(0.3, float(want[1]) * 0.03):
+			look_ok = false
+	var yaw1 := p.aim_yaw
+	p.look_begin()
+	p.add_look(Vector2(100.0 * vh / 720.0, 0.0))         # one big move out, small ones back
+	for i in 20:
+		p.add_look(Vector2(-5.0 * vh / 720.0, 0.0))
+	var back := rad_to_deg(wrapf(p.aim_yaw - yaw1, -PI, PI))
+	var pitch0 := p.aim_pitch
+	p.look_begin(false, true)
+	p.add_look(Vector2(0.0, -100.0 * vh / 720.0))
+	var up := rad_to_deg(p.aim_pitch - pitch0)
+	Game.settings.sens_general = sens_was
+	p.assist_on = true
+	_log("AIM look response: %s deg; out and back 100 px ends %.2f deg off; 100 px up at the full rate = %.1f deg (want 2.0, 3.9, 13.9, 38.9, 66.0, 131.4, 216.1 within 3%%; 0; about 18)"
+		% [", ".join(look), absf(back), up])
+	if not look_ok or absf(back) > 0.05 or absf(up - 18.0) > 1.0:
 		fails += 1
 	_log("AIM RESULT fails=%d" % fails)
 	get_tree().quit(1 if fails > 0 else 0)
