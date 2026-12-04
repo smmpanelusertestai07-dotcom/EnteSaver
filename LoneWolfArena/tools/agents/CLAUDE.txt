@@ -49,6 +49,9 @@ tools/agents/install.sh                                   # once per clone: link
 tools/qa/run_checks.sh                                    # import, compile, unit tests, gameplay checks
 tools/qa/capture.sh /tmp/shots 1560x720 screens           # screenshot walkthrough (Xvfb + llvmpipe)
 python3 tools/qa/compare.py /tmp/shots_old /tmp/shots /tmp/cmp   # screen-by-screen diff
+tools/qa/relay_e2e.sh <out dir>                           # the game against server/ and server/relay (wrangler dev --local)
+tools/qa/relay_cost.sh <out dir>                          # WebSocket messages a phone sends the relay a minute, per phase
+tools/qa/relay_load.sh <out dir>                          # the relay's worst case: an all-human SQUAD, direct off (8 copies)
 tools/build_apk.sh                                        # signed release APK (see script header)
 tools/build_apk.sh Android-AAB build/LoneWolfArena.aab     # signed App Bundle for Google Play (see script header)
 python3 tools/qa/cloudphone/vsphone.py pads               # real phone (owner's VSPhone), see script header
