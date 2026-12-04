@@ -709,7 +709,8 @@ func _ask_leave_group(then: Callable, back_to: String) -> void:
 ## The row is the room of ITS HOST (the card of the row's "id"), never another card that carries
 ## the same ID: a made-up card with a listed room's ID would otherwise take the join. A typed ID
 ## that two listed cards carry picks neither: the player taps the one they mean.
-func room_tapped(row: Dictionary, typed := false) -> void:
+## sheet: the JOIN of the room's VIEW DETAILS (RoomDetails): no row moved under that finger.
+func room_tapped(row: Dictionary, typed := false, sheet := false) -> void:
 	var hub := NetRooms.hub()
 	var code := String(row.get("code", ""))
 	var e := hub.by_code(code) if typed else hub.card_of(String(row.get("id", "")))
@@ -719,7 +720,7 @@ func room_tapped(row: Dictionary, typed := false) -> void:
 	if typed and hub.with_code(code) > 1:
 		note("MORE THAN ONE ROOM SAYS ID %s: TAP THE ONE YOU MEAN IN THE LIST" % code)
 		return
-	if not typed and Time.get_ticks_msec() - hub.moved_ms < TAP_GUARD_MS:
+	if not typed and not sheet and Time.get_ticks_msec() - hub.moved_ms < TAP_GUARD_MS:
 		note("THE LIST JUST MOVED: TAP THE ROOM AGAIN")
 		return
 	if NetRooms.is_full(e):

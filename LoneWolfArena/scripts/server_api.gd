@@ -151,6 +151,11 @@ const CODE_LETTERS := "ABCDEFGHJKLMNPQRSTUVWXYZ"     # a recovery code's letters
 const NAME_MAX := 16
 const VER_MAX := 24
 const RULES_MAX := 300
+## A challenge page's states (GET /v1/t/<tid>: t.state) and the entry states that hold a place in
+## it (the server's PAID: a player who paid and was not refunded): VIEW DETAILS lists those players.
+const PAGE_STATES := ["open", "started", "done", "refunded"]
+const PLACE_STATES := ["paid", "in", "won", "lost"]
+const MAX_PLACES := 8                         # a SQUAD room's places (2 x 4)
 ## The server's error codes as the game says them; anything else, and no answer: NO_ANSWER.
 const ERR_TEXT := {
 	"coins": "NOT ENOUGH COINS", "busy": "YOU ARE ALREADY IN A PAID CHALLENGE", "full": "ROOM FULL",
@@ -1483,6 +1488,14 @@ static func paid_card(list: Array, code: String, host_id: String) -> Dictionary:
 	return found
 
 
+## The open challenge `tid` in `list` (/v1/t/open's CARDs): its CARD, or {} when it is not there.
+static func card_by_tid(list: Array, tid: String) -> Dictionary:
+	for c: Variant in list:
+		if c is Dictionary and tid != "" and String((c as Dictionary).get("tid", "")) == tid:
+			return c as Dictionary
+	return {}
+
+
 ## Whether the server answered lately (its hello and last poll, not closed): a join then asks it
 ## about the room first (fetch_code); off the server a join goes on without waiting for it.
 func reachable() -> bool:
@@ -1551,6 +1564,53 @@ func fetch_code(code: String, done: Callable) -> void:
 			open_list = kept + list
 			open_changed.emit()
 		done.call(ok, list))
+
+
+## VIEW DETAILS (RoomDetails): GET /v1/t/<tid>, a paid room as the server has it now (an open
+## challenge's page is any account's to read): done(true, details_page(answer)); a challenge the
+## server does not know (404 "none") is done(true, {"state": "gone", ...}); no answer, or any other
+## error: done(false, {}).
+func fetch_challenge(tid: String, done: Callable) -> void:
+	request("GET", "/v1/t/%s" % tid.uri_encode(), null, func(ok: bool, data: Dictionary, err: String) -> void:
+		if not done.is_valid():
+			return                       # (the sheet that asked is closed)
+		if ok:
+			done.call(true, details_page(data))
+		elif err == "none":
+			done.call(true, {"state": "gone", "deadline": 0, "paid": -1, "names": [], "host_in": false})
+		else:
+			done.call(false, {}))
+
+
+## A challenge page (GET /v1/t/<tid>: {t, players, me}) as VIEW DETAILS shows it: `state` (one of
+## PAGE_STATES; "" when it says none of them), `deadline` (the server's ms when an open room closes;
+## 0 when not said), `paid` (the players holding a place: an entry in PLACE_STATES; -1 when the page
+## lists no players) and their `names` in the order they came, the host's first when it is one of
+## them (`host_in`), each cleaned as a player's name ("PLAYER" for one without), at most MAX_PLACES.
+static func details_page(data: Dictionary) -> Dictionary:
+	var t: Dictionary = data.t if data.get("t") is Dictionary else {}
+	var state := String(t.state) if t.get("state") is String else ""
+	var host := String(t.host) if t.get("host") is String else ""
+	var out := {"state": state if state in PAGE_STATES else "", "deadline": maxi(int(t.deadline), 0) if is_num(t.get("deadline")) else 0,
+		"paid": -1, "names": [], "host_in": false}
+	if not data.get("players") is Array:
+		return out
+	var names: Array = []
+	for p: Variant in data.players:
+		if not p is Dictionary or not (p as Dictionary).get("st") is String or not String((p as Dictionary).st) in PLACE_STATES:
+			continue
+		var pd := p as Dictionary
+		var who := Game.clean_name(String(pd.name)) if pd.get("name") is String else ""
+		if who == "":
+			who = "PLAYER"
+		if host != "" and not bool(out.host_in) and pd.get("id") is String and String(pd.id) == host:
+			out.host_in = true
+			names.push_front(who)
+		else:
+			names.append(who)
+	out.paid = names.size()
+	out.names = names.slice(0, MAX_PLACES)
+	return out
 
 
 ## What a room row draws of its challenge, as one text (the row is drawn again when it changes).
