@@ -5,6 +5,7 @@ import {
   FEES,
   IP_SALT,
   LEDGER_SHOWN,
+  MAX_ACCOUNTS,
   NEW_ACCOUNTS_PER_IP,
   PK_MAX,
   START_COINS,
@@ -61,6 +62,11 @@ export async function hello(cx) {
 // The first hello of an id: START_COINS (test mode), a one-time recovery code (only its hash is
 // kept), at most NEW_ACCOUNTS_PER_IP new accounts per IP and IST day (the IP is kept only as a
 // salted hash with the day). The creation day's daily coins are the start coins.
+function maxAccounts(env) {
+  const v = Number(env.MAX_ACCOUNTS);
+  return Number.isSafeInteger(v) && v > 0 ? v : MAX_ACCOUNTS;
+}
+
 async function createAccount(cx, h, pk, name, ver) {
   const db = cx.env.DB;
   const now = cx.now;
@@ -69,6 +75,9 @@ async function createAccount(cx, h, pk, name, ver) {
   const recovery = newRecoveryCode();
   const recHash = await sha256Hex(recovery.replaceAll('-', ''));
   const coins = testMode(cx.env) ? START_COINS : 0;
+  const cap = maxAccounts(cx.env);
+  const full = await db.prepare('SELECT COUNT(*) AS n FROM accounts').first();
+  if (full.n >= cap) throw new HttpError(403, 'server_full');
   const op = randomHex(16);
   let r;
   try {
@@ -79,8 +88,9 @@ async function createAccount(cx, h, pk, name, ver) {
         .bind(ipHash, istDay(now), op, NEW_ACCOUNTS_PER_IP),
       db
         .prepare(`INSERT INTO accounts (id, pk, name, ver, coins, last_ts, rate_win, rate_n, created, seen, daily_day, rec_hash, op)
-          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?7, ?7, ?8, ?9, ?10 WHERE EXISTS (SELECT 1 FROM ip_days WHERE h = ?11 AND op = ?10)`)
-        .bind(h.id, pk, name, ver, coins, h.ts, now, istDay(now), recHash, op, ipHash),
+          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?7, ?7, ?8, ?9, ?10 WHERE EXISTS (SELECT 1 FROM ip_days WHERE h = ?11 AND op = ?10)
+            AND (SELECT COUNT(*) FROM accounts) < ?12`)
+        .bind(h.id, pk, name, ver, coins, h.ts, now, istDay(now), recHash, op, ipHash, cap),
       db
         .prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, coins, 'start', '', created, coins FROM accounts
           WHERE id = ?1 AND op = ?2 AND coins > 0`)
@@ -93,7 +103,10 @@ async function createAccount(cx, h, pk, name, ver) {
     if (again) throw new HttpError(409, 'ts', { last: again.last_ts });
     throw e;
   }
-  if (r[1].meta.changes !== 1) throw new HttpError(429, 'accounts');
+  if (r[1].meta.changes !== 1) {
+    const n = await db.prepare('SELECT COUNT(*) AS n FROM accounts').first();
+    throw n.n >= cap ? new HttpError(403, 'server_full') : new HttpError(429, 'accounts');
+  }
   return ok({ id: h.id, coins, fresh: true, recovery, daily: 0 }, now);
 }
 

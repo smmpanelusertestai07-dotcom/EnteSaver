@@ -22,6 +22,9 @@ export const INVITE_GAP = 5 * MINUTE;
 
 export const RATE = 60; // calls per id ...
 export const RATE_WINDOW = MINUTE; // ... in this window
+// The whole server takes at most this many accounts (the private test); the wrangler var
+// MAX_ACCOUNTS overrides it. A new id past it gets 403 "server_full"; existing ones are unaffected.
+export const MAX_ACCOUNTS = 100;
 export const NEW_ACCOUNTS_PER_IP = 20; // per IST day (carrier NAT puts many phones behind one IP)
 // Only a hash of an IP is ever stored: SHA-256 of "<ip>|<IST date>|<IP_SALT>".
 export const IP_SALT = 'wolf-arena/ip-day/v1';

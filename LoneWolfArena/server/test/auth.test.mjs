@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import worker from '../src/index.js';
-import { IP_SALT, NEW_ACCOUNTS_PER_IP, RATE } from '../src/config.js';
+import { IP_SALT, MAX_ACCOUNTS, NEW_ACCOUNTS_PER_IP, RATE } from '../src/config.js';
 import { pemDer } from '../src/auth.js';
 import { istDate } from '../src/util.js';
 import {
@@ -281,6 +281,20 @@ describe('limits', () => {
     assert.equal((await hello(env, other)).status, 200, 'per id');
     clock.add(MIN);
     assert.equal((await get(env, p, '/v1/me')).status, 200);
+    clock.set(T0);
+  });
+
+  test('the server takes at most MAX_ACCOUNTS accounts: then 403 "server_full"; existing ones still work', async () => {
+    assert.equal(MAX_ACCOUNTS, 100);
+    const env = makeEnv({ MAX_ACCOUNTS: '3' });
+    const ps = [0, 1, 2].map((i) => new Player(`CAP${i}`, { ip: `198.51.100.${i + 1}` }));
+    for (const p of ps) assert.equal((await hello(env, p)).status, 200);
+    const late = new Player('CAPX', { ip: '198.51.100.9' });
+    const r = await hello(env, late);
+    assert.deepEqual([r.status, r.body.err], [403, 'server_full']);
+    assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM accounts').n, 3);
+    clock.add(MIN);
+    assert.equal((await hello(env, ps[0])).status, 200, 'an existing account says hello as before');
     clock.set(T0);
   });
 
