@@ -547,17 +547,18 @@ func _run_aim() -> void:
 	var clean := first_head > 0 and zones.slice(0, first_head).count("body") == first_head \
 		and zones.slice(first_head, last_head + 1).count("head") == head_run
 	var head_share := head_run * step_px / vh
-	_log("AIM drag sweep: body for %.0f%% of the screen, head for %.0f%%, then over the head=%s (want >0, 2-10, true)" % [
+	_log("AIM drag sweep: body for %.0f%% of the screen, head for %.0f%%, then over the head=%s (want >0, >=15, true)" % [
 		maxi(first_head, 0) * step_px / vh * 100.0, head_share * 100.0, over])
-	if not clean or head_share < 0.02 or head_share > 0.1 or not over:
+	if not clean or head_share < 0.15 or not over:
 		fails += 1
 	b.invulnerable = false
 	b.endless_hp = true             # hits count, HP stays
-	# 2b. real thumbs while firing: a resting thumb's jitter keeps the body; flicks of the head's
-	#     length (also slanted) end on the head; a tiny one stays on the body; a long or huge one
-	#     goes over (nothing pulls it back down).
-	var cases := [["jitter", 0.0, 0.0, "body"], ["tiny", 0.02, 0.0, "body"], ["normal", 0.06, 0.0, "head"],
-		["slanted", 0.06, 0.03, "head"], ["long", 0.15, 0.0, ""], ["huge", 0.5, 0.0, ""]]
+	# 2b. real thumbs while firing: a resting thumb's jitter and a tiny flick keep the body (no
+	#     drag headshot); flicks of a normal length (also slanted, also long) take drag headshots and
+	#     then firing holds the body again (no lasting head lock); a huge one goes over the lip and
+	#     stays there (nothing pulls it back down). [name, up, sideways, zone after, drag headshot]
+	var cases := [["jitter", 0.0, 0.0, "body", false], ["tiny", 0.015, 0.0, "body", false], ["normal", 0.15, 0.0, "body", true],
+		["slanted", 0.22, 0.12, "body", true], ["long", 0.3, 0.0, "body", true], ["huge", 0.6, 0.0, "", null]]
 	var got := PackedStringArray()
 	for c: Array in cases:
 		await _wait(0.5)
@@ -568,6 +569,7 @@ func _run_aim() -> void:
 		p.weapon().cancel_reload()
 		p.weapon().ammo = 30
 		p.weapon().cooldown = 0.0
+		var dragged0 := p.drag_shots
 		p.set_firing(true)
 		if String(c[0]) == "jitter":
 			for i in 60:
@@ -580,16 +582,17 @@ func _run_aim() -> void:
 			await _wait(0.5)
 		var zone := p.aim_zone
 		p.set_firing(false)
-		got.append("%s=%s" % [c[0], zone if zone != "" else "over"])
-		if zone != String(c[3]):
+		var drag_hit := p.drag_shots > dragged0
+		got.append("%s=%s%s" % [c[0], zone if zone != "" else "over", " after drag headshots" if drag_hit else ""])
+		if zone != String(c[3]) or (c[4] != null and drag_hit != bool(c[4])):
 			fails += 1
-	_log("AIM thumbs: %s (want jitter, tiny = body; normal, slanted = head; long, huge = over)" % ", ".join(got))
+	_log("AIM thumbs: %s (want jitter, tiny = body; normal, slanted, long = body after drag headshots; huge = over)" % ", ".join(got))
 	# 2b2. slow and uneven thumbs while firing (a careful drag; a touch screen that reports a slow
-	#      finger in whole pixels or in steps): every bit of height adds up, so the head is reached
-	#      all the same; and a slow drag DOWN from the chest stays down (firing holds the height the
-	#      drag left, not the chest).
+	#      finger in whole pixels or in steps): every bit of height adds up, so the top of the body
+	#      is held all the same (too slow for a drag headshot: no lasting head lock); and a slow drag
+	#      DOWN from the chest stays down (firing holds the height the drag left, not the chest).
 	var slow := PackedStringArray()
-	for sc: Array in [["slow 2 s", 0.06, 120, "head"], ["stepped", 0.06, 0, "head"], ["down", -0.03, 60, "body"]]:
+	for sc: Array in [["slow 2 s", 0.06, 120, "body"], ["stepped", 0.06, 0, "body"], ["down", -0.03, 60, "body"]]:
 		await _wait(0.5)
 		for k in 3:
 			_aim_at(p, b.chest_position())
@@ -622,9 +625,9 @@ func _run_aim() -> void:
 		var height := _aim_height(p, b)
 		p.set_firing(false)
 		slow.append("%s=%s at %.1f" % [sc[0], zone if zone != "" else "over", height])
-		if zone != String(sc[3]) or (String(sc[0]) == "down" and height > -0.5):
+		if zone != String(sc[3]) or (String(sc[0]) == "down" and height > 0.0) or (String(sc[0]) != "down" and height < 0.2):
 			fails += 1
-	_log("AIM slow thumbs: %s (want slow 2 s, stepped = head; down = body, below -0.5: 0 the chest, 1 the head)" % ", ".join(slow))
+	_log("AIM slow thumbs: %s (want slow 2 s, stepped = body at 0.2 or over; down = body, below 0: 0 the chest, 1 the head)" % ", ".join(slow))
 	# 2c. the first bullet goes where the drag that began with the press stopped, through the
 	#     head's middle (an aiming stance holds the head off to one side of the chest)
 	var first := {}

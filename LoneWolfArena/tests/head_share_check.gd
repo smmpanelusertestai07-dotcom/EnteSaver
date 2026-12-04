@@ -4,11 +4,16 @@ extends Node
 ## - the head's hit zone fits the head the mesh has: the skin and hair skinned to the head bone,
 ##   measured on a fighter standing in the arena, reach from the chin to the crown; the zone's sphere
 ##   ends within FIT_END_M of both and is at most FIT_SPARE_M wider than the head on either side
-## - random upward thumb drags on FIRE from the chest of a target 10-16 m away (seeded: 2 to 45 % of
-##   the screen height, up to 40 % of that sideways, a quick flick to a half-second drag): at most
-##   DRAG_HEAD_MAX of them end with the crosshair on the head (the earlier head stop took every
-##   drag from 4 to about 38 % of the screen there), at least DRAG_HEAD_MIN still do (a right-sized
-##   drag is still helped onto it), and at most SHOT_HEAD_MAX of the shots they fire are headshots
+## The player's rules (Player.ASSIST, DRAG_HEAD_*), on a target 10-16 m away:
+## - no drag: FIRE held on the chest (bursts of the rifles and an SMG) lands on the body; at most
+##   NO_DRAG_HEAD_MAX of the hits are headshots (the spread and the kick's own share)
+## - every pickable gun, its first shot of a press (deterministic): no drag = not the head; a flick
+##   with the press = the head (the shotguns' centre pellets); a flick on the look area just before
+##   the press = the head; a flick that goes far over the head = not the head; a tiny one = the body
+## - random upward thumb drags on FIRE from the chest (seeded: 2 to 70 % of the screen height, up
+##   to 40 % of that sideways, a quick flick to a half-second drag): the first shot of at least
+##   DRAG_FIRST_MIN of the right-sized ones (10 to 40 %) is a headshot; the head is no lasting lock:
+##   of all the hits of those bursts at most BURST_HEAD_MAX are on the head
 ## - bots shoot at the player (standing still, then strafing) from where they choose to fight: the
 ##   share of a level's hits on the head is in BOT_HEAD[level]. Long runs give NORMAL about 11 % and
 ##   HARD about 22 %, but where a bot ends up fighting swings one run's share a lot, so the bands
@@ -19,9 +24,12 @@ extends Node
 const FIT_END_M := 0.02
 const FIT_SPARE_M := 0.04
 const DRAGS := 60
-const DRAG_HEAD_MAX := 0.25
-const DRAG_HEAD_MIN := 0.04
-const SHOT_HEAD_MAX := 0.15
+const NO_DRAG_HEAD_MAX := 0.15
+const NO_DRAG_BURSTS := 8         # bursts of NO_DRAG_BURST_S per gun
+const NO_DRAG_BURST_S := 1.0
+const NO_DRAG_GUNS := ["ar", "ak", "smg"]
+const DRAG_FIRST_MIN := 0.75
+const BURST_HEAD_MAX := 0.5
 ## [lowest, highest] share of a bot level's hits on the head (the levels by Bot.DIFF index).
 const BOT_HEAD := {1: [0.03, 0.24], 2: [0.08, 0.42]}
 const BOT_GAME_S := 120.0         # game seconds a level shoots (half standing, half strafing)
@@ -29,6 +37,7 @@ const BOT_TIME_SCALE := 3.0
 
 var bad := 0
 var at: Node
+var arena_node: Node
 
 
 func run(autotest: Node) -> int:
@@ -37,6 +46,7 @@ func run(autotest: Node) -> int:
 	Game.goto_arena()
 	await at.wait(1.0)
 	var arena: Node = get_tree().current_scene
+	arena_node = arena
 	await at.wait_for_phase(arena, 1, 40.0)
 	var p: Player = arena.get("player")
 	var b: Bot = arena.get("bot")
@@ -52,6 +62,9 @@ func run(autotest: Node) -> int:
 	if not await _place(arena, p, b):
 		_expect(false, "found a spot 10-16 m ahead in clear view")
 		return _done()
+	await _check_no_drag(p, b)
+	await _check_first_shots(p, b)
+	p.set_loadout("ar")
 	await _check_drags(p, b)
 	await _check_bots(arena, p, b)
 	hud.process_mode = Node.PROCESS_MODE_INHERIT
@@ -168,70 +181,172 @@ func _aim_at(p: Player, target: Vector3) -> void:
 	p.forget_aim_hold()
 
 
-## Random upward drags on FIRE from the chest, as thumbs make them: where the crosshair rests once
-## the thumb stops, and what the bullets fired meanwhile hit.
+## Aims at the chest afresh (the camera sits on the shoulder: re-aimed once it has moved), the gun
+## full and ready.
+func _ready_shot(p: Player, b: Bot) -> void:
+	arena_node.set("elapsed", 1.0)            # (no zone, no clock: the round goes on)
+	arena_node.set("time_left", 100.0)
+	for k in 3:
+		_aim_at(p, b.chest_position())
+		await get_tree().process_frame
+		await get_tree().physics_frame
+	var w := p.weapon()
+	w.cancel_reload()
+	w.ammo = int(w.def.mag)
+	w.cooldown = 0.0
+	w.since_shot = 99.0
+	w.bloom = 0.0
+	w.burst = 0
+
+
+## FIRE held on the chest with no drag, bursts of each of NO_DRAG_GUNS: the hits on the head.
+func _check_no_drag(p: Player, b: Bot) -> void:
+	b.endless_hp = true                  # hits count, its HP stays
+	b.invulnerable = false
+	var hits := 0
+	var heads := 0
+	var rows := PackedStringArray()
+	for gun: String in NO_DRAG_GUNS:
+		p.set_loadout(gun)
+		await at.wait(0.5)
+		var h0 := int(p.stats.hits)
+		var hd0 := int(p.stats.headshots)
+		var s0 := int(p.stats.shots)
+		for i in NO_DRAG_BURSTS:
+			await _ready_shot(p, b)
+			p.set_firing(true)
+			await at.wait(NO_DRAG_BURST_S)
+			p.set_firing(false)
+			await at.wait(0.35)
+		var gh := int(p.stats.hits) - h0
+		var ghd := int(p.stats.headshots) - hd0
+		hits += gh
+		heads += ghd
+		rows.append("%s %d/%d of %d shots" % [gun, ghd, gh, int(p.stats.shots) - s0])
+	b.endless_hp = false
+	b.invulnerable = true
+	var share := heads / float(maxi(hits, 1))
+	at.log_line("HEAD NO DRAG: %d of %d hits on the head (%.0f %%; %s)" % [heads, hits, share * 100.0, ", ".join(rows)])
+	_expect(hits >= 100 and share <= NO_DRAG_HEAD_MAX,
+		"no drag, FIRE held on the body: %.0f %% of the hits on the head (want at most %.0f %%, of at least 100 hits)" % [share * 100.0, NO_DRAG_HEAD_MAX * 100.0])
+
+
+## The first shot of a press with each pickable gun (deterministic): "still" (no drag), "flick" (8 %
+## of the screen up in 4 ticks with the press), "before" (the same flick on the look area, then
+## FIRE the next tick), "tiny" (1.5 % with the press), "over" (60 % on the look area in 4 ticks,
+## then FIRE: far over the head). A sniper from the hip may miss without a drag (its spread).
+## What it hit: "head", "body", "miss" or "none" (no shot).
+func _check_first_shots(p: Player, b: Bot) -> void:
+	var vh := get_viewport().get_visible_rect().size.y
+	var scope_hold: bool = Game.settings.hold_fire_scope
+	Game.settings.hold_fire_scope = false            # (a sniper's press fires from the hip)
+	b.endless_hp = true
+	b.invulnerable = false
+	var want := {"still": ["body"], "flick": ["head"], "before": ["head"], "tiny": ["body"], "over": ["miss", "body"]}
+	var want_sniper := {"still": ["body", "miss"], "flick": ["head"], "before": ["head"], "tiny": ["body", "miss"], "over": ["miss", "body"]}
+	for gun: String in Weapons.PICKABLE:
+		p.set_loadout(gun)
+		await at.wait(0.4)
+		var got := PackedStringArray()
+		var ok := true
+		for trial: String in want:
+			await _ready_shot(p, b)
+			var s0 := int(p.stats.shots)
+			var h0 := int(p.stats.hits)
+			var hd0 := int(p.stats.headshots)
+			var d0 := p.drag_shots
+			var up := {"still": 0.0, "flick": 0.08, "before": 0.08, "tiny": 0.015, "over": 0.6}[trial] as float
+			if trial == "before" or trial == "over":
+				p.look_begin()
+				for i in 4:
+					p.add_look(Vector2(0, -up * vh / 4.0), false)
+					await get_tree().physics_frame
+				p.set_firing(true)
+			else:
+				p.set_firing(true)
+				for i in 4:
+					if up > 0.0:
+						p.add_look(Vector2(0, -up * vh / 4.0), true)
+					await get_tree().physics_frame
+			for i in 40:
+				if int(p.stats.shots) > s0:
+					break
+				await get_tree().physics_frame
+			p.set_firing(false)
+			var res := "none"
+			if int(p.stats.shots) > s0:
+				res = "head" if int(p.stats.headshots) > hd0 else ("body" if int(p.stats.hits) > h0 else "miss")
+			got.append("%s=%s%s" % [trial, res, " (drag)" if p.drag_shots > d0 else ""])
+			if not res in ((want_sniper if String(p.weapon().def["class"]) == "SNIPER" else want)[trial] as Array):
+				ok = false
+			await at.wait(0.15)
+		_expect(ok, "%s first shot: %s (want still, tiny = body; flick, before = head; over = not the head)" % [gun, ", ".join(got)])
+	Game.settings.hold_fire_scope = scope_hold
+	b.endless_hp = false
+	b.invulnerable = true
+
+
+## Random upward drags on FIRE from the chest, as thumbs make them: the first shot, and what the
+## bullets of the burst (the drag and 0.4 s after it) hit.
 func _check_drags(p: Player, b: Bot) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261203
 	var vh := get_viewport().get_visible_rect().size.y
 	b.endless_hp = true                  # hits count, its HP stays
 	b.invulnerable = false
-	var on_head := 0
-	var zones := {"head": 0, "body": 0, "over": 0}
-	var shots0 := int(p.stats.shots)
-	var hits0 := int(p.stats.hits)
-	var heads0 := int(p.stats.headshots)
-	var by_len := {}                     # drag length band (5 % steps) -> [drags, on the head]
-	var heads_by_end := {"head": 0, "body": 0, "over": 0}     # headshots by where the drag ended
+	var proper := [0, 0]                 # right-sized drags (10 to 40 %): drags, first shot on the head
+	var burst := [0, 0, 0]               # their bursts: shots, hits, headshots
+	var by_len := {}                     # drag length band (10 % steps) -> [drags, first shot on the head]
 	for i in DRAGS:
-		var up := rng.randf_range(0.02, 0.45)
+		var up := rng.randf_range(0.02, 0.7)
 		var sideways := up * rng.randf_range(-0.4, 0.4)
 		var ticks := rng.randi_range(3, 30)
-		for k in 3:
-			_aim_at(p, b.chest_position())
-			await get_tree().process_frame
-			await get_tree().physics_frame
-		p.weapon().cancel_reload()
-		p.weapon().ammo = 30
-		p.weapon().cooldown = 0.0
+		await _ready_shot(p, b)
+		var s0 := int(p.stats.shots)
+		var h0 := int(p.stats.hits)
 		var hd0 := int(p.stats.headshots)
+		var first := ""
 		p.set_firing(true)
 		for k in ticks:
 			p.add_look(Vector2(sideways * vh / ticks, -up * vh / ticks), true)
 			await get_tree().physics_frame
-		await at.wait(0.4)
-		var zone := p.aim_zone if p.aim_zone != "" else "over"
+			if first == "" and int(p.stats.shots) > s0:
+				first = "head" if int(p.stats.headshots) > hd0 else "other"
+		var t := 0.0
+		while t < 0.4:
+			await get_tree().physics_frame
+			t += get_physics_process_delta_time()
+			if first == "" and int(p.stats.shots) > s0:
+				first = "head" if int(p.stats.headshots) > hd0 else "other"
 		p.set_firing(false)
-		zones[zone] = int(zones[zone]) + 1
-		heads_by_end[zone] = int(heads_by_end[zone]) + int(p.stats.headshots) - hd0
-		on_head += 1 if zone == "head" else 0
-		var band := int(up / 0.05)
+		var band := int(up / 0.1)
 		var row: Array = by_len.get(band, [0, 0])
 		row[0] = int(row[0]) + 1
-		row[1] = int(row[1]) + (1 if zone == "head" else 0)
+		row[1] = int(row[1]) + (1 if first == "head" else 0)
 		by_len[band] = row
+		if up >= 0.1 and up <= 0.4:
+			proper[0] += 1
+			proper[1] += 1 if first == "head" else 0
+			burst[0] += int(p.stats.shots) - s0
+			burst[1] += int(p.stats.hits) - h0
+			burst[2] += int(p.stats.headshots) - hd0
 		await at.wait(0.1)
 	b.endless_hp = false
 	b.invulnerable = true
-	var shots := int(p.stats.shots) - shots0
-	var hits := int(p.stats.hits) - hits0
-	var heads := int(p.stats.headshots) - heads0
-	var share := on_head / float(DRAGS)
-	var hit_share := heads / float(maxi(hits, 1))
-	var shot_share := heads / float(maxi(shots, 1))
 	var bands := PackedStringArray()
 	var keys := by_len.keys()
 	keys.sort()
 	for k: int in keys:
-		bands.append("%d-%d%%: %d/%d" % [k * 5, k * 5 + 5, by_len[k][1], by_len[k][0]])
-	at.log_line("HEAD DRAGS: %d of %d random upward drags end on the head (%.0f %%; body %d, over %d); they fire %d shots, %d hits, %d headshots (%.0f %% of the shots, %.0f %% of the hits; %d from drags ending on the head, %d on the body, %d over it)"
-		% [on_head, DRAGS, share * 100.0, zones.body, zones.over, shots, hits, heads, shot_share * 100.0, hit_share * 100.0,
-		heads_by_end.head, heads_by_end.body, heads_by_end.over])
-	at.log_line("HEAD DRAGS by length (on the head / drags): " + ", ".join(bands))
-	_expect(share <= DRAG_HEAD_MAX and share >= DRAG_HEAD_MIN,
-		"random upward drags end on the head %.0f %% of the time (want %.0f-%.0f %%)" % [share * 100.0, DRAG_HEAD_MIN * 100.0, DRAG_HEAD_MAX * 100.0])
-	_expect(shots > 100 and shot_share <= SHOT_HEAD_MAX,
-		"headshots are %.0f %% of the shots they fire (want at most %.0f %%)" % [shot_share * 100.0, SHOT_HEAD_MAX * 100.0])
+		bands.append("%d-%d%%: %d/%d" % [k * 10, k * 10 + 10, by_len[k][1], by_len[k][0]])
+	var first_share: float = proper[1] / float(maxi(proper[0], 1))
+	var burst_share: float = burst[2] / float(maxi(burst[1], 1))
+	at.log_line("HEAD DRAGS: right-sized drags (10-40 %%): first shot on the head %d of %d (%.0f %%); their bursts %d shots, %d hits, %d on the head (%.0f %% of the hits)"
+		% [proper[1], proper[0], first_share * 100.0, burst[0], burst[1], burst[2], burst_share * 100.0])
+	at.log_line("HEAD DRAGS by length (first shot on the head / drags): " + ", ".join(bands))
+	_expect(proper[0] >= 10 and first_share >= DRAG_FIRST_MIN,
+		"a right-sized drag's first shot is a headshot %.0f %% of the time (want at least %.0f %%)" % [first_share * 100.0, DRAG_FIRST_MIN * 100.0])
+	_expect(burst[1] >= 50 and burst_share <= BURST_HEAD_MAX,
+		"no lasting head lock: %.0f %% of those bursts' hits on the head (want at most %.0f %%)" % [burst_share * 100.0, BURST_HEAD_MAX * 100.0])
 
 
 ## Each bot level shoots at the player (who takes the hits, its HP stays) from wherever it chooses
