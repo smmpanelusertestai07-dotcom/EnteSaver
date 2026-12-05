@@ -76,8 +76,9 @@ async function fakeApi(o = {}) {
   return { kv, calls, api, close: () => new Promise((r) => server.close(r)), set fail(n) { fail = n; } };
 }
 
-// pack.sh with only what it needs in its environment: {code, out, err}
-function pack(api, args, env = {}) {
+// pack.sh with only what it needs in its environment: {code, out, err}. input: what the person types
+// (publishing asks for a yes before it stores anything).
+function pack(api, args, env = {}, input = 'yes\n') {
   return new Promise((resolve) => {
     const child = spawn('bash', [PACK, ...args], {
       env: { PATH: process.env.PATH, HOME: dir, CLOUDFLARE_API_TOKEN: API_TOKEN, WA_DL_API: api, WA_DL_PART_BYTES: '1000', WA_DL_RETRY_WAIT: '0', NO_PROXY: '*', ...env },
@@ -86,6 +87,8 @@ function pack(api, args, env = {}) {
     let err = '';
     child.stdout.on('data', (d) => (out += d));
     child.stderr.on('data', (d) => (err += d));
+    child.stdin.on('error', () => {}); // (pack.sh may end before it reads)
+    child.stdin.end(input);
     child.on('close', (code) => {
       assert.equal(`${out}${err}`.includes(API_TOKEN), false, 'the API token is never printed');
       resolve({ code, out, err });
@@ -131,6 +134,11 @@ describe('publishing', () => {
       const lastPart = Math.max(...f.calls.map((c, i) => (/^(?:PUT|GET) \/ns\/values\/[0-9a-f]{12}:/.test(c) ? i : -1)));
       assert.ok(f.calls.indexOf('PUT /ns/values/m') > lastPart, 'the manifest is written after every part is stored and read back');
       assert.match(r.out, /current : WolfArena-1\.14\.0\.apk {2}1\.14\.0 {2}2500 bytes/);
+      // before anything is stored: the lines as the page will show them, and the question
+      assert.match(r.out, /to publish: WolfArena-1\.14\.0\.apk {2}1\.14\.0 {2}2500 bytes {2}sha256 [0-9a-f]{64}\n/);
+      assert.match(r.out, /the page will show, under WHAT'S NEW IN 1\.14\.0:\n {2}- New arena lights\n {2}- Smoother aim\n/);
+      assert.ok(r.out.indexOf("WHAT'S NEW IN") < r.out.indexOf('stored and checked part 1'), 'shown before the first part is stored');
+      assert.match(r.err, /the page must never talk about money .* Publish this build to every player who opens the link\? Type yes: /);
       const env = await served(f);
       const file = await get(env, `${BASE}WolfArena-1.14.0.apk`);
       assert.deepEqual(file.body, a.bytes);
@@ -293,6 +301,95 @@ describe('what pack.sh refuses (and then writes nothing)', () => {
       }
       assert.deepEqual(f.calls.filter((c) => !c.startsWith('GET')), [], 'nothing written');
       assert.equal(f.kv.size, 0);
+    } finally {
+      await f.close();
+    }
+  });
+
+  test("this game's own money words, in a note or in the version (the page shows both): refused, the word named", async () => {
+    const f = await fakeApi();
+    try {
+      const a = apk(2500, 'a7.apk');
+      // what a changelog of 1.14.0 would say about its paid parts
+      const phrases = [
+        ['Your WINNING balance shows in the lobby', 'WINNING'],
+        ['Lower entry fee for custom rooms', 'entry'],
+        ['Entry fees are refunded when a room closes', 'Entry'],
+        ['Your winnings show in the lobby', 'winnings'],
+        ['Refunds arrive faster', 'Refunds'],
+        ['Buy packs straight from the lobby', 'Buy'],
+        ['Cashback on your first purchase', 'Cashback'],
+        ['Lower prices in the shop', 'prices'],
+        ['Top-up packs in the store', 'Top-up'],
+        ['Tournament pots are bigger', 'Tournament'],
+        ['The prize pool goes to the winners', 'prize'],
+        ['Wager on your next duel', 'Wager'],
+        ['Send DIAMONDS to a friend', 'DIAMONDS'],
+        ['Get Rs10 back', 'Rs1'],
+      ];
+      for (const [i, [line, word]] of phrases.entries()) {
+        const r = await pack(f.api, [a.path, '1.14.0', notes(`m${i}.txt`, ['Smoother aim', line])]);
+        assert.notEqual(r.code, 0, line);
+        assert.ok(r.err.includes(`a note about money ("${word}"`), `${line}: ${r.err}`);
+      }
+      for (const version of ['1.14.0-cash', '1.14.0-paid.1', '1.14.0-coins', '1.14.0-Rs10']) {
+        const r = await pack(f.api, [a.path, version, notes('v.txt', ['Smoother aim'])]);
+        assert.notEqual(r.code, 0, version);
+        assert.match(r.err, /a word about money .* the page shows the version/, version);
+      }
+      assert.deepEqual(f.calls.filter((c) => !c.startsWith('GET')), [], 'nothing written');
+      assert.equal(f.kv.size, 0);
+    } finally {
+      await f.close();
+    }
+  });
+
+  test('anything but a yes (or no answer at all, as with no terminal): nothing is stored; a yes in any case goes ahead', async () => {
+    const f = await fakeApi();
+    try {
+      const a = apk(2500, 'a8.apk');
+      const n = notes('n8.txt', ['Smoother aim']);
+      for (const input of ['', 'no\n', 'y\n', 'yes please\n', '\n']) {
+        const r = await pack(f.api, [a.path, '1.14.0', n], {}, input);
+        assert.notEqual(r.code, 0, JSON.stringify(input));
+        assert.match(r.err, /not published \(the answer was not yes\): nothing is changed/);
+        assert.match(r.out, /- Smoother aim/, 'the notes were shown first');
+      }
+      assert.deepEqual(f.calls.filter((c) => !c.startsWith('GET')), [], 'nothing written');
+      assert.equal(f.kv.size, 0);
+      const r = await pack(f.api, [a.path, '1.14.0', n], {}, ' YES');
+      assert.equal(r.code, 0, r.err);
+      assert.equal(manifestOf(f).id, a.id);
+    } finally {
+      await f.close();
+    }
+  });
+
+  test('a version names one APK: another file under the current or the previous build\'s name is refused; the same file again is fine', async () => {
+    const f = await fakeApi();
+    try {
+      const a = apk(2500, 'a9.apk');
+      const b = apk(2300, 'b9.apk');
+      const c = apk(2100, 'c9.apk');
+      await pack(f.api, [a.path, '1.13.0', notes('n9.txt', ['First'])]);
+      await pack(f.api, [b.path, '1.14.0', notes('n10.txt', ['Second'])]);
+      const writes = () => f.calls.filter((x) => !x.startsWith('GET')).length;
+      const before = writes();
+      for (const [version, what, other] of [['1.14.0', 'current', b], ['1.13.0', 'previous', a]]) {
+        const r = await pack(f.api, [c.path, version, notes('n11.txt', ['Third'])]);
+        assert.notEqual(r.code, 0, version);
+        assert.ok(r.err.includes(`WolfArena-${version}.apk is the name of the ${what} build, another APK (sha256 ${other.sha256}): give this one a new version`), r.err);
+      }
+      assert.equal(writes(), before, 'nothing written');
+      // the same APK again under its own name (new notes): fine, and the previous build stays
+      const again = await pack(f.api, [b.path, '1.14.0', notes('n12.txt', ['Second, better said'])]);
+      assert.equal(again.code, 0, again.err);
+      let m = manifestOf(f);
+      assert.deepEqual([m.version, m.notes, m.prev.version], ['1.14.0', ['Second, better said'], '1.13.0']);
+      // the new APK under a new version
+      assert.equal((await pack(f.api, [c.path, '1.15.0', notes('n13.txt', ['Third'])])).code, 0);
+      m = manifestOf(f);
+      assert.deepEqual([m.version, m.sha256, m.prev.version], ['1.15.0', c.sha256, '1.14.0']);
     } finally {
       await f.close();
     }

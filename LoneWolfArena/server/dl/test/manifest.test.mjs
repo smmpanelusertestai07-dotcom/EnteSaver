@@ -45,6 +45,18 @@ describe('buildOf: one build of a manifest', () => {
     assert.equal(buildOf({ ...good(), date: '2026-12-05' }).date, 0);
   });
 
+  test('a money word in the version: the version of the name; in the name (the page shows it and links to it): no build', () => {
+    for (const version of ['1.14.0-cash', '1.14.0-paid', '1.14.0-coins.2', '1.14.0-Rs10']) {
+      assert.equal(buildOf({ ...good(), version }).version, '1.14.0', version);
+    }
+    for (const name of ['WolfArena-1.14.0-cash.apk', 'WolfArena-1.14.0-prize.apk', 'WolfArena_paid.apk', 'WolfArenaCoins.apk', 'WolfArena-Rs10.apk']) {
+      assert.equal(buildOf({ ...good(), name }), null, name);
+    }
+    for (const name of ['WolfArena-1.14.0.apk', 'WolfArena-1.13.0-trial.apk', 'WolfArena-1.15.0-rc.1.apk', 'WolfArena.apk']) {
+      assert.equal(buildOf({ ...good(), name })?.name, name, name);
+    }
+  });
+
   test('the notes: trimmed, at most 8 lines of at most 140 characters, never a word about money', () => {
     const notes = [
       '  New   arena:\tCARGO  CAGE ', 7, null, '', '   ', 'x'.repeat(NOTE_MAX + 1), 'x'.repeat(NOTE_MAX),
@@ -56,10 +68,17 @@ describe('buildOf: one build of a manifest', () => {
     assert.equal(got.length, NOTES_MAX);
     assert.deepEqual(buildOf({ ...good(), notes: 'one line' }).notes, []);
     for (const w of ['coins', 'Diamonds', 'prize', 'cash', 'money', 'rupees', 'Rs', 'INR', 'withdraw', 'withdrawal', 'earning', 'paid', 'pay',
-      'wallet', 'bet', 'jackpot', 'reward', 'bonus', 'gift', 'deposit', 'recharge', 'real money', 'real-money', '$', '€']) {
+      'wallet', 'bet', 'jackpot', 'reward', 'bonus', 'gift', 'deposit', 'recharge', 'real money', 'real-money', '$', '€',
+      // the game's own words for its paid parts, and buying, betting and cash
+      'WINNING', 'winnings', 'balance', 'fee', 'fees', 'entry', 'entries', 'refund', 'Refunded', 'refunds', 'pool', 'pot', 'pots',
+      'buy', 'buying', 'bought', 'purchase', 'purchases', 'price', 'pricing', 'shop', 'store', 'top-up', 'topup', 'cashback', 'cash-out',
+      'tournament', 'tournaments', 'wager', 'stake', 'staking', 'gambling', 'escrow', 'bank', 'sale', 'discount', 'cheaper', 'gems',
+      'paying', 'pays', 'payer', 'profit', 'casino', 'lottery', 'dollars', 'currency', 'Rs10', 'INR 50', '100rs', 'Rs. 5']) {
       assert.match(`a ${w} b`, MONEY_RE, w);
     }
-    for (const w of ['learn', 'yearning', 'unpaid', 'display', 'shift', 'rsvp', 'alphabets', 'cashews', 'payload']) {
+    for (const w of ['learn', 'yearning', 'unpaid', 'display', 'shift', 'rsvp', 'alphabets', 'cashews', 'payload',
+      'restore', 'hotspot', 'Play Store', 'stored', 'workshop', 'coffee', 'potion', 'spots', 'spool', 'entryway', 'better', '4 rounds',
+      'win', 'wins', 'winner', 'free', 'credits', 'spent', '1.14.0', '1.15.0-rc.1']) {
       assert.doesNotMatch(`a ${w} b`, MONEY_RE, w);
     }
   });

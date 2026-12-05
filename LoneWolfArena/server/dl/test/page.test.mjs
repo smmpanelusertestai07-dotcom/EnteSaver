@@ -145,6 +145,34 @@ describe('private, plain and safe', () => {
     assert.doesNotMatch(words(renderPage(m({ notes: ['Coins x2', 'Smoother aim'] }), NOW)), /Coins/);
   });
 
+  test("this game's own money words, in a manifest written by hand (pack.sh refuses them), never reach the page", async () => {
+    const MONEY_NOTES = [
+      'Your WINNING balance shows in the lobby', 'Lower entry fee for custom rooms', 'Entry fees are refunded when a room closes',
+      'Your winnings show in the lobby', 'Refunds arrive faster', 'Buy packs straight from the lobby', 'Cashback on your first purchase',
+      'Lower prices in the shop', 'Top-up packs in the store', 'Tournament pots are bigger',
+    ];
+    const env = dlEnv();
+    const b = makeBuild({ notes: [...MONEY_NOTES, 'Smoother aim'] });
+    await publish(env, b);
+    // a version with a money word: the page shows the x.y.z of the name instead
+    await env.KV.put('m', JSON.stringify({ ...b.entry, version: '1.14.0-cash', prev: null }));
+    const page = await get(env, BASE);
+    const w = words(page.text);
+    assert.doesNotMatch(w, MONEY_RE, (w.match(MONEY_RE) || [''])[0]);
+    for (const line of MONEY_NOTES) assert.equal(page.text.includes(line), false, line);
+    assert.match(page.text, /<ul class="notes"><li>Smoother aim<\/li><\/ul>/);
+    assert.match(page.text, /VERSION 1\.14\.0</);
+    assert.doesNotMatch(page.text, /cash/i);
+    // a name with one: no build to offer (the page says one is on the way, the name is 404)
+    for (const name of ['WolfArena-1.14.0-cash.apk', 'WolfArena_paid.apk', 'WolfArenaCoins.apk']) {
+      await env.KV.put('m', JSON.stringify({ ...b.entry, name, version: '1.14.0', prev: null }));
+      const p = await get(env, BASE);
+      assert.match(p.text, /NEW BUILD ON THE WAY/, name);
+      assert.equal(p.text.includes(name), false, name);
+      assert.equal((await get(env, BASE + name)).status, 404, name);
+    }
+  });
+
   test('a person can find their way: one h1, headings in order, every picture described, the landmarks', () => {
     assert.equal(html.match(/<h1[\s>]/g).length, 1);
     assert.match(html, /<html lang="en">/);

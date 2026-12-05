@@ -361,13 +361,23 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
     export CF_ACCOUNT_ID=<the account id> WA_DL_KV=<the namespace id in dl/wrangler.toml>
     dl/tools/pack.sh <the signed APK> 1.14.0 notes.txt
       notes.txt: what is new, one line each (at most 8 lines of at most 140 characters; a leading
-      "- " is dropped; an empty file for none). Never a word about money (coins, diamonds, prizes,
-      cash, rupees, withdraw, earn, pay, bonus, gift ...: build.js MONEY_RE): pack.sh refuses it.
-      It shows what the site offers now, stores the APK as parts of 20 MiB (each one read back and
-      its SHA-256 compared; every call tried up to 5 times), and only then writes the manifest: from
-      that moment the page and the link offer the new build, and the one before it is kept as the
-      previous build, with its parts; the parts of every older build are deleted. A failure before
-      the manifest leaves the site as it was (run it again).
+      "- " is dropped; an empty file for none). Never a word about money, in a note or in the
+      version: pack.sh refuses it and names the word (build.js MONEY_RE: coins, diamonds, gems,
+      WINNING, balance, deposit, entry, fee, prize, pool, pot, refund, buy, purchase, price, shop,
+      store, top-up, cash, rupees, withdraw, earn, pay, bonus, gift, bet, stake, wager, tournament
+      ...). It also refuses some harmless lines ("weapon balance", "map pool", "faster entry"): say
+      them another way. Write the notes about the game (modes, guns, maps, outfits, fixes), never
+      about its paid parts.
+      It shows what the site offers now, then the build and its notes exactly as the page will
+      show them, and asks: type yes (anything else, or no answer, changes nothing; to script it,
+      echo yes | dl/tools/pack.sh ..., once you have read the lines). A version names one APK for
+      good: pack.sh refuses another APK under the name of the current or the previous build (a
+      rebuilt 1.14.0 is published as 1.14.1); the same APK again (to change its notes) is fine.
+      Then it stores the APK as parts of 20 MiB (each one read back and its SHA-256 compared;
+      every call tried up to 5 times), and only then writes the manifest: from that moment the
+      page and the link offer the new build, and the one before it is kept as the previous build,
+      with its parts; the parts of every older build are deleted. A failure before the manifest
+      leaves the site as it was (run it again).
     dl/tools/pack.sh --show        what the site offers now, and the previous build
     dl/tools/pack.sh --rollback    the previous build again (only when all its parts are there):
                                    the two swap places, so a second --rollback goes forward again

@@ -9,7 +9,11 @@
 #   dl/tools/pack.sh --show                            what the site offers now
 #
 # notes.txt: the "what is new" lines, one a line (at most 8, at most 140 characters each, never a
-# word about money: the page must not promote money games; dl/src/build.js MONEY_RE decides).
+# word about money: the page must not promote money games; dl/src/build.js MONEY_RE decides, for
+# the version too). No word list is complete: before anything is stored, publishing shows the
+# lines as the page will show them and asks for "yes" on its input (echo yes | ... to script it,
+# once you have read them). A version names one file for good: the name of the current or the
+# previous build is refused for another APK (a download that resumes would join the two files).
 #
 # Publishing stores the APK in Workers KV as parts of 20 MiB ("<id>:000", "<id>:001", ...; id = the
 # first 12 hex of its SHA-256), with retries, reads every part back to check its SHA-256, and only
@@ -154,12 +158,13 @@ publish)
   js 'import { readFileSync, writeFileSync } from "node:fs";
     const [version, notesFile, size, psize, sha256, name, out] = process.argv.slice(1);
     const fail = (why) => { console.error(`pack.sh: ${why}`); process.exit(1); };
-    if (!/^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(?:-[0-9A-Za-z.]{1,20})?$/.test(version)) fail(`version ${JSON.stringify(version)}: like 1.14.0 (or 1.14.0-rc.1)`);
+    if (!B.VERSION_RE.test(version)) fail(`version ${JSON.stringify(version)}: like 1.14.0 (or 1.14.0-rc.1)`);
+    if (B.MONEY_RE.test(version)) fail(`version ${JSON.stringify(version)}: a word about money ("${B.moneyWord(version)}"), and the page shows the version`);
     const lines = readFileSync(notesFile, "utf8").split(/\r?\n/).map((l) => l.replace(/^\s*[-*•]\s*/, "").replace(/\s+/g, " ").trim()).filter(Boolean);
     if (lines.length > B.NOTES_MAX) fail(`${lines.length} notes: at most ${B.NOTES_MAX} lines`);
     for (const l of lines) {
       if (l.length > B.NOTE_MAX) fail(`a note of ${l.length} characters (at most ${B.NOTE_MAX}): ${l}`);
-      if (B.MONEY_RE.test(l)) fail(`a note about money (the site never talks about money): ${l}`);
+      if (B.MONEY_RE.test(l)) fail(`a note about money ("${B.moneyWord(l)}": the site never talks about money; say it another way or leave it out): ${l}`);
     }
     const e = { id: sha256.slice(0, 12), name, size: Number(size), parts: Math.ceil(Number(size) / Number(psize)), psize: Number(psize), sha256, version, date: Date.now(), notes: lines };
     const b = B.buildOf(e);
@@ -170,6 +175,31 @@ publish)
   read_manifest
   echo "pack.sh: now on the site:"
   show
+  # A name is one file for good: a download manager that resumes WolfArena-1.14.0.apk with a Range
+  # and no If-Range (or none the Worker can check) gets the bytes of whatever file has that name
+  # now. So the name of the current or the previous build (a rollback serves it again) never gets
+  # another APK; the same APK again (new notes) is fine.
+  js 'import { readFileSync } from "node:fs";
+    const e = JSON.parse(readFileSync(process.argv[1], "utf8"));
+    const m = JSON.parse(readFileSync(process.argv[2], "utf8"));
+    for (const [what, b] of [["current", m], ["previous", m && m.prev]]) {
+      if (b && b.name === e.name && b.sha256 !== e.sha256) {
+        console.error(`pack.sh: ${e.name} is the name of the ${what} build, another APK (sha256 ${b.sha256}): give this one a new version (a download that resumes would join the two files)`);
+        process.exit(1);
+      }
+    }' "$WORK/entry.json" "$WORK/cur.json" || exit 1
+  # what the page will show, then a yes from the person who publishes (stdin), before anything is stored
+  js 'import { readFileSync } from "node:fs";
+    const b = B.buildOf(JSON.parse(readFileSync(process.argv[1], "utf8")));
+    console.log(`pack.sh: to publish: ${b.name}  ${b.version}  ${b.size} bytes  sha256 ${b.sha256}`);
+    if (!b.notes.length) console.log("pack.sh: no notes: the page shows no WHAT'"'"'S NEW");
+    else console.log(`pack.sh: the page will show, under WHAT'"'"'S NEW IN ${b.version}:\n${b.notes.map((n) => `  - ${n}`).join("\n")}`);' "$WORK/entry.json"
+  printf '%s' "pack.sh: the page must never talk about money (coins, diamonds, prizes, entry fees, buying, withdrawals, rupees, earning). Publish this build to every player who opens the link? Type yes: " >&2
+  answer=""
+  IFS= read -r -t 600 answer || true # (no input, or a last line with no newline: what was read)
+  echo >&2
+  answer="${answer//[[:space:]]/}"
+  [ "${answer,,}" = yes ] || die "not published (the answer was not yes): nothing is changed"
   mkdir "$WORK/parts"
   split -b "$PART_BYTES" -d -a 3 "$APK" "$WORK/parts/"
   n=0

@@ -693,9 +693,12 @@ server/README.txt DOWNLOAD SITE)
   (503, Retry-After 60).
   NO MONEY TALK: the game has paid features, and a page that promotes a money game is not allowed.
   The page presents the game as a game (the arena, the modes, the outfits, friends) and never
-  mentions coins, diamonds, prizes, cash, rupees, withdrawals, earning, payments, bonuses or gifts:
-  build.js MONEY_RE is checked against every word of it (dl/test/page.test.mjs), a note line with
-  such a word is never shown, and pack.sh refuses it.
+  mentions coins, diamonds, prizes, cash, rupees, withdrawals, earning, payments, bonuses or gifts,
+  nor the game's own words for its paid parts (WINNING, balance, deposit, entry fee, prize pool,
+  pot, refund, buy, shop, top-up ...): build.js MONEY_RE is checked against every word of it
+  (dl/test/page.test.mjs); a note line with such a word is never shown, a version with one is
+  replaced by the x.y.z of the name, and a name with one is no build; pack.sh refuses all three,
+  and before it stores anything it shows the notes as the page will and asks for a yes.
 - THE MANIFEST (dl/src/build.js): the KV key "m" = {id, name, size, parts, psize, sha256, version,
   date, notes, prev}. id: the first 12 hex of the SHA-256; the parts are the KV keys "<id>:000",
   "<id>:001" ... (psize bytes each, 20 MiB, the last one the rest; at most 999); name
@@ -706,7 +709,8 @@ server/README.txt DOWNLOAD SITE)
   pack.sh writes "m" only after every part is stored and read back (so a switch is one write and
   the site never offers a build that is not all there); a new build makes the current one prev and
   deletes the parts of every other build; --rollback swaps the two (only when all of prev's parts
-  are there).
+  are there). A name is one APK for good: pack.sh never stores another APK under the name of the
+  current or the previous build (a download that resumes with no validator would join the two).
 - THE FILE: GET or HEAD /<TOKEN>/<name> of the current build: 200, Content-Type
   application/vnd.android.package-archive, Content-Disposition attachment; filename="<name>",
   Content-Length, ETag "<sha256>", Last-Modified (its date), Accept-Ranges bytes, Cache-Control
