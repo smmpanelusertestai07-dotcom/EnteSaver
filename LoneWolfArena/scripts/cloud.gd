@@ -9,10 +9,11 @@ extends Node
 ##
 ## Lobby (topic ROOT/lobby): from the first time the game's lobby opens (presence then stays on,
 ## through matches too) every phone announces {id, name, outfit, RSA-2048 public key} when it comes
-## online, when what it says changes, soon after it first hears a player new to it (so a phone that
-## just came online sees the others within a second or so) and every PRESENCE_S while anyone else is
-## in the lobby to hear it; its signed "bye" (stop_lobby, the app going to the background) takes it
-## off the others' lists at once, and a phone gone without one leaves them PEER_TIMEOUT_MS after its
+## online, when what it says changes, soon after it first hears a player new to it or one that says
+## it lists nobody ("nw": back after its app was killed) (so a phone that just came online sees the
+## others within a second or so) and every PRESENCE_S while anyone else is in the lobby to hear it;
+## its signed "bye" (stop_lobby, the app going to the background, QUIT) takes it off the others'
+## lists at once, and a phone gone without one leaves them PEER_TIMEOUT_MS after its
 ## last word. Each phone lists the others; the id is a hash of the key, so nobody can
 ## announce someone else's id with their own key. DUEL 1 VS 1 sends that phone (topic ROOT/u/<id>)
 ## a fresh room name, AES-256 key and HMAC key encrypted with its public key, signed with the
@@ -153,11 +154,17 @@ const FLUSH_MAX := 65536                  # bytes in one WebSocket message at mo
 const MAX_SUBS := 40
 const MAX_PAYLOAD := 16 * 1024
 ## The lobby: this phone's announce goes out again every PRESENCE_S while anyone else is in the lobby
-## (a player new to this phone gets one within ANNOUNCE_REPLY_S: _take_hello), and a player whose
-## last word is PEER_TIMEOUT_MS old has left it (two announces lost, and some).
+## (a player new to this phone gets one within ANNOUNCE_REPLY_S: _take_hello, and so does a listed
+## one whose announce says it lists nobody, "nw": back after the app was killed, at most once every
+## NW_REPLY_S each), and a player whose last word is PEER_TIMEOUT_MS old has left it (two announces
+## lost, and some). The replies share one budget (REPLY_RATE a second, REPLY_BURST at once); one it
+## cannot pay now goes as soon as it can (_reply_owed), never left to the next PRESENCE_S.
 const PRESENCE_S := 60.0
 const ANNOUNCE_REPLY_S := 0.6
 const PEER_TIMEOUT_MS := 150000
+const NW_REPLY_S := 60.0
+const REPLY_RATE := 0.5
+const REPLY_BURST := 2.0
 const INVITE_TIMEOUT_MS := 25000
 const SILENCE_MS := 8000
 ## A phone that was away, or heard nothing at all from the relay, this long in a match has dropped
@@ -304,6 +311,7 @@ var _rtt_ms := -100000         # when relay_rtt was last measured
 var _rtt_want_ms := -100000    # when the ping chip last asked for it (want_rtt)
 var _lobby_heard_ms := -1000000   # when another phone's announce last came (presence then goes on)
 var _announce_due := false     # an announce goes out when _announce_t runs out, whoever is there
+var _reply_owed := false       # a player new here (or back with an empty list) waits for this phone's announce
 var _announced_who := ""       # the name and outfit the last announce said
 var _connected := false        # CONNACK received
 var _sent_connect := false
@@ -1577,14 +1585,19 @@ func _on_publish(topic: String, payload: PackedByteArray, kept := false) -> void
 
 ## The lobby announce ("hi"): the id, name, outfit and public key, and "im": true while this phone
 ## plays a match (in_match_now: the FRIENDS / ONLINE rows read IN A MATCH there). Only that flag:
-## never the session's room or code. Without "im" a player reads as in the lobby. It is SIGNED
-## ("sig" over hello_text, with its time "ts" in unix ms, each one later than the last): nobody
-## announces under an id whose key they do not hold, and a recorded announce is of no use after
-## HELLO_WINDOW_MS. Builds up to 1.11.0 read the fields they know and ignore the two new ones.
+## never the session's room or code. Without "im" a player reads as in the lobby. "nw": true while
+## this phone lists nobody (just started, or back after its app was killed): a phone that still
+## lists it answers too (_take_hello), not only one it is new to. It is SIGNED ("sig" over
+## hello_text, with its time "ts" in unix ms, each one later than the last; "nw" is not signed: it
+## asks for an answer and says nothing else): nobody announces under an id whose key they do not
+## hold, and a recorded announce is of no use after HELLO_WINDOW_MS. Builds up to 1.11.0 read the
+## fields they know and ignore the new ones.
 func hello_msg() -> Dictionary:
 	var d := {"t": "hi", "id": my_id, "name": String(Game.profile.name), "bundle": String(Game.profile.bundle), "pk": _pk_pem}
 	if in_match_now():
 		d["im"] = true
+	if peers.is_empty():
+		d["nw"] = true
 	if _key != null:
 		_hello_ts = maxi(unix_ms(), _hello_ts + 1)
 		d["ts"] = _hello_ts
@@ -1596,6 +1609,12 @@ func hello_msg() -> Dictionary:
 ## says changed, a player new to it just announced) goes out whoever is there; else one every
 ## PRESENCE_S while anyone else is in the lobby to hear it (presence_needed). now: the tick clock.
 func _tick_presence(delta: float, now: int) -> void:
+	if _reply_owed:
+		if _announce_due and _announce_t <= ANNOUNCE_REPLY_S:
+			_reply_owed = false                  # (one on its way answers it)
+		elif _bucket("hi-reply", REPLY_RATE, REPLY_BURST):
+			_reply_owed = false
+			_announce_soon(ANNOUNCE_REPLY_S * randf_range(0.5, 1.0))     # so it sees this phone soon too
 	if in_match_now() != _announced_im:
 		_announce_soon(0.0)                  # (a match began or ended: friends see it at once)
 	elif _who_key() != _announced_who and not _announce_due:
@@ -1636,7 +1655,16 @@ func _who_key() -> String:
 	return String(Game.profile.name) + "|" + String(Game.profile.bundle)
 
 
-## This phone leaves the lobby (stop_lobby, the app to the background, DELETE MY DATA): a SIGNED
+## The app quits (the lobby's QUIT, LobbyDialogs.quit_steps): the signed "bye" goes on the wire now,
+## so the others take this phone off their lists at once, not PEER_TIMEOUT_MS later.
+func say_goodbye() -> void:
+	if _connected and _want_lobby:
+		_say_bye()
+	if _ws != null:
+		_flush(true)
+
+
+## This phone leaves the lobby (stop_lobby, the app to the background, QUIT, DELETE MY DATA): a SIGNED
 ## "bye" {"t": "bye", "id", "ts", "sig" over bye_text} takes it off the others' lists at once (they
 ## check it with the key its announce carried: nobody can say it for another player).
 func _say_bye() -> void:
@@ -1788,8 +1816,10 @@ func _take_hello(d: Dictionary) -> void:
 	var b := String(CharacterModel.bundle_info(String(d.bundle)).id)
 	var known := not new_here and String(peers[id].name) == who and bool((peers[id] as Dictionary).get("im", false)) == im
 	peers[id] = {"name": who if who != "" else "PLAYER", "bundle": b, "pk": String(d.pk), "seen": Time.get_ticks_msec(), "im": im, "ts": ts}
-	if new_here and _want_lobby and _bucket("hi-reply", 0.5, 2.0):
-		_announce_soon(ANNOUNCE_REPLY_S * randf_range(0.5, 1.0))     # so it sees this phone soon too
+	# A player new here, or a listed one whose announce says it lists nobody (back after its app was
+	# killed: this phone's announce comes only PRESENCE_S later otherwise), is answered (_tick_presence).
+	if _want_lobby and (new_here or (typeof(d.get("nw")) == TYPE_BOOL and bool(d.nw) and _bucket("nw" + id, 1.0 / NW_REPLY_S, 1.0))):
+		_reply_owed = true
 	if not known:
 		peers_changed.emit()
 

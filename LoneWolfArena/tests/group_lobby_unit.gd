@@ -738,8 +738,11 @@ func _presence() -> void:
 	_check(not hi.has("im") and String(hi.get("t", "")) == "hi", "in the lobby the announce carries no IN A MATCH flag")
 	other.in_session = true
 	hi = other.hello_msg()
-	# (eight fields: the six of before, and the announce's time and signature)
-	_check(bool(hi.get("im", false)) and hi.keys().size() == 8,
+	# (eight fields: the six of before, and the announce's time and signature; and "nw" while this
+	# phone lists nobody, the lobby's own flag)
+	var fields := hi.keys()
+	fields.erase("nw")
+	_check(bool(hi.get("im", false)) and fields.size() == 8 and hi.get("nw", true) == true,
 		"in a match the announce says so (\"im\"), and nothing of the session")
 	other.in_session = false
 	var changed := [0]

@@ -104,17 +104,22 @@ func _check_texts() -> void:
 	_check(room_keys == ["code", "filled", "host", "id", "name", "pk", "pw", "rules", "sig", "size", "sv", "t", "total", "ts", "v"],
 		"a public room's card carries what the notice lists (%s)" % str(room_keys))
 	# The lobby announce: the ID, name, outfit and public key, and in a match only the flag "im";
-	# "ts" and "sig" are its time and its signature (no more about the player than the rest).
+	# "ts" and "sig" are its time and its signature, "nw" (this phone lists nobody yet: answer it)
+	# a flag of the lobby's own (no more about the player than the rest).
 	var hello := Cloud.new()
 	hello._use_key(Crypto.new().generate_rsa(2048))
+	var hi_new := hello.hello_msg().keys()
+	hello.peers["ab".repeat(16)] = {"name": "X", "bundle": "default", "pk": "", "seen": 0, "ts": 0}
 	var hi_keys := hello.hello_msg().keys()
 	hello.in_session = true
 	var hi_match := hello.hello_msg().keys()
 	hello.free()
+	hi_new.sort()
 	hi_keys.sort()
 	hi_match.sort()
-	_check(hi_keys == ["bundle", "id", "name", "pk", "sig", "t", "ts"] and hi_match == ["bundle", "id", "im", "name", "pk", "sig", "t", "ts"],
-		"the lobby announce carries what the notice lists (%s / %s)" % [str(hi_keys), str(hi_match)])
+	_check(hi_keys == ["bundle", "id", "name", "pk", "sig", "t", "ts"] and hi_match == ["bundle", "id", "im", "name", "pk", "sig", "t", "ts"]
+		and hi_new == ["bundle", "id", "name", "nw", "pk", "sig", "t", "ts"],
+		"the lobby announce carries what the notice lists (%s / %s / %s)" % [str(hi_keys), str(hi_match), str(hi_new)])
 	# The CONNECT's login names the player ID and a signature, nothing more (Cloud.connect_packet).
 	var login := Cloud.connect_packet("lw0", "id", "1.sig")
 	_check(login.size() == 2 + 10 + 2 + 3 + 2 + 2 + 2 + 5, "the relay's login carries the player ID and a signature only (%d bytes)" % login.size())

@@ -899,8 +899,17 @@ func confirm_quit() -> void:
 	close_modal()
 	modal = quit_popup(lobby.ui, close_modal, func() -> void:
 		var tree := lobby.get_tree()
-		Server.leave_then(func() -> void: tree.quit()),
+		quit_steps(Game.cloud, func() -> void: tree.quit()),
 		"Your name, outfits, settings and progress stay saved on this phone.")
+
+
+## What QUIT does: the lobby's signed "bye" first (Cloud.say_goodbye: the others take this phone off
+## their lists at once, not PEER_TIMEOUT_MS later), the paid challenge left (ServerApi.leave_then),
+## then `quit`.
+static func quit_steps(cloud: Cloud, quit: Callable) -> void:
+	if cloud != null:
+		cloud.say_goodbye()
+	Server.leave_then(quit)
 
 
 ## The quit question as the normal popup (the light header with its X, the dark body, CANCEL and

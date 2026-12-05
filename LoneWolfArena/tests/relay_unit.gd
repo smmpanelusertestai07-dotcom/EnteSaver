@@ -16,9 +16,11 @@ extends RefCounted
 ## - the back-off (retry_delay, _link_failed): doubling, capped (lower in a match), jittered, never
 ##   under 0.7 s; a link that broke soon keeps the count growing, a long one starts it over;
 ## - presence: alone in the lobby nothing after the first announce; with another player one every
-##   PRESENCE_S; a newcomer answered within ANNOUNCE_REPLY_S; a match at once, a new look after
-##   CARD_CHANGE_S; the own announce's echo times relay_rtt, one overdue is a dead link; a signed
-##   "bye" takes its player off the list (a forged or an old one does not);
+##   PRESENCE_S; a newcomer answered within ANNOUNCE_REPLY_S, and so is a listed phone back with an
+##   empty list ("nw": its app was killed), once every NW_REPLY_S at most; a newcomer past the reply
+##   budget is owed its answer, not dropped; a match at once, a new look after CARD_CHANGE_S; the own
+##   announce's echo times relay_rtt, one overdue is a dead link; a signed "bye" takes its player
+##   off the list (a forged or an old one does not), and QUIT says it before the app quits;
 ## - the pace: a burst of packets (DELETE MY DATA's deletes) never puts more than the relay's
 ##   RATE_PER_S packets in one calendar second, and a heavy match's steady rate is never held back;
 ## - groups and rooms: the beat every GROUP_SLOW_BEAT_S between phones of this version only (each
@@ -342,6 +344,7 @@ func _presence(key: CryptoKey, other_key: CryptoKey) -> void:
 	a._announce_t = Cloud.PRESENCE_S
 	a._on_lobby(hb)
 	a._tick_hellos()
+	a._tick_presence(0.0, now)           # (the same frame: Cloud._process)
 	_check(a.peers.has(b.my_id) and a._announce_t <= Cloud.ANNOUNCE_REPLY_S, "a newcomer is listed and answered soon")
 	a._tick_presence(Cloud.ANNOUNCE_REPLY_S, now)
 	_check(a.lobby().size() == 1, "... within ANNOUNCE_REPLY_S")
@@ -386,6 +389,73 @@ func _presence(key: CryptoKey, other_key: CryptoKey) -> void:
 	a._on_lobby(bye)
 	a._tick_hellos()
 	_check(not a.peers.has(b.my_id), "the player's own bye takes it off the list at once")
+	# A phone whose app was killed (no bye) comes back within PEER_TIMEOUT_MS: the others still list
+	# it, so it is new to nobody, and it lists nobody. Its announce says so ("nw") and is answered
+	# (an older build's waited for the next PRESENCE_S, up to a minute alone in its lobby); a phone
+	# that lists anyone says nothing of it; one player cannot make the lobby answer it more often
+	# than every NW_REPLY_S.
+	var a_alone := a.hello_msg().has("nw")
+	a.peers["cd".repeat(16)] = {"name": "Y", "bundle": "default", "pk": "", "seen": now, "ts": 0}
+	_check(bool(hb.get("nw", false)) and a_alone and not a.hello_msg().has("nw"), "an announce says nw only while its phone lists nobody")
+	a.said.clear()
+	a._announce_due = false
+	a._announce_t = Cloud.PRESENCE_S
+	a._buckets.erase("hi-reply")
+	a._on_lobby(b.hello_msg())           # (b, new to a again after its bye)
+	a._tick_hellos()
+	a._tick_presence(0.0, now)
+	a._tick_presence(Cloud.ANNOUNCE_REPLY_S, now)
+	_check(a.peers.has(b.my_id) and a.lobby().size() == 1, "b listed again and answered")
+	a.said.clear()
+	a._buckets.erase("hi-reply")
+	b.peers.clear()                      # (b's app killed and started again: it lists nobody)
+	a._on_lobby(b.hello_msg())
+	a._tick_hellos()
+	a._tick_presence(0.0, now)
+	var answered := a._announce_t <= Cloud.ANNOUNCE_REPLY_S
+	a._tick_presence(Cloud.ANNOUNCE_REPLY_S, now)
+	_check(answered and a.lobby().size() == 1, "a listed player back with an empty list (nw) is answered within ANNOUNCE_REPLY_S")
+	a.said.clear()
+	a._buckets.erase("hi-reply")
+	a._on_lobby(b.hello_msg())
+	a._tick_hellos()
+	a._tick_presence(0.0, now)
+	_check(not a._reply_owed and a._announce_t > Cloud.ANNOUNCE_REPLY_S, "... once every NW_REPLY_S at most (%.1f s)" % a._announce_t)
+	b.peers[a.my_id] = {"name": "A", "bundle": "default", "pk": "", "seen": now, "ts": 0}
+	var listing := b.hello_msg()
+	b.peers.clear()
+	a._buckets.erase("nw" + b.my_id)
+	a._on_lobby(listing)
+	a._tick_hellos()
+	a._tick_presence(0.0, now)
+	_check(not listing.has("nw") and not a._reply_owed and a._announce_t > Cloud.ANNOUNCE_REPLY_S, "a listed player that lists anyone is not answered")
+	# Newcomers faster than the reply budget (REPLY_BURST at once, REPLY_RATE a second): the one it
+	# cannot pay now is owed and answered as soon as the budget allows (an older build dropped it:
+	# that newcomer waited for the next PRESENCE_S).
+	var third := Spy.new()
+	third._use_key(Crypto.new().generate_rsa(2048))
+	third._connected = true
+	third._want_lobby = true
+	a.said.clear()
+	a._buckets["hi-reply"] = [0.0, Time.get_ticks_msec()]     # (two replies just went)
+	a._on_lobby(third.hello_msg())
+	a._tick_hellos()
+	a._tick_presence(0.0, now)
+	_check(a.peers.has(third.my_id) and a._reply_owed and a._announce_t > Cloud.ANNOUNCE_REPLY_S, "a newcomer past the reply budget is owed its answer")
+	a._buckets["hi-reply"] = [0.0, Time.get_ticks_msec() - int(1000.0 / Cloud.REPLY_RATE)]     # (the budget's next reply)
+	a._tick_presence(0.0, now)
+	a._tick_presence(Cloud.ANNOUNCE_REPLY_S, now)
+	_check(not a._reply_owed and a.lobby().size() == 1, "... and answered as soon as the budget allows")
+	third.free()
+	# QUIT: the bye goes before the app quits (LobbyDialogs.quit_steps; the paid challenge's leave
+	# comes after it: ServerApi.leave_then).
+	var saved_paid := Server.paid
+	Server.paid = {}
+	b.said.clear()
+	var quit_saw := []
+	LobbyDialogs.quit_steps(b, func() -> void: quit_saw.append(b.lobby("bye").size()))
+	Server.paid = saved_paid
+	_check(quit_saw == [1], "QUIT says the signed bye before the app quits (%s)" % str(quit_saw))
 	# Idle in the lobby: at most about 2 messages a minute (PRESENCE_S; the WebSocket's pings are free).
 	_check(60.0 / Cloud.PRESENCE_S <= 2.0 and Cloud.HEARTBEAT_S >= 15.0 and Cloud.PEER_TIMEOUT_MS > 2 * int(Cloud.PRESENCE_S * 1000.0),
 		"an idle phone announces at most twice a minute; a player is dropped only after two announces lost")
