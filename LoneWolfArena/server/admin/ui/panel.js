@@ -1320,8 +1320,9 @@
         ),
       ),
       downloadsSection(d.downloads),
+      // (a box, not a section: its two cards are the sections, each with its heading)
       h(
-        'section.section',
+        'div.section',
         null,
         h(
           'div.grid.grid-2',

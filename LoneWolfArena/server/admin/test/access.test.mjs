@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { CSP, HEADERS } from '../src/http.js';
 import { T0, clock, q } from '../../test/helpers.mjs';
-import { BASE, Browser, ORIGIN, SECRET, adminEnv, fetchAdmin, loggedIn, newOp } from './helpers.mjs';
+import { Browser, ORIGIN, SECRET, adminEnv, fetchAdmin, loggedIn, newOp } from './helpers.mjs';
 
 before(() => clock.set(T0));
 after(() => clock.restore());
