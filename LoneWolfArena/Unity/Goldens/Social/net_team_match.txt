@@ -1,0 +1,15 @@
+# Wolf Arena social goldens: scripts/net_team_match.gd (DUO / SQUAD QUICK MATCH): its numbers and fill_s (LW_FILL_S in test runs of the editor binary) at the Godot pin 19eeff1, made by Goldens/Social/make_social.gd (Godot 4.7.2-stable (official)).
+# A case a line: <fn> TAB <args JSON> TAB <out JSON>; a number without ".", "e" or "E" is an int (long), any other a float (double), with every digit.
+# Dictionaries keep Godot's order; INF is spelled 1e99999 and -INF -1e99999; a string's control characters are raw but \b \t \n \f \r and \v (U+000B). See make_social.gd for how each case is made.
+const	["SEEK_S"]	2.0
+const	["FILL_S"]	25.0
+const	["SEEN_MS"]	6000
+const	["SNUB_MS"]	15000
+fill_s	[""]	25.0
+fill_s	["0.5"]	1.0
+fill_s	["3"]	3.0
+fill_s	["40.5"]	40.5
+fill_s	["abc"]	1.0
+fill_s	["-2"]	1.0
+fill_s	["1e1"]	10.0
+fill_s	[" 7 "]	7.0
