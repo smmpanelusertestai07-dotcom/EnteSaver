@@ -1,0 +1,14 @@
+{
+    "name": "WolfArena.App",
+    "rootNamespace": "WolfArena.App",
+    "references": ["WolfArena.Core", "WolfArena.Server", "WolfArena.Net.Protocol", "WolfArena.Save", "WolfArena.Net", "WolfArena.Game", "WolfArena.UI", "UnityEngine.UI", "Unity.TextMeshPro"],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
