@@ -1,6 +1,6 @@
 # Wolf Arena social goldens: scripts/cloud.gd, the social lane's sections (lobby, DUO / SQUAD, QUICK MATCH, friends, cards, chat, rooms, GROUPS, GROUP CODE, matchmaking, the all-human match) at the Godot pin 19eeff1, made by Goldens/Social/make_social.gd (Godot 4.7.2-stable (official)).
-# A case a line: <fn> TAB <args JSON> TAB <out JSON>; a number without ".", "e" or "E" is an int (long), any other a float (double).
-# Dictionaries keep Godot's order; INF is spelled 1e99999 and -INF -1e99999. See make_social.gd for how each case is made.
+# A case a line: <fn> TAB <args JSON> TAB <out JSON>; a number without ".", "e" or "E" is an int (long), any other a float (double), with every digit.
+# Dictionaries keep Godot's order; INF is spelled 1e99999 and -INF -1e99999; a string's control characters are raw but \b \t \n \f \r and \v (U+000B). See make_social.gd for how each case is made.
 # team_byte / team_from_byte: the byte after a team invite's 80 key bytes
 team_byte	[-1,false,false]	-1
 team_byte	[-1,false,true]	-1
@@ -178,9 +178,9 @@ answer_counter	[1.0]	1
 answer_counter	[7.0]	7
 answer_counter	[2.5]	-1
 answer_counter	[-1.0]	-1
-answer_counter	[9000000000000000.0]	9000000000000000
-answer_counter	[9000000000000001.0]	-1
-answer_counter	[10000000000000000.0]	-1
+answer_counter	[9e+15]	9000000000000000
+answer_counter	[9.000000000000001e+15]	-1
+answer_counter	[1e+16]	-1
 answer_counter	["5"]	-1
 answer_counter	[true]	-1
 answer_counter	[[]]	-1

@@ -1,7 +1,8 @@
 extends SceneTree
 ## Goldens of the social lane's port (PLAN 3.5): what the Godot game's own code gives for the inputs
 ## below, for the C# tests to compare with. Run with the real Godot 4.7.2, against the worktree's
-## Godot game at the pin, with the lane's own user folder (the run writes a chat.json there):
+## Godot game at the pin, with the lane's own user folder (the run writes and deletes user://chat.json,
+## .bak and .tmp there, so it refuses to start without XDG_DATA_HOME: _not_own_user_folder):
 ##   XDG_DATA_HOME=<scratch>/social/xdg godot --headless --path <worktree>/LoneWolfArena \
 ##       -s <worktree>/LoneWolfArena/Unity/Goldens/Social/make_social.gd -- <output folder>
 ## (check it first with --check-only: a script that does not compile makes Godot run the game.)
@@ -20,9 +21,11 @@ extends SceneTree
 ##   chat/                chat.json files: the one Godot wrote and the inputs read
 ## Every .txt line is a note ("# ...") or one case:  <fn> TAB <args> TAB <out>
 ## args is the JSON of the argument list, out the JSON of the result (JSON.stringify without sorting:
-## dictionaries in the order Godot holds them). A number with no ".", "e" or "E" in it is an int (C#
-## long), any other a float (double): the types Godot called with and gave back.
-## Godot's JSON spells INF 1e99999 and -INF -1e99999.
+## dictionaries in the order Godot holds them; with full precision: a float keeps every digit, where
+## the default would keep 15 and change the value). A number with no ".", "e" or "E" in it is an int
+## (C# long), any other a float (double): the types Godot called with and gave back.
+## Godot's JSON spells INF 1e99999 and -INF -1e99999, and writes a control character in a string raw,
+## except \b \t \n \f \r and U+000B, which it writes as "\v" (not JSON: SocialGolden reads it).
 ## A signature in a deterministic file reads "<signs: TEXT>" and an RSA-wrapped text "<enc: TEXT>":
 ## each was checked here against the key that made it (the C# tests sign with the same placeholder).
 ## open_message's cases (net_chat.txt) go the other way: their keys are placeholders the C# test
@@ -64,6 +67,16 @@ var _bad := 0
 
 
 func _initialize() -> void:
+	var why := _not_own_user_folder()
+	if why != "":
+		# The game's autoloads are made but not yet in the tree: taken out, they never start, so
+		# nothing of the game reads or writes that folder either.
+		for n: Node in root.get_children():
+			root.remove_child(n)
+			n.free()
+		printerr("make_social: %s; run it with XDG_DATA_HOME=<scratch>/social/xdg (it writes and deletes user://chat.json)" % why)
+		quit(2)
+		return
 	var args := OS.get_cmdline_user_args()
 	if args.size() != 1 or not DirAccess.dir_exists_absolute(args[0]):
 		printerr("make_social: give the output folder (it must exist) after --")
@@ -74,6 +87,21 @@ func _initialize() -> void:
 		printerr("make_social: did not finish (an error above stopped it)")
 		quit(3))
 	process_frame.connect(_run, CONNECT_ONE_SHOT)
+
+
+## Why this run's user folder is not one of its own ("" when it is). The run deletes and writes
+## user://chat.json (_user_clear, _put), so it never runs in the machine's shared default folder
+## (~/.local/share/godot/app_userdata/Wolf Arena), whose saves belong to every Godot run on the
+## machine (Tools/AGENTS.txt, THE MACHINE).
+func _not_own_user_folder() -> String:
+	var xdg := OS.get_environment("XDG_DATA_HOME").simplify_path().trim_suffix("/")
+	if xdg == "" or not xdg.is_absolute_path():
+		return "XDG_DATA_HOME is not set (Godot would use the machine's shared user folder)"
+	if xdg == OS.get_environment("HOME").path_join(".local/share").simplify_path():
+		return "XDG_DATA_HOME is the machine's shared default"
+	if not OS.get_user_data_dir().simplify_path().begins_with(xdg + "/"):
+		return "the user folder is not inside XDG_DATA_HOME"
+	return ""
 
 
 func _run() -> void:
@@ -117,16 +145,18 @@ func _run() -> void:
 func _head(f: String, what: String) -> void:
 	_lines[f] = [
 		"# Wolf Arena social goldens: %s at the Godot pin %s, made by Goldens/Social/make_social.gd (Godot %s)." % [what, PIN, Engine.get_version_info().string],
-		"# A case a line: <fn> TAB <args JSON> TAB <out JSON>; a number without \".\", \"e\" or \"E\" is an int (long), any other a float (double).",
-		"# Dictionaries keep Godot's order; INF is spelled 1e99999 and -INF -1e99999. See make_social.gd for how each case is made."]
+		"# A case a line: <fn> TAB <args JSON> TAB <out JSON>; a number without \".\", \"e\" or \"E\" is an int (long), any other a float (double), with every digit.",
+		"# Dictionaries keep Godot's order; INF is spelled 1e99999 and -INF -1e99999; a string's control characters are raw but \\b \\t \\n \\f \\r and \\v (U+000B). See make_social.gd for how each case is made."]
 
 
 func _note(f: String, text: String) -> void:
 	(_lines[f] as Array).append("# " + text)
 
 
+## One case. Full precision: Godot's default keeps 15 significant digits, so a float's text could
+## stand for another value than the one Godot computed (0.1 + 0.2 would read 0.3).
 func _case(f: String, fn: String, args: Array, out: Variant) -> void:
-	(_lines[f] as Array).append("%s\t%s\t%s" % [fn, JSON.stringify(args, "", false), JSON.stringify(out, "", false)])
+	(_lines[f] as Array).append("%s\t%s\t%s" % [fn, JSON.stringify(args, "", false, true), JSON.stringify(out, "", false, true)])
 
 
 func _consts(f: String, script: GDScript, names: Array) -> void:
@@ -375,8 +405,9 @@ func _net_rooms() -> void:
 	for a: Array in [[ID_A, PK_TEXT, "123456", T0], ["", "", "", 0], [ID_B, PK_TEXT, "12|34", -1]]:
 		var text: String = NR.gone_json(a[0], a[1], a[2], a[3], key)
 		_case(f, "gone_json", a, _placeholders(text, {"sig": NR.gone_text(a[0], a[2], a[3])}))
-	_note(f, "the number and time rules")
+	_note(f, "the number and time rules (_whole's last value is 0.1 + 0.2 as Godot computes it, not off the wire: the goldens keep every digit of a float)")
 	var values: Array = _wire([0, 1, 1.5, -1, 2, 4, 8, 9, 4102444800, 4102444801, INF, -INF, "1", true, null, [], {}])
+	values.append(0.1 + 0.2)
 	for v: Variant in values:
 		for lohi: Array in [[0, 4102444800], [1, 1], [1, 4], [2, 8]]:
 			_case(f, "_whole", [v, lohi[0], lohi[1]], NR._whole(v, lohi[0], lohi[1]))
@@ -642,10 +673,12 @@ func _net_chat() -> void:
 		_case(f, "sticker_ok", [v], NC.sticker_ok(v))
 	for v: Variant in [2, 5, 6, -1]:
 		_case(f, "sticker_ok", [v], NC.sticker_ok(v))
-	_note(f, "clean(t, max_len): the text others see")
+	_note(f, "clean(t, max_len): the text others see (only space, TAB and LF part words: CR, VT, FF, the other controls, NEL, U+2028 and U+3000 go, which .NET's char.IsWhiteSpace or Trim would take for spaces)")
 	for t: String in ["hello there", "  GG  WP  ", "nice shot!!", "wait... (2) + 1/2 #1 'ok': yes?", "a|b;c@d~e*f=g", "tab\there\nnew  line",
 			"José Müller ß Æsir Œuvre Þor", "😀 emoji 😀", "Ж кириллица 中文", "€uro ÿes ŸES ı İ", "", "   ", "x".repeat(120),
-			"ab cd", "a" + " " + "b", "ﬁne", "ǅemal"]:
+			"ab cd", "a" + " " + "b", "ﬁne", "ǅemal",
+			"a\rb", "a\r\nb", "a\vb", "a\fb", "a\u0001b", "a\u001fb", "a\u007fb", "a\u0085b", "a\u2028b", "a\u3000b",
+			"\u0001\u3000 \u0085a\r\nb\v\u2028 \u0001"]:
 		for max_len: int in [100, 60, 3, 0]:
 			_case(f, "clean", [t, max_len], NC.clean(t, max_len))
 	for a: Array in [[ID_A, ID_B, T0, "Y2lwaGVy"], ["", "", 0, ""], [ID_A, ID_B, -1, "a|b"]]:
@@ -1047,12 +1080,15 @@ func _signed() -> void:
 ## NetRooms.check: a card of this key, and each variant signed again after its change, so only the
 ## rule it breaks can turn it down. args [name, payload text, topic id, now, me, any_age].
 func _room_checks(f: String, pk: String, id: String) -> void:
-	_note(f, "rooms.check: NetRooms.check(payload, topic_id, now, me, any_age): args [name, payload text, topic, now, me, any_age]; each card signed (sig over card_text, xs over ext_text) after its change")
+	_note(f, "rooms.check: NetRooms.check(payload, topic_id, now, me, any_age): args [name, payload text, topic, now, me, any_age]; each card signed (sig over card_text, xs over ext_text) after its change. Lengths count code points (😀 is 1, 2 UTF-16 units: PLAN 2.9); \"written\" cases put a number's text into the payload as is, where Godot's JSON parse is not correctly rounded (1.00000000000000011 reads 1.0000000000000002)")
 	var now := T0 + 10
 	var base := {"t": "room", "v": 1, "sv": 2, "id": id, "pk": pk, "host": "swift wolf", "name": "night's arena", "size": 2, "filled": 3,
 		"total": 4, "rules": "FIRST TO 3 - HP 150", "pw": false, "code": "123456", "ts": T0}
 	var rr: String = RR.text({"rounds": 3, "hp": 150})
-	# [name, changes, extension, erase after signing, topic, me, any_age, broken after signing]
+	var smile := "😀"
+	# [name, changes, extension, erase after signing, topic, me, any_age, broken after signing, (written:
+	# a field's number text, put into the payload as is)]. A case whose extension can be dropped has
+	# "pl" and "pf": a kept extension shows as playing with pf players, a dropped one not.
 	var variants: Array = [
 		["valid", {}, {}, [], id, "", false, {}],
 		["valid, PLAYER's room", {"host": "", "name": ""}, {}, [], id, "", false, {}],
@@ -1073,8 +1109,10 @@ func _room_checks(f: String, pk: String, id: String) -> void:
 		["rr free text", {}, {"rr": "anything"}, [], id, "", false, {}],
 		["pl 2: the extension dropped", {}, {"pl": 2, "pf": 2}, [], id, "", false, {}],
 		["pf over total: dropped", {}, {"pl": 1, "pf": 5}, [], id, "", false, {}],
-		["rr not text: dropped", {}, {"rr": 5}, [], id, "", false, {}],
-		["rr over 400: dropped", {}, {"rr": "[" + "x".repeat(400)}, [], id, "", false, {}],
+		["rr not text: dropped", {}, {"pl": 1, "pf": 2, "rr": 5}, [], id, "", false, {}],
+		["rr over 400: dropped", {}, {"pl": 1, "pf": 2, "rr": "[" + "x".repeat(400)}, [], id, "", false, {}],
+		["rr 399 + 😀: 400 characters", {}, {"pl": 1, "pf": 2, "rr": "x".repeat(399) + smile}, [], id, "", false, {}],
+		["rr 400 + 😀: 401 characters, dropped", {}, {"pl": 1, "pf": 2, "rr": "x".repeat(400) + smile}, [], id, "", false, {}],
 		["xs broken: dropped", {}, {"pl": 1, "pf": 2, "rr": rr}, [], id, "", false, {"rr": RR.text({"rounds": 7})}],
 		["xs good, sig broken", {}, {"pl": 1, "pf": 2, "rr": rr}, [], id, "", false, {"sig": "AAAA"}],
 		["sig broken, no xs", {}, {}, [], id, "", false, {"sig": "AAAA"}],
@@ -1082,6 +1120,8 @@ func _room_checks(f: String, pk: String, id: String) -> void:
 		["t rgone", {"t": "rgone"}, {}, [], id, "", false, {}],
 		["v 2", {"v": 2}, {}, [], id, "", false, {}],
 		["v 1.5", {"v": 1.5}, {}, [], id, "", false, {}],
+		["v written 1.00000000000000011", {}, {}, [], id, "", false, {}, {"v": "1.00000000000000011"}],
+		["v written 1.0000000000000001", {}, {}, [], id, "", false, {}, {"v": "1.0000000000000001"}],
 		["no v", {}, {}, ["v"], id, "", false, {}],
 		["| in name", {"name": "A|B"}, {}, [], id, "", false, {}],
 		["| in host", {"host": "A|B"}, {}, [], id, "", false, {}],
@@ -1101,10 +1141,16 @@ func _room_checks(f: String, pk: String, id: String) -> void:
 		["code +12345", {"code": "+12345"}, {}, [], id, "", false, {}],
 		["host 48", {"host": "H".repeat(48)}, {}, [], id, "", false, {}],
 		["host 49", {"host": "H".repeat(49)}, {}, [], id, "", false, {}],
+		["host 47 + 😀: 48 characters", {"host": "H".repeat(47) + smile}, {}, [], id, "", false, {}],
+		["host 48 + 😀: 49 characters", {"host": "H".repeat(48) + smile}, {}, [], id, "", false, {}],
 		["rules 48", {"rules": "R".repeat(48)}, {}, [], id, "", false, {}],
 		["rules 49", {"rules": "R".repeat(49)}, {}, [], id, "", false, {}],
+		["rules 47 + 😀: 48 characters", {"rules": "R".repeat(47) + smile}, {}, [], id, "", false, {}],
+		["rules 48 + 😀: 49 characters", {"rules": "R".repeat(48) + smile}, {}, [], id, "", false, {}],
 		["name 24", {"name": "N".repeat(24)}, {}, [], id, "", false, {}],
 		["name 25", {"name": "N".repeat(25)}, {}, [], id, "", false, {}],
+		["name 23 + 😀: 24 characters", {"name": "N".repeat(23) + smile}, {}, [], id, "", false, {}],
+		["name 24 + 😀: 25 characters", {"name": "N".repeat(24) + smile}, {}, [], id, "", false, {}],
 		["sig over 700", {}, {}, [], id, "", false, {"sig": "A".repeat(701)}],
 		["another topic", {}, {}, [], ID_B, "", false, {}],
 		["own card", {}, {}, [], id, id, false, {}],
@@ -1124,7 +1170,14 @@ func _room_checks(f: String, pk: String, id: String) -> void:
 			d.erase(k)
 		for k: String in v[7]:
 			d[k] = v[7][k]
+		var written: Dictionary = v[8] if v.size() > 8 else {}
+		for k: String in written:
+			d[k] = "<written %s>" % k
 		var payload := JSON.stringify(d)
+		for k: String in written:
+			var mark := JSON.stringify("<written %s>" % k)
+			_check(payload.count(mark) == 1, "rooms.check %s: %s written once" % [v[0], k])
+			payload = payload.replace(mark, String(written[k]))
 		_fresh_game()
 		if String(v[0]) == "blocked host":
 			G.profile.blocked = [{"id": id, "name": "X", "t": 1}]
@@ -1159,6 +1212,8 @@ func _card_checks(f: String, pk: String, id: String) -> void:
 	payloads.append(["v2 | in signature", Cl.card_json(_with(c, {"signature": "GG|WP"}), id, pk, now, key)])
 	payloads.append(["v2 signature 64", Cl.card_json(_with(c, {"signature": "S".repeat(64)}), id, pk, now, key)])
 	payloads.append(["v2 signature 65", Cl.card_json(_with(c, {"signature": "S".repeat(65)}), id, pk, now, key)])
+	payloads.append(["v2 signature 63 + 😀: 64 characters", Cl.card_json(_with(c, {"signature": "S".repeat(63) + "😀"}), id, pk, now, key)])
+	payloads.append(["v2 signature 64 + 😀: 65 characters", Cl.card_json(_with(c, {"signature": "S".repeat(64) + "😀"}), id, pk, now, key)])
 	payloads.append(["v3 wins over matches", Cl.card_json(_with(c, {"career": _with(career, {"wins": 11})}), id, pk, now, key)])
 	payloads.append(["v2 nine minutes ahead", Cl.card_json(c, id, pk, now + 540, key)])
 	payloads.append(["v2 eleven minutes ahead", Cl.card_json(c, id, pk, now + 660, key)])

@@ -214,7 +214,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         }
 
         /// A value as the goldens spell it (a failure's message): Godot's JSON, a float always with "." or an
-        /// exponent, INF as 1e99999.
+        /// exponent, INF as 1e99999; a control character Godot writes raw shows as \u00XX, to be seen.
         public static string Show(object v)
         {
             var sb = new StringBuilder();
@@ -262,6 +262,9 @@ namespace WolfArena.Net.Protocol.Tests.Social
                             case '\n': sb.Append("\\n"); break;
                             case '\t': sb.Append("\\t"); break;
                             case '\r': sb.Append("\\r"); break;
+                            case '\b': sb.Append("\\b"); break;
+                            case '\f': sb.Append("\\f"); break;
+                            case '\v': sb.Append("\\v"); break;
                             default:
                                 if (ch < ' ')
                                     sb.Append("\\u").Append(((int)ch).ToString("x4", CultureInfo.InvariantCulture));
@@ -302,9 +305,11 @@ namespace WolfArena.Net.Protocol.Tests.Social
             }
         }
 
-        /// One JSON value, strict (RFC 8259) plus Godot's spelling of INF and -INF (1e99999, -1e99999):
-        /// null, bool, long (a number written without ".", "e" or "E"), double (any other number), string,
-        /// List&lt;object&gt; or GoldenObject. Numbers are read in the invariant culture.
+        /// One JSON value, strict (RFC 8259) plus what Godot's JSON.stringify writes beyond it: INF and -INF
+        /// as 1e99999 and -1e99999, a control character inside a string raw (all but the six it escapes:
+        /// \b \t \n \f \r, and U+000B as "\v", which is not JSON): null, bool, long (a number written
+        /// without ".", "e" or "E"), double (any other number), string, List&lt;object&gt; or GoldenObject.
+        /// Numbers are read in the invariant culture.
         public static object Parse(string text)
         {
             var r = new Reader(text);
@@ -413,8 +418,8 @@ namespace WolfArena.Net.Protocol.Tests.Social
                     char c = s[i++];
                     if (c == '"')
                         return sb.ToString();
-                    if (c < ' ')
-                        throw Bad("a control character inside a string");
+                    if (c < ' ' && Escaped(c))
+                        throw Bad("a raw control character Godot writes escaped");
                     if (c != '\\')
                     {
                         sb.Append(c);
@@ -433,6 +438,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
                         case 'n': sb.Append('\n'); break;
                         case 'r': sb.Append('\r'); break;
                         case 't': sb.Append('\t'); break;
+                        case 'v': sb.Append('\v'); break;       // (Godot's spelling of U+000B)
                         case 'u':
                             if (i + 4 > s.Length || !int.TryParse(s.Substring(i, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int code))
                                 throw Bad("a bad \\u escape");
@@ -444,6 +450,12 @@ namespace WolfArena.Net.Protocol.Tests.Social
                     }
                 }
             }
+
+            /// The control characters Godot 4.7.2's JSON.stringify never writes raw: the five with a JSON
+            /// escape and U+000B ("\v"); U+0000 cannot be in a Godot string. Every other one it writes as
+            /// it is (U+0001 is the one byte 0x01 in the file).
+            static bool Escaped(char c) =>
+                c == '\0' || c == '\b' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r';
 
             object Num()
             {

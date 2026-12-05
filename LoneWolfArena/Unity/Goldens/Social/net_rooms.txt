@@ -1,6 +1,6 @@
 # Wolf Arena social goldens: scripts/net_rooms.gd's static helpers (the instance's list logic: the run_tests.gd room sections, ported as tests) at the Godot pin 19eeff1, made by Goldens/Social/make_social.gd (Godot 4.7.2-stable (official)).
-# A case a line: <fn> TAB <args JSON> TAB <out JSON>; a number without ".", "e" or "E" is an int (long), any other a float (double).
-# Dictionaries keep Godot's order; INF is spelled 1e99999 and -INF -1e99999. See make_social.gd for how each case is made.
+# A case a line: <fn> TAB <args JSON> TAB <out JSON>; a number without ".", "e" or "E" is an int (long), any other a float (double), with every digit.
+# Dictionaries keep Godot's order; INF is spelled 1e99999 and -INF -1e99999; a string's control characters are raw but \b \t \n \f \r and \v (U+000B). See make_social.gd for how each case is made.
 const	["MAX_CARDS"]	200
 const	["MAX_AGE_S"]	75
 const	["CARD_EVERY_S"]	20.0
@@ -45,7 +45,7 @@ card_json	[{"host":"Ü\"\\","size":2.9,"filled":"3","total":4.0,"pw":"yes","code
 gone_json	["0123456789abcdef0123456789abcdef","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","123456",1793800000]	"{\"code\":\"123456\",\"id\":\"0123456789abcdef0123456789abcdef\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"<signs: rgone|0123456789abcdef0123456789abcdef|123456|1793800000>\",\"t\":\"rgone\",\"ts\":1793800000}"
 gone_json	["","","",0]	"{\"code\":\"\",\"id\":\"\",\"pk\":\"\",\"sig\":\"<signs: rgone|||0>\",\"t\":\"rgone\",\"ts\":0}"
 gone_json	["fedcba9876543210fedcba9876543210","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","12|34",-1]	"{\"code\":\"12|34\",\"id\":\"fedcba9876543210fedcba9876543210\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"<signs: rgone|fedcba9876543210fedcba9876543210|12|34|-1>\",\"t\":\"rgone\",\"ts\":-1}"
-# the number and time rules
+# the number and time rules (_whole's last value is 0.1 + 0.2 as Godot computes it, not off the wire: the goldens keep every digit of a float)
 _whole	[0.0,0,4102444800]	true
 _whole	[0.0,1,1]	false
 _whole	[0.0,1,4]	false
@@ -114,6 +114,10 @@ _whole	[{},0,4102444800]	false
 _whole	[{},1,1]	false
 _whole	[{},1,4]	false
 _whole	[{},2,8]	false
+_whole	[0.30000000000000004,0,4102444800]	false
+_whole	[0.30000000000000004,1,1]	false
+_whole	[0.30000000000000004,1,4]	false
+_whole	[0.30000000000000004,2,8]	false
 fresh	[1793800060,1793800000]	true
 _in_window	[1793800060,1793800000,true]	true
 _in_window	[1793800060,1793800000,false]	true

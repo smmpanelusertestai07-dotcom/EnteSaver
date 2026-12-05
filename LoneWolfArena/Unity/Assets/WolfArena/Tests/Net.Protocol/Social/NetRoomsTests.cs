@@ -78,7 +78,21 @@ namespace WolfArena.Net.Protocol.Tests.Social
         public void Whole()
         {
             int n = SocialGolden.Check(FILE, "_whole", c => NetRooms.Whole(c.Args[0], (long)c.Args[1], (long)c.Args[2]));
-            Assert.That(n, Is.EqualTo(68));
+            Assert.That(n, Is.EqualTo(72));
+        }
+
+        // make_social.gd writes the goldens with full precision: Godot's default keeps 15 significant digits,
+        // and 0.1 + 0.2 would read back as 0.3, another double than the one Godot computed, so a case could
+        // pass or fail for a value Godot never had.
+        [Test]
+        public void TheGoldensKeepEveryDigitOfAFloat()
+        {
+            const double sum = 0.1 + 0.2;
+            Assert.That(sum, Is.Not.EqualTo(0.3));
+            bool found = false;
+            foreach (GoldenCase c in SocialGolden.Of(FILE, "_whole"))
+                found |= c.Args[0] is double d && d.Equals(sum);
+            Assert.That(found, Is.True, FILE + " has _whole cases of 0.1 + 0.2 with all its digits (0.30000000000000004)");
         }
 
         [Test]
@@ -142,7 +156,14 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(SocialGolden.Show(v), Is.EqualTo("[1,1.0,-0.5,1e99999,-1e99999,9007199254740993,\"a\\\"\\\\\\n\\té\",true,null,{\"b\":1,\"a\":[]}]"));
             Assert.That(SocialGolden.Same(1L, 1.0), Is.False, "an int is not a float");
             Assert.That(SocialGolden.Same(SocialGolden.Parse("{\"a\":1,\"b\":2}"), SocialGolden.Parse("{\"b\":2,\"a\":1}")), Is.False, "the order counts");
-            foreach (string bad in new[] { "", "[1,]", "{\"a\":1,\"a\":2}", "01", "1.", "\"x", "[1] 2", "tru", "\"\t\"" })
+            // What Godot 4.7.2 writes beyond JSON: a control character raw but the six it escapes, U+000B as
+            // "\v"; and full precision's floats.
+            Assert.That(SocialGolden.Parse("\"a\u0001\u001f\u007fb\\v\\b\\f\""), Is.EqualTo("a\u0001\u001f\u007fb\v\b\f"));
+            Assert.That(SocialGolden.Show("a\u0001\v"), Is.EqualTo("\"a\\u0001\\v\""));
+            Assert.That(SocialGolden.Parse("[9.000000000000001e+15,1.5e-07,0.30000000000000004]"),
+                Is.EqualTo(new List<object> { 9000000000000001.0, 1.5e-7, 0.1 + 0.2 }));
+            foreach (string bad in new[] { "", "[1,]", "{\"a\":1,\"a\":2}", "01", "1.", "\"x", "[1] 2", "tru", "\"\t\"", "\"\n\"", "\"\r\"",
+                         "\"\v\"", "\"\b\"", "\"\f\"", "\"\0\"", "\"\\x\"" })
                 Assert.Throws<FormatException>(() => SocialGolden.Parse(bad), bad);
         }
     }
