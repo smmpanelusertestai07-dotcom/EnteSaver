@@ -270,6 +270,25 @@ func _wallet_ui() -> void:
 		"withdraw: an amount's line: its rupees (1 diamond = ₹1), or how many diamonds it still needs")
 	_check(LobbyCoins.amount_line(100, 250, false) == "" and LobbyCoins.amount_line(100, 60, false) == "NEED 40 MORE",
 		"withdraw: no rupees on an amount while a coin sells for less than a diamond pays out")
+	# VIEW DETAILS' rules (RoomRules.table): WALLS AND FRAGS off says NONE on WALLS and FRAGS too
+	# (never UNLIMITED under NONE), yellow as off CLASSIC; on, their own switches as before
+	var rows_of := func(r: Dictionary) -> Dictionary:
+		var out := {}
+		for row: Array in RoomRules.table(r):
+			out[String(row[0])] = row
+		return out
+	var no_throw := RoomRules.classic(1)
+	no_throw.throw = false
+	no_throw.walls = true
+	no_throw.frags = true
+	var none_rows: Dictionary = rows_of.call(no_throw)
+	var unl := RoomRules.classic(1)
+	unl.walls = true
+	var unl_rows: Dictionary = rows_of.call(unl)
+	_check(none_rows.throw[2] == "NONE" and none_rows.walls[2] == "NONE" and none_rows.frags[2] == "NONE" and none_rows.walls[3] and none_rows.frags[3]
+		and none_rows.size() == RoomRules.table({}).size() and unl_rows.walls[2] == "UNLIMITED" and unl_rows.walls[3] and unl_rows.frags[2] == "NORMAL" and not unl_rows.frags[3]
+		and not (rows_of.call(RoomRules.classic(1)) as Dictionary).walls[3],
+		"rules: no walls and frags: WALLS and FRAGS say NONE too (%s, %s); with them, their own values" % [none_rows.walls[2], none_rows.frags[2]])
 	# the amounts' rows: up to 3 chips of 200 px, more in rows of 4 sharing the form's width (the 8 the
 	# settings may hold in two rows); the biggest amount and its NEED n MORE still fit such a chip
 	_check(LobbyCoins.amount_cols(1) == 1 and LobbyCoins.amount_cols(3) == 3 and LobbyCoins.amount_cols(4) == 4
