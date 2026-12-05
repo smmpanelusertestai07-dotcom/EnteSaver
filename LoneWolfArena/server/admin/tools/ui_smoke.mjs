@@ -21,11 +21,11 @@
 // area not cut by a box or another link), big number split or wider than its card, UPI id broken
 // inside a word, field showing its hint and its error at once, chosen tab or chip out of sight in
 // its strip (and on a tablet or desktop a player's tab), control with no name for a screen
-// reader, more than one message (toast) at once, one without its X, over what has the keyboard or
-// that a tap does not close, a copy that shows a message (its button says it), HOME on a phone
-// whose MONEY IN THE GAME or DOWNLOADS is not one card, SETTINGS that says what old games do on
-// the page and not with CHANGE, or a database that does not show what the page said it did.
-// Screenshots of every step go to --out for a person to look at.
+// reader, section with no heading, more than one message (toast) at once, one without its X, over
+// what has the keyboard or that a tap does not close, a copy that shows a message (its button
+// says it), HOME on a phone whose MONEY IN THE GAME or DOWNLOADS is not one card, SETTINGS that
+// says what old games do on the page and not with CHANGE, or a database that does not show what
+// the page said it did. Screenshots of every step go to --out for a person to look at.
 //
 // Needs Playwright (the npm package "playwright") and Chrome or Chromium on the machine; neither is
 // a dependency of this project. CHROME=<path> picks the browser (default: Playwright's own
@@ -259,7 +259,7 @@ async function check(page, tag, out, name, fullPage = true) {
   await page.waitForTimeout(200);
   const view = page.viewportSize().width;
   const found = await page.evaluate((wide) => {
-    const res = { width: document.documentElement.scrollWidth, imgs: document.querySelectorAll('img').length, toasts: document.querySelectorAll('.toast').length, small: [], unnamed: [], cut: [], split: [], strips: [], twice: [] };
+    const res = { width: document.documentElement.scrollWidth, imgs: document.querySelectorAll('img').length, toasts: document.querySelectorAll('.toast').length, small: [], unnamed: [], cut: [], split: [], strips: [], twice: [], bare: [] };
     const what = (el) => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : ''} "${(el.textContent || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().slice(0, 30)}"`;
     const top = document.querySelector('dialog[open]') || document;
     // (shown: not in a closed DETAILS, not hidden)
@@ -323,6 +323,11 @@ async function check(page, tag, out, name, fullPage = true) {
         : (el.textContent || '').trim() !== '' || el.hasAttribute('aria-label');
       if (!named) res.unnamed.push(what(el));
     }
+    // every section has a heading of its own, not only its inner sections' (the map of the page a
+    // screen reader moves by)
+    for (const el of top.querySelectorAll('section')) {
+      if (![...el.querySelectorAll('h1, h2, h3, h4, h5, h6')].some((x) => x.closest('section') === el)) res.bare.push(what(el).slice(0, 60));
+    }
     // a field with an error shows the error alone: its hint hides (not the same words twice)
     for (const f of top.querySelectorAll('.field')) {
       const [hint, err] = [f.querySelector(':scope > .field-hint'), f.querySelector(':scope > .field-err')];
@@ -352,6 +357,7 @@ async function check(page, tag, out, name, fullPage = true) {
   for (const x of [...new Set(found.strips)].slice(0, 6)) problems.push(`${tag} ${name}: ${x}`);
   for (const x of [...new Set(found.twice)].slice(0, 6)) problems.push(`${tag} ${name}: a field shows its hint and its error at once: ${x}`);
   for (const x of [...new Set(found.unnamed)].slice(0, 6)) problems.push(`${tag} ${name}: no name for a screen reader: ${x}`);
+  for (const x of [...new Set(found.bare)].slice(0, 6)) problems.push(`${tag} ${name}: a section with no heading: ${x}`);
   const file = join(out, `${tag}-${name}.png`);
   await page.screenshot({ path: file, fullPage });
   shots.push(file);
@@ -810,7 +816,7 @@ async function main() {
     for (const p of problems) console.log(`  - ${p}`);
     process.exit(1);
   }
-  console.log('ui_smoke: every step worked; no script error, CSP report, dialog, outside request, page too wide, small or cut target, split number, hidden tab or unnamed control.');
+  console.log('ui_smoke: every step worked; no script error, CSP report, dialog, outside request, page too wide, small or cut target, split number, hidden tab, unnamed control or section without a heading.');
 }
 
 await main();
