@@ -111,7 +111,10 @@ const RECOIL_KEEP := 0.1
 ## - "aim": firing, aiming down a sight, an item in hand or thrown, knocked, the victory pose, and
 ##   moving within FACE_RUN_DELAY s after any of those: the body faces the crosshair and strafes.
 ##   Firing, the sight and an item turn it there at once (face_aim: the shots leave where the
-##   crosshair is, the camera stays put);
+##   crosshair is, the camera stays put). On the move the legs play the run's sideways and back
+##   clips (the strafe). Turning the hips toward the run instead, the chest twisted back onto the
+##   crosshair, was tried: on a straight sideways run the planted foot slid about twice as much
+##   (the forward and sideways clips mixed), so the whole body keeps to the crosshair;
 ## - "run": moving otherwise (the stick, or the auto sprint): the body turns to where it moves,
 ##   camera-relative (stick up: away from the camera; sideways: to that side; down: round, running
 ##   toward the camera), at BODY_TURN_RATE and at most BODY_TURN_MAX, on the floor and in the air,
