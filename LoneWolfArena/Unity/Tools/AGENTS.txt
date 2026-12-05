@@ -50,7 +50,9 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       the script counts its "Passed:" lines. Seconds, no Unity, one MSBuild node. The filter is dotnet
       test's (for example "FullyQualifiedName~Wa1"); both runs use it.
   python3 Tools/check_project.py
-      The house rules below, in a second. Fix every line it prints.
+      The house rules below, in a second, and Core/BuildInfo.cs's version, version code and package
+      against the Godot game around the Unity folder (project.godot, export_presets.cfg, server_api.gd).
+      Fix every line it prints.
   uwrun exit codes: 0 ok, 1 failed, 2 usage, 3 setup problem (or too little free disk: THE MACHINE),
   4 timed out, 5 no slot in time. Each run's whole Editor log (and the test results) is copied into YOUR
   worktree's LoneWolfArena/Unity/Logs/ (git-ignored), with the slot's paths turned into your worktree's;

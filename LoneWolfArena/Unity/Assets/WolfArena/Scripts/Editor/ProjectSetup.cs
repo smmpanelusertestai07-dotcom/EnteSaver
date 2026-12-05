@@ -36,10 +36,11 @@ namespace WolfArena.EditorTools
         public const string AndroidId = "com.lonewolf.arena.unity";
 
         /// <summary>
-        /// The Godot export's SDK levels: export_presets.cfg sets none, so Godot 4.7.2's defaults apply,
-        /// read from its exported APK with aapt: minSdkVersion 24, targetSdkVersion 36. Unity 6.3 cannot go
-        /// below API 25 ("Minimum supported Android API level is 25 (Android 7.1)"), so the Unity game
-        /// needs Android 7.1: phones on Android 7.0 (API 24) that run the Godot game cannot install it.
+        /// The Godot export's SDK levels: export_presets.cfg sets no min SDK in any preset and no target SDK
+        /// but the AAB preset's 36, so Godot 4.7.2's defaults apply, read from its exported APK with aapt:
+        /// minSdkVersion 24, targetSdkVersion 36. Unity 6.3 cannot go below API 25 ("Minimum supported
+        /// Android API level is 25 (Android 7.1)"), so the Unity game needs Android 7.1: phones on Android
+        /// 7.0 (API 24) that run the Godot game cannot install it.
         /// </summary>
         public const int GodotMinSdk = 24;
         public const int MinSdk = 25;
