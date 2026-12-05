@@ -50,9 +50,9 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       the script counts its "Passed:" lines. Seconds, no Unity, one MSBuild node. The filter is dotnet
       test's (for example "FullyQualifiedName~Wa1"); both runs use it.
   python3 Tools/check_project.py
-      The house rules below, in a second, and Core/BuildInfo.cs's version, version code and package
-      against the Godot game around the Unity folder (project.godot, export_presets.cfg, server_api.gd).
-      Fix every line it prints.
+      The house rules below (with the culture rule of CODE AND TESTS), in a second, and
+      Core/BuildInfo.cs's version, version code and package against the Godot game around the Unity
+      folder (project.godot, export_presets.cfg, server_api.gd). Fix every line it prints.
   uwrun exit codes: 0 ok, 1 failed, 2 usage, 3 setup problem (or too little free disk: THE MACHINE),
   4 timed out, 5 no slot in time. Each run's whole Editor log (and the test results) is copied into YOUR
   worktree's LoneWolfArena/Unity/Logs/ (git-ignored), with the slot's paths turned into your worktree's;
@@ -229,6 +229,27 @@ CODE AND TESTS
     given = every layer). A Godot RigidBody3D has the world's default damping, linear and angular 0.1;
     a Unity Rigidbody has none: a port (grenade.gd) gives it Godot's and checks its flight against a
     Godot golden.
+  - CULTURE (PLAN 2.9): Godot reads and writes 1.5 whatever the phone's language, cases letters by its
+    own rules and compares and sorts strings by code point; C# follows the phone's language unless told
+    otherwise (de-DE reads "1.5" as 15 and writes 1,5; tr-TR upper-cases "i" to a dotted I; every
+    language sorts "a" before "B"). So:
+      numbers to and from text: GodotJson / GStr, or CultureInfo.InvariantCulture every time
+        (double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture),
+        x.ToString(CultureInfo.InvariantCulture), string.Format(CultureInfo.InvariantCulture, ...));
+      case: GStr.ToUpper / GStr.ToLower (Godot's rules), or ToUpperInvariant() / ToLowerInvariant();
+      strings compare, sort and search ordinally: string.CompareOrdinal(a, b), Sort(StringComparer.Ordinal),
+        OrderBy(key, StringComparer.Ordinal), new SortedDictionary<string, T>(StringComparer.Ordinal),
+        StartsWith / EndsWith / IndexOf(text, StringComparison.Ordinal).
+    check_project.py finds the common mistakes in Scripts/**: float / double / decimal Parse and TryParse
+    (and Convert.ToDouble) without the invariant culture, string.Format and AppendFormat without it first,
+    ToUpper() / ToLower(), string.Compare, CompareTo, Sort, OrderBy / ThenBy and StartsWith / EndsWith /
+    IndexOf on strings without an ordinal comparer, the culture comparers, a Sorted* of strings without
+    StringComparer.Ordinal. It reads code line by line (not comments or strings) and knows a string only
+    by what the same file declares, so it misses some, and a number's ToString or $"{x}" it cannot see:
+    the engine-free tests run again under de-DE (dotnet_test.sh), the IL2CPP golden runner runs them on
+    the phone in de-DE (PLAN 3.6), and AppRoot.Start runs the app in the invariant culture. A line that
+    really means a culture (none should) says why on that line: `// culture-ok: <why>`; the integrator
+    reviews each one (git grep -n culture-ok).
 
 RULES IN SHORT
   - Work only in your own worktree and change files only under LoneWolfArena/Unity/. Never push: the
