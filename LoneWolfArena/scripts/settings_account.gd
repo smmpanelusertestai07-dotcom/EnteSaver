@@ -47,7 +47,7 @@ static func build(panel: SettingsPanel) -> void:
 		DisplayServer.clipboard_set(id)
 		copy.text = "COPIED")
 	box.add_child(copy)
-	var kept := "A guest profile kept on this phone, back after a reinstall on it" if Game.cloud and Game.cloud.restore.enabled() \
+	var kept := "A guest profile kept on this phone: reinstall the game on it and it comes back" if Game.cloud and Game.cloud.restore.enabled() \
 		else "A guest profile: no account, kept only on this phone"
 	body.add_child(panel._plate("Player ID", box, kept + ". Friends add you by this ID"))
 	body.add_child(UI.spacer(4))

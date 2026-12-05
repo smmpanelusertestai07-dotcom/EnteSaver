@@ -604,5 +604,9 @@ func _quiet() -> void:
 		and notice.contains("a restore copy of the key behind your player ID with your name, outfit, profile picture, name card, level and match, win and kill counts")
 		and notice.contains("which never leaves the phone: the server cannot read it"),
 		"restore: the Privacy Notice lists what a copy holds (a new field needs the notice changed)")
+	var days := DeviceRestore.MAX_AGE_MS / (24 * 3600 * 1000)
+	_check(days * 24 * 3600 * 1000 == DeviceRestore.MAX_AGE_MS and DeviceRestore.REFRESH_MS < DeviceRestore.MAX_AGE_MS
+		and notice.contains("the game renews it while you play online and does not use a copy more than %d days old" % days),
+		"restore: the Privacy Notice gives the age after which a copy is not used (%d days)" % days)
 	_check(SettingsAccount.done_text(true, false).contains("asked to delete the copy that would bring your account back")
 		and not SettingsAccount.done_text(true, true).contains("copy"), "restore: DELETE MY DATA says when the server's copy is deleted later")

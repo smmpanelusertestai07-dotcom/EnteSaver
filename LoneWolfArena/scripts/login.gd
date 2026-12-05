@@ -64,6 +64,7 @@ var _card_art: TextureRect
 var _card_avatar: TextureRect
 var _card_name: Label
 var _card_id: Label
+var _card_lv: Label                   # the card's level (an account that came back has its own: _welcome_back)
 var _id_value: Label
 var _id_note: Label
 
@@ -112,7 +113,8 @@ static func create_profile(player_name: String, avatar: String, banner: String) 
 ## The Privacy Notice as [title, text] sections, true to scripts/cloud.gd, scripts/server_api.gd and
 ## autoload/game.gd: the relay is Cloud.RELAY_URL, the server ServerApi.BASE_URL (every network address
 ## in the game's scripts is named: tests/login_check.gd), the ages Cloud.CARD_MAX_AGE_S and
-## REQUEST_MAX_AGE_S, the chat's limits NetChat.HISTORY_MAX, the voice NetVoice (the microphone only
+## REQUEST_MAX_AGE_S, a restore copy's DeviceRestore.MAX_AGE_MS and FIELDS (tests/restore_unit.gd),
+## the chat's limits NetChat.HISTORY_MAX, the voice NetVoice (the microphone only
 ## with MIC on, and only in a match, group or room; sent only while the player speaks or holds TALK).
 static func privacy_sections() -> Array:
 	var relay := Cloud.RELAY_URL.get_slice("://", 1).get_slice("/", 0).get_slice(":", 0)
@@ -121,6 +123,7 @@ static func privacy_sections() -> Array:
 		stun.append(String(srv[0]))
 	var keep_days := Cloud.RELAY_KEEP_DAYS
 	var server := ServerApi.BASE_URL.get_slice("://", 1).get_slice("/", 0).get_slice(":", 0)
+	var copy_days := DeviceRestore.MAX_AGE_MS / (24 * 3600 * 1000)
 	return [
 		["", "Wolf Arena has no passwords and no e-mail sign-up: your phone makes a random key pair, and your "
 			+ "player ID comes from it. Online play goes through the game's own relay and server, both run on "
@@ -165,7 +168,8 @@ static func privacy_sections() -> Array:
 			+ "so that reinstalling the game on the same phone brings your account back, it also keeps a restore copy "
 			+ "of the key behind your player ID with your name, outfit, profile picture, name card, level and match, win "
 			+ "and kill counts, encrypted on your phone with a key made from this phone's device ID, which never leaves "
-			+ "the phone: the server cannot read it, and only this phone can find and open it. It uses your phone's "
+			+ "the phone: the server cannot read it, and only this phone can find and open it (the game renews it while "
+			+ "you play online and does not use a copy more than %d days old). It uses your phone's "
 			+ "internet (IP) address only for abuse limits (how many new accounts one address makes, and how many "
 			+ "restore copies it asks for, in a day: it stores "
 			+ "only a scrambled form of the address with the day, deleted after two days) and keeps nothing else about "
@@ -177,7 +181,7 @@ static func privacy_sections() -> Array:
 			+ "form of it; your phone keeps the code until you tap I SAVED IT and never sends it anywhere: only RESTORE "
 			+ "COINS sends a code you type. BUY COINS: the server keeps each order (its number, the pack, the price, "
 			+ "whether it was paid and the payment's UPI reference) and asks the payment service (TranzUPI) to make and "
-			+ "check it; you pay in your own UPI app, so the game never sees your bank details.") % server],
+			+ "check it; you pay in your own UPI app, so the game never sees your bank details.") % [server, copy_days]],
 		["Matches, chat and voice are end-to-end encrypted", "Everything sent during an online match, chat and voice "
 			+ "included, is encrypted on the players' phones, with keys only they hold, before it leaves them: the relay "
 			+ "only passes on scrambled data. A chat message to a friend is encrypted so that only your friend's phone "
@@ -844,7 +848,8 @@ func _build_card() -> Control:
 	lv.position = Vector2(192, 98)
 	lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lv.add_theme_stylebox_override("panel", UI.chamfer(UI.ACCENT, 6, 0, Color.TRANSPARENT, 10.0, ["br"]))
-	lv.add_child(UI.label("LV %d" % Game.level(), 20, UI.INK, "heavy"))
+	_card_lv = UI.label("LV %d" % Game.level(), 20, UI.INK, "heavy")
+	lv.add_child(_card_lv)
 	card.add_child(lv)
 	_card_id = UI.shadowed(UI.label("", 18, Color(1, 1, 1, 0.82), "bold"), Vector2(0, 2), Color(0, 0, 0, 0.6))
 	_card_id.position = Vector2(192, 138)
@@ -935,6 +940,7 @@ func _welcome_back() -> void:
 	_name_field.text = String(Game.profile.name)
 	_avatar = String(Game.profile.avatar)
 	_banner = String(Game.profile.banner)
+	_card_lv.text = "LV %d" % Game.level()
 	_refresh()
 	Game.mark("profile restored")
 	_welcome("WELCOME BACK", "YOUR ACCOUNT WAS RESTORED")
