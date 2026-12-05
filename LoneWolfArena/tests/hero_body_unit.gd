@@ -9,6 +9,9 @@ extends RefCounted
 ## - the gameplay clips (idle, run, crouch, jump) keep their keys: length, key count and a weighted
 ##   sum of every key's value as in 1.13;
 ## - the ROOKIE tee is grown TEE_GROW_M over the shorts' waistband (CharacterModel._fix_materials);
+## - the hair (tools/character/make_hair.py): one opaque, single-sided mass on the head bone alone,
+##   its top within reach of the head zone, little sheen (CharacterModel.HAIR_SPECULAR), hidden under
+##   the cap and the helmet;
 ## - the lobby's light on his face (Lobby.face_light): soft, shadowless, on the hero's face on the
 ##   podium and on the line-up's platform, the members' faces outside it.
 
@@ -51,6 +54,7 @@ static func run(runner: Node) -> void:
 	me.t = runner
 	me._skeleton_and_clips()
 	me._tee()
+	me._hair()
 	me._face_light()
 
 
@@ -132,6 +136,65 @@ func _tee() -> void:
 	_check(ok and CharacterModel.TEE_GROW_M > 0.0 and CharacterModel.TEE_GROW_M <= 0.008,
 		"the ROOKIE tee is grown a few mm over the shorts (TEE_GROW_M)")
 	m.free()
+
+
+## The hair: drawn as an opaque, single-sided mass (no alpha-cut cards), every vertex on the head
+## bone alone (it moves with the head, never with the neck or the hood), its top in the rest pose at
+## most 2.5 cm over the head zone's (Fighter.HEAD_LIFT + HEAD_RADIUS over the head bone: a shot at the
+## quiff counts where the zone is; tests/head_share_check.gd measures the posed head), within its
+## triangle budget, dull (HAIR_SPECULAR, rough); hidden in the bundles with a cap or a helmet.
+func _hair() -> void:
+	var m := CharacterModel.new()
+	t.add_child(m)
+	m.setup("default", false)
+	var hair: MeshInstance3D = m.meshes.get("Hair_Default")
+	_check(hair != null and hair.visible and hair.skin != null, "the hero wears his hair (Hair_Default) in ROOKIE")
+	if hair == null or hair.skin == null:
+		m.free()
+		return
+	var ok := hair.get_surface_override_material_count() > 0
+	for s in hair.get_surface_override_material_count():
+		var sm := hair.get_surface_override_material(s) as StandardMaterial3D
+		ok = ok and sm != null and sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED \
+			and sm.cull_mode == BaseMaterial3D.CULL_BACK \
+			and is_equal_approx(sm.metallic_specular, CharacterModel.HAIR_SPECULAR) and sm.roughness >= 0.75
+	_check(ok and CharacterModel.HAIR_SPECULAR < 0.5,
+		"the hair is opaque, single-sided and dull (HAIR_SPECULAR %.2f, rough)" % CharacterModel.HAIR_SPECULAR)
+	var sk := m.skeleton
+	var head := sk.find_bone("head")
+	var on_head := true
+	var top := -INF
+	var tris := 0
+	for s in hair.mesh.get_surface_count():
+		var arr := hair.mesh.surface_get_arrays(s)
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+		var index: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		tris += index.size() / 3 if not index.is_empty() else verts.size() / 3
+		var per := bones.size() / maxi(verts.size(), 1)
+		if per == 0:
+			on_head = false
+			continue
+		for v in verts.size():
+			var bind := bones[v * per]
+			var bone := hair.skin.get_bind_bone(bind)
+			if bone < 0:
+				bone = sk.find_bone(hair.skin.get_bind_name(bind))
+			on_head = on_head and bone == head and weights[v * per] > 0.999
+			top = maxf(top, (sk.get_bone_global_rest(bone) * hair.skin.get_bind_pose(bind) * verts[v]).y)
+	_check(on_head, "every vertex of the hair is on the head bone alone")
+	var zone_top := sk.get_bone_global_rest(head).origin.y + Fighter.HEAD_LIFT + Fighter.HEAD_RADIUS
+	_check(top > zone_top and top <= zone_top + 0.025,
+		"the hair's top (rest %.4f m) is at most 2.5 cm over the head zone's (%.4f m)" % [top, zone_top])
+	_check(tris > 500 and tris <= 3500, "the hair keeps to its budget (%d triangles, at most 3500)" % tris)
+	m.free()
+	var hidden := {}
+	for b: Dictionary in CharacterModel.manifest().get("bundles", []):
+		if "Hair_Default" in b.get("hide", []):
+			hidden[String(b.get("id", ""))] = true
+	_check(hidden.has("desert") and hidden.has("shadow") and not hidden.has("default") and not hidden.has("wolf"),
+		"the hair is hidden under the cap (DESERT FOX) and the helmet (SHADOW OPS) only (%s)" % ", ".join(hidden.keys()))
 
 
 ## The lobby's light on the hero's face: soft (under the key's 2.5) and shadowless, his face on the

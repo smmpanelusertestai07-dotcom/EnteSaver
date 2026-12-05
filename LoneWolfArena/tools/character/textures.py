@@ -44,7 +44,9 @@ def luminance(rgb):
 
 
 # ----------------------------------------------------------------------------- skin
-SKIN_TARGET = np.array([0.66, 0.46, 0.34])   # medium-brown South-Asian (sRGB, mid skin)
+# warm light-brown South-Asian (sRGB, mid skin; 1.12 and 1.13 had a darker, more orange
+# (0.66, 0.46, 0.34))
+SKIN_TARGET = np.array([0.77, 0.535, 0.43])
 
 
 def grade_skin(src_path):
@@ -117,3 +119,52 @@ def hue_mask(rgba, hue_lo, hue_hi, sat_min=0.25, val_min=0.08):
 def soften(mask, radius=1.5):
     im = Image.fromarray((np.clip(mask, 0, 1) * 255).astype(np.uint8), "L").filter(ImageFilter.GaussianBlur(radius))
     return np.asarray(im).astype(np.float32) / 255.0
+
+
+def raster_uv(tris_uv, tris_val, width, height, channels=1):
+    """Triangles painted into a (height, width, channels) float image, each with its corners' values
+    (channels numbers each) linearly interpolated (UVs 0..1, V up as in Blender). Returns the image
+    and the coverage (bool)."""
+    img = np.zeros((height, width, channels), dtype=np.float32)
+    cov = np.zeros((height, width), dtype=bool)
+    for uvs, vals in zip(tris_uv, tris_val):
+        vals = np.asarray(vals, dtype=np.float64).reshape(3, channels)
+        P = np.array([(u * width - 0.5, (1.0 - v) * height - 0.5) for u, v in uvs])
+        x0, y0 = np.maximum(np.floor(P.min(0)).astype(int), 0)
+        x1 = min(int(np.ceil(P[:, 0].max())), width - 1)
+        y1 = min(int(np.ceil(P[:, 1].max())), height - 1)
+        if x1 < x0 or y1 < y0:
+            continue
+        xs, ys = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+        (ax, ay), (bx, by), (cx, cy) = P
+        d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+        if abs(d) < 1e-12:
+            continue
+        l1 = ((by - cy) * (xs - cx) + (cx - bx) * (ys - cy)) / d
+        l2 = ((cy - ay) * (xs - cx) + (ax - cx) * (ys - cy)) / d
+        l3 = 1.0 - l1 - l2
+        inside = (l1 >= -0.02) & (l2 >= -0.02) & (l3 >= -0.02)
+        lam = np.stack([l1[inside], l2[inside], l3[inside]], axis=-1)
+        img[ys[inside], xs[inside]] = lam @ vals
+        cov[ys[inside], xs[inside]] = True
+    return img, cov
+
+
+def extend(img, cov, steps=8):
+    """img ((h, w) or (h, w, k)) grown `steps` pixels past its covered pixels (the UV islands'
+    edges), each new pixel the mean of its covered neighbours: a texture filtered across a seam
+    reads the island's own values."""
+    img = img.copy()
+    cov = cov.copy()
+    for _ in range(steps):
+        acc = np.zeros_like(img)
+        n = np.zeros(cov.shape, dtype=np.float32)
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            c = np.roll(cov, (dy, dx), (0, 1))
+            sh = np.roll(img, (dy, dx), (0, 1))
+            acc += sh * (c[..., None] if img.ndim == 3 else c)
+            n += c
+        grow = (~cov) & (n > 0)
+        img[grow] = acc[grow] / (n[grow][:, None] if img.ndim == 3 else n[grow])
+        cov |= grow
+    return img

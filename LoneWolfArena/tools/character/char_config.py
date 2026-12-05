@@ -67,10 +67,15 @@ SKIN_SRC = D + "/skins/young_caucasian_male/young_lightskinned_male_diffuse.png"
 
 BODYPARTS = {
     "Eyes": D + "/eyes/high-poly/high-poly.mhclo",
-    "Eyebrows": D + "/eyebrows/eyebrow009/eyebrow009.mhclo",
+    "Eyebrows": D + "/eyebrows/eyebrow004/eyebrow004.mhclo",     # thick, straight, tapered (1.13: eyebrow009)
     "Eyelashes": D + "/eyelashes/eyelashes02/eyelashes02.mhclo",
-    "Hair": D + "/hair/culturalibre_hair_02/culturalibre_hair_02.mhclo",
+    "Hair": D + "/hair/culturalibre_hair_05/culturalibre_hair_05.mhclo",
 }
+# The hero's hair. "locks" (since 1.14): our own sculpted locks over a faded scalp, made by
+# make_hair.py in stage B (no external input); "proxy": the MakeHuman hair BODYPARTS["Hair"], fitted
+# by MPFB in stage A (1.12 and 1.13 wore culturalibre_hair_02). LW_HAIR=proxy builds the proxy to
+# compare the two.
+HAIR = os.environ.get("LW_HAIR", "locks")
 EYE_TEXTURE = D + "/eyes/materials/brown_eye.png"
 
 C = D + "/clothes"

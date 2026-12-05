@@ -2,8 +2,9 @@
  - the GAMEPLAY body (char_config.RIG_MACRO / RIG_TARGETS): only its rig is kept, "Armature", the
    skeleton the game has always had (hit zones, camera, aim and every animation follow it);
  - the VISIBLE body (char_config.MACRO / EXTRA_TARGETS) with its own rig "Armature_Body", its
-   eyes/eyebrows/eyelashes and every outfit piece of every bundle, all fitted and weighted by MPFB
-   (stage B moves them all onto "Armature" and makes the hair).
+   eyes/eyebrows/eyelashes (the MakeHuman hair too when char_config.HAIR is "proxy") and every
+   outfit piece of every bundle, all fitted and weighted by MPFB (stage B moves them all onto
+   "Armature" and makes the hair).
 Saves WORK/stage_a.blend."""
 import os
 import sys
@@ -97,6 +98,8 @@ assert rig.name == "Armature", rig.name
 # --- bodyparts
 names = {"Eyes": "Eyes", "Eyebrows": "Eyebrows", "Eyelashes": "Eyelashes", "Hair": "Hair_Default"}
 for atype, path in CFG.BODYPARTS.items():
+    if atype == "Hair" and CFG.HAIR != "proxy":
+        continue                # stage B makes the hair (make_hair.py)
     ob = S.HumanService.add_mhclo_asset(path, basemesh, asset_type=atype, subdiv_levels=0, material_type="MAKESKIN")
     ob.name = names[atype]
     ob.data.name = ob.name      # the mesh keeps our name, not the upstream asset's (it ships in the GLB)

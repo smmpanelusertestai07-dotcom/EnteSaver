@@ -4,7 +4,8 @@
  - ROOKIE shorts: cut the wool pants above the knee (with a folded hem)
  - subdivide the very low-poly cargo pants, decimate heavy meshes (symmetric collapse)
  - limit weights to 4 / normalise
- - paint a dark short-hair tone on the scalp under the hair cards
+ - make the hair (char_config.HAIR: our sculpted locks, make_hair.py, or the MakeHuman proxy) and
+   paint its short dark tone on the scalp (the locks: a fade down the sides and the nape)
  - split body into 8 skinned parts by dominant bone weights, with custom normals copied
    from the unsplit body so the seams are invisible
  - simple Principled BSDF materials with processed, downscaled textures
@@ -1034,14 +1035,23 @@ for nm in ["Outfit_default_Shorts", "Outfit_desert_Pants", "Outfit_shadow_Pants"
 for ob in [body] + others:
     limit_normalize(ob)
 
+# ----------------------------------------------------------------------------- the hair
+# "locks": made here on the finished head (make_hair.py: every vertex on the head bone, its own
+# texture, the fade painted below); "proxy": the MakeHuman hair stage A fitted.
+import make_hair as MHAIR  # noqa: E402
+bco = world_co(body)
+hair_frame = MHAIR.HeadFrame.from_head(bco, float(world_co(bpy.data.objects["Eyes"])[:, 2].mean()))
+print("hair %s, head centre %s" % (CFG.HAIR, np.round(hair_frame.c, 4)))
+if CFG.HAIR == "proxy":
+    hair = bpy.data.objects["Hair_Default"]
+else:
+    hair = MHAIR.build(bpy, body, hair_frame)
+
 # ----------------------------------------------------------------------------- skin texture + scalp
 skin, ref = TX.grade_skin(CFG.SKIN_SRC)
 H, W = skin.shape[:2]
 print("skin ref colour", ref)
 
-hair = bpy.data.objects["Hair_Default"]
-hair_bvh = BVHTree.FromObject(hair, bpy.context.evaluated_depsgraph_get())
-bco = world_co(body)
 bme = body.data
 bme.update()
 nrm = np.empty(len(bme.vertices) * 3)
@@ -1049,27 +1059,54 @@ bme.vertices.foreach_get("normal", nrm)
 nrm = nrm.reshape(-1, 3)
 head_z = (arm.matrix_world @ arm.data.bones["head"].head_local).z
 covered = np.zeros(len(bco))
-for i in np.where(bco[:, 2] > head_z)[0]:
-    o = Vector(bco[i]) - Vector(nrm[i]) * 0.002
-    hit = hair_bvh.ray_cast(o, Vector(nrm[i]), 0.06)
-    if hit[0] is not None:
-        covered[i] = 1.0
+if CFG.HAIR == "proxy":
+    # under the hair cards: skin points whose normal meets the hair within 6 cm
+    hair_bvh = BVHTree.FromObject(hair, bpy.context.evaluated_depsgraph_get())
+    for i in np.where(bco[:, 2] > head_z)[0]:
+        o = Vector(bco[i]) - Vector(nrm[i]) * 0.002
+        hit = hair_bvh.ray_cast(o, Vector(nrm[i]), 0.06)
+        if hit[0] is not None:
+            covered[i] = 1.0
 uv = bme.uv_layers.active.data
-mask_im = Image.new("L", (W, H), 0)
-dr = ImageDraw.Draw(mask_im)
-for p in bme.polygons:
-    vals = [covered[bme.loops[li].vertex_index] for li in p.loop_indices]
-    val = sum(vals) / len(vals)
-    if val <= 0:
-        continue
-    pts = [(uv[li].uv[0] * W, (1 - uv[li].uv[1]) * H) for li in p.loop_indices]
-    dr.polygon(pts, fill=int(val * 255))
 from PIL import ImageFilter
-mask = np.asarray(mask_im.filter(ImageFilter.GaussianBlur(22))).astype(np.float32) / 255.0
-mask = np.clip((mask - 0.25) / 0.5, 0, 1)
-mask = mask * mask * (3 - 2 * mask)   # smoothstep -> soft, clean hairline
-skin = TX.paint_scalp(skin, mask)
-print("scalp verts covered", int(covered.sum()))
+if CFG.HAIR == "proxy":
+    mask_im = Image.new("L", (W, H), 0)
+    dr = ImageDraw.Draw(mask_im)
+    for p in bme.polygons:
+        vals = [covered[bme.loops[li].vertex_index] for li in p.loop_indices]
+        val = sum(vals) / len(vals)
+        if val <= 0:
+            continue
+        pts = [(uv[li].uv[0] * W, (1 - uv[li].uv[1]) * H) for li in p.loop_indices]
+        dr.polygon(pts, fill=int(val * 255))
+    mask = np.asarray(mask_im.filter(ImageFilter.GaussianBlur(22))).astype(np.float32) / 255.0
+    mask = np.clip((mask - 0.25) / 0.5, 0, 1)
+    mask = mask * mask * (3 - 2 * mask)   # smoothstep -> soft, clean hairline
+else:
+    # the mask worked out for every texel of the head's faces (from its point on the skin, the
+    # faces' corners interpolated): a crisp hairline whatever the mesh's density; grown past the UV
+    # islands' edges (no light seam where the texture is filtered across one), lightly softened
+    tris_uv, tris_pos = [], []
+    for p in bme.polygons:
+        vis = [bme.loops[li].vertex_index for li in p.loop_indices]
+        if bco[vis, 2].max() < head_z - 0.1:
+            continue
+        lis = list(p.loop_indices)
+        for k in range(1, len(lis) - 1):
+            tri = (lis[0], lis[k], lis[k + 1])
+            tris_uv.append([tuple(uv[li].uv) for li in tri])
+            tris_pos.append([bco[bme.loops[li].vertex_index] for li in tri])
+    pos, cov = TX.raster_uv(tris_uv, tris_pos, W, H, channels=3)
+    img = np.zeros((H, W), dtype=np.float32)
+    img[cov] = MHAIR.scalp_mask(pos[cov], hair_frame)
+    covered = MHAIR.scalp_mask(bco, hair_frame)
+    img = TX.extend(img, cov)
+    mask = TX.soften(img, 1.0)
+if CFG.HAIR == "proxy":
+    skin = TX.paint_scalp(skin, mask)
+else:
+    skin = TX.paint_scalp(skin, mask, color=MHAIR.SCALP_COLOR, strength=1.0)
+print("scalp verts covered", round(float(covered.sum()), 1))
 
 # ----------------------------------------------------------------------------- body split
 # store original (full body) vertex normals
@@ -1229,6 +1266,10 @@ for f in head_faces:
 eyes = bpy.data.objects["Eyes"]
 eye_tex = TX.load_rgba(CFG.EYE_TEXTURE)
 eye_tex[..., 3] = 1.0
+# dark eyes: the reddish-brown irises (and the pupils in them) a deep, near-black brown
+iris = TX.soften(TX.hue_mask(eye_tex, 345, 45, sat_min=0.3, val_min=0.04), 1.5)
+dark = eye_tex[..., :3] * np.array([0.42, 0.40, 0.40])
+eye_tex[..., :3] = eye_tex[..., :3] * (1 - iris[..., None]) + dark * iris[..., None]
 set_mat(eyes, make_mat("M_Eyes", TX.save(eye_tex, "eyes", 512, quality=92), rough=0.15, spec=0.6))
 
 
@@ -1251,8 +1292,16 @@ def mhmat_textures(mhclo_path):
 brow = bpy.data.objects["Eyebrows"]
 t = mhmat_textures(CFG.BODYPARTS["Eyebrows"])["diffuseTexture"]
 a = TX.load_rgba(t)
-a[..., 3] = np.clip(a[..., 3] * 1.6, 0, 1)        # slightly bolder brows after alpha clipping
-a[..., :3] = np.array([0.05, 0.038, 0.03]) * (0.7 + 0.6 * TX.luminance(a[..., :3])[..., None])
+# thick, full brows: the strands' alpha spread a few pixels up and down and softened (the game's
+# alpha scissor keeps a full brow, near and in the small mip levels far off), the strands' own edge
+# kept; dense strands near-black, the gaps between them dark brown
+al = a[..., 3].copy()
+thick = al.copy()
+for dy in range(-6, 7):
+    thick = np.maximum(thick, np.roll(al, dy, axis=0) * (1.0 - abs(dy) / 8.0))
+a[..., 3] = np.clip(np.maximum(al * 1.6, TX.soften(thick, 2.5) * 2.0), 0, 1)
+dens = np.clip(al * 1.4, 0, 1)[..., None]
+a[..., :3] = np.array([0.17, 0.115, 0.085]) * (1 - dens) + np.array([0.035, 0.027, 0.022]) * dens
 set_mat(brow, make_mat("M_Eyebrows", TX.save(a, "eyebrows", 256, alpha=True), alpha=True, rough=0.9, double=True))
 
 lash = bpy.data.objects["Eyelashes"]
@@ -1261,13 +1310,17 @@ a = TX.load_rgba(t)
 a[..., :3] = np.array([0.03, 0.025, 0.02])
 set_mat(lash, make_mat("M_Eyelashes", TX.save(a, "eyelashes", 256, alpha=True), alpha=True, rough=0.9, double=True))
 
-t = mhmat_textures(CFG.BODYPARTS["Hair"])["diffuseTexture"]
-a = TX.load_rgba(t)
-lum = TX.luminance(a[..., :3])
-lum = lum / max(np.percentile(lum[a[..., 3] > 0.5], 90), 1e-3)
-base = np.array([0.055, 0.04, 0.03])
-a[..., :3] = np.clip(base[None, None, :] * (0.55 + 0.9 * lum[..., None]), 0, 1)
-set_mat(hair, make_mat("M_Hair", TX.save(a, "hair", 512, alpha=True), alpha=True, rough=0.6, double=True, spec=0.35))
+if CFG.HAIR == "proxy":
+    t = mhmat_textures(CFG.BODYPARTS["Hair"])["diffuseTexture"]
+    a = TX.load_rgba(t)
+    lum = TX.luminance(a[..., :3])
+    lum = lum / max(np.percentile(lum[a[..., 3] > 0.5], 90), 1e-3)
+    base = np.array([0.055, 0.04, 0.03])
+    a[..., :3] = np.clip(base[None, None, :] * (0.55 + 0.9 * lum[..., None]), 0, 1)
+    set_mat(hair, make_mat("M_Hair", TX.save(a, "hair", 512, alpha=True), alpha=True, rough=0.6, double=True, spec=0.35))
+else:
+    # the sculpted mass: opaque and one-sided (a shell over the skin, its edge just off it all round)
+    set_mat(hair, make_mat("M_Hair", TX.save(MHAIR.strand_texture(), "hair", 512, quality=92), rough=0.8, spec=0.2))
 
 # ----------------------------------------------------------------------------- clothes materials
 import recolor  # noqa: E402  (bundle specific recolour recipes)

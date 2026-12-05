@@ -36,16 +36,23 @@ m["notes"] = [
     "moved onto the gameplay skeleton by linear-blend skinning (build_stage_b.remap_to_rig: the joints differ by 1.2 cm "
     "at most, at the hands), so the bones, the hit zones, the camera, the aim and every clip are bit-identical to 1.13's "
     "(tests/hero_body_unit.gd checks the bones and the gameplay clips). Skin = MakeHuman young_caucasian_male texture "
-    "graded to medium-brown.",
+    "graded to a warm light brown (textures.SKIN_TARGET).",
+    "Face (1.14): eyebrow004 (MakeHuman system assets, CC0), thickened and darkened in stage B; the irises darkened to a "
+    "near-black brown. The lobby lights the face with a narrow, shadowless spot (Lobby.face_light).",
+    "Hair (1.14): our own sculpted mass, made by tools/character/make_hair.py (procedural and seeded, no external input): "
+    "a quiff swept up and to his right, chunky clumps with a strand texture and a warm highlight, opaque and single-sided, "
+    "every vertex on the head bone, its top under make_hair.MAX_Z (within the head hit zone). LW_HAIR=proxy builds the "
+    "MakeHuman hair culturalibre_hair_05 (CC-0, author culturalibre) instead; 1.12 / 1.13 wore culturalibre_hair_02.",
     "Rig = MPFB 'game_engine' (53 deform bones incl. fingers). MPFB names its root bone 'Root'; it was renamed to 'root'.",
     "Body was decimated from 26.8k to ~19.5k triangles with per-region budgets (head 6.9k, hands 3.9k, feet 1k), then split "
     "by dominant bone weight into 8 parts. Seam vertices are duplicated with identical skin weights and the unsplit body's "
     "normals are stored as custom normals, so the parts are watertight and seamless when all are shown.",
     "Body_Head uses its own 453x1024 crop of the 2048 source skin atlas (material M_Skin_Head) for a sharper face; the rest "
-    "of the body uses M_Skin_Body (1024). A dark short-hair tone is painted on the scalp under the hair cards so the head "
-    "still reads as short dark hair where Hair_Default is hidden.",
-    "Hair_Default is hidden in DESERT FOX (cap) and SHADOW OPS (helmet) because the hair cards clip through the cap/helmet "
-    "crown; the painted scalp shows as a short buzz under them.",
+    "of the body uses M_Skin_Body (1024). The scalp is painted with the hair's near-black brown, under the hair and as a "
+    "short fade down the sides and the nape (make_hair.scalp_mask, worked out per texel), so the head reads as short "
+    "faded hair where Hair_Default is hidden.",
+    "Hair_Default is hidden in DESERT FOX (cap) and SHADOW OPS (helmet): the quiff would come through the cap / helmet "
+    "crown; the painted fade shows under them.",
     "Body_Feet is hidden in every bundle (all have footwear; footwear soles were lifted 3-26 mm so they sit on Z=0). "
     "Bundle 'hide' lists only contain parts fully enclosed by that outfit (ray-cast coverage + MakeHuman delete groups + "
     "visual checks), so applying them never opens a hole; parts not listed may be partially covered and stay visible.",
@@ -71,7 +78,7 @@ m["notes"] = [
     "glTF/Godot axes: Blender (x, y, z) -> glTF (x, z, -y). The character faces +Z in Godot; *_godot rifle positions are "
     "already converted.",
     "All outfit materials are double-sided (glTF doubleSided) because garments contain legitimate inner faces "
-    "(collars, hems, liners, cap brim); body/eyes are single-sided.",
+    "(collars, hems, liners, cap brim); body, eyes and hair are single-sided.",
     "The skin-tight ROOKIE tee is grown 6 mm along its normals in the game (CharacterModel.TEE_GROW_M) so the skin and "
     "the shorts stay under it in every pose.",
     "No twist bones in the game_engine rig: forearm roll is carried by the hand bone, so extreme wrist twists can pinch "
