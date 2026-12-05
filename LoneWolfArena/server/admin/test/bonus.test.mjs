@@ -89,6 +89,19 @@ describe('the bonus', () => {
     audit(env);
   });
 
+  test("no purchase: WINNING coins from a BONUS TO ALL cannot be withdrawn by a player who never bought (the owner's withdraw rule)", async () => {
+    const { env, open } = await town(); // (the owner's defaults: a withdrawal needs Rs 10 bought)
+    const b = await loggedIn(env);
+    assert.equal((await pay(b, 100, 'season prize', 4, { wallet: 'winning' })).status, 200);
+    for (const p of open) {
+      const r = await post(env, p, '/v1/withdraw', { upi: 'player@ybl', amount: 100 });
+      assert.deepEqual([r.status, r.body.err, r.body.need, r.body.bought], [402, 'buy', 10, 0], p.name);
+    }
+    assert.deepEqual(q(env, 'SELECT DISTINCT bought_paise FROM accounts'), [{ bought_paise: 0 }]);
+    assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM withdrawals').n, 0);
+    audit(env);
+  });
+
   test('a set-based write: the database round trips do not grow with the number of players', async () => {
     const calls = async (extra) => {
       const { env } = await town();

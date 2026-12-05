@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { DAY, ORDERS_PER_DAY, WITHDRAWS_PER_DAY } from '../../src/config.js';
-import { MIN, Player, T0, audit, challenge, clock, get, give, hello, makeKeys, post, q, q1, send, setCfg, wallet } from '../../test/helpers.mjs';
+import { MIN, Player, T0, audit, buyCoins, challenge, clock, get, give, hello, makeKeys, post, q, q1, send, setCfg, wallet } from '../../test/helpers.mjs';
 import { Client, makeHubFor } from '../../relay/test/fakes.mjs';
 import worker from '../../src/index.js';
 import { adminEnv, loggedIn, logRows, newOp } from './helpers.mjs';
@@ -665,4 +665,45 @@ test('set to the default settings, a new account still gets its welcome bonus af
   const r = await hello(env, third);
   assert.deepEqual([r.status, r.body.bonus], [200, 10]);
   audit(env);
+});
+
+describe('BOUGHT (the withdraw rule)', () => {
+  test('the user page and the queue show what the player bought; ADD coins (even WINNING) is no purchase; a restore carries it; a phone a DELETE let start again has none', async () => {
+    const env = freshEnv({ signup_bonus: 0 }); // otherwise the owner's defaults: a withdrawal needs Rs 10 bought
+    env.TRANZUPI_KEY = 'k-test';
+    const b = await loggedIn(env);
+    const page = async (p) => (await b.get('user', { id: p.id })).body.account.bought_inr;
+    const z = await player(env, 'Zed');
+    assert.equal((await coinsCall(b, z.id, 'add', 'winning', 200, 'prize by hand')).status, 200);
+    assert.equal((await coinsCall(b, z.id, 'add', 'deposit', 50, 'sorry')).status, 200);
+    assert.equal(await page(z), '0.00');
+    const zw = await post(env, z, '/v1/withdraw', { upi: 'zed@ybl', amount: 100 });
+    assert.deepEqual([zw.status, zw.body.err, zw.body.need, zw.body.bought], [402, 'buy', 10, 0], "the admin's coins are no purchase");
+    // Ann buys Rs 10 and Rs 50
+    const a = await player(env, 'Ann');
+    await buyCoins(env, a, 'p10');
+    await buyCoins(env, a, 'p50');
+    assert.equal(await page(a), '60.00');
+    // Neo restores Ann's coins: both pages say it (Ann's own stays: the old phone's record)
+    clock.add(MIN);
+    const n = await player(env, 'Neo');
+    assert.equal((await post(env, n, '/v1/recover', { code: a.recovery })).status, 200);
+    assert.deepEqual([await page(n), await page(a)], ['60.00', '60.00']);
+    assert.equal((await coinsCall(b, n.id, 'add', 'winning', 100, 'test')).status, 200);
+    const nw = await post(env, n, '/v1/withdraw', { upi: 'neo@ybl', amount: 100 });
+    assert.equal(nw.status, 200, JSON.stringify(nw.body));
+    assert.deepEqual((await b.get('withdrawals')).body.list.map((x) => [x.name, x.bought_inr]), [['Neo', '60.00']]);
+    // the panel answers the request and deletes Neo; the same phone starts again with nothing bought
+    assert.equal((await b.post('withdrawals/answer', { wid: nw.body.wid, action: 'paid', note: 'UTR 1', op: newOp() })).status, 200);
+    clock.add(MIN);
+    assert.equal((await b.post('user/delete', { id: n.id, reason: 'start again', confirm: 'Neo', op: newOp() })).status, 200);
+    assert.deepEqual((await b.get('withdrawals', { state: 'paid' })).body.list.map((x) => [x.player, x.bought_inr]), [['deleted', null]]);
+    clock.add(MIN);
+    assert.equal((await hello(env, n)).body.fresh, true);
+    assert.deepEqual([await page(n), (await get(env, n, '/v1/me')).body.bought], ['0.00', 0]);
+    assert.equal((await coinsCall(b, n.id, 'add', 'winning', 100, 'test')).status, 200);
+    const again = await post(env, n, '/v1/withdraw', { upi: 'neo@ybl', amount: 100 });
+    assert.deepEqual([again.status, again.body.err, again.body.bought], [402, 'buy', 0]);
+    audit(env);
+  });
 });
