@@ -1,0 +1,52 @@
+# The server lane's ported Godot files (PLAN 3.4): "<path> <pin> <the file's last commit at the pin>", then what of
+# it is ported and where. Engine code has no file in this repository: its line names the engine build where a
+# commit would be. When the pin moves: merge ulane/core, port what changed in these files, make the goldens again
+# whose sources changed (Godot 4.7.2 headless with Goldens/Server/make_server.gd), update these lines.
+scripts/server_api.gd 19eeff1 ab0fb96
+  STEP 1b, Scripts/Server/ServerApi.cs: every const (95: Goldens/Server/consts.json), the signals (events),
+  should_poll, base_url and base_path (through ServerConfig.BaseUrlFrom / BasePath), signed_text and next_ts
+  (through Wa1), err_text, headers_for, signed_headers, last_ts, hello_body (HelloBody / HelloBodyFor).
+  ServerApi.Config.cs: default_cfg, clean_cfg, is_num, clean_int, clean_amounts, clean_packs, clean_text, clean_url,
+  set_cfg, _closed_now, _cfg_soon, fees, packs, withdraw_amounts, feature, notice, maintenance, update_needed,
+  update_url, closed_why, refused_why, err_why, withdraw_priced, priced_right, full_text.
+  ServerApi.Texts.cs: wallets_known, wallet_text, coins_text, inr_text, pack_text, buy_err_text, withdraw_err,
+  wd_state_text, left_text, ist_text.
+  STEP 1c, ServerApi.Queue.cs: _notification (FocusChanged, CloseRequested), _process (Process; call_deferred: a
+  list Process runs first), _lobby_shown (the scene flow's current scene), request, request_signed, drop_queued,
+  _pump, _send, _send_signed, _http, _on_reply, _close, shut_err, _answer. ServerApi.Account.cs: _hello_job, hello,
+  _on_hello, poll_lobby, _set_active, _set_coins, _take_coins, _set_win_known, _take_paid, reachable.
+  ServerApi.Config.cs: fetch_config. Not in Godot: ServerConfig.LiveWrites' gate (PLAN 2.6: ServerApi.MayLeave,
+  ServerConfig.MaySend / IsTestServer). Where Godot stops with a script error (an answer's "ok" or "test_mode" not
+  a bool) C# takes it as false.
+  Called by STEP 1c and ported with their own step (ServerApi.cs's last section; a guard line ported where STEP
+  1c's state reaches it): fetch_me, total_coins, forget, keep_recovery (2a), check_orders (2b), follow_paid,
+  _forget_played, drop_paid, _beat, take_invites (2d).
+  Not yet: the rest of the file: STEP 2a-2d.
+engine:core/os/time.cpp 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
+  Time.get_datetime_dict_from_unix_time as ist_text uses it (proleptic Gregorian, years past 9999):
+  ServerApi.DatetimeFromUnixTime (ServerApi.Texts.cs)
+# Godot tests ported (tests/server_unit.gd 19eeff1 ab0fb96; [Test] names as the functions, PascalCase):
+#   _signing: 10 of 10 (the signed text, the body's hash, next_ts: Wa1Tests; the 7 on requests: ServerUnitTests.Signing)
+#   _base_path: 2 of 2 (ServerSigningTests.BasePath: its request with Godot's own headers; Wa1Tests.BasePathStartsEverySignedPath)
+#   _retries: 7 of 9 (ServerUnitTests.Retries: /v1/me by Request; fetch_me, a fresh account's ledger read and its
+#     recovery code kept, the 2nd and 5th checks and the 4th's "fresh": STEP 2a)
+#   _closed: 2 of 3 (its DELETE MY DATA check: STEP 2a); _blocked: 4 of 4; _polling: 9 of 9; _cfg_fetch: 10 of 10
+#   _cfg_closed: 8 of 8 (withdraw()'s POST /v1/withdraw by Request); _cfg_bad: 4 of 4 (its 3rd over fees() and
+#     packs(); pick_fee and pack_of: STEP 2b)
+#   _texts: 8 of 12 checks and MATCH_MAX_MS of a 9th (ServerUnitTests.Texts); LobbyCoins.fee_text / restore_error:
+#     STEP 4; ledger_word / clean_ledger: STEP 2a
+#   _packs_match_server: 1 of 1 (dotnet only: a Unity slot has no server/src/config.js)
+#   _cfg_clean: 12 of 12; _cfg_priced: 4 of 4
+#   _version: 4 of 6 (ServerUnitTests.Version); export_presets.cfg's version code and names through BuildInfo (core's
+#     copy of them): ServerConstsTests.VersionCodeIsTheGodotGamesAndTheVersionNameIsBuildInfos
+#   the other 16 of its 31 functions: STEP 2 (_forget_queue: 2a; _calls: 2c and 2d; the rest by their functions)
+# tests/ui3_unit.gd 19eeff1 efe328e: _server_full, its ServerApi checks 1 and 2 (ServerQueueTests.ServerFull); its
+#   texts: ServerTextTests; LobbyCoins.full_note: STEP 4; forget: STEP 2a
+# Not in Godot's tests (ServerQueueTests): the LiveWrites gate (no call but GET /v1/status leaves for the live server;
+#   a test server gets every call), request_signed and drop_queued, the transport's results, hello as Godot sends it.
+# Goldens (Goldens/Server, make_server.gd at 19eeff1): consts.json (95 consts: ServerConstsTests), signing.json
+#   (7 base URLs, 15 signed requests, 12 hello bodies: ServerSigningTests), texts.json (err_text 40, buy_err_text 40,
+#   withdraw_err 52, inr_text 22, pack_text 9, coins_text 6, wallet_text 6, wd_state_text 6, left_text 11, ist_text 11,
+#   13 settings states for the *_why texts: ServerTextTests), clean.json (default_cfg; clean_cfg 39, clean_int 46,
+#   clean_amounts 44, clean_packs 36, clean_text 20, clean_url 27: ServerCleanTests); files.json and files/ (the
+#   server_* files as Godot writes them): STEP 2a / 2b.

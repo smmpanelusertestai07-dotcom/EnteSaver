@@ -1,0 +1,55 @@
+# What the relay lane ported, at which Godot pin (PLAN 3.4): one line per ported Godot file,
+# "<path> <pin> <file's last commit at the pin>", then indented lines: what of it is ported where, and the
+# Godot test cases and goldens ported. Engine code (Godot 4.7.2's C++ and the mbedtls 3.6 it builds) has no
+# file in this repository: its lines name the engine build where a commit would be, and the goldens of
+# Goldens/Crypto (make_crypto.gd, run with that build at the pin) pin its behaviour.
+engine:modules/mbedtls/crypto_mbedtls.cpp 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
+  CryptoKey load_from_string / load (the text's UTF-8 or the file's bytes, and a 0 byte) and save_to_string /
+  save (the PEM text): Scripts/Core.Crypto/KeyCodec.cs (STEP 1b). CryptoKeyMbedTLS load (through IFileStore),
+  load_from_string, save_to_string, is_public_only and a second load into a CryptoKey that holds a key;
+  CryptoMbedTLS generate_rsa, sign, verify, encrypt, decrypt: Scripts/Core.Crypto/GodotCrypto.cs CryptoKey and
+  GCrypto (STEP 1c). Not ported: CryptoKey.save (Cloud.Identity writes the key file by the carry-over rules,
+  STEP 2b), the TLS context's key lock (ERR_ALREADY_IN_USE), X509 certificates and TLS
+engine:thirdparty/mbedtls 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
+  mbedtls 3.6 for RSA keys: pkparse.c (pk_parse_key, pk_parse_public_key, pk_parse_subpubkey, PKCS#8),
+  rsa.c (rsa_parse_key, rsa_parse_pubkey, rsa_complete, rsa_check_context, rsa_check_pubkey), pem.c,
+  base64.c, asn1parse.c, pkwrite.c, asn1write.c: Scripts/Core.Crypto/KeyCodec.cs, Pem.cs, Der.cs (STEP 1b).
+  Not ported: elliptic-curve keys (refused here; Godot would load one; this game never has one)
+  goldens: Goldens/Crypto/crypto_cases.txt key 3, text 51, private_text 17, key_file 12 of 13 ("no file" is
+  CryptoKey.load's, STEP 1c), key_file_public 4, der 63; key1-3 private, public and saved_file texts:
+  Tests/Core.Crypto/KeyCodecTests.cs (11 tests; signatures and ciphertexts of those cases: STEP 1c)
+  mbedtls 3.6 for RSA: rsa.c (rsa_rsassa_pkcs1_v15_encode, mbedtls_rsa_public, mbedtls_rsa_private's CRT
+  and its check of the answer with e and n, rsa_rsassa_pkcs1_v15_verify, rsa_rsaes_pkcs1_v15_encrypt's size
+  rule, mbedtls_rsa_gen_key's sizes and d = e^-1 mod lcm(p - 1, q - 1)), constant_time.c
+  (mbedtls_ct_rsaes_pkcs1_v15_unpadding), pk_wrap.c (rsa_verify_wrap's signature length), oid.c (the hash
+  OIDs): Scripts/Core.Crypto/Rsa.cs; the private-key operation and key generation are the system's
+  (System.Security.Cryptography RSACryptoServiceProvider: Mono's RSAManaged in the Editor and under IL2CPP,
+  OpenSSL under dotnet): Scripts/Core.Crypto/SystemRsa.cs (STEP 1c)
+  goldens (STEP 1c): key 3, load 10, key_file 13, key_file_public 4, reload 7 (made for STEP 1c), the key1-3
+  saved_file texts: Tests/Core.Crypto/CryptoKeyTests.cs (6 tests); sign 21, sign_digest 8, private_text 13
+  (those with a signature), verify 13, encrypt 18, encrypt_size 1, decrypt 7, generate 1, generate_size 6
+  (made for STEP 1c), and 8 PKCS#1 padding blocks made by the test from constant_time.c's rules (Godot's
+  encrypt never makes a bad one): Tests/Core.Crypto/RsaTests.cs (11 tests)
+engine:core/crypto 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
+  aes_context.cpp (AESContext: start's checks and their order, update in whole blocks, get_iv_state, finish),
+  hashing_context.cpp (HashingContext), crypto.cpp (Crypto.hmac_digest, constant_time_compare) and, in
+  modules/mbedtls/crypto_mbedtls.cpp, HMACContextMbedTLS (SHA-1 and SHA-256 only) and generate_random_bytes:
+  Scripts/Core.Crypto/GodotCrypto.cs AesContext, HashingContext, HmacContext, GCrypto.HmacDigest,
+  ConstantTimeCompare, GenerateRandomBytes; mbedtls's AES-CBC chaining (aes.c mbedtls_aes_crypt_cbc) over the
+  system's AES blocks, the hashes, HMAC and the generator: Scripts/Core.Crypto/SystemCiphers.cs (STEP 1d).
+  Assets/WolfArena/link.xml keeps the System.Security.Cryptography classes of SystemRsa and SystemCiphers in
+  an IL2CPP build
+  goldens (STEP 1d): aes 25, hash 19, hash_text 3, hmac 14, hmac_digest 10, random 7, ctc 7:
+  Tests/Core.Crypto/AesHashHmacTests.cs (8 tests, one of them 4 KB of CBC in many updates against the
+  system's own CBC)
+scripts/cloud.gd 19eeff1 ab0fb96
+  Not ported yet (Cloud: STEP 2). _seal / _unseal's packet layout (0x01 | IV | AES-256-CBC of the JSON, padded |
+  HMAC-SHA256) is pinned by goldens: seal 6 (made for STEP 1d from the real _seal; make_crypto.gd keeps a
+  packet while _unseal still opens it), opened and made again from the same IV by AesContext and HmacDigest in
+  Tests/Core.Crypto/NetSecurityUnitTests.cs SealedPacketLayout; the port of _seal and _unseal: STEP 3b
+tests/net_security_unit.gd 19eeff1 762307b
+  _key_texts, its crypto half (the game's text taken and verified, the same key in the test's 9 other
+  spellings loads as Godot's loader takes it with another hash each, texts that only have a key's length load
+  nothing, _fake("nobody") loads and verifies nothing): Tests/Core.Crypto/NetSecurityUnitTests.cs KeyTexts.
+  Its Cloud half (key_text_ok, verify_signed, the lobby list, the friend search) and the other cases (all
+  Cloud's: lobby, groups, quick match, inbox, floods, team senders): STEP 2b, STEP 3 and the social lane

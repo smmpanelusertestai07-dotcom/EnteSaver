@@ -1,0 +1,112 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+
+namespace WolfArena.Server.Tests
+{
+    /// <summary>
+    /// Every const of scripts/server_api.gd at the pin (Goldens/Server/consts.json: JSON.stringify's text of each,
+    /// so 8.0 is a float and 8 an int) is ServerApi's const of the same UPPER_SNAKE name with the same value, and
+    /// ServerApi has no other.
+    /// </summary>
+    public class ServerConstsTests
+    {
+        static readonly Regex UpperSnake = new Regex("^[A-Z][A-Z0-9_]*$");
+
+        [Test]
+        public void EveryConstIsGodots()
+        {
+            var golden = Golden.Obj(Golden.Load("consts.json")["consts"]);
+            var mine = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (FieldInfo f in typeof(ServerApi).GetFields(BindingFlags.Public | BindingFlags.Static))
+            {
+                if (UpperSnake.IsMatch(f.Name) && (f.IsLiteral || f.IsInitOnly))
+                    mine[f.Name] = f.GetValue(null);
+            }
+            var missing = new List<string>();
+            foreach (string name in golden.Keys)
+            {
+                if (!mine.ContainsKey(name))
+                    missing.Add(name);
+            }
+            var extra = new List<string>();
+            foreach (string name in mine.Keys)
+            {
+                if (!golden.ContainsKey(name))
+                    extra.Add(name);
+            }
+            Assert.That(missing, Is.Empty, "Godot's consts ServerApi lacks");
+            Assert.That(extra, Is.Empty, "ServerApi consts Godot does not have");
+            Assert.That(golden.Count, Is.EqualTo(95));
+            foreach (var kv in golden)
+                Assert.That(GodotText(mine[kv.Key]), Is.EqualTo(Golden.Str(kv.Value)), kv.Key);
+        }
+
+        [Test]
+        public void VersionCodeIsTheGodotGamesAndTheVersionNameIsBuildInfos()
+        {
+            // tests/server_unit.gd _version: VERSION_CODE is export_presets.cfg's version/code (31 at the pin; so
+            // is BuildInfo.VersionCode, core's copy of both numbers), and hello says the version name
+            Assert.That(ServerApi.VERSION_CODE, Is.EqualTo(31));
+            Assert.That(ServerApi.VERSION_CODE, Is.EqualTo(WolfArena.Core.BuildInfo.VersionCode));
+            Assert.That(Golden.Str(Golden.Load("signing.json")["version_name"]), Is.EqualTo(WolfArena.Core.BuildInfo.Version));
+        }
+
+        /// A C# const as Godot's JSON.stringify writes the GDScript one (sorted keys, no spaces).
+        static string GodotText(object v)
+        {
+            switch (v)
+            {
+                case string s:
+                    return Quote(s);
+                case long n:
+                    return n.ToString(CultureInfo.InvariantCulture);
+                case double d:
+                    // (the consts' floats are whole, or 1.5: Godot writes a whole float with ".0")
+                    return d == Math.Floor(d) ? d.ToString("0", CultureInfo.InvariantCulture) + ".0" : d.ToString("R", CultureInfo.InvariantCulture);
+                case IReadOnlyList<long> ints:
+                    return "[" + string.Join(",", Map(ints, x => GodotText(x))) + "]";
+                case IReadOnlyList<string> texts:
+                    return "[" + string.Join(",", Map(texts, Quote)) + "]";
+                case IReadOnlyList<(string id, long coins, long inr)> packs:
+                    return "[" + string.Join(",", Map(packs, p => "{\"coins\":" + GodotText(p.coins) + ",\"id\":" + Quote(p.id) + ",\"inr\":" + GodotText(p.inr) + "}")) + "]";
+                case IReadOnlyDictionary<string, string> words:
+                    return Dict(words, Quote);
+                case IReadOnlyDictionary<string, IReadOnlyList<string>> lists:
+                    return Dict(lists, GodotText);
+            }
+            throw new ArgumentException("a const of a kind this test does not write: " + v?.GetType());
+        }
+
+        static string Dict<T>(IReadOnlyDictionary<string, T> d, Func<T, string> value)
+        {
+            var keys = new List<string>(d.Keys);
+            keys.Sort(StringComparer.Ordinal);
+            return "{" + string.Join(",", Map(keys, k => Quote(k) + ":" + value(d[k]))) + "}";
+        }
+
+        static List<string> Map<T>(IEnumerable<T> items, Func<T, string> f)
+        {
+            var list = new List<string>();
+            foreach (T x in items)
+                list.Add(f(x));
+            return list;
+        }
+
+        static string Quote(string s)
+        {
+            var sb = new StringBuilder("\"");
+            foreach (char c in s)
+            {
+                if (c == '"' || c == '\\')
+                    sb.Append('\\');
+                sb.Append(c);
+            }
+            return sb.Append('"').ToString();
+        }
+    }
+}
