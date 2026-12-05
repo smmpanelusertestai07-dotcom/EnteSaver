@@ -12,7 +12,8 @@ extends Node
 ## (both wallets, the total, ADD COINS cards; opened from the diamonds' "+": WIN DIAMONDS IN PAID
 ## CUSTOM ROOMS), TRANSACTIONS (ALL with each row's wallet, ADDED, WITHDRAWALS with REQUESTED / PAID /
 ## REJECTED and the notes, SERVER NOT REACHABLE), the UPI ID typed over a fake keyboard (KeyboardLift's
-## bar), WITHDRAW short of diamonds (YOU NEED 100 DIAMONDS TO WITHDRAW) and with them, its request
+## bar), WITHDRAW short of diamonds (YOU NEED 100 DIAMONDS TO WITHDRAW), following the diamonds and
+## the amounts offered while it is open (8 amounts: two rows inside the form) and with them, its request
 ## (REQUEST SENT), the PAY page's BACK / CANCEL, a payment found paid, parts switched off (NOT
 ## AVAILABLE RIGHT NOW), a maintenance, UPDATE NEEDED, the server full.
 ## Checks on the way: 56 px touch targets, the bar right on the fake keyboard, texts that fit, the
@@ -35,6 +36,7 @@ var _t1_state := "open"               # its page's state,
 var _t1_listed := true                # whether GET /v1/t/open lists it,
 var _t1_made := 0                     # and when it was made (server ms)
 var _paths: Array = []                # the paths asked of the fake server (the newest 200)
+var _asked_n := 0                     # how many it was asked in all (_since's marks)
 
 
 func run(at: Node) -> int:
@@ -257,16 +259,18 @@ func run(at: Node) -> int:
 	# "bad" says so in plain words, never SERVER NOT REACHABLE; the settings come again soon and the
 	# page follows them
 	_cfg = keep_cfg.merged({"fees": [30, 60]})
-	var asked := _paths.size()
+	var asked := _asked_n
 	await _tap(m.find_child("RoomCreate", true, false) as Control)
 	await at.wait(0.4)
-	_check(_paths.slice(asked).has("/v1/t/create") and lobby.friends._net_note == ServerApi.FEE_GONE_TEXT and Server.paid.is_empty(),
+	_check(_since(asked).has("/v1/t/create") and lobby.friends._net_note == ServerApi.FEE_GONE_TEXT and Server.paid.is_empty(),
 		"a fee the server no longer takes: %s" % lobby.friends._net_note)
-	await at.wait(ServerApi.CFG_NOW_S + 1.0)
+	await _until(func() -> bool: return lobby.dialogs.modal != null and lobby.dialogs.modal.find_child("RoomFee_30", true, false) != null,
+		ServerApi.CFG_NOW_S + 2.0)
 	m = lobby.dialogs.modal
-	_check(_paths.slice(asked).has(ServerApi.STATUS_PATH) and m.find_child("RoomFee_30", true, false) != null
+	_check(_since(asked).has(ServerApi.STATUS_PATH) and m.find_child("RoomFee_30", true, false) != null
 		and m.find_child("RoomFee_50", true, false) == null and int(lobby.friends.room_draft.fee) == 60
-		and lobby.friends._net_note == ServerApi.FEE_GONE_TEXT, "... the settings asked again at once, the page shows the fees of now")
+		and lobby.friends._net_note == ServerApi.FEE_GONE_TEXT, "... the settings asked again at once, the page shows the fees of now (%s; fee %s; %s)"
+		% [str(_since(asked)), str(lobby.friends.room_draft.get("fee")), str(Server.fees())])
 	await at.shot("u04a_fees_changed")
 	_cfg = keep_cfg
 	Server.fetch_config()
@@ -425,6 +429,7 @@ func run(at: Node) -> int:
 	_win = 60
 	Server.poll_lobby()
 	await at.wait(0.3)
+	var follows := [Server.coins_changed.get_connections().size(), Server.config_changed.get_connections().size()]
 	LobbyCoins.open_withdraw(lobby)
 	await at.wait(0.5)
 	m = lobby.dialogs.modal
@@ -435,6 +440,40 @@ func run(at: Node) -> int:
 	_check(m.find_child("CoinsPaidGo", true, false) != null, "WITHDRAW short of diamonds: where they are won (PAID CUSTOM)")
 	_check(_fits(m), "WITHDRAW: every text fits")
 	await at.shot("u13a_withdraw_short")
+	# diamonds that come while WITHDRAW is open (a prize, a refund): the page follows them
+	_win = 120
+	Server.poll_lobby()
+	await _until(func() -> bool: return _text(lobby.dialogs.modal, "WithdrawHave") == "120", 4.0)
+	await at.wait(0.2)
+	m = lobby.dialogs.modal
+	_check(not (m.find_child("WithdrawAmount_100", true, false) as Button).disabled and not (m.find_child("WithdrawNeed", true, false) as Control).visible
+		and not (m.find_child("WithdrawGo", true, false) as Button).disabled and _text(m, "WithdrawHave") == "120"
+		and not (m.find_child("WithdrawHint", true, false) as Control).visible, "WITHDRAW open while 60 diamonds become 120: the page follows")
+	# the owner offers 8 amounts (the most the settings hold) while it is open: two rows inside the
+	# form; the diamonds, the rate, WITHDRAW and every amount on the screen
+	var keep_amounts := _cfg.duplicate(true)
+	var eight := [100, 200, 300, 500, 1000, 2000, 5000, 100000]
+	_cfg = keep_amounts.merged({"withdraw_amounts": eight})
+	Server.fetch_config()
+	await _until(func() -> bool: return lobby.dialogs.modal.find_child("WithdrawAmount_100000", true, false) != null, 4.0)
+	await at.wait(0.3)
+	m = lobby.dialogs.modal
+	var vis := get_viewport().get_visible_rect().grow(0.5)
+	var form := m.find_child("WithdrawForm", true, false) as Control
+	var inside := form != null and form.size.x <= LobbyCoins.WITHDRAW_FORM_W + 0.5
+	for n: int in eight:
+		var c := m.find_child("WithdrawAmount_%d" % n, true, false) as Control
+		inside = (inside and c != null and form.get_global_rect().grow(0.5).encloses(c.get_global_rect()) and vis.encloses(c.get_global_rect())
+			and c.size.y >= 56.0 and c.size.x >= 120.0)
+	for nm: String in ["WithdrawUpi", "WithdrawGo", "WithdrawCard", "WithdrawHave", "WithdrawRate", "WithdrawHow"]:
+		var c2 := m.find_child(nm, true, false) as Control
+		inside = inside and c2 != null and vis.encloses(c2.get_global_rect())
+	_check(inside and (m.find_child("WithdrawAmounts", true, false) as GridContainer).columns == LobbyCoins.AMOUNT_COLS and _fits(m),
+		"WITHDRAW with 8 amounts: two rows inside the form; the diamonds, the rate, WITHDRAW on the screen")
+	await at.shot("u13c_withdraw_8_amounts")
+	_cfg = keep_amounts
+	Server.fetch_config()
+	await at.wait(0.5)
 	# WITHDRAW with them
 	_win = 120
 	Server.poll_lobby()
@@ -472,6 +511,8 @@ func run(at: Node) -> int:
 	await at.shot("u16_cancel_payment")
 	lobby.dialogs.close_modal()
 	await at.wait(0.3)
+	_check(follows == [Server.coins_changed.get_connections().size(), Server.config_changed.get_connections().size()],
+		"WITHDRAW's follow let go of Server with its page (%s)" % str(follows))
 	Server.coins_added.emit(100)
 	await at.wait(0.35)
 	await at.shot("u17_coins_added")
@@ -647,11 +688,18 @@ func _asked(path: String) -> bool:
 	return path in _paths
 
 
-## Waits until `cond` holds, `limit` s at most.
+## The paths asked since `mark` (an earlier _asked_n), oldest first (the newest 200 at most).
+func _since(mark: int) -> Array:
+	return _paths.slice(maxi(0, _paths.size() - (_asked_n - mark)))
+
+
+## Waits until `cond` holds, `limit` s at most: the game's seconds, as its timers count them (a busy
+## machine's slow frames each count a capped step, so they run behind the clock on the wall).
 func _until(cond: Callable, limit: float) -> void:
-	var end := Time.get_ticks_msec() + int(limit * 1000.0)
-	while not bool(cond.call()) and Time.get_ticks_msec() < end:
+	var waited := 0.0
+	while not bool(cond.call()) and waited < limit:
 		await _at.wait(0.2)
+		waited += 0.2
 
 
 ## A TRANSACTIONS row of the kind `kind` (and that diamonds' part, when given).
@@ -736,6 +784,7 @@ func _fake_keyboard() -> CanvasLayer:
 
 func _fake(req: Dictionary, done: Callable) -> void:
 	_paths.append(String(req.path).trim_prefix(ServerApi.base_path()))
+	_asked_n += 1
 	if _paths.size() > 200:
 		_paths.pop_front()
 	var a := _answer(String(req.method), String(req.path).trim_prefix(ServerApi.base_path()), String(req.body))

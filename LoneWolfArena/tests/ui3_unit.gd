@@ -270,6 +270,18 @@ func _wallet_ui() -> void:
 		"withdraw: an amount's line: its rupees (1 diamond = ₹1), or how many diamonds it still needs")
 	_check(LobbyCoins.amount_line(100, 250, false) == "" and LobbyCoins.amount_line(100, 60, false) == "NEED 40 MORE",
 		"withdraw: no rupees on an amount while a coin sells for less than a diamond pays out")
+	# the amounts' rows: up to 3 chips of 200 px, more in rows of 4 sharing the form's width (the 8 the
+	# settings may hold in two rows); the biggest amount and its NEED n MORE still fit such a chip
+	_check(LobbyCoins.amount_cols(1) == 1 and LobbyCoins.amount_cols(3) == 3 and LobbyCoins.amount_cols(4) == 4
+		and LobbyCoins.amount_cols(ServerApi.AMOUNTS_MAX) == 4 and ceili(ServerApi.AMOUNTS_MAX / 4.0) == 2
+		and 3 * 200.0 + 2 * 12.0 <= LobbyCoins.WITHDRAW_FORM_W, "withdraw: 3 amounts in a row, more in rows of 4 (8 in two rows)")
+	var chip_w := (LobbyCoins.WITHDRAW_FORM_W - 12.0 * (LobbyCoins.AMOUNT_COLS - 1)) / LobbyCoins.AMOUNT_COLS
+	var big := str(ServerApi.AMOUNT_MAX)
+	var need_big := LobbyCoins.amount_line(ServerApi.AMOUNT_MAX, 1)
+	_check(HudDraw.text_width(big, LobbyCoins.fit_px(big, 30, 18, chip_w - 50.0, "number"), "number") <= chip_w - 50.0
+		and HudDraw.text_width(need_big, LobbyCoins.fit_px(need_big, 16, 11, chip_w - 14.0, "heavy"), "heavy") <= chip_w - 14.0
+		and LobbyCoins.fit_px("100", 30, 18, chip_w - 50.0, "number") == 30,
+		"withdraw: %d and %s fit a chip of a row of 4 (%.0f px); a short amount keeps its size" % [ServerApi.AMOUNT_MAX, need_big, chip_w])
 	_check(LobbyCoins.need_line([100], 60) == "YOU NEED 100 DIAMONDS TO WITHDRAW" and LobbyCoins.need_line([100], 100) == ""
 		and LobbyCoins.need_line([100], -1) == "" and LobbyCoins.need_line([200, 500], 150) == "YOU NEED 200 DIAMONDS TO WITHDRAW"
 		and LobbyCoins.need_line([], 0) == "", "withdraw: YOU NEED 100 DIAMONDS TO WITHDRAW when none is covered")

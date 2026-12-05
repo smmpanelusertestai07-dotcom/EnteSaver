@@ -1294,15 +1294,22 @@ static func coin_field(placeholder: String, max_len: int) -> LineEdit:
 
 
 ## WITHDRAW (WithdrawPage): diamonds to a UPI ID, which the game's operator checks and pays by hand.
-## Left the form: the UPI ID (WithdrawUpi, checked like name@bank), the amounts the server takes now
-## (WithdrawAmount_<n>: the diamonds and their rupees; one the diamonds cannot cover is greyed and
-## says how many more it needs), YOU NEED n DIAMONDS TO WITHDRAW (WithdrawNeed) when none is covered,
-## the note (WithdrawNote: why not), WITHDRAW (WithdrawGo: a confirm, then POST /v1/withdraw) and,
-## short of diamonds, WIN DIAMONDS IN PAID CUSTOM ROOMS (CoinsWinHint: PAID CUSTOM). Right
-## the DIAMONDS the player has (WithdrawHave), the rate (WithdrawRate: "100 DIAMONDS = ₹100") and how
-## it works (WithdrawHow). Switched off (or a maintenance): NOT AVAILABLE RIGHT NOW and why on top
-## (WithdrawClosed), WITHDRAW greyed. Done: the request's panel (withdraw_done).
+## Left the form (WITHDRAW_FORM_W wide whatever the server offers): the UPI ID (WithdrawUpi, checked
+## like name@bank), the amounts the server takes now (WithdrawAmounts: up to AMOUNT_ROW 200 px chips
+## in a row, more in rows of AMOUNT_COLS that share the form's width; WithdrawAmount_<n>: the
+## diamonds and their rupees; one the diamonds cannot cover is greyed and says how many more it
+## needs), YOU NEED n DIAMONDS TO WITHDRAW (WithdrawNeed) when none is covered, the note
+## (WithdrawNote: why not), WITHDRAW (WithdrawGo: a confirm, then POST /v1/withdraw) and, short of
+## diamonds, WIN DIAMONDS IN PAID CUSTOM ROOMS (CoinsWinHint: PAID CUSTOM). Right the DIAMONDS the
+## player has (WithdrawHave), the rate (WithdrawRate: "100 DIAMONDS = ₹100") and how it works
+## (WithdrawHow). Switched off (or a maintenance): NOT AVAILABLE RIGHT NOW and why on top
+## (WithdrawClosed), WITHDRAW greyed. All of it but the UPI ID and the note follows the wallets and
+## the settings while the page is open (WithdrawFollow, withdraw_fill). Done: the request's panel
+## (withdraw_done).
 static var withdraw_amount := 0       # the amount picked (one not offered now: the first one covered)
+const WITHDRAW_FORM_W := 640.0
+const AMOUNT_ROW := 3                 # amounts that still fit one row of 200 px chips ..
+const AMOUNT_COLS := 4                # .. more: rows of this many chips, as wide as the form allows
 
 
 ## The amount WITHDRAW starts on: the one picked before when the server still offers it and the
@@ -1334,6 +1341,12 @@ static func need_line(amounts: Array, have: int) -> String:
 	return "YOU NEED %d DIAMONDS TO WITHDRAW" % int(amounts[0])
 
 
+## The columns of WITHDRAW's amounts: one row up to AMOUNT_ROW, else AMOUNT_COLS (at most two rows of
+## the AMOUNTS_MAX the server may offer).
+static func amount_cols(n: int) -> int:
+	return clampi(n, 1, AMOUNT_ROW) if n <= AMOUNT_ROW else AMOUNT_COLS
+
+
 static func open_withdraw(lobby: Lobby, upi := "") -> void:
 	var page := lobby.dialogs.open_page("WITHDRAW", false)
 	lobby.dialogs.modal.set_meta("on_back", open_page.bind(lobby, "win"))
@@ -1343,9 +1356,9 @@ static func open_withdraw(lobby: Lobby, upi := "") -> void:
 	root.add_theme_constant_override("separation", 12)
 	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(root)
-	var why := Server.closed_why("withdraw")
-	if why != "":
-		root.add_child(closed_strip(why, "WithdrawClosed"))
+	var top := VBoxContainer.new()
+	top.name = "WithdrawTop"                  # (WithdrawClosed when it is closed: withdraw_fill)
+	root.add_child(top)
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 22)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1353,16 +1366,13 @@ static func open_withdraw(lobby: Lobby, upi := "") -> void:
 	var form := VBoxContainer.new()
 	form.name = "WithdrawForm"
 	form.add_theme_constant_override("separation", 10)
-	form.custom_minimum_size = Vector2(640, 0)
+	form.custom_minimum_size = Vector2(WITHDRAW_FORM_W, 0)
 	cols.add_child(form)
 	var side := VBoxContainer.new()
 	side.name = "WithdrawSide"
 	side.add_theme_constant_override("separation", 12)
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(side)
-	var have := Server.win_coins if Server.wallets_known() else -1
-	var amounts := Server.withdraw_amounts()
-	withdraw_amount = pick_amount(amounts, withdraw_amount, have)
 	# the form
 	form.add_child(UI.section("UPI ID"))
 	var le := coin_field("NAME@BANK", 60)
@@ -1371,21 +1381,13 @@ static func open_withdraw(lobby: Lobby, upi := "") -> void:
 	le.set_meta("kb_action", "OK")
 	form.add_child(le)
 	form.add_child(UI.section("AMOUNT"))
-	var chips := HBoxContainer.new()
+	var chips := GridContainer.new()
 	chips.name = "WithdrawAmounts"
-	chips.add_theme_constant_override("separation", 12)
+	chips.add_theme_constant_override("h_separation", 12)
+	chips.add_theme_constant_override("v_separation", 12)
 	form.add_child(chips)
-	for n: int in amounts:
-		var b := amount_chip(n, have)
-		chips.add_child(b)
-		b.pressed.connect(func() -> void:
-			withdraw_amount = n
-			for o in chips.get_children():
-				o.set_meta("on", String(o.name) == "WithdrawAmount_%d" % n)
-				(o as Control).queue_redraw())
-	var need := UI.label(need_line(amounts, have), 20, UI.ACCENT, "heavy")
+	var need := UI.label("", 20, UI.ACCENT, "heavy")
 	need.name = "WithdrawNeed"
-	need.visible = need.text != ""
 	need.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	form.add_child(need)
 	var note := UI.label("", 18, UI.BAD.lightened(0.2), "bold")
@@ -1394,10 +1396,10 @@ static func open_withdraw(lobby: Lobby, upi := "") -> void:
 	form.add_child(note)
 	var go := UI.button("WITHDRAW", 24, "primary", Vector2(300, 64))
 	go.name = "WithdrawGo"
-	go.disabled = why != "" or need.text != "" or amounts.is_empty() or Server.closed or Server.full
 	form.add_child(go)
-	if need.text != "":
-		form.add_child(_win_hint(lobby))          # (short of diamonds: where they are won)
+	var hint := VBoxContainer.new()
+	hint.name = "WithdrawHint"                # (short of diamonds: where they are won)
+	form.add_child(hint)
 	go.pressed.connect(func() -> void:
 		var id := ServerApi.clean_upi(le.text)
 		if id == "":
@@ -1424,34 +1426,110 @@ static func open_withdraw(lobby: Lobby, upi := "") -> void:
 	cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ch.add_child(cv)
 	cv.add_child(UI.label("YOUR DIAMONDS", 18, GEM_BLUE, "heavy"))
-	var hv := UI.label(win_text(), 52, UI.TEXT if Server.wallets_known() else UI.TEXT_DIM, "number")
+	var hv := UI.label("", 52, UI.TEXT, "number")
 	hv.name = "WithdrawHave"
 	cv.add_child(hv)
-	var low := int(amounts[0]) if not amounts.is_empty() else 0
-	var rate := UI.label("%d DIAMONDS = ₹%d" % [low, low * ServerApi.DIAMOND_INR], 22, UI.TEXT, "heavy")
+	var rate := UI.label("", 22, UI.TEXT, "heavy")
 	rate.name = "WithdrawRate"
-	rate.visible = Server.withdraw_priced()        # (no rupee rate while a coin sells for less)
 	side.add_child(rate)
 	var how := UI.label("Only diamonds (prizes of paid matches) can be withdrawn, not coins. The game's operator checks each request and pays it by hand to your UPI ID. TRANSACTIONS shows its state: REQUESTED, then PAID, or REJECTED with the reason (the diamonds come back).",
 		16, UI.TEXT_DIM, "semi")
 	how.name = "WithdrawHow"
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	side.add_child(how)
+	withdraw_fill(lobby, root)
+	var follow := WithdrawFollow.new()
+	follow.name = "WithdrawFollow"
+	follow.lobby = lobby
+	follow.root = root
+	root.add_child(follow)
+	Server.coins_changed.connect(follow.later.unbind(1))     # (a node of the page: let go with it)
+	Server.config_changed.connect(follow.later)
+
+
+## WITHDRAW's parts that follow the wallets and the settings (open_withdraw builds the page, this
+## fills it, WithdrawFollow again on a change): why it is closed (WithdrawClosed), the amounts offered
+## now (the one picked kept when it still can be), YOU NEED n DIAMONDS TO WITHDRAW, WITHDRAW's state
+## (greyed while a request is sending too), the hint short of diamonds, the diamonds and the rate (no
+## rupees while a coin sells for less than a diamond pays out). The UPI ID typed and the note stay.
+static func withdraw_fill(lobby: Lobby, root: Control) -> void:
+	var why := Server.closed_why("withdraw")
+	var top := root.get_node(^"WithdrawTop") as Control
+	for c in top.get_children():
+		top.remove_child(c)
+		c.queue_free()
+	if why != "":
+		top.add_child(closed_strip(why, "WithdrawClosed"))
+	var have := Server.win_coins if Server.wallets_known() else -1
+	var amounts := Server.withdraw_amounts()
+	var priced := Server.withdraw_priced()
+	withdraw_amount = pick_amount(amounts, withdraw_amount, have)
+	var chips := root.find_child("WithdrawAmounts", true, false) as GridContainer
+	for c in chips.get_children():
+		chips.remove_child(c)
+		c.queue_free()
+	chips.columns = amount_cols(amounts.size())
+	for n: int in amounts:
+		var b := amount_chip(n, have, amounts.size() > AMOUNT_ROW, priced)
+		chips.add_child(b)
+		b.pressed.connect(func() -> void:
+			withdraw_amount = n
+			for o in chips.get_children():
+				o.set_meta("on", String(o.name) == "WithdrawAmount_%d" % n)
+				(o as Control).queue_redraw())
+	var need := root.find_child("WithdrawNeed", true, false) as Label
+	need.text = need_line(amounts, have)
+	need.visible = need.text != ""
+	var go := root.find_child("WithdrawGo", true, false) as Button
+	go.disabled = why != "" or need.text != "" or amounts.is_empty() or Server.closed or Server.full or bool(go.get_meta("sending", false))
+	var hint := root.find_child("WithdrawHint", true, false) as Control
+	if need.text != "" and hint.get_child_count() == 0:
+		hint.add_child(_win_hint(lobby))
+	hint.visible = need.text != ""
+	var hv := root.find_child("WithdrawHave", true, false) as Label
+	hv.text = win_text()
+	hv.add_theme_color_override("font_color", UI.TEXT if Server.wallets_known() else UI.TEXT_DIM)
+	var low := int(amounts[0]) if not amounts.is_empty() else 0
+	var rate := root.find_child("WithdrawRate", true, false) as Label
+	rate.text = "%d DIAMONDS = ₹%d" % [low, low * ServerApi.DIAMOND_INR]
+	rate.visible = priced and low > 0             # (no rupee rate while a coin sells for less)
+
+
+## Keeps WITHDRAW in step with the wallets and the settings (withdraw_fill, once a frame at most); it
+## goes with the page, and so do its connections to the autoload Server.
+class WithdrawFollow extends Node:
+	var lobby: Lobby
+	var root: Control
+	var _asked := false
+
+	func later() -> void:
+		if not _asked:
+			_asked = true
+			fill.call_deferred()
+
+	func fill() -> void:
+		_asked = false
+		if is_inside_tree() and is_instance_valid(root):
+			LobbyCoins.withdraw_fill(lobby, root)
 
 
 ## An amount of WITHDRAW (WithdrawAmount_<n>, meta "on" when picked): our gem and the number, under
-## it the rupees, or NEED n MORE greyed (disabled) when the diamonds cannot cover it.
-static func amount_chip(n: int, have: int) -> Button:
+## it the rupees (none when not `priced`), or NEED n MORE greyed (disabled) when the diamonds cannot
+## cover it. 200 px wide, or (`share`: more amounts than one row holds) a share of the form's width,
+## its words made smaller to fit it.
+static func amount_chip(n: int, have: int, share := false, priced := true) -> Button:
 	var b := Button.new()
 	b.name = "WithdrawAmount_%d" % n
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(200, 80)
+	b.custom_minimum_size = Vector2(0.0 if share else 200.0, 80)
+	if share:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	b.disabled = have >= 0 and have < n
 	b.set_meta("on", withdraw_amount == n and not b.disabled)
 	for sn in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 		b.add_theme_stylebox_override(sn, StyleBoxEmpty.new())
-	var under := amount_line(n, have, Server.withdraw_priced())
+	var under := amount_line(n, have, priced)
 	b.draw.connect(func() -> void:
 		var r := Rect2(Vector2.ZERO, b.size)
 		var lit := bool(b.get_meta("on", false))
@@ -1460,14 +1538,24 @@ static func amount_chip(n: int, have: int) -> Button:
 		pts.append(pts[0])
 		b.draw_polyline(pts, UI.ACCENT if lit else (Color(GEM_BLUE, 0.55) if not b.disabled else Color(1, 1, 1, 0.15)), 3.0 if lit else 1.5)
 		var t := str(n)
-		var tw := HudDraw.text_width(t, 30, "number")
+		var fs := fit_px(t, 30, 18, r.size.x - 50.0, "number")
+		var tw := HudDraw.text_width(t, fs, "number")
 		var x := r.get_center().x - (tw + 34.0) * 0.5
 		draw_gem(b, Vector2(x + 13.0, 30.0), 12.0, 1.0 if not b.disabled else 0.4)
-		HudDraw.text(b, t, Vector2(x + 34.0, 30.0), 30, UI.TEXT if not b.disabled else UI.TEXT_DIM, 0, 0, "number")
-		HudDraw.text(b, under, Vector2(r.get_center().x, 62.0), 16, (UI.ACCENT if lit else UI.TEXT_DIM) if not b.disabled else UI.BAD.lightened(0.25),
-			1, 0, "heavy"))
+		HudDraw.text(b, t, Vector2(x + 34.0, 30.0), fs, UI.TEXT if not b.disabled else UI.TEXT_DIM, 0, 0, "number")
+		HudDraw.text(b, under, Vector2(r.get_center().x, 62.0), fit_px(under, 16, 11, r.size.x - 14.0, "heavy"),
+			(UI.ACCENT if lit else UI.TEXT_DIM) if not b.disabled else UI.BAD.lightened(0.25), 1, 0, "heavy"))
 	b.pressed.connect(func() -> void: Audio.play("ui_select", -6.0))
 	return b
+
+
+## The largest font size from `size` down to `smallest` at which `t` is at most `w` px wide (drawn
+## with HudDraw).
+static func fit_px(t: String, size: int, smallest: int, w: float, kind: String) -> int:
+	var fs := size
+	while fs > smallest and HudDraw.text_width(t, fs, kind) > w:
+		fs -= 1
+	return fs
 
 
 static func _send_withdraw(lobby: Lobby, upi: String, amount: int) -> void:
@@ -1477,10 +1565,12 @@ static func _send_withdraw(lobby: Lobby, upi: String, amount: int) -> void:
 	var go := m.find_child("WithdrawGo", true, false) as Button
 	note.text = "SENDING..."
 	note.add_theme_color_override("font_color", UI.ACCENT)
+	go.set_meta("sending", true)                 # (greyed until the answer, whatever changes meanwhile)
 	go.disabled = true
 	Server.withdraw(upi, amount, func(ok: bool, data: Dictionary, err: String) -> void:
 		if not is_instance_valid(note):
 			return
+		go.set_meta("sending", false)
 		go.disabled = false
 		if not ok:
 			if err in ["maintenance", "off"]:
