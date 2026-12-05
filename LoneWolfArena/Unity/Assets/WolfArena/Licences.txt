@@ -14,7 +14,7 @@ THE GAME'S LICENCE NOTICE. Entries marked NOTICE need their copyright lines and 
 the game. The Unity game prints them as the Godot game does (scripts/licences.gd: Licences.publish()
 prints the notices to the system log, logcat on Android, at start): the port of licences.gd (not yet
 written) prints, in this order, the game's own line ("an original game ... except the parts credited
-below"), the CHARACTER line (CC0), the FONTS line with Fonts/LICENSE.txt, "Made with Unity" (the engine),
+below"), the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, "Made with Unity" (the engine),
 then every NOTICE entry below with its copyright lines, then the licence texts: the Apache License 2.0
 (with the LLVM Exceptions for libc++), the MIT licence (RadeonRays, the Sobol sampler, musl), NVIDIA's
 FXAA licence (its conditions and disclaimer word for word), the Boost and zlib licences. The texts come
@@ -68,6 +68,15 @@ com.unity.cloud.gltfast 6.21.0 (glTFast: imports the GLB models; its shaders shi
   Apache License 2.0, copyright 2023 Unity Technologies and the Unity glTFast authors. Free commercial
   use, change and distribution; a copy of the licence and the copyright notice go with the game. NOTICE.
 
+com.unity.inputsystem 1.20.1 (the Input System: touch input through EnhancedTouch, PLAN 2.4)
+  Unity Companion License (copyright Unity Technologies ApS): free use in applications made with Unity.
+  Unity's own code; no third-party notice.
+
+com.unity.ai.navigation 2.0.17 (AI Navigation: the NavMesh components the bots walk on; the NavMesh
+itself is the engine's com.unity.modules.ai, not Unity AI)
+  Unity Companion License (copyright Unity Technologies ApS): free use in applications made with Unity.
+  Unity's own code; no third-party notice.
+
 AndroidX (Android Jetpack) from Unity's Android build: androidx.appcompat 1.6.1, androidx.constraintlayout
 2.1.4, androidx.core 1.9.0 and what they pull in (activity, annotation, arch core, collection, concurrent
 futures, cursoradapter, customview, drawerlayout, emoji2, fragment, interpolator, lifecycle, loader,
@@ -100,18 +109,18 @@ LLVM libc++ (libc++_shared.so, the C++ library of the Android NDK in Unity's And
   whole, so its licence goes with the game. NOTICE.
   In the APK: libc++_shared.so
 
-Fonts/ - Rajdhani (ui_semibold.ttf, ui_bold.ttf; Indian Type Foundry), Teko (number.ttf,
+Resources/Fonts/ - Rajdhani (ui_semibold.ttf, ui_bold.ttf; Indian Type Foundry), Teko (number.ttf,
 number_light.ttf; The Teko Project Authors), Bebas Neue (title.ttf; The Bebas Neue Project Authors)
   SIL Open Font License 1.1: free use, embedding and distribution, commercial included; the licence
-  text stays with the fonts (Fonts/LICENSE.txt, the copyright lines and the whole licence); the fonts
+  text stays with the fonts (Resources/Fonts/LICENSE.txt, the copyright lines and the whole licence); the fonts
   may not be sold on their own. Copied unchanged from the Godot game (assets/fonts). NOTICE.
 
-Art/character/*.glb - the character's base body, skin, hair and clothes
+Resources/Art/character/*.glb - the character's base body, skin, hair and clothes
   From the MakeHuman / MPFB2 asset packs, CC0 1.0 (public domain dedication); assembled, recoloured,
   rigged and animated for this game. Copied unchanged from the Godot game (assets/character). Credited
   in the notice as the Godot game does.
 
-Art/props/*.glb, Audio/* (sounds and music)
+Resources/Art/props/*.glb, Resources/Audio/* (sounds and music)
   Made for this game with the scripts in the Godot game's source: ours. Copied unchanged from the Godot
   game (assets/props, assets/audio).
 

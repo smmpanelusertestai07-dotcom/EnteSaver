@@ -1,0 +1,14 @@
+{
+    "name": "WolfArena.Core.Rules",
+    "rootNamespace": "WolfArena.Core.Rules",
+    "references": ["WolfArena.Core"],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

@@ -7,7 +7,7 @@ namespace WolfArena.Game.Tests
         [Test]
         public void TheGameAssemblyLoads()
         {
-            Assert.That(typeof(WolfArena.Game.GameAssembly).Assembly.GetName().Name, Is.EqualTo(WolfArena.Game.GameAssembly.Name));
+            Assert.That(typeof(WolfArena.Game.GodotSpace).Assembly.GetName().Name, Is.EqualTo("WolfArena.Game"));
         }
     }
 }

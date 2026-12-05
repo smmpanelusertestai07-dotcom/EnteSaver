@@ -33,7 +33,7 @@ namespace WolfArena.App.Tests
             Assert.That(boot, Is.Not.Null, "the scene has the Bootstrap");
             Assert.That(boot.Title.text, Is.EqualTo("WOLF ARENA"));
             Assert.That(boot.Title.font.name, Is.EqualTo("title"), "the game's title font (Bebas Neue)");
-            Assert.That(boot.VersionLabel.text, Is.EqualTo("v" + BuildInfo.Version));
+            Assert.That(boot.VersionLabel.text, Is.EqualTo("v" + BuildInfo.UnityVersionName), "the test app's version name");
             Assert.That(Application.targetFrameRate, Is.EqualTo(Bootstrap.TargetFps));
             float until = Time.realtimeSinceStartup + 3f;
             while (!boot.FpsLabel.text.EndsWith(" ms") && Time.realtimeSinceStartup < until)

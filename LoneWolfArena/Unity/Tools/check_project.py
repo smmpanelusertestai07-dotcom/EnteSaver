@@ -10,11 +10,14 @@
   files: it copies the .meta files Unity makes back into the worktree).
 - Assembly definitions: WolfArena.<Area> is Scripts/<Area>/WolfArena.<Area>.asmdef and its tests
   Tests/<Area>/WolfArena.<Area>.Tests.asmdef (UNITY_INCLUDE_TESTS only); every runtime assembly has its
-  tests. The runtime layers: Core < Server, Net.Protocol, Save < Net < Game < UI < App; an assembly
-  references only lower layers, or its own area (WolfArena.Game.Bots and WolfArena.Game). The engine-free
-  areas (Core, Server, Net.Protocol, Save, and their sub-assemblies such as WolfArena.Core.Maths) have
-  noEngineReferences, reference only engine-free assemblies, and Dotnet/ builds each one with the same
-  references and its NUnit tests.
+  tests. The runtime layers: Core 0 < Save 1 < Server 2, Net.Protocol 2 < Net 3 < Game 4 < UI 5 < App 6;
+  an assembly references only lower layers, or its own area (WolfArena.UI.Hud and WolfArena.UI;
+  WolfArena.Core.Crypto and WolfArena.Core): Server and Net.Protocol never reference each other. The
+  engine-free areas (Core, Save, Server, Net.Protocol, and their sub-assemblies such as
+  WolfArena.Core.Crypto and WolfArena.Core.Rules) have noEngineReferences, reference only engine-free
+  assemblies, and Dotnet/ builds each one with the same references and its NUnit tests.
+- No Assets/WolfArena/Scripts/App/BuildKeys.Release.cs (or its .meta): the release build's generated keys
+  file exists only inside a build slot, never in a worktree or in git (PLAN 2.11; .gitignore names it).
 - ProjectSettings: companyName "Wolf Arena", no Unity Cloud project or organization id, every Unity
   service and data opt-in off; the Android saves in internal storage (AndroidPreferredDataLocation 2,
   ForceInternal, as the Godot game's user://; ForceSDCardPermission 0, write access internal); no
@@ -41,8 +44,12 @@ TEXT_EXT = {".cs", ".asmdef", ".asmref", ".json", ".txt", ".sh", ".py", ".asset"
             ".cginc", ".inputactions", ".controller", ".anim", ".overrideController", ".mask", ".preset", ""}
 MACHINE_PATH = re.compile(r"(?<![\w.])/(home|tmp|root)/|[A-Za-z]:\\Users\\")
 ENGINE_FREE = ["WolfArena.Core", "WolfArena.Server", "WolfArena.Net.Protocol", "WolfArena.Save"]
-LAYERS = [("WolfArena.Core", 0), ("WolfArena.Server", 1), ("WolfArena.Net.Protocol", 1), ("WolfArena.Save", 1),
-          ("WolfArena.Net", 2), ("WolfArena.Game", 3), ("WolfArena.UI", 4), ("WolfArena.App", 5)]
+LAYERS = [("WolfArena.Core", 0), ("WolfArena.Save", 1), ("WolfArena.Server", 2), ("WolfArena.Net.Protocol", 2),
+          ("WolfArena.Net", 3), ("WolfArena.Game", 4), ("WolfArena.UI", 5), ("WolfArena.App", 6)]
+LAYER_TEXT = "Core < Save < Server, Net.Protocol < Net < Game < UI < App"
+# The release build's generated keys (SAVE_SECRET, the signers): written only into a build slot (PLAN 2.11).
+RELEASE_KEYS_DIR = os.path.join("Assets", "WolfArena", "Scripts", "App")
+RELEASE_KEYS = "BuildKeys.Release.cs"
 PREFIX = "WolfArena."
 # Packages that report to Unity, link the project to Unity's cloud or bring Unity AI: a name that starts with
 # one of these is refused, unless it is in ALLOWED_PACKAGES (the same lists as ProjectSetup.cs).
@@ -87,6 +94,22 @@ def area(name):
 def engine_free(name):
     found = area(name)
     return found is not None and found[0] in ENGINE_FREE
+
+
+def layer_problem(name, ref):
+    """Why the runtime assembly `name` may not reference `ref` (None when it may): only a lower layer, or its own area."""
+    own, other = area(name), area(ref)
+    if own is None or other is None or other[0] == own[0] or other[1] < own[1]:
+        return None
+    return "%s may only use lower layers (%s) or its own area, not %s" % (name, LAYER_TEXT, ref)
+
+
+def release_keys_problems(root):
+    """The release build's keys file (or its .meta) in the project: never outside a build slot."""
+    folder = os.path.join(root, RELEASE_KEYS_DIR)
+    found = sorted(n for n in os.listdir(folder) if n.startswith(RELEASE_KEYS)) if os.path.isdir(folder) else []
+    return ["%s: the release build's keys file never sits in a worktree or in git (Tools/build_apk.sh --release "
+            "writes it only into its build slot): delete it" % os.path.join(RELEASE_KEYS_DIR, n) for n in found]
 
 
 def main():
@@ -160,15 +183,16 @@ def main():
                 if not engine_free(r):
                     problem(rel(path) + ": the engine-free %s may only reference engine-free assemblies, not %s" % (name, r))
             check_dotnet(name, refs)
-        own = area(name)
-        if own is not None and not editor_only:
+        if not editor_only:
             for r in refs:
-                other = area(r)
-                if other is not None and other[1] >= own[1] and other[0] != own[0]:
-                    problem(rel(path) + ": %s may only use lower layers (Core < Server, Net.Protocol, Save < Net < Game < UI < App) or its own area, not %s" % (name, r))
+                why = layer_problem(name, r)
+                if why:
+                    problem(rel(path) + ": " + why)
     for name in ENGINE_FREE:
         if name not in asmdefs:
             problem("Assets: no %s.asmdef" % name)
+    for line in release_keys_problems(ROOT):
+        problem(line)
 
     settings = os.path.join(ROOT, "ProjectSettings", "ProjectSettings.asset")
     if os.path.isfile(settings):

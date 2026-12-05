@@ -6,16 +6,19 @@ WHERE THINGS ARE
     .gdignore                            keeps the Godot editor and CI out of this folder (must stay)
     Assets/WolfArena/Scripts/<Area>/     the code: one assembly per folder, WolfArena.<Area>.asmdef
     Assets/WolfArena/Tests/<Area>/       its tests: WolfArena.<Area>.Tests.asmdef
-    Assets/WolfArena/Art, Audio, Fonts   copies of the Godot game's GLB models, sounds and fonts (same names)
-    Assets/WolfArena/Scenes              Bootstrap.unity (the first scene) and the others
-    Assets/WolfArena/Resources           only what code loads by name at run time (it all ships)
+    Assets/WolfArena/Resources           what code loads by name at run time (Resources.Load; it all ships):
+                                         Art/character, Art/props (the Godot game's GLB models), Audio
+                                         (its sounds), Fonts (its fonts), same file names; Art/UI, Art/Hud,
+                                         Art/Textures for the ui, hud and world lanes
+    Assets/WolfArena/Scenes              one scene per SceneNames.All entry (made by ProjectSetup; see SCENES)
     Assets/WolfArena/Settings/URP        the URP assets of the four graphics levels (made by ProjectSetup)
     Assets/WolfArena/Licences.txt        every part made by others, with its licence and, for what ships,
                                          its "In the APK:" line (build_apk.sh checks the APK against it)
     Dotnet/                              the engine-free assemblies as plain .NET projects, for dotnet test
     Tools/                               uwrun.sh (and its self-test test_uwrun.sh), dotnet_test.sh,
                                          check_project.py (and test_check_project.py), build_apk.sh (and
-                                         test_build_apk.sh), install_uwrun.sh, this file
+                                         test_build_apk.sh), install_uwrun.sh, githooks/pre-commit (and
+                                         test_githooks.py), ported_from/<lane>.txt, this file
     Goldens/<Area>/                      golden files for tests (made by Godot; outside Assets)
     Logs/                                (git-ignored) your runs' logs and test results, from uwrun
   The Godot game (everything in LoneWolfArena/ outside Unity/) is the reference for every value, timing,
@@ -93,13 +96,41 @@ THE UNITY EDITOR
     its keys never sit where other apps or a backup can read them. ProjectSetup and AndroidManifestSetup
     set them; Check, check_project.py and build_apk.sh refuse anything else.
   - Scenes for the build: ProjectSettings/EditorBuildSettings.asset; Bootstrap.unity stays first.
+  - The pre-commit hook (Tools/githooks/pre-commit) refuses a commit with any staged path outside
+    LoneWolfArena/Unity/; the integrator turns it on in each lane worktree
+    (git config --worktree core.hooksPath LoneWolfArena/Unity/Tools/githooks). Never --no-verify.
+
+SCENES (no Editor-made assets in lanes: PLAN 2.3)
+  - ProjectSetup makes every scene of SceneNames.All (Bootstrap, Loading, Login, Lobby, Arena, TeamArena,
+    TeamArenaNet, HudEditor) once, in Assets/WolfArena/Scenes, and puts them in the build in that order.
+    Each scene but Bootstrap holds a "Main Camera" and a "SceneEntry" object, nothing else: lanes never
+    make or edit a scene, prefab, material or .meta by hand.
+  - A scene's content is built in code by its entry MonoBehaviour, which registers itself before the
+    first scene loads:
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Reg() => SceneEntry.Register<ArenaEntry>(SceneNames.Arena);
+    SceneEntry adds that component in Awake (one entry per scene: a second type for the same scene
+    throws). Nothing registered: one log line, the scene stays empty. The scene's Main Camera is the
+    entry's to use, move or replace.
+  - Bootstrap calls AppRoot.Start() first thing in Awake: the services in Godot's autoload order, each
+    lane's step in its own App/Register<Lane>.cs (a partial method).
+  - Art, sounds and fonts are imported from the copied source files under Resources (their .meta comes
+    back from `uwrun compile`) and loaded by name: Resources.Load<AudioClip>("Audio/jump").
 
 ASSEMBLIES AND LAYERS
-  The runtime layers (an assembly references only lower layers, or its own area):
-      WolfArena.Core
-    < WolfArena.Server, WolfArena.Net.Protocol, WolfArena.Save
-    < WolfArena.Net < WolfArena.Game < WolfArena.UI < WolfArena.App
-  - Core, Server, Net.Protocol and Save are ENGINE-FREE (noEngineReferences: no UnityEngine at all):
+  The runtime layers (an assembly references only lower layers, or its own area; check_project.py):
+      0 WolfArena.Core (with WolfArena.Core.Crypto and WolfArena.Core.Rules)
+    < 1 WolfArena.Save
+    < 2 WolfArena.Server, WolfArena.Net.Protocol (never each other: they meet through Core's ICloudLink,
+        IServerLink and IRestoreLink)
+    < 3 WolfArena.Net < 4 WolfArena.Game < 5 WolfArena.UI (with WolfArena.UI.Hud) < 6 WolfArena.App
+  - References (PLAN 2.1): Save -> Core, Core.Rules; Server and Net.Protocol -> Core, Core.Crypto,
+    Core.Rules, Save; Net, Game, UI and App -> everything below them; UI.Hud -> Core, Core.Rules, Save,
+    Game, UI; the test assemblies alike.
+  - The contracts (the shared interfaces and skeletons every lane codes against: PLAN 3) sit at the
+    paths their first lines name; a member is filled by its owner lane, others only call it.
+  - Core (and Core.Crypto, Core.Rules), Save, Server and Net.Protocol are ENGINE-FREE (noEngineReferences:
+    no UnityEngine at all):
     plain C# that also builds as netstandard2.1 under dotnet, with warnings as errors. Put there whatever
     needs no engine: rules, numbers, maths, the server protocol and signing, the save format. Their tests
     use NUnit only (no UnityEngine, no [UnityTest]) because dotnet runs them too.

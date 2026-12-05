@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Unit tests of the rules in Tools/check_project.py that need bad inputs to prove themselves: packages
-from outside the Unity registry, forbidden packages at any depth, packages missing from Licences.txt, and
-C# that hands Unity a signing key. Tools/dotnet_test.sh runs them (a second, no Unity).
+from outside the Unity registry, forbidden packages at any depth (the NavMesh passes, Unity AI does not),
+packages missing from Licences.txt, C# that hands Unity a signing key, the assembly layers and the release
+build's keys file in a worktree. Tools/dotnet_test.sh runs them (a second, no Unity).
 
     python3 Tools/test_check_project.py
 """
 import json
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -81,6 +84,72 @@ class Lock(unittest.TestCase):
         found = cp.lock_problems(lock(com_unity_test_framework=entry("builtin", None)).replace(
             "com.unity.test.framework", "com.unity.test-framework"), LICENCES)
         self.assertEqual(len(found), 1)
+
+
+class AiPackages(unittest.TestCase):
+    """com.unity.ai.navigation (the NavMesh) passes; Unity AI (every other com.unity.ai.*) never does."""
+    UNITY_AI = ("com.unity.ai", "com.unity.ai.assistant", "com.unity.ai.generators", "com.unity.ai.inference",
+                "com.unity.ai.toolkit", "com.unity.ai.navigation.extra")
+
+    def test_the_navmesh_passes(self):
+        self.assertEqual(cp.manifest_problems(json.dumps({"dependencies": {"com.unity.ai.navigation": "2.0.17"}})), [])
+        self.assertEqual(cp.lock_problems(lock(com_unity_ai_navigation=entry()), LICENCES), [])
+
+    def test_unity_ai_is_refused_in_the_manifest_and_at_any_depth(self):
+        for name in self.UNITY_AI:
+            found = cp.manifest_problems(json.dumps({"dependencies": {name: "1.0.0"}}))
+            self.assertEqual(len(found), 1, name)
+            found = cp.lock_problems(json.dumps({"dependencies": {name: entry(depth=2)}}), LICENCES + " " + name)
+            self.assertEqual(len(found), 1, name)
+            self.assertIn("not allowed", found[0])
+
+
+class AssemblyLayers(unittest.TestCase):
+    """Core 0 < Save 1 < Server 2, Net.Protocol 2 < Net 3 < Game 4 < UI 5 < App 6 (PLAN 2.1)."""
+
+    def test_each_assembly_has_its_layer(self):
+        names = ("Core", "Core.Crypto", "Core.Rules", "Save", "Server", "Net.Protocol", "Net", "Game", "UI",
+                 "UI.Hud", "App")
+        self.assertEqual([cp.area("WolfArena." + n)[1] for n in names], [0, 0, 0, 1, 2, 2, 3, 4, 5, 5, 6])
+        self.assertTrue(all(cp.engine_free("WolfArena." + n) for n in names[:6]))
+        self.assertFalse(any(cp.engine_free("WolfArena." + n) for n in names[6:]))
+
+    def test_lower_layers_and_the_own_area_are_allowed(self):
+        for name, ref in (("Save", "Core.Rules"), ("Server", "Save"), ("Server", "Core.Crypto"),
+                          ("Net.Protocol", "Save"), ("Net", "Server"), ("Net", "Net.Protocol"), ("Core.Crypto", "Core"),
+                          ("UI.Hud", "UI"), ("UI.Hud", "Game"), ("App", "UI.Hud")):
+            self.assertIsNone(cp.layer_problem("WolfArena." + name, "WolfArena." + ref), (name, ref))
+
+    def test_the_same_or_a_higher_layer_is_refused(self):
+        for name, ref in (("Save", "Server"), ("Server", "Net.Protocol"), ("Net.Protocol", "Server"),
+                          ("Core", "Save"), ("Core.Rules", "Save"), ("Core.Crypto", "Server"), ("Game", "UI"),
+                          ("UI.Hud", "App"), ("Net", "Game")):
+            why = cp.layer_problem("WolfArena." + name, "WolfArena." + ref)
+            self.assertIsNotNone(why, (name, ref))
+            self.assertIn(cp.LAYER_TEXT, why)
+
+
+class ReleaseKeys(unittest.TestCase):
+    """The release build's keys file exists only inside a build slot (PLAN 2.11)."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="wa-check-test-")
+        self.folder = os.path.join(self.root, cp.RELEASE_KEYS_DIR)
+        os.makedirs(self.folder)
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_none_is_fine(self):
+        open(os.path.join(self.folder, "BuildKeys.cs"), "w").close()
+        self.assertEqual(cp.release_keys_problems(self.root), [])
+
+    def test_the_file_or_its_meta_is_refused(self):
+        open(os.path.join(self.folder, "BuildKeys.Release.cs"), "w").close()
+        open(os.path.join(self.folder, "BuildKeys.Release.cs.meta"), "w").close()
+        found = cp.release_keys_problems(self.root)
+        self.assertEqual(len(found), 2)
+        self.assertIn("BuildKeys.Release.cs:", found[0])
 
 
 class KeystoreSetter(unittest.TestCase):

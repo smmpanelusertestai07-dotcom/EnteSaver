@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The engine-free tests in seconds, without Unity: Tools/check_project.py and its unit tests
-# (Tools/test_check_project.py), then `dotnet test` over
-# Dotnet/WolfArena.Engineless.sln (WolfArena.Core, Server, Net.Protocol, Save as netstandard2.1 libraries
-# built from the same .cs files as their asmdefs, and their NUnit tests from Assets/WolfArena/Tests/<Area>).
+# (Tools/test_check_project.py), the pre-commit hook's tests (Tools/test_githooks.py), then `dotnet test`
+# over Dotnet/WolfArena.Engineless.sln (WolfArena.Core, Core.Crypto, Core.Rules, Save, Server and
+# Net.Protocol as netstandard2.1 libraries built from the same .cs files as their asmdefs, and their NUnit
+# tests from Assets/WolfArena/Tests/<Area>).
 #
 #   Tools/dotnet_test.sh                        everything
 #   Tools/dotnet_test.sh "FullyQualifiedName~Wa1"   only the matching tests (dotnet test --filter)
@@ -26,6 +27,13 @@ if ! py_out="$(python3 "$here/test_check_project.py" 2>&1)"; then
   exit 1
 fi
 echo "test_check_project: $(grep -E '^Ran ' <<< "$py_out")"
+# (the Unity lanes' pre-commit hook: commits only under LoneWolfArena/Unity/)
+if ! py_out="$(python3 "$here/test_githooks.py" 2>&1)"; then
+  printf '%s\n' "$py_out"
+  echo "dotnet_test: FAILED: Tools/test_githooks.py"
+  exit 1
+fi
+echo "test_githooks: $(grep -E '^Ran ' <<< "$py_out")"
 # (no build servers: nothing stays running after the tests)
 args=(test "$here/../Dotnet/WolfArena.Engineless.sln" --nologo -v q --disable-build-servers)
 [ $# -gt 0 ] && args+=(--filter "$1")
