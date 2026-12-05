@@ -276,9 +276,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: edd4e9d2b04c129f49fa4dde04dab845, type: 3}
   m_Name: 
   m_EditorClassIdentifier: WolfArena.App::WolfArena.App.Bootstrap
-  titleFont: {fileID: 12800000, guid: fb989535b758959f2828b14b6184ac3b, type: 3}
-  textFont: {fileID: 12800000, guid: ea845b5be79b21c92b3f771dc7155262, type: 3}
-  numberFont: {fileID: 12800000, guid: ba6cdf36a929513258a42a91640314df, type: 3}
 --- !u!4 &1897670225
 Transform:
   m_ObjectHideFlags: 0
