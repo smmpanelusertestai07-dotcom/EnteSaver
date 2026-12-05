@@ -1,0 +1,14 @@
+{
+	"crosshair_color": 1,
+	"difficulty": 0,
+	"dynamic_joystick": false,
+	"fps": 30,
+	"graphics": 2,
+	"mode": "lonewolf",
+	"sens_fire": 70,
+	"sens_general": 40,
+	"sens_reddot": 55,
+	"show_fps": true,
+	"vol_music": 10,
+	"vol_sfx": 70
+}

@@ -1,0 +1,59 @@
+{
+	"_sig": "c21cfda4ff8dc90ac763a5bbf5f515ac8dd6c95b2bee92a687d98a8d2c2e866c",
+	"avatar": "emblem",
+	"banner": "default",
+	"blocked": [],
+	"bundle": "default",
+	"created": 1780000000.0,
+	"damage": 1800.75,
+	"deaths": 0,
+	"friend_in": {},
+	"friend_out": {},
+	"friends": {},
+	"guest_ok": true,
+	"headshots": 0,
+	"history": [
+		{
+			"damage": 812.5,
+			"enemy": "BOT",
+			"enemy_score": 2.0,
+			"headshots": 1.0,
+			"id": "",
+			"kills": 4.0,
+			"mode": "training",
+			"result": "won",
+			"score": 5.0,
+			"t": 1780000200.0
+		}
+	],
+	"hits": 40.9,
+	"kills": 30.5,
+	"lobby_pose": "",
+	"matches": 12.0,
+	"modes": {
+		"training": {
+			"kills": 30.0,
+			"matches": 12.0,
+			"wins": 5.0
+		}
+	},
+	"name": "FLOAT FAN",
+	"name_set": true,
+	"profile_version": 3.0,
+	"recent": [
+		{
+			"id": "6674c52122ba6522b8629d0e9186c7e4",
+			"name": "RIVAL",
+			"t": 1780000100.0
+		}
+	],
+	"rounds_lost": 0,
+	"rounds_won": 0,
+	"shots": 100.0,
+	"signature": "",
+	"time_played": 3599.999,
+	"victory_pose": "",
+	"wins": 5.0,
+	"withdrawn": [],
+	"xp": 2400.5
+}

@@ -1,0 +1,15 @@
+{
+	"_sig": "8babbd088ea704425810e30fa2364e0986a8f3fe1a7478c4722b9f6c7df82880",
+	"bundle": "neon",
+	"friends": {
+		"cde48537ca2c28084ff560826d0e6388": {
+			"name": "BUDDY"
+		}
+	},
+	"kills": 30,
+	"matches": 12,
+	"name": "Old Timer",
+	"name_set": true,
+	"wins": 5,
+	"xp": 2400
+}
