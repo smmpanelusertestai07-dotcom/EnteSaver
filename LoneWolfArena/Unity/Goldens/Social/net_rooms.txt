@@ -1,0 +1,227 @@
+# Wolf Arena social goldens: scripts/net_rooms.gd's static helpers (the instance's list logic: the run_tests.gd room sections, ported as tests) at the Godot pin 19eeff1, made by Goldens/Social/make_social.gd (Godot 4.7.2-stable (official)).
+# A case a line: <fn> TAB <args JSON> TAB <out JSON>; a number without ".", "e" or "E" is an int (long), any other a float (double).
+# Dictionaries keep Godot's order; INF is spelled 1e99999 and -INF -1e99999. See make_social.gd for how each case is made.
+const	["MAX_CARDS"]	200
+const	["MAX_AGE_S"]	75
+const	["CARD_EVERY_S"]	20.0
+const	["LIVE_AGE_S"]	120
+const	["FUTURE_S"]	60
+const	["KEPT_WINDOW_MS"]	2500
+const	["FIELD_MAX"]	48
+const	["PK_MAX"]	1024
+const	["LIST_MAX"]	60
+const	["SIGNS"]	2
+const	["CHECKS_PER_FRAME"]	4
+const	["HOST_GAP_MS"]	400
+const	["DOUBT_MS"]	2500
+const	["RESEND_MS"]	1000
+const	["OFF_MAX"]	8
+const	["SKEW_SPREAD_S"]	150
+# the signed texts (card_text, ext_text over the extension, gone_text)
+card_text	[{"id":"0123456789abcdef0123456789abcdef","name":"NIGHT ARENA","host":"SWIFTWOLF42","size":1,"filled":1,"total":2,"rules":"FIRST TO 5 - CLASSIC RULES","pw":false,"code":"123456","ts":1793800000}]	"room|0123456789abcdef0123456789abcdef|NIGHT ARENA|SWIFTWOLF42|1|1|2|FIRST TO 5 - CLASSIC RULES|0|123456|1793800000"
+card_text	[{"id":"0123456789abcdef0123456789abcdef","name":"NIGHT ARENA","host":"SWIFTWOLF42","size":1,"filled":1,"total":2,"rules":"FIRST TO 5 - CLASSIC RULES","pw":true,"code":"123456","ts":1793800000}]	"room|0123456789abcdef0123456789abcdef|NIGHT ARENA|SWIFTWOLF42|1|1|2|FIRST TO 5 - CLASSIC RULES|1|123456|1793800000"
+card_text	[{"id":"0123456789abcdef0123456789abcdef","name":"NIGHT ARENA","host":"SWIFTWOLF42","size":1,"filled":1,"total":2,"rules":"FIRST TO 5 - CLASSIC RULES","pw":1,"code":"123456","ts":1793800000}]	"room|0123456789abcdef0123456789abcdef|NIGHT ARENA|SWIFTWOLF42|1|1|2|FIRST TO 5 - CLASSIC RULES|0|123456|1793800000"
+card_text	[{"id":"0123456789abcdef0123456789abcdef","name":"NIGHT ARENA","host":"SWIFTWOLF42","size":1,"filled":1,"total":2,"rules":"FIRST TO 5 - CLASSIC RULES","pw":"true","code":"123456","ts":1793800000}]	"room|0123456789abcdef0123456789abcdef|NIGHT ARENA|SWIFTWOLF42|1|1|2|FIRST TO 5 - CLASSIC RULES|0|123456|1793800000"
+card_text	[{"id":"0123456789abcdef0123456789abcdef","name":"NIGHT ARENA","host":"SWIFTWOLF42","size":2.0,"filled":3.0,"total":4.0,"rules":"FIRST TO 5 - CLASSIC RULES","pw":false,"code":"123456","ts":1793800000.0}]	"room|0123456789abcdef0123456789abcdef|NIGHT ARENA|SWIFTWOLF42|2|3|4|FIRST TO 5 - CLASSIC RULES|0|123456|1793800000"
+card_text	[{"id":"0123456789abcdef0123456789abcdef","name":"NIGHT ARENA","host":"SWIFTWOLF42","size":1,"filled":2.9,"total":2,"rules":"FIRST TO 5 - CLASSIC RULES","pw":false,"code":"123456","ts":9007199254740993}]	"room|0123456789abcdef0123456789abcdef|NIGHT ARENA|SWIFTWOLF42|1|2|2|FIRST TO 5 - CLASSIC RULES|0|123456|9007199254740993"
+card_text	[{"id":"0123456789abcdef0123456789abcdef","name":"JOSÉ'S 😀","host":"","size":1,"filled":1,"total":2,"rules":"","pw":false,"code":"","ts":1793800000}]	"room|0123456789abcdef0123456789abcdef|JOSÉ'S 😀||1|1|2||0||1793800000"
+ext_text	[{"id":"0123456789abcdef0123456789abcdef","name":"NIGHT ARENA","host":"SWIFTWOLF42","size":1,"filled":1,"total":2,"rules":"FIRST TO 5 - CLASSIC RULES","pw":false,"code":"123456","ts":1793800000}]	"room|0123456789abcdef0123456789abcdef|NIGHT ARENA|SWIFTWOLF42|1|1|2|FIRST TO 5 - CLASSIC RULES|0|123456|1793800000|x|0|0|"
+ext_text	[{"id":"0123456789abcdef0123456789abcdef","name":"NIGHT ARENA","host":"SWIFTWOLF42","size":1,"filled":1,"total":2,"rules":"FIRST TO 5 - CLASSIC RULES","pw":false,"code":"123456","ts":1793800000,"pl":1,"pf":3,"rr":"[1,3,false,false,false,true,150,100,100,\"pick\",\"ar\",true,true,\"\"]"}]	"room|0123456789abcdef0123456789abcdef|NIGHT ARENA|SWIFTWOLF42|1|1|2|FIRST TO 5 - CLASSIC RULES|0|123456|1793800000|x|1|3|[1,3,false,false,false,true,150,100,100,\"pick\",\"ar\",true,true,\"\"]"
+ext_text	[{"id":"0123456789abcdef0123456789abcdef","name":"NIGHT ARENA","host":"SWIFTWOLF42","size":1,"filled":1,"total":2,"rules":"FIRST TO 5 - CLASSIC RULES","pw":false,"code":"123456","ts":1793800000,"pl":1}]	"room|0123456789abcdef0123456789abcdef|NIGHT ARENA|SWIFTWOLF42|1|1|2|FIRST TO 5 - CLASSIC RULES|0|123456|1793800000|x|1|0|"
+ext_text	[{"id":"0123456789abcdef0123456789abcdef","name":"NIGHT ARENA","host":"SWIFTWOLF42","size":1,"filled":1,"total":2,"rules":"FIRST TO 5 - CLASSIC RULES","pw":false,"code":"123456","ts":1793800000,"pl":false}]	"room|0123456789abcdef0123456789abcdef|NIGHT ARENA|SWIFTWOLF42|1|1|2|FIRST TO 5 - CLASSIC RULES|0|123456|1793800000|x|1|0|"
+ext_text	[{"id":"0123456789abcdef0123456789abcdef","name":"NIGHT ARENA","host":"SWIFTWOLF42","size":1,"filled":1,"total":2,"rules":"FIRST TO 5 - CLASSIC RULES","pw":false,"code":"123456","ts":1793800000,"rr":"free | text"}]	"room|0123456789abcdef0123456789abcdef|NIGHT ARENA|SWIFTWOLF42|1|1|2|FIRST TO 5 - CLASSIC RULES|0|123456|1793800000|x|0|0|free | text"
+ext_text	[{"id":"0123456789abcdef0123456789abcdef","name":"NIGHT ARENA","host":"SWIFTWOLF42","size":1.0,"filled":1.0,"total":2.0,"rules":"FIRST TO 5 - CLASSIC RULES","pw":false,"code":"123456","ts":1793800000.0,"pl":1.0,"pf":2.0}]	"room|0123456789abcdef0123456789abcdef|NIGHT ARENA|SWIFTWOLF42|1|1|2|FIRST TO 5 - CLASSIC RULES|0|123456|1793800000|x|1|2|"
+gone_text	["0123456789abcdef0123456789abcdef","123456",1793800000]	"rgone|0123456789abcdef0123456789abcdef|123456|1793800000"
+gone_text	["","",0]	"rgone|||0"
+gone_text	["fedcba9876543210fedcba9876543210","12|34",-1]	"rgone|fedcba9876543210fedcba9876543210|12|34|-1"
+# card_json / gone_json as published (signatures as placeholders; card_json's fields: host, name, size, filled, total, rules, pw, code, rr, pl, pf)
+card_json	[{"host":"SWIFTWOLF42","name":"NIGHT ARENA","size":1,"filled":1,"total":2,"rules":"FIRST TO 5 - CLASSIC RULES","pw":false,"code":"123456"},"0123456789abcdef0123456789abcdef","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n",1793800000]	"{\"code\":\"123456\",\"filled\":1,\"host\":\"SWIFTWOLF42\",\"id\":\"0123456789abcdef0123456789abcdef\",\"name\":\"NIGHT ARENA\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"pw\":false,\"rules\":\"FIRST TO 5 - CLASSIC RULES\",\"sig\":\"<signs: room|0123456789abcdef0123456789abcdef|NIGHT ARENA|SWIFTWOLF42|1|1|2|FIRST TO 5 - CLASSIC RULES|0|123456|1793800000>\",\"size\":1,\"sv\":2,\"t\":\"room\",\"total\":2,\"ts\":1793800000,\"v\":1}"
+card_json	[{"host":"X","name":"","size":2,"filled":3,"total":4,"rules":"","pw":true,"code":"000001","rr":"[1,3,false,false,false,true,150,100,100,\"pick\",\"ar\",true,true,\"\"]"},"0123456789abcdef0123456789abcdef","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n",1793800000]	"{\"code\":\"000001\",\"filled\":3,\"host\":\"X\",\"id\":\"0123456789abcdef0123456789abcdef\",\"name\":\"\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"pw\":true,\"rr\":\"[1,3,false,false,false,true,150,100,100,\\\"pick\\\",\\\"ar\\\",true,true,\\\"\\\"]\",\"rules\":\"\",\"sig\":\"<signs: room|0123456789abcdef0123456789abcdef||X|2|3|4||1|000001|1793800000>\",\"size\":2,\"sv\":2,\"t\":\"room\",\"total\":4,\"ts\":1793800000,\"v\":1,\"xs\":\"<signs: room|0123456789abcdef0123456789abcdef||X|2|3|4||1|000001|1793800000|x|0|0|[1,3,false,false,false,true,150,100,100,\\\"pick\\\",\\\"ar\\\",true,true,\\\"\\\"]>\"}"
+card_json	[{"host":"X","name":"PLAYING","size":4,"filled":8,"total":8,"rules":"R","pw":false,"code":"999999","rr":"[1,3,false,false,false,true,150,100,100,\"pick\",\"ar\",true,true,\"\"]","pl":true,"pf":5},"0123456789abcdef0123456789abcdef","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n",1793800000]	"{\"code\":\"999999\",\"filled\":8,\"host\":\"X\",\"id\":\"0123456789abcdef0123456789abcdef\",\"name\":\"PLAYING\",\"pf\":5,\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"pl\":1,\"pw\":false,\"rr\":\"[1,3,false,false,false,true,150,100,100,\\\"pick\\\",\\\"ar\\\",true,true,\\\"\\\"]\",\"rules\":\"R\",\"sig\":\"<signs: room|0123456789abcdef0123456789abcdef|PLAYING|X|4|8|8|R|0|999999|1793800000>\",\"size\":4,\"sv\":2,\"t\":\"room\",\"total\":8,\"ts\":1793800000,\"v\":1,\"xs\":\"<signs: room|0123456789abcdef0123456789abcdef|PLAYING|X|4|8|8|R|0|999999|1793800000|x|1|5|[1,3,false,false,false,true,150,100,100,\\\"pick\\\",\\\"ar\\\",true,true,\\\"\\\"]>\"}"
+card_json	[{"host":"X","name":"PL NO PF","size":2,"filled":4,"total":4,"rules":"R","pw":1,"code":"123456","pl":true},"0123456789abcdef0123456789abcdef","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n",1793800000]	"{\"code\":\"123456\",\"filled\":4,\"host\":\"X\",\"id\":\"0123456789abcdef0123456789abcdef\",\"name\":\"PL NO PF\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"pl\":1,\"pw\":1,\"rules\":\"R\",\"sig\":\"<signs: room|0123456789abcdef0123456789abcdef|PL NO PF|X|2|4|4|R|0|123456|1793800000>\",\"size\":2,\"sv\":2,\"t\":\"room\",\"total\":4,\"ts\":1793800000,\"v\":1,\"xs\":\"<signs: room|0123456789abcdef0123456789abcdef|PL NO PF|X|2|4|4|R|0|123456|1793800000|x|1|0|>\"}"
+card_json	[{"host":"X","pl":false,"rr":""},"0123456789abcdef0123456789abcdef","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n",1793800000]	"{\"code\":\"\",\"filled\":0,\"host\":\"X\",\"id\":\"0123456789abcdef0123456789abcdef\",\"name\":\"\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"pw\":false,\"rules\":\"\",\"sig\":\"<signs: room|0123456789abcdef0123456789abcdef||X|1|0|2||0||1793800000>\",\"size\":1,\"sv\":2,\"t\":\"room\",\"total\":2,\"ts\":1793800000,\"v\":1}"
+card_json	[{},"0123456789abcdef0123456789abcdef","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n",1793800000]	"{\"code\":\"\",\"filled\":0,\"host\":\"\",\"id\":\"0123456789abcdef0123456789abcdef\",\"name\":\"\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"pw\":false,\"rules\":\"\",\"sig\":\"<signs: room|0123456789abcdef0123456789abcdef|||1|0|2||0||1793800000>\",\"size\":1,\"sv\":2,\"t\":\"room\",\"total\":2,\"ts\":1793800000,\"v\":1}"
+card_json	[{"host":"Ü\"\\","size":2.9,"filled":"3","total":4.0,"pw":"yes","code":"123456"},"0123456789abcdef0123456789abcdef","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n",1793800000]	"{\"code\":\"123456\",\"filled\":3,\"host\":\"Ü\\\"\\\\\",\"id\":\"0123456789abcdef0123456789abcdef\",\"name\":\"\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"pw\":\"yes\",\"rules\":\"\",\"sig\":\"<signs: room|0123456789abcdef0123456789abcdef||Ü\\\"\\\\|2|3|4||0|123456|1793800000>\",\"size\":2,\"sv\":2,\"t\":\"room\",\"total\":4,\"ts\":1793800000,\"v\":1}"
+gone_json	["0123456789abcdef0123456789abcdef","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","123456",1793800000]	"{\"code\":\"123456\",\"id\":\"0123456789abcdef0123456789abcdef\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"<signs: rgone|0123456789abcdef0123456789abcdef|123456|1793800000>\",\"t\":\"rgone\",\"ts\":1793800000}"
+gone_json	["","","",0]	"{\"code\":\"\",\"id\":\"\",\"pk\":\"\",\"sig\":\"<signs: rgone|||0>\",\"t\":\"rgone\",\"ts\":0}"
+gone_json	["fedcba9876543210fedcba9876543210","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","12|34",-1]	"{\"code\":\"12|34\",\"id\":\"fedcba9876543210fedcba9876543210\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"<signs: rgone|fedcba9876543210fedcba9876543210|12|34|-1>\",\"t\":\"rgone\",\"ts\":-1}"
+# the number and time rules
+_whole	[0.0,0,4102444800]	true
+_whole	[0.0,1,1]	false
+_whole	[0.0,1,4]	false
+_whole	[0.0,2,8]	false
+_whole	[1.0,0,4102444800]	true
+_whole	[1.0,1,1]	true
+_whole	[1.0,1,4]	true
+_whole	[1.0,2,8]	false
+_whole	[1.5,0,4102444800]	false
+_whole	[1.5,1,1]	false
+_whole	[1.5,1,4]	false
+_whole	[1.5,2,8]	false
+_whole	[-1.0,0,4102444800]	false
+_whole	[-1.0,1,1]	false
+_whole	[-1.0,1,4]	false
+_whole	[-1.0,2,8]	false
+_whole	[2.0,0,4102444800]	true
+_whole	[2.0,1,1]	false
+_whole	[2.0,1,4]	true
+_whole	[2.0,2,8]	true
+_whole	[4.0,0,4102444800]	true
+_whole	[4.0,1,1]	false
+_whole	[4.0,1,4]	true
+_whole	[4.0,2,8]	true
+_whole	[8.0,0,4102444800]	true
+_whole	[8.0,1,1]	false
+_whole	[8.0,1,4]	false
+_whole	[8.0,2,8]	true
+_whole	[9.0,0,4102444800]	true
+_whole	[9.0,1,1]	false
+_whole	[9.0,1,4]	false
+_whole	[9.0,2,8]	false
+_whole	[4102444800.0,0,4102444800]	true
+_whole	[4102444800.0,1,1]	false
+_whole	[4102444800.0,1,4]	false
+_whole	[4102444800.0,2,8]	false
+_whole	[4102444801.0,0,4102444800]	false
+_whole	[4102444801.0,1,1]	false
+_whole	[4102444801.0,1,4]	false
+_whole	[4102444801.0,2,8]	false
+_whole	[1e99999,0,4102444800]	false
+_whole	[1e99999,1,1]	false
+_whole	[1e99999,1,4]	false
+_whole	[1e99999,2,8]	false
+_whole	[-1e99999,0,4102444800]	false
+_whole	[-1e99999,1,1]	false
+_whole	[-1e99999,1,4]	false
+_whole	[-1e99999,2,8]	false
+_whole	["1",0,4102444800]	false
+_whole	["1",1,1]	false
+_whole	["1",1,4]	false
+_whole	["1",2,8]	false
+_whole	[true,0,4102444800]	false
+_whole	[true,1,1]	false
+_whole	[true,1,4]	false
+_whole	[true,2,8]	false
+_whole	[null,0,4102444800]	false
+_whole	[null,1,1]	false
+_whole	[null,1,4]	false
+_whole	[null,2,8]	false
+_whole	[[],0,4102444800]	false
+_whole	[[],1,1]	false
+_whole	[[],1,4]	false
+_whole	[[],2,8]	false
+_whole	[{},0,4102444800]	false
+_whole	[{},1,1]	false
+_whole	[{},1,4]	false
+_whole	[{},2,8]	false
+fresh	[1793800060,1793800000]	true
+_in_window	[1793800060,1793800000,true]	true
+_in_window	[1793800060,1793800000,false]	true
+fresh	[1793800061,1793800000]	false
+_in_window	[1793800061,1793800000,true]	false
+_in_window	[1793800061,1793800000,false]	false
+fresh	[1793800001,1793800000]	true
+_in_window	[1793800001,1793800000,true]	true
+_in_window	[1793800001,1793800000,false]	true
+fresh	[1793800000,1793800000]	true
+_in_window	[1793800000,1793800000,true]	true
+_in_window	[1793800000,1793800000,false]	true
+fresh	[1793799925,1793800000]	true
+_in_window	[1793799925,1793800000,true]	true
+_in_window	[1793799925,1793800000,false]	true
+fresh	[1793799924,1793800000]	false
+_in_window	[1793799924,1793800000,true]	false
+_in_window	[1793799924,1793800000,false]	true
+fresh	[1793799880,1793800000]	false
+_in_window	[1793799880,1793800000,true]	false
+_in_window	[1793799880,1793800000,false]	true
+fresh	[1793799879,1793800000]	false
+_in_window	[1793799879,1793800000,true]	false
+_in_window	[1793799879,1793800000,false]	false
+fresh	[0,1793800000]	false
+_in_window	[0,1793800000,true]	false
+_in_window	[0,1793800000,false]	false
+# a listed entry: what its row shows, full, joinable
+shown	[{"id":"0123456789abcdef0123456789abcdef","host":"SWIFTWOLF42","name":"NIGHT ARENA","size":2,"filled":3,"total":4,"rules":"FIRST TO 3","pw":false,"code":"123456","ts":1793800000,"pk":"-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","sig":"x","sv":2,"playing":false,"full_rules":{}}]	"123456|NIGHT ARENA|SWIFTWOLF42|2|3|4|FIRST TO 3|false|2|"
+is_full	[{"id":"0123456789abcdef0123456789abcdef","host":"SWIFTWOLF42","name":"NIGHT ARENA","size":2,"filled":3,"total":4,"rules":"FIRST TO 3","pw":false,"code":"123456","ts":1793800000,"pk":"-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","sig":"x","sv":2,"playing":false,"full_rules":{}}]	false
+joinable	[{"id":"0123456789abcdef0123456789abcdef","host":"SWIFTWOLF42","name":"NIGHT ARENA","size":2,"filled":3,"total":4,"rules":"FIRST TO 3","pw":false,"code":"123456","ts":1793800000,"pk":"-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","sig":"x","sv":2,"playing":false,"full_rules":{}}]	true
+shown	[{"id":"0123456789abcdef0123456789abcdef","host":"SWIFTWOLF42","name":"NIGHT ARENA","size":2,"filled":3,"total":4,"rules":"FIRST TO 3","pw":true,"code":"123456","ts":1793800000,"pk":"-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","sig":"x","sv":1,"playing":true,"full_rules":{}}]	"123456|NIGHT ARENA|SWIFTWOLF42|2|3|4|FIRST TO 3|true|1|P"
+is_full	[{"id":"0123456789abcdef0123456789abcdef","host":"SWIFTWOLF42","name":"NIGHT ARENA","size":2,"filled":3,"total":4,"rules":"FIRST TO 3","pw":true,"code":"123456","ts":1793800000,"pk":"-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","sig":"x","sv":1,"playing":true,"full_rules":{}}]	false
+joinable	[{"id":"0123456789abcdef0123456789abcdef","host":"SWIFTWOLF42","name":"NIGHT ARENA","size":2,"filled":3,"total":4,"rules":"FIRST TO 3","pw":true,"code":"123456","ts":1793800000,"pk":"-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","sig":"x","sv":1,"playing":true,"full_rules":{}}]	false
+shown	[{"id":"0123456789abcdef0123456789abcdef","host":"SWIFTWOLF42","name":"NIGHT ARENA","size":2,"filled":4,"total":4,"rules":"FIRST TO 3","pw":false,"code":"123456","ts":1793800000,"pk":"-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","sig":"x","sv":2,"playing":false,"full_rules":{}}]	"123456|NIGHT ARENA|SWIFTWOLF42|2|4|4|FIRST TO 3|false|2|"
+is_full	[{"id":"0123456789abcdef0123456789abcdef","host":"SWIFTWOLF42","name":"NIGHT ARENA","size":2,"filled":4,"total":4,"rules":"FIRST TO 3","pw":false,"code":"123456","ts":1793800000,"pk":"-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","sig":"x","sv":2,"playing":false,"full_rules":{}}]	true
+joinable	[{"id":"0123456789abcdef0123456789abcdef","host":"SWIFTWOLF42","name":"NIGHT ARENA","size":2,"filled":4,"total":4,"rules":"FIRST TO 3","pw":false,"code":"123456","ts":1793800000,"pk":"-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","sig":"x","sv":2,"playing":false,"full_rules":{}}]	false
+shown	[{}]	"|||1|0|2||false|1|"
+is_full	[{}]	false
+joinable	[{}]	false
+shown	[{"id":"0123456789abcdef0123456789abcdef","host":"SWIFTWOLF42","name":"NIGHT ARENA","size":2,"filled":5,"total":4,"rules":"FIRST TO 3","pw":false,"code":"123456","ts":1793800000,"pk":"-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","sig":"x","sv":3,"playing":false,"full_rules":{}}]	"123456|NIGHT ARENA|SWIFTWOLF42|2|5|4|FIRST TO 3|false|3|"
+is_full	[{"id":"0123456789abcdef0123456789abcdef","host":"SWIFTWOLF42","name":"NIGHT ARENA","size":2,"filled":5,"total":4,"rules":"FIRST TO 3","pw":false,"code":"123456","ts":1793800000,"pk":"-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","sig":"x","sv":3,"playing":false,"full_rules":{}}]	true
+joinable	[{"id":"0123456789abcdef0123456789abcdef","host":"SWIFTWOLF42","name":"NIGHT ARENA","size":2,"filled":5,"total":4,"rules":"FIRST TO 3","pw":false,"code":"123456","ts":1793800000,"pk":"-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","sig":"x","sv":3,"playing":false,"full_rules":{}}]	false
+shown	[{"id":"0123456789abcdef0123456789abcdef","host":"SWIFTWOLF42","name":"NIGHT ARENA","size":2.0,"filled":3.0,"total":4.0,"rules":"FIRST TO 3","pw":false,"code":"123456","ts":1793800000.0,"pk":"-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","sig":"x","sv":2.0,"playing":false,"full_rules":{}}]	"123456|NIGHT ARENA|SWIFTWOLF42|2|3|4|FIRST TO 3|false|2|"
+is_full	[{"id":"0123456789abcdef0123456789abcdef","host":"SWIFTWOLF42","name":"NIGHT ARENA","size":2.0,"filled":3.0,"total":4.0,"rules":"FIRST TO 3","pw":false,"code":"123456","ts":1793800000.0,"pk":"-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","sig":"x","sv":2.0,"playing":false,"full_rules":{}}]	false
+joinable	[{"id":"0123456789abcdef0123456789abcdef","host":"SWIFTWOLF42","name":"NIGHT ARENA","size":2.0,"filled":3.0,"total":4.0,"rules":"FIRST TO 3","pw":false,"code":"123456","ts":1793800000.0,"pk":"-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","sig":"x","sv":2.0,"playing":false,"full_rules":{}}]	true
+shown	[{"filled":2}]	"|||1|2|2||false|1|"
+is_full	[{"filled":2}]	true
+joinable	[{"filled":2}]	false
+shown	[{"total":0}]	"|||1|0|0||false|1|"
+is_full	[{"total":0}]	true
+joinable	[{"total":0}]	false
+# summary: the rules in a few words for a row (RoomRules.summary's first two; a fixed gun's name is weapons.gd's, CATCH-UP guns)
+summary	[{},false]	"FIRST TO 5 - CLASSIC RULES"
+summary	[{},true]	"FIRST TO 5"
+summary	[{"rounds":5},false]	"FIRST TO 5 - CLASSIC RULES"
+summary	[{"rounds":5},true]	"FIRST TO 5"
+summary	[{"rounds":4},false]	"FIRST TO 4"
+summary	[{"rounds":4},true]	"FIRST TO 4 - CLASSIC RULES"
+summary	[{"rounds":3},false]	"FIRST TO 3"
+summary	[{"rounds":3},true]	"FIRST TO 3"
+summary	[{"rounds":7,"hp":100},false]	"FIRST TO 7 - HP 100"
+summary	[{"rounds":7,"hp":100},true]	"FIRST TO 7 - HP 100"
+summary	[{"speed":150,"jump":200},false]	"FIRST TO 5 - SPEED 150%"
+summary	[{"speed":150,"jump":200},true]	"FIRST TO 5 - SPEED 150%"
+summary	[{"gun":"random"},false]	"FIRST TO 5 - RANDOM GUNS"
+summary	[{"gun":"random"},true]	"FIRST TO 5 - RANDOM GUNS"
+summary	[{"gun":"fixed","gun_id":"sniper"},false]	"FIRST TO 5 - GUN: FALCON SR"
+summary	[{"gun":"fixed","gun_id":"sniper"},true]	"FIRST TO 5 - GUN: FALCON SR"
+summary	[{"throw":false},false]	"FIRST TO 5 - NO WALLS OR FRAGS"
+summary	[{"throw":false},true]	"FIRST TO 5 - NO WALLS OR FRAGS"
+summary	[{"zone":false,"aim":false},false]	"FIRST TO 5 - NO ZONE"
+summary	[{"zone":false,"aim":false},true]	"FIRST TO 5 - NO ZONE"
+summary	[{"ammo":true},false]	"FIRST TO 5 - UNLIMITED AMMO"
+summary	[{"ammo":true},true]	"FIRST TO 5 - UNLIMITED AMMO"
+summary	[{"rounds":1,"hp":50,"speed":50,"jump":150,"gun":"random","throw":false,"zone":false,"aim":false,"ammo":true},false]	"FIRST TO 1 - HP 50"
+summary	[{"rounds":1,"hp":50,"speed":50,"jump":150,"gun":"random","throw":false,"zone":false,"aim":false,"ammo":true},true]	"FIRST TO 1 - HP 50"
+# rank_of(id): args [id, the profile's friends, the ids in Game.cloud's peers (null: no Cloud yet)]
+rank_of	["0123456789abcdef0123456789abcdef",["0123456789abcdef0123456789abcdef"],["fedcba9876543210fedcba9876543210"]]	0
+rank_of	["fedcba9876543210fedcba9876543210",["0123456789abcdef0123456789abcdef"],["fedcba9876543210fedcba9876543210"]]	1
+rank_of	["00000000000000000000000000000000",["0123456789abcdef0123456789abcdef"],["fedcba9876543210fedcba9876543210"]]	2
+rank_of	["0123456789abcdef0123456789abcdef",["0123456789abcdef0123456789abcdef"],["0123456789abcdef0123456789abcdef"]]	0
+rank_of	["fedcba9876543210fedcba9876543210",["0123456789abcdef0123456789abcdef"],null]	2
+rank_of	["0123456789abcdef0123456789abcdef",["0123456789abcdef0123456789abcdef"],null]	0
+rank_of	["00000000000000000000000000000000",[],[]]	2
+rank_of	["",[],[""]]	1
+# my_fields(cloud): args [the profile's name, the Cloud's state (null: no Cloud)]: room_code, room_pin, room_public, room_rules, room_again, group, my_id, in_session, session_multi, in_room (its _grp is not empty); a fixed gun's name in rr / rules is weapons.gd's, CATCH-UP guns
+my_fields	["SWIFTWOLF42",null]	{}
+my_fields	["SWIFTWOLF42",{"room_code":"","room_pin":"","room_public":false,"room_rules":{},"room_again":{},"group":{},"my_id":"","in_session":false,"session_multi":false,"in_room":false}]	{}
+my_fields	["SWIFTWOLF42",{"room_code":"654321","room_pin":"","room_public":true,"room_rules":{"name":"MINE"},"room_again":{},"group":{"leader":"0123456789abcdef0123456789abcdef","size":2,"room":"r1","members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0}]},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":true}]	{"host":"SWIFTWOLF42","name":"MINE","size":2,"filled":1,"total":4,"rules":"FIRST TO 5","pw":false,"code":"654321","rr":"[1,5,false,false,false,true,200,100,100,\"pick\",\"ar\",true,true,\"MINE\"]"}
+my_fields	["SWIFTWOLF42",{"room_code":"654321","room_pin":"2468","room_public":true,"room_rules":{"name":"MINE"},"room_again":{},"group":{"leader":"0123456789abcdef0123456789abcdef","size":2,"room":"r1","members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0}]},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":true}]	{"host":"SWIFTWOLF42","name":"MINE","size":2,"filled":1,"total":4,"rules":"FIRST TO 5","pw":true,"code":"654321","rr":"[1,5,false,false,false,true,200,100,100,\"pick\",\"ar\",true,true,\"MINE\"]"}
+my_fields	["SWIFTWOLF42",{"room_code":"654321","room_pin":"","room_public":false,"room_rules":{"name":"MINE"},"room_again":{},"group":{"leader":"0123456789abcdef0123456789abcdef","size":2,"room":"r1","members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0}]},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":true}]	{}
+my_fields	["SWIFTWOLF42",{"room_code":"654321","room_pin":"","room_public":true,"room_rules":{"name":"MINE"},"room_again":{},"group":{"leader":"fedcba9876543210fedcba9876543210","size":2,"room":"r1","members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0}]},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":true}]	{}
+my_fields	["SWIFTWOLF42",{"room_code":"654321","room_pin":"","room_public":true,"room_rules":{"name":"MINE"},"room_again":{},"group":{"leader":"0123456789abcdef0123456789abcdef","size":2,"room":"r1","members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0}]},"my_id":"0123456789abcdef0123456789abcdef","in_session":true,"session_multi":false,"in_room":true}]	{}
+my_fields	["SWIFTWOLF42",{"room_code":"654321","room_pin":"","room_public":true,"room_rules":{"name":"MINE"},"room_again":{},"group":{"leader":"0123456789abcdef0123456789abcdef","size":2,"room":"r1","members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0}]},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":true,"in_room":true}]	{}
+my_fields	["SWIFTWOLF42",{"room_code":"654321","room_pin":"","room_public":true,"room_rules":{"name":"MINE"},"room_again":{},"group":{"leader":"0123456789abcdef0123456789abcdef","size":2,"room":"r1","members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0}]},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":false}]	{}
+my_fields	["SWIFTWOLF42",{"room_code":"654321","room_pin":"","room_public":true,"room_rules":{"name":"MINE"},"room_again":{},"group":{"leader":"0123456789abcdef0123456789abcdef","size":2,"room":"","members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0}]},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":true}]	{}
+my_fields	["SWIFTWOLF42",{"room_code":"654321","room_pin":"","room_public":true,"room_rules":{"name":"MINE"},"room_again":{},"group":{"leader":"0123456789abcdef0123456789abcdef","size":1,"room":"r1","members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":-1}]},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":true}]	{"host":"SWIFTWOLF42","name":"MINE","size":1,"filled":2,"total":2,"rules":"FIRST TO 5 - CLASSIC RULES","pw":false,"code":"654321","rr":"[1,5,false,false,false,true,200,100,100,\"pick\",\"ar\",true,true,\"MINE\"]"}
+my_fields	["SWIFTWOLF42",{"room_code":"654321","room_pin":"","room_public":true,"room_rules":{"name":"MINE"},"room_again":{},"group":{"leader":"0123456789abcdef0123456789abcdef","size":4,"room":"r1","members":[]},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":true}]	{"host":"SWIFTWOLF42","name":"MINE","size":4,"filled":1,"total":8,"rules":"FIRST TO 5","pw":false,"code":"654321","rr":"[1,5,false,false,false,true,200,100,100,\"pick\",\"ar\",true,true,\"MINE\"]"}
+my_fields	["SWIFTWOLF42",{"room_code":"654321","room_pin":"","room_public":true,"room_rules":{"name":"MINE"},"room_again":{},"group":{"leader":"0123456789abcdef0123456789abcdef","room":"r1"},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":true}]	{"host":"SWIFTWOLF42","name":"MINE","size":1,"filled":1,"total":2,"rules":"FIRST TO 5 - CLASSIC RULES","pw":false,"code":"654321","rr":"[1,5,false,false,false,true,200,100,100,\"pick\",\"ar\",true,true,\"MINE\"]"}
+my_fields	["SWIFTWOLF42",{"room_code":"654321","room_pin":"","room_public":true,"room_rules":{"rounds":7,"hp":100,"speed":150,"gun":"fixed","gun_id":"sniper","name":"night  arena!"},"room_again":{},"group":{"leader":"0123456789abcdef0123456789abcdef","size":2,"room":"r1","members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0}]},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":true}]	{"host":"SWIFTWOLF42","name":"NIGHT  ARENA","size":2,"filled":1,"total":4,"rules":"FIRST TO 7 - HP 100","pw":false,"code":"654321","rr":"[1,7,false,false,false,true,100,150,100,\"fixed\",\"sniper\",true,true,\"NIGHT  ARENA\"]"}
+my_fields	["SWIFTWOLF42",{"room_code":"654321","room_pin":"","room_public":true,"room_rules":{"rounds":9,"hp":"x","name":5},"room_again":{},"group":{"leader":"0123456789abcdef0123456789abcdef","size":2,"room":"r1","members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0}]},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":true}]	{"host":"SWIFTWOLF42","name":"","size":2,"filled":1,"total":4,"rules":"FIRST TO 7","pw":false,"code":"654321","rr":"[1,7,false,false,false,true,200,100,100,\"pick\",\"ar\",true,true,\"\"]"}
+my_fields	["JOSÉ 😀|X",{"room_code":"654321","room_pin":"","room_public":true,"room_rules":{"name":"MINE"},"room_again":{},"group":{"leader":"0123456789abcdef0123456789abcdef","size":2,"room":"r1","members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0}]},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":true}]	{"host":"JOSÉ 😀|X","name":"MINE","size":2,"filled":1,"total":4,"rules":"FIRST TO 5","pw":false,"code":"654321","rr":"[1,5,false,false,false,true,200,100,100,\"pick\",\"ar\",true,true,\"MINE\"]"}
+my_fields	["",{"room_code":"654321","room_pin":"","room_public":true,"room_rules":{"name":"MINE"},"room_again":{},"group":{"leader":"0123456789abcdef0123456789abcdef","size":2,"room":"r1","members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0}]},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":true}]	{"host":"","name":"MINE","size":2,"filled":1,"total":4,"rules":"FIRST TO 5","pw":false,"code":"654321","rr":"[1,5,false,false,false,true,200,100,100,\"pick\",\"ar\",true,true,\"MINE\"]"}
+my_fields	["SWIFTWOLF42",{"room_code":"","room_pin":"","room_public":false,"room_rules":{},"room_again":{"host":true,"public":true,"code":"135798","pin":"","size":2,"filled":3,"rules":{"rounds":4,"ammo":false,"walls":false,"frags":false,"throw":true,"hp":200,"speed":100,"jump":100,"gun":"pick","gun_id":"ar","zone":true,"aim":true,"name":"AWAY ROOM"}},"group":{},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":false}]	{"host":"SWIFTWOLF42","name":"AWAY ROOM","size":2,"filled":4,"pf":3,"total":4,"rules":"FIRST TO 4 - CLASSIC RULES","pw":false,"code":"135798","rr":"[1,4,false,false,false,true,200,100,100,\"pick\",\"ar\",true,true,\"AWAY ROOM\"]","pl":true}
+my_fields	["SWIFTWOLF42",{"room_code":"","room_pin":"","room_public":false,"room_rules":{},"room_again":{"host":true,"public":true,"code":"135798","pin":"13","size":2,"filled":9,"rules":{"rounds":4,"ammo":false,"walls":false,"frags":false,"throw":true,"hp":200,"speed":100,"jump":100,"gun":"pick","gun_id":"ar","zone":true,"aim":true,"name":"AWAY ROOM"}},"group":{},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":false}]	{"host":"SWIFTWOLF42","name":"AWAY ROOM","size":2,"filled":4,"pf":4,"total":4,"rules":"FIRST TO 4 - CLASSIC RULES","pw":true,"code":"135798","rr":"[1,4,false,false,false,true,200,100,100,\"pick\",\"ar\",true,true,\"AWAY ROOM\"]","pl":true}
+my_fields	["SWIFTWOLF42",{"room_code":"","room_pin":"","room_public":false,"room_rules":{},"room_again":{"host":true,"public":true,"code":"135798","pin":"","size":1,"filled":0,"rules":{"rounds":3,"name":"SOLO"}},"group":{},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":false}]	{"host":"SWIFTWOLF42","name":"SOLO","size":1,"filled":2,"pf":1,"total":2,"rules":"FIRST TO 3","pw":false,"code":"135798","rr":"[1,3,false,false,false,true,200,100,100,\"pick\",\"ar\",true,true,\"SOLO\"]","pl":true}
+my_fields	["SWIFTWOLF42",{"room_code":"","room_pin":"","room_public":false,"room_rules":{},"room_again":{"host":true,"public":true,"code":"111111"},"group":{},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":false}]	{"host":"SWIFTWOLF42","name":"","size":1,"filled":2,"pf":1,"total":2,"rules":"FIRST TO 5 - CLASSIC RULES","pw":false,"code":"111111","rr":"[1,5,false,false,false,true,200,100,100,\"pick\",\"ar\",true,true,\"\"]","pl":true}
+my_fields	["SWIFTWOLF42",{"room_code":"","room_pin":"","room_public":false,"room_rules":{},"room_again":{"host":true,"public":false,"code":"135798","pin":"","size":2,"filled":3,"rules":{"rounds":4,"ammo":false,"walls":false,"frags":false,"throw":true,"hp":200,"speed":100,"jump":100,"gun":"pick","gun_id":"ar","zone":true,"aim":true,"name":"AWAY ROOM"}},"group":{},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":false}]	{}
+my_fields	["SWIFTWOLF42",{"room_code":"","room_pin":"","room_public":false,"room_rules":{},"room_again":{"host":false,"public":true,"code":"135798","pin":"","size":2,"filled":3,"rules":{"rounds":4,"ammo":false,"walls":false,"frags":false,"throw":true,"hp":200,"speed":100,"jump":100,"gun":"pick","gun_id":"ar","zone":true,"aim":true,"name":"AWAY ROOM"}},"group":{},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":false}]	{}
+my_fields	["SWIFTWOLF42",{"room_code":"654321","room_pin":"","room_public":true,"room_rules":{"name":"MINE"},"room_again":{"host":true,"public":true,"code":"135798","pin":"","size":2,"filled":3,"rules":{"rounds":4,"ammo":false,"walls":false,"frags":false,"throw":true,"hp":200,"speed":100,"jump":100,"gun":"pick","gun_id":"ar","zone":true,"aim":true,"name":"AWAY ROOM"}},"group":{"leader":"0123456789abcdef0123456789abcdef","size":2,"room":"r1","members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0}]},"my_id":"0123456789abcdef0123456789abcdef","in_session":false,"session_multi":false,"in_room":true}]	{"host":"SWIFTWOLF42","name":"MINE","size":2,"filled":1,"total":4,"rules":"FIRST TO 5","pw":false,"code":"654321","rr":"[1,5,false,false,false,true,200,100,100,\"pick\",\"ar\",true,true,\"MINE\"]"}
