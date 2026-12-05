@@ -81,7 +81,7 @@ func run(at: Node) -> int:
 	await at.shot("s06_payment_received")
 	# an order that expires: QR EXPIRED, TRY AGAIN
 	_buy_state = "pending"
-	var order := ServerApi.clean_order({"oid": OID, "pack": "c10", "coins": 10, "inr": "1.00", "qr_svg": _qr(), "ttl": 2,
+	var order := ServerApi.clean_order({"oid": OID, "pack": "c10", "coins": 10, "inr": "10.00", "qr_svg": _qr(), "ttl": 2,
 		"pay_url": "https://tranzupi.com/pay/x"}, Time.get_ticks_msec())
 	LobbyBuy.open_pay(lobby, order)
 	await _until(func() -> bool: return lobby.dialogs.modal.find_child("PayEndText", true, false) != null, 8.0)
@@ -213,7 +213,7 @@ func _answer(method: String, path: String, _body: String) -> Array:
 	if path == "/v1/t/create":
 		return [200, {"ok": true, "tid": "0123456789abcdef", "coins": 1230}]
 	if path == "/v1/buy" and method == "POST":
-		return [200, {"ok": true, "oid": OID, "pack": "c100", "coins": 100, "inr": "10.00", "qr_svg": _qr(), "ttl": 180,
+		return [200, {"ok": true, "oid": OID, "pack": "c100", "coins": 100, "inr": "100.00", "qr_svg": _qr(), "ttl": 180,
 			"pay_url": "https://tranzupi.com/pay/x"}]
 	if path.begins_with("/v1/buy/"):
 		return [200, {"ok": true, "oid": OID, "state": _buy_state, "coins": 100, "paid_coins": _paid_coins, "balance": 1250}]

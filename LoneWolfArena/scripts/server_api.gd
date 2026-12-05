@@ -84,8 +84,11 @@ const QUIT_WAIT_S := 1.5                      # the lobby's QUIT waits this long
 const FEES := [5, 10, 20, 30, 40, 50]
 ## BUY COINS' packs (POST /v1/buy {pack}): id, coins, the price in rupees: the built-in default
 ## (packs() is what the server sells now). Bought coins are the DEPOSIT wallet: they pay entry fees.
-const PACKS := [{"id": "c10", "coins": 10, "inr": 1}, {"id": "c100", "coins": 100, "inr": 10},
-	{"id": "c500", "coins": 500, "inr": 50}, {"id": "c1000", "coins": 1000, "inr": 100}]
+## A coin costs what a diamond pays out (DIAMOND_INR: 1 coin = 1 diamond = Rs 1, the brief's
+## contract F): a prize turns fees into diamonds one for one, so a cheaper coin would pay out more
+## than it brought in (withdraw_priced).
+const PACKS := [{"id": "c10", "coins": 10, "inr": 10}, {"id": "c100", "coins": 100, "inr": 100},
+	{"id": "c500", "coins": 500, "inr": 500}, {"id": "c1000", "coins": 1000, "inr": 1000}]
 const BUY_POLL_S := 3.0                       # GET /v1/buy/<oid> this often while the PAY page is open ..
 const BUY_LATE_S := 60.0                      # .. and this long after its QR expired (a late payment counts)
 const ORDER_PATH := "user://server_last_order.json"
@@ -190,6 +193,8 @@ const TX_FILTERS := {"all": [], "added": ["buy", "test", "bonus", "admin_bonus"]
 ## WITHDRAW: the amounts a request may ask, in diamonds (the WINNING wallet: only these are
 ## withdrawn, 1 diamond = Rs 1): the built-in default (withdraw_amounts() is what the server takes now).
 const WITHDRAW_AMOUNTS := [100]
+## What a diamond is paid out at, in rupees (and what a coin must cost at least: withdraw_priced).
+const DIAMOND_INR := 1
 ## What WITHDRAW says for the server's codes: "win" (the coins are there, but too few of them are
 ## diamonds), "coins" (too few at all), "amount" (an amount the server does not take now), "bad"
 ## (the UPI ID or the amount was not taken), "slow".
@@ -963,13 +968,34 @@ func update_url() -> String:
 
 
 ## Why the part `what` cannot be used now ("" when it can): the maintenance text, else its
-## OFF_TEXT when the owner switched it off.
+## OFF_TEXT when the owner switched it off. Withdrawals are off too while a pack sells a coin for
+## less than a diamond pays out (withdraw_priced): no rupee rate is shown for diamonds then.
 func closed_why(what := "") -> String:
 	if maintenance() != "":
 		return maintenance()
 	if what != "" and not feature(what):
 		return String(OFF_TEXT.get(what, CLOSED_TEXT))
+	if what == "withdraw" and not withdraw_priced():
+		return String(OFF_TEXT.withdraw)
 	return ""
+
+
+## Whether every pack sold now costs at least DIAMOND_INR a coin (priced_right): only then may
+## diamonds be withdrawn at DIAMOND_INR each.
+func withdraw_priced() -> bool:
+	return priced_right(packs())
+
+
+## Whether no pack in `list` ({coins, inr}) sells a coin for less than DIAMOND_INR rupees (a pack
+## without a number of coins or a price: not priced right).
+static func priced_right(list: Array) -> bool:
+	for p: Variant in list:
+		if not p is Dictionary or not is_num((p as Dictionary).get("coins")) or not is_num((p as Dictionary).get("inr")):
+			return false
+		var c := float((p as Dictionary).coins)
+		if c <= 0.0 or float((p as Dictionary).inr) < c * DIAMOND_INR - 0.001:
+			return false
+	return true
 
 
 ## What the lobby and the COINS page say when a first hello was refused (403 "server_full"), with
@@ -1262,7 +1288,7 @@ func pack_of(id: String) -> Dictionary:
 	return {}
 
 
-## A pack card's text: "100 COINS ₹10" ("₹10.50" for a price with paise).
+## A pack card's text: "100 COINS ₹100" ("₹10.50" for a price with paise).
 static func pack_text(p: Dictionary) -> String:
 	return ("%d COINS %s" % [int(p.get("coins", 0)), inr_text(p.get("inr", 0))]).strip_edges()
 

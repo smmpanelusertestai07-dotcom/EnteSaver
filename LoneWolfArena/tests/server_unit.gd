@@ -27,7 +27,8 @@ extends RefCounted
 ##   defaults else), asked when the lobby shows and every CFG_REFRESH_S while it does (CFG_MAINT_S
 ##   in a maintenance, CFG_RETRY_S after no answer), a 503 "maintenance" / 403 "off" answer taken at
 ##   once and the settings asked again soon, UPDATE NEEDED against VERSION_CODE (the same as
-##   export_presets.cfg's version/code), the server's account limit in SERVER IS FULL;
+##   export_presets.cfg's version/code), the server's account limit in SERVER IS FULL; withdrawals
+##   closed while the server sells a coin for less than a diamond pays out;
 ## - the welcome bonus: a ledger's "bonus" row due once per account and row, then kept as shown.
 ## The settings' version 10 (PAID CHALLENGE INVITES) is in tests/run_tests.gd's _test_settings_v6.
 
@@ -78,6 +79,7 @@ static func run(runner: Node) -> void:
 	me._cfg_clean()
 	me._cfg_fetch()
 	me._cfg_closed()
+	me._cfg_priced()
 	me._version()
 	me._bonus()
 	me.cloud.free()
@@ -668,8 +670,15 @@ func _texts() -> void:
 	_check(ServerApi.ledger_word("prize") == "PRIZE" and ServerApi.ledger_word("odd") == "ODD"
 		and ServerApi.clean_ledger([{"d": 5, "kind": "daily", "at": 3, "bal": 9}, {"x": 1}, "no"]) == [{"d": 5, "kind": "daily", "ref": "", "at": 3, "bal": 9}],
 		"server: the ledger's rows cleaned and named")
-	_check(ServerApi.PACKS.map(func(p: Dictionary) -> String: return ServerApi.pack_text(p)) == ["10 COINS ₹1", "100 COINS ₹10",
-		"500 COINS ₹50", "1000 COINS ₹100"], "server: BUY COINS shows the 10, 100, 500 and 1000 packs with their prices")
+	_check(ServerApi.PACKS.map(func(p: Dictionary) -> String: return ServerApi.pack_text(p)) == ["10 COINS ₹10", "100 COINS ₹100",
+		"500 COINS ₹500", "1000 COINS ₹1000"], "server: BUY COINS shows the 10, 100, 500 and 1000 packs with their prices")
+	# a prize turns entry fees into diamonds one for one, and a diamond is withdrawn at DIAMOND_INR: a
+	# coin sold for less would pay out more than it brought in
+	_check(ServerApi.DIAMOND_INR == 1 and ServerApi.PACKS.all(func(p: Dictionary) -> bool: return float(p.inr) == float(p.coins) * ServerApi.DIAMOND_INR)
+		and ServerApi.priced_right(ServerApi.PACKS), "server: the built-in packs sell a coin for what a diamond pays out (1 coin = 1 diamond = ₹1)")
+	_check(not ServerApi.priced_right([{"coins": 10, "inr": 10.0}, {"coins": 100, "inr": 10.0}]) and not ServerApi.priced_right([{"coins": 1000, "inr": 999.5}])
+		and ServerApi.priced_right([{"coins": 120, "inr": 150.0}]) and not ServerApi.priced_right([{"coins": 0, "inr": 5}]) and not ServerApi.priced_right([{"coins": 5}])
+		and not ServerApi.priced_right(["x"]), "server: a pack that sells a coin for less than a diamond pays out is not priced right")
 	_check(ServerApi.pack_text({"coins": 50, "inr": 4.5}) == "50 COINS ₹4.50" and ServerApi.pack_text({"coins": 20, "inr": "2.00"}) == "20 COINS ₹2",
 		"server: a pack's price with paise (the server's packs)")
 
@@ -684,7 +693,7 @@ func _buy() -> void:
 	_check(ServerApi.buy_err_text("slow") == "TOO MANY ORDERS TODAY" and ServerApi.buy_err_text("pay") == "PAYMENT SERVICE BUSY, TRY AGAIN"
 		and ServerApi.buy_err_text("soon") == "PAYMENT COMING SOON" and ServerApi.buy_err_text("net") == ServerApi.NO_ANSWER, "buy: its errors in words")
 	var got := []
-	var answer := {"ok": true, "oid": OID, "pack": "c100", "coins": 100, "inr": "10.00", "qr_svg": QR_B64, "ttl": 180,
+	var answer := {"ok": true, "oid": OID, "pack": "c100", "coins": 100, "inr": "100.00", "qr_svg": QR_B64, "ttl": 180,
 		"pay_url": "https://tranzupi.com/pay/x"}
 	answers = [[200, answer]]
 	api.buy("c100", func(ok: bool, o: Dictionary, err: String) -> void: got.append([ok, o, err]))
@@ -692,13 +701,13 @@ func _buy() -> void:
 	_check(String(sent[0].path).ends_with("/v1/buy") and body is Dictionary and String((body as Dictionary).get("pack", "")) == "c100",
 		"buy: POST /v1/buy {pack}")
 	var order: Dictionary = got[0][1] if not got.is_empty() else {}
-	_check(not got.is_empty() and got[0][0] and String(order.oid) == OID and int(order.coins) == 100 and String(order.inr) == "10.00"
+	_check(not got.is_empty() and got[0][0] and String(order.oid) == OID and int(order.coins) == 100 and String(order.inr) == "100.00"
 		and int(order.until_ms) > Time.get_ticks_msec() + 170000, "buy: the order, its QR's end on this phone's clock")
 	_check(String(api.last_order().get("oid", "")) == OID, "buy: the order is kept as today's last (CHECK LAST PAYMENT)")
 	_check(LobbyBuy.qr_texture(QR_B64) != null and is_equal_approx(LobbyBuy.qr_texture(QR_B64).get_width(), LobbyBuy.QR_PX)
 		and LobbyBuy.qr_texture("") == null and LobbyBuy.qr_texture("bm90IGFuIHN2Zw==") == null, "buy: the QR's SVG becomes a texture of QR_PX")
 	_check(LobbyBuy.clock(180) == "03:00" and LobbyBuy.clock(29) == "00:29" and LobbyBuy.clock(-4) == "00:00"
-		and LobbyBuy.price_line(order) == "₹10.00 · 100 COINS", "buy: the clock and the price line")
+		and LobbyBuy.price_line(order) == "₹100.00 · 100 COINS", "buy: the clock and the price line")
 	var states := []
 	answers = [[200, {"ok": true, "oid": OID, "state": "pending", "coins": 100, "paid_coins": 0}],
 		[200, {"ok": true, "oid": OID, "state": "paid", "coins": 100, "paid_coins": 100, "balance": 250}]]
@@ -960,6 +969,24 @@ func _cfg_closed() -> void:
 	api._process(ServerApi.CFG_NOW_S + 0.1)
 	_check(sent.size() == 6 and String(sent[5].path).ends_with(ServerApi.STATUS_PATH) and api.feature("withdraw"), "cfg: later, the settings asked again soon")
 	nokey.free()
+	api.free()
+
+
+## RUNTIME SETTINGS: packs that sell a coin for less than a diamond pays out (DIAMOND_INR) close
+## withdrawals, whatever the owner switched on: a prize turns fees into diamonds one for one.
+func _cfg_priced() -> void:
+	var api := _api()
+	_check(api.withdraw_priced() and api.closed_why("withdraw") == "", "cfg: the built-in packs: withdrawals open")
+	var changed := [0]
+	api.config_changed.connect(func() -> void: changed[0] += 1)
+	api.set_cfg(ServerApi.clean_cfg({"packs": [{"id": "c10", "coins": 10, "inr": 1}, {"id": "c100", "coins": 100, "inr": 10}]}))
+	_check(not api.withdraw_priced() and api.feature("withdraw") and api.closed_why("withdraw") == ServerApi.OFF_TEXT.withdraw
+		and api.closed_why("buy") == "" and api.closed_why("paid") == "" and changed[0] == 1,
+		"cfg: 10 coins for ₹1 while a diamond pays ₹1: withdrawals closed (switched off), buying and paid rooms still open")
+	api.set_cfg(ServerApi.clean_cfg({"packs": [{"id": "c10", "coins": 10, "inr": 10}, {"id": "c120", "coins": 120, "inr": 150}]}))
+	_check(api.withdraw_priced() and api.closed_why("withdraw") == "" and changed[0] == 2, "cfg: every coin sold for at least ₹1: withdrawals open again")
+	api.set_cfg(ServerApi.clean_cfg({"maintenance": "Back soon", "packs": [{"id": "c10", "coins": 10, "inr": 1}]}))
+	_check(api.closed_why("withdraw") == "Back soon", "cfg: a maintenance still says its own text first")
 	api.free()
 
 

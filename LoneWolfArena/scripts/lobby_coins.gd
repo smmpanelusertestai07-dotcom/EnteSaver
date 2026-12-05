@@ -645,7 +645,7 @@ static var page_focus := ""          # "win": the page was opened on its DIAMOND
 
 
 ## The COINS page (CoinsPage, scrolling): the two wallets (_wallets), ADD COINS: a big card per pack
-## (CoinsBuy_<pack id>: a pile of coins, "100 COINS", "₹10", BUY) that makes a UPI order (LobbyBuy);
+## (CoinsBuy_<pack id>: a pile of coins, "100 COINS", "₹100", BUY) that makes a UPI order (LobbyBuy);
 ## ACCOUNT (player ID, the recovery code, RESTORE COINS). `focus` "win": opened from the diamonds'
 ## "+" (the DIAMONDS card lit, WIN DIAMONDS IN PAID CUSTOM ROOMS under it). Asks /v1/me when it
 ## opens, and the server about every order made here that is not finished (ServerApi.check_orders:
@@ -1305,11 +1305,12 @@ static func pick_amount(amounts: Array, picked: int, have: int) -> int:
 	return int(amounts[0])
 
 
-## What an amount's chip says under it: its rupees, or how many diamonds it still needs.
-static func amount_line(n: int, have: int) -> String:
+## What an amount's chip says under it: its rupees (ServerApi.DIAMOND_INR a diamond; nothing while
+## a coin sells for less: `priced` false, Server.withdraw_priced), or how many diamonds it still needs.
+static func amount_line(n: int, have: int, priced := true) -> String:
 	if have >= 0 and have < n:
 		return "NEED %d MORE" % (n - have)
-	return "= ₹%d" % n
+	return "= ₹%d" % (n * ServerApi.DIAMOND_INR) if priced else ""
 
 
 ## The line under the amounts when the diamonds cover none of them ("" when they cover one, or
@@ -1394,7 +1395,7 @@ static func open_withdraw(lobby: Lobby, upi := "") -> void:
 			note.text = "YOU NEED %d DIAMONDS TO WITHDRAW" % amount
 			return
 		lobby.dialogs.confirm("WITHDRAW %d DIAMONDS?" % amount,
-			"₹%d to %s. The game's operator checks your request and pays it by hand; its state shows in TRANSACTIONS." % [amount, id],
+			"₹%d to %s. The game's operator checks your request and pays it by hand; its state shows in TRANSACTIONS." % [amount * ServerApi.DIAMOND_INR, id],
 			"WITHDRAW", func() -> void: _send_withdraw(lobby, id, amount), open_withdraw.bind(lobby, id)))
 	# the side: the diamonds, the rate, how it works
 	var card := PanelContainer.new()
@@ -1414,8 +1415,9 @@ static func open_withdraw(lobby: Lobby, upi := "") -> void:
 	hv.name = "WithdrawHave"
 	cv.add_child(hv)
 	var low := int(amounts[0]) if not amounts.is_empty() else 0
-	var rate := UI.label("%d DIAMONDS = ₹%d" % [low, low], 22, UI.TEXT, "heavy")
+	var rate := UI.label("%d DIAMONDS = ₹%d" % [low, low * ServerApi.DIAMOND_INR], 22, UI.TEXT, "heavy")
 	rate.name = "WithdrawRate"
+	rate.visible = Server.withdraw_priced()        # (no rupee rate while a coin sells for less)
 	side.add_child(rate)
 	var how := UI.label("Only diamonds (prizes of paid matches) can be withdrawn, not coins. The game's operator checks each request and pays it by hand to your UPI ID. TRANSACTIONS shows its state: REQUESTED, then PAID, or REJECTED with the reason (the diamonds come back).",
 		16, UI.TEXT_DIM, "semi")
@@ -1436,7 +1438,7 @@ static func amount_chip(n: int, have: int) -> Button:
 	b.set_meta("on", withdraw_amount == n and not b.disabled)
 	for sn in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 		b.add_theme_stylebox_override(sn, StyleBoxEmpty.new())
-	var under := amount_line(n, have)
+	var under := amount_line(n, have, Server.withdraw_priced())
 	b.draw.connect(func() -> void:
 		var r := Rect2(Vector2.ZERO, b.size)
 		var lit := bool(b.get_meta("on", false))
@@ -1512,7 +1514,7 @@ static func withdraw_done(lobby: Lobby, wid: String, amount: int, upi: String) -
 		val.name = String(r[2])
 		grid.add_child(val)
 	grid.add_child(UI.label("AMOUNT", 17, UI.TEXT_DIM, "bold"))
-	grid.add_child(gem_line("%d DIAMONDS  =  ₹%d" % [amount, amount], 21, UI.TEXT, "WithdrawCoins"))
+	grid.add_child(gem_line("%d DIAMONDS  =  ₹%d" % [amount, amount * ServerApi.DIAMOND_INR], 21, UI.TEXT, "WithdrawCoins"))
 	grid.add_child(UI.label("STATE", 17, UI.TEXT_DIM, "bold"))
 	var stp := status_pill(ServerApi.wd_state_text("requested"))
 	stp.name = "WithdrawState"

@@ -266,6 +266,8 @@ func _wallet_ui() -> void:
 		"withdraw: the amount picked kept when covered, else the first one covered, else the smallest")
 	_check(LobbyCoins.amount_line(100, 250) == "= ₹100" and LobbyCoins.amount_line(100, 60) == "NEED 40 MORE" and LobbyCoins.amount_line(100, -1) == "= ₹100",
 		"withdraw: an amount's line: its rupees (1 diamond = ₹1), or how many diamonds it still needs")
+	_check(LobbyCoins.amount_line(100, 250, false) == "" and LobbyCoins.amount_line(100, 60, false) == "NEED 40 MORE",
+		"withdraw: no rupees on an amount while a coin sells for less than a diamond pays out")
 	_check(LobbyCoins.need_line([100], 60) == "YOU NEED 100 DIAMONDS TO WITHDRAW" and LobbyCoins.need_line([100], 100) == ""
 		and LobbyCoins.need_line([100], -1) == "" and LobbyCoins.need_line([200, 500], 150) == "YOU NEED 200 DIAMONDS TO WITHDRAW"
 		and LobbyCoins.need_line([], 0) == "", "withdraw: YOU NEED 100 DIAMONDS TO WITHDRAW when none is covered")
@@ -307,6 +309,9 @@ func _wallet_ui() -> void:
 	Server.cfg = ServerApi.clean_cfg({"notice": "x", "maintenance": "Back at 6 PM", "features": {"withdraw": false}})
 	_check(LobbyCoins.notice_now() == ["maintenance", "Back at 6 PM"] and LobbyCoins.closed_words(["buy", "withdraw"]) == "Back at 6 PM"
 		and Server.closed_why("paid") == "Back at 6 PM", "maintenance: before the notice; every part says the server's text")
+	Server.cfg = ServerApi.clean_cfg({"packs": [{"id": "c10", "coins": 10, "inr": 1}, {"id": "c100", "coins": 100, "inr": 100}]})
+	_check(LobbyCoins.closed_words(["buy", "withdraw"]) == String(ServerApi.OFF_TEXT.withdraw) and Server.closed_why("buy") == "",
+		"mispriced packs (10 coins for ₹1): withdrawals say switched off, adding coins stays open")
 	Server.cfg = ServerApi.clean_cfg({"maintenance": "Back at 6 PM", "min_version_code": ServerApi.VERSION_CODE + 1, "update_url": "https://example.com/wolf.apk"})
 	_check(Server.update_needed() and String(LobbyCoins.notice_now()[0]) == "update" and String(LobbyCoins.notice_now()[1]).begins_with(ServerApi.UPDATE_TITLE)
 		and Server.update_url() == "https://example.com/wolf.apk", "update needed: said first in the lobby's line, with the link")

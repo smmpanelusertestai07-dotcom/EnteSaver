@@ -434,7 +434,7 @@ func run(at: Node) -> int:
 		and Server.win_coins == 20 and _fits(m), "the request: REQUEST SENT with its ID; the diamonds follow (20 left)")
 	await at.shot("u14_withdraw_done")
 	# the PAY page: BACK and CANCEL only close it
-	var order := ServerApi.clean_order({"oid": OID, "pack": "c100", "coins": 100, "inr": "10.00", "qr_svg": "", "ttl": 180}, Time.get_ticks_msec())
+	var order := ServerApi.clean_order({"oid": OID, "pack": "c100", "coins": 100, "inr": "100.00", "qr_svg": "", "ttl": 180}, Time.get_ticks_msec())
 	LobbyBuy.open_pay(lobby, order)
 	await at.wait(0.5)
 	await at.shot("u15_pay_page")
@@ -703,8 +703,8 @@ func _answer(method: String, path: String, body: String) -> Array:
 			{"at": now - 1800000, "kind": "fee", "d": -20, "w": 0, "ref": "t9", "reason": "Entry fee: Friday Brawl", "order": null},
 			{"at": now - 2400000, "kind": "withdraw", "d": -100, "w": -100, "ref": "W0000041", "reason": "Withdrawal to wolf.player@okbank (requested)",
 				"withdrawal": {"upi": "wolf.player@okbank", "state": "requested", "note": ""}},
-			{"at": now - 3600000, "kind": "buy", "d": 100, "w": 0, "ref": OID, "reason": "Coins bought (UPI ₹10.00)",
-				"order": {"oid": OID, "inr": "10.00", "utr": "412345678901", "state": "paid", "pack": "c100"}},
+			{"at": now - 3600000, "kind": "buy", "d": 100, "w": 0, "ref": OID, "reason": "Coins bought (UPI ₹100.00)",
+				"order": {"oid": OID, "inr": "100.00", "utr": "412345678901", "state": "paid", "pack": "c100"}},
 			{"at": now - 5000000, "kind": "withdraw", "d": -100, "w": -100, "ref": "W0000040", "reason": "Withdrawal to wolf.player@okbank (paid)",
 				"withdrawal": {"upi": "wolf.player@okbank", "state": "paid", "note": "Paid by UPI, UTR 412345678902"}},
 			{"at": now - 6000000, "kind": "withdraw_back", "d": 100, "w": 100, "ref": "W0000039", "reason": "Withdrawal rejected: the name does not match",
@@ -714,8 +714,8 @@ func _answer(method: String, path: String, body: String) -> Array:
 			{"at": now - 7000000, "kind": "refund", "d": 20, "w": 0, "ref": "t8", "reason": "Refund: Night Duel (host closed the room)", "order": null},
 			{"at": now - 7100000, "kind": "fee", "d": -20, "w": -5, "ref": "t8", "reason": "Entry fee: Night Duel", "order": null},
 			{"at": now - 9000000, "kind": "bonus", "d": 10, "w": 0, "ref": "", "reason": "Welcome bonus", "order": null}],
-			"orders": [{"oid": "WA00BEEF00BEEF00BEEF00BEEF", "inr": "50.00", "coins": 500, "pack": "c500", "state": "pending", "utr": "", "created": now - 120000},
-				{"oid": "WA00DEAD00DEAD00DEAD00DEAD", "inr": "1.00", "coins": 10, "pack": "c10", "state": "expired", "utr": "", "created": now - 8000000}]}]
+			"orders": [{"oid": "WA00BEEF00BEEF00BEEF00BEEF", "inr": "500.00", "coins": 500, "pack": "c500", "state": "pending", "utr": "", "created": now - 120000},
+				{"oid": "WA00DEAD00DEAD00DEAD00DEAD", "inr": "10.00", "coins": 10, "pack": "c10", "state": "expired", "utr": "", "created": now - 8000000}]}]
 	if path == "/v1/withdraw":
 		var ask: Variant = JSON.parse_string(body)
 		var amount := int((ask as Dictionary).get("amount", 0)) if ask is Dictionary else 0

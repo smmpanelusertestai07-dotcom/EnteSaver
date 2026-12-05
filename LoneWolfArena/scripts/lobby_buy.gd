@@ -180,7 +180,7 @@ static func open_pay(lobby: Lobby, order: Dictionary) -> void:
 	root.add_child(watch)
 
 
-## "₹10.00 · 100 COINS"
+## "₹100.00 · 100 COINS"
 static func price_line(order: Dictionary) -> String:
 	return "₹%s · %d COINS" % [String(order.get("inr", "")), int(order.get("coins", 0))]
 
