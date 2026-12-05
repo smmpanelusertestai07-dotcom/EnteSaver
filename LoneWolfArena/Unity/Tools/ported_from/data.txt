@@ -1,0 +1,12 @@
+# The data lane's ported Godot files (PLAN 3.4): "<path> <pin> <the file's last commit at the pin>", then what of
+# it is ported and where. When the pin moves: merge ulane/core, port what changed in these files, regenerate the
+# goldens whose sources changed (Goldens/Save/manifest.json lists them with their SHA-256), update these lines.
+scripts/character_model.gd 19eeff1 86556a7   SaveTables: BUNDLE_INFO ids (BUNDLE_INFO_IDS), bundle_info(id).id (BundleInfoId), OUTLINE_COLORS
+scripts/lobby_profile.gd 19eeff1 fb35d02   SaveTables: AVATAR_NAMES
+scripts/weapons.gd 19eeff1 2657aef   SaveTables: PICKABLE, DEFAULT_PICK
+scripts/hud.gd 19eeff1 6c947f8   SaveTables: LEFT_FIRE_OFF
+scripts/hud_hits.gd 19eeff1 0f9faad   SaveTables: MARKER_COLORS, HEAD_COLORS, DAMAGE_COLORS, DMG_FLOAT, DMG_STACK
+scripts/hud_draw.gd 19eeff1 57124ae   SaveTables: DMG_BODY (as DAMAGE_COLORS[0])
+scripts/cloud.gd 19eeff1 ab0fb96   SaveTables: ROOM_RULES, is_id_text (IsIdText)
+scripts/perf_governor.gd 19eeff1 48db2df   SaveTables: AUTO_MAX
+# Godot tests ported (cases): none yet (tests/guard_check.gd, run_tests.gd and menus_unit.gd: STEP 1c-1f).
