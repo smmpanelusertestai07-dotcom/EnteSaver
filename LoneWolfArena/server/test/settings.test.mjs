@@ -184,13 +184,46 @@ describe('the loader', () => {
     assert.equal(defaults(undefined).max_accounts, 100);
   });
 
-  test('OLD GAMES: the defaults keep every room fee and coin pack 1.12.0 / 1.13.0 offer; only their withdrawal of 50 is not taken', () => {
+  test('OLD GAMES: the defaults keep every room fee 1.12.0 / 1.13.0 offer; none of their packs is sold any more (BUY: 400 "bad", no order); their withdrawal of 50 is still not taken', async () => {
     // those games read no setting: their lists are fixed in them (scripts/server_api.gd of 1.13.0)
     const d = defaults({});
     for (const fee of [5, 10, 20, 30, 40, 50]) assert.ok(d.fees.includes(fee), `fee ${fee}`);
-    const packs = Object.fromEntries(d.packs.map((p) => [p.id, [p.coins, p.inr]]));
-    assert.deepEqual([packs.c10, packs.c100, packs.c500, packs.c1000], [[10, '1.00'], [100, '10.00'], [500, '50.00'], [1000, '100.00']]);
-    assert.deepEqual([50, 100].filter((a) => d.withdraw_amounts.includes(a)), [100], "the owner's choice: 50 fails on those phones (SERVER.txt OLD GAMES)");
+    // the owner's decision (5 Dec 2026): 1 coin = Rs 1, so their 10-coins-per-rupee packs are gone
+    const OLD_PACKS = ['c10', 'c100', 'c500', 'c1000'];
+    assert.deepEqual(d.packs.filter((p) => OLD_PACKS.includes(p.id)), [], 'none of their pack ids is a default');
+    assert.deepEqual(d.packs.map((p) => [p.id, p.coins, p.inr]), [['p10', 10, '10.00'], ['p50', 50, '50.00'], ['p100', 100, '100.00'], ['p500', 500, '500.00']]);
+    assert.ok(d.packs.every((p) => Number(p.inr) === p.coins), '1 coin = Rs 1');
+    // through the real route: an old phone's BUY of each of its packs is refused before any order
+    clock.set(T0);
+    const env = makeEnv({ TRANZUPI_KEY: 'k', TEST_MODE: 'false' }, {});
+    const [a] = await players(env, 1, 'OLD');
+    const realFetch = globalThis.fetch;
+    const sent = [];
+    globalThis.fetch = async (url, init = {}) => {
+      const u = String(url);
+      const f = Object.fromEntries(new URLSearchParams(String(init.body || '')));
+      sent.push([u, f]);
+      if (u.endsWith('/api/create-order')) return Response.json({ status: true, result: { payment_url: 'https://tranzupi.com/pay/T' } });
+      return new Response('');
+    };
+    try {
+      for (const pack of OLD_PACKS) {
+        const r = await post(env, a, '/v1/buy', { pack });
+        assert.deepEqual([r.status, r.body.err], [400, 'bad'], pack);
+      }
+      assert.deepEqual([sent, q(env, 'SELECT oid FROM pay_orders')], [[], []], 'no order made, the gateway never asked');
+      // (the route itself sells: the same phone's BUY of a pack of now)
+      const sold = await post(env, a, '/v1/buy', { pack: 'p10' });
+      assert.deepEqual([sold.status, sold.body.coins, sold.body.inr, sent[0][1].amount], [200, 10, '10.00', '10.00']);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    assert.deepEqual([50, 100].filter((x) => d.withdraw_amounts.includes(x)), [100], "the owner's choice: 50 fails on those phones (SERVER.txt OLD GAMES)");
+    give(env, a, 0, 150);
+    const fifty = await post(env, a, '/v1/withdraw', { upi: 'old@ybl', amount: 50 });
+    assert.deepEqual([fifty.status, fifty.body.err], [400, 'bad']);
+    assert.equal((await post(env, a, '/v1/withdraw', { upi: 'old@ybl', amount: 100 })).status, 200);
+    audit(env);
   });
 
   test('fromRows: a missing row, a row that is not JSON or fails its check, gets the default; never throws', () => {
@@ -339,7 +372,7 @@ describe('the server obeys them', () => {
     q(env, "INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires) VALUES ('WA0123456789ABCDEF01234567', ?, 'c10', 10, '1.00', 'k', 'u', 'paid', ?, ?)", a.id, T0, T0 + MIN);
     setCfg(env, 'features', { buy: false, withdraw: false, gift: false });
     const calls = [
-      ['buy', () => post(env, a, '/v1/buy', { pack: 'c10' })],
+      ['buy', () => post(env, a, '/v1/buy', { pack: 'p10' })],
       ['withdraw', () => post(env, a, '/v1/withdraw', { upi: 'me@ybl', amount: 100 })],
       ['gift', () => post(env, a, '/v1/gift', { to: b.id, amount: 5, op: 'op-0123456789abcdef' })],
     ];
@@ -369,7 +402,7 @@ describe('the server obeys them', () => {
       return new Response('');
     };
     try {
-      assert.deepEqual([(await post(env, a, '/v1/buy', { pack: 'c10' })).body.err], ['bad'], 'not one of the packs now');
+      assert.deepEqual([(await post(env, a, '/v1/buy', { pack: 'p10' })).body.err], ['bad'], 'a default pack, but not one of the packs now');
       const r = await post(env, a, '/v1/buy', { pack: 'p1' });
       assert.deepEqual([r.status, r.body.coins, r.body.inr, sent[0].amount], [200, 5, '2.00', '2.00']);
       setCfg(env, 'packs', [{ id: 'p1', coins: 500, inr: '2.00' }]);
@@ -404,7 +437,7 @@ describe('the server obeys them', () => {
     shut(await post(env, e, `/v1/t/${open}/join`), 'join');
     shut(await post(env, a, `/v1/t/${open}/invite`), 'invite');
     shut(await post(env, a, `/v1/t/${open}/start`, { roster: [{ id: a.id, team: 0 }, { id: b.id, team: 1 }] }), 'start');
-    shut(await post(env, a, '/v1/buy', { pack: 'c10' }), 'buy');
+    shut(await post(env, a, '/v1/buy', { pack: 'p10' }), 'buy');
     shut(await post(env, a, '/v1/withdraw', { upi: 'me@ybl', amount: 100 }), 'withdraw');
     shut(await post(env, a, '/v1/gift', { to: b.id, amount: 5, op: 'op-0123456789abcdef' }), 'gift');
     shut(await post(env, b, '/v1/recover', { code }), 'recover');

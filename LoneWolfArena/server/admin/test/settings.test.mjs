@@ -45,7 +45,7 @@ describe('a change', () => {
     const b = await loggedIn(env);
     const good = [
       ['fees', [50, 5, 10], [5, 10, 50]],
-      ['packs', [{ id: 'c10', coins: 10, inr: 10 }, { id: 'c55', coins: 55, inr: '55.5' }], [{ id: 'c10', coins: 10, inr: '10.00' }, { id: 'c55', coins: 55, inr: '55.50' }]],
+      ['packs', [{ id: 'p10', coins: 10, inr: 10 }, { id: 'p55', coins: 55, inr: '55.5' }], [{ id: 'p10', coins: 10, inr: '10.00' }, { id: 'p55', coins: 55, inr: '55.50' }]],
       ['withdraw_amounts', [200, 100], [100, 200]],
       ['features', { buy: false }, { buy: false, paid: true, withdraw: true, gift: true }],
       ['notice', '  Diwali cup at 8 PM  ', 'Diwali cup at 8 PM'],
@@ -134,7 +134,7 @@ describe('wa-api obeys', () => {
     assert.equal((await status(env)).maintenance, '', 'not yet: within its 30 s');
     clock.add(SETTINGS_TTL);
     assert.equal((await status(env)).maintenance, 'Upgrade, back at 10 PM');
-    for (const [path, body] of [['/v1/withdraw', { upi: 'aa@ybl', amount: 100 }], ['/v1/gift', { to: c.id, amount: 5, op: 'gift_op_0123456789ab' }], ['/v1/buy', { pack: 'c10' }]]) {
+    for (const [path, body] of [['/v1/withdraw', { upi: 'aa@ybl', amount: 100 }], ['/v1/gift', { to: c.id, amount: 5, op: 'gift_op_0123456789ab' }], ['/v1/buy', { pack: 'p10' }]]) {
       const r = await post(env, a, path, body);
       assert.deepEqual([r.status, r.body.err, r.body.msg], [503, 'maintenance', 'Upgrade, back at 10 PM'], path);
     }

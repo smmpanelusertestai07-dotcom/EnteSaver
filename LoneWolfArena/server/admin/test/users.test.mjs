@@ -462,9 +462,10 @@ describe('a payment after a DELETE', () => {
       const a = await player(env, 'Payer');
       const keep = await player(env, 'Keeper');
       // a pending order made 25 h before the delete, and one that failed an hour before it
-      const old = (await post(env, a, '/v1/buy', { pack: 'c10' })).body.oid;
+      const old = (await post(env, a, '/v1/buy', { pack: 'p10' })).body.oid;
       clock.add(DAY);
-      const failed = (await post(env, a, '/v1/buy', { pack: 'c100' })).body.oid;
+      const failed = (await post(env, a, '/v1/buy', { pack: 'p100' })).body.oid;
+      assert.deepEqual([gw.amounts[old], gw.amounts[failed]], ['10.00', '100.00']);
       gw.status[failed] = 'FAILURE';
       assert.equal((await get(env, a, `/v1/buy/${failed}`)).body.state, 'failed');
       clock.add(60 * MIN);
@@ -497,11 +498,11 @@ describe('a payment after a DELETE', () => {
 
       // the panel: HOME shows the money to send back, ORDERS the orders, apart from the paid ones
       const home = (await b.get('home')).body;
-      assert.deepEqual([home.orphans, home.orders_today], [{ n: 2, inr: '11.00' }, { n: 0, inr: '0.00' }]);
+      assert.deepEqual([home.orphans, home.orders_today], [{ n: 2, inr: '110.00' }, { n: 0, inr: '0.00' }]);
       const list = (await b.get('orders', { state: 'orphan' })).body.list;
       assert.deepEqual(list.map((o) => [o.oid, o.state, o.name, o.inr, o.utr, o.paid_at]), [
-        [failed, 'orphan', null, '10.00', `UTR${failed.slice(-6)}`, at],
-        [old, 'orphan', null, '1.00', `UTR${old.slice(-6)}`, at],
+        [failed, 'orphan', null, '100.00', `UTR${failed.slice(-6)}`, at],
+        [old, 'orphan', null, '10.00', `UTR${old.slice(-6)}`, at],
       ]);
       assert.deepEqual((await b.get('orders', { state: 'paid' })).body.list, []);
       assert.deepEqual((await b.get('user', { id: a.id })).body.orders.map((o) => o.state), ['orphan', 'orphan']);
@@ -526,7 +527,8 @@ describe('a payment after a DELETE', () => {
     const gw = fakeGateway();
     try {
       const a = await player(env, 'Comeback');
-      const oid = (await post(env, a, '/v1/buy', { pack: 'c100' })).body.oid;
+      const oid = (await post(env, a, '/v1/buy', { pack: 'p100' })).body.oid;
+      assert.equal(gw.amounts[oid], '100.00');
       clock.add(DAY + MIN);
       const b = await loggedIn(env);
       assert.equal((await b.post('user/delete', { id: a.id, reason: 'asked to', confirm: 'Comeback', op: newOp() })).status, 200);
@@ -560,10 +562,10 @@ test("the phone a DELETE let start again has the day's limits of a new player (g
     assert.equal((await post(env, a, '/v1/withdraw', { upi: 'again@ybl', amount: 100 })).body.err, 'slow');
     clock.add(30 * MIN);
     for (let i = 0; i < ORDERS_PER_DAY; i++) {
-      q(env, "INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires) VALUES (?, ?, 'c10', 10, '1.00', 'k', 'u', 'failed', ?, ?)",
+      q(env, "INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires) VALUES (?, ?, 'p10', 10, '10.00', 'k', 'u', 'failed', ?, ?)",
         `WA${String(i).padStart(24, '0')}`, a.id, Date.now() - i * MIN, Date.now() - i * MIN + 3 * MIN);
     }
-    assert.equal((await post(env, a, '/v1/buy', { pack: 'c10' })).body.err, 'slow');
+    assert.equal((await post(env, a, '/v1/buy', { pack: 'p10' })).body.err, 'slow');
     clock.add(MIN);
     const b = await loggedIn(env);
     assert.equal((await b.post('user/delete', { id: a.id, reason: 'start again', confirm: 'Again', op: newOp() })).status, 200);
@@ -577,8 +579,9 @@ test("the phone a DELETE let start again has the day's limits of a new player (g
     const capped = await gift(env, a, friend, 1);
     assert.deepEqual([capped.status, capped.body.err, capped.body.left], [429, 'cap', 0], 'and it still holds for the new account');
     assert.equal((await post(env, a, '/v1/withdraw', { upi: 'again@ybl', amount: 100 })).status, 200, 'its own first withdrawal request');
-    const order = await post(env, a, '/v1/buy', { pack: 'c10' });
+    const order = await post(env, a, '/v1/buy', { pack: 'p10' });
     assert.equal(order.status, 200, JSON.stringify(order.body));
+    assert.deepEqual([order.body.coins, order.body.inr], [10, '10.00']);
     assert.deepEqual(wallet(env, a), { coins: back.body.coins + 10, win_coins: 0, deposit: back.body.coins + 10 }, 'its welcome coins + 30 - 20 gifted; 100 asked for');
     audit(env);
   } finally {

@@ -48,10 +48,10 @@ describe('status', () => {
       cfg: {
         fees: [5, 10, 20, 30, 40, 50],
         packs: [
-          { id: 'c10', coins: 10, inr: '1.00' },
-          { id: 'c100', coins: 100, inr: '10.00' },
-          { id: 'c500', coins: 500, inr: '50.00' },
-          { id: 'c1000', coins: 1000, inr: '100.00' },
+          { id: 'p10', coins: 10, inr: '10.00' },
+          { id: 'p50', coins: 50, inr: '50.00' },
+          { id: 'p100', coins: 100, inr: '100.00' },
+          { id: 'p500', coins: 500, inr: '500.00' },
         ],
         withdraw_amounts: [100],
         features: { buy: true, paid: true, withdraw: true, gift: true },
