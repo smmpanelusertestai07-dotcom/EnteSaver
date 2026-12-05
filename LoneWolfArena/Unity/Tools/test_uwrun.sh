@@ -15,7 +15,12 @@
 #  - a build whose signing settings reach Unity's build files fails and those files are deleted;
 #  - no run starts (exit 3, no Editor, no wait for a slot) while a disk it writes to has less than
 #    UW_MIN_FREE_GB free (default 5 GB), nor when the disk filled while it waited for its slot; status
-#    always works.
+#    always works;
+#  - a shot (uwrun shot) runs the Editor with graphics (OpenGL core under xvfb-run, never -nographics),
+#    delivers its PNG only outside the slots and the repository, deletes what the game wrote outside the
+#    slot however the run ends (and nothing else), puts Unity's file of the game view's sizes back as it
+#    was (the next shot, when uwrun was killed), runs one at a time, and refuses what it cannot do (exit 2)
+#    without starting an Editor.
 # Exit code 0: all passed; 1: a check failed (each printed).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
@@ -64,9 +69,14 @@ EOF
 # a process in a new session behind, as a Gradle daemon would).
 cat > "$T/fake/Unity" << 'EOF'
 #!/bin/bash
-log="" proj="" results=""
+log="" proj="" results="" method="" all="$*"
 while [ $# -gt 0 ]; do
-  case "$1" in -logFile) log="$2"; shift ;; -projectPath) proj="$2"; shift ;; -testResults) results="$2"; shift ;; esac
+  case "$1" in
+    -logFile) log="$2"; shift ;;
+    -projectPath) proj="$2"; shift ;;
+    -testResults) results="$2"; shift ;;
+    -executeMethod) method="$2"; shift ;;
+  esac
   shift
 done
 {
@@ -79,6 +89,29 @@ if [ -n "$results" ]; then
   cat > "$results" << XML
 <test-run total="2" passed="1" failed="1" skipped="0" inconclusive="0"><test-case fullname="WolfArena.Probe.Fails" result="Failed"><failure><message>boom</message><stack-trace>at WolfArena.Probe.Fails () [0x00000] in $proj/Assets/WolfArena/Tests/Probe.cs:10</stack-trace></failure></test-case></test-run>
 XML
+fi
+# Shot.Take: records what it was given, makes the game's own folders (and their list), writes the game view's
+# sizes as Unity does, then the PNG (FAKE_MODE noshot: fails without one; hang: never ends).
+if [ "$method" = WolfArena.EditorTools.Shot.Take ]; then
+  {
+    echo "args: $all"
+    echo "scene=$WA_SHOT_SCENE w=$WA_SHOT_W h=$WA_SHOT_H wait=$WA_SHOT_WAIT_S product=$WA_SHOT_PRODUCT mesa=$MESA_SHADER_CACHE_DISABLE display=${DISPLAY:-}"
+    echo "sizes=$WA_SHOT_VIEW_SIZES"
+  } > "$FAKE_SHOT_SEEN"
+  data="$HOME/.config/unity3d/Wolf Arena/$WA_SHOT_PRODUCT"
+  cache="$TMPDIR/Wolf Arena/$WA_SHOT_PRODUCT"
+  mkdir -p "$data" "$cache" "${WA_SHOT_VIEW_SIZES%/*}"
+  echo "a save" > "$data/prefs"
+  echo "a cache" > "$cache/cached"
+  printf '%s\n%s\n' "$data" "$cache" > "$WA_SHOT_DATA_LIST"
+  echo "uwrun shot ${WA_SHOT_W}x${WA_SHOT_H}" > "$WA_SHOT_VIEW_SIZES"
+  case "${FAKE_MODE:-ok}" in
+    noshot) echo "WOLFARENA shot FAILED: the stand-in's failure" >> "$log"; exit 1 ;;
+    hang) while :; do sleep 1; done ;;
+  esac
+  echo "stand-in png" > "$WA_SHOT_OUT"
+  echo "WOLFARENA shot ok: the stand-in's" >> "$log"
+  exit 0
 fi
 case "${FAKE_MODE:-ok}" in
   hang) while :; do sleep 1; done ;;
@@ -277,6 +310,154 @@ check "the real df: a run that needs 999999 GB exits 3" test "$rc" = 3
 check "the real df: the free space is read and named" grep -qE "only [0-9]+\.[0-9] GB free on the disk of $T/slots" <<< "$out"
 out="$(UW_MIN_FREE_GB=0.001 bash "$UWRUN" compile "$T/wt" 2>&1)"
 check "the real df: a run that needs 1 MB goes" grep -q "compile OK" <<< "$out"
+
+# 10. Shots. The Editor runs with graphics (OpenGL core under xvfb-run, never -nographics); the PNG goes only
+#     where it was asked; the game's own folders (the list the Editor writes) are deleted however the run
+#     ends, and nothing else; Unity's file of the game view's sizes is put back as it was (deleted when there
+#     was none; by the next shot when uwrun was killed); one shot at a time; a refusal (exit 2) says why and
+#     starts no Editor. The xvfb-run stand-in records its options and runs the command on display :99; the
+#     shot's home and temporary folder are the test's.
+mkdir -p "$T/xbin" "$T/home" "$T/tmp" "$T/shots"
+cat > "$T/xbin/xvfb-run" << 'EOF'
+#!/bin/bash
+seen=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -a) seen+=" -a" ;;
+    -f) seen+=" -f $2"; [ -e "$2" ] && seen+=" (there)"; shift ;;
+    -e | -s) seen+=" $1 $2"; shift ;;
+    *) break ;;
+  esac
+  shift
+done
+echo "$seen" > "$FAKE_XVFB_SEEN"
+DISPLAY=:99 exec "$@"
+EOF
+chmod 755 "$T/xbin/xvfb-run"
+SHOT_ENV=(-u XDG_CONFIG_HOME PATH="$T/xbin:$PATH" HOME="$T/home" TMPDIR="$T/tmp" FAKE_SHOT_SEEN="$T/shot.seen"
+  FAKE_XVFB_SEEN="$T/xvfb.seen")
+shot() { env "${SHOT_ENV[@]}" bash "$UWRUN" shot "$@"; }
+CONFIG="$T/home/.config/unity3d"
+SIZES="$CONFIG/Preferences/Editor-5.x/GameViewSizes.asset"
+GAME="$CONFIG/Wolf Arena/Wolf Arena shot 1"
+CACHE="$T/tmp/Wolf Arena/Wolf Arena shot 1"
+REAL="$CONFIG/Wolf Arena/Wolf Arena"   # (the game's real folder: PlayMode tests and other runs share it)
+gone() { local f; for f in "$@"; do [ ! -e "$f" ] || return 1; done; }
+shot_free() { local i; for i in $(seq 1 12); do flock -n "$T/slots/shot.lock" true && return 0; sleep 0.25; done; return 1; }
+mkdir -p "${SIZES%/*}" "$REAL"
+echo "the user's own sizes" > "$SIZES"
+cp -p "$SIZES" "$T/sizes.before"
+echo "the real save" > "$REAL/prefs"
+out="$(shot "$T/wt" Lobby "$T/shots/lobby.png" 2>&1)"
+rc=$?
+check "a shot succeeds with the stand-ins" test "$rc" = 0
+check "it names the PNG" grep -qF "shot OK: $T/shots/lobby.png" <<< "$out"
+check "the PNG is delivered" grep -q "stand-in png" "$T/shots/lobby.png"
+check "no PNG stays in the slot" gone "$SLOT/Logs/uwrun-shot.png"
+check "the Editor has graphics: OpenGL core" grep -q -- " -force-glcore " "$T/shot.seen"
+check "never -nographics" bash -c '! grep -q -- "-nographics" "$0"' "$T/shot.seen"
+check "batch mode, the shot's method" grep -q -- "-batchmode .*-executeMethod WolfArena.EditorTools.Shot.Take" "$T/shot.seen"
+check "the scene, 1280 x 720 and 2 s by default, the slot's product, no Mesa cache, the display" \
+  grep -qxF "scene=Lobby w=1280 h=720 wait=2 product=Wolf Arena shot 1 mesa=true display=:99" "$T/shot.seen"
+check "the Editor is told the game view sizes file uwrun puts back" grep -qxF "sizes=$SIZES" "$T/shot.seen"
+check "xvfb-run: a free display, the auth file in the slot, the screen's size" \
+  grep -qxF " -a -f $SLOT/uwrun-shot.xauth (there) -e $SLOT/Logs/uwrun-shot-xvfb.log -s -screen 0 1280x720x24" "$T/xvfb.seen"
+check "the auth file is gone" gone "$SLOT/uwrun-shot.xauth"
+check "the game's own folders are gone" gone "$GAME" "$CACHE"
+check "an emptied company folder goes too" gone "$T/tmp/Wolf Arena"
+check "the game's real folder stays" grep -q "the real save" "$REAL/prefs"
+check "the list of the folders is gone" gone "$SLOT/uwrun-shot.data"
+check "Unity's game view sizes are put back as they were" cmp -s "$SIZES" "$T/sizes.before"
+check "nothing kept of them is left" gone "$T/slots/shot-sizes"
+check "the log is in the worktree's Logs/" grep -qF "log: $P/Logs/uwrun-shot.log" <<< "$out"
+check "nothing of the shot is left" none_left
+check "the slot is free after the shot" lock_free
+check "the shot lock is free after the shot" shot_free
+check "status says no shot runs" bash -c '! grep -q "shot:" <<< "$(bash "$0" status 2>&1)"' "$UWRUN"
+
+rm -f "$SIZES"
+out="$(UW_SHOT_WAIT_S=0.5 shot "$T/wt" Bootstrap "$T/shots/boot.png" 960 540 2>&1)"
+check "a shot with a size and a wait succeeds" grep -q "shot OK" <<< "$out"
+check "the size and the wait reach the Editor" grep -qF "scene=Bootstrap w=960 h=540 wait=0.5 " "$T/shot.seen"
+check "the screen has that size" grep -qF " -s -screen 0 960x540x24" "$T/xvfb.seen"
+check "the game view sizes a shot made are deleted when there were none" gone "$SIZES"
+
+echo "the user's own sizes" > "$SIZES"
+out="$(FAKE_MODE=noshot shot "$T/wt" Lobby "$T/shots/no.png" 2>&1)"
+rc=$?
+check "a failed shot exits 1" test "$rc" = 1
+check "it says so" grep -q "shot FAILED: exit 1" <<< "$out"
+check "with the Editor's reason" grep -q "WOLFARENA shot FAILED: the stand-in's failure" <<< "$out"
+check "a failed shot delivers no PNG" gone "$T/shots/no.png" "$SLOT/Logs/uwrun-shot.png"
+check "a failed shot's folders are deleted too" gone "$GAME" "$CACHE"
+check "a failed shot's game view sizes are put back" cmp -s "$SIZES" "$T/sizes.before"
+
+# (uwrun killed with SIGKILL during a shot: its Editor stops; the next shot deletes the folders and puts the
+# game view sizes back)
+env "${SHOT_ENV[@]}" FAKE_MODE=hang UW_TIMEOUT=600 bash "$UWRUN" shot "$T/wt" Arena "$T/shots/killed.png" > "$T/killed.out" 2>&1 &
+U=$!
+for i in $(seq 1 80); do grep -qs "uwrun shot" "$SIZES" && break; sleep 0.25; done
+check "the hanging shot wrote the game view sizes" grep -q "uwrun shot 1280x720" "$SIZES"
+check "a running shot holds the shot lock" bash -c '! flock -n "$0" true' "$T/slots/shot.lock"
+check "status says a shot has its turn" grep -q "shot: one has its turn" <<< "$(bash "$UWRUN" status 2>&1)"
+{ kill -KILL "$U"; wait "$U"; } 2> /dev/null   # (and no "Killed" notice)
+check "after SIGKILL of uwrun nothing of the shot is left" none_left
+check "the killed shot's folders are still there" test -e "$GAME"
+mkdir -p "$T/elsewhere/Wolf Arena shot 1" "$CONFIG/Wolf Arena shot 1"
+printf '%s\n' "$REAL" "$T/elsewhere/Wolf Arena shot 1" "$CONFIG/Wolf Arena/../Wolf Arena shot 1" >> "$SLOT/uwrun-shot.data"
+out="$(shot "$T/wt" Lobby "$T/shots/after.png" 2>&1)"
+check "the next shot runs" grep -q "shot OK" <<< "$out"
+check "it deleted the killed shot's folders" gone "$GAME" "$CACHE"
+check "never the game's real folder named in a list" grep -q "the real save" "$REAL/prefs"
+check "never a folder outside Unity's and the temporary folders" test -d "$T/elsewhere/Wolf Arena shot 1"
+check "never a path through /../" test -d "$CONFIG/Wolf Arena shot 1"
+check "the game view sizes are as before the killed shot" cmp -s "$SIZES" "$T/sizes.before"
+check "nothing kept of them is left after the next shot" gone "$T/slots/shot-sizes"
+
+# (one shot at a time: a shot waits while another holds the shot lock, without a slot)
+bash -c 'exec 7> "$0" && flock 7 && exec sleep 4' "$T/slots/shot.lock" < /dev/null > /dev/null 2>&1 &
+HOLDER=$!
+for i in $(seq 1 40); do shot_free || break; sleep 0.25; done
+start=$(date +%s)
+out="$(shot "$T/wt" Lobby "$T/shots/turn.png" 2>&1)"
+check "a shot waits for the shot that runs" grep -q "waiting for the shot that runs to end" <<< "$out"
+check "then it runs" grep -q "shot OK" <<< "$out"
+check "only after the other one ended" test $(($(date +%s) - start)) -ge 3
+wait "$HOLDER" 2> /dev/null
+HOLDER=""
+
+refused() {  # <what the refusal says> <uwrun shot arguments...>: exit 2, says so, no Editor
+  local why="$1" out rc
+  shift
+  rm -f "$T/shot.seen"
+  out="$(shot "$@" 2>&1)"
+  rc=$?
+  [ "$rc" = 2 ] && grep -qF -- "$why" <<< "$out" && [ ! -e "$T/shot.seen" ]
+}
+SIZE_WHY="each from 64 to 1920 and 1920 x 1080 in all at most"
+check "a width without a height is refused" refused "uwrun shot <worktree> <scene> <out.png> [w h]" "$T/wt" Lobby "$T/shots/x.png" 1280
+check "a scene that is not a name is refused" refused "the scene is a name of SceneNames.All" "$T/wt" ../Lobby "$T/shots/x.png"
+check "an output that is not a PNG is refused" refused "the output must end in .png" "$T/wt" Lobby "$T/shots/x.jpg"
+check "a side under 64 pixels is refused" refused "$SIZE_WHY" "$T/wt" Lobby "$T/shots/x.png" 63 720
+check "a side over 1920 pixels is refused" refused "$SIZE_WHY" "$T/wt" Lobby "$T/shots/x.png" 1921 720
+check "more than 1920 x 1080 pixels is refused" refused "$SIZE_WHY" "$T/wt" Lobby "$T/shots/x.png" 1920 1920
+check "a size that is not a number is refused" refused "$SIZE_WHY" "$T/wt" Lobby "$T/shots/x.png" 12a0 720
+UW_SHOT_WAIT_S=121 check "a wait over 120 s is refused" refused "UW_SHOT_WAIT_S is the seconds the scene runs" "$T/wt" Lobby "$T/shots/x.png"
+UW_SHOT_WAIT_S=2,5 check "a wait in another language's numbers is refused" refused "UW_SHOT_WAIT_S is the seconds the scene runs" "$T/wt" Lobby "$T/shots/x.png"
+check "a PNG into a slot is refused" refused "the PNG cannot go into a slot" "$T/wt" Lobby "$SLOT/Logs/x.png"
+mkdir -p "$T/repo"
+git init -q "$T/repo"
+echo "ignored/" > "$T/repo/.gitignore"
+check "a PNG into a git work tree is refused" refused "the PNG cannot go into the repository" "$T/wt" Lobby "$T/repo/shots/x.png"
+out="$(shot "$T/wt" Lobby "$T/repo/ignored/x.png" 2>&1)"
+check "a PNG into a folder git ignores is fine" test -s "$T/repo/ignored/x.png"
+out="$(env "${SHOT_ENV[@]}" PATH="$T/fakebin:$T/xbin:$PATH" UW_MIN_FREE_GB=5 FAKE_DF_KB=$GB FAKE_DF_LOCK="$T/slots/1.lock" \
+  bash "$UWRUN" shot "$T/wt" Lobby "$T/shots/x.png" 2>&1)"
+rc=$?
+check "a shot does not start below the free disk limit either (exit 3)" test "$rc" = 3
+check "it says why" grep -qF "only 1.0 GB free on the disk of $T/slots" <<< "$out"
+check "the refused shots left nothing" gone "$T/shots/x.png" "$SLOT/uwrun-shot.data" "$T/slots/shot-sizes" "$GAME"
+check "and the game view sizes as they were" cmp -s "$SIZES" "$T/sizes.before"
 
 if [ "$FAILS" = 0 ]; then
   echo "test_uwrun: OK"

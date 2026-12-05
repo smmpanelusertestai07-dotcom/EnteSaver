@@ -5,6 +5,8 @@
 #                                                     Android player scripts; errors and warnings as file:line
 #   uwrun test <worktree> [editmode|playmode] [filter]  Unity Test Framework run: the counts and every failure
 #   uwrun apk <worktree> <out.apk>                    Android APK (debug key) through the Unity CLI's build command
+#   uwrun shot <worktree> <scene> <out.png> [w h]     one scene as the player sees it, in a PNG (default 1280 720,
+#                                                     the Godot game's viewport); out.png outside the repository
 #   uwrun status                                      the slots, who holds them, the Unity Editors running,
 #                                                     the slots' free disk
 #   uwrun setup <worktree>                            core lane / integrator only: apply the project settings
@@ -36,6 +38,18 @@
 # Android Gradle plugin and AndroidX) from Google's Maven, the Gradle plugin portal and Maven Central.
 # The APK is signed with Unity's debug key; no signing key or password ever reaches Unity or Gradle (they
 # write them into the slot in plain text): Tools/build_apk.sh signs a release build with apksigner.
+# A SHOT (uwrun shot) is the one run with graphics: the Editor in batch mode with OpenGL core (-force-glcore)
+# on Mesa's llvmpipe, under xvfb-run (a private X display without TCP; its auth file in the slot; Mesa's
+# shader cache off). WolfArena.EditorTools.Shot plays the app's start (Bootstrap) and then the scene, waits
+# UW_SHOT_WAIT_S seconds (default 2) and captures the play mode screen. The game's own files (its
+# persistentDataPath with the PlayerPrefs, its temporaryCachePath) go to folders of the shot's own (the
+# product name "Wolf Arena shot <slot>", set only in the slot), which uwrun deletes after the run, however
+# it ends (and before the next shot of the slot); the PNG leaves the slot. The Editor writes the play mode
+# screen's size into Unity's per-user file of the game view's sizes (SHOT_SIZES, which every Editor of the
+# user reads): uwrun keeps that file before the run and puts it back after it (deletes it when there was
+# none), and the next shot puts it back when a killed one could not; so one shot runs at a time on the
+# machine (the shot lock, taken before the slot). Xvfb removes its own lock and socket when it ends. A PNG
+# never goes into a git work tree (unless git ignores the path) or a slot.
 # A run needs room: a slot's Library, an IL2CPP build and Gradle's caches take gigabytes, and a full disk
 # breaks the work of every lane on the machine (the Godot lanes' too). A run does not start (exit 3) while
 # a disk it writes to (the slots, the Gradle home, the worktree, an APK's folder) has less than
@@ -44,15 +58,15 @@
 #
 # EXIT CODES (a script can trust them): 0 ok | 1 failed (compile errors, failing tests, the build failed)
 #   2 usage | 3 setup problem (env.sh, the project or a tool missing; too little free disk) | 4 timed out
-#   5 no slot in time
-# Times: UW_TIMEOUT (seconds; default compile 1200, test 2400, apk 3600, setup 1800), UW_WAIT_S (the wait
-# for a slot, default 5400).
+#   5 no slot in time (for a shot: no turn, while another shot runs)
+# Times: UW_TIMEOUT (seconds; default compile 1200, test 2400, apk 3600, shot 1200, setup 1800), UW_WAIT_S
+# (the wait for a slot, and a shot's for its turn; default 5400).
 # Machine paths live only in env.sh (UW_ENV, which the launcher sets), never in this file.
 set -uo pipefail
 
 say() { printf 'uwrun: %s\n' "$*"; }
 fail_setup() { say "$*" >&2; exit 3; }
-usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 [ -n "${UW_ENV:-}" ] && [ -f "${UW_ENV}" ] || fail_setup "UW_ENV is not set to this machine's env.sh: run uwrun through its launcher (Tools/AGENTS.txt)"
 # shellcheck disable=SC1090
@@ -215,6 +229,10 @@ PROJECT=""
 RUN_DISKS=()   # (the folders a run writes to besides the slots and the worktree: need_disk)
 RUN_PID=""
 START_HELD=0
+SHOT_PRODUCT=""  # (a shot's product name: its game files' folders end in it; clean_shot)
+SHOT_CONFIG=""   # (Unity's per-user config folder: the game's files of a shot and SHOT_SIZES are in it)
+SHOT_SIZES=""    # (Unity's per-user file of the game view's sizes, which a shot's Editor writes)
+SHOT_TURN=0      # (1 while this run holds the shot lock: shot_turn)
 cleanup() {
   local rc=$?
   if [ -n "$RUN_PID" ] && kill -0 "$RUN_PID" 2> /dev/null; then
@@ -225,8 +243,11 @@ cleanup() {
   # (before the slot's lock goes: no other run starts here while something of this one still runs)
   if [ -n "$SLOT" ]; then
     sweep "UW_RUN_TOKEN=$TOKEN"
+    [ -n "$SHOT_PRODUCT" ] && clean_shot
     grep -qsF " $TOKEN " "$UW_SLOT_DIR/$SLOT.owner" && rm -f "$UW_SLOT_DIR/$SLOT.owner"
   fi
+  # (once nothing of the run is left: the Editor wrote it)
+  [ "$SHOT_TURN" = 1 ] && put_back_sizes
   return $rc
 }
 trap cleanup EXIT
@@ -389,7 +410,7 @@ run_timed() {
       kill -TERM -- "-$RUN_PID" 2> /dev/null || true
       for w in 1 2 3 4 5 6 7 8 9 10; do
         kill -0 "$RUN_PID" 2> /dev/null || break
-        sleep 1 8>&- 9>&-
+        sleep 1 7>&- 8>&- 9>&-
       done
       kill -KILL -- "-$RUN_PID" 2> /dev/null || true
       wait "$RUN_PID" 2> /dev/null
@@ -402,7 +423,7 @@ run_timed() {
       say "... ${t}s"
       shown=$t
     fi
-    sleep 2 8>&- 9>&-   # (uwrun's own helpers never hold the slot after uwrun is gone)
+    sleep 2 7>&- 8>&- 9>&-   # (uwrun's own helpers never hold a lock after uwrun is gone)
     t=$((t + 2))
   done
   wait "$RUN_PID"
@@ -426,10 +447,15 @@ editor() {
     -buildTarget Android -logFile "${@:3}"
 }
 
-prepare() {
+# The run's project (PROJECT) and the disks it writes to, before it waits for anything.
+locate() {
   PROJECT="$(find_project "${1:-}")" || fail_setup "no Unity project in '${1:-}' (want a worktree with LoneWolfArena/Unity, or the project)"
-  # (the disks the run writes to: before the wait for a slot, and again once it has one)
   need_disk "$UW_SLOT_DIR" "$PROJECT" ${RUN_DISKS[@]+"${RUN_DISKS[@]}"}
+}
+
+prepare() {
+  # (the disks the run writes to: before the wait for a slot, and again once it has one)
+  [ -n "$PROJECT" ] || locate "${1:-}"
   acquire_slot
   need_disk "$UW_SLOT_DIR" "$PROJECT" ${RUN_DISKS[@]+"${RUN_DISKS[@]}"}
   cd / || exit 3   # (every path is absolute from here; uwrun never works inside a slot)
@@ -489,6 +515,83 @@ signing_leak_check() {
   rm -rf "$home"/caches/*/groovy-dsl "$home"/caches/*/kotlin-dsl "$home"/caches/jars-9 "$home"/caches/*/scripts "$home"/caches/*/scripts-remapped
   say "deleted them and Gradle's compiled build scripts. The release key never goes to Unity: build with the debug key (no custom keystore in PlayerSettings); Tools/build_apk.sh --release signs the APK with apksigner"
   return 1
+}
+
+# What a shot leaves outside the slot, and its X auth file: the game's own folders, named in the list the
+# Editor writes before the game starts. Only <base>/<company>/<this slot's shot product name> is deleted, the
+# base being Unity's config folder (persistentDataPath) or a temporary folder ($TMPDIR or /tmp: Unity's
+# temporaryCachePath), and the company folder too when that leaves it empty. Runs after the run's processes
+# are stopped, and before a shot (what a killed one left). (Unity's game view sizes: put_back_sizes.)
+clean_shot() {
+  local list="$SLOT_DIR/uwrun-shot.data" d parent company tmp="/tmp"
+  local config="$SHOT_CONFIG/" temp="${TMPDIR:-$tmp}"
+  temp="${temp%/}/"
+  [ -n "$SHOT_CONFIG" ] && [ -n "$SHOT_PRODUCT" ] || return 0
+  if [ -f "$list" ]; then
+    while IFS= read -r d; do
+      [ "${d##*/}" = "$SHOT_PRODUCT" ] || continue
+      parent="${d%/*}"
+      company="${parent##*/}"
+      case "$company" in "" | . | ..) continue ;; esac
+      case "${parent%/*}/" in "$config" | "$temp" | "$tmp/") ;; *) continue ;; esac
+      rm -rf -- "$d"
+      rmdir -- "$parent" 2> /dev/null || true
+    done < "$list"
+    rm -f "$list"
+  fi
+  rm -f "$SLOT_DIR/uwrun-shot.xauth" "$SLOT_DIR/uwrun-shot.xauth-c" "$SLOT_DIR/uwrun-shot.xauth-l" "$SLOT_DIR/uwrun-shot.xauth-n"
+  return 0
+}
+
+# One shot at a time on the machine (every shot's Editor writes SHOT_SIZES): takes the shot lock (fd 7),
+# before the slot (so a shot that waits for its turn holds no slot). The run's command keeps it, as the
+# slot's lock: the next shot starts only once nothing of this one runs.
+shot_turn() {
+  local started
+  started=$(date +%s)
+  mkdir -p "$UW_SLOT_DIR" && exec 7> "$UW_SLOT_DIR/shot.lock" || fail_setup "cannot write $UW_SLOT_DIR/shot.lock"
+  if ! flock -n 7; then
+    say "waiting for the shot that runs to end (one shot at a time: each writes Unity's file of the game view's sizes) ..."
+    until flock -w 5 7; do   # (in steps, so a signal to uwrun is handled while it waits)
+      [ $(($(date +%s) - started)) -lt "$WAIT_S" ] || { say "no turn for the shot within ${WAIT_S}s"; exit 5; }
+    done
+  fi
+  SHOT_TURN=1
+}
+
+# Unity's game view sizes as they were before the shot, kept in $UW_SLOT_DIR/shot-sizes (beside the slots,
+# so any slot's next shot finds them): the file's path, and a copy of it (none when there was no file).
+# Only with the shot lock.
+keep_sizes() {
+  local kept="$UW_SLOT_DIR/shot-sizes"
+  put_back_sizes || fail_setup "cannot put back Unity's game view sizes as a killed shot left them ($kept)"
+  mkdir -p "$kept" || fail_setup "cannot make $kept"
+  if [ -e "$SHOT_SIZES" ]; then
+    cp -p -- "$SHOT_SIZES" "$kept/copy" || fail_setup "cannot keep a copy of $SHOT_SIZES"
+  fi
+  { printf '%s\n' "$SHOT_SIZES" > "$kept/path.new" && mv -f "$kept/path.new" "$kept/path"; } \
+    || fail_setup "cannot write $kept/path"
+}
+
+# Puts back what keep_sizes kept (deletes the file when there was none). False, keeping it all for the next
+# shot, when that fails.
+put_back_sizes() {
+  local kept="$UW_SLOT_DIR/shot-sizes" file=""
+  [ -e "$kept" ] || return 0
+  if [ -f "$kept/path" ]; then
+    IFS= read -r file < "$kept/path"
+    case "$file" in
+      /*/GameViewSizes.asset) ;;
+      *) say "$kept/path does not name Unity's game view sizes ('$file'): left as it is" >&2; return 1 ;;
+    esac
+    if [ -f "$kept/copy" ]; then
+      { mkdir -p -- "${file%/*}" && cp -p -- "$kept/copy" "$file"; } \
+        || { say "could not put back $file (Unity's game view sizes) from $kept: the next shot tries again" >&2; return 1; }
+    else
+      rm -f -- "$file" || { say "could not delete $file (a shot made it): the next shot tries again" >&2; return 1; }
+    fi
+  fi
+  rm -rf -- "$kept"
 }
 
 case "$CMD" in
@@ -607,6 +710,73 @@ PY
     say "apk OK: $out ($(stat -c %s "$out") bytes, ${secs}s); log: $KEPT"
     exit 0
     ;;
+  shot)
+    [ $# -eq 3 ] || [ $# -eq 5 ] || usage
+    scene="$2"
+    out="$3"
+    w="${4:-1280}"
+    h="${5:-720}"
+    wait_s="${UW_SHOT_WAIT_S:-2}"
+    [[ "$scene" =~ ^[A-Za-z][A-Za-z0-9]{0,63}$ ]] || { say "the scene is a name of SceneNames.All (Bootstrap, Lobby, Arena, ...), not '$scene'"; exit 2; }
+    case "$out" in *.png) ;; *) say "the output must end in .png"; exit 2 ;; esac
+    # (PNGs stay small: each side 64 to 1920 pixels, 1920 x 1080 in all at most)
+    if ! [[ "$w" =~ ^[1-9][0-9]{1,3}$ && "$h" =~ ^[1-9][0-9]{1,3}$ ]] || [ "$w" -lt 64 ] || [ "$w" -gt 1920 ] \
+      || [ "$h" -lt 64 ] || [ "$h" -gt 1920 ] || [ $((w * h)) -gt $((1920 * 1080)) ]; then
+      say "the size is <w> <h> in pixels, each from 64 to 1920 and 1920 x 1080 in all at most (default 1280 720), not '$w $h'"
+      exit 2
+    fi
+    [[ "$wait_s" =~ ^[0-9]{1,3}(\.[0-9]{1,3})?$ ]] && LC_ALL=C awk -v s="$wait_s" 'BEGIN { exit !(s <= 120) }' \
+      || { say "UW_SHOT_WAIT_S is the seconds the scene runs before the shot, 0 to 120 (default 2), not '$wait_s'"; exit 2; }
+    mkdir -p "$(dirname "$out")" || fail_setup "cannot make $(dirname "$out")"
+    out="$(cd "$(dirname "$out")" && pwd -P)/$(basename "$out")"
+    slots="$(mkdir -p "$UW_SLOT_DIR" && cd "$UW_SLOT_DIR" && pwd -P)" || fail_setup "cannot make $UW_SLOT_DIR"
+    case "$out" in "$slots"/*) say "the PNG cannot go into a slot (the next run there overwrites it): write it to your scratch folder"; exit 2 ;; esac
+    # (a screenshot is never committed: not in a git work tree, unless git ignores that path)
+    if git -C "$(dirname "$out")" rev-parse --is-inside-work-tree > /dev/null 2>&1 \
+      && ! git -C "$(dirname "$out")" check-ignore -q -- "$out" 2> /dev/null; then
+      say "the PNG cannot go into the repository ($out is in a git work tree and not git-ignored): write it to your scratch folder, or to the Unity project's Logs/ (git-ignored)"
+      exit 2
+    fi
+    command -v xvfb-run > /dev/null || fail_setup "xvfb-run is missing (apt-get install -y xvfb; Mesa's llvmpipe comes with libgl1-mesa-dri)"
+    [ -n "${HOME:-}" ] || fail_setup "HOME is not set (Unity keeps its per-user files under it)"
+    SHOT_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/unity3d"
+    SHOT_SIZES="$SHOT_CONFIG/Preferences/Editor-5.x/GameViewSizes.asset"
+    RUN_DISKS=("$(dirname "$out")")
+    locate "$1"
+    shot_turn
+    prepare "$1"
+    SHOT_PRODUCT="Wolf Arena shot $SLOT"
+    clean_shot   # (what a killed shot of this slot left)
+    keep_sizes   # (and puts back what a killed shot of any slot could not)
+    LOG="$SLOT_DIR/Logs/uwrun-shot.log"
+    png="$SLOT_DIR/Logs/uwrun-shot.png"
+    auth="$SLOT_DIR/uwrun-shot.xauth"   # (not in Temp/: the Editor empties that when it quits, under Xvfb's feet)
+    rm -f "$LOG" "$png"
+    : > "$auth" || fail_setup "cannot write $auth"
+    started=$(date +%s)
+    run_timed "${UW_TIMEOUT:-1200}" "$SLOT_DIR/Logs/uwrun-shot.out" env WA_SHOT_SCENE="$scene" WA_SHOT_OUT="$png" \
+      WA_SHOT_W="$w" WA_SHOT_H="$h" WA_SHOT_WAIT_S="$wait_s" WA_SHOT_PRODUCT="$SHOT_PRODUCT" \
+      WA_SHOT_DATA_LIST="$SLOT_DIR/uwrun-shot.data" WA_SHOT_VIEW_SIZES="$SHOT_SIZES" \
+      MESA_SHADER_CACHE_DISABLE=true MESA_GLSL_CACHE_DISABLE=true LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 \
+      xvfb-run -a -f "$auth" -e "$SLOT_DIR/Logs/uwrun-shot-xvfb.log" -s "-screen 0 ${w}x${h}x24" \
+      "$UNITY_EDITOR" -batchmode -force-glcore -silent-crashes -projectPath "$SLOT_DIR" -buildTarget Android \
+      -logFile "$LOG" -executeMethod WolfArena.EditorTools.Shot.Take
+    copy_back
+    KEPT="$(keep "$LOG")"
+    secs=$(($(date +%s) - started))
+    grep -a "WOLFARENA shot" "$LOG" | tail -5
+    if [ "$RC" = 124 ]; then rm -f "$png"; say "shot TIMED OUT (${secs}s); log: $KEPT"; exit 4; fi
+    if [ "$RC" != 0 ] || [ ! -s "$png" ]; then
+      compiler_messages "$LOG" | grep -a ': error \|executeMethod\|compiler errors\|licen' || true
+      rm -f "$png"
+      say "shot FAILED: exit $RC (${secs}s); log: $KEPT"
+      exit 1
+    fi
+    cp "$png" "$out" || fail_setup "could not write $out"
+    rm -f "$png"
+    say "shot OK: $out ($(stat -c %s "$out") bytes, ${secs}s); log: $KEPT"
+    exit 0
+    ;;
   setup)
     [ $# -eq 1 ] || usage
     prepare "$1"
@@ -641,6 +811,9 @@ PY
         say "slot $i: free$([ -d "$UW_SLOT_DIR/$i/Library" ] && echo ' (warm Library)')"
       fi
     done
+    if [ -f "$UW_SLOT_DIR/shot.lock" ] && ! flock -n "$UW_SLOT_DIR/shot.lock" true 2> /dev/null; then
+      say "shot: one has its turn (it runs, or waits for a slot); another shot waits until it ends"
+    fi
     exit 0
     ;;
   -h | --help | help | "") usage ;;

@@ -39,6 +39,23 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       A debug-key APK, through the Unity CLI's build command: one to two minutes with a warm slot; a
       slot's first build compiles IL2CPP for both ABIs (about 8 minutes). Gradle's downloads (the
       Android Gradle plugin, AndroidX) are cached in the Gradle home the slots share.
+  uwrun shot <worktree> <scene> <out.png> [w h]
+      One scene as the player sees it, in a PNG (the Unity half of a screenshot pair with the Godot
+      game's screens, PLAN 7): the Editor in batch mode WITH graphics (OpenGL core on Mesa's llvmpipe,
+      under xvfb-run; never -nographics) plays the app's start (Bootstrap, its hand-off held) and then
+      the scene, waits UW_SHOT_WAIT_S seconds once it is up (default 2; 0 to 120) and captures the play
+      mode screen: every camera, canvas and UI Toolkit panel, as the game view shows them. The debug
+      overlay's plate is not drawn and no server is asked. <scene> is a name of SceneNames.All; the size
+      is in pixels (default 1280 720, the Godot game's viewport; each side 64 to 1920, 1920 x 1080 at
+      most). The PNG (RGB) goes only outside the repository and the slots: your scratch folder (or Logs/,
+      git-ignored); delete the ones you no longer need. About 50 seconds with a warm slot (a slot's first
+      shot compiles the OpenGL shaders: about 80). The game starts as a fresh install: its save,
+      PlayerPrefs and cache go to folders of the shot's own ("Wolf Arena shot <slot>"), which uwrun
+      deletes after the run however it ends, and Unity's per-user file of the game view's sizes, which a
+      shot writes, is put back as it was; so one shot runs at a time on the machine (a second waits for
+      its turn, holding no slot). uwrun prints the shot's lines of the log; the last says what was shot
+      and what the game logged: "WOLFARENA shot ok: Lobby 1280x720, ... 0 errors in the game's log" (a
+      scene that logs errors still gives its picture, with the count and the first error: read it).
   uwrun status
       The slots, who holds them, the Unity Editors running, the slots' free disk.
   Tools/dotnet_test.sh [filter]
@@ -54,11 +71,12 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       Core/BuildInfo.cs's version, version code and package against the Godot game around the Unity
       folder (project.godot, export_presets.cfg, server_api.gd). Fix every line it prints.
   uwrun exit codes: 0 ok, 1 failed, 2 usage, 3 setup problem (or too little free disk: THE MACHINE),
-  4 timed out, 5 no slot in time. Each run's whole Editor log (and the test results) is copied into YOUR
-  worktree's LoneWolfArena/Unity/Logs/ (git-ignored), with the slot's paths turned into your worktree's;
-  uwrun prints that path. Read and edit only your own files: a slot is overwritten by the next run there
-  (rsync --delete), so an edit made in a slot is lost. UW_TIMEOUT (seconds) changes a run's time limit,
-  UW_WAIT_S the wait for a slot, UW_MIN_FREE_GB the free disk a run needs (THE MACHINE).
+  4 timed out, 5 no slot (for a shot: no turn) in time. Each run's whole Editor log (and the test
+  results) is copied into YOUR worktree's LoneWolfArena/Unity/Logs/ (git-ignored), with the slot's paths
+  turned into your worktree's; uwrun prints that path. Read and edit only your own files: a slot is
+  overwritten by the next run there (rsync --delete), so an edit made in a slot is lost. UW_TIMEOUT
+  (seconds) changes a run's time limit, UW_WAIT_S the wait for a slot (and a shot's for its turn),
+  UW_MIN_FREE_GB the free disk a run needs (THE MACHINE).
   Start every uwrun run in the background and poll its output (THE MACHINE, below).
   Integrator (and the core lane) only:
     uwrun setup <worktree>           re-applies ProjectSetup (player, quality, URP, services) and copies
@@ -154,7 +172,8 @@ SCENES (no Editor-made assets in lanes: PLAN 2.3)
     the top right, above every scene and canvas, for the app's whole life; touches go through it; none in
     a release build, the com.lonewolf.arena package). The server is asked once at start, then every 300 s
     (60 s after no answer) while the app has the focus and no match scene is on. The plate covers the
-    corner where the Godot screens have controls: for side-by-side screenshots, launch with it off
+    corner where the Godot screens have controls: for side-by-side screenshots (`uwrun shot` never
+    draws it) launch with it off
         am start -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
             --ez wa_overlay false com.lonewolf.arena.unity
     (the integrator's cloud phones: vsphone.py sh '<that line>'); the FPS line still goes to logcat every
