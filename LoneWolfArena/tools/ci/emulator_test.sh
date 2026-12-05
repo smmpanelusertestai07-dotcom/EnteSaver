@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Installs the APK on a running Android emulator, launches the game (intro sting, boot screen),
-# passes the first-run guest login (PLAY AS GUEST, then CONFIRM on the profile setup), presses
-# START, plays a few seconds (hold FIRE, move, look) and collects screenshots + logcat.
+# Installs the APK on a running Android emulator, takes the emulator offline (the APK would talk
+# to the live server), launches the game (intro sting, boot screen), passes the first-run guest
+# login (PLAY AS GUEST, then CONFIRM on the profile setup), presses START, plays a few seconds
+# (hold FIRE, move, look) and collects screenshots + logcat.
 # The game logs one-time "[LoneWolf] ..." markers, which are checked at the end.
 # Usage: emulator_test.sh <apk> <out_dir>
 set -u
@@ -39,6 +40,20 @@ adb shell wm size 720x1280
 adb shell wm density 280
 # Skip the one-time "Viewing full screen" immersive-mode hint, which covers the game.
 adb shell settings put secure immersive_mode_confirmations confirmed
+# Offline from here on. The APK is a release build, which always talks to the live game server and
+# relay (LW_SERVER_URL / LW_MQTT_URL count only outside a release build), and no check may do that
+# (tools/qa/run_checks.sh). Nothing played here needs the network. Online, each run made a new live
+# account (one of the private test's places), whose WELCOME BONUS popup (SERVER IS FULL once the
+# places are taken) covered the lobby and took every START tap. The test never closes a popup for
+# the game: one over the offline lobby fails it.
+net_state() { adb shell dumpsys connectivity 2>/dev/null | grep -m1 "Active default network:" | tr -d '\r'; }
+adb shell cmd connectivity airplane-mode enable >/dev/null 2>&1
+adb shell svc wifi disable >/dev/null 2>&1
+adb shell svc data disable >/dev/null 2>&1
+for ((i = 0; i < 90; i += 3)); do net_state | grep -q "network: none" && break; sleep 3; done
+log "$(net_state) (airplane mode: $(adb shell cmd connectivity airplane-mode 2>/dev/null | tr -d '\r'))"
+net_state | grep -q "network: none" || { log "THE EMULATOR IS STILL ONLINE: the game would talk to the live server"
+  adb logcat -d > "$OUT/logcat.txt"; exit 5; }
 # Android is still settling a fresh install for a moment (its broadcasts, the resource overlays).
 # A game started in that moment can have its screen recreated by Android before the engine has
 # started, and the engine then closes the app: seen on a just-booted emulator, where the screen was
@@ -130,14 +145,17 @@ fi
 read -r SX SY < <(ui_pos start "$(px "($VW-177)*$S")" "$(px "669*$S")")
 log "tap START at $SX,$SY"
 # Software rendering makes frames slow; tap again if the match did not begin loading.
-focus() { adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -s ' '; }
+# The focus now: "dumpsys window displays" is the live state. A plain "dumpsys window" starts with
+# the state saved at the last ANR (kept 2 h), whose mCurrentFocus a grep finds first: after a slow
+# boot it named the launcher while the game had the focus all along.
+focus() { adb shell dumpsys window displays 2>/dev/null | grep -m1 mCurrentFocus | tr -s ' '; }
 for try in 1 2 3; do
   # Bring the game back to the front if something else holds the focus.
   focus | grep -q "$PKG" || { log "focus elsewhere:$(focus)"; close_dialogs
     adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 5; }
   adb shell input tap "$SX" "$SY"
   wait_mark "prep started" 60 && break
-  log "START tap $try not taken; focus:$(focus); display: $(adb shell wm size | tr '\n' ' ')"
+  log "START tap $try not taken; focus:$(focus); $(net_state); display: $(adb shell wm size | tr '\n' ' ')"
 done
 shot 02_countdown
 # Game time runs slower than real time at a few FPS (physics catches up 6 steps per frame).
