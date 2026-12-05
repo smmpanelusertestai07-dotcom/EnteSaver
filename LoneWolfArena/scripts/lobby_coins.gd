@@ -549,13 +549,26 @@ static func notice_line(lobby: Lobby) -> Button:
 			UI.TEXT if kind == "notice" else UI.ACCENT, 0, 0, "bold"))
 	for sig in ["button_down", "button_up"]:
 		b.connect(sig, b.queue_redraw)
-	var follow := func() -> void:
-		b.visible = String(notice_now()[1]) != ""
-		b.queue_redraw()
-	Server.config_changed.connect(follow)
-	follow.call()
+	var follow := NoticeFollow.new()
+	follow.name = "NoticeFollow"
+	follow.line = b
+	b.add_child(follow)
+	Server.config_changed.connect(follow.follow)     # (a method of a node of the line: let go with it)
+	follow.follow()
 	b.pressed.connect(notice_tap.bind(lobby))
 	return b
+
+
+## Shows the lobby's notice line only while it has something to say. It lives under the line, so its
+## connection to the autoload Server goes when the lobby does (a lambda made in a static function
+## would stay connected to Server for the rest of the run).
+class NoticeFollow extends Node:
+	var line: Button
+
+	func follow() -> void:
+		if is_instance_valid(line):
+			line.visible = String(LobbyCoins.notice_now()[1]) != ""
+			line.queue_redraw()
 
 
 ## A tap on the lobby's line: the UPDATE NEEDED panel, the maintenance's notice, or the whole notice.

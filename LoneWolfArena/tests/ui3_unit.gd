@@ -16,7 +16,8 @@ extends RefCounted
 ##   amount picked / NEED n MORE / YOU NEED 100 DIAMONDS TO WITHDRAW, the lobby's notice line (UPDATE
 ##   NEEDED first, then a maintenance, then the notice), what a closed part says, the online routes
 ##   UPDATE NEEDED stops (PRACTICE never), the top tabs moved clear of the wallets, the prize in
-##   diamonds (the fee question, the banner, the results' line);
+##   diamonds (the fee question, the banner, the results' line); the notice line's follow lets go of
+##   Server with the line;
 ## - SERVER IS FULL (403 "server_full" on a first hello), with the server's own limit;
 ## - PAID CUSTOM's list (team size, free places first) and its CREATE fees; the glint's timing;
 ## - VIEW DETAILS (RoomDetails): the challenge page read (GET /v1/t/<tid>: who holds a place, the host
@@ -46,6 +47,7 @@ static func run(runner: Node) -> void:
 	me._buy_raises_pill()
 	me._withdraw()
 	me._wallet_ui()
+	me._notice_follow()
 	me._paid_list()
 	me._paid_details()
 	me._view_details()
@@ -340,6 +342,29 @@ func _wallet_ui() -> void:
 		and PrizeBanner.prize_text({}, 80) == "PRIZE 80", "prize banner: PRIZE, our gem, then the diamonds")
 	_check(ResultsScreen.won_line(ServerApi.WON_FMT % 40) and not ResultsScreen.won_line("ENTRY LOST") and not ResultsScreen.won_line(ServerApi.REFUND_FMT % 20)
 		and not ResultsScreen.won_line(ServerApi.WAITING_LINE), "results: a prize line (+40 DIAMONDS WON) shows our gem")
+
+
+## The lobby's notice line follows the settings (shown with something to say, hidden else) through a
+## node of its own: freed with the line, nothing is left connected to the autoload Server (a lobby
+## is built again after every match).
+func _notice_follow() -> void:
+	var keep: Dictionary = Server.cfg
+	Server.set_cfg(ServerApi.clean_cfg({}))
+	var n0 := Server.config_changed.get_connections().size()
+	var lines: Array = []
+	for i in 3:
+		lines.append(LobbyCoins.notice_line(null))
+	var hidden := lines.all(func(l: Button) -> bool: return not l.visible)
+	Server.set_cfg(ServerApi.clean_cfg({"notice": "Cup final tonight"}))
+	var shown := lines.all(func(l: Button) -> bool: return l.visible)
+	var n1 := Server.config_changed.get_connections().size()
+	for l: Button in lines:
+		l.free()
+	var n2 := Server.config_changed.get_connections().size()
+	Server.set_cfg(ServerApi.clean_cfg({}))          # (after the lines went: nothing of theirs is called)
+	Server.set_cfg(keep)
+	_check(hidden and shown, "notice line: hidden with nothing to say, shown when the settings bring a notice")
+	_check(n1 == n0 + 3 and n2 == n0, "notice line: one follow per line, gone with it (%d, %d, %d connections)" % [n0, n1, n2])
 
 
 func _paid_list() -> void:
