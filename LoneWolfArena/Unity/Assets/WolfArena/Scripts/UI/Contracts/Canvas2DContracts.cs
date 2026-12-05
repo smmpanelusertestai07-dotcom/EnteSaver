@@ -2,9 +2,10 @@
 // WolfArena.UI (engine-facing).
 // ICanvas2D = Godot's CanvasItem draw_* calls in Godot's 2D space (pixels of the 1280 x 720 design canvas,
 // y down, angles in radians, the Godot argument order), so every _draw() of hud*.gd / ui.gd / lobby*.gd ports
-// line by line. The hud lane implements it on UI Toolkit (VisualElement.generateVisualContent: Painter2D for
-// shapes and arcs, MeshGenerationContext.DrawText for text, textured quads for icons) over an engine-light
-// geometry layer that RecordingCanvas tests without a graphics device (PLAN 7).
+// line by line. The hud lane implements it on UI Toolkit (Scripts/UI/Canvas/Canvas2D.cs, a VisualElement whose
+// generateVisualContent hands the geometry layer's own triangles to MeshGenerationContext.Allocate, icons as
+// textured quads, and its text to MeshGenerationContext.DrawText) over an engine-light geometry layer that
+// RecordingCanvas tests without a graphics device (PLAN 7).
 // v1 + hud STEP 1b (members added by the mirror rule; every v1 call compiles as it did): DrawRect and
 // DrawCircle take Godot 4.7's `antialiased`; DrawMultiline (draw_multiline); DrawSetTransform(position,
 // rotation = 0) (draw_set_transform's defaults); DrawSetTransformMatrix (draw_set_transform_matrix, with
