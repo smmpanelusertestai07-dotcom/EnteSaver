@@ -48,7 +48,8 @@ extends Node
 ## the welcome bonus, the gift amounts and the gifts' daily cap. Asked when the lobby first shows,
 ## again every CFG_REFRESH_S while it shows (CFG_MAINT_S during a maintenance), when the lobby shows
 ## again after that long, and soon after a call answered 503 "maintenance" or 403 "off" (taken at
-## once: the page that asked says NOT AVAILABLE RIGHT NOW with the reason). Kept in memory only: a new
+## once: the page that asked says NOT AVAILABLE RIGHT NOW with the reason), or 400 "bad" for an entry
+## fee, a pack or a withdraw amount (one the owner may have taken away). Kept in memory only: a new
 ## run starts from the built-in defaults (FEES, PACKS, WITHDRAW_AMOUNTS, ...) until the server answers.
 ## THE WELCOME BONUS: a new account's first hello gives it cfg.signup_bonus DEPOSIT coins with a
 ## ledger row of kind "bonus". After a fresh hello the ledger is read (/v1/me); a bonus row this phone
@@ -96,18 +97,26 @@ const ORDERS_MAX := 10                        # orders kept here (check_orders) 
 const ORDERS_AGE_MS := 24 * 3600 * 1000       # .. none older than a day
 const ORDER_DONE := ["paid", "failed", "expired"]
 const CHECK_GAP_S := 1.0                      # check_orders: one GET this far apart
-## What BUY COINS says for the server's codes (else err_text).
-const BUY_ERR_TEXT := {"slow": "TOO MANY ORDERS TODAY", "pay": "PAYMENT SERVICE BUSY, TRY AGAIN", "soon": "PAYMENT COMING SOON"}
+## What BUY COINS says for the server's codes (else err_text). 400 "bad": a pack the server does not
+## sell (any more: the settings are asked again soon, and the COINS page follows them).
+const BUY_ERR_TEXT := {"slow": "TOO MANY ORDERS TODAY", "pay": "PAYMENT SERVICE BUSY, TRY AGAIN", "soon": "PAYMENT COMING SOON",
+	"bad": "THIS PACK IS NOT SOLD RIGHT NOW: PICK ANOTHER ONE"}
+## What CREATE PAID ROOM says when the server does not take the room's entry fee (400 "bad" from
+## /v1/t/create: the owner changed the fees; the create page then shows the new ones).
+const FEE_GONE_TEXT := "THIS ENTRY FEE IS NOT OFFERED RIGHT NOW: PICK ONE AGAIN"
 const STATUS_PATH := "/v1/status"
 ## RUNTIME SETTINGS (cfg): asked again this often while the lobby shows (CFG_MAINT_S while the
 ## server says it is in maintenance, so the paid parts open again soon after it ends), this soon
-## after a call that got no answer, and at most this often because of a 503 "maintenance" / 403
-## "off" answer (CFG_SOON_S apart; the refresh itself CFG_NOW_S later).
+## after a call that got no answer, and soon after an answer that says they changed: a 503
+## "maintenance", a 403 "off", or a 400 "bad" from a call that sends a fee, a pack or an amount the
+## settings offer (CFG_BAD_PATHS: the owner may have taken it away). Such a refresh comes CFG_NOW_S
+## later, at most once every CFG_SOON_S.
 const CFG_REFRESH_S := 300.0
 const CFG_MAINT_S := 60.0
 const CFG_RETRY_S := 60.0
 const CFG_SOON_S := 30.0
 const CFG_NOW_S := 2.0
+const CFG_BAD_PATHS := ["/v1/t/create", "/v1/buy", "/v1/withdraw"]
 ## This build's Android version code (export_presets.cfg's version/code: tests/server_unit.gd keeps
 ## the two the same), which cfg.min_version_code is compared with (update_needed).
 const VERSION_CODE := 30
@@ -281,7 +290,7 @@ var _beat_t := 0.0
 var _win_known := false         # an answer said the WINNING part (or the whole account without one: 0)
 var _cfg_t := 0.0               # the next GET /v1/status (counts down while the lobby shows)
 var _cfg_wait := false
-var _cfg_soon_ms := -1          # the last refresh a 503 "maintenance" / 403 "off" asked for (ticks)
+var _cfg_soon_ms := -1          # the last refresh an answer asked for (_cfg_soon: ticks)
 var _cfg_shown := false         # the lobby was on screen (with the focus) last frame
 var _checking := false
 var _orders_checked := false
@@ -480,6 +489,8 @@ func _on_reply(code: int, text: String, job: Dictionary) -> void:
 			_closed_now(true, clean_text(data.get("msg"), CFG_TEXT_MAX), "")
 		elif not ok and code == 403 and err == "off":
 			_closed_now(false, "", String(data.what) if data.get("what") is String else "")
+		elif not ok and code == 400 and err == "bad" and String(job.path) in CFG_BAD_PATHS:
+			_cfg_soon()                      # (a fee, pack or amount the owner may have taken away)
 		_answer(job, ok, data, "" if ok else (err if err != "" else "net"))
 	_pump()
 
@@ -921,6 +932,11 @@ func _closed_now(maint: bool, msg: String, what: String) -> void:
 	elif what in FEATURES:
 		(c.features as Dictionary)[what] = false
 	set_cfg(c)
+	_cfg_soon()
+
+
+## The settings asked again CFG_NOW_S from now, because of an answer (at most once every CFG_SOON_S).
+func _cfg_soon() -> void:
 	var now := Time.get_ticks_msec()
 	if _cfg_soon_ms < 0 or now - _cfg_soon_ms >= int(CFG_SOON_S * 1000.0):
 		_cfg_soon_ms = now

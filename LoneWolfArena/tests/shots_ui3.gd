@@ -242,6 +242,35 @@ func run(at: Node) -> int:
 		var r := m.find_child("RoomFee_%d" % n, true, false) as Control
 		_check(r != null and r.size.y >= 56.0, "fee %d: 56 px high" % n)
 	await at.shot("u04_create_paid")
+	# the owner changes the entry fees while CREATE PAID ROOM is open: the page takes the new ones,
+	# the fee picked again, and says so
+	var keep_cfg := _cfg.duplicate(true)
+	_cfg = keep_cfg.merged({"fees": [25, 50]})
+	Server.fetch_config()
+	await at.wait(0.6)
+	m = lobby.dialogs.modal
+	_check(m.find_child("RoomFee_25", true, false) != null and m.find_child("RoomFee_10", true, false) == null
+		and int(lobby.friends.room_draft.fee) == 50 and lobby.friends._net_note == ServerApi.FEE_GONE_TEXT
+		and _text(m, "RoomFeeLine").begins_with("EVERY PLAYER PAYS 50 COINS"), "new fees while CREATE PAID ROOM is open: the page follows (%s)"
+		% lobby.friends._net_note)
+	# CREATE PAID ROOM with a fee the server took away meanwhile (this phone has not asked yet): 400
+	# "bad" says so in plain words, never SERVER NOT REACHABLE; the settings come again soon and the
+	# page follows them
+	_cfg = keep_cfg.merged({"fees": [30, 60]})
+	var asked := _paths.size()
+	await _tap(m.find_child("RoomCreate", true, false) as Control)
+	await at.wait(0.4)
+	_check(_paths.slice(asked).has("/v1/t/create") and lobby.friends._net_note == ServerApi.FEE_GONE_TEXT and Server.paid.is_empty(),
+		"a fee the server no longer takes: %s" % lobby.friends._net_note)
+	await at.wait(ServerApi.CFG_NOW_S + 1.0)
+	m = lobby.dialogs.modal
+	_check(_paths.slice(asked).has(ServerApi.STATUS_PATH) and m.find_child("RoomFee_30", true, false) != null
+		and m.find_child("RoomFee_50", true, false) == null and int(lobby.friends.room_draft.fee) == 60
+		and lobby.friends._net_note == ServerApi.FEE_GONE_TEXT, "... the settings asked again at once, the page shows the fees of now")
+	await at.shot("u04a_fees_changed")
+	_cfg = keep_cfg
+	Server.fetch_config()
+	await at.wait(0.5)
 	lobby.friends.create_page(false)
 	await at.wait(0.6)
 	_check(lobby.dialogs.modal.find_child("RoomFee_10", true, false) == null, "CREATE on the free tab: no fee row")
@@ -724,6 +753,12 @@ func _answer(method: String, path: String, body: String) -> Array:
 		_coins -= amount
 		_win -= amount
 		return [200, {"ok": true, "wid": "W0000042", "amount": amount, "state": "requested", "note": "", "coins": _coins, "win_coins": _win}]
+	if path == "/v1/t/create":
+		var made: Variant = JSON.parse_string(body)
+		var fee := int((made as Dictionary).get("fee", 0)) if made is Dictionary else 0
+		if not fee in (_cfg.get("fees", ServerApi.FEES) as Array):
+			return [400, {"ok": false, "err": "bad"}]     # (as the server: a fee its settings do not offer)
+		return [200, {"ok": true}]
 	if path.begins_with("/v1/buy/"):
 		return [200, {"ok": true, "state": "pending", "balance": _coins, "win_coins": _win}]
 	if path == ServerApi.STATUS_PATH:

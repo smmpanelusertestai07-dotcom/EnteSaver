@@ -78,6 +78,7 @@ func on_lobby_ready() -> void:
 	_connect_net(Game.cloud_service())
 	lobby.dialogs.modal_closed.connect(_on_modal_closed, CONNECT_DEFERRED)
 	Server.open_changed.connect(_on_open_changed)      # (the room list marks its PAID rows)
+	Server.config_changed.connect(_on_config_changed)  # (a paid room's create page takes new fees)
 	# Online presence starts with the lobby, so friends and other players see this phone online
 	# as soon as the game is open.
 	Game.cloud_service().start_lobby()
@@ -145,6 +146,8 @@ func on_lobby_exit() -> void:
 	lan.on_lobby_exit()
 	if Server.open_changed.is_connected(_on_open_changed):
 		Server.open_changed.disconnect(_on_open_changed)
+	if Server.config_changed.is_connected(_on_config_changed):
+		Server.config_changed.disconnect(_on_config_changed)
 	var cloud := Game.cloud
 	if cloud == null:
 		return
@@ -810,6 +813,11 @@ func create_room() -> void:
 	rules.name = RoomRules.clean_name(String(room_draft.name)) if RoomRules.clean_name(String(room_draft.name)) != "" \
 		else RoomRules.default_name(String(Game.profile.name))
 	var fee := int(room_draft.get("fee", 0)) if bool(room_draft.get("paid", false)) else 0
+	if fee > 0 and not fee in Server.fees():
+		room_draft.fee = Server.pick_fee(fee)      # (the owner changed the fees: the page shows the new ones)
+		redraw_room()
+		note(ServerApi.FEE_GONE_TEXT)
+		return
 	if fee > 0:
 		if LobbyCoins.short_of(fee):
 			LobbyCoins.not_enough(lobby, fee, open.bind("room"))
@@ -838,6 +846,9 @@ func _create_paid(p: String, rules: Dictionary, fee: int) -> void:
 			"rules": RoomRules.text(rules), "public": true, "pw": p != ""}, func(ok: bool, _data: Dictionary, err: String) -> void:
 		_creating = false
 		if not is_instance_valid(lobby) or not lobby.is_inside_tree():
+			return
+		if not ok and err == "bad":
+			_fee_gone()                  # (a fee the server no longer takes: the settings come again soon)
 			return
 		if not ok:
 			_paid_error(err, "room")
@@ -1697,6 +1708,45 @@ func _on_rooms_changed() -> void:
 func _on_open_changed() -> void:
 	if _net_kind == "rooms" and _net_list and is_instance_valid(_net_list):
 		_refresh_friends()
+
+
+## The server's settings changed (Server.config_changed): a paid room's create page that shows other
+## fees than the server's now, or a fee it no longer takes, is drawn again with the fees of now (the
+## fee picked kept when the server still takes it, else Server.pick_fee's), saying so.
+func _on_config_changed() -> void:
+	if not _paid_form_open():
+		return
+	var fee := int(room_draft.get("fee", 0))
+	var shown: Array = []
+	for r in lobby.dialogs.modal.find_children("RoomFee_*", "", true, false):
+		shown.append(int(String(r.name).get_slice("_", 1)))
+	shown.sort()
+	if shown == Server.create_fees(true) and fee in shown:
+		return
+	var note_was := _net_note
+	room_draft.fee = Server.pick_fee(fee)
+	redraw_room()
+	if room_draft.fee != fee:
+		note(ServerApi.FEE_GONE_TEXT)
+	elif note_was != "":
+		note(note_was)
+
+
+## A paid room's create page is the page on screen (not a room, not a question over it).
+func _paid_form_open() -> bool:
+	var m := lobby.dialogs.modal if lobby and lobby.dialogs else null
+	var cloud := Game.cloud_service()
+	return m != null and is_instance_valid(m) and m.has_meta("rooms_live") and _net_kind == "room" and bool(room_draft.get("paid", false)) \
+		and cloud.room_code == "" and cloud.join_state == "" and not RoomPage.asking(self)
+
+
+## CREATE PAID ROOM answered 400 "bad" (the server no longer takes this fee; the settings come again
+## soon and the page follows them, _on_config_changed): said on the create page, else in a notice.
+func _fee_gone() -> void:
+	if _paid_form_open():
+		note(ServerApi.FEE_GONE_TEXT)
+	else:
+		lobby.dialogs.notice("PAID CHALLENGE", ServerApi.FEE_GONE_TEXT)
 
 
 ## A room's players or places changed (its group): the room tab follows.

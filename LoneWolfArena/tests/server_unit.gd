@@ -80,6 +80,7 @@ static func run(runner: Node) -> void:
 	me._cfg_fetch()
 	me._cfg_closed()
 	me._cfg_priced()
+	me._cfg_bad()
 	me._version()
 	me._bonus()
 	me.cloud.free()
@@ -987,6 +988,37 @@ func _cfg_priced() -> void:
 	_check(api.withdraw_priced() and api.closed_why("withdraw") == "" and changed[0] == 2, "cfg: every coin sold for at least ₹1: withdrawals open again")
 	api.set_cfg(ServerApi.clean_cfg({"maintenance": "Back soon", "packs": [{"id": "c10", "coins": 10, "inr": 1}]}))
 	_check(api.closed_why("withdraw") == "Back soon", "cfg: a maintenance still says its own text first")
+	api.free()
+
+
+## RUNTIME SETTINGS: a 400 "bad" from a call that sends an entry fee, a pack or a withdraw amount
+## the settings offer (the owner may have taken it away): said in plain words, the settings asked
+## again soon; a 400 "bad" from any other call: no refresh.
+func _cfg_bad() -> void:
+	var api := _api(true, true) as ShownServer
+	api._cfg_t = 1.0e9
+	api.hello_ok = true
+	var got := []
+	answers = [[400, {"ok": false, "err": "bad"}]]
+	api.request("POST", "/v1/t/0123456789abcdef/join", {}, func(ok: bool, _d: Dictionary, err: String) -> void: got.append([ok, err]))
+	_check(got == [[false, "bad"]] and api._cfg_t > 1000.0, "cfg: 400 bad from a call that sends nothing the settings offer: no refresh")
+	for path: String in ["/v1/t/create", "/v1/buy", "/v1/withdraw"]:
+		api._cfg_t = 1.0e9
+		api._cfg_soon_ms = -1
+		answers = [[400, {"ok": false, "err": "bad"}]]
+		api.request("POST", path, {}, func(ok: bool, _d: Dictionary, err: String) -> void: got.append([ok, err]))
+		_check(got.back() == [false, "bad"] and api._cfg_t <= ServerApi.CFG_NOW_S, "cfg: 400 bad from %s: the settings asked again soon" % path)
+	var nokey := Cloud.new()
+	api.identity = nokey
+	answers = [[200, {"ok": true, "v": 2, "cfg": {"fees": [25, 50], "packs": [{"id": "c50", "coins": 50, "inr": 50}]}}]]
+	var n := sent.size()
+	api._process(ServerApi.CFG_NOW_S + 0.1)
+	_check(sent.size() == n + 1 and String(sent[n].path).ends_with(ServerApi.STATUS_PATH) and api.fees() == [25, 50] and api.pick_fee(10) == 50
+		and api.pack_of("c10").is_empty(), "cfg: ... the new fees and packs taken (a create page's fee 10 is picked again: 50)")
+	_check(ServerApi.buy_err_text("bad") == "THIS PACK IS NOT SOLD RIGHT NOW: PICK ANOTHER ONE"
+		and ServerApi.FEE_GONE_TEXT == "THIS ENTRY FEE IS NOT OFFERED RIGHT NOW: PICK ONE AGAIN" and ServerApi.withdraw_err("bad").contains("AMOUNT")
+		and not ServerApi.buy_err_text("bad").contains(ServerApi.NO_ANSWER), "cfg: a pack or a fee taken away said in plain words, not SERVER NOT REACHABLE")
+	nokey.free()
 	api.free()
 
 
