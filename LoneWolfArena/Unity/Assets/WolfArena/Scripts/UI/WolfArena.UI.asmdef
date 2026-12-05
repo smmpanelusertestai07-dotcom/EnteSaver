@@ -1,7 +1,7 @@
 {
     "name": "WolfArena.UI",
     "rootNamespace": "WolfArena.UI",
-    "references": ["WolfArena.Core", "WolfArena.Server", "WolfArena.Save", "WolfArena.Net", "WolfArena.Game", "UnityEngine.UI", "Unity.TextMeshPro"],
+    "references": ["WolfArena.Core", "WolfArena.Core.Crypto", "WolfArena.Core.Rules", "WolfArena.Save", "WolfArena.Server", "WolfArena.Net.Protocol", "WolfArena.Net", "WolfArena.Game", "UnityEngine.UI", "Unity.TextMeshPro"],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# The Unity lanes' pre-commit hook (PLAN 5): a commit in a Unity lane's worktree changes files only under
+# LoneWolfArena/Unity/. It refuses a commit whose staged changes touch any other path (the Godot game,
+# Ente Saver's app/, .github/ ...) and prints them. A Godot run that touched the game's .import files
+# leaves them changed in the worktree: restore those (git checkout -- <path>), never commit them.
+#
+# Enabled per worktree by the integrator (never in the shared .git/hooks, which the Godot lanes use):
+#   git -C <worktree> config --worktree core.hooksPath LoneWolfArena/Unity/Tools/githooks
+#
+# A merge (MERGE_HEAD exists: a lane merging ulane/core after the Godot pin moved) may carry other paths,
+# but only as one side of the merge has them: a path outside LoneWolfArena/Unity/ whose staged content is
+# neither HEAD's nor a merged commit's is a change made by hand, and refused.
+set -uo pipefail
+
+allowed="LoneWolfArena/Unity/"
+git_dir="$(git rev-parse --git-dir)" || exit 1
+merge_heads=()
+if [ -f "$git_dir/MERGE_HEAD" ]; then
+  while IFS= read -r head; do
+    [ -n "$head" ] && merge_heads+=("$head")
+  done < "$git_dir/MERGE_HEAD"
+fi
+
+# True when the index holds the path exactly as one of the merged commits has it (or, deleted, as one
+# that does not have it).
+from_a_merged_commit() {
+  local path="$1" staged side head
+  staged="$(git ls-files --stage -- ":(literal)$path" | awk 'NR == 1 { print $2 }')"
+  for head in "${merge_heads[@]}"; do
+    side="$(git rev-parse -q --verify "$head:$path" 2> /dev/null)" || side=""
+    [ "$side" = "$staged" ] && return 0
+  done
+  return 1
+}
+
+# (the first commit of a repository compares with the empty tree)
+against=HEAD
+git rev-parse -q --verify HEAD > /dev/null || against="$(git hash-object -t tree /dev/null)"
+outside=()
+# (paths from the repository's top; renames as a delete and an add, so a file moved out of or into the
+# Unity folder counts on both ends)
+while IFS= read -r -d '' path; do
+  case "$path" in
+    "$allowed"*) continue ;;
+  esac
+  if [ "${#merge_heads[@]}" -gt 0 ] && from_a_merged_commit "$path"; then
+    continue
+  fi
+  outside+=("$path")
+done < <(git diff --cached --name-only --no-renames -z "$against")
+
+if [ "${#outside[@]}" -gt 0 ]; then
+  echo "pre-commit: refused: a Unity lane commits only under $allowed (PLAN 5); staged outside it:" >&2
+  printf '  %s\n' "${outside[@]}" >&2
+  echo "pre-commit: unstage them (git restore --staged <path>); a Godot run's .import files: git checkout -- <path>" >&2
+  exit 1
+fi
+exit 0

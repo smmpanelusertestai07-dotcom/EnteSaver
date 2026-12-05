@@ -1,0 +1,213 @@
+{
+	"desktop_safe_margins": [0.0,0.0],
+	"godot": "4.7.2-stable (official)",
+	"made_by": "LoneWolfArena/Unity/Goldens/UI/make_ui.gd",
+	"pin": "19eeff1",
+	"project": {
+		"stretch_aspect": "expand",
+		"stretch_mode": "canvas_items",
+		"viewport": [1280,720]
+	},
+	"safe_margins": [
+		{
+			"canvas": [1600.0,720.0],
+			"keep_clear_of_cutout": [0.0,0.0],
+			"margins": [0.0,0.0],
+			"pad_clear_of_cutout": [[0,0],[0,0],[0,0]],
+			"safe_area": [0,0,2400,1080],
+			"what": "no cutout",
+			"window": [2400,1080],
+			"window_position": [0,0]
+		},
+		{
+			"canvas": [1600.0,720.0],
+			"keep_clear_of_cutout": [73.33333587646484,0.0],
+			"margins": [73.33333587646484,0.0],
+			"pad_clear_of_cutout": [[74,0],[74,0],[0,0]],
+			"safe_area": [110,0,2290,1080],
+			"what": "a punch hole on the left",
+			"window": [2400,1080],
+			"window_position": [0,0]
+		},
+		{
+			"canvas": [1600.0,720.0],
+			"keep_clear_of_cutout": [0.0,-73.33333587646484],
+			"margins": [0.0,73.33333587646484],
+			"pad_clear_of_cutout": [[0,0],[0,74],[0,74]],
+			"safe_area": [0,0,2290,1080],
+			"what": "the phone turned over: the hole on the right",
+			"window": [2400,1080],
+			"window_position": [0,0]
+		},
+		{
+			"canvas": [1600.0,720.0],
+			"keep_clear_of_cutout": [66.66666412353516,-66.66666412353516],
+			"margins": [66.66666412353516,66.66666412353516],
+			"pad_clear_of_cutout": [[67,0],[67,67],[0,67]],
+			"safe_area": [100,0,2200,1080],
+			"what": "both sides",
+			"window": [2400,1080],
+			"window_position": [0,0]
+		},
+		{
+			"canvas": [1600.0,720.0],
+			"keep_clear_of_cutout": [80.0,0.0],
+			"margins": [80.0,0.0],
+			"pad_clear_of_cutout": [[80,0],[80,0],[0,0]],
+			"safe_area": [80,0,1520,720],
+			"what": "a 1600 x 720 phone",
+			"window": [1600,720],
+			"window_position": [0,0]
+		},
+		{
+			"canvas": [1280.0,720.0],
+			"keep_clear_of_cutout": [60.0,0.0],
+			"margins": [60.0,0.0],
+			"pad_clear_of_cutout": [[60,0],[60,0],[0,0]],
+			"safe_area": [60,0,1220,720],
+			"what": "a 16:9 phone",
+			"window": [1280,720],
+			"window_position": [0,0]
+		},
+		{
+			"canvas": [1605.0,720.0],
+			"keep_clear_of_cutout": [64.65323638916016,0.0],
+			"margins": [64.65323638916016,0.0],
+			"pad_clear_of_cutout": [[65,0],[65,0],[0,0]],
+			"safe_area": [97,0,2311,1080],
+			"what": "a canvas Godot floors to whole pixels (1605)",
+			"window": [2408,1080],
+			"window_position": [0,0]
+		},
+		{
+			"canvas": [1600.0,720.0],
+			"keep_clear_of_cutout": [72.0,0.0],
+			"margins": [72.0,0.0],
+			"pad_clear_of_cutout": [[72,0],[72,0],[0,0]],
+			"safe_area": [144,0,3056,1440],
+			"what": "a 3200 x 1440 phone",
+			"window": [3200,1440],
+			"window_position": [0,0]
+		},
+		{
+			"canvas": [1560.0,720.0],
+			"keep_clear_of_cutout": [0.0,-86.66666412353516],
+			"margins": [0.0,86.66666412353516],
+			"pad_clear_of_cutout": [[0,0],[0,87],[0,87]],
+			"safe_area": [0,0,2210,1080],
+			"what": "a 2340 x 1080 phone, the hole on the right",
+			"window": [2340,1080],
+			"window_position": [0,0]
+		},
+		{
+			"canvas": [1600.0,720.0],
+			"keep_clear_of_cutout": [192.0,0.0],
+			"margins": [192.0,0.0],
+			"pad_clear_of_cutout": [[192,0],[192,0],[0,0]],
+			"safe_area": [600,0,1800,1080],
+			"what": "a cutout wider than 12 % of the width (clamped)",
+			"window": [2400,1080],
+			"window_position": [0,0]
+		},
+		{
+			"canvas": [1600.0,720.0],
+			"keep_clear_of_cutout": [53.33333206176758,-26.66666603088379],
+			"margins": [53.33333206176758,26.66666603088379],
+			"pad_clear_of_cutout": [[54,0],[54,27],[0,27]],
+			"safe_area": [120,0,2280,1080],
+			"what": "a window not at the screen's left edge",
+			"window": [2400,1080],
+			"window_position": [40,0]
+		},
+		{
+			"canvas": [1600.0,720.0],
+			"keep_clear_of_cutout": [0.0,0.0],
+			"margins": [0.0,0.0],
+			"pad_clear_of_cutout": [[0,0],[0,0],[0,0]],
+			"safe_area": [0,90,2400,990],
+			"what": "a cutout along the top only (no side margin)",
+			"window": [2400,1080],
+			"window_position": [0,0]
+		},
+		{
+			"canvas": [1600.0,720.0],
+			"keep_clear_of_cutout": [0.0,0.0],
+			"margins": [0.0,0.0],
+			"pad_clear_of_cutout": [[0,0],[0,0],[0,0]],
+			"safe_area": [0,0,0,0],
+			"what": "no safe area reported",
+			"window": [2400,1080],
+			"window_position": [0,0]
+		}
+	],
+	"sources": ["scripts/ui.gd","project.godot"],
+	"stretch": [
+		{
+			"canvas": [1280.0,720.0],
+			"origin": [0.0,0.0],
+			"scale": [1.0,1.0],
+			"window": [1280,720]
+		},
+		{
+			"canvas": [1600.0,720.0],
+			"origin": [0.0,0.0],
+			"scale": [1.5,1.5],
+			"window": [2400,1080]
+		},
+		{
+			"canvas": [1600.0,720.0],
+			"origin": [0.0,0.0],
+			"scale": [1.0,1.0],
+			"window": [1600,720]
+		},
+		{
+			"canvas": [1280.0,720.0],
+			"origin": [0.0,0.0],
+			"scale": [1.5,1.5],
+			"window": [1920,1080]
+		},
+		{
+			"canvas": [1560.0,720.0],
+			"origin": [0.0,0.0],
+			"scale": [1.5,1.5],
+			"window": [2340,1080]
+		},
+		{
+			"canvas": [1605.0,720.0],
+			"origin": [0.0,0.0],
+			"scale": [1.5003114938735962,1.5],
+			"window": [2408,1080]
+		},
+		{
+			"canvas": [1600.0,720.0],
+			"origin": [0.0,0.0],
+			"scale": [2.0,2.0],
+			"window": [3200,1440]
+		},
+		{
+			"canvas": [1560.0,720.0],
+			"origin": [0.0,0.0],
+			"scale": [1.0,1.0],
+			"window": [1560,720]
+		},
+		{
+			"canvas": [1280.0,800.0],
+			"origin": [0.0,0.0],
+			"scale": [2.0,2.0],
+			"window": [2560,1600]
+		},
+		{
+			"canvas": [1280.0,960.0],
+			"origin": [0.0,0.0],
+			"scale": [0.800000011920929,0.800000011920929],
+			"window": [1024,768]
+		},
+		{
+			"canvas": [1280.0,800.0],
+			"origin": [0.0,0.0],
+			"scale": [1.0,1.0],
+			"window": [1280,800]
+		}
+	],
+	"what": "Godot's stretch (project.godot: 1280 x 720, canvas_items, expand) for window sizes; ui.gd safe_margins for camera cutouts (a phone build: OS feature mobile), and what keep_clear_of_cutout (offset_left, offset_right) and pad_clear_of_cutout (margin_left, margin_right for left only, both, right only) make of them"
+}

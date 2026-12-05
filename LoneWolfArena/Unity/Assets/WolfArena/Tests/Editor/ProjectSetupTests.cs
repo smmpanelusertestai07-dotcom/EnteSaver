@@ -1,6 +1,13 @@
+using System.Linq;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.PackageManager;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using WolfArena.App;
+using WolfArena.Core;
+using WolfArena.Game;
 
 namespace WolfArena.EditorTools.Tests
 {
@@ -14,6 +21,96 @@ namespace WolfArena.EditorTools.Tests
         public void TheProjectSettingsCheckOut()
         {
             Assert.That(ProjectSetup.Check(), Is.Empty);
+        }
+
+        [Test]
+        public void TheTestAppNumbersItsBuilds()
+        {
+            // versionCode 1000 + n and "1.14.0-unity.n" (PLAN 4, core STEP 2a); minSdk 25, the test package.
+            Assert.That(PlayerSettings.bundleVersion, Is.EqualTo("1.14.0-unity.1"));
+            Assert.That(PlayerSettings.Android.bundleVersionCode, Is.EqualTo(1001));
+            Assert.That((int)PlayerSettings.Android.minSdkVersion, Is.EqualTo(25));
+            Assert.That(PlayerSettings.GetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android), Is.EqualTo("com.lonewolf.arena.unity"));
+        }
+
+        [Test]
+        public void BothInputSystemsAreOn()
+        {
+            // Active Input Handling "Both": the Editor that compiled this test defines both (PLAN 2.4).
+#if ENABLE_INPUT_SYSTEM && ENABLE_LEGACY_INPUT_MANAGER
+            const bool both = true;
+#else
+            const bool both = false;
+#endif
+            Assert.That(both, Is.True, "ENABLE_INPUT_SYSTEM and ENABLE_LEGACY_INPUT_MANAGER");
+        }
+
+        [Test]
+        public void PhysicsTicksAsGodots()
+        {
+            // project.godot: 60 physics ticks a second, at most 6 a frame.
+            Assert.That(Time.fixedDeltaTime, Is.EqualTo(1f / 60f).Within(1e-7f));
+            Assert.That(Time.maximumDeltaTime, Is.EqualTo(0.1f).Within(1e-7f));
+        }
+
+        [Test]
+        public void TheLayersAreLayersCs()
+        {
+            Assert.That(ProjectSetup.LayerProblems(), Is.Empty);
+            var expected = new[] { (6, "World"), (7, "Roof"), (8, "Walls"), (9, "Actors"), (10, "Body"), (11, "Hitbox"), (12, "Shield"), (13, "Grenade") };
+            Assert.That(ProjectSetup.LayerTable().Select(p => (p.Key, p.Value)), Is.EqualTo(expected));
+            foreach (var (layer, name) in expected)
+                Assert.That(LayerMask.NameToLayer(name), Is.EqualTo(layer), name);
+            Assert.That(LayerMask.LayerToName(14), Is.Empty, "14-19 stay free for the world and arena lanes");
+        }
+
+        [Test]
+        public void BodiesAndGrenadesCollideAsInGodot()
+        {
+            bool Collide(int a, int b) => !Physics.GetIgnoreLayerCollision(a, b);
+            // A body hits the map, other bodies and shields; a grenade the map and shields; nothing else of ours.
+            Assert.That(Collide(Layers.Body, Layers.World), Is.True);
+            Assert.That(Collide(Layers.Body, Layers.Body), Is.True);
+            Assert.That(Collide(Layers.Body, Layers.Shield), Is.True);
+            Assert.That(Collide(Layers.Grenade, Layers.World), Is.True);
+            Assert.That(Collide(Layers.Grenade, Layers.Shield), Is.True);
+            Assert.That(Collide(Layers.Grenade, Layers.Body), Is.False);
+            Assert.That(Collide(Layers.Grenade, Layers.Grenade), Is.False);
+            Assert.That(Collide(Layers.Body, Layers.Hitbox), Is.False);
+            Assert.That(Collide(Layers.Hitbox, Layers.Hitbox), Is.False);
+            Assert.That(Collide(Layers.World, Layers.World), Is.False);
+            Assert.That(Collide(Layers.Actors, Layers.World), Is.False);
+            Assert.That(Collide(Layers.Roof, Layers.Body), Is.False);
+            Assert.That(Collide(Layers.Body, 0), Is.True, "Unity's own layers keep Unity's default");
+        }
+
+        [Test]
+        public void EverySceneIsInTheBuildBootstrapFirst()
+        {
+            var built = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+            Assert.That(built, Is.EqualTo(SceneNames.All.Select(n => "Assets/WolfArena/Scenes/" + n + ".unity").ToArray()));
+            Assert.That(built[0], Is.EqualTo(ProjectSetup.BootstrapScene));
+        }
+
+        [Test]
+        public void EveryOtherSceneHoldsACameraAndASceneEntry()
+        {
+            foreach (string name in SceneNames.All.Where(n => n != SceneNames.Bootstrap))
+            {
+                var scene = EditorSceneManager.OpenScene(ProjectSetup.ScenePath(name), OpenSceneMode.Additive);
+                try
+                {
+                    var roots = scene.GetRootGameObjects();
+                    Assert.That(roots.Select(r => r.name), Is.EquivalentTo(new[] { "Main Camera", "SceneEntry" }), name);
+                    var camera = roots.First(r => r.name == "Main Camera");
+                    Assert.That(camera.CompareTag("MainCamera") && camera.GetComponent<Camera>() != null, Is.True, name);
+                    Assert.That(roots.First(r => r.name == "SceneEntry").GetComponent<SceneEntry>(), Is.Not.Null, name);
+                }
+                finally
+                {
+                    EditorSceneManager.CloseScene(scene, true);
+                }
+            }
         }
 
         [Test]

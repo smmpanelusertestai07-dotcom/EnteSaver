@@ -1,0 +1,14 @@
+{
+    "name": "WolfArena.UI.Hud.Tests",
+    "rootNamespace": "WolfArena.UI.Hud.Tests",
+    "references": ["WolfArena.Core", "WolfArena.Core.Rules", "WolfArena.Save", "WolfArena.Game", "WolfArena.UI", "WolfArena.UI.Hud", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

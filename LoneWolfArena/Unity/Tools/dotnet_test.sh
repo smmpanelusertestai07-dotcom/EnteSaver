@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # The engine-free tests in seconds, without Unity: Tools/check_project.py and its unit tests
-# (Tools/test_check_project.py), then `dotnet test` over
-# Dotnet/WolfArena.Engineless.sln (WolfArena.Core, Server, Net.Protocol, Save as netstandard2.1 libraries
-# built from the same .cs files as their asmdefs, and their NUnit tests from Assets/WolfArena/Tests/<Area>).
+# (Tools/test_check_project.py), the pre-commit hook's tests (Tools/test_githooks.py), then `dotnet test`
+# over Dotnet/WolfArena.Engineless.sln (WolfArena.Core, Core.Crypto, Core.Rules, Save, Server and
+# Net.Protocol as netstandard2.1 libraries built from the same .cs files as their asmdefs, and their NUnit
+# tests from Assets/WolfArena/Tests/<Area>), TWICE: as the machine is, then under de-DE, a culture that
+# writes 1,5 for 1.5 (a phone's language may: PLAN 2.9). The second run sets WA_TEST_CULTURE=de-DE, which
+# the test projects' CultureFixture (Tests/Core, the foundation lane's) reads, and tests the binaries the
+# first run built. One MSBuild node (-maxcpucount:1): the machine's CPUs are shared with every lane.
 #
 #   Tools/dotnet_test.sh                        everything
-#   Tools/dotnet_test.sh "FullyQualifiedName~Wa1"   only the matching tests (dotnet test --filter)
+#   Tools/dotnet_test.sh "FullyQualifiedName~Wa1"   only the matching tests (dotnet test --filter), both runs
 #
 # Exit code: 0 all passed, 1 a check or a test failed (or nothing ran), 3 dotnet missing.
+# Its own test: bash Tools/test_dotnet_test.sh (stand-ins for dotnet and python3), after any change here.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd -P)"
 if [ -n "${UW_ENV:-}" ] && [ -f "$UW_ENV" ]; then
@@ -26,17 +31,55 @@ if ! py_out="$(python3 "$here/test_check_project.py" 2>&1)"; then
   exit 1
 fi
 echo "test_check_project: $(grep -E '^Ran ' <<< "$py_out")"
+# (the Unity lanes' pre-commit hook: commits only under LoneWolfArena/Unity/)
+if ! py_out="$(python3 "$here/test_githooks.py" 2>&1)"; then
+  printf '%s\n' "$py_out"
+  echo "dotnet_test: FAILED: Tools/test_githooks.py"
+  exit 1
+fi
+echo "test_githooks: $(grep -E '^Ran ' <<< "$py_out")"
+
+# One `dotnet test` over the solution: $1 the culture for WA_TEST_CULTURE ("": none, whatever the caller
+# had), then more arguments for dotnet test. Prints the run's lines; sets RC, PASSED, FAILED and TOTAL.
 # (no build servers: nothing stays running after the tests)
-args=(test "$here/../Dotnet/WolfArena.Engineless.sln" --nologo -v q --disable-build-servers)
-[ $# -gt 0 ] && args+=(--filter "$1")
-out="$("$DOTNET" "${args[@]}" 2>&1)"
-rc=$?
-grep -vE "VSTEST_ARTIFACTS_DIRECTORY|^Test run for |^Starting test execution|^A total of [0-9]+ test files? matched|^\s*$" <<< "$out"
-passed=$(grep -oE "Passed: +[0-9]+" <<< "$out" | awk '{s+=$2} END {print s+0}')
-failed=$(grep -oE "Failed: +[0-9]+" <<< "$out" | awk '{s+=$2} END {print s+0}')
-if [ "$rc" = 0 ] && [ "$failed" = 0 ] && [ "$passed" -gt 0 ]; then
-  echo "dotnet_test: OK: $passed passed, 0 failed"
+run_tests() {
+  local culture="$1" out
+  shift
+  local -a env_cmd=(env -u WA_TEST_CULTURE)
+  [ -n "$culture" ] && env_cmd=(env "WA_TEST_CULTURE=$culture")
+  out="$("${env_cmd[@]}" "$DOTNET" test "$here/../Dotnet/WolfArena.Engineless.sln" --nologo -v q \
+    --disable-build-servers -maxcpucount:1 "$@" 2>&1)"
+  RC=$?
+  grep -vE "VSTEST_ARTIFACTS_DIRECTORY|^Test run for |^Starting test execution|^A total of [0-9]+ test files? matched|^\s*$" <<< "$out"
+  PASSED=$(grep -oE "Passed: +[0-9]+" <<< "$out" | awk '{s+=$2} END {print s+0}')
+  FAILED=$(grep -oE "Failed: +[0-9]+" <<< "$out" | awk '{s+=$2} END {print s+0}')
+  TOTAL=$(grep -oE "Total: +[0-9]+" <<< "$out" | awk '{s+=$2} END {print s+0}')
+  return 0
+}
+
+filter=()
+[ $# -gt 0 ] && filter=(--filter "$1")
+run_tests "" ${filter[@]+"${filter[@]}"}
+rc1=$RC passed1=$PASSED failed1=$FAILED total1=$TOTAL
+if [ $((passed1 + failed1)) = 0 ]; then
+  echo "dotnet_test: FAILED: no test ran (dotnet exit $rc1: a build error above, or a filter that matches nothing)"
+  exit 1
+fi
+if ! grep -rqsF --include='*.cs' WA_TEST_CULTURE "$here/../Assets/WolfArena/Tests"; then
+  echo "dotnet_test: note: no test reads WA_TEST_CULTURE yet (the foundation lane's Tests/Core/CultureFixture.cs), so the de-DE run below still has the machine's culture"
+fi
+echo "dotnet_test: the same tests under de-DE (WA_TEST_CULTURE=de-DE):"
+run_tests de-DE --no-build ${filter[@]+"${filter[@]}"}
+rc2=$RC passed2=$PASSED failed2=$FAILED total2=$TOTAL
+counts="$passed1 passed, $failed1 failed; under de-DE: $passed2 passed, $failed2 failed"
+if [ "$rc1" = 0 ] && [ "$failed1" = 0 ] && [ "$passed1" -gt 0 ] \
+  && [ "$rc2" = 0 ] && [ "$failed2" = 0 ] && [ "$total2" = "$total1" ]; then
+  echo "dotnet_test: OK: $counts"
   exit 0
 fi
-echo "dotnet_test: FAILED: $passed passed, $failed failed (dotnet exit $rc)"
+why=""
+[ "$rc1" = 0 ] || why+=" (dotnet exit $rc1)"
+[ "$rc2" = 0 ] || why+=" (de-DE run: dotnet exit $rc2)"
+[ "$total2" = "$total1" ] || why+="; under de-DE $total2 tests ran, not $total1"
+echo "dotnet_test: FAILED: $counts$why"
 exit 1

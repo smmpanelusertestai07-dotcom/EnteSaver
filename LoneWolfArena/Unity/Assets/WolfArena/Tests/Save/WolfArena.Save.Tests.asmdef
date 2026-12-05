@@ -1,7 +1,7 @@
 {
     "name": "WolfArena.Save.Tests",
     "rootNamespace": "WolfArena.Save.Tests",
-    "references": ["WolfArena.Core", "WolfArena.Save", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "references": ["WolfArena.Core", "WolfArena.Core.Rules", "WolfArena.Save", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
     "includePlatforms": ["Editor"],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

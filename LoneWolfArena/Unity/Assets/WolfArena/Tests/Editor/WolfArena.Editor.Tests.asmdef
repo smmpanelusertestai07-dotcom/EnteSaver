@@ -1,7 +1,7 @@
 {
     "name": "WolfArena.Editor.Tests",
     "rootNamespace": "WolfArena.EditorTools.Tests",
-    "references": ["WolfArena.Editor", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "references": ["WolfArena.Core", "WolfArena.Game", "WolfArena.App", "WolfArena.Editor", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
     "includePlatforms": ["Editor"],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

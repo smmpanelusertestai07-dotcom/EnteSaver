@@ -1,0 +1,76 @@
+{
+	"bonus": {
+		"bonus_shown": [
+			{
+				"at": 1764900000000,
+				"d": 10
+			},
+			{
+				"at": 1764990000000,
+				"d": 25
+			}
+		],
+		"path": "user://server_bonus.json"
+	},
+	"copied": [
+		"files/server_recovery.json",
+		"files/server_recovery.json.bak",
+		"files/server_bonus.json",
+		"files/server_bonus.json.bak",
+		"files/server_last_order.json",
+		"files/server_last_order.json.bak"
+	],
+	"id": "2d33ecef4c6207ffbef52a4bcd514cac",
+	"orders": {
+		"answers": [
+			"{\"ok\": true, \"oid\": \"WA0123456789ABCDEF01234567\", \"pack\": \"p10\", \"coins\": 10, \"inr\": \"10.00\", \"ttl\": 180, \"qr_svg\": \"PHN2Zz4=\", \"pay_url\": \"upi://pay?pa=wolf@okbank\"}",
+			"{\"ok\": true, \"oid\": \"WA76543210FEDCBA9876543210\", \"pack\": \"p50\", \"coins\": 50, \"inr\": \"50.50\", \"ttl\": 180}"
+		],
+		"clean_order": [
+			{
+				"coins": 10,
+				"inr": "10.00",
+				"oid": "WA0123456789ABCDEF01234567",
+				"pack": "p10",
+				"pay_url": "upi://pay?pa=wolf@okbank",
+				"qr_svg": "PHN2Zz4=",
+				"ttl": 180,
+				"until_ms": 180000
+			},
+			{
+				"coins": 50,
+				"inr": "50.50",
+				"oid": "WA76543210FEDCBA9876543210",
+				"pack": "p50",
+				"pay_url": "",
+				"qr_svg": "",
+				"ttl": 180,
+				"until_ms": 180000
+			}
+		],
+		"keep_order_at": [
+			1796484327693,
+			1796484327699
+		],
+		"mark_order": [
+			"WA0123456789ABCDEF01234567",
+			"paid"
+		],
+		"path": "user://server_last_order.json"
+	},
+	"pin": "19eeff1",
+	"recovery": {
+		"keep_recovery": [
+			[
+				"ABCD-EFGH-JKLM",
+				"0123456789abcdef0123456789abcdef"
+			],
+			[
+				"QRST-UVWX-YZAB",
+				"2d33ecef4c6207ffbef52a4bcd514cac"
+			]
+		],
+		"path": "user://server_recovery.json"
+	},
+	"source": "scripts/server_api.gd"
+}

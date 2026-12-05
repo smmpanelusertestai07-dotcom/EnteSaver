@@ -45,6 +45,9 @@ namespace WolfArena.App
 
         void Awake()
         {
+            // The app's services first, in Godot's autoload order (each lane's Register step), before any
+            // other code of the game runs; it also puts the whole app in the invariant culture.
+            AppRoot.Start();
             Application.targetFrameRate = TargetFps;
             BuildUi();
         }

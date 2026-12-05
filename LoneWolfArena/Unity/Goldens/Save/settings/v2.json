@@ -1,0 +1,13 @@
+{
+	"crosshair_color": 1,
+	"crosshair_size": 120,
+	"dynamic_joystick": false,
+	"graphics": 1,
+	"last_pick": "smg",
+	"sens_fire": 80,
+	"sens_general": 120,
+	"sens_reddot": 90,
+	"sens_sniper": 60,
+	"settings_version": 2,
+	"vol_sfx": 85
+}
