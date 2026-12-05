@@ -132,7 +132,7 @@ older read none of them: OLD GAMES below)
   never sold under one of the ids c10, c100, c500, c1000 again: the check of `packs` refuses
   them at any coins and price (src/config.js OLD_GAME_PACK_IDS), so the admin panel cannot save
   one, and a row stored before that has one is bad (its default is in force). The admin panel
-  says this in the review of a change of each of these settings (SETTINGS, CHANGE).
+  says this for each of these settings in its CHANGE sheet (at once, and again before YES).
 
 WALLETS (the contract's part A)
 - accounts.coins is the whole balance; accounts.win_coins is its WINNING part (paid match prizes,

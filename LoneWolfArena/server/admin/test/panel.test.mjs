@@ -96,9 +96,11 @@ test("one name for one thing, the game's: PLAYERS (never USERS), a paid withdraw
 
 test('SETTINGS says only what the owner needs: what old games do comes with CHANGE, not on every row', () => {
   // (a row: the setting, what it does, its value, and who changed it when it is not the default;
-  // the review of a change: NOW, NEW and what games 1.13.0 and older do then)
-  assert.doesNotMatch(body('settingRow'), /m\.old|This is the default/);
-  assert.match(body('settingSheet'), /if \(m\.old\) review\.push\(/);
+  // CHANGE: what games 1.13.0 and older do, at once and again in the review before YES)
+  assert.doesNotMatch(body('settingRow'), /m\.old|oldLine|This is the default/);
+  const sheet = body('settingSheet');
+  assert.match(sheet, /top: \[[^\n]*oldLine\(m\)\]/, 'the first step');
+  assert.match(sheet, /if \(m\.old\) review\.push\(oldLine\(m\)\)/, 'the review');
 });
 
 test('HOME on a phone: MONEY IN THE GAME and DOWNLOADS are one card each, a row for each number', () => {

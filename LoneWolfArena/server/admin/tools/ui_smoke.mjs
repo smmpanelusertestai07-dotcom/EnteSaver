@@ -678,10 +678,13 @@ async function phone(browser, base, origin, env, d, out) {
   await check(page, tag, out, '18-settings');
   await page.getByRole('button', { name: 'Change NOTICE' }).click();
   s = sheet(page, 'NOTICE');
+  // (what old games do: said at once and again before YES, and not on every row of the page)
+  const oldGames = s.getByText('Old games (1.13.0 and older) do not show it.');
+  await oldGames.waitFor();
   await s.getByLabel('NEW TEXT').fill('Diwali cup at 8 PM <script>alert(2)</script>');
   await s.getByRole('button', { name: 'REVIEW' }).click();
-  // (what old games do: said here, before YES, and not on every row of the page)
-  await s.getByText('Old games (1.13.0 and older) do not show it.').waitFor();
+  await s.getByRole('button', { name: 'YES, SAVE' }).waitFor();
+  await oldGames.waitFor();
   assert.equal(await page.locator('.sets .set-old').count(), 0, 'SETTINGS: what old games do is said with CHANGE, not on the page');
   await check(page, tag, out, '18-settings-review', false);
   await s.getByRole('button', { name: 'YES, SAVE' }).click();

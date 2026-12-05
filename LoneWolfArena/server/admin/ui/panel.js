@@ -2520,7 +2520,7 @@
     const change = h('button.btn.btn-sm', { type: 'button', 'aria-label': `Change ${m.title}` }, 'CHANGE');
     change.addEventListener('click', () => settingSheet(s, m));
     // (a setting at its default says nothing more: only a changed one has its CHANGED and who did
-    // it; what old games do comes with CHANGE, in the review)
+    // it; what old games do comes with CHANGE)
     let meta = null;
     if (s.bad) meta = `Not valid, so the default is used: ${settingPlain(s.key, s.def)}.`;
     else if (s.stored) meta = `Default: ${settingPlain(s.key, s.def)} · changed by ${s.by || '-'}${s.at ? `, ${when(s.at)}` : ''}`;
@@ -2669,6 +2669,10 @@
     };
   }
 
+  // What games 1.13.0 and older do with a setting (they read none): said in its CHANGE sheet, at
+  // once and again before YES, not on every row of SETTINGS.
+  const oldLine = (m) => h('p.set-old', null, icon('phone'), h('span', { text: m.old }));
+
   // CHANGE: the editor, then NOW and NEW, then YES.
   function settingSheet(s, m) {
     const ed = editorFor(s, m);
@@ -2679,7 +2683,7 @@
     changeSheet({
       title: m.title,
       key: `set:${s.key}`,
-      top: [h('p.help', { text: m.what }), h('div.diff', null, now(s.value))],
+      top: [h('p.help', { text: m.what }), h('div.diff', null, now(s.value)), m.old && oldLine(m)],
       fields: [ed.field, fNote, reset ? h('div.btns', null, reset) : null],
       submit: 'REVIEW',
       focus: ed.field.querySelector('input:not([type=checkbox])'),
@@ -2692,7 +2696,7 @@
         const review = [h('div.diff', null, now(s.value), h('div.new', null, h('span.lbl', { text: 'NEW' }), settingView(s.key, value, m)))];
         if (closes) review.push(h('div.msg.msg-bad', null, icon('alert'), h('span', { text: 'The coin parts close for everybody within a minute. Free play goes on.' })));
         if (opens) review.push(h('div.msg.msg-good', null, icon('check'), h('span', { text: 'The coin parts open again within a minute.' })));
-        if (m.old) review.push(h('p.set-old', null, icon('phone'), h('span', { text: m.old })));
+        if (m.old) review.push(oldLine(m));
         if (reason) review.push(h('p.help', { text: `Note: ${reason}` }));
         return { payload: { key: s.key, value, reason }, sig: JSON.stringify([value, reason]), review, yes: 'YES, SAVE', danger: closes };
       },
