@@ -4,7 +4,7 @@ extends Node
 ##   tools/qa/capture.sh <out_dir> 1560x720 script:res://tests/shots_hero.gd
 ## h_face_*   the face and hair close up (the hero's own outfit: ROOKIE), front / three-quarter /
 ##            side / back, in a lobby-like light (a warm key in front, a cool rim and a warm rim
-##            behind, a soft fill)
+##            behind, a soft fill, the lobby's light on his face)
 ## h_turn_*   every outfit (three a picture) turned like the wardrobe's turntable: 0, 90, 180, 270
 ## h_pose_*   every outfit (three a picture) in a frame of each clip that bends the body most
 ##            (seen from the front-left and from the back-right)
@@ -99,6 +99,10 @@ func _build_world() -> void:
 	fill.omni_range = 8.0
 	fill.light_color = Color(0.75, 0.8, 1.0)
 	_world.add_child(fill)
+	# the lobby's light on the hero's face (Lobby.face_light), for a hero standing on the floor here
+	var face := Lobby.face_light()
+	face.position.y -= Lobby.PODIUM_TOP
+	_world.add_child(face)
 	var floor_mi := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(12, 12)

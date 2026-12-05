@@ -8,13 +8,15 @@ extends RefCounted
 ##   Checked to 0.5 mm, the right side the mirror of the left.
 ## - the gameplay clips (idle, run, crouch, jump) keep their keys: length, key count and a weighted
 ##   sum of every key's value as in 1.13;
-## - the ROOKIE tee is grown TEE_GROW_M over the shorts' waistband (CharacterModel._fix_materials).
+## - the ROOKIE tee is grown TEE_GROW_M over the shorts' waistband (CharacterModel._fix_materials);
+## - the lobby's light on his face (Lobby.face_light): soft, shadowless, on the hero's face on the
+##   podium and on the line-up's platform, the members' faces outside it.
 
 const GLB := "res://assets/character/character.glb"
 const EPS_M := 0.0005
 
-## Rest positions in the GLB's space (m, the model facing +Z): the centre bones and the left side
-## (x > 0); each "_l" bone has an "_r" twin at -x.
+## Rest positions in the skeleton's space (m, the model facing +Z): the centre bones and the left
+## side (x > 0); each "_l" bone has an "_r" twin at -x.
 const REST := {
 	"root": Vector3(0.0, 0.0003, 0.0), "pelvis": Vector3(0.0, 0.9725, 0.0037),
 	"spine_01": Vector3(0.0, 1.0597, -0.0287), "spine_02": Vector3(0.0, 1.1228, -0.0191),
@@ -49,6 +51,7 @@ static func run(runner: Node) -> void:
 	me.t = runner
 	me._skeleton_and_clips()
 	me._tee()
+	me._face_light()
 
 
 func _check(cond: bool, what: String) -> void:
@@ -83,7 +86,7 @@ func _skeleton_and_clips() -> void:
 		if i < 0:
 			bad.append(n + " missing")
 			continue
-		var got := sk.global_transform * sk.get_bone_global_rest(i).origin
+		var got := sk.get_bone_global_rest(i).origin
 		if got.distance_to(want[n]) > EPS_M:
 			bad.append("%s at %s, not %s" % [n, got, want[n]])
 	_check(bad.is_empty() and want.size() == 53, "every bone rests where it did in 1.13 (%s)" % ", ".join(bad))
@@ -129,3 +132,24 @@ func _tee() -> void:
 	_check(ok and CharacterModel.TEE_GROW_M > 0.0 and CharacterModel.TEE_GROW_M <= 0.008,
 		"the ROOKIE tee is grown a few mm over the shorts (TEE_GROW_M)")
 	m.free()
+
+
+## The lobby's light on the hero's face: soft (under the key's 2.5) and shadowless, his face on the
+## podium and on the line-up's platform inside its cone and in range, the members' faces outside.
+func _face_light() -> void:
+	var l := Lobby.face_light()
+	var face := 1.63
+	# within frac of the cone's half-angle (the hero: well inside, clear of its soft edge)
+	var inside := func(p: Vector3, frac: float) -> bool:
+		var to := p - l.position
+		return to.length() < l.spot_range and rad_to_deg((-l.basis.z).angle_to(to)) < l.spot_angle * frac
+	_check(not l.shadow_enabled and l.light_energy > 0.0 and l.light_energy <= 1.0,
+		"the face light is soft and casts no shadow (energy %.2f)" % l.light_energy)
+	_check(inside.call(Vector3(0.0, Lobby.PODIUM_TOP + face, 0.0), 0.8)
+		and inside.call(Vector3(0.0, Lobby.LINEUP_TOP + face, 0.0), 0.8),
+		"the face light is on the hero's face, on the podium and on the line-up's platform")
+	var members_out := true
+	for spot: Vector3 in Lobby.MEMBER_SPOTS:
+		members_out = members_out and not inside.call(spot + Vector3(0.0, face * Lobby.MEMBER_SCALE, 0.0), 1.0)
+	_check(members_out, "the line-up's members stand outside the face light")
+	l.free()

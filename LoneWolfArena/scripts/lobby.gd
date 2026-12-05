@@ -104,6 +104,13 @@ const CAM_GROUP_LOOK_Y := 0.84
 const KEY_ANGLE := [28.0, 38.0]
 const FILL_POS := [Vector3(-1.6, 1.5, 2.6), Vector3(0.5, 1.6, 2.9)]
 const FILL_RANGE := [6.0, 7.5]
+## The hero's face (1.14): a soft warm light from in front, a little over his eyes, on his head and
+## shoulders only (a narrow cone, no shadow): his face reads in the lobby and the key, high on his
+## right, leaves no dark eye sockets. The line-up's members stand outside it (face_light).
+const FACE_LIGHT_POS := Vector3(0.45, 2.25, 2.7)
+const FACE_LIGHT_AT := Vector3(0.0, PODIUM_TOP + 1.63, 0.0)
+const FACE_LIGHT_ANGLE := 9.0
+const FACE_LIGHT_ENERGY := 0.9
 const SKYLINE := "res://assets/ui/lobby_skyline.png"
 ## The art each mode shows (mode card, SELECT MODE): [texture, the part of it to show]. LONE
 ## WOLF is the two fighters facing off, TRAINING GROUND our hero aiming at a far-off target.
@@ -323,6 +330,22 @@ func _main_view() -> Array:
 	return [Vector3(x, CAM_Y, CAM_DIST), Vector3(x, CAM_LOOK_Y, 0.0)]
 
 
+## The light on the hero's face (FACE_LIGHT_*): aimed at his face on the podium (a few cm lower on
+## the line-up's platform, still well inside the cone).
+static func face_light() -> SpotLight3D:
+	var l := SpotLight3D.new()
+	l.name = "FaceLight"
+	l.light_energy = FACE_LIGHT_ENERGY
+	l.light_color = Color(1.0, 0.93, 0.85)
+	l.light_specular = 0.3
+	l.spot_range = 5.0
+	l.spot_angle = FACE_LIGHT_ANGLE
+	l.spot_angle_attenuation = 1.6
+	l.shadow_enabled = false
+	l.transform = Transform3D(Basis.looking_at(FACE_LIGHT_AT - FACE_LIGHT_POS), FACE_LIGHT_POS)
+	return l
+
+
 func _ward_view() -> Array:
 	var x := _cam_x(WARD_X, CAM_WARD_DIST)
 	return [Vector3(x, CAM_WARD_Y, CAM_WARD_DIST), Vector3(x, CAM_WARD_LOOK_Y, 0.0)]
@@ -458,6 +481,7 @@ func _build_stage() -> void:
 	fill.omni_range = FILL_RANGE[0]
 	fill.light_color = Color(0.75, 0.8, 1.0)
 	add_child(fill)
+	add_child(face_light())
 	camera = Camera3D.new()
 	camera.fov = CAM_FOV
 	add_child(camera)
