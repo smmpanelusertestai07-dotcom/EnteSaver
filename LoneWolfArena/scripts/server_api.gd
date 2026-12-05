@@ -722,16 +722,18 @@ static func restore_row(rows: Array, from: int) -> Dictionary:
 
 
 ## A ledger came (fetch_me, `asked`: the ticks it was asked at) while a restore's outcome is not
-## known (_unsure: its answer never came): its "recover_in" row says the server did it (COINS
-## RESTORED: _set_restored; the bonus it gave back is dropped by _check_bonus next); none in a
-## ledger asked RESTORE_SETTLE_MS after it was sent says it was never done. A ledger asked sooner
-## says nothing yet: the next one will.
+## known (_unsure: its answer never came): its "recover_in" row says the server did it (the bonus it
+## gave back dropped first, as recover's answer does: _bonus_gone; then COINS RESTORED:
+## _set_restored); none in a ledger asked RESTORE_SETTLE_MS after it was sent says it was never
+## done. A ledger asked sooner says nothing yet: the next one will.
 func _settle_restore(asked: int) -> void:
 	if _unsure.is_empty():
 		return
 	var row := restore_row(ledger, int(_unsure.from))
 	if not row.is_empty():
 		_unsure = {}
+		if int(row.bonus_back) > 0:
+			_bonus_gone()
 		_set_restored(int(row.bonus_back))
 	elif asked - int(_unsure.ms) >= RESTORE_SETTLE_MS:
 		_unsure = {}

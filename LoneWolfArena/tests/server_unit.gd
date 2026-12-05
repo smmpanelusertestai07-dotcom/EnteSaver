@@ -1302,8 +1302,10 @@ func _restore_unknown() -> void:
 		"restore unknown: the ledger's restore since a time (recover_in), with the bonus it gave back (same old account, same time)")
 	var api := _api(true) as ShownServer
 	api.shown = false                     # (_process: no hello, no poll, until the poll's own case)
-	var ready := [0]
-	api.restored_ready.connect(func() -> void: ready[0] += 1)
+	var ready := [0, true]                # (how often COINS RESTORED was to say, and never with a WELCOME BONUS still due)
+	api.restored_ready.connect(func() -> void:
+		ready[0] += 1
+		ready[1] = ready[1] and api.bonus_due.is_empty())
 	answers = [[200, me]]
 	api.fetch_me()
 	_check(not api.bonus_due.is_empty() and not api.restore_pending() and api.restored.is_empty(), "restore unknown: (a WELCOME BONUS due, no restore out)")
@@ -1314,7 +1316,7 @@ func _restore_unknown() -> void:
 		"restore unknown: RESTORE sent, its answer slow: not known yet, no WELCOME BONUS meanwhile (restore_pending)")
 	answers = [[200, {"ok": true, "coins": 10, "win_coins": 0, "bonus_back": 10, "now": now}], [200, me.merged({"ledger": [back, moved, given]}, true)]]
 	_release()
-	_check(not api.restore_pending() and api.bonus_due.is_empty() and api.restored == {"coins": 10, "bonus_back": 10} and ready[0] == 1,
+	_check(not api.restore_pending() and api.bonus_due.is_empty() and api.restored == {"coins": 10, "bonus_back": 10} and ready[0] == 1 and ready[1],
 		"restore unknown: the slow answer (bonus_back 10): the WELCOME BONUS dropped, COINS RESTORED kept for whoever says it (restored_ready)")
 	_check(api.take_restored() == {"coins": 10, "bonus_back": 10} and api.take_restored().is_empty() and api.restored.is_empty(),
 		"restore unknown: COINS RESTORED handed over once (take_restored)")
@@ -1332,8 +1334,8 @@ func _restore_unknown() -> void:
 	answers = [[200, me.merged({"ledger": [back.merged({"at": later}, true), moved.merged({"at": later}, true), given]}, true)]]
 	api._process(0.0)
 	_check(sent.size() == n + 1 and String(sent[-1].path).ends_with("/v1/me") and not api.restore_pending() and api.bonus_due.is_empty()
-		and api.restored == {"coins": 10, "bonus_back": 10} and ready[0] == 2,
-		"restore unknown: the ledger read after it shows the restore: COINS RESTORED with the bonus that went back, no WELCOME BONUS")
+		and api.restored == {"coins": 10, "bonus_back": 10} and ready[0] == 2 and ready[1],
+		"restore unknown: the ledger read after it shows the restore: COINS RESTORED with the bonus that went back, no WELCOME BONUS (dropped first)")
 	api.take_restored()
 	# no answer, and the server never did it: too soon to tell at once; RESTORE_SETTLE_MS later, not done
 	ServerApi.drop_recovery(path)

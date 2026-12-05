@@ -1854,6 +1854,7 @@ static func restore_popup(lobby: Lobby) -> void:
 	fs.border_width_bottom = 2
 	fs.border_color = UI.ACCENT
 	le.add_theme_stylebox_override("focus", fs)
+	le.add_theme_stylebox_override("read_only", UI.box(Color(0, 0, 0, 0.5), 0, 0, Color.TRANSPARENT, 12.0))   # (RESTORING...: the same box, the code greyed)
 	v.add_child(le)
 	var note := UI.label("", 17, UI.ACCENT, "bold")
 	note.name = "RestoreNote"
@@ -1876,7 +1877,8 @@ static func restore_popup(lobby: Lobby) -> void:
 	follow.modal = modal
 	follow.field = le
 	follow.note = note
-	follow.locks = [go, cancel, modal.find_child("Close", true, false)]
+	follow.locks = [go, cancel]
+	follow.close_x = modal.find_child("Close", true, false) as BaseButton
 	v.add_child(follow)
 	Server.restored_ready.connect(follow.on_restored)        # (a node of the popup: let go with it)
 	go.pressed.connect(follow.send)
@@ -1897,6 +1899,7 @@ class RestoreFollow extends Node:
 	var field: LineEdit
 	var note: Label
 	var locks: Array = []
+	var close_x: BaseButton             # the header's X
 	var _out := false
 
 	func send() -> void:
@@ -1929,8 +1932,11 @@ class RestoreFollow extends Node:
 	func _lock(on: bool) -> void:
 		_out = on
 		for b: Variant in locks:
-			if b is BaseButton and is_instance_valid(b):
+			if is_instance_valid(b) and b is BaseButton:
 				(b as BaseButton).disabled = on
+		if is_instance_valid(close_x):
+			close_x.disabled = on
+			close_x.modulate.a = 0.35 if on else 1.0     # (it draws its own X: no greyed look of its own)
 		if is_instance_valid(field):
 			field.editable = not on
 		if is_instance_valid(modal):

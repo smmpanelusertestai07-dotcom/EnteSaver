@@ -1674,6 +1674,14 @@ Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite
   Errors in words: `err_text(err)` (SERVER.txt's table, "net" = NO_ANSWER).
 - Recovery code: `keep_recovery(code, id)` (user://server_recovery.json, hello's first answer),
   `kept_recovery(id)`, `drop_recovery()` (I SAVED IT); never sent anywhere.
+- RESTORE COINS: `recover(code, done)` (POST /v1/recover). No WELCOME BONUS while its outcome is not
+  known (`restore_pending()`): while it is out, and after it got no answer (err "net") until a ledger
+  says (fetch_me at once, then with every poll: `restore_row(ledger, from)`, its "recover_in" row since
+  it was sent = done; none in a ledger asked `RESTORE_SETTLE_MS` 20 s after it = not done). What a
+  restore did is kept for COINS RESTORED (`restored` {coins, bonus_back}, signal `restored_ready`,
+  `take_restored()`): the RESTORE popup says it, else the bare lobby (LobbyCoins.process). The popup
+  (LobbyCoins.restore_popup, its node RestoreFollow) cannot be left while RESTORING... (RESTORE,
+  CANCEL and the X greyed, back does nothing).
 - Hook points: CREATE ROOM with a fee (LobbyFriends._create_paid: `Cloud.reserve_room_code`, then
   `create_challenge`, then `Cloud.open_room(.., code, ..)` and `Cloud.room_tid`); a paid join
   (LobbyFriends.join_public / join_invite / pay_in_room: `LobbyCoins.confirm_fee`, `join_challenge`,
@@ -1690,8 +1698,10 @@ Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite
 - Node names: CoinPill (lobby top bar), COINS page CoinsPage / CoinsBalance / CoinsCount / CoinsDaily /
   CoinsLedger (CoinsRow_<n>) / CoinsPacks (CoinsBuy_<pack id>) / CoinsPlayerId /
   CoinsRecovery (CoinsRecoveryCode, CoinsSaved) / CoinsRestore (greyed while Server.in_paid_room(),
-  CoinsRestoreWait under it); RESTORE popup RestoreCode, RestoreGo, RestoreNote; COINS RESTORED's
-  NoticeText (LobbyCoins.restored_text); the WELCOME BONUS WelcomeBonus (BonusAmount, BonusText,
+  CoinsRestoreWait under it: LobbyCoins.restore_wait_text(), RESTORE_MINE for a room in Server.paid,
+  else RESTORE_HELD_FMT); RESTORE popup RestoreCode, RestoreGo, RestoreNote, ConfirmCancel,
+  RestoreFollow; COINS RESTORED's NoticeText (LobbyCoins.restored_text, show_restored); the WELCOME
+  BONUS WelcomeBonus (BonusAmount, BonusText,
   BonusRule, BonusOk); the fee question FeeHead, FeeText, FeeLine, ConfirmCancel, ConfirmOk; the invite
   PaidInvite (InviteHost, InviteRoom, InviteSize, InviteEntry, InvitePool, InviteJoin, InviteLater,
   InviteMute); CREATE ROOM RoomFee_<0|5|..|50>, RoomFeeLine; the room RoomPaid, RoomInviteAll; the list

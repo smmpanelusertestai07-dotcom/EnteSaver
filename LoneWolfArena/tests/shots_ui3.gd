@@ -9,9 +9,13 @@ extends Node
 ## CUSTOM's cards (ENTRY in coins, PRIZE POOL UP TO in diamonds, JOIN over VIEW DETAILS) and VIEW DETAILS
 ## (who paid, every rule, the room filling and closing while it is open, a SQUAD room with typed
 ## rules, a room started short of players with the server's pot, a player short of coins), CREATE PAID ROOM, NOT ENOUGH COINS, the COINS page
-## (both wallets, the total, ADD COINS cards; RESTORE COINS greyed in a paid room, refused by the
-## server for it, and COINS RESTORED with this phone's welcome bonus that went back, no WELCOME BONUS
-## after it; opened from the diamonds' "+": WIN DIAMONDS IN PAID CUSTOM ROOMS), TRANSACTIONS (ALL with
+## (both wallets, the total, ADD COINS cards; RESTORE COINS greyed in a paid room only the server
+## knows of (nothing to leave on this phone: wait for the server), refused by the server for it,
+## RESTORING... with a slow answer (RESTORE, CANCEL and the X greyed: CANCEL and back do nothing until
+## it comes, no WELCOME BONUS meanwhile), COINS RESTORED with this phone's welcome bonus that went
+## back, also over the bare lobby when the popup was gone before the answer, and after an answer
+## that never came (the ledger says it), no WELCOME BONUS after any of them;
+## opened from the diamonds' "+": WIN DIAMONDS IN PAID CUSTOM ROOMS), TRANSACTIONS (ALL with
 ## each row's wallet and a welcome bonus taken back, ADDED without it, WITHDRAWALS with REQUESTED / PAID /
 ## REJECTED and the notes, SERVER NOT REACHABLE), the UPI ID typed over a fake keyboard (KeyboardLift's
 ## bar), WITHDRAW short of diamonds (YOU NEED 100 DIAMONDS TO WITHDRAW), following the diamonds and
@@ -36,7 +40,9 @@ var _coins := 0                       # the whole balance the fake server says
 var _win := 0                         # its WINNING part (the diamonds)
 var _bonus_at := 0                    # the ledger's welcome bonus row (0: none)
 var _active := ""                     # the paid challenge the fake server says this account is in
-var _recover := ""                    # /v1/recover's answer: "mine" 409 busy (this account in a paid room), else moved
+var _recover := ""                    # /v1/recover's answer: "mine" 409 busy (this account in a paid room), else moved:
+                                      # "hold" its answer held back (_release), "lost" none at all (code 0: the time out)
+var _held: Array = []                 # the answers held back: [done, code, body]
 var _restored_at := 0                 # when the coins were restored (0: never): the ledger's take-back
 var _cfg := {}                        # GET /v1/status's cfg ({}: an older server's none)
 var _tx_route := false
@@ -404,8 +410,9 @@ func run(at: Node) -> int:
 	sc.scroll_vertical = 2000
 	await at.wait(0.4)
 	await at.shot("u07_coins_account")
-	# this account in a paid room (the server's "active"): RESTORE COINS greyed and why under it; the
-	# page follows the server while it is open
+	# this account in a paid room only the server knows of (its "active", nothing in Server.paid: the
+	# app was started again since, or its /leave got no answer): RESTORE COINS greyed, and why under it,
+	# with nothing to leave on this phone; the page follows the server while it is open
 	_active = "t1"
 	Server.poll_lobby()
 	await _until(func() -> bool: return lobby.dialogs.modal.find_child("CoinsRestoreWait", true, false) != null, 3.0)
@@ -414,8 +421,10 @@ func run(at: Node) -> int:
 	sc.scroll_vertical = 2000
 	await at.wait(0.4)
 	var restore := m.find_child("CoinsRestore", true, false) as Button
-	_check(restore != null and restore.disabled and restore.size.y >= 56.0 and _text(m, "CoinsRestoreWait") == LobbyCoins.RESTORE_MINE
-		and _whole(m, "CoinsRestoreWait", sc) and _fits(m), "in a paid room: RESTORE COINS greyed, YOU ARE IN A PAID ROOM ... under it")
+	var held_text := "A PAID ROOM STILL HOLDS YOUR ENTRY FEE: WAIT UNTIL THE SERVER CLOSES IT (30 MINUTES AT MOST), THEN RESTORE"
+	_check(Server.paid.is_empty() and restore != null and restore.disabled and restore.size.y >= 56.0 and _text(m, "CoinsRestoreWait") == held_text
+		and _whole(m, "CoinsRestoreWait", sc) and _fits(m),
+		"in a paid room this phone does not show: RESTORE COINS greyed, A PAID ROOM STILL HOLDS YOUR ENTRY FEE ... (no LEAVE IT: nothing to leave here)")
 	await at.shot("u07b_restore_wait")
 	_active = ""
 	Server.poll_lobby()
@@ -424,7 +433,8 @@ func run(at: Node) -> int:
 	restore = m.find_child("CoinsRestore", true, false) as Button
 	_check(restore != null and not restore.disabled and m.find_child("CoinsRestoreWait", true, false) == null,
 		"out of the paid room: RESTORE COINS usable again (the page open all along)")
-	# RESTORE refused: the server holds this account's fee in a paid room (409 "busy" {mine: true})
+	# RESTORE refused: the server holds this account's fee in a paid room (409 "busy" {mine: true}), one
+	# this phone does not show: the same words
 	_recover = "mine"
 	await _tap(restore)
 	m = lobby.dialogs.modal
@@ -434,31 +444,89 @@ func run(at: Node) -> int:
 	await _tap(m.find_child("RestoreGo", true, false) as Control)
 	await _until(func() -> bool: return _text(lobby.dialogs.modal, "RestoreNote") != "RESTORING...", 3.0)
 	m = lobby.dialogs.modal
-	_check(_text(m, "RestoreNote") == LobbyCoins.RESTORE_MINE and _whole(m, "RestoreNote") and _whole(m, "RestoreGo") and _fits(m),
-		"RESTORE refused (this account in a paid room): YOU ARE IN A PAID ROOM: LEAVE IT, OR WAIT FOR ITS MATCH TO END, THEN RESTORE")
+	_check(_text(m, "RestoreNote") == held_text and _whole(m, "RestoreNote") and _whole(m, "RestoreGo") and _fits(m),
+		"RESTORE refused (this account in a paid room this phone does not show): A PAID ROOM STILL HOLDS YOUR ENTRY FEE ...")
+	var x_box := m.find_child("Close", true, false) as Button
+	_check(not (m.find_child("RestoreGo", true, false) as Button).disabled and not (m.find_child("ConfirmCancel", true, false) as Button).disabled
+		and x_box != null and not x_box.disabled and x_box.modulate.a == 1.0 and code_box != null and code_box.editable,
+		"after a refusal the popup is usable again: RESTORE, CANCEL, the X and the code")
 	await at.shot("u07c_restore_busy")
 	# this phone's WELCOME BONUS not said yet (a popup over the lobby), then the coins of an old phone
-	# that had its own: this one goes back (one per player). COINS RESTORED says so; no WELCOME BONUS
+	# that had its own: this one goes back (one per player). The answer is slow: RESTORING... stays as
+	# it is (the server moves the coins whatever the phone does meanwhile): CANCEL, the X and back do
+	# nothing, no WELCOME BONUS meanwhile. Then COINS RESTORED says it all; no WELCOME BONUS after it
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(BONUS_FILE))     # (a phone that has not said it)
 	Server.fetch_me()
 	await at.wait(0.5)
 	_check(not Server.bonus_due.is_empty() and lobby.dialogs.modal.find_child("RestoreCode", true, false) != null,
 		"a WELCOME BONUS due, not said over the RESTORE popup")
 	var before := _coins
-	_recover = ""
-	await _tap(m.find_child("RestoreGo", true, false) as Control)
-	await _until(func() -> bool: return lobby.dialogs.modal.find_child("NoticeText", true, false) != null, 3.0)
+	_recover = "hold"
+	var go := m.find_child("RestoreGo", true, false) as Button
+	var cancel := m.find_child("ConfirmCancel", true, false) as Button
+	var close_x := m.find_child("Close", true, false) as Button
+	await _tap(go)
+	_check(_held.size() == 1 and _text(m, "RestoreNote") == "RESTORING..." and go.disabled and cancel != null and cancel.disabled
+		and close_x != null and close_x.disabled and close_x.modulate.a < 0.5 and not (m.find_child("RestoreCode", true, false) as LineEdit).editable
+		and _whole(m, "RestoreNote") and _fits(m), "RESTORING...: RESTORE, CANCEL and the X greyed, the code as typed")
+	await at.shot("u07d_restoring")
+	await _tap(cancel)                    # (its press all the same: as if it were not greyed)
+	lobby.dialogs.back()                  # (the X, Android's back)
+	await at.wait(1.2)
+	_check(lobby.dialogs.modal == m and _text(m, "RestoreNote") == "RESTORING..." and not Server.bonus_due.is_empty()
+		and not _shows(lobby, "WelcomeBonus"), "RESTORING...: CANCEL and back do nothing until the answer comes; no WELCOME BONUS meanwhile")
+	_release()
+	await _until(func() -> bool: return _shows(lobby, "NoticeText"), 3.0)
 	await at.wait(0.3)                    # (its fade in)
 	m = lobby.dialogs.modal
 	var said := _text(m, "NoticeText")
 	_check(said == LobbyCoins.restored_text(before + 200, 10) and said.ends_with("This phone's welcome bonus (10 coins) went back: one welcome bonus per player.")
 		and _whole(m, "NoticeText") and _whole(m, "NoticeOk") and Server.bonus_due.is_empty(),
 		"COINS RESTORED: the coins in all, and this phone's welcome bonus that went back (%s)" % said.replace("\n", " / "))
-	await at.shot("u07d_coins_restored")
+	await at.shot("u07e_coins_restored")
 	await _tap(m.find_child("NoticeOk", true, false) as Control)
 	Server.fetch_me()
 	await at.wait(1.2)
 	_check(lobby.dialogs.modal == null and Server.bonus_due.is_empty(), "after it, over the bare lobby: no WELCOME BONUS for the coins that went back")
+	# the RESTORE popup gone before the answer came (the game closed it: the player cannot): no WELCOME
+	# BONUS over the bare lobby while the restore is out, then COINS RESTORED there, its bonus line too
+	await _restore_again(lobby, before, "hold")
+	lobby.dialogs.close_modal()
+	await at.wait(1.5)
+	_check(_held.size() == 1 and lobby.dialogs.modal == null and not Server.bonus_due.is_empty(),
+		"the RESTORE popup gone while RESTORING...: no WELCOME BONUS over the bare lobby until the answer")
+	_release()
+	await _until(func() -> bool: return _shows(lobby, "NoticeText"), 3.0)
+	await at.wait(0.3)
+	m = lobby.dialogs.modal
+	said = _text(m, "NoticeText") if m else "?"
+	_check(said == LobbyCoins.restored_text(before + 200, 10) and Server.bonus_due.is_empty() and _whole(m, "NoticeText") and _whole(m, "NoticeOk"),
+		"... then COINS RESTORED over the bare lobby, the bonus that went back with it (%s)" % said.replace("\n", " / "))
+	await at.shot("u07f_restored_lobby")
+	if m:
+		await _tap(m.find_child("NoticeOk", true, false) as Control)
+	Server.fetch_me()
+	await at.wait(1.2)
+	_check(lobby.dialogs.modal == null and Server.bonus_due.is_empty(), "after it: no WELCOME BONUS for the coins that went back")
+	# a restore whose answer never came (the server did it; the phone timed out): SERVER NOT REACHABLE,
+	# then the ledger at once (/v1/me: its "recover_in" row since the call was sent) says it: COINS
+	# RESTORED in the popup's place, and the WELCOME BONUS it took back never shows
+	var mark := _asked_n
+	await _restore_again(lobby, before, "lost")
+	await _until(func() -> bool: return _shows(lobby, "NoticeText"), 3.0)
+	await at.wait(0.3)
+	m = lobby.dialogs.modal
+	said = _text(m, "NoticeText") if m else "?"
+	_check(_since(mark).has("/v1/recover") and _since(mark).has("/v1/me") and said == LobbyCoins.restored_text(before + 200, 10)
+		and Server.bonus_due.is_empty() and _whole(m, "NoticeText") and _whole(m, "NoticeOk"),
+		"no answer to RESTORE (the server did it): the ledger says so, COINS RESTORED with the bonus that went back (%s)" % said.replace("\n", " / "))
+	await at.shot("u07g_restored_lost")
+	if m:
+		await _tap(m.find_child("NoticeOk", true, false) as Control)
+	Server.fetch_me()
+	await at.wait(1.2)
+	_check(lobby.dialogs.modal == null and Server.bonus_due.is_empty(), "after it: no WELCOME BONUS +10 COINS for the bonus the restore took back")
+	_recover = ""
 	_coins = before                       # (the tour's wallets as they were: 1230 coins, 120 diamonds)
 	Server.poll_lobby()
 	await at.wait(0.3)
@@ -845,6 +913,12 @@ func _on_screen(sheet: Control) -> bool:
 	return p != null and get_viewport().get_visible_rect().grow(0.5).encloses(p.get_global_rect())
 
 
+## Whether the popup open over the lobby (none: false) has a node named `node_name`.
+func _shows(lobby: Lobby, node_name: String) -> bool:
+	var m := lobby.dialogs.modal
+	return m != null and is_instance_valid(m) and m.find_child(node_name, true, false) != null
+
+
 ## Whether the fake server was asked `path` (lately).
 func _asked(path: String) -> bool:
 	return path in _paths
@@ -943,6 +1017,31 @@ func _fits(c: Control) -> bool:
 	return ok
 
 
+## RESTORE COINS once more (the COINS page, its RESTORE COINS, a code, RESTORE) with the fake server
+## as before any restore (`coins` in all, no take-back in its ledger) and this phone's WELCOME BONUS
+## due again (not said yet: not over the popup); `mode` its answer (_recover).
+func _restore_again(lobby: Lobby, coins: int, mode: String) -> void:
+	_coins = coins
+	_restored_at = 0
+	_recover = ""
+	Server.poll_lobby()
+	LobbyCoins.open_page(lobby)
+	await _at.wait(0.9)
+	var m := lobby.dialogs.modal
+	await _tap(m.find_child("CoinsRestore", true, false) as Control if m else null)
+	m = lobby.dialogs.modal
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(BONUS_FILE))
+	Server.fetch_me()
+	await _at.wait(0.5)
+	var box := m.find_child("RestoreCode", true, false) as LineEdit if m else null
+	_check(box != null and not Server.bonus_due.is_empty() and not _shows(lobby, "WelcomeBonus"),
+		"RESTORE COINS again: a WELCOME BONUS due, not said over its popup")
+	if box:
+		box.text = "WXYZ-WXYZ-WXYZ"
+	_recover = mode
+	await _tap(m.find_child("RestoreGo", true, false) as Control if m else null)
+
+
 ## Two free rooms and one with the paid challenge's ID and host in the hub (as the relay's cards
 ## are listed), then the paid cards again for those hosts.
 func _put_rooms() -> void:
@@ -986,8 +1085,22 @@ func _fake(req: Dictionary, done: Callable) -> void:
 	_asked_n += 1
 	if _paths.size() > 200:
 		_paths.pop_front()
-	var a := _answer(String(req.method), String(req.path).trim_prefix(ServerApi.base_path()), String(req.body))
+	var path := String(req.path).trim_prefix(ServerApi.base_path())
+	var a := _answer(String(req.method), path, String(req.body))
+	if path == "/v1/recover" and _recover == "hold":
+		_held.append([done, int(a[0]), JSON.stringify(a[1])])
+		return
+	if path == "/v1/recover" and _recover == "lost":
+		done.call_deferred(0, "")         # (moved on the server; the phone hears nothing)
+		return
 	done.call_deferred(int(a[0]), JSON.stringify(a[1]))
+
+
+## The answers held back (_recover "hold") come now.
+func _release() -> void:
+	for h: Array in _held:
+		(h[0] as Callable).call_deferred(int(h[1]), String(h[2]))
+	_held = []
 
 
 func _answer(method: String, path: String, body: String) -> Array:
