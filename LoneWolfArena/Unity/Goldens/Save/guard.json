@@ -1123,6 +1123,37 @@
 		[
 			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 			[]
+		],
+		[
+			"-123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			[
+				"",
+				"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+			]
+		],
+		[
+			"+123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			[
+				""
+			]
+		],
+		[
+			"\u0001\u001f 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef \u000b\f",
+			[
+				"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+			]
+		],
+		[
+			" 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			[]
+		],
+		[
+			"١123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			[]
+		],
+		[
+			":\n \t\n:::",
+			[]
 		]
 	]
 }

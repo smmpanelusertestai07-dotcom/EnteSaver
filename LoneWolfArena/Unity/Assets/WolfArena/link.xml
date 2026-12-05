@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  IL2CPP keeps these System.Security.Cryptography classes (the relay lane's; PLAN 2.6). WolfArena.Core.Crypto
+  (Scripts/Core.Crypto: SystemRsa.cs, SystemCiphers.cs) runs Godot's Crypto on the system's library, and on the
+  phone that is Mono's class library, compiled by IL2CPP and stripped by the Unity linker (a managed stripping
+  level of Minimal and up strips the class libraries). Some of what the backend reaches is made by name at run
+  time, which the linker cannot follow: Aes.Create, MD5.Create, SHA1.Create, SHA256.Create and
+  RandomNumberGenerator.Create go through CryptoConfig; RSACryptoServiceProvider is Mono.Security's RSAManaged,
+  which makes its primes with RandomNumberGenerator.Create. Without these lines a stripped build could answer
+  null where the Editor and dotnet work: no key, no signature, no account. Every class named here is in Unity
+  6000.3's unityaot-linux class libraries (the Android IL2CPP profile): mscorlib.dll and System.Core.dll.
+  A new System.Security.Cryptography class in Core.Crypto gets its line here.
+-->
+<linker>
+  <assembly fullname="mscorlib">
+    <type fullname="System.Security.Cryptography.CryptoConfig" preserve="all"/>
+    <type fullname="System.Security.Cryptography.RSACryptoServiceProvider" preserve="all"/>
+    <type fullname="Mono.Security.Cryptography.RSAManaged" preserve="all"/>
+    <type fullname="Mono.Security.Cryptography.PKCS1" preserve="all"/>
+    <type fullname="System.Security.Cryptography.RNGCryptoServiceProvider" preserve="all"/>
+    <type fullname="System.Security.Cryptography.MD5CryptoServiceProvider" preserve="all"/>
+    <type fullname="System.Security.Cryptography.SHA1CryptoServiceProvider" preserve="all"/>
+    <type fullname="System.Security.Cryptography.SHA1Managed" preserve="all"/>
+    <type fullname="System.Security.Cryptography.SHA256Managed" preserve="all"/>
+    <type fullname="System.Security.Cryptography.HMACSHA1" preserve="all"/>
+    <type fullname="System.Security.Cryptography.HMACSHA256" preserve="all"/>
+  </assembly>
+  <assembly fullname="System.Core" ignoreIfMissing="1">
+    <type fullname="System.Security.Cryptography.AesCryptoServiceProvider" preserve="all"/>
+    <type fullname="System.Security.Cryptography.AesManaged" preserve="all"/>
+    <type fullname="System.Security.Cryptography.AesTransform" preserve="all"/>
+    <type fullname="System.Security.Cryptography.SHA256CryptoServiceProvider" preserve="all"/>
+  </assembly>
+</linker>

@@ -1,0 +1,7 @@
+# The ui lane's ported Godot files (PLAN 3.4): "<path> <pin> <the file's last commit at the pin>", then what of
+# it is ported and where. When the pin moves: merge ulane/core, port what changed in these files, make the goldens
+# again whose sources changed (Godot 4.7.2 headless with Goldens/UI/make_ui.gd; its "sources" lists them), update
+# these lines.
+project.godot 19eeff1 fc3a8b7   display/window: the 1280 x 720 canvas, stretch canvas_items + aspect expand: Scripts/UI/UiRoot.cs (PanelSettings)
+scripts/ui.gd 19eeff1 faf0b6b   so far: font() and FONT_FILES (Scripts/UI/UiFonts.cs, IUiFonts); margins_for_test, keep_clear_of_cutout, pad_clear_of_cutout, _follow_cutout, safe_margins (Scripts/UI/UiKit.Cutout.cs); the constants (ACCENT ... BAD through Palette), ICON_DIR, TOUCH_MIN, texture, icon_texture, box, chamfer, label, outlined, shadowed, set_caption, panel, spacer, full_rect (Scripts/UI/UiKit.cs; Godot's StyleBoxFlat and its drawing in Scripts/UI/StyleBox.cs, Geometry2D triangulate and convex clipping in Scripts/UI/UiMesh.cs, Color lightened/darkened/lerp in Scripts/UI/UiColor.cs, Button and Panel in Scripts/UI/UiButton.cs); button, hero_button, _draw_hero, hero_points, chamfer_points (Scripts/UI/UiKit.Button.cs); SCROLL_DEADZONE, on_tap (Scripts/UI/UiKit.Tap.cs); the rest of the kit is STEP 1d
+# Godot tests ported (cases): tests/run_tests.gd _test_row_tap (1: Tests/UI/UiTapTests.cs); to port with the screens: tests/ui3_unit.gd, menus_unit.gd, login_check.gd, flow_soak.gd (STEP 1d onwards).

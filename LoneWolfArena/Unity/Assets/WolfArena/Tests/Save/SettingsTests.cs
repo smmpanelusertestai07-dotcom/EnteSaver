@@ -1,0 +1,469 @@
+// Data lane: GameState's settings half (autoload/game.gd at the pin 19eeff1) against the Godot-made settings files of
+// Goldens/Save/settings/ (make_save.gd, Godot 4.7.2: 28 phones, what game.gd _ready read from each, what it holds,
+// the text persist_settings then writes) and names.json; and THE GUARDS of PLAN 2.5 b, c that replace Godot's
+// start-fresh-over-it: a file that does not read is quarantined, read-only and never written; a newer
+// settings_version is read-only; unknown keys are kept and written back. These need the foundation lane's GDict, GV,
+// GodotJson and GMath: until that is merged they are skipped (Runtime.Need), then they run as they are.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using WolfArena.Core;
+
+namespace WolfArena.Save.Tests
+{
+    public class SettingsTests
+    {
+        const string Path0 = "user://settings.json";
+        const string Bak = "user://settings.json.bak";
+        const string Tmp = "user://settings.json.tmp";
+        const string Copy = "user://settings.json.unreadable-1780000000500";
+        /// The golden phones whose settings Unity keeps read-only (PLAN 2.5 b, c): Godot started fresh over the first
+        /// five, and v12 is newer than this build.
+        static readonly string[] ReadOnlyCases = { "broken", "broken_with_bak", "not_object", "empty", "zeros", "v12" };
+
+        static GoldenObject expected, names;
+        internal static GoldenObject Expected => expected ??= (GoldenObject)GoldenJson.Load("Save", "settings/expected.json");
+        static GoldenObject Names => names ??= (GoldenObject)GoldenJson.Load("Save", "names.json");
+
+        [SetUp]
+        public void Forget() => CarryOver.ResetForTests();
+
+        [TearDown]
+        public void ForgetAgain() => CarryOver.ResetForTests();
+
+        [Test]
+        public void EveryGoldenSettingsFileLoadsAsGodotReadsIt()
+        {
+            Runtime.Need();
+            var cases = (GoldenObject)Expected["cases"];
+            Assert.That(cases.Keys.Count, Is.EqualTo(28));
+            GuardTests.InEachCulture(() =>
+            {
+                foreach (string name in cases.Keys)
+                {
+                    CarryOver.ResetForTests();
+                    var c = (GoldenObject)cases[name];
+                    GameState gs = Loaded(Phone(c), new RecordingLog());
+                    var loaded = (GoldenObject)c["loaded"];
+                    GuardDictTests.AssertTyped(gs.Settings, loaded["value"], loaded["types"], name);   // keys in Godot's order
+                    Assert.That(gs.SettingsReadOnly, Is.EqualTo(Array.IndexOf(ReadOnlyCases, name) >= 0), name + ": read-only");
+                }
+            });
+        }
+
+        [Test]
+        public void EveryReadableGoldenFileIsWrittenBackAsGodotWritesItWithItsUnknownKeys()
+        {
+            Runtime.Need();
+            var cases = (GoldenObject)Expected["cases"];
+            GuardTests.InEachCulture(() =>
+            {
+                int written = 0;
+                foreach (string name in cases.Keys)
+                {
+                    if (Array.IndexOf(ReadOnlyCases, name) >= 0)
+                        continue;
+                    CarryOver.ResetForTests();
+                    var c = (GoldenObject)cases[name];
+                    MemoryFiles files = Phone(c);
+                    SortedDictionary<string, byte[]> before = files.Snapshot();
+                    var log = new RecordingLog();
+                    GameState gs = Loaded(files, log);
+                    gs.PersistSettings();
+
+                    string golden = c.Has("saved_with_unknown") ? (string)c["saved_with_unknown"] : (string)c["saved"];
+                    Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes(golden)), name + ": the text written (" + golden + ")");
+                    // write_json's .bak step: the file read before becomes the .bak; with no file the .bak is untouched.
+                    if (before.ContainsKey(Path0))
+                        Assert.That(files.Files[Bak], Is.EqualTo(before[Path0]), name + ": the old file is the .bak");
+                    else if (before.ContainsKey(Bak))
+                        Assert.That(files.Files[Bak], Is.EqualTo(before[Bak]), name + ": the .bak is untouched");
+                    else
+                        Assert.That(files.Files.ContainsKey(Bak), Is.False, name + ": no .bak");
+                    Assert.That(files.Files.Keys, Is.EquivalentTo(Names2(Path0, before.ContainsKey(Path0) || before.ContainsKey(Bak) ? Bak : null)),
+                        name + ": no .tmp, no copy, nothing else");
+                    Assert.That(gs.Unreadable, Is.Empty, name);
+                    Assert.That(log.Lines, Is.Empty, name + ": nothing to say");
+                    var loaded = (GoldenObject)c["loaded"];
+                    GuardDictTests.AssertTyped(gs.Settings, loaded["value"], loaded["types"], name + ": saving changes nothing in memory");
+                    written++;
+                }
+                Assert.That(written, Is.EqualTo(22));
+            });
+        }
+
+        [Test]
+        public void AWrittenFileReadsBackTheSameAndIsWrittenTheSameAgain()
+        {
+            Runtime.Need();
+            var cases = (GoldenObject)Expected["cases"];
+            foreach (string name in cases.Keys)
+            {
+                if (Array.IndexOf(ReadOnlyCases, name) >= 0)
+                    continue;
+                var c = (GoldenObject)cases[name];
+                MemoryFiles files = Phone(c);
+                GameState first = Loaded(files, null);
+                first.PersistSettings();
+                byte[] once = files.Files[Path0];
+                GameState second = Loaded(files, null);
+                var loaded = (GoldenObject)c["loaded"];
+                GuardDictTests.AssertTyped(second.Settings, loaded["value"], loaded["types"], name + ": read back");
+                second.PersistSettings();
+                Assert.That(files.Files[Path0], Is.EqualTo(once), name + ": the same text again, unknown keys and all");
+                Assert.That(files.Files[Bak], Is.EqualTo(once), name + ": the .bak is the first write");
+            }
+        }
+
+        // ------------------------------------------------------------ THE GUARDS (PLAN 2.5 b, c)
+
+        [Test]
+        public void ASettingsFileThatDoesNotReadIsQuarantinedReadOnlyAndNeverWritten()
+        {
+            Runtime.Need();
+            var cases = (GoldenObject)Expected["cases"];
+            foreach (string name in new[] { "broken", "broken_with_bak", "not_object", "empty", "zeros" })
+            {
+                CarryOver.ResetForTests();
+                var c = (GoldenObject)cases[name];
+                MemoryFiles files = Phone(c);
+                SortedDictionary<string, byte[]> before = files.Snapshot();
+                var log = new RecordingLog();
+                var calls = new List<string>();
+                GameState gs = Loaded(files, log);
+                gs.ApplySettingsHook = () => calls.Add("apply");
+                gs.SettingsChanged += () => calls.Add("changed");
+
+                Assert.That(gs.SettingsReadOnly, Is.True, name);
+                Assert.That(files.Files[Copy], Is.EqualTo(before[Path0]), name + ": the copy is the file's bytes");
+                Assert.That(gs.Unreadable.Count, Is.EqualTo(1), name);
+                string why = gs.Unreadable[0];
+                Assert.That(why, Does.StartWith(name == "not_object" ? "settings.json: is not a JSON object" : "settings.json: is not JSON (line "), name);
+                Assert.That(log.Lines[0], Is.EqualTo("print: [LoneWolf] unreadable " + why.Replace("settings.json: ", "settings.json ")), name);
+
+                gs.Settings["fps"] = 120L;           // the player changes something: it plays, it is not saved
+                gs.PersistSettings();
+                gs.SaveSettings();
+                gs.ResetSettings();
+                gs.SaveSettings();
+                Assert.That(calls, Is.EqualTo(new[] { "apply", "changed", "apply", "apply", "changed" }), name + ": applied all the same");
+                Assert.That(files.Files.Keys, Is.EquivalentTo(Names2(Copy, before.Keys)), name + ": nothing but the copy");
+                foreach (KeyValuePair<string, byte[]> e in before)
+                    Assert.That(files.Files[e.Key], Is.EqualTo(e.Value), name + ": " + e.Key + " is as it was");
+                Assert.That(log.Lines.FindAll(l => l.StartsWith("print: [LoneWolf] settings not saved", StringComparison.Ordinal)),
+                    Is.EqualTo(new[] { "print: [LoneWolf] settings not saved: settings.json is read-only in this version" }),
+                    name + ": said once");
+            }
+        }
+
+        [Test]
+        public void ANewerSettingsVersionIsReadOnlyAndKeptAsItIs()
+        {
+            Runtime.Need();
+            var c = (GoldenObject)((GoldenObject)Expected["cases"])["v12"];
+            MemoryFiles files = Phone(c);
+            SortedDictionary<string, byte[]> before = files.Snapshot();
+            var log = new RecordingLog();
+            GameState gs = Loaded(files, log);
+
+            Assert.That(gs.SettingsReadOnly, Is.True);
+            Assert.That(gs.Unreadable, Is.EqualTo(new[] { "settings.json: settings_version 12 is newer than this game's 11" }));
+            Assert.That(log.Lines[0], Is.EqualTo("print: [LoneWolf] unreadable settings.json settings_version 12 is newer than this game's 11"));
+            Assert.That(files.Files[Copy], Is.EqualTo(before[Path0]));
+            var loaded = (GoldenObject)c["loaded"];
+            GuardDictTests.AssertTyped(gs.Settings, loaded["value"], loaded["types"], "v12: what could be read");
+            gs.SaveSettings();
+            gs.PersistSettings();
+            Assert.That(files.Files.Keys, Is.EquivalentTo(Names2(Copy, before.Keys)), "nothing written with a lower version");
+            Assert.That(files.Files[Path0], Is.EqualTo(before[Path0]));
+        }
+
+        [Test]
+        public void TheVersionGateReadsTheWholePartAndANumberPastALongsRangeAsNewer()
+        {
+            Runtime.Need();
+            // [settings_version as written, the line Unreadable shows (null: read and written as usual)]
+            foreach (string[] t in new[] {
+                new[] { "1e20", "settings.json: settings_version 1E+20 is newer than this game's 11" },
+                new[] { "12.0", "settings.json: settings_version 12 is newer than this game's 11" },
+                new[] { "11.9", null },                // int(): 11
+                new[] { "-1e20", null },
+                new[] { "\"12\"", null } })            // not a number: version 1
+            {
+                CarryOver.ResetForTests();
+                var files = new MemoryFiles();
+                byte[] text = new System.Text.UTF8Encoding(false).GetBytes("{\"fps\": 90, \"settings_version\": " + t[0] + "}");
+                files.Files[Path0] = text;
+                GameState gs = Loaded(files, null);
+                bool newer = t[1] != null;
+
+                Assert.That(gs.SettingsReadOnly, Is.EqualTo(newer), t[0]);
+                Assert.That(gs.Unreadable, Is.EqualTo(newer ? new[] { t[1] } : new string[0]), t[0]);
+                Assert.That(gs.Settings["fps"], Is.EqualTo(90L), t[0] + ": what could be read plays");
+                gs.SaveSettings();
+                if (newer)
+                {
+                    Assert.That(files.Files.Keys, Is.EquivalentTo(new[] { Path0, Copy }), t[0] + ": nothing written");
+                    Assert.That(files.Files[Path0], Is.EqualTo(text), t[0]);
+                }
+                else
+                {
+                    Assert.That(files.Files.Keys, Is.EquivalentTo(new[] { Path0, Bak }), t[0] + ": written as usual");
+                    Assert.That(files.Text(Path0), Does.Contain("\t\"settings_version\": 11,\n"), t[0]);
+                }
+            }
+        }
+
+        [Test]
+        public void TheUnknownKeysAreKeptExactlyAndWrittenBackButNeverInSettings()
+        {
+            Runtime.Need();
+            var c = (GoldenObject)((GoldenObject)Expected["cases"])["unknown_key"];
+            MemoryFiles files = Phone(c);
+            GameState gs = Loaded(files, null);
+            var unknown = (GoldenObject)c["unknown_keys"];
+            Assert.That(unknown.Keys.Count, Is.GreaterThan(0));
+            foreach (string k in ((GoldenObject)unknown["value"]).Keys)
+                Assert.That(gs.Settings.Has(k), Is.False, k + " is not a setting (Godot's settings have no such key)");
+            gs.Settings["fps"] = 90L;
+            gs.SaveSettings();
+            GameState again = Loaded(files, null);
+            again.PersistSettings();
+            string text = files.Text(Path0);
+            foreach (string line in new[] { "\t\"future_level\": 3.0,", "\t\"future_ratio\": 0.25,", "\t\"future_toggle\": true,",
+                "\t\"zz_last\": null", "\t\"fps\": 90," })
+                Assert.That(text, Does.Contain(line + "\n"), "kept through two loads and saves: " + line);
+            Assert.That(text, Does.Contain("\t\"future_map\": {\n\t\t\"a\": \"x\",\n\t\t\"b\": 2.0\n\t},\n"));
+            Assert.That(text, Does.Contain("\t\"future_list\": [\n\t\t1.0,\n\t\t\"two\",\n\t\tfalse\n\t],\n"));
+        }
+
+        [Test]
+        public void AMissingFileIsAFirstRunAndABakAloneIsReadAndKept()
+        {
+            Runtime.Need();
+            var files = new MemoryFiles();
+            GameState gs = Loaded(files, null);
+            Assert.That(gs.SettingsReadOnly, Is.False);
+            gs.PersistSettings();
+            Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings/default.saved.json")));
+            Assert.That(files.Files.Keys, Is.EquivalentTo(new[] { Path0 }));
+
+            var c = (GoldenObject)((GoldenObject)Expected["cases"])["bak_only"];
+            files = Phone(c);
+            byte[] bak = files.Files[Bak];
+            gs = Loaded(files, null);
+            Assert.That(gs.SettingsReadOnly, Is.False);
+            Assert.That(gs.Settings["fps"], Is.EqualTo(30L));
+            gs.PersistSettings();
+            Assert.That(files.Files[Bak], Is.EqualTo(bak), "the first save leaves the .bak (write_json renames only an existing file)");
+            Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes((string)c["saved"])));
+        }
+
+        // ------------------------------------------------------------ write_json
+
+        [Test]
+        public void TwoSavesLeaveTheSecondAsTheFileAndTheFirstAsItsBak()
+        {
+            Runtime.Need();
+            var files = new MemoryFiles();
+            GameState gs = Loaded(files, null);
+            gs.Settings["fps"] = 30L;
+            gs.PersistSettings();
+            gs.Settings["fps"] = 90L;
+            gs.PersistSettings();
+            Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings/two_saves.json")));
+            Assert.That(files.Files[Bak], Is.EqualTo(GoldenBytes("settings/two_saves.bak.json")));
+            Assert.That(files.Files.ContainsKey(Tmp), Is.False, "write_json leaves no .tmp");
+            Assert.That(files.Ops, Is.EqualTo(new[] {
+                "write " + Tmp, "rename " + Tmp + " " + Path0,
+                "write " + Tmp, "rename " + Path0 + " " + Bak, "rename " + Tmp + " " + Path0 }));
+        }
+
+        [Test]
+        public void WriteJsonLeavesTheOldFileWhenAnyStepFails()
+        {
+            Runtime.Need();
+            var data = new GDict();
+            data["b"] = 2L;
+            data["a"] = "x";
+            byte[] old = { (byte)'o', (byte)'l', (byte)'d' };
+
+            var files = new MemoryFiles();
+            files.Files[Path0] = old;
+            Assert.That(GameState.WriteJson(files, Path0, data), Is.True);
+            Assert.That(files.Text(Path0), Is.EqualTo("{\n\t\"a\": \"x\",\n\t\"b\": 2\n}"), "tab-indented, keys sorted, no newline at the end");
+            Assert.That(files.Files[Bak], Is.EqualTo(old));
+
+            files = new MemoryFiles();
+            files.Files[Path0] = old;
+            files.FailWrite.Add(Tmp);                          // a full phone
+            Assert.That(GameState.WriteJson(files, Path0, data), Is.False);
+            Assert.That(files.Files.Keys, Is.EquivalentTo(new[] { Path0 }));
+            Assert.That(files.Files[Path0], Is.EqualTo(old));
+
+            files = new MemoryFiles();
+            files.Files[Path0] = old;
+            files.ReadBack = (path, text) => path == Tmp ? text.Substring(0, text.Length - 1) : text;   // written short
+            Assert.That(GameState.WriteJson(files, Path0, data), Is.False);
+            Assert.That(files.Files.Keys, Is.EquivalentTo(new[] { Path0 }), "the .tmp is removed");
+            Assert.That(files.Files[Path0], Is.EqualTo(old));
+
+            files = new MemoryFiles();
+            files.Files[Path0] = old;
+            files.FailRename.Add(Path0);                       // the old file cannot become the .bak
+            Assert.That(GameState.WriteJson(files, Path0, data), Is.False);
+            Assert.That(files.Files.Keys, Is.EquivalentTo(new[] { Path0 }), "the .tmp is removed");
+            Assert.That(files.Files[Path0], Is.EqualTo(old));
+        }
+
+        // ------------------------------------------------------------ the engine half's hooks, SettingsChanged
+
+        [Test]
+        public void SaveWritesAppliesThenSaysSoAndPersistOnlyWrites()
+        {
+            Runtime.Need();
+            var files = new MemoryFiles();
+            var calls = new List<string>();
+            var gs = new GameState(files, Clock(), null, null);
+            gs.ApplySettingsHook = () => calls.Add("apply" + (files.Exists(Path0) ? " (written)" : ""));
+            gs.StartAutoGraphicsHook = () => calls.Add("auto");
+            gs.SettingsChanged += () => calls.Add("changed");
+
+            gs.LoadAll();
+            Assert.That(calls, Is.EqualTo(new[] { "auto", "apply" }), "a new install: AUTO graphics' first run, then applied");
+            calls.Clear();
+            gs.SaveSettings();
+            Assert.That(calls, Is.EqualTo(new[] { "apply (written)", "changed" }));
+            calls.Clear();
+            gs.PersistSettings();
+            gs.EmitSettingsChanged();
+            Assert.That(calls, Is.EqualTo(new[] { "changed" }));
+
+            gs.Settings["graphics_auto_done"] = true;
+            gs.SaveSettings();
+            gs.ApplySettingsHook = () => calls.Add("apply");      // (the file is there from now on)
+            calls.Clear();
+            gs.LoadAll();
+            Assert.That(calls, Is.EqualTo(new[] { "apply" }), "measured once: no new guess");
+            gs.Settings["graphics_auto"] = false;
+            gs.SaveSettings();
+            calls.Clear();
+            gs.LoadAll();
+            Assert.That(calls, Is.EqualTo(new[] { "apply" }), "AUTO off: no guess");
+        }
+
+        [Test]
+        public void ResetIsANewInstallsSettingsWritesNothingAndDropsTheUnknownKeys()
+        {
+            Runtime.Need();
+            var c = (GoldenObject)((GoldenObject)Expected["cases"])["unknown_key"];
+            MemoryFiles files = Phone(c);
+            GameState gs = Loaded(files, null);
+            gs.Settings["vol_sfx"] = 12L;
+            var calls = new List<string>();
+            gs.ApplySettingsHook = () => calls.Add("apply");
+            gs.StartAutoGraphicsHook = () => calls.Add("auto");
+            gs.SettingsChanged += () => calls.Add("changed");
+            SortedDictionary<string, byte[]> before = files.Snapshot();
+
+            gs.ResetSettings();
+            Assert.That(calls, Is.EqualTo(new[] { "auto", "apply" }));
+            Assert.That(files.Files.Keys, Is.EquivalentTo(before.Keys), "reset writes nothing");
+            Assert.That(files.Files[Path0], Is.EqualTo(before[Path0]));
+            var defaults = (GoldenObject)((GoldenObject)((GoldenObject)Expected["cases"])["default"])["loaded"];
+            GuardDictTests.AssertTyped(gs.Settings, defaults["value"], defaults["types"], "reset");
+            gs.PersistSettings();
+            Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings/default.saved.json")), "as on a new install: no unknown keys");
+        }
+
+        // ------------------------------------------------------------ the accessors (names.json)
+
+        [Test]
+        public void TheModeTeamSizeAndVibrationAccessorsAreGameGds()
+        {
+            Runtime.Need();
+            GameState gs = Loaded(new MemoryFiles(), null);
+            gs.Mode = "battle";
+            Assert.That(gs.Settings["mode"], Is.EqualTo(Names["mode = \"battle\" stores"]));
+            gs.Mode = null;
+            Assert.That(gs.Mode, Is.EqualTo("training"));
+            gs.Mode = "lonewolf";
+            Assert.That(gs.Mode, Is.EqualTo("lonewolf"));
+
+            foreach (List<object> row in (List<object>)Names["team_size = n [n, stored, read]"])
+            {
+                gs.TeamSize = (int)(long)row[0];
+                Assert.That(gs.Settings["team_size"], Is.EqualTo(row[1]), "team_size = " + row[0]);
+                Assert.That(gs.TeamSize, Is.EqualTo((int)(long)row[2]), "team_size = " + row[0]);
+            }
+            gs.Settings["team_size"] = 2.0;           // a number of another type still reads as its int
+            Assert.That(gs.TeamSize, Is.EqualTo(2));
+
+            gs = Loaded(new MemoryFiles(), null);
+            foreach (List<object> row in (List<object>)Names["vibration_on [kind, result]"])
+                Assert.That(gs.VibrationOn((string)row[0]), Is.EqualTo(row[1]), "vibration_on(" + row[0] + ")");
+            Assert.That(gs.VibrationOn(null), Is.False);
+
+            Assert.That(gs.Practice, Is.False);
+            gs.Practice = true;
+            Assert.That(gs.Settings["practice"], Is.EqualTo(true));
+            gs.Settings["practice"] = 1L;             // not a bool: off, as game.gd's getter
+            Assert.That(gs.Practice, Is.False);
+            gs.Duel = true;
+            Assert.That(gs.Duel, Is.True);
+            gs.Settings["duel"] = "yes";
+            Assert.That(gs.Duel, Is.False);
+            Assert.That(gs.CrosshairScale(), Is.EqualTo(GameState.CROSSHAIR_SCALE));
+        }
+
+        [Test]
+        public void FpsOptionsForOffersWhatTheScreenCanShow()
+        {
+            foreach (List<object> row in (List<object>)Names["fps_options_for [hz, options]"])
+            {
+                double hz = GuardTests.Num(row[0]);
+                Assert.That(GameState.FpsOptionsFor(hz), Is.EqualTo(row[1]), "fps_options_for(" + GuardTests.Text(hz) + ")");
+            }
+            Assert.That(GameState.FpsOptionsFor(double.NaN), Is.EqualTo(new[] { 30L, 60L }));
+        }
+
+        // ------------------------------------------------------------ helpers
+
+        /// A golden case's phone: its user:// files as Godot wrote or found them.
+        internal static MemoryFiles Phone(GoldenObject c)
+        {
+            var files = new MemoryFiles();
+            var phone = (GoldenObject)c["phone"];
+            foreach (string userName in phone.Keys)
+                files.Files["user://" + userName] = GoldenBytes((string)phone[userName]);
+            return files;
+        }
+
+        static byte[] GoldenBytes(string file) => File.ReadAllBytes(Path.Combine(GoldenJson.Dir("Save"), file));
+
+        static GameState Loaded(MemoryFiles files, RecordingLog log)
+        {
+            var gs = new GameState(files, Clock(), null, log);
+            gs.LoadAll();
+            return gs;
+        }
+
+        static FakeClock Clock() => new FakeClock { UnixTime = 1780000000.5 };
+
+        static List<string> Names2(string first, string second)
+        {
+            var l = new List<string> { first };
+            if (second != null)
+                l.Add(second);
+            return l;
+        }
+
+        static List<string> Names2(string first, IEnumerable<string> rest)
+        {
+            var l = new List<string> { first };
+            l.AddRange(rest);
+            return l;
+        }
+    }
+}

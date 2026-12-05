@@ -411,8 +411,11 @@ func _guard() -> void:
 	var hex := "0123456789abcdef".repeat(4)
 	var colons := ":".join(PackedStringArray(Array(range(0, 64, 2)).map(func(i: int) -> String: return hex.substr(i, 2).to_upper())))
 	var signers := []
+	# is_valid_hex_number() takes one leading sign and hex_decode() then fails on it (Godot prints an error): an
+	# empty digest that still counts as a line. strip_edges() strips only characters up to the space.
 	for t: String in [hex, colons + "\n", hex + "\n\n" + "ab".repeat(32) + "\n", "", hex.left(62), hex + "\n" + hex.left(63) + "z",
-			"  " + hex.to_upper() + "\t\r\n", "0x" + hex.left(62), hex + hex]:
+			"  " + hex.to_upper() + "\t\r\n", "0x" + hex.left(62), hex + hex, "-" + hex.substr(1) + "\n" + hex, "+" + hex.substr(1),
+			char(1) + char(31) + " " + hex + " " + char(11) + char(12), char(160) + hex, char(0x661) + hex.substr(1), ":\n \t\n:::"]:
 		var hexes := []
 		for d: PackedByteArray in GuardCode.signer_digests(t):
 			hexes.append(d.hex_encode())

@@ -1,0 +1,325 @@
+// Canvas2D (hud lane): ICanvas2D on UI Toolkit, the backend that shows the geometry layer. A VisualElement that draws
+// like a Godot CanvasItem: its owner draws in the Draw event (Godot's "draw" signal, where _draw() runs),
+// QueueRedraw() is queue_redraw(), and each repaint hands the drawing to UI Toolkit in Godot's order:
+//   - each mesh command of GeometryCanvas (Godot's own points, corners and antialiasing feathers, measured against
+//     Godot 4.7.2) as one MeshGenerationContext.Allocate: vertex colours as tints, a texture (icons) sampled by the
+//     command's UVs. Painter2D is not used: its tessellation and antialiasing are not Godot's.
+//   - each text run as MeshGenerationContext.DrawText with IUiFonts' FontAsset, its baseline where Godot's is.
+// The design space is the panel's (PanelSettings: reference 1280 x 720, Expand, as Godot's canvas_items stretch with
+// aspect expand), so one canvas unit is one panel point: the element fills its parent and its local space IS the
+// Godot canvas of a full-screen Control. Per frame nothing is allocated once the buffers have grown (text that
+// needs escaping or trimming, rare, builds its string).
+using System;
+using UnityEngine;
+using UnityEngine.TextCore.Text;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+
+namespace WolfArena.UI
+{
+    /// What Canvas2D hands to UI Toolkit, in drawing order: MeshGenerationContext in the game; a recorder in tests,
+    /// which need no panel and no frame.
+    public interface ICanvasSink
+    {
+        /// One mesh command of `geometry` (its triangles number its vertices from the command's first).
+        void Mesh(CanvasGeometry geometry, in CanvasCommand command);
+
+        /// One line of text, as MeshGenerationContext.DrawText takes it: `position` is the top of the font's ascent
+        /// above the baseline, `fontSize` in device pixels (DrawText draws at that size and scales the glyphs back by
+        /// the panel's scaledPixelsPerPoint).
+        void Text(string text, Vector2 position, float fontSize, Color color, FontAsset font);
+    }
+
+    public sealed class Canvas2D : VisualElement, ICanvas2D
+    {
+        /// draw_string_outline's outline as copies of the text around it, OUTLINE_STEPS of them OUTLINE_RADIUS x the
+        /// outline size away (DrawText has no outline of its own; the screenshot pairs check the look). Godot 4.7.2's
+        /// outline reaches a quarter of outline_size beyond the glyphs (FreeType's stroker at outline_size x 16 / 64
+        /// px): measured on its pixels, outline 16 / 8 / 4 -> 4 / 2 / 1 px at font sizes 20, 32 and 64.
+        public const int OUTLINE_STEPS = 8;
+        public const float OUTLINE_RADIUS = 0.25f;
+        /// TextLine's default overrun (Godot: OVERRUN_TRIM_ELLIPSIS) ends a trimmed text in this, or "..." when the
+        /// font has no such glyph.
+        public const string ELLIPSIS = "\u2026";
+
+        /// Godot's CanvasItem "draw" signal: the owner's _draw(), run at each repaint (after QueueRedraw, or when
+        /// the size changes), drawing on this canvas. As in Godot, the draw calls belong inside it.
+        public event Action<ICanvas2D> Draw;
+
+        readonly GeometryCanvas canvas = new GeometryCanvas();
+        readonly FontMetrics metrics = new FontMetrics();
+        readonly ContextSink contextSink = new ContextSink();
+        static readonly Vector2[] OutlineDirs = MakeOutlineDirs();
+        bool loggedFonts;
+
+        /// `fonts` null: the registered IUiFonts (the ui lane's, made by AppRoot.RegisterUi), if any.
+        public Canvas2D(IUiFonts fonts = null)
+        {
+            Fonts = fonts ?? (Services.TryGet<IUiFonts>(out var registered) ? registered : null);
+            canvas.Metrics = metrics;
+            // the touches are the TouchRouter's (hud.gd routes them per finger), never the canvas's
+            pickingMode = PickingMode.Ignore;
+            style.position = Position.Absolute;
+            style.left = 0f;
+            style.top = 0f;
+            style.right = 0f;
+            style.bottom = 0f;
+            generateVisualContent += Generate;
+        }
+
+        /// The fonts the text is drawn and measured with (UI.font(kind) of ui.gd).
+        public IUiFonts Fonts
+        {
+            get => metrics.Fonts;
+            set => metrics.Fonts = value;
+        }
+
+        /// Godot's Control.size: the element's size in canvas units, from the layout at each repaint (set by hand
+        /// outside a panel, as tests do).
+        public Vector2 Size { get; set; }
+
+        /// The panel's scaledPixelsPerPoint (device pixels per canvas unit), from the panel at each repaint: thin
+        /// lines are one device pixel wide and text is drawn at its device size, as in Godot.
+        public float PixelsPerPoint { get; set; } = 1f;
+
+        /// The last drawing, as the geometry layer made it.
+        public CanvasGeometry Geometry => canvas.Geometry;
+
+        /// The text sizes the canvas measures and draws with.
+        public FontMetrics Metrics => metrics;
+
+        /// Calls the geometry layer refused (Godot draws nothing for them).
+        public int Errors => canvas.Errors;
+
+        /// queue_redraw(): the element is drawn again before the next frame shows.
+        public void QueueRedraw() => MarkDirtyRepaint();
+
+        /// What a repaint does first: a new drawing, from Clear() through the Draw event.
+        public void Rebuild()
+        {
+            float ppp = PixelsPerPoint > 0f ? PixelsPerPoint : 1f;
+            metrics.PixelsPerPoint = ppp;
+            canvas.Size = Size;
+            canvas.HairlineWidth = 1f / ppp;
+            canvas.Clear();
+            Draw?.Invoke(this);
+            canvas.ResetTransform();
+        }
+
+        /// What a repaint does next: hands the drawing to `sink` in drawing order.
+        public void Paint(ICanvasSink sink)
+        {
+            var g = canvas.Geometry;
+            for (int i = 0; i < g.Commands.Count; i++)
+            {
+                var c = g.Commands[i];
+                if (c.Kind == CanvasCommandKind.Mesh)
+                {
+                    if (c.IndexCount > 0)
+                        sink.Mesh(g, c);
+                }
+                else
+                    PaintText(sink, g.Texts[c.Text]);
+            }
+        }
+
+        void Generate(MeshGenerationContext mgc)
+        {
+            var r = contentRect;
+            if (!float.IsNaN(r.width) && !float.IsNaN(r.height))
+                Size = r.size;
+            if (panel != null && scaledPixelsPerPoint > 0f)
+                PixelsPerPoint = scaledPixelsPerPoint;
+            Rebuild();
+            contextSink.Context = mgc;
+            try
+            {
+                Paint(contextSink);
+            }
+            finally
+            {
+                contextSink.Context = null;
+            }
+        }
+
+        // ---------------------------------------------------------------------------------------------- text
+
+        /// A text run as DrawText draws it. Exact under a translation and a uniform scale; under a rotation or a skew
+        /// (hud_hits.gd's slanted damage numbers are the one case) the text stays upright: its baseline's start moves
+        /// through the transform and its size follows the transform's vertical scale.
+        void PaintText(ICanvasSink sink, in TextRun run)
+        {
+            var font = metrics.Font(run.FontKind);
+            if (font == null)
+            {
+                if (!loggedFonts)
+                {
+                    loggedFonts = true;
+                    Debug.LogError("[LoneWolf] canvas: no font for \"" + run.FontKind + "\": text is not drawn (logged once)");
+                }
+                return;
+            }
+            string text = run.Text;
+            float x = run.Position.x;
+            if (run.Width > 0f && metrics.Width(font, text, run.FontSize) > run.Width)
+            {
+                // GeometryCanvas placed only a text that fits: a trimmed one is placed here, by its trimmed width
+                text = Trim(font, text, run.FontSize, run.Width, out float trimmed);
+                if (run.Align == HAlign.Center)
+                    x += (float)Math.Floor((run.Width - trimmed) / 2.0);
+                else if (run.Align == HAlign.Right)
+                    x += run.Width - trimmed;
+            }
+            if (text.Length == 0)
+                return;
+            var at = run.Transform.Xform(new Vector2(x, run.Position.y));
+            float size = run.FontSize * run.Transform.Y.magnitude;
+            float drawSize = metrics.DrawSize(size);
+            if (!(drawSize > 0f))
+                return;
+            var top = new Vector2(at.x, at.y - metrics.Ascent(font, size));
+            string shown = Escape(text);
+            if (run.OutlineSize <= 0)
+            {
+                sink.Text(shown, top, drawSize, run.Color, font);
+                return;
+            }
+            float radius = run.OutlineSize * OUTLINE_RADIUS * run.Transform.Y.magnitude;
+            for (int i = 0; i < OutlineDirs.Length; i++)
+                sink.Text(shown, top + OutlineDirs[i] * radius, drawSize, run.Color, font);
+        }
+
+        /// Godot draws a string as it is written; DrawText reads rich-text tags ("<b>") and escapes ("\n" as two
+        /// characters) in it. A '<' is wrapped in noparse and a zero-width space follows each backslash, so a
+        /// player's name shows as typed.
+        public static string Escape(string text)
+        {
+            if (text.IndexOf('<') < 0 && text.IndexOf('\\') < 0)
+                return text;
+            var sb = new System.Text.StringBuilder(text.Length + 24);
+            foreach (char ch in text)
+            {
+                if (ch == '<')
+                    sb.Append("<noparse><</noparse>");
+                else if (ch == '\\')
+                    sb.Append('\\').Append('\u200B');
+                else
+                    sb.Append(ch);
+            }
+            return sb.ToString();
+        }
+
+        /// TextLine's default overrun (OVERRUN_TRIM_ELLIPSIS): the longest start of the text that leaves room for the
+        /// ellipsis, then the ellipsis; `trimmed` is the result's width.
+        string Trim(FontAsset font, string text, float size, float width, out float trimmed)
+        {
+            string ellipsis = metrics.HasGlyph(font, ELLIPSIS[0]) ? ELLIPSIS : "...";
+            float room = width - metrics.Width(font, ellipsis, size);
+            if (room < 0f)
+            {
+                trimmed = 0f;
+                return "";
+            }
+            int n = 0;
+            float used = 0f;
+            while (n < text.Length)
+            {
+                int step = char.IsHighSurrogate(text[n]) && n + 1 < text.Length ? 2 : 1;
+                float w = metrics.Width(font, text, n, step, size);
+                if (used + w > room)
+                    break;
+                used += w;
+                n += step;
+            }
+            trimmed = used + (width - room);
+            return text.Substring(0, n) + ellipsis;
+        }
+
+        static Vector2[] MakeOutlineDirs()
+        {
+            var dirs = new Vector2[OUTLINE_STEPS];
+            for (int i = 0; i < OUTLINE_STEPS; i++)
+            {
+                double a = i * Math.PI * 2.0 / OUTLINE_STEPS;
+                dirs[i] = new Vector2((float)Math.Cos(a), (float)Math.Sin(a));
+            }
+            return dirs;
+        }
+
+        // ------------------------------------------------------------------------------------- UI Toolkit
+
+        /// A geometry-layer vertex as UI Toolkit takes it: flat (Vertex.nearZ), the colour as its tint.
+        public static Vertex ToVertex(Vector2 position, Color color, Vector2 uv)
+        {
+            return new Vertex { position = new Vector3(position.x, position.y, Vertex.nearZ), tint = color, uv = uv };
+        }
+
+        sealed class ContextSink : ICanvasSink
+        {
+            public MeshGenerationContext Context;
+
+            public void Mesh(CanvasGeometry g, in CanvasCommand c)
+            {
+                var w = Context.Allocate(c.VertexCount, c.IndexCount, c.Texture);
+                if (w.vertexCount == 0)
+                    return;     // UI Toolkit ran out of memory for it (its own words)
+                for (int v = c.VertexStart, end = c.VertexStart + c.VertexCount; v < end; v++)
+                    w.SetNextVertex(ToVertex(g.Positions[v], g.Colors[v], g.Uvs[v]));
+                for (int i = c.IndexStart, end = c.IndexStart + c.IndexCount; i < end; i++)
+                    w.SetNextIndex(g.Indices[i]);
+            }
+
+            public void Text(string text, Vector2 position, float fontSize, Color color, FontAsset font)
+            {
+                Context.DrawText(text, position, fontSize, color, font);
+            }
+        }
+
+        // ------------------------------------------------------------------------- ICanvas2D: the geometry layer
+
+        public void DrawRect(Rect rect, Color color, bool filled = true, float width = -1f, bool antialiased = false)
+            => canvas.DrawRect(rect, color, filled, width, antialiased);
+
+        public void DrawCircle(Vector2 center, float radius, Color color, bool filled = true, float width = -1f, bool antialiased = false)
+            => canvas.DrawCircle(center, radius, color, filled, width, antialiased);
+
+        public void DrawArc(Vector2 center, float radius, float startAngle, float endAngle, int pointCount, Color color, float width = -1f, bool antialiased = false)
+            => canvas.DrawArc(center, radius, startAngle, endAngle, pointCount, color, width, antialiased);
+
+        public void DrawLine(Vector2 from, Vector2 to, Color color, float width = -1f, bool antialiased = false)
+            => canvas.DrawLine(from, to, color, width, antialiased);
+
+        public void DrawPolyline(System.Collections.Generic.IReadOnlyList<Vector2> points, Color color, float width = -1f, bool antialiased = false)
+            => canvas.DrawPolyline(points, color, width, antialiased);
+
+        public void DrawMultiline(System.Collections.Generic.IReadOnlyList<Vector2> points, Color color, float width = -1f, bool antialiased = false)
+            => canvas.DrawMultiline(points, color, width, antialiased);
+
+        public void DrawColoredPolygon(System.Collections.Generic.IReadOnlyList<Vector2> points, Color color)
+            => canvas.DrawColoredPolygon(points, color);
+
+        public void DrawPolygon(System.Collections.Generic.IReadOnlyList<Vector2> points, System.Collections.Generic.IReadOnlyList<Color> colors)
+            => canvas.DrawPolygon(points, colors);
+
+        public void DrawString(string fontKind, Vector2 pos, string text, HAlign align, float width, int fontSize, Color color)
+            => canvas.DrawString(fontKind, pos, text, align, width, fontSize, color);
+
+        public void DrawStringOutline(string fontKind, Vector2 pos, string text, HAlign align, float width, int fontSize, int outlineSize, Color color)
+            => canvas.DrawStringOutline(fontKind, pos, text, align, width, fontSize, outlineSize, color);
+
+        public float StringWidth(string fontKind, string text, int fontSize) => canvas.StringWidth(fontKind, text, fontSize);
+
+        public void DrawTextureRect(Texture texture, Rect rect, Color modulate) => canvas.DrawTextureRect(texture, rect, modulate);
+
+        public void DrawTextureRectRegion(Texture texture, Rect rect, Rect srcRect, Color modulate)
+            => canvas.DrawTextureRectRegion(texture, rect, srcRect, modulate);
+
+        public void DrawSetTransform(Vector2 position, float rotation, Vector2 scale) => canvas.DrawSetTransform(position, rotation, scale);
+
+        public void DrawSetTransform(Vector2 position, float rotation = 0f) => canvas.DrawSetTransform(position, rotation);
+
+        public void DrawSetTransformMatrix(Transform2D transform) => canvas.DrawSetTransformMatrix(transform);
+
+        public void ResetTransform() => canvas.ResetTransform();
+    }
+}
