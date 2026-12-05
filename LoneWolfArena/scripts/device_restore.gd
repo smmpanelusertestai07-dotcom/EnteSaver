@@ -69,8 +69,10 @@ extends RefCounted
 ##   images the checks above do not catch.
 ## - A deleted account does not come back: DELETE MY DATA signs a forget, keeps it (OWED_PATH, which
 ##   erase_files leaves) until the server answers it, and makes no look-up while one is owed. (Deleted
-##   with no internet and then uninstalled before the game was online again, the copy stays until
-##   MAX_AGE_MS: the Privacy Notice says the server is asked when the game is online.)
+##   with no internet and then uninstalled before the game was online again, the kept forget goes with
+##   the app and the copy stays on the server: a reinstall on this phone within MAX_AGE_MS of the
+##   copy's last save brings that account back. DELETE MY DATA's notice says the server is asked
+##   the next time the game is online.)
 ## - Nothing secret is logged or shown: not the id, not dev, not the keys, not the copy.
 
 const GameCode := preload("res://autoload/game.gd")      # (its static save helpers and limits)
