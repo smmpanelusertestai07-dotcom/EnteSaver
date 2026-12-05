@@ -2,8 +2,9 @@
 """Unit tests of the rules in Tools/check_project.py that need bad inputs to prove themselves: packages
 from outside the Unity registry, forbidden packages at any depth (the NavMesh passes, Unity AI does not),
 packages missing from Licences.txt, C# that hands Unity a signing key, the assembly layers, the release
-build's keys file in a worktree and a version that differs from the Godot game's. Tools/dotnet_test.sh runs
-them (a second, no Unity).
+build's keys file in a worktree, a version that differs from the Godot game's and the culture rule (C# that
+reads, writes, compares or sorts by the phone's language). Tools/dotnet_test.sh runs them (a second, no
+Unity).
 
     python3 Tools/test_check_project.py
 """
@@ -256,6 +257,205 @@ class GodotVersion(unittest.TestCase):
     def test_a_unity_folder_on_its_own_is_skipped(self):
         os.remove(os.path.join(self.godot, "project.godot"))
         self.assertEqual(cp.godot_version_problems(self.unity), [])
+
+
+class CultureLexer(unittest.TestCase):
+    """The culture rule reads only code: comments and the inside of string and char literals become spaces
+    (same length, same line breaks), an interpolated string's holes stay code."""
+
+    def test_comments_and_strings_are_blanked(self):
+        text = 'a = "x // y"; // double.Parse(s)\nb = /* float.Parse(s)\n */ c;'
+        self.assertEqual(cp.blank_csharp(text),
+                         'a = "' + " " * 6 + '"; ' + " " * len("// double.Parse(s)") + "\n"
+                         + "b = " + " " * len("/* float.Parse(s)") + "\n" + " " * 3 + " c;")
+
+    def test_verbatim_and_char_literals(self):
+        text = r'''x = @"a ""q"" \"; y = '"'; z = '\''; w = "esc \" in";'''
+        self.assertEqual(cp.blank_csharp(text),
+                         'x = @"' + " " * 9 + '"; y = \' \'; z = \'  \'; w = "' + " " * 9 + '";')
+
+    def test_a_verbatim_string_keeps_its_line_breaks(self):
+        text = 'x = @"one\ntwo"; y.ToUpper();'
+        self.assertEqual(cp.blank_csharp(text), 'x = @"   \n   "; y.ToUpper();')
+
+    def test_interpolation_holes_stay_code(self):
+        text = r'''s = $"{name.ToUpper()} {{x}} {d["k"]:F2} {v,5}";'''
+        self.assertEqual(cp.blank_csharp(text),
+                         's = $"{name.ToUpper()}' + " " * 7 + '{d[" "]' + " " * 3 + "} {v,5}\";")
+
+
+class CultureRule(unittest.TestCase):
+    """The culture rule (PLAN 2.9) on C# text: each culture-sensitive call is found once, on its line; the
+    invariant and ordinal forms, numbers and Godot's own routes (GStr, GodotJson) pass."""
+
+    def found(self, text):
+        return cp.culture_problems(text)
+
+    def bad(self, text, *words, line=None):
+        found = self.found(text)
+        self.assertEqual(len(found), 1, (text, found))
+        number, message = found[0]
+        for word in words + ("PLAN 2.9",):
+            self.assertIn(word, message, text)
+        if line is not None:
+            self.assertEqual(number, line, text)
+        return message
+
+    def good(self, text):
+        self.assertEqual(self.found(text), [], text)
+
+    def test_number_parse_needs_the_invariant_culture(self):
+        for text in ("double v = double.Parse(text);", "float.Parse(s)", "decimal.TryParse(s, out var d)",
+                     "System.Double.Parse(s)", "Single.TryParse(s, out float f)", "Convert.ToDouble(text)",
+                     "double.TryParse(s, NumberStyles.Float, CultureInfo.CurrentCulture, out var v)",
+                     "Convert.ToSingle(o)"):
+            self.bad(text, "CultureInfo.InvariantCulture", "de-DE")
+        for text in ("double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture)",
+                     "float.Parse(s, System.Globalization.CultureInfo.InvariantCulture)",
+                     "decimal.Parse(s, NumberFormatInfo.InvariantInfo)",
+                     "double.TryParse(s, NumberStyles.Float,\n    CultureInfo.InvariantCulture, out var v)",
+                     "int.Parse(s)", "GodotJson.TryParse(text, out var data, out int line, out string message)",
+                     "Convert.ToDouble(o, CultureInfo.InvariantCulture)", "// double.Parse(s) is not allowed",
+                     "/* float.Parse(s)\n */", 'Log("double.Parse(s)");', r'''Log(@"float.Parse(""s"")");'''):
+            self.good(text)
+
+    def test_string_format_needs_the_invariant_culture_first(self):
+        for text in ('string.Format("{0:F2}", x)', "String.Format(format, a, b)", 'sb.AppendFormat("{0}", x)',
+                     'string.Format(CultureInfo.CurrentCulture, "{0}", x)', '$"{string.Format("{0}", x)}"'):
+            self.bad(text, "CultureInfo.InvariantCulture")
+        for text in ('string.Format(CultureInfo.InvariantCulture, "{0:F2}", x)',
+                     'string.Format(\n    CultureInfo.InvariantCulture, "{0}", x)', 'GStr.Format("%d", n)',
+                     'sb.AppendFormat(CultureInfo.InvariantCulture, "{0}", x)', '$"name {n}"'):
+            self.good(text)
+
+    def test_upper_and_lower_case_need_invariant(self):
+        for text in ("name.ToUpper()", "s.ToLower()", "char.ToUpper(c)", "s.ToUpper(CultureInfo.CurrentCulture)",
+                     '$"{name.ToLower()}"'):
+            self.bad(text, "ToUpperInvariant", "GStr")
+        for text in ("name.ToUpperInvariant()", "char.ToLowerInvariant(c)", "s.ToUpper(CultureInfo.InvariantCulture)",
+                     "GStr.ToUpper(name)", "WolfArena.Core.Godot.GStr.ToLower(s)",
+                     "public static string ToUpper(string s) => s;"):
+            self.good(text)
+
+    def test_string_compare_and_culture_comparers(self):
+        for text in ("string.Compare(a, b)", "String.Compare(a, b, true)", "string.Compare(a, 0, b, 0, 3)",
+                     "string.Compare(a, b, StringComparison.CurrentCulture)",
+                     "a.Equals(b, StringComparison.InvariantCultureIgnoreCase)",
+                     "new Dictionary<string, int>(StringComparer.CurrentCulture)", "Comparer<string>.Default",
+                     "CultureInfo.CurrentCulture.CompareInfo.IndexOf(a, b)"):
+            self.bad(text, "Ordinal")
+        for text in ("string.Compare(a, b, StringComparison.Ordinal)", "string.CompareOrdinal(a, b)",
+                     "string.Compare(a, b, StringComparison.OrdinalIgnoreCase)",
+                     "new Dictionary<string, int>(StringComparer.Ordinal)",
+                     "a.Equals(b, StringComparison.OrdinalIgnoreCase)", "KeyCodec.Compare(x, y)"):
+            self.good(text)
+
+    def test_sorted_collections_of_strings_need_an_ordinal_comparer(self):
+        for text in ("var d = new SortedDictionary<string, int>();", 'var s = new SortedSet<string> { "a" };',
+                     "SortedList<string, int> l = new();", "new SortedDictionary<string, List<int>>(other)"):
+            self.bad(text, "StringComparer.Ordinal")
+        for text in ("new SortedDictionary<int, string>()", "new SortedDictionary<string, int>(StringComparer.Ordinal)",
+                     "SortedSet<string> s = new(StringComparer.Ordinal);",
+                     "new SortedDictionary<string, (int, int)>(StringComparer.Ordinal)"):
+            self.good(text)
+        self.bad("new SortedDictionary<string, (int, int)>()", "StringComparer.Ordinal")
+
+    def test_compare_to_on_strings(self):
+        for text, line in (('"abc".CompareTo(x)', 1), ('x.CompareTo("abc")', 1),
+                           ("string name = Get();\nint c = name.CompareTo(other);", 2),
+                           ("public string Name;\nint C(T a, T b) => a.Name.CompareTo(b.Name);", 2),
+                           ("string Key() => k;\nint c = Key().CompareTo(o);", 2),
+                           ("int c = x.ToString().CompareTo(y.ToString());", 1),
+                           ("string[] names = Load();\nint c = names[0].CompareTo(names[1]);", 2),
+                           ("Comparison<string> order = (a, b) => a.CompareTo(b);", 1),
+                           ("List<string> names = Load();\nforeach (var n in names) total += n.CompareTo(last);", 2)):
+            self.bad(text, "string.CompareOrdinal", line=line)
+        for text in ("return a.Length.CompareTo(b.Length);", "output.Sort((a, b) => ((long)a).CompareTo((long)b));",
+                     "public float Dist;\nint C(T a, T b) => a.Dist.CompareTo(b.Dist);",
+                     "int c = string.CompareOrdinal(a, b);", "int c = count.CompareTo(other.count);"):
+            self.good(text)
+
+    def test_sort_of_strings_needs_an_ordinal_comparer(self):
+        for text in ("List<string> keys = Load();\nkeys.Sort();", "var ids = new List<string>();\nids.Sort();",
+                     "string[] names = Load();\nArray.Sort(names);", "var parts = s.Split(',');\nArray.Sort(parts);"):
+            self.bad(text, "StringComparer.Ordinal", line=2)
+        self.bad("List<string> keys = Load();\nkeys.Sort((a, b) => a.CompareTo(b));", "string.CompareOrdinal", line=2)
+        for text in ("List<string> keys = Load();\nkeys.Sort(StringComparer.Ordinal);",
+                     "List<string> keys = Load();\nkeys.Sort(string.CompareOrdinal);",
+                     "List<string> keys = Load();\nkeys.Sort((a, b) => string.CompareOrdinal(a, b));",
+                     "List<double> busy = Load();\nbusy.Sort();", "var list = new List<int>();\nlist.Sort();",
+                     "string[] names = Load();\nArray.Sort(names, StringComparer.Ordinal);",
+                     "List<string> keys = Load();\nkeys.Sort(CodePointOrder);"):
+            self.good(text)
+
+    def test_order_by_a_string_key_needs_an_ordinal_comparer(self):
+        for text in ("List<string> names = Load();\nvar o = names.OrderBy(n => n);",
+                     "public string Name { get; set; }\nvar o = players.OrderBy(p => p.Name);",
+                     "int x;\nvar o = items.ThenByDescending(i => i.Id.ToString());",
+                     "Dictionary<string, int> d = Load();\nvar k = d.Keys.OrderBy(x => x);",
+                     "string KeyOf(T t) => t.Name;\nvar o = items.OrderBy(KeyOf);"):
+            self.bad(text, "StringComparer.Ordinal", line=2)
+        for text in ("List<string> names = Load();\nvar o = names.OrderBy(n => n, StringComparer.Ordinal);",
+                     "public int Score;\nvar o = players.OrderBy(p => p.Score);",
+                     "List<string> names = Load();\nvar o = names.OrderBy(n => n.Length);",
+                     "var o = players.OrderByDescending(p => p.Kills).ThenBy(p => p.Slot);"):
+            self.good(text)
+
+    def test_string_search_needs_ordinal(self):
+        for text, line in (('s.StartsWith("x")', 1), ('path.EndsWith(".json")', 1),
+                           ('string text = Read();\nint at = text.IndexOf("\\n");', 2),
+                           ('string line = Read();\nint at = line.LastIndexOf(": ", 5);', 2),
+                           ("string prefix = P();\nbool b = s.StartsWith(prefix);", 2)):
+            self.bad(text, "StringComparison.Ordinal", line=line)
+        for text in ('s.StartsWith("x", StringComparison.Ordinal)', "s.StartsWith('x')",
+                     "string text = Read();\nint at = text.IndexOf('\\n');", 'Array.IndexOf(names, "tl")',
+                     'List<string> names = Load();\nint at = names.IndexOf("x");', "int at = s.IndexOf(c);",
+                     'int at = unknown.IndexOf("x");'):
+            self.good(text)
+
+    def test_what_a_file_declares_as_strings(self):
+        for text in ("if (o is string s && s.CompareTo(t) > 0) {}",
+                     "switch (o) { case string s: return s.CompareTo(t); }",
+                     "Dictionary<string, List<string>> map = Load();\nvar k = map.Keys.OrderBy(x => x);",
+                     "IEnumerable<string> Names() => all;\nvar o = Names().ToList().OrderBy(n => n);",
+                     "List<string> ids = Load();\nvar o = ids.Where(i => i != \"\").OrderBy(i => i);"):
+            self.assertEqual(len(self.found(text)), 1, text)
+        for text in ("Dictionary<int, string> map = Load();\nvar k = map.Keys.OrderBy(x => x);",
+                     "IEnumerable<int> Ids() => all;\nvar o = Ids().ToList().OrderBy(n => n);",
+                     '$"{(ok ? "yes" : "no")} {c == \'{\'}"'):
+            self.good(text)
+
+    def test_a_call_over_several_lines_counts_on_its_first_line(self):
+        self.bad('int a = 0;\nvar s = string.Format(\n    "{0}", a);\n', "string.Format", line=2)
+
+    def test_a_reasoned_exception_on_the_line_passes(self):
+        self.good("name.ToUpper(); // culture-ok: the rule's own test")
+        self.bad("name.ToUpper(); // culture-ok:", "ToUpper")
+        self.bad("// culture-ok: only its own line counts\nname.ToUpper();", "ToUpper", line=2)
+
+
+class CultureScan(unittest.TestCase):
+    """check_project.py scans Assets/WolfArena/Scripts/** (the code that ships and the Editor's), not Tests."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="wa-check-test-")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def write(self, *parts):
+        path = os.path.join(self.root, "Assets", "WolfArena", *parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("namespace X\n{\n    class A { void M(string s) { s.ToUpper(); } }\n}\n")
+
+    def test_scripts_are_scanned_and_tests_are_not(self):
+        self.write("Scripts", "Game", "Bad.cs")
+        self.write("Tests", "Game", "BadTests.cs")
+        found = cp.culture_scan(self.root)
+        self.assertEqual(len(found), 1, found)
+        self.assertTrue(found[0].startswith(os.path.join("Assets", "WolfArena", "Scripts", "Game", "Bad.cs") + ":3: "),
+                        found[0])
 
 
 if __name__ == "__main__":
