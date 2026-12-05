@@ -261,6 +261,13 @@ const title = (page, name) => page.getByRole('heading', { level: 1, name, exact:
 const sheet = (page, name) => page.getByRole('dialog', { name, exact: true });
 const toast = (page, text) => page.locator('.toasts .toast').filter({ hasText: text }).first().waitFor();
 const tab = (page, name) => page.locator('nav.tabbar').getByRole('link', { name }).click();
+// where the keyboard is: "button ADD", "h1 PLAYER" (never "body": a keyboard or screen reader user
+// would have to start again from the top)
+const focused = (page) => page.evaluate(() => {
+  const a = document.activeElement;
+  if (!a || a === document.body) return 'body';
+  return `${a.tagName.toLowerCase()} ${(a.getAttribute('aria-label') || a.textContent || '').trim().slice(0, 40)}`;
+});
 
 async function login(page, base, password) {
   await page.goto(base);
@@ -337,6 +344,8 @@ async function phone(browser, base, origin, env, d, out) {
   await s.getByRole('button', { name: 'YES, I PAID IT' }).dblclick();
   await toast(page, 'Marked DONE: ₹100 to ravi.kumar@ybl.');
   assert.equal(answers, 1, 'a double tap on YES sent one answer');
+  // (the answered row has no DONE any more: the keyboard is on the next request's DONE)
+  assert.equal(await focused(page), 'button DONE', 'the focus after DONE');
   const priya = page.locator('div.wd').filter({ hasText: 'priya.s@okaxis' });
   await priya.getByRole('button', { name: 'REJECT', exact: true }).click();
   s = sheet(page, 'REJECT THIS REQUEST');
@@ -400,6 +409,9 @@ async function phone(browser, base, origin, env, d, out) {
   await s.getByRole('button', { name: 'YES, ADD' }).click();
   await toast(page, `Done. ${XSS} has ${dep + 100} COINS and`);
   assert.equal(q1(env, 'SELECT coins - win_coins AS dep FROM accounts WHERE id = ?', d.xss.id).dep, dep + 100);
+  // the page is drawn again with the new coins: the keyboard is back on its ADD button
+  await settled(page);
+  assert.equal(await focused(page), 'button ADD', 'the focus after a change');
 
   // BLOCK (a wrong name, then the name typed), then UNBLOCK
   await page.getByRole('button', { name: 'BLOCK', exact: true }).click();
@@ -433,6 +445,9 @@ async function phone(browser, base, origin, env, d, out) {
   await toast(page, 'Deleted. Its history stays on this page.');
   assert.equal(q1(env, 'SELECT id FROM accounts WHERE id = ?', d.gone.id), null);
   await page.getByText('DELETED', { exact: true }).first().waitFor();
+  // (no DELETE button any more: the keyboard goes to the page title)
+  await settled(page);
+  assert.equal(await focused(page), 'h1 PLAYER', 'the focus after a delete');
   await check(page, tag, out, '13-user-deleted');
 
   // a moved account

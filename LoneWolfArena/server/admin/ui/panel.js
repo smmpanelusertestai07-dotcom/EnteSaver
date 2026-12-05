@@ -543,6 +543,30 @@
   // ---------------------------------------------------------------- sheets
   const sheets = new Set();
 
+  // The keyboard's place is never lost on the page's body when what had it goes away (a sheet's
+  // change, a page drawn again): it goes back to the button or link it was on, or to its new copy
+  // (the same words at the same place among the page's buttons and links), else to the page title.
+  const FOCUSABLE = 'a[href], button';
+  const markOf = (el) => `${el.tagName} ${el.getAttribute('href') || ''} ${el.getAttribute('aria-label') || el.textContent.trim()}`;
+  function markFocus(el) {
+    if (!F || !(el instanceof HTMLElement) || el === F.main || !F.main.contains(el)) return null;
+    if (!el.matches(FOCUSABLE)) return { key: '', nth: 0 };
+    const key = markOf(el);
+    return { key, nth: [...F.main.querySelectorAll(FOCUSABLE)].filter((x) => markOf(x) === key).indexOf(el) };
+  }
+  function focusBack(el, mark) {
+    if (!F) return;
+    const now = document.activeElement;
+    if (now && now !== document.body && now.isConnected) return;
+    let to = el instanceof HTMLElement && el.isConnected && !el.disabled ? el : null;
+    if (!to && mark && mark.key) {
+      const same = [...F.main.querySelectorAll(FOCUSABLE)].filter((x) => markOf(x) === mark.key && !x.disabled);
+      to = same[Math.min(Math.max(mark.nth, 0), same.length - 1)] || null;
+    }
+    if (!to && !mark && !el) return;
+    (to || F.title).focus({ preventScroll: true });
+  }
+
   function closeSheets() {
     for (const s of [...sheets]) s.close(true);
   }
@@ -570,6 +594,11 @@
       dlg.remove();
       if (!sheets.size) root.classList.remove('modal-open');
       if (!force && opener && opener.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
+      else if (force) {
+        // (after a change: once the page shows it, see focusBack)
+        const mark = markFocus(opener);
+        queueMicrotask(() => focusBack(opener, mark));
+      }
     };
     s.setBusy = (on, btn) => {
       s.busy = on;
@@ -1073,12 +1102,14 @@
       live: () => my === gen && F !== null && F.main === main,
       show(...kids) {
         if (!view.live()) return;
+        const mark = soft ? markFocus(document.activeElement) : null;
         main.replaceChildren();
         put(main, kids);
         main.removeAttribute('aria-busy');
         strips(main);
         if (!typingIn(document.activeElement)) root.classList.remove('typing');
         if (soft) window.scrollTo(0, y);
+        if (mark) focusBack(null, mark);
       },
       title(t, doc) {
         if (view.live()) setTitle(t, doc);
