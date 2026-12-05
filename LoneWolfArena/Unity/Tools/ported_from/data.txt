@@ -9,4 +9,14 @@ scripts/hud_hits.gd 19eeff1 0f9faad   SaveTables: MARKER_COLORS, HEAD_COLORS, DA
 scripts/hud_draw.gd 19eeff1 57124ae   SaveTables: DMG_BODY (as DAMAGE_COLORS[0])
 scripts/cloud.gd 19eeff1 ab0fb96   SaveTables: ROOM_RULES, is_id_text (IsIdText)
 scripts/perf_governor.gd 19eeff1 48db2df   SaveTables: AUTO_MAX
-# Godot tests ported (cases): none yet (tests/guard_check.gd, run_tests.gd and menus_unit.gd: STEP 1c-1f).
+autoload/guard.gd 19eeff1 6882252   Save/Guard.cs: all of it (SPEED_* and CERT_INPUT_SHA256, flags, signature_state, tampered,
+    _ready as the constructor, next_mask, checksum, flag, _reset_clock, _process, speed_window, sign_text, _canonical,
+    sign_dict, verify_dict, _check_signature, _signature_state, signer_digests); KEYS_SCRIPT and build_keys() are
+    WolfArena.App.BuildKeys (STEP 2c)
+# Godot tests ported (cases):
+tests/guard_check.gd 19eeff1 3154cff   Guard's half (a flag from before the match is there when it starts, reported once):
+    Tests/Save/GuardTests.GuardCheck_AFlagFromBeforeTheMatchIsThereWhenTheMatchStarts; the voided match, its results
+    and no XP are the arena lane's
+tests/run_tests.gd 19eeff1 ab0fb96   _test_signer_digests: 6 of 6 (GuardTests.TestSignerDigests); _test_guard: the 3 speed
+    checks (GuardTests.TestGuard_SpeedCheck) and the 5 signed-profile checks (GuardDictTests.TestGuard_SignedProfile);
+    its SecureNum checks are SecureNum's (foundation), its name and profile checks GameState's (STEP 1e-1f)

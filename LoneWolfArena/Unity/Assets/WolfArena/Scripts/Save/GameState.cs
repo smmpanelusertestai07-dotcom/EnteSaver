@@ -1,6 +1,6 @@
 // CONTRACT (data lane fills it): Assets/WolfArena/Scripts/Save/GameState.cs, assembly WolfArena.Save (engine-free).
-// The data half of autoload/game.gd (settings v11, profile v3, friends, blocks, records, the HUD layout file)
-// and autoload/guard.gd's save signer, reading and writing the Godot game's own files byte-compatibly.
+// The data half of autoload/game.gd (settings v11, profile v3, friends, blocks, records, the HUD layout file),
+// reading and writing the Godot game's own files byte-compatibly; autoload/guard.gd (the save signer) is Guard.cs.
 // The engine half of game.gd (scene changes, colours, graphics levels, vibration calls) lives in App / UI and
 // uses this. Members mirror game.gd (snake_case -> PascalCase); add the rest the same way.
 using System;
@@ -87,26 +87,5 @@ namespace WolfArena.Save
         public static List<string> Lines() => throw new NotImplementedException();
         /// PLAN 2.5c: a file is written back only when its version is not newer than this build knows.
         public static bool MayWrite(long versionRead, long versionKnown) => versionRead <= versionKnown;
-    }
-
-    /// autoload/guard.gd: the profile signer (HMAC-SHA256 with SHA-256("lw-arena|" + ANDROID_ID + "|" + secret)),
-    /// masked numbers, the speed check and the APK signer check. The secret and signer list come from
-    /// WolfArena.App.BuildKeys (written into the build slot at release build time, never in git; "dev"
-    /// otherwise; a release build without a secret of 32+ characters fails: PLAN 2.5d).
-    public sealed class Guard
-    {
-        public Guard(string uniqueId, string saveSecret, IList<string> signers) => throw new NotImplementedException();
-        public event Action<string> Tampered;                // signal tampered(reason)
-        public List<string> Flags => throw new NotImplementedException();
-        public string SignatureState { get; set; } = "unchecked";
-        public long NextMask() => throw new NotImplementedException();
-        public long Checksum(long raw, long mask) => throw new NotImplementedException();
-        public void Flag(string reason) => throw new NotImplementedException();
-        public static int SpeedWindow(double ticksS, double wallS) => throw new NotImplementedException();
-        public string SignText(string text) => throw new NotImplementedException();
-        public GDict SignDict(GDict data) => throw new NotImplementedException();
-        public GDict VerifyDict(GDict data) => throw new NotImplementedException();   // {"ok": bool, "data": GDict}
-        public static List<byte[]> SignerDigests(string text) => throw new NotImplementedException();
-        void Unused() => Tampered?.Invoke("");
     }
 }

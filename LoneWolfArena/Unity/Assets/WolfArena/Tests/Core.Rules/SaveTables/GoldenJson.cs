@@ -1,7 +1,8 @@
 // Data lane, tests only: reads the golden files the real Godot 4.7.2 wrote into LoneWolfArena/Unity/Goldens/
 // (PLAN 3.5). The game itself reads JSON with WolfArena.Core.GodotJson; this reader exists so the tables can be
 // checked against Godot before that is filled, and it keeps two things GodotJson's parse drops on purpose:
-// an object's key order (GoldenObject) and whether a number was spelled as an integer.
+// an object's key order (GoldenObject) and whether a number was spelled as an integer. The same reader as
+// Tests/Save/GoldenJson.cs (Unity builds a file into the test assembly of its folder): change both.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
