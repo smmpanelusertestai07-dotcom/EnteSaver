@@ -142,7 +142,16 @@ SCENES (no Editor-made assets in lanes: PLAN 2.3)
     throws). Nothing registered: one log line, the scene stays empty. The scene's Main Camera is the
     entry's to use, move or replace.
   - Bootstrap calls AppRoot.Start() first thing in Awake: the services in Godot's autoload order, each
-    lane's step in its own App/Register<Lane>.cs (a partial method).
+    lane's step in its own App/Register<Lane>.cs (a partial method). Then it makes the DebugOverlay
+    (App/DebugOverlay.cs: FPS, mean frame time and the server's GET /v1/status in a plate at the top
+    right, above every scene and canvas, for the app's whole life; touches go through it; none in a
+    release build, the com.lonewolf.arena package). After its first two frames it HANDS OVER: to the
+    Loading scene (loading.gd, which goes on through ISceneFlow) once a scene flow is registered and
+    Loading has its entry, else straight to the Arena (today's build). Logcat says which and why
+    ("WolfArena: bootstrap hands over to Arena (no scene flow registered yet)").
+  - Tests that load the Bootstrap scene set DebugOverlay.CheckServer = false first (no live server call
+    in tests) and call DebugOverlay.ResetForTests() in their teardown before setting it back;
+    Bootstrap.HandOff = false holds the bootstrap on its own screen.
   - Art, sounds and fonts are imported from the copied source files under Resources (their .meta comes
     back from `uwrun compile`) and loaded by name: Resources.Load<AudioClip>("Audio/jump").
 

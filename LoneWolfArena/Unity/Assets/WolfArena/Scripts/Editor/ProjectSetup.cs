@@ -458,7 +458,6 @@ namespace WolfArena.EditorTools
                 var so = new SerializedObject(boot);
                 SetFont(so, "titleFont", "title.ttf");
                 SetFont(so, "textFont", "ui_semibold.ttf");
-                SetFont(so, "numberFont", "number.ttf");
                 so.ApplyModifiedPropertiesWithoutUndo();
                 if (!EditorSceneManager.SaveScene(scene, BootstrapScene))
                     throw new InvalidOperationException("could not save " + BootstrapScene);
