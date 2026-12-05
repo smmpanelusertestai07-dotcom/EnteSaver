@@ -1,0 +1,138 @@
+# The core lane's ported Godot files (PLAN 3.4): "<path> <pin> <the file's last commit at the pin>", then what of
+# it is ported and where. When the pin moves: merge ulane/core, port what changed in these files (the
+# integrator's catch-up list must cover project.godot and export_presets.cfg too: they are outside scripts/,
+# autoload/ and assets/), re-copy every changed asset over its copy keeping the .meta, update these lines.
+# Tools/check_project.py fails while BuildInfo.cs's version, version code or package differ from project.godot,
+# export_presets.cfg and server_api.gd of the same worktree.
+project.godot 19eeff1 fc3a8b7
+  application/config/version: Core/BuildInfo.cs Version. physics/common/physics_ticks_per_second 60 and
+  max_physics_steps_per_frame 6: Editor/ProjectSetup.cs (fixed timestep 1/60 s, at most 0.1 s a frame).
+  window/handheld/orientation 4 (sensor landscape): ProjectSetup.ApplyPlayer. window/size 1280 x 720 with
+  stretch canvas_items and aspect expand: App/DebugOverlay.cs's CanvasScaler. application/boot_splash
+  (bg_color, show_image, image, stretch_mode 0 = Disabled; use_filter by default): App/Bootstrap.cs (its screen,
+  the scene camera's clear colour) and Editor/BootSplashImport.cs. run/main_scene (scenes/loading.tscn): the
+  bootstrap hands over to Loading once a scene flow is registered (Bootstrap.NextScene).
+  Godot 4.7.2's defaults the file leaves as they are (a headless probe): display/window/energy_saving/
+  keep_screen_on true -> Bootstrap.ScreenSleepTimeout (SleepTimeout.NeverSleep); physics/3d/default_gravity 9.8
+  -> ProjectSetup.Gravity; ray and shape queries with collide_with_areas false -> ProjectSetup.QueriesHitTriggers
+  (Game/Layers.cs says how to port a query); default_linear_damp and default_angular_damp 0.1 -> noted in
+  Layers.cs and AGENTS.txt for the arena lane's grenade.
+export_presets.cfg 19eeff1 fc3a8b7
+  version/code 31, version/name "1.14.0", package/unique_name com.lonewolf.arena: Core/BuildInfo.cs (VersionCode,
+  Version, ReleasePackage). No min SDK in any preset and no target SDK but the AAB preset's 36 (Godot 4.7.2's
+  defaults, from its APK: 24 and 36): ProjectSetup.GodotMinSdk, MinSdk 25 (Unity 6.3's lowest), TargetSdk 36.
+  screen/immersive_mode, package/show_in_android_tv, package/app_category 2: ProjectSetup.ApplyPlayer.
+  The Godot APK's manifest (installLocation auto, allowBackup false): ProjectSetup.ApplyPlayer and
+  Editor/AndroidManifestSetup.cs.
+autoload/game.gd 19eeff1 ab0fb96
+  DEFAULT_SETTINGS.fps 60: Bootstrap.TargetFps (the engine's default before AppRoot.Start(), so a saved
+  setting applied there stays, as game.gd _ready -> apply_settings). GRAPHICS_NAMES and DEFAULT_SETTINGS.graphics:
+  ProjectSetup.QualityNames and DefaultQuality.
+scripts/loading.gd 19eeff1 9e5b9e1
+  the Godot game's main scene (project.godot run/main_scene): Bootstrap hands over to the Loading scene when a
+  scene flow (ISceneFlow) is registered and Loading has its entry; the screen itself is the ui lane's.
+scripts/server_api.gd 19eeff1 ab0fb96
+  VERSION_CODE 31: BuildInfo.VersionCode. BASE_URL, HTTP_TIMEOUT_S 8 and STATUS_PATH: Server/ServerConfig.cs;
+  GET /v1/status read as _on_reply reads it (ok only for HTTP 200 with "ok": true): Net/StatusProbe.cs (both
+  core's STEP 1 ports, now the server and relay lanes' files). CFG_REFRESH_S 300 and CFG_RETRY_S 60: the waits of
+  App/DebugOverlay.cs's own GET /v1/status (a test build's check, not this file's cadence: once at start, then
+  counted only while the app has the focus, as _notification's _focused, and no match scene is on; server_api.gd
+  asks only while the lobby shows). The rest of the file is the server lane's.
+scripts/fighter.gd 19eeff1 01aca27
+  LAYER_WORLD 1, LAYER_BODY 2, LAYER_HITBOX 4, LAYER_SHIELD 8, the body's collision_mask (World, Body, Shield),
+  the hit boxes' areas (layer 4, mask 0), trace()'s collide_with_areas: Game/Layers.cs and ProjectSetup's layer
+  table and physics matrix (DEFERRED file, PLAN 0.2: check these lines when the pin moves past lane/guns).
+scripts/grenade.gd 19eeff1 ed20d82
+  its RigidBody3D's layer 16 and mask (World, Shield): Layers.Grenade and GrenadeMask (DEFERRED file, PLAN 0.2).
+scripts/shield_wall.gd 19eeff1 a0109de
+  the deployed wall on LAYER_SHIELD: Layers.Shield.
+scripts/map_builder.gd 19eeff1 03aa349
+  the visual layers (1 floor and minimap, LAYER_ROOF 2, LAYER_FX 4, LAYER_WALLS 16): Layers.World, Roof, Actors,
+  Walls and MinimapMask.
+scripts/character_model.gd 19eeff1 86556a7
+  LAYER_ACTORS 4: Layers.Actors (DEFERRED file, PLAN 0.2).
+scripts/player.gd 19eeff1 be31a54
+  CAM_MASK (World, Shield): Layers.CamMask.
+# Copied byte for byte (core STEP 1b; STEP 2a moved them under Resources, the .meta files with them): fonts into
+# Resources/Fonts, sounds into Resources/Audio, the GLB models into Resources/Art/character and Resources/Art/props
+# (the world lane re-copies the art when the pin moves: PLAN 0.2), the boot splash into Resources/Boot.
+assets/fonts/LICENSE.txt 19eeff1 91ad5e1
+assets/fonts/number.ttf 19eeff1 571bf90
+assets/fonts/number_light.ttf 19eeff1 91ad5e1
+assets/fonts/title.ttf 19eeff1 571bf90
+assets/fonts/ui_bold.ttf 19eeff1 571bf90
+assets/fonts/ui_semibold.ttf 19eeff1 571bf90
+assets/audio/ar_shot.wav 19eeff1 571bf90
+assets/audio/bullet_whiz.wav 19eeff1 f49cdd9
+assets/audio/countdown_beep.wav 19eeff1 571bf90
+assets/audio/countdown_go.wav 19eeff1 571bf90
+assets/audio/defeat_sting.wav 19eeff1 571bf90
+assets/audio/dry_click.wav 19eeff1 f49cdd9
+assets/audio/explosion.wav 19eeff1 571bf90
+assets/audio/footstep_1.wav 19eeff1 571bf90
+assets/audio/footstep_2.wav 19eeff1 571bf90
+assets/audio/footstep_3.wav 19eeff1 571bf90
+assets/audio/footstep_4.wav 19eeff1 571bf90
+assets/audio/grenade_throw.wav 19eeff1 571bf90
+assets/audio/grunt_1.wav 19eeff1 f49cdd9
+assets/audio/grunt_2.wav 19eeff1 f49cdd9
+assets/audio/grunt_3.wav 19eeff1 f49cdd9
+assets/audio/heal.wav 19eeff1 571bf90
+assets/audio/heal_done.wav 19eeff1 571bf90
+assets/audio/hit_body.wav 19eeff1 571bf90
+assets/audio/hit_head.wav 19eeff1 571bf90
+assets/audio/hurt.wav 19eeff1 571bf90
+assets/audio/impact_concrete.wav 19eeff1 f49cdd9
+assets/audio/impact_metal.wav 19eeff1 f49cdd9
+assets/audio/impact_wood.wav 19eeff1 f49cdd9
+assets/audio/intro_sting.wav 19eeff1 ed20d82
+assets/audio/jump.wav 19eeff1 571bf90
+assets/audio/kill_confirm.wav 19eeff1 571bf90
+assets/audio/land.wav 19eeff1 571bf90
+assets/audio/lobby_music.ogg 19eeff1 571bf90
+assets/audio/match_ambience.wav 19eeff1 571bf90
+assets/audio/match_found.wav 19eeff1 2550f36
+assets/audio/pistol_shot.wav 19eeff1 571bf90
+assets/audio/pump.wav 19eeff1 571bf90
+assets/audio/punch_hit.wav 19eeff1 f49cdd9
+assets/audio/punch_swish.wav 19eeff1 f49cdd9
+assets/audio/reload_mag.wav 19eeff1 571bf90
+assets/audio/reload_shell.wav 19eeff1 571bf90
+assets/audio/sg_shot.wav 19eeff1 571bf90
+assets/audio/shield_break.wav 19eeff1 571bf90
+assets/audio/shield_deploy.wav 19eeff1 571bf90
+assets/audio/smg_shot.wav 19eeff1 3154cff
+assets/audio/sniper_shot.wav 19eeff1 3154cff
+assets/audio/ui_back.wav 19eeff1 571bf90
+assets/audio/ui_click.wav 19eeff1 571bf90
+assets/audio/ui_invite.wav 19eeff1 2550f36
+assets/audio/ui_msg.wav 19eeff1 2550f36
+assets/audio/ui_select.wav 19eeff1 571bf90
+assets/audio/victory_sting.wav 19eeff1 571bf90
+assets/audio/weapon_draw.wav 19eeff1 f49cdd9
+assets/character/anims_extra.glb 19eeff1 c5d0891
+assets/character/anims_extra2.glb 19eeff1 ed20d82
+assets/character/character.glb 19eeff1 4f1aad0
+assets/props/barrel.glb 19eeff1 3154cff
+assets/props/bollard.glb 19eeff1 3154cff
+assets/props/container.glb 19eeff1 571bf90
+assets/props/container_40.glb 19eeff1 3154cff
+assets/props/container_open.glb 19eeff1 3154cff
+assets/props/crate.glb 19eeff1 571bf90
+assets/props/fire_cabinet.glb 19eeff1 3154cff
+assets/props/grenade.glb 19eeff1 571bf90
+assets/props/lamp_tube.glb 19eeff1 3154cff
+assets/props/medkit.glb 19eeff1 571bf90
+assets/props/pallet.glb 19eeff1 3154cff
+assets/props/rollup_door.glb 19eeff1 3154cff
+assets/props/roof_truss.glb 19eeff1 3154cff
+assets/props/shield_wall.glb 19eeff1 571bf90
+assets/props/wall_bay.glb 19eeff1 3154cff
+assets/props/wall_column.glb 19eeff1 3154cff
+assets/props/weapon_ar.glb 19eeff1 571bf90
+assets/props/weapon_pistol.glb 19eeff1 571bf90
+assets/props/weapon_sg.glb 19eeff1 571bf90
+assets/props/weapon_smg.glb 19eeff1 3154cff
+assets/props/weapon_sniper.glb 19eeff1 3154cff
+assets/ui/boot_splash.png 19eeff1 ed20d82
+# Godot tests ported: none (core's tests are its own; tests/server_unit.gd's _signing cases are the server lane's).

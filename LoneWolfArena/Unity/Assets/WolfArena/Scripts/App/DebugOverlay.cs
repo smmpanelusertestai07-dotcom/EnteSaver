@@ -1,5 +1,8 @@
+using System;
+using System.Collections;
 using System.Globalization;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using WolfArena.Core;
 using WolfArena.Net;
@@ -10,32 +13,54 @@ namespace WolfArena.App
     /// <summary>
     /// The port's debug overlay (PLAN 2.3; the Godot game has none: its HUD's own "show FPS" setting is the hud
     /// lane's): the frame rate and the mean frame time ("60 FPS  16.7 ms") and the live server's status
-    /// (StatusProbe's GET /v1/status: "server OK 85 ms" or what went wrong) in a small plate in the top-right
-    /// corner, above every scene. Bootstrap makes it once (Ensure), before the first scene of the game: it lives
-    /// as long as the app (DontDestroyOnLoad) and draws above every canvas and UI Toolkit overlay panel (Unity
-    /// sorts the two kinds together by sorting order, and this one has the highest a canvas can have). It never
-    /// takes a touch (its canvas has no raycaster). The FPS line also goes to the log every 5 s, so a phone run
-    /// can be read from logcat. OFF in a release build (BuildInfo.ReleasePackage): there Ensure makes nothing.
+    /// (StatusProbe's GET /v1/status, kept short: "server OK 85 ms", "server not reachable", "server error:
+    /// HTTP 503") in a small plate in the top-right corner of the safe area, above every scene. Bootstrap makes
+    /// it once (Ensure), before the first scene of the game: it lives as long as the app (DontDestroyOnLoad)
+    /// and draws above every canvas and UI Toolkit overlay panel (Unity sorts the two kinds together by sorting
+    /// order, and this one has the highest a canvas can have). It never takes a touch (its canvas has no
+    /// raycaster). The log (logcat) gets the FPS line every 5 s and each server answer in full.
+    /// THE PLATE COVERS A CORNER where the Godot screens have controls (the lobby's FRIENDS, gear and ping, the
+    /// HUD's weapon panel, the login and loading logo): a launch with the boolean extra wa_overlay false
+    /// (LaunchExtra) does not draw it, for side-by-side screenshots against the Godot game; the log goes on.
+    /// THE SERVER CALL is this test tool's own, not the Godot game's cadence (server_api.gd asks GET /v1/status
+    /// only while the lobby shows): once at start, then StatusRefreshS after an answer (StatusRetryS after
+    /// none), counted only while the app has the focus and no match scene is on (server_api.gd sends nothing in
+    /// the background, and in a match only the paid challenge's calls). Once the server lane's ServerApi asks
+    /// itself (fetch_config), the overlay should show that answer instead of asking a second time.
+    /// OFF in a release build (BuildInfo.ReleasePackage): there Ensure makes nothing.
     /// </summary>
     public sealed class DebugOverlay : MonoBehaviour
     {
         /// <summary>Tests turn the live server call off before Bootstrap makes the overlay.</summary>
         public static bool CheckServer = true;
 
+        /// <summary>
+        /// The GET /v1/status the overlay runs (StatusProbe.Run). Tests only may put a stand-in here, to watch
+        /// when the overlay asks without a live server call.
+        /// </summary>
+        public static Func<Action<StatusResult>, IEnumerator> Probe = StatusProbe.Run;
+
+        /// <summary>
+        /// The launch intent's boolean extra that hides the plate when false, e.g.
+        /// am start -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER --ez wa_overlay false
+        /// com.lonewolf.arena.unity
+        /// </summary>
+        public const string LaunchExtra = "wa_overlay";
+
         /// <summary>The highest sorting order a canvas can have: nothing a lane draws (canvas or panel) covers it.</summary>
         public const int SortingOrder = short.MaxValue;
 
-        /// <summary>The next GET /v1/status this long after an OK answer (server_api.gd CFG_REFRESH_S: the game's own cadence).</summary>
+        /// <summary>The next GET /v1/status this long after an OK answer (server_api.gd's CFG_REFRESH_S).</summary>
         public const float StatusRefreshS = 300f;
 
-        /// <summary>... and this long after a call that did not get one (server_api.gd CFG_RETRY_S).</summary>
+        /// <summary>... and this long after a call that did not get one (server_api.gd's CFG_RETRY_S).</summary>
         public const float StatusRetryS = 60f;
 
         /// <summary>The FPS line also goes to the log (logcat) this often.</summary>
         public const float LogEveryS = 5f;
 
         const string ObjectName = "WolfArena.DebugOverlay";
-        const float RefWidth = 1280f;      // project.godot window/size/viewport_width (as Bootstrap)
+        const float RefWidth = 1280f;      // project.godot window/size/viewport_width
         const float RefHeight = 720f;      // project.godot window/size/viewport_height
         const int FpsSize = 24;            // text sizes in that 1280 x 720 space
         const int ServerSize = 18;
@@ -50,6 +75,8 @@ namespace WolfArena.App
         float logTimer;
         float nextProbeIn;
         bool probing;
+        bool focused = true;   // as server_api.gd's _focused: the app starts with the focus
+        bool inMatch;          // a match scene is the active scene (followed through SceneManager.activeSceneChanged)
 
         /// <summary>The overlay of this app, or null (not made yet, or a release build).</summary>
         public static DebugOverlay Instance { get; private set; }
@@ -59,8 +86,18 @@ namespace WolfArena.App
         public Text FpsLabel { get; private set; }
         public Text ServerLabel { get; private set; }
 
-        /// <summary>Seconds until the next GET /v1/status (it counts down only while no call is out).</summary>
+        /// <summary>Seconds until the next GET /v1/status (it counts down only while CountsDown says so).</summary>
         public float NextProbeIn => nextProbeIn;
+
+        /// <summary>
+        /// Whether the plate is drawn: true unless the launch said wa_overlay false (LaunchExtra). Off, the overlay
+        /// still measures, logs and asks the server; only its canvas is not drawn.
+        /// </summary>
+        public bool PlateShown
+        {
+            get => Canvas.enabled;
+            set => Canvas.enabled = value;
+        }
 
         /// <summary>Whether an app with this Android package shows the overlay: every build but a release build.</summary>
         public static bool ShownIn(string packageId)
@@ -107,10 +144,36 @@ namespace WolfArena.App
                 + frameMs.ToString("0.0", CultureInfo.InvariantCulture) + " ms";
         }
 
-        /// <summary>When the next GET /v1/status goes out after an answer: the game's own cadence (server_api.gd).</summary>
+        /// <summary>
+        /// The plate's server line, kept short: "server OK 85 ms", "server not reachable" (nothing answered),
+        /// "server error: HTTP 503" (an answer that is not OK). The log gets StatusResult.Line, with the reason.
+        /// </summary>
+        public static string PlateLine(StatusResult result)
+        {
+            if (result.Ok)
+                return "server OK " + result.LatencyMs.ToString(CultureInfo.InvariantCulture) + " ms";
+            if (result.Code == 0)
+                return "server not reachable";
+            return "server error: HTTP " + result.Code.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>When the next GET /v1/status goes out after an answer: server_api.gd's waits for its settings.</summary>
         public static float SecondsToNextProbe(bool ok)
         {
             return ok ? StatusRefreshS : StatusRetryS;
+        }
+
+        /// <summary>The scenes of a match (Arena, TeamArena, TeamArenaNet): no GET /v1/status while one is on.</summary>
+        public static bool IsMatchScene(string sceneName)
+        {
+            return sceneName == SceneNames.Arena || sceneName == SceneNames.TeamArena
+                || sceneName == SceneNames.TeamArenaNet;
+        }
+
+        /// <summary>Whether the wait for the next GET /v1/status runs: the app has the focus and no match is on.</summary>
+        public static bool CountsDown(bool focused, bool inMatch)
+        {
+            return focused && !inMatch;
         }
 
         /// <summary>
@@ -129,12 +192,12 @@ namespace WolfArena.App
             max = new Vector2(Mathf.Clamp01(safe.xMax / width), Mathf.Clamp01(safe.yMax / height));
         }
 
-        /// <summary>Shows one GET /v1/status answer (StatusProbe's callback) and plans the next call.</summary>
+        /// <summary>Shows one GET /v1/status answer (the probe's callback) and plans the next call.</summary>
         public void ShowStatus(StatusResult result)
         {
             probing = false;
             nextProbeIn = SecondsToNextProbe(result.Ok);
-            ServerLabel.text = result.Line;
+            ServerLabel.text = PlateLine(result);
             ServerLabel.color = result.Ok ? Palette.TextDim : Palette.Bad;
             Debug.Log("WolfArena: " + result.Line);
         }
@@ -156,12 +219,37 @@ namespace WolfArena.App
             Instance = this;
             BuildUi();
             ServerLabel.text = CheckServer ? "server ..." : "";
+            PlateShown = PlateAtLaunch();
+            if (!PlateShown)
+                Debug.Log("WolfArena: debug overlay not drawn (launch extra " + LaunchExtra + " false); its lines go on in the log");
+            if (Application.isPlaying)
+            {
+                inMatch = IsMatchScene(SceneManager.GetActiveScene().name);
+                SceneManager.activeSceneChanged += OnActiveSceneChanged;
+            }
         }
 
         void OnDestroy()
         {
+            SceneManager.activeSceneChanged -= OnActiveSceneChanged;
             if (Instance == this)
                 Instance = null;
+        }
+
+        void OnActiveSceneChanged(Scene from, Scene to)
+        {
+            inMatch = IsMatchScene(to.name);
+        }
+
+        // server_api.gd _notification: the focus goes with FOCUS_OUT or PAUSED, comes back with FOCUS_IN or RESUMED.
+        void OnApplicationFocus(bool hasFocus)
+        {
+            focused = hasFocus;
+        }
+
+        void OnApplicationPause(bool paused)
+        {
+            focused = !paused;
         }
 
         void Update()
@@ -176,16 +264,39 @@ namespace WolfArena.App
                 Debug.Log("WolfArena: " + FpsText(meter.Fps, meter.FrameMs) + " (worst "
                     + meter.WorstMs.ToString("0.0", CultureInfo.InvariantCulture) + " ms)");
             }
-            if (CheckServer && !probing)
+            if (CheckServer && !probing && CountsDown(focused, inMatch))
             {
                 nextProbeIn -= dt;
                 if (nextProbeIn <= 0f)
                 {
                     probing = true;
-                    StartCoroutine(StatusProbe.Run(ShowStatus));
+                    StartCoroutine(Probe(ShowStatus));
                 }
             }
             FitSafeArea();
+        }
+
+        /// <summary>
+        /// The launch intent's LaunchExtra (true when it is missing or cannot be read); true off Android and in
+        /// the Editor.
+        /// </summary>
+        static bool PlateAtLaunch()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                var activity = UnityEngine.Android.AndroidApplication.currentActivity;   // Unity's own: not disposed here
+                using (var intent = activity != null ? activity.Call<AndroidJavaObject>("getIntent") : null)
+                    return intent == null || intent.Call<bool>("getBooleanExtra", LaunchExtra, true);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("WolfArena: the launch's " + LaunchExtra + " could not be read (" + e.Message + "): the plate is drawn");
+                return true;
+            }
+#else
+            return true;
+#endif
         }
 
         void FitSafeArea()

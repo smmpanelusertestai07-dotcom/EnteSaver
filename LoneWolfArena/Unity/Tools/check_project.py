@@ -18,6 +18,24 @@
   assemblies, and Dotnet/ builds each one with the same references and its NUnit tests.
 - No Assets/WolfArena/Scripts/App/BuildKeys.Release.cs (or its .meta): the release build's generated keys
   file exists only inside a build slot, never in a worktree or in git (PLAN 2.11; .gitignore names it).
+- Core/BuildInfo.cs's Version, VersionCode and ReleasePackage are the Godot game's in the same worktree
+  (project.godot config/version; every export preset's version/name, version/code and package/unique_name
+  in export_presets.cfg; scripts/server_api.gd VERSION_CODE), as tests/server_unit.gd checks the Godot side:
+  a pin that moves them fails here until BuildInfo.cs follows (Tools/ported_from/core.txt). A Unity folder
+  without the Godot game around it (no ../project.godot) skips this.
+- The culture rule (PLAN 2.9) over Assets/WolfArena/Scripts/** (the Godot game reads and writes 1.5 in every
+  language, cases letters by its own rules and compares and sorts strings by code point; C# follows the phone's
+  language unless told otherwise): no float / double / decimal Parse or TryParse (or Convert.ToDouble, ToSingle,
+  ToDecimal) without CultureInfo.InvariantCulture; no string.Format or AppendFormat without
+  CultureInfo.InvariantCulture first; no ToUpper() / ToLower() but GStr's or the Invariant ones; strings compared,
+  sorted and searched only ordinally: string.Compare, CompareTo, Sort, OrderBy / ThenBy and StartsWith / EndsWith /
+  IndexOf / LastIndexOf on strings without an ordinal comparer, the culture comparers (StringComparer.CurrentCulture
+  or InvariantCulture, StringComparison.CurrentCulture or InvariantCulture, Comparer<string>.Default, CompareInfo)
+  and a SortedDictionary / SortedList / SortedSet of strings without StringComparer.Ordinal. Line-based: it reads
+  only code (comments and the inside of string literals are blanked) and knows a string by what the same file
+  declares (string, string[], List<string>, Dictionary<string, ...>, a method that returns one), so it misses
+  some; numbers' ToString and $"{x}" are left to the de-DE test run and the IL2CPP golden runner (PLAN 3.6).
+  A line that really means a culture carries `// culture-ok: <why>` (each one is reviewed at the merge).
 - ProjectSettings: companyName "Wolf Arena", no Unity Cloud project or organization id, every Unity
   service and data opt-in off; the Android saves in internal storage (AndroidPreferredDataLocation 2,
   ForceInternal, as the Godot game's user://; ForceSDCardPermission 0, write access internal); no
@@ -30,6 +48,7 @@
   Assets/WolfArena/Licences.txt.
 Exit code 0: all good; 1: problems (each printed as one line).
 """
+import bisect
 import json
 import os
 import re
@@ -112,6 +131,501 @@ def release_keys_problems(root):
             "writes it only into its build slot): delete it" % os.path.join(RELEASE_KEYS_DIR, n) for n in found]
 
 
+BUILD_INFO = os.path.join("Assets", "WolfArena", "Scripts", "Core", "BuildInfo.cs")
+
+
+def godot_version_problems(root):
+    """BuildInfo.cs's version, version code and release package against the Godot game around the Unity
+    folder `root` (../project.godot, ../export_presets.cfg, ../scripts/server_api.gd): one line per value
+    that differs; none without ../project.godot (a Unity folder on its own)."""
+    godot = os.path.normpath(os.path.join(root, ".."))
+    if not os.path.isfile(os.path.join(godot, "project.godot")):
+        return []
+    out = []
+
+    def read(path, shown):
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                return f.read()
+        except OSError as error:
+            out.append("%s: cannot read it (%s): this check compares it with %s" % (shown, error.strerror, BUILD_INFO))
+            return None
+
+    info = read(os.path.join(root, BUILD_INFO), BUILD_INFO)
+    project = read(os.path.join(godot, "project.godot"), "../project.godot")
+    presets = read(os.path.join(godot, "export_presets.cfg"), "../export_presets.cfg")
+    api = read(os.path.join(godot, "scripts", "server_api.gd"), "../scripts/server_api.gd")
+    if None in (info, project, presets, api):
+        return out
+    unity = {}
+    for const, pattern in (("Version", r'\bconst\s+string\s+Version\s*=\s*"([^"]*)"'),
+                           ("VersionCode", r"\bconst\s+int\s+VersionCode\s*=\s*(\d+)\s*;"),
+                           ("ReleasePackage", r'\bconst\s+string\s+ReleasePackage\s*=\s*"([^"]*)"')):
+        m = re.search(pattern, info)
+        if m is None:
+            out.append("%s: no const %s (this check reads it)" % (BUILD_INFO, const))
+        else:
+            unity[const] = m.group(1)
+    if out:
+        return out
+    godot_values = []   # (where in the Godot game, its value or None, BuildInfo's constant)
+    m = re.search(r'^config/version="([^"]*)"\s*$', project, re.M)
+    godot_values.append(("project.godot config/version", m.group(1) if m else None, "Version"))
+    keys = (("version/name", "Version"), ("version/code", "VersionCode"), ("package/unique_name", "ReleasePackage"))
+    found = {key: [] for key, _ in keys}
+    section = ""
+    for line in presets.splitlines():
+        header = re.match(r"^\[([^\]]*)\]\s*$", line)
+        if header:
+            section = header.group(1)
+            continue
+        for key, _ in keys:
+            m = re.match(r'^%s=("?)([^"]*)\1\s*$' % re.escape(key), line)
+            if m:
+                found[key].append((section, m.group(2)))
+    for key, const in keys:
+        if not found[key]:
+            godot_values.append(("export_presets.cfg " + key, None, const))
+        for section, value in found[key]:
+            godot_values.append(("export_presets.cfg [%s] %s" % (section, key), value, const))
+    m = re.search(r"^const\s+VERSION_CODE\s*:?=\s*(\d+)\s*(#.*)?$", api, re.M)
+    godot_values.append(("scripts/server_api.gd VERSION_CODE", m.group(1) if m else None, "VersionCode"))
+    for where, value, const in godot_values:
+        if value is None:
+            out.append("the Godot game's %s is not there (this check compares it with BuildInfo.%s)" % (where, const))
+        elif value != unity[const]:
+            out.append("%s: %s is %s, but the Godot game's %s is %s: port the pin's version (BuildInfo's Version, "
+                       "VersionCode and ReleasePackage; Tools/ported_from/core.txt)"
+                       % (BUILD_INFO, const, unity[const], where, value))
+    return out
+
+
+# ---- The culture rule (PLAN 2.9) --------------------------------------------------------------------------------
+CULTURE_SCOPE = os.path.join("Assets", "WolfArena", "Scripts")
+# A line that really means a culture (none should): `// culture-ok: <why>` on the line the finding names.
+CULTURE_OK = re.compile(r"//.*\bculture-ok:\s*\S")
+PARSE_WHY = ("%s without CultureInfo.InvariantCulture reads numbers in the phone's language (de-DE reads \"1.5\" as "
+             "15): pass CultureInfo.InvariantCulture, or read through GodotJson (PLAN 2.9)")
+FORMAT_WHY = ("%s without CultureInfo.InvariantCulture first writes numbers in the phone's language (de-DE writes "
+              "1,5): %s(CultureInfo.InvariantCulture, ...), or GStr (PLAN 2.9)")
+CASE_WHY = ("%s follows the phone's language (tr-TR turns \"i\" into a dotted capital I): GStr.ToUpper / GStr.ToLower "
+            "(Godot's rules), or ToUpperInvariant() / ToLowerInvariant() (PLAN 2.9)")
+COMPARE_WHY = ("string.Compare without StringComparison.Ordinal compares by the phone's language: "
+               "string.CompareOrdinal(a, b) or StringComparison.Ordinal (Godot compares code points; PLAN 2.9)")
+COMPARER_WHY = ("%s compares strings by a language's rules: StringComparer.Ordinal or StringComparison.Ordinal "
+                "(Godot compares code points; PLAN 2.9)")
+SORTED_WHY = ("a %s of strings without StringComparer.Ordinal keeps its keys in the phone's language order: pass "
+              "StringComparer.Ordinal (Godot sorts code points; PLAN 2.9)")
+COMPARE_TO_WHY = ("CompareTo on strings compares by the phone's language: string.CompareOrdinal(a, b) (Godot compares "
+                  "code points; PLAN 2.9)")
+SORT_WHY = ("Sort of strings without a comparer sorts by the phone's language: pass StringComparer.Ordinal (Godot's "
+            "sort() orders code points; PLAN 2.9)")
+ORDER_BY_WHY = ("%s on a string key without a comparer sorts by the phone's language: %s(key, StringComparer.Ordinal) "
+                "(Godot sorts code points; PLAN 2.9)")
+SEARCH_WHY = ("%s with a string and no StringComparison compares by the phone's language (and skips some characters): "
+              "add StringComparison.Ordinal (Godot's begins_with, ends_with and find are exact; PLAN 2.9)")
+
+_NOT_NEWLINE = re.compile(r"[^\n]")
+_CODE_TOKEN = re.compile(r"//|/\*|\$@\"|@\$\"|\$\"|@\"|\"|'")
+_HOLE_TOKEN = re.compile(r"//|/\*|\$@\"|@\$\"|\$\"|@\"|\"|'|[()\[\]{}:]")
+_STRING_STOP = {(False, False): re.compile(r"[\"\\\n]"), (False, True): re.compile(r"[\"\\\n{}]"),
+                (True, False): re.compile(r"\""), (True, True): re.compile(r"[\"{}]")}
+_CHAR_LITERAL = re.compile(r"'(?:\\[^\n]?[^'\n]{0,8}|[^'\\\n])'")
+
+
+def blank_csharp(text):
+    """`text` (C#) with every comment and the inside of every string and char literal turned into spaces, its line
+    breaks kept (so offsets and line numbers stay): the culture rule reads only code. The quotes stay (a rule sees
+    that a string literal is there); the holes of an interpolated string stay code ($"{s.ToUpper()}"), their
+    format ({x:F2}) does not."""
+    out = []
+    n = len(text)
+
+    def keep(a, b):
+        out.append(text[a:b])
+
+    def blank(a, b):
+        out.append(_NOT_NEWLINE.sub(" ", text[a:b]))
+
+    def code(i, hole):
+        # Code from i to the end, or (hole) up to the '}' that closes an interpolation hole: returns its index.
+        depth = 0
+        token = _HOLE_TOKEN if hole else _CODE_TOKEN
+        while True:
+            m = token.search(text, i)
+            if m is None:
+                keep(i, n)
+                return n
+            t, j = m.group(), m.start()
+            keep(i, j)
+            i = j + 1
+            if t == "//":
+                end = text.find("\n", j)
+                i = n if end < 0 else end
+                blank(j, i)
+            elif t == "/*":
+                end = text.find("*/", j + 2)
+                i = n if end < 0 else end + 2
+                blank(j, i)
+            elif t.endswith('"'):
+                keep(j, m.end())
+                i = string(m.end(), "@" in t, "$" in t)
+            elif t == "'":
+                c = _CHAR_LITERAL.match(text, j)
+                keep(j, j + 1)
+                if c is not None:
+                    blank(j + 1, c.end() - 1)
+                    keep(c.end() - 1, c.end())
+                    i = c.end()
+            elif t in "([{":
+                depth += 1
+                keep(j, i)
+            elif t in ")]":
+                depth -= 1
+                keep(j, i)
+            elif t == "}":
+                if depth <= 0:
+                    return j
+                depth -= 1
+                keep(j, i)
+            elif text.startswith("::", j) or depth > 0:     # (global::X, or a ':' inside brackets)
+                i = j + 2 if text.startswith("::", j) else i
+                keep(j, i)
+            else:   # the hole's format ({x:F2}): blank up to the closing '}'
+                end = text.find("}", j)
+                end = n if end < 0 else end
+                blank(j, end)
+                return end
+
+    def string(i, verbatim, interpolated):
+        # The inside of a string literal from i (after its opening quote): returns the index after its end.
+        stop = _STRING_STOP[(verbatim, interpolated)]
+        while True:
+            m = stop.search(text, i)
+            if m is None:
+                blank(i, n)
+                return n
+            t, j = m.group(), m.start()
+            blank(i, j)
+            if t == '"' and not (verbatim and text.startswith('""', j)):
+                keep(j, j + 1)
+                return j + 1
+            if t == "\n":   # (a regular string that does not close ends with its line)
+                return j
+            if t == "{" and not text.startswith("{{", j):
+                keep(j, j + 1)
+                i = code(j + 1, True)
+                if i < n:
+                    keep(i, i + 1)
+                    i += 1
+                continue
+            if t == "}" and not text.startswith("}}", j):
+                i = j + 1           # (a lone '}')
+            else:
+                i = min(j + 2, n)   # '""' in a verbatim string, a backslash escape, '{{' or '}}'
+            blank(j, i)
+
+    code(0, False)
+    return "".join(out)
+
+
+_BRACKET = re.compile(r"[()\[\]{}]")
+_ARG_SPLIT = re.compile(r"[()\[\]{},]")
+_NAME_AT_END = re.compile(r"(@?[A-Za-z_]\w*)\s*(?:<[^<>()]*(?:<[^<>()]*>[^<>()]*)*>)?\s*$")
+_CAST_TO_STRING = re.compile(r"\s*\(\s*string\s*\??\s*\)")
+_STRING_LITERAL_START = re.compile(r"\s*(?:[$@]{0,2}\"|\(\s*string\s*\??\s*\))")
+
+
+def _call_args(code, i):
+    """code[i] is a call's '(': the text up to its ')' (to the end when it never closes)."""
+    depth = 0
+    for m in _BRACKET.finditer(code, i):
+        if m.group() in "([{":
+            depth += 1
+        else:
+            depth -= 1
+            if depth == 0:
+                return code[i + 1:m.start()]
+    return code[i + 1:]
+
+
+def _split_args(args):
+    """A call's top-level arguments ([] for none)."""
+    if not args.strip():
+        return []
+    parts, depth, start = [], 0, 0
+    for m in _ARG_SPLIT.finditer(args):
+        c = m.group()
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        elif depth == 0:
+            parts.append(args[start:m.start()])
+            start = m.end()
+    parts.append(args[start:])
+    return parts
+
+
+def _open_before(code, j):
+    """code[j] is ')' or ']': the index of the bracket that opens it (None when none does)."""
+    depth = 0
+    for k in range(j, -1, -1):
+        c = code[k]
+        if c in ")]}":
+            depth += 1
+        elif c in "([{":
+            depth -= 1
+            if depth == 0:
+                return k
+    return None
+
+
+def _tail(code, end):
+    """The last part of the expression that ends just before code[end]: (kind, name, start). kind: "literal" (a
+    string literal, or a parenthesized cast to string), "call" (name(...)), "index" (name[...]), "name" (a name or
+    a member), "paren" (another parenthesized expression) or None."""
+    j = end - 1
+    while j >= 0 and code[j] in " \t\r\n?!":     # (a?.x, a!.x)
+        j -= 1
+    if j < 0:
+        return None, None, 0
+    c = code[j]
+    if c == '"':
+        k = code.rfind('"', 0, j)
+        while k > 0 and code[k - 1] in "@$":
+            k -= 1
+        return "literal", None, max(k, 0)
+    if c in ")]":
+        k = _open_before(code, j)
+        if k is None:
+            return None, None, 0
+        m = _NAME_AT_END.search(code, max(0, k - 200), k)
+        if m:
+            return ("call" if c == ")" else "index"), m.group(1).lstrip("@"), m.start(1)
+        inside = code[k + 1:j]
+        if c == ")" and (_CAST_TO_STRING.match(inside) or inside.rstrip().endswith('"')):
+            return "literal", None, k
+        return "paren", None, k
+    m = _NAME_AT_END.search(code, max(0, j - 200), j + 1)
+    if m:
+        return "name", m.group(1).lstrip("@"), m.start(1)
+    return None, None, j
+
+
+def _dot_before(code, start):
+    """The index of the '.' just before code[start] (a member access), or None."""
+    k = start - 1
+    while k >= 0 and code[k] in " \t\r\n":
+        k -= 1
+    return k if k >= 0 and code[k] == "." else None
+
+
+_NAME = r"(@?[A-Za-z_]\w*)"
+_DECLARED = r"(?=\s*(?:[=;,)\]{&|?:]|in\b))"     # (a field, a local, a parameter, a pattern: is string s &&)
+_STRING_T = r"string\s*\??"
+_STRINGS_T = (r"(?:(?:List|IList|IReadOnlyList|ICollection|IReadOnlyCollection|IEnumerable|HashSet|ISet|SortedSet|Queue|"
+              r"Stack|LinkedList)\s*<\s*string\s*\??\s*>|string\s*\??\s*(?:\[\s*\]\s*)+)\s*\??")
+_STRING_DICT_T = (r"(?:Dictionary|IDictionary|IReadOnlyDictionary|SortedDictionary|SortedList|ConcurrentDictionary)"
+                  r"\s*<\s*string\s*\??\s*,[^;=(){}]*?>\s*\??")
+_METHOD = r"\s*(?:<[^<>()]*>)?\s*\("
+_VAR = r"\bvar\s+" + _NAME + r"\s*=\s*"
+_DECL_STRING = re.compile(r"\b" + _STRING_T + r"\s+" + _NAME + _DECLARED)
+_DECL_STRING_METHOD = re.compile(r"\b" + _STRING_T + r"\s+" + _NAME + _METHOD)
+_DECL_STRINGS = re.compile(r"\b" + _STRINGS_T + r"\s+" + _NAME + _DECLARED)
+_DECL_STRINGS_METHOD = re.compile(r"\b" + _STRINGS_T + r"\s+" + _NAME + _METHOD)
+_DECL_STRING_DICT = re.compile(r"\b" + _STRING_DICT_T + r"\s+" + _NAME + _DECLARED)
+_VAR_STRING = re.compile(_VAR + r"(?:[$@]{0,2}\"|(?:string|String)\s*\.\s*(?:Empty|Join|Concat|Format)\b)")
+_VAR_STRINGS = re.compile(_VAR + r"(?:new\s+(?:List|HashSet|SortedSet|Queue|Stack|LinkedList)\s*<\s*string\s*\??\s*>"
+                          r"|new\s+string\s*\[|new\s*\[\s*\]\s*\{\s*[$@]{0,2}\"|[^;]*\.\s*Split\s*\([^;]*\)\s*;)")
+_VAR_STRING_DICT = re.compile(_VAR + r"new\s+(?:Dictionary|SortedDictionary|SortedList|ConcurrentDictionary)"
+                              r"\s*<\s*string\s*\??\s*,")
+_FOREACH = re.compile(r"\bforeach\s*\(\s*var\s+" + _NAME + r"\s+in\s+" + _NAME + r"\s*\)")
+# Methods that return a string, and LINQ steps that keep a collection's element type.
+_STRING_METHODS = {"ToString", "Substring", "Substr", "Trim", "TrimStart", "TrimEnd", "ToUpperInvariant",
+                   "ToLowerInvariant", "ToUpper", "ToLower", "Replace", "PadLeft", "PadRight", "Normalize", "Insert",
+                   "Remove", "Join", "Concat", "Format"}
+_SAME_ELEMENTS = {"ToList", "ToArray", "ToHashSet", "Distinct", "Where", "Skip", "Take", "Reverse", "AsEnumerable"}
+
+
+class _Strings:
+    """What one C# file (its blanked code) declares as strings: names, methods that return a string, collections of
+    strings (and methods that return one), dictionaries with string keys. The rule's only knowledge of types."""
+
+    def __init__(self, code):
+        def names(*patterns):
+            return {m.group(1).lstrip("@") for p in patterns for m in p.finditer(code)}
+
+        self.scalars = names(_DECL_STRING, _VAR_STRING)
+        self.methods = names(_DECL_STRING_METHOD)
+        self.collections = names(_DECL_STRINGS, _VAR_STRINGS)
+        self.collection_methods = names(_DECL_STRINGS_METHOD)
+        self.dicts = names(_DECL_STRING_DICT, _VAR_STRING_DICT)
+        for m in _FOREACH.finditer(code):
+            if m.group(2).lstrip("@") in self.collections:
+                self.scalars.add(m.group(1).lstrip("@"))
+
+    def string_at(self, code, end):
+        """The expression that ends before code[end] is a string, as far as this file shows."""
+        kind, name, _ = _tail(code, end)
+        return (kind == "literal" or (kind == "call" and (name in _STRING_METHODS or name in self.methods))
+                or (kind == "name" and name in self.scalars) or (kind == "index" and name in self.collections))
+
+    def strings_at(self, code, end):
+        """The expression that ends before code[end] is a collection of strings, as far as this file shows."""
+        kind, name, start = _tail(code, end)
+        if kind == "name" and name in self.collections:
+            return True
+        dot = _dot_before(code, start)
+        if kind == "name" and name == "Keys" and dot is not None:
+            kind, name, _ = _tail(code, dot)
+            return kind == "name" and name in self.dicts
+        if kind == "call" and (name in self.collection_methods or name == "Split"):
+            return True
+        return kind == "call" and name in _SAME_ELEMENTS and dot is not None and self.strings_at(code, dot)
+
+    def is_string(self, arg):
+        """A call's argument is a string: a string literal, a cast to string, or a string by the file."""
+        return bool(_STRING_LITERAL_START.match(arg)) or self.string_at(arg, len(arg.rstrip()))
+
+
+_INVARIANT = re.compile(r"(?:\bCultureInfo\s*\.\s*|(?<![\w.]))InvariantCulture\b|\bNumberFormatInfo\s*\.\s*InvariantInfo\b")
+_ORDINAL = re.compile(r"\bOrdinal(?:IgnoreCase)?\b|\bCompareOrdinal\b")
+_PARSE = re.compile(r"\b(?:(?:float|double|decimal|Single|Double|Decimal)\s*\.\s*(?:Try)?Parse"
+                    r"|Convert\s*\.\s*To(?:Double|Single|Decimal))\s*\(")
+_FORMAT = re.compile(r"(?:\b(?:string|String)\s*\.\s*Format|\.\s*AppendFormat)\s*\(")
+_CASE = re.compile(r"\.\s*(ToUpper|ToLower)\s*\(")
+_GODOT_CASE = {"GStr"}      # (GStr.ToUpper / ToLower: Godot's own rules, the port's way)
+_COMPARE = re.compile(r"\b(?:string|String)\s*\.\s*Compare\s*\(")
+_CULTURE_COMPARER = re.compile(r"\bString(?:Comparer|Comparison)\s*\.\s*(?:CurrentCulture|InvariantCulture)(?:IgnoreCase)?\b"
+                               r"|\bStringComparer\s*\.\s*Create\s*\(|\bComparer\s*<\s*string\s*\??\s*>\s*\.\s*Default\b"
+                               r"|\bCompareInfo\b")
+_SORTED_NEW = re.compile(r"\bnew\s+(Sorted(?:Dictionary|List|Set))\s*(?=<\s*string\s*\??\s*[,>])")
+_SORTED_TARGET_NEW = re.compile(r"\b(Sorted(?:Dictionary|List|Set))\s*<\s*string\s*\??\s*[,>][^;=(){}]*=\s*new\s*\(")
+_ANGLE = re.compile(r"[<>]")
+_OPEN_PAREN = re.compile(r"\s*\(")
+_COMPARE_TO = re.compile(r"\.\s*CompareTo\s*\(")
+_STRING_COMPARISON_T = re.compile(r"\b(?:Comparison|IComparer)\s*<\s*string\s*\??\s*>"
+                                  r"|\bFunc\s*<\s*string\s*\??\s*,\s*string\s*\??\s*,\s*int\s*>")
+_SORT = re.compile(r"\.\s*Sort\s*\(")
+_ORDER_BY = re.compile(r"\.\s*(OrderBy|OrderByDescending|ThenBy|ThenByDescending)\s*\(")
+_LAMBDA = re.compile(r"\s*\(?\s*(@?[A-Za-z_]\w*)\s*\)?\s*=>\s*(.*?)\s*$", re.S)
+_SEARCH = re.compile(r"\.\s*(StartsWith|EndsWith|IndexOf|LastIndexOf)\s*\(")
+
+
+def _after_generics(code, i):
+    """code[i] is a generic argument list's '<': the index after its '>' (the end when it never closes)."""
+    depth = 0
+    for m in _ANGLE.finditer(code, i):
+        depth += 1 if m.group() == "<" else -1
+        if depth == 0:
+            return m.end()
+    return len(code)
+
+
+def _called(match):
+    """The call a match names, without spaces and its '(' (double.Parse, AppendFormat)."""
+    return re.sub(r"\s+", "", match.group()).rstrip("(").lstrip(".")
+
+
+def culture_problems(text):
+    """The culture rule (PLAN 2.9) on one C# file: [(line, why)] in line order, a finding once per line."""
+    code = blank_csharp(text)
+    lines, code_lines = text.split("\n"), code.split("\n")
+    starts = [0] + [m.end() for m in re.finditer(r"\n", code)]
+    strings = _Strings(code)
+    found = set()
+
+    def number(at):
+        return bisect.bisect_right(starts, at)
+
+    def report(at, why):
+        if CULTURE_OK.search(lines[number(at) - 1]) is None:
+            found.add((number(at), why))
+
+    def args(m):
+        return _call_args(code, m.end() - 1)
+
+    for m in _PARSE.finditer(code):
+        if not _INVARIANT.search(args(m)):
+            report(m.start(), PARSE_WHY % _called(m))
+    for m in _FORMAT.finditer(code):
+        parts = _split_args(args(m))
+        if not parts or not _INVARIANT.search(parts[0]):
+            report(m.start(), FORMAT_WHY % (_called(m), _called(m)))
+    for m in _CASE.finditer(code):
+        if _tail(code, m.start())[1] not in _GODOT_CASE and not _INVARIANT.search(args(m)):
+            report(m.start(), CASE_WHY % (m.group(1) + "()"))
+    for m in _COMPARE.finditer(code):
+        if not _ORDINAL.search(args(m)) and not _CULTURE_COMPARER.search(args(m)):     # (a culture comparer: below)
+            report(m.start(), COMPARE_WHY)
+    for m in _CULTURE_COMPARER.finditer(code):
+        report(m.start(), COMPARER_WHY % _called(m))
+    for m in _SORTED_NEW.finditer(code):
+        after = _OPEN_PAREN.match(code, _after_generics(code, m.end()))
+        given = _call_args(code, after.end() - 1) if after else ""     # (none: new() {...} or new X<...> { ... })
+        if not _ORDINAL.search(given):
+            report(m.start(), SORTED_WHY % m.group(1))
+    for m in _SORTED_TARGET_NEW.finditer(code):
+        if not _ORDINAL.search(args(m)):
+            report(m.start(), SORTED_WHY % m.group(1))
+    for m in _COMPARE_TO.finditer(code):
+        parts = _split_args(args(m))
+        if (strings.string_at(code, m.start()) or (parts and strings.is_string(parts[0]))
+                or _STRING_COMPARISON_T.search(code_lines[number(m.start()) - 1])):
+            report(m.start(), COMPARE_TO_WHY)
+    for m in _SORT.finditer(code):
+        given = args(m)
+        parts = _split_args(given)
+        kind, name, _ = _tail(code, m.start())
+        if kind == "name" and name == "Array":      # Array.Sort(names[, comparer])
+            sorted_strings = bool(parts) and strings.strings_at(parts[0], len(parts[0].rstrip()))
+            parts = parts[1:]
+        else:
+            sorted_strings = strings.strings_at(code, m.start())
+        if sorted_strings and not parts:
+            report(m.start(), SORT_WHY)
+        elif sorted_strings and not _ORDINAL.search(given) and _COMPARE_TO.search(given):
+            report(m.start(), COMPARE_TO_WHY)
+    for m in _ORDER_BY.finditer(code):
+        parts = _split_args(args(m))
+        if len(parts) != 1:
+            continue    # (a comparer is given: a culture one is found above)
+        key = _LAMBDA.match(parts[0])
+        if key is None:     # a method group
+            keyed = parts[0].strip().lstrip("@") in strings.methods
+        elif key.group(2) == key.group(1):      # the elements themselves (n => n)
+            keyed = strings.strings_at(code, m.start())
+        else:
+            keyed = strings.string_at(key.group(2), len(key.group(2)))
+        if keyed:
+            report(m.start(), ORDER_BY_WHY % (m.group(1), m.group(1)))
+    for m in _SEARCH.finditer(code):
+        given = args(m)
+        parts = _split_args(given)
+        if not parts or _ORDINAL.search(given) or _CULTURE_COMPARER.search(given) or not strings.is_string(parts[0]):
+            continue
+        # (IndexOf of a List or an array compares with Equals: only a string's own IndexOf counts)
+        if m.group(1) in ("StartsWith", "EndsWith") or strings.string_at(code, m.start()):
+            report(m.start(), SEARCH_WHY % m.group(1))
+    return sorted(found)
+
+
+def culture_scan(root):
+    """The culture rule over every .cs file under root's Assets/WolfArena/Scripts: one line per finding."""
+    out = []
+    for base, dirs, files in walk(os.path.join(root, CULTURE_SCOPE)):
+        dirs.sort()
+        for name in sorted(files):
+            if name.endswith(".cs"):
+                path = os.path.join(base, name)
+                with open(path, encoding="utf-8-sig", errors="replace") as f:
+                    text = f.read()
+                for line, why in culture_problems(text):
+                    out.append("%s:%d: %s" % (os.path.relpath(path, root), line, why))
+    return out
+
+
 def main():
     if not os.path.isfile(os.path.join(ROOT, ".gdignore")):
         problem(".gdignore is missing (the Godot editor and CI would import the Unity folder)")
@@ -192,6 +706,10 @@ def main():
         if name not in asmdefs:
             problem("Assets: no %s.asmdef" % name)
     for line in release_keys_problems(ROOT):
+        problem(line)
+    for line in godot_version_problems(ROOT):
+        problem(line)
+    for line in culture_scan(ROOT):
         problem(line)
 
     settings = os.path.join(ROOT, "ProjectSettings", "ProjectSettings.asset")

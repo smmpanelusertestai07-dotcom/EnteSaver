@@ -1,7 +1,11 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 using WolfArena.App;
@@ -16,18 +20,56 @@ namespace WolfArena.App.Tests
     {
         const string TestApp = "com.lonewolf.arena.unity";   // ProjectSetup.AndroidId: every test build
 
+        Func<Action<StatusResult>, IEnumerator> probe;
+        int probes;
+        Scene before;                                   // the active scene before a test made its own
+        readonly List<Scene> made = new List<Scene>();  // the scenes a test made (unloaded after it)
+
         [SetUp]
         public void NoOverlayYet()
         {
             DebugOverlay.ResetForTests();
             DebugOverlay.CheckServer = false;
+            probe = DebugOverlay.Probe;
+            probes = 0;
         }
 
         [TearDown]
         public void Restore()
         {
             DebugOverlay.ResetForTests();
+            DebugOverlay.Probe = probe;
             DebugOverlay.CheckServer = true;
+        }
+
+        [UnityTearDown]
+        public IEnumerator UnloadTheScenesMade()
+        {
+            if (made.Count > 0 && before.IsValid() && before.isLoaded)
+                SceneManager.SetActiveScene(before);
+            foreach (var scene in made)
+                if (scene.IsValid() && scene.isLoaded)
+                    yield return SceneManager.UnloadSceneAsync(scene);
+            made.Clear();
+        }
+
+        /// <summary>A new empty scene by that name, made the active scene (as a scene load would).</summary>
+        Scene Enter(string name)
+        {
+            if (made.Count == 0)
+                before = SceneManager.GetActiveScene();
+            var scene = SceneManager.CreateScene(name);
+            made.Add(scene);
+            SceneManager.SetActiveScene(scene);
+            return scene;
+        }
+
+        /// <summary>The stand-in for the live GET /v1/status: counted, and answered OK at once.</summary>
+        IEnumerator AnswerAtOnce(Action<StatusResult> done)
+        {
+            probes++;
+            done(new StatusResult(true, 200, 5, ""));
+            yield break;
         }
 
         [Test]
@@ -75,6 +117,24 @@ namespace WolfArena.App.Tests
             Assert.That(overlay.ServerLabel.font.name, Is.EqualTo("ui_semibold"), "the game's text font (Rajdhani SemiBold)");
             Assert.That(overlay.FpsLabel.text, Is.EqualTo("-- FPS"), "until the first half second is measured");
             Assert.That(overlay.ServerLabel.text, Is.EqualTo(""), "no server call in tests");
+            Assert.That(overlay.PlateShown, Is.True, "drawn unless the launch says wa_overlay false");
+        }
+
+        [UnityTest]
+        public IEnumerator APlateNotDrawnStillMeasures()
+        {
+            // For side-by-side screenshots against the Godot game (the launch extra wa_overlay false): nothing
+            // is drawn over the screens' top-right corner, and the overlay goes on measuring (and logging).
+            Assert.That(DebugOverlay.LaunchExtra, Is.EqualTo("wa_overlay"));
+            var overlay = DebugOverlay.Ensure(TestApp);
+            overlay.PlateShown = false;
+            Assert.That(overlay.Canvas.enabled, Is.False, "the canvas is not drawn");
+            float until = Time.realtimeSinceStartup + 3f;
+            while (!overlay.FpsLabel.text.EndsWith(" ms") && Time.realtimeSinceStartup < until)
+                yield return null;
+            StringAssert.IsMatch(@"^\d+ FPS  \d+\.\d ms$", overlay.FpsLabel.text);
+            overlay.PlateShown = true;
+            Assert.That(overlay.Canvas.enabled, Is.True);
         }
 
         [Test]
@@ -94,15 +154,69 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
-        public void TheServerIsAskedAgainAtTheGamesOwnCadence()
+        public void TheServerIsAskedAgainAfterServerApisWaits()
         {
-            // server_api.gd fetch_config: again CFG_REFRESH_S (300) after an answer, CFG_RETRY_S (60) when none came.
+            // server_api.gd's waits for its settings: CFG_REFRESH_S (300) after an answer, CFG_RETRY_S (60) when none came.
             Assert.That(DebugOverlay.SecondsToNextProbe(true), Is.EqualTo(300f));
             Assert.That(DebugOverlay.SecondsToNextProbe(false), Is.EqualTo(60f));
         }
 
         [Test]
-        public void AnAnswerShowsAndPlansTheNextCall()
+        public void TheServerIsNotAskedInAMatchOrWithoutTheFocus()
+        {
+            // server_api.gd: nothing in the background; in a match only the paid challenge's calls.
+            Assert.That(DebugOverlay.CountsDown(true, false), Is.True, "the app has the focus, no match");
+            Assert.That(DebugOverlay.CountsDown(false, false), Is.False, "the app without the focus");
+            Assert.That(DebugOverlay.CountsDown(true, true), Is.False, "a match is on");
+            foreach (var scene in SceneNames.All)
+            {
+                bool match = scene == SceneNames.Arena || scene == SceneNames.TeamArena || scene == SceneNames.TeamArenaNet;
+                Assert.That(DebugOverlay.IsMatchScene(scene), Is.EqualTo(match), scene);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TheWaitStopsWithoutTheFocusAndWhileAMatchSceneIsOn()
+        {
+            var calm = Enter("DebugOverlayTestsLobby");   // not a match, whatever an earlier test left on
+            DebugOverlay.Probe = AnswerAtOnce;
+            DebugOverlay.CheckServer = true;
+            var overlay = DebugOverlay.Ensure(TestApp);
+            overlay.SendMessage("OnApplicationFocus", true);   // whatever the Editor's own window says
+            LogAssert.Expect(LogType.Log, "WolfArena: server OK 5 ms");
+            yield return null;
+            yield return null;
+            Assert.That(probes, Is.EqualTo(1), "asked once at start");
+            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server OK 5 ms"));
+            float left = overlay.NextProbeIn;
+            yield return null;
+            Assert.That(overlay.NextProbeIn, Is.LessThan(left), "counting down: the focus, no match");
+
+            overlay.SendMessage("OnApplicationFocus", false);
+            left = overlay.NextProbeIn;
+            yield return null;
+            yield return null;
+            Assert.That(overlay.NextProbeIn, Is.EqualTo(left), "no focus: the wait stands still");
+            overlay.SendMessage("OnApplicationFocus", true);
+            yield return null;
+            Assert.That(overlay.NextProbeIn, Is.LessThan(left), "the focus back: counting again");
+
+            var match = Enter(SceneNames.TeamArenaNet);
+            yield return null;
+            left = overlay.NextProbeIn;
+            yield return null;
+            yield return null;
+            Assert.That(overlay.NextProbeIn, Is.EqualTo(left), "a match scene is on: the wait stands still");
+            SceneManager.SetActiveScene(calm);
+            yield return SceneManager.UnloadSceneAsync(match);
+            left = overlay.NextProbeIn;
+            yield return null;
+            Assert.That(overlay.NextProbeIn, Is.LessThan(left), "the match is over: counting again");
+            Assert.That(probes, Is.EqualTo(1), "no second call within the wait");
+        }
+
+        [Test]
+        public void AnAnswerShowsShortAndPlansTheNextCall()
         {
             var overlay = DebugOverlay.Ensure(TestApp);
             LogAssert.Expect(LogType.Log, "WolfArena: server OK 85 ms");
@@ -111,9 +225,16 @@ namespace WolfArena.App.Tests
             Assert.That(overlay.ServerLabel.color, Is.EqualTo(Palette.TextDim));
             Assert.That(overlay.NextProbeIn, Is.EqualTo(DebugOverlay.StatusRefreshS));
 
+            // The plate keeps it short (it sits over the screens' top-right corner); the log has the reason.
             LogAssert.Expect(LogType.Log, "WolfArena: server not reachable: Cannot resolve destination host");
             overlay.ShowStatus(new StatusResult(false, 0, 8000, "Cannot resolve destination host"));
-            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server not reachable: Cannot resolve destination host"));
+            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server not reachable"));
+            Assert.That(overlay.ServerLabel.color, Is.EqualTo(Palette.Bad));
+            Assert.That(overlay.NextProbeIn, Is.EqualTo(DebugOverlay.StatusRetryS));
+
+            LogAssert.Expect(LogType.Log, "WolfArena: server error: HTTP 503 maintenance");
+            overlay.ShowStatus(new StatusResult(false, 503, 120, "maintenance"));
+            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server error: HTTP 503"));
             Assert.That(overlay.ServerLabel.color, Is.EqualTo(Palette.Bad));
             Assert.That(overlay.NextProbeIn, Is.EqualTo(DebugOverlay.StatusRetryS));
         }

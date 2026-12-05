@@ -38,10 +38,21 @@ namespace WolfArena.App.Tests
             DebugOverlay.CheckServer = true;
         }
 
+        /// <summary>
+        /// Two frames: the bootstrap's Start has read HandOff (false) before the teardown turns it back on, so it
+        /// never hands over in a later test.
+        /// </summary>
+        static IEnumerator HeldUntilItsStart()
+        {
+            yield return null;
+            yield return null;
+        }
+
         [UnityTest]
         public IEnumerator TheScreenStaysOnAndTheGameAsksForItsFrameRate()
         {
             yield return SceneManager.LoadSceneAsync(SceneNames.Bootstrap, LoadSceneMode.Single);
+            yield return HeldUntilItsStart();
             // display/window/energy_saving/keep_screen_on: true in Godot 4.7.2, and the game keeps it.
             Assert.That(Screen.sleepTimeout, Is.EqualTo(SleepTimeout.NeverSleep), "the screen never dims or locks");
             Assert.That(Application.targetFrameRate, Is.EqualTo(60), "game.gd DEFAULT_SETTINGS.fps");
@@ -61,6 +72,7 @@ namespace WolfArena.App.Tests
                 started = true;
             };
             yield return SceneManager.LoadSceneAsync(SceneNames.Bootstrap, LoadSceneMode.Single);
+            yield return HeldUntilItsStart();
             Assert.That(started, Is.True, "the bootstrap's Awake started the app");
             Assert.That(Application.targetFrameRate, Is.EqualTo(90), "the saved 90 FPS, not the default 60");
             Assert.That(Screen.sleepTimeout, Is.EqualTo(SleepTimeout.NeverSleep));

@@ -28,7 +28,8 @@ export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPE
 export DOTNET_CLI_UI_LANGUAGE=en   # (dotnet's messages, whatever the locale: the counts read them)
 export VSTEST_ARTIFACTS_DIRECTORY="$here/../Dotnet/TestResults"
 python3 "$here/check_project.py" || exit 1
-# (the unit tests of check_project.py's own rules: bad manifests, lock files and key setters)
+# (the unit tests of check_project.py's own rules: bad manifests, lock files, key setters, the Godot version,
+# the culture rule)
 if ! py_out="$(python3 "$here/test_check_project.py" 2>&1)"; then
   printf '%s\n' "$py_out"
   echo "dotnet_test: FAILED: Tools/test_check_project.py"
