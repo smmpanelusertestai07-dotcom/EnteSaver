@@ -562,12 +562,25 @@ func run(at: Node) -> int:
 	lobby.friends.open("rooms")
 	await at.wait(0.8)
 	m = lobby.dialogs.modal
-	_check(m.find_child("PaidClosed", true, false) != null and m.find_child("PaidEmptyCreate", true, false) != null and not _has_code(m),
-		"PAID CUSTOM switched off: NOT AVAILABLE RIGHT NOW, CREATE PAID ROOM stays")
+	_check(m.find_child("PaidClosed", true, false) != null and m.find_child("PaidEmptyCreate", true, false) == null
+		and (m.find_child("RoomsCreate", true, false) as Button).disabled and not _has_code(m),
+		"PAID CUSTOM switched off: NOT AVAILABLE RIGHT NOW and why, nothing that looks usable (CREATE PAID greyed, no big CREATE PAID ROOM)")
 	var all_tab := m.find_child("RoomsTab_0", true, false) as Button
 	_check(_text(m, "RoomsCount") == "" and all_tab != null and not all_tab.text.right(1).is_valid_int(),
 		"PAID CUSTOM switched off: no room counts (%s, '%s')" % [all_tab.text if all_tab else "?", _text(m, "RoomsCount")])
 	await at.shot("u19c_paid_closed")
+	# switched on again while PAID CUSTOM is open: CREATE PAID usable again, the list back
+	var keep_off := _cfg.duplicate(true)
+	_cfg = {}
+	Server.fetch_config()
+	await _until(func() -> bool: return not (lobby.dialogs.modal.find_child("RoomsCreate", true, false) as Button).disabled, 3.0)
+	m = lobby.dialogs.modal
+	_check(not (m.find_child("RoomsCreate", true, false) as Button).disabled and m.find_child("PaidClosed", true, false) == null,
+		"PAID CUSTOM switched on again while open: CREATE PAID usable again")
+	_cfg = keep_off
+	Server.fetch_config()
+	await _until(func() -> bool: return (lobby.dialogs.modal.find_child("RoomsCreate", true, false) as Button).disabled, 3.0)
+	_check((lobby.dialogs.modal.find_child("RoomsCreate", true, false) as Button).disabled, "... and switched off again: greyed again")
 	lobby.dialogs.close_modal()
 	# a maintenance: the lobby's line says the server's text; every part says it
 	_cfg = {"maintenance": "SERVER MAINTENANCE TILL 6 PM. PRACTICE STILL WORKS.", "notice": "NEW SEASON STARTS FRIDAY"}

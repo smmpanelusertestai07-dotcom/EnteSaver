@@ -149,6 +149,7 @@ static func build_bar(lf: LobbyFriends, v: VBoxContainer) -> void:
 		bar.add_child(quick)
 	var make := UI.button("CREATE PAID" if lf.rooms_paid else "CREATE", 22, "primary", Vector2(250 if lf.rooms_paid else 210, UI.TOUCH_MIN))
 	make.name = "RoomsCreate"
+	make.disabled = lf.rooms_paid and Server.closed_why("paid") != ""     # (paid rooms closed: greyed, the list says why; fill_paid follows)
 	make.pressed.connect(lf.create_page.bind(lf.rooms_paid))
 	bar.add_child(make)
 	v.add_child(bar)
@@ -586,6 +587,9 @@ static func fill_paid(lf: LobbyFriends, list: VBoxContainer, page: Control) -> v
 				(kid as Button).queue_redraw()      # (the time left before each closes)
 		return
 	lf._net_sig = sig
+	var make := page.find_child("RoomsCreate", true, false) as Button if page else null
+	if make:
+		make.disabled = shut != ""         # (CREATE PAID greyed while paid rooms are closed: the list says why)
 	for c in list.get_children():
 		list.remove_child(c)
 		c.queue_free()
@@ -600,9 +604,9 @@ static func fill_paid(lf: LobbyFriends, list: VBoxContainer, page: Control) -> v
 
 
 ## PAID CUSTOM while paid rooms are closed (switched off by the owner, or a maintenance: `why`, the
-## server's own words when it sent some): NOT AVAILABLE RIGHT NOW and why, never an error code;
-## CREATE PAID ROOM stays and says the same (LobbyFriends.create_page). Free rooms go on.
-static func paid_closed(lf: LobbyFriends, why: String) -> Control:
+## server's own words when it sent some): NOT AVAILABLE RIGHT NOW and why, never an error code, and
+## nothing to tap (the bar's CREATE PAID greyed: build_bar, fill_paid). Free rooms go on.
+static func paid_closed(_lf: LobbyFriends, why: String) -> Control:
 	var box := VBoxContainer.new()
 	box.name = "PaidClosed"
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -617,11 +621,6 @@ static func paid_closed(lf: LobbyFriends, why: String) -> Control:
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(sub)
-	var make := UI.hero_button("CREATE PAID ROOM", 28, Vector2(380, 72), "light")
-	make.name = "PaidEmptyCreate"
-	make.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	make.pressed.connect(lf.create_page.bind(true))
-	box.add_child(make)
 	return box
 
 
