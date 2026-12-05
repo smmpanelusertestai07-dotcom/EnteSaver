@@ -132,6 +132,12 @@ export async function serveFile(req, env, ctx, m, name, token, now) {
     // (Cache-Control no-store, as every answer of respond(): the next publish moves it)
     return respond(302, '', 'text/plain; charset=utf-8', { location: `/${token}/${b.name}` });
   }
+  return sendFile(req, env, ctx, b, now, true);
+}
+
+// Build b's file for GET and HEAD, by the rules above (also the test build's: src/test.js). count:
+// whether the download counter counts it (a test download never is).
+export function sendFile(req, env, ctx, b, now, count) {
   const headers = fileHeaders(b);
   // the conditions in the order of RFC 9110 13.2.2: If-Match, If-None-Match, then If-Range
   if (!matches(req, headers.etag)) {
@@ -163,9 +169,9 @@ export async function serveFile(req, env, ctx, m, name, token, now) {
   // connection is not a new download) and once when its last byte has gone out.
   const startsAt0 = start === 0;
   const reachesEnd = end === b.size - 1;
-  if (startsAt0) ctx.waitUntil(counted(env, b, 'started', now));
+  if (count && startsAt0) ctx.waitUntil(counted(env, b, 'started', now));
   ctx.waitUntil(
-    s.done.then((ok) => (ok && reachesEnd ? counted(env, b, 'done', Date.now()) : undefined)),
+    s.done.then((ok) => (count && ok && reachesEnd ? counted(env, b, 'done', Date.now()) : undefined)),
   );
   return new Response(s.readable, { status, headers });
 }
