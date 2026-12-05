@@ -7,8 +7,10 @@ using System.Collections.Generic;
 
 namespace WolfArena.Core
 {
-    // GDict, GV and GodotJson live in their own files beside this one (GDict.cs, GV.cs, GodotJson.cs), with
-    // the signatures this contract gave them; GodotNumbers.cs and Grisu2.cs hold the number spelling they share.
+    // GDict, GV, GodotJson and GStr live in their own files beside this one (GDict.cs, GV.cs, GodotJson.cs,
+    // GStr.cs with GStrFormat.cs), with the signatures this contract gave them (GStr adds Lpad, Rpad, HexToInt,
+    // UriEncode, CEscape, JsonEscape, Chr and UnicodeAt); GodotNumbers.cs and Grisu2.cs hold the number spelling
+    // they share, GodotCaseTable.cs GStr's upper / lower case tables.
 
     /// Godot's maths functions with Godot's exact rules (round half away from zero, fposmod, lerp_angle...).
     public static class GMath
@@ -60,40 +62,6 @@ namespace WolfArena.Core
         /// The global randi() / randf() / randi_range() / shuffle() generator (randomized at start).
         public static Pcg32 Global => throw new NotImplementedException();
         public void Shuffle<TItem>(IList<TItem> list) => throw new NotImplementedException();   // Array.shuffle()
-    }
-
-    /// Godot's String and PackedByteArray behaviour. Godot strings count Unicode code points (a C# string
-    /// counts UTF-16 units): use Length / Substr / Left / Right where text can hold emoji (names, chat).
-    public static class GStr
-    {
-        public static uint Hash(string s) => throw new NotImplementedException();                 // String.hash()
-        public static string Sha256Text(string s) => throw new NotImplementedException();         // sha256_text()
-        public static byte[] Sha256Buffer(string s) => throw new NotImplementedException();       // sha256_buffer()
-        public static string Md5Text(string s) => throw new NotImplementedException();            // md5_text()
-        public static string HexEncode(byte[] b) => throw new NotImplementedException();          // hex_encode()
-        public static byte[] HexDecode(string hex) => throw new NotImplementedException();        // hex_decode()
-        public static string Base64(byte[] b) => throw new NotImplementedException();             // Marshalls.raw_to_base64
-        public static byte[] FromBase64(string s) => throw new NotImplementedException();         // Marshalls.base64_to_raw ([] on error)
-        public static byte[] Utf8(string s) => throw new NotImplementedException();               // to_utf8_buffer()
-        public static string FromUtf8(byte[] b) => throw new NotImplementedException();           // get_string_from_utf8()
-        /// GDScript's  "fmt" % [args]: %s %d %f %x %X %c %%, widths, "-", "0", "+", ".N", "*".
-        public static string Format(string fmt, params object[] args) => throw new NotImplementedException();
-        public static string Num(double v, int decimals = -1) => throw new NotImplementedException();  // String.num()
-        public static string PadZeros(string s, int digits) => throw new NotImplementedException();
-        public static string PadDecimals(string s, int digits) => throw new NotImplementedException();
-        public static long ToInt(string s) => throw new NotImplementedException();                // to_int()
-        public static double ToFloat(string s) => throw new NotImplementedException();            // to_float()
-        public static bool IsValidInt(string s) => throw new NotImplementedException();
-        public static bool IsValidFloat(string s) => throw new NotImplementedException();
-        public static bool IsValidHexNumber(string s, bool withPrefix = false) => throw new NotImplementedException();
-        public static string ToUpper(string s) => throw new NotImplementedException();
-        public static string ToLower(string s) => throw new NotImplementedException();
-        public static string StripEdges(string s, bool left = true, bool right = true) => throw new NotImplementedException();
-        public static List<string> Split(string s, string delimiter, bool allowEmpty = true, int maxsplit = 0) => throw new NotImplementedException();
-        public static int Length(string s) => throw new NotImplementedException();
-        public static string Substr(string s, int from, int len = -1) => throw new NotImplementedException();
-        public static string Left(string s, int n) => throw new NotImplementedException();
-        public static string Right(string s, int n) => throw new NotImplementedException();
     }
 
     /// Godot's Vector2 / Vector3 (32-bit components) for engine-free code. Coordinates stay in Godot's
