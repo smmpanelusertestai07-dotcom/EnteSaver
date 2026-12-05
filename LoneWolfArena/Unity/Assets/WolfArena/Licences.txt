@@ -120,9 +120,9 @@ Resources/Art/character/*.glb - the character's base body, skin, hair and clothe
   rigged and animated for this game. Copied unchanged from the Godot game (assets/character). Credited
   in the notice as the Godot game does.
 
-Resources/Art/props/*.glb, Resources/Audio/* (sounds and music)
-  Made for this game with the scripts in the Godot game's source: ours. Copied unchanged from the Godot
-  game (assets/props, assets/audio).
+Resources/Art/props/*.glb, Resources/Audio/* (sounds and music), Resources/Boot/boot_splash.png
+  Made for this game with the scripts in the Godot game's source (the boot splash: tools/media/make_icon.py):
+  ours. Copied unchanged from the Godot game (assets/props, assets/audio, assets/ui).
 
 NOT SHIPPED (the Editor and the tests only)
 

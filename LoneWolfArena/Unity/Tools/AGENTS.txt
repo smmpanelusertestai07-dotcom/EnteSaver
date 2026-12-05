@@ -8,8 +8,8 @@ WHERE THINGS ARE
     Assets/WolfArena/Tests/<Area>/       its tests: WolfArena.<Area>.Tests.asmdef
     Assets/WolfArena/Resources           what code loads by name at run time (Resources.Load; it all ships):
                                          Art/character, Art/props (the Godot game's GLB models), Audio
-                                         (its sounds), Fonts (its fonts), same file names; Art/UI, Art/Hud,
-                                         Art/Textures for the ui, hud and world lanes
+                                         (its sounds), Fonts (its fonts), Boot (its boot splash), same file
+                                         names; Art/UI, Art/Hud, Art/Textures for the ui, hud and world lanes
     Assets/WolfArena/Scenes              one scene per SceneNames.All entry (made by ProjectSetup; see SCENES)
     Assets/WolfArena/Settings/URP        the URP assets of the four graphics levels (made by ProjectSetup)
     Assets/WolfArena/Licences.txt        every part made by others, with its licence and, for what ships,
@@ -143,11 +143,16 @@ SCENES (no Editor-made assets in lanes: PLAN 2.3)
     SceneEntry adds that component in Awake (one entry per scene: a second type for the same scene
     throws). Nothing registered: one log line, the scene stays empty. The scene's Main Camera is the
     entry's to use, move or replace.
-  - Bootstrap calls AppRoot.Start() first thing in Awake: the services in Godot's autoload order, each
-    lane's step in its own App/Register<Lane>.cs (a partial method). Then it makes the DebugOverlay
-    (App/DebugOverlay.cs: FPS, mean frame time and the server's GET /v1/status in a plate at the top
-    right, above every scene and canvas, for the app's whole life; touches go through it; none in a
-    release build, the com.lonewolf.arena package). After its first two frames it HANDS OVER: to the
+  - Bootstrap's Awake, before any other code of the game: what Godot applies from project.godot before
+    its autoloads (Bootstrap.ApplyEngineDefaults: the screen never dims or locks, as Godot's default
+    keep_screen_on; 60 FPS, game.gd's default), then AppRoot.Start(): the services in Godot's autoload
+    order, each lane's step in its own App/Register<Lane>.cs (a partial method); a saved setting a step
+    applies there (the player's FPS, as game.gd _ready does) is the one that stays. Then it makes the
+    DebugOverlay (App/DebugOverlay.cs: FPS, mean frame time and the server's GET /v1/status in a plate at
+    the top right, above every scene and canvas, for the app's whole life; touches go through it; none in
+    a release build, the com.lonewolf.arena package). Its own screen is the Godot game's boot splash
+    (project.godot application/boot_splash: Resources/Boot/boot_splash.png at its own pixel size, centred
+    on bg_color; no text: the version goes to the log). After its first two frames it HANDS OVER: to the
     Loading scene (loading.gd, which goes on through ISceneFlow) once a scene flow is registered and
     Loading has its entry, else straight to the Arena (today's build). Logcat says which and why
     ("WolfArena: bootstrap hands over to Arena (no scene flow registered yet)").
