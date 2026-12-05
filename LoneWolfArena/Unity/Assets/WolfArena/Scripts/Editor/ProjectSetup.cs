@@ -147,6 +147,8 @@ namespace WolfArena.EditorTools
             // in Android/data/<package>/files, which other apps with the storage permission can read on
             // Android 7.1 to 9, and where the Godot game's files are not.
             PlayerSettings.Android.preferredDataLocation = AndroidPreferredDataLocation.ForceInternal;
+            // Write access internal: no external storage permission (the game writes only its own files).
+            PlayerSettings.Android.forceSDCardPermission = false;
             PlayerSettings.enableCrashReportAPI = false;
             // No hardware statistics to Unity (Player settings "submitAnalytics"; no API for it in 6.3).
             var player = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset").FirstOrDefault();
@@ -376,6 +378,8 @@ namespace WolfArena.EditorTools
             Expect(PlayerSettings.Android.preferredDataLocation == AndroidPreferredDataLocation.ForceInternal,
                 "Android data location must be ForceInternal (internal storage, as the Godot game's user://): "
                 + "the account key and the signed save never go where other apps can read them");
+            Expect(!PlayerSettings.Android.forceSDCardPermission,
+                "Android write access must be internal (no external storage permission: the game writes only its own files)");
             Expect(!PlayerSettings.Android.useCustomKeystore && string.IsNullOrEmpty(PlayerSettings.Android.keystoreName)
                 && string.IsNullOrEmpty(PlayerSettings.Android.keyaliasName)
                 && string.IsNullOrEmpty(PlayerSettings.Android.keystorePass)

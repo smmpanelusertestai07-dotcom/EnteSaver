@@ -1,18 +1,42 @@
 WOLF ARENA (Unity) - THE PARTS MADE BY OTHERS AND THEIR LICENCES
 
 The rule: only free parts whose licence allows use in a closed-source commercial game shipped in an APK
-(MIT, BSD, Apache-2.0, zlib, the Unity Companion License, CC0, the SIL Open Font License for fonts). No
-paid assets. Whoever adds a package, plugin, font, model, sound or code file made by others adds its line
-here in the same commit. The versions are the ones in Packages/packages-lock.json.
+(MIT, BSD, Apache-2.0, zlib, Boost, the Unity Companion License, CC0, the SIL Open Font License for fonts).
+No paid assets. Whoever adds a package, plugin, font, model, sound or code file made by others adds its
+entry here in the same commit. The versions are the ones in Packages/packages-lock.json and, for the
+Android libraries, the ones Unity's Android build (its Gradle template) takes.
+
+Two checks read this file. Tools/check_project.py refuses a package in packages-lock.json that it does
+not name. Tools/build_apk.sh refuses an APK holding a Java class or a native library that no
+"In the APK:" line names (Java packages as name.*, native libraries as libname.so).
+
+THE GAME'S LICENCE NOTICE. Entries marked NOTICE need their copyright lines and licence text to go with
+the game. The Unity game prints them as the Godot game does (scripts/licences.gd: Licences.publish()
+prints the notices to the system log, logcat on Android, at start): the port of licences.gd (not yet
+written) prints, in this order, the game's own line ("an original game ... except the parts credited
+below"), the CHARACTER line (CC0), the FONTS line with Fonts/LICENSE.txt, "Made with Unity" (the engine),
+then every NOTICE entry below with its copyright lines, then the licence texts: the Apache License 2.0
+(with the LLVM Exceptions for libc++), the MIT licence (RadeonRays, the Sobol sampler, musl), NVIDIA's
+FXAA licence (its conditions and disclaimer word for word), the Boost and zlib licences. The texts come
+from the packages' own "Third Party Notices" and LICENSE files (Library/PackageCache) and, for the
+Android libraries, the Apache License 2.0; they are shipped inside the game, never downloaded.
 
 SHIPPED IN THE APK
 
-Unity engine runtime (Unity 6.3 LTS, Unity Personal)
-  Unity's terms of service. The engine's own third-party components are covered by Unity.
+Unity engine runtime (Unity 6.3 LTS, Unity Personal): the engine (libunity.so, libmain.so), the IL2CPP
+runtime with the game's C# compiled into it (libil2cpp.so), Unity's Java player, its JNI bridge and the
+FMOD audio glue
+  Unity's terms of service; the engine's own third-party components are covered by Unity. The notice
+  says "Made with Unity".
+  In the APK: com.unity3d.* bitter.jnibridge.* org.fmod.* libunity.so libmain.so libil2cpp.so
+
+The game's own Android resources (the R classes the build makes for our package)
+  Ours.
+  In the APK: com.lonewolf.*
 
 Built-in engine modules (com.unity.modules.*): ai (NavMesh pathfinding; not Unity AI), androidjni,
-animation, audio, imageconversion, imgui, jsonserialize, particlesystem, physics, screencapture, ui,
-uielements, unitywebrequest
+animation, audio, hierarchycore, imageconversion, imgui, jsonserialize, particlesystem, physics,
+screencapture, terrain, ui, uielements, unitywebrequest
   Part of the engine (as above).
 
 com.unity.render-pipelines.universal 17.3.0, com.unity.render-pipelines.core 17.3.0,
@@ -20,26 +44,72 @@ com.unity.render-pipelines.universal-config 17.0.3, com.unity.shadergraph 17.3.0
 Pipeline and its shaders), com.unity.ugui 2.0.0 (uGUI), com.unity.collections 2.7.1,
 com.unity.mathematics 1.3.3 (used by URP and glTFast)
   Unity Companion License (copyright Unity Technologies ApS): free, royalty-free use, change and
-  distribution in applications made with a Unity engine licence. No notice needed in the game.
+  distribution in applications made with a Unity engine licence. Unity's own code needs no notice; the
+  third-party code inside these packages (their "Third Party Notices") does, as it can ship in the
+  game's shaders and code:
+  - FXAA 3.11 (URP's FXAA3_11.hlsl): Copyright (c) 2014-2015, NVIDIA CORPORATION. BSD-style licence:
+    a binary must reproduce the copyright notice, the conditions and the disclaimer. NOTICE.
+  - RadeonRays 4.1 (render-pipelines.core, unified ray tracing): Copyright (c) 2021 Advanced Micro
+    Devices, Inc. MIT. NOTICE.
+  - Sobol sampler (render-pipelines.core): Copyright (c) 2023 Leonhard Gruenschloss. MIT. NOTICE.
+  - Bullet Physics SDK parts (render-pipelines.core): zlib; no notice required in a binary (an
+    acknowledgement is welcome): the notice names it.
 
 com.unity.burst 1.8.31 (used by Collections)
   Source: Unity Companion License; binaries: Unity Package Distribution License (copyright Unity
-  Technologies). Free use in applications made with Unity.
+  Technologies). Free use in applications made with Unity. The code Burst compiles for the game
+  (lib_burst_generated.so) can carry parts of musl's maths (Copyright (c) 2005-2019 Rich Felker, et al.,
+  MIT: NOTICE), SLEEF (Boost Software License 1.0: no notice needed for machine code) and LLVM's runtime
+  (Apache License 2.0 with LLVM Exceptions: no notice needed for code embedded by compiling). Burst's
+  compiler parts (gRPC, Protobuf, mimalloc, Mono.Cecil, Smash, xxHash) stay in the Editor.
+  In the APK: lib_burst_generated.so
 
 com.unity.cloud.gltfast 6.21.0 (glTFast: imports the GLB models; its shaders ship in the game)
   Apache License 2.0, copyright 2023 Unity Technologies and the Unity glTFast authors. Free commercial
-  use, change and distribution; a copy of the licence and the copyright notice must go with the game
-  (the game's licence notice, as the Godot game's Licences.publish() prints its notices to the log).
+  use, change and distribution; a copy of the licence and the copyright notice go with the game. NOTICE.
+
+AndroidX (Android Jetpack) from Unity's Android build: androidx.appcompat 1.6.1, androidx.constraintlayout
+2.1.4, androidx.core 1.9.0 and what they pull in (activity, annotation, arch core, collection, concurrent
+futures, cursoradapter, customview, drawerlayout, emoji2, fragment, interpolator, lifecycle, loader,
+resourceinspection, savedstate, startup, tracing, vectordrawable, versionedparcelable, viewpager); the
+android.support.v4 classes are androidx.core's compatibility stubs
+  Apache License 2.0, copyright The Android Open Source Project. NOTICE.
+  In the APK: androidx.* android.support.v4.*
+
+Android Game Development Kit from Unity's Android build: GameActivity 4.4.0 (androidx.games:games-activity:
+the Java GameActivity and GameTextInput, libgame.so) and Frame Pacing 2.1.2 (androidx.games:
+games-frame-pacing, Swappy: libswappywrapper.so)
+  Apache License 2.0, copyright The Android Open Source Project. NOTICE.
+  In the APK: com.google.androidgamesdk.* libgame.so libswappywrapper.so
+
+Guava ListenableFuture (com.google.guava:listenablefuture 1.0, used by AndroidX)
+  Apache License 2.0, copyright The Guava Authors. NOTICE.
+  In the APK: com.google.common.util.concurrent.*
+
+Kotlin standard library (org.jetbrains.kotlin:kotlin-stdlib) and kotlinx.coroutines
+(org.jetbrains.kotlinx:kotlinx-coroutines-core and -android), used by AndroidX
+  Apache License 2.0, copyright JetBrains s.r.o. and Kotlin Programming Language contributors. NOTICE.
+  In the APK: kotlin.* kotlinx.coroutines.*
+
+JetBrains Java Annotations (org.jetbrains:annotations, with org.intellij.lang.annotations)
+  Apache License 2.0, copyright JetBrains s.r.o. NOTICE.
+  In the APK: org.jetbrains.annotations.* org.intellij.lang.annotations.*
+
+LLVM libc++ (libc++_shared.so, the C++ library of the Android NDK in Unity's Android support)
+  Apache License 2.0 with LLVM Exceptions, copyright the LLVM project's contributors. The library ships
+  whole, so its licence goes with the game. NOTICE.
+  In the APK: libc++_shared.so
 
 Fonts/ - Rajdhani (ui_semibold.ttf, ui_bold.ttf; Indian Type Foundry), Teko (number.ttf,
 number_light.ttf; The Teko Project Authors), Bebas Neue (title.ttf; The Bebas Neue Project Authors)
   SIL Open Font License 1.1: free use, embedding and distribution, commercial included; the licence
   text stays with the fonts (Fonts/LICENSE.txt, the copyright lines and the whole licence); the fonts
-  may not be sold on their own. Copied unchanged from the Godot game (assets/fonts).
+  may not be sold on their own. Copied unchanged from the Godot game (assets/fonts). NOTICE.
 
 Art/character/*.glb - the character's base body, skin, hair and clothes
   From the MakeHuman / MPFB2 asset packs, CC0 1.0 (public domain dedication); assembled, recoloured,
-  rigged and animated for this game. Copied unchanged from the Godot game (assets/character).
+  rigged and animated for this game. Copied unchanged from the Godot game (assets/character). Credited
+  in the notice as the Godot game does.
 
 Art/props/*.glb, Audio/* (sounds and music)
   Made for this game with the scripts in the Godot game's source: ours. Copied unchanged from the Godot
@@ -47,7 +117,7 @@ Art/props/*.glb, Audio/* (sounds and music)
 
 NOT SHIPPED (the Editor and the tests only)
 
-com.unity.test-framework 1.6.0, com.unity.test-framework.performance 3.7.0,
+com.unity.test-framework 1.6.0, com.unity.test-framework.performance 3.7.0 (Perfolizer inside: MIT),
 com.unity.nuget.mono-cecil 1.11.6 (Mono.Cecil itself: MIT)
   Unity Companion License.
 com.unity.searcher 4.9.5 (Shader Graph's Editor)

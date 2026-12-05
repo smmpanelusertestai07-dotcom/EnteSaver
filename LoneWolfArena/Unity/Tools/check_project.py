@@ -17,9 +17,9 @@
   references and its NUnit tests.
 - ProjectSettings: companyName "Wolf Arena", no Unity Cloud project or organization id, every Unity
   service and data opt-in off; the Android saves in internal storage (AndroidPreferredDataLocation 2,
-  ForceInternal, as the Godot game's user://); no keystore or alias in Unity, and no C# under Assets that
-  gives Unity one (Tools/build_apk.sh signs a release APK with apksigner: Unity would write the password
-  into the build slot in plain text).
+  ForceInternal, as the Godot game's user://; ForceSDCardPermission 0, write access internal); no
+  keystore or alias in Unity, and no C# under Assets that gives Unity one (Tools/build_apk.sh signs a
+  release APK with apksigner: Unity would write the password into the build slot in plain text).
 - Packages: only from Unity (built in, or the registry https://packages.unity.com): no scopedRegistries,
   every manifest dependency a plain version (no git URL, file: path or tarball), every packages-lock.json
   entry built in or from that registry; no Unity service, analytics, cloud or AI package at any depth
@@ -189,6 +189,9 @@ def main():
         if not re.search(r"^\s*AndroidPreferredDataLocation: 2\s*$", text, re.M):
             problem("ProjectSettings: AndroidPreferredDataLocation must be 2 (ForceInternal: the saves in internal "
                     "storage, as the Godot game's user://; ProjectSetup.ApplyPlayer and `uwrun setup`)")
+        if not re.search(r"^\s*ForceSDCardPermission: 0\s*$", text, re.M):
+            problem("ProjectSettings: ForceSDCardPermission must be 0 (write access internal: no external storage "
+                    "permission; ProjectSetup.ApplyPlayer and `uwrun setup`)")
         for key in ("AndroidKeystoreName", "AndroidKeyaliasName"):
             # (empty, or Unity's marker for an empty path in the project: '{inproject}: ')
             if re.search(r"^\s*%s:[ \t]*(?!'\{inproject\}: '[ \t]*$)\S" % key, text, re.M):

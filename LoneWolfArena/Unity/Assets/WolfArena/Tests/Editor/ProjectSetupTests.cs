@@ -22,6 +22,7 @@ namespace WolfArena.EditorTools.Tests
             // As the Godot game's user://: never Android/data/<package>/files, which other apps can read
             // on Android 7.1 to 9.
             Assert.That(PlayerSettings.Android.preferredDataLocation, Is.EqualTo(AndroidPreferredDataLocation.ForceInternal));
+            Assert.That(PlayerSettings.Android.forceSDCardPermission, Is.False, "write access must stay internal");
         }
 
         [Test]

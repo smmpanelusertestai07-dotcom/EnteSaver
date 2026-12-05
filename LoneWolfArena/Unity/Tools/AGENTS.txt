@@ -10,10 +10,12 @@ WHERE THINGS ARE
     Assets/WolfArena/Scenes              Bootstrap.unity (the first scene) and the others
     Assets/WolfArena/Resources           only what code loads by name at run time (it all ships)
     Assets/WolfArena/Settings/URP        the URP assets of the four graphics levels (made by ProjectSetup)
-    Assets/WolfArena/Licences.txt        every part made by others, with its licence
+    Assets/WolfArena/Licences.txt        every part made by others, with its licence and, for what ships,
+                                         its "In the APK:" line (build_apk.sh checks the APK against it)
     Dotnet/                              the engine-free assemblies as plain .NET projects, for dotnet test
     Tools/                               uwrun.sh (and its self-test test_uwrun.sh), dotnet_test.sh,
-                                         check_project.py, build_apk.sh, install_uwrun.sh, this file
+                                         check_project.py (and test_check_project.py), build_apk.sh (and
+                                         test_build_apk.sh), install_uwrun.sh, this file
     Goldens/<Area>/                      golden files for tests (made by Godot; outside Assets)
     Logs/                                (git-ignored) your runs' logs and test results, from uwrun
   The Godot game (everything in LoneWolfArena/ outside Unity/) is the reference for every value, timing,
@@ -36,7 +38,8 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
   uwrun status
       The slots, who holds them, the Unity Editors running.
   Tools/dotnet_test.sh [filter]
-      check_project.py, then the engine-free assemblies' NUnit tests under dotnet: seconds, no Unity.
+      check_project.py and its unit tests, then the engine-free assemblies' NUnit tests under dotnet:
+      seconds, no Unity.
       The filter is dotnet test's (for example "FullyQualifiedName~Wa1").
   python3 Tools/check_project.py
       The house rules below, in a second. Fix every line it prints.
@@ -50,7 +53,15 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
     uwrun setup <worktree>           re-applies ProjectSetup (player, quality, URP, services) and copies
                                      ProjectSettings and the assets it made back into the worktree
     Tools/build_apk.sh [--release] <worktree> <out.apk>
-                                     the release build (the game's key, read at build time) and its checks
+                                     the integrator's build and its checks (signer, package, ABIs,
+                                     alignment, permissions, manifest, every Java package and native
+                                     library named in Licences.txt); the APK lands at <out.apk> only when
+                                     all pass. --release only for com.lonewolf.arena: Unity builds with
+                                     the debug key, then apksigner re-signs with the game's key, read at
+                                     build time from its file (never by Unity or Gradle)
+    UW_ENV=<env.sh> Tools/test_build_apk.sh [debug.apk]
+                                     build_apk.sh's tests with a throwaway key on a debug APK from
+                                     `uwrun apk` (seconds, no Unity): after any change to build_apk.sh
     UW_ENV=<env.sh> Tools/install_uwrun.sh
                                      installs this worktree's uwrun.sh as the machine's `uwrun`: run it
                                      after a change to uwrun.sh is merged (it runs the self-test first)
@@ -77,6 +88,10 @@ THE UNITY EDITOR
   - Packages/manifest.json (packages) and ProjectSettings are the integrator's: a change re-imports every
     slot's Library (long). Project settings are code: Scripts/Editor/ProjectSetup.cs (Apply, Check);
     change them there and run `uwrun setup`, never by editing ProjectSettings/*.asset by hand.
+  - The game's files stay in the app's internal storage (PlayerSettings: write access internal, data
+    location ForceInternal; the manifest: no app backup), as the Godot game's user:// does: the save and
+    its keys never sit where other apps or a backup can read them. ProjectSetup and AndroidManifestSetup
+    set them; Check, check_project.py and build_apk.sh refuse anything else.
   - Scenes for the build: ProjectSettings/EditorBuildSettings.asset; Bootstrap.unity stays first.
 
 ASSEMBLIES AND LAYERS
@@ -129,9 +144,18 @@ RULES IN SHORT
   - Never upload code, assets, logs or chat to any outside service (no online converters, AI services,
     pastebins). Unity's online services stay off: no Analytics, Cloud Diagnostics, Cloud Build, Unity AI,
     Collaborate or Unity VCS; ProjectSettings never carries a Unity Cloud project or organization id.
-  - Packages only from the Unity registry, and only free ones whose licence allows a closed-source
-    commercial game in an APK (MIT, BSD, Apache-2.0, zlib, the Unity Companion License); each one listed
-    in Assets/WolfArena/Licences.txt. No paid assets.
+  - Packages only from the Unity registry (packages.unity.com or built in: no git, file, tarball or
+    embedded packages, no scoped registries; plain versions in manifest.json), and only free ones whose
+    licence allows a closed-source commercial game in an APK (MIT, BSD, Apache-2.0, zlib, the Unity
+    Companion License); each one listed in Assets/WolfArena/Licences.txt. No paid assets. ProjectSetup's
+    Check and check_project.py refuse the rest, at any depth of the dependencies.
   - Never sign Unity in or out or touch its licence. The release key never leaves the integrator's key
-    folder; only Tools/build_apk.sh --release reads it, at build time.
+    folder; only Tools/build_apk.sh --release reads it, at build time, and only apksigner and keytool get
+    it. It never goes to Unity: no keystore, alias or password in PlayerSettings, and no code sets one
+    (Unity writes them in plain text into the slot and Gradle's caches; check_project.py refuses such
+    code, uwrun refuses an APK build that saw one and wipes what it wrote).
+  - Never open the key folder (release.keystore, release.pass, save_secret, vsphone.env), not even to
+    check for a leak: a leak check searches for key-shaped things (keystore settings, storePassword or
+    keyPassword, private key blocks, long random strings) and reports what it found; the integrator
+    compares those with the real values.
   - The cloud phones are for testing this game only: never open or drive another app on them.
