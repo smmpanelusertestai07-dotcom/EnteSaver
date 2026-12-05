@@ -1691,7 +1691,8 @@ Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite
   answered (a copy then: `Cloud.take_copy_later`). Save (POST /v1/restore/save, signed) only with
   the lobby on screen: after the hello, when the copied fields change (`SAVE_GAP_MS` apart) and
   every `REFRESH_MS`; the copy filed there is read back before a run's first save (another phone on
-  the same id: a "shared" mark, then nothing more). DELETE MY DATA: `restore.forget` signs POST
+  the same id: a "shared" mark, then no more saves; the phone with the mark looks once a run and
+  files it again over the other phone's copy). DELETE MY DATA: `restore.forget` signs POST
   /v1/restore/forget before the key goes (`ServerApi.request_signed`: pre-signed, queued first) and
   keeps it in user://restore_forget.owed until the server answers. State user://restore_state.json.
   Log markers: "restore on" / "restore off", "restore found", "restore shared", "profile restored",

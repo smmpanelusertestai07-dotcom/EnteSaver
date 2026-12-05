@@ -61,9 +61,12 @@ extends RefCounted
 ##   is caught as soon as both have saved: before the first save of each run the copy is read back
 ##   (`check`), and a copy of this account made by another install, or of another account after this
 ##   key had saved, means the id is shared: the phone files a mark there instead (shared), which every
-##   later look-up on that id obeys (no restore, no save), and stops here. Until both have saved, the
-##   second phone of such a pair could take the first one's account: the remaining risk, limited to
-##   phone images the checks above do not catch.
+##   later look-up on that id obeys (no restore, no save), and stops here. The other phone saves
+##   without looking for the rest of a run in which it has looked, which can replace the mark: so a
+##   phone with the mark looks once a run (`mark`) and files it again over anything else it finds.
+##   Until both have saved (or while a save of the other has replaced the mark), a reinstall on one
+##   phone of such a pair could take the other one's account: the remaining risk, limited to phone
+##   images the checks above do not catch.
 ## - A deleted account does not come back: DELETE MY DATA signs a forget, keeps it (OWED_PATH, which
 ##   erase_files leaves) until the server answers it, and makes no look-up while one is owed. (Deleted
 ##   with no internet and then uninstalled before the game was online again, the copy stays until
@@ -121,7 +124,7 @@ var _cloud: Cloud = null
 var _keys := {}                # {"dev", "enc", "mac"} once derived
 var _derive := -1
 var _derive_out: Array = []
-var _want := ""                # what waits for the keys: "find", "check", "save", "shared"
+var _want := ""                # what waits for the keys: "find", "check", "mark", "save", "shared"
 var _busy := false             # a find or a save is out
 var _owed_busy := false
 var _looking := false          # this run's first look-up is not over
@@ -476,6 +479,9 @@ func tick(delta: float, cloud: Cloud) -> void:
 	var st := _state_for(cloud.my_id)
 	if bool(st.hold):
 		_need("find")                    # (again: a held key waits for an answer)
+	elif bool(st.shared):
+		if not _checked and _may_save():
+			_need("mark")                # (once a run: the mark again where the other phone's save replaced it)
 	elif _save_due(st):
 		_need("save" if _checked else "check")
 
@@ -483,8 +489,7 @@ func tick(delta: float, cloud: Cloud) -> void:
 ## Whether a save is due: the server's hello answered for this account, the restore not shared or
 ## yielded here, and the copy never saved, changed (SAVE_GAP_MS after the last) or REFRESH_MS old.
 func _save_due(st: Dictionary) -> bool:
-	var api := _api()
-	if bool(st.shared) or bool(st.keep) or not api.hello_ok or api.closed or api.full or not _cloud.has_identity():
+	if bool(st.shared) or bool(st.keep) or not _may_save():
 		return false
 	var at := int(st.at)
 	var wall := _now_ms()
@@ -492,6 +497,12 @@ func _save_due(st: Dictionary) -> bool:
 		return true
 	var f := fields_of(Game.profile, "", "", 0)
 	return wall - at >= REFRESH_MS or (sum_of(f) != String(st.sum) and wall - at >= SAVE_GAP_MS)
+
+
+## Whether this account may file anything: the server's hello answered it, and it is open.
+func _may_save() -> bool:
+	var api := _api()
+	return api.hello_ok and not api.closed and not api.full and _cloud.has_identity()
 
 
 func _lobby_shown(cloud: Cloud) -> bool:
@@ -515,7 +526,7 @@ func _go() -> void:
 	var what := _want
 	_want = ""
 	match what:
-		"find", "check":
+		"find", "check", "mark":
 			_busy = true
 			_api().request("POST", FIND_PATH, {"dev": _keys.dev}, _on_find.bind(what, _gen))
 		"save":
@@ -524,7 +535,8 @@ func _go() -> void:
 			_save(true)
 
 
-## A find's answer: the first run's look-up, a held key's look-up, or the look before a save.
+## A find's answer: the first run's look-up, a held key's look-up, the look before a save, or the
+## look of a phone that filed the shared mark.
 func _on_find(ok: bool, data: Dictionary, err: String, what: String, gen: int) -> void:
 	if gen != _gen:
 		return                           # (asked before DELETE MY DATA)
@@ -553,6 +565,16 @@ func _on_find(ok: bool, data: Dictionary, err: String, what: String, gen: int) -
 		_write_state()
 		_cloud.hold_over()
 		return
+	if what == "mark":
+		match said:
+			"shared", "newer":
+				_checked = true
+			"found", "none", "bad", "old":
+				_checked = true
+				_need("shared")              # (the other phone's save replaced it, or nothing is there)
+			_:
+				_retry_ms = Time.get_ticks_msec() + SAVE_RETRY_MS
+		return
 	# The look before this run's first save.
 	match said:
 		"none", "bad", "old":
@@ -567,11 +589,13 @@ func _on_find(ok: bool, data: Dictionary, err: String, what: String, gen: int) -
 				_checked = true          # (its own copy, or the account DELETE MY DATA deleted here)
 				_need("save")
 			elif mine or int(st.at) > 0 or String(st.was) in NONE_ANSWERS:
+				_checked = true
 				_need("shared")          # (this account from another install, or another account after none was there: one id, two phones)
 			else:
 				st.keep = true           # (another account's copy this phone began without: kept, this one is not saved here)
 				_write_state()
 		"shared", "newer":
+			_checked = true
 			st.shared = said == "shared"
 			st.keep = said == "newer"
 			_write_state()

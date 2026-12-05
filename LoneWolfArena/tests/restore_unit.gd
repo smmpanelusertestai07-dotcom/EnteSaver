@@ -19,7 +19,8 @@ extends RefCounted
 ##   again, and a "closed" answer to it does not close the account this phone has now; the deleted
 ##   account's copy may then be replaced;
 ## - two phones on one id: the second sees the first's copy and files the shared mark instead; no
-##   phone on that id restores or saves after it;
+##   phone on that id restores or saves after it, and the phone with the mark files it again in its
+##   next run when the other one's save (in a run it had looked in already) replaced it;
 ## - nothing secret is printed (the script's only prints are fixed markers).
 
 const GameCode := preload("res://autoload/game.gd")
@@ -550,10 +551,30 @@ func _shared() -> void:
 	_check(bool(p2.restore._state.shared) and (row.fields as Dictionary).has("shared") and String(rows[DEV_ID_1000].pid) == p2.my_id,
 		"restore: a second phone that finds another account where it saw none files the shared mark instead of its copy")
 	var saves := _paths(DeviceRestore.SAVE_PATH)
+	var finds := _paths(DeviceRestore.FIND_PATH)
 	Game.profile.xp = 777
 	p2.restore._state.at = 0
 	_lobby(p2, 2)
-	_check(_paths(DeviceRestore.SAVE_PATH) == saves, "restore: and never saves there again")
+	_check(_paths(DeviceRestore.SAVE_PATH) == saves and _paths(DeviceRestore.FIND_PATH) == finds, "restore: and never saves there again")
+	# The first phone looked in this run already: its next save replaces the mark. The second phone
+	# looks once in each of its runs and files the mark again.
+	api.identity = p1
+	Game.profile.xp = 888
+	p1.restore._state.at = int(p1.restore._state.at) - DeviceRestore.SAVE_GAP_MS - 1000
+	_lobby(p1)
+	_check(String(rows[DEV_ID_1000].pid) == first_id, "restore: (the first phone's next save in that run replaces the mark)")
+	api.identity = p2
+	p2.restore._checked = false                   # (its next run)
+	_lobby(p2, 3)
+	row = DeviceRestore.open_blob(String(rows[DEV_ID_1000].blob), DeviceRestore.derive(ID, 1000))
+	_check((row.fields as Dictionary).has("shared") and String(rows[DEV_ID_1000].pid) == p2.my_id
+		and _paths(DeviceRestore.FIND_PATH) == finds + 1, "restore: the phone with the mark files it again in its next run (one look a run)")
+	_lobby(p2, 2)
+	p2.restore._checked = false                   # (a run after that: the mark is there)
+	saves = _paths(DeviceRestore.SAVE_PATH)
+	_lobby(p2, 2)
+	_check(_paths(DeviceRestore.FIND_PATH) == finds + 2 and _paths(DeviceRestore.SAVE_PATH) == saves,
+		"restore: a run that finds the mark there leaves it")
 	api.identity = p1
 	p1.restore._checked = false                   # (its next run)
 	Game.profile.xp = 999
