@@ -16,9 +16,10 @@
 // a switch, a refused value, MAINTENANCE on and RESET TO DEFAULT), a password change and the
 // audit log. Then every page again on a tablet (768 x 1024) and a desktop (1366 x 768), and LOG
 // OUT EVERYWHERE. It fails on any script error, CSP report, dialog (an attack that ran), request to
-// another site, page wider than the screen, target smaller than 44 px, control with no name for a
-// screen reader, or a database that does not show what the page said it did. Screenshots of every
-// step go to --out for a person to look at.
+// another site, page wider than the screen, target smaller than 44 px (a link inside a line too, and
+// its tap area not cut by a box or another link), control with no name for a screen reader, or a
+// database that does not show what the page said it did. Screenshots of every step go to --out for
+// a person to look at.
 //
 // Needs Playwright (the npm package "playwright") and Chrome or Chromium on the machine; neither is
 // a dependency of this project. CHROME=<path> picks the browser (default: Playwright's own
@@ -233,18 +234,41 @@ function watch(page, origin, tag) {
 const settled = (page) => page.waitForFunction(() => !document.querySelector('main[aria-busy]') && !document.querySelector('.progress.on'));
 
 // What every screen must be: no wider than the screen, no <img> (player text put in as markup),
-// every target at least 44 x 44 px, every control named for a screen reader. Then a screenshot.
+// every target (every link too) at least 44 x 44 px, every control named for a screen reader. A
+// link inside a line of text (a player's name, a reference) gets its 44 px from padding over the
+// text around it: a tap near each edge of that box must reach the link, not a box that clips it
+// or another link over it. Then a screenshot.
 async function check(page, tag, out, name, fullPage = true) {
   await settled(page);
   await page.waitForTimeout(200);
   const view = page.viewportSize().width;
   const found = await page.evaluate(() => {
-    const res = { width: document.documentElement.scrollWidth, imgs: document.querySelectorAll('img').length, small: [], unnamed: [] };
-    const what = (el) => `${el.tagName.toLowerCase()} "${(el.textContent || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().slice(0, 30)}"`;
+    const res = { width: document.documentElement.scrollWidth, imgs: document.querySelectorAll('img').length, small: [], unnamed: [], cut: [] };
+    const what = (el) => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : ''} "${(el.textContent || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().slice(0, 30)}"`;
     const top = document.querySelector('dialog[open]') || document;
-    for (const el of top.querySelectorAll('button, input, select, textarea, summary, a.btn, a.chip, a.seg-a, a.tab-a, a.nav-a, a.row, a.stat, a.act, a.more-a')) {
+    // (shown: not in a closed DETAILS, not hidden)
+    const shown = (el) => el.checkVisibility({ visibilityProperty: true, checkVisibilityCSS: true });
+    // (the toasts are gone in a few seconds: out of the way while the links are tried)
+    const toasts = [...document.querySelectorAll('.toasts')];
+    for (const t of toasts) t.style.visibility = 'hidden';
+    const scrolled = [document.scrollingElement, ...document.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight || e.scrollWidth > e.clientWidth).map((e) => [e, e.scrollLeft, e.scrollTop]);
+    for (const el of top.querySelectorAll('a.nm, a.ref')) {
+      if (!shown(el)) continue;
+      el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
       const r = el.getBoundingClientRect();
-      if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') continue;
+      const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+      for (const [px, py] of [[r.left + 3, y], [r.right - 3, y], [x, r.top + 3], [x, r.bottom - 3]]) {
+        const at = document.elementFromPoint(px, py);
+        if (at && el.contains(at)) continue;
+        res.cut.push(`${what(el)} (${Math.round(r.width)}x${Math.round(r.height)}): a tap ${Math.round(px - r.left)}, ${Math.round(py - r.top)} px into it reaches ${at ? what(at) : 'nothing'}`);
+        break;
+      }
+    }
+    for (const [e, left, y] of scrolled) e.scrollTo(left, y);
+    for (const t of toasts) t.style.visibility = '';
+    for (const el of top.querySelectorAll('button, input, select, textarea, summary, a')) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || !shown(el)) continue;
       // (a radio or a checkbox inside a label: the label is the target)
       const boxed = (el.type === 'checkbox' || el.type === 'radio') && el.closest('label');
       if (!boxed && (r.width < 44 || r.height < 44)) res.small.push(`${what(el)} ${Math.round(r.width)}x${Math.round(r.height)}`);
@@ -258,6 +282,7 @@ async function check(page, tag, out, name, fullPage = true) {
   if (found.width > view) problems.push(`${tag} ${name}: the page is ${found.width} px wide on a ${view} px screen`);
   if (found.imgs) problems.push(`${tag} ${name}: an <img> element is on the page (text put in as markup?)`);
   for (const x of [...new Set(found.small)].slice(0, 6)) problems.push(`${tag} ${name}: smaller than 44 px: ${x}`);
+  for (const x of [...new Set(found.cut)].slice(0, 6)) problems.push(`${tag} ${name}: a link's tap area is cut: ${x}`);
   for (const x of [...new Set(found.unnamed)].slice(0, 6)) problems.push(`${tag} ${name}: no name for a screen reader: ${x}`);
   const file = join(out, `${tag}-${name}.png`);
   await page.screenshot({ path: file, fullPage });
@@ -645,7 +670,7 @@ async function main() {
     for (const p of problems) console.log(`  - ${p}`);
     process.exit(1);
   }
-  console.log('ui_smoke: every step worked; no script error, CSP report, dialog, outside request, page too wide, small target or unnamed control.');
+  console.log('ui_smoke: every step worked; no script error, CSP report, dialog, outside request, page too wide, small or cut target or unnamed control.');
 }
 
 await main();

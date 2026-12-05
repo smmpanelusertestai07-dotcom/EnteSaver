@@ -436,6 +436,9 @@ a.act:hover { border-color: var(--warm); text-decoration: none; }
 .kv { display: grid; grid-template-columns: minmax(110px, max-content) minmax(0, 1fr); gap: 10px 16px; margin: 0; }
 .kv dt { color: var(--text-2); font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; padding-top: 2px; }
 .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+/* a row with a link: a little more room above and below, so two such rows' tap areas (44 px) do
+   not overlap */
+.kv .kv-a { margin-block: 8px; }
 
 /* ---- buttons ---- */
 .btn {
@@ -707,6 +710,19 @@ a.row:hover { background: var(--card-2); text-decoration: none; }
 .one { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* a player's name or a long reference inside a line: one line, cut with an ellipsis */
 .nm, .ref { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+/* as a link: a tap area 46 px high and 44 px wide at least, padding the margins take back (the
+   line keeps its height, the text its place), over the text around it. What holds one must not
+   clip it (no .one around it: it cuts itself with its ellipsis), and two of them stay apart. */
+a.nm, a.ref {
+  position: relative;
+  min-width: 44px;
+  max-width: calc(100% + 24px);
+  padding: 14px 12px;
+  padding-block: calc(23px - 0.5lh);
+  margin: -14px -12px;
+  margin-block: calc(0.5lh - 23px);
+}
+a.nm:focus-visible, a.ref:focus-visible { outline-offset: -10px; }
 .meta { color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
 .dotsep { white-space: nowrap; }
 .dotsep::before { content: "\00B7"; padding: 0 6px; color: var(--text-3); }
@@ -801,6 +817,8 @@ a.row:hover { background: var(--card-2); text-decoration: none; }
 .l-reason { font-weight: 650; overflow-wrap: anywhere; }
 .l-what { min-width: 0; }
 .l-what .meta { margin-top: 2px; }
+/* (narrow: the player and the time first) */
+.l-what .l-narrow { margin: 0 0 2px; }
 .l-bal { color: var(--text-3); font-size: 12px; white-space: nowrap; }
 .lrow .nil { display: none; }
 .l-wide { display: none; }
@@ -838,7 +856,7 @@ a.row:hover { background: var(--card-2); text-decoration: none; }
 .room-out { font-size: 14px; color: var(--text-2); overflow-wrap: anywhere; }
 .room-out b { color: var(--text); }
 .entries { display: grid; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
-.entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 12px; border-top: 1px solid var(--line); font-size: 14px; }
+.entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px; border-top: 1px solid var(--line); font-size: 14px; }
 .entry:first-child { border-top: 0; }
 .entry .meta { grid-column: 1 / -1; }
 
@@ -887,8 +905,10 @@ a.row:hover { background: var(--card-2); text-decoration: none; }
 .log-ico.t-info { background: var(--accent-soft); color: var(--accent); }
 .log-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-weight: 700; }
 .log-why { color: var(--text); font-size: 14px; overflow-wrap: anywhere; }
-.facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
 .facts li { max-width: 100%; padding: 3px 8px; border-radius: 6px; background: var(--card-2); color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
+/* (one with a link: room above and below for the link's tap area) */
+.facts li.fact-a { margin-block: 8px; }
 .facts b { color: var(--text); font-weight: 650; }
 
 /* one player */

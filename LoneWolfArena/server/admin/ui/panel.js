@@ -449,8 +449,17 @@
     return { el: h('label.switch-row', null, h('span', null, h('b', { text: title }), sub ? h('small', { text: sub }) : null), input), input };
   }
 
+  // (a row whose value holds a link gets kv-a: more room around it for the link's tap area)
+  const hasLink = (v) => (v instanceof Element ? v.matches('a') || v.querySelector('a') !== null : Array.isArray(v) && v.some(hasLink));
   function kv(rows) {
-    return h('dl.kv', null, rows.filter(Boolean).map(([k, v]) => [h('dt', { text: k }), h('dd', null, v === null || v === undefined || v === '' ? '-' : v)]));
+    return h(
+      'dl.kv',
+      null,
+      rows.filter(Boolean).map(([k, v]) => {
+        const cls = hasLink(v) ? 'kv-a' : '';
+        return [h('dt', { text: k, cls }), h('dd', { cls }, v === null || v === undefined || v === '' ? '-' : v)];
+      }),
+    );
   }
 
   const card = (title, ico, ...kids) => h('section.card', null, h('div.card-head', null, ico ? icon(ico) : null, h('h2.card-title', { text: title })), h('div.card-body', null, kids));
@@ -1392,7 +1401,7 @@
         'div.who',
         null,
         avatar(w.pid, w.name),
-        h('div', null, h('div.name.one', null, who(w.pid, w.name)), h('div.meta', null, `Asked ${when(w.created)}`, w.player && w.player !== 'open' ? [' ', stateBadge(w.player)] : null)),
+        h('div', null, h('div.name', null, who(w.pid, w.name)), h('div.meta', null, `Asked ${when(w.created)}`, w.player && w.player !== 'open' ? [' ', stateBadge(w.player)] : null)),
       );
       let end;
       if (waiting) {
@@ -2067,7 +2076,7 @@
             'div.entries',
             null,
             r.entries.map((e) =>
-              h('div.entry', null, h('span.one', null, who(e.pid, e.name)), h('span.cell-r.dim', { text: teamOf(e.team) }), h('span.meta', { text: `Fee ${feeText(e)} · ${ENTRY_TEXT[e.st] || e.st}${e.prize ? ` · prize ${num(e.prize)}` : ''}` })),
+              h('div.entry', null, h('span', null, who(e.pid, e.name)), h('span.cell-r.dim', { text: teamOf(e.team) }), h('span.meta', { text: `Fee ${feeText(e)} · ${ENTRY_TEXT[e.st] || e.st}${e.prize ? ` · prize ${num(e.prize)}` : ''}` })),
             ),
           )
         : null,
@@ -2123,7 +2132,7 @@
       null,
       h('div', null, h('div.name', { text: r.name || 'Room' }), h('div.meta', { text: `Fee ${num(r.fee)} · ${r.size} v ${r.size} · ${teamOf(r.team)} · ${ENTRY_TEXT[r.st] || r.st}${r.prize ? ` · prize ${num(r.prize)}` : ''}` })),
       h('div.cell-r', null, roomBadge(r.state), r.host ? [' ', badge('HOST', 'info')] : null),
-      h('div.o-meta.meta', null, when(r.created), h('span.dotsep'), h('a.mono', { href: hrefOf('tx', { ref: r.tid }), text: r.tid })),
+      h('div.o-meta.meta', null, when(r.created), h('span.dotsep'), h('a.mono.ref', { href: hrefOf('tx', { ref: r.tid }), text: r.tid })),
     );
   }
 
@@ -2166,13 +2175,14 @@
       'div.row.lrow',
       null,
       h('div.l-wide.meta', { text: when(r.at) }),
-      mine ? null : h('div.l-wide.one', null, who(r.pid, r.name)),
+      mine ? null : h('div.l-wide', null, who(r.pid, r.name)),
       h(
         'div.l-what',
         null,
+        // (narrow: the player first, the reason between their link and the reference's)
+        h('div.l-narrow.meta', null, mine ? when(r.at) : [who(r.pid, r.name), h('span.dotsep', { text: when(r.at) })]),
         h('div.l-reason', { text: r.reason }),
         h('div.meta', null, badge(KIND_TEXT[r.kind] || r.kind), r.ref ? [' ', refLink(r)] : null),
-        h('div.l-narrow.meta', null, mine ? when(r.at) : [who(r.pid, r.name), h('span.dotsep', { text: when(r.at) })]),
       ),
       h('div.l-amt', null, amt(r.deposit, 'deposit', 'l-dep'), amt(r.w, 'winning', 'l-win'), h('span.l-bal', null, h('span.l-narrow', { text: 'total ' }), num(r.bal))),
     );
@@ -2851,7 +2861,7 @@
       else if (v && typeof v === 'object' && !Array.isArray(v) && 'before' in v && 'after' in v) text = `${plain(v.before)} → ${plain(v.after)}`;
       else if ((k === 'back_to' || k === 'player') && typeof v === 'string' && ID_RE.test(v)) text = who(v);
       else text = plain(v);
-      rows.push(h('li', null, `${DETAIL_KEYS[k] || k} `, h('b', null, text)));
+      rows.push(h('li', { cls: text instanceof Element && text.matches('a') ? 'fact-a' : '' }, `${DETAIL_KEYS[k] || k} `, h('b', null, text)));
     }
     return rows.length ? h('ul.facts', null, rows) : null;
   }
@@ -2859,8 +2869,8 @@
   function targetOf(l) {
     if (!l.target) return null;
     if (ID_RE.test(l.target)) return who(l.target, l.name === undefined ? null : l.name);
-    if (l.action === 'setting' || l.action === 'setting_reset') return h('a', { href: hrefOf('settings', { key: Object.hasOwn(SET, l.target) ? l.target : '' }), text: (SET[l.target] || { title: l.target }).title });
-    if (l.action === 'room_refund') return h('a.mono', { href: hrefOf('tx', { ref: l.target }), text: l.target });
+    if (l.action === 'setting' || l.action === 'setting_reset') return h('a.ref', { href: hrefOf('settings', { key: Object.hasOwn(SET, l.target) ? l.target : '' }), text: (SET[l.target] || { title: l.target }).title });
+    if (l.action === 'room_refund') return h('a.mono.ref', { href: hrefOf('tx', { ref: l.target }), text: l.target });
     return h('span.mono.dim', { text: l.target });
   }
 
