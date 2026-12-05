@@ -663,7 +663,7 @@ legend.field-label { margin-bottom: 8px; }
   justify-content: center;
   gap: 8px;
   min-height: var(--tap);
-  padding: 0 14px;
+  padding: 0 10px;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -679,6 +679,15 @@ legend.field-label { margin-bottom: 8px; }
 .seg-n { color: var(--text-3); font-size: 12px; }
 .seg-a.on .seg-n { color: var(--accent); }
 .seg-n.warm, .seg-a.on .seg-n.warm { color: var(--warm); }
+.seg-n.wide-only { display: none; }
+@container page (min-width: 560px) {
+  .seg-n.wide-only { display: inline; }
+}
+/* a player's tabs on a tablet or a desktop: all in sight, on two rows when one is not enough (a
+   mouse does not swipe) */
+@container page (min-width: 600px) {
+  .seg[role="tablist"] { flex-wrap: wrap; }
+}
 
 .badge {
   display: inline-flex;

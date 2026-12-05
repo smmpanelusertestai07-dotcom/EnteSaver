@@ -17,8 +17,9 @@
 // password change and the audit log. Then every page again on a tablet (768 x 1024) and a desktop (1366 x 768), and LOG
 // OUT EVERYWHERE. It fails on any script error, CSP report, dialog (an attack that ran), request to
 // another site, page wider than the screen, target smaller than 44 px (a link inside a line too, and
-// its tap area not cut by a box or another link), big number split or wider than its card, control
-// with no name for a screen reader, or a database that does not show what the page said it did.
+// its tap area not cut by a box or another link), big number split or wider than its card, chosen
+// tab or chip out of sight in its strip (and on a tablet or desktop a player's tab), control with
+// no name for a screen reader, or a database that does not show what the page said it did.
 // Screenshots of every step go to --out for a person to look at.
 //
 // Needs Playwright (the npm package "playwright") and Chrome or Chromium on the machine; neither is
@@ -246,8 +247,8 @@ async function check(page, tag, out, name, fullPage = true) {
   await settled(page);
   await page.waitForTimeout(200);
   const view = page.viewportSize().width;
-  const found = await page.evaluate(() => {
-    const res = { width: document.documentElement.scrollWidth, imgs: document.querySelectorAll('img').length, small: [], unnamed: [], cut: [], split: [] };
+  const found = await page.evaluate((wide) => {
+    const res = { width: document.documentElement.scrollWidth, imgs: document.querySelectorAll('img').length, small: [], unnamed: [], cut: [], split: [], strips: [] };
     const what = (el) => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : ''} "${(el.textContent || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().slice(0, 30)}"`;
     const top = document.querySelector('dialog[open]') || document;
     // (shown: not in a closed DETAILS, not hidden)
@@ -295,13 +296,27 @@ async function check(page, tag, out, name, fullPage = true) {
         : (el.textContent || '').trim() !== '' || el.hasAttribute('aria-label');
       if (!named) res.unnamed.push(what(el));
     }
+    // a strip of tabs or chips shows its chosen one whole, not behind an edge or its fade; on a
+    // tablet or a desktop a player's tabs are all in sight (no swiping with a mouse)
+    for (const strip of top.querySelectorAll('.seg, .chips')) {
+      if (!shown(strip)) continue;
+      const s = strip.getBoundingClientRect();
+      const on = strip.querySelector('[aria-current="page"], [aria-current="true"], [aria-selected="true"]');
+      if (on) {
+        const r = on.getBoundingClientRect();
+        const [from, to] = [s.left + (strip.classList.contains('more-l') ? 40 : 0), s.right - (strip.classList.contains('more-r') ? 40 : 0)];
+        if (r.left < from - 1 || r.right > to + 1) res.strips.push(`${what(on)} is out of sight: ${Math.round(r.left - s.left)} to ${Math.round(r.right - s.left)} px of a ${Math.round(s.width)} px strip`);
+      }
+      if (wide && strip.matches('[role="tablist"]') && strip.scrollWidth > strip.clientWidth + 1) res.strips.push(`the tabs "${strip.getAttribute('aria-label')}" do not all fit: ${strip.scrollWidth} px in ${strip.clientWidth}`);
+    }
     return res;
-  });
+  }, tag !== 'phone');
   if (found.width > view) problems.push(`${tag} ${name}: the page is ${found.width} px wide on a ${view} px screen`);
   if (found.imgs) problems.push(`${tag} ${name}: an <img> element is on the page (text put in as markup?)`);
   for (const x of [...new Set(found.small)].slice(0, 6)) problems.push(`${tag} ${name}: smaller than 44 px: ${x}`);
   for (const x of [...new Set(found.cut)].slice(0, 6)) problems.push(`${tag} ${name}: a link's tap area is cut: ${x}`);
   for (const x of [...new Set(found.split)].slice(0, 6)) problems.push(`${tag} ${name}: a big number does not fit: ${x}`);
+  for (const x of [...new Set(found.strips)].slice(0, 6)) problems.push(`${tag} ${name}: ${x}`);
   for (const x of [...new Set(found.unnamed)].slice(0, 6)) problems.push(`${tag} ${name}: no name for a screen reader: ${x}`);
   const file = join(out, `${tag}-${name}.png`);
   await page.screenshot({ path: file, fullPage });
@@ -408,6 +423,12 @@ async function phone(browser, base, origin, env, d, out) {
   assert.equal(q1(env, "SELECT COUNT(*) AS n FROM withdrawals WHERE pid = ? AND state = 'paid' AND note = 'UTR 998877665544'", d.ravi.id).n, 1);
   assert.deepEqual(q(env, 'SELECT state, note FROM withdrawals WHERE pid = ?', d.priya.id), [{ state: 'rejected', note: 'UPI id does not exist' }]);
   await check(page, tag, out, '07-withdrawals-answered');
+  // the four states fit a phone's width; ALL, the last, in sight
+  await page.locator('nav.seg').getByRole('link', { name: 'ALL', exact: true }).click();
+  await page.waitForURL(/state=all/);
+  await settled(page);
+  if (!(await page.locator('nav.seg').evaluate((el) => el.scrollWidth <= el.clientWidth))) problems.push(`${tag} 07-withdrawals-all: the four WITHDRAWALS states do not fit a phone's width`);
+  await check(page, tag, out, '07-withdrawals-all');
 
   // USERS: all of them, a search, an order
   await tab(page, 'USERS');
@@ -420,6 +441,9 @@ async function phone(browser, base, origin, env, d, out) {
   await page.getByRole('link', { name: /Priya Sharma/ }).waitFor();
   await page.getByRole('link', { name: 'MOST COINS' }).click();
   await page.waitForURL(/sort=deposit/);
+  await page.getByRole('link', { name: 'MOST DIAMONDS' }).click();
+  await page.waitForURL(/sort=winning/);
+  await check(page, tag, out, '08-users-diamonds');
   // the player with a fortune: the long numbers fit their cards, whole
   await page.goto(`${base}#/user/${d.rich.id}`);
   await page.getByRole('heading', { level: 2, name: 'Player 45', exact: true }).waitFor();
@@ -533,6 +557,13 @@ async function phone(browser, base, origin, env, d, out) {
   await page.getByRole('link', { name: 'COIN ORDERS' }).click();
   await page.getByText('Paid after this player was deleted: no coins went anywhere. Refund ₹20 by UPI.').waitFor();
   await check(page, tag, out, '16-tx-orders');
+  // HOME's PAYMENTS TO REFUND: the last of the order states, in sight
+  await page.goto(`${base}#/home`);
+  await title(page, 'HOME');
+  await page.getByRole('link', { name: /PAYMENTS TO REFUND/ }).click();
+  await page.waitForURL(/state=orphan/);
+  await page.getByText('Paid after this player was deleted: no coins went anywhere. Refund ₹20 by UPI.').waitFor();
+  await check(page, tag, out, '16-tx-to-refund');
 
   // ROOMS: FORCE REFUND of the stuck one
   await page.goto(`${base}#/rooms?state=open`);
@@ -693,7 +724,7 @@ async function main() {
     for (const p of problems) console.log(`  - ${p}`);
     process.exit(1);
   }
-  console.log('ui_smoke: every step worked; no script error, CSP report, dialog, outside request, page too wide, small or cut target, split number or unnamed control.');
+  console.log('ui_smoke: every step worked; no script error, CSP report, dialog, outside request, page too wide, small or cut target, split number, hidden tab or unnamed control.');
 }
 
 await main();

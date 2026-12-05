@@ -1084,10 +1084,22 @@
     el.classList.toggle('more-l', max > 1 && el.scrollLeft > 1);
     el.classList.toggle('more-r', max > 1 && el.scrollLeft < max - 1);
   }
+  // A strip that scrolls brings its chosen tab or chip into sight (to the middle) when the page is
+  // shown: a filter picked on another page (HOME's PAYMENTS TO REFUND) is never behind the edge.
+  function showIn(strip, item) {
+    if (strip.scrollWidth > strip.clientWidth) {
+      const s = strip.getBoundingClientRect();
+      const r = item.getBoundingClientRect();
+      strip.scrollLeft += r.left + r.width / 2 - (s.left + s.width / 2);
+    }
+    paintStrip(strip);
+  }
   function strips(box) {
     if (stripWatch) stripWatch.disconnect();
     for (const el of box.querySelectorAll('.seg, .chips')) {
       el.addEventListener('scroll', () => paintStrip(el), { passive: true });
+      const on = el.querySelector('[aria-current="page"], [aria-current="true"], [aria-selected="true"]');
+      if (on) showIn(el, on);
       if (stripWatch) stripWatch.observe(el);
       else paintStrip(el);
     }
@@ -1372,7 +1384,8 @@
       'nav.seg',
       { 'aria-label': 'Withdrawals by state' },
       WD_TABS.map(([k, label]) => {
-        const n = k === 'all' ? null : h('span.seg-n', { cls: k === 'requested' && c.requested.n ? 'warm' : '', text: num(c[k].n) });
+        // (on a phone only WAITING's count: the four states fit its width; the others only grow)
+        const n = k === 'all' ? null : h('span.seg-n', { cls: k === 'requested' ? (c.requested.n ? 'warm' : '') : 'wide-only', text: num(c[k].n) });
         if (n) counts[k] = n;
         return h('a.seg-a', { href: hrefOf('withdrawals', { state: k === 'requested' ? '' : k }), cls: k === st ? 'on' : '', 'aria-current': k === st ? 'page' : null }, label, n);
       }),
@@ -1617,9 +1630,7 @@
         built[i] = true;
       }
       if (focus) tabs[i].focus();
-      const b = tabs[i];
-      if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2);
-      paintStrip(bar);
+      showIn(bar, tabs[i]);
       if (onPick) onPick(items[i].key);
     };
     items.forEach((it, i) => {
