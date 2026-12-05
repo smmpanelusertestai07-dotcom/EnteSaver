@@ -1,0 +1,151 @@
+// The APK: /<TOKEN>/<name>, streamed from its KV parts, whole or one byte range (a download that
+// broke off on a slow mobile network resumes where it stopped, also in the middle of a part).
+//
+//   GET / HEAD                  200, the whole file (Content-Length, ETag = "<sha256>", Last-Modified)
+//   Range: bytes=a-b, a-, -n    206 with Content-Range (b past the end: up to the end; -n: the last
+//                               n bytes, all of them when n is larger than the file)
+//   a range starting at or past the end, or "-0"
+//                               416 with Content-Range: bytes */<size>
+//   a Range that cannot be read (another unit, several ranges, b before a, junk)
+//                               ignored: 200 with the whole file (RFC 9110 14.2)
+//   If-Range not the ETag or Last-Modified (the build changed since the first part was fetched)
+//                               the Range is ignored: 200 with the whole new file, never a splice of
+//                               two builds
+//   If-None-Match with the ETag  304
+// Any other name: a person who opens an old link (no Range) is sent to the page, where the current
+// build is; a download manager resuming an old build (Range) gets 404.
+import { BARE_CSP, HEADERS, notFound, respond } from './http.js';
+import { partKey } from './build.js';
+import { counted } from './count.js';
+
+// A part that is not there or not the size the manifest says: the operator's to fix (pack.sh).
+class PartError extends Error {}
+
+// One range of a Range header, checked against size: null (no Range, or one to ignore: send the
+// whole file), {start, end} (inclusive), or 'none' (it cannot be satisfied: 416).
+export function rangeOf(header, size) {
+  if (header === null || header === undefined) return null;
+  const m = /^\s*bytes\s*=\s*([0-9]*)\s*-\s*([0-9]*)\s*$/i.exec(header);
+  if (!m) return null;
+  const [, a, b] = m;
+  if (a === '' && b === '') return null;
+  if (a === '') {
+    const n = Number(b);
+    if (n === 0) return 'none';
+    return { start: Math.max(0, size - n), end: size - 1 };
+  }
+  const start = Number(a);
+  if (b !== '' && Number(b) < start) return null;
+  if (start >= size) return 'none';
+  return { start, end: b === '' ? size - 1 : Math.min(Number(b), size - 1) };
+}
+
+const etagOf = (b) => `"${b.sha256}"`;
+
+// If-None-Match: the ETag (also weak, W/"...") or "*" in its list.
+function notModified(req, etag) {
+  const h = req.headers.get('if-none-match');
+  if (h === null) return false;
+  return h.split(',').some((t) => {
+    const v = t.trim();
+    return v === '*' || v === etag || v === `W/${etag}`;
+  });
+}
+
+export function fileHeaders(b) {
+  const h = {
+    ...HEADERS,
+    'content-security-policy': BARE_CSP,
+    'content-type': 'application/vnd.android.package-archive',
+    'content-disposition': `attachment; filename="${b.name}"`,
+    'cache-control': 'private, no-store, no-transform',
+    'accept-ranges': 'bytes',
+    etag: etagOf(b),
+  };
+  if (b.date) h['last-modified'] = new Date(b.date).toUTCString();
+  return h;
+}
+
+// Bytes start..end (inclusive) of build b into a FixedLengthStream (so the answer carries its
+// Content-Length). Whole parts are piped by the runtime itself (no script work per chunk, which
+// the free plan's 10 ms of CPU could not pay for); a part cut by the range is read whole and only
+// its slice is written. done: true once the last byte was handed over, false when the part
+// was missing or the caller went away.
+export function streamOf(env, b, start, end) {
+  const { readable, writable } = new FixedLengthStream(end - start + 1);
+  const done = (async () => {
+    try {
+      for (let i = Math.floor(start / b.psize); i <= Math.floor(end / b.psize); i++) {
+        const first = i * b.psize; // the part's first byte in the file
+        const bytes = Math.min(b.psize, b.size - first);
+        const from = Math.max(start, first) - first;
+        const to = Math.min(end, first + bytes - 1) - first; // inclusive
+        if (from === 0 && to === bytes - 1) {
+          const body = await env.KV.get(partKey(b, i), 'stream');
+          if (!body) throw new PartError(`part ${i} of ${b.id} is missing`);
+          await body.pipeTo(writable, { preventClose: true });
+        } else {
+          const buf = await env.KV.get(partKey(b, i), 'arrayBuffer');
+          if (!buf) throw new PartError(`part ${i} of ${b.id} is missing`);
+          if (buf.byteLength !== bytes) throw new PartError(`part ${i} of ${b.id} has ${buf.byteLength} bytes, not ${bytes}`);
+          const w = writable.getWriter();
+          await w.write(new Uint8Array(buf, from, to - from + 1));
+          w.releaseLock();
+        }
+      }
+      await writable.close();
+      return true;
+    } catch (e) {
+      // (a caller that went away is normal: nothing to log)
+      if (e instanceof PartError) console.error('wa-dl:', e.message);
+      try {
+        await writable.abort(e);
+      } catch {
+        // already errored
+      }
+      return false;
+    }
+  })();
+  return { readable, done };
+}
+
+// /<TOKEN>/<name> for GET and HEAD. m: the manifest (or null), token: for the redirect to the page.
+export async function serveFile(req, env, ctx, m, name, token, now) {
+  const b = m?.cur;
+  if (!b || name !== b.name) {
+    if (req.headers.has('range') || !m) return notFound();
+    return respond(302, '', 'text/plain; charset=utf-8', { location: `/${token}/` });
+  }
+  const headers = fileHeaders(b);
+  if (notModified(req, headers.etag)) {
+    const h = { ...headers };
+    delete h['content-type'];
+    delete h['content-disposition'];
+    return new Response(null, { status: 304, headers: h });
+  }
+  let range = rangeOf(req.headers.get('range'), b.size);
+  const ifRange = req.headers.get('if-range');
+  if (range && ifRange !== null && ifRange.trim() !== headers.etag && ifRange.trim() !== headers['last-modified']) range = null;
+  if (range === 'none') {
+    return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${b.size}` } });
+  }
+  const start = range ? range.start : 0;
+  const end = range ? range.end : b.size - 1;
+  const status = range ? 206 : 200;
+  if (range) headers['content-range'] = `bytes ${start}-${end}/${b.size}`;
+  if (req.method === 'HEAD') {
+    // no body, and the Content-Length the GET would carry (workerd sends a HEAD answer's own
+    // Content-Length: tools/check_local.mjs checks it there)
+    return new Response(null, { status, headers: { ...headers, 'content-length': String(end - start + 1) } });
+  }
+  const s = streamOf(env, b, start, end);
+  // A download is counted once when it starts (its first byte asked for: a resume or a second
+  // connection is not a new download) and once when its last byte has gone out.
+  const startsAt0 = start === 0;
+  const reachesEnd = end === b.size - 1;
+  if (startsAt0) ctx.waitUntil(counted(env, b, 'started', now));
+  ctx.waitUntil(
+    s.done.then((ok) => (ok && reachesEnd ? counted(env, b, 'done', Date.now()) : undefined)),
+  );
+  return new Response(s.readable, { status, headers });
+}

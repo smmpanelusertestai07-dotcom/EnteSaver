@@ -1,0 +1,26 @@
+# Wolf Arena's private download site (see src/index.js and ../README.txt DOWNLOAD SITE): the landing
+# page and the APK, both only under a secret first path segment. A Worker of its own.
+# Its one secret, TOKEN (that path segment: 32 to 128 random URL-safe characters), is set with
+# `npx wrangler secret put TOKEN` and is never written in a file. Without it every path is 404.
+# The APK is stored in Workers KV (binding KV) by tools/pack.sh; the downloads counter is written to
+# the game's D1 database (binding DB, table downloads: migration 0009, applied from the folder above).
+name = "wa-dl"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+# The page's pictures and fonts (site/) are bundled into the Worker and served by it (src/assets.js,
+# made by tools/site_assets.mjs; the style sheet is written into it as text).
+rules = [
+  { type = "Data", globs = ["**/site/*.webp", "**/site/*.woff2", "**/site/*.png"], fallthrough = false },
+]
+
+[[kv_namespaces]]
+binding = "KV"
+id = "212c4494c2c247db816b401ffb957b92"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wolf-arena"
+database_id = "0773e314-8ad7-48bb-aac5-e0d9fd98f7c7"

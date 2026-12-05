@@ -1,0 +1,206 @@
+// The landing page (SERVER.txt DOWNLOAD SITE, THE PAGE): every number of the build right, nothing
+// from anywhere else, no script, no share tags, no word about money, light enough for a slow phone,
+// and its files (site/, src/assets.js) in step.
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { describe, test } from 'node:test';
+import { MONEY_RE, buildOf } from '../src/build.js';
+import { assetsModule } from '../tools/site_assets.mjs';
+import { ASSETS, BASE, TOKEN, dlEnv, get, makeBuild, page, publish } from './helpers.mjs';
+
+const { renderPage, sizeText, dateText, SHOTS } = page;
+const SITE = new URL('../site/', import.meta.url);
+const NOW = Date.UTC(2026, 11, 5, 12, 0);
+
+// a manifest as build.js gives it (src/build.js manifest(): the entry through buildOf)
+function m(o = {}, prev = null) {
+  return { cur: buildOf(makeBuild(o).entry), prev };
+}
+
+// the words a person sees or hears: text, alt, aria-label, title (tags, the style sheet's names and
+// the icons' drawing left out)
+function words(html) {
+  const attrs = [...html.matchAll(/\s(?:alt|aria-label|title)="([^"]*)"/g)].map((x) => x[1]);
+  const text = html
+    .replace(/<svg[\s\S]*?<\/svg>/g, ' ')
+    .replace(/<head>[\s\S]*?<title>([\s\S]*?)<\/title>[\s\S]*?<\/head>/, ' $1 ')
+    .replace(/<[^>]+>/g, ' ');
+  return `${text} ${attrs.join(' ')}`.replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+}
+
+describe('the page of a build', () => {
+  test('its name, version, size, date, SHA-256 and file, with the download a relative link', () => {
+    const big = m({ size: 78635212, psize: 20 * 1024 * 1024, version: '1.14.0' });
+    const html = renderPage(big, NOW);
+    const b = big.cur;
+    assert.match(html, /<h1 id="top-h">WOLF ARENA<\/h1>/);
+    assert.match(html, /FOR ANDROID · VERSION 1\.14\.0/);
+    assert.match(html, /<dt>VERSION<\/dt><dd>1\.14\.0<\/dd>/);
+    assert.match(html, /<dt>SIZE<\/dt><dd>78\.6 MB<\/dd>/);
+    assert.match(html, /<dt>RELEASED<\/dt><dd>5 Dec 2026<\/dd>/);
+    assert.match(html, new RegExp(`<dt>FILE</dt><dd>${b.name.replace(/\./g, '\\.')}</dd>`));
+    assert.ok(html.includes(`<code class="sha">${b.sha256}</code>`));
+    assert.match(html, /<dt>NEEDS<\/dt><dd>Android 7\.0 or newer<\/dd>/);
+    const links = [...html.matchAll(/<a class="btn[^"]*" href="([^"]+)" download aria-label="([^"]+)"/g)];
+    assert.equal(links.length, 3, 'the top bar, the hero, the build card');
+    for (const [, href, label] of links) {
+      assert.equal(href, 'WolfArena-1.14.0.apk');
+      assert.equal(label, 'Download Wolf Arena 1.14.0 for Android, 78.6 MB');
+    }
+    assert.match(html, /<b>DOWNLOAD<\/b><small>1\.14\.0 · 78\.6 MB · APK<\/small>/);
+  });
+
+  test('sizes as Android shows them, the date in India', () => {
+    assert.equal(sizeText(78635212), '78.6 MB');
+    assert.equal(sizeText(1_000_000), '1.0 MB');
+    assert.equal(sizeText(999_999), '1000 KB');
+    assert.equal(sizeText(2500), '3 KB');
+    assert.equal(sizeText(12), '1 KB');
+    assert.equal(dateText(Date.UTC(2026, 11, 5, 18, 29)), '5 Dec 2026');
+    assert.equal(dateText(Date.UTC(2026, 11, 5, 18, 30)), '6 Dec 2026');
+    assert.equal(dateText(Date.UTC(2027, 0, 1, 0, 0)), '1 Jan 2027');
+  });
+
+  test("WHAT'S NEW lists the build's notes, escaped; no notes, no section", () => {
+    const html = renderPage(m({ notes: ['Smoother aim', '<script>alert(1)</script> & "quotes"'] }), NOW);
+    assert.match(html, /WHAT&#39;S NEW IN 1\.14\.0/);
+    assert.ok(html.includes('<li>Smoother aim</li>'));
+    assert.ok(html.includes('<li>&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;quotes&quot;</li>'));
+    assert.doesNotMatch(html, /<script/i);
+    assert.doesNotMatch(renderPage(m({ notes: [] }), NOW), /WHAT&#39;S NEW|id="new"/);
+  });
+
+  test('a build without a version or date: no empty labels', () => {
+    const x = m({ name: 'WolfArena.apk' });
+    x.cur.version = '';
+    x.cur.date = 0;
+    const html = renderPage(x, NOW);
+    assert.doesNotMatch(html, /VERSION|RELEASED|undefined|null|NaN/);
+    assert.match(html, /aria-label="Download Wolf Arena for Android, 3 KB"/);
+    assert.match(html, /FOR ANDROID<\/p>/);
+  });
+
+  test('nothing published, or the manifest unreadable: a clear word and no download link', () => {
+    for (const [html, word] of [[renderPage(null, NOW), 'NEW BUILD ON THE WAY'], [renderPage(null, NOW, { down: true }), 'BACK IN A MOMENT']]) {
+      assert.ok(html.includes(word), word);
+      assert.doesNotMatch(html, /\.apk|download aria-label|class="btn/);
+      assert.doesNotMatch(html, /undefined|null|NaN/);
+      assert.match(html, /<h1 id="top-h">WOLF ARENA<\/h1>/);
+      assert.match(html, /INSTALL IN FOUR STEPS/, 'the steps stay');
+    }
+  });
+});
+
+describe('private, plain and safe', () => {
+  const html = renderPage(m({ notes: ['A line'] }), NOW);
+
+  test('no script, no inline style or handler, no frame, form or plug-in', () => {
+    assert.doesNotMatch(html, /<script|<iframe|<form|<object|<embed|<input|<button|javascript:/i);
+    assert.doesNotMatch(html, /\sstyle=|\son[a-z]+=/i);
+  });
+
+  test('nothing from anywhere else: every address is the page\'s own (relative)', () => {
+    const refs = [...html.matchAll(/\s(?:src|href|srcset|action|poster|data)="([^"]*)"/g)].flatMap((x) => x[1].split(',').map((s) => s.trim().split(/\s+/)[0]));
+    assert.ok(refs.length > 20);
+    for (const r of refs) {
+      assert.match(r, /^(?:#[a-z-]+|s\/[a-z0-9.-]+\?v=[0-9a-f]{10}|WolfArena[A-Za-z0-9_.-]*\.apk)$/, r);
+    }
+    const css = ASSETS['site.css'][1];
+    assert.doesNotMatch(css, /@import|https?:|\/\/[a-z]/i);
+    for (const u of css.matchAll(/url\(([^)]*)\)/g)) assert.match(u[1], /^"[a-z0-9.-]+\?v=[0-9a-f]{10}"$/, u[1]);
+    // the only absolute URL is the SVG namespace (a name, never fetched)
+    assert.deepEqual([...html.matchAll(/https?:\/\/[^"' )]+/g)].map((x) => x[0]), ['http://www.w3.org/2000/svg']);
+  });
+
+  test('kept out of search engines; no share tags, no canonical link, no manifest; referrer off', () => {
+    assert.match(html, /<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">/);
+    assert.match(html, /<meta name="referrer" content="no-referrer">/);
+    assert.doesNotMatch(html, /og:|twitter:|fb:|property=|rel="canonical"|rel="manifest"|rel="alternate"|application\/ld\+json/i);
+  });
+
+  test('no word about money anywhere a person reads, in any state of the page', () => {
+    for (const h of [html, renderPage(null, NOW), renderPage(null, NOW, { down: true }), renderPage(m({ notes: ['Coins x2', 'Smoother aim'] }), NOW)]) {
+      const w = words(h);
+      assert.doesNotMatch(w, MONEY_RE, (w.match(MONEY_RE) || [''])[0]);
+    }
+    assert.doesNotMatch(words(renderPage(m({ notes: ['Coins x2', 'Smoother aim'] }), NOW)), /Coins/);
+  });
+
+  test('a person can find their way: one h1, headings in order, every picture described, the landmarks', () => {
+    assert.equal(html.match(/<h1[\s>]/g).length, 1);
+    assert.match(html, /<html lang="en">/);
+    for (const img of html.match(/<img [^>]*>/g)) {
+      assert.match(img, /\salt="[^"]*"/, img);
+      assert.match(img, /\swidth="\d+" height="\d+"/, img);
+    }
+    for (const [name, caption, alt] of SHOTS) {
+      assert.ok(html.includes(`<figcaption>${caption}</figcaption>`), caption);
+      assert.ok(html.includes(`alt="${alt}"`), name);
+      assert.doesNotMatch(alt, MONEY_RE, name);
+    }
+    assert.ok(SHOTS.length >= 4 && SHOTS.length <= 6);
+    assert.match(html, /<main id="main">/);
+    assert.match(html, /<a class="skip" href="#main">/);
+    for (const id of ['game', 'shots', 'install', 'build']) assert.match(html, new RegExp(`id="${id}"`), id);
+    for (const [, target] of html.matchAll(/href="#([a-z-]+)"/g)) assert.match(html, new RegExp(`id="${target}"`), target);
+  });
+
+  test('the install steps say what Android asks: unknown apps for the browser, Play Protect, and installing over keeps the progress', () => {
+    const w = words(html);
+    assert.match(w, /install unknown apps/);
+    assert.match(w, /Allow from this source/);
+    assert.match(w, /Play Protect/);
+    assert.match(w, /Install anyway/);
+    assert.match(w, /do not uninstall it first/);
+    assert.match(w, /Your profile, outfits and settings stay/);
+  });
+
+  test('the token is never in the page, and nothing on it depends on who asks', async () => {
+    const env = dlEnv();
+    await publish(env, makeBuild());
+    const a = await get(env, BASE, { headers: { 'user-agent': 'A', 'accept-language': 'hi' } });
+    const b = await get(env, BASE, { headers: { 'user-agent': 'B', cookie: 'x=1' } });
+    assert.equal(a.text.includes(TOKEN), false);
+    assert.equal(a.text, b.text);
+  });
+});
+
+describe("the page's files", () => {
+  test('src/assets.js is what tools/site_assets.mjs makes from site/ (run it after changing a file there)', () => {
+    assert.equal(readFileSync(new URL('../src/assets.js', import.meta.url), 'utf8'), assetsModule());
+  });
+
+  test('every file of site/ is used by the page or its style sheet, and every one it names is there', () => {
+    const html = renderPage(m({ notes: ['x'] }), NOW);
+    const css = ASSETS['site.css'][1];
+    const named = new Set([...`${html} ${css}`.matchAll(/(?:s\/|")([a-z0-9.-]+\.(?:webp|png|woff2|css))\?v=([0-9a-f]{10})/g)].map((x) => {
+      assert.equal(ASSETS[x[1]]?.[2], x[2], `${x[1]}: its hash`);
+      return x[1];
+    }));
+    assert.deepEqual([...named].sort(), readdirSync(SITE).filter((f) => !f.startsWith('.')).sort());
+  });
+
+  test('light: the page and everything it loads well under 1.5 MB, on a phone and on a desktop', () => {
+    const html = renderPage(m({ notes: ['x'] }), NOW);
+    const size = (n) => (typeof ASSETS[n][1] === 'string' ? Buffer.byteLength(ASSETS[n][1]) : ASSETS[n][1].byteLength);
+    const common = Buffer.byteLength(html) + ['site.css', 'bebas.woff2', 'rajdhani-700.woff2', 'emblem.webp', 'icon.png'].map(size).reduce((a, b) => a + b);
+    const phone = common + size('hero-m.webp') + SHOTS.map(([n]) => size(`${n}.webp`)).reduce((a, b) => a + b); // a sharp phone takes the 1200 px ones
+    const desk = common + size('hero.webp') + SHOTS.map(([n]) => size(`${n}.webp`)).reduce((a, b) => a + b);
+    const all = readdirSync(SITE).map((f) => readFileSync(new URL(f, SITE)).length).reduce((a, b) => a + b);
+    assert.ok(phone < 700_000, `phone ${phone}`);
+    assert.ok(desk < 700_000, `desktop ${desk}`);
+    assert.ok(all + Buffer.byteLength(html) < 1_000_000, `every file there is ${all}`);
+    for (const [n] of SHOTS) {
+      assert.ok(size(`${n}.webp`) < 160_000 && size(`${n}-s.webp`) < 60_000, n);
+      assert.equal(readFileSync(new URL(`${n}.webp`, SITE)).subarray(8, 12).toString(), 'WEBP', n);
+    }
+  });
+
+  test('the fonts are WOFF2, and the page names them and their licence (SIL OFL)', () => {
+    for (const f of ['bebas.woff2', 'rajdhani-700.woff2']) {
+      const b = readFileSync(new URL(f, SITE));
+      assert.equal(b.subarray(0, 4).toString(), 'wOF2', f);
+    }
+    assert.match(renderPage(null, NOW), /Bebas Neue and Rajdhani, under the SIL Open Font License 1\.1/);
+  });
+});
