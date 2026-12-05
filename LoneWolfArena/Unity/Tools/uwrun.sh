@@ -124,7 +124,9 @@ acquire_slot() {
       exec 8> "$UW_SLOT_DIR/$i.lock"
       if flock -n 8; then
         exec 9> "$UW_SLOT_DIR/start.lock"
-        flock 9
+        until flock -w 5 9; do   # (in steps, so a signal to uwrun is handled while it waits)
+          [ $(($(date +%s) - started)) -lt "$WAIT_S" ] || { say "no free slot within ${WAIT_S}s"; exit 5; }
+        done
         if [ "$(count_editors)" -lt "$EDITORS_MAX" ]; then
           SLOT="$i"
           SLOT_DIR="$UW_SLOT_DIR/$i"
@@ -183,11 +185,13 @@ copy_back() {
   return 0
 }
 
-# Runs a command in its own process group under a timeout. Sets RC (124 = timed out).
+# Runs a command in its own process group under a timeout. Sets RC (124 = timed out). The command keeps
+# the slot's lock (fd 8: no second Editor on this slot while it lives, even if uwrun is killed) but not
+# the start lock (fd 9), which goes as soon as its Editor runs.
 run_timed() {
   local limit="$1" out="$2"
   shift 2
-  setsid "$@" > "$out" 2>&1 < /dev/null &
+  setsid "$@" > "$out" 2>&1 < /dev/null 9>&- &
   RUN_PID=$!
   local t=0 shown=0
   while kill -0 "$RUN_PID" 2> /dev/null; do
@@ -325,7 +329,7 @@ PY
     started=$(date +%s)
     run_timed "${UW_TIMEOUT:-3600}" "$SLOT_DIR/Logs/uwrun-apk.out" "$UNITY_CLI" build "$SLOT_DIR" --target Android \
       --execute-method WolfArena.EditorTools.BuildTools.BuildApk --output "$built" --editor-path "$UNITY_EDITOR" \
-      --log-file "$LOG" --no-tail --android-export-type apk --args "-nographics -silent-crashes"
+      --log-file "$LOG" --no-tail --android-export-type apk --no-accelerator --args "-silent-crashes"
     copy_back
     secs=$(($(date +%s) - started))
     compiler_messages "$LOG" | grep -a ': error ' || true

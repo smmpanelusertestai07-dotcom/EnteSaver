@@ -8,10 +8,13 @@
 - No machine path (an absolute path that starts with /home, /tmp or /root) in any text file: those live only in env.sh.
 - Every file and folder under Assets has its .meta and every .meta its file (run `uwrun compile` after adding
   files: it copies the .meta files Unity makes back into the worktree).
-- Assembly definitions: the name is the file's name; the engine-free ones (Core, Server, Net.Protocol, Save)
-  have noEngineReferences and reference only engine-free assemblies, and Dotnet/ builds each of them with
-  the same references; the runtime layers are respected: Core < Server, Net.Protocol, Save < Net < Game <
-  UI < App (an assembly references only lower layers); test assemblies are UNITY_INCLUDE_TESTS only.
+- Assembly definitions: WolfArena.<Area> is Scripts/<Area>/WolfArena.<Area>.asmdef and its tests
+  Tests/<Area>/WolfArena.<Area>.Tests.asmdef (UNITY_INCLUDE_TESTS only); every runtime assembly has its
+  tests. The runtime layers: Core < Server, Net.Protocol, Save < Net < Game < UI < App; an assembly
+  references only lower layers, or its own area (WolfArena.Game.Bots and WolfArena.Game). The engine-free
+  areas (Core, Server, Net.Protocol, Save, and their sub-assemblies such as WolfArena.Core.Maths) have
+  noEngineReferences, reference only engine-free assemblies, and Dotnet/ builds each one with the same
+  references and its NUnit tests.
 - ProjectSettings: companyName "Wolf Arena", no Unity Cloud project or organization id, every Unity
   service and data opt-in off; Packages/manifest.json has no Unity service, analytics or AI package.
 Exit code 0: all good; 1: problems (each printed as one line).
@@ -32,6 +35,7 @@ MACHINE_PATH = re.compile(r"(?<![\w.])/(home|tmp|root)/|[A-Za-z]:\\Users\\")
 ENGINE_FREE = ["WolfArena.Core", "WolfArena.Server", "WolfArena.Net.Protocol", "WolfArena.Save"]
 LAYERS = [("WolfArena.Core", 0), ("WolfArena.Server", 1), ("WolfArena.Net.Protocol", 1), ("WolfArena.Save", 1),
           ("WolfArena.Net", 2), ("WolfArena.Game", 3), ("WolfArena.UI", 4), ("WolfArena.App", 5)]
+PREFIX = "WolfArena."
 FORBIDDEN_PACKAGE = re.compile(
     r'"(com\.unity\.(collab-proxy|analytics|ads|ads\.[^"]*|purchasing|services\.[^"]*|ai|ai\.[^"]*|'
     r'multiplayer\.center|modules\.unityanalytics|remote-config|cloud\.(?!gltfast")[^"]*|vcs[^"]*|'
@@ -54,12 +58,18 @@ def walk(top):
         yield base, dirs, files
 
 
-def layer(name):
+def area(name):
+    """(the area's assembly, its layer) for WolfArena.Game and WolfArena.Game.Bots alike; None outside the layers."""
     best = None
     for prefix, level in LAYERS:
         if (name == prefix or name.startswith(prefix + ".")) and (best is None or len(prefix) > len(best[0])):
             best = (prefix, level)
-    return best[1] if best else None
+    return best
+
+
+def engine_free(name):
+    found = area(name)
+    return found is not None and found[0] in ENGINE_FREE
 
 
 def main():
@@ -114,23 +124,31 @@ def main():
     for name, (path, data) in sorted(asmdefs.items()):
         refs = [r for r in data.get("references", []) if isinstance(r, str)]
         is_test = name.endswith(".Tests")
+        if name.startswith(PREFIX):
+            short = name[len(PREFIX):-len(".Tests")] if is_test else name[len(PREFIX):]
+            where = os.path.join(assets, "WolfArena", "Tests" if is_test else "Scripts", short, name + ".asmdef")
+            if os.path.normpath(path) != os.path.normpath(where):
+                problem(rel(path) + ": %s belongs in %s (one assembly per folder, named after it)" % (name, rel(where)))
         if is_test:
             if "UNITY_INCLUDE_TESTS" not in data.get("defineConstraints", []):
                 problem(rel(path) + ": a test assembly needs the define constraint UNITY_INCLUDE_TESTS")
             continue
-        if name in ENGINE_FREE:
+        editor_only = "Editor" in data.get("includePlatforms", [])
+        if name.startswith(PREFIX) and not editor_only and name + ".Tests" not in asmdefs:
+            problem(rel(path) + ": %s has no test assembly (Tests/%s/%s.Tests.asmdef)" % (name, name[len(PREFIX):], name))
+        if engine_free(name):
             if data.get("noEngineReferences") is not True:
                 problem(rel(path) + ": an engine-free assembly needs \"noEngineReferences\": true")
             for r in refs:
-                if r not in ENGINE_FREE:
+                if not engine_free(r):
                     problem(rel(path) + ": the engine-free %s may only reference engine-free assemblies, not %s" % (name, r))
             check_dotnet(name, refs)
-        own = layer(name)
-        if own is not None and "Editor" not in data.get("includePlatforms", []):
+        own = area(name)
+        if own is not None and not editor_only:
             for r in refs:
-                other = layer(r)
-                if other is not None and other >= own:
-                    problem(rel(path) + ": %s may only use lower layers (Core < Server, Net.Protocol, Save < Net < Game < UI < App), not %s" % (name, r))
+                other = area(r)
+                if other is not None and other[1] >= own[1] and other[0] != own[0]:
+                    problem(rel(path) + ": %s may only use lower layers (Core < Server, Net.Protocol, Save < Net < Game < UI < App) or its own area, not %s" % (name, r))
     for name in ENGINE_FREE:
         if name not in asmdefs:
             problem("Assets: no %s.asmdef" % name)
