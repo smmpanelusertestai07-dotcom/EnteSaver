@@ -471,12 +471,23 @@ STANCE_SHIFT = 0.007                    # m the pelvis moves to each side
 # the arm (deg): the upper arm out from the body's side and back from it, the elbow's bend (the forearm
 # forward) and the forearm's turn in toward the thigh
 STANCE_ARM = (13.0, 3.0, 13.0, 2.0)
-STANCE_CURL = {"index": (16, 22, 13), "middle": (22, 28, 15), "ring": (26, 30, 16), "pinky": (30, 32, 17)}
+# the hand, as the owner's concept has it: the back of the hand (the glove's) toward the camera, the
+# fingers hanging together. The palm turns back from facing the thigh by STANCE_PALM_BACK (the
+# weight of "back" against "in" in its normal: 1 is half way, 45 deg); the thumb lies along the
+# index's side: the rest pose's thumb is strongly opposed (its tip some 7 cm out on the palm's
+# side), so its opposition is taken back (STANCE_THUMB: opposition, the two joints, deg) and it
+# turns in to the index about the palm's normal (STANCE_THUMB_IN, deg); the fingers curl loosely
+# and evenly (STANCE_CURL, deg at each joint, about half a fist's start)
+STANCE_PALM_BACK = 1.0
+STANCE_THUMB = (-30, 6, 4)
+STANCE_THUMB_IN = 30.0
+STANCE_CURL = {"index": (9, 12, 7), "middle": (10, 13, 8), "ring": (11, 14, 8), "pinky": (12, 15, 9)}
 
 
 def stance_arm(pose, s):
     """An arm of the stance, from its shoulder as the body put it (STANCE_ARM), the hand relaxed: the
-    palm toward the thigh and a little back, the fingers loosely curled."""
+    palm turned back from the thigh (STANCE_PALM_BACK) so the back of the hand faces the front, the
+    thumb in along the index, the fingers loosely and evenly curled (STANCE_THUMB, STANCE_CURL)."""
     side = -RIGHT if s == "l" else RIGHT                # outward
     back = -FWD
     a_out, a_back, bend, inward = (math.radians(v) for v in STANCE_ARM)
@@ -491,10 +502,16 @@ def stance_arm(pose, s):
     pole = E + (E - (S + W) * 0.5).normalized() * 0.3
     pose.two_bone("upperarm_" + s, "lowerarm_" + s, W, pole)
     f = (v - side * 0.10 + FWD * 0.04).normalized()
-    p = -side + back * 0.3
+    p = -side + back * STANCE_PALM_BACK
     p = (p - f * p.dot(f)).normalized()
     pose.set_orient("hand_" + s, AE.hand_matrix(s, W, f, p).to_3x3())
-    pose.fingers(s, STANCE_CURL, thumb=(14, 10, 6))
+    pose.fingers(s, STANCE_CURL, thumb=STANCE_THUMB)
+    if STANCE_THUMB_IN:
+        f0, p0 = A.HAND0[s]
+        sign = 1.0 if s == "r" else -1.0
+        t1 = STANCE_THUMB[0]
+        pose.set_delta("thumb_01_" + s, rot(p0, sign * STANCE_THUMB_IN) @ rot(f0, -sign * t1)
+                       @ rot(f0.cross(p0).normalized(), t1 * 0.3))
     pose.fk()
 
 

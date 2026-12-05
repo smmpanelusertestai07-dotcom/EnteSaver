@@ -839,26 +839,6 @@ def make_wolf_mask(src):
 
 wolf_mask = make_wolf_mask(mask_ob)
 
-# --- SHADOW OPS: the sweater's collar rises at the back of the neck. It stopped up to 1.6 cm under the
-#     neck's skin there (the shirt hides the torso, so the sky showed through between them); raised up
-#     to SH_COLLAR[0] round the back's middle (SH_COLLAR[1] deg each side of it), easing to nothing
-#     SH_COLLAR[2] deg further round and SH_COLLAR[3] m down the collar
-SH_COLLAR = (0.028, 15.0, 25.0, 0.06)
-sht = bpy.data.objects["Outfit_shadow_Top"]
-neck_c = arm.matrix_world @ arm.data.bones["neck_01"].head_local
-sh_top = max(v.co.z for v in sht.data.vertices if abs(v.co.x) < 0.03 and v.co.y > neck_c.y)
-n_up = 0
-for v in sht.data.vertices:
-    if v.co.z < sh_top - SH_COLLAR[3] or v.co.y <= neck_c.y:
-        continue
-    off_back = abs(math.degrees(math.atan2(v.co.x - neck_c.x, v.co.y - neck_c.y)))
-    w = float(smooth01((SH_COLLAR[1] + SH_COLLAR[2] - off_back) / SH_COLLAR[2]))
-    w *= float(smooth01((v.co.z - (sh_top - SH_COLLAR[3])) / SH_COLLAR[3]))
-    if w > 0:
-        v.co.z += SH_COLLAR[0] * w
-        n_up += 1
-print("shadow top: the collar raised at the back (its top there was %.3f m), %d verts" % (sh_top, n_up))
-
 # --- helmet: make it a deeper M1-style shell (stretch downwards from the crown), strap unscaled
 hel = bpy.data.objects["Outfit_shadow_Helmet"]
 bm = bmesh.new()
@@ -2003,6 +1983,24 @@ for it in range(3):
         if best != fpart[f] and cnt[best] > len(nbrs[f]) / 2 and fscore[f, best] > 0.05:
             newp[f] = best
     fpart = newp
+# the neck under the collars (1.14): an outfit that hides the torso part (SHADOW OPS, ROYAL GOLD)
+# showed the sky between its collar and the head part's lowest edge, which the split puts up to
+# 1.548 m at the back of the neck (over SHADOW OPS' crew neck there). The torso part's faces round
+# the neck (every vertex over NECK_RING[0] m and within NECK_RING[1] m of the neck's axis through
+# neck_01's head) go to the head part: a ring of skin under those collars (the head part's lowest
+# edge at least 3 mm under each collar's top, tests/hero_body_unit.gd), which every other outfit
+# shows as before, with the torso. The ring's faces keep the body's skin (M_Skin_Body).
+NECK_RING = (1.47, 0.09)
+neck_c = arm.matrix_world @ arm.data.bones["neck_01"].head_local
+n_ring = 0
+for p in bme.polygons:
+    if fpart[p.index] == pidx["Body_Torso"] and all(
+            bme.vertices[i].co.z > NECK_RING[0]
+            and math.hypot(bme.vertices[i].co.x - neck_c.x, bme.vertices[i].co.y - neck_c.y) < NECK_RING[1]
+            for i in p.vertices):
+        fpart[p.index] = pidx["Body_Head"]
+        n_ring += 1
+print("neck ring: %d faces of the torso part round the neck go to the head part" % n_ring)
 print("faces per part", {part_names[i]: int((fpart == i).sum()) for i in range(len(part_names))})
 
 parts = {}

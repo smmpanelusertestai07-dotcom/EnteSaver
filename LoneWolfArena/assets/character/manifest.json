@@ -144,7 +144,7 @@
   },
   {
    "name": "Body_Head",
-   "triangles": 6962,
+   "triangles": 7102,
    "category": "body",
    "bundle": null
   },
@@ -162,7 +162,7 @@
   },
   {
    "name": "Body_Torso",
-   "triangles": 3122,
+   "triangles": 2982,
    "category": "body",
    "bundle": null
   },
@@ -428,7 +428,7 @@
    ],
    "outfit_triangles": 11873,
    "total_triangles_with_full_body_hair": 35273,
-   "visible_triangles_when_hide_applied": 21439
+   "visible_triangles_when_hide_applied": 21579
   },
   {
    "id": "royal",
@@ -447,7 +447,7 @@
    ],
    "outfit_triangles": 9799,
    "total_triangles_with_full_body_hair": 33199,
-   "visible_triangles_when_hide_applied": 24657
+   "visible_triangles_when_hide_applied": 24797
   },
   {
    "id": "wolf",

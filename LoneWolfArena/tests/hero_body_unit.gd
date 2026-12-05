@@ -14,13 +14,15 @@ extends RefCounted
 ##   the cap and the helmet;
 ## - the lobby's light on his face (Lobby.face_light): soft, shadowless, on the hero's face on the
 ##   podium and on the line-up's platform, the members' faces outside it;
-## - SHADOW OPS' sweater round the slimmer neck: its collar overlaps the head's lowest edge all round
-##   the back of the neck (the torso is hidden under it: a gap there showed the sky);
+## - the neck under the collars of the outfits that hide the torso (SHADOW OPS, ROYAL GOLD): each
+##   collar stands over the head part's lowest edge all round the neck, at rest and in STAND TALL
+##   (a gap there showed the sky);
 ## - the manifest records the licence of the base mesh, the skin and the eyes;
 ## - STAND TALL (CharacterModel.STANCE, the lobby's own pose, the owner's concept), measured on the
 ##   skeleton through its loop: the feet wider than the hips with the toes out, the knees and the
 ##   elbows soft, the hands away from the thighs, the head level, a seamless loop that breathes and
-##   shifts the weight a little and never jumps.
+##   shifts the weight a little and never jumps; the hands relaxed as in the concept, not claws: the
+##   backs of the hands toward the front, the thumbs in along the index, the fingers loosely curled.
 
 const GLB := "res://assets/character/character.glb"
 const EPS_M := 0.0005
@@ -207,50 +209,221 @@ func _hair() -> void:
 		"the hair is hidden under the cap (DESERT FOX) and the helmet (SHADOW OPS) only (%s)" % ", ".join(hidden.keys()))
 
 
-## SHADOW OPS' sweater round the slimmer neck (build_stage_b.SH_COLLAR): seen from behind, in every
-## direction from 30 deg either side of the back, its collar rises over the head's lowest edge
-## (Body_Torso is hidden under the sweater, so a gap between them showed the sky), by a centimetre
-## at the middle of the back; around the neck's centre at the head's low edge.
+## The neck under the collars (build_stage_b.NECK_RING): an outfit that hides Body_Torso (SHADOW
+## OPS, ROYAL GOLD) leaves only the head part's skin between its collar and the head, so the collar
+## must stand over that part's lowest edge (the neck's open edge) all round the neck, or the sky
+## shows through between them (1.14 review: up to 7 mm of it at the back of SHADOW OPS' neck). Over
+## each edge vertex the collar's surface (points over its triangles round the neck, in the 3-degree
+## slices round the neck's axis within two of the vertex's) reaches at least 3 mm higher: in the rest
+## pose and through STAND TALL. TORSO_HIDDEN names each such outfit's collar garment.
+const TORSO_HIDDEN := {"shadow": "Outfit_shadow_Top", "royal": "Outfit_royal_Suit"}
+
+
 func _shadow_collar() -> void:
-	var m := CharacterModel.new()
-	t.add_child(m)
-	m.setup("shadow", false)
-	var head := _rest_verts(m, m.meshes.get("Body_Head"))
-	var top := _rest_verts(m, m.meshes.get("Outfit_shadow_Top"))
-	var c := Vector2.ZERO
-	var nc := 0
-	for p in head:
-		if p.y > 1.50 and p.y < 1.56:
-			c += Vector2(p.x, p.z)
-			nc += 1
-	_check(nc > 0 and top.size() > 0, "SHADOW OPS: the head and the sweater are there")
-	if nc == 0 or top.is_empty():
+	var hiding: Array[String] = []
+	for b: Dictionary in CharacterModel.manifest().get("bundles", []):
+		if "Body_Torso" in b.get("hide", []):
+			hiding.append(String(b.get("id", "")))
+	hiding.sort()
+	var known: Array[String] = []
+	known.assign(TORSO_HIDDEN.keys())
+	known.sort()
+	_check(hiding == known, "the outfits that hide the torso are the ones measured here (%s)" % ", ".join(hiding))
+	for id: String in TORSO_HIDDEN:
+		var m := CharacterModel.new()
+		t.add_child(m)
+		m.setup(id, false)
+		var head := m.meshes.get("Body_Head") as MeshInstance3D
+		var top := m.meshes.get(TORSO_HIDDEN[id]) as MeshInstance3D
+		_check(head != null and top != null and head.visible and top.visible, "%s: its head and its collar are worn" % id)
+		if head == null or top == null:
+			m.free()
+			continue
+		var loop := _neck_edge(m, head)
+		var near := _near_neck(m, top)
+		_check(loop.size() >= 20 and near.size() >= 30, "%s: the neck's edge (%d vertices) and the collar round it (%d triangles)"
+			% [id, loop.size(), near.size() / 3])
+		var worst := INF
+		var where := ""
+		m.tree.active = false
+		for k in 4:
+			var at := "rest"
+			if k > 0:
+				m.anim.play(CharacterModel.STANCE)
+				m.anim.seek(1.5 * (k - 1), true)
+				at = "STAND TALL %.1f s" % (1.5 * (k - 1))
+			var gap := _collar_over_edge(m, head, loop, top, near, k == 0)
+			if gap.x < worst:
+				worst = gap.x
+				where = "%s, %.0f deg round from the back" % [at, gap.y]
+		_check(worst >= 0.003, "%s: the collar stands over the neck's edge all round (at least %.1f mm, the least at %s)"
+			% [id, worst * 1000.0, where])
 		m.free()
-		return
-	c /= nc
-	var worst := INF
-	var back := 0.0
-	var parts: Array[String] = []
-	for deg: int in [150, 165, 180, 195, 210]:
-		var a := deg_to_rad(float(deg))
-		var head_low := INF
-		var collar := -INF
-		for p in head:
-			var d := Vector2(p.x, p.z) - c
-			if p.y < 1.65 and absf(angle_difference(atan2(d.x, d.y), a)) < deg_to_rad(7.5):
-				head_low = minf(head_low, p.y)
-		for p in top:
-			var d := Vector2(p.x, p.z) - c
-			if p.y > 1.35 and d.length() < 0.2 and absf(angle_difference(atan2(d.x, d.y), a)) < deg_to_rad(7.5):
-				collar = maxf(collar, p.y)
-		var over := collar - head_low
-		worst = minf(worst, over)
-		if deg == 180:
-			back = over
-		parts.append("%d: %+.1f" % [deg, over * 100.0])
-	m.free()
-	_check(worst > 0.003 and back > 0.008,
-		"SHADOW OPS' collar rises over the head's edge round the back of the neck (cm: %s)" % ", ".join(parts))
+
+
+## The vertices (surface, index) of the mesh's open edge lowest down where it rests: the neck's, on
+## Body_Head (its vertices welded where the seams split them).
+func _neck_edge(m: CharacterModel, mi: MeshInstance3D) -> Array[Vector2i]:
+	var rest := _rest_surfaces(m, mi)
+	var key := {}
+	var first: Array[Vector2i] = []
+	var pos := PackedVector3Array()
+	var edges := {}
+	for s in rest.size():
+		var verts := rest[s]
+		var idx: PackedInt32Array = mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_INDEX]
+		var weld := PackedInt32Array()
+		weld.resize(verts.size())
+		for v in verts.size():
+			var kk := Vector3i((verts[v] * 10000.0).round())
+			if not key.has(kk):
+				key[kk] = pos.size()
+				pos.append(verts[v])
+				first.append(Vector2i(s, v))
+			weld[v] = key[kk]
+		for i in range(0, idx.size(), 3):
+			for e in 3:
+				var a := weld[idx[i + e]]
+				var b := weld[idx[i + (e + 1) % 3]]
+				var ek := Vector2i(mini(a, b), maxi(a, b))
+				edges[ek] = int(edges.get(ek, 0)) + 1
+	var nxt := {}
+	for ek: Vector2i in edges:
+		if edges[ek] == 1:
+			(nxt.get_or_add(ek.x, []) as Array).append(ek.y)
+			(nxt.get_or_add(ek.y, []) as Array).append(ek.x)
+	var seen := {}
+	var best: Array[int] = []
+	var best_y := INF
+	for start: int in nxt:
+		if seen.has(start):
+			continue
+		var comp: Array[int] = []
+		var stack: Array[int] = [start]
+		while not stack.is_empty():
+			var v: int = stack.pop_back()
+			if seen.has(v):
+				continue
+			seen[v] = true
+			comp.append(v)
+			for w: int in nxt[v]:
+				stack.append(w)
+		var y := 0.0
+		for v in comp:
+			y += pos[v].y / comp.size()
+		if y < best_y:
+			best_y = y
+			best = comp
+	var out: Array[Vector2i] = []
+	for v in best:
+		out.append(first[v])
+	return out
+
+
+## The triangles (surface, three indices each) of a garment round the neck where it rests: a vertex
+## over 1.35 m within 0.15 m of the neck's axis.
+func _near_neck(m: CharacterModel, mi: MeshInstance3D) -> Array[Vector2i]:
+	var rest := _rest_surfaces(m, mi)
+	var axis := m.skeleton.get_bone_global_rest(m.skeleton.find_bone("neck_01")).origin
+	var out: Array[Vector2i] = []
+	for s in rest.size():
+		var idx: PackedInt32Array = mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_INDEX]
+		for i in range(0, idx.size(), 3):
+			for e in 3:
+				var p := rest[s][idx[i + e]]
+				if p.y > 1.35 and Vector2(p.x - axis.x, p.z - axis.z).length() < 0.15:
+					out.append_array([Vector2i(s, idx[i]), Vector2i(s, idx[i + 1]), Vector2i(s, idx[i + 2])])
+					break
+	return out
+
+
+## Each surface's vertices where they rest (the skeleton's space, the model facing +Z).
+func _rest_surfaces(m: CharacterModel, mi: MeshInstance3D) -> Array[PackedVector3Array]:
+	var arrs: Array = []
+	for s in mi.mesh.get_surface_count():
+		arrs.append(mi.mesh.surface_get_arrays(s))
+	var out: Array[PackedVector3Array] = []
+	for s in arrs.size():
+		var n := (arrs[s][Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		var rest := PackedVector3Array()
+		rest.resize(n)
+		for v in n:
+			rest[v] = _skinned(m, mi, arrs, Vector2i(s, v), true)
+		out.append(rest)
+	return out
+
+
+## Where the vertex is (the skeleton's space): skinned to the pose the skeleton holds now, or (rest)
+## to its rest pose.
+func _skinned(m: CharacterModel, mi: MeshInstance3D, arrs: Array, sv: Vector2i, rest: bool) -> Vector3:
+	var arr: Array = arrs[sv.x]
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+	var per := bones.size() / maxi(verts.size(), 1)
+	var sk := m.skeleton
+	var pos := Vector3.ZERO
+	var ws := 0.0
+	for k in per:
+		var w := weights[sv.y * per + k]
+		if w <= 0.0:
+			continue
+		var bind := bones[sv.y * per + k]
+		var bone := mi.skin.get_bind_bone(bind)
+		if bone < 0:
+			bone = sk.find_bone(mi.skin.get_bind_name(bind))
+		var at := sk.get_bone_global_rest(bone) if rest else sk.get_bone_global_pose(bone)
+		pos += (at * mi.skin.get_bind_pose(bind) * verts[sv.y]) * w
+		ws += w
+	return pos / maxf(ws, 1e-6)
+
+
+## The least height of the collar over the neck's edge (x, m) and where (y: deg round from the back),
+## with the skeleton as it stands now.
+func _collar_over_edge(m: CharacterModel, head: MeshInstance3D, loop: Array[Vector2i], top: MeshInstance3D,
+		near: Array[Vector2i], rest: bool) -> Vector2:
+	var harr: Array = []
+	for s in head.mesh.get_surface_count():
+		harr.append(head.mesh.surface_get_arrays(s))
+	var tarr: Array = []
+	for s in top.mesh.get_surface_count():
+		tarr.append(top.mesh.surface_get_arrays(s))
+	var sk := m.skeleton
+	var nb := sk.find_bone("neck_01")
+	var axis := sk.get_bone_global_rest(nb).origin if rest else sk.get_bone_global_pose(nb).origin
+	# the collar's surface: points over each triangle (posed), by direction round the axis (3 deg bins)
+	var top_y := PackedFloat32Array()
+	top_y.resize(120)
+	top_y.fill(-INF)
+	var cache := {}
+	for i in range(0, near.size(), 3):
+		var p: Array[Vector3] = []
+		for e in 3:
+			var sv := near[i + e]
+			if not cache.has(sv):
+				cache[sv] = _skinned(m, top, tarr, sv, rest)
+			p.append(cache[sv])
+		for a in 5:
+			for b in 5 - a:
+				var u := a / 4.0
+				var w := b / 4.0
+				var q: Vector3 = p[0] * (1.0 - u - w) + p[1] * u + p[2] * w
+				var d := Vector2(q.x - axis.x, q.z - axis.z)
+				if d.length() > 0.15:
+					continue
+				var bin := int(floor((rad_to_deg(atan2(d.x, -d.y)) + 180.0) / 3.0)) % 120
+				top_y[bin] = maxf(top_y[bin], q.y)
+	var worst := Vector2(INF, 0.0)
+	for sv in loop:
+		var v := _skinned(m, head, harr, sv, rest)
+		var deg := rad_to_deg(atan2(v.x - axis.x, -(v.z - axis.z)))
+		var bin := int(floor((deg + 180.0) / 3.0)) % 120
+		var reach := -INF
+		for k in range(-2, 3):
+			reach = maxf(reach, top_y[(bin + k + 120) % 120])
+		if reach - v.y < worst.x:
+			worst = Vector2(reach - v.y, deg)
+	return worst
 
 
 ## The manifest's notes record the licence of the pieces every outfit wears: the base mesh and its
@@ -336,6 +509,14 @@ func _stance() -> void:
 	var last := {}
 	var prev := {}
 	var names := ["pelvis", "upperarm_l", "head", "hand_l", "hand_r", "foot_l", "foot_r", "lowerarm_l", "lowerarm_r"]
+	# the hands (both, every frame): how far the back of the hand turns to the front (its normal's
+	# forward part), the thumb's last joint from the index's middle joint and how far it stands out
+	# on the palm's side, the middle finger's curl (its two joints' bends, the knuckle's from the
+	# wrist's line)
+	var backs := INF
+	var thumb := 0.0
+	var thumb_out := -INF
+	var curl := Vector2(INF, -INF)
 	var n := int(round(a.length * 30.0))
 	for f in n + 1:
 		m.anim.seek(f / 30.0, true)
@@ -368,6 +549,19 @@ func _stance() -> void:
 			var k := clampf((wr - hip).dot(knee - hip) / (knee - hip).length_squared(), 0.0, 1.0)
 			var gap := wr.distance_to(hip + (knee - hip) * k)
 			hands = Vector2(minf(hands.x, gap), maxf(hands.y, gap))
+			var i1: Vector3 = (bone.call("index_01_" + s) as Transform3D).origin
+			var i2: Vector3 = (bone.call("index_02_" + s) as Transform3D).origin
+			var p1: Vector3 = (bone.call("pinky_01_" + s) as Transform3D).origin
+			var m1: Vector3 = (bone.call("middle_01_" + s) as Transform3D).origin
+			var m2: Vector3 = (bone.call("middle_02_" + s) as Transform3D).origin
+			var m3: Vector3 = (bone.call("middle_03_" + s) as Transform3D).origin
+			var t3: Vector3 = (bone.call("thumb_03_" + s) as Transform3D).origin
+			var back := ((i1 - wr).cross(p1 - wr) * side).normalized()
+			backs = minf(backs, back.z)
+			thumb = maxf(thumb, t3.distance_to(i2))
+			thumb_out = maxf(thumb_out, (t3 - i1).dot(-back))
+			var c := rad_to_deg((m1 - wr).angle_to(m2 - m1)) + rad_to_deg((m2 - m1).angle_to(m3 - m2))
+			curl = Vector2(minf(curl.x, c), maxf(curl.y, c))
 			var toe := Vector2(ball.x - ankle.x, ball.z - ankle.z)
 			var out := rad_to_deg(atan2(toe.x * side, toe.y))
 			feet_ok = feet_ok and ankle.x * side > hip.x * side + 0.03 and out > 4.0 and out < 22.0
@@ -382,6 +576,14 @@ func _stance() -> void:
 	_check(hands.x >= 0.15 and hands.y <= 0.27,
 		"STAND TALL: the hands hang a little away from the thighs (%.2f to %.2f m from the thigh's line)" % [hands.x, hands.y])
 	_check(level <= 4.0, "STAND TALL: the head level (at most %.1f deg off the upright)" % level)
+	# (1.14 review: the palm faced the thigh, the thumb stood out 6 cm on the palm's side and the
+	# fingers curled 76 deg: a grabbing claw from the lobby's camera)
+	_check(backs >= 0.55, "STAND TALL: the backs of the hands face the front (at least %.2f of the way)" % backs)
+	_check(thumb <= 0.05 and thumb_out <= 0.03,
+		"STAND TALL: the thumbs lie in along the index (the last joint %.1f cm from the index's middle one, %.1f cm out on the palm's side)"
+		% [thumb * 100.0, thumb_out * 100.0])
+	_check(curl.x >= 35.0 and curl.y <= 60.0,
+		"STAND TALL: the fingers loosely curled (the middle finger %.0f to %.0f deg)" % [curl.x, curl.y])
 	var seam := 0.0
 	for b: String in names:
 		seam = maxf(seam, (first[b] as Vector3).distance_to(last[b]))
