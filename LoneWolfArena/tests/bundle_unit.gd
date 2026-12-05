@@ -383,7 +383,9 @@ func _cuffs(m: CharacterModel) -> void:
 ## - the high-tops: the shaft black on its sides and back between the shoe's collar and the white
 ##   rim (the ankle's disc aside), the padded rim under the cuff white all round;
 ## - the tee: its black ends in a straight hem at TEE_WHITE_Y (make_wolf_bundle.py): nothing white
-##   over it, the white undershirt all the way down to the belt in front.
+##   over it, the white undershirt all the way down to the belt in front, and the hem level across
+##   the front: the white's top in each 1 cm slice within 6 mm of every other slice's (the 1.14
+##   review saw a wave there, up to 9 mm up and down; _white_tops samples finer, to see it).
 func _painted(m: CharacterModel) -> void:
 	var on_shaft := func(p: Vector3) -> bool:
 		return p.y > 0.12 and p.y < 0.157 and p.z < 0.02 \
@@ -401,8 +403,63 @@ func _painted(m: CharacterModel) -> void:
 	var over := _bright_share(m, "Outfit_wolf_Tee", "character_wolf_Tee.jpg", over_hem)
 	var under := _bright_share(m, "Outfit_wolf_Tee", "character_wolf_Tee.jpg", under_hem)
 	_check(over >= 0.0 and over < 0.02 and under > 0.9,
-		"the tee's black ends in a straight hem over the white undershirt (%.0f %% white over it, %.0f %% under it)"
+		"the tee's black ends at its hem over the white undershirt (%.0f %% white over it, %.0f %% under it)"
 		% [over * 100.0, under * 100.0])
+	var tops := _white_tops(m, "Outfit_wolf_Tee", "character_wolf_Tee.jpg")
+	var lo := INF
+	var hi := -INF
+	for k: int in tops:
+		lo = minf(lo, tops[k])
+		hi = maxf(hi, tops[k])
+	_check(tops.size() == 24 and hi - lo <= 0.006,
+		"the tee's hem runs straight across the front (the white's top %.1f mm apart in %d slices of 1 cm)"
+		% [(hi - lo) * 1000.0, tops.size()])
+
+
+## The top of the white across the front (z over 2 cm, |x| under 12 cm) of a mesh's texture: in each
+## 1 cm slice, the highest bright sample (luminance over 0.45) between 1.095 and 1.135 m, sampled
+## finely (78 samples a triangle; the rest pose) on the triangles there. {slice (0 = x from -12 cm):
+## height (m)}; a slice with no bright sample is left out.
+func _white_tops(m: CharacterModel, mesh: String, file: String) -> Dictionary:
+	const GRID := 12
+	var tops := {}
+	var mi := m.meshes.get(mesh) as MeshInstance3D
+	var img := Image.new()
+	if mi == null or img.load_jpg_from_buffer(FileAccess.get_file_as_bytes(CharacterModel.SKIN_DIR + file)) != OK:
+		return tops
+	var w := img.get_width()
+	var h := img.get_height()
+	var pos := _rest_verts(m, mi)
+	var uvs := PackedVector2Array()
+	var idx := PackedInt32Array()
+	for s in mi.mesh.get_surface_count():
+		var arr := mi.mesh.surface_get_arrays(s)
+		var base := uvs.size()
+		uvs.append_array(arr[Mesh.ARRAY_TEX_UV])
+		for i: int in (arr[Mesh.ARRAY_INDEX] as PackedInt32Array):
+			idx.append(base + i)
+	if uvs.size() != pos.size():
+		return tops
+	for t3 in range(0, idx.size(), 3):
+		var a := idx[t3]
+		var b := idx[t3 + 1]
+		var c := idx[t3 + 2]
+		if maxf(pos[a].y, maxf(pos[b].y, pos[c].y)) < 1.095 or minf(pos[a].y, minf(pos[b].y, pos[c].y)) > 1.135:
+			continue
+		for i in GRID:
+			for j in GRID - i:
+				var u := (i + 0.5) / GRID
+				var v := (j + 0.5) / GRID
+				if u + v > 1.0:
+					continue
+				var p := pos[a] * (1.0 - u - v) + pos[b] * u + pos[c] * v
+				if p.z <= 0.02 or p.y <= 1.095 or p.y >= 1.135 or absf(p.x) >= 0.12:
+					continue
+				var uv := uvs[a] * (1.0 - u - v) + uvs[b] * u + uvs[c] * v
+				if img.get_pixel(clampi(int(uv.x * w), 0, w - 1), clampi(int(uv.y * h), 0, h - 1)).get_luminance() > 0.45:
+					var k := int(floor((p.x + 0.12) / 0.01))
+					tops[k] = maxf(tops.get(k, -INF), p.y)
+	return tops
 
 
 ## The share of a mesh's texture samples (where want(rest position) holds) that are bright
