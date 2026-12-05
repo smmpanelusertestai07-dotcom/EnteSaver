@@ -1,0 +1,16 @@
+# What the relay lane ported, at which Godot pin (PLAN 3.4): one line per ported Godot file,
+# "<path> <pin> <file's last commit at the pin>", then indented lines: what of it is ported where, and the
+# Godot test cases and goldens ported. Engine code (Godot 4.7.2's C++ and the mbedtls 3.6 it builds) has no
+# file in this repository: its lines name the engine build where a commit would be, and the goldens of
+# Goldens/Crypto (make_crypto.gd, run with that build at the pin) pin its behaviour.
+engine:modules/mbedtls/crypto_mbedtls.cpp 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
+  CryptoKey load_from_string / load (the text's UTF-8 or the file's bytes, and a 0 byte) and save_to_string /
+  save (the PEM text): Scripts/Core.Crypto/KeyCodec.cs (STEP 1b); CryptoKey itself, GCrypto: STEP 1c
+engine:thirdparty/mbedtls 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
+  mbedtls 3.6 for RSA keys: pkparse.c (pk_parse_key, pk_parse_public_key, pk_parse_subpubkey, PKCS#8),
+  rsa.c (rsa_parse_key, rsa_parse_pubkey, rsa_complete, rsa_check_context, rsa_check_pubkey), pem.c,
+  base64.c, asn1parse.c, pkwrite.c, asn1write.c: Scripts/Core.Crypto/KeyCodec.cs, Pem.cs, Der.cs (STEP 1b).
+  Not ported: elliptic-curve keys (refused here; Godot would load one; this game never has one)
+  goldens: Goldens/Crypto/crypto_cases.txt key 3, text 51, private_text 17, key_file 12 of 13 ("no file" is
+  CryptoKey.load's, STEP 1c), key_file_public 4, der 63; key1-3 private, public and saved_file texts:
+  Tests/Core.Crypto/KeyCodecTests.cs (11 tests; signatures and ciphertexts of those cases: STEP 1c)
