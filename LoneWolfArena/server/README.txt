@@ -444,6 +444,7 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
     dl/tools/pack.sh --test-clear    the link ends now (within a minute) and its APK is deleted
   The link is ONLY for the integrator's test phones: never share it, never write it down (no file,
   note, commit, issue or chat). Hand it from pack.sh straight to their installer, never on screen:
+    read -rs WA_DL_URL; export WA_DL_URL    (the site's address with its token; read -s: not shown)
     LINK="$(dl/tools/pack.sh --test <the APK>)" &&
       python3 ../tools/qa/cloudphone/vsphone.py --package com.lonewolf.arena.unity install "$LINK"
   It carries the site's token too: one that leaked means a new TOKEN (THE LINK above). A publish or
