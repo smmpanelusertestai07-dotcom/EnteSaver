@@ -93,3 +93,16 @@ test("one name for one thing, the game's: PLAYERS (never USERS), a paid withdraw
   assert.match(js, /badge\('PAID', 'good'\)/, 'a paid request');
   assert.match(js, /\['withdrawal_paid', 'Withdrawal PAID'\]/, 'the AUDIT LOG');
 });
+
+test('SETTINGS says only what the owner needs: what old games do comes with CHANGE, not on every row', () => {
+  // (a row: the setting, what it does, its value, and who changed it when it is not the default;
+  // the review of a change: NOW, NEW and what games 1.13.0 and older do then)
+  assert.doesNotMatch(body('settingRow'), /m\.old|This is the default/);
+  assert.match(body('settingSheet'), /if \(m\.old\) review\.push\(/);
+});
+
+test('HOME on a phone: MONEY IN THE GAME and DOWNLOADS are one card each, a row for each number', () => {
+  // (panel.css .grid-list: from 560 px a card each, side by side, as before)
+  assert.match(body('pageHome'), /sectionHead\('MONEY IN THE GAME'\),\n\s+h\(\n\s+'div\.grid\.grid-3\.grid-list',/);
+  assert.match(body('downloadsSection'), /'div\.grid\.grid-3\.grid-list'/);
+});

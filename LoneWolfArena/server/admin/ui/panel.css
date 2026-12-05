@@ -908,6 +908,58 @@ button {
   margin-top: auto;
 }
 
+/* MONEY IN THE GAME and DOWNLOADS on a phone: one card, a row for each number (its name and the
+   number on one line, what it counts under them), so HOME needs less scrolling; from 560 px a card
+   each, side by side (.grid-3) */
+@container page (width < 560px) {
+  .grid-list {
+    gap: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--card);
+    box-shadow: var(--shadow-1);
+  }
+
+  .grid-list > .stat {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--s-1) var(--s-3);
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .grid-list > .stat + .stat {
+    border-top: 1px solid var(--line);
+  }
+
+  /* (a row's hover follows the card's corners) */
+  .grid-list > .stat:first-child {
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
+  }
+
+  .grid-list > .stat:last-child {
+    border-radius: 0 0 var(--r-lg) var(--r-lg);
+  }
+
+  /* (the label's picture goes; a number's own stays: the coin, the diamond) */
+  .grid-list .stat-top .ico {
+    display: none;
+  }
+
+  .grid-list .stat-value {
+    justify-content: flex-end;
+    font-size: min(var(--fs-h3), 100cqi / var(--n, 1));
+  }
+
+  .grid-list .stat-sub {
+    grid-column: 1 / -1;
+  }
+}
+
 .meter {
   height: 6px;
   margin-top: var(--s-2);

@@ -131,8 +131,8 @@ older read none of them: OLD GAMES below)
   any more, that player must update to buy first (1.12.0 has no WITHDRAW at all). A pack is
   never sold under one of the ids c10, c100, c500, c1000 again: the check of `packs` refuses
   them at any coins and price (src/config.js OLD_GAME_PACK_IDS), so the admin panel cannot save
-  one, and a row stored before that has one is bad (its default is in force). The admin panel's
-  SETTINGS page says this next to each of these settings.
+  one, and a row stored before that has one is bad (its default is in force). The admin panel
+  says this in the review of a change of each of these settings (SETTINGS, CHANGE).
 
 WALLETS (the contract's part A)
 - accounts.coins is the whole balance; accounts.win_coins is its WINNING part (paid match prizes,
@@ -654,7 +654,8 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
     last day it was downloaded, as the start of that IST day in ms; null while the table downloads is
     not there: migration 0010 not applied). The page shows DOWNLOADS (today and the last 7 days:
     finished, and started; the newest build: its version and downloads since its first day) only
-    when downloads is not null.
+    when downloads is not null. NEEDS YOU comes first, then AT A GLANCE; on a phone MONEY IN THE
+    GAME and DOWNLOADS are one card each, a row for each number.
   BONUS TO ALL (on HOME): GET bonus/preview?amount=&wallet=&reason=&once= -> {count, total}; POST
     bonus {amount 1..10000, wallet: deposit (default) | winning, reason 1..80, once, expect, op} ->
     {again, count, total}. One set-based batch for every open account (closed = 0: neither blocked

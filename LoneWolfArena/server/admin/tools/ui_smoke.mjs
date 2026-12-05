@@ -22,9 +22,10 @@
 // inside a word, field showing its hint and its error at once, chosen tab or chip out of sight in
 // its strip (and on a tablet or desktop a player's tab), control with no name for a screen
 // reader, more than one message (toast) at once, one without its X, over what has the keyboard or
-// that a tap does not close, a copy that shows a message (its button says it), or a database that
-// does not show what the page said it did. Screenshots of every step go to --out for a person to
-// look at.
+// that a tap does not close, a copy that shows a message (its button says it), HOME on a phone
+// whose MONEY IN THE GAME or DOWNLOADS is not one card, SETTINGS that says what old games do on
+// the page and not with CHANGE, or a database that does not show what the page said it did.
+// Screenshots of every step go to --out for a person to look at.
 //
 // Needs Playwright (the npm package "playwright") and Chrome or Chromium on the machine; neither is
 // a dependency of this project. CHROME=<path> picks the browser (default: Playwright's own
@@ -412,6 +413,11 @@ async function phone(browser, base, origin, env, d, out) {
   await title(page, 'HOME');
   await page.getByText('PAYMENTS TO REFUND').waitFor();
   await check(page, tag, out, '02-home');
+  // (on a phone MONEY IN THE GAME and DOWNLOADS are one card each: their rows touch, no gaps)
+  const lists = await page.evaluate(() =>
+    [...document.querySelectorAll('.grid-list')].map((g) => [...g.children].every((c, i, all) => !i || Math.abs(c.getBoundingClientRect().top - all[i - 1].getBoundingClientRect().bottom) < 1.5)),
+  );
+  assert.deepEqual(lists, [true, true], 'HOME on a phone: MONEY IN THE GAME and DOWNLOADS one card each');
 
   // BONUS TO ALL: the one-time "Welcome bonus" for the players from before it existed
   await page.getByRole('button', { name: 'GIVE A BONUS' }).click();
@@ -664,6 +670,10 @@ async function phone(browser, base, origin, env, d, out) {
   s = sheet(page, 'NOTICE');
   await s.getByLabel('NEW TEXT').fill('Diwali cup at 8 PM <script>alert(2)</script>');
   await s.getByRole('button', { name: 'REVIEW' }).click();
+  // (what old games do: said here, before YES, and not on every row of the page)
+  await s.getByText('Old games (1.13.0 and older) do not show it.').waitFor();
+  assert.equal(await page.locator('.sets .set-old').count(), 0, 'SETTINGS: what old games do is said with CHANGE, not on the page');
+  await check(page, tag, out, '18-settings-review', false);
   await s.getByRole('button', { name: 'YES, SAVE' }).click();
   await toast(page, 'NOTICE saved. Phones follow within about a minute.');
   assert.equal(q1(env, "SELECT v FROM config WHERE k = 'notice'").v, JSON.stringify('Diwali cup at 8 PM <script>alert(2)</script>'));

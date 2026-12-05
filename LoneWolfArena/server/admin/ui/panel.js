@@ -1242,7 +1242,7 @@
       null,
       sectionHead('DOWNLOADS', h('span.meta', { text: 'The APK, from the download site' })),
       h(
-        'div.grid.grid-3',
+        'div.grid.grid-3.grid-list',
         null,
         stat(null, 'TODAY', 'download', num(dl.today.done), `finished \u00b7 ${num(dl.today.started)} started`),
         stat(null, 'LAST 7 DAYS', 'calendar', num(dl.week.done), `finished \u00b7 ${num(dl.week.started)} started`),
@@ -1312,7 +1312,7 @@
         null,
         sectionHead('MONEY IN THE GAME'),
         h(
-          'div.grid.grid-3',
+          'div.grid.grid-3.grid-list',
           null,
           stat(hrefOf('users', { sort: 'deposit' }), 'COINS', null, [icon('coin'), num(d.deposit)], 'in all DEPOSIT wallets'),
           stat(hrefOf('users', { sort: 'winning' }), 'DIAMONDS', null, [icon('gem'), num(d.winning)], `in all WINNING wallets: ${rupees(d.winning)} if withdrawn`),
@@ -2516,10 +2516,11 @@
     const on = s.key === 'maintenance' && !!s.value;
     const change = h('button.btn.btn-sm', { type: 'button', 'aria-label': `Change ${m.title}` }, 'CHANGE');
     change.addEventListener('click', () => settingSheet(s, m));
-    let meta;
+    // (a setting at its default says nothing more: only a changed one has its CHANGED and who did
+    // it; what old games do comes with CHANGE, in the review)
+    let meta = null;
     if (s.bad) meta = `Not valid, so the default is used: ${settingPlain(s.key, s.def)}.`;
     else if (s.stored) meta = `Default: ${settingPlain(s.key, s.def)} · changed by ${s.by || '-'}${s.at ? `, ${when(s.at)}` : ''}`;
-    else meta = 'This is the default.';
     return h(
       'div.set',
       { id: `set-${s.key}`, cls: s.bad ? 'bad-set' : on ? 'hot-set' : '' },
@@ -2527,8 +2528,7 @@
       change,
       h('p.set-what', { text: m.what }),
       h('div.set-now', null, settingView(s.key, s.value, m)),
-      h('p.set-meta', { text: meta }),
-      m.old ? h('p.set-old', null, icon('phone'), h('span', { text: m.old })) : null,
+      meta ? h('p.set-meta', { text: meta }) : null,
     );
   }
 
