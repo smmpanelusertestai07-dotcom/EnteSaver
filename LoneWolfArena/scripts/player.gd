@@ -187,15 +187,17 @@ var _anchor := ""                     # what firing holds since the thumb last m
 var victory_cam := false
 var free_look := false                # eye button held: the camera turns around you, the aim stays
 var _free := Vector2.ZERO             # the free look's camera yaw / pitch offset (radians)
-## The jump's free look (air_look_allowed): with run mode TAP or DRAG (not MIXED), a look stroke
-## that starts to move while the body runs in the air turns only the camera round the character
-## (all the way to its face); the aim, so the run's direction and the body's facing, stays. Letting
-## go eases the camera back behind the run in about AIR_LOOK_RETURN's 0.3 s (a stroke still held
-## after the landing keeps the view until it is let go); FIRE turns the aim to the camera's
-## crosshair at once (the shots go where it shows).
+## The run's free look (air_look_allowed): with run mode TAP or DRAG (not MIXED), a look stroke
+## that starts to move while the body sprints, or runs in the air (a running jump), turns only the
+## camera round the character (all the way to its face); the aim, so the run's direction and the
+## body's facing, stays. Letting go eases the camera back behind the run in about AIR_LOOK_RETURN's
+## 0.3 s, and so does the end of the sprint (the stick let go, pulled back, a shot, the sight) with
+## the finger still down; a jump's stroke still held after the landing keeps the view until it is
+## let go. FIRE turns the aim to the camera's crosshair at once (the shots go where it shows).
 const AIR_LOOK_RETURN := 10.0         # 1/s: the camera's way back behind the run
-var _air_look := false                # the look stroke going on is a jump's free look
-var _free_air := false                # _free comes from a jump's free look (not the eye button)
+var _air_look := false                # the look stroke going on is the run's free look
+var _free_air := false                # _free comes from the run's free look (not the eye button)
+var _look_sprint := false             # the run's free look going on has seen a sprint (it ends with it)
 var _look_held := false               # a look stroke (the look area, not FIRE) is down
 var _turn_aim := INF                  # aim_yaw when body_turn was last updated
 var _since_aim := 99.0                # s since the body last had to face the crosshair (facing_mode)
@@ -314,20 +316,22 @@ func look_begin(from_fire_button := false, plain := false) -> void:
 	if k == 0:
 		_look_held = true
 		_air_look = false
+		_look_sprint = false
 
 
-## The look area's finger is up: a jump's free look ends (the camera eases back behind the run).
+## The look area's finger is up: the run's free look ends (the camera eases back behind the run).
 func look_end() -> void:
 	_look_held = false
 	_air_look = false
+	_look_sprint = false
 
 
-## Whether a look stroke that starts to move now is a jump's free look: run mode TAP or DRAG (not
-## MIXED), alive, running (the stick or the auto sprint) and in the air, with nothing that faces
-## the crosshair (firing, a sight, an item) and not the eye button's free look.
+## Whether a look stroke that starts to move now is the run's free look: run mode TAP or DRAG (not
+## MIXED), alive, running (the stick or the auto sprint) and sprinting or in the air, with nothing
+## that faces the crosshair (firing, a sight, an item) and not the eye button's free look.
 func air_look_allowed() -> bool:
 	return int(Game.settings.get("run_mode", 2)) != 2 and alive and not knocked and stick_moves() \
-		and not is_on_floor() and not acts_along_aim() and not free_look and not victory_cam
+		and (sprinting or not is_on_floor()) and not acts_along_aim() and not free_look and not victory_cam
 
 
 ## LOOK.curve summed up from 0 to d (screen heights from where the finger went down): the drag at
@@ -389,6 +393,7 @@ func reset_for_round(pos: Vector3, yaw: float) -> void:
 	_free = Vector2.ZERO
 	_air_look = false
 	_free_air = false
+	_look_sprint = false
 	_look_held = false
 	face_aim()
 	_since_aim = FACE_RUN_DELAY
@@ -449,6 +454,7 @@ func start_free_look() -> void:
 	if free_look:
 		_air_look = false
 		_free_air = false
+		_look_sprint = false
 
 
 func add_free_look(rel: Vector2) -> void:
@@ -554,9 +560,10 @@ func add_look(rel: Vector2, from_fire_button := false) -> void:
 	var vh := get_viewport().get_visible_rect().size.y
 	var deg_per_px := look_deg_per_px()
 	if not from_fire_button and _look_held and (_air_look or air_look_allowed()):
-		# A jump's free look: the camera goes round, the aim (the run) stays.
+		# The run's free look: the camera goes round, the aim (the run) stays.
 		_air_look = true
 		_free_air = true
+		_look_sprint = _look_sprint or sprinting
 		var r := _stroke_rate(0, rel / maxf(vh, 1.0))
 		_free.x -= deg_to_rad(rel.x * deg_per_px * r)
 		_free.y = clampf(_free.y - deg_to_rad(rel.y * deg_per_px * float(LOOK.pitch) * r), deg_to_rad(-55.0), deg_to_rad(35.0))
@@ -716,11 +723,12 @@ func set_firing(on: bool) -> void:
 	if firing:
 		sprinting = false
 		if _free_air:
-			# A jump's free look: the aim turns to where the camera's crosshair is (the view stays).
+			# The run's free look: the aim turns to where the camera's crosshair is (the view stays).
 			aim_yaw += _free.x
 			aim_pitch = clampf(aim_pitch + _free.y, deg_to_rad(PITCH_MIN), deg_to_rad(PITCH_MAX))
 			_air_look = false
 			_free_air = false
+			_look_sprint = false
 		free_look = false        # shots go where you aim: the camera snaps back first
 		_free = Vector2.ZERO
 		face_aim()               # (and a body turned away, standing or running, faces the crosshair at once)
@@ -1362,6 +1370,13 @@ func _process(delta: float) -> void:
 		yaw_node.rotation.y = lerp_angle(yaw_node.rotation.y, want_yaw, k)
 		pitch_node.rotation.x = lerpf(pitch_node.rotation.x, want_pitch, k)
 	else:
+		if _air_look:
+			# A sprint's free look lasts while the sprint does (a jump's until the finger is up).
+			if sprinting:
+				_look_sprint = true
+			elif _look_sprint:
+				_air_look = false
+				_look_sprint = false
 		if not free_look and not _air_look:
 			_free = Vector2(wrapf(_free.x, -PI, PI), _free.y).lerp(Vector2.ZERO, 1.0 - exp(-(AIR_LOOK_RETURN if _free_air else 12.0) * delta))
 			if _free_air and _free.length() < 0.005:

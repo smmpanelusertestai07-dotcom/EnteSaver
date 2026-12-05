@@ -66,7 +66,10 @@ reference:
 - free look needs no button (as the reference): standing still, a drag on the free area takes the
   camera round the character, 360 degrees, its face too, and the body keeps its facing (the head
   turns a little toward the look); FIRE turns the body to the crosshair at once, the stick or the
-  sprint lock turns it back and it runs away from the camera; a drag while running turns the run;
+  sprint lock turns it back and it runs away from the camera; a drag while running turns the run,
+  except with run mode TAP or DRAG while sprinting or in a running jump: then it turns only the
+  camera (round to the face, the run and the body keep their heading) and the camera eases back
+  behind the run when the finger lifts or the sprint ends (MIXED steers);
 - a camera cutout on a short side moves the edge-anchored widgets in by its width.
 | Element | Position (x, y) | Size | Style |
 |---|---|---|---|
