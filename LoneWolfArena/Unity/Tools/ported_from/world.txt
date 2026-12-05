@@ -1,0 +1,5 @@
+# The world lane's ported Godot files (PLAN 3.4): "<path> <pin> <the file's last commit at the pin>", then what of
+# it is ported and where. When the pin moves: merge ulane/core, port what changed in these files, make the goldens
+# again whose sources changed (Goldens/World/map_dump.json "meta.sources_sha256" lists them; after map_dump.json,
+# run python3 Goldens/World/make_map_colliders.py), update these lines.
+scripts/map_builder.gd 19eeff1 03aa349   so far its colliders as data (_body, _collider, _ramp, _barrier_half; set_barriers and barrier_bodies, with the barrier times of arena.gd / team_arena.gd _start_prep and _start_fight): Scripts/Core.Rules/Map (MapBox, MapColliders) and Goldens/World/map_colliders.json, made from Goldens/World/map_dump.json; MapBuilder itself is STEP 1d
