@@ -15,7 +15,9 @@ extends Node
 ## - the Privacy Notice stays true to scripts/cloud.gd (and scripts/net_rooms.gd's public room
 ##   card): every network address in the game's scripts (the relay's and the server's hosts: a new
 ##   one fails until the notice names it), "what leaves your phone" as the code has it, the card and
-##   request ages, and the player card still carries what the notice lists (Cloud.card_text, card2_text,
+##   request ages, the relay's retention (Cloud.RELAY_KEEP_DAYS is KEEP_MAX in the relay's source in
+##   this checkout, server/relay/src: relay_keep_max_ms; a relay with none keeps messages for ever and
+##   fails it), and the player card still carries what the notice lists (Cloud.card_text, card2_text,
 ##   card3_text, my_card), chat and voice as they work (NetChat, NetVoice), the direct connection
 ##   (NetDirect: its STUN servers, the IP address the opponent learns, OFF), PLAY WITHOUT INTERNET
 ##   (scripts/lan.gd: what a host's beacon tells the local network, nothing leaves it), the game's
@@ -80,6 +82,20 @@ func _check_texts() -> void:
 		and notice.contains("it deletes by itself once it is %d days old, your player card included" % Cloud.RELAY_KEEP_DAYS)
 		and Cloud.RELAY_KEEP_DAYS * 86400 <= mini(Cloud.CARD_MAX_AGE_S, Cloud.REQUEST_MAX_AGE_S),
 		"the Privacy Notice gives the relay's retention of cloud.gd (%d days)" % Cloud.RELAY_KEEP_DAYS)
+	# ... and that is the relay's own number, KEEP_MAX in its source in this checkout (the relay that is
+	# deployed with it): a relay that keeps them longer, shorter or for ever makes the notice untrue.
+	var probe_dir := "user://relay_keep_probe"
+	DirAccess.make_dir_recursive_absolute(probe_dir)
+	_write_text(probe_dir + "/a.js", "const HOUR = 3600 * 1000;\nexport const MAX_SUBS = 40; // x\nexport const KEEP_MAX = 7 * 24 * HOUR; // y\n")
+	var read_ok := relay_keep_max_ms(probe_dir) == 7 * 86400 * 1000
+	_write_text(probe_dir + "/a.js", "export const RATE_PER_S = 120;\nconst KEEP = 'x';\n")
+	read_ok = read_ok and relay_keep_max_ms(probe_dir) == -1
+	DirAccess.remove_absolute(probe_dir + "/a.js")
+	DirAccess.remove_absolute(probe_dir)
+	_check(read_ok, "relay_keep_max_ms reads KEEP_MAX from a relay source (and -1 from one without it)")
+	var keep_ms := relay_keep_max_ms()
+	_check(keep_ms == Cloud.RELAY_KEEP_DAYS * 86400 * 1000, "the relay's KEEP_MAX (server/relay/src) is the notice's %d days (%s)"
+		% [Cloud.RELAY_KEEP_DAYS, "not there: this relay keeps retained messages for ever" if keep_ms < 0 else "%d ms" % keep_ms])
 	# What the player card carries (Cloud.card_text: id, name, outfit, time; card v2's card2_text adds
 	# the picture, banner, level and signature from Cloud.my_card; the card adds the public key) is
 	# what the notice lists. A card that carries more needs the notice changed.
@@ -179,6 +195,41 @@ func _check_texts() -> void:
 	_check(probe.has_method("forget_me") and terms.contains("DELETE MY DATA"),
 		"DELETE MY DATA is what the notice and the terms say it is (Cloud.forget_me)")
 	probe.free()
+
+
+## How long the relay keeps a retained message, from its source (dir: the checkout's
+## server/relay/src): KEEP_MAX in ms, -1 when no file there defines it. Its constants are sums and
+## products of numbers and of constants defined above them in the same file (HOUR = 3600 * 1000;
+## KEEP_MAX = 7 * 24 * HOUR).
+static func relay_keep_max_ms(dir := "res://server/relay/src") -> int:
+	var re := RegEx.create_from_string("(?m)^\\s*(?:export\\s+)?const\\s+([A-Z][A-Z0-9_]*)\\s*=\\s*([^;\\n]+);")
+	var plain := RegEx.create_from_string("^[0-9_\\s*+()]+$")
+	for f: String in DirAccess.get_files_at(dir):
+		if not f.ends_with(".js"):
+			continue
+		var known := {}
+		for m: RegExMatch in re.search_all(FileAccess.get_file_as_string(dir + "/" + f)):
+			var text := m.get_string(2)
+			for k: String in known:
+				text = RegEx.create_from_string("\\b%s\\b" % k).sub(text, str(known[k]), true)
+			if plain.search(text) == null:
+				continue
+			var e := Expression.new()
+			if e.parse(text.replace("_", "")) != OK:
+				continue
+			var v: Variant = e.execute()
+			if not e.has_execute_failed() and typeof(v) == TYPE_INT:
+				known[m.get_string(1)] = int(v)
+		if known.has("KEEP_MAX"):
+			return int(known["KEEP_MAX"])
+	return -1
+
+
+static func _write_text(path: String, text: String) -> void:
+	var fa := FileAccess.open(path, FileAccess.WRITE)
+	if fa != null:
+		fa.store_string(text)
+		fa.close()
 
 
 ## The host (with its port, if any) of every network address written in the game's scripts: the

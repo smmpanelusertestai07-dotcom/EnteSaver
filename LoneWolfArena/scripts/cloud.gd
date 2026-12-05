@@ -247,8 +247,9 @@ const REQUEST_MAX_AGE_S := 30 * 86400      # waiting friend requests and answers
 ## The relay's own retention, as the Privacy Notice gives it (Login.privacy_sections): its hourly
 ## alarm deletes every kept message (a card, a room card, a friend request, an answer, a chat line)
 ## once it is this many days old, a chat line sooner (the server's chat_keep_h, at most a week), and
-## everything of an account the server closed (server/relay: KEEP_MAX, CHAT_KEEP_MAX). The ages
-## above are the games' own limits, for whatever a relay keeps longer.
+## everything of an account the server closed (server/relay: KEEP_MAX, CHAT_KEEP_MAX; the login
+## check reads KEEP_MAX from the relay's source and fails when it is not this). The ages above are
+## the games' own limits, for whatever a relay keeps longer.
 const RELAY_KEEP_DAYS := 7
 const MAX_DIRECTORY := 400
 const CARDS_PER_FRAME := 6                 # signature checks per frame
