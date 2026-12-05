@@ -103,6 +103,9 @@ signal state_from(state: PackedFloat32Array, from_id: String)      # an all-huma
 signal peer_away_changed(id: String, away: bool)   # a match player fell silent (AWAY_AFTER_MS) / was heard again
 
 const ROOT := "lonewolfarena/v1"
+const TOPIC_HEAD := ROOT + "/"            # every topic and filter starts so (ok_topic)
+## The relay's longest topic or filter (server/relay/src/mqtt.js TOPIC_MAX).
+const TOPIC_MAX := 200
 ## QUICK MATCH (NetMatch): searching players say so here every SEEK_S, never retained.
 const SEEK_TOPIC := ROOT + "/mm/seek"
 ## THE RELAY: the game's own (server/relay), on port 443 like any web page, so a network that lets
@@ -1289,9 +1292,62 @@ func _next_pid() -> PackedByteArray:
 	return PackedByteArray([_pid >> 8, _pid & 0xFF])
 
 
+## The relay's topic rule (server/relay/src/mqtt.js okTopic): a topic or filter under ROOT, at most
+## TOPIC_MAX characters, no NUL; a topic has no wildcard; in a filter "+" is a whole level and "#"
+## the whole last level. The relay closes the link on anything else, so _publish, _subscribe and
+## _unsubscribe never send it: a topic made from another phone's text ("#", "+", a sign in an id)
+## stays here. Reads the text in place (no allocation: it runs for every packet of a match).
+static func ok_topic(t: String, filter := false) -> bool:
+	var n := t.length()
+	if n > TOPIC_MAX or not t.begins_with(TOPIC_HEAD):
+		return false
+	var level := 0                           # where the level being read starts
+	for i in n:
+		var c := t.unicode_at(i)
+		if c == 47:                          # "/": the next level
+			level = i + 1
+		elif c == 0:
+			return false
+		elif c == 43 or c == 35:             # "+" or "#": only a whole level of a filter
+			var last := i == n - 1
+			if not filter or i != level or not (last or t.unicode_at(i + 1) == 47):
+				return false
+			if c == 35 and not last:         # ("#" only as the last level)
+				return false
+	return true
+
+
+## A player id as cloud.gd makes it (my_id: sha256_text's first 32 characters): exactly 32 of
+## 0-9 a-f. Ids out of other phones' messages go into topics (u/<id>, fr/<to>/<from>...): this is
+## the check (Game.is_player_id); String.is_valid_hex_number takes a sign and capitals.
+static func is_id_text(s: String) -> bool:
+	if s.length() != 32:
+		return false
+	for i in 32:
+		var c := s.unicode_at(i)
+		if not ((c >= 48 and c <= 57) or (c >= 97 and c <= 102)):
+			return false
+	return true
+
+
+## A room code (CUSTOM ROOM, a public room's card): exactly 6 of 0-9 (String.is_valid_int takes
+## "+12345" and "-12345", whose topic ROOT/c/+12345 the relay answers by closing the link).
+static func is_room_code(code: String) -> bool:
+	if code.length() != 6:
+		return false
+	for i in 6:
+		var c := code.unicode_at(i)
+		if c < 48 or c > 57:
+			return false
+	return true
+
+
 ## SUBSCRIBE (QoS 0). The relay keeps a link's subscriptions until UNSUBSCRIBE (MAX_SUBS at most: one
 ## more cuts the link), so every listening here ends with _unsubscribe; _subs counts them.
 func _subscribe(topic: String) -> void:
+	if not ok_topic(topic, true):
+		push_warning("Cloud: not a topic the relay takes: %s" % topic.left(80).c_escape())
+		return
 	if not _subs.has(topic) and _subs.size() >= MAX_SUBS:
 		push_warning("Cloud: no more than %d subscriptions on the relay: %s is not listened to" % [MAX_SUBS, topic])
 		return
@@ -1305,6 +1361,8 @@ func _subscribe(topic: String) -> void:
 
 func _unsubscribe(topic: String) -> void:
 	_subs.erase(topic)
+	if not ok_topic(topic, true):
+		return
 	var body := _next_pid()
 	body.append_array(_str(topic))
 	_send_packet(_packet(0xA2, body))
@@ -1314,6 +1372,9 @@ func _unsubscribe(topic: String) -> void:
 ## deletes the kept one).
 func _publish(topic: String, payload: PackedByteArray, retain := false) -> void:
 	if not _connected:
+		return
+	if not ok_topic(topic):
+		push_warning("Cloud: not a topic the relay takes: %s" % topic.left(80).c_escape())
 		return
 	var body := _str(topic)
 	body.append_array(payload)
@@ -1766,8 +1827,9 @@ func _peer_room(id: String) -> bool:
 
 
 func _on_inbox(d: Dictionary) -> void:
-	var from := String(d.get("from", "")).left(32)
-	if from == "" or from == my_id:
+	# (a sender that is not an id is nobody: its answer would go to a topic made of its text, "u/#")
+	var from := String(d.get("from", "")) if typeof(d.get("from")) == TYPE_STRING else ""
+	if not is_id_text(from) or from == my_id:
 		return
 	# Anyone can write to this inbox under any id: a flood of strangers' messages must not be what
 	# loses the answer this phone waits for, a friend's message, or a message of another class.
@@ -2511,8 +2573,8 @@ func load_resume() -> Dictionary:
 	var k := _resume_keys()
 	var d := _unseal(FileAccess.get_file_as_bytes(resume_path()), k[0], k[1])
 	var ok := not d.is_empty() and String(d.get("f", "")) == my_id and String(d.get("me", "")) == my_id \
-		and int(d.get("v", 0)) == RESUME_V and typeof(d.get("room")) == TYPE_STRING and String(d.room).length() == 32 \
-		and String(d.room).is_valid_hex_number() and typeof(d.get("aes")) == TYPE_STRING and typeof(d.get("mac")) == TYPE_STRING \
+		and int(d.get("v", 0)) == RESUME_V and typeof(d.get("room")) == TYPE_STRING and is_id_text(String(d.room)) \
+		and typeof(d.get("aes")) == TYPE_STRING and typeof(d.get("mac")) == TYPE_STRING \
 		and typeof(d.get("relay")) == TYPE_STRING and d.get("opp") is Dictionary and typeof((d.opp as Dictionary).get("id")) == TYPE_STRING \
 		and (d.get("seq") is float or d.get("seq") is int) and (d.get("their") is float or d.get("their") is int) \
 		and (d.get("t") is float or d.get("t") is int) and d.get("host") is bool and d.get("note") is Dictionary
@@ -3320,7 +3382,7 @@ func reserve_room_code() -> String:
 func _open_room(pin: String, rules: Dictionary, code: String, size: int, public: bool) -> String:
 	close_room()
 	room_public = public
-	room_code = code if code.length() == 6 and code.is_valid_int() else new_room_code()
+	room_code = code if is_room_code(code) else new_room_code()
 	room_pin = pin
 	room_rules = rules_from(rules if not rules.is_empty() or size <= 1 else RoomRules.classic(size))   # ({}: today's)
 	room_guest = {}
@@ -3526,8 +3588,8 @@ func away_code() -> String:
 ## the room's players with a signing budget of their own: made-up ids (anyone who knows the password
 ## can send asks under as many as it likes) cost this phone no signature and leave them unanswered.
 func _on_room_ask_away(d: Dictionary) -> void:
-	var from := String(d.get("from", "")).left(32)
-	if String(d.get("t", "")) != "ask" or from == "" or from == my_id or _inbox_budget < 1.0 or Game.is_blocked(from):
+	var from := String(d.get("from", "")) if typeof(d.get("from")) == TYPE_STRING else ""
+	if String(d.get("t", "")) != "ask" or not is_id_text(from) or from == my_id or _inbox_budget < 1.0 or Game.is_blocked(from):
 		return
 	_inbox_budget -= 1.0
 	if typeof(d.get("pk")) != TYPE_STRING or String(d.pk).length() > 1200 or from != String(d.pk).sha256_text().left(32):
@@ -3600,6 +3662,12 @@ func join_card() -> Dictionary:
 ## first host that proves itself with a signed answer is this join's host; an answer without a
 ## signature (a 1.10.x host's) counts only when no signed one came within ANSWER_WAIT_MS.
 func join_room(code: String, pin: String, host := {}) -> void:
+	if not is_room_code(code):
+		_join = {}                   # (no room has that ID: never asked on a topic the relay refuses)
+		join_state = "none"
+		room_notice = ""
+		room_changed.emit()
+		return
 	_join = {"code": code, "key": _room_key(code, pin), "t": Time.get_ticks_msec(), "ask_t": 0.0, "pw": pin != "",
 		"an": _crypto.generate_random_bytes(8).hex_encode(), "host": String(host.get("id", "")), "pk": String(host.get("pk", ""))}
 	joined_public = 1 if not host.is_empty() else -1     # (picked from the list: a listed room)
@@ -3845,8 +3913,8 @@ func _room_sec(pk: String) -> String:
 
 
 func _on_room_ask(d: Dictionary) -> void:
-	var from := String(d.get("from", "")).left(32)
-	if String(d.get("t", "")) != "ask" or from == "" or from == my_id or _inbox_budget < 1.0 or Game.is_blocked(from):
+	var from := String(d.get("from", "")) if typeof(d.get("from")) == TYPE_STRING else ""
+	if String(d.get("t", "")) != "ask" or not is_id_text(from) or from == my_id or _inbox_budget < 1.0 or Game.is_blocked(from):
 		return
 	_inbox_budget -= 1.0
 	if typeof(d.get("pk")) != TYPE_STRING or String(d.pk).length() > 1200 or from != String(d.pk).sha256_text().left(32):
@@ -5709,8 +5777,8 @@ func _tick_code(delta: float, now: int) -> void:
 ## A "gask" on this phone's bucket: answered only when its tag is this phone's code's ("" else, the
 ## ask is another group's). Returns the answer that went out ({} for none).
 func _on_code_ask(d: Dictionary, accepted := false) -> Dictionary:
-	var from := String(d.get("from", "")).left(32)
-	if String(d.get("t", "")) != "gask" or from == "" or from == my_id or typeof(d.get("mac")) != TYPE_STRING:
+	var from := String(d.get("from", "")) if typeof(d.get("from")) == TYPE_STRING else ""
+	if String(d.get("t", "")) != "gask" or not is_id_text(from) or from == my_id or typeof(d.get("mac")) != TYPE_STRING:
 		return {}
 	if in_room() or not is_group_leader() or in_session or session_multi or seeking:
 		return {}
@@ -6742,7 +6810,7 @@ func _on_gstart(d: Dictionary) -> void:
 	var mac := Marshalls.base64_to_raw(String(d.mac))
 	var size := int(d.size)
 	var roster := NetGroup.roster_from(d.get("roster"), size)
-	if room.length() != 32 or not room.is_valid_hex_number() or aes.size() != 32 or mac.size() != 32 or roster.is_empty():
+	if not is_id_text(room) or aes.size() != 32 or mac.size() != 32 or roster.is_empty():      # (room: the topic r/<room>)
 		return
 	# Only the leader sends it (inside the group's encryption): the group's own match, or one that
 	# matchmaking made, hosted by "host" (the leader, or another unit's leader); it holds the whole group.

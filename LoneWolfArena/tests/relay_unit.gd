@@ -57,6 +57,14 @@ class Spy extends Cloud:
 		return said.filter(func(m: Array) -> bool: return String(m[0]) == ROOT + "/lobby" and String((m[1] as Dictionary).get("t", "")) == kind)
 
 
+## A Cloud whose own _publish / _subscribe run (their topic guard) and whose packets are kept.
+class PacketSpy extends Cloud:
+	var packets: Array = []
+
+	func _send_packet(p: PackedByteArray) -> void:
+		packets.append(p)
+
+
 ## A Cloud that keeps the kinds of the match-room messages it would send, in order.
 class RoomSpy extends Cloud:
 	var kinds: Array = []
@@ -83,6 +91,7 @@ static func run(runner: Node) -> void:
 	me._pace()
 	me._groups(key)
 	me._topics(key, other)
+	me._junk_senders(key, other)
 	me._voice_rides()
 	Server.hello_ok = saved_server[0]
 	Server.full = saved_server[1]
@@ -522,6 +531,103 @@ func _topics(key: CryptoKey, other_key: CryptoKey) -> void:
 		if first_delete < 0 and bool(c.raw[k][2]):
 			first_delete = k
 	_check(bye_at >= 0 and bye_at < first_delete, "... after a bye to the lobby (%d, %d)" % [bye_at, first_delete])
+	c.free()
+
+
+## A topic the relay's okTopic refuses (a "+" or "#" inside a topic, a filter's wildcard that is not
+## a whole level) makes the relay close the link. Ids and room IDs out of other phones' messages go
+## into topics (u/<from>, c/<code>): a sender that is not an id ("#", "+", a sign, a capital, a "/")
+## is nobody's and is never answered, a room card whose ID is not 6 digits is not listed, a typed
+## one is not asked for; and Cloud's own guard (ok_topic, the relay's rule) never sends such a topic.
+func _junk_senders(key: CryptoKey, other_key: CryptoKey) -> void:
+	var r := Cloud.ROOT
+	var opk := other_key.save_to_string(true)
+	var o := opk.sha256_text().left(32)
+	# The ids and room IDs
+	_check(Game.is_player_id(o) and Game.is_player_id("0123456789abcdef".repeat(2)), "a player id is 32 of 0-9 a-f")
+	var bad_ids: Array = ["+" + "a".repeat(31), "-" + "a".repeat(31), "AB".repeat(16), "a".repeat(31) + "#", "a".repeat(31) + "/",
+		"a".repeat(31) + " ", "a".repeat(33), "a".repeat(31), "0x" + "a".repeat(30), "", 12345678901234567890123456789012.0, null]
+	_check(bad_ids.all(func(v: Variant) -> bool: return not Game.is_player_id(v)), "... and nothing else (a sign, capitals, '#', '/', a space, another length, a number)")
+	_check(Cloud.is_room_code("123456") and Cloud.is_room_code("000000"), "a room ID is 6 digits")
+	_check(["+12345", "-12345", " 12345", "12345", "1234567", "12345a", "1e5000", "12 456", "\u0661\u0662\u0663\u0664\u0665\u0666"].all(
+		func(v: String) -> bool: return not Cloud.is_room_code(v)), "... and nothing else (a sign, a space, a letter, other digits)")
+	# The topic rule: the relay's okTopic, as tests/mqtt_mock.gd has it, on topics and filters alike.
+	var cases := [r + "/lobby", r + "/u/" + o, r + "/u/#", r + "/u/+", r + "/c/+12345", r + "/c/" + "12#456", r + "/p/+", r + "/fr/" + o + "/+",
+		r + "/+/" + o, r + "/#", r + "/a/#/b", r + "/a/b#", r + "/a+/b", r + "/a/++", "lonewolfarena/v2/lobby", "lonewolfarena/v1", r + "/",
+		r + "//x", r + "/" + "x".repeat(200), r + "/" + "x".repeat(183), "x/" + r, r + "/u/a b"]
+	for tp: String in cases:
+		_check(Cloud.ok_topic(tp) == Mock.ok_topic(tp) and Cloud.ok_topic(tp, true) == Mock.ok_topic(tp, true),
+			"Cloud.ok_topic is the relay's rule for %s (%s / %s as a filter)" % [tp.left(60), Mock.ok_topic(tp), Mock.ok_topic(tp, true)])
+	# Cloud's own guard: such a topic never leaves (the relay would close the link).
+	var g := PacketSpy.new()
+	g._use_key(key)
+	g._connected = true
+	g._publish(r + "/u/#", PackedByteArray([123]))
+	g._publish(r + "/c/+12345", PackedByteArray([123]))
+	g._publish(r + "/p/+", PackedByteArray(), true)
+	g._subscribe(r + "/c/+12345")
+	g._subscribe(r + "/u/a+")
+	g._unsubscribe(r + "/u/a#")
+	_check(g.packets.is_empty() and g._subs.is_empty(), "Cloud sends no topic the relay refuses (%d packets)" % g.packets.size())
+	g._publish(r + "/u/" + o, PackedByteArray([123]))
+	g._subscribe(r + "/p/+")
+	_check(g.packets.size() == 2, "... and every one it takes (%d packets)" % g.packets.size())
+	g.free()
+	# Every inbox kind and every room / group ask, from senders that are not ids.
+	var c := Spy.new()
+	c._use_key(key)
+	c._connected = true
+	c.open_room("4321", {}, "", 1)
+	var kinds := ["inv", "tinv", "ginv", "gmatch", "gacc", "gin", "gno", "gwait", "can", "dec", "acc", "frq", "fra", "rin", "rno", "rwait", "rend"]
+	var junk: Array = ["#", "+", "a".repeat(31) + "+", "a".repeat(31) + "#", "#" + "a".repeat(31), "+" + "a".repeat(31), "-" + "a".repeat(31),
+		"AB".repeat(16), "a/b", "ab".repeat(15) + "/#", "ab".repeat(16) + "/#", "", "abc", 12345, null, ["x"]]
+	var fed := 0
+	for from: Variant in junk:
+		for k: String in kinds:
+			c._buckets.clear()
+			c._inbox_budget = 8.0
+			c._on_inbox({"t": k, "from": from, "sec": Marshalls.raw_to_base64(PackedByteArray([1, 2, 3])), "pk": opk, "name": "X",
+				"mac": "00".repeat(32), "code": c.room_code, "gid": "ab".repeat(16), "roster": [], "sig": "x"})
+			fed += 1
+		for ask: Dictionary in [{"t": "ask", "from": from, "pk": opk, "mac": "00", "an": "ab"}, {"t": "gask", "from": from, "pk": opk, "mac": "00"}]:
+			c._buckets.clear()
+			c._inbox_budget = 8.0
+			if String(ask.t) == "ask":
+				c._on_room_ask(ask)
+				c._on_room_ask_away(ask)
+			else:
+				c._on_code_ask(ask)
+	var to_junk := c.raw.filter(func(m: Array) -> bool:
+		var tp := String(m[0])
+		return not Mock.ok_topic(tp) or (tp.begins_with(r + "/u/") and not Cloud.is_id_text(tp.trim_prefix(r + "/u/"))))
+	_check(fed == junk.size() * kinds.size() and to_junk.is_empty(),
+		"a sender that is not an id is never answered, on no topic the relay would refuse (%s)" % str(to_junk.map(func(m: Array) -> String: return String(m[0]).c_escape())))
+	# (a real id whose challenge does not prove itself is still answered: a "dec" to it)
+	c.raw.clear()
+	c._buckets.clear()
+	c._inbox_budget = 8.0
+	c._on_inbox({"t": "inv", "from": o, "sec": Marshalls.raw_to_base64(PackedByteArray([1, 2, 3])), "pk": opk, "name": "X"})
+	_check(c.said.any(func(m: Array) -> bool: return String(m[0]) == r + "/u/" + o and String((m[1] as Dictionary).get("t", "")) == "dec"),
+		"... while a real id's unproven challenge is declined as before")
+	# A room card whose ID is not 6 digits (its host's own signature over it) is not listed; a typed
+	# one is not asked for (no "ask" on c/<it>: the join ends as NO ROOM FOUND).
+	var now := int(Time.get_unix_time_from_system())
+	var fields := {"host": "H", "name": "R", "size": 1, "filled": 1, "total": 2, "rules": "X", "pw": false}
+	var listed := func(code: String) -> bool:
+		fields.code = code
+		return not NetRooms.check(NetRooms.card_json(fields, o, opk, now, other_key).to_utf8_buffer(), o, now, c.my_id).is_empty()
+	_check(listed.call("123456") and not listed.call("+12345") and not listed.call("-12345") and not listed.call(" 12345"),
+		"a public room's card is listed only with a 6-digit ID")
+	c.close_room()
+	c.raw.clear()
+	c.join_room("+12345", "")
+	var refused := c.join_state == "none" and c._join.is_empty()
+	c._tick_room(3.0)
+	_check(refused and c.raw.is_empty(), "a typed room ID that is not 6 digits is not asked for (%s, %d sent)" % [c.join_state, c.raw.size()])
+	c.join_room("123456", "")
+	c._tick_room(3.0)
+	_check(c.join_state == "asking" and c.raw.any(func(m: Array) -> bool: return String(m[0]) == r + "/c/123456"), "... a 6-digit one is")
+	c.leave_join()
 	c.free()
 
 

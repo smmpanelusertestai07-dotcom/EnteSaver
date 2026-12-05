@@ -210,7 +210,7 @@ static func _entry(d: Dictionary, topic_id: String, now: int, me: String, any_ag
 			or int(d.total) != 2 * int(d.size) or not _whole(d.get("filled"), 1, int(d.total)):
 		return {}
 	var code := String(d.code)
-	if code.length() != 6 or not code.is_valid_int() or String(d.pk).length() > PK_MAX or String(d.host).length() > FIELD_MAX \
+	if not Cloud.is_room_code(code) or String(d.pk).length() > PK_MAX or String(d.host).length() > FIELD_MAX \
 			or String(d.rules).length() > FIELD_MAX or String(d.name).length() > RoomRules.NAME_MAX or String(d.sig).length() > 700:
 		return {}
 	var id := String(d.id)
