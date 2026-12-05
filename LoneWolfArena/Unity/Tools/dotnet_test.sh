@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# The engine-free tests in seconds, without Unity: Tools/check_project.py, then `dotnet test` over
+# Dotnet/WolfArena.Engineless.sln (WolfArena.Core, Server, Net.Protocol, Save as netstandard2.1 libraries
+# built from the same .cs files as their asmdefs, and their NUnit tests from Assets/WolfArena/Tests/<Area>).
+#
+#   Tools/dotnet_test.sh                        everything
+#   Tools/dotnet_test.sh "FullyQualifiedName~Wa1"   only the matching tests (dotnet test --filter)
+#
+# Exit code: 0 all passed, 1 a check or a test failed (or nothing ran), 3 dotnet missing.
+set -uo pipefail
+here="$(cd "$(dirname "$0")" && pwd -P)"
+if [ -n "${UW_ENV:-}" ] && [ -f "$UW_ENV" ]; then
+  # shellcheck disable=SC1090
+  . "$UW_ENV"
+fi
+DOTNET="${DOTNET:-dotnet}"
+command -v "$DOTNET" > /dev/null || { echo "dotnet_test: no dotnet (the .NET 8 SDK)"; exit 3; }
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+export VSTEST_ARTIFACTS_DIRECTORY="$here/../Dotnet/TestResults"
+python3 "$here/check_project.py" || exit 1
+args=(test "$here/../Dotnet/WolfArena.Engineless.sln" --nologo -v q)
+[ $# -gt 0 ] && args+=(--filter "$1")
+out="$("$DOTNET" "${args[@]}" 2>&1)"
+rc=$?
+grep -vE "VSTEST_ARTIFACTS_DIRECTORY|^Test run for |^Starting test execution|^A total of [0-9]+ test files? matched|^\s*$" <<< "$out"
+passed=$(grep -oE "Passed: +[0-9]+" <<< "$out" | awk '{s+=$2} END {print s+0}')
+failed=$(grep -oE "Failed: +[0-9]+" <<< "$out" | awk '{s+=$2} END {print s+0}')
+if [ "$rc" = 0 ] && [ "$failed" = 0 ] && [ "$passed" -gt 0 ]; then
+  echo "dotnet_test: OK: $passed passed, 0 failed"
+  exit 0
+fi
+echo "dotnet_test: FAILED: $passed passed, $failed failed (dotnet exit $rc)"
+exit 1

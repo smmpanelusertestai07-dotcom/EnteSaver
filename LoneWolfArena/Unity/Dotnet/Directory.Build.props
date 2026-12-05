@@ -1,0 +1,16 @@
+<Project>
+  <!-- The engine-free assemblies as plain .NET projects: the SAME .cs files as the Unity asmdefs
+       (Assets/WolfArena/Scripts/<Area>, Assets/WolfArena/Tests/<Area>), so `dotnet test` checks them in
+       seconds. Unity's C# is version 9 and its profile .NET Standard 2.1: so are these. -->
+  <PropertyGroup>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Deterministic>true</Deterministic>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <WolfArenaAssets>$(MSBuildThisFileDirectory)../Assets/WolfArena/</WolfArenaAssets>
+  </PropertyGroup>
+</Project>
