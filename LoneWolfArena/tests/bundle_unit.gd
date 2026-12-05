@@ -195,7 +195,8 @@ func _glow_and_outline() -> void:
 ## on MEDIUM its skins are kept at that level's glow (unlit on LOW: still shaders of their own, which
 ## a NIGHT ALPHA enemy would otherwise compile in the match), and no texture of the outfit stays
 ## referenced (on LOW all twelve, about 16 MB, stayed loaded for the session before 1.14). A player
-## who wears it: the same, from his own fighter and the enemy.
+## who wears it: the same, from his own fighter and the enemy. What it lets go is its own fighters'
+## only: a NIGHT ALPHA fighter outside it (the lobby's hero, a match's) keeps all its textures.
 func _warmup() -> void:
 	var saved_settings: Dictionary = Game.settings.duplicate(true)
 	var saved_profile: Dictionary = Game.profile.duplicate(true)
@@ -206,7 +207,12 @@ func _warmup() -> void:
 		ShaderWarmup.kept.clear()
 		var w := ShaderWarmup.new()
 		t.add_child(w)
+		var other := CharacterModel.new()
+		t.add_child(other)
+		other.setup(CharacterModel.LEGENDARY_ID, false)
 		w.finish()
+		_check(_skins_textured(other), "a NIGHT ALPHA fighter outside the warm-up keeps its textures (graphics %d, the player in %s)" % c)
+		other.free()
 		var textures := {}
 		var skins := 0
 		var lit_ok := true
@@ -227,6 +233,21 @@ func _warmup() -> void:
 	ShaderWarmup.kept = saved_kept
 	Game.settings = saved_settings
 	Game.profile = saved_profile
+
+
+## Whether each of the model's skins (its outfit's, manifest.json) has its texture on every surface,
+## and its glow texture where the skin has one.
+func _skins_textured(m: CharacterModel) -> bool:
+	var skins: Dictionary = CharacterModel.bundle_def(m.bundle).get("skins", {})
+	var ok := not skins.is_empty()
+	for n: String in skins:
+		var mi := m.meshes.get(n) as MeshInstance3D
+		ok = ok and mi != null and mi.mesh != null
+		for i in (mi.mesh.get_surface_count() if mi and mi.mesh else 0):
+			var bm := mi.get_surface_override_material(i) as BaseMaterial3D
+			ok = ok and bm != null and bm.albedo_texture != null
+			ok = ok and bm != null and (bm.emission_texture != null) == (skins[n] as Dictionary).has("glow")
+	return ok
 
 
 func _lobby_stage() -> void:
