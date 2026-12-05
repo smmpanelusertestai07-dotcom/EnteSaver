@@ -3,9 +3,10 @@
 // there, and the server working on it once the later migrations are in too (wa-api of now reads
 // accounts.bought_paise, 0009: the database is migrated before wa-api is deployed, README DEPLOY).
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { IST_OFFSET } from '../src/config.js';
-import { D1Shim, FILL_BOUGHT, MIGRATION_FILES, Player, T0, audit, clock, get, give, hello, makeKeys, migrationSql, post, q, q1 } from './helpers.mjs';
+import { CHECK_BOUGHT, D1Shim, FILL_BOUGHT, MIGRATION_FILES, Player, T0, audit, clock, get, give, hello, makeKeys, migrationSql, post, q, q1 } from './helpers.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -392,6 +393,22 @@ test('0009 on a lived database (0001-0008 with data): every row kept, bought_pai
   assert.deepEqual(boughtNow(), bought);
   DB.db.exec(FILL_BOUGHT);
   assert.deepEqual(boughtNow(), bought, 'again: the same numbers');
+
+  // tools/check_bought.sql (README DEPLOY: the check after the fill) counts the same way and writes
+  // nothing: off = 0 now, 1 with one account's column wrong, 0 again after the fill
+  const withPart = (sql) => statement(sql).split(/\n(?=UPDATE accounts SET bought_paise|SELECT COUNT\(\*\) AS accounts)/)[0];
+  assert.equal(withPart(CHECK_BOUGHT), withPart(FILL_BOUGHT), 'the same count as the fill');
+  const n = q1(env, 'SELECT COUNT(*) AS n FROM accounts').n;
+  assert.deepEqual(q1(env, CHECK_BOUGHT), { accounts: n, off: 0 });
+  assert.deepEqual(boughtNow(), bought, 'the check wrote nothing');
+  q(env, 'UPDATE accounts SET bought_paise = 0 WHERE id = ?', ids.L);
+  assert.deepEqual(q1(env, CHECK_BOUGHT), { accounts: n, off: 1 }, 'a missed payment shows');
+  DB.db.exec(FILL_BOUGHT);
+  assert.deepEqual(q1(env, CHECK_BOUGHT), { accounts: n, off: 0 });
+  // README DEPLOY sends it with --command=: wrangler would take a value that starts with "--" for
+  // an option, and with --remote, --file prints no rows
+  const readme = readFileSync(new URL('../README.txt', import.meta.url), 'utf8');
+  assert.ok(CHECK_BOUGHT.startsWith('--') && readme.includes('--remote --command="$(cat tools/check_bought.sql)"'));
 
   // the server on it: what the game reads, and the rule
   const me = await get(env, a, '/v1/me');

@@ -8,8 +8,9 @@
 // can show it before the player tries: `bought` in hello, /v1/me, /v1/lobby, an order's state,
 // recover and withdraw; `withdraw_min_bought` in cfg.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
-import { DAY, WITHDRAWS_PER_DAY } from '../src/config.js';
+import { DAY, SETTINGS_TTL, WITHDRAWS_PER_DAY } from '../src/config.js';
 import worker from '../src/index.js';
 import {
   MIN,
@@ -293,6 +294,30 @@ describe('the setting withdraw_min_bought', () => {
       refused(await withdraw(env, a), 10, 0, JSON.stringify(v));
     }
     assert.deepEqual(requests(env), []);
+    audit(env);
+  });
+
+  test("README DEPLOY's switch until the new wa-admin is deployed (SQL on the table config): wa-api takes 0 within SETTINGS_TTL; the row gone, the default again", async () => {
+    const readme = readFileSync(new URL('../README.txt', import.meta.url), 'utf8');
+    const off = /--command "(INSERT INTO config [^"]*'withdraw_min_bought'[^"]*)"/.exec(readme)?.[1];
+    const on = /--command "(DELETE FROM config WHERE k = 'withdraw_min_bought')"/.exec(readme)?.[1];
+    assert.ok(off && on, 'README DEPLOY step 3 has both commands');
+    clock.set(T0);
+    const env = realEnv();
+    const [a] = await players(env, 1, 'Y');
+    give(env, a, 0, 300);
+    refused(await withdraw(env, a), 10, 0, 'the default: on');
+    env.DB.db.exec(off);
+    env.DB.db.exec(off); // twice: still one row
+    assert.deepEqual(q(env, "SELECT v, by FROM config WHERE k = 'withdraw_min_bought'"), [{ v: '0', by: 'deploy' }]);
+    clock.add(SETTINGS_TTL);
+    assert.equal((await cfgOf(env)).withdraw_min_bought, 0);
+    const w = await withdraw(env, a);
+    assert.deepEqual([w.status, w.body.bought], [200, 0], 'off');
+    env.DB.db.exec(on);
+    clock.add(SETTINGS_TTL);
+    assert.equal((await cfgOf(env)).withdraw_min_bought, 10);
+    refused(await withdraw(env, a), 10, 0, 'on again');
     audit(env);
   });
 });

@@ -47,6 +47,8 @@ FILES
   tools/smoke.mjs            walks the API (and with --relay the relay) against running Workers the
                              way two phones would
   tools/fill_bought.sql      fills accounts.bought_paise again (migration 0009's own fill; DEPLOY)
+  tools/check_bought.sql     counts the accounts whose bought_paise is not that fill's (reads only;
+                             DEPLOY)
 
 NEEDS
   Node 22.5 or newer (node:sqlite for the tests). npm install once (wrangler, into node_modules/,
@@ -136,10 +138,29 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      It fills accounts.bought_paise again from the orders, restores and deletes: an order the old
      wa-api paid (or a restore it made) between step 2 and this deploy did not add to the column.
      It writes only that column and gives the same numbers when run again (forgotten: run it at
-     any time). From this wa-api on, a withdrawal needs coins bought for at least
-     withdraw_min_bought rupees (default 10; the admin panel's SETTINGS, 0 = off): an account that
-     bought less gets 402 "buy" and nothing is taken (1.13.0 says SERVER NOT REACHABLE); requests
-     made before stay as they are (SERVER.txt POST /v1/withdraw, A WITHDRAWAL NEEDS A PURCHASE).
+     any time). Then check it (it only reads; it must say off 0):
+       npx wrangler d1 execute wolf-arena --remote --command="$(cat tools/check_bought.sql)"
+     accounts = how many there are, off = how many have a column that is not what the fill works
+     out. (--command: with --remote, --file prints no rows; "=": the file starts with "--", which
+     wrangler would take for an option.) Not 0: run the fill again.
+     From this wa-api on, a withdrawal needs coins bought for at least withdraw_min_bought rupees
+     (default 10; 0 = off): an account that bought less gets 402 "buy" and nothing is taken (1.13.0
+     says SERVER NOT REACHABLE); requests made before stay as they are (SERVER.txt POST
+     /v1/withdraw, A WITHDRAWAL NEEDS A PURCHASE). Its switch in the admin panel's SETTINGS comes
+     with the new wa-admin (step 5): the wa-admin before it refuses the setting ("No such
+     setting."). Until then the rule is turned off with (wa-api obeys within about 30 s)
+       npx wrangler d1 execute wolf-arena --remote --command "INSERT INTO config (k, v, at, by)
+         VALUES ('withdraw_min_bought', '0', CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'deploy')
+         ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at, by = excluded.by"
+     and on again (the default, 10) with
+       npx wrangler d1 execute wolf-arena --remote --command "DELETE FROM config WHERE k = 'withdraw_min_bought'"
+     THE WAY BACK: npx wrangler rollback (in server/ for wa-api, in server/admin/ for wa-admin;
+     without a version id it goes back to the version before) works with 0009 in place: the
+     wa-api and wa-admin before it pass all their tests on that schema (0009 only adds a column
+     with a default; the database itself is never rolled back). While the old wa-api runs, no
+     withdrawal needs a purchase, and the orders it pays and the restores it makes do not add to
+     accounts.bought_paise: when this wa-api is deployed again, run the fill and the check again
+     right after it, as above.
   4. cd relay && npx wrangler deploy                         (wa-relay)
      Its first hourly alarm deletes the retained messages older than 7 days, the chat lines older
      than chat_keep_h (24 h), and those of accounts that are closed or gone.

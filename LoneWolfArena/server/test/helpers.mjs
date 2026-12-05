@@ -469,6 +469,8 @@ export function audit(env) {
 }
 
 // tools/fill_bought.sql as a read: its WITH part, then each account's column and what it works out.
+// tools/check_bought.sql: README DEPLOY's check after the fill ({accounts, off}).
 export const FILL_BOUGHT = readFileSync(new URL('../tools/fill_bought.sql', import.meta.url), 'utf8');
+export const CHECK_BOUGHT = readFileSync(new URL('../tools/check_bought.sql', import.meta.url), 'utf8');
 const FILL_WITH = FILL_BOUGHT.replace(/^--.*\n/gm, '').split('UPDATE accounts SET bought_paise')[0];
 export const BOUGHT_SQL = `${FILL_WITH} SELECT a.id, a.bought_paise AS have, COALESCE((SELECT paise FROM paid WHERE paid.root = a.id), 0) AS want FROM accounts a`;
