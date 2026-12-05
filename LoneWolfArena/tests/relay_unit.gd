@@ -9,7 +9,8 @@ extends RefCounted
 ##   is on the server's clock (Server.server_offset);
 ## - the start-up order (login_ready: the server's hello first, HELLO_WAIT_MS at most) and the CONNACK 5
 ##   paths: no account yet -> the hello goes, the relay again within a second of its answer; SERVER IS
-##   FULL / a closed account -> offline with the lobby's words, asked again only REFUSED_RETRY_S later;
+##   FULL / a closed account / a blocked one (403 "blocked": no hello for it either) -> offline with
+##   the lobby's words, asked again only REFUSED_RETRY_S later, within a second once unblocked;
 ##   refused with an account -> REFUSED_RETRY_S at the soonest; a refusal seen only as the relay's
 ##   clean close before any CONNACK (closed_as_refused) counts as one; a SUBSCRIBE ends its message;
 ## - the back-off (retry_delay, _link_failed): doubling, capped (lower in a match), jittered, never
@@ -233,6 +234,24 @@ func _refused(key: CryptoKey) -> void:
 	_check(c.relay_refused == "full" and c._retry_t >= Cloud.REFUSED_RETRY_S and c.offline_line().begins_with("SERVER IS FULL"),
 		"refused while the server is full: offline with the lobby's words, no retry storm")
 	Server.full = false
+	Server.closed = true                 # 403 "blocked": the admin panel's BLOCK (ServerApi._close)
+	Server.account_blocked = true
+	var asked_n := asked.size()
+	c._rx = PackedByteArray([0x20, 0x02, 0x00, 0x05])
+	c._parse()
+	_check(c.relay_refused == "blocked" and c._retry_t >= Cloud.REFUSED_RETRY_S and asked.size() == asked_n
+		and c.offline_line().begins_with("THIS ACCOUNT IS BLOCKED"),
+		"refused while the account is blocked: offline with the lobby's words, no hello, no retry storm (%.0f s)" % c._retry_t)
+	c._retry_t = 0.0
+	c._connect()
+	_check(c._ws == null and c.relay_refused == "blocked" and c._retry_t >= Cloud.REFUSED_RETRY_S and asked.size() == asked_n,
+		"... and no login while it stays blocked")
+	Server.closed = false                # UNBLOCK: ServerApi's next hello was answered
+	Server.account_blocked = false
+	c._process(0.0)
+	_check(c.relay_refused == "" and c._retry_t > 0.0 and c._retry_t <= 1.0, "unblocked: the relay again within a second (%.2f s)" % c._retry_t)
+	_check(Cloud.refusal(false, true, true, true) == "blocked" and Cloud.refusal(false, true, true) == "closed"
+		and Cloud.refusal(true, true, true, true) == "full", "a blocked account's refusal is its own (not a recovery's \"closed\")")
 	c._rx = PackedByteArray([0x20, 0x02, 0x00, 0x00])     # CONNACK 0
 	c._parse()
 	_check(c._connected and c.status == "online" and c.relay_refused == "" and c._pingreq_ms > 0,

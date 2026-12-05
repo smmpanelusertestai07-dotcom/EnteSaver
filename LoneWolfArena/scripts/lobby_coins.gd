@@ -381,6 +381,8 @@ static func _balance(lobby: Lobby, col: VBoxContainer) -> void:
 	var note := ""
 	if Server.full:
 		note = ServerApi.SERVER_FULL_TEXT
+	elif Server.account_blocked:
+		note = "%s: ITS COINS AND ONLINE PLAY ARE OFF UNTIL IT IS UNBLOCKED" % ServerApi.err_text("blocked")
 	elif Server.closed:
 		note = "%s: THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE, SO ITS COINS ARE THERE NOW" % ServerApi.err_text("closed")
 	elif Server.coins < 0:

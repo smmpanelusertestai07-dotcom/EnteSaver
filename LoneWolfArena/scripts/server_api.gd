@@ -13,7 +13,9 @@ extends Node
 ## unknown id (401 "hello"): hello, then the call once more; a time that is not newer (409 "ts" with
 ## the server's "last"): max(now, last + 1) and the call once more. An account whose coins a RESTORE
 ## COINS moved to another phone (403 "closed") is never called again (`closed`; DELETE MY DATA's new
-## key starts a new one). A first hello the server refuses because it holds all the accounts it
+## key starts a new one). One the admin panel BLOCKed (403 "blocked") is `closed` too, and
+## `account_blocked`: nothing is called but one hello every BLOCKED_RETRY_S while the lobby is on
+## screen (UNBLOCK opens it again: that hello's answer lets the phone back in). A first hello the server refuses because it holds all the accounts it
 ## takes (403 "server_full": a private test) marks `full` (full_changed): nothing signed is sent for
 ## the rest of the run (no retries), the lobby says SERVER_FULL_TEXT; PRACTICE and PLAY WITHOUT
 ## INTERNET go on as ever. An account made before is never refused.
@@ -44,6 +46,7 @@ const BASE_URL := "https://wa-api.wolfarena.workers.dev"
 const HTTP_TIMEOUT_S := 8.0
 const POLL_S := 20.0
 const HELLO_RETRY_S := 20.0
+const BLOCKED_RETRY_S := 600.0     # a blocked account (403 "blocked"): one hello this often, while the lobby shows
 const BEAT_S := 30.0
 const MATCH_MAX_MS := 30 * 60 * 1000          # a started challenge's deadline (no beat after it)
 const OPEN_MAX_MS := 20 * 60 * 1000           # an open challenge closes (refunded) this long after it was made
@@ -79,7 +82,7 @@ const ERR_TEXT := {
 	"unpaid": "SOME PLAYERS HAVE NOT PAID", "state": "THIS CHALLENGE IS CLOSED", "slow": "TOO MANY REQUESTS, TRY LATER",
 	"accounts": "TOO MANY REQUESTS, TRY LATER", "invited": "ALREADY INVITED", "soon": "PAYMENT COMING SOON",
 	"code": "CODE NOT FOUND", "self": "THIS IS YOUR OWN CODE", "closed": "COINS MOVED TO ANOTHER PHONE",
-	"server_full": "SERVER IS FULL",
+	"server_full": "SERVER IS FULL", "blocked": "ACCOUNT BLOCKED",
 }
 ## A new account refused (403 "server_full"): what the lobby, the COINS page and PAID CUSTOM say.
 const SERVER_FULL_TEXT := "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). ASK THE OWNER FOR A SPOT."
@@ -132,6 +135,7 @@ var open_ms := -1
 var paid := {}
 var hello_ok := false
 var closed := false             # 403 "closed": this account's coins went to another phone (no more calls)
+var account_blocked := false    # 403 "blocked": the admin panel blocked it (closed too; asked again now and then)
 var full := false               # 403 "server_full": no account made for this phone (nothing signed sent this run)
 var fresh := false              # this run's hello made the account (its welcome coins)
 ## The server's clock minus this phone's (ms), from the "now" of every answer.
@@ -151,6 +155,7 @@ var _was_on := false
 var _poll_t := 0.0
 var _hello_t := 0.0
 var _hello_wait := false
+var _blocked_t := 0.0           # (a blocked account: the time to its next hello)
 var _beat_t := 0.0
 var _status_asked := false
 var _checking := false
@@ -178,6 +183,15 @@ func _process(delta: float) -> void:
 		_poll_t = minf(_poll_t, 1.0)          # (back to the lobby or to the app: soon, not a whole wait later)
 		_hello_t = minf(_hello_t, 1.0)
 	_was_on = on
+	if account_blocked and should_poll(_lobby_shown(), _focused, cloud != null and cloud.has_identity()):
+		_blocked_t -= delta
+		if _blocked_t <= 0.0 and not _hello_wait:
+			_blocked_t = BLOCKED_RETRY_S
+			_hello_wait = true
+			var job := _hello_job()
+			job.reopen = true                # (sent although the account is closed: is it unblocked?)
+			_queue.append(job)
+			_pump()
 	if on and not hello_ok and not full:
 		_hello_t -= delta
 		if _hello_t <= 0.0 and not _hello_wait:
@@ -260,7 +274,7 @@ func request(method: String, path: String, body: Variant, done := Callable(), fr
 	var job := {"method": method, "path": path, "body": body, "done": done,
 		"auth": path != STATUS_PATH and path != DeviceRestore.FIND_PATH}
 	if closed and bool(job.auth):
-		_answer(job, false, {}, "closed")     # (the account is closed: nothing is sent)
+		_answer(job, false, {}, shut_err())   # (the account is closed: nothing is sent)
 		return
 	if full and bool(job.auth) and path != HELLO_PATH:
 		_answer(job, false, {}, "server_full")     # (no account for this phone: nothing is sent)
@@ -297,8 +311,8 @@ func _send(job: Dictionary) -> void:
 	var body_text := "" if job.body == null else JSON.stringify(job.body)
 	var headers := PackedStringArray()
 	if bool(job.auth):
-		if closed:
-			_answer(job, false, {}, "closed")
+		if closed and not bool(job.get("reopen", false)):
+			_answer(job, false, {}, shut_err())
 			return
 		var cloud := _cloud()
 		if cloud == null or not cloud.has_identity():
@@ -368,28 +382,37 @@ func _on_reply(code: int, text: String, job: Dictionary) -> void:
 		_last_ts = maxi(_last_ts, int(data.get("last", 0)) if data.get("last") is float or data.get("last") is int else 0)
 		_queue.push_front(job)
 	else:
-		if not ok and code == 403 and err == "closed":
-			_close()
+		if not ok and code == 403 and (err == "closed" or err == "blocked"):
+			_close(err == "blocked")
 		_answer(job, ok, data, "" if ok else (err if err != "" else "net"))
 	_pump()
 
 
 ## 403 "closed": the coins of this account were moved to another phone (RESTORE COINS there). Nothing
-## is called any more (the COINS page says so); the calls waiting are answered "closed".
-func _close() -> void:
+## is called any more (the COINS page says so); the calls waiting are answered "closed". by_admin:
+## 403 "blocked", the admin panel's BLOCK (account_blocked: asked again every BLOCKED_RETRY_S).
+func _close(by_admin := false) -> void:
 	if closed:
+		account_blocked = account_blocked and by_admin     # (blocked, then closed by a recovery: for good)
 		return
 	closed = true
+	account_blocked = by_admin
+	_blocked_t = BLOCKED_RETRY_S
 	paid = {}
 	invites = []
 	var waiting := _queue
 	_queue = []
 	for job: Dictionary in waiting:
-		_answer(job, false, {}, "closed")
+		_answer(job, false, {}, shut_err())
 	_set_coins(-1)
 	paid_changed.emit()
 	invites_changed.emit()
 	account_changed.emit()
+
+
+## The error a closed account's calls get: "blocked" (the admin panel's BLOCK) or "closed".
+func shut_err() -> String:
+	return "blocked" if account_blocked else "closed"
 
 
 func _answer(job: Dictionary, ok: bool, data: Dictionary, err: String) -> void:
@@ -433,6 +456,9 @@ func _on_hello(ok: bool, data: Dictionary, err: String, id: String) -> void:
 			_set_coins(-1)
 			full_changed.emit()
 		return
+	if closed:
+		closed = false                   # (a blocked account's hello answered: UNBLOCK opened it again)
+		account_blocked = false
 	hello_ok = true
 	fresh = bool(data.get("fresh", false))
 	if not _orders_checked:
@@ -773,6 +799,7 @@ func forget() -> void:
 	active_tid = ""
 	hello_ok = false
 	closed = false
+	account_blocked = false
 	full = false
 	fresh = false
 	daily = 0

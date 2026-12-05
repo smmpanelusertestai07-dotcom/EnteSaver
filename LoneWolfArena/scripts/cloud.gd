@@ -670,7 +670,7 @@ func _connect() -> void:
 		return
 	var now := Time.get_ticks_msec()
 	if Server.full or Server.closed:
-		relay_refused = "full" if Server.full else "closed"     # (the relay takes neither: offline_line says why)
+		relay_refused = refusal(Server.full, true, true, Server.account_blocked)     # (the relay takes none: offline_line says why)
 		status = "offline"
 		_retry_t = REFUSED_RETRY_S
 		return
@@ -746,7 +746,7 @@ func _link_reset() -> void:
 ## account the server knows ("refused": a clock more than 12 h off before the server's clock was
 ## known, a passing fault): REFUSED_RETRY_S later at the soonest.
 func _on_refused() -> void:
-	relay_refused = refusal(Server.full, Server.closed, Server.hello_ok)
+	relay_refused = refusal(Server.full, Server.closed, Server.hello_ok, Server.account_blocked)
 	_refused_ms = Time.get_ticks_msec()
 	_fail_n += 1
 	_up_ms = -1
@@ -776,13 +776,14 @@ static func closed_as_refused(connected: bool, sent_connect: bool, close_code: i
 	return not connected and sent_connect and close_code == 1000
 
 
-## Why the relay refused this phone, from the game's server: "full", "closed", "hello" (no answer to
-## its hello yet: the account may not exist) or "refused".
-static func refusal(full: bool, closed: bool, hello_ok: bool) -> String:
+## Why the relay refused this phone, from the game's server: "full", "closed", "blocked" (closed by
+## the admin panel's BLOCK: ServerApi asks again now and then), "hello" (no answer to its hello yet:
+## the account may not exist) or "refused".
+static func refusal(full: bool, closed: bool, hello_ok: bool, blocked := false) -> String:
 	if full:
 		return "full"
 	if closed:
-		return "closed"
+		return "blocked" if blocked else "closed"
 	return "refused" if hello_ok else "hello"
 
 
@@ -797,6 +798,8 @@ func offline_line() -> String:
 			return "SERVER IS FULL: ONLINE PLAY NEEDS A SPOT. PLAY WITHOUT INTERNET STILL WORKS"
 		"closed":
 			return "THIS ACCOUNT MOVED TO ANOTHER PHONE: NO ONLINE PLAY HERE. PLAY WITHOUT INTERNET STILL WORKS"
+		"blocked":
+			return "THIS ACCOUNT IS BLOCKED: NO ONLINE PLAY. PLAY WITHOUT INTERNET STILL WORKS"
 		"hello", "refused":
 			return "THE GAME'S SERVER HAS NOT LET THIS PHONE IN YET: RETRYING..."
 	return "NO INTERNET: RETRYING... OR TAP PLAY WITHOUT INTERNET"
@@ -980,7 +983,8 @@ func _process(delta: float) -> void:
 	_tick_identity(delta)
 	if _ws == null:
 		if (_want_lobby or in_session) and _key != null:
-			if relay_refused == "hello" and (Server.hello_ok or Server.full or Server.closed):
+			if (relay_refused == "hello" and (Server.hello_ok or Server.full or Server.closed)) \
+					or (relay_refused == "blocked" and Server.hello_ok and not Server.closed):
 				relay_refused = ""
 				# (the server answered: the account exists now, the relay again; or there is none,
 				# and _connect says so without asking the relay: SERVER IS FULL, a closed account)

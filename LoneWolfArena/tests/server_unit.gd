@@ -7,6 +7,8 @@ extends RefCounted
 ##   Cloud.verify_signed takes over exactly that text (and no other), the base URL's own path in it;
 ## - 401 "hello": hello, then the call once more, never twice; 409 "ts": max(now, last + 1), once
 ##   more; 403 "closed" (the coins moved to another phone): no call any more, until DELETE MY DATA;
+##   403 "blocked" (the admin panel's BLOCK): no call but one hello every BLOCKED_RETRY_S, whose
+##   answer after an UNBLOCK lets the phone back in;
 ## - the lobby's poll only while the lobby shows, the app has the focus and the key exists;
 ## - CREATE ROOM's ENTRY FEE row (FREE, 5 ... 50) and its lines; a PAID row marked by its room ID AND
 ##   host (never another host's room with the same ID); the roster START sends and "unpaid"'s names;
@@ -51,6 +53,7 @@ static func run(runner: Node) -> void:
 	me._base_path()
 	me._retries()
 	me._closed()
+	me._blocked()
 	me._polling()
 	me._fees()
 	me._paid_rows()
@@ -201,6 +204,47 @@ func _retries() -> void:
 	answers = []
 	api.request("GET", "/v1/me", null, func(ok: bool, _d: Dictionary, err: String) -> void: got.append([ok, err]))
 	_check(got == [[false, "net"]] and ServerApi.err_text("net") == ServerApi.NO_ANSWER, "server: no answer is \"net\": SERVER NOT REACHABLE")
+	api.free()
+
+
+## 403 "blocked" (the admin panel's BLOCK; UNBLOCK opens the account again): closed as for "closed"
+## (the calls waiting answered "blocked", ACCOUNT BLOCKED; no poll, no hello every HELLO_RETRY_S:
+## an older game asked every 20-39 s), but one hello every BLOCKED_RETRY_S while the lobby shows,
+## whose answer lets the phone back in once it is unblocked.
+func _blocked() -> void:
+	var api := _api(true) as ShownServer
+	api.hello_ok = true
+	var got := []
+	answers = [[403, {"ok": false, "err": "blocked"}]]
+	api._busy = true                     # (two calls queued behind one in flight)
+	api.request("GET", "/v1/me", null, func(ok: bool, _d: Dictionary, err: String) -> void: got.append([ok, err]))
+	api.request("GET", "/v1/t/open", null, func(ok: bool, _d: Dictionary, err: String) -> void: got.append([ok, err]))
+	api._busy = false
+	api._pump()
+	_check(api.closed and api.account_blocked and sent.size() == 1 and got == [[false, "blocked"], [false, "blocked"]] and api.coins == -1
+		and ServerApi.err_text("blocked") == "ACCOUNT BLOCKED", "server: 403 blocked: closed, the calls waiting answered \"blocked\" (ACCOUNT BLOCKED)")
+	for _k in 60:
+		api._process(1.0)                # (a minute of the lobby: polls and hellos would be due)
+	api.hello()
+	api.request("GET", "/v1/me", null, func(ok: bool, _d: Dictionary, err: String) -> void: got.append([ok, err]))
+	_check(sent.size() == 1 and got.size() == 3 and got[2] == [false, "blocked"] and not api.reachable(),
+		"server: blocked: nothing is sent meanwhile (%d)" % sent.size())
+	answers = [[403, {"ok": false, "err": "blocked"}]]
+	var waited := 60
+	while sent.size() == 1 and waited < 2 * int(ServerApi.BLOCKED_RETRY_S):
+		api._process(10.0)
+		waited += 10
+	_check(sent.size() == 2 and absi(waited - int(ServerApi.BLOCKED_RETRY_S)) <= 10 and String(sent[1].path).ends_with(ServerApi.HELLO_PATH) and api.closed and api.account_blocked,
+		"server: blocked: one hello BLOCKED_RETRY_S later (%d sent after %d s), still blocked" % [sent.size(), waited])
+	for _k in 30:
+		api._process(10.0)               # (5 minutes more: nothing)
+	answers = [[200, {"ok": true, "coins": 7, "fresh": false, "recovery": "", "daily": 0}]]
+	var before := sent.size()
+	while sent.size() == 2 and waited < 4 * int(ServerApi.BLOCKED_RETRY_S):
+		api._process(10.0)
+		waited += 10
+	_check(before == 2 and sent.size() == 3 and not api.closed and not api.account_blocked and api.hello_ok and api.coins == 7,
+		"server: UNBLOCK: the next hello's answer lets the phone back in (%d sent, %d coins)" % [sent.size(), api.coins])
 	api.free()
 
 
