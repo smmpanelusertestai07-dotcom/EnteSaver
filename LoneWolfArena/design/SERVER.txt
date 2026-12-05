@@ -178,8 +178,11 @@ POST /v1/hello {pk, name, ver}       -> {id, coins, win_coins, fresh, recovery, 
        the bonus again (the old account's coins were written off: ADMIN PANEL, DELETE). DEPOSIT
        away with a second player during the restore: the new account gifts its coins to a friend
        (at most gift_daily_max, 50, a day), restores (its DEPOSIT is 0: nothing goes back), and the
-       friend gifts them back. What limits these: max_accounts counts closed accounts, and each new
-       account needs a hello (20 new accounts an IP a day).
+       friend gifts them back. Bonuses turned into WINNING first: the old and the new account (two
+       phones) play each other in a paid room before the restore; the winner's prize holds both
+       bonuses as WINNING, which nothing takes back (no restore is needed for that either). What
+       limits these: max_accounts counts closed accounts, and each new account needs a hello (20
+       new accounts an IP a day).
      - pk: the game's PEM text of an RSA-2048 key (exponent 65537, base64 in lines of 64, at most
        600 characters), else 400 "bad".
      - Updates name (1..16 printable chars, trimmed) and ver (the version name, <= 24 chars, or the
