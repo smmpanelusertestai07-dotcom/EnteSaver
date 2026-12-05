@@ -21,6 +21,9 @@
 # overwrites one) - commit them with the file. Packages/packages-lock.json too, when Unity changed it.
 # Whatever happens (an error, a timeout, Ctrl-C, the caller killed), no Editor of the slot is left running.
 # The whole Editor log stays in the slot: $UW_SLOT_DIR/<n>/Logs/uwrun-<command>.log (the path is printed).
+# The Android build's Gradle runs with its own home (UW_GRADLE_HOME, default $UW_SLOT_DIR/gradle; its
+# download cache is shared by the slots); the first build downloads Unity's Gradle dependencies (the
+# Android Gradle plugin and AndroidX) from Google's Maven, the Gradle plugin portal and Maven Central.
 #
 # EXIT CODES (a script can trust them): 0 ok | 1 failed (compile errors, failing tests, the build failed)
 #   2 usage | 3 setup problem (env.sh, the project or a tool missing) | 4 timed out | 5 no slot in time
@@ -83,16 +86,32 @@ slot_editor_running() {
   return 1
 }
 
-# Kills every process that still works in the slot (Editor, workers, compilers, Gradle).
-sweep_slot() {
-  local dir="$1" i
-  pgrep -f -- "$dir( |/|\$)" > /dev/null 2>&1 || return 0
-  for i in 1 2 3; do
-    pkill -TERM -f -- "$dir( |/|\$)" 2> /dev/null || true
-    sleep 2
-    pgrep -f -- "$dir( |/|\$)" > /dev/null 2>&1 || return 0
+# The processes that still work for the slot: the slot in their command line (the Editor, its workers and
+# compilers), and the Gradle processes of its Android build (Unity passes our environment on to Gradle, so
+# they carry UW_RUN_SLOT_DIR; their command lines do not name the slot).
+slot_pids() {
+  local dir="$1" p
+  pgrep -f -- "$dir( |/|\$)" 2> /dev/null
+  for p in $(pgrep -f -- "org\.gradle\." 2> /dev/null); do
+    tr '\0' '\n' < "/proc/$p/environ" 2> /dev/null | grep -qxF -- "UW_RUN_SLOT_DIR=$dir" && printf '%s\n' "$p"
   done
-  pkill -KILL -f -- "$dir( |/|\$)" 2> /dev/null || true
+  return 0
+}
+
+# Kills every process that still works for the slot.
+sweep_slot() {
+  local dir="$1" i pids
+  pids="$(slot_pids "$dir" | grep -vxF "$$")"
+  [ -n "$pids" ] || return 0
+  for i in 1 2 3; do
+    # shellcheck disable=SC2086
+    kill -TERM $pids 2> /dev/null || true
+    sleep 2
+    pids="$(slot_pids "$dir" | grep -vxF "$$")"
+    [ -n "$pids" ] || return 0
+  done
+  # shellcheck disable=SC2086
+  kill -KILL $pids 2> /dev/null || true
 }
 
 SLOT=""
@@ -240,9 +259,39 @@ editor() {
 prepare() {
   PROJECT="$(find_project "${1:-}")" || fail_setup "no Unity project in '${1:-}' (want a worktree with LoneWolfArena/Unity, or the project)"
   acquire_slot
+  export UW_RUN_SLOT_DIR="$SLOT_DIR"
+  cd / || exit 3   # (every path is absolute from here; uwrun never works inside a slot)
   sweep_slot "$SLOT_DIR"
   say "slot $SLOT: $PROJECT"
   sync_in
+}
+
+# Gradle (Unity's Android build) does not get JAVA_TOOL_OPTIONS from the Editor, so before each build the
+# machine's proxy and trust store settings go from the environment into the Gradle home's gradle.properties
+# (with no daemon: nothing stays behind). The Gradle home and its download cache are shared by the slots.
+gradle_setup() {
+  local home="${UW_GRADLE_HOME:-$UW_SLOT_DIR/gradle}" props o proxy
+  local -a opts=()
+  mkdir -p "$home" || fail_setup "cannot make $home"
+  props="org.gradle.daemon=false"$'\n'
+  read -r -a opts <<< "${JAVA_TOOL_OPTIONS:-}"
+  for o in "${opts[@]}"; do
+    case "$o" in
+      -Dhttps.proxyHost=* | -Dhttps.proxyPort=* | -Dhttp.proxyHost=* | -Dhttp.proxyPort=* | -Dhttp.nonProxyHosts=* | \
+        -Djavax.net.ssl.trustStore=* | -Djavax.net.ssl.trustStoreType=*)
+        props+="systemProp.${o#-D}"$'\n' ;;
+    esac
+  done
+  proxy="${HTTPS_PROXY:-${https_proxy:-}}"
+  if [[ "$props" != *"systemProp.https.proxyHost="* ]] && [ -n "$proxy" ]; then
+    proxy="${proxy#*://}"
+    proxy="${proxy##*@}"
+    proxy="${proxy%%/*}"
+    props+="systemProp.https.proxyHost=${proxy%:*}"$'\n'"systemProp.https.proxyPort=${proxy##*:}"$'\n'
+  fi
+  printf '# Written by uwrun before each Android build, from the environment.\n%s' "$props" > "$home/gradle.properties.$$" \
+    && mv -f "$home/gradle.properties.$$" "$home/gradle.properties" || fail_setup "cannot write $home/gradle.properties"
+  export GRADLE_USER_HOME="$home"
 }
 
 case "$CMD" in
@@ -322,6 +371,7 @@ PY
     out="$(cd "$(dirname "$out")" && pwd -P)/$(basename "$out")"
     [ -x "$UNITY_CLI" ] || fail_setup "no Unity CLI at $UNITY_CLI"
     prepare "$1"
+    gradle_setup
     LOG="$SLOT_DIR/Logs/uwrun-apk.log"
     built="$SLOT_DIR/Builds/WolfArena.apk"
     rm -f "$built"

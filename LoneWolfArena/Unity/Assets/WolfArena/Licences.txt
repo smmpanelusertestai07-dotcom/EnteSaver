@@ -1,0 +1,58 @@
+WOLF ARENA (Unity) - THE PARTS MADE BY OTHERS AND THEIR LICENCES
+
+The rule: only free parts whose licence allows use in a closed-source commercial game shipped in an APK
+(MIT, BSD, Apache-2.0, zlib, the Unity Companion License, CC0, the SIL Open Font License for fonts). No
+paid assets. Whoever adds a package, plugin, font, model, sound or code file made by others adds its line
+here in the same commit. The versions are the ones in Packages/packages-lock.json.
+
+SHIPPED IN THE APK
+
+Unity engine runtime (Unity 6.3 LTS, Unity Personal)
+  Unity's terms of service. The engine's own third-party components are covered by Unity.
+
+Built-in engine modules (com.unity.modules.*): ai (NavMesh pathfinding; not Unity AI), androidjni,
+animation, audio, imageconversion, imgui, jsonserialize, particlesystem, physics, screencapture, ui,
+uielements, unitywebrequest
+  Part of the engine (as above).
+
+com.unity.render-pipelines.universal 17.3.0, com.unity.render-pipelines.core 17.3.0,
+com.unity.render-pipelines.universal-config 17.0.3, com.unity.shadergraph 17.3.0 (the Universal Render
+Pipeline and its shaders), com.unity.ugui 2.0.0 (uGUI), com.unity.collections 2.7.1,
+com.unity.mathematics 1.3.3 (used by URP and glTFast)
+  Unity Companion License (copyright Unity Technologies ApS): free, royalty-free use, change and
+  distribution in applications made with a Unity engine licence. No notice needed in the game.
+
+com.unity.burst 1.8.31 (used by Collections)
+  Source: Unity Companion License; binaries: Unity Package Distribution License (copyright Unity
+  Technologies). Free use in applications made with Unity.
+
+com.unity.cloud.gltfast 6.21.0 (glTFast: imports the GLB models; its shaders ship in the game)
+  Apache License 2.0, copyright 2023 Unity Technologies and the Unity glTFast authors. Free commercial
+  use, change and distribution; a copy of the licence and the copyright notice must go with the game
+  (the game's licence notice, as the Godot game's Licences.publish() prints its notices to the log).
+
+Fonts/ - Rajdhani (ui_semibold.ttf, ui_bold.ttf; Indian Type Foundry), Teko (number.ttf,
+number_light.ttf; The Teko Project Authors), Bebas Neue (title.ttf; The Bebas Neue Project Authors)
+  SIL Open Font License 1.1: free use, embedding and distribution, commercial included; the licence
+  text stays with the fonts (Fonts/LICENSE.txt, the copyright lines and the whole licence); the fonts
+  may not be sold on their own. Copied unchanged from the Godot game (assets/fonts).
+
+Art/character/*.glb - the character's base body, skin, hair and clothes
+  From the MakeHuman / MPFB2 asset packs, CC0 1.0 (public domain dedication); assembled, recoloured,
+  rigged and animated for this game. Copied unchanged from the Godot game (assets/character).
+
+Art/props/*.glb, Audio/* (sounds and music)
+  Made for this game with the scripts in the Godot game's source: ours. Copied unchanged from the Godot
+  game (assets/props, assets/audio).
+
+NOT SHIPPED (the Editor and the tests only)
+
+com.unity.test-framework 1.6.0, com.unity.test-framework.performance 3.7.0,
+com.unity.nuget.mono-cecil 1.11.6 (Mono.Cecil itself: MIT)
+  Unity Companion License.
+com.unity.searcher 4.9.5 (Shader Graph's Editor)
+  Unity Companion Package License v1.0.
+com.unity.ext.nunit 2.0.5 (Unity's build of NUnit)
+  Unity Package Distribution License.
+Dotnet/ (dotnet test, from NuGet): NUnit 3.14.0, NUnit3TestAdapter 4.6.0, Microsoft.NET.Test.Sdk 17.14.1
+  MIT.
