@@ -1,0 +1,231 @@
+# Wolf Arena social goldens: scripts/net_group.gd's static helpers (members from code hold ints, off the wire floats) at the Godot pin 19eeff1, made by Goldens/Social/make_social.gd (Godot 4.7.2-stable (official)).
+# A case a line: <fn> TAB <args JSON> TAB <out JSON>; a number without ".", "e" or "E" is an int (long), any other a float (double), with every digit.
+# Dictionaries keep Godot's order; INF is spelled 1e99999 and -INF -1e99999; a string's control characters are raw but \b \t \n \f \r and \v (U+000B). See make_social.gd for how each case is made.
+const	["MAX"]	4
+per_team	[-1]	2
+places	[-1,false]	2
+cap	[-1,false]	4
+places	[-1,true]	1
+cap	[-1,true]	2
+per_team	[0]	2
+places	[0,false]	2
+cap	[0,false]	4
+places	[0,true]	1
+cap	[0,true]	2
+per_team	[1]	2
+places	[1,false]	2
+cap	[1,false]	4
+places	[1,true]	1
+cap	[1,true]	2
+per_team	[2]	2
+places	[2,false]	2
+cap	[2,false]	4
+places	[2,true]	2
+cap	[2,true]	4
+per_team	[3]	2
+places	[3,false]	2
+cap	[3,false]	4
+places	[3,true]	1
+cap	[3,true]	2
+per_team	[4]	4
+places	[4,false]	4
+cap	[4,false]	4
+places	[4,true]	4
+cap	[4,true]	8
+per_team	[5]	2
+places	[5,false]	2
+cap	[5,false]	4
+places	[5,true]	1
+cap	[5,true]	2
+per_team	[8]	2
+places	[8,false]	2
+cap	[8,false]	4
+places	[8,true]	1
+cap	[8,true]	2
+# first_free: args [the taken slots (the keys of its `taken`), team, per, n]
+first_free	[[],0,2,-1]	0
+first_free	[[0],0,2,-1]	1
+first_free	[[0,1],0,2,-1]	-1
+first_free	[[0,1],1,2,-1]	2
+first_free	[[2,3],1,2,-1]	-1
+first_free	[[],1,4,1]	4
+first_free	[[4],1,4,1]	-1
+first_free	[[0],0,4,1]	-1
+first_free	[[0,2],1,2,1]	-1
+# arrange(members, size, manual, room): out is the members after it
+arrange	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":-1,"slot":-1}],2,false,false]	[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0}]
+arrange	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":-1,"slot":-1},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":-1,"slot":-1}],2,false,false]	[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1}]
+arrange	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":-1,"slot":-1},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":-1,"slot":-1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":-1,"slot":-1}],2,false,false]	[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]
+arrange	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":1,"slot":3},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":-1,"slot":-1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":-1,"slot":-1},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":-1,"slot":-1}],2,false,false]	[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":3}]
+arrange	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":-1,"slot":-1},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":-1,"slot":-1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":-1,"slot":-1},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":-1,"slot":-1}],4,false,false]	[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":0,"slot":2},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":0,"slot":3}]
+arrange	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":-1,"slot":-1},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":-1,"slot":-1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":-1,"slot":-1}],1,false,false]	[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]
+arrange	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":1},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":2},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":0,"slot":1},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":9}],2,true,false]	[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":1},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":2},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":0,"slot":0},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":3}]
+arrange	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":4},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":-1,"slot":-1},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":3}],4,true,false]	[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":4},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":0,"slot":1},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":0,"slot":2}]
+arrange	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":2},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":3},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":5}],2,true,false]	[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]
+arrange	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default"},{"id":"fedcba9876543210fedcba9876543210","name":"Q","bundle":"neon","team":1}],2,true,false]	[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"Q","bundle":"neon","team":0,"slot":1}]
+arrange	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":-1}],1,true,true]	[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":2}]
+arrange	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":2},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":0,"slot":-1}],1,true,true]	[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":2},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":0,"slot":-1}]
+arrange	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":-1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":-1},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":-1}],2,true,true]	[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":2},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":3},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":0,"slot":1}]
+arrange	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":3},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":3},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":-1,"slot":-1}],2,true,true]	[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":3},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":0,"slot":1}]
+arrange	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":1,"slot":4},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":7},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":0,"slot":3},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":0,"slot":-1}],4,true,true]	[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":1,"slot":4},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":7},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":0,"slot":3},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":0,"slot":0}]
+arrange	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":-1,"slot":-1},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":-1,"slot":-1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":-1,"slot":-1}],2,false,true]	[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]
+arrange	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0.0,"slot":0.0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1.0,"slot":2.0}],2.0,true,false]	[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0.0,"slot":0.0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1.0,"slot":2.0}]
+# move(members, id, team, slot, size) and take_empty(members, id, team, slot, size): out {"ret", "members"}
+move	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":3}],"0123456789abcdef0123456789abcdef",0,1,2]	{"ret":true,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":1},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":0},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":3}]}
+move	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":3}],"0123456789abcdef0123456789abcdef",1,3,2]	{"ret":true,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":1,"slot":3},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":0,"slot":0}]}
+move	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":3}],"0123456789abcdef0123456789abcdef",1,-1,2]	{"ret":false,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":3}]}
+move	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}],"0123456789abcdef0123456789abcdef",1,-1,2]	{"ret":true,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":1,"slot":3},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]}
+move	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}],"00000000000000000000000000000000",1,-1,2]	{"ret":true,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]}
+move	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}],"00000000000000000000000000000000",0,-1,2]	{"ret":false,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]}
+move	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":3}],"0123456789abcdef0123456789abcdef",0,-1,2]	{"ret":true,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":3}]}
+move	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":3}],"0123456789abcdef0123456789abcdef",1,1,2]	{"ret":false,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":3}]}
+move	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":3}],"0123456789abcdef0123456789abcdef",2,0,2]	{"ret":false,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":3}]}
+move	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":3}],"nobody",0,0,2]	{"ret":false,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":3}]}
+move	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}],"fedcba9876543210fedcba9876543210",1,5,4]	{"ret":true,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":5},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]}
+move	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}],"fedcba9876543210fedcba9876543210",1,4,4]	{"ret":true,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":4},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]}
+move	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}],"fedcba9876543210fedcba9876543210",0,4,4]	{"ret":false,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]}
+take_empty	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":-1}],"fedcba9876543210fedcba9876543210",1,2,1]	{"ret":true,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":2}]}
+take_empty	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":-1}],"fedcba9876543210fedcba9876543210",1,3,1]	{"ret":false,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":-1}]}
+take_empty	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":-1}],"fedcba9876543210fedcba9876543210",0,0,1]	{"ret":false,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":-1}]}
+take_empty	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":-1}],"fedcba9876543210fedcba9876543210",0,1,1]	{"ret":false,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":-1}]}
+take_empty	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}],"00000000000000000000000000000000",1,3,2]	{"ret":true,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":3}]}
+take_empty	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}],"00000000000000000000000000000000",1,2,2]	{"ret":false,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]}
+take_empty	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}],"fedcba9876543210fedcba9876543210",1,3,2]	{"ret":true,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":3},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]}
+take_empty	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}],"fedcba9876543210fedcba9876543210",1,4,2]	{"ret":false,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]}
+take_empty	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}],"nobody",1,3,2]	{"ret":false,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]}
+take_empty	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}],"0123456789abcdef0123456789abcdef",-1,0,2]	{"ret":false,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]}
+take_empty	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}],"0123456789abcdef0123456789abcdef",1,7,4]	{"ret":true,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":1,"slot":7},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]}
+take_empty	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}],"0123456789abcdef0123456789abcdef",1,8,4]	{"ret":false,"members":[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]}
+# room_side, plan, match_roster, pack_members, pack_roster
+room_side	[[]]	0
+room_side	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0}]]	1
+room_side	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":2}]]	0
+room_side	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":2}]]	1
+room_side	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":-1,"slot":-1},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":2}]]	0
+room_side	[[{"id":"0123456789abcdef0123456789abcdef"}]]	0
+room_side	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":1,"slot":2},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":3},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":0,"slot":0},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":2,"slot":5}]]	0
+plan	[[],2]	"search"
+plan	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0}],2]	"search"
+plan	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":2}],2]	"match"
+plan	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":0,"slot":-1}],2]	"A TEAM HAS MORE THAN 2 PLAYERS"
+plan	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":0,"slot":-1}],4]	"search"
+plan	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":1,"slot":4},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":1,"slot":5},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":1,"slot":6},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"P","bundle":"default","team":1,"slot":7},{"id":"e","name":"P","bundle":"default","team":1,"slot":8}],4]	"A TEAM HAS MORE THAN 4 PLAYERS"
+plan	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":7,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":-2,"slot":1}],2]	"match"
+plan	[[{"id":"0123456789abcdef0123456789abcdef"},{"id":"fedcba9876543210fedcba9876543210","team":1}],1]	"match"
+plan	[[{"id":"0123456789abcdef0123456789abcdef","name":"P","bundle":"default","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"P","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"P","bundle":"default","team":0,"slot":2}],1]	"A TEAM HAS MORE THAN 2 PLAYERS"
+match_roster	[[{"id":"00000000000000000000000000000000","name":"C","bundle":"wolf","team":1,"slot":3},{"id":"0123456789abcdef0123456789abcdef","name":"A","bundle":"neon","team":0,"slot":0},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"D","bundle":"default","team":1,"slot":2},{"id":"fedcba9876543210fedcba9876543210","name":"B","bundle":"royal","team":0,"slot":1}]]	[{"slot":0,"id":"0123456789abcdef0123456789abcdef","name":"A","bundle":"neon","team":0},{"slot":1,"id":"fedcba9876543210fedcba9876543210","name":"B","bundle":"royal","team":0},{"slot":2,"id":"abcdefabcdefabcdefabcdefabcdef01","name":"D","bundle":"default","team":1},{"slot":3,"id":"00000000000000000000000000000000","name":"C","bundle":"wolf","team":1}]
+pack_members	[[{"id":"00000000000000000000000000000000","name":"C","bundle":"wolf","team":1,"slot":3},{"id":"0123456789abcdef0123456789abcdef","name":"A","bundle":"neon","team":0,"slot":0},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"D","bundle":"default","team":1,"slot":2},{"id":"fedcba9876543210fedcba9876543210","name":"B","bundle":"royal","team":0,"slot":1}]]	[["00000000000000000000000000000000","C","wolf",1,3],["0123456789abcdef0123456789abcdef","A","neon",0,0],["abcdefabcdefabcdefabcdefabcdef01","D","default",1,2],["fedcba9876543210fedcba9876543210","B","royal",0,1]]
+pack_roster	[[{"slot":0,"id":"0123456789abcdef0123456789abcdef","name":"A","bundle":"neon","team":0},{"slot":1,"id":"fedcba9876543210fedcba9876543210","name":"B","bundle":"royal","team":0},{"slot":2,"id":"abcdefabcdefabcdefabcdefabcdef01","name":"D","bundle":"default","team":1},{"slot":3,"id":"00000000000000000000000000000000","name":"C","bundle":"wolf","team":1}]]	[[0,"0123456789abcdef0123456789abcdef","A","neon",0],[1,"fedcba9876543210fedcba9876543210","B","royal",0],[2,"abcdefabcdefabcdefabcdefabcdef01","D","default",1],[3,"00000000000000000000000000000000","C","wolf",1]]
+# members_from(v, leader, size, room) and roster_from(v, size): off the wire
+members_from	[[["0123456789abcdef0123456789abcdef","swift wolf","neon",0.0,0.0],["fedcba9876543210fedcba9876543210","BÉA","nope",0.0,1.0],["00000000000000000000000000000000","","wolf",1.0,2.0]],"0123456789abcdef0123456789abcdef",2,false]	[{"id":"0123456789abcdef0123456789abcdef","name":"SWIFT WOLF","bundle":"neon","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"BEA","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"PLAYER","bundle":"wolf","team":1,"slot":2}]
+members_from	[[["0123456789abcdef0123456789abcdef","swift wolf","neon",0.0,0.0],["fedcba9876543210fedcba9876543210","BÉA","nope",0.0,1.0],["00000000000000000000000000000000","","wolf",1.0,2.0]],"fedcba9876543210fedcba9876543210",2,false]	[]
+members_from	[[["0123456789abcdef0123456789abcdef","swift wolf","neon",0.0,0.0],["fedcba9876543210fedcba9876543210","BÉA","nope",0.0,1.0],["00000000000000000000000000000000","","wolf",1.0,2.0]],"0123456789abcdef0123456789abcdef",4,false]	[]
+members_from	[[["0123456789abcdef0123456789abcdef","swift wolf","neon",0.0,0.0],["fedcba9876543210fedcba9876543210","BÉA","nope",0.0,1.0],["00000000000000000000000000000000","","wolf",1.0,2.0]],"0123456789abcdef0123456789abcdef",2,true]	[{"id":"0123456789abcdef0123456789abcdef","name":"SWIFT WOLF","bundle":"neon","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"BEA","bundle":"default","team":0,"slot":1},{"id":"00000000000000000000000000000000","name":"PLAYER","bundle":"wolf","team":1,"slot":2}]
+members_from	[[["0123456789abcdef0123456789abcdef","swift wolf","neon",0.0,0.0],["fedcba9876543210fedcba9876543210","BÉA","nope",0.0,1.0],["00000000000000000000000000000000","","wolf",1.0,2.0]],"0123456789abcdef0123456789abcdef",1,true]	[]
+members_from	[null,"0123456789abcdef0123456789abcdef",2,false]	[]
+members_from	[{},"0123456789abcdef0123456789abcdef",2,false]	[]
+members_from	["x","0123456789abcdef0123456789abcdef",2,false]	[]
+members_from	[[],"0123456789abcdef0123456789abcdef",2,false]	[]
+members_from	[[["0123456789abcdef0123456789abcdef","swift wolf","neon",0.0,0.0],["fedcba9876543210fedcba9876543210","BÉA","nope",0.0,1.0],["00000000000000000000000000000000","","wolf",1.0,2.0],["abcdefabcdefabcdefabcdefabcdef01","D","default",1.0,3.0],["abcdef0123456789abcdef0123456789","E","default",1.0,2.0]],"0123456789abcdef0123456789abcdef",2,false]	[]
+members_from	[[["0123456789abcdef0123456789abcdef","A","neon",0.0,0.0],["fedcba9876543210fedcba9876543210","B","neon",1.0,2.0],["00000000000000000000000000000000","C","neon",1.0,3.0]],"0123456789abcdef0123456789abcdef",1,true]	[]
+members_from	[[["0123456789abcdef0123456789abcdef","A","neon",0.0,0.0],["fedcba9876543210fedcba9876543210","B","neon",1.0,2.0]],"0123456789abcdef0123456789abcdef",1,true]	[{"id":"0123456789abcdef0123456789abcdef","name":"A","bundle":"neon","team":0,"slot":0},{"id":"fedcba9876543210fedcba9876543210","name":"B","bundle":"neon","team":1,"slot":2}]
+members_from	[[["0123456789abcdef0123456789abcdef","A","neon",0.0,0.0],["fedcba9876543210fedcba9876543210","B","neon",1.0,3.0]],"0123456789abcdef0123456789abcdef",1,true]	[]
+members_from	[[["0123456789abcdef0123456789abcdef","A","neon",0.0]],"0123456789abcdef0123456789abcdef",2,false]	[]
+members_from	[[["0123456789abcdef0123456789abcdef","A","neon",0.0,0.0,1.0]],"0123456789abcdef0123456789abcdef",2,false]	[]
+members_from	[[["0123456789ABCDEF0123456789ABCDEF","A","neon",0.0,0.0]],"0123456789ABCDEF0123456789ABCDEF",2,false]	[]
+members_from	[[["0123456789abcdef0123456789abcdef","A","neon",0.0,0.0],["0123456789abcdef0123456789abcdef","B","neon",1.0,2.0]],"0123456789abcdef0123456789abcdef",2,false]	[]
+members_from	[[["0123456789abcdef0123456789abcdef","A","neon",2.0,0.0]],"0123456789abcdef0123456789abcdef",2,false]	[]
+members_from	[[["0123456789abcdef0123456789abcdef","A","neon",0.0,2.0]],"0123456789abcdef0123456789abcdef",2,false]	[]
+members_from	[[["0123456789abcdef0123456789abcdef","A","neon",0.0,0.0],["fedcba9876543210fedcba9876543210","B","neon",0.0,0.0]],"0123456789abcdef0123456789abcdef",2,false]	[]
+members_from	[[["0123456789abcdef0123456789abcdef","A","neon",0.5,0.0]],"0123456789abcdef0123456789abcdef",2,false]	[]
+members_from	[[["0123456789abcdef0123456789abcdef","A","neon",0.0,"1"]],"0123456789abcdef0123456789abcdef",2,false]	[]
+members_from	[[["0123456789abcdef0123456789abcdef",5.0,"neon",0.0,0.0]],"0123456789abcdef0123456789abcdef",2,false]	[]
+members_from	[[["0123456789abcdef0123456789abcdef","A",null,0.0,0.0]],"0123456789abcdef0123456789abcdef",2,false]	[]
+members_from	[[["0123456789abcdef0123456789abcdef","xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxyz","NEON",0.0,0.0]],"0123456789abcdef0123456789abcdef",2,false]	[{"id":"0123456789abcdef0123456789abcdef","name":"XXXXXXXXXXXXXX","bundle":"default","team":0,"slot":0}]
+members_from	[[["0123456789abcdef0123456789abcdef","😀","neon",1.0,3.0]],"0123456789abcdef0123456789abcdef",2,false]	[{"id":"0123456789abcdef0123456789abcdef","name":"PLAYER","bundle":"neon","team":1,"slot":3}]
+members_from	[[["0123456789abcdef0123456789abcdef","A","neon",1.0,5.0],["fedcba9876543210fedcba9876543210","B","royal",1.0,7.0],["00000000000000000000000000000000","C","wolf",0.0,3.0],["abcdefabcdefabcdefabcdefabcdef01","D","desert",0.0,0.0]],"0123456789abcdef0123456789abcdef",4,true]	[{"id":"0123456789abcdef0123456789abcdef","name":"A","bundle":"neon","team":1,"slot":5},{"id":"fedcba9876543210fedcba9876543210","name":"B","bundle":"royal","team":1,"slot":7},{"id":"00000000000000000000000000000000","name":"C","bundle":"wolf","team":0,"slot":3},{"id":"abcdefabcdefabcdefabcdefabcdef01","name":"D","bundle":"desert","team":0,"slot":0}]
+roster_from	[[[2.0,"fedcba9876543210fedcba9876543210","b","wolf",1.0],[0.0,"0123456789abcdef0123456789abcdef","a","neon",0.0]],2]	[{"slot":0,"id":"0123456789abcdef0123456789abcdef","name":"A","bundle":"neon","team":0},{"slot":2,"id":"fedcba9876543210fedcba9876543210","name":"B","bundle":"wolf","team":1}]
+roster_from	[[[2.0,"fedcba9876543210fedcba9876543210","b","wolf",1.0],[0.0,"0123456789abcdef0123456789abcdef","a","neon",0.0]],4]	[]
+roster_from	[[[2.0,"fedcba9876543210fedcba9876543210","b","wolf",1.0],[0.0,"0123456789abcdef0123456789abcdef","a","neon",0.0]],1]	[]
+roster_from	[[[2.0,"fedcba9876543210fedcba9876543210","b","wolf",1.0],[0.0,"0123456789abcdef0123456789abcdef","a","neon",0.0]],3]	[]
+roster_from	[null,2]	[]
+roster_from	[[],2]	[]
+roster_from	[[[0.0,"0123456789abcdef0123456789abcdef","a","neon",0.0]],2]	[]
+roster_from	[[[0.0,"0123456789abcdef0123456789abcdef","a","neon",0.0],[1.0,"fedcba9876543210fedcba9876543210","b","neon",0.0]],2]	[]
+roster_from	[[[2.0,"fedcba9876543210fedcba9876543210","b","wolf",1.0],[0.0,"0123456789abcdef0123456789abcdef","a","neon",0.0],[1.0,"00000000000000000000000000000000","c","default",0.0],[3.0,"abcdefabcdefabcdefabcdefabcdef01","d","default",1.0],[0.0,"abcdef0123456789abcdef0123456789","e","default",0.0]],2]	[]
+roster_from	[[[0.0,"0123456789abcdef0123456789abcdef","a","neon",0.0],[4.0,"fedcba9876543210fedcba9876543210","b","neon",1.0],[1.0,"00000000000000000000000000000000","","nope",0.0],[7.0,"abcdefabcdefabcdefabcdefabcdef01","D D","royal",1.0]],4]	[{"slot":0,"id":"0123456789abcdef0123456789abcdef","name":"A","bundle":"neon","team":0},{"slot":1,"id":"00000000000000000000000000000000","name":"PLAYER","bundle":"default","team":0},{"slot":4,"id":"fedcba9876543210fedcba9876543210","name":"B","bundle":"neon","team":1},{"slot":7,"id":"abcdefabcdefabcdefabcdefabcdef01","name":"D D","bundle":"royal","team":1}]
+roster_from	[[[0.0,"0123456789abcdef0123456789abcdef","a","neon",0.0],[2.0,"0123456789abcdef0123456789abcdef","b","neon",1.0]],2]	[]
+roster_from	[[[0.0,"0123456789abcdef0123456789abcdef","a","neon",0.0],[0.0,"fedcba9876543210fedcba9876543210","b","neon",1.0]],2]	[]
+roster_from	[[[0.0,"0123456789abcdef0123456789abcdef","a","neon",0.0],[1.0,"fedcba9876543210fedcba9876543210","b","neon",1.0]],2]	[]
+roster_from	[[[0.0,"0123456789abcdef0123456789abcdef","a","neon",0.0],[2.0,"fedcba9876543210fedcba9876543210","b","neon",0.0]],2]	[]
+roster_from	[[[0.0,"0123456789abcdef0123456789abcdef","a","neon",0.0],[2.5,"fedcba9876543210fedcba9876543210","b","neon",1.0]],2]	[]
+roster_from	[[[0.0,"0123456789abcdef0123456789abcdef","a","neon",0.0],[2.0,"fedcba9876543210fedcba9876543210",7.0,"neon",1.0]],2]	[]
+roster_from	[[[0.0,"0123456789abcdef0123456789abcdef","a","neon",0.0],[2.0,"nope","b","neon",1.0]],2]	[]
+roster_from	[[[0.0,"0123456789abcdef0123456789abcdef","a","neon"],[2.0,"fedcba9876543210fedcba9876543210","b","neon",1.0]],2]	[]
+# the small checks: _whole (finite whole numbers), _name, _bundle (CharacterModel.bundle_info: hero's file, CATCH-UP hero)
+_whole	[0.0]	true
+_whole	[1.0]	true
+_whole	[1.5]	false
+_whole	[-1.0]	true
+_whole	[-0.5]	false
+_whole	[9.007199254740992e+15]	true
+_whole	[1e99999]	false
+_whole	[-1e99999]	false
+_whole	["1"]	false
+_whole	[true]	false
+_whole	[null]	false
+_whole	[[]]	false
+_whole	[{}]	false
+_name	["swift wolf"]	"SWIFT WOLF"
+_name	[""]	"PLAYER"
+_name	["   "]	"PLAYER"
+_name	["😀"]	"PLAYER"
+_name	["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]	"XXXXXXXXXXXXXX"
+_name	["JOSÉ-ÑOÑO_1.2"]	"JOSE-NONO_1.2"
+_name	["a\tb\nc"]	"ABC"
+_name	["ÆSIR ŒUVRE ß Þ"]	"AESIR OEUVRE S"
+_bundle	["default"]	"default"
+_bundle	["neon"]	"neon"
+_bundle	["wolf"]	"wolf"
+_bundle	["royal"]	"royal"
+_bundle	["desert"]	"desert"
+_bundle	["shadow"]	"shadow"
+_bundle	["nope"]	"default"
+_bundle	[""]	"default"
+_bundle	["NEON"]	"default"
+_bundle	["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]	"default"
+_bundle	["neonxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]	"default"
+# matchmaking: pick_units(units, size) and unit_from(v, leader, size)
+pick_units	[[],2]	[]
+pick_units	[[{"n":0}],2]	[]
+pick_units	[[{"n":3}],2]	[]
+pick_units	[[{"n":1}],2]	[]
+pick_units	[[{"n":2},{"n":2}],2]	[[0,0],[1,1]]
+pick_units	[[{"n":1},{"n":1},{"n":1},{"n":1}],2]	[[0,0],[1,0],[2,1],[3,1]]
+pick_units	[[{"n":2},{"n":1}],2]	[]
+pick_units	[[{"n":1},{"n":2},{"n":1}],2]	[[0,0],[1,1],[2,0]]
+pick_units	[[{"n":2},{"n":1},{"n":1}],2]	[[0,0],[1,1],[2,1]]
+pick_units	[[{"n":3},{"n":4},{"n":1}],4]	[[0,0],[1,1],[2,0]]
+pick_units	[[{"n":2},{"n":3},{"n":2},{"n":2}],4]	[]
+pick_units	[[{"n":4},{"n":4}],4]	[[0,0],[1,1]]
+pick_units	[[{"n":1},{},{"n":1},{"n":2}],2]	[[0,0],[2,0],[3,1]]
+pick_units	[[{"n":2},{"n":-1},{"n":2}],2]	[[0,0],[2,1]]
+pick_units	[[{"n":1},{"n":5},{"n":1},{"n":2}],2]	[[0,0],[2,0],[3,1]]
+pick_units	[[{"n":4},{"n":1},{"n":1},{"n":1},{"n":1},{"n":1},{"n":1},{"n":1}],4]	[[0,0],[1,1],[2,1],[3,1],[4,1]]
+pick_units	[[{"n":1},{"n":2},{"n":2},{"n":2},{"n":2},{"n":2},{"n":2},{"n":2},{"n":2},{"n":3}],4]	[]
+pick_units	[[{"n":1},{"n":3},{"n":2},{"n":2}],4]	[[0,0],[1,0],[2,1],[3,1]]
+pick_units	[[{"n":1},{"n":1}],1]	[]
+pick_units	[[{"n":2.0},{"n":1.0},{"n":1.0}],2.0]	[[0,0],[1,1],[2,1]]
+unit_from	[[["0123456789abcdef0123456789abcdef","a","neon"],["fedcba9876543210fedcba9876543210","b b","nope"]],"0123456789abcdef0123456789abcdef",2]	[{"id":"0123456789abcdef0123456789abcdef","name":"A","bundle":"neon"},{"id":"fedcba9876543210fedcba9876543210","name":"B B","bundle":"default"}]
+unit_from	[[["0123456789abcdef0123456789abcdef","a","neon"],["fedcba9876543210fedcba9876543210","b b","nope"]],"fedcba9876543210fedcba9876543210",2]	[]
+unit_from	[[["0123456789abcdef0123456789abcdef","a","neon"],["fedcba9876543210fedcba9876543210","b b","nope"],["00000000000000000000000000000000","c","wolf"]],"0123456789abcdef0123456789abcdef",2]	[]
+unit_from	[[["0123456789abcdef0123456789abcdef","a","neon"],["fedcba9876543210fedcba9876543210","b b","nope"],["00000000000000000000000000000000","c","wolf"]],"0123456789abcdef0123456789abcdef",4]	[{"id":"0123456789abcdef0123456789abcdef","name":"A","bundle":"neon"},{"id":"fedcba9876543210fedcba9876543210","name":"B B","bundle":"default"},{"id":"00000000000000000000000000000000","name":"C","bundle":"wolf"}]
+unit_from	[[["0123456789abcdef0123456789abcdef","a","neon"],["fedcba9876543210fedcba9876543210","b b","nope"],["00000000000000000000000000000000","c","wolf"],["abcdefabcdefabcdefabcdefabcdef01","d","royal"],["abcdef0123456789abcdef0123456789","e","default"]],"0123456789abcdef0123456789abcdef",4]	[]
+unit_from	[null,"0123456789abcdef0123456789abcdef",2]	[]
+unit_from	[[],"0123456789abcdef0123456789abcdef",2]	[]
+unit_from	[[["0123456789abcdef0123456789abcdef","a"]],"0123456789abcdef0123456789abcdef",2]	[]
+unit_from	[[["0123456789abcdef0123456789abcdef","a","neon",0.0]],"0123456789abcdef0123456789abcdef",2]	[]
+unit_from	[[["0123456789abcdef0123456789abcdef",1.0,"neon"]],"0123456789abcdef0123456789abcdef",2]	[]
+unit_from	[[["0123456789abcdef0123456789abcdef","a","neon"],["0123456789abcdef0123456789abcdef","b","neon"]],"0123456789abcdef0123456789abcdef",2]	[]
+unit_from	[[["nope","a","neon"]],"nope",2]	[]
+unit_from	[[["0123456789abcdef0123456789abcdef","",""]],"0123456789abcdef0123456789abcdef",1]	[{"id":"0123456789abcdef0123456789abcdef","name":"PLAYER","bundle":"default"}]

@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using WolfArena.Core;
+
+namespace WolfArena.Server.Tests
+{
+    /// <summary>
+    /// ServerApi's request machine beyond tests/server_unit.gd's own functions (those are ServerUnitTests'):
+    /// ServerConfig.LiveWrites (PLAN 2.6: no dev build makes an account or moves a coin on the live server),
+    /// request_signed and drop_queued (DeviceRestore's: restore_unit.gd tests them through it), the transport's
+    /// result codes, 403 "server_full" (ui3_unit.gd's _server_full) and a request the machine sends against Godot's
+    /// own (Goldens/Server/signing.json).
+    /// </summary>
+    public class ServerQueueTests
+    {
+        static List<string> Said(List<ServerReply> replies)
+        {
+            var list = new List<string>();
+            foreach (ServerReply r in replies)
+                list.Add((r.Ok ? "ok " : "no ") + r.Err);
+            return list;
+        }
+
+        /// While ServerConfig.LiveWrites is false (every dev and test build) nothing but GET /v1/status reaches the
+        /// live server: hello (it would make an account), every other POST, the restore look-up (unsigned), a call
+        /// signed beforehand (request_signed) and the signed GETs are answered "net" at once, never sent.
+        [Test]
+        public void NoPostLeavesWhileLiveWritesIsOff()
+        {
+            Assert.That(ServerConfig.LiveWrites, Is.False, "dev builds: ServerConfig.LiveWrites stays false (PLAN 2.6)");
+            using (new ServerUrlEnv(null))
+            {
+                Assert.That(ServerApi.BaseUrl(), Is.EqualTo(ServerApi.BASE_URL), "no LW_SERVER_URL: the live server");
+                var http = new FakeHttp { Hold = true };
+                var log = new TestLog();
+                var api = new ServerApi(http, new TestClock(), null, null, log) { Cloud = new TestCloud() };
+                var got = new List<ServerReply>();
+                api.Request("POST", ServerApi.HELLO_PATH, null, got.Add);
+                api.Request("POST", "/v1/buy", new GDict(), got.Add);
+                api.Request("POST", "/v1/withdraw", null, got.Add, true);
+                api.Request("POST", ServerApi.RESTORE_FIND_PATH, null, got.Add);
+                api.RequestSigned("/v1/restore/forget", new[] { "X-WA-Id: a", "X-WA-Ts: 1", "X-WA-Sig: b" }, got.Add);
+                api.Request("GET", "/v1/me", null, got.Add);
+                api.Request("GET", "/v1/lobby?since=0", null, got.Add);
+                Assert.That(http.Sent, Is.Empty, "no call but GET /v1/status leaves for the live server");
+                Assert.That(Said(got), Is.EqualTo(new[] { "no net", "no net", "no net", "no net", "no net", "no net", "no net" }),
+                    "each answered \"net\" at once (as with no network: the game plays on without the server)");
+                Assert.That(log.Lines.Count, Is.EqualTo(1), "one log line says why (" + string.Join(" | ", log.Lines) + ")");
+                Assert.That(log.Lines[0], Does.StartWith("[LoneWolf] server: "));
+                api.Request("GET", ServerApi.STATUS_PATH, null, got.Add);
+                Assert.That(http.Sent.Count, Is.EqualTo(1), "GET /v1/status still goes (the runtime settings: read only)");
+                Assert.That(http.Sent[0].Method == "GET" && http.Sent[0].Url == ServerApi.BASE_URL + ServerApi.STATUS_PATH
+                    && http.Sent[0].Headers.Length == 0 && http.Sent[0].Body == "", Is.True, "GET /v1/status: unsigned, no body");
+            }
+        }
+
+        /// A test server (LW_SERVER_URL: the mock or wrangler dev --local on this machine, a reserved test name) gets
+        /// every call, the POSTs too; the live server's own URL never counts as one.
+        [Test]
+        public void ATestServerGetsEveryCall()
+        {
+            foreach (string url in new[] { "http://127.0.0.1:47841", "http://localhost:8787/", "https://x.test/api/", "http://[::1]:8787" })
+            {
+                using (new ServerUrlEnv(url))
+                {
+                    var http = new FakeHttp { Hold = true };
+                    var api = new ServerApi(http, new TestClock(), null, null, new TestLog()) { Cloud = new TestCloud() };
+                    api.Request("POST", "/v1/buy", null);
+                    Assert.That(http.Sent.Count == 1 && http.Sent[0].Method == "POST" && http.Sent[0].Url == ServerApi.BaseUrl() + "/v1/buy", Is.True,
+                        "a POST reaches the test server " + url);
+                }
+            }
+            Assert.That(ServerConfig.IsTestServer(ServerApi.BASE_URL), Is.False, "the live server is never a test server");
+            foreach (string url in new[] { "https://wa-api.wolfarena.workers.dev/", "http://wa-api.wolfarena.workers.dev", "https://LOCALHOST",
+                "https://127.0.0.1.example.com", "https://localhost@wa-api.wolfarena.workers.dev", "https://x.test.wolfarena.workers.dev",
+                "https://wa-api.wolfarena.workers.dev\\.test", "https://wa-api.wolfarena.workers.dev%2f.test", "https://x.Test",
+                "ftp://127.0.0.1", "127.0.0.1:8787", "https://127.0.0.1:80a", "https://[::1", "https://[::1]x", "", null })
+                Assert.That(ServerConfig.IsTestServer(url), Is.False, "not a test server: " + (url ?? "null"));
+            Assert.That(ServerConfig.MaySend("GET", ServerApi.STATUS_PATH, ServerApi.BASE_URL) && !ServerConfig.MaySend("POST", ServerApi.STATUS_PATH, ServerApi.BASE_URL)
+                && !ServerConfig.MaySend("GET", ServerApi.STATUS_PATH + "?x=1", ServerApi.BASE_URL) && ServerConfig.MaySend("POST", "/v1/hello", "http://127.0.0.1:47841"),
+                Is.True, "the live server: GET /v1/status only");
+        }
+
+        /// request_signed and drop_queued (DeviceRestore's DELETE MY DATA): the restore calls waiting are answered
+        /// "net" and never sent; a call signed beforehand goes ahead of the calls waiting, with its own headers and
+        /// "{}", never signed again; its answer goes to its caller only (a "closed" is the deleted account's).
+        [Test]
+        public void SignedBeforehandGoesFirstAndRestoreCallsAreDropped()
+        {
+            Golden.NeedRuntime();
+            using (new ServerUrlEnv("http://127.0.0.1:47841"))
+            {
+                var http = new FakeHttp { Hold = true };
+                var api = new ServerApi(http, new TestClock(), null, null, new TestLog()) { Cloud = new TestCloud() };
+                var got = new List<string>();
+                Action<ServerReply> said(string what) => r => got.Add(what + " " + (r.Ok ? "ok" : r.Err));
+                api.Request("GET", "/v1/me", null, said("me"));                            // (out: its answer comes later)
+                api.Request("POST", "/v1/restore/save", new GDict(), said("save"));
+                api.Request("POST", ServerApi.RESTORE_FIND_PATH, new GDict(), said("find"));
+                api.Request("GET", "/v1/lobby?since=0", null, said("lobby"));
+                long signedLast = api.LastTs();
+                string[] pre = { "X-WA-Id: 0123456789abcdef0123456789abcdef", "X-WA-Ts: 99", "X-WA-Sig: c2ln" };
+                api.RequestSigned("/v1/restore/forget", pre, said("forget"));
+                api.DropQueued(new[] { "/v1/restore/find", "/v1/restore/save" });
+                Assert.That(got, Is.EqualTo(new[] { "save net", "find net" }), "the restore calls waiting: answered \"net\", never sent");
+                Assert.That(http.Sent.Count, Is.EqualTo(1));
+                http.Answer(200, Dict("ok", true));
+                http.Answer(403, Dict("ok", false, "err", "closed"));
+                http.Answer(200, Dict("ok", true, "coins", 3L));
+                http.Release();
+                Assert.That(got, Is.EqualTo(new[] { "save net", "find net", "me ok", "forget closed", "lobby ok" }), "the forget first, then the calls waiting");
+                Assert.That(FakeHttp.PathOf(http.Sent[1]) == "/v1/restore/forget" && http.Sent[1].Method == "POST" && http.Sent[1].Body == "{}", Is.True);
+                Assert.That(http.Sent[1].Headers, Is.EqualTo(pre), "sent as it was signed");
+                Assert.That(!api.Closed && FakeHttp.PathOf(http.Sent[2]) == "/v1/lobby?since=0" && api.LastTs() == signedLast + 1, Is.True,
+                    "its answer changes nothing here; the next call signed after the last one signed here");
+            }
+        }
+
+        /// The transport's failures (Godot's HTTPRequest results: no network, the name not found, no connection,
+        /// TLS, no response, the time out) are no answer: "net". An answer that is not JSON, or whose "ok" is not
+        /// true, is not ok (a non-bool "ok" stops Godot's _on_reply with a script error: no answer at all); the
+        /// server's own error word is said; every answer's "now" sets ServerOffset.
+        [Test]
+        public void NoAnswerIsNet()
+        {
+            Golden.NeedRuntime();
+            using (new ServerUrlEnv("http://127.0.0.1:47841"))
+            {
+                var http = new FakeHttp();
+                var clock = new TestClock();
+                var api = new ServerApi(http, clock, null, null, new TestLog()) { Cloud = new TestCloud() };
+                var got = new List<ServerReply>();
+                foreach (int result in new[] { 2, 3, 4, 5, 6, 13 })
+                {
+                    http.NoAnswerResult = result;
+                    api.Request("GET", "/v1/me", null, got.Add);
+                }
+                Assert.That(got.TrueForAll(r => !r.Ok && r.Err == "net" && r.Code == 0) && got.Count == 6, Is.True, "no answer: \"net\"");
+                Assert.That(http.Sent.TrueForAll(r => r.TimeoutS == ServerApi.HTTP_TIMEOUT_S && r.TimeoutS == 8.0), Is.True, "each call: HTTP_TIMEOUT_S");
+                got.Clear();
+                http.Answer(200, "<html>busy</html>");
+                http.Answer(200, Dict("ok", 1L, "now", clock.UnixMs + 5000));
+                http.Answer(500, Dict("ok", false, "err", "x"));
+                http.Answer(200, Dict("ok", true, "now", clock.UnixMs - 250));
+                for (int i = 0; i < 4; i++)
+                    api.Request("GET", "/v1/me", null, got.Add);
+                Assert.That(!got[0].Ok && got[0].Err == "net" && got[0].Code == 200 && !got[1].Ok && got[1].Err == "net" && got[2].Err == "x" && got[2].Code == 500
+                    && got[3].Ok && got[3].Err == "" && api.ServerOffset == -250, Is.True, "not JSON or not ok: not ok; the server's word; its clock");
+            }
+        }
+
+        /// ui3_unit.gd _server_full, its ServerApi part (its LobbyCoins note: STEP 4; forget, a new key: STEP 2a): a
+        /// first hello refused with 403 "server_full" sends nothing signed after it and no hello again this run.
+        [Test]
+        public void ServerFull()
+        {
+            Golden.NeedRuntime();
+            using (new ServerUrlEnv("http://127.0.0.1:47841"))
+            {
+                var http = new FakeHttp();
+                var api = new ServerApi(http, new TestClock(), null, null, new TestLog()) { Cloud = new TestCloud() };
+                int told = 0;
+                api.FullChanged += () => told++;
+                http.Answer(403, Dict("ok", false, "err", "server_full"));
+                api.Hello();
+                Assert.That(api.Full && !api.HelloOk && told == 1 && http.Sent.Count == 1, Is.True, "server full: the first hello refused (403 server_full)");
+                var got = new List<ServerReply>();
+                api.Request("GET", "/v1/me", null, got.Add);
+                api.Hello();
+                Assert.That(http.Sent.Count == 1 && got.Count == 1 && !got[0].Ok && got[0].Err == "server_full" && !api.HelloWait, Is.True,
+                    "server full: nothing signed sent after it, no hello again");
+                api.Request("GET", ServerApi.STATUS_PATH, null);
+                Assert.That(http.Sent.Count, Is.EqualTo(2), "the settings still come (unsigned)");
+            }
+        }
+
+        /// The request machine sends what Godot's sends: hello on a test server with a path of its own
+        /// (Goldens/Server/signing.json, made by Godot's ServerApi: the URL, the body, the headers in their order).
+        [Test]
+        public void HelloIsSentAsGodotSendsIt()
+        {
+            Golden.NeedRuntime();
+            Dictionary<string, object> want = null;
+            foreach (object c in Golden.List("signing.json", "signed"))
+            {
+                var e = Golden.Obj(c);
+                if (Golden.Str(e["env"]) == "https://x.test/api/" && Golden.Str(e["path"]) == ServerApi.HELLO_PATH)
+                    want = e;
+            }
+            Assert.That(want, Is.Not.Null, "signing.json has hello on https://x.test/api/");
+            using (new ServerUrlEnv(Golden.Str(want["env"])))
+            {
+                var http = new FakeHttp { Hold = true };
+                var cloud = new GoldenCloud();
+                var api = new ServerApi(http, new TestClock { UnixMs = Golden.Long(want["ts"]) }, null, null, null) { Cloud = cloud };
+                api.Request("POST", ServerApi.HELLO_PATH, ServerApi.HelloBodyFor(cloud, "WOLF"));
+                var headers = new List<string>();
+                foreach (object h in (List<object>)want["headers"])
+                    headers.Add(Golden.Str(h));
+                Assert.That(http.Sent.Count, Is.EqualTo(1));
+                Assert.That(http.Sent[0].Url, Is.EqualTo(Golden.Str(want["base_url"]) + ServerApi.HELLO_PATH));
+                Assert.That(http.Sent[0].Body, Is.EqualTo(Golden.Str(want["body"])));
+                Assert.That(http.Sent[0].Headers, Is.EqualTo(headers));
+            }
+        }
+
+        static GDict Dict(params object[] kv)
+        {
+            var d = new GDict();
+            for (int i = 0; i < kv.Length; i += 2)
+                d[(string)kv[i]] = kv[i + 1];
+            return d;
+        }
+    }
+}

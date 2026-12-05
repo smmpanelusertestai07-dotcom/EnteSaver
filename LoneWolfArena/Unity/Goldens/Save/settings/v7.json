@@ -1,0 +1,10 @@
+{
+	"damage_numbers": false,
+	"dynamic_crosshair": false,
+	"left_fire": 0,
+	"minimap_turns": false,
+	"sens_general": 150,
+	"settings_version": 7,
+	"voice_chat": false,
+	"wall_quick": false
+}

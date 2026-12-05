@@ -1,0 +1,138 @@
+// Data lane: every constant of autoload/game.gd at the pin 19eeff1 against Goldens/Save/game_constants.json (made by
+// make_save.gd with Godot 4.7.2: each value with its Godot types, in the file's order). GameState holds each under its
+// Godot name, unchangeable (a const, or a static readonly read-only collection), with Godot's types (ints as long)
+// and, for dictionaries, Godot's key order. The profile's constants come with STEP 1e (Step1e below).
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Reflection;
+using NUnit.Framework;
+using WolfArena.Core.Rules;
+
+namespace WolfArena.Save.Tests
+{
+    public class SettingsConstantsTests
+    {
+        /// game.gd's constants STEP 1e ports with the profile. Take a name off once GameState has it.
+        static readonly string[] Step1e = {
+            "DEFAULT_PROFILE", "LOBBY_POSES", "VICTORY_POSES", "PROFILE_COUNTERS", "MODE_COUNTERS", "COUNTER_MAX", "UNIX_MAX",
+            "NAME_MAX", "SIGNATURE_MAX", "MAX_FRIENDS", "MAX_REQUESTS", "MAX_RECENT", "MAX_BLOCKED", "MAX_HISTORY",
+            "HISTORY_RESULTS", "BANNERS", "AVATAR_ART", "FOLD" };
+
+        [Test]
+        public void EveryConstantOfGameGdIsAGameStateMemberWithGodotsValueAndTypes()
+        {
+            var golden = (GoldenObject)GoldenJson.Load("Save", "game_constants.json");
+            Assert.That(golden["pin"], Is.EqualTo("19eeff1"));
+            var constants = (GoldenObject)golden["constants"];
+            Assert.That(constants.Keys.Count, Is.EqualTo(48));
+            var ported = new List<string>();
+            foreach (string name in constants.Keys)
+            {
+                FieldInfo f = typeof(GameState).GetField(name, BindingFlags.Public | BindingFlags.Static);
+                if (Array.IndexOf(Step1e, name) >= 0)
+                {
+                    Assert.That(f, Is.Null, name + " is ported: take it off Step1e");
+                    continue;
+                }
+                Assert.That(f, Is.Not.Null, "GameState." + name);
+                Assert.That(f.IsLiteral || f.IsInitOnly, Is.True, name + " cannot be changed (const or static readonly)");
+                var entry = (GoldenObject)constants[name];
+                AssertSame(f.GetValue(null), entry["value"], entry["types"], name, true);
+                ported.Add(name);
+            }
+            Assert.That(ported.Count, Is.EqualTo(30), string.Join(", ", ported));
+        }
+
+        [Test]
+        public void TheDefaultsLieInsideTheirRangesAndTheRangesInsideTheirTables()
+        {
+            foreach (KeyValuePair<string, System.Collections.ObjectModel.ReadOnlyCollection<long>> e in GameState.SETTING_RANGES)
+            {
+                Assert.That(GameState.DEFAULT_SETTINGS[e.Key], Is.TypeOf<long>(), e.Key);
+                long v = (long)GameState.DEFAULT_SETTINGS[e.Key];
+                Assert.That(v, Is.InRange(e.Value[0], e.Value[1]), e.Key);
+            }
+            foreach (string k in GameState.BOOL_SETTINGS)
+                Assert.That(GameState.DEFAULT_SETTINGS[k], Is.TypeOf<bool>(), k);
+            foreach (string k in GameState.BOOL_SETTINGS_R8)
+                Assert.That(GameState.DEFAULT_SETTINGS[k], Is.TypeOf<bool>(), k);
+            foreach (string k in GameState.VIBRATE_KEYS.Values)
+                Assert.That(GameState.DEFAULT_SETTINGS[k], Is.TypeOf<bool>(), k);
+            Assert.That(GameState.FPS_OPTIONS, Does.Contain((long)GameState.DEFAULT_SETTINGS["fps"]));
+            Assert.That(SaveTables.PICKABLE, Does.Contain(GameState.DEFAULT_SETTINGS["last_pick"]));
+            Assert.That(GameState.MODE_NAMES.ContainsKey((string)GameState.DEFAULT_SETTINGS["mode"]), Is.True);
+            Assert.That(GameState.DEFAULT_SETTINGS["settings_version"], Is.EqualTo((long)GameState.SETTINGS_VERSION));
+            // A clamped colour or style setting always indexes inside its table (PLAN 2.5e).
+            Assert.That(GameState.SETTING_RANGES["outline_color"][1], Is.EqualTo(SaveTables.OUTLINE_COLORS.Count - 1));
+            Assert.That(GameState.SETTING_RANGES["hit_marker_color"][1], Is.EqualTo(SaveTables.MARKER_COLORS.Count - 1));
+            Assert.That(GameState.SETTING_RANGES["headshot_color"][1], Is.EqualTo(SaveTables.HEAD_COLORS.Count - 1));
+            Assert.That(GameState.SETTING_RANGES["damage_color"][1], Is.EqualTo(SaveTables.DAMAGE_COLORS.Count - 1));
+            Assert.That(GameState.SETTING_RANGES["damage_style"][1], Is.EqualTo(Math.Max(SaveTables.DMG_FLOAT, SaveTables.DMG_STACK)));
+            Assert.That(GameState.SETTING_RANGES["left_fire"][1], Is.EqualTo(SaveTables.LEFT_FIRE_OFF));
+            Assert.That(GameState.SETTING_RANGES["graphics"][1], Is.EqualTo(GameState.GRAPHICS_NAMES.Count - 1));
+            Assert.That(GameState.SETTING_RANGES["difficulty"][1], Is.EqualTo(GameState.DIFFICULTY_NAMES.Count - 1));
+        }
+
+        /// mine (a GameState constant) is the golden's value with the golden's Godot types: ints as long (a top-level
+        /// const may be an int: the contract's), floats as the same double, lists and dictionaries read-only with the
+        /// same items and keys in the same order (an int key spelled "(int)1" in the types, "1" in the value).
+        static void AssertSame(object mine, object value, object types, string where, bool topLevel)
+        {
+            if (types is GoldenObject keys)
+            {
+                Assert.That(mine, Is.InstanceOf<IDictionary>(), where);
+                var d = (IDictionary)mine;
+                Assert.That(d.IsReadOnly, Is.True, where + " is read-only");
+                var values = (GoldenObject)value;
+                var mineKeys = new List<string>();
+                var entries = new List<DictionaryEntry>();
+                foreach (DictionaryEntry e in d)
+                {
+                    entries.Add(e);
+                    mineKeys.Add(e.Key is long l ? "(int)" + l.ToString(CultureInfo.InvariantCulture) : (string)e.Key);
+                }
+                Assert.That(mineKeys, Is.EqualTo(keys.Keys), where + ": the keys in Godot's order");
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    object k = entries[i].Key;
+                    string valueKey = k is long l ? l.ToString(CultureInfo.InvariantCulture) : (string)k;
+                    AssertSame(entries[i].Value, values[valueKey], keys[mineKeys[i]], where + "." + valueKey, false);
+                }
+                return;
+            }
+            if (types is List<object> items)
+            {
+                Assert.That(mine, Is.InstanceOf<IList>(), where);
+                var list = (IList)mine;
+                Assert.That(list.IsReadOnly, Is.True, where + " is read-only");
+                Assert.That(list.Count, Is.EqualTo(items.Count), where + ": the size");
+                for (int i = 0; i < items.Count; i++)
+                    AssertSame(list[i], ((List<object>)value)[i], items[i], where + "[" + i.ToString(CultureInfo.InvariantCulture) + "]", false);
+                return;
+            }
+            switch ((string)types)
+            {
+                case "int":
+                    if (topLevel && mine is int small)
+                        mine = (long)small;
+                    Assert.That(mine, Is.TypeOf<long>().And.EqualTo((long)value), where);
+                    break;
+                case "float":
+                    Assert.That(mine, Is.TypeOf<double>(), where);
+                    Assert.That(GuardTests.Bits((double)mine), Is.EqualTo(GuardTests.Bits(GuardTests.Num(value))), where);
+                    break;
+                case "String":
+                    Assert.That(mine, Is.TypeOf<string>().And.EqualTo(value), where);
+                    break;
+                case "bool":
+                    Assert.That(mine, Is.TypeOf<bool>().And.EqualTo(value), where);
+                    break;
+                default:
+                    Assert.Fail(where + ": a golden type this test does not know: " + types);
+                    break;
+            }
+        }
+    }
+}

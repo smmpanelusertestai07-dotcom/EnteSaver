@@ -1,0 +1,21 @@
+{
+	"crosshair_color": 3,
+	"crosshair_size": 140,
+	"dynamic_joystick": false,
+	"freelook_button": true,
+	"graphics_auto": false,
+	"left_fire": 1,
+	"mode": "lonewolf",
+	"sens_2x": 110,
+	"sens_fire": 80,
+	"sens_freelook": 90,
+	"sens_general": 150,
+	"settings_version": 5,
+	"show_fps": true,
+	"switch_button": false,
+	"vibration": false,
+	"vol_master": 50,
+	"vol_music": 41,
+	"vol_sfx": 90,
+	"vol_voice": 100
+}

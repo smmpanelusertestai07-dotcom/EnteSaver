@@ -1,56 +1,16 @@
 // CONTRACT (foundation lane): Assets/WolfArena/Scripts/Core/Godot/GodotRuntime.cs
 // The Godot behaviour the port leans on, in plain C#. Signatures are fixed; foundation fills the bodies
-// (each "=> throw new NotImplementedException()" becomes Godot-exact code with golden tests made by Godot 4.7.2).
+// (each "=> throw new NotImplementedException()" becomes Godot-exact code with golden tests made by Godot 4.7.2,
+// in a file of its own once it is done).
 using System;
-using System.Collections;
 using System.Collections.Generic;
 
 namespace WolfArena.Core
 {
-    /// Godot's Dictionary for JSON-shaped data: string keys, insertion order kept (Erase then set appends at
-    /// the end, as in Godot). Values: null, bool, long, double, string, GDict, List<object>.
-    public sealed class GDict : IEnumerable<KeyValuePair<string, object>>
-    {
-        public int Count => throw new NotImplementedException();
-        /// A missing key throws KeyNotFoundException (Godot errors there too); use Get for d.get(k, def).
-        public object this[string key] { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
-        public object Get(string key, object def = null) => throw new NotImplementedException();
-        public bool Has(string key) => throw new NotImplementedException();
-        public bool Erase(string key) => throw new NotImplementedException();
-        public void Clear() => throw new NotImplementedException();
-        public bool IsEmpty() => throw new NotImplementedException();
-        public List<string> Keys() => throw new NotImplementedException();
-        public List<object> Values() => throw new NotImplementedException();
-        public GDict Duplicate(bool deep = false) => throw new NotImplementedException();
-        public void Merge(GDict other, bool overwrite = false) => throw new NotImplementedException();
-        public IEnumerator<KeyValuePair<string, object>> GetEnumerator() => throw new NotImplementedException();
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-    }
-
-    /// Godot's Variant rules for the JSON-shaped values above.
-    public static class GV
-    {
-        public enum T { Nil, Bool, Int, Float, String, Dictionary, Array, Other }
-        public static T TypeOf(object v) => throw new NotImplementedException();          // typeof(v)
-        public static bool IsNum(object v) => throw new NotImplementedException();        // long or double
-        public static long Int(object v) => throw new NotImplementedException();          // int(v): truncates toward zero
-        public static double Float(object v) => throw new NotImplementedException();      // float(v)
-        public static string Str(object v) => throw new NotImplementedException();        // str(v): 1.0 -> "1.0"
-        public static bool Truthy(object v) => throw new NotImplementedException();       // bool(v), `if v:`
-        public static bool Equal(object a, object b) => throw new NotImplementedException(); // ==: 1 == 1.0, deep for GDict and lists
-        public static object Deep(object v) => throw new NotImplementedException();       // duplicate(true) of any value
-    }
-
-    /// Godot's JSON class, byte for byte (sorted keys by default, whole floats as "1.0", Godot's escapes and
-    /// number spelling; parse gives a double for every number, GDict for objects, List<object> for arrays).
-    public static class GodotJson
-    {
-        public static string Stringify(object data, string indent = "", bool sortKeys = true, bool fullPrecision = false) => throw new NotImplementedException();
-        /// JSON.parse_string: null when the text is not JSON.
-        public static object ParseString(string text) => throw new NotImplementedException();
-        /// JSON.new().parse(text): false with Godot's line and message on an error.
-        public static bool TryParse(string text, out object data, out int errorLine, out string errorMessage) => throw new NotImplementedException();
-    }
+    // GDict, GV, GodotJson and GStr live in their own files beside this one (GDict.cs, GV.cs, GodotJson.cs,
+    // GStr.cs with GStrFormat.cs), with the signatures this contract gave them (GStr adds Lpad, Rpad, HexToInt,
+    // UriEncode, CEscape, JsonEscape, Chr and UnicodeAt); GodotNumbers.cs and Grisu2.cs hold the number spelling
+    // they share, GodotCaseTable.cs GStr's upper / lower case tables.
 
     /// Godot's maths functions with Godot's exact rules (round half away from zero, fposmod, lerp_angle...).
     public static class GMath
@@ -102,40 +62,6 @@ namespace WolfArena.Core
         /// The global randi() / randf() / randi_range() / shuffle() generator (randomized at start).
         public static Pcg32 Global => throw new NotImplementedException();
         public void Shuffle<TItem>(IList<TItem> list) => throw new NotImplementedException();   // Array.shuffle()
-    }
-
-    /// Godot's String and PackedByteArray behaviour. Godot strings count Unicode code points (a C# string
-    /// counts UTF-16 units): use Length / Substr / Left / Right where text can hold emoji (names, chat).
-    public static class GStr
-    {
-        public static uint Hash(string s) => throw new NotImplementedException();                 // String.hash()
-        public static string Sha256Text(string s) => throw new NotImplementedException();         // sha256_text()
-        public static byte[] Sha256Buffer(string s) => throw new NotImplementedException();       // sha256_buffer()
-        public static string Md5Text(string s) => throw new NotImplementedException();            // md5_text()
-        public static string HexEncode(byte[] b) => throw new NotImplementedException();          // hex_encode()
-        public static byte[] HexDecode(string hex) => throw new NotImplementedException();        // hex_decode()
-        public static string Base64(byte[] b) => throw new NotImplementedException();             // Marshalls.raw_to_base64
-        public static byte[] FromBase64(string s) => throw new NotImplementedException();         // Marshalls.base64_to_raw ([] on error)
-        public static byte[] Utf8(string s) => throw new NotImplementedException();               // to_utf8_buffer()
-        public static string FromUtf8(byte[] b) => throw new NotImplementedException();           // get_string_from_utf8()
-        /// GDScript's  "fmt" % [args]: %s %d %f %x %X %c %%, widths, "-", "0", "+", ".N", "*".
-        public static string Format(string fmt, params object[] args) => throw new NotImplementedException();
-        public static string Num(double v, int decimals = -1) => throw new NotImplementedException();  // String.num()
-        public static string PadZeros(string s, int digits) => throw new NotImplementedException();
-        public static string PadDecimals(string s, int digits) => throw new NotImplementedException();
-        public static long ToInt(string s) => throw new NotImplementedException();                // to_int()
-        public static double ToFloat(string s) => throw new NotImplementedException();            // to_float()
-        public static bool IsValidInt(string s) => throw new NotImplementedException();
-        public static bool IsValidFloat(string s) => throw new NotImplementedException();
-        public static bool IsValidHexNumber(string s, bool withPrefix = false) => throw new NotImplementedException();
-        public static string ToUpper(string s) => throw new NotImplementedException();
-        public static string ToLower(string s) => throw new NotImplementedException();
-        public static string StripEdges(string s, bool left = true, bool right = true) => throw new NotImplementedException();
-        public static List<string> Split(string s, string delimiter, bool allowEmpty = true, int maxsplit = 0) => throw new NotImplementedException();
-        public static int Length(string s) => throw new NotImplementedException();
-        public static string Substr(string s, int from, int len = -1) => throw new NotImplementedException();
-        public static string Left(string s, int n) => throw new NotImplementedException();
-        public static string Right(string s, int n) => throw new NotImplementedException();
     }
 
     /// Godot's Vector2 / Vector3 (32-bit components) for engine-free code. Coordinates stay in Godot's

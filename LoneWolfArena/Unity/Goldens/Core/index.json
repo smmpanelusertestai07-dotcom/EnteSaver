@@ -1,0 +1,22 @@
+{
+"about": "Each golden file of Goldens/Core and how many cases (rows) it holds.",
+"godot": "4.7.2.stable.official.ed1daf0bf",
+"pin": "19eeff1",
+"maker": "Goldens/Core/make_core.gd",
+"total": 9943,
+"files": [
+["float_text.json",124],
+["text_number.json",175],
+["json_stringify.json",217],
+["json_parse.json",121],
+["variant.json",109],
+["gdict.json",9],
+["string.json",3528],
+["case_table.json",2993],
+["format.json",274],
+["math.json",1825],
+["rng.json",299],
+["vector.json",207],
+["color.json",62]
+]
+}

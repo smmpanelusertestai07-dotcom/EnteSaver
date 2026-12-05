@@ -1,0 +1,6957 @@
+{
+	"buy_err_text": [
+		[
+			"",
+			""
+		],
+		[
+			"net",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"accounts",
+			"TOO MANY REQUESTS, TRY LATER"
+		],
+		[
+			"amount",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"bad",
+			"THIS PACK IS NOT SOLD RIGHT NOW: PICK ANOTHER ONE"
+		],
+		[
+			"big",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"blocked",
+			"ACCOUNT BLOCKED"
+		],
+		[
+			"busy",
+			"YOU ARE ALREADY IN A PAID CHALLENGE"
+		],
+		[
+			"buy",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"cap",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"closed",
+			"COINS MOVED TO ANOTHER PHONE"
+		],
+		[
+			"code",
+			"CODE NOT FOUND"
+		],
+		[
+			"coins",
+			"NOT ENOUGH COINS"
+		],
+		[
+			"deposit",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"full",
+			"ROOM FULL"
+		],
+		[
+			"hello",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"host",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"invited",
+			"ALREADY INVITED"
+		],
+		[
+			"maintenance",
+			"NOT AVAILABLE RIGHT NOW"
+		],
+		[
+			"method",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"none",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"off",
+			"NOT AVAILABLE RIGHT NOW"
+		],
+		[
+			"op",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"pay",
+			"PAYMENT SERVICE BUSY, TRY AGAIN"
+		],
+		[
+			"player",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"rate",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"route",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"self",
+			"THIS IS YOUR OWN CODE"
+		],
+		[
+			"server",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"server_full",
+			"SERVER IS FULL"
+		],
+		[
+			"sig",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"slow",
+			"TOO MANY ORDERS TODAY"
+		],
+		[
+			"soon",
+			"PAYMENT COMING SOON"
+		],
+		[
+			"state",
+			"THIS CHALLENGE IS CLOSED"
+		],
+		[
+			"to",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"ts",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"unpaid",
+			"SOME PLAYERS HAVE NOT PAID"
+		],
+		[
+			"win",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"weird",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"COINS",
+			"SERVER NOT REACHABLE"
+		]
+	],
+	"coins_text": [
+		[
+			-7,
+			"--"
+		],
+		[
+			-1,
+			"--"
+		],
+		[
+			0,
+			"0"
+		],
+		[
+			1,
+			"1"
+		],
+		[
+			42,
+			"42"
+		],
+		[
+			1000000,
+			"1000000"
+		]
+	],
+	"err_text": [
+		[
+			"",
+			""
+		],
+		[
+			"net",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"accounts",
+			"TOO MANY REQUESTS, TRY LATER"
+		],
+		[
+			"amount",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"bad",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"big",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"blocked",
+			"ACCOUNT BLOCKED"
+		],
+		[
+			"busy",
+			"YOU ARE ALREADY IN A PAID CHALLENGE"
+		],
+		[
+			"buy",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"cap",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"closed",
+			"COINS MOVED TO ANOTHER PHONE"
+		],
+		[
+			"code",
+			"CODE NOT FOUND"
+		],
+		[
+			"coins",
+			"NOT ENOUGH COINS"
+		],
+		[
+			"deposit",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"full",
+			"ROOM FULL"
+		],
+		[
+			"hello",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"host",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"invited",
+			"ALREADY INVITED"
+		],
+		[
+			"maintenance",
+			"NOT AVAILABLE RIGHT NOW"
+		],
+		[
+			"method",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"none",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"off",
+			"NOT AVAILABLE RIGHT NOW"
+		],
+		[
+			"op",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"pay",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"player",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"rate",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"route",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"self",
+			"THIS IS YOUR OWN CODE"
+		],
+		[
+			"server",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"server_full",
+			"SERVER IS FULL"
+		],
+		[
+			"sig",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"slow",
+			"TOO MANY REQUESTS, TRY LATER"
+		],
+		[
+			"soon",
+			"PAYMENT COMING SOON"
+		],
+		[
+			"state",
+			"THIS CHALLENGE IS CLOSED"
+		],
+		[
+			"to",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"ts",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"unpaid",
+			"SOME PLAYERS HAVE NOT PAID"
+		],
+		[
+			"win",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"weird",
+			"SERVER NOT REACHABLE"
+		],
+		[
+			"COINS",
+			"SERVER NOT REACHABLE"
+		]
+	],
+	"inr_text": [
+		{
+			"ints": true,
+			"json": "10",
+			"text": "₹10"
+		},
+		{
+			"ints": false,
+			"json": "10",
+			"text": "₹10"
+		},
+		{
+			"ints": false,
+			"json": "10.5",
+			"text": "₹10.50"
+		},
+		{
+			"ints": false,
+			"json": "10.555",
+			"text": "₹10.55"
+		},
+		{
+			"ints": false,
+			"json": "10.005",
+			"text": "₹10.01"
+		},
+		{
+			"ints": false,
+			"json": "10.004",
+			"text": "₹10.00"
+		},
+		{
+			"ints": true,
+			"json": "0",
+			"text": "₹0"
+		},
+		{
+			"ints": false,
+			"json": "0",
+			"text": "₹0"
+		},
+		{
+			"ints": true,
+			"json": "-3",
+			"text": "₹-3"
+		},
+		{
+			"ints": false,
+			"json": "-3.25",
+			"text": "₹-3.25"
+		},
+		{
+			"ints": false,
+			"json": "99999.99",
+			"text": "₹99999"
+		},
+		{
+			"ints": false,
+			"json": "0.005",
+			"text": "₹0.01"
+		},
+		{
+			"ints": false,
+			"json": "1e3",
+			"text": "₹1000"
+		},
+		{
+			"ints": false,
+			"json": "\"10\"",
+			"text": "₹10"
+		},
+		{
+			"ints": false,
+			"json": "\"10.50\"",
+			"text": "₹10.50"
+		},
+		{
+			"ints": false,
+			"json": "\"10.555\"",
+			"text": "₹10.55"
+		},
+		{
+			"ints": false,
+			"json": "\"abc\"",
+			"text": ""
+		},
+		{
+			"ints": false,
+			"json": "\"\"",
+			"text": ""
+		},
+		{
+			"ints": false,
+			"json": "\"1e3\"",
+			"text": "₹1000"
+		},
+		{
+			"ints": false,
+			"json": "null",
+			"text": ""
+		},
+		{
+			"ints": false,
+			"json": "true",
+			"text": ""
+		},
+		{
+			"ints": false,
+			"json": "[]",
+			"text": ""
+		}
+	],
+	"ist_text": [
+		[
+			0,
+			""
+		],
+		[
+			-5,
+			""
+		],
+		[
+			1,
+			"01 JAN 1970  ·  05:30 IST"
+		],
+		[
+			1000,
+			"01 JAN 1970  ·  05:30 IST"
+		],
+		[
+			1764950400000,
+			"05 DEC 2025  ·  21:30 IST"
+		],
+		[
+			1764950399999,
+			"05 DEC 2025  ·  21:29 IST"
+		],
+		[
+			1764932400000,
+			"05 DEC 2025  ·  16:30 IST"
+		],
+		[
+			1709145000000,
+			"29 FEB 2024  ·  00:00 IST"
+		],
+		[
+			1709231399000,
+			"29 FEB 2024  ·  23:59 IST"
+		],
+		[
+			4102444800000,
+			"01 JAN 2100  ·  05:30 IST"
+		],
+		[
+			253402300799000,
+			"01 JAN 10000  ·  05:29 IST"
+		]
+	],
+	"left_text": [
+		[
+			-1,
+			""
+		],
+		[
+			0,
+			"CLOSES IN 0:00"
+		],
+		[
+			999,
+			"CLOSES IN 0:00"
+		],
+		[
+			1000,
+			"CLOSES IN 0:01"
+		],
+		[
+			59999,
+			"CLOSES IN 0:59"
+		],
+		[
+			60000,
+			"CLOSES IN 1:00"
+		],
+		[
+			754000,
+			"CLOSES IN 12:34"
+		],
+		[
+			1199999,
+			"CLOSES IN 19:59"
+		],
+		[
+			1200000,
+			"CLOSES IN 20:00"
+		],
+		[
+			3600000,
+			"CLOSES IN 60:00"
+		],
+		[
+			86399999,
+			"CLOSES IN 1439:59"
+		]
+	],
+	"pack_text": [
+		{
+			"ints": true,
+			"json": "{\"coins\": 100, \"inr\": 100}",
+			"text": "100 COINS ₹100"
+		},
+		{
+			"ints": false,
+			"json": "{\"coins\": 100, \"inr\": 100}",
+			"text": "100 COINS ₹100"
+		},
+		{
+			"ints": false,
+			"json": "{\"coins\": 50, \"inr\": 10.5}",
+			"text": "50 COINS ₹10.50"
+		},
+		{
+			"ints": false,
+			"json": "{}",
+			"text": "0 COINS ₹0"
+		},
+		{
+			"ints": false,
+			"json": "{\"coins\": \"7\", \"inr\": \"12.50\"}",
+			"text": "7 COINS ₹12.50"
+		},
+		{
+			"ints": false,
+			"json": "{\"coins\": 12.9, \"inr\": 12.9}",
+			"text": "12 COINS ₹12.90"
+		},
+		{
+			"ints": false,
+			"json": "{\"inr\": null}",
+			"text": "0 COINS"
+		},
+		{
+			"ints": true,
+			"json": "{\"coins\": -5, \"inr\": -5}",
+			"text": "-5 COINS ₹-5"
+		},
+		{
+			"ints": false,
+			"json": "{\"id\": \"p10\", \"coins\": 10, \"inr\": 10}",
+			"text": "10 COINS ₹10"
+		}
+	],
+	"pin": "19eeff1",
+	"source": "scripts/server_api.gd",
+	"wallet_text": [
+		[
+			false,
+			-1,
+			"--"
+		],
+		[
+			false,
+			0,
+			"--"
+		],
+		[
+			false,
+			25,
+			"--"
+		],
+		[
+			true,
+			-1,
+			"--"
+		],
+		[
+			true,
+			0,
+			"0"
+		],
+		[
+			true,
+			25,
+			"25"
+		]
+	],
+	"wd_state_text": [
+		[
+			"requested",
+			"REQUESTED"
+		],
+		[
+			"paid",
+			"PAID"
+		],
+		[
+			"rejected",
+			"REJECTED"
+		],
+		[
+			"",
+			"REQUESTED"
+		],
+		[
+			"PAID",
+			"REQUESTED"
+		],
+		[
+			"cancelled",
+			"REQUESTED"
+		]
+	],
+	"why": [
+		{
+			"cfg": "null",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"closed_now": [],
+			"closed_why": [
+				[
+					"",
+					""
+				],
+				[
+					"paid",
+					""
+				],
+				[
+					"buy",
+					""
+				],
+				[
+					"withdraw",
+					""
+				],
+				[
+					"gift",
+					""
+				],
+				[
+					"chat",
+					""
+				]
+			],
+			"err_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"paid",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"buy",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"withdraw",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"gift",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"chat",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"chat",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"chat",
+					"SERVER NOT REACHABLE"
+				]
+			],
+			"full_text": "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.",
+			"refused_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					""
+				],
+				[
+					"maintenance",
+					"",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					""
+				],
+				[
+					"coins",
+					"",
+					""
+				],
+				[
+					"closed",
+					"",
+					""
+				],
+				[
+					"weird",
+					"",
+					""
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					""
+				],
+				[
+					"maintenance",
+					"paid",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"paid",
+					"PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					""
+				],
+				[
+					"closed",
+					"paid",
+					""
+				],
+				[
+					"weird",
+					"paid",
+					""
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					""
+				],
+				[
+					"maintenance",
+					"buy",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					""
+				],
+				[
+					"closed",
+					"buy",
+					""
+				],
+				[
+					"weird",
+					"buy",
+					""
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					""
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"withdraw",
+					"WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					""
+				],
+				[
+					"closed",
+					"withdraw",
+					""
+				],
+				[
+					"weird",
+					"withdraw",
+					""
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					""
+				],
+				[
+					"maintenance",
+					"gift",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					""
+				],
+				[
+					"closed",
+					"gift",
+					""
+				],
+				[
+					"weird",
+					"gift",
+					""
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					""
+				],
+				[
+					"maintenance",
+					"chat",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					""
+				],
+				[
+					"coins",
+					"chat",
+					""
+				],
+				[
+					"closed",
+					"chat",
+					""
+				],
+				[
+					"weird",
+					"chat",
+					""
+				]
+			],
+			"state": "default",
+			"withdraw_priced": true
+		},
+		{
+			"cfg": "{\"maintenance\": \"BACK AT 6 PM\"}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"BACK AT 6 PM\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"closed_now": [],
+			"closed_why": [
+				[
+					"",
+					"BACK AT 6 PM"
+				],
+				[
+					"paid",
+					"BACK AT 6 PM"
+				],
+				[
+					"buy",
+					"BACK AT 6 PM"
+				],
+				[
+					"withdraw",
+					"BACK AT 6 PM"
+				],
+				[
+					"gift",
+					"BACK AT 6 PM"
+				],
+				[
+					"chat",
+					"BACK AT 6 PM"
+				]
+			],
+			"err_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"",
+					"NOT AVAILABLE RIGHT NOW: BACK AT 6 PM"
+				],
+				[
+					"off",
+					"",
+					"NOT AVAILABLE RIGHT NOW: BACK AT 6 PM"
+				],
+				[
+					"coins",
+					"",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: BACK AT 6 PM"
+				],
+				[
+					"off",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: BACK AT 6 PM"
+				],
+				[
+					"coins",
+					"paid",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"paid",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: BACK AT 6 PM"
+				],
+				[
+					"off",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: BACK AT 6 PM"
+				],
+				[
+					"coins",
+					"buy",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"buy",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: BACK AT 6 PM"
+				],
+				[
+					"off",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: BACK AT 6 PM"
+				],
+				[
+					"coins",
+					"withdraw",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"withdraw",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: BACK AT 6 PM"
+				],
+				[
+					"off",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: BACK AT 6 PM"
+				],
+				[
+					"coins",
+					"gift",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"gift",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW: BACK AT 6 PM"
+				],
+				[
+					"off",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW: BACK AT 6 PM"
+				],
+				[
+					"coins",
+					"chat",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"chat",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"chat",
+					"SERVER NOT REACHABLE"
+				]
+			],
+			"full_text": "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.",
+			"refused_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					""
+				],
+				[
+					"maintenance",
+					"",
+					"BACK AT 6 PM"
+				],
+				[
+					"off",
+					"",
+					"BACK AT 6 PM"
+				],
+				[
+					"coins",
+					"",
+					""
+				],
+				[
+					"closed",
+					"",
+					""
+				],
+				[
+					"weird",
+					"",
+					""
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					""
+				],
+				[
+					"maintenance",
+					"paid",
+					"BACK AT 6 PM"
+				],
+				[
+					"off",
+					"paid",
+					"BACK AT 6 PM"
+				],
+				[
+					"coins",
+					"paid",
+					""
+				],
+				[
+					"closed",
+					"paid",
+					""
+				],
+				[
+					"weird",
+					"paid",
+					""
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					""
+				],
+				[
+					"maintenance",
+					"buy",
+					"BACK AT 6 PM"
+				],
+				[
+					"off",
+					"buy",
+					"BACK AT 6 PM"
+				],
+				[
+					"coins",
+					"buy",
+					""
+				],
+				[
+					"closed",
+					"buy",
+					""
+				],
+				[
+					"weird",
+					"buy",
+					""
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					""
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"BACK AT 6 PM"
+				],
+				[
+					"off",
+					"withdraw",
+					"BACK AT 6 PM"
+				],
+				[
+					"coins",
+					"withdraw",
+					""
+				],
+				[
+					"closed",
+					"withdraw",
+					""
+				],
+				[
+					"weird",
+					"withdraw",
+					""
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					""
+				],
+				[
+					"maintenance",
+					"gift",
+					"BACK AT 6 PM"
+				],
+				[
+					"off",
+					"gift",
+					"BACK AT 6 PM"
+				],
+				[
+					"coins",
+					"gift",
+					""
+				],
+				[
+					"closed",
+					"gift",
+					""
+				],
+				[
+					"weird",
+					"gift",
+					""
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					""
+				],
+				[
+					"maintenance",
+					"chat",
+					"BACK AT 6 PM"
+				],
+				[
+					"off",
+					"chat",
+					"BACK AT 6 PM"
+				],
+				[
+					"coins",
+					"chat",
+					""
+				],
+				[
+					"closed",
+					"chat",
+					""
+				],
+				[
+					"weird",
+					"chat",
+					""
+				]
+			],
+			"state": "maintenance",
+			"withdraw_priced": true
+		},
+		{
+			"cfg": "null",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE.\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"closed_now": [
+				[
+					true,
+					"",
+					""
+				]
+			],
+			"closed_why": [
+				[
+					"",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"paid",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"buy",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"withdraw",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"gift",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"chat",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				]
+			],
+			"err_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"coins",
+					"",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"coins",
+					"paid",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"paid",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"coins",
+					"buy",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"buy",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"coins",
+					"withdraw",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"withdraw",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"coins",
+					"gift",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"gift",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"coins",
+					"chat",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"chat",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"chat",
+					"SERVER NOT REACHABLE"
+				]
+			],
+			"full_text": "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.",
+			"refused_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					""
+				],
+				[
+					"maintenance",
+					"",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"coins",
+					"",
+					""
+				],
+				[
+					"closed",
+					"",
+					""
+				],
+				[
+					"weird",
+					"",
+					""
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					""
+				],
+				[
+					"maintenance",
+					"paid",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"paid",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"coins",
+					"paid",
+					""
+				],
+				[
+					"closed",
+					"paid",
+					""
+				],
+				[
+					"weird",
+					"paid",
+					""
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					""
+				],
+				[
+					"maintenance",
+					"buy",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"coins",
+					"buy",
+					""
+				],
+				[
+					"closed",
+					"buy",
+					""
+				],
+				[
+					"weird",
+					"buy",
+					""
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					""
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"withdraw",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"coins",
+					"withdraw",
+					""
+				],
+				[
+					"closed",
+					"withdraw",
+					""
+				],
+				[
+					"weird",
+					"withdraw",
+					""
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					""
+				],
+				[
+					"maintenance",
+					"gift",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"coins",
+					"gift",
+					""
+				],
+				[
+					"closed",
+					"gift",
+					""
+				],
+				[
+					"weird",
+					"gift",
+					""
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					""
+				],
+				[
+					"maintenance",
+					"chat",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"coins",
+					"chat",
+					""
+				],
+				[
+					"closed",
+					"chat",
+					""
+				],
+				[
+					"weird",
+					"chat",
+					""
+				]
+			],
+			"state": "maintenance_503",
+			"withdraw_priced": true
+		},
+		{
+			"cfg": "null",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"WORK ON THE SERVER TILL 9 PM\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"closed_now": [
+				[
+					true,
+					"WORK ON THE SERVER TILL 9 PM",
+					""
+				]
+			],
+			"closed_why": [
+				[
+					"",
+					"WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"paid",
+					"WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"buy",
+					"WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"withdraw",
+					"WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"gift",
+					"WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"chat",
+					"WORK ON THE SERVER TILL 9 PM"
+				]
+			],
+			"err_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"",
+					"NOT AVAILABLE RIGHT NOW: WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"off",
+					"",
+					"NOT AVAILABLE RIGHT NOW: WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"coins",
+					"",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"off",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"coins",
+					"paid",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"paid",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"off",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"coins",
+					"buy",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"buy",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"off",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"coins",
+					"withdraw",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"withdraw",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"off",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"coins",
+					"gift",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"gift",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW: WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"off",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW: WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"coins",
+					"chat",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"chat",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"chat",
+					"SERVER NOT REACHABLE"
+				]
+			],
+			"full_text": "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.",
+			"refused_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					""
+				],
+				[
+					"maintenance",
+					"",
+					"WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"off",
+					"",
+					"WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"coins",
+					"",
+					""
+				],
+				[
+					"closed",
+					"",
+					""
+				],
+				[
+					"weird",
+					"",
+					""
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					""
+				],
+				[
+					"maintenance",
+					"paid",
+					"WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"off",
+					"paid",
+					"WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"coins",
+					"paid",
+					""
+				],
+				[
+					"closed",
+					"paid",
+					""
+				],
+				[
+					"weird",
+					"paid",
+					""
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					""
+				],
+				[
+					"maintenance",
+					"buy",
+					"WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"off",
+					"buy",
+					"WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"coins",
+					"buy",
+					""
+				],
+				[
+					"closed",
+					"buy",
+					""
+				],
+				[
+					"weird",
+					"buy",
+					""
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					""
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"off",
+					"withdraw",
+					"WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"coins",
+					"withdraw",
+					""
+				],
+				[
+					"closed",
+					"withdraw",
+					""
+				],
+				[
+					"weird",
+					"withdraw",
+					""
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					""
+				],
+				[
+					"maintenance",
+					"gift",
+					"WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"off",
+					"gift",
+					"WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"coins",
+					"gift",
+					""
+				],
+				[
+					"closed",
+					"gift",
+					""
+				],
+				[
+					"weird",
+					"gift",
+					""
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					""
+				],
+				[
+					"maintenance",
+					"chat",
+					"WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"off",
+					"chat",
+					"WORK ON THE SERVER TILL 9 PM"
+				],
+				[
+					"coins",
+					"chat",
+					""
+				],
+				[
+					"closed",
+					"chat",
+					""
+				],
+				[
+					"weird",
+					"chat",
+					""
+				]
+			],
+			"state": "maintenance_503_text",
+			"withdraw_priced": true
+		},
+		{
+			"cfg": "{\"features\": {\"buy\": false}}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":false,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"closed_now": [],
+			"closed_why": [
+				[
+					"",
+					""
+				],
+				[
+					"paid",
+					""
+				],
+				[
+					"buy",
+					"ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"withdraw",
+					""
+				],
+				[
+					"gift",
+					""
+				],
+				[
+					"chat",
+					""
+				]
+			],
+			"err_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"paid",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"off",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"buy",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"withdraw",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"gift",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"chat",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"chat",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"chat",
+					"SERVER NOT REACHABLE"
+				]
+			],
+			"full_text": "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.",
+			"refused_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					""
+				],
+				[
+					"maintenance",
+					"",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					""
+				],
+				[
+					"coins",
+					"",
+					""
+				],
+				[
+					"closed",
+					"",
+					""
+				],
+				[
+					"weird",
+					"",
+					""
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					""
+				],
+				[
+					"maintenance",
+					"paid",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"paid",
+					"PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					""
+				],
+				[
+					"closed",
+					"paid",
+					""
+				],
+				[
+					"weird",
+					"paid",
+					""
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					""
+				],
+				[
+					"maintenance",
+					"buy",
+					"ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"off",
+					"buy",
+					"ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					""
+				],
+				[
+					"closed",
+					"buy",
+					""
+				],
+				[
+					"weird",
+					"buy",
+					""
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					""
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"withdraw",
+					"WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					""
+				],
+				[
+					"closed",
+					"withdraw",
+					""
+				],
+				[
+					"weird",
+					"withdraw",
+					""
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					""
+				],
+				[
+					"maintenance",
+					"gift",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					""
+				],
+				[
+					"closed",
+					"gift",
+					""
+				],
+				[
+					"weird",
+					"gift",
+					""
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					""
+				],
+				[
+					"maintenance",
+					"chat",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					""
+				],
+				[
+					"coins",
+					"chat",
+					""
+				],
+				[
+					"closed",
+					"chat",
+					""
+				],
+				[
+					"weird",
+					"chat",
+					""
+				]
+			],
+			"state": "buy_off",
+			"withdraw_priced": true
+		},
+		{
+			"cfg": "{\"features\": {\"paid\": false}}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":false,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"closed_now": [],
+			"closed_why": [
+				[
+					"",
+					""
+				],
+				[
+					"paid",
+					"PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"buy",
+					""
+				],
+				[
+					"withdraw",
+					""
+				],
+				[
+					"gift",
+					""
+				],
+				[
+					"chat",
+					""
+				]
+			],
+			"err_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"off",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"paid",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"buy",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"withdraw",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"gift",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"chat",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"chat",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"chat",
+					"SERVER NOT REACHABLE"
+				]
+			],
+			"full_text": "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.",
+			"refused_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					""
+				],
+				[
+					"maintenance",
+					"",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					""
+				],
+				[
+					"coins",
+					"",
+					""
+				],
+				[
+					"closed",
+					"",
+					""
+				],
+				[
+					"weird",
+					"",
+					""
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					""
+				],
+				[
+					"maintenance",
+					"paid",
+					"PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"off",
+					"paid",
+					"PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					""
+				],
+				[
+					"closed",
+					"paid",
+					""
+				],
+				[
+					"weird",
+					"paid",
+					""
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					""
+				],
+				[
+					"maintenance",
+					"buy",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					""
+				],
+				[
+					"closed",
+					"buy",
+					""
+				],
+				[
+					"weird",
+					"buy",
+					""
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					""
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"withdraw",
+					"WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					""
+				],
+				[
+					"closed",
+					"withdraw",
+					""
+				],
+				[
+					"weird",
+					"withdraw",
+					""
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					""
+				],
+				[
+					"maintenance",
+					"gift",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					""
+				],
+				[
+					"closed",
+					"gift",
+					""
+				],
+				[
+					"weird",
+					"gift",
+					""
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					""
+				],
+				[
+					"maintenance",
+					"chat",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					""
+				],
+				[
+					"coins",
+					"chat",
+					""
+				],
+				[
+					"closed",
+					"chat",
+					""
+				],
+				[
+					"weird",
+					"chat",
+					""
+				]
+			],
+			"state": "paid_off",
+			"withdraw_priced": true
+		},
+		{
+			"cfg": "{\"features\": {\"withdraw\": false}}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":true,\"withdraw\":false},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"closed_now": [],
+			"closed_why": [
+				[
+					"",
+					""
+				],
+				[
+					"paid",
+					""
+				],
+				[
+					"buy",
+					""
+				],
+				[
+					"withdraw",
+					"WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"gift",
+					""
+				],
+				[
+					"chat",
+					""
+				]
+			],
+			"err_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"paid",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"buy",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"off",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"withdraw",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"gift",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"chat",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"chat",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"chat",
+					"SERVER NOT REACHABLE"
+				]
+			],
+			"full_text": "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.",
+			"refused_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					""
+				],
+				[
+					"maintenance",
+					"",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					""
+				],
+				[
+					"coins",
+					"",
+					""
+				],
+				[
+					"closed",
+					"",
+					""
+				],
+				[
+					"weird",
+					"",
+					""
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					""
+				],
+				[
+					"maintenance",
+					"paid",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"paid",
+					"PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					""
+				],
+				[
+					"closed",
+					"paid",
+					""
+				],
+				[
+					"weird",
+					"paid",
+					""
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					""
+				],
+				[
+					"maintenance",
+					"buy",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					""
+				],
+				[
+					"closed",
+					"buy",
+					""
+				],
+				[
+					"weird",
+					"buy",
+					""
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					""
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"off",
+					"withdraw",
+					"WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					""
+				],
+				[
+					"closed",
+					"withdraw",
+					""
+				],
+				[
+					"weird",
+					"withdraw",
+					""
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					""
+				],
+				[
+					"maintenance",
+					"gift",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					""
+				],
+				[
+					"closed",
+					"gift",
+					""
+				],
+				[
+					"weird",
+					"gift",
+					""
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					""
+				],
+				[
+					"maintenance",
+					"chat",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					""
+				],
+				[
+					"coins",
+					"chat",
+					""
+				],
+				[
+					"closed",
+					"chat",
+					""
+				],
+				[
+					"weird",
+					"chat",
+					""
+				]
+			],
+			"state": "withdraw_off",
+			"withdraw_priced": true
+		},
+		{
+			"cfg": "{\"features\": {\"gift\": false}}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":false,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"closed_now": [],
+			"closed_why": [
+				[
+					"",
+					""
+				],
+				[
+					"paid",
+					""
+				],
+				[
+					"buy",
+					""
+				],
+				[
+					"withdraw",
+					""
+				],
+				[
+					"gift",
+					"SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"chat",
+					""
+				]
+			],
+			"err_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"paid",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"buy",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"withdraw",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"off",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"gift",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"chat",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"chat",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"chat",
+					"SERVER NOT REACHABLE"
+				]
+			],
+			"full_text": "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.",
+			"refused_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					""
+				],
+				[
+					"maintenance",
+					"",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					""
+				],
+				[
+					"coins",
+					"",
+					""
+				],
+				[
+					"closed",
+					"",
+					""
+				],
+				[
+					"weird",
+					"",
+					""
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					""
+				],
+				[
+					"maintenance",
+					"paid",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"paid",
+					"PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					""
+				],
+				[
+					"closed",
+					"paid",
+					""
+				],
+				[
+					"weird",
+					"paid",
+					""
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					""
+				],
+				[
+					"maintenance",
+					"buy",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					""
+				],
+				[
+					"closed",
+					"buy",
+					""
+				],
+				[
+					"weird",
+					"buy",
+					""
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					""
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"withdraw",
+					"WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					""
+				],
+				[
+					"closed",
+					"withdraw",
+					""
+				],
+				[
+					"weird",
+					"withdraw",
+					""
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					""
+				],
+				[
+					"maintenance",
+					"gift",
+					"SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"off",
+					"gift",
+					"SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					""
+				],
+				[
+					"closed",
+					"gift",
+					""
+				],
+				[
+					"weird",
+					"gift",
+					""
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					""
+				],
+				[
+					"maintenance",
+					"chat",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					""
+				],
+				[
+					"coins",
+					"chat",
+					""
+				],
+				[
+					"closed",
+					"chat",
+					""
+				],
+				[
+					"weird",
+					"chat",
+					""
+				]
+			],
+			"state": "gift_off",
+			"withdraw_priced": true
+		},
+		{
+			"cfg": "null",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":false,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"closed_now": [
+				[
+					false,
+					"",
+					"paid"
+				]
+			],
+			"closed_why": [
+				[
+					"",
+					""
+				],
+				[
+					"paid",
+					"PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"buy",
+					""
+				],
+				[
+					"withdraw",
+					""
+				],
+				[
+					"gift",
+					""
+				],
+				[
+					"chat",
+					""
+				]
+			],
+			"err_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"off",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"paid",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"buy",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"withdraw",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"gift",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"chat",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"chat",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"chat",
+					"SERVER NOT REACHABLE"
+				]
+			],
+			"full_text": "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.",
+			"refused_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					""
+				],
+				[
+					"maintenance",
+					"",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					""
+				],
+				[
+					"coins",
+					"",
+					""
+				],
+				[
+					"closed",
+					"",
+					""
+				],
+				[
+					"weird",
+					"",
+					""
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					""
+				],
+				[
+					"maintenance",
+					"paid",
+					"PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"off",
+					"paid",
+					"PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					""
+				],
+				[
+					"closed",
+					"paid",
+					""
+				],
+				[
+					"weird",
+					"paid",
+					""
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					""
+				],
+				[
+					"maintenance",
+					"buy",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					""
+				],
+				[
+					"closed",
+					"buy",
+					""
+				],
+				[
+					"weird",
+					"buy",
+					""
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					""
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"withdraw",
+					"WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					""
+				],
+				[
+					"closed",
+					"withdraw",
+					""
+				],
+				[
+					"weird",
+					"withdraw",
+					""
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					""
+				],
+				[
+					"maintenance",
+					"gift",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					""
+				],
+				[
+					"closed",
+					"gift",
+					""
+				],
+				[
+					"weird",
+					"gift",
+					""
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					""
+				],
+				[
+					"maintenance",
+					"chat",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					""
+				],
+				[
+					"coins",
+					"chat",
+					""
+				],
+				[
+					"closed",
+					"chat",
+					""
+				],
+				[
+					"weird",
+					"chat",
+					""
+				]
+			],
+			"state": "off_403_paid",
+			"withdraw_priced": true
+		},
+		{
+			"cfg": "null",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"closed_now": [
+				[
+					false,
+					"",
+					"chat"
+				]
+			],
+			"closed_why": [
+				[
+					"",
+					""
+				],
+				[
+					"paid",
+					""
+				],
+				[
+					"buy",
+					""
+				],
+				[
+					"withdraw",
+					""
+				],
+				[
+					"gift",
+					""
+				],
+				[
+					"chat",
+					""
+				]
+			],
+			"err_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"paid",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"buy",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"withdraw",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"gift",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"chat",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"chat",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"chat",
+					"SERVER NOT REACHABLE"
+				]
+			],
+			"full_text": "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.",
+			"refused_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					""
+				],
+				[
+					"maintenance",
+					"",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					""
+				],
+				[
+					"coins",
+					"",
+					""
+				],
+				[
+					"closed",
+					"",
+					""
+				],
+				[
+					"weird",
+					"",
+					""
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					""
+				],
+				[
+					"maintenance",
+					"paid",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"paid",
+					"PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					""
+				],
+				[
+					"closed",
+					"paid",
+					""
+				],
+				[
+					"weird",
+					"paid",
+					""
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					""
+				],
+				[
+					"maintenance",
+					"buy",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					""
+				],
+				[
+					"closed",
+					"buy",
+					""
+				],
+				[
+					"weird",
+					"buy",
+					""
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					""
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"withdraw",
+					"WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					""
+				],
+				[
+					"closed",
+					"withdraw",
+					""
+				],
+				[
+					"weird",
+					"withdraw",
+					""
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					""
+				],
+				[
+					"maintenance",
+					"gift",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					""
+				],
+				[
+					"closed",
+					"gift",
+					""
+				],
+				[
+					"weird",
+					"gift",
+					""
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					""
+				],
+				[
+					"maintenance",
+					"chat",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					""
+				],
+				[
+					"coins",
+					"chat",
+					""
+				],
+				[
+					"closed",
+					"chat",
+					""
+				],
+				[
+					"weird",
+					"chat",
+					""
+				]
+			],
+			"state": "off_403_unknown",
+			"withdraw_priced": true
+		},
+		{
+			"cfg": "{\"packs\": [{\"id\": \"p20\", \"coins\": 20, \"inr\": 10}]}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":20,\"id\":\"p20\",\"inr\":10.0}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"closed_now": [],
+			"closed_why": [
+				[
+					"",
+					""
+				],
+				[
+					"paid",
+					""
+				],
+				[
+					"buy",
+					""
+				],
+				[
+					"withdraw",
+					"WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"gift",
+					""
+				],
+				[
+					"chat",
+					""
+				]
+			],
+			"err_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"paid",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"buy",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"off",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"withdraw",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"gift",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"chat",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"chat",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"chat",
+					"SERVER NOT REACHABLE"
+				]
+			],
+			"full_text": "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.",
+			"refused_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					""
+				],
+				[
+					"maintenance",
+					"",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					""
+				],
+				[
+					"coins",
+					"",
+					""
+				],
+				[
+					"closed",
+					"",
+					""
+				],
+				[
+					"weird",
+					"",
+					""
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					""
+				],
+				[
+					"maintenance",
+					"paid",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"paid",
+					"PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					""
+				],
+				[
+					"closed",
+					"paid",
+					""
+				],
+				[
+					"weird",
+					"paid",
+					""
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					""
+				],
+				[
+					"maintenance",
+					"buy",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					""
+				],
+				[
+					"closed",
+					"buy",
+					""
+				],
+				[
+					"weird",
+					"buy",
+					""
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					""
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"off",
+					"withdraw",
+					"WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					""
+				],
+				[
+					"closed",
+					"withdraw",
+					""
+				],
+				[
+					"weird",
+					"withdraw",
+					""
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					""
+				],
+				[
+					"maintenance",
+					"gift",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					""
+				],
+				[
+					"closed",
+					"gift",
+					""
+				],
+				[
+					"weird",
+					"gift",
+					""
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					""
+				],
+				[
+					"maintenance",
+					"chat",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					""
+				],
+				[
+					"coins",
+					"chat",
+					""
+				],
+				[
+					"closed",
+					"chat",
+					""
+				],
+				[
+					"weird",
+					"chat",
+					""
+				]
+			],
+			"state": "coin_under_a_diamond",
+			"withdraw_priced": false
+		},
+		{
+			"cfg": "{\"maintenance\": \"X\", \"features\": {\"buy\": false}}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":false,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"X\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"closed_now": [],
+			"closed_why": [
+				[
+					"",
+					"X"
+				],
+				[
+					"paid",
+					"X"
+				],
+				[
+					"buy",
+					"X"
+				],
+				[
+					"withdraw",
+					"X"
+				],
+				[
+					"gift",
+					"X"
+				],
+				[
+					"chat",
+					"X"
+				]
+			],
+			"err_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"",
+					"NOT AVAILABLE RIGHT NOW: X"
+				],
+				[
+					"off",
+					"",
+					"NOT AVAILABLE RIGHT NOW: X"
+				],
+				[
+					"coins",
+					"",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: X"
+				],
+				[
+					"off",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: X"
+				],
+				[
+					"coins",
+					"paid",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"paid",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: X"
+				],
+				[
+					"off",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: X"
+				],
+				[
+					"coins",
+					"buy",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"buy",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: X"
+				],
+				[
+					"off",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: X"
+				],
+				[
+					"coins",
+					"withdraw",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"withdraw",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: X"
+				],
+				[
+					"off",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: X"
+				],
+				[
+					"coins",
+					"gift",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"gift",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW: X"
+				],
+				[
+					"off",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW: X"
+				],
+				[
+					"coins",
+					"chat",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"chat",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"chat",
+					"SERVER NOT REACHABLE"
+				]
+			],
+			"full_text": "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.",
+			"refused_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					""
+				],
+				[
+					"maintenance",
+					"",
+					"X"
+				],
+				[
+					"off",
+					"",
+					"X"
+				],
+				[
+					"coins",
+					"",
+					""
+				],
+				[
+					"closed",
+					"",
+					""
+				],
+				[
+					"weird",
+					"",
+					""
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					""
+				],
+				[
+					"maintenance",
+					"paid",
+					"X"
+				],
+				[
+					"off",
+					"paid",
+					"X"
+				],
+				[
+					"coins",
+					"paid",
+					""
+				],
+				[
+					"closed",
+					"paid",
+					""
+				],
+				[
+					"weird",
+					"paid",
+					""
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					""
+				],
+				[
+					"maintenance",
+					"buy",
+					"X"
+				],
+				[
+					"off",
+					"buy",
+					"X"
+				],
+				[
+					"coins",
+					"buy",
+					""
+				],
+				[
+					"closed",
+					"buy",
+					""
+				],
+				[
+					"weird",
+					"buy",
+					""
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					""
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"X"
+				],
+				[
+					"off",
+					"withdraw",
+					"X"
+				],
+				[
+					"coins",
+					"withdraw",
+					""
+				],
+				[
+					"closed",
+					"withdraw",
+					""
+				],
+				[
+					"weird",
+					"withdraw",
+					""
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					""
+				],
+				[
+					"maintenance",
+					"gift",
+					"X"
+				],
+				[
+					"off",
+					"gift",
+					"X"
+				],
+				[
+					"coins",
+					"gift",
+					""
+				],
+				[
+					"closed",
+					"gift",
+					""
+				],
+				[
+					"weird",
+					"gift",
+					""
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					""
+				],
+				[
+					"maintenance",
+					"chat",
+					"X"
+				],
+				[
+					"off",
+					"chat",
+					"X"
+				],
+				[
+					"coins",
+					"chat",
+					""
+				],
+				[
+					"closed",
+					"chat",
+					""
+				],
+				[
+					"weird",
+					"chat",
+					""
+				]
+			],
+			"state": "maintenance_and_buy_off",
+			"withdraw_priced": true
+		},
+		{
+			"cfg": "{\"max_accounts\": 250}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":250,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"closed_now": [],
+			"closed_why": [
+				[
+					"",
+					""
+				],
+				[
+					"paid",
+					""
+				],
+				[
+					"buy",
+					""
+				],
+				[
+					"withdraw",
+					""
+				],
+				[
+					"gift",
+					""
+				],
+				[
+					"chat",
+					""
+				]
+			],
+			"err_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"paid",
+					"NOT AVAILABLE RIGHT NOW: PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"paid",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"paid",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"NOT AVAILABLE RIGHT NOW: ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"buy",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"buy",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"withdraw",
+					"NOT AVAILABLE RIGHT NOW: WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"withdraw",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"withdraw",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"NOT AVAILABLE RIGHT NOW: SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"gift",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"gift",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					"SERVER NOT REACHABLE"
+				],
+				[
+					"maintenance",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW: THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					"NOT AVAILABLE RIGHT NOW"
+				],
+				[
+					"coins",
+					"chat",
+					"NOT ENOUGH COINS"
+				],
+				[
+					"closed",
+					"chat",
+					"COINS MOVED TO ANOTHER PHONE"
+				],
+				[
+					"weird",
+					"chat",
+					"SERVER NOT REACHABLE"
+				]
+			],
+			"full_text": "SERVER IS FULL: THIS IS A PRIVATE TEST (250 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.",
+			"refused_why": [
+				[
+					"",
+					"",
+					""
+				],
+				[
+					"net",
+					"",
+					""
+				],
+				[
+					"maintenance",
+					"",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"",
+					""
+				],
+				[
+					"coins",
+					"",
+					""
+				],
+				[
+					"closed",
+					"",
+					""
+				],
+				[
+					"weird",
+					"",
+					""
+				],
+				[
+					"",
+					"paid",
+					""
+				],
+				[
+					"net",
+					"paid",
+					""
+				],
+				[
+					"maintenance",
+					"paid",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"paid",
+					"PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB."
+				],
+				[
+					"coins",
+					"paid",
+					""
+				],
+				[
+					"closed",
+					"paid",
+					""
+				],
+				[
+					"weird",
+					"paid",
+					""
+				],
+				[
+					"",
+					"buy",
+					""
+				],
+				[
+					"net",
+					"buy",
+					""
+				],
+				[
+					"maintenance",
+					"buy",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"buy",
+					"ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE."
+				],
+				[
+					"coins",
+					"buy",
+					""
+				],
+				[
+					"closed",
+					"buy",
+					""
+				],
+				[
+					"weird",
+					"buy",
+					""
+				],
+				[
+					"",
+					"withdraw",
+					""
+				],
+				[
+					"net",
+					"withdraw",
+					""
+				],
+				[
+					"maintenance",
+					"withdraw",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"withdraw",
+					"WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE."
+				],
+				[
+					"coins",
+					"withdraw",
+					""
+				],
+				[
+					"closed",
+					"withdraw",
+					""
+				],
+				[
+					"weird",
+					"withdraw",
+					""
+				],
+				[
+					"",
+					"gift",
+					""
+				],
+				[
+					"net",
+					"gift",
+					""
+				],
+				[
+					"maintenance",
+					"gift",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"gift",
+					"SENDING COINS IS SWITCHED OFF FOR NOW."
+				],
+				[
+					"coins",
+					"gift",
+					""
+				],
+				[
+					"closed",
+					"gift",
+					""
+				],
+				[
+					"weird",
+					"gift",
+					""
+				],
+				[
+					"",
+					"chat",
+					""
+				],
+				[
+					"net",
+					"chat",
+					""
+				],
+				[
+					"maintenance",
+					"chat",
+					"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+				],
+				[
+					"off",
+					"chat",
+					""
+				],
+				[
+					"coins",
+					"chat",
+					""
+				],
+				[
+					"closed",
+					"chat",
+					""
+				],
+				[
+					"weird",
+					"chat",
+					""
+				]
+			],
+			"state": "accounts_250",
+			"withdraw_priced": true
+		}
+	],
+	"withdraw_err": [
+		{
+			"err": "",
+			"ints": false,
+			"json": "{}",
+			"text": ""
+		},
+		{
+			"err": "net",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "accounts",
+			"ints": false,
+			"json": "{}",
+			"text": "TOO MANY REQUESTS, TRY LATER"
+		},
+		{
+			"err": "amount",
+			"ints": false,
+			"json": "{}",
+			"text": "THIS AMOUNT IS NOT TAKEN RIGHT NOW: PICK ONE SHOWN HERE"
+		},
+		{
+			"err": "bad",
+			"ints": false,
+			"json": "{}",
+			"text": "REQUEST NOT TAKEN: CHECK THE UPI ID AND THE AMOUNT"
+		},
+		{
+			"err": "big",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "blocked",
+			"ints": false,
+			"json": "{}",
+			"text": "ACCOUNT BLOCKED"
+		},
+		{
+			"err": "busy",
+			"ints": false,
+			"json": "{}",
+			"text": "YOU ARE ALREADY IN A PAID CHALLENGE"
+		},
+		{
+			"err": "buy",
+			"ints": false,
+			"json": "{}",
+			"text": "BUY COINS FIRST, THEN WITHDRAW"
+		},
+		{
+			"err": "cap",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "closed",
+			"ints": false,
+			"json": "{}",
+			"text": "COINS MOVED TO ANOTHER PHONE"
+		},
+		{
+			"err": "code",
+			"ints": false,
+			"json": "{}",
+			"text": "CODE NOT FOUND"
+		},
+		{
+			"err": "coins",
+			"ints": false,
+			"json": "{}",
+			"text": "NOT ENOUGH DIAMONDS FOR THIS AMOUNT"
+		},
+		{
+			"err": "deposit",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "full",
+			"ints": false,
+			"json": "{}",
+			"text": "ROOM FULL"
+		},
+		{
+			"err": "hello",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "host",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "invited",
+			"ints": false,
+			"json": "{}",
+			"text": "ALREADY INVITED"
+		},
+		{
+			"err": "maintenance",
+			"ints": false,
+			"json": "{}",
+			"text": "NOT AVAILABLE RIGHT NOW"
+		},
+		{
+			"err": "method",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "none",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "off",
+			"ints": false,
+			"json": "{}",
+			"text": "NOT AVAILABLE RIGHT NOW"
+		},
+		{
+			"err": "op",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "pay",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "player",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "rate",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "route",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "self",
+			"ints": false,
+			"json": "{}",
+			"text": "THIS IS YOUR OWN CODE"
+		},
+		{
+			"err": "server",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "server_full",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER IS FULL"
+		},
+		{
+			"err": "sig",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "slow",
+			"ints": false,
+			"json": "{}",
+			"text": "MAX 3 REQUESTS A DAY: TRY AGAIN TOMORROW"
+		},
+		{
+			"err": "soon",
+			"ints": false,
+			"json": "{}",
+			"text": "PAYMENT COMING SOON"
+		},
+		{
+			"err": "state",
+			"ints": false,
+			"json": "{}",
+			"text": "THIS CHALLENGE IS CLOSED"
+		},
+		{
+			"err": "to",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "ts",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "unpaid",
+			"ints": false,
+			"json": "{}",
+			"text": "SOME PLAYERS HAVE NOT PAID"
+		},
+		{
+			"err": "win",
+			"ints": false,
+			"json": "{}",
+			"text": "NOT ENOUGH DIAMONDS: ONLY DIAMONDS CAN BE WITHDRAWN, NOT COINS"
+		},
+		{
+			"err": "weird",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "COINS",
+			"ints": false,
+			"json": "{}",
+			"text": "SERVER NOT REACHABLE"
+		},
+		{
+			"err": "buy",
+			"ints": false,
+			"json": "{\"need\": 10}",
+			"text": "BUY COINS FOR AT LEAST ₹10 FIRST, THEN WITHDRAW"
+		},
+		{
+			"err": "buy",
+			"ints": true,
+			"json": "{\"need\": 10}",
+			"text": "BUY COINS FOR AT LEAST ₹10 FIRST, THEN WITHDRAW"
+		},
+		{
+			"err": "buy",
+			"ints": false,
+			"json": "{\"need\": 10, \"bought\": 4}",
+			"text": "BUY COINS FOR ₹6 MORE FIRST, THEN WITHDRAW"
+		},
+		{
+			"err": "buy",
+			"ints": false,
+			"json": "{\"need\": 10, \"bought\": 10}",
+			"text": "BUY COINS FOR AT LEAST ₹10 FIRST, THEN WITHDRAW"
+		},
+		{
+			"err": "buy",
+			"ints": false,
+			"json": "{\"need\": 10, \"bought\": 12}",
+			"text": "BUY COINS FOR AT LEAST ₹10 FIRST, THEN WITHDRAW"
+		},
+		{
+			"err": "buy",
+			"ints": false,
+			"json": "{\"need\": 0, \"bought\": 0}",
+			"text": "BUY COINS FIRST, THEN WITHDRAW"
+		},
+		{
+			"err": "buy",
+			"ints": false,
+			"json": "{\"need\": -5}",
+			"text": "BUY COINS FIRST, THEN WITHDRAW"
+		},
+		{
+			"err": "buy",
+			"ints": false,
+			"json": "{\"bought\": 4}",
+			"text": "BUY COINS FIRST, THEN WITHDRAW"
+		},
+		{
+			"err": "buy",
+			"ints": false,
+			"json": "{\"need\": \"10\"}",
+			"text": "BUY COINS FIRST, THEN WITHDRAW"
+		},
+		{
+			"err": "buy",
+			"ints": false,
+			"json": "{\"need\": 10.7, \"bought\": 3.2}",
+			"text": "BUY COINS FOR ₹7 MORE FIRST, THEN WITHDRAW"
+		},
+		{
+			"err": "buy",
+			"ints": true,
+			"json": "{\"need\": 1000000, \"bought\": 999999}",
+			"text": "BUY COINS FOR ₹1 MORE FIRST, THEN WITHDRAW"
+		},
+		{
+			"err": "coins",
+			"ints": false,
+			"json": "{\"need\": 10, \"bought\": 4}",
+			"text": "NOT ENOUGH DIAMONDS FOR THIS AMOUNT"
+		}
+	]
+}

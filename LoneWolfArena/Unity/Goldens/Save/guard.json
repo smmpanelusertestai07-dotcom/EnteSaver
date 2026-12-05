@@ -1,0 +1,1159 @@
+{
+	"about": "autoload/guard.gd at the pin: the HMAC key (SHA-256 of \"lw-arena|<unique id>|<secret>\"), sign_text, _canonical, sign_dict / verify_dict, next_mask (xorshift64* from a set _mask_state), checksum (a set _salt), speed_window, signer_digests. 64-bit numbers are decimal strings. Every signature uses the first key.",
+	"pin": "19eeff1",
+	"constants": {
+		"KEYS_SCRIPT": {
+			"value": "res://build_keys.gd",
+			"types": "String"
+		},
+		"SPEED_WINDOW_USEC": {
+			"value": 3000000,
+			"types": "int"
+		},
+		"SPEED_FAST": {
+			"value": 1.6,
+			"types": "float"
+		},
+		"SPEED_SLOW": {
+			"value": 0.6,
+			"types": "float"
+		},
+		"SPEED_STRIKES": {
+			"value": 2,
+			"types": "int"
+		},
+		"CERT_INPUT_SHA256": {
+			"value": 1,
+			"types": "int"
+		}
+	},
+	"keys": [
+		{
+			"unique_id": "test-device-0001",
+			"secret": "dev",
+			"text": "lw-arena|test-device-0001|dev",
+			"sha256_hex": "32597d0ae943f62666c78ded4b0f5da4a42572afb97b63f78f8f838892164526"
+		},
+		{
+			"unique_id": "test-device-0002",
+			"secret": "dev",
+			"text": "lw-arena|test-device-0002|dev",
+			"sha256_hex": "6176a4864a2f9e04eb6fc296adc21f07d693df16f8405f28d8703270256a540c"
+		},
+		{
+			"unique_id": "Android-ID-ÄÖÜ-😀",
+			"secret": "dev",
+			"text": "lw-arena|Android-ID-ÄÖÜ-😀|dev",
+			"sha256_hex": "dbf5c2b97d1a50116af930a7ca41f012f2fae5dab972dee3a6981b01f9af2edc"
+		},
+		{
+			"unique_id": "",
+			"secret": "dev",
+			"text": "lw-arena||dev",
+			"sha256_hex": "424e2bf11f640bed26baa10e9ea477aeae3280230217bdeaeffeb5fafdf66b6f"
+		},
+		{
+			"unique_id": "test-device-0001",
+			"secret": "TEST-ONLY-NOT-A-SECRET-0123456789",
+			"text": "lw-arena|test-device-0001|TEST-ONLY-NOT-A-SECRET-0123456789",
+			"sha256_hex": "ca4e1ff152766b949153e5a9fb3f004f56dce5ddacbbf2d4720e38efb3d315b6"
+		}
+	],
+	"sign_text": [
+		[
+			"",
+			"799117eb7343417cc9a439ddb27b9b0979a11f9a196994a52285125ed4202896"
+		],
+		[
+			"a",
+			"843c2bc766a0101e2a0dafac4100fa0c714e0985a22ebd4bb0d1ea03dec07d38"
+		],
+		[
+			"{}",
+			"b0b749048dbbe98a48ee545ddaae2fa9386a93b7ac83b0195634bac9ab3d15bc"
+		],
+		[
+			"{\"name\":\"ROOKIE\",\"wins\":3,\"xp\":1250}",
+			"a3a9b51b97af95dae52f7c1cf379d045195260bc345988017bd11314e09791ff"
+		],
+		[
+			"Ünïcödé 😀 狼",
+			"e1269d138fca70fdb22ac35a8511c08adbe19fcdbb11ff686ab762bad4e8c6c1"
+		],
+		[
+			"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+			"392c37b56b011e6ccee03c764964fcf06d3107c72606e0e4be235afb91704d31"
+		]
+	],
+	"canonical": [
+		{
+			"json": "3",
+			"canonical": {
+				"value": 3,
+				"types": "int"
+			},
+			"signed_as": "3"
+		},
+		{
+			"json": "3.0",
+			"canonical": {
+				"value": 3,
+				"types": "int"
+			},
+			"signed_as": "3"
+		},
+		{
+			"json": "-0.0",
+			"canonical": {
+				"value": 0,
+				"types": "int"
+			},
+			"signed_as": "0"
+		},
+		{
+			"json": "0",
+			"canonical": {
+				"value": 0,
+				"types": "int"
+			},
+			"signed_as": "0"
+		},
+		{
+			"json": "2.5",
+			"canonical": {
+				"value": 2.5,
+				"types": "float"
+			},
+			"signed_as": "2.5"
+		},
+		{
+			"json": "2.000001",
+			"canonical": {
+				"value": 2,
+				"types": "int"
+			},
+			"signed_as": "2"
+		},
+		{
+			"json": "3.99999",
+			"canonical": {
+				"value": 3,
+				"types": "int"
+			},
+			"signed_as": "3"
+		},
+		{
+			"json": "-3.99999",
+			"canonical": {
+				"value": -3,
+				"types": "int"
+			},
+			"signed_as": "-3"
+		},
+		{
+			"json": "0.999999",
+			"canonical": {
+				"value": 0,
+				"types": "int"
+			},
+			"signed_as": "0"
+		},
+		{
+			"json": "1e-300",
+			"canonical": {
+				"value": 0,
+				"types": "int"
+			},
+			"signed_as": "0"
+		},
+		{
+			"json": "0.1",
+			"canonical": {
+				"value": 0.1,
+				"types": "float"
+			},
+			"signed_as": "0.1"
+		},
+		{
+			"json": "-7.0000001",
+			"canonical": {
+				"value": -7,
+				"types": "int"
+			},
+			"signed_as": "-7"
+		},
+		{
+			"json": "999999999999999",
+			"canonical": {
+				"value": 999999999999999,
+				"types": "int"
+			},
+			"signed_as": "999999999999999"
+		},
+		{
+			"json": "999999999999999.9",
+			"canonical": {
+				"value": 1e+15,
+				"types": "float"
+			},
+			"signed_as": "1000000000000000.0"
+		},
+		{
+			"json": "1000000000000000",
+			"canonical": {
+				"value": 1e+15,
+				"types": "float"
+			},
+			"signed_as": "1000000000000000.0"
+		},
+		{
+			"json": "1e15",
+			"canonical": {
+				"value": 1e+15,
+				"types": "float"
+			},
+			"signed_as": "1000000000000000.0"
+		},
+		{
+			"json": "123456789012345.6",
+			"canonical": {
+				"value": 123456789012345,
+				"types": "int"
+			},
+			"signed_as": "123456789012345"
+		},
+		{
+			"json": "4102444800",
+			"canonical": {
+				"value": 4102444800,
+				"types": "int"
+			},
+			"signed_as": "4102444800"
+		},
+		{
+			"json": "1.5e9",
+			"canonical": {
+				"value": 1500000000,
+				"types": "int"
+			},
+			"signed_as": "1500000000"
+		},
+		{
+			"json": "1780000000.5",
+			"canonical": {
+				"value": 1780000000,
+				"types": "int"
+			},
+			"signed_as": "1780000000"
+		},
+		{
+			"json": "3599.999",
+			"canonical": {
+				"value": 3599,
+				"types": "int"
+			},
+			"signed_as": "3599"
+		},
+		{
+			"json": "2400.5",
+			"canonical": {
+				"value": 2400.5,
+				"types": "float"
+			},
+			"signed_as": "2400.5"
+		},
+		{
+			"json": "1e-5",
+			"canonical": {
+				"value": 1e-05,
+				"types": "float"
+			},
+			"signed_as": "0.00001"
+		},
+		{
+			"json": "100000.4",
+			"canonical": {
+				"value": 100000,
+				"types": "int"
+			},
+			"signed_as": "100000"
+		},
+		{
+			"json": "[1.0, 2.5, {\"a\": 3.0, \"b\": [4.0]}]",
+			"canonical": {
+				"value": [
+					1,
+					2.5,
+					{
+						"a": 3,
+						"b": [
+							4
+						]
+					}
+				],
+				"types": [
+					"int",
+					"float",
+					{
+						"a": "int",
+						"b": [
+							"int"
+						]
+					}
+				]
+			},
+			"signed_as": "[1,2.5,{\"a\":3,\"b\":[4]}]"
+		},
+		{
+			"json": "{\"z\": 1.0, \"a\": {\"y\": 2.0000001, \"x\": 0.5}}",
+			"canonical": {
+				"value": {
+					"z": 1,
+					"a": {
+						"y": 2,
+						"x": 0.5
+					}
+				},
+				"types": {
+					"z": "int",
+					"a": {
+						"y": "int",
+						"x": "float"
+					}
+				}
+			},
+			"signed_as": "{\"a\":{\"x\":0.5,\"y\":2},\"z\":1}"
+		},
+		{
+			"json": "\"text\"",
+			"canonical": {
+				"value": "text",
+				"types": "String"
+			},
+			"signed_as": "\"text\""
+		},
+		{
+			"json": "true",
+			"canonical": {
+				"value": true,
+				"types": "bool"
+			},
+			"signed_as": "true"
+		},
+		{
+			"json": "null",
+			"canonical": {
+				"value": null,
+				"types": "Nil"
+			},
+			"signed_as": "null"
+		}
+	],
+	"sign_dict": [
+		{
+			"json": "{\"name\": \"ROOKIE\", \"xp\": 1250, \"wins\": 3}",
+			"signed": {
+				"value": {
+					"name": "ROOKIE",
+					"xp": 1250,
+					"wins": 3,
+					"_sig": "a3a9b51b97af95dae52f7c1cf379d045195260bc345988017bd11314e09791ff"
+				},
+				"types": {
+					"name": "String",
+					"xp": "int",
+					"wins": "int",
+					"_sig": "String"
+				}
+			},
+			"signed_text": "{\"name\":\"ROOKIE\",\"wins\":3,\"xp\":1250}",
+			"file_text": "{\n\t\"_sig\": \"a3a9b51b97af95dae52f7c1cf379d045195260bc345988017bd11314e09791ff\",\n\t\"name\": \"ROOKIE\",\n\t\"wins\": 3,\n\t\"xp\": 1250\n}"
+		},
+		{
+			"json": "{}",
+			"signed": {
+				"value": {
+					"_sig": "b0b749048dbbe98a48ee545ddaae2fa9386a93b7ac83b0195634bac9ab3d15bc"
+				},
+				"types": {
+					"_sig": "String"
+				}
+			},
+			"signed_text": "{}",
+			"file_text": "{\n\t\"_sig\": \"b0b749048dbbe98a48ee545ddaae2fa9386a93b7ac83b0195634bac9ab3d15bc\"\n}"
+		},
+		{
+			"json": "{\"_sig\": \"old\", \"b\": 2.0, \"a\": 1}",
+			"signed": {
+				"value": {
+					"b": 2,
+					"a": 1,
+					"_sig": "996690ae4f1fe1cf9262af225bb6f1da0de3735e13fdf34ed8a36c3ff6998133"
+				},
+				"types": {
+					"b": "int",
+					"a": "int",
+					"_sig": "String"
+				}
+			},
+			"signed_text": "{\"a\":1,\"b\":2}",
+			"file_text": "{\n\t\"_sig\": \"996690ae4f1fe1cf9262af225bb6f1da0de3735e13fdf34ed8a36c3ff6998133\",\n\t\"a\": 1,\n\t\"b\": 2\n}"
+		},
+		{
+			"json": "{\"name\": \"JOSÉ\", \"modes\": {\"training\": {\"wins\": 1.0, \"matches\": 2.0}}, \"list\": [3.0, 0.5, \"x\", true, null]}",
+			"signed": {
+				"value": {
+					"name": "JOSÉ",
+					"modes": {
+						"training": {
+							"wins": 1,
+							"matches": 2
+						}
+					},
+					"list": [
+						3,
+						0.5,
+						"x",
+						true,
+						null
+					],
+					"_sig": "093957690145e9135278678af5da3042308f662b105592bb1c9b0ec3c0acd3b5"
+				},
+				"types": {
+					"name": "String",
+					"modes": {
+						"training": {
+							"wins": "int",
+							"matches": "int"
+						}
+					},
+					"list": [
+						"int",
+						"float",
+						"String",
+						"bool",
+						"Nil"
+					],
+					"_sig": "String"
+				}
+			},
+			"signed_text": "{\"list\":[3,0.5,\"x\",true,null],\"modes\":{\"training\":{\"matches\":2,\"wins\":1}},\"name\":\"JOSÉ\"}",
+			"file_text": "{\n\t\"_sig\": \"093957690145e9135278678af5da3042308f662b105592bb1c9b0ec3c0acd3b5\",\n\t\"list\": [\n\t\t3,\n\t\t0.5,\n\t\t\"x\",\n\t\ttrue,\n\t\tnull\n\t],\n\t\"modes\": {\n\t\t\"training\": {\n\t\t\t\"matches\": 2,\n\t\t\t\"wins\": 1\n\t\t}\n\t},\n\t\"name\": \"JOSÉ\"\n}"
+		}
+	],
+	"verify_dict": [
+		{
+			"case": "signed, through JSON (ints read back as floats)",
+			"input": {
+				"value": {
+					"_sig": "a3a9b51b97af95dae52f7c1cf379d045195260bc345988017bd11314e09791ff",
+					"name": "ROOKIE",
+					"wins": 3.0,
+					"xp": 1250.0
+				},
+				"types": {
+					"_sig": "String",
+					"name": "String",
+					"wins": "float",
+					"xp": "float"
+				}
+			},
+			"ok": true,
+			"data": {
+				"value": {
+					"name": "ROOKIE",
+					"wins": 3,
+					"xp": 1250
+				},
+				"types": {
+					"name": "String",
+					"wins": "int",
+					"xp": "int"
+				}
+			}
+		},
+		{
+			"case": "an edited value",
+			"input": {
+				"value": {
+					"_sig": "a3a9b51b97af95dae52f7c1cf379d045195260bc345988017bd11314e09791ff",
+					"name": "ROOKIE",
+					"wins": 3.0,
+					"xp": 999999.0
+				},
+				"types": {
+					"_sig": "String",
+					"name": "String",
+					"wins": "float",
+					"xp": "float"
+				}
+			},
+			"ok": false,
+			"data": {
+				"value": {
+					"name": "ROOKIE",
+					"wins": 3,
+					"xp": 999999
+				},
+				"types": {
+					"name": "String",
+					"wins": "int",
+					"xp": "int"
+				}
+			}
+		},
+		{
+			"case": "an added key",
+			"input": {
+				"value": {
+					"_sig": "a3a9b51b97af95dae52f7c1cf379d045195260bc345988017bd11314e09791ff",
+					"name": "ROOKIE",
+					"wins": 3.0,
+					"xp": 1250.0,
+					"coins": 5.0
+				},
+				"types": {
+					"_sig": "String",
+					"name": "String",
+					"wins": "float",
+					"xp": "float",
+					"coins": "float"
+				}
+			},
+			"ok": false,
+			"data": {
+				"value": {
+					"name": "ROOKIE",
+					"wins": 3,
+					"xp": 1250,
+					"coins": 5
+				},
+				"types": {
+					"name": "String",
+					"wins": "int",
+					"xp": "int",
+					"coins": "int"
+				}
+			}
+		},
+		{
+			"case": "unsigned",
+			"input": {
+				"value": {
+					"name": "ROOKIE",
+					"wins": 3.0,
+					"xp": 1250.0
+				},
+				"types": {
+					"name": "String",
+					"wins": "float",
+					"xp": "float"
+				}
+			},
+			"ok": false,
+			"data": {
+				"value": {
+					"name": "ROOKIE",
+					"wins": 3,
+					"xp": 1250
+				},
+				"types": {
+					"name": "String",
+					"wins": "int",
+					"xp": "int"
+				}
+			}
+		},
+		{
+			"case": "_sig a number",
+			"input": {
+				"value": {
+					"_sig": 12345.0,
+					"name": "ROOKIE",
+					"wins": 3.0,
+					"xp": 1250.0
+				},
+				"types": {
+					"_sig": "float",
+					"name": "String",
+					"wins": "float",
+					"xp": "float"
+				}
+			},
+			"ok": false,
+			"data": {
+				"value": {
+					"name": "ROOKIE",
+					"wins": 3,
+					"xp": 1250
+				},
+				"types": {
+					"name": "String",
+					"wins": "int",
+					"xp": "int"
+				}
+			}
+		},
+		{
+			"case": "_sig an array",
+			"input": {
+				"value": {
+					"_sig": [],
+					"name": "ROOKIE",
+					"wins": 3.0,
+					"xp": 1250.0
+				},
+				"types": {
+					"_sig": [],
+					"name": "String",
+					"wins": "float",
+					"xp": "float"
+				}
+			},
+			"ok": false,
+			"data": {
+				"value": {
+					"name": "ROOKIE",
+					"wins": 3,
+					"xp": 1250
+				},
+				"types": {
+					"name": "String",
+					"wins": "int",
+					"xp": "int"
+				}
+			}
+		},
+		{
+			"case": "_sig empty",
+			"input": {
+				"value": {
+					"_sig": "",
+					"name": "ROOKIE",
+					"wins": 3.0,
+					"xp": 1250.0
+				},
+				"types": {
+					"_sig": "String",
+					"name": "String",
+					"wins": "float",
+					"xp": "float"
+				}
+			},
+			"ok": false,
+			"data": {
+				"value": {
+					"name": "ROOKIE",
+					"wins": 3,
+					"xp": 1250
+				},
+				"types": {
+					"name": "String",
+					"wins": "int",
+					"xp": "int"
+				}
+			}
+		},
+		{
+			"case": "_sig in capitals",
+			"input": {
+				"value": {
+					"_sig": "A3A9B51B97AF95DAE52F7C1CF379D045195260BC345988017BD11314E09791FF",
+					"name": "ROOKIE",
+					"wins": 3.0,
+					"xp": 1250.0
+				},
+				"types": {
+					"_sig": "String",
+					"name": "String",
+					"wins": "float",
+					"xp": "float"
+				}
+			},
+			"ok": false,
+			"data": {
+				"value": {
+					"name": "ROOKIE",
+					"wins": 3,
+					"xp": 1250
+				},
+				"types": {
+					"name": "String",
+					"wins": "int",
+					"xp": "int"
+				}
+			}
+		},
+		{
+			"case": "signed for another device",
+			"input": {
+				"value": {
+					"_sig": "b5dd071c12d9a9420fa27b14895bbe2a0ba9979dfbd95ca5f4496e3471823330",
+					"name": "ROOKIE",
+					"wins": 3.0,
+					"xp": 1250.0
+				},
+				"types": {
+					"_sig": "String",
+					"name": "String",
+					"wins": "float",
+					"xp": "float"
+				}
+			},
+			"ok": false,
+			"data": {
+				"value": {
+					"name": "ROOKIE",
+					"wins": 3,
+					"xp": 1250
+				},
+				"types": {
+					"name": "String",
+					"wins": "int",
+					"xp": "int"
+				}
+			}
+		},
+		{
+			"case": "signed with a 32+ character secret",
+			"input": {
+				"value": {
+					"_sig": "8b065d973f9513f7b657edd8cdc4845bded9e12b46698d13ddf4aaeaff0ce212",
+					"name": "ROOKIE",
+					"wins": 3.0,
+					"xp": 1250.0
+				},
+				"types": {
+					"_sig": "String",
+					"name": "String",
+					"wins": "float",
+					"xp": "float"
+				}
+			},
+			"ok": false,
+			"data": {
+				"value": {
+					"name": "ROOKIE",
+					"wins": 3,
+					"xp": 1250
+				},
+				"types": {
+					"name": "String",
+					"wins": "int",
+					"xp": "int"
+				}
+			}
+		}
+	],
+	"next_mask": [
+		{
+			"state": "1",
+			"masks": [
+				"1082269761",
+				"1152992998833853505",
+				"-7269227409276787159",
+				"-768720241707614171",
+				"-8787613929710185883",
+				"-670945072575735807",
+				"6649003037685554801",
+				"-4048560413378782963",
+				"-882147874409215745",
+				"-909850196172856018",
+				"1961038621247813348",
+				"-2859679144435017847"
+			]
+		},
+		{
+			"state": "2147483647",
+			"masks": [
+				"2288094556161318848",
+				"141942546589872127",
+				"560906062220030432",
+				"2058255460045647875",
+				"5402752275753934371",
+				"882390531441264863",
+				"1040864647711501326",
+				"3796400587872524758",
+				"-8503165389384114203",
+				"-8667856321711375206",
+				"-2038414718243826717",
+				"-4559278986900093180"
+			]
+		},
+		{
+			"state": "4294967295",
+			"masks": [
+				"4576189113404760000",
+				"1436736237699526655",
+				"326289025037956576",
+				"-7990471579416432629",
+				"-2433029895737172949",
+				"3278224165583923923",
+				"-5438729717926557626",
+				"5564449892603861206",
+				"2599030334857795431",
+				"3373759226351041801",
+				"4129678110374849587",
+				"2670184260620071467"
+			]
+		},
+		{
+			"state": "0",
+			"masks": [
+				"625341585",
+				"667537016594922296",
+				"-6294692249300331058",
+				"-8747120924921807003",
+				"5448182319438236251",
+				"-8745562104131313521",
+				"-9024254533184051698",
+				"-4042798202418441278",
+				"-1363256985092823323",
+				"-9055013819127034264",
+				"2821120316412905588",
+				"-1289884162011328796"
+			]
+		},
+		{
+			"state": "625341585",
+			"masks": [
+				"667537016594922296",
+				"-6294692249300331058",
+				"-8747120924921807003",
+				"5448182319438236251",
+				"-8745562104131313521",
+				"-9024254533184051698",
+				"-4042798202418441278",
+				"-1363256985092823323",
+				"-9055013819127034264",
+				"2821120316412905588",
+				"-1289884162011328796",
+				"517887713606067449"
+			]
+		},
+		{
+			"state": "-1",
+			"masks": [
+				"1065361344",
+				"1152851127339773951",
+				"-500528458779259424",
+				"-3608609875749728261",
+				"7787753930988052516",
+				"7638074732452514532",
+				"1307333697786299377",
+				"-2737533040349185738",
+				"-2828193868249966012",
+				"6640945825110671600",
+				"2998132327059904369",
+				"5787264293685731743"
+			]
+		},
+		{
+			"state": "81985529216486895",
+			"masks": [
+				"4550888344034083252",
+				"6948936140223926455",
+				"4079058675277023958",
+				"4773079648400115395",
+				"-2463742900321401842",
+				"-3172990820953366522",
+				"-8124339445710594490",
+				"3909381247316393082",
+				"4173301227454077186",
+				"-4217814395021283920",
+				"-6349939096632085013",
+				"1680917763842829632"
+			]
+		},
+		{
+			"state": "-9223372036854775808",
+			"masks": [
+				"9151314442816847872",
+				"9222809086901354496",
+				"-5151559421804937216",
+				"-8646911318911090688",
+				"-8863332522201710592",
+				"6376639709877108736",
+				"-5846108841634185216",
+				"7187463532454084480",
+				"-6955651295873998721",
+				"-7171570079123374977",
+				"6420179771627998279",
+				"-7346232012391780449"
+			]
+		}
+	],
+	"checksum": [
+		{
+			"salt": "0",
+			"raw": "0",
+			"mask": "0",
+			"checksum": "0"
+		},
+		{
+			"salt": "0",
+			"raw": "200",
+			"mask": "1",
+			"checksum": "530887152200"
+		},
+		{
+			"salt": "0",
+			"raw": "-37",
+			"mask": "625341585",
+			"checksum": "4611685920208446082"
+		},
+		{
+			"salt": "0",
+			"raw": "162",
+			"mask": "-1",
+			"checksum": "4611685588408794621"
+		},
+		{
+			"salt": "0",
+			"raw": "9223372036854775807",
+			"mask": "12345",
+			"checksum": "4611686015772952111"
+		},
+		{
+			"salt": "0",
+			"raw": "-9223372036854775808",
+			"mask": "-2",
+			"checksum": "4611686018427387903"
+		},
+		{
+			"salt": "0",
+			"raw": "1250",
+			"mask": "81985529216486895",
+			"checksum": "639427314673113"
+		},
+		{
+			"salt": "25214903917",
+			"raw": "0",
+			"mask": "0",
+			"checksum": "25214903917"
+		},
+		{
+			"salt": "25214903917",
+			"raw": "200",
+			"mask": "1",
+			"checksum": "542335824933"
+		},
+		{
+			"salt": "25214903917",
+			"raw": "-37",
+			"mask": "625341585",
+			"checksum": "4611685936812328175"
+		},
+		{
+			"salt": "25214903917",
+			"raw": "162",
+			"mask": "-1",
+			"checksum": "4611685598561311632"
+		},
+		{
+			"salt": "25214903917",
+			"raw": "9223372036854775807",
+			"mask": "12345",
+			"checksum": "4611685995864416322"
+		},
+		{
+			"salt": "25214903917",
+			"raw": "-9223372036854775808",
+			"mask": "-2",
+			"checksum": "4611685993212483986"
+		},
+		{
+			"salt": "25214903917",
+			"raw": "1250",
+			"mask": "81985529216486895",
+			"checksum": "639415858725812"
+		},
+		{
+			"salt": "4611686018427387903",
+			"raw": "0",
+			"mask": "0",
+			"checksum": "4611686018427387903"
+		},
+		{
+			"salt": "4611686018427387903",
+			"raw": "200",
+			"mask": "1",
+			"checksum": "4611685487540235703"
+		},
+		{
+			"salt": "4611686018427387903",
+			"raw": "-37",
+			"mask": "625341585",
+			"checksum": "98218941821"
+		},
+		{
+			"salt": "4611686018427387903",
+			"raw": "162",
+			"mask": "-1",
+			"checksum": "430018593282"
+		},
+		{
+			"salt": "4611686018427387903",
+			"raw": "9223372036854775807",
+			"mask": "12345",
+			"checksum": "2654435792"
+		},
+		{
+			"salt": "4611686018427387903",
+			"raw": "-9223372036854775808",
+			"mask": "-2",
+			"checksum": "0"
+		},
+		{
+			"salt": "4611686018427387903",
+			"raw": "1250",
+			"mask": "81985529216486895",
+			"checksum": "4611046591112714790"
+		}
+	],
+	"speed_window [ticks_s, wall_s, result]": [
+		[
+			3.0,
+			3.0,
+			0
+		],
+		[
+			3.0,
+			3.3,
+			0
+		],
+		[
+			3.0,
+			1.5,
+			1
+		],
+		[
+			3.0,
+			6.0,
+			1
+		],
+		[
+			3.0,
+			-2.0,
+			-1
+		],
+		[
+			3.0,
+			0.0,
+			-1
+		],
+		[
+			3.0,
+			1.875,
+			0
+		],
+		[
+			3.0,
+			5.0,
+			0
+		],
+		[
+			3.0,
+			1.87,
+			1
+		],
+		[
+			3.0,
+			5.01,
+			1
+		],
+		[
+			0.0,
+			3.0,
+			1
+		],
+		[
+			1e-09,
+			1e-09,
+			0
+		],
+		[
+			3.2,
+			2.0,
+			0
+		]
+	],
+	"signer_digests [text, hex digests]": [
+		[
+			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			[
+				"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+			]
+		],
+		[
+			"01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF\n",
+			[
+				"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+			]
+		],
+		[
+			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n\nabababababababababababababababababababababababababababababababab\n",
+			[
+				"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+				"abababababababababababababababababababababababababababababababab"
+			]
+		],
+		[
+			"",
+			[]
+		],
+		[
+			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd",
+			[]
+		],
+		[
+			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdez",
+			[]
+		],
+		[
+			"  0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF\t\r\n",
+			[
+				"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+			]
+		],
+		[
+			"0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd",
+			[]
+		],
+		[
+			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			[]
+		],
+		[
+			"-123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			[
+				"",
+				"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+			]
+		],
+		[
+			"+123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			[
+				""
+			]
+		],
+		[
+			"\u0001\u001f 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef \u000b\f",
+			[
+				"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+			]
+		],
+		[
+			" 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			[]
+		],
+		[
+			"١123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			[]
+		],
+		[
+			":\n \t\n:::",
+			[]
+		]
+	]
+}

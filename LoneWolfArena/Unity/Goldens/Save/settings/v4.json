@@ -1,0 +1,16 @@
+{
+	"bogus": 1,
+	"crosshair_color": 2,
+	"crosshair_size": 50,
+	"damage_numbers": false,
+	"difficulty": 2,
+	"dynamic_joystick": false,
+	"graphics": 2,
+	"sens_fire": 30,
+	"sens_general": 150,
+	"sens_reddot": 120,
+	"sens_sniper": 60,
+	"settings_version": 4,
+	"show_fps": true,
+	"vibration": false
+}

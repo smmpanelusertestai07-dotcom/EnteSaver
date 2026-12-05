@@ -8,6 +8,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(WolfArenaAssets)Tests/Server/**/*.cs" />
+    <!-- Tests/Core/CultureFixture.cs (the foundation lane's): the whole test assembly runs under
+         WA_TEST_CULTURE, de-DE in Tools/dotnet_test.sh's second run. -->
+    <Compile Include="$(WolfArenaAssets)Tests/Core/CultureFixture.cs" Link="CultureFixture.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- NUnit 3 (Unity's Test Framework is NUnit 3 too): Assert.That and the classic asserts work in both. -->
