@@ -10,7 +10,7 @@ extends Node
 ## - an online opponent's jump plays the take-off, a step off a ledge the fall
 ## - the base-clip toe fix holds and is applied once (clips are shared by all characters)
 ## - procedural layers: the lean into a running turn, the sprint's forward bend, the lobby's look
-##   round (and none of it after the lobby)
+##   round (and none of it after the lobby); STAND TALL (CharacterModel.STANCE) holds its own loop
 ## - weapon swap changes the model at the lowest point of the clip, not at once
 ## - hit flinches are rate limited
 ## - a thrown grenade leaves the hand at the release frame, not on the input
@@ -82,7 +82,7 @@ func _check_clips_and_toes() -> void:
 	var m1 := _model()
 	for clip in ["reload", "pump", "heal", "throw", "swap", "hit_react", "prone_idle", "prone_fwd", "punch_r", "punch_l",
 			"carry_idle", "carry_run_a", "carry_run_b", "sprint_fwd", "jump_air", "jump_land", "victory_pose", "prone_up",
-			"lobby_hip", "lobby_shift", "lobby_look"]:
+			"lobby_hip", "lobby_shift", "lobby_look", CharacterModel.STANCE]:
 		_expect(m1.anim.has_animation(clip), "clip merged: " + clip)
 	var toe1 := _lowest_toe(m1, "run_fwd")
 	var m2 := _model()      # second character: must not flip the shared clips back
@@ -90,7 +90,7 @@ func _check_clips_and_toes() -> void:
 	_expect(toe1 > -0.035, "run_fwd toes stay above the floor (lowest tip %.3f m)" % toe1)
 	_expect(absf(toe1 - toe2) < 0.002, "toe fix applied once (second model %.3f m)" % toe2)
 	for clip in ["crouch_fwd", "prone_fwd", "reload", "sprint_fwd", "carry_idle", "runx_fwd", "runx_left", "runx_right", "runx_back",
-			"jump_land", "prone_up", "victory_pose", "lobby_hip", "lobby_shift", "lobby_look"]:
+			"jump_land", "prone_up", "victory_pose", "lobby_hip", "lobby_shift", "lobby_look", CharacterModel.STANCE]:
 		var lo := _lowest_toe(m1, clip)
 		_expect(lo > -0.035, "%s toes stay above the floor (lowest tip %.3f m)" % [clip, lo])
 	m1.queue_free()
@@ -247,6 +247,17 @@ func _check_stance_clips() -> void:
 	m._gesture_in = 0.0
 	m._process(dt)                  # second: a gesture clip
 	_expect(String(m.anim.current_animation) in CharacterModel.LOBBY_GESTURES, "the lobby plays a gesture clip (%s)" % m.anim.current_animation)
+	# STAND TALL (the lobby's own pose): its loop and nothing over it, however long the hero stands
+	m.revive()
+	m.pose_choice = CharacterModel.STANCE
+	m.play_lobby(true)
+	var still := true
+	for _i in 40:
+		m._gesture_in = 0.0
+		m._process(0.25)
+		still = still and m.anim.current_animation == CharacterModel.STANCE and absf(m.aim_mod.twist) < 0.001
+	_expect(still and m.anim.get_animation(CharacterModel.STANCE).loop_mode == Animation.LOOP_LINEAR,
+		"STAND TALL: the lobby holds its loop (no gesture, cheer or look round over it)")
 	m.revive()
 	m.queue_free()
 

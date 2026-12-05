@@ -171,7 +171,7 @@ const DEFAULT_PROFILE := {
 	"avatar": "emblem",          # profile picture: the emblem, a drawn one or an outfit's portrait (avatar_ids)
 	"banner": "default",         # name card background (BANNERS)
 	"signature": "",             # a line under the name: clean_name characters, SIGNATURE_MAX at most
-	"lobby_pose": "",            # WARDROBE > LOBBY POSE: a LOBBY_POSES clip, "" = a random gesture now and then
+	"lobby_pose": "",            # WARDROBE > LOBBY POSE: a LOBBY_POSES value, "" = the game's own (STAND TALL)
 	"victory_pose": "",          # WARDROBE > VICTORY POSE: a VICTORY_POSES clip, "" = the game's own choice
 	# Lifetime numbers of counted matches, like Fighter.stats: shots and hits per trigger pull,
 	# headshots = hits with a head pellet, damage dealt in HP, time_played in seconds.
@@ -197,8 +197,11 @@ const DEFAULT_PROFILE := {
 	# "with" (the friend on this player's team, "" when none).
 	"history": [],
 }
-## The poses WARDROBE offers (CharacterModel clips; "" = random / the game's own choice).
-const LOBBY_POSES := ["", "lobby_hip", "lobby_shift", "lobby_look"]
+## The poses WARDROBE offers. LOBBY POSE: "" the game's own, STAND TALL (CharacterModel.STANCE; up to
+## 1.13 "" was a random gesture now and then, so every player who never chose stands tall now),
+## "random" a random gesture now and then, else a gesture clip (lobby_pose_clip). VICTORY POSE: ""
+## the game's own choice, else a clip. An unknown value reads as "" (an older game reads "random" so).
+const LOBBY_POSES := ["", "random", "lobby_hip", "lobby_shift", "lobby_look"]
 const VICTORY_POSES := ["", "victory", "victory_pose"]
 ## Lifetime counters (whole numbers, 0..COUNTER_MAX) and the ones kept per mode (in "modes").
 const PROFILE_COUNTERS := ["matches", "wins", "kills", "xp", "deaths", "headshots", "damage", "shots", "hits",
@@ -548,6 +551,14 @@ func _save_json(path: String, data: Dictionary) -> void:
 	if autotest != "":
 		return
 	write_json(path, data)
+
+
+## What a LOBBY POSE value (LOBBY_POSES) has the hero do (CharacterModel.pose_choice): "" stands tall
+## (CharacterModel.STANCE), "random" makes a random gesture now and then (""), a gesture clip is itself.
+func lobby_pose_clip(v: String) -> String:
+	if v == "":
+		return CharacterModel.STANCE
+	return "" if v == "random" else v
 
 
 ## A save as written by write_json: the file, or its previous version (path + ".bak") when the file

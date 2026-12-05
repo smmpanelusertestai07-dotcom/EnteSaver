@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dl1xvwg0i1kks"
-path="res://.godot/imported/character_wolf_Hood_glow.png-b614c435e83e95d3d6dd172bc9511c26.ctex"
+uid="uid://sw5s2mh50las"
+path="res://.godot/imported/character_wolf_Gear_glow.png-587c7cb29ea88c6ddc0d4130be192ac6.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/character/character_wolf_Hood_glow.png"
-dest_files=["res://.godot/imported/character_wolf_Hood_glow.png-b614c435e83e95d3d6dd172bc9511c26.ctex"]
+source_file="res://assets/character/character_wolf_Gear_glow.png"
+dest_files=["res://.godot/imported/character_wolf_Gear_glow.png-587c7cb29ea88c6ddc0d4130be192ac6.ctex"]
 
 [params]
 
