@@ -43,10 +43,12 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       The slots, who holds them, the Unity Editors running, the slots' free disk.
   Tools/dotnet_test.sh [filter]
       check_project.py and its unit tests, then the engine-free assemblies' NUnit tests under dotnet,
-      twice: as the machine is, then under de-DE (WA_TEST_CULTURE=de-DE, which the CultureFixture of
-      Tests/Core, linked into every Dotnet test project, reads: a number or text that depends on the
-      culture breaks there as it would on a phone set to German). Seconds, no Unity, one MSBuild node.
-      The filter is dotnet test's (for example "FullyQualifiedName~Wa1"); both runs use it.
+      twice: as the machine is, then under de-DE (the locale de_DE.UTF-8, from which .NET takes the
+      tests' culture, and WA_TEST_CULTURE=de-DE, which the CultureFixture of Tests/Core, linked into
+      every Dotnet test project, reads: a number or text that depends on the culture breaks there as it
+      would on a phone set to German). dotnet's own messages stay English (DOTNET_CLI_UI_LANGUAGE=en):
+      the script counts its "Passed:" lines. Seconds, no Unity, one MSBuild node. The filter is dotnet
+      test's (for example "FullyQualifiedName~Wa1"); both runs use it.
   python3 Tools/check_project.py
       The house rules below, in a second. Fix every line it prints.
   uwrun exit codes: 0 ok, 1 failed, 2 usage, 3 setup problem (or too little free disk: THE MACHINE),
