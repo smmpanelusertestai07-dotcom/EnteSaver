@@ -779,6 +779,8 @@ a.nm:focus-visible, a.ref:focus-visible { outline-offset: -10px; }
 
 /* copy a UPI id or an id */
 .copy { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 2px 2px 2px 12px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--field); }
+/* (anywhere breaks inside a word only when a part between the <wbr>s of copyBox() is longer than
+   the line, and keeps the box free to shrink) */
 .copy .mono { flex: 1; min-width: 0; padding: 8px 0; font-size: 15px; overflow-wrap: anywhere; }
 .copy .icon-btn.done { color: var(--good); }
 
@@ -818,7 +820,7 @@ a.nm:focus-visible, a.ref:focus-visible { outline-offset: -10px; }
   .wd { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 12px 20px; }
 }
 @container page (min-width: 820px) {
-  .wd { grid-template-columns: 150px minmax(0, 1.3fr) minmax(0, 1fr) 270px; align-items: center; gap: 16px; }
+  .wd { grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1.4fr) 270px; align-items: center; gap: 16px; }
   .wd-top { flex-direction: column; gap: 6px; }
 }
 

@@ -360,7 +360,9 @@
         toast(`Copying did not work here: select ${what} and copy it.`, 'bad');
       }
     });
-    return h('div.copy', null, h('span.mono', { text }), btn);
+    // (a <wbr> after each "@" and ".": a UPI id that needs two lines breaks there, not inside a word)
+    const parts = String(text).split(/(?<=[@.])/);
+    return h('div.copy', null, h('span.mono', null, parts.map((p, i) => (i ? [h('wbr'), p] : p))), btn);
   }
 
   const emptyBox = (ico, title, text) => h('div.empty', null, icon(ico), h('b', { text: title }), text ? h('span', { text }) : null);

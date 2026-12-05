@@ -138,6 +138,8 @@ async function seed(env) {
   order(rich, 'paid', '12345.50', 12345, 20 * MIN);
   order(priya, 'pending', '10.00', 10, 2 * MIN);
   order(sneha, 'failed', '10.00', 10, 90 * MIN);
+  // a long UPI id: on a phone it takes two lines, broken after its "@" or a dot
+  assert.equal((await post(env, rich, '/v1/withdraw', { upi: 'player45.long.upi.id.example@okhdfcbank', amount: 100 })).status, 200);
   order({ id: 'de1e7ed0'.repeat(4) }, 'orphan', '20.00', 200, 30 * MIN);
   // the download site's counter (wa-dl writes it, HOME's DOWNLOADS reads it): two builds, ten days
   const today = Math.floor((now + 330 * MIN) / (1440 * MIN));
@@ -240,9 +242,10 @@ const settled = (page) => page.waitForFunction(() => !document.querySelector('ma
 
 // What every screen must be: no wider than the screen, no <img> (player text put in as markup),
 // every target (every link too) at least 44 x 44 px, every control named for a screen reader, every
-// big number on one line inside its card. A link inside a line of text (a player's name, a
-// reference) gets its 44 px from padding over the text around it: a tap near each edge of that
-// box must reach the link, not a box that clips it or another link over it. Then a screenshot.
+// big number on one line inside its card, a UPI id broken only after its "@" or a dot. A link
+// inside a line of text (a player's name, a reference) gets its 44 px from padding over the text
+// around it: a tap near each edge of that box must reach the link, not a box that clips it or
+// another link over it. Then a screenshot.
 async function check(page, tag, out, name, fullPage = true) {
   await settled(page);
   await page.waitForTimeout(200);
@@ -271,6 +274,22 @@ async function check(page, tag, out, name, fullPage = true) {
     }
     for (const [e, left, y] of scrolled) e.scrollTo(left, y);
     for (const t of toasts) t.style.visibility = '';
+    // a UPI id on two lines breaks after its "@" or a dot, not inside a word
+    for (const el of top.querySelectorAll('.copy .mono')) {
+      if (!shown(el) || !el.textContent.includes('@')) continue;
+      let [y0, seen] = [null, ''];
+      for (const t of el.childNodes) {
+        if (t.nodeType !== Node.TEXT_NODE) continue;
+        for (let i = 0; i < t.length; i++) {
+          const rg = document.createRange();
+          rg.setStart(t, i);
+          rg.setEnd(t, i + 1);
+          const y = Math.round(rg.getBoundingClientRect().top);
+          if (y0 !== null && y > y0 + 2 && !/[@.]$/.test(seen)) res.split.push(`the UPI id "${el.textContent}" breaks inside a word: "${seen}" / "${el.textContent.slice(seen.length)}"`);
+          [y0, seen] = [y, seen + t.data[i]];
+        }
+      }
+    }
     // a big number (a card's figure) is never split over two lines, nor wider than its box
     for (const el of top.querySelectorAll('.stat-value, .wallet-value')) {
       if (!shown(el)) continue;
@@ -315,7 +334,7 @@ async function check(page, tag, out, name, fullPage = true) {
   if (found.imgs) problems.push(`${tag} ${name}: an <img> element is on the page (text put in as markup?)`);
   for (const x of [...new Set(found.small)].slice(0, 6)) problems.push(`${tag} ${name}: smaller than 44 px: ${x}`);
   for (const x of [...new Set(found.cut)].slice(0, 6)) problems.push(`${tag} ${name}: a link's tap area is cut: ${x}`);
-  for (const x of [...new Set(found.split)].slice(0, 6)) problems.push(`${tag} ${name}: a big number does not fit: ${x}`);
+  for (const x of [...new Set(found.split)].slice(0, 6)) problems.push(`${tag} ${name}: ${x.startsWith('the UPI id') ? x : `a big number does not fit: ${x}`}`);
   for (const x of [...new Set(found.strips)].slice(0, 6)) problems.push(`${tag} ${name}: ${x}`);
   for (const x of [...new Set(found.unnamed)].slice(0, 6)) problems.push(`${tag} ${name}: no name for a screen reader: ${x}`);
   const file = join(out, `${tag}-${name}.png`);
