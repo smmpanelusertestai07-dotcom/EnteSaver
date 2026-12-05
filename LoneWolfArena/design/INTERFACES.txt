@@ -1669,8 +1669,9 @@ Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite
   on the room list (REFRESH: force), `fetch_me()` / `fetch_status()` on COINS; in a paid match `/beat`
   every `BEAT_S` and `report_result` at its end. State: `coins` (-1 unknown), `test_mode`, `daily`,
   `ledger`, `invites` (CARDs), `open_list`, `active_tid`, `paid` (the challenge this phone hosts or
-  joined; see its doc), signals coins_changed, invites_changed, open_changed, account_changed,
-  paid_changed. Errors in words: `err_text(err)` (SERVER.txt's table, "net" = NO_ANSWER).
+  joined; see its doc), `in_paid_room()` (either: RESTORE COINS waits), signals coins_changed,
+  invites_changed, open_changed, account_changed, paid_changed (also when active_tid changed).
+  Errors in words: `err_text(err)` (SERVER.txt's table, "net" = NO_ANSWER).
 - Recovery code: `keep_recovery(code, id)` (user://server_recovery.json, hello's first answer),
   `kept_recovery(id)`, `drop_recovery()` (I SAVED IT); never sent anywhere.
 - Hook points: CREATE ROOM with a fee (LobbyFriends._create_paid: `Cloud.reserve_room_code`, then
@@ -1688,8 +1689,10 @@ Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite
   > ONLINE > PAID CHALLENGE INVITES.
 - Node names: CoinPill (lobby top bar), COINS page CoinsPage / CoinsBalance / CoinsCount / CoinsDaily /
   CoinsLedger (CoinsRow_<n>) / CoinsPacks (CoinsBuy_<pack id>) / CoinsPlayerId /
-  CoinsRecovery (CoinsRecoveryCode, CoinsSaved) / CoinsRestore; RESTORE popup RestoreCode, RestoreGo,
-  RestoreNote; the fee question FeeHead, FeeText, FeeLine, ConfirmCancel, ConfirmOk; the invite
+  CoinsRecovery (CoinsRecoveryCode, CoinsSaved) / CoinsRestore (greyed while Server.in_paid_room(),
+  CoinsRestoreWait under it); RESTORE popup RestoreCode, RestoreGo, RestoreNote; COINS RESTORED's
+  NoticeText (LobbyCoins.restored_text); the WELCOME BONUS WelcomeBonus (BonusAmount, BonusText,
+  BonusRule, BonusOk); the fee question FeeHead, FeeText, FeeLine, ConfirmCancel, ConfirmOk; the invite
   PaidInvite (InviteHost, InviteRoom, InviteSize, InviteEntry, InvitePool, InviteJoin, InviteLater,
   InviteMute); CREATE ROOM RoomFee_<0|5|..|50>, RoomFeeLine; the room RoomPaid, RoomInviteAll; the list
   rows' meta "paid" (the CARD), RoomSheetFee; results PaidOutcome, PaidLine.

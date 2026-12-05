@@ -721,6 +721,7 @@ static func open_page(lobby: Lobby, focus := "") -> void:
 	Server.account_changed.connect(follow.later)
 	Server.coins_changed.connect(follow.later.unbind(1))
 	Server.config_changed.connect(follow.later)
+	Server.paid_changed.connect(follow.later)          # (RESTORE COINS greyed while in a paid room)
 	Server.fetch_me()
 	var open_n := Server.open_orders().size()
 	if open_n > 0:
@@ -1731,7 +1732,17 @@ static func check_text(ok: bool, state: String, err: String, n: int) -> String:
 	return "NOT PAID YET"
 
 
-## ACCOUNT: the player ID, the recovery code while it is kept here (I SAVED IT), RESTORE COINS.
+## What RESTORE COINS says while this account is in a paid room (CoinsRestoreWait under it greyed, and
+## RestoreNote when the server refused it: 409 "busy" {mine: true}): its fee is held there until the
+## room ends or the player leaves it.
+const RESTORE_MINE := "YOU ARE IN A PAID ROOM: LEAVE IT, OR WAIT FOR ITS MATCH TO END, THEN RESTORE"
+## COINS RESTORED's line when this phone's own welcome bonus went back (restored_text).
+const BONUS_BACK_FMT := "This phone's welcome bonus (%d %s) went back: one welcome bonus per player."
+
+
+## ACCOUNT: the player ID, the recovery code while it is kept here (I SAVED IT), RESTORE COINS: greyed
+## while this account is in a paid room (Server.in_paid_room: the server would refuse it, 409 "busy"
+## {mine: true}), RESTORE_MINE under it (CoinsRestoreWait).
 static func _account(lobby: Lobby, col: VBoxContainer) -> void:
 	col.add_child(UI.section("ACCOUNT"))
 	var cloud := Game.cloud
@@ -1791,8 +1802,14 @@ static func _account(lobby: Lobby, col: VBoxContainer) -> void:
 	rrow.add_child(rl)
 	var restore := UI.button("RESTORE COINS", 18, "light", Vector2(220, UI.TOUCH_MIN))
 	restore.name = "CoinsRestore"
+	restore.disabled = Server.in_paid_room()
 	restore.pressed.connect(func() -> void: restore_popup(lobby))
 	rrow.add_child(restore)
+	if restore.disabled:
+		var wait := UI.label(RESTORE_MINE, 15, UI.ACCENT, "bold")
+		wait.name = "CoinsRestoreWait"
+		wait.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(wait)
 
 
 ## RESTORE COINS: the old phone's recovery code (ABCD-EFGH-JKLM), then /v1/recover: its coins and
@@ -1845,19 +1862,31 @@ static func restore_popup(lobby: Lobby) -> void:
 				return
 			go.disabled = false
 			if ok:
-				lobby.dialogs.notice("COINS RESTORED", "Your coins and diamonds are on this phone now: %d in all." % int(data.get("coins", Server.coins)))
+				lobby.dialogs.notice("COINS RESTORED", restored_text(int(data.get("coins", Server.coins)), ServerApi.bonus_back_of(data)))
 				return
-			note.text = restore_error(err))
+			note.text = restore_error(err, data))
 	go.pressed.connect(send)
 	le.text_submitted.connect(func(_s: String) -> void: send.call())
 
 
+## What COINS RESTORED says: the coins and diamonds on this phone now (`coins`, in all) and, when the
+## server gave this phone's own welcome bonus back (`bonus_back`, recover's answer: one welcome bonus
+## per player), a line that says so: no coins that seem to vanish.
+static func restored_text(coins: int, bonus_back: int) -> String:
+	var t := "Your coins and diamonds are on this phone now: %d in all." % coins
+	if bonus_back > 0:
+		t += "\n" + BONUS_BACK_FMT % [bonus_back, "coin" if bonus_back == 1 else "coins"]
+	return t
+
+
 ## What RESTORE COINS says when the server did not move the coins: CODE NOT FOUND, THIS IS YOUR OWN
-## CODE, the old account in a live challenge ("busy"), a maintenance (NOT AVAILABLE RIGHT NOW and the
+## CODE, the old account in a live challenge ("busy"), this account in one ("busy" with mine in the
+## answer `data`: its fee is held there, RESTORE_MINE), a maintenance (NOT AVAILABLE RIGHT NOW and the
 ## server's text), the server's own words, or no answer; any other answer: the code did not work.
-static func restore_error(err: String) -> String:
+static func restore_error(err: String, data := {}) -> String:
 	if err == "busy":
-		return "THAT PHONE IS IN A PAID CHALLENGE: TRY AGAIN WHEN ITS MATCH IS OVER"
+		var mine: bool = data.get("mine") is bool and bool(data.mine)
+		return RESTORE_MINE if mine else "THAT PHONE IS IN A PAID CHALLENGE: TRY AGAIN WHEN ITS MATCH IS OVER"
 	if err in ["maintenance", "off"]:
 		return Server.err_why(err)
 	if err == "net" or ServerApi.ERR_TEXT.has(err):
@@ -2015,8 +2044,14 @@ static func process(lf: LobbyFriends) -> void:
 		show_invite(lf, card)
 
 
+## The WELCOME BONUS's rule (BonusRule): RESTORE COINS from an old phone that had its own gives this
+## account's back (the server's recover: one welcome bonus per player).
+const BONUS_RULE := "One welcome bonus per player: if you RESTORE COINS from an old phone that had one, you keep that phone's bonus and this one goes back."
+
+
 ## The WELCOME BONUS (WelcomeBonus): a pile of coins, "+10 COINS" (BonusAmount: the ledger row's
-## amount), what they are for, OK (BonusOk). Shown once: Server.bonus_shown keeps it as seen.
+## amount), what they are for (BonusText), one per player (BonusRule), OK (BonusOk). Shown once:
+## Server.bonus_shown keeps it as seen.
 static func show_bonus(lobby: Lobby) -> void:
 	var n := int(Server.bonus_due.get("d", 0))
 	Server.bonus_shown()
@@ -2044,6 +2079,12 @@ static func show_bonus(lobby: Lobby) -> void:
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.custom_minimum_size = Vector2(540, 0)
 	v.add_child(t)
+	var rule := UI.label(BONUS_RULE, 16, UI.TEXT_DIM, "semi")
+	rule.name = "BonusRule"
+	rule.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rule.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rule.custom_minimum_size = Vector2(540, 0)
+	v.add_child(rule)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(row)

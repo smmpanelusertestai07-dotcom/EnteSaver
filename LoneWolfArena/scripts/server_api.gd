@@ -66,7 +66,7 @@ signal coins_changed(coins: int)   # the whole balance or its WINNING part chang
 signal invites_changed
 signal open_changed            # /v1/t/open came: the room list marks its PAID rows
 signal account_changed         # /v1/me came (the ledger), or the recovery code changed
-signal paid_changed            # the paid challenge this phone is in came, started or went
+signal paid_changed            # the paid challenge this phone is in came, started or went (or the server's: active_tid)
 signal full_changed            # a first hello was refused: the server holds all the accounts it takes
 signal coins_added(n: int)     # a kept UPI order turned out paid (check_orders): the coin burst
 signal config_changed          # the runtime settings changed (cfg: GET /v1/status, a 503 / 403 "off" answer)
@@ -255,7 +255,7 @@ var cfg_ms := -1
 ## A welcome bonus to show once ({} none): {d: its coins, at: its time (unix ms)} (bonus_ready).
 var bonus_due := {}
 var bonus_path := BONUS_PATH           # (tests: a file of their own)
-## The challenge the server says this account is in ("" none: /v1/lobby, /v1/me).
+## The challenge the server says this account is in ("" none: /v1/lobby, /v1/me; _set_active).
 var active_tid := ""
 ## Invite CARDs not shown yet, newest first (the lobby shows one at a time: next_invite).
 var invites: Array = []
@@ -590,7 +590,7 @@ func poll_lobby() -> void:
 			return
 		_since = maxi(_since, int(data.get("now", 0)))
 		_take_coins(data, "coins", true)
-		active_tid = String(data.get("active", "")) if data.get("active") is String else ""
+		_set_active(data.get("active"))
 		take_invites(data.get("invites", [])))
 
 
@@ -599,13 +599,30 @@ func fetch_me(done := Callable()) -> void:
 	request("GET", "/v1/me", null, func(ok: bool, data: Dictionary, err: String) -> void:
 		if ok:
 			_take_coins(data, "coins", true)
-			active_tid = String(data.get("active", "")) if data.get("active") is String else ""
+			_set_active(data.get("active"))
 			ledger = clean_ledger(data.get("ledger", []))
 			ledger_ms = Time.get_ticks_msec()
 			_check_bonus()
 			account_changed.emit()
 		if done.is_valid():
 			done.call(ok, data, err))
+
+
+## The challenge the server says this account is in (an answer's "active": "" none): paid_changed
+## when it changed (the COINS page greys RESTORE COINS meanwhile: in_paid_room).
+func _set_active(v: Variant) -> void:
+	var tid := String(v) if v is String else ""
+	if tid != active_tid:
+		active_tid = tid
+		paid_changed.emit()
+
+
+## Whether this account is in a paid room: one this phone made or joined (paid: until its match is
+## over), or the one the server last said it is in (active_tid: also a room joined before the app
+## was started again). RESTORE COINS waits for its end: the server refuses it meanwhile (409 "busy"
+## {mine: true}), as the fee held there is out of reach of the welcome bonus' take-back.
+func in_paid_room() -> bool:
+	return active_tid != "" or not paid.is_empty()
 
 
 ## POST /v1/recover: the coins of the account `code` belongs to move onto this one (RESTORE COINS),
@@ -1885,6 +1902,8 @@ func drop_paid(done := Callable()) -> void:
 	request("POST", "/v1/t/%s/%s" % [tid, what], {}, func(ok: bool, data: Dictionary, _err: String) -> void:
 		if ok:
 			_take_coins(data)
+			if active_tid == tid:
+				_set_active("")              # (out of it: RESTORE COINS at once, not a poll later)
 		if done.is_valid():
 			done.call(), true)
 

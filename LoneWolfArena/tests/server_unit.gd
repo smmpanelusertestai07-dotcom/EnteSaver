@@ -32,7 +32,11 @@ extends RefCounted
 ##   export_presets.cfg's version/code), the server's account limit in SERVER IS FULL; withdrawals
 ##   closed while the server sells a coin for less than a diamond pays out;
 ## - the welcome bonus: a ledger's "bonus" row due once per account and row, then kept as shown;
-##   never once it went back (RESTORE COINS's bonus_back, a take-back row: one per player);
+##   never once it went back (RESTORE COINS's bonus_back, a take-back row: one per player), and
+##   COINS RESTORED says it went back;
+## - RESTORE COINS waits while this account is in a paid room (in_paid_room: one made or joined
+##   here, or the server's "active"; out of it when /leave or /cancel is answered): the server's
+##   409 "busy" {mine: true} in words (YOU ARE IN A PAID ROOM ...);
 ## - the built-in packs are the server's own (server/src/config.js), every version name the same.
 ## The settings' version 10 (PAID CHALLENGE INVITES) is in tests/run_tests.gd's _test_settings_v6.
 
@@ -89,6 +93,7 @@ static func run(runner: Node) -> void:
 	me._version()
 	me._bonus()
 	me._bonus_back()
+	me._paid_room()
 	me.cloud.free()
 
 
@@ -675,6 +680,12 @@ func _texts() -> void:
 		and LobbyCoins.restore_error("net") == ServerApi.NO_ANSWER
 		and LobbyCoins.restore_error("maintenance") == "NOT AVAILABLE RIGHT NOW: " + (Server.maintenance() if Server.maintenance() != "" else ServerApi.MAINTENANCE_TEXT),
 		"server: RESTORE COINS says why a code did not work (a maintenance: and the server's text)")
+	_check(LobbyCoins.restore_error("busy", {"ok": false, "err": "busy", "mine": true}) == LobbyCoins.RESTORE_MINE
+		and LobbyCoins.RESTORE_MINE == "YOU ARE IN A PAID ROOM: LEAVE IT, OR WAIT FOR ITS MATCH TO END, THEN RESTORE"
+		and LobbyCoins.restore_error("busy", {"ok": false, "err": "busy"}).begins_with("THAT PHONE IS IN A PAID CHALLENGE")
+		and LobbyCoins.restore_error("busy", {"mine": "true"}).begins_with("THAT PHONE IS IN A PAID CHALLENGE")
+		and LobbyCoins.restore_error("code", {"mine": true}) == "CODE NOT FOUND",
+		"server: RESTORE COINS refused as this account is in a paid room (409 busy, mine): YOU ARE IN A PAID ROOM ... (the old phone's: THAT PHONE ...)")
 	_check(ServerApi.coins_text(-1) == "--" and ServerApi.coins_text(0) == "0" and ServerApi.coins_text(1250) == "1250", "server: the coin pill's text")
 	_check(ServerApi.ledger_word("prize") == "PRIZE" and ServerApi.ledger_word("odd") == "ODD"
 		and ServerApi.clean_ledger([{"d": 5, "kind": "daily", "at": 3, "bal": 9}, {"x": 1}, "no"]) == [{"d": 5, "kind": "daily", "ref": "", "at": 3, "bal": 9}],
@@ -1180,6 +1191,13 @@ func _bonus_back() -> void:
 	_check(ServerApi.bonus_back_of({"bonus_back": 10}) == 10 and ServerApi.bonus_back_of({"bonus_back": 5.0}) == 5 and ServerApi.bonus_back_of({}) == 0
 		and ServerApi.bonus_back_of({"bonus_back": "10"}) == 0 and ServerApi.bonus_back_of({"bonus_back": -10}) == 0 and ServerApi.bonus_back_of({"bonus_back": 2.5}) == 0,
 		"bonus back: recover's bonus_back read (none, or not a whole number: 0)")
+	# what the player reads: COINS RESTORED's line, the WELCOME BONUS's rule
+	_check(LobbyCoins.restored_text(210, 0) == "Your coins and diamonds are on this phone now: 210 in all."
+		and LobbyCoins.restored_text(400, 10) == "Your coins and diamonds are on this phone now: 400 in all.\nThis phone's welcome bonus (10 coins) went back: one welcome bonus per player."
+		and LobbyCoins.restored_text(209, 1).ends_with("\nThis phone's welcome bonus (1 coin) went back: one welcome bonus per player."),
+		"bonus back: COINS RESTORED says the coins in all and, when it went back, this phone's welcome bonus (one per player)")
+	_check(LobbyCoins.BONUS_RULE.begins_with("One welcome bonus per player") and LobbyCoins.BONUS_RULE.contains("RESTORE COINS")
+		and LobbyCoins.BONUS_RULE.contains("this one goes back"), "bonus back: the WELCOME BONUS says one per player, and what RESTORE COINS does to it")
 	# the reviewer's case: a bonus due, not said yet (the COINS page over the lobby), then RESTORE
 	# COINS gives it back: never shown, and kept as shown even before the ledger is read again
 	var api := _api()
@@ -1217,4 +1235,53 @@ func _bonus_back() -> void:
 	_check(ready[0] == 3 and int(api.bonus_due.get("d", 0)) == 10 and not ServerApi.bonus_seen(cloud.my_id, now - 60000, path),
 		"bonus back: a restore with nothing given back keeps the WELCOME BONUS due")
 	ServerApi.drop_recovery(path)
+	api.free()
+
+
+## RESTORE COINS waits while this account is in a paid room: one this phone made or joined (paid), or
+## the one the server says it is in (active: also after the app was started again). paid_changed when
+## the server's changes (the COINS page follows it), not for the same answer again; out of it at once
+## when its /leave (or /cancel) is answered.
+func _paid_room() -> void:
+	var api := _api()
+	var changed := [0]
+	api.paid_changed.connect(func() -> void: changed[0] += 1)
+	_check(not api.in_paid_room() and api.active_tid == "", "paid room: none at first")
+	answers = [[200, {"ok": true, "coins": 180, "win_coins": 0, "active": "t5", "invites": [], "now": 1}]]
+	api.poll_lobby()
+	_check(api.in_paid_room() and api.active_tid == "t5" and changed[0] == 1,
+		"paid room: the server says this account is in one (/v1/lobby's active): in it, paid_changed")
+	answers = [[200, {"ok": true, "coins": 180, "win_coins": 0, "active": "t5", "ledger": []}]]
+	api.fetch_me()
+	_check(api.in_paid_room() and changed[0] == 1, "paid room: the same answer again: no paid_changed (the COINS page not built again)")
+	answers = [[200, {"ok": true, "coins": 200, "win_coins": 0, "active": "", "ledger": []}]]
+	api.fetch_me()
+	_check(not api.in_paid_room() and changed[0] == 2, "paid room: its match over (/v1/me's active \"\"): out of it, paid_changed")
+	answers = [[200, {"ok": true, "coins": 200, "win_coins": 0, "active": 5, "invites": []}]]
+	api.poll_lobby()
+	_check(not api.in_paid_room() and changed[0] == 2, "paid room: an active that is not a text: none")
+	# one this phone joins: in it at once; its /leave answered: out of it at once (not a poll later)
+	answers = [[200, {"ok": true, "coins": 180, "win_coins": 0}]]
+	api.join_challenge({"tid": "t6", "fee": 20, "code": "777777", "host": "h".repeat(32), "size": 1, "name": "DUEL"})
+	_check(api.in_paid_room() and api.active_tid == "", "paid room: joined here: in it before any poll")
+	answers = [[200, {"ok": true, "coins": 180, "win_coins": 0, "active": "t6", "invites": []}]]
+	api.poll_lobby()
+	answers = [[200, {"ok": true, "coins": 200, "win_coins": 0}]]
+	api.drop_paid()
+	_check(not api.in_paid_room() and api.paid.is_empty() and api.active_tid == "" and String(sent[-1].path).ends_with("/v1/t/t6/leave"),
+		"paid room: left (/leave answered): out of it at once")
+	# a /leave nobody answered: the server's word stands until it says otherwise
+	answers = [[200, {"ok": true, "coins": 180, "win_coins": 0}], [200, {"ok": true, "coins": 180, "win_coins": 0, "active": "t7", "invites": []}]]
+	api.join_challenge({"tid": "t7", "fee": 20, "code": "888888", "host": "h".repeat(32), "size": 1, "name": "DUEL"})
+	api.poll_lobby()
+	api.drop_paid()
+	_check(api.paid.is_empty() and api.in_paid_room() and api.active_tid == "t7", "paid room: a /leave not answered: still in it as the server last said")
+	answers = [[200, {"ok": true, "coins": 180, "win_coins": 0, "active": "t8", "invites": []}]]
+	api.poll_lobby()
+	answers = [[200, {"ok": true, "coins": 200, "win_coins": 0}]]
+	api.paid = {"tid": "t9", "role": "player", "code": "999999", "fee": 20, "size": 1, "started": false}
+	api.drop_paid()
+	_check(api.in_paid_room() and api.active_tid == "t8", "paid room: another room's /leave answered: the server's room still stands")
+	api.forget()
+	_check(not api.in_paid_room() and api.active_tid == "", "paid room: DELETE MY DATA forgets it")
 	api.free()

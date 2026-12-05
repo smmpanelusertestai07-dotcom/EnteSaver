@@ -5,12 +5,14 @@ extends Node
 ## machine) and the online service held still, free rooms put in the room list by hand:
 ##   tools/qa/capture.sh <out_dir> 1280x720 script:res://tests/shots_ui3.gd   (and 1560x720)
 ## The top bar's COINS and DIAMONDS at 0 with their "+", both rising (their bursts), the WELCOME
-## BONUS once, the lobby's notice line, CUSTOM ROOM's free tab and a free room's VIEW DETAILS, PAID
+## BONUS once (one per player), the lobby's notice line, CUSTOM ROOM's free tab and a free room's VIEW DETAILS, PAID
 ## CUSTOM's cards (ENTRY in coins, PRIZE POOL UP TO in diamonds, JOIN over VIEW DETAILS) and VIEW DETAILS
 ## (who paid, every rule, the room filling and closing while it is open, a SQUAD room with typed
 ## rules, a room started short of players with the server's pot, a player short of coins), CREATE PAID ROOM, NOT ENOUGH COINS, the COINS page
-## (both wallets, the total, ADD COINS cards; opened from the diamonds' "+": WIN DIAMONDS IN PAID
-## CUSTOM ROOMS), TRANSACTIONS (ALL with each row's wallet, ADDED, WITHDRAWALS with REQUESTED / PAID /
+## (both wallets, the total, ADD COINS cards; RESTORE COINS greyed in a paid room, refused by the
+## server for it, and COINS RESTORED with this phone's welcome bonus that went back, no WELCOME BONUS
+## after it; opened from the diamonds' "+": WIN DIAMONDS IN PAID CUSTOM ROOMS), TRANSACTIONS (ALL with
+## each row's wallet and a welcome bonus taken back, ADDED without it, WITHDRAWALS with REQUESTED / PAID /
 ## REJECTED and the notes, SERVER NOT REACHABLE), the UPI ID typed over a fake keyboard (KeyboardLift's
 ## bar), WITHDRAW short of diamonds (YOU NEED 100 DIAMONDS TO WITHDRAW), following the diamonds and
 ## the amounts offered while it is open (8 amounts: two rows inside the form) and with them, its request
@@ -26,12 +28,16 @@ const T3_RULES := "Pistols only, no grenades, no camping in the cargo bay, first
 const LONG_UPI := "wolf.player.prize.payouts.march.2026@okbank"
 const KB := 330                       # the fake keyboard's height (canvas px)
 const BONUS_FILE := "user://shots_ui3_bonus.json"
+const OLD_ID := "0123456789abcdef0123456789abcdef"     # the old phone's account (RESTORE COINS)
 
 var _fails := 0
 var _at: Node
 var _coins := 0                       # the whole balance the fake server says
 var _win := 0                         # its WINNING part (the diamonds)
 var _bonus_at := 0                    # the ledger's welcome bonus row (0: none)
+var _active := ""                     # the paid challenge the fake server says this account is in
+var _recover := ""                    # /v1/recover's answer: "mine" 409 busy (this account in a paid room), else moved
+var _restored_at := 0                 # when the coins were restored (0: never): the ledger's take-back
 var _cfg := {}                        # GET /v1/status's cfg ({}: an older server's none)
 var _tx_route := false
 var _hosts: Array = []                # [key, id] of the free and paid rooms' hosts
@@ -85,6 +91,8 @@ func run(at: Node) -> int:
 	var m := lobby.dialogs.modal
 	_check(m != null and m.find_child("WelcomeBonus", true, false) != null and _text(m, "BonusAmount") == "+10 COINS"
 		and m.find_child("BonusOk", true, false) != null, "WELCOME BONUS +10 COINS (the row's amount) over the lobby")
+	_check(_text(m, "BonusRule") == LobbyCoins.BONUS_RULE and _whole(m, "BonusRule") and _whole(m, "BonusOk") and _fits(m),
+		"WELCOME BONUS: one per player (what RESTORE COINS does to it), the whole popup on the screen")
 	await at.shot("u01c_welcome_bonus")
 	if m:
 		await _tap(m.find_child("BonusOk", true, false) as Control)
@@ -396,6 +404,64 @@ func run(at: Node) -> int:
 	sc.scroll_vertical = 2000
 	await at.wait(0.4)
 	await at.shot("u07_coins_account")
+	# this account in a paid room (the server's "active"): RESTORE COINS greyed and why under it; the
+	# page follows the server while it is open
+	_active = "t1"
+	Server.poll_lobby()
+	await _until(func() -> bool: return lobby.dialogs.modal.find_child("CoinsRestoreWait", true, false) != null, 3.0)
+	m = lobby.dialogs.modal
+	sc = m.find_child("CoinsScroll", true, false) as ScrollContainer
+	sc.scroll_vertical = 2000
+	await at.wait(0.4)
+	var restore := m.find_child("CoinsRestore", true, false) as Button
+	_check(restore != null and restore.disabled and restore.size.y >= 56.0 and _text(m, "CoinsRestoreWait") == LobbyCoins.RESTORE_MINE
+		and _whole(m, "CoinsRestoreWait", sc) and _fits(m), "in a paid room: RESTORE COINS greyed, YOU ARE IN A PAID ROOM ... under it")
+	await at.shot("u07b_restore_wait")
+	_active = ""
+	Server.poll_lobby()
+	await _until(func() -> bool: return lobby.dialogs.modal.find_child("CoinsRestoreWait", true, false) == null, 3.0)
+	m = lobby.dialogs.modal
+	restore = m.find_child("CoinsRestore", true, false) as Button
+	_check(restore != null and not restore.disabled and m.find_child("CoinsRestoreWait", true, false) == null,
+		"out of the paid room: RESTORE COINS usable again (the page open all along)")
+	# RESTORE refused: the server holds this account's fee in a paid room (409 "busy" {mine: true})
+	_recover = "mine"
+	await _tap(restore)
+	m = lobby.dialogs.modal
+	var code_box := m.find_child("RestoreCode", true, false) as LineEdit
+	if code_box:
+		code_box.text = "WXYZ-WXYZ-WXYZ"
+	await _tap(m.find_child("RestoreGo", true, false) as Control)
+	await _until(func() -> bool: return _text(lobby.dialogs.modal, "RestoreNote") != "RESTORING...", 3.0)
+	m = lobby.dialogs.modal
+	_check(_text(m, "RestoreNote") == LobbyCoins.RESTORE_MINE and _whole(m, "RestoreNote") and _whole(m, "RestoreGo") and _fits(m),
+		"RESTORE refused (this account in a paid room): YOU ARE IN A PAID ROOM: LEAVE IT, OR WAIT FOR ITS MATCH TO END, THEN RESTORE")
+	await at.shot("u07c_restore_busy")
+	# this phone's WELCOME BONUS not said yet (a popup over the lobby), then the coins of an old phone
+	# that had its own: this one goes back (one per player). COINS RESTORED says so; no WELCOME BONUS
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(BONUS_FILE))     # (a phone that has not said it)
+	Server.fetch_me()
+	await at.wait(0.5)
+	_check(not Server.bonus_due.is_empty() and lobby.dialogs.modal.find_child("RestoreCode", true, false) != null,
+		"a WELCOME BONUS due, not said over the RESTORE popup")
+	var before := _coins
+	_recover = ""
+	await _tap(m.find_child("RestoreGo", true, false) as Control)
+	await _until(func() -> bool: return lobby.dialogs.modal.find_child("NoticeText", true, false) != null, 3.0)
+	await at.wait(0.3)                    # (its fade in)
+	m = lobby.dialogs.modal
+	var said := _text(m, "NoticeText")
+	_check(said == LobbyCoins.restored_text(before + 200, 10) and said.ends_with("This phone's welcome bonus (10 coins) went back: one welcome bonus per player.")
+		and _whole(m, "NoticeText") and _whole(m, "NoticeOk") and Server.bonus_due.is_empty(),
+		"COINS RESTORED: the coins in all, and this phone's welcome bonus that went back (%s)" % said.replace("\n", " / "))
+	await at.shot("u07d_coins_restored")
+	await _tap(m.find_child("NoticeOk", true, false) as Control)
+	Server.fetch_me()
+	await at.wait(1.2)
+	_check(lobby.dialogs.modal == null and Server.bonus_due.is_empty(), "after it, over the bare lobby: no WELCOME BONUS for the coins that went back")
+	_coins = before                       # (the tour's wallets as they were: 1230 coins, 120 diamonds)
+	Server.poll_lobby()
+	await at.wait(0.3)
 	# the diamonds' "+": the COINS page on its DIAMONDS side
 	lobby.dialogs.close_modal()
 	await at.wait(0.2)
@@ -416,9 +482,21 @@ func run(at: Node) -> int:
 	_check(prize != null and _text(prize, "TxGemAmount") == "+80" and prize.find_child("TxAmount", true, false) == null
 		and fee2 != null and _text(fee2, "TxAmount") == "-15" and _text(fee2, "TxGemAmount") == "-5",
 		"TRANSACTIONS: each row with its wallet (a prize in diamonds, a fee from both)")
+	var took := _row_d(m, "bonus", -10)
+	_check(took != null and _text(took, "TxReason") == "WELCOME BONUS TAKEN BACK (ONE PER PLAYER)" and _text(took, "TxAmount") == "-10"
+		and _row_d(m, "bonus", 10) != null, "TRANSACTIONS ALL: the welcome bonus, and this phone's taken back in the server's words (-10)")
 	await at.shot("u08_tx_all")
+	var tx_sc := m.find_child("TxScroll", true, false) as ScrollContainer
+	if took and tx_sc:
+		tx_sc.ensure_control_visible(took)
+		await at.wait(0.3)
+		_check(_whole(m, took.name, tx_sc), "TRANSACTIONS ALL: the welcome bonus taken back, whole in the list")
+		await at.shot("u08b_tx_bonus_back")
+		tx_sc.scroll_vertical = 0
 	await _tap(m.find_child("TxFilter_added", true, false) as Control)
 	await at.wait(0.3)
+	_check(_row_d(m, "bonus", 10) != null and _row_d(m, "bonus", -10) == null and _row(m, "buy") != null,
+		"TRANSACTIONS ADDED: the welcome bonus and the coins bought, never a welcome bonus taken back")
 	await at.shot("u09_tx_added")
 	await _tap(m.find_child("TxFilter_withdrawals", true, false) as Control)
 	await at.wait(0.3)
@@ -805,6 +883,33 @@ func _row(m: Control, kind: String, w := 0) -> Control:
 	return null
 
 
+## A TRANSACTIONS row of the kind `kind` that moved `d` coins in all.
+func _row_d(m: Control, kind: String, d: int) -> Control:
+	for n: Node in m.find_children("TxRow_*", "", true, false):
+		var e: Dictionary = n.get_meta("tx", {})
+		if String(e.get("kind", "")) == kind and int(e.get("d", 0)) == d:
+			return n as Control
+	return null
+
+
+## Whether the control `node_name` under `c` shows whole: on the screen, inside its popup's frame (and
+## `clip`, a scroll's window, when given), every line of a label shown.
+func _whole(c: Node, node_name: String, clip: Control = null) -> bool:
+	var n := c.find_child(node_name, true, false) as Control if c else null
+	if n == null or not n.is_visible_in_tree():
+		print("[shots_ui3] not shown: %s" % node_name)
+		return false
+	var r := n.get_global_rect()
+	var frame := c.find_child("Frame", true, false) as Control
+	var ok := get_viewport().get_visible_rect().grow(0.5).encloses(r) and (frame == null or frame.get_global_rect().grow(0.5).encloses(r)) \
+		and (clip == null or clip.get_global_rect().grow(0.5).encloses(r))
+	if n is Label and (n as Label).get_visible_line_count() < (n as Label).get_line_count():
+		ok = false
+	if not ok:
+		print("[shots_ui3] not whole: %s %s (screen %s)" % [node_name, str(r), str(get_viewport().get_visible_rect())])
+	return ok
+
+
 ## The text of the Label at `path` under `c` (a name, or name/child), "?" when there is none.
 func _text(c: Node, path: String) -> String:
 	if c == null:
@@ -891,12 +996,21 @@ func _answer(method: String, path: String, body: String) -> Array:
 	if path == ServerApi.HELLO_PATH:
 		return [200, {"ok": true, "id": me, "coins": _coins, "win_coins": _win, "fresh": false, "recovery": "", "daily": 0}]
 	if path.begins_with("/v1/lobby"):
-		return [200, {"ok": true, "coins": _coins, "win_coins": _win, "active": "", "invites": []}]
+		return [200, {"ok": true, "coins": _coins, "win_coins": _win, "active": _active, "invites": []}]
 	if path == "/v1/me":
 		var ledger: Array = []
+		if _restored_at > 0:             # (the server's batch: the coins moved in, this phone's bonus back)
+			ledger.append({"d": -10, "kind": "bonus", "ref": OLD_ID, "at": _restored_at, "bal": _coins})
+			ledger.append({"d": 210, "kind": "recover_in", "ref": OLD_ID, "at": _restored_at, "bal": _coins + 10})
 		if _bonus_at > 0:
 			ledger.append({"d": 10, "kind": "bonus", "ref": "", "at": _bonus_at, "bal": 10})
-		return [200, {"ok": true, "coins": _coins, "win_coins": _win, "active": "", "ledger": ledger}]
+		return [200, {"ok": true, "coins": _coins, "win_coins": _win, "active": _active, "ledger": ledger}]
+	if path == "/v1/recover":
+		if _recover == "mine":
+			return [409, {"ok": false, "err": "busy", "mine": true}]
+		_coins += 200                    # (the old phone's 210, less this phone's welcome bonus: one per player)
+		_restored_at = now
+		return [200, {"ok": true, "coins": _coins, "win_coins": _win, "bonus_back": 10}]
 	if path.begins_with("/v1/t/open"):
 		var cards := _cards(now)
 		if not _t1_listed:
@@ -922,6 +1036,8 @@ func _answer(method: String, path: String, body: String) -> Array:
 				"withdrawal": {"upi": "wolf@okbank", "state": "rejected", "note": "The name on this UPI ID does not match."}},
 			{"at": now - 7000000, "kind": "refund", "d": 20, "w": 0, "ref": "t8", "reason": "Refund: Night Duel (host closed the room)", "order": null},
 			{"at": now - 7100000, "kind": "fee", "d": -20, "w": -5, "ref": "t8", "reason": "Entry fee: Night Duel", "order": null},
+			{"at": now - 8000000, "kind": "bonus", "d": -10, "w": 0, "ref": OLD_ID, "reason": "Welcome bonus taken back (one per player)", "order": null},
+			{"at": now - 8000000, "kind": "recover_in", "d": 210, "w": 0, "ref": OLD_ID, "reason": "Coins moved from your old phone", "order": null},
 			{"at": now - 9000000, "kind": "bonus", "d": 10, "w": 0, "ref": "", "reason": "Welcome bonus", "order": null}],
 			"orders": [{"oid": "WA00BEEF00BEEF00BEEF00BEEF", "inr": "500.00", "coins": 500, "pack": "p500", "state": "pending", "utr": "", "created": now - 120000},
 				{"oid": "WA00DEAD00DEAD00DEAD00DEAD", "inr": "10.00", "coins": 10, "pack": "p10", "state": "expired", "utr": "", "created": now - 8000000}]}]

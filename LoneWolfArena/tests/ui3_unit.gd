@@ -18,7 +18,7 @@ extends RefCounted
 ##   NEEDED first, then a maintenance, then the notice), what a closed part says, the online routes
 ##   UPDATE NEEDED stops (PRACTICE never), the top tabs moved clear of the wallets, the prize in
 ##   diamonds (the fee question, the banner, the results' line); the notice line's follow lets go of
-##   Server with the line;
+##   Server with the line; RESTORE COINS greyed while this account is in a paid room, and why under it;
 ## - SERVER IS FULL (403 "server_full" on a first hello), with the server's own limit;
 ## - PAID CUSTOM's list (team size, free places first) and its CREATE fees; the glint's timing;
 ## - VIEW DETAILS (RoomDetails): the challenge page read (GET /v1/t/<tid>: who holds a place, the host
@@ -49,6 +49,7 @@ static func run(runner: Node) -> void:
 	me._withdraw()
 	me._wallet_ui()
 	me._notice_follow()
+	me._restore_wait()
 	me._paid_list()
 	me._paid_details()
 	me._view_details()
@@ -478,6 +479,29 @@ func _notice_follow() -> void:
 	Server.set_cfg(keep)
 	_check(hidden and shown, "notice line: hidden with nothing to say, shown when the settings bring a notice")
 	_check(n1 == n0 + 3 and n2 == n0, "notice line: one follow per line, gone with it (%d, %d, %d connections)" % [n0, n1, n2])
+
+
+## The COINS page's ACCOUNT: RESTORE COINS greyed while this account is in a paid room (the server's
+## active one, or one made or joined here: the server would refuse it), RESTORE_MINE under it; usable
+## (and nothing under it) otherwise.
+func _restore_wait() -> void:
+	var keep_active := Server.active_tid
+	var keep_paid: Dictionary = Server.paid
+	var seen: Array = []
+	for room: Array in [["", {}], ["t5", {}], ["", {"tid": "t6", "role": "player", "code": "777777", "fee": 20, "size": 1, "started": false}]]:
+		Server.active_tid = String(room[0])
+		Server.paid = room[1]
+		var col := VBoxContainer.new()
+		LobbyCoins._account(null, col)
+		var b := col.find_child("CoinsRestore", true, false) as Button
+		var w := col.find_child("CoinsRestoreWait", true, false) as Label
+		seen.append([b != null and b.disabled, w.text if w else "", w != null and w.autowrap_mode != TextServer.AUTOWRAP_OFF])
+		col.free()
+	Server.active_tid = keep_active
+	Server.paid = keep_paid
+	var waits := [true, LobbyCoins.RESTORE_MINE, true]
+	_check(seen == [[false, "", false], waits, waits],
+		"account: RESTORE COINS greyed while in a paid room (the server's, or joined here), YOU ARE IN A PAID ROOM ... under it (%s)" % str(seen))
 
 
 func _paid_list() -> void:
