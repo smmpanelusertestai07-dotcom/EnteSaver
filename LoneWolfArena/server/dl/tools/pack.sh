@@ -27,9 +27,10 @@
 # its place, for the integrator's test phones; it changes nothing players see, so it asks nothing.
 # Its parts "t:<id>:000", ... are stored and checked as above, then the test manifest "t" with a new
 # key (32 random hex: the link's own secret), all with a KV expiration of those hours; the test
-# before it is replaced (its parts deleted). It prints the link, t/<key>/<name> after the site's
-# token (with WA_DL_URL the whole link), on stdout only: never share it or write it down. Its name:
-# the APK's file name when the site serves such a name (WolfArena*.apk), else WolfArena-test.apk.
+# before it is replaced (its parts deleted). Its stdout is the link alone, t/<key>/<name> after the
+# site's token (with WA_DL_URL the whole link), all else goes to stderr, so LINK="$(... --test ...)"
+# takes it unseen: never share it or write it down. Its name: the APK's file name when the site
+# serves such a name (WolfArena*.apk), else WolfArena-test.apk.
 # A publish or a rollback never reads or deletes a test key, and the test never a build's.
 #
 # Environment (nothing is read from any file but the APK and the notes):
@@ -88,6 +89,7 @@ api() {
   local method="$1" path="$2"; shift 2
   local try code
   for ((try = 1; try <= RETRIES; try++)); do
+    : > "$WORK/out" # (curl leaves it as it was when a call breaks off: never show an older answer, the test's key)
     code="$(curl -sS -o "$WORK/out" -w '%{http_code}' -X "$method" -H @"$WORK/auth" --connect-timeout 20 -m 900 "$@" "$API/$path" 2> "$WORK/err")" || code=000
     if [ "$code" = 200 ]; then
       if [ "$method" = GET ] && [[ "$path" == values/* ]]; then return 0; fi
@@ -278,7 +280,7 @@ test)
     writeFileSync(want, `${e.name} ${e.parts} ${new Date(e.until).toISOString().slice(0, 19)}Z\n`);' \
     "$SIZE" "$PART_BYTES" "$SHA" "$(basename "$APK")" "$WORK/key" "$TTL" "$WORK/t.json" "$WORK/want" || exit 1
   read -r NAME PARTS UNTIL < "$WORK/want"
-  store_parts "t:$ID" "?expiration_ttl=$TTL"
+  store_parts "t:$ID" "?expiration_ttl=$TTL" >&2
   [ "$n" = "$PARTS" ] || die "$n parts stored, $PARTS expected"
   api PUT "values/t?expiration_ttl=$TTL" -H 'Content-Type: application/octet-stream' --data-binary @"$WORK/t.json"
   # the parts of the test before it (and of a --test that broke off before its manifest)
@@ -286,10 +288,10 @@ test)
   while read -r key; do
     case "$key" in "t:$ID":*) continue ;; esac
     api DELETE "values/$key"
-    echo "pack.sh: deleted $key (the test before)"
+    echo "pack.sh: deleted $key (the test before)" >&2
   done < "$WORK/keys"
-  echo "pack.sh: the test build: $NAME  $SIZE bytes  sha256 $SHA  until $UNTIL"
-  echo "pack.sh: its link, only for the test phones (never share it or write it down):"
+  echo "pack.sh: the test build: $NAME  $SIZE bytes  sha256 $SHA  until $UNTIL" >&2
+  echo "pack.sh: its link is on stdout, only for the test phones: never share it or write it down" >&2
   echo "${WA_DL_URL:+${WA_DL_URL%/}/}t/$(cat "$WORK/key")/$NAME"
   ;;
 

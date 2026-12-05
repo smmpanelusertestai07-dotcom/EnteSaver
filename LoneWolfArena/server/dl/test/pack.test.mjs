@@ -25,7 +25,8 @@ before(() => {
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 // The KV API of one namespace at http://127.0.0.1:<port>/ns: values/<key> (PUT, GET, DELETE) and
-// keys (two a page, so the cursor is followed). o.fail: how many PUTs answer 500 first. ttl: the
+// keys (two a page, so the cursor is followed). o.fail: how many PUTs answer 500 first. o.drop(method,
+// path): true for a call the network breaks off (the connection closes, no answer). ttl: the
 // expiration_ttl of each key's last PUT (seconds; no entry: none); lists: the prefix of each keys
 // listing ('' for none).
 async function fakeApi(o = {}) {
@@ -45,6 +46,7 @@ async function fakeApi(o = {}) {
         res.end(JSON.stringify(json));
       };
       calls.push(`${req.method} ${url.pathname}`);
+      if (o.drop && o.drop(req.method, url.pathname)) return req.socket.destroy();
       if (req.headers.authorization !== `Bearer ${API_TOKEN}`) return send(403, { success: false, errors: [{ message: 'Authentication error' }] });
       const v = /^\/ns\/values\/(.+)$/.exec(url.pathname);
       if (v) {
@@ -413,11 +415,10 @@ describe('the test slot (--test, --test-clear)', () => {
   const isTest = (k) => k === 't' || k.startsWith('t:');
   const testManifest = (f) => JSON.parse(f.kv.get('t').toString());
   const testKeys = (f) => [...f.kv.keys()].filter(isTest).sort();
-  const lastLine = (s) => s.trimEnd().split('\n').at(-1);
   // a call on the value of a test key ("t", "t:<id>:000", ...)
   const onTest = (x) => /^(?:PUT|GET|DELETE) \/ns\/values\/t(?::|$)/.test(x);
 
-  test('--test: its parts "t:<id>:000", ... each read back, then "t" with a new key, all for 6 hours; no question; the link on stdout only; the Worker serves it', async () => {
+  test('--test: its parts "t:<id>:000", ... each read back, then "t" with a new key, all for 6 hours; no question; stdout the link alone; the Worker serves it', async () => {
     const f = await fakeApi();
     const tmp = mkdtempSync(join(tmpdir(), 'wa-pack-tmp-'));
     try {
@@ -438,17 +439,17 @@ describe('the test slot (--test, --test-clear)', () => {
       }
       const lastPart = Math.max(...f.calls.map((c, i) => (c.includes('/ns/values/t:') ? i : -1)));
       assert.ok(f.calls.indexOf('PUT /ns/values/t') > lastPart, 'the manifest after every part is stored and read back');
-      assert.match(r.out, /stored and checked part 3 \(t:[0-9a-f]{12}:002, 500 bytes\)/);
+      // what it did on stderr; stdout the link alone (the path after the site's token), so
+      // LINK="$(pack.sh --test ...)" takes it unseen; the key nowhere else
+      assert.match(r.err, /stored and checked part 3 \(t:[0-9a-f]{12}:002, 500 bytes\)/);
       const until = `${new Date(t.until).toISOString().slice(0, 19)}Z`;
-      assert.ok(r.out.includes(`the test build: WolfArena-unity-0.1.0.apk  2500 bytes  sha256 ${a.sha256}  until ${until}\n`), r.out);
-      // the link: the path after the site's token, the last line of stdout; the key nowhere else
-      assert.equal(lastLine(r.out), `t/${t.key}/WolfArena-unity-0.1.0.apk`);
-      assert.equal(r.out.split(t.key).length, 2, 'the key once, in the link');
+      assert.ok(r.err.includes(`the test build: WolfArena-unity-0.1.0.apk  2500 bytes  sha256 ${a.sha256}  until ${until}\n`), r.err);
+      assert.equal(r.out, `t/${t.key}/WolfArena-unity-0.1.0.apk\n`);
       assert.equal(r.err.includes(t.key), false, 'never on stderr');
       assert.deepEqual(readdirSync(tmp), [], 'its work files are gone');
       for (const name of readdirSync(dir)) assert.equal(readFileSync(join(dir, name)).includes(t.key), false, name);
       const env = await served(f);
-      const got = await get(env, BASE + lastLine(r.out));
+      const got = await get(env, BASE + r.out.trim());
       assert.equal(got.status, 200);
       assert.deepEqual(got.body, a.bytes);
     } finally {
@@ -467,7 +468,7 @@ describe('the test slot (--test, --test-clear)', () => {
       const t1 = testManifest(f);
       assert.equal(t1.name, 'WolfArena-test.apk', 'a file name the site does not serve: the test name');
       assert.equal(f.ttl.get('t'), 3600);
-      assert.equal(lastLine(r1.out), `t/${t1.key}/WolfArena-test.apk`);
+      assert.equal(r1.out, `t/${t1.key}/WolfArena-test.apk\n`);
       f.kv.set('t:0123456789ab:000', Buffer.from('a part of a --test that broke off before its manifest'));
       const site = 'https://wa-dl.test/made-up-site-token-for-the-tests-0123456789';
       const r2 = await pack(f.api, ['--test', b.path, '48'], { WA_DL_URL: `${site}/` });
@@ -477,8 +478,8 @@ describe('the test slot (--test, --test-clear)', () => {
       assert.deepEqual(testKeys(f), ['t', `t:${b.id}:000`, `t:${b.id}:001`], 'the parts of the tests before it deleted');
       for (const k of testKeys(f)) assert.equal(f.ttl.get(k), 48 * 3600, k);
       assert.ok(Math.abs(t2.until - (Date.now() + 48 * 3600e3)) < 60_000);
-      assert.equal(lastLine(r2.out), `${site}/t/${t2.key}/WolfArena-test.apk`);
-      assert.match(r2.out, /deleted t:0123456789ab:000 \(the test before\)/);
+      assert.equal(r2.out, `${site}/t/${t2.key}/WolfArena-test.apk\n`);
+      assert.match(r2.err, /deleted t:0123456789ab:000 \(the test before\)/);
       const env = await served(f);
       assert.equal((await get(env, `${BASE}t/${t1.key}/WolfArena-test.apk`)).status, 404, 'the old link is gone');
       assert.deepEqual((await get(env, `${BASE}t/${t2.key}/WolfArena-test.apk`)).body, b.bytes);
@@ -489,7 +490,7 @@ describe('the test slot (--test, --test-clear)', () => {
       assert.notEqual(t3.key, t2.key);
       assert.deepEqual(testKeys(f), ['t', `t:${b.id}:000`, `t:${b.id}:001`]);
       for (const k of testKeys(f)) assert.equal(f.ttl.get(k), HOURS6, k);
-      assert.equal(lastLine(r3.out), `${site}/t/${t3.key}/WolfArena-test.apk`, 'WA_DL_URL with or without its last slash');
+      assert.equal(r3.out, `${site}/t/${t3.key}/WolfArena-test.apk\n`, 'WA_DL_URL with or without its last slash');
     } finally {
       await f.close();
     }
@@ -542,6 +543,24 @@ describe('the test slot (--test, --test-clear)', () => {
       assert.equal(again.code, 0, again.err);
       assert.match(again.out, /no test link now \(no test manifest, 0 parts deleted\)/);
       assert.deepEqual([...f.kv.keys()], ['other']);
+    } finally {
+      await f.close();
+    }
+  });
+
+  test('a call that breaks off never shows an earlier answer: a --test-clear whose DELETE keeps breaking off prints no key', async () => {
+    const f = await fakeApi({ drop: (method) => method === 'DELETE' });
+    try {
+      const a = apk(2500, 'a-t6.apk');
+      assert.equal((await pack(f.api, ['--test', a.path])).code, 0, 'a first --test deletes nothing');
+      const t = testManifest(f);
+      // it reads "t" (the key in its answer), then its DELETE breaks off, every time
+      const r = await pack(f.api, ['--test-clear'], { WA_DL_RETRIES: '2' });
+      assert.notEqual(r.code, 0);
+      assert.match(r.err, /DELETE values\/t: HTTP 000 \(try 1 of 2\) curl: \(52\)/);
+      assert.match(r.err, /DELETE values\/t failed 2 times: nothing more is changed/);
+      assert.equal(`${r.out}${r.err}`.includes(t.key), false, 'the key is never printed');
+      assert.deepEqual(testManifest(f), t, 'nothing changed');
     } finally {
       await f.close();
     }
