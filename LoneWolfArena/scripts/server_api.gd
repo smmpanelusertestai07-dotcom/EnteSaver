@@ -54,7 +54,10 @@ extends Node
 ## THE WELCOME BONUS: a new account's first hello gives it cfg.signup_bonus DEPOSIT coins with a
 ## ledger row of kind "bonus". After a fresh hello the ledger is read (/v1/me); a bonus row this phone
 ## has not shown yet (BONUS_PATH: the account and the row, kept once shown) sets bonus_due
-## (bonus_ready): the lobby says WELCOME BONUS +n COINS once, then bonus_shown.
+## (bonus_ready): the lobby says WELCOME BONUS +n COINS once, then bonus_shown. ONE WELCOME BONUS PER
+## PLAYER (the owner's rule, 5 Dec 2026): RESTORE COINS from an old phone that had its own bonus
+## gives this account's back (recover's bonus_back; a "bonus" row with d < 0 in the ledger). From
+## then on it is never said: one still waiting is dropped and kept as shown (_bonus_gone).
 ## TESTS (tests/server_unit.gd): `transport` replaces HTTP: it gets {method, url, path, headers,
 ## body} and a Callable(code: int, text: String) to call with the answer (code 0: no answer);
 ## `identity` is the Cloud that signs (Game's own otherwise), `recovery_path` the recovery code's file.
@@ -199,9 +202,12 @@ const LEDGER_WORDS := {"start": "WELCOME COINS", "daily": "DAILY COINS", "fee": 
 	"bonus": "WELCOME BONUS", "admin_bonus": "BONUS", "gift": "GIFT", "writeoff": "REMOVED"}
 
 ## TRANSACTIONS (GET /v1/tx): the kinds each filter chip shows ("all": every row; "withdrawals"
-## also every row that carries a withdrawal, whatever its kind: tx_filter).
+## also every row that carries a withdrawal, whatever its kind: tx_filter). ADDED lists a bonus row
+## only when it added coins (TX_ADDED_ONLY, d > 0): a welcome bonus taken back (one per player) shows
+## under ALL with the server's words, never under ADDED.
 const TX_FILTERS := {"all": [], "added": ["buy", "test", "bonus", "admin_bonus"], "matches": ["fee", "prize", "refund"],
 	"withdrawals": ["withdraw", "withdraw_back"]}
+const TX_ADDED_ONLY := ["bonus", "admin_bonus"]
 ## WITHDRAW: the amounts a request may ask, in diamonds (the WINNING wallet: only these are
 ## withdrawn, 1 diamond = Rs 1): the built-in default (withdraw_amounts() is what the server takes now).
 const WITHDRAW_AMOUNTS := [100]
@@ -603,16 +609,26 @@ func fetch_me(done := Callable()) -> void:
 
 
 ## POST /v1/recover: the coins of the account `code` belongs to move onto this one (RESTORE COINS),
-## both wallets: its answer says the balance, /v1/me then both.
+## both wallets: its answer says the balance, /v1/me then both. When the server gave this account's
+## own welcome bonus back (bonus_back: one welcome bonus per player), a WELCOME BONUS still waiting
+## is never shown (_bonus_gone).
 func recover(code: String, done := Callable()) -> void:
 	request("POST", "/v1/recover", {"code": code}, func(ok: bool, data: Dictionary, err: String) -> void:
 		if ok:
 			_take_coins(data)
+			if bonus_back_of(data) > 0:
+				_bonus_gone()
 			ledger_ms = -1                     # (the ledger is read again)
 			account_changed.emit()
 			fetch_me()
 		if done.is_valid():
 			done.call(ok, data, err))
+
+
+## The coins of this account's own welcome bonus that a recovery gave back (recover's answer:
+## "bonus_back"); 0 for none, and for an answer without it (a server from before the rule).
+static func bonus_back_of(data: Dictionary) -> int:
+	return clean_int(data.get("bonus_back"), 0, AMOUNT_MAX, 0)
 
 
 ## A recovery code as the server writes it ("ABCD-EFGH-JKLM": 12 of CODE_LETTERS, no I or O), from
@@ -731,12 +747,32 @@ static func ledger_word(kind: String) -> String:
 
 # ---------------------------------------------------------------- the welcome bonus
 
-## The newest welcome bonus of a ledger (clean_ledger's rows, newest first): {d, at}, {} for none.
+## The newest welcome bonus of a ledger (clean_ledger's rows, newest first): {d, at}; {} for none,
+## and {} once it went back (bonus_went_back).
 static func bonus_row(rows: Array) -> Dictionary:
+	if bonus_went_back(rows):
+		return {}
 	for r: Variant in rows:
 		if r is Dictionary and String((r as Dictionary).get("kind", "")) == "bonus" and int((r as Dictionary).get("d", 0)) > 0:
 			return {"d": int(r.d), "at": int((r as Dictionary).get("at", 0))}
 	return {}
+
+
+## Whether a ledger (newest first) says the account's welcome bonus went back: ONE WELCOME BONUS PER
+## PLAYER, RESTORE COINS from an old phone that had its own takes this one back with a "bonus" row of
+## d < 0 ("Welcome bonus taken back (one per player)"). The newest "bonus" row says so (an admin
+## DELETE leaves the old account's rows under the same id: an older take-back is not a newer
+## account's), and so do "bonus" rows that add up to 0 or less.
+static func bonus_went_back(rows: Array) -> bool:
+	var newest := 0
+	var sum := 0
+	for r: Variant in rows:
+		if r is Dictionary and String((r as Dictionary).get("kind", "")) == "bonus":
+			var d := int((r as Dictionary).get("d", 0))
+			if newest == 0:
+				newest = d
+			sum += d
+	return newest < 0 or (newest != 0 and sum <= 0)
 
 
 ## Whether the bonus row at `at` of the account `id` was shown on this phone (kept in `path`).
@@ -747,8 +783,12 @@ static func bonus_seen(id: String, at: int, path := BONUS_PATH) -> bool:
 
 ## The ledger came: a welcome bonus row of this account that this phone has not shown yet, and not
 ## older than BONUS_SHOW_MS (an account of before this version, or this phone installed again
-## later, says nothing), is due (bonus_ready) until the lobby has shown it (bonus_shown).
+## later, says nothing), is due (bonus_ready) until the lobby has shown it (bonus_shown). A bonus
+## that went back (bonus_went_back) is never due, and one waiting is dropped (_bonus_gone).
 func _check_bonus() -> void:
+	if bonus_went_back(ledger):
+		_bonus_gone()
+		return
 	var cloud := _cloud()
 	var id := cloud.my_id if cloud else ""
 	var row := bonus_row(ledger)
@@ -770,6 +810,18 @@ func bonus_shown() -> void:
 	if cloud and cloud.my_id != "":
 		GameCode.write_json(bonus_path, {"id": cloud.my_id, "at": int(bonus_due.at)})
 	bonus_due = {}
+
+
+## This account's welcome bonus went back (RESTORE COINS: one welcome bonus per player): the WELCOME
+## BONUS waiting (bonus_due) is never shown, and the bonus row known (that one, else the ledger's) is
+## kept as shown on this phone, as if the lobby had said it.
+func _bonus_gone() -> void:
+	var row := bonus_due if not bonus_due.is_empty() else bonus_row(ledger)
+	bonus_due = {}
+	var cloud := _cloud()
+	var id := cloud.my_id if cloud else ""
+	if not row.is_empty() and id != "" and not bonus_seen(id, int(row.at), bonus_path):
+		GameCode.write_json(bonus_path, {"id": id, "at": int(row.at)})
 
 
 # ---------------------------------------------------------------- RUNTIME SETTINGS
@@ -1251,14 +1303,17 @@ static func tx_items(rows: Variant, orders: Variant, local: Array = []) -> Array
 	return out
 
 
-## The items a filter chip shows ("all", "added": buys and bonuses, "matches": fees, prizes and
-## refunds, "withdrawals": every row of a withdrawal).
+## The items a filter chip shows ("all", "added": buys and the bonuses that added coins, "matches":
+## fees, prizes and refunds, "withdrawals": every row of a withdrawal).
 static func tx_filter(items: Array, filter: String) -> Array:
 	var kinds: Array = TX_FILTERS.get(filter, [])
 	if kinds.is_empty():
 		return items.duplicate()
 	var all_wd := filter == "withdrawals"
+	var added := filter == "added"
 	return items.filter(func(e: Dictionary) -> bool:
+		if added and String(e.kind) in TX_ADDED_ONLY and int(e.get("d", 0)) <= 0:
+			return false                     # (a bonus taken back: under ALL only)
 		return String(e.kind) in kinds or (all_wd and e.get("withdrawal") is Dictionary and not (e.withdrawal as Dictionary).is_empty()))
 
 

@@ -105,7 +105,7 @@ func _run() -> void:
 	api.recover(code, func(o: bool, d: Dictionary, e: String) -> void: rec.append([o, d, e]))
 	while rec.is_empty():
 		await _at.get_tree().process_frame
-	ok(rec[0][0] and int(rec[0][1].get("coins", 0)) == 410 and int(rec[0][1].get("bonus_back", 0)) == 10,
+	ok(rec[0][0] and int(rec[0][1].get("coins", 0)) == 410 and ServerApi.bonus_back_of(rec[0][1]) == 10 and api.bonus_due.is_empty(),
 		"RESTORE COINS: 210 + 210 - 10 (one welcome bonus per player: the new account's went back) (%s)" % str(rec[0]))
 	r = await call_api("GET", "/v1/tx", null)
 	var back: Dictionary = (r[1].get("rows", [{}]) as Array)[0] if r[0] and not (r[1].get("rows", []) as Array).is_empty() else {}

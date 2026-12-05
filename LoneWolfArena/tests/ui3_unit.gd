@@ -3,9 +3,10 @@ extends RefCounted
 ## tests/run_tests.gd; no network: a fake transport answers at once from `answers`):
 ## - TRANSACTIONS (GET /v1/tx): ledger rows and orders merged (an order with a ledger row once; a
 ##   pending / failed / expired one from `orders`; one made here the server did not list), newest
-##   first, the filters ALL / ADDED / MATCHES / WITHDRAWALS, the status pills, IST times, rupees,
-##   reasons kept to one printable line; each row's wallets (w: the diamonds' part) and a
-##   withdrawal's state (REQUESTED / PAID / REJECTED) and note; 404 "route" says SERVER NOT REACHABLE;
+##   first, the filters ALL / ADDED / MATCHES / WITHDRAWALS (ADDED: never a welcome bonus taken
+##   back), the status pills, IST times, rupees, reasons kept to one printable line; each row's
+##   wallets (w: the diamonds' part) and a withdrawal's state (REQUESTED / PAID / REJECTED) and
+##   note; 404 "route" says SERVER NOT REACHABLE;
 ## - the orders kept here: a list (ORDERS_MAX, a day at most), check_orders asks each one not
 ##   finished once, keeps the end, says coins_added for a paid one;
 ## - a buy that turns paid raises the pill's one balance by the pack's coins (the server adds them to
@@ -132,6 +133,7 @@ func _tx_items() -> void:
 	_check(ServerApi.tx_reason({"kind": "daily", "reason": ""}) == "DAILY COINS" and ServerApi.tx_reason({"kind": "bonus", "reason": ""}) == "WELCOME BONUS"
 		and ServerApi.tx_reason({"kind": "withdraw_back", "reason": ""}) == "WITHDRAWAL RETURNED", "tx: no reason: the kind's words")
 	_tx_withdrawals()
+	_tx_added()
 
 
 ## A row's words: whole up to TX_WORDS_MAX (a withdrawal to a long UPI ID loses its "(state)" before
@@ -193,6 +195,32 @@ func _tx_withdrawals() -> void:
 		"tx: a broken row: the diamonds' part never above the change, no UPI or note shown, the kind's words")
 	var fee: Dictionary = items.filter(func(e: Dictionary) -> bool: return String(e.kind) == "fee")[0]
 	_check((fee.withdrawal as Dictionary).is_empty() and ServerApi.tx_parts(fee) == [-15, -5], "tx: a fee paid partly with diamonds: both parts")
+
+
+## ADDED lists what added coins: buys, test coins and the bonuses that added some (d > 0). A welcome
+## bonus taken back (RESTORE COINS: one welcome bonus per player) is under ALL with the server's
+## words, never under ADDED; nor is an admin's bonus that took coins.
+func _tx_added() -> void:
+	var old_id := "0".repeat(32)
+	var rows := [
+		{"at": 50, "kind": "bonus", "d": -10, "w": 0, "ref": old_id, "reason": "Welcome bonus taken back (one per player)", "withdrawal": null, "order": null},
+		{"at": 40, "kind": "recover_in", "d": 10, "w": 0, "ref": old_id, "reason": "Coins moved from your old phone", "withdrawal": null, "order": null},
+		{"at": 30, "kind": "admin_bonus", "d": -5, "w": 0, "ref": "", "reason": "Bonus: correction", "withdrawal": null, "order": null},
+		{"at": 20, "kind": "admin_bonus", "d": 5, "w": 0, "ref": "", "reason": "Bonus: festival", "withdrawal": null, "order": null},
+		{"at": 10, "kind": "bonus", "d": 10, "w": 0, "ref": "", "reason": "Welcome bonus", "withdrawal": null, "order": null},
+		{"at": 5, "kind": "buy", "d": 100, "w": 0, "ref": OID_A, "reason": "Coins bought (UPI ₹100.00)",
+			"order": {"oid": OID_A, "inr": "100.00", "utr": "412345678901", "state": "paid", "pack": "p100"}}]
+	var items := ServerApi.tx_items(rows, [], [])
+	var added := ServerApi.tx_filter(items, "added").map(func(e: Dictionary) -> Array: return [String(e.kind), int(e.d)])
+	_check(added == [["admin_bonus", 5], ["bonus", 10], ["buy", 100]],
+		"tx: ADDED lists the bonuses that added coins and the buy, never a bonus taken back (%s)" % str(added))
+	var all := ServerApi.tx_filter(items, "all")
+	var first: Dictionary = all[0] if not all.is_empty() else {}
+	_check(all.size() == 6 and String(first.get("kind", "")) == "bonus" and ServerApi.tx_parts(first) == [-10, 0]
+		and ServerApi.tx_reason(first) == "WELCOME BONUS TAKEN BACK (ONE PER PLAYER)",
+		"tx: ALL lists the take-back first: -10 coins, in the server's words")
+	_check(ServerApi.tx_filter(items, "matches").is_empty() and ServerApi.tx_filter(items, "withdrawals").is_empty(),
+		"tx: a take-back is no match and no withdrawal")
 
 
 func _tx_fetch() -> void:

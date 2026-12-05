@@ -31,7 +31,9 @@ extends RefCounted
 ##   once and the settings asked again soon, UPDATE NEEDED against VERSION_CODE (the same as
 ##   export_presets.cfg's version/code), the server's account limit in SERVER IS FULL; withdrawals
 ##   closed while the server sells a coin for less than a diamond pays out;
-## - the welcome bonus: a ledger's "bonus" row due once per account and row, then kept as shown.
+## - the welcome bonus: a ledger's "bonus" row due once per account and row, then kept as shown;
+##   never once it went back (RESTORE COINS's bonus_back, a take-back row: one per player);
+## - the built-in packs are the server's own (server/src/config.js), every version name the same.
 ## The settings' version 10 (PAID CHALLENGE INVITES) is in tests/run_tests.gd's _test_settings_v6.
 
 var t: Node
@@ -86,6 +88,7 @@ static func run(runner: Node) -> void:
 	me._forget_queue()
 	me._version()
 	me._bonus()
+	me._bonus_back()
 	me.cloud.free()
 
 
@@ -1143,5 +1146,75 @@ func _bonus() -> void:
 	_check(ready[0] == 2 and int(api.bonus_due.get("d", 0)) == 10, "bonus: a new account's first hello: its ledger read, the bonus due")
 	api.forget()
 	_check(api.bonus_due.is_empty(), "bonus: DELETE MY DATA forgets it")
+	ServerApi.drop_recovery(path)
+	api.free()
+
+
+## ONE WELCOME BONUS PER PLAYER: RESTORE COINS from an old phone that had its own welcome bonus
+## gives this account's back (recover's bonus_back; a "bonus" row with d < 0 in the ledger). The
+## lobby never says WELCOME BONUS +10 COINS for coins that went back: neither one still waiting when
+## the restore answers, nor one a later ledger brings.
+func _bonus_back() -> void:
+	var path := BONUS_TEST
+	ServerApi.drop_recovery(path)
+	var now := Cloud.unix_ms()
+	var old_id := "0".repeat(32)
+	var given := {"d": 10, "kind": "bonus", "ref": "", "at": now - 60000, "bal": 10}
+	var moved := {"d": 10, "kind": "recover_in", "ref": old_id, "at": now - 1000, "bal": 20}
+	var back := {"d": -10, "kind": "bonus", "ref": old_id, "at": now - 1000, "bal": 10}
+	# the ledger's word on it: the newest "bonus" row, or "bonus" rows that add up to 0 or less
+	_check(ServerApi.bonus_went_back([back, moved, given]) and ServerApi.bonus_row([back, moved, given]).is_empty()
+		and not ServerApi.bonus_went_back([given]) and ServerApi.bonus_row([given]) == {"d": 10, "at": now - 60000}
+		and not ServerApi.bonus_went_back([]) and not ServerApi.bonus_went_back([moved]),
+		"bonus back: a take-back row (d < 0) after the welcome bonus: it went back, no bonus row to show")
+	var half := {"d": -5, "kind": "bonus", "ref": old_id, "at": now - 1000, "bal": 30}
+	var gift := {"d": -5, "kind": "gift", "ref": old_id, "at": now - 30000, "bal": 5}
+	_check(ServerApi.bonus_went_back([half, moved, gift, given]) and ServerApi.bonus_row([half, moved, gift, given]).is_empty(),
+		"bonus back: part of it taken back (the rest was spent): it went back all the same")
+	_check(ServerApi.bonus_went_back([given.merged({"d": 10}, true), {"d": -20, "kind": "bonus", "at": 1}])
+		and ServerApi.bonus_went_back([{"d": -10, "kind": "bonus", "at": 5}]),
+		"bonus back: bonus rows that add up to 0 or less (or a take-back alone, its bonus past the newest 20 rows)")
+	var renewed := {"d": 10, "kind": "bonus", "ref": "", "at": now - 500, "bal": 10}
+	_check(not ServerApi.bonus_went_back([renewed, back, moved, given]) and ServerApi.bonus_row([renewed, back, moved, given]) == {"d": 10, "at": now - 500},
+		"bonus back: a newer bonus after an older take-back (an admin DELETE's new account, same id): that one is shown")
+	_check(ServerApi.bonus_back_of({"bonus_back": 10}) == 10 and ServerApi.bonus_back_of({"bonus_back": 5.0}) == 5 and ServerApi.bonus_back_of({}) == 0
+		and ServerApi.bonus_back_of({"bonus_back": "10"}) == 0 and ServerApi.bonus_back_of({"bonus_back": -10}) == 0 and ServerApi.bonus_back_of({"bonus_back": 2.5}) == 0,
+		"bonus back: recover's bonus_back read (none, or not a whole number: 0)")
+	# the reviewer's case: a bonus due, not said yet (the COINS page over the lobby), then RESTORE
+	# COINS gives it back: never shown, and kept as shown even before the ledger is read again
+	var api := _api()
+	var ready := [0]
+	api.bonus_ready.connect(func() -> void: ready[0] += 1)
+	var me := {"ok": true, "coins": 10, "win_coins": 0, "ledger": [given], "now": now}
+	answers = [[200, me]]
+	api.fetch_me()
+	_check(ready[0] == 1 and int(api.bonus_due.get("d", 0)) == 10, "bonus back: a new account's bonus due (not said yet)")
+	answers = [[200, {"ok": true, "coins": 10, "win_coins": 0, "bonus_back": 10, "now": now}]]     # (/v1/me after it: no answer)
+	api.recover("WXYZ-WXYZ-WXYZ")
+	_check(api.bonus_due.is_empty() and ServerApi.bonus_seen(cloud.my_id, now - 60000, path) and api.coins == 10,
+		"bonus back: RESTORE COINS gave it back: the waiting WELCOME BONUS dropped and kept as shown")
+	answers = [[200, me]]
+	api.fetch_me()
+	_check(ready[0] == 1 and api.bonus_due.is_empty(), "bonus back: ... never due again, even from a ledger of before the restore")
+	ServerApi.drop_recovery(path)
+	# the same bonus waiting when the ledger brings the take-back (the restore's own answer missed)
+	answers = [[200, me]]
+	api.fetch_me()
+	_check(ready[0] == 2 and not api.bonus_due.is_empty(), "bonus back: (due again on a phone that never kept it)")
+	answers = [[200, me.merged({"ledger": [back, moved, given]}, true)]]
+	api.fetch_me()
+	_check(ready[0] == 2 and api.bonus_due.is_empty() and ServerApi.bonus_seen(cloud.my_id, now - 60000, path),
+		"bonus back: the ledger's take-back drops the waiting WELCOME BONUS, kept as shown")
+	ServerApi.drop_recovery(path)
+	answers = [[200, me.merged({"ledger": [back, moved, given]}, true)]]
+	api.fetch_me()
+	_check(ready[0] == 2 and api.bonus_due.is_empty(), "bonus back: a ledger with the take-back never makes it due (nothing kept here)")
+	# a restore that gave nothing back (the old phone never had a bonus): the bonus stays, and is said
+	answers = [[200, me]]
+	api.fetch_me()
+	answers = [[200, {"ok": true, "coins": 30, "win_coins": 5, "bonus_back": 0, "now": now}]]
+	api.recover("WXYZ-WXYZ-WXYZ")
+	_check(ready[0] == 3 and int(api.bonus_due.get("d", 0)) == 10 and not ServerApi.bonus_seen(cloud.my_id, now - 60000, path),
+		"bonus back: a restore with nothing given back keeps the WELCOME BONUS due")
 	ServerApi.drop_recovery(path)
 	api.free()
