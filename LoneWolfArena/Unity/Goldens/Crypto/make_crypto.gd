@@ -88,9 +88,11 @@ func _run() -> int:
 	_header()
 	_key_cases()
 	_load_cases()
+	_reload_cases()
 	_key_file_cases()
 	_text_cases()
 	_private_text_cases()
+	_der_cases()
 	_sign_cases()
 	_verify_cases()
 	_verify_signed_cases()
@@ -99,6 +101,7 @@ func _run() -> int:
 	_hash_cases()
 	_hmac_cases()
 	_other_cases()
+	_seal_cases()
 	_files[CASES] = "\n".join(_lines) + "\n"
 	if not _bad.is_empty():
 		for b in _bad:
@@ -192,7 +195,12 @@ func _header() -> void:
 		"# Godot for these goldens only (no account ever used them); their first line, TEST KEY FOR GOLDENS ONLY,",
 		"# is not part of the key. key<n>_saved_file.txt: after that line, the bytes CryptoKey.save writes for the",
 		"# key (as _settle_identity saves net_identity.key). Made from scripts/cloud.gd, scripts/server_api.gd and",
-		"# tests/net_security_unit.gd: remake them when the pin moves past a change to one of those.",
+		"# tests/net_security_unit.gd: remake them when the pin moves past a change to one of those. der: DER and",
+		"# PEM spellings at the edges of Godot's key loader (mbedtls 3.6), read by both loaders. reload: a CryptoKey",
+		"# that holds key 1 loaded again with a text, then with key 3's private text (then_err, then_saves_public).",
+		"# generate_size: whether generate_rsa(bits) made a key (made=false: it gave null). seal: a packet",
+		"# cloud.gd _seal made (0x01 | IV | AES-256-CBC of the JSON, padded | HMAC-SHA256 of all that) with the room",
+		"# keys aes_hex and mac_hex, sender from, counter n; plain_hex: the JSON it sealed (before its padding).",
 	]:
 		_lines.append(line)
 	var v := Engine.get_version_info()
@@ -264,6 +272,30 @@ func _load_cases() -> void:
 	_case("load", d)
 
 
+## A CryptoKey that holds key 1, loaded again with another text: what the second load returns, what the
+## CryptoKey then holds, and whether it takes key 3 after that (it does once mbedtls freed the key it held).
+func _reload_cases() -> void:
+	var seconds := [
+		["an empty text", "", false],
+		["a key block whose base64 is bad", _priv[0].replace("\nMII", "\n!II"), false],
+		["another key's private text", _priv[1], false],
+		["the same private text again", _priv[0], false],
+		["another key's public text, as public only", _pk[1], true],
+		["the private text, as public only", _priv[0], true],
+		["a text with no key", "no key here", false],
+	]
+	for s: Array in seconds:
+		var k := CryptoKey.new()
+		var first := k.load_from_string(_priv[0])
+		var text: String = s[1]
+		var d := {"name": s[0], "first_err": first, "text_hex": _hx(text), "as_public_only": s[2],
+			"err": k.load_from_string(text, s[2]), "public_only": k.is_public_only()}
+		d.merge(_named("saves_public", k.save_to_string(true), text))
+		d["then_err"] = k.load_from_string(_priv[2])
+		d.merge(_named("then_saves_public", k.save_to_string(true), _priv[2]))
+		_case("reload", d)
+
+
 func _load(name: String, i: int, text: String, public_only: bool) -> void:
 	var k := CryptoKey.new()
 	var d := {"name": name, "key": i + 1, "as_public_only": public_only, "err": k.load_from_string(text, public_only),
@@ -288,6 +320,8 @@ func _key_file_cases() -> void:
 		"cut in the middle": priv.slice(0, priv.size() >> 1),
 		"the public key's text": _pk[0].to_utf8_buffer(),
 		"empty": PackedByteArray(),
+		"the key's DER (an RSAPrivateKey, no PEM block)": _der(_priv[0]),
+		"the key's DER in a PKCS#8 PrivateKeyInfo": _pkcs8(_der(_priv[0])),
 	}
 	var path := "user://make_crypto_file.key"
 	for name: String in files:
@@ -303,6 +337,26 @@ func _key_file_cases() -> void:
 			d.merge(_named("saves_public", pk, ""))
 			d["id"] = pk.sha256_text().left(32)
 		_case("key_file", d)
+	# Public keys read from a file (CryptoKey.load(path, true)): the bytes and a 0 byte, to the public loader.
+	# A DER file never loads: the RSAPublicKey parse fails on the 0 byte (bytes left over), which is not a
+	# wrong first tag, so mbedtls does not go on to read a SubjectPublicKeyInfo (that one would take it).
+	var publics := {
+		"the public key's text": _pk[0].to_utf8_buffer(),
+		"the public key's DER (a SubjectPublicKeyInfo, no PEM block)": _der(_pk[0]),
+		"the public key's DER (an RSAPublicKey, no PEM block)": _der(_pk[0]).slice(24),
+		"the private key's text": priv,
+	}
+	for name: String in publics:
+		var bytes: PackedByteArray = publics[name]
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_buffer(bytes)
+		f.close()
+		var k := CryptoKey.new()
+		var err := k.load(path, true)
+		var d := {"name": name, "bytes_hex": bytes, "err": err}
+		if err == OK:
+			d.merge(_named("saves_public", k.save_to_string(true), ""))
+		_case("key_file_public", d)
 	DirAccess.remove_absolute(path)
 	_case("key_file", {"name": "no file", "err": CryptoKey.new().load("user://make_crypto_none.key")})
 
@@ -439,6 +493,122 @@ func _private_text_cases() -> void:
 		d["load_public_err"] = CryptoKey.new().load_from_string(text, true)
 		_case("private_text", d)
 
+
+## DER and PEM spellings at the edges of Godot's key loader (CryptoKey.load_from_string over mbedtls 3.6's
+## pkparse.c, rsa.c, pem.c, base64.c and asn1parse.c): what it takes and refuses, and what it writes again
+## for what it takes. The C# DER / PEM codec (KeyCodec in WolfArena.Core.Crypto) must give the same answers.
+## Every text is read by both loaders (as public only, and as a private key).
+func _der_cases() -> void:
+	var der := _der(_pk[0])             # key 1's SubjectPublicKeyInfo
+	var rsa_pub := der.slice(24)        # the RSAPublicKey in its BIT STRING: SEQUENCE {n, e}
+	var pd := _der(_priv[0])            # key 1's RSAPrivateKey
+	var ints := _ints(pd)               # its INTEGERs' contents: version, n, e, d, p, q, dp, dq, qinv
+	var n: PackedByteArray = ints[1]
+	var e: PackedByteArray = ints[2]
+	var alg := RSA_ALG.hex_decode()
+	var oid := "06092a864886f70d010101".hex_decode()                             # rsaEncryption
+	var ec_alg := "301306072a8648ce3d020106082a8648ce3d030107".hex_decode()       # id-ecPublicKey, prime256v1
+	var pss_alg := "300b06092a864886f70d01010a".hex_decode()                      # RSASSA-PSS
+	var null_der := "0500".hex_decode()
+	var bits := _tlv(0x03, PackedByteArray([0]) + rsa_pub)
+	var spki_body := alg + bits
+	var head := "-----BEGIN PUBLIC KEY-----\n"
+	var foot := "-----END PUBLIC KEY-----\n"
+	var pk := _pk[0]
+	var lines := pk.split("\n", false)
+	var e3 := _pem("PUBLIC KEY", _spki(n, PackedByteArray([3])))
+	var e3_b64 := Marshalls.raw_to_base64(_spki(n, PackedByteArray([3])))
+	var at := e3_b64.length() - 3                                                 # the last digit before "=="
+	var alphabet := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	var e3_loose := e3_b64.left(at) + alphabet[alphabet.find(e3_b64[at]) + 1] + e3_b64.substr(at + 1)
+	var n_8192 := PackedByteArray([0]) + _filled(1024, 0xff)
+	var n_8200 := PackedByteArray([0]) + _filled(1025, 0xff)
+	var n_128 := PackedByteArray([0, 0x80]) + _zeros(14) + PackedByteArray([1])
+	var n_127 := PackedByteArray([0x40]) + _zeros(14) + PackedByteArray([1])
+	var p_4000 := _bytes("p 4000", 4000)
+	p_4000[0] = p_4000[0] & 0x7f
+	p_4000[3999] = p_4000[3999] | 1
+	var p_5000 := _bytes("p 5000", 5000)
+	p_5000[0] = p_5000[0] & 0x7f
+	p_5000[4999] = p_5000[4999] | 1
+	var texts := {
+		"SPKI: bytes after its SEQUENCE": _pem("PUBLIC KEY", der + null_der),
+		"SPKI: bytes after the BIT STRING, inside the SEQUENCE": _pem("PUBLIC KEY", _tlv(0x30, spki_body + null_der)),
+		"SPKI: bytes after the RSAPublicKey, inside the BIT STRING": _pem("PUBLIC KEY", _tlv(0x30, alg + _tlv(0x03, PackedByteArray([0]) + rsa_pub + null_der))),
+		"SPKI: no NULL after the algorithm": _pem("PUBLIC KEY", _tlv(0x30, _tlv(0x30, oid) + bits)),
+		"SPKI: a NULL with a content byte": _pem("PUBLIC KEY", _tlv(0x30, _tlv(0x30, oid + "050100".hex_decode()) + bits)),
+		"SPKI: an INTEGER where the NULL goes": _pem("PUBLIC KEY", _tlv(0x30, _tlv(0x30, oid + "020100".hex_decode()) + bits)),
+		"SPKI: the elliptic-curve algorithm": _pem("PUBLIC KEY", _tlv(0x30, ec_alg + bits)),
+		"SPKI: the RSASSA-PSS algorithm": _pem("PUBLIC KEY", _tlv(0x30, pss_alg + bits)),
+		"SPKI: the BIT STRING's unused-bits byte 1": _pem("PUBLIC KEY", _flip(der, 23, 0x01)),
+		"SPKI: an empty BIT STRING": _pem("PUBLIC KEY", _tlv(0x30, alg + "0300".hex_decode())),
+		"SPKI: a SET where its SEQUENCE goes": _pem("PUBLIC KEY", _flip(der, 0, 0x01)),
+		"SPKI: lengths in the long form where the short one fits": _pem("PUBLIC KEY", _tlv(0x30, "30810e0681092a864886f70d0101010500".hex_decode() + bits)),
+		"SPKI: a length in four bytes": _pem("PUBLIC KEY", _tlv_n(0x30, spki_body, 4)),
+		"SPKI: a length in five bytes": _pem("PUBLIC KEY", _tlv_n(0x30, spki_body, 5)),
+		"SPKI: an indefinite length": _pem("PUBLIC KEY", PackedByteArray([0x30, 0x80]) + spki_body + PackedByteArray([0, 0])),
+		"SPKI: a length one past the end": _pem("PUBLIC KEY", _flip(der, 3, 0x22 ^ 0x23)),
+		"SPKI: the modulus without its 0 byte (a negative INTEGER)": _pem("PUBLIC KEY", _spki_of(_tlv(0x02, n.slice(1)) + _int_der(e))),
+		"SPKI: the modulus after two needless 0 bytes": _pem("PUBLIC KEY", _spki_of(_tlv(0x02, PackedByteArray([0, 0]) + n) + _int_der(e))),
+		"SPKI: exponent 0": _pem("PUBLIC KEY", _spki(n, PackedByteArray([0]))),
+		"SPKI: an empty exponent": _pem("PUBLIC KEY", _spki_of(_int_der(n) + "0200".hex_decode())),
+		"SPKI: exponent 1": _pem("PUBLIC KEY", _spki(n, PackedByteArray([1]))),
+		"SPKI: exponent 2": _pem("PUBLIC KEY", _spki(n, PackedByteArray([2]))),
+		"SPKI: exponent 65539": _pem("PUBLIC KEY", _spki(n, PackedByteArray([1, 0, 3]))),
+		"SPKI: the exponent equal to the modulus": _pem("PUBLIC KEY", _spki(n, n)),
+		"SPKI: a 128-bit modulus": _pem("PUBLIC KEY", _spki_of(_tlv(0x02, n_128) + _int_der(e))),
+		"SPKI: a 127-bit modulus": _pem("PUBLIC KEY", _spki_of(_tlv(0x02, n_127) + _int_der(e))),
+		"SPKI: an 8192-bit modulus": _pem("PUBLIC KEY", _spki_of(_tlv(0x02, n_8192) + _int_der(e))),
+		"SPKI: an 8200-bit modulus": _pem("PUBLIC KEY", _spki_of(_tlv(0x02, n_8200) + _int_der(e))),
+		"RSA PUBLIC KEY: bytes after its SEQUENCE": _pem("RSA PUBLIC KEY", rsa_pub + null_der),
+		"key 2's PUBLIC KEY block, then key 1's RSA PUBLIC KEY block": _pk[1] + _pem("RSA PUBLIC KEY", rsa_pub),
+		"an RSA PUBLIC KEY block of bad base64, then the game's text": "-----BEGIN RSA PUBLIC KEY-----\n!!!!\n-----END RSA PUBLIC KEY-----\n" + pk,
+		"base64: an '=' inside": pk.replace(lines[2], lines[2].left(20) + "=" + lines[2].substr(21)),
+		"base64: the unused bits of the last digit set": _wrap(head, e3_loose, 64, foot),
+		"base64: the canonical text of the case above": e3,
+		"base64: three '=' at the end": _wrap(head, e3_b64 + "=", 64, foot),
+		"base64: a line of spaces only": head + "   \n" + pk.trim_prefix(head),
+		"base64: a CR alone inside": pk.replace(lines[1] + "\n", lines[1] + "\r"),
+		"base64: a letter above 127": pk.replace(lines[2], lines[2].left(20) + char(0xE9) + lines[2].substr(21)),
+		"base64: the URL-safe digit '-'": pk.replace(lines[2], lines[2].left(20) + "-" + lines[2].substr(21)),
+		"PEM: the header twice": head + pk,
+		"PEM: an encrypted PUBLIC KEY block": head + "Proc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,00112233445566778899AABBCCDDEEFF\n\n" + pk.trim_prefix(head),
+		"PEM: an encrypted RSA PRIVATE KEY block": _encrypted(_priv[0]),
+		"RSA PRIVATE: bytes after its SEQUENCE": _pem("RSA PRIVATE KEY", pd + null_der),
+		"RSA PRIVATE: otherPrimeInfos after qinv": _pem("RSA PRIVATE KEY", _rsa_priv(ints, _tlv(0x30, PackedByteArray()))),
+		"RSA PRIVATE: version 0 after a needless 0 byte": _pem("RSA PRIVATE KEY", _rsa_priv(_with(ints, 0, PackedByteArray([0, 0])))),
+		"RSA PRIVATE: version -1": _pem("RSA PRIVATE KEY", _rsa_priv(_with(ints, 0, PackedByteArray([0xff])))),
+		"RSA PRIVATE: an empty version": _pem("RSA PRIVATE KEY", _rsa_priv(_with(ints, 0, PackedByteArray()))),
+		"RSA PRIVATE: d after a needless 0 byte": _pem("RSA PRIVATE KEY", _rsa_priv(_with(ints, 3, PackedByteArray([0]) + ints[3]))),
+		"RSA PRIVATE: an even p": _pem("RSA PRIVATE KEY", _rsa_priv(_with(ints, 4, _flip(ints[4], ints[4].size() - 1, 0x01)))),
+		"RSA PRIVATE: dp 0": _pem("RSA PRIVATE KEY", _rsa_priv(_with(ints, 6, PackedByteArray([0])))),
+		"RSA PRIVATE: e 1": _pem("RSA PRIVATE KEY", _rsa_priv(_with(ints, 2, PackedByteArray([1])))),
+		"RSA PRIVATE: an 8200-bit n": _pem("RSA PRIVATE KEY", _rsa_priv(_with(ints, 1, n_8200))),
+		"RSA PRIVATE: a p of 4000 bytes": _pem("RSA PRIVATE KEY", _rsa_priv(_with(ints, 4, p_4000))),
+		"RSA PRIVATE: a p of 5000 bytes": _pem("RSA PRIVATE KEY", _rsa_priv(_with(ints, 4, p_5000))),
+		"PKCS#8: bytes after its SEQUENCE": _pem("PRIVATE KEY", _pkcs8(pd) + null_der),
+		"PKCS#8: attributes after the key": _pem("PRIVATE KEY", _tlv(0x30, "020100".hex_decode() + alg + _tlv(0x04, pd) + "a000".hex_decode())),
+		"PKCS#8: version 1": _pem("PRIVATE KEY", _tlv(0x30, "020101".hex_decode() + alg + _tlv(0x04, pd))),
+		"PKCS#8: no NULL after the algorithm": _pem("PRIVATE KEY", _tlv(0x30, "020100".hex_decode() + _tlv(0x30, oid) + _tlv(0x04, pd))),
+		"PKCS#8: the elliptic-curve algorithm": _pem("PRIVATE KEY", _tlv(0x30, "020100".hex_decode() + ec_alg + _tlv(0x04, pd))),
+		"PKCS#8: an empty OCTET STRING": _pem("PRIVATE KEY", _tlv(0x30, "020100".hex_decode() + alg + "0400".hex_decode())),
+		"PKCS#8: bytes after the RSAPrivateKey, inside the OCTET STRING": _pem("PRIVATE KEY", _tlv(0x30, "020100".hex_decode() + alg + _tlv(0x04, pd + null_der))),
+		"key 1's PRIVATE KEY block, then key 2's RSA PRIVATE KEY block": _pem("PRIVATE KEY", _pkcs8(pd)) + _priv[1],
+		"an ENCRYPTED PRIVATE KEY block": _pem("ENCRYPTED PRIVATE KEY", _pkcs8(pd)),
+	}
+	for name: String in texts:
+		var text: String = texts[name]
+		var d := {"name": name, "text_hex": _hx(text)}
+		var pub := CryptoKey.new()
+		d["load_public_err"] = pub.load_from_string(text, true)
+		if d["load_public_err"] == OK:
+			d.merge(_named("saves_public", pub.save_to_string(true), text))
+		var k := CryptoKey.new()
+		d["load_private_err"] = k.load_from_string(text, false)
+		if d["load_private_err"] == OK:
+			d.merge(_named("saves_private", k.save_to_string(false), text))
+			d.merge(_named("saves_public_of_private", k.save_to_string(true), text))
+		_case("der", d)
 
 # ---------------------------------------------------------------- signatures
 
@@ -813,10 +983,97 @@ func _other_cases() -> void:
 		"modulus_bytes": _mag(n), "modulus_top_bit": (n[n.size() - _mag(n)] & 0x80) != 0, "modulus_odd": (n[n.size() - 1] & 1) == 1})
 	c.free()
 	print("make_crypto: Godot's generate_rsa(2048) took %d ms" % ms)
+	# The sizes generate_rsa refuses (mbedtls_rsa_gen_key: null), and the smallest it makes. (Nothing above 8192
+	# bits is tried: such a key takes minutes to make, and save_to_string could not write it.)
+	for bits: int in [2047, 1022, 512, 0, -2048, 1024]:
+		var made := _crypto.generate_rsa(bits)
+		var g := {"name": "generate_rsa(%d)" % bits, "bits": bits, "made": made != null}
+		if made != null:
+			var parts := _ints(_der(made.save_to_string(false)))
+			g["e_hex"] = parts[2]
+			g["modulus_bytes"] = _mag(parts[1])
+		_case("generate_size", g)
 
 
 func _ctc(name: String, a: PackedByteArray, b: PackedByteArray) -> void:
 	_case("ctc", {"name": name, "a_hex": a, "b_hex": b, "ok": _crypto.constant_time_compare(a, b)})
+
+
+# ---------------------------------------------------------------- sealed packets
+
+## cloud.gd _seal, as a match room and a group's room seal every message (and net_security_unit.gd's group and team
+## cases): the packets Godot made for fixed keys, which the C# must open as _unseal does and make again from the
+## same IV. A packet's IV is random: the last run's packet is kept while Godot still opens it to the same JSON.
+func _seal_cases() -> void:
+	var aes := _bytes("room aes", 32)
+	var mac := _bytes("room mac", 32)
+	var c: Node = _clouds[0]
+	var from := String(c.my_id)
+	var sealed := {
+		"a group heartbeat": [{"k": "gbeat"}, 1],
+		"a chat line in unicode": [{"k": "gchat", "x": _unicode(), "ts": TS}, 2],
+		"a counter past 2^40": [{"k": "ev", "e": "bye", "d": []}, 1 << 41],
+		"JSON of whole blocks (a whole block of padding)": [_padded_to(0, from, 3), 3],
+		"JSON one byte short of whole blocks (one byte of padding)": [_padded_to(15, from, 4), 4],
+		"a long chat line (46 blocks)": [{"k": "gchat", "x": "w".repeat(640), "ts": TS}, 5],
+	}
+	for name: String in sealed:
+		var d: Dictionary = (sealed[name][0] as Dictionary).duplicate(true)
+		var n: int = sealed[name][1]
+		var packet: PackedByteArray = c._seal(d, from, n, aes, mac)
+		var plain := JSON.stringify(d).to_utf8_buffer()      # (_seal put "f" and "n" in d, then stringified it)
+		var old := _kept_seal(name, aes, mac, plain)
+		if not old.is_empty():
+			packet = old
+		var opened: Dictionary = c._unseal(packet, aes, mac)
+		if _open(packet, aes, mac) != plain or String(opened.get("f", "")) != from or int(opened.get("n", -1)) != n:
+			_bad.append("seal %s: _unseal does not give back what _seal sealed" % name)
+		if packet.size() != 1 + 16 + (plain.size() / 16 + 1) * 16 + 32:
+			_bad.append("seal %s: the packet is not 0x01 | IV | CBC | HMAC" % name)
+		_case("seal", {"name": name, "aes_hex": aes, "mac_hex": mac, "from": from, "n": n, "plain_hex": plain,
+			"packet_hex": packet})
+	if c._seal({"k": "gbeat"}, from, 1, aes, mac) == c._seal({"k": "gbeat"}, from, 1, aes, mac):
+		_bad.append("seal: two packets of one message are the same (the IV is not random)")
+
+
+## A chat message whose sealed JSON (with "f" = from and "n" = n) is `rest` bytes past whole blocks.
+static func _padded_to(rest: int, from: String, n: int) -> Dictionary:
+	for size in 64:
+		var d := {"k": "gchat", "x": "w".repeat(size), "ts": TS}
+		var probe := d.duplicate()
+		probe["f"] = from
+		probe["n"] = n
+		if JSON.stringify(probe).to_utf8_buffer().size() % 16 == rest:
+			return d
+	return {}
+
+
+## The last run's packet of this case, while it still opens with these keys to `plain`.
+func _kept_seal(name: String, aes: PackedByteArray, mac: PackedByteArray, plain: PackedByteArray) -> PackedByteArray:
+	var old: Dictionary = _old.get("seal||%s" % name, {})
+	if String(old.get("plain_hex", "-")) != plain.hex_encode() or String(old.get("aes_hex", "")) != aes.hex_encode() \
+			or String(old.get("mac_hex", "")) != mac.hex_encode():
+		return PackedByteArray()
+	var packet := String(old.get("packet_hex", "")).hex_decode()
+	return packet if _open(packet, aes, mac) == plain else PackedByteArray()
+
+
+## What cloud.gd _unseal decrypts in a packet (the JSON's bytes without the padding), or nothing when its HMAC
+## or its padding is wrong: Godot's own AESContext and HMAC, step by step as _unseal takes them.
+func _open(packet: PackedByteArray, aes: PackedByteArray, mac: PackedByteArray) -> PackedByteArray:
+	if packet.size() < 1 + 16 + 16 + 32 or packet[0] != 1 or (packet.size() - 49) % 16 != 0:
+		return PackedByteArray()
+	var body := packet.slice(0, packet.size() - 32)
+	if not _crypto.constant_time_compare(_crypto.hmac_digest(SHA256, mac, body), packet.slice(packet.size() - 32)):
+		return PackedByteArray()
+	var ctx := AESContext.new()
+	ctx.start(CBC_D, aes, body.slice(1, 17))
+	var plain := ctx.update(body.slice(17))
+	ctx.finish()
+	var pad := plain[plain.size() - 1]
+	if pad < 1 or pad > 16:
+		return PackedByteArray()
+	return plain.slice(0, plain.size() - pad)
 
 
 # ---------------------------------------------------------------- output
@@ -997,6 +1254,42 @@ static func _flip(v: PackedByteArray, at: int, mask: int) -> PackedByteArray:
 	var out := v.duplicate()
 	out[at] = out[at] ^ mask
 	return out
+
+
+## An RSAPrivateKey of these INTEGER contents (as they are: no sign byte added or taken away), then `more`.
+static func _rsa_priv(contents: Array, more := PackedByteArray()) -> PackedByteArray:
+	var body := PackedByteArray()
+	for v: PackedByteArray in contents:
+		body.append_array(_tlv(0x02, v))
+	return _tlv(0x30, body + more)
+
+
+## A copy of `values` with the one at `at` replaced.
+static func _with(values: Array, at: int, v: PackedByteArray) -> Array:
+	var out := values.duplicate()
+	out[at] = v
+	return out
+
+
+## A DER element whose length takes `count` bytes after the 0x80 + count byte (longer than DER's shortest).
+static func _tlv_n(tag: int, content: PackedByteArray, count: int) -> PackedByteArray:
+	var out := PackedByteArray([tag, 0x80 + count])
+	for i in range(count - 1, -1, -1):
+		out.append((content.size() >> (8 * i)) & 0xff if i < 8 else 0)
+	return out + content
+
+
+static func _filled(size: int, value: int) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(size)
+	out.fill(value)
+	return out
+
+
+## A private key's text with the RFC 1421 lines of an encrypted block after its header (no key decrypts it).
+static func _encrypted(priv: String) -> String:
+	var at := priv.find("\n") + 1
+	return priv.left(at) + "Proc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,00112233445566778899AABBCCDDEEFF\n\n" + priv.substr(at)
 
 
 static func _zeros(size: int) -> PackedByteArray:
