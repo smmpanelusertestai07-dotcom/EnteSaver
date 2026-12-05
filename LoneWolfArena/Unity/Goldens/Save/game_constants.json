@@ -1,0 +1,986 @@
+{
+	"about": "Every constant of autoload/game.gd at the pin (value and Godot types, in the file's order), and avatar_ids() (the emblem, AVATAR_ART, every outfit's id).",
+	"pin": "19eeff1",
+	"constants": {
+		"SETTINGS_PATH": {
+			"value": "user://settings.json",
+			"types": "String"
+		},
+		"PROFILE_PATH": {
+			"value": "user://profile.json",
+			"types": "String"
+		},
+		"HUD_PATH": {
+			"value": "user://hud_layout.json",
+			"types": "String"
+		},
+		"MODE_NAMES": {
+			"value": {
+				"training": "TRAINING GROUND",
+				"lonewolf": "LONE WOLF"
+			},
+			"types": {
+				"training": "String",
+				"lonewolf": "String"
+			}
+		},
+		"DEFAULT_MODE": {
+			"value": "training",
+			"types": "String"
+		},
+		"RECORD_MODES": {
+			"value": {
+				"training": "TRAINING GROUND",
+				"lonewolf": "LONE WOLF",
+				"duo": "LONE WOLF DUO",
+				"squad": "LONE WOLF SQUAD"
+			},
+			"types": {
+				"training": "String",
+				"lonewolf": "String",
+				"duo": "String",
+				"squad": "String"
+			}
+		},
+		"TEAMS_ONLINE": {
+			"value": true,
+			"types": "bool"
+		},
+		"ROUNDS_TO_WIN": {
+			"value": 5,
+			"types": "int"
+		},
+		"SETTINGS_VERSION": {
+			"value": 11,
+			"types": "int"
+		},
+		"DEFAULT_SETTINGS": {
+			"value": {
+				"settings_version": 11,
+				"mode": "training",
+				"graphics": 1,
+				"graphics_auto": true,
+				"graphics_auto_done": false,
+				"fps": 60,
+				"sens_general": 65,
+				"sens_reddot": 85,
+				"sens_2x": 65,
+				"sens_sniper": 75,
+				"sens_freelook": 65,
+				"dynamic_joystick": true,
+				"vibrate_footsteps": true,
+				"vibrate_damage": false,
+				"vibrate_shooting": false,
+				"vibration": true,
+				"aim_precision": 0,
+				"left_fire": 1,
+				"reload_button": true,
+				"switch_button": true,
+				"reload_on_crosshair": true,
+				"hold_fire_scope": true,
+				"freelook_button": false,
+				"run_mode": 2,
+				"visual_effects": true,
+				"minimap_turns": true,
+				"vol_sfx": 90,
+				"vol_music": 45,
+				"vol_voice": 80,
+				"mic_mode": 0,
+				"speaker_mode": 1,
+				"push_to_talk": false,
+				"difficulty": 1,
+				"last_pick": "ar",
+				"team_size": 1,
+				"practice": false,
+				"duel": false,
+				"chat": true,
+				"friend_chat": true,
+				"show_career": true,
+				"challenges_from": 0,
+				"team_status": 1,
+				"team_fill": true,
+				"friend_requests": true,
+				"direct_connect": true,
+				"paid_invites": true,
+				"wall_quick": true,
+				"hit_ring": false,
+				"enemy_outline": true,
+				"gunshot_alerts": true,
+				"kill_badges": true,
+				"damage_numbers": true,
+				"dynamic_crosshair": true,
+				"outline_color": 0,
+				"hit_marker": true,
+				"hit_marker_color": 0,
+				"headshot_color": 0,
+				"hit_sound": true,
+				"damage_color": 0,
+				"damage_style": 0,
+				"damage_direction": true
+			},
+			"types": {
+				"settings_version": "int",
+				"mode": "String",
+				"graphics": "int",
+				"graphics_auto": "bool",
+				"graphics_auto_done": "bool",
+				"fps": "int",
+				"sens_general": "int",
+				"sens_reddot": "int",
+				"sens_2x": "int",
+				"sens_sniper": "int",
+				"sens_freelook": "int",
+				"dynamic_joystick": "bool",
+				"vibrate_footsteps": "bool",
+				"vibrate_damage": "bool",
+				"vibrate_shooting": "bool",
+				"vibration": "bool",
+				"aim_precision": "int",
+				"left_fire": "int",
+				"reload_button": "bool",
+				"switch_button": "bool",
+				"reload_on_crosshair": "bool",
+				"hold_fire_scope": "bool",
+				"freelook_button": "bool",
+				"run_mode": "int",
+				"visual_effects": "bool",
+				"minimap_turns": "bool",
+				"vol_sfx": "int",
+				"vol_music": "int",
+				"vol_voice": "int",
+				"mic_mode": "int",
+				"speaker_mode": "int",
+				"push_to_talk": "bool",
+				"difficulty": "int",
+				"last_pick": "String",
+				"team_size": "int",
+				"practice": "bool",
+				"duel": "bool",
+				"chat": "bool",
+				"friend_chat": "bool",
+				"show_career": "bool",
+				"challenges_from": "int",
+				"team_status": "int",
+				"team_fill": "bool",
+				"friend_requests": "bool",
+				"direct_connect": "bool",
+				"paid_invites": "bool",
+				"wall_quick": "bool",
+				"hit_ring": "bool",
+				"enemy_outline": "bool",
+				"gunshot_alerts": "bool",
+				"kill_badges": "bool",
+				"damage_numbers": "bool",
+				"dynamic_crosshair": "bool",
+				"outline_color": "int",
+				"hit_marker": "bool",
+				"hit_marker_color": "int",
+				"headshot_color": "int",
+				"hit_sound": "bool",
+				"damage_color": "int",
+				"damage_style": "int",
+				"damage_direction": "bool"
+			}
+		},
+		"BOOL_SETTINGS_R8": {
+			"value": [
+				"wall_quick",
+				"hit_ring",
+				"enemy_outline",
+				"gunshot_alerts",
+				"kill_badges",
+				"damage_numbers",
+				"dynamic_crosshair",
+				"practice",
+				"duel",
+				"hit_marker",
+				"hit_sound",
+				"damage_direction"
+			],
+			"types": [
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String"
+			]
+		},
+		"CHALLENGES_EVERYONE": {
+			"value": 0,
+			"types": "int"
+		},
+		"CHALLENGES_FRIENDS": {
+			"value": 1,
+			"types": "int"
+		},
+		"CHALLENGES_NOBODY": {
+			"value": 2,
+			"types": "int"
+		},
+		"FIXED_SETTINGS": {
+			"value": {
+				"show_fps": false,
+				"sens_fire": 100
+			},
+			"types": {
+				"show_fps": "bool",
+				"sens_fire": "int"
+			}
+		},
+		"FIXED_UNTIL_V4": {
+			"value": [
+				"show_fps",
+				"vibration",
+				"crosshair_color",
+				"crosshair_size",
+				"sens_fire"
+			],
+			"types": [
+				"String",
+				"String",
+				"String",
+				"String",
+				"String"
+			]
+		},
+		"OLD_MASTER_DEFAULT": {
+			"value": 85,
+			"types": "int"
+		},
+		"SETTING_RANGES": {
+			"value": {
+				"graphics": [
+					0,
+					3
+				],
+				"sens_general": [
+					0,
+					200
+				],
+				"sens_reddot": [
+					0,
+					200
+				],
+				"sens_2x": [
+					0,
+					200
+				],
+				"sens_sniper": [
+					0,
+					200
+				],
+				"sens_freelook": [
+					0,
+					200
+				],
+				"vol_sfx": [
+					0,
+					100
+				],
+				"vol_music": [
+					0,
+					100
+				],
+				"difficulty": [
+					0,
+					2
+				],
+				"aim_precision": [
+					0,
+					2
+				],
+				"left_fire": [
+					0,
+					2
+				],
+				"run_mode": [
+					0,
+					2
+				],
+				"vol_voice": [
+					0,
+					100
+				],
+				"mic_mode": [
+					0,
+					2
+				],
+				"speaker_mode": [
+					0,
+					2
+				],
+				"challenges_from": [
+					0,
+					2
+				],
+				"team_status": [
+					0,
+					2
+				],
+				"team_size": [
+					1,
+					4
+				],
+				"outline_color": [
+					0,
+					4
+				],
+				"hit_marker_color": [
+					0,
+					4
+				],
+				"headshot_color": [
+					0,
+					4
+				],
+				"damage_color": [
+					0,
+					4
+				],
+				"damage_style": [
+					0,
+					1
+				]
+			},
+			"types": {
+				"graphics": [
+					"int",
+					"int"
+				],
+				"sens_general": [
+					"int",
+					"int"
+				],
+				"sens_reddot": [
+					"int",
+					"int"
+				],
+				"sens_2x": [
+					"int",
+					"int"
+				],
+				"sens_sniper": [
+					"int",
+					"int"
+				],
+				"sens_freelook": [
+					"int",
+					"int"
+				],
+				"vol_sfx": [
+					"int",
+					"int"
+				],
+				"vol_music": [
+					"int",
+					"int"
+				],
+				"difficulty": [
+					"int",
+					"int"
+				],
+				"aim_precision": [
+					"int",
+					"int"
+				],
+				"left_fire": [
+					"int",
+					"int"
+				],
+				"run_mode": [
+					"int",
+					"int"
+				],
+				"vol_voice": [
+					"int",
+					"int"
+				],
+				"mic_mode": [
+					"int",
+					"int"
+				],
+				"speaker_mode": [
+					"int",
+					"int"
+				],
+				"challenges_from": [
+					"int",
+					"int"
+				],
+				"team_status": [
+					"int",
+					"int"
+				],
+				"team_size": [
+					"int",
+					"int"
+				],
+				"outline_color": [
+					"int",
+					"int"
+				],
+				"hit_marker_color": [
+					"int",
+					"int"
+				],
+				"headshot_color": [
+					"int",
+					"int"
+				],
+				"damage_color": [
+					"int",
+					"int"
+				],
+				"damage_style": [
+					"int",
+					"int"
+				]
+			}
+		},
+		"BOOL_SETTINGS": {
+			"value": [
+				"graphics_auto",
+				"graphics_auto_done",
+				"dynamic_joystick",
+				"vibrate_footsteps",
+				"vibrate_damage",
+				"vibrate_shooting",
+				"vibration",
+				"visual_effects",
+				"reload_button",
+				"switch_button",
+				"reload_on_crosshair",
+				"hold_fire_scope",
+				"freelook_button",
+				"chat",
+				"friend_chat",
+				"show_career",
+				"push_to_talk",
+				"friend_requests",
+				"direct_connect",
+				"minimap_turns",
+				"team_fill",
+				"paid_invites"
+			],
+			"types": [
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String"
+			]
+		},
+		"VIBRATE_KEYS": {
+			"value": {
+				"footsteps": "vibrate_footsteps",
+				"damage": "vibrate_damage",
+				"shooting": "vibrate_shooting",
+				"lobby": "vibration"
+			},
+			"types": {
+				"footsteps": "String",
+				"damage": "String",
+				"shooting": "String",
+				"lobby": "String"
+			}
+		},
+		"FPS_OPTIONS": {
+			"value": [
+				30,
+				60,
+				90,
+				120
+			],
+			"types": [
+				"int",
+				"int",
+				"int",
+				"int"
+			]
+		},
+		"CROSSHAIR_SCALE": {
+			"value": 1.05,
+			"types": "float"
+		},
+		"DIFFICULTY_NAMES": {
+			"value": [
+				"EASY",
+				"NORMAL",
+				"HARD"
+			],
+			"types": [
+				"String",
+				"String",
+				"String"
+			]
+		},
+		"GRAPHICS_NAMES": {
+			"value": [
+				"LOW",
+				"MEDIUM",
+				"HIGH",
+				"EXTREME"
+			],
+			"types": [
+				"String",
+				"String",
+				"String",
+				"String"
+			]
+		},
+		"XP_PER_LEVEL": {
+			"value": 500,
+			"types": "int"
+		},
+		"PROFILE_VERSION": {
+			"value": 3,
+			"types": "int"
+		},
+		"DEFAULT_PROFILE": {
+			"value": {
+				"profile_version": 3,
+				"name": "ROOKIE",
+				"bundle": "default",
+				"matches": 0,
+				"wins": 0,
+				"kills": 0,
+				"xp": 0,
+				"name_set": false,
+				"guest_ok": false,
+				"created": 0,
+				"avatar": "emblem",
+				"banner": "default",
+				"signature": "",
+				"lobby_pose": "",
+				"victory_pose": "",
+				"deaths": 0,
+				"headshots": 0,
+				"damage": 0,
+				"shots": 0,
+				"hits": 0,
+				"rounds_won": 0,
+				"rounds_lost": 0,
+				"time_played": 0,
+				"modes": {
+					"training": {
+						"matches": 0,
+						"wins": 0,
+						"kills": 0
+					},
+					"lonewolf": {
+						"matches": 0,
+						"wins": 0,
+						"kills": 0
+					},
+					"duo": {
+						"matches": 0,
+						"wins": 0,
+						"kills": 0
+					},
+					"squad": {
+						"matches": 0,
+						"wins": 0,
+						"kills": 0
+					}
+				},
+				"friends": {},
+				"friend_in": {},
+				"friend_out": {},
+				"withdrawn": [],
+				"recent": [],
+				"blocked": [],
+				"history": []
+			},
+			"types": {
+				"profile_version": "int",
+				"name": "String",
+				"bundle": "String",
+				"matches": "int",
+				"wins": "int",
+				"kills": "int",
+				"xp": "int",
+				"name_set": "bool",
+				"guest_ok": "bool",
+				"created": "int",
+				"avatar": "String",
+				"banner": "String",
+				"signature": "String",
+				"lobby_pose": "String",
+				"victory_pose": "String",
+				"deaths": "int",
+				"headshots": "int",
+				"damage": "int",
+				"shots": "int",
+				"hits": "int",
+				"rounds_won": "int",
+				"rounds_lost": "int",
+				"time_played": "int",
+				"modes": {
+					"training": {
+						"matches": "int",
+						"wins": "int",
+						"kills": "int"
+					},
+					"lonewolf": {
+						"matches": "int",
+						"wins": "int",
+						"kills": "int"
+					},
+					"duo": {
+						"matches": "int",
+						"wins": "int",
+						"kills": "int"
+					},
+					"squad": {
+						"matches": "int",
+						"wins": "int",
+						"kills": "int"
+					}
+				},
+				"friends": {},
+				"friend_in": {},
+				"friend_out": {},
+				"withdrawn": [],
+				"recent": [],
+				"blocked": [],
+				"history": []
+			}
+		},
+		"LOBBY_POSES": {
+			"value": [
+				"",
+				"lobby_hip",
+				"lobby_shift",
+				"lobby_look"
+			],
+			"types": [
+				"String",
+				"String",
+				"String",
+				"String"
+			]
+		},
+		"VICTORY_POSES": {
+			"value": [
+				"",
+				"victory",
+				"victory_pose"
+			],
+			"types": [
+				"String",
+				"String",
+				"String"
+			]
+		},
+		"PROFILE_COUNTERS": {
+			"value": [
+				"matches",
+				"wins",
+				"kills",
+				"xp",
+				"deaths",
+				"headshots",
+				"damage",
+				"shots",
+				"hits",
+				"rounds_won",
+				"rounds_lost",
+				"time_played"
+			],
+			"types": [
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String"
+			]
+		},
+		"MODE_COUNTERS": {
+			"value": [
+				"matches",
+				"wins",
+				"kills"
+			],
+			"types": [
+				"String",
+				"String",
+				"String"
+			]
+		},
+		"COUNTER_MAX": {
+			"value": 1000000000,
+			"types": "int"
+		},
+		"UNIX_MAX": {
+			"value": 4102444800,
+			"types": "int"
+		},
+		"NAME_MAX": {
+			"value": 14,
+			"types": "int"
+		},
+		"SIGNATURE_MAX": {
+			"value": 30,
+			"types": "int"
+		},
+		"MAX_FRIENDS": {
+			"value": 50,
+			"types": "int"
+		},
+		"MAX_REQUESTS": {
+			"value": 50,
+			"types": "int"
+		},
+		"MAX_RECENT": {
+			"value": 20,
+			"types": "int"
+		},
+		"MAX_BLOCKED": {
+			"value": 50,
+			"types": "int"
+		},
+		"MAX_HISTORY": {
+			"value": 20,
+			"types": "int"
+		},
+		"HISTORY_RESULTS": {
+			"value": [
+				"won",
+				"lost",
+				"draw",
+				"left",
+				"ended"
+			],
+			"types": [
+				"String",
+				"String",
+				"String",
+				"String",
+				"String"
+			]
+		},
+		"BANNERS": {
+			"value": [
+				"default",
+				"gold_rush",
+				"hive",
+				"contour",
+				"shards",
+				"scope",
+				"night_alpha",
+				"blood_moon",
+				"thunderhead",
+				"aurora",
+				"overdrive",
+				"champion"
+			],
+			"types": [
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String"
+			]
+		},
+		"AVATAR_ART": {
+			"value": [
+				"night_mask",
+				"howler",
+				"frostbite",
+				"neon_fang",
+				"feral",
+				"claw_mark",
+				"visor",
+				"toxic"
+			],
+			"types": [
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String",
+				"String"
+			]
+		},
+		"TEAM_SIZES": {
+			"value": [
+				1,
+				2,
+				4
+			],
+			"types": [
+				"int",
+				"int",
+				"int"
+			]
+		},
+		"TEAM_TYPES": {
+			"value": [
+				"solo",
+				"duo",
+				"squad",
+				"duel"
+			],
+			"types": [
+				"String",
+				"String",
+				"String",
+				"String"
+			]
+		},
+		"TEAM_TYPE_NAMES": {
+			"value": {
+				"solo": "SOLO",
+				"duo": "DUO",
+				"squad": "SQUAD",
+				"duel": "DUEL"
+			},
+			"types": {
+				"solo": "String",
+				"duo": "String",
+				"squad": "String",
+				"duel": "String"
+			}
+		},
+		"SIZE_TYPES": {
+			"value": {
+				"1": "solo",
+				"2": "duo",
+				"4": "squad"
+			},
+			"types": {
+				"(int)1": "String",
+				"(int)2": "String",
+				"(int)4": "String"
+			}
+		},
+		"FOLD": {
+			"value": {
+				"A": "ÀÁÂÃÄÅĀĂĄ",
+				"C": "ÇĆĈĊČ",
+				"D": "ÐĎĐ",
+				"E": "ÈÉÊËĒĔĖĘĚ",
+				"G": "ĜĞĠĢ",
+				"H": "ĤĦ",
+				"I": "ÌÍÎÏĨĪĬĮİ",
+				"J": "Ĵ",
+				"K": "Ķ",
+				"L": "ĹĻĽĿŁ",
+				"N": "ÑŃŅŇ",
+				"O": "ÒÓÔÕÖØŌŎŐ",
+				"R": "ŔŖŘ",
+				"S": "ŚŜŞŠ",
+				"T": "ŢŤŦ",
+				"U": "ÙÚÛÜŨŪŬŮŰŲ",
+				"W": "Ŵ",
+				"Y": "ÝŶŸ",
+				"Z": "ŹŻŽ",
+				"AE": "Æ",
+				"OE": "Œ",
+				"SS": "ß",
+				"TH": "Þ"
+			},
+			"types": {
+				"A": "String",
+				"C": "String",
+				"D": "String",
+				"E": "String",
+				"G": "String",
+				"H": "String",
+				"I": "String",
+				"J": "String",
+				"K": "String",
+				"L": "String",
+				"N": "String",
+				"O": "String",
+				"R": "String",
+				"S": "String",
+				"T": "String",
+				"U": "String",
+				"W": "String",
+				"Y": "String",
+				"Z": "String",
+				"AE": "String",
+				"OE": "String",
+				"SS": "String",
+				"TH": "String"
+			}
+		}
+	},
+	"avatar_ids()": {
+		"value": [
+			"emblem",
+			"night_mask",
+			"howler",
+			"frostbite",
+			"neon_fang",
+			"feral",
+			"claw_mark",
+			"visor",
+			"toxic",
+			"default",
+			"desert",
+			"neon",
+			"shadow",
+			"royal",
+			"wolf"
+		],
+		"types": [
+			"String",
+			"String",
+			"String",
+			"String",
+			"String",
+			"String",
+			"String",
+			"String",
+			"String",
+			"String",
+			"String",
+			"String",
+			"String",
+			"String",
+			"String"
+		]
+	}
+}

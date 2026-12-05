@@ -1,0 +1,2426 @@
+{
+	"about": "hud_layout.json as Game reads and writes it (the layout's meaning is HudLayout's, the hud lane's). \"loaded\" = Game.hud_layout after _ready's load (read_json: numbers as floats); \"uses_saved\" = HudLayout.current() takes it (\"_v\" == HudLayout.VERSION); \"current\" = HudLayout.current(); \"saved_as_is\" = the text Game.save_hud_layout writes for \"loaded\" unchanged (floats as read: \"_v\": 5.0); \"saved\" = the text the HUD editor's save writes (Game.save_hud_layout(HudLayout.to_save(HudLayout.current()))).",
+	"pin": "19eeff1",
+	"cases": {
+		"default": {
+			"phone": {
+				"hud_layout.json": "hud/default.json"
+			},
+			"read_from": "hud_layout.json",
+			"loaded": {
+				"value": {
+					"_v": 5.0,
+					"crouch": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.115,
+						"x": 0.964,
+						"y": 0.9
+					},
+					"fire_l": {
+						"a": "l",
+						"o": 0.85,
+						"s": 0.13,
+						"x": 0.044,
+						"y": 0.64
+					},
+					"fire_r": {
+						"a": "r",
+						"o": 0.9,
+						"s": 0.17,
+						"x": 0.8624,
+						"y": 0.687
+					},
+					"freelook": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.09,
+						"x": 0.964,
+						"y": 0.4
+					},
+					"grenade": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.106,
+						"x": 0.7408,
+						"y": 0.9
+					},
+					"joystick": {
+						"a": "l",
+						"o": 0.8,
+						"s": 0.23,
+						"x": 0.135,
+						"y": 0.75
+					},
+					"jump": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.115,
+						"x": 0.964,
+						"y": 0.7
+					},
+					"marker": {
+						"a": "c",
+						"o": 0.9,
+						"s": 0.082,
+						"x": 0.66,
+						"y": 0.354
+					},
+					"medkit": {
+						"a": "l",
+						"o": 0.85,
+						"s": 0.108,
+						"x": 0.1832,
+						"y": 0.897
+					},
+					"mic": {
+						"a": "l",
+						"o": 0.9,
+						"s": 0.057,
+						"x": 0.148,
+						"y": 0.21
+					},
+					"minimap": {
+						"a": "l",
+						"o": 0.95,
+						"s": 0.27,
+						"x": 0.0625,
+						"y": 0.137
+					},
+					"prone": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.115,
+						"x": 0.8952,
+						"y": 0.9
+					},
+					"quickchat": {
+						"a": "c",
+						"o": 0.9,
+						"s": 0.057,
+						"x": 0.61,
+						"y": 0.355
+					},
+					"reload": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.086,
+						"x": 0.9,
+						"y": 0.47
+					},
+					"repick": {
+						"a": "r",
+						"o": 0.95,
+						"s": 0.056,
+						"x": 0.7856,
+						"y": 0.145
+					},
+					"scope": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.122,
+						"x": 0.964,
+						"y": 0.53
+					},
+					"settings": {
+						"a": "l",
+						"o": 0.9,
+						"s": 0.057,
+						"x": 0.148,
+						"y": 0.04
+					},
+					"speaker": {
+						"a": "l",
+						"o": 0.9,
+						"s": 0.057,
+						"x": 0.148,
+						"y": 0.125
+					},
+					"sprint": {
+						"a": "l",
+						"o": 0.85,
+						"s": 0.115,
+						"x": 0.136,
+						"y": 0.49
+					},
+					"swap": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.086,
+						"x": 0.848,
+						"y": 0.47
+					},
+					"wall": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.106,
+						"x": 0.7904,
+						"y": 0.757
+					},
+					"weapons": {
+						"a": "r",
+						"o": 0.95,
+						"s": 0.108,
+						"x": 0.9224,
+						"y": 0.1535
+					}
+				},
+				"types": {
+					"_v": "float",
+					"crouch": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"fire_l": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"fire_r": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"freelook": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"grenade": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"joystick": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"jump": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"marker": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"medkit": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"mic": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"minimap": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"prone": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"quickchat": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"reload": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"repick": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"scope": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"settings": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"speaker": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"sprint": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"swap": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"wall": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"weapons": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					}
+				}
+			},
+			"uses_saved": true,
+			"current": {
+				"value": {
+					"joystick": {
+						"x": 0.135,
+						"y": 0.75,
+						"s": 0.23,
+						"o": 0.8,
+						"a": "l",
+						"id": "joystick"
+					},
+					"fire_r": {
+						"x": 0.8624,
+						"y": 0.687,
+						"s": 0.17,
+						"o": 0.9,
+						"a": "r",
+						"id": "fire_r"
+					},
+					"fire_l": {
+						"x": 0.044,
+						"y": 0.64,
+						"s": 0.13,
+						"o": 0.85,
+						"a": "l",
+						"id": "fire_l"
+					},
+					"scope": {
+						"x": 0.964,
+						"y": 0.53,
+						"s": 0.122,
+						"o": 0.85,
+						"a": "r",
+						"id": "scope"
+					},
+					"freelook": {
+						"x": 0.964,
+						"y": 0.4,
+						"s": 0.09,
+						"o": 0.85,
+						"a": "r",
+						"id": "freelook"
+					},
+					"wall": {
+						"x": 0.7904,
+						"y": 0.757,
+						"s": 0.106,
+						"o": 0.85,
+						"a": "r",
+						"id": "wall"
+					},
+					"jump": {
+						"x": 0.964,
+						"y": 0.7,
+						"s": 0.115,
+						"o": 0.85,
+						"a": "r",
+						"id": "jump"
+					},
+					"crouch": {
+						"x": 0.964,
+						"y": 0.9,
+						"s": 0.115,
+						"o": 0.85,
+						"a": "r",
+						"id": "crouch"
+					},
+					"prone": {
+						"x": 0.8952,
+						"y": 0.9,
+						"s": 0.115,
+						"o": 0.85,
+						"a": "r",
+						"id": "prone"
+					},
+					"sprint": {
+						"x": 0.136,
+						"y": 0.49,
+						"s": 0.115,
+						"o": 0.85,
+						"a": "l",
+						"id": "sprint"
+					},
+					"medkit": {
+						"x": 0.1832,
+						"y": 0.897,
+						"s": 0.108,
+						"o": 0.85,
+						"a": "l",
+						"id": "medkit"
+					},
+					"grenade": {
+						"x": 0.7408,
+						"y": 0.9,
+						"s": 0.106,
+						"o": 0.85,
+						"a": "r",
+						"id": "grenade"
+					},
+					"reload": {
+						"x": 0.9,
+						"y": 0.47,
+						"s": 0.086,
+						"o": 0.85,
+						"a": "r",
+						"id": "reload"
+					},
+					"swap": {
+						"x": 0.848,
+						"y": 0.47,
+						"s": 0.086,
+						"o": 0.85,
+						"a": "r",
+						"id": "swap"
+					},
+					"settings": {
+						"x": 0.148,
+						"y": 0.04,
+						"s": 0.057,
+						"o": 0.9,
+						"a": "l",
+						"id": "settings"
+					},
+					"weapons": {
+						"x": 0.9224,
+						"y": 0.1535,
+						"s": 0.108,
+						"o": 0.95,
+						"a": "r",
+						"id": "weapons"
+					},
+					"repick": {
+						"x": 0.7856,
+						"y": 0.145,
+						"s": 0.056,
+						"o": 0.95,
+						"a": "r",
+						"id": "repick"
+					},
+					"minimap": {
+						"x": 0.0625,
+						"y": 0.137,
+						"s": 0.27,
+						"o": 0.95,
+						"a": "l",
+						"id": "minimap"
+					},
+					"speaker": {
+						"x": 0.148,
+						"y": 0.125,
+						"s": 0.057,
+						"o": 0.9,
+						"a": "l",
+						"id": "speaker"
+					},
+					"mic": {
+						"x": 0.148,
+						"y": 0.21,
+						"s": 0.057,
+						"o": 0.9,
+						"a": "l",
+						"id": "mic"
+					},
+					"quickchat": {
+						"x": 0.61,
+						"y": 0.355,
+						"s": 0.057,
+						"o": 0.9,
+						"a": "c",
+						"id": "quickchat"
+					},
+					"marker": {
+						"x": 0.66,
+						"y": 0.354,
+						"s": 0.082,
+						"o": 0.9,
+						"a": "c",
+						"id": "marker"
+					}
+				},
+				"types": {
+					"joystick": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"fire_r": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"fire_l": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"scope": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"freelook": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"wall": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"jump": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"crouch": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"prone": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"sprint": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"medkit": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"grenade": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"reload": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"swap": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"settings": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"weapons": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"repick": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"minimap": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"speaker": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"mic": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"quickchat": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"marker": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					}
+				}
+			},
+			"saved_as_is": "hud/default.saved_as_is.json",
+			"saved": "hud/default.saved.json"
+		},
+		"edited": {
+			"phone": {
+				"hud_layout.json": "hud/edited.json"
+			},
+			"read_from": "hud_layout.json",
+			"loaded": {
+				"value": {
+					"_v": 5.0,
+					"crouch": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.115,
+						"x": 0.964,
+						"y": 0.9
+					},
+					"fire_l": {
+						"a": "l",
+						"o": 0.85,
+						"s": 0.13,
+						"x": 0.044,
+						"y": 0.64
+					},
+					"fire_r": {
+						"a": "r",
+						"o": 0.76,
+						"s": 0.2,
+						"x": 0.8123,
+						"y": 0.7
+					},
+					"freelook": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.09,
+						"x": 0.964,
+						"y": 0.4
+					},
+					"grenade": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.106,
+						"x": 0.7408,
+						"y": 0.9
+					},
+					"joystick": {
+						"a": "l",
+						"o": 0.6,
+						"s": 0.3,
+						"x": 0.2,
+						"y": 0.7
+					},
+					"jump": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.115,
+						"x": 0.964,
+						"y": 0.7
+					},
+					"marker": {
+						"a": "c",
+						"o": 0.9,
+						"s": 0.082,
+						"x": 0.66,
+						"y": 0.354
+					},
+					"medkit": {
+						"a": "l",
+						"o": 0.85,
+						"s": 0.108,
+						"x": 0.1832,
+						"y": 0.897
+					},
+					"mic": {
+						"a": "l",
+						"o": 0.9,
+						"s": 0.057,
+						"x": 0.148,
+						"y": 0.21
+					},
+					"minimap": {
+						"a": "c",
+						"o": 1.0,
+						"s": 0.3,
+						"x": 0.1,
+						"y": 0.15
+					},
+					"prone": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.115,
+						"x": 0.8952,
+						"y": 0.9
+					},
+					"quickchat": {
+						"a": "c",
+						"o": 0.9,
+						"s": 0.057,
+						"x": 0.61,
+						"y": 0.355
+					},
+					"reload": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.086,
+						"x": 0.9,
+						"y": 0.47
+					},
+					"repick": {
+						"a": "r",
+						"o": 0.95,
+						"s": 0.056,
+						"x": 0.7856,
+						"y": 0.145
+					},
+					"scope": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.122,
+						"x": 0.964,
+						"y": 0.53
+					},
+					"settings": {
+						"a": "l",
+						"o": 0.9,
+						"s": 0.057,
+						"x": 0.148,
+						"y": 0.04
+					},
+					"speaker": {
+						"a": "l",
+						"o": 0.9,
+						"s": 0.057,
+						"x": 0.148,
+						"y": 0.125
+					},
+					"sprint": {
+						"a": "l",
+						"o": 0.85,
+						"s": 0.115,
+						"x": 0.136,
+						"y": 0.49
+					},
+					"swap": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.086,
+						"x": 0.848,
+						"y": 0.47
+					},
+					"wall": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.106,
+						"x": 0.7904,
+						"y": 0.757
+					},
+					"weapons": {
+						"a": "r",
+						"o": 0.95,
+						"s": 0.108,
+						"x": 0.9224,
+						"y": 0.1535
+					}
+				},
+				"types": {
+					"_v": "float",
+					"crouch": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"fire_l": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"fire_r": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"freelook": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"grenade": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"joystick": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"jump": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"marker": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"medkit": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"mic": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"minimap": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"prone": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"quickchat": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"reload": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"repick": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"scope": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"settings": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"speaker": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"sprint": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"swap": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"wall": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"weapons": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					}
+				}
+			},
+			"uses_saved": true,
+			"current": {
+				"value": {
+					"joystick": {
+						"x": 0.2,
+						"y": 0.7,
+						"s": 0.3,
+						"o": 0.6,
+						"a": "l",
+						"id": "joystick"
+					},
+					"fire_r": {
+						"x": 0.8123,
+						"y": 0.7,
+						"s": 0.2,
+						"o": 0.76,
+						"a": "r",
+						"id": "fire_r"
+					},
+					"fire_l": {
+						"x": 0.044,
+						"y": 0.64,
+						"s": 0.13,
+						"o": 0.85,
+						"a": "l",
+						"id": "fire_l"
+					},
+					"scope": {
+						"x": 0.964,
+						"y": 0.53,
+						"s": 0.122,
+						"o": 0.85,
+						"a": "r",
+						"id": "scope"
+					},
+					"freelook": {
+						"x": 0.964,
+						"y": 0.4,
+						"s": 0.09,
+						"o": 0.85,
+						"a": "r",
+						"id": "freelook"
+					},
+					"wall": {
+						"x": 0.7904,
+						"y": 0.757,
+						"s": 0.106,
+						"o": 0.85,
+						"a": "r",
+						"id": "wall"
+					},
+					"jump": {
+						"x": 0.964,
+						"y": 0.7,
+						"s": 0.115,
+						"o": 0.85,
+						"a": "r",
+						"id": "jump"
+					},
+					"crouch": {
+						"x": 0.964,
+						"y": 0.9,
+						"s": 0.115,
+						"o": 0.85,
+						"a": "r",
+						"id": "crouch"
+					},
+					"prone": {
+						"x": 0.8952,
+						"y": 0.9,
+						"s": 0.115,
+						"o": 0.85,
+						"a": "r",
+						"id": "prone"
+					},
+					"sprint": {
+						"x": 0.136,
+						"y": 0.49,
+						"s": 0.115,
+						"o": 0.85,
+						"a": "l",
+						"id": "sprint"
+					},
+					"medkit": {
+						"x": 0.1832,
+						"y": 0.897,
+						"s": 0.108,
+						"o": 0.85,
+						"a": "l",
+						"id": "medkit"
+					},
+					"grenade": {
+						"x": 0.7408,
+						"y": 0.9,
+						"s": 0.106,
+						"o": 0.85,
+						"a": "r",
+						"id": "grenade"
+					},
+					"reload": {
+						"x": 0.9,
+						"y": 0.47,
+						"s": 0.086,
+						"o": 0.85,
+						"a": "r",
+						"id": "reload"
+					},
+					"swap": {
+						"x": 0.848,
+						"y": 0.47,
+						"s": 0.086,
+						"o": 0.85,
+						"a": "r",
+						"id": "swap"
+					},
+					"settings": {
+						"x": 0.148,
+						"y": 0.04,
+						"s": 0.057,
+						"o": 0.9,
+						"a": "l",
+						"id": "settings"
+					},
+					"weapons": {
+						"x": 0.9224,
+						"y": 0.1535,
+						"s": 0.108,
+						"o": 0.95,
+						"a": "r",
+						"id": "weapons"
+					},
+					"repick": {
+						"x": 0.7856,
+						"y": 0.145,
+						"s": 0.056,
+						"o": 0.95,
+						"a": "r",
+						"id": "repick"
+					},
+					"minimap": {
+						"x": 0.1,
+						"y": 0.15,
+						"s": 0.3,
+						"o": 1.0,
+						"a": "c",
+						"id": "minimap"
+					},
+					"speaker": {
+						"x": 0.148,
+						"y": 0.125,
+						"s": 0.057,
+						"o": 0.9,
+						"a": "l",
+						"id": "speaker"
+					},
+					"mic": {
+						"x": 0.148,
+						"y": 0.21,
+						"s": 0.057,
+						"o": 0.9,
+						"a": "l",
+						"id": "mic"
+					},
+					"quickchat": {
+						"x": 0.61,
+						"y": 0.355,
+						"s": 0.057,
+						"o": 0.9,
+						"a": "c",
+						"id": "quickchat"
+					},
+					"marker": {
+						"x": 0.66,
+						"y": 0.354,
+						"s": 0.082,
+						"o": 0.9,
+						"a": "c",
+						"id": "marker"
+					}
+				},
+				"types": {
+					"joystick": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"fire_r": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"fire_l": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"scope": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"freelook": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"wall": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"jump": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"crouch": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"prone": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"sprint": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"medkit": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"grenade": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"reload": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"swap": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"settings": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"weapons": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"repick": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"minimap": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"speaker": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"mic": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"quickchat": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"marker": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					}
+				}
+			},
+			"saved_as_is": "hud/edited.saved_as_is.json",
+			"saved": "hud/edited.saved.json"
+		},
+		"v6": {
+			"phone": {
+				"hud_layout.json": "hud/v6.json"
+			},
+			"read_from": "hud_layout.json",
+			"loaded": {
+				"value": {
+					"_v": 6.0,
+					"crouch": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.115,
+						"x": 0.964,
+						"y": 0.9
+					},
+					"fire_l": {
+						"a": "l",
+						"o": 0.85,
+						"s": 0.13,
+						"x": 0.044,
+						"y": 0.64
+					},
+					"fire_r": {
+						"a": "r",
+						"o": 0.76,
+						"s": 0.2,
+						"x": 0.8123,
+						"y": 0.7
+					},
+					"freelook": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.09,
+						"x": 0.964,
+						"y": 0.4
+					},
+					"grenade": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.106,
+						"x": 0.7408,
+						"y": 0.9
+					},
+					"joystick": {
+						"a": "l",
+						"o": 0.6,
+						"s": 0.3,
+						"x": 0.2,
+						"y": 0.7
+					},
+					"jump": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.115,
+						"x": 0.964,
+						"y": 0.7
+					},
+					"marker": {
+						"a": "c",
+						"o": 0.9,
+						"s": 0.082,
+						"x": 0.66,
+						"y": 0.354
+					},
+					"medkit": {
+						"a": "l",
+						"o": 0.85,
+						"s": 0.108,
+						"x": 0.1832,
+						"y": 0.897
+					},
+					"mic": {
+						"a": "l",
+						"o": 0.9,
+						"s": 0.057,
+						"x": 0.148,
+						"y": 0.21
+					},
+					"minimap": {
+						"a": "c",
+						"o": 1.0,
+						"s": 0.3,
+						"x": 0.1,
+						"y": 0.15
+					},
+					"prone": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.115,
+						"x": 0.8952,
+						"y": 0.9
+					},
+					"quickchat": {
+						"a": "c",
+						"o": 0.9,
+						"s": 0.057,
+						"x": 0.61,
+						"y": 0.355
+					},
+					"reload": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.086,
+						"x": 0.9,
+						"y": 0.47
+					},
+					"repick": {
+						"a": "r",
+						"o": 0.95,
+						"s": 0.056,
+						"x": 0.7856,
+						"y": 0.145
+					},
+					"scope": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.122,
+						"x": 0.964,
+						"y": 0.53
+					},
+					"settings": {
+						"a": "l",
+						"o": 0.9,
+						"s": 0.057,
+						"x": 0.148,
+						"y": 0.04
+					},
+					"speaker": {
+						"a": "l",
+						"o": 0.9,
+						"s": 0.057,
+						"x": 0.148,
+						"y": 0.125
+					},
+					"sprint": {
+						"a": "l",
+						"o": 0.85,
+						"s": 0.115,
+						"x": 0.136,
+						"y": 0.49
+					},
+					"swap": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.086,
+						"x": 0.848,
+						"y": 0.47
+					},
+					"wall": {
+						"a": "r",
+						"o": 0.85,
+						"s": 0.106,
+						"x": 0.7904,
+						"y": 0.757
+					},
+					"weapons": {
+						"a": "r",
+						"o": 0.95,
+						"s": 0.108,
+						"x": 0.9224,
+						"y": 0.1535
+					}
+				},
+				"types": {
+					"_v": "float",
+					"crouch": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"fire_l": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"fire_r": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"freelook": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"grenade": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"joystick": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"jump": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"marker": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"medkit": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"mic": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"minimap": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"prone": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"quickchat": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"reload": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"repick": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"scope": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"settings": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"speaker": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"sprint": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"swap": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"wall": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					},
+					"weapons": {
+						"a": "String",
+						"o": "float",
+						"s": "float",
+						"x": "float",
+						"y": "float"
+					}
+				}
+			},
+			"uses_saved": false,
+			"current": {
+				"value": {
+					"joystick": {
+						"x": 0.135,
+						"y": 0.75,
+						"s": 0.23,
+						"o": 0.8,
+						"a": "l",
+						"id": "joystick"
+					},
+					"fire_r": {
+						"x": 0.8624,
+						"y": 0.687,
+						"s": 0.17,
+						"o": 0.9,
+						"a": "r",
+						"id": "fire_r"
+					},
+					"fire_l": {
+						"x": 0.044,
+						"y": 0.64,
+						"s": 0.13,
+						"o": 0.85,
+						"a": "l",
+						"id": "fire_l"
+					},
+					"scope": {
+						"x": 0.964,
+						"y": 0.53,
+						"s": 0.122,
+						"o": 0.85,
+						"a": "r",
+						"id": "scope"
+					},
+					"freelook": {
+						"x": 0.964,
+						"y": 0.4,
+						"s": 0.09,
+						"o": 0.85,
+						"a": "r",
+						"id": "freelook"
+					},
+					"wall": {
+						"x": 0.7904,
+						"y": 0.757,
+						"s": 0.106,
+						"o": 0.85,
+						"a": "r",
+						"id": "wall"
+					},
+					"jump": {
+						"x": 0.964,
+						"y": 0.7,
+						"s": 0.115,
+						"o": 0.85,
+						"a": "r",
+						"id": "jump"
+					},
+					"crouch": {
+						"x": 0.964,
+						"y": 0.9,
+						"s": 0.115,
+						"o": 0.85,
+						"a": "r",
+						"id": "crouch"
+					},
+					"prone": {
+						"x": 0.8952,
+						"y": 0.9,
+						"s": 0.115,
+						"o": 0.85,
+						"a": "r",
+						"id": "prone"
+					},
+					"sprint": {
+						"x": 0.136,
+						"y": 0.49,
+						"s": 0.115,
+						"o": 0.85,
+						"a": "l",
+						"id": "sprint"
+					},
+					"medkit": {
+						"x": 0.1832,
+						"y": 0.897,
+						"s": 0.108,
+						"o": 0.85,
+						"a": "l",
+						"id": "medkit"
+					},
+					"grenade": {
+						"x": 0.7408,
+						"y": 0.9,
+						"s": 0.106,
+						"o": 0.85,
+						"a": "r",
+						"id": "grenade"
+					},
+					"reload": {
+						"x": 0.9,
+						"y": 0.47,
+						"s": 0.086,
+						"o": 0.85,
+						"a": "r",
+						"id": "reload"
+					},
+					"swap": {
+						"x": 0.848,
+						"y": 0.47,
+						"s": 0.086,
+						"o": 0.85,
+						"a": "r",
+						"id": "swap"
+					},
+					"settings": {
+						"x": 0.148,
+						"y": 0.04,
+						"s": 0.057,
+						"o": 0.9,
+						"a": "l",
+						"id": "settings"
+					},
+					"weapons": {
+						"x": 0.9224,
+						"y": 0.1535,
+						"s": 0.108,
+						"o": 0.95,
+						"a": "r",
+						"id": "weapons"
+					},
+					"repick": {
+						"x": 0.7856,
+						"y": 0.145,
+						"s": 0.056,
+						"o": 0.95,
+						"a": "r",
+						"id": "repick"
+					},
+					"minimap": {
+						"x": 0.0625,
+						"y": 0.137,
+						"s": 0.27,
+						"o": 0.95,
+						"a": "l",
+						"id": "minimap"
+					},
+					"speaker": {
+						"x": 0.148,
+						"y": 0.125,
+						"s": 0.057,
+						"o": 0.9,
+						"a": "l",
+						"id": "speaker"
+					},
+					"mic": {
+						"x": 0.148,
+						"y": 0.21,
+						"s": 0.057,
+						"o": 0.9,
+						"a": "l",
+						"id": "mic"
+					},
+					"quickchat": {
+						"x": 0.61,
+						"y": 0.355,
+						"s": 0.057,
+						"o": 0.9,
+						"a": "c",
+						"id": "quickchat"
+					},
+					"marker": {
+						"x": 0.66,
+						"y": 0.354,
+						"s": 0.082,
+						"o": 0.9,
+						"a": "c",
+						"id": "marker"
+					}
+				},
+				"types": {
+					"joystick": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"fire_r": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"fire_l": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"scope": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"freelook": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"wall": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"jump": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"crouch": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"prone": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"sprint": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"medkit": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"grenade": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"reload": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"swap": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"settings": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"weapons": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"repick": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"minimap": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"speaker": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"mic": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"quickchat": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"marker": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					}
+				}
+			},
+			"saved_as_is": "hud/v6.saved_as_is.json",
+			"saved": "hud/v6.saved.json"
+		},
+		"broken": {
+			"phone": {
+				"hud_layout.json": "hud/broken.json"
+			},
+			"read_from": "",
+			"loaded": {
+				"value": {},
+				"types": {}
+			},
+			"uses_saved": false,
+			"current": {
+				"value": {
+					"joystick": {
+						"x": 0.135,
+						"y": 0.75,
+						"s": 0.23,
+						"o": 0.8,
+						"a": "l",
+						"id": "joystick"
+					},
+					"fire_r": {
+						"x": 0.8624,
+						"y": 0.687,
+						"s": 0.17,
+						"o": 0.9,
+						"a": "r",
+						"id": "fire_r"
+					},
+					"fire_l": {
+						"x": 0.044,
+						"y": 0.64,
+						"s": 0.13,
+						"o": 0.85,
+						"a": "l",
+						"id": "fire_l"
+					},
+					"scope": {
+						"x": 0.964,
+						"y": 0.53,
+						"s": 0.122,
+						"o": 0.85,
+						"a": "r",
+						"id": "scope"
+					},
+					"freelook": {
+						"x": 0.964,
+						"y": 0.4,
+						"s": 0.09,
+						"o": 0.85,
+						"a": "r",
+						"id": "freelook"
+					},
+					"wall": {
+						"x": 0.7904,
+						"y": 0.757,
+						"s": 0.106,
+						"o": 0.85,
+						"a": "r",
+						"id": "wall"
+					},
+					"jump": {
+						"x": 0.964,
+						"y": 0.7,
+						"s": 0.115,
+						"o": 0.85,
+						"a": "r",
+						"id": "jump"
+					},
+					"crouch": {
+						"x": 0.964,
+						"y": 0.9,
+						"s": 0.115,
+						"o": 0.85,
+						"a": "r",
+						"id": "crouch"
+					},
+					"prone": {
+						"x": 0.8952,
+						"y": 0.9,
+						"s": 0.115,
+						"o": 0.85,
+						"a": "r",
+						"id": "prone"
+					},
+					"sprint": {
+						"x": 0.136,
+						"y": 0.49,
+						"s": 0.115,
+						"o": 0.85,
+						"a": "l",
+						"id": "sprint"
+					},
+					"medkit": {
+						"x": 0.1832,
+						"y": 0.897,
+						"s": 0.108,
+						"o": 0.85,
+						"a": "l",
+						"id": "medkit"
+					},
+					"grenade": {
+						"x": 0.7408,
+						"y": 0.9,
+						"s": 0.106,
+						"o": 0.85,
+						"a": "r",
+						"id": "grenade"
+					},
+					"reload": {
+						"x": 0.9,
+						"y": 0.47,
+						"s": 0.086,
+						"o": 0.85,
+						"a": "r",
+						"id": "reload"
+					},
+					"swap": {
+						"x": 0.848,
+						"y": 0.47,
+						"s": 0.086,
+						"o": 0.85,
+						"a": "r",
+						"id": "swap"
+					},
+					"settings": {
+						"x": 0.148,
+						"y": 0.04,
+						"s": 0.057,
+						"o": 0.9,
+						"a": "l",
+						"id": "settings"
+					},
+					"weapons": {
+						"x": 0.9224,
+						"y": 0.1535,
+						"s": 0.108,
+						"o": 0.95,
+						"a": "r",
+						"id": "weapons"
+					},
+					"repick": {
+						"x": 0.7856,
+						"y": 0.145,
+						"s": 0.056,
+						"o": 0.95,
+						"a": "r",
+						"id": "repick"
+					},
+					"minimap": {
+						"x": 0.0625,
+						"y": 0.137,
+						"s": 0.27,
+						"o": 0.95,
+						"a": "l",
+						"id": "minimap"
+					},
+					"speaker": {
+						"x": 0.148,
+						"y": 0.125,
+						"s": 0.057,
+						"o": 0.9,
+						"a": "l",
+						"id": "speaker"
+					},
+					"mic": {
+						"x": 0.148,
+						"y": 0.21,
+						"s": 0.057,
+						"o": 0.9,
+						"a": "l",
+						"id": "mic"
+					},
+					"quickchat": {
+						"x": 0.61,
+						"y": 0.355,
+						"s": 0.057,
+						"o": 0.9,
+						"a": "c",
+						"id": "quickchat"
+					},
+					"marker": {
+						"x": 0.66,
+						"y": 0.354,
+						"s": 0.082,
+						"o": 0.9,
+						"a": "c",
+						"id": "marker"
+					}
+				},
+				"types": {
+					"joystick": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"fire_r": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"fire_l": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"scope": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"freelook": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"wall": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"jump": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"crouch": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"prone": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"sprint": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"medkit": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"grenade": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"reload": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"swap": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"settings": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"weapons": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"repick": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"minimap": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"speaker": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"mic": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"quickchat": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					},
+					"marker": {
+						"x": "float",
+						"y": "float",
+						"s": "float",
+						"o": "float",
+						"a": "String",
+						"(StringName)id": "String"
+					}
+				}
+			},
+			"saved_as_is": "hud/broken.saved_as_is.json",
+			"saved": "hud/broken.saved.json"
+		}
+	}
+}
