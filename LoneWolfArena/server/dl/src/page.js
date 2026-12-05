@@ -53,16 +53,16 @@ export const SHOTS = [
 ];
 
 // What the game is, in the game's own words (DUEL, DUO, SQUAD, TRAINING GROUND, SHIELD WALL, FRAG,
-// PLAY WITHOUT INTERNET, WARDROBE). Its rules are named only where they hold for good: five rounds
+// MEDKIT, SAFE ZONE, PLAY WITHOUT INTERNET, WARDROBE, NAME CARD). Its rules are named only where they hold for good: five rounds
 // (autoload/game.gd ROUNDS_TO_WIN) and a gun pick every two (scripts/round_rules.gd PICK_ROUNDS),
 // both checked by dl/test/page.test.mjs; no counts or names of guns and outfits, which change.
 export const FEATURES = [
   ['i-target', 'LONE WOLF', '1 vs 1 against real players online, first to five rounds. Warm up against bots in TRAINING GROUND.'],
   ['i-team', 'PLAY WITH FRIENDS', 'Challenge a friend to a DUEL, or team up in DUO and SQUAD. Voice and text chat are built in.'],
   ['i-gun', 'PICK THE GUN', 'Every two rounds, one side picks the gun you both use. The pick takes turns.'],
-  ['i-shield', 'SHIELD WALL & FRAG', 'Put up a SHIELD WALL for cover and throw a FRAG. Heal up while the safe zone closes in.'],
+  ['i-shield', 'SHIELD WALL & FRAG', 'Put up a SHIELD WALL for cover and throw a FRAG. Heal up with a MEDKIT while the SAFE ZONE closes in.'],
   ['i-wifi', 'PLAY WITHOUT INTERNET', 'Two phones on the same Wi‑Fi or hotspot can play each other. No internet needed.'],
-  ['i-shirt', 'MAKE IT YOURS', 'Pick an outfit in the WARDROBE, set up your name card, and put the controls where you like.'],
+  ['i-shirt', 'MAKE IT YOURS', 'Pick an outfit in the WARDROBE, set up your NAME CARD, and put the controls where you like.'],
 ];
 
 // Our own icons (24 x 24, drawn with the current text colour).
@@ -107,7 +107,8 @@ export const TERMS = [
 ];
 export const PRIVACY = [
   'This site keeps one thing: how many times each build was downloaded, per day.',
-  'Nothing about who downloads it: no IP address, no device details, no cookies.',
+  'Nothing about who downloads it: no cookies, no device details.',
+  'Like any website, it sees your IP address while it sends you the page or the file, and does not keep it.',
   'No ads, no trackers, and nothing loaded from other sites.',
   'This page is not in search engines. Only people with the link can open it.',
 ];

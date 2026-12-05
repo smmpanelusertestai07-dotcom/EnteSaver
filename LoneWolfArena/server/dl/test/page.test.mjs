@@ -365,7 +365,7 @@ describe('what the page says of the game holds in the game', () => {
 
   test('its own names, written as the game writes them', () => {
     const game = ['scripts/lobby.gd', 'scripts/how_to_play.gd', 'scripts/login.gd', 'scripts/hud.gd'].map(gameFile).join('\n');
-    for (const name of ['LONE WOLF', 'TRAINING GROUND', 'DUEL', 'DUO', 'SQUAD', 'SHIELD WALL', 'FRAG', 'PLAY WITHOUT INTERNET', 'WARDROBE', 'VICTORY!']) {
+    for (const name of ['LONE WOLF', 'TRAINING GROUND', 'DUEL', 'DUO', 'SQUAD', 'SHIELD WALL', 'FRAG', 'MEDKIT', 'SAFE ZONE', 'PLAY WITHOUT INTERNET', 'WARDROBE', 'NAME CARD', 'VICTORY!']) {
       assert.ok(w.includes(name), `the page says ${name}`);
       assert.ok(game.includes(name), `the game says ${name}`);
     }
@@ -396,7 +396,8 @@ describe('TERMS AND PRIVACY', () => {
       assert.match(w, /The game comes as it is/, state);
       assert.match(w, /the game's own Terms of Use and Privacy Notice apply\. Find them in the game under SETTINGS > ACCOUNT\./, state);
       assert.match(w, /how many times each build was downloaded, per day/, state);
-      assert.match(w, /no IP address, no device details, no cookies/, state);
+      assert.match(w, /Nothing about who downloads it: no cookies, no device details\./, state);
+      assert.match(w, /Like any website, it sees your IP address while it sends you the page or the file, and does not keep it\./, state);
       assert.match(w, /No ads, no trackers, and nothing loaded from other sites/, state);
       assert.match(w, /Only people with the link can open it/, state);
       // the footer leads to both
@@ -417,6 +418,17 @@ describe('TERMS AND PRIVACY', () => {
     assert.match(account, /link\("Terms of Use", "TermsLink"/);
     assert.match(account, /link\("Privacy Notice", "PrivacyLink"/);
     assert.match(gameFile('scripts/login.gd'), /\["As is", "The game is provided as is/);
+    // and says of its relay what this site says of itself: it sees the IP address, and keeps none
+    assert.match(gameFile('scripts/login.gd'), /your phone's internet \(IP\) address while it is connected; it does not store it\./);
+  });
+
+  test("what PRIVACY says is all the site does: its code never reads who asks (no IP address, user agent, cookie or language)", () => {
+    const code = readdirSync(new URL('../src/', import.meta.url)).filter((f) => f.endsWith('.js') && f !== 'assets.js');
+    assert.ok(code.length >= 5, code.join());
+    for (const f of code) {
+      const js = readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''); // the code, not its comments
+      assert.doesNotMatch(js, /['"`](?:cf-connecting-ip|x-forwarded-for|forwarded|x-real-ip|true-client-ip|cf-ipcountry|user-agent|cookie|accept-language)['"`]|\.cf\b/i, f);
+    }
   });
 });
 
