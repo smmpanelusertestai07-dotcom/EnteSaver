@@ -1935,12 +1935,23 @@ func _sync_lineup(force := false) -> void:
 			p3.visible = false
 
 
-## A member's meshes take the hero's materials (the same GLB meshes: one set of materials for every
-## model on the podium) and cast no shadow.
+## A member's meshes take the hero's materials where both wear the same look (the same GLB meshes:
+## one set of materials for every model on the stage) and cast no shadow. A mesh that either one's
+## outfit wears with a skin of its own (CharacterModel.bundle_def "skins": NIGHT ALPHA wears NEON
+## STRIKER's mask and SHADOW OPS' gloves with its own textures) is never shared: a NEON STRIKER
+## beside a NIGHT ALPHA hero keeps his own mask, a NIGHT ALPHA member his own skins. (What is shared
+## stays right when either one changes outfit later: a skin is always a copy made for its model,
+## CharacterModel._apply_skins, and the shared base materials are never changed.)
 func _share_looks(cm: CharacterModel) -> void:
+	var skinned := {}
+	for b: String in [cm.bundle, model.bundle if model else ""]:
+		for n: String in (CharacterModel.bundle_def(b).get("skins", {}) as Dictionary):
+			skinned[n] = true
 	for n: String in cm.meshes:
 		var mine := cm.meshes[n] as MeshInstance3D
 		mine.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if skinned.has(n):
+			continue
 		var hero := model.meshes.get(n) as MeshInstance3D if model else null
 		if hero == null or hero.mesh != mine.mesh:
 			continue

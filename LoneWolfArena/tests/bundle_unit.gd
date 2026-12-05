@@ -15,6 +15,10 @@ extends RefCounted
 ##   no script per frame), the podium's edge and light pool in its blue, the stage's amber back with
 ##   another outfit; on LOW the aura stands still and the embers are off; in the group's line-up
 ##   its wolf draws in beside the hero (LobbyAura.set_lineup), clear of the member on his right;
+## - the line-up's members beside it (Lobby._share_looks): each wears his own outfit's look on the
+##   meshes NIGHT ALPHA shares with other outfits (a NEON STRIKER's mask, a SHADOW OPS' gloves are
+##   never the hero's skins; a NIGHT ALPHA member keeps his skins beside another hero), the rest is
+##   shared with the hero;
 ## - the aura's art (tools/media/make_aura.py: a translucent wolf facing right, its eye white-hot,
 ##   its jaw open, clear of the quad's edges) and its import (lossless, kept out of VRAM compression).
 
@@ -29,6 +33,7 @@ static func run(runner: Node) -> void:
 	me._unknown_ids()
 	me._glow_and_outline()
 	me._lobby_stage()
+	me._lineup_looks()
 	me._wolf_art()
 
 
@@ -245,6 +250,59 @@ func _lobby_stage() -> void:
 	lobby.free()
 	m.free()
 	Game.settings = saved
+
+
+## The group's line-up: a member takes the hero's materials only where both wear the same look
+## (Lobby._share_looks). Beside a NIGHT ALPHA hero a NEON STRIKER keeps his own mask and a SHADOW
+## OPS his own gloves (the meshes NIGHT ALPHA wears with its skins); beside a NEON STRIKER hero a
+## NIGHT ALPHA member keeps his skins; the head is shared either way.
+func _lineup_looks() -> void:
+	var id := CharacterModel.LEGENDARY_ID
+	var lobby := Lobby.new()
+	var hero := CharacterModel.new()
+	t.add_child(hero)
+	hero.setup(id, false)
+	lobby.model = hero
+	for pair: Array in [["neon", "Outfit_neon_Mask"], ["shadow", "Outfit_shadow_Gloves"]]:
+		var cm := CharacterModel.new()
+		t.add_child(cm)
+		cm.setup(String(pair[0]), false)
+		var mine := cm.meshes.get(pair[1]) as MeshInstance3D
+		var his := hero.meshes.get(pair[1]) as MeshInstance3D
+		_check(mine != null and his != null and mine.mesh == his.mesh, "%s and NIGHT ALPHA wear the same %s mesh" % pair)
+		if mine == null or his == null:
+			cm.free()
+			continue
+		var own := mine.get_surface_override_material(0)
+		lobby._share_looks(cm)
+		var tex := (mine.get_surface_override_material(0) as StandardMaterial3D).albedo_texture
+		var skin := (his.get_surface_override_material(0) as StandardMaterial3D).albedo_texture
+		_check(mine.get_surface_override_material(0) == own and tex != skin,
+			"beside a NIGHT ALPHA hero, %s keeps his own %s (not the hero's skin)" % pair)
+		var head := cm.meshes.get("Body_Head") as MeshInstance3D
+		_check(head != null and head.get_surface_override_material(0) == (hero.meshes.Body_Head as MeshInstance3D).get_surface_override_material(0),
+			"%s shares the hero's head material" % pair[0])
+		cm.free()
+	# the other way round: a NIGHT ALPHA member beside a NEON STRIKER hero keeps every skin
+	hero.apply_bundle("neon")
+	var wolf := CharacterModel.new()
+	t.add_child(wolf)
+	wolf.setup(id, false)
+	var skins: Dictionary = CharacterModel.bundle_def(id).get("skins", {})
+	var before := {}
+	for n: String in skins:
+		before[n] = (wolf.meshes[n] as MeshInstance3D).get_surface_override_material(0)
+	lobby._share_looks(wolf)
+	var kept := true
+	for n: String in skins:
+		var mat := (wolf.meshes[n] as MeshInstance3D).get_surface_override_material(0) as StandardMaterial3D
+		kept = kept and mat == before[n] and mat.albedo_texture != null \
+			and mat.albedo_texture.resource_path.ends_with(String((skins[n] as Dictionary).albedo))
+	_check(kept, "beside a NEON STRIKER hero, a NIGHT ALPHA member keeps all his skins")
+	wolf.free()
+	lobby.friends.lan.friends = null    # (the lobby breaks this cycle in _exit_tree; this one was never in the tree)
+	lobby.free()
+	hero.free()
 
 
 ## The flame wolf as tools/media/make_aura.py draws it (the source picture, read without the
