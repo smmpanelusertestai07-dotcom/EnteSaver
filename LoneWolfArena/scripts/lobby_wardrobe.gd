@@ -10,7 +10,8 @@ extends RefCounted
 ## back) puts the equipped outfit back. Every item is free and unlocked: no prices, no ranks. The
 ## lobby makes it (Lobby.wardrobe_ui) and opens it from WARDROBE in its bottom bar.
 ## Node names used by the screenshot walkthrough: Wardrobe, WardTab_<outfit|lobby|victory>,
-## Bundle_<id>, Pose_<clip or random>, EquipButton, BackButton, WardrobeClose, WardrobeTag.
+## Bundle_<id>, Pose_<clip> (Pose_stance: STAND TALL, the lobby's ""; Pose_random: VICTORY POSE's ""), EquipButton,
+## BackButton, WardrobeClose, WardrobeTag.
 
 const CARD_SIZE := Vector2(168, 222)
 ## Each outfit's own accent (card glow and bar, its name in the lobby): a colour that goes with
@@ -27,7 +28,8 @@ const OUTFIT_COLORS := {
 ## The categories: [kind, tab caption] and each pose's name and line ("" = the game's choice).
 const KINDS := [["outfit", "OUTFIT"], ["lobby", "LOBBY POSE"], ["victory", "VICTORY POSE"]]
 const POSE_INFO := {
-	"lobby": {"": ["RANDOM", "A new gesture now and then."],
+	"lobby": {"": ["STAND TALL", "Tall and calm, eyes front."],
+		"random": ["RANDOM", "A new gesture now and then."],
 		"lobby_hip": ["HAND ON HIP", "A hand on the hip."],
 		"lobby_shift": ["WEIGHT SHIFT", "From one foot to the other."],
 		"lobby_look": ["LOOK AROUND", "A look round the yard."]},
@@ -215,7 +217,7 @@ func equip() -> void:
 			Game.profile.bundle = preview_bundle
 		"lobby":
 			Game.profile.lobby_pose = previewed("lobby")
-			lobby.model.pose_choice = previewed("lobby")
+			lobby.model.pose_choice = Game.lobby_pose_clip(previewed("lobby"))
 		"victory":
 			Game.profile.victory_pose = previewed("victory")
 	Game.save_profile()
@@ -251,7 +253,7 @@ func _fill_wardrobe() -> void:
 func _pose_tile(k: String, clip: String, group: ButtonGroup) -> Button:
 	var info: Array = (POSE_INFO[k] as Dictionary).get(clip, [clip.to_upper(), ""])
 	var t := Button.new()
-	t.name = "Pose_" + (clip if clip != "" else "random")
+	t.name = "Pose_" + (clip if clip != "" else ("stance" if k == "lobby" else "random"))
 	t.toggle_mode = true
 	t.button_group = group
 	t.button_pressed = clip == previewed(k)
@@ -284,18 +286,19 @@ func _pose_tile(k: String, clip: String, group: ButtonGroup) -> Button:
 	return t
 
 
-## The pose on the character now ("" plays the lobby's own idle, or the cheer for VICTORY POSE).
+## The pose on the character now: a LOBBY POSE as the lobby would play it (STAND TALL, or the idle
+## with a gesture played at once), or the VICTORY POSE ("" the cheer of the results).
 func _play_pose(k: String, clip: String) -> void:
 	var m := lobby.model
 	if m == null:
 		return
 	if k == "victory":
 		m.play_victory(clip if clip != "" else "victory_pose")
-	elif clip != "" and m.anim and m.anim.has_animation(clip):
-		m.play_lobby(true)
+		return
+	m.pose_choice = Game.lobby_pose_clip(clip)
+	m.play_lobby(true)
+	if CharacterModel.LOBBY_GESTURES.has(clip) and m.anim and m.anim.has_animation(clip):
 		m.anim.play(clip, 0.3)
-	else:
-		m.play_lobby(true)
 
 
 func _bundle_card(b: Dictionary, group: ButtonGroup) -> Button:
@@ -406,7 +409,7 @@ func close() -> void:
 		if m:
 			if m.bundle != String(Game.profile.bundle):
 				lobby.wear(String(Game.profile.bundle))
-			m.pose_choice = String(Game.profile.lobby_pose)
+			m.pose_choice = Game.lobby_pose_clip(String(Game.profile.lobby_pose))
 			m.play_lobby(true)
 		preview_bundle = String(Game.profile.bundle)
 		kind = "outfit"

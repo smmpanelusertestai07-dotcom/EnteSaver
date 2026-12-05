@@ -13,7 +13,11 @@ extends RefCounted
 ##   its top within reach of the head zone, little sheen (CharacterModel.HAIR_SPECULAR), hidden under
 ##   the cap and the helmet;
 ## - the lobby's light on his face (Lobby.face_light): soft, shadowless, on the hero's face on the
-##   podium and on the line-up's platform, the members' faces outside it.
+##   podium and on the line-up's platform, the members' faces outside it;
+## - STAND TALL (CharacterModel.STANCE, the lobby's own pose, the owner's concept), measured on the
+##   skeleton through its loop: the feet wider than the hips with the toes out, the knees and the
+##   elbows soft, the hands away from the thighs, the head level, a seamless loop that breathes and
+##   shifts the weight a little and never jumps.
 
 const GLB := "res://assets/character/character.glb"
 const EPS_M := 0.0005
@@ -56,6 +60,7 @@ static func run(runner: Node) -> void:
 	me._tee()
 	me._hair()
 	me._face_light()
+	me._stance()
 
 
 func _check(cond: bool, what: String) -> void:
@@ -216,3 +221,90 @@ func _face_light() -> void:
 		members_out = members_out and not inside.call(spot + Vector3(0.0, face * Lobby.MEMBER_SCALE, 0.0), 1.0)
 	_check(members_out, "the line-up's members stand outside the face light")
 	l.free()
+
+
+## STAND TALL on the skeleton (the model's space: facing +Z, his left at +x), sampled through its loop.
+func _stance() -> void:
+	var m := CharacterModel.new()
+	t.add_child(m)
+	m.setup("default", false)
+	var a := m.anim.get_animation(CharacterModel.STANCE) if m.anim and m.anim.has_animation(CharacterModel.STANCE) else null
+	_check(a != null and absf(a.length - 6.0) < 0.05 and a.loop_mode == Animation.LOOP_LINEAR,
+		"STAND TALL is a 6 s loop (%s)" % (str(a.length) if a else "missing"))
+	if a == null:
+		m.free()
+		return
+	var sk := m.skeleton
+	m.tree.active = false
+	m.anim.play(CharacterModel.STANCE)
+	var bone := func(bn: String) -> Transform3D:
+		return sk.get_bone_global_pose(sk.find_bone(bn))
+	var bend := func(p0: Vector3, p1: Vector3, p2: Vector3) -> float:
+		return rad_to_deg((p1 - p0).angle_to(p2 - p1))
+	var knees := Vector2(INF, -INF)
+	var elbows := Vector2(INF, -INF)
+	var hands := Vector2(INF, -INF)
+	var feet_ok := true
+	var level := 0.0
+	var chest := Vector2(INF, -INF)
+	var pelvis := Vector2(INF, -INF)
+	var jump := 0.0
+	var first := {}
+	var last := {}
+	var prev := {}
+	var names := ["pelvis", "upperarm_l", "head", "hand_l", "hand_r", "foot_l", "foot_r", "lowerarm_l", "lowerarm_r"]
+	var n := int(round(a.length * 30.0))
+	for f in n + 1:
+		m.anim.seek(f / 30.0, true)
+		var now := {}
+		for b: String in names:
+			now[b] = (bone.call(b) as Transform3D).origin
+		if f == 0:
+			first = now
+		last = now
+		if not prev.is_empty():
+			for b: String in names:
+				jump = maxf(jump, (now[b] as Vector3).distance_to(prev[b]))
+		prev = now
+		chest = Vector2(minf(chest.x, (now.upperarm_l as Vector3).y), maxf(chest.y, (now.upperarm_l as Vector3).y))
+		pelvis = Vector2(minf(pelvis.x, (now.pelvis as Vector3).x), maxf(pelvis.y, (now.pelvis as Vector3).x))
+		for s: String in ["l", "r"]:
+			var side := 1.0 if s == "l" else -1.0
+			var hip: Vector3 = (bone.call("thigh_" + s) as Transform3D).origin
+			var knee: Vector3 = (bone.call("calf_" + s) as Transform3D).origin
+			var ankle: Vector3 = (bone.call("foot_" + s) as Transform3D).origin
+			var ball: Vector3 = (bone.call("ball_" + s) as Transform3D).origin
+			var sh: Vector3 = (bone.call("upperarm_" + s) as Transform3D).origin
+			var el: Vector3 = (bone.call("lowerarm_" + s) as Transform3D).origin
+			var wr: Vector3 = (bone.call("hand_" + s) as Transform3D).origin
+			var kb: float = bend.call(hip, knee, ankle)
+			var eb: float = bend.call(sh, el, wr)
+			knees = Vector2(minf(knees.x, kb), maxf(knees.y, kb))
+			elbows = Vector2(minf(elbows.x, eb), maxf(elbows.y, eb))
+			# the hand's distance from the thigh's line, at its own height
+			var k := clampf((wr - hip).dot(knee - hip) / (knee - hip).length_squared(), 0.0, 1.0)
+			var gap := wr.distance_to(hip + (knee - hip) * k)
+			hands = Vector2(minf(hands.x, gap), maxf(hands.y, gap))
+			var toe := Vector2(ball.x - ankle.x, ball.z - ankle.z)
+			var out := rad_to_deg(atan2(toe.x * side, toe.y))
+			feet_ok = feet_ok and ankle.x * side > hip.x * side + 0.03 and out > 4.0 and out < 22.0
+		var hb := bone.call("head") as Transform3D
+		level = maxf(level, rad_to_deg(hb.basis.y.normalized().angle_to(Vector3.UP)))
+	var hips: float = (bone.call("thigh_l") as Transform3D).origin.x - (bone.call("thigh_r") as Transform3D).origin.x
+	var ankles: float = (first.foot_l as Vector3).x - (first.foot_r as Vector3).x
+	_check(feet_ok and ankles > hips * 1.2 and ankles < hips * 1.9,
+		"STAND TALL: the feet wider than the hips (ankles %.2f m apart, the hips %.2f m), the toes turned out" % [ankles, hips])
+	_check(knees.x >= 1.5 and knees.y <= 12.0, "STAND TALL: the knees straight, not locked (%.1f to %.1f deg)" % [knees.x, knees.y])
+	_check(elbows.x >= 8.0 and elbows.y <= 25.0, "STAND TALL: the elbows soft (%.1f to %.1f deg)" % [elbows.x, elbows.y])
+	_check(hands.x >= 0.15 and hands.y <= 0.27,
+		"STAND TALL: the hands hang a little away from the thighs (%.2f to %.2f m from the thigh's line)" % [hands.x, hands.y])
+	_check(level <= 4.0, "STAND TALL: the head level (at most %.1f deg off the upright)" % level)
+	var seam := 0.0
+	for b: String in names:
+		seam = maxf(seam, (first[b] as Vector3).distance_to(last[b]))
+	_check(seam < 0.001 and jump < 0.004,
+		"STAND TALL: a seamless loop that never jumps (the ends %.4f m apart, at most %.4f m a frame)" % [seam, jump])
+	_check(chest.y - chest.x >= 0.001 and chest.y - chest.x <= 0.015 and pelvis.y - pelvis.x >= 0.008 and pelvis.y - pelvis.x <= 0.025,
+		"STAND TALL: he breathes and shifts his weight, a little (the shoulders rise %.1f mm, the pelvis %.1f mm to the sides)"
+		% [(chest.y - chest.x) * 1000.0, (pelvis.y - pelvis.x) * 1000.0])
+	m.free()

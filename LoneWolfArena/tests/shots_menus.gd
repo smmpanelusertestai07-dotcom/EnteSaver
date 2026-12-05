@@ -216,7 +216,8 @@ func run(at: Node) -> int:
 	await _tap(lobby.find_child("WardTab_lobby", true, false) as Control)
 	await _settle(0.3)
 	var hip := lobby.find_child("Pose_lobby_hip", true, false) as Control
-	_check(hip != null and lobby.find_child("Pose_random", true, false) != null, "LOBBY POSE lists RANDOM and the poses")
+	_check(hip != null and lobby.find_child("Pose_random", true, false) != null and lobby.find_child("Pose_stance", true, false) != null,
+		"LOBBY POSE lists STAND TALL, RANDOM and the poses")
 	if hip:
 		await _tap(hip)
 		await _settle(0.6)

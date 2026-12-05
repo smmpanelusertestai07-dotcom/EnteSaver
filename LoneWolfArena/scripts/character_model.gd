@@ -36,7 +36,7 @@ const GLOW_COLOR := Color(0.16, 0.62, 1.0)
 const GLOW_ENERGY := 1.6
 const LOOP_ANIMS := ["idle", "run_fwd", "run_back", "run_left", "run_right", "crouch_idle", "crouch_fwd", "lobby_idle",
 	"victory", "heal", "prone_idle", "prone_fwd", "runx_fwd", "runx_back", "runx_left", "runx_right", "carry_idle",
-	"sprint_fwd", "victory_pose"]
+	"sprint_fwd", "victory_pose", "lobby_stance"]
 ## Speeds (m/s) at which the in-place cycles were authored; playback is scaled to the real speed.
 ## The long-stride runx_* cycles (anims_extra) replace the base run_* jog when present.
 const RUN_AUTHORED := 2.0
@@ -58,6 +58,12 @@ const LAND_CLIP_MAX_SPEED := 1.5
 ## prone_up (1 s): standing up from prone while not moving; moving or a shot cuts it short.
 const PRONE_UP_MAX_SPEED := 0.8
 const LOBBY_GESTURES := ["lobby_hip", "lobby_shift", "lobby_look"]
+## STAND TALL (anims_extra2, tools/anim/anim_extra2.py lobby_stance), the lobby's own pose since 1.14
+## (the owner's concept): standing tall and square, the feet a little wider than the hips, the arms a
+## little away from the body, a living idle of its own (two slow breaths and a small weight shift in
+## a 6 s loop). As the pose_choice it is the lobby's loop with nothing over it: no gesture, no cheer,
+## no look round (the head stays to the front).
+const STANCE := "lobby_stance"
 const CARRY_BONES := ["clavicle_l", "clavicle_r", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r"]
 ## The moving cycle has the full blend weight from this share of the stance's base speed; below it
 ## it is mixed with the idle, which shortens the stride by the same factor.
@@ -1190,8 +1196,9 @@ func play_victory(clip := "victory") -> void:
 		anim.play(clip, 0.25)
 
 
-## The lobby gesture the player chose in WARDROBE > LOBBY POSE (a LOBBY_GESTURES clip), "" = a
-## random one each time (set by the lobby, scripts/lobby.gd).
+## What the hero does in the lobby (set by the lobby from WARDROBE > LOBBY POSE: Game.lobby_pose_clip):
+## STANCE (STAND TALL), a LOBBY_GESTURES clip (lobby_idle with that gesture now and then) or "" (a
+## random gesture each time: the line-up's members, the results).
 var pose_choice := ""
 
 
@@ -1209,8 +1216,15 @@ func play_lobby(cheer := false) -> void:
 	if anim:
 		if tree:
 			tree.active = false
-		var a := "lobby_idle" if anim.has_animation("lobby_idle") else "idle"
-		anim.play(a, 0.2)
+		anim.speed_scale = 1.0
+		anim.play(_lobby_base(), 0.2)
+
+
+## The lobby's loop: STAND TALL when it is the pose_choice, else lobby_idle (idle without it).
+func _lobby_base() -> String:
+	if pose_choice == STANCE and anim.has_animation(STANCE):
+		return STANCE
+	return "lobby_idle" if anim.has_animation("lobby_idle") else "idle"
 
 
 func _end_lobby() -> void:
@@ -1229,11 +1243,18 @@ func _process(delta: float) -> void:
 	if not _lobby or anim == null:
 		set_process(false)
 		return
-	var base := "lobby_idle" if anim.has_animation("lobby_idle") else "idle"
+	var base := _lobby_base()
 	if _cheer_left > 0.0:
 		_cheer_left -= delta
 		if _cheer_left <= 0.0:
 			anim.play(base, 0.5)
+	if base == STANCE:
+		# STAND TALL holds: its own loop breathes and shifts the weight; no gesture, cheer or look
+		# round over it, the head back to the front
+		_look = lerpf(_look, 0.0, 1.0 - exp(-3.0 * delta))
+		if aim_mod:
+			aim_mod.twist = _look
+		return
 	_gesture_in -= delta
 	if _gesture_in <= 0.0 and _cheer_left <= 0.0 and absf(_look) < 0.02:
 		_gesture_in = randf_range(5.0, 9.0)

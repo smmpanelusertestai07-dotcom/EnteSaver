@@ -456,7 +456,7 @@ func _build_stage() -> void:
 	model.position = Vector3(0, PODIUM_TOP, 0)
 	model.rotation.y = hero_yaw
 	model.setup(String(Game.profile.bundle), false)
-	model.pose_choice = String(Game.profile.lobby_pose)    # WARDROBE > LOBBY POSE ("" = random)
+	model.pose_choice = Game.lobby_pose_clip(String(Game.profile.lobby_pose))    # WARDROBE > LOBBY POSE ("" = STAND TALL)
 	model.play_lobby(true)          # the hero also cheers now and then
 	_dress_stage()
 	group_view = Node3D.new()

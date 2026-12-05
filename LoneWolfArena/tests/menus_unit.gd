@@ -11,7 +11,8 @@ extends RefCounted
 ##   phone's own card (PUBLIC rooms only, none while its match runs).
 ## - CREATE: a new room is PUBLIC with no password; PRIVATE starts with a made-up one; switching
 ##   back to PUBLIC clears it; a typed password stays.
-## - WARDROBE's poses: profile lobby_pose / victory_pose are kept when known, else "" (random).
+## - WARDROBE's poses: profile lobby_pose / victory_pose are kept when known, else "" (the game's own:
+##   STAND TALL in the lobby, Game.lobby_pose_clip; "random" the random gestures).
 
 var t: Node
 
@@ -132,21 +133,26 @@ func _history_left_by_them() -> void:
 
 func _poses() -> void:
 	var saved_profile := Game.profile.duplicate(true)
-	_check(Game.DEFAULT_PROFILE.lobby_pose == "" and Game.DEFAULT_PROFILE.victory_pose == "", "no pose chosen by default (random)")
-	Game.profile.lobby_pose = "lobby_hip"
-	Game.profile.victory_pose = "victory"
-	Game._sanitize_profile()
-	_check(Game.profile.lobby_pose == "lobby_hip" and Game.profile.victory_pose == "victory", "known poses are kept")
-	for bad: Variant in ["dance", 42, null, ["lobby_hip"], "victory_pose "]:
+	# (changed on purpose in 1.14: the lobby's "" is the game's own pose, STAND TALL; RANDOM is "random")
+	_check(Game.DEFAULT_PROFILE.lobby_pose == "" and Game.DEFAULT_PROFILE.victory_pose == "",
+		"no pose chosen by default: the game's own")
+	_check(Game.lobby_pose_clip("") == CharacterModel.STANCE and Game.lobby_pose_clip("random") == ""
+		and Game.lobby_pose_clip("lobby_hip") == "lobby_hip", "the lobby's own pose is STAND TALL, RANDOM the random gestures")
+	for v: String in ["", "random", "lobby_hip", "lobby_look"]:
+		Game.profile.lobby_pose = v
+		Game.profile.victory_pose = "victory"
+		Game._sanitize_profile()
+		_check(Game.profile.lobby_pose == v and Game.profile.victory_pose == "victory", "known poses are kept (%s)" % v)
+	for bad: Variant in ["dance", 42, null, ["lobby_hip"], "victory_pose ", CharacterModel.STANCE]:
 		Game.profile.lobby_pose = bad
 		Game.profile.victory_pose = bad
 		Game._sanitize_profile()
-		_check(Game.profile.lobby_pose == "" and Game.profile.victory_pose == "", "an unknown pose reads as random (%s)" % str(bad))
+		_check(Game.profile.lobby_pose == "" and Game.profile.victory_pose == "", "an unknown pose reads as the game's own (%s)" % str(bad))
 	Game.profile.lobby_pose = "victory"         # a victory clip is not a lobby pose
 	Game._sanitize_profile()
 	_check(Game.profile.lobby_pose == "", "a victory clip is no lobby pose")
 	for clip: String in Game.LOBBY_POSES:
-		_check(clip == "" or CharacterModel.LOBBY_GESTURES.has(clip), "lobby pose %s is a lobby gesture" % clip)
+		_check(clip in ["", "random"] or CharacterModel.LOBBY_GESTURES.has(clip), "lobby pose %s is a lobby gesture" % clip)
 	Game.profile = saved_profile
 
 

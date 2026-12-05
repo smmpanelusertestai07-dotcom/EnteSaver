@@ -19,6 +19,9 @@ Clips:
   prone_up (1.0 s)        from prone over one knee to standing.
   lobby_hip, lobby_shift, lobby_look (3 s each) lobby gestures from lobby_idle and back to it: the
                           hand on the hip, the weight over to one leg, a look round.
+  lobby_stance (loop 6 s) STAND TALL, the lobby's default pose: standing tall and square, the feet
+                          wider than the hips, the arms a little away from the body, breathing and
+                          shifting the weight a little (lobby_stance_pose).
 
 Run headless (Blender 4.5 LTS):
   blender -b --factory-startup -P tools/anim/anim_extra2.py -- [--only a,b] [--out X.glb] [--no-export]
@@ -452,6 +455,88 @@ def lobby_look_pose(t):
     return pose
 
 
+# ============================================================================= lobby stance
+# STAND TALL, the lobby's own pose (WARDROBE > LOBBY POSE, the default): standing tall and square to
+# the front, the feet a little wider than the hips with the toes turned out, the weight even, the
+# knees straight but not locked, the chest up, the shoulders back and down, the arms hanging a little
+# away from the body (the elbows soft, the hands relaxed beside the thighs, the fingers loosely
+# curled), the head level and the eyes to the front. Its life is slow and small: two breaths a loop
+# (the chest and the shoulders rise a little) and one weight shift over to each foot and back (the
+# pelvis 7 mm to the side, the far hip a degree lower, the chest and the head kept level). Every
+# motion is a sine of the loop's phase: the loop is seamless and nothing twitches.
+STANCE_T = 6.0                          # s: the loop (two breaths, one weight shift)
+STANCE_FEET = (0.20, 15.0)              # standing_feet spread (the balls 0.44 m apart) and each foot's turn out (deg)
+STANCE_KNEE = 5.0                       # deg the knees bend (the longer leg; the pelvis height is solved for it)
+STANCE_SHIFT = 0.007                    # m the pelvis moves to each side
+# the arm (deg): the upper arm out from the body's side and back from it, the elbow's bend (the forearm
+# forward) and the forearm's turn in toward the thigh
+STANCE_ARM = (13.0, 3.0, 13.0, 2.0)
+STANCE_CURL = {"index": (16, 22, 13), "middle": (22, 28, 15), "ring": (26, 30, 16), "pinky": (30, 32, 17)}
+
+
+def stance_arm(pose, s):
+    """An arm of the stance, from its shoulder as the body put it (STANCE_ARM), the hand relaxed: the
+    palm toward the thigh and a little back, the fingers loosely curled."""
+    side = -RIGHT if s == "l" else RIGHT                # outward
+    back = -FWD
+    a_out, a_back, bend, inward = (math.radians(v) for v in STANCE_ARM)
+    S = pose.head("upperarm_" + s)
+    u = -UP * math.cos(a_out) + side * math.sin(a_out)
+    u = (u * math.cos(a_back) + back * math.sin(a_back)).normalized()
+    E = S + u * A.LEN["upperarm_" + s]
+    n = (FWD - u * FWD.dot(u)).normalized()
+    v = u * math.cos(bend) + n * math.sin(bend)
+    v = (v - side * math.sin(inward)).normalized()
+    W = E + v * A.LEN["lowerarm_" + s]
+    pole = E + (E - (S + W) * 0.5).normalized() * 0.3
+    pose.two_bone("upperarm_" + s, "lowerarm_" + s, W, pole)
+    f = (v - side * 0.10 + FWD * 0.04).normalized()
+    p = -side + back * 0.3
+    p = (p - f * p.dot(f)).normalized()
+    pose.set_orient("hand_" + s, AE.hand_matrix(s, W, f, p).to_3x3())
+    pose.fingers(s, STANCE_CURL, thumb=(14, 10, 6))
+    pose.fk()
+
+
+def stance_drop(feet, upper, x):
+    """The pelvis' height (from rest) at which the longer leg reaches its ankle with the knee bent
+    STANCE_KNEE degrees (found by halving: the reach grows with the height)."""
+    L1, L2 = A.LEN["thigh_l"], A.LEN["calf_l"]
+    want = math.sqrt(L1 * L1 + L2 * L2 + 2.0 * L1 * L2 * math.cos(math.radians(STANCE_KNEE)))
+    lo, hi = -0.1, 0.05
+    for _ in range(36):
+        mid = 0.5 * (lo + hi)
+        p = A.Pose()
+        AN.set_upper(p, AN.PELVIS_REST + Vector((x, 0.0, mid)), *upper)
+        if max((p.head("thigh_" + s) - feet[s][0]).length for s in "lr") > want:
+            hi = mid
+        else:
+            lo = mid
+    return 0.5 * (lo + hi)
+
+
+def lobby_stance_pose(t):
+    w = 2 * math.pi * t / STANCE_T
+    br = 0.5 - 0.5 * math.cos(2 * w)                   # two breaths a loop: 0 out, 1 in
+    sh = math.sin(w)                                    # the weight over to the left foot (+) and the right (-)
+    pr = rot(Y, -0.9 * sh)                              # the far hip a degree lower
+    sp = [rot(Y, 0.3 * sh) @ rot(X, -0.4), rot(Y, 0.3 * sh) @ rot(X, -0.6 - 0.25 * br),
+          rot(Y, 0.3 * sh) @ rot(X, -1.0 - 0.6 * br)]  # the chest up, a little more on the breath in
+    neck = rot(X, 1.0 + 0.4 * br)
+    head = rot(X, 1.0 + 0.4 * br)                       # (the head stays level)
+    cl = rot(Z, 4.0) @ rot(Y, 1.5 - 1.2 * br)           # the shoulders back and down, up a little on the breath
+    cr = rot(Z, -4.0) @ rot(Y, -1.5 + 1.2 * br)
+    upper = (pr, sp, neck, head, cl, cr)
+    feet = AN.standing_feet(STANCE_FEET[0], STANCE_FEET[1], (0.0, 0.0))
+    x = STANCE_SHIFT * sh
+    pose = A.Pose()
+    AN.set_upper(pose, AN.PELVIS_REST + Vector((x, 0.0, stance_drop(feet, upper, x))), *upper)
+    legs(pose, feet, knee_out=0.10)
+    for s in ("l", "r"):
+        stance_arm(pose, s)
+    return pose
+
+
 # ============================================================================= registry / build
 ANIMS = [
     # name, frames (last == first for loops), loop, pose fn(t)
@@ -466,6 +551,7 @@ ANIMS = [
     ("lobby_hip", int(round(LOBBY_G_T * FPS)), False, lobby_hip_pose),
     ("lobby_shift", int(round(LOBBY_G_T * FPS)), False, lobby_shift_pose),
     ("lobby_look", int(round(LOBBY_G_T * FPS)), False, lobby_look_pose),
+    ("lobby_stance", int(round(STANCE_T * FPS)), True, lobby_stance_pose),
 ]
 
 
