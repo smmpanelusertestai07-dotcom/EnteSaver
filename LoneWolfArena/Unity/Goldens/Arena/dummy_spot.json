@@ -1,0 +1,21 @@
+{
+	"pin": "19eeff1",
+	"godot": "4.7.2-stable (official)",
+	"space": "godot (right-handed, -Z forward, Y up, radians)",
+	"source": "scripts/arena.gd dummy_spot() (DUMMY_DISTS, DUMMY_SIDES, closest_nav_point), for spawn A",
+	"DUMMY_DISTS": [10.0, 12.0, 8.0, 14.0],
+	"DUMMY_SIDES": [0.0, -6.0, -10.0, -14.0, -18.0, -22.0, 6.0, 10.0, 14.0, 18.0, 22.0],
+	"EYE_HEIGHT": 1.6,
+	"spawn_a": [-23.0, 0.0, 0.0],
+	"spawn_a_yaw": -1.5707963267948966,
+	"map": {
+		"spot": [-13.339887619018555, 0.0, 2.4135067462921143],
+		"side_deg": -14.0,
+		"dist": 10.0
+	},
+	"greybox": {
+		"spot": [-13.0, 0.0, 4.37113897078234e-07],
+		"side_deg": 0.0,
+		"dist": 10.0
+	}
+}
