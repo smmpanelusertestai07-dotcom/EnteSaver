@@ -401,10 +401,12 @@ async function phone(browser, base, origin, env, d, out) {
   await toast(page, `Bonus given: ${d.early} players got 10 COINS each, ${d.early * 10} in all.`);
   assert.equal(q1(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind = 'admin_bonus' AND note = 'Welcome bonus'").n, d.early);
   assert.equal(q1(env, "SELECT COUNT(*) AS n FROM admin_log WHERE action = 'bonus_all'").n, 1);
-  // the same again: nobody left to pay
+  // the same again: nobody left to pay (the amount's label follows the wallet chosen above it)
   await page.getByRole('button', { name: 'GIVE A BONUS' }).click();
   s = sheet(page, 'BONUS TO ALL');
-  await s.getByLabel('COINS FOR EACH PLAYER').fill('10');
+  await s.locator('label.choice-opt').filter({ hasText: 'DIAMONDS' }).click();
+  await s.getByLabel('DIAMONDS FOR EACH PLAYER').fill('10');
+  await s.locator('label.choice-opt').filter({ hasText: 'COINS' }).click();
   await s.getByLabel('REASON (PLAYERS READ IT)').fill('welcome BONUS');
   await s.getByRole('button', { name: 'REVIEW' }).click();
   await s.getByText('No player would get it', { exact: false }).waitFor();

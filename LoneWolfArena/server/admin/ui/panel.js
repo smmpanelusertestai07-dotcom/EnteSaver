@@ -1332,6 +1332,10 @@
     const amount = numInput({ maxLength: 5, placeholder: 'e.g. 10', enterKeyHint: 'next' });
     const fAmount = field('COINS FOR EACH PLAYER', amount, { hint: 'A whole number from 1 to 10,000.' });
     const wallet = choice('WALLET', [['deposit', 'COINS', 'DEPOSIT: to play with', 'coin'], ['winning', 'DIAMONDS', 'WINNING: they can withdraw these', 'gem']], 'deposit');
+    // (the wallet comes first, and the amount's label names what it gives: COINS or DIAMONDS)
+    wallet.el.addEventListener('change', () => {
+      fAmount.querySelector('.field-label').textContent = `${wallet.value === 'winning' ? 'DIAMONDS' : 'COINS'} FOR EACH PLAYER`;
+    });
     const reason = textInput({ maxLength: 80, placeholder: 'e.g. Welcome bonus', enterKeyHint: 'done' });
     const fReason = field('REASON (PLAYERS READ IT)', reason, { hint: 'Each player reads “Bonus: <reason>” in the coin history. The reason “Welcome bonus” is the one welcome bonus a player has.' });
     const once = h('input', { type: 'checkbox', checked: true });
@@ -1360,7 +1364,7 @@
     changeSheet({
       title: 'BONUS TO ALL',
       key: 'bonus',
-      fields: [fAmount, wallet.el, fReason, onceBox],
+      fields: [wallet.el, fAmount, fReason, onceBox],
       submit: 'REVIEW',
       focus: amount,
       async check() {
