@@ -87,18 +87,18 @@ func _tx_items() -> void:
 	var rows := [
 		{"at": now - 1000, "kind": "fee", "d": -20, "pd": 0, "ref": "t1", "reason": "Entry fee: Friday Brawl", "order": null},
 		{"at": now - 500, "kind": "prize", "d": 40, "pd": 0, "w": 40, "ref": "t1", "reason": "Prize won: Friday Brawl", "order": null, "withdrawal": null},
-		{"at": now - 3000, "kind": "buy", "d": 0, "pd": 100, "ref": OID_A, "reason": "Coins bought (UPI ₹10.00)",
-			"order": {"oid": OID_A, "inr": "10.00", "utr": "412345678901", "state": "paid", "pack": "c100"}},
+		{"at": now - 3000, "kind": "buy", "d": 0, "pd": 100, "ref": OID_A, "reason": "Coins bought (UPI ₹100.00)",
+			"order": {"oid": OID_A, "inr": "100.00", "utr": "412345678901", "state": "paid", "pack": "p100"}},
 		{"at": now - 200, "kind": "withdraw", "d": -100, "pd": 0, "w": -100, "ref": "w1", "reason": "Withdrawal to x@y (requested)", "order": null,
 			"withdrawal": {"upi": "x@y", "state": "requested", "note": ""}},
 		{"at": now - 100, "kind": "test", "d": 1000, "pd": 0, "ref": "", "reason": "Test coins (team code)", "order": null},
 		{"kind": "fee"}, "junk"]
 	var orders := [
-		{"oid": OID_A, "inr": "10.00", "coins": 100, "state": "paid", "utr": "412345678901", "created": now - 3100},
-		{"oid": OID_B, "inr": 50, "coins": 500, "state": "pending", "utr": "", "created": now - 50},
-		{"oid": "WA0000000000000000000000EX", "inr": "1.00", "coins": 10, "state": "expired", "utr": "", "created": now - 9000}]
-	var local := [{"oid": "WA00000000000000000000LOCL", "coins": 10, "inr": "1.00", "pack": "c10", "at": now - 8000, "state": "pending"},
-		{"oid": OID_B, "coins": 500, "inr": "50.00", "pack": "c500", "at": now - 60, "state": "pending"}]
+		{"oid": OID_A, "inr": "100.00", "coins": 100, "state": "paid", "utr": "412345678901", "created": now - 3100},
+		{"oid": OID_B, "inr": 500, "coins": 500, "state": "pending", "utr": "", "created": now - 50},
+		{"oid": "WA0000000000000000000000EX", "inr": "10.00", "coins": 10, "state": "expired", "utr": "", "created": now - 9000}]
+	var local := [{"oid": "WA00000000000000000000LOCL", "coins": 10, "inr": "10.00", "pack": "p10", "at": now - 8000, "state": "pending"},
+		{"oid": OID_B, "coins": 500, "inr": "500.00", "pack": "p500", "at": now - 60, "state": "pending"}]
 	var items := ServerApi.tx_items(rows, orders, local)
 	_check(items.size() == 8, "tx: 5 ledger rows, 2 orders without one, 1 order made here (%d)" % items.size())
 	var ats := items.map(func(e: Dictionary) -> int: return int(e.at))
@@ -107,10 +107,10 @@ func _tx_items() -> void:
 	sorted.reverse()
 	_check(ats == sorted, "tx: newest first")
 	var buy: Dictionary = items.filter(func(e: Dictionary) -> bool: return String(e.ref) == OID_A)[0]
-	_check(int(buy.d) == 100 and String(buy.state) == "paid" and String(buy.order.utr) == "412345678901" and String(buy.order.inr) == "₹10",
-		"tx: a buy's row: +100 (its bought coins), PAID, its UTR and ₹10")
+	_check(int(buy.d) == 100 and String(buy.state) == "paid" and String(buy.order.utr) == "412345678901" and String(buy.order.inr) == "₹100",
+		"tx: a buy's row: +100 (its bought coins), PAID, its UTR and ₹100")
 	var pend: Dictionary = items.filter(func(e: Dictionary) -> bool: return String(e.ref) == OID_B)[0]
-	_check(ServerApi.tx_status(String(pend.state)) == "PENDING" and String(pend.order.inr) == "₹50", "tx: a pending order from `orders` (once)")
+	_check(ServerApi.tx_status(String(pend.state)) == "PENDING" and String(pend.order.inr) == "₹500", "tx: a pending order from `orders` (once)")
 	_check(ServerApi.tx_status("expired") == "EXPIRED" and ServerApi.tx_status("failed") == "FAILED" and ServerApi.tx_status("paid") == "PAID",
 		"tx: the status pills")
 	_check(ServerApi.tx_filter(items, "added").size() == 5 and ServerApi.tx_filter(items, "matches").size() == 2
@@ -214,13 +214,13 @@ func _orders() -> void:
 	var api := _api()
 	var now := Cloud.unix_ms()
 	for i in 12:
-		api.keep_order({"oid": "WA%024d" % i, "coins": 10, "inr": "1.00", "pack": "c10"})
+		api.keep_order({"oid": "WA%024d" % i, "coins": 10, "inr": "10.00", "pack": "p10"})
 	_check(api.kept_orders().size() == ServerApi.ORDERS_MAX and String(api.last_order().oid) == "WA%024d" % 11, "orders: the newest 10 kept")
 	_check(ServerApi.clean_orders([{"oid": "WA1", "at": now - ServerApi.ORDERS_AGE_MS - 1}, {"oid": "WA2", "at": now}], now).size() == 1,
 		"orders: none older than a day")
 	api.drop_order()
-	api.keep_order({"oid": OID_A, "coins": 100, "inr": "10.00", "pack": "c100"})
-	api.keep_order({"oid": OID_B, "coins": 500, "inr": "50.00", "pack": "c500"})
+	api.keep_order({"oid": OID_A, "coins": 100, "inr": "100.00", "pack": "p100"})
+	api.keep_order({"oid": OID_B, "coins": 500, "inr": "500.00", "pack": "p500"})
 	var added := []
 	api.coins_added.connect(func(n: int) -> void: added.append(n))
 	answers = [[200, {"ok": true, "state": "paid", "coins": 500, "paid_coins": 500, "balance": 0}],
@@ -396,7 +396,7 @@ func _wallet_ui() -> void:
 	Server.cfg = ServerApi.clean_cfg({"notice": "x", "maintenance": "Back at 6 PM", "features": {"withdraw": false}})
 	_check(LobbyCoins.notice_now() == ["maintenance", "Back at 6 PM"] and LobbyCoins.closed_words(["buy", "withdraw"]) == "Back at 6 PM"
 		and Server.closed_why("paid") == "Back at 6 PM", "maintenance: before the notice; every part says the server's text")
-	Server.cfg = ServerApi.clean_cfg({"packs": [{"id": "c10", "coins": 10, "inr": 1}, {"id": "c100", "coins": 100, "inr": 100}]})
+	Server.cfg = ServerApi.clean_cfg({"packs": [{"id": "p10", "coins": 10, "inr": 1}, {"id": "p100", "coins": 100, "inr": 100}]})
 	_check(LobbyCoins.closed_words(["buy", "withdraw"]) == String(ServerApi.OFF_TEXT.withdraw) and Server.closed_why("buy") == "",
 		"mispriced packs (10 coins for ₹1): withdrawals say switched off, adding coins stays open")
 	Server.cfg = ServerApi.clean_cfg({"maintenance": "Back at 6 PM", "min_version_code": ServerApi.VERSION_CODE + 1, "update_url": "https://example.com/wolf.apk"})

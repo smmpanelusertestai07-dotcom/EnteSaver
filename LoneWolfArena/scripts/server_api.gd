@@ -84,12 +84,14 @@ const QUIT_WAIT_S := 1.5                      # the lobby's QUIT waits this long
 ## The entry fees of a paid room: the built-in default (fees() is what the server says now).
 const FEES := [5, 10, 20, 30, 40, 50]
 ## BUY COINS' packs (POST /v1/buy {pack}): id, coins, the price in rupees: the built-in default
-## (packs() is what the server sells now). Bought coins are the DEPOSIT wallet: they pay entry fees.
-## A coin costs what a diamond pays out (DIAMOND_INR: 1 coin = 1 diamond = Rs 1, the brief's
-## contract F): a prize turns fees into diamonds one for one, so a cheaper coin would pay out more
-## than it brought in (withdraw_priced).
-const PACKS := [{"id": "c10", "coins": 10, "inr": 10}, {"id": "c100", "coins": 100, "inr": 100},
-	{"id": "c500", "coins": 500, "inr": 500}, {"id": "c1000", "coins": 1000, "inr": 1000}]
+## (packs() is what the server sells now), the server's own default (server/src/config.js PACKS:
+## tests/server_unit.gd keeps the two the same). Bought coins are the DEPOSIT wallet: they pay entry
+## fees. A coin costs what a diamond pays out (DIAMOND_INR: 1 coin = 1 diamond = Rs 1, the owner's
+## rule of 5 Dec 2026, the brief's contract F): a prize turns fees into diamonds one for one, so a
+## cheaper coin would pay out more than it brought in (withdraw_priced). The ids are new with that
+## rule: the server never sells 1.12.0 and 1.13.0's c10, c100, c500 and c1000 again (400 "bad").
+const PACKS := [{"id": "p10", "coins": 10, "inr": 10}, {"id": "p50", "coins": 50, "inr": 50},
+	{"id": "p100", "coins": 100, "inr": 100}, {"id": "p500", "coins": 500, "inr": 500}]
 const BUY_POLL_S := 3.0                       # GET /v1/buy/<oid> this often while the PAY page is open ..
 const BUY_LATE_S := 60.0                      # .. and this long after its QR expired (a late payment counts)
 const ORDER_PATH := "user://server_last_order.json"
@@ -119,7 +121,7 @@ const CFG_NOW_S := 2.0
 const CFG_BAD_PATHS := ["/v1/t/create", "/v1/buy", "/v1/withdraw"]
 ## This build's Android version code (export_presets.cfg's version/code: tests/server_unit.gd keeps
 ## the two the same), which cfg.min_version_code is compared with (update_needed).
-const VERSION_CODE := 30
+const VERSION_CODE := 31
 ## What a setting may be (clean_cfg; at least what the server lets the owner set, server/src/
 ## settings.js): anything else is dropped, and a list left empty is the default.
 const FEE_MAX := 100000                       # an entry fee, in coins (also a CARD's: clean_card)

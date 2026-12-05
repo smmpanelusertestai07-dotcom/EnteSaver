@@ -676,8 +676,10 @@ func _texts() -> void:
 	_check(ServerApi.ledger_word("prize") == "PRIZE" and ServerApi.ledger_word("odd") == "ODD"
 		and ServerApi.clean_ledger([{"d": 5, "kind": "daily", "at": 3, "bal": 9}, {"x": 1}, "no"]) == [{"d": 5, "kind": "daily", "ref": "", "at": 3, "bal": 9}],
 		"server: the ledger's rows cleaned and named")
-	_check(ServerApi.PACKS.map(func(p: Dictionary) -> String: return ServerApi.pack_text(p)) == ["10 COINS ₹10", "100 COINS ₹100",
-		"500 COINS ₹500", "1000 COINS ₹1000"], "server: BUY COINS shows the 10, 100, 500 and 1000 packs with their prices")
+	_check(ServerApi.PACKS.map(func(p: Dictionary) -> String: return ServerApi.pack_text(p)) == ["10 COINS ₹10", "50 COINS ₹50",
+		"100 COINS ₹100", "500 COINS ₹500"], "server: BUY COINS shows the 10, 50, 100 and 500 packs with their prices")
+	_check(ServerApi.PACKS.map(func(p: Dictionary) -> String: return String(p.id)) == ["p10", "p50", "p100", "p500"],
+		"server: the built-in packs have the server's new ids (1.12.0 and 1.13.0's c10 ... c1000 are never sold again)")
 	# a prize turns entry fees into diamonds one for one, and a diamond is withdrawn at DIAMOND_INR: a
 	# coin sold for less would pay out more than it brought in
 	_check(ServerApi.DIAMOND_INR == 1 and ServerApi.PACKS.all(func(p: Dictionary) -> bool: return float(p.inr) == float(p.coins) * ServerApi.DIAMOND_INR)
@@ -687,6 +689,22 @@ func _texts() -> void:
 		and not ServerApi.priced_right(["x"]), "server: a pack that sells a coin for less than a diamond pays out is not priced right")
 	_check(ServerApi.pack_text({"coins": 50, "inr": 4.5}) == "50 COINS ₹4.50" and ServerApi.pack_text({"coins": 20, "inr": "2.00"}) == "20 COINS ₹2",
 		"server: a pack's price with paise (the server's packs)")
+	_packs_match_server()
+
+
+## The built-in packs (what BUY COINS shows until GET /v1/status answers) are the server's own
+## default (server/src/config.js PACKS): the same ids, coins and prices, so the first BUY of a run
+## never names a pack the server does not sell, nor shows a price it does not charge.
+func _packs_match_server() -> void:
+	var js := FileAccess.get_file_as_string("res://server/src/config.js")
+	var block := js.get_slice("export const PACKS", 1).get_slice("]);", 0) if js.contains("export const PACKS") else ""
+	var re := RegEx.create_from_string("id:\\s*'([a-z0-9_-]+)',\\s*coins:\\s*(\\d+),\\s*inr:\\s*'(\\d+(?:\\.\\d+)?)'")
+	var server: Array = []
+	for m: RegExMatch in re.search_all(block):
+		server.append([m.get_string(1), int(m.get_string(2)), float(m.get_string(3))])
+	var game := ServerApi.PACKS.map(func(p: Dictionary) -> Array: return [String(p.id), int(p.coins), float(p.inr)])
+	_check(not server.is_empty() and server == game,
+		"server: the built-in packs are the server's default packs (server/src/config.js): %s / %s" % [str(game), str(server)])
 
 
 ## BUY COINS on the fake transport: an order, pending, paid (both balances), a broken answer, an
@@ -699,12 +717,12 @@ func _buy() -> void:
 	_check(ServerApi.buy_err_text("slow") == "TOO MANY ORDERS TODAY" and ServerApi.buy_err_text("pay") == "PAYMENT SERVICE BUSY, TRY AGAIN"
 		and ServerApi.buy_err_text("soon") == "PAYMENT COMING SOON" and ServerApi.buy_err_text("net") == ServerApi.NO_ANSWER, "buy: its errors in words")
 	var got := []
-	var answer := {"ok": true, "oid": OID, "pack": "c100", "coins": 100, "inr": "100.00", "qr_svg": QR_B64, "ttl": 180,
+	var answer := {"ok": true, "oid": OID, "pack": "p100", "coins": 100, "inr": "100.00", "qr_svg": QR_B64, "ttl": 180,
 		"pay_url": "https://tranzupi.com/pay/x"}
 	answers = [[200, answer]]
-	api.buy("c100", func(ok: bool, o: Dictionary, err: String) -> void: got.append([ok, o, err]))
+	api.buy("p100", func(ok: bool, o: Dictionary, err: String) -> void: got.append([ok, o, err]))
 	var body: Variant = JSON.parse_string(String(sent[0].body)) if not sent.is_empty() else null
-	_check(String(sent[0].path).ends_with("/v1/buy") and body is Dictionary and String((body as Dictionary).get("pack", "")) == "c100",
+	_check(String(sent[0].path).ends_with("/v1/buy") and body is Dictionary and String((body as Dictionary).get("pack", "")) == "p100",
 		"buy: POST /v1/buy {pack}")
 	var order: Dictionary = got[0][1] if not got.is_empty() else {}
 	_check(not got.is_empty() and got[0][0] and String(order.oid) == OID and int(order.coins) == 100 and String(order.inr) == "100.00"
@@ -728,11 +746,11 @@ func _buy() -> void:
 		"buy: CHECK LAST PAYMENT's words")
 	got.clear()
 	answers = [[200, {"ok": true, "oid": "nope"}]]
-	api.buy("c10", func(ok: bool, o: Dictionary, err: String) -> void: got.append([ok, o, err]))
+	api.buy("p10", func(ok: bool, o: Dictionary, err: String) -> void: got.append([ok, o, err]))
 	_check(got == [[false, {}, "pay"]] and String(api.last_order().get("oid", "")) == OID, "buy: a broken answer is PAYMENT SERVICE BUSY (the last order stays)")
 	got.clear()
 	answers = [[429, {"ok": false, "err": "slow"}]]
-	api.buy("c10", func(ok: bool, o: Dictionary, err: String) -> void: got.append([ok, o, err]))
+	api.buy("p10", func(ok: bool, o: Dictionary, err: String) -> void: got.append([ok, o, err]))
 	_check(got == [[false, {}, "slow"]], "buy: 429 slow: TOO MANY ORDERS TODAY")
 	states.clear()
 	answers = [[200, {"ok": true, "oid": OID, "state": "expired", "coins": 100, "paid_coins": 100}]]
@@ -945,7 +963,7 @@ func _cfg_closed() -> void:
 	api.hello_ok = true
 	var got := []
 	answers = [[503, {"ok": false, "err": "maintenance", "msg": "Back at 6 PM\n"}]]
-	api.request("POST", "/v1/buy", {"pack": "c10"}, func(ok: bool, _d: Dictionary, err: String) -> void: got.append([ok, err]))
+	api.request("POST", "/v1/buy", {"pack": "p10"}, func(ok: bool, _d: Dictionary, err: String) -> void: got.append([ok, err]))
 	_check(got == [[false, "maintenance"]] and api.maintenance() == "Back at 6 PM" and api.closed_why("withdraw") == "Back at 6 PM"
 		and ServerApi.err_text("maintenance") == ServerApi.CLOSED_TEXT and ServerApi.CLOSED_TEXT == "NOT AVAILABLE RIGHT NOW",
 		"cfg: 503 maintenance: taken at once; the page says NOT AVAILABLE RIGHT NOW with the server's text")
@@ -991,13 +1009,13 @@ func _cfg_priced() -> void:
 	_check(api.withdraw_priced() and api.closed_why("withdraw") == "", "cfg: the built-in packs: withdrawals open")
 	var changed := [0]
 	api.config_changed.connect(func() -> void: changed[0] += 1)
-	api.set_cfg(ServerApi.clean_cfg({"packs": [{"id": "c10", "coins": 10, "inr": 1}, {"id": "c100", "coins": 100, "inr": 10}]}))
+	api.set_cfg(ServerApi.clean_cfg({"packs": [{"id": "p10", "coins": 10, "inr": 1}, {"id": "p100", "coins": 100, "inr": 10}]}))
 	_check(not api.withdraw_priced() and api.feature("withdraw") and api.closed_why("withdraw") == ServerApi.OFF_TEXT.withdraw
 		and api.closed_why("buy") == "" and api.closed_why("paid") == "" and changed[0] == 1,
 		"cfg: 10 coins for ₹1 while a diamond pays ₹1: withdrawals closed (switched off), buying and paid rooms still open")
-	api.set_cfg(ServerApi.clean_cfg({"packs": [{"id": "c10", "coins": 10, "inr": 10}, {"id": "c120", "coins": 120, "inr": 150}]}))
+	api.set_cfg(ServerApi.clean_cfg({"packs": [{"id": "p10", "coins": 10, "inr": 10}, {"id": "p120", "coins": 120, "inr": 150}]}))
 	_check(api.withdraw_priced() and api.closed_why("withdraw") == "" and changed[0] == 2, "cfg: every coin sold for at least ₹1: withdrawals open again")
-	api.set_cfg(ServerApi.clean_cfg({"maintenance": "Back soon", "packs": [{"id": "c10", "coins": 10, "inr": 1}]}))
+	api.set_cfg(ServerApi.clean_cfg({"maintenance": "Back soon", "packs": [{"id": "p10", "coins": 10, "inr": 1}]}))
 	_check(api.closed_why("withdraw") == "Back soon", "cfg: a maintenance still says its own text first")
 	api.free()
 
@@ -1021,11 +1039,12 @@ func _cfg_bad() -> void:
 		_check(got.back() == [false, "bad"] and api._cfg_t <= ServerApi.CFG_NOW_S, "cfg: 400 bad from %s: the settings asked again soon" % path)
 	var nokey := Cloud.new()
 	api.identity = nokey
-	answers = [[200, {"ok": true, "v": 2, "cfg": {"fees": [25, 50], "packs": [{"id": "c50", "coins": 50, "inr": 50}]}}]]
+	answers = [[200, {"ok": true, "v": 2, "cfg": {"fees": [25, 50], "packs": [{"id": "p25", "coins": 25, "inr": 25}]}}]]
 	var n := sent.size()
 	api._process(ServerApi.CFG_NOW_S + 0.1)
 	_check(sent.size() == n + 1 and String(sent[n].path).ends_with(ServerApi.STATUS_PATH) and api.fees() == [25, 50] and api.pick_fee(10) == 50
-		and api.pack_of("c10").is_empty(), "cfg: ... the new fees and packs taken (a create page's fee 10 is picked again: 50)")
+		and api.pack_of("p10").is_empty() and int(api.pack_of("p25").get("coins", 0)) == 25,
+		"cfg: ... the new fees and packs taken (a create page's fee 10 is picked again: 50; the pack p10 gone, p25 sold)")
 	_check(ServerApi.buy_err_text("bad") == "THIS PACK IS NOT SOLD RIGHT NOW: PICK ANOTHER ONE"
 		and ServerApi.FEE_GONE_TEXT == "THIS ENTRY FEE IS NOT OFFERED RIGHT NOW: PICK ONE AGAIN" and ServerApi.withdraw_err("bad").contains("AMOUNT")
 		and not ServerApi.buy_err_text("bad").contains(ServerApi.NO_ANSWER), "cfg: a pack or a fee taken away said in plain words, not SERVER NOT REACHABLE")
@@ -1040,7 +1059,7 @@ func _cfg_bad() -> void:
 func _forget_queue() -> void:
 	var api := _api(false, true)
 	api.order_path = ORDER_TEST
-	api.keep_order({"oid": OID, "coins": 100, "inr": "100.00", "pack": "c100"})
+	api.keep_order({"oid": OID, "coins": 100, "inr": "100.00", "pack": "p100"})
 	var got := []
 	api._busy = true                     # (one call in flight: these wait behind it)
 	api.fetch_config(func(ok: bool) -> void: got.append(["cfg", ok]))
@@ -1065,13 +1084,20 @@ func _forget_queue() -> void:
 
 func _version() -> void:
 	var codes := []
+	var names := []
 	var f := FileAccess.open("res://export_presets.cfg", FileAccess.READ)
 	if f:
 		for line in f.get_as_text().split("\n"):
 			if line.begins_with("version/code="):
 				codes.append(int(line.get_slice("=", 1)))
+			elif line.begins_with("version/name="):
+				names.append(line.get_slice("=", 1).trim_prefix("\"").trim_suffix("\""))
 	_check(not codes.is_empty() and codes.all(func(c: int) -> bool: return c == ServerApi.VERSION_CODE),
 		"cfg: ServerApi.VERSION_CODE (%d) is export_presets.cfg's version/code %s: bump both together" % [ServerApi.VERSION_CODE, str(codes)])
+	# every preset's version name is the one the game shows (the login screen) and says in hello
+	var shown := String(ProjectSettings.get_setting("application/config/version", ""))
+	_check(names.size() == codes.size() and shown != "" and names.all(func(n: String) -> bool: return n == shown),
+		"cfg: every preset's version/name %s is the project's version %s: bump them together" % [str(names), shown])
 	var api := _api()
 	_check(not api.update_needed() and api.update_url() == "", "cfg: no minimum version: no update needed")
 	api.set_cfg(ServerApi.clean_cfg({"min_version_code": ServerApi.VERSION_CODE}))

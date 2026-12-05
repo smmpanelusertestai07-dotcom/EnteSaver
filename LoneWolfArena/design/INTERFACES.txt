@@ -1687,18 +1687,20 @@ Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite
   `room_started_code()`. Game: setting "paid_invites" (default true; SETTINGS_VERSION 10), Settings
   > ONLINE > PAID CHALLENGE INVITES.
 - Node names: CoinPill (lobby top bar), COINS page CoinsPage / CoinsBalance / CoinsCount / CoinsDaily /
-  CoinsLedger (CoinsRow_<n>) / CoinsPack_<100|500|1000> (CoinsBuy_<n>, disabled) / CoinsPlayerId /
+  CoinsLedger (CoinsRow_<n>) / CoinsPacks (CoinsBuy_<pack id>) / CoinsPlayerId /
   CoinsRecovery (CoinsRecoveryCode, CoinsSaved) / CoinsRestore; RESTORE popup RestoreCode, RestoreGo,
   RestoreNote; the fee question FeeHead, FeeText, FeeLine, ConfirmCancel, ConfirmOk; the invite
   PaidInvite (InviteHost, InviteRoom, InviteSize, InviteEntry, InvitePool, InviteJoin, InviteLater,
   InviteMute); CREATE ROOM RoomFee_<0|5|..|50>, RoomFeeLine; the room RoomPaid, RoomInviteAll; the list
   rows' meta "paid" (the CARD), RoomSheetFee; results PaidOutcome, PaidLine.
-- BUY COINS (scripts/lobby_buy.gd): the COINS page's pack cards (ServerApi.PACKS: c10 / c100 / c500
-  / c1000) -> ServerApi.buy (POST /v1/buy) -> the PAY WITH UPI page (QR from qr_svg, countdown,
-  DOWNLOAD QR into Pictures/WolfArena) polling ServerApi.buy_state (GET /v1/buy/<oid>, every
-  BUY_POLL_S, BUY_LATE_S more after the QR expired): paid / failed / expired. BACK and CANCEL only
-  close it; the orders are kept (ORDER_PATH, up to 10, a day) and asked about at the app's start and
-  on the COINS page (`check_orders`). Bought coins go into the one balance (`coins`) and can pay entry fees (1.13.0).
+- BUY COINS (scripts/lobby_buy.gd): the COINS page's pack cards (Server.packs(): cfg.packs, else
+  ServerApi.PACKS p10 / p50 / p100 / p500, 1 coin = Rs 1, the server's default; 1.12.0 and 1.13.0's
+  c10 / c100 / c500 / c1000 are never sold again) -> ServerApi.buy (POST /v1/buy) -> the PAY WITH
+  UPI page (QR from qr_svg, countdown, DOWNLOAD QR into Pictures/WolfArena) polling
+  ServerApi.buy_state (GET /v1/buy/<oid>, every BUY_POLL_S, BUY_LATE_S more after the QR expired):
+  paid / failed / expired. BACK and CANCEL only close it; the orders are kept (ORDER_PATH, up to
+  10, a day) and asked about at the app's start and on the COINS page (`check_orders`). Bought
+  coins go into the one balance (`coins`) and can pay entry fees (1.13.0).
 - The match's PRIZE banner (scripts/prize_banner.gd): PrizeBanner.attach(hud) in HUD._ready; shown
   while Server.result_due(); numbers() from ServerApi.paid (fee, size, players: the roster at START).
   PrizeBanner.draw_trophy is also the room page's POOL / ENTRY chip's and the results' outcome
@@ -1717,7 +1719,7 @@ Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite
 - COINS page (LobbyCoins.open_page): CoinsCount = `Server.total_coins()` (one balance; an older
   server's paid_coins counted in), CoinsTx -> TRANSACTIONS (`open_tx`, TxFilter_<all|added|
   matches|withdrawals>, TxRow_<n>, TxError), ADD COINS: CoinsWithdraw (`open_withdraw`: WithdrawUpi, WithdrawAmount_<50|100>,
-  WithdrawGo, WithdrawDone), CoinsBuy_<c10|c100|c500|c1000>. `not_enough(lobby, need)` (NoCoins,
+  WithdrawGo, WithdrawDone), CoinsBuy_<p10|p50|p100|p500> (1.14.0: the server's packs). `not_enough(lobby, need)` (NoCoins,
   NoCoinsAdd), `short_of(fee)`. The pill: CoinPill with PillFx (shine, the coin burst on a rise and
   on `Server.coins_added`). Server: `fetch_tx`, `check_orders`, `kept_orders`,
   `withdraw`, `full` / `full_changed` (403 "server_full": LobbyCoins.FULL_NOTE once over the lobby).
