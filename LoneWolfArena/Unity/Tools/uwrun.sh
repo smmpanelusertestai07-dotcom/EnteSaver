@@ -5,7 +5,8 @@
 #                                                     Android player scripts; errors and warnings as file:line
 #   uwrun test <worktree> [editmode|playmode] [filter]  Unity Test Framework run: the counts and every failure
 #   uwrun apk <worktree> <out.apk>                    Android APK (debug key) through the Unity CLI's build command
-#   uwrun status                                      the slots, who holds them, the Unity Editors running
+#   uwrun status                                      the slots, who holds them, the Unity Editors running,
+#                                                     the slots' free disk
 #   uwrun setup <worktree>                            core lane / integrator only: apply the project settings
 #                                                     (WolfArena.EditorTools.ProjectSetup) and copy them back
 #
@@ -35,9 +36,15 @@
 # Android Gradle plugin and AndroidX) from Google's Maven, the Gradle plugin portal and Maven Central.
 # The APK is signed with Unity's debug key; no signing key or password ever reaches Unity or Gradle (they
 # write them into the slot in plain text): Tools/build_apk.sh signs a release build with apksigner.
+# A run needs room: a slot's Library, an IL2CPP build and Gradle's caches take gigabytes, and a full disk
+# breaks the work of every lane on the machine (the Godot lanes' too). A run does not start (exit 3) while
+# a disk it writes to (the slots, the Gradle home, the worktree, an APK's folder) has less than
+# UW_MIN_FREE_GB GB free (default 5; 0 turns the check off): checked before the wait for a slot, and again
+# once the run has one (the disk may have filled meanwhile), before anything is copied into it.
 #
 # EXIT CODES (a script can trust them): 0 ok | 1 failed (compile errors, failing tests, the build failed)
-#   2 usage | 3 setup problem (env.sh, the project or a tool missing) | 4 timed out | 5 no slot in time
+#   2 usage | 3 setup problem (env.sh, the project or a tool missing; too little free disk) | 4 timed out
+#   5 no slot in time
 # Times: UW_TIMEOUT (seconds; default compile 1200, test 2400, apk 3600, setup 1800), UW_WAIT_S (the wait
 # for a slot, default 5400).
 # Machine paths live only in env.sh (UW_ENV, which the launcher sets), never in this file.
@@ -45,7 +52,7 @@ set -uo pipefail
 
 say() { printf 'uwrun: %s\n' "$*"; }
 fail_setup() { say "$*" >&2; exit 3; }
-usage() { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 [ -n "${UW_ENV:-}" ] && [ -f "${UW_ENV}" ] || fail_setup "UW_ENV is not set to this machine's env.sh: run uwrun through its launcher (Tools/AGENTS.txt)"
 # shellcheck disable=SC1090
@@ -153,6 +160,35 @@ find_project() {
   fi
 }
 
+# The free space (KiB) on the disk of a folder (one not made yet: of the folder it will be made in);
+# nothing when df cannot tell.
+free_kb() {
+  local d="$1" kb
+  until [ -e "$d" ]; do d="$(dirname "$d")"; done
+  kb="$(LC_ALL=C df -Pk -- "$d" 2> /dev/null | awk 'NR == 2 { print $4 }')"
+  [[ "$kb" =~ ^[0-9]+$ ]] && printf '%s\n' "$kb"
+  return 0
+}
+gb_of_kb() { LC_ALL=C awk -v k="$1" 'BEGIN { printf "%.1f", k / 1048576 }'; }
+
+# Refuses the run (exit 3) while a disk it writes to has less than UW_MIN_FREE_GB GB free (default 5; 0:
+# no check). The arguments are the folders the run writes to.
+need_disk() {
+  local min="${UW_MIN_FREE_GB:-5}" need_kb dir avail
+  [[ "$min" =~ ^[0-9]{1,6}(\.[0-9]{1,3})?$ ]] \
+    || fail_setup "UW_MIN_FREE_GB must be a number of GB (default 5; 0 turns the check off), not '$min'"
+  need_kb="$(LC_ALL=C awk -v g="$min" 'BEGIN { printf "%.0f\n", g * 1048576 }')"
+  [ "$need_kb" -gt 0 ] || return 0
+  for dir in "$@"; do
+    [ -n "$dir" ] || continue
+    avail="$(free_kb "$dir")"
+    [ -n "$avail" ] || fail_setup "cannot tell how much disk is free at $dir (df -Pk failed)"
+    if [ "$avail" -lt "$need_kb" ]; then
+      fail_setup "only $(gb_of_kb "$avail") GB free on the disk of $dir; a run needs $min GB free (UW_MIN_FREE_GB), so it does not start: a full disk breaks every lane's work. Free some space (old APKs, Logs/, scratch files), then run again"
+    fi
+  done
+}
+
 # Unity Editor processes on this machine (any project, any user); asset import workers are not Editors.
 count_editors() {
   local n=0 pid args
@@ -176,6 +212,7 @@ run_editor_running() {
 SLOT=""
 SLOT_DIR=""
 PROJECT=""
+RUN_DISKS=()   # (the folders a run writes to besides the slots and the worktree: need_disk)
 RUN_PID=""
 START_HELD=0
 cleanup() {
@@ -391,7 +428,10 @@ editor() {
 
 prepare() {
   PROJECT="$(find_project "${1:-}")" || fail_setup "no Unity project in '${1:-}' (want a worktree with LoneWolfArena/Unity, or the project)"
+  # (the disks the run writes to: before the wait for a slot, and again once it has one)
+  need_disk "$UW_SLOT_DIR" "$PROJECT" ${RUN_DISKS[@]+"${RUN_DISKS[@]}"}
   acquire_slot
+  need_disk "$UW_SLOT_DIR" "$PROJECT" ${RUN_DISKS[@]+"${RUN_DISKS[@]}"}
   cd / || exit 3   # (every path is absolute from here; uwrun never works inside a slot)
   # (whatever an earlier run of this slot left running: nothing else starts here while we hold the slot)
   sweep "UW_RUN_SLOT_DIR=$SLOT_DIR"
@@ -535,6 +575,7 @@ PY
     mkdir -p "$(dirname "$out")" || fail_setup "cannot make $(dirname "$out")"
     out="$(cd "$(dirname "$out")" && pwd -P)/$(basename "$out")"
     [ -x "$UNITY_CLI" ] || fail_setup "no Unity CLI at $UNITY_CLI"
+    RUN_DISKS=("${UW_GRADLE_HOME:-$UW_SLOT_DIR/gradle}" "$(dirname "$out")")
     prepare "$1"
     gradle_setup
     LOG="$SLOT_DIR/Logs/uwrun-apk.log"
@@ -588,6 +629,10 @@ PY
   status)
     mkdir -p "$UW_SLOT_DIR"
     say "Unity Editors running: $(count_editors) (licence limit $EDITORS_MAX); slots: $SLOTS"
+    kb="$(free_kb "$UW_SLOT_DIR")"
+    free="?"
+    [ -n "$kb" ] && free="$(gb_of_kb "$kb")"
+    say "free disk: $free GB on the slots' disk (a run needs ${UW_MIN_FREE_GB:-5} GB free: UW_MIN_FREE_GB)"
     for i in $(seq 1 "$SLOTS"); do
       if [ -f "$UW_SLOT_DIR/$i.lock" ] && ! flock -n "$UW_SLOT_DIR/$i.lock" true 2> /dev/null; then
         why="$(dead_owner "$i")"
