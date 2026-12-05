@@ -133,6 +133,13 @@ async function seed(env) {
   order(priya, 'pending', '10.00', 10, 2 * MIN);
   order(sneha, 'failed', '10.00', 10, 90 * MIN);
   order({ id: 'de1e7ed0'.repeat(4) }, 'orphan', '20.00', 200, 30 * MIN);
+  // the download site's counter (wa-dl writes it, HOME's DOWNLOADS reads it): two builds, ten days
+  const today = Math.floor((now + 330 * MIN) / (1440 * MIN));
+  for (let i = 9; i >= 0; i--) {
+    const [build, ver] = i > 3 ? ['0a1b2c3d4e5f', '1.13.0'] : ['9f8e7d6c5b4a', '1.14.0'];
+    const started = 6 + ((i * 7) % 9);
+    q(env, 'INSERT INTO downloads (day, build, ver, started, done) VALUES (?, ?, ?, ?, ?)', today - i, build, ver, started, started - (i % 3));
+  }
   // a recovery: Old Phone's coins moved to New Phone, the old account closed (as accounts.js does)
   const o = q1(env, 'SELECT coins, paid_coins, win_coins FROM accounts WHERE id = ?', old.id);
   q(env, 'UPDATE accounts SET coins = coins + ?, paid_coins = paid_coins + ?, win_coins = win_coins + ? WHERE id = ?', o.coins, o.paid_coins, o.win_coins, fresh.id);

@@ -1154,6 +1154,25 @@
     );
   }
 
+  // DOWNLOADS: the download site's counter (wa-dl; nothing about who downloads). Not there before
+  // the database has its table (migration 0009).
+  function downloadsSection(dl) {
+    if (!dl) return null;
+    const b = dl.builds[0];
+    return h(
+      'section.section',
+      null,
+      sectionHead('DOWNLOADS', h('span.meta', { text: 'The APK, from the download site' })),
+      h(
+        'div.grid.grid-3',
+        null,
+        stat(null, 'TODAY', 'download', num(dl.today.done), `finished \u00b7 ${num(dl.today.started)} started`),
+        stat(null, 'LAST 7 DAYS', 'calendar', num(dl.week.done), `finished \u00b7 ${num(dl.week.started)} started`),
+        stat(null, 'NEWEST BUILD', 'tag', b ? (b.ver ? `v${b.ver}` : b.build) : '-', b ? `${plural(b.done, 'download', 'downloads')} since ${dateOf(b.first)}` : 'Not downloaded yet'),
+      ),
+    );
+  }
+
   async function pageHome(view) {
     const d = await api('GET', 'home');
     if (!view.live()) return;
@@ -1222,6 +1241,7 @@
           stat('#/rooms', 'IN ROOMS NOW', 'rooms', num(d.escrow), `fees held by ${num(d.rooms.open)} open and ${num(d.rooms.running)} running rooms`),
         ),
       ),
+      downloadsSection(d.downloads),
       h(
         'section.section',
         null,
