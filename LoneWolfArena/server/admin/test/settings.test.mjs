@@ -37,6 +37,7 @@ describe('the page', () => {
     assert.deepEqual(by.max_accounts, { key: 'max_accounts', value: 100, def: 100, stored: false, bad: false, at: 0, by: '' });
     assert.deepEqual(by.withdraw_amounts.value, [100]);
     assert.deepEqual(by.features.value, { buy: true, paid: true, withdraw: true, gift: true });
+    assert.deepEqual(by.withdraw_min_bought, { key: 'withdraw_min_bought', value: 10, def: 10, stored: false, bad: false, at: 0, by: '' });
   });
 });
 
@@ -59,6 +60,7 @@ describe('a change', () => {
       ['signup_bonus', 0, 0],
       ['gift_amounts', [2, 1], [1, 2]],
       ['gift_daily_max', 100, 100],
+      ['withdraw_min_bought', 50, 50],
     ];
     assert.deepEqual(good.map((x) => x[0]).sort(), [...SETTING_KEYS].sort(), 'every key');
     for (const [key, value, want] of good) {
@@ -96,6 +98,7 @@ describe('a change', () => {
       ['min_version_code', -1], ['min_version_code', 1.5], ['min_version_code', '31'],
       ['update_url', 'http://example.com/x'], ['update_url', 'javascript:alert(1)'], ['update_url', 'https://user:pw@example.com/'], ['update_url', 'https://x/"<>'],
       ['chat_keep_h', 0], ['chat_keep_h', 169], ['max_accounts', -1], ['signup_bonus', 10001], ['gift_daily_max', 0], ['withdraw_amounts', [0]],
+      ['withdraw_min_bought', -1], ['withdraw_min_bought', 100001], ['withdraw_min_bought', 1.5], ['withdraw_min_bought', '10'], ['withdraw_min_bought', null],
     ];
     for (const [key, value] of refused) {
       const r = await set(b, key, value);
@@ -130,7 +133,7 @@ describe('a change', () => {
 });
 
 describe('wa-api obeys', () => {
-  test('a change reaches wa-api within its 30 s cache, with no deploy: maintenance, a switch, the fees, the limit, the welcome bonus, the withdrawal amounts', async () => {
+  test('a change reaches wa-api within its 30 s cache, with no deploy: maintenance, a switch, the fees, the limit, the welcome bonus, the withdrawal amounts and the purchase a withdrawal needs', async () => {
     clock.set(T0);
     const env = adminEnv({ TEST_MODE: 'false' }, {});
     // the panel is another Worker (its own isolate, its own settings cache) on the same database
@@ -157,8 +160,20 @@ describe('wa-api obeys', () => {
     const fee10 = await post(env, a, '/v1/t/create', { code: '123456', name: 'R', size: 1, fee: 10, rules: '', public: true, pw: false });
     assert.deepEqual([fee10.status, fee10.body.err], [400, 'bad'], 'a fee no longer offered');
     assert.ok(await challenge(env, a, [], { fee: 7 }));
-    assert.equal((await post(env, a, '/v1/withdraw', { upi: 'aa@ybl', amount: 50 })).status, 200);
+    // the owner's withdraw rule: by default coins bought for Rs 10 first (a never bought any)
+    const unbought = await post(env, a, '/v1/withdraw', { upi: 'aa@ybl', amount: 50 });
+    assert.deepEqual([unbought.status, unbought.body.err, unbought.body.need, unbought.body.bought], [402, 'buy', 10, 0]);
+    await set(b, 'withdraw_min_bought', 0);
+    assert.equal((await status(env)).withdraw_min_bought, 10, 'not yet: within its 30 s');
+    clock.add(SETTINGS_TTL);
+    assert.equal((await status(env)).withdraw_min_bought, 0);
+    assert.equal((await post(env, a, '/v1/withdraw', { upi: 'aa@ybl', amount: 50 })).status, 200, '0: no purchase needed');
     assert.equal((await post(env, a, '/v1/withdraw', { upi: 'aa@ybl', amount: 100 })).status, 400, '100 is no longer an amount');
+    await set(b, 'withdraw_min_bought', 50);
+    clock.add(SETTINGS_TTL);
+    const fifty = await post(env, a, '/v1/withdraw', { upi: 'aa@ybl', amount: 50 });
+    assert.deepEqual([fifty.status, fifty.body.err, fifty.body.need, fifty.body.bought], [402, 'buy', 50, 0]);
+    assert.equal(q1(env, "SELECT COUNT(*) AS n FROM withdrawals WHERE state = 'requested'").n, 1, 'the request made while it was 0 stays');
     await set(b, 'max_accounts', 2);
     clock.add(SETTINGS_TTL);
     assert.equal((await hello(env, new Player('Third', { ip: '198.51.100.99' }))).body.err, 'server_full');

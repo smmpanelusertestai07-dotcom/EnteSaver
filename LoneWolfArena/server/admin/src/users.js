@@ -1,7 +1,7 @@
 // USERS: the list of every account (search, sort, paged), one account with everything about it, and
 // the actions: ADD / MINUS coins, BLOCK, UNBLOCK, DELETE. Every action is a guarded change (db.js).
 import { HttpError, ok } from './http.js';
-import { GATED, HEX_RE, HOME, ID_RE, NEW_OP, PAGE, amountOf, bad, change, cursorOf, idRange, newTok, opOf, page, stmt, textOf } from './db.js';
+import { GATED, HEX_RE, HOME, ID_RE, NEW_OP, PAGE, amountOf, bad, change, cursorOf, idRange, inrOf, newTok, opOf, page, stmt, textOf } from './db.js';
 import { Where, ledgerPage, likeOf, ordersPage, searchOf } from './books.js';
 import { DAY } from '../../src/config.js';
 
@@ -58,12 +58,14 @@ function idOf(v) {
 
 // GET user?id= -> everything about one account: {account, moved_from, withdrawals, orders, rooms,
 // log, ledger: {list, next}}; account null for a deleted one ({deleted} says when and why).
+// account.bought_inr: its BOUGHT total ("10.00": the price of its paid coin orders and of those of
+// the accounts restored into it), which a withdrawal needs to reach the setting withdraw_min_bought.
 export async function user(cx) {
   const id = idOf(cx.url.searchParams.get('id'));
   const db = cx.env.DB;
   const r = await db.batch([
     db
-      .prepare(`SELECT a.id, a.name, a.ver, a.coins, a.win_coins, a.paid_coins, a.created, a.seen, a.closed, a.closed_at, a.blocked,
+      .prepare(`SELECT a.id, a.name, a.ver, a.coins, a.win_coins, a.paid_coins, a.bought_paise, a.created, a.seen, a.closed, a.closed_at, a.blocked,
           a.moved_to, a.rec_hash IS NOT NULL AS has_code, (SELECT at FROM restores WHERE pid = a.id) AS restore_at,
           (SELECT tid FROM entries WHERE pid = a.id AND st IN ('paid', 'in')) AS active,
           (SELECT name FROM accounts m WHERE m.id = a.moved_to) AS moved_to_name
@@ -89,7 +91,7 @@ export async function user(cx) {
   const account = a
     ? {
         id: a.id, name: a.name, ver: a.ver, deposit: a.coins - a.win_coins, winning: a.win_coins, coins: a.coins, paid_coins: a.paid_coins,
-        created: a.created, seen: a.seen, state: stateOf(a), closed_at: a.closed_at, moved_to: a.moved_to, moved_to_name: a.moved_to_name,
+        bought_inr: inrOf(a.bought_paise), created: a.created, seen: a.seen, state: stateOf(a), closed_at: a.closed_at, moved_to: a.moved_to, moved_to_name: a.moved_to_name,
         has_code: a.has_code === 1, restore_at: a.restore_at, active: a.active,
       }
     : null;

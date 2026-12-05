@@ -310,6 +310,13 @@ func _withdraw() -> void:
 		and ServerApi.withdraw_err("coins") == "NOT ENOUGH DIAMONDS FOR THIS AMOUNT" and ServerApi.withdraw_err("bad").contains("CHECK THE UPI ID")
 		and ServerApi.withdraw_err("slow").begins_with("MAX 3 REQUESTS A DAY") and ServerApi.withdraw_err("amount").contains("PICK ONE SHOWN HERE")
 		and ServerApi.withdraw_err("net") == ServerApi.NO_ANSWER and ServerApi.UPI_ERR_TEXT == "CHECK UPI ID", "withdraw: its error texts, in plain words")
+	_check(ServerApi.withdraw_err("buy", {"ok": false, "err": "buy", "need": 10.0, "bought": 0.0}) == "BUY COINS FOR AT LEAST ₹10 FIRST, THEN WITHDRAW"
+		and ServerApi.withdraw_err("buy", {"need": 50.0, "bought": 10.0}) == "BUY COINS FOR ₹40 MORE FIRST, THEN WITHDRAW"
+		and ServerApi.withdraw_err("buy", {"need": 50.0, "bought": 49.0}) == "BUY COINS FOR ₹1 MORE FIRST, THEN WITHDRAW"
+		and ServerApi.withdraw_err("buy") == "BUY COINS FIRST, THEN WITHDRAW"
+		and ServerApi.withdraw_err("buy", {"need": "10", "bought": null}) == "BUY COINS FIRST, THEN WITHDRAW"
+		and ServerApi.withdraw_err("win", {"need": 10.0, "bought": 0.0}) == ServerApi.withdraw_err("win"),
+		"withdraw: 402 buy {need, bought} (the server's rule): how many rupees of coins to buy first, never SERVER NOT REACHABLE")
 	_check(ServerApi.WITHDRAW_AMOUNTS == [100] and api.withdraw_amounts() == [100], "withdraw: 100 diamonds only (the default: minimum and maximum 100)")
 	api.set_cfg(ServerApi.clean_cfg({"withdraw_amounts": [500, 100, 200]}))
 	_check(api.withdraw_amounts() == [100, 200, 500], "withdraw: the server's amounts (cfg.withdraw_amounts)")

@@ -86,7 +86,7 @@ export async function verifySig(key, text, sigB64) {
 }
 
 // The account, its live entry (active challenge) and that challenge's clock, in one read.
-export const ACCOUNT_SQL = `SELECT a.id, a.pk, a.name, a.coins, a.win_coins, a.paid_coins, a.last_ts, a.closed,
+export const ACCOUNT_SQL = `SELECT a.id, a.pk, a.name, a.coins, a.win_coins, a.paid_coins, a.bought_paise, a.last_ts, a.closed,
   e.tid AS active, c.state AS a_state, c.deadline AS a_deadline, c.first_report AS a_first
 FROM accounts a
 LEFT JOIN entries e ON e.pid = a.id AND e.st IN ('paid', 'in')

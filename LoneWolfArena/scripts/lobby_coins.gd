@@ -1611,7 +1611,7 @@ static func _send_withdraw(lobby: Lobby, upi: String, amount: int) -> void:
 			if err in ["maintenance", "off"]:
 				open_withdraw(lobby, upi)          # (the page says why now: NOT AVAILABLE RIGHT NOW)
 				return
-			note.text = ServerApi.withdraw_err(err)
+			note.text = ServerApi.withdraw_err(err, data)   # (402 "buy": how much to buy first)
 			note.add_theme_color_override("font_color", UI.BAD.lightened(0.2))
 			return
 		withdraw_done(lobby, String(data.get("wid", "")), int(data.get("amount", amount)), upi))

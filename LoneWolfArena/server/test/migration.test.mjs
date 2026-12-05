@@ -1,11 +1,12 @@
-// MIGRATIONS 0006, 0007 and 0008 on a database that has lived (0001-0005 with data, as the live one
-// has; then 0006 and 0007 with data of their own): every row kept, the new tables and columns there,
-// and the server working on it at once (also on 0006 alone: wa-api runs on a database 0007 has not
-// reached yet).
+// MIGRATIONS 0006 to 0009 on a database that has lived (0001-0005 with data, as the live one had;
+// then 0006, 0007 and 0008 with data of their own): every row kept, the new tables and columns
+// there, and the server working on it once the later migrations are in too (wa-api of now reads
+// accounts.bought_paise, 0009: the database is migrated before wa-api is deployed, README DEPLOY).
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { IST_OFFSET } from '../src/config.js';
-import { D1Shim, MIGRATION_FILES, Player, T0, audit, clock, get, hello, makeKeys, migrationSql, post, q, q1 } from './helpers.mjs';
+import { CHECK_BOUGHT, D1Shim, FILL_BOUGHT, MIGRATION_FILES, Player, T0, audit, clock, get, give, hello, makeKeys, migrationSql, post, q, q1 } from './helpers.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -18,6 +19,11 @@ const OLD = MIGRATION_FILES.filter((f) => f < '0006');
 const NEW = MIGRATION_FILES.filter((f) => f >= '0006' && f < '0007');
 const SEVEN = MIGRATION_FILES.filter((f) => f >= '0007' && f < '0008');
 const EIGHT = MIGRATION_FILES.filter((f) => f >= '0008' && f < '0009');
+const NINE = MIGRATION_FILES.filter((f) => f >= '0009' && f < '0010');
+// The migrations after `last`, as the deploy applies whatever is not applied yet before wa-api.
+const migrateAfter = (DB, last) => {
+  for (const f of MIGRATION_FILES.filter((x) => x > last)) DB.db.exec(migrationSql(f));
+};
 const schema = (db) => db.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all();
 const freshUpTo = (last) => {
   const fresh = new D1Shim();
@@ -78,7 +84,7 @@ function lived(a, b, c) {
   return DB;
 }
 
-test('0006 on a lived database: every row kept, the new tables and columns there, the server works on it (before 0007)', async () => {
+test('0006 on a lived database: every row kept, the new tables and columns there, the server works on it (with the later migrations)', async () => {
   clock.set(T0);
   assert.deepEqual(NEW, ['0006_settings_restore.sql'], 'the migration this test is about');
   const [a, b, c] = [new Player('ALPHA'), new Player('BRAVO'), new Player('CHARLIE')];
@@ -119,9 +125,10 @@ test('0006 on a lived database: every row kept, the new tables and columns there
   assert.deepEqual(schema(DB.db), schema(freshUpTo(NEW[0]).db));
   audit(env); // (the made-up history is a consistent one)
 
-  // the server on it (this wa-api on 0006 without 0007: a closed account still reads "closed")
+  // the server on it, once the later migrations are in too (0009: a's Rs 10 order counts as bought)
+  migrateAfter(DB, NEW.at(-1));
   const me = await get(env, a, '/v1/me');
-  assert.deepEqual([me.status, me.body.coins, me.body.win_coins, me.body.active], [200, 315, 10, 'fedcba9876543210']);
+  assert.deepEqual([me.status, me.body.coins, me.body.win_coins, me.body.active, me.body.bought], [200, 315, 10, 'fedcba9876543210', 10]);
   const tx = (await get(env, a, '/v1/tx')).body.rows;
   const reason = (kind, ref) => tx.find((r) => r.kind === kind && (ref === undefined || r.ref === ref)).reason;
   assert.equal(reason('withdraw', 'WD0000000000000001'), 'Withdrawal to alpha@ybl (requested)');
@@ -186,7 +193,9 @@ test('0007 on a lived database (0001-0006 with data): every row kept, accounts.b
   assert.deepEqual(schema(DB.db), schema(freshUpTo(SEVEN[0]).db));
   audit(env);
 
-  // the server on it: the old rows read as before; a recovered account is "closed", a blocked one "blocked"
+  // the server on it (with the later migrations): the old rows read as before; a recovered account
+  // is "closed", a blocked one "blocked"
+  migrateAfter(DB, SEVEN.at(-1));
   const tx = (await get(env, c, '/v1/tx')).body.rows;
   assert.deepEqual(tx.slice(0, 2).map((r) => r.reason), ['Welcome bonus', 'Gift to ALPHA']);
   assert.equal((await hello(env, b)).body.err, 'closed');
@@ -247,9 +256,168 @@ test('0008 on a lived database (0001-0007 with data): every row and order kept, 
   assert.deepEqual(schema(DB.db), schema(freshUpTo(EIGHT[0]).db));
   audit(env);
 
-  // the server on it: the orders read as before
+  // the server on it (with the later migrations): the orders read as before
+  migrateAfter(DB, EIGHT.at(-1));
   const orders = (await get(env, c, '/v1/tx')).body.orders;
   assert.deepEqual(orders.map((o) => [o.oid.slice(-1), o.state]), [['B', 'pending'], ['C', 'expired']]);
   assert.equal((await get(env, a, '/v1/tx')).body.rows.find((r) => r.kind === 'buy').order.state, 'paid');
+  audit(env);
+});
+
+// What 0009 must count, on top of lived7() with 0008 (from two days ago): an orphan order of a
+// deleted account (Rs 50); D bought Rs 20, was restored into E, which bought Rs 5.50 and was restored
+// into F, then an order of D was paid (Rs 1: its coins went to the closed D, as the server does); G
+// bought Rs 30, was deleted, came back with the same id and bought Rs 2; I bought Rs 7, was restored
+// into H, was deleted, came back and bought Rs 3; C bought an old pack (Rs 1); J bought Rs 4, was
+// restored into K, K into L, then K (moved, in the middle) was deleted, an order of J was paid (Rs 6)
+// and K came back with the same id and bought Rs 8. Every coin with its ledger row, so the audit
+// holds.
+function lived8(a, b, c) {
+  const DB = lived7(a, b, c);
+  for (const f of EIGHT) DB.db.exec(migrationSql(f));
+  const env = { DB };
+  const ids = {
+    D: '1d'.repeat(16), E: '1e'.repeat(16), F: '1f'.repeat(16), G: '2a'.repeat(16), H: '3b'.repeat(16), I: '4c'.repeat(16), X: '5d'.repeat(16),
+    J: '6e'.repeat(16), K: '7f'.repeat(16), L: '8a'.repeat(16),
+  };
+  const at = (m) => T0 - 2 * DAY_MS + m * 60000;
+  const coinsOf = (id) => q1(env, 'SELECT coins FROM accounts WHERE id = ?', id)?.coins ?? null;
+  const acct = (id, m) => q(env, "INSERT INTO accounts (id, pk, name, ver, created, seen, last_ts) VALUES (?, ?, ?, '1.13.0', ?, ?, ?)", id, `pk-${id}`, `P${id.slice(0, 2)}`, at(m), at(m), at(m));
+  let orders = 0;
+  const paid = (pid, coins, inr, m) => {
+    const oid = `WA9${String(++orders).padStart(23, '0')}`;
+    const there = coinsOf(pid) !== null;
+    q(env, `INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires, paid_at, utr)
+      VALUES (?, ?, 'p10', ?, ?, 'vk', 'https://tranzupi.com/pay/z', ?, ?, ?, ?, 'UTR9')`, oid, pid, coins, inr, there ? 'paid' : 'orphan', at(m) - 1000, at(m) + 170000, at(m));
+    if (there) {
+      q(env, 'UPDATE accounts SET coins = coins + ? WHERE id = ?', coins, pid);
+      q(env, "INSERT INTO ledger (pid, d, kind, ref, at, bal) VALUES (?, ?, 'buy', ?, ?, ?)", pid, coins, oid, at(m), coinsOf(pid));
+    }
+  };
+  const recover = (old, neu, m) => {
+    const moved = coinsOf(old);
+    q(env, 'UPDATE accounts SET closed = 1, closed_at = ?, moved_to = ?, rec_hash = NULL, coins = 0 WHERE id = ?', at(m), neu, old);
+    q(env, 'UPDATE accounts SET coins = coins + ? WHERE id = ?', moved, neu);
+    q(env, "INSERT INTO ledger (pid, d, kind, ref, at, bal) VALUES (?, ?, 'recover_out', ?, ?, 0)", old, -moved, neu, at(m));
+    q(env, "INSERT INTO ledger (pid, d, kind, ref, at, bal) VALUES (?, ?, 'recover_in', ?, ?, ?)", neu, moved, old, at(m), coinsOf(neu));
+  };
+  const remove = (id, m) => {
+    const left = coinsOf(id);
+    q(env, "INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok) VALUES (?, 'owner', 'delete', ?, '{}', 'asked to', ?, '')", at(m), id, `op-delete-${id}`);
+    if (left > 0) q(env, "INSERT INTO ledger (pid, d, kind, ref, at, bal, note) VALUES (?, ?, 'writeoff', 'L9', ?, 0, 'asked to')", id, -left, at(m));
+    q(env, 'DELETE FROM accounts WHERE id = ?', id);
+  };
+  acct(ids.X, 0);
+  remove(ids.X, 1);
+  paid(ids.X, 50, '50.00', 2); // orphan: no account
+  acct(ids.D, 10);
+  paid(ids.D, 20, '20.00', 11);
+  acct(ids.E, 12);
+  recover(ids.D, ids.E, 13);
+  paid(ids.E, 5, '5.50', 14);
+  acct(ids.F, 15);
+  recover(ids.E, ids.F, 16);
+  paid(ids.D, 1, '1.00', 17);
+  acct(ids.G, 20);
+  paid(ids.G, 30, '30.00', 21);
+  remove(ids.G, 22);
+  acct(ids.G, 23);
+  paid(ids.G, 2, '2.00', 24);
+  acct(ids.H, 30);
+  acct(ids.I, 30);
+  paid(ids.I, 7, '7.00', 31);
+  recover(ids.I, ids.H, 32);
+  remove(ids.I, 33);
+  acct(ids.I, 34);
+  paid(ids.I, 3, '3.00', 35);
+  paid(c.id, 10, '1.00', 40);
+  acct(ids.J, 50);
+  paid(ids.J, 4, '4.00', 51);
+  acct(ids.K, 52);
+  recover(ids.J, ids.K, 53);
+  acct(ids.L, 54);
+  recover(ids.K, ids.L, 55);
+  remove(ids.K, 56);
+  paid(ids.J, 6, '6.00', 57);
+  acct(ids.K, 58);
+  paid(ids.K, 8, '8.00', 59);
+  return { DB, ids };
+}
+
+test('0009 on a lived database (0001-0008 with data): every row kept, bought_paise there and filled from the paid orders, the restores and the deletes; the server works on it', async () => {
+  clock.set(T0);
+  assert.deepEqual(NINE, ['0009_withdraw_bought.sql'], 'the migration this test is about');
+  const [a, b, c] = [new Player('ALPHA'), new Player('BRAVO'), new Player('CHARLIE')];
+  const { DB, ids } = lived8(a, b, c);
+  const env = { DB, TEST_MODE: 'false' };
+  const tables = ['accounts', 'challenges', 'entries', 'ledger', 'ip_days', 'pay_orders', 'withdrawals', 'config', 'restores', 'gifts', 'admin_users', 'admin_log'];
+  const before = Object.fromEntries(tables.map((t) => [t, q(env, `SELECT * FROM ${t} ORDER BY rowid`)]));
+  assert.equal(q1(env, "SELECT COUNT(*) AS n FROM pragma_table_info('accounts') WHERE name = 'bought_paise'").n, 0);
+  audit(env);
+
+  for (const f of NINE) DB.db.exec(migrationSql(f));
+
+  assert.equal(q1(env, 'PRAGMA integrity_check').integrity_check, 'ok');
+  for (const t of tables) {
+    const now = q(env, `SELECT * FROM ${t} ORDER BY rowid`);
+    const want = t === 'accounts' ? now.map(({ bought_paise, ...rest }) => rest) : now;
+    assert.deepEqual(want, before[t], `${t}: every row kept`);
+  }
+  const boughtNow = () => Object.fromEntries(q(env, 'SELECT id, bought_paise FROM accounts ORDER BY id').map((r) => [r.id, r.bought_paise]));
+  const bought = boughtNow();
+  assert.deepEqual(bought, {
+    [a.id]: 1000, // its Rs 10 order (B, restored into it, bought nothing; its failed order is no purchase)
+    [b.id]: 0,
+    [c.id]: 100, // an old pack: Rs 1 (its pending and expired orders are no purchase)
+    [ids.D]: 2100, // Rs 20, and Rs 1 paid after its restore
+    [ids.E]: 2650, // D's Rs 21 and its own Rs 5.50
+    [ids.F]: 2650, // a restore of a restore
+    [ids.G]: 200, // only what it bought since it came back (the Rs 30 before is the deleted account's)
+    [ids.H]: 700, // I's Rs 7, from before I was deleted
+    [ids.I]: 300, // I came back after its delete: only its own Rs 3
+    [ids.J]: 1000, // Rs 4, and Rs 6 paid after its restores
+    [ids.K]: 800, // K came back after its delete: only its own Rs 8 (none of J's)
+    [ids.L]: 1000, // J's Rs 4 and Rs 6: the delete of K in the middle of the chain does not cut it
+  });
+  assert.equal(q1(env, "SELECT COUNT(*) AS n FROM pay_orders WHERE state = 'orphan' AND pid = ?", ids.X).n, 1, 'the orphan order counts for nobody');
+  assert.throws(() => DB.db.exec(`UPDATE accounts SET bought_paise = -1 WHERE id = '${a.id}'`), /CHECK/);
+  assert.deepEqual(schema(DB.db), schema(freshUpTo(NINE[0]).db), 'the same schema as a database made from nothing');
+  audit(env);
+
+  // tools/fill_bought.sql (run once more after wa-api is deployed) is the migration's fill and works
+  // it out again from nothing, as often as it runs
+  const statement = (sql) => sql.replace(/^--.*\n/gm, '').trim();
+  assert.ok(statement(migrationSql(NINE[0])).endsWith(statement(FILL_BOUGHT)), 'the same statement as the migration');
+  q(env, 'UPDATE accounts SET bought_paise = 0');
+  DB.db.exec(FILL_BOUGHT);
+  assert.deepEqual(boughtNow(), bought);
+  DB.db.exec(FILL_BOUGHT);
+  assert.deepEqual(boughtNow(), bought, 'again: the same numbers');
+
+  // tools/check_bought.sql (README DEPLOY: the check after the fill) counts the same way and writes
+  // nothing: off = 0 now, 1 with one account's column wrong, 0 again after the fill
+  const withPart = (sql) => statement(sql).split(/\n(?=UPDATE accounts SET bought_paise|SELECT COUNT\(\*\) AS accounts)/)[0];
+  assert.equal(withPart(CHECK_BOUGHT), withPart(FILL_BOUGHT), 'the same count as the fill');
+  const n = q1(env, 'SELECT COUNT(*) AS n FROM accounts').n;
+  assert.deepEqual(q1(env, CHECK_BOUGHT), { accounts: n, off: 0 });
+  assert.deepEqual(boughtNow(), bought, 'the check wrote nothing');
+  q(env, 'UPDATE accounts SET bought_paise = 0 WHERE id = ?', ids.L);
+  assert.deepEqual(q1(env, CHECK_BOUGHT), { accounts: n, off: 1 }, 'a missed payment shows');
+  DB.db.exec(FILL_BOUGHT);
+  assert.deepEqual(q1(env, CHECK_BOUGHT), { accounts: n, off: 0 });
+  // README DEPLOY sends it with --command=: wrangler would take a value that starts with "--" for
+  // an option, and with --remote, --file prints no rows
+  const readme = readFileSync(new URL('../README.txt', import.meta.url), 'utf8');
+  assert.ok(CHECK_BOUGHT.startsWith('--') && readme.includes('--remote --command="$(cat tools/check_bought.sql)"'));
+
+  // the server on it: what the game reads, and the rule
+  const me = await get(env, a, '/v1/me');
+  assert.deepEqual([me.status, me.body.bought], [200, 10]);
+  assert.equal((await get(env, c, '/v1/me')).body.bought, 1);
+  give(env, c, 0, 100);
+  const wc = await post(env, c, '/v1/withdraw', { upi: 'charlie@ybl', amount: 100 });
+  assert.deepEqual([wc.status, wc.body.err, wc.body.need, wc.body.bought], [402, 'buy', 10, 1], 'Rs 1 is not Rs 10');
+  const wa = await post(env, a, '/v1/withdraw', { upi: 'alpha@ybl', amount: 100 });
+  assert.deepEqual([wa.status, wa.body.err], [402, 'win'], 'Rs 10 bought: only its 10 WINNING coins are short');
   audit(env);
 });

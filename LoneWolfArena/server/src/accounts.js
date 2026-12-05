@@ -6,7 +6,7 @@ import { invitesStatement, card } from './challenges.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { cfgOf } from './settings.js';
 import { isDue, settleActive, settleTid } from './settle.js';
-import { cleanText, isInt, istDate, istDay, newRecoveryCode, randomHex, recoveryLetters, sha256Hex } from './util.js';
+import { cleanText, isInt, istDate, istDay, newRecoveryCode, randomHex, recoveryLetters, rupeesOf, sha256Hex } from './util.js';
 
 // GET /v1/status (no auth) -> {v, test_mode, fees, cfg}: cfg is every runtime setting as it is
 // now (settings.js: at most one database read every SETTINGS_TTL per isolate); fees = cfg.fees.
@@ -15,9 +15,11 @@ export async function status(cx) {
   return ok({ v: API_VERSION, test_mode: testMode(cx.env), fees: cfg.fees, cfg }, cx.now);
 }
 
-// POST /v1/hello {pk, name, ver} -> {id, coins, win_coins, fresh, recovery, daily, bonus}: signed
-// with the key in the body (the id must be the start of its hash); creates the account on first
-// sight. bonus: the welcome bonus this call gave (only the call that made the account).
+// POST /v1/hello {pk, name, ver} -> {id, coins, win_coins, bought, fresh, recovery, daily, bonus}:
+// signed with the key in the body (the id must be the start of its hash); creates the account on
+// first sight. bonus: the welcome bonus this call gave (only the call that made the account).
+// bought: the BOUGHT total in whole rupees (src/withdraw.js; also in me, lobby, recover, withdraw
+// and an order's state).
 export async function hello(cx) {
   const b = parseJson(cx.raw);
   const name = cleanText(b.name, 1, 16);
@@ -48,10 +50,13 @@ export async function hello(cx) {
     db
       .prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, ?2, 'daily', '', ?3, coins FROM accounts WHERE id = ?1 AND op = ?4`)
       .bind(id, daily, now, op),
-    db.prepare('SELECT coins, win_coins FROM accounts WHERE id = ?1').bind(id),
+    db.prepare('SELECT coins, win_coins, bought_paise FROM accounts WHERE id = ?1').bind(id),
   ]);
   const a = r[3].results[0];
-  return ok({ id, coins: a.coins, win_coins: a.win_coins, fresh: false, recovery: '', daily: r[1].meta.changes === 1 ? daily : 0, bonus: 0 }, now);
+  return ok(
+    { id, coins: a.coins, win_coins: a.win_coins, bought: rupeesOf(a.bought_paise), fresh: false, recovery: '', daily: r[1].meta.changes === 1 ? daily : 0, bonus: 0 },
+    now
+  );
 }
 
 // The accounts that count against the runtime setting max_accounts: every account row, closed ones
@@ -110,23 +115,27 @@ async function createAccount(cx, h, pk, name, ver) {
     const n = await db.prepare(ALL_ACCOUNTS).first();
     throw n.n >= cap ? new HttpError(403, 'server_full') : new HttpError(429, 'accounts');
   }
-  return ok({ id: h.id, coins: start + bonus, win_coins: 0, fresh: true, recovery, daily: 0, bonus }, now);
+  return ok({ id: h.id, coins: start + bonus, win_coins: 0, bought: 0, fresh: true, recovery, daily: 0, bonus }, now);
 }
 
 const LEDGER_SQL = 'SELECT d, w, kind, ref, at, bal FROM ledger WHERE pid = ?1 ORDER BY n DESC LIMIT ?2';
 
-// GET /v1/me -> {id, coins, win_coins, paid_coins, active, ledger (newest 20: {d, w, kind, ref, at, bal})}
+// GET /v1/me -> {id, coins, win_coins, paid_coins, bought, active, ledger (newest 20: {d, w, kind, ref, at, bal})}
+// (bought: the BOUGHT total in whole rupees: a withdrawal needs cfg.withdraw_min_bought, src/withdraw.js)
 export async function me(cx) {
   const acct = await settleActive(cx.env, await authenticate(cx), cx.now);
   const db = cx.env.DB;
   const [a, l] = await db.batch([db.prepare(ACCOUNT_SQL).bind(acct.id), db.prepare(LEDGER_SQL).bind(acct.id, LEDGER_SHOWN)]);
   const s = a.results[0];
-  return ok({ id: s.id, coins: s.coins, win_coins: s.win_coins, paid_coins: s.paid_coins, active: s.active || '', ledger: l.results }, cx.now);
+  return ok(
+    { id: s.id, coins: s.coins, win_coins: s.win_coins, paid_coins: s.paid_coins, bought: rupeesOf(s.bought_paise), active: s.active || '', ledger: l.results },
+    cx.now
+  );
 }
 
 const MS_RE = /^[0-9]{1,16}$/;
 
-// GET /v1/lobby?since=<ms> -> {coins, win_coins, active, invites (max 5, newest first)}: the lobby's poll.
+// GET /v1/lobby?since=<ms> -> {coins, win_coins, bought, active, invites (max 5, newest first)}: the lobby's poll.
 export async function lobby(cx) {
   const s = cx.url.searchParams.get('since');
   if (s !== null && !(MS_RE.test(s) && Number.isSafeInteger(Number(s)))) throw bad();
@@ -135,15 +144,21 @@ export async function lobby(cx) {
   const db = cx.env.DB;
   const [a, inv] = await db.batch([db.prepare(ACCOUNT_SQL).bind(acct.id), invitesStatement(db, acct.id, since, cx.now)]);
   const mine = a.results[0];
-  return ok({ coins: mine.coins, win_coins: mine.win_coins, active: mine.active || '', invites: inv.results.map((c) => card(c)) }, cx.now);
+  return ok(
+    { coins: mine.coins, win_coins: mine.win_coins, bought: rupeesOf(mine.bought_paise), active: mine.active || '', invites: inv.results.map((c) => card(c)) },
+    cx.now
+  );
 }
 
 // (recover's 409 "busy" when the caller's own account is the one in a live challenge)
 const MINE = Object.freeze({ mine: true });
 
-// POST /v1/recover {code} -> {coins, win_coins, bonus_back}: moves the coins of the account the code
-// belongs to (the whole balance with its winning part, and old paid_coins) onto the caller's
-// account and closes that one for good: its restore blob goes too; a code works once. 404 "code"
+// POST /v1/recover {code} -> {coins, win_coins, bought, bonus_back}: moves the coins of the account
+// the code belongs to (the whole balance with its winning part, and old paid_coins) onto the
+// caller's account and closes that one for good: its restore blob goes too; a code works once.
+// The old account's BOUGHT total (src/withdraw.js) is added to the caller's in the same batch (the
+// old account keeps its own: an order of it paid later adds to both, src/pay.js credit), so a
+// player who bought on an old phone may still withdraw after restoring. 404 "code"
 // (no such code), 409 "self" (the caller's own code), 409 "busy" (that account is in a live
 // challenge), 409 "busy" {mine: true} (the caller's own account is: its fee is held there).
 // ONE WELCOME BONUS PER PLAYER (the owner's rule, 5 Dec 2026): when the old account ever had a
@@ -189,7 +204,8 @@ export async function recover(cx) {
     db
       .prepare(`UPDATE accounts SET coins = coins + (SELECT o.coins FROM accounts o WHERE o.id = ?1),
           paid_coins = paid_coins + (SELECT o.paid_coins FROM accounts o WHERE o.id = ?1),
-          win_coins = win_coins + (SELECT o.win_coins FROM accounts o WHERE o.id = ?1)
+          win_coins = win_coins + (SELECT o.win_coins FROM accounts o WHERE o.id = ?1),
+          bought_paise = bought_paise + (SELECT o.bought_paise FROM accounts o WHERE o.id = ?1)
         WHERE id = ?3 AND ${moved}`)
       .bind(old.id, op, acct.id),
     db
@@ -223,7 +239,7 @@ export async function recover(cx) {
     db.prepare(`DELETE FROM restores WHERE pid = ?1 AND ${moved}`).bind(old.id, op),
     // the caller's wallets, and the take-back when this batch wrote it (still the newest row)
     db
-      .prepare(`SELECT coins, win_coins, COALESCE((SELECT -d FROM ledger WHERE n = (SELECT MAX(n) FROM ledger)
+      .prepare(`SELECT coins, win_coins, bought_paise, COALESCE((SELECT -d FROM ledger WHERE n = (SELECT MAX(n) FROM ledger)
           AND pid = ?1 AND kind = 'bonus' AND ref = ?2 AND at = ?3 AND d < 0), 0) AS bonus_back FROM accounts WHERE id = ?1`)
       .bind(acct.id, old.id, now),
   ]);
@@ -235,5 +251,5 @@ export async function recover(cx) {
     throw new HttpError(409, 'state');
   }
   const mine = r.at(-1).results[0];
-  return ok({ coins: mine.coins, win_coins: mine.win_coins, bonus_back: mine.bonus_back }, now);
+  return ok({ coins: mine.coins, win_coins: mine.win_coins, bought: rupeesOf(mine.bought_paise), bonus_back: mine.bonus_back }, now);
 }

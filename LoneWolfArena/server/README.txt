@@ -11,7 +11,7 @@ goes into the APK.
 FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the cron (every 5 minutes)
-  migrations/0001..0008      the schema, applied in order (SERVER.txt TABLES)
+  migrations/0001..0009      the schema, applied in order (SERVER.txt TABLES)
   src/index.js               the router (fetch: the routes and their gates) and the cron (scheduled)
   src/config.js              every constant and the runtime settings' defaults (SERVER.txt CONSTANTS)
   src/settings.js            the runtime settings: one check per key, the defaults, the 30 s cache
@@ -21,7 +21,8 @@ FILES
                              invite, start, beat, result
   src/settle.js              the decision rule, refunds, payouts, the sweep
   src/pay.js                 buy (TranzUPI), an order's state, the webhook, /v1/tx and its reasons
-  src/withdraw.js            withdrawal requests (WINNING coins only)
+  src/withdraw.js            withdrawal requests (WINNING coins only, by an account that bought
+                             coins: SERVER.txt POST /v1/withdraw)
   src/gift.js                gifts between players (DEPOSIT coins only)
   src/restore.js             restore after a reinstall
   src/http.js, src/util.js   answers, the body cap, JSON; hashes, base64, IST days, input checks
@@ -45,6 +46,9 @@ FILES
   admin/test/*.test.mjs      wa-admin's tests (the same D1 stand-in, the real fetch handler)
   tools/smoke.mjs            walks the API (and with --relay the relay) against running Workers the
                              way two phones would
+  tools/fill_bought.sql      fills accounts.bought_paise again (migration 0009's own fill; DEPLOY)
+  tools/check_bought.sql     counts the accounts whose bought_paise is not that fill's (reads only;
+                             DEPLOY)
 
 NEEDS
   Node 22.5 or newer (node:sqlite for the tests). npm install once (wrangler, into node_modules/,
@@ -58,11 +62,15 @@ TEST
   offline, under a minute)
   The tests drive the real fetch handler and cron against an in-memory SQLite copy of the schema,
   with a fake clock: the money rules after every scenario (test/helpers.mjs audit: balances = the
-  ledger, WINNING within coins, nothing made or lost by a match), the two wallets, no double pay or
+  ledger, WINNING within coins, nothing made or lost by a match, every account's BOUGHT total =
+  what the fill of migration 0009 works out), the two wallets, no double pay or
   refund, races, timeouts, the decision rule, signatures, replays, limits, input checks, every
   runtime setting, restore, gifts, the welcome bonus (one per player), the coin packs (1 coin =
-  Rs 1; the old games' packs not sold), and migrations 0006, 0007 and 0008 on a database that has
-  the earlier ones and data in it. For the relay: the packets, the topic rules,
+  Rs 1; the old games' packs not sold), the withdraw rule (a purchase of withdraw_min_bought
+  rupees first: what counts and what not, RESTORE COINS 1 and 2 deep, the setting, a payment at
+  the same moment as the withdrawal; test/bought.test.mjs), and migrations 0006 to 0009 on a
+  database that has the earlier ones and data in it (0009: its fill against hand-worked totals,
+  and tools/fill_bought.sql the same statement). For the relay: the packets, the topic rules,
   login, the limits, retained messages, fan-out and the retention alarm, with the game's own
   subscriptions. For the admin panel: the private link and its bare 404, the headers on every
   answer, CSRF, login, the login guard (also under many requests at once), sessions, the password
@@ -104,12 +112,18 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
        npx wrangler d1 create wolf-arena     and put the printed database_id into wrangler.toml,
        relay/wrangler.toml and pay/wrangler.toml.
   2. npx wrangler d1 migrations apply wolf-arena --remote
-     The live database is at 0005: this applies 0006 (the tables config, restores and gifts, the
-     withdrawals' note and by, the ledger's note and new kinds), then 0007 (the admin panel's
-     tables admin_users, admin_sessions, admin_fails, admin_locks, admin_log; accounts.blocked;
-     indexes for the panel's lists), then 0008 (pay_orders copied into a new table that also allows
-     the state 'orphan': a payment after a DELETE). Every existing row is kept. The running wa-api
-     works on with all three; the new wa-api and wa-admin need them, so they come first.
+     It applies, in order, only the files the database has not had yet. From 0005: 0006 (the
+     tables config, restores and gifts, the withdrawals' note and by, the ledger's note and new
+     kinds), then 0007 (the admin panel's tables admin_users, admin_sessions, admin_fails,
+     admin_locks, admin_log; accounts.blocked; indexes for the panel's lists), then 0008
+     (pay_orders copied into a new table that also allows the state 'orphan': a payment after a
+     DELETE), then 0009 (accounts.bought_paise: what each account paid for coins, which a
+     withdrawal now needs, filled from the paid orders, the restores and the admin deletes:
+     SERVER.txt TABLES, POST /v1/withdraw); a database that has 0008 gets only 0009. Every
+     existing row is kept. The running wa-api works on with all of them (0009 only adds a column
+     with a default: the wa-api before it passes all its own tests on that schema); the new wa-api
+     and wa-admin need them (they read accounts.bought_paise: without 0009 every signed call of
+     the new wa-api fails with 500 "server"), so they come first.
   3. npx wrangler deploy                                     (wa-api)
      TEST_MODE and MAX_ACCOUNTS come from [vars] in wrangler.toml ("true" gives start and daily
      coins). TRANZUPI_KEY is a Worker secret (npx wrangler secret put TRANZUPI_KEY), never a file.
@@ -119,6 +133,34 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      panel wins over that default: after step 5, check that SETTINGS > COIN PACKS shows the packs
      meant to be sold. A saved value with c10, c100, c500 or c1000 in it is not valid any more (the
      panel says so and the default is in force); those 4 ids cannot be saved again.
+     Then at once, one time:
+       npx wrangler d1 execute wolf-arena --remote --file tools/fill_bought.sql
+     It fills accounts.bought_paise again from the orders, restores and deletes: an order the old
+     wa-api paid (or a restore it made) between step 2 and this deploy did not add to the column.
+     It writes only that column and gives the same numbers when run again (forgotten: run it at
+     any time). Then check it (it only reads; it must say off 0):
+       npx wrangler d1 execute wolf-arena --remote --command="$(cat tools/check_bought.sql)"
+     accounts = how many there are, off = how many have a column that is not what the fill works
+     out. (--command: with --remote, --file prints no rows; "=": the file starts with "--", which
+     wrangler would take for an option.) Not 0: run the fill again.
+     From this wa-api on, a withdrawal needs coins bought for at least withdraw_min_bought rupees
+     (default 10; 0 = off): an account that bought less gets 402 "buy" and nothing is taken (1.13.0
+     says SERVER NOT REACHABLE); requests made before stay as they are (SERVER.txt POST
+     /v1/withdraw, A WITHDRAWAL NEEDS A PURCHASE). Its switch in the admin panel's SETTINGS comes
+     with the new wa-admin (step 5): the wa-admin before it refuses the setting ("No such
+     setting."). Until then the rule is turned off with (wa-api obeys within about 30 s)
+       npx wrangler d1 execute wolf-arena --remote --command "INSERT INTO config (k, v, at, by)
+         VALUES ('withdraw_min_bought', '0', CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'deploy')
+         ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at, by = excluded.by"
+     and on again (the default, 10) with
+       npx wrangler d1 execute wolf-arena --remote --command "DELETE FROM config WHERE k = 'withdraw_min_bought'"
+     THE WAY BACK: npx wrangler rollback (in server/ for wa-api, in server/admin/ for wa-admin;
+     without a version id it goes back to the version before) works with 0009 in place: the
+     wa-api and wa-admin before it pass all their tests on that schema (0009 only adds a column
+     with a default; the database itself is never rolled back). While the old wa-api runs, no
+     withdrawal needs a purchase, and the orders it pays and the restores it makes do not add to
+     accounts.bought_paise: when this wa-api is deployed again, run the fill and the check again
+     right after it, as above.
   4. cd relay && npx wrangler deploy                         (wa-relay)
      Its first hourly alarm deletes the retained messages older than 7 days, the chat lines older
      than chat_keep_h (24 h), and those of accounts that are closed or gone.

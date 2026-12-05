@@ -21,7 +21,7 @@ test('a request takes WINNING coins only, is "requested", and shows in /v1/tx wi
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.match(r.body.wid, /^WD[0-9A-F]{16}$/);
   assert.deepEqual({ ...r.body, wid: 'x', now: 0 }, {
-    ok: true, wid: 'x', amount: 100, state: 'requested', note: WITHDRAW_NOTE, coins: 180, win_coins: 150, now: 0,
+    ok: true, wid: 'x', amount: 100, state: 'requested', note: WITHDRAW_NOTE, coins: 180, win_coins: 150, bought: 0, now: 0,
   });
   assert.doesNotMatch(r.body.note, /test|no money/i);
   assert.deepEqual(wallet(env, a), { coins: 180, win_coins: 150, deposit: 30 }, 'the deposit is untouched');

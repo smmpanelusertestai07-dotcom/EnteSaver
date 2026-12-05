@@ -3,7 +3,7 @@
 // player who moved to a new phone going back to that phone, and what the player reads in /v1/tx.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { MIN, Player, T0, audit, clock, get, give, hello, makeKeys, post, q, q1, wallet } from '../../test/helpers.mjs';
+import { MIN, Player, T0, audit, buyCoins, clock, get, give, hello, makeKeys, post, q, q1, wallet } from '../../test/helpers.mjs';
 import { adminEnv, loggedIn, logRows, newOp } from './helpers.mjs';
 
 before(async () => {
@@ -18,12 +18,14 @@ const freshEnv = () => {
 };
 
 let ips = 0;
-// A player with `win` WINNING (and `deposit` DEPOSIT) coins who asks to withdraw `amount` to `upi`.
-async function requester(env, name, { win = 150, deposit = 0, upi = 'player@okaxis', amount = 100 } = {}) {
+// A player with `win` WINNING (and `deposit` DEPOSIT) coins who asks to withdraw `amount` to `upi`
+// (after buying the pack `buy` first, when given).
+async function requester(env, name, { win = 150, deposit = 0, upi = 'player@okaxis', amount = 100, buy = '' } = {}) {
   const p = new Player(name, { ip: `198.51.100.${++ips % 200}` });
   const h = await hello(env, p);
   assert.equal(h.status, 200, JSON.stringify(h.body));
   give(env, p, deposit, win);
+  if (buy) await buyCoins(env, p, buy);
   const r = await post(env, p, '/v1/withdraw', { upi, amount });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   return { p, wid: r.body.wid, recovery: h.body.recovery };
@@ -32,19 +34,19 @@ async function requester(env, name, { win = 150, deposit = 0, upi = 'player@okax
 const answer = (b, wid, action, note, op = newOp()) => b.post('withdrawals/answer', { wid, action, note, op });
 
 describe('the list', () => {
-  test('waiting requests oldest first, with the player, the UPI id, the coins and the counts; the others newest first', async () => {
+  test('waiting requests oldest first, with the player, the UPI id, the coins, what the player bought and the counts; the others newest first', async () => {
     const env = freshEnv();
     const made = [];
     for (const [i, upi] of ['first@ybl', 'second@okicici', 'third@paytm'].entries()) {
       clock.set(T0 + i * MIN);
-      made.push(await requester(env, `W${i + 1}`, { upi }));
+      made.push(await requester(env, `W${i + 1}`, { upi, buy: ['', 'p50', 'p10'][i] }));
     }
     const b = await loggedIn(env);
     const r = await b.get('withdrawals');
     assert.equal(r.status, 200);
     assert.deepEqual(r.body.list, made.map(({ p, wid }, i) => ({
       wid, pid: p.id, name: `W${i + 1}`, player: 'open', upi: ['first@ybl', 'second@okicici', 'third@paytm'][i], amount: 100,
-      state: 'requested', created: T0 + i * MIN, done_at: 0, note: '', by: '',
+      state: 'requested', created: T0 + i * MIN, done_at: 0, note: '', by: '', bought_inr: ['0.00', '50.00', '10.00'][i],
     })));
     assert.equal(r.body.next, null);
     assert.deepEqual(r.body.counts, { requested: { n: 3, coins: 300 }, paid: { n: 0, coins: 0 }, rejected: { n: 0, coins: 0 } });

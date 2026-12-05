@@ -21,13 +21,14 @@ import {
   SETTINGS_TTL,
   SIGNUP_BONUS,
   WITHDRAW_AMOUNTS,
+  WITHDRAW_MIN_BOUGHT,
 } from './config.js';
 import { cleanText } from './util.js';
 
 export const LIST_MAX = 8; // fees, packs, withdrawal and gift amounts: at most this many of each
 export const AMOUNT_MAX = 100000; // coins of one fee, one withdrawal, one gift, a day's gifts
 export const PACK_COINS_MAX = 1000000;
-export const INR_MAX = 100000; // rupees of one pack
+export const INR_MAX = 100000; // rupees of one pack, and of the purchases a withdrawal needs
 export const TEXT_MAX = 120; // characters of the notice and of the maintenance text
 export const URL_MAX = 200;
 export const ACCOUNTS_MAX = 1000000;
@@ -137,6 +138,7 @@ const SPEC = {
   signup_bonus: [() => SIGNUP_BONUS, range(0, BONUS_MAX)],
   gift_amounts: [() => GIFT_AMOUNTS, (v) => amounts(v, AMOUNT_MAX)],
   gift_daily_max: [() => GIFT_DAILY_MAX, range(1, AMOUNT_MAX)],
+  withdraw_min_bought: [() => WITHDRAW_MIN_BOUGHT, range(0, INR_MAX)],
 };
 
 export const SETTING_KEYS = Object.freeze(Object.keys(SPEC));
