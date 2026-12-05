@@ -729,11 +729,14 @@ CLIENT (the game)
   player ID, the recovery code (shown once after the first hello: "write it down to keep your
   coins on a new phone"), RESTORE COINS (enter a code).
 - WITHDRAW NEEDS A PURCHASE (the game's part of POST /v1/withdraw; 1.13.0 and older know nothing
-  of it): `bought` (hello, /v1/me, /v1/lobby) and cfg.withdraw_min_bought tell the game before
-  the player tries. While bought < withdraw_min_bought (and the setting is not 0), the WITHDRAW
-  page says that coins for at least Rs <withdraw_min_bought> must be bought once first and leads
-  to BUY COINS; a 402 "buy" {need, bought} answer says the same. A server without the rule sends
-  neither field: then nothing is shown (the old behaviour).
+  of it, and say SERVER NOT REACHABLE): a 402 "buy" {need, bought} answer makes WITHDRAW's note
+  say BUY COINS FOR AT LEAST Rs <need> FIRST, THEN WITHDRAW (FOR Rs <need - bought> MORE once
+  some were bought; BUY COINS FIRST, THEN WITHDRAW for an answer without the numbers; the game
+  writes the rupee sign: ServerApi.withdraw_err), and nothing is taken. NOT BUILT YET: `bought`
+  (hello, /v1/me, /v1/lobby) and cfg.withdraw_min_bought could tell the game before the player
+  tries: while bought < withdraw_min_bought (and the setting is not 0), the WITHDRAW page would
+  say so before WITHDRAW is tapped and lead to BUY COINS. A server without the rule sends
+  neither field: then nothing is to be shown (the old behaviour).
 - CREATE ROOM: an ENTRY FEE row: FREE | 5 | 10 | 20 | 30 | 40 | 50 (coins). A fee makes the room a
   PAID CUSTOM challenge: the host's CREATE calls /t/create first (nothing is paid yet: the host's
   fee is taken at START), then the room opens as now. Closing the room (or leaving the lobby)

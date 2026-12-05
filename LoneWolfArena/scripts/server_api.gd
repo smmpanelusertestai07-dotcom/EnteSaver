@@ -207,10 +207,15 @@ const WITHDRAW_AMOUNTS := [100]
 const DIAMOND_INR := 1
 ## What WITHDRAW says for the server's codes: "win" (the coins are there, but too few of them are
 ## diamonds), "coins" (too few at all), "amount" (an amount the server does not take now), "bad"
-## (the UPI ID or the amount was not taken), "slow".
+## (the UPI ID or the amount was not taken), "slow", "buy" (the server's rule: only an account that
+## bought coins, for at least the answer's `need` rupees in all, can withdraw; withdraw_err says how
+## much with WITHDRAW_BUY_FMT / WITHDRAW_BUY_MORE_FMT).
 const WITHDRAW_ERR_TEXT := {"win": "NOT ENOUGH DIAMONDS: ONLY DIAMONDS CAN BE WITHDRAWN, NOT COINS",
 	"coins": "NOT ENOUGH DIAMONDS FOR THIS AMOUNT", "amount": "THIS AMOUNT IS NOT TAKEN RIGHT NOW: PICK ONE SHOWN HERE",
-	"bad": "REQUEST NOT TAKEN: CHECK THE UPI ID AND THE AMOUNT", "slow": "MAX 3 REQUESTS A DAY: TRY AGAIN TOMORROW"}
+	"bad": "REQUEST NOT TAKEN: CHECK THE UPI ID AND THE AMOUNT", "slow": "MAX 3 REQUESTS A DAY: TRY AGAIN TOMORROW",
+	"buy": "BUY COINS FIRST, THEN WITHDRAW"}
+const WITHDRAW_BUY_FMT := "BUY COINS FOR AT LEAST ₹%d FIRST, THEN WITHDRAW"        # (nothing bought yet)
+const WITHDRAW_BUY_MORE_FMT := "BUY COINS FOR ₹%d MORE FIRST, THEN WITHDRAW"       # (some bought, not enough)
 const UPI_ERR_TEXT := "CHECK UPI ID"            # (a UPI ID that is not one: said before anything is sent)
 ## A withdrawal's states (GET /v1/tx: a row's withdrawal.state) as TRANSACTIONS' chip says them.
 const WD_STATES := {"requested": "REQUESTED", "paid": "PAID", "rejected": "REJECTED"}
@@ -1080,7 +1085,8 @@ static func clean_upi(typed: String) -> String:
 ## which the game's operator checks and pays by hand (state "requested", then "paid" or "rejected"
 ## with a note: TRANSACTIONS). done(ok, data {wid, amount, state, note, coins, win_coins}, err);
 ## both wallets follow the answer. 402 "win": not enough diamonds (the coins would cover it, but
-## coins are never withdrawn); 402 "coins": not enough at all.
+## coins are never withdrawn); 402 "coins": not enough at all; 402 "buy" {need, bought}: no coins
+## bought yet, or not for `need` rupees in all (the server's rule; withdraw_err(err, data)).
 func withdraw(upi: String, amount: int, done := Callable()) -> void:
 	request("POST", "/v1/withdraw", {"upi": upi, "amount": amount}, func(ok: bool, data: Dictionary, err: String) -> void:
 		if ok:
@@ -1091,8 +1097,15 @@ func withdraw(upi: String, amount: int, done := Callable()) -> void:
 			done.call(ok, data, err))
 
 
-## What WITHDRAW says for an error code.
-static func withdraw_err(err: String) -> String:
+## What WITHDRAW says for an error code; data: the answer, for 402 "buy" {need, bought} (whole
+## rupees: what the rule needs bought in all, and what this account has bought so far) how much
+## more to buy. A code it does not know says what err_text says.
+static func withdraw_err(err: String, data := {}) -> String:
+	if err == "buy":
+		var need := int(data.get("need", 0)) if is_num(data.get("need")) else 0
+		var bought := int(data.get("bought", 0)) if is_num(data.get("bought")) else 0
+		if need > 0:
+			return WITHDRAW_BUY_MORE_FMT % (need - bought) if bought > 0 and bought < need else WITHDRAW_BUY_FMT % need
 	return String(WITHDRAW_ERR_TEXT.get(err, err_text(err)))
 
 

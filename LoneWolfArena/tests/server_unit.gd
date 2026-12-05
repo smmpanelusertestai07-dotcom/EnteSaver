@@ -821,6 +821,11 @@ func _wallets() -> void:
 	api.withdraw("name@bank", 100, func(ok: bool, _d: Dictionary, err: String) -> void: wd.append([ok, err]))
 	_check(wd == [[false, "win"]] and api.coins == 110 and ServerApi.withdraw_err("win").contains("ONLY DIAMONDS CAN BE WITHDRAWN")
 		and ServerApi.withdraw_err("coins").begins_with("NOT ENOUGH DIAMONDS"), "wallets: 402 win: only diamonds are withdrawn, never coins")
+	answers = [[402, {"ok": false, "err": "buy", "need": 10, "bought": 0}]]
+	var wb := []
+	api.withdraw("name@bank", 100, func(ok: bool, d: Dictionary, err: String) -> void: wb.append([ok, err, ServerApi.withdraw_err(err, d)]))
+	_check(wb == [[false, "buy", "BUY COINS FOR AT LEAST ₹10 FIRST, THEN WITHDRAW"]] and api.coins == 110 and api.win_coins == 90,
+		"wallets: 402 buy {need, bought} (no coins bought yet): both wallets stay; WITHDRAW says what to buy first")
 	answers = [[200, {"ok": true, "coins": 120, "win_coins": 100, "ledger": []}],
 		[200, {"ok": true, "wid": "W9", "amount": 100, "state": "requested", "note": "", "coins": 20, "win_coins": 0}]]
 	api.fetch_me()
