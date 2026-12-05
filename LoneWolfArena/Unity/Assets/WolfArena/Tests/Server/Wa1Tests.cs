@@ -41,8 +41,11 @@ namespace WolfArena.Server.Tests
         [Test]
         public void BasePathStartsEverySignedPath()
         {
-            // "server: LW_SERVER_URL sets the base URL; its own path starts the signed path"
-            Assert.That(ServerConfig.BasePath("https://x.test/api/"), Is.EqualTo("/api"));
+            // "server: LW_SERVER_URL sets the base URL; its own path starts the signed path": base_path() reads
+            // base_url(), which has dropped one trailing "/" already (Goldens/Server/signing.json "base" has more).
+            Assert.That(ServerConfig.BaseUrlFrom("https://x.test/api/"), Is.EqualTo("https://x.test/api"));
+            Assert.That(ServerConfig.BasePath(ServerConfig.BaseUrlFrom("https://x.test/api/")), Is.EqualTo("/api"));
+            Assert.That(ServerConfig.BaseUrlFrom(""), Is.EqualTo(ServerConfig.BaseUrl));
             Assert.That(ServerConfig.BasePath(ServerConfig.BaseUrl), Is.EqualTo(""));
             Assert.That(ServerConfig.BasePath("https://x.test"), Is.EqualTo(""));
             Assert.That(ServerConfig.BasePath("not a url"), Is.EqualTo(""));

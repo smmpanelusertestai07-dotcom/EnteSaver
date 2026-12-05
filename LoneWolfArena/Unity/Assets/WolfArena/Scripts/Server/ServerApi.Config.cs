@@ -1,0 +1,340 @@
+// scripts/server_api.gd at the pin 19eeff1: the RUNTIME SETTINGS (cfg): default_cfg, clean_cfg and the clean_*
+// helpers, set_cfg, _closed_now, _cfg_soon, the accessors (fees ... update_url), closed_why, refused_why, err_why,
+// withdraw_priced, priced_right, full_text. GET /v1/status itself (fetch_config) is the request machine's.
+using System.Collections.Generic;
+using WolfArena.Core;
+
+namespace WolfArena.Server
+{
+    public sealed partial class ServerApi
+    {
+        /// The built-in settings (every key; what a run uses until GET /v1/status answers).
+        public static GDict DefaultCfg()
+        {
+            var features = new GDict();
+            features["buy"] = true;
+            features["paid"] = true;
+            features["withdraw"] = true;
+            features["gift"] = true;
+            var d = new GDict();
+            d["fees"] = Ints(FEES);
+            d["packs"] = PacksValue();
+            d["withdraw_amounts"] = Ints(WITHDRAW_AMOUNTS);
+            d["features"] = features;
+            d["notice"] = "";
+            d["maintenance"] = "";
+            d["min_version_code"] = 0L;
+            d["update_url"] = "";
+            d["chat_keep_h"] = CHAT_KEEP_H;
+            d["max_accounts"] = MAX_ACCOUNTS;
+            d["signup_bonus"] = SIGNUP_BONUS;
+            d["gift_amounts"] = Ints(GIFT_AMOUNTS);
+            d["gift_daily_max"] = GIFT_DAILY_MAX;
+            return d;
+        }
+
+        /// PACKS as the Godot value it is (an Array of {id, coins, inr} Dictionaries, ints): a new one each time
+        /// (PACKS.duplicate(true)).
+        public static List<object> PacksValue()
+        {
+            var list = new List<object>(PACKS.Count);
+            foreach (var p in PACKS)
+            {
+                var d = new GDict();
+                d["id"] = p.id;
+                d["coins"] = p.coins;
+                d["inr"] = p.inr;
+                list.Add(d);
+            }
+            return list;
+        }
+
+        /// A list of ints as a Godot Array (a new one each time: duplicate()).
+        static List<object> Ints(IReadOnlyList<long> values)
+        {
+            var list = new List<object>(values.Count);
+            foreach (long v in values)
+                list.Add(v);
+            return list;
+        }
+
+        /// GET /v1/status's `cfg` as the pages may use it: every key there, each value checked (its type, its range,
+        /// a list's size; a list keeps its numbers once each, in rising order) and else the default: nothing the
+        /// server sends can break a page. Anything but a Dictionary: the defaults.
+        public static GDict CleanCfg(object raw)
+        {
+            GDict output = DefaultCfg();
+            if (!(raw is GDict c))
+                return output;
+            List<object> n = CleanAmounts(c.Get("fees"), FEE_MAX, FEES_MAX);
+            if (n.Count > 0)
+                output["fees"] = n;
+            List<object> p = CleanPacks(c.Get("packs"));
+            if (p.Count > 0)
+                output["packs"] = p;
+            n = CleanAmounts(c.Get("withdraw_amounts"), AMOUNT_MAX, AMOUNTS_MAX);
+            if (n.Count > 0)
+                output["withdraw_amounts"] = n;
+            if (c.Get("features") is GDict features)
+            {
+                var into = (GDict)output["features"];
+                foreach (string k in FEATURES)
+                {
+                    object v = features.Get(k);
+                    if (v is bool)
+                        into[k] = v;
+                }
+            }
+            output["notice"] = CleanText(c.Get("notice"), CFG_TEXT_MAX);
+            output["maintenance"] = CleanText(c.Get("maintenance"), CFG_TEXT_MAX);
+            output["min_version_code"] = CleanInt(c.Get("min_version_code"), 0, VERSION_MAX, 0);
+            output["update_url"] = CleanUrl(c.Get("update_url"));
+            output["chat_keep_h"] = CleanInt(c.Get("chat_keep_h"), 1, CHAT_KEEP_H_MAX, CHAT_KEEP_H);
+            output["max_accounts"] = CleanInt(c.Get("max_accounts"), 0, ACCOUNTS_MAX, MAX_ACCOUNTS);
+            output["signup_bonus"] = CleanInt(c.Get("signup_bonus"), 0, AMOUNT_MAX, SIGNUP_BONUS);
+            n = CleanAmounts(c.Get("gift_amounts"), GIFT_MAX, AMOUNTS_MAX);
+            if (n.Count > 0)
+                output["gift_amounts"] = n;
+            output["gift_daily_max"] = CleanInt(c.Get("gift_daily_max"), 0, GIFT_MAX, GIFT_DAILY_MAX);
+            return output;
+        }
+
+        /// Whether a JSON value is a number (an int or a float: never a bool).
+        public static bool IsNum(object v) => GV.IsNum(v);
+
+        /// A whole number of JSON (a float with no fraction too) from lo to hi, else `def`.
+        public static long CleanInt(object v, long lo, long hi, long def)
+        {
+            if (!IsNum(v))
+                return def;
+            double f = GV.Float(v);
+            if (f != GMath.Floorf(f) || f < lo || f > hi)
+                return def;
+            return GV.Int(v);
+        }
+
+        /// A list of whole numbers from 1 to hi, each once, in rising order; [] when it is not one, empty, or longer
+        /// than `most`.
+        public static List<object> CleanAmounts(object v, long hi, long most)
+        {
+            var output = new List<object>();
+            if (!(v is List<object> list) || list.Count == 0 || list.Count > most)
+                return output;
+            foreach (object x in list)
+            {
+                long k = CleanInt(x, 1, hi, -1);
+                if (k < 0)
+                    return new List<object>();
+                if (!output.Contains(k))
+                    output.Add(k);
+            }
+            output.Sort((a, b) => ((long)a).CompareTo((long)b));
+            return output;
+        }
+
+        /// The packs BUY COINS sells: [{id, coins, inr (rupees, a number)}], at most PACKS_MAX, each id once (a-z,
+        /// 0-9, _ and -); [] when any pack is not one (the defaults are kept then).
+        public static List<object> CleanPacks(object v)
+        {
+            var output = new List<object>();
+            if (!(v is List<object> list) || list.Count == 0 || list.Count > PACKS_MAX)
+                return output;
+            var ids = new HashSet<string>(System.StringComparer.Ordinal);
+            foreach (object x in list)
+            {
+                if (!(x is GDict d))
+                    return new List<object>();
+                object id = d.Get("id");
+                if (!(id is string text) || text.Length == 0 || GStr.Length(text) > PACK_ID_MAX || ids.Contains(text))
+                    return new List<object>();
+                foreach (char ch in text)
+                {
+                    if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-'))
+                        return new List<object>();
+                }
+                long coinsN = CleanInt(d.Get("coins"), 1, PACK_COINS_MAX, -1);
+                object inr = d.Get("inr");
+                double rupees = IsNum(inr) ? GV.Float(inr)
+                    : (inr is string s && GStr.IsValidFloat(s) ? GStr.ToFloat(s) : -1.0);
+                if (coinsN < 0 || rupees < 1.0 || rupees > PACK_INR_MAX)
+                    return new List<object>();
+                ids.Add(text);
+                var pack = new GDict();
+                pack["id"] = text;
+                pack["coins"] = coinsN;
+                pack["inr"] = GMath.Snapped(rupees, 0.01);
+                output.Add(pack);
+            }
+            return output;
+        }
+
+        /// A server text as a page shows it: printable, one line, trimmed, at most `most` characters.
+        public static string CleanText(object v, long most)
+        {
+            if (!(v is string text))
+                return "";
+            var output = new System.Text.StringBuilder(text.Length);
+            foreach (char ch in text)
+            {
+                // (a UTF-16 unit; every code point tested here is one unit, and a pair's halves are kept)
+                int u = ch;
+                bool odd = u < 32 || u == 127 || (u >= 0x80 && u < 0xA0) || u == 0x2028 || u == 0x2029;
+                output.Append(odd ? ' ' : ch);
+            }
+            return GStr.StripEdges(GStr.Left(GStr.StripEdges(output.ToString()), (int)most));
+        }
+
+        /// The update link: an https:// address with nothing odd in it (no spaces, quotes or angle brackets), at
+        /// most URL_MAX; "" when it is not one (the UPDATE NEEDED panel then has no link).
+        public static string CleanUrl(object v)
+        {
+            if (!(v is string s))
+                return "";
+            if (GStr.Length(s) > URL_MAX || !s.StartsWith("https://", System.StringComparison.Ordinal) || GStr.Length(s) <= "https://".Length)
+                return "";
+            foreach (char ch in s)
+            {
+                int u = ch;
+                if (u <= 32 || u >= 127 || "\"'<>\\^`{|}".IndexOf(ch) >= 0)
+                    return "";
+            }
+            string host = s.Substring(8);
+            int slash = host.IndexOf('/');
+            if (slash >= 0)
+                host = host.Substring(0, slash);
+            if (host.Length == 0 || host.IndexOf('@') >= 0 || host.IndexOf('.') < 0)
+                return "";
+            return s;
+        }
+
+        /// Takes cleaned settings (CleanCfg's); config_changed when anything in them changed.
+        public void SetCfg(GDict c)
+        {
+            if (GV.Equal(c, Cfg))
+                return;
+            Cfg = c;
+            ConfigChanged?.Invoke();
+        }
+
+        /// A call answered 503 "maintenance" (`maint`, the server's text `msg`) or 403 "off" (the part `what`
+        /// switched off; one this build does not know: nothing to switch): taken at once (the pages say NOT
+        /// AVAILABLE RIGHT NOW), the settings asked again CFG_NOW_S later (at most once every CFG_SOON_S for this
+        /// reason). (server_api.gd _closed_now)
+        internal void ClosedNow(bool maint, string msg, string what)
+        {
+            GDict c = Cfg.Duplicate(true);
+            if (maint)
+                c["maintenance"] = msg != "" ? msg : MAINTENANCE_TEXT;
+            else if (Has(FEATURES, what))
+                ((GDict)c["features"])[what] = false;
+            SetCfg(c);
+            CfgSoon();
+        }
+
+        /// The settings asked again CFG_NOW_S from now, because of an answer (at most once every CFG_SOON_S).
+        /// (server_api.gd _cfg_soon)
+        void CfgSoon()
+        {
+            long now = clock.TicksMs;
+            if (cfgSoonMs < 0 || now - cfgSoonMs >= (long)(CFG_SOON_S * 1000.0))
+            {
+                cfgSoonMs = now;
+                cfgT = System.Math.Min(cfgT, CFG_NOW_S);
+            }
+        }
+
+        /// The entry fees a paid room may ask now (the create page's row).
+        public List<object> Fees() => (List<object>)Cfg["fees"];
+
+        /// The packs BUY COINS sells now: [{id, coins, inr}].
+        public List<object> Packs() => (List<object>)Cfg["packs"];
+
+        /// The amounts WITHDRAW offers now, in diamonds.
+        public List<object> WithdrawAmounts() => (List<object>)Cfg["withdraw_amounts"];
+
+        /// Whether a part of the server is switched on ("buy", "paid", "withdraw", "gift"; any other: on).
+        public bool Feature(string what) => GV.Truthy(((GDict)Cfg["features"]).Get(what, true));
+
+        /// The lobby's one-line notice ("" none).
+        public string Notice() => GV.Str(Cfg["notice"]);
+
+        /// The maintenance text ("" none: the server is open).
+        public string Maintenance() => GV.Str(Cfg["maintenance"]);
+
+        /// Whether this build is too old for the server: the online parts say UPDATE NEEDED.
+        public bool UpdateNeeded() => GV.Int(Cfg["min_version_code"]) > VERSION_CODE;
+
+        /// Where the update is ("" no link).
+        public string UpdateUrl() => GV.Str(Cfg["update_url"]);
+
+        /// Why the part `what` cannot be used now ("" when it can): the maintenance text, else its OFF_TEXT when the
+        /// owner switched it off. Withdrawals are off too while a pack sells a coin for less than a diamond pays out
+        /// (WithdrawPriced): no rupee rate is shown for diamonds then.
+        public string ClosedWhy(string what = "")
+        {
+            if (Maintenance() != "")
+                return Maintenance();
+            if (what != "" && !Feature(what))
+                return OFF_TEXT.TryGetValue(what, out string off) ? off : CLOSED_TEXT;
+            if (what == "withdraw" && !WithdrawPriced())
+                return OFF_TEXT["withdraw"];
+            return "";
+        }
+
+        /// Why a call about the part `what` ("paid", "buy", "withdraw", "gift"; "" none of them) was refused with
+        /// `err` when that is a maintenance or the part switched off (503 "maintenance", 403 "off": the settings took
+        /// it already, ClosedNow): the server's text or the part's OFF_TEXT; "" for any other answer.
+        public string RefusedWhy(string err, string what = "")
+        {
+            if (err != "maintenance" && err != "off")
+                return "";
+            string why = ClosedWhy(what);
+            if (why == "")
+                why = err == "maintenance" ? MAINTENANCE_TEXT : (OFF_TEXT.TryGetValue(what, out string off) ? off : "");
+            return why;
+        }
+
+        /// What a page says for the answer `err` to a call about the part `what`: NOT AVAILABLE RIGHT NOW and why
+        /// (RefusedWhy) for a maintenance or the part switched off, else ErrText's.
+        public string ErrWhy(string err, string what = "")
+        {
+            if (err != "maintenance" && err != "off")
+                return ErrText(err);
+            string why = RefusedWhy(err, what);
+            return CLOSED_TEXT + (why != "" ? ": " + why : "");
+        }
+
+        /// Whether every pack sold now costs at least DIAMOND_INR a coin (PricedRight): only then may diamonds be
+        /// withdrawn at DIAMOND_INR each.
+        public bool WithdrawPriced() => PricedRight(Packs());
+
+        /// Whether no pack in `list` ({coins, inr}) sells a coin for less than DIAMOND_INR rupees (a pack without a
+        /// number of coins or a price: not priced right).
+        public static bool PricedRight(List<object> list)
+        {
+            foreach (object p in list)
+            {
+                if (!(p is GDict d) || !IsNum(d.Get("coins")) || !IsNum(d.Get("inr")))
+                    return false;
+                double c = GV.Float(d["coins"]);
+                if (c <= 0.0 || GV.Float(d["inr"]) < c * DIAMOND_INR - 0.001)
+                    return false;
+            }
+            return true;
+        }
+
+        /// What the lobby and the COINS page say when a first hello was refused (403 "server_full"), with the
+        /// server's own limit.
+        public string FullText() => GStr.Format(SERVER_FULL_FMT, GV.Int(Cfg["max_accounts"]));
+
+        static bool Has(IReadOnlyList<string> list, string item)
+        {
+            foreach (string s in list)
+            {
+                if (s == item)
+                    return true;
+            }
+            return false;
+        }
+    }
+}
