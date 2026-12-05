@@ -47,9 +47,19 @@ engine:core/crypto 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
   Tests/Core.Crypto/AesHashHmacTests.cs (8 tests, one of them 4 KB of CBC in many updates against the
   system's own CBC)
 scripts/cloud.gd 19eeff1 ab0fb96
-  Not ported yet (Cloud: STEP 2). _seal / _unseal's packet layout (0x01 | IV | AES-256-CBC of the JSON, padded |
-  HMAC-SHA256) is pinned by goldens: seal 6 (made for STEP 1d from the real _seal; make_crypto.gd keeps a
-  packet while _unseal still opens it), opened and made again from the same IV by AesContext and HmacDigest in
+  Its declarations (STEP 2a): every signal (29), const (126), var (190) and static var (2) of the whole file, in
+  its order with Godot's comments: Scripts/Net.Protocol/Cloud/Cloud.cs (PLAN 2.9's names; the exceptions are in
+  its header: _code_topic and _pairs keep a lower-case name, as code_topic() and pairs() take theirs; in_session
+  is a field that ICloudLink.InSession() returns; _crypto has no field, as GCrypto's functions are static;
+  direct is an object that stays null, as NetDirect is not ported: OWNER CHANGE 5 Dec 22:40). Its functions:
+  not ported yet (relay STEP 2b on; the social lane's sections in its own partial files)
+  goldens (STEP 2a): Goldens/Relay/cloud_fields.txt (make_cloud_fields.gd: Godot's own lists of the script's
+  signals, constants and properties, with each one's type and its value on a Cloud made and never added to the
+  tree; a static var's type is read from the text): Tests/Net.Protocol/Relay/CloudFieldsTests.cs (6 tests:
+  every declaration is a member with its type, access and first value, and Cloud.cs declares nothing else)
+  _seal / _unseal's packet layout (0x01 | IV | AES-256-CBC of the JSON, padded | HMAC-SHA256) is pinned by
+  goldens: seal 6 (made for STEP 1d from the real _seal; make_crypto.gd keeps a packet while _unseal still
+  opens it), opened and made again from the same IV by AesContext and HmacDigest in
   Tests/Core.Crypto/NetSecurityUnitTests.cs SealedPacketLayout; the port of _seal and _unseal: STEP 3b
 tests/net_security_unit.gd 19eeff1 762307b
   _key_texts, its crypto half (the game's text taken and verified, the same key in the test's 9 other
