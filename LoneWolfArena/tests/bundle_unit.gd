@@ -17,7 +17,8 @@ extends RefCounted
 ##   everywhere, the hull on the opaque ones);
 ## - the boot's shader warm-up (ShaderWarmup) on LOW and MEDIUM: the outfit's skins warmed at that
 ##   level's glow, none of its textures kept loaded for the session;
-## - the wardrobe's colour and portrait;
+## - the wardrobe's colour and portrait; every outfit's portrait showing the hero as built now (its
+##   print, kept with it by tests/portrait_bundle.gd, is the character's and the outfit's skins');
 ## - the lobby (Lobby.wear): the aura on the hero only with this outfit (changed on purpose in 1.14,
 ##   the owner's concept: two camera-facing quads pushed behind him, the fire round his body and the
 ##   spirit wolf by his left shoulder, a glow at his feet, a few embers, no script per frame), the
@@ -40,6 +41,8 @@ extends RefCounted
 ##   camera sees him in the outfit (tests/aura_silhouette.gd), the bright edge just outside his body
 ##   at his shins, knees, arms and head, and inside the gap between his legs, not in front of them.
 
+const Portrait := preload("res://tests/portrait_bundle.gd")
+
 var t: Node
 
 
@@ -47,6 +50,7 @@ static func run(runner: Node) -> void:
 	var me := new()
 	me.t = runner
 	me._entry()
+	me._portraits()
 	me._wearing()
 	me._shape()
 	me._unknown_ids()
@@ -87,6 +91,23 @@ func _entry() -> void:
 	_check(LobbyWardrobe.OUTFIT_COLORS.has(id), "the wardrobe has its colour")
 	_check(UI.texture("bundle_%s.png" % id) != null, "the wardrobe has its portrait")
 	_check(Game.avatar_ids().has(id), "its portrait is a profile picture too")
+
+
+## Every outfit's wardrobe portrait shows the hero as built now: the print of the hero it was
+## rendered from (tests/portrait_bundle.gd keeps it with the picture) is the character's and the
+## outfit's skins' now. A rebuilt character (body, face, hair, an outfit) or new skins without new
+## portraits fails here (1.14's new body, face and hair once left five cards showing the old hero
+## beside the new one on the stage).
+func _portraits() -> void:
+	var stamped := Portrait.read_prints()
+	var stale: Array[String] = []
+	for b: Dictionary in CharacterModel.BUNDLE_INFO:
+		var id := String(b.id)
+		if String(stamped.get(id, "")) != Portrait.look_print(id):
+			stale.append(id)
+	_check(stale.is_empty(), ("every outfit's portrait shows the hero as built now (rendered from another build: %s;"
+		+ " render each again: LW_PORTRAIT_BUNDLE=<id> LW_PORTRAIT_TO_ASSETS=1 tools/qa/capture.sh <out> 1560x720"
+		+ " script:res://tests/portrait_bundle.gd)") % [stale])
 
 
 func _wearing() -> void:
