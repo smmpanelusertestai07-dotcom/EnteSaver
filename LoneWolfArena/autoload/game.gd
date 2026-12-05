@@ -168,7 +168,7 @@ const DEFAULT_PROFILE := {
 	"name_set": false,           # false until the player chose a name (also on installs from before the prompt)
 	"guest_ok": false,           # the guest login was passed (version 1 profiles: whoever had chosen a name)
 	"created": 0,                # unix time of the profile's first save (0: never saved)
-	"avatar": "emblem",          # profile picture: the emblem or an outfit's portrait (avatar_ids)
+	"avatar": "emblem",          # profile picture: the emblem, a drawn one or an outfit's portrait (avatar_ids)
 	"banner": "default",         # name card background (BANNERS)
 	"signature": "",             # a line under the name: clean_name characters, SIGNATURE_MAX at most
 	"lobby_pose": "",            # WARDROBE > LOBBY POSE: a LOBBY_POSES clip, "" = a random gesture now and then
@@ -221,6 +221,10 @@ const HISTORY_RESULTS := ["won", "lost", "draw", "left", "ended"]
 ## first card ("default") instead.
 const BANNERS := ["default", "gold_rush", "hive", "contour", "shards", "scope", "night_alpha", "blood_moon",
 	"thunderhead", "aurora", "overdrive", "champion"]
+## The drawn profile pictures, art assets/ui/avatars/<id>.png (tools/media/make_avatars.py; their
+## names: LobbyProfile.AVATAR_NAMES). Never an outfit's id (those are the outfits' portraits). New
+## ones go at the end: a game that does not know an id shows the emblem instead.
+const AVATAR_ART := ["night_mask", "howler", "frostbite", "neon_fang", "feral", "claw_mark", "visor", "toxic"]
 
 var settings: Dictionary = {}
 ## The mode START plays (a key of MODE_NAMES), kept as the setting "mode": save_settings()
@@ -231,6 +235,7 @@ var mode: String:
 	set(value):
 		settings["mode"] = value if MODE_NAMES.has(value) else DEFAULT_MODE
 var profile: Dictionary = DEFAULT_PROFILE.duplicate(true)
+var _avatar_ids := PackedStringArray()      # avatar_ids(), made at its first call
 var hud_layout: Dictionary = {}
 var last_result: Dictionary = {}
 
@@ -789,13 +794,16 @@ func is_player_id(id: Variant) -> bool:
 	return typeof(id) == TYPE_STRING and String(id).length() == 32 and String(id).is_valid_hex_number()
 
 
-## The profile pictures a player can have: the game's emblem (everyone's so far) and the outfits'
-## portraits (by bundle id, assets/ui/bundle_<id>.png).
+## The profile pictures a player can have, in the pickers' order: the game's emblem (the default),
+## the drawn ones (AVATAR_ART) and the outfits' portraits (by bundle id, assets/ui/bundle_<id>.png).
+## Made once (the lists draw pictures often).
 func avatar_ids() -> PackedStringArray:
-	var ids := PackedStringArray([DEFAULT_PROFILE.avatar])
-	for b: Dictionary in CharacterModel.BUNDLE_INFO:
-		ids.append(String(b.id))
-	return ids
+	if _avatar_ids.is_empty():
+		_avatar_ids.append(DEFAULT_PROFILE.avatar)
+		_avatar_ids.append_array(PackedStringArray(AVATAR_ART))
+		for b: Dictionary in CharacterModel.BUNDLE_INFO:
+			_avatar_ids.append(String(b.id))
+	return _avatar_ids
 
 
 func is_friend(id: String) -> bool:

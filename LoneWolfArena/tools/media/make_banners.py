@@ -507,7 +507,7 @@ def night_alpha(rng):
 
 # ---------------------------------------------------------------- 8 BLOOD MOON
 # A wolf sitting, facing right, its head raised to howl: one outline, clockwise from the nose tip,
-# in a unit box (y down, the ground at 1). tools/media/make_avatars.py draws it too.
+# in a unit box (y down, the ground at 1).
 HOWL = [
     (0.700, 0.000), (0.660, 0.030), (0.622, 0.068),   # the nose tip, the muzzle's ridge
     (0.592, 0.098), (0.566, 0.112), (0.548, 0.118),   # the stop, the brow, the ear's front base

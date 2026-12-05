@@ -5836,17 +5836,21 @@ static func my_look() -> Array:
 		clampi(1 + int(Game.profile.get("xp", 0)) / Game.XP_PER_LEVEL, 1, CARD_LEVEL_MAX)]
 
 
-## A look off the wire (a "gjoin"'s, a roster's): [picture, banner, level] with a known picture and
-## banner and a level in range; [] when it is anything else.
+## A look off the wire (a "gjoin"'s, a roster's): [picture, banner, level] with the level in range. A
+## picture or banner this game does not know (a newer game's, or anything else) becomes the default
+## one and the rest of the look is kept, so only the game's own names are ever kept or passed on.
+## [] when it is not such a look at all.
 static func look_from(v: Variant) -> Array:
 	if not v is Array or (v as Array).size() != 3:
 		return []
 	var a := v as Array
 	if typeof(a[0]) != TYPE_STRING or typeof(a[1]) != TYPE_STRING or not (a[2] is int or a[2] is float) \
-			or not String(a[0]) in Game.avatar_ids() or not String(a[1]) in Game.BANNERS or float(a[2]) != float(int(a[2])) \
-			or int(a[2]) < 1 or int(a[2]) > CARD_LEVEL_MAX:
+			or float(a[2]) != float(int(a[2])) or int(a[2]) < 1 or int(a[2]) > CARD_LEVEL_MAX:
 		return []
-	return [String(a[0]), String(a[1]), int(a[2])]
+	var pic := String(a[0])
+	var banner := String(a[1])
+	return [pic if pic in Game.avatar_ids() else String(Game.DEFAULT_PROFILE.avatar),
+		banner if banner in Game.BANNERS else String(Game.DEFAULT_PROFILE.banner), int(a[2])]
 
 
 ## The room's looks for its roster: {id: [picture, banner, level]}, this host's own and each

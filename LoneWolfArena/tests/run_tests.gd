@@ -2009,8 +2009,25 @@ func _test_profile_keys() -> void:
 		and Game.RECORD_MODES.keys().all(func(m: String) -> bool: return d.modes[m] == {"matches": 0, "wins": 0, "kills": 0}),
 		"every counter starts at 0, per mode too")
 	var avatars := Game.avatar_ids()
-	_check("emblem" in avatars and CharacterModel.BUNDLE_INFO.all(func(b: Dictionary) -> bool: return String(b.id) in avatars),
-		"avatars: the emblem and every outfit's portrait")
+	_check("emblem" in avatars and CharacterModel.BUNDLE_INFO.all(func(b: Dictionary) -> bool: return String(b.id) in avatars)
+		and Game.AVATAR_ART.all(func(a: String) -> bool: return a in avatars) and avatars[0] == "emblem",
+		"avatars: the emblem first, the drawn pictures and every outfit's portrait")
+	var seen := {}
+	for a: String in avatars:
+		seen[a] = true
+	var drawn_ok := Game.AVATAR_ART.size() >= 8
+	for a: String in Game.AVATAR_ART:
+		drawn_ok = drawn_ok and CharacterModel.bundle_info(a).id != a and LobbyProfile.AVATAR_NAMES.has(a) \
+			and LobbyProfile.avatar_name(a) == LobbyProfile.AVATAR_NAMES[a]
+	_check(seen.size() == avatars.size() and drawn_ok,
+		"every picture id is used once, a drawn picture is no outfit's id and has its name")
+	var banner_ids := {}
+	var banners_named := true
+	for b: String in Game.BANNERS:
+		banner_ids[b] = true
+		banners_named = banners_named and LobbyProfile.BANNER_NAMES.has(b) and LobbyProfile.banner_name(b) == LobbyProfile.BANNER_NAMES[b]
+	_check(banner_ids.size() == Game.BANNERS.size() and Game.BANNERS.size() >= 12 and Game.BANNERS[0] == "default" and banners_named,
+		"every name card id is used once, the default first, each with its name")
 	var ids := []
 	for i in 70:
 		ids.append(("player%d" % i).sha256_text().left(32))

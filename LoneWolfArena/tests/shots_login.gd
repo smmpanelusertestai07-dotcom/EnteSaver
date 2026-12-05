@@ -202,26 +202,45 @@ func _profile_tour(login: Node) -> void:
 	_check(field.get_global_rect().end.y < get_viewport().get_visible_rect().size.y * 0.42,
 		"the name field sits in the top part of the screen, above the on-screen keyboard")
 	await _at.shot("l11_profile")
-	var tiles := []
+	var pics := []
 	for id: String in Game.avatar_ids():
-		tiles.append(_find(login, "Avatar_" + id))
+		pics.append(_find(login, "Avatar_" + id))
+	var cards := []
 	for id: String in Game.BANNERS:
-		tiles.append(_find(login, "Banner_" + id))
+		cards.append(_find(login, "Banner_" + id))
+	var tab_pics := _find(login, "TabPictures")
+	var tab_cards := _find(login, "TabCards")
 	var confirm := _find(login, "ConfirmButton")
 	var card := _find(login, "NameCard")
 	var pid := _find(login, "PlayerId")
 	var badge := _find(login, "GuestBadge")
-	for c: Control in tiles + [field, _find(login, "NameRandom"), _find(login, "BackButton"), card, pid, confirm,
+	_check(pics.size() == Game.avatar_ids().size() and cards.size() == Game.BANNERS.size() and not (pics + cards).has(null),
+		"every profile picture and name card can be chosen")
+	_check(tab_pics != null and tab_cards != null and pics.all(func(c: Control) -> bool: return c != null and c.is_visible_in_tree())
+		and cards.all(func(c: Control) -> bool: return c != null and not c.is_visible_in_tree()),
+		"the pictures and the cards are two tabs, the pictures open first")
+	for c: Control in pics + [field, _find(login, "NameRandom"), _find(login, "BackButton"), tab_pics, tab_cards, card, pid, confirm,
 			_find(login, "NameHint"), badge]:
 		_inside(c)
-	for c: Control in tiles + [field, _find(login, "NameRandom"), _find(login, "BackButton"), confirm]:
+	for c: Control in pics + [field, _find(login, "NameRandom"), _find(login, "BackButton"), tab_pics, tab_cards, confirm]:
 		_tall(c, 56.0)
-	for c: Control in tiles + [card, pid, badge]:
+	for c: Control in pics + [tab_pics, tab_cards, card, pid, badge]:
 		_apart(c, confirm)
 	_apart(card, badge)
-	_apart(card, _find(login, "Avatar_royal"))
-	_check(tiles.size() == Game.avatar_ids().size() + Game.BANNERS.size() and not tiles.has(null),
-		"every profile picture and name card can be chosen")
+	for c: Control in pics + [tab_pics, tab_cards]:
+		_apart(card, c)
+	await _tap(tab_cards)
+	await _settle(0.3)
+	_check(cards.all(func(c: Control) -> bool: return c != null and c.is_visible_in_tree())
+		and pics.all(func(c: Control) -> bool: return c != null and not c.is_visible_in_tree()), "NAME CARD shows the cards instead")
+	for c: Control in cards:
+		_inside(c)
+		_tall(c, 56.0)
+		_apart(c, confirm)
+		_apart(c, card)
+	await _at.shot("l11b_profile_cards")
+	await _tap(tab_pics)
+	await _settle(0.3)
 	# RANDOM rolls a new valid name and the preview follows.
 	var before := field.text
 	await _tap(_find(login, "NameRandom"))
@@ -230,6 +249,8 @@ func _profile_tour(login: Node) -> void:
 	_check(field.text != before and Game.clean_name(field.text) == field.text, "RANDOM rolls a valid name (%s)" % field.text)
 	_check(card_name != null and card_name.text == field.text, "the preview shows the name")
 	await _tap(_find(login, "Avatar_royal"))
+	await _tap(tab_cards)
+	await _settle(0.2)
 	await _tap(_find(login, "Banner_hive"))
 	await _settle(0.2)
 	_check(login.get("_avatar") == "royal" and login.get("_banner") == "hive", "a tap picks a picture and a card")
