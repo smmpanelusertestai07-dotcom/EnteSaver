@@ -771,8 +771,13 @@ server/README.txt DOWNLOAD SITE)
   view, under the same CSP, so its own centring styles are refused and the picture sits at the
   top), WHAT'S NEW (the build's notes), the current build (version, size as Android shows it: 1 MB =
   1,000,000 bytes, the date in India, the SHA-256) with one DOWNLOAD (a relative link to the file),
-  and how to install on Android (let the browser install unknown apps, what the Play Protect warning
-  means, installing over the old version keeps the progress). One HTML document with a robots meta;
+  how to install on Android (let the browser install unknown apps, what the Play Protect warning
+  means, installing over the old version keeps the progress), and TERMS AND PRIVACY, which the
+  footer links to: a private test build for your own use, not to be shared (the link or the file),
+  as it is; when you play, the game's own Terms of Use and Privacy Notice apply (in the game under
+  SETTINGS > ACCOUNT: the test checks the game still has them there); the site keeps only the
+  download count per build and per day (THE COUNTER), nothing about who, no cookies, ads or
+  trackers, and the page is not in search engines. One HTML document with a robots meta;
   no script, no inline style, no share tags (Open Graph, Twitter), no canonical link, no web app
   manifest; nothing from anywhere else; every address relative, so the token is never written in
   it, and nothing on it depends on who asks. The page and everything it loads: well under 1.5 MB
@@ -784,7 +789,8 @@ server/README.txt DOWNLOAD SITE)
   The page presents the game as a game (the arena, the modes, the outfits, friends) and never
   mentions coins, diamonds, prizes, cash, rupees, withdrawals, earning, payments, bonuses or gifts,
   nor the game's own words for its paid parts (WINNING, balance, deposit, entry fee, prize pool,
-  pot, refund, buy, shop, top-up ...): build.js MONEY_RE is checked against every word of it
+  pot, refund, buy, shop, top-up ...): build.js MONEY_RE is checked against every character of the
+  page in every state, its head, attributes and tags included, and the style sheet may add no text
   (dl/test/page.test.mjs); a note line with such a word is never shown, a version with one is
   replaced by the x.y.z of the name, and a name with one is no build; pack.sh refuses all three,
   and before it stores anything it shows the notes as the page will and asks for a yes.

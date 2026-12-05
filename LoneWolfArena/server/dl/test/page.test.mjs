@@ -10,11 +10,27 @@ import { ASSETS, BASE, TOKEN, dlEnv, get, makeBuild, page, publish } from './hel
 
 const { renderPage, sizeText, dateText, SHOTS } = page;
 const SITE = new URL('../site/', import.meta.url);
+const GAME = new URL('../../../', import.meta.url); // LoneWolfArena/: what the page says of the game
+const gameFile = (path) => readFileSync(new URL(path, GAME), 'utf8');
 const NOW = Date.UTC(2026, 11, 5, 12, 0);
 
 // a manifest as build.js gives it (src/build.js manifest(): the entry through buildOf)
 function m(o = {}, prev = null) {
   return { cur: buildOf(makeBuild(o).entry), prev };
+}
+
+// the page in every state it can be in: a build with notes, a build of the first pack.sh (no
+// version, date or notes), nothing published, the store down
+function states() {
+  const bare = m({ name: 'WolfArena.apk' });
+  bare.cur.version = '';
+  bare.cur.date = 0;
+  return [
+    ['a build', renderPage(m({ notes: ['Smoother aim', 'A new outfit'] }), NOW)],
+    ['a bare build', renderPage(bare, NOW)],
+    ['nothing published', renderPage(null, NOW)],
+    ['the store down', renderPage(null, NOW, { down: true })],
+  ];
 }
 
 // the words a person sees or hears: text, alt, aria-label, title (tags, the style sheet's names and
@@ -25,7 +41,13 @@ function words(html) {
     .replace(/<svg[\s\S]*?<\/svg>/g, ' ')
     .replace(/<head>[\s\S]*?<title>([\s\S]*?)<\/title>[\s\S]*?<\/head>/, ' $1 ')
     .replace(/<[^>]+>/g, ' ');
-  return `${text} ${attrs.join(' ')}`.replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+  return `${text} ${attrs.join(' ')}`
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ');
 }
 
 describe('the page of a build', () => {
@@ -230,6 +252,15 @@ describe('private, plain and safe', () => {
     assert.match(w, /Your profile, outfits and settings stay/);
   });
 
+  test('no money word anywhere in the page, in any state: not in its text, attributes, head or tags; and the style sheet adds no text', () => {
+    for (const [state, html] of states()) {
+      const hit = MONEY_RE.exec(html);
+      assert.equal(hit, null, hit && `${state}: "${hit[0]}" in ...${html.slice(Math.max(0, hit.index - 40), hit.index + 40)}...`);
+    }
+    const css = ASSETS['site.css'][1];
+    for (const [, value] of css.matchAll(/(?<![\w-])content:\s*([^;]*);/g)) assert.equal(value.trim(), '""', `site.css writes text onto the page: content: ${value}`);
+  });
+
   test('the token is never in the page, and nothing on it depends on who asks', async () => {
     const env = dlEnv();
     await publish(env, makeBuild());
@@ -237,6 +268,42 @@ describe('private, plain and safe', () => {
     const b = await get(env, BASE, { headers: { 'user-agent': 'B', cookie: 'x=1' } });
     assert.equal(a.text.includes(TOKEN), false);
     assert.equal(a.text, b.text);
+  });
+});
+
+describe('TERMS AND PRIVACY', () => {
+  test("in every state of the page: a private build for your own use, not to be shared, as it is, the game's own Terms in the game, and all the site keeps", () => {
+    for (const [state, html] of states()) {
+      const w = words(html);
+      assert.match(html, /<section class="sec sec-legal" id="legal" aria-labelledby="legal-h">/, state);
+      assert.match(html, /<h2 id="legal-h">TERMS AND PRIVACY<\/h2>/, state);
+      for (const line of [...page.TERMS, ...page.PRIVACY]) assert.ok(w.includes(line), `${state}: ${line}`);
+      assert.match(w, /a private test build of Wolf Arena, for your own use\./, state);
+      assert.match(w, /do not share this link or the file\./, state);
+      assert.match(w, /The game comes as it is/, state);
+      assert.match(w, /the game's own Terms of Use and Privacy Notice apply\. Find them in the game under SETTINGS > ACCOUNT\./, state);
+      assert.match(w, /how many times each build was downloaded, per day/, state);
+      assert.match(w, /no IP address, no device details, no cookies/, state);
+      assert.match(w, /No ads, no trackers, and nothing loaded from other sites/, state);
+      assert.match(w, /Only people with the link can open it/, state);
+      // the footer leads to both
+      assert.match(html, /<nav class="foot-nav" aria-label="The small print"><a href="#terms">Terms<\/a><a href="#privacy">Privacy<\/a><\/nav>/, state);
+      assert.match(html, /<div class="legal-part" id="terms"><h3>TERMS<\/h3>/, state);
+      assert.match(html, /<div class="legal-part" id="privacy"><h3>PRIVACY<\/h3>/, state);
+    }
+  });
+
+  test("true to the game: its Terms of Use and Privacy Notice are under SETTINGS > ACCOUNT, and they too say the game is as is", () => {
+    const panel = gameFile('scripts/settings_panel.gd');
+    const tabs = [.../const TABS := \[([\s\S]*?)\]/.exec(panel)[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+    const i = tabs.indexOf('ACCOUNT');
+    assert.ok(i >= 0, 'SETTINGS has an ACCOUNT page');
+    assert.match(panel, new RegExp(`const MENU := .*\\["ACCOUNT", \\[${i}\\]\\]`), 'with a tab of its own in the column');
+    assert.match(panel, new RegExp(`\\n\\t\\t${i}:\\n\\t\\t\\tSettingsAccount\\.build\\(self\\)`), 'built by settings_account.gd');
+    const account = gameFile('scripts/settings_account.gd');
+    assert.match(account, /link\("Terms of Use", "TermsLink"/);
+    assert.match(account, /link\("Privacy Notice", "PrivacyLink"/);
+    assert.match(gameFile('scripts/login.gd'), /\["As is", "The game is provided as is/);
   });
 });
 

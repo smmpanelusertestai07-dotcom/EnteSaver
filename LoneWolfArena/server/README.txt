@@ -355,11 +355,11 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
   The private page where players get the game: https://wa-dl.wolfarena.workers.dev/<TOKEN>/ (the
   game's name and emblem, the hero picture, six screenshots, what the game is, what is new, the
   current build with its version, size, date and SHA-256, one big DOWNLOAD, the Android install
-  steps), and the APK itself at /<TOKEN>/WolfArena-<version>.apk. Every other path answers the same
-  bare 404 "Not found". The page runs no script, loads nothing from anywhere else, sets no cookie,
-  has no share tags, keeps search engines out, and never talks about money (a build's notes are
-  checked too). The APK is in Workers KV (parts of 20 MiB and a manifest, written by pack.sh); the
-  page's pictures and fonts are in the Worker itself (dl/site/, about 540 KB).
+  steps, TERMS AND PRIVACY), and the APK itself at /<TOKEN>/WolfArena-<version>.apk. Every other
+  path answers the same bare 404 "Not found". The page runs no script, loads nothing from anywhere
+  else, sets no cookie, has no share tags, keeps search engines out, and never talks about money (a
+  build's notes are checked too). The APK is in Workers KV (parts of 20 MiB and a manifest, written
+  by pack.sh); the page's pictures and fonts are in the Worker itself (dl/site/, about 540 KB).
 
   THE LINK: TOKEN is a Worker secret, 32 to 128 of A-Z a-z 0-9 _ -, never written in a file. The
   first wa-dl had it as a plain variable ([vars]) in a wrangler.toml outside the repository: the

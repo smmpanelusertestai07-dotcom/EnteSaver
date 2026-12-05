@@ -918,7 +918,51 @@ h1 {
   }
 }
 
+/* TERMS AND PRIVACY */
+.legal {
+  display: grid;
+  gap: 12px;
+}
+
+.legal-part {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.legal h3 {
+  margin: 0 0 10px;
+  font-size: 25px;
+  line-height: 1.05;
+}
+
+.legal ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+@media (min-width: 720px) {
+  .legal {
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+  }
+}
+
 /* ---------------------------------------------------------------- footer */
+
+.foot-nav {
+  display: flex;
+  gap: 28px;
+}
+
+.foot-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 
 .foot {
   padding: 36px 0 52px;

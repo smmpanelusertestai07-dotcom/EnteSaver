@@ -83,6 +83,22 @@ const STEPS = [
 ];
 const STEP1_NONE = 'There is nothing to download right now: see the notice at the top. Once the DOWNLOAD button is back, tap it. If your browser asks whether to keep the file, tap Download anyway.';
 
+// TERMS AND PRIVACY: what this site is and what it keeps (SERVER.txt DOWNLOAD SITE, THE COUNTER; true
+// to the game's own Terms of Use and Privacy Notice, scripts/login.gd, which the game shows under
+// SETTINGS > ACCOUNT: dl/test/page.test.mjs checks that these names and that place are still the game's).
+export const TERMS = [
+  'This is a private test build of Wolf Arena, for your own use.',
+  'Please do not share this link or the file.',
+  'The game comes as it is: a test build can have bugs.',
+  "When you play, the game's own Terms of Use and Privacy Notice apply. Find them in the game under SETTINGS > ACCOUNT.",
+];
+export const PRIVACY = [
+  'This site keeps one thing: how many times each build was downloaded, per day.',
+  'Nothing about who downloads it: no IP address, no device details, no cookies.',
+  'No ads, no trackers, and nothing loaded from other sites.',
+  'This page is not in search engines. Only people with the link can open it.',
+];
+
 // A screenshot: shown at the width of the strip (or the grid), and a link to its 1200 px file, so
 // a tap opens it full size to read (the browser's own picture view: no script, nothing more loaded
 // than the picture itself).
@@ -168,8 +184,12 @@ ${notes}
 </div></div>
 </section>
 ${facts}
+<section class="sec sec-legal" id="legal" aria-labelledby="legal-h">
+<div class="wrap narrow"><p class="eyebrow">THE SMALL PRINT</p><h2 id="legal-h">TERMS AND PRIVACY</h2>
+<div class="legal">${[['terms', 'TERMS', TERMS], ['privacy', 'PRIVACY', PRIVACY]].map(([id, title, lines]) => `<div class="legal-part" id="${id}"><h3>${title}</h3><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>`).join('')}</div></div>
+</section>
 </main>
-<footer class="foot"><div class="wrap foot-in"><p class="foot-brand"><img src="${src('emblem.webp')}" alt="" width="28" height="28" loading="lazy" decoding="async">WOLF ARENA</p><p>A private test build. Please keep this link to yourself.</p><p class="small">Fonts: Bebas Neue and Rajdhani, under the SIL Open Font License 1.1.</p></div></footer>
+<footer class="foot"><div class="wrap foot-in"><p class="foot-brand"><img src="${src('emblem.webp')}" alt="" width="28" height="28" loading="lazy" decoding="async">WOLF ARENA</p><nav class="foot-nav" aria-label="The small print"><a href="#terms">Terms</a><a href="#privacy">Privacy</a></nav><p class="small">Fonts: Bebas Neue and Rajdhani, under the SIL Open Font License 1.1.</p></div></footer>
 </body>
 </html>
 `;
