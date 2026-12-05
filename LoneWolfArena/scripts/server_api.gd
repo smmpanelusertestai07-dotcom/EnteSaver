@@ -1263,9 +1263,17 @@ static func drop_recovery(path := RECOVERY_PATH) -> void:
 
 
 ## DELETE MY DATA: everything kept here about the account goes (the server is not told: the paid
-## challenge, if any, refunds itself there).
+## challenge, if any, refunds itself there). The account's calls still waiting are answered "net"
+## first, never sent (their callers let go: hello, CHECK LAST PAYMENT and the pages waiting); the
+## settings' (unsigned, no account's) stay in the queue.
 func forget() -> void:
-	_queue.clear()
+	var waiting := _queue
+	_queue = []
+	for job: Dictionary in waiting:
+		if bool(job.auth):
+			_answer(job, false, {}, "net")
+		else:
+			_queue.append(job)
 	paid = {}
 	invites = []
 	ledger = []

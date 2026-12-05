@@ -17,6 +17,8 @@ extends RefCounted
 ##   window closes); a START that came first keeps it;
 ## - the invites shown: never muted, a blocked host's, this phone's own, too old or while busy;
 ## - the recovery code kept for its account only, never sent, dropped by I SAVED IT and by forget;
+## - DELETE MY DATA with calls waiting: the account's answered "net", never sent (hello and CHECK
+##   LAST PAYMENT let go), the settings' call kept;
 ## - BUY COINS: the packs, an order (POST /v1/buy), its state (pending, paid: both balances, expired),
 ##   the last order kept for CHECK LAST PAYMENT, the QR's SVG to a texture, the clock;
 ## - the prize banner's numbers (the pot, a team game's share, the count up);
@@ -81,6 +83,7 @@ static func run(runner: Node) -> void:
 	me._cfg_closed()
 	me._cfg_priced()
 	me._cfg_bad()
+	me._forget_queue()
 	me._version()
 	me._bonus()
 	me.cloud.free()
@@ -1023,6 +1026,35 @@ func _cfg_bad() -> void:
 
 
 ## UPDATE NEEDED: this build's version code against the server's minimum.
+## DELETE MY DATA (forget) with calls waiting behind one in flight: the account's are answered "net"
+## and never sent, so what waits on them lets go (hello asked again, CHECK LAST PAYMENT again); the
+## settings' call (unsigned: no account's) stays queued and is sent, so the settings keep coming.
+func _forget_queue() -> void:
+	var api := _api(false, true)
+	api.order_path = ORDER_TEST
+	api.keep_order({"oid": OID, "coins": 100, "inr": "100.00", "pack": "c100"})
+	var got := []
+	api._busy = true                     # (one call in flight: these wait behind it)
+	api.fetch_config(func(ok: bool) -> void: got.append(["cfg", ok]))
+	api.hello()
+	api.check_orders(func(n: int) -> void: got.append(["orders", n]))
+	api.request("GET", "/v1/me", null, func(ok: bool, _d: Dictionary, err: String) -> void: got.append(["me", ok, err]))
+	var waiting := api._queue.size()
+	api.forget()
+	_check(waiting == 4 and got == [["orders", 0], ["me", false, "net"]] and not api._hello_wait and not api._checking
+		and api._cfg_wait and api._queue.size() == 1 and sent.is_empty(),
+		"server: DELETE MY DATA with calls waiting: the account's answered \"net\", never sent; hello and CHECK LAST PAYMENT let go (%s)" % str(got))
+	answers = [[200, {"ok": true, "v": 2, "cfg": {"fees": [25, 50]}}]]
+	api._busy = false
+	api._pump()
+	_check(sent.size() == 1 and String(sent[0].path).ends_with(ServerApi.STATUS_PATH) and not api._cfg_wait and got.back() == ["cfg", true]
+		and api.fees() == [25, 50], "server: ... the settings' call kept and sent: the settings keep coming")
+	answers = [[200, {"ok": true, "coins": 0, "fresh": false, "recovery": "", "daily": 0}]]
+	api.hello()
+	_check(sent.size() == 2 and String(sent[1].path).ends_with(ServerApi.HELLO_PATH) and api.hello_ok, "server: ... and hello is asked again")
+	api.free()
+
+
 func _version() -> void:
 	var codes := []
 	var f := FileAccess.open("res://export_presets.cfg", FileAccess.READ)
