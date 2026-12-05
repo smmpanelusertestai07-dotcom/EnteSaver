@@ -2,7 +2,7 @@ class_name Lobby
 extends Node3D
 ## Lobby: our character large on a lit hexagonal podium in a container yard at sunset (cheap
 ## 3D: a few boxes and props, fog, one shadowed light), in the middle; drag on it to turn it.
-## UI in the reference lobby's layout (original art, nothing to buy: no store; the coins are free):
+## UI in the reference lobby's layout (original art; COINS are bought on the COINS page, there is no store):
 ## the player card (profile picture, name + EDIT, level, XP line: a tap opens PROFILE) top-left, the
 ## two WALLETS right of it (WalletBar: COINS and DIAMONDS on the game's server, "--" while it cannot
 ## be reached; a tap opens the COINS page, scripts/lobby_coins.gd) with the server's one-line notice
