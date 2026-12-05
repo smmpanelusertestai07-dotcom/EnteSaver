@@ -10,6 +10,8 @@ extends RefCounted
 ##   card received from another phone;
 ## - the glow: on from MEDIUM, off on LOW (set_glow), and the enemy outline on the skins (stencil
 ##   everywhere, the hull on the opaque ones);
+## - the boot's shader warm-up (ShaderWarmup) on LOW and MEDIUM: the outfit's skins warmed at that
+##   level's glow, none of its textures kept loaded for the session;
 ## - the wardrobe's colour and portrait;
 ## - the lobby (Lobby.wear): the aura on the hero only with this outfit (two quads and a few embers,
 ##   no script per frame), the podium's edge and light pool in its blue, the stage's amber back with
@@ -32,6 +34,7 @@ static func run(runner: Node) -> void:
 	me._wearing()
 	me._unknown_ids()
 	me._glow_and_outline()
+	me._warmup()
 	me._lobby_stage()
 	me._lineup_looks()
 	me._wolf_art()
@@ -183,6 +186,45 @@ func _glow_and_outline() -> void:
 		"the outline stays on an outfit put on while outlined")
 	m.free()
 	Game.settings = saved
+
+
+## The boot's shader warm-up (ShaderWarmup: the arena, the player's fighter, an outlined enemy and,
+## unless the player wears it, NIGHT ALPHA on a teammate and an enemy), finished at once: on LOW and
+## on MEDIUM its skins are kept at that level's glow (unlit on LOW: still shaders of their own, which
+## a NIGHT ALPHA enemy would otherwise compile in the match), and no texture of the outfit stays
+## referenced (on LOW all twelve, about 16 MB, stayed loaded for the session before 1.14). A player
+## who wears it: the same, from his own fighter and the enemy.
+func _warmup() -> void:
+	var saved_settings: Dictionary = Game.settings.duplicate(true)
+	var saved_profile: Dictionary = Game.profile.duplicate(true)
+	var saved_kept: Array = ShaderWarmup.kept.duplicate()
+	for c: Array in [[0, "default"], [2, "default"], [0, CharacterModel.LEGENDARY_ID]]:
+		Game.settings.graphics = c[0]
+		Game.profile.bundle = c[1]
+		ShaderWarmup.kept.clear()
+		var w := ShaderWarmup.new()
+		t.add_child(w)
+		w.finish()
+		var textures := {}
+		var skins := 0
+		var lit_ok := true
+		for m: Variant in ShaderWarmup.kept:
+			if not m is BaseMaterial3D:
+				continue
+			var bm := m as BaseMaterial3D
+			for tx: Texture2D in [bm.albedo_texture, bm.emission_texture]:
+				if tx and tx.resource_path.get_file().begins_with("character_wolf_"):
+					textures[tx.resource_path.get_file()] = true
+			if bm.emission_operator == BaseMaterial3D.EMISSION_OP_MULTIPLY:    # (only the skins set it)
+				skins += 1
+				lit_ok = lit_ok and bm.emission_enabled == CharacterModel.glow_wanted()
+		var what := "graphics %d, the player in %s" % c
+		_check(textures.is_empty(), "the warm-up keeps none of NIGHT ALPHA's textures (%s): %s" % [what, str(textures.keys())])
+		_check(skins >= 6 and lit_ok, "the warm-up keeps NIGHT ALPHA's skins at the level's glow (%s: %d)" % [what, skins])
+		w.free()
+	ShaderWarmup.kept = saved_kept
+	Game.settings = saved_settings
+	Game.profile = saved_profile
 
 
 func _lobby_stage() -> void:
