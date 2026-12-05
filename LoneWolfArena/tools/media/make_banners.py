@@ -24,8 +24,8 @@ so every banner keeps the left side darker and calmer, keeps the band under the 
 bright light and puts its motif on the right and lower down (white names must stay readable:
 check a new banner with the longest name in the login card, PROFILE's card and a room's strip).
 600x200 px each, written to assets/ui/banners/banner_<n>.png with their Godot .import (2D art:
-lossy WebP at quality 0.86, mipmaps for the smaller picker, never VRAM-compressed: ~10-25 KB
-each in the game instead of ~120 KB lossless), then run `godot --headless --path . --import`.
+lossy WebP at quality 0.86, mipmaps for the smaller picker, never VRAM-compressed: 12-43 KB
+each in the game instead of ~140 KB lossless), then run `godot --headless --path . --import`.
 A banner whose pixels did not change is not rewritten.
 usage: python3 tools/media/make_banners.py [out_dir] [--preview sheet.png]"""
 from __future__ import annotations
