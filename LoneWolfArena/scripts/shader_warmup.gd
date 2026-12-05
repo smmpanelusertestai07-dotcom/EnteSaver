@@ -2,16 +2,26 @@ class_name ShaderWarmup
 extends SubViewport
 ## Builds the arena (MapBuilder: its floor, walls, props, lights and environment, and a fighter) once in a tiny
 ## off-screen viewport of its own world while the boot screen is up (Loading), draws it for a few
-## frames from a player's spawn and from above, then frees it (an outlined enemy too). The renderer (Compatibility) compiles
+## frames from a player's spawn and from above, then frees it (an outlined enemy too, and the
+## legendary outfit's skins). The renderer (Compatibility) compiles
 ## a material's shaders the first time it is drawn: on a phone's first match that froze the arena's
 ## first frames for seconds. The materials stay referenced (`kept`), so their compiled shaders are
-## still there when the real arena builds the same ones. Automated runs skip it (Loading).
+## still there when the real arena builds the same ones. Automated runs skip it (Loading); the unit
+## tests call finish() at once (tests/bundle_unit.gd).
+##
+## The skins (an outfit's own textures on its meshes: NIGHT ALPHA's) are warmed at the graphics
+## level's glow, on LOW too: with their glow off they are still shaders of their own (their
+## emission operator and the gloves' alpha cut are part of the material's shader), which a
+## NIGHT ALPHA enemy would otherwise compile in the match. Their textures are not part of the
+## shader: finish() lets them go on every level, so none of the outfit's twelve (about 16 MB) stays
+## loaded for the session.
 
 const FRAMES := 4                 # frames drawn from each camera
 static var kept: Array = []       # the warmed materials (their shaders stay compiled)
 
 var _cam: Camera3D
 var _map: MapBuilder
+var _models: Array[CharacterModel] = []    # every fighter it builds (their skins' textures go in finish())
 var _frames := 0
 var _t0 := 0
 
@@ -37,12 +47,24 @@ func _ready() -> void:
 	root.add_child(model)
 	model.setup(String(Game.profile.get("bundle", "default")))
 	model.global_position = _map.spawn_a + (_map.zone_center - _map.spawn_a).normalized() * 3.0
+	_models.append(model)
 	# ... and an enemy beside it with the ENEMY OUTLINE (its stencil variants and the hull's shader).
 	var foe := CharacterModel.new()
 	root.add_child(foe)
 	foe.setup(String(Game.profile.get("bundle", "default")))
 	foe.set_outline(true)
 	foe.global_position = model.global_position + _cam.global_basis.x * 0.8
+	_models.append(foe)
+	# The legendary outfit's skins (shaders of their own, glowing or not) on a teammate and an
+	# enemy, unless the player wears it already.
+	if String(CharacterModel.bundle_info(String(Game.profile.get("bundle", ""))).id) != CharacterModel.LEGENDARY_ID:
+		for i in 2:
+			var w := CharacterModel.new()
+			root.add_child(w)
+			w.setup(CharacterModel.LEGENDARY_ID)
+			w.set_outline(i == 1)
+			w.global_position = model.global_position - _cam.global_basis.x * (0.8 + 0.8 * i)
+			_models.append(w)
 
 
 func _process(_delta: float) -> void:
@@ -53,10 +75,26 @@ func _process(_delta: float) -> void:
 	elif _frames == FRAMES * 2:
 		_cam.global_transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 30.0, 0))
 	elif _frames >= FRAMES * 3:
-		_keep_materials(self)
-		Game.mark("shader warm-up: %d materials in %.1f s" % [kept.size(), (Time.get_ticks_msec() - _t0) / 1000.0])
-		set_process(false)
-		queue_free()
+		finish()
+
+
+## Keeps every material drawn (`kept`: their shaders stay compiled), lets the fighters' skins'
+## textures go and frees the stage. The skins were drawn for their shaders only; a texture is a
+## material parameter, not part of its shader, so they go whatever the glow (on LOW its skins are
+## kept unlit: before 1.14 their textures stayed loaded there).
+func finish() -> void:
+	_keep_materials(self)
+	for w in _models:
+		for n: String in (CharacterModel.bundle_def(w.bundle).get("skins", {}) as Dictionary):
+			var mi := w.meshes.get(n) as MeshInstance3D
+			for i in (mi.mesh.get_surface_count() if mi and mi.mesh else 0):
+				var m := mi.get_surface_override_material(i) as BaseMaterial3D
+				if m:
+					m.albedo_texture = null
+					m.emission_texture = null
+	Game.mark("shader warm-up: %d materials in %.1f s" % [kept.size(), (Time.get_ticks_msec() - _t0) / 1000.0])
+	set_process(false)
+	queue_free()
 
 
 static func _keep_materials(n: Node) -> void:

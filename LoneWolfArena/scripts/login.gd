@@ -32,8 +32,8 @@ const PORTRAIT_CROP := Rect2(88, 2, 104, 104)
 const COL_W := 576.0                  # the profile step's left column (name, pictures, cards)
 const CARD := Vector2(600, 200)       # the name card preview (the banners' 3:1)
 const BOX_H := 720.0
-const TILE := Vector2(86, 86)         # a profile picture
-const BANNER_TILE := Vector2(186, 62)
+const TILE := Vector2(86, 86)         # a profile picture (6 a row fill COL_W)
+const BANNER_TILE := Vector2(186, 62)  # a name card (3 a row)
 
 static var _art := {}
 static var _dice: Texture2D
@@ -66,13 +66,16 @@ var _id_note: Label
 
 # ---------------------------------------------------------------- shared helpers
 
-## A profile picture's art: the game's emblem, or an outfit portrait's head and shoulders.
+## A profile picture's art: the game's emblem, a drawn picture (assets/ui/avatars/<id>.png) or an
+## outfit portrait's head and shoulders; null for an id the game does not know.
 static func avatar_texture(id: String) -> Texture2D:
 	var key := "avatar:" + id
 	if not _art.has(key):
 		var t: Texture2D = null
 		if id == String(Game.DEFAULT_PROFILE.avatar):
 			t = UI.texture("emblem.png")
+		elif id in Game.AVATAR_ART:
+			t = UI.texture("avatars/%s.png" % id)
 		elif id in Game.avatar_ids():
 			var portrait := UI.texture("bundle_%s.png" % id)
 			if portrait:
@@ -695,7 +698,8 @@ func _back_button() -> Button:
 	return b
 
 
-## The left column: PLAYER NAME (field, RANDOM, the rules), PROFILE PICTURE, NAME CARD.
+## The left column: PLAYER NAME (field, RANDOM, the rules), then PROFILE PICTURE and NAME CARD as
+## two tabs over their grids (the preview on the right shows both choices).
 func _build_left() -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
@@ -740,22 +744,35 @@ func _build_left() -> VBoxContainer:
 	_name_hint.name = "NameHint"
 	v.add_child(_name_hint)
 	v.add_child(UI.spacer(4))
-	v.add_child(UI.section("PROFILE PICTURE", 20))
-	var pics := HBoxContainer.new()
-	pics.add_theme_constant_override("separation", 12)
+	# the pictures and the cards under two tabs: both grids together are taller than the screen
+	var pics := GridContainer.new()
+	pics.name = "Avatars"
+	pics.columns = 6
+	pics.add_theme_constant_override("h_separation", 12)
+	pics.add_theme_constant_override("v_separation", 12)
 	for id: String in Game.avatar_ids():
 		pics.add_child(_tile("Avatar_" + id, TILE, avatar_texture(id), func() -> bool: return _avatar == id,
 			func() -> void: _avatar = id))
-	v.add_child(pics)
-	v.add_child(UI.spacer(4))
-	v.add_child(UI.section("NAME CARD", 20))
 	var cards := GridContainer.new()
+	cards.name = "Banners"
 	cards.columns = 3
+	cards.visible = false
 	cards.add_theme_constant_override("h_separation", 9)
 	cards.add_theme_constant_override("v_separation", 9)
 	for id: String in Game.BANNERS:
 		cards.add_child(_tile("Banner_" + id, BANNER_TILE, banner_texture(id), func() -> bool: return _banner == id,
 			func() -> void: _banner = id))
+	var show_tab := func(i: int) -> void:
+		pics.visible = i == 0
+		cards.visible = i == 1
+	var tabs := UI.segmented(["PROFILE PICTURE", "NAME CARD"], 0, show_tab, 19)
+	tabs.name = "PickTabs"
+	tabs.get_child(0).name = "TabPictures"
+	tabs.get_child(1).name = "TabCards"
+	for t: Control in tabs.get_children():
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(tabs)
+	v.add_child(pics)
 	v.add_child(cards)
 	return v
 

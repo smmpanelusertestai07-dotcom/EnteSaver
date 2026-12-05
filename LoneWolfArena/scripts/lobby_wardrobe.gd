@@ -21,6 +21,7 @@ const OUTFIT_COLORS := {
 	"neon": Color(0.22, 0.86, 0.96),        # NEON STRIKER: its cyan edge
 	"shadow": Color(0.92, 0.33, 0.30),      # SHADOW OPS: red night light
 	"royal": Color(1.0, 0.74, 0.18),        # ROYAL GOLD: gold
+	"wolf": Color(0.20, 0.56, 1.0),         # NIGHT ALPHA: its neon blue (bluer than NEON STRIKER's cyan)
 }
 
 ## The categories: [kind, tab caption] and each pose's name and line ("" = the game's choice).
@@ -349,7 +350,7 @@ func _bundle_card(b: Dictionary, group: ButtonGroup) -> Button:
 	card.pressed.connect(func() -> void:
 		Audio.play("ui_select", -6.0)
 		preview_bundle = id
-		lobby.model.apply_bundle(id)
+		lobby.wear(id)
 		_update_ward_info()
 		for other in _ward_grid.get_children():
 			(other as Control).queue_redraw())
@@ -404,7 +405,7 @@ func close() -> void:
 		var m := lobby.model
 		if m:
 			if m.bundle != String(Game.profile.bundle):
-				m.apply_bundle(String(Game.profile.bundle))
+				lobby.wear(String(Game.profile.bundle))
 			m.pose_choice = String(Game.profile.lobby_pose)
 			m.play_lobby(true)
 		preview_bundle = String(Game.profile.bundle)

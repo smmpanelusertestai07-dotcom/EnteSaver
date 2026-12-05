@@ -891,6 +891,9 @@ func apply_graphics() -> void:
 	RenderingServer.directional_shadow_atlas_set_size(4096 if g >= 3 else 2048, true)
 	if env:
 		env.environment.glow_enabled = g >= 1
+	for f: Fighter in fighters:
+		if is_instance_valid(f) and f.model != null:
+			f.model.set_glow(g >= 1)          # an outfit's emission (CharacterModel.glow_wanted): off on LOW
 	Effects.configure(g, bool(Game.settings.visual_effects))
 	if map:
 		map.apply_quality(g)
