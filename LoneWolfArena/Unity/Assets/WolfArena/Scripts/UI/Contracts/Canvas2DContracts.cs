@@ -5,6 +5,10 @@
 // line by line. The hud lane implements it on UI Toolkit (VisualElement.generateVisualContent: Painter2D for
 // shapes and arcs, MeshGenerationContext.DrawText for text, textured quads for icons) over an engine-light
 // geometry layer that RecordingCanvas tests without a graphics device (PLAN 7).
+// v1 + hud STEP 1b (members added by the mirror rule; every v1 call compiles as it did): DrawRect and
+// DrawCircle take Godot 4.7's `antialiased`; DrawMultiline (draw_multiline); DrawSetTransform(position,
+// rotation = 0) (draw_set_transform's defaults); DrawSetTransformMatrix (draw_set_transform_matrix, with
+// Transform2D of Scripts/UI/Canvas). What each call draws, as Godot 4.7.2 draws it: Scripts/UI/Canvas/GeometryCanvas.cs.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -15,11 +19,13 @@ namespace WolfArena.UI
     public interface ICanvas2D
     {
         Vector2 Size { get; }
-        void DrawRect(Rect rect, Color color, bool filled = true, float width = -1f);
-        void DrawCircle(Vector2 center, float radius, Color color, bool filled = true, float width = -1f);
+        void DrawRect(Rect rect, Color color, bool filled = true, float width = -1f, bool antialiased = false);
+        void DrawCircle(Vector2 center, float radius, Color color, bool filled = true, float width = -1f, bool antialiased = false);
         void DrawArc(Vector2 center, float radius, float startAngle, float endAngle, int pointCount, Color color, float width = -1f, bool antialiased = false);
         void DrawLine(Vector2 from, Vector2 to, Color color, float width = -1f, bool antialiased = false);
         void DrawPolyline(IReadOnlyList<Vector2> points, Color color, float width = -1f, bool antialiased = false);
+        /// Godot's draw_multiline: a line of its own for each pair of points.
+        void DrawMultiline(IReadOnlyList<Vector2> points, Color color, float width = -1f, bool antialiased = false);
         void DrawColoredPolygon(IReadOnlyList<Vector2> points, Color color);
         void DrawPolygon(IReadOnlyList<Vector2> points, IReadOnlyList<Color> colors);
         void DrawString(string fontKind, Vector2 pos, string text, HAlign align, float width, int fontSize, Color color);
@@ -27,7 +33,13 @@ namespace WolfArena.UI
         float StringWidth(string fontKind, string text, int fontSize);
         void DrawTextureRect(Texture texture, Rect rect, Color modulate);
         void DrawTextureRectRegion(Texture texture, Rect rect, Rect srcRect, Color modulate);
+        /// Godot's draw_set_transform(position, rotation, scale) = Transform2D(rotation, scale, 0, position): the
+        /// scale works along the drawing's own axes, before the rotation. It replaces the transform before it.
         void DrawSetTransform(Vector2 position, float rotation, Vector2 scale);
+        /// draw_set_transform(position, rotation = 0.0) with the scale (1, 1).
+        void DrawSetTransform(Vector2 position, float rotation = 0f);
+        /// Godot's draw_set_transform_matrix.
+        void DrawSetTransformMatrix(Transform2D transform);
         void ResetTransform();
     }
 }
