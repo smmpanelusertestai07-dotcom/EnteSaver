@@ -381,8 +381,12 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
     dl/tools/pack.sh --show        what the site offers now, and the previous build
     dl/tools/pack.sh --rollback    the previous build again (only when all its parts are there):
                                    the two swap places, so a second --rollback goes forward again
-    An old link (WolfArena-1.13.0.apk after 1.14.0 is out) sends a person to the page, where the
-    current build is; a download manager resuming the old file gets 404 (never two builds mixed).
+    An old link (WolfArena-1.13.0.apk after 1.14.0 is out, or DOWNLOAD on a page left open since
+    before a publish or a rollback) is sent to the current build's file, so the phone saves the
+    current APK under its own name; a download manager resuming the old file gets 404. A resume of
+    the current file never joins two builds: If-Range or If-Match of another build gets the whole
+    new file or a 412, and a resume with no validator at all is safe because pack.sh never puts
+    another APK under the name of the current or the previous build.
 
   THE COUNTER (table downloads, migration 0010): per build and per day (India time), how many
   downloads started (the file asked for from its first byte) and how many finished (its last byte

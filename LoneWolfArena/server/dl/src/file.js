@@ -8,12 +8,17 @@
 //                               416 with Content-Range: bytes */<size>
 //   a Range that cannot be read (another unit, several ranges, b before a, junk)
 //                               ignored: 200 with the whole file (RFC 9110 14.2)
-//   If-Range not the ETag or Last-Modified (the build changed since the first part was fetched)
-//                               the Range is ignored: 200 with the whole new file, never a splice of
-//                               two builds
+//   If-Match that is neither "*" nor the ETag (strong comparison; Android's download manager
+//   resumes with it)            412: the build changed since the first part was fetched
 //   If-None-Match with the ETag  304
-// Any other name: a person who opens an old link (no Range) is sent to the page, where the current
-// build is; a download manager resuming an old build (Range) gets 404.
+//   If-Range not the ETag or Last-Modified (the build changed since the first part was fetched)
+//                               the Range is ignored: 200 with the whole new file
+// So a resume that names its build (If-Range or If-Match) never gets the bytes of another build.
+// One with no validator at all (some download managers) gets the bytes of the file that has its
+// name now: pack.sh never gives the name of the current or the previous build another APK.
+// Any other name (an old link, or DOWNLOAD on a page opened before a publish or a rollback): 302 to
+// the current build's file, so a download saves the current APK under its own name (never the
+// page); a download manager resuming an old build (Range) gets 404.
 import { BARE_CSP, HEADERS, notFound, respond } from './http.js';
 import { partKey } from './build.js';
 import { counted } from './count.js';
@@ -41,6 +46,16 @@ export function rangeOf(header, size) {
 }
 
 const etagOf = (b) => `"${b.sha256}"`;
+
+// If-Match: none, or "*" or the ETag in its list (strong comparison: a weak W/"..." never matches).
+function matches(req, etag) {
+  const h = req.headers.get('if-match');
+  if (h === null) return true;
+  return h.split(',').some((t) => {
+    const v = t.trim();
+    return v === '*' || v === etag;
+  });
+}
 
 // If-None-Match: the ETag (also weak, W/"...") or "*" in its list.
 function notModified(req, etag) {
@@ -109,14 +124,19 @@ export function streamOf(env, b, start, end) {
   return { readable, done };
 }
 
-// /<TOKEN>/<name> for GET and HEAD. m: the manifest (or null), token: for the redirect to the page.
+// /<TOKEN>/<name> for GET and HEAD. m: the manifest (or null), token: for the redirect of an old name.
 export async function serveFile(req, env, ctx, m, name, token, now) {
   const b = m?.cur;
   if (!b || name !== b.name) {
-    if (req.headers.has('range') || !m) return notFound();
-    return respond(302, '', 'text/plain; charset=utf-8', { location: `/${token}/` });
+    if (req.headers.has('range') || !b) return notFound();
+    // (Cache-Control no-store, as every answer of respond(): the next publish moves it)
+    return respond(302, '', 'text/plain; charset=utf-8', { location: `/${token}/${b.name}` });
   }
   const headers = fileHeaders(b);
+  // the conditions in the order of RFC 9110 13.2.2: If-Match, If-None-Match, then If-Range
+  if (!matches(req, headers.etag)) {
+    return respond(412, req.method === 'HEAD' ? null : 'The file has changed: download it again\n', 'text/plain; charset=utf-8', { etag: headers.etag });
+  }
   if (notModified(req, headers.etag)) {
     const h = { ...headers };
     delete h['content-type'];

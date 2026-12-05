@@ -120,7 +120,7 @@ describe('manifest(): the key "m"', () => {
 });
 
 describe('the switch to a new build, and back', () => {
-  test('a new manifest: the page and the file move to the new build at once; the old name sends people to the page', async () => {
+  test("a new manifest: the page and the file move to the new build at once; the old name leads to the new build's file", async () => {
     const env = dlEnv();
     const v13 = await publish(env, makeBuild({ version: '1.13.0', notes: ['The first build'] }));
     let page = await get(env, BASE);
@@ -137,7 +137,7 @@ describe('the switch to a new build, and back', () => {
     assert.deepEqual((await get(env, BASE + v14.entry.name)).body, v14.bytes);
     const old = await get(env, BASE + v13.entry.name);
     assert.equal(old.status, 302);
-    assert.equal(old.headers.get('location'), `/${TOKEN}/`);
+    assert.equal(old.headers.get('location'), `/${TOKEN}/WolfArena-1.14.0.apk`);
     assert.equal((await get(env, BASE + v13.entry.name, { headers: { range: 'bytes=100-' } })).status, 404, 'a resume of the old build is not spliced onto the new one');
     const m = await manifest(env);
     assert.equal(m.cur.version, '1.14.0');

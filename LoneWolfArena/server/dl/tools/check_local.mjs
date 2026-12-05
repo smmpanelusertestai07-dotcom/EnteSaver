@@ -5,8 +5,9 @@
 // HTTP connection, and these hold there:
 //   the page and its files (the same picture twice: whole both times), the APK whole with its
 //   Content-Length and SHA-256, ranges across part boundaries, HEAD with the Content-Length a GET
-//   would have and no body, 304, 416, the bare 404, the downloads counter in D1, and a download
-//   whose part is missing breaking off (never a short file that looks whole).
+//   would have and no body, 304, 412 (If-Match), 416, an old name sent to the current file, the
+//   bare 404, the downloads counter in D1, and a download whose part is missing breaking off (never
+//   a short file that looks whole).
 // Nothing leaves the machine (no Cloudflare account, no network: cf: false).
 //
 //   cd LoneWolfArena/server && node dl/tools/check_local.mjs [--serve]
@@ -136,6 +137,12 @@ try {
   check(headR.status === 206 && headR.headers['content-length'] === '10' && headR.headers['content-range'] === `bytes 10-19/${SIZE}`, `HEAD with a range: 206, Content-Length ${headR.headers['content-length']}`);
   check((await request(base, url, 'GET', { range: `bytes=${SIZE}-` })).status === 416, 'a range past the end: 416');
   check((await request(base, url, 'GET', { 'if-none-match': `"${hash}"` })).status === 304, 'If-None-Match: 304');
+  const im = await request(base, url, 'GET', { range: 'bytes=100-', 'if-match': '"another build"' });
+  check(im.status === 412 && im.headers['content-range'] === undefined && !im.headers['content-disposition'], 'If-Match of another build: 412, no bytes');
+  const imOk = await request(base, url, 'GET', { range: 'bytes=100-109', 'if-match': `"${hash}"` });
+  check(imOk.status === 206 && imOk.body.equals(apk.subarray(100, 110)), 'If-Match of this build: the range');
+  const old = await request(base, `${T}WolfArena-1.13.0.apk`);
+  check(old.status === 302 && old.headers.location === url && old.headers['cache-control'] === 'no-store', `an old name: 302 to the current file (${old.headers.location})`);
   const nf = await request(base, `/x${TOKEN}/${build.name}`);
   check(nf.status === 404 && nf.body.toString() === 'Not found\n', 'a wrong token: the bare 404');
 

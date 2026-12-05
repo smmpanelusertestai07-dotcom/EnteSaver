@@ -719,13 +719,19 @@ server/README.txt DOWNLOAD SITE)
   Content-Range, also across part boundaries and from the middle of a part (b past the end: to the
   end; -n longer than the file: all of it); a range that starts at or past the end, or -0: 416 with
   Content-Range bytes */<size>; a Range that cannot be read (several ranges, another unit, b before
-  a, junk): ignored, 200 with the whole file; If-Range that is neither the ETag nor the
-  Last-Modified: the whole file (never two builds spliced). If-None-Match with the ETag (W/ too, or
-  *): 304. HEAD: the headers a GET would have, Content-Length too, no body, no part read. A part
-  missing or of the wrong size: the download breaks off (never a short file that looks whole), and
-  it is logged. Another build's name (an old link): 302 to the page, or 404 with a Range (a download
-  manager resuming an old build). Nothing published: 404. KV down: 503 "Try again in a minute",
-  Retry-After 60.
+  a, junk): ignored, 200 with the whole file. The conditions in the order of RFC 9110 13.2.2:
+  If-Match (Android's download manager resumes with it) that is neither * nor the ETag (strong
+  comparison): 412 "The file has changed: download it again", no bytes; If-None-Match with the
+  ETag (W/ too, or *): 304; If-Range that is neither the ETag nor the Last-Modified: the whole file.
+  So a resume that names its build never gets bytes of another; one with no validator gets the
+  file that has the name now, and pack.sh never gives the name of the current or the previous build
+  another APK (THE MANIFEST). HEAD: the headers a GET would have, Content-Length too, no body, no
+  part read. A part missing or of the wrong size: the download breaks off (never a short file that
+  looks whole), and it is logged. Another build's name (an old link, or DOWNLOAD on a page opened
+  before a publish or a rollback): 302 to the current build's file (Cache-Control no-store), so a
+  download saves the current APK under its own name and never the page; with a Range (a download
+  manager resuming an old build): 404. Nothing published: 404. KV down: 503 "Try again in a
+  minute", Retry-After 60.
 - THE COUNTER (dl/src/count.js; the table downloads, 0010): one row a build an IST day; started + 1
   when a GET of the file starts at its first byte (a 200, or a 206 from byte 0), done + 1 when a GET
   that reaches the last byte has handed it over. HEAD, 304, 416, a range that neither starts nor

@@ -1,12 +1,12 @@
 // The APK (SERVER.txt DOWNLOAD SITE, THE FILE): streamed from its KV parts, whole or one byte range
-// (across part boundaries too), HEAD, ETag = the SHA-256, 304, 416, If-Range, and what answers for a
-// name that is not the current build's.
+// (across part boundaries too), HEAD, ETag = the SHA-256, 304, 412, 416, If-Range, If-Match, and
+// what answers for a name that is not the current build's.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { PART_BYTES, partKey } from '../src/build.js';
 import { rangeOf } from '../src/file.js';
-import { BASE, TOKEN, dlEnv, fetchDl, get, makeBuild, publish } from './helpers.mjs';
+import { BASE, TOKEN, dlEnv, downloads, fetchDl, get, makeBuild, publish } from './helpers.mjs';
 
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 
@@ -185,6 +185,39 @@ describe('ranges (a download that resumes)', () => {
     const w = await get(env, BASE + b.entry.name, { headers: { range: 'bytes=0-9', 'if-range': 'Thu, 01 Jan 1970 00:00:00 GMT' } });
     assert.equal(w.status, 200);
   });
+
+  test("If-Match (Android's download manager resumes with it): 412 unless it names this build, so a resume never joins two builds", async () => {
+    const env = dlEnv();
+    const a = await publish(env, makeBuild());
+    const url = BASE + a.entry.name;
+    const first = await get(env, url, { headers: { range: 'bytes=0-1199' } });
+    assert.equal(first.status, 206);
+    // another APK under the same name (pack.sh refuses that; a manifest written by hand could do it)
+    const b = await publish(env, makeBuild());
+    assert.equal(b.entry.name, a.entry.name);
+    env.KV.reads.length = 0;
+    for (const [method, im] of [['GET', `"${a.entry.sha256}"`], ['HEAD', `"${a.entry.sha256}"`], ['GET', `W/"${b.entry.sha256}"`], ['GET', '"x", "y"']]) {
+      const r = await get(env, url, { method, headers: { range: 'bytes=1200-', 'if-match': im } });
+      assert.equal(r.status, 412, `${method} ${im}`);
+      assert.equal(r.headers.get('content-range'), null);
+      assert.equal(r.headers.get('content-disposition'), null, 'not a file to save');
+      if (method === 'GET') assert.equal(r.text, 'The file has changed: download it again\n');
+    }
+    assert.deepEqual(env.KV.partReads(), [], 'no part read for a 412');
+    // naming this build (strong comparison, in a list, or *): the range of it
+    for (const im of [`"${b.entry.sha256}"`, `"x", "${b.entry.sha256}"`, '*']) {
+      const r = await get(env, url, { headers: { range: 'bytes=1200-', 'if-match': im } });
+      assert.equal(r.status, 206, im);
+      assert.deepEqual(r.body, b.bytes.subarray(1200));
+    }
+    // and before If-None-Match (RFC 9110 13.2.2): a 412 even when If-None-Match would say 304
+    const both = await get(env, url, { headers: { 'if-match': `"${a.entry.sha256}"`, 'if-none-match': `"${b.entry.sha256}"` } });
+    assert.equal(both.status, 412);
+    // a 412 is not a download: nothing counted for it
+    const counted = downloads(env).reduce((n, x) => n + x.started + x.done, 0);
+    await get(env, url, { headers: { 'if-match': '"old"' } });
+    assert.equal(downloads(env).reduce((n, x) => n + x.started + x.done, 0), counted);
+  });
 });
 
 describe('what goes wrong', () => {
@@ -215,16 +248,38 @@ describe('what goes wrong', () => {
     assert.match(logged.mock.calls[0].arguments.join(' '), /part 0 of [0-9a-f]{12} has 900 bytes, not 1000/);
   });
 
-  test("another build's name: a person is sent to the page (302), a resume (Range) gets 404", async () => {
-    const { env } = await site();
+  test("another build's name: sent to the current build's file (302, never kept), a resume (Range) gets 404", async () => {
+    const { env, b } = await site();
     for (const name of ['WolfArena-1.13.0.apk', 'WolfArena-1.13.0-trial.apk', 'WolfArena.apk']) {
       const r = await get(env, BASE + name);
       assert.equal(r.status, 302, name);
-      assert.equal(r.headers.get('location'), `/${TOKEN}/`);
+      assert.equal(r.headers.get('location'), `/${TOKEN}/${b.entry.name}`);
+      assert.equal(r.headers.get('cache-control'), 'no-store', 'the next publish moves it');
       assert.equal((await get(env, BASE + name, { headers: { range: 'bytes=100-' } })).status, 404, name);
       assert.equal((await get(env, BASE + name, { method: 'HEAD' })).status, 302, name);
     }
     assert.deepEqual(env.KV.partReads(), []);
+  });
+
+  test('DOWNLOAD on a page opened before a publish (or a rollback) saves the new APK, never the page', async () => {
+    const env = dlEnv();
+    const v13 = await publish(env, makeBuild({ version: '1.13.0' }));
+    const page = await get(env, BASE); // the page, left open in a tab
+    const href = /<a class="btn btn-xl" href="([^"]+)" download/.exec(page.text)[1];
+    assert.equal(href, v13.entry.name);
+    const v14 = await publish(env, makeBuild({ version: '1.14.0', size: 3100 }), { prev: v13 });
+    // the browser follows the redirect of the old link as a download does
+    const hop = await get(env, new URL(href, BASE).href);
+    assert.equal(hop.status, 302);
+    const file = await get(env, new URL(hop.headers.get('location'), BASE).href);
+    assert.equal(file.status, 200);
+    assert.equal(file.headers.get('content-type'), 'application/vnd.android.package-archive');
+    assert.equal(file.headers.get('content-disposition'), 'attachment; filename="WolfArena-1.14.0.apk"');
+    assert.deepEqual(file.body, v14.bytes);
+    // and after a rollback, a page that showed 1.14.0 gets 1.13.0
+    await env.KV.put('m', JSON.stringify({ ...v13.entry, prev: v14.entry }));
+    const back = await get(env, BASE + v14.entry.name);
+    assert.equal(back.headers.get('location'), `/${TOKEN}/${v13.entry.name}`);
   });
 
   test('nothing published yet, or a manifest that cannot be used: every .apk is 404 (the page says a build is on the way)', async () => {

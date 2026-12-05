@@ -165,7 +165,7 @@ describe('under the token', () => {
     assert.equal(env.KV.reads.length, 0, "the page's files never read KV");
   });
 
-  test('every answer carries the headers and no cookie: the file, a range, 416, 304, the redirect', async () => {
+  test('every answer carries the headers and no cookie: the file, a range, 416, 304, 412, the redirect', async () => {
     const env = dlEnv();
     const b = await publish(env, makeBuild());
     const path = BASE + b.entry.name;
@@ -174,9 +174,10 @@ describe('under the token', () => {
       await get(env, path, { headers: { range: 'bytes=0-9' } }),
       await get(env, path, { headers: { range: 'bytes=999999-' } }),
       await get(env, path, { headers: { 'if-none-match': `"${b.entry.sha256}"` } }),
+      await get(env, path, { headers: { 'if-match': '"another build"' } }),
       await get(env, `${BASE}WolfArena-1.0.0.apk`),
     ];
-    assert.deepEqual(answers.map((a) => a.status), [200, 206, 416, 304, 302]);
+    assert.deepEqual(answers.map((a) => a.status), [200, 206, 416, 304, 412, 302]);
     for (const a of answers) hasHeaders(a.headers, BARE_CSP);
     assert.equal(ORIGIN.startsWith('https://'), true);
   });
