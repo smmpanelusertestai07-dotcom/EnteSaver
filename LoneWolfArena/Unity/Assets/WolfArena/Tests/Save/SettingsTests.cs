@@ -3,7 +3,8 @@
 // the text persist_settings then writes) and names.json; and THE GUARDS of PLAN 2.5 b, c that replace Godot's
 // start-fresh-over-it: a file that does not read is quarantined, read-only and never written; a newer
 // settings_version is read-only; unknown keys are kept and written back. These need the foundation lane's GDict, GV,
-// GodotJson and GMath: until that is merged they are skipped (Runtime.Need), then they run as they are.
+// GodotJson and GMath: until all four are merged they are skipped (Runtime.Need), then they run as they are; WriteJson
+// needs only GDict and GodotJson (Runtime.NeedJson).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -260,6 +261,151 @@ namespace WolfArena.Save.Tests
             Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes((string)c["saved"])));
         }
 
+        [Test]
+        public void TheGuardsHoldWhenTheStoreThrows()
+        {
+            // IFileStore's contract says null or false; a store that throws all the same (a full or read-only phone)
+            // must still leave the settings read-only and the file as it was: never the defaults written over an
+            // unreadable or newer file (the settings panel saves when the app goes to the background).
+            Runtime.Need();
+            var cases = (GoldenObject)Expected["cases"];
+            // [the golden phone, the store call that throws: op, the path it starts with]
+            foreach (string[] t in new[] {
+                new[] { "broken", "write", Path0 + ".unreadable-" },     // the quarantine copy cannot be written
+                new[] { "v12", "write", Path0 + ".unreadable-" },
+                new[] { "broken", "read", Path0 },                       // the file itself cannot be read
+                new[] { "unknown_key", "exists", Path0 },                // nor be looked for: maybe there, maybe not
+                new[] { "changed", "read", Path0 } })
+            {
+                string where = t[0] + ", " + t[1] + " " + t[2] + " throws";
+                CarryOver.ResetForTests();
+                MemoryFiles files = Phone((GoldenObject)cases[t[0]]);
+                SortedDictionary<string, byte[]> before = files.Snapshot();
+                files.Throws = (op, path) => op == t[1] && path.StartsWith(t[2], StringComparison.Ordinal);
+                var log = new RecordingLog();
+                var gs = new GameState(files, Clock(), null, log);
+
+                Assert.DoesNotThrow(() => gs.LoadAll(), where);
+                Assert.That(gs.SettingsReadOnly, Is.True, where);
+                Assert.That(gs.Unreadable, Is.Not.Empty, where + ": the error the UI shows");
+                Assert.That(log.Lines.FindAll(l => l.StartsWith("error: [CarryOver] settings.json", StringComparison.Ordinal)), Is.Not.Empty,
+                    where + ": the error line");
+                files.Throws = null;                                     // (the phone has room again: still nothing written)
+                gs.Settings["fps"] = 120L;
+                gs.PersistSettings();
+                gs.SaveSettings();
+                foreach (KeyValuePair<string, byte[]> e in before)
+                    Assert.That(files.Files[e.Key], Is.EqualTo(e.Value), where + ": " + e.Key + " is as it was");
+                foreach (string f in files.Files.Keys)
+                    Assert.That(before.ContainsKey(f) || f.StartsWith(Path0 + ".unreadable-", StringComparison.Ordinal), where + ": " + f + " written");
+                Assert.That(files.Ops.FindAll(o => !o.StartsWith("write " + Path0 + ".unreadable-", StringComparison.Ordinal)), Is.Empty,
+                    where + ": nothing but a copy was even tried");
+            }
+        }
+
+        [Test]
+        public void ALoadThatStopsHalfWayLeavesTheSettingsReadOnly()
+        {
+            // Fail closed: whatever ends a load early (here a log that throws on the quarantine line), the settings
+            // stay read-only, so the defaults they hold are never written over the file.
+            Runtime.Need();
+            var c = (GoldenObject)((GoldenObject)Expected["cases"])["broken"];
+            MemoryFiles files = Phone(c);
+            SortedDictionary<string, byte[]> before = files.Snapshot();
+            var gs = new GameState(files, Clock(), null, new ThrowingLog("[LoneWolf] unreadable"));
+            Assert.That(gs.SettingsReadOnly, Is.True, "not loaded yet");
+            Assert.Throws<InvalidOperationException>(() => gs.LoadAll());
+            Assert.That(gs.SettingsReadOnly, Is.True, "stopped half way");
+            Assert.That(files.Files[Copy], Is.EqualTo(before[Path0]), "the copy was made before the log line");
+            gs.PersistSettings();
+            gs.SaveSettings();
+            gs.ResetSettings();
+            gs.PersistSettings();
+            Assert.That(files.Files.Keys, Is.EquivalentTo(Names2(Copy, before.Keys)), "nothing but the copy");
+            Assert.That(files.Files[Path0], Is.EqualTo(before[Path0]));
+
+            // A GameState that never loaded writes nothing either, not even a reset's defaults.
+            files = new MemoryFiles();
+            files.Files[Path0] = before[Path0];
+            gs = new GameState(files, Clock(), null, null);
+            gs.ResetSettings();
+            gs.PersistSettings();
+            gs.SaveSettings();
+            Assert.That(files.Files.Keys, Is.EquivalentTo(new[] { Path0 }));
+            Assert.That(files.Files[Path0], Is.EqualTo(before[Path0]));
+        }
+
+        [Test]
+        public void EachStartFindsTheCopyOfAnUnreadableOrNewerFileAndMakesNoOther()
+        {
+            // The guards run at every start: a file that stays unreadable or newer is quarantined once, however often
+            // the app starts, and every start still says so (the log line, the UI's error).
+            Runtime.Need();
+            foreach (string name in new[] { "broken", "v12", "broken_with_bak", "both broken" })
+            {
+                MemoryFiles files;
+                if (name == "both broken")
+                {
+                    files = new MemoryFiles();
+                    files.Files[Path0] = new byte[] { (byte)'{' };
+                    files.Files[Bak] = new byte[] { (byte)'[' };
+                }
+                else
+                    files = Phone((GoldenObject)((GoldenObject)Expected["cases"])[name]);
+                SortedDictionary<string, byte[]> before = files.Snapshot();
+                for (int start = 0; start < 5; start++)
+                {
+                    CarryOver.ResetForTests();                           // (a new run)
+                    var log = new RecordingLog();
+                    var gs = new GameState(files, new FakeClock { UnixTime = 1780000000.5 + start * 86400.0 }, null, log);
+                    gs.LoadAll();
+                    gs.PersistSettings();
+                    Assert.That(gs.SettingsReadOnly, Is.True, name + ", start " + start);
+                    Assert.That(gs.Unreadable, Is.Not.Empty, name + ", start " + start);
+                    Assert.That(log.Lines[0], Does.StartWith("print: [LoneWolf] unreadable settings.json"), name + ", start " + start);
+                    if (start > 0)
+                        Assert.That(log.Lines[1], Does.EndWith(" (made before)"), name + ", start " + start);
+                }
+                var copies = new List<string>();
+                foreach (string f in files.Files.Keys)
+                {
+                    if (!before.ContainsKey(f))
+                        copies.Add(f);
+                }
+                Assert.That(copies, Is.EqualTo(name == "both broken" ? new[] { Bak + ".unreadable-1780000000500", Copy } : new[] { Copy }),
+                    name + ": one copy of each unreadable or newer file after five starts");
+                foreach (string copy in copies)
+                    Assert.That(files.Files[copy], Is.EqualTo(before[copy.Substring(0, copy.IndexOf(".unreadable-", StringComparison.Ordinal))]),
+                        name + ": " + copy + " is its file's bytes");
+                foreach (KeyValuePair<string, byte[]> e in before)
+                    Assert.That(files.Files[e.Key], Is.EqualTo(e.Value), name + ": " + e.Key + " is as it was");
+            }
+        }
+
+        [Test]
+        public void TheGamesGameStateLogsToTheLogRegisteredAfterIt()
+        {
+            // GameState(files, clock, guard) logs to Services' ILog as it is when a line is logged: one made before
+            // the platform registered its log still says "[LoneWolf] unreadable ...".
+            Runtime.Need();
+            Services.Reset();
+            try
+            {
+                MemoryFiles files = Phone((GoldenObject)((GoldenObject)Expected["cases"])["broken"]);
+                var gs = new GameState(files, Clock(), null);
+                var log = new RecordingLog();
+                Services.Register<ILog>(log);
+                gs.LoadAll();
+                gs.PersistSettings();
+                Assert.That(log.Lines[0], Does.StartWith("print: [LoneWolf] unreadable settings.json is not JSON (line "));
+                Assert.That(log.Lines, Does.Contain("print: [LoneWolf] settings not saved: settings.json is read-only in this version"));
+            }
+            finally
+            {
+                Services.Reset();
+            }
+        }
+
         // ------------------------------------------------------------ write_json
 
         [Test]
@@ -283,7 +429,7 @@ namespace WolfArena.Save.Tests
         [Test]
         public void WriteJsonLeavesTheOldFileWhenAnyStepFails()
         {
-            Runtime.Need();
+            Runtime.NeedJson();
             var data = new GDict();
             data["b"] = 2L;
             data["a"] = "x";

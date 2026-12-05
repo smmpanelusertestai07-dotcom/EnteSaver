@@ -21,7 +21,7 @@ namespace WolfArena.Save.Tests
         [Test]
         public void CanonicalOfEveryGoldenValueIsGodots()
         {
-            NeedGodotJson();
+            Runtime.NeedJson();
             var cases = (List<object>)Golden["canonical"];
             Assert.That(cases.Count, Is.EqualTo(29));
             foreach (GoldenObject c in cases)
@@ -37,7 +37,7 @@ namespace WolfArena.Save.Tests
         [Test]
         public void SignDictSignsTheSortedCompactTextOfTheCanonicalBody()
         {
-            NeedGodotJson();
+            Runtime.NeedJson();
             var guard = new Guard(GuardTests.TestId, "dev", null);
             var cases = (List<object>)Golden["sign_dict"];
             Assert.That(cases.Count, Is.EqualTo(4));
@@ -63,7 +63,7 @@ namespace WolfArena.Save.Tests
         [Test]
         public void VerifyDictAcceptsOnlyAnUnchangedBodySignedForThisDevice()
         {
-            NeedGodotJson();
+            Runtime.NeedJson();
             var guard = new Guard(GuardTests.TestId, "dev", null);
             var cases = (List<object>)Golden["verify_dict"];
             Assert.That(cases.Count, Is.EqualTo(10));
@@ -85,7 +85,7 @@ namespace WolfArena.Save.Tests
         [Test]
         public void AGodotSignedProfileVerifiesInCSharpAndCSharpSignsItTheSame()
         {
-            NeedGodotJson();
+            Runtime.NeedJson();
             var mine = new Guard(GuardTests.TestId, "dev", null);
             var other = new Guard(GuardTests.OtherId, "dev", null);
             var cases = (GoldenObject)GuardTests.Profiles["cases"];
@@ -119,7 +119,7 @@ namespace WolfArena.Save.Tests
         public void TestGuard_SignedProfile()
         {
             // run_tests.gd _test_guard: its signed-profile checks, check for check.
-            NeedGodotJson();
+            Runtime.NeedJson();
             var guard = new Guard(GuardTests.TestId, "dev", null);
             var data = Dict("name", "ROOKIE", "xp", 1250L, "wins", 3L);
             GDict signed = guard.SignDict(data);
@@ -136,23 +136,6 @@ namespace WolfArena.Save.Tests
         }
 
         // ------------------------------------------------------------ helpers
-
-        /// The foundation lane's GDict and GodotJson (its STEP 1b) are the contract's stubs until they are merged:
-        /// then the probe works and every test here runs.
-        static void NeedGodotJson()
-        {
-            try
-            {
-                var probe = new GDict();
-                probe["probe"] = 1L;
-                GodotJson.Stringify(probe, "", true);
-                GodotJson.ParseString("{}");
-            }
-            catch (NotImplementedException)
-            {
-                Assert.Ignore("waits for the foundation lane's GDict and GodotJson (contract stubs on this branch)");
-            }
-        }
 
         static GDict Dict(params object[] keysAndValues)
         {

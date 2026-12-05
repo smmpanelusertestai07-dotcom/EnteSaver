@@ -177,17 +177,22 @@ namespace WolfArena.Save
         readonly IClock clock;
         readonly Guard guard;
         readonly ILog log;
+        readonly bool logFromServices;
         GDict settings;
         /// The settings file's keys this version does not know (PLAN 2.5c): never in Settings (as in Godot), written
         /// back as they were read.
         GDict settingsUnknown;
-        bool settingsReadOnly;
+        /// Fail closed: true until LoadAll has read and checked the settings file, so a GameState that has not
+        /// loaded, or whose load stopped half way (anything that throws), never writes over it.
+        bool settingsReadOnly = true;
         bool settingsNotSavedSaid;
 
-        /// GameState as the game makes it: the log is Services' ILog (AppRoot registers it first, in RegisterPlatform).
+        /// GameState as the game makes it: the log is Services' ILog, looked up each time a line is logged (AppRoot
+        /// registers it first, in RegisterPlatform; a GameState made before that logs as soon as it is there).
         public GameState(IFileStore files, IClock clock, Guard guard)
-            : this(files, clock, guard, Service<ILog>())
+            : this(files, clock, guard, null)
         {
+            logFromServices = true;
         }
 
         /// files = user:// (on Android the app's files folder, as the Godot game's); clock names the quarantine
@@ -259,7 +264,8 @@ namespace WolfArena.Save
 
         /// The carry-over guards (PLAN 2.5 b, c): a Godot file that could not be read or verified, or is newer
         /// than this build knows, is quarantined (<name>.unreadable-<ms>), kept read-only and never written;
-        /// Unreadable holds "<file>: <why>" lines for the error the UI shows (CarryOver.NOTICE).
+        /// Unreadable holds "<file>: <why>" lines for the error the UI shows (CarryOver.NOTICE). The settings are
+        /// also read-only until LoadAll has read them (fail closed).
         public bool SettingsReadOnly => settingsReadOnly;
         public bool ProfileReadOnly => throw new NotImplementedException();
         public List<string> Unreadable => CarryOver.Lines();
@@ -357,22 +363,25 @@ namespace WolfArena.Save
         /// exists but does not read as a JSON object is quarantined and, in the migration window, the settings are
         /// read-only (in memory what could be read: the .bak, else the defaults); a settings_version above this
         /// version's is quarantined (a copy) and read-only; the file's unknown keys are kept and written back.
+        /// Fail closed: the settings are read-only from the first line on and become writable only on the last, so
+        /// a load that stops half way (a store, a log or a bug that throws) leaves nothing that writes the file.
         internal void LoadSettings()
         {
+            settingsReadOnly = true;
             settings = DefaultSettings();
             settingsUnknown = new GDict();
-            GDict saved = CarryOver.ReadJson(files, clock, log, SETTINGS_PATH, out bool unreadable, out string readFrom);
-            settingsReadOnly = unreadable && CarryOver.MIGRATION_WINDOW;
+            GDict saved = CarryOver.ReadJson(files, clock, Log, SETTINGS_PATH, out bool unreadable, out string readFrom);
+            bool readOnly = unreadable && CarryOver.MIGRATION_WINDOW;
             if (readFrom.Length > 0)
             {
                 object version = saved.Get("settings_version", 1L);
                 long gate = GateVersion(version);
                 if (!CarryOver.MayWrite(gate, SETTINGS_VERSION))
                 {
+                    readOnly = true;
                     string shown = version is double big && big >= TwoTo63 ? big.ToString("R", CultureInfo.InvariantCulture) : Num(gate);
-                    CarryOver.Quarantine(files, clock, log, readFrom, "settings_version " + shown
+                    CarryOver.Quarantine(files, clock, Log, readFrom, "settings_version " + shown
                         + " is newer than this game's " + Num(SETTINGS_VERSION));
-                    settingsReadOnly = true;
                 }
             }
             ApplySavedSettings(saved);                 // (migrates `saved` in place)
@@ -381,6 +390,7 @@ namespace WolfArena.Save
                 if (!DEFAULT_SETTINGS.ContainsKey(e.Key) && !FIXED_SETTINGS.ContainsKey(e.Key))
                     settingsUnknown[e.Key] = e.Value;
             }
+            settingsReadOnly = readOnly;
         }
 
         /// _apply_saved_settings: takes a saved settings file (as read from settings.json) over Settings: brought up
@@ -571,7 +581,7 @@ namespace WolfArena.Save
             if (settingsReadOnly)
             {
                 if (!settingsNotSavedSaid)
-                    log?.Print("[LoneWolf] settings not saved: " + CarryOver.Name(SETTINGS_PATH) + " is read-only in this version");
+                    Log?.Print("[LoneWolf] settings not saved: " + CarryOver.Name(SETTINGS_PATH) + " is read-only in this version");
                 settingsNotSavedSaid = true;
                 return;
             }
@@ -640,6 +650,9 @@ namespace WolfArena.Save
             return files.Rename(tmp, path);
         }
 
+        /// The log lines go to: the constructor's log, or Services' ILog at this moment (the game's constructor).
+        ILog Log => logFromServices ? Service<ILog>() : log;
+
         static T Service<T>() where T : class => Services.TryGet(out T found) ? found : null;
 
         static string Num(long v) => v.ToString(CultureInfo.InvariantCulture);
@@ -689,8 +702,13 @@ namespace WolfArena.Save
         /// Copies user://<path> to <path>.unreadable-<unix ms>, logs "[LoneWolf] unreadable <path> <why>",
         /// remembers "<path>: <why>" for the UI's error, and returns the copy's user:// path.
         /// <path> in the lines is the user path without "user://". The copy is byte for byte and never replaces an
-        /// earlier one (the next free millisecond is taken); the original is only read. A file that cannot be read or
-        /// copied is logged and remembered all the same, with an error line, and "" is returned.
+        /// earlier one (the next free millisecond is taken); the original is only read. One copy per content: a file
+        /// that stays unreadable is quarantined again at every start, so when an earlier copy of it (a file of its
+        /// folder named <name>.unreadable-<digits>) has the same bytes, no new copy is made and that one is returned
+        /// (the lines are logged and remembered as for a new copy). A file that cannot be read or copied is logged
+        /// and remembered all the same, with an error line, and "" is returned. It never throws for the store: a call
+        /// that throws (IFileStore's contract says null or false) is a read or a copy that failed, its exception in
+        /// the error line. The copy is made before any line is logged, so not even a log that throws can stop it.
         public static string Quarantine(IFileStore files, IClock clock, ILog log, string userPath, string why)
         {
             string name = Name(userPath);
@@ -700,27 +718,126 @@ namespace WolfArena.Save
                 if (!Remembered.Contains(line))
                     Remembered.Add(line);
             }
+            string copy = KeepACopy(files, clock, userPath, out string said, out bool kept);
             log?.Print("[LoneWolf] unreadable " + name + " " + (why ?? ""));
-            byte[] bytes = files?.ReadBytes(userPath);
-            if (bytes == null)
+            if (kept)
+                log?.Warn(said);
+            else
+                log?.Error(said);
+            return copy;
+        }
+
+        /// Quarantine's copy of userPath: its path ("" when none could be made) and the line that says what became of
+        /// it (kept: a copy exists). Every store call is caught here.
+        static string KeepACopy(IFileStore files, IClock clock, string userPath, out string said, out bool kept)
+        {
+            string name = Name(userPath);
+            kept = false;
+            byte[] bytes;
+            try
             {
-                log?.Error("[CarryOver] " + name + " could not be read, so no copy was made; the file is left as it is");
+                bytes = files?.ReadBytes(userPath);
+            }
+            catch (Exception e)
+            {
+                said = "[CarryOver] " + name + " could not be read, so no copy was made; the file is left as it is" + Thrown(e);
                 return "";
             }
-            long ms = clock != null ? clock.UnixMs : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            for (int tries = 0; tries < 1000; tries++, ms++)
+            if (bytes == null)
             {
-                string copy = userPath + ".unreadable-" + ms.ToString(CultureInfo.InvariantCulture);
-                if (files.Exists(copy))
-                    continue;
-                if (!files.WriteBytes(copy, bytes))
-                    break;
-                log?.Warn("[CarryOver] " + name + " is kept as it was; its copy: " + Name(copy));
-                return copy;
+                said = "[CarryOver] " + name + " could not be read, so no copy was made; the file is left as it is";
+                return "";
             }
-            log?.Error("[CarryOver] " + name + " could not be copied; the file is left as it is");
+            string earlier = EarlierCopy(files, userPath, bytes);
+            if (earlier != null)
+            {
+                kept = true;
+                said = "[CarryOver] " + name + " is kept as it was; its copy: " + Name(earlier) + " (made before)";
+                return earlier;
+            }
+            long ms = clock != null ? clock.UnixMs : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            try
+            {
+                for (int tries = 0; tries < 1000; tries++, ms++)
+                {
+                    string copy = userPath + ".unreadable-" + ms.ToString(CultureInfo.InvariantCulture);
+                    if (files.Exists(copy))
+                        continue;
+                    if (!files.WriteBytes(copy, bytes))
+                        break;
+                    kept = true;
+                    said = "[CarryOver] " + name + " is kept as it was; its copy: " + Name(copy);
+                    return copy;
+                }
+            }
+            catch (Exception e)
+            {
+                said = "[CarryOver] " + name + " could not be copied; the file is left as it is" + Thrown(e);
+                return "";
+            }
+            said = "[CarryOver] " + name + " could not be copied; the file is left as it is";
             return "";
         }
+
+        /// The copy an earlier Quarantine made of these bytes: a file of userPath's folder named
+        /// <name>.unreadable-<digits> with exactly these bytes (the first in ordinal order), or null. A folder that
+        /// cannot be listed or a copy that cannot be read is no match: then a new copy is made (one too many, never
+        /// one too few).
+        static string EarlierCopy(IFileStore files, string userPath, byte[] bytes)
+        {
+            int slash = userPath.LastIndexOf('/');
+            string folder = userPath.Substring(0, slash + 1);          // "user://" (or "user://sub/")
+            string prefix = userPath.Substring(slash + 1) + ".unreadable-";
+            try
+            {
+                string[] listed = files.List(folder);
+                if (listed == null)
+                    return null;
+                var names = new List<string>(listed);
+                names.Sort(StringComparer.Ordinal);
+                foreach (string n in names)
+                {
+                    if (n == null || !n.StartsWith(prefix, StringComparison.Ordinal) || !DigitsFrom(n, prefix.Length))
+                        continue;
+                    byte[] other = files.ReadBytes(folder + n);
+                    if (other != null && SameBytes(other, bytes))
+                        return folder + n;
+                }
+            }
+            catch (Exception)
+            {
+                // (the store threw: no earlier copy is known)
+            }
+            return null;
+        }
+
+        /// Whether s has one or more characters from `from` on and all of them are the digits 0-9.
+        static bool DigitsFrom(string s, int from)
+        {
+            if (from >= s.Length)
+                return false;
+            for (int i = from; i < s.Length; i++)
+            {
+                if (s[i] < '0' || s[i] > '9')
+                    return false;
+            }
+            return true;
+        }
+
+        static bool SameBytes(byte[] a, byte[] b)
+        {
+            if (a.Length != b.Length)
+                return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (a[i] != b[i])
+                    return false;
+            }
+            return true;
+        }
+
+        /// " (<exception type>: <its message>)" for an error line.
+        static string Thrown(Exception e) => " (" + e.GetType().Name + ": " + e.Message + ")";
 
         /// Every "<path>: <why>" quarantined in this run (GameState.Unreadable shows them), oldest first; a copy.
         public static List<string> Lines()
@@ -743,22 +860,37 @@ namespace WolfArena.Save
         /// a JSON object; an empty dictionary when neither does (what Godot reads). Each of the two that exists but
         /// does not read as a JSON object is quarantined (Quarantine): unreadable is then true, and in the migration
         /// window the caller keeps that save read-only. readFrom = the user path the data came from ("" = none).
+        /// A store that throws for one of the two (its contract says false or null) cannot say whether that file
+        /// exists, so it counts as a file that could not be read ("could not be read (<exception type>)"). ReadJson
+        /// throws only what the log or the JSON parser throws: a caller keeps its save read-only until ReadJson has
+        /// returned (fail closed, as GameState.LoadSettings does), so a load that stops there writes nothing.
         public static GDict ReadJson(IFileStore files, IClock clock, ILog log, string userPath, out bool unreadable, out string readFrom)
         {
             unreadable = false;
             readFrom = "";
             foreach (string p in new[] { userPath, userPath + ".bak" })
             {
-                if (!files.Exists(p))
+                string text;
+                try
+                {
+                    if (!files.Exists(p))
+                        continue;
+                    text = files.ReadText(p);
+                }
+                catch (Exception e)
+                {
+                    unreadable = true;
+                    Quarantine(files, clock, log, p, "could not be read (" + e.GetType().Name + ")");
                     continue;
-                string why = JsonObjectProblem(files.ReadText(p), out GDict data);
+                }
+                string why = JsonObjectProblem(text, out GDict data);
                 if (why == null)
                 {
                     readFrom = p;
                     return data;
                 }
-                Quarantine(files, clock, log, p, why);
                 unreadable = true;
+                Quarantine(files, clock, log, p, why);
             }
             return new GDict();
         }

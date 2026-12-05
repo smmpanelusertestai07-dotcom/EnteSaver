@@ -55,23 +55,34 @@ namespace WolfArena.Save
         readonly List<string> signers;
         readonly IClock clock;
         readonly ILog log;
+        readonly bool fromServices;
+        IClock windowClock;                                // the clock TickStart and WallStart were read from
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
 
-        /// Guard as the game makes it: the clock and log are Services' IClock and ILog (AppRoot registers them
-        /// first, in RegisterPlatform); without them the speed check does not run and nothing is logged.
+        /// Guard as the game makes it: the clock and log are Services' IClock and ILog, looked up each time they
+        /// are used (AppRoot registers them first, in RegisterPlatform). A Guard made before that is not left
+        /// without its checks: its first speed window starts at the first Process that finds the clock, and its
+        /// flags are logged as soon as the log is there. (guard.gd calls Time and print directly: always there.)
         public Guard(string uniqueId, string saveSecret, IList<string> signers)
-            : this(uniqueId, saveSecret, signers, Service<IClock>(), Service<ILog>())
+            : this(uniqueId, saveSecret, signers, null, null, true)
         {
         }
 
         /// guard.gd _ready. uniqueId = OS.get_unique_id() (on Android the RAW Settings.Secure.ANDROID_ID);
         /// saveSecret = build_keys().SAVE_SECRET, used only when it has 32 or more characters (Godot counts code
         /// points), else "dev" (editor and test runs; every exported build ships its own); signers =
-        /// build_keys().SIGNERS (certificate SHA-256s for the APK check).
+        /// build_keys().SIGNERS (certificate SHA-256s for the APK check). Tests and tools: a null clock means no
+        /// speed check, a null log no lines.
         public Guard(string uniqueId, string saveSecret, IList<string> signers, IClock clock, ILog log)
+            : this(uniqueId, saveSecret, signers, clock, log, false)
+        {
+        }
+
+        Guard(string uniqueId, string saveSecret, IList<string> signers, IClock clock, ILog log, bool fromServices)
         {
             this.clock = clock;
             this.log = log;
+            this.fromServices = fromServices;
             this.signers = signers == null ? new List<string>() : new List<string>(signers);
             // _salt = rng.randi() | (rng.randi() << 31); _mask_state = rng.randi() | 1 (randi(): 32 random bits).
             // Any unpredictable source will do: the masks never leave memory.
@@ -118,8 +129,9 @@ namespace WolfArena.Save
             if (Flags.Contains(reason))
                 return;
             Flags.Add(reason);
-            log?.Warn("[Guard] integrity check failed: " + reason);     // push_warning
-            log?.Print("[LoneWolf] integrity flag: " + reason);
+            ILog l = Log;
+            l?.Warn("[Guard] integrity check failed: " + reason);     // push_warning
+            l?.Print("[LoneWolf] integrity flag: " + reason);
             Tampered?.Invoke(reason);
         }
 
@@ -128,23 +140,33 @@ namespace WolfArena.Save
         /// is kept, so switching apps does not clear it.
         public void ResetClock()
         {
-            if (clock == null)
+            IClock c = Clock;
+            windowClock = c;
+            if (c == null)
                 return;
-            TickStart = clock.TicksUs;
-            WallStart = clock.UnixTime;
+            TickStart = c.TicksUs;
+            WallStart = c.UnixTime;
         }
 
         /// _process: every frame (App's Pump), paused or not. Allocates nothing.
         public void Process(double delta)
         {
-            if (clock == null)
+            IClock c = Clock;
+            if (c == null)
                 return;
-            long ticks = clock.TicksUs - TickStart;
+            if (c != windowClock)
+            {
+                // The window did not start on this clock (a Guard made before the platform registered it, or a
+                // clock registered anew): it starts now, never judged against another clock's readings.
+                ResetClock();
+                return;
+            }
+            long ticks = c.TicksUs - TickStart;
             if (ticks < SPEED_WINDOW_USEC)
                 return;
             // A wall clock that is set (network time, by hand) gives one odd window, so only odd windows in a row
             // count.
-            switch (SpeedWindow(ticks / 1e6, clock.UnixTime - WallStart))
+            switch (SpeedWindow(ticks / 1e6, c.UnixTime - WallStart))
             {
                 case 1:
                     SpeedStrikes += 1;
@@ -238,7 +260,7 @@ namespace WolfArena.Save
         {
             SignatureState = SignatureStateNow(platform);
             if (platform.OsName == "Android")
-                log?.Print("[LoneWolf] signature " + SignatureState);
+                Log?.Print("[LoneWolf] signature " + SignatureState);
             if (SignatureState.StartsWith("mismatch", StringComparison.Ordinal))
                 Flag("signature");
         }
@@ -282,6 +304,11 @@ namespace WolfArena.Save
         }
 
         // ---------------------------------------------------------------- helpers (Godot's rules)
+
+        /// The constructor's clock and log, or Services' at this moment (the game's constructor). No allocation:
+        /// Process asks every frame.
+        IClock Clock => fromServices ? Service<IClock>() : clock;
+        ILog Log => fromServices ? Service<ILog>() : log;
 
         static T Service<T>() where T : class => Services.TryGet(out T found) ? found : null;
 
