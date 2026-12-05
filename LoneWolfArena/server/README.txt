@@ -60,8 +60,9 @@ TEST
   with a fake clock: the money rules after every scenario (test/helpers.mjs audit: balances = the
   ledger, WINNING within coins, nothing made or lost by a match), the two wallets, no double pay or
   refund, races, timeouts, the decision rule, signatures, replays, limits, input checks, every
-  runtime setting, restore, gifts, the welcome bonus, and migrations 0006, 0007 and 0008 on a
-  database that has the earlier ones and data in it. For the relay: the packets, the topic rules,
+  runtime setting, restore, gifts, the welcome bonus (one per player), the coin packs (1 coin =
+  Rs 1; the old games' packs not sold), and migrations 0006, 0007 and 0008 on a database that has
+  the earlier ones and data in it. For the relay: the packets, the topic rules,
   login, the limits, retained messages, fan-out and the retention alarm, with the game's own
   subscriptions. For the admin panel: the private link and its bare 404, the headers on every
   answer, CSRF, login, the login guard (also under many requests at once), sessions, the password
@@ -112,6 +113,9 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
   3. npx wrangler deploy                                     (wa-api)
      TEST_MODE and MAX_ACCOUNTS come from [vars] in wrangler.toml ("true" gives start and daily
      coins). TRANZUPI_KEY is a Worker secret (npx wrangler secret put TRANZUPI_KEY), never a file.
+     From this wa-api on, coins sell at 1 coin = Rs 1 (p10, p50, p100, p500): phones on 1.12.0 or
+     1.13.0 show their old packs (c10 ... c1000, 10 coins a rupee), and their BUY is refused until
+     they update (SERVER.txt RUNTIME SETTINGS, OLD GAMES).
   4. cd relay && npx wrangler deploy                         (wa-relay)
      Its first hourly alarm deletes the retained messages older than 7 days, the chat lines older
      than chat_keep_h (24 h), and those of accounts that are closed or gone.
@@ -133,7 +137,8 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   BLOCK, UNBLOCK, DELETE), TRANSACTIONS (everybody's coin history, the coin orders), ROOMS (FORCE
   REFUND), SETTINGS (the runtime settings: the server and every phone with a game that reads them
   obey within about a minute, no game update; phones on 1.13.0 or older read none of them and keep
-  their own fees, packs and withdrawal amounts: SERVER.txt RUNTIME SETTINGS, OLD GAMES),
+  their own fees, packs and withdrawal amounts, and their packs are no longer sold, so they cannot
+  buy coins until they update: SERVER.txt RUNTIME SETTINGS, OLD GAMES),
   ADMIN (the password, the sessions, the audit log). One Worker on the game's D1 database; it serves
   its own page (plain HTML, CSS and JavaScript: no framework, nothing loaded from anywhere else).
 
@@ -201,9 +206,15 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     count and the total. The box leaves out every account that got the welcome bonus when it was
     made and everybody an earlier run paid, so a second run pays nobody; blocked accounts and
     accounts a recovery closed get nothing.
-    The bonus is once per account, not per person: a player who starts on a new phone and then
-    uses RESTORE COINS ends up with both accounts' bonuses (SERVER.txt hello, WELCOME BONUS). One
-    bonus per person is the owner's call; nothing takes the second one back now.
+    One welcome bonus per player (the owner's rule): a player who starts on a new phone gets the
+    new account's bonus, and when RESTORE COINS then brings over an old account that had a welcome
+    bonus (made with it, or given this "Welcome bonus" here, any case), the new account's own bonus
+    goes back in the same step, from its DEPOSIT (COINS) only, never from WINNING (DIAMONDS). The
+    coin history shows "Welcome bonus taken back (one per player)", and the player's page in USERS
+    shows that row: Welcome bonus (one per player), DEPOSIT minus the bonus, "restored from" the
+    old account (a link to its page, with its own welcome bonus). A bonus here with any other
+    reason (a festival bonus) is not a welcome bonus and nothing takes it back. What the rule does
+    not catch: SERVER.txt hello, ONE WELCOME BONUS PER PLAYER.
     The same through the API (with the session cookie of a login):
       GET  /<ADMIN_PATH>/api/bonus/preview?amount=10&wallet=deposit&reason=Welcome%20bonus&once=1
            -> {count, total}
@@ -288,7 +299,8 @@ MONEY SAFETY (how it is built)
   - The schema refuses negative balances, a second entry for the same player and challenge, and a
     second live entry for a player.
   - Only WINNING coins (prizes) can be withdrawn, and a withdrawal is a request the owner pays by
-    hand (there is no payout code). Bought coins are ordinary DEPOSIT coins and pay entry fees
+    hand (there is no payout code). 1 coin = 1 diamond = Rs 1: the packs sell a coin for Rs 1 and
+    a diamond withdrawn pays Rs 1. Bought coins are ordinary DEPOSIT coins and pay entry fees
     (ALLOW_PAID_STAKES: the owner's decision; see the LEGAL NOTE in SERVER.txt). HOUSE_CUT must stay
     0: the Worker refuses to start with any other.
 

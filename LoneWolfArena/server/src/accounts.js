@@ -65,9 +65,10 @@ const ALL_ACCOUNTS = 'SELECT COUNT(*) AS n FROM accounts';
 // is kept), at most max_accounts accounts on the whole server (403 "server_full"), at most
 // NEW_ACCOUNTS_PER_IP new accounts per IP and IST day (the IP is kept only as a salted hash with
 // the day). The creation day's daily coins are the start coins. All of it is one batch: the
-// account row exists exactly when its start and bonus rows do, so a bonus is given once per
+// account row exists exactly when its start and bonus rows do, so a hello gives a bonus once per
 // account (a hello repeated after a crash finds the account and gives nothing; two at once: one
-// batch makes the account, the other fails on its id and writes nothing).
+// batch makes the account, the other fails on its id and writes nothing). recover keeps it to one
+// per player.
 async function createAccount(cx, h, pk, name, ver) {
   const db = cx.env.DB;
   const now = cx.now;

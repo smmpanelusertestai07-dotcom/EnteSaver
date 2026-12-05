@@ -650,7 +650,7 @@
       null,
       field('COINS FOR EACH PLAYER', amount, 'A whole number from 1 to 10,000.'),
       wallet.box,
-      field('REASON (PLAYERS READ IT)', reason, 'Each player reads "Bonus: <reason>" in the coin history.'),
+      field('REASON (PLAYERS READ IT)', reason, 'Each player reads "Bonus: <reason>" in the coin history. The reason "Welcome bonus" (any case) is the player\'s welcome bonus: one per player, so if they later bring this account onto a new phone (RESTORE COINS), the new account\'s own welcome bonus goes back.'),
       h(
         'label.check',
         null,
@@ -1131,7 +1131,7 @@
     ['fee', 'Room fees'],
     ['prize', 'Prizes'],
     ['refund', 'Room refunds'],
-    ['bonus', 'Welcome bonus (new player)'],
+    ['bonus', 'Welcome bonus (one per player)'],
     ['recover_out', 'Moved to a new phone'],
     ['recover_in', 'Moved from an old phone'],
     ['writeoff', 'Written off (deleted)'],
@@ -1149,6 +1149,8 @@
   function refLink(r) {
     if (!r.ref) return null;
     if (r.kind === 'gift' && ID_RE.test(r.ref)) return ['with ', h('a', { href: userHref(r.ref), text: r.note || `player ${short(r.ref)}` })];
+    // a welcome bonus taken back (one per player): the old account restored onto this one
+    if (r.kind === 'bonus' && ID_RE.test(r.ref)) return ['restored from ', who(r.ref)];
     if (r.kind === 'buy') return h('a.mono', { href: hrefOf('tx', { tab: 'orders', q: r.ref }), text: r.ref });
     return h('a.mono', { href: hrefOf('tx', { ref: r.ref }), text: r.ref });
   }
@@ -1411,11 +1413,11 @@
     notice: ['NOTICE', `One line every phone shows on the main screen. Empty: no notice. ${OLD} do not show it.`, 'text'],
     features: ['SWITCHES', `Parts of the game, on or off for everybody. ${OLD} still show the buttons of a part that is off: pressing one says SERVER NOT REACHABLE.`, 'features'],
     fees: ['ROOM FEES', `The entry fees (coins) a player can choose for a paid room: 1 to 8 different numbers. ${OLD} always offer 5, 10, 20, 30, 40 and 50: a room with a fee that is not here fails there (SERVER NOT REACHABLE).`, 'list'],
-    packs: ['COIN PACKS', `What BUY COINS sells: a short id (a-z 0-9), the coins, the price in rupees. 1 to 8 packs. ${OLD} always show c10 (10 coins for ₹1), c100 (100 for ₹10), c500 (500 for ₹50) and c1000 (1000 for ₹100): a pack that is not here fails there (SERVER NOT REACHABLE), and a pack changed here is sold at its new coins and price while their button shows the old ones.`, 'packs'],
+    packs: ['COIN PACKS', `What BUY COINS sells: a short id (a-z 0-9), the coins, the price in rupees. 1 to 8 packs. The default: p10, p50, p100 and p500, 1 coin = ₹1 (as 1 diamond pays ₹1). ${OLD} always show c10 (10 coins for ₹1), c100 (100 for ₹10), c500 (500 for ₹50) and c1000 (1000 for ₹100): those are no longer sold, so BUY fails there (SERVER NOT REACHABLE) until the player updates the game. Never use those 4 ids again: an old phone's button would sell that pack at the coins and price set here while it shows its old ones.`, 'packs'],
     withdraw_amounts: ['WITHDRAWAL AMOUNTS', `The amounts of ${WIN} a player can withdraw: 1 to 8 different numbers. ${OLD} always offer 50 and 100: an amount that is not here fails there (they say CHECK UPI ID).`, 'list'],
     gift_amounts: ['GIFT AMOUNTS', `The amounts of ${DEP} a player can gift to another: 1 to 8 different numbers.`, 'list'],
     gift_daily_max: ['GIFTS A DAY', 'The most coins one player can gift in one day (India time).', 'int'],
-    signup_bonus: ['WELCOME BONUS', `The ${DEP} a new player gets on joining. 0: none.`, 'int'],
+    signup_bonus: ['WELCOME BONUS', `The ${DEP} a new player gets on joining. 0: none. One per player: when a player brings an old account that had a welcome bonus onto a new phone (RESTORE COINS), the new account's own bonus goes back, from ${DEP} only, never from ${WIN}.`, 'int'],
     max_accounts: ['PLAYER LIMIT', 'The most accounts the server takes; new players are refused once it is full. 0: no new players.', 'int'],
     min_version_code: ['MINIMUM GAME VERSION', `Phones with an older game (its version code) are asked to update. 0: no minimum. Only a game that reads this setting can ask: ${OLD} never do, so this cannot move them.`, 'int'],
     update_url: ['UPDATE LINK', `Where an old phone gets the new game: an address that starts with https. Empty: none. ${OLD} do not read it.`, 'text'],

@@ -76,10 +76,10 @@ older read none of them: OLD GAMES below)
 - GET /v1/status shows all of them as `cfg` (every setting is public).
     key               default                  a value is taken when it is
     fees              [5,10,20,30,40,50]       1..8 different whole numbers 1..100000 (kept rising)
-    packs             c10: 10 coins, "1.00"    1..8 {id: 1..12 of a-z 0-9, each id once, coins
-                      c100: 100, "10.00"       1..1000000, inr "1.00".."100000.00"; 10, "10" and
-                      c500: 500, "50.00"       "10.5" are taken and kept as "10.00", "10.50"}
-                      c1000: 1000, "100.00"
+    packs             p10: 10 coins, "10.00"   1..8 {id: 1..12 of a-z 0-9, each id once, coins
+                      p50: 50, "50.00"         1..1000000, inr "1.00".."100000.00"; 10, "10" and
+                      p100: 100, "100.00"      "10.5" are taken and kept as "10.00", "10.50"}
+                      p500: 500, "500.00"      (1 coin = Rs 1: BUY COINS below)
     withdraw_amounts  [100]                    as fees (the owner: minimum 100, maximum 100 for now)
     features          {buy, paid, withdraw,    an object; each switch given is true or false, one
                       gift} all true           left out is on, other names are ignored
@@ -113,9 +113,13 @@ older read none of them: OLD GAMES below)
   requests against the settings all the same: a fee, pack or amount the settings no longer have
   gets 400 "bad" (1.13.0 says SERVER NOT REACHABLE; for a withdrawal, CHECK UPI ID), a part
   switched off 403 "off" and maintenance 503 (both SERVER NOT REACHABLE); a pack changed under the
-  same id is sold at its new coins and price while their button shows the old ones. With the
-  defaults, only their withdrawal of 50 fails (withdraw_amounts [100], the owner's choice). The
-  admin panel's SETTINGS page says this next to each of these settings.
+  same id would be sold at its new coins and price while their button shows the old ones. With the
+  defaults their room fees all work; NONE of their packs is sold any more (1 coin = Rs 1, the
+  owner's decision of 5 Dec 2026: BUY COINS below), so an old phone cannot buy coins until it
+  updates (every BUY there says SERVER NOT REACHABLE, and nothing is charged); their withdrawal
+  of 50 fails (withdraw_amounts [100], the owner's choice) and 100 works. Never sell a pack under
+  one of the ids c10, c100, c500, c1000 again. The admin panel's SETTINGS page says this next to
+  each of these settings.
 
 WALLETS (the contract's part A)
 - accounts.coins is the whole balance; accounts.win_coins is its WINNING part (paid match prizes,
@@ -143,17 +147,31 @@ POST /v1/hello {pk, name, ver}       -> {id, coins, win_coins, fresh, recovery, 
        without I and O; shown once; the server keeps only its hash). Later hellos: fresh = false,
        recovery = "", bonus = 0.
      - WELCOME BONUS: cfg.signup_bonus DEPOSIT coins (default 10; 0 = off) with a ledger row (kind
-       'bonus', "Welcome bonus"), in the batch that makes the account, so it is given exactly once
-       per account: never to an account that exists, to a recovered one, or for a hello repeated
-       after a crash. bonus = what this call gave. The account cap below comes first: a refused new
-       account gets nothing.
-     - It is once per ACCOUNT, not per person: a player on a new phone (or after a reset, when
-       RESTORE finds nothing) gets the bonus for the new account, and RESTORE COINS then moves the
-       old account's coins, its bonus among them, onto it: 20 coins of bonus in all. A DELETEd
-       account's phone gets one again too (ADMIN PANEL, DELETE). What limits this: max_accounts
-       counts closed accounts, and each new account needs a hello (20 new accounts an IP a day).
-       One bonus per person would need RESTORE COINS to take the second one back: the owner's call
-       (not done).
+       'bonus', "Welcome bonus"), in the batch that makes the account, so a hello gives it once per
+       account at most: never to an account that exists, to a recovered one, or for a hello
+       repeated after a crash. bonus = what this call gave. The account cap below comes first: a
+       refused new account gets nothing. RESTORE COINS keeps it to one per player (next).
+     - ONE WELCOME BONUS PER PLAYER (the owner's rule, 5 Dec 2026; src/accounts.js recover): a
+       player on a new phone (or after a reset, when RESTORE finds nothing) gets the bonus for the
+       new account. When RESTORE COINS (POST /v1/recover) then moves an old account's coins onto
+       it and that old account ever had a welcome bonus (its own 'bonus' row, or the admin's BONUS
+       TO ALL with the reason "Welcome bonus", any case), the new account's own bonus goes back in
+       the same batch: a 'bonus' row of minus what is left of it (ref = the old account's id, note
+       "one per player"; COIN HISTORY: "Welcome bonus taken back (one per player)"). It comes from
+       DEPOSIT only, at most the DEPOSIT the account holds after the move (WINNING coins are never
+       touched); when that is less, the rest goes at a later recovery from an account that had a
+       bonus. Example: the old account's bonus 10 + the new one's 10 -> 10 coins, the old bonus
+       kept. A second recovery into the same account takes nothing more. Only each account's own
+       rows count, those since it was made (after an admin DELETE the phone's new account has the
+       same id, and the old rows stay).
+     - What the rule does not catch (the owner's call): a new account whose only welcome bonus came
+       from BONUS TO ALL keeps it (only 'bonus' rows go back); a phone that restores several old
+       accounts that each had a bonus keeps one more bonus for each one after the first (only its
+       own bonus goes back, once); an old account that never had a bonus of its own counts as none,
+       even when it holds one moved into it from a third account. A DELETEd account's phone gets
+       the bonus again (the old account's coins were written off: ADMIN PANEL, DELETE). What limits
+       these: max_accounts counts closed accounts, and each new account needs a hello (20 new
+       accounts an IP a day).
      - pk: the game's PEM text of an RSA-2048 key (exponent 65537, base64 in lines of 64, at most
        600 characters), else 400 "bad".
      - Updates name (1..16 printable chars, trimmed) and ver (the version name, <= 24 chars, or the
@@ -232,11 +250,22 @@ POST /v1/recover {code}  [money]     -> {coins, win_coins}  (moves the coins, bo
                                                            such code; 409 "self": the caller's own
                                                            code; 409 "busy": that account is in a
                                                            live challenge)
+     - One welcome bonus per player: when the old account ever had a welcome bonus, the caller's
+       own goes back in the same batch, from DEPOSIT only (hello, ONE WELCOME BONUS PER PLAYER).
+       coins and win_coins are the caller's wallets after both. A refused recovery takes nothing.
 POST /v1/buy {pack}  [buy]           -> {oid, pack, coins, inr, qr_svg (base64 SVG), ttl (s), pay_url}
      - A UPI order through TranzUPI. pack: the id of one of cfg.packs (400 "bad" else); its coins
        and price are kept with the order (a later change of the packs does not change it). 501
        "soon" while the Worker has no TRANZUPI_KEY; at most 10 orders an account a day (429 "slow");
        502 "pay" when the gateway does not answer.
+     - THE PACKS: 1 coin = Rs 1, as one diamond pays Rs 1 (the owner's decision, 5 Dec 2026). The
+       defaults (cfg.packs, src/config.js PACKS): p10 = 10 coins for Rs 10, p50 = 50 for Rs 50,
+       p100 = 100 for Rs 100, p500 = 500 for Rs 500. The ids are new on purpose: 1.12.0 and 1.13.0
+       have their packs fixed in them at 10 coins a rupee (c10 = 10 coins for Rs 1, c100, c500,
+       c1000), which let a player buy a coin at Rs 0.10 and withdraw a diamond at Rs 1. Those ids
+       are no longer sold, so an old game's BUY gets 400 "bad" and is never charged a price its
+       button does not show (RUNTIME SETTINGS, OLD GAMES); 1.14.0 shows the packs of cfg. An order
+       made before keeps its coins and price.
      - A payment counts only after TranzUPI's check-order-status says SUCCESS for the same order and
        amount (asked by GET /v1/buy/<oid>, by the webhook, and by the cron for a webhook that was
        lost); the coins (DEPOSIT) are added once (a state guard in the same batch). A pending or
@@ -317,7 +346,9 @@ RESTORE AFTER A REINSTALL (the contract's part D; src/restore.js)
   closes an account deletes its row; forget (DELETE MY DATA) deletes it. A blob is never logged.
 
 COIN HISTORY (GET /v1/tx reason; src/pay.js REASONS: one entry per ledger kind)
-  start "Welcome coins" | daily "Daily coins" | bonus "Welcome bonus" | fee "Entry fee: <room>" |
+  start "Welcome coins" | daily "Daily coins" | bonus "Welcome bonus" (d < 0: "Welcome bonus taken
+  back (one per player)", RESTORE COINS: hello, ONE WELCOME BONUS PER PLAYER) |
+  fee "Entry fee: <room>" |
   prize "Prize won: <room>" | refund "Refund: <room> (<why>)" | buy "Coins bought (UPI <rupee
   sign><inr>)" | test "Test coins (team code)" | withdraw "Withdrawal to <upi> (<state>)" |
   withdraw_back "Withdrawal rejected: <note>" | recover_in "Coins moved from your old phone" |
@@ -513,7 +544,9 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
     that had an admin_bonus with this reason (any case) and, for the reason "Welcome bonus", the
     accounts whose first hello gave them the welcome bonus (kind bonus). The one-time welcome bonus
     for the accounts made before signup_bonus existed is this call: 10, deposit, "Welcome bonus",
-    once.
+    once. A bonus with the reason "Welcome bonus" (any case) is that account's welcome bonus for
+    RESTORE COINS too: restoring it onto a new phone takes the new account's own bonus back (hello,
+    ONE WELCOME BONUS PER PLAYER); a bonus with any other reason does not count.
   WITHDRAWALS: GET withdrawals?state=requested|paid|rejected|all -> {list, next, counts} (waiting
     ones oldest first, the others newest first); each with the player, the UPI id, the coins, the
     times and the answer. POST withdrawals/answer {wid, action: paid | rejected, note, op} -> {again,
@@ -549,11 +582,11 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
       gifts stay for the books. The phone's next hello makes a new account with the same id (with
       a welcome bonus, while there is room): its coin history still shows the old rows, with the
       DELETE reason and the rejected withdrawals (their UPI id), so the panel's field says REASON
-      (THE PLAYER MAY READ IT); the day's limits (gifts, withdrawal requests, orders) count only
-      the new account's own rows. A payment that still comes after the delete (an older pending
-      order, or a failed one TranzUPI turns to SUCCESS) adds no coins: the order becomes 'orphan'
-      (BUY COINS), shown on HOME and in the orders as PAID, PLAYER DELETED, to refund by UPI with
-      its UTR.
+      (THE PLAYER MAY READ IT); the day's limits (gifts, withdrawal requests, orders) and RESTORE
+      COINS' welcome bonus rule count only the new account's own rows. A payment that still comes
+      after the delete (an older pending order, or a failed one TranzUPI turns to SUCCESS) adds no
+      coins: the order becomes 'orphan' (BUY COINS), shown on HOME and in the orders as PAID,
+      PLAYER DELETED, to refund by UPI with its UTR.
     confirm (BLOCK and DELETE): the player's name (any case) or the first 8 characters of the id,
       checked in the batch's gate; else nothing happens (409).
   TRANSACTIONS: GET ledger?pid=&q=&kind=&from=&to=&ref=&before= -> {list, next}: the ledger of
@@ -635,7 +668,8 @@ CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   INVITE_TTL 10 min; INVITE_GAP 5 min; RATE 60 a minute; MAX_ACCOUNTS 100 (cfg.max_accounts);
   NEW_ACCOUNTS_PER_IP 20 a day; IP_SALT (a constant string); IP rows kept 2 days; body <= 4 KB
   (restore save: 9 KB); pk <= 600 chars; ALLOW_PAID_STAKES true (the owner's decision); HOUSE_CUT
-  0 (the Worker refuses to start with any other); PACKS (cfg.packs); ORDERS_PER_DAY 10;
+  0 (the Worker refuses to start with any other); PACKS p10 / p50 / p100 / p500, 1 coin = Rs 1
+  (cfg.packs); ORDERS_PER_DAY 10;
   WITHDRAW_AMOUNTS [100] (cfg.withdraw_amounts); WITHDRAWS_PER_DAY 3; SIGNUP_BONUS 10
   (cfg.signup_bonus); GIFT_AMOUNTS [1,5,10] (cfg.gift_amounts); GIFT_DAILY_MAX 50
   (cfg.gift_daily_max); SETTINGS_TTL 30 s; SETTINGS_RETRY 5 s; CHAT_KEEP_H 24 (cfg.chat_keep_h);
