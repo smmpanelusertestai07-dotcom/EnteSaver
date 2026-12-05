@@ -753,7 +753,7 @@ func _fill_namecard() -> void:
 	_list.add_child(_head_row("PROFILE PICTURE", "THE EMBLEM, ART OR AN OUTFIT"))
 	var row := HFlowContainer.new()
 	row.name = "Avatars"
-	row.add_theme_constant_override("h_separation", 12)
+	row.add_theme_constant_override("h_separation", 10)     # 6 or 8 a row: as wide as the banners' rows
 	row.add_theme_constant_override("v_separation", 10)
 	_list.add_child(row)
 	for a: String in Game.avatar_ids():
