@@ -29,11 +29,13 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 // path): true for a call the network breaks off (the connection closes, no answer). o.cut(method,
 // path): for a call whose answer breaks off on its way (curl: (18)), how many bytes of its body
 // arrive first (Infinity: all of them; its headers promise 64 more), else undefined. o is read at
-// each call. ttl: the expiration_ttl of each key's last PUT (seconds; no entry: none); lists: the
-// prefix of each keys listing ('' for none).
+// each call. o.lag: how many GETs of a key answer "key not found" after each PUT of it (real KV can
+// take up to a minute to show a value just stored). ttl: the expiration_ttl of each key's last PUT
+// (seconds; no entry: none); lists: the prefix of each keys listing ('' for none).
 async function fakeApi(o = {}) {
   const kv = new Map();
   const ttl = new Map();
+  const unseen = new Map(); // key -> GETs left that answer "key not found" (o.lag)
   const calls = [];
   const lists = [];
   let fail = o.fail || 0;
@@ -68,11 +70,16 @@ async function fakeApi(o = {}) {
           const t = url.searchParams.get('expiration_ttl');
           if (t !== null && !(Number(t) >= 60)) return send(400, { success: false, errors: [{ code: 10014, message: 'Invalid expiration_ttl: at least 60' }] });
           kv.set(key, body);
+          if (o.lag) unseen.set(key, o.lag);
           if (t === null) ttl.delete(key);
           else ttl.set(key, Number(t));
           return send(200, { success: true, errors: [], result: null });
         }
         if (req.method === 'GET') {
+          if (unseen.get(key) > 0) {
+            unseen.set(key, unseen.get(key) - 1);
+            return send(404, { success: false, errors: [{ code: 10009, message: 'get: key not found' }] });
+          }
           if (!kv.has(key)) return send(404, { success: false, errors: [{ code: 10009, message: 'get: key not found' }] });
           return answer(200, 'application/octet-stream', kv.get(key));
         }
@@ -103,7 +110,7 @@ async function fakeApi(o = {}) {
 function pack(api, args, env = {}, input = 'yes\n') {
   return new Promise((resolve) => {
     const child = spawn('bash', [PACK, ...args], {
-      env: { PATH: process.env.PATH, HOME: dir, CLOUDFLARE_API_TOKEN: API_TOKEN, WA_DL_API: api, WA_DL_PART_BYTES: '1000', WA_DL_RETRY_WAIT: '0', NO_PROXY: '*', ...env },
+      env: { PATH: process.env.PATH, HOME: dir, CLOUDFLARE_API_TOKEN: API_TOKEN, WA_DL_API: api, WA_DL_PART_BYTES: '1000', WA_DL_RETRY_WAIT: '0', WA_DL_READBACK_WAIT: '0', NO_PROXY: '*', ...env },
     });
     let out = '';
     let err = '';
@@ -469,6 +476,43 @@ describe('the test slot (--test, --test-clear)', () => {
     } finally {
       await f.close();
       rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test('a part KV does not show yet is read again until it does; one that never shows stops the run before the manifest (a publish too)', async () => {
+    // (seen on the real KV on 5 Dec 2026: a 20 MiB part answered "key not found" right after its PUT)
+    const a = apk(2500, 'WolfArena-unity-0.1.0.apk');
+    let f = await fakeApi({ lag: 2 });
+    try {
+      const r = await pack(f.api, ['--test', a.path], {}, '');
+      assert.equal(r.code, 0, r.err);
+      for (let i = 0; i < 3; i++) assert.equal(f.calls.filter((c) => c === `GET /ns/values/t:${a.id}:00${i}`).length, 3, `part ${i}: read until it shows`);
+      assert.match(r.err, /part t:[0-9a-f]{12}:000 does not show yet \(KV can take up to a minute; read 1 of 12\)/);
+      assert.ok(f.kv.has('t'), 'the link is made once every part shows');
+      assert.match(r.out, /^t\/[0-9a-f]{32}\/WolfArena-unity-0\.1\.0\.apk\n$/);
+    } finally {
+      await f.close();
+    }
+    f = await fakeApi({ lag: 100 });
+    try {
+      const r = await pack(f.api, ['--test', a.path], { WA_DL_READBACK_TRIES: '3' }, '');
+      assert.equal(r.code, 1);
+      assert.match(r.err, /part t:[0-9a-f]{12}:000 is not there after it was stored/);
+      assert.equal(f.calls.filter((c) => c === `GET /ns/values/t:${a.id}:000`).length, 3);
+      assert.equal(f.kv.has('t'), false, 'no link to a test whose parts do not show');
+      assert.equal(r.out, '');
+    } finally {
+      await f.close();
+    }
+    f = await fakeApi({ lag: 1 });
+    try {
+      const n = notes('notes-lag.txt', ['Faster start']);
+      const b = apk(2500, 'WolfArena-1.15.0.apk');
+      const r = await pack(f.api, [b.path, '1.15.0', n]);
+      assert.equal(r.code, 0, r.err);
+      assert.equal(manifestOf(f).id, b.id, 'a publish waits for its parts the same way');
+    } finally {
+      await f.close();
     }
   });
 
