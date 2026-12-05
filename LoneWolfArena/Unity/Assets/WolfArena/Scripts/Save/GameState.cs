@@ -7,14 +7,21 @@
 // Data lane, ported from autoload/game.gd at the pin 19eeff1 (Tools/ported_from/data.txt). Done: the settings half
 // (STEP 1d: the constants, _ready's settings load, _merge_into, _apply_saved_settings, _migrate_settings,
 // reset_settings, _sanitize_settings, save_settings, persist_settings, write_json, the mode / team_size / practice /
-// duel accessors, vibration_on, fps_options_for, crosshair_scale) and CarryOver (PLAN 2.5 b, c), which replaces
-// read_json's start-fresh-over-it for every lane. The profile half is STEP 1e. Goldens: Goldens/Save/settings/,
+// duel accessors, vibration_on, fps_options_for, crosshair_scale), CarryOver (PLAN 2.5 b, c), which replaces
+// read_json's start-fresh-over-it for every lane, and the profile half (STEP 1e: its constants, _ready's profile load
+// with the carry-over guards in place of keep-only-the-name-and-save, _apply_saved_profile, _migrate_profile,
+// _sanitize_profile with _history_entry, _count, _flag, _player_map, _id_list and _blocked_list, save_profile, the
+// friends and blocks, count_match, record_match, _mode_counts, team_mate_name, level, level_progress, clean_name,
+// clean_text, _fold_letter, random_name, mode_name, rounds_to_win, team_type, set_team_type, is_player_id,
+// avatar_ids, mark). hud_layout and save_hud_layout are the hud lane's. Goldens: Goldens/Save/settings/, profile/,
 // game_constants.json, names.json (make_save.gd, Godot 4.7.2); tests: Tests/Save/CarryOverTests.cs,
-// SettingsConstantsTests.cs, SettingsTests.cs.
+// SettingsConstantsTests.cs, SettingsTests.cs, ProfileTests.cs, ProfileRulesTests.cs.
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Text;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 
@@ -163,6 +170,114 @@ namespace WolfArena.Save
         public static readonly ReadOnlyCollection<string> GRAPHICS_NAMES = Array.AsReadOnly(new[] { "LOW", "MEDIUM", "HIGH", "EXTREME" });
         public const int XP_PER_LEVEL = 500;
         public const int PROFILE_VERSION = 3;
+        /// A new player's profile (game.gd DEFAULT_PROFILE, in its order). Loading keeps only these keys, with these
+        /// value types (MergeInto), so every key a save may hold is listed here; the HMAC signature covers the whole
+        /// dictionary. Player ids are the 32 hex characters of Cloud.my_id. The profile page (LobbyProfile) shows them:
+        /// CAREER the counters, HISTORY "history", NAME CARD the avatar, banner and signature, BLOCKED "blocked". Ints
+        /// are long, as Godot's; Profile starts as a copy (DefaultProfile()).
+        public static readonly ReadOnlyDictionary<string, object> DEFAULT_PROFILE = Values(
+            "profile_version", (long)PROFILE_VERSION,
+            "name", "ROOKIE", "bundle", "default", "matches", 0L, "wins", 0L, "kills", 0L, "xp", 0L,
+            "name_set", false,             // false until the player chose a name (also on installs from before the prompt)
+            "guest_ok", false,             // the guest login was passed (version 1 profiles: whoever had chosen a name)
+            "created", 0L,                 // unix time of the profile's first save (0: never saved)
+            "avatar", "emblem",            // profile picture: the emblem, a drawn one or an outfit's portrait (AvatarIds)
+            "banner", "default",           // name card background (BANNERS)
+            "signature", "",               // a line under the name: CleanName characters, SIGNATURE_MAX at most
+            "lobby_pose", "",              // WARDROBE > LOBBY POSE: a LOBBY_POSES clip, "" = a random gesture now and then
+            "victory_pose", "",            // WARDROBE > VICTORY POSE: a VICTORY_POSES clip, "" = the game's own choice
+            // Lifetime numbers of counted matches, like Fighter.stats: shots and hits per trigger pull, headshots = hits
+            // with a head pellet, damage dealt in HP, time_played in seconds.
+            "deaths", 0L, "headshots", 0L, "damage", 0L, "shots", 0L, "hits", 0L, "rounds_won", 0L, "rounds_lost", 0L,
+            "time_played", 0L,
+            "modes", Values(
+                "training", Values("matches", 0L, "wins", 0L, "kills", 0L),
+                "lonewolf", Values("matches", 0L, "wins", 0L, "kills", 0L),
+                "duo", Values("matches", 0L, "wins", 0L, "kills", 0L),
+                "squad", Values("matches", 0L, "wins", 0L, "kills", 0L)),
+            "friends", Values(),           // id -> {"name"}: players who accepted a friend request (online)
+            "friend_in", Values(),         // id -> {"name", "t"}: friend requests to answer (t: unix time)
+            "friend_out", Values(),        // id -> {"name", "t"}: friend requests sent, not answered yet
+            // ids: friend requests taken back while offline (a block): the relay's waiting copy is deleted at the next
+            // connection (Cloud.withdraw_request)
+            "withdrawn", NoItems(),
+            "recent", NoItems(),           // [{"id", "name", "t"}]: the latest online opponents, newest first
+            // [{"id", "name" ("" when unknown), "t"}]: blocked players, oldest first; their invites and friend requests
+            // are ignored (see Block)
+            "blocked", NoItems(),
+            // The last counted matches, newest first (RecordMatch, MAX_HISTORY at most): [{"result" (won, lost, draw,
+            // left: quit with QUIT MATCH, a defeat, or ended: a team match the host left, no win, no loss), "mode"
+            // (RECORD_MODES), "enemy" (name), "id" (an online opponent's id, else ""), "score" and "enemy_score"
+            // (rounds), "kills", "damage", "headshots", "t" (unix time)}]; a DUO / SQUAD match also keeps "size" (2 |
+            // 4), "bots" (how many fighters were bots) and "with" (the friend on this player's team, "" when none).
+            "history", NoItems());
+        /// The poses WARDROBE offers (CharacterModel clips; "" = random / the game's own choice).
+        public static readonly ReadOnlyCollection<string> LOBBY_POSES = Array.AsReadOnly(new[] { "", "lobby_hip", "lobby_shift", "lobby_look" });
+        public static readonly ReadOnlyCollection<string> VICTORY_POSES = Array.AsReadOnly(new[] { "", "victory", "victory_pose" });
+        /// Lifetime counters (whole numbers, 0..COUNTER_MAX) and the ones kept per mode (in "modes").
+        public static readonly ReadOnlyCollection<string> PROFILE_COUNTERS = Array.AsReadOnly(new[] {
+            "matches", "wins", "kills", "xp", "deaths", "headshots", "damage", "shots", "hits", "rounds_won", "rounds_lost",
+            "time_played" });
+        public static readonly ReadOnlyCollection<string> MODE_COUNTERS = Array.AsReadOnly(new[] { "matches", "wins", "kills" });
+        public const long COUNTER_MAX = 1000000000;
+        public const long UNIX_MAX = 4102444800;      // 2100-01-01: the latest time a profile entry may carry
+        public const int NAME_MAX = 14;
+        public const int SIGNATURE_MAX = 30;
+        public const int MAX_FRIENDS = 50;
+        public const int MAX_REQUESTS = 50;            // each of friend_in and friend_out
+        public const int MAX_RECENT = 20;
+        public const int MAX_BLOCKED = 50;
+        public const int MAX_HISTORY = 20;
+        public static readonly ReadOnlyCollection<string> HISTORY_RESULTS = Array.AsReadOnly(new[] { "won", "lost", "draw", "left", "ended" });
+        /// The name card backgrounds, in the order of their art assets/ui/banners/banner_<n>.png (EMBER RIDGE, GOLD
+        /// RUSH, HIVE, CONTOUR, SHARDS, SCOPE, NIGHT ALPHA, BLOOD MOON, THUNDERHEAD, AURORA, OVERDRIVE, CHAMPION). New
+        /// ones go at the end: ids are saved and sent to other players, and a game that does not know one shows the
+        /// first card ("default") instead.
+        public static readonly ReadOnlyCollection<string> BANNERS = Array.AsReadOnly(new[] {
+            "default", "gold_rush", "hive", "contour", "shards", "scope", "night_alpha", "blood_moon", "thunderhead", "aurora",
+            "overdrive", "champion" });
+        /// The drawn profile pictures, art assets/ui/avatars/<id>.png (their names: SaveTables.AVATAR_NAMES). Never an
+        /// outfit's id (those are the outfits' portraits). New ones go at the end: a game that does not know an id
+        /// shows the emblem instead.
+        public static readonly ReadOnlyCollection<string> AVATAR_ART = Array.AsReadOnly(new[] {
+            "night_mask", "howler", "frostbite", "neon_fang", "feral", "claw_mark", "visor", "toxic" });
+        /// avatar_ids(), made once (as game.gd's _avatar_ids): the emblem, AVATAR_ART, every outfit's id.
+        static readonly ReadOnlyCollection<string> AvatarIdList = MakeAvatarIds();
+        /// A plain letter for each accented capital of Latin-1 and Latin Extended-A (FoldLetter): CleanText turns JOSÉ
+        /// into JOSE, MÜLLER into MULLER, ß into SS, and drops anything else from U+00C0 on.
+        public static readonly ReadOnlyDictionary<string, string> FOLD = Texts(
+            "A", "\u00C0\u00C1\u00C2\u00C3\u00C4\u00C5\u0100\u0102\u0104",      // ÀÁÂÃÄÅĀĂĄ
+            "C", "\u00C7\u0106\u0108\u010A\u010C",                                // ÇĆĈĊČ
+            "D", "\u00D0\u010E\u0110",                                              // ÐĎĐ
+            "E", "\u00C8\u00C9\u00CA\u00CB\u0112\u0114\u0116\u0118\u011A",      // ÈÉÊËĒĔĖĘĚ
+            "G", "\u011C\u011E\u0120\u0122",                                       // ĜĞĠĢ
+            "H", "\u0124\u0126",                                                     // ĤĦ
+            "I", "\u00CC\u00CD\u00CE\u00CF\u0128\u012A\u012C\u012E\u0130",      // ÌÍÎÏĨĪĬĮİ
+            "J", "\u0134",                                                            // Ĵ
+            "K", "\u0136",                                                            // Ķ
+            "L", "\u0139\u013B\u013D\u013F\u0141",                                // ĹĻĽĿŁ
+            "N", "\u00D1\u0143\u0145\u0147",                                       // ÑŃŅŇ
+            "O", "\u00D2\u00D3\u00D4\u00D5\u00D6\u00D8\u014C\u014E\u0150",      // ÒÓÔÕÖØŌŎŐ
+            "R", "\u0154\u0156\u0158",                                              // ŔŖŘ
+            "S", "\u015A\u015C\u015E\u0160",                                       // ŚŜŞŠ
+            "T", "\u0162\u0164\u0166",                                              // ŢŤŦ
+            "U", "\u00D9\u00DA\u00DB\u00DC\u0168\u016A\u016C\u016E\u0170\u0172", // ÙÚÛÜŨŪŬŮŰŲ
+            "W", "\u0174",                                                            // Ŵ
+            "Y", "\u00DD\u0176\u0178",                                              // ÝŶŸ
+            "Z", "\u0179\u017B\u017D",                                              // ŹŻŽ
+            "AE", "\u00C6", "OE", "\u0152", "SS", "\u00DF", "TH", "\u00DE");        // Æ Œ ß Þ
+        // random_name's words (its local FIRST and SECOND).
+        static readonly string[] FirstWords = {
+            "SWIFT", "SILENT", "IRON", "NEON", "ROGUE", "BLAZE", "STORM", "FROST", "LUCKY", "GHOST", "RAPID", "WILD", "STEEL",
+            "NIGHT", "DUSTY", "RED", "GOLD", "SHADOW", "TURBO", "STONE" };
+        static readonly string[] SecondWords = {
+            "WOLF", "FOX", "HAWK", "VIPER", "TIGER", "RAVEN", "LYNX", "SHARK", "FALCON", "BEAR", "RHINO", "COBRA", "PUMA",
+            "BISON", "EAGLE", "JACKAL" };
+        // record_match's CAREER counters: [profile counter, the arena result's key] (ResultsScreen.setup()).
+        static readonly string[][] Career = {
+            new[] { "deaths", "deaths" }, new[] { "headshots", "headshots" }, new[] { "damage", "damage" },
+            new[] { "shots", "shots" }, new[] { "hits", "hits" }, new[] { "rounds_won", "score_player" },
+            new[] { "rounds_lost", "score_bot" }, new[] { "time_played", "time" } };
         /// DUO / SQUAD. The team sizes START offers: 1 SOLO (the 1 vs 1), 2 DUO, 4 SQUAD.
         public static readonly ReadOnlyCollection<long> TEAM_SIZES = Array.AsReadOnly(new[] { 1L, 2L, 4L });
         /// The team types of the mode card's TEAM box: the sizes' words, and DUEL (LONE WOLF only: 1 vs 1 against the
@@ -186,6 +301,15 @@ namespace WolfArena.Save
         /// loaded, or whose load stopped half way (anything that throws), never writes over it.
         bool settingsReadOnly = true;
         bool settingsNotSavedSaid;
+        GDict profile;
+        /// The profile file's keys this version does not know (PLAN 2.5c): never in Profile (as in Godot), signed and
+        /// written back with it.
+        GDict profileUnknown = new GDict();
+        /// Fail closed, as the settings: true until LoadAll has read and checked the profile file.
+        bool profileReadOnly = true;
+        bool profileNotSavedSaid;
+        GDict lastResult, teamMatch, roomRules;
+        readonly HashSet<string> marks = new HashSet<string>(StringComparer.Ordinal);     // _marks
 
         /// GameState as the game makes it: the log is Services' ILog, looked up each time a line is logged (AppRoot
         /// registers it first, in RegisterPlatform; a GameState made before that logs as soon as it is there).
@@ -210,11 +334,42 @@ namespace WolfArena.Save
         public void EmitSettingsChanged() => SettingsChanged?.Invoke();
         /// game.gd settings, as LoadAll read them. Values: long, bool, string (the types of DEFAULT_SETTINGS).
         public GDict Settings => settings ??= new GDict();
-        public GDict Profile => throw new NotImplementedException();
+        /// game.gd profile: a new install's (DefaultProfile()) until LoadAll has read profile.json, then what it holds
+        /// (verified, migrated, merged and sanitized: LoadProfile). Values: long, bool, string, GDict and List<object>
+        /// (the types of DEFAULT_PROFILE). Setting it (DELETE MY DATA: a new install's profile; null is one too) also
+        /// forgets the file's unknown keys, as a new install has none; a read-only profile stays read-only.
+        public GDict Profile
+        {
+            get => profile ??= DefaultProfile();
+            set
+            {
+                profile = value ?? DefaultProfile();
+                profileUnknown = new GDict();
+            }
+        }
         public GDict HudLayout => throw new NotImplementedException();
-        public GDict LastResult { get; set; }
-        public GDict TeamMatch { get; set; }
-        public GDict RoomRules { get; set; }
+        /// game.gd last_result: the result RecordMatch was given last (the results screen); {} until then, never null.
+        public GDict LastResult
+        {
+            get => lastResult ??= new GDict();
+            set => lastResult = value;
+        }
+        /// game.gd team_match: the next arena run is a team match ({} = a 1 vs 1): {"size": 2 | 4 (players a team),
+        /// "online", "coop", "mode_id" ("duo" | "squad" | "training": what the profile counts it as), "my_slot",
+        /// "host", "roster": [{"slot", "id" ("" for a bot), "name", "bundle", "team" (0 | 1), "bot", "diff"}]}, built
+        /// by TeamArena; cleared ({}) whenever a lobby opens or a 1 vs 1 starts. Never null.
+        public GDict TeamMatch
+        {
+            get => teamMatch ??= new GDict();
+            set => teamMatch = value;
+        }
+        /// game.gd room_rules: the custom room's rules the next online match is played with ({} = a plain duel; see
+        /// Cloud.ROOM_RULES). Never null.
+        public GDict RoomRules
+        {
+            get => roomRules ??= new GDict();
+            set => roomRules = value;
+        }
         public bool Online { get; set; }
 
         /// The mode START plays (a key of MODE_NAMES), kept as the setting "mode": SaveSettings() stores it. Anything
@@ -252,22 +407,23 @@ namespace WolfArena.Save
             set => Settings["duel"] = value;
         }
 
-        /// game.gd _ready's loads: the settings (and AUTO graphics' first run), then apply_settings(). The profile
-        /// (STEP 1e) and the HUD layout (the hud lane's HudLayout) join here.
+        /// game.gd _ready's loads: the settings (and AUTO graphics' first run), the profile, then apply_settings().
+        /// The HUD layout (the hud lane's HudLayout) joins here.
         public void LoadAll()
         {
             LoadSettings();
             if (GV.Truthy(settings["graphics_auto"]) && !GV.Truthy(settings["graphics_auto_done"]))
                 StartAutoGraphics();        // the first run: a guess now, measured in the lobby
+            LoadProfile();
             ApplySettings();
         }
 
         /// The carry-over guards (PLAN 2.5 b, c): a Godot file that could not be read or verified, or is newer
         /// than this build knows, is quarantined (<name>.unreadable-<ms>), kept read-only and never written;
-        /// Unreadable holds "<file>: <why>" lines for the error the UI shows (CarryOver.NOTICE). The settings are
-        /// also read-only until LoadAll has read them (fail closed).
+        /// Unreadable holds "<file>: <why>" lines for the error the UI shows (CarryOver.NOTICE). The settings and
+        /// the profile are also read-only until LoadAll has read them (fail closed).
         public bool SettingsReadOnly => settingsReadOnly;
-        public bool ProfileReadOnly => throw new NotImplementedException();
+        public bool ProfileReadOnly => profileReadOnly;
         public List<string> Unreadable => CarryOver.Lines();
 
         /// game.gd save_settings: checks and writes the settings, applies them and raises SettingsChanged.
@@ -310,24 +466,205 @@ namespace WolfArena.Save
         public void ApplySettings() => ApplySettingsHook?.Invoke();
         public void StartAutoGraphics() => StartAutoGraphicsHook?.Invoke();
 
-        public void SaveProfile() => throw new NotImplementedException();
+        /// save_profile: the profile signed (Guard.SignDict) and written (WriteJson), the file's unknown keys signed and
+        /// written with it (PLAN 2.5c); its first save stamps "created". Nothing is written while the profile is
+        /// read-only (PLAN 2.5 b, c: said once in the log; nothing is stamped either) or by a GameState without a
+        /// Guard (nothing to sign with: silent).
+        public void SaveProfile()
+        {
+            if (guard == null)
+                return;
+            if (profileReadOnly)
+            {
+                if (!profileNotSavedSaid)
+                    Log?.Print("[LoneWolf] profile not saved: " + CarryOver.Name(PROFILE_PATH) + " is read-only in this version");
+                profileNotSavedSaid = true;
+                return;
+            }
+            GDict p = Profile;
+            if (IntOr(p.Get("created", 0L), 0) <= 0)
+                p["created"] = UnixNow();
+            GDict data = p;
+            if (profileUnknown.Count > 0)
+            {
+                data = p.Duplicate();
+                data.Merge(profileUnknown, false);     // (none of these keys is a profile key of this version)
+            }
+            WriteJson(files, PROFILE_PATH, guard.SignDict(data));
+        }
+
         public void SaveHudLayout(GDict layout) => throw new NotImplementedException();
-        public string TeamType(string m = "") => throw new NotImplementedException();
-        public void SetTeamType(string t) => throw new NotImplementedException();
-        public string ModeName(string m = "") => throw new NotImplementedException();
-        public int RoundsToWin(bool onlineMatch = false) => throw new NotImplementedException();
-        public bool IsPlayerId(object id) => throw new NotImplementedException();
-        public List<string> AvatarIds() => throw new NotImplementedException();
-        public bool IsFriend(string id) => throw new NotImplementedException();
-        public void AddFriend(string id, string friendName) => throw new NotImplementedException();
-        public void RemoveFriend(string id) => throw new NotImplementedException();
-        public bool IsBlocked(string id) => throw new NotImplementedException();
-        public GDict BlockedIds() => throw new NotImplementedException();
-        public void Block(string id, string who = "") => throw new NotImplementedException();
-        public void Unblock(string id) => throw new NotImplementedException();
-        public string RandomName() => throw new NotImplementedException();
-        public string CleanName(string t) => throw new NotImplementedException();
-        public string CleanText(string t, int maxLen) => throw new NotImplementedException();
+
+        /// The team type START plays in mode `m` (the current mode by default): "duel" for LONE WOLF with DUEL picked
+        /// (team_size 1), else the team size's word: "solo", "duo", "squad".
+        public string TeamType(string m = "")
+        {
+            string md = string.IsNullOrEmpty(m) ? Mode : m;
+            if (md == "lonewolf" && TeamSize == 1 && Duel)
+                return "duel";
+            return SIZE_TYPES.TryGetValue(TeamSize, out string type) ? type : "solo";
+        }
+
+        /// Picks a team type (TEAM_TYPES): its size and, for DUEL, the duel flag (anything else clears it); anything
+        /// else changes nothing. Not saved here: the caller saves with the mode (LobbyDialogs.pick_type).
+        public void SetTeamType(string t)
+        {
+            if (t == null || !TEAM_TYPES.Contains(t))
+                return;
+            Duel = t == "duel";
+            foreach (KeyValuePair<long, string> e in SIZE_TYPES)
+            {
+                if (e.Value == t)
+                    TeamSize = (int)e.Key;
+            }
+            if (t == "duel")
+                TeamSize = 1;
+        }
+
+        /// The player-facing name of mode `m` (a key of RECORD_MODES; the current mode by default): an unknown mode
+        /// is TRAINING GROUND's.
+        public string ModeName(string m = "") =>
+            RECORD_MODES.TryGetValue(string.IsNullOrEmpty(m) ? Mode : m, out string name) ? name : MODE_NAMES[DEFAULT_MODE];
+
+        /// The rounds a match is played to ("FIRST TO n"): ROUNDS_TO_WIN, online a custom room's own number
+        /// (RoomRules "rounds", 1 to 7: a value int() cannot read, where game.gd stops with a script error, counts as
+        /// ROUNDS_TO_WIN). Test runs may set LW_ROUNDS_TO_WIN (int() of it, at least 1), never an exported game: it
+        /// counts only when Services' IPlatform says this is not one (HasFeature("template") false; no platform:
+        /// an exported game). The arena plays by it; the lobby and the match card show it.
+        public int RoundsToWin(bool onlineMatch = false)
+        {
+            long n = ROUNDS_TO_WIN;
+            string test = TestRoundsToWin();
+            if (test.Length > 0)
+                n = Math.Max(GStr.ToInt(test), 1);       // tests: shorter matches
+            if (onlineMatch && RoomRules.Count > 0)
+                n = Clampi(IntOr(RoomRules.Get("rounds", (long)ROUNDS_TO_WIN), ROUNDS_TO_WIN), 1, 7);
+            return ToInt32(n);
+        }
+
+        /// is_player_id: a player id is exactly the 32 lowercase hex characters of Cloud.my_id (SaveTables.IsIdText:
+        /// Cloud.is_id_text), nothing else, as ids out of other phones' messages go into relay topics. This player's
+        /// own id is Services' ICloudLink.MyId: GameState never references Cloud.
+        public bool IsPlayerId(object id) => IsId(id);
+
+        /// The profile pictures a player can have, in the pickers' order: the game's emblem (the default), the drawn
+        /// ones (AVATAR_ART) and the outfits' portraits (by outfit id, SaveTables.BUNDLE_INFO_IDS). A new list each
+        /// call (Godot hands out a copy-on-write PackedStringArray: a caller's change stays its own).
+        public List<string> AvatarIds() => new List<string>(AvatarIdList);
+
+        public bool IsFriend(string id) => id != null && Profile.Get("friends") is GDict friends && friends.Has(id);
+
+        /// Makes `id` a friend named friendName (cleaned), saved at once: a valid player id only, MAX_FRIENDS at most
+        /// (a friend kept gets the new name, in its place).
+        public void AddFriend(string id, string friendName)
+        {
+            if (!IsId(id))
+                return;
+            GDict friends = Map("friends");
+            if (friends.Count >= MAX_FRIENDS && !friends.Has(id))
+                return;
+            friends[id] = Dict("name", CleanName(friendName));
+            SaveProfile();
+        }
+
+        public void RemoveFriend(string id)
+        {
+            if (id != null && Profile.Get("friends") is GDict friends && friends.Erase(id))
+                SaveProfile();
+        }
+
+        public bool IsBlocked(string id)
+        {
+            IList blocked = ArrayOf(Profile.Get("blocked"));
+            if (id == null || blocked == null)
+                return false;
+            foreach (object e in blocked)
+            {
+                if (e is GDict d && d.Get("id") is string other && other == id)
+                    return true;
+            }
+            return false;
+        }
+
+        /// The blocked ids as a set (id -> true): for filtering long lists (ALL PLAYERS).
+        public GDict BlockedIds()
+        {
+            var ids = new GDict();
+            IList blocked = ArrayOf(Profile.Get("blocked"));
+            if (blocked != null)
+            {
+                foreach (object e in blocked)
+                {
+                    if (e is GDict d && d.Get("id") is string id)
+                        ids[id] = true;
+                }
+            }
+            return ids;
+        }
+
+        /// Blocks a player: their challenges and friend requests are ignored (Cloud) and the lobby's lists leave them
+        /// out; a friend stops being one and requests either way are dropped. Their name (`who`, cleaned; "" when
+        /// unknown) and the time are kept with the block, so BLOCKED still names them after a restart. At most
+        /// MAX_BLOCKED players: blocking one more lifts the oldest block (the one BlockLifts() returns). Saved at once.
+        public void Block(string id, string who = "")
+        {
+            if (!IsId(id) || IsBlocked(id))
+                return;
+            List<object> blocked = Items("blocked");
+            blocked.Add(Dict("id", id, "name", CleanName(who), "t", UnixNow()));
+            while (blocked.Count > MAX_BLOCKED)
+                blocked.RemoveAt(0);
+            Map("friends").Erase(id);
+            Map("friend_in").Erase(id);
+            Map("friend_out").Erase(id);
+            SaveProfile();
+        }
+
+        /// The block that the next block would lift (BLOCKED is full: the oldest, the profile's own entry), else {}.
+        public GDict BlockLifts()
+        {
+            IList blocked = ArrayOf(Profile.Get("blocked"));
+            return blocked != null && blocked.Count >= MAX_BLOCKED && blocked[0] is GDict oldest ? oldest : new GDict();
+        }
+
+        /// Lifts the block of `id` (saved at once); nothing when there is none.
+        public void Unblock(string id)
+        {
+            IList blocked = ArrayOf(Profile.Get("blocked"));
+            if (id == null || blocked == null)
+                return;
+            for (int i = 0; i < blocked.Count; i++)
+            {
+                if (blocked[i] is GDict d && d.Get("id") is string other && other == id)
+                {
+                    blocked.RemoveAt(i);
+                    SaveProfile();
+                    return;
+                }
+            }
+        }
+
+        /// A random player name (two short words and two digits, at most 14 characters), from Godot's global random
+        /// numbers (Pcg32.Global: pick_random is randi() % size, then randi_range(1, 99)), so seed(s) gives Godot's
+        /// names.
+        public string RandomName()
+        {
+            Pcg32 rng = Pcg32.Global;
+            string a = FirstWords[(int)(rng.Randi() % (uint)FirstWords.Length)];
+            string b = SecondWords[(int)(rng.Randi() % (uint)SecondWords.Length)];
+            if (GStr.Length(a + b) > 12)
+                a = GStr.Substr(a, 0, 12 - GStr.Length(b));
+            return a + b + GStr.Format("%02d", rng.RandiRange(1, 99));
+        }
+
+        /// Player names: upper-case A-Z, 0-9, space, _ - . and at most NAME_MAX characters (CleanText).
+        public string CleanName(string t) => Clean(t, NAME_MAX);
+
+        /// Text a player types for others to see (a name, the profile signature): upper-case A-Z, 0-9, space, _ - .
+        /// and at most maxLen characters (Godot's substr: -1 keeps all, another negative none). Accented Latin
+        /// letters become their plain letter (JOSÉ -> JOSE, MÜLLER -> MULLER, ß -> SS: FOLD); anything else (other
+        /// scripts, symbols, emoji) is dropped. Cased as Godot cases letters (GStr.ToUpper), in every language.
+        public string CleanText(string t, int maxLen) => Clean(t, maxLen);
 
         /// Whether a buzz of `kind` (a key of VIBRATE_KEYS) is on: its vibration row.
         public bool VibrationOn(string kind) =>
@@ -349,12 +686,123 @@ namespace WolfArena.Save
             return options;
         }
 
-        public void CountMatch(string m = DEFAULT_MODE) => throw new NotImplementedException();
-        public void RecordMatch(GDict result) => throw new NotImplementedException();
-        public string TeamMateName(GDict tm) => throw new NotImplementedException();
-        public int Level() => throw new NotImplementedException();
-        public double LevelProgress() => throw new NotImplementedException();
-        public void Mark(string what) => throw new NotImplementedException();  // "[LoneWolf] <what>" once per run
+        /// A fight counts as played once it starts, so leaving mid-fight (QUIT MATCH, closing the app) still records
+        /// it, as a loss (QUIT MATCH also puts it into HISTORY as LEFT). `m` is the mode it is counted as (a key of
+        /// RECORD_MODES; anything else counts as TRAINING GROUND): it counts in the totals and in that mode's numbers
+        /// ("modes"). Saved at once.
+        public void CountMatch(string m = DEFAULT_MODE)
+        {
+            GDict p = Profile;
+            p["matches"] = IntOr(p.Get("matches"), 0) + 1;
+            GDict c = ModeCounts(m);
+            c["matches"] = IntOr(c.Get("matches"), 0) + 1;
+            SaveProfile();
+        }
+
+        /// The end of a counted fight: wins, kills and XP, in the totals and in the numbers of the result's mode
+        /// ("mode_id", see ResultsScreen); the profile page's CAREER counters (COUNTER_MAX at most, hits never above
+        /// shots, headshots never above hits), a HISTORY entry and, online, the opponent among the recent players.
+        /// "left": the match was quit before its end (HISTORY says LEFT; no win, whatever "won" says). "ended": a team
+        /// match that could not go on (the host left a TEAM INVITE match: HISTORY says ENDED, no win). A team match
+        /// ("team": true, "team_size", "bots") keeps its size, its bots and the friend on this player's team (from
+        /// TeamMatch) in HISTORY. Saved at once. As game.gd's, the totals of wins, kills and XP are not clamped
+        /// until the profile is next loaded.
+        public void RecordMatch(GDict result)
+        {
+            result = result ?? new GDict();
+            LastResult = result;
+            GDict p = Profile;
+            GDict c = ModeCounts(AsText(result.Get("mode_id", DEFAULT_MODE)));
+            long kills = IntOr(result.Get("kills", 0L), 0);
+            bool left = GV.Truthy(result.Get("left", false));
+            bool ended = GV.Truthy(result.Get("ended", false)) && !left;
+            bool won = GV.Truthy(result.Get("won", false)) && !left && !ended;
+            if (won)
+            {
+                p["wins"] = IntOr(p.Get("wins"), 0) + 1;
+                c["wins"] = IntOr(c.Get("wins"), 0) + 1;
+            }
+            p["kills"] = IntOr(p.Get("kills"), 0) + kills;
+            c["kills"] = IntOr(c.Get("kills"), 0) + kills;
+            p["xp"] = IntOr(p.Get("xp"), 0) + IntOr(result.Get("xp", 0L), 0);
+            foreach (string[] k in Career)
+                p[k[0]] = Math.Min(IntOr(p.Get(k[0]), 0) + Count(result.Get(k[1])), COUNTER_MAX);
+            p["hits"] = Math.Min(IntOr(p.Get("hits"), 0), IntOr(p.Get("shots"), 0));
+            p["headshots"] = Math.Min(IntOr(p.Get("headshots"), 0), IntOr(p.Get("hits"), 0));
+            string outcome = left ? "left" : ended ? "ended" : GV.Truthy(result.Get("draw", false)) ? "draw" : won ? "won" : "lost";
+            GDict raw = Dict("result", outcome,
+                "mode", result.Get("mode_id"), "enemy", result.Get("enemy"), "id", result.Get("enemy_id"),
+                "score", result.Get("score_player"), "enemy_score", result.Get("score_bot"), "kills", result.Get("kills"),
+                "damage", result.Get("damage"), "headshots", result.Get("headshots"), "t", UnixNow(),
+                "local", result.Get("local", false), "left_by_them", won && Flag(result.Get("opponent_left")));
+            if (GV.Truthy(result.Get("team", false)))
+            {
+                raw.Merge(Dict("size", result.Get("team_size", TeamMatch.Get("size", 0L)), "bots", result.Get("bots", 0L),
+                    "with", result.Get("with", TeamMateName(TeamMatch))));
+            }
+            GDict entry = HistoryEntry(raw);
+            List<object> history = Items("history");
+            history.Insert(0, entry);
+            if (history.Count > MAX_HISTORY)
+                history.RemoveRange(MAX_HISTORY, history.Count - MAX_HISTORY);
+            var id = (string)entry["id"];
+            if (id != "")
+            {
+                var recent = new List<object>();
+                IList before = ArrayOf(p.Get("recent"));
+                if (before != null)
+                {
+                    foreach (object r in before)
+                    {
+                        if (!(r is GDict d && d.Get("id") is string other && other == id))
+                            recent.Add(r);
+                    }
+                }
+                recent.Insert(0, Dict("id", id, "name", entry["enemy"], "t", entry["t"]));
+                if (recent.Count > MAX_RECENT)
+                    recent.RemoveRange(MAX_RECENT, recent.Count - MAX_RECENT);
+                p["recent"] = recent;
+            }
+            SaveProfile();
+        }
+
+        /// The other player on this player's team in a team match (a TEAM INVITE: the friend; "PLAYER" when the
+        /// roster has no name for them), "" when the team is this player and bots (`tm`: TeamMatch). A slot, team or
+        /// my_slot that int() cannot read (where game.gd stops with a script error) counts as its default.
+        public string TeamMateName(GDict tm)
+        {
+            IList roster = tm == null ? null : ArrayOf(tm.Get("roster"));
+            if (roster == null)
+                return "";
+            long mine = IntOr(tm.Get("my_slot", 0L), 0);
+            long myTeam = -1;
+            foreach (object e in roster)
+            {
+                if (e is GDict d && IntOr(d.Get("slot", -1L), -1) == mine)
+                    myTeam = IntOr(d.Get("team", 0L), 0);
+            }
+            foreach (object e in roster)
+            {
+                if (e is GDict d && IntOr(d.Get("slot", -1L), -1) != mine && IntOr(d.Get("team", -2L), -2) == myTeam
+                    && !GV.Truthy(d.Get("bot", true)))
+                    return AsText(d.Get("name", "PLAYER"));
+            }
+            return "";
+        }
+
+        /// The player's level: 1 + whole XP_PER_LEVELs of XP.
+        public int Level() => ToInt32(1 + IntOr(Profile.Get("xp"), 0) / XP_PER_LEVEL);
+
+        /// How far into the level the player is, 0 <= p < 1 (the level bar).
+        public double LevelProgress() => (double)(IntOr(Profile.Get("xp"), 0) % XP_PER_LEVEL) / XP_PER_LEVEL;
+
+        /// Logs a progress marker once per run ("[LoneWolf] <what>": the emulator test reads these from logcat).
+        public void Mark(string what)
+        {
+            what = what ?? "";
+            if (marks.Add(what))
+                Log?.Print("[LoneWolf] " + what);
+        }
 
         // ---------------------------------------------------------------- settings (game.gd)
 
@@ -379,8 +827,7 @@ namespace WolfArena.Save
                 if (!CarryOver.MayWrite(gate, SETTINGS_VERSION))
                 {
                     readOnly = true;
-                    string shown = version is double big && big >= TwoTo63 ? big.ToString("R", CultureInfo.InvariantCulture) : Num(gate);
-                    CarryOver.Quarantine(files, clock, Log, readFrom, "settings_version " + shown
+                    CarryOver.Quarantine(files, clock, Log, readFrom, "settings_version " + VersionText(version, gate)
                         + " is newer than this game's " + Num(SETTINGS_VERSION));
                 }
             }
@@ -603,15 +1050,17 @@ namespace WolfArena.Save
             return d;
         }
 
-        /// A saved settings_version as _migrate_settings reads it: a number's int() (8.5 is 8), else 1.
+        /// A saved settings_version (or profile_version) as _migrate_settings (_migrate_profile) reads it: a
+        /// number's int() (8.5 is 8), else 1.
         static long SavedVersion(object version) => GV.IsNum(version) ? GV.Int(version) : 1;
 
         const double TwoTo63 = 9223372036854775808.0;
 
-        /// A saved settings_version for PLAN 2.5c's version gate: its whole part, as _migrate_settings reads it (8.5
-        /// is 8), anything but a number version 1; but a number past a long's range (an edited file: 1e20, or 1e999
-        /// read as infinity) is the end of the range it lies on, so a positive one is newer than any build whatever
-        /// int() makes of it on the phone's CPU (int() of such a float differs between ARM and x86).
+        /// A saved settings_version (or profile_version) for PLAN 2.5c's version gate: its whole part, as
+        /// _migrate_settings reads it (8.5 is 8), anything but a number version 1; but a number past a long's range
+        /// (an edited file: 1e20, or 1e999 read as infinity) is the end of the range it lies on, so a positive one is
+        /// newer than any build whatever int() makes of it on the phone's CPU (int() of such a float differs between
+        /// ARM and x86).
         static long GateVersion(object version)
         {
             if (!(version is double d))
@@ -623,6 +1072,457 @@ namespace WolfArena.Save
             if (d < -TwoTo63)
                 return long.MinValue;
             return (long)d;             // (toward zero, as int())
+        }
+
+        /// A saved version as a quarantine line names it: the gate's number, a float past a long's range as it is
+        /// written (1E+20).
+        static string VersionText(object version, long gate) =>
+            version is double big && big >= TwoTo63 ? big.ToString("R", CultureInfo.InvariantCulture) : Num(gate);
+
+        // ---------------------------------------------------------------- profile (game.gd)
+
+        /// _ready's profile load (_load_profile): profile = DEFAULT_PROFILE.duplicate(true), then profile.json taken in
+        /// (verified, migrated, merged, sanitized). THE GUARDS (PLAN 2.5 b, c), in place of Godot's keep-only-the-
+        /// name-and-save, which writes over a profile whose signature fails at once and loses all of it but the name:
+        /// a profile.json (or its .bak) that exists but does not read as a JSON object, one whose signature is
+        /// missing, malformed or does not match (an edited file, or one from another phone: the key is this device's;
+        /// in the port, more likely a port bug), and one whose profile_version is above this version's are
+        /// quarantined (a copy) and read-only: in memory what could be read (the file's data, verified or not,
+        /// migrated and sanitized; a failed signature still flags "save", as Godot's), never saved over the file.
+        /// The file's unknown keys are kept and written back, signed. A missing file, or an empty object, is a first
+        /// run (nothing to lose): a new install's profile, written at its first save. Fail closed: read-only from the
+        /// first line on, writable only on the last, and the quarantine comes before the file's data is taken in, so
+        /// a load that stops half way (a store, a log or a bug that throws) leaves nothing that writes the file. A
+        /// GameState without a Guard (tools, the settings tests) can neither verify nor sign: it keeps a new install's
+        /// profile, read-only, and never reads or writes the file.
+        internal void LoadProfile()
+        {
+            profileReadOnly = true;
+            profile = DefaultProfile();
+            profileUnknown = new GDict();
+            if (guard == null)
+                return;
+            GDict raw = CarryOver.ReadJson(files, clock, Log, PROFILE_PATH, out bool unreadable, out string readFrom);
+            bool readOnly = unreadable && CarryOver.MIGRATION_WINDOW;
+            if (raw.Count > 0)
+            {
+                object version = raw.Get("profile_version", 1L);
+                long gate = GateVersion(version);
+                if (!CarryOver.MayWrite(gate, PROFILE_VERSION))
+                {
+                    readOnly = true;
+                    CarryOver.Quarantine(files, clock, Log, readFrom, "profile_version " + VersionText(version, gate)
+                        + " is newer than this game's " + Num(PROFILE_VERSION));
+                }
+                GDict check = guard.VerifyDict(raw);
+                if (!Verified(check))
+                {
+                    readOnly = true;                   // PLAN 2.5b: a file that fails to verify is read-only
+                    CarryOver.Quarantine(files, clock, Log, readFrom, SignatureProblem(raw));
+                }
+                ApplyVerified(check);
+            }
+            profileReadOnly = readOnly;
+        }
+
+        /// _apply_saved_profile: takes a saved profile (the signed dictionary of profile.json) into Profile: verified,
+        /// brought up to this version, merged (keys this version does not know and wrongly typed values stay out of
+        /// Profile; the unknown keys are kept to write back) and sanitized; returns whether the signature matched.
+        /// One that does not match flags "save" (Guard) and, unlike Godot's, which keeps only its name, is taken in as
+        /// it reads (PLAN 2.5b: nothing is reset in the migration window), the profile then read-only: what did not
+        /// verify is never signed by this build.
+        internal bool ApplySavedProfile(GDict raw)
+        {
+            if (guard == null)
+                throw new InvalidOperationException("GameState has no Guard: a saved profile cannot be verified");
+            GDict check = guard.VerifyDict(raw ?? new GDict());
+            if (!Verified(check))
+                profileReadOnly = true;
+            return ApplyVerified(check);
+        }
+
+        /// The rest of _apply_saved_profile, for Guard.VerifyDict's answer (its "data" verified or not).
+        bool ApplyVerified(GDict check)
+        {
+            bool ok = Verified(check);
+            GDict data = check.Get("data") as GDict ?? new GDict();
+            MigrateProfile(data);
+            var unknown = new GDict();
+            foreach (KeyValuePair<string, object> e in data)
+            {
+                if (!DEFAULT_PROFILE.ContainsKey(e.Key))
+                    unknown[e.Key] = e.Value;
+            }
+            profileUnknown = unknown;
+            MergeInto(Profile, data);
+            if (!ok)
+                guard.Flag("save");
+            SanitizeProfile();
+            return ok;
+        }
+
+        static bool Verified(GDict check) => check.Get("ok") is bool ok && ok;
+
+        /// Why a profile does not verify, as its quarantine line says: no "_sig" at all, a "_sig" that is not a
+        /// non-empty text, or one that does not match.
+        static string SignatureProblem(GDict raw)
+        {
+            if (!raw.Has("_sig"))
+                return "is not signed";
+            return raw["_sig"] is string sig && sig.Length > 0 ? "has a signature that does not match" : "has a malformed signature";
+        }
+
+        /// _migrate_profile: brings a saved profile from an older version up to PROFILE_VERSION, in place, before it
+        /// is merged.
+        internal static void MigrateProfile(GDict data)
+        {
+            long version = SavedVersion(data.Get("profile_version", 1L));
+            if (version < 2)
+            {
+                // Version 2 added the guest login, the profile page's keys and the numbers per mode. A player who had
+                // chosen a name was playing already: no login for them. Until then START was the bot duel (now
+                // TRAINING GROUND) and every match counted only in the totals, so the totals become its numbers.
+                data["guest_ok"] = Flag(data.Get("name_set"));
+                data["modes"] = Dict("training", Dict("matches", data.Get("matches", 0L), "wins", data.Get("wins", 0L),
+                    "kills", data.Get("kills", 0L)));
+            }
+            if (version < 3)
+                data["history"] = new List<object>();     // version 3 keeps the last matches (HISTORY): none were kept before
+            data["profile_version"] = (long)PROFILE_VERSION;
+        }
+
+        /// _sanitize_profile: the name cleaned (ROOKIE when nothing is left), the outfit a known one, every counter a
+        /// whole number 0..COUNTER_MAX (wins never above matches, hits never above shots, headshots never above hits),
+        /// the flags bools, "created" a time up to UNIX_MAX, the avatar, banner and poses known ones, the signature
+        /// cleaned (SIGNATURE_MAX), one set of numbers per RECORD_MODES mode, and the friends, requests, recent
+        /// players, blocks and HISTORY checked entry by entry (valid ids each once, names cleaned, at most their
+        /// MAX_*). A value of another type (a profile set by hand) reads as its default; a name that is not a text
+        /// reads as str() of it (Godot 4's String() of one stops _sanitize_profile half way with a script error).
+        internal void SanitizeProfile()
+        {
+            GDict p = Profile;
+            string n = Clean(AsText(p.Get("name")), NAME_MAX);
+            p["name"] = n != "" ? n : "ROOKIE";
+            p["bundle"] = SaveTables.BundleInfoId(AsText(p.Get("bundle")));
+            foreach (string k in PROFILE_COUNTERS)
+                p[k] = Count(p.Get(k));
+            p["wins"] = Math.Min((long)p["wins"], (long)p["matches"]);
+            p["hits"] = Math.Min((long)p["hits"], (long)p["shots"]);
+            p["headshots"] = Math.Min((long)p["headshots"], (long)p["hits"]);
+            p["name_set"] = Flag(p.Get("name_set"));
+            p["guest_ok"] = Flag(p.Get("guest_ok"));
+            p["created"] = Count(p.Get("created"), UNIX_MAX);
+            if (!AvatarIdList.Contains(AsText(p.Get("avatar", ""))))
+                p["avatar"] = DEFAULT_PROFILE["avatar"];
+            if (!BANNERS.Contains(AsText(p.Get("banner", ""))))
+                p["banner"] = DEFAULT_PROFILE["banner"];
+            p["signature"] = Clean(AsText(p.Get("signature", "")), SIGNATURE_MAX);
+            p["lobby_pose"] = p.Get("lobby_pose") is string lobby && LOBBY_POSES.Contains(lobby) ? lobby : "";
+            p["victory_pose"] = p.Get("victory_pose") is string victory && VICTORY_POSES.Contains(victory) ? victory : "";
+            var modes = new GDict();
+            var savedModes = p.Get("modes") as GDict;
+            foreach (string m in RECORD_MODES.Keys)
+            {
+                var src = savedModes?.Get(m) as GDict;
+                var c = new GDict();
+                foreach (string k in MODE_COUNTERS)
+                    c[k] = Count(src?.Get(k));
+                c["wins"] = Math.Min((long)c["wins"], (long)c["matches"]);
+                modes[m] = c;
+            }
+            p["modes"] = modes;
+            p["friends"] = PlayerMap(p.Get("friends"), MAX_FRIENDS, false);
+            p["friend_in"] = PlayerMap(p.Get("friend_in"), MAX_REQUESTS, true);
+            p["friend_out"] = PlayerMap(p.Get("friend_out"), MAX_REQUESTS, true);
+            p["withdrawn"] = IdList(p.Get("withdrawn"), MAX_REQUESTS);
+            var recent = new List<object>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            IList savedRecent = ArrayOf(p.Get("recent"));
+            if (savedRecent != null)
+            {
+                foreach (object e in savedRecent)
+                {
+                    var d = e as GDict;
+                    object id = d?.Get("id");
+                    if (recent.Count < MAX_RECENT && IsId(id) && seen.Add((string)id))
+                    {
+                        recent.Add(Dict("id", id, "name", Clean(AsText(d.Get("name", "")), NAME_MAX),
+                            "t", Count(d.Get("t"), UNIX_MAX)));
+                    }
+                }
+            }
+            p["recent"] = recent;
+            p["blocked"] = BlockedList(p.Get("blocked"));
+            var history = new List<object>();
+            IList savedHistory = ArrayOf(p.Get("history"));
+            if (savedHistory != null)
+            {
+                foreach (object e in savedHistory)
+                {
+                    GDict h = HistoryEntry(e);
+                    if (h.Count > 0 && history.Count < MAX_HISTORY)
+                        history.Add(h);
+                }
+            }
+            p["history"] = history;
+        }
+
+        /// _history_entry: one HISTORY entry from saved or untrusted data (see DEFAULT_PROFILE "history"): every value
+        /// checked, names cleaned; {} when it is not one (an unknown result). A match played without internet (PLAY
+        /// WITHOUT INTERNET) also has "local": true, a win because the opponent left the match "left_by_them": true
+        /// (old entries have neither: false); a DUO / SQUAD match "size", "bots" and "with" (1 vs 1 entries keep their
+        /// ten keys).
+        internal static GDict HistoryEntry(object e)
+        {
+            if (!(e is GDict d) || !(d.Get("result") is string result) || !HISTORY_RESULTS.Contains(result))
+                return new GDict();
+            string who = d.Get("enemy") is string enemy ? Clean(enemy, NAME_MAX) : "";
+            object id = d.Get("id");
+            GDict entry = Dict("result", result,
+                "mode", d.Get("mode") is string mode && RECORD_MODES.ContainsKey(mode) ? mode : DEFAULT_MODE,
+                "enemy", who != "" ? who : "PLAYER", "id", IsId(id) ? (string)id : "",
+                "score", Count(d.Get("score"), 99), "enemy_score", Count(d.Get("enemy_score"), 99),
+                "kills", Count(d.Get("kills"), 999), "damage", Count(d.Get("damage"), 999999),
+                "headshots", Count(d.Get("headshots"), 9999), "t", Count(d.Get("t"), UNIX_MAX));
+            if (Flag(d.Get("local")))
+                entry["local"] = true;                 // PLAY WITHOUT INTERNET (HISTORY shows LONE WOLF · LOCAL)
+            if (Flag(d.Get("left_by_them")))
+                entry["left_by_them"] = true;          // won because the opponent left (HISTORY: VICTORY, OPPONENT LEFT)
+            long size = Count(d.Get("size"), 4);
+            if (size == 2 || size == 4)                // DUO / SQUAD (HISTORY shows "DUO · VS BOTS", "SQUAD · WITH NAME")
+            {
+                entry["size"] = size;
+                entry["bots"] = Count(d.Get("bots"), size * 2 - 1);
+                entry["with"] = d.Get("with") is string mate ? Clean(mate, NAME_MAX) : "";
+            }
+            return entry;
+        }
+
+        /// _count: a whole number 0..hi from a saved value (int() of a number; anything else counts as 0).
+        internal static long Count(object v, long hi = COUNTER_MAX) => GV.IsNum(v) ? Clampi(GV.Int(v), 0, hi) : 0;
+
+        /// _flag: a saved on / off value (anything but true counts as false).
+        internal static bool Flag(object v) => v is bool on && on;
+
+        /// _player_map: id -> {"name"} (with "t", a unix time, when timed) from a saved player list: valid ids only,
+        /// names cleaned, at most `limit` entries.
+        static GDict PlayerMap(object saved, int limit, bool timed)
+        {
+            var map = new GDict();
+            if (!(saved is GDict from))
+                return map;
+            foreach (KeyValuePair<string, object> e in from)
+            {
+                if (IsId(e.Key) && e.Value is GDict d && map.Count < limit)
+                {
+                    GDict entry = Dict("name", Clean(AsText(d.Get("name", "")), NAME_MAX));
+                    if (timed)
+                        entry["t"] = Count(d.Get("t"), UNIX_MAX);
+                    map[e.Key] = entry;
+                }
+            }
+            return map;
+        }
+
+        /// _id_list: player ids from a saved value: valid ids only, each once, at most `limit`.
+        static List<object> IdList(object saved, int limit)
+        {
+            var ids = new List<object>();
+            IList from = ArrayOf(saved);
+            if (from == null)
+                return ids;
+            foreach (object id in from)
+            {
+                if (ids.Count < limit && IsId(id) && !ids.Contains(id))
+                    ids.Add(id);
+            }
+            return ids;
+        }
+
+        /// _blocked_list: the saved blocks (DEFAULT_PROFILE "blocked"): valid ids only, each once, at most MAX_BLOCKED,
+        /// names cleaned. A bare id, as builds before the name was kept saved a block, is a block without a name.
+        static List<object> BlockedList(object saved)
+        {
+            var blocks = new List<object>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            IList from = ArrayOf(saved);
+            if (from == null)
+                return blocks;
+            foreach (object e in from)
+            {
+                GDict d = e as GDict ?? Dict("id", e);
+                object id = d.Get("id");
+                if (blocks.Count < MAX_BLOCKED && IsId(id) && seen.Add((string)id))
+                {
+                    blocks.Add(Dict("id", id, "name", d.Get("name") is string who ? Clean(who, NAME_MAX) : "",
+                        "t", Count(d.Get("t"), UNIX_MAX)));
+                }
+            }
+            return blocks;
+        }
+
+        /// _mode_counts: a mode's numbers in the profile (profile.modes[m]: matches, wins, kills; m a key of
+        /// RECORD_MODES); an unknown mode counts as the default one. Missing numbers (a profile set by hand) start
+        /// at 0.
+        GDict ModeCounts(string m)
+        {
+            GDict modes = Map("modes");
+            if (!modes.Has(DEFAULT_MODE))
+                modes[DEFAULT_MODE] = ZeroCounts();
+            bool known = m != null && RECORD_MODES.ContainsKey(m);
+            if (known && !modes.Has(m))
+                modes[m] = ZeroCounts();
+            string key = known ? m : DEFAULT_MODE;
+            if (modes[key] is GDict counts)
+                return counts;
+            counts = ZeroCounts();
+            modes[key] = counts;
+            return counts;
+        }
+
+        static GDict ZeroCounts() => Dict("matches", 0L, "wins", 0L, "kills", 0L);
+
+        /// clean_text: see CleanText. Godot walks the text's code points: a pair of surrogates is one (dropped).
+        static string Clean(string t, int maxLen)
+        {
+            string upper = GStr.ToUpper(GStr.StripEdges(t ?? ""));
+            var kept = new StringBuilder(upper.Length);
+            for (int i = 0; i < upper.Length; i++)
+            {
+                char ch = upper[i];
+                if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == ' ' || ch == '_' || ch == '-' || ch == '.')
+                {
+                    kept.Append(ch);
+                }
+                else if (ch >= 'À')
+                {
+                    int units = char.IsHighSurrogate(ch) && i + 1 < upper.Length && char.IsLowSurrogate(upper[i + 1]) ? 2 : 1;
+                    kept.Append(FoldLetter(upper.Substring(i, units)));
+                    i += units - 1;
+                }
+            }
+            return GStr.Substr(GStr.StripEdges(kept.ToString()), 0, maxLen);
+        }
+
+        /// _fold_letter: the plain letter (a FOLD key) of an accented capital, "" for anything else (Godot's
+        /// contains("") is false: "" too).
+        internal static string FoldLetter(string ch)
+        {
+            if (string.IsNullOrEmpty(ch))
+                return "";
+            foreach (KeyValuePair<string, string> e in FOLD)
+            {
+                if (e.Value.IndexOf(ch, StringComparison.Ordinal) >= 0)
+                    return e.Key;
+            }
+            return "";
+        }
+
+        /// A new install's profile: DEFAULT_PROFILE.duplicate(true), in its order (its dictionaries GDict, its lists
+        /// List<object>); a new deep copy each call.
+        public static GDict DefaultProfile() => (GDict)Mutable(DEFAULT_PROFILE);
+
+        static object Mutable(object v)
+        {
+            switch (v)
+            {
+                case ReadOnlyDictionary<string, object> d:
+                    var copy = new GDict();
+                    foreach (KeyValuePair<string, object> e in d)
+                        copy[e.Key] = Mutable(e.Value);
+                    return copy;
+                case ReadOnlyCollection<object> items:
+                    var list = new List<object>(items.Count);
+                    foreach (object x in items)
+                        list.Add(Mutable(x));
+                    return list;
+                default:
+                    return v;
+            }
+        }
+
+        static ReadOnlyCollection<string> MakeAvatarIds()
+        {
+            var ids = new List<string> { (string)DEFAULT_PROFILE["avatar"] };
+            ids.AddRange(AVATAR_ART);
+            ids.AddRange(SaveTables.BUNDLE_INFO_IDS);
+            return ids.AsReadOnly();
+        }
+
+        /// Profile[key] as the dictionary it holds: one that is missing or not a dictionary (a profile set by hand,
+        /// where game.gd stops with a script error) is replaced by an empty one first.
+        GDict Map(string key)
+        {
+            GDict p = Profile;
+            if (p.Get(key) is GDict d)
+                return d;
+            d = new GDict();
+            p[key] = d;
+            return d;
+        }
+
+        /// Profile[key] as the list it holds (a List<object>): another list's items are copied into one, anything
+        /// else (a profile set by hand) is replaced by an empty one first.
+        List<object> Items(string key)
+        {
+            GDict p = Profile;
+            object v = p.Get(key);
+            if (v is List<object> list)
+                return list;
+            list = new List<object>();
+            IList other = ArrayOf(v);
+            if (other != null)
+            {
+                foreach (object x in other)
+                    list.Add(x);
+            }
+            p[key] = list;
+            return list;
+        }
+
+        /// v as Godot's Array (GV: a List<object> or another IList), else null.
+        static IList ArrayOf(object v) => GV.TypeOf(v) == GV.T.Array ? (IList)v : null;
+
+        /// is_player_id (see IsPlayerId).
+        static bool IsId(object id) => id is string s && SaveTables.IsIdText(s);
+
+        /// String(v) where game.gd converts a value it expects to be a text: the text itself, "" for null, else
+        /// str() of it (Godot 4's String() of a number is a script error).
+        static string AsText(object v) => v == null ? "" : GV.Str(v);
+
+        /// int(v) where game.gd reads a number it keeps or made itself (a counter, a result, a team roster, the room's
+        /// rules): a number, bool or text as int() reads it; anything else (null, a list or a dictionary, where int()
+        /// stops game.gd with a script error) reads as `otherwise`.
+        static long IntOr(object v, long otherwise)
+        {
+            switch (GV.TypeOf(v))
+            {
+                case GV.T.Int:
+                case GV.T.Float:
+                case GV.T.Bool:
+                case GV.T.String:
+                    return GV.Int(v);
+                default:
+                    return otherwise;
+            }
+        }
+
+        static long Clampi(long v, long lo, long hi) => v < lo ? lo : (v > hi ? hi : v);
+
+        /// A long as an int, past int's range its end (Godot's int is 64-bit).
+        static int ToInt32(long v) => v > int.MaxValue ? int.MaxValue : (v < int.MinValue ? int.MinValue : (int)v);
+
+        /// int(Time.get_unix_time_from_system()): the clock's wall time in whole seconds (the system's when the
+        /// GameState has no clock).
+        long UnixNow() => clock != null ? GV.Int(clock.UnixTime) : DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        /// LW_ROUNDS_TO_WIN where game.gd reads it (not OS.has_feature("template")), else "".
+        static string TestRoundsToWin()
+        {
+            IPlatform platform = Service<IPlatform>();
+            if (platform == null || platform.HasFeature("template"))
+                return "";
+            return Environment.GetEnvironmentVariable("LW_ROUNDS_TO_WIN") ?? "";
         }
 
         // ---------------------------------------------------------------- the saves' files (game.gd)
@@ -664,6 +1564,18 @@ namespace WolfArena.Save
                 d.Add((string)keysAndValues[i], keysAndValues[i + 1]);
             return new ReadOnlyDictionary<string, object>(d);
         }
+
+        /// A dictionary literal: the keys in their order.
+        static GDict Dict(params object[] keysAndValues)
+        {
+            var d = new GDict();
+            for (int i = 0; i < keysAndValues.Length; i += 2)
+                d[(string)keysAndValues[i]] = keysAndValues[i + 1];
+            return d;
+        }
+
+        /// An empty list of DEFAULT_PROFILE (read-only; DefaultProfile() makes each a List<object>).
+        static ReadOnlyCollection<object> NoItems() => Array.AsReadOnly(new object[0]);
 
         static ReadOnlyDictionary<string, string> Texts(params string[] keysAndValues)
         {

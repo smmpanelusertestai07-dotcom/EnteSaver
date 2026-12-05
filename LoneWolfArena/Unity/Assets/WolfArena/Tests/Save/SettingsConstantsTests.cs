@@ -1,7 +1,8 @@
 // Data lane: every constant of autoload/game.gd at the pin 19eeff1 against Goldens/Save/game_constants.json (made by
 // make_save.gd with Godot 4.7.2: each value with its Godot types, in the file's order). GameState holds each under its
 // Godot name, unchangeable (a const, or a static readonly read-only collection), with Godot's types (ints as long)
-// and, for dictionaries, Godot's key order. The profile's constants come with STEP 1e (Step1e below).
+// and, for dictionaries, Godot's key order (the profile's too: DEFAULT_PROFILE's dictionaries and lists, read-only all
+// the way down).
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -14,12 +15,6 @@ namespace WolfArena.Save.Tests
 {
     public class SettingsConstantsTests
     {
-        /// game.gd's constants STEP 1e ports with the profile. Take a name off once GameState has it.
-        static readonly string[] Step1e = {
-            "DEFAULT_PROFILE", "LOBBY_POSES", "VICTORY_POSES", "PROFILE_COUNTERS", "MODE_COUNTERS", "COUNTER_MAX", "UNIX_MAX",
-            "NAME_MAX", "SIGNATURE_MAX", "MAX_FRIENDS", "MAX_REQUESTS", "MAX_RECENT", "MAX_BLOCKED", "MAX_HISTORY",
-            "HISTORY_RESULTS", "BANNERS", "AVATAR_ART", "FOLD" };
-
         [Test]
         public void EveryConstantOfGameGdIsAGameStateMemberWithGodotsValueAndTypes()
         {
@@ -31,18 +26,13 @@ namespace WolfArena.Save.Tests
             foreach (string name in constants.Keys)
             {
                 FieldInfo f = typeof(GameState).GetField(name, BindingFlags.Public | BindingFlags.Static);
-                if (Array.IndexOf(Step1e, name) >= 0)
-                {
-                    Assert.That(f, Is.Null, name + " is ported: take it off Step1e");
-                    continue;
-                }
                 Assert.That(f, Is.Not.Null, "GameState." + name);
                 Assert.That(f.IsLiteral || f.IsInitOnly, Is.True, name + " cannot be changed (const or static readonly)");
                 var entry = (GoldenObject)constants[name];
                 AssertSame(f.GetValue(null), entry["value"], entry["types"], name, true);
                 ported.Add(name);
             }
-            Assert.That(ported.Count, Is.EqualTo(30), string.Join(", ", ported));
+            Assert.That(ported.Count, Is.EqualTo(48), string.Join(", ", ported));
         }
 
         [Test]

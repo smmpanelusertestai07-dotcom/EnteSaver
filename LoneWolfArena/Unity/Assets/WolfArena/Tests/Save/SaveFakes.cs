@@ -196,17 +196,32 @@ namespace WolfArena.Save.Tests
             userPath.StartsWith("user://", StringComparison.Ordinal) ? userPath.Substring(7) : userPath;
     }
 
-    /// The parts of the foundation lane's Godot runtime (GDict, GV, GodotJson, GMath) the save code runs on. While
-    /// this branch has only the contract's stubs, a test that needs one is skipped with that reason (Ignore), and it
-    /// runs as it is once that part is merged. Each test asks only for what its code uses, so a part merged before
-    /// the others runs its tests at once: the foundation lane's GDict, GV and GodotJson came before its GMath, and
-    /// with them the ReadJson, WriteJson and signed-dictionary proofs (NeedJson) run while the settings tests (Need:
-    /// the settings sanitizer clamps with GMath) wait. No Save test is skipped once all four are merged. Only a stub
+    /// The parts of the foundation lane's Godot runtime (GDict, GV, GodotJson, GStr, GMath, Pcg32) the save code runs
+    /// on. While this branch has only the contract's stubs, a test that needs one is skipped with that reason
+    /// (Ignore), and it runs as it is once that part is merged. Each test asks only for what its code uses, so a part
+    /// merged before the others runs its tests at once: the foundation lane's GDict, GV, GodotJson and GStr came
+    /// before its GMath and Pcg32, and with them the ReadJson, WriteJson and signed-dictionary proofs (NeedJson) and
+    /// the profile (NeedProfile) run while the settings tests (Need: the settings sanitizer clamps with GMath) and
+    /// RandomName's (NeedRng) wait. No Save test is skipped once all are merged. Only a stub
     /// (NotImplementedException) skips: a merged part that misbehaves fails its tests.
     internal static class Runtime
     {
         /// GDict and GodotJson: CarryOver.ReadJson, GameState.WriteJson, Guard's signed dictionaries.
         public static void NeedJson() => Need("GDict and GodotJson", ProbeJson);
+
+        /// GDict, GV, GodotJson and GStr: GameState's profile (read, verified, migrated and sanitized with GV and
+        /// GStr, signed and written). The profile half clamps without GMath, so it runs while GMath waits.
+        public static void NeedProfile() => Need("GDict, GV, GodotJson and GStr", () =>
+        {
+            ProbeJson();
+            GV.Int(GV.Float(GV.Str(1L)));
+            GV.Truthy(new GDict());
+            GStr.Substr(GStr.StripEdges(GStr.ToUpper(" probe ")), 0, 2);
+            GStr.Format("%02d", 7L);
+        });
+
+        /// Godot's global random numbers (Pcg32.Global: seed(), pick_random, randi_range): GameState.RandomName.
+        public static void NeedRng() => Need("Pcg32", () => Pcg32.Global.Randi());
 
         /// All four: GameState's settings (read, migrated with GV, sanitized with GMath, written).
         public static void Need() => Need("GDict, GV, GodotJson and GMath", () =>

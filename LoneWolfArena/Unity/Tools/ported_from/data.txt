@@ -13,17 +13,23 @@ autoload/guard.gd 19eeff1 6882252   Save/Guard.cs: all of it (SPEED_* and CERT_I
     _ready as the constructor, next_mask, checksum, flag, _reset_clock, _process, speed_window, sign_text, _canonical,
     sign_dict, verify_dict, _check_signature, _signature_state, signer_digests); KEYS_SCRIPT and build_keys() are
     WolfArena.App.BuildKeys (STEP 2c)
-autoload/game.gd 19eeff1 ab0fb96   Save/GameState.cs, the settings half (STEP 1d): its constants but the profile's
-    (STEP 1e); settings with the mode, team_size, practice and duel accessors; _ready's settings load (LoadAll,
-    LoadSettings), _merge_into, _apply_saved_settings, _migrate_settings, reset_settings, _sanitize_settings,
-    save_settings, persist_settings, _save_json, read_json (CarryOver.ReadJson, PLAN 2.5b's quarantine in place of
-    starting fresh), write_json (WriteJson), crosshair_scale, fps_options_for, vibration_on. apply_settings and
-    start_auto_graphics are the engine half's (the hooks ApplySettingsHook, StartAutoGraphicsHook); the autotest
-    mode (_load_json and _save_json skip the files) is not ported
+autoload/game.gd 19eeff1 ab0fb96   Save/GameState.cs: every constant (FOLD too). The settings half (STEP 1d): settings
+    with the mode, team_size, practice and duel accessors; _ready's settings load (LoadAll, LoadSettings),
+    _merge_into, _apply_saved_settings, _migrate_settings, reset_settings, _sanitize_settings, save_settings,
+    persist_settings, _save_json, read_json (CarryOver.ReadJson, PLAN 2.5b's quarantine in place of starting fresh),
+    write_json (WriteJson), crosshair_scale, fps_options_for, vibration_on. The profile half (STEP 1e): profile,
+    last_result, team_match, room_rules; _ready's profile load (LoadAll, LoadProfile: PLAN 2.5 b, c's guards in place
+    of keeping only the name and saving), _apply_saved_profile, _migrate_profile, _sanitize_profile, _history_entry,
+    _count, _flag, _player_map, _id_list, _blocked_list, save_profile, team_type, set_team_type, mode_name,
+    rounds_to_win, is_player_id, avatar_ids, is_friend, add_friend, remove_friend, is_blocked, blocked_ids, block,
+    block_lifts, unblock, random_name, clean_name, clean_text, _fold_letter, count_match, record_match, _mode_counts,
+    team_mate_name, level, level_progress, mark. apply_settings and start_auto_graphics are the engine half's (the
+    hooks ApplySettingsHook, StartAutoGraphicsHook); hud_layout and save_hud_layout the hud lane's; the autotest mode
+    (_load_json and _save_json skip the files) is not ported
 # Godot tests ported (cases):
 tests/guard_check.gd 19eeff1 3154cff   Guard's half (a flag from before the match is there when it starts, reported once):
     Tests/Save/GuardTests.GuardCheck_AFlagFromBeforeTheMatchIsThereWhenTheMatchStarts; the voided match, its results
     and no XP are the arena lane's
 tests/run_tests.gd 19eeff1 ab0fb96   _test_signer_digests: 6 of 6 (GuardTests.TestSignerDigests); _test_guard: the 3 speed
     checks (GuardTests.TestGuard_SpeedCheck) and the 5 signed-profile checks (GuardDictTests.TestGuard_SignedProfile);
-    its SecureNum checks are SecureNum's (foundation), its name and profile checks GameState's (STEP 1e-1f)
+    its SecureNum checks are SecureNum's (foundation), its name and profile checks GameState's (STEP 1f)

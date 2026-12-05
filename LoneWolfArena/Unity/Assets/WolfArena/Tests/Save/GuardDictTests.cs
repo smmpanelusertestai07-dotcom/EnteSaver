@@ -16,6 +16,7 @@ namespace WolfArena.Save.Tests
 {
     public class GuardDictTests
     {
+        const string StringNameKey = "(StringName)";
         static GoldenObject Golden => GuardTests.Golden;
 
         [Test]
@@ -161,16 +162,20 @@ namespace WolfArena.Save.Tests
         }
 
         /// actual is the golden's value with the golden's Godot types: dictionaries with the same keys in the same
-        /// order, ints as long, floats as the same double.
+        /// order, ints as long, floats as the same double. A StringName key (GDScript's d.t = v: "(StringName)t" in
+        /// the types, "t" in the value) is a String key here: GDict's keys are strings, and Godot hashes, compares and
+        /// writes the two alike (only a first load holds one: JSON gives it back as a String).
         internal static void AssertTyped(object actual, object value, object types, string where)
         {
             if (types is GoldenObject keys)
             {
                 Assert.That(actual, Is.TypeOf<GDict>(), where);
                 var d = (GDict)actual;
-                Assert.That(d.Keys(), Is.EqualTo(keys.Keys), where + ": the keys in order");
-                foreach (string k in keys.Keys)
-                    AssertTyped(d[k], ((GoldenObject)value)[k], keys[k], where + "." + k);
+                List<string> names = keys.Keys.ConvertAll(k =>
+                    k.StartsWith(StringNameKey, StringComparison.Ordinal) ? k.Substring(StringNameKey.Length) : k);
+                Assert.That(d.Keys(), Is.EqualTo(names), where + ": the keys in order");
+                for (int i = 0; i < names.Count; i++)
+                    AssertTyped(d[names[i]], ((GoldenObject)value)[names[i]], keys[keys.Keys[i]], where + "." + names[i]);
                 return;
             }
             if (types is List<object> items)
