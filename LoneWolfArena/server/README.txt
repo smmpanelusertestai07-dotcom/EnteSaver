@@ -37,7 +37,8 @@ FILES
                              session.js, password.js: logging in; db.js: the guarded change; home.js,
                              withdrawals.js, users.js, books.js, rooms.js, runtime.js, log.js: the
                              pages); ui/ the page itself (index.html, panel.css, panel.js, icon.svg,
-                             served by the Worker); tools/make_admin.mjs (an admin user);
+                             served by the Worker with the game's two fonts from dl/site/);
+                             tools/make_admin.mjs (an admin user);
                              tools/ui_smoke.mjs (an optional check in a real browser)
   dl/                        Worker "wa-dl": the private download site of the APK (DOWNLOAD SITE
                              below). dl/wrangler.toml (the KV binding of the APK's parts, the D1
@@ -325,9 +326,9 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
       password" get the same answer after the same work. An IP is kept only as a keyed hash.
     - CSRF: every API call needs the header X-WA-Admin: 1; a change is a POST with JSON and the
       panel's own Origin; a GET never changes anything. Every answer carries the CSP (the page's
-      own scripts, styles, images and calls only; never framed), nosniff, DENY, no-referrer, HSTS,
-      no-store and noindex. The page has no inline script or style and shows players' text only as
-      text.
+      own scripts, styles, fonts, images and calls only; never framed), nosniff, DENY,
+      no-referrer, HSTS, no-store and noindex. The page has no inline script or style and shows
+      players' text only as text.
     - Every change writes its audit row (who, when, what, before and after, the reason) in the same
       D1 batch as the change; a money change runs only where its audit row was written, once per op
       token, so a double tap or two admins pay or refund once. Nothing in the panel deletes the log.

@@ -1,13 +1,16 @@
 // wa-admin's router: the secret path, the page's own files, the API (its CSRF rules, the session),
 // and the answers to everything else (the bare 404).
 //
-//   /<ADMIN_PATH>/            the page (ui/index.html), with panel.css, panel.js, icon.svg next to it
+//   /<ADMIN_PATH>/            the page (ui/index.html), with panel.css, panel.js, icon.svg and the
+//                             game's two fonts (the download site's files) next to it
 //   /<ADMIN_PATH>/api/<name>  the API: JSON; GET reads, POST changes (http.js guard)
 //   anything else             404 "Not found", the same answer for every path
 import PAGE_HTML from '../ui/index.html';
 import PANEL_CSS from '../ui/panel.css';
 import PANEL_JS from '../ui/panel.js';
 import ICON_SVG from '../ui/icon.svg';
+import TITLE_FONT from '../../dl/site/bebas.woff2';
+import UI_FONT from '../../dl/site/rajdhani-700.woff2';
 import { HttpError, body, fail, guard, json, notFound, respond, secretOf, within } from './http.js';
 import { endSession, login, logout, logoutAll, me, passwordCheck, passwordSet, sessionOf, sessions } from './session.js';
 import { bonusAll, bonusPreview, home } from './home.js';
@@ -23,6 +26,8 @@ const FILES = {
   'panel.css': ['text/css; charset=utf-8', PANEL_CSS],
   'panel.js': ['text/javascript; charset=utf-8', PANEL_JS],
   'icon.svg': ['image/svg+xml', ICON_SVG],
+  'bebas.woff2': ['font/woff2', TITLE_FONT],
+  'rajdhani-700.woff2': ['font/woff2', UI_FONT],
 };
 
 // "<METHOD> <name>" -> [handler, open (no session needed)]
@@ -73,8 +78,8 @@ export async function handle(req, env, now) {
   if (rest === undefined) return respond(308, '', 'text/plain; charset=utf-8', { location: `/${secret}/` });
   if (Object.hasOwn(FILES, rest)) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return notFound();
-    const [type, text] = FILES[rest];
-    return respond(200, req.method === 'HEAD' ? null : text, type);
+    const [type, body] = FILES[rest];
+    return respond(200, req.method === 'HEAD' ? null : body, type);
   }
   const route = rest.startsWith('api/') ? API.get(`${req.method} ${rest.slice(4)}`) : undefined;
   if (!route) return notFound();

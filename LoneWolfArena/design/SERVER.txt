@@ -573,15 +573,18 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
   secret (32 to 128 of A-Z a-z 0-9 _ -), never in a file or a test. Any other path, a wrong
   ADMIN_PATH, or no secret set: the same bare 404 "Not found" (the same body and headers);
   "/<ADMIN_PATH>" without its slash: 308 to the page. The page (ui/index.html, panel.css, panel.js,
-  icon.svg) is served by the Worker itself: no framework, no CDN, no request anywhere else; one
-  single-page app, phone first (from 360 px: a bottom bar HOME, WITHDRAWALS, USERS, MORE; from
-  900 px a side bar), in the game's colours (charcoal, its cyan for what can be pressed, amber for
-  money that needs the owner), with the game's words for the wallets: DEPOSIT (COINS) and WINNING
-  (DIAMONDS). Every change is asked in a sheet first (what will happen, then YES) and ends with a
-  message (one at a time: a new one takes the last one's place at once, so they never pile up over
-  the page; gone after a few seconds or at a tap); the keyboard then stays where it was (the button
-  pressed, or its copy on the page drawn again, else the page title); its icons are its own inline
-  SVGs (a <template> in index.html).
+  icon.svg, and the game's two fonts: the download site's own files dl/site/bebas.woff2 and
+  rajdhani-700.woff2, bundled once more) is served by the Worker itself: no framework, no CDN, no
+  request anywhere else; one single-page app, phone first (from 360 px: a bottom bar HOME,
+  WITHDRAWALS, USERS, MORE; from 900 px a side bar), in the site's look (WEB LOOK: the same tokens;
+  the game's START gold for the main action of a view or a row, cyan for what can be pressed or is
+  chosen, the emblem's orange for what needs the owner, green for done, red for refused or
+  dangerous), with the game's words for the wallets: DEPOSIT (COINS) and WINNING (DIAMONDS). Every
+  change is asked in a sheet first (what will happen, then YES) and ends with a message (one at a
+  time: a new one takes the last one's place at once, so they never pile up over the page; gone
+  after a few seconds or at a tap); the keyboard then stays where it was (the button pressed, or its
+  copy on the page drawn again, else the page title); its icons are its own inline SVGs (a
+  <template> in index.html).
 - THE API: /<ADMIN_PATH>/api/<name>, JSON in and out ({ok: true, ...} / {ok: false, err, ...}); a GET
   reads, a POST changes. Every call needs the header X-WA-Admin: 1 (and, when the browser sends
   Sec-Fetch-Site, "same-origin"); a POST also an Origin equal to the panel's own and Content-Type
@@ -590,14 +593,14 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
   400 "bad" {field, msg}, 404 "none", 409 (see each change), 429 "slow" {wait} (with Retry-After),
   500 "server". A method or a name the API does not have: the bare 404.
 - EVERY ANSWER (the 404 too): Content-Security-Policy "default-src 'none'; script-src 'self';
-  style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self';
-  frame-ancestors 'none'", X-Content-Type-Options nosniff, X-Frame-Options DENY, Referrer-Policy
-  no-referrer, Strict-Transport-Security max-age=63072000; includeSubDomains, Cache-Control
-  no-store, X-Robots-Tag noindex, nofollow, noarchive, Cross-Origin-Opener-Policy and
+  style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none';
+  form-action 'self'; frame-ancestors 'none'", X-Content-Type-Options nosniff, X-Frame-Options DENY,
+  Referrer-Policy no-referrer, Strict-Transport-Security max-age=63072000; includeSubDomains,
+  Cache-Control no-store, X-Robots-Tag noindex, nofollow, noarchive, Cross-Origin-Opener-Policy and
   Cross-Origin-Resource-Policy same-origin, a Permissions-Policy that denies the camera, the
-  microphone, the location, payments and USB. The page has no inline script or style, and puts
-  every text from the database (players' names, UPI ids, notes, reasons, the notice) into the page
-  only as text, never as markup.
+  microphone, the location, payments and USB. The page has no inline script or style, and puts every
+  text from the database (players' names, UPI ids, notes, reasons, the notice) into the page only as
+  text, never as markup.
 - LOGIN: admin_users; there is no default user and no built-in password: admin/tools/make_admin.mjs
   (the name and the password from the environment or stdin, never the command line) prints the
   INSERT for `wrangler d1 execute`; the same name again sets a new password. Name: 3 to 32 of a-z 0-9
@@ -854,8 +857,8 @@ the web pages, so the site, the admin panel and the game look like one product)
   for what can be pressed or is pointed at (links, the focus ring, labels, icons); the emblem's
   orange (ember) for glow and for notes. Bebas Neue for titles and Rajdhani Bold for labels and
   buttons (the game's own fonts, SIL OFL, WOFF2 subsets in dl/site/), the phone's own font for
-  reading. The admin panel is to take the same tokens, names and values, adding only its state
-  colours in the same naming; until it does, ADMIN PANEL describes its look.
+  reading. The admin panel (admin/ui/panel.css) takes the same tokens, names and values, adding
+  only its state colours in the same naming and the sizes of its frame (ADMIN PANEL LOOK below).
 - THE TOKENS. Surfaces: --bg #0e0b12 (the page; also its theme-color, the browser's own bar),
   --bg-2 #151019 (the screenshots' band), --card #1b1522 and --card-2 #241c2d (a box: a feature, a
   step, TERMS, PRIVACY, the build card), --sunk (black at 28%: a fact in the build card), --line and
@@ -892,6 +895,24 @@ the web pages, so the site, the admin panel and the game look like one product)
   layout shift: every picture has its width and height, the fonts are preloaded. Icons: one SVG
   sprite in the page (<symbol>s on a 24 px grid, round strokes, currentColor), never a picture file
   or an icon font.
+- ADMIN PANEL LOOK (admin/test/look.test.mjs checks each): the site's tokens with the site's values,
+  and only these of its own: --good #73e680 (done, paid, on: the game's green), --bad #ff7468
+  (refused, blocked: the game's red, lighter for words on the dark), each with its -soft (12%) and
+  -line; --bad-fill #c0392b (the danger button, --text on it 5.1:1); --ember-ink (the number of
+  withdrawals waiting on --ember); --gold-soft, --violet, --violet-soft (a player's initial, with
+  --cyan, --ember and --good); --shadow-3 (what floats: a message, a sheet); --r-pill, --tap-lg
+  (48 px buttons and fields), --side, --tabbar, --safe-b (the frame). The same rules as the site's
+  (tokens only outside :root; every token used is set and used; hover only for a mouse; one focus
+  ring, 3 px of --cyan, never taken away; a field's hugs its edge), and every class the style sheet
+  names is one the page draws. Gold is the main action of a view or of a row (LOG IN, REVIEW, YES,
+  a request's DONE); titles in Bebas Neue (the page in the top bar, a sheet), labels, buttons,
+  tabs and badges in Rajdhani Bold, sentences, names and numbers in the phone's font (its digits
+  line up; it has the rupee sign). Contrast from the tokens on the panel's surfaces (the page, the
+  side and tab bars, a card, a sheet, a field, a chosen tab, NEEDS YOU, a done or refused note):
+  every text colour 4.5:1 or more; the lowest on a card: --bad 6.8, --ember 7.1, --text-3 7.4:1.
+  Its few animations (a busy button's ring, the loading shapes, the progress line, a message or a
+  sheet coming in) all stop with prefers-reduced-motion. The mark (index.html i-mark, icon.svg on
+  --bg) is the game's emblem in its own orange.
 
 CLIENT (the game)
 - ServerApi (autoload "Server"): one queue, one request at a time, 8 s timeout, signs with Cloud.
