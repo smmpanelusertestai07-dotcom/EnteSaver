@@ -52,7 +52,8 @@ adb shell svc wifi disable >/dev/null 2>&1
 adb shell svc data disable >/dev/null 2>&1
 for ((i = 0; i < 90; i += 3)); do net_state | grep -q "network: none" && break; sleep 3; done
 log "$(net_state) (airplane mode: $(adb shell cmd connectivity airplane-mode 2>/dev/null | tr -d '\r'))"
-net_state | grep -q "network: none" || { log "THE EMULATOR IS STILL ONLINE: the game would talk to the live server"; exit 5; }
+net_state | grep -q "network: none" || { log "THE EMULATOR IS STILL ONLINE: the game would talk to the live server"
+  adb logcat -d > "$OUT/logcat.txt"; exit 5; }
 # Android is still settling a fresh install for a moment (its broadcasts, the resource overlays).
 # A game started in that moment can have its screen recreated by Android before the engine has
 # started, and the engine then closes the app: seen on a just-booted emulator, where the screen was
