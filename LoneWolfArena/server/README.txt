@@ -90,8 +90,10 @@ TEST
   change, make_admin.mjs, every list, every change's effect on the wallets, the ledger, the states
   and the audit log (double taps, two admins at once, the money rules after each), a payment that
   comes after a DELETE, BONUS TO ALL with the one-time "Welcome bonus", the settings and wa-api
-  obeying them, names like <img src=x onerror=alert(1)> coming back as plain data, and HOME's
-  DOWNLOADS (also without migration 0010). For the download site: the secret path (the bare 404
+  obeying them, names like <img src=x onerror=alert(1)> coming back as plain data, HOME's
+  DOWNLOADS (also without migration 0010), the panel's look (the site's tokens, WCAG AA from them,
+  the game's fonts: admin/test/look.test.mjs) and its words (short, true, the game's names:
+  admin/test/panel.test.mjs). For the download site: the secret path (the bare 404
   everywhere else, the token compare, no token set), the headers on every answer, the page (every
   build field, no money word anywhere, no script, nothing from elsewhere, the token never in it),
   the APK (whole, HEAD, every Range edge: the first and the last byte, across part boundaries,
