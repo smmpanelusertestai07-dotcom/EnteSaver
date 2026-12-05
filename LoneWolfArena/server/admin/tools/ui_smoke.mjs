@@ -21,7 +21,8 @@
 // area not cut by a box or another link), big number split or wider than its card, UPI id broken
 // inside a word, field showing its hint and its error at once, chosen tab or chip out of sight in
 // its strip (and on a tablet or desktop a player's tab), control with no name for a screen
-// reader, or a database that does not show what the page said it did. Screenshots of every step
+// reader, more than one message (toast) at once or one a tap does not close, or a database that
+// does not show what the page said it did. Screenshots of every step
 // go to --out for a person to look at.
 //
 // Needs Playwright (the npm package "playwright") and Chrome or Chromium on the machine; neither is
@@ -256,7 +257,7 @@ async function check(page, tag, out, name, fullPage = true) {
   await page.waitForTimeout(200);
   const view = page.viewportSize().width;
   const found = await page.evaluate((wide) => {
-    const res = { width: document.documentElement.scrollWidth, imgs: document.querySelectorAll('img').length, small: [], unnamed: [], cut: [], split: [], strips: [], twice: [] };
+    const res = { width: document.documentElement.scrollWidth, imgs: document.querySelectorAll('img').length, toasts: document.querySelectorAll('.toast').length, small: [], unnamed: [], cut: [], split: [], strips: [], twice: [] };
     const what = (el) => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : ''} "${(el.textContent || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().slice(0, 30)}"`;
     const top = document.querySelector('dialog[open]') || document;
     // (shown: not in a closed DETAILS, not hidden)
@@ -342,6 +343,7 @@ async function check(page, tag, out, name, fullPage = true) {
   }, tag !== 'phone');
   if (found.width > view) problems.push(`${tag} ${name}: the page is ${found.width} px wide on a ${view} px screen`);
   if (found.imgs) problems.push(`${tag} ${name}: an <img> element is on the page (text put in as markup?)`);
+  if (found.toasts > 1) problems.push(`${tag} ${name}: ${found.toasts} messages at once (they pile up over the page: one at a time)`);
   for (const x of [...new Set(found.small)].slice(0, 6)) problems.push(`${tag} ${name}: smaller than 44 px: ${x}`);
   for (const x of [...new Set(found.cut)].slice(0, 6)) problems.push(`${tag} ${name}: a link's tap area is cut: ${x}`);
   for (const x of [...new Set(found.split)].slice(0, 6)) problems.push(`${tag} ${name}: ${x.startsWith('the UPI id') ? x : `a big number does not fit: ${x}`}`);
@@ -355,7 +357,12 @@ async function check(page, tag, out, name, fullPage = true) {
 
 const title = (page, name) => page.getByRole('heading', { level: 1, name, exact: true }).waitFor();
 const sheet = (page, name) => page.getByRole('dialog', { name, exact: true });
-const toast = (page, text) => page.locator('.toasts .toast').filter({ hasText: text }).first().waitFor();
+// the message after a change: there, and alone (a new one takes the last one's place at once)
+async function toast(page, text) {
+  await page.locator('.toasts .toast').filter({ hasText: text }).first().waitFor();
+  const n = await page.locator('.toast').count();
+  assert.ok(n <= 1, `"${text}" is one of ${n} messages at once: they pile up over the page (one at a time)`);
+}
 const tab = (page, name) => page.locator('nav.tabbar').getByRole('link', { name }).click();
 // where the keyboard is: "button ADD", "h1 PLAYER" (never "body": a keyboard or screen reader user
 // would have to start again from the top)
@@ -431,6 +438,10 @@ async function phone(browser, base, origin, env, d, out) {
   const ravi = page.locator('div.wd').filter({ hasText: 'ravi.kumar@ybl' }).first();
   await ravi.getByRole('button', { name: 'Copy the UPI id' }).click();
   await toast(page, 'Copied the UPI id.');
+  // a tap closes a message (it does not stay its seconds over the request's buttons)
+  const copied = page.locator('.toasts .toast').filter({ hasText: 'Copied the UPI id.' });
+  await copied.click();
+  await copied.waitFor({ state: 'detached', timeout: 1000 });
   let answers = 0;
   page.on('request', (r) => {
     if (r.url().endsWith('/api/withdrawals/answer')) answers += 1;

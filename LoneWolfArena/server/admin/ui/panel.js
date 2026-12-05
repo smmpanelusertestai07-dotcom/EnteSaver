@@ -563,15 +563,17 @@
   const rowsOf = (list, row, empty) => h('div.rows', null, list.length ? list.map(row) : empty);
 
   // ---------------------------------------------------------------- toasts
-  // (inside the open sheet while there is one: a modal dialog covers everything else)
+  // The message after a change: one at a time, so messages never pile up over the page (a new one
+  // takes the last one's place at once; the live region stays, so a screen reader reads the new
+  // one); gone after a few seconds or at a tap. Inside the open sheet while there is one: a modal
+  // dialog covers everything else.
   const toastBox = h('div.toasts', { role: 'status', 'aria-live': 'polite' });
 
   function toast(text, kind = 'good') {
     const host = document.querySelector('dialog.sheet[open]') || document.body;
     if (toastBox.parentNode !== host) host.append(toastBox);
     const t = h('div.toast', { cls: kind === 'bad' ? 'toast-bad' : '' }, icon(kind === 'bad' ? 'alert' : 'check'), h('span', { text }));
-    toastBox.append(t);
-    while (toastBox.children.length > 3) toastBox.firstElementChild.remove();
+    toastBox.replaceChildren(t);
     const end = () => {
       t.classList.add('out');
       setTimeout(() => t.remove(), 250);
