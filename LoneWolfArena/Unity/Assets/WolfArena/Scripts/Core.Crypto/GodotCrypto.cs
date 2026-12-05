@@ -5,8 +5,10 @@
 // Godot's Crypto, CryptoKey, AESContext, HashingContext and HMACContext with Godot's exact outputs: a key's
 // PEM text must be the same characters Godot writes (a player id is the SHA-256 of that text), RSA is
 // PKCS#1 v1.5, AES has no padding (the GDScript pads), errors come back the way Godot returns them.
-// STEP 1c: CryptoKey and GCrypto's RSA (Rsa.cs, SystemRsa.cs); STEP 1d: AES, hashing, HMAC, random bytes, compare.
+// STEP 1c: CryptoKey and GCrypto's RSA (Rsa.cs, SystemRsa.cs); STEP 1d: AES, hashing, HMAC, random bytes, compare
+// (SystemCiphers.cs).
 using System;
+using System.Security.Cryptography;
 
 namespace WolfArena.Core.Crypto
 {
@@ -127,7 +129,8 @@ namespace WolfArena.Core.Crypto
 
     /// <summary>Godot's Crypto (CryptoMbedTLS). RSA is PKCS#1 v1.5 (signatures over SHA-256, MD5 or SHA-1
     /// digests; encryption with random padding) on the system's library (SystemRsa), with mbedtls's rules
-    /// around it (Rsa): a failure gives what Godot gives, an empty array, false or null.</summary>
+    /// around it (Rsa); HMAC, the random bytes and the compare on SystemCiphers: a failure gives what Godot
+    /// gives, an empty array, false or null.</summary>
     public static class GCrypto
     {
         static readonly byte[] Nothing = new byte[0];
@@ -135,7 +138,17 @@ namespace WolfArena.Core.Crypto
         /// <summary>The RSA operations that need the private key, and making keys: the system's.</summary>
         internal static readonly IRsaBackend Backend = new SystemRsa();
 
-        public static byte[] GenerateRandomBytes(int size) => throw new NotImplementedException();
+        /// <summary>generate_random_bytes(size): `size` bytes from a cryptographic generator (the system's; Godot's
+        /// is mbedtls's CTR_DRBG); an empty array for a negative size.</summary>
+        public static byte[] GenerateRandomBytes(int size)
+        {
+            if (size < 0)
+                return Nothing;
+            var bytes = new byte[size];
+            if (size > 0)
+                SystemCiphers.RandomBytes(bytes);
+            return bytes;
+        }
 
         /// <summary>generate_rsa(bits): mbedtls_rsa_gen_key(bits, 65537), null for a size it refuses (an odd
         /// number of bits, fewer than 1024: Goldens/Crypto "generate_size"; and here, more than 8192, which Godot
@@ -211,30 +224,238 @@ namespace WolfArena.Core.Crypto
             return Backend.Decrypt(crt, ciphertext) ?? Nothing;
         }
 
-        public static byte[] HmacDigest(HashType hash, byte[] key, byte[] msg) => throw new NotImplementedException();
-        public static bool ConstantTimeCompare(byte[] a, byte[] b) => throw new NotImplementedException();
+        /// <summary>hmac_digest(hash type, key, msg) (core/crypto/crypto.cpp): an HmacContext started, given `msg`
+        /// and finished; an empty array where any of the three fails (MD5, an empty key, an empty message).</summary>
+        public static byte[] HmacDigest(HashType hash, byte[] key, byte[] msg)
+        {
+            var ctx = new HmacContext();
+            if (ctx.Start(hash, key) != HmacContext.OK)
+                return Nothing;
+            if (ctx.Update(msg) != HmacContext.OK)
+            {
+                ctx.Discard();
+                return Nothing;
+            }
+            return ctx.Finish();
+        }
+
+        /// <summary>constant_time_compare(trusted, received): false at once for another length (nothing else
+        /// matters then), else whether every byte is the same, looking at every byte whatever it finds.</summary>
+        public static bool ConstantTimeCompare(byte[] trusted, byte[] received)
+        {
+            trusted = trusted ?? Nothing;
+            received = received ?? Nothing;
+            if (trusted.Length != received.Length)
+                return false;
+            int v = 0;
+            for (int i = 0; i < trusted.Length; i++)
+                v |= trusted[i] ^ received[i];
+            return v == 0;
+        }
     }
 
+    /// <summary>Godot's AESContext (core/crypto/aes_context.cpp over mbedtls): AES-128 or AES-256 (a key of 16 or 32
+    /// bytes), ECB or CBC, encrypting or decrypting, with NO padding (the GDScript pads: cloud.gd _seal). Update
+    /// takes whole 16-byte blocks only. In CBC the IV state moves on with every update (the last ciphertext block),
+    /// so a message may come in several updates; GetIvState gives it. Misuse answers as Godot's: an error code from
+    /// Start, an empty array from Update and GetIvState.</summary>
     public sealed class AesContext
     {
+        public const int OK = 0, ERR_ALREADY_IN_USE = 22, ERR_INVALID_PARAMETER = 31;
+
         public enum Mode { EcbEncrypt = 0, EcbDecrypt = 1, CbcEncrypt = 2, CbcDecrypt = 3 }
-        public int Start(Mode mode, byte[] key, byte[] iv = null) => throw new NotImplementedException();
-        public byte[] Update(byte[] src) => throw new NotImplementedException();   // a multiple of 16 bytes, else empty
-        public byte[] GetIvState() => throw new NotImplementedException();
-        public void Finish() => throw new NotImplementedException();
+
+        const Mode NotStarted = (Mode)4;    // (Godot's MODE_MAX)
+        static readonly byte[] Nothing = new byte[0];
+
+        Mode mode = NotStarted;
+        AesBlocks blocks;
+        byte[] iv = Nothing;
+
+        /// <summary>start(mode, key, iv = []): ERR_ALREADY_IN_USE until Finish; ERR_INVALID_PARAMETER for a mode out
+        /// of range, a key that is not 16 or 32 bytes, or (CBC) an IV that is not 16 bytes; else OK. ECB takes no IV
+        /// (one given is not used).</summary>
+        public int Start(Mode mode, byte[] key, byte[] iv = null)
+        {
+            if (this.mode != NotStarted)
+                return ERR_ALREADY_IN_USE;
+            if (mode < Mode.EcbEncrypt || mode > Mode.CbcDecrypt)
+                return ERR_INVALID_PARAMETER;
+            key = key ?? Nothing;
+            if (key.Length != 16 && key.Length != 32)
+                return ERR_INVALID_PARAMETER;
+            bool cbc = mode == Mode.CbcEncrypt || mode == Mode.CbcDecrypt;
+            if (cbc && (iv == null || iv.Length != 16))
+                return ERR_INVALID_PARAMETER;
+            // (Godot sets the key, mbedtls_aes_setkey_enc or _dec, and ignores its answer: with these sizes it has none)
+            AesBlocks made = SystemCiphers.AesEcb(key, mode == Mode.EcbEncrypt || mode == Mode.CbcEncrypt);
+            if (made == null)
+                return ERR_INVALID_PARAMETER;
+            if (cbc)
+                this.iv = (byte[])iv.Clone();
+            blocks = made;
+            this.mode = mode;
+            return OK;
+        }
+
+        /// <summary>update(src): `src` encrypted or decrypted, as many bytes as it has; an empty array before Start
+        /// or for a size that is not a multiple of 16 (nothing changes then).</summary>
+        public byte[] Update(byte[] src)
+        {
+            if (mode == NotStarted)
+                return Nothing;
+            src = src ?? Nothing;
+            int len = src.Length;
+            if (len % 16 != 0)
+                return Nothing;
+            var output = new byte[len];
+            if (len == 0)
+                return output;
+            switch (mode)
+            {
+                case Mode.EcbEncrypt:
+                case Mode.EcbDecrypt:
+                    return blocks.Transform(src, 0, len, output, 0) ? output : Nothing;
+                case Mode.CbcEncrypt:
+                {
+                    // (mbedtls_aes_crypt_cbc: each block XOR the IV, encrypted; the result is the next IV)
+                    var block = new byte[16];
+                    for (int at = 0; at < len; at += 16)
+                    {
+                        for (int i = 0; i < 16; i++)
+                            block[i] = (byte)(src[at + i] ^ iv[i]);
+                        if (!blocks.Transform(block, 0, 16, output, at))
+                            return Nothing;
+                        Buffer.BlockCopy(output, at, iv, 0, 16);
+                    }
+                    Array.Clear(block, 0, 16);
+                    return output;
+                }
+                default:
+                {
+                    // (CBC decrypt: each block decrypted, XOR the block before it, the IV for the first; the last
+                    // ciphertext block is the next IV)
+                    if (!blocks.Transform(src, 0, len, output, 0))
+                        return Nothing;
+                    for (int i = 0; i < 16; i++)
+                        output[i] ^= iv[i];
+                    for (int at = 16; at < len; at++)
+                        output[at] ^= src[at - 16];
+                    Buffer.BlockCopy(src, len - 16, iv, 0, 16);
+                    return output;
+                }
+            }
+        }
+
+        /// <summary>get_iv_state(): the IV the next CBC update starts from (the IV given to Start, then the last
+        /// ciphertext block); an empty array in ECB or when not started.</summary>
+        public byte[] GetIvState() =>
+            mode == Mode.CbcEncrypt || mode == Mode.CbcDecrypt ? (byte[])iv.Clone() : Nothing;
+
+        /// <summary>finish(): the context is free for another Start (Godot: mode MODE_MAX, the IV emptied).</summary>
+        public void Finish()
+        {
+            mode = NotStarted;
+            if (iv.Length > 0)
+                Array.Clear(iv, 0, iv.Length);
+            iv = Nothing;
+            blocks?.Dispose();
+            blocks = null;
+        }
     }
 
+    /// <summary>Godot's HashingContext (core/crypto/hashing_context.cpp): MD5, SHA-1 or SHA-256 over chunks given one
+    /// by one. Misuse answers as Godot's: ERR_ALREADY_IN_USE for a second Start, ERR_UNAVAILABLE for a value that is
+    /// no hash type, ERR_UNCONFIGURED for Update before Start, FAILED for an empty chunk, an empty array from Finish
+    /// before Start.</summary>
     public sealed class HashingContext
     {
-        public int Start(HashType type) => throw new NotImplementedException();
-        public int Update(byte[] chunk) => throw new NotImplementedException();
-        public byte[] Finish() => throw new NotImplementedException();
+        public const int OK = 0, FAILED = 1, ERR_UNAVAILABLE = 2, ERR_UNCONFIGURED = 3, ERR_ALREADY_IN_USE = 22;
+
+        static readonly byte[] Nothing = new byte[0];
+
+        HashAlgorithm ctx;
+
+        public int Start(HashType type)
+        {
+            if (ctx != null)
+                return ERR_ALREADY_IN_USE;
+            ctx = SystemCiphers.Hash(type);
+            return ctx != null ? OK : ERR_UNAVAILABLE;
+        }
+
+        public int Update(byte[] chunk)
+        {
+            if (ctx == null)
+                return ERR_UNCONFIGURED;
+            if (chunk == null || chunk.Length == 0)
+                return FAILED;
+            return SystemCiphers.Feed(ctx, chunk) ? OK : FAILED;
+        }
+
+        /// <summary>finish(): the digest of everything given since Start (16, 20 or 32 bytes); the context is free
+        /// for another Start.</summary>
+        public byte[] Finish()
+        {
+            if (ctx == null)
+                return Nothing;
+            HashAlgorithm done = ctx;
+            ctx = null;
+            return SystemCiphers.Digest(done) ?? Nothing;
+        }
     }
 
+    /// <summary>Godot's HMACContext (modules/mbedtls/crypto_mbedtls.cpp HMACContextMbedTLS): HMAC-SHA1 or
+    /// HMAC-SHA256 with a key of any size but 0, over data given one by one. Misuse answers as Godot's:
+    /// ERR_FILE_ALREADY_IN_USE for a second Start, ERR_INVALID_PARAMETER for an empty key, for MD5 ("not a secure
+    /// hash function") and for a value that is no hash type, and for an empty Update; ERR_INVALID_DATA for Update
+    /// before Start; an empty array from Finish before Start.</summary>
     public sealed class HmacContext
     {
-        public int Start(HashType type, byte[] key) => throw new NotImplementedException();
-        public int Update(byte[] data) => throw new NotImplementedException();
-        public byte[] Finish() => throw new NotImplementedException();
+        public const int OK = 0, FAILED = 1, ERR_FILE_ALREADY_IN_USE = 11, ERR_INVALID_DATA = 30, ERR_INVALID_PARAMETER = 31;
+
+        static readonly byte[] Nothing = new byte[0];
+
+        HMAC ctx;
+
+        public int Start(HashType type, byte[] key)
+        {
+            if (ctx != null)
+                return ERR_FILE_ALREADY_IN_USE;
+            if (key == null || key.Length == 0)
+                return ERR_INVALID_PARAMETER;
+            if (type != HashType.Sha1 && type != HashType.Sha256)
+                return ERR_INVALID_PARAMETER;
+            ctx = SystemCiphers.Hmac(type, key);
+            return ctx != null ? OK : FAILED;
+        }
+
+        public int Update(byte[] data)
+        {
+            if (ctx == null)
+                return ERR_INVALID_DATA;
+            if (data == null || data.Length == 0)
+                return ERR_INVALID_PARAMETER;
+            return SystemCiphers.Feed(ctx, data) ? OK : FAILED;
+        }
+
+        /// <summary>finish(): the HMAC of everything given since Start (20 or 32 bytes); the context is free for
+        /// another Start.</summary>
+        public byte[] Finish()
+        {
+            if (ctx == null)
+                return Nothing;
+            HMAC done = ctx;
+            ctx = null;
+            return SystemCiphers.Digest(done) ?? Nothing;
+        }
+
+        /// <summary>Frees a started context without its digest (Godot's destructor: GCrypto.HmacDigest after an Update
+        /// it refused).</summary>
+        internal void Discard()
+        {
+            ctx?.Dispose();
+            ctx = null;
+        }
     }
 }

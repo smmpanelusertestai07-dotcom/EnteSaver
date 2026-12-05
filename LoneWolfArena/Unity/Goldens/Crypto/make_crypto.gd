@@ -101,6 +101,7 @@ func _run() -> int:
 	_hash_cases()
 	_hmac_cases()
 	_other_cases()
+	_seal_cases()
 	_files[CASES] = "\n".join(_lines) + "\n"
 	if not _bad.is_empty():
 		for b in _bad:
@@ -197,7 +198,9 @@ func _header() -> void:
 		"# tests/net_security_unit.gd: remake them when the pin moves past a change to one of those. der: DER and",
 		"# PEM spellings at the edges of Godot's key loader (mbedtls 3.6), read by both loaders. reload: a CryptoKey",
 		"# that holds key 1 loaded again with a text, then with key 3's private text (then_err, then_saves_public).",
-		"# generate_size: whether generate_rsa(bits) made a key (made=false: it gave null).",
+		"# generate_size: whether generate_rsa(bits) made a key (made=false: it gave null). seal: a packet",
+		"# cloud.gd _seal made (0x01 | IV | AES-256-CBC of the JSON, padded | HMAC-SHA256 of all that) with the room",
+		"# keys aes_hex and mac_hex, sender from, counter n; plain_hex: the JSON it sealed (before its padding).",
 	]:
 		_lines.append(line)
 	var v := Engine.get_version_info()
@@ -994,6 +997,83 @@ func _other_cases() -> void:
 
 func _ctc(name: String, a: PackedByteArray, b: PackedByteArray) -> void:
 	_case("ctc", {"name": name, "a_hex": a, "b_hex": b, "ok": _crypto.constant_time_compare(a, b)})
+
+
+# ---------------------------------------------------------------- sealed packets
+
+## cloud.gd _seal, as a match room and a group's room seal every message (and net_security_unit.gd's group and team
+## cases): the packets Godot made for fixed keys, which the C# must open as _unseal does and make again from the
+## same IV. A packet's IV is random: the last run's packet is kept while Godot still opens it to the same JSON.
+func _seal_cases() -> void:
+	var aes := _bytes("room aes", 32)
+	var mac := _bytes("room mac", 32)
+	var c: Node = _clouds[0]
+	var from := String(c.my_id)
+	var sealed := {
+		"a group heartbeat": [{"k": "gbeat"}, 1],
+		"a chat line in unicode": [{"k": "gchat", "x": _unicode(), "ts": TS}, 2],
+		"a counter past 2^40": [{"k": "ev", "e": "bye", "d": []}, 1 << 41],
+		"JSON of whole blocks (a whole block of padding)": [_padded_to(0, from, 3), 3],
+		"JSON one byte short of whole blocks (one byte of padding)": [_padded_to(15, from, 4), 4],
+		"a long chat line (46 blocks)": [{"k": "gchat", "x": "w".repeat(640), "ts": TS}, 5],
+	}
+	for name: String in sealed:
+		var d: Dictionary = (sealed[name][0] as Dictionary).duplicate(true)
+		var n: int = sealed[name][1]
+		var packet: PackedByteArray = c._seal(d, from, n, aes, mac)
+		var plain := JSON.stringify(d).to_utf8_buffer()      # (_seal put "f" and "n" in d, then stringified it)
+		var old := _kept_seal(name, aes, mac, plain)
+		if not old.is_empty():
+			packet = old
+		var opened: Dictionary = c._unseal(packet, aes, mac)
+		if _open(packet, aes, mac) != plain or String(opened.get("f", "")) != from or int(opened.get("n", -1)) != n:
+			_bad.append("seal %s: _unseal does not give back what _seal sealed" % name)
+		if packet.size() != 1 + 16 + (plain.size() / 16 + 1) * 16 + 32:
+			_bad.append("seal %s: the packet is not 0x01 | IV | CBC | HMAC" % name)
+		_case("seal", {"name": name, "aes_hex": aes, "mac_hex": mac, "from": from, "n": n, "plain_hex": plain,
+			"packet_hex": packet})
+	if c._seal({"k": "gbeat"}, from, 1, aes, mac) == c._seal({"k": "gbeat"}, from, 1, aes, mac):
+		_bad.append("seal: two packets of one message are the same (the IV is not random)")
+
+
+## A chat message whose sealed JSON (with "f" = from and "n" = n) is `rest` bytes past whole blocks.
+static func _padded_to(rest: int, from: String, n: int) -> Dictionary:
+	for size in 64:
+		var d := {"k": "gchat", "x": "w".repeat(size), "ts": TS}
+		var probe := d.duplicate()
+		probe["f"] = from
+		probe["n"] = n
+		if JSON.stringify(probe).to_utf8_buffer().size() % 16 == rest:
+			return d
+	return {}
+
+
+## The last run's packet of this case, while it still opens with these keys to `plain`.
+func _kept_seal(name: String, aes: PackedByteArray, mac: PackedByteArray, plain: PackedByteArray) -> PackedByteArray:
+	var old: Dictionary = _old.get("seal||%s" % name, {})
+	if String(old.get("plain_hex", "-")) != plain.hex_encode() or String(old.get("aes_hex", "")) != aes.hex_encode() \
+			or String(old.get("mac_hex", "")) != mac.hex_encode():
+		return PackedByteArray()
+	var packet := String(old.get("packet_hex", "")).hex_decode()
+	return packet if _open(packet, aes, mac) == plain else PackedByteArray()
+
+
+## What cloud.gd _unseal decrypts in a packet (the JSON's bytes without the padding), or nothing when its HMAC
+## or its padding is wrong: Godot's own AESContext and HMAC, step by step as _unseal takes them.
+func _open(packet: PackedByteArray, aes: PackedByteArray, mac: PackedByteArray) -> PackedByteArray:
+	if packet.size() < 1 + 16 + 16 + 32 or packet[0] != 1 or (packet.size() - 49) % 16 != 0:
+		return PackedByteArray()
+	var body := packet.slice(0, packet.size() - 32)
+	if not _crypto.constant_time_compare(_crypto.hmac_digest(SHA256, mac, body), packet.slice(packet.size() - 32)):
+		return PackedByteArray()
+	var ctx := AESContext.new()
+	ctx.start(CBC_D, aes, body.slice(1, 17))
+	var plain := ctx.update(body.slice(17))
+	ctx.finish()
+	var pad := plain[plain.size() - 1]
+	if pad < 1 or pad > 16:
+		return PackedByteArray()
+	return plain.slice(0, plain.size() - pad)
 
 
 # ---------------------------------------------------------------- output

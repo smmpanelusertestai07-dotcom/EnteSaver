@@ -30,3 +30,26 @@ engine:thirdparty/mbedtls 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
   (those with a signature), verify 13, encrypt 18, encrypt_size 1, decrypt 7, generate 1, generate_size 6
   (made for STEP 1c), and 8 PKCS#1 padding blocks made by the test from constant_time.c's rules (Godot's
   encrypt never makes a bad one): Tests/Core.Crypto/RsaTests.cs (11 tests)
+engine:core/crypto 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
+  aes_context.cpp (AESContext: start's checks and their order, update in whole blocks, get_iv_state, finish),
+  hashing_context.cpp (HashingContext), crypto.cpp (Crypto.hmac_digest, constant_time_compare) and, in
+  modules/mbedtls/crypto_mbedtls.cpp, HMACContextMbedTLS (SHA-1 and SHA-256 only) and generate_random_bytes:
+  Scripts/Core.Crypto/GodotCrypto.cs AesContext, HashingContext, HmacContext, GCrypto.HmacDigest,
+  ConstantTimeCompare, GenerateRandomBytes; mbedtls's AES-CBC chaining (aes.c mbedtls_aes_crypt_cbc) over the
+  system's AES blocks, the hashes, HMAC and the generator: Scripts/Core.Crypto/SystemCiphers.cs (STEP 1d).
+  Assets/WolfArena/link.xml keeps the System.Security.Cryptography classes of SystemRsa and SystemCiphers in
+  an IL2CPP build
+  goldens (STEP 1d): aes 25, hash 19, hash_text 3, hmac 14, hmac_digest 10, random 7, ctc 7:
+  Tests/Core.Crypto/AesHashHmacTests.cs (8 tests, one of them 4 KB of CBC in many updates against the
+  system's own CBC)
+scripts/cloud.gd 19eeff1 ab0fb96
+  Not ported yet (Cloud: STEP 2). _seal / _unseal's packet layout (0x01 | IV | AES-256-CBC of the JSON, padded |
+  HMAC-SHA256) is pinned by goldens: seal 6 (made for STEP 1d from the real _seal; make_crypto.gd keeps a
+  packet while _unseal still opens it), opened and made again from the same IV by AesContext and HmacDigest in
+  Tests/Core.Crypto/NetSecurityUnitTests.cs SealedPacketLayout; the port of _seal and _unseal: STEP 3b
+tests/net_security_unit.gd 19eeff1 762307b
+  _key_texts, its crypto half (the game's text taken and verified, the same key in the test's 9 other
+  spellings loads as Godot's loader takes it with another hash each, texts that only have a key's length load
+  nothing, _fake("nobody") loads and verifies nothing): Tests/Core.Crypto/NetSecurityUnitTests.cs KeyTexts.
+  Its Cloud half (key_text_ok, verify_signed, the lobby list, the friend search) and the other cases (all
+  Cloud's: lobby, groups, quick match, inbox, floods, team senders): STEP 2b, STEP 3 and the social lane

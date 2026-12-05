@@ -10,6 +10,7 @@ using NUnit.Framework;
 
 namespace WolfArena.Core.Crypto.Tests
 {
+    [Category("Golden")]
     public class CryptoKeyTests
     {
         const string KeyPath = "user://net_identity.key";

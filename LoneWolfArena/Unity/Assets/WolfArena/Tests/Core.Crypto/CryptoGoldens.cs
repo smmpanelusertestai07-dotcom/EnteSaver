@@ -2,6 +2,8 @@
 // at the pin 19eeff1. Finds the folder (walking up from the test's folder: the project folder in Unity, the
 // test's bin folder under dotnet), reads the TEST KEY files (their first line, "TEST KEY FOR GOLDENS ONLY",
 // is not part of the key) and the cases of crypto_cases.txt (a kind, then name=value fields, tab-separated).
+// Every suite that reads them is [Category("Golden")]: core's IL2CPP golden runner (PLAN 3.6) runs those on the
+// phone, with the Goldens folder unpacked into its current directory or a folder above it (where Dir looks).
 using System;
 using System.Collections.Generic;
 using System.Globalization;

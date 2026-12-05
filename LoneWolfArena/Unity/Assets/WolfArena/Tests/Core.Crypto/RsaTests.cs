@@ -14,6 +14,7 @@ using NUnit.Framework;
 
 namespace WolfArena.Core.Crypto.Tests
 {
+    [Category("Golden")]
     public class RsaTests
     {
         static string Key(int n, string part) => CryptoGoldens.KeyText("key" + CryptoGoldens.Number(n) + "_" + part);
