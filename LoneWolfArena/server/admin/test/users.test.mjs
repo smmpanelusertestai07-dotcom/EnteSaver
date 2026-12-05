@@ -589,6 +589,50 @@ test("the phone a DELETE let start again has the day's limits of a new player (g
   }
 });
 
+test("RESTORE COINS after a DELETE: only each account's own rows count for the welcome bonus (one per player)", async () => {
+  const env = freshEnv({ signup_bonus: 10 });
+  const b = await loggedIn(env);
+  const del = async (p) => assert.equal((await b.post('user/delete', { id: p.id, reason: 'start again', confirm: p.name, op: newOp() })).status, 200);
+  const bonusRows = (p) => q(env, "SELECT d, ref, bal, note FROM ledger WHERE pid = ? AND kind = 'bonus' ORDER BY n", p.id);
+  // a phone the panel deleted once came back: a new account with the same id and a welcome bonus
+  // again (the deleted one's was written off with it)
+  const back = await player(env, 'Back');
+  clock.add(MIN);
+  await del(back);
+  clock.add(MIN);
+  const again = await hello(env, back);
+  assert.deepEqual([again.body.fresh, again.body.bonus, again.body.coins], [true, 10, 10]);
+  give(env, back, 30);
+  const old = await player(env, 'OldPhone');
+  clock.add(MIN);
+  const r = await post(env, back, '/v1/recover', { code: old.recovery });
+  assert.deepEqual([r.status, r.body.coins, r.body.win_coins], [200, 40, 0], "10 + 30 + 10 moved - its own 10 (not the deleted account's 10 too)");
+  assert.deepEqual(bonusRows(back), [
+    { d: 10, ref: '', bal: 10, note: '' },
+    { d: 10, ref: '', bal: 10, note: '' },
+    { d: -10, ref: old.id, bal: 40, note: 'one per player' },
+  ]);
+  assert.deepEqual((await get(env, back, '/v1/tx')).body.rows[0].reason, 'Welcome bonus taken back (one per player)');
+  // an old account whose phone came back without a welcome bonus (signup_bonus 0 then): the
+  // deleted account's bonus is not its own, so the new phone keeps its bonus
+  const twice = await player(env, 'Twice');
+  clock.add(MIN);
+  await del(twice);
+  setCfg(env, 'signup_bonus', 0);
+  clock.add(MIN);
+  const twiceBack = await hello(env, twice);
+  assert.deepEqual([twiceBack.body.fresh, twiceBack.body.bonus], [true, 0]);
+  give(env, twice, 5);
+  setCfg(env, 'signup_bonus', 10);
+  const fresh = await player(env, 'Fresh');
+  clock.add(MIN);
+  const r2 = await post(env, fresh, '/v1/recover', { code: twiceBack.body.recovery });
+  assert.deepEqual([r2.status, r2.body.coins, r2.body.win_coins], [200, 15, 0]);
+  assert.deepEqual(bonusRows(fresh), [{ d: 10, ref: '', bal: 10, note: '' }]);
+  assert.deepEqual(q(env, "SELECT pid, d FROM ledger WHERE kind = 'bonus' AND d < 0"), [{ pid: back.id, d: -10 }]);
+  audit(env);
+});
+
 test('names that look like markup come back as plain data in the list and on the page', async () => {
   const env = freshEnv();
   const a = await player(env, 'X');

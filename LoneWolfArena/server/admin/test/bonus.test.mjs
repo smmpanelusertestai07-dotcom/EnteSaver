@@ -2,6 +2,8 @@
 // set-based batch for every open account with a ledger row each and one audit row, paid once per op,
 // refused when the number of players changed since the confirm; "once" leaves out who already got a
 // bonus with that reason, which is how the integrator's one-time welcome bonus runs (ADDED ON 4 DEC, j).
+// A BONUS TO ALL with the reason "Welcome bonus" is a welcome bonus for RESTORE COINS too (one per
+// player: SERVER.txt hello, WELCOME BONUS).
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { MIN, Player, T0, audit, clock, get, hello, makeKeys, post, q, q1, setCfg, wallet } from '../../test/helpers.mjs';
@@ -177,6 +179,58 @@ describe('the bonus', () => {
     assert.equal((await b.post('user/unblock', { id: d.id, op: newOp() })).status, 200);
     assert.equal((await preview(b, 10, 'Welcome bonus', { once: true })).body.count, 1);
     assert.deepEqual(logRows(env, 'bonus_all').map((x) => [x.reason, x.detail]), [['Welcome bonus', { wallet: 'deposit', amount: 10, once: 1, accounts: 4, total: 40 }]]);
+    audit(env);
+  });
+
+  test('RESTORE COINS: an old account that had only the admin\'s "Welcome bonus" (any case) takes the new phone\'s own bonus back; another reason does not', async () => {
+    clock.set(T0);
+    // the live server before the deploy: accounts made without a welcome bonus
+    const env = adminEnv({ TEST_MODE: 'false' }, { signup_bonus: 0 });
+    const welcomed = await player(env, 'Welcomed');
+    const b = await loggedIn(env);
+    clock.add(MIN);
+    assert.deepEqual((await pay(b, 10, 'WELCOME bonus', 1, { once: true })).body, { ok: true, again: false, count: 1, total: 10 });
+    const festive = await player(env, 'Festive');
+    clock.add(MIN);
+    assert.deepEqual((await pay(b, 10, 'Diwali', 2)).body, { ok: true, again: false, count: 2, total: 20 });
+    // new phones: accounts made with the welcome bonus
+    setCfg(env, 'signup_bonus', 10);
+    const [p1, p2] = [await player(env, 'NewPhone1'), await player(env, 'NewPhone2')];
+    clock.add(MIN);
+    const r1 = await post(env, p1, '/v1/recover', { code: welcomed.recovery });
+    assert.deepEqual([r1.status, r1.body.coins, r1.body.win_coins], [200, 20, 0], 'the 20 of Welcomed moved; the 10 of NewPhone1 went back');
+    const r2 = await post(env, p2, '/v1/recover', { code: festive.recovery });
+    assert.deepEqual([r2.status, r2.body.coins, r2.body.win_coins], [200, 20, 0], 'Festive had only "Diwali": NewPhone2 keeps its own 10');
+    const [l1, l2] = logRows(env, 'bonus_all');
+    const rows = (p) => q(env, 'SELECT d, w, kind, ref, bal, note FROM ledger WHERE pid = ? ORDER BY n', p.id);
+    const joined = { d: 10, w: 0, kind: 'bonus', ref: '', bal: 10, note: '' };
+    assert.deepEqual(rows(welcomed), [
+      { d: 10, w: 0, kind: 'admin_bonus', ref: `L${l1.n}`, bal: 10, note: 'WELCOME bonus' },
+      { d: 10, w: 0, kind: 'admin_bonus', ref: `L${l2.n}`, bal: 20, note: 'Diwali' },
+      { d: -20, w: 0, kind: 'recover_out', ref: p1.id, bal: 0, note: '' },
+    ]);
+    assert.deepEqual(rows(p1), [
+      joined,
+      { d: 20, w: 0, kind: 'recover_in', ref: welcomed.id, bal: 30, note: '' },
+      { d: -10, w: 0, kind: 'bonus', ref: welcomed.id, bal: 20, note: 'one per player' },
+    ]);
+    assert.deepEqual(rows(p2), [joined, { d: 10, w: 0, kind: 'recover_in', ref: festive.id, bal: 20, note: '' }]);
+    const reasons = async (p) => (await get(env, p, '/v1/tx')).body.rows.map((x) => [x.kind, x.d, x.reason]);
+    assert.deepEqual(await reasons(p1), [
+      ['bonus', -10, 'Welcome bonus taken back (one per player)'],
+      ['recover_in', 20, 'Coins moved from your old phone'],
+      ['bonus', 10, 'Welcome bonus'],
+    ]);
+    assert.deepEqual(await reasons(p2), [['recover_in', 10, 'Coins moved from your old phone'], ['bonus', 10, 'Welcome bonus']]);
+    // the panel's page of that player shows the row as the game does, as a DEPOSIT change
+    const page = (await b.get('user', { id: p1.id })).body.ledger.list[0];
+    assert.deepEqual(
+      [page.kind, page.d, page.deposit, page.w, page.bal, page.ref, page.note, page.reason],
+      ['bonus', -10, -10, 0, 20, welcomed.id, 'one per player', 'Welcome bonus taken back (one per player)'],
+    );
+    assert.deepEqual((await b.get('user', { id: welcomed.id })).body.ledger.list.map((x) => x.reason), [
+      'Coins moved to your new phone', 'Bonus: Diwali', 'Bonus: WELCOME bonus',
+    ]);
     audit(env);
   });
 });

@@ -143,9 +143,11 @@ export async function lobby(cx) {
 // 409 "self" (the caller's own code), 409 "busy" (that account is in a live challenge).
 // ONE WELCOME BONUS PER PLAYER (the owner's rule, 5 Dec 2026): when the old account ever had a
 // welcome bonus (its own 'bonus' row, or the admin's BONUS TO ALL "Welcome bonus"), the caller's
-// own welcome bonus goes back in the same batch: a 'bonus' row of minus what is left of it (its
-// 'bonus' rows' sum: a second recovery takes nothing more), at most the DEPOSIT coins the caller
-// holds after the move. WINNING coins are never touched.
+// own welcome bonus goes back in the same batch: a 'bonus' row (ref the old account, note "one per
+// player") of minus what is left of it (its 'bonus' rows' sum: a second recovery takes nothing
+// more), at most the DEPOSIT coins the caller holds after the move. WINNING coins are never
+// touched. Only an account's own rows count, those since it was made: after an admin DELETE the
+// same phone's new account has the same id, and the old rows stay for the books.
 export async function recover(cx) {
   const letters = recoveryLetters(parseJson(cx.raw).code);
   if (!letters) throw bad();
@@ -192,19 +194,21 @@ export async function recover(cx) {
       .bind(old.id, op, acct.id, now),
     db.prepare('UPDATE accounts SET coins = 0, paid_coins = 0, win_coins = 0 WHERE id = ?1 AND op = ?2').bind(old.id, op),
     // one welcome bonus per player (see above): the take-back row first, then the balance by it
+    // (the newest ledger row, when this batch wrote it)
     db
       .prepare(`INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
         SELECT m.id, -t.x, 0, 'bonus', ?1, ?4, m.coins - t.x, 'one per player'
         FROM accounts m, (SELECT MIN(
-            (SELECT COALESCE(SUM(d), 0) FROM ledger WHERE pid = ?3 AND kind = 'bonus'),
+            (SELECT COALESCE(SUM(l.d), 0) FROM ledger l WHERE l.pid = ?3 AND l.kind = 'bonus' AND l.at >= (SELECT created FROM accounts WHERE id = ?3)),
             (SELECT coins - win_coins FROM accounts WHERE id = ?3)) AS x) t
         WHERE m.id = ?3 AND t.x > 0 AND ${moved}
-          AND EXISTS (SELECT 1 FROM ledger lo WHERE lo.pid = ?1
+          AND EXISTS (SELECT 1 FROM ledger lo WHERE lo.pid = ?1 AND lo.at >= (SELECT created FROM accounts WHERE id = ?1)
             AND ((lo.kind = 'bonus' AND lo.d > 0) OR (lo.kind = 'admin_bonus' AND lo.note = 'Welcome bonus' COLLATE NOCASE)))`)
       .bind(old.id, op, acct.id, now),
     db
-      .prepare(`UPDATE accounts SET coins = coins + (SELECT d FROM ledger WHERE pid = ?3 AND kind = 'bonus' AND ref = ?1 AND at = ?4 AND d < 0)
-        WHERE id = ?3 AND ${moved} AND EXISTS (SELECT 1 FROM ledger WHERE pid = ?3 AND kind = 'bonus' AND ref = ?1 AND at = ?4 AND d < 0)`)
+      .prepare(`UPDATE accounts SET coins = coins + (SELECT d FROM ledger WHERE n = (SELECT MAX(n) FROM ledger))
+        WHERE id = ?3 AND ${moved} AND EXISTS (SELECT 1 FROM ledger WHERE n = (SELECT MAX(n) FROM ledger)
+          AND pid = ?3 AND kind = 'bonus' AND ref = ?1 AND at = ?4 AND d < 0)`)
       .bind(old.id, op, acct.id, now),
     // a closed account's key is never handed back (restore.js)
     db.prepare(`DELETE FROM restores WHERE pid = ?1 AND ${moved}`).bind(old.id, op),
