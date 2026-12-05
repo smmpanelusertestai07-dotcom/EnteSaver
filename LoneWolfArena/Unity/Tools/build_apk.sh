@@ -76,5 +76,11 @@ if [ -n "$EXTRA" ]; then
   echo "build_apk: ERROR: the APK asks for permissions the game does not use: $EXTRA"
   exit 1
 fi
+# The manifest as the Godot game's: no app backup (the save never leaves the phone), install location auto.
+MANIFEST="$("$ANDROID_BUILD_TOOLS/aapt" dump xmltree "$OUT" AndroidManifest.xml)"
+grep -qE "android:allowBackup\([^)]*\)=\(type 0x12\)0x0\$" <<< "$MANIFEST" \
+  || { echo "build_apk: ERROR: the APK allows app backup (AndroidManifestSetup must set allowBackup false)"; exit 1; }
+grep -qE "android:installLocation\([^)]*\)=\(type 0x10\)0x0\$" <<< "$MANIFEST" \
+  || { echo "build_apk: ERROR: the APK's install location is not auto (ProjectSetup)"; exit 1; }
 ls -la "$OUT"
 echo "build_apk: OK ($([ "$RELEASE" = 1 ] && echo "release key" || echo "debug key"), $(stat -c %s "$OUT") bytes)"

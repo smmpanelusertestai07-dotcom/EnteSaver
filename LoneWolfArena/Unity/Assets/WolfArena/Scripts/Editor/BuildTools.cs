@@ -110,8 +110,9 @@ namespace WolfArena.EditorTools
                 };
                 var report = BuildPipeline.BuildPlayer(options);
                 var summary = report.summary;
-                code = summary.result == BuildResult.Succeeded ? 0 : 1;
-                Debug.Log(Tag + "apk " + summary.result + ": " + output + ", " + summary.totalSize + " bytes, "
+                code = summary.result == BuildResult.Succeeded && File.Exists(output) ? 0 : 1;
+                long bytes = File.Exists(output) ? new FileInfo(output).Length : 0;
+                Debug.Log(Tag + "apk " + summary.result + ": " + output + ", " + bytes + " bytes, "
                     + (int)summary.totalTime.TotalSeconds + " s, " + summary.totalErrors + " errors, "
                     + summary.totalWarnings + " warnings, " + (releaseKey ? "release" : "debug") + " key"
                     + (development ? ", development build" : ""));

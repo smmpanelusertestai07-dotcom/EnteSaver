@@ -299,6 +299,7 @@ case "$CMD" in
     [ $# -eq 1 ] || usage
     prepare "$1"
     LOG="$SLOT_DIR/Logs/uwrun-compile.log"
+    rm -f "$LOG"   # (a run that dies early never shows the last run's messages)
     started=$(date +%s)
     editor "${UW_TIMEOUT:-1200}" "$SLOT_DIR/Logs/uwrun-compile.out" "$LOG" -executeMethod WolfArena.EditorTools.BuildTools.CompileCheck
     copy_back
@@ -322,6 +323,7 @@ case "$CMD" in
     case "$mode" in editmode) platform=EditMode ;; playmode) platform=PlayMode ;; *) usage ;; esac
     prepare "$1"
     LOG="$SLOT_DIR/Logs/uwrun-test.log"
+    rm -f "$LOG"
     XML="$SLOT_DIR/Logs/uwrun-test-results.xml"
     rm -f "$XML"
     extra=()
@@ -373,6 +375,7 @@ PY
     prepare "$1"
     gradle_setup
     LOG="$SLOT_DIR/Logs/uwrun-apk.log"
+    rm -f "$LOG"
     built="$SLOT_DIR/Builds/WolfArena.apk"
     rm -f "$built"
     mkdir -p "$SLOT_DIR/Builds"
@@ -398,6 +401,7 @@ PY
     [ $# -eq 1 ] || usage
     prepare "$1"
     LOG="$SLOT_DIR/Logs/uwrun-setup.log"
+    rm -f "$LOG"
     started=$(date +%s)
     editor "${UW_TIMEOUT:-1800}" "$SLOT_DIR/Logs/uwrun-setup.out" "$LOG" -executeMethod WolfArena.EditorTools.BuildTools.Setup
     msgs="$(compiler_messages "$LOG")"

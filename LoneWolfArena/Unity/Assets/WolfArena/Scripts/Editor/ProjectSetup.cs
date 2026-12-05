@@ -97,6 +97,11 @@ namespace WolfArena.EditorTools
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
+            // The sensor turns it (Godot's sensorLandscape), whatever the phone's rotation lock says.
+            PlayerSettings.Android.autoRotationBehavior = AndroidAutoRotationBehavior.Sensor;
+            // The system chooses where it installs (the Godot APK's installLocation="auto"); no app backup:
+            // AndroidManifestSetup (the Godot APK's allowBackup="false").
+            PlayerSettings.Android.preferredInstallLocation = AndroidPreferredInstallLocation.Auto;
             PlayerSettings.SplashScreen.show = false;
             PlayerSettings.SplashScreen.showUnityLogo = false;
             PlayerSettings.colorSpace = ColorSpace.Linear;
@@ -328,6 +333,10 @@ namespace WolfArena.EditorTools
                 && !PlayerSettings.allowedAutorotateToPortrait && !PlayerSettings.allowedAutorotateToPortraitUpsideDown
                 && PlayerSettings.allowedAutorotateToLandscapeLeft && PlayerSettings.allowedAutorotateToLandscapeRight,
                 "orientation must be landscape only (either way up)");
+            Expect(PlayerSettings.Android.autoRotationBehavior == AndroidAutoRotationBehavior.Sensor,
+                "Android rotation must follow the sensor (sensorLandscape, as the Godot game)");
+            Expect(PlayerSettings.Android.preferredInstallLocation == AndroidPreferredInstallLocation.Auto,
+                "Android install location must be auto (as the Godot game)");
             Expect(!PlayerSettings.SplashScreen.show, "the splash screen must be off");
             Expect(PlayerSettings.Android.forceInternetPermission, "Android must ask for INTERNET (the game's server)");
             Expect(EditorBuildSettings.scenes.Any(s => s.enabled), "no scene in the build");

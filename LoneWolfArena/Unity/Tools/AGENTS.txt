@@ -20,15 +20,16 @@ WHERE THINGS ARE
 THE COMMANDS (<worktree> is your git worktree; relative paths work)
   uwrun compile <worktree>
       Compiles every assembly in the Editor, then the Android player scripts (that catches UnityEditor
-      or UNITY_EDITOR-only code in runtime assemblies). Errors and warnings as file(line,col). About a
-      minute with a warm slot. Run it before every commit that touches C#.
+      or UNITY_EDITOR-only code in runtime assemblies). Errors and warnings as file(line,col). 15 to 40
+      seconds with a warm slot. Run it before every commit that touches C#.
   uwrun test <worktree> [editmode|playmode] [filter]
       Unity Test Framework (editmode by default). The filter is Unity's -testFilter: a test's full
       name, a namespace or class, or a regular expression; several separated by ";". Prints the counts
       and each failure with its message and our lines of the stack trace.
   uwrun apk <worktree> <out.apk>
-      A debug-key APK, through the Unity CLI's build command (the first build of a slot is long; later
-      ones reuse its caches).
+      A debug-key APK, through the Unity CLI's build command: one to two minutes with a warm slot; a
+      slot's first build compiles IL2CPP for both ABIs (about 8 minutes). Gradle's downloads (the
+      Android Gradle plugin, AndroidX) are cached in the Gradle home the slots share.
   uwrun status
       The slots, who holds them, the Unity Editors running.
   Tools/dotnet_test.sh [filter]
@@ -73,7 +74,8 @@ ASSEMBLIES AND LAYERS
     needs no engine: rules, numbers, maths, the server protocol and signing, the save format. Their tests
     use NUnit only (no UnityEngine, no [UnityTest]) because dotnet runs them too.
   - Net, Game, UI and App use the engine. App is the top: the scenes' entry points.
-  - WolfArena.Editor (Scripts/Editor) is Editor-only: ProjectSetup and BuildTools (uwrun's entry points).
+  - WolfArena.Editor (Scripts/Editor) is Editor-only: ProjectSetup, BuildTools (uwrun's entry points)
+    and AndroidManifestSetup (what the manifest needs beyond PlayerSettings: no app backup).
   - Test assemblies: UNITY_INCLUDE_TESTS only, never in the APK. EditMode tests have
     "includePlatforms": ["Editor"]; PlayMode tests (scenes, frames, coroutines) have [] (see App.Tests).
 
