@@ -1,10 +1,11 @@
 class_name VoiceButtons
 extends Control
 ## Voice controls (NetVoice) as the reference places them:
-##  - in the LOBBY (`lobby_pill`): a small dark pill [mic | speaker] under the player's character,
-##    shown also when alone (it follows the character on screen; in the group's line-up it stands
-##    beside the player's name plate, where the lobby says: Lobby.pill_place; hidden with the
-##    wardrobe, PROFILE or a popup open). A mic tap opens MIC MODE: OFF / ALL / GROUP and a PUSH TO TALK tick box
+##  - in the LOBBY (`lobby_pill`): a small dark pill [mic | speaker], where the lobby says
+##    (Lobby.pill_place): in the group's line-up beside the player's name plate, alone at the left
+##    over the chat strip (since 1.14 nothing sits on the hero in the solo view); under the player's
+##    character when the lobby names no place. Hidden with the wardrobe, PROFILE or a popup open.
+##    A mic tap opens MIC MODE: OFF / ALL / GROUP and a PUSH TO TALK tick box
 ##    (unticked by default); a speaker tap opens OFF / ALL / GROUP. The chosen item is yellow, a tap
 ##    outside closes the popup. Under the modes: the players of the voice channel, each with a MUTE
 ##    switch (kept for this session; a blocked player is always muted) and a speaking mark.

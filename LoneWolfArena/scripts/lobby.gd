@@ -55,22 +55,32 @@ extends Node3D
 ## MemberPlate_<1..3>, scripts/lobby_plate.gd, show them under the feet).
 
 const PODIUM_TOP := 0.24
+## The hexagonal podium stands this far behind the hero (he is near its front, as in the owner's
+## concept): the solo view's low camera then sees its glowing front edge under his feet.
+const PODIUM_BACK := 0.4
 ## The podium's edge (amber like the UI accent, kept within 0..1: the Compatibility renderer clamps
 ## brighter colours per channel, which turned an "HDR" amber into yellow-lime) and its light pool.
 const PODIUM_EDGE := Color(1.0, 0.68, 0.05)
 const PODIUM_POOL := Color(1.0, 0.55, 0.25, 0.55)
+## The warm rim light behind the hero's left side (RimLight2; the other, RimLight, is cyan): with an
+## aura it turns cyan too (LobbyAura.RIM_COLOR: the fire lights both his sides).
+const RIM2_COLOR := Color(1.0, 0.55, 0.25)
 ## Camera: distance and heights of the main and wardrobe views; the x offset is worked out per
-## screen aspect so the character stands at HERO_X (main) / WARD_X (wardrobe) of the width.
-const CAM_DIST := 3.55
-const CAM_Y := 0.98
-const CAM_LOOK_Y := 1.12
+## screen aspect so the character stands at HERO_X (main) / WARD_X (wardrobe) of the width. The main
+## view (since 1.14, the owner's concept): the hero fills about 85% of the screen's height (his hair
+## at about 7% from the top, under the top bar's middle; his soles at about 91%, on the podium above
+## the bottom bar), the camera a little below his chest, about 0.7 m over his soles, looking
+## slightly up at him.
+const CAM_DIST := 3.18
+const CAM_Y := 0.95
+const CAM_LOOK_Y := 1.1
 const CAM_WARD_DIST := 3.75
 const CAM_WARD_Y := 1.0
 const CAM_WARD_LOOK_Y := 1.13
 const CAM_FOV := 38.0
 const HERO_X := 0.5
 const WARD_X := 0.78
-const MODEL_YAW := PI - 0.32
+const MODEL_YAW := PI - 0.12          # nearly square to the camera, as in the concept
 ## The group's LINE-UP (GROUPS.txt 1, the reference's team lobby and the owner's concept of it): with
 ## members in the group everyone stands in ONE ROW facing the camera, each on his own round platform
 ## with a glowing ring in a member colour (node LineUp: Platform_0 the hero's in HERO_RING blue,
@@ -303,6 +313,9 @@ func _dress_stage() -> void:
 		(podium_edge.material_override as StandardMaterial3D).albedo_color = LobbyAura.EDGE_COLOR if on else PODIUM_EDGE
 	if podium_pool:
 		(podium_pool.material_override as StandardMaterial3D).albedo_color = LobbyAura.POOL_COLOR if on else PODIUM_POOL
+	var rim2 := get_node_or_null(^"RimLight2") as SpotLight3D
+	if rim2:
+		rim2.light_color = LobbyAura.RIM_COLOR if on else RIM2_COLOR
 
 
 func _mark_start() -> void:
@@ -391,9 +404,9 @@ func _build_stage() -> void:
 	e.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.07, 0.08, 0.26)
-	sm.sky_horizon_color = Color(1.0, 0.52, 0.30)
-	sm.sky_curve = 0.09
+	sm.sky_top_color = Color(0.12, 0.04, 0.32)          # a warm purple dusk over an orange-pink horizon
+	sm.sky_horizon_color = Color(1.0, 0.46, 0.32)
+	sm.sky_curve = 0.11
 	sm.sky_energy_multiplier = 1.0
 	sm.ground_horizon_color = Color(0.40, 0.24, 0.24)
 	sm.ground_bottom_color = Color(0.05, 0.04, 0.05)
@@ -476,6 +489,7 @@ func _build_stage() -> void:
 	add_child(key)
 	key.look_at(Vector3(0, 1.0, 0))
 	var rim := SpotLight3D.new()
+	rim.name = "RimLight"                 # cyan; with an aura both rims are (_dress_stage)
 	rim.position = Vector3(-2.6, 3.0, -2.6)
 	rim.light_energy = 6.0
 	rim.spot_range = 10.0
@@ -484,11 +498,12 @@ func _build_stage() -> void:
 	add_child(rim)
 	rim.look_at(Vector3(0, 1.25, 0))
 	var rim2 := SpotLight3D.new()
+	rim2.name = "RimLight2"
 	rim2.position = Vector3(2.8, 2.6, -2.4)
 	rim2.light_energy = 5.0
 	rim2.spot_range = 10.0
 	rim2.spot_angle = 30.0
-	rim2.light_color = Color(1.0, 0.55, 0.25)
+	rim2.light_color = LobbyAura.RIM_COLOR if aura and aura.visible else RIM2_COLOR
 	add_child(rim2)
 	rim2.look_at(Vector3(0, 1.2, 0))
 	var fill := OmniLight3D.new()
@@ -535,6 +550,7 @@ var _plate_mat: StandardMaterial3D
 func _build_podium() -> void:
 	_hex = Node3D.new()
 	_hex.name = "HexPodium"
+	_hex.position.z = -PODIUM_BACK
 	add_child(_hex)
 	var top_m := StandardMaterial3D.new()
 	_plate_mat = top_m
@@ -901,8 +917,10 @@ func _build_ui() -> void:
 	ui.add_child(_main_ui)
 	UI.keep_clear_of_cutout(_main_ui)          # the menus, cards and START stay out of a camera cutout
 	var root := _main_ui
-	# soft vignette so text reads over the 3D
-	var top := UI.gradient_rect([[0.0, Color(0, 0, 0, 0.5)], [0.16, Color(0, 0, 0, 0.0)], [0.8, Color(0, 0, 0, 0.0)], [1.0, Color(0, 0, 0, 0.55)]])
+	# soft vignette so text reads over the 3D; light at the bottom (since 1.14), where the podium's
+	# glowing front edge shows under the hero's feet (the bottom bar and the cards have their own boxes)
+	var top := UI.gradient_rect([[0.0, Color(0, 0, 0, 0.5)], [0.16, Color(0, 0, 0, 0.0)], [0.9, Color(0, 0, 0, 0.0)], [1.0, Color(0, 0, 0, 0.25)]])
+	top.name = "Vignette"
 	UI.full_rect(top)
 	root.add_child(top)
 	_build_top_bar(root)
@@ -915,7 +933,7 @@ func _build_ui() -> void:
 	_hero_plate = LobbyPlate.make(self, null, true)    # the anchor: the hero, set with the stage
 	_hero_plate.name = "HeroPlate"
 	root.add_child(_hero_plate)
-	VoiceButtons.lobby_pill(self, root)        # [mic | speaker] under the character (scripts/voice_buttons.gd)
+	VoiceButtons.lobby_pill(self, root)        # [mic | speaker]: where pill_place says (scripts/voice_buttons.gd)
 	# The search tab hangs over everything the lobby opens (WARDROBE, PROFILE, SETTINGS, popups),
 	# so the search stays in sight and its X in reach while the player looks around.
 	_search_layer = CanvasLayer.new()
@@ -1119,8 +1137,9 @@ func _build_bottom_bar(root: Control) -> void:
 		row.add_child(_bar_button(String(it[0]), String(it[1]), String(it[2]), it[3]))
 
 
-## The chat strip's full width, and the room it leaves for the voice's mic / speaker pill, which
-## is centred under the hero's feet (half the pill's width and a gap, VOICE_PLACE_LEFT).
+## The chat strip's full width, and the room it leaves in the line-up for the voice's mic / speaker
+## pill beside the hero's plate under his feet (half the pill's width and a gap, VOICE_PLACE_LEFT;
+## alone the pill stands over the strip, _solo_pill_spot).
 const CHAT_W := 470.0
 const VOICE_PLACE_LEFT := 66.0
 
@@ -2115,12 +2134,25 @@ func _place_plates() -> void:
 		_pill_at = Vector2(_hero_plate.global_position.x + _hero_plate.size.x + LobbyPlate.PILL_GAP,
 			_hero_plate.global_position.y + (_hero_plate.size.y - VoiceButtons.PILL.y) * 0.5).round()
 	elif not _lineup_on:
-		_pill_at = Vector2.INF
+		_pill_at = _solo_pill_spot()
 
 
-## In the line-up: the voice pill's top-left on screen (beside the hero's plate, worked out with the
-## plates each frame); Vector2.INF alone, when the pill keeps its own place under the hero's feet.
+## The voice pill's top-left on screen: in the line-up beside the hero's plate (worked out with the
+## plates each frame); alone over the chat strip (_solo_pill_spot); Vector2.INF when the pill keeps
+## its own place under the hero's feet (no chat strip).
 var _pill_at := Vector2.INF
+## Alone, the gap between the voice pill and the chat strip under it (room for the pill's note).
+const SOLO_PILL_GAP := 24.0
+
+
+## Alone nothing sits on the hero (since 1.14; the plate and the pill belong to the line-up): the
+## voice pill stands at the left over the chat strip, flush with its left edge (a phone's cutout
+## moves both).
+func _solo_pill_spot() -> Vector2:
+	var strip := _main_ui.get_node_or_null(^"ChatStrip") as Control if _main_ui else null
+	if strip == null:
+		return Vector2.INF
+	return (strip.global_position - Vector2(0.0, SOLO_PILL_GAP + VoiceButtons.PILL.y)).round()
 
 
 func pill_place() -> Vector2:

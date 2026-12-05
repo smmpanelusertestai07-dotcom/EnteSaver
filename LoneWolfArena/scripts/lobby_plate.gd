@@ -7,7 +7,8 @@ extends Control
 ## floats over the skyline. Two looks:
 ##  - ALONE (the hero on the hexagonal podium): a dark chamfered box with the level square, a yellow
 ##    flag for a group's leader, the name (18 px heavy) and, in a group, a leave glyph at its right
-##    end; it sits just above the voice pill (VoiceButtons.lobby_pill), over the shins.
+##    end. Since 1.14 the hero's own plate is not shown alone (`place`): nothing sits on the hero in
+##    the solo view (the owner's concept; the TEAM panel keeps EXIT / DISBAND, a room's page LEAVE).
 ##  - THE LINE-UP (`lineup`, set by the lobby while the group's row stands): the plate sits on the
 ##    front rim of its character's round platform (LINEUP_FRONT of the way from the feet to the rim)
 ##    and reads, as the owner's concept: a status box (a gold CROWN for the group's leader, a white
@@ -112,12 +113,12 @@ static func lineup_at(cam: Camera3D, feet: Vector3, r: float, sz: Vector2, own: 
 
 
 ## Where the plate wants to be this frame (Lobby._place_plates moves plates that would overlap
-## another plate or the mode card); false when it is hidden. A member's mic is polled here (a
-## redraw only when it changed).
+## another plate or the mode card); false when it is hidden (the hero's own outside the line-up).
+## A member's mic is polled here (a redraw only when it changed).
 func place() -> bool:
 	var cam := lobby.get("camera") as Camera3D if lobby else null
 	var on := cam != null and anchor != null and is_instance_valid(anchor) and anchor.is_visible_in_tree() \
-		and player_name != "" and not covered(lobby)
+		and player_name != "" and not covered(lobby) and (lineup or not hero)
 	if on:
 		var p := anchor.global_position + Vector3(0, LIFT, 0)
 		if cam.is_position_behind(p):

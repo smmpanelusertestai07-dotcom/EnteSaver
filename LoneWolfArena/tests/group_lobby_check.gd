@@ -4,6 +4,9 @@ extends Node
 ## leaves the machine). Cloud's own group API, with no relay: the check puts a group in Cloud (its
 ## `group` and keys, as a roster or an invite brings them) and emits group_changed as Cloud does.
 ## Real taps where a player taps:
+## - the solo view (since 1.14, the owner's concept), at 1560 x 720 and 1280 x 720: the hero fills
+##   about 85% of the screen's height, the camera under his chest looking slightly up, nothing on
+##   him (no name plate; the voice pill at the left over the chat strip);
 ## - a solo in LONE WOLF: no TEAM bar, no "+" plate by the hero; the mode card's TEAM panel (code,
 ##   COPY, the JOIN BY CODE and FILL EMPTY PLACES ticks, SOLO / DUO / SQUAD tiles that pick the
 ##   size); the social panel's "+" only on an online friend; an invite that cannot go out (no relay)
@@ -55,6 +58,7 @@ func run(autotest: Node) -> int:
 	if lobby == null:
 		return _done("the lobby did not open again")
 	var saved_friends: Dictionary = Game.profile.friends
+	await _solo_view(lobby)
 	await _solo(lobby)
 	await _leader(lobby)
 	await _start_and_search(lobby)
@@ -68,6 +72,57 @@ func run(autotest: Node) -> int:
 	Game.team_size = 1
 	Game.mode = "training"
 	return _done("")
+
+
+## The solo view (since 1.14, the owner's concept of the lobby): the hero fills about 85% of the
+## screen's height (his head under the top bar's middle, his soles on the podium above the bottom
+## bar, the podium's glowing front edge in sight under them, not darkened by the screen's vignette),
+## the camera under his chest (about 0.7 m over his soles) looking slightly up; nothing sits on him:
+## no name plate, the voice pill at the left over the chat strip, clear of him. At 1560 x 720 and
+## 1280 x 720 (the headless window is square).
+func _solo_view(lobby: Lobby) -> void:
+	var win := get_tree().root
+	var win_was := win.size
+	for sz: Vector2i in [Vector2i(1560, 720), Vector2i(1280, 720)]:
+		win.size = sz
+		await at.wait(1.2)
+		var vs := lobby.get_viewport().get_visible_rect().size
+		var cam := lobby.camera
+		var feet := lobby.model.global_position
+		var top := cam.unproject_position(feet + Vector3(0, 1.8, 0)).y / vs.y
+		var soles := cam.unproject_position(feet).y / vs.y
+		if top < 0.04 or top > 0.13 or soles < 0.85 or soles > 0.95:
+			_fail("alone the hero does not fill about 85%% of the height at %s (head %.3f, soles %.3f)" % [str(sz), top, soles])
+		# the podium's glowing front edge in sight under his feet, over the screen's bottom (the hexagon's
+		# flat front side: its top radius 1 m times cos 30 in front of the podium's middle)
+		var hex := lobby.find_child("HexPodium", true, false) as Node3D
+		var edge := cam.unproject_position(hex.global_position + Vector3(0, Lobby.PODIUM_TOP, 0.866)).y / vs.y if hex else 2.0
+		if edge <= soles or edge >= 1.0:
+			_fail("alone the podium's front edge is not in sight under his feet at %s (%.3f)" % [str(sz), edge])
+		# and it glows: the screen's vignette (full height, top to bottom) dims it by under a quarter
+		var vig := lobby.find_child("Vignette", true, false) as TextureRect
+		var shade := (vig.texture as GradientTexture2D).gradient.sample(clampf(edge, 0.0, 1.0)).a if vig else 1.0
+		if shade > 0.25:
+			_fail("alone the vignette darkens the podium's glowing edge at %s (%.2f)" % [str(sz), shade])
+		var eye := cam.global_position.y - feet.y
+		if eye < 0.4 or eye > 1.1 or -cam.global_transform.basis.z.y <= 0.0:
+			_fail("alone the camera is not under his chest looking up at %s (%.2f m over his soles)" % [str(sz), eye])
+		var plate := lobby.find_child("HeroPlate", true, false) as Control
+		if plate == null or plate.visible:
+			_fail("alone a name plate sits on the hero at %s" % str(sz))
+		var pill := lobby.find_child("VoicePill", true, false) as Control
+		var strip := lobby.find_child("ChatStrip", true, false) as Control
+		var mid := cam.unproject_position(feet + Vector3(0, 0.9, 0))
+		var half := absf(cam.unproject_position(feet + Vector3(0, 0.9, 0) + cam.global_transform.basis.x * 0.45).x - mid.x)
+		var hero := Rect2(mid.x - half, top * vs.y, half * 2.0, (soles - top) * vs.y)
+		if pill == null or not pill.is_visible_in_tree() or strip == null or not strip.is_visible_in_tree():
+			_fail("alone no voice pill or no chat strip at %s" % str(sz))
+		elif pill.get_global_rect().intersects(hero) or pill.get_global_rect().end.y > strip.global_position.y - 8.0 \
+				or absf(pill.global_position.x - strip.global_position.x) > 1.5:
+			_fail("alone the voice pill %s is not at the left over the chat strip %s, clear of the hero %s"
+				% [str(pill.get_global_rect()), str(strip.get_global_rect()), str(hero)])
+	win.size = win_was
+	await at.wait(0.6)
 
 
 ## A solo in LONE WOLF (moved on purpose in round 7: the left GROUP column is gone): no TEAM bar

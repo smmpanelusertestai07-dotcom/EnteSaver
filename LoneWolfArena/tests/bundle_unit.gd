@@ -15,8 +15,10 @@ extends RefCounted
 ## - the boot's shader warm-up (ShaderWarmup) on LOW and MEDIUM: the outfit's skins warmed at that
 ##   level's glow, none of its textures kept loaded for the session;
 ## - the wardrobe's colour and portrait;
-## - the lobby (Lobby.wear): the aura on the hero only with this outfit (two quads and a few embers,
-##   no script per frame), the podium's edge and light pool in its blue, the stage's amber back with
+## - the lobby (Lobby.wear): the aura on the hero only with this outfit (changed on purpose in 1.14,
+##   the owner's concept: two camera-facing quads pushed behind him, the fire round his body and the
+##   spirit wolf by his left shoulder, a glow at his feet, a few embers, no script per frame), the
+##   podium's edge, its light pool and the warm rim light in cyan, the stage's amber back with
 ##   another outfit; on LOW the aura stands still and the embers are off; in the group's line-up
 ##   its wolf draws in beside the hero (LobbyAura.set_lineup), clear of the member on his right;
 ## - the line-up's members beside it (Lobby._share_looks): each wears his own outfit's look on the
@@ -24,8 +26,9 @@ extends RefCounted
 ##   never the hero's skins; a NIGHT ALPHA member keeps his skins beside another hero), the rest is
 ##   shared with the hero;
 ## - the aura's art (tools/media/make_aura.py: a translucent wolf facing right, its eye white-hot,
-##   its jaw open, clear of the quad's edges; the flames rising to the hero's shoulders) and its
-##   import (lossless, kept out of VRAM compression).
+##   its jaw open, its ears up, its neck fading into fire, clear of the quad's edges; the fire
+##   brightest at the hero's outline, rising on both sides past his shoulders) and its import
+##   (lossless, kept out of VRAM compression).
 
 var t: Node
 
@@ -383,45 +386,22 @@ func _lobby_stage() -> void:
 	lobby.podium_pool.material_override = StandardMaterial3D.new()
 	var edge := lobby.podium_edge.material_override as StandardMaterial3D
 	var pool := lobby.podium_pool.material_override as StandardMaterial3D
+	var rim2 := SpotLight3D.new()
+	rim2.name = "RimLight2"
+	lobby.add_child(rim2)
 	lobby.wear("neon")
-	_check(lobby.aura == null and edge.albedo_color == Lobby.PODIUM_EDGE, "no aura for an outfit without one: the amber podium")
+	_check(lobby.aura == null and edge.albedo_color == Lobby.PODIUM_EDGE and rim2.light_color == Lobby.RIM2_COLOR,
+		"no aura for an outfit without one: the amber podium, the warm rim light")
 	lobby.wear(id)
 	var aura := lobby.aura
 	_check(aura != null and aura.get_parent() == m and aura.visible, "NIGHT ALPHA: its aura on the hero")
-	_check(edge.albedo_color == LobbyAura.EDGE_COLOR and pool.albedo_color == LobbyAura.POOL_COLOR,
-		"the podium's edge and light pool in its blue")
+	# (changed on purpose in 1.14: cyan, as the concept's platform edge, floor glow and rim light)
+	var cyan := func(c: Color) -> bool: return c.r < 0.5 and c.g > 0.75 and c.b > 0.9
+	_check(edge.albedo_color == LobbyAura.EDGE_COLOR and pool.albedo_color == LobbyAura.POOL_COLOR
+		and rim2.light_color == LobbyAura.RIM_COLOR and cyan.call(LobbyAura.EDGE_COLOR) and cyan.call(LobbyAura.POOL_COLOR)
+		and cyan.call(LobbyAura.RIM_COLOR), "the podium's edge, its light pool and the warm rim light turn cyan")
 	if aura:
-		var quads := aura.find_children("*", "MeshInstance3D", false, false)
-		var embers := aura.find_child("AuraEmbers", false, false) as GPUParticles3D
-		_check(quads.size() == 2 and embers != null and embers.amount <= 12, "two quads and a handful of embers")
-		_check(not aura.is_processing() and not aura.is_physics_processing(), "no script runs per frame")
-		var mat := (quads[0] as MeshInstance3D).material_override as ShaderMaterial
-		_check(mat != null and mat.shader.code.contains("blend_add") and mat.shader.code.contains("depth_draw_never")
-			and mat.get_shader_parameter("art") != null, "additive, depth-tested, with its art")
-		_check(aura.animated() and embers.emitting and float(mat.get_shader_parameter("flow")) == 1.0, "MEDIUM up: it moves, embers rise")
-		aura.set_quality(0, true)
-		_check(not aura.animated() and not embers.emitting and float(mat.get_shader_parameter("flow")) == 0.0,
-			"LOW: a still glow, no embers")
-		aura.set_quality(2, false)
-		_check(not aura.animated() and not embers.emitting, "VISUAL EFFECTS off: still too")
-		aura.set_quality(2, true)
-		lobby.wear("royal")
-		_check(not aura.visible and not embers.emitting and edge.albedo_color == Lobby.PODIUM_EDGE
-			and pool.albedo_color == Lobby.PODIUM_POOL, "another outfit: the aura hidden, the amber back")
-		lobby.wear(id)
-		_check(lobby.aura == aura and aura.visible and embers.emitting, "worn again: the same aura back (none made twice)")
-		# the group's line-up: the wolf drawn in beside the hero, clear of the member on his right
-		var wolf := aura.find_child("AuraWolf", false, false) as MeshInstance3D
-		var wm := wolf.material_override as ShaderMaterial
-		var solo: Array = LobbyAura.LAYERS.AuraWolf
-		aura.set_lineup(true)
-		var wq := (wolf.mesh as QuadMesh).size
-		var off: Vector3 = wm.get_shader_parameter("offset")
-		_check(wq.x < (solo[1] as Vector2).x and off.x < (solo[2] as Vector3).x
-			and off.x + wq.x * 0.5 < (Lobby.MEMBER_SPOTS[0] as Vector3).x - 0.25,
-			"the line-up: a smaller wolf by the hero's shoulder, clear of the member beside him (%s, %s)" % [str(wq), str(off)])
-		aura.set_lineup(false)
-		_check((wolf.mesh as QuadMesh).size == solo[1] and wm.get_shader_parameter("offset") == solo[2], "alone: the wolf as before")
+		_aura_parts(lobby, aura, id, edge, pool, rim2)
 		lobby.wear("nobody_knows_this_one")
 		_check(m.bundle == "default" and not aura.visible, "an unknown outfit: ROOKIE, no aura")
 	var imp := FileAccess.get_file_as_string("res://assets/textures/aura_wolf.png.import")
@@ -432,6 +412,70 @@ func _lobby_stage() -> void:
 	lobby.free()
 	m.free()
 	Game.settings = saved
+
+
+## The aura's parts on the lobby's hero wearing NIGHT ALPHA (_lobby_stage): what it is made of, where
+## its layers stand, LOW, another outfit, the line-up.
+func _aura_parts(lobby: Lobby, aura: LobbyAura, id: String, edge: StandardMaterial3D, pool: StandardMaterial3D, rim2: SpotLight3D) -> void:
+	var cyan := func(c: Color) -> bool: return c.r < 0.5 and c.g > 0.75 and c.b > 0.9
+	# (changed on purpose in 1.14: the fire round the body, the wolf by his shoulder and a flat
+	# glow at his feet; before, a wolf far to the right and a column of flames)
+	var meshes := aura.find_children("*", "MeshInstance3D", false, false)
+	var fire := aura.find_child("AuraFlames", false, false) as MeshInstance3D
+	var wolf := aura.find_child("AuraWolf", false, false) as MeshInstance3D
+	var foot := aura.find_child("FootGlow", false, false) as MeshInstance3D
+	var embers := aura.find_child("AuraEmbers", false, false) as GPUParticles3D
+	_check(meshes.size() == 3 and fire != null and wolf != null and foot != null and embers != null and embers.amount <= 12,
+		"the fire, the wolf, the glow at his feet and a handful of embers")
+	_check(not aura.is_processing() and not aura.is_physics_processing(), "no script runs per frame")
+	if fire == null or wolf == null or foot == null or embers == null:
+		return
+	var mat := fire.material_override as ShaderMaterial
+	var wm := wolf.material_override as ShaderMaterial
+	_check(mat != null and wm != null and mat.shader == wm.shader and mat.shader.code.contains("blend_premul_alpha")
+		and mat.shader.code.contains("depth_draw_never") and mat.get_shader_parameter("art") != null
+		and wm.get_shader_parameter("art") != null, "one shader: added light over a dimmed background, depth-tested, with their art")
+	# both pushed back along the line of sight, further than his body is deep (his back, the
+	# hood: about 0.25 m behind his feet), so he hides what is behind him
+	_check(float(mat.get_shader_parameter("push")) > 0.3 and float(wm.get_shader_parameter("push")) > 0.3,
+		"the fire and the wolf are drawn behind him")
+	# the fire covers him from his soles to over his head; it narrows side-on, the wolf does not
+	var fl: Array = LobbyAura.LAYERS.AuraFlames
+	var fsz: Vector2 = fl[1]
+	var fc: Vector2 = fl[2]
+	_check(is_zero_approx(fc.x) and fc.y - fsz.y * 0.5 <= 0.0 and fc.y + fsz.y * 0.5 >= 2.0 and fsz.x >= 1.2
+		and float(fl[8]) > 0.0 and float((LobbyAura.LAYERS.AuraWolf as Array)[8]) == 0.0,
+		"the fire's quad holds him, soles to over his head, and narrows as he turns")
+	# the wolf right behind his left shoulder (the viewer's right), close to his head: its quad
+	# reaches his head's middle, its centre over his shoulder at about his head's height
+	var solo: Array = LobbyAura.LAYERS.AuraWolf
+	var ws: Vector2 = solo[1]
+	var wc: Vector2 = solo[2]
+	_check(wc.x > 0.15 and wc.x - ws.x * 0.5 < 0.1 and wc.y > 1.4 and wc.y < 1.8 and ws.x > 0.45 and ws.x < 0.9,
+		"the wolf by his left shoulder, close to his head (%s at %s)" % [str(ws), str(wc)])
+	var foot_mat: StandardMaterial3D = (foot.mesh as PlaneMesh).material as StandardMaterial3D if foot.mesh is PlaneMesh else null
+	_check(foot_mat != null and foot.position.y < 0.05 and foot_mat.blend_mode == BaseMaterial3D.BLEND_MODE_ADD
+		and cyan.call(foot_mat.albedo_color), "a soft cyan glow on the platform round his feet")
+	_check(aura.animated() and embers.emitting and float(mat.get_shader_parameter("flow")) == 1.0, "MEDIUM up: it moves, embers rise")
+	aura.set_quality(0, true)
+	_check(not aura.animated() and not embers.emitting and float(mat.get_shader_parameter("flow")) == 0.0
+		and float(wm.get_shader_parameter("flow")) == 0.0 and foot.visible, "LOW: a still glow, no embers")
+	aura.set_quality(2, false)
+	_check(not aura.animated() and not embers.emitting, "VISUAL EFFECTS off: still too")
+	aura.set_quality(2, true)
+	lobby.wear("royal")
+	_check(not aura.visible and not embers.emitting and edge.albedo_color == Lobby.PODIUM_EDGE
+		and pool.albedo_color == Lobby.PODIUM_POOL and rim2.light_color == Lobby.RIM2_COLOR, "another outfit: the aura hidden, the amber back")
+	lobby.wear(id)
+	_check(lobby.aura == aura and aura.visible and embers.emitting, "worn again: the same aura back (none made twice)")
+	# the group's line-up: the wolf drawn in beside the hero, clear of the member on his right
+	aura.set_lineup(true)
+	var wq := (wolf.mesh as QuadMesh).size
+	var off: Vector2 = wm.get_shader_parameter("centre")
+	_check(wq.x < ws.x and off.x <= wc.x and off.x + wq.x * 0.5 < (Lobby.MEMBER_SPOTS[0] as Vector3).x - 0.25,
+		"the line-up: a smaller wolf by the hero's shoulder, clear of the member beside him (%s, %s)" % [str(wq), str(off)])
+	aura.set_lineup(false)
+	_check((wolf.mesh as QuadMesh).size == ws and wm.get_shader_parameter("centre") == wc, "alone: the wolf as before")
 
 
 ## The group's line-up: a member takes the hero's materials only where both wear the same look
@@ -487,9 +531,10 @@ func _lineup_looks() -> void:
 	hero.free()
 
 
-## The flame wolf as tools/media/make_aura.py draws it (the source picture, read without the
+## The spirit wolf as tools/media/make_aura.py draws it (the source picture, read without the
 ## renderer): a translucent spirit (dim on average), clear of the quad's edges (no mipmap bleed),
-## facing right with its eye white-hot, the jaw open (the mouth dim under a lit snout).
+## facing right with its eye white-hot, the jaw open (the mouth dim under a lit snout), its ears up,
+## its neck fading into the body's fire at the bottom (changed on purpose in 1.14: the new head).
 func _wolf_art() -> void:
 	var img := Image.new()
 	var err := img.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/textures/aura_wolf.png"))
@@ -498,9 +543,16 @@ func _wolf_art() -> void:
 		return
 	img.convert(Image.FORMAT_L8)
 	var sum := 0.0
+	var bottom := 0.0
+	var middle := 0.0
 	for y in range(0, 512, 2):
 		for x in range(0, 512, 2):
-			sum += img.get_pixel(x, y).r
+			var lum := img.get_pixel(x, y).r
+			sum += lum
+			if y >= 490:
+				bottom += lum
+			elif y >= 200 and y < 300:
+				middle += lum
 	var mean := sum / (256.0 * 256.0)
 	var ring := 0.0
 	for i in 512:
@@ -508,40 +560,71 @@ func _wolf_art() -> void:
 			ring = maxf(ring, maxf(img.get_pixel(i, j).r, img.get_pixel(j, i).r))
 	_check(mean > 0.1 and mean < 0.35, "the wolf is translucent (mean %.2f)" % mean)
 	_check(ring < 0.1, "the wolf keeps clear of the quad's edges")
-	_check(_px(img, 0.652, 0.333) > 0.95, "its eye is white-hot")
-	_check(_px(img, 0.75, 0.52) < 0.3 and _px(img, 0.85, 0.41) > 0.3, "its jaw is open under a lit snout")
-	_check(_px(img, 0.985, 0.41) < 0.05, "it faces right, the nose clear of the edge")
+	_check(_px(img, 0.595, 0.425) > 0.95, "its eye is white-hot")
+	_check(_px(img, 0.68, 0.645) < 0.3 and _px(img, 0.78, 0.50) > 0.5, "its jaw is open under a lit snout")
+	_check(_px(img, 0.95, 0.58) < 0.05, "it faces right, the nose clear of the edge")
+	_check(_px(img, 0.31, 0.09) > 0.4 and _px(img, 0.597, 0.12) > 0.4, "its two ears stand up")
+	_check(bottom / (256.0 * 11.0) < 0.25 * middle / (256.0 * 50.0), "its neck fades into fire at the bottom")
 
 
-## The flames round the hero as tools/media/make_aura.py draws them (read without the renderer). On
-## their quad (LobbyAura.LAYERS: 2.3 m tall from the floor, his shoulders at v 0.64) they rise to his
-## shoulders at the sides, as strong there as half their strength at his shins at least, and do not
-## stop at his waist (before 1.14: a third, and 94 % of the light under v 0.6).
+## The fire round the hero as tools/media/make_aura.py draws it (read without the renderer), on its
+## quad (LobbyAura.LAYERS.AuraFlames: FIRE_QUAD m wide and tall, its bottom FIRE_Y0 from his soles,
+## STAND TALL's outline in it): brightest at his outline (just off his elbows, three times the far
+## sides at least), rising on both sides past his shoulders (to his head's height), not stopping at
+## his waist, clear of the quad's edges (changed on purpose in 1.14: the fire envelops the body;
+## before, a column of flames up to his shoulders).
 func _flames_art() -> void:
 	var img := Image.new()
 	var err := img.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/textures/aura_flames.png"))
-	_check(err == OK and img.get_width() == 256 and img.get_height() == 512, "the flames' art: 256 x 512")
+	_check(err == OK and img.get_width() == 256 and img.get_height() == 512, "the fire's art: 256 x 512")
 	if err != OK or img.get_width() != 256 or img.get_height() != 512:
 		return
 	img.convert(Image.FORMAT_L8)
-	var shins := 0.0
-	var shoulders := 0.0
+	var l: Array = LobbyAura.LAYERS.AuraFlames
+	var sz: Vector2 = l[1]
+	var c: Vector2 = l[2]
+	var bottom := c.y - sz.y * 0.5
+	var at := func(xm: float, ym: float) -> float:
+		return _px(img, clampf(xm / sz.x + 0.5, 0.0, 0.999), clampf(1.0 - (ym - bottom) / sz.y, 0.0, 0.999))
+	_check(at.call(-0.37, 1.17) > 0.5 and at.call(0.37, 1.17) > 0.5, "the fire hugs his outline (just off his elbows)")
+	var far := 0.0
+	var left_up := 0.0
+	var right_up := 0.0
 	var low := 0.0
 	var total := 0.0
+	var n_far := 0
+	var n_left := 0
+	var n_right := 0
 	for y in range(0, 512, 2):
-		var v := 1.0 - (y + 0.5) / 512.0
+		var ym := bottom + (1.0 - (y + 0.5) / 512.0) * sz.y
 		for x in range(0, 256, 2):
+			var xm := ((x + 0.5) / 256.0 - 0.5) * sz.x
 			var i := img.get_pixel(x, y).r
 			total += i
-			if v < 0.6:
+			if ym < 1.0:
 				low += i
-			if absf((x + 0.5) / 256.0 * 2.0 - 1.0) > 0.4:
-				if v >= 0.2 and v < 0.33:
-					shins += i
-				elif v >= 0.55 and v < 0.68:
-					shoulders += i
-	_check(shoulders > shins * 0.5, "the flames rise to his shoulders at the sides (%.2f of their strength at his shins)" % (shoulders / maxf(shins, 0.001)))
-	_check(low < total * 0.88, "the flames do not stop at his waist (%.0f %% of their light under v 0.6)" % (100.0 * low / maxf(total, 0.001)))
+			if ym >= 1.05 and ym < 1.3 and absf(xm) > 0.55 and absf(xm) < 0.7:
+				far += i
+				n_far += 1
+			if ym >= 1.45 and ym < 1.85 and absf(xm) > 0.2 and absf(xm) < 0.5:
+				if xm < 0.0:
+					left_up += i
+					n_left += 1
+				else:
+					right_up += i
+					n_right += 1
+	var near: float = (at.call(-0.37, 1.17) + at.call(0.37, 1.17)) * 0.5
+	_check(near > 3.0 * far / maxi(n_far, 1), "brightest at his outline (%.2f there, %.2f out at the sides)" % [near, far / maxi(n_far, 1)])
+	_check(left_up / maxi(n_left, 1) > 0.15 and right_up / maxi(n_right, 1) > 0.15,
+		"tongues rise past his shoulders on both sides (%.2f, %.2f)" % [left_up / maxi(n_left, 1), right_up / maxi(n_right, 1)])
+	_check(low < total * 0.7, "the fire does not stop at his waist (%.0f %% of its light under 1 m)" % (100.0 * low / maxf(total, 0.001)))
+	var ring := 0.0
+	for k in 512:
+		for j: int in [0, 255]:
+			ring = maxf(ring, img.get_pixel(j, k).r)
+	for k in 256:
+		ring = maxf(ring, img.get_pixel(k, 0).r)
+	_check(ring < 0.12, "the fire keeps clear of the quad's sides and top")
 
 
 func _px(img: Image, u: float, v: float) -> float:
