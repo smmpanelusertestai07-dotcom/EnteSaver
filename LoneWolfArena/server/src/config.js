@@ -56,13 +56,16 @@ if (HOUSE_CUT !== 0) {
   throw new Error('config: a house cut is not implemented');
 }
 
-// BUY COINS (src/pay.js, TranzUPI UPI QR). Bought coins go to coins (ALLOW_PAID_STAKES). "c10" is
-// the Rs 1 test pack. (The default of the runtime setting `packs`.)
+// BUY COINS (src/pay.js, TranzUPI UPI QR). Bought coins go to coins (ALLOW_PAID_STAKES). One coin
+// costs Rs 1, as one diamond pays Rs 1 (the owner's rule, 5 Dec 2026). The ids are new on purpose:
+// the 10-coins-per-rupee packs of 1.12.0 / 1.13.0 (c10, c100, c500, c1000, fixed in those games)
+// are no longer sold, so an old game can never be charged a price it does not show (its BUY gets
+// 400 "bad"). (The default of the runtime setting `packs`.)
 export const PACKS = Object.freeze([
-  Object.freeze({ id: 'c10', coins: 10, inr: '1.00' }),
-  Object.freeze({ id: 'c100', coins: 100, inr: '10.00' }),
-  Object.freeze({ id: 'c500', coins: 500, inr: '50.00' }),
-  Object.freeze({ id: 'c1000', coins: 1000, inr: '100.00' }),
+  Object.freeze({ id: 'p10', coins: 10, inr: '10.00' }),
+  Object.freeze({ id: 'p50', coins: 50, inr: '50.00' }),
+  Object.freeze({ id: 'p100', coins: 100, inr: '100.00' }),
+  Object.freeze({ id: 'p500', coins: 500, inr: '500.00' }),
 ]);
 export const ORDERS_PER_DAY = 10; // per account
 export const ORDER_TTL_S = 180; // the QR's life when the payment page does not say

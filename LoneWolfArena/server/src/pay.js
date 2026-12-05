@@ -229,7 +229,7 @@ function refundWhy(r) {
 const REASONS = {
   start: () => 'Welcome coins',
   daily: () => 'Daily coins',
-  bonus: () => 'Welcome bonus',
+  bonus: (r) => (r.d < 0 ? 'Welcome bonus taken back (one per player)' : 'Welcome bonus'),
   fee: (r) => `Entry fee${room(r)}`,
   prize: (r) => `Prize won${room(r)}`,
   refund: (r) => {
