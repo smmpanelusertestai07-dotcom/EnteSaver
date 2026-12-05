@@ -8,7 +8,8 @@
 // player) and walks the API the way two phones would: status (the runtime settings), hello x2 (the
 // welcome bonus), a gift and the same gift again (moved once), a challenge joined, left, joined
 // again and cancelled (every fee back), a PAID CUSTOM 1 v 1 that A wins (the fee from DEPOSIT, the
-// prize to WINNING), the withdrawal checks, restore save / find / forget, both players' coin
+// prize to WINNING), the withdrawal checks (a player who bought nothing: 402 "buy" while the
+// setting withdraw_min_bought is on), restore save / find / forget, both players' coin
 // history, a buy of a pack that does not exist. With --relay, the same two accounts then sign in to
 // the relay: login, the subscription rules, a retained card, a message from B to A, a card B may
 // not write, and a password signed by the wrong key. Prints PASS / FAIL / SKIP per step and the
@@ -142,7 +143,8 @@ async function main() {
   const off = Object.keys(cfg.features).filter((k) => !cfg.features[k]);
   console.log(
     `      test mode ${st.test_mode}, welcome bonus ${cfg.signup_bonus}, fees ${cfg.fees.join('/')}, withdrawals ${cfg.withdraw_amounts.join('/')}, ` +
-      `gifts ${cfg.gift_amounts.join('/')} (${cfg.gift_daily_max} a day), max accounts ${cfg.max_accounts}` +
+      `gifts ${cfg.gift_amounts.join('/')} (${cfg.gift_daily_max} a day), max accounts ${cfg.max_accounts}, ` +
+      `a withdrawal needs Rs ${cfg.withdraw_min_bought ?? 0} bought` +
       `${off.length ? `, switched off: ${off.join(', ')}` : ''}${cfg.maintenance ? `, MAINTENANCE: "${cfg.maintenance}"` : ''}`,
   );
   const open = (what) => !cfg.maintenance && cfg.features[what] !== false;
@@ -268,18 +270,24 @@ async function main() {
     }
   }
 
-  // ---- withdrawals: only listed amounts, only WINNING coins (never made here) -------------------
+  // ---- withdrawals: only listed amounts, only WINNING coins, only after a purchase of at least
+  // withdraw_min_bought rupees (never made here: A buys nothing) --------------------------------
   if (!open('withdraw')) skip('withdrawals', closedWhy('withdraw'));
   else {
     const m = await A.me();
     const amount = cfg.withdraw_amounts[0];
+    // (a server older than migration 0009 has neither number: no such rule there)
+    const need = cfg.withdraw_min_bought ?? 0;
+    const bought = m.bought ?? 0;
+    if ('withdraw_min_bought' in cfg) step(`A's bought total in /v1/me: Rs ${m.bought}`, m.bought === 0, show(m));
     const odd = await A.call('POST', '/v1/withdraw', { upi: 'smoke.test@upi', amount: amount + 1 });
     step(`a withdrawal of ${amount + 1} (not one of the amounts): 400 bad`, odd.status === 400 && odd.err === 'bad', show(odd));
-    if (m.win_coins >= amount) skip(`a withdrawal of ${amount}`, `A has ${m.win_coins} winning coins: it would make a real request`);
+    if (m.win_coins >= amount && bought >= need) skip(`a withdrawal of ${amount}`, `A has ${m.win_coins} winning coins: it would make a real request`);
     else {
       const w = await A.call('POST', '/v1/withdraw', { upi: 'smoke.test@upi', amount });
-      const want = m.coins >= amount ? 'win' : 'coins';
-      step(`a withdrawal of ${amount} with ${m.win_coins} winning coins: 402 ${want}`, w.status === 402 && w.err === want, show(w));
+      const want = bought < need ? 'buy' : m.coins >= amount ? 'win' : 'coins';
+      const right = w.status === 402 && w.err === want && (want !== 'buy' || (w.need === need && w.bought === bought));
+      step(`a withdrawal of ${amount} with ${m.win_coins} winning coins and Rs ${bought} bought: 402 ${want}`, right, show(w));
     }
   }
 
