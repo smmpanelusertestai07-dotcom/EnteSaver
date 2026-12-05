@@ -127,6 +127,7 @@ func _ready() -> void:
 	Ui3Unit.run(self)             # 1.13: TRANSACTIONS, orders kept, the pill's total, withdraw, server full, chat keep, typing bar
 	VoiceUnit.run(self)           # the microphone through its OS seam (tests/voice_unit.gd)
 	preload("res://tests/bundle_unit.gd").run(self)   # the legendary outfit NIGHT ALPHA (tests/bundle_unit.gd)
+	preload("res://tests/hero_body_unit.gd").run(self)   # 1.14's hero body on the locked gameplay skeleton (tests/hero_body_unit.gd)
 	print("TESTS: %d passed, %d failed" % [_passes, _fails])
 	get_tree().quit(1 if _fails > 0 else 0)
 

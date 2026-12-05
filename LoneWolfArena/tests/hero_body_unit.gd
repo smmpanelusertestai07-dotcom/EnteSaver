@@ -1,0 +1,131 @@
+extends RefCounted
+## Unit tests of the hero's 1.14 body (tools/character: a slimmer, taller-looking build, a new face and
+## hair), run from tests/run_tests.gd. The body players see changed; the gameplay did not:
+## - THE SKELETON IS LOCKED: every bone of character.glb rests where it did in 1.12 and 1.13 (the rig
+##   is fitted to char_config.RIG_MACRO; build_stage_b.remap_to_rig moves the new body and every
+##   outfit onto it). The hit zones follow the bones (scripts/fighter.gd HITBOX_DEFS), the camera and
+##   the aim hang on them too, so old and new phones, which meet online, agree on every hit.
+##   Checked to 0.5 mm, the right side the mirror of the left.
+## - the gameplay clips (idle, run, crouch, jump) keep their keys: length, key count and a weighted
+##   sum of every key's value as in 1.13;
+## - the ROOKIE tee is grown TEE_GROW_M over the shorts' waistband (CharacterModel._fix_materials).
+
+const GLB := "res://assets/character/character.glb"
+const EPS_M := 0.0005
+
+## Rest positions in the GLB's space (m, the model facing +Z): the centre bones and the left side
+## (x > 0); each "_l" bone has an "_r" twin at -x.
+const REST := {
+	"root": Vector3(0.0, 0.0003, 0.0), "pelvis": Vector3(0.0, 0.9725, 0.0037),
+	"spine_01": Vector3(0.0, 1.0597, -0.0287), "spine_02": Vector3(0.0, 1.1228, -0.0191),
+	"spine_03": Vector3(0.0, 1.1854, -0.0276), "neck_01": Vector3(0.0, 1.5365, 0.0121),
+	"head": Vector3(0.0, 1.6353, 0.0473),
+	"clavicle_l": Vector3(0.0234, 1.4604, 0.0246), "upperarm_l": Vector3(0.2281, 1.4314, 0.0189),
+	"lowerarm_l": Vector3(0.4012, 1.2342, 0.0176), "hand_l": Vector3(0.5383, 1.1031, 0.2127),
+	"index_01_l": Vector3(0.5692, 1.0613, 0.3207), "index_02_l": Vector3(0.5728, 1.0451, 0.3447),
+	"index_03_l": Vector3(0.5723, 1.0274, 0.3640), "middle_01_l": Vector3(0.5875, 1.0481, 0.3014),
+	"middle_02_l": Vector3(0.5957, 1.0197, 0.3255), "middle_03_l": Vector3(0.5987, 0.9965, 0.3455),
+	"pinky_01_l": Vector3(0.5977, 1.0283, 0.2607), "pinky_02_l": Vector3(0.6044, 1.0073, 0.2701),
+	"pinky_03_l": Vector3(0.6065, 0.9913, 0.2771), "ring_01_l": Vector3(0.5961, 1.0390, 0.2823),
+	"ring_02_l": Vector3(0.6065, 1.0120, 0.2991), "ring_03_l": Vector3(0.6115, 0.9891, 0.3143),
+	"thumb_01_l": Vector3(0.5395, 1.0962, 0.2627), "thumb_02_l": Vector3(0.5161, 1.0873, 0.2867),
+	"thumb_03_l": Vector3(0.5020, 1.0731, 0.3225),
+	"thigh_l": Vector3(0.1110, 0.9665, -0.0070), "calf_l": Vector3(0.1496, 0.5224, 0.0280),
+	"foot_l": Vector3(0.2009, 0.0739, 0.0141), "ball_l": Vector3(0.2045, 0.0084, 0.1439),
+}
+
+## The gameplay clips of 1.13: [length (s), keys, weighted sum of the keys' values] (_fingerprint).
+const CLIPS := {
+	"idle": [2.0, 329, 1402.73600], "run_fwd": [0.7, 418, 1758.77358], "run_back": [0.7, 414, 1758.44867],
+	"run_left": [0.7, 392, 1683.79097], "run_right": [0.7, 391, 1674.27174],
+	"crouch_idle": [2.0, 210, 882.28978], "crouch_fwd": [1.0, 515, 2081.68471], "jump": [0.6, 311, 1337.21619],
+}
+
+var t: Node
+
+
+static func run(runner: Node) -> void:
+	var me := new()
+	me.t = runner
+	me._skeleton_and_clips()
+	me._tee()
+
+
+func _check(cond: bool, what: String) -> void:
+	t.call("_check", cond, what)
+
+
+func _skeleton_and_clips() -> void:
+	# a copy of its own: CharacterModel._fix_base_toes edits the cached clips (the toes in heel-up
+	# frames) once a model is set up, the same on every phone; this compares the file's keys
+	var ps := ResourceLoader.load(GLB, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	_check(ps != null, "character.glb loads")
+	if ps == null:
+		return
+	var root := ps.instantiate()
+	var skels := root.find_children("*", "Skeleton3D", true, false)
+	var players := root.find_children("*", "AnimationPlayer", true, false)
+	_check(skels.size() == 1 and players.size() == 1, "one skeleton, one animation player")
+	if skels.size() != 1 or players.size() != 1:
+		root.free()
+		return
+	var sk: Skeleton3D = skels[0]
+	_check(sk.get_bone_count() == 53, "53 bones, as in 1.13 (got %d)" % sk.get_bone_count())
+	var want := {}
+	for n: String in REST:
+		want[n] = REST[n]
+		if n.ends_with("_l"):
+			var v: Vector3 = REST[n]
+			want[n.trim_suffix("_l") + "_r"] = Vector3(-v.x, v.y, v.z)
+	var bad: Array[String] = []
+	for n: String in want:
+		var i := sk.find_bone(n)
+		if i < 0:
+			bad.append(n + " missing")
+			continue
+		var got := sk.global_transform * sk.get_bone_global_rest(i).origin
+		if got.distance_to(want[n]) > EPS_M:
+			bad.append("%s at %s, not %s" % [n, got, want[n]])
+	_check(bad.is_empty() and want.size() == 53, "every bone rests where it did in 1.13 (%s)" % ", ".join(bad))
+	var ap: AnimationPlayer = players[0]
+	for clip: String in CLIPS:
+		var c: Array = CLIPS[clip]
+		var a := ap.get_animation(clip) if ap.has_animation(clip) else null
+		var fp := _fingerprint(a) if a else Vector2(-1, -1)
+		_check(a != null and absf(a.length - float(c[0])) < 0.001 and int(fp.x) == int(c[1])
+			and absf(fp.y - float(c[2])) < 0.01,
+			"the clip %s is 1.13's (length %.3f, keys %d, sum %.5f)" % [clip, a.length if a else -1.0, int(fp.x), fp.y])
+	root.free()
+
+
+## [number of keys, sum of |x| 1 + |y| 2 + |z| 3 + |w| 4 over rotation keys and |x| 5 + |y| 6 + |z| 7
+## over position / scale keys]: any key moved by more than ~0.002 changes it.
+static func _fingerprint(a: Animation) -> Vector2:
+	var s := 0.0
+	var keys := 0
+	for ti in a.get_track_count():
+		for k in a.track_get_key_count(ti):
+			var v: Variant = a.track_get_key_value(ti, k)
+			keys += 1
+			if v is Quaternion:
+				var q: Quaternion = v
+				s += absf(q.x) + absf(q.y) * 2.0 + absf(q.z) * 3.0 + absf(q.w) * 4.0
+			elif v is Vector3:
+				var p: Vector3 = v
+				s += absf(p.x) * 5.0 + absf(p.y) * 6.0 + absf(p.z) * 7.0
+	return Vector2(keys, s)
+
+
+func _tee() -> void:
+	var m := CharacterModel.new()
+	t.add_child(m)
+	m.setup("default", false)
+	var tee: MeshInstance3D = m.meshes.get("Outfit_default_Top")
+	var ok := tee != null and tee.get_surface_override_material_count() > 0
+	if ok:
+		for s in tee.get_surface_override_material_count():
+			var sm := tee.get_surface_override_material(s) as StandardMaterial3D
+			ok = ok and sm != null and sm.grow and is_equal_approx(sm.grow_amount, CharacterModel.TEE_GROW_M)
+	_check(ok and CharacterModel.TEE_GROW_M > 0.0 and CharacterModel.TEE_GROW_M <= 0.008,
+		"the ROOKIE tee is grown a few mm over the shorts (TEE_GROW_M)")
+	m.free()

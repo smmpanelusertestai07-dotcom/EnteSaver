@@ -28,9 +28,15 @@ m["validation"] = {"bone_count": v["bone_count"], "skins": v["skins"], "skin_joi
                    "meshes_with_morph_targets": v["gltf_meshes_with_morphs"],
                    "materials": v["materials"]}
 m["notes"] = [
-    "Built with MPFB 2.0.18 (MakeHuman) inside Blender 5.0.1: male, age 25 (age macro 0.5), muscle 0.78, weight 0.54, "
-    "proportions 0.9, race mix caucasian 0.5 / asian 0.3 / african 0.2 plus face/torso detail targets; height macro "
-    "solved numerically for 1.78 m. Skin = MakeHuman young_caucasian_male texture graded to medium-brown.",
+    "Built with MPFB 2.0.18 (MakeHuman) inside Blender 5.0.1 from two bodies of the same height (1.78 m, height macro "
+    "solved numerically). The GAMEPLAY skeleton is fitted to the 1.12 / 1.13 build (char_config.RIG_MACRO: male, age 25, "
+    "muscle 0.78, weight 0.54, proportions 0.9, race mix caucasian 0.5 / asian 0.3 / african 0.2, face and torso "
+    "targets). The body players see (1.14, char_config.MACRO) is slim-athletic: muscle 0.70, weight 0.32, proportions "
+    "1.0, a narrower waist, a slimmer neck, a less square jaw. It and every outfit are fitted with its own MPFB rig, then "
+    "moved onto the gameplay skeleton by linear-blend skinning (build_stage_b.remap_to_rig: the joints differ by 1.2 cm "
+    "at most, at the hands), so the bones, the hit zones, the camera, the aim and every clip are bit-identical to 1.13's "
+    "(tests/hero_body_unit.gd checks the bones and the gameplay clips). Skin = MakeHuman young_caucasian_male texture "
+    "graded to medium-brown.",
     "Rig = MPFB 'game_engine' (53 deform bones incl. fingers). MPFB names its root bone 'Root'; it was renamed to 'root'.",
     "Body was decimated from 26.8k to ~19.5k triangles with per-region budgets (head 6.9k, hands 3.9k, feet 1k), then split "
     "by dominant bone weight into 8 parts. Seam vertices are duplicated with identical skin weights and the unsplit body's "
@@ -51,8 +57,12 @@ m["notes"] = [
     "tightened to the face. SHADOW OPS = fisherman sweater (black), cargo pants (black), shoes03 boots (black), M1 helmet "
     "(dense camouflage-net shell removed, shell deepened, matte black), toigo short gloves (black). ROYAL GOLD = galactic "
     "warrior uniform re-coloured white with gold panels, shoes01 re-coloured gold (metallic 0.6).",
-    "Layered garments were de-intersected in the rest pose (outer layers pushed outside inner layers / skin). Minor "
-    "clipping can still appear at extreme joint angles (e.g. death pose hips, deep crouch).",
+    "Layered garments were de-intersected in the rest pose (outer layers pushed outside inner layers / skin). Trousers "
+    "under a top are cut 2.5 cm above the top's hem (their waistband and belt loops never come through it); the DESERT "
+    "FOX polo's separate hem band is dropped and its hem levelled, like the ROOKIE tee's; the SHADOW OPS sweater's "
+    "folded hem and cuff linings are dropped (they slipped out under the hem). The tops and the trousers' waists take "
+    "the skin's weights (the trousers blend back to their own weights 20 to 5 cm above the knee), so hems and waists "
+    "move together. Minor clipping can still appear at extreme joint angles (e.g. death pose hips, deep crouch).",
     "All animations are 30 fps, baked FK (rotation keys on all bones, location on pelvis; root never moves). Locomotion is "
     "in place: run cycles 0.7 s / stride 1.4 m (2.0 m/s at 1x), crouch_fwd 1.0 s / 1.0 m. death translates the pelvis "
     "~0.5 m backwards while falling (root stays at origin). Looping clips have last frame == first frame.",
@@ -62,9 +72,8 @@ m["notes"] = [
     "already converted.",
     "All outfit materials are double-sided (glTF doubleSided) because garments contain legitimate inner faces "
     "(collars, hems, liners, cap brim); body/eyes are single-sided.",
-    "Known minor artifact: the skin-tight ROOKIE t-shirt can show a few millimetre-sized specks of skin near its hem "
-    "in some poses (garments were de-intersected against skin and inner layers in both directions, and tight tops "
-    "use skin-transferred weights, but the tee is very close to the body).",
+    "The skin-tight ROOKIE tee is grown 6 mm along its normals in the game (CharacterModel.TEE_GROW_M) so the skin and "
+    "the shorts stay under it in every pose.",
     "No twist bones in the game_engine rig: forearm roll is carried by the hand bone, so extreme wrist twists can pinch "
     "slightly at the wrist.",
 ]

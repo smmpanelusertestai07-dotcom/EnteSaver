@@ -12,15 +12,18 @@ TEX_DIR = os.path.join(WORK, "tex")
 
 TARGET_HEIGHT = 1.78
 
-# MakeHuman macro sliders (age 0.5 == 25 years)
-MACRO = {
+# THE GAMEPLAY SKELETON. The rig (every bone's rest position, so the hit zones that follow the bones,
+# the camera and the aim, and every animation made on it, tools/character/anim_extra.py's too) is
+# fitted to THIS body: the hero's build of 1.12 and 1.13. It must never change: players of older
+# games meet newer ones online, and the hit zones must be the same on both phones.
+# tests/hero_body_unit.gd checks character.glb's bones and gameplay clips against it. MakeHuman macro sliders
+# (age 0.5 == 25 years) and extra detail targets (relative to MPFB data/targets, weight).
+RIG_MACRO = {
     "gender": 1.0, "age": 0.5, "muscle": 0.78, "weight": 0.54, "proportions": 0.9,
     "height": 0.45, "cupsize": 0.5, "firmness": 0.5,
     "race": {"asian": 0.30, "caucasian": 0.50, "african": 0.20},
 }
-
-# Extra MakeHuman detail targets (relative to MPFB data/targets), weight
-EXTRA_TARGETS = [
+RIG_TARGETS = [
     ("head/head-square", 0.35),
     ("chin/chin-width-incr", 0.30), ("chin/chin-prominent-incr", 0.25), ("chin/chin-bones-incr", 0.25),
     ("cheek/l-cheek-bones-incr", 0.25), ("cheek/r-cheek-bones-incr", 0.25),
@@ -34,6 +37,30 @@ EXTRA_TARGETS = [
     ("torso/torso-vshape-incr", 0.45), ("torso/torso-muscle-pectoral-incr", 0.25),
     ("torso/torso-muscle-dorsi-incr", 0.30), ("torso/measure-shoulder-dist-incr", 0.20),
     ("torso/measure-waist-circ-decr", 0.20),
+]
+
+# THE BODY PLAYERS SEE (1.14, the owner's concept): a tall, slim-athletic young man - less muscle
+# and weight than the gameplay build, no V-shape / pectoral / shoulder targets, a narrower waist, a
+# slimmer neck, a cleaner and less square jaw. Same height. Its own MPFB rig only fits the clothes
+# and gives the weights: stage B moves every mesh onto the gameplay skeleton (remap_to_rig; the
+# joints differ by about 1 cm at most, at the hands), so nothing of the gameplay changes.
+MACRO = {
+    "gender": 1.0, "age": 0.5, "muscle": 0.70, "weight": 0.32, "proportions": 1.0,
+    "height": 0.45, "cupsize": 0.5, "firmness": 0.5,
+    "race": {"asian": 0.30, "caucasian": 0.50, "african": 0.20},
+}
+EXTRA_TARGETS = [
+    ("head/head-square", 0.10),
+    ("chin/chin-width-incr", 0.12), ("chin/chin-prominent-incr", 0.25), ("chin/chin-bones-incr", 0.25),
+    ("cheek/l-cheek-bones-incr", 0.25), ("cheek/r-cheek-bones-incr", 0.25),
+    ("neck/measure-neck-circ-incr", 0.15),
+    ("nose/nose-flaring-incr", 0.15), ("nose/nose-point-width-incr", 0.15), ("nose/nose-scale-vert-decr", 0.20),
+    ("mouth/mouth-scale-horiz-incr", 0.15), ("mouth/mouth-lowerlip-volume-incr", 0.20),
+    ("mouth/mouth-upperlip-volume-incr", 0.10),
+    ("forehead/forehead-scale-vert-decr", 0.20),
+    ("eyebrows/eyebrows-trans-down", 0.20),
+    ("eyes/l-eye-scale-incr", 0.12), ("eyes/r-eye-scale-incr", 0.12),
+    ("torso/measure-waist-circ-decr", 0.25),
 ]
 
 SKIN_SRC = D + "/skins/young_caucasian_male/young_lightskinned_male_diffuse.png"

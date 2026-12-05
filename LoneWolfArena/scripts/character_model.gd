@@ -74,6 +74,8 @@ const FLINCH_GAP := 0.6
 ## wide sides.
 const KIT_OFFSET := Vector3(0.025, 0.06, 0.0)
 const KIT_SCALE := Vector3(0.42, 0.22, 0.42)
+## How far the ROOKIE tee is grown along its normals (m), over the shorts' waistband (_fix_materials).
+const TEE_GROW_M := 0.006
 ## Visual layer of characters and held weapons (the top-down minimap render skips it).
 const LAYER_ACTORS := 4
 const UPPER_BONES := ["spine_01", "spine_02", "spine_03", "neck_01", "head", "clavicle_l", "clavicle_r",
@@ -387,10 +389,12 @@ func _fix_materials(mi: MeshInstance3D) -> void:
 			sm.rim_tint = 0.6
 			if sm.roughness < 0.35:
 				sm.roughness = 0.55
-			# The fitted ROOKIE tee sits on the shorts' waistband; inflate it a few mm so nothing pokes through.
+			# The fitted ROOKIE tee sits close over the skin and the shorts; inflate it a few mm so
+			# nothing pokes through (1.4 cm made a balloon of it on the slimmer 1.14 body; the pipeline
+			# also cuts the shorts' waistband away under it).
 			if String(mi.name).begins_with("Outfit_default_Top"):
 				sm.grow = true
-				sm.grow_amount = 0.014
+				sm.grow_amount = TEE_GROW_M
 			mi.set_surface_override_material(s, sm)
 
 

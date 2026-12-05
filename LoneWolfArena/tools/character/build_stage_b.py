@@ -153,6 +153,58 @@ for ob in others:
     ob.parent = None
     ob.matrix_world = ob.matrix_world.copy()
 
+
+# ----------------------------------------------------------------------------- onto the gameplay skeleton
+def remap_to_rig(obs, src, dst):
+    """Stage A fitted the visible body, and everything MPFB put on it, to that body's own rig `src`;
+    the game's skeleton is `dst` (char_config.RIG_MACRO). Moves every vertex the way its bones move
+    from src's rest pose to dst's (linear blend skinning with the vertex's own weights, each bone's
+    transform dst_bone @ src_bone^-1): each part follows its joints, so the body keeps its shape and
+    its joints land exactly on the gameplay skeleton's."""
+    def key(n):
+        return "root" if n == "Root" else n
+    T = {}
+    for b in src.data.bones:
+        d = dst.data.bones.get(b.name) or dst.data.bones.get(key(b.name))
+        Ms = src.matrix_world @ b.matrix_local
+        Md = dst.matrix_world @ d.matrix_local
+        T[key(b.name)] = np.array(Md @ Ms.inverted())
+    worst = 0.0
+    for ob in obs:
+        me_ = ob.data
+        n = len(me_.vertices)
+        M = np.array(ob.matrix_world)
+        co = world_co(ob)
+        gname = {g.index: key(g.name) for g in ob.vertex_groups}
+        acc = np.zeros((n, 3))
+        wsum = np.zeros(n)
+        for v in me_.vertices:
+            for g in v.groups:
+                nm = gname.get(g.group)
+                if nm in T and g.weight > 1e-5:
+                    Tb = T[nm]
+                    acc[v.index] += g.weight * (Tb[:3, :3] @ co[v.index] + Tb[:3, 3])
+                    wsum[v.index] += g.weight
+        ok = wsum > 1e-6
+        new = co.copy()
+        new[ok] = acc[ok] / wsum[ok, None]
+        worst = max(worst, float(np.linalg.norm(new - co, axis=1).max()))
+        loc = (new - M[:3, 3]) @ np.linalg.inv(M[:3, :3]).T
+        me_.vertices.foreach_set("co", loc.astype(np.float32).ravel())
+        me_.update()
+        if (~ok).any():
+            print("remap_to_rig %s: %d vertices without weights left in place" % (ob.name, int((~ok).sum())))
+    print("remap_to_rig: %d meshes onto %s, largest move %.4f m" % (len(obs), dst.name, worst))
+
+
+body_arm = bpy.data.objects.get("Armature_Body")
+if body_arm is not None:
+    mw = body.matrix_world.copy()
+    body.parent = None
+    body.matrix_world = mw
+    remap_to_rig([body] + others, body_arm, arm)
+    bpy.data.objects.remove(body_arm, do_unlink=True)
+
 # --- consistent outward winding for garments (some source meshes contain flipped faces that a
 #     single-sided game material would cull, showing as holes)
 for ob in [o for o in others if o.name.startswith("Outfit_")]:
@@ -571,6 +623,178 @@ def fix_dents(ob, thresh=0.006, iters=4):
 for ob in [o for o in bpy.data.objects if o.name.startswith("Outfit_")]:
     fix_dents(ob)
 
+# --- trousers under a top: cut them 2.5 cm above the top's hem (all of it is hidden under the top).
+#     Their thick waistband (belt loops, a folded band) sits well above the hem; pushing the top out
+#     over it folded the top's lower part (a slim body leaves little room), and the folds showed as
+#     holes. Both garments' waists move with the skin (transfer_weights_from_body), so the hem never
+#     rides above the cut.
+def hem_loop(outer):
+    """Vertex indices of the top's hem: its lowest open edge around the trunk."""
+    bm_ = bmesh.new()
+    bm_.from_mesh(outer.data)
+    bm_.verts.ensure_lookup_table()
+    parent = {}
+
+    def find(a):
+        while parent.setdefault(a, a) != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    for e in bm_.edges:
+        if e.is_boundary:
+            a, b = find(e.verts[0].index), find(e.verts[1].index)
+            parent[a] = b
+    loops = {}
+    for i in list(parent):
+        loops.setdefault(find(i), []).append(i)
+    co = [v.co.copy() for v in bm_.verts]
+    bm_.free()
+    trunk = [lp for lp in loops.values() if len(lp) > 12 and abs(sum(co[i].x for i in lp) / len(lp)) < 0.05]
+    return min(trunk, key=lambda lp: sum(co[i].z for i in lp) / len(lp))
+
+
+def hem_profile(outer, bins=72):
+    """The top's hem as heights over the angle around the vertical axis: (centre y, [highest hem
+    point per bin])."""
+    hem = [outer.data.vertices[i].co.copy() for i in hem_loop(outer)]
+    cy = sum(c.y for c in hem) / len(hem)
+    prof = [None] * bins
+    for c in hem:
+        b = int((math.atan2(c.x, c.y - cy) + math.pi) / (2 * math.pi) * bins) % bins
+        prof[b] = c.z if prof[b] is None else max(prof[b], c.z)
+    for it in range(bins):
+        if all(x is not None for x in prof):
+            break
+        prof = [x if x is not None else max([y for y in (prof[i - 1], prof[(i + 1) % bins]) if y is not None], default=None)
+                for i, x in enumerate(prof)]
+    return cy, prof
+
+
+def cut_under_hem(inner, outer, above=0.025):
+    cy, prof = hem_profile(outer)
+    bins = len(prof)
+    bm_ = bmesh.new()
+    bm_.from_mesh(inner.data)
+
+    def hidden(v):
+        b = int((math.atan2(v.co.x, v.co.y - cy) + math.pi) / (2 * math.pi) * bins) % bins
+        return v.co.z > prof[b] + above
+    kill = [f for f in bm_.faces if all(hidden(v) for v in f.verts)]
+    bmesh.ops.delete(bm_, geom=kill, context='FACES')
+    bmesh.ops.delete(bm_, geom=[v for v in bm_.verts if not v.link_faces], context='VERTS')
+    bm_.to_mesh(inner.data)
+    bm_.free()
+    print("cut_under_hem %s under %s: hem z %.3f..%.3f, removed %d faces" % (
+        inner.name, outer.name, min(prof), max(prof), len(kill)))
+
+
+# the DESERT FOX polo's hem is a separate band lapping over the shirt's lower edge; fitted on the
+# body the two cross each other (a saw-tooth hem). Drop the band: the shirt ends at its own edge.
+def drop_lowest_island(ob, max_top_z):
+    bm_ = bmesh.new()
+    bm_.from_mesh(ob.data)
+    bm_.verts.ensure_lookup_table()
+    seen, isl = set(), []
+    for v in bm_.verts:
+        if v.index in seen:
+            continue
+        st, comp = [v], []
+        seen.add(v.index)
+        while st:
+            x = st.pop()
+            comp.append(x)
+            for e in x.link_edges:
+                w = e.other_vert(x)
+                if w.index not in seen:
+                    seen.add(w.index)
+                    st.append(w)
+        isl.append(comp)
+    low = [c for c in isl if max(v.co.z for v in c) < max_top_z and len(c) > 50]
+    kill = [f for c in low for f in set(f for v in c for f in v.link_faces)]
+    bmesh.ops.delete(bm_, geom=kill, context='FACES')
+    bmesh.ops.delete(bm_, geom=[v for v in bm_.verts if not v.link_faces], context='VERTS')
+    bm_.to_mesh(ob.data)
+    bm_.free()
+    print("drop_lowest_island %s: removed %d faces (%d islands)" % (ob.name, len(kill), len(low)))
+
+
+drop_lowest_island(bpy.data.objects["Outfit_desert_Shirt"], 1.02)
+
+
+# the SHADOW OPS sweater's rib hem and cuffs are folded (an inner layer turned up inside); after the
+# fitting passes the inner layer slips out under the outer one at the lower back and shows its back
+# (culled: a see-through strip). Drop the linings near the hem and the cuffs (faces turned to the
+# body within 4 cm of those open edges); the collar keeps its inside (seen looking into it).
+def drop_linings(ob, reach=0.04):
+    from mathutils.kdtree import KDTree
+    bm_ = bmesh.new()
+    bm_.from_mesh(ob.data)
+    bm_.verts.ensure_lookup_table()
+    bm_.faces.ensure_lookup_table()
+    parent = {}
+
+    def find(a):
+        while parent.setdefault(a, a) != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    for e in bm_.edges:
+        if e.is_boundary:
+            a, b = find(e.verts[0].index), find(e.verts[1].index)
+            parent[a] = b
+    loops = {}
+    for i in list(parent):
+        loops.setdefault(find(i), []).append(i)
+    trunk = [lp for lp in loops.values() if abs(sum(bm_.verts[i].co.x for i in lp) / len(lp)) < 0.05 and len(lp) > 12]
+    neck = max(trunk, key=lambda lp: sum(bm_.verts[i].co.z for i in lp) / len(lp)) if trunk else []
+    edge_vs = [i for lp in loops.values() if lp is not neck and len(lp) > 12 for i in lp]
+    kd = KDTree(len(edge_vs))
+    for k, i in enumerate(edge_vs):
+        kd.insert(bm_.verts[i].co, k)
+    kd.balance()
+    bvh_b = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    kill = []
+    for f in bm_.faces:
+        c = f.calc_center_median()
+        if kd.find(c)[2] > reach:
+            continue
+        loc, nrm_, idx_, dist = bvh_b.find_nearest(c, 0.15)
+        if loc is not None and dist > 0.001 and (c - loc).normalized().dot(f.normal) < -0.3:
+            kill.append(f)
+    bmesh.ops.delete(bm_, geom=kill, context='FACES')
+    bmesh.ops.delete(bm_, geom=[v for v in bm_.verts if not v.link_faces], context='VERTS')
+    bm_.to_mesh(ob.data)
+    bm_.free()
+    print("drop_linings %s: removed %d faces" % (ob.name, len(kill)))
+
+
+drop_linings(bpy.data.objects["Outfit_shadow_Top"])
+
+
+# a hem cut in teeth (the polo's edge under its dropped band, a step in the tee's front) reads as
+# torn: raise each hem point to the highest hem point within +-15 degrees around the trunk
+def level_hem(ob, window_deg=15.0):
+    vs = ob.data.vertices
+    ring = hem_loop(ob)
+    cy = sum(vs[i].co.y for i in ring) / len(ring)
+    ang = [math.degrees(math.atan2(vs[i].co.x, vs[i].co.y - cy)) for i in ring]
+    zs = [vs[i].co.z for i in ring]
+    moved = 0
+    for k, i in enumerate(ring):
+        top = max(z for z, b in zip(zs, ang) if abs((b - ang[k] + 180.0) % 360.0 - 180.0) <= window_deg)
+        if top - vs[i].co.z > 0.001:
+            vs[i].co.z = top
+            moved += 1
+    print("level_hem %s: raised %d of %d hem points (hem z %.3f..%.3f)" % (ob.name, moved, len(ring), min(zs), max(zs)))
+
+
+for nm in ["Outfit_desert_Shirt", "Outfit_default_Top"]:
+    level_hem(bpy.data.objects[nm])
+
+for inner_n, outer_n in [("Outfit_default_Shorts", "Outfit_default_Top"), ("Outfit_desert_Pants", "Outfit_desert_Shirt"),
+                         ("Outfit_shadow_Pants", "Outfit_shadow_Top")]:
+    cut_under_hem(bpy.data.objects[inner_n], bpy.data.objects[outer_n])
+
 for outer_n, inner_n in [("Outfit_default_Top", "Outfit_default_Shorts"), ("Outfit_desert_Shirt", "Outfit_desert_Pants"),
                          ("Outfit_shadow_Top", "Outfit_shadow_Pants"), ("Outfit_desert_Pants", "Outfit_desert_Boots"),
                          ("Outfit_shadow_Pants", "Outfit_shadow_Boots"), ("Outfit_shadow_Top", "Outfit_shadow_Gloves"),
@@ -671,7 +895,7 @@ def inflate_from_body(ob, amount):
         v.co += dirv * amount
 
 
-inflate_from_body(bpy.data.objects["Outfit_default_Top"], 0.008)
+inflate_from_body(bpy.data.objects["Outfit_default_Top"], 0.005)
 
 # re-run the garment-over-garment pass so the outer layers stay outside after the body pass
 for outer_n, inner_n in [("Outfit_default_Top", "Outfit_default_Shorts"), ("Outfit_desert_Shirt", "Outfit_desert_Pants"),
@@ -748,7 +972,12 @@ wolf_cuffs()
 
 # --- tight tops: copy skin weights from the nearest body surface so they deform exactly with the
 #     skin underneath (keeps the rest-pose clearance in every pose)
-def transfer_weights_from_body(ob, max_dist=0.08):
+def transfer_weights_from_body(ob, max_dist=0.08, blend=None):
+    """Skin weights of the nearest body surface, so the garment deforms exactly with the skin under
+    it. blend=(z0, z1): only above z1 (rest pose, m); below z0 the garment keeps its own weights, in
+    between a mix (the pants: their waist moves with the skin like the top over it, their legs with
+    their own weights, like the boots under their cuffs). A vertex with no skin within max_dist keeps
+    its own weights."""
     bvh_b = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
     bgn = {g.index: g.name for g in body.vertex_groups if g.name in BONES}
     bw = [dict() for _ in body.data.vertices]
@@ -756,8 +985,14 @@ def transfer_weights_from_body(ob, max_dist=0.08):
         for g in v.groups:
             if g.group in bgn and g.weight > 1e-4:
                 bw[v.index][bgn[g.group]] = g.weight
+    ogn = {g.index: g.name for g in ob.vertex_groups if g.name in BONES}
     newval = {}
     for v in ob.data.vertices:
+        s_ = 1.0
+        if blend is not None:
+            s_ = float(smooth01((v.co.z - blend[0]) / (blend[1] - blend[0])))
+            if s_ <= 0.0:
+                continue
         loc, nrm_, fidx, dist = bvh_b.find_nearest(v.co, max_dist)
         if loc is None:
             continue
@@ -769,19 +1004,31 @@ def transfer_weights_from_body(ob, max_dist=0.08):
             tw += w
             for n, x in bw[vi].items():
                 acc[n] = acc.get(n, 0.0) + x * w
-        newval[v.index] = {n: x / tw for n, x in acc.items()}
-    for g in list(ob.vertex_groups):
-        if g.name in BONES:
-            ob.vertex_groups.remove(g)
+        ws = {n: s_ * x / tw for n, x in acc.items()}
+        if s_ < 1.0:
+            own = {ogn[g.group]: g.weight for g in v.groups if g.group in ogn and g.weight > 1e-5}
+            tot = sum(own.values()) or 1.0
+            for n, x in own.items():
+                ws[n] = ws.get(n, 0.0) + (1.0 - s_) * x / tot
+        newval[v.index] = ws
+    names = set(n for ws in newval.values() for n in ws)
+    for vi in newval:
+        for g in ob.vertex_groups:
+            if g.name in BONES:
+                g.remove([vi])
     for vi, ws in newval.items():
         for n, x in ws.items():
             g = ob.vertex_groups.get(n) or ob.vertex_groups.new(name=n)
             g.add([vi], x, 'REPLACE')
-    print("transfer_weights_from_body %s: %d verts" % (ob.name, len(newval)))
+    print("transfer_weights_from_body %s: %d verts (%d bones)" % (ob.name, len(newval), len(names)))
 
 
 for nm in ["Outfit_default_Top", "Outfit_desert_Shirt", "Outfit_shadow_Top"]:
     transfer_weights_from_body(bpy.data.objects[nm])
+# the pants under those tops: the waist (under the top's hem) moves with the skin like the top, so
+# the waistband never comes out through the hem when the body bends (crouch, run, lean)
+for nm in ["Outfit_default_Shorts", "Outfit_desert_Pants", "Outfit_shadow_Pants"]:
+    transfer_weights_from_body(bpy.data.objects[nm], blend=(knee_z + 0.05, knee_z + 0.2))
 
 # triangulate nothing; limit/normalise weights everywhere
 for ob in [body] + others:
