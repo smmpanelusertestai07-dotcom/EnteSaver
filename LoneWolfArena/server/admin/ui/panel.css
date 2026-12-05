@@ -364,6 +364,7 @@ button { cursor: pointer; }
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  container-type: inline-size;
   min-height: 112px;
   padding: 14px 16px;
   border: 1px solid var(--line);
@@ -375,7 +376,9 @@ button { cursor: pointer; }
 a.stat:hover { border-color: var(--line-3); background: var(--card-2); text-decoration: none; }
 .stat-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-2); }
 .stat-label { min-width: 0; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
-.stat-value { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 26px; font-weight: 750; letter-spacing: -0.01em; line-height: 1.15; overflow-wrap: anywhere; }
+/* a card's big number: never split over two lines; a long one gets smaller to fit its card (--n:
+   how many characters wide it is, a picture counted as 3, from fit() in panel.js) */
+.stat-value { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 6px; font-size: min(26px, 170cqi / var(--n, 1)); font-weight: 750; letter-spacing: -0.01em; line-height: 1.15; white-space: nowrap; }
 .stat-value .ico { width: 22px; height: 22px; }
 .stat-value small { color: var(--text-2); font-size: 14px; font-weight: 600; letter-spacing: 0; }
 .stat-sub { color: var(--text-2); font-size: 13px; }
@@ -923,9 +926,9 @@ a.nm:focus-visible, a.ref:focus-visible { outline-offset: -10px; }
 .hero-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .hero .copy { margin-top: 12px; }
 .wallets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.wallet { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); min-width: 0; }
+.wallet { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); min-width: 0; container-type: inline-size; }
 .wallet-label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; color: var(--text-2); font-size: 12px; font-weight: 800; letter-spacing: 0.06em; }
-.wallet-value { font-size: 28px; font-weight: 750; line-height: 1.15; overflow-wrap: anywhere; }
+.wallet-value { font-size: min(28px, 170cqi / var(--n, 1)); font-weight: 750; line-height: 1.15; white-space: nowrap; }
 .wallet small { color: var(--text-3); font-size: 12px; }
 .acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .acts .btn { width: 100%; }

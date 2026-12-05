@@ -11,15 +11,15 @@
 // the owner does on a phone (360 x 780): log in (a wrong password first), BONUS TO ALL ("Welcome
 // bonus", the one-time run the integrator makes, then the same again: nobody left), the MORE
 // menu, DONE and REJECT of withdrawals (a double tap sends one request), the copy button, USERS
-// (a search, an order), ADD coins, BLOCK (a wrong name first), UNBLOCK, DELETE, a moved account,
-// the transactions (a filter, a reference, the coin orders), FORCE REFUND, settings (the notice,
-// a switch, a refused value, MAINTENANCE on and RESET TO DEFAULT), a password change and the
-// audit log. Then every page again on a tablet (768 x 1024) and a desktop (1366 x 768), and LOG
+// (a search, an order, a player with a fortune), ADD coins, BLOCK (a wrong name first), UNBLOCK,
+// DELETE, a moved account, the transactions (a filter, a reference, the coin orders), FORCE
+// REFUND, settings (the notice, a switch, a refused value, MAINTENANCE on and RESET TO DEFAULT), a
+// password change and the audit log. Then every page again on a tablet (768 x 1024) and a desktop (1366 x 768), and LOG
 // OUT EVERYWHERE. It fails on any script error, CSP report, dialog (an attack that ran), request to
 // another site, page wider than the screen, target smaller than 44 px (a link inside a line too, and
-// its tap area not cut by a box or another link), control with no name for a screen reader, or a
-// database that does not show what the page said it did. Screenshots of every step go to --out for
-// a person to look at.
+// its tap area not cut by a box or another link), big number split or wider than its card, control
+// with no name for a screen reader, or a database that does not show what the page said it did.
+// Screenshots of every step go to --out for a person to look at.
 //
 // Needs Playwright (the npm package "playwright") and Chrome or Chromium on the machine; neither is
 // a dependency of this project. CHROME=<path> picks the browser (default: Playwright's own
@@ -97,6 +97,9 @@ async function seed(env) {
   // coins to play with (an admin's ADD, as the tests give them)
   for (const [p, d, w] of [[ravi, 60, 300], [priya, 40, 100], [arjun, 30, 0], [xss, 20, 0], [sneha, 20, 0], [vikram, 20, 0], [gone, 10, 100], [old, 25, 5]]) give(env, p, d, w);
   for (const [i, p] of fillers.entries()) give(env, p, (i * 37) % 120, (i * 11) % 40);
+  // one with a fortune: long numbers (the wallets, HOME's totals) must fit their cards on a phone
+  const rich = fillers[44];
+  give(env, rich, 1238705, 9876543);
   // a finished room: Ravi won
   const done = await challenge(env, ravi, [priya], { name: 'FRIDAY CLASH', fee: 10 });
   await startWith(env, ravi, done, [[ravi, 0], [priya, 1]]);
@@ -131,6 +134,7 @@ async function seed(env) {
     return oid;
   };
   order(ravi, 'paid', '50.00', 55, 40 * MIN);
+  order(rich, 'paid', '12345.50', 12345, 20 * MIN);
   order(priya, 'pending', '10.00', 10, 2 * MIN);
   order(sneha, 'failed', '10.00', 10, 90 * MIN);
   order({ id: 'de1e7ed0'.repeat(4) }, 'orphan', '20.00', 200, 30 * MIN);
@@ -147,7 +151,7 @@ async function seed(env) {
   q(env, "INSERT INTO ledger (pid, d, pd, w, kind, ref, at, bal) SELECT id, ?, ?, ?, 'recover_in', ?, ?, coins FROM accounts WHERE id = ?", o.coins, o.paid_coins, o.win_coins, old.id, now, fresh.id);
   q(env, "INSERT INTO ledger (pid, d, pd, w, kind, ref, at, bal) VALUES (?, ?, ?, ?, 'recover_out', ?, ?, 0)", old.id, -o.coins, -o.paid_coins, -o.win_coins, fresh.id, now);
   q(env, 'UPDATE accounts SET coins = 0, paid_coins = 0, win_coins = 0, closed = 1, closed_at = ?, moved_to = ? WHERE id = ?', now, fresh.id, old.id);
-  return { ravi, priya, arjun, xss, sneha, gone, old, fresh, vikram, neha, stuck, running, early: 52 - 1 };
+  return { ravi, priya, arjun, xss, sneha, gone, old, fresh, vikram, neha, rich, stuck, running, early: 52 - 1 };
 }
 
 // ---------------------------------------------------------------- the server (wa-admin on localhost)
@@ -234,16 +238,16 @@ function watch(page, origin, tag) {
 const settled = (page) => page.waitForFunction(() => !document.querySelector('main[aria-busy]') && !document.querySelector('.progress.on'));
 
 // What every screen must be: no wider than the screen, no <img> (player text put in as markup),
-// every target (every link too) at least 44 x 44 px, every control named for a screen reader. A
-// link inside a line of text (a player's name, a reference) gets its 44 px from padding over the
-// text around it: a tap near each edge of that box must reach the link, not a box that clips it
-// or another link over it. Then a screenshot.
+// every target (every link too) at least 44 x 44 px, every control named for a screen reader, every
+// big number on one line inside its card. A link inside a line of text (a player's name, a
+// reference) gets its 44 px from padding over the text around it: a tap near each edge of that
+// box must reach the link, not a box that clips it or another link over it. Then a screenshot.
 async function check(page, tag, out, name, fullPage = true) {
   await settled(page);
   await page.waitForTimeout(200);
   const view = page.viewportSize().width;
   const found = await page.evaluate(() => {
-    const res = { width: document.documentElement.scrollWidth, imgs: document.querySelectorAll('img').length, small: [], unnamed: [], cut: [] };
+    const res = { width: document.documentElement.scrollWidth, imgs: document.querySelectorAll('img').length, small: [], unnamed: [], cut: [], split: [] };
     const what = (el) => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : ''} "${(el.textContent || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().slice(0, 30)}"`;
     const top = document.querySelector('dialog[open]') || document;
     // (shown: not in a closed DETAILS, not hidden)
@@ -266,6 +270,20 @@ async function check(page, tag, out, name, fullPage = true) {
     }
     for (const [e, left, y] of scrolled) e.scrollTo(left, y);
     for (const t of toasts) t.style.visibility = '';
+    // a big number (a card's figure) is never split over two lines, nor wider than its box
+    for (const el of top.querySelectorAll('.stat-value, .wallet-value')) {
+      if (!shown(el)) continue;
+      const box = el.getBoundingClientRect();
+      for (const t of el.childNodes) {
+        if (t.nodeType !== Node.TEXT_NODE || !t.textContent.trim()) continue;
+        const rg = document.createRange();
+        rg.selectNodeContents(t);
+        const lines = new Set([...rg.getClientRects()].map((r) => Math.round(r.top))).size;
+        const r = rg.getBoundingClientRect();
+        if (lines > 1) res.split.push(`"${t.textContent}" on ${lines} lines`);
+        else if (r.right > box.right + 1 || r.left < box.left - 1) res.split.push(`"${t.textContent}" ${Math.round(r.width)} px wide in ${Math.round(box.width)} px`);
+      }
+    }
     for (const el of top.querySelectorAll('button, input, select, textarea, summary, a')) {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height || !shown(el)) continue;
@@ -283,6 +301,7 @@ async function check(page, tag, out, name, fullPage = true) {
   if (found.imgs) problems.push(`${tag} ${name}: an <img> element is on the page (text put in as markup?)`);
   for (const x of [...new Set(found.small)].slice(0, 6)) problems.push(`${tag} ${name}: smaller than 44 px: ${x}`);
   for (const x of [...new Set(found.cut)].slice(0, 6)) problems.push(`${tag} ${name}: a link's tap area is cut: ${x}`);
+  for (const x of [...new Set(found.split)].slice(0, 6)) problems.push(`${tag} ${name}: a big number does not fit: ${x}`);
   for (const x of [...new Set(found.unnamed)].slice(0, 6)) problems.push(`${tag} ${name}: no name for a screen reader: ${x}`);
   const file = join(out, `${tag}-${name}.png`);
   await page.screenshot({ path: file, fullPage });
@@ -401,6 +420,10 @@ async function phone(browser, base, origin, env, d, out) {
   await page.getByRole('link', { name: /Priya Sharma/ }).waitFor();
   await page.getByRole('link', { name: 'MOST COINS' }).click();
   await page.waitForURL(/sort=deposit/);
+  // the player with a fortune: the long numbers fit their cards, whole
+  await page.goto(`${base}#/user/${d.rich.id}`);
+  await page.getByRole('heading', { level: 2, name: 'Player 45', exact: true }).waitFor();
+  await check(page, tag, out, '08-user-rich');
 
   // one player (named like an attack): the name is text; ADD coins with a reason like an attack
   await page.goto(`${base}#/user/${d.xss.id}`);
@@ -670,7 +693,7 @@ async function main() {
     for (const p of problems) console.log(`  - ${p}`);
     process.exit(1);
   }
-  console.log('ui_smoke: every step worked; no script error, CSP report, dialog, outside request, page too wide, small or cut target or unnamed control.');
+  console.log('ui_smoke: every step worked; no script error, CSP report, dialog, outside request, page too wide, small or cut target, split number or unnamed control.');
 }
 
 await main();

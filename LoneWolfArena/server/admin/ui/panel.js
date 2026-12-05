@@ -275,6 +275,18 @@
     return h('span.money', { cls }, icon(gem ? 'gem' : 'coin'), sign ? signed(n) : num(n), h('span.sr', { text: gem ? ' diamonds' : ' coins' }));
   }
 
+  // A card's big number: how many characters wide it is (a picture counted as 3) in --n, so a long
+  // one gets smaller to fit its card instead of breaking over two lines (panel.css .stat-value).
+  function fit(el) {
+    let n = 0;
+    for (const k of el.childNodes) {
+      if (k.nodeType === Node.TEXT_NODE) n += k.textContent.length;
+      else if (k.classList && k.classList.contains('ico')) n += 3;
+    }
+    el.style.setProperty('--n', String(Math.max(n, 1)));
+    return el;
+  }
+
   const userHref = (id) => `#/user/${encodeURIComponent(id)}`;
 
   // A player: a link to their page (a deleted one's page shows its history too).
@@ -1149,7 +1161,7 @@
   ];
 
   function stat(href, label, ico, value, sub, extra) {
-    return h(href ? 'a.stat' : 'div.stat', { href }, h('div.stat-top', null, h('span.stat-label', { text: label }), ico ? icon(ico) : null), h('div.stat-value', null, value), sub ? h('div.stat-sub', { text: sub }) : null, extra || null);
+    return h(href ? 'a.stat' : 'div.stat', { href }, h('div.stat-top', null, h('span.stat-label', { text: label }), ico ? icon(ico) : null), fit(h('div.stat-value', null, value)), sub ? h('div.stat-sub', { text: sub }) : null, extra || null);
   }
 
   // Something that needs the owner: warm (bad: red), a link to where it is done.
@@ -1712,8 +1724,8 @@
         h(
           'div.wallets',
           null,
-          h('div.wallet', null, h('div.wallet-label', null, icon('coin'), 'COINS', badge('DEPOSIT')), h('div.wallet-value', { text: num(a.deposit) }), h('small', { text: 'to play with' })),
-          h('div.wallet', null, h('div.wallet-label', null, icon('gem'), 'DIAMONDS', badge('WINNING')), h('div.wallet-value', { text: num(a.winning) }), h('small', { text: `${rupees(a.winning)} if withdrawn` })),
+          h('div.wallet', null, h('div.wallet-label', null, icon('coin'), 'COINS', badge('DEPOSIT')), fit(h('div.wallet-value', { text: num(a.deposit) })), h('small', { text: 'to play with' })),
+          h('div.wallet', null, h('div.wallet-label', null, icon('gem'), 'DIAMONDS', badge('WINNING')), fit(h('div.wallet-value', { text: num(a.winning) })), h('small', { text: `${rupees(a.winning)} if withdrawn` })),
         ),
       );
       const acts = [];
