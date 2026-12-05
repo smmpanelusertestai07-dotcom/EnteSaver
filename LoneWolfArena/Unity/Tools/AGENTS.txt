@@ -15,10 +15,11 @@ WHERE THINGS ARE
     Assets/WolfArena/Licences.txt        every part made by others, with its licence and, for what ships,
                                          its "In the APK:" line (build_apk.sh checks the APK against it)
     Dotnet/                              the engine-free assemblies as plain .NET projects, for dotnet test
-    Tools/                               uwrun.sh (and its self-test test_uwrun.sh), dotnet_test.sh,
-                                         check_project.py (and test_check_project.py), build_apk.sh (and
-                                         test_build_apk.sh), install_uwrun.sh, githooks/pre-commit (and
-                                         test_githooks.py), ported_from/<lane>.txt, this file
+    Tools/                               uwrun.sh (and its self-test test_uwrun.sh), dotnet_test.sh (and
+                                         test_dotnet_test.sh), check_project.py (and test_check_project.py),
+                                         build_apk.sh (and test_build_apk.sh), install_uwrun.sh,
+                                         githooks/pre-commit (and test_githooks.py), ported_from/<lane>.txt,
+                                         this file
     Goldens/<Area>/                      golden files for tests (made by Godot; outside Assets)
     Logs/                                (git-ignored) your runs' logs and test results, from uwrun
   The Godot game (everything in LoneWolfArena/ outside Unity/) is the reference for every value, timing,
@@ -39,19 +40,22 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       slot's first build compiles IL2CPP for both ABIs (about 8 minutes). Gradle's downloads (the
       Android Gradle plugin, AndroidX) are cached in the Gradle home the slots share.
   uwrun status
-      The slots, who holds them, the Unity Editors running.
+      The slots, who holds them, the Unity Editors running, the slots' free disk.
   Tools/dotnet_test.sh [filter]
-      check_project.py and its unit tests, then the engine-free assemblies' NUnit tests under dotnet:
-      seconds, no Unity.
-      The filter is dotnet test's (for example "FullyQualifiedName~Wa1").
+      check_project.py and its unit tests, then the engine-free assemblies' NUnit tests under dotnet,
+      twice: as the machine is, then under de-DE (WA_TEST_CULTURE=de-DE, which the CultureFixture of
+      Tests/Core, linked into every Dotnet test project, reads: a number or text that depends on the
+      culture breaks there as it would on a phone set to German). Seconds, no Unity, one MSBuild node.
+      The filter is dotnet test's (for example "FullyQualifiedName~Wa1"); both runs use it.
   python3 Tools/check_project.py
       The house rules below, in a second. Fix every line it prints.
-  uwrun exit codes: 0 ok, 1 failed, 2 usage, 3 setup problem, 4 timed out, 5 no slot in time. Each
-  run's whole Editor log (and the test results) is copied into YOUR worktree's LoneWolfArena/Unity/Logs/
-  (git-ignored), with the slot's paths turned into your worktree's; uwrun prints that path. Read and edit
-  only your own files: a slot is overwritten by the next run there (rsync --delete), so an edit made in
-  a slot is lost. UW_TIMEOUT (seconds) changes a run's time limit, UW_WAIT_S the wait for a slot.
-  A run of more than a few minutes (apk, a long test run) goes in the background, its output polled.
+  uwrun exit codes: 0 ok, 1 failed, 2 usage, 3 setup problem (or too little free disk: THE MACHINE),
+  4 timed out, 5 no slot in time. Each run's whole Editor log (and the test results) is copied into YOUR
+  worktree's LoneWolfArena/Unity/Logs/ (git-ignored), with the slot's paths turned into your worktree's;
+  uwrun prints that path. Read and edit only your own files: a slot is overwritten by the next run there
+  (rsync --delete), so an edit made in a slot is lost. UW_TIMEOUT (seconds) changes a run's time limit,
+  UW_WAIT_S the wait for a slot, UW_MIN_FREE_GB the free disk a run needs (THE MACHINE).
+  Start every uwrun run in the background and poll its output (THE MACHINE, below).
   Integrator (and the core lane) only:
     uwrun setup <worktree>           re-applies ProjectSetup (player, quality, URP, services) and copies
                                      ProjectSettings and the assets it made back into the worktree
@@ -70,6 +74,31 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
                                      after a change to uwrun.sh is merged (it runs the self-test first)
     bash Tools/test_uwrun.sh         uwrun's self-test (stand-ins for Unity, no slot used): after any
                                      change to uwrun.sh
+    bash Tools/test_dotnet_test.sh   dotnet_test.sh's self-test (stand-ins for dotnet and python3, a
+                                     second): after any change to dotnet_test.sh
+
+THE MACHINE (shared by every lane and the Godot lanes beside us: 4 CPUs, 15 GB RAM, no swap, about 12 GB
+free disk)
+  - Start uwrun (every command but status), Tools/build_apk.sh, a Godot import and anything else that may
+    pass 5 minutes with the Bash tool's run_in_background, then poll its output (the log it writes, or
+    the tool's output file); never in the foreground. A foreground command is stopped after 10 minutes,
+    and a stopped uwrun stops its Editor: the run is lost, and its slot was held for nothing.
+  - Free disk: uwrun does not start a run (exit 3, one line saying how much is free where) while a disk
+    it writes to (the slots, the Gradle home, your worktree, an APK's folder) has less than
+    UW_MIN_FREE_GB free (default 5 GB): it checks before it waits for a slot and again once it has one.
+    Free space (your old APKs and Logs/, your scratch files), then run again; never lower the limit to
+    squeeze a run in (ask the integrator). Keep big outputs out of the repository.
+  - Godot: every Godot run (goldens, a mock server, reverse goldens) gets its own user folder:
+        XDG_DATA_HOME=<scratch>/<lane>/xdg godot --headless ...
+    (<scratch> is the port's scratch folder the brief names). Without it Godot uses its default user
+    folder (~/.local/share/godot/app_userdata/Wolf Arena), which every Godot lane on the machine shares:
+    your run would read and change their saves and keys, and they yours. Never two Godot imports at
+    once in one worktree. A Godot run may touch tracked .import files: restore them
+    (git checkout -- <path>), never commit them.
+  - Mock servers: each lane's mock listens on its own port, so no lane's test talks to another lane's
+    mock: relay 47821, social 47831 and 47832 (its second mock), server 47841, data 47851.
+  - dotnet: through Tools/dotnet_test.sh (telemetry off, one MSBuild node: -maxcpucount:1); a direct
+    dotnet call sources the machine's env.sh first and passes -m:1.
 
 THE UNITY EDITOR
   - Never start Unity yourself: only through uwrun. Unity Personal allows 3 Editors on this machine and
@@ -113,7 +142,16 @@ SCENES (no Editor-made assets in lanes: PLAN 2.3)
     throws). Nothing registered: one log line, the scene stays empty. The scene's Main Camera is the
     entry's to use, move or replace.
   - Bootstrap calls AppRoot.Start() first thing in Awake: the services in Godot's autoload order, each
-    lane's step in its own App/Register<Lane>.cs (a partial method).
+    lane's step in its own App/Register<Lane>.cs (a partial method). Then it makes the DebugOverlay
+    (App/DebugOverlay.cs: FPS, mean frame time and the server's GET /v1/status in a plate at the top
+    right, above every scene and canvas, for the app's whole life; touches go through it; none in a
+    release build, the com.lonewolf.arena package). After its first two frames it HANDS OVER: to the
+    Loading scene (loading.gd, which goes on through ISceneFlow) once a scene flow is registered and
+    Loading has its entry, else straight to the Arena (today's build). Logcat says which and why
+    ("WolfArena: bootstrap hands over to Arena (no scene flow registered yet)").
+  - Tests that load the Bootstrap scene set DebugOverlay.CheckServer = false first (no live server call
+    in tests) and call DebugOverlay.ResetForTests() in their teardown before setting it back;
+    Bootstrap.HandOff = false holds the bootstrap on its own screen.
   - Art, sounds and fonts are imported from the copied source files under Resources (their .meta comes
     back from `uwrun compile`) and loaded by name: Resources.Load<AudioClip>("Audio/jump").
 
