@@ -39,7 +39,8 @@ const TABS := [["career", "CAREER"], ["history", "HISTORY"], ["namecard", "NAME 
 ## Each Game.BANNERS id's name in the banner picker (the art: Login.banner_texture,
 ## tools/media/make_banners.py).
 const BANNER_NAMES := {"default": "EMBER RIDGE", "gold_rush": "GOLD RUSH", "hive": "HIVE", "contour": "CONTOUR",
-	"shards": "SHARDS", "scope": "SCOPE"}
+	"shards": "SHARDS", "scope": "SCOPE", "night_alpha": "NIGHT ALPHA", "blood_moon": "BLOOD MOON",
+	"thunderhead": "THUNDERHEAD", "aurora": "AURORA", "overdrive": "OVERDRIVE", "champion": "CHAMPION"}
 const RESULT_WORDS := {"won": "VICTORY", "lost": "DEFEAT", "draw": "DRAW", "left": "LEFT", "ended": "ENDED"}
 const MONTHS := ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 const MARGIN := 26.0

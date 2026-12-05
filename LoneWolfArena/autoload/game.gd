@@ -215,9 +215,12 @@ const MAX_BLOCKED := 50
 const MAX_HISTORY := 20
 const HISTORY_RESULTS := ["won", "lost", "draw", "left", "ended"]
 ## The name card backgrounds, in the order of their art assets/ui/banners/banner_<n>.png
-## (tools/media/make_banners.py: EMBER RIDGE, GOLD RUSH, HIVE, CONTOUR, SHARDS, SCOPE; see
-## Login.banner_texture).
-const BANNERS := ["default", "gold_rush", "hive", "contour", "shards", "scope"]
+## (tools/media/make_banners.py: EMBER RIDGE, GOLD RUSH, HIVE, CONTOUR, SHARDS, SCOPE, NIGHT ALPHA,
+## BLOOD MOON, THUNDERHEAD, AURORA, OVERDRIVE, CHAMPION; see Login.banner_texture). New ones go at
+## the end: ids are saved and sent to other players, and a game that does not know one shows the
+## first card ("default") instead.
+const BANNERS := ["default", "gold_rush", "hive", "contour", "shards", "scope", "night_alpha", "blood_moon",
+	"thunderhead", "aurora", "overdrive", "champion"]
 
 var settings: Dictionary = {}
 ## The mode START plays (a key of MODE_NAMES), kept as the setting "mode": save_settings()
