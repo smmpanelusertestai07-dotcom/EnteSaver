@@ -345,6 +345,7 @@ namespace WolfArena.UI.Tests
         {
             public Font Font(string kind = "bold") => null;
             public FontAsset FontAsset(string kind = "bold") => null;
+            public FontStyle Style(string kind = "bold") => FontStyle.Normal;
         }
 
         // ----------------------------------------------------------------------------------- next to Godot

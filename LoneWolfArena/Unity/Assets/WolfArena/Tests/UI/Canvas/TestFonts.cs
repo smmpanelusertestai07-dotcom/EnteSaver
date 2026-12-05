@@ -39,6 +39,9 @@ namespace WolfArena.UI.Tests
             return asset;
         }
 
+        /// The ui lane's IUiFonts.Style (STEP 1b): the style UiFonts draws a kind with.
+        public FontStyle Style(string kind = "bold") => UiFonts.StyleOf(kind);
+
         public void Dispose()
         {
             foreach (var asset in assets.Values)
