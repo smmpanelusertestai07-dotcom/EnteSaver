@@ -183,7 +183,7 @@ button { cursor: pointer; }
 .tab-a {
   position: relative;
   display: flex;
-  flex: 1 1 0;
+  flex: 1 1 auto;
   max-width: 160px;
   min-width: 0;
   flex-direction: column;
@@ -196,7 +196,7 @@ button { cursor: pointer; }
   color: var(--text-2);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   text-decoration: none;
 }
 .tab-a:hover { color: var(--text); text-decoration: none; }
@@ -334,6 +334,15 @@ button { cursor: pointer; }
 .card-head > .ico { color: var(--text-2); }
 .card-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
 .card-body { padding: 12px 16px 16px; }
+/* a card that folds (DETAILS on the player page) */
+.fold > .fold-head { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 16px; border-radius: var(--r-lg); cursor: pointer; list-style: none; }
+.fold > .fold-head::-webkit-details-marker { display: none; }
+.fold > .fold-head .card-title { flex: none; }
+.fold-sum { flex: 1; min-width: 0; color: var(--text-3); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fold-chev { color: var(--text-2); transform: rotate(90deg); transition: transform 0.15s; }
+.fold[open] > .fold-head .fold-chev { transform: rotate(-90deg); }
+.fold[open] > .fold-head .fold-sum { visibility: hidden; }
+.fold > .card-body { padding-top: 0; }
 .card-body > * + * { margin-top: 12px; }
 
 .grid { display: grid; gap: 12px; }
@@ -477,7 +486,9 @@ a.act:hover { border-color: var(--warm); text-decoration: none; }
 
 /* ---- forms ---- */
 .form > * + * { margin-top: 16px; }
-.field { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
+/* no margin of its own: the stack it is in (a form, a sheet) spaces the fields */
+.field { display: grid; gap: 6px; min-width: 0; padding: 0; border: 0; }
+fieldset.field { margin-left: 0; margin-right: 0; }
 .field-label { display: flex; align-items: baseline; gap: 8px; padding: 0; color: var(--text); font-size: 13px; font-weight: 750; letter-spacing: 0.05em; }
 .field-label .opt { color: var(--text-3); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; }
 .field-hint { color: var(--text-2); font-size: 13px; }
@@ -511,6 +522,7 @@ legend.field-label { margin-bottom: 8px; }
 
 /* choices that look like cards (a wallet, ADD or MINUS) */
 .choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.choice-sub { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
 .choice-opt {
   position: relative;
   display: flex;
@@ -623,6 +635,10 @@ legend.field-label { margin-bottom: 8px; }
   scrollbar-width: none;
 }
 .seg::-webkit-scrollbar { display: none; }
+/* more tabs or chips behind an edge: that edge fades out */
+.seg.more-r, .chips.more-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.seg.more-l, .chips.more-l { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+.seg.more-l.more-r, .chips.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
 .seg-a {
   display: inline-flex;
   flex: 1 0 auto;
@@ -678,6 +694,8 @@ a.row:hover { background: var(--card-2); text-decoration: none; }
 .lbl { color: var(--text-3); font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .name { font-weight: 700; overflow-wrap: anywhere; }
 .one { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a player's name or a long reference inside a line: one line, cut with an ellipsis */
+.nm, .ref { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .meta { color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
 .dotsep::before { content: "\00B7"; padding: 0 6px; color: var(--text-3); }
 .empty { display: grid; justify-items: center; gap: 6px; padding: 36px 20px; color: var(--text-2); text-align: center; }
@@ -811,11 +829,12 @@ a.row:hover { background: var(--card-2); text-decoration: none; }
 .set { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; padding: 16px; border-top: 1px solid var(--line); }
 .set:first-child { border-top: 0; }
 .set-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; letter-spacing: 0.05em; }
-.set > .btn { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
-.set-what { grid-column: 1; color: var(--text-2); font-size: 14px; }
+.set > .btn { grid-column: 2; grid-row: 1; align-self: center; }
+.set-title { grid-column: 1; align-self: center; }
+.set-what { grid-column: 1 / -1; max-width: 68ch; color: var(--text-2); font-size: 14px; }
 .set-now { grid-column: 1 / -1; margin-top: 4px; overflow-wrap: anywhere; }
-.set-text { padding: 10px 12px; border-radius: var(--r-sm); background: var(--field); border: 1px solid var(--line); }
-.set-text.none { color: var(--text-3); }
+.set-text { padding: 4px 0 4px 12px; border-left: 3px solid var(--accent-line); font-weight: 600; white-space: pre-wrap; }
+.set-text.none { border-left-color: var(--line-2); color: var(--text-3); font-weight: 400; }
 .set-meta { grid-column: 1 / -1; color: var(--text-3); font-size: 13px; }
 .set-old { grid-column: 1 / -1; display: flex; gap: 8px; color: var(--text-2); font-size: 13px; }
 .set-old .ico { margin-top: 1px; color: var(--text-3); }
@@ -912,6 +931,7 @@ a.row:hover { background: var(--card-2); text-decoration: none; }
 .sheet-form { display: contents; }
 .sheet-who { flex: 2 1 0; align-self: center; min-width: 0; color: var(--text-2); font-size: 14px; overflow-wrap: anywhere; }
 .sheet-who b { color: var(--text); }
+.sheet-foot .sheet-who + .btn { flex: 0 0 auto; white-space: nowrap; }
 @media (min-width: 640px) {
   .sheet { width: min(540px, calc(100% - 48px)); margin: auto; }
   .sheet-card { max-height: 86vh; max-height: 86dvh; border-bottom: 1px solid var(--line-2); border-radius: 18px; }
@@ -924,6 +944,7 @@ a.row:hover { background: var(--card-2); text-decoration: none; }
 .receipt-big { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 30px; font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
 .receipt-big .ico { width: 26px; height: 26px; }
 .receipt-big small { color: var(--text-2); font-size: 14px; font-weight: 650; }
+.receipt-upi { display: grid; gap: 6px; min-width: 0; }
 .receipt dl { display: grid; grid-template-columns: minmax(90px, max-content) minmax(0, 1fr); gap: 8px 14px; margin: 0; }
 .receipt dt { color: var(--text-2); font-size: 12px; font-weight: 800; letter-spacing: 0.06em; padding-top: 2px; }
 .receipt dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }

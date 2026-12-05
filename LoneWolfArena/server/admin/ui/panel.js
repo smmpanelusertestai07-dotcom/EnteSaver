@@ -126,6 +126,13 @@
     return `${(thisYear(d) ? fmtDay : fmtDayYear).format(d)}, ${fmtTime.format(d)}`;
   }
 
+  // Only the day: "4 Dec" (with the year when it is not this year).
+  function dateOf(ms) {
+    if (!ms) return '-';
+    const d = new Date(ms);
+    return (thisYear(d) ? fmtDay : fmtDayYear).format(d);
+  }
+
   const timeOf = (ms) => fmtTime.format(new Date(ms));
   const dayOf = (ms) => fmtISO.format(new Date(ms)); // "2026-12-05" in India
   const dayText = (iso) => fmtDate.format(new Date(`${iso}T00:00:00Z`)); // "5 Dec 2026"
@@ -275,7 +282,7 @@
   function who(id, name) {
     if (!id) return h('span.dim', { text: '-' });
     const text = name === undefined ? `player ${short(id)}` : name === null ? `deleted player ${short(id)}` : name || `(no name) ${short(id)}`;
-    return h('a', { href: userHref(id), text });
+    return h('a.nm', { href: userHref(id), text });
   }
 
   // A round badge with the first letter of a name, its colour from the id.
@@ -286,7 +293,7 @@
   }
 
   function playerChip(a) {
-    return h('div.who', null, avatar(a.id, a.name), h('div', null, h('div.name', { text: a.name || '(no name)' }), h('div.meta.mono', { text: a.id })));
+    return h('div.who', null, avatar(a.id, a.name), h('div', null, h('div.name', { text: a.name || '(no name)' }), h('div.meta.mono.one', { text: a.id })));
   }
 
   function hrefOf(path, params) {
@@ -420,7 +427,7 @@
       h('legend.field-label', { text: label }),
       h(
         'div.choice',
-        null,
+        { cls: options.some((o) => o[2]) ? 'choice-sub' : '' },
         options.map(([v, title, sub, ico]) => {
           const input = h('input', { type: 'radio', name, value: v, checked: v === value });
           inputs.push(input);
@@ -1010,6 +1017,22 @@
 
   // Shows the page of the address. soft: keep what is shown until the new answer is there (REFRESH,
   // after a change), at the same place on the page.
+  // A strip that scrolls sideways (tabs, chips) fades out at an edge with more behind it.
+  const stripWatch = typeof ResizeObserver === 'function' ? new ResizeObserver((list) => list.forEach((e) => paintStrip(e.target))) : null;
+  function paintStrip(el) {
+    const max = el.scrollWidth - el.clientWidth;
+    el.classList.toggle('more-l', max > 1 && el.scrollLeft > 1);
+    el.classList.toggle('more-r', max > 1 && el.scrollLeft < max - 1);
+  }
+  function strips(box) {
+    if (stripWatch) stripWatch.disconnect();
+    for (const el of box.querySelectorAll('.seg, .chips')) {
+      el.addEventListener('scroll', () => paintStrip(el), { passive: true });
+      if (stripWatch) stripWatch.observe(el);
+      else paintStrip(el);
+    }
+  }
+
   async function route(soft) {
     if (!state.user) return;
     if (!F) frame();
@@ -1041,6 +1064,7 @@
         main.replaceChildren();
         put(main, kids);
         main.removeAttribute('aria-busy');
+        strips(main);
         if (soft) window.scrollTo(0, y);
       },
       title(t, doc) {
@@ -1132,13 +1156,13 @@
       h(
         'section.section',
         null,
-        sectionHead('PLAYERS'),
+        sectionHead('AT A GLANCE'),
         h(
           'div.grid.grid-stats',
           null,
           stat('#/users', 'PLAYERS', 'users', [num(d.accounts), h('small', { text: `of ${num(d.limit)}` })], `${num(d.blocked)} blocked · ${num(d.moved)} moved`, meter),
-          stat('#/users', 'ONLINE NOW', 'phone', num(d.seen5m), `${num(d.seen24h)} in the last 24 hours`),
-          stat(hrefOf('users', { sort: 'created' }), 'NEW TODAY', 'user', num(d.new_today), 'accounts made today'),
+          stat('#/users', 'ONLINE NOW', 'phone', num(d.seen5m), `${num(d.seen24h)} in 24 hours`),
+          stat(hrefOf('users', { sort: 'created' }), 'NEW TODAY', 'user', num(d.new_today), 'since midnight'),
           stat(hrefOf('tx', { tab: 'orders', state: 'paid' }), 'PAID TODAY', 'receipt', rupees(d.orders_today.inr), plural(d.orders_today.n, 'coin order', 'coin orders')),
         ),
       ),
@@ -1366,7 +1390,8 @@
           'div.receipt',
           null,
           h('div.receipt-big', null, rupees(w.amount), h('small', { text: paid ? 'paid by you' : 'not paid' })),
-          h('dl', null, h('dt', { text: 'TO UPI ID' }), h('dd', null, copyBox(w.upi, 'the UPI id')), h('dt', { text: 'PLAYER' }), h('dd', { text: name }), h('dt', { text: 'ASKED' }), h('dd', { text: `${when(w.created)} (${ago(w.created)})` })),
+          h('div.receipt-upi', null, h('span.lbl', { text: 'TO UPI ID' }), copyBox(w.upi, 'the UPI id')),
+          h('dl', null, h('dt', { text: 'PLAYER' }), h('dd', { text: name }), h('dt', { text: 'ASKED' }), h('dd', { text: `${when(w.created)} (${ago(w.created)})` })),
         ),
         paid
           ? h('div.msg.msg-info', null, icon('info'), h('span', { text: 'Press YES only after the money has really been sent.' }))
@@ -1407,9 +1432,10 @@
     ['created', 'NEWEST'],
   ];
 
-  // The search box of a list (Enter searches; X empties it).
-  function searchForm(value, label, submit) {
-    const input = h('input.input', { type: 'search', value, maxLength: 40, placeholder: label, 'aria-label': label, autocomplete: 'off', spellcheck: false, enterKeyHint: 'search' });
+  // The search box of a list (Enter searches; X empties it). label: what a screen reader says;
+  // hint: the short placeholder that fits a phone.
+  function searchForm(value, label, hint, submit) {
+    const input = h('input.input', { type: 'search', value, maxLength: 40, placeholder: hint, 'aria-label': label, autocomplete: 'off', spellcheck: false, enterKeyHint: 'search' });
     const x = h('button.icon-btn', { type: 'button', title: 'Clear the search', 'aria-label': 'Clear the search', hidden: !value }, icon('x'));
     input.addEventListener('input', () => {
       x.hidden = !input.value;
@@ -1444,7 +1470,7 @@
       empty: q ? emptyBox('search', 'NO PLAYER FOUND', 'Try a part of the name, or the first characters of the id.') : emptyBox('users', 'NO PLAYERS YET', ''),
     });
     view.show(
-      h('div.toolbar', null, searchForm(q, 'Search players: a name or the start of an id', (t) => go(hrefOf('users', { q: t, sort: sortQ })))),
+      h('div.toolbar', null, searchForm(q, 'Search players: a name or the start of an id', 'Name or id', (t) => go(hrefOf('users', { q: t, sort: sortQ })))),
       h(
         'nav.chips',
         { 'aria-label': 'Order' },
@@ -1481,6 +1507,8 @@
 
   // ---------------------------------------------------------------- one player
   let lastTab = { id: '', key: '' };
+  // the player page's DETAILS: open or folded as the owner left it (null: by the screen's width)
+  let detailsOpen = null;
 
   // Tabs (arrow keys move between them); items: [{key, text, n, build()}], built when first shown.
   function tabsBox(label, items, startKey, onPick) {
@@ -1503,6 +1531,7 @@
       if (focus) tabs[i].focus();
       const b = tabs[i];
       if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2);
+      paintStrip(bar);
       if (onPick) onPick(items[i].key);
     };
     items.forEach((it, i) => {
@@ -1621,9 +1650,13 @@
       if (a.state !== 'blocked') acts.push(button('DELETE', 'trash', 'btn-soft-bad', () => deleteSheet(a, reload)));
       main.push(h('div.acts', null, acts));
       if (a.state === 'blocked') main.push(h('p.help', { text: 'No DELETE while blocked: a deleted phone starts again at once as a new player, with the welcome bonus. To let it start again, UNBLOCK, then DELETE.' }));
-      main.push(
-        card(
-          'DETAILS',
+      // DETAILS folds away on a phone (the history tabs come first there); open on a wide screen
+      const det = h(
+        'details.card.fold',
+        null,
+        h('summary.fold-head', null, h('h2.card-title', { text: 'DETAILS' }), h('span.fold-sum', { text: `Joined ${dateOf(a.created)} · game ${verText(a.ver)}` }), icon('chev', 'fold-chev')),
+        h(
+          'div.card-body',
           null,
           kv([
             ['JOINED', when(a.created)],
@@ -1632,12 +1665,17 @@
             ['COINS BOUGHT', num(a.paid_coins)],
             ['RECOVERY CODE', a.has_code ? 'Set' : 'Not set'],
             ['CLOUD SAVE', a.restore_at ? when(a.restore_at) : 'None'],
-            ['IN A ROOM NOW', a.active ? h('a.mono', { href: hrefOf('tx', { ref: a.active }), text: a.active }) : 'No'],
+            ['IN A ROOM NOW', a.active ? h('a.mono.ref', { href: hrefOf('tx', { ref: a.active }), text: a.active }) : 'No'],
             a.state === 'moved' ? ['MOVED TO', who(a.moved_to, a.moved_to_name)] : null,
             d.moved_from.length ? ['MOVED FROM', d.moved_from.map((m, i) => [i ? ', ' : '', who(m.id, m.name)])] : null,
           ]),
         ),
       );
+      det.open = detailsOpen === null ? window.matchMedia('(min-width: 1000px)').matches : detailsOpen;
+      det.addEventListener('toggle', () => {
+        detailsOpen = det.open;
+      });
+      main.push(det);
     }
 
     const mineHead = h('div.rows-head.lhead', { 'aria-hidden': 'true' }, ['WHEN', 'WHAT', 'COINS', 'DIAMONDS', 'BALANCE'].map((t, i) => h('span', { cls: i > 1 ? 'cell-r' : '', text: t })));
@@ -1673,7 +1711,7 @@
       },
       {
         key: 'admin',
-        text: 'ADMIN ACTIONS',
+        text: 'AUDIT LOG',
         n: upTo(d.log),
         build: () => [
           rowsOf(d.log, (l) => logRow({ ...l, target: id, name: a ? a.name : null }, true), emptyBox('log', 'NO ADMIN ACTION', 'Nothing was done to this player in this panel.')),
@@ -1868,7 +1906,7 @@
   };
 
   // a team as the game numbers them (1, 2); none before the start
-  const teamOf = (t) => (Number.isInteger(t) && t >= 0 ? String(t + 1) : '-');
+  const teamOf = (t) => (Number.isInteger(t) && t >= 0 ? `team ${t + 1}` : 'no team yet');
 
   // what an entry paid: held now (and how much of it came from WINNING), or not taken yet (a host
   // pays at the start), or given back / paid out
@@ -1933,7 +1971,7 @@
             'div.entries',
             null,
             r.entries.map((e) =>
-              h('div.entry', null, h('span.one', null, who(e.pid, e.name)), h('span.cell-r.dim', { text: `team ${teamOf(e.team)}` }), h('span.meta', { text: `Fee ${feeText(e)} · ${ENTRY_TEXT[e.st] || e.st}${e.prize ? ` · prize ${num(e.prize)}` : ''}` })),
+              h('div.entry', null, h('span.one', null, who(e.pid, e.name)), h('span.cell-r.dim', { text: teamOf(e.team) }), h('span.meta', { text: `Fee ${feeText(e)} · ${ENTRY_TEXT[e.st] || e.st}${e.prize ? ` · prize ${num(e.prize)}` : ''}` })),
             ),
           )
         : null,
@@ -1987,7 +2025,7 @@
     return h(
       'div.row.orow',
       null,
-      h('div', null, h('div.name', { text: r.name || 'Room' }), h('div.meta', { text: `Fee ${num(r.fee)} · ${r.size} v ${r.size} · team ${teamOf(r.team)} · ${ENTRY_TEXT[r.st] || r.st}${r.prize ? ` · prize ${num(r.prize)}` : ''}` })),
+      h('div', null, h('div.name', { text: r.name || 'Room' }), h('div.meta', { text: `Fee ${num(r.fee)} · ${r.size} v ${r.size} · ${teamOf(r.team)} · ${ENTRY_TEXT[r.st] || r.st}${r.prize ? ` · prize ${num(r.prize)}` : ''}` })),
       h('div.cell-r', null, roomBadge(r.state), r.host ? [' ', badge('HOST', 'info')] : null),
       h('div.o-meta.meta', null, when(r.created), h('span.dotsep'), h('a.mono', { href: hrefOf('tx', { ref: r.tid }), text: r.tid })),
     );
@@ -2017,11 +2055,11 @@
   // A reference: a link to what it is (the other player of a gift, the order, or every row with it).
   function refLink(r) {
     if (!r.ref) return null;
-    if (r.kind === 'gift' && ID_RE.test(r.ref)) return ['with ', h('a', { href: userHref(r.ref), text: r.note || `player ${short(r.ref)}` })];
+    if (r.kind === 'gift' && ID_RE.test(r.ref)) return ['with ', h('a.nm', { href: userHref(r.ref), text: r.note || `player ${short(r.ref)}` })];
     // a welcome bonus taken back (one per player): the old account restored onto this one
     if (r.kind === 'bonus' && ID_RE.test(r.ref)) return ['restored from ', who(r.ref)];
-    if (r.kind === 'buy') return h('a.mono', { href: hrefOf('tx', { tab: 'orders', q: r.ref }), text: r.ref });
-    return h('a.mono', { href: hrefOf('tx', { ref: r.ref }), text: r.ref });
+    if (r.kind === 'buy') return h('a.mono.ref', { href: hrefOf('tx', { tab: 'orders', q: r.ref }), text: r.ref });
+    return h('a.mono.ref', { href: hrefOf('tx', { ref: r.ref }), text: r.ref });
   }
 
   // One coin movement: what the player reads, its kind, the change of each wallet, the total after.
@@ -2122,7 +2160,7 @@
     });
     view.show(
       seg,
-      h('div.toolbar', null, searchForm(f.q, 'Search a player: a name or the start of an id', (t) => go(hrefOf('tx', { ...f, q: t }))), toggle),
+      h('div.toolbar', null, searchForm(f.q, 'Search a player: a name or the start of an id', 'Name or id', (t) => go(hrefOf('tx', { ...f, q: t }))), toggle),
       panel,
       active.length
         ? h(
@@ -2159,7 +2197,7 @@
     });
     view.show(
       seg,
-      h('div.toolbar', null, searchForm(f.q, 'Search: an order id, a UTR or a player', (t) => go(hrefOf('tx', { tab: 'orders', state: f.state, q: t })))),
+      h('div.toolbar', null, searchForm(f.q, 'Search: an order id, a UTR or a player', 'Order id, UTR, player', (t) => go(hrefOf('tx', { tab: 'orders', state: f.state, q: t })))),
       h(
         'nav.chips',
         { 'aria-label': 'Order state' },
@@ -2221,15 +2259,17 @@
       min: 0,
       max: 10000,
       unit: 'coins',
+      zero: 'none',
       what: 'The COINS a new player gets on joining. 0: none. One per player: an account brought onto a new phone (RESTORE COINS) gives the new account’s bonus back.',
       old: SERVER_SIDE,
     },
-    max_accounts: { title: 'PLAYER LIMIT', type: 'int', min: 0, max: 1000000, unit: 'accounts', what: 'The most accounts the server takes; new players are refused once it is full. 0: no new players.', old: `${OLD} show SERVER FULL to a new player.` },
+    max_accounts: { title: 'PLAYER LIMIT', type: 'int', min: 0, max: 1000000, unit: 'accounts', zero: 'no new players', what: 'The most accounts the server takes; new players are refused once it is full. 0: no new players.', old: `${OLD} show SERVER FULL to a new player.` },
     min_version_code: {
       title: 'MINIMUM GAME VERSION',
       type: 'int',
       min: 0,
       max: 1000000,
+      zero: 'no minimum',
       what: 'Phones with an older game (its version code) are asked to update. 0: no minimum.',
       old: `Only a game that reads this setting can ask: ${OLD.toLowerCase()} never do, so this cannot move them.`,
     },
@@ -2244,7 +2284,7 @@
     if (key === 'features') return FEATURES.map(([k, t]) => `${t} ${v[k] === false ? 'OFF' : 'ON'}`).join(', ');
     if (key === 'packs') return Array.isArray(v) ? v.map((p) => `${p.id}: ${num(p.coins)} coins for ${rupees(p.inr)}`).join('; ') : '-';
     if (Array.isArray(v)) return v.map(num).join(', ');
-    if (typeof v === 'number') return num(v);
+    if (typeof v === 'number') return v === 0 && SET[key] && SET[key].zero ? `0 (${SET[key].zero})` : num(v);
     if (typeof v === 'string') return v === '' ? '(empty)' : v;
     return JSON.stringify(v);
   }
@@ -2255,7 +2295,7 @@
     if (m.type === 'features') return h('div.pills', null, FEATURES.map(([k, t]) => pill(t, { off: v[k] === false, ico: v[k] === false ? 'x' : 'check', sr: v[k] === false ? ' off' : ' on' })));
     if (m.type === 'packs' && Array.isArray(v)) return h('div.pills', null, v.map((p) => pill(p.id, { sub: `${num(p.coins)} coins · ${rupees(p.inr)}` })));
     if (m.type === 'list' && Array.isArray(v)) return h('div.pills', null, v.map((n) => h('span.pill', null, icon(m.unit), h('b', { text: num(n) }))));
-    if (m.type === 'int') return h('div.set-num', null, num(v), m.unit ? h('small', { text: ` ${m.unit}` }) : null);
+    if (m.type === 'int') return h('div.set-num', null, num(v), m.unit ? h('small', { text: ` ${m.unit}` }) : null, v === 0 && m.zero ? h('small', { text: ` · ${m.zero}` }) : null);
     return h('div.set-text', { text: settingPlain(key, v) });
   }
 
