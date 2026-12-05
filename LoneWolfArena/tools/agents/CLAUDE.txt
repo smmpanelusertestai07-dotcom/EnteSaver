@@ -24,7 +24,10 @@ app (Ente Saver) and must not be touched for game work.
   unread chat line to a friend, each for a week at most (Cloud.RELAY_KEEP_DAYS, the relay's
   KEEP_MAX); everything in a match is end-to-end encrypted on the phones; the lobby shows only a
   random id, the name, the outfit and a public key; coins and PAID CUSTOM rooms go through the
-  game's own server, scripts/server_api.gd and server/) and PLAY WITHOUT INTERNET (scripts/lan.gd, owner's request
+  game's own server, scripts/server_api.gd and server/, which also keeps the restore copy that
+  brings an account back after a reinstall on the same phone, encrypted on the phone with keys made
+  from its device ID, which never leaves it: scripts/device_restore.gd, whose header has the
+  attacker analysis) and PLAY WITHOUT INTERNET (scripts/lan.gd, owner's request
   2026-11: two phones on the same Wi-Fi or one phone's hotspot, found by UDP broadcast, paired with
   a short code the host shows, the match end-to-end encrypted over a direct connection; nothing
   leaves the local network). Hence the APK's permissions are exactly VIBRATE, INTERNET (Android

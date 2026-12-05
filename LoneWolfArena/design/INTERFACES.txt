@@ -494,8 +494,9 @@ listed here. If a part needs something new from the core, add it in its own file
   on a row scrolls a tab (its sliders keep their own drags). `covered()`: a visible Control was
   put on top of it (a lobby popup that came in meanwhile), which then takes Android back.
 - DELETE MY DATA (`SettingsAccount`, ACCOUNT's `DeleteData`, lobby only): asked twice, then a
-  waiting screen (`Erasing`: `EraseText`, `EraseOk`): a relay still connecting is waited for
-  (`RELAY_WAIT_S`), `SettingsAccount.forget_everything()` (the relay's copies through
+  waiting screen (`Erasing`: `EraseText`, `EraseOk`): a relay still connecting, and the server's
+  answer to the restore copy's forget (`DeviceRestore.forget`), are waited for (`RELAY_WAIT_S`),
+  `SettingsAccount.forget_everything()` (the relay's copies through
   `Cloud.forget_me()`, which also forgets the key and id; PLAY WITHOUT INTERNET's copy; settings
   `Game.reset_settings()`, profile, HUD layout, chats and the session's choices as on a new
   install), `FLUSH_S` later `SettingsAccount.erase_files(root)` (every save, backup, leftover and
@@ -836,8 +837,9 @@ listed here. If a part needs something new from the core, add it in its own file
   fields, the hosts of Cloud.RELAY_URL and ServerApi.BASE_URL: every URL a script names, the card and
   request ages): change it with them
   (tests/login_check.gd checks it). The player ID comes from `Cloud.prepare_identity()` (the key
-  made or loaded without going online). Node names: GuestButton, TermsLink, PrivacyLink, Modal,
-  ModalOk, DocScroll, QuitDialog, QuitCancel, QuitConfirm, BackButton, NameField, NameRandom,
+  loaded, or made while this phone's restore copy is looked up: DeviceRestore below). Node names:
+  GuestButton, TermsLink, PrivacyLink, Modal, ModalOk, DocScroll, QuitDialog, QuitCancel,
+  QuitConfirm, BackButton, NameField, NameRandom,
   NameHint, Avatar_<id>, Banner_<id>, NameCard, PlayerId, GuestBadge, ConfirmButton, Welcome,
   Logo (`Loading.make_logo`, top right as at boot), Version (top left, in VersionCorner).
 - Every button that the screenshot walkthrough (scripts/autotest.gd) uses keeps its node name:
@@ -1675,6 +1677,25 @@ Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite
   paid_changed. Errors in words: `err_text(err)` (SERVER.txt's table, "net" = NO_ANSWER).
 - Recovery code: `keep_recovery(code, id)` (user://server_recovery.json, hello's first answer),
   `kept_recovery(id)`, `drop_recovery()` (I SAVED IT); never sent anywhere.
+- Restore after a reinstall on the same phone (contract D; scripts/device_restore.gd, one
+  `DeviceRestore` per Cloud: `Cloud.restore`, no autoload; its header has the attacker analysis):
+  on only on Android 8+ (`per_app_ids`), not an emulator (`looks_emulated`), with a plausible
+  OS.get_unique_id() (`plausible_id`). `derive(id)` (PBKDF2 on a worker thread) gives `dev`, the AES
+  key and the MAC key; `seal` / `open_blob` (encrypt-then-MAC) the copy of FIELDS only. A run with
+  no key looks its copy up (POST /v1/restore/find, unsigned: `ServerApi.request` sends it without
+  auth) while the new key is made (`Cloud._begin_identity`, `_tick_identity`, `_settle_identity`);
+  a copy that opens is the account (`Cloud.adopt_copy`, `DeviceRestore.apply`) and sets
+  `restore.notice`: WELCOME BACK on the login's card (`Login._welcome_back`) or once as a quiet lobby
+  toast (`LobbyFriends._say_welcome_back`). A new key whose look-up got no answer is held off the
+  server and the relay (`restore.holds`, `Cloud.has_identity`, `Cloud._connect`) until one is
+  answered (a copy then: `Cloud.take_copy_later`). Save (POST /v1/restore/save, signed) only with
+  the lobby on screen: after the hello, when the copied fields change (`SAVE_GAP_MS` apart) and
+  every `REFRESH_MS`; the copy filed there is read back before a run's first save (another phone on
+  the same id: a "shared" mark, then nothing more). DELETE MY DATA: `restore.forget` signs POST
+  /v1/restore/forget before the key goes (`ServerApi.request_signed`: pre-signed, queued first) and
+  keeps it in user://restore_forget.owed until the server answers. State user://restore_state.json.
+  Log markers: "restore on" / "restore off", "restore found", "restore shared", "profile restored",
+  "welcome back". Tests: tests/restore_unit.gd (a fake transport), tests/shots_restore.gd (screens).
 - Hook points: CREATE ROOM with a fee (LobbyFriends._create_paid: `Cloud.reserve_room_code`, then
   `create_challenge`, then `Cloud.open_room(.., code, ..)` and `Cloud.room_tid`); a paid join
   (LobbyFriends.join_public / join_invite / pay_in_room: `LobbyCoins.confirm_fee`, `join_challenge`,
