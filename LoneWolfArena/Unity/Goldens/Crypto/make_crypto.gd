@@ -88,6 +88,7 @@ func _run() -> int:
 	_header()
 	_key_cases()
 	_load_cases()
+	_reload_cases()
 	_key_file_cases()
 	_text_cases()
 	_private_text_cases()
@@ -194,7 +195,9 @@ func _header() -> void:
 		"# is not part of the key. key<n>_saved_file.txt: after that line, the bytes CryptoKey.save writes for the",
 		"# key (as _settle_identity saves net_identity.key). Made from scripts/cloud.gd, scripts/server_api.gd and",
 		"# tests/net_security_unit.gd: remake them when the pin moves past a change to one of those. der: DER and",
-		"# PEM spellings at the edges of Godot's key loader (mbedtls 3.6), read by both loaders.",
+		"# PEM spellings at the edges of Godot's key loader (mbedtls 3.6), read by both loaders. reload: a CryptoKey",
+		"# that holds key 1 loaded again with a text, then with key 3's private text (then_err, then_saves_public).",
+		"# generate_size: whether generate_rsa(bits) made a key (made=false: it gave null).",
 	]:
 		_lines.append(line)
 	var v := Engine.get_version_info()
@@ -264,6 +267,30 @@ func _load_cases() -> void:
 		"err": again.load_from_string(_priv[1]), "public_only": again.is_public_only()}
 	d.merge(_named("saves_public", again.save_to_string(true), _pk[1]))
 	_case("load", d)
+
+
+## A CryptoKey that holds key 1, loaded again with another text: what the second load returns, what the
+## CryptoKey then holds, and whether it takes key 3 after that (it does once mbedtls freed the key it held).
+func _reload_cases() -> void:
+	var seconds := [
+		["an empty text", "", false],
+		["a key block whose base64 is bad", _priv[0].replace("\nMII", "\n!II"), false],
+		["another key's private text", _priv[1], false],
+		["the same private text again", _priv[0], false],
+		["another key's public text, as public only", _pk[1], true],
+		["the private text, as public only", _priv[0], true],
+		["a text with no key", "no key here", false],
+	]
+	for s: Array in seconds:
+		var k := CryptoKey.new()
+		var first := k.load_from_string(_priv[0])
+		var text: String = s[1]
+		var d := {"name": s[0], "first_err": first, "text_hex": _hx(text), "as_public_only": s[2],
+			"err": k.load_from_string(text, s[2]), "public_only": k.is_public_only()}
+		d.merge(_named("saves_public", k.save_to_string(true), text))
+		d["then_err"] = k.load_from_string(_priv[2])
+		d.merge(_named("then_saves_public", k.save_to_string(true), _priv[2]))
+		_case("reload", d)
 
 
 func _load(name: String, i: int, text: String, public_only: bool) -> void:
@@ -953,6 +980,16 @@ func _other_cases() -> void:
 		"modulus_bytes": _mag(n), "modulus_top_bit": (n[n.size() - _mag(n)] & 0x80) != 0, "modulus_odd": (n[n.size() - 1] & 1) == 1})
 	c.free()
 	print("make_crypto: Godot's generate_rsa(2048) took %d ms" % ms)
+	# The sizes generate_rsa refuses (mbedtls_rsa_gen_key: null), and the smallest it makes. (Nothing above 8192
+	# bits is tried: such a key takes minutes to make, and save_to_string could not write it.)
+	for bits: int in [2047, 1022, 512, 0, -2048, 1024]:
+		var made := _crypto.generate_rsa(bits)
+		var g := {"name": "generate_rsa(%d)" % bits, "bits": bits, "made": made != null}
+		if made != null:
+			var parts := _ints(_der(made.save_to_string(false)))
+			g["e_hex"] = parts[2]
+			g["modulus_bytes"] = _mag(parts[1])
+		_case("generate_size", g)
 
 
 func _ctc(name: String, a: PackedByteArray, b: PackedByteArray) -> void:

@@ -104,7 +104,7 @@ namespace WolfArena.Core.Crypto
             switch (ReadPem(buffer, "ENCRYPTED PRIVATE KEY", out der, out why))
             {
                 case Pem.Found.Block:
-                    why = KeyError.PemEncrypted;
+                    why = KeyError.EncryptedKey;
                     return null;
                 case Pem.Found.NoBlock:
                     break;
@@ -202,7 +202,8 @@ namespace WolfArena.Core.Crypto
                 case KeyError.Empty: return "empty";
                 case KeyError.NoKey: return "no key block (PEM) and no DER key";
                 case KeyError.PemBad: return "the key block's base64 is bad or empty";
-                case KeyError.PemEncrypted: return "an encrypted key block";
+                case KeyError.PemEncrypted: return "an encrypted key block (Proc-Type: 4,ENCRYPTED)";
+                case KeyError.EncryptedKey: return "an encrypted PKCS#8 key (ENCRYPTED PRIVATE KEY)";
                 case KeyError.OutOfData: return "DER: cut short";
                 case KeyError.UnexpectedTag: return "DER: an unexpected tag";
                 case KeyError.InvalidLength: return "DER: a bad length or INTEGER";

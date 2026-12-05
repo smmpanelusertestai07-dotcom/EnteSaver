@@ -14,7 +14,8 @@ namespace WolfArena.Core.Crypto
         Empty,              // MBEDTLS_ERR_PK_KEY_INVALID_FORMAT: no bytes at all
         NoKey,              // MBEDTLS_ERR_PK_KEY_INVALID_FORMAT: no PEM block of a key, and not a DER key either
         PemBad,             // MBEDTLS_ERR_PEM_INVALID_DATA / BAD_INPUT_DATA: a block whose base64 is bad or empty
-        PemEncrypted,       // MBEDTLS_ERR_PEM_PASSWORD_REQUIRED: an encrypted block (Godot gives no password)
+        PemEncrypted,       // MBEDTLS_ERR_PEM_PASSWORD_REQUIRED: a block marked "Proc-Type: 4,ENCRYPTED" (no password)
+        EncryptedKey,       // MBEDTLS_ERR_PK_PASSWORD_REQUIRED: an "ENCRYPTED PRIVATE KEY" block (PKCS#8; no password)
         OutOfData,          // MBEDTLS_ERR_ASN1_OUT_OF_DATA
         UnexpectedTag,      // MBEDTLS_ERR_ASN1_UNEXPECTED_TAG
         InvalidLength,      // MBEDTLS_ERR_ASN1_INVALID_LENGTH
