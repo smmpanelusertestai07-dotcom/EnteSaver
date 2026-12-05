@@ -205,8 +205,9 @@ button { cursor: pointer; }
 .tab-a.on .tab-pill { background: var(--accent-soft); }
 .tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-a .count { position: absolute; top: 5px; left: calc(50% + 6px); }
-/* typing on a phone: the bottom bar gives the room to the keyboard */
-.shell:has(.main input:focus, .main select:focus, .main textarea:focus) .tabbar { display: none; }
+/* typing on a phone: the bottom bar gives the room to the keyboard (panel.js sets .typing, and
+   clears it a moment after the box is left, so a tap on a button below never lands on the bar) */
+.typing .tabbar { display: none; }
 
 .side { display: none; }
 

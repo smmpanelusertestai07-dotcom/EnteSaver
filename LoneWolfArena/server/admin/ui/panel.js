@@ -1065,6 +1065,7 @@
         put(main, kids);
         main.removeAttribute('aria-busy');
         strips(main);
+        if (!typingIn(document.activeElement)) root.classList.remove('typing');
         if (soft) window.scrollTo(0, y);
       },
       title(t, doc) {
@@ -2840,6 +2841,21 @@
   window.addEventListener('hashchange', () => {
     noteTrail();
     route();
+  });
+
+  // While a box on the page has the keyboard, the bottom bar steps aside (CSS .typing). It comes
+  // back a moment after the box is left: at once, it could slide under a finger that is pressing
+  // a button near the bottom, and the tap would land on the bar instead.
+  const typingIn = (el) => !!el && el instanceof Element && !!el.closest('.main') && el.matches('input:not([type=checkbox]):not([type=radio]), select, textarea');
+  let typingTimer = 0;
+  document.addEventListener('focusin', (ev) => {
+    if (!typingIn(ev.target)) return;
+    clearTimeout(typingTimer);
+    root.classList.add('typing');
+  });
+  document.addEventListener('focusout', () => {
+    clearTimeout(typingTimer);
+    typingTimer = setTimeout(() => root.classList.toggle('typing', typingIn(document.activeElement)), 400);
   });
 
   (async () => {
