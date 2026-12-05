@@ -4,11 +4,12 @@ namespace WolfArena.Server
 {
     /// <summary>
     /// Where the game's server is and how long one call may take: scripts/server_api.gd (BASE_URL,
-    /// HTTP_TIMEOUT_S, STATUS_PATH, base_path). The server does not change for the Unity port: the
+    /// HTTP_TIMEOUT_S, STATUS_PATH, base_url, base_path). The server does not change for the Unity port: the
     /// Unity game sends it what the Godot game sends.
     /// </summary>
     public static class ServerConfig
     {
+        /// <summary>server_api.gd BASE_URL (ServerApi.BASE_URL is the same).</summary>
         public const string BaseUrl = "https://wa-api.wolfarena.workers.dev";
 
         /// <summary>One call's time limit (server_api.gd HTTP_TIMEOUT_S).</summary>
@@ -18,22 +19,139 @@ namespace WolfArena.Server
         public const string StatusPath = "/v1/status";
 
         /// <summary>
-        /// The path part of a base URL ("" for a bare host): it starts every signed path
-        /// (server_api.gd base_path). Like base_url(), one "/" at the end is dropped first.
+        /// PLAN 2.6, the live account budget: every hello may make an account, the live server takes at most
+        /// max_accounts of them (100 now) and keeps real players' coins. While this is false (every dev and test
+        /// build: no file in git sets it true; the switch-over's release turns it on) the live server gets nothing
+        /// but GET /v1/status: every other call of ServerApi's queue (every POST, the restore calls, the signed
+        /// GETs) is answered "net" at once and never sent (MaySend), as when the server cannot be reached. A test
+        /// server (LW_SERVER_URL: the mock, wrangler dev --local) gets every call.
+        /// </summary>
+        public const bool LiveWrites = false;
+
+        static readonly char[] UrlEnds = { '/', '?', '#' };
+
+        /// <summary>
+        /// Whether a call (its method and its path from /v1 on) may leave this build for the server at `baseUrl`:
+        /// any call while LiveWrites is on or to a test server (IsTestServer), else only GET /v1/status.
+        /// </summary>
+        public static bool MaySend(string method, string path, string baseUrl)
+        {
+            bool live = LiveWrites;
+            if (live || IsTestServer(baseUrl))
+                return true;
+            return method == "GET" && path == StatusPath;
+        }
+
+        /// <summary>
+        /// Whether a base URL is a test server's: http(s) on this machine (localhost, 127.0.0.1, [::1], with any
+        /// port) or a name that is never on the internet (RFC 6761: *.test, *.localhost, *.invalid). Anything else,
+        /// the live server's URL first, is not: the host is written exactly so (lower-case letters, digits, "." and
+        /// "-" only: no user name, no "\" or "%" that an HTTP stack could read as another host), the port digits.
+        /// </summary>
+        public static bool IsTestServer(string baseUrl)
+        {
+            string url = baseUrl ?? "";
+            string rest;
+            if (url.StartsWith("http://", StringComparison.Ordinal))
+                rest = url.Substring(7);
+            else if (url.StartsWith("https://", StringComparison.Ordinal))
+                rest = url.Substring(8);
+            else
+                return false;
+            int end = rest.IndexOfAny(UrlEnds);
+            string host = end >= 0 ? rest.Substring(0, end) : rest;
+            string port = "";
+            if (host.StartsWith("[::1]", StringComparison.Ordinal))
+            {
+                port = host.Substring(5);
+                host = "[::1]";
+            }
+            else
+            {
+                int colon = host.IndexOf(':');
+                if (colon >= 0)
+                {
+                    port = host.Substring(colon);
+                    host = host.Substring(0, colon);
+                }
+                if (!IsHostName(host))
+                    return false;
+            }
+            if (port.Length > 0 && !IsPort(port))
+                return false;
+            return host == "localhost" || host == "127.0.0.1" || host == "[::1]"
+                || (host.Length > 5 && host.EndsWith(".test", StringComparison.Ordinal))
+                || (host.Length > 10 && host.EndsWith(".localhost", StringComparison.Ordinal))
+                || (host.Length > 8 && host.EndsWith(".invalid", StringComparison.Ordinal));
+        }
+
+        /// <summary>A host name of lower-case letters, digits, "." and "-" only.</summary>
+        static bool IsHostName(string s)
+        {
+            if (s.Length == 0)
+                return false;
+            foreach (char c in s)
+            {
+                if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-'))
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>":" and 1 to 5 digits.</summary>
+        static bool IsPort(string s)
+        {
+            if (s.Length < 2 || s.Length > 6 || s[0] != ':')
+                return false;
+            for (int i = 1; i < s.Length; i++)
+            {
+                if (s[i] < '0' || s[i] > '9')
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// The environment's LW_SERVER_URL (tests, a local server), read only where Godot reads it: never in an
+        /// exported game (Godot's "template" feature; here any player build), so a phone always talks to
+        /// BASE_URL. In the Unity Editor and under dotnet it is read.
+        /// </summary>
+        public static string EnvUrl()
+        {
+#if UNITY_EDITOR || !UNITY_5_3_OR_NEWER
+            return Environment.GetEnvironmentVariable("LW_SERVER_URL") ?? "";
+#else
+            return "";
+#endif
+        }
+
+        /// <summary>
+        /// server_api.gd base_url() for the environment's value `env` ("" none): BASE_URL, or `env`, without one
+        /// trailing "/" (String.trim_suffix drops it once).
+        /// </summary>
+        public static string BaseUrlFrom(string env)
+        {
+            string url = string.IsNullOrEmpty(env) ? BaseUrl : env;
+            return url.EndsWith("/", StringComparison.Ordinal) ? url.Substring(0, url.Length - 1) : url;
+        }
+
+        /// <summary>
+        /// server_api.gd base_path(): the path part of a base URL as base_url() gives it ("" for a bare host): it
+        /// starts every signed path. GDScript: base_url().get_slice("://", 1), then from its first "/" on.
+        /// Godot's get_slice gives the WHOLE text when "://" is not in it ("x.test/api" -> "/api"), and the text
+        /// between the first and the second "://" otherwise.
         /// </summary>
         public static string BasePath(string baseUrl)
         {
-            string url = baseUrl ?? "";
-            if (url.EndsWith("/", StringComparison.Ordinal))
-                url = url.Substring(0, url.Length - 1);
-            // GDScript: base_url().get_slice("://", 1), then from the first "/" on.
-            int scheme = url.IndexOf("://", StringComparison.Ordinal);
-            if (scheme < 0)
-                return "";
-            string rest = url.Substring(scheme + 3);
-            int next = rest.IndexOf("://", StringComparison.Ordinal);
-            if (next >= 0)
-                rest = rest.Substring(0, next);
+            string rest = baseUrl ?? "";
+            int scheme = rest.IndexOf("://", StringComparison.Ordinal);
+            if (scheme >= 0)
+            {
+                rest = rest.Substring(scheme + 3);
+                int next = rest.IndexOf("://", StringComparison.Ordinal);
+                if (next >= 0)
+                    rest = rest.Substring(0, next);
+            }
             int at = rest.IndexOf('/');
             return at >= 0 ? rest.Substring(at) : "";
         }
