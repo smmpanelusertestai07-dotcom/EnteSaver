@@ -249,9 +249,11 @@ static func terms_sections() -> Array:
 			+ "when you left its page (CHECK LAST PAYMENT, COINS). A PAID CUSTOM room's entry fee is paid in coins: the winners share the pool, and every fee comes "
 			+ "back when the match does not start or its players do not agree on a result. A balance can be corrected "
 			+ "after a fault or abuse."],
-		["Your progress", "Your progress is kept only on this phone, your coins on the game's server. If you "
-			+ "uninstall the game, clear its data or use DELETE MY DATA (Settings, ACCOUNT), your progress is gone for "
-			+ "good, and your coins too unless you saved the recovery code (COINS, ACCOUNT)."],
+		["Your progress", "Your progress is kept on this phone, your coins on the game's server. On Android 8 or "
+			+ "newer the server also keeps an encrypted copy of your account, so the game reinstalled on the same phone "
+			+ "brings it back (see the Privacy Notice). DELETE MY DATA (Settings, ACCOUNT) deletes that copy too, and on "
+			+ "an older phone there is none: then uninstalling the game, clearing its data or DELETE MY DATA loses your "
+			+ "progress for good, and your coins too unless you saved the recovery code (COINS, ACCOUNT)."],
 		["As is", "The game is provided as is, without any warranty. As far as the law allows, we are not liable "
 			+ "for any loss that comes from using it."],
 		["Changes", "These terms can change with an update of the game; the version in your game applies."],

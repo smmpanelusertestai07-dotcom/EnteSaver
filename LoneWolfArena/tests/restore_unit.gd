@@ -634,5 +634,10 @@ func _quiet() -> void:
 	_check(days * 24 * 3600 * 1000 == DeviceRestore.MAX_AGE_MS and DeviceRestore.REFRESH_MS < DeviceRestore.MAX_AGE_MS
 		and notice.contains("the game renews it while you play online and does not use a copy more than %d days old" % days),
 		"restore: the Privacy Notice gives the age after which a copy is not used (%d days)" % days)
+	var terms := ""
+	for s: Array in Login.terms_sections():
+		terms += String(s[0]) + " " + String(s[1]) + " "
+	_check(terms.contains("so the game reinstalled on the same phone brings it back") and terms.contains("DELETE MY DATA (Settings, ACCOUNT) deletes that copy too")
+		and not terms.contains("kept only on this phone"), "restore: the Terms of Use say a reinstall brings the account back, and DELETE MY DATA deletes the copy")
 	_check(SettingsAccount.done_text(true, false).contains("asked to delete the copy that would bring your account back")
 		and not SettingsAccount.done_text(true, true).contains("copy"), "restore: DELETE MY DATA says when the server's copy is deleted later")
