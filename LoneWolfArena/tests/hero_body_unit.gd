@@ -153,7 +153,8 @@ func _tee() -> void:
 ## The hair: drawn as an opaque, single-sided mass (no alpha-cut cards), every vertex on the head
 ## bone alone (it moves with the head, never with the neck or the hood), its top in the rest pose at
 ## most 2.5 cm over the head zone's (Fighter.HEAD_LIFT + HEAD_RADIUS over the head bone: a shot at the
-## quiff counts where the zone is; tests/head_share_check.gd measures the posed head), within its
+## quiff is a headshot only inside the zone, never at its top; tests/head_share_check.gd measures the
+## posed head), within its
 ## triangle budget, dull (HAIR_SPECULAR, rough); hidden in the bundles with a cap or a helmet.
 func _hair() -> void:
 	var m := CharacterModel.new()
