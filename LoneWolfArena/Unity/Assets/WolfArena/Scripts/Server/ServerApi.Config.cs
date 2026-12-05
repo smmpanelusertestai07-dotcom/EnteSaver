@@ -1,6 +1,7 @@
 // scripts/server_api.gd at the pin 19eeff1: the RUNTIME SETTINGS (cfg): default_cfg, clean_cfg and the clean_*
-// helpers, set_cfg, _closed_now, _cfg_soon, the accessors (fees ... update_url), closed_why, refused_why, err_why,
-// withdraw_priced, priced_right, full_text. GET /v1/status itself (fetch_config) is the request machine's.
+// helpers, fetch_config (GET /v1/status), set_cfg, _closed_now, _cfg_soon, the accessors (fees ... update_url),
+// closed_why, refused_why, err_why, withdraw_priced, priced_right, full_text.
+using System;
 using System.Collections.Generic;
 using WolfArena.Core;
 
@@ -8,6 +9,8 @@ namespace WolfArena.Server
 {
     public sealed partial class ServerApi
     {
+        bool cfgWait;                                // (_cfg_wait) GET /v1/status is out or queued
+
         /// The built-in settings (every key; what a run uses until GET /v1/status answers).
         public static GDict DefaultCfg()
         {
@@ -207,6 +210,31 @@ namespace WolfArena.Server
             return s;
         }
 
+        /// GET /v1/status (unsigned: before an account exists too): the runtime settings (Cfg; a server with no
+        /// `cfg`: the defaults) and the test mode. Again CFG_REFRESH_S later (CFG_MAINT_S in a maintenance;
+        /// CFG_RETRY_S when it did not answer). done(reply) once it is in (Godot's done gets reply.Ok only).
+        public void FetchConfig(Action<ServerReply> done = null)
+        {
+            if (cfgWait)
+                return;
+            cfgWait = true;
+            CfgT = CFG_REFRESH_S;
+            Request("GET", STATUS_PATH, null, r =>
+            {
+                cfgWait = false;
+                if (r.Ok)
+                {
+                    TestMode = r.Data.Get("test_mode") is bool test && test;
+                    CfgMs = clock.TicksMs;
+                    SetCfg(CleanCfg(r.Data.Get("cfg")));
+                    CfgT = Maintenance() != "" ? CFG_MAINT_S : CFG_REFRESH_S;
+                }
+                else
+                    CfgT = CFG_RETRY_S;
+                done?.Invoke(r);
+            });
+        }
+
         /// Takes cleaned settings (CleanCfg's); config_changed when anything in them changed.
         public void SetCfg(GDict c)
         {
@@ -236,10 +264,10 @@ namespace WolfArena.Server
         void CfgSoon()
         {
             long now = clock.TicksMs;
-            if (cfgSoonMs < 0 || now - cfgSoonMs >= (long)(CFG_SOON_S * 1000.0))
+            if (CfgSoonMs < 0 || now - CfgSoonMs >= (long)(CFG_SOON_S * 1000.0))
             {
-                cfgSoonMs = now;
-                cfgT = System.Math.Min(cfgT, CFG_NOW_S);
+                CfgSoonMs = now;
+                CfgT = Math.Min(CfgT, CFG_NOW_S);
             }
         }
 

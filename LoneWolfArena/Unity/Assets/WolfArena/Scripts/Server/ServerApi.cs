@@ -5,8 +5,10 @@
 // call first; the server lane adds the rest by the same rule. The HTTP itself is IHttp (WolfArena.Net.UnityHttp
 // in the game, a fake in tests).
 // Ported from scripts/server_api.gd at the pin 19eeff1 (Tools/ported_from/server.txt). This file: the consts, the
-// state, the base (the URL, WA1 signing, the error texts, should_poll, hello_body); ServerApi.Config.cs: the
-// runtime settings (cfg) and their *_why texts; ServerApi.Texts.cs: the coin, rupee and time texts.
+// state, the base (the URL, WA1 signing, the error texts, should_poll, hello_body); ServerApi.Queue.cs: the frame
+// (_process, _notification) and the request machine; ServerApi.Account.cs: hello, the lobby's poll and the coins;
+// ServerApi.Config.cs: the runtime settings (cfg, GET /v1/status) and their *_why texts; ServerApi.Texts.cs: the
+// coin, rupee and time texts.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -15,7 +17,8 @@ using WolfArena.Save;
 
 namespace WolfArena.Server
 {
-    /// One answer of the server as server_api.gd hands it to `done`: ok, the parsed JSON body, the error word.
+    /// One answer of the server as server_api.gd hands it to `done`: ok, the parsed JSON body, the error word ("" when
+    /// ok; "net" for no answer); and the HTTP status (0: not sent, or nothing answered).
     public sealed class ServerReply
     {
         public bool Ok;
@@ -255,25 +258,49 @@ namespace WolfArena.Server
 
         /// The account's coins, the whole balance: -1 while not known (no answer yet, or the server cannot be reached).
         public long Coins { get; internal set; } = -1;
+        /// The WINNING wallet: the part of Coins won as paid match prizes (0 until the server says it; a server from
+        /// before the two wallets never does: 0). Only these can be withdrawn.
+        public long WinCoins { get; private set; }
+        /// An older server's apart-kept bought coins (now always 0; counted in total_coins).
+        public long PaidCoins { get; private set; }
+        /// The server's test mode (GET /v1/status), and the daily coins this run's hello brought (0: none today, or
+        /// not asked yet).
+        public bool TestMode { get; private set; }
+        public long Daily { get; private set; }
         /// The RUNTIME SETTINGS as the pages use them (clean_cfg's GDict: every key always there): {fees, packs,
         /// withdraw_amounts, features {buy, paid, withdraw, gift}, notice, maintenance, min_version_code, update_url,
         /// chat_keep_h, max_accounts, signup_bonus, gift_amounts, gift_daily_max}. The built-in defaults until
-        /// GET /v1/status answers. Changed only by SetCfg (config_changed).
-        public GDict Cfg { get; private set; }
-        public bool HelloOk { get; private set; }
+        /// GET /v1/status answers (made on first use). Changed only by SetCfg (config_changed).
+        public GDict Cfg { get => cfg ?? (cfg = DefaultCfg()); private set => cfg = value; }
+        /// When GET /v1/status last answered (ticks ms; -1 never this run).
+        public long CfgMs { get; internal set; } = -1;
+        /// The challenge the server says this account is in ("" none: /v1/lobby, /v1/me; SetActive).
+        public string ActiveTid { get; private set; } = "";
+        /// Invite CARDs not shown yet, newest first (the lobby shows one at a time: next_invite, STEP 2d).
+        public List<object> Invites { get; private set; } = new List<object>();
+        /// The paid challenge this phone is in (empty: none): {tid, fee, code, host, role, size, name, public, team,
+        /// started, started_ms, lobby, invited, reported} (STEP 2d makes and follows it).
+        public GDict Paid { get; private set; } = new GDict();
+        public bool HelloOk { get; internal set; }
         public bool Closed { get; private set; }             // 403 "closed": this account's coins went to another phone (no more calls)
         public bool AccountBlocked { get; private set; }     // 403 "blocked": the admin panel blocked it (closed too; asked again now and then)
         public bool Full { get; private set; }               // 403 "server_full": no account made for this phone (nothing signed sent this run)
+        public bool Fresh { get; private set; }              // this run's hello made the account (its welcome coins)
         /// The server's clock minus this phone's (ms), from the "now" of every answer.
         public long ServerOffset { get; private set; }
         /// The Cloud whose key signs (server_api.gd identity, else Game.cloud): set by App once Cloud exists.
         public ICloudLink Cloud { get; set; }
+        /// Where hello keeps the recovery code (tests: a file of their own).
+        public string RecoveryPath { get; set; } = RECOVERY_PATH;
 
+        GDict cfg;
         long lastSentTs;                                     // (_last_ts) the time of the newest call signed here
         /// (_win_known) an answer said the WINNING part (or the whole account without one: 0).
         internal bool WinKnown;
-        double cfgT;                                         // (_cfg_t) the next GET /v1/status (counts down while the lobby shows)
-        long cfgSoonMs = -1;                                 // (_cfg_soon_ms) the last refresh an answer asked for (ticks)
+        /// (_cfg_t) the next GET /v1/status, s (counts down while the lobby shows; tests hold it still).
+        internal double CfgT;
+        /// (_cfg_soon_ms) the last refresh an answer asked for (ticks ms; -1 none).
+        internal long CfgSoonMs = -1;
 
         public ServerApi(IHttp http, IClock clock, IFileStore files, GameState game, ILog log)
         {
@@ -282,7 +309,6 @@ namespace WolfArena.Server
             this.files = files;
             this.game = game;
             this.log = log;
-            Cfg = DefaultCfg();
         }
 
         // ------------------------------------------------------------------ the queue's base
@@ -340,10 +366,10 @@ namespace WolfArena.Server
         /// hello's body: the public key exactly as Cloud keeps it (the PEM text whose SHA-256 makes the id: the
         /// server checks both), the name (1 to NAME_MAX printable characters) and the version NAME (Godot's
         /// application/config/version: BuildInfo.Version, never the Unity test app's own). server_api.gd's is
-        /// static and reads the Game autoload's profile; here the GameState is given.
+        /// static and reads the Game autoload's profile; here the GameState is given (none, in tests: "PLAYER").
         public static GDict HelloBody(ICloudLink cloud, GameState game)
         {
-            return HelloBodyFor(cloud, game.CleanName(GV.Str(game.Profile.Get("name", ""))));
+            return HelloBodyFor(cloud, game != null ? game.CleanName(GV.Str(game.Profile.Get("name", ""))) : "");
         }
 
         /// HelloBody once the profile's name went through Game.clean_name (GameState.CleanName).
@@ -357,25 +383,81 @@ namespace WolfArena.Server
             return body;
         }
 
-        // ------------------------------------------------------------------ ported in later steps (STEP 1c, 2)
+        // ------------------------------------------------------------------ ported in later steps (STEP 2a, 2b, 2d)
+        // What STEP 1c's code calls of them. A function whose guard lines are here does only that while its state
+        // is empty, as it is until its step: no paid challenge before STEP 2d makes one (Paid), no invite card
+        // before STEP 2d cleans them (TakeInvites).
 
-        public void Process(double delta) => throw new NotImplementedException();    // the node's _process: timers, polls
-        public void Request(string method, string path, object body, Action<ServerReply> done = null, bool front = false) => throw new NotImplementedException();
-        public void Hello() => throw new NotImplementedException();
-        public void PollLobby() => throw new NotImplementedException();
-        public void FetchMe(Action<ServerReply> done = null) => throw new NotImplementedException();
-        public void FetchConfig(Action<ServerReply> done = null) => throw new NotImplementedException();
-        public bool Reachable() => throw new NotImplementedException();
-        public long TotalCoins() => throw new NotImplementedException();
-        public void Forget() => throw new NotImplementedException();
+        /// GET /v1/me: the coins, the ledger, what a restore with no answer did, the welcome bonus (STEP 2a).
+        public void FetchMe(Action<ServerReply> done = null) => throw new NotImplementedException("STEP 2a: fetch_me");
 
-        void Unused()
+        /// Every coin the player owns: the coins and the bought ones; -1 while not known (STEP 2a).
+        public long TotalCoins() => throw new NotImplementedException("STEP 2a: total_coins");
+
+        /// DELETE MY DATA: everything kept here about the account goes (STEP 2a).
+        public void Forget() => throw new NotImplementedException("STEP 2a: forget");
+
+        /// The one-time recovery code kept on this phone for this account only (STEP 2a: user://server_recovery.json).
+        public static bool KeepRecovery(string code, string id, string path = RECOVERY_PATH) => throw new NotImplementedException("STEP 2a: keep_recovery");
+
+        /// Asks the server about every kept BUY COINS order not finished; done(paid_n) after the last (STEP 2b).
+        public void CheckOrders(Action<long> done = null) => throw new NotImplementedException("STEP 2b: check_orders");
+
+        /// Every frame: before its match starts, the paid challenge follows its room (STEP 2d).
+        void FollowPaid()
         {
-            CoinsChanged?.Invoke(0); InvitesChanged?.Invoke(); OpenChanged?.Invoke(); AccountChanged?.Invoke();
-            PaidChanged?.Invoke(); FullChanged?.Invoke(); CoinsAdded?.Invoke(0); BonusReady?.Invoke(); RestoredReady?.Invoke();
-            HelloOk = Closed = AccountBlocked = Full = WinKnown = false;    // (set by the request machine and the wallets: STEP 1c, 2a)
-            ServerOffset = 0;
-            _ = http; _ = files; _ = game; _ = log;
+            if (Paid.IsEmpty() || GV.Truthy(Paid.Get("started", false)))
+            {
+                ForgetPlayed();
+                return;
+            }
+            throw new NotImplementedException("STEP 2d: follow_paid");
+        }
+
+        /// (_forget_played) A played challenge is forgotten when a lobby opens again after its match (STEP 2d).
+        void ForgetPlayed()
+        {
+            if (Paid.IsEmpty() || !GV.Truthy(Paid.Get("started", false)) || !LobbyShown())
+                return;
+            throw new NotImplementedException("STEP 2d: _forget_played");
+        }
+
+        /// Calls the paid challenge off before its START: /cancel from its host, /leave from a player (STEP 2d).
+        public void DropPaid(Action done = null)
+        {
+            if (Paid.IsEmpty() || GV.Truthy(Paid.Get("started", false)))
+            {
+                done?.Invoke();
+                return;
+            }
+            throw new NotImplementedException("STEP 2d: drop_paid");
+        }
+
+        /// (_beat) /beat every BEAT_S while this phone's paid match runs (STEP 2d).
+        void Beat(double delta)
+        {
+            if (Paid.IsEmpty() || !GV.Truthy(Paid.Get("started", false)) || GV.Truthy(Paid.Get("reported", false)) || LobbyShown())
+                return;
+            throw new NotImplementedException("STEP 2d: _beat");
+        }
+
+        /// Takes /v1/lobby's invites: new ones (never one shown before) go first in Invites (STEP 2d).
+        public void TakeInvites(object list)
+        {
+            if (!(list is List<object> cards) || cards.Count == 0)
+                return;
+            throw new NotImplementedException("STEP 2d: take_invites");
+        }
+
+        /// The signals only the later steps raise (open_changed: STEP 2c; coins_added: 2b; bonus_ready and
+        /// restored_ready: 2a) and the file store of their files (2a, 2b): named here until then.
+        void LaterSteps()
+        {
+            OpenChanged?.Invoke();
+            CoinsAdded?.Invoke(0);
+            BonusReady?.Invoke();
+            RestoredReady?.Invoke();
+            _ = files;
         }
     }
 }

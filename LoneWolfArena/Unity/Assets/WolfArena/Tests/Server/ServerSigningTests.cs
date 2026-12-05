@@ -7,7 +7,7 @@ namespace WolfArena.Server.Tests
     /// <summary>
     /// WA1 signing against Godot's own outputs (Goldens/Server/signing.json, made by make_server.gd from
     /// scripts/server_api.gd at the pin 19eeff1): base_url / base_path, signed_text, signed_headers, headers_for,
-    /// hello_body. Plus tests/server_unit.gd _base_path (its static part; the request itself: STEP 1c).
+    /// hello_body. Plus tests/server_unit.gd _base_path (BasePath: the request as the queue sends it too).
     /// </summary>
     public class ServerSigningTests
     {
@@ -44,8 +44,9 @@ namespace WolfArena.Server.Tests
         [Test]
         public void BasePath()
         {
-            // tests/server_unit.gd _base_path (the static part): "server: LW_SERVER_URL sets the base URL; its own
-            // path starts the signed path", then "server: the base URL back"
+            // tests/server_unit.gd _base_path: "server: LW_SERVER_URL sets the base URL; its own path starts the
+            // signed path" (the request as the queue sends it, with Godot's own headers: signing.json), then
+            // "server: the base URL back"
             using (new ServerUrlEnv("https://x.test/api/"))
             {
                 Assert.That(ServerApi.BaseUrl(), Is.EqualTo("https://x.test/api"));
@@ -53,6 +54,15 @@ namespace WolfArena.Server.Tests
                 string[] h = ServerApi.SignedHeaders(new GoldenCloud(), "GET", "/v1/me", "", 1764950400010);
                 Assert.That(h[2], Is.EqualTo("X-WA-Sig: " + SigOf("GET", "/api/v1/me", 1764950400010)),
                     "the signature covers the base URL's own path and the path");
+                var http = new FakeHttp { Hold = true };
+                var cloud = new GoldenCloud();
+                var api = new ServerApi(http, new TestClock { UnixMs = 1764950400010 }, null, null, null) { Cloud = cloud };
+                api.Request("GET", "/v1/me", null);
+                HttpReq req = http.Sent.Count > 0 ? http.Sent[0] : new HttpReq();
+                Assert.That(req.Url, Is.EqualTo("https://x.test/api/v1/me"), "the URL: the base URL and the path");
+                Assert.That(req.Headers, Is.EqualTo(new[] { "X-WA-Id: " + cloud.MyId, "X-WA-Ts: 1764950400010",
+                    "X-WA-Sig: " + SigOf("GET", "/api/v1/me", 1764950400010) }), "sent signed over /api/v1/me, as Godot signs it");
+                Assert.That(req.Method == "GET" && req.Body == "", Is.True, "a GET: no body");
             }
             using (new ServerUrlEnv(""))
                 Assert.That(ServerApi.BaseUrl(), Is.EqualTo(ServerApi.BASE_URL));

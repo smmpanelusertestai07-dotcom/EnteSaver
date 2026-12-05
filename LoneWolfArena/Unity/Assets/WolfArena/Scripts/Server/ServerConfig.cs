@@ -19,6 +19,99 @@ namespace WolfArena.Server
         public const string StatusPath = "/v1/status";
 
         /// <summary>
+        /// PLAN 2.6, the live account budget: every hello may make an account, the live server takes at most
+        /// max_accounts of them (100 now) and keeps real players' coins. While this is false (every dev and test
+        /// build: no file in git sets it true; the switch-over's release turns it on) the live server gets nothing
+        /// but GET /v1/status: every other call of ServerApi's queue (every POST, the restore calls, the signed
+        /// GETs) is answered "net" at once and never sent (MaySend), as when the server cannot be reached. A test
+        /// server (LW_SERVER_URL: the mock, wrangler dev --local) gets every call.
+        /// </summary>
+        public const bool LiveWrites = false;
+
+        static readonly char[] UrlEnds = { '/', '?', '#' };
+
+        /// <summary>
+        /// Whether a call (its method and its path from /v1 on) may leave this build for the server at `baseUrl`:
+        /// any call while LiveWrites is on or to a test server (IsTestServer), else only GET /v1/status.
+        /// </summary>
+        public static bool MaySend(string method, string path, string baseUrl)
+        {
+            bool live = LiveWrites;
+            if (live || IsTestServer(baseUrl))
+                return true;
+            return method == "GET" && path == StatusPath;
+        }
+
+        /// <summary>
+        /// Whether a base URL is a test server's: http(s) on this machine (localhost, 127.0.0.1, [::1], with any
+        /// port) or a name that is never on the internet (RFC 6761: *.test, *.localhost, *.invalid). Anything else,
+        /// the live server's URL first, is not: the host is written exactly so (lower-case letters, digits, "." and
+        /// "-" only: no user name, no "\" or "%" that an HTTP stack could read as another host), the port digits.
+        /// </summary>
+        public static bool IsTestServer(string baseUrl)
+        {
+            string url = baseUrl ?? "";
+            string rest;
+            if (url.StartsWith("http://", StringComparison.Ordinal))
+                rest = url.Substring(7);
+            else if (url.StartsWith("https://", StringComparison.Ordinal))
+                rest = url.Substring(8);
+            else
+                return false;
+            int end = rest.IndexOfAny(UrlEnds);
+            string host = end >= 0 ? rest.Substring(0, end) : rest;
+            string port = "";
+            if (host.StartsWith("[::1]", StringComparison.Ordinal))
+            {
+                port = host.Substring(5);
+                host = "[::1]";
+            }
+            else
+            {
+                int colon = host.IndexOf(':');
+                if (colon >= 0)
+                {
+                    port = host.Substring(colon);
+                    host = host.Substring(0, colon);
+                }
+                if (!IsHostName(host))
+                    return false;
+            }
+            if (port.Length > 0 && !IsPort(port))
+                return false;
+            return host == "localhost" || host == "127.0.0.1" || host == "[::1]"
+                || (host.Length > 5 && host.EndsWith(".test", StringComparison.Ordinal))
+                || (host.Length > 10 && host.EndsWith(".localhost", StringComparison.Ordinal))
+                || (host.Length > 8 && host.EndsWith(".invalid", StringComparison.Ordinal));
+        }
+
+        /// <summary>A host name of lower-case letters, digits, "." and "-" only.</summary>
+        static bool IsHostName(string s)
+        {
+            if (s.Length == 0)
+                return false;
+            foreach (char c in s)
+            {
+                if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-'))
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>":" and 1 to 5 digits.</summary>
+        static bool IsPort(string s)
+        {
+            if (s.Length < 2 || s.Length > 6 || s[0] != ':')
+                return false;
+            for (int i = 1; i < s.Length; i++)
+            {
+                if (s[i] < '0' || s[i] > '9')
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>
         /// The environment's LW_SERVER_URL (tests, a local server), read only where Godot reads it: never in an
         /// exported game (Godot's "template" feature; here any player build), so a phone always talks to
         /// BASE_URL. In the Unity Editor and under dotnet it is read.

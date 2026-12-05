@@ -9,11 +9,11 @@ namespace WolfArena.Server.Tests
 {
     /// <summary>
     /// tests/server_unit.gd (pin 19eeff1): one [Test] per Godot test function, the same name, each check with its
-    /// Godot message. Ported so far: the parts of ServerApi's base (STEP 1b). _signing's static checks are
-    /// Wa1Tests'; its request half and the rest of the functions come with the request machine (STEP 1c) and the
-    /// later steps (Tools/ported_from/server.txt lists them).
+    /// Godot message. This file: the parts of ServerApi's base (STEP 1b); ServerUnitTests.Queue.cs: the request
+    /// machine's (STEP 1c). _signing's static checks are Wa1Tests', _base_path's ServerSigningTests.BasePath; the
+    /// rest of the functions come with the later steps (Tools/ported_from/server.txt lists them).
     /// </summary>
-    public class ServerUnitTests
+    public partial class ServerUnitTests
     {
         static GDict Dict(params object[] kv)
         {
