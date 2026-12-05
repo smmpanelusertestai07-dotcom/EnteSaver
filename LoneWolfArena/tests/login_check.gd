@@ -138,7 +138,9 @@ func _check_texts() -> void:
 			"your player ID, name and public key and which version of the game you play", "your coins and their history",
 			"your paid challenge entries and their results", "internet (IP) address only for abuse limits",
 			"keeps nothing else about you", "A paid room is always public", "PAID CHALLENGE INVITES",
-			"never sends it anywhere", "The game's server is not asked to delete anything", "the game never sees your bank details",
+			"never sends it anywhere", "From the game's server, DELETE MY DATA deletes only the restore copy",
+			"so your account does not come back on this phone", "so the game reinstalled on the same phone brings your account back",
+			"and only this phone can find and open it", "for its restore copy", "the game never sees your bank details",
 			"When you ask for a withdrawal of your winnings, it keeps that request with the UPI ID you give for it",
 			"at no other time does it have a UPI ID of yours", "Matches, chat and voice are end-to-end encrypted"]:
 		_check(notice.contains(what), "the Privacy Notice says: %s" % what)

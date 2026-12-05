@@ -315,6 +315,9 @@ var _key: CryptoKey            # this phone's RSA key (made once per run, off th
 var _pk_pem := ""
 var _keygen := -1
 var _keygen_out: Array = []
+var _made: CryptoKey = null    # a first run's new key, kept until the restore look-up is over (_settle_identity)
+## This phone's copy of its account on the game's server, for a reinstall (scripts/device_restore.gd).
+var restore := DeviceRestore.new()
 var _room := ""
 var _aes := PackedByteArray()
 var _mac := PackedByteArray()
@@ -509,15 +512,10 @@ static func relay_url() -> String:
 
 func start_lobby() -> void:
 	_want_lobby = true
-	if _key == null and _keygen == -1:
-		var saved := CryptoKey.new()
-		if FileAccess.file_exists(_key_path()) and saved.load(_key_path()) == OK:
-			_use_key(saved)
+	if _key == null:
+		if _begin_identity():
 			_connect()
-			return
-		status = "preparing"
-		_keygen = WorkerThreadPool.add_task(_make_key)
-	elif _key != null:
+	else:
 		_connect()
 		if _connected:
 			_subscribe(ROOT + "/lobby")
@@ -548,17 +546,94 @@ func _make_key() -> void:
 	_keygen_out.append(Crypto.new().generate_rsa(2048))     # appended once; read on the main thread
 
 
-## Loads this phone's key, or starts making it, WITHOUT going online (the first profile setup
-## shows the player ID): my_id is set once the key exists; start_lobby() later reuses it.
+## Loads this phone's key, or starts making it (the first profile setup shows the player ID): my_id
+## is set once the key exists; start_lobby() later reuses it. Nothing goes online but, on a first
+## run, the restore look-up (_begin_identity).
 func prepare_identity() -> void:
-	if _key != null or _keygen != -1:
-		return
+	if _key == null:
+		_begin_identity()
+
+
+## Loads this phone's key (true: it is there now), or starts making a new one on a worker thread. A new
+## key means a first run (an install, or after DELETE MY DATA): meanwhile the game's server is asked for
+## this phone's restore copy (DeviceRestore), and the key is used only when that has none
+## (_settle_identity, in _process).
+func _begin_identity() -> bool:
+	if _key != null:
+		return true
+	if _keygen != -1 or _made != null or restore.busy():
+		return false
 	var saved := CryptoKey.new()
 	if FileAccess.file_exists(_key_path()) and saved.load(_key_path()) == OK:
 		_use_key(saved)
-		return
+		return true
 	status = "preparing"
 	_keygen = WorkerThreadPool.add_task(_make_key)
+	restore.begin_lookup(self)
+	return false
+
+
+## The first run's key is settled once the restore look-up is over: the account this phone's copy
+## holds, else the new key (saved as before). Then online as that account.
+func _settle_identity() -> void:
+	var back := restore.take_copy()
+	if not back.is_empty():
+		adopt_copy(back)
+	else:
+		_use_key(_made)
+		_key.save(_key_path())
+		restore.settled(my_id)
+	_made = null
+	if _want_lobby:
+		_connect()
+
+
+## Each frame: a key made on the worker thread, the restore look-up and saves (DeviceRestore.tick),
+## and the first run's account settled once both are over.
+func _tick_identity(delta: float) -> void:
+	if _keygen != -1 and not _keygen_out.is_empty():
+		WorkerThreadPool.wait_for_task_completion(_keygen)
+		_keygen = -1
+		if _key == null:
+			_made = _keygen_out[0]       # (used once the restore look-up is over: _settle_identity)
+		_keygen_out.clear()
+	restore.tick(delta, self)
+	if _key == null and not restore.busy() and (_made != null or restore.has_copy()):
+		_settle_identity()
+
+
+## The account this phone's restore copy holds becomes this phone's: its key (kept as a new key
+## would be; with a full phone it still serves this run, and the next start finds the copy again),
+## and the profile takes the copy's name, look and progress (DeviceRestore.apply). The lobby on
+## screen opens again as that account; the login or the lobby says WELCOME BACK once.
+func adopt_copy(back: Dictionary) -> void:
+	_use_key(back.pk as CryptoKey)
+	_key.save(_key_path())
+	DeviceRestore.apply(back, Game.profile)
+	Game.save_profile()
+	restore.settled(my_id, back)
+	if is_inside_tree() and get_tree().current_scene is Lobby:
+		Game.goto_lobby.call_deferred()
+
+
+## A key that waited for the restore look-up (DeviceRestore.holds; it never went online) gives way
+## to the account the look-up found at last. PLAY WITHOUT INTERNET's copy of the old key goes too.
+func take_copy_later(back: Dictionary) -> void:
+	adopt_copy(back)
+	var lan: Cloud = Game.lan
+	if lan != null and lan != self and not lan.in_session and lan.my_id != my_id:
+		lan._key = null
+		lan.my_id = ""
+
+
+## That look-up was answered with no copy to take: the waiting key goes online now.
+func hold_over() -> void:
+	_retry_t = minf(_retry_t, 0.2)
+
+
+## The private key's PEM text: only for this phone's own encrypted restore copy (DeviceRestore).
+func private_pem() -> String:
+	return _key.save_to_string(false) if _key != null else ""
 
 
 ## The phone keeps its key, so its id (and the friend code friends know it by) stays the same.
@@ -585,6 +660,10 @@ static func friend_code(id: String) -> String:
 ## game's server made its account first); otherwise the next try waits (_retry_t, in _process).
 func _connect() -> void:
 	if _ws != null or _key == null:
+		return
+	if restore.holds(my_id):
+		status = "offline"               # (a first run's key that waits for the restore look-up: DeviceRestore)
+		_retry_t = 1.0
 		return
 	var now := Time.get_ticks_msec()
 	if Server.full or Server.closed:
@@ -895,14 +974,7 @@ func _process(delta: float) -> void:
 		_tick_direct(delta)
 	if not _pairs.is_empty():
 		_tick_pairs(delta)
-	if _keygen != -1 and not _keygen_out.is_empty():
-		WorkerThreadPool.wait_for_task_completion(_keygen)
-		_keygen = -1
-		_use_key(_keygen_out[0])
-		_key.save(_key_path())
-		_keygen_out.clear()
-		if _want_lobby:
-			_connect()
+	_tick_identity(delta)
 	if _ws == null:
 		if (_want_lobby or in_session) and _key != null:
 			if relay_refused == "hello" and (Server.hello_ok or Server.full or Server.closed):
@@ -2215,6 +2287,8 @@ func forget_me() -> bool:
 		WorkerThreadPool.wait_for_task_completion(_keygen)     # a key still being made is never saved
 		_keygen = -1
 		_keygen_out.clear()
+	_made = null
+	restore.reset()
 	if in_session:
 		end_session("left")
 	cancel_invite()
@@ -2704,8 +2778,16 @@ func public_key_pem() -> String:
 	return _pk_pem
 
 
-## Whether this phone's key exists (prepare_identity is done): the id and signatures can be used.
+## Whether this phone's key exists (prepare_identity is done) and may go online: the id and
+## signatures can be used. A first run's key waits while the restore look-up had no answer
+## (DeviceRestore.holds): it must not make an account that takes the place of the one this phone
+## may get back.
 func has_identity() -> bool:
+	return _key != null and my_id != "" and not restore.holds(my_id)
+
+
+## Whether this phone's key exists, whether or not it may go online yet.
+func has_key() -> bool:
 	return _key != null and my_id != ""
 
 

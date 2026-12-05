@@ -254,9 +254,11 @@ func headers_for(cloud: Cloud, method: String, path: String, body: String) -> Pa
 ## Queues a call: method "GET" | "POST", path from /v1 on with its query, body a Dictionary (a POST;
 ## null for a GET); done(ok: bool, data: Dictionary, err: String) once the answer is in (err: the
 ## server's code, "net" for no answer: err_text says it). front: ahead of the calls waiting (a
-## challenge called off). One call at a time.
+## challenge called off). One call at a time. Signed, but for the status and the restore look-up
+## (a phone with no key yet asks it: DeviceRestore).
 func request(method: String, path: String, body: Variant, done := Callable(), front := false) -> void:
-	var job := {"method": method, "path": path, "body": body, "done": done, "auth": path != STATUS_PATH}
+	var job := {"method": method, "path": path, "body": body, "done": done,
+		"auth": path != STATUS_PATH and path != DeviceRestore.FIND_PATH}
 	if closed and bool(job.auth):
 		_answer(job, false, {}, "closed")     # (the account is closed: nothing is sent)
 		return
@@ -270,6 +272,15 @@ func request(method: String, path: String, body: Variant, done := Callable(), fr
 	_pump()
 
 
+## Queues a POST with an empty body signed beforehand (headers_for): DeviceRestore's forget, whose
+## key is deleted right after, or long before a later run sends it again. It goes ahead of the calls
+## waiting, as it was signed: never signed again (no hello first, no newer time) and its answer
+## changes nothing here (a "closed" is the deleted account's, not this phone's). done as request's.
+func request_signed(path: String, headers: PackedStringArray, done: Callable) -> void:
+	_queue.push_front({"method": "POST", "path": path, "body": {}, "done": done, "auth": true, "pre": headers})
+	_pump()
+
+
 func _pump() -> void:
 	if _pumping:
 		return
@@ -280,6 +291,9 @@ func _pump() -> void:
 
 
 func _send(job: Dictionary) -> void:
+	if job.has("pre"):
+		_send_signed(job)
+		return
 	var body_text := "" if job.body == null else JSON.stringify(job.body)
 	var headers := PackedStringArray()
 	if bool(job.auth):
@@ -300,6 +314,24 @@ func _send(job: Dictionary) -> void:
 		transport.call(req, _on_reply.bind(job))
 	else:
 		_http(req, _on_reply.bind(job))
+
+
+func _send_signed(job: Dictionary) -> void:
+	_busy = true
+	var req := {"method": "POST", "url": base_url() + String(job.path), "path": base_path() + String(job.path),
+		"headers": job.pre as PackedStringArray, "body": JSON.stringify(job.body)}
+	var answered := func(code: int, text: String) -> void:
+		_busy = false
+		var json := JSON.new()
+		var data: Dictionary = json.data if text != "" and json.parse(text) == OK and json.data is Dictionary else {}
+		var ok: bool = code == 200 and data.get("ok") == true
+		var err := String(data.err) if data.get("err") is String else ""
+		_answer(job, ok, data, "" if ok else (err if err != "" else "net"))
+		_pump()
+	if transport.is_valid():
+		transport.call(req, answered)
+	else:
+		_http(req, answered)
 
 
 ## The real transport: an HTTPRequest per call (HTTP_TIMEOUT_S), done(code, text) once; code 0

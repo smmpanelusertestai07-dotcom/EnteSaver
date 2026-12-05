@@ -127,6 +127,7 @@ func _ready() -> void:
 	Ui3Unit.run(self)             # 1.13: TRANSACTIONS, orders kept, the pill's total, withdraw, server full, chat keep, typing bar
 	VoiceUnit.run(self)           # the microphone through its OS seam (tests/voice_unit.gd)
 	preload("res://tests/relay_unit.gd").run(self)   # the game's own relay: login, CONNACK 5, back-off, presence, pace (tests/relay_unit.gd)
+	preload("res://tests/restore_unit.gd").run(self)   # RESTORE AFTER A REINSTALL: keys, copy, find, hold, forget, shared ids (tests/restore_unit.gd)
 	print("TESTS: %d passed, %d failed" % [_passes, _fails])
 	get_tree().quit(1 if _fails > 0 else 0)
 
@@ -1630,7 +1631,8 @@ func _test_delete_my_data() -> void:
 	# The files: every save, backup, leftover and key at the top, and the caches; nothing else.
 	var root := "user://erase_check"
 	var files := ["profile.json", "profile.json.bak", "settings.json", "settings.json.tmp", "hud_layout.json", "chat.json",
-		"net_identity.key", "net_identity_host.key", "notes.txt", "shader_cache/a1/s.cache", "logs/godot.log",
+		"net_identity.key", "net_identity_host.key", "notes.txt", "restore_state.json", "restore_forget.owed",
+		"shader_cache/a1/s.cache", "logs/godot.log",
 		"logs/godot2026-11-01T10.00.00.log", "keep/inner.json"]
 	for rel: String in files:
 		var path := root.path_join(rel)
@@ -1643,8 +1645,8 @@ func _test_delete_my_data() -> void:
 	for rel: String in files:
 		if FileAccess.file_exists(root.path_join(rel)):
 			left.append(rel)
-	_check(n == 10 and left == ["notes.txt", "logs/godot.log", "keep/inner.json"],
-		"erase_files deletes the saves, backups, leftovers, keys and caches, nothing else (%d, left %s)" % [n, str(left)])
+	_check(n == 11 and left == ["notes.txt", "restore_forget.owed", "logs/godot.log", "keep/inner.json"],
+		"erase_files deletes the saves, backups, leftovers, keys and caches, nothing else; a forget the game's server still owes stays (%d, left %s)" % [n, str(left)])
 	for rel: String in left:
 		DirAccess.remove_absolute(root.path_join(rel))
 	for dir: String in ["shader_cache/a1", "shader_cache", "logs", "keep", ""]:

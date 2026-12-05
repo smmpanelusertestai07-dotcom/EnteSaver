@@ -10,20 +10,24 @@ extends Control
 ##    only screen that shows it).
 ## 2. CREATE PROFILE (first time only): the name (the name editor's rules: 14 characters at most,
 ##    Game.clean_name, RANDOM rolls one), a profile picture (Game.avatar_ids()), a name card
-##    (Game.BANNERS), a live preview of the card and the player ID, made on the phone without
-##    going online (Cloud.prepare_identity). CONFIRM writes name, name_set, guest_ok, avatar and
-##    banner (create_profile), shows WELCOME and goes to the lobby, whose own name prompt then
-##    stays shut.
+##    (Game.BANNERS), a live preview of the card and the player ID, made on the phone
+##    (Cloud.prepare_identity). CONFIRM writes name, name_set, guest_ok, avatar and banner
+##    (create_profile), shows WELCOME and goes to the lobby, whose own name prompt then stays shut.
+##    Meanwhile the game's server is asked once for this phone's restore copy (DeviceRestore): when
+##    the account comes back before CONFIRM, the card shows it and WELCOME BACK goes to the lobby
+##    (later, the lobby says it).
 ## Android back closes a popup, takes the profile step back to the guest step and on the guest step
 ## asks before quitting. The Privacy Notice states what scripts/cloud.gd and autoload/game.gd
 ## really do: change it together with them (tests/login_check.gd holds the two together).
 ## Node names (tours, tests): GuestButton, TermsLink, PrivacyLink, Modal, Close, ModalOk, DocScroll,
 ## QuitDialog, QuitCancel, QuitConfirm, BackButton, NameField, NameRandom, NameHint, Avatar_<id>,
 ## Banner_<id>, NameCard, PlayerId, GuestBadge, ConfirmButton, Welcome. Log markers: "login ready",
-## "profile setup", "profile created", and "ui guest", "ui name_field", "ui confirm" (the CI
-## emulator test taps there).
+## "profile setup", "profile created", "profile restored", and "ui guest", "ui name_field", "ui
+## confirm" (the CI emulator test taps there).
 
 const GUEST_NOTE := "Guest progress is saved only on this phone. Uninstalling the game or clearing its data deletes it."
+## GUEST_NOTE where the account comes back after a reinstall (DeviceRestore.enabled).
+const GUEST_NOTE_BACK := "Guest progress is saved on this phone. Reinstall the game on it and your account comes back."
 const NAME_HINT := "Up to 14 letters or digits (spaces and . _ - too). Other players see it in matches."
 const NAME_EMPTY := "TYPE A NAME OR TAP RANDOM"
 ## The outfit portraits (assets/ui/bundle_<id>.png, 300 x 400) as profile pictures: head and
@@ -123,7 +127,8 @@ static func privacy_sections() -> Array:
 			+ "Cloudflare. This is everything the game keeps and everything it shares."],
 		["Stored only on this phone", "Your player name, profile picture, name card and outfit, your settings and "
 			+ "control layout, your match stats, match history and level, your friends list, friend requests and "
-			+ ("blocked players, your last %d chat messages with each friend, and the random key pair behind your player ID. ") % NetChat.HISTORY_MAX
+			+ ("blocked players, your last %d chat messages with each friend, and the random key pair behind your player ID "
+			+ "(and, encrypted, its restore copy on the game's server: below). ") % NetChat.HISTORY_MAX
 			+ "While an online match runs, its encrypted connection details are kept too, so a closed app can rejoin "
 			+ "it; they are deleted when the match ends. "
 			+ "They stay in the game's private storage on this phone and are left "
@@ -156,11 +161,16 @@ static func privacy_sections() -> Array:
 			+ "and withdrawals); and your paid challenge entries and their results (as a host: the room ID, name, team "
 			+ "size, rules, entry fee and whether it has a password; for every player: the side they played on and the "
 			+ "winner their phone reported). When you ask for a withdrawal of your winnings, it keeps that request "
-			+ "with the UPI ID you give for it; at no other time does it have a UPI ID of yours. It uses your phone's "
-			+ "internet (IP) address only for abuse limits (how many new accounts one address makes in a day: it stores "
+			+ "with the UPI ID you give for it; at no other time does it have a UPI ID of yours. On Android 8 or newer, "
+			+ "so that reinstalling the game on the same phone brings your account back, it also keeps a restore copy "
+			+ "of the key behind your player ID with your name, outfit, profile picture, name card, level and match, win "
+			+ "and kill counts, encrypted on your phone with a key made from this phone's device ID, which never leaves "
+			+ "the phone: the server cannot read it, and only this phone can find and open it. It uses your phone's "
+			+ "internet (IP) address only for abuse limits (how many new accounts one address makes, and how many "
+			+ "restore copies it asks for, in a day: it stores "
 			+ "only a scrambled form of the address with the day, deleted after two days) and keeps nothing else about "
 			+ "you. Your phone asks it only while the lobby is on screen and while a paid room's match "
-			+ "runs. A paid room is always public: while it is open, players online can see its name, your name and "
+			+ "runs (and, the first time the game starts, for its restore copy). A paid room is always public: while it is open, players online can see its name, your name and "
 			+ "player ID, its room ID, team size and entry fee, how many players paid and whether it has a password, and "
 			+ "INVITE ALL ONLINE shows it in their lobbies (PAID CHALLENGE INVITES, Settings, ONLINE, turns these off "
 			+ "for you). Your recovery code (COINS, ACCOUNT) is made once by the server, which keeps only a scrambled "
@@ -204,10 +214,12 @@ static func privacy_sections() -> Array:
 			+ "your player ID included, for good. With internet, it first asks the relay to delete your player card, the "
 			+ "friend requests you sent or got that are still waiting there, your answers to them and the last chat "
 			+ "message to and from each friend. Uninstall the game, or clear its data (Android Settings, Apps, Wolf Arena, "
-			+ "Storage): that too deletes everything on this phone, but asks the relay nothing. Whatever the relay still "
+			+ "Storage): that too deletes everything on this phone, but asks the relay and the server nothing, so the "
+			+ "game reinstalled on the same phone brings your account back from its restore copy. Whatever the relay still "
 			+ "keeps (after that, or when there was no internet), it deletes by itself once it is %d days old, your "
 			+ "player card included (it is renewed only while you are online); an unread chat message may go sooner. "
-			+ "The game's server is not asked to delete anything: your coin account stays there "
+			+ "From the game's server, DELETE MY DATA deletes only the restore copy (with no internet, the next time the "
+			+ "game is online), so your account does not come back on this phone: your coin account stays there "
 			+ "under your old player ID (its name, public key, coins and their history, and its challenge entries), and "
 			+ "no game can sign in to it again once the key behind that ID is gone, unless you saved its recovery code "
 			+ "(RESTORE COINS moves its coins to a new account and closes the old one).") % keep_days],
@@ -338,7 +350,8 @@ func _build_guest() -> void:
 	_guest_btn = _guest_button()
 	col.add_child(_guest_btn)
 	col.add_child(UI.spacer(4))
-	var note := UI.shadowed(UI.label(GUEST_NOTE, 18, Color(1, 1, 1, 0.88), "semi"), Vector2(0, 2), Color(0, 0, 0, 0.7))
+	var note := UI.shadowed(UI.label(GUEST_NOTE_BACK if Game.cloud_service().restore.enabled() else GUEST_NOTE, 18,
+		Color(1, 1, 1, 0.88), "semi"), Vector2(0, 2), Color(0, 0, 0, 0.7))
 	note.name = "GuestNote"
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -521,7 +534,8 @@ func _confirm_quit() -> void:
 # ---------------------------------------------------------------- create profile
 
 ## PLAY AS GUEST: the profile step (built once; going back and forth keeps the choices). The
-## player ID starts to be made now, on the phone (nothing goes online here).
+## player ID starts to be made now, on the phone; on a first run the game's server is asked for
+## this phone's restore copy meanwhile (Cloud.prepare_identity).
 func _open_profile() -> void:
 	if _step != "guest" or _modal:
 		return
@@ -663,7 +677,8 @@ func _guest_badge() -> PanelContainer:
 	v.add_theme_constant_override("separation", -2)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(UI.label("GUEST PROFILE", 19, UI.TEXT, "bold"))
-	var l := UI.label("Saved only on this phone. You can change your name later in the lobby.", 16, UI.TEXT_DIM, "semi")
+	var on_phone := "Saved on this phone." if Game.cloud_service().restore.enabled() else "Saved only on this phone."
+	var l := UI.label(on_phone + " You can change your name later in the lobby.", 16, UI.TEXT_DIM, "semi")
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(l)
 	h.add_child(v)
@@ -872,6 +887,9 @@ func _refresh() -> void:
 func _update_id(delta: float) -> void:
 	if _id_value == null:
 		return
+	if _step == "profile" and Game.cloud and Game.cloud.restore.notice:
+		_welcome_back()
+		return
 	_id_t += delta
 	var id := Game.cloud.my_id if Game.cloud else ""
 	if id != "":
@@ -908,9 +926,23 @@ func _confirm() -> void:
 	_welcome()
 
 
-## WELCOME: the choices fade, the name card moves to the middle and grows, WELCOME pops in above
-## it; then a cut to the lobby.
-func _welcome() -> void:
+## This phone's account came back from its restore copy while the profile step was open
+## (DeviceRestore): the card shows it, and WELCOME BACK says so (the lobby does not say it again).
+func _welcome_back() -> void:
+	Game.cloud.restore.notice = false
+	_name_field.release_focus()
+	_hide_keyboard()
+	_name_field.text = String(Game.profile.name)
+	_avatar = String(Game.profile.avatar)
+	_banner = String(Game.profile.banner)
+	_refresh()
+	Game.mark("profile restored")
+	_welcome("WELCOME BACK", "YOUR ACCOUNT WAS RESTORED")
+
+
+## WELCOME (title): the choices fade, the name card moves to the middle and grows, the title pops
+## in above it, `line` below; then a cut to the lobby.
+func _welcome(title := "WELCOME", line := "YOUR PROFILE IS READY") -> void:
 	_step = "welcome"
 	_name_field.editable = false
 	for c in _fading:
@@ -919,7 +951,7 @@ func _welcome() -> void:
 	var tw := create_tween().set_parallel()
 	tw.tween_property(_card, "position", to, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_card, "scale", Vector2(1.1, 1.1), 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	var hi := UI.shadowed(UI.outlined(UI.label("WELCOME", 88, UI.ACCENT, "italic"), 8, Color(0.06, 0.05, 0.03, 0.95)),
+	var hi := UI.shadowed(UI.outlined(UI.label(title, 88, UI.ACCENT, "italic"), 8, Color(0.06, 0.05, 0.03, 0.95)),
 		Vector2(0, 6), Color(0, 0, 0, 0.5))
 	hi.name = "Welcome"
 	hi.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -930,7 +962,7 @@ func _welcome() -> void:
 	hi.modulate.a = 0.0
 	hi.scale = Vector2(1.4, 1.4)
 	_box.add_child(hi)
-	var ready_l := UI.label("YOUR PROFILE IS READY", 24, UI.TEXT, "bold")
+	var ready_l := UI.label(line, 24, UI.TEXT, "bold")
 	ready_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ready_l.position = Vector2(0, to.y + CARD.y + 34.0)
 	ready_l.size = Vector2(_box.size.x, 30)
