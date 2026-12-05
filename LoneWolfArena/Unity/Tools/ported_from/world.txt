@@ -28,3 +28,29 @@ assets/textures/signs.png 19eeff1 3154cff
 assets/textures/wall_grime.png 19eeff1 3154cff
 assets/textures/wood_planks.png 19eeff1 571bf90
 assets/props/container_open_colliders.json 19eeff1 3154cff
+# The prop GLB models (STEP 1c; core copied them into Resources/Art/props, byte for byte): imported by glTFast with its
+# defaults, which are Godot's import (WorldImport.cs says why no rule sets them), and placed through GodotSpace.GlbTurn.
+# Goldens/World/glb_dump.json (make_glb_dump.gd) holds Godot's import of each; the EditMode test
+# Tests/Game/World/GlbImportTests.cs checks sizes, axes, winding, normals, UVs, marker nodes and materials against it.
+# When the pin moves: make glb_dump.json again and copy each changed GLB over its copy (keep the .meta).
+assets/props/barrel.glb 19eeff1 3154cff
+assets/props/bollard.glb 19eeff1 3154cff
+assets/props/container.glb 19eeff1 571bf90
+assets/props/container_40.glb 19eeff1 3154cff
+assets/props/container_open.glb 19eeff1 3154cff
+assets/props/crate.glb 19eeff1 571bf90
+assets/props/fire_cabinet.glb 19eeff1 3154cff
+assets/props/grenade.glb 19eeff1 571bf90
+assets/props/lamp_tube.glb 19eeff1 3154cff
+assets/props/medkit.glb 19eeff1 571bf90
+assets/props/pallet.glb 19eeff1 3154cff
+assets/props/rollup_door.glb 19eeff1 3154cff
+assets/props/roof_truss.glb 19eeff1 3154cff
+assets/props/shield_wall.glb 19eeff1 571bf90
+assets/props/wall_bay.glb 19eeff1 3154cff
+assets/props/wall_column.glb 19eeff1 3154cff
+assets/props/weapon_ar.glb 19eeff1 571bf90
+assets/props/weapon_pistol.glb 19eeff1 571bf90
+assets/props/weapon_sg.glb 19eeff1 571bf90
+assets/props/weapon_smg.glb 19eeff1 3154cff
+assets/props/weapon_sniper.glb 19eeff1 3154cff

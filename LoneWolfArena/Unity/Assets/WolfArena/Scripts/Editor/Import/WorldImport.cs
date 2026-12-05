@@ -5,6 +5,15 @@
 // are right on its FIRST import too: uwrun copies back only new .meta files and never overwrites one, so a .meta
 // made before a rule existed would keep Unity's defaults. A change to a rule: bump GetVersion (Unity then imports
 // the files again) and change the test with it.
+// GLB models (Resources/Art/props, Resources/Art/character: STEP 1c) have no rule here, on purpose. glTFast, their
+// importer, has no scale or axis setting: glTF metres are Unity metres (Godot's root_scale is 1) and it always
+// mirrors glTF's X, which GodotSpace.GlbTurn undoes where a model is placed; its materials are URP ones whenever a
+// URP asset is set at import (ProjectSetup sets one for every quality level). The settings it has (node names,
+// animations, lightmap UVs, scene object) live in each GLB's .meta, which glTFast made with its defaults, and those
+// are what Godot's import does. A rule could only set them from OnPreprocessAsset, which Unity runs for every asset
+// of the project and its packages: adding one would import all of them again in every uwrun slot. The EditMode test
+// WolfArena.Game.Tests.World.GlbImportTests checks the settings and the imported models against Godot's import
+// (Goldens/World/glb_dump.json): a GLB whose .meta came out otherwise fails it.
 using System;
 using System.IO;
 using UnityEditor;
