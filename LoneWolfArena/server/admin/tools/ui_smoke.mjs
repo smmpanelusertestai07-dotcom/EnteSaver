@@ -242,16 +242,16 @@ const settled = (page) => page.waitForFunction(() => !document.querySelector('ma
 
 // What every screen must be: no wider than the screen, no <img> (player text put in as markup),
 // every target (every link too) at least 44 x 44 px, every control named for a screen reader, every
-// big number on one line inside its card, a UPI id broken only after its "@" or a dot. A link
-// inside a line of text (a player's name, a reference) gets its 44 px from padding over the text
-// around it: a tap near each edge of that box must reach the link, not a box that clips it or
-// another link over it. Then a screenshot.
+// big number on one line inside its card, a UPI id broken only after its "@" or a dot, a field's
+// error in place of its hint, not beside it. A link inside a line of text (a player's name, a
+// reference) gets its 44 px from padding over the text around it: a tap near each edge of that
+// box must reach the link, not a box that clips it or another link over it. Then a screenshot.
 async function check(page, tag, out, name, fullPage = true) {
   await settled(page);
   await page.waitForTimeout(200);
   const view = page.viewportSize().width;
   const found = await page.evaluate((wide) => {
-    const res = { width: document.documentElement.scrollWidth, imgs: document.querySelectorAll('img').length, small: [], unnamed: [], cut: [], split: [], strips: [] };
+    const res = { width: document.documentElement.scrollWidth, imgs: document.querySelectorAll('img').length, small: [], unnamed: [], cut: [], split: [], strips: [], twice: [] };
     const what = (el) => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : ''} "${(el.textContent || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().slice(0, 30)}"`;
     const top = document.querySelector('dialog[open]') || document;
     // (shown: not in a closed DETAILS, not hidden)
@@ -315,6 +315,11 @@ async function check(page, tag, out, name, fullPage = true) {
         : (el.textContent || '').trim() !== '' || el.hasAttribute('aria-label');
       if (!named) res.unnamed.push(what(el));
     }
+    // a field with an error shows the error alone: its hint hides (not the same words twice)
+    for (const f of top.querySelectorAll('.field')) {
+      const [hint, err] = [f.querySelector(':scope > .field-hint'), f.querySelector(':scope > .field-err')];
+      if (hint && err && shown(hint) && shown(err)) res.twice.push(`"${hint.textContent}" and "${err.textContent}"`);
+    }
     // a strip of tabs or chips shows its chosen one whole, not behind an edge or its fade; on a
     // tablet or a desktop a player's tabs are all in sight (no swiping with a mouse)
     for (const strip of top.querySelectorAll('.seg, .chips')) {
@@ -336,6 +341,7 @@ async function check(page, tag, out, name, fullPage = true) {
   for (const x of [...new Set(found.cut)].slice(0, 6)) problems.push(`${tag} ${name}: a link's tap area is cut: ${x}`);
   for (const x of [...new Set(found.split)].slice(0, 6)) problems.push(`${tag} ${name}: ${x.startsWith('the UPI id') ? x : `a big number does not fit: ${x}`}`);
   for (const x of [...new Set(found.strips)].slice(0, 6)) problems.push(`${tag} ${name}: ${x}`);
+  for (const x of [...new Set(found.twice)].slice(0, 6)) problems.push(`${tag} ${name}: a field shows its hint and its error at once: ${x}`);
   for (const x of [...new Set(found.unnamed)].slice(0, 6)) problems.push(`${tag} ${name}: no name for a screen reader: ${x}`);
   const file = join(out, `${tag}-${name}.png`);
   await page.screenshot({ path: file, fullPage });
@@ -475,6 +481,11 @@ async function phone(browser, base, origin, env, d, out) {
   const dep = q1(env, 'SELECT coins - win_coins AS dep FROM accounts WHERE id = ?', d.xss.id).dep;
   await page.getByRole('button', { name: 'ADD', exact: true }).click();
   s = sheet(page, 'ADD OR MINUS');
+  // too much first: the error says what is wrong, in place of the hint
+  await s.getByLabel('AMOUNT').fill('500000');
+  await s.getByRole('button', { name: 'REVIEW' }).click();
+  await s.getByText('5,00,000 is more than 1,00,000.').waitFor();
+  await check(page, tag, out, '10-add-too-much', false);
   await s.getByLabel('AMOUNT').fill('50');
   await s.getByLabel('REASON (THE PLAYER READS IT)').fill(`Cup winner ${XSS}`);
   await s.getByRole('button', { name: 'REVIEW' }).click();

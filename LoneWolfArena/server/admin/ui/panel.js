@@ -107,6 +107,14 @@
     const v = Number(t);
     return v >= lo && v <= hi ? v : null;
   }
+  // What is wrong with a number intOf() refused: too big, too small, or not a whole number.
+  function rangeErr(text, lo, hi) {
+    const t = String(text).trim();
+    const v = /^[0-9]{1,15}$/.test(t) ? Number(t) : null;
+    if (v !== null && v > hi) return `${num(v)} is more than ${num(hi)}.`;
+    if (v !== null && v < lo) return `${num(v)} is less than ${num(lo)}.`;
+    return `A whole number from ${num(lo)} to ${num(hi)}.`;
+  }
 
   const TZ = 'Asia/Kolkata';
   const DAY_MS = 86400000;
@@ -387,18 +395,22 @@
     };
   }
 
-  // A labelled control with its hint and its error line (setErr), both read out with it.
+  // A labelled control with its hint and its error line (setErr), both read out with it; while
+  // the error shows it stands in for the hint (one message, never the same one twice).
   //   o.opt: a word after the label (OPTIONAL); o.box: what to show instead of the control (a
   //   wrapper around it); o.after: something under it (a counter, a preview).
   function field(label, control, o = {}) {
     if (!control.id) control.id = uid('f');
     const hint = o.hint ? h('p.field-hint', { id: `${control.id}-h`, text: o.hint }) : null;
     const err = h('p.field-err', { id: `${control.id}-e`, hidden: true });
-    control.setAttribute('aria-describedby', [hint ? hint.id : '', err.id].filter(Boolean).join(' '));
+    const describe = (bad) => control.setAttribute('aria-describedby', [hint && !bad ? hint.id : '', err.id].filter(Boolean).join(' '));
+    describe(false);
     const el = h('div.field', null, h('label.field-label', { htmlFor: control.id }, label, o.opt ? h('span.opt', { text: o.opt }) : null), o.box || control, o.after || null, hint, err);
     el.setErr = (t) => {
       err.textContent = t || '';
       err.hidden = !t;
+      if (hint) hint.hidden = !!t;
+      describe(!!t);
       if (t) control.setAttribute('aria-invalid', 'true');
       else control.removeAttribute('aria-invalid');
     };
@@ -412,10 +424,12 @@
   function group(label, content, o = {}) {
     const id = uid('g');
     const err = h('p.field-err', { hidden: true });
-    const el = h('div.field', { role: 'group', 'aria-labelledby': id }, h('span.field-label', { id, text: label }), content, o.hint ? h('p.field-hint', { text: o.hint }) : null, err);
+    const hint = o.hint ? h('p.field-hint', { text: o.hint }) : null;
+    const el = h('div.field', { role: 'group', 'aria-labelledby': id }, h('span.field-label', { id, text: label }), content, hint, err);
     el.setErr = (t) => {
       err.textContent = t || '';
       err.hidden = !t;
+      if (hint) hint.hidden = !!t;
     };
     return el;
   }
@@ -1345,7 +1359,7 @@
       focus: amount,
       async check() {
         const a = intOf(amount.value, 1, 10000);
-        if (a === null) throw new Problem('A whole number from 1 to 10,000.', fAmount);
+        if (a === null) throw new Problem(rangeErr(amount.value, 1, 10000), fAmount);
         const r = reason.value.trim();
         if (!r) throw new Problem('Write the reason: the players read it.', fReason);
         const ask = { amount: a, wallet: wallet.value, reason: r, once: once.checked };
@@ -1843,7 +1857,7 @@
     const what = choice('ADD OR MINUS', [['add', 'ADD', null, 'plus'], ['minus', 'MINUS', null, 'minus']], action);
     const wallet = choice('WALLET', [['deposit', 'COINS', `DEPOSIT: has ${num(a.deposit)}`, 'coin'], ['winning', 'DIAMONDS', `WINNING: has ${num(a.winning)}`, 'gem']], 'deposit');
     const amount = numInput({ maxLength: 6, placeholder: 'e.g. 50', enterKeyHint: 'next' });
-    const fAmount = field('AMOUNT', amount, { hint: 'A whole number from 1 to 100,000.' });
+    const fAmount = field('AMOUNT', amount, { hint: `A whole number from 1 to ${num(100000)}.` });
     const reason = textInput({ maxLength: 120, enterKeyHint: 'done' });
     const fReason = field('REASON (THE PLAYER READS IT)', reason);
     changeSheet({
@@ -1855,7 +1869,7 @@
       focus: amount,
       check() {
         const n = intOf(amount.value, 1, 100000);
-        if (n === null) throw new Problem('A whole number from 1 to 100,000.', fAmount);
+        if (n === null) throw new Problem(rangeErr(amount.value, 1, 100000), fAmount);
         const r = reason.value.trim();
         if (!r) throw new Problem('Write the reason: the player reads it.', fReason);
         const p = { id: a.id, action: what.value, wallet: wallet.value, amount: n, reason: r };
@@ -2509,7 +2523,7 @@
         field: f,
         read() {
           const n = intOf(input.value, m.min, m.max);
-          if (n === null) throw new Problem(range, f);
+          if (n === null) throw new Problem(rangeErr(input.value, m.min, m.max), f);
           return n;
         },
       };
