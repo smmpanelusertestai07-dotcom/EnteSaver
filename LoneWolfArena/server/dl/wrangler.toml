@@ -3,7 +3,7 @@
 # Its one secret, TOKEN (that path segment: 32 to 128 random URL-safe characters), is set with
 # `npx wrangler secret put TOKEN` and is never written in a file. Without it every path is 404.
 # The APK is stored in Workers KV (binding KV) by tools/pack.sh; the downloads counter is written to
-# the game's D1 database (binding DB, table downloads: migration 0009, applied from the folder above).
+# the game's D1 database (binding DB, table downloads: migration 0010, applied from the folder above).
 name = "wa-dl"
 main = "src/index.js"
 compatibility_date = "2026-11-01"

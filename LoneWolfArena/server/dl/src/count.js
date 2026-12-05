@@ -1,7 +1,7 @@
 // The download counter: per build and per IST day, how many downloads started (the file asked for
 // from its first byte) and how many finished (its last byte handed over). Nothing about who: no
 // IP, no user agent, no cookie, no time finer than the day; one row a build a day in the game's D1
-// database (table downloads, migrations/0009). Only this Worker writes it; the admin panel's HOME
+// database (table downloads, migrations/0010). Only this Worker writes it; the admin panel's HOME
 // reads it; the page never shows it. A failure (no database binding, the migration not applied
 // yet, D1 down) is logged and changes nothing for the download.
 

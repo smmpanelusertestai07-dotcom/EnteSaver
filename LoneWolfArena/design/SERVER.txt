@@ -408,7 +408,7 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
   same D1 batch (one transaction) as the balance change; a challenge settles once (a state guard in
   the same batch), so a repeat can never pay twice.
 
-TABLES (migrations/0001..0009, applied in order; D1 runs each file as one batch)
+TABLES (migrations/0001..0010, applied in order; D1 runs each file as one batch)
   accounts     id, pk, name, ver, coins, win_coins, paid_coins, last_ts, rate_win, rate_n, created,
                seen, daily_day, rec_hash, closed, closed_at, moved_to, op, blocked (0007)
   challenges   tid, host, host_name, name, code, fee, size, total, public, pw, rules, created,
@@ -440,8 +440,8 @@ TABLES (migrations/0001..0009, applied in order; D1 runs each file as one batch)
   n), ledger_ref (ref, n) and pay_orders_created (created) for the panel's lists.
   0008 lets an order be 'orphan' (BUY COINS: paid after its account was deleted): pay_orders is
   copied into a new table with the wider CHECK (every row kept), then its two indexes again.
-  downloads    (day, build), ver, started, done                    (0009: DOWNLOAD SITE, THE COUNTER)
-  0009 adds only that table: day = the IST day (days since 1 Jan 1970 in India), build = the
+  downloads    (day, build), ver, started, done                    (0010: DOWNLOAD SITE, THE COUNTER)
+  0010 adds only that table: day = the IST day (days since 1 Jan 1970 in India), build = the
   build's id, ver = its version; started, done >= 0. Nothing about who downloaded.
 
 THE RELAY (wa-relay, relay/; the contract's part C)
@@ -567,7 +567,7 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
     {today, week, all: {started, done}, builds: the 3 newest builds downloaded, {build, ver, started,
     done, first, last}}; week = the last 7 IST days, today included; first, last = the first and the
     last day it was downloaded, as the start of that IST day in ms; null while the table downloads is
-    not there: migration 0009 not applied). The page shows DOWNLOADS (today and the last 7 days:
+    not there: migration 0010 not applied). The page shows DOWNLOADS (today and the last 7 days:
     finished, and started; the newest build: its version and downloads since its first day) only
     when downloads is not null.
   BONUS TO ALL (on HOME): GET bonus/preview?amount=&wallet=&reason=&once= -> {count, total}; POST
@@ -722,7 +722,7 @@ server/README.txt DOWNLOAD SITE)
   it is logged. Another build's name (an old link): 302 to the page, or 404 with a Range (a download
   manager resuming an old build). Nothing published: 404. KV down: 503 "Try again in a minute",
   Retry-After 60.
-- THE COUNTER (dl/src/count.js; the table downloads, 0009): one row a build an IST day; started + 1
+- THE COUNTER (dl/src/count.js; the table downloads, 0010): one row a build an IST day; started + 1
   when a GET of the file starts at its first byte (a 200, or a 206 from byte 0), done + 1 when a GET
   that reaches the last byte has handed it over. HEAD, 304, 416, a range that neither starts nor
   ends the file, the page and its files count nothing. Nothing about who: no IP, no user agent, no

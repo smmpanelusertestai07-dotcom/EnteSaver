@@ -1,4 +1,4 @@
-// The download counter (SERVER.txt DOWNLOAD SITE, THE COUNTER; migrations/0009): per build and per IST
+// The download counter (SERVER.txt DOWNLOAD SITE, THE COUNTER; migrations/0010): per build and per IST
 // day, the downloads that started (from the first byte) and the ones that finished (the last byte
 // handed over); nothing about who; a failure never touches the download.
 import assert from 'node:assert/strict';
@@ -94,14 +94,14 @@ describe('the day and the failures', () => {
     assert.deepEqual(downloads(env), [row(b, 1, 0, istDay(before)), row(b, 1, 1, istDay(after))]);
   });
 
-  test('no database bound, or the table not made yet (0009 not applied): the download is whole all the same', async (t) => {
+  test('no database bound, or the table not made yet (0010 not applied): the download is whole all the same', async (t) => {
     const logged = t.mock.method(console, 'error', () => {});
     const none = dlEnv({ DB: undefined });
     const b = await publish(none, makeBuild());
     assert.deepEqual((await get(none, BASE + b.entry.name)).body, b.bytes);
     assert.equal(logged.mock.callCount(), 0);
     const DB = new D1Shim();
-    for (const f of MIGRATION_FILES.filter((x) => x < '0009')) DB.db.exec(migrationSql(f));
+    for (const f of MIGRATION_FILES.filter((x) => x < '0010')) DB.db.exec(migrationSql(f));
     const old = dlEnv({ DB });
     await publish(old, b);
     assert.deepEqual((await get(old, BASE + b.entry.name)).body, b.bytes);
@@ -117,15 +117,15 @@ describe('the day and the failures', () => {
   });
 });
 
-describe('migration 0009', () => {
+describe('migration 0010', () => {
   const schema = (db) => db.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => ({ ...r }));
 
   test('only adds the table downloads (day, build, ver, started, done): nothing about who', () => {
     const DB = new D1Shim();
-    for (const f of MIGRATION_FILES.filter((x) => x < '0009')) DB.db.exec(migrationSql(f));
+    for (const f of MIGRATION_FILES.filter((x) => x < '0010')) DB.db.exec(migrationSql(f));
     const before = schema(DB.db);
     const counts = Object.fromEntries(before.filter((r) => r.type === 'table').map((r) => [r.name, DB.db.prepare(`SELECT COUNT(*) AS n FROM "${r.name}"`).get().n]));
-    DB.db.exec(migrationSql(MIGRATION_FILES.find((f) => f.startsWith('0009'))));
+    DB.db.exec(migrationSql(MIGRATION_FILES.find((f) => f.startsWith('0010'))));
     const after = schema(DB.db);
     assert.deepEqual(after.filter((r) => r.tbl_name !== 'downloads'), before, 'every other table and index as it was');
     for (const [name, n] of Object.entries(counts)) assert.equal(DB.db.prepare(`SELECT COUNT(*) AS n FROM "${name}"`).get().n, n, name);
@@ -136,8 +136,8 @@ describe('migration 0009', () => {
     assert.throws(() => DB.db.exec("INSERT INTO downloads (day, build) VALUES (1, 'x')"), /UNIQUE|PRIMARY/);
   });
 
-  test('is the last migration of this lane: 0009 is downloads', () => {
-    const f = MIGRATION_FILES.filter((x) => x.startsWith('0009'));
-    assert.deepEqual(f, ['0009_downloads.sql']);
+  test('0010 is downloads, and no other migration has its number', () => {
+    const f = MIGRATION_FILES.filter((x) => x.startsWith('0010'));
+    assert.deepEqual(f, ['0010_downloads.sql']);
   });
 });

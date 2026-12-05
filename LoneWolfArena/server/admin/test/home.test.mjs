@@ -46,7 +46,7 @@ test('DOWNLOADS with nothing counted yet: zeros and no build', async () => {
   });
 });
 
-test('before migration 0009 (no table downloads) HOME works the same, without DOWNLOADS', async () => {
+test('before migration 0010 (no table downloads) HOME works the same, without DOWNLOADS', async () => {
   const env = adminEnv();
   const b = await loggedIn(env);
   const before = (await b.get('home')).body;

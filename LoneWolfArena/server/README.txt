@@ -11,7 +11,7 @@ dependency. The .gdignore keeps Godot out of this folder: none of it goes into t
 FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the cron (every 5 minutes)
-  migrations/0001..0009      the schema, applied in order (SERVER.txt TABLES)
+  migrations/0001..0010      the schema, applied in order (SERVER.txt TABLES)
   src/index.js               the router (fetch: the routes and their gates) and the cron (scheduled)
   src/config.js              every constant and the runtime settings' defaults (SERVER.txt CONSTANTS)
   src/settings.js            the runtime settings: one check per key, the defaults, the 30 s cache
@@ -82,12 +82,12 @@ TEST
   and the audit log (double taps, two admins at once, the money rules after each), a payment that
   comes after a DELETE, BONUS TO ALL with the one-time "Welcome bonus", the settings and wa-api
   obeying them, names like <img src=x onerror=alert(1)> coming back as plain data, and HOME's
-  DOWNLOADS (also without migration 0009). For the download site: the secret path (the bare 404
+  DOWNLOADS (also without migration 0010). For the download site: the secret path (the bare 404
   everywhere else, the token compare, no token set), the headers on every answer, the page (every
   build field, no money word anywhere, no script, nothing from elsewhere, the token never in it),
   the APK (whole, HEAD, every Range edge: the first and the last byte, across part boundaries,
   suffixes, past the end, invalid ones, If-Range, 304, 416), the manifest switch and the rollback,
-  a missing part, the counter, migration 0009, and pack.sh (publish, the previous build kept and
+  a missing part, the counter, migration 0010, and pack.sh (publish, the previous build kept and
   older ones deleted, retries, --rollback, --show, and every refusal, with the token never printed).
 
 RUN LOCALLY (nothing here touches the deployed Workers or their database)
@@ -134,10 +134,10 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      withdrawals' note and by, the ledger's note and new kinds), then 0007 (the admin panel's
      tables admin_users, admin_sessions, admin_fails, admin_locks, admin_log; accounts.blocked;
      indexes for the panel's lists), then 0008 (pay_orders copied into a new table that also allows
-     the state 'orphan': a payment after a DELETE), then 0009 (the table downloads: the download
+     the state 'orphan': a payment after a DELETE), then 0010 (the table downloads: the download
      site's counter, DOWNLOAD SITE below; a new table, nothing else changes). Every existing row is
      kept. The running wa-api works on with all of them; the new wa-api and wa-admin need them, so
-     they come first. (Applied already up to 0008? Then this applies 0009 alone.)
+     they come first. (A database that has some of them gets only the ones it does not have.)
   3. npx wrangler deploy                                     (wa-api)
      TEST_MODE and MAX_ACCOUNTS come from [vars] in wrangler.toml ("true" gives start and daily
      coins). TRANZUPI_KEY is a Worker secret (npx wrangler secret put TRANZUPI_KEY), never a file.
@@ -326,7 +326,7 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
   way to take the link back after it leaked. A new one (43 characters):
     node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 
-  DEPLOY (after migration 0009: DEPLOY above, step 2)
+  DEPLOY (after migration 0010: DEPLOY above, step 2)
     cd LoneWolfArena/server/dl
     dl/wrangler.toml: name "wa-dl", workers_dev = true, preview_urls = false, the KV binding KV (the
     namespace the first wa-dl used: the build there and its manifest stay as they are, and the new
@@ -374,12 +374,12 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
     An old link (WolfArena-1.13.0.apk after 1.14.0 is out) sends a person to the page, where the
     current build is; a download manager resuming the old file gets 404 (never two builds mixed).
 
-  THE COUNTER (table downloads, migration 0009): per build and per day (India time), how many
+  THE COUNTER (table downloads, migration 0010): per build and per day (India time), how many
   downloads started (the file asked for from its first byte) and how many finished (its last byte
   handed over). Nothing about who: no IP, no user agent, no cookie. A download that breaks off and
   resumes counts once; HEAD, 304, 416 and the page count nothing. The admin panel's HOME shows it
   (DOWNLOADS: today, the last 7 days, the newest build); the download page never does. Without
-  migration 0009 the downloads work all the same (each logs "the download counter failed") and
+  migration 0010 the downloads work all the same (each logs "the download counter failed") and
   HOME shows no DOWNLOADS. What it cannot tell: a phone that fetches the file in several pieces at
   once counts one start and one finish (the piece that ends the file); a phone that gives up
   half-way counts a start only.

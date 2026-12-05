@@ -95,7 +95,7 @@ try {
   }
   await kv.put('m', JSON.stringify(build));
   const db = await mf.getD1Database('DB');
-  const ddl = readFileSync(new URL('../migrations/0009_downloads.sql', DL), 'utf8').replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim();
+  const ddl = readFileSync(new URL('../migrations/0010_downloads.sql', DL), 'utf8').replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim();
   await db.prepare(ddl.replace(/;$/, '')).run();
 
   const T = `/${TOKEN}/`;

@@ -1155,7 +1155,7 @@
   }
 
   // DOWNLOADS: the download site's counter (wa-dl; nothing about who downloads). Not there before
-  // the database has its table (migration 0009).
+  // the database has its table (migration 0010).
   function downloadsSection(dl) {
     if (!dl) return null;
     const b = dl.builds[0];

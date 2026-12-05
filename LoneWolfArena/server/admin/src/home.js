@@ -49,12 +49,12 @@ export async function home(cx) {
   });
 }
 
-// The download site's counter (table downloads, migration 0009; only wa-dl writes it, one row a
+// The download site's counter (table downloads, migration 0010; only wa-dl writes it, one row a
 // build an IST day, nothing about who): {today, week, all: {started, done}, builds: [{build, ver,
 // started, done, first, last}]}: the downloads that started and the ones that finished today, in
 // the last 7 days (today included) and in all, and the 3 newest builds (first, last: the first and
 // the last day one was downloaded, as the start of that day in India, ms). null while the table is
-// not there (0009 not applied yet): HOME works the same without it.
+// not there (0010 not applied yet): HOME works the same without it.
 async function downloadsOf(db, now) {
   const today = istDay(now);
   let sum;
