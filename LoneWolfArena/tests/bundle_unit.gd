@@ -23,15 +23,22 @@ extends RefCounted
 ##   spirit wolf by his left shoulder, a glow at his feet, a few embers, no script per frame), the
 ##   podium's edge, its light pool and the warm rim light in cyan, the stage's amber back with
 ##   another outfit; on LOW the aura stands still and the embers are off; in the group's line-up
-##   its wolf draws in beside the hero (LobbyAura.set_lineup), clear of the member on his right;
+##   its wolf draws in beside the hero (LobbyAura.set_lineup), clear of the member on his right; the
+##   fire's outline shows in STAND TALL only (it fades out in any other clip the model plays and back
+##   in STAND TALL), the wolf keeps to his left shoulder as he turns; no victory cheer in the lobby
+##   while the outfit is worn (CharacterModel.has_aura);
 ## - the line-up's members beside it (Lobby._share_looks): each wears his own outfit's look on the
 ##   mesh NIGHT ALPHA shares with another outfit (a SHADOW OPS' gloves are never the hero's skin; a
 ##   NEON STRIKER keeps his own mask; a NIGHT ALPHA member keeps his skins beside another hero), the
 ##   rest is shared with the hero;
 ## - the aura's art (tools/media/make_aura.py: a translucent wolf facing right, its eye white-hot,
 ##   its jaw open, its ears up, its neck fading into fire, clear of the quad's edges; the fire
-##   brightest at the hero's outline, rising on both sides past his shoulders) and its import
-##   (lossless, kept out of VRAM compression).
+##   brightest at the hero's outline, rising on both sides past his shoulders, the flames alone too;
+##   the outline a layer of its own, its edge smooth, not a staircase) and its import (lossless, kept
+##   out of VRAM compression);
+## - the fire's outline on the hero himself (_aura_outline): STAND TALL's silhouette as the lobby's
+##   camera sees him in the outfit (tests/aura_silhouette.gd), the bright edge just outside his body
+##   at his shins, knees, arms and head, and inside the gap between his legs, not in front of them.
 
 var t: Node
 
@@ -48,6 +55,7 @@ static func run(runner: Node) -> void:
 	me._lobby_stage()
 	me._lineup_looks()
 	me._wolf_art()
+	me._aura_outline()
 	me._flames_art()
 
 
@@ -664,6 +672,61 @@ func _aura_parts(lobby: Lobby, aura: LobbyAura, id: String, edge: StandardMateri
 		"the line-up: a smaller wolf by the hero's shoulder, clear of the member beside him (%s, %s)" % [str(wq), str(off)])
 	aura.set_lineup(false)
 	_check((wolf.mesh as QuadMesh).size == ws and wm.get_shader_parameter("centre") == wc, "alone: the wolf as before")
+	# the fire's two layers and the wolf that keeps to his left shoulder (the shader: the outline
+	# fades once he is turned more than about 30 deg; the wolf crosses to the screen's left, mirrored,
+	# with his back to the camera)
+	var names := []
+	for u: Dictionary in mat.shader.get_shader_uniform_list():
+		names.append(String(u.name))
+	_check(names.has("layered") and names.has("outline") and names.has("turn")
+		and float(fl[9]) == 1.0 and float(fl[10]) == 0.0 and float(solo[9]) == 0.0 and float(solo[10]) == 1.0
+		and float(mat.get_shader_parameter("layered")) == 1.0 and float(mat.get_shader_parameter("turn")) == 0.0
+		and float(wm.get_shader_parameter("layered")) == 0.0 and float(wm.get_shader_parameter("turn")) == 1.0,
+		"the fire's outline is a layer of its own; the wolf turns with his shoulder")
+	# the outline round STAND TALL shows in STAND TALL only: any other clip fades it out (another
+	# LOBBY POSE and its gestures, a VICTORY POSE), STAND TALL again fades it back in
+	var m := lobby.model
+	var step := func() -> float:
+		if aura._fade and aura._fade.is_valid():
+			aura._fade.custom_step(LobbyAura.OUTLINE_FADE + 0.1)
+		return float(mat.get_shader_parameter("outline"))
+	m.pose_choice = CharacterModel.STANCE
+	m.play_lobby(true)
+	var in_stance: float = step.call()
+	m.pose_choice = Game.lobby_pose_clip("lobby_hip")
+	m.play_lobby(true)
+	var in_idle: float = step.call()
+	var idle_on := aura.outline_on()
+	m.anim.play("lobby_hip", 0.3)
+	var in_gesture := aura.outline_on()
+	m.play_victory("victory_pose")
+	var in_victory := aura.outline_on()
+	m.pose_choice = CharacterModel.STANCE
+	m.play_lobby(true)
+	var back: float = step.call()
+	_check(in_stance == 1.0 and in_idle == 0.0 and not idle_on and not in_gesture and not in_victory and back == 1.0
+		and aura.outline_on(), "the outline in STAND TALL only (%.1f, the idle %.1f, back %.1f)" % [in_stance, in_idle, back])
+	_check(not aura.is_processing(), "still no script per frame (a short fade on a change)")
+	# no cheer under the aura: the idle's gestures go on, the victory cheer never comes
+	var cheers := func(bundle_id: String) -> int:
+		lobby.wear(bundle_id)
+		m.pose_choice = ""
+		m.play_lobby(true)
+		seed(41)
+		var n := 0
+		for k in 300:
+			m._process(0.5)
+			if String(m.anim.current_animation) == "victory":
+				n += 1
+		return n
+	var with_aura: int = cheers.call(id)
+	var without: int = cheers.call("neon")
+	_check(m.has_aura() == false and with_aura == 0 and without > 0,
+		"no victory cheer in the lobby under the aura (%d frames of it; %d in NEON STRIKER)" % [with_aura, without])
+	lobby.wear(id)
+	_check(m.has_aura(), "NIGHT ALPHA has the aura (has_aura)")
+	m.pose_choice = CharacterModel.STANCE
+	m.play_lobby(true)
 
 
 ## The group's line-up: a member takes the hero's materials only where both wear the same look
@@ -765,17 +828,29 @@ func _wolf_art() -> void:
 
 ## The fire round the hero as tools/media/make_aura.py draws it (read without the renderer), on its
 ## quad (LobbyAura.LAYERS.AuraFlames: FIRE_QUAD m wide and tall, its bottom FIRE_Y0 from his soles,
-## STAND TALL's outline in it): brightest at his outline (just off his elbows, three times the far
-## sides at least), rising on both sides past his shoulders (to his head's height), not stopping at
-## his waist, clear of the quad's edges (changed on purpose in 1.14: the fire envelops the body;
-## before, a column of flames up to his shoulders).
+## STAND TALL's outline in it), as the lobby draws it in STAND TALL (the brighter of its two layers:
+## the flames in red, the outline in green): brightest at his outline (just off his elbows, three
+## times the far sides at least), rising on both sides past his shoulders (to his head's height),
+## the flames alone too (the outline faded: he is turned, or in another pose), not stopping at his
+## waist, clear of the quad's edges (changed on purpose in 1.14: the fire envelops the body; before,
+## a column of flames up to his shoulders). The outline's edge is smooth: drawn finer and averaged
+## down, its position along his shins moves by fractions of a texel from row to row (the rms of its
+## second differences under 0.25 texel; drawn from a hard silhouette, a 1-texel staircase, about 0.4).
 func _flames_art() -> void:
-	var img := Image.new()
-	var err := img.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/textures/aura_flames.png"))
-	_check(err == OK and img.get_width() == 256 and img.get_height() == 512, "the fire's art: 256 x 512")
-	if err != OK or img.get_width() != 256 or img.get_height() != 512:
+	var src := Image.new()
+	var err := src.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/textures/aura_flames.png"))
+	_check(err == OK and src.get_width() == 256 and src.get_height() == 512, "the fire's art: 256 x 512")
+	if err != OK or src.get_width() != 256 or src.get_height() != 512:
 		return
-	img.convert(Image.FORMAT_L8)
+	src.convert(Image.FORMAT_RGB8)
+	var flames := Image.create(256, 512, false, Image.FORMAT_L8)
+	var img := Image.create(256, 512, false, Image.FORMAT_L8)
+	for y in 512:
+		for x in 256:
+			var px := src.get_pixel(x, y)
+			flames.set_pixel(x, y, Color(px.r, px.r, px.r))
+			var lit := maxf(px.r, px.g)
+			img.set_pixel(x, y, Color(lit, lit, lit))
 	var l: Array = LobbyAura.LAYERS.AuraFlames
 	var sz: Vector2 = l[1]
 	var c: Vector2 = l[2]
@@ -813,6 +888,35 @@ func _flames_art() -> void:
 	_check(near > 3.0 * far / maxi(n_far, 1), "brightest at his outline (%.2f there, %.2f out at the sides)" % [near, far / maxi(n_far, 1)])
 	_check(left_up / maxi(n_left, 1) > 0.15 and right_up / maxi(n_right, 1) > 0.15,
 		"tongues rise past his shoulders on both sides (%.2f, %.2f)" % [left_up / maxi(n_left, 1), right_up / maxi(n_right, 1)])
+	var fl_left := 0.0
+	var fl_right := 0.0
+	var far_line := 0.0
+	for y in range(0, 512, 2):
+		var ym := bottom + (1.0 - (y + 0.5) / 512.0) * sz.y
+		for x in range(0, 256, 2):
+			var xm := ((x + 0.5) / 256.0 - 0.5) * sz.x
+			if ym >= 1.45 and ym < 1.85 and absf(xm) > 0.2 and absf(xm) < 0.5:
+				if xm < 0.0:
+					fl_left += flames.get_pixel(x, y).r
+				else:
+					fl_right += flames.get_pixel(x, y).r
+			if ym >= 1.05 and ym < 1.3 and absf(xm) > 0.55 and absf(xm) < 0.7:
+				far_line = maxf(far_line, src.get_pixel(x, y).g)
+	_check(fl_left / maxi(n_left, 1) > 0.15 and fl_right / maxi(n_right, 1) > 0.15 and far_line < 0.05,
+		"the flames alone rise past his shoulders too (%.2f, %.2f); the outline keeps to his outline"
+		% [fl_left / maxi(n_left, 1), fl_right / maxi(n_right, 1)])
+	for side: int in [-1, 1]:
+		var xs := PackedFloat32Array()
+		for y in 512:
+			var ym := bottom + (1.0 - (y + 0.5) / 512.0) * sz.y
+			if ym >= 0.15 and ym <= 0.6:
+				xs.append(_edge_at(src, y, int((0.18 * side / sz.x + 0.5) * 256.0), side))
+		var sq := 0.0
+		for k in range(1, xs.size() - 1):
+			sq += pow(xs[k + 1] - 2.0 * xs[k] + xs[k - 1], 2.0)
+		var rms := sqrt(sq / maxi(xs.size() - 2, 1))
+		_check(xs.size() > 80 and rms < 0.25, "the outline's edge runs smooth down his %s shin (rms %.2f texel)"
+			% ["right" if side < 0 else "left", rms])
 	_check(low < total * 0.7, "the fire does not stop at his waist (%.0f %% of its light under 1 m)" % (100.0 * low / maxf(total, 0.001)))
 	var ring := 0.0
 	for k in 512:
@@ -825,3 +929,120 @@ func _flames_art() -> void:
 
 func _px(img: Image, u: float, v: float) -> float:
 	return img.get_pixel(int(u * img.get_width()), int(v * img.get_height())).r
+
+
+## Where the row's outline (the green), walking out from x_mid (texels, inside his leg) toward
+## `dir`, first rises through halfway between its fill there and its peak at his edge (texels, to a
+## fraction of one).
+func _edge_at(img: Image, y: int, x_mid: int, dir: int) -> float:
+	var w := img.get_width()
+	var fill := img.get_pixel(x_mid, y).g
+	var peak := -1.0
+	var x := x_mid
+	while x > 0 and x < w - 1:
+		var g := img.get_pixel(x, y).g
+		if g > peak:
+			peak = g
+		elif g < peak - 0.05:
+			break
+		x += dir
+	var level := (fill + peak) * 0.5
+	x = x_mid
+	while x > 0 and x < w - 1:
+		var b := img.get_pixel(x, y).g
+		if b >= level:
+			var a := img.get_pixel(x - dir, y).g
+			return float(x - dir) + dir * ((level - a) / (b - a) if b != a else 0.0)
+		x += dir
+	return float(x_mid)
+
+
+## The fire's outline on NIGHT ALPHA himself in STAND TALL as the lobby's camera sees him (the
+## model where the lobby stands him, the solo view's camera, his worn meshes skinned and projected
+## onto the fire's quad as the aura's shader places it: tests/aura_silhouette.gd), at his shins,
+## knees, forearms, upper arms and head, at two moments of the loop (the weight on each foot): the
+## outline's brightest texel stands outside his body, at most 2.5 cm off (the outline drawn from the
+## outfit's own silhouette, a centimetre grown: changed on purpose in 1.14, it was drawn from
+## capsules and stood up to 6 cm off, inside the gap between his legs), and inside that gap it
+## stands in the gap, beside each leg. Fails when STAND TALL, the outfit or the lobby's camera change
+## until the silhouette is baked again (tests/aura_silhouette.gd, tools/media/make_aura.py).
+func _aura_outline() -> void:
+	var img := Image.new()
+	var err := img.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/textures/aura_flames.png"))
+	_check(err == OK, "the fire's art loads")
+	if err != OK:
+		return
+	img.convert(Image.FORMAT_RGB8)
+	var sil := preload("res://tests/aura_silhouette.gd")
+	var l: Array = LobbyAura.LAYERS.AuraFlames
+	var size: Vector2 = l[1]
+	var centre: Vector2 = l[2]
+	var bands := [0.3, 0.55, 1.1, 1.35, 1.7]
+	var outer := {}
+	var inner := {}
+	var m: CharacterModel = sil.hero(t)
+	var cam: Transform3D = sil.camera()
+	for f: float in [1.5, 4.5]:
+		sil.pose(m, f)
+		var frame: Array = sil.quad_frame(m, cam)
+		for mi: MeshInstance3D in sil.worn(m):
+			for s in mi.mesh.get_surface_count():
+				var pts: PackedVector3Array = sil.posed(m, mi, s)
+				var q := PackedVector2Array()
+				q.resize(pts.size())
+				for v in pts.size():
+					var uv: Vector2 = sil.to_quad(frame, pts[v])
+					q[v] = Vector2((uv.x - 0.5) * size.x, centre.y + (0.5 - uv.y) * size.y)
+				var idx: PackedInt32Array = mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_INDEX]
+				for i in range(0, idx.size(), 3):
+					var a := q[idx[i]]
+					var b2 := q[idx[i + 1]]
+					var c := q[idx[i + 2]]
+					var y0 := minf(a.y, minf(b2.y, c.y))
+					var y1 := maxf(a.y, maxf(b2.y, c.y))
+					for b: float in bands:
+						if b < y0 or b > y1:
+							continue
+						var span: Vector2 = sil.row_span(a, b2, c, b)
+						var o: Vector2 = outer.get(b, Vector2(INF, -INF))
+						outer[b] = Vector2(minf(o.x, span.x), maxf(o.y, span.y))
+						if b < 0.8:
+							var n: Vector2 = inner.get(b, Vector2(-INF, INF))
+							if span.y < 0.0:
+								n.x = maxf(n.x, span.y)
+							elif span.x > 0.0:
+								n.y = minf(n.y, span.x)
+							inner[b] = n
+	m.free()
+	# [the body's edge (m), the way out of the body (+1 to the right as seen)] at each band
+	var worst := Vector2(INF, -INF)
+	var where := ""
+	var ok := outer.size() == bands.size() and inner.size() == 2
+	for b: float in bands:
+		if not outer.has(b):
+			continue
+		var edges := [[(outer[b] as Vector2).x, -1], [(outer[b] as Vector2).y, 1]]
+		if inner.has(b):
+			edges += [[(inner[b] as Vector2).x, 1], [(inner[b] as Vector2).y, -1]]
+		var row := clampi(int((0.5 - (b - centre.y) / size.y) * img.get_height()), 0, img.get_height() - 1)
+		for e: Array in edges:
+			var xb: float = e[0]
+			var dir: int = e[1]
+			var tb := int((xb / size.x + 0.5) * img.get_width())
+			var best := -1.0
+			var at := tb
+			for k in range(-2, 7):
+				var tx := clampi(tb + k * dir, 0, img.get_width() - 1)
+				var g := img.get_pixel(tx, row).g
+				if g > best:
+					best = g
+					at = tx
+			var off := (((at + 0.5) / img.get_width() - 0.5) * size.x - xb) * dir
+			if off < worst.x:
+				worst.x = off
+			if off > worst.y:
+				worst.y = off
+				where = "%.2f m up, %s" % [b, "inside the legs' gap" if (b < 0.8 and absf(xb) < 0.15) else "outside"]
+			ok = ok and off >= -0.004 and off <= 0.025
+	_check(ok, "the fire's bright outline stands just outside him, at his legs, arms and head and in the gap between his legs (%.1f to %.1f cm off; the most at %s)"
+		% [worst.x * 100.0, worst.y * 100.0, where])

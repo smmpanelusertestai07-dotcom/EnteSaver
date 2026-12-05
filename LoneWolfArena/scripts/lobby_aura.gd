@@ -12,14 +12,21 @@ extends Node3D
 ## rim lights behind him (RIM_COLOR: the fire's light on both his sides).
 ## Cheap: two quads drawn from the masks of tools/media/make_aura.py and one flat glow. The quads'
 ## shader places them in the camera's frame at the hero's own distance (so their sizes are his: the
-## fire's outline follows STAND TALL's from the front, narrower as he turns side-on: `squash`), then
-## pushes them back along the line of sight (`push`: the same size on screen, but behind him, so
-## his body hides what is behind it), and colours the masks (deep blue, neon blue, a white-hot
-## core): ALBEDO adds the blue, ALPHA first dims what is behind (premultiplied blend), so the fire
-## reads on the bright dusk. A scrolling noise read by TIME makes it rise and flicker: no script runs
-## per frame and nothing is allocated after it is built. No depth write, no fog, no shadows. EMBERS
-## GPU particles rise from the platform. LOW graphics (or VISUAL EFFECTS off): the same art standing
-## still (a static glow, the noise not read), no embers.
+## fire's outline is STAND TALL's own silhouette from the lobby's camera, narrower as he turns
+## side-on: `squash`), then pushes them back along the line of sight (`push`: the same size on
+## screen, but behind him, so his body hides what is behind it), and colours the masks (deep blue,
+## neon blue, a white-hot core): ALBEDO adds the blue, ALPHA first dims what is behind (premultiplied
+## blend), so the fire reads on the bright dusk. A scrolling noise read by TIME makes it rise and
+## flicker: no script runs per frame and nothing is allocated after it is built. No depth write, no
+## fog, no shadows. EMBERS GPU particles rise from the platform. LOW graphics (or VISUAL EFFECTS off):
+## the same art standing still (a static glow, the noise not read), no embers.
+## The fire has two layers (the art's red: the flames; its green: the bright outline round STAND
+## TALL). The outline fits him in STAND TALL seen from the front only: the shader fades it once he
+## is turned more than about 30 degrees (a drag turns him round), and it fades out (OUTLINE_FADE)
+## while his model plays any other clip (another LOBBY POSE, its gestures, a VICTORY POSE in the
+## wardrobe: _on_clip, on the model's animation changes, not per frame); the flames stay. The wolf
+## keeps to his left shoulder as he turns: on the screen's left, mirrored, with his back to the
+## camera, faded out side-on.
 
 const EDGE_COLOR := Color(0.4, 0.85, 1.0)            # the podium's edge while the outfit is worn (neon blue)
 const POOL_COLOR := Color(0.25, 0.8, 1.0, 0.6)       # the light pool round the podium
@@ -27,12 +34,18 @@ const RIM_COLOR := Color(0.3, 0.85, 1.0)             # both rim lights behind th
 const EMBERS := 10
 ## [mask, size (m), centre (m: right as seen, up from the hero's soles), strength, rise speed,
 ## wobble, push (m behind the hero), dimming (how much of what is behind it the mask hides),
-## squash (1: narrows as he turns side-on)] of each quad. The fire's quad and the silhouette in its
-## mask: make_aura.py FIRE_QUAD, FIRE_Y0, STANCE_LIMBS.
+## squash (1: narrows as he turns side-on), layered (1: the mask's green is the outline round STAND
+## TALL, its red the flames), turn (1: keeps to his left shoulder's side as he turns)] of each quad.
+## The fire's quad and the silhouette in its mask: make_aura.py FIRE_QUAD, FIRE_Y0, aura_stance.png
+## (tests/aura_silhouette.gd bakes it from the model under the solo view's camera).
 const LAYERS := {
-	"AuraFlames": ["res://assets/textures/aura_flames.png", Vector2(1.5, 2.3), Vector2(0.0, 1.11), 1.3, 0.34, 0.03, 0.45, 0.8, 1.0],
-	"AuraWolf": ["res://assets/textures/aura_wolf.png", Vector2(0.7, 0.7), Vector2(0.28, 1.565), 1.8, 0.16, 0.02, 0.6, 1.0, 0.0],
+	"AuraFlames": ["res://assets/textures/aura_flames.png", Vector2(1.5, 2.3), Vector2(0.0, 1.11), 1.3, 0.34, 0.03, 0.45, 0.8, 1.0,
+		1.0, 0.0],
+	"AuraWolf": ["res://assets/textures/aura_wolf.png", Vector2(0.7, 0.7), Vector2(0.28, 1.565), 1.8, 0.16, 0.02, 0.6, 1.0, 0.0,
+		0.0, 1.0],
 }
+## Seconds the outline takes to fade out (another clip) or back in (STAND TALL again).
+const OUTLINE_FADE := 0.35
 ## The wolf in the group's line-up (Lobby._sync_lineup, set_lineup): [size, centre], a little
 ## smaller and closer to his head, clear of the member beside him.
 const LINEUP_WOLF := [Vector2(0.6, 0.6), Vector2(0.26, 1.56)]
@@ -55,19 +68,41 @@ uniform float wobble = 0.03;
 uniform float push = 0.5;
 uniform float dim = 0.6;
 uniform float squash = 0.0;
+uniform float layered = 0.0;
+uniform float outline = 1.0;
+uniform float turn = 0.0;
+varying float shown;
 void vertex() {
 	// the quad's centre: from the node's origin along the camera's right and the world's up, in
 	// the camera's frame at the hero's distance; sized in his metres
 	float sc = length(MODEL_MATRIX[0].xyz);
 	vec3 right = normalize(INV_VIEW_MATRIX[0].xyz);
-	vec3 c = MODEL_MATRIX[3].xyz + (right * centre.x + vec3(0.0, centre.y, 0.0)) * sc;
+	vec3 o = MODEL_MATRIX[3].xyz;
+	// how square he stands to the camera, level: his front (the model faces -Z) against the way
+	// from him to the camera (1 facing it, -1 his back to it)
+	vec2 to_cam = normalize(INV_VIEW_MATRIX[3].xz - o.xz + vec2(1e-4, 0.0));
+	float face = dot(normalize(-MODEL_MATRIX[2].xz + vec2(1e-4, 0.0)), to_cam);
+	vec2 at = centre;
+	shown = 1.0;
+	if (layered > 0.0) {
+		// the outline is STAND TALL's from the front: gone once he is turned more than about 30 deg
+		shown = outline * smoothstep(0.77, 0.9, face);
+	}
+	if (turn > 0.0) {
+		// his left shoulder (-X) on the screen's right from the front, on its left with his back to
+		// the camera: the wolf goes with it, mirrored (still looking away from him); side-on it fades
+		float s = dot(normalize(-MODEL_MATRIX[0].xz + vec2(1e-4, 0.0)), vec2(to_cam.y, -to_cam.x));
+		if (s < 0.0) {
+			at.x = -at.x;
+			UV.x = 1.0 - UV.x;
+		}
+		shown = smoothstep(0.35, 0.6, abs(s));
+	}
+	vec3 c = o + (right * at.x + vec3(0.0, at.y, 0.0)) * sc;
 	vec2 corner = VERTEX.xy * sc;
 	if (squash > 0.0) {
-		// side-on he is narrower: the fire draws in (his facing against the camera's, level)
-		vec3 back = INV_VIEW_MATRIX[2].xyz;
-		vec3 fwd = MODEL_MATRIX[2].xyz;
-		float face = abs(dot(normalize(vec3(fwd.x, 0.0, fwd.z) + vec3(1e-4, 0.0, 0.0)), normalize(vec3(back.x, 0.0, back.z) + vec3(1e-4, 0.0, 0.0))));
-		corner.x *= mix(1.0, mix(0.62, 1.0, face), squash);
+		// side-on he is narrower: the fire draws in
+		corner.x *= mix(1.0, mix(0.62, 1.0, abs(face)), squash);
 	}
 	vec3 v = (VIEW_MATRIX * vec4(c, 1.0)).xyz + vec3(corner, 0.0);
 	// pushed back along the line of sight: the same size on screen, behind him for the depth test
@@ -83,7 +118,8 @@ void fragment() {
 		uv += n * wobble * (1.35 - UV.y);
 		flick = 0.72 + 0.56 * texture(noise, UV * vec2(2.1, 1.4) + vec2(0.37, fract(t * 1.7))).b;
 	}
-	float i = texture(art, uv).r;
+	vec3 a = texture(art, uv).rgb;
+	float i = layered > 0.0 ? max(a.r, a.g * shown) : a.r * shown;
 	i *= mix(flick, 1.0, smoothstep(0.6, 0.95, i));      // the white-hot parts hold, the flames flicker
 	vec3 col = mix(deep, mid, smoothstep(0.12, 0.57, i));
 	col = mix(col, core, smoothstep(0.72, 1.0, i));
@@ -97,6 +133,8 @@ var _quads: Array[MeshInstance3D] = []
 var _foot: MeshInstance3D
 var _embers: GPUParticles3D
 var _animated := true
+var _outline_on := true
+var _fade: Tween
 
 
 func _init() -> void:
@@ -120,6 +158,8 @@ func _init() -> void:
 		mat.set_shader_parameter("push", l[6])
 		mat.set_shader_parameter("dim", l[7])
 		mat.set_shader_parameter("squash", l[8])
+		mat.set_shader_parameter("layered", l[9])
+		mat.set_shader_parameter("turn", l[10])
 		var mi := MeshInstance3D.new()
 		mi.name = key
 		mi.mesh = q
@@ -133,6 +173,44 @@ func _init() -> void:
 	add_child(_foot)
 	_embers = _make_embers()
 	add_child(_embers)
+
+
+## On the hero's model (Lobby._dress_stage puts it there): the outline follows the clip it plays.
+func _enter_tree() -> void:
+	var m := get_parent() as CharacterModel
+	if m == null or m.anim == null:
+		return
+	if not m.anim.current_animation_changed.is_connected(_on_clip):
+		m.anim.current_animation_changed.connect(_on_clip)
+	_set_outline(String(m.anim.current_animation) == CharacterModel.STANCE, false)
+
+
+## His model started another clip: the outline round STAND TALL shows in STAND TALL only.
+func _on_clip(clip: String) -> void:
+	_set_outline(clip == CharacterModel.STANCE, true)
+
+
+func _set_outline(on: bool, fade: bool) -> void:
+	if on == _outline_on and fade:
+		return
+	_outline_on = on
+	if _fade:
+		_fade.kill()
+		_fade = null
+	for mi in _quads:
+		var mat := mi.material_override as ShaderMaterial
+		if float(LAYERS[String(mi.name)][9]) <= 0.0:
+			continue
+		if fade and is_inside_tree():
+			_fade = create_tween()
+			_fade.tween_property(mat, "shader_parameter/outline", 1.0 if on else 0.0, OUTLINE_FADE)
+		else:
+			mat.set_shader_parameter("outline", 1.0 if on else 0.0)
+
+
+## Whether the outline round STAND TALL shows (or is fading in): his model plays STAND TALL.
+func outline_on() -> bool:
+	return _outline_on
 
 
 ## The soft cyan glow on the platform round his feet: one flat quad just over it (his shoes hide

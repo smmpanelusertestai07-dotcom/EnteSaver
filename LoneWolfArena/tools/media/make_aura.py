@@ -8,20 +8,27 @@ The wolf (spirit_wolf): a snarling wolf's head in side view facing right (the vi
 from the hero): the ears up, one eye white-hot under a heavy brow, the lips drawn back from white
 fangs, a see-through dark fill with sparse bright strands of fur along its flow, a thin bright rim
 and contour lines, wisps of fire off the mane, the neck dissolving into flame at the bottom.
-The body's fire (body_fire): STAND TALL's outline from the front (STANCE_LIMBS) with a thin bright
-glow hugging it and a softer one round it, tongues of flame rooted along both sides from the
-platform up past the shoulders (FIRE_RUNS, brighter at their edges, fading to their tips), thin
-wisps round the legs and arms (FIRE_WISPS), the silhouette filled (seen between his arms and body).
+The body's fire (body_fire), two layers: the outline, a thin bright glow hugging STAND TALL's own
+silhouette as the lobby's camera sees it (baked from the model by tests/aura_silhouette.gd into
+aura_stance.png next to this script, GROW_M outside it) and a softer one round it, the silhouette
+filled (seen between his arms and body), all computed SIL_SS times finer and averaged down (a
+smooth edge, no staircase on a large screen); and the flames, tongues rooted along both sides from
+the platform up past the shoulders (FIRE_RUNS, brighter at their edges, fading to their tips), thin
+wisps round the legs and arms (FIRE_WISPS), a faint haze and the glow at his feet. The lobby fades
+the outline when he turns or stands in another pose and keeps the flames (scripts/lobby_aura.gd).
 wolf_head() and body_flames() are the first drawing (1.13), still used by make_banners.py and
 make_avatars.py for NIGHT ALPHA's card and portrait.
 
 Writes into assets/textures/ (lossless, mipmaps: soft gradients that VRAM compression would
 band; listed in tools/qa/texture_import.py's SKIP):
   aura_wolf.png    512 x 512  the spirit wolf's head (grey = intensity)
-  aura_flames.png  256 x 512  the fire round the body (the quad FIRE_QUAD m, its bottom FIRE_Y0 m)
+  aura_flames.png  256 x 512  the fire round the body (the quad FIRE_QUAD m, its bottom FIRE_Y0 m):
+                              R the flames, G the outline round STAND TALL
   aura_noise.png   128 x 128  tileable noise (R, G: the flames' wobble, B: flicker)
 usage: python3 tools/media/make_aura.py [--out DIR] [--preview PNG]
 (--preview: both masks coloured as the shader does, round a dark STAND TALL on the lobby's dusk.)
+Reads aura_stance.png (make it first with tests/aura_silhouette.gd when STAND TALL, NIGHT ALPHA or
+the lobby's camera change).
 Needs numpy, Pillow and scipy. Deterministic."""
 from __future__ import annotations
 
@@ -341,7 +348,7 @@ def noise_rgb(n=128):
 # arms, brightest at his outline) and a spirit wolf's head of blue fire comes out right behind his
 # left shoulder (the viewer's right), close to his head, snarling to the viewer's right, one eye
 # white-hot, its neck dissolving into the body's fire. spirit_wolf() and body_fire() draw them from
-# the numbers below alone (no picture is read). wolf_head() and body_flames() above are the first
+# the numbers below and STAND TALL's silhouette baked from our model (aura_stance.png). wolf_head() and body_flames() above are the first
 # drawing, still used by make_banners.py (NIGHT ALPHA's card) and make_avatars.py (its portrait).
 
 def spline(pts, n=10):
@@ -544,20 +551,15 @@ def spirit_wolf(S=512, seed=5):
 FIRE_W, FIRE_H = 256, 512
 FIRE_QUAD = (1.5, 2.3)
 FIRE_Y0 = -0.04
-# STAND TALL (tools/anim/anim_extra2.py lobby_stance) seen from the lobby's camera, the outfit's
-# widths included, in metres (x to the viewer's right, up from the soles), one side (mirrored):
-# capsules [from, to, radius] and the torso's outline. A hair inside his outline on screen, so the
-# glow that peaks at its edge starts right at his.
-STANCE_LIMBS = [((0.0, 1.70), (0.0, 1.70), 0.08),           # the head, the hair
-                ((0.0, 1.63), (0.0, 1.74), 0.075),
-                ((0.0, 1.47), (0.0, 1.58), 0.065),          # neck
-                ((0.226, 1.43), (0.276, 1.17), 0.062),       # upper arm
-                ((0.276, 1.17), (0.314, 0.91), 0.055),       # forearm
-                ((0.314, 0.91), (0.30, 0.78), 0.05),         # hand
-                ((0.111, 0.97), (0.142, 0.52), 0.09),        # thigh
-                ((0.142, 0.52), (0.165, 0.10), 0.07),        # shin
-                ((0.17, 0.08), (0.19, 0.05), 0.07)]          # shoe
-STANCE_TORSO = [(0.0, 1.50), (0.17, 1.49), (0.25, 1.44), (0.245, 1.32), (0.20, 1.18), (0.18, 1.02), (0.19, 0.92), (0.0, 0.88)]
+# STAND TALL's silhouette as the lobby's camera sees it (NIGHT ALPHA on the podium, the solo view,
+# through the loop's breathing and weight shift), baked from the model by tests/aura_silhouette.gd:
+# SIL_SS times FIRE_W x FIRE_H, white inside. The outline stands GROW_M outside it (the bright edge
+# just off his body on screen); the gaps under his arms narrower than twice CLOSE_M are filled.
+SIL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "aura_stance.png")
+SIL_SS = 4
+GROW_M = 0.01
+CLOSE_M = 0.04
+FILL = 0.65                  # the outline layer inside the silhouette (behind him, seen in its gaps)
 # where the tongues of flame root, on the viewer's left (mirrored to the right with other seeds):
 # [points low to high], count, length, width, lean (0 straight up .. 1 sideways), sway, seed, and
 # the share of the count on the wolf's side (the viewer's right: its neck's fire takes the place
@@ -579,19 +581,42 @@ def fire_px(x, y, k=1):
     return ((x + FIRE_QUAD[0] / 2) / FIRE_QUAD[0] * FIRE_W * k, (FIRE_Y0 + FIRE_QUAD[1] - y) / FIRE_QUAD[1] * FIRE_H * k)
 
 
+def stance_mask():
+    """STAND TALL's silhouette (SIL_SS x FIRE_W x FIRE_H, True inside), as tests/aura_silhouette.gd
+    baked it."""
+    a = np.asarray(Image.open(SIL_PATH).convert("L"))
+    if a.shape != (FIRE_H * SIL_SS, FIRE_W * SIL_SS):
+        sys.exit("%s is %s, not %s: bake it again (tests/aura_silhouette.gd)"
+                 % (SIL_PATH, a.shape, (FIRE_H * SIL_SS, FIRE_W * SIL_SS)))
+    return a > 127
+
+
+def shrink(a, k):
+    """The picture k times smaller, each texel the mean of the k x k it covers (anti-aliased)."""
+    h, w = a.shape
+    return a.reshape(h // k, k, w // k, k).mean(axis=(1, 3))
+
+
 def stance_silhouette():
-    """STAND TALL from the front (FIRE_W x FIRE_H, 1 inside)."""
-    k = 4
-    im = Image.new("L", (FIRE_W * k, FIRE_H * k), 0)
-    d = ImageDraw.Draw(im)
-    for s in (1, -1):
-        for a, b, r in STANCE_LIMBS:
-            rx, ry = r / FIRE_QUAD[0] * FIRE_W * k, r / FIRE_QUAD[1] * FIRE_H * k
-            for t in np.linspace(0, 1, 13):
-                cx, cy = fire_px((a[0] + (b[0] - a[0]) * t) * s, a[1] + (b[1] - a[1]) * t, k)
-                d.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=255)
-        d.polygon([fire_px(x * s, y, k) for x, y in STANCE_TORSO], fill=255)
-    return np.asarray(im.resize((FIRE_W, FIRE_H), Image.LANCZOS), float) / 255.0
+    """STAND TALL from the lobby's camera (FIRE_W x FIRE_H, the share of each texel inside)."""
+    return shrink(stance_mask().astype(float), SIL_SS)
+
+
+def stance_outline():
+    """The outline layer and the silhouette it hugs (FIRE_W x FIRE_H): STAND TALL's silhouette grown
+    GROW_M, the narrow gaps under his arms closed (not the one between his legs: |x| > 0.12 m), filled
+    with FILL; outside it a thin bright glow peaking at its edge and a softer one round it. Computed
+    SIL_SS times finer and averaged down: the edge is smooth to a quarter of a texel."""
+    k = SIL_SS
+    metres = (FIRE_QUAD[1] / (FIRE_H * k), FIRE_QUAD[0] / (FIRE_W * k))
+    grown = ndimage.distance_transform_edt(~stance_mask(), sampling=metres) <= GROW_M
+    wide = ndimage.distance_transform_edt(~grown, sampling=metres) <= CLOSE_M
+    closed = ndimage.distance_transform_edt(wide, sampling=metres) > CLOSE_M       # dilated, eroded back
+    xm = ((np.arange(FIRE_W * k) + 0.5) / (FIRE_W * k) * FIRE_QUAD[0] - FIRE_QUAD[0] / 2)[None, :]
+    solid = grown | (closed & (np.abs(xm) > 0.12))
+    out_d = ndimage.distance_transform_edt(~solid, sampling=metres)
+    near = np.exp(-out_d / 0.035) * 0.66 + np.exp(-out_d / 0.07) * 0.2
+    return shrink(np.where(solid, FILL, near), k), shrink(solid.astype(float), k)
 
 
 def flame_tongue(root, direction, length, width, sway, t_n=18):
@@ -633,25 +658,18 @@ def fire_tongues():
 
 
 def body_fire():
-    """The fire round the hero (0..1, FIRE_W x FIRE_H; the bottom row at his soles + FIRE_Y0): a glow
-    hugging his outline, brightest at it and soft (a few centimetres between the drawing and his
-    body on screen show no seam), tongues of flame rooted along his sides (brighter at their edges,
-    fading to their tips) and thin wisps, a faint haze, the silhouette itself filled with the gaps
-    under his arms closed (the fire seen between his arms and body), a glow at his feet."""
+    """The fire round the hero (FIRE_W x FIRE_H; the bottom row at his soles + FIRE_Y0), two layers
+    (0..1): the flames, tongues rooted along his sides (brighter at their edges, fading to their tips)
+    and thin wisps, a faint haze, a glow at his feet; and the outline (stance_outline): a glow
+    hugging his silhouette, brightest just off it and soft (a few centimetres between the drawing and
+    his body on screen show no seam), the silhouette itself filled with the gaps under his arms
+    closed (the fire seen between his arms and body). The lobby draws the brighter of the two."""
     k = 3
     yy, xx = np.mgrid[0:FIRE_H, 0:FIRE_W]
     xm = (xx + 0.5) / FIRE_W * FIRE_QUAD[0] - FIRE_QUAD[0] / 2
     ym = FIRE_Y0 + FIRE_QUAD[1] - (yy + 0.5) / FIRE_H * FIRE_QUAD[1]
     metres = (FIRE_QUAD[1] / FIRE_H, FIRE_QUAD[0] / FIRE_W)
-    sil = stance_silhouette()
-    # the narrow gaps under his arms closed (not the one between his legs): the fire fills them,
-    # no glowing seams along his sides
-    r = int(round(0.04 / metres[1]))
-    yd, xd = np.mgrid[-r:r + 1, -r:r + 1]
-    closed = ndimage.binary_closing(np.pad(sil > 0.5, r), structure=(xd * xd + yd * yd <= r * r))[r:-r, r:-r]
-    solid = (sil > 0.5) | (closed & (np.abs(xm) > 0.12))
-    out_d = ndimage.distance_transform_edt(~solid, sampling=metres)
-    near = np.exp(-out_d / 0.035) * 0.66 + np.exp(-out_d / 0.07) * 0.2
+    line, solid = stance_outline()
     tongues = np.zeros((FIRE_H, FIRE_W))
     for centre, half, perp in fire_tongues():
         im = Image.new("L", (FIRE_W * k, FIRE_H * k), 0)
@@ -674,13 +692,15 @@ def body_fire():
         din = ndimage.distance_transform_edt(mask > 0.5, sampling=metres)
         tongues = np.maximum(tongues, mask * fade * (0.55 + 0.45 * np.exp(-din / 0.012)))
     tongues = ndimage.gaussian_filter(warp_rect(tongues, 0.012, 41, 7), 1.0)
-    haze = ndimage.gaussian_filter(solid.astype(float), (0.13 / metres[0], 0.13 / metres[1])) * 0.12
-    fire = np.maximum.reduce([near, tongues, haze])
-    fire = np.where(solid, 0.65, fire)
-    fire = np.maximum(fire, np.exp(-np.maximum(ym, 0) / 0.04) * np.exp(-(xm / 0.42) ** 2) * 0.8)   # at the feet
-    fire = fire + ndimage.gaussian_filter(fire, 6) * 0.2
-    box = np.minimum.reduce([xx / FIRE_W, 1 - xx / FIRE_W, yy / FIRE_H, 1 - yy / FIRE_H])
-    return np.clip(fire * np.clip(box / 0.04, 0, 1), 0, 1)
+    haze = ndimage.gaussian_filter(solid, (0.13 / metres[0], 0.13 / metres[1])) * 0.12
+    feet = np.exp(-np.maximum(ym, 0) / 0.04) * np.exp(-(xm / 0.42) ** 2) * 0.8
+    flames = np.maximum.reduce([tongues, haze, feet])
+    box = np.clip(np.minimum.reduce([xx / FIRE_W, 1 - xx / FIRE_W, yy / FIRE_H, 1 - yy / FIRE_H]) / 0.04, 0, 1)
+    out = []
+    for layer in (flames, line):
+        layer = layer + ndimage.gaussian_filter(layer, 6) * 0.2
+        out.append(np.clip(layer * box, 0, 1))
+    return out
 
 
 def warp_rect(a, amount, seed, scale):
@@ -723,6 +743,10 @@ def write_import(path):
 
 def save(name, arr, mode):
     path = os.path.join(OUT, name)
+    if mode == "RGB" and arr.ndim == 2:
+        arr = arr[..., None]
+    if mode == "RGB" and arr.shape[-1] < 3:
+        arr = np.concatenate([arr, np.zeros(arr.shape[:2] + (3 - arr.shape[-1],))], -1)
     Image.fromarray((np.clip(arr, 0, 1) * 255 + 0.5).astype(np.uint8), mode).save(path, optimize=True)
     if os.path.normpath(OUT) == os.path.join(ROOT, "assets", "textures"):
         write_import(path)
@@ -757,12 +781,12 @@ def preview(wolf, fire, path):
 def main():
     os.makedirs(OUT, exist_ok=True)
     wolf = spirit_wolf()
-    fire = body_fire()
+    flames, line = body_fire()
     save("aura_wolf.png", wolf, "L")
-    save("aura_flames.png", fire, "L")
+    save("aura_flames.png", np.stack([flames, line], -1), "RGB")      # R the flames, G the outline
     save("aura_noise.png", noise_rgb(), "RGB")
     if PREVIEW:
-        preview(wolf, fire, PREVIEW)
+        preview(wolf, np.maximum(flames, line), PREVIEW)
 
 
 if __name__ == "__main__":

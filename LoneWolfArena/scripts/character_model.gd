@@ -1202,6 +1202,9 @@ func play_victory(clip := "victory") -> void:
 var pose_choice := ""
 
 
+## The lobby's loop (_lobby_base) with gestures and looks round now and then, and with `cheer` the
+## victory cheer too, never while the outfit worn has a lobby aura (has_aura: the fire is drawn round
+## STAND TALL's outline, raised arms would stick out of it).
 func play_lobby(cheer := false) -> void:
 	_lobby = true
 	_lobby_cheer = cheer
@@ -1218,6 +1221,11 @@ func play_lobby(cheer := false) -> void:
 			tree.active = false
 		anim.speed_scale = 1.0
 		anim.play(_lobby_base(), 0.2)
+
+
+## Whether the outfit worn has a lobby aura (BUNDLE_INFO "aura": scripts/lobby_aura.gd).
+func has_aura() -> bool:
+	return bool(bundle_info(bundle).get("aura", false))
 
 
 ## The lobby's loop: STAND TALL when it is the pose_choice, else lobby_idle (idle without it).
@@ -1261,7 +1269,7 @@ func _process(delta: float) -> void:
 		anim.speed_scale = randf_range(0.88, 1.1)     # the weight shifts at a pace of their own
 		_gesture_n += 1
 		var clips: Array = LOBBY_GESTURES.filter(func(c: String) -> bool: return anim.has_animation(c))
-		if _lobby_cheer and anim.has_animation("victory") and randf() < 0.3:
+		if _lobby_cheer and not has_aura() and anim.has_animation("victory") and randf() < 0.3:
 			anim.play("victory", 0.4)
 			_cheer_left = anim.get_animation("victory").length / anim.speed_scale - 0.2
 		elif _gesture_n % 2 == 0 and not clips.is_empty():

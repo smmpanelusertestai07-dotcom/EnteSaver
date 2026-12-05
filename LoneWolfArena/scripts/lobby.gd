@@ -470,7 +470,7 @@ func _build_stage() -> void:
 	model.rotation.y = hero_yaw
 	model.setup(String(Game.profile.bundle), false)
 	model.pose_choice = Game.lobby_pose_clip(String(Game.profile.lobby_pose))    # WARDROBE > LOBBY POSE ("" = STAND TALL)
-	model.play_lobby(true)          # the hero also cheers now and then
+	model.play_lobby(true)          # the hero also cheers now and then (not under an aura: has_aura)
 	_dress_stage()
 	group_view = Node3D.new()
 	group_view.name = "GroupMembers"
