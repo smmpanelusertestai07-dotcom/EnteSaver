@@ -1857,7 +1857,8 @@ static func fee_split_text(fee: int) -> String:
 ## Before a paid room is joined: its fee in coins (FeeHead), the prize pool in diamonds (FeePool),
 ## what happens to the fees and, when the coins do not cover the fee, what the diamonds pay
 ## (FeeText), the room and this player's wallets (FeeLine); CANCEL (also X, back: `back`) or JOIN
-## (on_ok).
+## (on_ok). The wallets followed while it is open (FeeFollow): fee_fill, or NOT ENOUGH COINS once
+## they no longer cover the fee.
 static func confirm_fee(lobby: Lobby, card: Dictionary, on_ok: Callable, back := Callable()) -> void:
 	var fee := int(card.get("fee", 0))
 	if short_of(fee):
@@ -1873,18 +1874,25 @@ static func confirm_fee(lobby: Lobby, card: Dictionary, on_ok: Callable, back :=
 	v.add_child(top)
 	top.add_child(coin_line("ENTRY FEE %d COINS" % fee, 26, UI.ACCENT, "FeeHead"))
 	top.add_child(gem_line("PRIZE POOL UP TO %d DIAMONDS" % ServerApi.pool(fee, int(card.get("size", 1))), 22, GEM_BLUE, "FeePool"))
-	var split := fee_split_text(fee)
-	var t := UI.label(FEE_RULES + (" " + split if split != "" else ""), 19, UI.TEXT, "semi")     # (the fee is on the line above: not said twice)
+	var t := UI.label("", 19, UI.TEXT, "semi")
 	t.name = "FeeText"
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.custom_minimum_size = Vector2(640, 0)
 	v.add_child(t)
-	var line := "%s  ·  YOU HAVE %s COINS AND %s DIAMONDS" % [String(card.get("name", "PAID ROOM")).to_upper(), deposit_text(), win_text()]
-	var l := UI.label(line, 16, UI.TEXT_DIM, "bold")
+	var l := UI.label("", 16, UI.TEXT_DIM, "bold")
 	l.name = "FeeLine"
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(640, 0)
 	v.add_child(l)
+	fee_fill(v, card)
+	var follow := FeeFollow.new()
+	follow.name = "FeeFollow"
+	follow.lobby = lobby
+	follow.box = v
+	follow.card = card
+	follow.back = back
+	v.add_child(follow)
+	Server.coins_changed.connect(follow.later.unbind(1))     # (a node of the question: let go with it)
 	v.add_child(UI.spacer(2))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
@@ -1900,6 +1908,41 @@ static func confirm_fee(lobby: Lobby, card: Dictionary, on_ok: Callable, back :=
 		lobby.dialogs.close_modal()
 		on_ok.call())
 	row.add_child(ok)
+
+
+## The fee question's parts that follow the wallets: what happens to the fees and what the diamonds
+## pay of it (FeeText: the fee itself is on the line above, not said twice), the room and the wallets
+## (FeeLine).
+static func fee_fill(box: Control, card: Dictionary) -> void:
+	var split := fee_split_text(int(card.get("fee", 0)))
+	(box.find_child("FeeText", true, false) as Label).text = FEE_RULES + (" " + split if split != "" else "")
+	(box.find_child("FeeLine", true, false) as Label).text = "%s  ·  YOU HAVE %s COINS AND %s DIAMONDS" % [
+		String(card.get("name", "PAID ROOM")).to_upper(), deposit_text(), win_text()]
+
+
+## Keeps the fee question in step with the wallets (once a frame at most): fee_fill, or NOT ENOUGH
+## COINS in its place once they no longer cover the fee (as when it opens). It goes with the question.
+class FeeFollow extends Node:
+	var lobby: Lobby
+	var box: Control
+	var card: Dictionary
+	var back: Callable
+	var _asked := false
+
+	func later() -> void:
+		if not _asked:
+			_asked = true
+			fill.call_deferred()
+
+	func fill() -> void:
+		_asked = false
+		if not is_inside_tree() or not is_instance_valid(box):
+			return
+		var fee := int(card.get("fee", 0))
+		if LobbyCoins.short_of(fee):
+			LobbyCoins.not_enough(lobby, fee, back)
+		else:
+			LobbyCoins.fee_fill(box, card)
 
 
 ## Whether this phone is busy for an invite: in a room (hosting, joining or in one), a group, a

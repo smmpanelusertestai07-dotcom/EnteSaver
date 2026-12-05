@@ -315,7 +315,26 @@ func run(at: Node) -> int:
 		and _text(m, "FeePool/Text") == "PRIZE POOL UP TO 80 DIAMONDS" and _fits(m),
 		"the fee question: the fee once, the pool in diamonds, what the diamonds pay of it")
 	await at.shot("u05b_fee_from_diamonds")
+	# coins that come while the question is open (a refund, a payment): it follows them ...
+	var fee_follows := _held_by(Server.coins_changed, "FeeFollow")
+	_coins = 50
+	Server.poll_lobby()
+	await _until(func() -> bool: return _text(lobby.dialogs.modal, "FeeLine").contains("25 COINS"), 3.0)
+	m = lobby.dialogs.modal
+	_check(m.find_child("ConfirmOk", true, false) != null and _text(m, "FeeText") == LobbyCoins.FEE_RULES
+		and _text(m, "FeeLine") == "FRIDAY BRAWL  ·  YOU HAVE 25 COINS AND 25 DIAMONDS", "the fee question follows the wallets (%s)" % _text(m, "FeeLine"))
+	# ... and spent elsewhere below the fee: NOT ENOUGH COINS in its place, as when it opens
+	_coins = 12
+	_win = 4
+	Server.poll_lobby()
+	await _until(func() -> bool: return lobby.dialogs.modal != null and lobby.dialogs.modal.find_child("NoCoinsAdd", true, false) != null, 3.0)
+	m = lobby.dialogs.modal
+	_check(m.find_child("ConfirmOk", true, false) == null and m.find_child("NoCoinsAdd", true, false) != null
+		and _text(m, "NoCoinsHaveCoins/Text") == "8 COINS" and _text(m, "NoCoinsHaveGems/Text") == "4 DIAMONDS",
+		"the wallets no longer cover the fee while the question is open: NOT ENOUGH COINS")
 	lobby.dialogs.close_modal()
+	await at.wait(0.2)
+	_check(fee_follows == 1 and _held_by(Server.coins_changed, "FeeFollow") == 0, "the fee question's follow let go of Server with it")
 	_coins = keep
 	_win = keep_win
 	Server._set_coins(keep, keep_win)
@@ -686,6 +705,16 @@ func _on_screen(sheet: Control) -> bool:
 ## Whether the fake server was asked `path` (lately).
 func _asked(path: String) -> bool:
 	return path in _paths
+
+
+## How many of `sig`'s connections are held by a node named `node_name` (a page's follow).
+func _held_by(sig: Signal, node_name: String) -> int:
+	var n := 0
+	for c: Dictionary in sig.get_connections():
+		var o: Object = (c.callable as Callable).get_object()
+		if is_instance_valid(o) and o is Node and String((o as Node).name) == node_name:
+			n += 1
+	return n
 
 
 ## The paths asked since `mark` (an earlier _asked_n), oldest first (the newest 200 at most).
