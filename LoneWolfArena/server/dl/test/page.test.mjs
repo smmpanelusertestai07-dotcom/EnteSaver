@@ -596,6 +596,11 @@ describe('THE WEB LOOK (design/SERVER.txt): one design system, kept in site.css'
     const [a, b] = /^minmax\(0, ([\d.]+)fr\) minmax\(0, ([\d.]+)fr\)$/.exec(Object.fromEntries(grid.decls)['grid-template-columns']).slice(1).map(Number);
     assert.ok(a / (a + b) >= 0.5, 'the words are in the right half');
     assert.equal(Object.fromEntries(RULES.find((r) => r.sel === '.hero-copy' && r.at.length).decls)['grid-column'], '2');
+    // the fade reaches 1 px past the picture (on a wide screen the picture ends 1 px inside the
+    // hero, which cuts what is past it): on a screen of 2.625 or 1.25 pixels to a px, the picture's
+    // last row of pixels would otherwise show as a light line under it
+    assert.equal(Object.fromEntries(RULES.find((r) => r.sel === '.hero-art::after' && !r.at.length).decls).inset, '0 0 -1px');
+    assert.equal(Object.fromEntries(RULES.find((r) => r.sel === '.hero-art' && r.at.join() === '@media (min-width: 960px)').decls).inset, '0 0 1px');
   });
 
   test("the browser's own bar has the page's colour: theme-color is --bg", () => {

@@ -466,11 +466,13 @@ li {
 }
 
 /* the picture fades into the page; where the words reach up into it (--hero-lift) it is at least
-   --scrim, so they read on any picture (make_site.py's hero can change) */
+   --scrim, so they read on any picture (make_site.py's hero can change). The fade reaches 1 px past
+   the picture: on a screen of 2.625 or 1.25 pixels to a px its last row of pixels would show as a
+   light line under it */
 .hero-art::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 0 0 -1px;
   background: linear-gradient(180deg, var(--clear) 40%, var(--scrim) calc(100% - var(--hero-lift)), var(--bg) 100%);
 }
 
@@ -579,9 +581,10 @@ h1 {
     min-height: min(calc(100svh - var(--bar)), 780px);
   }
 
+  /* behind the words; it ends 1 px inside the hero, so its fade (1 px longer) is never cut */
   .hero-art {
     position: absolute;
-    inset: 0;
+    inset: 0 0 1px;
     z-index: -1;
   }
 
