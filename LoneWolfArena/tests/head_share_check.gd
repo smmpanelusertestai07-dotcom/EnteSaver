@@ -7,7 +7,9 @@ extends Node
 ## The player's rules (Player.ASSIST, DRAG_HEAD_*, the recoil), on a target 10-16 m away:
 ## - no drag: FIRE held on the chest (bursts of the rifles and the SMGs, as long as thumbs hold it:
 ##   NO_DRAG_BURST_S in turn) lands on the body; the climb and the spread find the head now and
-##   then: NO_DRAG_HEAD_MIN to NO_DRAG_HEAD_MAX of the hits
+##   then: NO_DRAG_HEAD_MIN to NO_DRAG_HEAD_MAX of all the hits, and no gun more than NO_DRAG_GUN_MAX
+##   of its own (each gun's share is logged); the same 20-25 m away (FAR_M: the spread is an angle,
+##   the head is smaller there)
 ## - recoil, the assist off: every shot kicks the view (the punch, about the gun's recoil_v), a
 ##   burst climbs (at least RECOIL_CLIMB_MIN deg after a second of an automatic, the camera and the
 ##   bullets' line) and it comes back down between bursts (under RECOIL_LEFT_MAX of it 0.6 s after)
@@ -28,26 +30,40 @@ extends Node
 ##   the burst is the body hold's), and BURSTS quick right-sized flicks that stop on the head (the
 ##   whole travel spread over DRAG_RIGHT), each with FIRE held BURST_S after it: of all their hits
 ##   at most BURST_HEAD_MAX are on the head
+## - in the middle of a burst (FIRE held FLICK_HOLD_S on the chest, the climb up near the head),
+##   flicks too small for the head at the press (FIRST_UP tiny and short, x the gun's assist, one
+##   every 0.25 s, FLICKS of them) fire no drag headshot and leave the head share in the no-drag
+##   band (at most NO_DRAG_HEAD_MAX, no gun over NO_DRAG_GUN_MAX), for the automatics and the
+##   single-shot guns (FLICK_GUNS)
 ## - close (NEAR_M): held FIRE with no drag never leaves the body (the climb included, also over a
 ##   long burst, NEAR_BURST_S in turn: every tick of every burst the aim's line is on it) and at
 ##   most NEAR_HEAD_MAX of the hits are on the head
+## - a body lying down (prone, as every knocked fighter is; side-on, head toward and head away,
+##   about PRONE_M away), whose head is not over its chest on screen: held FIRE with no drag never
+##   lets the climb go under 0 (it would push the line under the chest), the line never goes more
+##   than PRONE_LOW_M under the chest, and at least PRONE_HIT_MIN of the shots hit (as standing)
 ## - bots shoot at the player (standing still, then strafing) from where they choose to fight: the
 ##   share of a level's hits on the head is in BOT_HEAD[level]. Long runs give NORMAL about 11 % and
 ##   HARD about 22 %, but where a bot ends up fighting swings one run's share a lot, so the bands
 ##   only catch a head-hunter or a bot that never finds the head. LW_HEAD_BOT_S sets the game
 ##   seconds each level shoots (longer: steadier numbers).
 ## The player's random numbers (spread, kick) are seeded at the start of each of its parts (SEED),
-## so those parts fire the same bullets every run (three runs measured the same numbers to the hit;
-## a slower machine can still shift a tick here and there: the bounds keep a margin).
+## so each part draws the same numbers every run. Its bullets still differ a little from run to
+## run: the climb's recovery (Player._process) and the target's idle and flinch animations follow
+## the drawn frames, whose timing moves with the machine's load, and a bullet near the head's edge
+## can land on either side. Repeated runs differ by a few hits per part; every bound keeps a margin
+## over that.
 ## Prints the measured numbers ("HEAD ..." lines) and "HEAD SHARE DONE bad=N"; exits with N.
 
 const FIT_END_M := 0.02
 const FIT_SPARE_M := 0.04
 const NO_DRAG_HEAD_MIN := 0.01
 const NO_DRAG_HEAD_MAX := 0.10
+const NO_DRAG_GUN_MAX := 0.15     # one gun's own share (about 80 hits each: the band is wider than the pool's)
 const NO_DRAG_BURSTS := 8         # bursts per gun, NO_DRAG_BURST_S long in turn
 const NO_DRAG_BURST_S := [0.6, 1.0, 1.4, 1.8]
 const NO_DRAG_GUNS := ["ar", "ak", "smg", "groza", "bizon"]
+const FAR_M := [20.0, 25.0]
 const RECOIL_GUNS := ["ar", "smg", "ak", "groza", "bizon", "pistol", "m1917", "sks", "sg"]
 const RECOIL_CLIMB_MIN := 1.0     # deg after a second of an automatic (the single shots: 0.5)
 const RECOIL_LEFT_MAX := 0.15
@@ -64,9 +80,17 @@ const DRAG_MISS_MAX := 0.1
 const BURSTS := 12               # quick right-sized flicks that stop on the head, each followed by
 const BURST_S := 1.0              # ... s of FIRE held
 const BURST_HEAD_MAX := 0.5
+const FLICK_GUNS := ["ar", "ak", "smg", "pistol", "sidearm"]
+const FLICK_BURSTS := 4           # bursts per gun: FIRE held FLICK_HOLD_S with no drag, then FLICKS small flicks
+const FLICK_HOLD_S := 0.8
+const FLICKS := 7
 const NEAR_M := 6.0
 const NEAR_BURST_S := [1.0, 2.0]
 const NEAR_HEAD_MAX := 0.02
+const PRONE_M := 10.0
+const PRONE_GUNS := ["smg", "ar", "ak"]
+const PRONE_LOW_M := 0.1
+const PRONE_HIT_MIN := 0.95
 const SEED := 20261205            # the player's random numbers at the start of each part
 ## [lowest, highest] share of a bot level's hits on the head (the levels by Bot.DIFF index).
 const BOT_HEAD := {1: [0.03, 0.24], 2: [0.08, 0.42]}
@@ -100,13 +124,19 @@ func run(autotest: Node) -> int:
 	if not await _place(arena, p, b):
 		_expect(false, "found a spot 10-16 m ahead in clear view")
 		return _done()
-	await _check_no_drag(p, b)
+	await _check_no_drag(p, b, "")
 	await _check_recoil(p, b)
 	await _check_strafe(p, b)
 	await _check_first_shots(p, b)
 	p.set_loadout("ar")
 	await _check_drags(p, b)
+	await _check_flick_bursts(p, b)
 	await _check_near(arena, p, b)
+	if await _place(arena, p, b, [22.0, 24.0, 21.0, 23.0], 1.0):
+		await _check_no_drag(p, b, " FAR")
+	else:
+		_expect(false, "found a spot %.0f-%.0f m ahead in clear view" % FAR_M)
+	await _check_prone(arena, p, b)
 	await _check_bots(arena, p, b)
 	hud.process_mode = Node.PROCESS_MODE_INHERIT
 	return _done()
@@ -192,7 +222,7 @@ func _check_head_fit(f: Fighter) -> void:
 ## crosshair's ray (from the shoulder camera) see its head and chest (as the aim check stands it).
 func _place(arena: Node, p: Player, b: Bot, dists := [14.0, 12.0, 16.0, 10.0], tol := 3.0) -> bool:
 	for dist: float in dists:
-		for ang in [0.0, 12.0, -12.0, 25.0, -25.0, 40.0, -40.0, 60.0, -60.0, 90.0, -90.0, 180.0]:
+		for ang in [0.0, 12.0, -12.0, 25.0, -25.0, 40.0, -40.0, 60.0, -60.0, 90.0, -90.0, 180.0, 135.0, -135.0]:
 			var dir := Vector3(0, 0, -1).rotated(Vector3.UP, p.aim_yaw + deg_to_rad(ang))
 			b.global_position = arena.call("closest_nav_point", p.global_position + dir * dist)
 			b.velocity = Vector3.ZERO
@@ -256,13 +286,17 @@ func _ready_shot(p: Player, b: Bot) -> void:
 	w.burst = 0
 
 
-## FIRE held on the chest with no drag, bursts of each of NO_DRAG_GUNS: the hits on the head.
-func _check_no_drag(p: Player, b: Bot) -> void:
+## FIRE held on the chest with no drag, bursts of each of NO_DRAG_GUNS: the hits on the head, all
+## of them and each gun's. `tag` names the range in the log (" FAR": 20-25 m).
+func _check_no_drag(p: Player, b: Bot, tag: String) -> void:
+	var dist := p.global_position.distance_to(b.global_position)
 	b.endless_hp = true                  # hits count, its HP stays
 	b.invulnerable = false
 	p.rng.seed = SEED
 	var hits := 0
 	var heads := 0
+	var worst := 0.0
+	var worst_gun := ""
 	var rows := PackedStringArray()
 	for gun: String in NO_DRAG_GUNS:
 		p.set_loadout(gun)
@@ -283,14 +317,18 @@ func _check_no_drag(p: Player, b: Bot) -> void:
 		var ghd := int(p.stats.headshots) - hd0
 		hits += gh
 		heads += ghd
-		rows.append("%s %d/%d of %d shots" % [gun, ghd, gh, int(p.stats.shots) - s0])
+		var gun_share := ghd / float(maxi(gh, 1))
+		if gun_share >= worst:
+			worst = gun_share
+			worst_gun = gun
+		rows.append("%s %d/%d (%.1f %%) of %d shots" % [gun, ghd, gh, gun_share * 100.0, int(p.stats.shots) - s0])
 	b.endless_hp = false
 	b.invulnerable = true
 	var share := heads / float(maxi(hits, 1))
-	at.log_line("HEAD NO DRAG: %d of %d hits on the head (%.1f %%; %s)" % [heads, hits, share * 100.0, ", ".join(rows)])
-	_expect(hits >= 100 and share >= NO_DRAG_HEAD_MIN and share <= NO_DRAG_HEAD_MAX,
-		"no drag, FIRE held on the body: %.1f %% of the hits on the head (want %.0f-%.0f %%: now and then, of at least 100 hits)"
-		% [share * 100.0, NO_DRAG_HEAD_MIN * 100.0, NO_DRAG_HEAD_MAX * 100.0])
+	at.log_line("HEAD NO DRAG%s (%.1f m): %d of %d hits on the head (%.1f %%; %s)" % [tag, dist, heads, hits, share * 100.0, ", ".join(rows)])
+	_expect(hits >= 100 and share >= NO_DRAG_HEAD_MIN and share <= NO_DRAG_HEAD_MAX and worst <= NO_DRAG_GUN_MAX,
+		"no drag, FIRE held on the body %.0f m away: %.1f %% of the hits on the head, %s's %.1f %% the most of a gun (want %.0f-%.0f %%: now and then, of at least 100 hits; no gun over %.0f %%)"
+		% [dist, share * 100.0, worst_gun, worst * 100.0, NO_DRAG_HEAD_MIN * 100.0, NO_DRAG_HEAD_MAX * 100.0, NO_DRAG_GUN_MAX * 100.0])
 
 
 ## Recoil with the assist off (what the thumb pulls down against): each of RECOIL_GUNS fires for a
@@ -430,6 +468,78 @@ func _check_near(arena: Node, p: Player, b: Bot) -> void:
 	_expect(hits >= 100 and off == 0 and share <= NEAR_HEAD_MAX,
 		"%.0f m, no drag: the aim never leaves the body (%d ticks off it), %.1f %% of the hits on the head (want at most %.0f %%)"
 		% [NEAR_M, off, share * 100.0, NEAR_HEAD_MAX * 100.0])
+
+
+## A body lying down (prone, as every knocked fighter lies) PRONE_M away, side-on, its head toward
+## the player and away: its head band is not over its chest on screen. FIRE held on it with no
+## drag (each of PRONE_GUNS, bursts of 1 s): the climb never goes under 0 (Player._climb_top),
+## the aim's line never more than PRONE_LOW_M under the chest, and the shots hit as on a body
+## standing.
+func _check_prone(arena: Node, p: Player, b: Bot) -> void:
+	var rows := PackedStringArray()
+	var ok := true
+	for facing: String in ["side", "toward", "away"]:
+		if not await _place_prone(arena, p, b, facing):
+			_expect(false, "found a spot %.0f m ahead for a body lying %s in clear view" % [PRONE_M, facing])
+			continue
+		var dist := p.global_position.distance_to(b.global_position)
+		b.endless_hp = true
+		b.invulnerable = false
+		p.rng.seed = SEED
+		var shots := 0
+		var hits := 0
+		var climb_min := INF
+		var low := INF                   # the aim's line over the chest at its lowest (m at the chest)
+		for gun: String in PRONE_GUNS:
+			p.set_loadout(gun)
+			await at.wait(0.4)
+			var s0 := int(p.stats.shots)
+			var h0 := int(p.stats.hits)
+			for i in 3:
+				await _ready_shot(p, b)
+				p.set_firing(true)
+				var t := 0.0
+				while t < 1.0:
+					await get_tree().physics_frame
+					t += get_physics_process_delta_time()
+					climb_min = minf(climb_min, p.recoil_pitch)
+					var chest: Vector2 = p.call("_aim_angles_for", b.chest_position())
+					low = minf(low, (p.aim_pitch - chest.y) * p.camera.global_position.distance_to(b.chest_position()))
+				p.set_firing(false)
+				await at.wait(0.35)
+			shots += int(p.stats.shots) - s0
+			hits += int(p.stats.hits) - h0
+		b.endless_hp = false
+		b.invulnerable = true
+		var good := climb_min >= -1e-4 and low >= -PRONE_LOW_M and shots >= 40 and hits >= PRONE_HIT_MIN * shots
+		ok = ok and good
+		rows.append("%s%s %.1f m: %d of %d shots hit, the climb at least %+.2f deg, the line at least %+.3f m from the chest"
+			% ["" if good else "BAD ", facing, dist, hits, shots, climb_min, low])
+	b.set_stance(Fighter.Stance.STAND, true)
+	at.log_line("HEAD PRONE (no drag): " + "; ".join(rows))
+	_expect(ok, "a body lying down, no drag: the climb never under 0, the line never more than %.2f m under the chest, at least %.0f %% of the shots hit"
+		% [PRONE_LOW_M, PRONE_HIT_MIN * 100.0])
+
+
+## The bot lying down about PRONE_M ahead, its head toward the player, away or side-on (facing),
+## where the player's eye and the crosshair's ray see its chest and its head.
+func _place_prone(arena: Node, p: Player, b: Bot, facing: String) -> bool:
+	for ang in [0.0, 12.0, -12.0, 25.0, -25.0, 40.0, -40.0, 60.0, -60.0, 90.0, -90.0, 135.0, -135.0, 180.0]:
+		b.set_stance(Fighter.Stance.STAND, true)
+		var dir := Vector3(0, 0, -1).rotated(Vector3.UP, p.aim_yaw + deg_to_rad(ang))
+		b.global_position = arena.call("closest_nav_point", p.global_position + dir * PRONE_M)
+		b.velocity = Vector3.ZERO
+		await at.wait(0.25)
+		if absf(p.global_position.distance_to(b.global_position) - PRONE_M) > 1.5:
+			continue
+		var to_p := p.global_position - b.global_position
+		b.aim_yaw = atan2(-to_p.x, -to_p.z) + float({"toward": 0.0, "away": PI, "side": PI * 0.5}[facing])
+		b.set_stance(Fighter.Stance.PRONE, true)
+		await at.wait(0.8)
+		if p.can_see(b.chest_position()) and p.can_see(b.head_position()) and await _ray_hits(p, b, b.chest_position()):
+			return true
+	b.set_stance(Fighter.Stance.STAND, true)
+	return false
 
 
 ## The first shot of a press with each pickable gun (deterministic), the flicks FIRST_UP x the
@@ -611,6 +721,72 @@ func _check_drags(p: Player, b: Bot) -> void:
 	_expect(flick_heads[1] <= 1, "a flick gives at most one drag headshot (%d at most)" % flick_heads[1])
 	_expect(burst[1] >= 50 and burst_share <= BURST_HEAD_MAX,
 		"no lasting head lock: %.0f %% of the %d hits of the bursts after a flick to the head on the head (want at most %.0f %%, of at least 50 hits)" % [burst_share * 100.0, burst[1], BURST_HEAD_MAX * 100.0])
+
+
+## In the middle of a burst: FIRE held FLICK_HOLD_S on the chest with no drag (the climb up near
+## the head), then FLICKS small flicks with FIRE still held, each in 3 ticks, one every 0.25 s,
+## FIRST_UP tiny and short in turn (x the gun's assist: too little for the head at the press);
+## FLICK_BURSTS bursts of each of FLICK_GUNS (a single-shot gun fires on while FIRE is held).
+## None of the flicks fires a drag headshot, and the head's share of the hits stays in the no-drag
+## band, the pool's and each gun's.
+func _check_flick_bursts(p: Player, b: Bot) -> void:
+	var vh := get_viewport().get_visible_rect().size.y
+	b.endless_hp = true
+	b.invulnerable = false
+	p.rng.seed = SEED
+	var hits := 0
+	var heads := 0
+	var drags := 0
+	var worst := 0.0
+	var worst_gun := ""
+	var rows := PackedStringArray()
+	for gun: String in FLICK_GUNS:
+		p.set_loadout(gun)
+		await at.wait(0.4)
+		var k := _assist_k(p)
+		var h0 := int(p.stats.hits)
+		var hd0 := int(p.stats.headshots)
+		var s0 := int(p.stats.shots)
+		var d0 := p.drag_shots
+		var top := -INF
+		for i in FLICK_BURSTS:
+			await _ready_shot(p, b)
+			p.set_firing(true)
+			var t := 0.0
+			while t < FLICK_HOLD_S:
+				await get_tree().physics_frame
+				t += get_physics_process_delta_time()
+			for f in FLICKS:
+				var up := float(FIRST_UP["tiny" if f % 2 == 0 else "short"]) * k
+				var n := 0
+				t = 0.0
+				while t < 0.25:
+					if n < 3:
+						p.add_look(Vector2(0.0, -up * vh / 3.0), true)
+						n += 1
+					await get_tree().physics_frame
+					t += get_physics_process_delta_time()
+					top = maxf(top, _aim_height(p, b))
+			p.set_firing(false)
+			await at.wait(0.35)
+		var gh := int(p.stats.hits) - h0
+		var ghd := int(p.stats.headshots) - hd0
+		hits += gh
+		heads += ghd
+		drags += p.drag_shots - d0
+		var gun_share := ghd / float(maxi(gh, 1))
+		if gun_share >= worst:
+			worst = gun_share
+			worst_gun = gun
+		rows.append("%s %d/%d (%.1f %%) of %d shots, %d drag headshots, the line at most %.2f of the way to the head"
+			% [gun, ghd, gh, gun_share * 100.0, int(p.stats.shots) - s0, p.drag_shots - d0, top])
+	b.endless_hp = false
+	b.invulnerable = true
+	var share := heads / float(maxi(hits, 1))
+	at.log_line("HEAD FLICKS IN A BURST: %d of %d hits on the head (%.1f %%), %d drag headshots (%s)" % [heads, hits, share * 100.0, drags, "; ".join(rows)])
+	_expect(hits >= 100 and drags == 0 and share <= NO_DRAG_HEAD_MAX and worst <= NO_DRAG_GUN_MAX,
+		"flicks too small for the head in the middle of a burst: %d drag headshots (want none), %.1f %% of the hits on the head, %s's %.1f %% the most of a gun (want at most %.0f %%, no gun over %.0f %%, of at least 100 hits)"
+		% [drags, share * 100.0, worst_gun, worst * 100.0, NO_DRAG_HEAD_MAX * 100.0, NO_DRAG_GUN_MAX * 100.0])
 
 
 ## Each bot level shoots at the player (who takes the hits, its HP stays) from wherever it chooses
