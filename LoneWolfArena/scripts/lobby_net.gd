@@ -705,9 +705,10 @@ static func alert(invite: bool) -> void:
 
 
 ## A notice at the top of the lobby: an icon, `text` (cut with "..." when too long) and a small
-## `caption` on the right; it slides in, stays TOAST_S seconds and fades. A tap closes it and
-## runs on_tap. A newer notice takes its place.
-static func toast(owner_lobby: Lobby, text: String, caption: String, on_tap: Callable, icon_name := "v_player") -> Button:
+## `caption` on the right; it slides in down to `top`, stays TOAST_S seconds and fades. A tap
+## closes it and runs on_tap. A newer notice takes its place.
+static func toast(owner_lobby: Lobby, text: String, caption: String, on_tap: Callable, icon_name := "v_player",
+		top := TOAST_TOP) -> Button:
 	var layer := owner_lobby.get_node_or_null(^"NoticeLayer") as CanvasLayer
 	if layer == null:
 		layer = CanvasLayer.new()
@@ -753,8 +754,8 @@ static func toast(owner_lobby: Lobby, text: String, caption: String, on_tap: Cal
 		b.queue_free()
 		on_tap.call())
 	var tw := b.create_tween()
-	tw.tween_property(b, "offset_top", 10.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(b, "offset_bottom", 10.0 + TOAST_H, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(b, "offset_top", top, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(b, "offset_bottom", top + TOAST_H, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(TOAST_S)
 	tw.tween_property(b, "modulate:a", 0.0, 0.3)
 	tw.tween_callback(b.queue_free)

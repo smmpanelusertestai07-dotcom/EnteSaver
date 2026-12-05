@@ -141,7 +141,12 @@ static func win_text() -> String:
 
 const SHINE_S := 4.5                 # a pill's icon catches a shine this often ..
 const SHINE_LEN := 0.6               # .. for this long
-const BURST_S := 1.1                 # coins or diamonds that arrive: a small burst out of their pill
+const BURST_S := 1.1                 # coins or diamonds that arrive: a small burst out of their pill ..
+const PLUS_FROM := 14.0              # .. its "+N" centred this far under the pill (or the notice strip) ..
+const PLUS_FALL := 10.0              # .. sinking this much while it fades
+const PLUS_HALF := 12.0              # half the "+N"'s height (22 px numbers)
+const NOTICE_STRIP_Y := 2.0          # the notice line's dark strip in its 56 px button
+const NOTICE_STRIP_H := 30.0
 const GREEN := Color(0.38, 0.86, 0.44)
 
 
@@ -235,7 +240,8 @@ class PillFx extends Control:
 	var lobby: Lobby
 	var gem := false                 # the DIAMONDS pill's (else the COINS pill's)
 	var burst_t := -1.0              # seconds into the burst (-1: none)
-	var burst_n := 0                 # the "+N" it shows
+	var burst_n := 0                 # the "+N" it shows ..
+	var plus_drop := 0.0             # .. this much lower than under the pill: under the notice strip while it shows
 	var _last := -1
 	var _shine_was := false
 
@@ -271,16 +277,38 @@ class PillFx extends Control:
 		_last = n
 		get_parent().queue_redraw()
 
-	## A payment found paid (Server.check_orders): the burst and "+N COINS ADDED".
+	## A payment found paid (Server.check_orders): the burst and "+N COINS ADDED", over the bare
+	## lobby under the wallets, the notice line and the "+N" (none of them covered), else (a page
+	## open over them) where every toast goes.
 	func _on_added(n: int) -> void:
 		burst(n)
 		if is_instance_valid(lobby) and lobby.is_inside_tree():
 			Audio.play("ui_select", -2.0)
-			LobbyNet.toast(lobby, "+%d COINS ADDED" % n, "YOUR PAYMENT CAME THROUGH", func() -> void: LobbyCoins.open_page(lobby), "v_player")
+			var top := plus_bottom() + 8.0 if LobbyCoins.lobby_bare(lobby) else LobbyNet.TOAST_TOP
+			LobbyNet.toast(lobby, "+%d COINS ADDED" % n, "YOUR PAYMENT CAME THROUGH", func() -> void: LobbyCoins.open_page(lobby), "v_player", top)
 
 	func burst(n: int) -> void:
 		burst_t = 0.0
 		burst_n = n
+		plus_drop = notice_drop()
+
+	## How much lower than right under the pill the "+N" goes: under the lobby's notice strip while
+	## the notice line shows (LobbyNotice, the wallet bar's neighbour), never over its words; 0 else.
+	func notice_drop() -> float:
+		var bar := get_parent().get_parent() as Control if get_parent() else null
+		var line := bar.get_parent().get_node_or_null(^"LobbyNotice") as Control if bar and bar.get_parent() else null
+		if line == null or not line.is_visible_in_tree():
+			return 0.0
+		var strip_end := line.global_position.y + LobbyCoins.NOTICE_STRIP_Y + LobbyCoins.NOTICE_STRIP_H
+		return maxf(0.0, strip_end - (global_position.y + size.y) + LobbyCoins.PLUS_HALF - LobbyCoins.PLUS_FROM + 4.0)
+
+	## The "+N"'s centre `k` (0..1) into the burst, in this pill's coordinates.
+	func plus_y(k: float) -> float:
+		return size.y + plus_drop + LobbyCoins.PLUS_FROM + LobbyCoins.PLUS_FALL * k
+
+	## The lowest the "+N" goes, on the screen (a toast about it drops under this).
+	func plus_bottom() -> float:
+		return global_position.y + plus_y(1.0) + LobbyCoins.PLUS_HALF
 
 	func _shine_t() -> float:
 		return fmod(Time.get_ticks_msec() / 1000.0 + (LobbyCoins.SHINE_S * 0.5 if gem else 0.0), LobbyCoins.SHINE_S)
@@ -310,7 +338,7 @@ class PillFx extends Control:
 				LobbyCoins.draw_gem_burst(self, c, k)
 			else:
 				LobbyCoins.draw_coin_burst(self, c, k)
-			HudDraw.text(self, "+%d" % burst_n, Vector2(size.x * 0.5, size.y + 14.0 + 10.0 * k), 22,
+			HudDraw.text(self, "+%d" % burst_n, Vector2(size.x * 0.5, plus_y(k)), 22,
 				Color(LobbyCoins.GEM_BLUE if gem else LobbyCoins.GREEN, 1.0 - k * k), 1, 3, "number")
 
 
@@ -539,7 +567,7 @@ static func notice_line(lobby: Lobby) -> Button:
 		var said := notice_now()
 		if String(said[1]) == "":
 			return
-		var strip := Rect2(0, 2, b.size.x, 30)
+		var strip := Rect2(0, NOTICE_STRIP_Y, b.size.x, NOTICE_STRIP_H)
 		var pts := UI.chamfer_points(strip, 7.0, ["br"])
 		b.draw_colored_polygon(pts, Color(0, 0, 0, 0.72 if b.is_pressed() else 0.5))
 		var kind := String(said[0])

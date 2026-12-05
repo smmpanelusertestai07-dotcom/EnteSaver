@@ -576,8 +576,18 @@ func run(at: Node) -> int:
 		"WITHDRAW's follow let go of Server with its page (%s)" % str(follows))
 	Server.coins_added.emit(100)
 	await at.wait(0.35)
+	var toast := lobby.find_child("LobbyToast", true, false) as Control
+	var pill_fx := lobby.find_child("CoinPillFx", true, false) as LobbyCoins.PillFx
+	var notice_l := lobby.find_child("LobbyNotice", true, false) as Control
+	var t_rect := toast.get_global_rect() if toast else Rect2()
+	_check(toast != null and pill_fx != null and notice_l != null and notice_l.is_visible_in_tree()
+		and not t_rect.intersects((lobby.find_child("CoinPill", true, false) as Control).get_global_rect())
+		and not t_rect.intersects((lobby.find_child("GemPill", true, false) as Control).get_global_rect())
+		and t_rect.position.y >= notice_l.global_position.y + LobbyCoins.NOTICE_STRIP_Y + LobbyCoins.NOTICE_STRIP_H
+		and t_rect.position.y >= pill_fx.plus_bottom()
+		and pill_fx.global_position.y + pill_fx.plus_y(0.0) - LobbyCoins.PLUS_HALF >= notice_l.global_position.y + LobbyCoins.NOTICE_STRIP_Y + LobbyCoins.NOTICE_STRIP_H,
+		"+100 COINS ADDED drops under the wallets, the notice line and the +100, covering none (%s)" % str(t_rect))
 	await at.shot("u17_coins_added")
-	var toast := lobby.find_child("LobbyToast", true, false)
 	if toast:
 		toast.queue_free()                # (its tap is the player's: the tour goes on without it)
 	# parts switched off by the owner: the buttons stay and say NOT AVAILABLE RIGHT NOW and why

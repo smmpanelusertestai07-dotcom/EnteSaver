@@ -342,6 +342,31 @@ func _wallet_ui() -> void:
 		and coin.get_node_or_null(^"CoinPillFx") != null and gem.get_node_or_null(^"GemPillFx") != null,
 		"top bar: COINS then DIAMONDS side by side, 56 px high, inside the bar's width")
 	bar.free()
+	# a burst's "+N": right under its pill, or under the notice strip while the notice line shows
+	var top := Control.new()
+	top.size = Vector2(1280, 720)
+	t.add_child(top)
+	var bar2 := LobbyCoins.pill(null)
+	bar2.position = Vector2(LobbyCoins.BAR_X, 3)
+	top.add_child(bar2)
+	var line := Control.new()
+	line.name = "LobbyNotice"
+	line.position = Vector2(LobbyCoins.BAR_X, 60)
+	line.size = Vector2(LobbyCoins.NOTICE_W, UI.TOUCH_MIN)
+	top.add_child(line)
+	var fx := bar2.get_node(^"CoinPill/CoinPillFx") as LobbyCoins.PillFx
+	var strip_end := line.global_position.y + LobbyCoins.NOTICE_STRIP_Y + LobbyCoins.NOTICE_STRIP_H
+	fx.burst(100)
+	var under_strip := fx.global_position.y + fx.plus_y(0.0) - LobbyCoins.PLUS_HALF
+	var low := fx.plus_bottom()
+	line.visible = false
+	fx.burst(100)
+	var under_pill := fx.global_position.y + fx.plus_y(0.0) - LobbyCoins.PLUS_HALF
+	var pill_end := (bar2.get_node(^"CoinPill") as Control).get_global_rect().end.y
+	_check(under_strip >= strip_end and under_strip - strip_end <= 8.0 and low >= under_strip + 2.0 * LobbyCoins.PLUS_HALF
+		and under_pill >= pill_end - 2.0 and under_pill < strip_end and fx.plus_drop == 0.0,
+		"top bar: a burst's +N under the notice strip while the line shows (%.0f >= %.0f), right under the pill without it" % [under_strip, strip_end])
+	top.free()
 	_check(LobbyCoins.BAR_X + LobbyCoins.BAR_W <= 1280.0 * 0.5 + 20.0, "top bar: the wallets stay in the left half")
 	# the top tabs move right only when the screen is too narrow for them to clear the wallets
 	var clear := LobbyCoins.BAR_X + LobbyCoins.BAR_W + 8.0
