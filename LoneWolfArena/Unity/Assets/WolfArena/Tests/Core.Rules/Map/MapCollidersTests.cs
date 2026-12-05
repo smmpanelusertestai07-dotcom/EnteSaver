@@ -153,7 +153,7 @@ namespace WolfArena.Core.Rules.Tests.Map
         [Test]
         public void TheServersJsonCarriesWhatArenaGdReadsFromTheMap()
         {
-            // map_name, the spawns and their yaws, map_rect, the zone: as the dump has them (rounded to 1e-6)
+            // map_name, the spawns and their yaws, map_rect, the zone: as the dump has them, Godot's own values
             Dictionary<string, object> api = MapJson.Obj(Dump["api"]);
             Dictionary<string, object> copy = MapJson.Obj(Server["api"]);
             Assert.That(copy.Keys, Is.EquivalentTo(api.Keys), "api keys" + REGENERATE);
@@ -166,6 +166,15 @@ namespace WolfArena.Core.Rules.Tests.Map
                 else
                     Assert.That(MapJson.Num(copy[kv.Key]), Is.EqualTo(MapJson.Num(kv.Value)), kv.Key);
             }
+            // ... not a rounded copy of them. map_builder.gd's spawn_a_yaw := -PI * 0.5 and spawn_b_yaw := PI * 0.5 are
+            // doubles (GDScript floats), and the server starts a player at them: a 6-decimal -1.570796 would be 3 float
+            // ulps off the phone's heading. The spawns and map_rect are Godot's Vector3s and Rect2 (32-bit floats),
+            // written as the doubles they widen to (55.2 as 55.20000076293945, never a 6-decimal 55.200001).
+            Assert.That(MapJson.Num(copy["spawn_a_yaw"]), Is.EqualTo(-Math.PI * 0.5), "spawn_a_yaw: Godot's -PI * 0.5" + REGENERATE);
+            Assert.That(MapJson.Num(copy["spawn_b_yaw"]), Is.EqualTo(Math.PI * 0.5), "spawn_b_yaw: Godot's PI * 0.5" + REGENERATE);
+            foreach (string key in new[] { "spawn_a", "spawn_b", "map_rect", "zone_center" })
+                foreach (double v in MapJson.Nums(copy[key]))
+                    Assert.That((double)(float)v, Is.EqualTo(v), key + ": a 32-bit float of Godot's, in full" + REGENERATE);
         }
 
         static double Dot(double ax, double ay, double az, double bx, double by, double bz) => ax * bx + ay * by + az * bz;

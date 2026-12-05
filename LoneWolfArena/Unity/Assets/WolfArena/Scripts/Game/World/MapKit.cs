@@ -414,7 +414,10 @@ namespace WolfArena.Game.World
     }
 
     /// Godot's CylinderMesh as PrimitiveMesh makes it (CylinderMesh::create_mesh_array at Godot 4.7: rows of
-    /// radial_segments + 1 vertices from the top down, then the caps' fans), without UV2.
+    /// radial_segments + 1 vertices from the top down, then the caps' fans), without UV2. Ported from the Godot Engine
+    /// (scene/resources/3d/primitive_meshes.cpp), MIT: Copyright (c) 2014-present Godot Engine contributors (see
+    /// AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships with the game
+    /// (Assets/WolfArena/Licences.txt, "Godot Engine").
     public sealed class GodotCylinder
     {
         public float TopRadius = 0.5f, BottomRadius = 0.5f, Height = 2f;

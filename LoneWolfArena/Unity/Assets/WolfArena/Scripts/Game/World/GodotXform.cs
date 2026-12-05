@@ -2,7 +2,10 @@
 // map_kit.gd place every piece with Transform3D maths in Godot space (right-handed, +Y up, -Z forward, metres,
 // radians); the port keeps that maths and those numbers, and converts only where a Unity Transform or mesh is written
 // (GodotSpace: (x, y, z) -> (x, y, -z)). Vectors here are Godot-space vectors held in UnityEngine.Vector3 (three
-// floats, as Godot's real_t), and every operation is Godot's own formula (core/math/basis.cpp, transform_3d.h).
+// floats, as Godot's real_t), and every operation is Godot's own formula (core/math/basis.cpp and basis.h,
+// transform_3d.cpp and transform_3d.h). Ported from the Godot Engine, MIT: Copyright (c) 2014-present Godot Engine
+// contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships with the game
+// (Assets/WolfArena/Licences.txt, "Godot Engine").
 using UnityEngine;
 
 namespace WolfArena.Game.World

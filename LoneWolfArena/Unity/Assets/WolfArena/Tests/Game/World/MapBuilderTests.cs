@@ -4,11 +4,12 @@
 // 0.1 mm (the step asks 1 mm), colours within 1/255, the spawns exact; every batch mesh by Godot's per-surface
 // fingerprint; the material library's values and the Unity materials made from them; the prop sets' configuration
 // and placements (STEP 1e draws them); the lights; the barrier and quality switches; the colliders in the physics
-// scene; and the two world shaders compile for the phone (GLES 3 and Vulkan).
+// scene; and the two world shaders compile for the phone (GLES 3 and Vulkan, each program holding both stages).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Rendering;
@@ -161,19 +162,30 @@ namespace WolfArena.Game.Tests.World
                 var want = new Vector3((float)g[0], (float)g[1], -(float)g[2]);
                 Assert.IsTrue(want.x == got.x && want.y == got.y && want.z == got.z, key + ": " + V(want) + " wanted, " + V(got));
             }
-            // yaws in Godot radians (the file has 6 decimals)
-            Assert.AreEqual(Num(api["spawn_a_yaw"]), map.SpawnAYaw, 1e-6);
-            Assert.AreEqual(Num(api["spawn_b_yaw"]), map.SpawnBYaw, 1e-6);
-            Assert.AreEqual((float)(-Math.PI * 0.5), map.SpawnAYaw);
-            Assert.AreEqual((float)(Math.PI * 0.5), map.SpawnBYaw);
-            double[] r = Nums(api["map_rect"]);
-            Rect rect = map.MapRect;
+            // The yaws, map_rect and the zone radius exact, in the dump and in the match server's copy
+            // (map_colliders.json): both hold Godot's own values in full (map_builder.gd's -PI * 0.5 and PI * 0.5 are
+            // doubles), and the phone's are those values made float (IMapBuilder's type), so the server and the phone
+            // start a player with the same heading.
+            Assert.AreEqual(-Math.PI * 0.5, Num(api["spawn_a_yaw"]), 0.0, "map_dump.json spawn_a_yaw: Godot's -PI * 0.5");
+            Assert.AreEqual(Math.PI * 0.5, Num(api["spawn_b_yaw"]), 0.0, "map_dump.json spawn_b_yaw: Godot's PI * 0.5");
+            Dictionary<string, object> server = Obj(LoadObject("World", "map_colliders.json")["api"]);
             var problems = new List<string>();
-            Near(problems, "map_rect x", r[0], rect.x, 1e-6);
-            Near(problems, "map_rect y", r[1], rect.y, 1e-6);
-            Near(problems, "map_rect w", r[2], rect.width, 1e-6);
-            Near(problems, "map_rect h", r[3], rect.height, 1e-6);
-            Near(problems, "zone_start_radius", Num(api["zone_start_radius"]), map.ZoneStartRadius, 0.0);
+            foreach (Dictionary<string, object> file in new[] { api, server })
+            {
+                string at = file == api ? "map_dump.json " : "map_colliders.json ";
+                if ((float)Num(file["spawn_a_yaw"]) != map.SpawnAYaw || (float)Num(file["spawn_b_yaw"]) != map.SpawnBYaw)
+                    problems.Add(at + "yaws " + F(Num(file["spawn_a_yaw"])) + ", " + F(Num(file["spawn_b_yaw"])) + "; Unity "
+                        + F(map.SpawnAYaw) + ", " + F(map.SpawnBYaw));
+                double[] r = Nums(file["map_rect"]);
+                Rect rect = map.MapRect;
+                if (r.Length != 4 || (float)r[0] != rect.x || (float)r[1] != rect.y || (float)r[2] != rect.width
+                    || (float)r[3] != rect.height)
+                    problems.Add(at + "map_rect " + D(r) + "; Unity " + F(rect.x) + ", " + F(rect.y) + ", " + F(rect.width)
+                        + ", " + F(rect.height));
+                if ((float)Num(file["zone_start_radius"]) != map.ZoneStartRadius)
+                    problems.Add(at + "zone_start_radius " + F(Num(file["zone_start_radius"])) + "; Unity "
+                        + F(map.ZoneStartRadius));
+            }
             None(problems);
             Assert.IsNotNull(map.Sun);
             Assert.AreEqual("Sun", map.Sun.name);
@@ -667,7 +679,14 @@ namespace WolfArena.Game.Tests.World
         }
 
         /// Both world shaders are in Resources (so they ship) and compile for the phone's graphics APIs, every pass,
-        /// with the graphics levels' keywords.
+        /// with the graphics levels' keywords; uwrun's Editor runs without a GPU (-nographics), so nothing else compiles
+        /// them for GLES 3 or Vulkan before a phone would draw the map magenta. On both APIs Unity compiles a pass's
+        /// vertex and fragment programs together and the vertex-stage compile returns both (GLES 3: one GLSL text with
+        /// an "#ifdef VERTEX" and an "#ifdef FRAGMENT" part; Vulkan: one blob with two SMOL-V modules, the two stages'
+        /// SPIR-V); the fragment-stage compile returns no code. So the vertex-stage compile is the one that checks the
+        /// fragment code (lighting, normal maps, alpha clip, fog: an error planted in WorldBarrier's Frag fails it on
+        /// both APIs), and every program it returns must hold both stages: a Unity that compiled them apart would fail
+        /// here rather than leave the fragment code unchecked.
         [Test]
         public void WorldShaders_CompileForThePhone()
         {
@@ -704,12 +723,29 @@ namespace WolfArena.Game.Tests.World
                                         problems.Add(what + ": " + m.message + " " + m.messageDetails + " (" + m.file + ":" + m.line + ")");
                                 if (info.ShaderData == null || info.ShaderData.Length == 0)
                                     problems.Add(what + ": no code");
+                                else if (!HoldsBothStages(platform, info.ShaderData))
+                                    problems.Add(what + ": the program does not hold both stages (GLES 3: \"#ifdef VERTEX\" and "
+                                        + "\"#ifdef FRAGMENT\"; Vulkan: two SMOL-V modules); compile the fragment stage too");
                             }
                     }
                 }
             }
             None(problems);
             Assert.AreEqual(3 * 2 * 3 + 1 * 2 * 3, compiled, "variants compiled (World Map: 3 passes, World Barrier: 1)");
+        }
+
+        /// Whether a vertex-stage program holds the fragment stage as well (WorldShaders_CompileForThePhone says why):
+        /// GLES 3's GLSL text has both parts; Vulkan's blob has two SMOL-V modules, each starting with SMOL-V's magic
+        /// ("SMOL" as a little-endian uint32: the bytes "LOMS").
+        static bool HoldsBothStages(ShaderCompilerPlatform platform, byte[] code)
+        {
+            string text = Encoding.ASCII.GetString(code);
+            if (platform == ShaderCompilerPlatform.GLES3x)
+                return text.Contains("#ifdef VERTEX") && text.Contains("#ifdef FRAGMENT");
+            int modules = 0;
+            for (int at = text.IndexOf("LOMS", StringComparison.Ordinal); at >= 0; at = text.IndexOf("LOMS", at + 4, StringComparison.Ordinal))
+                modules++;
+            return modules == 2;
         }
 
         // ---------------------------------------------------------------- prop sets (drawn in STEP 1e)

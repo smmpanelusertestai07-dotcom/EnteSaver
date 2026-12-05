@@ -238,8 +238,15 @@ namespace WolfArena.Game.World
         /// "Graphics quality 0..3 (LOW..EXTREME): minor decoration hidden on LOW, small props cast shadows on HIGH /
         /// EXTREME only (containers, ramps and the high ground always do; props flat against the walls - roll-up doors,
         /// fire cabinets - and the thin bollards never do: their shadows are hardly visible but cost two draw calls per
-        /// part)." The small props are the prop sets (STEP 1e); the sun's soft-shadow filter (SOFT_MEDIUM on EXTREME,
-        /// SOFT_LOW below) is each graphics level's URP setting.
+        /// part)." The small props are the prop sets (STEP 1e).
+        /// NOT PORTED YET (open; the integrator's list): Godot's apply_quality also sets the sun's soft-shadow filter
+        /// (directional_soft_shadow_filter_set_quality: SOFT_LOW, the Compatibility renderer's 5-tap PCF, below
+        /// EXTREME; SOFT_MEDIUM, 13 taps, on EXTREME), and arena.gd turns the sun's shadows on from MEDIUM up. In URP
+        /// the filter is the level's URP asset (core's ProjectSetup: soft shadows only on HIGH and EXTREME, so MEDIUM
+        /// draws hard edges) and the light's UniversalAdditionalLightData.softShadowQuality, which this assembly cannot
+        /// set yet (WolfArena.Game does not reference URP's runtime); a light without that component gets URP's Low
+        /// filter (4 taps), so HIGH and EXTREME draw the same one. Wanted: soft shadows from MEDIUM up, URP's Low below
+        /// EXTREME and a higher filter on EXTREME, checked against Godot with a screenshot pair (STEP 1f).
         public void ApplyQuality(int g)
         {
             foreach (GameObject n in minor)
