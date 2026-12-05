@@ -2,8 +2,8 @@
 space, piece by piece as the owner's concept of it. Its own meshes come from the character pipeline
 (tools/character/char_config.py, stage B): a knit top made into a cropped zip jacket worn open with its
 sleeves pushed up, a tee under it, a hood lying behind the neck, cargo pants tapered into joggers,
-sneakers grown into high-tops, and the gear (a belt, straps down the thighs, a chain over the hip, a
-band round each wrist and a watch); it also wears the NEON STRIKER mask and the SHADOW OPS gloves
+sneakers grown into high-tops, and the gear (a belt, buckled straps down and round the thighs, a cargo
+pocket, a chain over the hip, a band round each wrist and a watch); it also wears the NEON STRIKER mask and the SHADOW OPS gloves
 (char_config.SHARED_PARTS), with textures of its own.
 
 How: every mesh is baked into a UV-space G-buffer (for each texel the triangle's rest-pose position
@@ -22,8 +22,9 @@ lossless, mipmaps):
   character_wolf_Jacket_glow.png 1024  their glow (emission mask, the neon blue: grey = strength)
   character_wolf_Tee.jpg          512  the tee: the big wolf head, the white undershirt, a chain
   character_wolf_Tee_glow.png     512
-  character_wolf_Gear.jpg         256  belt and buckle, straps, chain, wrist bands, watch
-  character_wolf_Gear_glow.png    256
+  character_wolf_Gear.jpg         512  belt and buckle, straps and their buckles, the thigh straps,
+                                       the cargo pocket, chain, wrist bands, watch
+  character_wolf_Gear_glow.png    512
   character_wolf_Joggers.jpg     1024  cargo joggers: cargo pockets, knee seams, ribbed cuffs
   character_wolf_Joggers_glow.png 1024
   character_wolf_Mask.jpg         256  the face mask with the wolf's fangs in line art
@@ -785,25 +786,71 @@ def paint_gear():
     glow = np.where(m, ring * 1.0 + hands * 0.8, glow)
     m, _, _, _ = rect("watch_side")
     put(m, GUNMETAL)
-    # the straps: black webbing, lit edges, a silver buckle, lit studs below it, a metal tip
-    for k in range(3):
+    # the straps (their rectangle holds STRAP_V_LEN m of strap, v0 at the free end): black webbing,
+    # a metal tip; the wide one studded between lit edges, the tab with one lit line down its middle,
+    # the long ones lit along both edges
+    for k, look in enumerate(("studs", "line", "edges")):
         m, uu, vv, (du, dv) = rect("strap%d" % k)
         c = np.empty((S, S, 3))
         c[:] = RIB_BLACK * 1.25
         c = c * (1 + 0.12 * np.sin(vv * 160 * np.pi))[..., None]
-        edge = (np.abs(uu - 0.13) < 0.07) | (np.abs(uu - 0.87) < 0.07)
-        c = blend(c, NEON, edge)
-        bk_v = 0.62 - 0.08 * k
-        buckle = (np.abs(vv - bk_v) < 0.04) & ((np.abs(vv - bk_v) > 0.022) | (np.minimum(uu, 1 - uu) < 0.16))
-        c = blend(c, SILVER, buckle)
+        if look == "line":
+            lit = np.abs(uu - 0.5) < 0.09
+        else:
+            lit = (np.abs(uu - 0.12) < 0.07) | (np.abs(uu - 0.88) < 0.07)
+        c = blend(c, NEON, lit)
         studs = np.zeros_like(uu, bool)
-        for sv in np.arange(bk_v - 0.12, 0.06, -0.085):
-            studs |= np.hypot((uu - 0.5) * du, (vv - sv) * dv) < 0.0105
-        c = blend(c, NEON_CORE * 0.7 + NEON * 0.3, studs)
+        if look == "studs":
+            for sv in np.arange(0.07, 1.0, 0.075):
+                studs |= np.hypot((uu - 0.5) * du, (vv - sv) * dv) < 0.0105
+            c = blend(c, NEON_CORE * 0.7 + NEON * 0.3, studs)
         tip = vv < 0.035
         c = blend(c, SILVER * 0.85, tip)
         put(m, c)
-        glow = np.where(m, np.maximum(edge * 0.95, studs * 1.0) * ~buckle * ~tip, glow)
+        glow = np.where(m, np.maximum(lit * 0.95, studs * 1.0) * ~tip, glow)
+    # the straps round the left thigh: webbing with a lit line round the middle
+    m, uu, vv, _ = rect("legband")
+    c = np.empty((S, S, 3))
+    c[:] = RIB_BLACK * 1.25
+    lit = np.abs(vv - 0.5) < 0.16
+    c = blend(c, NEON, lit)
+    put(m, c)
+    glow = np.where(m, lit * 0.9, glow)
+    # the strap buckles: a silver frame round a lit bar
+    m, uu, vv, _ = rect("sbuckle")
+    frame = np.minimum.reduce([uu, 1 - uu, vv, 1 - vv]) < 0.2
+    bar = (np.abs(vv - 0.5) < 0.12) & (np.abs(uu - 0.5) < 0.3)
+    c = np.where(frame[..., None], SILVER * (0.85 + 0.25 * vv)[..., None], np.array([0.03, 0.032, 0.036]))
+    c = blend(c, NEON_CORE * 0.4 + NEON * 0.6, bar)
+    put(m, c)
+    glow = np.where(m, bar * 0.9, glow)
+    m, _, _, _ = rect("metal")
+    put(m, GUNMETAL * 1.3)
+    # the cargo pocket: the joggers' black, stitched round, a small lit tag; its flap stitched, lit
+    # along its lower edge, a silver snap
+    for part in ("pocket", "flap"):
+        m, uu, vv, (du, dv) = rect(part)
+        c = np.empty((S, S, 3))
+        c[:] = JOGGER_BLACK * 0.92
+        c = c * grain
+        inset = np.minimum(np.minimum(uu, 1 - uu) * du, np.minimum(vv, 1 - vv) * dv)
+        st = (np.abs(inset - 0.012) < 0.0025) & (np.sin((uu * du + vv * dv) * 900) > 0)
+        c = blend(c, np.array([0.34, 0.35, 0.38]), st)
+        g_ = np.zeros_like(uu)
+        if part == "pocket":
+            tag = (np.abs(uu - 0.3) < 0.14) & (np.abs(vv - 0.72) < 0.05)
+            c = blend(c, NEON, tag)
+            g_ = tag * 1.0
+        else:
+            lit = (vv > 0.1) & (vv < 0.2) & (uu > 0.06) & (uu < 0.94)
+            snap = np.hypot((uu - 0.5) * du, (vv - 0.48) * dv) < 0.016
+            c = blend(c, NEON, lit)
+            c = blend(c, SILVER, snap)
+            g_ = lit * 0.95
+        put(m, c)
+        glow = np.where(m, g_, glow)
+    m, _, _, _ = rect("pocket_side")
+    put(m, JOGGER_BLACK * 0.6)
     # the chain: silver links, round and flat in turn
     m, uu, vv, (du, dv) = rect("chain")
     n_links = 30
@@ -1010,13 +1057,13 @@ def paint_gloves(glb, heads):
 
 
 def paint_shoes(glb):
-    """Black and white high-tops (the sneakers' sock grown by the pipeline into a padded shaft flush
-    with the shoe's collar; the joggers' cuffs cover its top): a black upper and shaft; a white toe
-    cap, white side panels along the bottom of the shoe rising toward the heel and a white heel
-    counter; white laces criss-crossed between silver eyelets on a dark tongue up the front; on
-    each outer ankle a black disc with the game's wolf mark in neon (the mark faces front, so it
-    reads the same on both feet, whose UVs are mirrored); a white rim over a midsole lit blue all
-    round (the outfit's signature from afar), a dark outsole with lit tread."""
+    """Black and white high-tops as in the concept (the sneakers' sock grown by the pipeline into a
+    padded shaft flush with the shoe's collar; the joggers' cuffs cover its top): a black toe box,
+    vamp and sides, a padded white collar round the ankle with a lit seam under it, a white heel tab;
+    white laces criss-crossed between silver eyelets on a black tongue up the front; on each outer
+    ankle a black disc with the game's wolf mark in neon (the mark faces front, so it reads the same
+    on both feet, whose UVs are mirrored); a thick white midsole over a sole lit blue all round (the
+    outfit's signature from afar), a dark outsole with lit tread."""
     S = 512
     b = Bake(glb, SHOES, S, pad=6)
     base = luminance_detail(glb.image("neon_Shoes"), S, 0.6)
@@ -1030,18 +1077,19 @@ def paint_shoes(glb):
     col[:] = black                                                # black upper and shaft
     col *= base[..., None]
     white = WHITE * base[..., None]
-    # white toe cap; white side panels along the bottom (their top edge rises from the toe cap to
-    # the heel, a soft curve); a white heel counter
-    col = blend(col, white, (z > 0.15) & (y < 0.075) & (y > 0.026))
-    panel_top = np.interp(z, [-0.06, 0.02, 0.15], [0.072, 0.062, 0.045])
-    sides = (np.abs(nx) > 0.3) & (y > 0.026)
-    col = blend(col, white, sides * smooth_band(panel_top - y, 0.0, 1.0, 0.0015))
-    col = blend(col, white, (nz < -0.45) & (y < 0.085) & (y > 0.026))
+    # the padded white collar round the ankle (its lower edge dipping toward the heel), a lit seam
+    # under it; a white heel tab
+    collar_lo = np.interp(z, [-0.06, 0.02, 0.10], [0.095, 0.105, 0.112])
+    collar = smooth_band(y - collar_lo, 0.0, 1.0, 0.0015)
+    col = blend(col, white, collar)
+    seam = np.abs(y - collar_lo + 0.004) < 0.0016
+    col = blend(col, NEON, seam)
+    col = blend(col, white, (nz < -0.5) & (y < 0.1) & (y > 0.04) & (np.abs(x - cx) < 0.012))
     # the tongue up the front of the foot and the shaft, laces criss-crossed between eyelets
     u = (x - cx) / 0.013                                          # across the lacing, eyelets at +-1.2
     v = (y - 0.072) / 0.0125                                      # up it, an eyelet row per unit
     front = (nz > 0.35) & (y > 0.068) & (y < 0.2)
-    col = blend(col, np.array([0.05, 0.052, 0.06]), front & (np.abs(u) < 1.45))
+    col = blend(col, np.array([0.045, 0.047, 0.054]) * base[..., None], front & (np.abs(u) < 1.45))
     col = col * (1 + 0.5 * (front & (np.abs(np.abs(u) - 1.45) < 0.08)))[..., None]   # the tongue's edge
     lace = np.zeros_like(u)
     for k_ in (1, -1):
@@ -1067,9 +1115,9 @@ def paint_shoes(glb):
         mark = np.maximum(sample(lines, u_, v_), sample(eyes, u_, v_)) * ok
         col = blend(col, NEON, mark)
         disc_glow = np.maximum(disc_glow, np.maximum(mark, ring * 0.8))
-    # a white rim over the midsole, the midsole lit blue, a dark outsole with lit tread
-    rim = (y <= 0.031) & (y > 0.0245)
-    col = blend(col, WHITE * 0.95, rim)
+    # a thick white midsole over the sole lit blue, a dark outsole with lit tread
+    rim = (y <= 0.040) & (y > 0.0245)
+    col = blend(col, WHITE * 0.95 * (0.9 + 0.1 * base)[..., None], rim)
     mid = (y <= 0.0245) & (y > 0.005)
     lit = NEON * 0.85 + NEON_CORE * 0.15 * np.clip(1 - np.abs(y - 0.015) / 0.008, 0, 1)[..., None]
     col = blend(col, lit, mid)
@@ -1077,7 +1125,7 @@ def paint_shoes(glb):
     col = blend(col, np.array([0.06, 0.065, 0.075]), sole)
     tread = sole & (np.sin(z / 0.012 * 2 * np.pi) > 0.6)
     col = blend(col, NEON * 0.85, tread)
-    glow = np.clip(np.maximum.reduce([mid * 1.0, tread * 0.7, disc_glow]), 0, 1)
+    glow = np.clip(np.maximum.reduce([mid * 1.0, tread * 0.7, disc_glow, seam * 0.8]), 0, 1)
     glow = np.maximum(glow, ndimage.gaussian_filter(glow, 1.0) * 0.6)
     return b, col, glow
 
@@ -1105,13 +1153,15 @@ def update_manifest(skins):
             "(drawn down under the belt, what the jacket hides culled), the monk's hood lying off the head shortened "
             "and laid on the back, the cortu cargo pants tapered into joggers (their waistband cut under the belt, "
             "their cuffs over the high-tops), shoes05 with its sock widened into high-top shafts, and the gear made "
-            "by stage B (belt and buckle, three straps, a chain, wrist bands, a watch); plus the NEON STRIKER mask "
+            "by stage B (belt and buckle, four straps down the thighs with their buckles, two round the left thigh, a "
+            "cargo pocket with its flap, a chain, wrist bands, a watch); plus the NEON STRIKER mask "
             "and the SHADOW OPS gloves. Textures painted by tools/character/make_wolf_bundle.py: black jacket "
             "with neon piping, ribbed hem and cuffs, sleeve stripes, welt pockets, a wolf and a claw badge, the "
             "game's wolf mark on the back; the hood in the jacket's atlas, its rim piped; a black tee with the big "
             "wolf head, a claw mark, a white undershirt below and a chain with a fang; joggers with cargo pockets "
-            "and lit cuffs; the gear's straps with lit edges and studs, lit wrist bands; a mask with the wolf's "
-            "fangs; fingerless gloves (alpha) with lit hexagons; black and white high-tops with lit soles; glow "
+            "and lit cuffs; the gear's straps with lit edges, a lit line or studs, lit wrist bands; a mask with the "
+            "wolf's fangs; fingerless gloves (alpha) with lit hexagons; black high-tops with a white collar and "
+            "midsole over lit soles; glow "
             "(emission) masks for the neon parts. Sources: " + SOURCES + ".")
     m["notes"] = [n for n in m.get("notes", []) if not n.startswith("NIGHT ALPHA")] + [note]
     with open(path, "w") as f:

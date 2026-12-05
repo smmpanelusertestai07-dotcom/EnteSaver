@@ -126,10 +126,12 @@ SHARED_PARTS = {
     "wolf": ["Outfit_neon_Mask", "Outfit_shadow_Gloves"],
 }
 # NIGHT ALPHA's gear (one mesh, "Outfit_wolf_Gear", built by stage B on the fitted outfit: a belt and
-# its buckle, a lit band round each wrist and a watch on the left one, straps hanging down the thighs,
-# a chain over the left hip): where each part lies in its texture, (u0, v0, u1, v1) in Blender's UV
+# its buckle, a lit band round each wrist and a watch on the left one, straps down the thighs with
+# their buckles, two straps round the left thigh, a cargo pocket and its flap on the right thigh, a
+# chain over the left hip): where each part lies in its texture, (u0, v0, u1, v1) in Blender's UV
 # space (v up). tools/character/make_wolf_bundle.py paints the texture by these rectangles; along a
-# strap or the chain v runs up (v1 at the belt), round the belt and the bands u runs from the front.
+# strap or the chain v runs up (v0 at its free end; a strap's rectangle holds build_stage_b's
+# STRAP_V_LEN metres of it), round the belt and the bands u runs from the front.
 WOLF_GEAR_UV = {
     "belt": (0.0, 0.86, 1.0, 1.0), "belt_edge": (0.0, 0.81, 1.0, 0.845),
     "band_l": (0.0, 0.71, 0.5, 0.79), "band_r": (0.5, 0.71, 1.0, 0.79), "band_edge": (0.0, 0.655, 1.0, 0.695),
@@ -137,6 +139,8 @@ WOLF_GEAR_UV = {
     "watch": (0.33, 0.43, 0.47, 0.61), "watch_side": (0.49, 0.43, 0.53, 0.61),
     "strap0": (0.58, 0.02, 0.68, 0.62), "strap1": (0.71, 0.02, 0.81, 0.62), "strap2": (0.84, 0.02, 0.94, 0.62),
     "chain": (0.03, 0.02, 0.13, 0.40),
+    "legband": (0.15, 0.02, 0.56, 0.08), "pocket": (0.15, 0.10, 0.33, 0.41), "flap": (0.35, 0.29, 0.56, 0.41),
+    "pocket_side": (0.35, 0.235, 0.56, 0.27), "sbuckle": (0.35, 0.10, 0.44, 0.215), "metal": (0.46, 0.10, 0.56, 0.215),
 }
 
 BODY_PARTS = ["Body_Head", "Body_Torso", "Body_ArmsUpper", "Body_ArmsLower", "Body_Hands",

@@ -148,8 +148,9 @@ func _wearing() -> void:
 ## - its sleeves are pushed up: they end between a third and two thirds down the forearm, and the
 ##   forearms show (Body_ArmsLower is not hidden);
 ## - the tee's white hem shows under it: the tee reaches at least 3 cm lower in front;
-## - the gear (belt, straps, chain, pockets, wrist lights) is one small mesh (at most 1600
-##   triangles) and the whole outfit keeps to at most 12500 triangles (SHADOW OPS: 11873).
+## - the gear (belt, straps, chain, pocket, wrist lights) is one small mesh (at most 1600 triangles)
+##   with straps down the front of both thighs, where the lobby's camera sees them past the hands;
+##   the whole outfit keeps to at most 12500 triangles (SHADOW OPS: 11873).
 func _shape() -> void:
 	var id := CharacterModel.LEGENDARY_ID
 	var def := CharacterModel.bundle_def(id)
@@ -195,6 +196,16 @@ func _shape() -> void:
 			tee_front = minf(tee_front, p.y)
 	_check(tee_front < low_front - 0.03,
 		"the tee's white hem shows under the jacket (%.3f m under %.3f m)" % [tee_front, low_front])
+	var front_l := 0
+	var front_r := 0
+	for p in _rest_verts(m, m.meshes.get("Outfit_wolf_Gear")):
+		if p.z > 0.04 and p.y > 0.55 and p.y < 0.95:
+			if p.x > 0.03:
+				front_l += 1
+			elif p.x < -0.03:
+				front_r += 1
+	_check(front_l >= 8 and front_r >= 8,
+		"straps hang down the front of both thighs (%d, %d vertices)" % [front_l, front_r])
 	var tris := {}
 	var total := 0
 	for n: String in def.meshes:

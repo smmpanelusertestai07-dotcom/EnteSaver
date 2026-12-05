@@ -294,7 +294,7 @@
   },
   {
    "name": "Outfit_wolf_Gear",
-   "triangles": 848,
+   "triangles": 1292,
    "category": "outfit",
    "bundle": "wolf"
   },
@@ -318,7 +318,7 @@
   },
   {
    "name": "Outfit_wolf_Shoes",
-   "triangles": 2198,
+   "triangles": 2200,
    "category": "outfit",
    "bundle": "wolf"
   },
@@ -505,9 +505,9 @@
      "roughness": 0.55
     }
    },
-   "outfit_triangles": 11557,
-   "total_triangles_with_full_body_hair": 34957,
-   "visible_triangles_when_hide_applied": 30521,
+   "outfit_triangles": 12003,
+   "total_triangles_with_full_body_hair": 35403,
+   "visible_triangles_when_hide_applied": 30967,
    "made_by": "its meshes: the character pipeline (tools/character/char_config.py, build_stage_b.py); its textures: tools/character/make_wolf_bundle.py (UV-space painting)"
   }
  ],
@@ -730,10 +730,10 @@
   "All outfit materials are double-sided (glTF doubleSided) because garments contain legitimate inner faces (collars, hems, liners, cap brim); body, eyes and hair are single-sided.",
   "The skin-tight ROOKIE tee is grown 6 mm along its normals in the game (CharacterModel.TEE_GROW_M) so the skin and the shorts stay under it in every pose.",
   "No twist bones in the game_engine rig: forearm roll is carried by the hand bone, so extreme wrist twists can pinch slightly at the wrist.",
-  "NIGHT ALPHA (wolf) = its own pieces from the pipeline (stage B), as the owner's concept: the fisherman sweater made into a cropped zip jacket worn open (sleeves cut at mid-forearm and bunched, the body cut at the belt line, the front cut open, the cut edges turned in as facings), the tucked t-shirt under it (drawn down under the belt, what the jacket hides culled), the monk's hood lying off the head shortened and laid on the back, the cortu cargo pants tapered into joggers (their waistband cut under the belt, their cuffs over the high-tops), shoes05 with its sock widened into high-top shafts, and the gear made by stage B (belt and buckle, three straps, a chain, wrist bands, a watch); plus the NEON STRIKER mask and the SHADOW OPS gloves. Textures painted by tools/character/make_wolf_bundle.py: black jacket with neon piping, ribbed hem and cuffs, sleeve stripes, welt pockets, a wolf and a claw badge, the game's wolf mark on the back; the hood in the jacket's atlas, its rim piped; a black tee with the big wolf head, a claw mark, a white undershirt below and a chain with a fang; joggers with cargo pockets and lit cuffs; the gear's straps with lit edges and studs, lit wrist bands; a mask with the wolf's fangs; fingerless gloves (alpha) with lit hexagons; black and white high-tops with lit soles; glow (emission) masks for the neon parts. Sources: toigo_fisherman_sweater and toigo_basic_tucked_t-shirt (by MRT, pack shirts01), shoes05 (MakeHuman system assets), donitz_monk_robe_hood_off (by Donitz, pack suits02), cortu_cargo_pants (by Cortu, pack pants01), joepal_medical_mouth_protection (by Joel Palmius, pack masks01), toigo_gloves_short (by MargaretToigo, pack gloves01): all CC0 1.0, static.makehumancommunity.org/assets/assetpacks; the gear is made by stage B itself."
+  "NIGHT ALPHA (wolf) = its own pieces from the pipeline (stage B), as the owner's concept: the fisherman sweater made into a cropped zip jacket worn open (sleeves cut at mid-forearm and bunched, the body cut at the belt line, the front cut open, the cut edges turned in as facings), the tucked t-shirt under it (drawn down under the belt, what the jacket hides culled), the monk's hood lying off the head shortened and laid on the back, the cortu cargo pants tapered into joggers (their waistband cut under the belt, their cuffs over the high-tops), shoes05 with its sock widened into high-top shafts, and the gear made by stage B (belt and buckle, four straps down the thighs with their buckles, two round the left thigh, a cargo pocket with its flap, a chain, wrist bands, a watch); plus the NEON STRIKER mask and the SHADOW OPS gloves. Textures painted by tools/character/make_wolf_bundle.py: black jacket with neon piping, ribbed hem and cuffs, sleeve stripes, welt pockets, a wolf and a claw badge, the game's wolf mark on the back; the hood in the jacket's atlas, its rim piped; a black tee with the big wolf head, a claw mark, a white undershirt below and a chain with a fang; joggers with cargo pockets and lit cuffs; the gear's straps with lit edges, a lit line or studs, lit wrist bands; a mask with the wolf's fangs; fingerless gloves (alpha) with lit hexagons; black high-tops with a white collar and midsole over lit soles; glow (emission) masks for the neon parts. Sources: toigo_fisherman_sweater and toigo_basic_tucked_t-shirt (by MRT, pack shirts01), shoes05 (MakeHuman system assets), donitz_monk_robe_hood_off (by Donitz, pack suits02), cortu_cargo_pants (by Cortu, pack pants01), joepal_medical_mouth_protection (by Joel Palmius, pack masks01), toigo_gloves_short (by MargaretToigo, pack gloves01): all CC0 1.0, static.makehumancommunity.org/assets/assetpacks; the gear is made by stage B itself."
  ],
  "triangles_body_head_hair_face": 23400,
- "glb_size_mb": 4.64,
+ "glb_size_mb": 4.689,
  "textures": [
   {
    "name": "skin_body",

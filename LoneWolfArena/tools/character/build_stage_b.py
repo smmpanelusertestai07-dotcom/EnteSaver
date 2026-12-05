@@ -510,6 +510,24 @@ for side in (1, -1):
         v.co.x, v.co.y = (np.array(v.co[:2]) - d) + d / r * target
         moved += 1
     print("wolf shoes: side %+d, %d sock verts reshaped into the shaft" % (side, moved))
+# chunkier high-tops, as the concept's: each shoe grown across and along the foot round its own
+# centre, fully from the sole up to WOLF_CHUNKY's first height, easing out by its second (the
+# collar, where the shaft comes out of the shoe); the soles stay on the ground, the shafts and so
+# the joggers' cuffs over them as they are
+WOLF_CHUNKY = (1.09, 0.075, 0.115)
+bco = np.array([v.co[:] for v in boots.data.vertices])
+for side in (1, -1):
+    mine = np.array(sorted(i for i in shoe_ids if np.sign(bco[i, 0]) == side))
+    c_foot = bco[mine, :2].mean(0)
+    k_max, z_full, z_none = WOLF_CHUNKY
+    grown = 0
+    for v in boots.data.vertices:
+        if np.sign(v.co.x) != side or v.co.z >= z_none:
+            continue
+        k = 1.0 + (k_max - 1.0) * smooth01((z_none - v.co.z) / (z_none - z_full))
+        v.co.x, v.co.y = c_foot + (np.array(v.co[:2]) - c_foot) * k
+        grown += 1
+    print("wolf shoes: side %+d, %d verts grown up to %.2fx" % (side, grown, k_max))
 jog = bpy.data.objects["Outfit_wolf_Joggers"]
 CUFF_Z = 0.185                     # the joggers end 3.5 cm under the shafts' top: the cuff overlaps it
 bco = np.array([v.co[:] for v in boots.data.vertices])
@@ -1186,15 +1204,30 @@ wolf_jacket_edges()
 
 
 # NIGHT ALPHA's gear: one mesh with its own small texture (make_wolf_bundle.py paints it by the UV
-# rectangles CFG.WOLF_GEAR_UV), built on the fitted garments in the rest pose: a belt (BELT_Z) with a
-# buckle over the joggers' cut waistband and the tee's tucked hem; a band round each wrist over the
-# gloves' cuff, a watch on the left one; three straps hanging from under the belt down the thighs
-# (two straight down the outside of the left thigh, one across the right thigh); a chain looping from
-# the belt over the left hip. Every part keeps GEAR_GAP clear of the cloth under it.
+# rectangles CFG.WOLF_GEAR_UV), built on the fitted garments in the rest pose, as the owner's concept
+# has them: a belt (BELT_Z) with a buckle over the joggers' cut waistband and the tee's tucked hem; a
+# band round each wrist over the gloves' cuff, a watch on the left one; straps from under the belt
+# down the FRONT of the thighs where the lobby's camera sees them (a wide studded one across the
+# right thigh, a short buckled tab beside it, a long buckled one down the left thigh and a lit one
+# hanging down its outside), two buckled straps round the left thigh, a cargo pocket with a flap on
+# the outside of the right thigh; a chain looping from the belt over the left hip. Every part keeps
+# GEAR_GAP clear of the cloth under it.
 GEAR_GAP = 0.004
-# straps: (side, (angle round the thigh at the top, at the end) from the front toward the outside,
-# rad, the end's height, half width, m)
-WOLF_STRAPS = [(1, (1.0, 1.1), 0.56, 0.011), (1, (1.55, 1.65), 0.62, 0.010), (-1, (0.12, 1.25), 0.53, 0.012)]
+# straps (on the front, where the hands hanging beside the thighs leave them in sight): side (+1 the
+# left thigh, -1 the right), its path from its free end up to the belt as
+# (angle round the thigh from its front toward the outside, rad; height, m) points (the top one's
+# height None: just under the belt), half width (m), UV rectangle, the heights of its buckles
+WOLF_STRAPS = [
+    (-1, [(0.66, 0.565), (0.58, 0.66), (0.36, 0.76), (0.0, 0.88), (-0.30, None)], 0.017, "strap0", []),
+    (-1, [(0.92, 0.845), (0.86, None)], 0.012, "strap1", [0.885]),
+    (1, [(0.46, 0.60), (0.40, 0.75), (0.30, None)], 0.013, "strap2", [0.80]),
+    (1, [(1.78, 0.53), (1.72, None)], 0.011, "strap2", []),
+]
+STRAP_V_LEN = 0.65            # the straps' texture runs this long (m): studs and tips keep their size
+# straps round the left thigh: heights (m), half width, the buckle's angle round the thigh
+WOLF_THIGH_BANDS = ([0.72, 0.665], 0.008, 1.05)
+# the cargo pocket on the outside of the right thigh: angles round the thigh, heights, its flap's top
+WOLF_POCKET = ((1.25, 2.05), (0.60, 0.775), 0.81)
 # the chain: angles round the waist (from the front toward the left), its lowest point's height
 WOLF_CHAIN = (0.55, 2.25, 0.875)
 
@@ -1266,9 +1299,9 @@ class MeshBuilder:
                 else:                                               # faces down it
                     self.face([a, d_, c_, b], [(ua, f1), (ua, f0), (ub, f0), (ub, f1)])
 
-    def ribbon(self, pts, nrm, half, uv):
+    def ribbon(self, pts, nrm, half, uv, v_len=None):
         """A strap along pts (n, 3) lying on normals nrm, half wide; u across, v up it (pts[0] is
-        its lower end)."""
+        its lower end): spread over the rectangle, or v_len metres of strap to its full height."""
         u0, v0, u1, v1 = uv
         n = len(pts)
         ids = []
@@ -1277,8 +1310,13 @@ class MeshBuilder:
             w = np.cross(nrm[i], t)
             w /= max(np.linalg.norm(w), 1e-9)
             ids.append((self.vert(pts[i] - w * half), self.vert(pts[i] + w * half)))
+        if v_len:
+            arc = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
+            vs = v0 + (v1 - v0) * np.minimum(arc / v_len, 1.0)
+        else:
+            vs = v0 + (v1 - v0) * np.arange(n) / (n - 1)
         for i in range(n - 1):
-            va, vb = v0 + (v1 - v0) * i / (n - 1), v0 + (v1 - v0) * (i + 1) / (n - 1)
+            va, vb = vs[i], vs[i + 1]
             # (wound so its normal faces out, away from the leg)
             self.face([ids[i][1], ids[i][0], ids[i + 1][0], ids[i + 1][1]], [(u1, va), (u0, va), (u0, vb), (u1, vb)])
 
@@ -1299,6 +1337,39 @@ class MeshBuilder:
                 ua, ub = u0 + (u1 - u0) * k / 4, u0 + (u1 - u0) * (k + 1) / 4
                 self.face([rings[i][k], rings[i][(k + 1) % 4], rings[i + 1][(k + 1) % 4], rings[i + 1][k]],
                           [(ua, va), (ub, va), (ub, vb), (ua, vb)])
+
+    def face_out(self, idx, uv, out):
+        """A face wound so its normal points along out (its corners in either order)."""
+        p = [np.array(self.co[i]) for i in idx[:3]]
+        if np.cross(p[1] - p[0], p[2] - p[1]) @ out < 0:
+            idx, uv = idx[::-1], uv[::-1]
+        self.face(idx, uv)
+
+    def slab(self, outer, inner, uv_face, uv_side, out):
+        """A raised patch (a pocket, its flap): outer (k, n, 3) rows (bottom to top) of n points
+        across it, inner the same points down on the cloth; its face on uv_face (u across, v up)
+        facing out, the walls round it on uv_side."""
+        k, n, _ = outer.shape
+        u0, v0, u1, v1 = uv_face
+        go = [[self.vert(outer[r, j]) for j in range(n)] for r in range(k)]
+        gi = [[self.vert(inner[r, j]) for j in range(n)] for r in range(k)]
+        for r in range(k - 1):
+            for j in range(n - 1):
+                ua, ub = u0 + (u1 - u0) * j / (n - 1), u0 + (u1 - u0) * (j + 1) / (n - 1)
+                va, vb = v0 + (v1 - v0) * r / (k - 1), v0 + (v1 - v0) * (r + 1) / (k - 1)
+                self.face_out([go[r][j], go[r][j + 1], go[r + 1][j + 1], go[r + 1][j]],
+                              [(ua, va), (ub, va), (ub, vb), (ua, vb)], out)
+        ring = ([(0, j) for j in range(n)] + [(r, n - 1) for r in range(1, k)]
+                + [(k - 1, j) for j in range(n - 2, -1, -1)] + [(r, 0) for r in range(k - 2, 0, -1)])
+        centre = outer.reshape(-1, 3).mean(0)
+        s0, t0, s1, t1 = uv_side
+        m = len(ring)
+        for i in range(m):
+            (ra, ja), (rb, jb) = ring[i], ring[(i + 1) % m]
+            mid = (outer[ra, ja] + outer[rb, jb]) * 0.5
+            ua, ub = s0 + (s1 - s0) * i / m, s0 + (s1 - s0) * (i + 1) / m
+            self.face_out([go[ra][ja], gi[ra][ja], gi[rb][jb], go[rb][jb]],
+                          [(ua, t1), (ua, t0), (ub, t0), (ub, t1)], mid - centre)
 
     def object(self, name):
         me_ = bpy.data.meshes.new(name)
@@ -1369,26 +1440,88 @@ def make_wolf_gear():
     r0 = float(prof(0.0)) + GEAR_GAP + 0.002
     g.box(np.array([0.0, cy - r0 - 0.004, (z0 + z1) / 2]), np.array([1.0, 0, 0]), np.array([0, 0, 1.0]),
           np.array([0, -1.0, 0]), (0.052, 0.034, 0.008), UV["buckle"], UV["buckle_side"])
-    # --- the straps, from under the belt down the thighs
+    # --- the straps, from under the belt down the thighs; their buckles; the straps round the left
+    # thigh; the cargo pocket on the right one
     bvh_j = BVHTree.FromObject(jog, dg)
-    for k, (side, (a_top, a_end), z_end, half) in enumerate(WOLF_STRAPS):
+
+    def thigh_axis(side, z):
         sfx = "l" if side > 0 else "r"
         hip = np.array(arm.matrix_world @ arm.data.bones["thigh_" + sfx].head_local)
         knee = np.array(arm.matrix_world @ arm.data.bones["calf_" + sfx].head_local)
+        c = hip + (knee - hip) * ((hip[2] - z) / (hip[2] - knee[2]))
+        return np.array([c[0], c[1], z])
+
+    def on_thigh(side, ang, z, lift, reach=0.4):
+        """The joggers' outside round the thigh at (ang, z), lifted off it; a short reach keeps the
+        ray off the other leg on the inner side."""
+        d = np.array([side * math.sin(ang), -math.cos(ang), 0.0])
+        p, n_ = ray_to_axis(bvh_j, thigh_axis(side, z), d, reach)
+        return (None, None, d) if p is None else (p + n_ * lift, n_, d)
+
+    def buckle_at(ps, ns, z, half):
+        i = int(np.argmin(np.abs(ps[:, 2] - z)))
+        t = ps[min(i + 1, len(ps) - 1)] - ps[max(i - 1, 0)]
+        t /= max(np.linalg.norm(t), 1e-9)
+        w = np.cross(ns[i], t)
+        w /= max(np.linalg.norm(w), 1e-9)
+        g.box(ps[i] + ns[i] * 0.003, w, t, ns[i], (2 * half + 0.008, 0.024, 0.005), UV["sbuckle"], UV["metal"])
+
+    z_top = z0 + 0.012
+    for side, path, half, uv_key, buckles in WOLF_STRAPS:
+        angs = np.array([a for a, _ in path])
+        zs = np.array([z_top if h is None else h for _, h in path])
+        # resampled evenly along the path (about 2.5 cm a segment)
+        seg = np.hypot(np.diff(angs) * 0.09, np.diff(zs))
+        arc = np.concatenate([[0.0], np.cumsum(seg)])
+        n_seg = max(2, int(math.ceil(arc[-1] / 0.025)))
         ps, ns = [], []
-        n_seg = 12
-        for i in range(n_seg + 1):
-            f = i / n_seg                                          # 0 at the lower end
-            z = z_end + (z0 + 0.012 - z_end) * f
-            ang = a_end + (a_top - a_end) * f
-            c = hip + (knee - hip) * ((hip[2] - z) / (hip[2] - knee[2]))
-            d = np.array([side * math.sin(ang), -math.cos(ang), 0.0])
-            p, n_ = ray_to_axis(bvh_j, np.array([c[0], c[1], z]), d)
-            if p is None:
-                continue
-            ps.append(p + n_ * (GEAR_GAP + 0.003))
-            ns.append(n_)
-        g.ribbon(np.array(ps), np.array(ns), half, UV["strap%d" % k])
+        for a in np.linspace(0.0, arc[-1], n_seg + 1):
+            p, n_, _ = on_thigh(side, float(np.interp(a, arc, angs)), float(np.interp(a, arc, zs)), GEAR_GAP + 0.005)
+            if p is not None:
+                ps.append(p)
+                ns.append(n_)
+        ps, ns = np.array(ps), np.array(ns)
+        g.ribbon(ps, ns, half, UV[uv_key], v_len=STRAP_V_LEN)
+        for zb in buckles:
+            buckle_at(ps, ns, zb, half)
+    heights, b_half, b_ang = WOLF_THIGH_BANDS
+    for zb in heights:
+        nb_ = 20
+        angs = np.linspace(-np.pi, np.pi, nb_, endpoint=False)
+        rows = []
+        for dz in (-b_half, b_half):
+            row = []
+            for a in angs:
+                p, n_, d = on_thigh(1, float(a), zb + dz, GEAR_GAP + 0.002, 0.13)
+                row.append(p if p is not None else thigh_axis(1, zb + dz) + d * 0.08)
+            rows.append(row)
+        g.band(np.array(rows), UV["legband"], UV["band_edge"])
+        p, n_, _ = on_thigh(1, b_ang, zb, GEAR_GAP + 0.004, 0.13)
+        up = np.array([0.0, 0.0, 1.0])
+        w = np.cross(up, n_)
+        w /= np.linalg.norm(w)
+        g.box(p, w, up, n_, (0.026, 2 * b_half + 0.008, 0.005), UV["sbuckle"], UV["metal"])
+    # the pocket: a slab on the thigh, fuller in the middle; its flap over the top, a little wider
+    (pa0, pa1), (pz0, pz1), fz1 = WOLF_POCKET
+    for a0_, a1_, za, zb_, lift, bulge, uv_face, k_rows in ((pa0, pa1, pz0, pz1, 0.006, 0.006, "pocket", 5),
+                                                         (pa0 - 0.06, pa1 + 0.06, pz1 - 0.028, fz1, 0.013, 0.002, "flap", 2)):
+        outer, inner = [], []
+        for r in range(k_rows):
+            z = za + (zb_ - za) * r / (k_rows - 1)
+            ro, ri = [], []
+            for j in range(6):
+                f = j / 5
+                p, n_, d = on_thigh(-1, a0_ + (a1_ - a0_) * f, z, 0.0)
+                if p is None:
+                    p, n_ = thigh_axis(-1, z) + d * 0.09, d
+                full = bulge * math.sin(math.pi * f) * math.sin(math.pi * (0.15 + 0.7 * r / (k_rows - 1)))
+                ro.append(p + n_ * (GEAR_GAP + lift + full))
+                ri.append(p - n_ * 0.002)
+            outer.append(ro)
+            inner.append(ri)
+        mid_a = (a0_ + a1_) * 0.5
+        out_dir = np.array([-math.sin(mid_a), -math.cos(mid_a), 0.0])
+        g.slab(np.array(outer), np.array(inner), UV[uv_face], UV["pocket_side"], out_dir)
     # --- the chain over the left hip: from the belt's lower edge, sagging round to the back
     a0, a1, z_low = WOLF_CHAIN
     ps, ns = [], []
@@ -1401,7 +1534,7 @@ def make_wolf_gear():
         p, n_ = ray_to_axis(bvh_j, np.array([0.0, cy, z]), d, 0.5)
         if p is None:
             continue
-        ps.append(p + n_ * (GEAR_GAP + 0.004))
+        ps.append(p + n_ * (GEAR_GAP + 0.009))           # (over the straps it crosses)
         ns.append(n_)
     g.tube(np.array(ps), np.array(ns), 0.0035, UV["chain"])
     # --- the wrist bands over the gloves' cuff, the watch on the left wrist's back
@@ -1456,7 +1589,8 @@ def make_wolf_gear():
                   UV["watch"], UV["watch_side"])
     gear = g.object("Outfit_wolf_Gear")
     gear["mhclo"] = ""
-    print("wolf gear: %d tris (belt, buckle, %d straps, chain, wrist bands, watch)" % (tri_count(gear), len(WOLF_STRAPS)))
+    print("wolf gear: %d tris (belt, buckle, %d straps, %d thigh straps, pocket, chain, wrist bands, watch)"
+          % (tri_count(gear), len(WOLF_STRAPS), len(WOLF_THIGH_BANDS[0])))
     return gear
 
 
