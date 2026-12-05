@@ -9,7 +9,7 @@
 //   #/home  #/withdrawals?state=  #/users?q=&sort=  #/user/<id>  #/tx?q=&kind=&from=&to=&ref=
 //   #/tx?tab=orders&state=&q=  #/rooms?state=  #/settings?key=  #/admin  #/log?action=&target=
 // The frame: a side bar from 900 px; on a phone a top bar (the page's title, a back arrow) and a
-// bottom bar (HOME, WITHDRAWALS, USERS, MORE). A page shows grey shapes where it will be until its
+// bottom bar (HOME, WITHDRAWALS, PLAYERS, MORE). A page shows grey shapes where it will be until its
 // first answer comes (nothing jumps), and keeps what it shows while REFRESH reads it again.
 // Every change happens in a sheet (a dialog, from the bottom on a phone) that says what will
 // happen and acts only on YES. Its button is busy while the server works, and the change carries
@@ -214,7 +214,7 @@
     if (res.ok && body && body.ok === true) return body;
     const e = new ApiError(res.status, body);
     if (res.status === 401 && e.body.err === 'auth' && !quiet) {
-      loggedOut('Your login has ended (after 12 hours, after 2 hours without use, or by LOG OUT EVERYWHERE). Log in again.');
+      loggedOut('Your login has ended. Log in again.');
     }
     throw e;
   }
@@ -229,13 +229,13 @@
     if (typeof b.msg === 'string' && b.msg) return b.msg;
     switch (b.err) {
       case 'net':
-        return 'No answer from the server (no internet?). Try again: a change is never done twice.';
+        return 'No answer from the server. Check your internet and try again.';
       case 'auth':
         return 'Your login has ended. Log in again.';
       case 'csrf':
-        return 'The browser sent this from somewhere else, so it was refused. Reload the page.';
+        return 'Refused: this did not come from the panel. Reload the page.';
       case 'slow':
-        return `Too many wrong passwords. Wait ${Math.max(1, Math.ceil((b.wait || 60) / 60))} minutes, then try again.`;
+        return `Too many wrong passwords. Wait ${plural(Math.max(1, Math.ceil((b.wait || 60) / 60)), 'minute', 'minutes')}, then try again.`;
       case 'login':
         return 'Wrong name or password.';
       case 'big':
@@ -245,7 +245,7 @@
       case 'server':
         return 'The server had a problem. Try again in a minute.';
       case 'none':
-        return 'Not found (deleted?).';
+        return 'Not found. It may have been deleted.';
       case 'bad':
         return 'Something in the form is not right. Check it and try again.';
       default:
@@ -256,7 +256,7 @@
   // What a load that failed says (a page, more rows, a login: nothing that changes anything, so no
   // word about a change done twice); again: what to do once the connection is back.
   function loadErr(e, again) {
-    return isNet(e) ? `No answer from the server (no internet?). Check the connection, then ${again}.` : errText(e);
+    return isNet(e) ? `No answer from the server. Check your internet, then ${again}.` : errText(e);
   }
 
   function newOp() {
@@ -757,7 +757,7 @@
         return;
       }
       if (o.conflict && o.conflict(e, s)) return;
-      if (isNet(e)) msg.bad(`No answer from the server (no internet?). Press ${btn ? btn.textContent : 'YES'} again: a change is never done twice.`);
+      if (isNet(e)) msg.bad(`No answer from the server. Check your internet, then press ${btn ? btn.textContent : 'YES'} again: nothing is done twice.`);
       else msg.bad(errText(e));
       if (btn && btn.isConnected) btn.focus();
     }
@@ -805,7 +805,7 @@
   const NAV = [
     ['home', 'HOME', 'home'],
     ['withdrawals', 'WITHDRAWALS', 'withdraw'],
-    ['users', 'USERS', 'users'],
+    ['users', 'PLAYERS', 'users'],
     ['tx', 'TRANSACTIONS', 'tx'],
     ['rooms', 'ROOMS', 'rooms'],
     null,
@@ -816,14 +816,14 @@
   const TABS = [
     ['home', 'HOME', 'home'],
     ['withdrawals', 'WITHDRAWALS', 'withdraw'],
-    ['users', 'USERS', 'users'],
+    ['users', 'PLAYERS', 'users'],
   ];
   const MORE = [
-    ['tx', 'TRANSACTIONS', 'tx', 'Every coin that moved, and the coin orders'],
-    ['rooms', 'ROOMS', 'rooms', 'Paid rooms, FORCE REFUND'],
-    ['settings', 'SETTINGS', 'settings', 'Fees, coin packs, switches, the notice'],
+    ['tx', 'TRANSACTIONS', 'tx', 'Coin history and coin orders'],
+    ['rooms', 'ROOMS', 'rooms', 'Paid rooms and FORCE REFUND'],
+    ['settings', 'SETTINGS', 'settings', 'Fees, coin packs, switches, notice'],
     ['admin', 'ADMIN', 'admin', 'Your password and your logins'],
-    ['log', 'AUDIT LOG', 'log', 'Every change made in this panel'],
+    ['log', 'AUDIT LOG', 'log', 'Every change and login'],
   ];
 
   function frame() {
@@ -998,7 +998,7 @@
           null,
           h('div.login-brand', null, icon('mark'), h('h1', null, h('b', { text: 'WOLF ARENA' })), h('span', { text: 'ADMIN' })),
           form,
-          h('p.login-foot', { text: 'Every login is written in the audit log.' }),
+          h('p.login-foot', { text: 'Every login is kept in the AUDIT LOG.' }),
         ),
       ),
     );
@@ -1211,6 +1211,12 @@
     );
   }
 
+  // The entry fees held now: in how many rooms, open (waiting for players) and running.
+  function roomsText(r) {
+    const n = r.open + r.running;
+    return n ? `entry fees in ${plural(n, 'room', 'rooms')}: ${num(r.open)} open, ${num(r.running)} running` : 'no paid room is open or running';
+  }
+
   // DOWNLOADS: the download site's counter (wa-dl; nothing about who downloads). Not there before
   // the database has its table (migration 0010).
   function downloadsSection(dl) {
@@ -1243,7 +1249,7 @@
           h(
             'div.banner-body',
             null,
-            h('b', { text: 'MAINTENANCE IS ON: THE GAME IS CLOSED' }),
+            h('b', { text: 'MAINTENANCE: COINS CLOSED' }),
             h('p', { text: `Players see: ${d.maintenance}` }),
             h('div.btns', null, h('a.btn.btn-sm', { href: hrefOf('settings', { key: 'maintenance' }) }, icon('settings'), 'CHANGE IN SETTINGS')),
           ),
@@ -1254,7 +1260,7 @@
       needs.push(act('#/withdrawals', 'withdraw', 'WITHDRAWALS WAITING', rupees(d.withdrawals.coins), `${plural(d.withdrawals.n, 'request', 'requests')} to pay by UPI`));
     }
     if (d.orphans && d.orphans.n > 0) {
-      needs.push(act(hrefOf('tx', { tab: 'orders', state: 'orphan' }), 'refund', 'PAYMENTS TO REFUND', rupees(d.orphans.inr), `${plural(d.orphans.n, 'payment', 'payments')} came after a delete: refund by UPI`));
+      needs.push(act(hrefOf('tx', { tab: 'orders', state: 'orphan' }), 'refund', 'PAYMENTS TO REFUND', rupees(d.orphans.inr), `${plural(d.orphans.n, 'payment', 'payments')} for deleted players: refund by UPI`));
     }
     const limitHref = hrefOf('settings', { key: 'max_accounts' });
     if (d.accounts >= d.limit) {
@@ -1264,7 +1270,7 @@
     }
     const needBox = needs.length
       ? h('div.grid.grid-acts', null, needs)
-      : h('div.calm', null, h('span.act-ico', null, icon('check')), h('div', null, h('b', { text: 'NOTHING NEEDS YOU NOW' }), h('span', { text: 'No withdrawal is waiting and no payment needs a refund.' })));
+      : h('div.calm', null, h('span.act-ico', null, icon('check')), h('div', null, h('b', { text: 'NOTHING NEEDS YOU NOW' }), h('span', { text: 'No withdrawals waiting, no payments to refund.' })));
     const pct = d.limit > 0 ? Math.min(100, Math.round((d.accounts / d.limit) * 100)) : 100;
     const bar = h('i');
     bar.style.width = `${pct}%`;
@@ -1280,7 +1286,7 @@
         h(
           'div.grid.grid-stats',
           null,
-          stat('#/users', 'PLAYERS', 'users', [num(d.accounts), h('small', { text: `of ${num(d.limit)}` })], `${num(d.blocked)}\u00a0blocked, ${num(d.moved)}\u00a0moved`, meter),
+          stat('#/users', 'PLAYERS', 'users', [num(d.accounts), h('small', { text: `of ${num(d.limit)} max` })], `${num(d.blocked)}\u00a0blocked, ${num(d.moved)}\u00a0moved`, meter),
           stat('#/users', 'ONLINE NOW', 'phone', num(d.seen5m), `${num(d.seen24h)} in 24 hours`),
           stat(hrefOf('users', { sort: 'created' }), 'NEW TODAY', 'user', num(d.new_today), 'since midnight'),
           stat(hrefOf('tx', { tab: 'orders', state: 'paid' }), 'PAID TODAY', 'receipt', rupees(d.orders_today.inr), plural(d.orders_today.n, 'coin order', 'coin orders')),
@@ -1294,8 +1300,8 @@
           'div.grid.grid-3',
           null,
           stat(hrefOf('users', { sort: 'deposit' }), 'COINS', null, [icon('coin'), num(d.deposit)], 'in all DEPOSIT wallets'),
-          stat(hrefOf('users', { sort: 'winning' }), 'DIAMONDS', null, [icon('gem'), num(d.winning)], `in all WINNING wallets: ${rupees(d.winning)} if all are withdrawn`),
-          stat('#/rooms', 'IN ROOMS NOW', 'rooms', num(d.escrow), `fees held by ${num(d.rooms.open)} open and ${num(d.rooms.running)} running rooms`),
+          stat(hrefOf('users', { sort: 'winning' }), 'DIAMONDS', null, [icon('gem'), num(d.winning)], `in all WINNING wallets: ${rupees(d.winning)} if withdrawn`),
+          stat('#/rooms', 'IN ROOMS NOW', 'rooms', num(d.escrow), roomsText(d.rooms)),
         ),
       ),
       downloadsSection(d.downloads),
@@ -1308,7 +1314,7 @@
           h(
             'section.card',
             null,
-            h('div.card-head', null, h('h2.card-title', { text: 'GAME STATUS' }), d.maintenance ? badge('CLOSED', 'bad') : badge('OPEN', 'good')),
+            h('div.card-head', null, h('h2.card-title', { text: 'GAME STATUS' }), d.maintenance ? badge('COINS CLOSED', 'bad') : badge('OPEN', 'good')),
             h(
               'div.card-body',
               null,
@@ -1321,7 +1327,7 @@
             'section.card',
             null,
             h('div.card-head', null, icon('gift'), h('h2.card-title', { text: 'BONUS TO ALL' })),
-            h('div.card-body', null, h('p.help', { text: 'Give COINS or DIAMONDS to every open account at once, with a reason the players read.' }), h('div.btns', null, give)),
+            h('div.card-body', null, h('p.help', { text: 'Give COINS or DIAMONDS to every player at once.' }), h('div.btns', null, give)),
           ),
         ),
       ),
@@ -1333,15 +1339,15 @@
   function bonusSheet(after) {
     const amount = numInput({ maxLength: 5, placeholder: 'e.g. 10', enterKeyHint: 'next' });
     const fAmount = field('COINS FOR EACH PLAYER', amount, { hint: 'A whole number from 1 to 10,000.' });
-    const wallet = choice('WALLET', [['deposit', 'COINS', 'DEPOSIT: to play with', 'coin'], ['winning', 'DIAMONDS', 'WINNING: they can withdraw these', 'gem']], 'deposit');
+    const wallet = choice('WALLET', [['deposit', 'COINS', 'DEPOSIT: for entry fees', 'coin'], ['winning', 'DIAMONDS', 'WINNING: can be withdrawn', 'gem']], 'deposit');
     // (the wallet comes first, and the amount's label names what it gives: COINS or DIAMONDS)
     wallet.el.addEventListener('change', () => {
       fAmount.querySelector('.field-label').textContent = `${wallet.value === 'winning' ? 'DIAMONDS' : 'COINS'} FOR EACH PLAYER`;
     });
     const reason = textInput({ maxLength: 80, placeholder: 'e.g. Welcome bonus', enterKeyHint: 'done' });
-    const fReason = field('REASON (PLAYERS READ IT)', reason, { hint: 'Each player reads “Bonus: <reason>” in the coin history. The reason “Welcome bonus” is the one welcome bonus a player has.' });
+    const fReason = field('REASON (PLAYERS READ IT)', reason, { hint: 'Players see “Bonus: <reason>” in their coin history.' });
     const once = h('input', { type: 'checkbox', checked: true });
-    const onceBox = h('label.check', null, once, h('span', { text: 'Only players who never had a bonus with this reason (for “Welcome bonus”: also not the ones who got it when they joined).' }));
+    const onceBox = h('label.check', null, once, h('span', null, 'Only players who never got a bonus with this reason', h('small', { text: 'For “Welcome bonus”, the one from joining counts too.' })));
     const words = (w) => (w === 'winning' ? 'DIAMONDS' : 'COINS');
     const review = (p, count, total) => [
       h(
@@ -1358,7 +1364,7 @@
           h('dt', { text: 'REASON' }),
           h('dd', { text: p.reason }),
           h('dt', { text: 'WHO' }),
-          h('dd', { text: p.once ? 'Only players who never had it' : 'Every open account, even if it had it before' }),
+          h('dd', { text: p.once ? 'Only players who never got it' : 'Every player, even if they got it before' }),
         ),
       ),
       h('p.help', { text: 'Blocked and moved accounts get nothing.' }),
@@ -1376,19 +1382,19 @@
         if (!r) throw new Problem('Write the reason: the players read it.', fReason);
         const ask = { amount: a, wallet: wallet.value, reason: r, once: once.checked };
         const p = await api('GET', 'bonus/preview', { amount: a, wallet: ask.wallet, reason: r, once: ask.once ? 1 : 0 });
-        if (p.count < 1) throw new Problem('No player would get it: every open account had this bonus already, or there are none.');
+        if (p.count < 1) throw new Problem('No player would get it: they all got this bonus already.');
         return { payload: { ...ask, expect: p.count }, sig: JSON.stringify(ask), review: review(ask, p.count, p.total), yes: 'YES, GIVE IT' };
       },
       run: (p, op) => api('POST', 'bonus', { ...p, op }),
       again(e, c) {
         if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'count' || !(e.body.count > 0)) return null;
         c.payload.expect = e.body.count;
-        return { review: review(c.payload, e.body.count, e.body.total), note: `The number of players changed: ${num(e.body.count)} now. Check it and press YES again.` };
+        return { review: review(c.payload, e.body.count, e.body.total), note: `Now ${plural(e.body.count, 'player', 'players')} would get it. Check, then press YES again.` };
       },
       fieldOf: { amount: fAmount, reason: fReason },
       done(r, p) {
         after();
-        return r.again ? 'This bonus was given already: nothing more was paid.' : `Bonus given: ${plural(r.count, 'player', 'players')} got ${num(p.amount)} ${words(p.wallet)} each, ${num(r.total)} in all.`;
+        return r.again ? 'Given already: nothing more was paid.' : `Bonus given: ${num(p.amount)} ${words(p.wallet)} each to ${plural(r.count, 'player', 'players')}.`;
       },
     });
   }
@@ -1396,7 +1402,7 @@
   // ---------------------------------------------------------------- WITHDRAWALS
   const WD_TABS = [
     ['requested', 'WAITING'],
-    ['paid', 'DONE'],
+    ['paid', 'PAID'],
     ['rejected', 'REJECTED'],
     ['all', 'ALL'],
   ];
@@ -1421,7 +1427,7 @@
     const lede =
       st === 'requested'
         ? c.requested.n
-          ? h('p.lede', null, h('b', { text: rupees(c.requested.coins) }), ` to pay for ${plural(c.requested.n, 'request', 'requests')}, oldest first. Pay each one from your UPI app, then press DONE.`)
+          ? h('p.lede', null, h('b', { text: rupees(c.requested.coins) }), ` to pay for ${plural(c.requested.n, 'request', 'requests')}, oldest first. Pay each by UPI, then press PAID.`)
           : null
         : h('p.lede', { text: st === 'all' ? 'Every request, newest first.' : 'Newest first.' });
     const ctx = { counts, c };
@@ -1431,13 +1437,13 @@
       row: (w) => wdRow(w, ctx),
       empty:
         st === 'requested'
-          ? emptyBox('check', 'NOTHING IS WAITING', 'A new request shows here, oldest first.')
-          : emptyBox('withdraw', { paid: 'NONE PAID YET', rejected: 'NONE REJECTED', all: 'NO WITHDRAWALS YET' }[st], st === 'all' ? 'A player asks for one in the game: WITHDRAW, under DIAMONDS.' : ''),
+          ? emptyBox('check', 'NOTHING IS WAITING', 'New requests show up here.')
+          : emptyBox('withdraw', { paid: 'NONE PAID YET', rejected: 'NONE REJECTED', all: 'NO WITHDRAWALS YET' }[st], st === 'all' ? 'Players ask with WITHDRAW in the game.' : ''),
     });
     view.show(seg, lede, list, more);
   }
 
-  // One request: the rupees to pay, the player, the UPI id to pay to, DONE / REJECT (or the answer).
+  // One request: the rupees to pay, the player, the UPI id to pay to, PAID / REJECT (or the answer).
   // ctx: the page's counts, kept right after an answer (null on a player's page).
   function wdRow(w, ctx) {
     const el = h('div.wd');
@@ -1448,13 +1454,15 @@
       const tag = waiting
         ? h('span.badge', { cls: age > DAY_MS ? 'b-bad' : 'b-warm', title: 'Waiting for' }, icon('clock', 'ico-sm'), lasted(age))
         : w.state === 'paid'
-          ? badge('DONE', 'good')
+          ? badge('PAID', 'good')
           : badge('REJECTED', 'bad');
+      // (what the player spent on coins, which BUY BEFORE WITHDRAW asks for; null: the account is gone)
+      const bought = w.bought_inr === null || w.bought_inr === undefined ? null : Number(w.bought_inr) > 0 ? `Spent ${rupees(w.bought_inr)} on coins` : 'Never bought coins';
       const person = h(
         'div.who',
         null,
         avatar(w.pid, w.name),
-        h('div', null, h('div.name', null, who(w.pid, w.name)), h('div.meta', null, `Asked ${when(w.created)}`, w.bought_inr === null || w.bought_inr === undefined ? null : ` · Bought for ${rupees(w.bought_inr)}`, w.player && w.player !== 'open' ? [' ', stateBadge(w.player)] : null)),
+        h('div', null, h('div.name', null, who(w.pid, w.name)), h('div.meta', null, `Asked ${when(w.created)}`, bought ? ` · ${bought}` : null, w.player && w.player !== 'open' ? [' ', stateBadge(w.player)] : null)),
       );
       let end;
       if (waiting) {
@@ -1462,13 +1470,13 @@
           'div.wd-acts',
           null,
           button('REJECT', 'x', 'btn-soft-bad', () => answerSheet(w, 'rejected', update)),
-          button('DONE', 'check', 'btn-primary', () => answerSheet(w, 'paid', update)),
+          button('PAID', 'check', 'btn-primary', () => answerSheet(w, 'paid', update)),
         );
       } else {
         end = h(
           'div.wd-done',
           null,
-          h('b', { text: w.state === 'paid' ? 'DONE' : 'REJECTED' }),
+          h('b', { text: w.state === 'paid' ? 'PAID' : 'REJECTED' }),
           ` by ${w.by || '-'}${w.done_at ? `, ${when(w.done_at)}` : ''}`,
           w.note ? h('div', null, `${w.state === 'paid' ? 'Note' : 'Reason'}: `, w.note) : null,
         );
@@ -1507,7 +1515,7 @@
   function answerSheet(w, action, update) {
     const paid = action === 'paid';
     const note = textInput({ maxLength: 120, enterKeyHint: 'done', placeholder: paid ? 'e.g. the UTR of your payment' : '' });
-    const fNote = paid ? field('NOTE', note, { opt: 'OPTIONAL', hint: 'For your records, e.g. the bank reference.' }) : field('REASON (THE PLAYER READS IT)', note);
+    const fNote = field(paid ? 'NOTE (THE PLAYER READS IT)' : 'REASON (THE PLAYER READS IT)', note, { opt: paid ? 'OPTIONAL' : null });
     const name = w.name === null ? `deleted player ${short(w.pid)}` : w.name || '(no name)';
     changeSheet({
       title: paid ? 'MARK AS PAID' : 'REJECT THIS REQUEST',
@@ -1523,8 +1531,8 @@
           h('dl', null, h('dt', { text: 'PLAYER' }), h('dd', { text: name }), h('dt', { text: 'ASKED' }), h('dd', { text: `${when(w.created)} (${ago(w.created)})` })),
         ),
         paid
-          ? h('div.msg.msg-info', null, icon('info'), h('span', { text: 'Press YES only after the money has really been sent.' }))
-          : h('div.msg.msg-info', null, icon('info'), h('span', { text: `The ${num(w.amount)} DIAMONDS go back to the player's WINNING wallet. The player reads your reason.` })),
+          ? h('div.msg.msg-info', null, icon('info'), h('span', { text: 'Press YES only after you have sent the money.' }))
+          : h('div.msg.msg-info', null, icon('info'), h('span', { text: `The ${num(w.amount)} DIAMONDS go back to the player, with your reason.` })),
       ],
       fields: [fNote],
       submit: paid ? 'YES, I PAID IT' : 'YES, REJECT',
@@ -1545,15 +1553,15 @@
       },
       done(r, p) {
         update(r.state, state.user, p.note);
-        if (r.again) return 'This was answered already by the same press: nothing more changed.';
-        if (r.state === 'paid') return `Marked DONE: ${rupees(w.amount)} to ${w.upi}.`;
-        const moved = r.back_to && r.back_to !== w.pid ? ' (to the account the player moved to)' : '';
+        if (r.again) return 'Answered already: nothing more changed.';
+        if (r.state === 'paid') return `Marked as paid: ${rupees(w.amount)} to ${w.upi}.`;
+        const moved = r.back_to && r.back_to !== w.pid ? ' (their new account)' : '';
         return `Rejected: ${num(w.amount)} DIAMONDS went back to ${name}${moved}.`;
       },
     });
   }
 
-  // ---------------------------------------------------------------- USERS
+  // ---------------------------------------------------------------- PLAYERS
   const SORTS = [
     ['seen', 'LAST SEEN'],
     ['deposit', 'MOST COINS'],
@@ -1596,7 +1604,7 @@
       more: (after) => api('GET', 'users', { q, sort, after }),
       row: userRow,
       head,
-      empty: q ? emptyBox('search', 'NO PLAYER FOUND', 'Try a part of the name, or the first characters of the id.') : emptyBox('users', 'NO PLAYERS YET', ''),
+      empty: q ? emptyBox('search', 'NO PLAYER FOUND', 'Try part of the name, or the start of the id.') : emptyBox('users', 'NO PLAYERS YET', ''),
     });
     view.show(
       h('div.toolbar', null, searchForm(q, 'Search players: a name or the start of an id', 'Name or id', (t) => go(hrefOf('users', { q: t, sort: sortQ })))),
@@ -1722,7 +1730,7 @@
             null,
             h('b', { text: 'BLOCKED' }),
             d.block ? h('p', { text: `Blocked ${when(d.block.at)} by ${d.block.by}. Reason: ${d.block.reason || '-'}` }) : null,
-            h('p', { text: 'The game refuses this player: no matches, coins or chat. The coins stay.' }),
+            h('p', { text: 'Kept out of online play, coins and chat. Their coins stay.' }),
             h('div.btns', null, button('UNBLOCK', 'unlock', 'btn-sm', () => unblockSheet(a, reload))),
           ),
         ),
@@ -1737,7 +1745,7 @@
             'div.banner-body',
             null,
             h('b', { text: 'MOVED TO A NEW PHONE' }),
-            h('p', null, 'A recovery moved this player to a new account, ', when(a.closed_at), '. The coins are there now: change them there.'),
+            h('p', { text: `Moved with the recovery code, ${when(a.closed_at)}. The coins are on the new account now.` }),
             h('div.btns', null, h('a.btn.btn-sm', { href: userHref(a.moved_to) }, icon('user'), 'OPEN THE NEW ACCOUNT')),
           ),
         ),
@@ -1763,7 +1771,7 @@
         h(
           'div.wallets',
           null,
-          h('div.wallet', null, h('div.wallet-label', null, icon('coin'), 'COINS', badge('DEPOSIT')), fit(h('div.wallet-value', { text: num(a.deposit) })), h('small', { text: 'to play with' })),
+          h('div.wallet', null, h('div.wallet-label', null, icon('coin'), 'COINS', badge('DEPOSIT')), fit(h('div.wallet-value', { text: num(a.deposit) })), h('small', { text: 'for entry fees' })),
           h('div.wallet', null, h('div.wallet-label', null, icon('gem'), 'DIAMONDS', badge('WINNING')), fit(h('div.wallet-value', { text: num(a.winning) })), h('small', { text: `${rupees(a.winning)} if withdrawn` })),
         ),
       );
@@ -1776,7 +1784,7 @@
       // never DELETE a blocked player: its phone would be back at once as a new player
       if (a.state !== 'blocked') acts.push(button('DELETE', 'trash', 'btn-soft-bad', () => deleteSheet(a, reload)));
       main.push(h('div.acts', null, acts));
-      if (a.state === 'blocked') main.push(h('p.help', { text: 'No DELETE while blocked: a deleted phone starts again at once as a new player, with the welcome bonus. To let it start again, UNBLOCK, then DELETE.' }));
+      if (a.state === 'blocked') main.push(h('p.help', { text: 'No DELETE while blocked: the phone would come back at once as a new player. UNBLOCK first.' }));
       // DETAILS folds away on a phone (the history tabs come first there); open on a wide screen
       const det = h(
         'details.card.fold',
@@ -1790,7 +1798,7 @@
             ['LAST SEEN', `${when(a.seen)} (${ago(a.seen)})`],
             ['GAME', verText(a.ver)],
             ['COINS BOUGHT', num(a.paid_coins)],
-            ['BOUGHT FOR', a.bought_inr === null || a.bought_inr === undefined ? '-' : rupees(a.bought_inr)],
+            ['SPENT ON COINS', a.bought_inr === null || a.bought_inr === undefined ? '-' : rupees(a.bought_inr)],
             ['RECOVERY CODE', a.has_code ? 'Set' : 'Not set'],
             ['CLOUD SAVE', a.restore_at ? when(a.restore_at) : 'None'],
             ['IN A ROOM NOW', a.active ? h('a.mono.ref', { href: hrefOf('tx', { ref: a.active }), text: a.active }) : 'No'],
@@ -1827,7 +1835,7 @@
         n: upTo(d.withdrawals),
         build: () => [
           rowsOf(d.withdrawals, (w) => wdRow({ ...w, pid: id, name: a ? a.name : null, player: pState }, null), emptyBox('withdraw', 'NO WITHDRAWALS', '')),
-          d.withdrawals.length >= 20 ? h('p.help.more', { text: 'The last 20.' }) : null,
+          d.withdrawals.length >= 20 ? h('p.help.more', { text: 'Showing the last 20.' }) : null,
         ],
       },
       { key: 'rooms', text: 'ROOMS', n: upTo(d.rooms), build: () => rowsOf(d.rooms, playerRoomRow, emptyBox('rooms', 'NO PAID ROOMS', '')) },
@@ -1918,7 +1926,7 @@
       fieldOf: { amount: fAmount, reason: fReason },
       done(r) {
         reload();
-        return r.again ? 'This was done already: nothing more changed.' : `Done. ${a.name || 'The player'} has ${num(r.deposit)} COINS and ${num(r.winning)} DIAMONDS now.`;
+        return r.again ? 'Done already: nothing more changed.' : `Done. ${a.name || 'The player'} has ${num(r.deposit)} COINS and ${num(r.winning)} DIAMONDS now.`;
       },
     });
   }
@@ -1932,21 +1940,21 @@
       danger: true,
       oneStep: true,
       key: `block:${a.id}`,
-      top: [playerChip(a), h('ul.note-list', null, h('li', { text: 'The game refuses this player at once: no matches, coins or chat.' }), h('li', { text: 'The coins stay. UNBLOCK lets the player play again.' }))],
+      top: [playerChip(a), h('ul.note-list', null, h('li', { text: 'Keeps the player out of online play, coins and chat.' }), h('li', { text: 'Their coins stay. UNBLOCK lets them back in.' }))],
       fields: [fReason, fTyped],
       submit: 'YES, BLOCK',
       focus: reason,
       check() {
         const r = reason.value.trim();
         if (!r) throw new Problem('Write the reason.', fReason);
-        if (!nameMatches(a, typed.value)) throw new Problem("That is not this player's name (or the first 8 characters of the id).", fTyped);
+        if (!nameMatches(a, typed.value)) throw new Problem("That is not this player's name or the first 8 characters of the id.", fTyped);
         return { payload: { id: a.id, reason: r, confirm: typed.value.trim() }, sig: `${r}|${typed.value.trim()}` };
       },
       run: (p, op) => api('POST', 'user/block', { ...p, op }),
       fieldOf: { reason: fReason, confirm: fTyped },
       done(r) {
         reload();
-        return r.again ? 'Blocked already by the same press.' : `Blocked. The game refuses ${a.name || 'this player'} now.`;
+        return r.again ? 'Blocked already: nothing more changed.' : `Blocked: ${a.name || 'the player'} can no longer play online.`;
       },
     });
   }
@@ -1958,7 +1966,7 @@
       title: 'UNBLOCK THIS PLAYER',
       oneStep: true,
       key: `unblock:${a.id}`,
-      top: [playerChip(a), h('p.help', { text: 'The player can play again at once, with the coins they had.' })],
+      top: [playerChip(a), h('p.help', { text: 'The player can play online again at once, with their coins.' })],
       fields: [fReason],
       submit: 'YES, UNBLOCK',
       check: () => ({ payload: { id: a.id, reason: reason.value.trim() }, sig: reason.value.trim() }),
@@ -1966,7 +1974,7 @@
       fieldOf: { reason: fReason },
       done(r) {
         reload();
-        return r.again ? 'Unblocked already by the same press.' : 'Unblocked. The player can play again.';
+        return r.again ? 'Unblocked already: nothing more changed.' : 'Unblocked: the player can play online again.';
       },
     });
   }
@@ -1990,11 +1998,11 @@
     const its = one ? 'its' : 'their';
     const are = one ? 'is' : 'are';
     const note = here
-      ? `First ${them} ${are} rejected: ${its} diamonds come back to this account and are written off with the rest.`
+      ? `First, ${them} ${are} rejected: ${its} diamonds are written off with the rest.`
       : away
-        ? `First ${them} ${are} rejected: ${its} diamonds go back to ${wt.to_name || short(wt.to)}, the account this player uses now.`
+        ? `First, ${them} ${are} rejected: ${its} diamonds go back to ${wt.to_name || short(wt.to)}, the player's new account.`
         : stuck
-          ? `Answer ${them} first: the account this one moved to is gone, so ${its} diamonds have nowhere to go back to.`
+          ? `Answer ${them} first: the new account is gone, so ${its} diamonds have nowhere to go.`
           : null;
     return { box: h('div.receipt', null, h('dl', null, rows)), note };
   }
@@ -2015,11 +2023,11 @@
         h(
           'ul.note-list',
           null,
-          h('li', { text: 'The account is removed: its phone starts again as a new player. To keep someone out, BLOCK instead.' }),
+          h('li', { text: 'The phone starts again as a new player. To keep someone out, BLOCK instead.' }),
           off.note ? h('li', { text: off.note }) : null,
-          h('li', { text: 'Not while the player is in a paid room, or started a payment in the last 24 hours that has not come in.' }),
-          h('li', { text: 'A payment that still comes in adds no coins: it shows under COIN ORDERS as TO REFUND.' }),
-          h('li', { text: 'The history stays: the same phone comes back with the same id.' }),
+          h('li', { text: 'Refused while the player is in a paid room or a payment of the last 24 hours is pending.' }),
+          h('li', { text: 'A payment that comes in later adds no coins: refund it from COIN ORDERS (TO REFUND).' }),
+          h('li', { text: 'The history stays: if the phone comes back, it has the same id.' }),
         ),
       ],
       fields: [fReason, fTyped],
@@ -2028,14 +2036,14 @@
       check() {
         const r = reason.value.trim();
         if (!r) throw new Problem('Write the reason.', fReason);
-        if (!nameMatches(a, typed.value)) throw new Problem("That is not this player's name (or the first 8 characters of the id).", fTyped);
+        if (!nameMatches(a, typed.value)) throw new Problem("That is not this player's name or the first 8 characters of the id.", fTyped);
         return { payload: { id: a.id, reason: r, confirm: typed.value.trim() }, sig: `${r}|${typed.value.trim()}` };
       },
       run: (p, op) => api('POST', 'user/delete', { ...p, op }),
       fieldOf: { reason: fReason, confirm: fTyped },
       done(r) {
         reload();
-        return r.again ? 'Deleted already by the same press.' : 'Deleted. Its history stays on this page.';
+        return r.again ? 'Deleted already: nothing more changed.' : 'Deleted. Its history stays on this page.';
       },
     });
   }
@@ -2085,7 +2093,7 @@
         { 'aria-label': 'Rooms by state' },
         ROOM_TABS.map(([k, label]) => h('a.seg-a', { href: hrefOf('rooms', { state: k === 'all' ? '' : k }), cls: k === st ? 'on' : '', 'aria-current': k === st ? 'page' : null }, label, k === 'all' ? null : h('span.seg-n', { text: num(c[k]) }))),
       ),
-      h('p.lede', { text: 'Paid rooms, newest first. STUCK: past its time and not settled yet. FORCE REFUND gives every held fee back.' }),
+      h('p.lede', { text: 'Paid rooms, newest first. A STUCK room is past its time: FORCE REFUND gives every fee back.' }),
       list,
       more,
     );
@@ -2173,7 +2181,7 @@
       },
       done(res) {
         route(true);
-        return res.again ? 'Refunded already by the same press.' : 'Refunded: every held fee went back. The room has ended.';
+        return res.again ? 'Refunded already: nothing more changed.' : 'Refunded: every held fee went back. The room has ended.';
       },
     });
   }
@@ -2195,7 +2203,7 @@
     ['admin', 'ADD / MINUS by admin'],
     ['buy', 'Coins bought'],
     ['withdraw', 'Withdrawals'],
-    ['withdraw_back', 'Withdrawals rejected (back)'],
+    ['withdraw_back', 'Withdrawals rejected'],
     ['fee', 'Room fees'],
     ['prize', 'Prizes'],
     ['refund', 'Room refunds'],
@@ -2291,12 +2299,12 @@
       ev.preventDefault();
       const t = ref.value.trim();
       if (from.value && to.value && from.value > to.value) {
-        fTo.setErr('The last day comes after the first.');
+        fTo.setErr('TO must not be before FROM.');
         to.focus();
         return;
       }
       if (t && !/^[0-9A-Za-z_-]{1,64}$/.test(t)) {
-        fRef.setErr('A reference: an order id (WA...), a room id, a withdrawal id (WD...) or L and a number.');
+        fRef.setErr('Only letters, digits, _ and - (e.g. WA…, WD…, L12).');
         ref.focus();
         return;
       }
@@ -2327,7 +2335,7 @@
             active.map(([k, t]) => h('a.chip.on', { href: hrefOf('tx', { ...f, [k]: '' }), title: 'Remove this filter', 'aria-label': `Remove the filter ${t}` }, t, icon('x'))),
           )
         : null,
-      h('p.lede', { text: 'Every coin that moved, newest first: the change of each wallet, and the player’s total after it.' }),
+      h('p.lede', { text: 'Every coin move, newest first, with the player’s total after it.' }),
       list,
       more,
     );
@@ -2361,7 +2369,7 @@
         { 'aria-label': 'Order state' },
         ORDER_STATES.map(([k, label]) => h('a.chip', { href: hrefOf('tx', { tab: 'orders', state: k, q: f.q }), cls: k === f.state ? 'on' : '', 'aria-current': k === f.state ? 'true' : null, text: label })),
       ),
-      h('p.lede', { text: f.state === 'orphan' ? 'Paid after the player was deleted: no coins went anywhere. Refund each one by UPI (the UTR is the payment).' : 'Coin orders, newest first.' }),
+      h('p.lede', { text: f.state === 'orphan' ? 'Paid after the player was deleted: no coins were added. Refund each one by UPI, using its UTR.' : 'Coin orders, newest first.' }),
       list,
       more,
     );
@@ -2375,7 +2383,7 @@
       { cls: orphan ? 'warmrow' : '' },
       h('div', null, h('div.o-amt', { text: rupees(o.inr) }), h('div.meta', null, money(o.coins, 'deposit'), h('span.dotsep', { text: `pack ${o.pack}` }))),
       h('div.cell-r', null, badge(t, tone)),
-      orphan ? h('div.warn-line', null, icon('alert'), h('span', { text: `Paid after this player was deleted: no coins went anywhere. Refund ${rupees(o.inr)} by UPI.` })) : null,
+      orphan ? h('div.warn-line', null, icon('alert'), h('span', { text: `Paid after the player was deleted: no coins were added. Refund ${rupees(o.inr)} by UPI.` })) : null,
       h('div.o-meta.meta', null, who(o.pid, o.name), h('span.dotsep', { text: `made ${when(o.created)}` }), o.paid_at ? h('span.dotsep', { text: `paid ${when(o.paid_at)}` }) : null),
       h('div.o-meta.meta', null, o.utr ? ['UTR ', h('span.mono', { text: o.utr }), h('span.dotsep')] : null, 'Order ', h('span.mono', { text: o.oid })),
       orphan && o.utr ? h('div.o-meta', null, copyBox(o.utr, 'the UTR')) : null,
@@ -2389,26 +2397,26 @@
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
   ];
-  const SERVER_SIDE = 'The same for every game version: the server does it.';
+  const SERVER_SIDE = 'Works for every game version: the server does it.';
   const SET = {
     maintenance: {
       title: 'MAINTENANCE',
       type: 'text',
       max: 120,
-      what: 'When this has text, the game is CLOSED for everybody and shows this text. Empty: the game is open.',
-      empty: 'Empty: the game is open',
-      old: `${OLD} do not show the text: their coin actions say SERVER NOT REACHABLE.`,
+      what: 'Text here closes the coin parts for everybody and shows them the text. Free play goes on.',
+      empty: 'Empty: nothing is closed',
+      old: `${OLD} do not show the text; their coin buttons say SERVER NOT REACHABLE.`,
     },
     notice: { title: 'NOTICE', type: 'text', max: 120, what: 'One line every phone shows on the main screen. Empty: no notice.', empty: 'Empty: no notice', old: `${OLD} do not show it.` },
-    features: { title: 'SWITCHES', type: 'features', what: 'Parts of the game, on or off for everybody.', old: `${OLD} still show the buttons of a part that is off: pressing one says SERVER NOT REACHABLE.` },
+    features: { title: 'SWITCHES', type: 'features', what: 'Parts of the game, on or off for everybody.', old: `${OLD} still show the buttons of a part that is off; they say SERVER NOT REACHABLE.` },
     packs: {
       title: 'COIN PACKS',
       type: 'packs',
-      what: 'What BUY COINS sells: a short id, the coins and the price in rupees (the default: 1 coin = ₹1).',
-      old: `${OLD} show their own packs c10, c100, c500 and c1000 (10 coins a rupee). Those are not sold any more, so BUY fails there until the player updates; those 4 ids are refused here.`,
+      what: 'The packs BUY COINS sells: an id, the coins and the price (default: 1 coin = ₹1).',
+      old: `${OLD} show their own old packs; buying one fails until the player updates.`,
     },
-    fees: { title: 'ROOM FEES', type: 'list', unit: 'coin', what: 'The entry fees (coins) a player can choose for a paid room.', old: `${OLD} always offer 5, 10, 20, 30, 40 and 50: a room with a fee that is not here fails there (SERVER NOT REACHABLE).` },
-    withdraw_amounts: { title: 'WITHDRAWAL AMOUNTS', type: 'list', unit: 'gem', what: 'The DIAMONDS a player can withdraw at once (1 diamond pays ₹1).', old: `${OLD} always offer 50 and 100: an amount that is not here fails there (they say CHECK UPI ID).` },
+    fees: { title: 'ROOM FEES', type: 'list', unit: 'coin', what: 'The entry fees (COINS) a player can pick for a PAID ROOM.', old: `${OLD} offer 5, 10, 20, 30, 40 and 50; a fee missing here fails (SERVER NOT REACHABLE).` },
+    withdraw_amounts: { title: 'WITHDRAWAL AMOUNTS', type: 'list', unit: 'gem', what: 'How many DIAMONDS a player can withdraw at a time (1 diamond = ₹1).', old: `${OLD} offer 50 and 100; an amount missing here fails (they say CHECK UPI ID).` },
     withdraw_min_bought: {
       title: 'BUY BEFORE WITHDRAW',
       type: 'int',
@@ -2416,10 +2424,10 @@
       max: 100000,
       unit: 'rupees',
       zero: 'no purchase needed',
-      what: 'A player can WITHDRAW only after buying coins for at least this many rupees in all (their paid coin orders, and those of the accounts restored into theirs). 0: no purchase needed.',
+      what: 'A player must have spent this many rupees on coins before WITHDRAW. 0: no purchase needed.',
       old: SERVER_SIDE,
     },
-    gift_amounts: { title: 'GIFT AMOUNTS', type: 'list', unit: 'coin', what: 'The COINS a player can send to another player at once.', old: `${OLD} have no gifts.` },
+    gift_amounts: { title: 'GIFT AMOUNTS', type: 'list', unit: 'coin', what: 'How many COINS a player can send in one gift.', old: `${OLD} have no gifts.` },
     gift_daily_max: { title: 'GIFTS A DAY', type: 'int', min: 1, max: 100000, unit: 'coins', what: 'The most COINS one player can send in one day (India time).', old: `${OLD} have no gifts.` },
     signup_bonus: {
       title: 'WELCOME BONUS',
@@ -2428,10 +2436,10 @@
       max: 10000,
       unit: 'coins',
       zero: 'none',
-      what: 'The COINS a new player gets on joining. 0: none. One per player: an account brought onto a new phone (RESTORE COINS) gives the new account’s bonus back.',
+      what: 'The COINS a new player gets on joining. 0: none. One per player, even after RESTORE COINS.',
       old: SERVER_SIDE,
     },
-    max_accounts: { title: 'PLAYER LIMIT', type: 'int', min: 0, max: 1000000, unit: 'accounts', zero: 'no new players', what: 'The most accounts the server takes; new players are refused once it is full. 0: no new players.', old: `${OLD} show SERVER FULL to a new player.` },
+    max_accounts: { title: 'PLAYER LIMIT', type: 'int', min: 0, max: 1000000, unit: 'accounts', zero: 'no new players', what: 'The most players the server takes; then new players are refused. 0: no new players.', old: `${OLD} show SERVER FULL to a new player.` },
     min_version_code: {
       title: 'MINIMUM GAME VERSION',
       type: 'int',
@@ -2439,9 +2447,9 @@
       max: 1000000,
       zero: 'no minimum',
       what: 'Phones with an older game (its version code) are asked to update. 0: no minimum.',
-      old: `Only a game that reads this setting can ask: ${OLD.toLowerCase()} never do, so this cannot move them.`,
+      old: `${OLD} do not read it, so they are never asked.`,
     },
-    update_url: { title: 'UPDATE LINK', type: 'url', max: 200, what: 'Where an old phone gets the new game: an address that starts with https. Empty: none.', empty: 'Empty: no link', old: `${OLD} do not read it.` },
+    update_url: { title: 'UPDATE LINK', type: 'url', max: 200, what: 'Where an old game gets the update: an https address. Empty: none.', empty: 'Empty: no link', old: `${OLD} do not read it.` },
     chat_keep_h: { title: 'CHAT KEPT FOR', type: 'int', min: 1, max: 168, unit: 'hours', what: 'How long chat messages are kept: 1 to 168 hours.', old: SERVER_SIDE },
   };
   const OLD_PACKS = ['c10', 'c100', 'c500', 'c1000'];
@@ -2476,7 +2484,7 @@
     const rest = d.list.filter((s) => !known.has(s.key)).map((s) => s.key);
     if (rest.length) groups.push(['OTHER', rest]);
     view.show(
-      h('p.lede', { text: `The server and the game follow a change within about a minute, with no update. ${OLD} read none of these: each one says what they do.` }),
+      h('p.lede', { text: 'Changes work within about a minute, with no game update. CHANGE says what old games do.' }),
       groups.filter(([, keys]) => keys.length).map(([title, keys]) => h('section.section', null, sectionHead(title), h('div.sets', null, keys.map((k) => settingRow(byKey.get(k)))))),
     );
     const key = params.get('key');
@@ -2494,13 +2502,13 @@
     const change = h('button.btn.btn-sm', { type: 'button', 'aria-label': `Change ${m.title}` }, 'CHANGE');
     change.addEventListener('click', () => settingSheet(s, m));
     let meta;
-    if (s.bad) meta = `The stored value is not valid, so the default is in force: ${settingPlain(s.key, s.def)}.`;
+    if (s.bad) meta = `Not valid, so the default is used: ${settingPlain(s.key, s.def)}.`;
     else if (s.stored) meta = `Default: ${settingPlain(s.key, s.def)} · changed by ${s.by || '-'}${s.at ? `, ${when(s.at)}` : ''}`;
     else meta = 'This is the default.';
     return h(
       'div.set',
       { id: `set-${s.key}`, cls: s.bad ? 'bad-set' : on ? 'hot-set' : '' },
-      h('h3.set-title', null, m.title, s.bad ? badge('NOT VALID', 'bad') : on ? badge('GAME CLOSED', 'bad') : s.stored ? badge('CHANGED', 'info') : null),
+      h('h3.set-title', null, m.title, s.bad ? badge('NOT VALID', 'bad') : on ? badge('COINS CLOSED', 'bad') : s.stored ? badge('CHANGED', 'info') : null),
       change,
       h('p.set-what', { text: m.what }),
       h('div.set-now', null, settingView(s.key, s.value, m)),
@@ -2533,7 +2541,7 @@
         field: f,
         read() {
           const t = input.value.trim();
-          if (url && t && !/^https:\S+$/i.test(t)) throw new Problem('An address that starts with https, or nothing.', f);
+          if (url && t && !/^https:\S+$/i.test(t)) throw new Problem('An https address, or leave it empty.', f);
           return t;
         },
       };
@@ -2558,7 +2566,7 @@
       const paint = () => preview.replaceChildren(...parts().map((p) => (/^[0-9]{1,6}$/.test(p) ? h('span.pill', null, icon(m.unit), h('b', { text: num(Number(p)) })) : h('span.pill.off', null, h('b', { text: p })))));
       paint();
       input.addEventListener('input', paint);
-      const f = field('NEW AMOUNTS', input, { hint: '1 to 8 different whole numbers from 1 to 100,000, with commas between them.', after: preview });
+      const f = field('NEW AMOUNTS', input, { hint: `Up to 8 different whole numbers from 1 to ${num(100000)}, with commas.`, after: preview });
       return {
         field: f,
         read() {
@@ -2567,7 +2575,7 @@
           if (ps.some((p) => !/^[0-9]{1,6}$/.test(p))) throw new Problem('Whole numbers only, with commas between them.', f);
           const ns = ps.map(Number);
           if (ns.length > 8) throw new Problem('At most 8 amounts.', f);
-          if (ns.some((n) => n < 1 || n > 100000)) throw new Problem('Each amount from 1 to 100,000.', f);
+          if (ns.some((n) => n < 1 || n > 100000)) throw new Problem(`Each amount from 1 to ${num(100000)}.`, f);
           if (new Set(ns).size !== ns.length) throw new Problem('Each amount only once.', f);
           return ns.sort((x, y) => x - y);
         },
@@ -2607,7 +2615,7 @@
       for (const p of v) addRow(p);
       add.addEventListener('click', () => addRow({}).id.focus());
       const g = group('PACKS', h('div', null, list, h('div.btns.packs-add', null, add)), {
-        hint: 'Id: 1 to 12 of a-z and 0-9, each once (not c10, c100, c500 or c1000). Coins: 1 to 1,000,000. Price: ₹1 to ₹1,00,000, with paise if you want (12.50). 1 to 8 packs.',
+        hint: 'Up to 8 packs. Id: a-z and 0-9, up to 12. Price in rupees, e.g. 50 or 12.50.',
       });
       return {
         field: g,
@@ -2616,12 +2624,12 @@
           const seen = new Set();
           return rows.map((r) => {
             const id = r.id.value.trim().toLowerCase();
-            if (!/^[a-z0-9]{1,12}$/.test(id)) throw new Problem('1 to 12 of a-z and 0-9.', r.fId);
+            if (!/^[a-z0-9]{1,12}$/.test(id)) throw new Problem('Only a-z and 0-9, up to 12.', r.fId);
             if (OLD_PACKS.includes(id)) throw new Problem('An id of the old games: use another one.', r.fId);
-            if (seen.has(id)) throw new Problem('This id is there twice.', r.fId);
+            if (seen.has(id)) throw new Problem('This id is used twice.', r.fId);
             seen.add(id);
             const c = intOf(r.coins.value, 1, 1000000);
-            if (c === null) throw new Problem('1 to 1,000,000.', r.fCoins);
+            if (c === null) throw new Problem(`1 to ${num(1000000)}.`, r.fCoins);
             const p = r.inr.value.trim();
             if (!/^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(p) || Number(p) < 1 || Number(p) > 100000) throw new Problem('₹1 to ₹1,00,000.', r.fInr);
             return { id, coins: c, inr: p };
@@ -2660,12 +2668,12 @@
       check() {
         const value = ed.read();
         const reason = note.value.trim();
-        if (!s.bad && settingPlain(s.key, value) === settingPlain(s.key, s.value)) throw new Problem('That is the value now: nothing to change.', ed.field);
+        if (!s.bad && settingPlain(s.key, value) === settingPlain(s.key, s.value)) throw new Problem('Nothing to save: that is the value now.', ed.field);
         const closes = s.key === 'maintenance' && !!value && !s.value;
         const opens = s.key === 'maintenance' && !value && !!s.value;
         const review = [h('div.diff', null, now(s.value), h('div.new', null, h('span.lbl', { text: 'NEW' }), settingView(s.key, value, m)))];
-        if (closes) review.push(h('div.msg.msg-bad', null, icon('alert'), h('span', { text: 'The game CLOSES for everybody within a minute.' })));
-        if (opens) review.push(h('div.msg.msg-good', null, icon('check'), h('span', { text: 'The game OPENS again within a minute.' })));
+        if (closes) review.push(h('div.msg.msg-bad', null, icon('alert'), h('span', { text: 'The coin parts close for everybody within a minute. Free play goes on.' })));
+        if (opens) review.push(h('div.msg.msg-good', null, icon('check'), h('span', { text: 'The coin parts open again within a minute.' })));
         if (m.old) review.push(h('p.set-old', null, icon('phone'), h('span', { text: m.old })));
         if (reason) review.push(h('p.help', { text: `Note: ${reason}` }));
         return { payload: { key: s.key, value, reason }, sig: JSON.stringify([value, reason]), review, yes: 'YES, SAVE', danger: closes };
@@ -2674,7 +2682,7 @@
       fieldOf: { value: ed.field, reason: fNote },
       done(r) {
         route(true);
-        return r.again ? `${m.title}: saved already by the same press.` : `${m.title} saved. Phones follow within about a minute.`;
+        return r.again ? 'Saved already: nothing more changed.' : `${m.title} saved. Phones follow within about a minute.`;
       },
     });
     if (reset) reset.addEventListener('click', () => resetSheet(s, m));
@@ -2728,7 +2736,7 @@
           card(
             'YOUR LOGINS',
             'monitor',
-            h('p.help', { text: 'Every browser logged in with your name. END logs one out; LOG OUT EVERYWHERE ends them all, this one too.' }),
+            h('p.help', { text: 'Every browser logged in with your name. END logs one out.' }),
             h('div.rows', null, ss.list.map(sessionRow)),
             h('div.btns', null, everywhere),
           ),
@@ -2773,7 +2781,7 @@
       danger: true,
       oneStep: true,
       key: 'logout_all',
-      top: [h('p.help', { text: 'Ends every login of yours, on every phone and computer, this one too. You log in again with your password.' })],
+      top: [h('p.help', { text: 'Logs you out on every phone and computer, this one too.' })],
       submit: 'YES, LOG OUT EVERYWHERE',
       check: () => ({ payload: {}, sig: '' }),
       run: () => api('POST', 'logout_all', {}),
@@ -2789,7 +2797,7 @@
     const pw1 = pwInput('new-password');
     const pw2 = pwInput('new-password');
     const fNow = field('CURRENT PASSWORD', now);
-    const f1 = field('NEW PASSWORD', pw1, { hint: 'At least 12 characters; a few words are good. Not your name.' });
+    const f1 = field('NEW PASSWORD', pw1, { hint: 'At least 12 characters. A few words work well. Not your name.' });
     const f2 = field('NEW PASSWORD AGAIN', pw2);
     const btn = h('button.btn.btn-primary', { type: 'submit' }, icon('key'), 'CHANGE PASSWORD');
     const form = h('form.form', { noValidate: true }, fNow, f1, f2, h('div.btns', null, btn));
@@ -2807,7 +2815,7 @@
       for (const f of [fNow, f1, f2]) f.setErr('');
       if (!now.value) return fail(fNow, 'Type the current password.');
       if ([...pw1.value].length < 12) return fail(f1, 'At least 12 characters.');
-      if (pw1.value !== pw2.value) return fail(f2, 'Not the same as the new password above.');
+      if (pw1.value !== pw2.value) return fail(f2, 'This is not the same as the new password.');
       lock(true);
       try {
         await api('POST', 'password/check', { password: now.value });
@@ -2819,7 +2827,7 @@
       try {
         await api('POST', 'password', { password: pw1.value });
         for (const c of [now, pw1, pw2]) c.value = '';
-        toast('Password changed. Your other logins have ended; this one stays.');
+        toast('Password changed. Your other logins have ended.');
         route(true);
       } catch (e) {
         if (!isAuthEnd(e)) fail(f1, errText(e));
@@ -2836,7 +2844,7 @@
     ['bonus_all', 'BONUS TO ALL'],
     ['coins_add', 'ADD coins'],
     ['coins_minus', 'MINUS coins'],
-    ['withdrawal_paid', 'Withdrawal DONE'],
+    ['withdrawal_paid', 'Withdrawal PAID'],
     ['withdrawal_rejected', 'Withdrawal REJECTED'],
     ['block', 'BLOCK'],
     ['unblock', 'UNBLOCK'],
@@ -2986,7 +2994,7 @@
       groupHead: (l) => h('h2.day', { text: dayLabel(l.at) }),
       empty: emptyBox('log', 'NOTHING HERE', f.action || f.target ? 'Change the search.' : ''),
     });
-    view.show(h('p.lede', { text: 'Every change made in this panel and every login, newest first. Nothing can edit or delete it.' }), form, list, more);
+    view.show(h('p.lede', { text: 'Every change and login in this panel, newest first. Nobody can edit or delete it.' }), form, list, more);
   }
 
   // ---------------------------------------------------------------- start
@@ -2995,7 +3003,7 @@
   const ROUTES = {
     home: { title: 'HOME', nav: 'home', tab: true, skel: 'home', page: pageHome },
     withdrawals: { title: 'WITHDRAWALS', nav: 'withdrawals', tab: true, skel: 'queue', page: pageWithdrawals },
-    users: { title: 'USERS', nav: 'users', tab: true, skel: 'users', page: pageUsers },
+    users: { title: 'PLAYERS', nav: 'users', tab: true, skel: 'users', page: pageUsers },
     user: { title: 'PLAYER', nav: 'users', parent: '#/users', skel: 'player', page: pageUser },
     tx: { title: 'TRANSACTIONS', nav: 'tx', skel: 'tx', page: pageTx },
     rooms: { title: 'ROOMS', nav: 'rooms', skel: 'queue', page: pageRooms },

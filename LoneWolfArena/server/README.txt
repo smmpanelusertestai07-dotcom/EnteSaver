@@ -208,7 +208,7 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
 
 ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers
-  at a glance, BONUS TO ALL), WITHDRAWALS (DONE / REJECT), USERS (every player; ADD / MINUS coins,
+  at a glance, BONUS TO ALL), WITHDRAWALS (PAID / REJECT), PLAYERS (every player; ADD / MINUS coins,
   BLOCK, UNBLOCK, DELETE), TRANSACTIONS (everybody's coin history, the coin orders), ROOMS (FORCE
   REFUND), SETTINGS (the runtime settings: the server and every phone with a game that reads them
   obey within about a minute, no game update; phones on 1.13.0 or older read none of them and keep
@@ -285,7 +285,7 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     new account's bonus, and when RESTORE COINS then brings over an old account that had a welcome
     bonus (made with it, or given this "Welcome bonus" here, any case), the new account's own bonus
     goes back in the same step, from its DEPOSIT (COINS) only, never from WINNING (DIAMONDS). The
-    coin history shows "Welcome bonus taken back (one per player)", and the player's page in USERS
+    coin history shows "Welcome bonus taken back (one per player)", and the player's page in PLAYERS
     shows that row: Welcome bonus (one per player), DEPOSIT minus the bonus, "restored from" the
     old account (a link to its page, with its own welcome bonus). A bonus here with any other
     reason (a festival bonus) is not a welcome bonus and nothing takes it back. RESTORE COINS waits

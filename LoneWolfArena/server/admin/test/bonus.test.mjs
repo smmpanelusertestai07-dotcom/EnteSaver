@@ -135,7 +135,7 @@ describe('the bonus', () => {
     for (const p of [...open, newcomer]) assert.equal(wallet(env, p).coins, 10);
     for (const expect of [undefined, 0, -1, 1.5, '5']) {
       const res = await b.post('bonus', { amount: 1, wallet: 'deposit', reason: 'x', expect, op: newOp() });
-      assert.deepEqual([res.status, res.body.field], [400, 'expect'], String(expect));
+      assert.deepEqual([res.status, res.body.field, res.body.msg], [400, 'expect', 'Press REVIEW first.'], String(expect));
     }
     audit(env);
   });

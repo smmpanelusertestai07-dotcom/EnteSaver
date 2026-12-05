@@ -1410,6 +1410,13 @@ legend.field-label {
   font-size: var(--fs-s);
 }
 
+/* (the exception, under the rule) */
+.check small {
+  display: block;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
 /* an on / off switch */
 .switch-row {
   display: flex;

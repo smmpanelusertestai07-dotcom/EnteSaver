@@ -576,7 +576,7 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
   icon.svg, and the game's two fonts: the download site's own files dl/site/bebas.woff2 and
   rajdhani-700.woff2, bundled once more) is served by the Worker itself: no framework, no CDN, no
   request anywhere else; one single-page app, phone first (from 360 px: a bottom bar HOME,
-  WITHDRAWALS, USERS, MORE; from 900 px a side bar), in the site's look (WEB LOOK: the same tokens;
+  WITHDRAWALS, PLAYERS, MORE; from 900 px a side bar), in the site's look (WEB LOOK: the same tokens;
   the game's START gold for the main action of a view or a row, cyan for what can be pressed or is
   chosen, the emblem's orange for what needs the owner, green for done, red for refused or
   dangerous), with the game's words for the wallets: DEPOSIT (COINS) and WINNING (DIAMONDS). Every
@@ -677,13 +677,13 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
     request still 'requested' is answered, once: else 409 "state" {state, by}. A rejected
     request's coins go to the account the player's coins are in now: the account itself or, after
     a recovery, the end of its moved_to chain (at most 8 hops); when that account is gone, 409
-    "gone" (only DONE is left). The game's /v1/tx shows the state and the note.
-  USERS: GET users?q=&sort=seen|deposit|winning|created -> {list, next, count}: every account,
-    newest activity first (or by coins), with DEPOSIT (COINS), WINNING (DIAMONDS), created, last
-    seen, version and state (open | blocked | moved); q: a part of the name (any case) or the start
-    of the id. GET user?id= -> the account (with bought_inr: its BOUGHT total, "60.00": POST
-    /v1/withdraw, BOUGHT), the account it was moved from, its withdrawals, orders, rooms, the
-    audit rows about it and its ledger (gifts both ways); for a deleted account, when and why. The
+    "gone" (only PAID is left). The game's /v1/tx shows the state and the note.
+  PLAYERS (#/users): GET users?q=&sort=seen|deposit|winning|created -> {list, next, count}: every
+    account, newest activity first (or by coins), with DEPOSIT (COINS), WINNING (DIAMONDS), created,
+    last seen, version and state (open | blocked | moved); q: a part of the name (any case) or the
+    start of the id. GET user?id= -> the account (with bought_inr: its BOUGHT total, "60.00": POST
+    /v1/withdraw, BOUGHT), the account it was moved from, its withdrawals, orders, rooms, the audit
+    rows about it and its ledger (gifts both ways); for a deleted account, when and why. The
     account's waiting {count, amount, to, to_name}: its withdrawals still 'requested' and the
     account their coins would go back to (the end of its moved_to chain, null when that one is
     gone), so the DELETE sheet shows all a delete writes off: WINNING + the waiting ones when they
@@ -710,8 +710,8 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
       (THE PLAYER MAY READ IT); the day's limits (gifts, withdrawal requests, orders) and RESTORE
       COINS' welcome bonus rule count only the new account's own rows. A payment that still comes
       after the delete (an older pending order, or a failed one TranzUPI turns to SUCCESS) adds no
-      coins: the order becomes 'orphan' (BUY COINS), shown on HOME and in the orders as PAID,
-      PLAYER DELETED, to refund by UPI with its UTR.
+      coins: the order becomes 'orphan' (BUY COINS), shown on HOME (PAYMENTS TO REFUND) and in the
+      orders as TO REFUND, to refund by UPI with its UTR.
     confirm (BLOCK and DELETE): the player's name (any case) or the first 8 characters of the id,
       checked in the batch's gate; else nothing happens (409).
   TRANSACTIONS: GET ledger?pid=&q=&kind=&from=&to=&ref=&before= -> {list, next}: the ledger of
@@ -905,7 +905,7 @@ the web pages, so the site, the admin panel and the game look like one product)
   (tokens only outside :root; every token used is set and used; hover only for a mouse; one focus
   ring, 3 px of --cyan, never taken away; a field's hugs its edge), and every class the style sheet
   names is one the page draws. Gold is the main action of a view or of a row (LOG IN, REVIEW, YES,
-  a request's DONE); titles in Bebas Neue (the page in the top bar, a sheet), labels, buttons,
+  a request's PAID); titles in Bebas Neue (the page in the top bar, a sheet), labels, buttons,
   tabs and badges in Rajdhani Bold, sentences, names and numbers in the phone's font (its digits
   line up; it has the rupee sign). Contrast from the tokens on the panel's surfaces (the page, the
   side and tab bars, a card, a sheet, a field, a chosen tab, NEEDS YOU, a done or refused note):

@@ -265,7 +265,7 @@ const SID_RE = /^[0-9a-f]{16}$/;
 export async function endSession(cx) {
   const sid = cx.body.sid;
   if (typeof sid !== 'string' || !SID_RE.test(sid)) throw new HttpError(400, 'bad');
-  if (cx.session.id.startsWith(sid)) throw new HttpError(409, 'current', { msg: 'This is the session you are using: use LOG OUT.' });
+  if (cx.session.id.startsWith(sid)) throw new HttpError(409, 'current', { msg: 'This is the login you are using: use LOG OUT.' });
   const db = cx.env.DB;
   const r = await db.batch([
     db

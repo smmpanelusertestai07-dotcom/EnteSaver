@@ -1,4 +1,4 @@
-// WITHDRAWALS: the requests (filter by state) and the owner's answer to one: DONE ('paid', an
+// WITHDRAWALS: the requests (filter by state) and the owner's answer to one: PAID ('paid', an
 // optional note such as the bank reference) or REJECT ('rejected', a reason; the coins go back to
 // the player's WINNING wallet in the same batch, a withdraw_back row the player reads as
 // "Withdrawal rejected: <reason>"). A guarded change: only a request still 'requested' is answered,
@@ -54,7 +54,7 @@ export async function withdrawals(cx) {
 export async function answer(cx) {
   const b = cx.body;
   if (typeof b.wid !== 'string' || !WID_RE.test(b.wid)) throw bad('wid', 'No such request.');
-  if (b.action !== 'paid' && b.action !== 'rejected') throw bad('action', 'DONE or REJECT.');
+  if (b.action !== 'paid' && b.action !== 'rejected') throw bad('action', 'PAID or REJECT.');
   const op = opOf(b);
   const note = b.action === 'paid' ? textOf(b.note ?? '', 'note', 0, 120) : textOf(b.note, 'reason', 1, 120);
   const action = b.action === 'paid' ? 'withdrawal_paid' : 'withdrawal_rejected';
@@ -92,9 +92,9 @@ export async function answer(cx) {
   if (!now) throw new HttpError(404, 'none', { msg: 'No such request.' });
   if (res.state === 'no') {
     if (now.state !== 'requested') {
-      throw new HttpError(409, 'state', { state: now.state, by: now.by, msg: `This request was answered already (${now.state === 'paid' ? 'DONE' : 'REJECTED'} by ${now.by || 'someone'}).` });
+      throw new HttpError(409, 'state', { state: now.state, by: now.by, msg: `This request was answered already (${now.state === 'paid' ? 'PAID' : 'REJECTED'} by ${now.by || 'someone'}).` });
     }
-    throw new HttpError(409, 'gone', { msg: "The player's account is gone, so the coins cannot go back: mark it DONE if it was paid, or leave it." });
+    throw new HttpError(409, 'gone', { msg: "The player's account is gone, so the diamonds cannot go back: mark it PAID if you paid it, or leave it." });
   }
   return ok({ again: res.state === 'again', state: now.state, back_to: now.back_to ?? null });
 }

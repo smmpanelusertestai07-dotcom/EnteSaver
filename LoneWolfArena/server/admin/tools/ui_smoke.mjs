@@ -10,7 +10,7 @@
 // account, a player named like an attack: <img src=x onerror=alert(1)>), and drives Chrome the way
 // the owner does on a phone (360 x 780): log in (a wrong password first), BONUS TO ALL ("Welcome
 // bonus", the one-time run the integrator makes, then the same again: nobody left), the MORE
-// menu, DONE and REJECT of withdrawals (a double tap sends one request), the copy button, USERS
+// menu, PAID and REJECT of withdrawals (a double tap sends one request), the copy button, PLAYERS
 // (a search, an order, a player with a fortune), ADD coins (too many first), BLOCK (a wrong name
 // first), UNBLOCK, DELETE, a moved account, the transactions (a filter, a reference, the coin
 // orders), a page that does not load, FORCE REFUND, settings (the notice, a switch, a refused
@@ -408,7 +408,7 @@ async function phone(browser, base, origin, env, d, out) {
   await s.locator('dd').filter({ hasText: String(d.early) }).first().waitFor();
   await check(page, tag, out, '03-bonus-review', false);
   await s.getByRole('button', { name: 'YES, GIVE IT' }).click();
-  await toast(page, `Bonus given: ${d.early} players got 10 COINS each, ${d.early * 10} in all.`);
+  await toast(page, `Bonus given: 10 COINS each to ${d.early} players.`);
   assert.equal(q1(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind = 'admin_bonus' AND note = 'Welcome bonus'").n, d.early);
   assert.equal(q1(env, "SELECT COUNT(*) AS n FROM admin_log WHERE action = 'bonus_all'").n, 1);
   // the same again: nobody left to pay (the amount's label follows the wallet chosen above it)
@@ -431,7 +431,7 @@ async function phone(browser, base, origin, env, d, out) {
   await page.keyboard.press('Escape');
   await s.waitFor({ state: 'detached' });
 
-  // WITHDRAWALS: copy a UPI id, DONE with a note (a double tap sends one answer), REJECT with a reason
+  // WITHDRAWALS: copy a UPI id, PAID with a note (a double tap sends one answer), REJECT with a reason
   await tab(page, /WITHDRAWALS/);
   await title(page, 'WITHDRAWALS');
   await check(page, tag, out, '05-withdrawals');
@@ -446,15 +446,15 @@ async function phone(browser, base, origin, env, d, out) {
   page.on('request', (r) => {
     if (r.url().endsWith('/api/withdrawals/answer')) answers += 1;
   });
-  await ravi.getByRole('button', { name: 'DONE', exact: true }).click();
+  await ravi.getByRole('button', { name: 'PAID', exact: true }).click();
   s = sheet(page, 'MARK AS PAID');
   await s.getByLabel(/NOTE/).fill('UTR 998877665544');
   await check(page, tag, out, '06-withdrawal-done', false);
   await s.getByRole('button', { name: 'YES, I PAID IT' }).dblclick();
-  await toast(page, 'Marked DONE: ₹100 to ravi.kumar@ybl.');
+  await toast(page, 'Marked as paid: ₹100 to ravi.kumar@ybl.');
   assert.equal(answers, 1, 'a double tap on YES sent one answer');
-  // (the answered row has no DONE any more: the keyboard is on the next request's DONE)
-  assert.equal(await focused(page), 'button DONE', 'the focus after DONE');
+  // (the answered row has no PAID any more: the keyboard is on the next request's PAID)
+  assert.equal(await focused(page), 'button PAID', 'the focus after PAID');
   const priya = page.locator('div.wd').filter({ hasText: 'priya.s@okaxis' });
   await priya.getByRole('button', { name: 'REJECT', exact: true }).click();
   s = sheet(page, 'REJECT THIS REQUEST');
@@ -473,9 +473,9 @@ async function phone(browser, base, origin, env, d, out) {
   if (!(await page.locator('nav.seg').evaluate((el) => el.scrollWidth <= el.clientWidth))) problems.push(`${tag} 07-withdrawals-all: the four WITHDRAWALS states do not fit a phone's width`);
   await check(page, tag, out, '07-withdrawals-all');
 
-  // USERS: all of them, a search, an order
-  await tab(page, 'USERS');
-  await title(page, 'USERS');
+  // PLAYERS: all of them, a search, an order
+  await tab(page, 'PLAYERS');
+  await title(page, 'PLAYERS');
   await page.locator('p.lede').filter({ hasText: '55 players in all.' }).waitFor();
   await check(page, tag, out, '08-users');
   await page.getByRole('searchbox', { name: /Search players/ }).fill('pri');
@@ -519,11 +519,11 @@ async function phone(browser, base, origin, env, d, out) {
     return route.abort('connectionreset');
   });
   await s.getByRole('button', { name: 'YES, ADD' }).click();
-  await s.getByText('No answer from the server (no internet?). Press YES, ADD again: a change is never done twice.').waitFor();
+  await s.getByText('No answer from the server. Check your internet, then press YES, ADD again: nothing is done twice.').waitFor();
   assert.equal(q1(env, 'SELECT coins - win_coins AS dep FROM accounts WHERE id = ?', d.xss.id).dep, dep + 50);
   await check(page, tag, out, '10-add-lost-answer', false);
   await s.getByRole('button', { name: 'YES, ADD' }).click();
-  await toast(page, 'This was done already: nothing more changed.');
+  await toast(page, 'Done already: nothing more changed.');
   assert.equal(q1(env, 'SELECT coins - win_coins AS dep FROM accounts WHERE id = ?', d.xss.id).dep, dep + 50);
   await page.unroute('**/api/user/coins');
   expected.clear();
@@ -549,14 +549,14 @@ async function phone(browser, base, origin, env, d, out) {
   await s.getByText("That is not this player's name", { exact: false }).waitFor();
   await s.getByLabel(/TYPE THE PLAYER/).fill(XSS);
   await s.getByRole('button', { name: 'YES, BLOCK' }).click();
-  await toast(page, `Blocked. The game refuses ${XSS} now.`);
+  await toast(page, `Blocked: ${XSS} can no longer play online.`);
   assert.equal(q1(env, 'SELECT blocked FROM accounts WHERE id = ?', d.xss.id).blocked, 1);
   await page.getByText('BLOCKED', { exact: true }).first().waitFor();
   await check(page, tag, out, '11-user-blocked');
   await page.getByRole('button', { name: 'UNBLOCK', exact: true }).first().click();
   s = sheet(page, 'UNBLOCK THIS PLAYER');
   await s.getByRole('button', { name: 'YES, UNBLOCK' }).click();
-  await toast(page, 'Unblocked. The player can play again.');
+  await toast(page, 'Unblocked: the player can play online again.');
   assert.equal(q1(env, 'SELECT blocked FROM accounts WHERE id = ?', d.xss.id).blocked, 0);
 
   // DELETE (the waiting withdrawal is rejected on the way)
@@ -603,14 +603,14 @@ async function phone(browser, base, origin, env, d, out) {
   await page.goto(`${base}#/tx?ref=${ref}`);
   await page.getByText('Bonus: Welcome bonus').first().waitFor();
   await page.getByRole('link', { name: 'COIN ORDERS' }).click();
-  await page.getByText('Paid after this player was deleted: no coins went anywhere. Refund ₹20 by UPI.').waitFor();
+  await page.getByText('Paid after the player was deleted: no coins were added. Refund ₹20 by UPI.').waitFor();
   await check(page, tag, out, '16-tx-orders');
   // HOME's PAYMENTS TO REFUND: the last of the order states, in sight
   await page.goto(`${base}#/home`);
   await title(page, 'HOME');
   await page.getByRole('link', { name: /PAYMENTS TO REFUND/ }).click();
   await page.waitForURL(/state=orphan/);
-  await page.getByText('Paid after this player was deleted: no coins went anywhere. Refund ₹20 by UPI.').waitFor();
+  await page.getByText('Paid after the player was deleted: no coins were added. Refund ₹20 by UPI.').waitFor();
   await check(page, tag, out, '16-tx-to-refund');
 
   // ROOMS: the page does not load (no internet): it says so, without a word about changes, and
@@ -619,7 +619,7 @@ async function phone(browser, base, origin, env, d, out) {
   await page.route('**/api/rooms?*', (route) => route.abort('internetdisconnected'));
   await page.goto(`${base}#/rooms?state=open`);
   await page.getByText('THIS PAGE DID NOT LOAD').waitFor();
-  await page.getByText('No answer from the server (no internet?). Check the connection, then press TRY AGAIN.').waitFor();
+  await page.getByText('No answer from the server. Check your internet, then press TRY AGAIN.').waitFor();
   await check(page, tag, out, '17-rooms-no-answer', false);
   await page.unroute('**/api/rooms?*');
   expected.clear();
@@ -669,12 +669,12 @@ async function phone(browser, base, origin, env, d, out) {
   s = sheet(page, 'MAINTENANCE');
   await s.getByLabel('NEW TEXT').fill('Back at 9 PM');
   await s.getByRole('button', { name: 'REVIEW' }).click();
-  await s.getByText('The game CLOSES for everybody within a minute.').waitFor();
+  await s.getByText('The coin parts close for everybody within a minute. Free play goes on.').waitFor();
   await s.getByRole('button', { name: 'YES, SAVE' }).click();
   await toast(page, 'MAINTENANCE saved.');
   assert.equal(q1(env, "SELECT v FROM config WHERE k = 'maintenance'").v, JSON.stringify('Back at 9 PM'));
   await tab(page, 'HOME');
-  await page.getByText('MAINTENANCE IS ON: THE GAME IS CLOSED').waitFor();
+  await page.getByText('MAINTENANCE: COINS CLOSED').waitFor();
   await check(page, tag, out, '20-home-closed');
   await page.getByRole('link', { name: 'CHANGE IN SETTINGS' }).first().click();
   await title(page, 'SETTINGS');
@@ -694,7 +694,7 @@ async function phone(browser, base, origin, env, d, out) {
   await page.getByLabel('NEW PASSWORD', { exact: true }).fill('a brand new long passphrase 9');
   await page.getByLabel('NEW PASSWORD AGAIN').fill('a brand new long passphrase 9');
   await page.getByRole('button', { name: 'CHANGE PASSWORD' }).click();
-  await toast(page, 'Password changed. Your other logins have ended; this one stays.');
+  await toast(page, 'Password changed. Your other logins have ended.');
   await page.goto(`${base}#/log`);
   await title(page, 'AUDIT LOG');
   await page.locator('.logrow').filter({ hasText: 'BONUS TO ALL' }).first().waitFor();
@@ -712,7 +712,7 @@ async function wider(browser, size, base, origin, d, out) {
   await check(page, size, out, '01-home');
   for (const [name, hash, head] of [
     ['02-withdrawals', '#/withdrawals?state=all', 'WITHDRAWALS'],
-    ['03-users', '#/users', 'USERS'],
+    ['03-users', '#/users', 'PLAYERS'],
     ['04-user', `#/user/${d.ravi.id}`, 'PLAYER'],
     ['05-user-attack', `#/user/${d.xss.id}`, 'PLAYER'],
     ['06-tx', '#/tx', 'TRANSACTIONS'],

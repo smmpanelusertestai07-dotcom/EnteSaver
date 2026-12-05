@@ -1,6 +1,7 @@
 // The panel's own script (ui/panel.js) against the server: every runtime setting has its place on
-// SETTINGS with the server's own range, and the pages show each player's BOUGHT total, which a
-// withdrawal needs (POST /v1/withdraw, the setting withdraw_min_bought).
+// SETTINGS with the server's own range, the pages show each player's BOUGHT total, which a
+// withdrawal needs (POST /v1/withdraw, the setting withdraw_min_bought), and the words stay short
+// and use the game's names.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -35,6 +36,60 @@ test("BUY BEFORE WITHDRAW takes the server's range, rupees, 0 = none", () => {
 });
 
 test('a withdrawal and a player page show what the player bought (bought_inr)', () => {
-  assert.match(js, /Bought for \$\{rupees\(w\.bought_inr\)\}/, 'WITHDRAWALS: under the player');
-  assert.match(js, /\['BOUGHT FOR', [^\n]*rupees\(a\.bought_inr\)/, "a player's DETAILS");
+  // (in words that cannot be read as a price: "Spent ₹500 on coins", "Never bought coins")
+  assert.match(js, /`Spent \$\{rupees\(w\.bought_inr\)\} on coins`/, 'WITHDRAWALS: under the player');
+  assert.match(js, /'Never bought coins'/, 'WITHDRAWALS: a player who bought nothing');
+  assert.match(js, /\['SPENT ON COINS', [^\n]*rupees\(a\.bought_inr\)/, "a player's DETAILS");
+});
+
+// Every text in quotes in panel.js, or in a part of it (a string or a template; a ${...} counted
+// as 8 characters), comments left out.
+function quoted(src = js) {
+  const code = src
+    .split('\n')
+    .filter((l) => !l.trim().startsWith('//'))
+    .map((l) => l.replace(/(^|\s)\/\/\s.*$/, ''))
+    .join('\n');
+  return [...code.matchAll(/(['"`])((?:(?!\1)[^\\\n])*)\1/g)].map((m) => m[2].replace(/\$\{[^}]*\}/g, 'XXXXXXXX'));
+}
+
+test("the panel's words are short: no text over 100 characters", () => {
+  const texts = quoted().filter((t) => t.split(' ').length >= 4);
+  assert.ok(texts.length > 150, `the texts were found (${texts.length})`);
+  assert.deepEqual(texts.filter((t) => t.length > 100), []);
+});
+
+// The source of one function of panel.js (up to its closing brace at the same indent).
+function body(name) {
+  const m = js.match(new RegExp(`\\n  (?:async )?function ${name}\\([\\s\\S]*?\\n  \\}\\n`));
+  assert.ok(m, `${name}() was found in panel.js`);
+  return m[0];
+}
+
+test('words that are true: MAINTENANCE closes the coin parts, never the game (free play goes on)', () => {
+  // (src/index.js: a maintenance text closes the paid rooms, BUY COINS, WITHDRAW, gifts and
+  // RESTORE COINS; free play, a match already running and the relay go on)
+  assert.deepEqual(quoted().filter((t) => /GAME (?:IS )?CLOSED|clos\w* the game|game (?:is )?(?:open|clos)|game CLOSES|game OPENS/i.test(t)), []);
+  const m = js.match(/\n    maintenance: \{([\s\S]*?)\n    \},/);
+  assert.ok(m, 'maintenance has its entry on SETTINGS');
+  assert.match(m[1], /what: '[^']*coin[^']*Free play goes on\.'/);
+  assert.match(body('pageHome'), /'MAINTENANCE: COINS CLOSED'/);
+  assert.match(body('settingRow'), /badge\('COINS CLOSED', 'bad'\)/);
+});
+
+test('words that are true: BLOCK keeps a player out of ONLINE play (the API and the relay refuse it)', () => {
+  // (a blocked phone still plays PRACTICE and PLAY WITHOUT INTERNET: neither asks the server)
+  const said = [body('blockSheet'), body('unblockSheet'), body('pageUser')].flatMap((src) => quoted(src)).filter((t) => /\bplay\b/i.test(t) && t.split(' ').length >= 4);
+  assert.ok(said.length >= 4, `what BLOCK and UNBLOCK say was found (${said.length})`);
+  assert.deepEqual(said.filter((t) => !/\bonline\b/i.test(t)), []);
+});
+
+test("one name for one thing, the game's: PLAYERS (never USERS), a paid withdrawal PAID (never DONE)", () => {
+  const texts = quoted();
+  assert.deepEqual(texts.filter((t) => /\b(USERS|DONE)\b/.test(t)), []);
+  assert.match(js, /\['users', 'PLAYERS', 'users'\]/, 'the menus');
+  assert.match(js, /users: \{ title: 'PLAYERS'/, 'the page title');
+  assert.match(js, /\['paid', 'PAID'\]/, 'the WITHDRAWALS tab');
+  assert.match(js, /badge\('PAID', 'good'\)/, 'a paid request');
+  assert.match(js, /\['withdrawal_paid', 'Withdrawal PAID'\]/, 'the AUDIT LOG');
 });
