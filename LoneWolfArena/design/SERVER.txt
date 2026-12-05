@@ -827,6 +827,22 @@ server/README.txt DOWNLOAD SITE)
   failure (no binding, no table yet, D1 down) is logged and never touches the download. Only wa-dl
   writes it; the admin panel's HOME reads it (ADMIN PANEL, THE PAGES, HOME); the download page never
   shows it.
+- THE TEST SLOT (dl/src/test.js; pack.sh --test and --test-clear: server/README.txt DOWNLOAD SITE,
+  THE TEST LINK): one test build for the integrator's own test phones, beside the players' build
+  and never in its place, at /<TOKEN>/t/<key>/<name> (GET, HEAD). The KV key "t" = {id, name, size,
+  parts, psize, sha256, key, until} (the fields and rules of THE MANIFEST; key: 32 random hex, the
+  link's own secret; until: when it ends, unix ms) and its parts "t:<id>:000", ...; each with a KV
+  expiration of the same hours (6 by default, at most 48). It is served by the build's own code
+  (THE FILE: ranges, ETag, If-Match, If-Range, HEAD, Cache-Control private, no-store, no-transform,
+  the headers of EVERY ANSWER; no Last-Modified, a test has no date) only while "t" is there,
+  now < until, the key is its key (compared in a time that depends only on its own length) and the
+  name its name; anything else under t/ (no test, its time up, another key or name, a key of
+  another form) is the bare 404, so an address tells nothing about whether there is a test, and
+  one that cannot be a test link reads nothing (KV down: 503, as for the build). Never counted,
+  never on the page; the page and the build never read "t" or a test part, the test never "m" or a
+  build's part; a publish or a rollback never reads, writes or deletes a test key, nor --test or
+  --test-clear a build's. pack.sh --test prints the link on its stdout alone. A test link is only
+  for the integrator's phones: never shared, never written down.
 
 CLIENT (the game)
 - ServerApi (autoload "Server"): one queue, one request at a time, 8 s timeout, signs with Cloud.
