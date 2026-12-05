@@ -998,6 +998,11 @@ a.row:hover { background: var(--card-2); text-decoration: none; }
 .skel-rows .skel-row:first-child { border-top: 0; }
 .skel-seg { height: 54px; margin-bottom: 16px; border-radius: 14px; }
 .skel-card { height: 220px; }
+.skel-line { width: 45%; height: 14px; margin: 4px 0 18px; border-radius: 6px; }
+.skel-head { width: 30%; margin-bottom: 14px; }
+.skel-bar { height: 48px; margin-bottom: 12px; border-radius: var(--r); }
+.skel-chips { width: 75%; height: 44px; margin: 4px 0 16px; border-radius: 999px; }
+.skel-filters { height: 230px; margin-bottom: 16px; }
 
 .problem { display: grid; justify-items: center; gap: 12px; max-width: 480px; margin: 32px auto; padding: 28px 20px; text-align: center; }
 .problem > .ico { width: 36px; height: 36px; color: var(--bad); }

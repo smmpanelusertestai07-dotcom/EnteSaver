@@ -994,15 +994,27 @@
   function skeleton(kind) {
     const n = (k, cls) => Array.from({ length: k }, () => h(`div.skel.${cls}`));
     const rows = (k) => h('div.skel-rows', null, n(k, 'skel-row'));
+    const line = (cls) => h(`div.skel.skel-line${cls ? `.${cls}` : ''}`);
     let kids;
     if (kind === 'home') {
-      kids = [h('div.grid.grid-acts', null, n(1, 'skel-act')), h('div.grid.grid-stats.section', null, n(4, 'skel-stat')), h('div.grid.grid-3.section', null, n(3, 'skel-stat'))];
+      kids = [
+        line('skel-head'),
+        h('div.grid.grid-acts', null, n(1, 'skel-act')),
+        h('div.section', null, line('skel-head'), h('div.grid.grid-stats', null, n(4, 'skel-stat'))),
+        h('div.section', null, line('skel-head'), h('div.grid.grid-3', null, n(3, 'skel-stat'))),
+      ];
+    } else if (kind === 'users') {
+      kids = [h('div.skel.skel-bar'), h('div.skel.skel-chips'), line(), rows(8)];
+    } else if (kind === 'tx') {
+      kids = [h('div.skel.skel-seg'), h('div.skel.skel-bar'), line(), rows(8)];
+    } else if (kind === 'log') {
+      kids = [line(), h('div.skel.skel-filters'), rows(6)];
     } else if (kind === 'player') {
       kids = [h('div.player', null, h('div.player-main', null, n(1, 'skel-card'), h('div.wallets', null, n(2, 'skel-stat'))), h('div.player-side', null, h('div.skel.skel-seg'), rows(5)))];
     } else if (kind === 'cards') {
       kids = [h('div.stack', null, n(3, 'skel-card'))];
     } else {
-      kids = [h('div.skel.skel-seg'), rows(kind === 'queue' ? 4 : 8)];
+      kids = [h('div.skel.skel-seg'), line(), rows(kind === 'queue' ? 4 : 8)];
     }
     return [h('p.sr', { text: 'Loading...' }), h('div', { 'aria-hidden': 'true' }, kids)];
   }
@@ -1015,8 +1027,6 @@
 
   let gen = 0;
 
-  // Shows the page of the address. soft: keep what is shown until the new answer is there (REFRESH,
-  // after a change), at the same place on the page.
   // A strip that scrolls sideways (tabs, chips) fades out at an edge with more behind it.
   const stripWatch = typeof ResizeObserver === 'function' ? new ResizeObserver((list) => list.forEach((e) => paintStrip(e.target))) : null;
   function paintStrip(el) {
@@ -1033,6 +1043,8 @@
     }
   }
 
+  // Shows the page of the address. soft: keep what is shown until the new answer is there (REFRESH,
+  // after a change), at the same place on the page.
   async function route(soft) {
     if (!state.user) return;
     if (!F) frame();
@@ -1304,7 +1316,10 @@
       first,
       more: (after) => api('GET', 'withdrawals', { state: st, after }),
       row: (w) => wdRow(w, ctx),
-      empty: st === 'requested' ? emptyBox('check', 'NOTHING IS WAITING', 'A new request shows here, oldest first.') : emptyBox('withdraw', 'NONE YET', ''),
+      empty:
+        st === 'requested'
+          ? emptyBox('check', 'NOTHING IS WAITING', 'A new request shows here, oldest first.')
+          : emptyBox('withdraw', { paid: 'NONE PAID YET', rejected: 'NONE REJECTED', all: 'NO WITHDRAWALS YET' }[st], st === 'all' ? 'A player asks for one in the game: WITHDRAW, under DIAMONDS.' : ''),
     });
     view.show(seg, lede, list, more);
   }
@@ -2828,13 +2843,13 @@
   const ROUTES = {
     home: { title: 'HOME', nav: 'home', tab: true, skel: 'home', page: pageHome },
     withdrawals: { title: 'WITHDRAWALS', nav: 'withdrawals', tab: true, skel: 'queue', page: pageWithdrawals },
-    users: { title: 'USERS', nav: 'users', tab: true, skel: 'list', page: pageUsers },
+    users: { title: 'USERS', nav: 'users', tab: true, skel: 'users', page: pageUsers },
     user: { title: 'PLAYER', nav: 'users', parent: '#/users', skel: 'player', page: pageUser },
-    tx: { title: 'TRANSACTIONS', nav: 'tx', skel: 'list', page: pageTx },
+    tx: { title: 'TRANSACTIONS', nav: 'tx', skel: 'tx', page: pageTx },
     rooms: { title: 'ROOMS', nav: 'rooms', skel: 'queue', page: pageRooms },
     settings: { title: 'SETTINGS', nav: 'settings', skel: 'cards', page: pageSettings },
     admin: { title: 'ADMIN', nav: 'admin', skel: 'cards', page: pageAdmin },
-    log: { title: 'AUDIT LOG', nav: 'log', parent: '#/admin', skel: 'list', page: pageLog },
+    log: { title: 'AUDIT LOG', nav: 'log', parent: '#/admin', skel: 'log', page: pageLog },
   };
 
   document.body.append(toastBox);
