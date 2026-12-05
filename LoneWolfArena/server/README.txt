@@ -430,6 +430,27 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
     new file or a 412, and a resume with no validator at all is safe because pack.sh never puts
     another APK under the name of the current or the previous build.
 
+  THE TEST LINK (pack.sh --test; the rules: SERVER.txt DOWNLOAD SITE, THE TEST SLOT): a test build
+  for the integrator's own test phones (their installer fetches an address itself), beside the
+  players' build and never in its place: the page, the link and the counter stay as they are.
+    dl/tools/pack.sh --test <the APK> [hours]    (the environment of a publish; it asks nothing)
+      stores the APK (its parts checked as a publish's) with a new key, all with a KV expiration of
+      those hours (6 when not given, at most 48), replacing the test before it. Its stdout is the
+      link alone: t/<key>/<name>, the path after /<TOKEN>/, or the whole link when WA_DL_URL (the
+      site's address with its token) is set; what it does goes to stderr. Until those hours are up
+      the link serves the APK as the build's is served (ranges, resumes); then, and for any other
+      key or name, the bare 404. KV can take a minute to show a change everywhere: a link may
+      answer 404 in its first minute (try again), and an old one work a minute longer.
+    dl/tools/pack.sh --test-clear    the link ends now (within a minute) and its APK is deleted
+  The link is ONLY for the integrator's test phones: never share it, never write it down (no file,
+  note, commit, issue or chat). Hand it from pack.sh straight to their installer, never on screen:
+    read -rs WA_DL_URL; export WA_DL_URL    (the site's address with its token; read -s: not shown)
+    LINK="$(dl/tools/pack.sh --test <the APK>)" &&
+      python3 ../tools/qa/cloudphone/vsphone.py --package com.lonewolf.arena.unity install "$LINK"
+  It carries the site's token too: one that leaked means a new TOKEN (THE LINK above). A publish or
+  a rollback never touches the test, and the test never the build; while it lasts it takes the KV
+  space of one more build.
+
   THE COUNTER (table downloads, migration 0010): per build and per day (India time), how many
   downloads started (the file asked for from its first byte) and how many finished (its last byte
   handed over). Nothing about who: no IP, no user agent, no cookie. A download that breaks off and
