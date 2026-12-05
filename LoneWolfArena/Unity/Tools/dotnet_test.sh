@@ -18,7 +18,8 @@ command -v "$DOTNET" > /dev/null || { echo "dotnet_test: no dotnet (the .NET 8 S
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
 export VSTEST_ARTIFACTS_DIRECTORY="$here/../Dotnet/TestResults"
 python3 "$here/check_project.py" || exit 1
-args=(test "$here/../Dotnet/WolfArena.Engineless.sln" --nologo -v q)
+# (no build servers: nothing stays running after the tests)
+args=(test "$here/../Dotnet/WolfArena.Engineless.sln" --nologo -v q --disable-build-servers)
 [ $# -gt 0 ] && args+=(--filter "$1")
 out="$("$DOTNET" "${args[@]}" 2>&1)"
 rc=$?
