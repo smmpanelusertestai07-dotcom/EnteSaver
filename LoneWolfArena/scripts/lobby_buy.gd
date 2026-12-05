@@ -18,7 +18,8 @@ const SAVE_DIR := "WolfArena"           # in the phone's Pictures folder
 const LEAVE_TEXT := "If you already paid, your coins will still be added automatically."
 
 
-## A pack's tap: CREATING ORDER... over the COINS page, then the PAY page (or why not).
+## A pack's tap: CREATING ORDER... over the COINS page, then the PAY page (or why not; a maintenance
+## or adding coins switched off: NOT AVAILABLE RIGHT NOW and why, LobbyCoins.closed_notice).
 static func start(lobby: Lobby, pack_id: String) -> void:
 	var p := Server.pack_of(pack_id)
 	if p.is_empty():
@@ -41,6 +42,8 @@ static func start(lobby: Lobby, pack_id: String) -> void:
 			return                       # (the player went back meanwhile: the order is the last one)
 		if ok:
 			open_pay(lobby, order)
+		elif err in ["maintenance", "off"]:
+			LobbyCoins.closed_notice(lobby, "buy", LobbyCoins.open_page.bind(lobby))     # (NOT AVAILABLE RIGHT NOW and why)
 		else:
 			l.text = ServerApi.buy_err_text(err)
 			l.add_theme_color_override("font_color", UI.BAD)

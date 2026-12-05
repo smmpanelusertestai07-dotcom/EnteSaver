@@ -6,7 +6,8 @@ extends Node
 ## WITH UPI page, LEAVE PAYMENT?, PAYMENT RECEIVED, QR EXPIRED, CHECK LAST PAYMENT, CREATE ROOM's
 ## ENTRY FEE row, the paid room's page (PRIZE / ENTRY chip, INVITE ALL ONLINE), an invite, the fee
 ## question, the match's PRIZE banner and the results' outcome line (a win: our gem, a burst of
-## diamonds). The server here is an older one (no win_coins): every coin is a COIN, 0 DIAMONDS.
+## diamonds). BUY, RESTORE COINS, INVITE ALL ONLINE and START refused by a maintenance or paid rooms
+## switched off: NOT AVAILABLE RIGHT NOW and the server's reason. The server here is an older one (no win_coins): every coin is a COIN, 0 DIAMONDS.
 ## Checks on the way: touch targets of 56 px, texts that fit, the banner clear of the crosshair.
 ## Returns the failed checks.
 
@@ -17,6 +18,8 @@ var _fails := 0
 var _at: Node
 var _buy_state := "pending"
 var _paid_coins := 100
+var _refuse_on := ""                  # a path's end the fake server refuses with `_refuse` ("" none)
+var _refuse: Array = []
 
 
 func run(at: Node) -> int:
@@ -99,6 +102,32 @@ func run(at: Node) -> int:
 	_check(said != null and said.text.begins_with("NO NEW PAYMENT YET"), "COINS asks about the unfinished order by itself (%s)" % (said.text if said else "?"))
 	await at.shot("s08_check_last_payment")
 	Server.drop_order()
+	# BUY and RESTORE COINS refused by a maintenance this phone has not heard of yet (503): NOT
+	# AVAILABLE RIGHT NOW and the server's text, never a bare NOT AVAILABLE RIGHT NOW
+	_refuse_on = "/v1/buy"
+	_refuse = [503, {"ok": false, "err": "maintenance", "msg": "BACK AT 6 PM"}]
+	LobbyBuy.start(lobby, "c10")
+	await _until(func() -> bool: return lobby.dialogs.modal.find_child("ClosedNotice", true, false) != null, 3.0)
+	m = lobby.dialogs.modal
+	_check(m.find_child("ClosedNotice", true, false) != null and _text(m, "NoticeText") == "BACK AT 6 PM" and _modal_has_text(lobby, ServerApi.CLOSED_TEXT),
+		"BUY in a maintenance: NOT AVAILABLE RIGHT NOW and the server's text (%s)" % _text(m, "NoticeText"))
+	await at.shot("s08b_buy_maintenance")
+	lobby.dialogs.close_modal()
+	Server.fetch_config()
+	await at.wait(0.4)
+	_refuse_on = "/v1/recover"
+	LobbyCoins.restore_popup(lobby)
+	await at.wait(0.4)
+	m = lobby.dialogs.modal
+	(m.find_child("RestoreCode", true, false) as LineEdit).text = "ABCD-EFGH-JKLM"
+	await _tap(m.find_child("RestoreGo", true, false) as Control)
+	await at.wait(0.3)
+	_check(_text(m, "RestoreNote") == "NOT AVAILABLE RIGHT NOW: BACK AT 6 PM" and _fits(m),
+		"RESTORE COINS in a maintenance: NOT AVAILABLE RIGHT NOW and the server's text (%s)" % _text(m, "RestoreNote"))
+	lobby.dialogs.close_modal()
+	_refuse_on = ""
+	Server.fetch_config()
+	await at.wait(0.4)
 	# CREATE ROOM with an ENTRY FEE, then the paid room's page
 	lobby.friends.room_draft.fee = 20
 	lobby.friends.create_page(true)
@@ -124,6 +153,31 @@ func run(at: Node) -> int:
 	_check(when != null and when.is_visible_in_tree() and hit == "" and when.get_line_count() * when.get_line_height() <= when.size.y,
 		"the host's line (the fee is taken at the start) clear of INVITE, START and the voice%s" % hit)
 	await at.shot("s10_paid_room")
+	# INVITE ALL ONLINE and START refused by a maintenance / paid rooms switched off that this phone
+	# has not heard of yet: NOT AVAILABLE RIGHT NOW and the server's reason over the room's page
+	_refuse_on = "/invite"
+	_refuse = [503, {"ok": false, "err": "maintenance", "msg": "BACK AT 6 PM"}]
+	await _tap(inv)
+	await at.wait(0.3)
+	m = lobby.dialogs.modal
+	_check(m.find_child("RoomAsk", true, false) != null and _text(m, "NoticeText") == "BACK AT 6 PM" and _modal_has_text(lobby, ServerApi.CLOSED_TEXT)
+		and not (inv as Button).disabled, "INVITE ALL ONLINE in a maintenance: NOT AVAILABLE RIGHT NOW and the server's text over the page")
+	await at.shot("s10b_invite_all_maintenance")
+	RoomPage.shut(lobby.friends)
+	Server.fetch_config()
+	await at.wait(0.4)
+	_refuse_on = "/start"
+	_refuse = [403, {"ok": false, "err": "off", "what": "paid"}]
+	m = lobby.dialogs.modal
+	RoomPage.start_paid(lobby.friends, m.find_child("RoomStart", true, false) as Button, func() -> void: pass)
+	await at.wait(0.3)
+	m = lobby.dialogs.modal
+	_check(m.find_child("RoomAsk", true, false) != null and _text(m, "NoticeText") == "NOT AVAILABLE RIGHT NOW: " + ServerApi.OFF_TEXT.paid
+		and _modal_has_text(lobby, "CANNOT START") and _fits(m), "START with paid rooms switched off: CANNOT START, NOT AVAILABLE RIGHT NOW and why")
+	RoomPage.shut(lobby.friends)
+	_refuse_on = ""
+	Server.fetch_config()
+	await at.wait(0.4)
 	# an invite, then the fee question
 	cloud.close_room()
 	Server.drop_paid()
@@ -197,6 +251,8 @@ func _slow(req: Dictionary, done: Callable) -> void:
 
 func _answer(method: String, path: String, _body: String) -> Array:
 	var me := Game.cloud_service().my_id
+	if _refuse_on != "" and path.ends_with(_refuse_on):
+		return _refuse
 	if path == ServerApi.HELLO_PATH:
 		return [200, {"ok": true, "id": me, "coins": 1250, "fresh": false, "recovery": "", "daily": 50}]
 	if path.begins_with("/v1/lobby"):

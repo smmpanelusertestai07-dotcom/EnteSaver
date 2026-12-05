@@ -669,7 +669,9 @@ func _texts() -> void:
 	_check(others.all(func(x: String) -> bool: return x == ServerApi.NO_ANSWER), "server: the other codes: SERVER NOT REACHABLE")
 	_check(LobbyCoins.restore_error("code") == "CODE NOT FOUND" and LobbyCoins.restore_error("self") == "THIS IS YOUR OWN CODE"
 		and LobbyCoins.restore_error("busy").begins_with("THAT PHONE IS IN A PAID CHALLENGE") and LobbyCoins.restore_error("bad") == "THAT CODE DID NOT WORK"
-		and LobbyCoins.restore_error("net") == ServerApi.NO_ANSWER, "server: RESTORE COINS says why a code did not work")
+		and LobbyCoins.restore_error("net") == ServerApi.NO_ANSWER
+		and LobbyCoins.restore_error("maintenance") == "NOT AVAILABLE RIGHT NOW: " + (Server.maintenance() if Server.maintenance() != "" else ServerApi.MAINTENANCE_TEXT),
+		"server: RESTORE COINS says why a code did not work (a maintenance: and the server's text)")
 	_check(ServerApi.coins_text(-1) == "--" and ServerApi.coins_text(0) == "0" and ServerApi.coins_text(1250) == "1250", "server: the coin pill's text")
 	_check(ServerApi.ledger_word("prize") == "PRIZE" and ServerApi.ledger_word("odd") == "ODD"
 		and ServerApi.clean_ledger([{"d": 5, "kind": "daily", "at": 3, "bal": 9}, {"x": 1}, "no"]) == [{"d": 5, "kind": "daily", "ref": "", "at": 3, "bal": 9}],
@@ -947,6 +949,9 @@ func _cfg_closed() -> void:
 	_check(got == [[false, "maintenance"]] and api.maintenance() == "Back at 6 PM" and api.closed_why("withdraw") == "Back at 6 PM"
 		and ServerApi.err_text("maintenance") == ServerApi.CLOSED_TEXT and ServerApi.CLOSED_TEXT == "NOT AVAILABLE RIGHT NOW",
 		"cfg: 503 maintenance: taken at once; the page says NOT AVAILABLE RIGHT NOW with the server's text")
+	_check(api.err_why("maintenance", "paid") == "NOT AVAILABLE RIGHT NOW: Back at 6 PM" and api.refused_why("maintenance", "buy") == "Back at 6 PM"
+		and api.err_why("coins", "paid") == ServerApi.err_text("coins") and api.refused_why("coins", "paid") == "" and api.err_why("") == "",
+		"cfg: a call refused in a maintenance (START, INVITE ALL ONLINE, BUY, RESTORE COINS): NOT AVAILABLE RIGHT NOW and the server's text")
 	var nokey := Cloud.new()
 	api.identity = nokey
 	answers = [[200, {"ok": true, "v": 2, "cfg": {}}]]
@@ -959,6 +964,9 @@ func _cfg_closed() -> void:
 	_check(got[1] == [false, "off"] and not api.feature("withdraw") and api.feature("buy") and api.closed_why("withdraw") == ServerApi.OFF_TEXT.withdraw
 		and api.closed_why("buy") == "" and ServerApi.withdraw_err("off") == ServerApi.CLOSED_TEXT and api.maintenance() == "",
 		"cfg: 403 off: that part switched off at once, with its own sentence")
+	_check(api.err_why("off", "withdraw") == "NOT AVAILABLE RIGHT NOW: " + ServerApi.OFF_TEXT.withdraw
+		and api.refused_why("off", "paid") == ServerApi.OFF_TEXT.paid and api.err_why("off") == ServerApi.CLOSED_TEXT,
+		"cfg: a call refused with its part switched off: NOT AVAILABLE RIGHT NOW and the part's sentence (its own when the settings have not caught up)")
 	api.identity = nokey
 	api._process(ServerApi.CFG_NOW_S + 0.1)
 	_check(sent.size() == 3, "cfg: at most one quick refresh every CFG_SOON_S")

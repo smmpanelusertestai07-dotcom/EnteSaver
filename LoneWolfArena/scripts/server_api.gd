@@ -996,6 +996,28 @@ func closed_why(what := "") -> String:
 	return ""
 
 
+## Why a call about the part `what` ("paid", "buy", "withdraw", "gift"; "" none of them) was refused
+## with `err` when that is a maintenance or the part switched off (503 "maintenance", 403 "off": the
+## settings took it already, _closed_now): the server's text or the part's OFF_TEXT; "" for any
+## other answer.
+func refused_why(err: String, what := "") -> String:
+	if not err in ["maintenance", "off"]:
+		return ""
+	var why := closed_why(what)
+	if why == "":
+		why = MAINTENANCE_TEXT if err == "maintenance" else String(OFF_TEXT.get(what, ""))
+	return why
+
+
+## What a page says for the answer `err` to a call about the part `what`: NOT AVAILABLE RIGHT NOW
+## and why (refused_why) for a maintenance or the part switched off, else err_text's.
+func err_why(err: String, what := "") -> String:
+	if not err in ["maintenance", "off"]:
+		return err_text(err)
+	var why := refused_why(err, what)
+	return CLOSED_TEXT + (": " + why if why != "" else "")
+
+
 ## Whether every pack sold now costs at least DIAMOND_INR a coin (priced_right): only then may
 ## diamonds be withdrawn at DIAMOND_INR each.
 func withdraw_priced() -> bool:

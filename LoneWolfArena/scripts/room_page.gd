@@ -893,14 +893,18 @@ static func _paid_parts(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 			else:
 				all.disabled = false
 				UI.set_caption(all, "INVITE ALL ONLINE")
-				lf.note(ServerApi.err_text(err))))
+				if err in ["maintenance", "off"]:
+					tell(lf, ServerApi.CLOSED_TEXT, Server.refused_why(err, "paid"))     # (and why: the server's text)
+				else:
+					lf.note(ServerApi.err_text(err))))
 	root.add_child(all)
 
 
 ## The host's START in a PAID room (paid_state: its fee paid, the challenge not started): the room's
 ## seated players and their sides go to the game's server first (ServerApi.start_challenge); `go`
 ## (the match's start) runs only when it took them. Anything else says why over the page ("unpaid":
-## the players who must pay or leave, by name).
+## the players who must pay or leave, by name; a maintenance or paid rooms switched off: NOT
+## AVAILABLE RIGHT NOW and why).
 static func start_paid(lf: LobbyFriends, start: Button, go: Callable) -> void:
 	var cloud := Game.cloud_service()
 	var members := cloud.group_members()
@@ -914,7 +918,7 @@ static func start_paid(lf: LobbyFriends, start: Button, go: Callable) -> void:
 			return
 		start.disabled = false
 		UI.set_caption(start, "START")
-		var why := ServerApi.err_text(err)
+		var why := Server.err_why(err, "paid")       # (a maintenance, paid rooms switched off: and why)
 		if err == "coins":
 			why = start_coins_text(int(Server.paid.get("fee", 0)))
 		if err == "unpaid":

@@ -1822,11 +1822,13 @@ static func restore_popup(lobby: Lobby) -> void:
 
 
 ## What RESTORE COINS says when the server did not move the coins: CODE NOT FOUND, THIS IS YOUR OWN
-## CODE, the old account in a live challenge ("busy"), the server's own words, or no answer; any
-## other answer: the code did not work.
+## CODE, the old account in a live challenge ("busy"), a maintenance (NOT AVAILABLE RIGHT NOW and the
+## server's text), the server's own words, or no answer; any other answer: the code did not work.
 static func restore_error(err: String) -> String:
 	if err == "busy":
 		return "THAT PHONE IS IN A PAID CHALLENGE: TRY AGAIN WHEN ITS MATCH IS OVER"
+	if err in ["maintenance", "off"]:
+		return Server.err_why(err)
 	if err == "net" or ServerApi.ERR_TEXT.has(err):
 		return ServerApi.err_text(err)
 	return "THAT CODE DID NOT WORK"
