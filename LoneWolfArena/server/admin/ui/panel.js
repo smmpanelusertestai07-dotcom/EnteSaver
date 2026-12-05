@@ -2199,7 +2199,7 @@
       },
       done(res) {
         route(true);
-        return res.again ? 'Refunded already: nothing more changed.' : 'Refunded: every held fee went back. The room has ended.';
+        return res.again ? 'Refunded already: nothing more changed.' : 'Refunded: every entry fee went back. The room has ended.';
       },
     });
   }
@@ -2502,7 +2502,7 @@
     const rest = d.list.filter((s) => !known.has(s.key)).map((s) => s.key);
     if (rest.length) groups.push(['OTHER', rest]);
     view.show(
-      h('p.lede', { text: 'Changes work within about a minute, with no game update. CHANGE says what old games do.' }),
+      h('p.lede', { text: 'Changes go live within about a minute, with no game update. CHANGE says what old games do.' }),
       groups.filter(([, keys]) => keys.length).map(([title, keys]) => h('section.section', null, sectionHead(title), h('div.sets', null, keys.map((k) => settingRow(byKey.get(k)))))),
     );
     const key = params.get('key');
@@ -2704,7 +2704,7 @@
       fieldOf: { value: ed.field, reason: fNote },
       done(r) {
         route(true);
-        return r.again ? 'Saved already: nothing more changed.' : `${m.title} saved. Phones follow within about a minute.`;
+        return r.again ? 'Saved already: nothing more changed.' : `${m.title} saved: live within about a minute.`;
       },
     });
     if (reset) reset.addEventListener('click', () => resetSheet(s, m));
