@@ -44,6 +44,10 @@
 #   WA_DL_PART_BYTES, WA_DL_RETRIES, WA_DL_RETRY_WAIT
 #                          optional: the part size (20971520), the attempts a call gets (5), the
 #                          seconds between them (5)
+#   WA_DL_READBACK_TRIES, WA_DL_READBACK_WAIT
+#                          optional: how often a part just stored is read back before it counts as
+#                          missing (12), and the seconds between those reads (10): KV can take up to
+#                          a minute to show a new value (seen on 5 Dec 2026 with a 20 MiB part)
 #   WA_DL_URL              optional, for --test: the site's address with its token, to print the
 #                          whole test link
 # Needs bash, curl, node (as wrangler does), split and sha256sum.
@@ -54,6 +58,8 @@ DL="$(cd "$HERE/.." && pwd)"
 PART_BYTES="${WA_DL_PART_BYTES:-20971520}"
 RETRIES="${WA_DL_RETRIES:-5}"
 WAIT="${WA_DL_RETRY_WAIT:-5}"
+READS="${WA_DL_READBACK_TRIES:-12}"
+READ_WAIT="${WA_DL_READBACK_WAIT:-10}"
 
 die() { echo "pack.sh: $*" >&2; exit 1; }
 usage() { sed -n '6,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
@@ -77,6 +83,8 @@ else
   API="https://api.cloudflare.com/client/v4/accounts/$ACCOUNT/storage/kv/namespaces/$WA_DL_KV"
 fi
 [[ "$PART_BYTES" =~ ^[0-9]+$ ]] && [ "$PART_BYTES" -ge 1 ] && [ "$PART_BYTES" -le 26214400 ] || die "WA_DL_PART_BYTES: 1 to 26214400"
+[[ "$READS" =~ ^[1-9][0-9]?$ ]] || die "WA_DL_READBACK_TRIES: 1 to 99"
+[[ "$READ_WAIT" =~ ^[0-9]+$ ]] || die "WA_DL_READBACK_WAIT: whole seconds"
 
 WORK="$(mktemp -d)"
 chmod 700 "$WORK"
@@ -155,7 +163,14 @@ store_parts() {
   for f in "$WORK"/parts/*; do
     key="$1:$(basename "$f")"
     api PUT "values/$key${2:-}" -H 'Content-Type: application/octet-stream' --data-binary @"$f"
-    api GET "values/$key" || die "part $key is not there after it was stored"
+    # (KV can take up to a minute to show a value just stored: a missing part is read again for a while)
+    local read
+    for ((read = 1; read <= READS; read++)); do
+      api GET "values/$key" && break
+      [ "$read" -lt "$READS" ] || die "part $key is not there after it was stored"
+      echo "pack.sh: part $key does not show yet (KV can take up to a minute; read $read of $READS)" >&2
+      sleep "$READ_WAIT"
+    done
     [ "$(sha256sum < "$WORK/out" | cut -d' ' -f1)" = "$(sha256sum < "$f" | cut -d' ' -f1)" ] || die "part $key reads back different: the manifest is not changed"
     n=$((n + 1))
     echo "pack.sh: stored and checked part $n ($key, $(stat -c %s "$f") bytes)"
