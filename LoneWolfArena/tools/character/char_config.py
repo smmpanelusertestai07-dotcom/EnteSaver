@@ -108,12 +108,14 @@ BUNDLES = [
         ("Suit", C + "/thegreatengineer_galactic_warrior_uniform/thegreatengineer_galactic_warrior_uniform.mhclo"),
         ("Shoes", C + "/shoes01/shoes01.mhclo"),
     ]),
-    # NIGHT ALPHA: the casual suit cut to its jacket and tee, a hood lying behind the neck, the cargo
-    # pants tapered into joggers that end on the high-tops, the sneakers' sock grown into a high-top's
-    # shaft (all in stage B). It also wears pieces of other bundles (SHARED_PARTS);
-    # tools/character/make_wolf_bundle.py paints all of them.
+    # NIGHT ALPHA (1.14, piece by piece as the owner's concept): the knit top made into a cropped zip
+    # jacket worn open, its sleeves pushed up to mid-forearm; a tucked tee under it; a hood lying
+    # behind the neck; the cargo pants tapered into joggers that end on the high-tops; the sneakers'
+    # sock grown into a high-top's shaft (all in stage B). It also wears pieces of other bundles
+    # (SHARED_PARTS); tools/character/make_wolf_bundle.py paints all of them.
     ("wolf", "NIGHT ALPHA", [
-        ("Jacket", C + "/male_casualsuit05/male_casualsuit05.mhclo"),
+        ("Jacket", C + "/toigo_fisherman_sweater/toigo_fisherman_sweater.mhclo"),
+        ("Tee", C + "/toigo_basic_tucked_t-shirt/toigo_basic_tucked_t-shirt.mhclo"),
         ("Hood", C + "/donitz_monk_robe_hood_off/donitz_monk_robe_hood_off.mhclo"),
         ("Joggers", C + "/cortu_cargo_pants/cortu_cargo_pants.mhclo"),
         ("Shoes", C + "/shoes05/shoes05.mhclo"),
@@ -122,6 +124,19 @@ BUNDLES = [
 # Pieces a bundle wears from other bundles (the same mesh in the GLB, its own textures).
 SHARED_PARTS = {
     "wolf": ["Outfit_neon_Mask", "Outfit_shadow_Gloves"],
+}
+# NIGHT ALPHA's gear (one mesh, "Outfit_wolf_Gear", built by stage B on the fitted outfit: a belt and
+# its buckle, a lit band round each wrist and a watch on the left one, straps hanging down the thighs,
+# a chain over the left hip): where each part lies in its texture, (u0, v0, u1, v1) in Blender's UV
+# space (v up). tools/character/make_wolf_bundle.py paints the texture by these rectangles; along a
+# strap or the chain v runs up (v1 at the belt), round the belt and the bands u runs from the front.
+WOLF_GEAR_UV = {
+    "belt": (0.0, 0.86, 1.0, 1.0), "belt_edge": (0.0, 0.81, 1.0, 0.845),
+    "band_l": (0.0, 0.71, 0.5, 0.79), "band_r": (0.5, 0.71, 1.0, 0.79), "band_edge": (0.0, 0.655, 1.0, 0.695),
+    "buckle": (0.02, 0.43, 0.22, 0.61), "buckle_side": (0.24, 0.43, 0.30, 0.61),
+    "watch": (0.33, 0.43, 0.47, 0.61), "watch_side": (0.49, 0.43, 0.53, 0.61),
+    "strap0": (0.58, 0.02, 0.68, 0.62), "strap1": (0.71, 0.02, 0.81, 0.62), "strap2": (0.84, 0.02, 0.94, 0.62),
+    "chain": (0.03, 0.02, 0.13, 0.40),
 }
 
 BODY_PARTS = ["Body_Head", "Body_Torso", "Body_ArmsUpper", "Body_ArmsLower", "Body_Hands",
@@ -158,5 +173,6 @@ BUNDLE_HIDE = {
     "neon": ["Body_ArmsUpper", "Body_ArmsLower", "Body_LegsUpper", "Body_LegsLower", "Body_Feet"],
     "shadow": ["Body_Torso", "Body_ArmsUpper", "Body_Hands", "Body_LegsUpper", "Body_LegsLower", "Body_Feet", "Hair_Default"],
     "royal": ["Body_Torso", "Body_ArmsUpper", "Body_ArmsLower", "Body_LegsUpper", "Body_LegsLower", "Body_Feet"],
-    "wolf": ["Body_ArmsUpper", "Body_ArmsLower", "Body_LegsUpper", "Body_LegsLower", "Body_Feet"],
+    # NIGHT ALPHA's sleeves are pushed up to mid-forearm: the forearms show
+    "wolf": ["Body_ArmsUpper", "Body_LegsUpper", "Body_LegsLower", "Body_Feet"],
 }

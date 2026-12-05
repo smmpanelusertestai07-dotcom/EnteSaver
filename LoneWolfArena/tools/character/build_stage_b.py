@@ -258,10 +258,11 @@ for name in ["Outfit_desert_Pants", "Outfit_shadow_Pants", "Outfit_wolf_Joggers"
         v.co += v.normal * 0.004
     print(name, "subdivided ->", tri_count(ob))
 
-# --- NIGHT ALPHA (wolf): the casual suit without its jeans (the joggers take their place), the
-#     monk's hood lying off the head made shorter and laid on the back like a hoodie's, the
-#     sneakers' sock widened into high-top shafts, the cargo pants tapered into joggers whose cuffs
-#     end over the shafts (the textures: tools/character/make_wolf_bundle.py)
+# --- NIGHT ALPHA (wolf, 1.14: the owner's concept piece by piece): the knit top made into a cropped
+#     zip jacket worn open with its sleeves pushed up, a tucked tee under it, the monk's hood lying
+#     off the head made shorter and laid on the back like a hoodie's, the sneakers' sock widened into
+#     high-top shafts, the cargo pants tapered into joggers whose cuffs end over the shafts (the
+#     textures: tools/character/make_wolf_bundle.py)
 def linked_parts(bm_):
     """Lists of faces, one per connected piece of a bmesh."""
     bm_.faces.ensure_lookup_table()
@@ -283,19 +284,172 @@ def linked_parts(bm_):
     return out
 
 
-wj = bpy.data.objects["Outfit_wolf_Jacket"]
-bm = bmesh.new()
-bm.from_mesh(wj.data)
-jeans = [f for part in linked_parts(bm) if min(v.co.z for f in part for v in f.verts) < 0.3 for f in part]
-bmesh.ops.delete(bm, geom=jeans, context='FACES')
-bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
-bm.to_mesh(wj.data)
-bm.free()
-print("wolf jacket: removed the jeans (%d faces), tris now %d" % (len(jeans), tri_count(wj)))
-
 def smooth01(t):
     t = np.clip(t, 0.0, 1.0)
     return t * t * (3 - 2 * t)
+
+
+def cut_by(ob, fn, what):
+    """Cuts a mesh along the zero set of fn (rest positions (n, 3) -> values (n,)): every edge that
+    crosses it is split where fn is 0 (UVs and weights interpolated), the faces are split there and
+    the side where fn < 0 is removed. Returns the indices of the cut's vertices (its new open edge)."""
+    # (BMesh elements are looked up by index and tag here: their Python wrappers do not hash
+    # stably across an operator in Blender 5)
+    bm_ = bmesh.new()
+    bm_.from_mesh(ob.data)
+    bm_.verts.ensure_lookup_table()
+    bm_.verts.index_update()
+    f = np.asarray(fn(np.array([v.co[:] for v in bm_.verts])), float)
+    f = np.where(np.abs(f) < 1e-6, 1e-6, f)            # no vertex right on the cut (no slivers)
+    for v in bm_.verts:
+        v.tag = False
+    pct = {}
+    for e in bm_.edges:
+        fa, fb = f[e.verts[0].index], f[e.verts[1].index]
+        if fa * fb < 0:
+            pct[e] = fa / (fa - fb)                     # from e.verts[0]
+    new = []
+    if pct:
+        res = bmesh.ops.bisect_edges(bm_, edges=list(pct), cuts=1, edge_percents=pct)
+        new = [g for g in res["geom_split"] if isinstance(g, bmesh.types.BMVert)]
+        err = float(np.abs(np.asarray(fn(np.array([v.co[:] for v in new])), float)).max())
+        assert err < 1e-3, "cut_by %s: split off the cut by %.4f" % (what, err)
+        for v in new:
+            v.tag = True                                # on the cut (new vertices: index >= len(f))
+        bmesh.ops.connect_verts(bm_, verts=new, check_degenerate=False)
+    kill = [fc for fc in bm_.faces if all(v.tag or f[v.index] < 0 for v in fc.verts)]
+    bmesh.ops.delete(bm_, geom=kill, context='FACES')
+    bmesh.ops.delete(bm_, geom=[v for v in bm_.verts if not v.link_faces], context='VERTS')
+    bm_.verts.index_update()
+    edge = sorted(v.index for v in bm_.verts if v.tag)
+    for v in bm_.verts:
+        v.tag = False
+    bm_.to_mesh(ob.data)
+    bm_.free()
+    ob.data.update()
+    print("cut %s: %d faces removed, %d on the new edge, tris now %d" % (what, len(kill), len(edge), tri_count(ob)))
+    return edge
+
+
+# NIGHT ALPHA's jacket: the knit top (the SHADOW OPS sweater's pattern) made into the concept's cropped
+# zip jacket worn open. Its sleeves are cut WJ_SLEEVE of the way from the elbow to the wrist (pushed up
+# there: the forearms show) and bunched fuller over the last WJ_BUNCH[0] m; its body is cut at the belt
+# line (WJ_HEM_Z: the rib hem goes); its front is cut open from the neckline down, the gap's half-width
+# growing from the collar to the hem (WJ_OPEN: (height, half-width), m), the tee showing in it. The cut
+# edges get their facings and folds after every layer pass (wolf_jacket_edges).
+WJ_SLEEVE = 0.45
+WJ_BUNCH = (0.09, 0.22)
+WJ_HEM_Z = 1.045
+WJ_OPEN = [(0.98, 0.104), (1.10, 0.098), (1.22, 0.088), (1.32, 0.077), (1.42, 0.060), (1.50, 0.046), (1.60, 0.040)]
+wj = bpy.data.objects["Outfit_wolf_Jacket"]
+arm_w = arm.matrix_world
+WJ_FOREARM = {}
+for side, sfx in ((1, "l"), (-1, "r")):
+    el = np.array(arm_w @ arm.data.bones["lowerarm_" + sfx].head_local)
+    wr = np.array(arm_w @ arm.data.bones["hand_" + sfx].head_local)
+    WJ_FOREARM[side] = (el, wr, el + (wr - el) * WJ_SLEEVE)
+
+
+def _sleeve_f(co):
+    out = np.ones(len(co))
+    for side, (el, wr, c) in WJ_FOREARM.items():
+        up = (el - wr) / np.linalg.norm(el - wr)
+        on = side * co[:, 0] > 0.3
+        out[on] = (co[on] - c) @ up
+    return out
+
+
+cut_by(wj, _sleeve_f, "wolf jacket's sleeves at mid-forearm")
+for v in wj.data.vertices:
+    p = np.array(v.co[:])
+    side = 1 if p[0] > 0 else -1
+    el, wr, c = WJ_FOREARM[side]
+    if side * p[0] <= 0.3:
+        continue
+    up = (el - wr) / np.linalg.norm(el - wr)
+    d = float((p - c) @ up)                             # how far above the sleeve's end
+    if d < 0 or d > WJ_BUNCH[0]:
+        continue
+    radial = (p - el) - ((p - el) @ up) * up
+    v.co = p + radial * WJ_BUNCH[1] * float(smooth01(1.0 - d / WJ_BUNCH[0]))
+cut_by(wj, lambda co: np.where(np.abs(co[:, 0]) < 0.3, co[:, 2] - WJ_HEM_Z, 1.0), "wolf jacket at the belt line")
+
+
+def _open_f(co):
+    w = np.interp(co[:, 2], [z for z, _ in WJ_OPEN], [h for _, h in WJ_OPEN])
+    return np.where(co[:, 1] < -0.02, np.abs(co[:, 0]) - w, 1.0)
+
+
+WJ_OPEN_EDGE = cut_by(wj, _open_f, "wolf jacket open down the front")
+
+# the tucked tee: it ended at the waist (higher at the back), above the joggers' low front; its lower
+# part is drawn down to TEE_HEM_Z all round and laid on the body: it ends under the gear's belt, as the
+# joggers' cut waistband does (the belt covers both edges, so the two never need to lie one over the
+# other: no layer pass between them)
+wt = bpy.data.objects["Outfit_wolf_Tee"]
+TEE_HEM_Z = 0.986
+TEE_TOP = 1.15
+bvh_body0 = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+tco = np.array([v.co[:] for v in wt.data.vertices])
+t_cy = float(tco[:, 1].mean())
+t_bins = 36
+t_ang = np.floor((np.arctan2(tco[:, 0], -(tco[:, 1] - t_cy)) + np.pi) / (2 * np.pi) * t_bins).astype(int) % t_bins
+hem_z = np.full(t_bins, np.inf)
+np.minimum.at(hem_z, t_ang[tco[:, 2] < TEE_TOP], tco[tco[:, 2] < TEE_TOP, 2])
+hem_z = np.where(np.isfinite(hem_z), hem_z, np.nanmin(np.where(np.isfinite(hem_z), hem_z, np.nan)))
+hem_z = np.minimum.reduce([np.roll(hem_z, k) for k in (-1, 0, 1)])     # (no step between two bins)
+for v in wt.data.vertices:
+    if v.co.z >= TEE_TOP:
+        continue
+    loc, nrm_, idx_, dist = bvh_body0.find_nearest(v.co)
+    off = min(max(dist, 0.006), 0.012) if loc is not None else 0.008
+    h = hem_z[t_ang[v.index]]
+    v.co.z = TEE_TOP - (TEE_TOP - v.co.z) * (TEE_TOP - TEE_HEM_Z) / max(TEE_TOP - h, 1e-3)
+    loc, nrm_, idx_, dist = bvh_body0.find_nearest(v.co)
+    if loc is not None:
+        d = v.co - loc
+        v.co = loc + (d.normalized() if d.length > 1e-4 and d.normalized().dot(nrm_) > 0 else nrm_) * off
+print("wolf tee: its lower part drawn down from %.3f..%.3f to %.3f" % (hem_z.min(), hem_z.max(), TEE_HEM_Z))
+# its sleeves never show under the jacket's, and their hems pushed the jacket's sleeves out into folds
+# at the elbows: they go before any layer pass (the rest of what the jacket hides goes after them)
+bm = bmesh.new()
+bm.from_mesh(wt.data)
+kill = [f for f in bm.faces if all(abs(v.co.x) > 0.19 for v in f.verts)]
+bmesh.ops.delete(bm, geom=kill, context='FACES')
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+bm.to_mesh(wt.data)
+bm.free()
+print("wolf tee: sleeves removed (%d faces)" % len(kill))
+
+# the joggers end under the gear's belt (BELT_Z): their waistband (a low front, flaps of the cargo
+# pants' pockets) is cut away flat at JOG_TOP_Z, under the belt
+BELT_Z = (0.978, 1.016)
+JOG_TOP_Z = 1.0
+jog = bpy.data.objects["Outfit_wolf_Joggers"]
+bm = bmesh.new()
+bm.from_mesh(jog.data)
+bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, JOG_TOP_Z),
+                       plane_no=(0, 0, 1), clear_outer=True)
+bm.to_mesh(jog.data)
+bm.free()
+# their waist stood off the slim body's lower back (3 cm): drawn in to JOG_WAIST_GAP off the skin above
+# the hips (fully above JOG_WAIST_Z[1]), so the belt sits snug on them
+JOG_WAIST_Z = (0.90, 0.95)
+JOG_WAIST_GAP = 0.009
+n_in = 0
+for v in jog.data.vertices:
+    w = float(smooth01((v.co.z - JOG_WAIST_Z[0]) / (JOG_WAIST_Z[1] - JOG_WAIST_Z[0])))
+    if w <= 0:
+        continue
+    loc, nrm_, idx_, dist = bvh_body0.find_nearest(v.co, 0.1)
+    if loc is None or dist <= JOG_WAIST_GAP:
+        continue
+    d = (v.co - loc).normalized()
+    if d.dot(nrm_) < 0:
+        continue
+    v.co = loc + d * (dist - (dist - JOG_WAIST_GAP) * w)
+    n_in += 1
+print("wolf joggers: cut flat at %.3f under the belt, %d waist verts drawn in, tris %d" % (JOG_TOP_Z, n_in, tri_count(jog)))
 
 
 # the high-tops: the sneakers' second loose piece, the sock, becomes a padded shaft. Round the
@@ -799,8 +953,9 @@ for inner_n, outer_n in [("Outfit_default_Shorts", "Outfit_default_Top"), ("Outf
 for outer_n, inner_n in [("Outfit_default_Top", "Outfit_default_Shorts"), ("Outfit_desert_Shirt", "Outfit_desert_Pants"),
                          ("Outfit_shadow_Top", "Outfit_shadow_Pants"), ("Outfit_desert_Pants", "Outfit_desert_Boots"),
                          ("Outfit_shadow_Pants", "Outfit_shadow_Boots"), ("Outfit_shadow_Top", "Outfit_shadow_Gloves"),
+                         ("Outfit_wolf_Jacket", "Outfit_wolf_Tee"),
                          ("Outfit_wolf_Jacket", "Outfit_wolf_Joggers"), ("Outfit_wolf_Joggers", "Outfit_wolf_Shoes"),
-                         ("Outfit_wolf_Jacket", "Outfit_shadow_Gloves"), ("Outfit_wolf_Hood", "Outfit_wolf_Jacket")]:
+                         ("Outfit_wolf_Hood", "Outfit_wolf_Jacket")]:
     resolve_layers(bpy.data.objects[outer_n], bpy.data.objects[inner_n])
 
 # --- footwear: lift so the sole sits exactly on Z=0 (feet are always hidden under footwear)
@@ -818,7 +973,7 @@ DEC_TARGETS = {
     "Outfit_shadow_Gloves": 1800, "Outfit_desert_Boots": 2400, "Outfit_shadow_Boots": 2400,
     "Outfit_royal_Shoes": 2200, "Outfit_default_Shoes": 2200, "Outfit_neon_Shoes": 2200,
     "Outfit_neon_Jacket": 5200, "Outfit_shadow_Top": 3600, "Hair_Default": 3500,
-    "Outfit_wolf_Jacket": 3660, "Outfit_wolf_Hood": 1100, "Outfit_wolf_Shoes": 2200,
+    "Outfit_wolf_Jacket": 3660, "Outfit_wolf_Tee": 2000, "Outfit_wolf_Hood": 1100, "Outfit_wolf_Shoes": 2200,
 }
 for name, tgt in DEC_TARGETS.items():
     ob = bpy.data.objects.get(name)
@@ -882,7 +1037,8 @@ print("decimate body %d -> %d" % (before, tri_count(body)))
 # --- garments vs the final (decimated) body: push garment verts that sit inside the skin outwards
 for gname in ["Outfit_default_Top", "Outfit_default_Shorts", "Outfit_desert_Shirt", "Outfit_desert_Pants",
               "Outfit_neon_Jacket", "Outfit_shadow_Top", "Outfit_shadow_Pants", "Outfit_royal_Suit",
-              "Outfit_shadow_Gloves", "Outfit_neon_Mask", "Outfit_wolf_Jacket", "Outfit_wolf_Joggers", "Outfit_wolf_Hood"]:
+              "Outfit_shadow_Gloves", "Outfit_neon_Mask", "Outfit_wolf_Tee", "Outfit_wolf_Jacket", "Outfit_wolf_Joggers",
+              "Outfit_wolf_Hood"]:
     resolve_layers(bpy.data.objects[gname], body, margin=0.007, reach=0.03)
 # the thin, skin-tight ROOKIE tee: inflate it away from the skin so it never intersects when posed
 def inflate_from_body(ob, amount):
@@ -900,17 +1056,21 @@ inflate_from_body(bpy.data.objects["Outfit_default_Top"], 0.005)
 
 # re-run the garment-over-garment pass so the outer layers stay outside after the body pass
 for outer_n, inner_n in [("Outfit_default_Top", "Outfit_default_Shorts"), ("Outfit_desert_Shirt", "Outfit_desert_Pants"),
-                         ("Outfit_shadow_Top", "Outfit_shadow_Pants"), ("Outfit_wolf_Jacket", "Outfit_wolf_Joggers")]:
+                         ("Outfit_shadow_Top", "Outfit_shadow_Pants"), ("Outfit_wolf_Jacket", "Outfit_wolf_Tee"),
+                         ("Outfit_wolf_Jacket", "Outfit_wolf_Joggers")]:
     resolve_layers(bpy.data.objects[outer_n], bpy.data.objects[inner_n], margin=0.012, reach=0.045)
 
 # --- inner garments: delete faces that are deeply covered by the outer garment (the outer layer
 #     extends >= 4.5 cm below them), so waistbands can never poke through shirt hems when posed
-def cull_hidden_inner(inner, outer, below=0.03, reach=0.06):
+def cull_hidden_inner(inner, outer, below=0.03, reach=0.06, keep=None):
+    """keep(co) -> True: a vertex never counts as covered (e.g. near an open front's edges)."""
     dg = bpy.context.evaluated_depsgraph_get()
     bvh = BVHTree.FromObject(outer, dg)
     me_ = inner.data
     cov = np.zeros(len(me_.vertices), dtype=bool)
     for v in me_.vertices:
+        if keep is not None and keep(v.co):
+            continue
         n = v.normal
         ok = True
         for dz in (0.0, -below):
@@ -933,10 +1093,17 @@ def cull_hidden_inner(inner, outer, below=0.03, reach=0.06):
 for inner_n, outer_n in [("Outfit_default_Shorts", "Outfit_default_Top"), ("Outfit_desert_Pants", "Outfit_desert_Shirt"),
                          ("Outfit_shadow_Pants", "Outfit_shadow_Top"), ("Outfit_wolf_Joggers", "Outfit_wolf_Jacket")]:
     cull_hidden_inner(bpy.data.objects[inner_n], bpy.data.objects[outer_n])
+# NIGHT ALPHA's tee under the jacket: only its front between the open jacket's edges (and 6 cm under
+# them, seen when looking in at an angle) and its waist under the hem show; the rest (its sleeves,
+# whose hems came out through the jacket's sleeves, its back, its shoulders) goes
+cull_hidden_inner(wt, wj, keep=lambda co: co.y < 0.02 and abs(co.x) < np.interp(co.z, [z for z, _ in WJ_OPEN],
+                                                                                [h for _, h in WJ_OPEN]) + 0.06)
 
 # --- reverse pass: body vertices that poke through the interior of (large) garment faces push
 #     that face's vertices outwards
-def resolve_inner_points(outer, inner, margin=0.006, reach=0.04, iters=3):
+def resolve_inner_points(outer, inner, margin=0.006, reach=0.04, iters=3, flat=False):
+    """flat: push only across (no height change): the inner layer's normals turn down at the waist
+    and drew NIGHT ALPHA's cropped hem down in teeth."""
     me_o = outer.data
     ivs = inner.data.vertices
     for it in range(iters):
@@ -955,6 +1122,11 @@ def resolve_inner_points(outer, inner, margin=0.006, reach=0.04, iters=3):
                     if amt > push.get(vi, (0.0, None))[0]:
                         push[vi] = (amt, n_out.copy())
         for vi, (amt, d) in push.items():
+            if flat:
+                d = Vector((d.x, d.y, 0.0))
+                if d.length < 0.3:
+                    continue
+                d.normalize()
             me_o.vertices[vi].co += d * amt
         print("resolve_inner_points %s (pass %d): pushed %d verts" % (outer.name, it, len(push)))
         if not push:
@@ -962,14 +1134,333 @@ def resolve_inner_points(outer, inner, margin=0.006, reach=0.04, iters=3):
 
 
 for nm in ["Outfit_default_Top", "Outfit_desert_Shirt", "Outfit_shadow_Top", "Outfit_neon_Jacket", "Outfit_royal_Suit",
-           "Outfit_default_Shorts", "Outfit_desert_Pants", "Outfit_shadow_Pants", "Outfit_wolf_Jacket", "Outfit_wolf_Joggers"]:
+           "Outfit_default_Shorts", "Outfit_desert_Pants", "Outfit_shadow_Pants", "Outfit_wolf_Tee", "Outfit_wolf_Jacket",
+           "Outfit_wolf_Joggers"]:
     resolve_inner_points(bpy.data.objects[nm], body)
 for outer_n, inner_n in [("Outfit_default_Top", "Outfit_default_Shorts"), ("Outfit_desert_Shirt", "Outfit_desert_Pants"),
-                         ("Outfit_shadow_Top", "Outfit_shadow_Pants"), ("Outfit_wolf_Jacket", "Outfit_wolf_Joggers")]:
-    resolve_inner_points(bpy.data.objects[outer_n], bpy.data.objects[inner_n], margin=0.006, iters=2)
+                         ("Outfit_shadow_Top", "Outfit_shadow_Pants"), ("Outfit_wolf_Jacket", "Outfit_wolf_Tee"),
+                         ("Outfit_wolf_Jacket", "Outfit_wolf_Joggers")]:
+    resolve_inner_points(bpy.data.objects[outer_n], bpy.data.objects[inner_n], margin=0.006, iters=2,
+                         flat=outer_n.startswith("Outfit_wolf_"))
 
 # NIGHT ALPHA's cuffs, now that no pass moves the joggers any more
 wolf_cuffs()
+
+# NIGHT ALPHA's jacket: its cut edges (the hem at the belt line, the fronts' zip edges, the pushed-up
+# sleeves' ends; not the collar, which keeps its own folded rib above WJ_COLLAR_Z) each turned inside
+# as a facing WJ_FACING[1] deep, WJ_FACING[0] under the cloth: seen from the side an edge has a
+# thickness, and looking into the open jacket shows a folded edge, not a paper-thin cut.
+WJ_COLLAR_Z = 1.47
+WJ_FACING = (0.005, 0.016)
+
+
+def wolf_jacket_edges():
+    bm_ = bmesh.new()
+    bm_.from_mesh(wj.data)
+    bm_.normal_update()
+    edges = [e for e in bm_.edges if e.is_boundary and all(v.co.z < WJ_COLLAR_Z for v in e.verts)]
+    move = {}
+    for v in {v for e in edges for v in e.verts}:
+        n = v.normal
+        into = Vector()
+        for e in v.link_edges:
+            if not e.is_boundary:
+                into += e.other_vert(v).co - v.co
+        into -= n * into.dot(n)
+        if into.length > 1e-6:
+            move[tuple(v.co)] = -n * WJ_FACING[0] + into.normalized() * WJ_FACING[1]
+    res = bmesh.ops.extrude_edge_only(bm_, edges=edges)
+    moved = 0
+    for v in [g for g in res["geom"] if isinstance(g, bmesh.types.BMVert)]:
+        d = move.get(tuple(v.co))
+        if d is not None:
+            v.co += d
+            moved += 1
+    bm_.normal_update()
+    bm_.to_mesh(wj.data)
+    bm_.free()
+    print("wolf jacket: %d cut edges faced (%d facing verts), tris %d" % (len(edges), moved, tri_count(wj)))
+
+
+wolf_jacket_edges()
+
+
+# NIGHT ALPHA's gear: one mesh with its own small texture (make_wolf_bundle.py paints it by the UV
+# rectangles CFG.WOLF_GEAR_UV), built on the fitted garments in the rest pose: a belt (BELT_Z) with a
+# buckle over the joggers' cut waistband and the tee's tucked hem; a band round each wrist over the
+# gloves' cuff, a watch on the left one; three straps hanging from under the belt down the thighs
+# (two straight down the outside of the left thigh, one across the right thigh); a chain looping from
+# the belt over the left hip. Every part keeps GEAR_GAP clear of the cloth under it.
+GEAR_GAP = 0.004
+# straps: (side, (angle round the thigh at the top, at the end) from the front toward the outside,
+# rad, the end's height, half width, m)
+WOLF_STRAPS = [(1, (1.0, 1.1), 0.56, 0.011), (1, (1.55, 1.65), 0.62, 0.010), (-1, (0.12, 1.25), 0.53, 0.012)]
+# the chain: angles round the waist (from the front toward the left), its lowest point's height
+WOLF_CHAIN = (0.55, 2.25, 0.875)
+
+
+class MeshBuilder:
+    def __init__(self):
+        self.co, self.faces, self.uvs = [], [], []
+
+    def vert(self, p):
+        self.co.append(tuple(float(c) for c in p))
+        return len(self.co) - 1
+
+    def face(self, idx, uv):
+        self.faces.append(tuple(idx))
+        self.uvs.append([tuple(float(c) for c in t) for t in uv])
+
+    def box(self, c, ax, ay, az, size, uv_front, uv_side):
+        """A box centred on c with axes ax, ay (its face) and az (its normal), size (w, h, d); its
+        face (+az) on uv_front, the other five on uv_side."""
+        w, h, d = (s * 0.5 for s in size)
+        ids = {}
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                for sz in (-1, 1):
+                    ids[sx, sy, sz] = self.vert(c + ax * (sx * w) + ay * (sy * h) + az * (sz * d))
+        u0, v0, u1, v1 = uv_front
+        self.face([ids[-1, -1, 1], ids[1, -1, 1], ids[1, 1, 1], ids[-1, 1, 1]], [(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
+        s0, t0, s1, t1 = uv_side
+        side_uv = [(s0, t0), (s1, t0), (s1, t1), (s0, t1)]
+        for quad in ([(-1, -1, -1), (-1, 1, -1), (1, 1, -1), (1, -1, -1)],          # back
+                     [(-1, -1, -1), (1, -1, -1), (1, -1, 1), (-1, -1, 1)],          # bottom
+                     [(-1, 1, -1), (-1, 1, 1), (1, 1, 1), (1, 1, -1)],              # top
+                     [(-1, -1, -1), (-1, -1, 1), (-1, 1, 1), (-1, 1, -1)],          # left
+                     [(1, -1, -1), (1, 1, -1), (1, 1, 1), (1, -1, 1)]):             # right
+            self.face([ids[k] for k in quad], side_uv)
+
+    def band(self, rings, uv_out, uv_edge, closed=True):
+        """A band from rings (k, n, 3): k rows round it (bottom to top) of n points; the outside on
+        uv_out (u round it, v up), the band's thickness (each row's own inner ring, GEAR_GAP in)
+        as its top and bottom edges on uv_edge."""
+        k, n, _ = rings.shape
+        cols = n + 1 if closed else n
+        u0, v0, u1, v1 = uv_out
+        grid = [[self.vert(rings[r, j % n]) for j in range(cols)] for r in range(k)]
+        for r in range(k - 1):
+            for j in range(cols - 1):
+                ua, ub = u0 + (u1 - u0) * j / (cols - 1), u0 + (u1 - u0) * (j + 1) / (cols - 1)
+                va, vb = v0 + (v1 - v0) * r / (k - 1), v0 + (v1 - v0) * (r + 1) / (k - 1)
+                self.face([grid[r][j], grid[r][j + 1], grid[r + 1][j + 1], grid[r + 1][j]],
+                          [(ua, va), (ub, va), (ub, vb), (ua, vb)])
+        e0, f0, e1, f1 = uv_edge
+        axis = rings[-1].mean(0) - rings[0].mean(0)
+        axis /= max(np.linalg.norm(axis), 1e-9)
+        for r, top in ((0, False), (k - 1, True)):
+            row = rings[r]
+            centre = row.mean(0)
+            inner = []
+            for j in range(n):
+                d = row[j] - centre
+                d -= axis * (d @ axis)                              # straight in toward the axis
+                inner.append(row[j] - d / max(np.linalg.norm(d), 1e-9) * GEAR_GAP)
+            ids_in = [self.vert(p) for p in inner]
+            for j in range(cols - 1):
+                a, b = grid[r][j], grid[r][j + 1]
+                c_, d_ = ids_in[(j + 1) % n], ids_in[j % n]
+                ua, ub = e0 + (e1 - e0) * j / (cols - 1), e0 + (e1 - e0) * (j + 1) / (cols - 1)
+                if top:                                             # faces up the axis
+                    self.face([a, b, c_, d_], [(ua, f1), (ub, f1), (ub, f0), (ua, f0)])
+                else:                                               # faces down it
+                    self.face([a, d_, c_, b], [(ua, f1), (ua, f0), (ub, f0), (ub, f1)])
+
+    def ribbon(self, pts, nrm, half, uv):
+        """A strap along pts (n, 3) lying on normals nrm, half wide; u across, v up it (pts[0] is
+        its lower end)."""
+        u0, v0, u1, v1 = uv
+        n = len(pts)
+        ids = []
+        for i in range(n):
+            t = pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]
+            w = np.cross(nrm[i], t)
+            w /= max(np.linalg.norm(w), 1e-9)
+            ids.append((self.vert(pts[i] - w * half), self.vert(pts[i] + w * half)))
+        for i in range(n - 1):
+            va, vb = v0 + (v1 - v0) * i / (n - 1), v0 + (v1 - v0) * (i + 1) / (n - 1)
+            # (wound so its normal faces out, away from the leg)
+            self.face([ids[i][1], ids[i][0], ids[i + 1][0], ids[i + 1][1]], [(u1, va), (u0, va), (u0, vb), (u1, vb)])
+
+    def tube(self, pts, nrm, r, uv):
+        """A four-sided tube (a chain's links read from any side) along pts on normals nrm."""
+        u0, v0, u1, v1 = uv
+        n = len(pts)
+        rings = []
+        for i in range(n):
+            t = pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]
+            t /= max(np.linalg.norm(t), 1e-9)
+            b = np.cross(t, nrm[i])
+            b /= max(np.linalg.norm(b), 1e-9)
+            rings.append([self.vert(pts[i] + d * r) for d in (nrm[i], b, -nrm[i], -b)])
+        for i in range(n - 1):
+            va, vb = v0 + (v1 - v0) * i / (n - 1), v0 + (v1 - v0) * (i + 1) / (n - 1)
+            for k in range(4):
+                ua, ub = u0 + (u1 - u0) * k / 4, u0 + (u1 - u0) * (k + 1) / 4
+                self.face([rings[i][k], rings[i][(k + 1) % 4], rings[i + 1][(k + 1) % 4], rings[i + 1][k]],
+                          [(ua, va), (ub, va), (ub, vb), (ua, vb)])
+
+    def object(self, name):
+        me_ = bpy.data.meshes.new(name)
+        me_.from_pydata(self.co, [], self.faces)
+        uvl = me_.uv_layers.new(name="UVMap").data
+        for p, uv in zip(me_.polygons, self.uvs):
+            for li, t in zip(p.loop_indices, uv):
+                uvl[li].uv = t
+        me_.validate()
+        me_.update()
+        ob_ = bpy.data.objects.new(name, me_)
+        bpy.context.scene.collection.objects.link(ob_)
+        return ob_
+
+
+def profile_round(points, centre, bins=96):
+    """The outermost radius per angle round a vertical axis through centre (x, y) of points (n, 3):
+    angle 0 at the front (-y), growing toward +x; empty bins filled from their neighbours, then a
+    max of each bin's neighbours (no dip between two vertices)."""
+    rel = points[:, :2] - np.asarray(centre)
+    th = np.arctan2(rel[:, 0], -rel[:, 1])
+    r = np.hypot(rel[:, 0], rel[:, 1])
+    b = (np.floor((th + np.pi) / (2 * np.pi) * bins).astype(int)) % bins
+    out = np.zeros(bins)
+    np.maximum.at(out, b, r)
+    for _ in range(bins):
+        empty = out <= 0
+        if not empty.any():
+            break
+        out = np.where(empty, np.maximum(np.roll(out, 1), np.roll(out, -1)), out)
+    out = np.maximum.reduce([np.roll(out, k) for k in (-2, -1, 0, 1, 2)])
+    return lambda t: np.interp((np.asarray(t) + np.pi) / (2 * np.pi) * bins - 0.5, np.arange(-1, bins + 1),
+                               np.concatenate([[out[-1]], out, [out[0]]]))
+
+
+def ray_to_axis(bvh, origin_axis, d, reach=0.4):
+    """The outermost hit of a ray from origin_axis + d * reach back toward the axis: (point, normal)."""
+    hit = bvh.ray_cast(Vector(origin_axis + d * reach), Vector(-d), reach)
+    if hit[0] is None:
+        return None, None
+    nrm_ = np.array(hit[1][:])
+    if nrm_ @ d < 0:
+        nrm_ = -nrm_
+    return np.array(hit[0][:]), nrm_
+
+
+def make_wolf_gear():
+    UV = CFG.WOLF_GEAR_UV
+    g = MeshBuilder()
+    dg = bpy.context.evaluated_depsgraph_get()
+    jog_co = np.array([v.co[:] for v in jog.data.vertices])
+    tee_co = np.array([v.co[:] for v in wt.data.vertices])
+    body_co = np.array([v.co[:] for v in body.data.vertices])
+    cy = float(jog_co[(jog_co[:, 2] > 0.95) & (jog_co[:, 2] < JOG_TOP_Z), 1].mean())
+    # --- the belt: outside the joggers' waistband and the tee's tucked hem all round
+    z0, z1 = BELT_Z
+    # (the trunk only: in the rest pose the hands hang at the belt's height)
+    pts = np.concatenate([a[(a[:, 2] > z0 - 0.012) & (a[:, 2] < z1 + 0.012) & (np.abs(a[:, 0]) < 0.25)]
+                          for a in (jog_co, tee_co, body_co)])
+    prof = profile_round(pts, (0.0, cy))
+    nb = 48
+    th = np.linspace(0.0, 2 * np.pi, nb, endpoint=False)          # from the front round to the left
+    th = (th + np.pi) % (2 * np.pi) - np.pi
+    r = prof(th) + GEAR_GAP + 0.002
+    ring = lambda z: np.stack([np.sin(th) * r, cy - np.cos(th) * r, np.full(nb, z)], 1)
+    g.band(np.stack([ring(z0), ring((z0 + z1) / 2), ring(z1)]), UV["belt"], UV["belt_edge"])
+    # its buckle at the front
+    r0 = float(prof(0.0)) + GEAR_GAP + 0.002
+    g.box(np.array([0.0, cy - r0 - 0.004, (z0 + z1) / 2]), np.array([1.0, 0, 0]), np.array([0, 0, 1.0]),
+          np.array([0, -1.0, 0]), (0.052, 0.034, 0.008), UV["buckle"], UV["buckle_side"])
+    # --- the straps, from under the belt down the thighs
+    bvh_j = BVHTree.FromObject(jog, dg)
+    for k, (side, (a_top, a_end), z_end, half) in enumerate(WOLF_STRAPS):
+        sfx = "l" if side > 0 else "r"
+        hip = np.array(arm.matrix_world @ arm.data.bones["thigh_" + sfx].head_local)
+        knee = np.array(arm.matrix_world @ arm.data.bones["calf_" + sfx].head_local)
+        ps, ns = [], []
+        n_seg = 12
+        for i in range(n_seg + 1):
+            f = i / n_seg                                          # 0 at the lower end
+            z = z_end + (z0 + 0.012 - z_end) * f
+            ang = a_end + (a_top - a_end) * f
+            c = hip + (knee - hip) * ((hip[2] - z) / (hip[2] - knee[2]))
+            d = np.array([side * math.sin(ang), -math.cos(ang), 0.0])
+            p, n_ = ray_to_axis(bvh_j, np.array([c[0], c[1], z]), d)
+            if p is None:
+                continue
+            ps.append(p + n_ * (GEAR_GAP + 0.003))
+            ns.append(n_)
+        g.ribbon(np.array(ps), np.array(ns), half, UV["strap%d" % k])
+    # --- the chain over the left hip: from the belt's lower edge, sagging round to the back
+    a0, a1, z_low = WOLF_CHAIN
+    ps, ns = [], []
+    n_seg = 22
+    for i in range(n_seg + 1):
+        f = i / n_seg
+        ang = a0 + (a1 - a0) * f
+        z = z0 + 0.004 - (z0 + 0.004 - z_low) * math.sin(math.pi * f)
+        d = np.array([math.sin(ang), -math.cos(ang), 0.0])
+        p, n_ = ray_to_axis(bvh_j, np.array([0.0, cy, z]), d, 0.5)
+        if p is None:
+            continue
+        ps.append(p + n_ * (GEAR_GAP + 0.004))
+        ns.append(n_)
+    g.tube(np.array(ps), np.array(ns), 0.0035, UV["chain"])
+    # --- the wrist bands over the gloves' cuff, the watch on the left wrist's back
+    gl = bpy.data.objects["Outfit_shadow_Gloves"]
+    gl_co = np.array([v.co[:] for v in gl.data.vertices])
+    for side, sfx in ((1, "l"), (-1, "r")):
+        el = np.array(arm.matrix_world @ arm.data.bones["lowerarm_" + sfx].head_local)
+        hd = np.array(arm.matrix_world @ arm.data.bones["hand_" + sfx].head_local)
+        ax = (hd - el) / np.linalg.norm(hd - el)                    # toward the hand
+        mine = gl_co[side * gl_co[:, 0] > 0.3]
+        t_cuff = float(((mine - hd) @ ax).min())                    # the glove's cuff (behind the wrist)
+        e1 = np.cross(ax, np.array([0.0, 0.0, 1.0]))
+        e1 /= np.linalg.norm(e1)
+        e2 = np.cross(ax, e1)
+        near = np.concatenate([mine, body_co[side * body_co[:, 0] > 0.3]])
+        t_all = (near - hd) @ ax
+        t0_, t1_ = t_cuff - 0.012, t_cuff + 0.016
+        sel = near[(t_all > t0_ - 0.01) & (t_all < t1_ + 0.01)]
+        rel = sel - hd
+        rel = rel - np.outer(rel @ ax, ax)
+        phi = np.arctan2(rel @ e2, rel @ e1)
+        rr = np.linalg.norm(rel, axis=1)
+        nbin = 32
+        bi = np.floor((phi + np.pi) / (2 * np.pi) * nbin).astype(int) % nbin
+        rad = np.zeros(nbin)
+        np.maximum.at(rad, bi, rr)
+        rad = np.maximum.reduce([np.roll(rad, k) for k in (-1, 0, 1)])
+        rad = np.where(rad > 0, rad, rad.max())
+        nseg = 16
+        ph = np.linspace(-np.pi, np.pi, nseg, endpoint=False)
+        rv = np.interp((ph + np.pi) / (2 * np.pi) * nbin - 0.5, np.arange(-1, nbin + 1),
+                       np.concatenate([[rad[-1]], rad, [rad[0]]])) + GEAR_GAP
+        rows = []
+        for t in (t0_, t1_):
+            c = hd + ax * t
+            rows.append(c + (np.outer(np.cos(ph), e1) + np.outer(np.sin(ph), e2)) * rv[:, None])
+        g.band(np.stack(rows), UV["band_" + sfx], UV["band_edge"])
+        if side > 0:
+            # the back of the hand: away from the palm (palm = axis x thumb-side, for the left hand)
+            mid = np.array(arm.matrix_world @ arm.data.bones["middle_01_l"].head_local)
+            idx = np.array(arm.matrix_world @ arm.data.bones["index_01_l"].head_local)
+            pnk = np.array(arm.matrix_world @ arm.data.bones["pinky_01_l"].head_local)
+            a_h = (mid - hd) / np.linalg.norm(mid - hd)
+            palm = np.cross(a_h, (idx - pnk) / np.linalg.norm(idx - pnk))
+            back = -palm - ax * float(-palm @ ax)
+            back /= np.linalg.norm(back)
+            ang_b = math.atan2(back @ e2, back @ e1)
+            r_b = float(np.interp((ang_b + np.pi) / (2 * np.pi) * nbin - 0.5, np.arange(-1, nbin + 1),
+                                  np.concatenate([[rad[-1]], rad, [rad[0]]]))) + GEAR_GAP
+            across = np.cross(back, ax)
+            g.box(hd + ax * (t0_ + t1_) * 0.5 + back * (r_b + 0.004), ax, across, back, (0.03, 0.026, 0.008),
+                  UV["watch"], UV["watch_side"])
+    gear = g.object("Outfit_wolf_Gear")
+    gear["mhclo"] = ""
+    print("wolf gear: %d tris (belt, buckle, %d straps, chain, wrist bands, watch)" % (tri_count(gear), len(WOLF_STRAPS)))
+    return gear
+
+
+wolf_gear = make_wolf_gear()
 
 # --- tight tops: copy skin weights from the nearest body surface so they deform exactly with the
 #     skin underneath (keeps the rest-pose clearance in every pose)
@@ -1024,15 +1515,16 @@ def transfer_weights_from_body(ob, max_dist=0.08, blend=None):
     print("transfer_weights_from_body %s: %d verts (%d bones)" % (ob.name, len(newval), len(names)))
 
 
-for nm in ["Outfit_default_Top", "Outfit_desert_Shirt", "Outfit_shadow_Top"]:
+for nm in ["Outfit_default_Top", "Outfit_desert_Shirt", "Outfit_shadow_Top", "Outfit_wolf_Tee", "Outfit_wolf_Jacket",
+           "Outfit_wolf_Gear"]:
     transfer_weights_from_body(bpy.data.objects[nm])
 # the pants under those tops: the waist (under the top's hem) moves with the skin like the top, so
 # the waistband never comes out through the hem when the body bends (crouch, run, lean)
-for nm in ["Outfit_default_Shorts", "Outfit_desert_Pants", "Outfit_shadow_Pants"]:
+for nm in ["Outfit_default_Shorts", "Outfit_desert_Pants", "Outfit_shadow_Pants", "Outfit_wolf_Joggers"]:
     transfer_weights_from_body(bpy.data.objects[nm], blend=(knee_z + 0.05, knee_z + 0.2))
 
 # triangulate nothing; limit/normalise weights everywhere
-for ob in [body] + others:
+for ob in [body] + others + [wolf_gear]:
     limit_normalize(ob)
 
 # ----------------------------------------------------------------------------- the hair
@@ -1325,7 +1817,7 @@ else:
 # ----------------------------------------------------------------------------- clothes materials
 import recolor  # noqa: E402  (bundle specific recolour recipes)
 for ob in [o for o in bpy.data.objects if o.name.startswith("Outfit_")]:
-    texs = mhmat_textures(ob["mhclo"])
+    texs = mhmat_textures(ob["mhclo"]) if ob.get("mhclo") else {}      # (NIGHT ALPHA's gear has none)
     spec_ = recolor.recipe(ob.name, texs)
     mat = make_mat("M_" + ob.name[len("Outfit_"):], spec_.get("tex"), color=spec_.get("color", (1, 1, 1, 1)),
                    rough=spec_.get("rough", 0.8), metal=spec_.get("metal", 0.0), double=True)   # garments: double-sided
