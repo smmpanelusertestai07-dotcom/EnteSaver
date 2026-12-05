@@ -163,7 +163,7 @@ namespace WolfArena.Save.Tests
         }
 
         /// A golden value (GoldenObject, List, long, double, string, bool, null) as the game holds it.
-        static object ToGodot(object v)
+        internal static object ToGodot(object v)
         {
             if (v is GoldenObject o)
             {
@@ -179,7 +179,7 @@ namespace WolfArena.Save.Tests
 
         /// actual is the golden's value with the golden's Godot types: dictionaries with the same keys in the same
         /// order, ints as long, floats as the same double.
-        static void AssertTyped(object actual, object value, object types, string where)
+        internal static void AssertTyped(object actual, object value, object types, string where)
         {
             if (types is GoldenObject keys)
             {

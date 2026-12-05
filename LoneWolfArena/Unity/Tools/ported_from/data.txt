@@ -13,6 +13,13 @@ autoload/guard.gd 19eeff1 6882252   Save/Guard.cs: all of it (SPEED_* and CERT_I
     _ready as the constructor, next_mask, checksum, flag, _reset_clock, _process, speed_window, sign_text, _canonical,
     sign_dict, verify_dict, _check_signature, _signature_state, signer_digests); KEYS_SCRIPT and build_keys() are
     WolfArena.App.BuildKeys (STEP 2c)
+autoload/game.gd 19eeff1 ab0fb96   Save/GameState.cs, the settings half (STEP 1d): its constants but the profile's
+    (STEP 1e); settings with the mode, team_size, practice and duel accessors; _ready's settings load (LoadAll,
+    LoadSettings), _merge_into, _apply_saved_settings, _migrate_settings, reset_settings, _sanitize_settings,
+    save_settings, persist_settings, _save_json, read_json (CarryOver.ReadJson, PLAN 2.5b's quarantine in place of
+    starting fresh), write_json (WriteJson), crosshair_scale, fps_options_for, vibration_on. apply_settings and
+    start_auto_graphics are the engine half's (the hooks ApplySettingsHook, StartAutoGraphicsHook); the autotest
+    mode (_load_json and _save_json skip the files) is not ported
 # Godot tests ported (cases):
 tests/guard_check.gd 19eeff1 3154cff   Guard's half (a flag from before the match is there when it starts, reported once):
     Tests/Save/GuardTests.GuardCheck_AFlagFromBeforeTheMatchIsThereWhenTheMatchStarts; the voided match, its results
