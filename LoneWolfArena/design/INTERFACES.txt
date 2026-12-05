@@ -749,7 +749,11 @@ listed here. If a part needs something new from the core, add it in its own file
 - Online extras: ping `NetPing` (a wifi mark + a plain number, white < GOOD_MS, yellow < FAIR_MS,
   red, grey "--"; `NetPing.lobby_chip()` "PingChip", the last item of the lobby top bar's right
   group, after the gear: `Cloud.relay_rtt`, the own lobby announce's echo or an MQTT PINGREQ -> PINGRESP
-  (at each connection, on a tap, every `Cloud.RTT_FRESH_MS` while the chip shows: `Cloud.want_rtt`); in a match
+  (at each connection, on a tap, every `Cloud.RTT_FRESH_MS` while the chip shows: `Cloud.want_rtt`, and
+  the PINGREQ that rides with what goes out at most every `Cloud.PROBE_MS`: one unanswered
+  `Cloud.STALL_MS` is a stalled link, `Cloud.relay_stalled`, which drops states, the host's bots and
+  voice frames for the relay until the answer, and the answer counts the backlog against the pace,
+  so the relay never gets more than RATE_PER_S packets in one of its seconds as the link recovers); in a match
   `Cloud.peer_rtt`, an encrypted room ping every `Cloud.PEER_PING_S` (an all-human match: members
   ping the host and the host the members, answers "po" carry "to" = whose ping); `Cloud.match_ping()` is the
   direct round trip while the direct path is up, and HudNet's tag says DIRECT or RELAY). Direct path

@@ -148,6 +148,18 @@ const SEND_RATE := 80.0
 const SEND_BURST := 30.0
 const SEND_QUEUE_MAX := 2000              # packets waiting at most (DELETE MY DATA's are the most)
 const FLUSH_MAX := 65536                  # bytes in one WebSocket message at most
+## A link that holds what this phone sends for a while and then hands it all over at once (a phone
+## network that stalls) would put more than RATE_PER_S packets in one of the relay's seconds and be
+## cut just as it recovers: the pace counts packets when they leave, the relay when they arrive (and
+## the WebSocket's outbound buffer does not show the stall: the system's send buffer takes them). So
+## a PINGREQ rides with what goes out, at most every PROBE_MS while none waits for its answer; one
+## not answered in STALL_MS (the relay answers at once) is a stalled link (relay_stalled). Until the
+## answer comes, states, the host's bots ("tk") and voice frames for the relay are dropped (the next
+## state replaces them; a frame that late is no use), and the answer counts what the relay has just
+## got at once against the pace (_on_pingresp): the backlog and what follows it stay under
+## SEND_BURST + SEND_RATE in the relay's second.
+const PROBE_MS := 250
+const STALL_MS := 1000
 ## The relay's own limits (server/relay/src; the checks' relay, tests/mqtt_mock.gd, holds the game to
 ## them): subscriptions at once, a message's payload (no message of the game comes near it: a card
 ## is at most MAX_MESSAGE, the largest message about 2.2 KB).
@@ -303,6 +315,11 @@ var _out_tokens := SEND_BURST
 var _out_ms := 0               # when the tokens were last counted
 var _flush_due := false        # a _flush is called for (deferred: once a frame)
 var _bye_after_flush := false  # the link closes once the queue is out (DELETE MY DATA)
+var _wire_n := 0               # packets put on the wire on this link
+var _probe_n := 0              # ... up to the PINGREQ waiting for its answer
+var _heard_n := 0              # ... known to have reached the relay (up to the last PINGREQ answered)
+var _probe_ms := -100000       # when the last PINGREQ rode with what went out (_flush)
+var relay_stall_drops := 0     # states, bots and voice frames dropped while the link stalled (tests)
 ## The subscriptions the relay holds for this link (filter -> true): MAX_SUBS at most.
 var _subs := {}
 var _echo_ts := 0              # the time ("ts") of this phone's own announce on its way back (0: none)
@@ -717,6 +734,10 @@ func _link_reset() -> void:
 	_bye_after_flush = false
 	_echo_ts = 0
 	_pingreq_ms = 0
+	_wire_n = 0
+	_probe_n = 0
+	_heard_n = 0
+	_probe_ms = -100000
 
 
 ## The relay said no (CONNACK 5; it closes the link). Why, from what the game's server said
@@ -1161,7 +1182,7 @@ static func _packet(header: int, body: PackedByteArray) -> PackedByteArray:
 ## everything the frame made goes out as one WebSocket message at the pace the relay allows. A state
 ## or a hit so still leaves in the frame it was made in.
 func _send_packet(p: PackedByteArray) -> void:
-	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN or _out_q.size() >= SEND_QUEUE_MAX:
+	if not _wire_open() or _out_q.size() >= SEND_QUEUE_MAX:
 		return
 	_out_q.append(p)
 	if not _flush_due:
@@ -1172,25 +1193,37 @@ func _send_packet(p: PackedByteArray) -> void:
 ## Puts waiting packets on the wire, as many as the pace allows (SEND_RATE a second, SEND_BURST at
 ## once: under the relay's RATE_PER_S), in ONE WebSocket message (FLUSH_MAX bytes at most: the rest
 ## in the next; a SUBSCRIBE ends its message, ends_message). force: all of them now (the app going
-## to sleep, the link closing).
-func _flush(force := false) -> void:
+## to sleep, the link closing). A message ends with a PINGREQ when one is due (PROBE_MS: relay_stalled).
+## at: the time (ms) to count with (tests; default now).
+func _flush(force := false, at := -1) -> void:
 	_flush_due = false
-	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+	if not _wire_open():
 		_out_q.clear()
 		return
-	var now := Time.get_ticks_msec()
+	var now := at if at >= 0 else Time.get_ticks_msec()
 	_out_tokens = pace_refill(_out_tokens, now - _out_ms)
 	_out_ms = now
 	while not _out_q.is_empty() and (force or _out_tokens >= 1.0):
 		var msg := PackedByteArray()
+		var sub := false
 		while not _out_q.is_empty() and (force or _out_tokens >= 1.0) and msg.size() < FLUSH_MAX:
 			var p: PackedByteArray = _out_q.pop_front()
 			msg.append_array(p)
 			_out_tokens -= 1.0
+			_wire_n += 1
+			if is_pingreq(p):
+				_probe_n = _wire_n           # (_send_ping's: its answer says all before it is there)
 			if ends_message(p):
+				sub = true
 				break
-		_ws.send(msg)
-		_ws.poll()
+		if not sub and _connected and not _bye_after_flush and _pingreq_ms == 0 and now - _probe_ms >= PROBE_MS:
+			msg.append_array(PackedByteArray([0xC0, 0x00]))
+			_out_tokens -= 1.0
+			_wire_n += 1
+			_probe_n = _wire_n
+			_pingreq_ms = now
+			_probe_ms = now
+		_wire(msg)
 	if _out_q.is_empty() and _bye_after_flush:
 		_bye_after_flush = false
 		_ws.close()                      # (DELETE MY DATA: everything said, the DISCONNECT last)
@@ -1206,6 +1239,41 @@ func _flush(force := false) -> void:
 ## reads them by key.)
 static func ends_message(p: PackedByteArray) -> bool:
 	return not p.is_empty() and p[0] == 0x82
+
+
+static func is_pingreq(p: PackedByteArray) -> bool:
+	return p.size() == 2 and p[0] == 0xC0 and p[1] == 0
+
+
+## Whether the WebSocket is open (tests: a spy says so without one).
+func _wire_open() -> bool:
+	return _ws != null and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN
+
+
+## One WebSocket message onto the wire now (tests: a spy keeps it).
+func _wire(msg: PackedByteArray) -> void:
+	_ws.send(msg)
+	_ws.poll()
+
+
+## Whether the link holds what this phone sends: its PINGREQ unanswered STALL_MS (_flush, PROBE_MS).
+func relay_stalled(now: int) -> bool:
+	return _pingreq_ms > 0 and now - _pingreq_ms >= STALL_MS
+
+
+## The relay's PINGRESP: its round trip, and all this phone sent up to the PINGREQ is there. One that
+## came STALL_MS or more after it ends a stall: the relay has just got at once everything sent since
+## the last answer, which the pace counts as sent now (_out_tokens may go below 0: what waits goes
+## later), so that second of the relay's stays under SEND_BURST + SEND_RATE.
+func _on_pingresp(now: int) -> void:
+	if _pingreq_ms <= 0:
+		return
+	var waited := now - _pingreq_ms
+	_rtt_sample(waited)
+	_pingreq_ms = 0
+	if waited >= STALL_MS:
+		_out_tokens = minf(_out_tokens, SEND_BURST - float(_wire_n - _heard_n))
+	_heard_n = _probe_n
 
 
 ## The pace's packets in hand after `elapsed_ms`: SEND_RATE more a second, SEND_BURST at most.
@@ -1419,10 +1487,8 @@ func _parse() -> void:
 				var payload := body.slice(start)
 				if payload.size() <= MAX_MESSAGE:
 					_on_publish(topic, payload, (header & 0x01) != 0)
-			0xD0:                    # PINGRESP: the relay's round trip
-				if _pingreq_ms > 0:
-					_rtt_sample(Time.get_ticks_msec() - _pingreq_ms)
-					_pingreq_ms = 0
+			0xD0:                    # PINGRESP: the relay's round trip, the link moves
+				_on_pingresp(Time.get_ticks_msec())
 
 
 ## The relay took this phone (CONNACK 0). It holds nothing of an earlier link, so everything this
@@ -4268,12 +4334,13 @@ func end_session(reason := "left", theirs := false) -> void:
 ## once more (so the other phone sees it stand still) and then only every STATE_IDLE_MS. At most
 ## one state goes out a millisecond: a slow frame runs several physics steps back to back, and a
 ## second state with the same "t" would be thrown away on the other phone (it takes only a newer
-## "t", _on_state_msg), so it is not sent at all. Returns whether it went out.
-func send_state(s: PackedFloat32Array) -> bool:
+## "t", _on_state_msg), so it is not sent at all. Returns whether it went out (or was dropped for a
+## stalled link: _state_by_relay). at: the time (ms; tests, default now).
+func send_state(s: PackedFloat32Array, at := -1) -> bool:
 	if not in_session:
 		return false
 	var a := compact_state(s)
-	var now := Time.get_ticks_msec()
+	var now := at if at >= 0 else Time.get_ticks_msec()
 	if now <= _state_ms:
 		return false
 	if a == _last_state:
@@ -4294,15 +4361,24 @@ func send_state(s: PackedFloat32Array) -> bool:
 			else:
 				all_up = false
 		if not all_up:
-			relay_states_out += 1
-			_room_send({"k": "st", "s": a, "t": now})
+			_state_by_relay(a, now)
 	elif direct != null and direct.can_send(now):
 		direct.send_state(a, now, now)
 	else:
-		relay_states_out += 1
-		_room_send({"k": "st", "s": a, "t": now})
-	_send_held_voice()                   # (right after the state: the same WebSocket message)
+		_state_by_relay(a, now)
+	_send_held_voice(now)                # (right after the state: the same WebSocket message)
 	return true
+
+
+## A state through the relay; while the link stalls (relay_stalled) it is dropped, and the next one
+## goes as a new one once the link moves (not held back as a state like the last).
+func _state_by_relay(a: Array, now: int) -> void:
+	if relay_stalled(now):
+		relay_stall_drops += 1
+		_last_state = []
+		return
+	relay_states_out += 1
+	_room_send({"k": "st", "s": a, "t": now})
 
 
 ## Whether this phone's states go through the relay now: the 1 vs 1's without its direct path up,
@@ -4766,7 +4842,7 @@ func team_line_open(a: Variant, from: String) -> Variant:
 ## room carries (_mk_tag), which took the frame's place, so a "vo" through the relay reached no one
 ## once the members' pair keys were given (up to 1.13: such a match's MIC ALL was heard only over
 ## the direct pairs).
-func send_voice(frame: PackedByteArray, group_only := false) -> void:
+func send_voice(frame: PackedByteArray, group_only := false, at := -1) -> void:
 	if not in_session or not NetVoice.frame_ok(frame):
 		return
 	var d := {"k": "vo"}
@@ -4775,7 +4851,7 @@ func send_voice(frame: PackedByteArray, group_only := false) -> void:
 		_vk_sync()
 		d = {"k": "vg", "s": Marshalls.raw_to_base64(_vk_seal(frame))}
 	# Over the direct path when every phone it is for has one up (never both ways: no frame twice).
-	var now := Time.get_ticks_msec()
+	var now := at if at >= 0 else Time.get_ticks_msec()
 	if not session_multi:
 		if direct != null and _direct_voice and direct.can_send(now):
 			direct.send_voice(d, now)
@@ -4792,13 +4868,17 @@ func send_voice(frame: PackedByteArray, group_only := false) -> void:
 			for id: String in to:
 				(_pairs[id] as NetDirect).send_voice(d, now)
 			return
+	if relay_stalled(now):
+		relay_stall_drops += 1           # (late by the stall: no use)
+		_voice_held = {}
+		return
 	relay_voice_out += 1
 	# (a state goes through the relay within state_interval: the player moves, the match runs; standing
 	# still, states go only every STATE_IDLE_MS and the frame goes at once)
 	if _same_n <= 1 and now - _state_ms <= roundi(state_interval * 1000.0) + 20 and states_by_relay(now):
 		_hold_voice(d, now)
 	else:
-		_send_held_voice()
+		_send_held_voice(now)
 		_room_send(d)
 
 
@@ -4809,17 +4889,21 @@ func send_voice(frame: PackedByteArray, group_only := false) -> void:
 ## messages a second instead of 30. The other phone starts playing a talker only with
 ## NetVoice.START_FRAMES (200 ms) in hand, so the wait is not heard.
 func _hold_voice(d: Dictionary, now: int) -> void:
-	_send_held_voice()                   # (one that met no state goes first: in order)
+	_send_held_voice(now)                # (one that met no state goes first: in order)
 	_voice_held = d
 	_voice_held_ms = now
 
 
-## The frame that waits (_hold_voice), now: right after a state, or alone (_tick_held_voice).
-func _send_held_voice() -> void:
+## The frame that waits (_hold_voice), now: right after a state, or alone (_tick_held_voice); while
+## the link stalls it is dropped.
+func _send_held_voice(now: int) -> void:
 	if _voice_held.is_empty():
 		return
 	var d := _voice_held
 	_voice_held = {}
+	if relay_stalled(now):
+		relay_stall_drops += 1
+		return
 	_room_send(d)
 
 
@@ -4827,7 +4911,7 @@ func _send_held_voice() -> void:
 ## state came: a slow frame, or the player just stopped).
 func _tick_held_voice(now: int) -> void:
 	if not _voice_held.is_empty() and now - _voice_held_ms >= VOICE_HOLD_MS:
-		_send_held_voice()
+		_send_held_voice(now)
 
 
 ## The voice channel the GROUP keys belong to: the match room, or the group / room.
@@ -5037,8 +5121,12 @@ func voice_group_ready() -> bool:
 
 ## One voice frame to the group or room (its own topic, ROOT/g/<gid>/v, inside the group's
 ## encryption; builds before 1.9 never subscribe to it). group_only: only the own side of a room.
+## While the link stalls (relay_stalled) the frame is dropped.
 func send_group_voice(frame: PackedByteArray, group_only := false) -> bool:
 	if not voice_group_ready() or not NetVoice.frame_ok(frame):
+		return false
+	if relay_stalled(Time.get_ticks_msec()):
+		relay_stall_drops += 1           # (late by the stall: no use)
 		return false
 	var d := {"k": "gv", "a": Marshalls.raw_to_base64(frame)}
 	if group_only:
@@ -5229,9 +5317,15 @@ func _gv_tag_ok(d: Dictionary, f: String, n: int, key: PackedByteArray) -> bool:
 	return false
 
 
-func send_event(kind: String, data: Array = []) -> void:
-	if in_session:
-		_room_send({"k": "ev", "e": kind, "d": data})
+## A match event to the room. The host's bots ("tk", a state of theirs: the next one replaces it)
+## are dropped while the link stalls (relay_stalled). at: the time (ms; tests, default now).
+func send_event(kind: String, data: Array = [], at := -1) -> void:
+	if not in_session:
+		return
+	if kind == "tk" and relay_stalled(at if at >= 0 else Time.get_ticks_msec()):
+		relay_stall_drops += 1
+		return
+	_room_send({"k": "ev", "e": kind, "d": data})
 
 
 ## The inbox's budgets (S-11): whether a message of `kind` under the id `from` is read now. Anyone

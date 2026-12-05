@@ -32,7 +32,12 @@ extends RefCounted
 ## - a match's voice through the relay rides with the state (Cloud._hold_voice): a frame waits for
 ##   this phone's next state and leaves right after it (one WebSocket message), goes at once while
 ##   no state flows (before the first, standing still), alone once it waited VOICE_HOLD_MS, never
-##   behind the next frame, and a room left drops it.
+##   behind the next frame, and a room left drops it;
+## - a stalled link (a phone network that holds what the phone sends, then hands it over at once):
+##   the PINGREQ that rides with the traffic (PROBE_MS) finds it within STALL_MS, states, the host's
+##   bots and voice frames are dropped until its answer, and the backlog and what follows it put at
+##   most SEND_BURST + SEND_RATE packets in the relay's busiest second (not RATE_PER_S + 1: the
+##   relay would cut the link as it recovers); a healthy link, even a slow one, drops nothing.
 
 const Mock := preload("res://tests/mqtt_mock.gd")
 
@@ -76,6 +81,24 @@ class RoomSpy extends Cloud:
 		kinds.append(String(d.get("k", "")))
 
 
+## A Cloud on an open link of the test's: the WebSocket messages it puts on the wire, each as
+## [ms, packets in it, whether it ends with a PINGREQ]; the test flushes (_flush(false, spy_clock)).
+class WireSpy extends Cloud:
+	var spy_wire: Array = []
+	var spy_clock := 0
+	var spy_seen := 0
+
+	func _wire_open() -> bool:
+		return true
+
+	func _send_packet(p: PackedByteArray) -> void:
+		_out_q.append(p)
+
+	func _wire(_msg: PackedByteArray) -> void:
+		spy_wire.append([spy_clock, _wire_n - spy_seen, _probe_n == _wire_n and _pingreq_ms == spy_clock])
+		spy_seen = _wire_n
+
+
 static func run(runner: Node) -> void:
 	var me := new()
 	me.t = runner
@@ -96,6 +119,7 @@ static func run(runner: Node) -> void:
 	me._topics(key, other)
 	me._junk_senders(key, other)
 	me._voice_rides()
+	me._stall()
 	Server.hello_ok = saved_server[0]
 	Server.full = saved_server[1]
 	Server.closed = saved_server[2]
@@ -769,3 +793,83 @@ func _voice_rides() -> void:
 	c.in_session = false
 	c._room = ""
 	c.free()
+
+
+## A match's traffic through the relay (SQUAD-like: a state every 3 frames, a voice frame, the
+## host's bots every 6, a shot every 30; about 58 packets a second with the PINGREQs) over a link
+## `up` ms each way that holds everything from 2 s on for `stall_ms` (both ways: what was sent
+## meanwhile reaches the relay at once when it ends). Returns the relay's packets per calendar
+## second, what was dropped, the PINGREQs sent and the states the relay got after the stall.
+func _stall_run(stall_ms: int, up: int) -> Dictionary:
+	var c := WireSpy.new()
+	var cr := Crypto.new()
+	c.my_id = "a1".repeat(16)
+	c.in_session = true
+	c._connected = true
+	c._room = "r"
+	c._aes = cr.generate_random_bytes(32)
+	c._mac = cr.generate_random_bytes(32)
+	var samples := PackedFloat32Array()
+	samples.resize(NetVoice.FRAME_SAMPLES)
+	for i in samples.size():
+		samples[i] = 0.3 * sin(float(i) * 0.35)
+	var frame := NetVoice.encode(samples)
+	var st := PackedFloat32Array()
+	st.resize(RemoteFighter.STATE_SIZE)
+	var s0 := 2000
+	var s1 := s0 + stall_ms
+	var per_s := {}
+	var answers: Array = []
+	var shown := 0
+	var probes := 0
+	var states_after := 0
+	for f in 600:
+		var now := f * 16
+		c.spy_clock = now
+		while not answers.is_empty() and int(answers[0]) <= now:
+			answers.pop_front()
+			c._on_pingresp(now)
+		if f % 3 == 0:
+			st[0] = float(f)
+			var before := c.relay_states_out
+			c.send_state(st, now)
+			if now >= s1 + 2 * up and c.relay_states_out > before:
+				states_after += 1
+		elif f % 3 == 1:
+			c.send_voice(frame, false, now)
+		if f % 6 == 2:
+			c.send_event("tk", [f], now)
+		if f % 30 == 5:
+			c.send_event("shot", [f], now)
+		c._tick_held_voice(now)
+		c._flush(false, now)
+		while shown < c.spy_wire.size():
+			var w: Array = c.spy_wire[shown]
+			shown += 1
+			var at := int(w[0]) + up
+			if at >= s0 and at < s1:
+				at = s1                  # (held: it reaches the relay when the stall ends)
+			per_s[at / 1000] = int(per_s.get(at / 1000, 0)) + int(w[1])
+			if bool(w[2]):
+				probes += 1
+				var back := at + up
+				if back >= s0 and back < s1:
+					back = s1
+				answers.append(back)
+	var out := {"per_s": per_s, "worst": per_s.values().max(), "drops": c.relay_stall_drops, "probes": probes,
+		"after": states_after, "landed": int(per_s.get(s1 / 1000, 0))}
+	c.free()
+	return out
+
+
+func _stall() -> void:
+	var ok := _stall_run(0, 40)
+	_check(ok.drops == 0 and ok.worst <= 70 and ok.probes <= 10 * (1000 / Cloud.PROBE_MS) + 10,
+		"a healthy link: nothing dropped, %d packets in the busiest second, %d PINGREQs in 9.6 s (%s)" % [ok.worst, ok.probes, str(ok.per_s)])
+	var slow := _stall_run(0, 400)
+	_check(slow.drops == 0, "a slow link (an 800 ms round trip) is not taken for a stalled one (%d dropped)" % slow.drops)
+	for ms in [3000, 6000]:
+		var r := _stall_run(ms, 40)
+		_check(r.drops > 0 and r.worst <= int(Cloud.SEND_BURST + Cloud.SEND_RATE) and r.worst < Mock.RATE_PER_S and r.after > 20,
+			"a link stalled %d s: %d packets in the relay's busiest second (%d where the backlog landed; the relay cuts over %d), %d states, bots and frames dropped meanwhile, %d states after it (%s)"
+			% [ms / 1000, r.worst, r.landed, Mock.RATE_PER_S, r.drops, r.after, str(r.per_s)])
