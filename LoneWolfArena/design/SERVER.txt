@@ -491,8 +491,11 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
   ADMIN_PATH, or no secret set: the same bare 404 "Not found" (the same body and headers);
   "/<ADMIN_PATH>" without its slash: 308 to the page. The page (ui/index.html, panel.css, panel.js,
   icon.svg) is served by the Worker itself: no framework, no CDN, no request anywhere else; one
-  single-page app for a phone (360 px wide) and a desktop, in the game's colours, with the game's
-  words for the wallets: DEPOSIT (COINS) and WINNING (DIAMONDS).
+  single-page app, phone first (from 360 px: a bottom bar HOME, WITHDRAWALS, USERS, MORE; from
+  900 px a side bar), in the game's colours (charcoal, its cyan for what can be pressed, amber for
+  money that needs the owner), with the game's words for the wallets: DEPOSIT (COINS) and WINNING
+  (DIAMONDS). Every change is asked in a sheet first (what will happen, then YES) and ends with a
+  message; its icons are its own inline SVGs (a <template> in index.html).
 - THE API: /<ADMIN_PATH>/api/<name>, JSON in and out ({ok: true, ...} / {ok: false, err, ...}); a GET
   reads, a POST changes. Every call needs the header X-WA-Admin: 1 (and, when the browser sends
   Sec-Fetch-Site, "same-origin"); a POST also an Origin equal to the panel's own and Content-Type
@@ -544,8 +547,9 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
   are there, the request is still waiting ...) and its op is new; it stamps the row with the batch's
   own token, and every other statement runs only where that row has that token. So the change, its
   ledger rows and its audit row are written together or not at all. op: a token the page makes for
-  each form (16 to 64 of A-Z a-z 0-9 _ -) and keeps until the change succeeds: the same op again (a
-  double tap, a retry, a second admin's old form) changes nothing and answers {again: true}.
+  each change (16 to 64 of A-Z a-z 0-9 _ -: the same form with the same values keeps it, other
+  values get a new one) and keeps until the change succeeds: the same op again (a double tap, a
+  retry after a lost answer, a second admin's old form) changes nothing and answers {again: true}.
   Logins, log-outs and password changes are logged too. Nothing in the panel edits or deletes the
   log. Every query has bound parameters; every list is 50 rows a page with a cursor for the next.
 - THE PAGES

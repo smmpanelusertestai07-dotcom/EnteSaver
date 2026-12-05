@@ -94,8 +94,9 @@ RUN LOCALLY (nothing here touches the deployed Workers or their database)
     npx wrangler d1 execute wolf-arena --local --file admin_user.sql
     rm admin_user.sql
   Then open http://localhost:8798/<P>/ (Chrome takes the panel's Secure cookie from localhost).
-  A check of the page in a real browser, with demo players (not part of npm test; needs Playwright
-  and Chrome on the computer, sends nothing anywhere but localhost):
+  A check of the page in a real browser, with demo players: every change on a phone-sized screen,
+  then every page on a tablet and a desktop (not part of npm test; needs Playwright and Chrome on
+  the computer, sends nothing anywhere but localhost):
     node admin/tools/ui_smoke.mjs --out <a folder outside the repository, for its screenshots>
 
 DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
