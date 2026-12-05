@@ -150,15 +150,25 @@ SCENES (no Editor-made assets in lanes: PLAN 2.3)
     applies there (the player's FPS, as game.gd _ready does) is the one that stays. Then it makes the
     DebugOverlay (App/DebugOverlay.cs: FPS, mean frame time and the server's GET /v1/status in a plate at
     the top right, above every scene and canvas, for the app's whole life; touches go through it; none in
-    a release build, the com.lonewolf.arena package). Its own screen is the Godot game's boot splash
-    (project.godot application/boot_splash: Resources/Boot/boot_splash.png at its own pixel size, centred
-    on bg_color; no text: the version goes to the log). After its first two frames it HANDS OVER: to the
-    Loading scene (loading.gd, which goes on through ISceneFlow) once a scene flow is registered and
-    Loading has its entry, else straight to the Arena (today's build). Logcat says which and why
-    ("WolfArena: bootstrap hands over to Arena (no scene flow registered yet)").
+    a release build, the com.lonewolf.arena package). The server is asked once at start, then every 300 s
+    (60 s after no answer) while the app has the focus and no match scene is on. The plate covers the
+    corner where the Godot screens have controls: for side-by-side screenshots, launch with it off
+        am start -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+            --ez wa_overlay false com.lonewolf.arena.unity
+    (the integrator's cloud phones: vsphone.py sh '<that line>'); the FPS line still goes to logcat every
+    5 s ("WolfArena: 60 FPS  16.7 ms (worst 18.2 ms)"), and each server answer in full. The bootstrap's
+    own screen is the Godot game's boot splash (project.godot application/boot_splash:
+    Resources/Boot/boot_splash.png at its own pixel size, centred on bg_color; no text: the version goes
+    to the log). After its first two frames it HANDS OVER: to the Loading scene (loading.gd, which goes
+    on through ISceneFlow) once a scene flow is registered and Loading has its entry, else straight to
+    the Arena (today's build). Logcat says which and why ("WolfArena: bootstrap hands over to Arena (no
+    scene flow registered yet)").
   - Tests that load the Bootstrap scene set DebugOverlay.CheckServer = false first (no live server call
-    in tests) and call DebugOverlay.ResetForTests() in their teardown before setting it back;
-    Bootstrap.HandOff = false holds the bootstrap on its own screen.
+    in tests) and call DebugOverlay.ResetForTests() in their teardown before setting it back (a test that
+    watches the calls puts a stand-in in DebugOverlay.Probe and puts StatusProbe.Run back after);
+    Bootstrap.HandOff = false holds the bootstrap on its own screen. The bootstrap reads HandOff once, in
+    its Start: wait two frames after the load before a teardown sets it back to true, or that bootstrap
+    hands over in the middle of a later test.
   - Art, sounds and fonts are imported from the copied source files under Resources (their .meta comes
     back from `uwrun compile`) and loaded by name: Resources.Load<AudioClip>("Audio/jump").
 
