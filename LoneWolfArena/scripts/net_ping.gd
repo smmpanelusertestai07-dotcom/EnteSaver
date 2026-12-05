@@ -5,13 +5,15 @@ extends RefCounted
 ## yellow below FAIR_MS, red from there on, grey "--" while offline or not measured yet; fewer arcs
 ## are lit as it gets worse (bars - 1).
 ##  - Lobby top bar (`NetPing.Chip`, right of the gear): the wifi mark alone (the number on a tap):
-##    the round trip to the relay
-##    (Cloud.relay_rtt: an MQTT PINGREQ answered by the broker's PINGRESP, one every Cloud.PING_S
-##    while connected: 2 bytes).
+##    the round trip to the relay (Cloud.relay_rtt: this phone's own lobby announce back from the
+##    relay, or an MQTT PINGREQ answered by its PINGRESP; while the chip is on screen it is measured
+##    again every Cloud.RTT_FRESH_MS, and a tap measures it at once: Cloud.want_rtt).
 ##  - Match HUD (HudNet, top left beside the gear column): Cloud.match_ping, the round trip of the
 ##    path the match state takes: the direct path's own ping (NetDirect.rtt) while it is up, else
 ##    the room ping through the relay to the other phone and back (Cloud.peer_rtt), the relay's
-##    value until the first answer (`match_ms`); a small DIRECT / RELAY tag says which.
+##    value until the first answer (`match_ms`); a small DIRECT / RELAY tag says which. In a DUO /
+##    SQUAD against other players the host shows the slowest path its state takes (its direct
+##    pairs, and the relay while any player's pair is down: DIRECT n/m).
 ## A new sample is averaged with the last value (`smooth`), so one late packet does not make the
 ## number jump about, while a lasting change shows within a few samples.
 
@@ -134,16 +136,19 @@ class Chip extends Control:
 			_shown = ms
 			queue_redraw()
 
-	## The relay round trip while connected, else -1.
+	## The relay round trip while connected, else -1 (asking keeps it fresh: Cloud.want_rtt).
 	func value() -> int:
 		var cloud: Cloud = Game.cloud
 		if cloud == null or cloud.status != "online":
 			return -1
+		cloud.want_rtt()
 		return cloud.relay_rtt
 
-	## A tap: the number beside the mark for a few seconds.
+	## A tap: the number beside the mark for a few seconds (measured again now).
 	func show_number() -> void:
 		number_t = SHOW_S
+		if Game.cloud != null:
+			Game.cloud.want_rtt(true)
 		queue_redraw()
 
 	func _gui_input(event: InputEvent) -> void:

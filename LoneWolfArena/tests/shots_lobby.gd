@@ -1,6 +1,6 @@
 extends Node
 ## Screenshot tour of the lobby's own windows (made-up players; the online service is pointed at a
-## local port nobody listens on and held still, so no public relay is reached):
+## local port nobody listens on and held still, so no relay is reached):
 ##   tools/qa/capture.sh <out_dir> 1280x720 script:res://tests/shots_lobby.gd
 ## The lobby, the FRIENDS page on each tab (friends, requests, players, custom room, no internet,
 ## and the empty friends list), the chat panel, a confirmation popup, SELECT MODE (the mode page),

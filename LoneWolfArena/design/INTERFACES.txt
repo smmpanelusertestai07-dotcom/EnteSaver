@@ -494,8 +494,10 @@ listed here. If a part needs something new from the core, add it in its own file
   on a row scrolls a tab (its sliders keep their own drags). `covered()`: a visible Control was
   put on top of it (a lobby popup that came in meanwhile), which then takes Android back.
 - DELETE MY DATA (`SettingsAccount`, ACCOUNT's `DeleteData`, lobby only): asked twice, then a
-  waiting screen (`Erasing`: `EraseText`, `EraseOk`): a relay still connecting is waited for
-  (`RELAY_WAIT_S`), `SettingsAccount.forget_everything()` (the relay's copies through
+  waiting screen (`Erasing`: `EraseText`, `EraseOk`): the restore stops and a relay still
+  connecting, and the server's answer to the restore copy's forget (`DeviceRestore.forget`), are
+  waited for (`RELAY_WAIT_S`),
+  `SettingsAccount.forget_everything()` (the relay's copies through
   `Cloud.forget_me()`, which also forgets the key and id; PLAY WITHOUT INTERNET's copy; settings
   `Game.reset_settings()`, profile, HUD layout, chats and the session's choices as on a new
   install), `FLUSH_S` later `SettingsAccount.erase_files(root)` (every save, backup, leftover and
@@ -746,7 +748,12 @@ listed here. If a part needs something new from the core, add it in its own file
   (`Lobby.close_layers`, from LobbyFriends._on_net_session). Test: tests/quick_check.gd.
 - Online extras: ping `NetPing` (a wifi mark + a plain number, white < GOOD_MS, yellow < FAIR_MS,
   red, grey "--"; `NetPing.lobby_chip()` "PingChip", the last item of the lobby top bar's right
-  group, after the gear: `Cloud.relay_rtt`, MQTT PINGREQ -> PINGRESP every `Cloud.PING_S`; in a match
+  group, after the gear: `Cloud.relay_rtt`, the own lobby announce's echo or an MQTT PINGREQ -> PINGRESP
+  (at each connection, on a tap, every `Cloud.RTT_FRESH_MS` while the chip shows: `Cloud.want_rtt`, and
+  the PINGREQ that rides with what goes out at most every `Cloud.PROBE_MS`: one unanswered
+  `Cloud.STALL_MS` is a stalled link, `Cloud.relay_stalled`, which drops states, the host's bots and
+  voice frames for the relay until the answer, and the answer counts the backlog against the pace,
+  so the relay never gets more than RATE_PER_S packets in one of its seconds as the link recovers); in a match
   `Cloud.peer_rtt`, an encrypted room ping every `Cloud.PEER_PING_S` (an all-human match: members
   ping the host and the host the members, answers "po" carry "to" = whose ping); `Cloud.match_ping()` is the
   direct round trip while the direct path is up, and HudNet's tag says DIRECT or RELAY). Direct path
@@ -832,10 +839,13 @@ listed here. If a part needs something new from the core, add it in its own file
   `Login.avatar_texture(id)` (the emblem or an outfit portrait's head) and
   `Login.banner_texture(id)` (`Game.BANNERS[i]` = assets/ui/banners/banner_<i+1>.png). The
   Privacy Notice (`Login.privacy_sections()`) states what cloud.gd shares (the player card's
-  fields, Cloud.BROKERS hosts, the card and request ages): change it with them
+  fields, the hosts of Cloud.RELAY_URL and ServerApi.BASE_URL: every URL a script names, the card and
+  request ages): change it with them
   (tests/login_check.gd checks it). The player ID comes from `Cloud.prepare_identity()` (the key
-  made or loaded without going online). Node names: GuestButton, TermsLink, PrivacyLink, Modal,
-  ModalOk, DocScroll, QuitDialog, QuitCancel, QuitConfirm, BackButton, NameField, NameRandom,
+  loaded, or made while this phone's restore copy of its progress is looked up: DeviceRestore
+  below). Node names:
+  GuestButton, TermsLink, PrivacyLink, Modal, ModalOk, DocScroll, QuitDialog, QuitCancel,
+  QuitConfirm, BackButton, NameField, NameRandom,
   NameHint, Avatar_<id>, Banner_<id>, NameCard, PlayerId, GuestBadge, ConfirmButton, Welcome,
   Logo (`Loading.make_logo`, top right as at boot), Version (top left, in VersionCorner).
 - Every button that the screenshot walkthrough (scripts/autotest.gd) uses keeps its node name:
@@ -1523,8 +1533,8 @@ Lobby: LobbySocial refreshes its open rows on peers_changed / directory_changed 
   "lobby" / ui_msg); the chat's quick phrases behind ChatQuickButton (ChatQuickList). Audio.duck_music(db).
   Sounds: assets/audio/ui_invite.wav, ui_msg.wav, match_found.wav (tools/media/make_sfx.py).
 
-ROUND 9 - ONLINE SAFETY (what a phone takes from the public relay; tests/net_security_unit.gd)
-Everything on the relay can be published by anyone. What follows is taken only when it is proven.
+ROUND 9 - ONLINE SAFETY (what a phone takes from the relay; tests/net_security_unit.gd)
+Everything on the relay can be published by any player. What follows is taken only when it is proven.
 Lobby announce ("hi" on ROOT/lobby): {"t", "id", "name", "bundle", "pk", "im"?, "ts", "sig"}. "sig" signs
   Cloud.hello_text(id, name, bundle, im, ts) = "hi|id|name|bundle|0 or 1|ts" with the key whose hash is the id;
   "ts" is the sender's clock in unix ms (Cloud.unix_ms), each announce later than its last. Cloud._on_lobby does
@@ -1682,6 +1692,33 @@ Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite
   `take_restored()`): the RESTORE popup says it, else the bare lobby (LobbyCoins.process). The popup
   (LobbyCoins.restore_popup, its node RestoreFollow) cannot be left while RESTORING... (RESTORE,
   CANCEL and the X greyed, back does nothing).
+- Restore after a reinstall on the same phone (contract D; scripts/device_restore.gd, one
+  `DeviceRestore` per Cloud: `Cloud.restore`, no autoload; its header has the attacker analysis):
+  on only on Android 8+ (`per_app_ids`), not an emulator (`looks_emulated`), with a plausible
+  OS.get_unique_id() (`plausible_id`). `derive(id)` (PBKDF2 on a worker thread) gives `dev`, the AES
+  key and the MAC key; `seal` / `open_blob` (encrypt-then-MAC, VERSION 2) the copy of FIELDS only:
+  the progress (name, look, XP and counts) and the player ID that saved it, NEVER the key (a copy on
+  the wrong phone gives no account, coins or DIAMONDS; coins move only with the recovery code). A
+  run with no key looks its copy up (POST /v1/restore/find, unsigned: `ServerApi.request` sends it
+  without auth) while the new key is made (`Cloud._begin_identity`, `_tick_identity`,
+  `_settle_identity`: the new key is used once the look-up is over); a copy that opens gives the new
+  profile its progress (`DeviceRestore.apply`; the name and look only while the login has not made
+  the profile) and sets `restore.notice`: WELCOME BACK on the login's card (`Login._welcome_back`)
+  or once as a quiet lobby toast (`LobbyFriends._say_welcome_back`; `Cloud.progress_back` opens a
+  lobby on screen again). Save (POST /v1/restore/save, signed) only with the lobby on screen: after
+  the hello, when the copied fields change (`SAVE_GAP_MS` apart) and every `REFRESH_MS`; the copy
+  filed there is read back before a run's first save (`DeviceRestore.judge`): another account's copy
+  that the first look-up could not see (no answer, an error) has its counts added, then this account
+  saves over it; another phone on the same id: a "shared" mark, then no more saves (the phone with
+  the mark looks once a run and files it again over the other phone's copy). DELETE MY DATA:
+  `restore.forget` stops the restore (`stop`: `ServerApi.drop_queued` takes its save and look-up out
+  of the queue) and signs `FORGET_COPIES` POST /v1/restore/forget for times `FORGET_AHEAD_MS` ahead
+  (`ServerApi.signed_headers`, sent by `ServerApi.request_signed`: queued first, never re-signed),
+  kept with the deleted account's id in user://restore_forget.owed until the server says deleted (a
+  server error, its rate limit or no answer: asked again); a copy of a deleted account is never
+  taken, and the next account's save replaces it. State user://restore_state.json. Log markers:
+  "restore on" / "restore off", "restore found", "restore shared", "profile restored", "welcome
+  back". Tests: tests/restore_unit.gd (a fake transport), tests/shots_restore.gd (screens).
 - Hook points: CREATE ROOM with a fee (LobbyFriends._create_paid: `Cloud.reserve_room_code`, then
   `create_challenge`, then `Cloud.open_room(.., code, ..)` and `Cloud.room_tid`); a paid join
   (LobbyFriends.join_public / join_invite / pay_in_room: `LobbyCoins.confirm_fee`, `join_challenge`,

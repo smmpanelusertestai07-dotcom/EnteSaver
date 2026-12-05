@@ -9,10 +9,13 @@ extends RefCounted
 ##    instead: it belongs to the lobby), the TERMS OF USE and the PRIVACY NOTICE on the right
 ##    (Login's own texts, as pages over the panel: SettingsPanel.open_doc).
 ## DELETE MY DATA asks twice, then shows a screen that waits (back and the X do nothing, the panel
-## is `busy`): a relay still connecting is waited for (RELAY_WAIT_S at most, with challenges and
-## friend requests shut off meanwhile), forget_everything() asks it to delete what this phone left
-## there and resets the game's memory, and FLUSH_S later erase_files() deletes the saves, the key,
-## the chats and the caches. A notice says what was done; its OK goes to the guest login.
+## is `busy`): the restore stops (no save of this account goes out any more) and the game's server
+## is asked to delete this phone's restore copy (DeviceRestore.forget, signed with the key before it
+## goes and kept to be sent again later while the server does not confirm it), and a relay still
+## connecting is waited for (RELAY_WAIT_S at most for both, with challenges and friend requests shut
+## off meanwhile), forget_everything() asks the relay to delete what this phone left there and resets
+## the game's memory, and FLUSH_S later erase_files() deletes the saves, the key, the chats and the
+## caches. A notice says what was done; its OK goes to the guest login.
 ## Node names: PlayerIdValue, CopyId, ClearCache, AccountLinks, DeleteData, DeleteNote, TermsLink,
 ## PrivacyLink, Erasing (EraseText, EraseOk).
 
@@ -22,7 +25,8 @@ const FLUSH_S := 1.2
 const SAVE_EXTENSIONS := ["json", "key", "bak", "tmp", "bin"]     # (bin: the session file a match is rejoined from, Cloud.resume_path)
 const DELETE_TEXT := ("Delete everything Wolf Arena keeps on this phone: your profile and player ID, level, stats and "
 	+ "match history, friends, blocked players and chats, your settings and HUD layout? Online, the game also asks "
-	+ "the relay to delete your player card and the friend requests and messages waiting there.")
+	+ "the relay to delete your player card and the friend requests and messages waiting there, and the game's "
+	+ "server the copy that would bring your progress back after a reinstall.")
 const SURE_TEXT := "%s and all your progress will be gone for good: this cannot be undone. The game then starts again at the guest login."
 
 
@@ -44,7 +48,9 @@ static func build(panel: SettingsPanel) -> void:
 		DisplayServer.clipboard_set(id)
 		copy.text = "COPIED")
 	box.add_child(copy)
-	body.add_child(panel._plate("Player ID", box, "A guest profile: no account, kept only on this phone. Friends add you by this ID"))
+	var kept := "A guest profile kept on this phone: a reinstall on it brings your progress back, under a new ID" \
+		if Game.cloud and Game.cloud.restore.enabled() else "A guest profile: no account, kept only on this phone"
+	body.add_child(panel._plate("Player ID", box, kept + ". Friends add you by this ID"))
 	body.add_child(UI.spacer(4))
 	body.add_child(UI.section("TOOLS"))
 	body.add_child(panel.cache_row())
@@ -115,16 +121,25 @@ static func run_delete(panel: SettingsPanel) -> void:
 	var text := layer.find_child("EraseText", true, false) as Label
 	var tree := panel.get_tree()
 	var cloud: Cloud = Game.cloud
-	if cloud and cloud.my_id != "" and cloud.status != "online":
+	# First the restore stops (no save of this account may follow) and the game's server deletes this
+	# phone's restore copy, so the progress does not come back after a reinstall: signed now, while
+	# the key is still here (kept and sent again later while not confirmed: DeviceRestore.forget).
+	var copy := [cloud == null, true]            # [the server answered (or nothing to ask), it confirmed]
+	if cloud:
+		cloud.restore.forget(cloud, func(told_copy: bool) -> void:
+			copy[0] = true
+			copy[1] = told_copy)
+	var relay_wait := cloud != null and cloud.my_id != "" and cloud.status != "online"
+	if relay_wait:
 		# The relay is still connecting (or there is no internet): wait a little for it, with
 		# nobody able to reach this player meanwhile (a challenge or request is turned away).
 		Game.settings.challenges_from = Game.CHALLENGES_NOBODY
 		Game.settings.friend_requests = false
 		text.text = "Reaching the relay to delete your player card..."
-		var waited := 0.0
-		while waited < RELAY_WAIT_S and cloud.status != "online":
-			await tree.create_timer(0.25).timeout
-			waited += 0.25
+	var waited := 0.0
+	while waited < RELAY_WAIT_S and ((relay_wait and cloud.status != "online") or not copy[0]):
+		await tree.create_timer(0.25).timeout
+		waited += 0.25
 	if not is_instance_valid(panel):
 		return
 	text.text = "Deleting your data..."
@@ -134,7 +149,7 @@ static func run_delete(panel: SettingsPanel) -> void:
 		erase_files()
 	if not is_instance_valid(panel):
 		return
-	text.text = done_text(told)
+	text.text = done_text(told, bool(copy[0]) and bool(copy[1]))
 	var ok := layer.find_child("EraseOk", true, false) as Button
 	ok.visible = true
 	ok.pressed.connect(func() -> void:
@@ -144,15 +159,19 @@ static func run_delete(panel: SettingsPanel) -> void:
 		tree.change_scene_to_file("res://scenes/login.tscn"))
 
 
-## What the notice after the deletion says: everything on the phone is gone, and whether the relay
-## was asked to delete its copies (else how long the old card stays listed).
-static func done_text(told: bool) -> String:
+## What the notice after the deletion says: everything on the phone is gone, whether the relay
+## was asked to delete its copies (else when the relay deletes them by itself: Cloud.RELAY_KEEP_DAYS),
+## and, when the game's server did not say it deleted the restore copy, that it is asked again.
+static func done_text(told: bool, copy_told := true) -> String:
+	var later := "" if copy_told else (" The game's server did not confirm that it deleted the copy that would bring "
+		+ "your progress back after a reinstall: the game asks again the next time it is online, and never takes that "
+		+ "copy back on this phone.")
 	if told:
 		return ("Everything Wolf Arena kept on this phone is deleted, and the relay was asked to delete your player card, "
-			+ "friend requests and messages.")
+			+ "friend requests and messages.") + later
 	return ("Everything Wolf Arena kept on this phone is deleted. The relay could not be reached: if this phone was ever "
-		+ "online, other players' games stop showing your old player card %d days after you were last online.") \
-		% roundi(Cloud.CARD_MAX_AGE_S / 86400.0)
+		+ "online, the relay deletes your old player card and messages by itself once they are %d days old (your card "
+		+ "is renewed only while you are online).") % Cloud.RELAY_KEEP_DAYS + later
 
 
 ## The waiting screen over the panel (node "Erasing"): a dark box with the title, a line that

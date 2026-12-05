@@ -73,7 +73,8 @@ func _init(owner_lobby: Lobby) -> void:
 
 
 ## The lobby is up: listen to the online service and go online; an online match that was called
-## off (Game.match_notice) is explained once.
+## off (Game.match_notice) is explained once, and so is progress that came back from this phone's
+## restore copy (_say_welcome_back).
 func on_lobby_ready() -> void:
 	_connect_net(Game.cloud_service())
 	lobby.dialogs.modal_closed.connect(_on_modal_closed, CONNECT_DEFERRED)
@@ -88,12 +89,24 @@ func on_lobby_ready() -> void:
 	if Game.match_notice.size() == 2:
 		lobby.dialogs.notice.call_deferred(String(Game.match_notice[0]), String(Game.match_notice[1]))
 	Game.match_notice = []
+	if Game.cloud_service().restore.notice:
+		_say_welcome_back.call_deferred()
 	# Back from a match that a custom room started: the same room again (its host opens it with the
 	# same ID, a player asks to be let in again and waits for the host).
 	var cloud := Game.cloud_service()
 	if not resuming and not cloud.in_session and cloud.room_resume():
 		_room_join_code = cloud.room_code if cloud.room_code != "" else cloud.joining_code()
 		_back_to_room.call_deferred()
+
+
+## WELCOME BACK, once and quietly (a toast): this phone's progress came back from its restore copy
+## after the login was gone (DeviceRestore; the login says it itself when it was still open).
+func _say_welcome_back() -> void:
+	var back := Game.cloud_service().restore
+	if back.notice and is_instance_valid(lobby) and lobby.is_inside_tree():
+		back.notice = false
+		Game.mark("welcome back")
+		LobbyNet.toast(lobby, "WELCOME BACK", "YOUR PROGRESS WAS RESTORED", func() -> void: pass)
 
 
 ## The room this phone came back to after its match (on_lobby_ready): its page. Something in front
@@ -206,8 +219,8 @@ func process(delta: float) -> void:
 
 # ---------------------------------------------------------------- online 1 vs 1 (Cloud)
 
-## The ONLINE window (LONE WOLF's START and the ONLINE 1 VS 1 menu row open it). No account: a
-## free public relay carries end-to-end encrypted messages (see Cloud). Tabs: ONLINE (players
+## The ONLINE window (LONE WOLF's START and the ONLINE 1 VS 1 menu row open it). The game's own
+## relay carries end-to-end encrypted messages (see Cloud). Tabs: ONLINE (players
 ## online now, then every player with a card), FRIENDS (your ID, search, requests, friends) and
 ## CUSTOM ROOM. Players show up by name; DUEL 1 VS 1 sends a challenge, the other phone accepts
 ## or declines. This window listens to the player cards while it is open (PROFILE's BLOCKED does
@@ -941,13 +954,7 @@ func _refresh_friends() -> void:
 	var blocked := Game.blocked_ids()
 	var listed := peers.keys().filter(func(i: String) -> bool: return not blocked.has(i))     # blocked players are left out
 	if cloud.status != "online":
-		match cloud.status:
-			"preparing":
-				_net_status.text = "GETTING READY..."
-			"connecting":
-				_net_status.text = "CONNECTING..."
-			_:
-				_net_status.text = "NO INTERNET: RETRYING... OR TAP PLAY WITHOUT INTERNET"
+		_net_status.text = cloud.offline_line()       # (getting ready, connecting, no internet, or why the relay said no)
 	elif waiting != "":
 		_net_status.text = "WAITING FOR %s TO ACCEPT..." % waiting
 	elif _net_note != "":
@@ -984,7 +991,7 @@ func _refresh_friends() -> void:
 		var my2 := lobby.dialogs.modal.find_child("MyIdPart2", true, false) as Label
 		if my2:
 			my2.text = part2_text(cloud.my_id)
-	var sig := waiting + "|" + _net_kind + "|" + _friend_query + "|" + cloud.status
+	var sig := waiting + "|" + _net_kind + "|" + _friend_query + "|" + cloud.status + "|" + cloud.relay_refused
 	for id in peers:
 		sig += "|%s:%s%s" % [id, peers[id].name, ":m" if cloud.peer_in_match(String(id)) else ""]
 	sig += "|f%d|r%s|o%d|d%d|b%s" % [(Game.profile.friends as Dictionary).size(), ",".join(PackedStringArray(cloud.friend_requests.keys())),

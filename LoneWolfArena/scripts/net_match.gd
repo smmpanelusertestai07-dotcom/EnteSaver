@@ -2,7 +2,8 @@ class_name NetMatch
 extends Node
 ## QUICK MATCH: LONE WOLF's START finds a random 1 vs 1 opponent through the relay.
 ## While searching, this phone says "seek" on Cloud.SEEK_TOPIC every SEEK_S (short-lived, never
-## retained) with its id and the seekers it heard lately. Once two seekers see each other (the
+## retained) with its id and the seekers it heard lately; with none heard, every SEEK_ALONE_S (a
+## seeker new to this search is answered at once, so two searches still find each other at once). Once two seekers see each other (the
 ## other's seek lists this phone), the one with the lower id sends the usual encrypted duel
 ## challenge marked quick (Cloud.invite(id, {"quick": true})); the other takes it at once, but only
 ## from a seeker it heard (Cloud._on_inbox), and the duel goes on as any other (host = the
@@ -21,6 +22,7 @@ extends Node
 ## SILENT_AGAIN_MS each further time: it cannot hold the search.
 
 const SEEK_S := 2.0
+const SEEK_ALONE_S := 6.0
 const SEEN_MS := 6000          # a seeker not heard this long is left out of "saw"
 const SNUB_MS := 15000         # a seeker that said no (or never got going) is skipped this long
 const SILENT_MS := 60000       # one that did not answer the quick challenge at all: this long
@@ -33,6 +35,7 @@ var elapsed := 0.0
 var _seek_t := 0.0
 var _asked := ""               # the seeker our quick challenge went to
 var _snubbed := {}             # id -> ms it ends
+var _heard := {}               # id -> ms: seekers this search heard (one new to it is answered at once)
 var _silent := {}              # id -> times it left a quick challenge unanswered
 
 
@@ -70,6 +73,7 @@ func start() -> void:
 	elapsed = 0.0
 	_seek_t = 0.0
 	_asked = ""
+	_heard.clear()
 	cloud.start_lobby()
 	cloud.seek_start()
 	if not cloud.seeker_seen.is_connected(_on_seeker):
@@ -115,8 +119,9 @@ func _process(delta: float) -> void:
 	elapsed += delta
 	_seek_t -= delta
 	if _seek_t <= 0.0:
-		_seek_t = SEEK_S
-		cloud.send_seek(_saw(cloud))
+		var saw := _saw(cloud)
+		_seek_t = SEEK_S if not saw.is_empty() else SEEK_ALONE_S
+		cloud.send_seek(saw)
 
 
 ## The seekers heard lately (they go out with this phone's seek).
@@ -131,6 +136,13 @@ func _saw(cloud: Cloud) -> Array:
 
 func _on_seeker(id: String, saw: Array) -> void:
 	var cloud := Game.cloud_service()
+	if searching and allowed(id, cloud.my_id):
+		var now := Time.get_ticks_msec()
+		if not _heard.has(id) or now - int(_heard[id]) > SEEN_MS:
+			_seek_t = minf(_seek_t, 0.2)         # (a seeker new to this search hears this one at once)
+		if _heard.size() >= Cloud.QUICK_SEEN_MAX and not _heard.has(id):
+			_heard.clear()
+		_heard[id] = now
 	if not searching or cloud.in_session or not cloud.opponent.is_empty() or cloud.waiting_for() != "" or cloud.answer_waiting():
 		return                       # (a friend's challenge or group invite waits for this player's answer)
 	if not allowed(id, cloud.my_id) or Time.get_ticks_msec() < int(_snubbed.get(id, 0)):

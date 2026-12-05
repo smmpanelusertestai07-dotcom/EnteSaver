@@ -789,9 +789,12 @@ func _blocked_list(saved: Variant) -> Array:
 	return out
 
 
-## A player id: the 32 hex characters of Cloud.my_id.
+## A player id: exactly the 32 lowercase hex characters of Cloud.my_id (sha256_text's), nothing else.
+## Ids out of other phones' messages go into relay topics (u/<id>, fr/<to>/<from>...): a sign, a
+## capital, a "+" or a "#" there makes a topic the relay answers by closing the link
+## (String.is_valid_hex_number takes a leading "+" or "-" and capitals: not enough).
 func is_player_id(id: Variant) -> bool:
-	return typeof(id) == TYPE_STRING and String(id).length() == 32 and String(id).is_valid_hex_number()
+	return typeof(id) == TYPE_STRING and Cloud.is_id_text(String(id))
 
 
 ## The profile pictures a player can have, in the pickers' order: the game's emblem (the default),

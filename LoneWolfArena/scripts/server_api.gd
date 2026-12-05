@@ -13,7 +13,9 @@ extends Node
 ## unknown id (401 "hello"): hello, then the call once more; a time that is not newer (409 "ts" with
 ## the server's "last"): max(now, last + 1) and the call once more. An account whose coins a RESTORE
 ## COINS moved to another phone (403 "closed") is never called again (`closed`; DELETE MY DATA's new
-## key starts a new one). A first hello the server refuses because it holds all the accounts it
+## key starts a new one). One the admin panel BLOCKed (403 "blocked") is `closed` too, and
+## `account_blocked`: nothing is called but one hello every BLOCKED_RETRY_S while the lobby is on
+## screen (UNBLOCK opens it again: that hello's answer lets the phone back in). A first hello the server refuses because it holds all the accounts it
 ## takes (403 "server_full": a private test) marks `full` (full_changed): nothing signed is sent for
 ## the rest of the run (no retries), the lobby says SERVER_FULL_TEXT; PRACTICE and PLAY WITHOUT
 ## INTERNET go on as ever. An account made before is never refused.
@@ -82,6 +84,7 @@ const BASE_URL := "https://wa-api.wolfarena.workers.dev"
 const HTTP_TIMEOUT_S := 8.0
 const POLL_S := 20.0
 const HELLO_RETRY_S := 20.0
+const BLOCKED_RETRY_S := 600.0     # a blocked account (403 "blocked"): one hello this often, while the lobby shows
 const BEAT_S := 30.0
 const MATCH_MAX_MS := 30 * 60 * 1000          # a started challenge's deadline (no beat after it)
 const OPEN_MAX_MS := 20 * 60 * 1000           # an open challenge closes (refunded) this long after it was made
@@ -191,7 +194,7 @@ const ERR_TEXT := {
 	"unpaid": "SOME PLAYERS HAVE NOT PAID", "state": "THIS CHALLENGE IS CLOSED", "slow": "TOO MANY REQUESTS, TRY LATER",
 	"accounts": "TOO MANY REQUESTS, TRY LATER", "invited": "ALREADY INVITED", "soon": "PAYMENT COMING SOON",
 	"code": "CODE NOT FOUND", "self": "THIS IS YOUR OWN CODE", "closed": "COINS MOVED TO ANOTHER PHONE",
-	"server_full": "SERVER IS FULL", "maintenance": CLOSED_TEXT, "off": CLOSED_TEXT,
+	"server_full": "SERVER IS FULL", "maintenance": CLOSED_TEXT, "off": CLOSED_TEXT, "blocked": "ACCOUNT BLOCKED",
 }
 ## A new account refused (403 "server_full"): what the lobby, the COINS page and PAID CUSTOM say
 ## (full_text: with the server's own limit, cfg.max_accounts; SERVER_FULL_TEXT is it at the default).
@@ -297,6 +300,7 @@ var open_ms := -1
 var paid := {}
 var hello_ok := false
 var closed := false             # 403 "closed": this account's coins went to another phone (no more calls)
+var account_blocked := false    # 403 "blocked": the admin panel blocked it (closed too; asked again now and then)
 var full := false               # 403 "server_full": no account made for this phone (nothing signed sent this run)
 var fresh := false              # this run's hello made the account (its welcome coins)
 ## The server's clock minus this phone's (ms), from the "now" of every answer.
@@ -316,6 +320,7 @@ var _was_on := false
 var _poll_t := 0.0
 var _hello_t := 0.0
 var _hello_wait := false
+var _blocked_t := 0.0           # (a blocked account: the time to its next hello)
 var _beat_t := 0.0
 var _win_known := false         # an answer said the WINNING part (or the whole account without one: 0)
 var _cfg_t := 0.0               # the next GET /v1/status (counts down while the lobby shows)
@@ -358,6 +363,15 @@ func _process(delta: float) -> void:
 		_poll_t = minf(_poll_t, 1.0)          # (back to the lobby or to the app: soon, not a whole wait later)
 		_hello_t = minf(_hello_t, 1.0)
 	_was_on = on
+	if account_blocked and should_poll(_lobby_shown(), _focused, cloud != null and cloud.has_identity()):
+		_blocked_t -= delta
+		if _blocked_t <= 0.0 and not _hello_wait:
+			_blocked_t = BLOCKED_RETRY_S
+			_hello_wait = true
+			var job := _hello_job()
+			job.reopen = true                # (sent although the account is closed: is it unblocked?)
+			_queue.append(job)
+			_pump()
 	if on and not hello_ok and not full:
 		_hello_t -= delta
 		if _hello_t <= 0.0 and not _hello_wait:
@@ -429,6 +443,12 @@ static func err_text(err: String) -> String:
 func headers_for(cloud: Cloud, method: String, path: String, body: String) -> PackedStringArray:
 	var ts := next_ts(Cloud.unix_ms(), _last_ts)
 	_last_ts = ts
+	return signed_headers(cloud, method, path, body, ts)
+
+
+## The signed headers of a request for the time `ts` (a call signed now to be sent later:
+## DeviceRestore's forget).
+static func signed_headers(cloud: Cloud, method: String, path: String, body: String, ts: int) -> PackedStringArray:
 	var h := PackedStringArray(["X-WA-Id: " + cloud.my_id, "X-WA-Ts: %d" % ts,
 		"X-WA-Sig: " + cloud.sign_text(signed_text(method, base_path() + path, ts, body))])
 	if method == "POST":
@@ -436,14 +456,22 @@ func headers_for(cloud: Cloud, method: String, path: String, body: String) -> Pa
 	return h
 
 
+## The time of the newest call signed here (ms): one signed later for a time above it is newer
+## than any of them, for the server.
+func last_ts() -> int:
+	return _last_ts
+
+
 ## Queues a call: method "GET" | "POST", path from /v1 on with its query, body a Dictionary (a POST;
 ## null for a GET); done(ok: bool, data: Dictionary, err: String) once the answer is in (err: the
 ## server's code, "net" for no answer: err_text says it). front: ahead of the calls waiting (a
-## challenge called off). One call at a time.
+## challenge called off). One call at a time. Signed, but for the status and the restore look-up
+## (a phone with no key yet asks it: DeviceRestore).
 func request(method: String, path: String, body: Variant, done := Callable(), front := false) -> void:
-	var job := {"method": method, "path": path, "body": body, "done": done, "auth": path != STATUS_PATH}
+	var job := {"method": method, "path": path, "body": body, "done": done,
+		"auth": path != STATUS_PATH and path != DeviceRestore.FIND_PATH}
 	if closed and bool(job.auth):
-		_answer(job, false, {}, "closed")     # (the account is closed: nothing is sent)
+		_answer(job, false, {}, shut_err())   # (the account is closed: nothing is sent)
 		return
 	if full and bool(job.auth) and path != HELLO_PATH:
 		_answer(job, false, {}, "server_full")     # (no account for this phone: nothing is sent)
@@ -453,6 +481,31 @@ func request(method: String, path: String, body: Variant, done := Callable(), fr
 	else:
 		_queue.append(job)
 	_pump()
+
+
+## Queues a POST with an empty body signed beforehand (signed_headers): DeviceRestore's forget,
+## whose key is deleted right after, or long before a later run sends it again. It goes ahead of the
+## calls waiting, as it was signed: never signed again (no hello first, no newer time) and its answer
+## changes nothing here (a "closed" is the deleted account's, not this phone's). done as request's.
+func request_signed(path: String, headers: PackedStringArray, done: Callable) -> void:
+	_queue.push_front({"method": "POST", "path": path, "body": {}, "done": done, "auth": true, "pre": headers})
+	_pump()
+
+
+## Takes the calls on these paths that wait in the queue out of it (answered "net": never sent).
+## DELETE MY DATA: no restore save or look-up of the account being deleted may follow its forget,
+## which goes ahead of the calls waiting (a call already out is answered before it).
+func drop_queued(paths: Array) -> void:
+	var kept: Array = []
+	var dropped: Array = []
+	for job: Dictionary in _queue:
+		if String(job.path) in paths and not job.has("pre"):
+			dropped.append(job)
+		else:
+			kept.append(job)
+	_queue = kept
+	for job: Dictionary in dropped:
+		_answer(job, false, {}, "net")
 
 
 func _pump() -> void:
@@ -465,11 +518,14 @@ func _pump() -> void:
 
 
 func _send(job: Dictionary) -> void:
+	if job.has("pre"):
+		_send_signed(job)
+		return
 	var body_text := "" if job.body == null else JSON.stringify(job.body)
 	var headers := PackedStringArray()
 	if bool(job.auth):
-		if closed:
-			_answer(job, false, {}, "closed")
+		if closed and not bool(job.get("reopen", false)):
+			_answer(job, false, {}, shut_err())
 			return
 		var cloud := _cloud()
 		if cloud == null or not cloud.has_identity():
@@ -485,6 +541,24 @@ func _send(job: Dictionary) -> void:
 		transport.call(req, _on_reply.bind(job))
 	else:
 		_http(req, _on_reply.bind(job))
+
+
+func _send_signed(job: Dictionary) -> void:
+	_busy = true
+	var req := {"method": "POST", "url": base_url() + String(job.path), "path": base_path() + String(job.path),
+		"headers": job.pre as PackedStringArray, "body": JSON.stringify(job.body)}
+	var answered := func(code: int, text: String) -> void:
+		_busy = false
+		var json := JSON.new()
+		var data: Dictionary = json.data if text != "" and json.parse(text) == OK and json.data is Dictionary else {}
+		var ok: bool = code == 200 and data.get("ok") == true
+		var err := String(data.err) if data.get("err") is String else ""
+		_answer(job, ok, data, "" if ok else (err if err != "" else "net"))
+		_pump()
+	if transport.is_valid():
+		transport.call(req, answered)
+	else:
+		_http(req, answered)
 
 
 ## The real transport: an HTTPRequest per call (HTTP_TIMEOUT_S), done(code, text) once; code 0
@@ -521,8 +595,8 @@ func _on_reply(code: int, text: String, job: Dictionary) -> void:
 		_last_ts = maxi(_last_ts, int(data.get("last", 0)) if data.get("last") is float or data.get("last") is int else 0)
 		_queue.push_front(job)
 	else:
-		if not ok and code == 403 and err == "closed":
-			_close()
+		if not ok and code == 403 and (err == "closed" or err == "blocked"):
+			_close(err == "blocked")
 		elif not ok and code == 503 and err == "maintenance":
 			_closed_now(true, clean_text(data.get("msg"), CFG_TEXT_MAX), "")
 		elif not ok and code == 403 and err == "off":
@@ -534,21 +608,30 @@ func _on_reply(code: int, text: String, job: Dictionary) -> void:
 
 
 ## 403 "closed": the coins of this account were moved to another phone (RESTORE COINS there). Nothing
-## is called any more (the COINS page says so); the calls waiting are answered "closed".
-func _close() -> void:
+## is called any more (the COINS page says so); the calls waiting are answered "closed". by_admin:
+## 403 "blocked", the admin panel's BLOCK (account_blocked: asked again every BLOCKED_RETRY_S).
+func _close(by_admin := false) -> void:
 	if closed:
+		account_blocked = account_blocked and by_admin     # (blocked, then closed by a recovery: for good)
 		return
 	closed = true
+	account_blocked = by_admin
+	_blocked_t = BLOCKED_RETRY_S
 	paid = {}
 	invites = []
 	var waiting := _queue
 	_queue = []
 	for job: Dictionary in waiting:
-		_answer(job, false, {}, "closed")
+		_answer(job, false, {}, shut_err())
 	_set_coins(-1)
 	paid_changed.emit()
 	invites_changed.emit()
 	account_changed.emit()
+
+
+## The error a closed account's calls get: "blocked" (the admin panel's BLOCK) or "closed".
+func shut_err() -> String:
+	return "blocked" if account_blocked else "closed"
 
 
 func _answer(job: Dictionary, ok: bool, data: Dictionary, err: String) -> void:
@@ -592,6 +675,9 @@ func _on_hello(ok: bool, data: Dictionary, err: String, id: String) -> void:
 			_set_coins(-1)
 			full_changed.emit()
 		return
+	if closed:
+		closed = false                   # (a blocked account's hello answered: UNBLOCK opened it again)
+		account_blocked = false
 	hello_ok = true
 	fresh = bool(data.get("fresh", false))
 	if not _orders_checked:
@@ -1528,6 +1614,7 @@ func forget() -> void:
 	active_tid = ""
 	hello_ok = false
 	closed = false
+	account_blocked = false
 	full = false
 	fresh = false
 	daily = 0

@@ -211,8 +211,8 @@ if grep -qE "build_(signer|secret)\.txt|build_keys\.gd$" <<< "$FILES"; then
 fi
 BADGING="$("$BT/aapt" dump badging "$OUT")"
 grep -E "^package:|uses-permission|sdkVersion|native-code" <<< "$BADGING"
-# Permissions: vibration, and the online 1 vs 1 (Android needs INTERNET for any socket; public MQTT
-# relays only carry end-to-end encrypted match messages, scripts/cloud.gd) with the network state,
+# Permissions: vibration, and online play (Android needs INTERNET for any socket; the game's own
+# relay only carries end-to-end encrypted match messages, scripts/cloud.gd) with the network state,
 # and the microphone (RECORD_AUDIO) for voice chat (scripts/net_voice.gd: asked for only when the player
 # turns MIC on, run only with MIC on in a match, group or room, sent only while they speak or hold
 # TALK), and the Wi-Fi state and multicast for

@@ -28,7 +28,9 @@ extends RefCounted
 ## when it is there (it covers the whole card); a card whose "xs" fails is read as an older one
 ## (its "sig" checked, the extension dropped), so a copy with fields added on the way changes
 ## nothing.
-## WHAT ANYONE ON THE RELAY CAN SEND, AND WHAT IT COSTS HERE:
+## WHAT ANYONE ON THE RELAY CAN SEND, AND WHAT IT COSTS HERE (the game's relay lets only a topic's
+## own account publish on "/rm/<id>", mayPublish: what follows also holds against a relay that
+## does not, or a player who makes accounts for it):
 ##  - a flood of cards: a message is only put in a queue (`offer`: one waiting card per host, the
 ##    newest); `pump` (every frame, Cloud) checks at most CHECKS_PER_FRAME cards (a signature each;
 ##    one more for a card whose extension's own fails) and one per host in HOST_GAP_MS. A card that
@@ -181,7 +183,7 @@ static func rank_of(id: String) -> int:
 	return 1 if Game.cloud != null and Game.cloud.peers.has(id) else 2
 
 
-## A card off the broker (anyone can publish one) from topic owner `topic_id`: the cleaned entry, or
+## A card off the relay (any player can publish one) from topic owner `topic_id`: the cleaned entry, or
 ## {} when anything is wrong (see the header). `me`: this phone's id (its own card is not listed).
 ## any_age: the card's time is not held against this phone's clock here (`take` has done it).
 static func check(payload: PackedByteArray, topic_id: String, now: int, me := "", any_age := false) -> Dictionary:
@@ -208,7 +210,7 @@ static func _entry(d: Dictionary, topic_id: String, now: int, me: String, any_ag
 			or int(d.total) != 2 * int(d.size) or not _whole(d.get("filled"), 1, int(d.total)):
 		return {}
 	var code := String(d.code)
-	if code.length() != 6 or not code.is_valid_int() or String(d.pk).length() > PK_MAX or String(d.host).length() > FIELD_MAX \
+	if not Cloud.is_room_code(code) or String(d.pk).length() > PK_MAX or String(d.host).length() > FIELD_MAX \
 			or String(d.rules).length() > FIELD_MAX or String(d.name).length() > RoomRules.NAME_MAX or String(d.sig).length() > 700:
 		return {}
 	var id := String(d.id)

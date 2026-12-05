@@ -14,7 +14,7 @@ extends Node
 ## the long ALL PLAYERS list without opening a card. A challenge that comes in over an open
 ## question waits for it, then shows with BLOCK; back declines it. Every button on these screens is checked for
 ## a 56 px touch target, and nothing in a scrolling list may keep a finger's touch from the
-## scroll. The online service is pointed at a local port nobody listens on, so no public relay is
+## scroll. The online service is pointed at a local port nobody listens on, so no relay is
 ## reached and every other player shown is made up here. Returns the number of failed checks.
 
 ## The made-up players: [id seed, name, outfit, picture, banner, level, signature, seconds since seen].
