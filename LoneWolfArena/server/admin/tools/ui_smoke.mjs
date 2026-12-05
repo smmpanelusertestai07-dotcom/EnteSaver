@@ -11,16 +11,18 @@
 // the owner does on a phone (360 x 780): log in (a wrong password first), BONUS TO ALL ("Welcome
 // bonus", the one-time run the integrator makes, then the same again: nobody left), the MORE
 // menu, DONE and REJECT of withdrawals (a double tap sends one request), the copy button, USERS
-// (a search, an order, a player with a fortune), ADD coins, BLOCK (a wrong name first), UNBLOCK,
-// DELETE, a moved account, the transactions (a filter, a reference, the coin orders), FORCE
-// REFUND, settings (the notice, a switch, a refused value, MAINTENANCE on and RESET TO DEFAULT), a
-// password change and the audit log. Then every page again on a tablet (768 x 1024) and a desktop (1366 x 768), and LOG
-// OUT EVERYWHERE. It fails on any script error, CSP report, dialog (an attack that ran), request to
-// another site, page wider than the screen, target smaller than 44 px (a link inside a line too, and
-// its tap area not cut by a box or another link), big number split or wider than its card, chosen
-// tab or chip out of sight in its strip (and on a tablet or desktop a player's tab), control with
-// no name for a screen reader, or a database that does not show what the page said it did.
-// Screenshots of every step go to --out for a person to look at.
+// (a search, an order, a player with a fortune), ADD coins (too many first), BLOCK (a wrong name
+// first), UNBLOCK, DELETE, a moved account, the transactions (a filter, a reference, the coin
+// orders), a page that does not load, FORCE REFUND, settings (the notice, a switch, a refused
+// value, MAINTENANCE on and RESET TO DEFAULT), a password change and the audit log. Then every
+// page again on a tablet (768 x 1024) and a desktop (1366 x 768), and LOG OUT EVERYWHERE. It
+// fails on any script error, CSP report, dialog (an attack that ran), request to another site,
+// page wider than the screen, target smaller than 44 px (a link inside a line too, and its tap
+// area not cut by a box or another link), big number split or wider than its card, UPI id broken
+// inside a word, field showing its hint and its error at once, chosen tab or chip out of sight in
+// its strip (and on a tablet or desktop a player's tab), control with no name for a screen
+// reader, or a database that does not show what the page said it did. Screenshots of every step
+// go to --out for a person to look at.
 //
 // Needs Playwright (the npm package "playwright") and Chrome or Chromium on the machine; neither is
 // a dependency of this project. CHROME=<path> picks the browser (default: Playwright's own
@@ -595,8 +597,18 @@ async function phone(browser, base, origin, env, d, out) {
   await page.getByText('Paid after this player was deleted: no coins went anywhere. Refund ₹20 by UPI.').waitFor();
   await check(page, tag, out, '16-tx-to-refund');
 
-  // ROOMS: FORCE REFUND of the stuck one
+  // ROOMS: the page does not load (no internet): it says so, without a word about changes, and
+  // TRY AGAIN loads it
+  expected.add('/api/rooms').add('ERR_INTERNET_DISCONNECTED');
+  await page.route('**/api/rooms?*', (route) => route.abort('internetdisconnected'));
   await page.goto(`${base}#/rooms?state=open`);
+  await page.getByText('THIS PAGE DID NOT LOAD').waitFor();
+  await page.getByText('No answer from the server (no internet?). Check the connection, then press TRY AGAIN.').waitFor();
+  await check(page, tag, out, '17-rooms-no-answer', false);
+  await page.unroute('**/api/rooms?*');
+  expected.clear();
+  await page.getByRole('button', { name: 'TRY AGAIN' }).click();
+  // FORCE REFUND of the stuck one
   await title(page, 'ROOMS');
   const room = page.locator('div.room').filter({ hasText: 'STUCK ROOM' });
   await room.getByText('STUCK', { exact: true }).waitFor();

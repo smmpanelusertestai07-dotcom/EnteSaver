@@ -253,6 +253,12 @@
     }
   }
 
+  // What a load that failed says (a page, more rows, a login: nothing that changes anything, so no
+  // word about a change done twice); again: what to do once the connection is back.
+  function loadErr(e, again) {
+    return isNet(e) ? `No answer from the server (no internet?). Check the connection, then ${again}.` : errText(e);
+  }
+
   function newOp() {
     const b = new Uint8Array(16);
     crypto.getRandomValues(b);
@@ -542,7 +548,7 @@
           } catch (e) {
             btn.disabled = false;
             btn.classList.remove('busy');
-            if (!isAuthEnd(e)) toast(errText(e), 'bad');
+            if (!isAuthEnd(e)) toast(loadErr(e, 'press LOAD MORE again'), 'bad');
           }
         });
         moreBox.append(btn, h('small', { text: `${num(count)} shown` }));
@@ -975,7 +981,7 @@
         await start();
       } catch (e) {
         pw.value = '';
-        msg.bad(errText(e));
+        msg.bad(loadErr(e, 'press LOG IN again'));
         btn.disabled = false;
         btn.classList.remove('busy');
         (name.value ? pw : name).focus();
@@ -1088,7 +1094,7 @@
   function problemBox(e) {
     const again = h('button.btn.btn-primary', { type: 'button' }, icon('refresh'), 'TRY AGAIN');
     again.addEventListener('click', () => route());
-    return h('div.problem.card', { role: 'alert' }, icon('alert'), h('b', { text: 'THIS PAGE DID NOT LOAD' }), h('p.help', { text: errText(e) }), again);
+    return h('div.problem.card', { role: 'alert' }, icon('alert'), h('b', { text: 'THIS PAGE DID NOT LOAD' }), h('p.help', { text: loadErr(e, 'press TRY AGAIN') }), again);
   }
 
   let gen = 0;
@@ -1168,7 +1174,7 @@
       await r.page(view, params, id);
     } catch (e) {
       if (view.live() && !isAuthEnd(e)) {
-        if (soft) toast(errText(e), 'bad');
+        if (soft) toast(loadErr(e, 'refresh the page'), 'bad');
         else view.show(problemBox(e));
       }
     }
@@ -3012,7 +3018,7 @@
       }
       const retry = h('button.btn.btn-primary', { type: 'button' }, icon('refresh'), 'TRY AGAIN');
       retry.addEventListener('click', () => location.reload());
-      clear(app).append(h('main.login', null, h('div.login-card.problem', { role: 'alert' }, icon('alert'), h('b', { text: 'THE PANEL DID NOT LOAD' }), h('p.help', { text: errText(e) }), retry)));
+      clear(app).append(h('main.login', null, h('div.login-card.problem', { role: 'alert' }, icon('alert'), h('b', { text: 'THE PANEL DID NOT LOAD' }), h('p.help', { text: loadErr(e, 'press TRY AGAIN') }), retry)));
     }
   })();
 })();
