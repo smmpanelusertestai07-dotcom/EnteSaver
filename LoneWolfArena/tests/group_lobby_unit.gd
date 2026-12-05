@@ -195,11 +195,15 @@ func _real_api() -> void:
 	c.group = {}
 	_check(LobbyTeam.is_leader() and not LobbyTeam.in_group() and not LobbyTeam.is_member() and LobbyTeam.members().is_empty(),
 		"a solo leads itself")
+	_check(LobbyTeam.players() == 0, "a solo: no group players")
+	c.group = {"gid": "g0", "members": "broken"}
+	_check(LobbyTeam.players() == 0, "a group whose members are not a list counts none")
 	c.group = {"gid": "g1", "leader": "other", "status": "idle", "mode": "lonewolf", "size": 2, "members": [
 		{"id": "other", "name": "BOSS", "bundle": "default", "team": 0, "slot": 0}, {"id": c.my_id, "name": "ME", "bundle": "default", "team": 0, "slot": 1}]}
 	var m := LobbyTeam.members()
 	_check(LobbyTeam.in_group() and LobbyTeam.is_member() and m.size() == 2 and m[0].leader and String(m[0].name) == "BOSS" and m[1].me,
 		"a member: the leader first (%s)" % str(m))
+	_check(LobbyTeam.players() == 2, "the group's players counted (%d)" % LobbyTeam.players())
 	c.search_found = 3
 	c.search_needed = 4
 	_check(LobbyTeam.search_progress() == [3, 4], "the search's progress")

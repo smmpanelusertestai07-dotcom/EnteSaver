@@ -300,15 +300,21 @@ def wolf_head(size=512):
 
 
 def body_flames(w=256, h=512):
-    """Flames rising from the podium round the hero: a wide base, tongues up to his shoulders,
-    brightest at the sides (the middle is behind him anyway)."""
+    """Flames rising from the podium round the hero: a wide base, tongues up to his shoulders (the
+    quad is 2.3 m from the floor, scripts/lobby_aura.gd: his shoulders at v 0.64), brightest at the
+    sides (the middle is behind him anyway). On the wolf's side (+u) the tongues lean out as they
+    rise, toward its neck, and climb a little higher: the two layers read as one fire."""
     yy, xx = np.mgrid[0:h, 0:w]
     u = xx / (w - 1) * 2 - 1                 # -1..1 across
     v = 1 - yy / (h - 1)                     # 0 at the bottom, 1 at the top
-    t1 = stretched_noise(h, w, w / 9, h / 5, 21)
-    t2 = stretched_noise(h, w, w / 22, h / 9, 22)
-    reach = 0.45 + 0.5 * stretched_noise(h, w, w / 6, h * 2, 23)       # how high each tongue climbs
-    body = np.clip(1 - (v / reach) ** 1.6, 0, 1)
+    lean = np.clip(u + 0.15, 0, 1) * v ** 1.5 * 0.3 * (w - 1) / 2      # px the wolf's side bends out
+
+    def leaning(a):
+        return ndimage.map_coordinates(a, [yy, xx - lean], order=1, mode="nearest")
+    t1 = leaning(stretched_noise(h, w, w / 9, h / 5, 21))
+    t2 = leaning(stretched_noise(h, w, w / 22, h / 9, 22))
+    reach = 0.7 + 0.3 * leaning(stretched_noise(h, w, w / 6, h * 2, 23)) + 0.08 * np.clip(u, 0, 1)
+    body = np.clip(1 - (v / reach) ** 2.5, 0, 1)                         # how high each tongue climbs
     tongues = np.clip((t1 * 0.6 + t2 * 0.5 - 0.3) * 2.2, 0, 1)
     sides = np.clip(np.abs(u) * 1.35, 0.25, 1)
     shape = np.clip((1 - np.abs(u) ** 2.2) * 1.4, 0, 1)                   # a candle flame's outline

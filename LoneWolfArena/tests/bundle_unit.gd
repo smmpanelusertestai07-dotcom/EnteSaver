@@ -12,6 +12,8 @@ extends RefCounted
 ##   sleeves pushed up to mid-forearm, the tee's white hem under it, the gear, the triangle budget;
 ## - the glow: on from MEDIUM, off on LOW (set_glow), and the enemy outline on the skins (stencil
 ##   everywhere, the hull on the opaque ones);
+## - the boot's shader warm-up (ShaderWarmup) on LOW and MEDIUM: the outfit's skins warmed at that
+##   level's glow, none of its textures kept loaded for the session;
 ## - the wardrobe's colour and portrait;
 ## - the lobby (Lobby.wear): the aura on the hero only with this outfit (two quads and a few embers,
 ##   no script per frame), the podium's edge and light pool in its blue, the stage's amber back with
@@ -22,7 +24,8 @@ extends RefCounted
 ##   never the hero's skins; a NIGHT ALPHA member keeps his skins beside another hero), the rest is
 ##   shared with the hero;
 ## - the aura's art (tools/media/make_aura.py: a translucent wolf facing right, its eye white-hot,
-##   its jaw open, clear of the quad's edges) and its import (lossless, kept out of VRAM compression).
+##   its jaw open, clear of the quad's edges; the flames rising to the hero's shoulders) and its
+##   import (lossless, kept out of VRAM compression).
 
 var t: Node
 
@@ -35,9 +38,11 @@ static func run(runner: Node) -> void:
 	me._shape()
 	me._unknown_ids()
 	me._glow_and_outline()
+	me._warmup()
 	me._lobby_stage()
 	me._lineup_looks()
 	me._wolf_art()
+	me._flames_art()
 
 
 func _check(cond: bool, what: String) -> void:
@@ -302,6 +307,66 @@ func _glow_and_outline() -> void:
 	Game.settings = saved
 
 
+## The boot's shader warm-up (ShaderWarmup: the arena, the player's fighter, an outlined enemy and,
+## unless the player wears it, NIGHT ALPHA on a teammate and an enemy), finished at once: on LOW and
+## on MEDIUM its skins are kept at that level's glow (unlit on LOW: still shaders of their own, which
+## a NIGHT ALPHA enemy would otherwise compile in the match), and no texture of the outfit stays
+## referenced (on LOW all twelve, about 16 MB, stayed loaded for the session before 1.14). A player
+## who wears it: the same, from his own fighter and the enemy. What it lets go is its own fighters'
+## only: a NIGHT ALPHA fighter outside it (the lobby's hero, a match's) keeps all its textures.
+func _warmup() -> void:
+	var saved_settings: Dictionary = Game.settings.duplicate(true)
+	var saved_profile: Dictionary = Game.profile.duplicate(true)
+	var saved_kept: Array = ShaderWarmup.kept.duplicate()
+	for c: Array in [[0, "default"], [2, "default"], [0, CharacterModel.LEGENDARY_ID]]:
+		Game.settings.graphics = c[0]
+		Game.profile.bundle = c[1]
+		ShaderWarmup.kept.clear()
+		var w := ShaderWarmup.new()
+		t.add_child(w)
+		var other := CharacterModel.new()
+		t.add_child(other)
+		other.setup(CharacterModel.LEGENDARY_ID, false)
+		w.finish()
+		_check(_skins_textured(other), "a NIGHT ALPHA fighter outside the warm-up keeps its textures (graphics %d, the player in %s)" % c)
+		other.free()
+		var textures := {}
+		var skins := 0
+		var lit_ok := true
+		for m: Variant in ShaderWarmup.kept:
+			if not m is BaseMaterial3D:
+				continue
+			var bm := m as BaseMaterial3D
+			for tx: Texture2D in [bm.albedo_texture, bm.emission_texture]:
+				if tx and tx.resource_path.get_file().begins_with("character_wolf_"):
+					textures[tx.resource_path.get_file()] = true
+			if bm.emission_operator == BaseMaterial3D.EMISSION_OP_MULTIPLY:    # (only the skins set it)
+				skins += 1
+				lit_ok = lit_ok and bm.emission_enabled == CharacterModel.glow_wanted()
+		var what := "graphics %d, the player in %s" % c
+		_check(textures.is_empty(), "the warm-up keeps none of NIGHT ALPHA's textures (%s): %s" % [what, str(textures.keys())])
+		_check(skins >= 6 and lit_ok, "the warm-up keeps NIGHT ALPHA's skins at the level's glow (%s: %d)" % [what, skins])
+		w.free()
+	ShaderWarmup.kept = saved_kept
+	Game.settings = saved_settings
+	Game.profile = saved_profile
+
+
+## Whether each of the model's skins (its outfit's, manifest.json) has its texture on every surface,
+## and its glow texture where the skin has one.
+func _skins_textured(m: CharacterModel) -> bool:
+	var skins: Dictionary = CharacterModel.bundle_def(m.bundle).get("skins", {})
+	var ok := not skins.is_empty()
+	for n: String in skins:
+		var mi := m.meshes.get(n) as MeshInstance3D
+		ok = ok and mi != null and mi.mesh != null
+		for i in (mi.mesh.get_surface_count() if mi and mi.mesh else 0):
+			var bm := mi.get_surface_override_material(i) as BaseMaterial3D
+			ok = ok and bm != null and bm.albedo_texture != null
+			ok = ok and bm != null and (bm.emission_texture != null) == (skins[n] as Dictionary).has("glow")
+	return ok
+
+
 func _lobby_stage() -> void:
 	var id := CharacterModel.LEGENDARY_ID
 	var saved: Dictionary = Game.settings.duplicate(true)
@@ -446,6 +511,37 @@ func _wolf_art() -> void:
 	_check(_px(img, 0.652, 0.333) > 0.95, "its eye is white-hot")
 	_check(_px(img, 0.75, 0.52) < 0.3 and _px(img, 0.85, 0.41) > 0.3, "its jaw is open under a lit snout")
 	_check(_px(img, 0.985, 0.41) < 0.05, "it faces right, the nose clear of the edge")
+
+
+## The flames round the hero as tools/media/make_aura.py draws them (read without the renderer). On
+## their quad (LobbyAura.LAYERS: 2.3 m tall from the floor, his shoulders at v 0.64) they rise to his
+## shoulders at the sides, as strong there as half their strength at his shins at least, and do not
+## stop at his waist (before 1.14: a third, and 94 % of the light under v 0.6).
+func _flames_art() -> void:
+	var img := Image.new()
+	var err := img.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/textures/aura_flames.png"))
+	_check(err == OK and img.get_width() == 256 and img.get_height() == 512, "the flames' art: 256 x 512")
+	if err != OK or img.get_width() != 256 or img.get_height() != 512:
+		return
+	img.convert(Image.FORMAT_L8)
+	var shins := 0.0
+	var shoulders := 0.0
+	var low := 0.0
+	var total := 0.0
+	for y in range(0, 512, 2):
+		var v := 1.0 - (y + 0.5) / 512.0
+		for x in range(0, 256, 2):
+			var i := img.get_pixel(x, y).r
+			total += i
+			if v < 0.6:
+				low += i
+			if absf((x + 0.5) / 256.0 * 2.0 - 1.0) > 0.4:
+				if v >= 0.2 and v < 0.33:
+					shins += i
+				elif v >= 0.55 and v < 0.68:
+					shoulders += i
+	_check(shoulders > shins * 0.5, "the flames rise to his shoulders at the sides (%.2f of their strength at his shins)" % (shoulders / maxf(shins, 0.001)))
+	_check(low < total * 0.88, "the flames do not stop at his waist (%.0f %% of their light under v 0.6)" % (100.0 * low / maxf(total, 0.001)))
 
 
 func _px(img: Image, u: float, v: float) -> float:

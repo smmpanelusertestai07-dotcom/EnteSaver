@@ -975,9 +975,13 @@ func _room_looks() -> void:
 	strip.free()
 	seat.free()
 	_check(Cloud.look_from([pic, "hive", 12]) == [pic, "hive", 12], "a look off the wire: [picture, banner, level]")
-	var bad_looks: Array = [null, "x", [], [pic, "hive"], [pic, "nope", 3], ["../x", "hive", 3], [pic, "hive", 0], [pic, "hive", 1000],
-		[pic, "hive", 2.5], [pic, "hive", "3"], [pic, 5, 3], [pic, "hive", 3, "more"]]
+	var bad_looks: Array = [null, "x", [], [pic, "hive"], [pic, "hive", 0], [pic, "hive", 1000],
+		[pic, "hive", 2.5], [pic, "hive", "3"], [pic, 5, 3], [7, "hive", 3], [pic, "hive", 3, "more"]]
 	_check(bad_looks.all(func(v: Variant) -> bool: return Cloud.look_from(v).is_empty()), "... anything else is dropped")
+	_check(Cloud.look_from([pic, "nope", 3]) == [pic, def_banner, 3] and Cloud.look_from(["../x", "hive", 3]) == [def_avatar, "hive", 3]
+		and Cloud.look_from(["a_newer_picture", "a_newer_card", 9]) == [def_avatar, def_banner, 9]
+		and Cloud.look_from(["toxic", "champion", 2]) == ["toxic", "champion", 2],
+		"... a picture or banner this game does not know (a newer game's) shows the default one, the rest is kept; the drawn ones are known")
 	# a host and a player in a DUO room
 	var host := Cloud.new()
 	host._use_key(Crypto.new().generate_rsa(2048))
@@ -1014,8 +1018,8 @@ func _room_looks() -> void:
 	guest._on_groster(odd_roster)
 	var odd_seat: Array = guest.group_members().filter(func(m: Dictionary) -> bool: return bool(m.leader))
 	_check(host_seat.size() == 1 and (host_seat[0].lk as Array).is_empty() and PlayerBanner.look(PlayerBanner.from_member(host_seat[0])).avatar == def_avatar
-		and odd_seat.size() == 1 and (odd_seat[0].lk as Array).is_empty() and guest.group_members().size() == 2,
-		"a roster without looks (an older host's), or with a look not the game's own: the seat shows the defaults, the room works as before")
+		and odd_seat.size() == 1 and odd_seat[0].lk == [def_avatar, "hive", 3] and guest.group_members().size() == 2,
+		"a roster without looks (an older host's): the seat shows the defaults; a picture not the game's own: the default picture, the rest of the look kept; the room works as before")
 	for c: Cloud in [host, guest]:
 		c.free()
 

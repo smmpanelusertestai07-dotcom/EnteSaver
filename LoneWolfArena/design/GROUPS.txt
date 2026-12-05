@@ -13,9 +13,12 @@ TRAINING GROUND keeps its bots (offline, unchanged).
   friends, never blocked ones; 1.9: the left GROUP column became the TEAM bar and its panel,
   scripts/lobby_team.gd); an invited friend sees GROUP INVITE "<NAME> invites
   you to their group" with ACCEPT / DECLINE / BLOCK; ACCEPT puts them in the group (no match starts).
-- Each member's character (CharacterModel with their outfit bundle) stands on the lobby podium
-  beside the player's own (up to 3 more, smaller, right of the hero, who steps left), with a name plate and a
-  LEADER mark on the leader. Every phone in the group shows the same members.
+- Each member's character (CharacterModel with their outfit bundle) stands in the lobby's LINE-UP
+  beside the player's own: everyone in one row facing the camera on his own round platform (the
+  player in front a little left of the middle, the largest; up to 3 more a little behind, the first
+  on his right, the second on his left, the third further right; a member keeps his place while in
+  the group), with a name plate under the feet and the leader's crown. Every phone in the group
+  shows the same members. ADD fills a free place (the leader's invite list; a member's TEAM panel).
 - A member's phone shows EXIT GROUP (leaves; the others see them go). The leader's phone shows
   DISBAND GROUP (everyone leaves) and, per member, REMOVE. Only the leader's START works; a member
   sees "WAITING FOR <LEADER> TO START" instead of START (SELECT MODE follows the leader's choice).
