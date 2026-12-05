@@ -14,6 +14,9 @@ extends RefCounted
 ##   the cap and the helmet;
 ## - the lobby's light on his face (Lobby.face_light): soft, shadowless, on the hero's face on the
 ##   podium and on the line-up's platform, the members' faces outside it;
+## - SHADOW OPS' sweater round the slimmer neck: its collar overlaps the head's lowest edge all round
+##   the back of the neck (the torso is hidden under it: a gap there showed the sky);
+## - the manifest records the licence of the base mesh, the skin and the eyes;
 ## - STAND TALL (CharacterModel.STANCE, the lobby's own pose, the owner's concept), measured on the
 ##   skeleton through its loop: the feet wider than the hips with the toes out, the knees and the
 ##   elbows soft, the hands away from the thighs, the head level, a seamless loop that breathes and
@@ -59,6 +62,8 @@ static func run(runner: Node) -> void:
 	me._skeleton_and_clips()
 	me._tee()
 	me._hair()
+	me._shadow_collar()
+	me._licences()
 	me._face_light()
 	me._stance()
 
@@ -200,6 +205,84 @@ func _hair() -> void:
 			hidden[String(b.get("id", ""))] = true
 	_check(hidden.has("desert") and hidden.has("shadow") and not hidden.has("default") and not hidden.has("wolf"),
 		"the hair is hidden under the cap (DESERT FOX) and the helmet (SHADOW OPS) only (%s)" % ", ".join(hidden.keys()))
+
+
+## SHADOW OPS' sweater round the slimmer neck (build_stage_b.SH_COLLAR): seen from behind, in every
+## direction from 30 deg either side of the back, its collar rises over the head's lowest edge
+## (Body_Torso is hidden under the sweater, so a gap between them showed the sky), by a centimetre
+## at the middle of the back; around the neck's centre at the head's low edge.
+func _shadow_collar() -> void:
+	var m := CharacterModel.new()
+	t.add_child(m)
+	m.setup("shadow", false)
+	var head := _rest_verts(m, m.meshes.get("Body_Head"))
+	var top := _rest_verts(m, m.meshes.get("Outfit_shadow_Top"))
+	var c := Vector2.ZERO
+	var nc := 0
+	for p in head:
+		if p.y > 1.50 and p.y < 1.56:
+			c += Vector2(p.x, p.z)
+			nc += 1
+	_check(nc > 0 and top.size() > 0, "SHADOW OPS: the head and the sweater are there")
+	if nc == 0 or top.is_empty():
+		m.free()
+		return
+	c /= nc
+	var worst := INF
+	var back := 0.0
+	var parts: Array[String] = []
+	for deg: int in [150, 165, 180, 195, 210]:
+		var a := deg_to_rad(float(deg))
+		var head_low := INF
+		var collar := -INF
+		for p in head:
+			var d := Vector2(p.x, p.z) - c
+			if p.y < 1.65 and absf(angle_difference(atan2(d.x, d.y), a)) < deg_to_rad(7.5):
+				head_low = minf(head_low, p.y)
+		for p in top:
+			var d := Vector2(p.x, p.z) - c
+			if p.y > 1.35 and d.length() < 0.2 and absf(angle_difference(atan2(d.x, d.y), a)) < deg_to_rad(7.5):
+				collar = maxf(collar, p.y)
+		var over := collar - head_low
+		worst = minf(worst, over)
+		if deg == 180:
+			back = over
+		parts.append("%d: %+.1f" % [deg, over * 100.0])
+	m.free()
+	_check(worst > 0.003 and back > 0.008,
+		"SHADOW OPS' collar rises over the head's edge round the back of the neck (cm: %s)" % ", ".join(parts))
+
+
+## The manifest's notes record the licence of the pieces every outfit wears: the base mesh and its
+## targets, the skin and the eyes (MakeHuman system assets, CC0 1.0).
+func _licences() -> void:
+	var found := false
+	for n: String in CharacterModel.manifest().get("notes", []):
+		found = found or (n.contains("MPFB 2.0.18") and n.contains("young_caucasian_male") and n.contains("brown_eye.png")
+			and n.contains("CC0 1.0"))
+	_check(found, "the manifest records the base mesh's, the skin's and the eyes' licence (CC0 1.0)")
+
+
+## The mesh's vertices where they rest, in the skeleton's space (m, the model facing +Z).
+func _rest_verts(m: CharacterModel, mi: MeshInstance3D) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if mi == null or mi.skin == null:
+		return out
+	var sk := m.skeleton
+	for s in mi.mesh.get_surface_count():
+		var arr := mi.mesh.surface_get_arrays(s)
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+		var per := bones.size() / maxi(verts.size(), 1)
+		if per == 0:
+			continue
+		for v in verts.size():
+			var bind := bones[v * per]
+			var bone := mi.skin.get_bind_bone(bind)
+			if bone < 0:
+				bone = sk.find_bone(mi.skin.get_bind_name(bind))
+			out.append(sk.get_bone_global_rest(bone) * mi.skin.get_bind_pose(bind) * verts[v])
+	return out
 
 
 ## The lobby's light on the hero's face: soft (under the key's 2.5) and shadowless, his face on the

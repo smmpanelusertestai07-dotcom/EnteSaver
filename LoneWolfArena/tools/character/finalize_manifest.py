@@ -37,11 +37,15 @@ m["notes"] = [
     "at most, at the hands), so the bones, the hit zones, the camera, the aim and every clip are bit-identical to 1.13's "
     "(tests/hero_body_unit.gd checks the bones and the gameplay clips). Skin = MakeHuman young_caucasian_male texture "
     "graded to a warm light brown (textures.SKIN_TARGET).",
+    "Licences: the base mesh and its targets (MPFB 2.0.18), the skin young_caucasian_male and the eyes (high-poly, with "
+    "brown_eye.png) are MakeHuman system assets, CC0 1.0, as are the clothes, eyebrows and eyelashes from the MakeHuman "
+    "system assets and asset packs (the game's credits: scripts/licences.gd).",
     "Face (1.14): eyebrow004 (MakeHuman system assets, CC0), thickened and darkened in stage B; the irises darkened to a "
     "near-black brown. The lobby lights the face with a narrow, shadowless spot (Lobby.face_light).",
     "Hair (1.14): our own sculpted mass, made by tools/character/make_hair.py (procedural and seeded, no external input): "
     "a quiff swept up and to his right, chunky clumps with a strand texture and a warm highlight, opaque and single-sided, "
-    "every vertex on the head bone, its top under make_hair.MAX_Z (within the head hit zone). LW_HAIR=proxy builds the "
+    "every vertex on the head bone, its top under make_hair.MAX_Z: at most 2.5 cm over the head hit zone "
+    "(tests/hero_body_unit.gd). LW_HAIR=proxy builds the "
     "MakeHuman hair culturalibre_hair_05 (CC-0, author culturalibre) instead; 1.12 / 1.13 wore culturalibre_hair_02.",
     "Rig = MPFB 'game_engine' (53 deform bones incl. fingers). MPFB names its root bone 'Root'; it was renamed to 'root'.",
     "Body was decimated from 26.8k to ~19.5k triangles with per-region budgets (head 6.9k, hands 3.9k, feet 1k), then split "

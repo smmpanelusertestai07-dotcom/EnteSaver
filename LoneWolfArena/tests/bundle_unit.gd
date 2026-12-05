@@ -4,12 +4,15 @@ extends RefCounted
 ## - its entry: id, name, rarity, line, the aura flag; the manifest's bundle (meshes in the
 ##   character, body parts it hides, skins whose textures exist);
 ## - wearing it: its meshes shown, the hidden parts hidden, its own textures and glow on its own
-##   pieces (the jacket and its hood on one atlas, the tee, the joggers, the high-tops, the gear) and
-##   on the meshes it shares (the NEON STRIKER mask, the SHADOW OPS gloves); another outfit gets those
-##   shared meshes' own materials back; an id this game does not know wears ROOKIE (never the bare
-##   body) on the model, in a saved profile and in a card received from another phone;
+##   pieces (the jacket and its hood on one atlas, the tee, the joggers, the high-tops, the gear, its
+##   own mask: fitted, its top peaking over the nose bridge, not NEON STRIKER's since 1.14) and on the
+##   mesh it shares (the SHADOW OPS gloves); another outfit gets that shared mesh's own material back;
+##   an id this game does not know wears ROOKIE (never the bare body) on the model, in a saved
+##   profile and in a card received from another phone;
 ## - its cut as in the owner's concept (_shape): the jacket cropped at the waist and worn open, its
-##   sleeves pushed up to mid-forearm, the tee's white hem under it, the gear, the triangle budget;
+##   sleeves pushed up to mid-forearm, the tee's white hem under it (a straight hem), the gear (a strap
+##   down the middle of the left thigh's front too), the joggers' cuffs gathered on the high-tops
+##   with fold rings over them, the high-tops' shafts black under a white rim, the triangle budget;
 ## - the glow: on from MEDIUM, off on LOW (set_glow), and the enemy outline on the skins (stencil
 ##   everywhere, the hull on the opaque ones);
 ## - the boot's shader warm-up (ShaderWarmup) on LOW and MEDIUM: the outfit's skins warmed at that
@@ -22,9 +25,9 @@ extends RefCounted
 ##   another outfit; on LOW the aura stands still and the embers are off; in the group's line-up
 ##   its wolf draws in beside the hero (LobbyAura.set_lineup), clear of the member on his right;
 ## - the line-up's members beside it (Lobby._share_looks): each wears his own outfit's look on the
-##   meshes NIGHT ALPHA shares with other outfits (a NEON STRIKER's mask, a SHADOW OPS' gloves are
-##   never the hero's skins; a NIGHT ALPHA member keeps his skins beside another hero), the rest is
-##   shared with the hero;
+##   mesh NIGHT ALPHA shares with another outfit (a SHADOW OPS' gloves are never the hero's skin; a
+##   NEON STRIKER keeps his own mask; a NIGHT ALPHA member keeps his skins beside another hero), the
+##   rest is shared with the hero;
 ## - the aura's art (tools/media/make_aura.py: a translucent wolf facing right, its eye white-hot,
 ##   its jaw open, its ears up, its neck fading into fire, clear of the quad's edges; the fire
 ##   brightest at the hero's outline, rising on both sides past his shoulders) and its import
@@ -94,12 +97,26 @@ func _wearing() -> void:
 			shown_ok = shown_ok and not mi.visible
 	_check(shown_ok, "its meshes shown, every other outfit's hidden, the covered body parts hidden")
 	var jacket: MeshInstance3D = m.meshes.get("Outfit_wolf_Jacket")
-	var mask: MeshInstance3D = m.meshes.get("Outfit_neon_Mask")
+	var mask: MeshInstance3D = m.meshes.get("Outfit_wolf_Mask")
+	var neon_mask: MeshInstance3D = m.meshes.get("Outfit_neon_Mask")
 	var gloves: MeshInstance3D = m.meshes.get("Outfit_shadow_Gloves")
-	_check(jacket != null and mask != null and gloves != null, "it wears its jacket, the mask and the gloves")
-	if jacket == null or mask == null or gloves == null:
+	_check(jacket != null and mask != null and neon_mask != null and gloves != null, "it wears its jacket, its mask and the gloves")
+	if jacket == null or mask == null or neon_mask == null or gloves == null:
 		m.free()
 		return
+	# its own mask (1.14, the owner's concept: fitted black cloth from the nose bridge to under the
+	# chin), not NEON STRIKER's: its top edge peaks over the nose bridge, well over its top at the sides
+	_check("Outfit_wolf_Mask" in def.meshes and not ("Outfit_neon_Mask" in def.meshes) and mask.visible
+		and not neon_mask.visible, "it wears its own mask, not NEON STRIKER's")
+	var top_mid := -INF
+	var top_side := -INF
+	for p in _rest_verts(m, mask):
+		if p.z > 0.06 and absf(p.x) < 0.006:
+			top_mid = maxf(top_mid, p.y)
+		elif p.z > 0.06 and absf(p.x) > 0.035 and absf(p.x) < 0.05:
+			top_side = maxf(top_side, p.y)
+	_check(top_mid > top_side + 0.012,
+		"the mask's top peaks over the nose bridge (%.3f m, its sides %.3f m)" % [top_mid, top_side])
 	var jm := jacket.get_surface_override_material(0) as StandardMaterial3D
 	_check(jm != null and jm.albedo_texture != null and jm.albedo_texture.resource_path.ends_with("character_wolf_Jacket.jpg"),
 		"the jacket wears the outfit's own texture")
@@ -126,17 +143,17 @@ func _wearing() -> void:
 		and hm.emission_texture.resource_path == jm.emission_texture.resource_path,
 		"the hood shares the jacket's atlas and glow")
 	var mm := mask.get_surface_override_material(0) as StandardMaterial3D
-	_check(mm != null and mm.albedo_texture != null and mm.albedo_texture.resource_path.ends_with("character_wolf_Mask.jpg"),
-		"the shared mask wears the outfit's own texture")
+	_check(mm != null and mm.albedo_texture != null and mm.albedo_texture.resource_path.ends_with("character_wolf_Mask.jpg")
+		and mm.emission_texture != null, "the mask wears the outfit's own texture and glows")
 	var gm := gloves.get_surface_override_material(0) as StandardMaterial3D
 	_check(gm != null and gm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR, "the gloves are fingerless (alpha cut)")
-	# NEON STRIKER wears the same mask: its own texture comes back, without the glow; its own jacket
+	# NEON STRIKER wears its own mask, without the glow, and NIGHT ALPHA's comes off; its own jacket
 	# goes on, the wolf's comes off
 	m.apply_bundle("neon")
-	var nm := mask.get_surface_override_material(0) as StandardMaterial3D
-	_check(mask.visible and nm != mm and nm.albedo_texture != null
+	var nm := neon_mask.get_surface_override_material(0) as StandardMaterial3D
+	_check(neon_mask.visible and not mask.visible and nm != null and nm.albedo_texture != null
 		and nm.albedo_texture.resource_path.ends_with("character_neon_Mask.jpg") and not nm.emission_enabled,
-		"NEON STRIKER gets its own mask back")
+		"NEON STRIKER wears its own mask, NIGHT ALPHA's comes off")
 	_check(not jacket.visible and (m.meshes["Outfit_neon_Jacket"] as MeshInstance3D).visible,
 		"NEON STRIKER: its own jacket on, the wolf's off")
 	m.apply_bundle(id)
@@ -214,6 +231,9 @@ func _shape() -> void:
 				front_r += 1
 	_check(front_l >= 8 and front_r >= 8,
 		"straps hang down the front of both thighs (%d, %d vertices)" % [front_l, front_r])
+	_gear_front_strap(m)
+	_cuffs(m)
+	_painted(m)
 	var tris := {}
 	var total := 0
 	for n: String in def.meshes:
@@ -229,6 +249,174 @@ func _shape() -> void:
 	_check(gear > 300 and gear <= 1600, "the gear is one small mesh (%d triangles)" % gear)
 	_check(total <= 12500, "the outfit keeps to its budget (%d triangles, at most 12500)" % total)
 	m.free()
+
+
+## A strap hangs from the belt straight down the middle of the left thigh's front, as in the owner's
+## concept (build_stage_b.WOLF_STRAPS; the other straps on that thigh lie further out): gear
+## within 0.25 rad of the thigh's front between the thigh straps and the hip.
+func _gear_front_strap(m: CharacterModel) -> void:
+	var sk := m.skeleton
+	var hip := sk.get_bone_global_rest(sk.find_bone("thigh_l")).origin
+	var knee := sk.get_bone_global_rest(sk.find_bone("calf_l")).origin
+	var n := 0
+	for p in _rest_verts(m, m.meshes.get("Outfit_wolf_Gear")):
+		if p.x <= 0.0 or p.y < 0.74 or p.y > 0.86:
+			continue
+		var a := hip.lerp(knee, (hip.y - p.y) / (hip.y - knee.y))
+		if absf(atan2(p.x - a.x, p.z - a.z)) < 0.25:
+			n += 1
+	_check(n >= 8, "a strap hangs down the middle of the left thigh's front (%d vertices)" % n)
+
+
+## The joggers' cuffs gathered on the high-tops (build_stage_b.WJ_GATHER, WJ_FOLDS; the owner's
+## concept): the cuff's outside (its lowest 3 cm over CUFF_Y) within a few millimetres of the shaft
+## under it all round (16 directions round the leg: the cuff's outermost point against the shaft's),
+## never inside it; over the cuff the cloth bunches: a ring of vertices at least 2 mm in from the
+## rings over and under it (a valley between two folds), on both legs.
+const CUFF_Y := 0.185
+
+
+func _cuffs(m: CharacterModel) -> void:
+	var jog := _rest_verts(m, m.meshes.get("Outfit_wolf_Joggers"))
+	var shoe := _rest_verts(m, m.meshes.get("Outfit_wolf_Shoes"))
+	for side: int in [1, -1]:
+		var s := float(side)
+		var c := Vector2.ZERO
+		var nc := 0
+		for p in jog:
+			if p.x * s > 0.0 and absf(p.y - CUFF_Y) < 0.003:
+				c += Vector2(p.x, p.z)
+				nc += 1
+		if nc == 0:
+			_check(false, "the cuff's edge is at CUFF_Y (side %+d)" % side)
+			continue
+		c /= nc
+		var jr := PackedFloat32Array()
+		var sr := PackedFloat32Array()
+		jr.resize(16)
+		sr.resize(16)
+		jr.fill(-1.0)
+		sr.fill(-1.0)
+		for pass_: int in 2:
+			for p in (jog if pass_ == 0 else shoe):
+				if p.x * s <= 0.0:
+					continue
+				var inside := (p.y >= CUFF_Y - 0.001 and p.y <= CUFF_Y + 0.03) if pass_ == 0 else (p.y >= 0.175 and p.y <= 0.215)
+				if not inside:
+					continue
+				var d := Vector2(p.x, p.z) - c
+				var b := int(floor((atan2(d.x * s, d.y) + PI) / TAU * 16.0)) % 16
+				if pass_ == 0:
+					jr[b] = maxf(jr[b], d.length())
+				else:
+					sr[b] = maxf(sr[b], d.length())
+		var gaps := PackedFloat32Array()
+		for b in 16:
+			if jr[b] > 0.0 and sr[b] > 0.0:
+				gaps.append(jr[b] - sr[b])
+		var mean := 0.0
+		var low := INF
+		for g in gaps:
+			mean += g / gaps.size()
+			low = minf(low, g)
+		_check(gaps.size() >= 12 and mean <= 0.005 and low > -0.0005,
+			"the cuff is gathered on the shaft (side %+d: %.1f mm off it on average, %.1f mm at the closest)" % [side, mean * 1000.0, low * 1000.0])
+		# the rings of vertices over the cuff, by height
+		var rings := {}
+		for p in jog:
+			if p.x * s > 0.0 and p.y > CUFF_Y + 0.015 and p.y < CUFF_Y + 0.09:
+				var k := int(round(p.y * 1000.0))
+				if not rings.has(k):
+					rings[k] = []
+				(rings[k] as Array).append(p)
+		var ys: Array = rings.keys()
+		ys.sort()
+		var radii: Array[float] = []
+		for k: int in ys:
+			var ring: Array = rings[k]
+			if ring.size() < 12:
+				continue
+			var rc := Vector2.ZERO
+			for p: Vector3 in ring:
+				rc += Vector2(p.x, p.z) / ring.size()
+			var r := 0.0
+			for p: Vector3 in ring:
+				r += (Vector2(p.x, p.z) - rc).length() / ring.size()
+			radii.append(r)
+		var valley := false
+		for i in range(1, radii.size() - 1):
+			valley = valley or (radii[i - 1] - radii[i] >= 0.002 and radii[i + 1] - radii[i] >= 0.002)
+		_check(valley, "the cloth bunches in fold rings over the cuff (side %+d: ring radii %s)" % [side, str(radii)])
+
+
+## The painted look where the reviewers found it wrong (samples over every triangle, its texture read
+## at each sample's UV, the sample's place in the rest pose):
+## - the high-tops: the shaft black on its sides and back between the shoe's collar and the white
+##   rim (the ankle's disc aside), the padded rim under the cuff white all round;
+## - the tee: its black ends in a straight hem at TEE_WHITE_Y (make_wolf_bundle.py): nothing white
+##   over it, the white undershirt all the way down to the belt in front.
+func _painted(m: CharacterModel) -> void:
+	var on_shaft := func(p: Vector3) -> bool:
+		return p.y > 0.12 and p.y < 0.157 and p.z < 0.02 \
+			and not (absf(p.x) > 0.23 and Vector2(p.y - 0.135, p.z - 0.004).length() < 0.024)
+	var on_rim := func(p: Vector3) -> bool:
+		return p.y > 0.168 and p.y < 0.183
+	var shaft := _bright_share(m, "Outfit_wolf_Shoes", "character_wolf_Shoes.jpg", on_shaft)
+	var rim := _bright_share(m, "Outfit_wolf_Shoes", "character_wolf_Shoes.jpg", on_rim)
+	_check(shaft >= 0.0 and shaft < 0.05, "the high-tops' shafts are black (%.0f %% bright)" % (shaft * 100.0))
+	_check(rim > 0.8, "a padded white rim round their top, under the cuffs (%.0f %% bright)" % (rim * 100.0))
+	var over_hem := func(p: Vector3) -> bool:
+		return p.z > 0.02 and p.y > 1.119 and p.y < 1.14
+	var under_hem := func(p: Vector3) -> bool:
+		return p.z > 0.02 and p.y > 1.03 and p.y < 1.10
+	var over := _bright_share(m, "Outfit_wolf_Tee", "character_wolf_Tee.jpg", over_hem)
+	var under := _bright_share(m, "Outfit_wolf_Tee", "character_wolf_Tee.jpg", under_hem)
+	_check(over >= 0.0 and over < 0.02 and under > 0.9,
+		"the tee's black ends in a straight hem over the white undershirt (%.0f %% white over it, %.0f %% under it)"
+		% [over * 100.0, under * 100.0])
+
+
+## The share of a mesh's texture samples (where want(rest position) holds) that are bright
+## (luminance over 0.45); -1 when there is no such sample. 10 samples a triangle.
+func _bright_share(m: CharacterModel, mesh: String, file: String, want: Callable) -> float:
+	var mi := m.meshes.get(mesh) as MeshInstance3D
+	var img := Image.new()
+	if mi == null or img.load_jpg_from_buffer(FileAccess.get_file_as_bytes(CharacterModel.SKIN_DIR + file)) != OK:
+		return -1.0
+	var w := img.get_width()
+	var h := img.get_height()
+	var pos := _rest_verts(m, mi)
+	var uvs := PackedVector2Array()
+	var idx := PackedInt32Array()
+	for s in mi.mesh.get_surface_count():
+		var arr := mi.mesh.surface_get_arrays(s)
+		var base := uvs.size()
+		uvs.append_array(arr[Mesh.ARRAY_TEX_UV])
+		for i: int in (arr[Mesh.ARRAY_INDEX] as PackedInt32Array):
+			idx.append(base + i)
+	if uvs.size() != pos.size():
+		return -1.0
+	var n := 0
+	var bright := 0
+	for t3 in range(0, idx.size(), 3):
+		var a := idx[t3]
+		var b := idx[t3 + 1]
+		var c := idx[t3 + 2]
+		for i in 4:
+			for j in 4 - i:
+				var u := (i + 0.5) / 4.0
+				var v := (j + 0.5) / 4.0
+				if u + v > 1.0:
+					continue
+				var p := pos[a] * (1.0 - u - v) + pos[b] * u + pos[c] * v
+				if not want.call(p):
+					continue
+				var uv := uvs[a] * (1.0 - u - v) + uvs[b] * u + uvs[c] * v
+				var col := img.get_pixel(clampi(int(uv.x * w), 0, w - 1), clampi(int(uv.y * h), 0, h - 1))
+				n += 1
+				if col.get_luminance() > 0.45:
+					bright += 1
+	return float(bright) / n if n > 0 else -1.0
 
 
 ## The mesh's vertices where they rest, in the skeleton's space (m, the model facing +Z).
@@ -479,9 +667,10 @@ func _aura_parts(lobby: Lobby, aura: LobbyAura, id: String, edge: StandardMateri
 
 
 ## The group's line-up: a member takes the hero's materials only where both wear the same look
-## (Lobby._share_looks). Beside a NIGHT ALPHA hero a NEON STRIKER keeps his own mask and a SHADOW
-## OPS his own gloves (the meshes NIGHT ALPHA wears with its skins); beside a NEON STRIKER hero a
-## NIGHT ALPHA member keeps his skins; the head is shared either way.
+## (Lobby._share_looks). Beside a NIGHT ALPHA hero a SHADOW OPS keeps his own gloves (the mesh NIGHT
+## ALPHA wears with its skin) and a NEON STRIKER his own mask (NIGHT ALPHA's mask is a mesh of its own
+## since 1.14); beside a NEON STRIKER hero a NIGHT ALPHA member keeps his skins; the head is shared
+## either way.
 func _lineup_looks() -> void:
 	var id := CharacterModel.LEGENDARY_ID
 	var lobby := Lobby.new()
@@ -489,22 +678,29 @@ func _lineup_looks() -> void:
 	t.add_child(hero)
 	hero.setup(id, false)
 	lobby.model = hero
-	for pair: Array in [["neon", "Outfit_neon_Mask"], ["shadow", "Outfit_shadow_Gloves"]]:
+	var wolf_mask := hero.meshes.get("Outfit_wolf_Mask") as MeshInstance3D
+	for pair: Array in [["neon", "Outfit_neon_Mask", "character_neon_Mask.jpg"],
+			["shadow", "Outfit_shadow_Gloves", "character_shadow_Gloves.jpg"]]:
 		var cm := CharacterModel.new()
 		t.add_child(cm)
 		cm.setup(String(pair[0]), false)
 		var mine := cm.meshes.get(pair[1]) as MeshInstance3D
 		var his := hero.meshes.get(pair[1]) as MeshInstance3D
-		_check(mine != null and his != null and mine.mesh == his.mesh, "%s and NIGHT ALPHA wear the same %s mesh" % pair)
+		_check(mine != null and his != null and mine.mesh == his.mesh and mine.visible,
+			"%s wears his %s (a mesh of the character)" % [pair[0], pair[1]])
 		if mine == null or his == null:
 			cm.free()
 			continue
+		if pair[0] == "neon":
+			_check(wolf_mask != null and wolf_mask.mesh != mine.mesh and wolf_mask.visible and not his.visible,
+				"NIGHT ALPHA's mask is its own, not NEON STRIKER's")
 		var own := mine.get_surface_override_material(0)
 		lobby._share_looks(cm)
 		var tex := (mine.get_surface_override_material(0) as StandardMaterial3D).albedo_texture
 		var skin := (his.get_surface_override_material(0) as StandardMaterial3D).albedo_texture
-		_check(mine.get_surface_override_material(0) == own and tex != skin,
-			"beside a NIGHT ALPHA hero, %s keeps his own %s (not the hero's skin)" % pair)
+		_check(tex != null and tex.resource_path.ends_with(String(pair[2]))
+			and (pair[0] == "neon" or (mine.get_surface_override_material(0) == own and tex != skin)),
+			"beside a NIGHT ALPHA hero, %s keeps his own %s (not the hero's skin)" % [pair[0], pair[1]])
 		var head := cm.meshes.get("Body_Head") as MeshInstance3D
 		_check(head != null and head.get_surface_override_material(0) == (hero.meshes.Body_Head as MeshInstance3D).get_surface_override_material(0),
 			"%s shares the hero's head material" % pair[0])

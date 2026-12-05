@@ -24,9 +24,9 @@ import random
 import numpy as np
 
 SEED = 1114
-# The hair's top (rest pose): within 2 cm of the head zone's top (scripts/fighter.gd HEAD_RADIUS and
-# HEAD_LIFT on the head bone; tests/head_share_check.gd measures it), so a shot at the quiff still
-# counts where the zone is.
+# The hair's top (rest pose): at most 2.5 cm over the head zone's top (scripts/fighter.gd HEAD_RADIUS
+# and HEAD_LIFT on the head bone: 1.780 m; tests/hero_body_unit.gd checks it, tests/head_share_check.gd
+# measures the shots), so a shot at the quiff still counts where the zone is.
 MAX_Z = 1.804
 
 # Where the hair grows (the scalp paint): elevation (deg) of the hairline over |azimuth| (deg): the

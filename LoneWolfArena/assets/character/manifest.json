@@ -294,7 +294,7 @@
   },
   {
    "name": "Outfit_wolf_Gear",
-   "triangles": 1292,
+   "triangles": 1332,
    "category": "outfit",
    "bundle": "wolf"
   },
@@ -312,7 +312,13 @@
   },
   {
    "name": "Outfit_wolf_Joggers",
-   "triangles": 1320,
+   "triangles": 1512,
+   "category": "outfit",
+   "bundle": "wolf"
+  },
+  {
+   "name": "Outfit_wolf_Mask",
+   "triangles": 300,
    "category": "outfit",
    "bundle": "wolf"
   },
@@ -453,7 +459,7 @@
     "Outfit_wolf_Joggers",
     "Outfit_wolf_Shoes",
     "Outfit_wolf_Gear",
-    "Outfit_neon_Mask",
+    "Outfit_wolf_Mask",
     "Outfit_shadow_Gloves"
    ],
    "hide": [
@@ -488,7 +494,7 @@
      "glow": "character_wolf_Joggers_glow.png",
      "roughness": 0.85
     },
-    "Outfit_neon_Mask": {
+    "Outfit_wolf_Mask": {
      "albedo": "character_wolf_Mask.jpg",
      "glow": "character_wolf_Mask_glow.png",
      "roughness": 0.8
@@ -505,9 +511,9 @@
      "roughness": 0.55
     }
    },
-   "outfit_triangles": 12003,
-   "total_triangles_with_full_body_hair": 35403,
-   "visible_triangles_when_hide_applied": 30967,
+   "outfit_triangles": 12331,
+   "total_triangles_with_full_body_hair": 35731,
+   "visible_triangles_when_hide_applied": 31295,
    "made_by": "its meshes: the character pipeline (tools/character/char_config.py, build_stage_b.py); its textures: tools/character/make_wolf_bundle.py (UV-space painting)"
   }
  ],
@@ -715,8 +721,9 @@
  },
  "notes": [
   "Built with MPFB 2.0.18 (MakeHuman) inside Blender 5.0.1 from two bodies of the same height (1.78 m, height macro solved numerically). The GAMEPLAY skeleton is fitted to the 1.12 / 1.13 build (char_config.RIG_MACRO: male, age 25, muscle 0.78, weight 0.54, proportions 0.9, race mix caucasian 0.5 / asian 0.3 / african 0.2, face and torso targets). The body players see (1.14, char_config.MACRO) is slim-athletic: muscle 0.70, weight 0.32, proportions 1.0, a narrower waist, a slimmer neck, a less square jaw. It and every outfit are fitted with its own MPFB rig, then moved onto the gameplay skeleton by linear-blend skinning (build_stage_b.remap_to_rig: the joints differ by 1.2 cm at most, at the hands), so the bones, the hit zones, the camera, the aim and every clip are bit-identical to 1.13's (tests/hero_body_unit.gd checks the bones and the gameplay clips). Skin = MakeHuman young_caucasian_male texture graded to a warm light brown (textures.SKIN_TARGET).",
+  "Licences: the base mesh and its targets (MPFB 2.0.18), the skin young_caucasian_male and the eyes (high-poly, with brown_eye.png) are MakeHuman system assets, CC0 1.0, as are the clothes, eyebrows and eyelashes from the MakeHuman system assets and asset packs (the game's credits: scripts/licences.gd).",
   "Face (1.14): eyebrow004 (MakeHuman system assets, CC0), thickened and darkened in stage B; the irises darkened to a near-black brown. The lobby lights the face with a narrow, shadowless spot (Lobby.face_light).",
-  "Hair (1.14): our own sculpted mass, made by tools/character/make_hair.py (procedural and seeded, no external input): a quiff swept up and to his right, chunky clumps with a strand texture and a warm highlight, opaque and single-sided, every vertex on the head bone, its top under make_hair.MAX_Z (within the head hit zone). LW_HAIR=proxy builds the MakeHuman hair culturalibre_hair_05 (CC-0, author culturalibre) instead; 1.12 / 1.13 wore culturalibre_hair_02.",
+  "Hair (1.14): our own sculpted mass, made by tools/character/make_hair.py (procedural and seeded, no external input): a quiff swept up and to his right, chunky clumps with a strand texture and a warm highlight, opaque and single-sided, every vertex on the head bone, its top under make_hair.MAX_Z: at most 2.5 cm over the head hit zone (tests/hero_body_unit.gd). LW_HAIR=proxy builds the MakeHuman hair culturalibre_hair_05 (CC-0, author culturalibre) instead; 1.12 / 1.13 wore culturalibre_hair_02.",
   "Rig = MPFB 'game_engine' (53 deform bones incl. fingers). MPFB names its root bone 'Root'; it was renamed to 'root'.",
   "Body was decimated from 26.8k to ~19.5k triangles with per-region budgets (head 6.9k, hands 3.9k, feet 1k), then split by dominant bone weight into 8 parts. Seam vertices are duplicated with identical skin weights and the unsplit body's normals are stored as custom normals, so the parts are watertight and seamless when all are shown.",
   "Body_Head uses its own 453x1024 crop of the 2048 source skin atlas (material M_Skin_Head) for a sharper face; the rest of the body uses M_Skin_Body (1024). The scalp is painted with the hair's near-black brown, under the hair and as a short fade down the sides and the nape (make_hair.scalp_mask, worked out per texel), so the head reads as short faded hair where Hair_Default is hidden.",
@@ -730,10 +737,10 @@
   "All outfit materials are double-sided (glTF doubleSided) because garments contain legitimate inner faces (collars, hems, liners, cap brim); body, eyes and hair are single-sided.",
   "The skin-tight ROOKIE tee is grown 6 mm along its normals in the game (CharacterModel.TEE_GROW_M) so the skin and the shorts stay under it in every pose.",
   "No twist bones in the game_engine rig: forearm roll is carried by the hand bone, so extreme wrist twists can pinch slightly at the wrist.",
-  "NIGHT ALPHA (wolf) = its own pieces from the pipeline (stage B), as the owner's concept: the fisherman sweater made into a cropped zip jacket worn open (sleeves cut at mid-forearm and bunched, the body cut at the belt line, the front cut open, the cut edges turned in as facings), the tucked t-shirt under it (drawn down under the belt, what the jacket hides culled), the monk's hood lying off the head shortened and laid on the back, the cortu cargo pants tapered into joggers (their waistband cut under the belt, their cuffs over the high-tops), shoes05 with its sock widened into high-top shafts, and the gear made by stage B (belt and buckle, four straps down the thighs with their buckles, two round the left thigh, a cargo pocket with its flap, a chain, wrist bands, a watch); plus the NEON STRIKER mask and the SHADOW OPS gloves. Textures painted by tools/character/make_wolf_bundle.py: black jacket with neon piping, ribbed hem and cuffs, sleeve stripes, welt pockets, a wolf and a claw badge, the game's wolf mark on the back; the hood in the jacket's atlas, its rim piped; a black tee with the big wolf head, a claw mark, a white undershirt below and a chain with a fang; joggers with cargo pockets and lit cuffs; the gear's straps with lit edges, a lit line or studs, lit wrist bands; a mask with the wolf's fangs; fingerless gloves (alpha) with lit hexagons; black high-tops with a white collar and midsole over lit soles; glow (emission) masks for the neon parts. Sources: toigo_fisherman_sweater and toigo_basic_tucked_t-shirt (by MRT, pack shirts01), shoes05 (MakeHuman system assets), donitz_monk_robe_hood_off (by Donitz, pack suits02), cortu_cargo_pants (by Cortu, pack pants01), joepal_medical_mouth_protection (by Joel Palmius, pack masks01), toigo_gloves_short (by MargaretToigo, pack gloves01): all CC0 1.0, static.makehumancommunity.org/assets/assetpacks; the gear is made by stage B itself."
+  "NIGHT ALPHA (wolf) = its own pieces from the pipeline (stage B), as the owner's concept: the fisherman sweater made into a cropped zip jacket worn open (sleeves cut at mid-forearm and bunched, the body cut at the belt line, the front cut open, the cut edges turned in as facings), the tucked t-shirt under it (drawn down under the belt, what the jacket hides culled), the monk's hood lying off the head shortened and laid on the back, the cortu cargo pants tapered into joggers (their waistband cut under the belt, their cuffs gathered on the high-tops in fold rings), shoes05 with its sock widened into high-top shafts, a fitted mask made by stage B (a panel from the nose bridge to under the chin with a centre seam, on the NEON STRIKER mask's ear loops), and the gear made by stage B (belt and buckle, five straps down the thighs with their buckles, two round the left thigh, a cargo pocket with its flap, a chain, wrist bands, a watch); plus the SHADOW OPS gloves. Textures painted by tools/character/make_wolf_bundle.py: black jacket with neon piping, ribbed hem and cuffs, sleeve stripes, welt pockets, a wolf and a claw badge, the game's wolf mark on the back; the hood in the jacket's atlas, its rim piped; a black tee with the big wolf head, a claw mark, a white undershirt below and a chain with a fang; joggers with cargo pockets and lit cuffs; the gear's straps with lit edges, a lit line or studs, lit wrist bands; a mask with a zigzag grin of fangs; fingerless gloves (alpha) with lit hexagons; black high-tops with a padded white rim, white side panels and laces, a white midsole over lit soles; glow (emission) masks for the neon parts. Sources: toigo_fisherman_sweater and toigo_basic_tucked_t-shirt (by MRT, pack shirts01), shoes05 (MakeHuman system assets), donitz_monk_robe_hood_off (by Donitz, pack suits02), cortu_cargo_pants (by Cortu, pack pants01), joepal_medical_mouth_protection (by Joel Palmius, pack masks01: the mask's ear loops), toigo_gloves_short (by MargaretToigo, pack gloves01): all CC0 1.0, static.makehumancommunity.org/assets/assetpacks; the gear and the mask's front panel are made by stage B itself."
  ],
  "triangles_body_head_hair_face": 23400,
- "glb_size_mb": 4.689,
+ "glb_size_mb": 4.713,
  "textures": [
   {
    "name": "skin_body",
@@ -1122,6 +1129,11 @@
    },
    {
     "name": "M_wolf_Joggers",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_wolf_Mask",
     "alphaMode": "OPAQUE",
     "doubleSided": true
    },

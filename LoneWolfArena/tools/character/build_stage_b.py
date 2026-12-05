@@ -595,24 +595,74 @@ bm.to_mesh(jog.data)
 bm.free()
 
 
+# the cuffs gathered on the high-tops (1.14, the owner's concept): the joggers' last WJ_GATHER[2] m
+# over CUFF_Z drawn in round each shaft, the ribbed cuff (the lowest WJ_GATHER[1] m) WJ_GATHER[0] off
+# the shaft's outside at every angle (under its top it follows the shaft, over it the shaft's top), the
+# cloth easing back out to the taper's width above it; over the rib it bunches in fold rings: rings of
+# vertices cut at WJ_FOLDS' heights over CUFF_Z, each standing out by its amount (a negative one: a
+# valley between two folds). The cuff's lower part moves with the shaft it is gathered on (its skin
+# weights are the shoe's: wolf_cuff_weights), so it keeps its gap in every pose.
+WJ_GATHER = (0.003, 0.03, 0.075)
+WJ_FOLDS = ((0.044, 0.005), (0.054, -0.002), (0.064, 0.0035))
+
+
 def wolf_cuffs():
     """The joggers' cuffs, made after every layer pass (they push vertices along their normals,
-    which drove the fold out through the cuff): cut at CUFF_Z and folded inside, each fold vertex
-    moved 6 mm towards its own leg's centre and 2 cm up, so it has a thickness seen from below and
-    can never come out through the cloth."""
+    which drove the fold out through the cuff): cut at CUFF_Z, gathered on the shafts with their
+    fold rings, and folded inside, each fold vertex moved 2 mm towards its own leg's centre (inside
+    the gap to the shaft) and 2 cm up, so it has a thickness seen from below and can never come out
+    through the cloth."""
     bm_, edge = cut_legs(jog, CUFF_Z)
     ring = {v for e in edge for v in e.verts}
     centre = {s: np.mean([v.co[:2] for v in ring if np.sign(v.co.x) == s], axis=0) for s in (1, -1)}
+    for h, _ in WJ_FOLDS:
+        bmesh.ops.bisect_plane(bm_, geom=bm_.verts[:] + bm_.edges[:] + bm_.faces[:], plane_co=(0, 0, CUFF_Z + h),
+                               plane_no=(0, 0, 1))
+    gap, rib, top = WJ_GATHER
+    bvh_s = BVHTree.FromObject(boots, bpy.context.evaluated_depsgraph_get())
+    sco = np.array([v.co[:] for v in boots.data.vertices])
+    above = np.array([v.co[:] for v in bm_.verts if CUFF_Z + top + 0.01 < v.co.z < CUFF_Z + top + 0.06])
+    gathered = 0
+    pulled = []
+    for s in (1, -1):
+        s_top = float(sco[np.sign(sco[:, 0]) == s, 2].max()) - 0.005     # just under the shaft's rolled top
+        c_hi = above[np.sign(above[:, 0]) == s, :2].mean(0)
+        for v in bm_.verts:
+            h = v.co.z - CUFF_Z
+            if np.sign(v.co.x) != s or h < -0.001 or h > top:
+                continue
+            c = centre[s] + (c_hi - centre[s]) * min(max(h, 0.0) / (top + 0.035), 1.0)
+            d = np.array(v.co[:2]) - c
+            r = float(np.linalg.norm(d))
+            if r < 1e-6:
+                continue
+            d /= r
+            z_ray = min(v.co.z, s_top)
+            hit = bvh_s.ray_cast(Vector((c[0] + d[0] * 0.15, c[1] + d[1] * 0.15, z_ray)),
+                                 Vector((-d[0], -d[1], 0.0)), 0.15)
+            if hit[0] is None:
+                continue
+            base = float(np.hypot(hit[0].x - c[0], hit[0].y - c[1])) + gap
+            w = float(smooth01((h - rib) / (top - rib)))
+            target = base * (1.0 - w) + r * w
+            for hf, amt in WJ_FOLDS:
+                if abs(h - hf) < 0.002:
+                    target += amt
+            target = max(target, base)
+            pulled.append(r - target)
+            v.co.x, v.co.y = c + d * target
+            gathered += 1
     res = bmesh.ops.extrude_edge_only(bm_, edges=edge)
     for v in [g for g in res["geom"] if isinstance(g, bmesh.types.BMVert)]:
         d = Vector((*(centre[1 if v.co.x > 0 else -1] - np.array(v.co[:2])), 0.0))
         if d.length > 1e-6:
             d.normalize()
-        v.co += d * 0.006 + Vector((0, 0, 0.02))
+        v.co += d * 0.002 + Vector((0, 0, 0.02))
     bm_.normal_update()
     bm_.to_mesh(jog.data)
     bm_.free()
-    print("wolf joggers: cut at %.3f and folded, tris %d" % (CUFF_Z, tri_count(jog)))
+    print("wolf joggers: cut at %.3f, %d verts gathered on the shafts (drawn in up to %.1f mm), %d fold rings, "
+          "folded, tris %d" % (CUFF_Z, gathered, max(pulled) * 1000, sum(a > 0 for _, a in WJ_FOLDS), tri_count(jog)))
 
 hood = bpy.data.objects["Outfit_wolf_Hood"]
 jbvh = BVHTree.FromObject(wj, bpy.context.evaluated_depsgraph_get())
@@ -695,6 +745,119 @@ if mask_ob is not None:
             continue
         target = loc + (w - loc).normalized() * 0.007
         v.co = mw.inverted() @ (w.lerp(target, 0.55))
+
+# --- NIGHT ALPHA's own mask (1.14, the owner's concept: fitted black cloth from the nose bridge to
+#     under the chin): a new front panel laid over the face, with the NEON STRIKER mask's ear loops.
+#     The panel is a grid of rays toward WM_ORIGIN (inside the head, behind the mouth; the head
+#     bone's rest position + WM_ORIGIN): columns at azimuths -WM_SIDE..WM_SIDE (deg, 0 = the front,
+#     + toward his left), rows from the lower edge's elevation to the top edge's (WM_TOP, WM_BOTTOM:
+#     (|azimuth|, elevation) points, deg). Each ray's outermost hit on the skin, WM_OFFSET off it;
+#     then drawn taut (a radius never under its neighbours' mean, WM_TAUT passes) so the cloth spans
+#     the hollows beside the nose and under the lips instead of following them. Its top edge peaks over
+#     the nose bridge and dips under the eyes, its sides end where the ear loops start, its lower edge
+#     cups the chin; the middle column stands WM_SEAM proud from the bridge down (the centre seam).
+#     The loops are the NEON STRIKER mask's faces beyond WM_SIDE (their UVs squeezed into a strip
+#     under the panel's: tools/character/make_wolf_bundle.py paints the panel by 3D position).
+WM_ORIGIN = (0.0, -0.023, -0.030)
+WM_SIDE = 57.0
+WM_GRID = (13, 12)                     # columns (odd: one on the middle), rows
+WM_TOP = [(0, 37.5), (8, 35.5), (16, 31.5), (24, 28.0), (36, 26.5), (48, 28.0), (57, 30.5)]
+WM_BOTTOM = [(0, -52.0), (15, -50.0), (30, -46.0), (45, -42.0), (57, -39.0)]
+WM_OFFSET = 0.0075
+WM_TAUT = 10
+WM_SEAM = 0.0015
+WM_LOOPS_UV = (0.02, 0.01, 0.98, 0.17)
+
+
+def make_wolf_mask(src):
+    ob = src.copy()
+    ob.data = src.data.copy()
+    ob.name = ob.data.name = "Outfit_wolf_Mask"
+    bpy.context.scene.collection.objects.link(ob)
+    mw = ob.matrix_world.copy()
+    mwi = mw.inverted()
+    hd = arm.matrix_world @ arm.data.bones["head"].head_local
+    O = np.array(hd[:]) + np.array(WM_ORIGIN)
+    bvh = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+
+    def azimuth(p):
+        return math.degrees(math.atan2(p[0] - O[0], -(p[1] - O[1])))
+    # the loops: the source's faces beyond the panel's sides
+    bm_ = bmesh.new()
+    bm_.from_mesh(ob.data)
+    uvl = bm_.loops.layers.uv.active
+    kill = [f for f in bm_.faces if abs(azimuth(np.array((mw @ f.calc_center_median())[:]))) < WM_SIDE]
+    bmesh.ops.delete(bm_, geom=kill, context='FACES')
+    bmesh.ops.delete(bm_, geom=[v for v in bm_.verts if not v.link_faces], context='VERTS')
+    uvs = np.array([lp[uvl].uv[:] for f in bm_.faces for lp in f.loops])
+    lo, hi = uvs.min(0), uvs.max(0)
+    u0, v0, u1, v1 = WM_LOOPS_UV
+    for f in bm_.faces:
+        for lp in f.loops:
+            t = (np.array(lp[uvl].uv[:]) - lo) / np.maximum(hi - lo, 1e-6)
+            lp[uvl].uv = (u0 + (u1 - u0) * t[0], v0 + (v1 - v0) * t[1])
+    n_loops = len(bm_.faces)
+    # the panel
+    nc, nr = WM_GRID
+    tops = lambda a: float(np.interp(abs(a), [p for p, _ in WM_TOP], [e for _, e in WM_TOP]))
+    bots = lambda a: float(np.interp(abs(a), [p for p, _ in WM_BOTTOM], [e for _, e in WM_BOTTOM]))
+    az = np.linspace(-WM_SIDE, WM_SIDE, nc)
+    dirs = np.zeros((nr, nc, 3))
+    rad = np.zeros((nr, nc))
+    reach = 0.2
+    for j, a in enumerate(az):
+        e0, e1 = bots(a), tops(a)
+        for i in range(nr):
+            el = math.radians(e0 + (e1 - e0) * i / (nr - 1))
+            ar = math.radians(a)
+            d = np.array([math.sin(ar) * math.cos(el), -math.cos(ar) * math.cos(el), math.sin(el)])
+            hit = bvh.ray_cast(Vector(O + d * reach), Vector(-d), reach)
+            assert hit[0] is not None, "the wolf mask's ray (%.0f, %.0f) missed the face" % (a, math.degrees(el))
+            dirs[i, j] = d
+            rad[i, j] = (Vector(hit[0]) - Vector(O)).length + WM_OFFSET
+    lifted = rad.copy()
+    for _ in range(WM_TAUT):
+        p = np.pad(lifted, 1, mode="edge")
+        lifted = np.maximum(lifted, (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:] + 2 * lifted) / 6.0)
+    lifted[1:, nc // 2] += WM_SEAM
+    pts = O + dirs * lifted[..., None]
+    grid = [[bm_.verts.new(mwi @ Vector(pts[i, j])) for j in range(nc)] for i in range(nr)]
+    for i in range(nr - 1):
+        for j in range(nc - 1):
+            f = bm_.faces.new([grid[i][j], grid[i][j + 1], grid[i + 1][j + 1], grid[i + 1][j]])
+            f.smooth = True
+            for lp, (ii, jj) in zip(f.loops, ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j))):
+                lp[uvl].uv = (jj / (nc - 1), 0.2 + 0.78 * ii / (nr - 1))
+    bm_.normal_update()
+    bm_.to_mesh(ob.data)
+    bm_.free()
+    ob.data.update()
+    print("wolf mask: a fitted panel (%d x %d, lifted up to %.1f mm by the taut cloth) and %d faces of loops, tris %d"
+          % (nc, nr, (lifted - rad).max() * 1000, n_loops, tri_count(ob)))
+    return ob
+
+
+wolf_mask = make_wolf_mask(mask_ob)
+
+# --- SHADOW OPS: the sweater's collar rises at the back of the neck. It stopped up to 1.6 cm under the
+#     neck's skin there (the shirt hides the torso, so the sky showed through between them); raised up
+#     to SH_COLLAR[0] round the back's middle (SH_COLLAR[1] deg each side of it), easing to nothing
+#     SH_COLLAR[2] deg further round and SH_COLLAR[3] m down the collar
+SH_COLLAR = (0.028, 15.0, 25.0, 0.06)
+sht = bpy.data.objects["Outfit_shadow_Top"]
+neck_c = arm.matrix_world @ arm.data.bones["neck_01"].head_local
+sh_top = max(v.co.z for v in sht.data.vertices if abs(v.co.x) < 0.03 and v.co.y > neck_c.y)
+n_up = 0
+for v in sht.data.vertices:
+    if v.co.z < sh_top - SH_COLLAR[3] or v.co.y <= neck_c.y:
+        continue
+    off_back = abs(math.degrees(math.atan2(v.co.x - neck_c.x, v.co.y - neck_c.y)))
+    w = float(smooth01((SH_COLLAR[1] + SH_COLLAR[2] - off_back) / SH_COLLAR[2]))
+    w *= float(smooth01((v.co.z - (sh_top - SH_COLLAR[3])) / SH_COLLAR[3]))
+    if w > 0:
+        v.co.z += SH_COLLAR[0] * w
+        n_up += 1
+print("shadow top: the collar raised at the back (its top there was %.3f m), %d verts" % (sh_top, n_up))
 
 # --- helmet: make it a deeper M1-style shell (stretch downwards from the crown), strap unscaled
 hel = bpy.data.objects["Outfit_shadow_Helmet"]
@@ -1055,8 +1218,8 @@ print("decimate body %d -> %d" % (before, tri_count(body)))
 # --- garments vs the final (decimated) body: push garment verts that sit inside the skin outwards
 for gname in ["Outfit_default_Top", "Outfit_default_Shorts", "Outfit_desert_Shirt", "Outfit_desert_Pants",
               "Outfit_neon_Jacket", "Outfit_shadow_Top", "Outfit_shadow_Pants", "Outfit_royal_Suit",
-              "Outfit_shadow_Gloves", "Outfit_neon_Mask", "Outfit_wolf_Tee", "Outfit_wolf_Jacket", "Outfit_wolf_Joggers",
-              "Outfit_wolf_Hood"]:
+              "Outfit_shadow_Gloves", "Outfit_neon_Mask", "Outfit_wolf_Mask", "Outfit_wolf_Tee", "Outfit_wolf_Jacket",
+              "Outfit_wolf_Joggers", "Outfit_wolf_Hood"]:
     resolve_layers(bpy.data.objects[gname], body, margin=0.007, reach=0.03)
 # the thin, skin-tight ROOKIE tee: inflate it away from the skin so it never intersects when posed
 def inflate_from_body(ob, amount):
@@ -1208,8 +1371,9 @@ wolf_jacket_edges()
 # has them: a belt (BELT_Z) with a buckle over the joggers' cut waistband and the tee's tucked hem; a
 # band round each wrist over the gloves' cuff, a watch on the left one; straps from under the belt
 # down the FRONT of the thighs where the lobby's camera sees them (a wide studded one across the
-# right thigh, a short buckled tab beside it, a long buckled one down the left thigh and a lit one
-# hanging down its outside), two buckled straps round the left thigh, a cargo pocket with a flap on
+# right thigh, a short buckled tab beside it, a long buckled one down the left thigh, a studded one
+# hanging straight down the middle of its front and a lit one hanging down its outside), two buckled
+# straps round the left thigh, a cargo pocket with a flap on
 # the outside of the right thigh; a chain looping from the belt over the left hip. Every part keeps
 # GEAR_GAP clear of the cloth under it.
 GEAR_GAP = 0.004
@@ -1221,6 +1385,7 @@ WOLF_STRAPS = [
     (-1, [(0.66, 0.565), (0.58, 0.66), (0.36, 0.76), (0.0, 0.88), (-0.30, None)], 0.017, "strap0", []),
     (-1, [(0.92, 0.845), (0.86, None)], 0.012, "strap1", [0.885]),
     (1, [(0.46, 0.60), (0.40, 0.75), (0.30, None)], 0.013, "strap2", [0.80]),
+    (1, [(-0.10, 0.645), (-0.09, 0.78), (-0.05, None)], 0.011, "strap0", [0.78]),
     (1, [(1.78, 0.53), (1.72, None)], 0.011, "strap2", []),
 ]
 STRAP_V_LEN = 0.65            # the straps' texture runs this long (m): studs and tips keep their size
@@ -1596,18 +1761,78 @@ def make_wolf_gear():
 
 wolf_gear = make_wolf_gear()
 
+
+def fill_hem_notches(ob, depth=0.003):
+    """A top's hem (its longest open loop round the trunk) without notches: a hem point more than
+    `depth` under both its neighbours along the hem is lifted to their mean height, and nothing of
+    the top hangs under the hem at the back (a vertex under the hem points within 10 deg round the
+    trunk is lifted to their height; SHADOW OPS' sweater: a scrap of its folded hem, a 1.3 cm tab at
+    the middle of the back, hung over the pants)."""
+    bm_ = bmesh.new()
+    bm_.from_mesh(ob.data)
+    bm_.verts.ensure_lookup_table()
+    nxt = {}
+    for e in bm_.edges:
+        if e.is_boundary:
+            a, b = e.verts[0].index, e.verts[1].index
+            nxt.setdefault(a, []).append(b)
+            nxt.setdefault(b, []).append(a)
+    bm_.free()
+    vs = ob.data.vertices
+    seen, loops = set(), []
+    for start in nxt:
+        if start in seen:
+            continue
+        lp, prev, cur = [], None, start
+        while cur is not None and cur not in seen:
+            seen.add(cur)
+            lp.append(cur)
+            step = [n for n in nxt[cur] if n != prev and n not in seen]
+            prev, cur = cur, (step[0] if step else None)
+        loops.append(lp)
+    trunk = [lp for lp in loops if len(lp) > 12 and abs(sum(vs[i].co.x for i in lp) / len(lp)) < 0.05
+             and sum(vs[i].co.z for i in lp) / len(lp) < 1.1]
+    hem = max(trunk, key=len)
+    filled = 0
+    for k, i in enumerate(hem):
+        za, zb = vs[hem[k - 1]].co.z, vs[hem[(k + 1) % len(hem)]].co.z
+        if vs[i].co.z < min(za, zb) - depth:
+            vs[i].co.z = (za + zb) * 0.5
+            filled += 1
+    hco = np.array([vs[i].co[:] for i in hem])
+    cx, cy = hco[:, 0].mean(), hco[:, 1].mean()
+    h_ang = np.arctan2(hco[:, 0] - cx, hco[:, 1] - cy)
+    on_hem = set(hem)
+    hung = 0
+    for v in vs:
+        if v.index in on_hem or v.co.z > hco[:, 2].max() or v.co.y < cy:
+            continue
+        a = math.atan2(v.co.x - cx, v.co.y - cy)
+        near = np.abs((h_ang - a + np.pi) % (2 * np.pi) - np.pi) < math.radians(10.0)
+        if near.any() and v.co.z < hco[near, 2].min() - 0.002:
+            v.co.z = float(hco[near, 2].min())
+            hung += 1
+    ob.data.update()
+    print("fill_hem_notches %s: %d of %d hem points lifted, %d vertices under the hem lifted to it"
+          % (ob.name, filled, len(hem), hung))
+
+
+fill_hem_notches(bpy.data.objects["Outfit_shadow_Top"])
+
 # --- tight tops: copy skin weights from the nearest body surface so they deform exactly with the
 #     skin underneath (keeps the rest-pose clearance in every pose)
-def transfer_weights_from_body(ob, max_dist=0.08, blend=None):
+def transfer_weights_from_body(ob, max_dist=0.08, blend=None, src=None):
     """Skin weights of the nearest body surface, so the garment deforms exactly with the skin under
     it. blend=(z0, z1): only above z1 (rest pose, m); below z0 the garment keeps its own weights, in
     between a mix (the pants: their waist moves with the skin like the top over it, their legs with
-    their own weights, like the boots under their cuffs). A vertex with no skin within max_dist keeps
-    its own weights."""
-    bvh_b = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
-    bgn = {g.index: g.name for g in body.vertex_groups if g.name in BONES}
-    bw = [dict() for _ in body.data.vertices]
-    for v in body.data.vertices:
+    their own weights, like the boots under their cuffs); with z0 > z1 the other way round (only
+    below z1). A vertex with no skin within max_dist keeps its own weights. src: another mesh to take
+    them from instead of the body."""
+    src = src or body
+    bvh_b = BVHTree.FromObject(src, bpy.context.evaluated_depsgraph_get())
+    bgn = {g.index: g.name for g in src.vertex_groups if g.name in BONES}
+    bw = [dict() for _ in src.data.vertices]
+    for v in src.data.vertices:
         for g in v.groups:
             if g.group in bgn and g.weight > 1e-4:
                 bw[v.index][bgn[g.group]] = g.weight
@@ -1622,11 +1847,11 @@ def transfer_weights_from_body(ob, max_dist=0.08, blend=None):
         loc, nrm_, fidx, dist = bvh_b.find_nearest(v.co, max_dist)
         if loc is None:
             continue
-        poly = body.data.polygons[fidx]
+        poly = src.data.polygons[fidx]
         acc = {}
         tw = 0.0
         for vi in poly.vertices:
-            w = 1.0 / max(1e-4, (body.data.vertices[vi].co - loc).length)
+            w = 1.0 / max(1e-4, (src.data.vertices[vi].co - loc).length)
             tw += w
             for n, x in bw[vi].items():
                 acc[n] = acc.get(n, 0.0) + x * w
@@ -1646,19 +1871,22 @@ def transfer_weights_from_body(ob, max_dist=0.08, blend=None):
         for n, x in ws.items():
             g = ob.vertex_groups.get(n) or ob.vertex_groups.new(name=n)
             g.add([vi], x, 'REPLACE')
-    print("transfer_weights_from_body %s: %d verts (%d bones)" % (ob.name, len(newval), len(names)))
+    print("transfer_weights_from_body %s (from %s): %d verts (%d bones)" % (ob.name, src.name, len(newval), len(names)))
 
 
 for nm in ["Outfit_default_Top", "Outfit_desert_Shirt", "Outfit_shadow_Top", "Outfit_wolf_Tee", "Outfit_wolf_Jacket",
-           "Outfit_wolf_Gear"]:
+           "Outfit_wolf_Gear", "Outfit_wolf_Mask"]:
     transfer_weights_from_body(bpy.data.objects[nm])
 # the pants under those tops: the waist (under the top's hem) moves with the skin like the top, so
 # the waistband never comes out through the hem when the body bends (crouch, run, lean)
 for nm in ["Outfit_default_Shorts", "Outfit_desert_Pants", "Outfit_shadow_Pants", "Outfit_wolf_Joggers"]:
     transfer_weights_from_body(bpy.data.objects[nm], blend=(knee_z + 0.05, knee_z + 0.2))
+# NIGHT ALPHA's cuffs gathered on the high-tops move with the shafts under them (WJ_GATHER: fully over
+# the rib, easing back to the joggers' own weights by the gathers' top)
+transfer_weights_from_body(jog, max_dist=0.03, blend=(CUFF_Z + WJ_GATHER[2], CUFF_Z + WJ_GATHER[1]), src=boots)
 
 # triangulate nothing; limit/normalise weights everywhere
-for ob in [body] + others + [wolf_gear]:
+for ob in [body] + others + [wolf_gear, wolf_mask]:
     limit_normalize(ob)
 
 # ----------------------------------------------------------------------------- the hair

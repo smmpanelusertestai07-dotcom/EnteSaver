@@ -111,8 +111,9 @@ BUNDLES = [
     # NIGHT ALPHA (1.14, piece by piece as the owner's concept): the knit top made into a cropped zip
     # jacket worn open, its sleeves pushed up to mid-forearm; a tucked tee under it; a hood lying
     # behind the neck; the cargo pants tapered into joggers that end on the high-tops; the sneakers'
-    # sock grown into a high-top's shaft (all in stage B). It also wears pieces of other bundles
-    # (SHARED_PARTS); tools/character/make_wolf_bundle.py paints all of them.
+    # sock grown into a high-top's shaft, a fitted mask of its own from the nose bridge to under the
+    # chin (Outfit_wolf_Mask, on the NEON STRIKER mask's ear loops; all in stage B). It also wears
+    # pieces of other bundles (SHARED_PARTS); tools/character/make_wolf_bundle.py paints all of them.
     ("wolf", "NIGHT ALPHA", [
         ("Jacket", C + "/toigo_fisherman_sweater/toigo_fisherman_sweater.mhclo"),
         ("Tee", C + "/toigo_basic_tucked_t-shirt/toigo_basic_tucked_t-shirt.mhclo"),
@@ -123,7 +124,7 @@ BUNDLES = [
 ]
 # Pieces a bundle wears from other bundles (the same mesh in the GLB, its own textures).
 SHARED_PARTS = {
-    "wolf": ["Outfit_neon_Mask", "Outfit_shadow_Gloves"],
+    "wolf": ["Outfit_shadow_Gloves"],
 }
 # NIGHT ALPHA's gear (one mesh, "Outfit_wolf_Gear", built by stage B on the fitted outfit: a belt and
 # its buckle, a lit band round each wrist and a watch on the left one, straps down the thighs with
