@@ -1,0 +1,6 @@
+# The social lane's ported Godot files (PLAN 3.4): "<path> <pin> <the file's last commit at the pin>", then what of
+# it is ported and where. When the pin moves: merge ulane/core, port what changed in these files, regenerate the
+# goldens whose sources changed (Goldens/Social/make_social.gd makes them all), update these lines.
+scripts/net_rooms.gd 19eeff1 ae7dfda   NetRooms (Scripts/Net.Protocol/Rooms): the 16 constants, fresh (Fresh), _in_window (InWindow), _whole (Whole), gone_text (GoneText). Not yet: card_text, ext_text, card_json, gone_json, check, shown, is_full, joinable, rank_of, my_fields, summary and the list (they wait for GDict / GV / GodotJson / GStr / RoomRules, Cloud's fields and Core.Crypto, GameState: NetRoomsTests.WAITING)
+# Goldens checked (Tests/Net.Protocol/Social/NetRoomsTests.cs): net_rooms.txt const 16, _whole 72, fresh 9, _in_window 18, gone_text 3 (118 of its 221 cases), and that _whole's 0.1 + 0.2 kept every digit; every line of the 7 Goldens/Social/*.txt reads (Godot's raw control characters and "\v" included).
+# Godot tests ported (cases): tests/menus_unit.gd 723a866: 1 of _rooms ("MAX_AGE_S outlasts three cards of this version and two of the last one"); the rest of _rooms and the room flood checks need signed cards (relay's Core.Crypto) and the list.

@@ -1,3 +1,5 @@
+using System;
+
 namespace WolfArena.Core
 {
     /// <summary>
@@ -21,5 +23,20 @@ namespace WolfArena.Core
         public const int UnityBuild = 1;
         public const int UnityVersionCode = 1000 + UnityBuild;
         public const string UnityVersionName = Version + "-unity.1";   // "-unity." + UnityBuild (a test checks)
+
+        /// <summary>
+        /// The real game's Android package (the Godot game's, export_presets.cfg package/unique_name). Only a
+        /// RELEASE build has it: Tools/build_apk.sh --release builds nothing else, and only for the carry-over
+        /// rehearsal and the switch-over (PLAN 2.11). Every test build is com.lonewolf.arena.unity (the golden
+        /// runner com.lonewolf.arena.unity.goldens), a development build or not, so at run time the package
+        /// (Application.identifier), not Debug.isDebugBuild, tells a release build from a test build.
+        /// </summary>
+        public const string ReleasePackage = "com.lonewolf.arena";
+
+        /// <summary>True only for the real game's package, compared exactly (ordinal): a release build.</summary>
+        public static bool IsReleasePackage(string packageId)
+        {
+            return string.Equals(packageId, ReleasePackage, StringComparison.Ordinal);
+        }
     }
 }

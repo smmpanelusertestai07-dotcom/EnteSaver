@@ -1,68 +1,123 @@
+using System;
+using System.Collections;
 using System.Globalization;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using WolfArena.Core;
-using WolfArena.Net;
-using WolfArena.UI;
 
 namespace WolfArena.App
 {
     /// <summary>
-    /// The Unity port's first scene (STEP 1): it proves the project, the build and the phone, and is
-    /// replaced by the real boot (scripts/loading.gd) later. A dark screen in the game's colours with
-    /// WOLF ARENA in the game's title font, the version, an FPS counter with the frame time, and ONE
-    /// read-only call to the live server's GET /v1/status: "server OK &lt;latency&gt; ms" or the error.
-    /// Nothing else. The UI is built here in code on a 1280 x 720 canvas that grows like the Godot
-    /// game's (project.godot: stretch canvas_items, aspect expand).
+    /// The Unity app's first scene (the build's scene 0): what the engine's start is to the Godot game before
+    /// its main scene (project.godot run/main_scene: scenes/loading.tscn). In Awake, before any other code of
+    /// the game: what Godot applies from project.godot before its autoloads (ApplyEngineDefaults: the screen
+    /// stays on, the frame rate's default), then AppRoot.Start() (the services in Godot's autoload order, the
+    /// invariant culture; a saved setting that a register step applies, as game.gd _ready does at autoload
+    /// time, wins over those defaults), then the DebugOverlay (FPS, frame time and server status above every
+    /// scene; none in a release build). Its own screen is the Godot game's BOOT SPLASH (project.godot
+    /// application/boot_splash): assets/ui/boot_splash.png at its own pixel size (stretch_mode 0, Disabled),
+    /// centred, on bg_color (0.05, 0.05, 0.07: the scene camera's clear colour, Palette.BootBackground), with no
+    /// text (the version goes to the log). After its first frames it HANDS OVER (PLAN 2.3): to the Loading scene
+    /// (scripts/loading.gd, the Godot game's main scene, which goes on to the login or the lobby through
+    /// ISceneFlow) once the ui lane's scene flow is registered; until then straight to the Arena (today's build:
+    /// the arena lane's ArenaEntry). The boot splash stays up while the next scene loads.
     /// </summary>
     public sealed class Bootstrap : MonoBehaviour
     {
-        /// <summary>Tests turn the live call off before the scene loads.</summary>
-        public static bool CheckServer = true;
+        /// <summary>
+        /// Tests turn the hand-off off, before the scene loads, to look at the bootstrap screen itself (each
+        /// bootstrap reads it once, in Start: a test's teardown that turns it back on never moves that one on).
+        /// </summary>
+        public static bool HandOff = true;
 
-        /// <summary>The frame rate the game asks for (autoload/game.gd DEFAULT_SETTINGS.fps).</summary>
+        /// <summary>
+        /// The app's start as Awake runs it, after ApplyEngineDefaults: AppRoot.Start. Tests only may wrap it, to
+        /// stand in for a lane's register step that applies a saved setting (game.gd _ready -> apply_settings).
+        /// </summary>
+        public static Action StartApp = AppRoot.Start;
+
+        /// <summary>The frame rate the game asks for until a saved setting says otherwise (autoload/game.gd DEFAULT_SETTINGS.fps).</summary>
         public const int TargetFps = 60;
 
-        const float RefWidth = 1280f;    // project.godot window/size/viewport_width
-        const float RefHeight = 720f;    // project.godot window/size/viewport_height
-        const float LogEveryS = 5f;      // the FPS line also goes to the log (logcat) this often
+        /// <summary>
+        /// The screen never dims or locks while the game runs: Godot's display/window/energy_saving/keep_screen_on,
+        /// true by default in Godot 4.7.2; project.godot does not set it and no script turns it off, so the Godot
+        /// game keeps the screen on for its whole run (its Android export reads the setting). Unity's default
+        /// follows the phone's screen timeout (SleepTimeout.SystemSetting): the loading screen, matchmaking,
+        /// spectating after a death and the results would go dark and lock.
+        /// </summary>
+        public const int ScreenSleepTimeout = SleepTimeout.NeverSleep;
 
-        [SerializeField] Font titleFont;   // assets/fonts/title.ttf (Bebas Neue)
-        [SerializeField] Font textFont;    // assets/fonts/ui_semibold.ttf (Rajdhani SemiBold)
-        [SerializeField] Font numberFont;  // assets/fonts/number.ttf (Teko SemiBold)
+        /// <summary>
+        /// The bootstrap screen is drawn this many frames before the next scene starts loading: the first
+        /// frame is on the screen (and its time in the log) before any of the next scene's work begins.
+        /// </summary>
+        public const int HandOffFrames = 2;
 
-        readonly FrameMeter meter = new FrameMeter(0.5);
-        Text fpsLabel;
-        Text serverLabel;
+        /// <summary>
+        /// The boot splash, loaded by name: Resources/Boot/boot_splash.png, a byte-for-byte copy of
+        /// assets/ui/boot_splash.png (512 x 512), imported as Godot draws it (Editor/BootSplashImport.cs).
+        /// </summary>
+        public const string SplashPath = "Boot/boot_splash";
+
         bool firstFrameLogged;
-        float logTimer;
 
-        /// <summary>The title, the version, the FPS and the server lines (tests read them).</summary>
-        public Text Title { get; private set; }
-        public Text VersionLabel { get; private set; }
-        public Text FpsLabel => fpsLabel;
-        public Text ServerLabel => serverLabel;
+        /// <summary>The boot splash on the screen (tests read it); null only when its image is missing (logged).</summary>
+        public RawImage Splash { get; private set; }
+
+        /// <summary>
+        /// The scene the bootstrap hands over to: Loading (loading.gd, which goes on as the Godot game's boot
+        /// does) when a scene flow (ISceneFlow) is registered and the Loading scene has its entry; the Arena
+        /// otherwise (no scene flow yet: today's build; or a scene flow whose Loading screen is not in yet,
+        /// which would leave the player on an empty scene).
+        /// </summary>
+        public static string NextScene(bool sceneFlowRegistered, bool loadingHasEntry)
+        {
+            return sceneFlowRegistered && loadingHasEntry ? SceneNames.Loading : SceneNames.Arena;
+        }
+
+        /// <summary>The log line of the hand-off (logcat shows where a phone build went, and why).</summary>
+        public static string HandOffLine(bool sceneFlowRegistered, bool loadingHasEntry)
+        {
+            string next = NextScene(sceneFlowRegistered, loadingHasEntry);
+            if (!sceneFlowRegistered)
+                return "WolfArena: bootstrap hands over to " + next + " (no scene flow registered yet)";
+            if (!loadingHasEntry)
+                return "WolfArena: bootstrap hands over to " + next + " (a scene flow is registered, but the "
+                    + SceneNames.Loading + " scene has no entry)";
+            return "WolfArena: bootstrap hands over to " + next + " (the scene flow goes on from there)";
+        }
+
+        /// <summary>
+        /// What Godot applies from project.godot before its first autoload: the screen stays on
+        /// (ScreenSleepTimeout) and the frame rate's default (TargetFps). Awake runs it BEFORE AppRoot.Start(),
+        /// so a saved FPS that a register step applies there (game.gd _ready -> apply_settings sets
+        /// Engine.max_fps to settings.fps: 30, 60, 90 or 120) is the one that stays.
+        /// </summary>
+        public static void ApplyEngineDefaults()
+        {
+            Screen.sleepTimeout = ScreenSleepTimeout;
+            Application.targetFrameRate = TargetFps;
+        }
 
         void Awake()
         {
-            // The app's services first, in Godot's autoload order (each lane's Register step), before any
-            // other code of the game runs; it also puts the whole app in the invariant culture.
-            AppRoot.Start();
-            Application.targetFrameRate = TargetFps;
+            ApplyEngineDefaults();
+            // The app's services, in Godot's autoload order (each lane's Register step), before any other code
+            // of the game runs; it also puts the whole app in the invariant culture.
+            StartApp();
+            DebugOverlay.Ensure();
             BuildUi();
         }
 
-        void Start()
+        IEnumerator Start()
         {
-            if (CheckServer)
-            {
-                serverLabel.text = "server ...";
-                StartCoroutine(StatusProbe.Run(OnStatus));
-            }
-            else
-            {
-                serverLabel.text = "";
-            }
+            bool handOff = HandOff;
+            for (int i = 0; i < HandOffFrames; i++)
+                yield return null;
+            if (handOff)
+                GoOn();
         }
 
         void Update()
@@ -74,80 +129,54 @@ namespace WolfArena.App
                     + " s after the player started, " + Screen.width + "x" + Screen.height + ", "
                     + SystemInfo.graphicsDeviceType + ", v" + Application.version);
             }
-            if (meter.Add(Time.unscaledDeltaTime))
-                fpsLabel.text = FpsText(meter.Fps, meter.FrameMs);
-            logTimer += Time.unscaledDeltaTime;
-            if (logTimer >= LogEveryS && meter.Fps > 0)
+        }
+
+        void GoOn()
+        {
+            bool sceneFlow = Services.TryGet<ISceneFlow>(out _);
+            bool loadingEntry = SceneEntry.EntryFor(SceneNames.Loading) != null;
+            string next = NextScene(sceneFlow, loadingEntry);
+            if (!Application.CanStreamedLevelBeLoaded(next))
             {
-                logTimer = 0f;
-                Debug.Log("WolfArena: " + FpsText(meter.Fps, meter.FrameMs) + " (worst "
-                    + meter.WorstMs.ToString("0.0", CultureInfo.InvariantCulture) + " ms)");
+                Debug.LogError("WolfArena: the scene " + next + " is not in the build (`uwrun setup` puts every scene of "
+                    + "SceneNames.All there): the bootstrap stays");
+                return;
             }
+            Debug.Log(HandOffLine(sceneFlow, loadingEntry));
+            SceneManager.LoadSceneAsync(next, LoadSceneMode.Single);
         }
 
-        /// <summary>"60 FPS  16.7 ms": frames per second and the mean frame time.</summary>
-        public static string FpsText(double fps, double frameMs)
-        {
-            return fps.ToString("0", CultureInfo.InvariantCulture) + " FPS  "
-                + frameMs.ToString("0.0", CultureInfo.InvariantCulture) + " ms";
-        }
-
-        void OnStatus(StatusResult result)
-        {
-            serverLabel.text = result.Line;
-            serverLabel.color = result.Ok ? Palette.Text : Palette.Bad;
-            Debug.Log("WolfArena: " + result.Line);
-        }
-
+        /// <summary>
+        /// Godot's boot splash: the image at its own size in screen pixels (a canvas of its own whose unit is one
+        /// pixel, snapped to whole pixels: Godot floors the centred position), centred; the colour around it is
+        /// the scene camera's clear colour.
+        /// </summary>
         void BuildUi()
         {
             var canvasObject = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             canvasObject.transform.SetParent(transform, false);
             var canvas = canvasObject.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.pixelPerfect = true;
             var scaler = canvasObject.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(RefWidth, RefHeight);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-            var root = canvasObject.transform;
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+            scaler.scaleFactor = 1f;
 
-            Title = AddText(root, "Title", "WOLF ARENA", titleFont, 132, Palette.Text, new Vector2(0.5f, 0.5f), new Vector2(0f, 52f));
-            var rule = new GameObject("Rule", typeof(RectTransform), typeof(Image));
-            rule.transform.SetParent(root, false);
-            var ruleRect = (RectTransform)rule.transform;
-            ruleRect.anchorMin = ruleRect.anchorMax = new Vector2(0.5f, 0.5f);
-            ruleRect.sizeDelta = new Vector2(260f, 5f);
-            ruleRect.anchoredPosition = new Vector2(0f, -22f);
-            var ruleImage = rule.GetComponent<Image>();
-            ruleImage.color = Palette.Accent;
-            ruleImage.raycastTarget = false;
-            VersionLabel = AddText(root, "Version", "v" + Application.version, textFont, 30, Palette.TextDim, new Vector2(0.5f, 0.5f), new Vector2(0f, -62f));
-            serverLabel = AddText(root, "Server", "", textFont, 30, Palette.TextDim, new Vector2(0.5f, 0.5f), new Vector2(0f, -108f));
-            fpsLabel = AddText(root, "Fps", "-- FPS", numberFont, 34, Palette.TextDim, new Vector2(0f, 1f), new Vector2(28f, -18f));
-            fpsLabel.alignment = TextAnchor.UpperLeft;
-            var fpsRect = fpsLabel.rectTransform;
-            fpsRect.pivot = new Vector2(0f, 1f);
-        }
-
-        static Text AddText(Transform parent, string name, string text, Font font, int size, Color color, Vector2 anchor, Vector2 position)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
-            go.transform.SetParent(parent, false);
-            var rect = (RectTransform)go.transform;
-            rect.anchorMin = rect.anchorMax = anchor;
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = position;
-            rect.sizeDelta = new Vector2(1200f, size * 1.4f);
-            var label = go.GetComponent<Text>();
-            label.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            label.fontSize = size;
-            label.color = color;
-            label.alignment = TextAnchor.MiddleCenter;
-            label.horizontalOverflow = HorizontalWrapMode.Overflow;
-            label.verticalOverflow = VerticalWrapMode.Overflow;
-            label.raycastTarget = false;
-            label.text = text;
-            return label;
+            var texture = Resources.Load<Texture2D>(SplashPath);
+            if (texture == null)
+            {
+                Debug.LogError("WolfArena: no boot splash at Resources/" + SplashPath + ".png");
+                return;
+            }
+            var image = new GameObject("BootSplash", typeof(RectTransform), typeof(RawImage));
+            image.transform.SetParent(canvasObject.transform, false);
+            var rect = (RectTransform)image.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = new Vector2(texture.width, texture.height);
+            Splash = image.GetComponent<RawImage>();
+            Splash.texture = texture;
+            Splash.raycastTarget = false;
         }
     }
 }
