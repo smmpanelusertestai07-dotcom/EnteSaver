@@ -7,12 +7,13 @@ import { istDay } from '../../src/util.js';
 
 // GET home -> {accounts, open, blocked, moved, limit, seen5m, seen24h, new_today, deposit, winning,
 //   escrow, withdrawals: {n, coins}, orders_today: {n, inr}, orphans: {n, inr}, rooms: {open,
-//   running}, maintenance, notice, features}. orphans: every order paid after its account was
-//   deleted (state 'orphan': no coins went anywhere; the owner refunds it by UPI).
+//   running}, maintenance, notice, features, downloads}. orphans: every order paid after its account
+//   was deleted (state 'orphan': no coins went anywhere; the owner refunds it by UPI). downloads: the
+//   download site's counter (downloadsOf).
 export async function home(cx) {
   const db = cx.env.DB;
   const today = istDay(cx.now) * DAY - IST_OFFSET;
-  const [r, cfg] = await Promise.all([
+  const [r, cfg, downloads] = await Promise.all([
     db
       .prepare(`SELECT
           (SELECT COUNT(*) FROM accounts) AS accounts,
@@ -35,6 +36,7 @@ export async function home(cx) {
       .bind(cx.now - 5 * MINUTE, cx.now - DAY, today)
       .first(),
     settings(cx.env, cx.now),
+    downloadsOf(db, cx.now),
   ]);
   const rupees = (paise) => `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, '0')}`;
   return ok({
@@ -43,8 +45,49 @@ export async function home(cx) {
     withdrawals: { n: r.wd_n, coins: r.wd_coins }, orders_today: { n: r.paid_n, inr: rupees(r.paid_paise) },
     orphans: { n: r.orphan_n, inr: rupees(r.orphan_paise) },
     rooms: { open: r.rooms_open, running: r.rooms_running },
-    maintenance: cfg.maintenance, notice: cfg.notice, features: cfg.features,
+    maintenance: cfg.maintenance, notice: cfg.notice, features: cfg.features, downloads,
   });
+}
+
+// The download site's counter (table downloads, migration 0010; only wa-dl writes it, one row a
+// build an IST day, nothing about who): {today, week, all: {started, done}, builds: [{build, ver,
+// started, done, first, last}]}: the downloads that started and the ones that finished today, in
+// the last 7 days (today included) and in all, and the 3 newest builds (first, last: the first and
+// the last day one was downloaded, as the start of that day in India, ms). null while the table is
+// not there (0010 not applied yet): HOME works the same without it.
+async function downloadsOf(db, now) {
+  const today = istDay(now);
+  let sum;
+  let builds;
+  try {
+    [sum, builds] = await Promise.all([
+      db
+        .prepare(`SELECT
+            COALESCE(SUM(CASE WHEN day = ?1 THEN started END), 0) AS today_started,
+            COALESCE(SUM(CASE WHEN day = ?1 THEN done END), 0) AS today_done,
+            COALESCE(SUM(CASE WHEN day > ?1 - 7 AND day <= ?1 THEN started END), 0) AS week_started,
+            COALESCE(SUM(CASE WHEN day > ?1 - 7 AND day <= ?1 THEN done END), 0) AS week_done,
+            COALESCE(SUM(started), 0) AS all_started,
+            COALESCE(SUM(done), 0) AS all_done
+          FROM downloads`)
+        .bind(today)
+        .first(),
+      db
+        .prepare(`SELECT build, MAX(ver) AS ver, SUM(started) AS started, SUM(done) AS done, MIN(day) AS first, MAX(day) AS last
+          FROM downloads GROUP BY build ORDER BY first DESC, last DESC, build LIMIT 3`)
+        .all(),
+    ]);
+  } catch (e) {
+    if (/no such table/i.test(String(e && e.message))) return null;
+    throw e;
+  }
+  const dayStart = (d) => d * DAY - IST_OFFSET;
+  return {
+    today: { started: sum.today_started, done: sum.today_done },
+    week: { started: sum.week_started, done: sum.week_done },
+    all: { started: sum.all_started, done: sum.all_done },
+    builds: builds.results.map((b) => ({ build: b.build, ver: b.ver, started: b.started, done: b.done, first: dayStart(b.first), last: dayStart(b.last) })),
+  };
 }
 
 export const BONUS_MAX = 10000; // coins of one BONUS TO ALL, each

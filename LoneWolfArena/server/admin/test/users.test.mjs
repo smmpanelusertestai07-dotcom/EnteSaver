@@ -132,6 +132,7 @@ describe('one user', () => {
     assert.deepEqual(r.body.account, {
       id: a.id, name: 'Ann', ver: '1.11.1', deposit: 78, winning: 50, coins: 128, paid_coins: 0, bought_inr: '0.00', created: T0, seen: T0 + MIN, state: 'open',
       closed_at: 0, moved_to: '', moved_to_name: null, has_code: true, restore_at: T0 + MIN, active: tid,
+      waiting: { count: 1, amount: 100, to: a.id, to_name: 'Ann' },
     });
     assert.deepEqual([r.body.block, r.body.deleted, r.body.moved_from], [null, null, []]);
     assert.deepEqual(r.body.withdrawals, [{ wid: w.body.wid, upi: 'ann@ybl', amount: 100, state: 'requested', created: T0, done_at: 0, note: '', by: '' }]);
@@ -416,6 +417,44 @@ describe('DELETE', () => {
     assert.deepEqual([log.detail.state, log.detail.back_to, log.detail.written_off], ['moved', n.id, { deposit: 0, winning: 0, paid_coins: 0 }]);
     assert.equal(q(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind = 'writeoff'")[0].n, 0, 'nothing left to write off');
     assert.equal(await relayLogin(env, old), 5);
+    audit(env);
+  });
+
+  test("the page tells the DELETE sheet what a delete writes off: the waiting withdrawals' diamonds too, or where they go", async () => {
+    // 35 deposit coins and 3,000 diamonds won, 1,500 of them asked as a withdrawal
+    const env = freshEnv({ signup_bonus: 0, withdraw_amounts: [100, 1500], withdraw_min_bought: 0 }); // (no purchase needed for its requests)
+    const wally = await player(env, 'Wally');
+    give(env, wally, 35, 3000);
+    assert.equal((await post(env, wally, '/v1/withdraw', { upi: 'wally@ybl', amount: 1500 })).status, 200);
+    const b = await loggedIn(env);
+    let acc = (await b.get('user', { id: wally.id })).body.account;
+    assert.deepEqual([acc.deposit, acc.winning, acc.waiting], [35, 1500, { count: 1, amount: 1500, to: wally.id, to_name: 'Wally' }]);
+    // what the sheet shows (ui/panel.js writeOff): the waiting ones come back here, so they go with the rest
+    const shown = { deposit: acc.deposit, winning: acc.winning + (acc.waiting.to === acc.id ? acc.waiting.amount : 0) };
+    assert.deepEqual(shown, { deposit: 35, winning: 3000 });
+    assert.equal((await b.post('user/delete', { id: wally.id, reason: 'asked to', confirm: 'Wally', op: newOp() })).status, 200);
+    assert.deepEqual(logRows(env, 'delete')[0].detail.written_off, { ...shown, paid_coins: 0 });
+    assert.deepEqual(q1(env, "SELECT d, w FROM ledger WHERE pid = ? AND kind = 'writeoff'", wally.id), { d: -3035, w: -3000 });
+
+    // moved by a recovery: they go back to the account the player uses now (named), not written off
+    const old = await player(env, 'OldOne');
+    give(env, old, 0, 120);
+    assert.equal((await post(env, old, '/v1/withdraw', { upi: 'old@ybl', amount: 100 })).status, 200);
+    const n = await player(env, 'NewOne');
+    assert.equal((await post(env, n, '/v1/recover', { code: old.recovery })).status, 200);
+    acc = (await b.get('user', { id: old.id })).body.account;
+    assert.deepEqual([acc.state, acc.deposit, acc.winning, acc.waiting], ['moved', 0, 0, { count: 1, amount: 100, to: n.id, to_name: 'NewOne' }]);
+
+    // the account it moved to is gone: nowhere to go back to (to: null), and the delete is refused until they are answered
+    assert.equal((await b.post('user/delete', { id: n.id, reason: 'start again', confirm: 'NewOne', op: newOp() })).status, 200);
+    acc = (await b.get('user', { id: old.id })).body.account;
+    assert.deepEqual(acc.waiting, { count: 1, amount: 100, to: null, to_name: null });
+    const refused = await b.post('user/delete', { id: old.id, reason: 'old phone', confirm: 'OldOne', op: newOp() });
+    assert.deepEqual([refused.status, refused.body.err], [409, 'gone']);
+
+    // none waiting
+    const calm = await player(env, 'Calm');
+    assert.deepEqual((await b.get('user', { id: calm.id })).body.account.waiting, { count: 0, amount: 0, to: calm.id, to_name: 'Calm' });
     audit(env);
   });
 });

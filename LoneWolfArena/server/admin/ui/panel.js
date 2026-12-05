@@ -2,24 +2,32 @@
 // Wolf Arena admin panel: one small page, no framework and no outside file. It talks only to its
 // own API (api/<name>, next to this file), with the header X-WA-Admin: 1 on every call and JSON on
 // every change. Everything a player or an admin typed is put into the page as text (textContent,
-// text nodes), never as markup; links only ever point at the panel's own pages (#/...).
+// text nodes), never as markup; links only ever point at the panel's own pages (#/...); the icons
+// are copies of the drawings in index.html's <template id="icons">.
 //
 // Pages (the part after # in the address):
-//   #/home  #/withdrawals?state=  #/users?q=&sort=  #/user/<id>  #/tx?tab=&q=&kind=&from=&to=&ref=
-//   #/rooms?state=  #/settings  #/admin  #/log?action=&target=
-// Every change goes through a form that shows what will happen and asks YES first; each form keeps
-// one op token (a random id the server uses to do a change once) until it succeeds, so a double tap
-// or a retry after a lost answer never does a change twice.
+//   #/home  #/withdrawals?state=  #/users?q=&sort=  #/user/<id>  #/tx?q=&kind=&from=&to=&ref=
+//   #/tx?tab=orders&state=&q=  #/rooms?state=  #/settings?key=  #/admin  #/log?action=&target=
+// The frame: a side bar from 900 px; on a phone a top bar (the page's title, a back arrow) and a
+// bottom bar (HOME, WITHDRAWALS, USERS, MORE). A page shows grey shapes where it will be until its
+// first answer comes (nothing jumps), and keeps what it shows while REFRESH reads it again.
+// Every change happens in a sheet (a dialog, from the bottom on a phone) that says what will
+// happen and acts only on YES. Its button is busy while the server works, and the change carries
+// an op token (a random id the server uses to do a change once) that stays the same for the same
+// change until it worked: YES again after a lost answer, or the same change sent again from a new
+// sheet, is never done twice. A toast says what happened.
 (() => {
   const app = document.getElementById('app');
-  const DEP = 'DEPOSIT (COINS)';
-  const WIN = 'WINNING (DIAMONDS)';
+  const ICONS = document.getElementById('icons');
+  const root = document.documentElement;
   const ID_RE = /^[0-9a-f]{32}$/;
+  const OLD = 'Old games (1.13.0 and older)';
 
   // ---------------------------------------------------------------- the page's elements
   const PROPS = new Set([
     'value', 'checked', 'disabled', 'hidden', 'type', 'name', 'min', 'max', 'step', 'placeholder', 'autocomplete', 'required',
     'readOnly', 'maxLength', 'tabIndex', 'id', 'htmlFor', 'title', 'inputMode', 'spellcheck', 'autocapitalize', 'noValidate',
+    'enterKeyHint',
   ]);
 
   // h('div.card', {props}, ...children): an element; children are elements or plain text.
@@ -61,38 +69,36 @@
   let uidN = 0;
   const uid = (p) => `${p}-${++uidN}`;
 
-  // ---------------------------------------------------------------- numbers, times, names
+  // One of the drawings of index.html (lines in the text colour; "art" ones keep their colours).
+  function icon(name, cls) {
+    const src = ICONS ? ICONS.content.getElementById(`i-${name}`) : null;
+    if (!src) return null;
+    const el = src.cloneNode(true);
+    el.removeAttribute('id');
+    el.setAttribute('aria-hidden', 'true');
+    el.setAttribute('focusable', 'false');
+    el.classList.add('ico');
+    if (cls) for (const c of cls.split(' ')) if (c) el.classList.add(c);
+    return el;
+  }
+
+  // ---------------------------------------------------------------- numbers, money, times
   const fmtN = new Intl.NumberFormat('en-IN');
+  const fmt2 = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? fmtN.format(x) : '-');
-  const signed = (x) => (x > 0 ? `+${num(x)}` : x < 0 ? `-${num(-x)}` : '0');
-  const TZ = 'Asia/Kolkata';
-  const fmtDay = new Intl.DateTimeFormat('en-IN', { timeZone: TZ, day: 'numeric', month: 'short' });
-  const fmtDayYear = new Intl.DateTimeFormat('en-IN', { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric' });
-  const fmtTime = new Intl.DateTimeFormat('en-IN', { timeZone: TZ, hour: 'numeric', minute: '2-digit', hour12: true });
-  const fmtYear = new Intl.DateTimeFormat('en-IN', { timeZone: TZ, year: 'numeric' });
-
-  // A moment as India time: "4 Dec, 11:30 am" (with the year when it is not this year).
-  function when(ms) {
-    if (!ms) return '-';
-    const d = new Date(ms);
-    const day = fmtYear.format(d) === fmtYear.format(new Date()) ? fmtDay : fmtDayYear;
-    return `${day.format(d)}, ${fmtTime.format(d)}`;
-  }
-
-  function ago(ms) {
-    if (!ms) return 'never';
-    const s = Math.round((Date.now() - ms) / 1000);
-    if (s < 60) return 'just now';
-    const m = Math.round(s / 60);
-    if (m < 60) return `${m} min ago`;
-    const hours = Math.round(m / 60);
-    if (hours < 48) return `${hours} h ago`;
-    return `${Math.round(hours / 24)} days ago`;
-  }
-
-  const short = (id) => (typeof id === 'string' ? id.slice(0, 8) : '-');
-  const walletName = (w) => (w === 'winning' ? WIN : DEP);
+  const signed = (x) => (x > 0 ? `+${num(x)}` : x < 0 ? `−${num(-x)}` : '0');
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
+  const short = (id) => (typeof id === 'string' ? id.slice(0, 8) : '-');
+
+  // Rupees: a whole number (a withdrawal: 1 diamond pays ₹1) or a price as the server keeps it ("50.00").
+  function rupees(v) {
+    const n = typeof v === 'string' ? Number(v) : v;
+    if (typeof n !== 'number' || !Number.isFinite(n)) return '-';
+    return `₹${Number.isInteger(n) ? fmtN.format(n) : fmt2.format(n)}`;
+  }
+
+  // The game a player last came with: its version name ("1.13.0") or code (30).
+  const verText = (v) => (!v ? '-' : /^[0-9]+$/.test(v) ? `code ${v}` : `v${v}`);
 
   // A whole number typed in a box, from lo to hi, or null.
   function intOf(text, lo, hi) {
@@ -100,6 +106,67 @@
     if (!/^[0-9]{1,9}$/.test(t)) return null;
     const v = Number(t);
     return v >= lo && v <= hi ? v : null;
+  }
+  // What is wrong with a number intOf() refused: too big, too small, or not a whole number.
+  function rangeErr(text, lo, hi) {
+    const t = String(text).trim();
+    const v = /^[0-9]{1,15}$/.test(t) ? Number(t) : null;
+    if (v !== null && v > hi) return `${num(v)} is more than ${num(hi)}.`;
+    if (v !== null && v < lo) return `${num(v)} is less than ${num(lo)}.`;
+    return `A whole number from ${num(lo)} to ${num(hi)}.`;
+  }
+
+  const TZ = 'Asia/Kolkata';
+  const DAY_MS = 86400000;
+  const fmtDay = new Intl.DateTimeFormat('en-IN', { timeZone: TZ, day: 'numeric', month: 'short' });
+  const fmtDayYear = new Intl.DateTimeFormat('en-IN', { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric' });
+  const fmtWeek = new Intl.DateTimeFormat('en-IN', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' });
+  const fmtTime = new Intl.DateTimeFormat('en-IN', { timeZone: TZ, hour: 'numeric', minute: '2-digit', hour12: true });
+  const fmtYear = new Intl.DateTimeFormat('en-IN', { timeZone: TZ, year: 'numeric' });
+  const fmtISO = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const fmtDate = new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+  const thisYear = (d) => fmtYear.format(d) === fmtYear.format(new Date());
+
+  // A moment as India time: "4 Dec, 11:30 am" (with the year when it is not this year).
+  function when(ms) {
+    if (!ms) return '-';
+    const d = new Date(ms);
+    return `${(thisYear(d) ? fmtDay : fmtDayYear).format(d)}, ${fmtTime.format(d)}`;
+  }
+
+  // Only the day: "4 Dec" (with the year when it is not this year).
+  function dateOf(ms) {
+    if (!ms) return '-';
+    const d = new Date(ms);
+    return (thisYear(d) ? fmtDay : fmtDayYear).format(d);
+  }
+
+  const timeOf = (ms) => fmtTime.format(new Date(ms));
+  const dayOf = (ms) => fmtISO.format(new Date(ms)); // "2026-12-05" in India
+  const dayText = (iso) => fmtDate.format(new Date(`${iso}T00:00:00Z`)); // "5 Dec 2026"
+
+  // How long something lasted: "12 min", "3 h", "2 days".
+  function lasted(ms) {
+    const m = Math.max(0, Math.round(ms / 60000));
+    if (m < 60) return `${Math.max(1, m)} min`;
+    const hrs = Math.round(m / 60);
+    if (hrs < 48) return `${hrs} h`;
+    return `${Math.round(hrs / 24)} days`;
+  }
+
+  function ago(ms) {
+    if (!ms) return 'never';
+    const d = Date.now() - ms;
+    return d < 60000 ? 'just now' : `${lasted(d)} ago`;
+  }
+
+  // The heading of a day in a list: TODAY, YESTERDAY, THU, 3 DEC.
+  function dayLabel(ms) {
+    const d = dayOf(ms);
+    if (d === dayOf(Date.now())) return 'TODAY';
+    if (d === dayOf(Date.now() - DAY_MS)) return 'YESTERDAY';
+    const t = new Date(ms);
+    return (thisYear(t) ? fmtWeek.format(t) : fmtDayYear.format(t)).toUpperCase();
   }
 
   // ---------------------------------------------------------------- the API
@@ -111,8 +178,13 @@
     }
   }
 
-  // A problem found in a form before anything is sent.
-  class Problem extends Error {}
+  // A problem found before anything is sent; field: the form field it is about (shown under it).
+  class Problem extends Error {
+    constructor(msg, field) {
+      super(msg);
+      this.field = field || null;
+    }
+  }
 
   // quiet: a 401 is the caller's to handle (the first look, before any login)
   async function api(method, name, data, quiet) {
@@ -148,6 +220,7 @@
   }
 
   const isAuthEnd = (e) => e instanceof ApiError && e.status === 401 && e.body.err === 'auth';
+  const isNet = (e) => e instanceof ApiError && e.status === 0;
 
   function errText(e) {
     if (e instanceof Problem) return e.message;
@@ -180,64 +253,52 @@
     }
   }
 
+  // What a load that failed says (a page, more rows, a login: nothing that changes anything, so no
+  // word about a change done twice); again: what to do once the connection is back.
+  function loadErr(e, again) {
+    return isNet(e) ? `No answer from the server (no internet?). Check the connection, then ${again}.` : errText(e);
+  }
+
   function newOp() {
     const b = new Uint8Array(16);
     crypto.getRandomValues(b);
     return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
   }
 
+  // The op token of a change: the same one for the same change (sig: what it sends) until the
+  // server answered that it worked, so a retry after a lost answer is never done twice.
+  const ops = new Map();
+  function opFor(key, sig) {
+    const o = ops.get(key);
+    if (o && o.sig === sig) return o.op;
+    const op = newOp();
+    ops.set(key, { sig, op });
+    return op;
+  }
+  const opDone = (key) => ops.delete(key);
+
   // ---------------------------------------------------------------- small parts
-  function setMsg(el, text, kind) {
-    el.className = `msg msg-${kind || 'info'}`;
-    el.textContent = text || '';
+  const badge = (text, tone) => h('span.badge', { cls: tone ? `b-${tone}` : '', text });
+  const PLAYER_STATE = { open: ['OPEN', 'good'], blocked: ['BLOCKED', 'bad'], moved: ['MOVED', 'info'], deleted: ['DELETED', 'bad'] };
+  const stateBadge = (st) => (PLAYER_STATE[st] ? badge(...PLAYER_STATE[st]) : null);
+
+  // An amount of one wallet with its picture: the coin (DEPOSIT) or the diamond (WINNING).
+  function money(n, wallet, sign) {
+    const cls = sign ? (n > 0 ? 'plus' : n < 0 ? 'minus' : 'zero') : '';
+    const gem = wallet === 'winning';
+    return h('span.money', { cls }, icon(gem ? 'gem' : 'coin'), sign ? signed(n) : num(n), h('span.sr', { text: gem ? ' diamonds' : ' coins' }));
   }
 
-  const msgLine = () => h('p.msg', { role: 'status', 'aria-live': 'polite' });
-
-  // A labelled control (its hint read out with it, not as part of its name).
-  function field(label, control, hint) {
-    if (!control.id) control.id = uid('f');
-    const hintEl = hint ? h('small', { id: `${control.id}-hint`, text: hint }) : null;
-    if (hintEl) control.setAttribute('aria-describedby', hintEl.id);
-    return h('div.field', null, h('label', { htmlFor: control.id, text: label }), control, hintEl);
-  }
-
-  function select(options, value) {
-    const s = h('select', null, options.map(([v, t]) => h('option', { value: v, text: t })));
-    s.value = value;
-    if (s.selectedIndex < 0) s.selectedIndex = 0;
-    return s;
-  }
-
-  // A row of radio buttons: {box, value}.
-  function radios(label, options, value) {
-    const name = uid('r');
-    const inputs = options.map(([v]) => h('input', { type: 'radio', name, value: v, checked: v === value }));
-    const box = h(
-      'div.field',
-      { role: 'radiogroup', 'aria-label': label },
-      h('span', { text: label }),
-      h('div.radios', null, options.map(([, text], i) => h('label.radio', null, inputs[i], h('span', { text })))),
-    );
-    return {
-      box,
-      get value() {
-        const c = inputs.find((x) => x.checked);
-        return c ? c.value : '';
-      },
-    };
-  }
-
-  const textBox = (o = {}) => h('input', { type: 'text', autocomplete: 'off', spellcheck: false, ...o });
-  const numberBox = (o = {}) => h('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', ...o });
-
-  const STATE_TEXT = { open: 'open', blocked: 'blocked', moved: 'moved', deleted: 'deleted' };
-  const badge = (key, text) => h('span.badge', { cls: `b-${key}`, text: text || STATE_TEXT[key] || key });
-
-  const card = (title, ...kids) => h('section.card', null, title ? h('h3', { text: title }) : null, ...kids);
-
-  function kv(rows) {
-    return h('dl.kv', null, rows.filter(Boolean).map(([k, v]) => [h('dt', { text: k }), h('dd', null, v === null || v === undefined || v === '' ? '-' : v)]));
+  // A card's big number: how many characters wide it is (a picture counted as 3) in --n, so a long
+  // one gets smaller to fit its card instead of breaking over two lines (panel.css .stat-value).
+  function fit(el) {
+    let n = 0;
+    for (const k of el.childNodes) {
+      if (k.nodeType === Node.TEXT_NODE) n += k.textContent.length;
+      else if (k.classList && k.classList.contains('ico')) n += 3;
+    }
+    el.style.setProperty('--n', String(Math.max(n, 1)));
+    return el;
   }
 
   const userHref = (id) => `#/user/${encodeURIComponent(id)}`;
@@ -247,7 +308,18 @@
   function who(id, name) {
     if (!id) return h('span.dim', { text: '-' });
     const text = name === undefined ? `player ${short(id)}` : name === null ? `deleted player ${short(id)}` : name || `(no name) ${short(id)}`;
-    return h('a', { href: userHref(id), text });
+    return h('a.nm', { href: userHref(id), text });
+  }
+
+  // A round badge with the first letter of a name, its colour from the id.
+  function avatar(id, name, big) {
+    const t = typeof name === 'string' ? name.trim() : '';
+    const hue = typeof id === 'string' && /^[0-9a-f]{2}/.test(id) ? parseInt(id.slice(0, 2), 16) % 6 : 0;
+    return h('span.avatar', { cls: `h${hue}${big ? ' avatar-lg' : ''}`, 'aria-hidden': 'true', text: t ? [...t][0] : '?' });
+  }
+
+  function playerChip(a) {
+    return h('div.who', null, avatar(a.id, a.name), h('div', null, h('div.name', { text: a.name || '(no name)' }), h('div.meta.mono.one', { text: a.id })));
   }
 
   function hrefOf(path, params) {
@@ -262,221 +334,592 @@
   }
 
   function go(hash) {
-    if (location.hash === hash) route();
+    if (location.hash === hash) route(true);
     else location.hash = hash;
   }
 
-  function copyButton(text, label) {
-    const b = h('button.btn.btn-small', { type: 'button', text: label });
-    b.addEventListener('click', async () => {
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      const t = h('textarea.sr', { readOnly: true });
+      t.value = text;
+      (document.querySelector('dialog[open]') || document.body).append(t);
+      t.select();
       let done = false;
       try {
-        await navigator.clipboard.writeText(text);
-        done = true;
+        done = document.execCommand('copy');
       } catch {
-        const t = h('textarea.offscreen', { readOnly: true });
-        t.value = text;
-        document.body.append(t);
-        t.select();
-        try {
-          done = document.execCommand('copy');
-        } catch {
-          done = false;
-        }
-        t.remove();
+        done = false;
       }
-      b.textContent = done ? 'COPIED' : 'COPY FAILED: SELECT IT';
-      setTimeout(() => {
-        b.textContent = label;
-      }, 2000);
+      t.remove();
+      return done;
+    }
+  }
+
+  // A value to copy (a UPI id, an id) with its COPY button.
+  function copyBox(text, what) {
+    const btn = h('button.icon-btn', { type: 'button', title: `Copy ${what}`, 'aria-label': `Copy ${what}` }, icon('copy'));
+    btn.addEventListener('click', async () => {
+      if (await copyText(text)) {
+        btn.replaceChildren(icon('check'));
+        btn.classList.add('done');
+        toast(`Copied ${what}.`);
+        setTimeout(() => {
+          btn.replaceChildren(icon('copy'));
+          btn.classList.remove('done');
+        }, 1800);
+      } else {
+        toast(`Copying did not work here: select ${what} and copy it.`, 'bad');
+      }
     });
+    // (a <wbr> after each "@" and ".": a UPI id that needs two lines breaks there, not inside a word)
+    const parts = String(text).split(/(?<=[@.])/);
+    return h('div.copy', null, h('span.mono', null, parts.map((p, i) => (i ? [h('wbr'), p] : p))), btn);
+  }
+
+  const emptyBox = (ico, title, text) => h('div.empty', null, icon(ico), h('b', { text: title }), text ? h('span', { text }) : null);
+
+  // A message in a form or a sheet: msg.bad(text), msg.info(text), msg.good(text), msg.clear().
+  function msgBox() {
+    const el = h('div.msg', { hidden: true, role: 'status' });
+    const set = (text, kind) => {
+      el.className = `msg msg-${kind}`;
+      el.replaceChildren(icon(kind === 'bad' ? 'alert' : kind === 'good' ? 'check' : 'info'), h('span', { text }));
+      el.hidden = !text;
+    };
+    return {
+      el,
+      bad: (t) => set(t, 'bad'),
+      info: (t) => set(t, 'info'),
+      good: (t) => set(t, 'good'),
+      clear() {
+        el.hidden = true;
+        el.replaceChildren();
+      },
+    };
+  }
+
+  // A labelled control with its hint and its error line (setErr), both read out with it; while
+  // the error shows it stands in for the hint (one message, never the same one twice).
+  //   o.opt: a word after the label (OPTIONAL); o.box: what to show instead of the control (a
+  //   wrapper around it); o.after: something under it (a counter, a preview).
+  function field(label, control, o = {}) {
+    if (!control.id) control.id = uid('f');
+    const hint = o.hint ? h('p.field-hint', { id: `${control.id}-h`, text: o.hint }) : null;
+    const err = h('p.field-err', { id: `${control.id}-e`, hidden: true });
+    const describe = (bad) => control.setAttribute('aria-describedby', [hint && !bad ? hint.id : '', err.id].filter(Boolean).join(' '));
+    describe(false);
+    const el = h('div.field', null, h('label.field-label', { htmlFor: control.id }, label, o.opt ? h('span.opt', { text: o.opt }) : null), o.box || control, o.after || null, hint, err);
+    el.setErr = (t) => {
+      err.textContent = t || '';
+      err.hidden = !t;
+      if (hint) hint.hidden = !!t;
+      describe(!!t);
+      if (t) control.setAttribute('aria-invalid', 'true');
+      else control.removeAttribute('aria-invalid');
+    };
+    control.addEventListener('input', () => {
+      if (!err.hidden) el.setErr('');
+    });
+    return el;
+  }
+
+  // A labelled group of controls (switches, pack rows) with one error line.
+  function group(label, content, o = {}) {
+    const id = uid('g');
+    const err = h('p.field-err', { hidden: true });
+    const hint = o.hint ? h('p.field-hint', { text: o.hint }) : null;
+    const el = h('div.field', { role: 'group', 'aria-labelledby': id }, h('span.field-label', { id, text: label }), content, hint, err);
+    el.setErr = (t) => {
+      err.textContent = t || '';
+      err.hidden = !t;
+      if (hint) hint.hidden = !!t;
+    };
+    return el;
+  }
+
+  const textInput = (o = {}) => h('input.input', { type: 'text', autocomplete: 'off', spellcheck: false, ...o });
+  const numInput = (o = {}) => h('input.input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', ...o });
+  const pwInput = (autocomplete) => h('input.input', { type: 'password', autocomplete, maxLength: 512 });
+
+  function selectBox(options, value) {
+    const s = h('select.select', null, options.map(([v, t]) => h('option', { value: v, text: t })));
+    s.value = value;
+    if (s.selectedIndex < 0) s.selectedIndex = 0;
+    return s;
+  }
+
+  // Choices that look like cards: options [value, title, small text, icon].
+  function choice(label, options, value) {
+    const name = uid('c');
+    const inputs = [];
+    const el = h(
+      'fieldset.field',
+      null,
+      h('legend.field-label', { text: label }),
+      h(
+        'div.choice',
+        { cls: options.some((o) => o[2]) ? 'choice-sub' : '' },
+        options.map(([v, title, sub, ico]) => {
+          const input = h('input', { type: 'radio', name, value: v, checked: v === value });
+          inputs.push(input);
+          return h('label.choice-opt', null, input, h('span.dot'), ico ? icon(ico) : null, h('span', null, title, sub ? h('small', { text: sub }) : null));
+        }),
+      ),
+    );
+    return {
+      el,
+      get value() {
+        const c = inputs.find((x) => x.checked);
+        return c ? c.value : '';
+      },
+    };
+  }
+
+  function switchRow(title, sub, checked) {
+    const input = h('input.switch', { type: 'checkbox', role: 'switch', checked });
+    return { el: h('label.switch-row', null, h('span', null, h('b', { text: title }), sub ? h('small', { text: sub }) : null), input), input };
+  }
+
+  // (a row whose value holds a link gets kv-a: more room around it for the link's tap area)
+  const hasLink = (v) => (v instanceof Element ? v.matches('a') || v.querySelector('a') !== null : Array.isArray(v) && v.some(hasLink));
+  function kv(rows) {
+    return h(
+      'dl.kv',
+      null,
+      rows.filter(Boolean).map(([k, v]) => {
+        const cls = hasLink(v) ? 'kv-a' : '';
+        return [h('dt', { text: k, cls }), h('dd', { cls }, v === null || v === undefined || v === '' ? '-' : v)];
+      }),
+    );
+  }
+
+  const card = (title, ico, ...kids) => h('section.card', null, h('div.card-head', null, ico ? icon(ico) : null, h('h2.card-title', { text: title })), h('div.card-body', null, kids));
+
+  const pill = (text, o = {}) => h('span.pill', { cls: o.off ? 'off' : '' }, o.ico ? icon(o.ico) : null, h('b', { text }), o.sub ? ` ${o.sub}` : null, o.sr ? h('span.sr', { text: o.sr }) : null);
+
+  function button(text, ico, cls, onClick) {
+    const b = h('button.btn', { type: 'button', cls }, icon(ico), text);
+    b.addEventListener('click', onClick);
     return b;
   }
 
-  // A list that loads PAGE rows at a time: [the list, the MORE button's place].
-  function pager(first, more, row, empty, head) {
-    const list = h('div.list', null, head || null);
+  function sectionHead(title, aside) {
+    return h('div.section-head', null, h('h2.section-title', { text: title }), aside || null);
+  }
+
+  // A list read PAGE rows at a time: [the list, the LOAD MORE place].
+  //   o.first: the first answer; o.more(cursor): the next one; o.row(x): one row; o.empty: what an
+  //   empty list shows; o.head: the column names of a wide screen; o.cls: a class of the list;
+  //   o.group(x) / o.groupHead(x): rows under a heading each (the days of the audit log).
+  function pager(o) {
+    const box = h('div', { cls: o.cls || '' });
     const moreBox = h('div.more');
-    let rows = 0;
+    let rows = null;
+    let lastKey = null;
+    let count = 0;
     const add = (p) => {
       for (const x of p.list) {
-        list.append(row(x));
-        rows++;
+        if (o.group) {
+          const k = o.group(x);
+          if (!rows || k !== lastKey) {
+            lastKey = k;
+            rows = h('div.rows');
+            box.append(o.groupHead(x), rows);
+          }
+        } else if (!rows) {
+          rows = h('div.rows', null, o.head || null);
+          box.append(rows);
+        }
+        rows.append(o.row(x));
+        count++;
       }
-      if (!rows) list.append(h('div.list-empty', { text: empty }));
-      clear(moreBox);
+      if (!count && !box.firstChild) box.append(h('div.rows', null, o.empty));
+      moreBox.replaceChildren();
       if (p.next) {
-        const btn = h('button.btn', { type: 'button', text: 'MORE' });
-        const out = msgLine();
+        const btn = h('button.btn', { type: 'button', text: 'LOAD MORE' });
         btn.addEventListener('click', async () => {
           btn.disabled = true;
-          btn.textContent = 'LOADING...';
+          btn.classList.add('busy');
           try {
-            add(await more(p.next));
+            add(await o.more(p.next));
           } catch (e) {
             btn.disabled = false;
-            btn.textContent = 'MORE';
-            if (!isAuthEnd(e)) setMsg(out, errText(e), 'bad');
+            btn.classList.remove('busy');
+            if (!isAuthEnd(e)) toast(loadErr(e, 'press LOAD MORE again'), 'bad');
           }
         });
-        moreBox.append(btn, out);
+        moreBox.append(btn, h('small', { text: `${num(count)} shown` }));
+      } else if (count > 20) {
+        moreBox.append(h('small', { text: `All ${num(count)} shown.` }));
       }
     };
-    add(first);
-    return [list, moreBox];
+    add(o.first);
+    return [box, moreBox];
   }
 
-  // Disables (or enables again) every control of a form.
-  function lock(form, on) {
-    for (const c of form.querySelectorAll('button, input, select, textarea')) {
-      if (on) {
-        if (!c.disabled) {
-          c.disabled = true;
-          c.dataset.locked = '1';
-        }
-      } else if (c.dataset.locked) {
-        c.disabled = false;
-        delete c.dataset.locked;
-      }
+  const rowsOf = (list, row, empty) => h('div.rows', null, list.length ? list.map(row) : empty);
+
+  // ---------------------------------------------------------------- toasts
+  // (inside the open sheet while there is one: a modal dialog covers everything else)
+  const toastBox = h('div.toasts', { role: 'status', 'aria-live': 'polite' });
+
+  function toast(text, kind = 'good') {
+    const host = document.querySelector('dialog.sheet[open]') || document.body;
+    if (toastBox.parentNode !== host) host.append(toastBox);
+    const t = h('div.toast', { cls: kind === 'bad' ? 'toast-bad' : '' }, icon(kind === 'bad' ? 'alert' : 'check'), h('span', { text }));
+    toastBox.append(t);
+    while (toastBox.children.length > 3) toastBox.firstElementChild.remove();
+    const end = () => {
+      t.classList.add('out');
+      setTimeout(() => t.remove(), 250);
+    };
+    const timer = setTimeout(end, kind === 'bad' ? 8000 : 4500);
+    t.addEventListener('click', () => {
+      clearTimeout(timer);
+      end();
+    });
+  }
+
+  // ---------------------------------------------------------------- sheets
+  const sheets = new Set();
+
+  // The keyboard's place is never lost on the page's body when what had it goes away (a sheet's
+  // change, a page drawn again): it goes back to the button or link it was on, or to its new copy
+  // (the same words at the same place among the page's buttons and links), else to the page title.
+  const FOCUSABLE = 'a[href], button';
+  const markOf = (el) => `${el.tagName} ${el.getAttribute('href') || ''} ${el.getAttribute('aria-label') || el.textContent.trim()}`;
+  function markFocus(el) {
+    if (!F || !(el instanceof HTMLElement) || el === F.main || !F.main.contains(el)) return null;
+    if (!el.matches(FOCUSABLE)) return { key: '', nth: 0 };
+    const key = markOf(el);
+    return { key, nth: [...F.main.querySelectorAll(FOCUSABLE)].filter((x) => markOf(x) === key).indexOf(el) };
+  }
+  function focusBack(el, mark) {
+    if (!F) return;
+    const now = document.activeElement;
+    if (now && now !== document.body && now.isConnected) return;
+    let to = el instanceof HTMLElement && el.isConnected && !el.disabled ? el : null;
+    if (!to && mark && mark.key) {
+      const same = [...F.main.querySelectorAll(FOCUSABLE)].filter((x) => markOf(x) === mark.key && !x.disabled);
+      to = same[Math.min(Math.max(mark.nth, 0), same.length - 1)] || null;
     }
+    if (!to && !mark && !el) return;
+    (to || F.title).focus({ preventScroll: true });
   }
 
-  // A form whose submit shows what will happen and asks YES first.
-  //   check(): {lines, yes, danger} (may be async; throws a Problem to say what is wrong)
-  //   run(op): the change (an API call); done(result): after it worked. The op stays the same until
-  //   a change worked, so pressing YES again after a lost answer cannot do it twice.
-  function confirmFlow({ form, submit, out, check, run, done }) {
-    let op = newOp();
-    let working = false;
-    let shown = null;
-    const box = h('div.confirm', { hidden: true, role: 'group', 'aria-label': 'Confirm' });
-    submit.after(box);
-    form.noValidate = true;
+  function closeSheets() {
+    for (const s of [...sheets]) s.close(true);
+  }
 
-    function show(c) {
-      shown = c;
-      box.className = c.danger ? 'confirm confirm-danger' : 'confirm';
-      const yes = h(c.danger ? 'button.btn.btn-danger' : 'button.btn.btn-primary', { type: 'button', text: c.yes || 'YES' });
-      const back = h('button.btn', { type: 'button', text: 'BACK' });
-      yes.addEventListener('click', go2);
-      back.addEventListener('click', hide);
-      clear(box).append(h('div.confirm-text', null, c.lines.map((l) => h('p', null, l))), h('div.btns', null, yes, back));
-      box.hidden = false;
-      submit.hidden = true;
+  // A sheet: {body, foot, form (around body and foot: Enter in a box presses the submit button),
+  // close(force), setBusy(on, button)}. It closes with its X, Esc, the phone's back gesture or a
+  // tap beside it, never while it is busy (force: the page changes, it closes all the same).
+  function openSheet(title, o = {}) {
+    closeSheets();
+    const titleId = uid('sh');
+    const x = h('button.icon-btn', { type: 'button', title: 'Close', 'aria-label': 'Close' }, icon('x'));
+    const body = h('div.sheet-body');
+    const foot = h('div.sheet-foot');
+    const form = h('form.sheet-form', { noValidate: true }, body, foot);
+    const box = h('div.sheet-card', { cls: o.danger ? 'sheet-danger' : '' }, h('div.sheet-head', null, h('h2.sheet-title', { id: titleId, text: title }), x), form);
+    const dlg = h('dialog.sheet', { 'aria-labelledby': titleId }, box);
+    const opener = document.activeElement;
+    const s = { dlg, body, foot, form, busy: false, closed: false };
+    s.close = (force) => {
+      if (s.closed || (s.busy && !force)) return;
+      s.closed = true;
+      sheets.delete(s);
+      if (toastBox.parentNode === dlg) document.body.append(toastBox);
+      if (dlg.open) dlg.close();
+      dlg.remove();
+      if (!sheets.size) root.classList.remove('modal-open');
+      if (!force && opener && opener.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
+      else if (force) {
+        // (after a change: once the page shows it, see focusBack)
+        const mark = markFocus(opener);
+        queueMicrotask(() => focusBack(opener, mark));
+      }
+    };
+    s.setBusy = (on, btn) => {
+      s.busy = on;
+      dlg.setAttribute('aria-busy', on ? 'true' : 'false');
+      for (const c of box.querySelectorAll('button, input, select, textarea')) {
+        if (on) {
+          if (!c.disabled) {
+            c.disabled = true;
+            c.dataset.lock = '1';
+          }
+        } else if (c.dataset.lock) {
+          c.disabled = false;
+          delete c.dataset.lock;
+        }
+      }
+      if (btn) btn.classList.toggle('busy', on);
+    };
+    x.addEventListener('click', () => s.close());
+    dlg.addEventListener('cancel', (ev) => {
+      ev.preventDefault();
+      s.close();
+    });
+    // (the browser may close it by itself: a second Esc, a back gesture)
+    dlg.addEventListener('close', () => s.close(true));
+    let downOut = false;
+    dlg.addEventListener('pointerdown', (ev) => {
+      downOut = ev.target === dlg;
+    });
+    dlg.addEventListener('click', (ev) => {
+      if (ev.target === dlg && downOut) s.close();
+      downOut = false;
+    });
+    sheets.add(s);
+    document.body.append(dlg);
+    dlg.showModal();
+    root.classList.add('modal-open');
+    return s;
+  }
+
+  // A change made in a sheet. Step 1: the form (o.top, o.fields, o.submit). With a review (two
+  // steps), REVIEW shows what will happen and YES does it; o.oneStep: the sheet itself says what
+  // will happen and its button does it.
+  //   o.key: the op's key; o.check(): {payload, sig, review, yes, danger} (may ask the server; a
+  //   Problem names the field it is about); o.run(payload, op): the API call; o.done(result,
+  //   payload): the toast's text; o.fieldOf: the server's field names -> their fields; o.again(e,
+  //   change): a refusal that asks again ({review, note}); o.conflict(e, sheet): true when it
+  //   handled a refusal itself.
+  function changeSheet(o) {
+    const s = openSheet(o.title, { danger: o.danger });
+    const msg = msgBox();
+    const cancel = h('button.btn.btn-ghost', { type: 'button', text: 'CANCEL' });
+    cancel.addEventListener('click', () => s.close());
+    const next = h('button.btn', { type: 'submit', cls: o.danger && o.oneStep ? 'btn-danger' : 'btn-primary', text: o.submit });
+    const fields = (o.fields || []).filter(Boolean);
+    const top = [].concat(o.top || []).filter(Boolean);
+    let step = 1;
+    let c = null;
+
+    const focusIn = (f) => {
+      const el = f.querySelector('input:not([type=radio]):not([type=checkbox]), select, textarea, input');
+      if (el) el.focus();
+    };
+
+    function showForm(first) {
+      step = 1;
+      s.body.replaceChildren(...top, ...fields, msg.el);
+      s.foot.replaceChildren(cancel, next);
+      if (!first) return;
+      if (o.focus) o.focus.focus();
+      else next.focus();
+    }
+
+    function showReview() {
+      step = 2;
+      const back = h('button.btn.btn-ghost', { type: 'button', text: 'BACK' });
+      back.addEventListener('click', () => {
+        msg.clear();
+        showForm();
+        next.focus();
+      });
+      const yes = h('button.btn', { type: 'submit', cls: c.danger ? 'btn-danger' : 'btn-primary', text: c.yes });
+      s.body.replaceChildren(...c.review, msg.el);
+      s.foot.replaceChildren(back, yes);
+      s.body.scrollTop = 0;
       yes.focus();
     }
 
-    function hide() {
-      shown = null;
-      box.hidden = true;
-      submit.hidden = false;
+    function failed(e, btn) {
+      if (e instanceof Problem) {
+        if (e.field && e.field.setErr) {
+          if (step === 2) showForm();
+          e.field.setErr(e.message);
+          focusIn(e.field);
+        } else {
+          msg.bad(e.message);
+        }
+        return;
+      }
+      const again = o.again ? o.again(e, c) : null;
+      if (again) {
+        c.review = again.review;
+        showReview();
+        msg.info(again.note);
+        return;
+      }
+      const f = e instanceof ApiError && e.status === 400 && o.fieldOf ? o.fieldOf[e.body.field] : null;
+      if (f) {
+        if (step === 2) showForm();
+        f.setErr(errText(e));
+        focusIn(f);
+        return;
+      }
+      if (o.conflict && o.conflict(e, s)) return;
+      if (isNet(e)) msg.bad(`No answer from the server (no internet?). Press ${btn ? btn.textContent : 'YES'} again: a change is never done twice.`);
+      else msg.bad(errText(e));
+      if (btn && btn.isConnected) btn.focus();
     }
 
-    async function step(fn) {
-      if (working) return;
-      working = true;
-      lock(form, true);
+    s.form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (s.busy) return;
+      const btn = ev.submitter instanceof HTMLButtonElement ? ev.submitter : s.foot.querySelector('button[type=submit]');
+      msg.clear();
+      s.setBusy(true, btn);
       try {
-        await fn();
+        if (step === 1) {
+          for (const f of s.body.querySelectorAll('.field')) if (f.setErr) f.setErr('');
+          c = await o.check();
+          if (c.review && !o.oneStep) {
+            s.setBusy(false, btn);
+            if (!s.closed) showReview();
+            return;
+          }
+        }
+        const r = await o.run(c.payload, opFor(o.key, c.sig));
+        opDone(o.key);
+        s.setBusy(false, btn);
+        s.close(true);
+        const text = o.done(r, c.payload);
+        if (text) toast(text);
       } catch (e) {
         if (isAuthEnd(e)) return;
-        if (e && e.again) show(e.again);
-        else if (!(e instanceof ApiError && e.status === 0)) hide();
-        setMsg(out, errText(e), 'bad');
-      } finally {
-        working = false;
-        lock(form, false);
+        s.setBusy(false, btn);
+        if (s.closed) {
+          toast(errText(e), 'bad');
+          return;
+        }
+        failed(e, btn);
       }
-    }
-
-    form.addEventListener('submit', (ev) => {
-      ev.preventDefault();
-      setMsg(out, '', 'info');
-      step(async () => show(await check()));
     });
-    form.addEventListener('input', () => {
-      if (shown && !working) hide();
-    });
-
-    function go2() {
-      setMsg(out, '', 'info');
-      step(async () => {
-        const r = await run(op);
-        op = newOp();
-        hide();
-        if (done) done(r);
-      });
-    }
-
-    return { hide };
+    showForm(true);
+    return s;
   }
 
-  // A message for the next page shown (after a change: the page is read again with it on top).
-  let flash = null;
-  const setFlash = (text, kind = 'good') => {
-    flash = { text, kind };
-  };
-
-  // ---------------------------------------------------------------- the frame, the menu, the login
+  // ---------------------------------------------------------------- the frame
   const state = { user: null, expires: 0, waiting: null };
-  let frameEls = null;
+  let F = null; // the frame's parts while someone is logged in
 
-  const PAGES = [
-    ['home', 'HOME'],
-    ['withdrawals', 'WITHDRAWALS'],
-    ['users', 'USERS'],
-    ['tx', 'TRANSACTIONS'],
-    ['rooms', 'ROOMS'],
-    ['settings', 'SETTINGS'],
-    ['admin', 'ADMIN'],
-    ['log', 'AUDIT LOG', true],
+  const NAV = [
+    ['home', 'HOME', 'home'],
+    ['withdrawals', 'WITHDRAWALS', 'withdraw'],
+    ['users', 'USERS', 'users'],
+    ['tx', 'TRANSACTIONS', 'tx'],
+    ['rooms', 'ROOMS', 'rooms'],
+    null,
+    ['settings', 'SETTINGS', 'settings'],
+    ['admin', 'ADMIN', 'admin'],
+    ['log', 'AUDIT LOG', 'log'],
+  ];
+  const TABS = [
+    ['home', 'HOME', 'home'],
+    ['withdrawals', 'WITHDRAWALS', 'withdraw'],
+    ['users', 'USERS', 'users'],
+  ];
+  const MORE = [
+    ['tx', 'TRANSACTIONS', 'tx', 'Every coin that moved, and the coin orders'],
+    ['rooms', 'ROOMS', 'rooms', 'Paid rooms, FORCE REFUND'],
+    ['settings', 'SETTINGS', 'settings', 'Fees, coin packs, switches, the notice'],
+    ['admin', 'ADMIN', 'admin', 'Your password and your logins'],
+    ['log', 'AUDIT LOG', 'log', 'Every change made in this panel'],
   ];
 
   function frame() {
-    const menuBtn = h('button.btn.menu-btn', { type: 'button', 'aria-expanded': 'false', 'aria-controls': 'nav' });
-    const nav = h('nav.nav', { id: 'nav', 'aria-label': 'Pages' });
-    const page = h('main.page', { id: 'page', tabIndex: -1 });
+    const side = h('nav.side', { 'aria-label': 'Pages' });
+    const back = h('button.icon-btn', { type: 'button', title: 'Back', 'aria-label': 'Back', hidden: true }, icon('back'));
+    const mark = h('span.bar-mark', null, icon('mark'));
+    const title = h('h1.bar-title', { tabIndex: -1 });
+    const refresh = h('button.icon-btn', { type: 'button', title: 'Refresh', 'aria-label': 'Refresh this page' }, icon('refresh'));
+    const progress = h('div.progress', { 'aria-hidden': 'true' });
+    const main = h('main.main', { id: 'main', tabIndex: -1 });
+    const tabbar = h('nav.tabbar', { 'aria-label': 'Pages' });
+    const skip = h('button.skip', { type: 'button', text: 'SKIP TO THE PAGE' });
+    skip.addEventListener('click', () => main.focus());
+    back.addEventListener('click', goBack);
+    refresh.addEventListener('click', () => route(true));
     const shell = h(
       'div.shell',
       null,
-      h('header.top', null, menuBtn, h('div.top-brand', null, 'WOLF ARENA', h('small', { text: 'ADMIN' }))),
-      nav,
-      page,
-      h('footer.foot', { text: 'All times are India time (IST). Wolf Arena admin panel.' }),
+      skip,
+      side,
+      h('div.col', null, h('header.bar', null, back, mark, title, h('div.bar-acts', null, refresh)), progress, main, h('footer.foot', { text: 'All times are India time (IST).' })),
+      tabbar,
     );
-    menuBtn.addEventListener('click', () => setMenu(!shell.classList.contains('menu-open')));
     clear(app).append(shell);
-    frameEls = { shell, nav, page, menuBtn };
-    setMenu(false);
-  }
-
-  function setMenu(open) {
-    if (!frameEls) return;
-    frameEls.shell.classList.toggle('menu-open', open);
-    const b = frameEls.menuBtn;
-    b.setAttribute('aria-expanded', open ? 'true' : 'false');
-    clear(b).append(open ? 'CLOSE' : 'MENU');
-    if (!open && state.waiting) b.append(h('span.nav-count', { text: num(state.waiting), title: 'withdrawals waiting' }));
+    F = { shell, side, tabbar, back, mark, title, refresh, progress, main, counts: [], active: '', parent: '#/home' };
   }
 
   function drawNav(active) {
-    if (!frameEls) return;
-    const items = PAGES.map(([path, label, sub]) => {
-      const a = h('a.nav-item', { href: `#/${path}`, cls: `${active === path ? 'on' : ''} ${sub ? 'nav-sub' : ''}` }, h('span', { text: label }));
-      if (active === path) a.setAttribute('aria-current', 'page');
-      // (the page already shown: no hashchange comes, so the menu closes here)
-      a.addEventListener('click', () => setMenu(false));
-      if (path === 'withdrawals' && state.waiting) a.append(h('span.nav-count', { text: num(state.waiting), title: 'waiting' }));
-      return a;
-    });
-    const out = h('button.btn.btn-small', { type: 'button', text: 'LOG OUT' });
+    if (!F) return;
+    F.active = active;
+    F.counts = [];
+    const count = () => {
+      const c = h('span.count');
+      F.counts.push(c);
+      return c;
+    };
+    const link = ([path, label, ico]) => {
+      const on = path === active;
+      return h('a.nav-a', { href: `#/${path}`, cls: on ? 'on' : '', 'aria-current': on ? 'page' : null }, icon(ico), h('span', { text: label }), path === 'withdrawals' ? count() : null);
+    };
+    const out = h('button.icon-btn', { type: 'button', title: 'Log out', 'aria-label': 'Log out' }, icon('logout'));
     out.addEventListener('click', logOut);
-    clear(frameEls.nav).append(
-      h('div.nav-brand', null, 'WOLF ARENA', h('small', { text: 'ADMIN' })),
-      ...items,
-      h('div.nav-foot', null, 'Logged in as ', h('b', { text: state.user || '' }), out),
+    F.side.replaceChildren(
+      h('div.brand', null, icon('mark'), h('div', null, h('b', { text: 'WOLF ARENA' }), h('small', { text: 'ADMIN' }))),
+      ...NAV.map((n) => (n ? link(n) : h('div.nav-gap', { role: 'presentation' }))),
+      h('div.side-user', null, avatar('', state.user), h('div', null, h('b', { text: state.user || '' }), h('small', { text: 'Logged in' })), out),
     );
-    setMenu(frameEls.shell.classList.contains('menu-open'));
+    const tab = ([path, label, ico]) => {
+      const on = path === active;
+      return h('a.tab-a', { href: `#/${path}`, cls: on ? 'on' : '', 'aria-current': on ? 'page' : null }, h('span.tab-pill', null, icon(ico)), h('span.tab-label', { text: label }), path === 'withdrawals' ? count() : null);
+    };
+    const inMore = MORE.some(([p]) => p === active);
+    const more = h('button.tab-a', { type: 'button', cls: inMore ? 'on' : '', 'aria-haspopup': 'dialog' }, h('span.tab-pill', null, icon('more')), h('span.tab-label', { text: 'MORE' }));
+    more.addEventListener('click', openMore);
+    F.tabbar.replaceChildren(...TABS.map(tab), more);
+    paintCount();
+  }
+
+  // The number of withdrawals waiting, next to WITHDRAWALS in the menus.
+  function paintCount() {
+    if (!F) return;
+    const n = state.waiting || 0;
+    for (const c of F.counts) {
+      c.textContent = num(n);
+      c.title = `${plural(n, 'withdrawal', 'withdrawals')} waiting`;
+      c.hidden = n <= 0;
+    }
+  }
+
+  function setWaiting(n) {
+    if (typeof n !== 'number') return;
+    state.waiting = Math.max(0, n);
+    paintCount();
+  }
+
+  function openMore() {
+    const s = openSheet('MORE');
+    const active = F ? F.active : '';
+    s.body.append(
+      h(
+        'nav.more-list',
+        { 'aria-label': 'More pages' },
+        MORE.map(([path, label, ico, sub]) => {
+          const on = path === active;
+          const a = h('a.more-a', { href: `#/${path}`, cls: on ? 'on' : '', 'aria-current': on ? 'page' : null }, h('span.act-ico', null, icon(ico)), h('div', null, h('b', { text: label }), h('small', { text: sub })), icon('chev'));
+          a.addEventListener('click', () => s.close(true));
+          return a;
+        }),
+      ),
+    );
+    const out = h('button.btn.btn-ghost', { type: 'button' }, icon('logout'), 'LOG OUT');
+    out.addEventListener('click', () => {
+      s.close(true);
+      logOut();
+    });
+    s.foot.append(h('p.sheet-who', null, 'Logged in as ', h('b', { text: state.user || '' })), out);
+    const first = s.body.querySelector('a');
+    if (first) first.focus();
   }
 
   async function logOut() {
@@ -490,26 +933,47 @@
 
   function loggedOut(message) {
     state.user = null;
-    frameEls = null;
+    state.waiting = null;
+    F = null;
+    closeSheets();
     showLogin(message);
   }
 
+  // ---------------------------------------------------------------- the login
   function showLogin(message) {
     document.title = 'Log in - Wolf Arena Admin';
-    const name = textBox({ autocomplete: 'username', autocapitalize: 'none', maxLength: 64, id: 'login-name' });
-    const pw = h('input', { type: 'password', autocomplete: 'current-password', maxLength: 512, id: 'login-pw' });
-    const out = msgLine();
-    if (message) setMsg(out, message, 'info');
-    const btn = h('button.btn.btn-primary.btn-wide', { type: 'submit', text: 'LOG IN' });
-    const form = h('form.card.form', { noValidate: true }, field('NAME', name), field('PASSWORD', pw), out, btn);
+    const name = textInput({ autocomplete: 'username', autocapitalize: 'none', maxLength: 64, id: 'login-name', enterKeyHint: 'next' });
+    const pw = h('input.input', { type: 'password', autocomplete: 'current-password', maxLength: 512, id: 'login-pw', enterKeyHint: 'go' });
+    const eye = h('button.icon-btn', { type: 'button', title: 'Show the password', 'aria-label': 'Show the password', 'aria-pressed': 'false' }, icon('eye'));
+    eye.addEventListener('click', () => {
+      const show = pw.type === 'password';
+      pw.type = show ? 'text' : 'password';
+      eye.setAttribute('aria-pressed', show ? 'true' : 'false');
+      eye.replaceChildren(icon(show ? 'eyeoff' : 'eye'));
+      pw.focus();
+    });
+    const msg = msgBox();
+    if (message) msg.info(message);
+    const btn = h('button.btn.btn-primary.btn-block', { type: 'submit', text: 'LOG IN' });
+    const fName = field('NAME', name);
+    const fPw = field('PASSWORD', pw, { box: h('div.pw', null, pw, eye) });
+    const form = h('form.form', { noValidate: true }, fName, fPw, msg.el, btn);
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
-      if (!name.value.trim() || !pw.value) {
-        setMsg(out, 'Type the name and the password.', 'bad');
+      if (btn.disabled) return;
+      msg.clear();
+      if (!name.value.trim()) {
+        fName.setErr('Type your name.');
+        name.focus();
         return;
       }
-      lock(form, true);
-      btn.textContent = 'CHECKING...';
+      if (!pw.value) {
+        fPw.setErr('Type your password.');
+        pw.focus();
+        return;
+      }
+      btn.disabled = true;
+      btn.classList.add('busy');
       try {
         const r = await api('POST', 'login', { name: name.value.trim(), password: pw.value });
         pw.value = '';
@@ -517,13 +981,25 @@
         await start();
       } catch (e) {
         pw.value = '';
-        setMsg(out, errText(e), 'bad');
-        lock(form, false);
-        btn.textContent = 'LOG IN';
+        msg.bad(loadErr(e, 'press LOG IN again'));
+        btn.disabled = false;
+        btn.classList.remove('busy');
         (name.value ? pw : name).focus();
       }
     });
-    clear(app).append(h('main.login', null, h('div.login-brand', null, h('b', { text: 'WOLF ARENA' }), h('span', { text: 'ADMIN' })), form));
+    clear(app).append(
+      h(
+        'main.login',
+        null,
+        h(
+          'div.login-card',
+          null,
+          h('div.login-brand', null, icon('mark'), h('h1', null, h('b', { text: 'WOLF ARENA' })), h('span', { text: 'ADMIN' })),
+          form,
+          h('p.login-foot', { text: 'Every login is written in the audit log.' }),
+        ),
+      ),
+    );
     name.focus();
   }
 
@@ -532,11 +1008,41 @@
     state.user = me.user;
     state.expires = me.expires;
     frame();
+    noteTrail();
     await route();
+    if (state.waiting === null && F) {
+      api('GET', 'home')
+        .then((d) => setWaiting(d.withdrawals.n))
+        .catch(() => {});
+    }
   }
 
   // ---------------------------------------------------------------- the router
-  let gen = 0;
+  // The pages visited in this panel, so the back arrow goes where the admin came from.
+  const trail = [];
+  let replacing = false;
+
+  function noteTrail() {
+    const cur = location.hash || '#/home';
+    if (replacing) {
+      replacing = false;
+      trail[Math.max(0, trail.length - 1)] = cur;
+    } else if (trail.length > 1 && trail[trail.length - 2] === cur) {
+      trail.pop();
+    } else if (trail[trail.length - 1] !== cur) {
+      trail.push(cur);
+    }
+    if (trail.length > 60) trail.splice(0, trail.length - 60);
+  }
+
+  function goBack() {
+    if (trail.length > 1) {
+      history.back();
+      return;
+    }
+    replacing = true;
+    location.replace(F ? F.parent : '#/home');
+  }
 
   function parseHash() {
     const raw = location.hash.replace(/^#\/?/, '');
@@ -551,572 +1057,1131 @@
     return { path: parts[0] || 'home', id, params: new URLSearchParams(qi < 0 ? '' : raw.slice(qi + 1)) };
   }
 
-  async function route() {
+  function setTitle(t, doc) {
+    if (F) F.title.textContent = t;
+    document.title = `${doc || t} - Wolf Arena Admin`;
+  }
+
+  // Grey shapes where the page will be.
+  function skeleton(kind) {
+    const n = (k, cls) => Array.from({ length: k }, () => h(`div.skel.${cls}`));
+    const rows = (k) => h('div.skel-rows', null, n(k, 'skel-row'));
+    const line = (cls) => h(`div.skel.skel-line${cls ? `.${cls}` : ''}`);
+    let kids;
+    if (kind === 'home') {
+      kids = [
+        line('skel-head'),
+        h('div.grid.grid-acts', null, n(1, 'skel-act')),
+        h('div.section', null, line('skel-head'), h('div.grid.grid-stats', null, n(4, 'skel-stat'))),
+        h('div.section', null, line('skel-head'), h('div.grid.grid-3', null, n(3, 'skel-stat'))),
+      ];
+    } else if (kind === 'users') {
+      kids = [h('div.skel.skel-bar'), h('div.skel.skel-chips'), line(), rows(8)];
+    } else if (kind === 'tx') {
+      kids = [h('div.skel.skel-seg'), h('div.skel.skel-bar'), line(), rows(8)];
+    } else if (kind === 'log') {
+      kids = [line(), h('div.skel.skel-filters'), rows(6)];
+    } else if (kind === 'player') {
+      kids = [h('div.player', null, h('div.player-main', null, n(1, 'skel-card'), h('div.wallets', null, n(2, 'skel-stat'))), h('div.player-side', null, h('div.skel.skel-seg'), rows(5)))];
+    } else if (kind === 'cards') {
+      kids = [h('div.stack', null, n(3, 'skel-card'))];
+    } else {
+      kids = [h('div.skel.skel-seg'), line(), rows(kind === 'queue' ? 4 : 8)];
+    }
+    return [h('p.sr', { text: 'Loading...' }), h('div', { 'aria-hidden': 'true' }, kids)];
+  }
+
+  function problemBox(e) {
+    const again = h('button.btn.btn-primary', { type: 'button' }, icon('refresh'), 'TRY AGAIN');
+    again.addEventListener('click', () => route());
+    return h('div.problem.card', { role: 'alert' }, icon('alert'), h('b', { text: 'THIS PAGE DID NOT LOAD' }), h('p.help', { text: loadErr(e, 'press TRY AGAIN') }), again);
+  }
+
+  let gen = 0;
+
+  // A strip that scrolls sideways (tabs, chips) fades out at an edge with more behind it.
+  const stripWatch = typeof ResizeObserver === 'function' ? new ResizeObserver((list) => list.forEach((e) => paintStrip(e.target))) : null;
+  function paintStrip(el) {
+    const max = el.scrollWidth - el.clientWidth;
+    el.classList.toggle('more-l', max > 1 && el.scrollLeft > 1);
+    el.classList.toggle('more-r', max > 1 && el.scrollLeft < max - 1);
+  }
+  // A strip that scrolls brings its chosen tab or chip into sight (to the middle) when the page is
+  // shown: a filter picked on another page (HOME's PAYMENTS TO REFUND) is never behind the edge.
+  function showIn(strip, item) {
+    if (strip.scrollWidth > strip.clientWidth) {
+      const s = strip.getBoundingClientRect();
+      const r = item.getBoundingClientRect();
+      strip.scrollLeft += r.left + r.width / 2 - (s.left + s.width / 2);
+    }
+    paintStrip(strip);
+  }
+  function strips(box) {
+    if (stripWatch) stripWatch.disconnect();
+    for (const el of box.querySelectorAll('.seg, .chips')) {
+      el.addEventListener('scroll', () => paintStrip(el), { passive: true });
+      const on = el.querySelector('[aria-current="page"], [aria-current="true"], [aria-selected="true"]');
+      if (on) showIn(el, on);
+      if (stripWatch) stripWatch.observe(el);
+      else paintStrip(el);
+    }
+  }
+
+  // Shows the page of the address. soft: keep what is shown until the new answer is there (REFRESH,
+  // after a change), at the same place on the page.
+  async function route(soft) {
     if (!state.user) return;
-    if (!frameEls) frame();
+    if (!F) frame();
     const { path, id, params } = parseHash();
-    const fn = Object.hasOwn(ROUTES, path) ? ROUTES[path] : ROUTES.home;
-    const navKey = path === 'user' ? 'users' : Object.hasOwn(ROUTES, path) ? path : 'home';
-    setMenu(false);
-    drawNav(navKey);
+    const r = Object.hasOwn(ROUTES, path) ? ROUTES[path] : ROUTES.home;
+    closeSheets();
     const my = ++gen;
-    const page = frameEls.page;
-    clear(page).append(h('p.boot', { text: 'Loading...' }));
+    const main = F.main;
+    const y = window.scrollY;
+    drawNav(r.nav);
+    F.parent = r.parent || '#/home';
+    F.back.hidden = !!r.tab;
+    F.back.classList.toggle('bar-back-top', !r.parent);
+    F.mark.hidden = !r.tab;
+    setTitle(r.title);
+    if (!soft) {
+      main.replaceChildren(...skeleton(r.skel));
+      main.setAttribute('aria-busy', 'true');
+      window.scrollTo(0, 0);
+    }
+    F.progress.classList.add('on');
+    F.refresh.disabled = true;
+    F.refresh.classList.add('spin');
     const view = {
-      live: () => my === gen && frameEls !== null && frameEls.page === page,
-      show(title, ...kids) {
-        document.title = `${title} - Wolf Arena Admin`;
-        const f = flash;
-        flash = null;
-        const refresh = h('button.btn.btn-small', { type: 'button', text: 'REFRESH', title: 'Read this page again' });
-        refresh.addEventListener('click', () => route());
-        put(clear(page), [h('div.page-head', null, h('h2', { text: title }), refresh), f ? h('p.msg.flash', { cls: `msg-${f.kind}`, role: 'status', text: f.text }) : null, kids]);
-        drawNav(navKey);
+      soft,
+      live: () => my === gen && F !== null && F.main === main,
+      show(...kids) {
+        if (!view.live()) return;
+        const mark = soft ? markFocus(document.activeElement) : null;
+        main.replaceChildren();
+        put(main, kids);
+        main.removeAttribute('aria-busy');
+        strips(main);
+        if (!typingIn(document.activeElement)) root.classList.remove('typing');
+        if (soft) window.scrollTo(0, y);
+        if (mark) focusBack(null, mark);
+      },
+      title(t, doc) {
+        if (view.live()) setTitle(t, doc);
       },
     };
     try {
-      await fn(view, params, id);
+      await r.page(view, params, id);
     } catch (e) {
-      if (!view.live() || isAuthEnd(e)) return;
-      const again = h('button.btn.btn-primary', { type: 'button', text: 'TRY AGAIN' });
-      again.addEventListener('click', () => route());
-      view.show('PROBLEM', card(null, h('p.msg.msg-bad', { text: errText(e) }), h('div.btns', null, again)));
+      if (view.live() && !isAuthEnd(e)) {
+        if (soft) toast(loadErr(e, 'refresh the page'), 'bad');
+        else view.show(problemBox(e));
+      }
     }
     if (view.live()) {
-      page.focus({ preventScroll: true });
-      window.scrollTo(0, 0);
+      F.progress.classList.remove('on');
+      F.refresh.disabled = false;
+      F.refresh.classList.remove('spin');
+      if (!soft) F.title.focus({ preventScroll: true });
     }
   }
 
   // ---------------------------------------------------------------- HOME
-  function tile(label, value, sub, href, hot) {
-    return h(href ? 'a.tile' : 'div.tile', { href, cls: hot ? 'tile-hot' : '' }, h('div.tile-label', { text: label }), h('div.tile-value', { text: value }), sub ? h('div.tile-sub', { text: sub }) : null);
+  const FEATURES = [
+    ['buy', 'BUY COINS', 'Players can buy coin packs'],
+    ['paid', 'PAID ROOMS', 'Rooms with an entry fee and a prize'],
+    ['withdraw', 'WITHDRAWALS', 'Players can ask for their diamonds as rupees'],
+    ['gift', 'GIFTS', 'Players can send coins to each other'],
+  ];
+
+  function stat(href, label, ico, value, sub, extra) {
+    return h(href ? 'a.stat' : 'div.stat', { href }, h('div.stat-top', null, h('span.stat-label', { text: label }), ico ? icon(ico) : null), fit(h('div.stat-value', null, value)), sub ? h('div.stat-sub', { text: sub }) : null, extra || null);
   }
 
-  const onOff = (v) => badge(v ? 'good' : 'blocked', v ? 'on' : 'off');
+  // Something that needs the owner: warm (bad: red), a link to where it is done.
+  function act(href, ico, label, value, sub, bad) {
+    return h(
+      'a.act',
+      { href, cls: bad ? 'act-bad' : '' },
+      h('span.act-ico', null, icon(ico)),
+      h('div.act-text', null, h('div.act-label', { text: label }), h('div.act-value', { text: value }), h('div.act-sub', { text: sub })),
+      icon('chev'),
+    );
+  }
+
+  // DOWNLOADS: the download site's counter (wa-dl; nothing about who downloads). Not there before
+  // the database has its table (migration 0010).
+  function downloadsSection(dl) {
+    if (!dl) return null;
+    const b = dl.builds[0];
+    return h(
+      'section.section',
+      null,
+      sectionHead('DOWNLOADS', h('span.meta', { text: 'The APK, from the download site' })),
+      h(
+        'div.grid.grid-3',
+        null,
+        stat(null, 'TODAY', 'download', num(dl.today.done), `finished \u00b7 ${num(dl.today.started)} started`),
+        stat(null, 'LAST 7 DAYS', 'calendar', num(dl.week.done), `finished \u00b7 ${num(dl.week.started)} started`),
+        stat(null, 'NEWEST BUILD', 'tag', b ? (b.ver ? `v${b.ver}` : b.build) : '-', b ? `${plural(b.done, 'download', 'downloads')} since ${dateOf(b.first)}` : 'Not downloaded yet'),
+      ),
+    );
+  }
 
   async function pageHome(view) {
     const d = await api('GET', 'home');
     if (!view.live()) return;
-    state.waiting = d.withdrawals.n;
+    setWaiting(d.withdrawals.n);
     const f = d.features || {};
-    const status = h(
-      'section.card',
-      { cls: d.maintenance ? 'card-warn' : '' },
-      h('h3', { text: d.maintenance ? 'MAINTENANCE IS ON: THE GAME IS CLOSED' : 'THE GAME IS OPEN' }),
-      d.maintenance ? h('p', { text: `Players see: ${d.maintenance}` }) : null,
-      kv([
-        ['NOTICE', d.notice || '(none)'],
-        ['BUY COINS', onOff(f.buy)],
-        ['PAID ROOMS', onOff(f.paid)],
-        ['WITHDRAWALS', onOff(f.withdraw)],
-        ['GIFTS', onOff(f.gift)],
-      ]),
-      h('div.btns.section-gap', null, h('a.btn.btn-small', { href: '#/settings', text: 'CHANGE IN SETTINGS' })),
-    );
+    const banner = d.maintenance
+      ? h(
+          'div.banner.banner-bad',
+          null,
+          icon('power'),
+          h(
+            'div.banner-body',
+            null,
+            h('b', { text: 'MAINTENANCE IS ON: THE GAME IS CLOSED' }),
+            h('p', { text: `Players see: ${d.maintenance}` }),
+            h('div.btns', null, h('a.btn.btn-sm', { href: hrefOf('settings', { key: 'maintenance' }) }, icon('settings'), 'CHANGE IN SETTINGS')),
+          ),
+        )
+      : null;
+    const needs = [];
+    if (d.withdrawals.n > 0) {
+      needs.push(act('#/withdrawals', 'withdraw', 'WITHDRAWALS WAITING', rupees(d.withdrawals.coins), `${plural(d.withdrawals.n, 'request', 'requests')} to pay by UPI`));
+    }
+    if (d.orphans && d.orphans.n > 0) {
+      needs.push(act(hrefOf('tx', { tab: 'orders', state: 'orphan' }), 'refund', 'PAYMENTS TO REFUND', rupees(d.orphans.inr), `${plural(d.orphans.n, 'payment', 'payments')} came after a delete: refund by UPI`));
+    }
+    const limitHref = hrefOf('settings', { key: 'max_accounts' });
+    if (d.accounts >= d.limit) {
+      needs.push(act(limitHref, 'users', 'PLAYER LIMIT REACHED', `${num(d.accounts)} of ${num(d.limit)}`, 'New players are refused. Raise PLAYER LIMIT in SETTINGS.', true));
+    } else if (d.accounts >= d.limit * 0.9) {
+      needs.push(act(limitHref, 'users', 'PLAYER LIMIT ALMOST REACHED', `${num(d.accounts)} of ${num(d.limit)}`, `${plural(d.limit - d.accounts, 'place', 'places')} left for new players.`));
+    }
+    const needBox = needs.length
+      ? h('div.grid.grid-acts', null, needs)
+      : h('div.calm', null, h('span.act-ico', null, icon('check')), h('div', null, h('b', { text: 'NOTHING NEEDS YOU NOW' }), h('span', { text: 'No withdrawal is waiting and no payment needs a refund.' })));
+    const pct = d.limit > 0 ? Math.min(100, Math.round((d.accounts / d.limit) * 100)) : 100;
+    const bar = h('i');
+    bar.style.width = `${pct}%`;
+    const meter = h('div.meter', { cls: pct >= 100 ? 'full' : pct >= 90 ? 'hot' : '', role: 'img', 'aria-label': `${pct}% of the player limit` }, bar);
+    const give = button('GIVE A BONUS', 'gift', 'btn-primary', () => bonusSheet(() => route(true)));
     view.show(
-      'HOME',
+      banner,
+      h('section.section', null, sectionHead('NEEDS YOU', h('span.meta', { text: `As of ${timeOf(Date.now())}, India time` })), needBox),
       h(
-        'div.tiles',
+        'section.section',
         null,
-        tile('WITHDRAWALS WAITING', num(d.withdrawals.n), `${num(d.withdrawals.coins)} coins to pay`, '#/withdrawals', d.withdrawals.n > 0),
-        tile('PLAYERS', num(d.accounts), `limit ${num(d.limit)}, ${num(d.blocked)} blocked, ${num(d.moved)} moved`, '#/users'),
-        tile('PLAYING NOW', num(d.seen5m), `last 5 minutes; ${num(d.seen24h)} in 24 hours`, '#/users'),
-        tile('NEW TODAY', num(d.new_today), 'accounts made today', hrefOf('users', { sort: 'created' })),
-        tile(DEP, num(d.deposit), 'in all wallets', hrefOf('users', { sort: 'deposit' })),
-        tile(WIN, num(d.winning), 'in all wallets', hrefOf('users', { sort: 'winning' })),
-        tile('IN ROOMS NOW', num(d.escrow), 'coins held by open and running rooms', '#/rooms'),
-        tile('ROOMS', `${num(d.rooms.open)} open`, `${num(d.rooms.running)} running`, '#/rooms'),
-        tile('PAID TODAY', `₹${d.orders_today.inr}`, plural(d.orders_today.n, 'coin order', 'coin orders'), hrefOf('tx', { tab: 'orders', state: 'paid' })),
-        d.orphans && d.orphans.n > 0
-          ? tile('TO REFUND BY UPI', `₹${d.orphans.inr}`, `${plural(d.orphans.n, 'payment', 'payments')} after a delete: no coins went anywhere`, hrefOf('tx', { tab: 'orders', state: 'orphan' }), true)
-          : null,
+        sectionHead('AT A GLANCE'),
+        h(
+          'div.grid.grid-stats',
+          null,
+          stat('#/users', 'PLAYERS', 'users', [num(d.accounts), h('small', { text: `of ${num(d.limit)}` })], `${num(d.blocked)}\u00a0blocked, ${num(d.moved)}\u00a0moved`, meter),
+          stat('#/users', 'ONLINE NOW', 'phone', num(d.seen5m), `${num(d.seen24h)} in 24 hours`),
+          stat(hrefOf('users', { sort: 'created' }), 'NEW TODAY', 'user', num(d.new_today), 'since midnight'),
+          stat(hrefOf('tx', { tab: 'orders', state: 'paid' }), 'PAID TODAY', 'receipt', rupees(d.orders_today.inr), plural(d.orders_today.n, 'coin order', 'coin orders')),
+        ),
       ),
-      h('div.grid2', null, status, bonusCard()),
+      h(
+        'section.section',
+        null,
+        sectionHead('MONEY IN THE GAME'),
+        h(
+          'div.grid.grid-3',
+          null,
+          stat(hrefOf('users', { sort: 'deposit' }), 'COINS', null, [icon('coin'), num(d.deposit)], 'in all DEPOSIT wallets'),
+          stat(hrefOf('users', { sort: 'winning' }), 'DIAMONDS', null, [icon('gem'), num(d.winning)], `in all WINNING wallets: ${rupees(d.winning)} if all are withdrawn`),
+          stat('#/rooms', 'IN ROOMS NOW', 'rooms', num(d.escrow), `fees held by ${num(d.rooms.open)} open and ${num(d.rooms.running)} running rooms`),
+        ),
+      ),
+      downloadsSection(d.downloads),
+      h(
+        'section.section',
+        null,
+        h(
+          'div.grid.grid-2',
+          null,
+          h(
+            'section.card',
+            null,
+            h('div.card-head', null, h('h2.card-title', { text: 'GAME STATUS' }), d.maintenance ? badge('CLOSED', 'bad') : badge('OPEN', 'good')),
+            h(
+              'div.card-body',
+              null,
+              kv([['NOTICE', d.notice ? d.notice : h('span.dim', { text: 'No notice' })]]),
+              h('div.pills', null, FEATURES.map(([k, t]) => pill(t, { off: f[k] === false, ico: f[k] === false ? 'x' : 'check', sr: f[k] === false ? ' off' : ' on' }))),
+              h('div.btns', null, h('a.btn.btn-sm', { href: hrefOf('settings', { key: 'features' }) }, icon('settings'), 'CHANGE IN SETTINGS')),
+            ),
+          ),
+          h(
+            'section.card',
+            null,
+            h('div.card-head', null, icon('gift'), h('h2.card-title', { text: 'BONUS TO ALL' })),
+            h('div.card-body', null, h('p.help', { text: 'Give COINS or DIAMONDS to every open account at once, with a reason the players read.' }), h('div.btns', null, give)),
+          ),
+        ),
+      ),
     );
   }
 
-  // BONUS TO ALL: amount, wallet, reason; PREVIEW shows how many players get it and the total, YES
-  // gives it (the server pays only if the number of players is still the one shown).
-  function bonusCard() {
-    const amount = numberBox({ maxLength: 5, placeholder: 'e.g. 10' });
-    const wallet = radios('WALLET', [['deposit', DEP], ['winning', WIN]], 'deposit');
-    const reason = textBox({ maxLength: 80, placeholder: 'e.g. Welcome bonus' });
+  // BONUS TO ALL: amount, wallet, reason; REVIEW asks the server how many players get it and the
+  // total; YES gives it (the server pays only if the number of players is still the one shown).
+  function bonusSheet(after) {
+    const amount = numInput({ maxLength: 5, placeholder: 'e.g. 10', enterKeyHint: 'next' });
+    const fAmount = field('COINS FOR EACH PLAYER', amount, { hint: 'A whole number from 1 to 10,000.' });
+    const wallet = choice('WALLET', [['deposit', 'COINS', 'DEPOSIT: to play with', 'coin'], ['winning', 'DIAMONDS', 'WINNING: they can withdraw these', 'gem']], 'deposit');
+    // (the wallet comes first, and the amount's label names what it gives: COINS or DIAMONDS)
+    wallet.el.addEventListener('change', () => {
+      fAmount.querySelector('.field-label').textContent = `${wallet.value === 'winning' ? 'DIAMONDS' : 'COINS'} FOR EACH PLAYER`;
+    });
+    const reason = textInput({ maxLength: 80, placeholder: 'e.g. Welcome bonus', enterKeyHint: 'done' });
+    const fReason = field('REASON (PLAYERS READ IT)', reason, { hint: 'Each player reads “Bonus: <reason>” in the coin history. The reason “Welcome bonus” is the one welcome bonus a player has.' });
     const once = h('input', { type: 'checkbox', checked: true });
-    const out = msgLine();
-    const submit = h('button.btn.btn-primary', { type: 'submit', text: 'PREVIEW' });
-    const form = h(
-      'form.form',
-      null,
-      field('COINS FOR EACH PLAYER', amount, 'A whole number from 1 to 10,000.'),
-      wallet.box,
-      field('REASON (PLAYERS READ IT)', reason, 'Each player reads "Bonus: <reason>" in the coin history. The reason "Welcome bonus" (any case) is the player\'s welcome bonus: one per player, so if they later bring this account onto a new phone (RESTORE COINS), the new account\'s own welcome bonus goes back.'),
+    const onceBox = h('label.check', null, once, h('span', { text: 'Only players who never had a bonus with this reason (for “Welcome bonus”: also not the ones who got it when they joined).' }));
+    const words = (w) => (w === 'winning' ? 'DIAMONDS' : 'COINS');
+    const review = (p, count, total) => [
       h(
-        'label.check',
+        'div.receipt',
         null,
-        once,
-        h('span', null, 'Only players who never had a bonus with this reason. For the reason "Welcome bonus" this also leaves out players who got the welcome bonus when they joined.'),
+        h('div.receipt-big', null, icon(p.wallet === 'winning' ? 'gem' : 'coin'), `+${num(p.amount)}`, h('small', { text: `${words(p.wallet)} for each player` })),
+        h(
+          'dl',
+          null,
+          h('dt', { text: 'PLAYERS' }),
+          h('dd', null, h('b', { text: num(count) })),
+          h('dt', { text: 'IN ALL' }),
+          h('dd', { text: `${num(total)} ${words(p.wallet)}` }),
+          h('dt', { text: 'REASON' }),
+          h('dd', { text: p.reason }),
+          h('dt', { text: 'WHO' }),
+          h('dd', { text: p.once ? 'Only players who never had it' : 'Every open account, even if it had it before' }),
+        ),
       ),
-      out,
-      submit,
-    );
-    let ask = null;
-    const lines = (count, total) => [
-      `Give ${num(ask.amount)} ${walletName(ask.wallet)} to ${plural(count, 'player', 'players')}?`,
-      `${num(total)} coins in all. Reason: ${ask.reason}`,
-      ask.once ? 'Players who had this bonus already are left out.' : 'Every open account gets it, even if it had this bonus before.',
+      h('p.help', { text: 'Blocked and moved accounts get nothing.' }),
     ];
-    confirmFlow({
-      form,
-      submit,
-      out,
+    changeSheet({
+      title: 'BONUS TO ALL',
+      key: 'bonus',
+      fields: [wallet.el, fAmount, fReason, onceBox],
+      submit: 'REVIEW',
+      focus: amount,
       async check() {
         const a = intOf(amount.value, 1, 10000);
-        if (a === null) throw new Problem('The coins: a whole number from 1 to 10,000.');
+        if (a === null) throw new Problem(rangeErr(amount.value, 1, 10000), fAmount);
         const r = reason.value.trim();
-        if (!r) throw new Problem('Write the reason: the players read it.');
-        ask = { amount: a, wallet: wallet.value, reason: r, once: once.checked };
+        if (!r) throw new Problem('Write the reason: the players read it.', fReason);
+        const ask = { amount: a, wallet: wallet.value, reason: r, once: once.checked };
         const p = await api('GET', 'bonus/preview', { amount: a, wallet: ask.wallet, reason: r, once: ask.once ? 1 : 0 });
         if (p.count < 1) throw new Problem('No player would get it: every open account had this bonus already, or there are none.');
-        ask.expect = p.count;
-        return { lines: lines(p.count, p.total), yes: 'YES, GIVE IT', danger: false };
+        return { payload: { ...ask, expect: p.count }, sig: JSON.stringify(ask), review: review(ask, p.count, p.total), yes: 'YES, GIVE IT' };
       },
-      async run(op) {
-        try {
-          return await api('POST', 'bonus', { ...ask, op });
-        } catch (e) {
-          if (e instanceof ApiError && e.status === 409 && e.body.err === 'count' && e.body.count > 0) {
-            ask.expect = e.body.count;
-            e.again = { lines: lines(e.body.count, e.body.total), yes: 'YES, GIVE IT', danger: false };
-          }
-          throw e;
-        }
+      run: (p, op) => api('POST', 'bonus', { ...p, op }),
+      again(e, c) {
+        if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'count' || !(e.body.count > 0)) return null;
+        c.payload.expect = e.body.count;
+        return { review: review(c.payload, e.body.count, e.body.total), note: `The number of players changed: ${num(e.body.count)} now. Check it and press YES again.` };
       },
-      done(r) {
-        setMsg(
-          out,
-          r.again
-            ? 'This bonus was given already (the same press arrived twice): nothing more was paid.'
-            : `Done: ${plural(r.count, 'player', 'players')} got ${num(ask.amount)} ${walletName(ask.wallet)} each, ${num(r.total)} in all.`,
-          'good',
-        );
-        amount.value = '';
-        reason.value = '';
+      fieldOf: { amount: fAmount, reason: fReason },
+      done(r, p) {
+        after();
+        return r.again ? 'This bonus was given already: nothing more was paid.' : `Bonus given: ${plural(r.count, 'player', 'players')} got ${num(p.amount)} ${words(p.wallet)} each, ${num(r.total)} in all.`;
       },
     });
-    return card('BONUS TO ALL', h('p.help', { text: 'Gives coins to every open account at once. Blocked and moved accounts get nothing.' }), form);
   }
 
   // ---------------------------------------------------------------- WITHDRAWALS
-  const WD_STATES = [
+  const WD_TABS = [
     ['requested', 'WAITING'],
     ['paid', 'DONE'],
     ['rejected', 'REJECTED'],
     ['all', 'ALL'],
   ];
-  const WD_TEXT = { requested: 'waiting', paid: 'done', rejected: 'rejected' };
-
-  function tabs(items, active) {
-    return h(
-      'div.tabs',
-      { role: 'navigation' },
-      items.map(([key, label, href, count]) =>
-        h('a.tab', { href, cls: key === active ? 'on' : '', 'aria-current': key === active ? 'page' : null }, label, count !== undefined && count !== null ? h('small', { text: num(count) }) : null),
-      ),
-    );
-  }
 
   async function pageWithdrawals(view, params) {
-    const st = WD_STATES.some(([k]) => k === params.get('state')) ? params.get('state') : 'requested';
+    const st = WD_TABS.some(([k]) => k === params.get('state')) ? params.get('state') : 'requested';
     const first = await api('GET', 'withdrawals', { state: st });
     if (!view.live()) return;
-    state.waiting = first.counts.requested.n;
     const c = first.counts;
-    const [list, more] = pager(
-      first,
-      (after) => api('GET', 'withdrawals', { state: st, after }),
-      withdrawalItem,
-      st === 'requested' ? 'Nothing is waiting.' : 'None.',
+    setWaiting(c.requested.n);
+    const counts = {};
+    const seg = h(
+      'nav.seg',
+      { 'aria-label': 'Withdrawals by state' },
+      WD_TABS.map(([k, label]) => {
+        // (on a phone only WAITING's count: the four states fit its width; the others only grow)
+        const n = k === 'all' ? null : h('span.seg-n', { cls: k === 'requested' ? (c.requested.n ? 'warm' : '') : 'wide-only', text: num(c[k].n) });
+        if (n) counts[k] = n;
+        return h('a.seg-a', { href: hrefOf('withdrawals', { state: k === 'requested' ? '' : k }), cls: k === st ? 'on' : '', 'aria-current': k === st ? 'page' : null }, label, n);
+      }),
     );
-    view.show(
-      'WITHDRAWALS',
-      tabs(WD_STATES.map(([k, label]) => [k, label, hrefOf('withdrawals', { state: k }), k === 'all' ? null : c[k].n]), st),
+    const lede =
       st === 'requested'
-        ? h('p.help', {
-            text: `${num(c.requested.n)} waiting, ${num(c.requested.coins)} coins in all, oldest first. Pay each one from your UPI app to the UPI id shown, then mark it DONE. REJECT gives the coins back to the player's ${WIN}.`,
-          })
-        : null,
-      list,
-      more,
-    );
+        ? c.requested.n
+          ? h('p.lede', null, h('b', { text: rupees(c.requested.coins) }), ` to pay for ${plural(c.requested.n, 'request', 'requests')}, oldest first. Pay each one from your UPI app, then press DONE.`)
+          : null
+        : h('p.lede', { text: st === 'all' ? 'Every request, newest first.' : 'Newest first.' });
+    const ctx = { counts, c };
+    const [list, more] = pager({
+      first,
+      more: (after) => api('GET', 'withdrawals', { state: st, after }),
+      row: (w) => wdRow(w, ctx),
+      empty:
+        st === 'requested'
+          ? emptyBox('check', 'NOTHING IS WAITING', 'A new request shows here, oldest first.')
+          : emptyBox('withdraw', { paid: 'NONE PAID YET', rejected: 'NONE REJECTED', all: 'NO WITHDRAWALS YET' }[st], st === 'all' ? 'A player asks for one in the game: WITHDRAW, under DIAMONDS.' : ''),
+    });
+    view.show(seg, lede, list, more);
   }
 
-  function withdrawalItem(w) {
-    const item = h(
-      'div.item',
-      null,
-      h('div.item-top', null, h('span.item-name.big', { text: `${num(w.amount)} coins` }), badge(w.state === 'requested' ? 'waiting' : w.state === 'paid' ? 'done' : 'rejected', WD_TEXT[w.state]), w.player !== 'open' ? badge(w.player) : null),
-      h('div.item-line', null, h('span.lbl', { text: 'PLAYER' }), who(w.pid, w.name)),
-      h('div.copy-row.item-line', null, h('span.lbl', { text: 'UPI' }), h('span.mono', { text: w.upi }), copyButton(w.upi, 'COPY UPI')),
-      h('div.item-line', null, `Asked ${when(w.created)}`),
-      h('div.item-line', null, h('span.lbl', { text: 'ID' }), h('span.mono', { text: w.wid })),
-    );
-    if (w.state === 'requested') item.append(answerForm(w, item));
-    else {
-      item.append(
-        h(
-          'div.item-line',
+  // One request: the rupees to pay, the player, the UPI id to pay to, DONE / REJECT (or the answer).
+  // ctx: the page's counts, kept right after an answer (null on a player's page).
+  function wdRow(w, ctx) {
+    const el = h('div.wd');
+    const draw = () => {
+      const waiting = w.state === 'requested';
+      el.classList.toggle('answered', !waiting);
+      const age = Date.now() - w.created;
+      const tag = waiting
+        ? h('span.badge', { cls: age > DAY_MS ? 'b-bad' : 'b-warm', title: 'Waiting for' }, icon('clock', 'ico-sm'), lasted(age))
+        : w.state === 'paid'
+          ? badge('DONE', 'good')
+          : badge('REJECTED', 'bad');
+      const person = h(
+        'div.who',
+        null,
+        avatar(w.pid, w.name),
+        h('div', null, h('div.name', null, who(w.pid, w.name)), h('div.meta', null, `Asked ${when(w.created)}`, w.player && w.player !== 'open' ? [' ', stateBadge(w.player)] : null)),
+      );
+      let end;
+      if (waiting) {
+        end = h(
+          'div.wd-acts',
+          null,
+          button('REJECT', 'x', 'btn-soft-bad', () => answerSheet(w, 'rejected', update)),
+          button('DONE', 'check', 'btn-primary', () => answerSheet(w, 'paid', update)),
+        );
+      } else {
+        end = h(
+          'div.wd-done',
           null,
           h('b', { text: w.state === 'paid' ? 'DONE' : 'REJECTED' }),
-          ` by ${w.by || '-'}, ${when(w.done_at)}`,
-          w.note ? [h('span.sep', { text: '·' }), w.state === 'paid' ? 'Note: ' : 'Reason: ', w.note] : null,
-        ),
+          ` by ${w.by || '-'}${w.done_at ? `, ${when(w.done_at)}` : ''}`,
+          w.note ? h('div', null, `${w.state === 'paid' ? 'Note' : 'Reason'}: `, w.note) : null,
+        );
+      }
+      el.replaceChildren(
+        h('div.wd-top', null, h('div.wd-amount', null, rupees(w.amount), h('small', { text: `${num(w.amount)} DIAMONDS` })), tag),
+        person,
+        h('div', null, h('div.lbl', { text: w.state === 'requested' ? 'PAY TO UPI ID' : 'UPI ID' }), copyBox(w.upi, 'the UPI id')),
+        end,
       );
-    }
-    return item;
+    };
+    // after an answer (this panel's, or another admin's found by a refusal)
+    const update = (st, by, note) => {
+      const was = w.state;
+      w.state = st;
+      w.by = by;
+      w.note = note;
+      w.done_at = Date.now();
+      draw();
+      if (was !== 'requested' || st === 'requested') return;
+      setWaiting((state.waiting || 1) - 1);
+      if (ctx && ctx.counts.requested) {
+        ctx.c.requested.n = Math.max(0, ctx.c.requested.n - 1);
+        ctx.counts.requested.textContent = num(ctx.c.requested.n);
+        ctx.counts.requested.classList.toggle('warm', ctx.c.requested.n > 0);
+        if (ctx.c[st] && ctx.counts[st]) {
+          ctx.c[st].n += 1;
+          ctx.counts[st].textContent = num(ctx.c[st].n);
+        }
+      }
+    };
+    draw();
+    return el;
   }
 
-  function answerForm(w, item) {
-    const pick = select(
-      [
-        ['', 'Choose: DONE or REJECT'],
-        ['paid', 'DONE: I have paid it'],
-        ['rejected', 'REJECT: coins go back to the player'],
+  function answerSheet(w, action, update) {
+    const paid = action === 'paid';
+    const note = textInput({ maxLength: 120, enterKeyHint: 'done', placeholder: paid ? 'e.g. the UTR of your payment' : '' });
+    const fNote = paid ? field('NOTE', note, { opt: 'OPTIONAL', hint: 'For your records, e.g. the bank reference.' }) : field('REASON (THE PLAYER READS IT)', note);
+    const name = w.name === null ? `deleted player ${short(w.pid)}` : w.name || '(no name)';
+    changeSheet({
+      title: paid ? 'MARK AS PAID' : 'REJECT THIS REQUEST',
+      danger: !paid,
+      oneStep: true,
+      key: `wd:${w.wid}`,
+      top: [
+        h(
+          'div.receipt',
+          null,
+          h('div.receipt-big', null, rupees(w.amount), h('small', { text: paid ? 'paid by you' : 'not paid' })),
+          h('div.receipt-upi', null, h('span.lbl', { text: 'TO UPI ID' }), copyBox(w.upi, 'the UPI id')),
+          h('dl', null, h('dt', { text: 'PLAYER' }), h('dd', { text: name }), h('dt', { text: 'ASKED' }), h('dd', { text: `${when(w.created)} (${ago(w.created)})` })),
+        ),
+        paid
+          ? h('div.msg.msg-info', null, icon('info'), h('span', { text: 'Press YES only after the money has really been sent.' }))
+          : h('div.msg.msg-info', null, icon('info'), h('span', { text: `The ${num(w.amount)} DIAMONDS go back to the player's WINNING wallet. The player reads your reason.` })),
       ],
-      '',
-    );
-    const note = textBox({ maxLength: 120, id: uid('f') });
-    const noteLabel = h('label', { htmlFor: note.id, text: 'NOTE (OPTIONAL), E.G. THE BANK REFERENCE' });
-    pick.addEventListener('change', () => {
-      noteLabel.textContent = pick.value === 'rejected' ? 'REASON (THE PLAYER READS IT)' : 'NOTE (OPTIONAL), E.G. THE BANK REFERENCE';
-    });
-    const out = msgLine();
-    const submit = h('button.btn.btn-primary', { type: 'submit', text: 'SAVE' });
-    const form = h('form.form.item-actions', null, field('ANSWER', pick), h('div.field', null, noteLabel, note), out, submit);
-    let action = '';
-    confirmFlow({
-      form,
-      submit,
-      out,
+      fields: [fNote],
+      submit: paid ? 'YES, I PAID IT' : 'YES, REJECT',
+      focus: paid ? null : note,
       check() {
-        action = pick.value;
-        if (!action) throw new Problem('Choose DONE or REJECT.');
-        if (action === 'rejected' && !note.value.trim()) throw new Problem('Write the reason: the player reads it.');
-        return action === 'paid'
-          ? { lines: [`Mark ${num(w.amount)} coins to ${w.upi} as DONE?`, 'Only after the money has really been sent.'], yes: 'YES, DONE' }
-          : { lines: [`REJECT ${num(w.amount)} coins to ${w.upi}?`, `The coins go back to the player's ${WIN}.`], yes: 'YES, REJECT', danger: true };
+        const n = note.value.trim();
+        if (!paid && !n) throw new Problem('Write the reason: the player reads it.', fNote);
+        return { payload: { wid: w.wid, action, note: n }, sig: `${action}|${n}` };
       },
-      run: (op) => api('POST', 'withdrawals/answer', { wid: w.wid, action, note: note.value.trim(), op }),
-      done(r) {
-        if (state.waiting) state.waiting = Math.max(0, state.waiting - (r.again ? 0 : 1));
-        drawNav('withdrawals');
-        const text = r.state === 'paid' ? 'Marked DONE.' : `Rejected: ${num(w.amount)} coins went back to the player's ${WIN}.`;
-        const moved = r.back_to && r.back_to !== w.pid ? [' (to the account the player moved to: ', who(r.back_to), ')'] : null;
-        form.replaceWith(h('p.msg.msg-good', null, r.again ? 'This was answered already by the same press: nothing more changed. ' : '', text, moved));
-        const b = item.querySelector('.badge');
-        if (b) b.replaceWith(badge(r.state === 'paid' ? 'done' : 'rejected', WD_TEXT[r.state]));
+      run: (p, op) => api('POST', 'withdrawals/answer', { ...p, op }),
+      fieldOf: { note: fNote, reason: fNote },
+      conflict(e, s) {
+        if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'state') return false;
+        s.close(true);
+        update(e.body.state || 'paid', e.body.by || '', '');
+        toast(`Answered already${e.body.by ? ` by ${e.body.by}` : ''}: nothing changed.`, 'bad');
+        return true;
+      },
+      done(r, p) {
+        update(r.state, state.user, p.note);
+        if (r.again) return 'This was answered already by the same press: nothing more changed.';
+        if (r.state === 'paid') return `Marked DONE: ${rupees(w.amount)} to ${w.upi}.`;
+        const moved = r.back_to && r.back_to !== w.pid ? ' (to the account the player moved to)' : '';
+        return `Rejected: ${num(w.amount)} DIAMONDS went back to ${name}${moved}.`;
       },
     });
-    return form;
   }
 
   // ---------------------------------------------------------------- USERS
   const SORTS = [
-    ['seen', 'LAST SEEN, NEWEST FIRST'],
-    ['deposit', `MOST ${DEP}`],
-    ['winning', `MOST ${WIN}`],
-    ['created', 'NEWEST ACCOUNTS'],
+    ['seen', 'LAST SEEN'],
+    ['deposit', 'MOST COINS'],
+    ['winning', 'MOST DIAMONDS'],
+    ['created', 'NEWEST'],
   ];
+
+  // The search box of a list (Enter searches; X empties it). label: what a screen reader says;
+  // hint: the short placeholder that fits a phone.
+  function searchForm(value, label, hint, submit) {
+    const input = h('input.input', { type: 'search', value, maxLength: 40, placeholder: hint, 'aria-label': label, autocomplete: 'off', spellcheck: false, enterKeyHint: 'search' });
+    const x = h('button.icon-btn', { type: 'button', title: 'Clear the search', 'aria-label': 'Clear the search', hidden: !value }, icon('x'));
+    input.addEventListener('input', () => {
+      x.hidden = !input.value;
+    });
+    x.addEventListener('click', () => {
+      input.value = '';
+      x.hidden = true;
+      if (value) submit('');
+      else input.focus();
+    });
+    const form = h('form.search', { role: 'search', noValidate: true }, icon('search'), input, x);
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      input.blur();
+      submit(input.value.trim());
+    });
+    return form;
+  }
 
   async function pageUsers(view, params) {
     const q = (params.get('q') || '').trim().slice(0, 40);
     const sort = SORTS.some(([k]) => k === params.get('sort')) ? params.get('sort') : 'seen';
     const first = await api('GET', 'users', { q, sort });
     if (!view.live()) return;
-    const search = h('input', { type: 'search', value: q, maxLength: 40, placeholder: 'A name, or the start of an id', autocomplete: 'off', spellcheck: false });
-    const order = select(SORTS, sort);
-    const form = h('form.filters', { noValidate: true, role: 'search' }, field('SEARCH', search), field('ORDER', order), h('button.btn.btn-primary', { type: 'submit', text: 'SEARCH' }));
-    form.addEventListener('submit', (ev) => {
-      ev.preventDefault();
-      go(hrefOf('users', { q: search.value.trim(), sort: order.value === 'seen' ? '' : order.value }));
+    const sortQ = sort === 'seen' ? '' : sort;
+    const head = h('div.rows-head.uhead', { 'aria-hidden': 'true' }, ['PLAYER', 'COINS', 'DIAMONDS', 'LAST SEEN', 'GAME', 'STATE'].map((t, i) => h('span', { cls: i === 1 || i === 2 ? 'cell-r' : '', text: t })));
+    const [list, more] = pager({
+      first,
+      more: (after) => api('GET', 'users', { q, sort, after }),
+      row: userRow,
+      head,
+      empty: q ? emptyBox('search', 'NO PLAYER FOUND', 'Try a part of the name, or the first characters of the id.') : emptyBox('users', 'NO PLAYERS YET', ''),
     });
-    order.addEventListener('change', () => form.requestSubmit());
-    const head = h('div.uhead', null, ['NAME', 'ID', DEP, WIN, 'LAST SEEN', 'VERSION', 'STATE'].map((t) => h('span', { text: t })));
-    const [list, more] = pager(first, (after) => api('GET', 'users', { q, sort, after }), userRow, q ? 'No player has this name or id.' : 'No players yet.', head);
-    view.show('USERS', form, h('p.help', { text: q ? `${plural(first.count, 'player', 'players')} found.` : `${plural(first.count, 'player', 'players')} in all.` }), list, more);
+    view.show(
+      h('div.toolbar', null, searchForm(q, 'Search players: a name or the start of an id', 'Name or id', (t) => go(hrefOf('users', { q: t, sort: sortQ })))),
+      h(
+        'nav.chips',
+        { 'aria-label': 'Order' },
+        SORTS.map(([k, label]) => h('a.chip', { href: hrefOf('users', { q, sort: k === 'seen' ? '' : k }), cls: k === sort ? 'on' : '', 'aria-current': k === sort ? 'true' : null, text: label })),
+      ),
+      h('p.lede', null, h('b', { text: plural(first.count, 'player', 'players') }), q ? ` found for “${q}”.` : ' in all.'),
+      list,
+      more,
+    );
   }
 
   function userRow(u) {
     return h(
-      'a.item.urow',
+      'a.row.urow',
       { href: userHref(u.id) },
-      h('span.u-name', { text: u.name || '(no name)' }),
-      h('span.u-state', null, badge(u.state)),
-      h('span.u-dep', null, h('span.lbl', { text: 'DEPOSIT' }), num(u.deposit)),
-      h('span.u-win', null, h('span.lbl', { text: 'WINNING' }), num(u.winning)),
-      h('span.u-idver', null, h('span.u-id.mono', { text: short(u.id) }), h('span.u-sep', { text: ' · ' }), h('span.u-ver', { text: u.ver ? `v${u.ver}` : 'v-' })),
-      h('span.u-seen', { text: ago(u.seen) }),
+      h(
+        'div.who',
+        null,
+        avatar(u.id, u.name),
+        h(
+          'div',
+          null,
+          h('div.name.one', { text: u.name || '(no name)' }),
+          h('div.meta.u-sub', null, h('span.mono', { text: short(u.id) }), h('span.dotsep', { text: ago(u.seen) }), u.state !== 'open' ? [' ', stateBadge(u.state)] : null),
+        ),
+      ),
+      h('span.u-coins', null, money(u.deposit, 'deposit')),
+      h('span.u-gems', null, money(u.winning, 'winning')),
+      h('span.u-seen.meta', { text: ago(u.seen) }),
+      h('span.u-ver.meta', { text: verText(u.ver) }),
+      h('span.u-state', null, u.state !== 'open' ? stateBadge(u.state) : null),
     );
   }
 
   // ---------------------------------------------------------------- one player
+  let lastTab = { id: '', key: '' };
+  // the player page's DETAILS: open or folded as the owner left it (null: by the screen's width)
+  let detailsOpen = null;
+
+  // Tabs (arrow keys move between them); items: [{key, text, n, build()}], built when first shown.
+  function tabsBox(label, items, startKey, onPick) {
+    const bar = h('div.seg', { role: 'tablist', 'aria-label': label });
+    const tabs = [];
+    const panels = [];
+    const built = [];
+    const pick = (i, focus) => {
+      tabs.forEach((b, j) => {
+        const on = i === j;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+        b.tabIndex = on ? 0 : -1;
+        panels[j].hidden = !on;
+      });
+      if (!built[i]) {
+        put(panels[i], [items[i].build()]);
+        built[i] = true;
+      }
+      if (focus) tabs[i].focus();
+      showIn(bar, tabs[i]);
+      if (onPick) onPick(items[i].key);
+    };
+    items.forEach((it, i) => {
+      const tid = uid('tab');
+      const pid = uid('panel');
+      const b = h(
+        'button.seg-a',
+        { type: 'button', role: 'tab', id: tid, 'aria-controls': pid, 'aria-selected': 'false', tabIndex: -1 },
+        it.text,
+        it.n !== undefined && it.n !== null ? h('span.seg-n', { text: it.n }) : null,
+      );
+      b.addEventListener('click', () => pick(i));
+      tabs.push(b);
+      panels.push(h('div.tab-panel', { role: 'tabpanel', id: pid, 'aria-labelledby': tid, hidden: true, tabIndex: 0 }));
+    });
+    bar.addEventListener('keydown', (ev) => {
+      const i = tabs.indexOf(document.activeElement);
+      if (i < 0) return;
+      const j = { ArrowRight: (i + 1) % tabs.length, ArrowLeft: (i - 1 + tabs.length) % tabs.length, Home: 0, End: tabs.length - 1 }[ev.key];
+      if (j === undefined) return;
+      ev.preventDefault();
+      pick(j, true);
+    });
+    put(bar, tabs);
+    pick(Math.max(0, items.findIndex((x) => x.key === startKey)));
+    return h('div', null, bar, panels);
+  }
+
   async function pageUser(view, params, id) {
     if (!ID_RE.test(id)) throw new ApiError(400, { msg: 'That is not a player id (32 characters 0-9 a-f).' });
     const [d, gifts] = await Promise.all([api('GET', 'user', { id }), api('GET', 'ledger', { pid: id, kind: 'gift' })]);
     if (!view.live()) return;
     const a = d.account;
-    const reload = () => route();
     const name = a ? a.name || '(no name)' : d.deleted && d.deleted.name ? d.deleted.name : `deleted player ${short(id)}`;
-    const top = [];
+    view.title('PLAYER', name);
+    const reload = () => route(true);
+    const banners = [];
     if (!a) {
-      top.push(
-        card(
+      banners.push(
+        h(
+          'div.banner.banner-bad',
           null,
-          h('p', null, badge('deleted'), ' ', d.deleted ? `Deleted ${when(d.deleted.at)} by ${d.deleted.by}. Reason: ${d.deleted.reason || '-'}` : 'This account is not there any more.'),
-          h('p.help', { text: 'Its history stays below.' }),
+          icon('trash'),
+          h(
+            'div.banner-body',
+            null,
+            h('b', { text: 'DELETED' }),
+            h('p', { text: d.deleted ? `Deleted ${when(d.deleted.at)} by ${d.deleted.by}. Reason: ${d.deleted.reason || '-'}` : 'This account is not there any more.' }),
+            h('p', { text: 'Its history stays on this page.' }),
+          ),
         ),
       );
-    } else {
-      if (a.state === 'blocked') {
-        top.push(
+    } else if (a.state === 'blocked') {
+      banners.push(
+        h(
+          'div.banner.banner-bad',
+          null,
+          icon('block'),
           h(
-            'section.card.card-warn',
+            'div.banner-body',
             null,
-            h('h3', { text: 'BLOCKED' }),
-            h('p', { text: d.block ? `Blocked ${when(d.block.at)} by ${d.block.by}. Reason: ${d.block.reason || '-'}` : 'Blocked.' }),
-            h('p.help', { text: 'The game refuses this account: no matches, coins or chat. Its coins stay. UNBLOCK opens it again.' }),
+            h('b', { text: 'BLOCKED' }),
+            d.block ? h('p', { text: `Blocked ${when(d.block.at)} by ${d.block.by}. Reason: ${d.block.reason || '-'}` }) : null,
+            h('p', { text: 'The game refuses this player: no matches, coins or chat. The coins stay.' }),
+            h('div.btns', null, button('UNBLOCK', 'unlock', 'btn-sm', () => unblockSheet(a, reload))),
           ),
-        );
-      }
-      if (a.state === 'moved') {
-        top.push(
-          card(
-            'MOVED TO ANOTHER PHONE',
-            h('p', null, 'A recovery moved this player to a new account: ', who(a.moved_to, a.moved_to_name), `, ${when(a.closed_at)}. Its coins are there now; change them there.`),
+        ),
+      );
+    } else if (a.state === 'moved') {
+      banners.push(
+        h(
+          'div.banner.banner-info',
+          null,
+          icon('phone'),
+          h(
+            'div.banner-body',
+            null,
+            h('b', { text: 'MOVED TO A NEW PHONE' }),
+            h('p', null, 'A recovery moved this player to a new account, ', when(a.closed_at), '. The coins are there now: change them there.'),
+            h('div.btns', null, h('a.btn.btn-sm', { href: userHref(a.moved_to) }, icon('user'), 'OPEN THE NEW ACCOUNT')),
           ),
-        );
-      }
-      top.push(
+        ),
+      );
+    }
+
+    const hero = h(
+      'section.card.hero',
+      null,
+      avatar(id, a ? a.name : name, true),
+      h(
+        'div.hero-text',
+        null,
+        h('h2.hero-name', { text: name }),
+        h('div.hero-badges', null, stateBadge(a ? a.state : 'deleted'), a && a.active ? badge('IN A ROOM', 'warm') : null),
+        a ? h('p.meta', null, `Game ${verText(a.ver)}`, h('span.dotsep', { text: `seen ${ago(a.seen)}` })) : null,
+        copyBox(id, 'the player id'),
+      ),
+    );
+    const main = [hero];
+    if (a) {
+      main.push(
         h(
           'div.wallets',
           null,
-          h('div.wallet.wallet-dep', null, h('span', { text: DEP }), h('b', { text: num(a.deposit) })),
-          h('div.wallet.wallet-win', null, h('span', { text: WIN }), h('b', { text: num(a.winning) })),
+          h('div.wallet', null, h('div.wallet-label', null, icon('coin'), 'COINS', badge('DEPOSIT')), fit(h('div.wallet-value', { text: num(a.deposit) })), h('small', { text: 'to play with' })),
+          h('div.wallet', null, h('div.wallet-label', null, icon('gem'), 'DIAMONDS', badge('WINNING')), fit(h('div.wallet-value', { text: num(a.winning) })), h('small', { text: `${rupees(a.winning)} if withdrawn` })),
         ),
       );
-    }
-    const info = a
-      ? card(
-          'PLAYER',
+      const acts = [];
+      if (a.state !== 'moved') {
+        acts.push(button('ADD', 'plus', '', () => coinsSheet(a, 'add', reload)), button('MINUS', 'minus', '', () => coinsSheet(a, 'minus', reload)));
+      }
+      if (a.state === 'open') acts.push(button('BLOCK', 'block', 'btn-soft-bad', () => blockSheet(a, reload)));
+      if (a.state === 'blocked') acts.push(button('UNBLOCK', 'unlock', '', () => unblockSheet(a, reload)));
+      // never DELETE a blocked player: its phone would be back at once as a new player
+      if (a.state !== 'blocked') acts.push(button('DELETE', 'trash', 'btn-soft-bad', () => deleteSheet(a, reload)));
+      main.push(h('div.acts', null, acts));
+      if (a.state === 'blocked') main.push(h('p.help', { text: 'No DELETE while blocked: a deleted phone starts again at once as a new player, with the welcome bonus. To let it start again, UNBLOCK, then DELETE.' }));
+      // DETAILS folds away on a phone (the history tabs come first there); open on a wide screen
+      const det = h(
+        'details.card.fold',
+        null,
+        h('summary.fold-head', null, h('h2.card-title', { text: 'DETAILS' }), h('span.fold-sum', { text: `Joined ${dateOf(a.created)} · game ${verText(a.ver)}` }), icon('chev', 'fold-chev')),
+        h(
+          'div.card-body',
+          null,
           kv([
-            ['NAME', a.name || '(no name)'],
-            ['STATE', badge(a.state)],
-            ['ID', h('span.copy-row', null, h('span.mono', { text: a.id }), copyButton(a.id, 'COPY ID'))],
-            ['VERSION', a.ver ? `v${a.ver}` : '-'],
             ['JOINED', when(a.created)],
             ['LAST SEEN', `${when(a.seen)} (${ago(a.seen)})`],
+            ['GAME', verText(a.ver)],
             ['COINS BOUGHT', num(a.paid_coins)],
-            ['RECOVERY CODE', a.has_code ? 'set' : 'not set'],
-            ['CLOUD SAVE', a.restore_at ? when(a.restore_at) : 'none'],
-            ['IN A ROOM NOW', a.active ? ['yes: ', h('a.mono', { href: hrefOf('tx', { ref: a.active }), text: a.active })] : 'no'],
+            ['RECOVERY CODE', a.has_code ? 'Set' : 'Not set'],
+            ['CLOUD SAVE', a.restore_at ? when(a.restore_at) : 'None'],
+            ['IN A ROOM NOW', a.active ? h('a.mono.ref', { href: hrefOf('tx', { ref: a.active }), text: a.active }) : 'No'],
+            a.state === 'moved' ? ['MOVED TO', who(a.moved_to, a.moved_to_name)] : null,
             d.moved_from.length ? ['MOVED FROM', d.moved_from.map((m, i) => [i ? ', ' : '', who(m.id, m.name)])] : null,
           ]),
-        )
-      : card('PLAYER', kv([['ID', h('span.copy-row', null, h('span.mono', { text: id }), copyButton(id, 'COPY ID'))]]));
-    const actions = [];
-    if (a) {
-      if (a.state !== 'moved') actions.push(coinsCard(a, reload));
-      if (a.state === 'open') actions.push(blockCard(a, reload));
-      if (a.state === 'blocked') actions.push(unblockCard(a, reload));
-      // never DELETE a blocked player: its phone would be back at once as a new player
-      if (a.state !== 'blocked') actions.push(deleteCard(a, reload));
+        ),
+      );
+      det.open = detailsOpen === null ? window.matchMedia('(min-width: 1000px)').matches : detailsOpen;
+      det.addEventListener('toggle', () => {
+        detailsOpen = det.open;
+      });
+      main.push(det);
     }
-    const [ledgerList, ledgerMore] = pager(d.ledger, (before) => api('GET', 'ledger', { pid: id, before }), (r) => ledgerRow(r, false), 'No coin history.');
-    const [giftList, giftMore] = pager(gifts, (before) => api('GET', 'ledger', { pid: id, kind: 'gift', before }), (r) => ledgerRow(r, false), 'No gifts sent or received.');
-    view.show(
-      name,
-      ...top,
-      h('div.grid2', null, info, actions.length ? h('div', null, actions) : null),
-      h('h3.card-title.section-gap', { text: 'COIN HISTORY' }),
-      ledgerList,
-      ledgerMore,
-      h('h3.card-title', { text: 'GIFTS' }),
-      giftList,
-      giftMore,
-      h('h3.card-title', { text: 'WITHDRAWALS' }),
-      simpleList(d.withdrawals, (w) => withdrawalItem({ ...w, pid: id, name: a ? a.name : null, player: a ? a.state : 'deleted' }), 'No withdrawals.'),
-      h('h3.card-title', { text: 'ROOMS' }),
-      simpleList(d.rooms, (r) => playerRoomRow(r), 'No paid rooms.'),
-      h('h3.card-title', { text: 'COIN ORDERS' }),
-      simpleList(d.orders, orderRow, 'No coin orders.'),
-      h('h3.card-title', { text: 'ADMIN ACTIONS' }),
-      simpleList(d.log, (l) => logRow({ ...l, target: id, name: a ? a.name : null }), 'No admin action on this player.'),
-      h('div.btns', null, h('a.btn.btn-small', { href: hrefOf('log', { target: id }), text: 'ALL OF THEM IN THE AUDIT LOG' })),
-    );
-  }
 
-  const simpleList = (rows, row, empty) => h('div.list', null, rows.length ? rows.map(row) : h('div.list-empty', { text: empty }));
-
-  function confirmName(a) {
-    return textBox({ maxLength: 80, placeholder: `${a.name || ''} or ${short(a.id)}`, autocapitalize: 'none' });
+    const mineHead = h('div.rows-head.lhead', { 'aria-hidden': 'true' }, ['WHEN', 'WHAT', 'COINS', 'DIAMONDS', 'BALANCE'].map((t, i) => h('span', { cls: i > 1 ? 'cell-r' : '', text: t })));
+    const pState = a ? a.state : 'deleted';
+    const upTo = (list) => (list.length >= 20 ? '20+' : list.length);
+    const items = [
+      {
+        key: 'history',
+        text: 'COIN HISTORY',
+        build: () => pager({ first: d.ledger, more: (before) => api('GET', 'ledger', { pid: id, before }), row: (r) => ledgerRow(r, true), head: mineHead, cls: 'mine', empty: emptyBox('tx', 'NO COIN HISTORY', '') }),
+      },
+      {
+        key: 'gifts',
+        text: 'GIFTS',
+        build: () =>
+          pager({ first: gifts, more: (before) => api('GET', 'ledger', { pid: id, kind: 'gift', before }), row: (r) => ledgerRow(r, true), head: mineHead.cloneNode(true), cls: 'mine', empty: emptyBox('gift', 'NO GIFTS', 'None sent or received.') }),
+      },
+      {
+        key: 'withdrawals',
+        text: 'WITHDRAWALS',
+        n: upTo(d.withdrawals),
+        build: () => [
+          rowsOf(d.withdrawals, (w) => wdRow({ ...w, pid: id, name: a ? a.name : null, player: pState }, null), emptyBox('withdraw', 'NO WITHDRAWALS', '')),
+          d.withdrawals.length >= 20 ? h('p.help.more', { text: 'The last 20.' }) : null,
+        ],
+      },
+      { key: 'rooms', text: 'ROOMS', n: upTo(d.rooms), build: () => rowsOf(d.rooms, playerRoomRow, emptyBox('rooms', 'NO PAID ROOMS', '')) },
+      {
+        key: 'orders',
+        text: 'COIN ORDERS',
+        n: upTo(d.orders),
+        build: () => [rowsOf(d.orders, orderRow, emptyBox('receipt', 'NO COIN ORDERS', '')), d.orders.length >= 20 ? h('div.more', null, h('a.btn.btn-sm', { href: hrefOf('tx', { tab: 'orders', q: id }), text: 'ALL OF THEM' })) : null],
+      },
+      {
+        key: 'admin',
+        text: 'AUDIT LOG',
+        n: upTo(d.log),
+        build: () => [
+          rowsOf(d.log, (l) => logRow({ ...l, target: id, name: a ? a.name : null }, true), emptyBox('log', 'NO ADMIN ACTION', 'Nothing was done to this player in this panel.')),
+          h('div.more', null, h('a.btn.btn-sm', { href: hrefOf('log', { target: id }) }, icon('log'), 'ALL OF THEM IN THE AUDIT LOG')),
+        ],
+      },
+    ];
+    const startKey = lastTab.id === id ? lastTab.key : 'history';
+    const tabs = tabsBox('History of this player', items, startKey, (k) => {
+      lastTab = { id, key: k };
+    });
+    view.show(...banners, h('div.player', null, h('div.player-main', null, main), h('div.player-side', null, tabs)));
   }
 
   function nameMatches(a, typed) {
-    const t = typed.trim();
-    return !!t && ((a.name && t.toLowerCase() === a.name.toLowerCase()) || t.toLowerCase() === short(a.id));
+    const t = typed.trim().toLowerCase();
+    return !!t && ((!!a.name && t === a.name.toLowerCase()) || t === short(a.id));
   }
 
-  function coinsCard(a, reload) {
-    const action = radios('ADD OR MINUS', [['add', 'ADD'], ['minus', 'MINUS']], 'add');
-    const wallet = radios('WALLET', [['deposit', DEP], ['winning', WIN]], 'deposit');
-    const amount = numberBox({ maxLength: 6, placeholder: 'e.g. 50' });
-    const reason = textBox({ maxLength: 120 });
-    const out = msgLine();
-    const submit = h('button.btn.btn-primary', { type: 'submit', text: 'CHECK' });
-    const form = h('form.form', null, action.box, wallet.box, field('AMOUNT', amount, 'A whole number from 1 to 100,000.'), field('REASON (THE PLAYER READS IT)', reason), out, submit);
-    let ask = null;
-    confirmFlow({
-      form,
-      submit,
-      out,
+  function confirmField(a) {
+    const typed = textInput({ maxLength: 80, autocapitalize: 'none', enterKeyHint: 'done' });
+    const f = field("TYPE THE PLAYER'S NAME TO CONFIRM", typed, { hint: `Or the first 8 characters of the id: ${short(a.id)}` });
+    return { typed, f };
+  }
+
+  // ADD or MINUS: the form, then what the wallet will be, then YES.
+  function coinsSheet(a, action, reload) {
+    const what = choice('ADD OR MINUS', [['add', 'ADD', null, 'plus'], ['minus', 'MINUS', null, 'minus']], action);
+    const wallet = choice('WALLET', [['deposit', 'COINS', `DEPOSIT: has ${num(a.deposit)}`, 'coin'], ['winning', 'DIAMONDS', `WINNING: has ${num(a.winning)}`, 'gem']], 'deposit');
+    const amount = numInput({ maxLength: 6, placeholder: 'e.g. 50', enterKeyHint: 'next' });
+    const fAmount = field('AMOUNT', amount, { hint: `A whole number from 1 to ${num(100000)}.` });
+    const reason = textInput({ maxLength: 120, enterKeyHint: 'done' });
+    const fReason = field('REASON (THE PLAYER READS IT)', reason);
+    changeSheet({
+      title: 'ADD OR MINUS',
+      key: `coins:${a.id}`,
+      top: [playerChip(a)],
+      fields: [what.el, wallet.el, fAmount, fReason],
+      submit: 'REVIEW',
+      focus: amount,
       check() {
         const n = intOf(amount.value, 1, 100000);
-        if (n === null) throw new Problem('The amount: a whole number from 1 to 100,000.');
+        if (n === null) throw new Problem(rangeErr(amount.value, 1, 100000), fAmount);
         const r = reason.value.trim();
-        if (!r) throw new Problem('Write the reason: the player reads it.');
-        ask = { id: a.id, action: action.value, wallet: wallet.value, amount: n, reason: r };
-        const add = ask.action === 'add';
+        if (!r) throw new Problem('Write the reason: the player reads it.', fReason);
+        const p = { id: a.id, action: what.value, wallet: wallet.value, amount: n, reason: r };
+        const add = p.action === 'add';
+        const gem = p.wallet === 'winning';
+        const have = gem ? a.winning : a.deposit;
+        const word = gem ? 'DIAMONDS' : 'COINS';
+        if (!add && n > have) throw new Problem(`This player has only ${num(have)} ${word}.`, fAmount);
         return {
-          lines: [`${add ? 'ADD' : 'MINUS'} ${num(n)} ${walletName(ask.wallet)} ${add ? 'to' : 'from'} ${a.name || short(a.id)}?`, `The player reads "${add ? 'Added' : 'Removed'} by admin: ${r}".`],
+          payload: p,
+          sig: JSON.stringify(p),
           yes: add ? 'YES, ADD' : 'YES, MINUS',
           danger: !add,
+          review: [
+            playerChip(a),
+            h(
+              'div.receipt',
+              null,
+              h('div.receipt-big', { cls: add ? 'plus' : 'minus' }, icon(gem ? 'gem' : 'coin'), `${add ? '+' : '−'}${num(n)}`, h('small', { text: `${word} (${gem ? 'WINNING' : 'DEPOSIT'})` })),
+              h(
+                'dl',
+                null,
+                h('dt', { text: word }),
+                h('dd', null, `${num(have)} → `, h('b', { text: num(add ? have + n : have - n) })),
+                h('dt', { text: 'PLAYER READS' }),
+                h('dd', { text: `${add ? 'Added' : 'Removed'} by admin: ${r}` }),
+              ),
+            ),
+          ],
         };
       },
-      run: (op) => api('POST', 'user/coins', { ...ask, op }),
+      run: (p, op) => api('POST', 'user/coins', { ...p, op }),
+      fieldOf: { amount: fAmount, reason: fReason },
       done(r) {
-        setFlash(r.again ? 'This was done already (the same press arrived twice): nothing more changed.' : `Done. Now ${DEP} ${num(r.deposit)}, ${WIN} ${num(r.winning)}.`);
         reload();
+        return r.again ? 'This was done already: nothing more changed.' : `Done. ${a.name || 'The player'} has ${num(r.deposit)} COINS and ${num(r.winning)} DIAMONDS now.`;
       },
     });
-    return card('ADD OR MINUS COINS', form);
   }
 
-  function blockCard(a, reload) {
-    const reason = textBox({ maxLength: 120 });
-    const typed = confirmName(a);
-    const out = msgLine();
-    const submit = h('button.btn.btn-danger', { type: 'submit', text: 'BLOCK' });
-    const form = h(
-      'form.form',
-      null,
-      h('p.help', { text: 'The game refuses a blocked player at once: no matches, coins or chat logins. The coins stay. You can UNBLOCK later.' }),
-      field('REASON', reason),
-      field("TYPE THE PLAYER'S NAME TO CONFIRM", typed, `Or the first 8 characters of the id: ${short(a.id)}`),
-      out,
-      submit,
-    );
-    confirmFlow({
-      form,
-      submit,
-      out,
+  function blockSheet(a, reload) {
+    const reason = textInput({ maxLength: 120, enterKeyHint: 'next' });
+    const fReason = field('REASON', reason, { hint: 'Kept in the audit log.' });
+    const { typed, f: fTyped } = confirmField(a);
+    changeSheet({
+      title: 'BLOCK THIS PLAYER',
+      danger: true,
+      oneStep: true,
+      key: `block:${a.id}`,
+      top: [playerChip(a), h('ul.note-list', null, h('li', { text: 'The game refuses this player at once: no matches, coins or chat.' }), h('li', { text: 'The coins stay. UNBLOCK lets the player play again.' }))],
+      fields: [fReason, fTyped],
+      submit: 'YES, BLOCK',
+      focus: reason,
       check() {
-        if (!reason.value.trim()) throw new Problem('Write the reason.');
-        if (!nameMatches(a, typed.value)) throw new Problem("That is not this player's name (or the first 8 characters of the id).");
-        return { lines: [`BLOCK ${a.name || short(a.id)}?`, `Reason: ${reason.value.trim()}`], yes: 'YES, BLOCK', danger: true };
+        const r = reason.value.trim();
+        if (!r) throw new Problem('Write the reason.', fReason);
+        if (!nameMatches(a, typed.value)) throw new Problem("That is not this player's name (or the first 8 characters of the id).", fTyped);
+        return { payload: { id: a.id, reason: r, confirm: typed.value.trim() }, sig: `${r}|${typed.value.trim()}` };
       },
-      run: (op) => api('POST', 'user/block', { id: a.id, reason: reason.value.trim(), confirm: typed.value.trim(), op }),
+      run: (p, op) => api('POST', 'user/block', { ...p, op }),
+      fieldOf: { reason: fReason, confirm: fTyped },
       done(r) {
-        setFlash(r.again ? 'Blocked already by the same press.' : 'Blocked. The game refuses this player now.');
         reload();
+        return r.again ? 'Blocked already by the same press.' : `Blocked. The game refuses ${a.name || 'this player'} now.`;
       },
     });
-    return h('section.card.card-danger', null, h('h3', { text: 'BLOCK' }), form);
   }
 
-  function unblockCard(a, reload) {
-    const reason = textBox({ maxLength: 120 });
-    const out = msgLine();
-    const submit = h('button.btn.btn-primary', { type: 'submit', text: 'UNBLOCK' });
-    const form = h(
-      'form.form',
-      null,
-      h('p.help', {
-        text: 'A blocked player cannot be deleted: its phone would start again at once as a new player, with the welcome bonus. To keep the player out, keep the block. To let the phone start again, UNBLOCK, then DELETE.',
-      }),
-      field('REASON (OPTIONAL)', reason),
-      out,
-      submit,
-    );
-    confirmFlow({
-      form,
-      submit,
-      out,
-      check: () => ({ lines: [`UNBLOCK ${a.name || short(a.id)}? The player can play again at once.`], yes: 'YES, UNBLOCK' }),
-      run: (op) => api('POST', 'user/unblock', { id: a.id, reason: reason.value.trim(), op }),
+  function unblockSheet(a, reload) {
+    const reason = textInput({ maxLength: 120, enterKeyHint: 'done' });
+    const fReason = field('REASON', reason, { opt: 'OPTIONAL' });
+    changeSheet({
+      title: 'UNBLOCK THIS PLAYER',
+      oneStep: true,
+      key: `unblock:${a.id}`,
+      top: [playerChip(a), h('p.help', { text: 'The player can play again at once, with the coins they had.' })],
+      fields: [fReason],
+      submit: 'YES, UNBLOCK',
+      check: () => ({ payload: { id: a.id, reason: reason.value.trim() }, sig: reason.value.trim() }),
+      run: (p, op) => api('POST', 'user/unblock', { ...p, op }),
+      fieldOf: { reason: fReason },
       done(r) {
-        setFlash(r.again ? 'Unblocked already by the same press.' : 'Unblocked. The player can play again.');
         reload();
+        return r.again ? 'Unblocked already by the same press.' : 'Unblocked. The player can play again.';
       },
     });
-    return card('UNBLOCK', form);
   }
 
-  function deleteCard(a, reload) {
-    const reason = textBox({ maxLength: 120 });
-    const typed = confirmName(a);
-    const out = msgLine();
-    const submit = h('button.btn.btn-danger', { type: 'submit', text: 'DELETE' });
-    const form = h(
-      'form.form',
-      null,
-      h('p.help', {
-        text: `Removes the account, so its phone starts again as a new player (to keep someone out, BLOCK instead). Waiting withdrawals are rejected (the coins back to ${WIN}), then the coins left are written off. Not while the player is in a paid room, or started a payment in the last 24 hours that has not come in. A payment that still arrives after the delete adds no coins: it shows under COIN ORDERS as PAID, PLAYER DELETED, to refund by UPI. The history stays: the same phone comes back with the same id, and its coin history still shows the old rows, with this reason and the rejected withdrawals.`,
-      }),
-      field('REASON (THE PLAYER MAY READ IT)', reason),
-      field("TYPE THE PLAYER'S NAME TO CONFIRM", typed, `Or the first 8 characters of the id: ${short(a.id)}`),
-      out,
-      submit,
-    );
-    confirmFlow({
-      form,
-      submit,
-      out,
+  // What a DELETE writes off, as the server does it (src/users.js remove): the waiting withdrawals
+  // are rejected first; their diamonds come back to this account and are written off with the rest,
+  // or go back to the account a recovery moved it to (where the player plays now), or, when that one
+  // is gone, the delete is refused until they are answered.
+  function writeOff(a) {
+    const wt = a.waiting || { count: 0, amount: 0, to: a.id, to_name: a.name };
+    const here = wt.count > 0 && wt.to === a.id;
+    const away = wt.count > 0 && !!wt.to && wt.to !== a.id;
+    const stuck = wt.count > 0 && !wt.to;
+    const waits = plural(wt.count, 'waiting withdrawal', 'waiting withdrawals');
+    const rows = [h('dt', { text: 'WRITTEN OFF' }), h('dd', null, money(a.deposit, 'deposit'), ' and ', money(a.winning + (here ? wt.amount : 0), 'winning'))];
+    if (here) rows.push(h('dt', { text: 'DIAMONDS' }), h('dd', { text: `${num(a.winning)} + ${num(wt.amount)} waiting = ${num(a.winning + wt.amount)}` }));
+    if (away) rows.push(h('dt', { text: 'GO BACK TO' }), h('dd', null, h('b', { text: wt.to_name || short(wt.to) }), ': ', money(wt.amount, 'winning'), ` (${waits})`));
+    if (stuck) rows.push(h('dt', { text: 'WAITING' }), h('dd', null, money(wt.amount, 'winning'), ` (${waits})`));
+    const one = wt.count === 1;
+    const them = one ? 'the waiting withdrawal' : `the ${waits}`;
+    const its = one ? 'its' : 'their';
+    const are = one ? 'is' : 'are';
+    const note = here
+      ? `First ${them} ${are} rejected: ${its} diamonds come back to this account and are written off with the rest.`
+      : away
+        ? `First ${them} ${are} rejected: ${its} diamonds go back to ${wt.to_name || short(wt.to)}, the account this player uses now.`
+        : stuck
+          ? `Answer ${them} first: the account this one moved to is gone, so ${its} diamonds have nowhere to go back to.`
+          : null;
+    return { box: h('div.receipt', null, h('dl', null, rows)), note };
+  }
+
+  function deleteSheet(a, reload) {
+    const reason = textInput({ maxLength: 120, enterKeyHint: 'next' });
+    const fReason = field('REASON (THE PLAYER MAY READ IT)', reason);
+    const { typed, f: fTyped } = confirmField(a);
+    const off = writeOff(a);
+    changeSheet({
+      title: 'DELETE THIS PLAYER',
+      danger: true,
+      oneStep: true,
+      key: `delete:${a.id}`,
+      top: [
+        playerChip(a),
+        off.box,
+        h(
+          'ul.note-list',
+          null,
+          h('li', { text: 'The account is removed: its phone starts again as a new player. To keep someone out, BLOCK instead.' }),
+          off.note ? h('li', { text: off.note }) : null,
+          h('li', { text: 'Not while the player is in a paid room, or started a payment in the last 24 hours that has not come in.' }),
+          h('li', { text: 'A payment that still comes in adds no coins: it shows under COIN ORDERS as TO REFUND.' }),
+          h('li', { text: 'The history stays: the same phone comes back with the same id.' }),
+        ),
+      ],
+      fields: [fReason, fTyped],
+      submit: 'YES, DELETE FOR EVER',
+      focus: reason,
       check() {
-        if (!reason.value.trim()) throw new Problem('Write the reason.');
-        if (!nameMatches(a, typed.value)) throw new Problem("That is not this player's name (or the first 8 characters of the id).");
-        return {
-          lines: [`DELETE ${a.name || short(a.id)} for ever?`, `${num(a.deposit)} ${DEP} and ${num(a.winning)} ${WIN} are written off. This cannot be undone.`],
-          yes: 'YES, DELETE',
-          danger: true,
-        };
+        const r = reason.value.trim();
+        if (!r) throw new Problem('Write the reason.', fReason);
+        if (!nameMatches(a, typed.value)) throw new Problem("That is not this player's name (or the first 8 characters of the id).", fTyped);
+        return { payload: { id: a.id, reason: r, confirm: typed.value.trim() }, sig: `${r}|${typed.value.trim()}` };
       },
-      run: (op) => api('POST', 'user/delete', { id: a.id, reason: reason.value.trim(), confirm: typed.value.trim(), op }),
+      run: (p, op) => api('POST', 'user/delete', { ...p, op }),
+      fieldOf: { reason: fReason, confirm: fTyped },
       done(r) {
-        setFlash(r.again ? 'Deleted already by the same press.' : 'Deleted. Its history stays on this page.');
         reload();
+        return r.again ? 'Deleted already by the same press.' : 'Deleted. Its history stays on this page.';
       },
     });
-    return h('section.card.card-danger', null, h('h3', { text: 'DELETE' }), form);
+  }
+
+  // ---------------------------------------------------------------- ROOMS
+  const ROOM_TABS = [
+    ['all', 'ALL'],
+    ['open', 'OPEN'],
+    ['running', 'RUNNING'],
+    ['done', 'PAID OUT'],
+    ['refunded', 'REFUNDED'],
+  ];
+  const ROOM_LOOK = { open: ['OPEN', 'info'], running: ['RUNNING', 'warm'], started: ['RUNNING', 'warm'], done: ['PAID OUT', 'good'], refunded: ['REFUNDED', ''] };
+  const roomBadge = (s) => badge(...(ROOM_LOOK[s] || [s, '']));
+  const ENTRY_TEXT = { paid: 'joined', in: 'playing', left: 'left', won: 'won', lost: 'lost', refunded: 'refunded' };
+  const WHY = {
+    cancel: 'the host closed the room',
+    timeout: 'the match did not start in time',
+    noreport: 'no result was reported',
+    novotes: 'no result was agreed',
+    split: 'the players did not agree on the result',
+    draw: 'a draw',
+    nowinner: 'no winner',
+    admin: 'refunded by admin',
+  };
+
+  // a team as the game numbers them (1, 2); none before the start
+  const teamOf = (t) => (Number.isInteger(t) && t >= 0 ? `team ${t + 1}` : 'no team yet');
+
+  // what an entry paid: held now (and how much of it came from WINNING), or not taken yet (a host
+  // pays at the start), or given back / paid out
+  function feeText(e) {
+    const live = e.st === 'paid' || e.st === 'in';
+    if (live && !e.held) return `${num(e.amt)}, not taken yet`;
+    return `${num(e.amt)}${e.win_amt ? ` (${num(e.win_amt)} from DIAMONDS)` : ''}`;
+  }
+
+  async function pageRooms(view, params) {
+    const st = ROOM_TABS.some(([k]) => k === params.get('state')) ? params.get('state') : 'all';
+    const first = await api('GET', 'rooms', { state: st });
+    if (!view.live()) return;
+    const c = first.counts;
+    const [list, more] = pager({ first, more: (after) => api('GET', 'rooms', { state: st, after }), row: roomRow, empty: emptyBox('rooms', 'NO ROOMS HERE', '') });
+    view.show(
+      h(
+        'nav.seg',
+        { 'aria-label': 'Rooms by state' },
+        ROOM_TABS.map(([k, label]) => h('a.seg-a', { href: hrefOf('rooms', { state: k === 'all' ? '' : k }), cls: k === st ? 'on' : '', 'aria-current': k === st ? 'page' : null }, label, k === 'all' ? null : h('span.seg-n', { text: num(c[k]) }))),
+      ),
+      h('p.lede', { text: 'Paid rooms, newest first. STUCK: past its time and not settled yet. FORCE REFUND gives every held fee back.' }),
+      list,
+      more,
+    );
+  }
+
+  const fig = (label, value) => h('div', null, h('span.lbl', { text: label }), h('b', null, value));
+
+  function roomRow(r) {
+    const nameOf = (pid) => {
+      const e = r.entries.find((x) => x.pid === pid);
+      return e ? e.name : short(pid);
+    };
+    const out = r.outcome;
+    const live = r.state === 'open' || r.state === 'running';
+    return h(
+      'div.room',
+      null,
+      h('div.room-top', null, h('span.name', { text: r.name || 'Room' }), roomBadge(r.state), r.stuck ? badge('STUCK', 'bad') : null),
+      h('div.room-nums', null, fig('FEE', money(r.fee, 'deposit')), fig('SIZE', `${r.size} v ${r.size}`), fig(live ? 'HELD NOW' : 'HELD', num(r.escrow)), fig('POT', num(r.pot)), fig('CODE', h('span.mono', { text: r.code }))),
+      h(
+        'div.meta',
+        null,
+        'Host ',
+        who(r.host, r.host_name),
+        h('span.dotsep', { text: `made ${when(r.created)}` }),
+        r.ended ? h('span.dotsep', { text: `ended ${when(r.ended)}` }) : null,
+        h('span.dotsep', { text: r.public ? 'public' : r.pw ? 'private, password' : 'private' }),
+      ),
+      out
+        ? h(
+            'div.room-out',
+            null,
+            out.win_team >= 0
+              ? [h('b', { text: `Won by team ${out.win_team + 1}` }), `: ${(out.winners || []).map(nameOf).join(', ') || '-'} · ${num(out.prize_each)} each`]
+              : [h('b', { text: 'No winner' }), `: ${WHY[out.why] || out.why || '-'}`],
+          )
+        : null,
+      r.entries.length
+        ? h(
+            'div.entries',
+            null,
+            r.entries.map((e) =>
+              h('div.entry', null, h('span', null, who(e.pid, e.name)), h('span.cell-r.dim', { text: teamOf(e.team) }), h('span.meta', { text: `Fee ${feeText(e)} · ${ENTRY_TEXT[e.st] || e.st}${e.prize ? ` · prize ${num(e.prize)}` : ''}` })),
+            ),
+          )
+        : null,
+      live ? h('div.btns', null, button('FORCE REFUND', 'refund', 'btn-soft-bad', () => refundSheet(r))) : null,
+    );
+  }
+
+  function refundSheet(r) {
+    const held = r.entries.filter((e) => (e.st === 'paid' || e.st === 'in') && e.held);
+    const reason = textInput({ maxLength: 120, enterKeyHint: 'done' });
+    const fReason = field('REASON', reason, { hint: 'Kept in the audit log.' });
+    changeSheet({
+      title: 'FORCE REFUND',
+      danger: true,
+      oneStep: true,
+      key: `refund:${r.tid}`,
+      top: [
+        h(
+          'div.receipt',
+          null,
+          h('div.receipt-big', null, icon('coin'), num(r.escrow), h('small', { text: `back to ${plural(held.length, 'player', 'players')}` })),
+          h('dl', null, h('dt', { text: 'ROOM' }), h('dd', { text: `${r.name || 'Room'} (${r.code})` }), held.length ? [h('dt', { text: 'BACK TO' }), h('dd', null, held.map((e) => h('div', { text: `${e.name || short(e.pid)}: ${feeText(e)}` })))] : null),
+        ),
+        h('p.help', { text: 'Each fee goes back to the wallet it came from. The room ends at once.' }),
+      ],
+      fields: [fReason],
+      submit: 'YES, REFUND',
+      focus: reason,
+      check() {
+        const t = reason.value.trim();
+        if (!t) throw new Problem('Write the reason.', fReason);
+        return { payload: { tid: r.tid, reason: t }, sig: t };
+      },
+      run: (p, op) => api('POST', 'rooms/refund', { ...p, op }),
+      fieldOf: { reason: fReason },
+      conflict(e, s) {
+        if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'state') return false;
+        s.close(true);
+        toast(errText(e), 'bad');
+        route(true);
+        return true;
+      },
+      done(res) {
+        route(true);
+        return res.again ? 'Refunded already by the same press.' : 'Refunded: every held fee went back. The room has ended.';
+      },
+    });
   }
 
   function playerRoomRow(r) {
     return h(
-      'div.item',
+      'div.row.orow',
       null,
-      h('div.item-top', null, h('span.item-name', { text: r.name || 'Room' }), roomBadge(r.state), r.host ? badge('this', 'host') : null),
-      h(
-        'div.item-line',
-        null,
-        `Fee ${num(r.fee)}`,
-        h('span.sep', { text: '·' }),
-        `${r.size} v ${r.size}`,
-        h('span.sep', { text: '·' }),
-        `team ${teamOf(r.team)}`,
-        h('span.sep', { text: '·' }),
-        `entry ${r.st}`,
-        r.prize ? [h('span.sep', { text: '·' }), `prize ${num(r.prize)}`] : null,
-      ),
-      h('div.item-line', null, when(r.created), h('span.sep', { text: '·' }), h('span.mono', { text: r.tid })),
+      h('div', null, h('div.name', { text: r.name || 'Room' }), h('div.meta', { text: `Fee ${num(r.fee)} · ${r.size} v ${r.size} · ${teamOf(r.team)} · ${ENTRY_TEXT[r.st] || r.st}${r.prize ? ` · prize ${num(r.prize)}` : ''}` })),
+      h('div.cell-r', null, roomBadge(r.state), r.host ? [' ', badge('HOST', 'info')] : null),
+      h('div.o-meta.meta', null, when(r.created), h('span.dotsep'), h('a.mono.ref', { href: hrefOf('tx', { ref: r.tid }), text: r.tid })),
     );
   }
 
@@ -1127,11 +2192,11 @@
     ['admin', 'ADD / MINUS by admin'],
     ['buy', 'Coins bought'],
     ['withdraw', 'Withdrawals'],
-    ['withdraw_back', 'Withdrawals rejected (coins back)'],
+    ['withdraw_back', 'Withdrawals rejected (back)'],
     ['fee', 'Room fees'],
     ['prize', 'Prizes'],
     ['refund', 'Room refunds'],
-    ['bonus', 'Welcome bonus (one per player)'],
+    ['bonus', 'Welcome bonus'],
     ['recover_out', 'Moved to a new phone'],
     ['recover_in', 'Moved from an old phone'],
     ['writeoff', 'Written off (deleted)'],
@@ -1141,33 +2206,127 @@
   ];
   const KIND_TEXT = Object.fromEntries(KINDS);
 
-  function amountSpan(label, v) {
-    return h('span.nowrap', null, h('span.lbl', { text: label }), h('b', { cls: v > 0 ? 'plus' : v < 0 ? 'minus' : '', text: signed(v) }));
-  }
-
-  // A reference: a link to what it is (the other player of a gift, the orders, or every row with it).
+  // A reference: a link to what it is (the other player of a gift, the order, or every row with it).
   function refLink(r) {
     if (!r.ref) return null;
-    if (r.kind === 'gift' && ID_RE.test(r.ref)) return ['with ', h('a', { href: userHref(r.ref), text: r.note || `player ${short(r.ref)}` })];
+    if (r.kind === 'gift' && ID_RE.test(r.ref)) return ['with ', h('a.nm', { href: userHref(r.ref), text: r.note || `player ${short(r.ref)}` })];
     // a welcome bonus taken back (one per player): the old account restored onto this one
     if (r.kind === 'bonus' && ID_RE.test(r.ref)) return ['restored from ', who(r.ref)];
-    if (r.kind === 'buy') return h('a.mono', { href: hrefOf('tx', { tab: 'orders', q: r.ref }), text: r.ref });
-    return h('a.mono', { href: hrefOf('tx', { ref: r.ref }), text: r.ref });
+    if (r.kind === 'buy') return h('a.mono.ref', { href: hrefOf('tx', { tab: 'orders', q: r.ref }), text: r.ref });
+    return h('a.mono.ref', { href: hrefOf('tx', { ref: r.ref }), text: r.ref });
   }
 
-  function ledgerRow(r, showWho = true) {
+  // One coin movement: what the player reads, its kind, the change of each wallet, the total after.
+  // mine: on the player's own page (no player column).
+  function ledgerRow(r, mine) {
+    const amt = (v, wallet, cls) => h('span', { cls: `${cls}${v ? '' : ' nil'}` }, money(v, wallet, true));
     return h(
-      'div.item',
+      'div.row.lrow',
       null,
-      h('div.item-top', null, h('span.item-name.lrow-reason', { text: r.reason }), badge('kind', KIND_TEXT[r.kind] || r.kind)),
-      h('div.lrow-amounts', null, amountSpan('DEPOSIT', r.deposit), amountSpan('WINNING', r.w), h('span.nowrap', null, h('span.lbl', { text: 'COINS AFTER' }), num(r.bal))),
+      h('div.l-wide.meta', { text: when(r.at) }),
+      mine ? null : h('div.l-wide', null, who(r.pid, r.name)),
       h(
-        'div.item-line',
+        'div.l-what',
         null,
-        when(r.at),
-        showWho ? [h('span.sep', { text: '·' }), who(r.pid, r.name)] : null,
-        r.ref ? [h('span.sep', { text: '·' }), refLink(r)] : null,
+        // (narrow: the player first, the reason between their link and the reference's)
+        h('div.l-narrow.meta', null, mine ? when(r.at) : [who(r.pid, r.name), h('span.dotsep', { text: when(r.at) })]),
+        h('div.l-reason', { text: r.reason }),
+        h('div.meta', null, badge(KIND_TEXT[r.kind] || r.kind), r.ref ? [' ', refLink(r)] : null),
       ),
+      h('div.l-amt', null, amt(r.deposit, 'deposit', 'l-dep'), amt(r.w, 'winning', 'l-win'), h('span.l-bal', null, h('span.l-narrow', { text: 'total ' }), num(r.bal))),
+    );
+  }
+
+  async function pageTx(view, params) {
+    const tab = params.get('tab') === 'orders' ? 'orders' : 'ledger';
+    const seg = h(
+      'nav.seg',
+      { 'aria-label': 'Transactions' },
+      [
+        ['ledger', 'COIN HISTORY', '#/tx'],
+        ['orders', 'COIN ORDERS', hrefOf('tx', { tab: 'orders' })],
+      ].map(([k, label, href]) => h('a.seg-a', { href, cls: k === tab ? 'on' : '', 'aria-current': k === tab ? 'page' : null, text: label })),
+    );
+    if (tab === 'orders') {
+      await pageOrders(view, params, seg);
+      return;
+    }
+    const day = (k) => (/^\d{4}-\d{2}-\d{2}$/.test(params.get(k) || '') ? params.get(k) : '');
+    const f = {
+      q: (params.get('q') || '').trim().slice(0, 40),
+      kind: KINDS.some(([k]) => k === params.get('kind')) ? params.get('kind') : '',
+      from: day('from'),
+      to: day('to'),
+      ref: (params.get('ref') || '').trim().slice(0, 64),
+    };
+    const first = await api('GET', 'ledger', f);
+    if (!view.live()) return;
+    const active = [];
+    if (f.kind) active.push(['kind', `KIND: ${KIND_TEXT[f.kind]}`]);
+    if (f.from) active.push(['from', `FROM ${dayText(f.from)}`]);
+    if (f.to) active.push(['to', `TO ${dayText(f.to)}`]);
+    if (f.ref) active.push(['ref', `REFERENCE: ${f.ref}`]);
+    const kind = selectBox([['', 'ALL KINDS'], ...KINDS], f.kind);
+    const today = dayOf(Date.now());
+    const from = h('input.input', { type: 'date', value: f.from, max: today });
+    const to = h('input.input', { type: 'date', value: f.to, max: today });
+    const ref = textInput({ value: f.ref, maxLength: 64, placeholder: 'WA…, WD…, a room id, L12', enterKeyHint: 'search' });
+    const fFrom = field('FROM (DAY)', from);
+    const fTo = field('TO (DAY)', to);
+    const fRef = field('REFERENCE', ref);
+    const panelId = uid('filters');
+    const panel = h(
+      'form.filters',
+      { id: panelId, hidden: true, noValidate: true, 'aria-label': 'Filters' },
+      field('KIND', kind),
+      fFrom,
+      fTo,
+      fRef,
+      h('div.btns', null, h('button.btn.btn-primary', { type: 'submit' }, icon('check'), 'APPLY'), active.length ? h('a.btn.btn-ghost', { href: hrefOf('tx', { q: f.q }), text: 'CLEAR FILTERS' }) : null),
+    );
+    panel.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const t = ref.value.trim();
+      if (from.value && to.value && from.value > to.value) {
+        fTo.setErr('The last day comes after the first.');
+        to.focus();
+        return;
+      }
+      if (t && !/^[0-9A-Za-z_-]{1,64}$/.test(t)) {
+        fRef.setErr('A reference: an order id (WA...), a room id, a withdrawal id (WD...) or L and a number.');
+        ref.focus();
+        return;
+      }
+      go(hrefOf('tx', { q: f.q, kind: kind.value, from: from.value, to: to.value, ref: t }));
+    });
+    const toggle = h('button.btn', { type: 'button', 'aria-expanded': 'false', 'aria-controls': panelId }, icon('filter'), 'FILTERS', active.length ? h('span.count', { text: String(active.length) }) : null);
+    toggle.addEventListener('click', () => {
+      panel.hidden = !panel.hidden;
+      toggle.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
+      if (!panel.hidden) kind.focus();
+    });
+    const head = h('div.rows-head.lhead', { 'aria-hidden': 'true' }, ['WHEN', 'PLAYER', 'WHAT', 'COINS', 'DIAMONDS', 'TOTAL AFTER'].map((t, i) => h('span', { cls: i > 2 ? 'cell-r' : '', text: t })));
+    const [list, more] = pager({
+      first,
+      more: (before) => api('GET', 'ledger', { ...f, before }),
+      row: (r) => ledgerRow(r, false),
+      head,
+      empty: emptyBox('tx', 'NOTHING MATCHES', active.length || f.q ? 'Change the search or the filters.' : ''),
+    });
+    view.show(
+      seg,
+      h('div.toolbar', null, searchForm(f.q, 'Search a player: a name or the start of an id', 'Name or id', (t) => go(hrefOf('tx', { ...f, q: t }))), toggle),
+      panel,
+      active.length
+        ? h(
+            'div.chips',
+            null,
+            active.map(([k, t]) => h('a.chip.on', { href: hrefOf('tx', { ...f, [k]: '' }), title: 'Remove this filter', 'aria-label': `Remove the filter ${t}` }, t, icon('x'))),
+          )
+        : null,
+      h('p.lede', { text: 'Every coin that moved, newest first: the change of each wallet, and the player’s total after it.' }),
+      list,
+      more,
     );
   }
 
@@ -1177,405 +2336,351 @@
     ['pending', 'PENDING'],
     ['failed', 'FAILED'],
     ['expired', 'EXPIRED'],
-    ['orphan', 'PAID, PLAYER DELETED'],
+    ['orphan', 'TO REFUND'],
   ];
+  const ORDER_LOOK = { paid: ['PAID', 'good'], pending: ['PENDING', 'info'], failed: ['FAILED', 'bad'], expired: ['EXPIRED', ''], orphan: ['TO REFUND', 'warm'] };
 
-  function orderRow(o) {
-    return h(
-      'div.item',
-      null,
-      h('div.item-top', null, h('span.item-name.big', { text: `₹${o.inr}` }), badge(o.state, o.state === 'orphan' ? 'paid, player deleted' : o.state)),
-      h('div.item-line', null, `${num(o.coins)} coins (pack ${o.pack})`, h('span.sep', { text: '·' }), who(o.pid, o.name)),
-      o.state === 'orphan'
-        ? h('div.item-line.warn-line', { text: `Paid after this player was deleted: no coins went anywhere. Refund ₹${o.inr} by UPI (the UTR below is the payment).` })
-        : null,
-      h(
-        'div.item-line',
-        null,
-        `Made ${when(o.created)}`,
-        o.paid_at ? [h('span.sep', { text: '·' }), `paid ${when(o.paid_at)}`] : null,
-        o.utr ? [h('span.sep', { text: '·' }), 'UTR ', h('span.mono', { text: o.utr })] : null,
-        h('span.sep', { text: '·' }),
-        h('span.mono', { text: o.oid }),
-      ),
-    );
-  }
-
-  async function pageTx(view, params) {
-    const tab = params.get('tab') === 'orders' ? 'orders' : 'ledger';
-    const tabBar = tabs(
-      [
-        ['ledger', 'COIN HISTORY', '#/tx'],
-        ['orders', 'COIN ORDERS', hrefOf('tx', { tab: 'orders' })],
-      ],
-      tab,
-    );
-    if (tab === 'orders') {
-      const f = { state: ORDER_STATES.some(([k]) => k === params.get('state')) ? params.get('state') || '' : '', q: (params.get('q') || '').trim().slice(0, 40) };
-      const first = await api('GET', 'orders', f);
-      if (!view.live()) return;
-      const st = select(ORDER_STATES, f.state);
-      const q = h('input', { type: 'search', value: f.q, maxLength: 40, placeholder: 'Order id, UTR, or a player', autocomplete: 'off', spellcheck: false });
-      const form = h('form.filters', { noValidate: true, role: 'search' }, field('STATE', st), field('SEARCH', q), h('button.btn.btn-primary', { type: 'submit', text: 'SEARCH' }));
-      form.addEventListener('submit', (ev) => {
-        ev.preventDefault();
-        go(hrefOf('tx', { tab: 'orders', state: st.value, q: q.value.trim() }));
-      });
-      const [list, more] = pager(first, (after) => api('GET', 'orders', { ...f, after }), orderRow, 'No coin orders.');
-      view.show('TRANSACTIONS', tabBar, form, list, more);
-      return;
-    }
-    const f = {
-      q: (params.get('q') || '').trim().slice(0, 40),
-      kind: KINDS.some(([k]) => k === params.get('kind')) ? params.get('kind') : '',
-      from: /^\d{4}-\d{2}-\d{2}$/.test(params.get('from') || '') ? params.get('from') : '',
-      to: /^\d{4}-\d{2}-\d{2}$/.test(params.get('to') || '') ? params.get('to') : '',
-      ref: (params.get('ref') || '').trim().slice(0, 64),
-    };
-    const first = await api('GET', 'ledger', f);
+  async function pageOrders(view, params, seg) {
+    const f = { state: ORDER_STATES.some(([k]) => k === params.get('state')) ? params.get('state') || '' : '', q: (params.get('q') || '').trim().slice(0, 40) };
+    const first = await api('GET', 'orders', f);
     if (!view.live()) return;
-    const q = h('input', { type: 'search', value: f.q, maxLength: 40, placeholder: 'A name, or the start of an id', autocomplete: 'off', spellcheck: false });
-    const kind = select([['', 'ALL KINDS'], ...KINDS], f.kind);
-    const from = h('input', { type: 'date', value: f.from });
-    const to = h('input', { type: 'date', value: f.to });
-    const ref = textBox({ value: f.ref, maxLength: 64, placeholder: 'WA..., WD..., a room, L12' });
-    const clearBtn = h('a.btn', { href: '#/tx', text: 'CLEAR' });
-    const form = h(
-      'form.filters',
-      { noValidate: true, role: 'search' },
-      field('PLAYER', q),
-      field('KIND', kind),
-      field('FROM (DAY)', from),
-      field('TO (DAY)', to),
-      field('REFERENCE', ref),
-      h('div.btns', null, h('button.btn.btn-primary', { type: 'submit', text: 'SEARCH' }), clearBtn),
-    );
-    form.addEventListener('submit', (ev) => {
-      ev.preventDefault();
-      go(hrefOf('tx', { q: q.value.trim(), kind: kind.value, from: from.value, to: to.value, ref: ref.value.trim() }));
+    const [list, more] = pager({
+      first,
+      more: (after) => api('GET', 'orders', { ...f, after }),
+      row: orderRow,
+      empty: f.state === 'orphan' ? emptyBox('check', 'NOTHING TO REFUND', '') : emptyBox('receipt', 'NO COIN ORDERS', f.q ? 'Change the search.' : ''),
     });
-    kind.addEventListener('change', () => form.requestSubmit());
-    const [list, more] = pager(first, (before) => api('GET', 'ledger', { ...f, before }), (r) => ledgerRow(r, true), 'No rows match.');
-    view.show('TRANSACTIONS', tabBar, form, h('p.help', { text: `Every coin that moved, newest first. ${DEP} and ${WIN} show the change of each wallet; COINS AFTER is the player's total after it.` }), list, more);
-  }
-
-  // ---------------------------------------------------------------- ROOMS
-  const ROOM_STATES = [
-    ['all', 'ALL'],
-    ['open', 'OPEN'],
-    ['running', 'RUNNING'],
-    ['done', 'PAID OUT'],
-    ['refunded', 'REFUNDED'],
-  ];
-  const ROOM_TEXT = { open: 'open', running: 'running', done: 'paid out', refunded: 'refunded' };
-  const roomBadge = (s) => {
-    const k = s === 'started' ? 'running' : s;
-    return badge(k === 'done' ? 'done' : k === 'open' ? 'waiting' : k, ROOM_TEXT[k] || k);
-  };
-  const WHY = {
-    cancel: 'host closed the room',
-    timeout: 'match did not start in time',
-    noreport: 'no result was reported',
-    novotes: 'no result was agreed',
-    split: 'players did not agree on the result',
-    draw: 'draw',
-    nowinner: 'no winner',
-    admin: 'refunded by admin',
-  };
-
-  // a team as the game numbers them (1, 2); none before the start
-  const teamOf = (t) => (Number.isInteger(t) && t >= 0 ? String(t + 1) : '-');
-
-  // what an entry paid: held now (and how much of it came from WINNING), or not taken yet (a host
-  // pays at the start), or given back / paid out
-  function feeText(e) {
-    const live = e.st === 'paid' || e.st === 'in';
-    if (live && !e.held) return `${num(e.amt)}, not taken yet`;
-    return `${num(e.amt)}${e.win_amt ? ` (${num(e.win_amt)} from WINNING)` : ''}`;
-  }
-
-  async function pageRooms(view, params) {
-    const st = ROOM_STATES.some(([k]) => k === params.get('state')) ? params.get('state') : 'all';
-    const first = await api('GET', 'rooms', { state: st });
-    if (!view.live()) return;
-    const c = first.counts;
-    const [list, more] = pager(first, (after) => api('GET', 'rooms', { state: st, after }), roomItem, 'No rooms here.');
     view.show(
-      'ROOMS',
-      tabs(ROOM_STATES.map(([k, label]) => [k, label, hrefOf('rooms', { state: k === 'all' ? '' : k }), k === 'all' ? null : c[k]]), st),
-      h('p.help', { text: 'Paid rooms, newest first. STUCK: past its time and not settled yet. FORCE REFUND gives every held fee back to the wallet it came from.' }),
+      seg,
+      h('div.toolbar', null, searchForm(f.q, 'Search: an order id, a UTR or a player', 'Order id, UTR, player', (t) => go(hrefOf('tx', { tab: 'orders', state: f.state, q: t })))),
+      h(
+        'nav.chips',
+        { 'aria-label': 'Order state' },
+        ORDER_STATES.map(([k, label]) => h('a.chip', { href: hrefOf('tx', { tab: 'orders', state: k, q: f.q }), cls: k === f.state ? 'on' : '', 'aria-current': k === f.state ? 'true' : null, text: label })),
+      ),
+      h('p.lede', { text: f.state === 'orphan' ? 'Paid after the player was deleted: no coins went anywhere. Refund each one by UPI (the UTR is the payment).' : 'Coin orders, newest first.' }),
       list,
       more,
     );
   }
 
-  function roomItem(r) {
-    const name = (pid) => {
-      const e = r.entries.find((x) => x.pid === pid);
-      return e ? e.name : short(pid);
-    };
-    const out = r.outcome;
-    const item = h(
-      'div.item',
-      null,
-      h('div.item-top', null, h('span.item-name', { text: r.name || 'Room' }), roomBadge(r.state), r.stuck ? badge('stuck') : null),
-      h(
-        'div.item-line',
-        null,
-        h('b', { text: `Fee ${num(r.fee)}` }),
-        h('span.sep', { text: '·' }),
-        `${r.size} v ${r.size}`,
-        h('span.sep', { text: '·' }),
-        `code ${r.code}`,
-        h('span.sep', { text: '·' }),
-        r.public ? 'public' : 'private',
-        r.pw ? ' with password' : '',
-      ),
-      h('div.item-line', null, 'Host ', who(r.host, r.host_name), h('span.sep', { text: '·' }), `made ${when(r.created)}`, r.ended ? [h('span.sep', { text: '·' }), `ended ${when(r.ended)}`] : null),
-      h(
-        'div.item-line',
-        null,
-        h('span.lbl', { text: 'COINS HELD' }),
-        h('b', { text: num(r.escrow) }),
-        h('span.sep', { text: '·' }),
-        h('span.lbl', { text: 'POT' }),
-        h('b', { text: num(r.pot) }),
-        out
-          ? [
-              h('span.sep', { text: '·' }),
-              out.win_team >= 0
-                ? `Won by team ${out.win_team + 1}: ${(out.winners || []).map(name).join(', ') || '-'}, ${num(out.prize_each)} each`
-                : `No winner: ${WHY[out.why] || out.why || '-'}`,
-            ]
-          : null,
-      ),
-      r.entries.length
-        ? h(
-            'table.entries',
-            null,
-            h('thead', null, h('tr', null, ['PLAYER', 'TEAM', 'FEE PAID', 'ENTRY'].map((t) => h('th', { text: t })))),
-            h(
-              'tbody',
-              null,
-              r.entries.map((e) =>
-                h(
-                  'tr',
-                  null,
-                  h('td', null, who(e.pid, e.name)),
-                  h('td', { text: teamOf(e.team) }),
-                  h('td', { text: feeText(e) }),
-                  h('td', { text: `${e.st}${e.prize ? `, prize ${num(e.prize)}` : ''}` }),
-                ),
-              ),
-            ),
-          )
-        : null,
+  function orderRow(o) {
+    const [t, tone] = ORDER_LOOK[o.state] || [o.state, ''];
+    const orphan = o.state === 'orphan';
+    return h(
+      'div.row.orow',
+      { cls: orphan ? 'warmrow' : '' },
+      h('div', null, h('div.o-amt', { text: rupees(o.inr) }), h('div.meta', null, money(o.coins, 'deposit'), h('span.dotsep', { text: `pack ${o.pack}` }))),
+      h('div.cell-r', null, badge(t, tone)),
+      orphan ? h('div.warn-line', null, icon('alert'), h('span', { text: `Paid after this player was deleted: no coins went anywhere. Refund ${rupees(o.inr)} by UPI.` })) : null,
+      h('div.o-meta.meta', null, who(o.pid, o.name), h('span.dotsep', { text: `made ${when(o.created)}` }), o.paid_at ? h('span.dotsep', { text: `paid ${when(o.paid_at)}` }) : null),
+      h('div.o-meta.meta', null, o.utr ? ['UTR ', h('span.mono', { text: o.utr }), h('span.dotsep')] : null, 'Order ', h('span.mono', { text: o.oid })),
+      orphan && o.utr ? h('div.o-meta', null, copyBox(o.utr, 'the UTR')) : null,
     );
-    if (r.state === 'open' || r.state === 'running') item.append(refundForm(r, item));
-    return item;
-  }
-
-  function refundForm(r, item) {
-    const reason = textBox({ maxLength: 120 });
-    const out = msgLine();
-    const submit = h('button.btn.btn-danger', { type: 'submit', text: 'FORCE REFUND' });
-    const form = h('form.form.item-actions', null, field('REASON FOR A FORCE REFUND', reason), out, submit);
-    const held = r.entries.filter((e) => (e.st === 'paid' || e.st === 'in') && e.held).length;
-    confirmFlow({
-      form,
-      submit,
-      out,
-      check() {
-        if (!reason.value.trim()) throw new Problem('Write the reason.');
-        return {
-          lines: [`FORCE REFUND "${r.name || 'Room'}"?`, `${num(r.escrow)} coins go back to ${plural(held, 'player', 'players')}, each to the wallet it came from. The room ends.`],
-          yes: 'YES, REFUND',
-          danger: true,
-        };
-      },
-      run: (op) => api('POST', 'rooms/refund', { tid: r.tid, reason: reason.value.trim(), op }),
-      done(res) {
-        form.replaceWith(h('p.msg.msg-good', { text: res.again ? 'Refunded already by the same press.' : 'Refunded: every held fee went back. The room has ended.' }));
-        const b = item.querySelector('.badge');
-        if (b) b.replaceWith(roomBadge('refunded'));
-      },
-    });
-    return form;
   }
 
   // ---------------------------------------------------------------- SETTINGS
-  // (OLD: what phones on game 1.13.0 or older do: they read none of these settings, keep their own
-  // fixed lists, and show a refused request as SERVER NOT REACHABLE; the server checks every
-  // request against the settings all the same)
-  const OLD = 'Phones on game 1.13.0 or older';
-  const SET = {
-    maintenance: ['MAINTENANCE', `When this has text, the game is CLOSED for everybody and shows this text. Empty: the game is open. ${OLD} do not show the text: their coin actions say SERVER NOT REACHABLE.`, 'text'],
-    notice: ['NOTICE', `One line every phone shows on the main screen. Empty: no notice. ${OLD} do not show it.`, 'text'],
-    features: ['SWITCHES', `Parts of the game, on or off for everybody. ${OLD} still show the buttons of a part that is off: pressing one says SERVER NOT REACHABLE.`, 'features'],
-    fees: ['ROOM FEES', `The entry fees (coins) a player can choose for a paid room: 1 to 8 different numbers. ${OLD} always offer 5, 10, 20, 30, 40 and 50: a room with a fee that is not here fails there (SERVER NOT REACHABLE).`, 'list'],
-    packs: ['COIN PACKS', `What BUY COINS sells: a short id (a-z 0-9), the coins, the price in rupees. 1 to 8 packs. The default: p10, p50, p100 and p500, 1 coin = ₹1 (as 1 diamond pays ₹1). ${OLD} always show c10 (10 coins for ₹1), c100 (100 for ₹10), c500 (500 for ₹50) and c1000 (1000 for ₹100): those are no longer sold, so BUY fails there (SERVER NOT REACHABLE) until the player updates the game. Those 4 ids are refused here (an old phone's button would sell that pack at the coins and price set here while it shows its old ones); a value saved with one before shows as not valid, and the default is in force.`, 'packs'],
-    withdraw_amounts: ['WITHDRAWAL AMOUNTS', `The amounts of ${WIN} a player can withdraw: 1 to 8 different numbers. ${OLD} always offer 50 and 100: an amount that is not here fails there (they say CHECK UPI ID).`, 'list'],
-    gift_amounts: ['GIFT AMOUNTS', `The amounts of ${DEP} a player can gift to another: 1 to 8 different numbers.`, 'list'],
-    gift_daily_max: ['GIFTS A DAY', 'The most coins one player can gift in one day (India time).', 'int'],
-    signup_bonus: ['WELCOME BONUS', `The ${DEP} a new player gets on joining. 0: none. One per player: when a player brings an old account that had a welcome bonus onto a new phone (RESTORE COINS), the new account's own bonus goes back, from ${DEP} only, never from ${WIN}.`, 'int'],
-    max_accounts: ['PLAYER LIMIT', 'The most accounts the server takes; new players are refused once it is full. 0: no new players.', 'int'],
-    min_version_code: ['MINIMUM GAME VERSION', `Phones with an older game (its version code) are asked to update. 0: no minimum. Only a game that reads this setting can ask: ${OLD} never do, so this cannot move them.`, 'int'],
-    update_url: ['UPDATE LINK', `Where an old phone gets the new game: an address that starts with https. Empty: none. ${OLD} do not read it.`, 'text'],
-    chat_keep_h: ['CHAT KEPT FOR (HOURS)', 'How long chat messages are kept: 1 to 168 hours.', 'int'],
-  };
-  const FEATURE_TEXT = [
-    ['buy', 'BUY COINS'],
-    ['paid', 'PAID ROOMS'],
-    ['withdraw', 'WITHDRAWALS'],
-    ['gift', 'GIFTS'],
+  const GROUPS = [
+    ['THE GAME', ['maintenance', 'notice', 'features']],
+    ['MONEY', ['packs', 'fees', 'withdraw_amounts', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
+    ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
+    ['CHAT', ['chat_keep_h']],
   ];
+  const SERVER_SIDE = 'The same for every game version: the server does it.';
+  const SET = {
+    maintenance: {
+      title: 'MAINTENANCE',
+      type: 'text',
+      max: 120,
+      what: 'When this has text, the game is CLOSED for everybody and shows this text. Empty: the game is open.',
+      empty: 'Empty: the game is open',
+      old: `${OLD} do not show the text: their coin actions say SERVER NOT REACHABLE.`,
+    },
+    notice: { title: 'NOTICE', type: 'text', max: 120, what: 'One line every phone shows on the main screen. Empty: no notice.', empty: 'Empty: no notice', old: `${OLD} do not show it.` },
+    features: { title: 'SWITCHES', type: 'features', what: 'Parts of the game, on or off for everybody.', old: `${OLD} still show the buttons of a part that is off: pressing one says SERVER NOT REACHABLE.` },
+    packs: {
+      title: 'COIN PACKS',
+      type: 'packs',
+      what: 'What BUY COINS sells: a short id, the coins and the price in rupees (the default: 1 coin = ₹1).',
+      old: `${OLD} show their own packs c10, c100, c500 and c1000 (10 coins a rupee). Those are not sold any more, so BUY fails there until the player updates; those 4 ids are refused here.`,
+    },
+    fees: { title: 'ROOM FEES', type: 'list', unit: 'coin', what: 'The entry fees (coins) a player can choose for a paid room.', old: `${OLD} always offer 5, 10, 20, 30, 40 and 50: a room with a fee that is not here fails there (SERVER NOT REACHABLE).` },
+    withdraw_amounts: { title: 'WITHDRAWAL AMOUNTS', type: 'list', unit: 'gem', what: 'The DIAMONDS a player can withdraw at once (1 diamond pays ₹1).', old: `${OLD} always offer 50 and 100: an amount that is not here fails there (they say CHECK UPI ID).` },
+    gift_amounts: { title: 'GIFT AMOUNTS', type: 'list', unit: 'coin', what: 'The COINS a player can send to another player at once.', old: `${OLD} have no gifts.` },
+    gift_daily_max: { title: 'GIFTS A DAY', type: 'int', min: 1, max: 100000, unit: 'coins', what: 'The most COINS one player can send in one day (India time).', old: `${OLD} have no gifts.` },
+    signup_bonus: {
+      title: 'WELCOME BONUS',
+      type: 'int',
+      min: 0,
+      max: 10000,
+      unit: 'coins',
+      zero: 'none',
+      what: 'The COINS a new player gets on joining. 0: none. One per player: an account brought onto a new phone (RESTORE COINS) gives the new account’s bonus back.',
+      old: SERVER_SIDE,
+    },
+    max_accounts: { title: 'PLAYER LIMIT', type: 'int', min: 0, max: 1000000, unit: 'accounts', zero: 'no new players', what: 'The most accounts the server takes; new players are refused once it is full. 0: no new players.', old: `${OLD} show SERVER FULL to a new player.` },
+    min_version_code: {
+      title: 'MINIMUM GAME VERSION',
+      type: 'int',
+      min: 0,
+      max: 1000000,
+      zero: 'no minimum',
+      what: 'Phones with an older game (its version code) are asked to update. 0: no minimum.',
+      old: `Only a game that reads this setting can ask: ${OLD.toLowerCase()} never do, so this cannot move them.`,
+    },
+    update_url: { title: 'UPDATE LINK', type: 'url', max: 200, what: 'Where an old phone gets the new game: an address that starts with https. Empty: none.', empty: 'Empty: no link', old: `${OLD} do not read it.` },
+    chat_keep_h: { title: 'CHAT KEPT FOR', type: 'int', min: 1, max: 168, unit: 'hours', what: 'How long chat messages are kept: 1 to 168 hours.', old: SERVER_SIDE },
+  };
+  const OLD_PACKS = ['c10', 'c100', 'c500', 'c1000'];
 
-  // A setting's value in words.
-  function settingText(key, v) {
+  // A setting's value in words (a receipt, the audit log).
+  function settingPlain(key, v) {
     if (v === null || v === undefined) return '-';
-    if (key === 'features') return FEATURE_TEXT.map(([k, t]) => `${t} ${v[k] === false ? 'OFF' : 'ON'}`).join(', ');
-    if (key === 'packs') return Array.isArray(v) ? v.map((p) => `${p.id}: ${num(p.coins)} coins for ₹${p.inr}`).join('; ') : '-';
+    if (key === 'features') return FEATURES.map(([k, t]) => `${t} ${v[k] === false ? 'OFF' : 'ON'}`).join(', ');
+    if (key === 'packs') return Array.isArray(v) ? v.map((p) => `${p.id}: ${num(p.coins)} coins for ${rupees(p.inr)}`).join('; ') : '-';
     if (Array.isArray(v)) return v.map(num).join(', ');
-    if (typeof v === 'number') return num(v);
+    if (typeof v === 'number') return v === 0 && SET[key] && SET[key].zero ? `0 (${SET[key].zero})` : num(v);
     if (typeof v === 'string') return v === '' ? '(empty)' : v;
     return JSON.stringify(v);
   }
 
-  async function pageSettings(view) {
+  // A setting's value as the page shows it.
+  function settingView(key, v, m) {
+    if (m.type === 'text' || m.type === 'url') return h('div.set-text', { cls: v ? '' : 'none', text: v || m.empty });
+    if (m.type === 'features') return h('div.pills', null, FEATURES.map(([k, t]) => pill(t, { off: v[k] === false, ico: v[k] === false ? 'x' : 'check', sr: v[k] === false ? ' off' : ' on' })));
+    if (m.type === 'packs' && Array.isArray(v)) return h('div.pills', null, v.map((p) => pill(p.id, { sub: `${num(p.coins)} coins · ${rupees(p.inr)}` })));
+    if (m.type === 'list' && Array.isArray(v)) return h('div.pills', null, v.map((n) => h('span.pill', null, icon(m.unit), h('b', { text: num(n) }))));
+    if (m.type === 'int') return h('div.set-num', null, num(v), m.unit ? h('small', { text: ` ${m.unit}` }) : null, v === 0 && m.zero ? h('small', { text: ` · ${m.zero}` }) : null);
+    return h('div.set-text', { text: settingPlain(key, v) });
+  }
+
+  async function pageSettings(view, params) {
     const d = await api('GET', 'settings');
     if (!view.live()) return;
-    const order = Object.keys(SET).filter((k) => d.list.some((x) => x.key === k));
-    const rest = d.list.filter((x) => !Object.hasOwn(SET, x.key)).map((x) => x.key);
+    const byKey = new Map(d.list.map((s) => [s.key, s]));
+    const known = new Set(GROUPS.flatMap(([, keys]) => keys));
+    const groups = GROUPS.map(([title, keys]) => [title, keys.filter((k) => byKey.has(k))]);
+    const rest = d.list.filter((s) => !known.has(s.key)).map((s) => s.key);
+    if (rest.length) groups.push(['OTHER', rest]);
     view.show(
-      'SETTINGS',
-      h('p.help', {
-        text: `The game server follows a change within about a minute, and so does every phone with a game that reads these settings, with no update. ${OLD} read none of them and keep their own room fees, coin packs and withdrawal amounts: before you remove or change one of those, read its note below.`,
-      }),
-      h('div.grid2', null, [...order, ...rest].map((k) => settingCard(d.list.find((x) => x.key === k)))),
+      h('p.lede', { text: `The server and the game follow a change within about a minute, with no update. ${OLD} read none of these: each one says what they do.` }),
+      groups.filter(([, keys]) => keys.length).map(([title, keys]) => h('section.section', null, sectionHead(title), h('div.sets', null, keys.map((k) => settingRow(byKey.get(k)))))),
+    );
+    const key = params.get('key');
+    const row = key && Object.hasOwn(SET, key) ? document.getElementById(`set-${key}`) : null;
+    if (row && !view.soft) {
+      row.scrollIntoView({ block: 'center' });
+      const b = row.querySelector('button');
+      if (b) setTimeout(() => b.focus({ preventScroll: true }), 0);
+    }
+  }
+
+  function settingRow(s) {
+    const m = SET[s.key] || { title: s.key.toUpperCase(), type: 'json', what: '' };
+    const on = s.key === 'maintenance' && !!s.value;
+    const change = h('button.btn.btn-sm', { type: 'button', 'aria-label': `Change ${m.title}` }, 'CHANGE');
+    change.addEventListener('click', () => settingSheet(s, m));
+    let meta;
+    if (s.bad) meta = `The stored value is not valid, so the default is in force: ${settingPlain(s.key, s.def)}.`;
+    else if (s.stored) meta = `Default: ${settingPlain(s.key, s.def)} · changed by ${s.by || '-'}${s.at ? `, ${when(s.at)}` : ''}`;
+    else meta = 'This is the default.';
+    return h(
+      'div.set',
+      { id: `set-${s.key}`, cls: s.bad ? 'bad-set' : on ? 'hot-set' : '' },
+      h('h3.set-title', null, m.title, s.bad ? badge('NOT VALID', 'bad') : on ? badge('GAME CLOSED', 'bad') : s.stored ? badge('CHANGED', 'info') : null),
+      change,
+      h('p.set-what', { text: m.what }),
+      h('div.set-now', null, settingView(s.key, s.value, m)),
+      h('p.set-meta', { text: meta }),
+      m.old ? h('p.set-old', null, icon('phone'), h('span', { text: m.old })) : null,
     );
   }
 
-  function settingCard(s) {
-    const [title, help, type] = SET[s.key] || [s.key.toUpperCase(), '', 'json'];
-    const out = msgLine();
-    let editor;
-    let read;
-    if (type === 'text') {
-      editor = textBox({ value: s.value, maxLength: s.key === 'update_url' ? 200 : 120 });
-      read = () => editor.value.trim();
-    } else if (type === 'int') {
-      editor = numberBox({ value: String(s.value), maxLength: 7 });
-      read = () => {
-        const v = intOf(editor.value, 0, 1000000);
-        if (v === null) throw new Problem('A whole number.');
-        return v;
+  // The editor of one setting: {field (with setErr), read() -> the value (a Problem when not right)}.
+  function editorFor(s, m) {
+    const v = s.value;
+    if (m.type === 'text' || m.type === 'url') {
+      const url = m.type === 'url';
+      const input = textInput({ value: v, maxLength: m.max, inputMode: url ? 'url' : null, autocapitalize: url ? 'none' : null, enterKeyHint: 'done' });
+      const count = h('span.count-line');
+      const empty = h('button.btn.btn-ghost.btn-sm', { type: 'button', text: 'EMPTY IT', hidden: !v });
+      const paint = () => {
+        count.textContent = `${[...input.value].length} / ${m.max}`;
+        empty.hidden = !input.value;
       };
-    } else if (type === 'list') {
-      editor = textBox({ value: s.value.join(', '), placeholder: 'e.g. 5, 10, 20' });
-      read = () => {
-        const parts = editor.value.split(/[\s,]+/).filter(Boolean);
-        if (!parts.length || parts.some((p) => !/^[0-9]{1,7}$/.test(p))) throw new Problem('Whole numbers, with commas between them.');
-        return parts.map(Number);
-      };
-    } else if (type === 'features') {
-      const boxes = FEATURE_TEXT.map(([k, t]) => [k, h('input', { type: 'checkbox', checked: s.value[k] !== false }), t]);
-      editor = h('div.switches', null, boxes.map(([, box, t]) => h('label.check', null, box, h('span', { text: t }))));
-      read = () => Object.fromEntries(boxes.map(([k, box]) => [k, box.checked]));
-    } else if (type === 'packs') {
-      const rows = h('div.packs');
-      const addRow = (p) => {
-        const id = textBox({ value: p.id || '', maxLength: 12, 'aria-label': 'Pack id' });
-        const coins = numberBox({ value: p.coins === undefined ? '' : String(p.coins), maxLength: 7, 'aria-label': 'Coins' });
-        const inr = textBox({ value: p.inr || '', maxLength: 9, inputMode: 'decimal', 'aria-label': 'Price in rupees' });
-        const del = h('button.btn', { type: 'button', text: 'REMOVE', title: 'Remove this pack', 'aria-label': 'Remove this pack' });
-        const row = h('div.pack', null, field('ID', id), field('COINS', coins), field('PRICE ₹', inr), del);
-        row.read = () => ({ id: id.value.trim().toLowerCase(), coins: intOf(coins.value, 1, 1000000) ?? -1, inr: inr.value.trim() });
-        del.addEventListener('click', () => {
-          row.remove();
-          rows.dispatchEvent(new Event('input', { bubbles: true }));
-        });
-        rows.append(row);
-      };
-      for (const p of s.value) addRow(p);
-      const add = h('button.btn.btn-small', { type: 'button', text: 'ADD A PACK' });
-      add.addEventListener('click', () => {
-        addRow({});
-        rows.dispatchEvent(new Event('input', { bubbles: true }));
+      paint();
+      input.addEventListener('input', paint);
+      empty.addEventListener('click', () => {
+        input.value = '';
+        paint();
+        input.focus();
       });
-      editor = h('div', null, rows, h('div.btns.section-gap', null, add));
-      read = () => [...rows.children].map((r) => r.read());
-    } else {
-      editor = textBox({ value: JSON.stringify(s.value) });
-      read = () => {
-        try {
-          return JSON.parse(editor.value);
-        } catch {
-          throw new Problem('Not valid JSON.');
-        }
-      };
-    }
-    const reason = textBox({ maxLength: 120 });
-    const submit = h('button.btn.btn-primary', { type: 'submit', text: 'SAVE' });
-    const form = h('form.form', null, type === 'features' || type === 'packs' ? h('div.field', null, editor) : field('NEW VALUE', editor), field('NOTE FOR THE AUDIT LOG (OPTIONAL)', reason), out, submit);
-    let value;
-    confirmFlow({
-      form,
-      submit,
-      out,
-      check() {
-        value = read();
-        const lines = [`Change ${title}?`, `Now: ${settingText(s.key, s.value)}`, `New: ${settingText(s.key, value)}`];
-        if (s.key === 'maintenance' && value) lines.push('The game CLOSES for everybody within a minute.');
-        if (s.key === 'maintenance' && !value && s.value) lines.push('The game OPENS again within a minute.');
-        return { lines, yes: 'YES, SAVE', danger: s.key === 'maintenance' && !!value };
-      },
-      run: (op) => api('POST', 'settings', { key: s.key, value, reason: reason.value.trim(), op }),
-      done(r) {
-        setFlash(r.again ? `${title}: saved already by the same press.` : `${title} saved. Phones follow within about a minute.`);
-        route();
-      },
-    });
-    // the form opens with CHANGE (the page stays short on a phone); a bad stored value opens it
-    const edit = h('div.set-edit', { hidden: !s.bad }, form);
-    const toggle = h('button.btn.btn-small', { type: 'button', text: s.bad ? 'CLOSE' : 'CHANGE', 'aria-expanded': s.bad ? 'true' : 'false' });
-    toggle.addEventListener('click', () => {
-      const open = edit.hidden;
-      edit.hidden = !open;
-      toggle.textContent = open ? 'CLOSE' : 'CHANGE';
-      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-      if (open) {
-        const first = edit.querySelector('input, select, textarea');
-        if (first) first.focus();
-      }
-    });
-    const parts = [
-      h('p.help', { text: help }),
-      h('div.set-now', null, h('span.lbl', { text: 'NOW' }), settingText(s.key, s.value)),
-      s.bad ? h('p.msg.msg-bad', { text: 'The stored value is not valid, so the default is in force. Save a new value.' }) : null,
-      h('div.btns', null, toggle),
-      edit,
-    ];
-    if (s.stored) {
-      const rOut = msgLine();
-      const rSubmit = h('button.btn.btn-small', { type: 'submit', text: 'RESET TO DEFAULT' });
-      const rForm = h('form.form.section-gap', null, rOut, rSubmit);
-      confirmFlow({
-        form: rForm,
-        submit: rSubmit,
-        out: rOut,
-        check: () => ({ lines: [`Put ${title} back to its default?`, `Default: ${settingText(s.key, s.def)}`], yes: 'YES, RESET' }),
-        run: (op) => api('POST', 'settings/reset', { key: s.key, op }),
-        done() {
-          setFlash(`${title} is back to its default.`);
-          route();
+      const f = field(url ? 'NEW ADDRESS' : 'NEW TEXT', input, { hint: `${m.empty}.`, after: h('div.field-row', null, empty, count) });
+      return {
+        field: f,
+        read() {
+          const t = input.value.trim();
+          if (url && t && !/^https:\S+$/i.test(t)) throw new Problem('An address that starts with https, or nothing.', f);
+          return t;
         },
-      });
-      edit.append(rForm);
-      parts.push(h('p.set-meta', { text: `Changed by ${s.by || '-'}, ${when(s.at)}. Default: ${settingText(s.key, s.def)}` }));
-    } else {
-      parts.push(h('p.set-meta', { text: 'The default is in force.' }));
+      };
     }
-    return h('section.card', { id: `set-${s.key}`, cls: s.key === 'maintenance' && s.value ? 'card-warn' : '' }, h('h3', { text: title }), parts);
+    if (m.type === 'int') {
+      const input = numInput({ value: String(v), maxLength: 7, enterKeyHint: 'done' });
+      const range = `A whole number from ${num(m.min)} to ${num(m.max)}.`;
+      const f = field(`NEW VALUE${m.unit ? ` (${m.unit.toUpperCase()})` : ''}`, input, { hint: range });
+      return {
+        field: f,
+        read() {
+          const n = intOf(input.value, m.min, m.max);
+          if (n === null) throw new Problem(rangeErr(input.value, m.min, m.max), f);
+          return n;
+        },
+      };
+    }
+    if (m.type === 'list') {
+      const input = textInput({ value: v.join(', '), placeholder: 'e.g. 5, 10, 20', enterKeyHint: 'done' });
+      const preview = h('div.pills', { 'aria-hidden': 'true' });
+      const parts = () => input.value.split(/[\s,]+/).filter(Boolean);
+      const paint = () => preview.replaceChildren(...parts().map((p) => (/^[0-9]{1,6}$/.test(p) ? h('span.pill', null, icon(m.unit), h('b', { text: num(Number(p)) })) : h('span.pill.off', null, h('b', { text: p })))));
+      paint();
+      input.addEventListener('input', paint);
+      const f = field('NEW AMOUNTS', input, { hint: '1 to 8 different whole numbers from 1 to 100,000, with commas between them.', after: preview });
+      return {
+        field: f,
+        read() {
+          const ps = parts();
+          if (!ps.length) throw new Problem('Type at least one amount.', f);
+          if (ps.some((p) => !/^[0-9]{1,6}$/.test(p))) throw new Problem('Whole numbers only, with commas between them.', f);
+          const ns = ps.map(Number);
+          if (ns.length > 8) throw new Problem('At most 8 amounts.', f);
+          if (ns.some((n) => n < 1 || n > 100000)) throw new Problem('Each amount from 1 to 100,000.', f);
+          if (new Set(ns).size !== ns.length) throw new Problem('Each amount only once.', f);
+          return ns.sort((x, y) => x - y);
+        },
+      };
+    }
+    if (m.type === 'features') {
+      const rows = FEATURES.map(([k, t, sub]) => [k, switchRow(t, sub, v[k] !== false)]);
+      const g = group('SWITCHES', h('div', null, rows.map(([, r]) => r.el)));
+      return { field: g, read: () => Object.fromEntries(rows.map(([k, r]) => [k, r.input.checked])) };
+    }
+    if (m.type === 'packs') {
+      const list = h('div.packs-ed');
+      const add = h('button.btn.btn-sm', { type: 'button' }, icon('plus'), 'ADD A PACK');
+      const rows = [];
+      const paint = () => {
+        add.hidden = rows.length >= 8;
+      };
+      const addRow = (p) => {
+        const id = textInput({ value: p.id || '', maxLength: 12, autocapitalize: 'none' });
+        const coins = numInput({ value: p.coins === undefined ? '' : String(p.coins), maxLength: 7 });
+        const inr = textInput({ value: p.inr || '', maxLength: 9, inputMode: 'decimal' });
+        const fId = field('ID', id);
+        const fCoins = field('COINS', coins);
+        const fInr = field('PRICE ₹', inr);
+        const del = h('button.icon-btn', { type: 'button', title: 'Remove this pack', 'aria-label': 'Remove this pack' }, icon('trash'));
+        const row = { el: h('div.pack-ed', null, fId, fCoins, fInr, del), id, coins, inr, fId, fCoins, fInr };
+        del.addEventListener('click', () => {
+          rows.splice(rows.indexOf(row), 1);
+          row.el.remove();
+          paint();
+        });
+        rows.push(row);
+        list.append(row.el);
+        paint();
+        return row;
+      };
+      for (const p of v) addRow(p);
+      add.addEventListener('click', () => addRow({}).id.focus());
+      const g = group('PACKS', h('div', null, list, h('div.btns.packs-add', null, add)), {
+        hint: 'Id: 1 to 12 of a-z and 0-9, each once (not c10, c100, c500 or c1000). Coins: 1 to 1,000,000. Price: ₹1 to ₹1,00,000, with paise if you want (12.50). 1 to 8 packs.',
+      });
+      return {
+        field: g,
+        read() {
+          if (!rows.length) throw new Problem('At least one pack.', g);
+          const seen = new Set();
+          return rows.map((r) => {
+            const id = r.id.value.trim().toLowerCase();
+            if (!/^[a-z0-9]{1,12}$/.test(id)) throw new Problem('1 to 12 of a-z and 0-9.', r.fId);
+            if (OLD_PACKS.includes(id)) throw new Problem('An id of the old games: use another one.', r.fId);
+            if (seen.has(id)) throw new Problem('This id is there twice.', r.fId);
+            seen.add(id);
+            const c = intOf(r.coins.value, 1, 1000000);
+            if (c === null) throw new Problem('1 to 1,000,000.', r.fCoins);
+            const p = r.inr.value.trim();
+            if (!/^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(p) || Number(p) < 1 || Number(p) > 100000) throw new Problem('₹1 to ₹1,00,000.', r.fInr);
+            return { id, coins: c, inr: p };
+          });
+        },
+      };
+    }
+    const input = textInput({ value: JSON.stringify(v) });
+    const f = field('NEW VALUE (JSON)', input);
+    return {
+      field: f,
+      read() {
+        try {
+          return JSON.parse(input.value);
+        } catch {
+          throw new Problem('Not valid JSON.', f);
+        }
+      },
+    };
+  }
+
+  // CHANGE: the editor, then NOW and NEW, then YES.
+  function settingSheet(s, m) {
+    const ed = editorFor(s, m);
+    const note = textInput({ maxLength: 120, enterKeyHint: 'done' });
+    const fNote = field('NOTE FOR THE AUDIT LOG', note, { opt: 'OPTIONAL' });
+    const reset = s.stored ? h('button.btn.btn-ghost.btn-sm', { type: 'button' }, icon('refund'), 'RESET TO DEFAULT') : null;
+    const now = (v) => h('div', null, h('span.lbl', { text: 'NOW' }), settingView(s.key, v, m));
+    changeSheet({
+      title: m.title,
+      key: `set:${s.key}`,
+      top: [h('p.help', { text: m.what }), h('div.diff', null, now(s.value))],
+      fields: [ed.field, fNote, reset ? h('div.btns', null, reset) : null],
+      submit: 'REVIEW',
+      focus: ed.field.querySelector('input:not([type=checkbox])'),
+      check() {
+        const value = ed.read();
+        const reason = note.value.trim();
+        if (!s.bad && settingPlain(s.key, value) === settingPlain(s.key, s.value)) throw new Problem('That is the value now: nothing to change.', ed.field);
+        const closes = s.key === 'maintenance' && !!value && !s.value;
+        const opens = s.key === 'maintenance' && !value && !!s.value;
+        const review = [h('div.diff', null, now(s.value), h('div.new', null, h('span.lbl', { text: 'NEW' }), settingView(s.key, value, m)))];
+        if (closes) review.push(h('div.msg.msg-bad', null, icon('alert'), h('span', { text: 'The game CLOSES for everybody within a minute.' })));
+        if (opens) review.push(h('div.msg.msg-good', null, icon('check'), h('span', { text: 'The game OPENS again within a minute.' })));
+        if (m.old) review.push(h('p.set-old', null, icon('phone'), h('span', { text: m.old })));
+        if (reason) review.push(h('p.help', { text: `Note: ${reason}` }));
+        return { payload: { key: s.key, value, reason }, sig: JSON.stringify([value, reason]), review, yes: 'YES, SAVE', danger: closes };
+      },
+      run: (p, op) => api('POST', 'settings', { ...p, op }),
+      fieldOf: { value: ed.field, reason: fNote },
+      done(r) {
+        route(true);
+        return r.again ? `${m.title}: saved already by the same press.` : `${m.title} saved. Phones follow within about a minute.`;
+      },
+    });
+    if (reset) reset.addEventListener('click', () => resetSheet(s, m));
+  }
+
+  function resetSheet(s, m) {
+    changeSheet({
+      title: `RESET ${m.title}`,
+      oneStep: true,
+      key: `reset:${s.key}`,
+      top: [h('div.diff', null, h('div', null, h('span.lbl', { text: 'NOW' }), settingView(s.key, s.value, m)), h('div.new', null, h('span.lbl', { text: 'DEFAULT' }), settingView(s.key, s.def, m)))],
+      submit: 'YES, RESET',
+      check: () => ({ payload: { key: s.key }, sig: '' }),
+      run: (p, op) => api('POST', 'settings/reset', { ...p, op }),
+      done() {
+        route(true);
+        return `${m.title} is back to its default.`;
+      },
+    });
   }
 
   // ---------------------------------------------------------------- ADMIN
@@ -1583,110 +2688,134 @@
     const [me, ss] = await Promise.all([api('GET', 'me'), api('GET', 'sessions')]);
     if (!view.live()) return;
     state.expires = me.expires;
-    const sessionList = h(
-      'div.list',
-      null,
-      ss.list.map((s) => {
-        const item = h(
-          'div.item',
-          null,
-          h('div.item-top', null, h('span.item-name', { text: s.agent || 'A browser' }), s.current ? badge('this', 'this one') : null),
-          h('div.item-line', { text: `Logged in ${when(s.created)}, last used ${ago(s.seen)}, ends ${when(s.expires)} at the latest.` }),
-        );
-        if (!s.current) {
-          const end = h('button.btn.btn-small', { type: 'button', text: 'END IT' });
-          const out = msgLine();
-          end.addEventListener('click', async () => {
-            end.disabled = true;
-            try {
-              await api('POST', 'sessions/end', { sid: s.sid });
-              item.replaceWith(h('div.item.dim', { text: `${s.agent || 'A browser'}: ended.` }));
-            } catch (e) {
-              end.disabled = false;
-              if (!isAuthEnd(e)) setMsg(out, errText(e), 'bad');
-            }
-          });
-          item.append(h('div.btns.item-actions', null, end), out);
-        }
-        return item;
-      }),
-    );
-    const outAll = msgLine();
-    const allSubmit = h('button.btn.btn-danger', { type: 'submit', text: 'LOG OUT EVERYWHERE' });
-    const allForm = h('form.form', null, outAll, allSubmit);
-    confirmFlow({
-      form: allForm,
-      submit: allSubmit,
-      out: outAll,
-      check: () => ({ lines: ['End every login of yours, on every phone and computer, this one too?'], yes: 'YES, LOG OUT EVERYWHERE', danger: true }),
-      run: () => api('POST', 'logout_all', {}),
-      done: () => loggedOut('You are logged out everywhere.'),
-    });
-    const logout = h('button.btn', { type: 'button', text: 'LOG OUT' });
-    logout.addEventListener('click', logOut);
+    const everywhere = button('LOG OUT EVERYWHERE', 'logout', 'btn-soft-bad', logoutAllSheet);
     view.show(
-      'ADMIN',
       h(
-        'div.grid2',
+        'div.grid.grid-2',
         null,
         h(
-          'div',
+          'div.stack',
           null,
           card(
             'YOU',
+            'user',
             kv([
               ['NAME', me.user],
               ['THIS LOGIN ENDS', `${when(me.expires)} at the latest, or after 2 hours without use`],
               ['FAILED LOGINS', `${num(ss.fails)} in the last hour (all names)`],
-              ['LOGINS LOCKED', ss.locked ? `yes, until ${when(ss.locked)} (too many wrong passwords)` : 'no'],
+              ['LOGINS LOCKED', ss.locked ? `Yes, until ${when(ss.locked)} (too many wrong passwords)` : 'No'],
             ]),
-            h('div.btns.section-gap', null, logout, h('a.btn', { href: '#/log', text: 'AUDIT LOG' })),
+            h('div.btns', null, button('LOG OUT', 'logout', '', logOut), h('a.btn', { href: '#/log' }, icon('log'), 'AUDIT LOG')),
           ),
           passwordCard(),
         ),
-        h('div', null, card('YOUR LOGINS', h('p.help', { text: 'Every browser logged in with your name. END IT logs one out; LOG OUT EVERYWHERE ends them all.' }), sessionList, allForm)),
+        h(
+          'div.stack',
+          null,
+          card(
+            'YOUR LOGINS',
+            'monitor',
+            h('p.help', { text: 'Every browser logged in with your name. END logs one out; LOG OUT EVERYWHERE ends them all, this one too.' }),
+            h('div.rows', null, ss.list.map(sessionRow)),
+            h('div.btns', null, everywhere),
+          ),
+        ),
       ),
     );
   }
 
-  function passwordCard() {
-    const now = h('input', { type: 'password', autocomplete: 'current-password', maxLength: 512 });
-    const pw1 = h('input', { type: 'password', autocomplete: 'new-password', maxLength: 512 });
-    const pw2 = h('input', { type: 'password', autocomplete: 'new-password', maxLength: 512 });
-    const out = msgLine();
-    const submit = h('button.btn.btn-primary', { type: 'submit', text: 'CHANGE PASSWORD' });
-    const form = h(
-      'form.form',
-      { noValidate: true },
-      field('CURRENT PASSWORD', now),
-      field('NEW PASSWORD', pw1, 'At least 12 characters; a few words are good. Not your name.'),
-      field('NEW PASSWORD AGAIN', pw2),
-      out,
-      submit,
+  function sessionRow(s) {
+    const phone = /android|iphone|ipad|mobile/i.test(s.agent || '');
+    const name = s.agent || 'A browser';
+    const el = h(
+      'div.session',
+      null,
+      icon(phone ? 'phone' : 'monitor'),
+      h('div', null, h('div.name', null, name, s.current ? [' ', badge('THIS ONE', 'info')] : null), h('div.meta', { text: `Logged in ${when(s.created)} · used ${ago(s.seen)} · ends ${when(s.expires)}` })),
     );
+    if (!s.current) {
+      const end = h('button.btn.btn-sm', { type: 'button', 'aria-label': `End the login of ${name}` }, 'END');
+      end.addEventListener('click', async () => {
+        if (end.disabled) return;
+        end.disabled = true;
+        end.classList.add('busy');
+        try {
+          await api('POST', 'sessions/end', { sid: s.sid });
+          el.replaceChildren(icon('check'), h('div.meta', { text: `${name}: ended.` }));
+          toast('That login has ended.');
+        } catch (e) {
+          end.disabled = false;
+          end.classList.remove('busy');
+          if (!isAuthEnd(e)) toast(errText(e), 'bad');
+        }
+      });
+      el.append(end);
+    }
+    return el;
+  }
+
+  function logoutAllSheet() {
+    changeSheet({
+      title: 'LOG OUT EVERYWHERE',
+      danger: true,
+      oneStep: true,
+      key: 'logout_all',
+      top: [h('p.help', { text: 'Ends every login of yours, on every phone and computer, this one too. You log in again with your password.' })],
+      submit: 'YES, LOG OUT EVERYWHERE',
+      check: () => ({ payload: {}, sig: '' }),
+      run: () => api('POST', 'logout_all', {}),
+      done() {
+        loggedOut('You are logged out everywhere.');
+        return null;
+      },
+    });
+  }
+
+  function passwordCard() {
+    const now = pwInput('current-password');
+    const pw1 = pwInput('new-password');
+    const pw2 = pwInput('new-password');
+    const fNow = field('CURRENT PASSWORD', now);
+    const f1 = field('NEW PASSWORD', pw1, { hint: 'At least 12 characters; a few words are good. Not your name.' });
+    const f2 = field('NEW PASSWORD AGAIN', pw2);
+    const btn = h('button.btn.btn-primary', { type: 'submit' }, icon('key'), 'CHANGE PASSWORD');
+    const form = h('form.form', { noValidate: true }, fNow, f1, f2, h('div.btns', null, btn));
+    const lock = (on) => {
+      for (const c of [now, pw1, pw2, btn]) c.disabled = on;
+      btn.classList.toggle('busy', on);
+    };
+    const fail = (f, text) => {
+      f.setErr(text);
+      f.querySelector('input').focus();
+    };
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
-      setMsg(out, '', 'info');
-      if (!now.value) return setMsg(out, 'Type the current password.', 'bad');
-      if ([...pw1.value].length < 12) return setMsg(out, 'The new password: at least 12 characters.', 'bad');
-      if (pw1.value !== pw2.value) return setMsg(out, 'The two new passwords are not the same.', 'bad');
-      lock(form, true);
+      if (btn.disabled) return;
+      for (const f of [fNow, f1, f2]) f.setErr('');
+      if (!now.value) return fail(fNow, 'Type the current password.');
+      if ([...pw1.value].length < 12) return fail(f1, 'At least 12 characters.');
+      if (pw1.value !== pw2.value) return fail(f2, 'Not the same as the new password above.');
+      lock(true);
       try {
         await api('POST', 'password/check', { password: now.value });
-        await api('POST', 'password', { password: pw1.value });
-        now.value = '';
-        pw1.value = '';
-        pw2.value = '';
-        setFlash('Password changed. Every other login of yours has ended; this browser stays logged in.');
-        route();
       } catch (e) {
-        if (!isAuthEnd(e)) setMsg(out, errText(e), 'bad');
+        lock(false);
+        if (!isAuthEnd(e)) fail(fNow, errText(e));
+        return undefined;
+      }
+      try {
+        await api('POST', 'password', { password: pw1.value });
+        for (const c of [now, pw1, pw2]) c.value = '';
+        toast('Password changed. Your other logins have ended; this one stays.');
+        route(true);
+      } catch (e) {
+        if (!isAuthEnd(e)) fail(f1, errText(e));
       } finally {
-        lock(form, false);
+        lock(false);
       }
       return undefined;
     });
-    return card('CHANGE PASSWORD', form);
+    return card('CHANGE PASSWORD', 'key', form);
   }
 
   // ---------------------------------------------------------------- AUDIT LOG
@@ -1709,12 +2838,30 @@
     ['session_end', 'Ended a login'],
   ];
   const ACTION_TEXT = Object.fromEntries(ACTIONS);
+  const ACTION_LOOK = {
+    bonus_all: ['gift', 'money'],
+    coins_add: ['plus', 'money'],
+    coins_minus: ['minus', 'money'],
+    withdrawal_paid: ['check', 'good'],
+    withdrawal_rejected: ['x', 'bad'],
+    block: ['block', 'bad'],
+    unblock: ['unlock', 'good'],
+    delete: ['trash', 'bad'],
+    room_refund: ['refund', 'money'],
+    setting: ['settings', 'info'],
+    setting_reset: ['settings', 'info'],
+    password: ['key', 'info'],
+    login: ['lock', ''],
+    logout: ['logout', ''],
+    logout_all: ['logout', 'bad'],
+    session_end: ['logout', ''],
+  };
   const DETAIL_KEYS = {
     name: 'Player',
     wallet: 'Wallet',
     amount: 'Amount',
-    deposit: DEP,
-    winning: WIN,
+    deposit: 'COINS',
+    winning: 'DIAMONDS',
     state: 'State',
     upi: 'UPI',
     player: 'Player id',
@@ -1749,38 +2896,43 @@
 
   function detailList(l) {
     const d = l.detail || {};
-    if ((l.action === 'setting' || l.action === 'setting_reset') && 'after' in d) {
-      return h('ul.detail', null, h('li', null, h('b', { text: 'Value: ' }), `${settingText(l.target, d.before)} → ${settingText(l.target, d.after)}`));
+    const isSetting = l.action === 'setting' || l.action === 'setting_reset';
+    if (isSetting && 'after' in d) {
+      return h('ul.facts', null, h('li', null, 'Value ', h('b', { text: `${settingPlain(l.target, d.before)} → ${settingPlain(l.target, d.after)}` })));
     }
     const rows = [];
     for (const [k, v] of Object.entries(d)) {
       if (v === null || v === undefined || v === '') continue;
       let text;
-      if (k === 'wallet') text = walletName(v);
+      if (k === 'wallet') text = v === 'winning' ? 'DIAMONDS (WINNING)' : 'COINS (DEPOSIT)';
       else if (k === 'once') text = v ? 'yes' : 'no';
       else if (k === 'created') text = when(v);
-      else if (v && typeof v === 'object' && !Array.isArray(v) && 'before' in v && 'after' in v) {
-        text = l.action === 'setting' || l.action === 'setting_reset' ? `${settingText(l.target, v.before)} → ${settingText(l.target, v.after)}` : `${plain(v.before)} → ${plain(v.after)}`;
-      } else if ((k === 'back_to' || k === 'player') && typeof v === 'string' && ID_RE.test(v)) text = who(v);
+      else if (v && typeof v === 'object' && !Array.isArray(v) && 'before' in v && 'after' in v) text = `${plain(v.before)} → ${plain(v.after)}`;
+      else if ((k === 'back_to' || k === 'player') && typeof v === 'string' && ID_RE.test(v)) text = who(v);
       else text = plain(v);
-      rows.push(h('li', null, h('b', { text: `${DETAIL_KEYS[k] || k}: ` }), text));
+      rows.push(h('li', { cls: text instanceof Element && text.matches('a') ? 'fact-a' : '' }, `${DETAIL_KEYS[k] || k} `, h('b', null, text)));
     }
-    return rows.length ? h('ul.detail', null, rows) : null;
+    return rows.length ? h('ul.facts', null, rows) : null;
   }
 
   function targetOf(l) {
     if (!l.target) return null;
     if (ID_RE.test(l.target)) return who(l.target, l.name === undefined ? null : l.name);
-    if (l.action === 'setting' || l.action === 'setting_reset') return h('a', { href: '#/settings', text: (SET[l.target] || [l.target])[0] });
-    return h('span.mono', { text: l.target });
+    if (l.action === 'setting' || l.action === 'setting_reset') return h('a.ref', { href: hrefOf('settings', { key: Object.hasOwn(SET, l.target) ? l.target : '' }), text: (SET[l.target] || { title: l.target }).title });
+    if (l.action === 'room_refund') return h('a.mono.ref', { href: hrefOf('tx', { ref: l.target }), text: l.target });
+    return h('span.mono.dim', { text: l.target });
   }
 
-  function logRow(l) {
+  // full: the day too (a list that is not under day headings)
+  function logRow(l, full) {
+    const [ico, tone] = ACTION_LOOK[l.action] || ['info', ''];
     return h(
-      'div.item',
+      'div.row.logrow',
       null,
-      h('div.item-top', null, h('span.item-name', { text: ACTION_TEXT[l.action] || l.action }), targetOf(l)),
-      h('div.item-line', null, `${when(l.at)} by `, h('b', { text: l.user }), l.reason ? [h('span.sep', { text: '·' }), `Reason: ${l.reason}`] : null),
+      h('span.log-ico', { cls: tone ? `t-${tone}` : '' }, icon(ico)),
+      h('div.log-title', null, h('span', { text: ACTION_TEXT[l.action] || l.action }), targetOf(l)),
+      h('div.meta', null, `${full ? when(l.at) : timeOf(l.at)} by `, h('b', { text: l.user })),
+      l.reason ? h('div.log-why', { text: `Reason: ${l.reason}` }) : null,
       detailList(l),
     );
   }
@@ -1792,40 +2944,72 @@
     };
     const first = await api('GET', 'log', f);
     if (!view.live()) return;
-    const action = select([['', 'EVERY ACTION'], ...ACTIONS], f.action);
-    const target = textBox({ value: f.target, maxLength: 64, placeholder: 'A player id, WD..., a room, a setting' });
+    const action = selectBox([['', 'EVERY ACTION'], ...ACTIONS], f.action);
+    const target = textInput({ value: f.target, maxLength: 64, placeholder: 'A player id, WD…, a room, a setting', enterKeyHint: 'search' });
+    const fTarget = field('ON', target);
     const form = h(
-      'form.filters',
+      'form.filters.filters-2',
       { noValidate: true, role: 'search' },
       field('ACTION', action),
-      field('ON', target),
-      h('div.btns', null, h('button.btn.btn-primary', { type: 'submit', text: 'SEARCH' }), h('a.btn', { href: '#/log', text: 'CLEAR' })),
+      fTarget,
+      h('div.btns', null, h('button.btn.btn-primary', { type: 'submit' }, icon('search'), 'SEARCH'), f.action || f.target ? h('a.btn.btn-ghost', { href: '#/log', text: 'CLEAR' }) : null),
     );
     form.addEventListener('submit', (ev) => {
       ev.preventDefault();
-      go(hrefOf('log', { action: action.value, target: target.value.trim() }));
+      const t = target.value.trim();
+      if (t && !/^[0-9A-Za-z_.-]{1,64}$/.test(t)) {
+        fTarget.setErr('An id: letters, digits and _ . - only.');
+        target.focus();
+        return;
+      }
+      go(hrefOf('log', { action: action.value, target: t }));
     });
     action.addEventListener('change', () => form.requestSubmit());
-    const [list, more] = pager(first, (before) => api('GET', 'log', { ...f, before }), logRow, 'Nothing yet.');
-    view.show('AUDIT LOG', h('p.help', { text: 'Every change made in this panel and every login, newest first. Nothing can edit or delete it.' }), form, list, more);
+    const [list, more] = pager({
+      first,
+      more: (before) => api('GET', 'log', { ...f, before }),
+      row: (l) => logRow(l, false),
+      group: (l) => dayOf(l.at),
+      groupHead: (l) => h('h2.day', { text: dayLabel(l.at) }),
+      empty: emptyBox('log', 'NOTHING HERE', f.action || f.target ? 'Change the search.' : ''),
+    });
+    view.show(h('p.lede', { text: 'Every change made in this panel and every login, newest first. Nothing can edit or delete it.' }), form, list, more);
   }
 
   // ---------------------------------------------------------------- start
+  // tab: a page of the phone's bottom bar (no back arrow); parent: where the back arrow goes when
+  // the panel was opened on this page
   const ROUTES = {
-    home: pageHome,
-    withdrawals: pageWithdrawals,
-    users: pageUsers,
-    user: pageUser,
-    tx: pageTx,
-    rooms: pageRooms,
-    settings: pageSettings,
-    admin: pageAdmin,
-    log: pageLog,
+    home: { title: 'HOME', nav: 'home', tab: true, skel: 'home', page: pageHome },
+    withdrawals: { title: 'WITHDRAWALS', nav: 'withdrawals', tab: true, skel: 'queue', page: pageWithdrawals },
+    users: { title: 'USERS', nav: 'users', tab: true, skel: 'users', page: pageUsers },
+    user: { title: 'PLAYER', nav: 'users', parent: '#/users', skel: 'player', page: pageUser },
+    tx: { title: 'TRANSACTIONS', nav: 'tx', skel: 'tx', page: pageTx },
+    rooms: { title: 'ROOMS', nav: 'rooms', skel: 'queue', page: pageRooms },
+    settings: { title: 'SETTINGS', nav: 'settings', skel: 'cards', page: pageSettings },
+    admin: { title: 'ADMIN', nav: 'admin', skel: 'cards', page: pageAdmin },
+    log: { title: 'AUDIT LOG', nav: 'log', parent: '#/admin', skel: 'log', page: pageLog },
   };
 
-  window.addEventListener('hashchange', () => route());
-  document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape') setMenu(false);
+  document.body.append(toastBox);
+  window.addEventListener('hashchange', () => {
+    noteTrail();
+    route();
+  });
+
+  // While a box on the page has the keyboard, the bottom bar steps aside (CSS .typing). It comes
+  // back a moment after the box is left: at once, it could slide under a finger that is pressing
+  // a button near the bottom, and the tap would land on the bar instead.
+  const typingIn = (el) => !!el && el instanceof Element && !!el.closest('.main') && el.matches('input:not([type=checkbox]):not([type=radio]), select, textarea');
+  let typingTimer = 0;
+  document.addEventListener('focusin', (ev) => {
+    if (!typingIn(ev.target)) return;
+    clearTimeout(typingTimer);
+    root.classList.add('typing');
+  });
+  document.addEventListener('focusout', () => {
+    clearTimeout(typingTimer);
+    typingTimer = setTimeout(() => root.classList.toggle('typing', typingIn(document.activeElement)), 400);
   });
 
   (async () => {
@@ -1836,9 +3020,9 @@
         showLogin('');
         return;
       }
-      const retry = h('button.btn.btn-primary', { type: 'button', text: 'TRY AGAIN' });
+      const retry = h('button.btn.btn-primary', { type: 'button' }, icon('refresh'), 'TRY AGAIN');
       retry.addEventListener('click', () => location.reload());
-      clear(app).append(h('main.login', null, h('p.msg.msg-bad', { text: errText(e) }), h('div.btns.section-gap', null, retry)));
+      clear(app).append(h('main.login', null, h('div.login-card.problem', { role: 'alert' }, icon('alert'), h('b', { text: 'THE PANEL DID NOT LOAD' }), h('p.help', { text: loadErr(e, 'press TRY AGAIN') }), retry)));
     }
   })();
 })();

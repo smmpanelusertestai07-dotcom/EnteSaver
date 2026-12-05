@@ -20,6 +20,7 @@ for (const [name, dir] of [
   ['wa-relay', 'relay/'],
   ['wa-pay', 'pay/'],
   ['wa-admin', 'admin/'],
+  ['wa-dl', 'dl/'],
 ]) {
   test(`${name}: the main module exports only the handler and its Durable Object classes`, () => {
     const { src, classes } = entryOf(dir);

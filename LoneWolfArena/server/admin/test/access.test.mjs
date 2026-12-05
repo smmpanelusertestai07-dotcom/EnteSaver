@@ -109,6 +109,31 @@ describe('the private link', () => {
       assert.doesNotMatch(js, bad, `panel.js must not use ${bad}`);
     }
   });
+
+  test('what the page asks for is an API the server has, and every change it sends carries an op', () => {
+    const js = readFileSync(new URL('../ui/panel.js', import.meta.url), 'utf8');
+    const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+    const routes = new Set([...app.matchAll(/\['((?:GET|POST) [a-z_/]+)', \[/g)].map((m) => m[1]));
+    assert.ok(routes.size >= 20, 'the API map of app.js was read');
+    const calls = [...js.matchAll(/\bapi\('(GET|POST)', '([a-z_/]+)'([^)]*)\)/g)].map((m) => ({ route: `${m[1]} ${m[2]}`, args: m[3] }));
+    assert.ok(calls.length >= 30, 'the API calls of panel.js were read');
+    for (const c of calls) assert.ok(routes.has(c.route), `panel.js asks for ${c.route}, which the server does not have`);
+    // the calls that change something name an op, so a retry after a lost answer is never done twice
+    const once = new Set(['POST bonus', 'POST withdrawals/answer', 'POST user/coins', 'POST user/block', 'POST user/unblock', 'POST user/delete', 'POST rooms/refund', 'POST settings', 'POST settings/reset']);
+    for (const r of once) assert.ok(calls.some((c) => c.route === r), `panel.js still makes ${r}`);
+    for (const c of calls.filter((x) => once.has(x.route))) assert.match(c.args, /\bop \}$/, `${c.route} sends its op`);
+  });
+
+  test('every icon panel.js draws is in the page', () => {
+    const js = readFileSync(new URL('../ui/panel.js', import.meta.url), 'utf8');
+    const html = readFileSync(new URL('../ui/index.html', import.meta.url), 'utf8');
+    const have = new Set([...html.matchAll(/<svg id="i-([a-z]+)"/g)].map((m) => m[1]));
+    const want = new Set();
+    for (const m of js.matchAll(/\bicon\('([a-z]+)'/g)) want.add(m[1]);
+    for (const m of js.matchAll(/\bicon\([^()]*\?\s*'([a-z]+)'\s*:\s*'([a-z]+)'\s*[,)]/g)) want.add(m[1]).add(m[2]);
+    assert.ok(want.size >= 30, 'the icons of panel.js were read');
+    for (const name of want) assert.ok(have.has(name), `index.html has no icon i-${name}`);
+  });
 });
 
 describe('every answer carries the headers', () => {
