@@ -14,6 +14,18 @@ const GAME = new URL('../../../', import.meta.url); // LoneWolfArena/: what the 
 const gameFile = (path) => readFileSync(new URL(path, GAME), 'utf8');
 const NOW = Date.UTC(2026, 11, 5, 12, 0);
 
+// a file of site/: its bytes, and a WebP's width and height (from its first chunk: VP8, VP8L or VP8X)
+const bytes = (n) => (typeof ASSETS[n][1] === 'string' ? Buffer.byteLength(ASSETS[n][1]) : ASSETS[n][1].byteLength);
+function webpSize(name) {
+  const b = readFileSync(new URL(name, SITE));
+  assert.equal(`${b.subarray(0, 4)}${b.subarray(8, 12)}`, 'RIFFWEBP', name);
+  const chunk = b.subarray(12, 16).toString();
+  if (chunk === 'VP8X') return [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)];
+  if (chunk === 'VP8L') return [1 + (b.readUInt32LE(21) & 0x3fff), 1 + ((b.readUInt32LE(21) >> 14) & 0x3fff)];
+  if (chunk === 'VP8 ') return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+  throw new Error(`${name}: not a WebP picture (${chunk})`);
+}
+
 // a manifest as build.js gives it (src/build.js manifest(): the entry through buildOf)
 function m(o = {}, prev = null) {
   return { cur: buildOf(makeBuild(o).entry), prev };
@@ -356,18 +368,58 @@ describe("the page's files", () => {
 
   test('light: the page and everything it loads well under 1.5 MB, on a phone and on a desktop', () => {
     const html = renderPage(m({ notes: ['x'] }), NOW);
-    const size = (n) => (typeof ASSETS[n][1] === 'string' ? Buffer.byteLength(ASSETS[n][1]) : ASSETS[n][1].byteLength);
-    const common = Buffer.byteLength(html) + ['site.css', 'bebas.woff2', 'rajdhani-700.woff2', 'emblem.webp', 'icon.png'].map(size).reduce((a, b) => a + b);
-    const phone = common + size('hero-m.webp') + SHOTS.map(([n]) => size(`${n}.webp`)).reduce((a, b) => a + b); // a sharp phone takes the 1200 px ones
-    const desk = common + size('hero.webp') + SHOTS.map(([n]) => size(`${n}.webp`)).reduce((a, b) => a + b);
+    const common = Buffer.byteLength(html) + ['site.css', 'bebas.woff2', 'rajdhani-700.woff2', 'emblem.webp', 'icon.png'].map(bytes).reduce((a, b) => a + b);
+    const shots = (suffix) => SHOTS.map(([n]) => bytes(`${n}${suffix}.webp`)).reduce((a, b) => a + b);
+    const phone = common + bytes('hero-m.webp') + shots(''); // the sharpest phones take the 1200 px ones
+    const desk = common + bytes('hero.webp') + shots('-m'); // a desktop: 640 px, or 960 on a sharp screen
     const all = readdirSync(SITE).map((f) => readFileSync(new URL(f, SITE)).length).reduce((a, b) => a + b);
     assert.ok(phone < 700_000, `phone ${phone}`);
     assert.ok(desk < 700_000, `desktop ${desk}`);
     assert.ok(all + Buffer.byteLength(html) < 1_000_000, `every file there is ${all}`);
     for (const [n] of SHOTS) {
-      assert.ok(size(`${n}.webp`) < 160_000 && size(`${n}-s.webp`) < 60_000, n);
-      assert.equal(readFileSync(new URL(`${n}.webp`, SITE)).subarray(8, 12).toString(), 'WEBP', n);
+      assert.ok(bytes(`${n}.webp`) < 160_000 && bytes(`${n}-m.webp`) < 110_000 && bytes(`${n}-s.webp`) < 60_000, n);
     }
+  });
+
+  test("the first view is light for a slow phone (the owner's ~300 KB): the page, its style sheet, both fonts, the hero and the emblem", () => {
+    const html = renderPage(m({ version: '1.14.0', notes: ['A line of what is new', 'Another line'] }), NOW);
+    const first = Buffer.byteLength(html) + ['site.css', 'bebas.woff2', 'rajdhani-700.woff2', 'emblem.webp', 'icon.png'].map(bytes).reduce((a, b) => a + b);
+    assert.ok(first + bytes('hero-m.webp') < 300_000, `phone ${first + bytes('hero-m.webp')}`);
+    assert.ok(first + bytes('hero.webp') < 300_000, `desktop ${first + bytes('hero.webp')}`);
+  });
+
+  test('only the first view loads at once: every screenshot waits until it is near, the hero comes first, both fonts are preloaded', () => {
+    const html = renderPage(m(), NOW);
+    const gallery = /<ul class="gallery"[\s\S]*?<\/ul>/.exec(html)[0];
+    const shots = gallery.match(/<img [^>]*>/g);
+    assert.equal(shots.length, SHOTS.length);
+    for (const img of shots) assert.match(img, / loading="lazy" decoding="async">$/, img);
+    // the pictures of the first view (the top bar's and the hero's emblem, the hero) never wait
+    const top = html.slice(0, html.indexOf('<section class="sec"'));
+    for (const img of top.match(/<img [^>]*>/g)) assert.doesNotMatch(img, /loading="lazy"/, img);
+    assert.deepEqual(html.match(/fetchpriority="high"/g), ['fetchpriority="high"'], 'the hero only');
+    assert.match(html, /<img src="s\/hero\.webp\?v=[0-9a-f]{10}" [^>]*fetchpriority="high">/);
+    for (const f of ['bebas.woff2', 'rajdhani-700.woff2']) {
+      assert.ok(html.includes(`<link rel="preload" href="${page.src(f)}" as="font" type="font/woff2" crossorigin>`), f);
+    }
+  });
+
+  test("every picture is offered in the sizes the page says: each srcset width and each width x height is the file's own", () => {
+    const html = renderPage(m(), NOW);
+    for (const [name] of SHOTS) {
+      const set = new RegExp(`srcset="s/${name}-s\\.webp\\?v=\\w+ 640w, s/${name}-m\\.webp\\?v=\\w+ 960w, s/${name}\\.webp\\?v=\\w+ 1200w"`);
+      assert.match(html, set, name);
+      assert.deepEqual(webpSize(`${name}-s.webp`), [640, 295], name);
+      assert.deepEqual(webpSize(`${name}-m.webp`), [960, 443], name);
+      assert.deepEqual(webpSize(`${name}.webp`), [1200, 554], name);
+    }
+    assert.match(html, /<source media="\(max-width: 719px\)" srcset="s\/hero-m\.webp\?v=\w+" width="1080" height="1080">/);
+    assert.deepEqual(webpSize('hero-m.webp'), [1080, 1080]);
+    assert.match(html, /<img src="s\/hero\.webp\?v=\w+" alt="[^"]+" width="1920" height="1080"/);
+    assert.deepEqual(webpSize('hero.webp'), [1920, 1080]);
+    // the emblem: sharp at its largest place (92 px on a phone up to 3x, 120 px on a desktop up to 2x)
+    const [ew] = webpSize('emblem.webp');
+    assert.ok(ew >= 240 && ew <= 300, `emblem ${ew} px`);
   });
 
   test('the fonts are WOFF2, and the page names them and their licence (SIL OFL)', () => {

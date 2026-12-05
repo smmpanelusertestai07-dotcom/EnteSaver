@@ -107,12 +107,19 @@ export const PRIVACY = [
   'This page is not in search engines. Only people with the link can open it.',
 ];
 
-// A screenshot: shown at the width of the strip (or the grid), and a link to its 1200 px file, so
-// a tap opens it full size to read (the browser's own picture view: no script, nothing more loaded
-// than the picture itself).
-function shot(name, caption, alt, i) {
+// A screenshot: shown at the width of the strip (or the grid), in the size of its three (640, 960,
+// 1200 px: dl/tools/make_site.py) that the screen needs, and a link to its 1200 px file, so a tap
+// opens it full size to read (the browser's own picture view: no script, nothing more loaded than
+// the picture itself). None is in the first view, so all wait until the page is scrolled near them.
+// The width a screenshot is shown at, as site.css lays the strip out (.gallery: 84 % of the screen
+// less its 16 px sides on a phone, 46 % from 640 px, three columns of the page's width from 960):
+// the browser takes the smallest file that is sharp there, so most phones get the 960 px one.
+const SHOT_SIZES = '(min-width: 1212px) 377px, (min-width: 960px) calc((100vw - 80px) / 3), (min-width: 640px) calc(46vw - 15px), calc(84vw - 27px)';
+
+function shot(name, caption, alt) {
   const big = src(`${name}.webp`);
-  return `<li><figure class="shot"><a class="shot-a" href="${big}"><img src="${big}" srcset="${src(`${name}-s.webp`)} 640w, ${big} 1200w" sizes="(min-width: 960px) 30vw, (min-width: 640px) 46vw, 84vw" width="1200" height="554" alt="${esc(alt)}"${i < 2 ? '' : ' loading="lazy"'} decoding="async"><svg class="shot-zoom" aria-hidden="true"><use href="#i-expand"/></svg></a><figcaption>${esc(caption)}</figcaption></figure></li>`;
+  const set = `${src(`${name}-s.webp`)} 640w, ${src(`${name}-m.webp`)} 960w, ${big} 1200w`;
+  return `<li><figure class="shot"><a class="shot-a" href="${big}"><img src="${big}" srcset="${set}" sizes="${SHOT_SIZES}" width="1200" height="554" alt="${esc(alt)}" loading="lazy" decoding="async"><svg class="shot-zoom" aria-hidden="true"><use href="#i-expand"/></svg></a><figcaption>${esc(caption)}</figcaption></figure></li>`;
 }
 
 // m: the manifest ({cur, prev}) or null (nothing published, or o.down: it could not be read)
@@ -154,6 +161,7 @@ export function renderPage(m, now, o = {}) {
 <title>Wolf Arena · Download for Android</title>
 <link rel="icon" type="image/png" href="${src('icon.png')}">
 <link rel="preload" href="${src('bebas.woff2')}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="${src('rajdhani-700.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${src('site.css')}">
 </head>
 <body>
@@ -180,7 +188,7 @@ ${dlBig}
 </section>
 <section class="sec sec-shots" id="shots" aria-labelledby="shots-h">
 <div class="wrap"><p class="eyebrow">SCREENSHOTS</p><h2 id="shots-h">SEE IT IN ACTION</h2><p class="swipe" aria-hidden="true">Swipe for more. Tap a picture to see it full size.<svg class="ic"><use href="#i-arrow"/></svg></p></div>
-<ul class="gallery" tabindex="0" aria-label="Screenshots">${SHOTS.map(([name, caption, alt], i) => shot(name, caption, alt, i)).join('')}</ul>
+<ul class="gallery" tabindex="0" aria-label="Screenshots">${SHOTS.map(([name, caption, alt]) => shot(name, caption, alt)).join('')}</ul>
 </section>
 ${notes}
 <section class="sec" id="install" aria-labelledby="install-h">

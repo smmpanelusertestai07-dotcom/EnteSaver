@@ -359,7 +359,7 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
   path answers the same bare 404 "Not found". The page runs no script, loads nothing from anywhere
   else, sets no cookie, has no share tags, keeps search engines out, and never talks about money (a
   build's notes are checked too). The APK is in Workers KV (parts of 20 MiB and a manifest, written
-  by pack.sh); the page's pictures and fonts are in the Worker itself (dl/site/, about 540 KB).
+  by pack.sh); the page's pictures and fonts are in the Worker itself (dl/site/, about 750 KB).
 
   THE LINK: TOKEN is a Worker secret, 32 to 128 of A-Z a-z 0-9 _ -, never written in a file. The
   first wa-dl had it as a plain variable ([vars]) in a wrangler.toml outside the repository: the
@@ -459,12 +459,13 @@ LIMITS TO KEEP IN MIND (free plan)
   - Each smoke run makes 2 new accounts; one IP may make 20 a day (429 "accounts" after that).
   - wa-admin's calls count against the same 100,000 a day (a page is one or two calls). BONUS TO
     ALL is one batch of a few statements, whatever the number of players.
-  - wa-dl: a first visit to the page is about 13 requests (the page, its style sheet, two fonts,
-    the pictures) and 1 KV read, a later one 1 request (the browser keeps the rest a year); a
-    download is 1 request (a resume 1 more), 1 KV read for the manifest and 1 a part, and 2 D1 rows
-    written (the counter). Workers KV on the free plan: 1 GB in all (pack.sh keeps two builds),
-    100,000 reads, 1,000 writes and 1,000 deletes a day (pack.sh writes a build's parts and the
-    manifest: 5 for an 80 MB APK, and deletes the parts of the build that drops out).
+  - wa-dl: a first visit to the page is 6 requests (the page, its style sheet, two fonts, the hero
+    and the emblem; each screenshot one more when scrolled near) and 1 KV read, a later one 1
+    request (the browser keeps the rest a year); a download is 1 request (a resume 1 more), 1 KV
+    read for the manifest and 1 a part, and 2 D1 rows written (the counter). Workers KV on the free
+    plan: 1 GB in all (pack.sh keeps two builds), 100,000 reads, 1,000 writes and 1,000 deletes a
+    day (pack.sh writes a build's parts and the manifest: 5 for an 80 MB APK, and deletes the parts
+    of the build that drops out).
 
 MONEY SAFETY (how it is built)
   - Every balance change and its ledger row are in one D1 batch (one transaction). The batch starts
