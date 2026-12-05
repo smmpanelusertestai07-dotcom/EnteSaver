@@ -134,7 +134,7 @@ describe('the page of a build', () => {
   test('with no build, the steps and the Play Protect box never point at a DOWNLOAD button or a SHA-256 that are not there', () => {
     const step1 = (html) => /<li><span class="num" aria-hidden="true">1<\/span><h3>DOWNLOAD<\/h3><p>([^<]*)<\/p><\/li>/.exec(html)[1];
     for (const html of [renderPage(null, NOW), renderPage(null, NOW, { down: true })]) {
-      assert.equal(step1(html), 'There is nothing to download right now: see the notice at the top. Once the DOWNLOAD button is back, tap it. If your browser asks whether to keep the file, tap Download anyway.');
+      assert.equal(step1(html), 'Nothing to download right now: see the notice at the top. When DOWNLOAD is back, tap it. If your browser asks whether to keep the file, tap Download anyway.');
       assert.doesNotMatch(html, /SHA-256/, 'no SHA-256 is shown, so none is named');
       assert.match(html, /tap More details, then Install anyway\.<\/p>/);
     }
@@ -242,14 +242,15 @@ describe('private, plain and safe', () => {
     for (const [, target] of html.matchAll(/href="#([a-z-]+)"/g)) assert.match(html, new RegExp(`id="${target}"`), target);
   });
 
-  test('the install steps say what Android asks: unknown apps for the browser, Play Protect, and installing over keeps the progress', () => {
+  test('the install steps say what Android asks (Allow from this source; Unknown sources on Android 7), what Play Protect may do, and that installing over keeps everything', () => {
     const w = words(html);
-    assert.match(w, /install unknown apps/);
-    assert.match(w, /Allow from this source/);
-    assert.match(w, /Play Protect/);
-    assert.match(w, /Install anyway/);
+    assert.match(w, /Tap Settings, turn on Allow from this source, then go back\./);
+    assert.match(w, /On Android 7 the switch is called Unknown sources\./);
+    assert.match(w, /Play Protect may warn you or offer a scan, because the game is not from the Play Store\./);
+    assert.match(w, /tap More details, then Install anyway/);
     assert.match(w, /do not uninstall it first/);
-    assert.match(w, /Your profile, outfits and settings stay/);
+    assert.match(w, /Your profile, outfits, friends and settings all stay/);
+    assert.match(w, /Android 7\.0 or newer/);
   });
 
   test('no money word anywhere in the page, in any state: not in its text, attributes, head or tags; and the style sheet adds no text', () => {
@@ -268,6 +269,37 @@ describe('private, plain and safe', () => {
     const b = await get(env, BASE, { headers: { 'user-agent': 'B', cookie: 'x=1' } });
     assert.equal(a.text.includes(TOKEN), false);
     assert.equal(a.text, b.text);
+  });
+});
+
+describe('what the page says of the game holds in the game', () => {
+  const w = words(renderPage(m(), NOW));
+
+  test('its rules: first to five rounds (Game.ROUNDS_TO_WIN), a gun pick every two rounds (RoundRules.PICK_ROUNDS)', () => {
+    assert.match(w, /first to five rounds/);
+    assert.match(gameFile('autoload/game.gd'), /\nconst ROUNDS_TO_WIN := 5\b/);
+    assert.match(w, /Every two rounds, one side picks the gun you both use\. The pick takes turns\./);
+    assert.match(gameFile('scripts/round_rules.gd'), /\nconst PICK_ROUNDS := 2\b/);
+  });
+
+  test('its own names, written as the game writes them', () => {
+    const game = ['scripts/lobby.gd', 'scripts/how_to_play.gd', 'scripts/login.gd', 'scripts/hud.gd'].map(gameFile).join('\n');
+    for (const name of ['LONE WOLF', 'TRAINING GROUND', 'DUEL', 'DUO', 'SQUAD', 'SHIELD WALL', 'FRAG', 'PLAY WITHOUT INTERNET', 'WARDROBE', 'VICTORY!']) {
+      assert.ok(w.includes(name), `the page says ${name}`);
+      assert.ok(game.includes(name), `the game says ${name}`);
+    }
+  });
+
+  test('nothing that goes out of date as the game changes: no gun or outfit by name, no count of them', () => {
+    const names = [
+      ...[...gameFile('scripts/weapons.gd').matchAll(/"name": "([^"]+)"/g)].map((x) => x[1]),
+      ...[.../const BUNDLE_INFO := \[([\s\S]*?)\n\]/.exec(gameFile('scripts/character_model.gd'))[1].matchAll(/"name": "([^"]+)"/g)].map((x) => x[1]),
+    ];
+    assert.ok(names.length > 10, `${names.length} names read from the game`);
+    for (const name of names) {
+      assert.doesNotMatch(w, new RegExp(`(?<![A-Za-z0-9])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9])`, 'i'), name);
+    }
+    assert.doesNotMatch(w, /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty)\s+(?:guns?|weapons?|outfits?|maps?|arenas?)\b/i);
   });
 });
 

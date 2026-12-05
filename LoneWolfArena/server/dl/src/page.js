@@ -39,23 +39,29 @@ export function dateText(ms) {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
-// [file (site/<name>.webp, and -s.webp: 640 px wide), caption, what it shows]
+// [file (site/<name>.webp, and -s.webp: 640 px wide), caption, what it shows]. The pictures are
+// remade from the game (dl/tools/make_site.py) whenever it changes, so a caption and a description
+// say what kind of screen it is, never what is on it now (no gun, outfit or map names, no counts).
 export const SHOTS = [
-  ['shot-fight', 'IN THE FIGHT', 'A round in the warehouse arena: a headshot takes out the opponent behind the crates, with the minimap, the joystick and the fire button around'],
-  ['shot-squad', 'WITH YOUR SQUAD', 'The lobby with a squad of four friends side by side, ready to start a match together'],
-  ['shot-pick', 'PICK THE GUN', 'Before the round: twelve guns to pick from, from the M4A1 to the KAR98K, the same one for both fighters'],
-  ['shot-victory', 'VICTORY!', 'The victory screen after an online LONE WOLF match: the winner, last one standing'],
-  ['shot-results', 'MATCH RESULTS', 'The match results: both sides with their rounds, kills, damage, headshots and accuracy'],
-  ['shot-wardrobe', 'THE WARDROBE', 'The wardrobe: five outfits to pick from, the fighter shown in NEON STRIKER'],
+  ['shot-fight', 'IN THE FIGHT', 'A fight in the arena, with the joystick, the fire button and the minimap on screen'],
+  ['shot-squad', 'WITH YOUR SQUAD', 'The lobby with a squad of friends, ready to start a match'],
+  ['shot-pick', 'PICK THE GUN', 'Picking the gun for the next rounds'],
+  ['shot-victory', 'VICTORY!', 'The VICTORY! screen at the end of a match you won'],
+  ['shot-results', 'MATCH RESULTS', 'The match results: rounds, kills and damage for every player'],
+  ['shot-wardrobe', 'THE WARDROBE', 'The WARDROBE, where you pick your outfit'],
 ];
 
-const FEATURES = [
-  ['i-target', 'LONE WOLF', 'Real players online, 1 vs 1, first to five rounds. Warm up against bots in TRAINING GROUND.'],
-  ['i-team', 'PLAY WITH FRIENDS', 'DUEL a friend, or team up in DUO and SQUAD. Push-to-talk voice and chat are built in.'],
-  ['i-gun', 'PICK THE GUN', 'Twelve guns. Every two rounds a side picks the one you both carry, with the WREN 9 sidearm and your fists.'],
-  ['i-shield', 'SHIELD WALL & FRAG', 'Throw up frozen-foam cover, lob a FRAG and heal up while the safe zone closes in.'],
-  ['i-wifi', 'NO INTERNET? STILL ON', 'Two phones on the same Wi-Fi or hotspot can play each other with no internet at all.'],
-  ['i-shirt', 'MAKE IT YOURS', 'Outfits in the wardrobe, your own name card and a HUD you lay out your way.'],
+// What the game is, in the game's own words (DUEL, DUO, SQUAD, TRAINING GROUND, SHIELD WALL, FRAG,
+// PLAY WITHOUT INTERNET, WARDROBE). Its rules are named only where they hold for good: five rounds
+// (autoload/game.gd ROUNDS_TO_WIN) and a gun pick every two (scripts/round_rules.gd PICK_ROUNDS),
+// both checked by dl/test/page.test.mjs; no counts or names of guns and outfits, which change.
+export const FEATURES = [
+  ['i-target', 'LONE WOLF', '1 vs 1 against real players online, first to five rounds. Warm up against bots in TRAINING GROUND.'],
+  ['i-team', 'PLAY WITH FRIENDS', 'Challenge a friend to a DUEL, or team up in DUO and SQUAD. Voice and text chat are built in.'],
+  ['i-gun', 'PICK THE GUN', 'Every two rounds, one side picks the gun you both use. The pick takes turns.'],
+  ['i-shield', 'SHIELD WALL & FRAG', 'Put up a SHIELD WALL for cover and throw a FRAG. Heal up while the safe zone closes in.'],
+  ['i-wifi', 'PLAY WITHOUT INTERNET', 'Two phones on the same Wi‑Fi or hotspot can play each other. No internet needed.'],
+  ['i-shirt', 'MAKE IT YOURS', 'Pick an outfit in the WARDROBE, set up your name card, and put the controls where you like.'],
 ];
 
 // Our own icons (24 x 24, drawn with the current text colour).
@@ -74,14 +80,16 @@ const SPRITE = `<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidd
 <symbol id="i-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h5.5v5.5M20 4l-6.5 6.5M9.5 20H4v-5.5M4 20l6.5-6.5"/></symbol>
 </svg>`;
 
-// the install steps; the first one with no build to download (the notice at the top says why)
+// The install steps, in the words Android and the browser show (Download anyway, Open, Settings,
+// Allow from this source, Install; Unknown sources on Android 7, the oldest the game installs on).
+// With no build to download, the first step points at the notice at the top instead.
 const STEPS = [
   ['DOWNLOAD', 'Tap DOWNLOAD. If your browser asks whether to keep the file, tap Download anyway.'],
-  ['OPEN IT', 'Tap Open when it has finished, or find it in Files, under Downloads.'],
-  ['ALLOW YOUR BROWSER', 'The first time, Android asks you to let your browser install unknown apps: tap Settings, turn on Allow from this source, then go back.'],
+  ['OPEN IT', 'When it has finished, tap Open. Or find it in Files, under Downloads.'],
+  ['ALLOW IT ONCE', 'The first time, Android stops the install. Tap Settings, turn on Allow from this source, then go back. On Android 7 the switch is called Unknown sources.'],
   ['INSTALL', 'Tap Install. Then open Wolf Arena and play.'],
 ];
-const STEP1_NONE = 'There is nothing to download right now: see the notice at the top. Once the DOWNLOAD button is back, tap it. If your browser asks whether to keep the file, tap Download anyway.';
+const STEP1_NONE = 'Nothing to download right now: see the notice at the top. When DOWNLOAD is back, tap it. If your browser asks whether to keep the file, tap Download anyway.';
 
 // TERMS AND PRIVACY: what this site is and what it keeps (SERVER.txt DOWNLOAD SITE, THE COUNTER; true
 // to the game's own Terms of Use and Privacy Notice, scripts/login.gd, which the game shows under
@@ -154,24 +162,24 @@ ${SPRITE}
 <header class="top"><div class="wrap top-in"><a class="brand" href="#top"><img src="${src('emblem.webp')}" alt="" width="36" height="36"><span>WOLF ARENA</span></a><nav class="nav" aria-label="On this page"><a href="#game">THE GAME</a><a href="#shots">SCREENSHOTS</a><a href="#install">INSTALL</a></nav>${dlTop}</div></header>
 <main id="main">
 <section class="hero" id="top" aria-labelledby="top-h">
-<picture class="hero-art"><source media="(max-width: 719px)" srcset="${src('hero-m.webp')}" width="1080" height="1080"><img src="${src('hero.webp')}" alt="A Wolf Arena fighter with his rifle raised in a container yard at sunset, the opponent waiting on a container behind him" width="1920" height="1080" fetchpriority="high"></picture>
+<picture class="hero-art"><source media="(max-width: 719px)" srcset="${src('hero-m.webp')}" width="1080" height="1080"><img src="${src('hero.webp')}" alt="A Wolf Arena fighter, ready for the next round" width="1920" height="1080" fetchpriority="high"></picture>
 <div class="wrap hero-in">
 <div class="hero-copy">
 <img class="hero-logo" src="${src('emblem.webp')}" alt="" width="132" height="132">
 <p class="eyebrow">FOR ANDROID${ver ? ` · VERSION ${esc(ver)}` : ''}</p>
 <h1 id="top-h">WOLF ARENA</h1>
-<p class="lede">Fast gunfights, one round at a time. Take on real players 1 vs 1, team up with friends, or play face to face on the same Wi-Fi.</p>
+<p class="lede">Fast gunfights, one round at a time. Take on real players 1 vs 1, team up with your friends, or play the friend next to you with no internet.</p>
 ${dlBig}
 <p class="fine"><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg>Android 7.0 or newer · <a href="#install">How to install</a></p>
 </div>
 </div>
 </section>
 <section class="sec" id="game" aria-labelledby="game-h">
-<div class="wrap"><p class="eyebrow">THE GAME</p><h2 id="game-h">EVERY ROUND IS A DUEL</h2>
+<div class="wrap"><p class="eyebrow">THE GAME</p><h2 id="game-h">HOW YOU PLAY</h2>
 <ul class="features">${FEATURES.map(([icon, title, text]) => `<li><svg class="fi" aria-hidden="true"><use href="#${icon}"/></svg><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join('')}</ul></div>
 </section>
 <section class="sec sec-shots" id="shots" aria-labelledby="shots-h">
-<div class="wrap"><p class="eyebrow">SCREENSHOTS</p><h2 id="shots-h">SEE IT IN ACTION</h2><p class="swipe" aria-hidden="true">Swipe for more, tap one to see it full size<svg class="ic"><use href="#i-arrow"/></svg></p></div>
+<div class="wrap"><p class="eyebrow">SCREENSHOTS</p><h2 id="shots-h">SEE IT IN ACTION</h2><p class="swipe" aria-hidden="true">Swipe for more. Tap a picture to see it full size.<svg class="ic"><use href="#i-arrow"/></svg></p></div>
 <ul class="gallery" tabindex="0" aria-label="Screenshots">${SHOTS.map(([name, caption, alt], i) => shot(name, caption, alt, i)).join('')}</ul>
 </section>
 ${notes}
@@ -179,8 +187,8 @@ ${notes}
 <div class="wrap"><p class="eyebrow">INSTALL</p><h2 id="install-h">INSTALL IN FOUR STEPS</h2>
 <ol class="steps">${STEPS.map(([title, text], i) => `<li><span class="num" aria-hidden="true">${i + 1}</span><h3>${esc(title)}</h3><p>${esc(i === 0 && !b ? STEP1_NONE : text)}</p></li>`).join('')}</ol>
 <div class="notes2">
-<aside class="callout"><svg class="ci" aria-hidden="true"><use href="#i-check"/></svg><div><h3>A WORD ON PLAY PROTECT</h3><p>Google Play Protect looks at every app that does not come from the Play Store, so it may offer to scan the game or say it does not know the developer. That is normal for a test build: tap More details, then Install anyway.${b ? ' The SHA-256 below lets you check that the file is ours.' : ''}</p></div></aside>
-<aside class="callout"><svg class="ci" aria-hidden="true"><use href="#i-update"/></svg><div><h3>UPDATING?</h3><p>Install the new file over the game you have: do not uninstall it first. Your profile, outfits and settings stay. Uninstalling deletes the game&#39;s data on the phone.</p></div></aside>
+<div class="callout"><svg class="ci" aria-hidden="true"><use href="#i-check"/></svg><div><h3>PLAY PROTECT WARNING?</h3><p>Play Protect may warn you or offer a scan, because the game is not from the Play Store. That is normal for a test build. If it stops the install, tap More details, then Install anyway.${b ? ' The SHA-256 below lets you check that the file is ours.' : ''}</p></div></div>
+<div class="callout"><svg class="ci" aria-hidden="true"><use href="#i-update"/></svg><div><h3>UPDATING?</h3><p>Install the new file over the old game: do not uninstall it first. Your profile, outfits, friends and settings all stay. Uninstalling deletes them from the phone.</p></div></div>
 </div></div>
 </section>
 ${facts}
