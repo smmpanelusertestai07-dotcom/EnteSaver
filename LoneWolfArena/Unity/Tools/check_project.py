@@ -18,6 +18,11 @@
   assemblies, and Dotnet/ builds each one with the same references and its NUnit tests.
 - No Assets/WolfArena/Scripts/App/BuildKeys.Release.cs (or its .meta): the release build's generated keys
   file exists only inside a build slot, never in a worktree or in git (PLAN 2.11; .gitignore names it).
+- Core/BuildInfo.cs's Version, VersionCode and ReleasePackage are the Godot game's in the same worktree
+  (project.godot config/version; every export preset's version/name, version/code and package/unique_name
+  in export_presets.cfg; scripts/server_api.gd VERSION_CODE), as tests/server_unit.gd checks the Godot side:
+  a pin that moves them fails here until BuildInfo.cs follows (Tools/ported_from/core.txt). A Unity folder
+  without the Godot game around it (no ../project.godot) skips this.
 - ProjectSettings: companyName "Wolf Arena", no Unity Cloud project or organization id, every Unity
   service and data opt-in off; the Android saves in internal storage (AndroidPreferredDataLocation 2,
   ForceInternal, as the Godot game's user://; ForceSDCardPermission 0, write access internal); no
@@ -112,6 +117,75 @@ def release_keys_problems(root):
             "writes it only into its build slot): delete it" % os.path.join(RELEASE_KEYS_DIR, n) for n in found]
 
 
+BUILD_INFO = os.path.join("Assets", "WolfArena", "Scripts", "Core", "BuildInfo.cs")
+
+
+def godot_version_problems(root):
+    """BuildInfo.cs's version, version code and release package against the Godot game around the Unity
+    folder `root` (../project.godot, ../export_presets.cfg, ../scripts/server_api.gd): one line per value
+    that differs; none without ../project.godot (a Unity folder on its own)."""
+    godot = os.path.normpath(os.path.join(root, ".."))
+    if not os.path.isfile(os.path.join(godot, "project.godot")):
+        return []
+    out = []
+
+    def read(path, shown):
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                return f.read()
+        except OSError as error:
+            out.append("%s: cannot read it (%s): this check compares it with %s" % (shown, error.strerror, BUILD_INFO))
+            return None
+
+    info = read(os.path.join(root, BUILD_INFO), BUILD_INFO)
+    project = read(os.path.join(godot, "project.godot"), "../project.godot")
+    presets = read(os.path.join(godot, "export_presets.cfg"), "../export_presets.cfg")
+    api = read(os.path.join(godot, "scripts", "server_api.gd"), "../scripts/server_api.gd")
+    if None in (info, project, presets, api):
+        return out
+    unity = {}
+    for const, pattern in (("Version", r'\bconst\s+string\s+Version\s*=\s*"([^"]*)"'),
+                           ("VersionCode", r"\bconst\s+int\s+VersionCode\s*=\s*(\d+)\s*;"),
+                           ("ReleasePackage", r'\bconst\s+string\s+ReleasePackage\s*=\s*"([^"]*)"')):
+        m = re.search(pattern, info)
+        if m is None:
+            out.append("%s: no const %s (this check reads it)" % (BUILD_INFO, const))
+        else:
+            unity[const] = m.group(1)
+    if out:
+        return out
+    godot_values = []   # (where in the Godot game, its value or None, BuildInfo's constant)
+    m = re.search(r'^config/version="([^"]*)"\s*$', project, re.M)
+    godot_values.append(("project.godot config/version", m.group(1) if m else None, "Version"))
+    keys = (("version/name", "Version"), ("version/code", "VersionCode"), ("package/unique_name", "ReleasePackage"))
+    found = {key: [] for key, _ in keys}
+    section = ""
+    for line in presets.splitlines():
+        header = re.match(r"^\[([^\]]*)\]\s*$", line)
+        if header:
+            section = header.group(1)
+            continue
+        for key, _ in keys:
+            m = re.match(r'^%s=("?)([^"]*)\1\s*$' % re.escape(key), line)
+            if m:
+                found[key].append((section, m.group(2)))
+    for key, const in keys:
+        if not found[key]:
+            godot_values.append(("export_presets.cfg " + key, None, const))
+        for section, value in found[key]:
+            godot_values.append(("export_presets.cfg [%s] %s" % (section, key), value, const))
+    m = re.search(r"^const\s+VERSION_CODE\s*:?=\s*(\d+)\s*(#.*)?$", api, re.M)
+    godot_values.append(("scripts/server_api.gd VERSION_CODE", m.group(1) if m else None, "VersionCode"))
+    for where, value, const in godot_values:
+        if value is None:
+            out.append("the Godot game's %s is not there (this check compares it with BuildInfo.%s)" % (where, const))
+        elif value != unity[const]:
+            out.append("%s: %s is %s, but the Godot game's %s is %s: port the pin's version (BuildInfo's Version, "
+                       "VersionCode and ReleasePackage; Tools/ported_from/core.txt)"
+                       % (BUILD_INFO, const, unity[const], where, value))
+    return out
+
+
 def main():
     if not os.path.isfile(os.path.join(ROOT, ".gdignore")):
         problem(".gdignore is missing (the Godot editor and CI would import the Unity folder)")
@@ -192,6 +266,8 @@ def main():
         if name not in asmdefs:
             problem("Assets: no %s.asmdef" % name)
     for line in release_keys_problems(ROOT):
+        problem(line)
+    for line in godot_version_problems(ROOT):
         problem(line)
 
     settings = os.path.join(ROOT, "ProjectSettings", "ProjectSettings.asset")
