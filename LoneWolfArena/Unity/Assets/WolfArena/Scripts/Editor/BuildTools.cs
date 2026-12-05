@@ -76,16 +76,16 @@ namespace WolfArena.EditorTools
 
         /// <summary>
         /// uwrun apk (through the Unity CLI's build command, which passes -buildOutput): checks the
-        /// project settings (ProjectSetup.Check), then builds the Android APK. Signed with the debug key,
-        /// unless Tools/build_apk.sh --release sets WA_KEYSTORE, WA_KEY_ALIAS and WA_KEY_PASS_FILE: the
-        /// release key is then used for this build only and forgotten after it (never saved in the
-        /// project; the password is read from its file here, never passed on a command line).
+        /// project settings (ProjectSetup.Check), then builds the Android APK, always signed with Unity's
+        /// debug key. The release key never comes near Unity: Unity writes a build's signing settings,
+        /// password included, in plain text into the slot (Bee's input data, the generated build.gradle)
+        /// and Gradle compiles them into its shared caches. Tools/build_apk.sh --release signs the finished
+        /// APK with apksigner instead, and Check refuses a build while PlayerSettings hold a keystore.
         /// WA_DEVELOPMENT=1 makes a development build.
         /// </summary>
         public static void BuildApk()
         {
             int code = 1;
-            bool releaseKey = false;
             try
             {
                 string output = Argument("-buildOutput") ?? Environment.GetEnvironmentVariable("WA_APK_OUT");
@@ -99,7 +99,6 @@ namespace WolfArena.EditorTools
                 EditorUserBuildSettings.buildAppBundle = false;
                 EditorUserBuildSettings.exportAsGoogleAndroidProject = false;
                 bool development = Environment.GetEnvironmentVariable("WA_DEVELOPMENT") == "1";
-                releaseKey = UseReleaseKey();
                 var options = new BuildPlayerOptions
                 {
                     scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),
@@ -114,7 +113,7 @@ namespace WolfArena.EditorTools
                 long bytes = File.Exists(output) ? new FileInfo(output).Length : 0;
                 Debug.Log(Tag + "apk " + summary.result + ": " + output + ", " + bytes + " bytes, "
                     + (int)summary.totalTime.TotalSeconds + " s, " + summary.totalErrors + " errors, "
-                    + summary.totalWarnings + " warnings, " + (releaseKey ? "release" : "debug") + " key"
+                    + summary.totalWarnings + " warnings, debug key"
                     + (development ? ", development build" : ""));
             }
             catch (Exception e)
@@ -124,38 +123,8 @@ namespace WolfArena.EditorTools
             }
             finally
             {
-                if (releaseKey)
-                    ForgetReleaseKey();
                 EditorApplication.Exit(code);
             }
-        }
-
-        static bool UseReleaseKey()
-        {
-            string keystore = Environment.GetEnvironmentVariable("WA_KEYSTORE");
-            if (string.IsNullOrEmpty(keystore))
-                return false;
-            string alias = Environment.GetEnvironmentVariable("WA_KEY_ALIAS");
-            string passFile = Environment.GetEnvironmentVariable("WA_KEY_PASS_FILE");
-            if (string.IsNullOrEmpty(alias) || string.IsNullOrEmpty(passFile) || !File.Exists(keystore) || !File.Exists(passFile))
-                throw new InvalidOperationException("WA_KEYSTORE needs WA_KEY_ALIAS and WA_KEY_PASS_FILE, and both files must exist");
-            string pass = File.ReadAllText(passFile).Trim();
-            PlayerSettings.Android.useCustomKeystore = true;
-            PlayerSettings.Android.keystoreName = keystore;
-            PlayerSettings.Android.keystorePass = pass;
-            PlayerSettings.Android.keyaliasName = alias;
-            PlayerSettings.Android.keyaliasPass = pass;
-            return true;
-        }
-
-        static void ForgetReleaseKey()
-        {
-            PlayerSettings.Android.useCustomKeystore = false;
-            PlayerSettings.Android.keystoreName = "";
-            PlayerSettings.Android.keystorePass = "";
-            PlayerSettings.Android.keyaliasName = "";
-            PlayerSettings.Android.keyaliasPass = "";
-            AssetDatabase.SaveAssets();
         }
 
         static string Argument(string name)

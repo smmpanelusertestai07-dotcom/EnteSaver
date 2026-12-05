@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The engine-free tests in seconds, without Unity: Tools/check_project.py, then `dotnet test` over
+# The engine-free tests in seconds, without Unity: Tools/check_project.py and its unit tests
+# (Tools/test_check_project.py), then `dotnet test` over
 # Dotnet/WolfArena.Engineless.sln (WolfArena.Core, Server, Net.Protocol, Save as netstandard2.1 libraries
 # built from the same .cs files as their asmdefs, and their NUnit tests from Assets/WolfArena/Tests/<Area>).
 #
@@ -18,6 +19,13 @@ command -v "$DOTNET" > /dev/null || { echo "dotnet_test: no dotnet (the .NET 8 S
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
 export VSTEST_ARTIFACTS_DIRECTORY="$here/../Dotnet/TestResults"
 python3 "$here/check_project.py" || exit 1
+# (the unit tests of check_project.py's own rules: bad manifests, lock files and key setters)
+if ! py_out="$(python3 "$here/test_check_project.py" 2>&1)"; then
+  printf '%s\n' "$py_out"
+  echo "dotnet_test: FAILED: Tools/test_check_project.py"
+  exit 1
+fi
+echo "test_check_project: $(grep -E '^Ran ' <<< "$py_out")"
 # (no build servers: nothing stays running after the tests)
 args=(test "$here/../Dotnet/WolfArena.Engineless.sln" --nologo -v q --disable-build-servers)
 [ $# -gt 0 ] && args+=(--filter "$1")

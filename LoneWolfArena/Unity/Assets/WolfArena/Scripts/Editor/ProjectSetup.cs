@@ -53,11 +53,28 @@ namespace WolfArena.EditorTools
         /// <summary>MEDIUM: autoload/game.gd DEFAULT_SETTINGS.graphics (1).</summary>
         public const int DefaultQuality = 1;
 
-        /// <summary>Packages that report to Unity, link the project to Unity's cloud or bring AI tools: never.</summary>
-        static readonly Regex ForbiddenPackage = new Regex(
-            "\"(com\\.unity\\.(collab-proxy|analytics|ads|ads\\.[^\"]*|purchasing|services\\.[^\"]*|ai\\.[^\"]*|ai|"
-            + "multiplayer\\.center|modules\\.unityanalytics|remote-config|cloud\\.(?!gltfast\")[^\"]*|vcs[^\"]*|"
-            + "learn\\.[^\"]*|connect[^\"]*|adaptiveperformance[^\"]*))\"\\s*:");
+        /// <summary>
+        /// Packages that report to Unity, link the project to Unity's cloud or bring Unity AI: never. A name
+        /// that starts with one of these is refused (com.unity.services.core, com.unity.remote-config-runtime,
+        /// com.unity.purchasing.udp, com.unity.muse.chat ...), unless it is in AllowedPackages.
+        /// Tools/check_project.py has the same lists.
+        /// </summary>
+        public static readonly string[] ForbiddenPackagePrefixes =
+        {
+            "com.unity.services", "com.unity.ugs", "com.unity.analytics", "com.unity.modules.unityanalytics",
+            "com.unity.ads", "com.unity.purchasing", "com.unity.remote-config", "com.unity.collab-proxy",
+            "com.unity.vcs", "com.unity.plastic", "com.unity.cloud", "com.unity.connect", "com.unity.learn",
+            "com.unity.multiplayer.center", "com.unity.adaptiveperformance", "com.unity.ai", "com.unity.muse",
+        };
+
+        /// <summary>
+        /// The exceptions: com.unity.ai.navigation is the NavMesh (not Unity AI); com.unity.cloud.gltfast
+        /// imports the GLB models (Apache-2.0, nothing online).
+        /// </summary>
+        public static readonly string[] AllowedPackages = { "com.unity.ai.navigation", "com.unity.cloud.gltfast" };
+
+        /// <summary>The only registry packages may come from.</summary>
+        public const string UnityRegistry = "https://packages.unity.com";
 
         [MenuItem("Wolf Arena/Apply project settings")]
         public static void Apply()
@@ -112,7 +129,24 @@ namespace WolfArena.EditorTools
 #pragma warning disable CS0618 // (its successor, appCategory, takes a type 6.3 does not make public)
             PlayerSettings.Android.androidIsGame = true;             // package/app_category=2 (game)
 #pragma warning restore CS0618
-            PlayerSettings.Android.useCustomKeystore = false;        // debug key; Tools/build_apk.sh signs a release
+            // Unity's debug key, always: a keystore, alias or password given to Unity ends up in plain text
+            // in the build slot (Bee's input data, the generated build.gradle) and in Gradle's shared caches.
+            // Tools/build_apk.sh --release signs the finished APK itself, with apksigner.
+            // (cleared only when set: an assignment writes Unity's '{inproject}: ' marker even for "")
+            PlayerSettings.Android.useCustomKeystore = false;
+            if (!string.IsNullOrEmpty(PlayerSettings.Android.keystoreName))
+                PlayerSettings.Android.keystoreName = "";
+            if (!string.IsNullOrEmpty(PlayerSettings.Android.keyaliasName))
+                PlayerSettings.Android.keyaliasName = "";
+            if (!string.IsNullOrEmpty(PlayerSettings.Android.keystorePass))
+                PlayerSettings.Android.keystorePass = "";
+            if (!string.IsNullOrEmpty(PlayerSettings.Android.keyaliasPass))
+                PlayerSettings.Android.keyaliasPass = "";
+            // The saves stay in internal storage, as the Godot game's user:// (the account key, the signed
+            // profile, the restore copy): Unity's default (PreferExternal) puts Application.persistentDataPath
+            // in Android/data/<package>/files, which other apps with the storage permission can read on
+            // Android 7.1 to 9, and where the Godot game's files are not.
+            PlayerSettings.Android.preferredDataLocation = AndroidPreferredDataLocation.ForceInternal;
             PlayerSettings.enableCrashReportAPI = false;
             // No hardware statistics to Unity (Player settings "submitAnalytics"; no API for it in 6.3).
             var player = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset").FirstOrDefault();
@@ -339,6 +373,15 @@ namespace WolfArena.EditorTools
                 "Android install location must be auto (as the Godot game)");
             Expect(!PlayerSettings.SplashScreen.show, "the splash screen must be off");
             Expect(PlayerSettings.Android.forceInternetPermission, "Android must ask for INTERNET (the game's server)");
+            Expect(PlayerSettings.Android.preferredDataLocation == AndroidPreferredDataLocation.ForceInternal,
+                "Android data location must be ForceInternal (internal storage, as the Godot game's user://): "
+                + "the account key and the signed save never go where other apps can read them");
+            Expect(!PlayerSettings.Android.useCustomKeystore && string.IsNullOrEmpty(PlayerSettings.Android.keystoreName)
+                && string.IsNullOrEmpty(PlayerSettings.Android.keyaliasName)
+                && string.IsNullOrEmpty(PlayerSettings.Android.keystorePass)
+                && string.IsNullOrEmpty(PlayerSettings.Android.keyaliasPass),
+                "Android signing must stay Unity's debug key: no keystore, alias or password in Unity (it writes them "
+                + "into the build slot in plain text); Tools/build_apk.sh --release signs the APK with apksigner");
             Expect(EditorBuildSettings.scenes.Any(s => s.enabled), "no scene in the build");
             Expect(GraphicsSettings.defaultRenderPipeline is UniversalRenderPipelineAsset, "the render pipeline must be URP");
 
@@ -352,10 +395,58 @@ namespace WolfArena.EditorTools
             string connect = ReadProjectFile("ProjectSettings/UnityConnectSettings.asset");
             Expect(!Regex.IsMatch(connect, @"m_(Enabled|EngineDiagnosticsEnabled|EnableCloudDiagnosticsReporting):[ \t]*1"),
                 "UnityConnectSettings: a Unity service or data opt-in is on (all must be off)");
-            string manifest = ReadProjectFile("Packages/manifest.json");
-            foreach (Match m in ForbiddenPackage.Matches(manifest))
-                problems.Add("Packages/manifest.json: " + m.Groups[1].Value + " is not allowed (Unity services, analytics or AI)");
+            problems.AddRange(ManifestProblems(ReadProjectFile("Packages/manifest.json")));
+            foreach (var package in UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages())
+            {
+                string why = PackageProblem(package.name, package.source, package.registry?.url);
+                if (why != null)
+                    problems.Add(why);
+            }
             return problems;
+        }
+
+        /// <summary>Is the package one that reports to Unity, links to Unity's cloud or brings Unity AI?</summary>
+        public static bool IsForbiddenPackage(string name)
+        {
+            if (Array.IndexOf(AllowedPackages, name) >= 0)
+                return false;
+            return ForbiddenPackagePrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal));
+        }
+
+        /// <summary>
+        /// What is wrong with Packages/manifest.json: a scoped (third-party) registry, a dependency that is
+        /// not a plain version (a git URL, a file: path, a tarball) or a forbidden package. Empty when all is well.
+        /// </summary>
+        public static List<string> ManifestProblems(string manifest)
+        {
+            var problems = new List<string>();
+            if (Regex.IsMatch(manifest, "\"scopedRegistries\"\\s*:"))
+                problems.Add("Packages/manifest.json: no scopedRegistries (packages come only from the Unity registry)");
+            var block = Regex.Match(manifest, "\"dependencies\"\\s*:\\s*\\{(?<body>[^}]*)\\}");
+            foreach (Match entry in Regex.Matches(block.Groups["body"].Value, "\"(?<name>[^\"]+)\"\\s*:\\s*\"(?<value>[^\"]*)\""))
+            {
+                string name = entry.Groups["name"].Value, value = entry.Groups["value"].Value;
+                if (!Regex.IsMatch(value, "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"))
+                    problems.Add("Packages/manifest.json: " + name + " is \"" + value + "\", not a version of the Unity registry (no git URL, file: path or tarball)");
+                if (IsForbiddenPackage(name))
+                    problems.Add("Packages/manifest.json: " + name + " is not allowed (Unity services, analytics, cloud or AI)");
+            }
+            return problems;
+        }
+
+        /// <summary>
+        /// What is wrong with one resolved package (a dependency of a dependency too): it must come from
+        /// Unity (built in, or the Unity registry) and must not be forbidden. Null when all is well.
+        /// </summary>
+        public static string PackageProblem(string name, UnityEditor.PackageManager.PackageSource source, string registryUrl)
+        {
+            if (IsForbiddenPackage(name))
+                return "package " + name + " is not allowed (Unity services, analytics, cloud or AI)";
+            bool fromUnity = source == UnityEditor.PackageManager.PackageSource.BuiltIn
+                || (source == UnityEditor.PackageManager.PackageSource.Registry
+                    && string.Equals((registryUrl ?? "").TrimEnd('/'), UnityRegistry, StringComparison.Ordinal));
+            return fromUnity ? null : "package " + name + " comes from " + source + (string.IsNullOrEmpty(registryUrl) ? "" : " " + registryUrl)
+                + ": packages come only from the Unity registry";
         }
 
         static string ReadProjectFile(string path)
