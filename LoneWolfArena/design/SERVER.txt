@@ -581,10 +581,12 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
   chosen, the emblem's orange for what needs the owner, green for done, red for refused or
   dangerous), with the game's words for the wallets: DEPOSIT (COINS) and WINNING (DIAMONDS). Every
   change is asked in a sheet first (what will happen, then YES) and ends with a message (one at a
-  time: a new one takes the last one's place at once, so they never pile up over the page; gone
-  after a few seconds or at a tap); the keyboard then stays where it was (the button pressed, or its
-  copy on the page drawn again, else the page title); its icons are its own inline SVGs (a
-  <template> in index.html).
+  time: a new one takes the last one's place at once, so they never pile up over the page; on a
+  phone over the bottom bar, not over the page, and at the top when it would hide what has the
+  keyboard; gone after 4 seconds, a problem after 8, or at a tap, which its X shows; a copy says
+  only its button's check, and a screen reader the words); the keyboard then stays where it was
+  (the button pressed, or its copy on the page drawn again, else the page title); its icons are
+  its own inline SVGs (a <template> in index.html).
 - THE API: /<ADMIN_PATH>/api/<name>, JSON in and out ({ok: true, ...} / {ok: false, err, ...}); a GET
   reads, a POST changes. Every call needs the header X-WA-Admin: 1 (and, when the browser sends
   Sec-Fetch-Site, "same-origin"); a POST also an Origin equal to the panel's own and Content-Type

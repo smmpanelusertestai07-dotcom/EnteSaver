@@ -21,9 +21,10 @@
 // area not cut by a box or another link), big number split or wider than its card, UPI id broken
 // inside a word, field showing its hint and its error at once, chosen tab or chip out of sight in
 // its strip (and on a tablet or desktop a player's tab), control with no name for a screen
-// reader, more than one message (toast) at once or one a tap does not close, or a database that
-// does not show what the page said it did. Screenshots of every step
-// go to --out for a person to look at.
+// reader, more than one message (toast) at once, one without its X, over what has the keyboard or
+// that a tap does not close, a copy that shows a message (its button says it), or a database that
+// does not show what the page said it did. Screenshots of every step go to --out for a person to
+// look at.
 //
 // Needs Playwright (the npm package "playwright") and Chrome or Chromium on the machine; neither is
 // a dependency of this project. CHROME=<path> picks the browser (default: Playwright's own
@@ -357,11 +358,25 @@ async function check(page, tag, out, name, fullPage = true) {
 
 const title = (page, name) => page.getByRole('heading', { level: 1, name, exact: true }).waitFor();
 const sheet = (page, name) => page.getByRole('dialog', { name, exact: true });
-// the message after a change: there, and alone (a new one takes the last one's place at once)
+// the message after a change: there, alone (a new one takes the last one's place at once), with
+// its X, and never over what has the keyboard once the page is drawn again (the button pressed,
+// or the next one: the owner's next tap)
 async function toast(page, text) {
-  await page.locator('.toasts .toast').filter({ hasText: text }).first().waitFor();
+  const t = page.locator('.toasts .toast').filter({ hasText: text }).first();
+  await t.waitFor();
   const n = await page.locator('.toast').count();
   assert.ok(n <= 1, `"${text}" is one of ${n} messages at once: they pile up over the page (one at a time)`);
+  await t.locator('.toast-x').waitFor();
+  await settled(page);
+  const under = await page.evaluate(() => {
+    const m = document.querySelector('.toasts');
+    const f = document.activeElement;
+    if (!m || !m.querySelector('.toast') || !f || f === document.body || m.contains(f)) return '';
+    const [a, b] = [m.getBoundingClientRect(), f.getBoundingClientRect()];
+    const over = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    return over ? `${f.tagName.toLowerCase()} "${(f.getAttribute('aria-label') || f.textContent || '').trim().slice(0, 30)}"` : '';
+  });
+  assert.equal(under, '', `the message "${text}" lies over what has the keyboard`);
 }
 const tab = (page, name) => page.locator('nav.tabbar').getByRole('link', { name }).click();
 // where the keyboard is: "button ADD", "h1 PLAYER" (never "body": a keyboard or screen reader user
@@ -436,12 +451,11 @@ async function phone(browser, base, origin, env, d, out) {
   await title(page, 'WITHDRAWALS');
   await check(page, tag, out, '05-withdrawals');
   const ravi = page.locator('div.wd').filter({ hasText: 'ravi.kumar@ybl' }).first();
+  // (one answer, not two: the button turns into a check; only a screen reader hears it said)
   await ravi.getByRole('button', { name: 'Copy the UPI id' }).click();
-  await toast(page, 'Copied the UPI id.');
-  // a tap closes a message (it does not stay its seconds over the request's buttons)
-  const copied = page.locator('.toasts .toast').filter({ hasText: 'Copied the UPI id.' });
-  await copied.click();
-  await copied.waitFor({ state: 'detached', timeout: 1000 });
+  await ravi.locator('.copy .icon-btn.done').waitFor();
+  await page.locator('.toasts .sr').filter({ hasText: 'Copied the UPI id.' }).waitFor({ state: 'attached' });
+  assert.equal(await page.locator('.toast').count(), 0, 'copying shows no message over the page: its button says it');
   let answers = 0;
   page.on('request', (r) => {
     if (r.url().endsWith('/api/withdrawals/answer')) answers += 1;
@@ -455,6 +469,10 @@ async function phone(browser, base, origin, env, d, out) {
   assert.equal(answers, 1, 'a double tap on YES sent one answer');
   // (the answered row has no PAID any more: the keyboard is on the next request's PAID)
   assert.equal(await focused(page), 'button PAID', 'the focus after PAID');
+  // a tap closes a message (it does not stay its seconds over the page)
+  const paidMsg = page.locator('.toasts .toast').filter({ hasText: 'Marked as paid' });
+  await paidMsg.click();
+  await paidMsg.waitFor({ state: 'detached', timeout: 1000 });
   const priya = page.locator('div.wd').filter({ hasText: 'priya.s@okaxis' });
   await priya.getByRole('button', { name: 'REJECT', exact: true }).click();
   s = sheet(page, 'REJECT THIS REQUEST');

@@ -365,7 +365,7 @@
       if (await copyText(text)) {
         btn.replaceChildren(icon('check'));
         btn.classList.add('done');
-        toast(`Copied ${what}.`);
+        toast(`Copied ${what}.`, 'quiet');
         setTimeout(() => {
           btn.replaceChildren(icon('copy'));
           btn.classList.remove('done');
@@ -565,25 +565,40 @@
   // ---------------------------------------------------------------- toasts
   // The message after a change: one at a time, so messages never pile up over the page (a new one
   // takes the last one's place at once; the live region stays, so a screen reader reads the new
-  // one); gone after a few seconds or at a tap. Inside the open sheet while there is one: a modal
-  // dialog covers everything else.
+  // one); gone after 4 seconds (a problem: 8) or at a tap, which its X shows. On a phone it lies
+  // over the tab bar, not over the page (panel.css). Inside the open sheet while there is one: a
+  // modal dialog covers everything else.
+  //   kind: 'good', 'bad', or 'quiet': for a screen reader only (the copy button shows its own check)
   const toastBox = h('div.toasts', { role: 'status', 'aria-live': 'polite' });
 
   function toast(text, kind = 'good') {
     const host = document.querySelector('dialog.sheet[open]') || document.body;
     if (toastBox.parentNode !== host) host.append(toastBox);
-    const t = h('div.toast', { cls: kind === 'bad' ? 'toast-bad' : '' }, icon(kind === 'bad' ? 'alert' : 'check'), h('span', { text }));
+    toastBox.classList.remove('up');
+    const bad = kind === 'bad';
+    const t = kind === 'quiet' ? h('p.sr', { text }) : h('div.toast', { cls: bad ? 'toast-bad' : '' }, icon(bad ? 'alert' : 'check'), h('span', { text }), icon('x', 'toast-x'));
     toastBox.replaceChildren(t);
     const end = () => {
       t.classList.add('out');
       setTimeout(() => t.remove(), 250);
     };
-    const timer = setTimeout(end, kind === 'bad' ? 8000 : 4500);
+    const timer = setTimeout(end, bad ? 8000 : 4000);
     t.addEventListener('click', () => {
       clearTimeout(timer);
       end();
     });
+    clearOf(document.activeElement);
   }
+
+  // What has the keyboard is never under the message: the message moves to the other end of the
+  // screen (after a change the keyboard goes back to the page, maybe to a button under it). The
+  // box's place, not the message's own: that one starts 12 px lower (it rises).
+  function clearOf(el) {
+    if (!toastBox.querySelector('.toast') || !(el instanceof Element) || el === document.body || toastBox.contains(el)) return;
+    const [a, b] = [toastBox.getBoundingClientRect(), el.getBoundingClientRect()];
+    if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) toastBox.classList.toggle('up');
+  }
+  document.addEventListener('focusin', (ev) => clearOf(ev.target));
 
   // ---------------------------------------------------------------- sheets
   const sheets = new Set();

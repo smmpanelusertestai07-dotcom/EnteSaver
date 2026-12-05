@@ -597,12 +597,13 @@ button {
 
 /* ---------------------------------------------------------------- the message after a change */
 
-/* one at a time (panel.js toast()), at the bottom of the screen */
+/* one at a time (panel.js toast()). On a phone it lies over the tab bar, not over the page: what
+   was just changed stays in sight, and the next request's PAID stays free to tap. */
 .toasts {
   position: fixed;
-  right: var(--s-3);
-  bottom: calc(var(--tabbar) + var(--safe-b) + var(--s-3));
-  left: var(--s-3);
+  right: var(--s-2);
+  bottom: calc(var(--safe-b) + var(--s-2));
+  left: var(--s-2);
   z-index: 70;
   display: flex;
   flex-direction: column;
@@ -610,13 +611,21 @@ button {
   pointer-events: none;
 }
 
+/* (what has the keyboard was under it: it goes to the other end of the screen, under the title) */
+.toasts.up {
+  top: calc(var(--bar) + var(--s-2));
+  bottom: auto;
+}
+
+/* the whole message closes at a tap; its X says so */
 .toast {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--s-3);
   width: 100%;
   max-width: 440px;
-  padding: var(--s-3) var(--s-4);
+  min-height: calc(var(--tabbar) - var(--s-4));
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3);
   border: 1px solid var(--line-2);
   border-left: 4px solid var(--good);
   border-radius: var(--r);
@@ -624,8 +633,13 @@ button {
   background: var(--card-2);
   box-shadow: var(--shadow-3);
   overflow-wrap: anywhere;
+  cursor: pointer;
   pointer-events: auto;
   animation: rise 0.2s ease-out;
+}
+
+.toast > span {
+  flex: 1;
 }
 
 .toast .ico {
@@ -640,6 +654,11 @@ button {
   color: var(--bad);
 }
 
+/* (grey on a good message and a bad one alike) */
+.toast .ico.toast-x {
+  color: var(--text-3);
+}
+
 .toast.out {
   opacity: 0;
   transition: opacity 0.2s;
@@ -652,6 +671,10 @@ button {
     left: auto;
     align-items: flex-end;
     width: 420px;
+  }
+
+  .toasts.up {
+    top: calc(var(--bar) + var(--s-3));
   }
 }
 
