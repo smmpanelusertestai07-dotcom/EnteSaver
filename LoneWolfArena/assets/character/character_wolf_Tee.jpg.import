@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dhmjapuk1dp1r"
-path="res://.godot/imported/character_wolf_Hood.jpg-f70b4acb6a9be4e01cc12ba7dc7a608e.ctex"
+uid="uid://cyjb8oamffka0"
+path="res://.godot/imported/character_wolf_Tee.jpg-f2d5d76d6d0d0a474ca900d2293709ec.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/character/character_wolf_Hood.jpg"
-dest_files=["res://.godot/imported/character_wolf_Hood.jpg-f70b4acb6a9be4e01cc12ba7dc7a608e.ctex"]
+source_file="res://assets/character/character_wolf_Tee.jpg"
+dest_files=["res://.godot/imported/character_wolf_Tee.jpg-f2d5d76d6d0d0a474ca900d2293709ec.ctex"]
 
 [params]
 

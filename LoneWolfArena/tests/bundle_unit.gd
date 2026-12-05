@@ -4,10 +4,12 @@ extends RefCounted
 ## - its entry: id, name, rarity, line, the aura flag; the manifest's bundle (meshes in the
 ##   character, body parts it hides, skins whose textures exist);
 ## - wearing it: its meshes shown, the hidden parts hidden, its own textures and glow on its own
-##   pieces (jacket, hood, joggers, high-tops) and on the meshes it shares (the NEON STRIKER mask,
-##   the SHADOW OPS gloves); another outfit gets those shared meshes' own materials back; an id this
-##   game does not know wears ROOKIE (never the bare body) on the model, in a saved profile and in a
-##   card received from another phone;
+##   pieces (the jacket and its hood on one atlas, the tee, the joggers, the high-tops, the gear) and
+##   on the meshes it shares (the NEON STRIKER mask, the SHADOW OPS gloves); another outfit gets those
+##   shared meshes' own materials back; an id this game does not know wears ROOKIE (never the bare
+##   body) on the model, in a saved profile and in a card received from another phone;
+## - its cut as in the owner's concept (_shape): the jacket cropped at the waist and worn open, its
+##   sleeves pushed up to mid-forearm, the tee's white hem under it, the gear, the triangle budget;
 ## - the glow: on from MEDIUM, off on LOW (set_glow), and the enemy outline on the skins (stencil
 ##   everywhere, the hull on the opaque ones);
 ## - the wardrobe's colour and portrait;
@@ -30,6 +32,7 @@ static func run(runner: Node) -> void:
 	me.t = runner
 	me._entry()
 	me._wearing()
+	me._shape()
 	me._unknown_ids()
 	me._glow_and_outline()
 	me._lobby_stage()
@@ -96,7 +99,7 @@ func _wearing() -> void:
 		"the jacket's neon glows (an emission mask)")
 	_check(jm != null and jm.rim_enabled, "the skin keeps the character's rim light")
 	var own_ok := true
-	for n: String in ["Outfit_wolf_Hood", "Outfit_wolf_Joggers", "Outfit_wolf_Shoes"]:
+	for n: String in ["Outfit_wolf_Tee", "Outfit_wolf_Joggers", "Outfit_wolf_Shoes", "Outfit_wolf_Gear"]:
 		var mi: MeshInstance3D = m.meshes.get(n)
 		var sm: StandardMaterial3D = null
 		if mi:
@@ -104,7 +107,16 @@ func _wearing() -> void:
 		own_ok = own_ok and (mi != null and mi.visible and sm != null and sm.albedo_texture != null
 			and sm.albedo_texture.resource_path.ends_with("character_wolf_%s.jpg" % n.get_slice("_", 2))
 			and sm.emission_texture != null)
-	_check(own_ok, "the hood, the joggers and the high-tops wear their own textures and glow")
+	_check(own_ok, "the tee, the joggers, the high-tops and the gear wear their own textures and glow")
+	# the hood lies behind the neck on the jacket's own atlas (one texture for both, its cyan rim lit)
+	var hood: MeshInstance3D = m.meshes.get("Outfit_wolf_Hood")
+	var hm: StandardMaterial3D = null
+	if hood:
+		hm = hood.get_surface_override_material(0) as StandardMaterial3D
+	_check(hood != null and hood.visible and hm != null and jm != null and hm.albedo_texture != null
+		and hm.albedo_texture.resource_path == jm.albedo_texture.resource_path and hm.emission_texture != null
+		and hm.emission_texture.resource_path == jm.emission_texture.resource_path,
+		"the hood shares the jacket's atlas and glow")
 	var mm := mask.get_surface_override_material(0) as StandardMaterial3D
 	_check(mm != null and mm.albedo_texture != null and mm.albedo_texture.resource_path.ends_with("character_wolf_Mask.jpg"),
 		"the shared mask wears the outfit's own texture")
@@ -126,6 +138,100 @@ func _wearing() -> void:
 	_check((gloves.get_surface_override_material(0) as BaseMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_DISABLED,
 		"SHADOW OPS gets its whole gloves back")
 	m.free()
+
+
+## NIGHT ALPHA's cut as in the owner's concept (tools/character/build_stage_b.py: WJ_HEM_Z, WJ_OPEN,
+## WJ_SLEEVE, TEE_HEM_Z, make_wolf_gear), measured in the rest pose, and its triangle budget:
+## - the jacket is cropped at the waist: nothing of its body under 1.0 m (the belt's top: 1.016 m);
+## - it is worn open: nothing of it in front of the breastbone (|x| < 5 cm) from the belt up to the
+##   collar, so the tee's wolf shows;
+## - its sleeves are pushed up: they end between a third and two thirds down the forearm, and the
+##   forearms show (Body_ArmsLower is not hidden);
+## - the tee's white hem shows under it: the tee reaches at least 3 cm lower in front;
+## - the gear (belt, straps, chain, pockets, wrist lights) is one small mesh (at most 1600
+##   triangles) and the whole outfit keeps to at most 12500 triangles (SHADOW OPS: 11873).
+func _shape() -> void:
+	var id := CharacterModel.LEGENDARY_ID
+	var def := CharacterModel.bundle_def(id)
+	var m := CharacterModel.new()
+	t.add_child(m)
+	m.setup(id, false)
+	var jacket := _rest_verts(m, m.meshes.get("Outfit_wolf_Jacket"))
+	var tee := _rest_verts(m, m.meshes.get("Outfit_wolf_Tee"))
+	_check(jacket.size() > 0 and tee.size() > 0, "the jacket and the tee are there")
+	if jacket.is_empty() or tee.is_empty():
+		m.free()
+		return
+	var low := INF
+	var low_front := INF
+	var in_front := 0
+	for p in jacket:
+		if absf(p.x) < 0.25:
+			low = minf(low, p.y)
+		if absf(p.x) < 0.15 and p.z > 0.0:
+			low_front = minf(low_front, p.y)
+		if p.z > 0.0 and absf(p.x) < 0.05 and p.y > 1.0 and p.y < 1.38:
+			in_front += 1
+	_check(low > 1.0, "the jacket is cropped at the waist (its lowest point %.3f m)" % low)
+	_check(in_front == 0, "the jacket is worn open: nothing of it in front of the breastbone (%d)" % in_front)
+	var sk := m.skeleton
+	var sleeves_ok := true
+	var ends: Array[String] = []
+	for side: String in ["l", "r"]:
+		var e := sk.get_bone_global_rest(sk.find_bone("lowerarm_" + side)).origin
+		var ax := sk.get_bone_global_rest(sk.find_bone("hand_" + side)).origin - e
+		var sgn := 1.0 if side == "l" else -1.0
+		var far := -INF
+		for p in jacket:
+			if p.x * sgn > 0.3:
+				far = maxf(far, (p - e).dot(ax) / ax.length_squared())
+		ends.append("%.2f" % far)
+		sleeves_ok = sleeves_ok and far > 0.33 and far < 0.67
+	_check(sleeves_ok and not ("Body_ArmsLower" in def.hide),
+		"the sleeves are pushed up to mid-forearm (%s of the forearm), the forearms show" % ", ".join(ends))
+	var tee_front := INF
+	for p in tee:
+		if absf(p.x) < 0.15 and p.z > 0.0:
+			tee_front = minf(tee_front, p.y)
+	_check(tee_front < low_front - 0.03,
+		"the tee's white hem shows under the jacket (%.3f m under %.3f m)" % [tee_front, low_front])
+	var tris := {}
+	var total := 0
+	for n: String in def.meshes:
+		var mi: MeshInstance3D = m.meshes.get(n)
+		var c := 0
+		if mi:
+			for s in mi.mesh.get_surface_count():
+				var idx: PackedInt32Array = mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_INDEX]
+				c += idx.size() / 3
+		tris[n] = c
+		total += c
+	var gear := int(tris.get("Outfit_wolf_Gear", 0))
+	_check(gear > 300 and gear <= 1600, "the gear is one small mesh (%d triangles)" % gear)
+	_check(total <= 12500, "the outfit keeps to its budget (%d triangles, at most 12500)" % total)
+	m.free()
+
+
+## The mesh's vertices where they rest, in the skeleton's space (m, the model facing +Z).
+func _rest_verts(m: CharacterModel, mi: MeshInstance3D) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if mi == null or mi.skin == null:
+		return out
+	var sk := m.skeleton
+	for s in mi.mesh.get_surface_count():
+		var arr := mi.mesh.surface_get_arrays(s)
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+		var per := bones.size() / maxi(verts.size(), 1)
+		if per == 0:
+			continue
+		for v in verts.size():
+			var bind := bones[v * per]
+			var bone := mi.skin.get_bind_bone(bind)
+			if bone < 0:
+				bone = sk.find_bone(mi.skin.get_bind_name(bind))
+			out.append(sk.get_bone_global_rest(bone) * mi.skin.get_bind_pose(bind) * verts[v])
+	return out
 
 
 func _unknown_ids() -> void:

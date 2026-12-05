@@ -1814,6 +1814,90 @@ else:
     # the sculpted mass: opaque and one-sided (a shell over the skin, its edge just off it all round)
     set_mat(hair, make_mat("M_Hair", TX.save(MHAIR.strand_texture(), "hair", 512, quality=92), rough=0.8, spec=0.2))
 
+# ----------------------------------------------------------------------------- NIGHT ALPHA's UV atlases
+# One texture for the jacket and the hood (the hood's islands at WOLF_HOOD_UV_SCALE of the jacket's
+# texel density); the tee alone, its front between the open jacket's edges with WOLF_TEE_FRONT_UV
+# times the density of the rest (only a band of its back shows, under the jacket's hem). The islands
+# are first scaled to one texel density (their 3D area), then packed.
+WOLF_HOOD_UV_SCALE = 0.75
+WOLF_TEE_FRONT_UV = 1.6
+
+
+def uv_island_faces(me_):
+    """A mesh's UV islands: lists of polygon indices (faces joined across an edge whose two ends have
+    the same UVs on both sides)."""
+    uvl = me_.uv_layers.active.data
+    parent = list(range(len(me_.polygons)))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    seen = {}
+    for p in me_.polygons:
+        li = list(p.loop_indices)
+        for k in range(len(li)):
+            l0, l1 = li[k], li[(k + 1) % len(li)]
+            v0, v1 = me_.loops[l0].vertex_index, me_.loops[l1].vertex_index
+            u0 = tuple(round(c, 5) for c in uvl[l0].uv)
+            u1 = tuple(round(c, 5) for c in uvl[l1].uv)
+            key = (min(v0, v1), max(v0, v1), (u0, u1) if v0 < v1 else (u1, u0))
+            if key in seen:
+                parent[find(p.index)] = find(seen[key])
+            else:
+                seen[key] = p.index
+    groups = {}
+    for p in me_.polygons:
+        groups.setdefault(find(p.index), []).append(p.index)
+    return list(groups.values())
+
+
+def scale_islands(ob, factor):
+    """Scales each UV island of ob about its centre by factor(the island's mean rest position)."""
+    me_ = ob.data
+    uvl = me_.uv_layers.active.data
+    for faces in uv_island_faces(me_):
+        loops = [li for fi in faces for li in me_.polygons[fi].loop_indices]
+        k = factor(np.mean([me_.vertices[me_.loops[li].vertex_index].co[:] for li in loops], axis=0))
+        uv = np.array([uvl[li].uv[:] for li in loops])
+        c = uv.mean(0)
+        for li, t in zip(loops, uv):
+            uvl[li].uv = tuple(c + (t - c) * k)
+
+
+def pack_atlas(obs, factors, margin):
+    """Packs the UV islands of obs together into the 0..1 square at one texel density (then each
+    object's islands scaled by factors[name](island centre)), rotating them to fit."""
+    for o in bpy.data.objects:
+        if o.name in bpy.context.view_layer.objects:
+            o.select_set(False)
+    for o in obs:
+        o.hide_set(False)
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = obs[0]
+    bpy.context.scene.tool_settings.use_uv_select_sync = True
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for o in obs:
+        if o.name in factors:
+            scale_islands(o, factors[o.name])
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.pack_islands(rotate=True, margin=margin)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for o in obs:
+        o.select_set(False)
+        uv = np.array([d.uv[:] for d in o.data.uv_layers.active.data])
+        assert uv.min() >= -1e-4 and uv.max() <= 1 + 1e-4, o.name
+    print("pack_atlas %s" % ", ".join(o.name for o in obs))
+
+
+pack_atlas([wj, hood], {hood.name: lambda c: WOLF_HOOD_UV_SCALE}, 0.006)
+pack_atlas([wt], {wt.name: lambda c: WOLF_TEE_FRONT_UV if c[1] < 0.0 else 1.0}, 0.008)
+
 # ----------------------------------------------------------------------------- clothes materials
 import recolor  # noqa: E402  (bundle specific recolour recipes)
 for ob in [o for o in bpy.data.objects if o.name.startswith("Outfit_")]:
