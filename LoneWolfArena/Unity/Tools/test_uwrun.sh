@@ -12,7 +12,10 @@
 #  - a slot held by what a dead uwrun left running is cleared by the next run;
 #  - Goldens/ reaches the slot; logs and test results come back into the worktree's Logs/ with the
 #    worktree's paths;
-#  - a build whose signing settings reach Unity's build files fails and those files are deleted.
+#  - a build whose signing settings reach Unity's build files fails and those files are deleted;
+#  - no run starts (exit 3, no Editor, no wait for a slot) while a disk it writes to has less than
+#    UW_MIN_FREE_GB free (default 5 GB), nor when the disk filled while it waited for its slot; status
+#    always works.
 # Exit code 0: all passed; 1: a check failed (each printed).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
@@ -26,6 +29,7 @@ cleanup() {
     kill -KILL "${p%/environ}" 2> /dev/null
   done
   [ -n "${DECOY:-}" ] && kill -KILL "$DECOY" 2> /dev/null
+  [ -n "${HOLDER:-}" ] && kill -KILL "$HOLDER" 2> /dev/null
   rm -rf "$T"
 }
 trap cleanup EXIT
@@ -37,6 +41,7 @@ check() { local what="$1"; shift; if "$@"; then ok "$what"; else bad "$what"; fi
 left() { grep -lzxF -- "UW_RUN_SLOT_DIR=$T/slots/1" /proc/[0-9]*/environ 2> /dev/null | grep -c . ; }
 none_left() { local i; for i in $(seq 1 60); do [ "$(left)" = 0 ] && return 0; sleep 0.25; done; return 1; }
 lock_free() { local i; for i in $(seq 1 12); do flock -n "$T/slots/1.lock" true && return 0; sleep 0.25; done; return 1; }
+editor_runs() { pgrep -f "$T/fake/Unity" > /dev/null; }
 
 mkdir -p "$T/fake" "$T/slots" "$T/wt/LoneWolfArena/Unity/Assets/WolfArena/Scripts" "$T/wt/LoneWolfArena/Unity/Packages" \
   "$T/wt/LoneWolfArena/Unity/ProjectSettings" "$T/wt/LoneWolfArena/Unity/Goldens/Core"
@@ -102,6 +107,8 @@ exit 0
 EOF
 chmod 755 "$T/fake/Unity" "$T/fake/unity-cli"
 export UW_ENV="$T/env.sh"
+# (checks 1 to 8 do not depend on this machine's free disk; check 9 sets its own limits)
+export UW_MIN_FREE_GB=0
 SLOT="$T/slots/1"
 
 echo "test_uwrun: $UWRUN"
@@ -156,7 +163,7 @@ check "the time limit is kept (well under a minute)" test $(($(date +%s) - start
 FAKE_MODE=hang UW_TIMEOUT=600 bash "$UWRUN" compile "$T/wt" > "$T/kill.out" 2>&1 &
 U=$!
 for i in $(seq 1 80); do pgrep -f "$T/fake/Unity" > /dev/null && break; sleep 0.25; done
-check "the hanging stand-in runs" pgrep -f "$T/fake/Unity" > /dev/null
+check "the hanging stand-in runs" editor_runs
 kill -KILL "$U"
 wait "$U" 2> /dev/null
 check "after SIGKILL of uwrun nothing of its run is left" none_left
@@ -187,6 +194,89 @@ check "the leaking file is deleted" test ! -e "$SLOT/Library/Bee/Player1-inputda
 check "no APK is delivered" test ! -e "$T/out/leak.apk"
 out="$(bash "$UWRUN" apk "$T/wt" "$T/out/ok.apk" 2>&1)"
 check "a clean build delivers its APK" test -s "$T/out/ok.apk"
+
+# 9. Free disk. A run never starts while a disk it writes to has less than UW_MIN_FREE_GB free (default
+#    5 GB; 0 turns the check off): exit 3 with one clear line, before it waits for a slot, so no Editor
+#    starts and the slot is not touched; the same when the disk filled while it waited for its slot.
+#    status always works. A df stand-in reports FAKE_DF_KB free, or FAKE_DF_HELD_KB while slot 1 is held
+#    (the disk filled during the wait); the last two checks use the real df.
+mkdir -p "$T/fakebin"
+cat > "$T/fakebin/df" << 'EOF'
+#!/bin/bash
+kb="$FAKE_DF_KB"
+if [ -n "${FAKE_DF_HELD_KB:-}" ] && ! flock -n "$FAKE_DF_LOCK" true 2> /dev/null; then
+  kb="$FAKE_DF_HELD_KB"
+fi
+echo "Filesystem     1024-blocks      Used Available Capacity Mounted on"
+echo "/dev/stand-in    268435456 100000000 $kb 38% /"
+EOF
+chmod 755 "$T/fakebin/df"
+GB=1048576   # (KiB)
+disk_run() {  # <UW_MIN_FREE_GB, or - for the default> <free KiB> <uwrun arguments...>
+  local min="$1" kb="$2"
+  shift 2
+  local -a limit=(-u UW_MIN_FREE_GB)
+  [ "$min" = - ] || limit=("UW_MIN_FREE_GB=$min")
+  env "${limit[@]}" PATH="$T/fakebin:$PATH" FAKE_DF_KB="$kb" FAKE_DF_LOCK="$T/slots/1.lock" bash "$UWRUN" "$@"
+}
+untouched() { test -e "$SLOT/Assets/untouched.probe" && test ! -e "$SLOT/Logs/uwrun-compile.log"; }
+rm -f "$SLOT/Logs/uwrun-compile.log"
+touch "$SLOT/Assets/untouched.probe"   # (a run's mirror of the worktree would delete it)
+# (slot 1 busy: the process that holds its lock is the one killed below)
+bash -c 'exec 7> "$0" && flock 7 && exec sleep 60' "$T/slots/1.lock" < /dev/null > /dev/null 2>&1 &
+HOLDER=$!
+for i in $(seq 1 40); do flock -n "$T/slots/1.lock" true || break; sleep 0.25; done
+start=$(date +%s)
+out="$(disk_run - $((GB * 9 / 2)) compile "$T/wt" 2>&1)"
+rc=$?
+check "below 5 GB free (the default) a run exits 3" test "$rc" = 3
+check "it says how much is free, where" grep -qF "only 4.5 GB free on the disk of $T/slots" <<< "$out"
+check "it says what a run needs" grep -qF "a run needs 5 GB free (UW_MIN_FREE_GB)" <<< "$out"
+check "it does not wait for a busy slot first" test $(($(date +%s) - start)) -lt 20
+check "it never said it waits for a slot" bash -c '! grep -q "waiting for a Unity slot" <<< "$0"' "$out"
+kill -KILL "$HOLDER" 2> /dev/null
+wait "$HOLDER" 2> /dev/null
+HOLDER=""
+check "its Editor never started and the slot is untouched" untouched
+for c in test apk setup; do
+  args=("$T/wt")
+  [ "$c" = apk ] && args+=("$T/out/low.apk")
+  disk_run - "$GB" "$c" "${args[@]}" > /dev/null 2>&1
+  rc=$?
+  check "uwrun $c refuses below the limit too" test "$rc" = 3
+done
+check "after the refused runs the slot is untouched" untouched
+out="$(disk_run - 0 status 2>&1)"
+rc=$?
+check "status works on a full disk" test "$rc" = 0
+out="$(disk_run - $((GB * 9 / 2)) status 2>&1)"
+check "status shows the free disk and what a run needs" \
+  grep -qF "free disk: 4.5 GB on the slots' disk (a run needs 5 GB free: UW_MIN_FREE_GB)" <<< "$out"
+out="$(FAKE_DF_HELD_KB=$GB disk_run - $((GB * 6)) compile "$T/wt" 2>&1)"
+rc=$?
+check "a disk that filled while the run waited for its slot: exit 3" test "$rc" = 3
+check "it says so" grep -qF "only 1.0 GB free on the disk of $T/slots" <<< "$out"
+check "its Editor never started (the disk filled first)" untouched
+check "the slot is free after the refusal" lock_free
+check "its owner file is gone" test ! -e "$T/slots/1.owner"
+out="$(disk_run 8 $((GB * 6)) compile "$T/wt" 2>&1)"
+rc=$?
+check "UW_MIN_FREE_GB=8 refuses with 6 GB free" test "$rc" = 3
+check "and names its limit" grep -qF "a run needs 8 GB free (UW_MIN_FREE_GB)" <<< "$out"
+out="$(disk_run abc $((GB * 6)) compile "$T/wt" 2>&1)"
+rc=$?
+check "a UW_MIN_FREE_GB that is not a number is a setup problem" test "$rc" = 3
+check "and says so" grep -qF "UW_MIN_FREE_GB must be" <<< "$out"
+out="$(disk_run - $((GB * 6)) compile "$T/wt" 2>&1)"
+check "with 6 GB free a run goes" grep -q "compile OK" <<< "$out"
+out="$(disk_run 0 0 compile "$T/wt" 2>&1)"
+check "UW_MIN_FREE_GB=0 turns the check off" grep -q "compile OK" <<< "$out"
+out="$(UW_MIN_FREE_GB=999999 bash "$UWRUN" compile "$T/wt" 2>&1)"
+rc=$?
+check "the real df: a run that needs 999999 GB exits 3" test "$rc" = 3
+check "the real df: the free space is read and named" grep -qE "only [0-9]+\.[0-9] GB free on the disk of $T/slots" <<< "$out"
+out="$(UW_MIN_FREE_GB=0.001 bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "the real df: a run that needs 1 MB goes" grep -q "compile OK" <<< "$out"
 
 if [ "$FAILS" = 0 ]; then
   echo "test_uwrun: OK"
