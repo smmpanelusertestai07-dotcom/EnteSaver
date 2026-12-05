@@ -1,11 +1,12 @@
 // tools/pack.sh (README.txt DOWNLOAD SITE, PUBLISHING A BUILD) against a stand-in of the Workers KV
 // API on 127.0.0.1 (never the real one): it stores the parts with retries, checks them, switches the
 // manifest, keeps the previous build and deletes older ones, rolls back, refuses what the site must
-// not offer, and never prints the API token. What it writes, the Worker serves.
+// not offer, and never prints the API token. What it writes, the Worker serves. The test slot
+// (--test, --test-clear: README.txt DOWNLOAD SITE, THE TEST LINK) beside it, never touching it.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,10 +25,14 @@ before(() => {
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 // The KV API of one namespace at http://127.0.0.1:<port>/ns: values/<key> (PUT, GET, DELETE) and
-// keys (two a page, so the cursor is followed). o.fail: how many PUTs answer 500 first.
+// keys (two a page, so the cursor is followed). o.fail: how many PUTs answer 500 first. ttl: the
+// expiration_ttl of each key's last PUT (seconds; no entry: none); lists: the prefix of each keys
+// listing ('' for none).
 async function fakeApi(o = {}) {
   const kv = new Map();
+  const ttl = new Map();
   const calls = [];
+  const lists = [];
   let fail = o.fail || 0;
   const server = http.createServer((req, res) => {
     const chunks = [];
@@ -49,7 +54,11 @@ async function fakeApi(o = {}) {
             fail--;
             return send(500, { success: false, errors: [{ message: 'try again' }] });
           }
+          const t = url.searchParams.get('expiration_ttl');
+          if (t !== null && !(Number(t) >= 60)) return send(400, { success: false, errors: [{ code: 10014, message: 'Invalid expiration_ttl: at least 60' }] });
           kv.set(key, body);
+          if (t === null) ttl.delete(key);
+          else ttl.set(key, Number(t));
           return send(200, { success: true, errors: [], result: null });
         }
         if (req.method === 'GET') {
@@ -59,11 +68,14 @@ async function fakeApi(o = {}) {
         }
         if (req.method === 'DELETE') {
           kv.delete(key);
+          ttl.delete(key);
           return send(200, { success: true, errors: [], result: null });
         }
       }
       if (url.pathname === '/ns/keys' && req.method === 'GET') {
-        const keys = [...kv.keys()].sort();
+        const prefix = url.searchParams.get('prefix') || '';
+        lists.push(prefix);
+        const keys = [...kv.keys()].filter((k) => k.startsWith(prefix)).sort();
         const at = Number(url.searchParams.get('cursor') || 0);
         const page = keys.slice(at, at + 2);
         return send(200, { success: true, result: page.map((name) => ({ name })), result_info: { count: page.length, cursor: at + 2 < keys.length ? String(at + 2) : '' } });
@@ -73,7 +85,7 @@ async function fakeApi(o = {}) {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const api = `http://127.0.0.1:${server.address().port}/ns`;
-  return { kv, calls, api, close: () => new Promise((r) => server.close(r)), set fail(n) { fail = n; } };
+  return { kv, ttl, calls, lists, api, close: () => new Promise((r) => server.close(r)), set fail(n) { fail = n; } };
 }
 
 // pack.sh with only what it needs in its environment: {code, out, err}. input: what the person types
@@ -390,6 +402,192 @@ describe('what pack.sh refuses (and then writes nothing)', () => {
       assert.equal((await pack(f.api, [c.path, '1.15.0', notes('n13.txt', ['Third'])])).code, 0);
       m = manifestOf(f);
       assert.deepEqual([m.version, m.sha256, m.prev.version], ['1.15.0', c.sha256, '1.14.0']);
+    } finally {
+      await f.close();
+    }
+  });
+});
+
+describe('the test slot (--test, --test-clear)', () => {
+  const HOURS6 = 6 * 3600;
+  const isTest = (k) => k === 't' || k.startsWith('t:');
+  const testManifest = (f) => JSON.parse(f.kv.get('t').toString());
+  const testKeys = (f) => [...f.kv.keys()].filter(isTest).sort();
+  const lastLine = (s) => s.trimEnd().split('\n').at(-1);
+  // a call on the value of a test key ("t", "t:<id>:000", ...)
+  const onTest = (x) => /^(?:PUT|GET|DELETE) \/ns\/values\/t(?::|$)/.test(x);
+
+  test('--test: its parts "t:<id>:000", ... each read back, then "t" with a new key, all for 6 hours; no question; the link on stdout only; the Worker serves it', async () => {
+    const f = await fakeApi();
+    const tmp = mkdtempSync(join(tmpdir(), 'wa-pack-tmp-'));
+    try {
+      const a = apk(2500, 'WolfArena-unity-0.1.0.apk');
+      const before = Date.now();
+      const r = await pack(f.api, ['--test', a.path], { TMPDIR: tmp }, '');
+      assert.equal(r.code, 0, r.err);
+      assert.deepEqual(testKeys(f), ['t', `t:${a.id}:000`, `t:${a.id}:001`, `t:${a.id}:002`]);
+      for (let i = 0; i < 3; i++) assert.deepEqual(f.kv.get(`t:${a.id}:00${i}`), a.bytes.subarray(i * 1000, Math.min(2500, (i + 1) * 1000)));
+      const t = testManifest(f);
+      assert.match(t.key, /^[0-9a-f]{32}$/);
+      assert.deepEqual({ ...t, key: '', until: 0 }, { id: a.id, name: 'WolfArena-unity-0.1.0.apk', size: 2500, parts: 3, psize: 1000, sha256: a.sha256, key: '', until: 0 });
+      assert.ok(t.until >= before + HOURS6 * 1000 && t.until <= Date.now() + HOURS6 * 1000, 'until: 6 hours on');
+      for (const k of testKeys(f)) assert.equal(f.ttl.get(k), HOURS6, `${k}: KV deletes it after 6 hours`);
+      for (let i = 0; i < 3; i++) {
+        const put = f.calls.indexOf(`PUT /ns/values/t:${a.id}:00${i}`);
+        assert.ok(put >= 0 && f.calls.indexOf(`GET /ns/values/t:${a.id}:00${i}`) > put, `part ${i} read back`);
+      }
+      const lastPart = Math.max(...f.calls.map((c, i) => (c.includes('/ns/values/t:') ? i : -1)));
+      assert.ok(f.calls.indexOf('PUT /ns/values/t') > lastPart, 'the manifest after every part is stored and read back');
+      assert.match(r.out, /stored and checked part 3 \(t:[0-9a-f]{12}:002, 500 bytes\)/);
+      const until = `${new Date(t.until).toISOString().slice(0, 19)}Z`;
+      assert.ok(r.out.includes(`the test build: WolfArena-unity-0.1.0.apk  2500 bytes  sha256 ${a.sha256}  until ${until}\n`), r.out);
+      // the link: the path after the site's token, the last line of stdout; the key nowhere else
+      assert.equal(lastLine(r.out), `t/${t.key}/WolfArena-unity-0.1.0.apk`);
+      assert.equal(r.out.split(t.key).length, 2, 'the key once, in the link');
+      assert.equal(r.err.includes(t.key), false, 'never on stderr');
+      assert.deepEqual(readdirSync(tmp), [], 'its work files are gone');
+      for (const name of readdirSync(dir)) assert.equal(readFileSync(join(dir, name)).includes(t.key), false, name);
+      const env = await served(f);
+      const got = await get(env, BASE + lastLine(r.out));
+      assert.equal(got.status, 200);
+      assert.deepEqual(got.body, a.bytes);
+    } finally {
+      await f.close();
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test('a new --test replaces the old one (its parts deleted, its link gone); [hours] 1 to 48; WA_DL_URL: the whole link; another file name: WolfArena-test.apk', async () => {
+    const f = await fakeApi();
+    try {
+      const a = apk(2500, 'app-release.apk');
+      const b = apk(1800, 'LoneWolfArena.apk');
+      const r1 = await pack(f.api, ['--test', a.path, '1']);
+      assert.equal(r1.code, 0, r1.err);
+      const t1 = testManifest(f);
+      assert.equal(t1.name, 'WolfArena-test.apk', 'a file name the site does not serve: the test name');
+      assert.equal(f.ttl.get('t'), 3600);
+      assert.equal(lastLine(r1.out), `t/${t1.key}/WolfArena-test.apk`);
+      f.kv.set('t:0123456789ab:000', Buffer.from('a part of a --test that broke off before its manifest'));
+      const site = 'https://wa-dl.test/made-up-site-token-for-the-tests-0123456789';
+      const r2 = await pack(f.api, ['--test', b.path, '48'], { WA_DL_URL: `${site}/` });
+      assert.equal(r2.code, 0, r2.err);
+      const t2 = testManifest(f);
+      assert.notEqual(t2.key, t1.key);
+      assert.deepEqual(testKeys(f), ['t', `t:${b.id}:000`, `t:${b.id}:001`], 'the parts of the tests before it deleted');
+      for (const k of testKeys(f)) assert.equal(f.ttl.get(k), 48 * 3600, k);
+      assert.ok(Math.abs(t2.until - (Date.now() + 48 * 3600e3)) < 60_000);
+      assert.equal(lastLine(r2.out), `${site}/t/${t2.key}/WolfArena-test.apk`);
+      assert.match(r2.out, /deleted t:0123456789ab:000 \(the test before\)/);
+      const env = await served(f);
+      assert.equal((await get(env, `${BASE}t/${t1.key}/WolfArena-test.apk`)).status, 404, 'the old link is gone');
+      assert.deepEqual((await get(env, `${BASE}t/${t2.key}/WolfArena-test.apk`)).body, b.bytes);
+      // the same APK again: its parts written again (a new expiration), a new key
+      const r3 = await pack(f.api, ['--test', b.path], { WA_DL_URL: site });
+      assert.equal(r3.code, 0, r3.err);
+      const t3 = testManifest(f);
+      assert.notEqual(t3.key, t2.key);
+      assert.deepEqual(testKeys(f), ['t', `t:${b.id}:000`, `t:${b.id}:001`]);
+      for (const k of testKeys(f)) assert.equal(f.ttl.get(k), HOURS6, k);
+      assert.equal(lastLine(r3.out), `${site}/t/${t3.key}/WolfArena-test.apk`, 'WA_DL_URL with or without its last slash');
+    } finally {
+      await f.close();
+    }
+  });
+
+  test('--test refuses a file that is not an APK, hours that are not 1 to 48, and wrong arguments, before it asks KV anything', async () => {
+    const f = await fakeApi();
+    try {
+      const a = apk(2500, 'a-t3.apk');
+      const zip = join(dir, 'not-an-apk.txt');
+      writeFileSync(zip, 'hello, not a zip');
+      const usage = /dl\/tools\/pack\.sh --test <app\.apk> \[hours\]/;
+      const cases = [
+        [['--test', zip], /is not an APK/],
+        [['--test', join(dir, 'missing.apk')], /no file/],
+        ...['0', '49', '100', '-1', '1.5', 'x', '', ' 6', '6h'].map((h) => [['--test', a.path, h], /hours: 1 to 48/]),
+        [['--test'], usage],
+        [['--test', a.path, '6', 'x'], usage],
+        [['--test-clear', 'x'], usage],
+      ];
+      for (const [args, why] of cases) {
+        const r = await pack(f.api, args);
+        assert.notEqual(r.code, 0, JSON.stringify(args));
+        assert.match(r.err, why, JSON.stringify(args));
+      }
+      assert.deepEqual(f.calls, [], 'nothing asked of KV');
+    } finally {
+      await f.close();
+    }
+  });
+
+  test('--test-clear: the link ends at once (the manifest first), then every part of a test is deleted; with no test it is fine too', async () => {
+    const f = await fakeApi();
+    try {
+      const a = apk(2500, 'a-t4.apk');
+      assert.equal((await pack(f.api, ['--test', a.path])).code, 0);
+      const t = testManifest(f);
+      f.kv.set('t:0123456789ab:000', Buffer.from('a stray part'));
+      f.kv.set('other', Buffer.from('not the test: left alone'));
+      const from = f.calls.length;
+      const r = await pack(f.api, ['--test-clear'], {}, '');
+      assert.equal(r.code, 0, r.err);
+      assert.deepEqual([...f.kv.keys()], ['other']);
+      const calls = f.calls.slice(from);
+      assert.ok(calls.indexOf('DELETE /ns/values/t') < calls.findIndex((x) => x.startsWith('DELETE /ns/values/t:')), calls.join('\n'));
+      assert.match(r.out, /no test link now \(the test manifest, 4 parts deleted\)/);
+      const env = await served(f);
+      assert.equal((await get(env, `${BASE}t/${t.key}/${t.name}`)).status, 404);
+      const again = await pack(f.api, ['--test-clear']);
+      assert.equal(again.code, 0, again.err);
+      assert.match(again.out, /no test link now \(no test manifest, 0 parts deleted\)/);
+      assert.deepEqual([...f.kv.keys()], ['other']);
+    } finally {
+      await f.close();
+    }
+  });
+
+  test("a publish, a rollback and --show never read, write or delete a test key; --test and --test-clear never the build's (they list only the test's)", async () => {
+    const f = await fakeApi();
+    try {
+      const n = notes('n-t5.txt', ['Fixes']);
+      const [a, b, c, t] = [apk(2500, 'a-t5.apk'), apk(2100, 'b-t5.apk'), apk(1900, 'c-t5.apk'), apk(1500, 't-t5.apk')];
+      assert.equal((await pack(f.api, [a.path, '1.13.0', n])).code, 0);
+      assert.equal((await pack(f.api, [b.path, '1.14.0', n])).code, 0);
+      // [key, value, expiration] of the keys that are (or are not) a test's
+      const snap = (which) => [...f.kv].filter(([k]) => which(k)).map(([k, v]) => [k, v.toString('base64'), f.ttl.get(k)]).sort();
+      const notTest = (k) => !isTest(k);
+      const own = (calls) => calls.filter((x) => x !== 'GET /ns/keys');
+      // --test beside the two builds
+      const builds = snap(notTest);
+      let from = f.calls.length;
+      let lists = f.lists.length;
+      assert.equal((await pack(f.api, ['--test', t.path])).code, 0);
+      assert.deepEqual(snap(notTest), builds, "the builds' keys as they were");
+      assert.ok(own(f.calls.slice(from)).every(onTest), f.calls.slice(from).join('\n'));
+      assert.deepEqual([...new Set(f.lists.slice(lists))], ['t:'], 'it lists the keys of a test only');
+      // a publish (which deletes the parts of the build before the previous one), a rollback and
+      // --show beside the test
+      const tests = snap(isTest);
+      assert.equal(tests.length, 3);
+      from = f.calls.length;
+      assert.equal((await pack(f.api, [c.path, '1.15.0', n])).code, 0);
+      assert.deepEqual(partsOf(f, a.id), [], 'the publish deleted the oldest build');
+      assert.equal((await pack(f.api, ['--rollback'])).code, 0);
+      assert.equal((await pack(f.api, ['--show'])).code, 0);
+      assert.deepEqual(snap(isTest), tests, "the test's keys as they were, their expiration too");
+      assert.equal(f.calls.slice(from).some(onTest), false, f.calls.slice(from).join('\n'));
+      // --test-clear beside the builds
+      const builds2 = snap(notTest);
+      from = f.calls.length;
+      lists = f.lists.length;
+      assert.equal((await pack(f.api, ['--test-clear'])).code, 0);
+      assert.deepEqual(snap(isTest), []);
+      assert.deepEqual(snap(notTest), builds2, "the builds' keys as they were");
+      assert.ok(own(f.calls.slice(from)).every(onTest), f.calls.slice(from).join('\n'));
+      assert.deepEqual([...new Set(f.lists.slice(lists))], ['t:']);
+      const env = await served(f);
+      assert.deepEqual((await get(env, `${BASE}WolfArena-1.14.0.apk`)).body, b.bytes, 'the site offers what the rollback left');
     } finally {
       await f.close();
     }

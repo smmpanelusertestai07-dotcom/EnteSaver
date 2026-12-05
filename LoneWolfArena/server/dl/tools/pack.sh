@@ -7,6 +7,9 @@
 #                                                      the current one the previous
 #   dl/tools/pack.sh --rollback                        the previous build becomes the current one again
 #   dl/tools/pack.sh --show                            what the site offers now
+#   dl/tools/pack.sh --test <app.apk> [hours]          a private link to the APK for the test phones,
+#                                                      for 6 hours (or the hours given, 1 to 48)
+#   dl/tools/pack.sh --test-clear                      the test link and its APK gone now
 #
 # notes.txt: the "what is new" lines, one a line (at most 8, at most 140 characters each, never a
 # word about money: the page must not promote money games; dl/src/build.js MONEY_RE decides, for
@@ -20,6 +23,15 @@
 # then writes the manifest "m" (dl/src/build.js) that switches the site over. The previous build's
 # parts are kept (for --rollback); every older build's parts are deleted.
 #
+# TEST (README.txt DOWNLOAD SITE, THE TEST LINK; dl/src/test.js): the APK beside the build, never in
+# its place, for the integrator's test phones; it changes nothing players see, so it asks nothing.
+# Its parts "t:<id>:000", ... are stored and checked as above, then the test manifest "t" with a new
+# key (32 random hex: the link's own secret), all with a KV expiration of those hours; the test
+# before it is replaced (its parts deleted). It prints the link, t/<key>/<name> after the site's
+# token (with WA_DL_URL the whole link), on stdout only: never share it or write it down. Its name:
+# the APK's file name when the site serves such a name (WolfArena*.apk), else WolfArena-test.apk.
+# A publish or a rollback never reads or deletes a test key, and the test never a build's.
+#
 # Environment (nothing is read from any file but the APK and the notes):
 #   CLOUDFLARE_API_TOKEN   an API token with Workers KV Storage: Edit on the account. Never printed;
 #                          handed to curl in a file only this user can read, deleted at the end
@@ -30,6 +42,8 @@
 #   WA_DL_PART_BYTES, WA_DL_RETRIES, WA_DL_RETRY_WAIT
 #                          optional: the part size (20971520), the attempts a call gets (5), the
 #                          seconds between them (5)
+#   WA_DL_URL              optional, for --test: the site's address with its token, to print the
+#                          whole test link
 # Needs bash, curl, node (as wrangler does), split and sha256sum.
 set -euo pipefail
 
@@ -40,11 +54,12 @@ RETRIES="${WA_DL_RETRIES:-5}"
 WAIT="${WA_DL_RETRY_WAIT:-5}"
 
 die() { echo "pack.sh: $*" >&2; exit 1; }
-usage() { sed -n '6,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '6,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 [ $# -ge 1 ] || usage
 case "$1" in
-  --rollback|--show) [ $# -eq 1 ] || usage; MODE="${1#--}" ;;
+  --rollback|--show|--test-clear) [ $# -eq 1 ] || usage; MODE="${1#--}" ;;
+  --test) [ $# -ge 2 ] && [ $# -le 3 ] || usage; MODE=test ;;
   -*) usage ;;
   *) [ $# -eq 3 ] || usage; MODE=publish ;;
 esac
@@ -85,8 +100,8 @@ api() {
   die "$method $path failed $RETRIES times: nothing more is changed"
 }
 
-# node with the manifest rules of the Worker itself (src/build.js), so the two never differ
-js() { node --input-type=module -e "import * as B from '$DL/src/build.js'; $1" -- "${@:2}"; }
+# node with the manifest rules of the Worker itself (src/build.js, src/test.js), so the two never differ
+js() { node --input-type=module -e "import * as B from '$DL/src/build.js'; import * as T from '$DL/src/test.js'; $1" -- "${@:2}"; }
 
 # the manifest now, in $WORK/m.json ('null' when there is none or it cannot be read)
 read_manifest() {
@@ -105,19 +120,38 @@ show() {
     for (const n of (m && B.buildOf(m) ? B.buildOf(m).notes : [])) console.log(`  - ${n}`);' "$WORK/cur.json"
 }
 
-# every part key of the namespace ("<12 hex>:<3 digits>"), one a line
+# every part key of the namespace ("<12 hex>:<3 digits>"), one a line in $WORK/keys; part_keys t:
+# the test's ("t:<12 hex>:<3 digits>"), and only the keys of a test are listed
 part_keys() {
   local cursor="" args
   : > "$WORK/keys"
   while :; do
     args=(--get --data-urlencode "limit=1000")
+    [ -n "${1:-}" ] && args+=(--data-urlencode "prefix=$1:")
     [ -n "$cursor" ] && args+=(--data-urlencode "cursor=$cursor")
     api GET keys "${args[@]}"
     cursor="$(node -e '
       const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-      for (const k of r.result || []) if (/^[0-9a-f]{12}:[0-9]{3}$/.test(k.name)) require("fs").appendFileSync(process.argv[2], k.name + "\n");
-      process.stdout.write((r.result_info && r.result_info.cursor) || "");' "$WORK/out" "$WORK/keys")"
+      const re = new RegExp(`^${process.argv[3]}[0-9a-f]{12}:[0-9]{3}$`);
+      for (const k of r.result || []) if (re.test(k.name)) require("fs").appendFileSync(process.argv[2], k.name + "\n");
+      process.stdout.write((r.result_info && r.result_info.cursor) || "");' "$WORK/out" "$WORK/keys" "${1:+$1:}")"
     [ -n "$cursor" ] || break
+  done
+}
+
+# store_parts <prefix> [<query>]: the APK as the parts "<prefix>:000", "<prefix>:001", ... (the query
+# on each write: their expiration), each read back and its SHA-256 compared; $n: how many
+store_parts() {
+  mkdir "$WORK/parts"
+  split -b "$PART_BYTES" -d -a 3 "$APK" "$WORK/parts/"
+  n=0
+  for f in "$WORK"/parts/*; do
+    key="$1:$(basename "$f")"
+    api PUT "values/$key${2:-}" -H 'Content-Type: application/octet-stream' --data-binary @"$f"
+    api GET "values/$key" || die "part $key is not there after it was stored"
+    [ "$(sha256sum < "$WORK/out" | cut -d' ' -f1)" = "$(sha256sum < "$f" | cut -d' ' -f1)" ] || die "part $key reads back different: the manifest is not changed"
+    n=$((n + 1))
+    echo "pack.sh: stored and checked part $n ($key, $(stat -c %s "$f") bytes)"
   done
 }
 
@@ -200,17 +234,7 @@ publish)
   echo >&2
   answer="${answer//[[:space:]]/}"
   [ "${answer,,}" = yes ] || die "not published (the answer was not yes): nothing is changed"
-  mkdir "$WORK/parts"
-  split -b "$PART_BYTES" -d -a 3 "$APK" "$WORK/parts/"
-  n=0
-  for f in "$WORK"/parts/*; do
-    key="$ID:$(basename "$f")"
-    api PUT "values/$key" -H 'Content-Type: application/octet-stream' --data-binary @"$f"
-    api GET "values/$key" || die "part $key is not there after it was stored"
-    [ "$(sha256sum < "$WORK/out" | cut -d' ' -f1)" = "$(sha256sum < "$f" | cut -d' ' -f1)" ] || die "part $key reads back different: the manifest is not changed"
-    n=$((n + 1))
-    echo "pack.sh: stored and checked part $n ($key, $(stat -c %s "$f") bytes)"
-  done
+  store_parts "$ID"
   # the new manifest: this build, and the one it replaces as the previous (the same file again:
   # its previous stays)
   js 'import { readFileSync, writeFileSync } from "node:fs";
@@ -232,5 +256,49 @@ publish)
     api DELETE "values/$key"
     echo "pack.sh: deleted $key (an older build)"
   done < "$WORK/keys"
+  ;;
+
+test)
+  APK="$2"; HOURS="${3-6}"
+  [ -f "$APK" ] || die "no file $APK"
+  [ "$(head -c 4 "$APK" | od -An -tx1 | tr -d ' \n')" = 504b0304 ] || die "$APK is not an APK (no zip header)"
+  [[ "$HOURS" =~ ^[1-9][0-9]?$ ]] && [ "$HOURS" -le 48 ] || die "hours: 1 to 48 (6 when not given)"
+  SIZE="$(stat -c %s "$APK")"
+  SHA="$(sha256sum "$APK" | cut -d' ' -f1)"
+  ID="${SHA:0:12}"
+  TTL=$((HOURS * 3600)) # every key of the test: KV deletes it then
+  # the link's own secret, never on a command line; the manifest by the Worker's rules (src/test.js)
+  od -An -tx1 -N16 /dev/urandom | tr -d ' \n' > "$WORK/key"
+  js 'import { readFileSync, writeFileSync } from "node:fs";
+    const [size, psize, sha256, file, keyFile, ttl, out, want] = process.argv.slice(1);
+    const e = { id: sha256.slice(0, 12), name: file, size: Number(size), parts: Math.ceil(Number(size) / Number(psize)), psize: Number(psize), sha256, key: readFileSync(keyFile, "utf8"), until: Date.now() + Number(ttl) * 1000 };
+    if (!T.testOf(e)) e.name = "WolfArena-test.apk";
+    if (!T.testOf(e)) { console.error("pack.sh: the test does not make a manifest the site can serve"); process.exit(1); }
+    writeFileSync(out, JSON.stringify(e));
+    writeFileSync(want, `${e.name} ${e.parts} ${new Date(e.until).toISOString().slice(0, 19)}Z\n`);' \
+    "$SIZE" "$PART_BYTES" "$SHA" "$(basename "$APK")" "$WORK/key" "$TTL" "$WORK/t.json" "$WORK/want" || exit 1
+  read -r NAME PARTS UNTIL < "$WORK/want"
+  store_parts "t:$ID" "?expiration_ttl=$TTL"
+  [ "$n" = "$PARTS" ] || die "$n parts stored, $PARTS expected"
+  api PUT "values/t?expiration_ttl=$TTL" -H 'Content-Type: application/octet-stream' --data-binary @"$WORK/t.json"
+  # the parts of the test before it (and of a --test that broke off before its manifest)
+  part_keys t
+  while read -r key; do
+    case "$key" in "t:$ID":*) continue ;; esac
+    api DELETE "values/$key"
+    echo "pack.sh: deleted $key (the test before)"
+  done < "$WORK/keys"
+  echo "pack.sh: the test build: $NAME  $SIZE bytes  sha256 $SHA  until $UNTIL"
+  echo "pack.sh: its link, only for the test phones (never share it or write it down):"
+  echo "${WA_DL_URL:+${WA_DL_URL%/}/}t/$(cat "$WORK/key")/$NAME"
+  ;;
+
+test-clear)
+  # the manifest first, so the link ends at once; then every part of a test
+  what="no test manifest"
+  if api GET values/t; then api DELETE values/t; what="the test manifest"; fi
+  part_keys t
+  while read -r key; do api DELETE "values/$key"; done < "$WORK/keys"
+  echo "pack.sh: no test link now ($what, $(wc -l < "$WORK/keys") parts deleted)"
   ;;
 esac
