@@ -8,8 +8,8 @@ WHERE THINGS ARE
     Assets/WolfArena/Tests/<Area>/       its tests: WolfArena.<Area>.Tests.asmdef
     Assets/WolfArena/Resources           what code loads by name at run time (Resources.Load; it all ships):
                                          Art/character, Art/props (the Godot game's GLB models), Audio
-                                         (its sounds), Fonts (its fonts), same file names; Art/UI, Art/Hud,
-                                         Art/Textures for the ui, hud and world lanes
+                                         (its sounds), Fonts (its fonts), Boot (its boot splash), same file
+                                         names; Art/UI, Art/Hud, Art/Textures for the ui, hud and world lanes
     Assets/WolfArena/Scenes              one scene per SceneNames.All entry (made by ProjectSetup; see SCENES)
     Assets/WolfArena/Settings/URP        the URP assets of the four graphics levels (made by ProjectSetup)
     Assets/WolfArena/Licences.txt        every part made by others, with its licence and, for what ships,
@@ -43,10 +43,12 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       The slots, who holds them, the Unity Editors running, the slots' free disk.
   Tools/dotnet_test.sh [filter]
       check_project.py and its unit tests, then the engine-free assemblies' NUnit tests under dotnet,
-      twice: as the machine is, then under de-DE (WA_TEST_CULTURE=de-DE, which the CultureFixture of
-      Tests/Core, linked into every Dotnet test project, reads: a number or text that depends on the
-      culture breaks there as it would on a phone set to German). Seconds, no Unity, one MSBuild node.
-      The filter is dotnet test's (for example "FullyQualifiedName~Wa1"); both runs use it.
+      twice: as the machine is, then under de-DE (the locale de_DE.UTF-8, from which .NET takes the
+      tests' culture, and WA_TEST_CULTURE=de-DE, which the CultureFixture of Tests/Core, linked into
+      every Dotnet test project, reads: a number or text that depends on the culture breaks there as it
+      would on a phone set to German). dotnet's own messages stay English (DOTNET_CLI_UI_LANGUAGE=en):
+      the script counts its "Passed:" lines. Seconds, no Unity, one MSBuild node. The filter is dotnet
+      test's (for example "FullyQualifiedName~Wa1"); both runs use it.
   python3 Tools/check_project.py
       The house rules below, in a second. Fix every line it prints.
   uwrun exit codes: 0 ok, 1 failed, 2 usage, 3 setup problem (or too little free disk: THE MACHINE),
@@ -141,11 +143,16 @@ SCENES (no Editor-made assets in lanes: PLAN 2.3)
     SceneEntry adds that component in Awake (one entry per scene: a second type for the same scene
     throws). Nothing registered: one log line, the scene stays empty. The scene's Main Camera is the
     entry's to use, move or replace.
-  - Bootstrap calls AppRoot.Start() first thing in Awake: the services in Godot's autoload order, each
-    lane's step in its own App/Register<Lane>.cs (a partial method). Then it makes the DebugOverlay
-    (App/DebugOverlay.cs: FPS, mean frame time and the server's GET /v1/status in a plate at the top
-    right, above every scene and canvas, for the app's whole life; touches go through it; none in a
-    release build, the com.lonewolf.arena package). After its first two frames it HANDS OVER: to the
+  - Bootstrap's Awake, before any other code of the game: what Godot applies from project.godot before
+    its autoloads (Bootstrap.ApplyEngineDefaults: the screen never dims or locks, as Godot's default
+    keep_screen_on; 60 FPS, game.gd's default), then AppRoot.Start(): the services in Godot's autoload
+    order, each lane's step in its own App/Register<Lane>.cs (a partial method); a saved setting a step
+    applies there (the player's FPS, as game.gd _ready does) is the one that stays. Then it makes the
+    DebugOverlay (App/DebugOverlay.cs: FPS, mean frame time and the server's GET /v1/status in a plate at
+    the top right, above every scene and canvas, for the app's whole life; touches go through it; none in
+    a release build, the com.lonewolf.arena package). Its own screen is the Godot game's boot splash
+    (project.godot application/boot_splash: Resources/Boot/boot_splash.png at its own pixel size, centred
+    on bg_color; no text: the version goes to the log). After its first two frames it HANDS OVER: to the
     Loading scene (loading.gd, which goes on through ISceneFlow) once a scene flow is registered and
     Loading has its entry, else straight to the Arena (today's build). Logcat says which and why
     ("WolfArena: bootstrap hands over to Arena (no scene flow registered yet)").
@@ -202,6 +209,14 @@ CODE AND TESTS
   - Every ported rule gets a test; an engine-free one runs under dotnet too.
   - Per-frame code allocates nothing (no LINQ, no string building, no new lists each frame): the game
     runs on low and mid phones at 60 FPS.
+  - Physics is Godot's (ProjectSetup sets it, Check and ProjectSetupTests hold it; Layers.cs says more):
+    60 ticks a second (_physics_process -> FixedUpdate), at most 6 a frame; gravity 9.8 down (Godot's
+    default, not Unity's 9.81); queries skip trigger colliders unless asked, as Godot's ray and shape
+    queries skip areas: pass QueryTriggerInteraction.Collide only where the Godot query sets
+    collide_with_areas (fighter.gd trace(), against the hit boxes), and the Godot query's own mask (none
+    given = every layer). A Godot RigidBody3D has the world's default damping, linear and angular 0.1;
+    a Unity Rigidbody has none: a port (grenade.gd) gives it Godot's and checks its flight against a
+    Godot golden.
 
 RULES IN SHORT
   - Work only in your own worktree and change files only under LoneWolfArena/Unity/. Never push: the
