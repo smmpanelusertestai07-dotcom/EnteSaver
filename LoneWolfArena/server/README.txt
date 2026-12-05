@@ -213,8 +213,10 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     coin history shows "Welcome bonus taken back (one per player)", and the player's page in USERS
     shows that row: Welcome bonus (one per player), DEPOSIT minus the bonus, "restored from" the
     old account (a link to its page, with its own welcome bonus). A bonus here with any other
-    reason (a festival bonus) is not a welcome bonus and nothing takes it back. What the rule does
-    not catch: SERVER.txt hello, ONE WELCOME BONUS PER PLAYER.
+    reason (a festival bonus) is not a welcome bonus and nothing takes it back. RESTORE COINS waits
+    while the new phone is in a paid room (its fee would be out of reach): the player leaves the
+    room or lets its match end, then restores. What the rule does not catch: SERVER.txt hello, ONE
+    WELCOME BONUS PER PLAYER.
     The same through the API (with the session cookie of a login):
       GET  /<ADMIN_PATH>/api/bonus/preview?amount=10&wallet=deposit&reason=Welcome%20bonus&once=1
            -> {count, total}

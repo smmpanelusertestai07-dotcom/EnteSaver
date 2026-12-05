@@ -138,21 +138,27 @@ export async function lobby(cx) {
   return ok({ coins: mine.coins, win_coins: mine.win_coins, active: mine.active || '', invites: inv.results.map((c) => card(c)) }, cx.now);
 }
 
-// POST /v1/recover {code} -> {coins, win_coins}: moves the coins of the account the code belongs to (the
-// whole balance with its winning part, and old paid_coins) onto the caller's account and closes
-// that one for good: its restore blob goes too; a code works once. 404 "code" (no such code),
-// 409 "self" (the caller's own code), 409 "busy" (that account is in a live challenge).
+// (recover's 409 "busy" when the caller's own account is the one in a live challenge)
+const MINE = Object.freeze({ mine: true });
+
+// POST /v1/recover {code} -> {coins, win_coins, bonus_back}: moves the coins of the account the code
+// belongs to (the whole balance with its winning part, and old paid_coins) onto the caller's
+// account and closes that one for good: its restore blob goes too; a code works once. 404 "code"
+// (no such code), 409 "self" (the caller's own code), 409 "busy" (that account is in a live
+// challenge), 409 "busy" {mine: true} (the caller's own account is: its fee is held there).
 // ONE WELCOME BONUS PER PLAYER (the owner's rule, 5 Dec 2026): when the old account ever had a
 // welcome bonus (its own 'bonus' row, or the admin's BONUS TO ALL "Welcome bonus"), the caller's
 // own welcome bonus goes back in the same batch: a 'bonus' row (ref the old account, note "one per
 // player") of minus what is left of it (its 'bonus' rows' sum: a second recovery takes nothing
-// more), at most the DEPOSIT coins the caller holds after the move. WINNING coins are never
-// touched. Only an account's own rows count, those since it was made: after an admin DELETE the
-// same phone's new account has the same id, and the old rows stay for the books.
+// more), at most the DEPOSIT coins the caller holds after the move; bonus_back = those coins (0:
+// none). WINNING coins are never touched. Only an account's own rows count, those since it was
+// made: after an admin DELETE the same phone's new account has the same id, and the old rows stay
+// for the books. The caller may not be in a live challenge either (a due one is settled first): a
+// fee it paid is DEPOSIT out of the take-back's reach that comes back in full when the room ends.
 export async function recover(cx) {
   const letters = recoveryLetters(parseJson(cx.raw).code);
   if (!letters) throw bad();
-  const acct = await authenticate(cx);
+  const acct = await settleActive(cx.env, await authenticate(cx), cx.now);
   const db = cx.env.DB;
   const hash = await sha256Hex(letters);
   const OLD_SQL = `SELECT a.id, e.tid AS active, c.state, c.deadline, c.first_report FROM accounts a
@@ -166,16 +172,18 @@ export async function recover(cx) {
     old = (await db.prepare(OLD_SQL).bind(hash).first()) || old;
   }
   if (old.active) throw new HttpError(409, 'busy');
+  if (acct.active) throw new HttpError(409, 'busy', MINE);
 
   const op = randomHex(16);
   const now = cx.now;
   const moved = 'EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND op = ?2)';
   // ?1 the old account, ?2 op, ?3 the caller, ?4 now, ?5 the code's hash
   const r = await db.batch([
+    // the gate: neither account in a live challenge (the caller may have joined one since the read)
     db
       .prepare(`UPDATE accounts SET closed = 1, closed_at = ?4, moved_to = ?3, rec_hash = NULL, op = ?2
         WHERE id = ?1 AND rec_hash = ?5 AND closed = 0 AND id != ?3
-          AND NOT EXISTS (SELECT 1 FROM entries WHERE pid = ?1 AND st IN ('paid', 'in'))
+          AND NOT EXISTS (SELECT 1 FROM entries WHERE pid IN (?1, ?3) AND st IN ('paid', 'in'))
           AND EXISTS (SELECT 1 FROM accounts m WHERE m.id = ?3 AND m.closed = 0)`)
       .bind(old.id, op, acct.id, now, hash),
     db
@@ -213,14 +221,19 @@ export async function recover(cx) {
       .bind(old.id, op, acct.id, now),
     // a closed account's key is never handed back (restore.js)
     db.prepare(`DELETE FROM restores WHERE pid = ?1 AND ${moved}`).bind(old.id, op),
-    db.prepare('SELECT coins, win_coins FROM accounts WHERE id = ?1').bind(acct.id),
+    // the caller's wallets, and the take-back when this batch wrote it (still the newest row)
+    db
+      .prepare(`SELECT coins, win_coins, COALESCE((SELECT -d FROM ledger WHERE n = (SELECT MAX(n) FROM ledger)
+          AND pid = ?1 AND kind = 'bonus' AND ref = ?2 AND at = ?3 AND d < 0), 0) AS bonus_back FROM accounts WHERE id = ?1`)
+      .bind(acct.id, old.id, now),
   ]);
   if (r[0].meta.changes !== 1) {
     const again = await db.prepare(OLD_SQL).bind(hash).first();
     if (!again) throw new HttpError(404, 'code'); // used meanwhile
     if (again.active) throw new HttpError(409, 'busy');
+    if ((await readAccount(cx.env, acct.id))?.active) throw new HttpError(409, 'busy', MINE); // joined one meanwhile
     throw new HttpError(409, 'state');
   }
   const mine = r.at(-1).results[0];
-  return ok({ coins: mine.coins, win_coins: mine.win_coins }, now);
+  return ok({ coins: mine.coins, win_coins: mine.win_coins, bonus_back: mine.bonus_back }, now);
 }

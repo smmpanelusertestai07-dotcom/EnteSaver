@@ -163,15 +163,20 @@ POST /v1/hello {pk, name, ver}       -> {id, coins, win_coins, fresh, recovery, 
        bonus. Example: the old account's bonus 10 + the new one's 10 -> 10 coins, the old bonus
        kept. A second recovery into the same account takes nothing more. Only each account's own
        rows count, those since it was made (after an admin DELETE the phone's new account has the
-       same id, and the old rows stay).
+       same id, and the old rows stay). The new account may not be in a live challenge then (409
+       "busy" {mine: true}; one that is due is settled first): a fee it paid is DEPOSIT the
+       take-back cannot reach, and it comes back in full when the room ends, so the same restore
+       gives the same result whatever the timing.
      - What the rule does not catch (the owner's call): a new account whose only welcome bonus came
        from BONUS TO ALL keeps it (only 'bonus' rows go back); a phone that restores several old
        accounts that each had a bonus keeps one more bonus for each one after the first (only its
        own bonus goes back, once); an old account that never had a bonus of its own counts as none,
        even when it holds one moved into it from a third account. A DELETEd account's phone gets
-       the bonus again (the old account's coins were written off: ADMIN PANEL, DELETE). What limits
-       these: max_accounts counts closed accounts, and each new account needs a hello (20 new
-       accounts an IP a day).
+       the bonus again (the old account's coins were written off: ADMIN PANEL, DELETE). DEPOSIT
+       away with a second player during the restore: the new account gifts its coins to a friend
+       (at most gift_daily_max, 50, a day), restores (its DEPOSIT is 0: nothing goes back), and the
+       friend gifts them back. What limits these: max_accounts counts closed accounts, and each new
+       account needs a hello (20 new accounts an IP a day).
      - pk: the game's PEM text of an RSA-2048 key (exponent 65537, base64 in lines of 64, at most
        600 characters), else 400 "bad".
      - Updates name (1..16 printable chars, trimmed) and ver (the version name, <= 24 chars, or the
@@ -242,17 +247,24 @@ POST /v1/t/<tid>/result {win_team, cheat?}
        cheat = true when this phone's own Guard ended its match (its vote is dropped).
      - A player's first report counts; later ones change nothing. Not a roster player: 403
        "player"; not started yet: 409 "state". Once decided: settled = true + outcome.
-POST /v1/recover {code}  [money]     -> {coins, win_coins}  (moves the coins, both wallets (and old
-                                                           paid_coins), of the account that code
-                                                           belongs to onto the caller's account; the
-                                                           old one is closed and its restore blob
-                                                           deleted; a code works once. 404 "code": no
-                                                           such code; 409 "self": the caller's own
-                                                           code; 409 "busy": that account is in a
-                                                           live challenge)
+POST /v1/recover {code}  [money]     -> {coins, win_coins, bonus_back}  (moves the coins, both
+                                                           wallets (and old paid_coins), of the
+                                                           account that code belongs to onto the
+                                                           caller's account; the old one is closed
+                                                           and its restore blob deleted; a code works
+                                                           once. 404 "code": no such code; 409
+                                                           "self": the caller's own code; 409 "busy":
+                                                           that account is in a live challenge; 409
+                                                           "busy" {mine: true}: the caller's own
+                                                           account is)
      - One welcome bonus per player: when the old account ever had a welcome bonus, the caller's
        own goes back in the same batch, from DEPOSIT only (hello, ONE WELCOME BONUS PER PLAYER).
-       coins and win_coins are the caller's wallets after both. A refused recovery takes nothing.
+       coins and win_coins are the caller's wallets after both; bonus_back = the coins of its own
+       bonus that went back (0: none). A refused recovery takes nothing.
+     - Both accounts must be out of live challenges (an entry 'paid' or 'in'); one that is due is
+       settled first. {mine: true}: the caller's own: leave its open room, or wait for its match
+       to end, then RESTORE again. 1.12.0 and 1.13.0 do not read mine: they say "THAT PHONE IS IN
+       A PAID CHALLENGE: TRY AGAIN WHEN ITS MATCH IS OVER" for both.
 POST /v1/buy {pack}  [buy]           -> {oid, pack, coins, inr, qr_svg (base64 SVG), ttl (s), pay_url}
      - A UPI order through TranzUPI. pack: the id of one of cfg.packs (400 "bad" else); its coins
        and price are kept with the order (a later change of the packs does not change it). 501
@@ -660,7 +672,8 @@ ERROR CODES -> TEXT
   SERVER NOT REACHABLE and keeps trying, unlike "closed").
   Codes of the runtime settings, the wallets, gifts and restore (the game's own words for them):
   maintenance {msg} (show msg), off {what}, win, deposit {deposit}, amount {amounts}, to, cap
-  {left}, op, rate.
+  {left}, op, rate; busy {mine: true} on RESTORE COINS (this phone's own account is in a paid
+  room: leave it, or wait for its match to end, then restore).
 
 CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   FEES [5,10,20,30,40,50] (cfg.fees); START_COINS 200; DAILY_COINS 50 (both test mode only);
