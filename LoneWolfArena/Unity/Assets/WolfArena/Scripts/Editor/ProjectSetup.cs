@@ -36,10 +36,11 @@ namespace WolfArena.EditorTools
         public const string AndroidId = "com.lonewolf.arena.unity";
 
         /// <summary>
-        /// The Godot export's SDK levels: export_presets.cfg sets none, so Godot 4.7.2's defaults apply,
-        /// read from its exported APK with aapt: minSdkVersion 24, targetSdkVersion 36. Unity 6.3 cannot go
-        /// below API 25 ("Minimum supported Android API level is 25 (Android 7.1)"), so the Unity game
-        /// needs Android 7.1: phones on Android 7.0 (API 24) that run the Godot game cannot install it.
+        /// The Godot export's SDK levels: export_presets.cfg sets no min SDK in any preset and no target SDK
+        /// but the AAB preset's 36, so Godot 4.7.2's defaults apply, read from its exported APK with aapt:
+        /// minSdkVersion 24, targetSdkVersion 36. Unity 6.3 cannot go below API 25 ("Minimum supported
+        /// Android API level is 25 (Android 7.1)"), so the Unity game needs Android 7.1: phones on Android
+        /// 7.0 (API 24) that run the Godot game cannot install it.
         /// </summary>
         public const int GodotMinSdk = 24;
         public const int MinSdk = 25;
@@ -49,7 +50,6 @@ namespace WolfArena.EditorTools
         public const string RendererPath = SettingsDir + "/WolfArena_Renderer.asset";
         public const string ScenesDir = "Assets/WolfArena/Scenes";
         public const string BootstrapScene = ScenesDir + "/" + SceneNames.Bootstrap + ".unity";
-        public const string FontsDir = "Assets/WolfArena/Resources/Fonts";
 
         /// <summary>
         /// Active Input Handling "Both" (PlayerSettings activeInputHandler: 0 the old Input Manager, 1 the
@@ -473,7 +473,12 @@ namespace WolfArena.EditorTools
 
         public static string ScenePath(string sceneName) => ScenesDir + "/" + sceneName + ".unity";
 
-        /// <summary>The bootstrap scene (made once; edit it in the Editor afterwards) as the first scene.</summary>
+        /// <summary>
+        /// The bootstrap scene as the first scene, made once: a camera that clears to the boot splash's colour
+        /// (project.godot boot_splash/bg_color, Palette.BootBackground) and the Bootstrap, which draws the rest in
+        /// code and needs nothing set here. A scene made before is saved again (reserialized), so it keeps no
+        /// field the Bootstrap has dropped (the fonts of its old title screen).
+        /// </summary>
         static void ApplyBootstrapScene()
         {
             if (!File.Exists(BootstrapScene))
@@ -487,24 +492,16 @@ namespace WolfArena.EditorTools
                 camera.cullingMask = 0;          // the bootstrap draws only its overlay canvas
                 camera.orthographic = true;
                 cameraObject.AddComponent<UniversalAdditionalCameraData>();
-                var boot = new GameObject("Bootstrap").AddComponent<Bootstrap>();
-                var so = new SerializedObject(boot);
-                SetFont(so, "titleFont", "title.ttf");
-                SetFont(so, "textFont", "ui_semibold.ttf");
-                so.ApplyModifiedPropertiesWithoutUndo();
+                new GameObject("Bootstrap").AddComponent<Bootstrap>();
                 if (!EditorSceneManager.SaveScene(scene, BootstrapScene))
                     throw new InvalidOperationException("could not save " + BootstrapScene);
             }
+            else
+            {
+                AssetDatabase.ForceReserializeAssets(new[] { BootstrapScene }, ForceReserializeAssetsOptions.ReserializeAssets);
+            }
             if (!EditorBuildSettings.scenes.Any(s => s.enabled))
                 EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(BootstrapScene, true) };
-        }
-
-        static void SetFont(SerializedObject so, string field, string file)
-        {
-            var font = AssetDatabase.LoadAssetAtPath<Font>(FontsDir + "/" + file);
-            if (font == null)
-                throw new InvalidOperationException("no font " + FontsDir + "/" + file);
-            so.FindProperty(field).objectReferenceValue = font;
         }
 
         /// <summary>What must hold before any build: empty when all is well.</summary>
