@@ -1,7 +1,10 @@
 // WolfArena.Core.Crypto: DER as Godot 4.7.2 reads and writes it. Godot's CryptoKey (modules/mbedtls/
 // crypto_mbedtls.cpp) hands key texts to mbedtls 3.6; this is the part of its asn1parse.c and asn1write.c that
-// RSA keys use, rule for rule, so a text Godot takes is taken here and one it refuses is refused here
-// (Goldens/Crypto: the "der", "text", "private_text" and "key_file" cases). Internal: KeyCodec is its user.
+// RSA keys use, rule for rule, with bignum.c's limit on a number's size, so a text Godot takes is taken here and
+// one it refuses is refused here (Goldens/Crypto: the "der", "der_long", "text", "private_text" and "key_file"
+// cases). Internal: KeyCodec is its user.
+// Ported from Mbed TLS 3.6 (Apache License 2.0, Copyright The Mbed TLS Contributors), changed: rewritten in C#,
+// RSA keys only. Its notice: Assets/WolfArena/Licences.txt.
 using System;
 
 namespace WolfArena.Core.Crypto
@@ -21,6 +24,7 @@ namespace WolfArena.Core.Crypto
         InvalidLength,      // MBEDTLS_ERR_ASN1_INVALID_LENGTH
         LengthMismatch,     // MBEDTLS_ERR_ASN1_LENGTH_MISMATCH
         InvalidData,        // MBEDTLS_ERR_ASN1_INVALID_DATA
+        NumberTooLong,      // MBEDTLS_ERR_MPI_ALLOC_FAILED: an INTEGER longer than mbedtls_mpi_read_binary reads (Der.MpiReadMax)
         BadVersion,         // a version other than 0 (MBEDTLS_ERR_RSA_BAD_INPUT_DATA, PK_KEY_INVALID_VERSION)
         UnknownAlgorithm,   // MBEDTLS_ERR_PK_UNKNOWN_PK_ALG / PK_INVALID_ALG
         BadNumbers,         // MBEDTLS_ERR_RSA_BAD_INPUT_DATA / KEY_CHECK_FAILED (rsa_complete, rsa_check_pubkey)
@@ -32,6 +36,21 @@ namespace WolfArena.Core.Crypto
     {
         internal const byte Integer = 0x02, BitString = 0x03, OctetString = 0x04, Null = 0x05, Oid = 0x06,
             Sequence = 0x30;
+
+        /// <summary>MBEDTLS_MPI_MAX_LIMBS (bignum.h): the most limbs a number may have.</summary>
+        internal const int MpiMaxLimbs = 10000;
+
+        /// <summary>The longest INTEGER content mbedtls_mpi_read_binary reads, leading 0 bytes counted (it sizes
+        /// the number from the whole content; mbedtls_mpi_grow refuses more than MpiMaxLimbs limbs), for the
+        /// limbs of Godot's build on this phone: both games ship arm64-v8a and armeabi-v7a, and a phone runs the
+        /// same one of the two for both (its 64-bit one where it has one), so this runtime's pointer size is
+        /// that build's limb size.</summary>
+        internal static readonly int MpiReadMax = MpiReadMaxFor(IntPtr.Size >= 8 ? 8 : 4);
+
+        /// <summary>MpiMaxLimbs limbs of `limbBytes` bytes: 80,000 bytes with the 64-bit limbs of a 64-bit build
+        /// (arm64-v8a, the x86_64 editor that made Goldens/Crypto "der_long"), 40,000 with the 32-bit limbs
+        /// bignum.h picks for 32-bit ARM (armeabi-v7a; from mbedtls's source: no 32-bit Godot made a golden).</summary>
+        internal static int MpiReadMaxFor(int limbBytes) => MpiMaxLimbs * limbBytes;
 
         /// <summary>mbedtls_asn1_get_len: the short form, or 0x81..0x84 and that many bytes, which need not be
         /// the shortest; 0x80 (indefinite) and longer forms are refused, so is a length past `end`.</summary>
@@ -98,14 +117,18 @@ namespace WolfArena.Core.Crypto
             return KeyError.None;
         }
 
-        /// <summary>mbedtls_asn1_get_mpi: an INTEGER's bytes read as an UNSIGNED number (mbedtls_mpi_read_binary:
-        /// a "negative" INTEGER is read as its bytes' value), without its leading 0 bytes (0: an empty array).</summary>
+        /// <summary>mbedtls_asn1_get_mpi (and mbedtls_rsa_import_raw, which reads a public key's n and e the same
+        /// way): an INTEGER's bytes read as an UNSIGNED number (mbedtls_mpi_read_binary: a "negative" INTEGER is
+        /// read as its bytes' value), without its leading 0 bytes (0: an empty array). A content longer than
+        /// MpiReadMax is refused whatever its value, leading 0 bytes counted (Goldens/Crypto "der_long").</summary>
         internal static KeyError GetMpi(byte[] b, ref int p, int end, out byte[] value)
         {
             value = null;
             KeyError err = GetTag(b, ref p, end, Integer, out int len);
             if (err != KeyError.None)
                 return err;
+            if (len > MpiReadMax)
+                return KeyError.NumberTooLong;
             value = Magnitude(b, p, len);
             p += len;
             return KeyError.None;

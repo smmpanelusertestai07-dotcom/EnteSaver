@@ -8,6 +8,9 @@
 // mbedtls_rsa_parse_key / _parse_pubkey / _complete / _check_pubkey, pkwrite.c), proven by Goldens/Crypto.
 // RSA keys only: Godot would also load an elliptic-curve key, which this game never makes or reads.
 // Internal: CryptoKey and the RSA backend (STEP 1c) are its users.
+// Ported from the Godot Engine 4.7.2 (MIT, Copyright (c) 2014-present Godot Engine contributors; Copyright (c)
+// 2007-2014 Juan Linietsky, Ariel Manzur) and Mbed TLS 3.6 (Apache License 2.0, Copyright The Mbed TLS
+// Contributors), changed: rewritten in C#, RSA keys only. Their notices: Assets/WolfArena/Licences.txt.
 using System.Text;
 
 namespace WolfArena.Core.Crypto
@@ -209,6 +212,7 @@ namespace WolfArena.Core.Crypto
                 case KeyError.InvalidLength: return "DER: a bad length or INTEGER";
                 case KeyError.LengthMismatch: return "DER: bytes left over";
                 case KeyError.InvalidData: return "DER: a bad BIT STRING";
+                case KeyError.NumberTooLong: return "DER: a number longer than mbedtls reads";
                 case KeyError.BadVersion: return "a version other than 0";
                 case KeyError.UnknownAlgorithm: return "not an RSA key (algorithm)";
                 case KeyError.BadNumbers: return "the RSA numbers fail mbedtls's checks";

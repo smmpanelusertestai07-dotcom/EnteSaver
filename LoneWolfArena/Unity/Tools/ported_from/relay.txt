@@ -12,12 +12,15 @@ engine:modules/mbedtls/crypto_mbedtls.cpp 19eeff1 godot-4.7.2.stable.official.ed
   STEP 2b), the TLS context's key lock (ERR_ALREADY_IN_USE), X509 certificates and TLS
 engine:thirdparty/mbedtls 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
   mbedtls 3.6 for RSA keys: pkparse.c (pk_parse_key, pk_parse_public_key, pk_parse_subpubkey, PKCS#8),
-  rsa.c (rsa_parse_key, rsa_parse_pubkey, rsa_complete, rsa_check_context, rsa_check_pubkey), pem.c,
-  base64.c, asn1parse.c, pkwrite.c, asn1write.c: Scripts/Core.Crypto/KeyCodec.cs, Pem.cs, Der.cs (STEP 1b).
+  rsa.c (rsa_parse_key, rsa_parse_pubkey, rsa_complete, rsa_check_context, rsa_check_pubkey, rsa_import_raw),
+  pem.c, base64.c, asn1parse.c, pkwrite.c, asn1write.c, bignum.c (mbedtls_mpi_read_binary's limit: an INTEGER
+  of more than MBEDTLS_MPI_MAX_LIMBS limbs, leading 0 bytes counted, is refused; 64-bit limbs on arm64-v8a,
+  32-bit on armeabi-v7a): Scripts/Core.Crypto/KeyCodec.cs, Pem.cs, Der.cs (STEP 1b; the limit: review fix).
   Not ported: elliptic-curve keys (refused here; Godot would load one; this game never has one)
   goldens: Goldens/Crypto/crypto_cases.txt key 3, text 51, private_text 17, key_file 12 of 13 ("no file" is
-  CryptoKey.load's, STEP 1c), key_file_public 4, der 63; key1-3 private, public and saved_file texts:
-  Tests/Core.Crypto/KeyCodecTests.cs (11 tests; signatures and ciphertexts of those cases: STEP 1c)
+  CryptoKey.load's, STEP 1c), key_file_public 4, der 63, der_long 14 (texts by recipe and SHA-256: n, e, d
+  and qinv at 80,000 and 80,001 bytes in all four blocks); key1-3 private, public and saved_file texts:
+  Tests/Core.Crypto/KeyCodecTests.cs (13 tests; signatures and ciphertexts of those cases: STEP 1c)
   mbedtls 3.6 for RSA: rsa.c (rsa_rsassa_pkcs1_v15_encode, mbedtls_rsa_public, mbedtls_rsa_private's CRT
   and its check of the answer with e and n, rsa_rsassa_pkcs1_v15_verify, rsa_rsaes_pkcs1_v15_encrypt's size
   rule, mbedtls_rsa_gen_key's sizes and d = e^-1 mod lcm(p - 1, q - 1)), constant_time.c
@@ -26,7 +29,8 @@ engine:thirdparty/mbedtls 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
   (System.Security.Cryptography RSACryptoServiceProvider: Mono's RSAManaged in the Editor and under IL2CPP,
   OpenSSL under dotnet): Scripts/Core.Crypto/SystemRsa.cs (STEP 1c)
   goldens (STEP 1c): key 3, load 10, key_file 13, key_file_public 4, reload 7 (made for STEP 1c), the key1-3
-  saved_file texts: Tests/Core.Crypto/CryptoKeyTests.cs (6 tests); sign 21, sign_digest 8, private_text 13
+  saved_file texts: Tests/Core.Crypto/CryptoKeyTests.cs (7 tests: one checks that load leaves the bytes
+  IFileStore gave alone, as Godot zeroizes only its own buffer); sign 21, sign_digest 8, private_text 13
   (those with a signature), verify 13, encrypt 18, encrypt_size 1, decrypt 7, generate 1, generate_size 6
   (made for STEP 1c), and 8 PKCS#1 padding blocks made by the test from constant_time.c's rules (Godot's
   encrypt never makes a bad one): Tests/Core.Crypto/RsaTests.cs (11 tests)
