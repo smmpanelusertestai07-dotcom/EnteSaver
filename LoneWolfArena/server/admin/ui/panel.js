@@ -1452,7 +1452,7 @@
         'div.who',
         null,
         avatar(w.pid, w.name),
-        h('div', null, h('div.name', null, who(w.pid, w.name)), h('div.meta', null, `Asked ${when(w.created)}`, w.player && w.player !== 'open' ? [' ', stateBadge(w.player)] : null)),
+        h('div', null, h('div.name', null, who(w.pid, w.name)), h('div.meta', null, `Asked ${when(w.created)}`, w.bought_inr === null || w.bought_inr === undefined ? null : ` · Bought for ${rupees(w.bought_inr)}`, w.player && w.player !== 'open' ? [' ', stateBadge(w.player)] : null)),
       );
       let end;
       if (waiting) {
@@ -1788,6 +1788,7 @@
             ['LAST SEEN', `${when(a.seen)} (${ago(a.seen)})`],
             ['GAME', verText(a.ver)],
             ['COINS BOUGHT', num(a.paid_coins)],
+            ['BOUGHT FOR', a.bought_inr === null || a.bought_inr === undefined ? '-' : rupees(a.bought_inr)],
             ['RECOVERY CODE', a.has_code ? 'Set' : 'Not set'],
             ['CLOUD SAVE', a.restore_at ? when(a.restore_at) : 'None'],
             ['IN A ROOM NOW', a.active ? h('a.mono.ref', { href: hrefOf('tx', { ref: a.active }), text: a.active }) : 'No'],
@@ -2382,7 +2383,7 @@
   // ---------------------------------------------------------------- SETTINGS
   const GROUPS = [
     ['THE GAME', ['maintenance', 'notice', 'features']],
-    ['MONEY', ['packs', 'fees', 'withdraw_amounts', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
+    ['MONEY', ['packs', 'fees', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
   ];
@@ -2406,6 +2407,16 @@
     },
     fees: { title: 'ROOM FEES', type: 'list', unit: 'coin', what: 'The entry fees (coins) a player can choose for a paid room.', old: `${OLD} always offer 5, 10, 20, 30, 40 and 50: a room with a fee that is not here fails there (SERVER NOT REACHABLE).` },
     withdraw_amounts: { title: 'WITHDRAWAL AMOUNTS', type: 'list', unit: 'gem', what: 'The DIAMONDS a player can withdraw at once (1 diamond pays ₹1).', old: `${OLD} always offer 50 and 100: an amount that is not here fails there (they say CHECK UPI ID).` },
+    withdraw_min_bought: {
+      title: 'BUY BEFORE WITHDRAW',
+      type: 'int',
+      min: 0,
+      max: 100000,
+      unit: 'rupees',
+      zero: 'no purchase needed',
+      what: 'A player can WITHDRAW only after buying coins for at least this many rupees in all (their paid coin orders, and those of the accounts restored into theirs). 0: no purchase needed.',
+      old: SERVER_SIDE,
+    },
     gift_amounts: { title: 'GIFT AMOUNTS', type: 'list', unit: 'coin', what: 'The COINS a player can send to another player at once.', old: `${OLD} have no gifts.` },
     gift_daily_max: { title: 'GIFTS A DAY', type: 'int', min: 1, max: 100000, unit: 'coins', what: 'The most COINS one player can send in one day (India time).', old: `${OLD} have no gifts.` },
     signup_bonus: {

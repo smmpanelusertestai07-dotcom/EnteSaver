@@ -35,7 +35,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
-import { MIN, Player, challenge, give, hello, makeKeys, post, q, q1, setCfg, startWith } from '../../test/helpers.mjs';
+import { MIN, Player, challenge, dropCfg, give, hello, makeKeys, post, q, q1, setCfg, startWith } from '../../test/helpers.mjs';
 import { PASSWORD, SECRET, addAdmin, admin, adminEnv } from '../test/helpers.mjs';
 
 const PROJECT = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
@@ -113,11 +113,14 @@ async function seed(env) {
   q(env, 'UPDATE challenges SET deadline = ? WHERE tid = ?', now - MIN, stuck);
   const running = await challenge(env, sneha, [vikram], { name: 'SQUAD NIGHT', fee: 10 });
   await startWith(env, sneha, running, [[sneha, 0], [vikram, 1]]);
-  // withdrawals waiting
+  // withdrawals waiting, asked before the purchase rule (a withdrawal now needs coins bought for
+  // withdraw_min_bought rupees, default 10): the page shows each one's bought total
+  setCfg(env, 'withdraw_min_bought', 0);
   for (const [p, upi] of [[ravi, 'ravi.kumar@ybl'], [priya, 'priya.s@okaxis'], [ravi, 'ravi.kumar@ybl'], [gone, 'gone@paytm']]) {
     const r = await post(env, p, '/v1/withdraw', { upi, amount: 100 });
     assert.equal(r.status, 200, JSON.stringify(r.body));
   }
+  dropCfg(env, 'withdraw_min_bought');
   // gifts
   for (const [from, to, amount] of [[priya, ravi, 5], [ravi, xss, 10], [neha, sneha, 1]]) {
     const r = await post(env, from, '/v1/gift', { to: to.id, amount, op: `gift_${randomBytes(8).toString('hex')}` });
@@ -131,7 +134,7 @@ async function seed(env) {
     q(env, `INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires, paid_at, utr)
       VALUES (?, ?, ?, ?, ?, 'v', 'u', ?, ?, ?, ?, ?)`, oid, p.id, `c${coins}`, coins, inr, st, now - ago, now - ago + 3 * MIN, paid ? now - ago + MIN : 0, paid ? '412345678901' : '');
     if (st === 'paid') {
-      q(env, 'UPDATE accounts SET coins = coins + ?, paid_coins = paid_coins + ? WHERE id = ?', coins, coins, p.id);
+      q(env, 'UPDATE accounts SET coins = coins + ?, paid_coins = paid_coins + ?, bought_paise = bought_paise + ? WHERE id = ?', coins, coins, Math.round(Number(inr) * 100), p.id);
       q(env, "INSERT INTO ledger (pid, d, pd, w, kind, ref, at, bal) SELECT id, ?, ?, 0, 'buy', ?, ?, coins FROM accounts WHERE id = ?", coins, coins, oid, now - ago + MIN, p.id);
     }
     return oid;
