@@ -32,6 +32,9 @@ export const idRange = (t) => [t.toLowerCase(), `${t.toLowerCase()}g`];
 
 export const bad = (field, msg) => new HttpError(400, 'bad', { field, msg });
 
+// Paise as rupees the way the panel shows prices: 1050 -> "10.50".
+export const inrOf = (paise) => `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, '0')}`;
+
 // A statement bound to the first N of `params`, N being the highest ?N its SQL uses (D1 wants
 // exactly as many as it uses).
 export function stmt(db, sql, params) {

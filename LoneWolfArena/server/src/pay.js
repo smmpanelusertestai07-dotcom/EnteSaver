@@ -6,7 +6,7 @@ import { authenticate } from './auth.js';
 import { DAY, ORDERS_PER_DAY, ORDER_TTL_S, PAY_BASE, SELF_URL } from './config.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { cfgOf } from './settings.js';
-import { randomHex, toHex, utf8 } from './util.js';
+import { randomHex, rupeesOf, toHex, utf8 } from './util.js';
 
 export const OID_RE = /^WA[0-9A-F]{24}$/;
 export const WEBHOOK_PATHS = new Set(['/ntoaa/api/payment-webhook', '/api/payment-webhook']);
@@ -75,18 +75,22 @@ export async function buy(cx) {
   return ok({ oid, pack: pack.id, coins: pack.coins, inr: pack.inr, qr_svg: qr, ttl, pay_url: url }, now);
 }
 
-// GET /v1/buy/<oid> -> {oid, state: pending | paid | failed | expired | orphan, coins, paid_coins}
-// (orphan: paid while the account had been deleted, so no coins came; only a phone whose deleted
-// account came back can see one, and a game that does not know the word shows it as not paid yet)
+// GET /v1/buy/<oid> -> {oid, state: pending | paid | failed | expired | orphan, coins, paid_coins,
+// balance, win_coins, bought} (orphan: paid while the account had been deleted, so no coins came;
+// only a phone whose deleted account came back can see one, and a game that does not know the word
+// shows it as not paid yet; bought: the account's BOUGHT total in whole rupees, src/withdraw.js)
 export async function buyState(cx, oid) {
   const acct = await authenticate(cx);
   const db = cx.env.DB;
   const o = await db.prepare('SELECT * FROM pay_orders WHERE oid = ?1 AND pid = ?2').bind(oid, acct.id).first();
   if (!o) throw new HttpError(404, 'none');
   const state = o.state === 'pending' ? await confirm(cx.env, o, cx.now) : o.state;
-  const a = await db.prepare('SELECT coins, win_coins, paid_coins FROM accounts WHERE id = ?1').bind(acct.id).first();
+  const a = await db.prepare('SELECT coins, win_coins, paid_coins, bought_paise FROM accounts WHERE id = ?1').bind(acct.id).first();
   const shown = state === 'pending' && cx.now > o.expires ? 'expired' : state;
-  return ok({ oid, state: shown, coins: o.coins, paid_coins: a ? a.paid_coins : 0, balance: a ? a.coins : 0, win_coins: a ? a.win_coins : 0 }, cx.now);
+  return ok(
+    { oid, state: shown, coins: o.coins, paid_coins: a ? a.paid_coins : 0, balance: a ? a.coins : 0, win_coins: a ? a.win_coins : 0, bought: rupeesOf(a ? a.bought_paise : 0) },
+    cx.now
+  );
 }
 
 // Asks TranzUPI; adds the coins on SUCCESS. Returns the order's state now.
@@ -103,11 +107,26 @@ async function confirm(env, o, now) {
   return o.state;
 }
 
+// The accounts whose BOUGHT total (accounts.bought_paise, migration 0009) a payment of ?4's order
+// adds to: ?4 itself and, when RESTORE COINS moved it into another account, that one, and so on (a
+// payment that comes after the restore still counts for the player's account of now, as the
+// recovery added the old account's total to the new one). A link counts only while the account it
+// points to is the one the recovery moved into (made before that recovery: after an admin DELETE
+// the same phone comes back with the same id as a new account, which got nothing from it).
+const BOUGHT_CHAIN = `WITH RECURSIVE hop(id, n) AS (
+    SELECT id, 0 FROM accounts WHERE id = ?4
+    UNION ALL
+    SELECT m.id, hop.n + 1 FROM hop JOIN accounts a ON a.id = hop.id JOIN accounts m ON m.id = a.moved_to
+      WHERE a.closed = 1 AND a.moved_to != '' AND m.created <= a.closed_at AND hop.n < 32)
+  SELECT id FROM hop`;
+
 // The payment of an order came: one batch. With its account there, the order becomes 'paid' and
-// its coins and 'buy' ledger row follow. With its account gone (the admin panel deleted it after
-// the order was made), the order becomes 'orphan' (paid_at and the UTR kept): no coins go anywhere,
-// and the panel shows the order to be refunded by UPI. Only a pending or failed order changes (the
-// first SUCCESS wins). Returns the order's state after the batch.
+// its coins and 'buy' ledger row follow, and its price is added to the BOUGHT total (the withdraw
+// rule's, src/withdraw.js) of its account and of the accounts that account was restored into. With
+// its account gone (the admin panel deleted it after the order was made), the order becomes
+// 'orphan' (paid_at and the UTR kept): no coins go anywhere, nothing is bought, and the panel shows
+// the order to be refunded by UPI. Only a pending or failed order changes (the first SUCCESS wins).
+// Returns the order's state after the batch.
 async function credit(env, o, now, utr) {
   const db = env.DB;
   const op = randomHex(16);
@@ -129,9 +148,11 @@ async function credit(env, o, now, utr) {
          SELECT id, ${d}, ${pd}, 'buy', ?1, ?5, coins FROM accounts WHERE id = ?4 AND ${mine}`
       )
       .bind(o.oid, op, o.coins, o.pid, now),
+    // (?3: the price in paise)
+    db.prepare(`UPDATE accounts SET bought_paise = bought_paise + ?3 WHERE id IN (${BOUGHT_CHAIN}) AND ${mine}`).bind(o.oid, op, paise(o.inr), o.pid),
     db.prepare('SELECT state FROM pay_orders WHERE oid = ?1').bind(o.oid),
   ]);
-  return r[3].results[0]?.state ?? 'paid'; // (made so by this batch or an earlier one)
+  return r.at(-1).results[0]?.state ?? 'paid'; // (made so by this batch or an earlier one)
 }
 
 // TranzUPI's webhook (form fields order_id, amount, utr, verify_key, ...). Its word alone adds

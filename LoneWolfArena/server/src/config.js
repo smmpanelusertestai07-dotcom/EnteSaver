@@ -81,6 +81,11 @@ export const SELF_URL = 'https://wa-api.wolfarena.workers.dev';
 // account may make in 24 hours.
 export const WITHDRAW_AMOUNTS = Object.freeze([100]);
 export const WITHDRAWS_PER_DAY = 3;
+// A withdrawal needs coins the account really bought: the rupees of its PAID coin orders (and of
+// the accounts restored into it) must reach this many (the owner's rule, 5 Dec 2026: "at least
+// Rs 10", so a fake account that never paid can take nothing out). The default of the runtime
+// setting `withdraw_min_bought`; 0 = off.
+export const WITHDRAW_MIN_BOUGHT = 10;
 
 // WELCOME BONUS (src/accounts.js): DEPOSIT coins a NEW account gets once, in the batch that makes
 // it (the default of the runtime setting `signup_bonus`; 0 = off).

@@ -11,6 +11,7 @@ import {
   SEC,
   T0,
   audit,
+  buyCoins,
   challenge,
   clock,
   dropCfg,
@@ -64,6 +65,7 @@ describe('checkSetting: every key', () => {
       'signup_bonus',
       'gift_amounts',
       'gift_daily_max',
+      'withdraw_min_bought',
     ]);
     for (const k of ['nope', '', '__proto__', 'constructor', 'toString', null, 7]) assert.deepEqual(checkSetting(k, 1), { ok: false, err: 'no such setting' });
   });
@@ -178,13 +180,14 @@ describe('checkSetting: every key', () => {
     }
   });
 
-  test('the numbers: min_version_code, chat_keep_h, max_accounts, signup_bonus, gift_daily_max', () => {
+  test('the numbers: min_version_code, chat_keep_h, max_accounts, signup_bonus, gift_daily_max, withdraw_min_bought', () => {
     for (const [k, lo, hi] of [
       ['min_version_code', 0, 1000000],
       ['chat_keep_h', 1, 168],
       ['max_accounts', 0, 1000000],
       ['signup_bonus', 0, 10000],
       ['gift_daily_max', 1, 100000],
+      ['withdraw_min_bought', 0, 100000], // rupees (INR_MAX); 0 = a withdrawal needs no purchase
     ]) {
       good(k, lo);
       good(k, hi);
@@ -197,13 +200,14 @@ describe('the loader', () => {
   test('defaults: the owner\'s numbers; max_accounts from the Worker variable when that is sane', () => {
     const d = defaults({});
     assert.deepEqual([d.withdraw_amounts, d.signup_bonus, d.gift_amounts, d.gift_daily_max, d.max_accounts, d.chat_keep_h], [[100], 10, [1, 5, 10], 50, 100, 24]);
+    assert.equal(d.withdraw_min_bought, 10, "the owner's rule: a withdrawal needs coins bought for at least Rs 10");
     assert.ok(Object.isFrozen(d) && Object.isFrozen(d.fees) && Object.isFrozen(d.packs[0]), 'nobody can change them by accident');
     assert.equal(defaults({ MAX_ACCOUNTS: '250' }).max_accounts, 250);
     for (const v of ['abc', '0', '-3', '2000000', '1.5', '']) assert.equal(defaults({ MAX_ACCOUNTS: v }).max_accounts, 100, v);
     assert.equal(defaults(undefined).max_accounts, 100);
   });
 
-  test('OLD GAMES: the defaults keep every room fee 1.12.0 / 1.13.0 offer; none of their packs is sold any more (BUY: 400 "bad", no order); their withdrawal of 50 is still not taken', async () => {
+  test('OLD GAMES: the defaults keep every room fee 1.12.0 / 1.13.0 offer; none of their packs is sold any more (BUY: 400 "bad", no order); their withdrawal of 50 is still not taken; one of 100 needs a purchase first (402 "buy")', async () => {
     // those games read no setting: their lists are fixed in them (scripts/server_api.gd of 1.13.0)
     const d = defaults({});
     for (const fee of [5, 10, 20, 30, 40, 50]) assert.ok(d.fees.includes(fee), `fee ${fee}`);
@@ -241,6 +245,12 @@ describe('the loader', () => {
     give(env, a, 0, 150);
     const fifty = await post(env, a, '/v1/withdraw', { upi: 'old@ybl', amount: 50 });
     assert.deepEqual([fifty.status, fifty.body.err], [400, 'bad']);
+    // the owner's rule (5 Dec 2026): coins bought for at least Rs 10 first. Those games send the same
+    // request and get 402 "buy", an error they do not know (SERVER.txt OLD GAMES); nothing moves.
+    const first = await post(env, a, '/v1/withdraw', { upi: 'old@ybl', amount: 100 });
+    assert.deepEqual([first.status, first.body.err, first.body.need, first.body.bought], [402, 'buy', 10, 0]);
+    assert.deepEqual([wallet(env, a).win_coins, q(env, 'SELECT wid FROM withdrawals')], [150, []]);
+    await buyCoins(env, a, 'p10'); // (the pending p10 order above is never paid: it does not count)
     assert.equal((await post(env, a, '/v1/withdraw', { upi: 'old@ybl', amount: 100 })).status, 200);
     audit(env);
   });
@@ -285,11 +295,12 @@ describe('the loader', () => {
       { k: 'packs', v: JSON.stringify([{ id: 'p20', coins: 20, inr: '20.00' }, { id: 'c100', coins: 100, inr: '100.00' }]) },
       { k: 'unknown', v: '1' },
       { k: 'maintenance', v: 7 },
+      { k: 'withdraw_min_bought', v: '-10' },
       { k: 7, v: '1' },
       null,
       'junk',
     ]);
-    assert.deepEqual([s.fees, s.signup_bonus, s.notice, s.gift_amounts, s.maintenance], [[10, 20], 10, '', [2], '']);
+    assert.deepEqual([s.fees, s.signup_bonus, s.notice, s.gift_amounts, s.maintenance, s.withdraw_min_bought], [[10, 20], 10, '', [2], '', 10]);
     assert.deepEqual(s.packs, d.packs, "a stored row with an old game's pack id: the default packs");
     assert.ok(!('unknown' in s));
   });

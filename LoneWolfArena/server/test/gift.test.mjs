@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { DAY, IST_OFFSET } from '../src/config.js';
-import { Player, T0, audit, clock, get, give, hello, makeEnv, makeKeys, players, post, q, q1, setCfg, wallet } from './helpers.mjs';
+import { Player, T0, audit, buyCoins, clock, get, give, hello, makeEnv, makeKeys, players, post, q, q1, setCfg, wallet } from './helpers.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -49,8 +49,11 @@ describe('a gift', () => {
     for (let i = 0; i < 5; i++) assert.equal((await gift(env, a, b, 10)).status, 200);
     give(env, b, 60); // 110 deposit
     const w = await post(env, b, '/v1/withdraw', { upi: 'me@ybl', amount: 100 });
-    assert.deepEqual([w.status, w.body.err], [402, 'win']);
-    assert.deepEqual(wallet(env, b), W(110, 0));
+    assert.deepEqual([w.status, w.body.err, w.body.need, w.body.bought], [402, 'buy', 10, 0], "gifts are no purchase (the owner's withdraw rule)");
+    await buyCoins(env, b, 'p10'); // a purchase now: the gifted coins are still DEPOSIT
+    const again = await post(env, b, '/v1/withdraw', { upi: 'me@ybl', amount: 100 });
+    assert.deepEqual([again.status, again.body.err], [402, 'win']);
+    assert.deepEqual(wallet(env, b), W(120, 0));
     audit(env);
   });
 

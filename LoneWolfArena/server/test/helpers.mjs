@@ -127,8 +127,10 @@ class ShimStatement {
 
 // A fresh database with every migration, in test mode. cfg: runtime settings stored in the table
 // `config` (as the admin panel stores them). The default turns the welcome bonus off so the money
-// tests count only what they move; the bonus has its own tests (pass {} for the real defaults).
-export function makeEnv(vars = {}, cfg = { signup_bonus: 0 }) {
+// tests count only what they move, and the withdraw rule's purchase (withdraw_min_bought) off so
+// the withdraw tests need no coin order first; each has its own tests (pass {} for the real
+// defaults: a cfg given replaces this one).
+export function makeEnv(vars = {}, cfg = { signup_bonus: 0, withdraw_min_bought: 0 }) {
   const DB = new D1Shim();
   for (const sql of MIGRATIONS) DB.db.exec(sql);
   const env = { DB, TEST_MODE: 'true', ...vars };
@@ -287,6 +289,52 @@ export function give(env, p, deposit = 0, win = 0) {
     .run(deposit + win, win, Date.now(), p.id);
 }
 
+// ---- coin orders -------------------------------------------------------------------------------
+// A stand-in for TranzUPI in place of fetch until restore(): create-order, the payment page and
+// check-order-status, which says gw.status[oid] ('PENDING' until a test sets 'SUCCESS' or
+// 'FAILURE') for the amount the order was made with.
+export function fakePay() {
+  const gw = { status: {}, amounts: {}, vkey: {}, real: globalThis.fetch };
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    const f = new URLSearchParams(String(init.body ?? ''));
+    if (u.endsWith('/api/create-order')) {
+      gw.amounts[f.get('order_id')] = f.get('amount');
+      gw.vkey[f.get('order_id')] = f.get('verify_key');
+      return Response.json({ status: true, result: { orderId: f.get('order_id'), payment_url: 'https://tranzupi.com/pay/TOKEN7' } });
+    }
+    if (u === 'https://tranzupi.com/pay/TOKEN7') return new Response('<img id="qr-image" src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" alt="">');
+    if (u.endsWith('/api/check-order-status')) {
+      const oid = f.get('order_id');
+      return Response.json({ status: 'COMPLETED', result: { orderId: oid, status: gw.status[oid] ?? 'PENDING', amount: gw.amounts[oid], utr: `UTR${oid.slice(-6)}` } });
+    }
+    throw new Error(`unexpected fetch ${u}`);
+  };
+  gw.restore = () => {
+    globalThis.fetch = gw.real;
+  };
+  return gw;
+}
+
+// A coin order of p for pack (an id of the runtime setting `packs`), made with POST /v1/buy. With
+// gw (fakePay()) the order is left to the test; without, it is paid at once the way the game sees
+// it (TranzUPI says SUCCESS, GET /v1/buy/<oid> credits it). Returns the order's answer.
+export async function buyCoins(env, p, pack = 'p10', gw = null) {
+  env.TRANZUPI_KEY ||= 'k-test';
+  const own = gw ?? fakePay();
+  try {
+    const o = await post(env, p, '/v1/buy', { pack });
+    assert.equal(o.status, 200, JSON.stringify(o.body));
+    if (gw) return o.body;
+    own.status[o.body.oid] = 'SUCCESS';
+    const s = await get(env, p, `/v1/buy/${o.body.oid}`);
+    assert.equal(s.body.state, 'paid', JSON.stringify(s.body));
+    return s.body;
+  } finally {
+    if (!gw) own.restore();
+  }
+}
+
 // A challenge: host creates it (fee, size), the others join; returns the tid.
 export async function challenge(env, host, others = [], o = {}) {
   const r = await post(env, host, '/v1/t/create', {
@@ -320,6 +368,9 @@ export async function startWith(env, host, tid, roster) {
 // last row's bal = coins, 0 <= win_coins <= coins. Per entry: its fee comes back (refund) or out
 // (prize) at most once, each part to its wallet. Per challenge: its escrow matches its state and a
 // settled one created or lost nothing. Gifts: two rows each (sender -, receiver +), DEPOSIT only.
+// BOUGHT (migration 0009 on): each account's bought_paise, which the server keeps in step batch by
+// batch, = what tools/fill_bought.sql works out from nothing (the paid orders, the recover_in rows,
+// the admin log's deletes).
 export const MADE = ['start', 'daily', 'bonus', 'admin', 'admin_bonus', 'buy', 'test', 'withdraw', 'withdraw_back', 'writeoff'];
 
 export function audit(env) {
@@ -409,5 +460,15 @@ export function audit(env) {
   assert.deepEqual(twice, [], 'one active challenge per player');
   const negative = q(env, 'SELECT id FROM accounts WHERE coins < 0 OR paid_coins < 0 OR win_coins < 0');
   assert.deepEqual(negative, [], 'no negative balance');
+
+  if (q(env, "SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'bought_paise'").length > 0) {
+    const off = q(env, BOUGHT_SQL).filter((r) => r.have !== r.want);
+    assert.deepEqual(off, [], 'BOUGHT: every bought_paise = its paid orders and those of the accounts restored into it');
+  }
   return { made, balances, escrow };
 }
+
+// tools/fill_bought.sql as a read: its WITH part, then each account's column and what it works out.
+export const FILL_BOUGHT = readFileSync(new URL('../tools/fill_bought.sql', import.meta.url), 'utf8');
+const FILL_WITH = FILL_BOUGHT.replace(/^--.*\n/gm, '').split('UPDATE accounts SET bought_paise')[0];
+export const BOUGHT_SQL = `${FILL_WITH} SELECT a.id, a.bought_paise AS have, COALESCE((SELECT paise FROM paid WHERE paid.root = a.id), 0) AS want FROM accounts a`;

@@ -1,7 +1,7 @@
-// MIGRATIONS 0006, 0007 and 0008 on a database that has lived (0001-0005 with data, as the live one
-// has; then 0006 and 0007 with data of their own): every row kept, the new tables and columns there,
-// and the server working on it at once (also on 0006 alone: wa-api runs on a database 0007 has not
-// reached yet).
+// MIGRATIONS 0006 to 0009 on a database that has lived (0001-0005 with data, as the live one had;
+// then 0006, 0007 and 0008 with data of their own): every row kept, the new tables and columns
+// there, and the server working on it once the later migrations are in too (wa-api of now reads
+// accounts.bought_paise, 0009: the database is migrated before wa-api is deployed, README DEPLOY).
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { IST_OFFSET } from '../src/config.js';
@@ -18,6 +18,11 @@ const OLD = MIGRATION_FILES.filter((f) => f < '0006');
 const NEW = MIGRATION_FILES.filter((f) => f >= '0006' && f < '0007');
 const SEVEN = MIGRATION_FILES.filter((f) => f >= '0007' && f < '0008');
 const EIGHT = MIGRATION_FILES.filter((f) => f >= '0008' && f < '0009');
+const NINE = MIGRATION_FILES.filter((f) => f >= '0009' && f < '0010');
+// The migrations after `last`, as the deploy applies whatever is not applied yet before wa-api.
+const migrateAfter = (DB, last) => {
+  for (const f of MIGRATION_FILES.filter((x) => x > last)) DB.db.exec(migrationSql(f));
+};
 const schema = (db) => db.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all();
 const freshUpTo = (last) => {
   const fresh = new D1Shim();
@@ -78,7 +83,7 @@ function lived(a, b, c) {
   return DB;
 }
 
-test('0006 on a lived database: every row kept, the new tables and columns there, the server works on it (before 0007)', async () => {
+test('0006 on a lived database: every row kept, the new tables and columns there, the server works on it (with the later migrations)', async () => {
   clock.set(T0);
   assert.deepEqual(NEW, ['0006_settings_restore.sql'], 'the migration this test is about');
   const [a, b, c] = [new Player('ALPHA'), new Player('BRAVO'), new Player('CHARLIE')];
@@ -119,9 +124,10 @@ test('0006 on a lived database: every row kept, the new tables and columns there
   assert.deepEqual(schema(DB.db), schema(freshUpTo(NEW[0]).db));
   audit(env); // (the made-up history is a consistent one)
 
-  // the server on it (this wa-api on 0006 without 0007: a closed account still reads "closed")
+  // the server on it, once the later migrations are in too (0009: a's Rs 10 order counts as bought)
+  migrateAfter(DB, NEW.at(-1));
   const me = await get(env, a, '/v1/me');
-  assert.deepEqual([me.status, me.body.coins, me.body.win_coins, me.body.active], [200, 315, 10, 'fedcba9876543210']);
+  assert.deepEqual([me.status, me.body.coins, me.body.win_coins, me.body.active, me.body.bought], [200, 315, 10, 'fedcba9876543210', 10]);
   const tx = (await get(env, a, '/v1/tx')).body.rows;
   const reason = (kind, ref) => tx.find((r) => r.kind === kind && (ref === undefined || r.ref === ref)).reason;
   assert.equal(reason('withdraw', 'WD0000000000000001'), 'Withdrawal to alpha@ybl (requested)');
@@ -186,7 +192,9 @@ test('0007 on a lived database (0001-0006 with data): every row kept, accounts.b
   assert.deepEqual(schema(DB.db), schema(freshUpTo(SEVEN[0]).db));
   audit(env);
 
-  // the server on it: the old rows read as before; a recovered account is "closed", a blocked one "blocked"
+  // the server on it (with the later migrations): the old rows read as before; a recovered account
+  // is "closed", a blocked one "blocked"
+  migrateAfter(DB, SEVEN.at(-1));
   const tx = (await get(env, c, '/v1/tx')).body.rows;
   assert.deepEqual(tx.slice(0, 2).map((r) => r.reason), ['Welcome bonus', 'Gift to ALPHA']);
   assert.equal((await hello(env, b)).body.err, 'closed');
@@ -247,7 +255,8 @@ test('0008 on a lived database (0001-0007 with data): every row and order kept, 
   assert.deepEqual(schema(DB.db), schema(freshUpTo(EIGHT[0]).db));
   audit(env);
 
-  // the server on it: the orders read as before
+  // the server on it (with the later migrations): the orders read as before
+  migrateAfter(DB, EIGHT.at(-1));
   const orders = (await get(env, c, '/v1/tx')).body.orders;
   assert.deepEqual(orders.map((o) => [o.oid.slice(-1), o.state]), [['B', 'pending'], ['C', 'expired']]);
   assert.equal((await get(env, a, '/v1/tx')).body.rows.find((r) => r.kind === 'buy').order.state, 'paid');

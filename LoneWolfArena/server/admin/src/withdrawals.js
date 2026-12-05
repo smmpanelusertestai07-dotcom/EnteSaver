@@ -4,13 +4,16 @@
 // "Withdrawal rejected: <reason>"). A guarded change: only a request still 'requested' is answered,
 // once, whoever taps first.
 import { HttpError, ok } from './http.js';
-import { GATED, HOME, NEW_OP, PAGE, WID_RE, bad, change, cursorOf, newTok, opOf, page, stmt, textOf } from './db.js';
+import { GATED, HOME, NEW_OP, PAGE, WID_RE, bad, change, cursorOf, inrOf, newTok, opOf, page, stmt, textOf } from './db.js';
 import { Where } from './books.js';
 
 const STATES = ['requested', 'paid', 'rejected'];
 
 // GET withdrawals?state=requested|paid|rejected|all&after= -> {list, next, counts}. Waiting ones
-// oldest first (paid in the order asked), the others newest first.
+// oldest first (paid in the order asked), the others newest first. Each one's bought_inr: the
+// player's BOUGHT total now ("10.00"; null when the account is deleted), which a request needs to
+// reach the setting withdraw_min_bought (a request made before that rule, or while it was 0, may
+// have less).
 export async function withdrawals(cx) {
   const s = cx.url.searchParams;
   const state = s.get('state') || 'requested';
@@ -24,7 +27,7 @@ export async function withdrawals(cx) {
   const db = cx.env.DB;
   const [l, c] = await db.batch([
     db
-      .prepare(`SELECT w.wid, w.pid, a.name, a.closed, a.blocked, w.upi, w.amount, w.state, w.created, w.done_at, w.note, w.by
+      .prepare(`SELECT w.wid, w.pid, a.name, a.closed, a.blocked, a.bought_paise, w.upi, w.amount, w.state, w.created, w.done_at, w.note, w.by
         FROM withdrawals w LEFT JOIN accounts a ON a.id = w.pid WHERE ${w.sql} ORDER BY w.created ${dir}, w.wid ${dir} LIMIT ${PAGE + 1}`)
       .bind(...w.params),
     db.prepare('SELECT state, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS coins FROM withdrawals GROUP BY state'),
@@ -35,6 +38,7 @@ export async function withdrawals(cx) {
     l.results.map((x) => ({
       wid: x.wid, pid: x.pid, name: x.name ?? null, player: x.name === null ? 'deleted' : x.closed ? (x.blocked ? 'blocked' : 'moved') : 'open',
       upi: x.upi, amount: x.amount, state: x.state, created: x.created, done_at: x.done_at, note: x.note, by: x.by,
+      bought_inr: x.bought_paise === null ? null : inrOf(x.bought_paise),
     })),
     (x) => `${x.created}.${x.wid}`,
   );

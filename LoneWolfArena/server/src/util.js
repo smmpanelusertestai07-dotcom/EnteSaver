@@ -84,5 +84,9 @@ export function cleanText(v, min, max) {
 
 export const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
+// The whole rupees in an amount of paise (accounts.bought_paise as the game sees it: the runtime
+// setting withdraw_min_bought is whole rupees, so floor(paise / 100) >= it exactly when paise >= 100 x it).
+export const rupeesOf = (paise) => Math.floor(Number(paise) / 100);
+
 export const ID_RE = /^[0-9a-f]{32}$/;
 export const TID_RE = /^[0-9a-f]{16}$/;

@@ -64,6 +64,7 @@ describe('status', () => {
         signup_bonus: 10,
         gift_amounts: [1, 5, 10],
         gift_daily_max: 50,
+        withdraw_min_bought: 10,
       },
       now: T0,
     });

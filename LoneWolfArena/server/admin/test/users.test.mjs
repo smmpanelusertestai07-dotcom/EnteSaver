@@ -130,7 +130,7 @@ describe('one user', () => {
     const r = await b.get('user', { id: a.id });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.deepEqual(r.body.account, {
-      id: a.id, name: 'Ann', ver: '1.11.1', deposit: 78, winning: 50, coins: 128, paid_coins: 0, created: T0, seen: T0 + MIN, state: 'open',
+      id: a.id, name: 'Ann', ver: '1.11.1', deposit: 78, winning: 50, coins: 128, paid_coins: 0, bought_inr: '0.00', created: T0, seen: T0 + MIN, state: 'open',
       closed_at: 0, moved_to: '', moved_to_name: null, has_code: true, restore_at: T0 + MIN, active: tid,
     });
     assert.deepEqual([r.body.block, r.body.deleted, r.body.moved_from], [null, null, []]);
@@ -320,7 +320,7 @@ describe('DELETE', () => {
   });
 
   test('rejects the waiting withdrawals (coins back), writes off the rest, deletes the restore copy and the account; the books stay; the phone can start again', async () => {
-    const env = freshEnv({ signup_bonus: 10 });
+    const env = freshEnv({ signup_bonus: 10, withdraw_min_bought: 0 }); // (no purchase needed for its requests)
     const a = await player(env, 'Gone');
     const friend = await player(env, 'Friend');
     give(env, a, 20, 250);
@@ -356,6 +356,7 @@ describe('DELETE', () => {
       'bonus', 'admin', 'gift', 'withdraw', 'withdraw', 'withdraw_back', 'withdraw_back', 'writeoff',
     ], 'its history stays for the books');
     assert.equal(q(env, 'SELECT COUNT(*) AS n FROM pay_orders WHERE pid = ?', a.id)[0].n, 1, 'and its orders');
+    assert.deepEqual((await b.get('withdrawals', { state: 'rejected' })).body.list.map((x) => [x.player, x.bought_inr]), [['deleted', null], ['deleted', null]]);
     assert.deepEqual((await get(env, friend, '/v1/tx')).body.rows.map((x) => x.reason), ['Gift from Gone', 'Welcome bonus'], "the other side's history keeps the name");
     audit(env);
     // the same op again: answered, nothing else happens
@@ -515,6 +516,10 @@ describe('a payment after a DELETE', () => {
       assert.deepEqual((await get(env, a, '/v1/tx')).body.orders.map((o) => o.state), ['orphan', 'orphan']);
       assert.deepEqual(wallet(env, a), { coins: 0, win_coins: 0, deposit: 0 });
       assert.deepEqual(wallet(env, keep), { coins: 0, win_coins: 0, deposit: 0 }, 'nobody else got them either');
+      // nor were they bought: an orphan order is no purchase for the withdraw rule, on any account
+      assert.equal((await get(env, a, '/v1/me')).body.bought, 0);
+      assert.deepEqual(q(env, 'SELECT bought_paise FROM accounts').map((x) => x.bought_paise), [0, 0]);
+      assert.equal((await b.get('user', { id: a.id })).body.account.bought_inr, '0.00');
       audit(env);
     } finally {
       gw.restore();
@@ -539,6 +544,7 @@ describe('a payment after a DELETE', () => {
       assert.equal(q1(env, 'SELECT state FROM pay_orders WHERE oid = ?', oid).state, 'paid');
       assert.deepEqual(buyRows(env, oid), [{ pid: a.id, d: 100 }], 'one buy row');
       assert.deepEqual(wallet(env, a), { coins: 100, win_coins: 0, deposit: 100 });
+      assert.equal((await get(env, a, '/v1/me')).body.bought, 100, 'bought by its new account (once)');
       assert.deepEqual((await b.get('home')).body.orphans, { n: 0, inr: '0.00' });
       audit(env);
     } finally {
@@ -548,7 +554,7 @@ describe('a payment after a DELETE', () => {
 });
 
 test("the phone a DELETE let start again has the day's limits of a new player (gifts, withdrawals, orders)", async () => {
-  const env = freshEnv({ gift_daily_max: 20 });
+  const env = freshEnv({ gift_daily_max: 20, withdraw_min_bought: 0 }); // (no purchase needed for its requests)
   env.TRANZUPI_KEY = 'k-test';
   const gw = fakeGateway();
   try {

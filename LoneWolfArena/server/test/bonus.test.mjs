@@ -93,7 +93,10 @@ test('the bonus is DEPOSIT: it pays an entry fee, it is never withdrawable; a re
   const tid = await challenge(env, a, [b], { fee: 10 });
   assert.deepEqual([wallet(env, b), q1(env, 'SELECT win_amt FROM entries WHERE tid = ? AND pid = ?', tid, b.id).win_amt], [{ coins: 0, win_coins: 0, deposit: 0 }, 0]);
   const w = await post(env, c, '/v1/withdraw', { upi: 'me@ybl', amount: 100 });
-  assert.deepEqual([w.status, w.body.err], [402, 'coins']);
+  assert.deepEqual([w.status, w.body.err, w.body.need, w.body.bought], [402, 'buy', 10, 0], "the bonus is no purchase (the owner's withdraw rule)");
+  setCfg(env, 'withdraw_min_bought', 0); // without that rule it is still not withdrawable
+  const w0 = await post(env, c, '/v1/withdraw', { upi: 'me@ybl', amount: 100 });
+  assert.deepEqual([w0.status, w0.body.err], [402, 'coins']);
   const old = new Player('U4', { ip: '198.51.100.44' });
   const code = (await hello(env, old)).body.recovery;
   assert.deepEqual((await post(env, c, '/v1/recover', { code })).body.coins, 10, "the old account's bonus moved; c's own went back");
