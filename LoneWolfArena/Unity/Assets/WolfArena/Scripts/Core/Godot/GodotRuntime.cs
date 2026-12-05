@@ -1,56 +1,14 @@
 // CONTRACT (foundation lane): Assets/WolfArena/Scripts/Core/Godot/GodotRuntime.cs
 // The Godot behaviour the port leans on, in plain C#. Signatures are fixed; foundation fills the bodies
-// (each "=> throw new NotImplementedException()" becomes Godot-exact code with golden tests made by Godot 4.7.2).
+// (each "=> throw new NotImplementedException()" becomes Godot-exact code with golden tests made by Godot 4.7.2,
+// in a file of its own once it is done).
 using System;
-using System.Collections;
 using System.Collections.Generic;
 
 namespace WolfArena.Core
 {
-    /// Godot's Dictionary for JSON-shaped data: string keys, insertion order kept (Erase then set appends at
-    /// the end, as in Godot). Values: null, bool, long, double, string, GDict, List<object>.
-    public sealed class GDict : IEnumerable<KeyValuePair<string, object>>
-    {
-        public int Count => throw new NotImplementedException();
-        /// A missing key throws KeyNotFoundException (Godot errors there too); use Get for d.get(k, def).
-        public object this[string key] { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
-        public object Get(string key, object def = null) => throw new NotImplementedException();
-        public bool Has(string key) => throw new NotImplementedException();
-        public bool Erase(string key) => throw new NotImplementedException();
-        public void Clear() => throw new NotImplementedException();
-        public bool IsEmpty() => throw new NotImplementedException();
-        public List<string> Keys() => throw new NotImplementedException();
-        public List<object> Values() => throw new NotImplementedException();
-        public GDict Duplicate(bool deep = false) => throw new NotImplementedException();
-        public void Merge(GDict other, bool overwrite = false) => throw new NotImplementedException();
-        public IEnumerator<KeyValuePair<string, object>> GetEnumerator() => throw new NotImplementedException();
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-    }
-
-    /// Godot's Variant rules for the JSON-shaped values above.
-    public static class GV
-    {
-        public enum T { Nil, Bool, Int, Float, String, Dictionary, Array, Other }
-        public static T TypeOf(object v) => throw new NotImplementedException();          // typeof(v)
-        public static bool IsNum(object v) => throw new NotImplementedException();        // long or double
-        public static long Int(object v) => throw new NotImplementedException();          // int(v): truncates toward zero
-        public static double Float(object v) => throw new NotImplementedException();      // float(v)
-        public static string Str(object v) => throw new NotImplementedException();        // str(v): 1.0 -> "1.0"
-        public static bool Truthy(object v) => throw new NotImplementedException();       // bool(v), `if v:`
-        public static bool Equal(object a, object b) => throw new NotImplementedException(); // ==: 1 == 1.0, deep for GDict and lists
-        public static object Deep(object v) => throw new NotImplementedException();       // duplicate(true) of any value
-    }
-
-    /// Godot's JSON class, byte for byte (sorted keys by default, whole floats as "1.0", Godot's escapes and
-    /// number spelling; parse gives a double for every number, GDict for objects, List<object> for arrays).
-    public static class GodotJson
-    {
-        public static string Stringify(object data, string indent = "", bool sortKeys = true, bool fullPrecision = false) => throw new NotImplementedException();
-        /// JSON.parse_string: null when the text is not JSON.
-        public static object ParseString(string text) => throw new NotImplementedException();
-        /// JSON.new().parse(text): false with Godot's line and message on an error.
-        public static bool TryParse(string text, out object data, out int errorLine, out string errorMessage) => throw new NotImplementedException();
-    }
+    // GDict, GV and GodotJson live in their own files beside this one (GDict.cs, GV.cs, GodotJson.cs), with
+    // the signatures this contract gave them; GodotNumbers.cs and Grisu2.cs hold the number spelling they share.
 
     /// Godot's maths functions with Godot's exact rules (round half away from zero, fposmod, lerp_angle...).
     public static class GMath
