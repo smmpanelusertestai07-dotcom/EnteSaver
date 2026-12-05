@@ -366,8 +366,14 @@ POST /v1/withdraw {upi, amount}  [withdraw]
        the one that pays an order (src/pay.js credit) adds the order's price to its account and,
        when RESTORE COINS has moved that account into another one, to that one too, and so on (at
        most 32 links: a payment that comes after the restore counts for the player's account of
-       now); a recovery's batch adds the old account's BOUGHT to the new one's. After an admin
-       DELETE the phone's new account (the same id) starts again at 0. The gate above reads this
+       now); a recovery's batch adds the old account's BOUGHT to the new one's. The payment follows
+       the chain through the ledger's recover_in rows, which a DELETE leaves: a DELETE of an
+       account in the middle of the chain (a moved account the owner removes to free its place in
+       max_accounts) does not cut it, a DELETE of the account that bought does (its payment after
+       that is an orphan, nobody's purchase, or, when its phone came back first, its new
+       account's alone: BUY COINS). After an admin DELETE the
+       phone's new account (the same id) starts again at 0 and is never part of the old account's
+       chain (tools/fill_bought.sql counts the same way). The gate above reads this
        one column in the batch that takes the coins: D1 runs one batch at a time, so an order paid
        at the same moment is paid either before the gate (it counts) or after it (402 "buy"; the
        next try works). `bought` in the answers is BOUGHT in whole rupees, rounded down (a pack of

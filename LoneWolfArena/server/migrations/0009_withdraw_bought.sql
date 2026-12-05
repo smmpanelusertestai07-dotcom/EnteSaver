@@ -11,10 +11,12 @@
 -- recover_in rows (who was restored into whom, and when) and the admin log's deletes (an admin
 -- DELETE removes the account row and the same phone comes back with the same id as a new account,
 -- so each account counts only what happened in its own life: its orders paid since it was made;
--- an account restored into it with what that one had until it was deleted, if it was). It is the
--- same statement as tools/fill_bought.sql, which is run once more after wa-api is deployed
--- (server/README.txt DEPLOY): an order the old wa-api pays in between does not add to the column.
--- (D1 runs this file as one batch: no BEGIN / COMMIT here.)
+-- an account restored into it with what that one had until that one was deleted itself, if it
+-- was, and so on down the chain; a delete of an account in the middle of a chain does not cut it:
+-- a payment of the first account that comes after it still counts for the last, as src/pay.js
+-- credit adds it). It is the same statement as tools/fill_bought.sql, which is run once more after
+-- wa-api is deployed (server/README.txt DEPLOY): an order the old wa-api pays in between does not
+-- add to the column. (D1 runs this file as one batch: no BEGIN / COMMIT here.)
 ALTER TABLE accounts ADD COLUMN bought_paise INTEGER NOT NULL DEFAULT 0 CHECK (bought_paise >= 0);
 
 WITH RECURSIVE node(root, id, lo, hi, n) AS (
@@ -22,7 +24,7 @@ WITH RECURSIVE node(root, id, lo, hi, n) AS (
     UNION ALL
     SELECT node.root, l.ref,
       COALESCE((SELECT MAX(d.at) FROM admin_log d WHERE d.action = 'delete' AND d.target = l.ref AND d.at < l.at), 0),
-      MIN(node.hi, COALESCE((SELECT MIN(d.at) FROM admin_log d WHERE d.action = 'delete' AND d.target = l.ref AND d.at > l.at), 9007199254740991)),
+      COALESCE((SELECT MIN(d.at) FROM admin_log d WHERE d.action = 'delete' AND d.target = l.ref AND d.at > l.at), 9007199254740991),
       node.n + 1
     FROM node JOIN ledger l ON l.pid = node.id AND l.kind = 'recover_in' AND l.at >= node.lo AND l.at < node.hi
     WHERE node.n < 32),

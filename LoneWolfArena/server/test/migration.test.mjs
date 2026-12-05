@@ -267,13 +267,18 @@ test('0008 on a lived database (0001-0007 with data): every row and order kept, 
 // deleted account (Rs 50); D bought Rs 20, was restored into E, which bought Rs 5.50 and was restored
 // into F, then an order of D was paid (Rs 1: its coins went to the closed D, as the server does); G
 // bought Rs 30, was deleted, came back with the same id and bought Rs 2; I bought Rs 7, was restored
-// into H, was deleted, came back and bought Rs 3; C bought an old pack (Rs 1). Every coin with its
-// ledger row, so the audit holds.
+// into H, was deleted, came back and bought Rs 3; C bought an old pack (Rs 1); J bought Rs 4, was
+// restored into K, K into L, then K (moved, in the middle) was deleted, an order of J was paid (Rs 6)
+// and K came back with the same id and bought Rs 8. Every coin with its ledger row, so the audit
+// holds.
 function lived8(a, b, c) {
   const DB = lived7(a, b, c);
   for (const f of EIGHT) DB.db.exec(migrationSql(f));
   const env = { DB };
-  const ids = { D: '1d'.repeat(16), E: '1e'.repeat(16), F: '1f'.repeat(16), G: '2a'.repeat(16), H: '3b'.repeat(16), I: '4c'.repeat(16), X: '5d'.repeat(16) };
+  const ids = {
+    D: '1d'.repeat(16), E: '1e'.repeat(16), F: '1f'.repeat(16), G: '2a'.repeat(16), H: '3b'.repeat(16), I: '4c'.repeat(16), X: '5d'.repeat(16),
+    J: '6e'.repeat(16), K: '7f'.repeat(16), L: '8a'.repeat(16),
+  };
   const at = (m) => T0 - 2 * DAY_MS + m * 60000;
   const coinsOf = (id) => q1(env, 'SELECT coins FROM accounts WHERE id = ?', id)?.coins ?? null;
   const acct = (id, m) => q(env, "INSERT INTO accounts (id, pk, name, ver, created, seen, last_ts) VALUES (?, ?, ?, '1.13.0', ?, ?, ?)", id, `pk-${id}`, `P${id.slice(0, 2)}`, at(m), at(m), at(m));
@@ -325,6 +330,16 @@ function lived8(a, b, c) {
   acct(ids.I, 34);
   paid(ids.I, 3, '3.00', 35);
   paid(c.id, 10, '1.00', 40);
+  acct(ids.J, 50);
+  paid(ids.J, 4, '4.00', 51);
+  acct(ids.K, 52);
+  recover(ids.J, ids.K, 53);
+  acct(ids.L, 54);
+  recover(ids.K, ids.L, 55);
+  remove(ids.K, 56);
+  paid(ids.J, 6, '6.00', 57);
+  acct(ids.K, 58);
+  paid(ids.K, 8, '8.00', 59);
   return { DB, ids };
 }
 
@@ -359,6 +374,9 @@ test('0009 on a lived database (0001-0008 with data): every row kept, bought_pai
     [ids.G]: 200, // only what it bought since it came back (the Rs 30 before is the deleted account's)
     [ids.H]: 700, // I's Rs 7, from before I was deleted
     [ids.I]: 300, // I came back after its delete: only its own Rs 3
+    [ids.J]: 1000, // Rs 4, and Rs 6 paid after its restores
+    [ids.K]: 800, // K came back after its delete: only its own Rs 8 (none of J's)
+    [ids.L]: 1000, // J's Rs 4 and Rs 6: the delete of K in the middle of the chain does not cut it
   });
   assert.equal(q1(env, "SELECT COUNT(*) AS n FROM pay_orders WHERE state = 'orphan' AND pid = ?", ids.X).n, 1, 'the orphan order counts for nobody');
   assert.throws(() => DB.db.exec(`UPDATE accounts SET bought_paise = -1 WHERE id = '${a.id}'`), /CHECK/);

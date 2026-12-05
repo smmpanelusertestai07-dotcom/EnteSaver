@@ -10,7 +10,7 @@ WITH RECURSIVE node(root, id, lo, hi, n) AS (
     UNION ALL
     SELECT node.root, l.ref,
       COALESCE((SELECT MAX(d.at) FROM admin_log d WHERE d.action = 'delete' AND d.target = l.ref AND d.at < l.at), 0),
-      MIN(node.hi, COALESCE((SELECT MIN(d.at) FROM admin_log d WHERE d.action = 'delete' AND d.target = l.ref AND d.at > l.at), 9007199254740991)),
+      COALESCE((SELECT MIN(d.at) FROM admin_log d WHERE d.action = 'delete' AND d.target = l.ref AND d.at > l.at), 9007199254740991),
       node.n + 1
     FROM node JOIN ledger l ON l.pid = node.id AND l.kind = 'recover_in' AND l.at >= node.lo AND l.at < node.hi
     WHERE node.n < 32),

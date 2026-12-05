@@ -706,4 +706,94 @@ describe('BOUGHT (the withdraw rule)', () => {
     assert.deepEqual([again.status, again.body.err, again.body.bought], [402, 'buy', 0]);
     audit(env);
   });
+
+  // The owner deletes moved accounts to free their places (max_accounts counts closed ones): the
+  // chain of restores is followed through the ledger, which a DELETE leaves (src/pay.js credit).
+  test('a DELETE of the account in the middle of a restore chain does not cut it: a later payment of the first account counts for the last, never for a new account with the deleted id or one restored from it', async () => {
+    const env = freshEnv({ signup_bonus: 0 }); // the owner's defaults otherwise: a withdrawal needs Rs 10 bought
+    env.TRANZUPI_KEY = 'k-test';
+    const gw = fakeGateway();
+    try {
+      const boughtOf = (p) => q1(env, 'SELECT bought_paise FROM accounts WHERE id = ?', p.id).bought_paise;
+      // First pays Rs 50 at once; its Rs 10 order is still on its way through both restores
+      const first = await player(env, 'First');
+      await buyCoins(env, first, 'p50');
+      const late = (await post(env, first, '/v1/buy', { pack: 'p10' })).body.oid;
+      clock.add(MIN);
+      const mid = await player(env, 'Mid');
+      assert.equal((await post(env, mid, '/v1/recover', { code: first.recovery })).status, 200);
+      clock.add(MIN);
+      const last = await player(env, 'Last');
+      assert.equal((await post(env, last, '/v1/recover', { code: mid.recovery })).status, 200);
+      assert.deepEqual([boughtOf(first), boughtOf(mid), boughtOf(last)], [5000, 5000, 5000]);
+      // two days later the owner deletes Mid (moved: nothing left on it) to free its place
+      clock.add(2 * DAY);
+      const b = await loggedIn(env);
+      assert.deepEqual((await b.post('user/delete', { id: mid.id, reason: 'make room', confirm: 'Mid', op: newOp() })).body, { ok: true, again: false, deleted: true });
+      // Mid's phone comes back as a new account with the same id, and is restored into Other
+      clock.add(MIN);
+      const back = await hello(env, mid);
+      assert.deepEqual([back.status, back.body.fresh, back.body.bought], [200, true, 0]);
+      const other = await player(env, 'Other');
+      assert.equal((await post(env, other, '/v1/recover', { code: back.body.recovery })).status, 200);
+      audit(env);
+      // TranzUPI says SUCCESS for First's Rs 10 now
+      clock.add(MIN);
+      gw.status[late] = 'SUCCESS';
+      assert.deepEqual(await webhook(env, gw, late), [200, 'OK']);
+      assert.equal(q1(env, 'SELECT state FROM pay_orders WHERE oid = ?', late).state, 'paid');
+      assert.deepEqual([boughtOf(first), boughtOf(last), boughtOf(mid), boughtOf(other)], [6000, 6000, 0, 0], 'First and the player of now (Last); not Mid\'s new account, not Other');
+      assert.deepEqual(await webhook(env, gw, late), [200, 'OK']);
+      assert.equal(boughtOf(last), 6000, 'the same payment again adds nothing');
+      assert.equal((await get(env, last, '/v1/me')).body.bought, 60);
+      assert.equal((await b.get('user', { id: last.id })).body.account.bought_inr, '60.00');
+      // the rule at Rs 60: Last may withdraw, Other (Mid's new account restored into it) may not
+      setCfg(env, 'withdraw_min_bought', 60);
+      for (const p of [last, other]) assert.equal((await coinsCall(b, p.id, 'add', 'winning', 100, 'test')).status, 200);
+      const lw = await post(env, last, '/v1/withdraw', { upi: 'last@ybl', amount: 100 });
+      assert.deepEqual([lw.status, lw.body.bought], [200, 60], JSON.stringify(lw.body));
+      const ow = await post(env, other, '/v1/withdraw', { upi: 'other@ybl', amount: 100 });
+      assert.deepEqual([ow.status, ow.body.err, ow.body.need, ow.body.bought], [402, 'buy', 60, 0]);
+      audit(env); // (the column = tools/fill_bought.sql's count, which follows the chain the same way)
+    } finally {
+      gw.restore();
+    }
+  });
+
+  test('a DELETE of the account that bought does cut it: a payment after it is an orphan, nobody\'s purchase; once its phone is back, the new account\'s only', async () => {
+    const env = freshEnv({ signup_bonus: 0 });
+    env.TRANZUPI_KEY = 'k-test';
+    const gw = fakeGateway();
+    try {
+      const boughtOf = (p) => q1(env, 'SELECT bought_paise FROM accounts WHERE id = ?', p.id)?.bought_paise ?? null;
+      const first = await player(env, 'Buyer');
+      const one = (await post(env, first, '/v1/buy', { pack: 'p10' })).body.oid;
+      const two = (await post(env, first, '/v1/buy', { pack: 'p50' })).body.oid;
+      clock.add(MIN);
+      const mid = await player(env, 'Middle');
+      assert.equal((await post(env, mid, '/v1/recover', { code: first.recovery })).status, 200);
+      clock.add(MIN);
+      const last = await player(env, 'Final');
+      assert.equal((await post(env, last, '/v1/recover', { code: mid.recovery })).status, 200);
+      // a day later (its orders may no longer come in) the owner deletes the first account
+      clock.add(DAY + MIN);
+      const b = await loggedIn(env);
+      assert.equal((await b.post('user/delete', { id: first.id, reason: 'make room', confirm: 'Buyer', op: newOp() })).status, 200);
+      clock.add(MIN);
+      gw.status[one] = 'SUCCESS';
+      assert.deepEqual(await webhook(env, gw, one), [200, 'OK']);
+      assert.equal(q1(env, 'SELECT state FROM pay_orders WHERE oid = ?', one).state, 'orphan', 'to refund by UPI');
+      assert.deepEqual([boughtOf(first), boughtOf(mid), boughtOf(last)], [null, 0, 0]);
+      // the phone comes back as a new account with the same id: the next payment is its own
+      clock.add(MIN);
+      assert.equal((await hello(env, first)).body.fresh, true);
+      gw.status[two] = 'SUCCESS';
+      assert.deepEqual(await webhook(env, gw, two), [200, 'OK']);
+      assert.equal(q1(env, 'SELECT state FROM pay_orders WHERE oid = ?', two).state, 'paid');
+      assert.deepEqual([boughtOf(first), boughtOf(mid), boughtOf(last)], [5000, 0, 0], 'not the chain of its old life');
+      audit(env);
+    } finally {
+      gw.restore();
+    }
+  });
 });

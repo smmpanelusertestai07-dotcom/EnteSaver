@@ -107,18 +107,26 @@ async function confirm(env, o, now) {
   return o.state;
 }
 
-// The accounts whose BOUGHT total (accounts.bought_paise, migration 0009) a payment of ?4's order
-// adds to: ?4 itself and, when RESTORE COINS moved it into another account, that one, and so on (a
-// payment that comes after the restore still counts for the player's account of now, as the
-// recovery added the old account's total to the new one). A link counts only while the account it
-// points to is the one the recovery moved into (made before that recovery: after an admin DELETE
-// the same phone comes back with the same id as a new account, which got nothing from it).
-const BOUGHT_CHAIN = `WITH RECURSIVE hop(id, n) AS (
-    SELECT id, 0 FROM accounts WHERE id = ?4
+// The accounts whose BOUGHT total (accounts.bought_paise, migration 0009) the payment at ?5 (now)
+// of an order of ?4 adds to: ?4 itself and, when RESTORE COINS moved it into another account, that
+// one, and so on (a payment that comes after the restore still counts for the player's account of
+// now, as the recovery added the old account's total to the new one). The chain follows the
+// ledger's recover_in rows (ref = the account moved, pid = the one it moved into, at = when), which
+// an admin DELETE leaves: an account in the middle deleted after it moved on (a moved account the
+// owner removed to free its place in max_accounts) does not cut it. After a DELETE the same phone
+// comes back with the same id as a new account, so one id can have had several lives: a link counts
+// only when no delete of the account it leaves lies between the moment the chain reached that
+// account (now, for the buyer) and the link, so a new life's link is never taken for an old one's
+// (and for a buyer deleted after it moved on, the payment is its new account's alone); an account
+// gets the price only when its row is the life the link moved into (made before the link).
+// tools/fill_bought.sql (migration 0009) counts the same from the other end.
+const BOUGHT_CHAIN = `WITH RECURSIVE hop(id, at, n) AS (
+    SELECT ?4, ?5, 0
     UNION ALL
-    SELECT m.id, hop.n + 1 FROM hop JOIN accounts a ON a.id = hop.id JOIN accounts m ON m.id = a.moved_to
-      WHERE a.closed = 1 AND a.moved_to != '' AND m.created <= a.closed_at AND hop.n < 32)
-  SELECT id FROM hop`;
+    SELECT l.pid, l.at, hop.n + 1 FROM hop JOIN ledger l ON l.ref = hop.id AND l.kind = 'recover_in'
+      WHERE hop.n < 32 AND NOT EXISTS (SELECT 1 FROM admin_log d WHERE d.action = 'delete' AND d.target = hop.id
+        AND ((d.at > hop.at AND d.at < l.at) OR (d.at > l.at AND d.at <= hop.at))))
+  SELECT a.id FROM hop JOIN accounts a ON a.id = hop.id AND a.created <= hop.at`;
 
 // The payment of an order came: one batch. With its account there, the order becomes 'paid' and
 // its coins and 'buy' ledger row follow, and its price is added to the BOUGHT total (the withdraw
@@ -149,7 +157,7 @@ async function credit(env, o, now, utr) {
       )
       .bind(o.oid, op, o.coins, o.pid, now),
     // (?3: the price in paise)
-    db.prepare(`UPDATE accounts SET bought_paise = bought_paise + ?3 WHERE id IN (${BOUGHT_CHAIN}) AND ${mine}`).bind(o.oid, op, paise(o.inr), o.pid),
+    db.prepare(`UPDATE accounts SET bought_paise = bought_paise + ?3 WHERE id IN (${BOUGHT_CHAIN}) AND ${mine}`).bind(o.oid, op, paise(o.inr), o.pid, now),
     db.prepare('SELECT state FROM pay_orders WHERE oid = ?1').bind(o.oid),
   ]);
   return r.at(-1).results[0]?.state ?? 'paid'; // (made so by this batch or an earlier one)
