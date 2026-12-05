@@ -24,6 +24,7 @@ describe('the page', () => {
     const env = adminEnv({ TEST_MODE: 'false' }, {});
     setCfg(env, 'fees', 'RAW:not json');
     setCfg(env, 'notice', 'Hello');
+    setCfg(env, 'packs', [{ id: 'c100', coins: 100, inr: '100.00' }]); // (saved before the old games' ids were refused)
     const b = await loggedIn(env);
     const r = await b.get('settings');
     assert.equal(r.status, 200);
@@ -32,6 +33,7 @@ describe('the page', () => {
     const def = defaults(env);
     assert.deepEqual(by.fees, { key: 'fees', value: def.fees, def: def.fees, stored: true, bad: true, at: 0, by: 'test' });
     assert.deepEqual(by.notice, { key: 'notice', value: 'Hello', def: '', stored: true, bad: false, at: 0, by: 'test' });
+    assert.deepEqual(by.packs, { key: 'packs', value: def.packs, def: def.packs, stored: true, bad: true, at: 0, by: 'test' });
     assert.deepEqual(by.max_accounts, { key: 'max_accounts', value: 100, def: 100, stored: false, bad: false, at: 0, by: '' });
     assert.deepEqual(by.withdraw_amounts.value, [100]);
     assert.deepEqual(by.features.value, { buy: true, paid: true, withdraw: true, gift: true });
@@ -84,7 +86,10 @@ describe('a change', () => {
     const b = await loggedIn(env);
     const refused = [
       ['fees', []], ['fees', [0]], ['fees', [5, 5]], ['fees', [1, 2, 3, 4, 5, 6, 7, 8, 9]], ['fees', '5,10'], ['fees', [100001]],
-      ['packs', []], ['packs', [{ id: 'C10', coins: 10, inr: '1.00' }]], ['packs', [{ id: 'c10', coins: 10, inr: '0.50' }]],
+      ['packs', []], ['packs', [{ id: 'C10', coins: 10, inr: '1.00' }]], ['packs', [{ id: 'x10', coins: 10, inr: '0.50' }]],
+      // the old games' pack ids, at any price (an old phone's button would sell them as set here)
+      ['packs', [{ id: 'c10', coins: 10, inr: 10 }]], ['packs', [{ id: 'c100', coins: 100, inr: '100.00' }]],
+      ['packs', [{ id: 'p10', coins: 10, inr: 10 }, { id: 'c500', coins: 500, inr: 500 }]], ['packs', [{ id: 'c1000', coins: 1000, inr: '100.00' }]],
       ['packs', [{ id: 'a', coins: 1, inr: 1 }, { id: 'a', coins: 2, inr: 2 }]], ['packs', [{ id: 'a', coins: 0, inr: 1 }]],
       ['features', { buy: 'no' }], ['features', [true]], ['features', null],
       ['notice', 'two\nlines'], ['notice', 'x'.repeat(121)], ['notice', 5], ['maintenance', ['x']],
@@ -98,6 +103,10 @@ describe('a change', () => {
       assert.ok(r.body.msg.startsWith(`${key}: `), r.body.msg);
     }
     assert.deepEqual((await set(b, 'fees', [0])).body.msg, 'fees: 1 to 8 different whole numbers from 1 to 100000');
+    assert.deepEqual(
+      (await set(b, 'packs', [{ id: 'c100', coins: 100, inr: 100 }])).body.msg,
+      'packs: c10, c100, c500 and c1000 are the packs of 1.12.0 and 1.13.0 (shown there at 10 coins a rupee): use another id',
+    );
     for (const key of ['nope', 'FEES', '__proto__', 'constructor', 7]) {
       const r = await set(b, key, 1);
       assert.deepEqual([r.status, r.body.field], [400, 'key'], String(key));

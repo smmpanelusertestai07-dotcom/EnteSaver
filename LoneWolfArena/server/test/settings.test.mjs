@@ -81,7 +81,7 @@ describe('checkSetting: every key', () => {
   });
 
   test('packs: 1 to 8 of {id, coins, inr}; the price as the gateway takes it ("10.00")', () => {
-    good('packs', [{ id: 'c10', coins: 10, inr: '1.00' }]);
+    good('packs', [{ id: 'x10', coins: 10, inr: '1.00' }]); // (the lowest price; coins a rupee are the owner's choice)
     good('packs', [{ id: 'p1', coins: 100, inr: 100, extra: 'dropped' }], [{ id: 'p1', coins: 100, inr: '100.00' }]);
     good('packs', [{ id: 'a', coins: 1, inr: '10.5' }, { id: 'b', coins: 1000000, inr: '100000' }], [
       { id: 'a', coins: 1, inr: '10.50' },
@@ -117,6 +117,25 @@ describe('checkSetting: every key', () => {
       badValue('packs', v);
     }
     assert.deepEqual([rupees(1), rupees('1'), rupees('1.5'), rupees('01.05'), rupees(0.5), rupees('abc')], ['1.00', '1.00', '1.50', '1.05', null, null]);
+  });
+
+  test('packs: never an id of the old games\' packs (c10, c100, c500, c1000), at any coins and price, alone or with others', () => {
+    const ERR = "packs: c10, c100, c500 and c1000 are the packs of 1.12.0 and 1.13.0 (shown there at 10 coins a rupee): use another id";
+    for (const id of ['c10', 'c100', 'c500', 'c1000']) {
+      for (const v of [
+        [{ id, coins: Number(id.slice(1)), inr: id.slice(1) }], // at 1 coin = Rs 1
+        [{ id, coins: Number(id.slice(1)), inr: String(Number(id.slice(1)) / 10) }], // at their old price
+        [{ id: 'p10', coins: 10, inr: '10.00' }, { id, coins: 50, inr: '50.00' }], // one of several
+      ]) {
+        assert.deepEqual(checkSetting('packs', v), { ok: false, err: ERR }, JSON.stringify(v));
+      }
+    }
+    // only those four: other ids that start with c are taken
+    good('packs', [{ id: 'c50', coins: 50, inr: '50.00' }, { id: 'c1', coins: 1, inr: '1.00' }, { id: 'c10000', coins: 10000, inr: '10000' }], [
+      { id: 'c50', coins: 50, inr: '50.00' },
+      { id: 'c1', coins: 1, inr: '1.00' },
+      { id: 'c10000', coins: 10000, inr: '10000.00' },
+    ]);
   });
 
   test('features: true or false for buy, paid, withdraw, gift; one left out is on; other names are ignored', () => {
@@ -226,6 +245,34 @@ describe('the loader', () => {
     audit(env);
   });
 
+  test('OLD GAMES: a stored COIN PACKS row with one of their pack ids (saved before this check) is not in force: the default packs sell, never theirs', async () => {
+    clock.set(T0);
+    const env = makeEnv({ TRANZUPI_KEY: 'k', TEST_MODE: 'false' }, {});
+    setCfg(env, 'packs', [{ id: 'c100', coins: 100, inr: '100.00' }, { id: 'p20', coins: 20, inr: '20.00' }]);
+    const [a] = await players(env, 1, 'ROW');
+    assert.deepEqual((await status(env)).cfg.packs, defaults({}).packs, 'the default is in force');
+    const realFetch = globalThis.fetch;
+    const sent = [];
+    globalThis.fetch = async (url, init = {}) => {
+      const u = String(url);
+      sent.push([u, Object.fromEntries(new URLSearchParams(String(init.body || '')))]);
+      if (u.endsWith('/api/create-order')) return Response.json({ status: true, result: { payment_url: 'https://tranzupi.com/pay/T' } });
+      return new Response('');
+    };
+    try {
+      // a 1.13.0 phone's c100 (its button says 100 coins for Rs 10) is never charged Rs 100
+      for (const pack of ['c100', 'p20']) {
+        const r = await post(env, a, '/v1/buy', { pack });
+        assert.deepEqual([r.status, r.body.err], [400, 'bad'], pack);
+      }
+      assert.deepEqual([sent, q(env, 'SELECT oid FROM pay_orders')], [[], []], 'no order made, the gateway never asked');
+      const sold = await post(env, a, '/v1/buy', { pack: 'p10' });
+      assert.deepEqual([sold.status, sold.body.coins, sold.body.inr, sent[0][1].amount], [200, 10, '10.00', '10.00']);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
   test('fromRows: a missing row, a row that is not JSON or fails its check, gets the default; never throws', () => {
     const d = defaults({});
     assert.deepEqual(fromRows({}, []), d);
@@ -235,6 +282,7 @@ describe('the loader', () => {
       { k: 'signup_bonus', v: '"ten"' },
       { k: 'notice', v: 'not json' },
       { k: 'gift_amounts', v: '[2]' },
+      { k: 'packs', v: JSON.stringify([{ id: 'p20', coins: 20, inr: '20.00' }, { id: 'c100', coins: 100, inr: '100.00' }]) },
       { k: 'unknown', v: '1' },
       { k: 'maintenance', v: 7 },
       { k: 7, v: '1' },
@@ -242,6 +290,7 @@ describe('the loader', () => {
       'junk',
     ]);
     assert.deepEqual([s.fees, s.signup_bonus, s.notice, s.gift_amounts, s.maintenance], [[10, 20], 10, '', [2], '']);
+    assert.deepEqual(s.packs, d.packs, "a stored row with an old game's pack id: the default packs");
     assert.ok(!('unknown' in s));
   });
 

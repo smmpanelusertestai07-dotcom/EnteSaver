@@ -58,15 +58,19 @@ if (HOUSE_CUT !== 0) {
 
 // BUY COINS (src/pay.js, TranzUPI UPI QR). Bought coins go to coins (ALLOW_PAID_STAKES). One coin
 // costs Rs 1, as one diamond pays Rs 1 (the owner's rule, 5 Dec 2026). The ids are new on purpose:
-// the 10-coins-per-rupee packs of 1.12.0 / 1.13.0 (c10, c100, c500, c1000, fixed in those games)
-// are no longer sold, so an old game can never be charged a price it does not show (its BUY gets
-// 400 "bad"). (The default of the runtime setting `packs`.)
+// the 10-coins-per-rupee packs of 1.12.0 / 1.13.0 (OLD_GAME_PACK_IDS, fixed in those games) are no
+// longer sold, so an old game can never be charged a price it does not show (its BUY gets 400
+// "bad"). (The default of the runtime setting `packs`.)
 export const PACKS = Object.freeze([
   Object.freeze({ id: 'p10', coins: 10, inr: '10.00' }),
   Object.freeze({ id: 'p50', coins: 50, inr: '50.00' }),
   Object.freeze({ id: 'p100', coins: 100, inr: '100.00' }),
   Object.freeze({ id: 'p500', coins: 500, inr: '500.00' }),
 ]);
+// The pack ids of 1.12.0 / 1.13.0 (their buttons say 10, 100, 500 and 1000 coins for Rs 1, 10, 50
+// and 100): the runtime setting `packs` never takes them (src/settings.js), so neither the admin
+// panel nor a row stored before can sell one at a price those buttons do not show.
+export const OLD_GAME_PACK_IDS = Object.freeze(['c10', 'c100', 'c500', 'c1000']);
 export const ORDERS_PER_DAY = 10; // per account
 export const ORDER_TTL_S = 180; // the QR's life when the payment page does not say
 export const PAY_BASE = 'https://tranzupi.com';

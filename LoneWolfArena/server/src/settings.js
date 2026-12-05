@@ -15,6 +15,7 @@ import {
   GIFT_AMOUNTS,
   GIFT_DAILY_MAX,
   MAX_ACCOUNTS,
+  OLD_GAME_PACK_IDS,
   PACKS,
   SETTINGS_RETRY,
   SETTINGS_TTL,
@@ -58,13 +59,17 @@ export function rupees(v) {
 
 const PACK_ID_RE = /^[a-z0-9]{1,12}$/;
 const PACKS_ERR = `1 to ${LIST_MAX} packs {id, coins, inr}: id 1 to 12 of a-z 0-9 (each id once), coins 1 to ${PACK_COINS_MAX}, inr 1.00 to ${INR_MAX}.00`;
+const OLD_IDS_ERR = `${OLD_GAME_PACK_IDS.slice(0, -1).join(', ')} and ${OLD_GAME_PACK_IDS.at(-1)} are the packs of 1.12.0 and 1.13.0 (shown there at 10 coins a rupee): use another id`;
 
+// (never one of OLD_GAME_PACK_IDS, whatever its coins and price: a stored row that has one is bad,
+// so the default packs are in force)
 function packs(v) {
   if (!Array.isArray(v) || v.length < 1 || v.length > LIST_MAX) return no(PACKS_ERR);
   const out = [];
   const ids = new Set();
   for (const p of v) {
     if (p === null || typeof p !== 'object' || Array.isArray(p)) return no(PACKS_ERR);
+    if (OLD_GAME_PACK_IDS.includes(p.id)) return no(OLD_IDS_ERR);
     const inr = rupees(p.inr);
     if (typeof p.id !== 'string' || !PACK_ID_RE.test(p.id) || ids.has(p.id) || !whole(p.coins, 1, PACK_COINS_MAX) || inr === null) return no(PACKS_ERR);
     ids.add(p.id);

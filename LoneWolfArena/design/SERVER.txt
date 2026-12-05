@@ -78,8 +78,9 @@ older read none of them: OLD GAMES below)
     fees              [5,10,20,30,40,50]       1..8 different whole numbers 1..100000 (kept rising)
     packs             p10: 10 coins, "10.00"   1..8 {id: 1..12 of a-z 0-9, each id once, coins
                       p50: 50, "50.00"         1..1000000, inr "1.00".."100000.00"; 10, "10" and
-                      p100: 100, "100.00"      "10.5" are taken and kept as "10.00", "10.50"}
-                      p500: 500, "500.00"      (1 coin = Rs 1: BUY COINS below)
+                      p100: 100, "100.00"      "10.5" are taken and kept as "10.00", "10.50"};
+                      p500: 500, "500.00"      never the id c10, c100, c500 or c1000 (OLD GAMES)
+                                               (1 coin = Rs 1: BUY COINS below)
     withdraw_amounts  [100]                    as fees (the owner: minimum 100, maximum 100 for now)
     features          {buy, paid, withdraw,    an object; each switch given is true or false, one
                       gift} all true           left out is on, other names are ignored
@@ -117,9 +118,11 @@ older read none of them: OLD GAMES below)
   defaults their room fees all work; NONE of their packs is sold any more (1 coin = Rs 1, the
   owner's decision of 5 Dec 2026: BUY COINS below), so an old phone cannot buy coins until it
   updates (every BUY there says SERVER NOT REACHABLE, and nothing is charged); their withdrawal
-  of 50 fails (withdraw_amounts [100], the owner's choice) and 100 works. Never sell a pack under
-  one of the ids c10, c100, c500, c1000 again. The admin panel's SETTINGS page says this next to
-  each of these settings.
+  of 50 fails (withdraw_amounts [100], the owner's choice) and 100 works. A pack is never sold
+  under one of the ids c10, c100, c500, c1000 again: the check of `packs` refuses them at any
+  coins and price (src/config.js OLD_GAME_PACK_IDS), so the admin panel cannot save one, and a row
+  stored before that has one is bad (its default is in force). The admin panel's SETTINGS page
+  says this next to each of these settings.
 
 WALLETS (the contract's part A)
 - accounts.coins is the whole balance; accounts.win_coins is its WINNING part (paid match prizes,
@@ -275,9 +278,11 @@ POST /v1/buy {pack}  [buy]           -> {oid, pack, coins, inr, qr_svg (base64 S
        p100 = 100 for Rs 100, p500 = 500 for Rs 500. The ids are new on purpose: 1.12.0 and 1.13.0
        have their packs fixed in them at 10 coins a rupee (c10 = 10 coins for Rs 1, c100, c500,
        c1000), which let a player buy a coin at Rs 0.10 and withdraw a diamond at Rs 1. Those ids
-       are no longer sold, so an old game's BUY gets 400 "bad" and is never charged a price its
-       button does not show (RUNTIME SETTINGS, OLD GAMES); 1.14.0 shows the packs of cfg. An order
-       made before keeps its coins and price.
+       are never sold again (cfg.packs never has them: RUNTIME SETTINGS, OLD GAMES), so an old
+       game's BUY gets 400 "bad" and is never charged a price its button does not show; 1.14.0
+       shows the packs of cfg. An order made before keeps its coins and price. The server does
+       not check a pack's price per coin: a pack under Rs 1 a coin is the owner's choice (the
+       1.14.0 game then closes its WITHDRAW page: withdraw_priced).
      - A payment counts only after TranzUPI's check-order-status says SUCCESS for the same order and
        amount (asked by GET /v1/buy/<oid>, by the webhook, and by the cron for a webhook that was
        lost); the coins (DEPOSIT) are added once (a state guard in the same batch). A pending or

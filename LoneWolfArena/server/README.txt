@@ -115,7 +115,10 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      coins). TRANZUPI_KEY is a Worker secret (npx wrangler secret put TRANZUPI_KEY), never a file.
      From this wa-api on, coins sell at 1 coin = Rs 1 (p10, p50, p100, p500): phones on 1.12.0 or
      1.13.0 show their old packs (c10 ... c1000, 10 coins a rupee), and their BUY is refused until
-     they update (SERVER.txt RUNTIME SETTINGS, OLD GAMES).
+     they update (SERVER.txt RUNTIME SETTINGS, OLD GAMES). A COIN PACKS value saved in the admin
+     panel wins over that default: after step 5, check that SETTINGS > COIN PACKS shows the packs
+     meant to be sold. A saved value with c10, c100, c500 or c1000 in it is not valid any more (the
+     panel says so and the default is in force); those 4 ids cannot be saved again.
   4. cd relay && npx wrangler deploy                         (wa-relay)
      Its first hourly alarm deletes the retained messages older than 7 days, the chat lines older
      than chat_keep_h (24 h), and those of accounts that are closed or gone.
