@@ -703,7 +703,7 @@ func _list_states(at: Node, lobby: Lobby, cloud: Cloud, hub: NetRooms) -> void:
 	await at.wait(0.4)
 	count = (rpage.find_child("RoomsCount", true, false) as Label).text
 	_check(count == "5 OPEN  ·  1 FULL", "... and back to normal when its match is over (%s)" % count)
-	# the RULES SHEET: a tap on a row's body
+	# VIEW DETAILS: a tap on a row's body (the same sheet as a PAID CUSTOM card's, without the money)
 	var sq_rules := RoomRules.classic(4, "SQUAD NIGHT")
 	sq_rules.hp = 150
 	sq_rules.zone = false
@@ -712,18 +712,22 @@ func _list_states(at: Node, lobby: Lobby, cloud: Cloud, hub: NetRooms) -> void:
 	sq_row.set_meta("tap_x", 60.0)       # (a finger on the row's picture, not on its join mark)
 	sq_row.pressed.emit()
 	await at.wait(0.3)
-	var sheet := rpage.find_child("RoomSheet", true, false) as Button
+	var sheet := rpage.find_child("RoomDetails", true, false) as Button
 	var hp := sheet.find_child("RuleValue_hp", true, false) as Label if sheet else null
 	var jump := sheet.find_child("RuleValue_jump", true, false) as Label if sheet else null
+	var sq_card := hub.cards["tour-r-2".sha256_text().left(32)] as Dictionary
 	_check(sheet != null and hp != null and hp.get_theme_color("font_color") == UI.ACCENT and jump.get_theme_color("font_color") == UI.TEXT
-		and (sheet.find_child("RoomSheetMode", true, false) as Label).text.begins_with("LONE WOLF  ·  SQUAD")
-		and (sheet.find_child("RoomSheetSize", true, false) as Label).text == "4 VS 4" and sheet.find_child("RoomSheetJoin", true, false) != null
-		and cloud.join_state == "", "a tap on a row's body opens its RULES SHEET over the list (off CLASSIC in yellow, JOIN at its foot), nothing joined")
-	await at.shot("l06j_rooms_rules_sheet")
+		and (sheet.find_child("DetailsMode", true, false) as Label).text == "LONE WOLF"
+		and (sheet.find_child("DetailsSize", true, false) as Label).text == "SQUAD  ·  4 VS 4"
+		and (sheet.find_child("DetailsCount", true, false) as Label).text == "%d / %d" % [int(sq_card.filled), int(sq_card.total)]
+		and sheet.find_child("DetailsFree", true, false) != null and sheet.find_child("DetailsEntry", true, false) == null
+		and sheet.find_child("DetailsJoin", true, false) != null and cloud.join_state == "",
+		"a tap on a row's body opens its VIEW DETAILS over the list (FREE, the places, off CLASSIC in yellow, JOIN at its foot), nothing joined")
+	await at.shot("l06j_rooms_details")
 	if sheet:
 		sheet.pressed.emit()             # (a tap outside the sheet)
 	await at.wait(0.2)
-	_check(rpage.find_child("RoomSheet", true, false) == null or (rpage.find_child("RoomSheet", true, false) as Node).is_queued_for_deletion(),
+	_check(rpage.find_child("RoomDetails", true, false) == null or (rpage.find_child("RoomDetails", true, false) as Node).is_queued_for_deletion(),
 		"a tap outside closes the sheet")
 	# REFRESH: read again at once, then its countdown where its mark is
 	var refresh := rpage.find_child("RoomsRefresh", true, false) as Button

@@ -168,6 +168,11 @@ func _guest_tour(login: Node) -> void:
 	_check(modal != null, "the Terms of Use link opens the terms")
 	if modal:
 		await _at.shot("l09_terms")
+		var tscroll := modal.find_child("DocScroll", true, false) as ScrollContainer
+		if tscroll:
+			tscroll.scroll_vertical = 100000
+			await _settle(0.3)
+			await _at.shot("l09b_terms_end")
 		_back()
 		await _settle(0.3)
 	_check(login.get("_modal") == null, "back closes the terms")

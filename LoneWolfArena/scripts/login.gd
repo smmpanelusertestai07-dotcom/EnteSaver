@@ -213,30 +213,33 @@ static func privacy_sections() -> Array:
 	]
 
 
-## The Terms of Use as [title, text] sections: short, plain, our own words.
+## The Terms of Use as [title, text] sections: short, plain, our own words. What they say of the
+## coins is what the game's server does (scripts/server_api.gd: the two wallets, the fee held, the
+## refund, WITHDRAW checked and paid by hand); tests/login_check.gd keeps them to it.
 static func terms_sections() -> Array:
 	return [
 		["", "Short and plain: by playing Wolf Arena you accept these terms."],
-		["Free to play", "The game is free. There is nothing to buy and there are no ads."],
+		["The game", "Wolf Arena is a shooter for phones: matches against bots, against players online, in custom "
+			+ "rooms and on a local network. Playing is free; only PAID CUSTOM rooms ask an entry fee."],
 		["Play fair", "No cheats, hacks, modified game files or tools that give you an edge. A match in which the game "
 			+ "detects tampering does not count."],
-		["Be decent", "Pick a name that does not insult, threaten or pretend to be someone else. Do not harass other "
-			+ "players or flood them with invites, friend requests or messages."],
-		["Online play", "Online play runs over free public message relays that we do not run. They can be slow or "
-			+ "unavailable at any time, and a match can drop. COINS and PAID CUSTOM rooms need the game's own server, "
-			+ "which can be unavailable too: coins then show -- and paid rooms cannot be made or joined."],
-		["Coins", "Coins are game points: the game gives some (welcome coins, and daily coins in the test "
-			+ "season) and BUY COINS (paid with UPI) adds more, which join the same balance and can pay an entry fee. "
-			+ "Coins cannot be sold, traded or cashed out, have no money value, never leave the game and are not "
-			+ "refunded once bought. A payment that went through is added even "
-			+ "when you left its page (CHECK LAST PAYMENT, COINS). A PAID CUSTOM room's entry fee is paid in coins: the winners share the pool, and every fee comes "
-			+ "back when the match does not start or its players do not agree on a result. A balance can be corrected "
-			+ "after a fault or abuse."],
-		["Your progress", "Your progress is kept only on this phone, your coins on the game's server. If you "
-			+ "uninstall the game, clear its data or use DELETE MY DATA (Settings, ACCOUNT), your progress is gone for "
-			+ "good, and your coins too unless you saved the recovery code (COINS, ACCOUNT)."],
-		["As is", "The game is provided as is, without any warranty. As far as the law allows, we are not liable "
-			+ "for any loss that comes from using it."],
+		["Names and chat", "Pick a name that does not insult, threaten or pretend to be someone else. Keep chat "
+			+ "decent: no insults, threats or spam, and do not flood players with invites, friend requests or messages."],
+		["Online play", "Online play goes through the game's own server. It can be slow or unavailable at times, and a "
+			+ "match can drop; PRACTICE and PLAY WITHOUT INTERNET work without it."],
+		["Coins and diamonds", "COINS are bought with UPI (ADD COINS) and pay entry fees. When you join a PAID CUSTOM "
+			+ "room, the game's server holds your fee (coins first, then diamonds); the winners' prize is paid in "
+			+ "DIAMONDS. If the match does not start, or its players do not agree on a result, every fee comes back to the "
+			+ "wallet it came from. A balance can be corrected after a fault or abuse."],
+		["Withdrawing", "Only diamonds can be withdrawn (1 diamond = Rs 1): WITHDRAW sends a request, which the game's "
+			+ "operator checks and pays by hand to your UPI ID. A rejected request gives the diamonds back, with the reason. "
+			+ "Coins and diamonds cannot be sold, traded or passed to another player, except coins sent as a gift with "
+			+ "SEND COINS where the game offers it."],
+		["Adults only", "PAID CUSTOM rooms, buying coins and withdrawing diamonds are for adults (18+)."],
+		["Your progress", "Your progress is kept only on this phone, your coins and diamonds on the game's server. If "
+			+ "you uninstall the game, clear its data or use DELETE MY DATA (Settings, ACCOUNT), your progress is gone for "
+			+ "good, and your coins and diamonds too unless you saved the recovery code (COINS, ACCOUNT)."],
+		["As is", "The game is provided as is, without any warranty: it can have faults and can be unavailable at times."],
 		["Changes", "These terms can change with an update of the game; the version in your game applies."],
 	]
 
