@@ -534,6 +534,43 @@ func run(at: Node) -> int:
 	await at.wait(0.4)
 	_check(lobby.dialogs.modal != null and lobby.dialogs.modal.find_child("UpdateNeeded", true, false) != null, "update needed: PAID CUSTOM too")
 	lobby.dialogs.close_modal()
+	# ... FRIENDS' (and a player card's) DUEL 1 VS 1 sends no challenge
+	lobby.friends.challenge("f".repeat(32))
+	await at.wait(0.3)
+	_check(lobby.dialogs.modal != null and lobby.dialogs.modal.find_child("UpdateNeeded", true, false) != null and cloud.waiting_for() == ""
+		and cloud._outgoing.is_empty(), "update needed: DUEL 1 VS 1 challenges nobody, says UPDATE NEEDED")
+	lobby.dialogs.close_modal()
+	# ... ACCEPT on a DUEL CHALLENGE that comes in declines it (the challenger hears at once)
+	cloud._incoming = {"id": "f".repeat(32), "name": "RIVAL", "room": "00".repeat(16), "aes": PackedByteArray(),
+		"mac": Crypto.new().generate_random_bytes(32), "t": Time.get_ticks_msec()}
+	lobby.friends._show_challenge("RIVAL")
+	await at.wait(0.3)
+	await _tap(lobby.dialogs.modal.find_child("AcceptButton", true, false) as Control)
+	await at.wait(0.3)
+	_check(lobby.dialogs.modal != null and lobby.dialogs.modal.find_child("UpdateNeeded", true, false) != null and not cloud.has_invite()
+		and not cloud.in_session and cloud.opponent.is_empty(), "update needed: ACCEPT on a DUEL CHALLENGE declines it, says UPDATE NEEDED")
+	lobby.dialogs.close_modal()
+	# ... and a GROUP INVITE neither joins by itself (JOIN ME ANYTIME) nor on ACCEPT
+	cloud._ginv = {"id": "f".repeat(32), "name": "RIVAL", "bundle": "default", "gid": "00".repeat(16), "room": "00".repeat(16),
+		"aes": PackedByteArray(), "mac": Crypto.new().generate_random_bytes(32), "size": 2, "t": Time.get_ticks_msec()}
+	lobby.friends._show_group_invite("RIVAL")
+	await at.wait(0.3)
+	await _tap(lobby.dialogs.modal.find_child("AcceptButton", true, false) as Control)
+	await at.wait(0.3)
+	_check(lobby.dialogs.modal != null and lobby.dialogs.modal.find_child("UpdateNeeded", true, false) != null
+		and cloud.group_invite_from().is_empty() and not cloud.in_group(), "update needed: ACCEPT on a GROUP INVITE declines it, says UPDATE NEEDED")
+	lobby.dialogs.close_modal()
+	var keep_status: Variant = Game.settings.get("team_status", 1)
+	Game.settings.team_status = 0                 # (JOIN ME ANYTIME)
+	cloud._ginv = {"id": "f".repeat(32), "name": "RIVAL", "bundle": "default", "gid": "00".repeat(16), "room": "00".repeat(16),
+		"aes": PackedByteArray(), "mac": Crypto.new().generate_random_bytes(32), "size": 2, "t": Time.get_ticks_msec()}
+	lobby.friends._on_group_invited("RIVAL")
+	await at.wait(0.3)
+	_check(not cloud.group_invite_from().is_empty() and not cloud.in_group() and lobby.dialogs.modal != null
+		and lobby.dialogs.modal.find_child("GroupInviteText", true, false) != null, "update needed: JOIN ME ANYTIME does not join by itself (it asks)")
+	cloud.answer_group_invite(false)
+	lobby.dialogs.close_modal()
+	Game.settings.team_status = keep_status
 	_check(not Lobby.start_route("training", 1) in LobbyCoins.ONLINE_ROUTES, "update needed: PRACTICE keeps working")
 	_cfg = {}
 	Server.fetch_config()

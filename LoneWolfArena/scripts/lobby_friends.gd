@@ -1222,12 +1222,16 @@ func _who_button(id: String, text: String) -> Button:
 
 
 ## DUEL 1 VS 1 (a list row or a player card): challenges the player, or cancels the challenge
-## that is waiting for an answer.
+## that is waiting for an answer. A version the server no longer takes challenges nobody: UPDATE
+## NEEDED instead (as START's online modes).
 func challenge(id: String) -> void:
 	var sv := Game.cloud_service()
 	_net_note = ""
 	if sv.waiting_for() != "":
 		sv.cancel_invite()
+	elif Server.update_needed():
+		LobbyCoins.update_panel(lobby)
+		return
 	elif not sv.invite(id):
 		_net_note = "COULD NOT SEND THE REQUEST, TRY AGAIN"
 	_net_sig = "-"
@@ -1407,9 +1411,13 @@ static func group_invite_text(who: String) -> String:
 
 ## A GROUP INVITE came in (Cloud.group_invited): the popup at once, unless the open one is busy or a
 ## match loads; then it shows when that popup closes (_on_modal_closed), as a duel challenge does.
+## A version the server no longer takes never joins by itself (its ACCEPT says UPDATE NEEDED).
 func _on_group_invited(who: String) -> void:
 	# The social panel's status (LobbySocial): JOIN ME ANYTIME joins at once, BUSY declines.
-	match LobbySocial.invite_answer(LobbySocial.status()) if not lobby.start_btn.disabled else "ask":
+	var said := LobbySocial.invite_answer(LobbySocial.status()) if not lobby.start_btn.disabled else "ask"
+	if said == "accept" and Server.update_needed():
+		said = "ask"
+	match said:
 		"accept":
 			Game.cloud_service().answer_group_invite(true)
 			LobbyNet.toast(lobby, "YOU JOINED %s'S TEAM" % who, "JOIN ME ANYTIME", func() -> void: pass)
@@ -1427,6 +1435,8 @@ func _on_group_invited(who: String) -> void:
 
 ## GROUP INVITE: "<NAME> invites you to their group", BLOCK (asked first), DECLINE (also X and
 ## back) and ACCEPT (Cloud.answer_group_invite(true): this player joins the group; no match starts).
+## A version the server no longer takes: ACCEPT declines it (the leader hears at once) and shows
+## UPDATE NEEDED, as START's online modes do.
 func _show_group_invite(who: String) -> void:
 	_net_list = null
 	var v := lobby.dialogs.open_modal("GROUP INVITE", 680.0)
@@ -1456,6 +1466,10 @@ func _show_group_invite(who: String) -> void:
 	var yes := UI.button("ACCEPT", 22, "primary", Vector2(190, 56))
 	yes.name = "AcceptButton"
 	yes.pressed.connect(func() -> void:
+		if Server.update_needed():
+			Game.cloud_service().answer_group_invite(false)
+			LobbyCoins.update_panel(lobby)
+			return
 		Game.cloud_service().answer_group_invite(true)
 		lobby.dialogs.close_modal())
 	row.add_child(block)
@@ -1504,7 +1518,9 @@ static func challenge_text(who: String, team: Dictionary) -> Array:
 
 
 ## DUEL CHALLENGE (or TEAM INVITE): DECLINE, ACCEPT, and BLOCK for someone who keeps challenging
-## (asked first). X and Android back decline too, so the challenger hears at once.
+## (asked first). X and Android back decline too, so the challenger hears at once. A version the
+## server no longer takes: ACCEPT declines it (the challenger hears at once) and shows UPDATE
+## NEEDED, as START's online modes do.
 func _show_challenge(who: String) -> void:
 	_net_list = null
 	var words := challenge_text(who, invite_team(Game.cloud_service()))
@@ -1529,6 +1545,10 @@ func _show_challenge(who: String) -> void:
 	var yes := UI.button("ACCEPT", 22, "primary", Vector2(190, 56))
 	yes.name = "AcceptButton"
 	yes.pressed.connect(func() -> void:
+		if Server.update_needed():
+			Game.cloud_service().answer(false)
+			LobbyCoins.update_panel(lobby)
+			return
 		yes.disabled = true
 		UI.set_caption(yes, "CONNECTING")
 		Game.cloud_service().answer(true))
