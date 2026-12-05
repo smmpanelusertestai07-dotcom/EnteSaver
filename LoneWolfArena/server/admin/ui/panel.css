@@ -598,6 +598,14 @@ legend.field-label { margin-bottom: 8px; }
 @container page (min-width: 900px) {
   .filters { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; }
 }
+/* the audit log: two fields; on a wide page the buttons on the same line */
+@container page (min-width: 560px) {
+  .filters.filters-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
+}
+@container page (min-width: 900px) {
+  .filters.filters-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto; }
+  .filters.filters-2 .btns { grid-column: auto; }
+}
 
 /* ---- chips, tabs, badges ---- */
 .chips { display: flex; gap: 8px; margin: 0 0 12px; padding: 4px 0; overflow-x: auto; scrollbar-width: none; }
@@ -698,6 +706,7 @@ a.row:hover { background: var(--card-2); text-decoration: none; }
 /* a player's name or a long reference inside a line: one line, cut with an ellipsis */
 .nm, .ref { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .meta { color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
+.dotsep { white-space: nowrap; }
 .dotsep::before { content: "\00B7"; padding: 0 6px; color: var(--text-3); }
 .empty { display: grid; justify-items: center; gap: 6px; padding: 36px 20px; color: var(--text-2); text-align: center; }
 .empty .ico { width: 32px; height: 32px; margin-bottom: 4px; color: var(--text-3); }
@@ -751,10 +760,12 @@ a.row:hover { background: var(--card-2); text-decoration: none; }
 @container page (min-width: 720px) {
   .rows-head.uhead, .urow {
     display: grid;
-    grid-template-columns: minmax(200px, 2.4fr) minmax(90px, 1fr) minmax(90px, 1fr) minmax(110px, 1fr) 80px 96px;
+    grid-template-columns: minmax(180px, 2.4fr) minmax(84px, 1fr) minmax(84px, 1fr) minmax(100px, 1fr) 72px 88px;
     gap: 12px;
     align-items: center;
   }
+  /* air between the numbers (right) and LAST SEEN (left) */
+  .uhead > :nth-child(4), .urow .u-seen { padding-left: 12px; }
   .rows-head { padding: 12px 16px; border-bottom: 1px solid var(--line); color: var(--text-3); font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
   .urow .who { grid-row: auto; }
   .urow .u-seen, .urow .u-ver, .urow .u-state { display: block; }
@@ -772,6 +783,10 @@ a.row:hover { background: var(--card-2); text-decoration: none; }
 .wd-done { color: var(--text-2); font-size: 14px; overflow-wrap: anywhere; }
 .wd-done b { color: var(--text); }
 .wd.answered { background: rgba(255, 255, 255, 0.015); }
+/* a tablet: the amount and the player side by side, then the UPI id and the buttons */
+@container page (min-width: 560px) {
+  .wd { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 12px 20px; }
+}
 @container page (min-width: 820px) {
   .wd { grid-template-columns: 150px minmax(0, 1.3fr) minmax(0, 1fr) 270px; align-items: center; gap: 16px; }
   .wd-top { flex-direction: column; gap: 6px; }
@@ -962,7 +977,8 @@ a.row:hover { background: var(--card-2); text-decoration: none; }
 .msg-good .ico { color: var(--good); }
 .msg-info { border-color: var(--accent-line); background: var(--accent-soft); }
 .msg-info .ico { color: var(--accent); }
-.note-list { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 14px; }
+.note-list { margin-bottom: 0; padding-left: 20px; color: var(--text-2); font-size: 14px; }
+.note-list:first-child { margin-top: 0; }
 .note-list li + li { margin-top: 4px; }
 
 /* MORE (on a phone) */
@@ -1002,7 +1018,9 @@ a.row:hover { background: var(--card-2); text-decoration: none; }
 .skel-head { width: 30%; margin-bottom: 14px; }
 .skel-bar { height: 48px; margin-bottom: 12px; border-radius: var(--r); }
 .skel-chips { width: 75%; height: 44px; margin: 4px 0 16px; border-radius: 999px; }
-.skel-filters { height: 230px; margin-bottom: 16px; }
+.skel-filters { height: 252px; margin-bottom: 12px; }
+@container page (min-width: 560px) { .skel-filters { height: 167px; } }
+@container page (min-width: 900px) { .skel-filters { height: 107px; } }
 
 .problem { display: grid; justify-items: center; gap: 12px; max-width: 480px; margin: 32px auto; padding: 28px 20px; text-align: center; }
 .problem > .ico { width: 36px; height: 36px; color: var(--bad); }

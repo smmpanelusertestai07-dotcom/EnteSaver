@@ -1173,7 +1173,7 @@
         h(
           'div.grid.grid-stats',
           null,
-          stat('#/users', 'PLAYERS', 'users', [num(d.accounts), h('small', { text: `of ${num(d.limit)}` })], `${num(d.blocked)} blocked · ${num(d.moved)} moved`, meter),
+          stat('#/users', 'PLAYERS', 'users', [num(d.accounts), h('small', { text: `of ${num(d.limit)}` })], `${num(d.blocked)}\u00a0blocked, ${num(d.moved)}\u00a0moved`, meter),
           stat('#/users', 'ONLINE NOW', 'phone', num(d.seen5m), `${num(d.seen24h)} in 24 hours`),
           stat(hrefOf('users', { sort: 'created' }), 'NEW TODAY', 'user', num(d.new_today), 'since midnight'),
           stat(hrefOf('tx', { tab: 'orders', state: 'paid' }), 'PAID TODAY', 'receipt', rupees(d.orders_today.inr), plural(d.orders_today.n, 'coin order', 'coin orders')),
@@ -1610,7 +1610,7 @@
             'div.banner-body',
             null,
             h('b', { text: 'BLOCKED' }),
-            h('p', { text: d.block ? `Blocked ${when(d.block.at)} by ${d.block.by}. Reason: ${d.block.reason || '-'}` : 'Blocked.' }),
+            d.block ? h('p', { text: `Blocked ${when(d.block.at)} by ${d.block.by}. Reason: ${d.block.reason || '-'}` }) : null,
             h('p', { text: 'The game refuses this player: no matches, coins or chat. The coins stay.' }),
             h('div.btns', null, button('UNBLOCK', 'unlock', 'btn-sm', () => unblockSheet(a, reload))),
           ),
@@ -2809,7 +2809,7 @@
     const target = textInput({ value: f.target, maxLength: 64, placeholder: 'A player id, WD…, a room, a setting', enterKeyHint: 'search' });
     const fTarget = field('ON', target);
     const form = h(
-      'form.filters',
+      'form.filters.filters-2',
       { noValidate: true, role: 'search' },
       field('ACTION', action),
       fTarget,
