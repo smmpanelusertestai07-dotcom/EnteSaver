@@ -849,7 +849,7 @@ static func _paid_parts(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 		PrizeBanner.draw_paid_icon(chip, Vector2(28, sz.y * 0.5 + 1.0), 38.0, PrizeBanner.glint_at(Time.get_ticks_msec(), PrizeBanner.GLINT_S))
 		var fee := int(now.fee)
 		LobbyCoins.draw_gem(chip, Vector2(61, 20), 7.5)
-		HudDraw.text(chip, "PRIZE %d" % ServerApi.pool(fee, int(now.size)), Vector2(73, 20), 19, LobbyCoins.GEM_BLUE, 0, 0, "heavy")
+		HudDraw.text(chip, "PRIZE UP TO %d" % ServerApi.pool(fee, int(now.size)), Vector2(73, 20), 19, LobbyCoins.GEM_BLUE, 0, 0, "heavy")     # (before START: every place's fee at most)
 		LobbyCoins.draw_coin(chip, Vector2(61, 43), 7.0)
 		HudDraw.text(chip, "ENTRY %d" % fee, Vector2(73, 43), 16, UI.TEXT, 0, 0, "bold")
 		if bool(now.paid):

@@ -449,6 +449,11 @@ func _view_details() -> void:
 		many.append({"id": str(i), "name": "P%d" % i, "st": "in"})
 	page = ServerApi.details_page({"t": {"state": "started", "deadline": 9}, "players": many})
 	_check(int(page.paid) == 10 and (page.names as Array).size() == ServerApi.MAX_PLACES and not bool(page.host_in), "details page: at most a SQUAD room's names")
+	# the prize pool the server fixed at START (fee x the players who started; 0 before it), -1 not said
+	_check(int(ServerApi.details_page({"t": {"state": "started", "pot": 60}}).pot) == 60 and int(ServerApi.details_page({"t": {"state": "open", "pot": 0}}).pot) == 0
+		and int(ServerApi.details_page({"t": {"state": "open"}}).pot) == -1 and int(ServerApi.details_page({"t": {"pot": "9"}}).pot) == -1
+		and int(ServerApi.details_page({"t": {"pot": -4}}).pot) == 0 and int(ServerApi.details_page({"t": {"pot": 1.0e15}}).pot) == ServerApi.POT_MAX,
+		"details page: the pot the server fixed at START (an older server's page: -1)")
 	_check(String(ServerApi.card_by_tid([{"tid": "a"}, "junk", {"tid": "b", "code": "2"}], "b").get("code", "")) == "2"
 		and ServerApi.card_by_tid([{"tid": ""}], "").is_empty() and ServerApi.card_by_tid([], "a").is_empty(), "card_by_tid: the card of a challenge in the list")
 	var api := _api()
@@ -503,6 +508,13 @@ func _view_details() -> void:
 	_check(RoomDetails.share_text(25, 1) == "The winner gets all 50 diamonds."
 		and RoomDetails.share_text(20, 2) == "The winning team shares it: 40 diamonds each when every place is taken."
 		and RoomDetails.share_text(10, 4) == "The winning team shares it: 20 diamonds each when every place is taken.", "details: how the prize pool is shared")
+	# the prize pool's words: UP TO the fees of every place before START (players who leave take theirs
+	# back), the server's pot once it started with fewer players
+	_check(RoomDetails.pool_words(20, 2, -1) == ["PRIZE POOL UP TO", "80 DIAMONDS", RoomDetails.share_text(20, 2)]
+		and RoomDetails.pool_words(20, 2, 0) == RoomDetails.pool_words(20, 2, -1)
+		and RoomDetails.pool_words(20, 2, 60) == ["PRIZE POOL", "60 DIAMONDS", "The winning team shares all 60 diamonds."]
+		and RoomDetails.pool_words(25, 1, 50) == ["PRIZE POOL", "50 DIAMONDS", "The winner gets all 50 diamonds."],
+		"details: PRIZE POOL UP TO before START, the pot the server fixed after it")
 	_check(RoomDetails.places(4, 2, "HOSTY", ["HOSTY", "ALPHA"], true) == [["HOSTY", true], ["ALPHA", false], ["", false], ["", false]]
 		and RoomDetails.places(4, 3, "HOSTY", ["HOSTY", "ALPHA"], true)[2] == ["PLAYER", false]
 		and RoomDetails.places(2, 1, "KESTREL", [], false) == [["KESTREL", true], ["", false]]

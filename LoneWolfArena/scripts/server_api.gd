@@ -168,6 +168,7 @@ const RULES_MAX := 300
 const PAGE_STATES := ["open", "started", "done", "refunded"]
 const PLACE_STATES := ["paid", "in", "won", "lost"]
 const MAX_PLACES := 8                         # a SQUAD room's places (2 x 4)
+const POT_MAX := FEE_MAX * MAX_PLACES          # a prize pool (details_page's pot: a fee from every place at most)
 ## The server's error codes as the game says them; anything else, and no answer: NO_ANSWER.
 const ERR_TEXT := {
 	"coins": "NOT ENOUGH COINS", "busy": "YOU ARE ALREADY IN A PAID CHALLENGE", "full": "ROOM FULL",
@@ -1649,7 +1650,7 @@ func fetch_challenge(tid: String, done: Callable) -> void:
 		if ok:
 			done.call(true, details_page(data))
 		elif err == "none":
-			done.call(true, {"state": "gone", "deadline": 0, "paid": -1, "names": [], "host_in": false})
+			done.call(true, {"state": "gone", "deadline": 0, "paid": -1, "names": [], "host_in": false, "pot": -1})
 		else:
 			done.call(false, {}))
 
@@ -1658,13 +1659,15 @@ func fetch_challenge(tid: String, done: Callable) -> void:
 ## PAGE_STATES; "" when it says none of them), `deadline` (the server's ms when an open room closes;
 ## 0 when not said), `paid` (the players holding a place: an entry in PLACE_STATES; -1 when the page
 ## lists no players) and their `names` in the order they came, the host's first when it is one of
-## them (`host_in`), each cleaned as a player's name ("PLAYER" for one without), at most MAX_PLACES.
+## them (`host_in`), each cleaned as a player's name ("PLAYER" for one without), at most MAX_PLACES;
+## `pot` the prize pool the server fixed at START (fee x the players who started: 0 before; -1 when
+## the page does not say it, an older server's).
 static func details_page(data: Dictionary) -> Dictionary:
 	var t: Dictionary = data.t if data.get("t") is Dictionary else {}
 	var state := String(t.state) if t.get("state") is String else ""
 	var host := String(t.host) if t.get("host") is String else ""
 	var out := {"state": state if state in PAGE_STATES else "", "deadline": maxi(int(t.deadline), 0) if is_num(t.get("deadline")) else 0,
-		"paid": -1, "names": [], "host_in": false}
+		"paid": -1, "names": [], "host_in": false, "pot": clampi(int(t.pot), 0, POT_MAX) if is_num(t.get("pot")) else -1}
 	if not data.get("players") is Array:
 		return out
 	var names: Array = []

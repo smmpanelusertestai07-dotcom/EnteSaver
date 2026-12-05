@@ -6,9 +6,9 @@ extends Node
 ##   tools/qa/capture.sh <out_dir> 1280x720 script:res://tests/shots_ui3.gd   (and 1560x720)
 ## The top bar's COINS and DIAMONDS at 0 with their "+", both rising (their bursts), the WELCOME
 ## BONUS once, the lobby's notice line, CUSTOM ROOM's free tab and a free room's VIEW DETAILS, PAID
-## CUSTOM's cards (ENTRY in coins, PRIZE POOL in diamonds, JOIN over VIEW DETAILS) and VIEW DETAILS
+## CUSTOM's cards (ENTRY in coins, PRIZE POOL UP TO in diamonds, JOIN over VIEW DETAILS) and VIEW DETAILS
 ## (who paid, every rule, the room filling and closing while it is open, a SQUAD room with typed
-## rules, a player short of coins), CREATE PAID ROOM, NOT ENOUGH COINS, the COINS page
+## rules, a room started short of players with the server's pot, a player short of coins), CREATE PAID ROOM, NOT ENOUGH COINS, the COINS page
 ## (both wallets, the total, ADD COINS cards; opened from the diamonds' "+": WIN DIAMONDS IN PAID
 ## CUSTOM ROOMS), TRANSACTIONS (ALL with each row's wallet, ADDED, WITHDRAWALS with REQUESTED / PAID /
 ## REJECTED and the notes, SERVER NOT REACHABLE), the UPI ID typed over a fake keyboard (KeyboardLift's
@@ -32,7 +32,8 @@ var _cfg := {}                        # GET /v1/status's cfg ({}: an older serve
 var _tx_route := false
 var _hosts: Array = []                # [key, id] of the free and paid rooms' hosts
 var _t1_paid := 2                     # FRIDAY BRAWL (t1): the players who paid,
-var _t1_state := "open"               # its page's state,
+var _t1_state := "open"               # its page's state, the pot fixed at its START (0 before),
+var _t1_pot := 0
 var _t1_listed := true                # whether GET /v1/t/open lists it,
 var _t1_made := 0                     # and when it was made (server ms)
 var _paths: Array = []                # the paths asked of the fake server (the newest 200)
@@ -147,7 +148,7 @@ func run(at: Node) -> int:
 	_check(sheet != null and _text(sheet, "DetailsName") == "FRIDAY BRAWL" and _text(sheet, "DetailsIdHost") == "ROOM ID 424242   ·   HOST NIGHTFOX"
 		and _text(sheet, "DetailsMapName") == RoomList.MAP_NAME and _text(sheet, "DetailsMode") == "LONE WOLF"
 		and _text(sheet, "DetailsSize") == "DUO  ·  2 VS 2" and _text(sheet, "DetailsPassword") == "NO"
-		and _text(sheet, "DetailsEntry/Text") == "20 COINS" and _text(sheet, "DetailsPool/Text") == "80 DIAMONDS"
+		and _text(sheet, "DetailsEntry/Text") == "20 COINS" and _text(sheet, "DetailsPool/Text") == "80 DIAMONDS" and _text(sheet, "DetailsPoolHead") == "PRIZE POOL UP TO"
 		and _text(sheet, "DetailsShare").contains("40 diamonds each") and _text(sheet, "DetailsState").begins_with("CLOSES IN 1"),
 		"VIEW DETAILS: name, room ID, host, map, mode, team size, password, entry fee, prize pool and its share, time left")
 	_check(_asked("/v1/t/t1") and _text(sheet, "DetailsCount") == "2 / 4" and _slot(sheet, 0) == "NIGHTFOX" and _slot_host(sheet, 0)
@@ -210,6 +211,30 @@ func run(at: Node) -> int:
 		and _fits(sheet) and _on_screen(sheet), "a full SQUAD room's VIEW DETAILS: 8 names, ROOM FULL, its rules as the host typed them")
 	await at.shot("u03e_details_squad")
 	await _tap(sheet.find_child("DetailsClose", true, false) as Control)
+	# FRIDAY BRAWL starts with three of its four places while VIEW DETAILS is open: MATCH STARTED and
+	# the prize pool the server fixed (3 x 20), no longer UP TO the full room's
+	_t1_paid = 3
+	Server.fetch_open(true)
+	await at.wait(0.4)
+	await _tap(m.find_child("PaidDetails_424242", true, false) as Control)
+	await at.wait(0.8)
+	sheet = m.find_child("RoomDetails", true, false) as Control
+	_t1_state = "started"
+	_t1_pot = 60
+	_t1_listed = false
+	Server.fetch_open(true)
+	await _until(func() -> bool: return _text(sheet, "DetailsPool/Text") == "60 DIAMONDS", RoomDetails.POLL_S + 3.0)
+	_check(_text(sheet, "DetailsState") == "MATCH STARTED" and _text(sheet, "DetailsPoolHead") == "PRIZE POOL" and _text(sheet, "DetailsPool/Text") == "60 DIAMONDS"
+		and _text(sheet, "DetailsShare") == "The winning team shares all 60 diamonds." and _fits(sheet) and _on_screen(sheet),
+		"a room started with 3 of its 4 places: PRIZE POOL 60 DIAMONDS, the server's pot (%s %s)" % [_text(sheet, "DetailsPoolHead"), _text(sheet, "DetailsPool/Text")])
+	await at.shot("u03f_details_started")
+	await _tap(sheet.find_child("DetailsClose", true, false) as Control)
+	_t1_state = "open"
+	_t1_pot = 0
+	_t1_listed = true
+	_t1_paid = 2
+	Server.fetch_open(true)
+	await at.wait(0.6)
 	# a room with a password, this player short of coins: what is missing, and JOIN asks first
 	var keep_c := Server.coins
 	var keep_w := Server.win_coins
@@ -925,6 +950,7 @@ func _page(tid: String, now: int) -> Dictionary:
 			for n: String in ["BLAZE", "ORCA"].slice(0, maxi(_t1_paid - 2, 0)):
 				players.append({"id": n.sha256_text().left(32), "name": n, "team": 0, "st": "paid", "prize": 0})
 			card.state = _t1_state
+			card.pot = _t1_pot
 		"t2":
 			players = [{"id": String(card.host), "name": "KESTREL", "team": 0, "st": "paid", "prize": 0}]
 		"t3":

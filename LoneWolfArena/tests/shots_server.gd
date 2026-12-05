@@ -195,6 +195,9 @@ func run(at: Node) -> int:
 		for n in ["InviteJoin", "InviteLater", "InviteMute"]:
 			var b := popup.find_child(n, true, false) as Control
 			_check(b != null and b.size.y >= 56.0, "%s is 56 px high" % n)
+		var ip := popup.find_child("InvitePool", true, false)
+		_check(ip != null and _text(ip, "Text") == "UP TO 80 DIAMONDS" and _fits(popup),
+			"an invite says the prize pool UP TO the full room's (players who leave before START take their fees back)")
 	await at.shot("s11_invite")
 	if popup:
 		popup.queue_free()

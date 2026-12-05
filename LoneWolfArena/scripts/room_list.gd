@@ -443,7 +443,7 @@ static func draw_row(b: Button, e: Dictionary, map: Texture2D, people: Texture2D
 		b.draw_rect(Rect2(0, 27, pic.size.x, 1), Color(UI.ACCENT, 0.8))
 		LobbyCoins.draw_coin(b, Vector2(17, 14), 9.5)
 		HudDraw.text(b, "ENTRY %d" % fee, Vector2(33, 14), 17, UI.ACCENT, 0, 0, "heavy")
-		var prize := "PRIZE %d" % ServerApi.pool(fee, int(e.get("size", 1)))
+		var prize := "PRIZE UP TO %d" % ServerApi.pool(fee, int(e.get("size", 1)))     # (open: the fees of every place at most)
 		var px := pic.get_center().x - (HudDraw.text_width(prize, 14, "heavy") + 20.0) * 0.5
 		LobbyCoins.draw_gem(b, Vector2(px + 7.0, pic.end.y - 11), 7.0)
 		HudDraw.text(b, prize, Vector2(px + 20.0, pic.end.y - 11), 14, LobbyCoins.GEM_BLUE, 0, 0, "heavy")
@@ -761,7 +761,7 @@ static func draw_paid_row(b: Button, c: Dictionary, people: Texture2D) -> void:
 	HudDraw.text(b, "ENTRY", Vector2(c2, 28), 15, Color(1, 1, 1, 0.7), 0, 0, "heavy")
 	LobbyCoins.draw_coin(b, Vector2(c2 + 13, 66), 13.0)
 	HudDraw.text(b, str(fee), Vector2(c2 + 34, 66), 36, UI.TEXT, 0, 0, "number")
-	HudDraw.text(b, "PRIZE POOL", Vector2(c3, 28), 15, LobbyCoins.GEM_BLUE, 0, 0, "heavy")
+	HudDraw.text(b, "PRIZE POOL UP TO", Vector2(c3, 28), 15, LobbyCoins.GEM_BLUE, 0, 0, "heavy")     # (an open room: players who leave take their fees back)
 	LobbyCoins.draw_gem(b, Vector2(c3 + 13, 66), 12.5)
 	HudDraw.text(b, str(ServerApi.pool(fee, size)), Vector2(c3 + 34, 66), 36, LobbyCoins.GEM_BLUE, 0, 0, "number")
 	# the players: paid / places

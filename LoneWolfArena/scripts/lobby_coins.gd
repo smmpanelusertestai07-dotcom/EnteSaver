@@ -2056,7 +2056,7 @@ static func show_invite(lf: LobbyFriends, card: Dictionary) -> void:
 	grid.add_child(UI.label("ENTRY", 17, UI.TEXT_DIM, "bold"))
 	grid.add_child(coin_line("%d COINS" % fee, 19, UI.ACCENT, "InviteEntry"))
 	grid.add_child(UI.label("PRIZE POOL", 17, UI.TEXT_DIM, "bold"))
-	grid.add_child(gem_line("%d DIAMONDS" % ServerApi.pool(fee, size), 19, GEM_BLUE, "InvitePool"))
+	grid.add_child(gem_line("UP TO %d DIAMONDS" % ServerApi.pool(fee, size), 19, GEM_BLUE, "InvitePool"))     # (an open room: every place's fee at most)
 	v.add_child(UI.spacer(2))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)

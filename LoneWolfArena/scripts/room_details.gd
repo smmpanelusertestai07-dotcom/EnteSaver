@@ -6,7 +6,8 @@ extends Button
 ## room's row (RoomList.row: the same sheet without the money). It lies over the CUSTOM ROOM page
 ## (the live list goes on under it); a tap outside it, its X and Android back close it.
 ## It shows: the room's name, its ID and its host; the map (CARGO CAGE) with the mode, the team size
-## and whether it has a password; a paid room's ENTRY FEE in coins, its PRIZE POOL in diamonds and
+## and whether it has a password; a paid room's ENTRY FEE in coins, its PRIZE POOL in diamonds (UP
+## TO the fees of every place before START, the server's pot once it started: pool_words) and
 ## how the winners share it (share_text: the server keeps no part of it), and that every fee comes
 ## back when the match does not start or no result is agreed; the places (n / all), each with its
 ## player's name (a paid room: the players who paid, from the server's page; a free room: its host,
@@ -24,7 +25,7 @@ extends Button
 ## stops; a place that frees again opens JOIN again. A label's text is set only when it changes.
 ## Node names: RoomDetails (this: the dim outside), DetailsPanel, DetailsMark, DetailsName,
 ## DetailsIdHost, DetailsStateChip (DetailsState), DetailsClose, DetailsMap, DetailsMode,
-## DetailsSize, DetailsPassword, DetailsEntry, DetailsPool, DetailsShare, DetailsRefund (a free room:
+## DetailsSize, DetailsPassword, DetailsEntry, DetailsPoolHead, DetailsPool, DetailsShare, DetailsRefund (a free room:
 ## DetailsFree), DetailsPlayers, DetailsSlot_<i> (its Name and Host labels), DetailsRules (the table:
 ## RuleKey_<key> / RuleValue_<key>) or DetailsRulesText, DetailsRulesHint, DetailsWallet
 ## (DetailsCoins, DetailsGems), DetailsNote, DetailsJoin.
@@ -72,6 +73,9 @@ var _join_money: Array[Control] = []     # the coin and the fee on JOIN
 var _note: Label
 var _coins_l: Label
 var _gems_l: Label
+var _pool_head: Label        # a paid room's PRIZE POOL (UP TO while it is open), its diamonds, how they are shared
+var _pool_l: Label
+var _share_l: Label
 
 
 ## VIEW DETAILS of a PAID CUSTOM card over the CUSTOM ROOM page (null when no page is open).
@@ -167,6 +171,17 @@ static func share_text(fee: int, per_team: int) -> String:
 	if per_team <= 1:
 		return "The winner gets all %d diamonds." % ServerApi.pool(fee, 1)
 	return "The winning team shares it: %d diamonds each when every place is taken." % (fee * 2)
+
+
+## A paid room's prize pool as the sheet says it: [head, diamonds, how they are shared]. Before
+## START the pool is the fees of every place, the most it can be (PRIZE POOL UP TO: players who
+## leave before it take their fees back); once the server fixed it (`pot` > 0: the fees of the
+## players who started), that number. pot -1: not said (an older server).
+static func pool_words(fee: int, per_team: int, pot: int) -> Array:
+	if pot <= 0:
+		return ["PRIZE POOL UP TO", "%d DIAMONDS" % ServerApi.pool(fee, per_team), share_text(fee, per_team)]
+	return ["PRIZE POOL", "%d DIAMONDS" % pot,
+		("The winner gets all %d diamonds." if per_team <= 1 else "The winning team shares all %d diamonds.") % pot]
 
 
 ## The places of a room as the sheet lists them: one [name, host] a place, name "" for an open
@@ -395,10 +410,16 @@ func _money_column() -> VBoxContainer:
 	var per := int(room.get("size", 1))
 	col.add_child(LobbyCoins.coin_line("%d COINS" % fee, 30, UI.TEXT, "DetailsEntry"))
 	col.add_child(UI.spacer(6))
-	col.add_child(UI.label("PRIZE POOL", 15, LobbyCoins.GEM_BLUE, "heavy"))
-	col.add_child(LobbyCoins.gem_line("%d DIAMONDS" % ServerApi.pool(fee, per), 30, LobbyCoins.GEM_BLUE, "DetailsPool"))
+	var words := pool_words(fee, per, int(page.get("pot", -1)))
+	_pool_head = UI.label(String(words[0]), 15, LobbyCoins.GEM_BLUE, "heavy")
+	_pool_head.name = "DetailsPoolHead"
+	col.add_child(_pool_head)
+	var pool_line := LobbyCoins.gem_line(String(words[1]), 30, LobbyCoins.GEM_BLUE, "DetailsPool")
+	_pool_l = pool_line.get_node("Text") as Label
+	col.add_child(pool_line)
 	col.add_child(UI.spacer(6))
-	col.add_child(_wrapped(share_text(fee, per), 16, UI.TEXT, "DetailsShare", MONEY_W))
+	_share_l = _wrapped(String(words[2]), 16, UI.TEXT, "DetailsShare", MONEY_W)
+	col.add_child(_share_l)
 	col.add_child(_wrapped("No start, or no agreed result: every fee comes back.", 15, UI.TEXT_DIM, "DetailsRefund", MONEY_W))
 	return col
 
@@ -638,6 +659,10 @@ func _show() -> void:
 	if paid:
 		_put_text(_coins_l, "%s COINS" % LobbyCoins.deposit_text())
 		_put_text(_gems_l, "%s DIAMONDS" % LobbyCoins.win_text())
+		var words := pool_words(int(room.get("fee", 0)), int(room.get("size", 1)), int(page.get("pot", -1)))
+		_put_text(_pool_head, String(words[0]))
+		_put_text(_pool_l, String(words[1]))
+		_put_text(_share_l, String(words[2]))
 	var note := ""
 	var note_col := UI.TEXT_DIM
 	if state == "shut":
