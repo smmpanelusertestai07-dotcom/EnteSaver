@@ -1,0 +1,66 @@
+{
+	"_sig": "be9a916fae531b8876ebfce3571e00c25bd47cdd8e05a3dfbd41463cbeb7034c",
+	"avatar": "royal",
+	"banner": "default",
+	"blocked": [
+		"3e23e8160039594a33894f6564e1b134"
+	],
+	"bundle": "default",
+	"created": 1780000000,
+	"damage": 1800,
+	"deaths": 7,
+	"friend_in": {
+		"de7d1b721a1e0632b7cf04edf5032c8e": {
+			"name": "ASKER",
+			"t": 1780000200
+		}
+	},
+	"friend_out": {
+		"65c74c15a686187bb6bbf9958f494fc6": {
+			"name": "ASKED",
+			"t": 1780000300
+		}
+	},
+	"friends": {
+		"cde48537ca2c28084ff560826d0e6388": {
+			"name": "BUDDY"
+		}
+	},
+	"guest_ok": false,
+	"headshots": 3,
+	"hits": 40,
+	"kills": 11,
+	"lobby_pose": "",
+	"matches": 9,
+	"modes": {
+		"lonewolf": {
+			"kills": 2,
+			"matches": 3,
+			"wins": 1
+		},
+		"training": {
+			"kills": 8,
+			"matches": 6,
+			"wins": 3
+		}
+	},
+	"name": "NEW ONE",
+	"name_set": true,
+	"profile_version": 2,
+	"recent": [
+		{
+			"id": "454349e422f05297191ead13e21d3db5",
+			"name": "RIVAL",
+			"t": 1780000100
+		}
+	],
+	"rounds_lost": 15,
+	"rounds_won": 20,
+	"shots": 120,
+	"signature": "GG",
+	"time_played": 3600,
+	"victory_pose": "",
+	"wins": 4,
+	"withdrawn": [],
+	"xp": 900
+}

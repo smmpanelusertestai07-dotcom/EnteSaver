@@ -1,0 +1,1281 @@
+{
+	"about": "game.gd's small rules at the pin: clean_text (and clean_name = clean_text(t, NAME_MAX)), _fold_letter, random_name after seed(s), level / level_progress, mode_name, the mode setter, team_type / set_team_type, the team_size setter, vibration_on (default settings), rounds_to_win, is_player_id, fps_options_for, team_mate_name.",
+	"pin": "19eeff1",
+	"clean_text [text, max_len, result]": [
+		[
+			"ROOKIE",
+			14,
+			"ROOKIE"
+		],
+		[
+			"rookie",
+			14,
+			"ROOKIE"
+		],
+		[
+			"  Night Howler  ",
+			14,
+			"NIGHT HOWLER"
+		],
+		[
+			"Night Howler The Great",
+			14,
+			"NIGHT HOWLER T"
+		],
+		[
+			"  [color=red]hacker[/color]\u0007‮",
+			14,
+			"COLORREDHACKER"
+		],
+		[
+			"  [color=red]Night Howler The Great[/color]\u0007‮",
+			14,
+			"COLORREDNIGHT "
+		],
+		[
+			"José",
+			14,
+			"JOSE"
+		],
+		[
+			"MÜLLER",
+			14,
+			"MULLER"
+		],
+		[
+			"straße",
+			14,
+			"STRASSE"
+		],
+		[
+			"Ærøskøbing",
+			14,
+			"AEROSKOBING"
+		],
+		[
+			"Œuvre",
+			14,
+			"OEUVRE"
+		],
+		[
+			"Þórr",
+			14,
+			"THORR"
+		],
+		[
+			"İstanbul",
+			14,
+			"ISTANBUL"
+		],
+		[
+			"ıiIi",
+			14,
+			"IIII"
+		],
+		[
+			"ǅemal ǈ",
+			14,
+			"EMAL"
+		],
+		[
+			"ÿ Ÿ",
+			14,
+			"Y Y"
+		],
+		[
+			"ﬁx",
+			14,
+			"X"
+		],
+		[
+			"ẞ",
+			14,
+			""
+		],
+		[
+			"Łódź",
+			14,
+			"LODZ"
+		],
+		[
+			"Đorđe",
+			14,
+			"DORDE"
+		],
+		[
+			"Ŀ ŀ",
+			14,
+			"L L"
+		],
+		[
+			"ŉ",
+			14,
+			""
+		],
+		[
+			"Ĳ ĳ",
+			14,
+			""
+		],
+		[
+			"Ñandú",
+			14,
+			"NANDU"
+		],
+		[
+			"Çağrı",
+			14,
+			"CAGRI"
+		],
+		[
+			"Søren",
+			14,
+			"SOREN"
+		],
+		[
+			"ŠŽČ ŐŰ",
+			14,
+			"SZC OU"
+		],
+		[
+			"ÐÞ ðþ",
+			14,
+			"DTH DTH"
+		],
+		[
+			"µ",
+			14,
+			""
+		],
+		[
+			"ª º",
+			14,
+			""
+		],
+		[
+			"×÷",
+			14,
+			""
+		],
+		[
+			"Привет",
+			14,
+			""
+		],
+		[
+			"Ωμέγα",
+			14,
+			""
+		],
+		[
+			"狼",
+			14,
+			""
+		],
+		[
+			"🐺 WOLF 🐺",
+			14,
+			"WOLF"
+		],
+		[
+			"ＷＯＬＦ",
+			14,
+			""
+		],
+		[
+			"٣٤ 34",
+			14,
+			"34"
+		],
+		[
+			"é",
+			14,
+			"E"
+		],
+		[
+			"a‍b",
+			14,
+			"AB"
+		],
+		[
+			" nbsp ",
+			14,
+			"NBSP"
+		],
+		[
+			"tab\there",
+			14,
+			"TABHERE"
+		],
+		[
+			"new\nline",
+			14,
+			"NEWLINE"
+		],
+		[
+			"a.b-c_d e",
+			14,
+			"A.B-C_D E"
+		],
+		[
+			"a  b",
+			14,
+			"A  B"
+		],
+		[
+			"   ",
+			14,
+			""
+		],
+		[
+			"",
+			14,
+			""
+		],
+		[
+			"xxxxxxxxxxxxxxxxxxxx",
+			14,
+			"XXXXXXXXXXXXXX"
+		],
+		[
+			"éééééééééééééééééééé",
+			14,
+			"EEEEEEEEEEEEEE"
+		],
+		[
+			"  ab  ",
+			1,
+			"A"
+		],
+		[
+			"ab cd",
+			3,
+			"AB "
+		],
+		[
+			"ab é",
+			4,
+			"AB E"
+		],
+		[
+			"COLORREDNIGHT HOWLER",
+			14,
+			"COLORREDNIGHT "
+		],
+		[
+			" trailing.",
+			14,
+			"TRAILING."
+		],
+		[
+			"...",
+			14,
+			"..."
+		],
+		[
+			"  [b]Hello[/b] world: the very best player of all time!! ",
+			30,
+			"BHELLOB WORLD THE VERY BEST PL"
+		],
+		[
+			"  Hi, [b]you[/b]!  ",
+			30,
+			"HI BYOUB"
+		],
+		[
+			"abcdefgh",
+			5,
+			"ABCDE"
+		],
+		[
+			"GG WP",
+			30,
+			"GG WP"
+		],
+		[
+			"first to five",
+			30,
+			"FIRST TO FIVE"
+		]
+	],
+	"_fold_letter [char, result]": [
+		[
+			"À",
+			"A"
+		],
+		[
+			"Á",
+			"A"
+		],
+		[
+			"Â",
+			"A"
+		],
+		[
+			"Ã",
+			"A"
+		],
+		[
+			"Ä",
+			"A"
+		],
+		[
+			"Å",
+			"A"
+		],
+		[
+			"Ā",
+			"A"
+		],
+		[
+			"Ă",
+			"A"
+		],
+		[
+			"Ą",
+			"A"
+		],
+		[
+			"Ç",
+			"C"
+		],
+		[
+			"Ć",
+			"C"
+		],
+		[
+			"Ĉ",
+			"C"
+		],
+		[
+			"Ċ",
+			"C"
+		],
+		[
+			"Č",
+			"C"
+		],
+		[
+			"Ð",
+			"D"
+		],
+		[
+			"Ď",
+			"D"
+		],
+		[
+			"Đ",
+			"D"
+		],
+		[
+			"È",
+			"E"
+		],
+		[
+			"É",
+			"E"
+		],
+		[
+			"Ê",
+			"E"
+		],
+		[
+			"Ë",
+			"E"
+		],
+		[
+			"Ē",
+			"E"
+		],
+		[
+			"Ĕ",
+			"E"
+		],
+		[
+			"Ė",
+			"E"
+		],
+		[
+			"Ę",
+			"E"
+		],
+		[
+			"Ě",
+			"E"
+		],
+		[
+			"Ĝ",
+			"G"
+		],
+		[
+			"Ğ",
+			"G"
+		],
+		[
+			"Ġ",
+			"G"
+		],
+		[
+			"Ģ",
+			"G"
+		],
+		[
+			"Ĥ",
+			"H"
+		],
+		[
+			"Ħ",
+			"H"
+		],
+		[
+			"Ì",
+			"I"
+		],
+		[
+			"Í",
+			"I"
+		],
+		[
+			"Î",
+			"I"
+		],
+		[
+			"Ï",
+			"I"
+		],
+		[
+			"Ĩ",
+			"I"
+		],
+		[
+			"Ī",
+			"I"
+		],
+		[
+			"Ĭ",
+			"I"
+		],
+		[
+			"Į",
+			"I"
+		],
+		[
+			"İ",
+			"I"
+		],
+		[
+			"Ĵ",
+			"J"
+		],
+		[
+			"Ķ",
+			"K"
+		],
+		[
+			"Ĺ",
+			"L"
+		],
+		[
+			"Ļ",
+			"L"
+		],
+		[
+			"Ľ",
+			"L"
+		],
+		[
+			"Ŀ",
+			"L"
+		],
+		[
+			"Ł",
+			"L"
+		],
+		[
+			"Ñ",
+			"N"
+		],
+		[
+			"Ń",
+			"N"
+		],
+		[
+			"Ņ",
+			"N"
+		],
+		[
+			"Ň",
+			"N"
+		],
+		[
+			"Ò",
+			"O"
+		],
+		[
+			"Ó",
+			"O"
+		],
+		[
+			"Ô",
+			"O"
+		],
+		[
+			"Õ",
+			"O"
+		],
+		[
+			"Ö",
+			"O"
+		],
+		[
+			"Ø",
+			"O"
+		],
+		[
+			"Ō",
+			"O"
+		],
+		[
+			"Ŏ",
+			"O"
+		],
+		[
+			"Ő",
+			"O"
+		],
+		[
+			"Ŕ",
+			"R"
+		],
+		[
+			"Ŗ",
+			"R"
+		],
+		[
+			"Ř",
+			"R"
+		],
+		[
+			"Ś",
+			"S"
+		],
+		[
+			"Ŝ",
+			"S"
+		],
+		[
+			"Ş",
+			"S"
+		],
+		[
+			"Š",
+			"S"
+		],
+		[
+			"Ţ",
+			"T"
+		],
+		[
+			"Ť",
+			"T"
+		],
+		[
+			"Ŧ",
+			"T"
+		],
+		[
+			"Ù",
+			"U"
+		],
+		[
+			"Ú",
+			"U"
+		],
+		[
+			"Û",
+			"U"
+		],
+		[
+			"Ü",
+			"U"
+		],
+		[
+			"Ũ",
+			"U"
+		],
+		[
+			"Ū",
+			"U"
+		],
+		[
+			"Ŭ",
+			"U"
+		],
+		[
+			"Ů",
+			"U"
+		],
+		[
+			"Ű",
+			"U"
+		],
+		[
+			"Ų",
+			"U"
+		],
+		[
+			"Ŵ",
+			"W"
+		],
+		[
+			"Ý",
+			"Y"
+		],
+		[
+			"Ŷ",
+			"Y"
+		],
+		[
+			"Ÿ",
+			"Y"
+		],
+		[
+			"Ź",
+			"Z"
+		],
+		[
+			"Ż",
+			"Z"
+		],
+		[
+			"Ž",
+			"Z"
+		],
+		[
+			"Æ",
+			"AE"
+		],
+		[
+			"Œ",
+			"OE"
+		],
+		[
+			"ß",
+			"SS"
+		],
+		[
+			"Þ",
+			"TH"
+		],
+		[
+			"A",
+			""
+		],
+		[
+			"a",
+			""
+		],
+		[
+			"à",
+			""
+		],
+		[
+			"ẞ",
+			""
+		],
+		[
+			"ß",
+			"SS"
+		],
+		[
+			"Ø",
+			"O"
+		],
+		[
+			"ø",
+			""
+		],
+		[
+			"€",
+			""
+		],
+		[
+			"😀",
+			""
+		]
+	],
+	"random_name": [
+		{
+			"seed": 1,
+			"names": [
+				"SHADOWFALCON41",
+				"LUCKYFOX60",
+				"BLAZEBEAR31",
+				"FROSTBEAR86",
+				"TURBOJACKAL58"
+			]
+		},
+		{
+			"seed": 2,
+			"names": [
+				"RAPIDCOBRA04",
+				"GOLDRAVEN08",
+				"GOLDRHINO73",
+				"DUSTYHAWK45",
+				"TURBOPUMA44"
+			]
+		},
+		{
+			"seed": 3,
+			"names": [
+				"ROGUELYNX49",
+				"GHOSTJACKAL25",
+				"DUSTYRHINO44",
+				"GOLDBISON59",
+				"REDRAVEN57"
+			]
+		},
+		{
+			"seed": 42,
+			"names": [
+				"SHADOWTIGER57",
+				"REDFALCON82",
+				"TURBOSHARK37",
+				"WILDCOBRA94",
+				"GHOSTRAVEN29"
+			]
+		},
+		{
+			"seed": 12345,
+			"names": [
+				"GOLDVIPER79",
+				"SWIFTEAGLE25",
+				"SILENTFALCON83",
+				"NIGHTHAWK83",
+				"GOLDRHINO60"
+			]
+		},
+		{
+			"seed": 987654321,
+			"names": [
+				"TURBOHAWK66",
+				"GHOSTPUMA14",
+				"RAPIDVIPER55",
+				"DUSTYLYNX59",
+				"SWIFTJACKAL24"
+			]
+		}
+	],
+	"level [xp, level(), level_progress()]": [
+		[
+			0,
+			1,
+			0.0
+		],
+		[
+			1,
+			1,
+			0.002
+		],
+		[
+			499,
+			1,
+			0.998
+		],
+		[
+			500,
+			2,
+			0.0
+		],
+		[
+			501,
+			2,
+			0.002
+		],
+		[
+			999,
+			2,
+			0.998
+		],
+		[
+			1000,
+			3,
+			0.0
+		],
+		[
+			1250,
+			3,
+			0.5
+		],
+		[
+			12345,
+			25,
+			0.69
+		],
+		[
+			1000000000,
+			2000001,
+			0.0
+		]
+	],
+	"mode_name [current mode, m, result]": [
+		[
+			"training",
+			"",
+			"TRAINING GROUND"
+		],
+		[
+			"training",
+			"training",
+			"TRAINING GROUND"
+		],
+		[
+			"training",
+			"lonewolf",
+			"LONE WOLF"
+		],
+		[
+			"training",
+			"duo",
+			"LONE WOLF DUO"
+		],
+		[
+			"training",
+			"squad",
+			"LONE WOLF SQUAD"
+		],
+		[
+			"training",
+			"battle",
+			"TRAINING GROUND"
+		],
+		[
+			"lonewolf",
+			"",
+			"LONE WOLF"
+		],
+		[
+			"lonewolf",
+			"training",
+			"TRAINING GROUND"
+		],
+		[
+			"lonewolf",
+			"lonewolf",
+			"LONE WOLF"
+		],
+		[
+			"lonewolf",
+			"duo",
+			"LONE WOLF DUO"
+		],
+		[
+			"lonewolf",
+			"squad",
+			"LONE WOLF SQUAD"
+		],
+		[
+			"lonewolf",
+			"battle",
+			"TRAINING GROUND"
+		]
+	],
+	"mode = \"battle\" stores": "training",
+	"team_type": [
+		{
+			"set_team_type": "",
+			"team_size": 1,
+			"duel": false,
+			"team_type(lonewolf)": "solo",
+			"team_type(training)": "solo"
+		},
+		{
+			"set_team_type": "duel",
+			"team_size": 1,
+			"duel": true,
+			"team_type(lonewolf)": "duel",
+			"team_type(training)": "solo"
+		},
+		{
+			"set_team_type": "squad",
+			"team_size": 4,
+			"duel": false,
+			"team_type(lonewolf)": "squad",
+			"team_type(training)": "squad"
+		},
+		{
+			"set_team_type": "bogus",
+			"team_size": 4,
+			"duel": false,
+			"team_type(lonewolf)": "squad",
+			"team_type(training)": "squad"
+		},
+		{
+			"set_team_type": "duo",
+			"team_size": 2,
+			"duel": false,
+			"team_type(lonewolf)": "duo",
+			"team_type(training)": "duo"
+		},
+		{
+			"set_team_type": "solo",
+			"team_size": 1,
+			"duel": false,
+			"team_type(lonewolf)": "solo",
+			"team_type(training)": "solo"
+		},
+		{
+			"set_team_type": "duel",
+			"team_size": 1,
+			"duel": true,
+			"team_type(lonewolf)": "duel",
+			"team_type(training)": "solo"
+		}
+	],
+	"team_size = n [n, stored, read]": [
+		[
+			1,
+			1,
+			1
+		],
+		[
+			2,
+			2,
+			2
+		],
+		[
+			3,
+			1,
+			1
+		],
+		[
+			4,
+			4,
+			4
+		],
+		[
+			0,
+			1,
+			1
+		],
+		[
+			8,
+			1,
+			1
+		],
+		[
+			-1,
+			1,
+			1
+		]
+	],
+	"vibration_on [kind, result]": [
+		[
+			"footsteps",
+			true
+		],
+		[
+			"damage",
+			false
+		],
+		[
+			"shooting",
+			false
+		],
+		[
+			"lobby",
+			true
+		],
+		[
+			"nope",
+			false
+		],
+		[
+			"",
+			false
+		]
+	],
+	"rounds_to_win": [
+		{
+			"room_rules": {},
+			"offline": 5,
+			"online": 5
+		},
+		{
+			"room_rules": {
+				"rounds": 3
+			},
+			"offline": 5,
+			"online": 3
+		},
+		{
+			"room_rules": {
+				"rounds": 0
+			},
+			"offline": 5,
+			"online": 1
+		},
+		{
+			"room_rules": {
+				"rounds": 9
+			},
+			"offline": 5,
+			"online": 7
+		},
+		{
+			"room_rules": {
+				"rounds": 3.7
+			},
+			"offline": 5,
+			"online": 3
+		},
+		{
+			"room_rules": {
+				"rounds": "x"
+			},
+			"offline": 5,
+			"online": 1
+		},
+		{
+			"room_rules": {
+				"ammo": true
+			},
+			"offline": 5,
+			"online": 5
+		}
+	],
+	"is_player_id": [
+		{
+			"input": {
+				"value": "d2464f4e7cb5d72b55bab358b67435fa",
+				"types": "String"
+			},
+			"is_player_id": true
+		},
+		{
+			"input": {
+				"value": "0123456789ABCDEF0123456789abcdef",
+				"types": "String"
+			},
+			"is_player_id": false
+		},
+		{
+			"input": {
+				"value": 42,
+				"types": "int"
+			},
+			"is_player_id": false
+		},
+		{
+			"input": {
+				"value": 3.0,
+				"types": "float"
+			},
+			"is_player_id": false
+		},
+		{
+			"input": {
+				"value": null,
+				"types": "Nil"
+			},
+			"is_player_id": false
+		},
+		{
+			"input": {
+				"value": [],
+				"types": []
+			},
+			"is_player_id": false
+		},
+		{
+			"input": {
+				"value": {},
+				"types": {}
+			},
+			"is_player_id": false
+		},
+		{
+			"input": {
+				"value": "",
+				"types": "String"
+			},
+			"is_player_id": false
+		},
+		{
+			"input": {
+				"value": true,
+				"types": "bool"
+			},
+			"is_player_id": false
+		}
+	],
+	"fps_options_for [hz, options]": [
+		[
+			60.0,
+			[
+				30,
+				60
+			]
+		],
+		[
+			59.94,
+			[
+				30,
+				60
+			]
+		],
+		[
+			50.0,
+			[
+				30,
+				60
+			]
+		],
+		[
+			90.0,
+			[
+				30,
+				60,
+				90
+			]
+		],
+		[
+			89.0,
+			[
+				30,
+				60,
+				90
+			]
+		],
+		[
+			88.0,
+			[
+				30,
+				60,
+				90
+			]
+		],
+		[
+			120.0,
+			[
+				30,
+				60,
+				90,
+				120
+			]
+		],
+		[
+			119.88,
+			[
+				30,
+				60,
+				90,
+				120
+			]
+		],
+		[
+			144.0,
+			[
+				30,
+				60,
+				90,
+				120
+			]
+		],
+		[
+			0.0,
+			[
+				30,
+				60
+			]
+		],
+		[
+			-1.0,
+			[
+				30,
+				60
+			]
+		]
+	],
+	"team_mate_name": [
+		{
+			"team_match": {},
+			"team_mate_name": ""
+		},
+		{
+			"team_match": {
+				"roster": "junk"
+			},
+			"team_mate_name": ""
+		},
+		{
+			"team_match": {
+				"my_slot": 0,
+				"roster": [
+					{
+						"slot": 0,
+						"team": 0,
+						"bot": false,
+						"name": "ME"
+					},
+					{
+						"slot": 1,
+						"team": 0,
+						"bot": false,
+						"name": "BUDDY"
+					},
+					{
+						"slot": 2,
+						"team": 1,
+						"bot": false,
+						"name": "FOE"
+					}
+				]
+			},
+			"team_mate_name": "BUDDY"
+		},
+		{
+			"team_match": {
+				"my_slot": 1,
+				"roster": [
+					{
+						"slot": 0,
+						"team": 0,
+						"bot": true,
+						"name": "BOT A"
+					},
+					{
+						"slot": 1,
+						"team": 0,
+						"bot": false,
+						"name": "ME"
+					}
+				]
+			},
+			"team_mate_name": ""
+		},
+		{
+			"team_match": {
+				"my_slot": 2,
+				"roster": [
+					{
+						"slot": 0,
+						"team": 1,
+						"name": "NO BOT KEY"
+					},
+					{
+						"slot": 2,
+						"team": 1,
+						"bot": false
+					},
+					{
+						"slot": 3,
+						"team": 1,
+						"bot": false
+					}
+				]
+			},
+			"team_mate_name": "PLAYER"
+		}
+	]
+}

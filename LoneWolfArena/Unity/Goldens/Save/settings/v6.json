@@ -1,0 +1,11 @@
+{
+	"dynamic_joystick": false,
+	"freelook_button": true,
+	"minimap_turns": false,
+	"settings_version": 6,
+	"vibrate_damage": true,
+	"vibrate_footsteps": false,
+	"vibration": false,
+	"voice_chat": true,
+	"vol_sfx": 33
+}

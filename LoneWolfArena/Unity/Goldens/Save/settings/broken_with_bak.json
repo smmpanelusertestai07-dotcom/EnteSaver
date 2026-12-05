@@ -1,0 +1,10 @@
+{
+	"aim_precision": 2,
+	"challenges_from": 2,
+	"chat": false,
+	"damage_color": 1,
+	"damage_direction": false,
+	"damage_numbers": false,
+	"damage_style": 1,
+	"difficulty": 2,
+	"direct_connect": false,

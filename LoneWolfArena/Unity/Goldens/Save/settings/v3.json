@@ -1,0 +1,11 @@
+{
+	"difficulty": 2,
+	"dynamic_joystick": true,
+	"graphics": 0,
+	"sens_general": 110,
+	"sens_reddot": 95,
+	"settings_version": 3,
+	"show_fps": true,
+	"vibration": false,
+	"vol_music": 30
+}
