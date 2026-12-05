@@ -1,0 +1,308 @@
+# Wolf Arena social goldens: scripts/cloud.gd, the social lane's sections (lobby, DUO / SQUAD, QUICK MATCH, friends, cards, chat, rooms, GROUPS, GROUP CODE, matchmaking, the all-human match) at the Godot pin 19eeff1, made by Goldens/Social/make_social.gd (Godot 4.7.2-stable (official)).
+# A case a line: <fn> TAB <args JSON> TAB <out JSON>; a number without ".", "e" or "E" is an int (long), any other a float (double), with every digit.
+# Dictionaries keep Godot's order; INF is spelled 1e99999 and -INF -1e99999; a string's control characters are raw but \b \t \n \f \r and \v (U+000B). See make_social.gd for how each case is made.
+# team_byte / team_from_byte: the byte after a team invite's 80 key bytes
+team_byte	[-1,false,false]	-1
+team_byte	[-1,false,true]	-1
+team_byte	[-1,true,false]	-1
+team_byte	[-1,true,true]	-1
+team_byte	[0,false,false]	-1
+team_byte	[0,false,true]	-1
+team_byte	[0,true,false]	-1
+team_byte	[0,true,true]	-1
+team_byte	[1,false,false]	-1
+team_byte	[1,false,true]	-1
+team_byte	[1,true,false]	-1
+team_byte	[1,true,true]	-1
+team_byte	[2,false,false]	2
+team_byte	[2,false,true]	18
+team_byte	[2,true,false]	10
+team_byte	[2,true,true]	-1
+team_byte	[3,false,false]	-1
+team_byte	[3,false,true]	-1
+team_byte	[3,true,false]	-1
+team_byte	[3,true,true]	-1
+team_byte	[4,false,false]	4
+team_byte	[4,false,true]	20
+team_byte	[4,true,false]	12
+team_byte	[4,true,true]	-1
+team_byte	[5,false,false]	-1
+team_byte	[5,false,true]	-1
+team_byte	[5,true,false]	-1
+team_byte	[5,true,true]	-1
+team_byte	[6,false,false]	-1
+team_byte	[6,false,true]	-1
+team_byte	[6,true,false]	-1
+team_byte	[6,true,true]	-1
+team_byte	[8,false,false]	-1
+team_byte	[8,false,true]	-1
+team_byte	[8,true,false]	-1
+team_byte	[8,true,true]	-1
+team_byte	[10,false,false]	-1
+team_byte	[10,false,true]	-1
+team_byte	[10,true,false]	-1
+team_byte	[10,true,true]	-1
+team_byte	[12,false,false]	-1
+team_byte	[12,false,true]	-1
+team_byte	[12,true,false]	-1
+team_byte	[12,true,true]	-1
+team_byte	[18,false,false]	-1
+team_byte	[18,false,true]	-1
+team_byte	[18,true,false]	-1
+team_byte	[18,true,true]	-1
+team_byte	[20,false,false]	-1
+team_byte	[20,false,true]	-1
+team_byte	[20,true,false]	-1
+team_byte	[20,true,true]	-1
+team_from_byte	[-3]	{}
+team_from_byte	[-2]	{}
+team_from_byte	[-1]	{}
+team_from_byte	[0]	{}
+team_from_byte	[1]	{}
+team_from_byte	[2]	{"size":2,"coop":false,"quick":false}
+team_from_byte	[3]	{}
+team_from_byte	[4]	{"size":4,"coop":false,"quick":false}
+team_from_byte	[5]	{}
+team_from_byte	[6]	{}
+team_from_byte	[7]	{}
+team_from_byte	[8]	{}
+team_from_byte	[9]	{}
+team_from_byte	[10]	{"size":2,"coop":true,"quick":false}
+team_from_byte	[11]	{}
+team_from_byte	[12]	{"size":4,"coop":true,"quick":false}
+team_from_byte	[13]	{}
+team_from_byte	[14]	{}
+team_from_byte	[15]	{}
+team_from_byte	[16]	{}
+team_from_byte	[17]	{}
+team_from_byte	[18]	{"size":2,"coop":false,"quick":true}
+team_from_byte	[19]	{}
+team_from_byte	[20]	{"size":4,"coop":false,"quick":true}
+team_from_byte	[21]	{}
+team_from_byte	[22]	{}
+team_from_byte	[23]	{}
+team_from_byte	[24]	{}
+team_from_byte	[25]	{}
+team_from_byte	[26]	{}
+team_from_byte	[27]	{}
+team_from_byte	[28]	{}
+team_from_byte	[29]	{}
+team_from_byte	[30]	{}
+team_from_byte	[31]	{}
+team_from_byte	[32]	{}
+team_from_byte	[33]	{}
+team_from_byte	[34]	{}
+team_from_byte	[40]	{}
+team_from_byte	[64]	{}
+team_from_byte	[66]	{}
+team_from_byte	[255]	{}
+team_from_byte	[256]	{}
+team_from_byte	[258]	{}
+team_from_byte	[-14]	{}
+team_from_byte	[-18]	{}
+team_from_byte	[2147483647]	{}
+team_from_byte	[-2147483648]	{}
+# the lobby: the announce and bye texts, when the regular announce is needed
+hello_text	["0123456789abcdef0123456789abcdef","SWIFTWOLF42","neon",false,1793800000123]	"hi|0123456789abcdef0123456789abcdef|SWIFTWOLF42|neon|0|1793800000123"
+hello_text	["0123456789abcdef0123456789abcdef","SWIFTWOLF42","neon",true,1793800000124]	"hi|0123456789abcdef0123456789abcdef|SWIFTWOLF42|neon|1|1793800000124"
+hello_text	["fedcba9876543210fedcba9876543210","","",false,0]	"hi|fedcba9876543210fedcba9876543210|||0|0"
+hello_text	["fedcba9876543210fedcba9876543210","JOSÉ 😀|X","wolf",true,-1]	"hi|fedcba9876543210fedcba9876543210|JOSÉ 😀|X|wolf|1|-1"
+hello_text	["","A","b",false,9007199254740993]	"hi||A|b|0|9007199254740993"
+bye_text	["0123456789abcdef0123456789abcdef",1793800000123]	"bye|0123456789abcdef0123456789abcdef|1793800000123"
+bye_text	["fedcba9876543210fedcba9876543210",0]	"bye|fedcba9876543210fedcba9876543210|0"
+bye_text	["",-7]	"bye||-7"
+presence_needed	[0,0]	true
+presence_needed	[0,149999]	true
+presence_needed	[0,150000]	false
+presence_needed	[0,150001]	false
+presence_needed	[1,999999999]	true
+presence_needed	[3,-5]	true
+presence_needed	[-1,150000]	false
+# challenges, team invites, group invites: what they sign
+team_invite_text	["0123456789abcdef0123456789abcdef","fedcba9876543210fedcba9876543210","QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w=="]	"tinv|0123456789abcdef0123456789abcdef|fedcba9876543210fedcba9876543210|QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w=="
+invite_text	["0123456789abcdef0123456789abcdef","fedcba9876543210fedcba9876543210","QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w=="]	"inv|0123456789abcdef0123456789abcdef|fedcba9876543210fedcba9876543210|QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w=="
+group_invite_text	["0123456789abcdef0123456789abcdef","fedcba9876543210fedcba9876543210","QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==",false]	"ginv|0123456789abcdef0123456789abcdef|fedcba9876543210fedcba9876543210|QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w=="
+group_invite_text	["0123456789abcdef0123456789abcdef","fedcba9876543210fedcba9876543210","QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==",true]	"ginv2|0123456789abcdef0123456789abcdef|fedcba9876543210fedcba9876543210|QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w=="
+team_invite_text	["","",""]	"tinv|||"
+invite_text	["","",""]	"inv|||"
+group_invite_text	["","","",false]	"ginv|||"
+group_invite_text	["","","",true]	"ginv2|||"
+team_invite_text	["0123456789abcdef0123456789abcdef","fedcba9876543210fedcba9876543210","a|b"]	"tinv|0123456789abcdef0123456789abcdef|fedcba9876543210fedcba9876543210|a|b"
+invite_text	["0123456789abcdef0123456789abcdef","fedcba9876543210fedcba9876543210","a|b"]	"inv|0123456789abcdef0123456789abcdef|fedcba9876543210fedcba9876543210|a|b"
+group_invite_text	["0123456789abcdef0123456789abcdef","fedcba9876543210fedcba9876543210","a|b",false]	"ginv|0123456789abcdef0123456789abcdef|fedcba9876543210fedcba9876543210|a|b"
+group_invite_text	["0123456789abcdef0123456789abcdef","fedcba9876543210fedcba9876543210","a|b",true]	"ginv2|0123456789abcdef0123456789abcdef|fedcba9876543210fedcba9876543210|a|b"
+group_invite_signs	[{}]	false
+group_invite_signs	[{"v":null}]	false
+group_invite_signs	[{"v":1.0}]	false
+group_invite_signs	[{"v":2.0}]	true
+group_invite_signs	[{"v":2.5}]	true
+group_invite_signs	[{"v":1.99}]	false
+group_invite_signs	[{"v":3.0}]	true
+group_invite_signs	[{"v":-2.0}]	false
+group_invite_signs	[{"v":"2"}]	false
+group_invite_signs	[{"v":true}]	false
+group_invite_signs	[{"v":[2.0]}]	false
+group_invite_signs	[{"v":1e99999}]	true
+# QUICK MATCH and matchmaking: what a seek, a gseek and a gmatch sign (saw / m / roster as the wire gives them, floats)
+seek_text	["0123456789abcdef0123456789abcdef",0,[],"",1793800000123]	"seek|0123456789abcdef0123456789abcdef|0|[]||1793800000123"
+seek_text	["0123456789abcdef0123456789abcdef",2,["fedcba9876543210fedcba98765432100a1b2c3d"],"0a1b2c3d",1793800000123]	"seek|0123456789abcdef0123456789abcdef|2|[\"fedcba9876543210fedcba98765432100a1b2c3d\"]|0a1b2c3d|1793800000123"
+seek_text	["fedcba9876543210fedcba9876543210",4,["x",1.0,null,{"b":1.0,"a":2.0},[2.5],true],"ffffffff",-1]	"seek|fedcba9876543210fedcba9876543210|4|[\"x\",1.0,null,{\"a\":2.0,\"b\":1.0},[2.5],true]|ffffffff|-1"
+gseek_text	["0123456789abcdef0123456789abcdef",2,[["0123456789abcdef0123456789abcdef","SWIFT","neon"]],[],"0a1b2c3d",1793800000123]	"gseek|0123456789abcdef0123456789abcdef|2|[[\"0123456789abcdef0123456789abcdef\",\"SWIFT\",\"neon\"]]|[]|0a1b2c3d|1793800000123"
+gseek_text	["fedcba9876543210fedcba9876543210",4,[["fedcba9876543210fedcba9876543210","X","default"],["00000000000000000000000000000000","Y","wolf"]],["0123456789abcdef0123456789abcdef0a1b2c3d"],"",5]	"gseek|fedcba9876543210fedcba9876543210|4|[[\"fedcba9876543210fedcba9876543210\",\"X\",\"default\"],[\"00000000000000000000000000000000\",\"Y\",\"wolf\"]]|[\"0123456789abcdef0123456789abcdef0a1b2c3d\"]||5"
+gseek_text	["fedcba9876543210fedcba9876543210",2,{"b":[1.0,2.0],"a":1.5},["x",1.0,null,{"b":1.0,"a":2.0},[2.5],true],"c",0]	"gseek|fedcba9876543210fedcba9876543210|2|{\"a\":1.5,\"b\":[1.0,2.0]}|[\"x\",1.0,null,{\"a\":2.0,\"b\":1.0},[2.5],true]|c|0"
+gmatch_text	["0123456789abcdef0123456789abcdef","fedcba9876543210fedcba9876543210","QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==",[]]	"gmatch|0123456789abcdef0123456789abcdef|fedcba9876543210fedcba9876543210|QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==|[]"
+gmatch_text	["0123456789abcdef0123456789abcdef","fedcba9876543210fedcba9876543210","QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==",[[0,"0123456789abcdef0123456789abcdef","SWIFT","neon",0],[2,"fedcba9876543210fedcba9876543210","Y","wolf",1]]]	"gmatch|0123456789abcdef0123456789abcdef|fedcba9876543210fedcba9876543210|QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==|[[0,\"0123456789abcdef0123456789abcdef\",\"SWIFT\",\"neon\",0],[2,\"fedcba9876543210fedcba9876543210\",\"Y\",\"wolf\",1]]"
+gmatch_text	["0123456789abcdef0123456789abcdef","fedcba9876543210fedcba9876543210","QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==",[[0.0,"0123456789abcdef0123456789abcdef","S","neon",0.0],{"k":1.0,"a":[true]}]]	"gmatch|0123456789abcdef0123456789abcdef|fedcba9876543210fedcba9876543210|QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==|[[0.0,\"0123456789abcdef0123456789abcdef\",\"S\",\"neon\",0.0],{\"a\":[true],\"k\":1.0}]"
+# group room messages and the all-human match: what the leader's signature and the members' tags cover
+group_msg_text	["00112233445566778899aabbccddeeff","0123456789abcdef0123456789abcdef",1,{"k":"groster","members":[["0123456789abcdef0123456789abcdef","S","neon",0,0]],"size":2,"sg":"x","f":"0123456789abcdef0123456789abcdef","n":7}]	"grp|00112233445566778899aabbccddeeff|0123456789abcdef0123456789abcdef|1|{\"k\":\"groster\",\"members\":[[\"0123456789abcdef0123456789abcdef\",\"S\",\"neon\",0.0,0.0]],\"size\":2.0}"
+group_msg_text	["00112233445566778899aabbccddeeff","fedcba9876543210fedcba9876543210",1793800000123,{}]	"grp|00112233445566778899aabbccddeeff|fedcba9876543210fedcba9876543210|1793800000123|{}"
+group_msg_text	["00112233445566778899aabbccddeeff","0123456789abcdef0123456789abcdef",-1,{"z":{"b":2,"a":[1,2.5,"x"]},"a":null,"m":true}]	"grp|00112233445566778899aabbccddeeff|0123456789abcdef0123456789abcdef|-1|{\"a\":null,\"m\":true,\"z\":{\"a\":[1.0,2.5,\"x\"],\"b\":2.0}}"
+group_msg_text	["00112233445566778899aabbccddeeff","0123456789abcdef0123456789abcdef",3,{"k":"gchat","t":"HI","ts":1793800000.0,"n":3.0}]	"grp|00112233445566778899aabbccddeeff|0123456789abcdef0123456789abcdef|3|{\"k\":\"gchat\",\"t\":\"HI\",\"ts\":1793800000.0}"
+mk_text	["00112233445566778899aabbccddeeff","0123456789abcdef0123456789abcdef",1,{}]	"mk|00112233445566778899aabbccddeeff|0123456789abcdef0123456789abcdef|1|{}"
+mk_text	["00112233445566778899aabbccddeeff","0123456789abcdef0123456789abcdef",17,{"fedcba9876543210fedcba9876543210":"d3JhcA==","00000000000000000000000000000000":"eA=="}]	"mk|00112233445566778899aabbccddeeff|0123456789abcdef0123456789abcdef|17|{\"00000000000000000000000000000000\":\"eA==\",\"fedcba9876543210fedcba9876543210\":\"d3JhcA==\"}"
+mk_text	["","",-1,{"z":1,"a":[1.5,null]}]	"mk|||-1|{\"a\":[1.5,null],\"z\":1}"
+mk_body	["00112233445566778899aabbccddeeff","0123456789abcdef0123456789abcdef",3,{"k":"ev","a":"tag","f":"0123456789abcdef0123456789abcdef","n":3,"d":[1,2.5,"x"],"ts":1793800000123},true]	"00112233445566778899aabbccddeeff|0123456789abcdef0123456789abcdef|3|{\"d\":[1,2.5,\"x\"],\"k\":\"ev\",\"ts\":1793800000123}"
+mk_body	["00112233445566778899aabbccddeeff","fedcba9876543210fedcba9876543210",0,{},true]	"00112233445566778899aabbccddeeff|fedcba9876543210fedcba9876543210|0|{}"
+mk_body	["00112233445566778899aabbccddeeff","0123456789abcdef0123456789abcdef",9,{"k":"chat","t":"GG","x":{"b":1.0,"a":2.0}},true]	"00112233445566778899aabbccddeeff|0123456789abcdef0123456789abcdef|9|{\"k\":\"chat\",\"t\":\"GG\",\"x\":{\"a\":2.0,\"b\":1.0}}"
+mk_body	["00112233445566778899aabbccddeeff","0123456789abcdef0123456789abcdef",3,{"k":"ev","a":"tag","f":"0123456789abcdef0123456789abcdef","n":3,"d":[1,2.5,"x"],"ts":1793800000123},false]	"00112233445566778899aabbccddeeff|0123456789abcdef0123456789abcdef|3|{\"d\":[1.0,2.5,\"x\"],\"k\":\"ev\",\"ts\":1793800000123.0}"
+mk_body	["00112233445566778899aabbccddeeff","fedcba9876543210fedcba9876543210",0,{},false]	"00112233445566778899aabbccddeeff|fedcba9876543210fedcba9876543210|0|{}"
+mk_body	["00112233445566778899aabbccddeeff","0123456789abcdef0123456789abcdef",9,{"k":"chat","t":"GG","x":{"b":1.0,"a":2.0}},false]	"00112233445566778899aabbccddeeff|0123456789abcdef0123456789abcdef|9|{\"k\":\"chat\",\"t\":\"GG\",\"x\":{\"a\":2.0,\"b\":1.0}}"
+# custom rooms: what a host signs in an answer and in its room's own messages; the counter off the wire; rules_from (RoomRules.sanitize: its gun ids are weapons.gd's, CATCH-UP guns)
+room_answer_text	["rin","123456","fedcba9876543210fedcba9876543210","0a1b2c3d",false,"QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==",-1]	"ra|rin|123456|fedcba9876543210fedcba9876543210|0a1b2c3d|0|QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w=="
+room_answer_text	["rno","123456","fedcba9876543210fedcba9876543210","",true,"",-1]	"ra|rno|123456|fedcba9876543210fedcba9876543210||1|"
+room_answer_text	["rin","000000","fedcba9876543210fedcba9876543210","an",false,"QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==",0]	"ra|rin|000000|fedcba9876543210fedcba9876543210|an|0|QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==|hn0"
+room_answer_text	["rin","999999","fedcba9876543210fedcba9876543210","an",true,"QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==",1793800000123]	"ra|rin|999999|fedcba9876543210fedcba9876543210|an|1|QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==|hn1793800000123"
+answer_counter	[null]	-1
+answer_counter	[0.0]	0
+answer_counter	[1.0]	1
+answer_counter	[7.0]	7
+answer_counter	[2.5]	-1
+answer_counter	[-1.0]	-1
+answer_counter	[9e+15]	9000000000000000
+answer_counter	[9.000000000000001e+15]	-1
+answer_counter	[1e+16]	-1
+answer_counter	["5"]	-1
+answer_counter	[true]	-1
+answer_counter	[[]]	-1
+answer_counter	[1e99999]	-1
+room_ctl_text	["00112233445566778899aabbccddeeff",0,"{}"]	"rc|00112233445566778899aabbccddeeff|0|{}"
+room_ctl_text	["00112233445566778899aabbccddeeff",1793800000123,"{\"k\":\"rkick\",\"id\":\"fedcba9876543210fedcba9876543210\"}"]	"rc|00112233445566778899aabbccddeeff|1793800000123|{\"k\":\"rkick\",\"id\":\"fedcba9876543210fedcba9876543210\"}"
+room_ctl_text	["",-5,""]	"rc||-5|"
+rules_from	[null]	{"rounds":5,"ammo":false,"walls":false,"frags":false,"throw":true,"hp":200,"speed":100,"jump":100,"gun":"pick","gun_id":"ar","zone":true,"aim":true,"name":""}
+rules_from	[{}]	{"rounds":5,"ammo":false,"walls":false,"frags":false,"throw":true,"hp":200,"speed":100,"jump":100,"gun":"pick","gun_id":"ar","zone":true,"aim":true,"name":""}
+rules_from	[{"rounds":3.0}]	{"rounds":3,"ammo":false,"walls":false,"frags":false,"throw":true,"hp":200,"speed":100,"jump":100,"gun":"pick","gun_id":"ar","zone":true,"aim":true,"name":""}
+rules_from	[[1.0,2.0]]	{"rounds":5,"ammo":false,"walls":false,"frags":false,"throw":true,"hp":200,"speed":100,"jump":100,"gun":"pick","gun_id":"ar","zone":true,"aim":true,"name":""}
+rules_from	["rules"]	{"rounds":5,"ammo":false,"walls":false,"frags":false,"throw":true,"hp":200,"speed":100,"jump":100,"gun":"pick","gun_id":"ar","zone":true,"aim":true,"name":""}
+rules_from	[{"rounds":9.7,"hp":150.0,"speed":77.0,"jump":200.0,"gun":"random","throw":false,"zone":0.0,"aim":"no","ammo":true,"walls":false,"frags":true,"gun_id":"sniper","name":"my  room's  ok","extra":1.0}]	{"rounds":7,"ammo":true,"walls":false,"frags":true,"throw":false,"hp":150,"speed":100,"jump":200,"gun":"random","gun_id":"sniper","zone":true,"aim":true,"name":"MY  ROOM'S  OK"}
+rules_from	[{"rounds":"3","hp":150.5,"speed":[],"gun":"fixed","gun_id":"nope","name":5.0}]	{"rounds":5,"ammo":false,"walls":false,"frags":false,"throw":true,"hp":200,"speed":100,"jump":100,"gun":"fixed","gun_id":"ar","zone":true,"aim":true,"name":""}
+# player cards: what each version signs, the career summary, card_key, card_json (signatures as placeholders)
+card_text	["0123456789abcdef0123456789abcdef","SWIFTWOLF42","neon",1793800000]	"card|0123456789abcdef0123456789abcdef|SWIFTWOLF42|neon|1793800000"
+card_text	["0123456789abcdef0123456789abcdef","","",0]	"card|0123456789abcdef0123456789abcdef|||0"
+card_text	["fedcba9876543210fedcba9876543210","JOSÉ|😀","nope",-1]	"card|fedcba9876543210fedcba9876543210|JOSÉ|😀|nope|-1"
+card2_text	["0123456789abcdef0123456789abcdef","SWIFTWOLF42","neon","royal","hive",12,"ONE MORE ROUND",1793800000]	"card2|0123456789abcdef0123456789abcdef|SWIFTWOLF42|neon|royal|hive|12|ONE MORE ROUND|1793800000"
+card3_text	["0123456789abcdef0123456789abcdef","SWIFTWOLF42","neon","royal","hive",12,"ONE MORE ROUND","12,5,40,150,33",1793800000]	"card3|0123456789abcdef0123456789abcdef|SWIFTWOLF42|neon|royal|hive|12|ONE MORE ROUND|12,5,40,150,33|1793800000"
+card2_text	["0123456789abcdef0123456789abcdef","","","","",0,"",0]	"card2|0123456789abcdef0123456789abcdef|||||0||0"
+card3_text	["0123456789abcdef0123456789abcdef","","","","",0,"","12,5,40,150,33",0]	"card3|0123456789abcdef0123456789abcdef|||||0||12,5,40,150,33|0"
+card2_text	["fedcba9876543210fedcba9876543210","X","wolf","night_mask","champion",-5,"GG, WP!",9007199254740993]	"card2|fedcba9876543210fedcba9876543210|X|wolf|night_mask|champion|-5|GG, WP!|9007199254740993"
+card3_text	["fedcba9876543210fedcba9876543210","X","wolf","night_mask","champion",-5,"GG, WP!","12,5,40,150,33",9007199254740993]	"card3|fedcba9876543210fedcba9876543210|X|wolf|night_mask|champion|-5|GG, WP!|12,5,40,150,33|9007199254740993"
+waiting_text	["frq","0123456789abcdef0123456789abcdef","fedcba9876543210fedcba9876543210",1793800000]	"frq|0123456789abcdef0123456789abcdef|fedcba9876543210fedcba9876543210|1793800000"
+waiting_text	["fra","fedcba9876543210fedcba9876543210","0123456789abcdef0123456789abcdef",0]	"fra|fedcba9876543210fedcba9876543210|0123456789abcdef0123456789abcdef|0"
+waiting_text	["","","",-1]	"|||-1"
+career_summary	[{}]	{"matches":0,"wins":0,"kills":0,"kd":-1,"hs":-1}
+career_summary	[{"matches":10,"wins":4,"kills":25,"deaths":10,"headshots":7,"hits":50}]	{"matches":10,"wins":4,"kills":25,"kd":250,"hs":14}
+career_summary	[{"matches":3,"wins":9,"kills":5,"deaths":0,"headshots":0,"hits":0}]	{"matches":3,"wins":3,"kills":5,"kd":500,"hs":-1}
+career_summary	[{"matches":1,"wins":0,"kills":1,"deaths":8,"headshots":1,"hits":8}]	{"matches":1,"wins":0,"kills":1,"kd":13,"hs":13}
+career_summary	[{"matches":1,"wins":0,"kills":1,"deaths":3,"headshots":1,"hits":3}]	{"matches":1,"wins":0,"kills":1,"kd":33,"hs":33}
+career_summary	[{"matches":5.9,"wins":"3","kills":-4,"deaths":null,"headshots":9,"hits":4}]	{"matches":5,"wins":0,"kills":0,"kd":-1,"hs":100}
+career_summary	[{"matches":2000000000,"wins":2000000000,"kills":1500000000,"deaths":1,"headshots":5,"hits":7}]	{"matches":1000000000,"wins":1000000000,"kills":1000000000,"kd":100000000000,"hs":71}
+career_summary	[{"matches":7,"wins":2,"kills":0,"deaths":4,"headshots":0,"hits":0,"name":"X"}]	{"matches":7,"wins":2,"kills":0,"kd":0,"hs":-1}
+career_summary	[{"matches":4,"wins":1,"kills":3,"deaths":2,"headshots":2.5,"hits":4.0}]	{"matches":4,"wins":1,"kills":3,"kd":150,"hs":50}
+career_text	[{}]	"-"
+career_text	[{"matches":10,"wins":4,"kills":25,"kd":250,"hs":14}]	"10,4,25,250,14"
+career_text	[{"matches":1.5,"wins":0,"kills":2.9,"kd":-1,"hs":-1}]	"1,0,2,-1,-1"
+career_from	[null]	null
+career_from	["x"]	null
+career_from	[[]]	null
+career_from	[{}]	{}
+career_from	[{"matches":10.0,"wins":4.0,"kills":25.0,"kd":250.0,"hs":14.0}]	{"matches":10,"wins":4,"kills":25,"kd":250,"hs":14}
+career_from	[{"matches":10.0,"wins":4.0,"kills":25.0,"kd":250.0}]	null
+career_from	[{"matches":10.0,"wins":4.0,"kills":25.0,"kd":250.0,"hs":14.0,"extra":1.0}]	null
+career_from	[{"matches":10.0,"wins":4.0,"kills":25.0,"kd":250.0,"foo":14.0}]	null
+career_from	[{"matches":10.0,"wins":11.0,"kills":25.0,"kd":250.0,"hs":14.0}]	null
+career_from	[{"matches":10.0,"wins":4.0,"kills":25.0,"kd":-1.0,"hs":-1.0}]	{"matches":10,"wins":4,"kills":25,"kd":-1,"hs":-1}
+career_from	[{"matches":10.0,"wins":4.0,"kills":25.0,"kd":-2.0,"hs":14.0}]	null
+career_from	[{"matches":10.0,"wins":4.0,"kills":25.0,"kd":250.0,"hs":101.0}]	null
+career_from	[{"matches":10.0,"wins":4.0,"kills":25.0,"kd":250.0,"hs":100.0}]	{"matches":10,"wins":4,"kills":25,"kd":250,"hs":100}
+career_from	[{"matches":-1.0,"wins":4.0,"kills":25.0,"kd":250.0,"hs":14.0}]	null
+career_from	[{"matches":10.0,"wins":4.0,"kills":100000000000.0,"kd":250.0,"hs":14.0}]	{"matches":10,"wins":4,"kills":100000000000,"kd":250,"hs":14}
+career_from	[{"matches":10.0,"wins":4.0,"kills":100000000001.0,"kd":250.0,"hs":14.0}]	null
+career_from	[{"matches":10.0,"wins":4.0,"kills":1.5,"kd":250.0,"hs":14.0}]	null
+career_from	[{"matches":10.0,"wins":4.0,"kills":"3","kd":250.0,"hs":14.0}]	null
+career_from	[{"matches":10.0,"wins":4.0,"kills":1e99999,"kd":250.0,"hs":14.0}]	null
+career_from	[{"matches":10.0,"wins":4.0,"kills":true,"kd":250.0,"hs":14.0}]	null
+career_from	[{"matches":10.0,"wins":null,"kills":25.0,"kd":250.0,"hs":14.0}]	null
+card_key	[{"name":"SWIFTWOLF42","bundle":"neon","avatar":"royal","banner":"hive","level":12,"signature":"ONE MORE ROUND","career":{"matches":10,"wins":4,"kills":25,"kd":250,"hs":14}}]	"SWIFTWOLF42|neon|royal|hive|12|ONE MORE ROUND|10,4,25,250,14"
+card_key	[{"name":"","bundle":"","avatar":"","banner":"","level":0,"signature":""}]	"||||0||-"
+card_key	[{"name":"A|B","bundle":"neon","avatar":"royal","banner":"hive","level":2.7,"signature":"ONE MORE ROUND","career":{}}]	"A|B|neon|royal|hive|2|ONE MORE ROUND|-"
+card_json	[{"name":"SWIFTWOLF42","bundle":"neon","avatar":"royal","banner":"hive","level":12,"signature":"ONE MORE ROUND"},"0123456789abcdef0123456789abcdef","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n",1793800000]	"{\"avatar\":\"royal\",\"banner\":\"hive\",\"bundle\":\"neon\",\"id\":\"0123456789abcdef0123456789abcdef\",\"level\":12,\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"<signs: card|0123456789abcdef0123456789abcdef|SWIFTWOLF42|neon|1793800000>\",\"sig2\":\"<signs: card2|0123456789abcdef0123456789abcdef|SWIFTWOLF42|neon|royal|hive|12|ONE MORE ROUND|1793800000>\",\"signature\":\"ONE MORE ROUND\",\"t\":\"card\",\"ts\":1793800000,\"v\":2}"
+card_json	[{"name":"SWIFTWOLF42","bundle":"neon","avatar":"royal","banner":"hive","level":12,"signature":"ONE MORE ROUND"},"fedcba9876543210fedcba9876543210","",0]	"{\"avatar\":\"royal\",\"banner\":\"hive\",\"bundle\":\"neon\",\"id\":\"fedcba9876543210fedcba9876543210\",\"level\":12,\"name\":\"SWIFTWOLF42\",\"pk\":\"\",\"sig\":\"<signs: card|fedcba9876543210fedcba9876543210|SWIFTWOLF42|neon|0>\",\"sig2\":\"<signs: card2|fedcba9876543210fedcba9876543210|SWIFTWOLF42|neon|royal|hive|12|ONE MORE ROUND|0>\",\"signature\":\"ONE MORE ROUND\",\"t\":\"card\",\"ts\":0,\"v\":2}"
+card_json	[{"name":"SWIFTWOLF42","bundle":"neon","avatar":"royal","banner":"hive","level":12,"signature":"ONE MORE ROUND","career":{"matches":10,"wins":4,"kills":25,"kd":250,"hs":14}},"0123456789abcdef0123456789abcdef","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n",1793800000]	"{\"avatar\":\"royal\",\"banner\":\"hive\",\"bundle\":\"neon\",\"career\":{\"hs\":14,\"kd\":250,\"kills\":25,\"matches\":10,\"wins\":4},\"id\":\"0123456789abcdef0123456789abcdef\",\"level\":12,\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"<signs: card|0123456789abcdef0123456789abcdef|SWIFTWOLF42|neon|1793800000>\",\"sig2\":\"<signs: card2|0123456789abcdef0123456789abcdef|SWIFTWOLF42|neon|royal|hive|12|ONE MORE ROUND|1793800000>\",\"sig3\":\"<signs: card3|0123456789abcdef0123456789abcdef|SWIFTWOLF42|neon|royal|hive|12|ONE MORE ROUND|10,4,25,250,14|1793800000>\",\"signature\":\"ONE MORE ROUND\",\"t\":\"card\",\"ts\":1793800000,\"v\":3}"
+card_json	[{"name":"SWIFTWOLF42","bundle":"neon","avatar":"royal","banner":"hive","level":12,"signature":"ONE MORE ROUND","career":{"matches":10,"wins":4,"kills":25,"kd":250,"hs":14}},"fedcba9876543210fedcba9876543210","",0]	"{\"avatar\":\"royal\",\"banner\":\"hive\",\"bundle\":\"neon\",\"career\":{\"hs\":14,\"kd\":250,\"kills\":25,\"matches\":10,\"wins\":4},\"id\":\"fedcba9876543210fedcba9876543210\",\"level\":12,\"name\":\"SWIFTWOLF42\",\"pk\":\"\",\"sig\":\"<signs: card|fedcba9876543210fedcba9876543210|SWIFTWOLF42|neon|0>\",\"sig2\":\"<signs: card2|fedcba9876543210fedcba9876543210|SWIFTWOLF42|neon|royal|hive|12|ONE MORE ROUND|0>\",\"sig3\":\"<signs: card3|fedcba9876543210fedcba9876543210|SWIFTWOLF42|neon|royal|hive|12|ONE MORE ROUND|10,4,25,250,14|0>\",\"signature\":\"ONE MORE ROUND\",\"t\":\"card\",\"ts\":0,\"v\":3}"
+card_json	[{"name":"SWIFTWOLF42","bundle":"neon","avatar":"royal","banner":"hive","level":12,"signature":"ONE MORE ROUND","career":{}},"0123456789abcdef0123456789abcdef","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n",1793800000]	"{\"avatar\":\"royal\",\"banner\":\"hive\",\"bundle\":\"neon\",\"career\":{},\"id\":\"0123456789abcdef0123456789abcdef\",\"level\":12,\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"<signs: card|0123456789abcdef0123456789abcdef|SWIFTWOLF42|neon|1793800000>\",\"sig2\":\"<signs: card2|0123456789abcdef0123456789abcdef|SWIFTWOLF42|neon|royal|hive|12|ONE MORE ROUND|1793800000>\",\"sig3\":\"<signs: card3|0123456789abcdef0123456789abcdef|SWIFTWOLF42|neon|royal|hive|12|ONE MORE ROUND|-|1793800000>\",\"signature\":\"ONE MORE ROUND\",\"t\":\"card\",\"ts\":1793800000,\"v\":3}"
+card_json	[{"name":"SWIFTWOLF42","bundle":"neon","avatar":"royal","banner":"hive","level":12,"signature":"ONE MORE ROUND","career":{}},"fedcba9876543210fedcba9876543210","",0]	"{\"avatar\":\"royal\",\"banner\":\"hive\",\"bundle\":\"neon\",\"career\":{},\"id\":\"fedcba9876543210fedcba9876543210\",\"level\":12,\"name\":\"SWIFTWOLF42\",\"pk\":\"\",\"sig\":\"<signs: card|fedcba9876543210fedcba9876543210|SWIFTWOLF42|neon|0>\",\"sig2\":\"<signs: card2|fedcba9876543210fedcba9876543210|SWIFTWOLF42|neon|royal|hive|12|ONE MORE ROUND|0>\",\"sig3\":\"<signs: card3|fedcba9876543210fedcba9876543210|SWIFTWOLF42|neon|royal|hive|12|ONE MORE ROUND|-|0>\",\"signature\":\"ONE MORE ROUND\",\"t\":\"card\",\"ts\":0,\"v\":3}"
+card_json	[{"name":"JOSÉ 😀","bundle":"wolf","avatar":"night_mask","banner":"champion","level":2.7,"signature":"GG, \"WP\"\n","career":{"matches":10,"wins":4,"kills":25,"kd":250,"hs":14}},"0123456789abcdef0123456789abcdef","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n",1793800000]	"{\"avatar\":\"night_mask\",\"banner\":\"champion\",\"bundle\":\"wolf\",\"career\":{\"hs\":14,\"kd\":250,\"kills\":25,\"matches\":10,\"wins\":4},\"id\":\"0123456789abcdef0123456789abcdef\",\"level\":2,\"name\":\"JOSÉ 😀\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"<signs: card|0123456789abcdef0123456789abcdef|JOSÉ 😀|wolf|1793800000>\",\"sig2\":\"<signs: card2|0123456789abcdef0123456789abcdef|JOSÉ 😀|wolf|night_mask|champion|2|GG, \\\"WP\\\"\\n|1793800000>\",\"sig3\":\"<signs: card3|0123456789abcdef0123456789abcdef|JOSÉ 😀|wolf|night_mask|champion|2|GG, \\\"WP\\\"\\n|10,4,25,250,14|1793800000>\",\"signature\":\"GG, \\\"WP\\\"\\n\",\"t\":\"card\",\"ts\":1793800000,\"v\":3}"
+card_json	[{"name":"JOSÉ 😀","bundle":"wolf","avatar":"night_mask","banner":"champion","level":2.7,"signature":"GG, \"WP\"\n","career":{"matches":10,"wins":4,"kills":25,"kd":250,"hs":14}},"fedcba9876543210fedcba9876543210","",0]	"{\"avatar\":\"night_mask\",\"banner\":\"champion\",\"bundle\":\"wolf\",\"career\":{\"hs\":14,\"kd\":250,\"kills\":25,\"matches\":10,\"wins\":4},\"id\":\"fedcba9876543210fedcba9876543210\",\"level\":2,\"name\":\"JOSÉ 😀\",\"pk\":\"\",\"sig\":\"<signs: card|fedcba9876543210fedcba9876543210|JOSÉ 😀|wolf|0>\",\"sig2\":\"<signs: card2|fedcba9876543210fedcba9876543210|JOSÉ 😀|wolf|night_mask|champion|2|GG, \\\"WP\\\"\\n|0>\",\"sig3\":\"<signs: card3|fedcba9876543210fedcba9876543210|JOSÉ 😀|wolf|night_mask|champion|2|GG, \\\"WP\\\"\\n|10,4,25,250,14|0>\",\"signature\":\"GG, \\\"WP\\\"\\n\",\"t\":\"card\",\"ts\":0,\"v\":3}"
+# GROUP CODE: the bucket topic, what counts as a code, how the GROUP bar shows it
+is_group_code	["1234567890"]	true
+code_display	["1234567890"]	"12 3456 7890"
+code_topic	["1234567890"]	"lonewolfarena/v1/gc/12"
+is_group_code	["0012345678"]	true
+code_display	["0012345678"]	"00 1234 5678"
+code_topic	["0012345678"]	"lonewolfarena/v1/gc/00"
+is_group_code	["123456789"]	false
+code_display	["123456789"]	"123456789"
+code_topic	["123456789"]	"lonewolfarena/v1/gc/12"
+is_group_code	["12345678901"]	false
+code_display	["12345678901"]	"12345678901"
+code_topic	["12345678901"]	"lonewolfarena/v1/gc/12"
+is_group_code	["12345 67890"]	false
+code_display	["12345 67890"]	"12345 67890"
+code_topic	["12345 67890"]	"lonewolfarena/v1/gc/12"
+is_group_code	["12345678a0"]	false
+code_display	["12345678a0"]	"12 3456 78a0"
+code_topic	["12345678a0"]	"lonewolfarena/v1/gc/12"
+is_group_code	[""]	false
+code_display	[""]	""
+code_topic	[""]	"lonewolfarena/v1/gc/"
+is_group_code	["１２３４５６７８９０"]	false
+code_display	["１２３４５６７８９０"]	"１２ ３４５６ ７８９０"
+code_topic	["１２３４５６７８９０"]	"lonewolfarena/v1/gc/１２"
+is_group_code	["+123456789"]	false
+code_display	["+123456789"]	"+1 2345 6789"
+code_topic	["+123456789"]	"lonewolfarena/v1/gc/+1"
+is_group_code	["-123456789"]	false
+code_display	["-123456789"]	"-1 2345 6789"
+code_topic	["-123456789"]	"lonewolfarena/v1/gc/-1"
+is_group_code	["12"]	false
+code_display	["12"]	"12"
+code_topic	["12"]	"lonewolfarena/v1/gc/12"
+# a room seat's look: my_look from the profile (args: avatar, banner, xp), look_from off the wire
+my_look	["emblem","default",0]	["emblem","default",1]
+my_look	["night_mask","hive",499]	["night_mask","hive",1]
+my_look	["royal","scope",500]	["royal","scope",2]
+my_look	["x","y",999999999]	["x","y",999]
+my_look	["","",-500]	["","",1]
+look_from	[null]	[]
+look_from	[[]]	[]
+look_from	[["emblem","default",1.0]]	["emblem","default",1]
+look_from	[["night_mask","champion",999.0]]	["night_mask","champion",999]
+look_from	[["dragon","nope",5.0]]	["emblem","default",5]
+look_from	[["emblem","default",0.0]]	[]
+look_from	[["emblem","default",1000.0]]	[]
+look_from	[["emblem","default",2.5]]	[]
+look_from	[["emblem","default","3"]]	[]
+look_from	[[1.0,"default",3.0]]	[]
+look_from	[["emblem",2.0,3.0]]	[]
+look_from	[["emblem","default",3.0,4.0]]	[]
+look_from	[["royal","hive",1e99999]]	[]
+look_from	["emblem"]	[]

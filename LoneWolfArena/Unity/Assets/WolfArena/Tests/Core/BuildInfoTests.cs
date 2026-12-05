@@ -33,5 +33,19 @@ namespace WolfArena.Core.Tests
             Assert.That(BuildInfo.UnityVersionName,
                 Is.EqualTo(BuildInfo.Version + "-unity." + BuildInfo.UnityBuild.ToString(CultureInfo.InvariantCulture)));
         }
+
+        [Test]
+        public void OnlyTheRealGamesPackageIsARelease()
+        {
+            // export_presets.cfg package/unique_name: the Godot game's package, the Unity game's after the switch-over.
+            Assert.That(BuildInfo.ReleasePackage, Is.EqualTo("com.lonewolf.arena"));
+            Assert.That(BuildInfo.IsReleasePackage("com.lonewolf.arena"), Is.True);
+            Assert.That(BuildInfo.IsReleasePackage("com.lonewolf.arena.unity"), Is.False, "the test app");
+            Assert.That(BuildInfo.IsReleasePackage("com.lonewolf.arena.unity.goldens"), Is.False, "the golden runner");
+            Assert.That(BuildInfo.IsReleasePackage("COM.LONEWOLF.ARENA"), Is.False, "package names are compared exactly");
+            Assert.That(BuildInfo.IsReleasePackage("com.lonewolf.arena "), Is.False);
+            Assert.That(BuildInfo.IsReleasePackage(""), Is.False);
+            Assert.That(BuildInfo.IsReleasePackage(null), Is.False);
+        }
     }
 }

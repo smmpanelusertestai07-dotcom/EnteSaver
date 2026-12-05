@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Unit tests of the rules in Tools/check_project.py that need bad inputs to prove themselves: packages
 from outside the Unity registry, forbidden packages at any depth (the NavMesh passes, Unity AI does not),
-packages missing from Licences.txt, C# that hands Unity a signing key, the assembly layers and the release
-build's keys file in a worktree. Tools/dotnet_test.sh runs them (a second, no Unity).
+packages missing from Licences.txt, C# that hands Unity a signing key, the assembly layers, the release
+build's keys file in a worktree and a version that differs from the Godot game's. Tools/dotnet_test.sh runs
+them (a second, no Unity).
 
     python3 Tools/test_check_project.py
 """
@@ -166,6 +167,95 @@ class KeystoreSetter(unittest.TestCase):
                      "Assert.That(PlayerSettings.Android.keyaliasPass, Is.Empty);",
                      "bool custom = PlayerSettings.Android.useCustomKeystore == false;"):
             self.assertFalse(cp.KEYSTORE_SETTER.search(line), line)
+
+
+class GodotVersion(unittest.TestCase):
+    """BuildInfo.cs's version, version code and package against the Godot game around the Unity folder."""
+
+    BUILD_INFO = (
+        'namespace WolfArena.Core\n{\n    public static class BuildInfo\n    {\n'
+        '        public const string Version = "1.14.0";\n        public const int VersionCode = 31;\n'
+        '        public const string UnityVersionName = Version + "-unity.1";\n'
+        '        public const string ReleasePackage = "com.lonewolf.arena";\n    }\n}\n')
+    PROJECT = '[application]\n\nconfig/name="Wolf Arena"\nconfig/version="1.14.0"\nrun/main_scene="res://scenes/loading.tscn"\n'
+    PRESET = ('[preset.%d]\n\nname="Android"\nplatform="Android"\n\n[preset.%d.options]\n\n'
+              'gradle_build/min_sdk=""\nversion/code=%s\nversion/name="%s"\npackage/unique_name="%s"\n'
+              'package/name=""\n\n')
+    API = ('extends Node\n\nconst BASE_URL := "https://example.invalid"\nconst VERSION_CODE := 31\n'
+           'const STATUS_PATH := "/v1/status"\n')
+
+    def setUp(self):
+        self.godot = tempfile.mkdtemp(prefix="wa-check-test-")
+        self.unity = os.path.join(self.godot, "Unity")
+        os.makedirs(os.path.dirname(os.path.join(self.unity, cp.BUILD_INFO)))
+        os.makedirs(os.path.join(self.godot, "scripts"))
+        self.write(os.path.join(self.unity, cp.BUILD_INFO), self.BUILD_INFO)
+        self.write(os.path.join(self.godot, "project.godot"), self.PROJECT)
+        self.presets()
+        self.write(os.path.join(self.godot, "scripts", "server_api.gd"), self.API)
+
+    def tearDown(self):
+        shutil.rmtree(self.godot, ignore_errors=True)
+
+    @staticmethod
+    def write(path, text):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def presets(self, *changed):
+        """Three Android presets as export_presets.cfg has them; `changed` replaces some: (index, code, name, package)."""
+        values = {i: ("31", "1.14.0", "com.lonewolf.arena") for i in range(3)}
+        for index, code, name, package in changed:
+            values[index] = (code, name, package)
+        self.write(os.path.join(self.godot, "export_presets.cfg"),
+                   "".join(self.PRESET % ((i, i) + values[i]) for i in range(3)))
+
+    def test_the_same_version_passes(self):
+        self.assertEqual(cp.godot_version_problems(self.unity), [])
+
+    def test_this_worktree_passes(self):
+        self.assertEqual(cp.godot_version_problems(cp.ROOT), [])
+
+    def test_a_new_godot_version_name_fails(self):
+        self.write(os.path.join(self.godot, "project.godot"), self.PROJECT.replace("1.14.0", "1.15.0"))
+        found = cp.godot_version_problems(self.unity)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("Version is 1.14.0, but the Godot game's project.godot config/version is 1.15.0", found[0])
+        self.assertIn("Tools/ported_from/core.txt", found[0])
+
+    def test_one_preset_that_differs_fails(self):
+        self.presets((1, "32", "1.14.0", "com.lonewolf.arena"))
+        found = cp.godot_version_problems(self.unity)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("VersionCode is 31, but the Godot game's export_presets.cfg [preset.1.options] version/code is 32",
+                      found[0])
+        self.presets((2, "31", "1.14.1", "com.lonewolf.arena.beta"))
+        found = cp.godot_version_problems(self.unity)
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("[preset.2.options] version/name is 1.14.1", found[0])
+        self.assertIn("ReleasePackage is com.lonewolf.arena, but the Godot game's export_presets.cfg [preset.2.options] "
+                      "package/unique_name is com.lonewolf.arena.beta", found[1])
+
+    def test_server_api_version_code_counts(self):
+        self.write(os.path.join(self.godot, "scripts", "server_api.gd"),
+                   self.API.replace("VERSION_CODE := 31", "VERSION_CODE := 32  # bumped"))
+        found = cp.godot_version_problems(self.unity)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("the Godot game's scripts/server_api.gd VERSION_CODE is 32", found[0])
+
+    def test_a_value_it_cannot_find_fails(self):
+        self.write(os.path.join(self.godot, "scripts", "server_api.gd"), "extends Node\n")
+        found = cp.godot_version_problems(self.unity)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("scripts/server_api.gd VERSION_CODE is not there", found[0])
+        os.remove(os.path.join(self.godot, "export_presets.cfg"))
+        found = cp.godot_version_problems(self.unity)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("../export_presets.cfg: cannot read it", found[0])
+
+    def test_a_unity_folder_on_its_own_is_skipped(self):
+        os.remove(os.path.join(self.godot, "project.godot"))
+        self.assertEqual(cp.godot_version_problems(self.unity), [])
 
 
 if __name__ == "__main__":
