@@ -9,6 +9,14 @@
 // lets a sight check skip them). Physics matrix (ProjectSetup): Body hits World, Body, Shield; Grenade hits
 // World, Shield; Hitbox and Shield are hit only by queries; the camera pull-in mask (player.gd CAM_MASK) =
 // World | Shield. Layers 14-19 are reserved for the world and arena lanes (ask core to name one).
+// Queries as Godot's (ProjectSetup.QueriesHitTriggers): a Godot ray or shape query skips areas unless it sets
+// collide_with_areas, so Unity's queries skip trigger colliders (the hit boxes) by default; a port passes
+// QueryTriggerInteraction.Collide only where its Godot query sets collide_with_areas (fighter.gd trace()), and
+// takes its mask as the Godot query's (a query without one, as hud_net.gd aim_point(): every layer, still no
+// hit box). Bodies as Godot's: gravity 9.8 down (ProjectSetup.Gravity); a Godot RigidBody3D also has the world's
+// default damping, linear and angular 0.1 (physics/3d/default_linear_damp and default_angular_damp; project.godot
+// sets none; player.gd grenade_arc steps v = (v + g dt) * max(1 - 0.1 dt, 0)), while a Unity Rigidbody has none
+// by default: a port of one (grenade.gd) gives it Godot's damping and checks its flight against a Godot golden.
 namespace WolfArena.Game
 {
     public static class Layers
@@ -18,7 +26,7 @@ namespace WolfArena.Game
         public const int Walls = 8;     // corrugated walls, columns, lintels (renderers; not lit by sun or fill)
         public const int Actors = 9;    // characters, weapons, effects, zone wall, barrier glow (not in the minimap)
         public const int Body = 10;     // a fighter's CharacterController (Godot LAYER_BODY)
-        public const int Hitbox = 11;   // hit zones (Godot LAYER_HITBOX), trigger colliders for raycasts
+        public const int Hitbox = 11;   // hit zones (Godot LAYER_HITBOX), trigger colliders: hit only by queries that ask (Collide)
         public const int Shield = 12;   // deployed shield walls (Godot LAYER_SHIELD)
         public const int Grenade = 13;  // thrown grenades (Godot layer 16)
         public const int MinimapMask = 1 << World;

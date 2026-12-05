@@ -4,9 +4,12 @@
 # over Dotnet/WolfArena.Engineless.sln (WolfArena.Core, Core.Crypto, Core.Rules, Save, Server and
 # Net.Protocol as netstandard2.1 libraries built from the same .cs files as their asmdefs, and their NUnit
 # tests from Assets/WolfArena/Tests/<Area>), TWICE: as the machine is, then under de-DE, a culture that
-# writes 1,5 for 1.5 (a phone's language may: PLAN 2.9). The second run sets WA_TEST_CULTURE=de-DE, which
-# the test projects' CultureFixture (Tests/Core, the foundation lane's) reads, and tests the binaries the
-# first run built. One MSBuild node (-maxcpucount:1): the machine's CPUs are shared with every lane.
+# writes 1,5 for 1.5 (a phone's language may: PLAN 2.9). The second run tests the binaries the first run
+# built, in the locale de_DE.UTF-8 (LC_ALL and LANG: .NET takes the tests' culture from them, so the run is
+# de-DE whatever the tests do) and with WA_TEST_CULTURE=de-DE, which the test projects' CultureFixture
+# (Tests/Core, the foundation lane's) reads to set both cultures. dotnet's own messages stay English in both
+# runs (DOTNET_CLI_UI_LANGUAGE=en): the counts below read its "Passed:" lines, which de_DE would turn into
+# "erfolgreich:". One MSBuild node (-maxcpucount:1): the machine's CPUs are shared with every lane.
 #
 #   Tools/dotnet_test.sh                        everything
 #   Tools/dotnet_test.sh "FullyQualifiedName~Wa1"   only the matching tests (dotnet test --filter), both runs
@@ -22,9 +25,10 @@ fi
 DOTNET="${DOTNET:-dotnet}"
 command -v "$DOTNET" > /dev/null || { echo "dotnet_test: no dotnet (the .NET 8 SDK)"; exit 3; }
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+export DOTNET_CLI_UI_LANGUAGE=en   # (dotnet's messages, whatever the locale: the counts read them)
 export VSTEST_ARTIFACTS_DIRECTORY="$here/../Dotnet/TestResults"
 python3 "$here/check_project.py" || exit 1
-# (the unit tests of check_project.py's own rules: bad manifests, lock files and key setters)
+# (the unit tests of check_project.py's own rules: bad manifests, lock files, key setters, the Godot version)
 if ! py_out="$(python3 "$here/test_check_project.py" 2>&1)"; then
   printf '%s\n' "$py_out"
   echo "dotnet_test: FAILED: Tools/test_check_project.py"
@@ -39,14 +43,14 @@ if ! py_out="$(python3 "$here/test_githooks.py" 2>&1)"; then
 fi
 echo "test_githooks: $(grep -E '^Ran ' <<< "$py_out")"
 
-# One `dotnet test` over the solution: $1 the culture for WA_TEST_CULTURE ("": none, whatever the caller
-# had), then more arguments for dotnet test. Prints the run's lines; sets RC, PASSED, FAILED and TOTAL.
-# (no build servers: nothing stays running after the tests)
+# One `dotnet test` over the solution: $1 the culture ("": none, the caller's locale and no WA_TEST_CULTURE;
+# "de-DE": the locale de_DE.UTF-8 and WA_TEST_CULTURE=de-DE), then more arguments for dotnet test. Prints
+# the run's lines; sets RC, PASSED, FAILED and TOTAL. (no build servers: nothing stays running after the tests)
 run_tests() {
   local culture="$1" out
   shift
   local -a env_cmd=(env -u WA_TEST_CULTURE)
-  [ -n "$culture" ] && env_cmd=(env "WA_TEST_CULTURE=$culture")
+  [ -n "$culture" ] && env_cmd=(env "WA_TEST_CULTURE=$culture" "LC_ALL=${culture/-/_}.UTF-8" "LANG=${culture/-/_}.UTF-8")
   out="$("${env_cmd[@]}" "$DOTNET" test "$here/../Dotnet/WolfArena.Engineless.sln" --nologo -v q \
     --disable-build-servers -maxcpucount:1 "$@" 2>&1)"
   RC=$?
@@ -65,10 +69,7 @@ if [ $((passed1 + failed1)) = 0 ]; then
   echo "dotnet_test: FAILED: no test ran (dotnet exit $rc1: a build error above, or a filter that matches nothing)"
   exit 1
 fi
-if ! grep -rqsF --include='*.cs' WA_TEST_CULTURE "$here/../Assets/WolfArena/Tests"; then
-  echo "dotnet_test: note: no test reads WA_TEST_CULTURE yet (the foundation lane's Tests/Core/CultureFixture.cs), so the de-DE run below still has the machine's culture"
-fi
-echo "dotnet_test: the same tests under de-DE (WA_TEST_CULTURE=de-DE):"
+echo "dotnet_test: the same tests under de-DE (LC_ALL=de_DE.UTF-8, WA_TEST_CULTURE=de-DE):"
 run_tests de-DE --no-build ${filter[@]+"${filter[@]}"}
 rc2=$RC passed2=$PASSED failed2=$FAILED total2=$TOTAL
 counts="$passed1 passed, $failed1 failed; under de-DE: $passed2 passed, $failed2 failed"
