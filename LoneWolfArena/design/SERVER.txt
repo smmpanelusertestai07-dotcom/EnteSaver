@@ -598,7 +598,10 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
     seen, version and state (open | blocked | moved); q: a part of the name (any case) or the start
     of the id. GET user?id= -> the account, the account it was moved from, its withdrawals, orders,
     rooms, the audit rows about it and its ledger (gifts both ways); for a deleted account, when and
-    why.
+    why. The account's waiting {count, amount, to, to_name}: its withdrawals still 'requested' and
+    the account their coins would go back to (the end of its moved_to chain, null when that one is
+    gone), so the DELETE sheet shows all a delete writes off: WINNING + the waiting ones when they
+    come back to this account, else where they go.
     ADD / MINUS: POST user/coins {id, action: add | minus, wallet: deposit | winning, amount
       1..100000, reason 1..120, op} -> {again, deposit, winning}: a ledger row of kind admin
       ("Added by admin: <reason>" / "Removed by admin: <reason>"). Never below zero in either wallet

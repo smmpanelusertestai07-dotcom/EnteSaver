@@ -1910,10 +1910,39 @@
     });
   }
 
+  // What a DELETE writes off, as the server does it (src/users.js remove): the waiting withdrawals
+  // are rejected first; their diamonds come back to this account and are written off with the rest,
+  // or go back to the account a recovery moved it to (where the player plays now), or, when that one
+  // is gone, the delete is refused until they are answered.
+  function writeOff(a) {
+    const wt = a.waiting || { count: 0, amount: 0, to: a.id, to_name: a.name };
+    const here = wt.count > 0 && wt.to === a.id;
+    const away = wt.count > 0 && !!wt.to && wt.to !== a.id;
+    const stuck = wt.count > 0 && !wt.to;
+    const waits = plural(wt.count, 'waiting withdrawal', 'waiting withdrawals');
+    const rows = [h('dt', { text: 'WRITTEN OFF' }), h('dd', null, money(a.deposit, 'deposit'), ' and ', money(a.winning + (here ? wt.amount : 0), 'winning'))];
+    if (here) rows.push(h('dt', { text: 'DIAMONDS' }), h('dd', { text: `${num(a.winning)} + ${num(wt.amount)} waiting = ${num(a.winning + wt.amount)}` }));
+    if (away) rows.push(h('dt', { text: 'GO BACK TO' }), h('dd', null, h('b', { text: wt.to_name || short(wt.to) }), ': ', money(wt.amount, 'winning'), ` (${waits})`));
+    if (stuck) rows.push(h('dt', { text: 'WAITING' }), h('dd', null, money(wt.amount, 'winning'), ` (${waits})`));
+    const one = wt.count === 1;
+    const them = one ? 'the waiting withdrawal' : `the ${waits}`;
+    const its = one ? 'its' : 'their';
+    const are = one ? 'is' : 'are';
+    const note = here
+      ? `First ${them} ${are} rejected: ${its} diamonds come back to this account and are written off with the rest.`
+      : away
+        ? `First ${them} ${are} rejected: ${its} diamonds go back to ${wt.to_name || short(wt.to)}, the account this player uses now.`
+        : stuck
+          ? `Answer ${them} first: the account this one moved to is gone, so ${its} diamonds have nowhere to go back to.`
+          : null;
+    return { box: h('div.receipt', null, h('dl', null, rows)), note };
+  }
+
   function deleteSheet(a, reload) {
     const reason = textInput({ maxLength: 120, enterKeyHint: 'next' });
     const fReason = field('REASON (THE PLAYER MAY READ IT)', reason);
     const { typed, f: fTyped } = confirmField(a);
+    const off = writeOff(a);
     changeSheet({
       title: 'DELETE THIS PLAYER',
       danger: true,
@@ -1921,12 +1950,12 @@
       key: `delete:${a.id}`,
       top: [
         playerChip(a),
-        h('div.receipt', null, h('dl', null, h('dt', { text: 'WRITTEN OFF' }), h('dd', null, money(a.deposit, 'deposit'), ' and ', money(a.winning, 'winning')))),
+        off.box,
         h(
           'ul.note-list',
           null,
           h('li', { text: 'The account is removed: its phone starts again as a new player. To keep someone out, BLOCK instead.' }),
-          h('li', { text: 'Waiting withdrawals are rejected (the diamonds come back), then the coins left are written off.' }),
+          off.note ? h('li', { text: off.note }) : null,
           h('li', { text: 'Not while the player is in a paid room, or started a payment in the last 24 hours that has not come in.' }),
           h('li', { text: 'A payment that still comes in adds no coins: it shows under COIN ORDERS as TO REFUND.' }),
           h('li', { text: 'The history stays: the same phone comes back with the same id.' }),

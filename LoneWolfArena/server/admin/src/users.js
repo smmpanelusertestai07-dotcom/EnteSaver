@@ -58,6 +58,10 @@ function idOf(v) {
 
 // GET user?id= -> everything about one account: {account, moved_from, withdrawals, orders, rooms,
 // log, ledger: {list, next}}; account null for a deleted one ({deleted} says when and why).
+// account.waiting = {count, amount, to, to_name}: its withdrawals still waiting (every one, not only
+// the 20 listed), and where their diamonds go when it is deleted (remove below): to = this account
+// (then written off with the rest), the account a recovery moved it to, or null (that one is gone:
+// the delete is refused until they are answered). The DELETE sheet shows it.
 export async function user(cx) {
   const id = idOf(cx.url.searchParams.get('id'));
   const db = cx.env.DB;
@@ -66,7 +70,10 @@ export async function user(cx) {
       .prepare(`SELECT a.id, a.name, a.ver, a.coins, a.win_coins, a.paid_coins, a.created, a.seen, a.closed, a.closed_at, a.blocked,
           a.moved_to, a.rec_hash IS NOT NULL AS has_code, (SELECT at FROM restores WHERE pid = a.id) AS restore_at,
           (SELECT tid FROM entries WHERE pid = a.id AND st IN ('paid', 'in')) AS active,
-          (SELECT name FROM accounts m WHERE m.id = a.moved_to) AS moved_to_name
+          (SELECT name FROM accounts m WHERE m.id = a.moved_to) AS moved_to_name,
+          (SELECT COUNT(*) FROM withdrawals WHERE pid = a.id AND state = 'requested') AS waiting_n,
+          (SELECT COALESCE(SUM(amount), 0) FROM withdrawals WHERE pid = a.id AND state = 'requested') AS waiting_amt,
+          ${HOME('?1')} AS home, (SELECT name FROM accounts h WHERE h.id = ${HOME('?1')}) AS home_name
         FROM accounts a WHERE a.id = ?1`)
       .bind(id),
     db
@@ -91,6 +98,7 @@ export async function user(cx) {
         id: a.id, name: a.name, ver: a.ver, deposit: a.coins - a.win_coins, winning: a.win_coins, coins: a.coins, paid_coins: a.paid_coins,
         created: a.created, seen: a.seen, state: stateOf(a), closed_at: a.closed_at, moved_to: a.moved_to, moved_to_name: a.moved_to_name,
         has_code: a.has_code === 1, restore_at: a.restore_at, active: a.active,
+        waiting: { count: a.waiting_n, amount: a.waiting_amt, to: a.home, to_name: a.home_name },
       }
     : null;
   if (!account && ledger.list.length === 0 && log.length === 0) throw new HttpError(404, 'none', { msg: 'No such player.' });

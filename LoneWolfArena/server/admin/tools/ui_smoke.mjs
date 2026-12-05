@@ -445,12 +445,19 @@ async function phone(browser, base, origin, env, d, out) {
   await settled(page);
   await page.getByRole('button', { name: 'DELETE', exact: true }).click();
   s = sheet(page, 'DELETE THIS PLAYER');
+  // WRITTEN OFF: the deposit, and the diamonds with the waiting withdrawal's (it comes back first)
+  const g = q1(env, "SELECT coins - win_coins AS dep, win_coins AS win, (SELECT SUM(amount) FROM withdrawals WHERE pid = ? AND state = 'requested') AS wait FROM accounts WHERE id = ?", d.gone.id, d.gone.id);
+  assert.ok(g.wait > 0, 'the demo player has a withdrawal waiting');
+  const nf = new Intl.NumberFormat('en-IN');
+  assert.equal((await s.locator('.receipt dd').nth(0).textContent()).replace(/\s+/g, ' ').trim(), `${nf.format(g.dep)} coins and ${nf.format(g.win + g.wait)} diamonds`);
+  assert.equal(await s.locator('.receipt dd').nth(1).textContent(), `${nf.format(g.win)} + ${nf.format(g.wait)} waiting = ${nf.format(g.win + g.wait)}`);
   await s.getByLabel('REASON (THE PLAYER MAY READ IT)').fill('Asked to start again');
   await s.getByLabel(/TYPE THE PLAYER/).fill(d.gone.id.slice(0, 8));
   await check(page, tag, out, '12-delete', false);
   await s.getByRole('button', { name: 'YES, DELETE FOR EVER' }).click();
   await toast(page, 'Deleted. Its history stays on this page.');
   assert.equal(q1(env, 'SELECT id FROM accounts WHERE id = ?', d.gone.id), null);
+  assert.equal(JSON.parse(q1(env, "SELECT detail FROM admin_log WHERE action = 'delete' AND target = ?", d.gone.id).detail).written_off.winning, g.win + g.wait, 'what the sheet said');
   await page.getByText('DELETED', { exact: true }).first().waitFor();
   // (no DELETE button any more: the keyboard goes to the page title)
   await settled(page);
