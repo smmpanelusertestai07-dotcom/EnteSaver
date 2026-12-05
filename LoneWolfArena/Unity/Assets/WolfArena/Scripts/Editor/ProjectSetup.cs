@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -48,7 +49,6 @@ namespace WolfArena.EditorTools
         public const string RendererPath = SettingsDir + "/WolfArena_Renderer.asset";
         public const string ScenesDir = "Assets/WolfArena/Scenes";
         public const string BootstrapScene = ScenesDir + "/" + SceneNames.Bootstrap + ".unity";
-        public const string FontsDir = "Assets/WolfArena/Resources/Fonts";
 
         /// <summary>
         /// Active Input Handling "Both" (PlayerSettings activeInputHandler: 0 the old Input Manager, 1 the
@@ -66,6 +66,22 @@ namespace WolfArena.EditorTools
         public const long TimeTicksPerSecond = 141120000;
         public const long FixedTimestepTicks = TimeTicksPerSecond / 60;
         public const float MaximumAllowedTimestep = 0.1f;
+
+        /// <summary>
+        /// Godot's world gravity: physics/3d/default_gravity 9.8 straight down (Godot 4.7.2's default; project.godot
+        /// sets none). grenade.gd's RigidBody3D falls under it, and player.gd grenade_arc and fighter.gd's throw
+        /// solve read it; Unity's own default (9.81) would fly a grenade on another path than its arc shows.
+        /// </summary>
+        public static readonly Vector3 Gravity = new Vector3(0f, -9.8f, 0f);
+
+        /// <summary>
+        /// Godot's ray and shape queries skip areas unless the query asks for them (PhysicsRayQueryParameters3D
+        /// and PhysicsShapeQueryParameters3D: collide_with_areas false), and the game's only areas are the fighters'
+        /// hit boxes (trigger colliders on Layers.Hitbox). So Unity's queries skip trigger colliders unless asked
+        /// (Queries Hit Triggers off): a port of a Godot query that sets collide_with_areas (fighter.gd trace())
+        /// passes QueryTriggerInteraction.Collide; every other query keeps the default.
+        /// </summary>
+        public const bool QueriesHitTriggers = false;
 
         /// <summary>The graphics levels, named as the game names them (autoload/game.gd GRAPHICS_NAMES).</summary>
         public static readonly string[] QualityNames = { "LOW", "MEDIUM", "HIGH", "EXTREME" };
@@ -104,6 +120,7 @@ namespace WolfArena.EditorTools
             var levels = ApplyRendering();
             ApplyQuality(levels);
             ApplyInputAndTime();
+            ApplyPhysics();
             ApplyLayers();
             ApplyBootstrapScene();
             ApplyScenes();
@@ -350,6 +367,21 @@ namespace WolfArena.EditorTools
         }
 
         /// <summary>
+        /// Godot's physics world as the game has it: gravity 9.8 down and queries that skip trigger colliders
+        /// unless asked (Gravity, QueriesHitTriggers), through the Physics settings page's own calls (they change
+        /// ProjectSettings/DynamicsManager.asset).
+        /// </summary>
+        static void ApplyPhysics()
+        {
+            Physics.gravity = Gravity;
+            Physics.queriesHitTriggers = QueriesHitTriggers;
+            var dynamics = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/DynamicsManager.asset").FirstOrDefault();
+            if (dynamics == null)
+                throw new InvalidOperationException("no ProjectSettings/DynamicsManager.asset");
+            EditorUtility.SetDirty(dynamics);
+        }
+
+        /// <summary>
         /// Our layers, from WolfArena.Game.Layers (its int constants but the masks: World 6 ... Grenade 13),
         /// by number. Unity has one layer per object for physics and cameras; Layers.cs says how Godot's
         /// collision and visual layers map onto them.
@@ -440,7 +472,12 @@ namespace WolfArena.EditorTools
 
         public static string ScenePath(string sceneName) => ScenesDir + "/" + sceneName + ".unity";
 
-        /// <summary>The bootstrap scene (made once; edit it in the Editor afterwards) as the first scene.</summary>
+        /// <summary>
+        /// The bootstrap scene as the first scene, made once: a camera that clears to the boot splash's colour
+        /// (project.godot boot_splash/bg_color, Palette.BootBackground) and the Bootstrap, which draws the rest in
+        /// code and needs nothing set here. A scene made before is saved again (reserialized), so it keeps no
+        /// field the Bootstrap has dropped (the fonts of its old title screen).
+        /// </summary>
         static void ApplyBootstrapScene()
         {
             if (!File.Exists(BootstrapScene))
@@ -454,25 +491,16 @@ namespace WolfArena.EditorTools
                 camera.cullingMask = 0;          // the bootstrap draws only its overlay canvas
                 camera.orthographic = true;
                 cameraObject.AddComponent<UniversalAdditionalCameraData>();
-                var boot = new GameObject("Bootstrap").AddComponent<Bootstrap>();
-                var so = new SerializedObject(boot);
-                SetFont(so, "titleFont", "title.ttf");
-                SetFont(so, "textFont", "ui_semibold.ttf");
-                SetFont(so, "numberFont", "number.ttf");
-                so.ApplyModifiedPropertiesWithoutUndo();
+                new GameObject("Bootstrap").AddComponent<Bootstrap>();
                 if (!EditorSceneManager.SaveScene(scene, BootstrapScene))
                     throw new InvalidOperationException("could not save " + BootstrapScene);
             }
+            else
+            {
+                AssetDatabase.ForceReserializeAssets(new[] { BootstrapScene }, ForceReserializeAssetsOptions.ReserializeAssets);
+            }
             if (!EditorBuildSettings.scenes.Any(s => s.enabled))
                 EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(BootstrapScene, true) };
-        }
-
-        static void SetFont(SerializedObject so, string field, string file)
-        {
-            var font = AssetDatabase.LoadAssetAtPath<Font>(FontsDir + "/" + file);
-            if (font == null)
-                throw new InvalidOperationException("no font " + FontsDir + "/" + file);
-            so.FindProperty(field).objectReferenceValue = font;
         }
 
         /// <summary>What must hold before any build: empty when all is well.</summary>
@@ -531,6 +559,10 @@ namespace WolfArena.EditorTools
                 "the fixed timestep must be 1/60 s (Godot's 60 physics ticks a second)");
             Expect(time.FindProperty("Maximum Allowed Timestep")?.floatValue == MaximumAllowedTimestep,
                 "the maximum allowed timestep must be 0.1 s (Godot's 6 physics ticks a frame at most)");
+            Expect(Physics.gravity == Gravity, "gravity must be 9.8 down (Godot's physics/3d/default_gravity), not "
+                + Physics.gravity.ToString("0.###", CultureInfo.InvariantCulture));
+            Expect(Physics.queriesHitTriggers == QueriesHitTriggers, "physics queries must skip trigger colliders unless "
+                + "asked (Queries Hit Triggers off: Godot's ray and shape queries skip areas, collide_with_areas false)");
             problems.AddRange(LayerProblems());
             var wanted = SceneNames.All.Select(ScenePath).ToArray();
             var built = EditorBuildSettings.scenes.Select(s => s.enabled ? s.path : "(off) " + s.path).ToArray();

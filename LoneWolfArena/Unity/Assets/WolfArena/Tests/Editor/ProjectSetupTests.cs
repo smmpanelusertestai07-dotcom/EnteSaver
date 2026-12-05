@@ -54,6 +54,39 @@ namespace WolfArena.EditorTools.Tests
         }
 
         [Test]
+        public void ThePhysicsWorldIsGodots()
+        {
+            // Godot 4.7.2's defaults (project.godot sets neither): physics/3d/default_gravity 9.8 down, and ray and
+            // shape queries that skip areas unless asked (collide_with_areas false).
+            Assert.That(Physics.gravity, Is.EqualTo(new Vector3(0f, -9.8f, 0f)), "not Unity's 9.81");
+            Assert.That(Physics.queriesHitTriggers, Is.False);
+            // A hit box (a trigger on Hitbox) in front of a wall: a plain ray passes the hit box and hits the wall,
+            // as a Godot ray does; a ray that asks for triggers (fighter.gd trace(): collide_with_areas) hits it.
+            var hitbox = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            try
+            {
+                hitbox.layer = Layers.Hitbox;
+                hitbox.GetComponent<BoxCollider>().isTrigger = true;
+                hitbox.transform.position = new Vector3(0f, 0f, 5f);
+                wall.layer = Layers.World;
+                wall.transform.position = new Vector3(0f, 0f, 10f);
+                Physics.SyncTransforms();
+                var ray = new Ray(Vector3.zero, Vector3.forward);
+                int mask = (1 << Layers.Hitbox) | (1 << Layers.World);
+                Assert.That(Physics.Raycast(ray, out var plain, 100f, mask), Is.True);
+                Assert.That(plain.collider.gameObject, Is.SameAs(wall), "a plain query skips the trigger");
+                Assert.That(Physics.Raycast(ray, out var asked, 100f, mask, QueryTriggerInteraction.Collide), Is.True);
+                Assert.That(asked.collider.gameObject, Is.SameAs(hitbox), "a query that asks for triggers hits it");
+            }
+            finally
+            {
+                Object.DestroyImmediate(hitbox);
+                Object.DestroyImmediate(wall);
+            }
+        }
+
+        [Test]
         public void TheLayersAreLayersCs()
         {
             Assert.That(ProjectSetup.LayerProblems(), Is.Empty);
