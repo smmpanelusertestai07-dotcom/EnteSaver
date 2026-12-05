@@ -22,7 +22,8 @@ extends RefCounted
 ##   never the hero's skins; a NIGHT ALPHA member keeps his skins beside another hero), the rest is
 ##   shared with the hero;
 ## - the aura's art (tools/media/make_aura.py: a translucent wolf facing right, its eye white-hot,
-##   its jaw open, clear of the quad's edges) and its import (lossless, kept out of VRAM compression).
+##   its jaw open, clear of the quad's edges; the flames rising to the hero's shoulders) and its
+##   import (lossless, kept out of VRAM compression).
 
 var t: Node
 
@@ -38,6 +39,7 @@ static func run(runner: Node) -> void:
 	me._lobby_stage()
 	me._lineup_looks()
 	me._wolf_art()
+	me._flames_art()
 
 
 func _check(cond: bool, what: String) -> void:
@@ -371,6 +373,37 @@ func _wolf_art() -> void:
 	_check(_px(img, 0.652, 0.333) > 0.95, "its eye is white-hot")
 	_check(_px(img, 0.75, 0.52) < 0.3 and _px(img, 0.85, 0.41) > 0.3, "its jaw is open under a lit snout")
 	_check(_px(img, 0.985, 0.41) < 0.05, "it faces right, the nose clear of the edge")
+
+
+## The flames round the hero as tools/media/make_aura.py draws them (read without the renderer). On
+## their quad (LobbyAura.LAYERS: 2.3 m tall from the floor, his shoulders at v 0.64) they rise to his
+## shoulders at the sides, as strong there as half their strength at his shins at least, and do not
+## stop at his waist (before 1.14: a third, and 94 % of the light under v 0.6).
+func _flames_art() -> void:
+	var img := Image.new()
+	var err := img.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/textures/aura_flames.png"))
+	_check(err == OK and img.get_width() == 256 and img.get_height() == 512, "the flames' art: 256 x 512")
+	if err != OK or img.get_width() != 256 or img.get_height() != 512:
+		return
+	img.convert(Image.FORMAT_L8)
+	var shins := 0.0
+	var shoulders := 0.0
+	var low := 0.0
+	var total := 0.0
+	for y in range(0, 512, 2):
+		var v := 1.0 - (y + 0.5) / 512.0
+		for x in range(0, 256, 2):
+			var i := img.get_pixel(x, y).r
+			total += i
+			if v < 0.6:
+				low += i
+			if absf((x + 0.5) / 256.0 * 2.0 - 1.0) > 0.4:
+				if v >= 0.2 and v < 0.33:
+					shins += i
+				elif v >= 0.55 and v < 0.68:
+					shoulders += i
+	_check(shoulders > shins * 0.5, "the flames rise to his shoulders at the sides (%.2f of their strength at his shins)" % (shoulders / maxf(shins, 0.001)))
+	_check(low < total * 0.88, "the flames do not stop at his waist (%.0f %% of their light under v 0.6)" % (100.0 * low / maxf(total, 0.001)))
 
 
 func _px(img: Image, u: float, v: float) -> float:
