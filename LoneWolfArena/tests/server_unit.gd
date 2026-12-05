@@ -1374,6 +1374,23 @@ func _restore_unknown() -> void:
 	_check(not api.restore_pending() and api.bonus_due.is_empty() and api.restored == {"coins": 10, "bonus_back": 10},
 		"restore unknown: no answer, then CODE NOT FOUND again (the first one used it): the ledger says the first was done, COINS RESTORED")
 	api.take_restored()
+	# two with no answer in a row: the server has until RESTORE_SETTLE_MS after the latest, not the first
+	ServerApi.drop_recovery(path)
+	answers = [[200, me]]
+	api.fetch_me()
+	answers = []
+	api.recover("WXYZ-WXYZ-WXYZ")
+	api._unsure["ms"] = int(api._unsure.ms) - ServerApi.RESTORE_SETTLE_MS       # (the first sent that long ago)
+	api.recover("WXYZ-WXYZ-WXYZ")
+	answers = [[200, me]]
+	api._process(0.0)
+	_check(api.restore_pending() and not api.bonus_due.is_empty() and api.restored.is_empty(),
+		"restore unknown: a second one with no answer: a ledger asked at once is too soon for it (the first one's time does not count)")
+	api._unsure["ms"] = int(api._unsure.ms) - ServerApi.RESTORE_SETTLE_MS       # (the second sent that long ago too)
+	answers = [[200, me]]
+	api.fetch_me()
+	_check(not api.restore_pending() and not api.bonus_due.is_empty() and api.restored.is_empty(),
+		"restore unknown: ... and a ledger that long after the second, without either: neither was done, the WELCOME BONUS is the player's")
 	# DELETE MY DATA with a RESTORE waiting behind a call out: never sent, nothing left behind
 	hold = true
 	api.fetch_me()

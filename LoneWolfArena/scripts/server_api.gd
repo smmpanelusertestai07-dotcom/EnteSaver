@@ -320,7 +320,7 @@ var _cfg_shown := false         # the lobby was on screen (with the focus) last 
 var _checking := false
 var _orders_checked := false
 var _restoring := 0             # /v1/recover calls out (restore_pending)
-var _unsure := {}               # a restore with no answer: {from: the server's clock when it was sent, ms: ticks then}
+var _unsure := {}               # restores with no answer: {from: the server's clock when the first was sent, ms: ticks when the latest was}
 var _settle_ask := false        # /v1/me soon: the ledger says what that restore did (_process)
 
 
@@ -675,8 +675,8 @@ func recover(code: String, done := Callable()) -> void:
 			fetch_me()
 			_set_restored(back)
 		else:
-			if err == "net" and _unsure.is_empty():
-				_unsure = {"from": from, "ms": asked}
+			if err == "net":                   # (since the first such restore; the server has until RESTORE_SETTLE_MS after the latest)
+				_unsure = {"from": int(_unsure.get("from", from)), "ms": asked}
 			_settle_ask = true                 # (the ledger soon, when a restore's outcome is not known: _process)
 		if done.is_valid():
 			done.call(ok, data, err))
