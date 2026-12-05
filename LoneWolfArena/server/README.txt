@@ -1,17 +1,17 @@
-WOLF ARENA SERVER (wa-api, wa-relay, wa-pay, wa-admin)
-======================================================
+WOLF ARENA SERVER (wa-api, wa-relay, wa-pay, wa-admin, wa-dl)
+=============================================================
 
 The backend of ../design/SERVER.txt (which is the spec): guest accounts, the two wallets (WINNING,
 DEPOSIT), PAID CUSTOM challenges, BUY COINS, withdrawal requests, gifts, restore after a reinstall,
-the owner's runtime settings, the game's own MQTT relay, and the owner's admin panel. Cloudflare
-Workers (free plan) + one D1 database. Plain JavaScript ES modules, no runtime dependencies;
-wrangler is the only (dev) dependency. The .gdignore keeps Godot out of this folder: none of it
-goes into the APK.
+the owner's runtime settings, the game's own MQTT relay, the owner's admin panel, and the private
+download site of the APK. Cloudflare Workers (free plan) + one D1 database (+ one KV namespace for
+the APK). Plain JavaScript ES modules, no runtime dependencies; wrangler is the only (dev)
+dependency. The .gdignore keeps Godot out of this folder: none of it goes into the APK.
 
 FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the cron (every 5 minutes)
-  migrations/0001..0008      the schema, applied in order (SERVER.txt TABLES)
+  migrations/0001..0009      the schema, applied in order (SERVER.txt TABLES)
   src/index.js               the router (fetch: the routes and their gates) and the cron (scheduled)
   src/config.js              every constant and the runtime settings' defaults (SERVER.txt CONSTANTS)
   src/settings.js            the runtime settings: one check per key, the defaults, the 30 s cache
@@ -38,11 +38,23 @@ FILES
                              pages); ui/ the page itself (index.html, panel.css, panel.js, icon.svg,
                              served by the Worker); tools/make_admin.mjs (an admin user);
                              tools/ui_smoke.mjs (an optional check in a real browser)
+  dl/                        Worker "wa-dl": the private download site of the APK (DOWNLOAD SITE
+                             below). dl/wrangler.toml (the KV binding of the APK's parts, the D1
+                             binding for the download counter; no secret in it); src/ (index.js the
+                             entry, app.js the router and the secret path, http.js the headers and
+                             the bare 404, build.js the manifest and its checks, file.js the APK
+                             with ranges, count.js the counter, page.js the page, assets.js the
+                             page's files: made by tools/site_assets.mjs); site/ the style sheet,
+                             fonts and pictures; tools/pack.sh (publishes a build or goes back to
+                             the previous one), tools/make_site.py (the pictures, from the game's
+                             own screenshots), tools/check_local.mjs (an optional check in workerd)
   test/*.test.mjs            wa-api's tests (a D1 stand-in on node:sqlite, real RSA keys)
   relay/test/*.test.mjs      the relay's tests (stand-ins for the Durable Object's storage, sockets
                              and alarm; the game's own packets)
   pay/test/*.test.mjs        wa-pay's tests
   admin/test/*.test.mjs      wa-admin's tests (the same D1 stand-in, the real fetch handler)
+  dl/test/*.test.mjs         wa-dl's tests (a KV stand-in, the same D1 stand-in, the real fetch
+                             handler; pack.sh against a stand-in of the KV API on 127.0.0.1)
   tools/smoke.mjs            walks the API (and with --relay the relay) against running Workers the
                              way two phones would
 
@@ -54,8 +66,8 @@ TEST
   cd LoneWolfArena/server
   npm install
   npm test
-  (= node --test test/*.test.mjs relay/test/*.test.mjs pay/test/*.test.mjs admin/test/*.test.mjs:
-  offline, under a minute)
+  (= node --test test/*.test.mjs relay/test/*.test.mjs pay/test/*.test.mjs admin/test/*.test.mjs
+  dl/test/*.test.mjs: offline, under a minute)
   The tests drive the real fetch handler and cron against an in-memory SQLite copy of the schema,
   with a fake clock: the money rules after every scenario (test/helpers.mjs audit: balances = the
   ledger, WINNING within coins, nothing made or lost by a match), the two wallets, no double pay or
@@ -69,7 +81,14 @@ TEST
   change, make_admin.mjs, every list, every change's effect on the wallets, the ledger, the states
   and the audit log (double taps, two admins at once, the money rules after each), a payment that
   comes after a DELETE, BONUS TO ALL with the one-time "Welcome bonus", the settings and wa-api
-  obeying them, and names like <img src=x onerror=alert(1)> coming back as plain data.
+  obeying them, names like <img src=x onerror=alert(1)> coming back as plain data, and HOME's
+  DOWNLOADS (also without migration 0009). For the download site: the secret path (the bare 404
+  everywhere else, the token compare, no token set), the headers on every answer, the page (every
+  build field, no money word anywhere, no script, nothing from elsewhere, the token never in it),
+  the APK (whole, HEAD, every Range edge: the first and the last byte, across part boundaries,
+  suffixes, past the end, invalid ones, If-Range, 304, 416), the manifest switch and the rollback,
+  a missing part, the counter, migration 0009, and pack.sh (publish, the previous build kept and
+  older ones deleted, retries, --rollback, --show, and every refusal, with the token never printed).
 
 RUN LOCALLY (nothing here touches the deployed Workers or their database)
   npx wrangler d1 migrations apply wolf-arena --local        (a local copy of the database; again
@@ -98,19 +117,27 @@ RUN LOCALLY (nothing here touches the deployed Workers or their database)
   then every page on a tablet and a desktop (not part of npm test; needs Playwright and Chrome on
   the computer, sends nothing anywhere but localhost):
     node admin/tools/ui_smoke.mjs --out <a folder outside the repository, for its screenshots>
+  The download site, in workerd (the runtime Cloudflare runs it in) with a test build of its own in
+  memory: the page and its files, the APK whole and in ranges across its parts, HEAD, 304, 416, the
+  bare 404, the counter, a missing part (not part of npm test; needs nothing but npm install):
+    node dl/tools/check_local.mjs
+  With --serve it then stays up and prints the address of the page, to look at in a browser on this
+  computer (the test build is 3 MB of random bytes, not a real APK; Ctrl-C ends it).
 
 DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
-  The order matters: the database first, then wa-api, then wa-relay, then wa-admin.
+  The order matters: the database first, then wa-api, then wa-relay, then wa-admin, then wa-dl.
   1. The database exists already (database_id in the wrangler.toml files). Only when starting over:
        npx wrangler d1 create wolf-arena     and put the printed database_id into wrangler.toml,
-       relay/wrangler.toml and pay/wrangler.toml.
+       relay/wrangler.toml, pay/wrangler.toml, admin/wrangler.toml and dl/wrangler.toml.
   2. npx wrangler d1 migrations apply wolf-arena --remote
      The live database is at 0005: this applies 0006 (the tables config, restores and gifts, the
      withdrawals' note and by, the ledger's note and new kinds), then 0007 (the admin panel's
      tables admin_users, admin_sessions, admin_fails, admin_locks, admin_log; accounts.blocked;
      indexes for the panel's lists), then 0008 (pay_orders copied into a new table that also allows
-     the state 'orphan': a payment after a DELETE). Every existing row is kept. The running wa-api
-     works on with all three; the new wa-api and wa-admin need them, so they come first.
+     the state 'orphan': a payment after a DELETE), then 0009 (the table downloads: the download
+     site's counter, DOWNLOAD SITE below; a new table, nothing else changes). Every existing row is
+     kept. The running wa-api works on with all of them; the new wa-api and wa-admin need them, so
+     they come first. (Applied already up to 0008? Then this applies 0009 alone.)
   3. npx wrangler deploy                                     (wa-api)
      TEST_MODE and MAX_ACCOUNTS come from [vars] in wrangler.toml ("true" gives start and daily
      coins). TRANZUPI_KEY is a Worker secret (npx wrangler secret put TRANZUPI_KEY), never a file.
@@ -125,7 +152,8 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      than chat_keep_h (24 h), and those of accounts that are closed or gone.
   5. The admin panel, wa-admin (ADMIN PANEL below: DEPLOY, FIRST ADMIN USER, CHECK), then the
      one-time WELCOME BONUS for the accounts that exist (ADMIN PANEL below).
-  6. node tools/smoke.mjs https://wa-api.wolfarena.workers.dev --live --relay wss://wa-relay.wolfarena.workers.dev/mqtt
+  6. The download site, wa-dl (DOWNLOAD SITE below: DEPLOY, then CHECK).
+  7. node tools/smoke.mjs https://wa-api.wolfarena.workers.dev --live --relay wss://wa-relay.wolfarena.workers.dev/mqtt
      It makes two accounts on the live server: they count against max_accounts (100) and get the
      welcome bonus. Skip it when the accounts are needed for players. On the relay it uses only
      its own two accounts' topics and deletes its card again.
@@ -281,6 +309,87 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   a TO REFUND BY UPI tile (COIN ORDERS, state PAID, PLAYER DELETED, with the UTR): send that money
   back by UPI by hand.
 
+DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
+  The private page where players get the game: https://wa-dl.wolfarena.workers.dev/<TOKEN>/ (the
+  game's name and emblem, the hero picture, six screenshots, what the game is, what is new, the
+  current build with its version, size, date and SHA-256, one big DOWNLOAD, the Android install
+  steps), and the APK itself at /<TOKEN>/WolfArena-<version>.apk. Every other path answers the same
+  bare 404 "Not found". The page runs no script, loads nothing from anywhere else, sets no cookie,
+  has no share tags, keeps search engines out, and never talks about money (a build's notes are
+  checked too). The APK is in Workers KV (parts of 20 MiB and a manifest, written by pack.sh); the
+  page's pictures and fonts are in the Worker itself (dl/site/, about 540 KB).
+
+  THE LINK: TOKEN is a Worker secret, 32 to 128 of A-Z a-z 0-9 _ -, never written in a file. The
+  first wa-dl had it as a plain variable ([vars]) in a wrangler.toml outside the repository: the
+  secret gets THE SAME VALUE, so every link already shared keeps working; then delete that old
+  wrangler.toml. A new value moves the site to a new link at once (the old one answers 404): the
+  way to take the link back after it leaked. A new one (43 characters):
+    node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+
+  DEPLOY (after migration 0009: DEPLOY above, step 2)
+    cd LoneWolfArena/server/dl
+    dl/wrangler.toml: name "wa-dl", workers_dev = true, preview_urls = false, the KV binding KV (the
+    namespace the first wa-dl used: the build there and its manifest stay as they are, and the new
+    Worker serves them) and the D1 binding DB (database "wolf-arena", the same database_id as
+    wa-api); no secret in it. Until TOKEN is set, every path answers 404.
+    The live wa-dl has TOKEN as a variable, and a secret cannot take the name of a variable the
+    Worker still has; a deploy from dl/ drops the variable. So, in one step, with no moment without
+    the link:
+      a) put the token into a file OUTSIDE the repository that only you can read, as JSON:
+         {"TOKEN": "<the token>"}   (umask 077 first; with an editor, not on a command line)
+      b) npx wrangler deploy --secrets-file <that file>
+      c) delete the file.
+    Or in two steps, if wrangler refuses that: npx wrangler deploy, then at once npx wrangler
+    secret put TOKEN and paste the token when asked; between the two every path answers 404 (a few
+    seconds).
+
+  CHECK (once deployed; nothing here changes anything)
+    - https://wa-dl.wolfarena.workers.dev/ and any other path: 404 "Not found".
+    - https://wa-dl.wolfarena.workers.dev/<TOKEN>/ : the page, with the build that was there before
+      (a build the first pack.sh stored shows its version from its name, no date and no notes);
+      curl -sI on it shows content-security-policy, x-robots-tag noindex, referrer-policy
+      no-referrer, cache-control no-store and no set-cookie.
+    - On a phone: DOWNLOAD gives the APK; its SHA-256 (sha256sum on a computer) is the page's.
+    - The admin panel's HOME shows DOWNLOADS (0 until the first download after this deploy).
+
+  PUBLISH A BUILD, OR GO BACK (dl/tools/pack.sh, the integrator's tool: it changes what every
+  player who opens the link gets, at once)
+    cd LoneWolfArena/server
+    read -rs CLOUDFLARE_API_TOKEN; export CLOUDFLARE_API_TOKEN
+                     (an API token with "Workers KV Storage: Edit"; read -s: not shown, not in the
+                     shell history. With a proxy that adds the credentials itself, any placeholder)
+    export CF_ACCOUNT_ID=<the account id> WA_DL_KV=<the namespace id in dl/wrangler.toml>
+    dl/tools/pack.sh <the signed APK> 1.14.0 notes.txt
+      notes.txt: what is new, one line each (at most 8 lines of at most 140 characters; a leading
+      "- " is dropped; an empty file for none). Never a word about money (coins, diamonds, prizes,
+      cash, rupees, withdraw, earn, pay, bonus, gift ...: build.js MONEY_RE): pack.sh refuses it.
+      It shows what the site offers now, stores the APK as parts of 20 MiB (each one read back and
+      its SHA-256 compared; every call tried up to 5 times), and only then writes the manifest: from
+      that moment the page and the link offer the new build, and the one before it is kept as the
+      previous build, with its parts; the parts of every older build are deleted. A failure before
+      the manifest leaves the site as it was (run it again).
+    dl/tools/pack.sh --show        what the site offers now, and the previous build
+    dl/tools/pack.sh --rollback    the previous build again (only when all its parts are there):
+                                   the two swap places, so a second --rollback goes forward again
+    An old link (WolfArena-1.13.0.apk after 1.14.0 is out) sends a person to the page, where the
+    current build is; a download manager resuming the old file gets 404 (never two builds mixed).
+
+  THE COUNTER (table downloads, migration 0009): per build and per day (India time), how many
+  downloads started (the file asked for from its first byte) and how many finished (its last byte
+  handed over). Nothing about who: no IP, no user agent, no cookie. A download that breaks off and
+  resumes counts once; HEAD, 304, 416 and the page count nothing. The admin panel's HOME shows it
+  (DOWNLOADS: today, the last 7 days, the newest build); the download page never does. Without
+  migration 0009 the downloads work all the same (each logs "the download counter failed") and
+  HOME shows no DOWNLOADS. What it cannot tell: a phone that fetches the file in several pieces at
+  once counts one start and one finish (the piece that ends the file); a phone that gives up
+  half-way counts a start only.
+
+  THE PAGE'S PICTURES (dl/site/): dl/tools/make_site.py makes them from the game's own screenshots,
+  key art and emblem (nothing from anywhere else), and the fonts from the game's own; its header
+  says how to capture the screenshots again after the game has changed (tests/shots_site.gd and
+  tests/shots_results.gd play the screens with nothing about money on them). Then npm test
+  (dl/test/page.test.mjs: every file used, the page well under 1.5 MB, src/assets.js current).
+
 LIMITS TO KEEP IN MIND (free plan)
   - 100,000 Worker requests a day for the whole game; the lobby poll (every 20 s while the lobby is
     on screen) is the biggest user.
@@ -294,6 +403,12 @@ LIMITS TO KEEP IN MIND (free plan)
   - Each smoke run makes 2 new accounts; one IP may make 20 a day (429 "accounts" after that).
   - wa-admin's calls count against the same 100,000 a day (a page is one or two calls). BONUS TO
     ALL is one batch of a few statements, whatever the number of players.
+  - wa-dl: a first visit to the page is about 13 requests (the page, its style sheet, two fonts,
+    the pictures) and 1 KV read, a later one 1 request (the browser keeps the rest a year); a
+    download is 1 request (a resume 1 more), 1 KV read for the manifest and 1 a part, and 2 D1 rows
+    written (the counter). Workers KV on the free plan: 1 GB in all (pack.sh keeps two builds),
+    100,000 reads, 1,000 writes and 1,000 deletes a day (pack.sh writes a build's parts and the
+    manifest: 5 for an 80 MB APK, and deletes the parts of the build that drops out).
 
 MONEY SAFETY (how it is built)
   - Every balance change and its ledger row are in one D1 batch (one transaction). The batch starts
@@ -318,3 +433,5 @@ PRIVACY
   - A restore blob is encrypted on the phone: the server cannot read it, and find answers only the
     blob (never the account), the same 404 for an unknown and a closed account.
   - The relay logs nothing; it keeps retained messages only as long as SERVER.txt THE RELAY says.
+  - The download site keeps nothing about who opens it or downloads: no IP, no user agent, no
+    cookie, no analytics; its counter is a number per build and per day (DOWNLOAD SITE above).

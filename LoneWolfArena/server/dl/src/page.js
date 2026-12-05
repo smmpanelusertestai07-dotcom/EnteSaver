@@ -27,6 +27,10 @@ export function sizeText(bytes) {
   return `${(bytes / 1e6).toFixed(1)} MB`;
 }
 
+// the SHA-256 in groups of 8 that a line may end between (<wbr>: nothing between them when it is
+// copied), so a phone shows it as even lines to compare, never with a stray 2 characters at the end
+export const shaText = (hex) => hex.match(/.{1,8}/g).map(esc).join('<wbr>');
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 // unix ms -> "5 Dec 2026", the date in India
@@ -94,8 +98,17 @@ export function renderPage(m, now, o = {}) {
   const notes = b && b.notes.length
     ? `<section class="sec sec-new" id="new" aria-labelledby="new-h"><div class="wrap narrow"><p class="eyebrow">UPDATE</p><h2 id="new-h">WHAT&#39;S NEW${ver ? ` IN ${esc(ver)}` : ''}</h2><ul class="notes">${b.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div></section>`
     : '';
+  // the short facts (2 to 4: a build of the first pack.sh has no date), then the file and its SHA-256
+  const short = b
+    ? [
+        ver ? `<div><dt>VERSION</dt><dd>${esc(ver)}</dd></div>` : '',
+        b.date ? `<div><dt>RELEASED</dt><dd>${dateText(b.date)}</dd></div>` : '',
+        `<div><dt>SIZE</dt><dd>${size}</dd></div>`,
+        '<div><dt>NEEDS</dt><dd>Android 7.0 or newer</dd></div>',
+      ].filter(Boolean)
+    : [];
   const facts = b
-    ? `<section class="sec sec-build" id="build" aria-labelledby="build-h"><div class="wrap narrow"><div class="buildcard"><div class="bc-head"><img src="${src('emblem.webp')}" alt="" width="64" height="64" loading="lazy" decoding="async"><div><p class="eyebrow">THIS BUILD</p><h2 id="build-h">WOLF ARENA${ver ? ` ${esc(ver)}` : ''}</h2></div></div><dl class="facts">${ver ? `<div><dt>VERSION</dt><dd>${esc(ver)}</dd></div>` : ''}${b.date ? `<div><dt>RELEASED</dt><dd>${dateText(b.date)}</dd></div>` : ''}<div><dt>SIZE</dt><dd>${size}</dd></div><div><dt>NEEDS</dt><dd>Android 7.0 or newer</dd></div><div class="wide"><dt>FILE</dt><dd>${esc(b.name)}</dd></div><div class="wide"><dt>SHA-256</dt><dd><code class="sha">${esc(b.sha256)}</code></dd></div></dl>${dlBig}</div></div></section>`
+    ? `<section class="sec sec-build" id="build" aria-labelledby="build-h"><div class="wrap narrow"><div class="buildcard"><div class="bc-head"><img src="${src('emblem.webp')}" alt="" width="64" height="64" loading="lazy" decoding="async"><div><p class="eyebrow">THIS BUILD</p><h2 id="build-h">WOLF ARENA${ver ? ` ${esc(ver)}` : ''}</h2></div></div><dl class="facts facts-${short.length}">${short.join('')}<div class="wide"><dt>FILE</dt><dd>${esc(b.name)}</dd></div><div class="wide"><dt>SHA-256</dt><dd><code class="sha">${shaText(b.sha256)}</code></dd></div></dl>${dlBig}</div></div></section>`
     : '';
   return `<!doctype html>
 <html lang="en">

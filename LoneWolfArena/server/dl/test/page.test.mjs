@@ -39,7 +39,7 @@ describe('the page of a build', () => {
     assert.match(html, /<dt>SIZE<\/dt><dd>78\.6 MB<\/dd>/);
     assert.match(html, /<dt>RELEASED<\/dt><dd>5 Dec 2026<\/dd>/);
     assert.match(html, new RegExp(`<dt>FILE</dt><dd>${b.name.replace(/\./g, '\\.')}</dd>`));
-    assert.ok(html.includes(`<code class="sha">${b.sha256}</code>`));
+    assert.ok(html.includes(`<code class="sha">${b.sha256.match(/.{8}/g).join('<wbr>')}</code>`), 'the SHA-256 whole, in groups of 8');
     assert.match(html, /<dt>NEEDS<\/dt><dd>Android 7\.0 or newer<\/dd>/);
     const links = [...html.matchAll(/<a class="btn[^"]*" href="([^"]+)" download aria-label="([^"]+)"/g)];
     assert.equal(links.length, 3, 'the top bar, the hero, the build card');
@@ -78,6 +78,25 @@ describe('the page of a build', () => {
     assert.doesNotMatch(html, /VERSION|RELEASED|undefined|null|NaN/);
     assert.match(html, /aria-label="Download Wolf Arena for Android, 3 KB"/);
     assert.match(html, /FOR ANDROID<\/p>/);
+  });
+
+  test('the short facts of the build card: 4, 3 (no date: a build of the first pack.sh) or 2, the grid told how many', () => {
+    const dl = (html) => /<dl class="([^"]+)">([\s\S]*?)<\/dl>/.exec(html);
+    const dts = (html) => [...dl(html)[2].matchAll(/<div( class="wide")?><dt>([^<]+)<\/dt>/g)].map((x) => (x[1] ? `${x[2]}*` : x[2]));
+    const full = renderPage(m({ version: '1.14.0' }), NOW);
+    assert.equal(dl(full)[1], 'facts facts-4');
+    assert.deepEqual(dts(full), ['VERSION', 'RELEASED', 'SIZE', 'NEEDS', 'FILE*', 'SHA-256*']);
+    const first = { cur: buildOf({ ...makeBuild().entry, name: 'WolfArena-1.13.0-trial.apk', version: undefined, date: undefined, notes: undefined }), prev: null };
+    const html3 = renderPage(first, NOW);
+    assert.equal(dl(html3)[1], 'facts facts-3');
+    assert.deepEqual(dts(html3), ['VERSION', 'SIZE', 'NEEDS', 'FILE*', 'SHA-256*']);
+    assert.match(html3, /<dd>1\.13\.0<\/dd>/);
+    const bare = m({ name: 'WolfArena.apk' });
+    bare.cur.version = '';
+    bare.cur.date = 0;
+    assert.equal(dl(renderPage(bare, NOW))[1], 'facts facts-2');
+    const css = readFileSync(new URL('site.css', SITE), 'utf8');
+    for (const rule of ['.facts-3 > div:nth-child(3)', '.facts-3 {', '.facts-2 {']) assert.ok(css.includes(rule), `site.css: ${rule}`);
   });
 
   test('nothing published, or the manifest unreadable: a clear word and no download link', () => {

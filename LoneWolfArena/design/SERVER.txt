@@ -16,6 +16,8 @@ WHY AND WHAT
               on to wa-api (a service binding); other calls are only recorded (table pay_events).
     wa-admin  admin/: the owner's admin panel (ADMIN PANEL), a website under a secret path. Every
               change it makes is one guarded D1 batch with its audit row.
+    wa-dl     dl/: the private download site of the APK (DOWNLOAD SITE), under a secret path; the
+              APK in Workers KV. It writes only its download counter to D1 (table downloads).
 - Players never log in. The account is the phone's existing guest identity: the RSA-2048 key
   Cloud makes (user://net_identity.key) and its id (Cloud.my_id = the first 32 hex characters of the
   SHA-256 of the public key's PEM text).
@@ -406,7 +408,7 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
   same D1 batch (one transaction) as the balance change; a challenge settles once (a state guard in
   the same batch), so a repeat can never pay twice.
 
-TABLES (migrations/0001..0008, applied in order; D1 runs each file as one batch)
+TABLES (migrations/0001..0009, applied in order; D1 runs each file as one batch)
   accounts     id, pk, name, ver, coins, win_coins, paid_coins, last_ts, rate_win, rate_n, created,
                seen, daily_day, rec_hash, closed, closed_at, moved_to, op, blocked (0007)
   challenges   tid, host, host_name, name, code, fee, size, total, public, pw, rules, created,
@@ -438,6 +440,9 @@ TABLES (migrations/0001..0008, applied in order; D1 runs each file as one batch)
   n), ledger_ref (ref, n) and pay_orders_created (created) for the panel's lists.
   0008 lets an order be 'orphan' (BUY COINS: paid after its account was deleted): pay_orders is
   copied into a new table with the wider CHECK (every row kept), then its two indexes again.
+  downloads    (day, build), ver, started, done                    (0009: DOWNLOAD SITE, THE COUNTER)
+  0009 adds only that table: day = the IST day (days since 1 Jan 1970 in India), build = the
+  build's id, ver = its version; started, done >= 0. Nothing about who downloaded.
 
 THE RELAY (wa-relay, relay/; the contract's part C)
 - wss://wa-relay.wolfarena.workers.dev/mqtt: MQTT 3.1.1 over WebSocket (subprotocol "mqtt"), the
@@ -558,7 +563,13 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
     minutes and 24 h, new today, the coins in play (DEPOSIT, WINNING, held in rooms), withdrawals
     waiting (count, coins), today's paid orders (count, rupees), the orphan orders to refund by UPI
     (orphans: count, rupees; a tile only when there are any), rooms open and running, the
-    maintenance text, the notice and the switches.
+    maintenance text, the notice and the switches, and downloads (the download site's counter:
+    {today, week, all: {started, done}, builds: the 3 newest builds downloaded, {build, ver, started,
+    done, first, last}}; week = the last 7 IST days, today included; first, last = the first and the
+    last day it was downloaded, as the start of that IST day in ms; null while the table downloads is
+    not there: migration 0009 not applied). The page shows DOWNLOADS (today and the last 7 days:
+    finished, and started; the newest build: its version and downloads since its first day) only
+    when downloads is not null.
   BONUS TO ALL (on HOME): GET bonus/preview?amount=&wallet=&reason=&once= -> {count, total}; POST
     bonus {amount 1..10000, wallet: deposit (default) | winning, reason 1..80, once, expect, op} ->
     {again, count, total}. One set-based batch for every open account (closed = 0: neither blocked
@@ -644,6 +655,82 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
 - Nothing secret is answered or logged: no password, hash, salt, session token or session id, IP,
   restore blob or order secret (an internal fault logs only its message).
 
+DOWNLOAD SITE (wa-dl, dl/: the private page of the APK; its deploy, pack.sh, the checks:
+server/README.txt DOWNLOAD SITE)
+- THE PRIVATE LINK: https://wa-dl.wolfarena.workers.dev/<TOKEN>/. TOKEN is a Worker secret (32 to
+  128 of A-Z a-z 0-9 _ -), never in a file or a test, compared whole in a time that depends only on
+  its own length. Under it:
+    /<TOKEN>/              the page (GET, HEAD)
+    /<TOKEN>/s/<file>      the page's own files (dl/site/), each named with ?v=<the start of its
+                           SHA-256>: with the current one kept a year (private, immutable), with any
+                           other no-cache; ETag and 304
+    /<TOKEN>/<name>        the current build's APK (THE FILE); name: WolfArena[A-Za-z0-9_.-]*.apk
+    /<TOKEN>               308 to /<TOKEN>/;  another method: 405 (Allow: GET, HEAD)
+  Any other path (also another name under /<TOKEN>/), a wrong TOKEN, or no secret set: the same bare
+  404 "Not found" (the same body and headers).
+- EVERY ANSWER (the 404 too): X-Content-Type-Options nosniff, X-Frame-Options DENY, Referrer-Policy
+  no-referrer, Strict-Transport-Security max-age=63072000; includeSubDomains, X-Robots-Tag noindex,
+  nofollow, noarchive, nosnippet, noimageindex, Cross-Origin-Opener-Policy and
+  Cross-Origin-Resource-Policy same-origin, a Permissions-Policy that denies the camera, the
+  microphone, the location, payments, USB and topics; never a cookie. The page and its files:
+  Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self';
+  base-uri 'none'; form-action 'none'; frame-ancestors 'none'" (no script at all); every other
+  answer "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox".
+  The page: Cache-Control no-store.
+- THE PAGE (dl/src/page.js; dark, in the game's colours and its own fonts; from 360 px wide to a
+  desktop): the emblem and the name, the hero picture (the game's key art; a square crop on a
+  phone), what the game is, the features in short lines, 6 screenshots (a fight, the squad lobby,
+  picking the gun, victory, the match results, the wardrobe: each with a caption and a description),
+  WHAT'S NEW (the build's notes), the current build (version, size as Android shows it: 1 MB =
+  1,000,000 bytes, the date in India, the SHA-256) with one DOWNLOAD (a relative link to the file),
+  and how to install on Android (let the browser install unknown apps, what the Play Protect warning
+  means, installing over the old version keeps the progress). One HTML document with a robots meta;
+  no script, no inline style, no share tags (Open Graph, Twitter), no canonical link, no web app
+  manifest; nothing from anywhere else; every address relative, so the token is never written in
+  it, and nothing on it depends on who asks. The page and everything it loads: well under 1.5 MB
+  (0.15 to 0.4 MB, by the screen). Nothing published yet, or a manifest that cannot be used: the
+  page says a build is on the way, with no download; KV down: it says to try again in a minute
+  (503, Retry-After 60).
+  NO MONEY TALK: the game has paid features, and a page that promotes a money game is not allowed.
+  The page presents the game as a game (the arena, the modes, the outfits, friends) and never
+  mentions coins, diamonds, prizes, cash, rupees, withdrawals, earning, payments, bonuses or gifts:
+  build.js MONEY_RE is checked against every word of it (dl/test/page.test.mjs), a note line with
+  such a word is never shown, and pack.sh refuses it.
+- THE MANIFEST (dl/src/build.js): the KV key "m" = {id, name, size, parts, psize, sha256, version,
+  date, notes, prev}. id: the first 12 hex of the SHA-256; the parts are the KV keys "<id>:000",
+  "<id>:001" ... (psize bytes each, 20 MiB, the last one the rest; at most 999); name
+  "WolfArena-<version>.apk"; version x.y.z (or x.y.z-tag); date: when it was published (unix ms);
+  notes: at most 8 lines of at most 140 characters; prev: the build before it (the same fields, no
+  prev of its own), kept for a rollback, never served. The first wa-dl's manifest {id, name, size,
+  parts, sha256} is served as it is (psize 20 MiB, the version from the name, no date, no notes).
+  pack.sh writes "m" only after every part is stored and read back (so a switch is one write and
+  the site never offers a build that is not all there); a new build makes the current one prev and
+  deletes the parts of every other build; --rollback swaps the two (only when all of prev's parts
+  are there).
+- THE FILE: GET or HEAD /<TOKEN>/<name> of the current build: 200, Content-Type
+  application/vnd.android.package-archive, Content-Disposition attachment; filename="<name>",
+  Content-Length, ETag "<sha256>", Last-Modified (its date), Accept-Ranges bytes, Cache-Control
+  private, no-store, no-transform; streamed from its parts (a whole part is piped by the runtime,
+  with no script work per chunk). Range (one range, RFC 9110): bytes=a-b, a-, -n: 206 with
+  Content-Range, also across part boundaries and from the middle of a part (b past the end: to the
+  end; -n longer than the file: all of it); a range that starts at or past the end, or -0: 416 with
+  Content-Range bytes */<size>; a Range that cannot be read (several ranges, another unit, b before
+  a, junk): ignored, 200 with the whole file; If-Range that is neither the ETag nor the
+  Last-Modified: the whole file (never two builds spliced). If-None-Match with the ETag (W/ too, or
+  *): 304. HEAD: the headers a GET would have, Content-Length too, no body, no part read. A part
+  missing or of the wrong size: the download breaks off (never a short file that looks whole), and
+  it is logged. Another build's name (an old link): 302 to the page, or 404 with a Range (a download
+  manager resuming an old build). Nothing published: 404. KV down: 503 "Try again in a minute",
+  Retry-After 60.
+- THE COUNTER (dl/src/count.js; the table downloads, 0009): one row a build an IST day; started + 1
+  when a GET of the file starts at its first byte (a 200, or a 206 from byte 0), done + 1 when a GET
+  that reaches the last byte has handed it over. HEAD, 304, 416, a range that neither starts nor
+  ends the file, the page and its files count nothing. Nothing about who: no IP, no user agent, no
+  cookie, no time finer than the day. It is written after the answer has started (waitUntil); a
+  failure (no binding, no table yet, D1 down) is logged and never touches the download. Only wa-dl
+  writes it; the admin panel's HOME reads it (ADMIN PANEL, THE PAGES, HOME); the download page never
+  shows it.
+
 CLIENT (the game)
 - ServerApi (autoload "Server"): one queue, one request at a time, 8 s timeout, signs with Cloud.
   hello once per app run when the lobby opens (after Cloud.prepare_identity), then GET /v1/lobby
@@ -710,3 +797,5 @@ CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   256; SESSION_MAX 12 h; IDLE_MAX 2 h; SEEN_STEP 1 min; REAUTH_MAX 5 min; SESSIONS_PER_USER 10;
   FAIL_IP_MAX 5 in 15 min; FAIL_ALL_MAX 30 an hour; LOCK 15 min; PAGE 50; COINS_MAX 100000 (one ADD
   or MINUS); BONUS_MAX 10000 (each, one BONUS TO ALL); ADMIN_BODY 16 KB. Worker secret: ADMIN_PATH.
+  The download site's (dl/src): PART_BYTES 20 MiB (a KV value may be 25 MiB); at most 999 parts;
+  NOTES_MAX 8; NOTE_MAX 140; the page's files cached a year; Retry-After 60. Worker secret: TOKEN.

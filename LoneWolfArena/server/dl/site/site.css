@@ -830,6 +830,11 @@ h1 {
   grid-column: 1 / -1;
 }
 
+/* three short facts (a build with no date): the third (NEEDS) takes the whole row on a phone */
+.facts-3 > div:nth-child(3) {
+  grid-column: 1 / -1;
+}
+
 .facts dt {
   margin-bottom: 4px;
   color: var(--dim);
@@ -848,7 +853,8 @@ h1 {
   display: block;
   color: #f1e6c8;
   font: 500 13.5px/1.55 var(--mono);
-  word-break: break-all;
+  overflow-wrap: anywhere; /* lines end between the groups of 8 (page.js shaText), evened out */
+  text-wrap: balance;
   -webkit-user-select: all;
   user-select: all;
 }
@@ -864,6 +870,18 @@ h1 {
 
   .facts {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .facts-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .facts-3 > div:nth-child(3) {
+    grid-column: auto;
+  }
+
+  .facts-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

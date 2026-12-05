@@ -9,9 +9,11 @@
 //   whose part is missing breaking off (never a short file that looks whole).
 // Nothing leaves the machine (no Cloudflare account, no network: cf: false).
 //
-//   cd LoneWolfArena/server && node dl/tools/check_local.mjs
+//   cd LoneWolfArena/server && node dl/tools/check_local.mjs [--serve]
 //
-// Exit 0 when every check holds; the failures are listed otherwise.
+// Exit 0 when every check holds; the failures are listed otherwise. With --serve, once every check
+// holds, the site stays up with its test build (3 MB of random bytes: not a real APK) and the
+// address of its page is printed, to look at in a browser on this computer (Ctrl-C ends it).
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import http from 'node:http';
@@ -19,6 +21,8 @@ import { fileURLToPath } from 'node:url';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 
 const DL = new URL('../', import.meta.url);
+const SERVE = process.argv.includes('--serve');
+const at = (path) => fileURLToPath(new URL(path, DL)); // (miniflare reads a module's path from the working directory)
 const TOKEN = randomBytes(36).toString('base64url');
 const SIZE = 3_000_123;
 const PSIZE = 1_000_000;
@@ -36,7 +40,7 @@ const build = {
   sha256: hash,
   version: '1.14.0',
   date: Date.UTC(2026, 11, 5, 6, 30),
-  notes: ['A line of what is new'],
+  notes: ['A line of what is new', 'Another line of what is new'],
   prev: null,
 };
 
@@ -58,8 +62,8 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       // (wrangler.toml [rules]); src/index.js first, the main module
       modulesRoot: fileURLToPath(DL),
       modules: [
-        ...['index.js', ...readdirSync(new URL('src/', DL)).filter((f) => f.endsWith('.js') && f !== 'index.js')].map((f) => ({ type: 'ESModule', path: `src/${f}` })),
-        ...readdirSync(new URL('site/', DL)).filter((f) => /\.(webp|woff2|png)$/.test(f)).map((f) => ({ type: 'Data', path: `site/${f}` })),
+        ...['index.js', ...readdirSync(new URL('src/', DL)).filter((f) => f.endsWith('.js') && f !== 'index.js')].map((f) => ({ type: 'ESModule', path: at(`src/${f}`) })),
+        ...readdirSync(new URL('site/', DL)).filter((f) => /\.(webp|woff2|png)$/.test(f)).map((f) => ({ type: 'Data', path: at(`site/${f}`) })),
       ],
       compatibilityDate: '2026-11-01',
       bindings: { TOKEN },
@@ -149,6 +153,12 @@ try {
     broke = true;
   }
   check(broke, 'a part missing: the download breaks off (never a short file that looks whole)');
+  await kv.put(`${build.id}:001`, apk.subarray(PSIZE, 2 * PSIZE));
+
+  if (SERVE && !fails.length) {
+    console.log(`\nall checks hold in workerd. The page, with the test build: ${new URL(T, base)}  (Ctrl-C ends it)`);
+    await new Promise(() => {}); // until Ctrl-C
+  }
 } catch (e) {
   fails.push(String(e && e.stack ? e.stack : e));
   console.log('FAIL', e);
