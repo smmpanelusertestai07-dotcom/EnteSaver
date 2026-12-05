@@ -17,6 +17,7 @@ extends RefCounted
 ## - the neck under the collars of the outfits that hide the torso (SHADOW OPS, ROYAL GOLD): each
 ##   collar stands over the head part's lowest edge all round the neck, at rest and in STAND TALL
 ##   (a gap there showed the sky);
+## - SHADOW OPS' sweater ends in a level hem across the back (no scrap of it hangs over the pants);
 ## - the manifest records the licence of the base mesh, the skin and the eyes;
 ## - STAND TALL (CharacterModel.STANCE, the lobby's own pose, the owner's concept), measured on the
 ##   skeleton through its loop: the feet wider than the hips with the toes out, the knees and the
@@ -65,6 +66,7 @@ static func run(runner: Node) -> void:
 	me._tee()
 	me._hair()
 	me._shadow_collar()
+	me._shadow_hem()
 	me._licences()
 	me._face_light()
 	me._stance()
@@ -425,6 +427,40 @@ func _collar_over_edge(m: CharacterModel, head: MeshInstance3D, loop: Array[Vect
 		if reach - v.y < worst.x:
 			worst = Vector2(reach - v.y, deg)
 	return worst
+
+
+## SHADOW OPS' sweater ends in a level hem across the back (build_stage_b.fill_hem_notches; 1.14
+## review: a 1.3 cm scrap of its folded hem hung over the pants at the middle of the back, a notch
+## in the waistline): in the rest pose the sweater's lowest point round the trunk, in each 10-degree
+## slice within 40 degrees of the back's middle, is within 5 mm of every other slice's.
+func _shadow_hem() -> void:
+	var m := CharacterModel.new()
+	t.add_child(m)
+	m.setup("shadow", false)
+	var top := m.meshes.get("Outfit_shadow_Top") as MeshInstance3D
+	var trunk: Array[Vector3] = []
+	var mid := Vector2.ZERO
+	for p in _rest_verts(m, top):
+		if p.y > 0.8 and p.y < 1.2 and absf(p.x) < 0.2:   # the trunk's part: no sleeve, no collar
+			trunk.append(p)
+			mid += Vector2(p.x, p.z)
+	var low := {}
+	if not trunk.is_empty():
+		mid /= trunk.size()
+		for p in trunk:
+			var deg := rad_to_deg(atan2(p.x - mid.x, p.z - mid.y))   # 0 = the front, +-180 = the back
+			if absf(deg) > 140.0:
+				var slice := int(floor((deg + 180.0) / 10.0)) % 36
+				low[slice] = minf(low.get(slice, INF), p.y)
+	var lo := INF
+	var hi := -INF
+	for s: int in low:
+		lo = minf(lo, low[s])
+		hi = maxf(hi, low[s])
+	_check(low.size() == 8 and hi - lo <= 0.005,
+		"SHADOW OPS: the sweater's hem runs level across the back, no scrap hangs under it (its lowest points %.1f mm apart in %d slices)"
+		% [(hi - lo) * 1000.0, low.size()])
+	m.free()
 
 
 ## The manifest's notes record the licence of the pieces every outfit wears: the base mesh and its
