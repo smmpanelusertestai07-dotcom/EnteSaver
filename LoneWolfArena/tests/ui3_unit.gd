@@ -126,11 +126,40 @@ func _tx_items() -> void:
 		and (fee.withdrawal as Dictionary).is_empty(), "tx: which wallet moved: a prize's diamonds, a fee's coins (a row of before the wallets: coins)")
 	_check(ServerApi.ist_text(1764800000000) == "04 DEC 2025  ·  03:43 IST", "tx: IST time (%s)" % ServerApi.ist_text(1764800000000))
 	_check(ServerApi.clean_reason("Prize:\n<b>x</b>" + "y".repeat(100)).length() == ServerApi.TX_REASON_MAX
-		and not ServerApi.clean_reason("a\nb").contains("\n"), "tx: a reason kept to one line, TX_REASON_MAX long")
+		and not ServerApi.clean_reason("a\nb").contains("\n"), "tx: a short server text (an ID, a UPI ID) kept to one line, TX_REASON_MAX long")
+	_tx_words()
 	_check(ServerApi.inr_text("10.00") == "₹10" and ServerApi.inr_text(10.5) == "₹10.50" and ServerApi.inr_text(null) == "", "tx: rupees")
 	_check(ServerApi.tx_reason({"kind": "daily", "reason": ""}) == "DAILY COINS" and ServerApi.tx_reason({"kind": "bonus", "reason": ""}) == "WELCOME BONUS"
 		and ServerApi.tx_reason({"kind": "withdraw_back", "reason": ""}) == "WITHDRAWAL RETURNED", "tx: no reason: the kind's words")
 	_tx_withdrawals()
+
+
+## A row's words: whole up to TX_WORDS_MAX (a withdrawal to a long UPI ID loses its "(state)" before
+## anything is cut, never half of it), past it cut after a whole word with "…"; cut_words itself.
+func _tx_words() -> void:
+	_check(ServerApi.cut_words("abc def ghi", 8) == "abc def…" and ServerApi.cut_words("abc defghi", 8) == "abc…"
+		and ServerApi.cut_words("abcdefghijk", 8) == "abcdefg…" and ServerApi.cut_words("abc def", 8) == "abc def"
+		and ServerApi.cut_words("abc def ghi", 8).length() <= 8 and ServerApi.cut_words("abc de, fghij", 9) == "abc de…"
+		and ServerApi.cut_words("abc de: fghij", 9) == "abc de…", "tx: cut_words: after a whole word, with … (no comma or colon before it); inside a word only when no word ends late")
+	var upi := "wolf.player.with.a.long.name.for.payouts.2026@okbank"      # (53: WITHDRAW takes up to 60)
+	var long_why := "Refund: " + "Friday night brawl ".repeat(12)
+	var rows := [
+		{"at": 3, "kind": "withdraw", "d": -100, "w": -100, "ref": "w9", "reason": "Withdrawal to %s (requested)" % upi,
+			"withdrawal": {"upi": upi, "state": "requested", "note": ""}},
+		{"at": 2, "kind": "withdraw", "d": -100, "w": -100, "ref": "w8", "reason": "Withdrawal to %s (PAID)" % upi,
+			"withdrawal": {"upi": upi, "state": "paid", "note": ""}},
+		{"at": 1, "kind": "refund", "d": 20, "w": 0, "ref": "t9", "reason": long_why, "order": null},
+		{"at": 0, "kind": "refund", "d": 20, "w": 0, "ref": "t8", "reason": "Refund: Night Duel (paid)", "order": null}]
+	var items := ServerApi.tx_items(rows, [], [])
+	var w1 := ServerApi.tx_reason(items[0])
+	var w2 := ServerApi.tx_reason(items[1])
+	_check(w1 == "WITHDRAWAL TO " + upi.to_upper() and w2 == w1 and not w1.contains("(") and not w1.contains("…"),
+		"tx: a withdrawal to a long UPI ID: the whole ID, no half of its state (%s)" % w1)
+	var why := String(items[2].reason)
+	var stem := why.trim_suffix("…")
+	_check(why.length() <= ServerApi.TX_WORDS_MAX and why.ends_with("…") and long_why.begins_with(stem) and long_why[stem.length()] == " "
+		and stem.length() > ServerApi.TX_WORDS_MAX - 20, "tx: a long reason: cut after a whole word, with … (%d)" % why.length())
+	_check(ServerApi.tx_reason(items[3]) == "REFUND: NIGHT DUEL (PAID)", "tx: only a withdrawal's words lose a (state) at the end")
 
 
 ## The three states of a withdrawal (REQUESTED, PAID, REJECTED with its note, the diamonds back),
@@ -418,6 +447,18 @@ func _paid_details() -> void:
 	_check(ServerApi.left_text(754_000) == "CLOSES IN 12:34" and ServerApi.left_text(-1) == "", "paid card: CLOSES IN m:ss")
 	_check(int(ServerApi.card_rules(c).get("hp", 0)) == 100 and ServerApi.card_rules({"rules": "free text"}).is_empty(), "paid card: the rules decoded")
 	_check(RoomList.rules_line(c).contains("HP 100") and RoomList.rules_line({"rules": "no grenades"}) == "NO GRENADES", "paid card: the rules in one line")
+	var typed := "no grenades, pistols only, no camping in the cargo bay, first to five, be fair and have fun ".repeat(3)
+	var line := RoomList.rules_line({"rules": typed})
+	var stem := line.trim_suffix("…")
+	_check(line.length() <= RoomList.RULES_LINE_MAX and line.ends_with("…") and typed.to_upper().begins_with(stem) and typed[stem.length()] in [" ", ","]
+		and not stem.ends_with(",") and not stem.ends_with(" "), "paid card: typed rules past RULES_LINE_MAX cut after a whole word, with … (%s)" % line)
+	var words := "RULES: HP 100  ·  FIRST TO 5  ·  PISTOLS ONLY"
+	var room := HudDraw.text_width("RULES: HP 100  ·  FIRST TO 5…", 15, "bold") + 1.0
+	_check(RoomList.fit_words(words, room, 15, "bold") == "RULES: HP 100  ·  FIRST TO 5…"
+		and RoomList.fit_words(words, HudDraw.text_width("RULES: HP 100  ·  FI…", 15, "bold") + 1.0, 15, "bold") == "RULES: HP 100…"
+		and RoomList.fit_words(words, 9999.0, 15, "bold") == words
+		and RoomList.fit_words("RULES: NO CAMPING, ONE GUN", HudDraw.text_width("RULES: NO CAMPING, ON…", 15, "bold"), 15, "bold") == "RULES: NO CAMPING…",
+		"paid card: the RULES line cut to its room after a whole rule or word, with …, no · or comma left")
 	var api := _api()
 	api._set_coins(50)
 	api.paid = {"tid": "T1", "started": true}

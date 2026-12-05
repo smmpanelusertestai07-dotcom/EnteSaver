@@ -20,6 +20,10 @@ extends Node
 ## top bar's parts clear of each other, VIEW DETAILS whole on the screen.
 
 const OID := "WA00C0FFEE00C0FFEE00C0FFEE"
+## SQUAD SUNDAY's rules as its host typed them: longer than a card's RULES line takes.
+const T3_RULES := "Pistols only, no grenades, no camping in the cargo bay, first to five, best of three rounds, play fair and have fun"
+## A withdrawal to a UPI ID so long that "Withdrawal to <it> (requested)" is past 64 characters.
+const LONG_UPI := "wolf.player.prize.payouts.march.2026@okbank"
 const KB := 330                       # the fake keyboard's height (canvas px)
 const BONUS_FILE := "user://shots_ui3_bonus.json"
 
@@ -130,6 +134,11 @@ func run(at: Node) -> int:
 	var card := m.find_child("PaidRoom_424242", true, false) as Control
 	_check(card != null and card.size.y >= 100.0 and m.find_child("PublicRoom_111111", true, false) == null, "PAID CUSTOM lists the paid cards")
 	_check((m.find_child("RoomsCreate", true, false) as Button).text == "CREATE PAID", "PAID CUSTOM's CREATE makes a paid room")
+	var typed := m.find_child("PaidRoom_616161", true, false) as Control
+	var typed_line := RoomList.rules_line(typed.get_meta("paid", {}) as Dictionary) if typed else ""
+	_check(typed_line.ends_with("…") and T3_RULES.to_upper().begins_with(typed_line.trim_suffix("…"))
+		and T3_RULES[typed_line.length() - 1] in [" ", ","] and not typed_line.ends_with(",…"),
+		"a card's long typed rules end after a whole word, with … (%s)" % typed_line)
 	await at.wait(0.4)
 	await at.shot("u03_paid_tab")
 	# each card: JOIN over VIEW DETAILS, both inside it; a full room's JOIN says FULL and is off
@@ -206,7 +215,7 @@ func run(at: Node) -> int:
 	sheet = m.find_child("RoomDetails", true, false) as Control
 	_check(sheet != null and _text(sheet, "DetailsSize") == "SQUAD  ·  4 VS 4" and _text(sheet, "DetailsCount") == "8 / 8"
 		and _slot(sheet, 0) == "MONSOON" and _slot_host(sheet, 0) and _slot(sheet, 7) == "STORM" and _text(sheet, "DetailsState") == "ROOM FULL"
-		and _text(sheet, "DetailsRulesText") == "Pistols only, no grenades, best of 5" and _text(sheet, "DetailsRulesHint") == "AS THE ROOM LISTS THEM"
+		and _text(sheet, "DetailsRulesText") == T3_RULES and _text(sheet, "DetailsRulesHint") == "AS THE ROOM LISTS THEM"
 		and _text(sheet, "DetailsShare").contains("20 diamonds each") and (sheet.find_child("DetailsJoin", true, false) as Button).disabled
 		and _fits(sheet) and _on_screen(sheet), "a full SQUAD room's VIEW DETAILS: 8 names, ROOM FULL, its rules as the host typed them")
 	await at.shot("u03e_details_squad")
@@ -418,6 +427,14 @@ func run(at: Node) -> int:
 		states.append(String(n.get_meta("text", "")))
 	_check("REQUESTED" in states and "PAID" in states and "REJECTED" in states and m.find_child("TxNote", true, false) != null,
 		"WITHDRAWALS: REQUESTED, PAID and REJECTED chips with the notes %s" % str(states))
+	var long_row: Control = null
+	for n: Node in m.find_children("TxRow_*", "", true, false):
+		if String((n.get_meta("tx", {}) as Dictionary).get("ref", "")) == "W0000041":
+			long_row = n as Control
+	var long_l := long_row.find_child("TxReason", true, false) as Label if long_row else null
+	_check(long_l != null and long_l.text == "WITHDRAWAL TO " + LONG_UPI.to_upper() and long_l.get_line_count() <= LobbyCoins.TX_REASON_LINES
+		and long_l.get_visible_line_count() == long_l.get_line_count(),
+		"WITHDRAWALS: a long UPI ID shown whole (on two lines at most), its state on the chip, not half in the words (%s)" % (long_l.text if long_l else "?"))
 	_check(_fits(m), "TRANSACTIONS: every text fits")
 	await at.shot("u09b_tx_withdrawals")
 	await _tap(m.find_child("TxFilter_all", true, false) as Control)
@@ -883,8 +900,8 @@ func _answer(method: String, path: String, body: String) -> Array:
 		return [200, {"ok": true, "rows": [
 			{"at": now - 600000, "kind": "prize", "d": 80, "w": 80, "ref": "t9", "reason": "Prize won: Friday Brawl", "order": null},
 			{"at": now - 1800000, "kind": "fee", "d": -20, "w": 0, "ref": "t9", "reason": "Entry fee: Friday Brawl", "order": null},
-			{"at": now - 2400000, "kind": "withdraw", "d": -100, "w": -100, "ref": "W0000041", "reason": "Withdrawal to wolf.player@okbank (requested)",
-				"withdrawal": {"upi": "wolf.player@okbank", "state": "requested", "note": ""}},
+			{"at": now - 2400000, "kind": "withdraw", "d": -100, "w": -100, "ref": "W0000041", "reason": "Withdrawal to %s (requested)" % LONG_UPI,
+				"withdrawal": {"upi": LONG_UPI, "state": "requested", "note": ""}},
 			{"at": now - 3600000, "kind": "buy", "d": 100, "w": 0, "ref": OID, "reason": "Coins bought (UPI ₹100.00)",
 				"order": {"oid": OID, "inr": "100.00", "utr": "412345678901", "state": "paid", "pack": "c100"}},
 			{"at": now - 5000000, "kind": "withdraw", "d": -100, "w": -100, "ref": "W0000040", "reason": "Withdrawal to wolf.player@okbank (paid)",
@@ -931,7 +948,7 @@ func _cards(now: int) -> Array:
 	return [
 		{"tid": "t1", "host": host, "host_name": "NIGHTFOX", "name": "FRIDAY BRAWL", "code": "424242", "fee": 20, "size": 2, "paid": _t1_paid, "total": 4, "pw": false, "created": _t1_made, "rules": RoomRules.text(r1)},
 		{"tid": "t2", "host": "d".repeat(32), "host_name": "KESTREL", "name": "HIGH STAKES DUEL", "code": "515151", "fee": 50, "size": 1, "paid": 1, "total": 2, "pw": true, "created": now - 30000, "rules": RoomRules.text(RoomRules.classic(1, "HIGH STAKES DUEL"))},
-		{"tid": "t3", "host": "e".repeat(32), "host_name": "MONSOON", "name": "SQUAD SUNDAY", "code": "616161", "fee": 10, "size": 4, "paid": 8, "total": 8, "pw": false, "created": now - 90000, "rules": "Pistols only, no grenades, best of 5"}]
+		{"tid": "t3", "host": "e".repeat(32), "host_name": "MONSOON", "name": "SQUAD SUNDAY", "code": "616161", "fee": 10, "size": 4, "paid": 8, "total": 8, "pw": false, "created": now - 90000, "rules": T3_RULES}]
 
 
 ## A challenge's page (GET /v1/t/<tid>) as the server sends it: its card, state and deadline, and

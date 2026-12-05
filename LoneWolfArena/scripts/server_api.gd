@@ -214,7 +214,9 @@ const WITHDRAW_ERR_TEXT := {"win": "NOT ENOUGH DIAMONDS: ONLY DIAMONDS CAN BE WI
 const UPI_ERR_TEXT := "CHECK UPI ID"            # (a UPI ID that is not one: said before anything is sent)
 ## A withdrawal's states (GET /v1/tx: a row's withdrawal.state) as TRANSACTIONS' chip says them.
 const WD_STATES := {"requested": "REQUESTED", "paid": "PAID", "rejected": "REJECTED"}
-const TX_REASON_MAX := 64
+const TX_REASON_MAX := 64                     # a short server text: a row's kind or ref, an order's ID, a UPI ID
+const TX_WORDS_MAX := 160                     # a row's words (its reason): cut at a word, with "…", past this
+const CUT_TRIM := " ,;:·-"                    # what a cut text does not end with before its "…"
 const TX_NOTE_MAX := 160                      # a withdrawal's note (the reason of a rejection)
 const IST_S := 19800                          # India's clock: UTC + 5:30 (the server's day too)
 const MONTHS := ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
@@ -1111,7 +1113,8 @@ func fetch_tx(done := Callable()) -> void:
 			done.call(ok, tx_err))
 
 
-## A server text kept to what the page shows: printable, one line, at most TX_REASON_MAX.
+## A short server text (a row's kind or ref, an order's ID, state or UTR, a UPI ID) kept to what
+## the page shows: printable, one line, at most TX_REASON_MAX. (A row's words: tx_words.)
 static func clean_reason(v: Variant) -> String:
 	if not v is String:
 		return ""
@@ -1119,6 +1122,38 @@ static func clean_reason(v: Variant) -> String:
 	for ch in (v as String).strip_edges():
 		out += " " if ch.unicode_at(0) < 32 or ch.unicode_at(0) == 127 else ch
 	return out.strip_edges().left(TX_REASON_MAX)
+
+
+## A row's words (its reason) as TRANSACTIONS keeps them: clean_text's, a withdrawal's "(state)"
+## taken off first (its chip says it; a long UPI ID must not leave "(REQUE" behind), then at most
+## TX_WORDS_MAX, cut at a word with "…" (cut_words).
+static func tx_words(v: Variant, withdrawal: bool) -> String:
+	var r := clean_text(v, TX_WORDS_MAX * 2)
+	return cut_words(no_wd_state(r) if withdrawal else r, TX_WORDS_MAX)
+
+
+## A withdrawal's reason without the "(requested)", "(paid)" or "(rejected)" the server ends it
+## with; `r` as it is when it has none.
+static func no_wd_state(r: String) -> String:
+	var low := r.to_lower()
+	for st: String in WD_STATES:
+		if low.ends_with(" (%s)" % st):
+			return r.left(r.length() - st.length() - 3).strip_edges()
+	return r
+
+
+## `t` in at most `most` characters: whole when it fits, else cut after the last whole word that
+## fits, with "…" (inside a word only when no word ends in the second half; no comma or colon left
+## before the "…").
+static func cut_words(t: String, most: int) -> String:
+	if t.length() <= most:
+		return t
+	var cut := t.left(maxi(most - 1, 0))
+	if t[cut.length()] != " ":
+		var sp := cut.rfind(" ")
+		if sp >= cut.length() / 2:
+			cut = cut.left(sp)
+	return cut.rstrip(CUT_TRIM) + "…"
 
 
 ## An order as /v1/tx sends it (a row's "order", or one of "orders"), kept to well-formed fields:
@@ -1189,10 +1224,11 @@ static func tx_items(rows: Variant, orders: Variant, local: Array = []) -> Array
 			if kind == "buy" and ref != "":
 				seen[ref] = true
 			var w := clampi(int(e.w), -absi(d), absi(d)) if is_num(e.get("w")) else 0     # (a row of before the wallets: none)
+			var wd := clean_withdrawal(e.get("withdrawal"))
 			out.append({"at": int(e.get("at", 0)) if is_num(e.get("at")) else 0, "d": d, "w": w, "kind": kind,
-				"reason": clean_reason(e.get("reason")), "ref": ref, "order": o,
+				"reason": tx_words(e.get("reason"), not wd.is_empty()), "ref": ref, "order": o,
 				"state": "paid" if kind == "buy" else "",       # (a ledger row: the coins came)
-				"withdrawal": clean_withdrawal(e.get("withdrawal"))})
+				"withdrawal": wd})
 	if orders is Array:
 		for v: Variant in orders:
 			var o := clean_tx_order(v)
@@ -1247,9 +1283,8 @@ static func tx_status(state: String) -> String:
 ## says it), else the kind's (LEDGER_WORDS).
 static func tx_reason(e: Dictionary) -> String:
 	var r := String(e.get("reason", ""))
-	var wd: Dictionary = e.withdrawal if e.get("withdrawal") is Dictionary else {}
-	if r != "" and not wd.is_empty():
-		r = r.trim_suffix(" (%s)" % String(wd.get("state", ""))).strip_edges()
+	if e.get("withdrawal") is Dictionary and not (e.withdrawal as Dictionary).is_empty():
+		r = no_wd_state(r)
 	if r != "":
 		return r.to_upper()
 	if String(e.get("kind", "")) == "buy":

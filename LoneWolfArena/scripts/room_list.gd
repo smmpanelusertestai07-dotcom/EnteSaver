@@ -514,6 +514,7 @@ const PAID_HELP := "PAID CUSTOM rooms ask an ENTRY FEE in coins from every playe
 const PAID_ROW_H := 146.0
 const PAID_POLL_MS := 20000
 const PAID_JOIN_W := 158.0           # the action column at a card's right end: JOIN over VIEW DETAILS
+const RULES_LINE_MAX := 96           # a card's typed rules on its RULES line: cut at a word, with "…", past this
 const PAID_BTN_TOP := 11.0           # JOIN's top in the card (VIEW DETAILS under it), inside the gold frame
 const PAID_BTN_GAP := 6.0
 const GOLD_DARK := Color(0.16, 0.11, 0.03, 0.97)
@@ -707,12 +708,28 @@ static func _at_right(c: Control, top: float) -> void:
 
 
 ## A paid card's rules in one line: the create page's settings read back (RoomRules.summary), else
-## the text as it came; "" for none.
+## the text as it came, at most RULES_LINE_MAX cut at a word with "…" (all of it on VIEW DETAILS);
+## "" for none.
 static func rules_line(c: Dictionary) -> String:
 	var r := ServerApi.card_rules(c)
 	if not r.is_empty():
 		return "  ·  ".join(RoomRules.summary(r, int(c.get("size", 1)) > 1))
-	return ServerApi.clean_reason(c.get("rules", "")).to_upper()
+	return ServerApi.cut_words(ServerApi.clean_text(c.get("rules", ""), RULES_LINE_MAX * 2), RULES_LINE_MAX).to_upper()
+
+
+## `t` cut to `w` pixels after its last whole word that fits, with "…" (no "·" between rules, comma
+## or colon left before it); fit's cut inside the first word when even that is too long.
+static func fit_words(t: String, w: float, size: int, kind: String) -> String:
+	if HudDraw.text_width(t, size, kind) <= w:
+		return t
+	var cut := t.trim_suffix("…")
+	var sp := cut.rfind(" ")
+	while sp > 0:
+		cut = cut.left(sp).rstrip(ServerApi.CUT_TRIM)
+		if cut != "" and HudDraw.text_width(cut + "…", size, kind) <= w:
+			return cut + "…"
+		sp = cut.rfind(" ")
+	return fit(t, w, size, kind)
 
 
 static func draw_paid_row(b: Button, c: Dictionary, people: Texture2D) -> void:
@@ -753,7 +770,7 @@ static func draw_paid_row(b: Button, c: Dictionary, people: Texture2D) -> void:
 	var left := ServerApi.left_text(ServerApi.time_left(c, Cloud.unix_ms() + Server.server_offset))
 	var lw := HudDraw.text_width(left, 15, "heavy") if left != "" else 0.0
 	var rl := rules_line(c)
-	HudDraw.text(b, fit("RULES: %s" % (rl if rl != "" else "CLASSIC"), sz.x - PAID_JOIN_W - c1 - lw - 30.0, 15, "bold"), Vector2(c1, 116), 15,
+	HudDraw.text(b, fit_words("RULES: %s" % (rl if rl != "" else "CLASSIC"), sz.x - PAID_JOIN_W - c1 - lw - 30.0, 15, "bold"), Vector2(c1, 116), 15,
 		UI.ACCENT, 0, 0, "bold")
 	if left != "":
 		HudDraw.text(b, left, Vector2(sz.x - PAID_JOIN_W - 8.0, 116), 15, PrizeBanner.GOLD_HI, 2, 0, "heavy")

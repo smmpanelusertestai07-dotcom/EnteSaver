@@ -1047,6 +1047,7 @@ static func _packs(lobby: Lobby, col: VBoxContainer) -> void:
 
 static var tx_filter := "all"
 const TX_CHIPS := [["all", "ALL"], ["added", "ADDED"], ["matches", "MATCHES"], ["withdrawals", "WITHDRAWALS"]]
+const TX_REASON_LINES := 2             # a row's words wrap on this many lines, then end at a word with "…"
 
 
 ## TRANSACTIONS (TxPage): the chips ALL / ADDED (coins bought, bonuses) / MATCHES (entry fees,
@@ -1210,7 +1211,9 @@ static func tx_row(e: Dictionary, i: int) -> Control:
 	h.add_child(v)
 	var what := UI.label(ServerApi.tx_reason(e), 20, UI.TEXT, "heavy")
 	what.name = "TxReason"
-	UI.ellipsis(what)
+	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART        # (a long UPI ID goes on a second line, whole)
+	what.max_lines_visible = TX_REASON_LINES
+	what.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
 	v.add_child(what)
 	var when := UI.label(ServerApi.ist_text(int(e.get("at", 0))), 15, UI.TEXT_DIM, "bold")
 	when.name = "TxWhen"
