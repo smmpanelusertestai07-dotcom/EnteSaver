@@ -584,6 +584,39 @@ h1 {
   margin: 0;
 }
 
+/* each picture opens its 1200 px file, full size (page.js shot) */
+.shot-a {
+  display: block;
+  position: relative;
+  border-radius: 14px;
+  color: #fff;
+  cursor: zoom-in;
+}
+
+.shot-a:focus-visible {
+  outline-offset: 9px;
+  border-radius: 18px;
+}
+
+.shot-zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(10, 8, 12, 0.72);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2);
+  pointer-events: none;
+}
+
+.shot-a:hover .shot-zoom {
+  color: #15100a;
+  background: var(--accent);
+}
+
 .shot img {
   width: 100%;
   aspect-ratio: 1200 / 554;

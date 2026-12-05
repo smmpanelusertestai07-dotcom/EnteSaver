@@ -71,17 +71,24 @@ const SPRITE = `<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidd
 <symbol id="i-update" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 10.5A7.7 7.7 0 0 0 5.6 7.2L4 9M4 4.5V9h4.5M4.5 13.5a7.7 7.7 0 0 0 13.9 3.3L20 15M20 19.5V15h-4.5"/></symbol>
 <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12h15M13.5 6l6 6-6 6"/></symbol>
 <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.5 18.3h3"/></symbol>
+<symbol id="i-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h5.5v5.5M20 4l-6.5 6.5M9.5 20H4v-5.5M4 20l6.5-6.5"/></symbol>
 </svg>`;
 
+// the install steps; the first one with no build to download (the notice at the top says why)
 const STEPS = [
   ['DOWNLOAD', 'Tap DOWNLOAD. If your browser asks whether to keep the file, tap Download anyway.'],
   ['OPEN IT', 'Tap Open when it has finished, or find it in Files, under Downloads.'],
   ['ALLOW YOUR BROWSER', 'The first time, Android asks you to let your browser install unknown apps: tap Settings, turn on Allow from this source, then go back.'],
   ['INSTALL', 'Tap Install. Then open Wolf Arena and play.'],
 ];
+const STEP1_NONE = 'There is nothing to download right now: see the notice at the top. Once the DOWNLOAD button is back, tap it. If your browser asks whether to keep the file, tap Download anyway.';
 
+// A screenshot: shown at the width of the strip (or the grid), and a link to its 1200 px file, so
+// a tap opens it full size to read (the browser's own picture view: no script, nothing more loaded
+// than the picture itself).
 function shot(name, caption, alt, i) {
-  return `<li><figure class="shot"><img src="${src(`${name}.webp`)}" srcset="${src(`${name}-s.webp`)} 640w, ${src(`${name}.webp`)} 1200w" sizes="(min-width: 960px) 30vw, (min-width: 640px) 46vw, 84vw" width="1200" height="554" alt="${esc(alt)}"${i < 2 ? '' : ' loading="lazy"'} decoding="async"><figcaption>${esc(caption)}</figcaption></figure></li>`;
+  const big = src(`${name}.webp`);
+  return `<li><figure class="shot"><a class="shot-a" href="${big}"><img src="${big}" srcset="${src(`${name}-s.webp`)} 640w, ${big} 1200w" sizes="(min-width: 960px) 30vw, (min-width: 640px) 46vw, 84vw" width="1200" height="554" alt="${esc(alt)}"${i < 2 ? '' : ' loading="lazy"'} decoding="async"><svg class="shot-zoom" aria-hidden="true"><use href="#i-expand"/></svg></a><figcaption>${esc(caption)}</figcaption></figure></li>`;
 }
 
 // m: the manifest ({cur, prev}) or null (nothing published, or o.down: it could not be read)
@@ -148,15 +155,15 @@ ${dlBig}
 <ul class="features">${FEATURES.map(([icon, title, text]) => `<li><svg class="fi" aria-hidden="true"><use href="#${icon}"/></svg><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join('')}</ul></div>
 </section>
 <section class="sec sec-shots" id="shots" aria-labelledby="shots-h">
-<div class="wrap"><p class="eyebrow">SCREENSHOTS</p><h2 id="shots-h">SEE IT IN ACTION</h2><p class="swipe" aria-hidden="true">Swipe for more<svg class="ic"><use href="#i-arrow"/></svg></p></div>
+<div class="wrap"><p class="eyebrow">SCREENSHOTS</p><h2 id="shots-h">SEE IT IN ACTION</h2><p class="swipe" aria-hidden="true">Swipe for more, tap one to see it full size<svg class="ic"><use href="#i-arrow"/></svg></p></div>
 <ul class="gallery" tabindex="0" aria-label="Screenshots">${SHOTS.map(([name, caption, alt], i) => shot(name, caption, alt, i)).join('')}</ul>
 </section>
 ${notes}
 <section class="sec" id="install" aria-labelledby="install-h">
 <div class="wrap"><p class="eyebrow">INSTALL</p><h2 id="install-h">INSTALL IN FOUR STEPS</h2>
-<ol class="steps">${STEPS.map(([title, text], i) => `<li><span class="num" aria-hidden="true">${i + 1}</span><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join('')}</ol>
+<ol class="steps">${STEPS.map(([title, text], i) => `<li><span class="num" aria-hidden="true">${i + 1}</span><h3>${esc(title)}</h3><p>${esc(i === 0 && !b ? STEP1_NONE : text)}</p></li>`).join('')}</ol>
 <div class="notes2">
-<aside class="callout"><svg class="ci" aria-hidden="true"><use href="#i-check"/></svg><div><h3>A WORD ON PLAY PROTECT</h3><p>Google Play Protect looks at every app that does not come from the Play Store, so it may offer to scan the game or say it does not know the developer. That is normal for a test build: tap More details, then Install anyway. The SHA-256 below lets you check that the file is ours.</p></div></aside>
+<aside class="callout"><svg class="ci" aria-hidden="true"><use href="#i-check"/></svg><div><h3>A WORD ON PLAY PROTECT</h3><p>Google Play Protect looks at every app that does not come from the Play Store, so it may offer to scan the game or say it does not know the developer. That is normal for a test build: tap More details, then Install anyway.${b ? ' The SHA-256 below lets you check that the file is ours.' : ''}</p></div></aside>
 <aside class="callout"><svg class="ci" aria-hidden="true"><use href="#i-update"/></svg><div><h3>UPDATING?</h3><p>Install the new file over the game you have: do not uninstall it first. Your profile, outfits and settings stay. Uninstalling deletes the game&#39;s data on the phone.</p></div></aside>
 </div></div>
 </section>

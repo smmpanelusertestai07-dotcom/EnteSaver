@@ -680,8 +680,10 @@ server/README.txt DOWNLOAD SITE)
 - THE PAGE (dl/src/page.js; dark, in the game's colours and its own fonts; from 360 px wide to a
   desktop): the emblem and the name, the hero picture (the game's key art; a square crop on a
   phone), what the game is, the features in short lines, 6 screenshots (a fight, the squad lobby,
-  picking the gun, victory, the match results, the wardrobe: each with a caption and a description),
-  WHAT'S NEW (the build's notes), the current build (version, size as Android shows it: 1 MB =
+  picking the gun, victory, the match results, the wardrobe: each with a caption and a description,
+  and a link to its 1200 px file, so a tap opens it full size to read: the browser's own picture
+  view, under the same CSP, so its own centring styles are refused and the picture sits at the
+  top), WHAT'S NEW (the build's notes), the current build (version, size as Android shows it: 1 MB =
   1,000,000 bytes, the date in India, the SHA-256) with one DOWNLOAD (a relative link to the file),
   and how to install on Android (let the browser install unknown apps, what the Play Protect warning
   means, installing over the old version keeps the progress). One HTML document with a robots meta;
@@ -690,7 +692,8 @@ server/README.txt DOWNLOAD SITE)
   it, and nothing on it depends on who asks. The page and everything it loads: well under 1.5 MB
   (0.15 to 0.4 MB, by the screen). Nothing published yet, or a manifest that cannot be used: the
   page says a build is on the way, with no download; KV down: it says to try again in a minute
-  (503, Retry-After 60).
+  (503, Retry-After 60). Either way the first install step points at that notice instead of a
+  DOWNLOAD button, and the Play Protect box names no SHA-256.
   NO MONEY TALK: the game has paid features, and a page that promotes a money game is not allowed.
   The page presents the game as a game (the arena, the modes, the outfits, friends) and never
   mentions coins, diamonds, prizes, cash, rupees, withdrawals, earning, payments, bonuses or gifts,

@@ -108,6 +108,34 @@ describe('the page of a build', () => {
       assert.match(html, /INSTALL IN FOUR STEPS/, 'the steps stay');
     }
   });
+
+  test('with no build, the steps and the Play Protect box never point at a DOWNLOAD button or a SHA-256 that are not there', () => {
+    const step1 = (html) => /<li><span class="num" aria-hidden="true">1<\/span><h3>DOWNLOAD<\/h3><p>([^<]*)<\/p><\/li>/.exec(html)[1];
+    for (const html of [renderPage(null, NOW), renderPage(null, NOW, { down: true })]) {
+      assert.equal(step1(html), 'There is nothing to download right now: see the notice at the top. Once the DOWNLOAD button is back, tap it. If your browser asks whether to keep the file, tap Download anyway.');
+      assert.doesNotMatch(html, /SHA-256/, 'no SHA-256 is shown, so none is named');
+      assert.match(html, /tap More details, then Install anyway\.<\/p>/);
+    }
+    const html = renderPage(m(), NOW);
+    assert.equal(step1(html), 'Tap DOWNLOAD. If your browser asks whether to keep the file, tap Download anyway.');
+    assert.match(html, /Install anyway\. The SHA-256 below lets you check that the file is ours\.<\/p>/);
+    assert.ok(html.indexOf('The SHA-256 below') < html.indexOf('<code class="sha">'), 'and it is below');
+  });
+
+  test('every screenshot opens its 1200 px file full size (a plain link: no script), named by its description', () => {
+    const html = renderPage(m(), NOW);
+    const links = [...html.matchAll(/<figure class="shot"><a class="shot-a" href="([^"]+)"><img src="([^"]+)"[^>]* alt="([^"]+)"[^>]*><svg class="shot-zoom" aria-hidden="true"><use href="#i-expand"\/><\/svg><\/a><figcaption>/g)];
+    assert.equal(links.length, SHOTS.length);
+    for (const [i, [, href, img, alt]] of links.entries()) {
+      const [name, , desc] = SHOTS[i];
+      assert.equal(href, page.src(`${name}.webp`), name);
+      assert.equal(img, href, `${name}: the same 1200 px file the picture shows on a sharp screen`);
+      assert.equal(alt, desc, `${name}: the link is named by the picture's description`);
+    }
+    assert.match(html, /<symbol id="i-expand"/);
+    const css = ASSETS['site.css'][1];
+    assert.match(css, /\.shot-a \{[^}]*cursor: zoom-in/);
+  });
 });
 
 describe('private, plain and safe', () => {
