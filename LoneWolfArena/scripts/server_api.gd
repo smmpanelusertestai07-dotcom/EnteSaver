@@ -258,11 +258,23 @@ static func err_text(err: String) -> String:
 func headers_for(cloud: Cloud, method: String, path: String, body: String) -> PackedStringArray:
 	var ts := next_ts(Cloud.unix_ms(), _last_ts)
 	_last_ts = ts
+	return signed_headers(cloud, method, path, body, ts)
+
+
+## The signed headers of a request for the time `ts` (a call signed now to be sent later:
+## DeviceRestore's forget).
+static func signed_headers(cloud: Cloud, method: String, path: String, body: String, ts: int) -> PackedStringArray:
 	var h := PackedStringArray(["X-WA-Id: " + cloud.my_id, "X-WA-Ts: %d" % ts,
 		"X-WA-Sig: " + cloud.sign_text(signed_text(method, base_path() + path, ts, body))])
 	if method == "POST":
 		h.append("Content-Type: application/json")
 	return h
+
+
+## The time of the newest call signed here (ms): one signed later for a time above it is newer
+## than any of them, for the server.
+func last_ts() -> int:
+	return _last_ts
 
 
 ## Queues a call: method "GET" | "POST", path from /v1 on with its query, body a Dictionary (a POST;
@@ -286,13 +298,29 @@ func request(method: String, path: String, body: Variant, done := Callable(), fr
 	_pump()
 
 
-## Queues a POST with an empty body signed beforehand (headers_for): DeviceRestore's forget, whose
-## key is deleted right after, or long before a later run sends it again. It goes ahead of the calls
-## waiting, as it was signed: never signed again (no hello first, no newer time) and its answer
+## Queues a POST with an empty body signed beforehand (signed_headers): DeviceRestore's forget,
+## whose key is deleted right after, or long before a later run sends it again. It goes ahead of the
+## calls waiting, as it was signed: never signed again (no hello first, no newer time) and its answer
 ## changes nothing here (a "closed" is the deleted account's, not this phone's). done as request's.
 func request_signed(path: String, headers: PackedStringArray, done: Callable) -> void:
 	_queue.push_front({"method": "POST", "path": path, "body": {}, "done": done, "auth": true, "pre": headers})
 	_pump()
+
+
+## Takes the calls on these paths that wait in the queue out of it (answered "net": never sent).
+## DELETE MY DATA: no restore save or look-up of the account being deleted may follow its forget,
+## which goes ahead of the calls waiting (a call already out is answered before it).
+func drop_queued(paths: Array) -> void:
+	var kept: Array = []
+	var dropped: Array = []
+	for job: Dictionary in _queue:
+		if String(job.path) in paths and not job.has("pre"):
+			dropped.append(job)
+		else:
+			kept.append(job)
+	_queue = kept
+	for job: Dictionary in dropped:
+		_answer(job, false, {}, "net")
 
 
 func _pump() -> void:

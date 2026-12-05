@@ -73,7 +73,7 @@ func _init(owner_lobby: Lobby) -> void:
 
 
 ## The lobby is up: listen to the online service and go online; an online match that was called
-## off (Game.match_notice) is explained once, and so is an account that came back from this phone's
+## off (Game.match_notice) is explained once, and so is progress that came back from this phone's
 ## restore copy (_say_welcome_back).
 func on_lobby_ready() -> void:
 	_connect_net(Game.cloud_service())
@@ -98,14 +98,14 @@ func on_lobby_ready() -> void:
 		_back_to_room.call_deferred()
 
 
-## WELCOME BACK, once and quietly (a toast): this phone's account came back from its restore copy
+## WELCOME BACK, once and quietly (a toast): this phone's progress came back from its restore copy
 ## after the login was gone (DeviceRestore; the login says it itself when it was still open).
 func _say_welcome_back() -> void:
 	var back := Game.cloud_service().restore
 	if back.notice and is_instance_valid(lobby) and lobby.is_inside_tree():
 		back.notice = false
 		Game.mark("welcome back")
-		LobbyNet.toast(lobby, "WELCOME BACK", "YOUR ACCOUNT WAS RESTORED", func() -> void: pass)
+		LobbyNet.toast(lobby, "WELCOME BACK", "YOUR PROGRESS WAS RESTORED", func() -> void: pass)
 
 
 ## The room this phone came back to after its match (on_lobby_ready): its page. Something in front

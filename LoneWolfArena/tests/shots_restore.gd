@@ -3,12 +3,13 @@ extends Node
 ##   tools/qa/capture.sh <out_dir> 1560x720 script:res://tests/shots_restore.gd
 ## The restore is off on a desktop (DeviceRestore.phone_id), so the tour gives the game's Cloud a
 ## DeviceRestore on a made-up phone id whose calls go to a fake server (a ServerApi with its own
-## transport, never the network) holding the copy of an account made here. Then, as a player sees
-## it: the guest login's note (the account comes back after a reinstall); PLAY AS GUEST on a phone
-## with no key finds the copy, and WELCOME BACK shows that account's card and ID; the lobby after
-## it (no second WELCOME BACK); the lobby's own quiet WELCOME BACK toast (an account that came back
-## after the login was gone); Settings, ACCOUNT; DELETE MY DATA when the game's server cannot be
-## reached (it is asked later). Returns the number of failed checks.
+## transport, never the network) holding the copy of an account's progress made here. Then, as a
+## player sees it: the guest login's note (the progress comes back after a reinstall); PLAY AS GUEST
+## on a phone with no key finds the copy, and WELCOME BACK shows its name, look and level on the card
+## with the new player ID; the lobby after it (no second WELCOME BACK); the lobby's own quiet WELCOME
+## BACK toast (progress that came back after the login was gone); Settings, ACCOUNT; DELETE MY DATA
+## when the game's server cannot be reached (it is asked again later). Returns the number of failed
+## checks.
 
 const ID := "5e2c7a19d04b83f6"
 const STATE := "user://shots_restore_state.json"
@@ -27,14 +28,12 @@ func run(at: Node) -> int:
 	var cloud := Game.cloud_service()
 	var api := ServerApi.new()
 	api.transport = _transport
-	# The account this phone had before the reinstall, and its copy on the server.
-	var old := Crypto.new().generate_rsa(2048)
-	var old_id := old.save_to_string(true).sha256_text().left(32)
+	# The account this phone had before the reinstall, and the copy of its progress on the server.
+	var old_id := Crypto.new().generate_random_bytes(16).hex_encode()
 	var before: Dictionary = Game.DEFAULT_PROFILE.duplicate(true)
 	before.merge({"name": "NIGHTFANG", "xp": 5300, "matches": 40, "wins": 22, "kills": 95, "banner": "gold_rush"}, true)
 	var keys := DeviceRestore.derive(ID, 1000)
-	_rows[String(keys.dev)] = DeviceRestore.seal(DeviceRestore.fields_of(before, old.save_to_string(false), "before",
-		DeviceRestore._now_ms()), keys)
+	_rows[String(keys.dev)] = DeviceRestore.seal(DeviceRestore.fields_of(before, old_id, "before", DeviceRestore._now_ms()), keys)
 	# The reinstall: no key, a new profile, the restore on.
 	cloud.forget_me()
 	for f: String in [Cloud._key_path(), STATE, OWED]:
@@ -52,7 +51,7 @@ func run(at: Node) -> int:
 		return _fails
 	await _settle(0.8)
 	await _at.shot("r01_guest_note")
-	_check(_texts(login).contains(Login.GUEST_NOTE_BACK), "the guest login says the account comes back after a reinstall")
+	_check(_texts(login).contains(Login.GUEST_NOTE_BACK), "the guest login says the progress comes back after a reinstall")
 	(login.find_child("GuestButton", true, false) as Button).pressed.emit()
 	var hi: Label = null
 	var t := 0.0
@@ -63,15 +62,16 @@ func run(at: Node) -> int:
 	_check(hi != null and hi.text == "WELCOME BACK", "PLAY AS GUEST finds this phone's copy: WELCOME BACK (%.1fs)" % t)
 	await _settle(0.7)
 	await _at.shot("r02_welcome_back")
-	_check(cloud.my_id == old_id and String(Game.profile.name) == "NIGHTFANG" and _texts(login).contains("NIGHTFANG")
-		and _texts(login).contains(Cloud.friend_code(old_id)) and _texts(login).contains("LV 11") and _texts(login).contains("YOUR ACCOUNT WAS RESTORED"),
-		"the card shows the account that came back: its name, level and player ID")
+	_check(cloud.my_id != "" and cloud.my_id != old_id and String(Game.profile.name) == "NIGHTFANG" and _texts(login).contains("NIGHTFANG")
+		and _texts(login).contains(Cloud.friend_code(cloud.my_id)) and not _texts(login).contains(Cloud.friend_code(old_id))
+		and _texts(login).contains("LV 11") and _texts(login).contains("YOUR PROGRESS WAS RESTORED"),
+		"the card shows the progress that came back (its name and level) with the new player ID")
 	var lobby := await _wait_scene("Lobby", 15.0) as Lobby
 	await _settle(1.0)
 	await _at.shot("r03_lobby")
 	_check(lobby != null and lobby.find_child("LobbyToast", true, false) == null and not restore.notice,
 		"the lobby after it does not say WELCOME BACK again")
-	# An account that came back after the login was gone: the lobby says it, once and quietly.
+	# Progress that came back after the login was gone: the lobby says it, once and quietly.
 	restore.notice = true
 	Game.goto_lobby()
 	await _at.wait(0.3)
@@ -79,7 +79,7 @@ func run(at: Node) -> int:
 	await _settle(0.6)
 	await _at.shot("r04_lobby_toast")
 	var toast := lobby.find_child("LobbyToast", true, false) if lobby else null
-	_check(toast != null and _texts(toast).contains("WELCOME BACK") and _texts(toast).contains("YOUR ACCOUNT WAS RESTORED")
+	_check(toast != null and _texts(toast).contains("WELCOME BACK") and _texts(toast).contains("YOUR PROGRESS WAS RESTORED")
 		and not restore.notice, "the lobby's WELCOME BACK toast, once")
 	if lobby == null:
 		return _fails
@@ -89,13 +89,13 @@ func run(at: Node) -> int:
 	panel._show_tab(5)
 	await _settle(0.5)
 	await _at.shot("r05_account")
-	_check(_texts(panel).contains("reinstall the game on it and it comes back"), "ACCOUNT says the profile comes back after a reinstall")
+	_check(_texts(panel).contains("a reinstall on it brings your progress back, under a new ID"), "ACCOUNT says the progress comes back after a reinstall")
 	# DELETE MY DATA with the game's server out of reach: the copy's deletion is owed.
 	_down = true
 	(panel.find_child("DeleteData", true, false) as Button).pressed.emit()
 	await _settle(0.3)
 	await _at.shot("r06_delete_ask")
-	_check(_texts(panel).contains("the copy that would bring your account back after a reinstall"), "DELETE MY DATA's question names the server's copy")
+	_check(_texts(panel).contains("the copy that would bring your progress back after a reinstall"), "DELETE MY DATA's question names the server's copy")
 	(panel.find_child("ConfirmOk", true, false) as Button).pressed.emit()
 	await _settle(0.3)
 	(panel.find_child("Confirm", true, false).find_child("ConfirmOk", true, false) as Button).pressed.emit()
@@ -108,8 +108,8 @@ func run(at: Node) -> int:
 	await _settle(0.3)
 	await _at.shot("r07_deleted")
 	var said := (panel.find_child("EraseText", true, false) as Label).text
-	_check(ok != null and ok.visible and said.contains("the next time the game is online") and FileAccess.file_exists(OWED),
-		"DELETE MY DATA says the server is asked later, and keeps the signed forget")
+	_check(ok != null and ok.visible and said.contains("the game asks again the next time it is online") and FileAccess.file_exists(OWED),
+		"DELETE MY DATA says the server is asked again later, and keeps the signed forgets")
 	Game.profile = saved_profile
 	api.free()
 	return _fails

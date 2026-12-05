@@ -127,7 +127,7 @@ func _ready() -> void:
 	Ui3Unit.run(self)             # 1.13: TRANSACTIONS, orders kept, the pill's total, withdraw, server full, chat keep, typing bar
 	VoiceUnit.run(self)           # the microphone through its OS seam (tests/voice_unit.gd)
 	preload("res://tests/relay_unit.gd").run(self)   # the game's own relay: login, CONNACK 5, back-off, presence, pace (tests/relay_unit.gd)
-	preload("res://tests/restore_unit.gd").run(self)   # RESTORE AFTER A REINSTALL: keys, copy, find, hold, forget, shared ids (tests/restore_unit.gd)
+	preload("res://tests/restore_unit.gd").run(self)   # RESTORE AFTER A REINSTALL: keys, copy, find, late take, forget, shared ids (tests/restore_unit.gd)
 	print("TESTS: %d passed, %d failed" % [_passes, _fails])
 	get_tree().quit(1 if _fails > 0 else 0)
 

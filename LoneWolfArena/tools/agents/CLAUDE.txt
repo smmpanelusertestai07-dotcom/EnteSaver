@@ -25,18 +25,18 @@ app (Ente Saver) and must not be touched for game work.
   KEEP_MAX); everything in a match is end-to-end encrypted on the phones; the lobby shows only a
   random id, the name, the outfit and a public key; coins and PAID CUSTOM rooms go through the
   game's own server, scripts/server_api.gd and server/, which also keeps the restore copy that
-  brings an account back after a reinstall on the same phone, encrypted on the phone with keys made
-  from its device ID, which never leaves it: scripts/device_restore.gd, whose header has the
-  attacker analysis) and PLAY WITHOUT INTERNET (scripts/lan.gd, owner's request
-  2026-11: two phones on the same Wi-Fi or one phone's hotspot, found by UDP broadcast, paired with
-  a short code the host shows, the match end-to-end encrypted over a direct connection; nothing
-  leaves the local network). Hence the APK's permissions are exactly VIBRATE, INTERNET (Android
-  needs it for any socket), ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE and CHANGE_WIFI_MULTICAST_STATE
-  (the multicast lock that lets a phone hear the other's broadcast, held only while HOST or JOIN
-  is open) and RECORD_AUDIO (push-to-talk voice in a match, scripts/net_voice.gd: asked for only
-  when the player turns VOICE CHAT on, the microphone runs only while TALK is held, the sound is
-  end-to-end encrypted and never stored); CI and tools/build_apk.sh fail on any other. Chat
-  (scripts/net_chat.gd) is end-to-end encrypted too.
+  brings a player's progress (never the key: a new player ID) back after a reinstall on the same
+  phone, encrypted on the phone with keys made from its device ID, which never leaves it:
+  scripts/device_restore.gd, whose header has the attacker analysis) and PLAY WITHOUT INTERNET
+  (scripts/lan.gd, owner's request 2026-11: two phones on the same Wi-Fi or one phone's hotspot,
+  found by UDP broadcast, paired with a short code the host shows, the match end-to-end encrypted
+  over a direct connection; nothing leaves the local network). Hence the APK's permissions are
+  exactly VIBRATE, INTERNET (Android needs it for any socket), ACCESS_NETWORK_STATE,
+  ACCESS_WIFI_STATE and CHANGE_WIFI_MULTICAST_STATE (the multicast lock that lets a phone hear the
+  other's broadcast, held only while HOST or JOIN is open) and RECORD_AUDIO (push-to-talk voice in a
+  match, scripts/net_voice.gd: asked for only when the player turns VOICE CHAT on, the microphone
+  runs only while TALK is held, the sound is end-to-end encrypted and never stored); CI and
+  tools/build_apk.sh fail on any other. Chat (scripts/net_chat.gd) is end-to-end encrypted too.
 
 ## Originality (legal)
 - The game should FEEL like popular mobile battle-royale "Lone Wolf" modes (layout, flow,

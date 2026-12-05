@@ -19,8 +19,8 @@
 #                          first, kept by name, follows changes), lists that scroll from any row,
 #                          56 px touch targets, a challenge that waits behind an open question
 #                          and is declined by back (headless: every check, no pictures)
-#   tests/shots_restore.gd the account back after a reinstall, as a player sees it (a fake server):
-#                          the guest note, WELCOME BACK with the account's card, the lobby's toast
+#   tests/shots_restore.gd the progress back after a reinstall, as a player sees it (a fake server):
+#                          the guest note, WELCOME BACK with its card (a new ID), the lobby's toast
 #                          once, ACCOUNT, DELETE MY DATA with the server out of reach
 #   tests/anim_check.gd    every clip merged, toe fix, swap timing, flinch limit, grenade release
 #   tests/bot_check.gd     grenade arc accuracy, the bot survives the closing zone

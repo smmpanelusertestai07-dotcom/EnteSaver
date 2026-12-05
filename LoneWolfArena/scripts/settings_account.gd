@@ -9,12 +9,13 @@ extends RefCounted
 ##    instead: it belongs to the lobby), the TERMS OF USE and the PRIVACY NOTICE on the right
 ##    (Login's own texts, as pages over the panel: SettingsPanel.open_doc).
 ## DELETE MY DATA asks twice, then shows a screen that waits (back and the X do nothing, the panel
-## is `busy`): the game's server is asked to delete this phone's restore copy (DeviceRestore.forget,
-## signed with the key before it goes) and a relay still connecting is waited for (RELAY_WAIT_S at
-## most for both, with challenges and friend requests shut off meanwhile), forget_everything() asks
-## the relay to delete what this phone left there and resets the game's memory, and FLUSH_S later
-## erase_files() deletes the saves, the key, the chats and the caches. A notice says what was done;
-## its OK goes to the guest login.
+## is `busy`): the restore stops (no save of this account goes out any more) and the game's server
+## is asked to delete this phone's restore copy (DeviceRestore.forget, signed with the key before it
+## goes and kept to be sent again later while the server does not confirm it), and a relay still
+## connecting is waited for (RELAY_WAIT_S at most for both, with challenges and friend requests shut
+## off meanwhile), forget_everything() asks the relay to delete what this phone left there and resets
+## the game's memory, and FLUSH_S later erase_files() deletes the saves, the key, the chats and the
+## caches. A notice says what was done; its OK goes to the guest login.
 ## Node names: PlayerIdValue, CopyId, ClearCache, AccountLinks, DeleteData, DeleteNote, TermsLink,
 ## PrivacyLink, Erasing (EraseText, EraseOk).
 
@@ -25,7 +26,7 @@ const SAVE_EXTENSIONS := ["json", "key", "bak", "tmp", "bin"]     # (bin: the se
 const DELETE_TEXT := ("Delete everything Wolf Arena keeps on this phone: your profile and player ID, level, stats and "
 	+ "match history, friends, blocked players and chats, your settings and HUD layout? Online, the game also asks "
 	+ "the relay to delete your player card and the friend requests and messages waiting there, and the game's "
-	+ "server the copy that would bring your account back after a reinstall.")
+	+ "server the copy that would bring your progress back after a reinstall.")
 const SURE_TEXT := "%s and all your progress will be gone for good: this cannot be undone. The game then starts again at the guest login."
 
 
@@ -47,8 +48,8 @@ static func build(panel: SettingsPanel) -> void:
 		DisplayServer.clipboard_set(id)
 		copy.text = "COPIED")
 	box.add_child(copy)
-	var kept := "A guest profile kept on this phone: reinstall the game on it and it comes back" if Game.cloud and Game.cloud.restore.enabled() \
-		else "A guest profile: no account, kept only on this phone"
+	var kept := "A guest profile kept on this phone: a reinstall on it brings your progress back, under a new ID" \
+		if Game.cloud and Game.cloud.restore.enabled() else "A guest profile: no account, kept only on this phone"
 	body.add_child(panel._plate("Player ID", box, kept + ". Friends add you by this ID"))
 	body.add_child(UI.spacer(4))
 	body.add_child(UI.section("TOOLS"))
@@ -120,9 +121,9 @@ static func run_delete(panel: SettingsPanel) -> void:
 	var text := layer.find_child("EraseText", true, false) as Label
 	var tree := panel.get_tree()
 	var cloud: Cloud = Game.cloud
-	# First the game's server deletes this phone's restore copy, so the account does not come back
-	# after a reinstall: signed now, while the key is still here (kept and sent again later when
-	# there is no answer: DeviceRestore.forget).
+	# First the restore stops (no save of this account may follow) and the game's server deletes this
+	# phone's restore copy, so the progress does not come back after a reinstall: signed now, while
+	# the key is still here (kept and sent again later while not confirmed: DeviceRestore.forget).
 	var copy := [cloud == null, true]            # [the server answered (or nothing to ask), it confirmed]
 	if cloud:
 		cloud.restore.forget(cloud, func(told_copy: bool) -> void:
@@ -160,10 +161,11 @@ static func run_delete(panel: SettingsPanel) -> void:
 
 ## What the notice after the deletion says: everything on the phone is gone, whether the relay
 ## was asked to delete its copies (else when the relay deletes them by itself: Cloud.RELAY_KEEP_DAYS),
-## and, when the game's server could not be asked to delete the restore copy, that it is asked later.
+## and, when the game's server did not say it deleted the restore copy, that it is asked again.
 static func done_text(told: bool, copy_told := true) -> String:
-	var later := "" if copy_told else (" The game's server could not be reached: the next time the game is online, it "
-		+ "is asked to delete the copy that would bring your account back after a reinstall.")
+	var later := "" if copy_told else (" The game's server did not confirm that it deleted the copy that would bring "
+		+ "your progress back after a reinstall: the game asks again the next time it is online, and never takes that "
+		+ "copy back on this phone.")
 	if told:
 		return ("Everything Wolf Arena kept on this phone is deleted, and the relay was asked to delete your player card, "
 			+ "friend requests and messages.") + later
