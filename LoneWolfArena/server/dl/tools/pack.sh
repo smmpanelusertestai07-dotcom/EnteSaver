@@ -30,7 +30,8 @@
 # before it is replaced (its parts deleted). Its stdout is the link alone, t/<key>/<name> after the
 # site's token (with WA_DL_URL the whole link), all else goes to stderr, so LINK="$(... --test ...)"
 # takes it unseen: never share it or write it down. Its name: the APK's file name when the site
-# serves such a name (WolfArena*.apk), else WolfArena-test.apk.
+# serves such a name (WolfArena*.apk), else WolfArena-test.apk. No run reads "t" back (--test-clear
+# deletes it unread), so that stdout is the only place the key is ever shown.
 # A publish or a rollback never reads or deletes a test key, and the test never a build's.
 #
 # Environment (nothing is read from any file but the APK and the notes):
@@ -85,17 +86,21 @@ trap 'rm -rf "$WORK"' EXIT
 
 # api METHOD PATH [curl args...]: one call to the namespace's API, again on a failure (up to
 # RETRIES times); the answer's body in $WORK/out. A GET of a value that is not there: status 1.
+# A failure is told on stderr with curl's own error, and the answer only when it came whole (the
+# API's error: a value comes only in a whole 200 answer, which is never shown); of an answer that
+# broke off nothing (it may be part of a value: an APK's bytes, a manifest).
 api() {
   local method="$1" path="$2"; shift 2
   local try code
   for ((try = 1; try <= RETRIES; try++)); do
-    : > "$WORK/out" # (curl leaves it as it was when a call breaks off: never show an older answer, the test's key)
+    : > "$WORK/out" # (curl leaves it as it was when a call gets no answer: never an older answer taken for this one's)
     code="$(curl -sS -o "$WORK/out" -w '%{http_code}' -X "$method" -H @"$WORK/auth" --connect-timeout 20 -m 900 "$@" "$API/$path" 2> "$WORK/err")" || code=000
     if [ "$code" = 200 ]; then
       if [ "$method" = GET ] && [[ "$path" == values/* ]]; then return 0; fi
       if node -e 'process.exit(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).success === true ? 0 : 1)' "$WORK/out" 2> /dev/null; then return 0; fi
     fi
     if [ "$code" = 404 ] && [ "$method" = GET ]; then return 1; fi
+    if [ "$code" = 000 ]; then : > "$WORK/out"; fi # (curl failed: whatever came of the answer is never shown)
     echo "pack.sh: $method $path: HTTP $code (try $try of $RETRIES) $(cat "$WORK/err" "$WORK/out" 2> /dev/null | head -c 300 | tr -s '\n' ' ')" >&2
     [ "$try" -lt "$RETRIES" ] && sleep "$WAIT"
   done
@@ -296,11 +301,12 @@ test)
   ;;
 
 test-clear)
-  # the manifest first, so the link ends at once; then every part of a test
-  what="no test manifest"
-  if api GET values/t; then api DELETE values/t; what="the test manifest"; fi
+  # the manifest first, so the link ends at once, and unread (a DELETE of a key that is not there
+  # succeeds too): its key is never fetched, and no read can fail before the link ends; then every
+  # part of a test
+  api DELETE values/t
   part_keys t
   while read -r key; do api DELETE "values/$key"; done < "$WORK/keys"
-  echo "pack.sh: no test link now ($what, $(wc -l < "$WORK/keys") parts deleted)"
+  echo "pack.sh: no test link now ($(wc -l < "$WORK/keys") parts of a test deleted)"
   ;;
 esac

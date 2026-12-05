@@ -26,9 +26,11 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 
 // The KV API of one namespace at http://127.0.0.1:<port>/ns: values/<key> (PUT, GET, DELETE) and
 // keys (two a page, so the cursor is followed). o.fail: how many PUTs answer 500 first. o.drop(method,
-// path): true for a call the network breaks off (the connection closes, no answer). ttl: the
-// expiration_ttl of each key's last PUT (seconds; no entry: none); lists: the prefix of each keys
-// listing ('' for none).
+// path): true for a call the network breaks off (the connection closes, no answer). o.cut(method,
+// path): for a call whose answer breaks off on its way (curl: (18)), how many bytes of its body
+// arrive first (Infinity: all of them; its headers promise 64 more), else undefined. o is read at
+// each call. ttl: the expiration_ttl of each key's last PUT (seconds; no entry: none); lists: the
+// prefix of each keys listing ('' for none).
 async function fakeApi(o = {}) {
   const kv = new Map();
   const ttl = new Map();
@@ -41,10 +43,17 @@ async function fakeApi(o = {}) {
     req.on('end', () => {
       const body = Buffer.concat(chunks);
       const url = new URL(req.url, 'http://x');
-      const send = (code, json) => {
-        res.writeHead(code, { 'content-type': 'application/json' });
-        res.end(JSON.stringify(json));
+      const answer = (code, type, data) => {
+        const n = o.cut && o.cut(req.method, url.pathname);
+        if (typeof n !== 'number') {
+          res.writeHead(code, { 'content-type': type });
+          return res.end(data);
+        }
+        res.writeHead(code, { 'content-type': type, 'content-length': data.length + 64 });
+        res.flushHeaders();
+        res.write(data.subarray(0, n), () => req.socket.destroy());
       };
+      const send = (code, json) => answer(code, 'application/json', Buffer.from(JSON.stringify(json)));
       calls.push(`${req.method} ${url.pathname}`);
       if (o.drop && o.drop(req.method, url.pathname)) return req.socket.destroy();
       if (req.headers.authorization !== `Bearer ${API_TOKEN}`) return send(403, { success: false, errors: [{ message: 'Authentication error' }] });
@@ -65,8 +74,7 @@ async function fakeApi(o = {}) {
         }
         if (req.method === 'GET') {
           if (!kv.has(key)) return send(404, { success: false, errors: [{ code: 10009, message: 'get: key not found' }] });
-          res.writeHead(200, { 'content-type': 'application/octet-stream' });
-          return res.end(kv.get(key));
+          return answer(200, 'application/octet-stream', kv.get(key));
         }
         if (req.method === 'DELETE') {
           kv.delete(key);
@@ -110,9 +118,11 @@ function pack(api, args, env = {}, input = 'yes\n') {
   });
 }
 
-function apk(size, name) {
+// an APK of random bytes behind its zip header (text: right after the header, for a test to look for)
+function apk(size, name, text = '') {
   const b = randomBytes(size);
   b.set([0x50, 0x4b, 0x03, 0x04], 0);
+  b.write(text, 4);
   const path = join(dir, name);
   writeFileSync(path, b);
   return { bytes: b, path, sha256: sha(b), id: sha(b).slice(0, 12) };
@@ -231,6 +241,10 @@ describe('publishing', () => {
       assert.notEqual(x.code, 0);
       assert.match(x.err, /failed 2 times: nothing more is changed/);
       assert.equal(manifestOf(f).id, a.id, 'the site still offers the build it had');
+      // a refusal that came whole (a wrong API token), even of a value's read: the API's own words
+      const y = await pack(f.api, ['--show'], { CLOUDFLARE_API_TOKEN: 'a-wrong-made-up-token', WA_DL_RETRIES: '1' });
+      assert.notEqual(y.code, 0);
+      assert.match(y.err, /^pack\.sh: GET values\/m: HTTP 403 \(try 1 of 1\) \{"success":false,"errors":\[\{"message":"Authentication error"\}\]\}$/m);
     } finally {
       await f.close();
     }
@@ -522,7 +536,7 @@ describe('the test slot (--test, --test-clear)', () => {
     }
   });
 
-  test('--test-clear: the link ends at once (the manifest first), then every part of a test is deleted; with no test it is fine too', async () => {
+  test('--test-clear: the link ends first (its manifest deleted, never read), then every part of a test is deleted; with no test it is fine too', async () => {
     const f = await fakeApi();
     try {
       const a = apk(2500, 'a-t4.apk');
@@ -535,31 +549,80 @@ describe('the test slot (--test, --test-clear)', () => {
       assert.equal(r.code, 0, r.err);
       assert.deepEqual([...f.kv.keys()], ['other']);
       const calls = f.calls.slice(from);
-      assert.ok(calls.indexOf('DELETE /ns/values/t') < calls.findIndex((x) => x.startsWith('DELETE /ns/values/t:')), calls.join('\n'));
-      assert.match(r.out, /no test link now \(the test manifest, 4 parts deleted\)/);
+      assert.equal(calls[0], 'DELETE /ns/values/t', `its first call, before any that could fail:\n${calls.join('\n')}`);
+      assert.equal(calls.includes('GET /ns/values/t'), false, 'the test manifest (the key) is never fetched');
+      assert.equal(r.out, 'pack.sh: no test link now (4 parts of a test deleted)\n');
       const env = await served(f);
       assert.equal((await get(env, `${BASE}t/${t.key}/${t.name}`)).status, 404);
       const again = await pack(f.api, ['--test-clear']);
       assert.equal(again.code, 0, again.err);
-      assert.match(again.out, /no test link now \(no test manifest, 0 parts deleted\)/);
+      assert.equal(again.out, 'pack.sh: no test link now (0 parts of a test deleted)\n');
       assert.deepEqual([...f.kv.keys()], ['other']);
     } finally {
       await f.close();
     }
   });
 
-  test('a call that breaks off never shows an earlier answer: a --test-clear whose DELETE keeps breaking off prints no key', async () => {
-    const f = await fakeApi({ drop: (method) => method === 'DELETE' });
+  test("a call that breaks off shows curl's error, never an answer: not an earlier call's, nor what came of its own (a value: an APK's bytes)", async () => {
+    const o = {};
+    const f = await fakeApi(o);
+    const MARK = 'apk-bytes-never-printed';
     try {
-      const a = apk(2500, 'a-t6.apk');
-      assert.equal((await pack(f.api, ['--test', a.path])).code, 0, 'a first --test deletes nothing');
-      const t = testManifest(f);
-      // it reads "t" (the key in its answer), then its DELETE breaks off, every time
+      // the read-back of the first part breaks off on its way: after the whole part, then after its
+      // first 40 bytes (MARK is in both); the third try gets it
+      const a = apk(2500, 'a-t6.apk', MARK);
+      const cuts = [Infinity, 40];
+      o.cut = (method, path) => (method === 'GET' && path === `/ns/values/t:${a.id}:000` ? cuts.shift() : undefined);
+      const r = await pack(f.api, ['--test', a.path]);
+      assert.equal(r.code, 0, r.err);
+      // (each line ends with curl's error: nothing of the answer after it)
+      assert.match(r.err, new RegExp(`^pack\\.sh: GET values/t:${a.id}:000: HTTP 000 \\(try 1 of 5\\) curl: \\(18\\) transfer closed with 64 bytes remaining to read $`, 'm'));
+      assert.match(r.err, new RegExp(`^pack\\.sh: GET values/t:${a.id}:000: HTTP 000 \\(try 2 of 5\\) curl: \\(18\\) transfer closed with 1024 bytes remaining to read $`, 'm'));
+      assert.equal(r.err.includes(MARK), false, r.err);
+      assert.equal(testManifest(f).sha256, a.sha256, 'stored, every part checked');
+      // a write that never gets an answer, after the read-back of a part (a value) filled the answer
+      // file: the run fails with no link, and that earlier answer is not shown either
+      o.cut = undefined;
+      o.drop = (method, path) => method === 'PUT' && path === '/ns/values/t';
+      const b = apk(900, 'b-t6.apk', MARK);
+      const from = f.calls.length;
+      const x = await pack(f.api, ['--test', b.path], { WA_DL_RETRIES: '2' });
+      assert.notEqual(x.code, 0);
+      const calls = f.calls.slice(from);
+      assert.equal(calls[calls.indexOf('PUT /ns/values/t') - 1], `GET /ns/values/t:${b.id}:000`, `the call before it read a value:\n${calls.join('\n')}`);
+      assert.match(x.err, /^pack\.sh: PUT values\/t\?expiration_ttl=21600: HTTP 000 \(try 1 of 2\) curl: \(52\) Empty reply from server $/m);
+      assert.match(x.err, /PUT values\/t\?expiration_ttl=21600 failed 2 times: nothing more is changed/);
+      assert.equal(x.err.includes(MARK), false, x.err);
+      assert.equal(x.out, '', 'no link');
+      assert.equal(testManifest(f).sha256, a.sha256, 'the test before is still the test');
+    } finally {
+      await f.close();
+    }
+  });
+
+  test('--test-clear never fetches the key: when every read of "t" would break off after the key came, nothing shows it and the link still ends; when it cannot end the link, it says so', async () => {
+    const o = {};
+    const f = await fakeApi(o);
+    try {
+      const a = apk(2500, 'a-t7.apk');
+      assert.equal((await pack(f.api, ['--test', a.path])).code, 0);
+      let t = testManifest(f);
+      // a read of "t" breaks off after its whole answer (the key) came, every time
+      o.cut = (method, path) => (method === 'GET' && path === '/ns/values/t' ? Infinity : undefined);
       const r = await pack(f.api, ['--test-clear'], { WA_DL_RETRIES: '2' });
-      assert.notEqual(r.code, 0);
-      assert.match(r.err, /DELETE values\/t: HTTP 000 \(try 1 of 2\) curl: \(52\)/);
-      assert.match(r.err, /DELETE values\/t failed 2 times: nothing more is changed/);
       assert.equal(`${r.out}${r.err}`.includes(t.key), false, 'the key is never printed');
+      assert.equal(r.code, 0, r.err);
+      assert.deepEqual(testKeys(f), [], 'the link and its APK are gone');
+      // its DELETE of "t" never gets an answer, every time: it fails and says the link is still there
+      o.cut = undefined;
+      assert.equal((await pack(f.api, ['--test', a.path])).code, 0);
+      t = testManifest(f);
+      o.drop = (method, path) => method === 'DELETE' && path === '/ns/values/t';
+      const x = await pack(f.api, ['--test-clear'], { WA_DL_RETRIES: '2' });
+      assert.notEqual(x.code, 0);
+      assert.match(x.err, /DELETE values\/t: HTTP 000 \(try 1 of 2\) curl: \(52\)/);
+      assert.match(x.err, /DELETE values\/t failed 2 times: nothing more is changed/);
+      assert.equal(`${x.out}${x.err}`.includes(t.key), false, 'the key is never printed');
       assert.deepEqual(testManifest(f), t, 'nothing changed');
     } finally {
       await f.close();

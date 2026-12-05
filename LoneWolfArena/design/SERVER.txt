@@ -841,8 +841,9 @@ server/README.txt DOWNLOAD SITE)
   one that cannot be a test link reads nothing (KV down: 503, as for the build). Never counted,
   never on the page; the page and the build never read "t" or a test part, the test never "m" or a
   build's part; a publish or a rollback never reads, writes or deletes a test key, nor --test or
-  --test-clear a build's. pack.sh --test prints the link on its stdout alone. A test link is only
-  for the integrator's phones: never shared, never written down.
+  --test-clear a build's. pack.sh --test prints the link on its stdout alone; no pack.sh run reads
+  "t" back (--test-clear deletes it unread) or shows any part of a KV value in an error. A test
+  link is only for the integrator's phones: never shared, never written down.
 
 CLIENT (the game)
 - ServerApi (autoload "Server"): one queue, one request at a time, 8 s timeout, signs with Cloud.
