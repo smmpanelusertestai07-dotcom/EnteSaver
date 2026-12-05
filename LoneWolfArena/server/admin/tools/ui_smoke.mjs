@@ -461,6 +461,10 @@ async function phone(browser, base, origin, env, d, out) {
   // WITHDRAWALS: copy a UPI id, PAID with a note (a double tap sends one answer), REJECT with a reason
   await tab(page, /WITHDRAWALS/);
   await title(page, 'WITHDRAWALS');
+  // (the message from HOME, if still there, is back over the bottom bar: the keyboard has left
+  // the button it went up for, and the top of this page is free)
+  await settled(page);
+  assert.equal(await page.locator('.toasts.up .toast').count(), 0, 'a message from HOME still waits at the top of WITHDRAWALS');
   await check(page, tag, out, '05-withdrawals');
   const ravi = page.locator('div.wd').filter({ hasText: 'ravi.kumar@ybl' }).first();
   // (one answer, not two: the button turns into a check; only a screen reader hears it said)

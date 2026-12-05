@@ -590,13 +590,15 @@
     clearOf(document.activeElement);
   }
 
-  // What has the keyboard is never under the message: the message moves to the other end of the
-  // screen (after a change the keyboard goes back to the page, maybe to a button under it). The
-  // box's place, not the message's own: that one starts 12 px lower (it rises).
+  // What has the keyboard is never under the message: while it would be (after a change the
+  // keyboard goes back to the page, maybe to a button under the message), the message waits at the
+  // top of the screen, and it comes back down once the keyboard moves on (another page: its title).
+  // The box's place is measured, not the message's own: that one starts 12 px lower (it rises).
   function clearOf(el) {
     if (!toastBox.querySelector('.toast') || !(el instanceof Element) || el === document.body || toastBox.contains(el)) return;
+    toastBox.classList.remove('up');
     const [a, b] = [toastBox.getBoundingClientRect(), el.getBoundingClientRect()];
-    if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) toastBox.classList.toggle('up');
+    if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) toastBox.classList.add('up');
   }
   document.addEventListener('focusin', (ev) => clearOf(ev.target));
 

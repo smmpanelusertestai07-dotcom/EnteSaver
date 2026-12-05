@@ -611,7 +611,7 @@ button {
   pointer-events: none;
 }
 
-/* (what has the keyboard was under it: it goes to the other end of the screen, under the title) */
+/* (while what has the keyboard would be under it: at the top of the screen, under the title) */
 .toasts.up {
   top: calc(var(--bar) + var(--s-2));
   bottom: auto;
