@@ -427,6 +427,8 @@ a.act:hover { border-color: var(--warm); text-decoration: none; }
 .banner-warm > .ico, .banner-warm .banner-body b { color: var(--warm); }
 .banner-info { border-color: var(--accent-line); background: var(--accent-soft); }
 .banner-info > .ico, .banner-info .banner-body b { color: var(--accent); }
+/* a banner at the top of a page keeps its distance from what follows */
+.main > .banner { margin-bottom: 16px; }
 .stack > * + * { margin-top: 12px; }
 .stack-lg > * + * { margin-top: 20px; }
 
