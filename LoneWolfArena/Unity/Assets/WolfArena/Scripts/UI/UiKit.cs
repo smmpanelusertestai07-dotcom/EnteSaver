@@ -1,0 +1,258 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+
+namespace WolfArena.UI
+{
+    /// <summary>
+    /// scripts/ui.gd (pin 19eeff1), the shared UI kit, function by function on UI Toolkit (PLAN 2.4; mirror
+    /// naming: font() is Font(), hero_button() is HeroButton()). ui.gd: "Shared UI kit (original art in a
+    /// battle-royale menu language): near-black translucent panels with square corners, a small 45-degree cut at
+    /// the bottom-right of buttons and tabs, a thin yellow bar before section headers, yellow main buttons with
+    /// black heavy condensed text, light-grey secondary buttons, yellow 2 px frames + tick for the selection, boxed
+    /// side tabs (the open one yellow with black hazard stripes), bold condensed caps. Everything is drawn with
+    /// StyleBoxFlat / polygons (no image skins), so it scales to any screen. Textures (icons, key art) are loaded
+    /// once and cached." Sizes are canvas pixels (the 1280 x 720 canvas of UiRoot); a Godot Control is a
+    /// VisualElement, a Label a Label, a Button a UiButton, a PanelContainer a UiPanel.
+    /// </summary>
+    public static partial class UiKit
+    {
+        // The tokens (design/STYLE_SPEC.txt section 6), through Palette.
+        public static readonly Color ACCENT = Palette.Accent;            // main yellow (#F9BF06)
+        public static readonly Color ACCENT_EDGE = Palette.AccentEdge;   // its darker lower edge (#BC8200)
+        public static readonly Color GOLD = Palette.Gold;                // victory gold
+        public static readonly Color AMBER = Palette.Amber;              // casual mode names
+        public static readonly Color BLUE = Palette.Blue;                // own side
+        public static readonly Color ORANGE = Palette.Orange;            // enemy side
+        public static readonly Color INK = Palette.Ink;                  // text on yellow / light buttons
+        public static readonly Color PANEL = Palette.Panel;              // near-black translucent panels (#110F12)
+        public static readonly Color ROW = Palette.Row;                  // list and setting rows on a page (#21181D, translucent)
+        public static readonly Color LIGHT = Palette.Light;              // secondary buttons (#D8D8D8)
+        public static readonly Color TAB_DARK = Palette.TabDark;         // side tabs and page columns (#0F0810)
+        public static readonly Color PAGE_TOP = Palette.PageTop;         // full pages: a dark purple-brown ramp (#1F1820 ..
+        public static readonly Color PAGE_BOTTOM = Palette.PageBottom;   // .. #33264A)
+        public static readonly Color CHAT_BG = Palette.ChatBg;           // the chat panel (#160E19, opaque as the reference)
+        public static readonly Color BUBBLE = Palette.Bubble;            // a chat message bubble (#141215, thin grey border)
+        public static readonly Color STATUS_ON = Palette.StatusOn;       // ONLINE / IN A MATCH in player lists
+        public static readonly Color TEXT = Palette.Text;
+        public static readonly Color TEXT_DIM = Palette.TextDim;
+        public static readonly Color BAD = Palette.Bad;
+
+        /// <summary>ui.gd FONT_FILES: kind -> Godot font file (its stem; IUiFonts loads the same files by name).</summary>
+        public static readonly IReadOnlyDictionary<string, string> FONT_FILES = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "bold", "res://assets/fonts/ui_bold" },
+            { "semi", "res://assets/fonts/ui_semibold" },
+            { "title", "res://assets/fonts/title" },
+            { "number", "res://assets/fonts/number" },
+        };
+
+        public const string ICON_DIR = "res://assets/ui/icons/";
+        /// <summary>The smallest touch target (canvas px on the 720 px tall canvas: about 9 mm on a phone).</summary>
+        public const float TOUCH_MIN = 56f;
+        public const string ART_DIR = "res://assets/ui/";
+
+        /// <summary>Where texture() finds Godot's art folders under Assets/WolfArena/Resources (Resources.Load names:
+        /// the same file names, without the extension).</summary>
+        static readonly KeyValuePair<string, string>[] ART_FOLDERS =
+        {
+            new KeyValuePair<string, string>("res://assets/ui/", "Art/UI/"),               // the ui lane's copies
+            new KeyValuePair<string, string>("res://assets/textures/", "Art/Textures/"),   // the world lane's
+        };
+
+        static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+
+        /// <summary>The app's fonts (IUiFonts, registered by AppRoot's RegisterUi).</summary>
+        public static IUiFonts Fonts => Services.Get<IUiFonts>();
+
+        /// <summary>
+        /// ui.gd font(kind): "bold" / "semi" (UI text), "title" (condensed caps), "number" (digits) and the derived
+        /// "heavy" (emboldened title: main buttons), "italic" (heavy + slant: banners) and "number_italic"
+        /// (slanted digits); any other kind is "bold". The font file; text in UI Toolkit takes it with SetFont.
+        /// </summary>
+        public static Font Font(string kind = "bold") => Fonts.Font(kind);
+
+        /// <summary>add_theme_font_override("font", font(kind)) on a text element: the kind's font asset and the
+        /// style its derived kinds are drawn with.</summary>
+        public static void SetFont(VisualElement element, string kind)
+        {
+            var fonts = Fonts;
+            element.style.unityFontDefinition = FontDefinition.FromSDFFont(fonts.FontAsset(kind));
+            element.style.unityFontStyleAndWeight = fonts.Style(kind);
+        }
+
+        /// <summary>
+        /// ui.gd texture(path): a texture from assets/ui/ (key art, logo, portraits) or its icons/ folder, loaded
+        /// once; null when missing (callers fall back to drawn shapes). A path without "res://" is under
+        /// ART_DIR; "res://assets/textures/..." are the world lane's textures.
+        /// </summary>
+        public static Texture2D Texture(string path)
+        {
+            if (path == null) return null;
+            if (textures.TryGetValue(path, out var found)) return found;
+            string res = ResourcePathOf(path);
+            var t = res != null ? Resources.Load<Texture2D>(res) : null;
+            if (t == null) t = null;   // Unity's missing object is null here, as Godot's
+            textures[path] = t;
+            return t;
+        }
+
+        /// <summary>The Resources.Load name of a Godot art path ("logo.png" -> "Art/UI/logo"); null outside the
+        /// art folders.</summary>
+        public static string ResourcePathOf(string path)
+        {
+            string full = path.StartsWith("res://", StringComparison.Ordinal) ? path : ART_DIR + path;
+            foreach (var folder in ART_FOLDERS)
+            {
+                if (!full.StartsWith(folder.Key, StringComparison.Ordinal)) continue;
+                string rest = full.Substring(folder.Key.Length);
+                int dot = rest.LastIndexOf('.');
+                if (dot > rest.LastIndexOf('/')) rest = rest.Substring(0, dot);
+                return rest.Length > 0 ? folder.Value + rest : null;
+            }
+            return null;
+        }
+
+        /// <summary>ui.gd icon_texture: a white glyph from assets/ui/icons/.</summary>
+        public static Texture2D IconTexture(string iconName) => Texture(ICON_DIR + iconName + ".png");
+
+        /// <summary>ui.gd box: a flat box with rounded corners (Godot's default 8 segments a corner), an optional
+        /// border, and content margins of `margin` at the sides and 0.6 of it above and below.</summary>
+        public static StyleBoxFlat Box(Color color, int radius = 8, int border = 0, Color? borderColor = null, float margin = 12f)
+        {
+            var s = new StyleBoxFlat();
+            s.BgColor = color;
+            s.SetCornerRadiusAll(radius);
+            if (border > 0)
+            {
+                s.SetBorderWidthAll(border);
+                s.BorderColor = borderColor ?? new Color(1f, 1f, 1f, 0.15f);
+            }
+            s.ContentMarginLeft = margin;
+            s.ContentMarginRight = margin;
+            s.ContentMarginTop = (float)(margin * 0.6);
+            s.ContentMarginBottom = (float)(margin * 0.6);
+            s.AntiAliasing = true;
+            return s;
+        }
+
+        /// <summary>The corners chamfer() cuts by default: top-left and bottom-right, like the main buttons.</summary>
+        public static readonly string[] DEFAULT_CORNERS = { "tl", "br" };
+
+        /// <summary>
+        /// ui.gd chamfer: chamfered box: straight 45-degree cuts of `cut` px on the given corners ("tl", "tr", "br",
+        /// "bl"; default top-left + bottom-right like the main buttons), optional border and skew (x shift of the
+        /// top edge relative to the bottom, as a fraction of the height).
+        /// </summary>
+        public static StyleBoxFlat Chamfer(Color color, int cut = 10, int border = 0, Color? borderColor = null,
+            float margin = 12f, string[] corners = null, float skew = 0f)
+        {
+            corners ??= DEFAULT_CORNERS;
+            var s = Box(color, 0, border, borderColor, margin);
+            s.CornerDetail = 1;
+            s.CornerRadiusTopLeft = Array.IndexOf(corners, "tl") >= 0 ? cut : 0;
+            s.CornerRadiusTopRight = Array.IndexOf(corners, "tr") >= 0 ? cut : 0;
+            s.CornerRadiusBottomRight = Array.IndexOf(corners, "br") >= 0 ? cut : 0;
+            s.CornerRadiusBottomLeft = Array.IndexOf(corners, "bl") >= 0 ? cut : 0;
+            if (skew != 0f) s.Skew = new Vector2(skew, 0f);
+            return s;
+        }
+
+        /// <summary>ui.gd label: text in a font kind, size and colour that lets touches through
+        /// (mouse_filter IGNORE). Its text is shown as it is (no rich-text markup, as a Godot Label).</summary>
+        public static Label Label(string text, int size = 22, Color? color = null, string kind = "bold")
+        {
+            var l = new Label();
+            l.enableRichText = false;
+            l.text = text;
+            SetFont(l, kind);
+            l.style.fontSize = size;
+            l.style.color = color ?? TEXT;
+            l.pickingMode = PickingMode.Ignore;
+            return l;
+        }
+
+        /// <summary>ui.gd outlined: an outline round the glyphs (outline_size px, font_outline_color).</summary>
+        public static Label Outlined(Label l, int size = 5, Color? color = null)
+        {
+            l.style.unityTextOutlineWidth = size;
+            l.style.unityTextOutlineColor = color ?? new Color(0f, 0f, 0f, 0.8f);
+            return l;
+        }
+
+        /// <summary>ui.gd shadowed: drop shadow under a label's glyphs (big titles over art): font_shadow_color at
+        /// shadow_offset_x / _y (whole pixels, as Godot's int theme constants).</summary>
+        public static Label Shadowed(Label l, Vector2? offset = null, Color? color = null)
+        {
+            var o = offset ?? new Vector2(0f, 3f);
+            l.style.textShadow = new TextShadow
+            {
+                offset = new Vector2((int)o.x, (int)o.y),
+                blurRadius = 0f,
+                color = color ?? new Color(0f, 0f, 0f, 0.55f),
+            };
+            return l;
+        }
+
+        /// <summary>ui.gd set_caption: a button's caption: a hero button's "Caption" label, else the button's own text.</summary>
+        public static void SetCaption(Button b, string text)
+        {
+            if (Child(b, "Caption") is Label cap) cap.text = text;
+            else b.text = text;
+        }
+
+        /// <summary>ui.gd panel: a PanelContainer in a chamfered box (the cut clamped to 4 .. 18 px).</summary>
+        public static UiPanel Panel(Color? color = null, int radius = 14, int border = 1)
+        {
+            var p = new UiPanel();
+            p.AddThemeStyleboxOverride("panel", Chamfer(color ?? PANEL, Mathf.Clamp(radius, 4, 18), border, new Color(1f, 1f, 1f, 0.1f), 18f));
+            return p;
+        }
+
+        /// <summary>ui.gd spacer: an empty control `h` px tall that lets touches through.</summary>
+        public static VisualElement Spacer(float h = 8f)
+        {
+            var c = new VisualElement();
+            c.style.minWidth = 0f;
+            c.style.minHeight = h;
+            c.pickingMode = PickingMode.Ignore;
+            return c;
+        }
+
+        /// <summary>ui.gd full_rect (set_anchors_and_offsets_preset(PRESET_FULL_RECT)): the element covers its parent.</summary>
+        public static T FullRect<T>(T c) where T : VisualElement
+        {
+            c.style.position = Position.Absolute;
+            c.style.left = 0f;
+            c.style.top = 0f;
+            c.style.right = 0f;
+            c.style.bottom = 0f;
+            return c;
+        }
+
+        /// <summary>A StyleBox's content margins as an element's padding (a Container keeps its children inside them).</summary>
+        public static void SetPadding(VisualElement e, StyleBox box)
+        {
+            e.style.paddingLeft = box != null ? box.GetMargin(StyleBox.Side.Left) : 0f;
+            e.style.paddingTop = box != null ? box.GetMargin(StyleBox.Side.Top) : 0f;
+            e.style.paddingRight = box != null ? box.GetMargin(StyleBox.Side.Right) : 0f;
+            e.style.paddingBottom = box != null ? box.GetMargin(StyleBox.Side.Bottom) : 0f;
+        }
+
+        /// <summary>Node.get_node_or_null(name) for a direct child.</summary>
+        public static VisualElement Child(VisualElement parent, string name)
+        {
+            for (int i = 0; i < parent.childCount; i++)
+                if (parent[i].name == name) return parent[i];
+            return null;
+        }
+
+        /// <summary>Audio.play(sound, volume_db): the app's IAudio (the data lane's), when there is one.</summary>
+        public static void Play(string soundName, double volumeDb)
+        {
+            if (Services.TryGet<IAudio>(out var audio)) audio.Play(soundName, volumeDb);
+        }
+    }
+}

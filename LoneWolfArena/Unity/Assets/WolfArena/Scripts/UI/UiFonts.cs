@@ -1,0 +1,211 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.TextCore.LowLevel;
+using UnityEngine.TextCore.Text;
+using TFontAsset = UnityEngine.TextCore.Text.FontAsset;
+
+namespace WolfArena.UI
+{
+    /// <summary>
+    /// scripts/ui.gd font(kind) (pin 19eeff1) as IUiFonts: the game's own TTF files (Godot's assets/fonts, copied
+    /// with the same names to Resources/Fonts) loaded by name, each made into a dynamic SDF FontAsset at run
+    /// time (PLAN 2.4: no Editor-made font asset). Made on first use and kept, as ui.gd's _fonts cache.
+    /// <para>ui.gd's kinds: "bold" / "semi" (UI text), "title" (condensed caps), "number" (digits), and the
+    /// derived "heavy" (emboldened title: main buttons), "italic" (heavy + slant: banners) and "number_italic"
+    /// (slanted digits), which Godot makes as FontVariations. Here a derived kind draws its file's asset with
+    /// TextCore's synthesized style (IUiFonts.Style): bold for the embolden, italic for the slant, set on each
+    /// font asset to Godot's numbers (VARIATIONS). Every other kind is "bold", as in ui.gd.</para>
+    /// </summary>
+    public sealed class UiFonts : IUiFonts, IDisposable
+    {
+        /// <summary>ui.gd FONT_FILES: kind -> font file ("res://assets/fonts/ui_bold" ...), here the file's name
+        /// under Resources/FONT_DIR.</summary>
+        public static readonly IReadOnlyDictionary<string, string> FONT_FILES = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "bold", "ui_bold" },
+            { "semi", "ui_semibold" },
+            { "title", "title" },
+            { "number", "number" },
+        };
+
+        /// <summary>Where the font files are, for Resources.Load (Assets/WolfArena/Resources/Fonts).</summary>
+        public const string FONT_DIR = "Fonts/";
+
+        /// <summary>One of ui.gd font()'s derived kinds: Godot's FontVariation over a file kind's font.</summary>
+        public readonly struct Variation
+        {
+            /// <summary>The kind whose font it varies (fv.base_font).</summary>
+            public readonly string Base;
+            /// <summary>fv.variation_embolden: FreeType widens the outline by embolden * size / 16 px, and Godot
+            /// advances each glyph embolden * size / 64 px further (measured with Godot 4.7.2).</summary>
+            public readonly float Embolden;
+            /// <summary>The x shift per unit of height of fv.variation_transform (Transform2D(1, slant, 0, 1, 0, 0)).</summary>
+            public readonly float Slant;
+
+            public Variation(string baseKind, float embolden, float slant)
+            {
+                Base = baseKind;
+                Embolden = embolden;
+                Slant = slant;
+            }
+        }
+
+        /// <summary>ui.gd font(): "heavy", "italic" and "number_italic" as Godot makes them.</summary>
+        public static readonly IReadOnlyDictionary<string, Variation> VARIATIONS = new Dictionary<string, Variation>(StringComparer.Ordinal)
+        {
+            { "heavy", new Variation("title", 0.5f, 0f) },
+            { "italic", new Variation("title", 0.5f, 0.2f) },
+            { "number_italic", new Variation("number", 0.3f, 0.2f) },
+        };
+
+        /// <summary>How each file's FontAsset is made: Unity's own defaults for a dynamic font asset
+        /// (FontAsset.CreateFontAsset(Font)): glyphs drawn at 90 px into 1024 x 1024 SDF atlases with 9 px between
+        /// them, more atlases as the text needs (the Latin subsets fit in one).</summary>
+        public const int SAMPLING_POINT_SIZE = 90;
+        public const int ATLAS_PADDING = 9;
+        public const int ATLAS_SIZE = 1024;
+        public const GlyphRenderMode RENDER_MODE = GlyphRenderMode.SDFAA;
+
+        /// <summary>ui.gd's fallback when even the bold file is missing (Godot: ThemeDB.fallback_font).</summary>
+        const string ENGINE_FONT = "LegacyRuntime.ttf";
+
+        readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>(StringComparer.Ordinal);       // by file
+        readonly Dictionary<string, TFontAsset> assets = new Dictionary<string, TFontAsset>(StringComparer.Ordinal);  // by file
+        readonly List<TFontAsset> made = new List<TFontAsset>();
+
+        /// <summary>The file a kind is drawn from: a derived kind's base file, a FONT_FILES kind's file, else the
+        /// bold file (ui.gd: an unknown kind is font("bold")).</summary>
+        public static string FileOf(string kind)
+        {
+            kind ??= "";
+            if (VARIATIONS.TryGetValue(kind, out var v)) kind = v.Base;
+            return FONT_FILES.TryGetValue(kind, out var file) ? file : FONT_FILES["bold"];
+        }
+
+        /// <summary>The style a kind is drawn with: bold for a Godot embolden, italic for a slant.</summary>
+        public static FontStyle StyleOf(string kind)
+        {
+            if (kind == null || !VARIATIONS.TryGetValue(kind, out var v)) return FontStyle.Normal;
+            bool bold = v.Embolden > 0f, italic = v.Slant != 0f;
+            return bold && italic ? FontStyle.BoldAndItalic : bold ? FontStyle.Bold : italic ? FontStyle.Italic : FontStyle.Normal;
+        }
+
+        /// <summary>ui.gd font(kind)'s file, as a UnityEngine.Font (the TTF Unity imported).</summary>
+        public Font Font(string kind = "bold") => LoadFont(FileOf(kind));
+
+        /// <summary>ui.gd font(kind) as a dynamic SDF FontAsset (shared by the kinds drawn from one file).</summary>
+        public TFontAsset FontAsset(string kind = "bold") => Asset(FileOf(kind));
+
+        public FontStyle Style(string kind = "bold") => StyleOf(kind);
+
+        Font LoadFont(string file)
+        {
+            if (fonts.TryGetValue(file, out var found)) return found;
+            var font = Resources.Load<Font>(FONT_DIR + file);
+            if (font == null)
+            {
+                // ui.gd: a missing file falls back to the bold font, and a missing bold font to the engine's.
+                string bold = FONT_FILES["bold"];
+                Debug.LogWarning("WolfArena: font file " + FONT_DIR + file + " is missing; "
+                    + (file != bold ? "the bold font" : "the engine's font") + " stands in");
+                font = file != bold ? LoadFont(bold) : Resources.GetBuiltinResource<Font>(ENGINE_FONT);
+            }
+            fonts[file] = font;
+            return font;
+        }
+
+        TFontAsset Asset(string file)
+        {
+            if (assets.TryGetValue(file, out var found)) return found;
+            string bold = FONT_FILES["bold"];
+            var font = LoadFont(file);
+            if (file != bold && font == LoadFont(bold))
+            {
+                // The file is missing and the bold font stands in (LoadFont): its kinds are the bold kind.
+                found = Asset(bold);
+                assets[file] = found;
+                return found;
+            }
+            TFontAsset asset = null;
+            if (font != null)
+            {
+                asset = TFontAsset.CreateFontAsset(font, SAMPLING_POINT_SIZE, ATLAS_PADDING, RENDER_MODE,
+                    ATLAS_SIZE, ATLAS_SIZE, AtlasPopulationMode.Dynamic, true);
+            }
+            if (asset == null)
+            {
+                Debug.LogWarning("WolfArena: no font asset from " + FONT_DIR + file
+                    + (file != bold ? "; the bold font stands in" : ""));
+                if (file != bold) asset = Asset(bold);
+                assets[file] = asset;
+                return asset;
+            }
+            asset.name = file;
+            // Made at run time and kept for the app's life (a scene change unloads unused assets).
+            Keep(asset);
+            ApplyVariations(asset, file);
+            assets[file] = asset;
+            made.Add(asset);
+            return asset;
+        }
+
+        /// <summary>
+        /// The derived kinds drawn from this file get Godot's numbers on its asset (both settings act only on
+        /// bold / italic text, so the file's own kind is unchanged): the extra advance of a bold glyph, in
+        /// hundredths of an em (TextCore's boldStyleSpacing: Godot advances an emboldened glyph embolden / 64
+        /// em further), and the slant of italic text, in hundredths (italicStyleSlant: Godot's Transform2D
+        /// shifts x by slant per unit of height). TextCore's bold also thickens the strokes (an SDF dilation).
+        /// </summary>
+        static void ApplyVariations(TFontAsset asset, string file)
+        {
+            foreach (var pair in VARIATIONS)
+            {
+                var v = pair.Value;
+                if (FileOf(v.Base) != file) continue;
+                if (v.Embolden > 0f) asset.boldStyleSpacing = BoldSpacing(v.Embolden);
+                if (v.Slant != 0f) asset.italicStyleSlant = SlantPercent(v.Slant);
+            }
+        }
+
+        /// <summary>TextCore boldStyleSpacing (hundredths of an em) for a Godot embolden.</summary>
+        public static float BoldSpacing(float embolden) => embolden * 100f / 64f;
+
+        /// <summary>TextCore italicStyleSlant (hundredths) for a Godot slant.</summary>
+        public static byte SlantPercent(float slant) => (byte)Mathf.RoundToInt(slant * 100f);
+
+        static void Keep(TFontAsset asset)
+        {
+            asset.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            if (asset.material != null) asset.material.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            var atlases = asset.atlasTextures;
+            if (atlases == null) return;
+            foreach (var t in atlases)
+                if (t != null) t.hideFlags = HideFlags.DontUnloadUnusedAsset;
+        }
+
+        /// <summary>Tests: destroys the font assets this instance made (the app keeps its fonts for its life).</summary>
+        public void Dispose()
+        {
+            foreach (var asset in made)
+            {
+                if (asset == null) continue;
+                var atlases = asset.atlasTextures;
+                if (atlases != null)
+                    foreach (var t in atlases)
+                        if (t != null) Destroy(t);
+                if (asset.material != null) Destroy(asset.material);
+                Destroy(asset);
+            }
+            made.Clear();
+            assets.Clear();
+            fonts.Clear();
+        }
+
+        static void Destroy(UnityEngine.Object o)
+        {
+            if (Application.isPlaying) UnityEngine.Object.Destroy(o);
+            else UnityEngine.Object.DestroyImmediate(o);
+        }
+    }
+}
