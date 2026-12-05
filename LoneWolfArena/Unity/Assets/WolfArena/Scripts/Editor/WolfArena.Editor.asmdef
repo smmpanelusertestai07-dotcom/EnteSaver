@@ -1,7 +1,7 @@
 {
     "name": "WolfArena.Editor",
     "rootNamespace": "WolfArena.EditorTools",
-    "references": ["WolfArena.Core", "WolfArena.App", "WolfArena.UI", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime"],
+    "references": ["WolfArena.Core", "WolfArena.Game", "WolfArena.UI", "WolfArena.App", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime"],
     "includePlatforms": ["Editor"],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

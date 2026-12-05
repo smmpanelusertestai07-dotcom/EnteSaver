@@ -1,0 +1,14 @@
+{
+    "name": "WolfArena.UI.Hud",
+    "rootNamespace": "WolfArena.UI.Hud",
+    "references": ["WolfArena.Core", "WolfArena.Core.Rules", "WolfArena.Save", "WolfArena.Game", "WolfArena.UI"],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

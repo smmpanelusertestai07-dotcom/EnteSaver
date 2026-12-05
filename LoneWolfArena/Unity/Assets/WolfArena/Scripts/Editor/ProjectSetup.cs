@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.Build;
@@ -11,6 +12,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using WolfArena.App;
 using WolfArena.Core;
+using WolfArena.Game;
 using WolfArena.UI;
 
 namespace WolfArena.EditorTools
@@ -44,8 +46,26 @@ namespace WolfArena.EditorTools
 
         public const string SettingsDir = "Assets/WolfArena/Settings/URP";
         public const string RendererPath = SettingsDir + "/WolfArena_Renderer.asset";
-        public const string BootstrapScene = "Assets/WolfArena/Scenes/Bootstrap.unity";
-        public const string FontsDir = "Assets/WolfArena/Fonts";
+        public const string ScenesDir = "Assets/WolfArena/Scenes";
+        public const string BootstrapScene = ScenesDir + "/" + SceneNames.Bootstrap + ".unity";
+        public const string FontsDir = "Assets/WolfArena/Resources/Fonts";
+
+        /// <summary>
+        /// Active Input Handling "Both" (PlayerSettings activeInputHandler: 0 the old Input Manager, 1 the
+        /// Input System package, 2 both): the lanes' temporary touch drivers and the Editor keyboard read
+        /// UnityEngine.Input while the HUD moves to the Input System's EnhancedTouch (PLAN 2.4). "Input
+        /// System only" needs a check_project ban on UnityEngine.Input first: it throws at run time then.
+        /// </summary>
+        public const int ActiveInputHandler = 2;
+
+        /// <summary>
+        /// Godot runs 60 physics ticks a second (project.godot physics/common/physics_ticks_per_second) and
+        /// at most 6 a frame (max_physics_steps_per_frame): Unity's fixed timestep 1/60 s, at most 0.1 s of
+        /// them a frame. Unity keeps the timestep as a count of ticks of 1/141120000 s: 1/60 s exactly.
+        /// </summary>
+        public const long TimeTicksPerSecond = 141120000;
+        public const long FixedTimestepTicks = TimeTicksPerSecond / 60;
+        public const float MaximumAllowedTimestep = 0.1f;
 
         /// <summary>The graphics levels, named as the game names them (autoload/game.gd GRAPHICS_NAMES).</summary>
         public static readonly string[] QualityNames = { "LOW", "MEDIUM", "HIGH", "EXTREME" };
@@ -83,7 +103,10 @@ namespace WolfArena.EditorTools
             ApplyServicesOff();
             var levels = ApplyRendering();
             ApplyQuality(levels);
+            ApplyInputAndTime();
+            ApplyLayers();
             ApplyBootstrapScene();
+            ApplyScenes();
             AssetDatabase.SaveAssets();
             var problems = Check();
             foreach (var problem in problems)
@@ -98,8 +121,9 @@ namespace WolfArena.EditorTools
             PlayerSettings.companyName = Company;
             PlayerSettings.productName = Product;
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, AndroidId);
-            PlayerSettings.bundleVersion = BuildInfo.Version;
-            PlayerSettings.Android.bundleVersionCode = BuildInfo.VersionCode;
+            // The test app numbers its own builds (BuildInfo.UnityBuild): versionCode 1000 + n, "1.14.0-unity.n".
+            PlayerSettings.bundleVersion = BuildInfo.UnityVersionName;
+            PlayerSettings.Android.bundleVersionCode = BuildInfo.UnityVersionCode;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.SetApiCompatibilityLevel(NamedBuildTarget.Android, ApiCompatibilityLevel.NET_Standard);
             PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Android, Il2CppCodeGeneration.OptimizeSize);
@@ -307,6 +331,115 @@ namespace WolfArena.EditorTools
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        /// <summary>
+        /// Active Input Handling (no public API in 6.3: the Input System package sets the same property)
+        /// and Godot's physics clock: 1/60 s fixed timestep, at most 0.1 s a frame. A new input handling
+        /// takes effect when the Editor starts again (uwrun starts one for each run).
+        /// </summary>
+        static void ApplyInputAndTime()
+        {
+            var player = ProjectSettingsObject("ProjectSettings/ProjectSettings.asset");
+            Set(player, "activeInputHandler", ActiveInputHandler);
+            player.ApplyModifiedPropertiesWithoutUndo();
+            var time = ProjectSettingsObject("ProjectSettings/TimeManager.asset");
+            SetLong(time, "Fixed Timestep.m_Count", FixedTimestepTicks);
+            SetLong(time, "Fixed Timestep.m_Rate.m_Numerator", TimeTicksPerSecond);
+            SetLong(time, "Fixed Timestep.m_Rate.m_Denominator", 1);
+            Set(time, "Maximum Allowed Timestep", MaximumAllowedTimestep);
+            time.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        /// Our layers, from WolfArena.Game.Layers (its int constants but the masks: World 6 ... Grenade 13),
+        /// by number. Unity has one layer per object for physics and cameras; Layers.cs says how Godot's
+        /// collision and visual layers map onto them.
+        /// </summary>
+        public static SortedDictionary<int, string> LayerTable()
+        {
+            var table = new SortedDictionary<int, string>();
+            foreach (var field in typeof(Layers).GetFields(BindingFlags.Public | BindingFlags.Static))
+            {
+                if (!field.IsLiteral || field.FieldType != typeof(int) || field.Name.EndsWith("Mask", StringComparison.Ordinal))
+                    continue;
+                int layer = (int)field.GetRawConstantValue();
+                if (layer < 3 || layer == 4 || layer == 5 || layer > 31 || table.ContainsKey(layer))
+                    throw new InvalidOperationException("Layers." + field.Name + " = " + layer + ": not a free user layer");
+                table[layer] = field.Name;
+            }
+            return table;
+        }
+
+        /// <summary>
+        /// The physics matrix between our layers (Layers.cs): a fighter's body hits the map, other bodies
+        /// and shields (Layers.BodyMask), a grenade the map and shields (Layers.GrenadeMask); every other
+        /// pair of our layers never collides (hit boxes and shields are hit by queries only). Pairs with
+        /// Unity's own layers (Default, UI ...) keep Unity's default.
+        /// </summary>
+        public static bool LayersCollide(int a, int b)
+        {
+            bool Has(int mask, int layer) => (mask & (1 << layer)) != 0;
+            return (a == Layers.Body && Has(Layers.BodyMask, b)) || (b == Layers.Body && Has(Layers.BodyMask, a))
+                || (a == Layers.Grenade && Has(Layers.GrenadeMask, b)) || (b == Layers.Grenade && Has(Layers.GrenadeMask, a));
+        }
+
+        /// <summary>The TagManager's user layers and the physics collision matrix, from Layers.cs.</summary>
+        static void ApplyLayers()
+        {
+            var table = LayerTable();
+            var tags = ProjectSettingsObject("ProjectSettings/TagManager.asset");
+            var names = tags.FindProperty("layers");
+            if (names == null || names.arraySize != 32)
+                throw new InvalidOperationException("TagManager has no 32 layers");
+            for (int layer = 0; layer < 32; layer++)
+            {
+                if (IsUnityLayer(layer))
+                    continue;
+                names.GetArrayElementAtIndex(layer).stringValue = table.TryGetValue(layer, out var name) ? name : "";
+            }
+            tags.ApplyModifiedPropertiesWithoutUndo();
+            // (the Physics settings page's own calls: they change ProjectSettings/DynamicsManager.asset)
+            foreach (int a in table.Keys)
+            {
+                foreach (int b in table.Keys)
+                    Physics.IgnoreLayerCollision(a, b, !LayersCollide(a, b));
+            }
+            var dynamics = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/DynamicsManager.asset").FirstOrDefault();
+            if (dynamics == null)
+                throw new InvalidOperationException("no ProjectSettings/DynamicsManager.asset");
+            EditorUtility.SetDirty(dynamics);
+        }
+
+        /// <summary>Unity's own layers (Default, TransparentFX, Ignore Raycast, Water, UI): never renamed.</summary>
+        static bool IsUnityLayer(int layer) => layer <= 2 || layer == 4 || layer == 5;
+
+        /// <summary>
+        /// The scene of every SceneNames.All entry (Assets/WolfArena/Scenes/&lt;name&gt;.unity), made once: a
+        /// camera and a "SceneEntry" object whose SceneEntry adds the entry component its lane registered
+        /// (lanes never make scenes, PLAN 2.3). All of them in the build, in SceneNames.All's order
+        /// (Bootstrap first). `uwrun setup` copies new scenes back into the worktree.
+        /// </summary>
+        static void ApplyScenes()
+        {
+            foreach (string name in SceneNames.All)
+            {
+                string path = ScenePath(name);
+                if (name == SceneNames.Bootstrap || File.Exists(path))
+                    continue;
+                var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                var cameraObject = new GameObject("Main Camera") { tag = "MainCamera" };
+                var camera = cameraObject.AddComponent<Camera>();
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.backgroundColor = Palette.BootBackground;
+                cameraObject.AddComponent<UniversalAdditionalCameraData>();
+                new GameObject("SceneEntry").AddComponent<SceneEntry>();
+                if (!EditorSceneManager.SaveScene(scene, path))
+                    throw new InvalidOperationException("could not save " + path);
+            }
+            EditorBuildSettings.scenes = SceneNames.All.Select(n => new EditorBuildSettingsScene(ScenePath(n), true)).ToArray();
+        }
+
+        public static string ScenePath(string sceneName) => ScenesDir + "/" + sceneName + ".unity";
+
         /// <summary>The bootstrap scene (made once; edit it in the Editor afterwards) as the first scene.</summary>
         static void ApplyBootstrapScene()
         {
@@ -355,8 +488,10 @@ namespace WolfArena.EditorTools
             Expect(PlayerSettings.productName == Product, "product name must be \"" + Product + "\"");
             Expect(PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android) == AndroidId,
                 "Android package id must be " + AndroidId + " until the port replaces the Godot game");
-            Expect(PlayerSettings.bundleVersion == BuildInfo.Version, "version must be BuildInfo.Version (" + BuildInfo.Version + ")");
-            Expect(PlayerSettings.Android.bundleVersionCode == BuildInfo.VersionCode, "version code must be BuildInfo.VersionCode (" + BuildInfo.VersionCode + ")");
+            Expect(PlayerSettings.bundleVersion == BuildInfo.UnityVersionName,
+                "version must be BuildInfo.UnityVersionName (" + BuildInfo.UnityVersionName + ")");
+            Expect(PlayerSettings.Android.bundleVersionCode == BuildInfo.UnityVersionCode,
+                "version code must be BuildInfo.UnityVersionCode (" + BuildInfo.UnityVersionCode + ")");
             Expect(PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) == ScriptingImplementation.IL2CPP, "Android scripting backend must be IL2CPP");
             Expect(PlayerSettings.Android.targetArchitectures == (AndroidArchitecture.ARM64 | AndroidArchitecture.ARMv7), "Android architectures must be ARM64 + ARMv7");
             Expect((int)PlayerSettings.Android.minSdkVersion == MinSdk, "Android min SDK must be " + MinSdk);
@@ -386,7 +521,23 @@ namespace WolfArena.EditorTools
                 && string.IsNullOrEmpty(PlayerSettings.Android.keyaliasPass),
                 "Android signing must stay Unity's debug key: no keystore, alias or password in Unity (it writes them "
                 + "into the build slot in plain text); Tools/build_apk.sh --release signs the APK with apksigner");
-            Expect(EditorBuildSettings.scenes.Any(s => s.enabled), "no scene in the build");
+            var player = ProjectSettingsObject("ProjectSettings/ProjectSettings.asset");
+            Expect(player.FindProperty("activeInputHandler")?.intValue == ActiveInputHandler,
+                "Active Input Handling must be Both (activeInputHandler " + ActiveInputHandler + "; PLAN 2.4)");
+            var time = ProjectSettingsObject("ProjectSettings/TimeManager.asset");
+            Expect(time.FindProperty("Fixed Timestep.m_Count")?.longValue == FixedTimestepTicks
+                && time.FindProperty("Fixed Timestep.m_Rate.m_Numerator")?.longValue == TimeTicksPerSecond
+                && time.FindProperty("Fixed Timestep.m_Rate.m_Denominator")?.longValue == 1,
+                "the fixed timestep must be 1/60 s (Godot's 60 physics ticks a second)");
+            Expect(time.FindProperty("Maximum Allowed Timestep")?.floatValue == MaximumAllowedTimestep,
+                "the maximum allowed timestep must be 0.1 s (Godot's 6 physics ticks a frame at most)");
+            problems.AddRange(LayerProblems());
+            var wanted = SceneNames.All.Select(ScenePath).ToArray();
+            var built = EditorBuildSettings.scenes.Select(s => s.enabled ? s.path : "(off) " + s.path).ToArray();
+            Expect(built.SequenceEqual(wanted), "the build's scenes must be SceneNames.All in order, Bootstrap first ("
+                + string.Join(", ", wanted) + "), not " + string.Join(", ", built));
+            foreach (string path in wanted)
+                Expect(File.Exists(path), "no scene " + path + " (`uwrun setup` makes it)");
             Expect(GraphicsSettings.defaultRenderPipeline is UniversalRenderPipelineAsset, "the render pipeline must be URP");
 
             string project = ReadProjectFile("ProjectSettings/ProjectSettings.asset");
@@ -405,6 +556,34 @@ namespace WolfArena.EditorTools
                 string why = PackageProblem(package.name, package.source, package.registry?.url);
                 if (why != null)
                     problems.Add(why);
+            }
+            return problems;
+        }
+
+        /// <summary>The TagManager's user layers and the physics matrix against Layers.cs: empty when they match.</summary>
+        public static List<string> LayerProblems()
+        {
+            var problems = new List<string>();
+            var table = LayerTable();
+            var names = ProjectSettingsObject("ProjectSettings/TagManager.asset").FindProperty("layers");
+            for (int layer = 0; layer < 32; layer++)
+            {
+                if (IsUnityLayer(layer))
+                    continue;
+                string want = table.TryGetValue(layer, out var name) ? name : "";
+                string have = names != null && layer < names.arraySize ? names.GetArrayElementAtIndex(layer).stringValue : null;
+                if (have != want)
+                    problems.Add("layer " + layer + " must be " + (want == "" ? "unnamed" : "\"" + want + "\"") + " (Layers.cs), not \""
+                        + have + "\" (ProjectSetup names the layers; ask core for a new one)");
+            }
+            foreach (int a in table.Keys)
+            {
+                foreach (int b in table.Keys)
+                {
+                    bool on = !Physics.GetIgnoreLayerCollision(a, b);
+                    if (b >= a && on != LayersCollide(a, b))
+                        problems.Add("physics: " + table[a] + " and " + table[b] + " must " + (on ? "not " : "") + "collide (Layers.cs)");
+                }
             }
             return problems;
         }
@@ -451,6 +630,22 @@ namespace WolfArena.EditorTools
                     && string.Equals((registryUrl ?? "").TrimEnd('/'), UnityRegistry, StringComparison.Ordinal));
             return fromUnity ? null : "package " + name + " comes from " + source + (string.IsNullOrEmpty(registryUrl) ? "" : " " + registryUrl)
                 + ": packages come only from the Unity registry";
+        }
+
+        static SerializedObject ProjectSettingsObject(string path)
+        {
+            var asset = AssetDatabase.LoadAllAssetsAtPath(path).FirstOrDefault();
+            if (asset == null)
+                throw new InvalidOperationException("no " + path);
+            return new SerializedObject(asset);
+        }
+
+        static void SetLong(SerializedObject so, string path, long value)
+        {
+            var property = so.FindProperty(path);
+            if (property == null)
+                throw new InvalidOperationException(so.targetObject.GetType().Name + " has no field " + path);
+            property.longValue = value;
         }
 
         static string ReadProjectFile(string path)

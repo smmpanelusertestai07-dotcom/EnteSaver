@@ -1,7 +1,7 @@
 {
     "name": "WolfArena.Net.Protocol",
     "rootNamespace": "WolfArena.Net.Protocol",
-    "references": ["WolfArena.Core"],
+    "references": ["WolfArena.Core", "WolfArena.Core.Crypto", "WolfArena.Core.Rules", "WolfArena.Save"],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

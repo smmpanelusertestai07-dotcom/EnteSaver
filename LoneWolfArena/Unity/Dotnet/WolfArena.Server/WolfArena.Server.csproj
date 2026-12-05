@@ -9,5 +9,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../WolfArena.Core/WolfArena.Core.csproj" />
+    <ProjectReference Include="../WolfArena.Core.Crypto/WolfArena.Core.Crypto.csproj" />
+    <ProjectReference Include="../WolfArena.Core.Rules/WolfArena.Core.Rules.csproj" />
+    <ProjectReference Include="../WolfArena.Save/WolfArena.Save.csproj" />
   </ItemGroup>
 </Project>

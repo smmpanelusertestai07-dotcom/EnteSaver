@@ -11,5 +11,15 @@ namespace WolfArena.Core
     {
         public const string Version = "1.14.0";
         public const int VersionCode = 31;
+
+        /// <summary>
+        /// The Unity test app (com.lonewolf.arena.unity, a separate app until the switch-over) numbers its
+        /// own builds: build n has the version code 1000 + n, above every Godot version code, and the
+        /// version name "&lt;Version&gt;-unity.&lt;n&gt;" (PLAN 4, core STEP 2a). The switch-over build takes the
+        /// Godot game's last version code + 1 or more instead, and VersionCode stays what the server sees.
+        /// </summary>
+        public const int UnityBuild = 1;
+        public const int UnityVersionCode = 1000 + UnityBuild;
+        public const string UnityVersionName = Version + "-unity.1";   // "-unity." + UnityBuild (a test checks)
     }
 }

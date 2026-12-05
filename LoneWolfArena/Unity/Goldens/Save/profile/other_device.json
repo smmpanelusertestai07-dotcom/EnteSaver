@@ -1,0 +1,172 @@
+{
+	"_sig": "4b53ef750b5155fb31f730e87ad81d5c9f2f717cabb4a8cfb3e36129427d54be",
+	"avatar": "howler",
+	"banner": "night_alpha",
+	"blocked": [
+		{
+			"id": "7590b38385655146bc3edcd4f71e02f0",
+			"name": "RUDE GUY",
+			"t": 1779000050
+		},
+		{
+			"id": "9254e88a65ab61b79992ed7022d5de2c",
+			"name": "",
+			"t": 0
+		}
+	],
+	"bundle": "wolf",
+	"created": 1779000000,
+	"damage": 45678,
+	"deaths": 120,
+	"friend_in": {
+		"6be6dd25e836fc3a69481800cfb44634": {
+			"name": "SECOND ASKER",
+			"t": 1779000200
+		},
+		"7ef7ddccfb96c2912f5ff0fb6637ef2f": {
+			"name": "ASKER",
+			"t": 1779000100
+		}
+	},
+	"friend_out": {
+		"3b829328e7ff697d6871251084ada545": {
+			"name": "ASKED",
+			"t": 1779000300
+		}
+	},
+	"friends": {
+		"81a46ce32fab4fa98a597c5c6aa8ee41": {
+			"name": "JOSE"
+		},
+		"b1236e259ec64ead72a28995212d2d96": {
+			"name": "BRAVO"
+		},
+		"e57d216c31ab8764e459462926591425": {
+			"name": "ALPHA ONE"
+		}
+	},
+	"guest_ok": true,
+	"headshots": 61,
+	"history": [
+		{
+			"damage": 1240,
+			"enemy": "RIVAL",
+			"enemy_score": 3,
+			"headshots": 3,
+			"id": "6674c52122ba6522b8629d0e9186c7e4",
+			"kills": 6,
+			"left_by_them": true,
+			"mode": "lonewolf",
+			"result": "won",
+			"score": 5,
+			"t": 1779000400
+		},
+		{
+			"damage": 640,
+			"enemy": "BOT REX",
+			"enemy_score": 5,
+			"headshots": 1,
+			"id": "",
+			"kills": 3,
+			"mode": "training",
+			"result": "lost",
+			"score": 2,
+			"t": 1779000300
+		},
+		{
+			"damage": 980,
+			"enemy": "ALPHA ONE",
+			"enemy_score": 4,
+			"headshots": 2,
+			"id": "e57d216c31ab8764e459462926591425",
+			"kills": 5,
+			"local": true,
+			"mode": "lonewolf",
+			"result": "draw",
+			"score": 4,
+			"t": 1779000200
+		},
+		{
+			"bots": 1,
+			"damage": 300,
+			"enemy": "PLAYER",
+			"enemy_score": 3,
+			"headshots": 0,
+			"id": "",
+			"kills": 2,
+			"mode": "duo",
+			"result": "left",
+			"score": 1,
+			"size": 2,
+			"t": 1779000100,
+			"with": "BRAVO"
+		},
+		{
+			"bots": 7,
+			"damage": 120,
+			"enemy": "PLAYER",
+			"enemy_score": 0,
+			"headshots": 0,
+			"id": "",
+			"kills": 1,
+			"mode": "squad",
+			"result": "ended",
+			"score": 0,
+			"size": 4,
+			"t": 1779000000,
+			"with": ""
+		}
+	],
+	"hits": 1456,
+	"kills": 187,
+	"lobby_pose": "lobby_look",
+	"matches": 42,
+	"modes": {
+		"duo": {
+			"kills": 22,
+			"matches": 4,
+			"wins": 2
+		},
+		"lonewolf": {
+			"kills": 60,
+			"matches": 15,
+			"wins": 6
+		},
+		"squad": {
+			"kills": 15,
+			"matches": 3,
+			"wins": 1
+		},
+		"training": {
+			"kills": 90,
+			"matches": 20,
+			"wins": 14
+		}
+	},
+	"name": "NIGHT HOWLER",
+	"name_set": true,
+	"profile_version": 3,
+	"recent": [
+		{
+			"id": "6674c52122ba6522b8629d0e9186c7e4",
+			"name": "RIVAL",
+			"t": 1779000400
+		},
+		{
+			"id": "e57d216c31ab8764e459462926591425",
+			"name": "ALPHA ONE",
+			"t": 1779000350
+		}
+	],
+	"rounds_lost": 131,
+	"rounds_won": 160,
+	"shots": 3210,
+	"signature": "FIRST TO FIVE",
+	"time_played": 25200,
+	"victory_pose": "victory_pose",
+	"wins": 23,
+	"withdrawn": [
+		"6509766e330da23adb4c03a18ac06c21"
+	],
+	"xp": 12345
+}

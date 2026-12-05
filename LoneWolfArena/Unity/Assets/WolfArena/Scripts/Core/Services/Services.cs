@@ -1,0 +1,256 @@
+// CONTRACT (committed verbatim in core's pre-branch commit, PLAN 6; then owned by the foundation lane):
+// Assets/WolfArena/Scripts/Core/Services/Services.cs
+// The game's services (Godot's autoloads and engine singletons) behind interfaces, so engine-free code runs
+// under dotnet with fakes and the App wires the real ones. Lifetimes: every service lives as long as the app
+// (registered once by WolfArena.App.AppRoot at start, in the order of AppRoot's partial Register* steps);
+// scene objects (arena, HUD, lobby pages) are never services.
+using System;
+using System.Collections.Generic;
+
+namespace WolfArena.Core
+{
+    public static class Services
+    {
+        static readonly Dictionary<Type, object> All = new Dictionary<Type, object>();
+
+        public static void Register<T>(T impl) where T : class
+        {
+            if (impl == null) throw new ArgumentNullException(nameof(impl));
+            All[typeof(T)] = impl;
+        }
+
+        public static T Get<T>() where T : class
+        {
+            if (All.TryGetValue(typeof(T), out var found)) return (T)found;
+            throw new InvalidOperationException("WolfArena service not registered: " + typeof(T).Name);
+        }
+
+        public static bool TryGet<T>(out T impl) where T : class
+        {
+            impl = All.TryGetValue(typeof(T), out var found) ? (T)found : null;
+            return impl != null;
+        }
+
+        public static void Reset() => All.Clear();   // tests only
+    }
+
+    /// Time.get_ticks_msec / get_ticks_usec / get_unix_time_from_system; Cloud.unix_ms() = UnixMs.
+    public interface IClock
+    {
+        long TicksMs { get; }
+        long TicksUs { get; }
+        double UnixTime { get; }
+        long UnixMs { get; }
+    }
+
+    /// print / push_warning / push_error. Android log lines keep the Godot text exactly ("[LoneWolf] ...",
+    /// design/INTERFACES.txt "Android log lines"): tools read them.
+    public interface ILog
+    {
+        void Print(string line);
+        void Warn(string line);
+        void Error(string line);
+    }
+
+    /// user:// files. On Android Root is Context.getFilesDir() (where the Godot app kept user://), NOT
+    /// Application.persistentDataPath. Each Godot script's own .tmp / .bak steps are ported with these.
+    public interface IFileStore
+    {
+        string Root { get; }
+        string Abs(string userPath);                       // "user://a.json" -> Root + "/a.json"
+        bool Exists(string userPath);
+        string ReadText(string userPath);                  // UTF-8; null when missing or unreadable
+        byte[] ReadBytes(string userPath);                 // null when missing or unreadable
+        bool WriteText(string userPath, string text);      // FileAccess.WRITE: replaces the file
+        bool WriteBytes(string userPath, byte[] data);
+        bool Rename(string fromUserPath, string toUserPath);   // replaces the target
+        bool Remove(string userPath);
+        string[] List(string userDirPath);                 // file names, no folders
+    }
+
+    /// The OS and Android calls the Godot game makes (OS.*, DisplayServer.*, Input.vibrate_handheld, JNI).
+    public interface IPlatform
+    {
+        string OsName { get; }                // OS.get_name(): "Android", "Linux", "Windows", "macOS"
+        string UniqueId { get; }              // OS.get_unique_id(): on Android the RAW Settings.Secure.ANDROID_ID
+        string Model { get; }                 // OS.get_model_name()
+        bool HasFeature(string tag);          // OS.has_feature("template_release"), "debug", "mobile"...
+        void Vibrate(int ms);                 // Input.vibrate_handheld(ms)
+        int VirtualKeyboardHeight { get; }    // DisplayServer.virtual_keyboard_get_height(), pixels
+        string ClipboardGet();
+        void ClipboardSet(string text);
+        void OpenUrl(string url);             // OS.shell_open (UPI links, the update page)
+        float ScreenRefreshRate { get; }      // DisplayServer.screen_get_refresh_rate()
+        float[] SafeAreaInsets { get; }       // left, top, right, bottom in screen pixels (display cutout)
+        bool MicGranted { get; }
+        void RequestMic(Action<bool> done);   // RECORD_AUDIO
+        /// guard.gd _signature_state()'s Android part: "ok", "mismatch", or "unknown (<why>)" with Godot's words.
+        string SigningCheck(IList<byte[]> acceptedCertSha256);
+        /// Engine.get_architecture_name(): "arm64", "arm32", "x86_64", "x86_32" (device_restore.gd looks_emulated).
+        string ArchitectureName { get; }
+        /// device_restore.gd per_app_ids(): Android gives each signing key its own ANDROID_ID (8.0 and up: the
+        /// PackageManager has canRequestPackageInstalls). False off Android.
+        bool PerAppIds();
+    }
+
+    /// autoload/audio.gd. Names are the Godot sound names (file stems under Assets/WolfArena/Audio).
+    public interface IAudio
+    {
+        void Play(string soundName, double volumeDb = 0.0, double pitch = 1.0);
+        void PlayAt(string soundName, GVec3 godotPos, double volumeDb = 0.0, double pitch = 1.0, double maxDistance = 90.0);
+        void PlayMusic(string soundName, double volumeDb = -3.0);
+        void StopMusic();
+        void DuckMusic(double db);
+        void PlayAmbience(string soundName, double volumeDb = -10.0);
+        void StopAmbience();
+    }
+
+    /// HTTPRequest. Result is Godot's HTTPRequest.Result (0 SUCCESS, 2 CANT_CONNECT, 3 CANT_RESOLVE,
+    /// 4 CONNECTION_ERROR, 5 TLS_HANDSHAKE_ERROR, 6 NO_RESPONSE, 13 TIMEOUT ...).
+    public sealed class HttpReq
+    {
+        public string Method = "GET";
+        public string Url = "";
+        public string[] Headers = new string[0];   // "Name: value", as Godot's PackedStringArray
+        public string Body = "";
+        public double TimeoutS = 8.0;
+    }
+
+    public sealed class HttpResp
+    {
+        public int Result;
+        public int Code;
+        public string[] Headers = new string[0];
+        public byte[] Body = new byte[0];
+    }
+
+    public interface IHttp
+    {
+        /// done runs once, on the main thread (in the frame loop), like request_completed.
+        void Send(HttpReq req, Action<HttpResp> done);
+    }
+
+    public enum WsState { Connecting = 0, Open = 1, Closing = 2, Closed = 3 }
+
+    /// Godot's WebSocketPeer, polled from the frame loop (cloud.gd ports line by line). Ints are Godot Error
+    /// codes (0 = OK).
+    public interface IWebSocketPeer
+    {
+        string[] SupportedProtocols { get; set; }
+        double HeartbeatInterval { get; set; }
+        int InboundBufferSize { get; set; }
+        int OutboundBufferSize { get; set; }
+        int MaxQueuedPackets { get; set; }
+        int ConnectToUrl(string url);
+        void Poll();
+        WsState GetReadyState();
+        int GetAvailablePacketCount();
+        byte[] GetPacket();
+        int Send(byte[] data);                          // a binary frame
+        int GetCurrentOutboundBufferedAmount();
+        void Close(int code = 1000, string reason = "");
+        int GetCloseCode();
+        string GetCloseReason();
+        string GetSelectedProtocol();
+    }
+
+    /// Godot's PacketPeerUDP (the direct path, STUN, LAN).
+    public interface IUdpPeer
+    {
+        int Bind(int port, string bindAddress = "*", int recvBufSize = 65536);
+        bool IsBound();
+        void Close();
+        int SetDestAddress(string host, int port);
+        int PutPacket(byte[] data);
+        int GetAvailablePacketCount();
+        byte[] GetPacket();
+        string GetPacketIp();
+        int GetPacketPort();
+        int GetLocalPort();
+        void SetBroadcastEnabled(bool on);
+        int JoinMulticastGroup(string address, string interfaceName);
+        int LeaveMulticastGroup(string address, string interfaceName);
+    }
+
+    public interface INetFactory
+    {
+        IWebSocketPeer NewWebSocket();
+        IUdpPeer NewUdp();
+    }
+
+    /// What ServerApi and DeviceRestore read from Cloud (server_api.gd's and device_restore.gd's cloud.* uses).
+    /// Implemented by Cloud (the relay lane: these members are its, PLAN 3.3).
+    public interface ICloudLink
+    {
+        string MyId { get; }
+        bool HasIdentity();
+        bool InMatchNow();                  // cloud.gd in_match_now()
+        void ProgressBack();                // cloud.gd progress_back(): a restore copy gave progress back
+        string PublicKeyPem();
+        string SignText(string text);       // base64 RSA-SHA256 signature; "" without a key
+        string RoomTid { get; }
+        string JoinState { get; }
+        string JoiningCode();
+        string RoomStartedCode();
+        bool InSession();
+        bool SessionMulti { get; }
+        GDict Group { get; }
+    }
+
+    /// What Cloud and the account screens use of DeviceRestore (scripts/device_restore.gd), so Cloud (Net.Protocol)
+    /// and DeviceRestore (Server) never reference each other (same layer). Cloud's first-run identity waits for it
+    /// (cloud.gd _begin_identity / _settle_identity / _tick_identity: busy() gates the new key). Implemented by
+    /// WolfArena.Server.DeviceRestore (server lane); App gives it to Cloud (Cloud.Restore). Its network calls stay
+    /// off unless ServerConfig.LiveWrites is on (PLAN 2.6).
+    public interface IRestoreLink
+    {
+        bool Enabled();
+        bool Busy();
+        void BeginLookup(ICloudLink cloud);
+        GDict TakeCopy();
+        /// static DeviceRestore.apply(fields, profile, look): a copy's progress into the profile.
+        void Apply(GDict fields, GDict profile, bool look = true);
+        void Settled(string id, GDict copy = null);
+        void Tick(double delta, ICloudLink cloud);
+        void Stop();
+        void Reset();
+        void Forget(ICloudLink cloud, Action<bool> done);
+        void SendOwed();
+        List<string> GoneIds();
+    }
+
+    /// What Cloud reads from ServerApi (cloud.gd's Server.* uses). Implemented by ServerApi.
+    public interface IServerLink
+    {
+        bool HelloOk { get; }
+        bool Closed { get; }
+        bool AccountBlocked { get; }
+        bool Full { get; }
+        long ServerOffset { get; }
+        void Hello();
+    }
+
+    /// Scene changes (game.gd goto_login / goto_lobby / goto_arena / goto_hud_editor). Implemented by App.
+    public interface ISceneFlow
+    {
+        void GotoLogin();
+        void GotoLobby();
+        void GotoArena();
+        void GotoHudEditor();
+        string Current { get; }               // one of SceneNames
+    }
+
+    /// The Unity scenes, in build order (ProjectSetup adds the ones that exist; Bootstrap stays first).
+    public static class SceneNames
+    {
+        public const string Bootstrap = "Bootstrap";
+        public const string Loading = "Loading";
+        public const string Login = "Login";
+        public const string Lobby = "Lobby";
+        public const string Arena = "Arena";
+        public const string TeamArena = "TeamArena";
+        public const string TeamArenaNet = "TeamArenaNet";
+        public const string HudEditor = "HudEditor";
+        public static readonly string[] All = { Bootstrap, Loading, Login, Lobby, Arena, TeamArena, TeamArenaNet, HudEditor };
+    }
+}

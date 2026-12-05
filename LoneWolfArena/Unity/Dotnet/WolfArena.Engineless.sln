@@ -19,6 +19,14 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WolfArena.Server.Tests", "W
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WolfArena.Server", "WolfArena.Server\WolfArena.Server.csproj", "{7895E6E0-DDDC-49F0-B585-BE81C67DF664}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WolfArena.Core.Crypto", "WolfArena.Core.Crypto\WolfArena.Core.Crypto.csproj", "{8DE772E9-423B-4882-8714-1DE37F9CECBD}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WolfArena.Core.Crypto.Tests", "WolfArena.Core.Crypto.Tests\WolfArena.Core.Crypto.Tests.csproj", "{7F003F2E-88B1-4ABB-9F60-42EB45EC9073}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WolfArena.Core.Rules", "WolfArena.Core.Rules\WolfArena.Core.Rules.csproj", "{01DC79C0-BD6B-4F20-A50A-0CCFF55AB699}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WolfArena.Core.Rules.Tests", "WolfArena.Core.Rules.Tests\WolfArena.Core.Rules.Tests.csproj", "{B15CACC9-4A4C-4A43-831B-67CC06D74954}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -60,5 +68,21 @@ Global
 		{7895E6E0-DDDC-49F0-B585-BE81C67DF664}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{7895E6E0-DDDC-49F0-B585-BE81C67DF664}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{7895E6E0-DDDC-49F0-B585-BE81C67DF664}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8DE772E9-423B-4882-8714-1DE37F9CECBD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8DE772E9-423B-4882-8714-1DE37F9CECBD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8DE772E9-423B-4882-8714-1DE37F9CECBD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8DE772E9-423B-4882-8714-1DE37F9CECBD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7F003F2E-88B1-4ABB-9F60-42EB45EC9073}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7F003F2E-88B1-4ABB-9F60-42EB45EC9073}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7F003F2E-88B1-4ABB-9F60-42EB45EC9073}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7F003F2E-88B1-4ABB-9F60-42EB45EC9073}.Release|Any CPU.Build.0 = Release|Any CPU
+		{01DC79C0-BD6B-4F20-A50A-0CCFF55AB699}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{01DC79C0-BD6B-4F20-A50A-0CCFF55AB699}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{01DC79C0-BD6B-4F20-A50A-0CCFF55AB699}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{01DC79C0-BD6B-4F20-A50A-0CCFF55AB699}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B15CACC9-4A4C-4A43-831B-67CC06D74954}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B15CACC9-4A4C-4A43-831B-67CC06D74954}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B15CACC9-4A4C-4A43-831B-67CC06D74954}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B15CACC9-4A4C-4A43-831B-67CC06D74954}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

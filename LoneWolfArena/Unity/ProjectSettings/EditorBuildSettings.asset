@@ -8,5 +8,26 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/WolfArena/Scenes/Bootstrap.unity
     guid: 8fb13df18737c44218e993ba327f2f62
+  - enabled: 1
+    path: Assets/WolfArena/Scenes/Loading.unity
+    guid: 25dd1a77f3f90604895f663de47a7b93
+  - enabled: 1
+    path: Assets/WolfArena/Scenes/Login.unity
+    guid: 5dc0a6d77c4b7f7e3ae51503e5112bfa
+  - enabled: 1
+    path: Assets/WolfArena/Scenes/Lobby.unity
+    guid: 0140f9740aa96cb0b997bd298239c193
+  - enabled: 1
+    path: Assets/WolfArena/Scenes/Arena.unity
+    guid: 46502e217da3a5ec4b780f50fd313eea
+  - enabled: 1
+    path: Assets/WolfArena/Scenes/TeamArena.unity
+    guid: b54a399a83e26b2ac8bbb23cb8c81f8c
+  - enabled: 1
+    path: Assets/WolfArena/Scenes/TeamArenaNet.unity
+    guid: 2db939e80746fd660b1fbfe9a04e8d28
+  - enabled: 1
+    path: Assets/WolfArena/Scenes/HudEditor.unity
+    guid: 2648aee62cb2afe43a942c2691b541a1
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0
