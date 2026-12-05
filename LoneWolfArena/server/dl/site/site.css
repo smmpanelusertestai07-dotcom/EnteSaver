@@ -1,7 +1,15 @@
-/* Wolf Arena download page (src/page.js). The game's own colours (scripts/ui.gd: the yellow
-   #F9BF06 of its buttons on near-black purple-brown), its title font (Bebas Neue) and UI font
-   (Rajdhani), both from site/ (SIL Open Font License); everything else in the system font.
-   Phone first (360 px and up); a side-by-side hero from 960 px. No script anywhere. */
+/* Wolf Arena download page (src/page.js). No script; phone first (from 320 px), the hero side by
+   side from 960 px.
+
+   THE WEB LOOK (design/SERVER.txt WEB LOOK: one design system for this page and the admin panel,
+   taken from the game). Dusk purple-black surfaces (the game's page ramp, scripts/ui.gd); the
+   game's START yellow for the one main action, DOWNLOAD, and nothing else; the neon cyan of the
+   owner's concept art for what can be pressed or is pointed at (links, focus, labels, icons);
+   the orange of the emblem and the dusk sky for glow and for notes. Bebas Neue for titles,
+   Rajdhani Bold for labels and buttons (the game's own fonts, SIL OFL, from site/), the system
+   font for reading. Every colour, font, size, space and radius is a token of :root, and the rules
+   below use only those (dl/test/page.test.mjs keeps it so, and checks the contrast of every text
+   colour on every surface). */
 
 @font-face {
   font-family: "WA Title";
@@ -10,6 +18,7 @@
   font-style: normal;
   font-display: swap;
 }
+
 @font-face {
   font-family: "WA UI";
   src: url("rajdhani-700.woff2") format("woff2");
@@ -19,26 +28,112 @@
 }
 
 :root {
-  --bg: #0e0b11;
-  --bg-2: #15111a;
-  --card: #1a1520;
-  --card-2: #221b29;
-  --line: rgba(255, 255, 255, 0.09);
-  --ink: #f7f7f5;
-  --ink-2: #d6d3dc;
-  --dim: #a8a5b0;
-  --accent: #f9bf06;
-  --accent-hi: #ffd64a;
-  --accent-edge: #bc8200;
-  --ember: #f08a24;
-  --radius: 18px;
-  --wrap: 1180px;
-  --title: "WA Title", "Bebas Neue", "Oswald", "Arial Narrow", Impact, sans-serif;
-  --ui: "WA UI", "Rajdhani", system-ui, sans-serif;
-  --body: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, "SFMono-Regular", "Roboto Mono", Menlo, Consolas, "Liberation Mono", monospace;
   color-scheme: dark;
+
+  /* surfaces, darkest first: the game's dusk purple-black (ui.gd PANEL #110F12, ROW #21181D,
+     PAGE_TOP #1F1820 .. PAGE_BOTTOM #33264A) */
+  --bg: #0e0b12;
+  --bg-2: #151019;
+  --card: #1b1522;
+  --card-2: #241c2d;
+  --sunk: rgba(0, 0, 0, 0.28);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.14);
+  /* the page colour over a picture: the hero's fades, the top bar, the zoom badge */
+  --clear: rgba(14, 11, 18, 0);
+  --veil: rgba(14, 11, 18, 0.2);
+  --shade: rgba(14, 11, 18, 0.7);
+  --scrim: rgba(14, 11, 18, 0.84);
+  --deep: rgba(14, 11, 18, 0.94);
+
+  /* text (ui.gd TEXT): titles and numbers; reading; small print. Each at least 7:1 on every surface */
+  --text: #f7f7f5;
+  --text-2: #d8d4de;
+  --text-3: #aaa4b5;
+
+  /* the one main action, DOWNLOAD: the game's START (ui.gd ACCENT, ACCENT_EDGE, INK) */
+  --gold: #f9bf06;
+  --gold-hi: #ffd84d;
+  --gold-lo: #f0b000;
+  --gold-edge: #bc8200;
+  --gold-ink: #12110d;
+  --gold-ink-2: rgba(18, 17, 13, 0.8);
+  --gold-shine: rgba(255, 255, 255, 0.5);
+  --gold-glow: rgba(249, 191, 6, 0.55);
+
+  /* what can be pressed or is pointed at: links, focus, labels, icons (the concept's neon cyan) */
+  --cyan: #45d6f4;
+  --cyan-hi: #8ae6f9;
+  --cyan-soft: rgba(69, 214, 244, 0.1);
+  --cyan-line: rgba(69, 214, 244, 0.34);
+
+  /* glow and notes: the emblem's orange, the dusk sky's */
+  --ember: #f08a24;
+  --ember-soft: rgba(240, 138, 36, 0.08);
+  --ember-line: rgba(240, 138, 36, 0.32);
+  --ember-glow: rgba(240, 138, 36, 0.3);
+
+  /* type: three families, one scale */
+  --font-title: "WA Title", "Bebas Neue", Impact, "Arial Narrow", sans-serif;
+  --font-ui: "WA UI", "Rajdhani", system-ui, sans-serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Roboto Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --fs-xs: 13px;
+  --fs-s: 14px;
+  --fs-m: 16px;
+  --fs-l: 18px;
+  --fs-xl: 20px;
+  --fs-h4: 22px;
+  --fs-h3: 26px;
+  --fs-h2: clamp(40px, 11vw, 64px);
+  --fs-h1: clamp(64px, 20vw, 136px);
+  --track-title: 0.02em;
+  --track-brand: 0.05em;
+  --track-ui: 0.12em;
+  --track-label: 0.2em;
+
+  /* space: steps of 4 px */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+  --s-16: 64px;
+  --s-20: 80px;
+
+  /* shapes */
+  --r-sm: 10px;
+  --r: 14px;
+  --r-lg: 18px;
+  --r-xl: 24px;
+  --shadow-1: 0 18px 40px -28px rgba(0, 0, 0, 0.9);
+  --shadow-2: 0 30px 70px -40px rgba(0, 0, 0, 0.95);
+  --shadow-text: 0 6px 24px rgba(0, 0, 0, 0.55);
+  --tap: 44px;
+
+  /* the page */
+  --wrap: 1180px;
+  --narrow: 860px;
+  --bar: 60px;
+  /* the hero on a phone: how far its words reach up into its picture, and the room they and
+     DOWNLOAD need under it (the picture takes what the screen has left: .hero-art img) */
+  --hero-lift: 104px;
+  --hero-words: 400px;
 }
+
+/* a screen that knows the height the browser's own bars leave (svh): the title never takes so
+   much of it that DOWNLOAD drops out of the first view (a browser without svh keeps the sizes above) */
+@supports (height: 1svh) {
+  :root {
+    --fs-h1: clamp(64px, min(20vw, 15svh), 136px);
+  }
+}
+
+/* ---------------------------------------------------------------- the base */
 
 *,
 *::before,
@@ -51,17 +146,16 @@ html {
   text-size-adjust: 100%;
   background: var(--bg);
   scroll-behavior: smooth;
-  scroll-padding-top: 76px;
+  scroll-padding-top: calc(var(--bar) + var(--s-4));
 }
 
 body {
   margin: 0;
-  min-width: 320px;
-  color: var(--ink-2);
+  color: var(--text-2);
   background: var(--bg);
-  font: 400 16px/1.6 var(--body);
+  font: 400 var(--fs-m) / 1.6 var(--font-body);
   -webkit-font-smoothing: antialiased;
-  -webkit-tap-highlight-color: transparent;
+  -webkit-tap-highlight-color: var(--clear);
 }
 
 img {
@@ -71,29 +165,32 @@ img {
 }
 
 a {
-  color: var(--accent);
+  color: var(--cyan);
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
 
-a:hover {
-  color: var(--accent-hi);
-}
-
 :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--cyan);
   outline-offset: 3px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
 }
 
 h1,
 h2,
 h3 {
-  color: var(--ink);
-  font-family: var(--title);
-  font-weight: 400;
-  letter-spacing: 0.02em;
   margin: 0;
+  color: var(--text);
+  font-family: var(--font-title);
+  font-weight: 400;
+  letter-spacing: var(--track-title);
+  text-wrap: balance;
+}
+
+/* no paragraph ends on a word alone (where the browser can) */
+p,
+li {
+  text-wrap: pretty;
 }
 
 .sprite {
@@ -105,43 +202,160 @@ h3 {
 
 .skip {
   position: absolute;
-  left: 12px;
-  top: -64px;
+  top: -80px;
+  left: var(--s-3);
   z-index: 50;
-  padding: 12px 16px;
-  border-radius: 10px;
-  background: var(--accent);
-  color: #15100a;
-  font: 700 16px/1 var(--ui);
-  letter-spacing: 0.08em;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 var(--s-4);
+  border-radius: var(--r-sm);
+  color: var(--gold-ink);
+  background: var(--gold);
+  font: 700 var(--fs-m) / 1 var(--font-ui);
+  letter-spacing: var(--track-ui);
   text-decoration: none;
 }
 
 .skip:focus {
-  top: 12px;
+  top: var(--s-3);
 }
 
 .wrap {
-  width: min(100% - 32px, var(--wrap));
+  width: min(100% - 2 * var(--s-4), var(--wrap));
   margin-inline: auto;
 }
 
-.narrow {
-  width: min(100% - 32px, 860px);
+/* a part to read (WHAT'S NEW, THIS BUILD, TERMS AND PRIVACY): lines a reader can follow, on the
+   same left edge as every other part */
+.narrow > * {
+  max-width: var(--narrow);
 }
 
+/* ---------------------------------------------------------------- the parts every section uses */
+
 .eyebrow {
-  margin: 0 0 12px;
-  color: var(--accent);
-  font: 700 14px/1.2 var(--ui);
-  letter-spacing: 0.22em;
+  margin: 0 0 var(--s-3);
+  color: var(--cyan);
+  font: 700 var(--fs-s) / 1.2 var(--font-ui);
+  letter-spacing: var(--track-label);
   text-transform: uppercase;
 }
 
 .ic {
+  flex: none;
   width: 20px;
   height: 20px;
-  flex: none;
+}
+
+/* a box on the page: a feature, an install step, TERMS, PRIVACY */
+.card {
+  padding: var(--s-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--shadow-1);
+}
+
+.card h3 {
+  font-size: var(--fs-h3);
+  line-height: 1.05;
+}
+
+.card p {
+  margin: var(--s-1) 0 0;
+}
+
+/* ---------------------------------------------------------------- the main action: DOWNLOAD */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-3);
+  border-radius: var(--r);
+  color: var(--gold-ink);
+  background: linear-gradient(180deg, var(--gold-hi) 0%, var(--gold) 52%, var(--gold-lo) 100%);
+  box-shadow: 0 3px 0 var(--gold-edge), 0 12px 32px -12px var(--gold-glow), inset 0 1px 0 var(--gold-shine);
+  font: 700 var(--fs-l) / 1 var(--font-ui);
+  letter-spacing: var(--track-ui);
+  text-decoration: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--gold-edge), 0 8px 20px -12px var(--gold-glow), inset 0 1px 0 var(--gold-shine);
+}
+
+.btn-s {
+  min-height: var(--tap);
+  padding: 0 var(--s-4) 0 var(--s-3);
+  gap: var(--s-2);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-m);
+  box-shadow: 0 2px 0 var(--gold-edge), inset 0 1px 0 var(--gold-shine);
+}
+
+.btn-s .ic {
+  width: 18px;
+  height: 18px;
+}
+
+.btn-xl {
+  width: 100%;
+  max-width: 440px;
+  min-height: 72px;
+  padding: var(--s-3) var(--s-6) var(--s-3) var(--s-5);
+  border-radius: var(--r-lg);
+  gap: var(--s-4);
+}
+
+.btn-xl .ic {
+  width: 32px;
+  height: 32px;
+}
+
+.btn-t {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-1);
+  text-align: left;
+}
+
+.btn-t b {
+  font-size: var(--fs-h3);
+  font-weight: 700;
+  letter-spacing: var(--track-ui);
+  line-height: 1;
+}
+
+.btn-t small {
+  color: var(--gold-ink-2);
+  font: 600 var(--fs-s) / 1.1 var(--font-body);
+  letter-spacing: normal;
+}
+
+/* nothing to download: a notice in the button's place */
+.soon {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  width: 100%;
+  max-width: 440px;
+  margin: 0;
+  padding: var(--s-4) var(--s-5);
+  border: 1px dashed var(--ember-line);
+  border-radius: var(--r-lg);
+  background: var(--shade);
+  text-align: left;
+}
+
+.soon b {
+  color: var(--ember);
+  font: 700 var(--fs-l) / 1.1 var(--font-ui);
+  letter-spacing: var(--track-ui);
 }
 
 /* ---------------------------------------------------------------- the bar at the top */
@@ -150,8 +364,8 @@ h3 {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(14, 11, 17, 0.82);
   border-bottom: 1px solid var(--line);
+  background: var(--scrim);
   -webkit-backdrop-filter: saturate(1.3) blur(14px);
   backdrop-filter: saturate(1.3) blur(14px);
 }
@@ -159,24 +373,20 @@ h3 {
 .top-in {
   display: flex;
   align-items: center;
-  gap: 16px;
-  height: 60px;
+  gap: var(--s-4);
+  height: var(--bar);
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  color: var(--ink);
-  font: 400 26px/1 var(--title);
-  letter-spacing: 0.05em;
+  gap: var(--s-3);
+  min-height: var(--tap);
+  color: var(--text);
+  font: 400 var(--fs-h3) / 1 var(--font-title);
+  letter-spacing: var(--track-brand);
   text-decoration: none;
   white-space: nowrap;
-}
-
-.brand:hover {
-  color: var(--ink);
 }
 
 .brand img {
@@ -190,108 +400,41 @@ h3 {
 
 .top .btn-s {
   margin-left: auto;
-  box-shadow: 0 2px 0 var(--accent-edge), inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
-.top .btn-s:hover {
-  box-shadow: 0 3px 0 var(--accent-edge), 0 10px 24px -12px rgba(249, 191, 6, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+/* a narrow phone has room for the emblem and DOWNLOAD only: the name stays in the link for screen
+   readers, and the title right under the bar says it */
+@media (max-width: 359px) {
+  .brand span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
-/* ---------------------------------------------------------------- buttons */
+@media (min-width: 900px) {
+  .nav {
+    display: flex;
+    gap: var(--s-8);
+    margin-left: auto;
+  }
 
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  color: #15100a;
-  background: linear-gradient(180deg, #ffd84d 0%, var(--accent) 52%, #f0b000 100%);
-  border-radius: 14px;
-  box-shadow: 0 3px 0 var(--accent-edge), 0 12px 32px -10px rgba(249, 191, 6, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.5);
-  font: 700 18px/1 var(--ui);
-  letter-spacing: 0.1em;
-  text-decoration: none;
-  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
-}
+  .nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+    color: var(--text-2);
+    font: 700 var(--fs-s) / 1 var(--font-ui);
+    letter-spacing: var(--track-ui);
+    text-decoration: none;
+  }
 
-.btn:hover {
-  color: #15100a;
-  filter: brightness(1.06);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 0 var(--accent-edge), 0 18px 40px -10px rgba(249, 191, 6, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.55);
-}
-
-.btn:active {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 var(--accent-edge), 0 8px 20px -10px rgba(249, 191, 6, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.4);
-}
-
-.btn-s {
-  min-height: 44px;
-  padding: 0 16px 0 13px;
-  gap: 8px;
-  border-radius: 12px;
-  font-size: 16px;
-}
-
-.btn-s .ic {
-  width: 18px;
-  height: 18px;
-}
-
-.btn-xl {
-  width: 100%;
-  max-width: 440px;
-  min-height: 72px;
-  padding: 12px 26px 12px 22px;
-  border-radius: 16px;
-  gap: 16px;
-}
-
-.btn-xl .ic {
-  width: 32px;
-  height: 32px;
-}
-
-.btn-t {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-  text-align: left;
-}
-
-.btn-t b {
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  line-height: 1;
-}
-
-.btn-t small {
-  font: 600 13.5px/1.1 var(--body);
-  letter-spacing: 0.01em;
-  color: rgba(21, 16, 10, 0.82);
-}
-
-.soon {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
-  max-width: 440px;
-  margin: 0;
-  padding: 18px 20px;
-  border: 1px dashed rgba(249, 191, 6, 0.55);
-  border-radius: 16px;
-  background: rgba(10, 8, 12, 0.6);
-  text-align: left;
-}
-
-.soon b {
-  color: var(--accent);
-  font: 700 19px/1.1 var(--ui);
-  letter-spacing: 0.12em;
+  .top .btn-s {
+    margin-left: var(--s-2);
+  }
 }
 
 /* ---------------------------------------------------------------- the hero */
@@ -314,18 +457,27 @@ h3 {
   object-position: 42% 30%;
 }
 
-/* the picture fades into the page under the title */
+/* the picture gives up height to the words, so the name and DOWNLOAD are in the first view of a
+   phone as its browser shows it, its bars on screen (svh); never less than a strip of it */
+@supports (height: 1svh) {
+  .hero-art img {
+    height: clamp(160px, calc(100svh - var(--hero-words)), min(108vw, 520px));
+  }
+}
+
+/* the picture fades into the page; where the words reach up into it (--hero-lift) it is at least
+   --scrim, so they read on any picture (make_site.py's hero can change) */
 .hero-art::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(14, 11, 17, 0) 45%, rgba(14, 11, 17, 0.7) 75%, var(--bg) 100%);
+  background: linear-gradient(180deg, var(--clear) 40%, var(--scrim) calc(100% - var(--hero-lift)), var(--bg) 100%);
 }
 
 .hero-in {
   position: relative;
-  margin-top: -104px;
-  padding-bottom: 48px;
+  margin-top: calc(-1 * var(--hero-lift));
+  padding-bottom: var(--s-12);
 }
 
 .hero-copy {
@@ -338,51 +490,67 @@ h3 {
 .hero-logo {
   width: 92px;
   height: 92px;
-  margin-bottom: 6px;
-  filter: drop-shadow(0 10px 28px rgba(240, 138, 36, 0.45));
+  margin-bottom: var(--s-2);
+  filter: drop-shadow(0 10px 28px var(--ember-glow));
 }
 
 h1 {
-  margin: 2px 0 16px;
-  font-size: clamp(64px, 20vw, 136px);
+  margin: var(--s-1) 0 var(--s-4);
+  font-size: var(--fs-h1);
   line-height: 0.84;
-  letter-spacing: 0.015em;
-  background: linear-gradient(180deg, #ffffff 0%, #fff6dc 55%, #ffd46b 100%);
+  color: var(--clear); /* the letters show the gradient behind them */
+  background: linear-gradient(180deg, var(--text) 35%, var(--gold-hi) 100%);
   -webkit-background-clip: text;
   background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 6px 24px rgba(0, 0, 0, 0.55));
+  filter: drop-shadow(var(--shadow-text));
 }
 
 .lede {
   max-width: 36ch;
-  margin: 0 0 26px;
-  color: #ebe8ef;
-  font-size: 17.5px;
+  margin: 0 0 var(--s-6);
+  color: var(--text);
+  font-size: var(--fs-l);
   line-height: 1.55;
 }
 
 .fine {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
-  gap: 4px 8px;
-  margin: 16px 0 0;
-  color: var(--dim);
-  font-size: 14.5px;
+  gap: 0 var(--s-2);
+  margin: var(--s-3) 0 0;
+  color: var(--text-3);
+  font-size: var(--fs-s);
 }
 
 .fine .ic {
-  width: 17px;
-  height: 17px;
-  color: var(--accent);
+  width: 18px;
+  height: 18px;
+  color: var(--cyan);
 }
 
 .fine a {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: var(--tap);
+}
+
+/* a short phone (16:9, or a browser whose bars take room): the hero's emblem goes (the top bar
+   has one), so the words need less room and the picture keeps more */
+@media (max-width: 719px) and (max-height: 700px) {
+  :root {
+    --hero-lift: 84px;
+    --hero-words: 320px;
+  }
+
+  .hero-logo {
+    display: none;
+  }
+
+  .lede {
+    margin-bottom: var(--s-5);
+  }
 }
 
 @media (min-width: 720px) {
@@ -392,11 +560,23 @@ h1 {
   }
 }
 
+@supports (height: 1svh) {
+  @media (min-width: 720px) {
+    .hero-art img {
+      height: clamp(160px, calc(100svh - var(--hero-words)), min(56vw, 560px));
+    }
+  }
+}
+
 @media (min-width: 960px) {
+  :root {
+    --fs-h1: clamp(64px, 10.5vw, 128px);
+  }
+
   .hero {
     display: flex;
     align-items: center;
-    min-height: min(calc(100svh - 60px), 780px);
+    min-height: min(calc(100svh - var(--bar)), 780px);
   }
 
   .hero-art {
@@ -410,18 +590,20 @@ h1 {
     object-position: 30% 40%;
   }
 
-  /* dark behind the words on the right, the fighter clear on the left, the page below */
+  /* the words on the right half, on --scrim or darker whatever the picture (their column always
+     starts right of the middle: .hero-in's 1.12fr / 0.88fr in a centred .wrap); the picture's left
+     side clear; the page below */
   .hero-art::after {
     background:
-      linear-gradient(270deg, rgba(14, 11, 17, 0.94) 0%, rgba(14, 11, 17, 0.82) 34%, rgba(14, 11, 17, 0.2) 62%, rgba(14, 11, 17, 0) 75%),
-      linear-gradient(180deg, rgba(14, 11, 17, 0) 70%, var(--bg) 100%);
+      linear-gradient(270deg, var(--deep) 0%, var(--scrim) 50%, var(--veil) 64%, var(--clear) 76%),
+      linear-gradient(180deg, var(--clear) 70%, var(--bg) 100%);
   }
 
   .hero-in {
     display: grid;
     grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
     margin-top: 0;
-    padding: 64px 0;
+    padding: var(--s-16) 0;
   }
 
   .hero-copy {
@@ -436,7 +618,7 @@ h1 {
   }
 
   .lede {
-    font-size: 19px;
+    font-size: var(--fs-xl);
   }
 
   .btn-xl {
@@ -449,84 +631,63 @@ h1 {
   }
 }
 
-/* ---------------------------------------------------------------- sections */
+@supports (height: 1svh) {
+  @media (min-width: 960px) {
+    :root {
+      --fs-h1: clamp(64px, min(10.5vw, 15svh), 128px);
+    }
+  }
+}
+
+/* ---------------------------------------------------------------- the sections */
 
 .sec {
-  padding: 48px 0;
+  padding: var(--s-12) 0;
 }
 
 .sec h2 {
-  margin-bottom: 28px;
-  font-size: clamp(44px, 12vw, 72px);
-  line-height: 0.92;
+  margin-bottom: var(--s-6);
+  font-size: var(--fs-h2);
+  line-height: 0.95;
 }
 
 @media (min-width: 960px) {
   .sec {
-    padding: 80px 0;
+    padding: var(--s-20) 0;
   }
 
   .sec h2 {
-    margin-bottom: 40px;
+    margin-bottom: var(--s-10);
   }
 }
 
-/* THE GAME */
+/* HOW YOU PLAY */
 .features {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 12px;
+  gap: var(--s-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .features li {
-  position: relative;
   display: grid;
-  align-content: start;
   grid-template-columns: 48px minmax(0, 1fr);
-  gap: 2px 16px;
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  align-content: start;
+  gap: var(--s-1) var(--s-4);
   background: linear-gradient(180deg, var(--card-2), var(--card));
-  overflow: hidden;
 }
 
-.features li::before {
-  content: "";
-  position: absolute;
-  top: -60px;
-  right: -60px;
-  width: 140px;
-  height: 140px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(249, 191, 6, 0.12), rgba(249, 191, 6, 0));
-  pointer-events: none;
-}
-
-.fi {
+.feat-ic {
   grid-row: span 2;
   width: 48px;
   height: 48px;
-  padding: 11px;
-  border-radius: 14px;
-  color: var(--accent);
-  background: rgba(249, 191, 6, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(249, 191, 6, 0.28);
-}
-
-.features h3 {
-  font-size: 27px;
-  line-height: 1.05;
-  margin-top: 2px;
-}
-
-.features p {
-  margin: 4px 0 0;
-  font-size: 15.5px;
-  line-height: 1.55;
+  padding: var(--s-3);
+  border-radius: var(--r);
+  color: var(--cyan);
+  background: var(--cyan-soft);
+  box-shadow: inset 0 0 0 1px var(--cyan-line);
 }
 
 @media (min-width: 640px) {
@@ -538,37 +699,53 @@ h1 {
 @media (min-width: 1000px) {
   .features {
     grid-template-columns: repeat(3, 1fr);
-    gap: 18px;
+    gap: var(--s-5);
   }
 
   .features li {
     grid-template-columns: 1fr;
-    padding: 26px 24px 24px;
+    padding: var(--s-6);
   }
 
-  .fi {
+  .feat-ic {
     grid-row: auto;
-    margin-bottom: 16px;
+    margin-bottom: var(--s-4);
   }
 }
 
-/* SCREENSHOTS: a strip to swipe on a phone, a grid on a wide screen */
+/* SCREENSHOTS: a strip to swipe on a phone, a grid on a wide screen (src/page.js SHOT_SIZES
+   gives the browser these widths, so it takes the picture file the screen needs) */
 .sec-shots {
   background: linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 18%, var(--bg-2) 82%, var(--bg) 100%);
+}
+
+.swipe {
+  margin: calc(-1 * var(--s-3)) 0 var(--s-5);
+  color: var(--text-3);
+  font-size: var(--fs-s);
+  text-wrap: balance;
+}
+
+/* the arrow follows the words, wherever their line ends */
+.swipe .ic {
+  display: inline-block;
+  margin-left: var(--s-1);
+  color: var(--cyan);
+  vertical-align: -5px;
 }
 
 .gallery {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 84%;
-  gap: 14px;
+  gap: var(--s-4);
   margin: 0;
-  padding: 4px 16px 20px;
+  padding: var(--s-2) var(--s-4) var(--s-6);
   list-style: none;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
-  scroll-padding-inline: 16px;
+  scroll-padding-inline: var(--s-4);
   scrollbar-width: none;
 }
 
@@ -588,58 +765,44 @@ h1 {
 .shot-a {
   display: block;
   position: relative;
-  border-radius: 14px;
-  color: #fff;
+  border-radius: var(--r);
+  color: var(--text);
   cursor: zoom-in;
 }
 
 .shot-a:focus-visible {
   outline-offset: 9px;
-  border-radius: 18px;
-}
-
-.shot-zoom {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  width: 32px;
-  height: 32px;
-  padding: 7px;
-  border-radius: 50%;
-  color: #fff;
-  background: rgba(10, 8, 12, 0.72);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2);
-  pointer-events: none;
-}
-
-.shot-a:hover .shot-zoom {
-  color: #15100a;
-  background: var(--accent);
+  border-radius: var(--r-lg);
 }
 
 .shot img {
   width: 100%;
   aspect-ratio: 1200 / 554;
   object-fit: cover;
-  border-radius: 14px;
+  border-radius: var(--r);
   background: var(--card);
-  box-shadow: 0 0 0 6px #08070a, 0 0 0 7px rgba(255, 255, 255, 0.09), 0 24px 40px -22px rgba(0, 0, 0, 0.9);
+  box-shadow: 0 0 0 6px var(--bg), 0 0 0 7px var(--line-2), var(--shadow-2);
+}
+
+.shot-zoom {
+  position: absolute;
+  right: var(--s-3);
+  bottom: var(--s-3);
+  width: 32px;
+  height: 32px;
+  padding: var(--s-2);
+  border-radius: 50%;
+  color: var(--text);
+  background: var(--scrim);
+  box-shadow: 0 0 0 1px var(--line-2);
+  pointer-events: none;
 }
 
 .shot figcaption {
-  margin-top: 16px;
-  color: var(--ink);
-  font: 400 23px/1 var(--title);
-  letter-spacing: 0.05em;
-}
-
-.swipe {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: -12px 0 18px;
-  color: var(--dim);
-  font-size: 14px;
+  margin-top: var(--s-4);
+  color: var(--text);
+  font: 400 var(--fs-h4) / 1 var(--font-title);
+  letter-spacing: var(--track-brand);
 }
 
 @media (min-width: 640px) {
@@ -653,10 +816,10 @@ h1 {
     grid-auto-flow: row;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-auto-columns: auto;
-    gap: 34px 24px;
-    width: min(100% - 32px, var(--wrap));
+    gap: var(--s-8) var(--s-6);
+    width: min(100% - 2 * var(--s-4), var(--wrap));
     margin-inline: auto;
-    padding: 6px 0 0;
+    padding: var(--s-2) 0 0;
     overflow: visible;
   }
 
@@ -668,7 +831,7 @@ h1 {
 /* WHAT'S NEW */
 .notes {
   display: grid;
-  gap: 10px;
+  gap: var(--s-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -676,100 +839,82 @@ h1 {
 
 .notes li {
   position: relative;
-  padding: 14px 18px 14px 48px;
+  padding: var(--s-3) var(--s-4) var(--s-3) var(--s-12);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--r);
+  color: var(--text);
   background: var(--card);
-  color: var(--ink);
 }
 
 .notes li::before {
   content: "";
   position: absolute;
-  left: 20px;
-  top: 22px;
+  top: 21px;
+  left: var(--s-5);
   width: 9px;
   height: 9px;
-  border-radius: 2px;
-  background: var(--accent);
-  box-shadow: 0 0 12px rgba(249, 191, 6, 0.7);
+  background: var(--cyan);
   transform: rotate(45deg);
 }
 
 /* INSTALL */
 .steps {
   display: grid;
-  gap: 12px;
-  margin: 0 0 16px;
+  gap: var(--s-3);
+  margin: 0 0 var(--s-3);
   padding: 0;
   list-style: none;
 }
 
 .steps li {
   display: grid;
+  grid-template-columns: var(--tap) minmax(0, 1fr);
   align-content: start;
-  grid-template-columns: 46px minmax(0, 1fr);
-  gap: 2px 16px;
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--card);
+  gap: var(--s-1) var(--s-4);
 }
 
 .num {
+  display: grid;
   grid-row: span 2;
-  display: grid;
   place-items: center;
-  width: 46px;
-  height: 46px;
+  width: var(--tap);
+  height: var(--tap);
   border-radius: 50%;
-  color: #15100a;
-  background: var(--accent);
-  box-shadow: 0 0 0 4px rgba(249, 191, 6, 0.16);
-  font: 400 28px/1 var(--title);
+  color: var(--cyan);
+  background: var(--cyan-soft);
+  box-shadow: inset 0 0 0 2px var(--cyan-line);
+  font: 400 var(--fs-h3) / 1 var(--font-title);
 }
 
-.steps h3 {
-  font-size: 25px;
-  line-height: 1.05;
-  margin-top: 4px;
-}
-
-.steps p {
-  margin: 4px 0 0;
-  font-size: 15.5px;
-}
-
-.notes2 {
+.install-notes {
   display: grid;
-  gap: 12px;
+  gap: var(--s-3);
 }
 
 .callout {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr);
-  gap: 16px;
-  padding: 20px;
-  border: 1px solid rgba(249, 191, 6, 0.24);
-  border-radius: var(--radius);
-  background: linear-gradient(180deg, rgba(249, 191, 6, 0.08), rgba(249, 191, 6, 0.025));
+  gap: var(--s-4);
+  padding: var(--s-5);
+  border: 1px solid var(--ember-line);
+  border-radius: var(--r-lg);
+  background: var(--ember-soft);
 }
 
-.ci {
+.callout-ic {
   width: 40px;
   height: 40px;
-  color: var(--accent);
+  color: var(--ember);
 }
 
 .callout h3 {
-  font-size: 25px;
+  margin: var(--s-1) 0 var(--s-2);
+  font-size: var(--fs-h3);
   line-height: 1.05;
-  margin: 4px 0 6px;
 }
 
 .callout p {
   margin: 0;
-  font-size: 15.5px;
 }
 
 @media (min-width: 720px) {
@@ -779,14 +924,14 @@ h1 {
 }
 
 @media (min-width: 960px) {
-  .notes2 {
-    grid-template-columns: 1fr 1fr;
-    gap: 18px;
+  .steps {
+    gap: var(--s-5);
+    margin-bottom: var(--s-5);
   }
 
-  .steps {
-    gap: 18px;
-    margin-bottom: 18px;
+  .install-notes {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--s-5);
   }
 }
 
@@ -797,66 +942,66 @@ h1 {
 
   .steps li {
     grid-template-columns: 1fr;
-    padding: 24px;
+    padding: var(--s-6);
   }
 
   .num {
     grid-row: auto;
-    margin-bottom: 14px;
+    margin-bottom: var(--s-3);
   }
 }
 
 /* THIS BUILD */
 .sec-build {
-  padding-top: 24px;
+  padding-top: var(--s-6);
 }
 
-.buildcard {
-  padding: 24px 20px;
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  border-radius: 24px;
+.build-card {
+  padding: var(--s-6) var(--s-5);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-xl);
   background:
-    radial-gradient(110% 90% at 0% 0%, rgba(240, 138, 36, 0.2), rgba(240, 138, 36, 0) 55%),
-    linear-gradient(180deg, #231b2b, #17121c);
-  box-shadow: 0 30px 70px -40px rgba(0, 0, 0, 0.9);
+    radial-gradient(110% 90% at 0% 0%, var(--ember-glow), var(--clear) 55%),
+    linear-gradient(180deg, var(--card-2), var(--card));
+  box-shadow: var(--shadow-2);
 }
 
-.bc-head {
+.build-head {
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 20px;
+  gap: var(--s-4);
+  margin-bottom: var(--s-5);
 }
 
-.bc-head img {
+.build-head img {
+  flex: none;
   width: 64px;
   height: 64px;
-  flex: none;
 }
 
-.bc-head .eyebrow {
-  margin-bottom: 6px;
+.build-head .eyebrow {
+  margin-bottom: var(--s-1);
 }
 
-.buildcard h2 {
+.build-card h2 {
   margin: 0;
-  font-size: clamp(36px, 10vw, 52px);
+  font-size: var(--fs-h2);
   line-height: 0.95;
 }
 
 .facts {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin: 0 0 24px;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-6);
 }
 
 .facts div {
   min-width: 0;
-  padding: 12px 14px;
+  padding: var(--s-3) var(--s-4);
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: rgba(0, 0, 0, 0.28);
+  border-radius: var(--r);
+  background: var(--sunk);
 }
 
 .facts .wide {
@@ -869,36 +1014,36 @@ h1 {
 }
 
 .facts dt {
-  margin-bottom: 4px;
-  color: var(--dim);
-  font: 700 13px/1.2 var(--ui);
-  letter-spacing: 0.18em;
+  margin-bottom: var(--s-1);
+  color: var(--text-3);
+  font: 700 var(--fs-xs) / 1.2 var(--font-ui);
+  letter-spacing: var(--track-label);
 }
 
 .facts dd {
   margin: 0;
-  color: var(--ink);
+  color: var(--text);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .sha {
   display: block;
-  color: #f1e6c8;
-  font: 500 13.5px/1.55 var(--mono);
+  color: var(--text-2);
+  font: 500 var(--fs-s) / 1.55 var(--font-mono);
   overflow-wrap: anywhere; /* lines end between the groups of 8 (page.js shaText), evened out */
   text-wrap: balance;
   -webkit-user-select: all;
   user-select: all;
 }
 
-.buildcard .btn-xl {
+.build-card .btn-xl {
   max-width: none;
 }
 
 @media (min-width: 720px) {
-  .buildcard {
-    padding: 32px;
+  .build-card {
+    padding: var(--s-8);
   }
 
   .facts {
@@ -921,60 +1066,44 @@ h1 {
 /* TERMS AND PRIVACY */
 .legal {
   display: grid;
-  gap: 12px;
-}
-
-.legal-part {
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--card);
+  gap: var(--s-3);
 }
 
 .legal h3 {
-  margin: 0 0 10px;
-  font-size: 25px;
-  line-height: 1.05;
+  margin-bottom: var(--s-3);
 }
 
 .legal ul {
   display: grid;
-  gap: 8px;
+  gap: var(--s-2);
   margin: 0;
-  padding-left: 20px;
+  padding-left: var(--s-5);
+}
+
+.legal li::marker {
+  color: var(--cyan);
 }
 
 @media (min-width: 720px) {
   .legal {
     grid-template-columns: 1fr 1fr;
-    gap: 18px;
+    gap: var(--s-5);
   }
 }
 
-/* ---------------------------------------------------------------- footer */
-
-.foot-nav {
-  display: flex;
-  gap: 28px;
-}
-
-.foot-nav a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-}
+/* ---------------------------------------------------------------- the foot of the page */
 
 .foot {
-  padding: 36px 0 52px;
+  padding: var(--s-8) 0 var(--s-12);
   border-top: 1px solid var(--line);
-  color: var(--dim);
-  font-size: 14.5px;
+  color: var(--text-3);
+  font-size: var(--fs-s);
 }
 
 .foot-in {
   display: grid;
   justify-items: center;
-  gap: 6px;
+  gap: var(--s-2);
   text-align: center;
 }
 
@@ -985,11 +1114,10 @@ h1 {
 .foot-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 6px !important;
-  color: var(--ink);
-  font: 400 24px/1 var(--title);
-  letter-spacing: 0.05em;
+  gap: var(--s-3);
+  color: var(--text);
+  font: 400 var(--fs-h3) / 1 var(--font-title);
+  letter-spacing: var(--track-brand);
 }
 
 .foot-brand img {
@@ -997,35 +1125,45 @@ h1 {
   height: 28px;
 }
 
-.small {
-  font-size: 13px;
+.foot-nav {
+  display: flex;
+  gap: var(--s-8);
 }
 
-/* ---------------------------------------------------------------- wide screens: the nav */
+.foot-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-size: var(--fs-m);
+}
 
-@media (min-width: 900px) {
-  .nav {
-    display: flex;
-    gap: 30px;
-    margin-left: auto;
+.small {
+  font-size: var(--fs-xs);
+}
+
+/* ---------------------------------------------------------------- a mouse: what is under it lights
+   up (only where there is one, so a tap on a phone never leaves a colour behind) */
+
+@media (hover: hover) {
+  a:hover {
+    color: var(--cyan-hi);
   }
 
-  .nav a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    color: var(--ink-2);
-    font: 700 15px/1 var(--ui);
-    letter-spacing: 0.14em;
-    text-decoration: none;
-  }
-
+  .brand:hover,
   .nav a:hover {
-    color: var(--ink);
+    color: var(--text);
   }
 
-  .top .btn-s {
-    margin-left: 10px;
+  .btn:hover {
+    color: var(--gold-ink);
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 0 var(--gold-edge), 0 18px 40px -12px var(--gold-glow), inset 0 1px 0 var(--gold-shine);
+  }
+
+  .shot-a:hover .shot-zoom {
+    color: var(--bg);
+    background: var(--cyan);
   }
 }
 

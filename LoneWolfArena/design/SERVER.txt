@@ -763,35 +763,37 @@ server/README.txt DOWNLOAD SITE)
   base-uri 'none'; form-action 'none'; frame-ancestors 'none'" (no script at all); every other
   answer "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox".
   The page: Cache-Control no-store.
-- THE PAGE (dl/src/page.js; dark, in the game's colours and its own fonts; from 360 px wide to a
-  desktop): the emblem and the name, the hero picture (the game's key art; a square crop on a
-  phone), what the game is, the features in short lines (in the game's own words and true to it: its
-  rules, first to five rounds and a gun pick every two, and its names are read from scripts/ by the
-  test; no gun or outfit is named or counted, as those change), 6 screenshots (a fight, the squad
-  lobby, picking the gun, victory, the match results, the wardrobe: each with a caption and a
-  description of the kind of screen, never of what is on it, as the pictures are remade, and a link
-  to its 1200 px file, so a tap opens it full size to read: the browser's own picture view, under
-  the same CSP, so its own centring styles are refused and the picture sits at the top), WHAT'S NEW
-  (the build's notes), the current build (version, size as Android shows it: 1 MB = 1,000,000 bytes,
-  the date in India, the SHA-256) with one DOWNLOAD (a relative link to the file), how to install on
-  Android (let the browser install apps: Allow from this source, on Android 7 Unknown sources; what
-  Play Protect may say; installing over the old version keeps everything), and TERMS AND PRIVACY,
-  which the footer links to: a private test build for your own use, not to be shared (the link or
-  the file), as it is; when you play, the game's own Terms of Use and Privacy Notice apply (in the
-  game under SETTINGS > ACCOUNT: the test checks the game still has them there); the site keeps only
-  the download count per build and per day (THE COUNTER), nothing about who, no cookies, ads or
-  trackers, and the page is not in search engines. One HTML document with a robots meta; no script,
-  no inline style, no share tags (Open Graph, Twitter), no canonical link, no web app manifest;
-  nothing from anywhere else; every address relative, so the token is never written in it, and
-  nothing on it depends on who asks. LIGHT FOR A SLOW PHONE: the first view (the page, its style
-  sheet, both fonts, preloaded, the hero and the emblem) is under 300 KB (about 90 KB on a phone);
-  the screenshots are none of it, so each waits until the page is scrolled near it (loading="lazy"),
-  in the smallest of its three sizes (640, 960, 1200 px) that is sharp where it is shown (sizes: as
-  site.css lays the strip out), so a 1080p phone takes the 960 px ones. The page and everything it
-  loads: well under 1.5 MB. Nothing published yet, or a manifest that cannot be used: the page says
-  a build is on the way, with no download; KV down: it says to try again in a minute (503,
-  Retry-After 60). Either way the first install step points at that notice instead of a DOWNLOAD
-  button, and the Play Protect box names no SHA-256.
+- THE PAGE (dl/src/page.js; its look: WEB LOOK; from 320 px wide to a desktop): a top bar (the
+  emblem and the name, the parts of the page from 900 px, a small DOWNLOAD; under 360 px the name
+  only for screen readers), the hero (the game's key art, a square crop on a phone; the name, what
+  the game is, DOWNLOAD: all in the first view of a phone with its browser's bars and of a laptop,
+  as the picture gives up height to them), the features in short lines (in the game's own words and
+  true to it: its rules, first to five rounds and a gun pick every two, and its names are read from
+  scripts/ by the test; no gun or outfit is named or counted, as those change), 6 screenshots (a
+  fight, the squad lobby, picking the gun, victory, the match results, the wardrobe: each with a
+  caption and a description of the kind of screen, never of what is on it, as the pictures are
+  remade, and a link to its 1200 px file, so a tap opens it full size to read: the browser's own
+  picture view, under the same CSP, so its own centring styles are refused and the picture sits at
+  the top), WHAT'S NEW (the build's notes), the current build (version, size as Android shows it:
+  1 MB = 1,000,000 bytes, the date in India, the SHA-256) with one DOWNLOAD (a relative link to the
+  file), how to install on Android (let the browser install apps: Allow from this source, on Android
+  7 Unknown sources; what Play Protect may say; installing over the old version keeps everything),
+  and TERMS AND PRIVACY, which the footer links to: a private test build for your own use, not to be
+  shared (the link or the file), as it is; when you play, the game's own Terms of Use and Privacy
+  Notice apply (in the game under SETTINGS > ACCOUNT: the test checks the game still has them
+  there); the site keeps only the download count per build and per day (THE COUNTER), nothing about
+  who, no cookies, ads or trackers, and the page is not in search engines. One HTML document with a
+  robots meta; no script, no inline style, no share tags (Open Graph, Twitter), no canonical link,
+  no web app manifest; nothing from anywhere else; every address relative, so the token is never
+  written in it, and nothing on it depends on who asks. LIGHT FOR A SLOW PHONE: the first view (the
+  page, its style sheet, both fonts, preloaded, the hero and the emblem) is under 300 KB (about
+  90 KB on a phone); the screenshots are none of it, so each waits until the page is scrolled near
+  it (loading="lazy"), in the smallest of its three sizes (640, 960, 1200 px) that is sharp where it
+  is shown (sizes: as site.css lays the strip out), so a 1080p phone takes the 960 px ones. The page
+  and everything it loads: well under 1.5 MB. Nothing published yet, or a manifest that cannot be
+  used: the page says a build is on the way, with no download; KV down: it says to try again in a
+  minute (503, Retry-After 60). Either way the first install step points at that notice instead of a
+  DOWNLOAD button, and the Play Protect box names no SHA-256.
   NO MONEY TALK: the game has paid features, and a page that promotes a money game is not allowed.
   The page presents the game as a game (the arena, the modes, the outfits, friends) and never
   mentions coins, diamonds, prizes, cash, rupees, withdrawals, earning, payments, bonuses or gifts,
@@ -842,6 +844,52 @@ server/README.txt DOWNLOAD SITE)
   failure (no binding, no table yet, D1 down) is logged and never touches the download. Only wa-dl
   writes it; the admin panel's HOME reads it (ADMIN PANEL, THE PAGES, HOME); the download page never
   shows it.
+
+WEB LOOK (the download site's look: dl/site/site.css, its tokens the :root there; one system for
+the web pages, so the site, the admin panel and the game look like one product)
+- FROM THE GAME: dusk purple-black surfaces (the game's page ramp, scripts/ui.gd); the game's START
+  gold for the one main action, DOWNLOAD, and nothing else; the neon cyan of the owner's concept art
+  for what can be pressed or is pointed at (links, the focus ring, labels, icons); the emblem's
+  orange (ember) for glow and for notes. Bebas Neue for titles and Rajdhani Bold for labels and
+  buttons (the game's own fonts, SIL OFL, WOFF2 subsets in dl/site/), the phone's own font for
+  reading. The admin panel is to take the same tokens, names and values, adding only its state
+  colours in the same naming; until it does, ADMIN PANEL describes its look.
+- THE TOKENS. Surfaces: --bg #0e0b12 (the page; also its theme-color, the browser's own bar),
+  --bg-2 #151019 (the screenshots' band), --card #1b1522 and --card-2 #241c2d (a box: a feature, a
+  step, TERMS, PRIVACY, the build card), --sunk (black at 28%: a fact in the build card), --line and
+  --line-2 (white at 8% and 14%: edges); over a picture, the page colour at 0, 20, 70, 84 and 94%
+  (--clear, --veil, --shade, --scrim, --deep). Text: --text #f7f7f5 (titles, numbers),
+  --text-2 #d8d4de (reading), --text-3 #aaa4b5 (small print). DOWNLOAD: --gold #f9bf06 between
+  --gold-hi #ffd84d and --gold-lo #f0b000, --gold-edge #bc8200 (its pressed edge), its words
+  --gold-ink #12110d (--gold-ink-2 at 80% for its small line), --gold-shine, --gold-glow.
+  --cyan #45d6f4, --cyan-hi #8ae6f9 (under a mouse), --cyan-soft and --cyan-line (10% and 34%: an
+  icon's tile). --ember #f08a24, --ember-soft, --ember-line, --ember-glow (8, 32 and 30%). Type:
+  --font-title, --font-ui, --font-body, --font-mono (the SHA-256); sizes --fs-xs 13, --fs-s 14,
+  --fs-m 16 (reading), --fs-l 18, --fs-xl 20, --fs-h4 22, --fs-h3 26 px, --fs-h2 40 to 64 px and
+  --fs-h1 64 to 136 px (with the width, and the title never more than 15% of the screen's height, so
+  DOWNLOAD stays in the first view); letter spacing --track-title, --track-brand, --track-ui
+  (buttons), --track-label (labels). Space: --s-1 to --s-20, steps of 4 px (4, 8, 12, 16, 20, 24,
+  32, 40, 48, 64, 80). Shapes: radii --r-sm 10, --r 14, --r-lg 18, --r-xl 24 px (or a circle);
+  shadows --shadow-1 (a box), --shadow-2 (a picture, the build card), --shadow-text (the title);
+  --tap 44 px. The page: --wrap 1180 px, --narrow 860 px (a part to read, on the same left edge as
+  the rest), --bar 60 px (the top bar), --hero-lift and --hero-words (the hero on a phone: how far
+  its words reach up into its picture, and the room they and DOWNLOAD need under it).
+- THE RULES (dl/test/page.test.mjs THE WEB LOOK checks each): outside :root, no colour, font, font
+  size, letter spacing, space (margin, padding, gap) or radius that is not a token; every token used
+  is set, and every token set is used; the page and the style sheet name the same classes. Contrast,
+  WCAG 2 AA, computed from the tokens: every text colour (--text, --text-2, --text-3, --cyan,
+  --cyan-hi, --ember) 4.5:1 or more on every surface the page has, and on --scrim over white, the
+  brightest a picture can be; so wherever words lie on a picture it is --scrim or darker there (a
+  phone: the hero picture's foot, as far as --hero-lift; a wide screen: its right half, where the
+  words' column is), and any new picture keeps them readable. The lowest on a plain surface
+  (--card-2): --text-3 6.8:1, --ember 6.5:1, --cyan 9.5:1; on --scrim over white 5.2, 5.0 and 7.3:1;
+  DOWNLOAD's words 9.8:1 or more on its gold (its small line 6.6:1); the focus ring (3 px of --cyan,
+  3 px off the element) 9.5:1 or more against the page. Every link at least 44 px tall (--tap);
+  hover styles only where there is a mouse (@media (hover: hover)), so a tap on a phone leaves no
+  colour behind; with prefers-reduced-motion no smooth scrolling and no transition; no animation. No
+  layout shift: every picture has its width and height, the fonts are preloaded. Icons: one SVG
+  sprite in the page (<symbol>s on a 24 px grid, round strokes, currentColor), never a picture file
+  or an icon font.
 
 CLIENT (the game)
 - ServerApi (autoload "Server"): one queue, one request at a time, 8 s timeout, signs with Cloud.

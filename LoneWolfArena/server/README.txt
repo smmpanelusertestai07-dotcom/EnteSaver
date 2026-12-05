@@ -441,10 +441,13 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
   half-way counts a start only.
 
   THE PAGE'S PICTURES (dl/site/): dl/tools/make_site.py makes them from the game's own screenshots,
-  key art and emblem (nothing from anywhere else), and the fonts from the game's own; its header
-  says how to capture the screenshots again after the game has changed (tests/shots_site.gd and
-  tests/shots_results.gd play the screens with nothing about money on them). Then npm test
-  (dl/test/page.test.mjs: every file used, the page well under 1.5 MB, src/assets.js current).
+  key art and emblem (nothing from anywhere else), and the fonts from the game's own, in one
+  command; its header says how to capture the screenshots again after the game has changed
+  (tests/shots_site.gd and tests/shots_results.gd play the screens with nothing about money on
+  them). New pictures need no change to the page: it gives them their places and sizes, and the
+  words over the hero stay readable on any picture (design/SERVER.txt WEB LOOK). Then npm test
+  (dl/test/page.test.mjs: every file used, the page well under 1.5 MB, src/assets.js current, the
+  style sheet true to WEB LOOK).
 
 LIMITS TO KEEP IN MIND (free plan)
   - 100,000 Worker requests a day for the whole game; the lobby poll (every 20 s while the lobby is

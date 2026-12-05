@@ -13,8 +13,8 @@ the HUD tour shows for itself, and without the lobby's wallet bar.)
 
 Writes into dl/site/ (then runs node dl/tools/site_assets.mjs, which writes dl/src/assets.js):
   hero.webp, hero-m.webp     the key art (assets/ui/keyart_clean.jpg, rendered from the game's own
-                             3D assets by tools/media/make_keyart.py): 1920 x 1080, and a square
-                             (1080 x 1080) around the fighter for phones
+                             3D assets by tools/media/make_keyart.py): 1920 x 1080 whatever its
+                             size, and its middle square (1080 x 1080) for phones
   emblem.webp                the wolf emblem (assets/icon/emblem_1024.png), 264 px (its largest
                              place on the page is 92 px on a phone, 120 px on a desktop)
   icon.png                   the app icon (assets/icon/icon_512.png), 64 px: the browser tab's
@@ -40,7 +40,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 HERE = Path(__file__).resolve().parent
 DL = HERE.parent
@@ -91,10 +91,12 @@ def shots(dirs: list[Path]) -> None:
 
 
 def hero() -> None:
-    art = Image.open(GAME / "assets/ui/keyart_clean.jpg").convert("RGB")  # 1920 x 1080
+    # 1920 x 1080 whatever size the key art is (the page says so: src/page.js hero), cut to 16:9
+    # around its middle if it is not
+    art = ImageOps.fit(Image.open(GAME / "assets/ui/keyart_clean.jpg").convert("RGB"), (1920, 1080), Image.LANCZOS)
     webp(art, SITE / "hero.webp", 72)
-    # phones: a square around the fighter (on the left, clear of the emblem the page puts at the
-    # bottom middle) and the one waiting on the container (on the right)
+    # phones: its middle square (today the fighter on its left, clear of the emblem the page puts at
+    # the bottom middle, and the one waiting on the container on its right)
     webp(art.crop((420, 0, 1500, 1080)), SITE / "hero-m.webp", 70)
 
 

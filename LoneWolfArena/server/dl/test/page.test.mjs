@@ -12,7 +12,6 @@ const { renderPage, sizeText, dateText, SHOTS } = page;
 const SITE = new URL('../site/', import.meta.url);
 const GAME = new URL('../../../', import.meta.url); // LoneWolfArena/: what the page says of the game
 const gameFile = (path) => readFileSync(new URL(path, GAME), 'utf8');
-const NOW = Date.UTC(2026, 11, 5, 12, 0);
 
 // a file of site/: its bytes, and a WebP's width and height (from its first chunk: VP8, VP8L or VP8X)
 const bytes = (n) => (typeof ASSETS[n][1] === 'string' ? Buffer.byteLength(ASSETS[n][1]) : ASSETS[n][1].byteLength);
@@ -31,17 +30,20 @@ function m(o = {}, prev = null) {
   return { cur: buildOf(makeBuild(o).entry), prev };
 }
 
-// the page in every state it can be in: a build with notes, a build of the first pack.sh (no
-// version, date or notes), nothing published, the store down
+// the page in every state it can be in: a build with notes, a build of the first pack.sh (its
+// version from its name; no date or notes), a bare build (no version, date or notes), nothing
+// published, the store down
 function states() {
+  const first = { cur: buildOf({ ...makeBuild().entry, name: 'WolfArena-1.13.0-trial.apk', version: undefined, date: undefined, notes: undefined }), prev: null };
   const bare = m({ name: 'WolfArena.apk' });
   bare.cur.version = '';
   bare.cur.date = 0;
   return [
-    ['a build', renderPage(m({ notes: ['Smoother aim', 'A new outfit'] }), NOW)],
-    ['a bare build', renderPage(bare, NOW)],
-    ['nothing published', renderPage(null, NOW)],
-    ['the store down', renderPage(null, NOW, { down: true })],
+    ['a build', renderPage(m({ notes: ['Smoother aim', 'A new outfit'] }))],
+    ['a build of the first pack.sh', renderPage(first)],
+    ['a bare build', renderPage(bare)],
+    ['nothing published', renderPage(null)],
+    ['the store down', renderPage(null, { down: true })],
   ];
 }
 
@@ -62,10 +64,77 @@ function words(html) {
     .replace(/\s+/g, ' ');
 }
 
+// site.css as its rules: {at: the @media and @supports it is in, sel, decls: [[property, value]]}
+// (@font-face left out). Enough for this style sheet, which nests nothing but at-rules.
+function cssRules(css) {
+  const rules = [];
+  const open = [];
+  let buf = '';
+  const add = (r, d) => {
+    const i = d.indexOf(':');
+    if (r?.decls && i > 0) r.decls.push([d.slice(0, i).trim(), d.slice(i + 1).trim()]);
+  };
+  for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '')) {
+    if (ch === '{') {
+      const head = buf.trim();
+      const r = head.startsWith('@') ? head : { at: open.filter((x) => typeof x === 'string'), sel: head, decls: [] };
+      if (typeof r !== 'string') rules.push(r);
+      open.push(r);
+      buf = '';
+    } else if (ch === '}' || ch === ';') {
+      add(open.at(-1), buf);
+      if (ch === '}') open.pop();
+      buf = '';
+    } else buf += ch;
+  }
+  return rules;
+}
+const CSS = readFileSync(new URL('site.css', SITE), 'utf8');
+const RULES = cssRules(CSS);
+// the tokens as :root sets them outside any @media or @supports
+const TOKENS = Object.fromEntries(RULES.filter((r) => r.sel === ':root' && !r.at.length).flatMap((r) => r.decls));
+
+// a colour of the style sheet (#rrggbb, rgba(), or a token's name) as [r, g, b, alpha]
+function colour(v) {
+  if (v.startsWith('--')) return colour(TOKENS[v]);
+  let x = /^#([0-9a-f]{6})$/i.exec(v);
+  if (x) return [0, 2, 4].map((i) => parseInt(x[1].slice(i, i + 2), 16)).concat(1);
+  x = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(v);
+  if (x) return [+x[1], +x[2], +x[3], +x[4]];
+  throw new Error(`not a colour: ${v}`);
+}
+// a colour drawn over an opaque one
+const over = (fg, bg) => [0, 1, 2].map((i) => fg[i] * fg[3] + bg[i] * (1 - fg[3])).concat(1);
+// the WCAG 2 contrast ratio of two opaque colours
+function contrast(a, b) {
+  const channel = (v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  const lum = ([r, g, bl]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(bl);
+  const [hi, lo] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+// every link of a page: its own classes and those of the elements it is in
+function links(html) {
+  const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+  const open = [];
+  const out = [];
+  for (const [tag, close, name, attrs] of html.matchAll(/<(\/?)([a-zA-Z][a-zA-Z0-9-]*)([^>]*)>/g)) {
+    if (close) {
+      const i = open.findLastIndex((e) => e.name === name);
+      if (i >= 0) open.length = i;
+      continue;
+    }
+    const cls = (/\sclass="([^"]*)"/.exec(attrs)?.[1] ?? '').split(' ').filter(Boolean);
+    if (name === 'a') out.push({ tag, cls, inside: open.flatMap((e) => e.cls) });
+    if (!VOID.has(name) && !attrs.endsWith('/')) open.push({ name, cls });
+  }
+  return out;
+}
+
 describe('the page of a build', () => {
   test('its name, version, size, date, SHA-256 and file, with the download a relative link', () => {
     const big = m({ size: 78635212, psize: 20 * 1024 * 1024, version: '1.14.0' });
-    const html = renderPage(big, NOW);
+    const html = renderPage(big);
     const b = big.cur;
     assert.match(html, /<h1 id="top-h">WOLF ARENA<\/h1>/);
     assert.match(html, /FOR ANDROID · VERSION 1\.14\.0/);
@@ -96,45 +165,45 @@ describe('the page of a build', () => {
   });
 
   test("WHAT'S NEW lists the build's notes, escaped; no notes, no section", () => {
-    const html = renderPage(m({ notes: ['Smoother aim', '<script>alert(1)</script> & "quotes"'] }), NOW);
+    const html = renderPage(m({ notes: ['Smoother aim', '<script>alert(1)</script> & "quotes"'] }));
     assert.match(html, /WHAT&#39;S NEW IN 1\.14\.0/);
     assert.ok(html.includes('<li>Smoother aim</li>'));
     assert.ok(html.includes('<li>&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;quotes&quot;</li>'));
     assert.doesNotMatch(html, /<script/i);
-    assert.doesNotMatch(renderPage(m({ notes: [] }), NOW), /WHAT&#39;S NEW|id="new"/);
+    assert.doesNotMatch(renderPage(m({ notes: [] })), /WHAT&#39;S NEW|id="new"/);
   });
 
   test('a build without a version or date: no empty labels', () => {
     const x = m({ name: 'WolfArena.apk' });
     x.cur.version = '';
     x.cur.date = 0;
-    const html = renderPage(x, NOW);
+    const html = renderPage(x);
     assert.doesNotMatch(html, /VERSION|RELEASED|undefined|null|NaN/);
     assert.match(html, /aria-label="Download Wolf Arena for Android, 3 KB"/);
     assert.match(html, /FOR ANDROID<\/p>/);
   });
 
-  test('the short facts of the build card: 4, 3 (no date: a build of the first pack.sh) or 2, the grid told how many', () => {
+  test('the short facts of the build card: 4, 3 (no date: a build of the first pack.sh) or 2, the grid told when fewer than 4', () => {
     const dl = (html) => /<dl class="([^"]+)">([\s\S]*?)<\/dl>/.exec(html);
     const dts = (html) => [...dl(html)[2].matchAll(/<div( class="wide")?><dt>([^<]+)<\/dt>/g)].map((x) => (x[1] ? `${x[2]}*` : x[2]));
-    const full = renderPage(m({ version: '1.14.0' }), NOW);
-    assert.equal(dl(full)[1], 'facts facts-4');
+    const full = renderPage(m({ version: '1.14.0' }));
+    assert.equal(dl(full)[1], 'facts');
     assert.deepEqual(dts(full), ['VERSION', 'RELEASED', 'SIZE', 'NEEDS', 'FILE*', 'SHA-256*']);
     const first = { cur: buildOf({ ...makeBuild().entry, name: 'WolfArena-1.13.0-trial.apk', version: undefined, date: undefined, notes: undefined }), prev: null };
-    const html3 = renderPage(first, NOW);
+    const html3 = renderPage(first);
     assert.equal(dl(html3)[1], 'facts facts-3');
     assert.deepEqual(dts(html3), ['VERSION', 'SIZE', 'NEEDS', 'FILE*', 'SHA-256*']);
     assert.match(html3, /<dd>1\.13\.0<\/dd>/);
     const bare = m({ name: 'WolfArena.apk' });
     bare.cur.version = '';
     bare.cur.date = 0;
-    assert.equal(dl(renderPage(bare, NOW))[1], 'facts facts-2');
+    assert.equal(dl(renderPage(bare))[1], 'facts facts-2');
     const css = readFileSync(new URL('site.css', SITE), 'utf8');
     for (const rule of ['.facts-3 > div:nth-child(3)', '.facts-3 {', '.facts-2 {']) assert.ok(css.includes(rule), `site.css: ${rule}`);
   });
 
   test('nothing published, or the manifest unreadable: a clear word and no download link', () => {
-    for (const [html, word] of [[renderPage(null, NOW), 'NEW BUILD ON THE WAY'], [renderPage(null, NOW, { down: true }), 'BACK IN A MOMENT']]) {
+    for (const [html, word] of [[renderPage(null), 'NEW BUILD ON THE WAY'], [renderPage(null, { down: true }), 'BACK IN A MOMENT']]) {
       assert.ok(html.includes(word), word);
       assert.doesNotMatch(html, /\.apk|download aria-label|class="btn/);
       assert.doesNotMatch(html, /undefined|null|NaN/);
@@ -144,20 +213,20 @@ describe('the page of a build', () => {
   });
 
   test('with no build, the steps and the Play Protect box never point at a DOWNLOAD button or a SHA-256 that are not there', () => {
-    const step1 = (html) => /<li><span class="num" aria-hidden="true">1<\/span><h3>DOWNLOAD<\/h3><p>([^<]*)<\/p><\/li>/.exec(html)[1];
-    for (const html of [renderPage(null, NOW), renderPage(null, NOW, { down: true })]) {
+    const step1 = (html) => /<li class="card"><span class="num" aria-hidden="true">1<\/span><h3>DOWNLOAD<\/h3><p>([^<]*)<\/p><\/li>/.exec(html)[1];
+    for (const html of [renderPage(null), renderPage(null, { down: true })]) {
       assert.equal(step1(html), 'Nothing to download right now: see the notice at the top. When DOWNLOAD is back, tap it. If your browser asks whether to keep the file, tap Download anyway.');
       assert.doesNotMatch(html, /SHA-256/, 'no SHA-256 is shown, so none is named');
       assert.match(html, /tap More details, then Install anyway\.<\/p>/);
     }
-    const html = renderPage(m(), NOW);
+    const html = renderPage(m());
     assert.equal(step1(html), 'Tap DOWNLOAD. If your browser asks whether to keep the file, tap Download anyway.');
     assert.match(html, /Install anyway\. The SHA-256 below lets you check that the file is ours\.<\/p>/);
     assert.ok(html.indexOf('The SHA-256 below') < html.indexOf('<code class="sha">'), 'and it is below');
   });
 
   test('every screenshot opens its 1200 px file full size (a plain link: no script), named by its description', () => {
-    const html = renderPage(m(), NOW);
+    const html = renderPage(m());
     const links = [...html.matchAll(/<figure class="shot"><a class="shot-a" href="([^"]+)"><img src="([^"]+)"[^>]* alt="([^"]+)"[^>]*><svg class="shot-zoom" aria-hidden="true"><use href="#i-expand"\/><\/svg><\/a><figcaption>/g)];
     assert.equal(links.length, SHOTS.length);
     for (const [i, [, href, img, alt]] of links.entries()) {
@@ -173,7 +242,7 @@ describe('the page of a build', () => {
 });
 
 describe('private, plain and safe', () => {
-  const html = renderPage(m({ notes: ['A line'] }), NOW);
+  const html = renderPage(m({ notes: ['A line'] }));
 
   test('no script, no inline style or handler, no frame, form or plug-in', () => {
     assert.doesNotMatch(html, /<script|<iframe|<form|<object|<embed|<input|<button|javascript:/i);
@@ -200,11 +269,11 @@ describe('private, plain and safe', () => {
   });
 
   test('no word about money anywhere a person reads, in any state of the page', () => {
-    for (const h of [html, renderPage(null, NOW), renderPage(null, NOW, { down: true }), renderPage(m({ notes: ['Coins x2', 'Smoother aim'] }), NOW)]) {
+    for (const h of [html, renderPage(null), renderPage(null, { down: true }), renderPage(m({ notes: ['Coins x2', 'Smoother aim'] }))]) {
       const w = words(h);
       assert.doesNotMatch(w, MONEY_RE, (w.match(MONEY_RE) || [''])[0]);
     }
-    assert.doesNotMatch(words(renderPage(m({ notes: ['Coins x2', 'Smoother aim'] }), NOW)), /Coins/);
+    assert.doesNotMatch(words(renderPage(m({ notes: ['Coins x2', 'Smoother aim'] }))), /Coins/);
   });
 
   test("this game's own money words, in a manifest written by hand (pack.sh refuses them), never reach the page", async () => {
@@ -285,7 +354,7 @@ describe('private, plain and safe', () => {
 });
 
 describe('what the page says of the game holds in the game', () => {
-  const w = words(renderPage(m(), NOW));
+  const w = words(renderPage(m()));
 
   test('its rules: first to five rounds (Game.ROUNDS_TO_WIN), a gun pick every two rounds (RoundRules.PICK_ROUNDS)', () => {
     assert.match(w, /first to five rounds/);
@@ -319,7 +388,7 @@ describe('TERMS AND PRIVACY', () => {
   test("in every state of the page: a private build for your own use, not to be shared, as it is, the game's own Terms in the game, and all the site keeps", () => {
     for (const [state, html] of states()) {
       const w = words(html);
-      assert.match(html, /<section class="sec sec-legal" id="legal" aria-labelledby="legal-h">/, state);
+      assert.match(html, /<section class="sec" id="legal" aria-labelledby="legal-h">/, state);
       assert.match(html, /<h2 id="legal-h">TERMS AND PRIVACY<\/h2>/, state);
       for (const line of [...page.TERMS, ...page.PRIVACY]) assert.ok(w.includes(line), `${state}: ${line}`);
       assert.match(w, /a private test build of Wolf Arena, for your own use\./, state);
@@ -332,8 +401,8 @@ describe('TERMS AND PRIVACY', () => {
       assert.match(w, /Only people with the link can open it/, state);
       // the footer leads to both
       assert.match(html, /<nav class="foot-nav" aria-label="The small print"><a href="#terms">Terms<\/a><a href="#privacy">Privacy<\/a><\/nav>/, state);
-      assert.match(html, /<div class="legal-part" id="terms"><h3>TERMS<\/h3>/, state);
-      assert.match(html, /<div class="legal-part" id="privacy"><h3>PRIVACY<\/h3>/, state);
+      assert.match(html, /<div class="card" id="terms"><h3>TERMS<\/h3>/, state);
+      assert.match(html, /<div class="card" id="privacy"><h3>PRIVACY<\/h3>/, state);
     }
   });
 
@@ -357,7 +426,7 @@ describe("the page's files", () => {
   });
 
   test('every file of site/ is used by the page or its style sheet, and every one it names is there', () => {
-    const html = renderPage(m({ notes: ['x'] }), NOW);
+    const html = renderPage(m({ notes: ['x'] }));
     const css = ASSETS['site.css'][1];
     const named = new Set([...`${html} ${css}`.matchAll(/(?:s\/|")([a-z0-9.-]+\.(?:webp|png|woff2|css))\?v=([0-9a-f]{10})/g)].map((x) => {
       assert.equal(ASSETS[x[1]]?.[2], x[2], `${x[1]}: its hash`);
@@ -367,7 +436,7 @@ describe("the page's files", () => {
   });
 
   test('light: the page and everything it loads well under 1.5 MB, on a phone and on a desktop', () => {
-    const html = renderPage(m({ notes: ['x'] }), NOW);
+    const html = renderPage(m({ notes: ['x'] }));
     const common = Buffer.byteLength(html) + ['site.css', 'bebas.woff2', 'rajdhani-700.woff2', 'emblem.webp', 'icon.png'].map(bytes).reduce((a, b) => a + b);
     const shots = (suffix) => SHOTS.map(([n]) => bytes(`${n}${suffix}.webp`)).reduce((a, b) => a + b);
     const phone = common + bytes('hero-m.webp') + shots(''); // the sharpest phones take the 1200 px ones
@@ -382,14 +451,14 @@ describe("the page's files", () => {
   });
 
   test("the first view is light for a slow phone (the owner's ~300 KB): the page, its style sheet, both fonts, the hero and the emblem", () => {
-    const html = renderPage(m({ version: '1.14.0', notes: ['A line of what is new', 'Another line'] }), NOW);
+    const html = renderPage(m({ version: '1.14.0', notes: ['A line of what is new', 'Another line'] }));
     const first = Buffer.byteLength(html) + ['site.css', 'bebas.woff2', 'rajdhani-700.woff2', 'emblem.webp', 'icon.png'].map(bytes).reduce((a, b) => a + b);
     assert.ok(first + bytes('hero-m.webp') < 300_000, `phone ${first + bytes('hero-m.webp')}`);
     assert.ok(first + bytes('hero.webp') < 300_000, `desktop ${first + bytes('hero.webp')}`);
   });
 
   test('only the first view loads at once: every screenshot waits until it is near, the hero comes first, both fonts are preloaded', () => {
-    const html = renderPage(m(), NOW);
+    const html = renderPage(m());
     const gallery = /<ul class="gallery"[\s\S]*?<\/ul>/.exec(html)[0];
     const shots = gallery.match(/<img [^>]*>/g);
     assert.equal(shots.length, SHOTS.length);
@@ -405,7 +474,7 @@ describe("the page's files", () => {
   });
 
   test("every picture is offered in the sizes the page says: each srcset width and each width x height is the file's own", () => {
-    const html = renderPage(m(), NOW);
+    const html = renderPage(m());
     for (const [name] of SHOTS) {
       const set = new RegExp(`srcset="s/${name}-s\\.webp\\?v=\\w+ 640w, s/${name}-m\\.webp\\?v=\\w+ 960w, s/${name}\\.webp\\?v=\\w+ 1200w"`);
       assert.match(html, set, name);
@@ -427,6 +496,140 @@ describe("the page's files", () => {
       const b = readFileSync(new URL(f, SITE));
       assert.equal(b.subarray(0, 4).toString(), 'wOF2', f);
     }
-    assert.match(renderPage(null, NOW), /Bebas Neue and Rajdhani, under the SIL Open Font License 1\.1/);
+    assert.match(renderPage(null), /Bebas Neue and Rajdhani, under the SIL Open Font License 1\.1/);
+  });
+});
+
+describe('THE WEB LOOK (design/SERVER.txt): one design system, kept in site.css', () => {
+  const outside = RULES.filter((r) => r.sel !== ':root');
+
+  test('outside :root, every colour, font, font size, letter spacing, space and radius is a token', () => {
+    const NAMED = /(?<![\w-])(?:white|black|red|green|blue|yellow|orange|purple|pink|gr[ae]y|silver|gold|cyan|aqua|magenta|navy|teal|maroon|olive|lime|transparent)(?![\w-])/i;
+    const SPACE = /^(?:0|auto|var\(--(?:s-\d+|hero-lift)\)|calc\(-1 \* var\(--(?:s-\d+|hero-lift)\)\))$/;
+    let n = 0;
+    for (const r of outside) {
+      for (const [p, v] of r.decls) {
+        const at = `${r.sel} { ${p}: ${v} }`;
+        const bare = v.replace(/var\(--[a-z0-9-]+\)/g, 'var()');
+        assert.ok(!p.startsWith('--'), `a token set outside :root: ${at}`);
+        assert.doesNotMatch(bare, /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i, `a colour that is not a token: ${at}`);
+        assert.doesNotMatch(bare, NAMED, `a colour by its name: ${at}`);
+        if (p === 'font-family') assert.match(v, /^var\(--font-[a-z]+\)$/, at);
+        if (p === 'font') assert.match(v, /^[1-9]00 var\(--fs-[a-z0-9]+\) \/ [\d.]+ var\(--font-[a-z]+\)$/, at);
+        if (p === 'font-size') assert.match(v, /^var\(--fs-[a-z0-9]+\)$/, at);
+        if (p === 'letter-spacing') assert.match(v, /^(?:var\(--track-[a-z]+\)|normal)$/, at);
+        if (p === 'border-radius') assert.match(v, /^(?:var\(--r(?:-[a-z]+)?\)|50%)$/, at);
+        if (/^(?:margin|padding|gap|row-gap|column-gap)(?:-|$)/.test(p)) {
+          for (const part of v.match(/calc\((?:[^()]|\([^()]*\))*\)|\S+/g)) assert.match(part, SPACE, at);
+        }
+        n += 1;
+      }
+    }
+    assert.ok(n > 300, `${n} declarations read: the reader of site.css missed some`);
+  });
+
+  test('every token used is set in :root, and every token set is used', () => {
+    const set = new Set(RULES.filter((r) => r.sel === ':root').flatMap((r) => r.decls.map(([p]) => p)).filter((p) => p.startsWith('--')));
+    const used = new Set(RULES.flatMap((r) => r.decls.flatMap(([, v]) => [...v.matchAll(/var\((--[a-z0-9-]+)/g)].map((x) => x[1]))));
+    assert.ok(set.size > 60, `${set.size} tokens`);
+    for (const t of used) assert.ok(set.has(t), `${t} is used but never set`);
+    for (const t of set) assert.ok(used.has(t), `${t} is set but never used`);
+  });
+
+  test('WCAG AA from the tokens: every text colour on every surface 4.5:1 or more, the focus ring 3:1 or more', () => {
+    const c = colour;
+    const surfaces = {
+      '--bg': c('--bg'),
+      '--bg-2': c('--bg-2'),
+      '--card': c('--card'),
+      '--card-2': c('--card-2'),
+      '--sunk on --card': over(c('--sunk'), c('--card')),
+      '--sunk on --card-2': over(c('--sunk'), c('--card-2')),
+      "--sunk on the build card's glowing corner": over(c('--sunk'), over(c('--ember-glow'), c('--card-2'))),
+      '--ember-soft on --bg (a note)': over(c('--ember-soft'), c('--bg')),
+      '--cyan-soft on --card (a step number)': over(c('--cyan-soft'), c('--card')),
+      '--shade on --bg (no build to offer)': over(c('--shade'), c('--bg')),
+      // over anything, the brightest: the hero's words on its picture, the top bar on the page
+      '--scrim on white': over(c('--scrim'), [255, 255, 255, 1]),
+    };
+    for (const [name, s] of Object.entries(surfaces)) {
+      for (const t of ['--text', '--text-2', '--text-3', '--cyan', '--cyan-hi', '--ember']) {
+        const r = contrast(c(t), s);
+        assert.ok(r >= 4.5, `${t} on ${name}: ${r.toFixed(2)}`);
+      }
+    }
+    // the build card's glowing corner itself carries only its title and the label above it
+    for (const t of ['--text', '--cyan']) assert.ok(contrast(c(t), over(c('--ember-glow'), c('--card-2'))) >= 4.5, t);
+    // the title's gradient ends in --gold-hi (a large title: 3:1)
+    assert.ok(contrast(c('--gold-hi'), surfaces['--scrim on white']) >= 3);
+    // DOWNLOAD: its ink on every shade of its gold, and its small line
+    for (const g of ['--gold-hi', '--gold', '--gold-lo']) {
+      assert.ok(contrast(c('--gold-ink'), c(g)) >= 4.5, g);
+      assert.ok(contrast(over(c('--gold-ink-2'), c(g)), c(g)) >= 4.5, `--gold-ink-2 on ${g}`);
+    }
+    // the focus ring, against what is next to it (WCAG 1.4.11)
+    for (const s of ['--bg', '--bg-2', '--card', '--card-2']) assert.ok(contrast(c('--cyan'), c(s)) >= 3, s);
+  });
+
+  test("the hero's words read on any picture: where they lie on it, it is --scrim or darker", () => {
+    const fades = RULES.filter((r) => r.sel === '.hero-art::after').map((r) => [r.at.join(' '), Object.fromEntries(r.decls).background]);
+    assert.equal(fades.length, 2);
+    // a phone: the words reach --hero-lift up into the picture; from there down it is --scrim, then the page
+    assert.equal(fades[0][0], '');
+    assert.match(fades[0][1], /var\(--scrim\) calc\(100% - var\(--hero-lift\)\), var\(--bg\) 100%\)$/);
+    // a wide screen: --scrim or darker over the right half, and the words' column starts right of the middle
+    assert.equal(fades[1][0], '@media (min-width: 960px)');
+    assert.match(fades[1][1], /^linear-gradient\(270deg, var\(--deep\) 0%, var\(--scrim\) 50%,/);
+    const grid = RULES.find((r) => r.sel === '.hero-in' && r.at.join() === '@media (min-width: 960px)');
+    const [a, b] = /^minmax\(0, ([\d.]+)fr\) minmax\(0, ([\d.]+)fr\)$/.exec(Object.fromEntries(grid.decls)['grid-template-columns']).slice(1).map(Number);
+    assert.ok(a / (a + b) >= 0.5, 'the words are in the right half');
+    assert.equal(Object.fromEntries(RULES.find((r) => r.sel === '.hero-copy' && r.at.length).decls)['grid-column'], '2');
+  });
+
+  test("the browser's own bar has the page's colour: theme-color is --bg", () => {
+    assert.match(renderPage(null), new RegExp(`<meta name="theme-color" content="${TOKENS['--bg']}">`));
+  });
+
+  test('the page and the style sheet name the same classes: no rule for nothing, no class without a rule', () => {
+    const inCss = new Set(RULES.flatMap((r) => [...r.sel.matchAll(/\.([a-z][a-z0-9-]*)/g)].map((x) => x[1])));
+    const inPage = new Set(states().flatMap(([, html]) => [...html.matchAll(/\sclass="([^"]*)"/g)].flatMap((x) => x[1].split(' '))));
+    assert.deepEqual([...inPage].filter((x) => !inCss.has(x)), [], 'classes in the page that site.css does not style');
+    assert.deepEqual([...inCss].filter((x) => !inPage.has(x)), [], 'rules in site.css for classes no page has');
+  });
+
+  test('every link is at least 44 px tall (--tap): a button or text link by its min-height, a screenshot by its picture', () => {
+    const minHeights = (sel) => RULES.filter((r) => r.sel.split(/,\s*/).includes(sel)).flatMap((r) => r.decls.filter(([p]) => p === 'min-height').map(([, v]) => v));
+    const tall = (v) => v === 'var(--tap)' || (/^\d+px$/.test(v) && parseInt(v, 10) >= 44);
+    assert.equal(TOKENS['--tap'], '44px');
+    let n = 0;
+    for (const [state, html] of states()) {
+      for (const l of links(html)) {
+        n += 1;
+        if (l.cls.includes('shot-a')) {
+          // 84% of a 320 px screen wide at 1200:554: 124 px tall
+          assert.match(html, /<a class="shot-a" [^>]*><img /);
+          continue;
+        }
+        const ways = [...l.cls.map((x) => `.${x}`), ...l.inside.map((x) => `.${x} a`)];
+        assert.ok(ways.some((sel) => minHeights(sel).some(tall)), `${state}: too small to tap: ${l.tag}`);
+      }
+    }
+    assert.ok(n > 60, `${n} links`);
+  });
+
+  test('hover only where there is a mouse; no motion for who asks for none; one focus ring, never taken away', () => {
+    for (const r of RULES.filter((x) => x.sel.includes(':hover'))) assert.ok(r.at.includes('@media (hover: hover)'), `${r.sel}: a tap on a phone would leave it lit`);
+    const calm = RULES.filter((r) => r.at.includes('@media (prefers-reduced-motion: reduce)'));
+    const off = (sel, p, v) => calm.some((r) => r.sel === sel && r.decls.some(([q, w]) => q === p && w === v));
+    for (const r of RULES.filter((x) => !x.at.length)) {
+      for (const [p, v] of r.decls) {
+        assert.ok(!/^animation/.test(p), `${r.sel}: an animation`);
+        if (p === 'transition') assert.ok(off(r.sel, 'transition', 'none'), `${r.sel}: its transition stays with reduced motion`);
+        if (p === 'scroll-behavior' && v === 'smooth') assert.ok(off(r.sel, 'scroll-behavior', 'auto'), `${r.sel}: smooth scrolling stays`);
+      }
+    }
+    const ring = RULES.find((r) => r.sel === ':focus-visible' && !r.at.length);
+    assert.equal(Object.fromEntries(ring.decls).outline, '3px solid var(--cyan)');
+    for (const r of RULES) for (const [p, v] of r.decls) if (p === 'outline') assert.doesNotMatch(v, /^(?:none|0)$/, `${r.sel} takes the focus ring away`);
   });
 });
