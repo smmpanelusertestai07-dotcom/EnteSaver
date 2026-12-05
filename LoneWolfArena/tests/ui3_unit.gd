@@ -482,13 +482,16 @@ func _notice_follow() -> void:
 
 
 ## The COINS page's ACCOUNT: RESTORE COINS greyed while this account is in a paid room (the server's
-## active one, or one made or joined here: the server would refuse it), RESTORE_MINE under it; usable
-## (and nothing under it) otherwise.
+## active one, or one made or joined here: the server would refuse it), why under it; usable (and
+## nothing under it) otherwise. A room this phone shows can be left (RESTORE_MINE); one only the
+## server knows of (the app started again since, or its /leave got no answer) cannot: the server
+## lets the fee go when it ends (RESTORE_HELD_FMT, 30 minutes at most), never LEAVE IT.
 func _restore_wait() -> void:
 	var keep_active := Server.active_tid
 	var keep_paid: Dictionary = Server.paid
+	var joined := {"tid": "t6", "role": "player", "code": "777777", "fee": 20, "size": 1, "started": false}
 	var seen: Array = []
-	for room: Array in [["", {}], ["t5", {}], ["", {"tid": "t6", "role": "player", "code": "777777", "fee": 20, "size": 1, "started": false}]]:
+	for room: Array in [["", {}], ["t5", {}], ["", joined], ["t6", joined]]:
 		Server.active_tid = String(room[0])
 		Server.paid = room[1]
 		var col := VBoxContainer.new()
@@ -499,9 +502,10 @@ func _restore_wait() -> void:
 		col.free()
 	Server.active_tid = keep_active
 	Server.paid = keep_paid
-	var waits := [true, LobbyCoins.RESTORE_MINE, true]
-	_check(seen == [[false, "", false], waits, waits],
-		"account: RESTORE COINS greyed while in a paid room (the server's, or joined here), YOU ARE IN A PAID ROOM ... under it (%s)" % str(seen))
+	var held := [true, "A PAID ROOM STILL HOLDS YOUR ENTRY FEE: WAIT UNTIL THE SERVER CLOSES IT (30 MINUTES AT MOST), THEN RESTORE", true]
+	var mine := [true, LobbyCoins.RESTORE_MINE, true]
+	_check(seen == [[false, "", false], held, mine, mine],
+		"account: RESTORE COINS greyed while in a paid room: LEAVE IT ... for one this phone shows, the server's own (nothing to leave here): it holds the fee until it closes it (%s)" % str(seen))
 
 
 func _paid_list() -> void:

@@ -37,12 +37,19 @@ extends RefCounted
 ## - RESTORE COINS waits while this account is in a paid room (in_paid_room: one made or joined
 ##   here, or the server's "active"; out of it when /leave or /cancel is answered): the server's
 ##   409 "busy" {mine: true} in words (YOU ARE IN A PAID ROOM ...);
+## - a RESTORE COINS whose answer is slow or never comes: no WELCOME BONUS while its outcome is not
+##   known (restore_pending), COINS RESTORED kept for whoever says it (restored, take_restored), the
+##   ledger read after a lost answer says what the server did (restore_row: a "recover_in" row since
+##   it was sent, and its take-back); none there RESTORE_SETTLE_MS after it was sent: not done; a
+##   refusal holds nothing; DELETE MY DATA with one waiting leaves nothing behind;
 ## - the built-in packs are the server's own (server/src/config.js), every version name the same.
 ## The settings' version 10 (PAID CHALLENGE INVITES) is in tests/run_tests.gd's _test_settings_v6.
 
 var t: Node
 var sent: Array = []           # the fake transport's requests: {method, url, path, headers, body}
 var answers: Array = []        # [code, Dictionary] for the next requests, in order (none left: no answer)
+var hold := false              # the next requests wait for _release (a slow network): their callbacks in held
+var held: Array = []
 var cloud: Cloud               # this phone's identity in the tests (a key of its own)
 const RECOVERY_TEST := "user://server_unit_recovery.json"
 const CODE := "ABCD-EFGH-JKLM"
@@ -93,6 +100,7 @@ static func run(runner: Node) -> void:
 	me._version()
 	me._bonus()
 	me._bonus_back()
+	me._restore_unknown()
 	me._paid_room()
 	me.cloud.free()
 
@@ -103,11 +111,28 @@ func _check(cond: bool, what: String) -> void:
 
 func _transport(req: Dictionary, done: Callable) -> void:
 	sent.append(req)
+	if hold:
+		held.append(done)
+		return
 	if answers.is_empty():
 		done.call(0, "")
 		return
 	var a: Array = answers.pop_front()
 	done.call(int(a[0]), JSON.stringify(a[1]))
+
+
+## The requests held (hold) answered now, in order, from `answers` (none left: no answer); the calls
+## they let go are answered at once again.
+func _release() -> void:
+	hold = false
+	var list := held
+	held = []
+	for done: Callable in list:
+		if answers.is_empty():
+			done.call(0, "")
+		else:
+			var a: Array = answers.pop_front()
+			done.call(int(a[0]), JSON.stringify(a[1]))
 
 
 ## A fresh client on the fake transport, signing with `cloud`. The runtime settings are held still
@@ -122,6 +147,8 @@ func _api(shown := false, cfg := false) -> ServerApi:
 		api._cfg_t = 1.0e9
 	sent.clear()
 	answers.clear()
+	hold = false
+	held.clear()
 	return api
 
 
@@ -680,12 +707,24 @@ func _texts() -> void:
 		and LobbyCoins.restore_error("net") == ServerApi.NO_ANSWER
 		and LobbyCoins.restore_error("maintenance") == "NOT AVAILABLE RIGHT NOW: " + (Server.maintenance() if Server.maintenance() != "" else ServerApi.MAINTENANCE_TEXT),
 		"server: RESTORE COINS says why a code did not work (a maintenance: and the server's text)")
-	_check(LobbyCoins.restore_error("busy", {"ok": false, "err": "busy", "mine": true}) == LobbyCoins.RESTORE_MINE
+	# 409 busy {mine: true}: this account's fee is held in a paid room. One this phone shows (made or
+	# joined here) can be left; one only the server knows of (the app started again since, a /leave
+	# with no answer) cannot: the server lets it go when that room ends, 30 minutes at most
+	var keep_paid: Dictionary = Server.paid
+	Server.paid = {"tid": "t6", "role": "player", "code": "777777", "fee": 20, "size": 1, "started": false}
+	var shown_here := LobbyCoins.restore_error("busy", {"ok": false, "err": "busy", "mine": true})
+	Server.paid = {}
+	var server_only := LobbyCoins.restore_error("busy", {"ok": false, "err": "busy", "mine": true})
+	var other_phone := [LobbyCoins.restore_error("busy", {"ok": false, "err": "busy"}), LobbyCoins.restore_error("busy", {"mine": "true"})]
+	Server.paid = keep_paid
+	_check(shown_here == LobbyCoins.RESTORE_MINE
 		and LobbyCoins.RESTORE_MINE == "YOU ARE IN A PAID ROOM: LEAVE IT, OR WAIT FOR ITS MATCH TO END, THEN RESTORE"
-		and LobbyCoins.restore_error("busy", {"ok": false, "err": "busy"}).begins_with("THAT PHONE IS IN A PAID CHALLENGE")
-		and LobbyCoins.restore_error("busy", {"mine": "true"}).begins_with("THAT PHONE IS IN A PAID CHALLENGE")
+		and server_only == "A PAID ROOM STILL HOLDS YOUR ENTRY FEE: WAIT UNTIL THE SERVER CLOSES IT (30 MINUTES AT MOST), THEN RESTORE"
+		and ServerApi.MATCH_MAX_MS == 30 * 60000 and ServerApi.OPEN_MAX_MS <= ServerApi.MATCH_MAX_MS
+		and other_phone.all(func(x: String) -> bool: return x.begins_with("THAT PHONE IS IN A PAID CHALLENGE"))
 		and LobbyCoins.restore_error("code", {"mine": true}) == "CODE NOT FOUND",
-		"server: RESTORE COINS refused as this account is in a paid room (409 busy, mine): YOU ARE IN A PAID ROOM ... (the old phone's: THAT PHONE ...)")
+		"server: RESTORE COINS refused as this account is in a paid room (409 busy, mine): YOU ARE IN A PAID ROOM: LEAVE IT ... for one this phone shows, "
+		+ "A PAID ROOM STILL HOLDS YOUR ENTRY FEE ... for one only the server knows (nothing to leave here); the old phone's: THAT PHONE ...")
 	_check(ServerApi.coins_text(-1) == "--" and ServerApi.coins_text(0) == "0" and ServerApi.coins_text(1250) == "1250", "server: the coin pill's text")
 	_check(ServerApi.ledger_word("prize") == "PRIZE" and ServerApi.ledger_word("odd") == "ODD"
 		and ServerApi.clean_ledger([{"d": 5, "kind": "daily", "at": 3, "bal": 9}, {"x": 1}, "no"]) == [{"d": 5, "kind": "daily", "ref": "", "at": 3, "bal": 9}],
@@ -1234,6 +1273,116 @@ func _bonus_back() -> void:
 	api.recover("WXYZ-WXYZ-WXYZ")
 	_check(ready[0] == 3 and int(api.bonus_due.get("d", 0)) == 10 and not ServerApi.bonus_seen(cloud.my_id, now - 60000, path),
 		"bonus back: a restore with nothing given back keeps the WELCOME BONUS due")
+	ServerApi.drop_recovery(path)
+	api.free()
+
+
+## RESTORE COINS whose answer is slow or never comes (the reviewers' cases: the player backed out
+## while RESTORING..., the answer lost to the time out while the server did the restore). While a
+## /v1/recover is out, and after one got no answer until the ledger says what the server did, no
+## WELCOME BONUS shows (restore_pending): it may be the one that restore gives back. COINS RESTORED
+## is kept for whoever can say it (restored): the popup that asked may be gone. A refusal is the
+## server's word that nothing moved: nothing is held.
+func _restore_unknown() -> void:
+	var path := BONUS_TEST
+	ServerApi.drop_recovery(path)
+	var now := Cloud.unix_ms()
+	var old_id := "0".repeat(32)
+	var given := {"d": 10, "kind": "bonus", "ref": "", "at": now - 60000, "bal": 10}
+	var me := {"ok": true, "coins": 10, "win_coins": 0, "ledger": [given], "now": now}
+	# the ledger's word on a restore since a time: its "recover_in" row, the take-back the same batch wrote
+	var moved := {"d": 10, "kind": "recover_in", "ref": old_id, "at": now + 5, "bal": 20}
+	var back := {"d": -10, "kind": "bonus", "ref": old_id, "at": now + 5, "bal": 10}
+	var other := {"d": -10, "kind": "bonus", "ref": "1".repeat(32), "at": now + 5, "bal": 10}
+	_check(ServerApi.restore_row([back, moved, given], now) == {"at": now + 5, "ref": old_id, "bonus_back": 10}
+		and ServerApi.restore_row([moved, given], now) == {"at": now + 5, "ref": old_id, "bonus_back": 0}
+		and int(ServerApi.restore_row([other, moved], now).get("bonus_back", -1)) == 0
+		and ServerApi.restore_row([back, moved, given], now + 6).is_empty() and ServerApi.restore_row([given], 0).is_empty()
+		and ServerApi.restore_row([], 0).is_empty(),
+		"restore unknown: the ledger's restore since a time (recover_in), with the bonus it gave back (same old account, same time)")
+	var api := _api(true) as ShownServer
+	api.shown = false                     # (_process: no hello, no poll, until the poll's own case)
+	var ready := [0]
+	api.restored_ready.connect(func() -> void: ready[0] += 1)
+	answers = [[200, me]]
+	api.fetch_me()
+	_check(not api.bonus_due.is_empty() and not api.restore_pending() and api.restored.is_empty(), "restore unknown: (a WELCOME BONUS due, no restore out)")
+	# a slow answer: RESTORING... for a while (the player may back out meanwhile)
+	hold = true
+	api.recover("WXYZ-WXYZ-WXYZ")
+	_check(api.restore_pending() and not api.bonus_due.is_empty() and api.restored.is_empty() and ready[0] == 0,
+		"restore unknown: RESTORE sent, its answer slow: not known yet, no WELCOME BONUS meanwhile (restore_pending)")
+	answers = [[200, {"ok": true, "coins": 10, "win_coins": 0, "bonus_back": 10, "now": now}], [200, me.merged({"ledger": [back, moved, given]}, true)]]
+	_release()
+	_check(not api.restore_pending() and api.bonus_due.is_empty() and api.restored == {"coins": 10, "bonus_back": 10} and ready[0] == 1,
+		"restore unknown: the slow answer (bonus_back 10): the WELCOME BONUS dropped, COINS RESTORED kept for whoever says it (restored_ready)")
+	_check(api.take_restored() == {"coins": 10, "bonus_back": 10} and api.take_restored().is_empty() and api.restored.is_empty(),
+		"restore unknown: COINS RESTORED handed over once (take_restored)")
+	# no answer at all (the time out), the server did it: the ledger read at once says so
+	ServerApi.drop_recovery(path)
+	answers = [[200, me]]
+	api.fetch_me()
+	_check(not api.bonus_due.is_empty(), "restore unknown: (the WELCOME BONUS due again, on a phone that never kept it)")
+	answers = []
+	api.recover("WXYZ-WXYZ-WXYZ")
+	_check(api.restore_pending() and not api.bonus_due.is_empty() and api.restored.is_empty(),
+		"restore unknown: no answer at all: still not known, no WELCOME BONUS (the server may have taken it back)")
+	var later := Cloud.unix_ms() + 1000                  # (the server's rows: after the phone sent it)
+	var n := sent.size()
+	answers = [[200, me.merged({"ledger": [back.merged({"at": later}, true), moved.merged({"at": later}, true), given]}, true)]]
+	api._process(0.0)
+	_check(sent.size() == n + 1 and String(sent[-1].path).ends_with("/v1/me") and not api.restore_pending() and api.bonus_due.is_empty()
+		and api.restored == {"coins": 10, "bonus_back": 10} and ready[0] == 2,
+		"restore unknown: the ledger read after it shows the restore: COINS RESTORED with the bonus that went back, no WELCOME BONUS")
+	api.take_restored()
+	# no answer, and the server never did it: too soon to tell at once; RESTORE_SETTLE_MS later, not done
+	ServerApi.drop_recovery(path)
+	answers = [[200, me]]
+	api.fetch_me()
+	answers = []
+	api.recover("WXYZ-WXYZ-WXYZ")
+	answers = [[200, me]]
+	api._process(0.0)
+	_check(api.restore_pending() and not api.bonus_due.is_empty() and api.restored.is_empty(),
+		"restore unknown: a ledger asked at once without it: too soon to tell (the server may do it yet), still no WELCOME BONUS")
+	api._unsure["ms"] = int(api._unsure.ms) - ServerApi.RESTORE_SETTLE_MS       # (that long after it was sent)
+	api.hello_ok = true
+	api.shown = true
+	n = sent.size()
+	answers = [[200, {"ok": true, "coins": 10, "win_coins": 0, "active": "", "invites": [], "now": now}], [200, me]]
+	api._process(ServerApi.POLL_S + 1.0)
+	api.shown = false
+	_check(sent.size() == n + 2 and String(sent[-1].path).ends_with("/v1/me") and not api.restore_pending() and not api.bonus_due.is_empty()
+		and api.restored.is_empty() and ready[0] == 2,
+		"restore unknown: the poll's ledger, still without it, that long after: never done; the WELCOME BONUS is the player's again")
+	# a refusal: the server's word that nothing moved
+	answers = [[404, {"ok": false, "err": "code"}]]
+	n = sent.size()
+	api.recover("WXYZ-WXYZ-WXYZ")
+	api._process(0.0)
+	_check(not api.restore_pending() and not api.bonus_due.is_empty() and api.restored.is_empty() and sent.size() == n + 1,
+		"restore unknown: refused (CODE NOT FOUND): nothing held, no ledger asked for it")
+	# no answer, then again with the same code: CODE NOT FOUND, as the first one used it: COINS RESTORED
+	answers = []
+	api.recover("WXYZ-WXYZ-WXYZ")
+	later = Cloud.unix_ms() + 1000
+	answers = [[404, {"ok": false, "err": "code"}], [200, me.merged({"ledger": [back.merged({"at": later}, true), moved.merged({"at": later}, true), given]}, true)]]
+	api.recover("WXYZ-WXYZ-WXYZ")
+	api._process(0.0)
+	_check(not api.restore_pending() and api.bonus_due.is_empty() and api.restored == {"coins": 10, "bonus_back": 10},
+		"restore unknown: no answer, then CODE NOT FOUND again (the first one used it): the ledger says the first was done, COINS RESTORED")
+	api.take_restored()
+	# DELETE MY DATA with a RESTORE waiting behind a call out: never sent, nothing left behind
+	hold = true
+	api.fetch_me()
+	api.recover("WXYZ-WXYZ-WXYZ")
+	n = sent.size()
+	api.forget()
+	api._process(0.0)
+	_check(not api.restore_pending() and api.restored.is_empty() and sent.size() == n,
+		"restore unknown: DELETE MY DATA with a RESTORE waiting: never sent, nothing held, no ledger asked")
+	answers = [[200, me]]
+	_release()
 	ServerApi.drop_recovery(path)
 	api.free()
 

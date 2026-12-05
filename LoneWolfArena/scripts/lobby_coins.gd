@@ -28,7 +28,10 @@ extends RefCounted
 ##    in a room, a group, a search or a match, never a blocked host's (ServerApi.next_invite), and
 ##    not while paid rooms are closed or the game needs an update.
 ##  * the WELCOME BONUS (show_bonus, node WelcomeBonus): a new account's bonus coins, said once over
-##    a bare lobby when the ledger brings them (Server.bonus_due).
+##    a bare lobby when the ledger brings them (Server.bonus_due), never while a RESTORE COINS'
+##    outcome is not known (it may give that bonus back: Server.restore_pending).
+##  * COINS RESTORED (show_restored): what RESTORE COINS did, the welcome bonus it gave back too, in
+##    the RESTORE popup's place, or over the bare lobby when that popup was gone by the answer.
 ##  * what the server's runtime settings close (Server.closed_why): the part's buttons stay where
 ##    they are and say NOT AVAILABLE RIGHT NOW with the reason (closed_strip, closed_notice), never
 ##    an error code; UPDATE NEEDED (update_panel) over the online parts when this version is too old
@@ -1732,17 +1735,31 @@ static func check_text(ok: bool, state: String, err: String, n: int) -> String:
 	return "NOT PAID YET"
 
 
-## What RESTORE COINS says while this account is in a paid room (CoinsRestoreWait under it greyed, and
-## RestoreNote when the server refused it: 409 "busy" {mine: true}): its fee is held there until the
-## room ends or the player leaves it.
+## What RESTORE COINS says while this account is in a paid room (restore_wait_text: CoinsRestoreWait
+## under it greyed, and RestoreNote when the server refused it: 409 "busy" {mine: true}): its fee is
+## held there until the room ends or the player leaves it. RESTORE_MINE for a room this phone shows
+## (made or joined here: Server.paid; it can be left), RESTORE_HELD_FMT for one only the server knows
+## (Server.active_tid alone: the app was started again since, or its /leave or /cancel got no answer;
+## nothing to leave here): the server lets the fee go when that room ends, at the latest
+## ServerApi.OPEN_MAX_MS after it was made or MATCH_MAX_MS after its START.
 const RESTORE_MINE := "YOU ARE IN A PAID ROOM: LEAVE IT, OR WAIT FOR ITS MATCH TO END, THEN RESTORE"
+const RESTORE_HELD_FMT := "A PAID ROOM STILL HOLDS YOUR ENTRY FEE: WAIT UNTIL THE SERVER CLOSES IT (%d MINUTES AT MOST), THEN RESTORE"
 ## COINS RESTORED's line when this phone's own welcome bonus went back (restored_text).
 const BONUS_BACK_FMT := "This phone's welcome bonus (%d %s) went back: one welcome bonus per player."
 
 
+## RESTORE_MINE, or the room only the server knows of (RESTORE_HELD_FMT with the longest a room holds
+## a fee: an open one is refunded OPEN_MAX_MS after it was made, a started one settled MATCH_MAX_MS
+## after its START at the latest).
+static func restore_wait_text() -> String:
+	if not Server.paid.is_empty():
+		return RESTORE_MINE
+	return RESTORE_HELD_FMT % (maxi(ServerApi.OPEN_MAX_MS, ServerApi.MATCH_MAX_MS) / 60000)
+
+
 ## ACCOUNT: the player ID, the recovery code while it is kept here (I SAVED IT), RESTORE COINS: greyed
 ## while this account is in a paid room (Server.in_paid_room: the server would refuse it, 409 "busy"
-## {mine: true}), RESTORE_MINE under it (CoinsRestoreWait).
+## {mine: true}), why under it (CoinsRestoreWait: restore_wait_text).
 static func _account(lobby: Lobby, col: VBoxContainer) -> void:
 	col.add_child(UI.section("ACCOUNT"))
 	var cloud := Game.cloud
@@ -1806,18 +1823,21 @@ static func _account(lobby: Lobby, col: VBoxContainer) -> void:
 	restore.pressed.connect(func() -> void: restore_popup(lobby))
 	rrow.add_child(restore)
 	if restore.disabled:
-		var wait := UI.label(RESTORE_MINE, 15, UI.ACCENT, "bold")
+		var wait := UI.label(restore_wait_text(), 15, UI.ACCENT, "bold")
 		wait.name = "CoinsRestoreWait"
 		wait.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(wait)
 
 
 ## RESTORE COINS: the old phone's recovery code (ABCD-EFGH-JKLM), then /v1/recover: its coins and
-## diamonds move onto this account (the old one closes; a code works once). Nodes: RestoreCode,
-## RestoreGo, RestoreNote.
+## diamonds move onto this account (the old one closes; a code works once). RestoreFollow sends it
+## and keeps the popup until the answer (RESTORING...: the server moves the coins whatever the phone
+## does meanwhile), then COINS RESTORED (show_restored) or why not (restore_error). Nodes:
+## RestoreCode, RestoreGo, RestoreNote, ConfirmCancel, RestoreFollow.
 static func restore_popup(lobby: Lobby) -> void:
 	var v := lobby.dialogs.open_modal("RESTORE COINS", 680.0, true)
-	lobby.dialogs.modal.set_meta("on_back", open_page.bind(lobby))
+	var modal := lobby.dialogs.modal
+	modal.set_meta("on_back", open_page.bind(lobby))
 	var t := UI.label("Type the recovery code of your old phone: its coins and diamonds move onto this phone, and the old account closes.", 18, UI.TEXT, "semi")
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.custom_minimum_size = Vector2(600, 0)
@@ -1850,23 +1870,86 @@ static func restore_popup(lobby: Lobby) -> void:
 	var go := UI.button("RESTORE", 22, "primary", Vector2(210, UI.TOUCH_MIN))
 	go.name = "RestoreGo"
 	row.add_child(go)
-	var send := func() -> void:
-		var code := ServerApi.clean_code(le.text)
+	var follow := RestoreFollow.new()
+	follow.name = "RestoreFollow"
+	follow.lobby = lobby
+	follow.modal = modal
+	follow.field = le
+	follow.note = note
+	follow.locks = [go, cancel, modal.find_child("Close", true, false)]
+	v.add_child(follow)
+	Server.restored_ready.connect(follow.on_restored)        # (a node of the popup: let go with it)
+	go.pressed.connect(follow.send)
+	le.text_submitted.connect(follow.send.unbind(1))
+
+
+## RESTORE COINS's popup and its /v1/recover (RestoreFollow, a node of the popup: it goes with it, and
+## so do Server's calls to it). While the call is out (RESTORING...) the popup stays as it is:
+## RESTORE, CANCEL and the X greyed, the code not editable, back does nothing (stay): the server moves
+## the coins whatever the phone does meanwhile, so the player is never left on a page whose coins
+## change with no word. The answer: COINS RESTORED in the popup's place (show_restored: Server keeps
+## it for the bare lobby when the popup is gone by then), else why not (restore_error) and the popup
+## usable again. A restore whose answer never came but that the ledger shows later
+## (Server.restored_ready) says COINS RESTORED here too while the popup is open.
+class RestoreFollow extends Node:
+	var lobby: Lobby
+	var modal: Control
+	var field: LineEdit
+	var note: Label
+	var locks: Array = []
+	var _out := false
+
+	func send() -> void:
+		if _out:
+			return                          # (ENTER again while RESTORING...)
+		var code := ServerApi.clean_code(field.text)
 		if code == "":
 			note.text = "THE CODE HAS 12 LETTERS, LIKE ABCD-EFGH-JKLM"
 			return
-		go.disabled = true
+		_lock(true)
 		note.text = "RESTORING..."
-		Server.recover(code, func(ok: bool, data: Dictionary, err: String) -> void:
-			if not is_instance_valid(note):
-				return
-			go.disabled = false
-			if ok:
-				lobby.dialogs.notice("COINS RESTORED", restored_text(int(data.get("coins", Server.coins)), ServerApi.bonus_back_of(data)))
-				return
-			note.text = restore_error(err, data))
-	go.pressed.connect(send)
-	le.text_submitted.connect(func(_s: String) -> void: send.call())
+		Server.recover(code, answered)
+
+	func answered(ok: bool, data: Dictionary, err: String) -> void:
+		_lock(false)
+		if not _open():
+			return
+		if not Server.restored.is_empty():
+			LobbyCoins.show_restored(lobby)     # (this restore's, or one before it whose answer never came)
+		elif not ok:
+			note.text = LobbyCoins.restore_error(err, data)
+
+	func on_restored() -> void:
+		if _open() and not _out:
+			LobbyCoins.show_restored(lobby)
+
+	func _open() -> bool:
+		return is_inside_tree() and is_instance_valid(modal) and lobby.dialogs.modal == modal and not modal.is_queued_for_deletion()
+
+	func _lock(on: bool) -> void:
+		_out = on
+		for b: Variant in locks:
+			if b is BaseButton and is_instance_valid(b):
+				(b as BaseButton).disabled = on
+		if is_instance_valid(field):
+			field.editable = not on
+		if is_instance_valid(modal):
+			modal.set_meta("on_back", LobbyCoins.stay if on else LobbyCoins.open_page.bind(lobby))
+
+
+## A popup's back that does nothing (RESTORE COINS while its call is out).
+static func stay() -> void:
+	pass
+
+
+## COINS RESTORED (Server.take_restored: said once): the coins and diamonds on this phone now and,
+## when this phone's welcome bonus went back with them, a line that says so (restored_text). In the
+## RESTORE popup's place when it is still open, else over the bare lobby (process).
+static func show_restored(lobby: Lobby) -> void:
+	var r := Server.take_restored()
+	if r.is_empty():
+		return
+	lobby.dialogs.notice("COINS RESTORED", restored_text(int(r.get("coins", 0)), int(r.get("bonus_back", 0))))
 
 
 ## What COINS RESTORED says: the coins and diamonds on this phone now (`coins`, in all) and, when the
@@ -1881,12 +1964,13 @@ static func restored_text(coins: int, bonus_back: int) -> String:
 
 ## What RESTORE COINS says when the server did not move the coins: CODE NOT FOUND, THIS IS YOUR OWN
 ## CODE, the old account in a live challenge ("busy"), this account in one ("busy" with mine in the
-## answer `data`: its fee is held there, RESTORE_MINE), a maintenance (NOT AVAILABLE RIGHT NOW and the
-## server's text), the server's own words, or no answer; any other answer: the code did not work.
+## answer `data`: its fee is held there, restore_wait_text), a maintenance (NOT AVAILABLE RIGHT NOW
+## and the server's text), the server's own words, or no answer; any other answer: the code did not
+## work.
 static func restore_error(err: String, data := {}) -> String:
 	if err == "busy":
 		var mine: bool = data.get("mine") is bool and bool(data.mine)
-		return RESTORE_MINE if mine else "THAT PHONE IS IN A PAID CHALLENGE: TRY AGAIN WHEN ITS MATCH IS OVER"
+		return restore_wait_text() if mine else "THAT PHONE IS IN A PAID CHALLENGE: TRY AGAIN WHEN ITS MATCH IS OVER"
 	if err in ["maintenance", "off"]:
 		return Server.err_why(err)
 	if err == "net" or ServerApi.ERR_TEXT.has(err):
@@ -2024,16 +2108,22 @@ static func lobby_bare(lobby: Lobby) -> bool:
 		and lobby.profile_ui.layer == null and lobby.wardrobe == null
 
 
-## Every frame (LobbyFriends.process): over a bare lobby, with this phone free, the welcome bonus
-## first (once), then the next invite (one at a time: its popup is the open one meanwhile; none
-## while paid rooms are closed or the game needs an update).
+## Every frame (LobbyFriends.process): over a bare lobby, with this phone free, COINS RESTORED that
+## its popup could not say (gone before the answer came, or a restore whose answer never came: the
+## ledger showed it), then the welcome bonus (once; never while a restore's outcome is not known:
+## Server.restore_pending, it may give that bonus back), then the next invite (one at a time: its
+## popup is the open one meanwhile; none while paid rooms are closed or the game needs an update).
 static func process(lf: LobbyFriends) -> void:
-	if Server.bonus_due.is_empty() and Server.invites.is_empty():
+	if Server.restored.is_empty() and Server.bonus_due.is_empty() and Server.invites.is_empty():
 		return
 	if not lobby_bare(lf.lobby):
 		return
 	var busy := busy_for_invites(lf.lobby)
-	if not Server.bonus_due.is_empty():
+	if not Server.restored.is_empty():
+		if not busy:
+			show_restored(lf.lobby)
+		return
+	if not Server.bonus_due.is_empty() and not Server.restore_pending():
 		if not busy:
 			show_bonus(lf.lobby)
 		return

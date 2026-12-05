@@ -57,7 +57,12 @@ extends Node
 ## (bonus_ready): the lobby says WELCOME BONUS +n COINS once, then bonus_shown. ONE WELCOME BONUS PER
 ## PLAYER (the owner's rule, 5 Dec 2026): RESTORE COINS from an old phone that had its own bonus
 ## gives this account's back (recover's bonus_back; a "bonus" row with d < 0 in the ledger). From
-## then on it is never said: one still waiting is dropped and kept as shown (_bonus_gone).
+## then on it is never said: one still waiting is dropped and kept as shown (_bonus_gone). Nor is
+## it said while a restore's outcome is not known (restore_pending: its /v1/recover out, or one
+## that got no answer until the ledger says what the server did: _settle_restore).
+## COINS RESTORED (`restored`, restored_ready): what a restore did, kept until the lobby said it (the
+## RESTORE popup at once; the bare lobby when that popup was gone by the answer), also for a restore
+## whose answer never came but whose "recover_in" row the ledger shows (restore_row).
 ## TESTS (tests/server_unit.gd): `transport` replaces HTTP: it gets {method, url, path, headers,
 ## body} and a Callable(code: int, text: String) to call with the answer (code 0: no answer);
 ## `identity` is the Cloud that signs (Game's own otherwise), `recovery_path` the recovery code's file.
@@ -71,6 +76,7 @@ signal full_changed            # a first hello was refused: the server holds all
 signal coins_added(n: int)     # a kept UPI order turned out paid (check_orders): the coin burst
 signal config_changed          # the runtime settings changed (cfg: GET /v1/status, a 503 / 403 "off" answer)
 signal bonus_ready             # a welcome bonus not shown yet came in the ledger (bonus_due)
+signal restored_ready          # a RESTORE COINS went through: COINS RESTORED to say (restored)
 
 const BASE_URL := "https://wa-api.wolfarena.workers.dev"
 const HTTP_TIMEOUT_S := 8.0
@@ -162,6 +168,11 @@ const UPDATE_OFFLINE := "PRACTICE AND PLAY WITHOUT INTERNET STILL WORK."
 ## The welcome bonus once shown (the account and its row), and how old a row may be to be shown.
 const BONUS_PATH := "user://server_bonus.json"
 const BONUS_SHOW_MS := 3 * 24 * 3600 * 1000
+## A RESTORE COINS whose /v1/recover got no answer (code 0: no network, the time out) may have been
+## done on the server all the same: the server has done it, or never will, this long after it was
+## sent (the call's HTTP_TIMEOUT_S and the server's own work, with room to spare). A ledger read
+## after that without its "recover_in" row says it was not done (_settle_restore).
+const RESTORE_SETTLE_MS := 20000
 const HELLO_PATH := "/v1/hello"
 const RECOVERY_PATH := "user://server_recovery.json"
 const CODE_LETTERS := "ABCDEFGHJKLMNPQRSTUVWXYZ"     # a recovery code's letters (the server's)
@@ -255,6 +266,9 @@ var cfg_ms := -1
 ## A welcome bonus to show once ({} none): {d: its coins, at: its time (unix ms)} (bonus_ready).
 var bonus_due := {}
 var bonus_path := BONUS_PATH           # (tests: a file of their own)
+## COINS RESTORED not said yet ({} none): {coins: the coins and diamonds in all now, bonus_back: this
+## phone's welcome bonus that went back with it (0: none)}; take_restored hands it over once.
+var restored := {}
 ## The challenge the server says this account is in ("" none: /v1/lobby, /v1/me; _set_active).
 var active_tid := ""
 ## Invite CARDs not shown yet, newest first (the lobby shows one at a time: next_invite).
@@ -305,6 +319,9 @@ var _cfg_soon_ms := -1          # the last refresh an answer asked for (_cfg_soo
 var _cfg_shown := false         # the lobby was on screen (with the focus) last frame
 var _checking := false
 var _orders_checked := false
+var _restoring := 0             # /v1/recover calls out (restore_pending)
+var _unsure := {}               # a restore with no answer: {from: the server's clock when it was sent, ms: ticks then}
+var _settle_ask := false        # /v1/me soon: the ledger says what that restore did (_process)
 
 
 func _ready() -> void:
@@ -346,6 +363,11 @@ func _process(delta: float) -> void:
 		if _poll_t <= 0.0:
 			_poll_t = POLL_S
 			poll_lobby()
+			_settle_ask = _settle_ask or not _unsure.is_empty()     # (a restore with no answer: with every poll until the ledger says)
+	if _settle_ask and _restoring == 0:
+		_settle_ask = false
+		if not _unsure.is_empty():
+			fetch_me()
 	_beat(delta)
 
 
@@ -594,14 +616,17 @@ func poll_lobby() -> void:
 		take_invites(data.get("invites", [])))
 
 
-## GET /v1/me: the coins and the newest coin changes (the COINS page).
+## GET /v1/me: the coins and the newest coin changes (the COINS page); what a restore with no answer
+## did (_settle_restore), then the welcome bonus (_check_bonus).
 func fetch_me(done := Callable()) -> void:
+	var asked := Time.get_ticks_msec()
 	request("GET", "/v1/me", null, func(ok: bool, data: Dictionary, err: String) -> void:
 		if ok:
 			_take_coins(data, "coins", true)
 			_set_active(data.get("active"))
 			ledger = clean_ledger(data.get("ledger", []))
 			ledger_ms = Time.get_ticks_msec()
+			_settle_restore(asked)
 			_check_bonus()
 			account_changed.emit()
 		if done.is_valid():
@@ -628,18 +653,88 @@ func in_paid_room() -> bool:
 ## POST /v1/recover: the coins of the account `code` belongs to move onto this one (RESTORE COINS),
 ## both wallets: its answer says the balance, /v1/me then both. When the server gave this account's
 ## own welcome bonus back (bonus_back: one welcome bonus per player), a WELCOME BONUS still waiting
-## is never shown (_bonus_gone).
+## is never shown (_bonus_gone). The answer is kept for COINS RESTORED (restored, restored_ready),
+## whoever asked: the popup that sent it may be gone by then. While it is out no WELCOME BONUS shows
+## (restore_pending); no answer at all (err "net": the server may have done it all the same) keeps
+## that until the ledger says what happened (_unsure, _settle_restore: /v1/me at once, then with
+## every poll). Any other refusal is the server's word that nothing moved.
 func recover(code: String, done := Callable()) -> void:
+	_restoring += 1
+	var from := Cloud.unix_ms() + server_offset      # (the server's clock: a "recover_in" row of this call is at or after it)
+	var asked := Time.get_ticks_msec()
 	request("POST", "/v1/recover", {"code": code}, func(ok: bool, data: Dictionary, err: String) -> void:
+		_restoring = maxi(_restoring - 1, 0)
 		if ok:
+			_unsure = {}                       # (this answer says what this phone has now)
 			_take_coins(data)
-			if bonus_back_of(data) > 0:
+			var back := bonus_back_of(data)
+			if back > 0:
 				_bonus_gone()
 			ledger_ms = -1                     # (the ledger is read again)
 			account_changed.emit()
 			fetch_me()
+			_set_restored(back)
+		else:
+			if err == "net" and _unsure.is_empty():
+				_unsure = {"from": from, "ms": asked}
+			_settle_ask = true                 # (the ledger soon, when a restore's outcome is not known: _process)
 		if done.is_valid():
 			done.call(ok, data, err))
+
+
+## Whether a RESTORE COINS is out, or one got no answer and the ledger has not said yet what the
+## server did: the lobby shows no WELCOME BONUS meanwhile (that restore may give it back).
+func restore_pending() -> bool:
+	return _restoring > 0 or not _unsure.is_empty()
+
+
+## COINS RESTORED's numbers, once ({} when there is nothing, or nothing more, to say): the RESTORE
+## popup takes them when it is still open, else the bare lobby (LobbyCoins.show_restored).
+func take_restored() -> Dictionary:
+	var r := restored
+	restored = {}
+	return r
+
+
+func _set_restored(bonus_back: int) -> void:
+	restored = {"coins": maxi(total_coins(), 0), "bonus_back": maxi(bonus_back, 0)}
+	restored_ready.emit()
+
+
+## The newest restore of a ledger (newest first) at or after `from` (the server's ms): its
+## "recover_in" row, with the welcome bonus that went back with it (the "bonus" row of d < 0 that
+## the same server batch wrote: the same old account, the same time): {at, ref, bonus_back}; {} for
+## none.
+static func restore_row(rows: Array, from: int) -> Dictionary:
+	for r: Variant in rows:
+		if not r is Dictionary:
+			continue
+		var e := r as Dictionary
+		if String(e.get("kind", "")) != "recover_in" or int(e.get("at", 0)) < from:
+			continue
+		var back := 0
+		for b: Variant in rows:
+			if b is Dictionary and String((b as Dictionary).get("kind", "")) == "bonus" and int((b as Dictionary).get("d", 0)) < 0 \
+					and String((b as Dictionary).get("ref", "")) == String(e.get("ref", "")) and int((b as Dictionary).get("at", 0)) == int(e.get("at", 0)):
+				back = -int((b as Dictionary).get("d", 0))
+		return {"at": int(e.get("at", 0)), "ref": String(e.get("ref", "")), "bonus_back": back}
+	return {}
+
+
+## A ledger came (fetch_me, `asked`: the ticks it was asked at) while a restore's outcome is not
+## known (_unsure: its answer never came): its "recover_in" row says the server did it (COINS
+## RESTORED: _set_restored; the bonus it gave back is dropped by _check_bonus next); none in a
+## ledger asked RESTORE_SETTLE_MS after it was sent says it was never done. A ledger asked sooner
+## says nothing yet: the next one will.
+func _settle_restore(asked: int) -> void:
+	if _unsure.is_empty():
+		return
+	var row := restore_row(ledger, int(_unsure.from))
+	if not row.is_empty():
+		_unsure = {}
+		_set_restored(int(row.bonus_back))
+	elif asked - int(_unsure.ms) >= RESTORE_SETTLE_MS:
+		_unsure = {}
 
 
 ## The coins of this account's own welcome bonus that a recovery gave back (recover's answer:
@@ -1424,6 +1519,9 @@ func forget() -> void:
 	_since = 0
 	_seen = {}
 	bonus_due = {}
+	restored = {}                        # (a RESTORE COINS answered "net" just above: nothing to settle)
+	_unsure = {}
+	_settle_ask = false
 	_set_coins(-1)                       # (and the wallets "--" until the new account's answer)
 	drop_recovery(recovery_path)
 	drop_order()
