@@ -15,15 +15,26 @@
 # HOW IT WORKS. A slot is a persistent Unity project folder ($UW_SLOT_DIR/<n>) with a warm Library. A run
 # takes a free slot (flock; at most $UW_SLOTS at once) and waits while $UW_EDITORS_MAX Unity Editors
 # already run on this machine (Unity Personal's licence limit; asset import workers do not count). It
-# mirrors the worktree's Assets, Packages and ProjectSettings into the slot (rsync --delete), runs the
-# Editor in batch mode (no graphics, Android as the build target) under a timeout, and prints the result.
+# mirrors the worktree's Assets, Packages, ProjectSettings and Goldens (the golden files tests read; not
+# imported, never shipped) into the slot (rsync --delete), runs the Editor in batch mode (no graphics,
+# Android as the build target) under a time limit, and prints the result.
 # Unity writes a .meta for every new file: uwrun copies new .meta files back into the worktree (it never
 # overwrites one) - commit them with the file. Packages/packages-lock.json too, when Unity changed it.
-# Whatever happens (an error, a timeout, Ctrl-C, the caller killed), no Editor of the slot is left running.
-# The whole Editor log stays in the slot: $UW_SLOT_DIR/<n>/Logs/uwrun-<command>.log (the path is printed).
+# Each run's Editor log (and the test results) is copied into the worktree's Logs/ folder (git-ignored),
+# with the slot's paths turned into the worktree's, and uwrun prints that path: read and edit your own
+# files, never the slot's (the next run there overwrites them).
+# Whatever happens (an error, a timeout, Ctrl-C, uwrun itself killed, even with SIGKILL), no Editor of the
+# run is left running: the run's command has its own time limit (timeout, which holds when uwrun is gone)
+# and gets SIGTERM as soon as uwrun dies, and a run that finds a slot still held by what a dead uwrun left
+# running stops it. uwrun stops only what it started (each run's command, and all that it starts, carry
+# UW_RUN_TOKEN and UW_RUN_SLOT_DIR in their environment): never a program that merely names the slot (a
+# tail of its log), never its callers, and never the services Unity shares between Editors (its licensing
+# client, the C# compiler server: Unity stops those itself).
 # The Android build's Gradle runs with its own home (UW_GRADLE_HOME, default $UW_SLOT_DIR/gradle; its
 # download cache is shared by the slots); the first build downloads Unity's Gradle dependencies (the
 # Android Gradle plugin and AndroidX) from Google's Maven, the Gradle plugin portal and Maven Central.
+# The APK is signed with Unity's debug key; no signing key or password ever reaches Unity or Gradle (they
+# write them into the slot in plain text): Tools/build_apk.sh signs a release build with apksigner.
 #
 # EXIT CODES (a script can trust them): 0 ok | 1 failed (compile errors, failing tests, the build failed)
 #   2 usage | 3 setup problem (env.sh, the project or a tool missing) | 4 timed out | 5 no slot in time
@@ -43,15 +54,91 @@ for v in UNITY_EDITOR UNITY_CLI UW_SLOT_DIR; do
   [ -n "${!v:-}" ] || fail_setup "$v is not set in $UW_ENV"
 done
 [ -x "$UNITY_EDITOR" ] || fail_setup "no Unity Editor at $UNITY_EDITOR"
-command -v rsync > /dev/null || fail_setup "rsync is missing (apt-get install -y rsync)"
-command -v flock > /dev/null || fail_setup "flock is missing (util-linux)"
+for tool in rsync flock setsid timeout python3; do
+  command -v "$tool" > /dev/null || fail_setup "$tool is missing (rsync: apt-get install -y rsync; flock, setsid: util-linux; timeout: coreutils)"
+done
 SLOTS="${UW_SLOTS:-2}"
 EDITORS_MAX="${UW_EDITORS_MAX:-3}"
 WAIT_S="${UW_WAIT_S:-5400}"
 export DO_NOT_TRACK=1 UNITY_NO_BANNER=1 UNITY_NON_INTERACTIVE=1
+# No signing key, password or key path of a caller reaches Unity or Gradle; UW_RUN_* belong to one run.
+unset WA_KEYSTORE WA_KEY_ALIAS WA_KEY_PASS_FILE LW_KEYSTORE LW_KEY_PASS UW_RUN_SLOT_DIR UW_RUN_TOKEN
 
 CMD="${1:-}"
 [ $# -gt 0 ] && shift
+
+# A process's start time (clock ticks after boot): with its PID it names the process, even after the PID
+# is reused.
+start_time() {
+  local s
+  s="$(cat "/proc/$1/stat" 2> /dev/null)" || return 1
+  s="${s##*) }"
+  # shellcheck disable=SC2086
+  set -- $s
+  [ $# -ge 20 ] || return 1
+  printf '%s\n' "${20}"
+}
+
+# This run's token (in the environment of everything the run starts) and the processes a sweep spares:
+# uwrun itself and every process above it (the caller's shell, its tool).
+TOKEN="$$.$(start_time $$)"
+SPARE=" $$ "
+p=$$
+while p="$(awk '/^PPid:/ {print $2}' "/proc/$p/status" 2> /dev/null)" && [ -n "$p" ] && [ "$p" -gt 1 ]; do
+  SPARE+="$p "
+done
+
+# "pid:start" of every process whose environment holds the entry (NAME=VALUE), except uwrun, its callers
+# and the services Unity shares between Editors and stops itself (its licensing client serves every
+# Editor of the machine; the C# compiler server too).
+env_pids() {
+  local f pid args start
+  for f in $(grep -lzxF -- "$1" /proc/[0-9]*/environ 2> /dev/null); do
+    pid="${f#/proc/}"
+    pid="${pid%/environ}"
+    case "$SPARE" in *" $pid "*) continue ;; esac
+    args="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2> /dev/null)" || continue
+    case "$args" in *Unity.Licensing.Client* | *VBCSCompiler*) continue ;; esac
+    start="$(start_time "$pid")" || continue
+    printf '%s:%s\n' "$pid" "$start"
+  done
+  return 0
+}
+
+# Those of the given "pid:start" still running (the same process, not a new one with its PID).
+alive_of() {
+  local e
+  for e in "$@"; do
+    [ "$(start_time "${e%%:*}" 2> /dev/null)" = "${e#*:}" ] && printf '%s\n' "$e"
+  done
+  return 0
+}
+
+# Stops every process whose environment holds the entry: SIGTERM (again each second for the processes a
+# dying run still starts), SIGKILL for those left after 8 s. With "once": only the processes there at the
+# start (when another run may take the slot meanwhile).
+sweep() {
+  local entry="$1" once="${2:-}" i
+  local -a procs=() left=()
+  mapfile -t procs < <(env_pids "$entry")
+  [ "${#procs[@]}" -gt 0 ] || return 0
+  kill -TERM "${procs[@]%%:*}" 2> /dev/null
+  for i in 1 2 3 4 5 6 7 8; do
+    sleep 1
+    if [ -n "$once" ]; then
+      mapfile -t left < <(alive_of "${procs[@]}")
+    else
+      mapfile -t left < <(env_pids "$entry")
+      [ "${#left[@]}" -gt 0 ] && kill -TERM "${left[@]%%:*}" 2> /dev/null
+    fi
+    [ "${#left[@]}" -gt 0 ] || return 0
+    procs=("${left[@]}")
+  done
+  mapfile -t left < <(alive_of "${procs[@]}")
+  [ "${#left[@]}" -gt 0 ] && kill -KILL "${left[@]%%:*}" 2> /dev/null
+  sleep 1
+  return 0
+}
 
 # The Unity project in a worktree (or the project itself), as an absolute path.
 find_project() {
@@ -77,45 +164,18 @@ count_editors() {
   printf '%s\n' "$n"
 }
 
-# Is an Editor of this slot running (its -projectPath is the slot)?
-slot_editor_running() {
-  local pid
-  for pid in $(pgrep -x Unity 2> /dev/null); do
-    tr '\0' ' ' < "/proc/$pid/cmdline" 2> /dev/null | grep -qE -- "$SLOT_DIR( |/|\$)" && return 0
+# Does this run's Unity Editor run yet (it counts for the licence from then on)?
+run_editor_running() {
+  local e
+  for e in $(env_pids "UW_RUN_TOKEN=$TOKEN"); do
+    [ "$(cat "/proc/${e%%:*}/comm" 2> /dev/null)" = Unity ] && return 0
   done
   return 1
 }
 
-# The processes that still work for the slot: the slot in their command line (the Editor, its workers and
-# compilers), and the Gradle processes of its Android build (Unity passes our environment on to Gradle, so
-# they carry UW_RUN_SLOT_DIR; their command lines do not name the slot).
-slot_pids() {
-  local dir="$1" p
-  pgrep -f -- "$dir( |/|\$)" 2> /dev/null
-  for p in $(pgrep -f -- "org\.gradle\." 2> /dev/null); do
-    tr '\0' '\n' < "/proc/$p/environ" 2> /dev/null | grep -qxF -- "UW_RUN_SLOT_DIR=$dir" && printf '%s\n' "$p"
-  done
-  return 0
-}
-
-# Kills every process that still works for the slot.
-sweep_slot() {
-  local dir="$1" i pids
-  pids="$(slot_pids "$dir" | grep -vxF "$$")"
-  [ -n "$pids" ] || return 0
-  for i in 1 2 3; do
-    # shellcheck disable=SC2086
-    kill -TERM $pids 2> /dev/null || true
-    sleep 2
-    pids="$(slot_pids "$dir" | grep -vxF "$$")"
-    [ -n "$pids" ] || return 0
-  done
-  # shellcheck disable=SC2086
-  kill -KILL $pids 2> /dev/null || true
-}
-
 SLOT=""
 SLOT_DIR=""
+PROJECT=""
 RUN_PID=""
 START_HELD=0
 cleanup() {
@@ -125,12 +185,55 @@ cleanup() {
     sleep 3
     kill -KILL -- "-$RUN_PID" 2> /dev/null || true
   fi
-  [ -n "$SLOT_DIR" ] && sweep_slot "$SLOT_DIR"
-  [ -n "$SLOT" ] && rm -f "$UW_SLOT_DIR/$SLOT.owner"
+  # (before the slot's lock goes: no other run starts here while something of this one still runs)
+  if [ -n "$SLOT" ]; then
+    sweep "UW_RUN_TOKEN=$TOKEN"
+    grep -qsF " $TOKEN " "$UW_SLOT_DIR/$SLOT.owner" && rm -f "$UW_SLOT_DIR/$SLOT.owner"
+  fi
   return $rc
 }
 trap cleanup EXIT
 trap 'say "interrupted"; exit 130' INT TERM HUP
+
+# The owner file of a slot: "<uwrun pid> <run token> <UTC time> <command> <project>" (an older uwrun
+# wrote no token).
+write_owner() {
+  printf '%s %s %s %s %s\n' "$$" "$TOKEN" "$(date -u +%FT%TZ)" "$CMD" "$PROJECT" > "$UW_SLOT_DIR/$1.owner.$$" \
+    && mv -f "$UW_SLOT_DIR/$1.owner.$$" "$UW_SLOT_DIR/$1.owner"
+}
+
+# Prints why slot $1's owner is gone ("" while it lives): a busy slot whose uwrun is gone was killed with
+# SIGKILL (its trap never ran) and is held by what it left running.
+dead_owner() {
+  local pid tok rest
+  read -r pid tok rest 2> /dev/null < "$UW_SLOT_DIR/$1.owner" || return 0
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 0
+  if [[ "$tok" =~ ^[0-9]+\.[0-9]+$ ]]; then
+    [ "$(start_time "$pid" 2> /dev/null)" = "${tok#*.}" ] || printf 'uwrun %s is gone\n' "$pid"
+  else
+    kill -0 "$pid" 2> /dev/null || printf 'uwrun %s is gone\n' "$pid"
+  fi
+}
+
+# Stops what a dead uwrun left running in slot $1 (that frees its lock). True when its owner was dead
+# (once per dead owner: after that the slot is simply busy).
+CLEARED=" "
+clear_orphan() {
+  local i="$1" why pid tok rest
+  why="$(dead_owner "$i")"
+  [ -n "$why" ] || return 1
+  read -r pid tok rest 2> /dev/null < "$UW_SLOT_DIR/$i.owner" || return 1
+  case "$CLEARED" in *" $i:$pid:$tok "*) return 1 ;; esac
+  CLEARED+="$i:$pid:$tok "
+  say "slot $i: $why; stopping what its run left running"
+  if [[ "$tok" =~ ^[0-9]+\.[0-9]+$ ]]; then
+    sweep "UW_RUN_TOKEN=$tok"
+  else
+    # (an older uwrun's run: its processes carry only the slot; the slot is still held, so all are its)
+    sweep "UW_RUN_SLOT_DIR=$UW_SLOT_DIR/$i" once
+  fi
+  return 0
+}
 
 # Takes a free slot (SLOT, SLOT_DIR; its lock on fd 8) once the licence allows another Editor; holds the
 # start lock (fd 9) until the Editor runs, so two runs never both take the last licence place.
@@ -141,23 +244,24 @@ acquire_slot() {
   while :; do
     for i in $(seq 1 "$SLOTS"); do
       exec 8> "$UW_SLOT_DIR/$i.lock"
-      if flock -n 8; then
-        exec 9> "$UW_SLOT_DIR/start.lock"
-        until flock -w 5 9; do   # (in steps, so a signal to uwrun is handled while it waits)
-          [ $(($(date +%s) - started)) -lt "$WAIT_S" ] || { say "no free slot within ${WAIT_S}s"; exit 5; }
-        done
-        if [ "$(count_editors)" -lt "$EDITORS_MAX" ]; then
-          SLOT="$i"
-          SLOT_DIR="$UW_SLOT_DIR/$i"
-          START_HELD=1
-          printf '%s %s %s %s\n' "$$" "$(date -u +%FT%TZ)" "$CMD" "$PROJECT" > "$UW_SLOT_DIR/$i.owner"
-          return 0
-        fi
-        exec 9>&-
+      if ! flock -n 8 && ! { clear_orphan "$i" && flock -w 15 8; }; then
         exec 8>&-
-        break
+        continue
       fi
+      exec 9> "$UW_SLOT_DIR/start.lock"
+      until flock -w 5 9; do   # (in steps, so a signal to uwrun is handled while it waits)
+        [ $(($(date +%s) - started)) -lt "$WAIT_S" ] || { say "no free slot within ${WAIT_S}s"; exit 5; }
+      done
+      if [ "$(count_editors)" -lt "$EDITORS_MAX" ]; then
+        SLOT="$i"
+        SLOT_DIR="$UW_SLOT_DIR/$i"
+        START_HELD=1
+        write_owner "$i"
+        return 0
+      fi
+      exec 9>&-
       exec 8>&-
+      break
     done
     if [ "$said" = 0 ]; then
       say "waiting for a Unity slot (all $SLOTS busy, or $EDITORS_MAX Editors running: Unity Personal's limit) ..."
@@ -184,6 +288,12 @@ sync_in() {
   for part in Assets Packages ProjectSettings; do
     rsync -a --delete --exclude=/PackageManager.policy "$PROJECT/$part/" "$SLOT_DIR/$part/" || fail_setup "could not copy $part into slot $SLOT"
   done
+  # The golden files (LoneWolfArena/Unity/Goldens, outside Assets): tests find them from the project folder.
+  if [ -d "$PROJECT/Goldens" ]; then
+    rsync -a --delete "$PROJECT/Goldens/" "$SLOT_DIR/Goldens/" || fail_setup "could not copy Goldens into slot $SLOT"
+  else
+    rm -rf "$SLOT_DIR/Goldens"
+  fi
   rm -f "$SLOT_DIR/Temp/UnityLockfile"
 }
 
@@ -204,23 +314,46 @@ copy_back() {
   return 0
 }
 
-# Runs a command in its own process group under a timeout. Sets RC (124 = timed out). The command keeps
-# the slot's lock (fd 8: no second Editor on this slot while it lives, even if uwrun is killed) but not
-# the start lock (fd 9), which goes as soon as its Editor runs.
+# A file of the run (log, results) into the worktree's Logs/ (git-ignored), with the slot's paths turned
+# into the worktree's; prints the copy's path (the slot's when the worktree cannot take it).
+keep() {
+  local from="$1" to="$PROJECT/Logs/${1##*/}"
+  rm -f "$to"   # (never the last run's copy)
+  if [ -f "$from" ] && mkdir -p "$PROJECT/Logs" 2> /dev/null \
+    && python3 -c 'import sys
+data = open(sys.argv[1], "rb").read().replace(sys.argv[3].encode() + b"/", sys.argv[4].encode() + b"/")
+open(sys.argv[2], "wb").write(data)' "$from" "$to" "$SLOT_DIR" "$PROJECT" 2> /dev/null; then
+    printf '%s\n' "$to"
+  else
+    printf '%s\n' "$from"
+  fi
+}
+
+# Runs a command in its own session under a time limit. Sets RC (124 = timed out). The command keeps the
+# slot's lock (fd 8: no second Editor on this slot while it lives) but not the start lock (fd 9), which
+# goes as soon as its Editor runs. Its own limit (timeout, $1 + 60 s) holds even when uwrun is gone, and
+# setpriv's parent-death signal stops it as soon as uwrun dies, even by SIGKILL.
 run_timed() {
   local limit="$1" out="$2"
   shift 2
-  setsid "$@" > "$out" 2>&1 < /dev/null 9>&- &
+  local -a guard=(timeout -k 30 "$((limit + 60))")
+  if command -v setpriv > /dev/null; then
+    guard=(setpriv --pdeathsig TERM "${guard[@]}")
+  fi
+  UW_RUN_SLOT_DIR="$SLOT_DIR" UW_RUN_TOKEN="$TOKEN" setsid "${guard[@]}" "$@" > "$out" 2>&1 < /dev/null 9>&- &
   RUN_PID=$!
-  local t=0 shown=0
+  local t=0 shown=0 w
   while kill -0 "$RUN_PID" 2> /dev/null; do
-    if [ "$START_HELD" = 1 ] && { [ "$t" -ge 30 ] || slot_editor_running; }; then
+    if [ "$START_HELD" = 1 ] && { [ "$t" -ge 30 ] || run_editor_running; }; then
       release_start_lock   # (the Editor counts now: the next run sees it)
     fi
     if [ "$t" -ge "$limit" ]; then
       say "timed out after ${limit}s: stopping the Editor"
       kill -TERM -- "-$RUN_PID" 2> /dev/null || true
-      sleep 10
+      for w in 1 2 3 4 5 6 7 8 9 10; do
+        kill -0 "$RUN_PID" 2> /dev/null || break
+        sleep 1 8>&- 9>&-
+      done
       kill -KILL -- "-$RUN_PID" 2> /dev/null || true
       wait "$RUN_PID" 2> /dev/null
       RUN_PID=""
@@ -232,7 +365,7 @@ run_timed() {
       say "... ${t}s"
       shown=$t
     fi
-    sleep 2
+    sleep 2 8>&- 9>&-   # (uwrun's own helpers never hold the slot after uwrun is gone)
     t=$((t + 2))
   done
   wait "$RUN_PID"
@@ -259,9 +392,9 @@ editor() {
 prepare() {
   PROJECT="$(find_project "${1:-}")" || fail_setup "no Unity project in '${1:-}' (want a worktree with LoneWolfArena/Unity, or the project)"
   acquire_slot
-  export UW_RUN_SLOT_DIR="$SLOT_DIR"
   cd / || exit 3   # (every path is absolute from here; uwrun never works inside a slot)
-  sweep_slot "$SLOT_DIR"
+  # (whatever an earlier run of this slot left running: nothing else starts here while we hold the slot)
+  sweep "UW_RUN_SLOT_DIR=$SLOT_DIR"
   say "slot $SLOT: $PROJECT"
   sync_in
 }
@@ -294,27 +427,55 @@ gradle_setup() {
   export GRADLE_USER_HOME="$home"
 }
 
+# The release key never goes to Unity: Unity writes the signing settings of a build in plain text into
+# the slot (Bee's input data, the Gradle project) and Gradle compiles them into the shared Gradle home.
+# After every build: if a keystore, alias or password reached those files, they are deleted (Gradle's
+# compiled build scripts too) and the build fails.
+signing_leak_check() {
+  local home="${UW_GRADLE_HOME:-$UW_SLOT_DIR/gradle}" f found=""
+  for f in "$SLOT_DIR"/Library/Bee/Player*-inputdata.json; do
+    [ -f "$f" ] || continue
+    if grep -qaE '"UseCustomKeystore":[[:space:]]*true|"(KeystorePath|KeystoreName|KeystorePassword|KeystoreAliasName|KeystoreAliasPassword)":[[:space:]]*"[^"]' "$f"; then
+      found+=" ${f#"$SLOT_DIR"/}"
+    fi
+  done
+  if [ -d "$SLOT_DIR/Library/Bee/Android" ] \
+    && grep -rlqaE --include='*.gradle' --include='*.kts' --include='*.properties' 'storeFile|storePassword|keyPassword|keyAlias' "$SLOT_DIR/Library/Bee/Android"; then
+    found+=" Library/Bee/Android (the Gradle project)"
+  fi
+  [ -n "$found" ] || return 0
+  say "ERROR: signing settings reached Unity's build files:$found"
+  rm -rf "$SLOT_DIR"/Library/Bee/Player*-inputdata.json "$SLOT_DIR/Library/Bee/Android"
+  rm -rf "$home"/caches/*/groovy-dsl "$home"/caches/*/kotlin-dsl "$home"/caches/jars-9 "$home"/caches/*/scripts "$home"/caches/*/scripts-remapped
+  say "deleted them and Gradle's compiled build scripts. The release key never goes to Unity: build with the debug key (no custom keystore in PlayerSettings); Tools/build_apk.sh --release signs the APK with apksigner"
+  return 1
+}
+
 case "$CMD" in
   compile)
     [ $# -eq 1 ] || usage
     prepare "$1"
+    # Every script of ours counts as changed, so Unity recompiles all our assemblies and repeats their
+    # warnings (an unchanged assembly is not recompiled: its warnings would not show).
+    find "$SLOT_DIR/Assets/WolfArena" -name '*.cs' -exec touch {} + 2> /dev/null
     LOG="$SLOT_DIR/Logs/uwrun-compile.log"
     rm -f "$LOG"   # (a run that dies early never shows the last run's messages)
     started=$(date +%s)
     editor "${UW_TIMEOUT:-1200}" "$SLOT_DIR/Logs/uwrun-compile.out" "$LOG" -executeMethod WolfArena.EditorTools.BuildTools.CompileCheck
     copy_back
+    KEPT="$(keep "$LOG")"
     msgs="$(compiler_messages "$LOG")"
     errors=$(grep -c ': error ' <<< "$msgs" || true)
     warnings=$(grep -c ': warning ' <<< "$msgs" || true)
     [ -n "$msgs" ] && printf '%s\n' "$msgs"
     grep -a "WOLFARENA player scripts" "$LOG" | tail -1
     secs=$(($(date +%s) - started))
-    if [ "$RC" = 124 ]; then say "compile TIMED OUT (${secs}s); log: $LOG"; exit 4; fi
+    if [ "$RC" = 124 ]; then say "compile TIMED OUT (${secs}s); log: $KEPT"; exit 4; fi
     if [ "$RC" = 0 ] && [ "$errors" = 0 ]; then
-      say "compile OK: 0 errors, $warnings warnings in Assets (${secs}s); log: $LOG"
+      say "compile OK: 0 errors, $warnings warnings in Assets (${secs}s); log: $KEPT"
       exit 0
     fi
-    say "compile FAILED: $errors errors, $warnings warnings, Editor exit $RC (${secs}s); log: $LOG"
+    say "compile FAILED: $errors errors, $warnings warnings, Editor exit $RC (${secs}s); log: $KEPT"
     exit 1
     ;;
   test)
@@ -325,20 +486,22 @@ case "$CMD" in
     LOG="$SLOT_DIR/Logs/uwrun-test.log"
     rm -f "$LOG"
     XML="$SLOT_DIR/Logs/uwrun-test-results.xml"
-    rm -f "$XML"
+    rm -f "$XML" "$PROJECT/Logs/uwrun-test-results.xml"
     extra=()
     [ -n "${3:-}" ] && extra=(-testFilter "$3")
     started=$(date +%s)
     editor "${UW_TIMEOUT:-2400}" "$SLOT_DIR/Logs/uwrun-test.out" "$LOG" -runTests -testPlatform "$platform" -testResults "$XML" "${extra[@]}"
     copy_back
+    KEPT="$(keep "$LOG")"
     secs=$(($(date +%s) - started))
-    if [ "$RC" = 124 ]; then say "test TIMED OUT (${secs}s); log: $LOG"; exit 4; fi
+    if [ "$RC" = 124 ]; then say "test TIMED OUT (${secs}s); log: $KEPT"; exit 4; fi
     if [ ! -s "$XML" ]; then
       compiler_messages "$LOG"
-      say "test FAILED: no results (compile errors, or the run broke), Editor exit $RC (${secs}s); log: $LOG"
+      say "test FAILED: no results (compile errors, or the run broke), Editor exit $RC (${secs}s); log: $KEPT"
       exit 1
     fi
-    python3 - "$XML" "$platform" "$secs" << 'PY'
+    RESULTS="$(keep "$XML")"
+    python3 - "$RESULTS" "$platform" "$secs" << 'PY'
 import sys
 import xml.etree.ElementTree as ET
 path, platform, secs = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -362,7 +525,7 @@ print("uwrun: test %s %s: %s tests, %s passed, %s failed, %s skipped, %s inconcl
 sys.exit(0 if failed == "0" and int(total) > 0 else 1)
 PY
     rc=$?
-    say "results: $XML; log: $LOG"
+    say "results: $RESULTS; log: $KEPT"
     exit $rc
     ;;
   apk)
@@ -384,17 +547,23 @@ PY
       --execute-method WolfArena.EditorTools.BuildTools.BuildApk --output "$built" --editor-path "$UNITY_EDITOR" \
       --log-file "$LOG" --no-tail --android-export-type apk --no-accelerator --args "-silent-crashes"
     copy_back
+    KEPT="$(keep "$LOG")"
     secs=$(($(date +%s) - started))
+    if ! signing_leak_check; then
+      rm -f "$built"
+      say "apk FAILED: signing settings reached Unity (${secs}s); log: $KEPT"
+      exit 1
+    fi
     compiler_messages "$LOG" | grep -a ': error ' || true
     grep -aE "WOLFARENA (settings|apk)" "$LOG" | tail -5
-    if [ "$RC" = 124 ]; then say "apk TIMED OUT (${secs}s); log: $LOG"; exit 4; fi
+    if [ "$RC" = 124 ]; then say "apk TIMED OUT (${secs}s); log: $KEPT"; exit 4; fi
     if [ "$RC" != 0 ] || [ ! -s "$built" ]; then
       grep -aE "^(Error|BuildFailedException|.*Exception:|FAILURE:|> |\* What went wrong)" "$LOG" | awk '!seen[$0]++' | head -20
-      say "apk FAILED: exit $RC (${secs}s); log: $LOG"
+      say "apk FAILED: exit $RC (${secs}s); log: $KEPT"
       exit 1
     fi
     cp -p "$built" "$out" || fail_setup "could not write $out"
-    say "apk OK: $out ($(stat -c %s "$out") bytes, ${secs}s); log: $LOG"
+    say "apk OK: $out ($(stat -c %s "$out") bytes, ${secs}s); log: $KEPT"
     exit 0
     ;;
   setup)
@@ -404,15 +573,16 @@ PY
     rm -f "$LOG"
     started=$(date +%s)
     editor "${UW_TIMEOUT:-1800}" "$SLOT_DIR/Logs/uwrun-setup.out" "$LOG" -executeMethod WolfArena.EditorTools.BuildTools.Setup
+    KEPT="$(keep "$LOG")"
     msgs="$(compiler_messages "$LOG")"
     [ -n "$msgs" ] && printf '%s\n' "$msgs"
     grep -aE "WOLFARENA setup" "$LOG" | tail -20
-    if [ "$RC" != 0 ]; then say "setup FAILED: exit $RC; log: $LOG"; exit 1; fi
+    if [ "$RC" != 0 ]; then say "setup FAILED: exit $RC; log: $KEPT"; exit 1; fi
     # The settings Unity wrote, and every asset it made, go back into the worktree.
     rsync -a "$SLOT_DIR/ProjectSettings/" "$PROJECT/ProjectSettings/"
     rsync -a "$SLOT_DIR/Assets/" "$PROJECT/Assets/"
     cp -p "$SLOT_DIR/Packages/packages-lock.json" "$PROJECT/Packages/" 2> /dev/null || true
-    say "setup OK ($(($(date +%s) - started))s): ProjectSettings, new assets and packages-lock.json copied back; review git status"
+    say "setup OK ($(($(date +%s) - started))s): ProjectSettings, new assets and packages-lock.json copied back; review git status; log: $KEPT"
     exit 0
     ;;
   status)
@@ -420,7 +590,8 @@ PY
     say "Unity Editors running: $(count_editors) (licence limit $EDITORS_MAX); slots: $SLOTS"
     for i in $(seq 1 "$SLOTS"); do
       if [ -f "$UW_SLOT_DIR/$i.lock" ] && ! flock -n "$UW_SLOT_DIR/$i.lock" true 2> /dev/null; then
-        say "slot $i: busy - $(cat "$UW_SLOT_DIR/$i.owner" 2> /dev/null || echo '?')"
+        why="$(dead_owner "$i")"
+        say "slot $i: busy - $(cat "$UW_SLOT_DIR/$i.owner" 2> /dev/null || echo '?')${why:+ ($why: the next run stops what it left running)}"
       else
         say "slot $i: free$([ -d "$UW_SLOT_DIR/$i/Library" ] && echo ' (warm Library)')"
       fi

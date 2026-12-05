@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs this worktree's Tools/uwrun.sh as the machine's shared `uwrun` (core lane / integrator only;
-# run it again after a change to uwrun.sh is merged). Every lane then calls the same copy:
+# run it again after a change to uwrun.sh is merged; it runs Tools/test_uwrun.sh first and installs nothing
+# when that fails). Every lane then calls the same copy:
 #   UW_ENV=<this machine's env.sh> Tools/install_uwrun.sh
 # It writes $UW_BIN/uwrun.sh (the tool) and $UW_LAUNCHER (a two-line launcher that sets UW_ENV), and
 # links /usr/local/bin/uwrun to the launcher when it can, so `uwrun` works in any shell.
@@ -11,6 +12,9 @@ set -euo pipefail
 : "${UW_BIN:?set UW_BIN in env.sh}" "${UW_LAUNCHER:?set UW_LAUNCHER in env.sh}"
 here="$(cd "$(dirname "$0")" && pwd -P)"
 bash -n "$here/uwrun.sh"
+# The self-test first (stand-ins for Unity, a temporary slot folder; a minute or two): a broken uwrun
+# never reaches the lanes.
+bash "$here/test_uwrun.sh" || { echo "install_uwrun: the self-test failed: nothing installed"; exit 1; }
 mkdir -p "$UW_BIN" "$(dirname "$UW_LAUNCHER")"
 install -m 755 "$here/uwrun.sh" "$UW_BIN/uwrun.sh.new"
 mv -f "$UW_BIN/uwrun.sh.new" "$UW_BIN/uwrun.sh"
