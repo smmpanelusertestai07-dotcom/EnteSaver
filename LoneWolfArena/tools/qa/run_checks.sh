@@ -19,6 +19,9 @@
 #                          first, kept by name, follows changes), lists that scroll from any row,
 #                          56 px touch targets, a challenge that waits behind an open question
 #                          and is declined by back (headless: every check, no pictures)
+#   tests/shots_restore.gd the account back after a reinstall, as a player sees it (a fake server):
+#                          the guest note, WELCOME BACK with the account's card, the lobby's toast
+#                          once, ACCOUNT, DELETE MY DATA with the server out of reach
 #   tests/anim_check.gd    every clip merged, toe fix, swap timing, flinch limit, grenade release
 #   tests/bot_check.gd     grenade arc accuracy, the bot survives the closing zone
 #   tests/flow_soak.gd     several matches in one process: no leaks, corpses stay on the floor
@@ -105,6 +108,7 @@ if [ "${1:-}" != "quick" ]; then
   step head_share godot --headless --path . -- --autotest=script:res://tests/head_share_check.gd
   step login godot --headless --path . -- --autotest=script:res://tests/login_check.gd
   step profile godot --headless --path . -- --autotest=script:res://tests/shots_profile.gd
+  step restore godot --headless --path . -- --autotest=script:res://tests/shots_restore.gd
   step anim godot --headless --path . -- --autotest=script:res://tests/anim_check.gd
   step bot godot --headless --path . -- --autotest=script:res://tests/bot_check.gd
   step soak env LW_ROUNDS=4 godot --headless --path . -- --autotest=script:res://tests/flow_soak.gd
