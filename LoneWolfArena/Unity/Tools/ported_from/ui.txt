@@ -1,0 +1,7 @@
+# The ui lane's ported Godot files (PLAN 3.4): "<path> <pin> <the file's last commit at the pin>", then what of
+# it is ported and where. When the pin moves: merge ulane/core, port what changed in these files, make the goldens
+# again whose sources changed (Godot 4.7.2 headless with Goldens/UI/make_ui.gd; its "sources" lists them), update
+# these lines.
+project.godot 19eeff1 fc3a8b7   display/window: the 1280 x 720 canvas, stretch canvas_items + aspect expand: Scripts/UI/UiRoot.cs (PanelSettings)
+scripts/ui.gd 19eeff1 faf0b6b   so far font() and FONT_FILES (Scripts/UI/UiFonts.cs, IUiFonts), margins_for_test, keep_clear_of_cutout, pad_clear_of_cutout, _follow_cutout, safe_margins (Scripts/UI/UiKit.Cutout.cs); the rest of the kit is STEP 1c-1d and STEP 2
+# Godot tests ported (cases): none yet (tests/ui3_unit.gd, menus_unit.gd, login_check.gd, flow_soak.gd: STEP 1c onwards).
