@@ -9,7 +9,8 @@
 ##   XDG_DATA_HOME=<scratch>/xdg godot --headless --path <scratch>/proj -s <this file> -- <output folder>
 ## The output folder is an argument, so no machine path is ever written into a golden. It exits 0 only when
 ## every file was written and Godot printed no error that a case did not expect. Run it again (and commit what
-## changed) whenever the engine version changes.
+## changed) whenever the engine version changes; when case_table.json changed, also run make_case_table_cs.py
+## (GStr's case tables are generated from it: see that script's header).
 ##
 ## THE ENCODING. Every golden is plain ASCII JSON with one case per line, so any JSON reader reads it: the C#
 ## tests never need the code under test (GodotJson) to read their expectations.
@@ -101,7 +102,11 @@ const NUMBER_TEXTS := ["0", "-0", "+0", "1", "-1", "+1", "01", "007", "00012", "
 	"16.666666666666668", "0.016666666666666666", "100000000000000000000.0", "0.0000001", "deadbeef",
 	"DEADBEEF", "0xdeadbeef", "0xDEADBEEF", "-0x1", "0x", "ffffffffffffffff", "7fffffffffffffff",
 	"10000000000000000", "0123456789abcdef", "g", "1.5f", "1d", "\u0661\u0662\u0663", "\uFF11\uFF12",
-	"\u00b2", "\u00bd", "1\u00a0000"]
+	"\u00b2", "\u00bd", "1\u00a0000",
+	# Added for GStr (STEP 1c): the hex prefix, signs and overflow of hex_to_int and is_valid_hex_number.
+	"0x1", "+0x1", "0X1", "x1", "-0x", "-ff", "+ff", "fF", "0xFF", "0xff", "-0xff", "+0xff", "0x-1", "0x+1",
+	"0x0x1", "0xg", "0b1", "1_0", "1e+-5", "1e5.5", "00", "-.", "8000000000000000", "-8000000000000000",
+	"-8000000000000001", "0x8000000000000000", "-0x8000000000000000", "123456789abcdef0", "fffffffffffffffff"]
 
 ## Texts for the JSON reader (valid and invalid); deep nesting is added in _make_json_parse.
 const JSON_TEXTS := ["0", "-0", "1", "-1", "1.5", "-1.5", "1e3", "1E3", "1e+3", "1e-3", "1.5e2", "-1.5E-2", "0.1",
@@ -138,9 +143,49 @@ const FORMATS := [["%s", ["abc"]], ["%s", [1]], ["%s", [1.0]], ["%s", [-0.0]], [
 	["%dm %02ds", [3, 7]], ["%s/%s", [1, 2]], ["[%s]", [[]]], ["%s", [[[1], {"a": [null]}]]], ["%c", [1.5]],
 	["%d", ["x"]], ["%d", []], ["%s %s", ["a"]], ["%s", ["a", "b"]], ["%q", [1]], ["%", [1]], ["abc%", []],
 	["%c", [-1]], ["%c", ["ab"]], ["%c", [0xD800]], ["%c", [0x110000]], ["%..2f", [1.0]], ["%*d", ["x", 1]],
-	["%d", [null]], ["%f", ["1.5"]], ["%x", [true]], ["% 5d|", [42]]]
+	["%d", [null]], ["%f", ["1.5"]], ["%x", [true]], ["% 5d|", [42]],
+	# Added for GStr (STEP 1c), from probes of this Godot build. The "u" flag stays on for the rest of the format
+	# (Godot never resets it); INT64_MIN keeps one minus sign.
+	["%ux %x", [-1, -1]], ["%ud %d", [-1, -1]], ["%5d|", [-9223372036854775807 - 1]],
+	["%025d", [-9223372036854775807 - 1]], ["%x", [-9223372036854775807 - 1]], ["%o", [-9223372036854775807 - 1]],
+	["%+d", [-9223372036854775807 - 1]], ["%-25d|", [-9223372036854775807 - 1]], ["%uo", [-1]], ["%uX", [-2147483648]],
+	["%uX", [-2147483649]], ["%ud", [-9223372036854775807 - 1]], ["%u+d", [-1]], ["%u05d|", [7]], ["%u5x|", [-1]],
+	["%ux", [4294967296]], ["%+x", [255]], ["%+05x", [-255]], ["%05x", [-255]], ["%-+05d|", [5]], ["%+-5x|", [-255]],
+	["%0-5d|", [42]], ["%00d", [7]], ["%105d|", [1]], ["%-+d|", [0]], ["%+05d", [-5]],
+	# %c: a float or an int64 becomes a C int first (x86-64: NaN and floats outside it give INT32_MIN).
+	["%c", [4294967361]], ["%c", [1e20]], ["%c", [NAN]], ["%c", [-0.5]], ["%c", [0]], ["%c", [true]], ["%c", [""]],
+	["%c", ["\u00e9"]], ["%c", ["\U01F600"]], ["%5c|", ["\U01F600"]], ["%c", [0x10FFFF]], ["%c", [0xDFFF]],
+	["%c", [0xE000]], ["%c", [65.9]], ["%c", [2147483648]], ["%c", [-4294967231]],
+	["%*d|", [-5, 42]], ["%*d|", [5.7, 42]], ["%.*f", [-1, 3.14]], ["%*s|", [3, "a"]], ["%*d", [4294967301, 1]],
+	["%10.3s|", ["abcdef"]], ["%.2d", [5]], ["%.d", [5]], ["%.*f", [40, 1.5]], ["%d", [1e30]], ["%d", [NAN]],
+	["%d", [-1e30]], ["%x", [255.9]], ["%x", [-0.5]], ["%f", [1e300]], ["%.40f", [0.1]], ["%.33f", [0.1]],
+	["%.50f", [1.0]], ["%uf", [-1.5]], ["%.0f", [0.5]], ["%.0f", [1.5]], ["%.0f", [2.5]], ["%.0f", [-0.5]],
+	["%05.1f", [NAN]], ["%-05.1f|", [1.5]], ["%-08.2f|", [-1.5]], ["%+-8.2f|", [1.5]], ["%08.2f", [-INF]],
+	["%+f", [INF]], ["%f", [1.0e-7]], ["%f", [9007199254740993]], ["%1.0f", [5.5]], ["%5%|", []], ["%-%|", []],
+	["%d", [true]], ["%+s|", ["a"]], ["%0s|", ["a"]], ["%s", [0.1]], ["%s", [1e20]], ["%-5s|", ["\U01F600"]],
+	["%05s|", ["\U01F600"]], ["%10", [1]], ["%-", []], ["%.", [1.0]], ["%s%", ["a"]], ["%d %d", [1]], ["%*d", [5]],
+	["%*d", []], ["%c", []], ["%f", []], ["%x", []], ["%s", []], ["%", []], ["%i", [1]], ["%e", [1.0]],
+	["%g", [1.0]], ["%b", [1]], ["%#x", [1]], ["%ld", [1]], ["%f%%", [1]], ["%d.%d", [1, 2]], ["%.2s|", ["abc"]],
+	["%s", [["a\tb"]]], ["%s", [{"k": "v\n\"q\""}]], ["%v", [[1, 2]]], ["%v", [1]],
+	# Positional arguments ("%2$s"): "n$" picks argument n for the value and its "*"; the other conversions go on
+	# with their own count, and every argument must be used.
+	["%1$s", ["a"]], ["%2$s %1$s", ["a", "b"]], ["%1$s %1$s", ["a"]], ["%1$5d|", [7]], ["%$s", ["a"]],
+	["%0$s", ["a"]], ["%3$s", ["a", "b"]], ["%1$s %s", ["a", "b"]], ["%s %1$s", ["a"]], ["%2$s", ["a", "b"]],
+	["%1$*d", [5, 3]], ["%$", []], ["%5$", [1]], ["%-1$s|", ["ab"]], ["%1$.2f", [1.0]], ["%.2$f", [1.0, 2.0]],
+	["%12$s", ["a"]], ["%2$s %s", ["a", "b"]], ["%1$s %2$s %s", ["a", "b"]], ["%1$s %2$s %s", ["a", "b", "c"]],
+	["%2$s %s %s", ["a", "b"]], ["%1$1$s", ["a"]], ["%1$%", ["a"]], ["%d %1$d %d", [5, 6]], ["%1$s", []],
+	["%2$s %2$s", ["a", "b"]], ["%s %3$s %s %s", ["a", "b", "c"]], ["%.*1$f", [2, 1.5]], ["%2$*d %1$d|", [9, 4]],
+	["%2$*d %d|", [3, 4]], ["%*2$d|", [5, 7]], ["%2$.*f %1$d|", [9, 3]], ["%*s %3$s|", [5, "x", "y"]],
+	["%1$0$s|", ["a"]], ["%2$0$s|", ["a", "b"]], ["%$s %s", ["a", "b"]], ["%0$s %s", ["a", "b"]],
+	["%-1$5s|", ["a"]], ["%1$x %1$X", [255]], ["%1$s%%", ["a"]], ["%2$c %c", [66, 65]], ["%2$*s %1$s|", ["ab", 5]]]
 ## fmt % value with a value that is not an Array (Godot treats it as [value]).
-const FORMATS_SINGLE := [["%d", 5], ["%s", "x"], ["%.2f", 1.5], ["%s", {"a": 1}], ["%s", null], ["%05.1f", -2.25]]
+const FORMATS_SINGLE := [["%d", 5], ["%s", "x"], ["%.2f", 1.5], ["%s", {"a": 1}], ["%s", null], ["%05.1f", -2.25],
+	["%d", 5.5], ["%c", 65], ["%x", -1], ["%s", true]]
+## %v with a Vector2 / Vector3 (the port's GVec2 / GVec3): [format, [arguments]].
+const FORMATS_VECTOR := [["%v", [Vector2(1.5, 2)]], ["%v", [Vector3(1, 2, 3)]], ["%5.1v|", [Vector2(1.25, -2)]],
+	["%-7.2v|", [Vector3(-0.5, 0.125, 3)]], ["%07.1v", [Vector2(-1.5, NAN)]], ["%+v", [Vector2(-1, 1)]],
+	["%.0v", [Vector2(0.5, 1.5)]], ["%v", [Vector2(INF, -INF)]], ["%s %v", ["a", Vector2(1, 2)]], ["%.10v", [Vector2(0.1, 1e20)]],
+	["%1$v %1$v", [Vector3(-1, -2, -3)]], ["%*.*v", [9, 3, Vector2(3.14159, -2.5)]], ["%v %v", [Vector2(1, 2)]]]
 
 const SEEDS := [0, 1, 7, 42, 12345, 1234567890123456789, 0x0123456789ABCDEF, -9223372036854775807 - 1, -1]
 const RNG_CALLS := [["randi", []], ["randf", []], ["randf_range", [-8.0, 8.0]], ["randf_range", [0.8, 1.25]],
@@ -657,17 +702,17 @@ func _make_string() -> void:
 	rows = []
 	for s: String in ["5", "-5", "12.5", "-12.5", "abc", "", "0.5", "123", "1e5", "+7", "007", ".5", "-.5", "5.",
 			"1,5", "\U01F600", "-", "--5", " 5"]:
-		for n in [0, 1, 2, 3, 5]:
+		for n in [0, 1, 2, 3, 5, -1, -3]:
 			rows.append([T(s), n, T(s.pad_zeros(n))])
 	S["pad_zeros"] = rows
 	rows = []
 	for s: String in ["5", "5.1", "5.123456", "-5.5", "abc", "", ".5", "1e5", "5.", "1.2.3", "-0", "0.000"]:
-		for n in [0, 1, 2, 3, 6]:
+		for n in [0, 1, 2, 3, 6, -1]:
 			rows.append([T(s), n, T(s.pad_decimals(n))])
 	S["pad_decimals"] = rows
 	rows = []
 	for c in [["5", 3, "0"], ["abc", 2, " "], ["ab", 5, "*"], ["\U01F600", 3, "-"], ["x", 4, "ab"], ["", 2, " "],
-			["abc", -1, " "], ["7", 4, "8"]]:
+			["abc", -1, " "], ["7", 4, "8"], ["5", 3, ""], ["\U01F600", 2, "\u00e9"]]:
 		var s := String(c[0])
 		rows.append([T(s), c[1], T(c[2]), T(s.lpad(c[1], c[2])), T(s.rpad(c[1], c[2]))])
 	S["lpad_rpad"] = rows
@@ -683,7 +728,9 @@ func _make_string() -> void:
 			["abc", "", false, 0], ["a::b::c", "::", true, 1], ["a::b::c", "::", true, 2], ["a::b::c", "::", true, 5],
 			["a b  c", " ", false, 0], ["a b  c", " ", true, 0], ["\U01F600,\U01F600", ",", true, 0],
 			["aaa", "aa", true, 0], ["abc", "abc", true, 0], ["abc", "x", true, 0], ["a,b,c", ",", false, 1],
-			[",,a", ",", false, 1], ["1:2:3", ":", true, 0]]:
+			[",,a", ",", false, 1], ["1:2:3", ":", true, 0], ["\U01F600\U01F600x", "", true, 0], ["a,b,c", ",", true, -1],
+			[",a,,b,", ",", false, 1], ["a\U01F600b\U01F600", "\U01F600", true, 0], ["a,b", ",", true, 1],
+			["a,b,", ",", false, 2], ["", "", true, 0], ["abc", "", true, 2]]:
 		_take()
 		var parts := []
 		for p in String(c[0]).split(c[1], c[2], c[3]):
@@ -706,7 +753,8 @@ func _make_string() -> void:
 		rows.append([b, PackedByteArray(b).hex_encode()])
 	S["hex_encode"] = rows
 	rows = []
-	for h: String in ["", "00", "ff", "FF", "0a1B", "abc", "0g", "zz", "  ", "deadbeef", "DEADBEEF", "0xff", "f"]:
+	for h: String in ["", "00", "ff", "FF", "0a1B", "abc", "0g", "zz", "  ", "deadbeef", "DEADBEEF", "0xff", "f",
+			"00zz", "0000z0", "00000z", "\u00e9\u00e9", "\U01F600\U01F600", "\U01F600", "a\U01F600"]:
 		_take()
 		var bytes := h.hex_decode()
 		rows.append([T(h), Array(bytes), _take()])
@@ -718,7 +766,11 @@ func _make_string() -> void:
 	S["base64_encode"] = rows
 	rows = []
 	for t: String in ["", "AA==", "AAA=", "AAAA", "AA=", "AA", "A", "QUJD", "QUJD\n", " QUJD", "QUJD====", "QU JD",
-			"@@@@", "QUJDRA", "QUJDRA==", "+/8=", "-_8=", "QUJD=QUJD", "QUJDRA=", "////"]:
+			"@@@@", "QUJDRA", "QUJDRA==", "+/8=", "-_8=", "QUJD=QUJD", "QUJDRA=", "////", "QUJD\r\n", "QUJD\nQUJD",
+			"QU\nJD", "QUJD\n\n", "\nQUJD", "QUJD ", "QUJD\t", "Q===", "QQ==\n", "QQ=\n=", "QUJD\r", "QUJDRA==\r\n",
+			"====", "A===", "AB==", "ABC=", "AB=C", "QUJ\nD", "QUJD\n ", "QUJD\r\nQUJD\r\n", "=", "==", "QUJDRA=\n=",
+			"QUJD\u00e9", "QU\u00e9JD", "QUJDQUJD", "AA\n\n\n\n\n\n", "AAA\n\n\n\n\n\n\n\n", "AAAAA", "AA=\n\n\n\n\n",
+			"QUJD \n", "QUJD\r\r\n"]:
 		_take()
 		var bytes := Marshalls.base64_to_raw(t)
 		rows.append([T(t), Array(bytes), _take()])
@@ -726,7 +778,16 @@ func _make_string() -> void:
 	rows = []
 	for b in [[0x41], [0xc3, 0xa9], [0xf0, 0x9f, 0x98, 0x80], [0xc0, 0x80], [0x80], [0x41, 0x80, 0x42],
 			[0xe2, 0x82], [0xed, 0xa0, 0x80], [0xf4, 0x90, 0x80, 0x80], [0xef, 0xbb, 0xbf, 0x41], [0x41, 0x00, 0x42],
-			[0xff], [0xfe, 0xff], [0xe2, 0x82, 0xac], [0xc3], []]:
+			[0xff], [0xfe, 0xff], [0xe2, 0x82, 0xac], [0xc3], [], [0xf8, 0x88, 0x80, 0x80, 0x80],
+			[0xfc, 0x84, 0x80, 0x80, 0x80, 0x80], [0xe0, 0x80, 0x80], [0xf0, 0x80, 0x80, 0x80], [0xc1, 0xbf],
+			[0xe2, 0x41, 0x42], [0xf0, 0x9f, 0x98], [0xf0, 0x9f, 0x98, 0x41], [0xef, 0xbb, 0xbf],
+			[0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf, 0x41], [0x41, 0xef, 0xbb, 0xbf], [0xc2, 0x80], [0xef, 0xbf, 0xbf],
+			[0xed, 0x9f, 0xbf], [0xee, 0x80, 0x80], [0xf4, 0x8f, 0xbf, 0xbf], [0x0d, 0x0a], [0xe2, 0x00, 0x41],
+			[0xe0, 0xa0], [0xf0, 0x90, 0x80], [0xf5, 0x80, 0x80, 0x80], [0xc0, 0xaf], [0xe0, 0x9f, 0xbf],
+			[0xf0, 0x8f, 0xbf, 0xbf], [0x80, 0x80, 0x41], [0xed, 0xbf, 0xbf], [0xef, 0xbb], [0xef, 0xbb, 0x41],
+			[0xc3, 0xa9, 0xc3], [0xf0, 0x9f, 0x98, 0x80, 0x80], [0xe2, 0x82, 0xe2, 0x82, 0xac], [0xc2, 0xc2, 0xa9],
+			[0xe0, 0x80, 0xaf], [0xe0, 0x80, 0x41], [0xed, 0xa0, 0x41], [0xf4, 0x90, 0x41], [0xf8, 0x80, 0x41],
+			[0xc0, 0x41], [0xef, 0xbb, 0xbf, 0x00]]:
 		_take()
 		var s := PackedByteArray(b).get_string_from_utf8()
 		rows.append([b, T(s), _take()])
@@ -743,7 +804,8 @@ func _make_string() -> void:
 		rows.append([T(s), T(s.c_escape()), T(s.json_escape())])
 	S["c_escape_json_escape"] = rows
 	rows = []
-	for s: String in ["abc", "a b", "a+b", "a/b?c=d&e", "\u00e9", "\U01F600", "~-._", "%41", "100%", "A-Z_a-z.0~9"]:
+	for s: String in ["abc", "a b", "a+b", "a/b?c=d&e", "\u00e9", "\U01F600", "~-._", "%41", "100%", "A-Z_a-z.0~9",
+			"\t\n", "*'()!", "[]{}", "\u00a0", " ", "#", ";,", "\u07ff\u0800", ""]:
 		rows.append([T(s), T(s.uri_encode())])
 	S["uri_encode"] = rows
 	rows = []
@@ -753,10 +815,55 @@ func _make_string() -> void:
 		rows.append([T(s), T(out), _take()])
 	S["uri_decode"] = rows
 	rows = []
-	for cp in [65, 233, 0x1F600, 0x10FFFF, 0xFFFD, 32]:
+	for cp in [65, 233, 0x1F600, 0x10FFFF, 0xFFFD, 32, 0xD800, 0xDFFF, 0x110000, 0, 0x7FFFFFFF, -1, 1, 0xFFFF]:
 		var s := String.chr(cp)
 		rows.append([cp, T(s), s.length(), s.unicode_at(0)])
 	S["chr"] = rows
+	rows = []
+	for i in [-1, 0, 1, 2, 3, 5, 100]:
+		_take()
+		var u := s5.unicode_at(i)
+		rows.append([T(s5), i, u, _take()])
+	S["unicode_at"] = rows
+	# Seeded byte strings for get_string_from_utf8 (lead bytes, continuation bytes, ASCII, NUL, BOM) and texts for
+	# base64_to_raw (digits, padding, line breaks, spaces, characters base64 does not have).
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261205
+	rows = []
+	var leads := [0xc0, 0xc1, 0xc2, 0xc3, 0xdf, 0xe0, 0xe1, 0xe2, 0xed, 0xee, 0xef, 0xf0, 0xf1, 0xf4, 0xf5, 0xf7,
+		0xf8, 0xfb, 0xfc, 0xfd, 0xfe, 0xff]
+	for n in 1500:
+		var b := PackedByteArray()
+		if rng.randi_range(0, 9) == 0:
+			b.append_array(PackedByteArray([0xef, 0xbb, 0xbf]))
+		for k in rng.randi_range(1, 9):
+			var r := rng.randi_range(0, 99)
+			if r < 40:
+				b.append(rng.randi_range(0x80, 0xbf))
+			elif r < 75:
+				b.append(leads[rng.randi_range(0, leads.size() - 1)])
+			elif r < 97:
+				b.append(rng.randi_range(0x20, 0x7f))
+			else:
+				b.append(0)
+		_take()
+		var s := b.get_string_from_utf8()
+		rows.append([Array(b), T(s), _take()])
+	S["utf8_fuzz"] = rows
+	rows = []
+	var digits := "ABCQRSTdgw019+/"
+	var others := ["=", "=", "\n", "\r", " ", "\t", "-", "_", "\u00e9", "\U01F600", "@"]
+	for n in 1500:
+		var t := ""
+		for k in rng.randi_range(0, 14):
+			if rng.randi_range(0, 99) < 62:
+				t += digits[rng.randi_range(0, digits.length() - 1)]
+			else:
+				t += others[rng.randi_range(0, others.size() - 1)]
+		_take()
+		var bytes := Marshalls.base64_to_raw(t)
+		rows.append([T(t), Array(bytes), _take()])
+	S["base64_fuzz"] = rows
 	_write("string.json", {"about": "String functions. texts: length() (code points), hash(), sha256_text(), " +
 		"md5_text(), sha256_buffer() and to_utf8_buffer() as hex, to_upper(), to_lower(). pad_zeros / " +
 		"pad_decimals: [text, n, out]. lpad_rpad: [text, n, pad, lpad, rpad]. strip_edges: [text, both, left " +
@@ -764,7 +871,9 @@ func _make_string() -> void:
 		"from, len, out, log]. left_right: [text, n, left(n), right(n)]. hex_encode: [bytes, text]. hex_decode / " +
 		"base64_decode: [text, bytes, log]. base64_encode: [bytes, text]. utf8_decode: [bytes, text, log]. " +
 		"capitalize: [text, out]. c_escape_json_escape: [text, c_escape(), json_escape()]. uri_encode / " +
-		"uri_decode: [text, out(, log)]. chr: [code point, String.chr(cp), length, unicode_at(0)]."}, S)
+		"uri_decode: [text, out(, log)]. chr: [code point, String.chr(cp), length, unicode_at(0)]. unicode_at: " +
+		"[text, index, unicode_at(index), log]. utf8_fuzz: [bytes, get_string_from_utf8(), log] for seeded random " +
+		"bytes. base64_fuzz: [text, Marshalls.base64_to_raw(text), log] for seeded random texts."}, S)
 
 
 # --- case_table.json: String.to_upper / to_lower for every code point ------------------------------------------
@@ -801,9 +910,24 @@ func _make_format() -> void:
 		_take()
 		var out: Variant = _fmt(c[0], c[1])
 		single.append({"fmt": T(c[0]), "arg": V(c[1]), "out": T(out) if out != null else null, "log": _take()})
+	var vector := []
+	for c in FORMATS_VECTOR:
+		_take()
+		var out: Variant = _fmt(c[0], c[1])
+		var args := []
+		for a in c[1]:
+			if a is Vector2:
+				args.append(["v2", FV2(a)])
+			elif a is Vector3:
+				args.append(["v3", FV3(a)])
+			else:
+				args.append(V(a))
+		vector.append({"fmt": T(c[0]), "args": args, "out": T(out) if out != null else null, "log": _take()})
 	_write("format.json", {"about": "GDScript's `format % [arguments]` (String.sprintf): out is the text, or null " +
 		"when Godot stopped the script function with an error (its text in log). single: `format % value` with " +
-		"a value that is not an Array."}, {"cases": rows, "single": single})
+		"a value that is not an Array. vector: %v, where an argument is a value or [\"v2\", [x, y]] / " +
+		"[\"v3\", [x, y, z]] (a Vector2 / Vector3, its float32 components as float bits)."},
+		{"cases": rows, "single": single, "vector": vector})
 
 
 # --- math.json --------------------------------------------------------------------------------------------------

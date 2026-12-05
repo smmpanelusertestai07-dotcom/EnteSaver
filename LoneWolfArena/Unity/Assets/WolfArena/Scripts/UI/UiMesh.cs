@@ -1,0 +1,201 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace WolfArena.UI
+{
+    /// <summary>
+    /// Triangles with a colour per vertex, in an element's local pixels (Godot's canvas_item_add_triangle_array,
+    /// which StyleBoxFlat.draw, draw_polygon and draw_colored_polygon end in), painted into a UI Toolkit element by
+    /// Paint (MeshGenerationContext.Allocate: no anti-aliasing of its own, as Godot's polygons; StyleBoxFlat
+    /// brings its own 1 px fringe). Reused between repaints: nothing is allocated once the lists have grown.
+    /// </summary>
+    public sealed class UiMesh
+    {
+        public readonly List<Vector2> Points = new List<Vector2>();
+        public readonly List<Color> Colors = new List<Color>();
+        public readonly List<int> Indices = new List<int>();
+
+        public void Clear()
+        {
+            Points.Clear();
+            Colors.Clear();
+            Indices.Clear();
+        }
+
+        public int AddVertex(Vector2 p, Color c)
+        {
+            Points.Add(p);
+            Colors.Add(c);
+            return Points.Count - 1;
+        }
+
+        public void AddTriangle(int a, int b, int c)
+        {
+            Indices.Add(a);
+            Indices.Add(b);
+            Indices.Add(c);
+        }
+
+        static readonly List<int> earScratch = new List<int>();
+
+        /// <summary>CanvasItem.draw_polygon: a simple polygon (convex or not, either winding) with a colour per
+        /// point, triangulated as Geometry2D.triangulate_polygon does (ear clipping). A polygon that cannot be
+        /// triangulated draws nothing, as in Godot.</summary>
+        public void AddPolygon(IReadOnlyList<Vector2> points, IReadOnlyList<Color> colors)
+        {
+            int n = points.Count;
+            if (n < 3 || colors.Count < 1) return;
+            int start = Points.Count;
+            for (int i = 0; i < n; i++) AddVertex(points[i], colors.Count == 1 ? colors[0] : colors[i]);
+            Triangulate(points, start);
+        }
+
+        /// <summary>CanvasItem.draw_colored_polygon: one colour.</summary>
+        public void AddColoredPolygon(IReadOnlyList<Vector2> points, Color color)
+        {
+            int n = points.Count;
+            if (n < 3) return;
+            int start = Points.Count;
+            for (int i = 0; i < n; i++) AddVertex(points[i], color);
+            Triangulate(points, start);
+        }
+
+        /// <summary>core/math/triangulate.cpp (John Ratcliff's ear clipping, as Godot has it): cuts off a convex
+        /// corner with no other point inside it until one triangle is left; when no corner is an ear, one last
+        /// round allows flat triangles; a polygon that still has none is not simple and draws nothing.</summary>
+        void Triangulate(IReadOnlyList<Vector2> contour, int start)
+        {
+            int n = contour.Count;
+            var V = earScratch;
+            V.Clear();
+            // we want a counter-clockwise polygon in V
+            bool positive = 0f < Area(contour);
+            for (int i = 0; i < n; i++) V.Add(positive ? i : n - 1 - i);
+            int first = Indices.Count;
+            bool relaxed = false;
+            int nv = n;
+            // remove nv-2 vertices, creating 1 triangle every time
+            int count = 2 * nv;   // error detection
+            for (int v = nv - 1; nv > 2;)
+            {
+                // if we loop, it is probably a non-simple polygon
+                if (0 >= count--)
+                {
+                    if (relaxed)
+                    {
+                        Indices.RemoveRange(first, Indices.Count - first);   // Godot draws none of it
+                        return;
+                    }
+                    // aligned vertices may need flat triangles: one last round with relaxed checks
+                    count = 2 * nv;
+                    relaxed = true;
+                }
+                // three consecutive vertices in current polygon, <u,v,w>
+                int u = v;
+                if (nv <= u) u = 0;
+                v = u + 1;
+                if (nv <= v) v = 0;
+                int w = v + 1;
+                if (nv <= w) w = 0;
+                if (Snip(contour, u, v, w, nv, V, relaxed))
+                {
+                    AddTriangle(start + V[u], start + V[v], start + V[w]);
+                    V.RemoveAt(v);
+                    nv--;
+                    count = 2 * nv;
+                }
+            }
+        }
+
+        static float Area(IReadOnlyList<Vector2> p)
+        {
+            float a = 0f;
+            for (int i = p.Count - 1, q = 0; q < p.Count; i = q++) a += p[i].x * p[q].y - p[q].x * p[i].y;
+            return a * 0.5f;
+        }
+
+        const float CMP_EPSILON = 0.00001f;
+
+        static bool Snip(IReadOnlyList<Vector2> contour, int u, int v, int w, int n, List<int> V, bool relaxed)
+        {
+            Vector2 a = contour[V[u]], b = contour[V[v]], c = contour[V[w]];
+            float threshold = relaxed ? -CMP_EPSILON : CMP_EPSILON;
+            if (threshold > (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) return false;
+            for (int p = 0; p < n; p++)
+            {
+                if (p == u || p == v || p == w) continue;
+                if (IsInsideTriangle(a, b, c, contour[V[p]], relaxed)) return false;
+            }
+            return true;
+        }
+
+        static bool IsInsideTriangle(Vector2 a, Vector2 b, Vector2 c, Vector2 p, bool includeEdges)
+        {
+            float aCrossBp = (c.x - b.x) * (p.y - b.y) - (c.y - b.y) * (p.x - b.x);
+            float cCrossAp = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+            float bCrossCp = (a.x - c.x) * (p.y - c.y) - (a.y - c.y) * (p.x - c.x);
+            return includeEdges
+                ? aCrossBp > 0f && bCrossCp > 0f && cCrossAp > 0f
+                : aCrossBp >= 0f && bCrossCp >= 0f && cCrossAp >= 0f;
+        }
+
+        /// <summary>
+        /// Geometry2D.intersect_polygons for a CONVEX clip polygon (Sutherland-Hodgman): the part of `subject` inside
+        /// `clip`, into `into` (cleared first; empty when they do not meet). `scratch` is a second buffer. The
+        /// points come out in the subject's order (Godot's Clipper may start the same polygon at another point).
+        /// </summary>
+        public static void ClipConvex(IReadOnlyList<Vector2> subject, IReadOnlyList<Vector2> clip, List<Vector2> into, List<Vector2> scratch)
+        {
+            into.Clear();
+            for (int i = 0; i < subject.Count; i++) into.Add(subject[i]);
+            if (clip.Count < 3) { into.Clear(); return; }
+            float orient = Area(clip) >= 0f ? 1f : -1f;
+            for (int e = 0; e < clip.Count && into.Count > 0; e++)
+            {
+                Vector2 a = clip[e], b = clip[(e + 1) % clip.Count];
+                scratch.Clear();
+                scratch.AddRange(into);
+                into.Clear();
+                for (int i = 0; i < scratch.Count; i++)
+                {
+                    Vector2 cur = scratch[i], prev = scratch[(i + scratch.Count - 1) % scratch.Count];
+                    float dc = orient * Cross(a, b, cur), dp = orient * Cross(a, b, prev);
+                    if (dc >= 0f)
+                    {
+                        if (dp < 0f) into.Add(Cut(prev, cur, dp, dc));
+                        into.Add(cur);
+                    }
+                    else if (dp >= 0f)
+                    {
+                        into.Add(Cut(prev, cur, dp, dc));
+                    }
+                }
+            }
+            if (into.Count < 3) into.Clear();
+        }
+
+        static float Cross(Vector2 a, Vector2 b, Vector2 p) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+
+        static Vector2 Cut(Vector2 p, Vector2 q, float dp, float dq) => p + (q - p) * (dp / (dp - dq));
+
+        /// <summary>Draws the triangles into an element's content (its generateVisualContent), then clears.</summary>
+        public void Paint(MeshGenerationContext mgc)
+        {
+            int nv = Points.Count, ni = Indices.Count;
+            if (nv == 0 || ni == 0 || nv > ushort.MaxValue)
+            {
+                Clear();
+                return;
+            }
+            var md = mgc.Allocate(nv, ni);
+            for (int i = 0; i < nv; i++)
+            {
+                var p = Points[i];
+                md.SetNextVertex(new Vertex { position = new Vector3(p.x, p.y, Vertex.nearZ), tint = Colors[i] });
+            }
+            for (int i = 0; i < ni; i++) md.SetNextIndex((ushort)Indices[i]);
+            Clear();
+        }
+    }
+}
