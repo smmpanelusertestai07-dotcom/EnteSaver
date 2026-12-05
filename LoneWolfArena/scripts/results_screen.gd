@@ -38,8 +38,9 @@ extends Control
 ## A PAID CUSTOM room's match (ServerApi.result_due): this phone tells the game's server the side
 ## that won as this screen shows it (ServerApi.report_result with win_team: BLUE 0, ORANGE 1, -1 for
 ## a draw or INVALID; cheat when this phone's Guard voided the match) and shows the outcome line on
-## both pages, above the buttons (PaidOutcome with PaidLine: "+80 COINS WON", "ENTRY LOST",
-## "REFUNDED 20 COINS", or WAITING FOR THE RESULT... until the server has decided).
+## both pages, above the buttons (PaidOutcome with PaidLine: "+80 DIAMONDS WON" with our gem and a
+## burst of diamonds (the prize goes to the WINNING wallet), "ENTRY LOST", "ENTRY FEE 20 REFUNDED",
+## or WAITING FOR THE RESULT... until the server has decided).
 
 ## The 1 vs 1 table's columns (value labels: value_name(column)).
 const COLUMNS := ["K/D/A", "DAMAGE", "HEADSHOTS", "ACCURACY", "TIME", "HP LEFT"]
@@ -112,7 +113,8 @@ var _await_ms := 0                # until when this phone waits for the other's 
 const REMATCH_GREY_MS := 5000     # an opponent who left: REMATCH greys out this long after the results open
 var _grey_at_ms := 0
 var _paid_line: Label
-var _paid_fx: Control              # the outcome line's trophy (it draws the win's coin burst too)
+var _paid_gem: Control             # our gem before the line (a prize: DIAMONDS)
+var _paid_fx: Control              # the outcome line's trophy (it draws the win's burst of diamonds too)
 var _paid_age := 0.0
 var _paid_won_at := -100.0              # the PAID CUSTOM outcome line (PaidLine)
 
@@ -1016,13 +1018,17 @@ func _build_paid() -> void:
 	trophy.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	trophy.draw.connect(func() -> void:
 		PrizeBanner.draw_trophy(trophy, trophy.size * 0.5, 30.0, fmod(_paid_age, PrizeBanner.GLINT_S))
-		PrizeBanner.draw_burst(trophy, trophy.size * 0.5, _paid_age - _paid_won_at))
+		PrizeBanner.draw_burst(trophy, trophy.size * 0.5, _paid_age - _paid_won_at, true))
 	h.add_child(trophy)
 	_paid_fx = trophy
-	var cap := UI.label("PAID CHALLENGE  ·  ENTRY %d" % int(Server.paid.get("fee", 0)), 16, UI.TEXT_DIM, "bold")
+	var cap := UI.label("PAID CHALLENGE  ·  ENTRY %d COINS" % int(Server.paid.get("fee", 0)), 16, UI.TEXT_DIM, "bold")
 	cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cap.size_flags_vertical = Control.SIZE_FILL
 	h.add_child(cap)
+	_paid_gem = LobbyCoins.gem_icon(30.0)
+	_paid_gem.name = "PaidGem"
+	_paid_gem.visible = false
+	h.add_child(_paid_gem)
 	_paid_line = UI.ellipsis(UI.label(ServerApi.WAITING_LINE, 22, UI.TEXT, "heavy"))
 	_paid_line.name = "PaidLine"
 	_paid_line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1045,21 +1051,29 @@ static func paid_team(team_match: Dictionary, kept: int) -> int:
 	return kept
 
 
-## The outcome line as the server's answer gives it (ServerApi.outcome_line): gold for a prize, grey
-## for ENTRY LOST.
+## The outcome line as the server's answer gives it (ServerApi.outcome_line): a prize in the
+## DIAMONDS' blue after our gem, grey for ENTRY LOST.
 func _on_paid_line(text: String) -> void:
 	if _paid_line == null or not is_instance_valid(_paid_line):
 		return
 	var was := _paid_line.text
 	_paid_line.text = text
 	var col := UI.TEXT
-	if text.ends_with("COINS WON"):
-		col = UI.ACCENT
-		if not was.ends_with("COINS WON"):
-			_paid_won_at = _paid_age      # the coin burst (once)
+	var won := won_line(text)
+	if won:
+		col = LobbyCoins.GEM_BLUE
+		if not won_line(was):
+			_paid_won_at = _paid_age      # the burst of diamonds (once)
 	elif text == "ENTRY LOST":
 		col = UI.TEXT_DIM
+	if _paid_gem and is_instance_valid(_paid_gem):
+		_paid_gem.visible = won
 	_paid_line.add_theme_color_override("font_color", col)
+
+
+## Whether an outcome line is a prize won ("+80 DIAMONDS WON": ServerApi.WON_FMT).
+static func won_line(text: String) -> bool:
+	return text.begins_with("+") and text.ends_with(" WON")
 
 
 ## Whether this match was started from a custom room (Cloud.room_keep remembered the room: the

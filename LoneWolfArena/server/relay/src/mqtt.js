@@ -1,6 +1,7 @@
 // The small part of MQTT 3.1.1 the game speaks (scripts/cloud.gd): CONNECT (clean session, a user
 // name and password), SUBSCRIBE / UNSUBSCRIBE (QoS 0, "+" and "#" filters), PUBLISH QoS 0 with or
-// without retain, PINGREQ, DISCONNECT. Pure functions, tested in ../test/relay.test.mjs.
+// without retain, PINGREQ, DISCONNECT; and the relay's topic rules (okTopic, maySubscribe,
+// mayPublish, mayRetain). Pure functions, tested in ../test/mqtt.test.mjs.
 
 export const T = { CONNECT: 1, CONNACK: 2, PUBLISH: 3, SUBSCRIBE: 8, SUBACK: 9, UNSUBSCRIBE: 10, UNSUBACK: 11, PINGREQ: 12, PINGRESP: 13, DISCONNECT: 14 };
 
@@ -133,7 +134,9 @@ export function parsePublish(flags, b) {
 }
 
 export const connack = (code) => packet(0x20, new Uint8Array([0, code]));
-export const suback = (pid, n) => packet(0x90, new Uint8Array([pid >> 8, pid & 0xff, ...new Array(n).fill(0)]));
+// codes: one return code per filter (0: granted at QoS 0, 0x80: refused), or how many were all granted.
+export const suback = (pid, codes) =>
+  packet(0x90, new Uint8Array([pid >> 8, pid & 0xff, ...(typeof codes === 'number' ? new Array(codes).fill(0) : codes)]));
 export const unsuback = (pid) => packet(0xb0, new Uint8Array([pid >> 8, pid & 0xff]));
 export const pingresp = () => new Uint8Array([0xd0, 0]);
 
@@ -158,23 +161,72 @@ export function matches(filter, topic) {
 }
 
 export const ROOT = 'lonewolfarena/v1';
+export const TOPIC_MAX = 200; // characters of a topic or a filter
 
-// Who may write a RETAINED message (a stored one) on a topic: one's own card (p/<me>, rm/<me>);
-// a friend request / answer / last chat line (fr|fa|fm/<to>/<from>) only as its sender, and
-// either side may delete one (an empty payload). Any other retained publish is refused.
-export function mayRetain(me, topic, empty) {
-  const s = topic.split('/');
-  if (s.length < 3 || `${s[0]}/${s[1]}` !== ROOT) return false;
-  const kind = s[2];
-  if ((kind === 'p' || kind === 'rm') && s.length === 4) return s[3] === me;
-  if ((kind === 'fr' || kind === 'fa' || kind === 'fm') && s.length === 5) return s[4] === me || (empty && s[3] === me);
-  return false;
+const ID_RE = /^[0-9a-f]{32}$/; // an account id (the game server's: src/util.js ID_RE)
+
+// The classes (the level after ROOT) whose topics belong to one account: u/<id> (what others send
+// that phone), fr|fa|fm/<id>/<from> (friend requests, answers and chat lines waiting for it).
+const PRIVATE = new Set(['u', 'fr', 'fa', 'fm']);
+// The classes whose topics carry their writer's id: p/<id> (the player card), rm/<id> (a room's
+// card), fr|fa|fm/<to>/<from>.
+const CARDS = new Set(['p', 'rm']);
+const LETTERS = new Set(['fr', 'fa', 'fm']);
+
+// Any topic or filter the game uses lives under ROOT and has at most TOPIC_MAX characters. A topic
+// has no wildcard; in a filter "+" is a whole level and "#" the whole last level (MQTT 3.1.1, 4.7).
+export function okTopic(t, filter = false) {
+  if (typeof t !== 'string' || t.length > TOPIC_MAX || !t.startsWith(ROOT + '/')) return false;
+  if (t.includes('\u0000')) return false;
+  const levels = t.split('/');
+  for (let i = 0; i < levels.length; i++) {
+    const l = levels[i];
+    if (!filter) {
+      if (l.includes('+') || l.includes('#')) return false;
+    } else if ((l.includes('+') && l !== '+') || (l.includes('#') && (l !== '#' || i !== levels.length - 1))) {
+      return false;
+    }
+  }
+  return true;
 }
 
-// Any topic or filter the game uses lives under ROOT, has no empty level, no wildcard in a topic.
-export function okTopic(t, filter = false) {
-  if (typeof t !== 'string' || t.length > 200 || !t.startsWith(ROOT + '/')) return false;
-  if (t.includes('\u0000')) return false;
-  if (!filter && (t.includes('+') || t.includes('#'))) return false;
-  return true;
+// Whether account `me` may subscribe to a filter (okTopic already): one class at a time (no
+// wildcard in the class level), and of the private classes only its own: u/<me>,
+// fr|fa|fm/<me>/<from or +>. Anything else (the lobby, cards, rooms, groups, searches) is open.
+export function maySubscribe(me, filter) {
+  const s = filter.split('/');
+  if (s.length < 3 || s[2] === '+' || s[2] === '#') return false;
+  if (!PRIVATE.has(s[2])) return true;
+  if (s[3] !== me) return false;
+  return s[2] === 'u' ? s.length === 4 : s.length === 5;
+}
+
+// Whether account `me` may publish on a topic (okTopic already), retained or not; empty: the
+// payload is empty (a retained one: the delete of the stored copy).
+//   p/<id>, rm/<id>: only <id> itself;
+//   fr|fa|fm/<to>/<from>: only <from>, to an account id; <to> may delete a retained one (it was
+//     read, or answered);
+//   any other class: anyone, never retained.
+export function mayPublish(me, topic, retain, empty) {
+  const s = topic.split('/');
+  if (CARDS.has(s[2])) return s.length === 4 && s[3] === me;
+  if (LETTERS.has(s[2])) {
+    if (s.length !== 5) return false;
+    if (s[4] === me) return ID_RE.test(s[3]) || (retain && empty);
+    return retain && empty && s[3] === me;
+  }
+  return !retain;
+}
+
+// Who may write a RETAINED message (a stored one) on a topic: mayPublish's rule for retained.
+export const mayRetain = (me, topic, empty) => mayPublish(me, topic, true, empty);
+
+// The account ids a retained topic belongs to (the writer, and the receiver of a request, answer
+// or chat line), or null for a topic nothing may keep.
+export function retainedIds(topic) {
+  const s = topic.split('/');
+  if (`${s[0]}/${s[1]}` !== ROOT) return null;
+  if (CARDS.has(s[2]) && s.length === 4) return [s[3]];
+  if (LETTERS.has(s[2]) && s.length === 5) return [s[3], s[4]];
+  return null;
 }

@@ -2,8 +2,9 @@ class_name VoiceButtons
 extends Control
 ## Voice controls (NetVoice) as the reference places them:
 ##  - in the LOBBY (`lobby_pill`): a small dark pill [mic | speaker] under the player's character,
-##    shown also when alone (it follows the character on screen; hidden with the wardrobe, PROFILE
-##    or a popup open). A mic tap opens MIC MODE: OFF / ALL / GROUP and a PUSH TO TALK tick box
+##    shown also when alone (it follows the character on screen; in the group's line-up it stands
+##    beside the player's name plate, where the lobby says: Lobby.pill_place; hidden with the
+##    wardrobe, PROFILE or a popup open). A mic tap opens MIC MODE: OFF / ALL / GROUP and a PUSH TO TALK tick box
 ##    (unticked by default); a speaker tap opens OFF / ALL / GROUP. The chosen item is yellow, a tap
 ##    outside closes the popup. Under the modes: the players of the voice channel, each with a MUTE
 ##    switch (kept for this session; a blocked player is always muted) and a speaking mark.
@@ -91,10 +92,14 @@ func _process(delta: float) -> void:
 		on = false
 	if on and cam != null and hero != null:
 		var p := hero.global_position + Vector3(0, LIFT, 0)
+		# (the group's line-up puts the pill beside the hero's name plate: Lobby.pill_place)
+		var beside: Vector2 = lobby.call(&"pill_place") if lobby.has_method(&"pill_place") else Vector2.INF
 		if cam.is_position_behind(p):
 			on = false
 		else:
 			var at := cam.unproject_position(p) - Vector2(PILL.x * 0.5, PILL.y * 0.5)
+			if beside.is_finite():
+				at = beside
 			var vs := get_viewport_rect().size
 			at.x = clampf(at.x, 8.0, vs.x - PILL.x - TALK.x - 14.0)
 			at.y = clampf(at.y, 80.0, vs.y - 92.0 - PILL.y)       # over the bottom bar

@@ -28,17 +28,55 @@ extends Node
 ## (follow_paid: /cancel by the host, /leave by a player), and so is the lobby's QUIT (leave_then)
 ## and a window closed. The lobby marks the match's start (match_starting); the results screen
 ## reports its end (report_result) and shows the outcome line (outcome_line).
+## THE TWO WALLETS (the brief's contract A and F): `coins` is the whole balance on the server,
+## `win_coins` the part won as paid match prizes (the WINNING wallet, which the game calls DIAMONDS:
+## the only part WITHDRAW takes), `deposit_coins` the rest (the DEPOSIT wallet, which the game calls
+## COINS: bought coins and bonuses, for entry fees). An entry fee takes deposit coins first, then
+## winning ones; a refund gives each part back to its wallet; a prize goes to WINNING. Every answer
+## that carries them is taken (_take_coins). The account's own answers (/v1/me, /v1/lobby) with no
+## win_coins (a server from before the two wallets) mean winning 0; any other answer with only the
+## balance keeps the winning part (never above the balance: an entry fee takes deposit first) and
+## brings the lobby's poll soon, which says both. Until one of those came this run the wallets read
+## "--" (wallets_known), never a wrong number.
+## RUNTIME SETTINGS (`cfg`, config_changed): what the owner changes on the server with no game
+## update, from GET /v1/status's "cfg", cleaned (clean_cfg: a wrong type, a number out of range or a
+## list too long never reaches a page; anything missing is the built-in default): the entry fees
+## (fees), the coin packs (packs), the amounts WITHDRAW offers (withdraw_amounts), the parts switched
+## on (feature: "buy", "paid", "withdraw", "gift"), the lobby's one-line notice, the maintenance
+## text (the paid parts closed: closed_why), the lowest version code that may play online
+## (update_needed, against VERSION_CODE, with update_url), the server's account limit (full_text),
+## the welcome bonus, the gift amounts and the gifts' daily cap. Asked when the lobby first shows,
+## again every CFG_REFRESH_S while it shows (CFG_MAINT_S during a maintenance), when the lobby shows
+## again after that long, and soon after a call answered 503 "maintenance" or 403 "off" (taken at
+## once: the page that asked says NOT AVAILABLE RIGHT NOW with the reason), or 400 "bad" for an entry
+## fee, a pack or a withdraw amount (one the owner may have taken away). Kept in memory only: a new
+## run starts from the built-in defaults (FEES, PACKS, WITHDRAW_AMOUNTS, ...) until the server answers.
+## THE WELCOME BONUS: a new account's first hello gives it cfg.signup_bonus DEPOSIT coins with a
+## ledger row of kind "bonus". After a fresh hello the ledger is read (/v1/me); a bonus row this phone
+## has not shown yet (BONUS_PATH: the account and the row, kept once shown) sets bonus_due
+## (bonus_ready): the lobby says WELCOME BONUS +n COINS once, then bonus_shown. ONE WELCOME BONUS PER
+## PLAYER (the owner's rule, 5 Dec 2026): RESTORE COINS from an old phone that had its own bonus
+## gives this account's back (recover's bonus_back; a "bonus" row with d < 0 in the ledger). From
+## then on it is never said: one still waiting is dropped and kept as shown (_bonus_gone). Nor is
+## it said while a restore's outcome is not known (restore_pending: its /v1/recover out, or one
+## that got no answer until the ledger says what the server did: _settle_restore).
+## COINS RESTORED (`restored`, restored_ready): what a restore did, kept until the lobby said it (the
+## RESTORE popup at once; the bare lobby when that popup was gone by the answer), also for a restore
+## whose answer never came but whose "recover_in" row the ledger shows (restore_row).
 ## TESTS (tests/server_unit.gd): `transport` replaces HTTP: it gets {method, url, path, headers,
 ## body} and a Callable(code: int, text: String) to call with the answer (code 0: no answer);
 ## `identity` is the Cloud that signs (Game's own otherwise), `recovery_path` the recovery code's file.
 
-signal coins_changed(coins: int)
+signal coins_changed(coins: int)   # the whole balance or its WINNING part changed
 signal invites_changed
 signal open_changed            # /v1/t/open came: the room list marks its PAID rows
 signal account_changed         # /v1/me came (the ledger), or the recovery code changed
-signal paid_changed            # the paid challenge this phone is in came, started or went
+signal paid_changed            # the paid challenge this phone is in came, started or went (or the server's: active_tid)
 signal full_changed            # a first hello was refused: the server holds all the accounts it takes
 signal coins_added(n: int)     # a kept UPI order turned out paid (check_orders): the coin burst
+signal config_changed          # the runtime settings changed (cfg: GET /v1/status, a 503 / 403 "off" answer)
+signal bonus_ready             # a welcome bonus not shown yet came in the ledger (bonus_due)
+signal restored_ready          # a RESTORE COINS went through: COINS RESTORED to say (restored)
 
 const BASE_URL := "https://wa-api.wolfarena.workers.dev"
 const HTTP_TIMEOUT_S := 8.0
@@ -52,11 +90,17 @@ const INVITE_TTL_MS := 10 * 60 * 1000
 const RESULT_TRIES := 6                       # GET /v1/t/<tid> after /result, while it is not decided ..
 const RESULT_GAP_S := 5.0                     # .. this far apart
 const QUIT_WAIT_S := 1.5                      # the lobby's QUIT waits this long for /cancel or /leave
+## The entry fees of a paid room: the built-in default (fees() is what the server says now).
 const FEES := [5, 10, 20, 30, 40, 50]
-## BUY COINS' packs (POST /v1/buy {pack}): id, coins, the price in rupees. Bought coins go into the
-## coins like any other (they pay entry fees too); the server's paid_coins stays 0.
-const PACKS := [{"id": "c10", "coins": 10, "inr": 1}, {"id": "c100", "coins": 100, "inr": 10},
-	{"id": "c500", "coins": 500, "inr": 50}, {"id": "c1000", "coins": 1000, "inr": 100}]
+## BUY COINS' packs (POST /v1/buy {pack}): id, coins, the price in rupees: the built-in default
+## (packs() is what the server sells now), the server's own default (server/src/config.js PACKS:
+## tests/server_unit.gd keeps the two the same). Bought coins are the DEPOSIT wallet: they pay entry
+## fees. A coin costs what a diamond pays out (DIAMOND_INR: 1 coin = 1 diamond = Rs 1, the owner's
+## rule of 5 Dec 2026, the brief's contract F): a prize turns fees into diamonds one for one, so a
+## cheaper coin would pay out more than it brought in (withdraw_priced). The ids are new with that
+## rule: the server never sells 1.12.0 and 1.13.0's c10, c100, c500 and c1000 again (400 "bad").
+const PACKS := [{"id": "p10", "coins": 10, "inr": 10}, {"id": "p50", "coins": 50, "inr": 50},
+	{"id": "p100", "coins": 100, "inr": 100}, {"id": "p500", "coins": 500, "inr": 500}]
 const BUY_POLL_S := 3.0                       # GET /v1/buy/<oid> this often while the PAY page is open ..
 const BUY_LATE_S := 60.0                      # .. and this long after its QR expired (a late payment counts)
 const ORDER_PATH := "user://server_last_order.json"
@@ -64,52 +108,168 @@ const ORDERS_MAX := 10                        # orders kept here (check_orders) 
 const ORDERS_AGE_MS := 24 * 3600 * 1000       # .. none older than a day
 const ORDER_DONE := ["paid", "failed", "expired"]
 const CHECK_GAP_S := 1.0                      # check_orders: one GET this far apart
-## What BUY COINS says for the server's codes (else err_text).
-const BUY_ERR_TEXT := {"slow": "TOO MANY ORDERS TODAY", "pay": "PAYMENT SERVICE BUSY, TRY AGAIN", "soon": "PAYMENT COMING SOON"}
+## What BUY COINS says for the server's codes (else err_text). 400 "bad": a pack the server does not
+## sell (any more: the settings are asked again soon, and the COINS page follows them).
+const BUY_ERR_TEXT := {"slow": "TOO MANY ORDERS TODAY", "pay": "PAYMENT SERVICE BUSY, TRY AGAIN", "soon": "PAYMENT COMING SOON",
+	"bad": "THIS PACK IS NOT SOLD RIGHT NOW: PICK ANOTHER ONE"}
+## What CREATE PAID ROOM says when the server does not take the room's entry fee (400 "bad" from
+## /v1/t/create: the owner changed the fees; the create page then shows the new ones).
+const FEE_GONE_TEXT := "THIS ENTRY FEE IS NOT OFFERED RIGHT NOW: PICK ONE AGAIN"
 const STATUS_PATH := "/v1/status"
+## RUNTIME SETTINGS (cfg): asked again this often while the lobby shows (CFG_MAINT_S while the
+## server says it is in maintenance, so the paid parts open again soon after it ends), this soon
+## after a call that got no answer, and soon after an answer that says they changed: a 503
+## "maintenance", a 403 "off", or a 400 "bad" from a call that sends a fee, a pack or an amount the
+## settings offer (CFG_BAD_PATHS: the owner may have taken it away). Such a refresh comes CFG_NOW_S
+## later, at most once every CFG_SOON_S.
+const CFG_REFRESH_S := 300.0
+const CFG_MAINT_S := 60.0
+const CFG_RETRY_S := 60.0
+const CFG_SOON_S := 30.0
+const CFG_NOW_S := 2.0
+const CFG_BAD_PATHS := ["/v1/t/create", "/v1/buy", "/v1/withdraw"]
+## This build's Android version code (export_presets.cfg's version/code: tests/server_unit.gd keeps
+## the two the same), which cfg.min_version_code is compared with (update_needed).
+const VERSION_CODE := 31
+## What a setting may be (clean_cfg; at least what the server lets the owner set, server/src/
+## settings.js): anything else is dropped, and a list left empty is the default.
+const FEE_MAX := 100000                       # an entry fee, in coins (also a CARD's: clean_card)
+const FEES_MAX := 8                           # entry fees offered (the create page's row)
+const PACKS_MAX := 8                          # packs sold (the COINS page's cards)
+const PACK_COINS_MAX := 1000000
+const PACK_INR_MAX := 100000.0
+const PACK_ID_MAX := 16
+const AMOUNTS_MAX := 8                        # amounts WITHDRAW offers (and the gift amounts)
+const AMOUNT_MAX := 100000
+const CFG_TEXT_MAX := 160                     # the notice's and the maintenance text's length
+const URL_MAX := 300
+const VERSION_MAX := 1000000
+const FEATURES := ["buy", "paid", "withdraw", "gift"]
+const CHAT_KEEP_H := 24                       # cfg.chat_keep_h's default (1 .. CHAT_KEEP_H_MAX)
+const CHAT_KEEP_H_MAX := 720
+const MAX_ACCOUNTS := 100                     # cfg.max_accounts' default (the server's limit of accounts)
+const ACCOUNTS_MAX := 1000000
+const SIGNUP_BONUS := 10                      # cfg.signup_bonus' default: DEPOSIT coins a new account gets once
+const GIFT_AMOUNTS := [1, 5, 10]              # cfg.gift_amounts' default (a spectator's SEND COINS)
+const GIFT_DAILY_MAX := 50                    # cfg.gift_daily_max's default (coins one player may send a day)
+const GIFT_MAX := 100000
+## A paid part of the server that is closed (maintenance, or switched off): the words every page
+## says, and each part's own sentence when it is switched off (maintenance has the server's text).
+const CLOSED_TEXT := "NOT AVAILABLE RIGHT NOW"
+const OFF_TEXT := {"buy": "ADDING COINS IS SWITCHED OFF FOR NOW. THE COINS YOU HAVE ARE SAFE.",
+	"paid": "PAID ROOMS ARE SWITCHED OFF FOR NOW. FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB.",
+	"withdraw": "WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR DIAMONDS ARE SAFE.",
+	"gift": "SENDING COINS IS SWITCHED OFF FOR NOW."}
+const MAINTENANCE_TEXT := "THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE."
+## A version too old for the server (update_needed): what the online parts say instead.
+const UPDATE_TITLE := "UPDATE NEEDED"
+const UPDATE_TEXT := "A NEW VERSION OF THE GAME IS OUT. UPDATE IT TO PLAY ONLINE AND USE YOUR COINS AND DIAMONDS: THEY ARE SAFE ON THE SERVER."
+const UPDATE_OFFLINE := "PRACTICE AND PLAY WITHOUT INTERNET STILL WORK."
+## The welcome bonus once shown (the account and its row), and how old a row may be to be shown.
+const BONUS_PATH := "user://server_bonus.json"
+const BONUS_SHOW_MS := 3 * 24 * 3600 * 1000
+## A RESTORE COINS whose /v1/recover got no answer (code 0: no network, the time out) may have been
+## done on the server all the same: the server has done it, or never will, this long after it was
+## sent (the call's HTTP_TIMEOUT_S and the server's own work, with room to spare). A ledger read
+## after that without its "recover_in" row says it was not done (_settle_restore).
+const RESTORE_SETTLE_MS := 20000
 const HELLO_PATH := "/v1/hello"
 const RECOVERY_PATH := "user://server_recovery.json"
 const CODE_LETTERS := "ABCDEFGHJKLMNPQRSTUVWXYZ"     # a recovery code's letters (the server's)
 const NAME_MAX := 16
 const VER_MAX := 24
 const RULES_MAX := 300
+## A challenge page's states (GET /v1/t/<tid>: t.state) and the entry states that hold a place in
+## it (the server's PAID: a player who paid and was not refunded): VIEW DETAILS lists those players.
+const PAGE_STATES := ["open", "started", "done", "refunded"]
+const PLACE_STATES := ["paid", "in", "won", "lost"]
+const MAX_PLACES := 8                         # a SQUAD room's places (2 x 4)
+const POT_MAX := FEE_MAX * MAX_PLACES          # a prize pool (details_page's pot: a fee from every place at most)
 ## The server's error codes as the game says them; anything else, and no answer: NO_ANSWER.
 const ERR_TEXT := {
 	"coins": "NOT ENOUGH COINS", "busy": "YOU ARE ALREADY IN A PAID CHALLENGE", "full": "ROOM FULL",
 	"unpaid": "SOME PLAYERS HAVE NOT PAID", "state": "THIS CHALLENGE IS CLOSED", "slow": "TOO MANY REQUESTS, TRY LATER",
 	"accounts": "TOO MANY REQUESTS, TRY LATER", "invited": "ALREADY INVITED", "soon": "PAYMENT COMING SOON",
 	"code": "CODE NOT FOUND", "self": "THIS IS YOUR OWN CODE", "closed": "COINS MOVED TO ANOTHER PHONE",
-	"server_full": "SERVER IS FULL",
+	"server_full": "SERVER IS FULL", "maintenance": CLOSED_TEXT, "off": CLOSED_TEXT,
 }
-## A new account refused (403 "server_full"): what the lobby, the COINS page and PAID CUSTOM say.
-const SERVER_FULL_TEXT := "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). ASK THE OWNER FOR A SPOT."
+## A new account refused (403 "server_full"): what the lobby, the COINS page and PAID CUSTOM say
+## (full_text: with the server's own limit, cfg.max_accounts; SERVER_FULL_TEXT is it at the default).
+const SERVER_FULL_FMT := "SERVER IS FULL: THIS IS A PRIVATE TEST (%d PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS."
+const SERVER_FULL_TEXT := "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS."
 const NO_ANSWER := "SERVER NOT REACHABLE"
 ## The results screen's outcome line while the server has not decided, and after the last read.
 const WAITING_LINE := "WAITING FOR THE RESULT..."
-const LATER_LINE := "THE RESULT WILL SHOW IN YOUR COINS"
+const LATER_LINE := "THE RESULT WILL SHOW ON THE COINS PAGE"
+## The outcome line's words: a prize (it goes to the WINNING wallet: diamonds), an entry fee back
+## (each part to the wallet it came from).
+const WON_FMT := "+%d DIAMONDS WON"
+const REFUND_FMT := "ENTRY FEE %d REFUNDED"
 ## A coin change's kind (the ledger) in words.
 const GameCode := preload("res://autoload/game.gd")      # (its static save helpers)
 const LEDGER_WORDS := {"start": "WELCOME COINS", "daily": "DAILY COINS", "fee": "ENTRY FEE", "refund": "REFUND",
 	"prize": "PRIZE", "recover_out": "MOVED TO A NEW PHONE", "recover_in": "RESTORED WITH A CODE", "admin": "CORRECTION",
-	"buy": "BOUGHT COINS", "withdraw": "WITHDRAWAL (TEST)", "test": "TEST COINS"}
+	"buy": "BOUGHT COINS", "withdraw": "WITHDRAWAL", "withdraw_back": "WITHDRAWAL RETURNED", "test": "TEST COINS",
+	"bonus": "WELCOME BONUS", "admin_bonus": "BONUS", "gift": "GIFT", "writeoff": "REMOVED"}
 
-## TRANSACTIONS (GET /v1/tx): the kinds each filter chip shows ("all": every row).
-const TX_FILTERS := {"all": [], "added": ["buy", "test"], "matches": ["fee", "prize", "refund"], "withdrawals": ["withdraw"]}
-## WITHDRAW (test mode: recorded, no money sent): the amounts a request may ask, in coins.
-const WITHDRAW_AMOUNTS := [50, 100]
-const WITHDRAW_ERR_TEXT := {"coins": "NOT ENOUGH COINS", "bad": "CHECK UPI ID", "slow": "MAX 3 REQUESTS A DAY"}
-const TX_REASON_MAX := 64
+## TRANSACTIONS (GET /v1/tx): the kinds each filter chip shows ("all": every row; "withdrawals"
+## also every row that carries a withdrawal, whatever its kind: tx_filter). ADDED lists a bonus row
+## only when it added coins (TX_ADDED_ONLY, d > 0): a welcome bonus taken back (one per player) shows
+## under ALL with the server's words, never under ADDED.
+const TX_FILTERS := {"all": [], "added": ["buy", "test", "bonus", "admin_bonus"], "matches": ["fee", "prize", "refund"],
+	"withdrawals": ["withdraw", "withdraw_back"]}
+const TX_ADDED_ONLY := ["bonus", "admin_bonus"]
+## WITHDRAW: the amounts a request may ask, in diamonds (the WINNING wallet: only these are
+## withdrawn, 1 diamond = Rs 1): the built-in default (withdraw_amounts() is what the server takes now).
+const WITHDRAW_AMOUNTS := [100]
+## What a diamond is paid out at, in rupees (and what a coin must cost at least: withdraw_priced).
+const DIAMOND_INR := 1
+## What WITHDRAW says for the server's codes: "win" (the coins are there, but too few of them are
+## diamonds), "coins" (too few at all), "amount" (an amount the server does not take now), "bad"
+## (the UPI ID or the amount was not taken), "slow".
+const WITHDRAW_ERR_TEXT := {"win": "NOT ENOUGH DIAMONDS: ONLY DIAMONDS CAN BE WITHDRAWN, NOT COINS",
+	"coins": "NOT ENOUGH DIAMONDS FOR THIS AMOUNT", "amount": "THIS AMOUNT IS NOT TAKEN RIGHT NOW: PICK ONE SHOWN HERE",
+	"bad": "REQUEST NOT TAKEN: CHECK THE UPI ID AND THE AMOUNT", "slow": "MAX 3 REQUESTS A DAY: TRY AGAIN TOMORROW"}
+const UPI_ERR_TEXT := "CHECK UPI ID"            # (a UPI ID that is not one: said before anything is sent)
+## A withdrawal's states (GET /v1/tx: a row's withdrawal.state) as TRANSACTIONS' chip says them.
+const WD_STATES := {"requested": "REQUESTED", "paid": "PAID", "rejected": "REJECTED"}
+const TX_REASON_MAX := 64                     # a short server text: a row's kind or ref, an order's ID, a UPI ID
+const TX_WORDS_MAX := 160                     # a row's words (its reason): cut at a word, with "…", past this
+const CUT_TRIM := " ,;:·-"                    # what a cut text does not end with before its "…"
+const TX_NOTE_MAX := 160                      # a withdrawal's note (the reason of a rejection)
 const IST_S := 19800                          # India's clock: UTC + 5:30 (the server's day too)
 const MONTHS := ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 
-## The account's coins: -1 while not known (no answer yet, or the server cannot be reached).
+## The account's coins, the whole balance: -1 while not known (no answer yet, or the server cannot
+## be reached).
 var coins := -1
+## The WINNING wallet: the part of `coins` won as paid match prizes (0 until the server says it; a
+## server from before the two wallets never does: 0). Only these can be withdrawn.
+var win_coins := 0
+## The DEPOSIT wallet: the coins that were not won (bought coins: they pay entry fees first). Never
+## negative; 0 while the coins are not known.
+var deposit_coins: int:
+	get:
+		return maxi(total_coins() - win_coins, 0)
 var paid_coins := 0             # an older server's apart-kept bought coins (now always 0; counted in total_coins)
-## The server's test mode (GET /v1/status: the free daily coins are a test-season offer), and the
-## daily coins this run's hello brought (0: none today, or not asked yet).
+## The server's test mode (GET /v1/status), and the daily coins this run's hello brought (0: none
+## today, or not asked yet).
 var test_mode := false
 var daily := 0
-## The challenge the server says this account is in ("" none: /v1/lobby, /v1/me).
+## The RUNTIME SETTINGS as the pages use them (clean_cfg's Dictionary: every key always there):
+## {fees, packs, withdraw_amounts, features {buy, paid, withdraw, gift}, notice, maintenance,
+## min_version_code, update_url, chat_keep_h, max_accounts, signup_bonus, gift_amounts,
+## gift_daily_max}. The built-in defaults until GET /v1/status answers (cfg_ms: when it last did,
+## ticks; -1 never this run).
+var cfg := default_cfg()
+var cfg_ms := -1
+## A welcome bonus to show once ({} none): {d: its coins, at: its time (unix ms)} (bonus_ready).
+var bonus_due := {}
+var bonus_path := BONUS_PATH           # (tests: a file of their own)
+## COINS RESTORED not said yet ({} none): {coins: the coins and diamonds in all now, bonus_back: this
+## phone's welcome bonus that went back with it (0: none)}; take_restored hands it over once.
+var restored := {}
+## The challenge the server says this account is in ("" none: /v1/lobby, /v1/me; _set_active).
 var active_tid := ""
 ## Invite CARDs not shown yet, newest first (the lobby shows one at a time: next_invite).
 var invites: Array = []
@@ -152,9 +312,16 @@ var _poll_t := 0.0
 var _hello_t := 0.0
 var _hello_wait := false
 var _beat_t := 0.0
-var _status_asked := false
+var _win_known := false         # an answer said the WINNING part (or the whole account without one: 0)
+var _cfg_t := 0.0               # the next GET /v1/status (counts down while the lobby shows)
+var _cfg_wait := false
+var _cfg_soon_ms := -1          # the last refresh an answer asked for (_cfg_soon: ticks)
+var _cfg_shown := false         # the lobby was on screen (with the focus) last frame
 var _checking := false
 var _orders_checked := false
+var _restoring := 0             # /v1/recover calls out (restore_pending)
+var _unsure := {}               # restores with no answer: {from: the server's clock when the first was sent, ms: ticks when the latest was}
+var _settle_ask := false        # /v1/me soon: the ledger says what that restore did (_process)
 
 
 func _ready() -> void:
@@ -173,7 +340,15 @@ func _notification(what: int) -> void:
 func _process(delta: float) -> void:
 	follow_paid()
 	var cloud := _cloud()
-	var on := should_poll(_lobby_shown(), _focused, cloud != null and cloud.has_identity() and not closed)
+	var shown := _lobby_shown()
+	if shown and _focused:
+		if not _cfg_shown and cfg_ms != -1 and Time.get_ticks_msec() - cfg_ms > int(CFG_REFRESH_S * 1000.0):
+			_cfg_t = minf(_cfg_t, 1.0)        # (the lobby again after a long while: the settings soon)
+		_cfg_t -= delta                       # (the runtime settings: unsigned, so before any key exists too)
+		if _cfg_t <= 0.0:
+			fetch_config()
+	_cfg_shown = shown and _focused
+	var on := should_poll(shown, _focused, cloud != null and cloud.has_identity() and not closed)
 	if on and not _was_on:
 		_poll_t = minf(_poll_t, 1.0)          # (back to the lobby or to the app: soon, not a whole wait later)
 		_hello_t = minf(_hello_t, 1.0)
@@ -188,6 +363,11 @@ func _process(delta: float) -> void:
 		if _poll_t <= 0.0:
 			_poll_t = POLL_S
 			poll_lobby()
+			_settle_ask = _settle_ask or not _unsure.is_empty()     # (a restore with no answer: with every poll until the ledger says)
+	if _settle_ask and _restoring == 0:
+		_settle_ask = false
+		if not _unsure.is_empty():
+			fetch_me()
 	_beat(delta)
 
 
@@ -338,6 +518,12 @@ func _on_reply(code: int, text: String, job: Dictionary) -> void:
 	else:
 		if not ok and code == 403 and err == "closed":
 			_close()
+		elif not ok and code == 503 and err == "maintenance":
+			_closed_now(true, clean_text(data.get("msg"), CFG_TEXT_MAX), "")
+		elif not ok and code == 403 and err == "off":
+			_closed_now(false, "", String(data.what) if data.get("what") is String else "")
+		elif not ok and code == 400 and err == "bad" and String(job.path) in CFG_BAD_PATHS:
+			_cfg_soon()                      # (a fee, pack or amount the owner may have taken away)
 		_answer(job, ok, data, "" if ok else (err if err != "" else "net"))
 	_pump()
 
@@ -407,12 +593,14 @@ func _on_hello(ok: bool, data: Dictionary, err: String, id: String) -> void:
 		_orders_checked = true           # (the app's start: a payment left unfinished is looked at once)
 		check_orders.call_deferred()
 	daily = maxi(int(data.get("daily", 0)), 0)
-	_set_coins(int(data.get("coins", coins)))
+	_take_coins(data)
 	var code := String(data.get("recovery", "")) if data.get("recovery") is String else ""
 	if code != "" and id != "":
 		keep_recovery(code, id, recovery_path)
 		account_changed.emit()
 	_poll_t = minf(_poll_t, 1.0)             # (the invites: soon)
+	if fresh:
+		fetch_me()                           # (a new account: its ledger, with the welcome bonus)
 
 
 ## GET /v1/lobby: the coins, the challenge this account is in and the invites since the last poll.
@@ -423,48 +611,138 @@ func poll_lobby() -> void:
 			_set_coins(-1)
 			return
 		_since = maxi(_since, int(data.get("now", 0)))
-		_set_coins(int(data.get("coins", coins)))
-		_take_paid(data)
-		active_tid = String(data.get("active", "")) if data.get("active") is String else ""
+		_take_coins(data, "coins", true)
+		_set_active(data.get("active"))
 		take_invites(data.get("invites", [])))
 
 
-## GET /v1/me: the coins and the newest coin changes (the COINS page).
+## GET /v1/me: the coins and the newest coin changes (the COINS page); what a restore with no answer
+## did (_settle_restore), then the welcome bonus (_check_bonus).
 func fetch_me(done := Callable()) -> void:
+	var asked := Time.get_ticks_msec()
 	request("GET", "/v1/me", null, func(ok: bool, data: Dictionary, err: String) -> void:
 		if ok:
-			_set_coins(int(data.get("coins", coins)))
-			_take_paid(data)
-			active_tid = String(data.get("active", "")) if data.get("active") is String else ""
+			_take_coins(data, "coins", true)
+			_set_active(data.get("active"))
 			ledger = clean_ledger(data.get("ledger", []))
 			ledger_ms = Time.get_ticks_msec()
+			_settle_restore(asked)
+			_check_bonus()
 			account_changed.emit()
 		if done.is_valid():
 			done.call(ok, data, err))
 
 
-## GET /v1/status once a run (the COINS page): the test mode (the daily coins note).
-func fetch_status() -> void:
-	if _status_asked:
-		return
-	_status_asked = true
-	request("GET", STATUS_PATH, null, func(ok: bool, data: Dictionary, _err: String) -> void:
-		if ok:
-			test_mode = bool(data.get("test_mode", false))
-			account_changed.emit()
-		else:
-			_status_asked = false)
+## The challenge the server says this account is in (an answer's "active": "" none): paid_changed
+## when it changed (the COINS page greys RESTORE COINS meanwhile: in_paid_room).
+func _set_active(v: Variant) -> void:
+	var tid := String(v) if v is String else ""
+	if tid != active_tid:
+		active_tid = tid
+		paid_changed.emit()
 
 
-## POST /v1/recover: the coins of the account `code` belongs to move onto this one (RESTORE COINS).
+## Whether this account is in a paid room: one this phone made or joined (paid: until its match is
+## over), or the one the server last said it is in (active_tid: also a room joined before the app
+## was started again). RESTORE COINS waits for its end: the server refuses it meanwhile (409 "busy"
+## {mine: true}), as the fee held there is out of reach of the welcome bonus' take-back.
+func in_paid_room() -> bool:
+	return active_tid != "" or not paid.is_empty()
+
+
+## POST /v1/recover: the coins of the account `code` belongs to move onto this one (RESTORE COINS),
+## both wallets: its answer says the balance, /v1/me then both. When the server gave this account's
+## own welcome bonus back (bonus_back: one welcome bonus per player), a WELCOME BONUS still waiting
+## is never shown (_bonus_gone). The answer is kept for COINS RESTORED (restored, restored_ready),
+## whoever asked: the popup that sent it may be gone by then. While it is out no WELCOME BONUS shows
+## (restore_pending); no answer at all (err "net": the server may have done it all the same) keeps
+## that until the ledger says what happened (_unsure, _settle_restore: /v1/me at once, then with
+## every poll). Any other refusal is the server's word that nothing moved.
 func recover(code: String, done := Callable()) -> void:
+	_restoring += 1
+	var from := Cloud.unix_ms() + server_offset      # (the server's clock: a "recover_in" row of this call is at or after it)
+	var asked := Time.get_ticks_msec()
 	request("POST", "/v1/recover", {"code": code}, func(ok: bool, data: Dictionary, err: String) -> void:
+		_restoring = maxi(_restoring - 1, 0)
 		if ok:
-			_set_coins(int(data.get("coins", coins)))
+			_unsure = {}                       # (this answer says what this phone has now)
+			_take_coins(data)
+			var back := bonus_back_of(data)
+			if back > 0:
+				_bonus_gone()
 			ledger_ms = -1                     # (the ledger is read again)
 			account_changed.emit()
+			fetch_me()
+			_set_restored(back)
+		else:
+			if err == "net":                   # (since the first such restore; the server has until RESTORE_SETTLE_MS after the latest)
+				_unsure = {"from": int(_unsure.get("from", from)), "ms": asked}
+			_settle_ask = true                 # (the ledger soon, when a restore's outcome is not known: _process)
 		if done.is_valid():
 			done.call(ok, data, err))
+
+
+## Whether a RESTORE COINS is out, or one got no answer and the ledger has not said yet what the
+## server did: the lobby shows no WELCOME BONUS meanwhile (that restore may give it back).
+func restore_pending() -> bool:
+	return _restoring > 0 or not _unsure.is_empty()
+
+
+## COINS RESTORED's numbers, once ({} when there is nothing, or nothing more, to say): the RESTORE
+## popup takes them when it is still open, else the bare lobby (LobbyCoins.show_restored).
+func take_restored() -> Dictionary:
+	var r := restored
+	restored = {}
+	return r
+
+
+func _set_restored(bonus_back: int) -> void:
+	restored = {"coins": maxi(total_coins(), 0), "bonus_back": maxi(bonus_back, 0)}
+	restored_ready.emit()
+
+
+## The newest restore of a ledger (newest first) at or after `from` (the server's ms): its
+## "recover_in" row, with the welcome bonus that went back with it (the "bonus" row of d < 0 that
+## the same server batch wrote: the same old account, the same time): {at, ref, bonus_back}; {} for
+## none.
+static func restore_row(rows: Array, from: int) -> Dictionary:
+	for r: Variant in rows:
+		if not r is Dictionary:
+			continue
+		var e := r as Dictionary
+		if String(e.get("kind", "")) != "recover_in" or int(e.get("at", 0)) < from:
+			continue
+		var back := 0
+		for b: Variant in rows:
+			if b is Dictionary and String((b as Dictionary).get("kind", "")) == "bonus" and int((b as Dictionary).get("d", 0)) < 0 \
+					and String((b as Dictionary).get("ref", "")) == String(e.get("ref", "")) and int((b as Dictionary).get("at", 0)) == int(e.get("at", 0)):
+				back = -int((b as Dictionary).get("d", 0))
+		return {"at": int(e.get("at", 0)), "ref": String(e.get("ref", "")), "bonus_back": back}
+	return {}
+
+
+## A ledger came (fetch_me, `asked`: the ticks it was asked at) while a restore's outcome is not
+## known (_unsure: its answer never came): its "recover_in" row says the server did it (the bonus it
+## gave back dropped first, as recover's answer does: _bonus_gone; then COINS RESTORED:
+## _set_restored); none in a ledger asked RESTORE_SETTLE_MS after it was sent says it was never
+## done. A ledger asked sooner says nothing yet: the next one will.
+func _settle_restore(asked: int) -> void:
+	if _unsure.is_empty():
+		return
+	var row := restore_row(ledger, int(_unsure.from))
+	if not row.is_empty():
+		_unsure = {}
+		if int(row.bonus_back) > 0:
+			_bonus_gone()
+		_set_restored(int(row.bonus_back))
+	elif asked - int(_unsure.ms) >= RESTORE_SETTLE_MS:
+		_unsure = {}
+
+
+## The coins of this account's own welcome bonus that a recovery gave back (recover's answer:
+## "bonus_back"); 0 for none, and for an answer without it (a server from before the rule).
+static func bonus_back_of(data: Dictionary) -> int:
+	return clean_int(data.get("bonus_back"), 0, AMOUNT_MAX, 0)
 
 
 ## A recovery code as the server writes it ("ABCD-EFGH-JKLM": 12 of CODE_LETTERS, no I or O), from
@@ -481,17 +759,60 @@ static func clean_code(typed: String) -> String:
 	return "%s-%s-%s" % [only.substr(0, 4), only.substr(4, 4), only.substr(8, 4)]
 
 
-func _set_coins(n: int) -> void:
+## The whole balance (-1: not known) and, when `win` is given (0 or more), its WINNING part; the
+## WINNING part is never above the balance (0 while the balance is not known). coins_changed when
+## either changed.
+func _set_coins(n: int, win := -1) -> void:
 	n = maxi(n, -1)
-	if n == coins:
+	var w := clampi(win_coins if win < 0 else win, 0, maxi(n, 0))
+	if n < 0:
+		_win_known = false                    # (off the server: both wallets read "--" until it answers again)
+	if n == coins and w == win_coins:
 		return
 	coins = n
+	win_coins = w
 	coins_changed.emit(n)
+
+
+## Whether a JSON value is a number.
+static func is_num(v: Variant) -> bool:
+	return v is float or v is int
+
+
+## The coins of an answer: the whole balance (`key`: "coins"; /v1/buy/<oid>'s "balance") and its
+## WINNING part ("win_coins"), an older server's "paid_coins" too. whole: the account's own answer
+## (/v1/me, /v1/lobby), where no win_coins means a server from before the two wallets: winning 0.
+## Any other answer without it (a paid challenge's carries the balance only) keeps the WINNING part
+## as the contract moves it: coins that went (an entry fee) took the deposit first, so the WINNING
+## part only drops to the balance; coins that came are diamonds for a prize (`prize`) and else
+## deposit coins (a refund: mostly so; the lobby's poll then comes soon and says both exactly).
+## An answer without the balance changes nothing.
+func _take_coins(data: Dictionary, key := "coins", whole := false, prize := false) -> void:
+	_take_paid(data)
+	if not is_num(data.get(key)):
+		return
+	var n := maxi(int(data[key]), 0)
+	if is_num(data.get("win_coins")):
+		_set_coins(n, maxi(int(data.win_coins), 0))
+		_set_win_known()
+	elif whole:
+		_set_coins(n, 0)
+		_set_win_known()
+	else:
+		if n != coins:
+			_poll_t = minf(_poll_t, 1.0)
+		_set_coins(n, win_coins + n - coins if prize and coins >= 0 and n > coins else -1)
+
+
+func _set_win_known() -> void:
+	if not _win_known:
+		_win_known = true
+		coins_changed.emit(coins)             # (the wallets' "--" turn into their counts)
 
 
 ## BOUGHT COINS from an answer that carries "paid_coins" (the coin pill follows: coins_changed).
 func _take_paid(data: Dictionary) -> void:
-	if not (data.get("paid_coins") is float or data.get("paid_coins") is int):
+	if not is_num(data.get("paid_coins")):
 		return
 	var n := maxi(int(data.paid_coins), 0)
 	if n != paid_coins:
@@ -499,10 +820,20 @@ func _take_paid(data: Dictionary) -> void:
 		coins_changed.emit(coins)
 
 
-## Every coin the player owns: the coins and the bought ones (the coin pill, the COINS page's big
-## balance); -1 while not known.
+## Every coin the player owns: the coins and the bought ones (the coin pill, the COINS page's
+## total); -1 while not known.
 func total_coins() -> int:
 	return -1 if coins < 0 else coins + paid_coins
+
+
+## Whether both wallets can be shown: the coins are known and the server said their WINNING part.
+func wallets_known() -> bool:
+	return coins >= 0 and _win_known
+
+
+## A wallet's count as the pages write it (win_coins, deposit_coins): "--" until both are known.
+func wallet_text(n: int) -> String:
+	return coins_text(n if wallets_known() else -1)
 
 
 ## The coin pill's text: the count, "--" while it is not known.
@@ -528,6 +859,369 @@ static func ledger_word(kind: String) -> String:
 	return String(LEDGER_WORDS.get(kind, kind.to_upper()))
 
 
+# ---------------------------------------------------------------- the welcome bonus
+
+## The newest welcome bonus of a ledger (clean_ledger's rows, newest first): {d, at}; {} for none,
+## and {} once it went back (bonus_went_back).
+static func bonus_row(rows: Array) -> Dictionary:
+	if bonus_went_back(rows):
+		return {}
+	for r: Variant in rows:
+		if r is Dictionary and String((r as Dictionary).get("kind", "")) == "bonus" and int((r as Dictionary).get("d", 0)) > 0:
+			return {"d": int(r.d), "at": int((r as Dictionary).get("at", 0))}
+	return {}
+
+
+## Whether a ledger (newest first) says the account's welcome bonus went back: ONE WELCOME BONUS PER
+## PLAYER, RESTORE COINS from an old phone that had its own takes this one back with a "bonus" row of
+## d < 0 ("Welcome bonus taken back (one per player)"). The newest "bonus" row says so (an admin
+## DELETE leaves the old account's rows under the same id: an older take-back is not a newer
+## account's), and so do "bonus" rows that add up to 0 or less.
+static func bonus_went_back(rows: Array) -> bool:
+	var newest := 0
+	var sum := 0
+	for r: Variant in rows:
+		if r is Dictionary and String((r as Dictionary).get("kind", "")) == "bonus":
+			var d := int((r as Dictionary).get("d", 0))
+			if newest == 0:
+				newest = d
+			sum += d
+	return newest < 0 or (newest != 0 and sum <= 0)
+
+
+## Whether the bonus row at `at` of the account `id` was shown on this phone (kept in `path`).
+static func bonus_seen(id: String, at: int, path := BONUS_PATH) -> bool:
+	var d := GameCode.read_json(path)
+	return String(d.get("id", "")) == id and int(d.get("at", -1)) == at
+
+
+## The ledger came: a welcome bonus row of this account that this phone has not shown yet, and not
+## older than BONUS_SHOW_MS (an account of before this version, or this phone installed again
+## later, says nothing), is due (bonus_ready) until the lobby has shown it (bonus_shown). A bonus
+## that went back (bonus_went_back) is never due, and one waiting is dropped (_bonus_gone).
+func _check_bonus() -> void:
+	if bonus_went_back(ledger):
+		_bonus_gone()
+		return
+	var cloud := _cloud()
+	var id := cloud.my_id if cloud else ""
+	var row := bonus_row(ledger)
+	if id == "" or row.is_empty() or bonus_seen(id, int(row.at), bonus_path):
+		return
+	if Cloud.unix_ms() + server_offset - int(row.at) > BONUS_SHOW_MS:
+		return
+	if not bonus_due.is_empty() and int(bonus_due.at) == int(row.at):
+		return
+	bonus_due = row
+	bonus_ready.emit()
+
+
+## The lobby showed the welcome bonus: kept, never shown again for this account.
+func bonus_shown() -> void:
+	if bonus_due.is_empty():
+		return
+	var cloud := _cloud()
+	if cloud and cloud.my_id != "":
+		GameCode.write_json(bonus_path, {"id": cloud.my_id, "at": int(bonus_due.at)})
+	bonus_due = {}
+
+
+## This account's welcome bonus went back (RESTORE COINS: one welcome bonus per player): the WELCOME
+## BONUS waiting (bonus_due) is never shown, and the bonus row known (that one, else the ledger's) is
+## kept as shown on this phone, as if the lobby had said it.
+func _bonus_gone() -> void:
+	var row := bonus_due if not bonus_due.is_empty() else bonus_row(ledger)
+	bonus_due = {}
+	var cloud := _cloud()
+	var id := cloud.my_id if cloud else ""
+	if not row.is_empty() and id != "" and not bonus_seen(id, int(row.at), bonus_path):
+		GameCode.write_json(bonus_path, {"id": id, "at": int(row.at)})
+
+
+# ---------------------------------------------------------------- RUNTIME SETTINGS
+
+## The settings when the server has said nothing (or has no `cfg`): the game's own defaults.
+static func default_cfg() -> Dictionary:
+	return {"fees": FEES.duplicate(), "packs": PACKS.duplicate(true), "withdraw_amounts": WITHDRAW_AMOUNTS.duplicate(),
+		"features": {"buy": true, "paid": true, "withdraw": true, "gift": true}, "notice": "", "maintenance": "",
+		"min_version_code": 0, "update_url": "", "chat_keep_h": CHAT_KEEP_H, "max_accounts": MAX_ACCOUNTS,
+		"signup_bonus": SIGNUP_BONUS, "gift_amounts": GIFT_AMOUNTS.duplicate(), "gift_daily_max": GIFT_DAILY_MAX}
+
+
+## GET /v1/status's `cfg` as the pages may use it: every key there, each value checked (its type,
+## its range, a list's size; a list keeps its numbers once each, in rising order) and else the
+## default: nothing the server sends can break a page. Anything but a Dictionary: the defaults.
+static func clean_cfg(raw: Variant) -> Dictionary:
+	var out := default_cfg()
+	if not raw is Dictionary:
+		return out
+	var c := raw as Dictionary
+	var n := clean_amounts(c.get("fees"), FEE_MAX, FEES_MAX)
+	if not n.is_empty():
+		out.fees = n
+	var p := clean_packs(c.get("packs"))
+	if not p.is_empty():
+		out.packs = p
+	n = clean_amounts(c.get("withdraw_amounts"), AMOUNT_MAX, AMOUNTS_MAX)
+	if not n.is_empty():
+		out.withdraw_amounts = n
+	if c.get("features") is Dictionary:
+		for k: String in FEATURES:
+			var v: Variant = (c.features as Dictionary).get(k)
+			if v is bool:
+				out.features[k] = v
+	out.notice = clean_text(c.get("notice"), CFG_TEXT_MAX)
+	out.maintenance = clean_text(c.get("maintenance"), CFG_TEXT_MAX)
+	out.min_version_code = clean_int(c.get("min_version_code"), 0, VERSION_MAX, 0)
+	out.update_url = clean_url(c.get("update_url"))
+	out.chat_keep_h = clean_int(c.get("chat_keep_h"), 1, CHAT_KEEP_H_MAX, CHAT_KEEP_H)
+	out.max_accounts = clean_int(c.get("max_accounts"), 0, ACCOUNTS_MAX, MAX_ACCOUNTS)
+	out.signup_bonus = clean_int(c.get("signup_bonus"), 0, AMOUNT_MAX, SIGNUP_BONUS)
+	n = clean_amounts(c.get("gift_amounts"), GIFT_MAX, AMOUNTS_MAX)
+	if not n.is_empty():
+		out.gift_amounts = n
+	out.gift_daily_max = clean_int(c.get("gift_daily_max"), 0, GIFT_MAX, GIFT_DAILY_MAX)
+	return out
+
+
+## A whole number of JSON (a float with no fraction too) from lo to hi, else `def`.
+static func clean_int(v: Variant, lo: int, hi: int, def: int) -> int:
+	if not is_num(v) or float(v) != floorf(float(v)) or float(v) < lo or float(v) > hi:
+		return def
+	return int(v)
+
+
+## A list of whole numbers from 1 to hi, each once, in rising order; [] when it is not one, empty,
+## or longer than `most`.
+static func clean_amounts(v: Variant, hi: int, most: int) -> Array:
+	if not v is Array or (v as Array).is_empty() or (v as Array).size() > most:
+		return []
+	var out: Array = []
+	for x: Variant in v:
+		var k := clean_int(x, 1, hi, -1)
+		if k < 0:
+			return []
+		if not k in out:
+			out.append(k)
+	out.sort()
+	return out
+
+
+## The packs BUY COINS sells: [{id, coins, inr (rupees, a number)}], at most PACKS_MAX, each id once
+## (a-z, 0-9, _ and -); [] when any pack is not one (the defaults are kept then).
+static func clean_packs(v: Variant) -> Array:
+	if not v is Array or (v as Array).is_empty() or (v as Array).size() > PACKS_MAX:
+		return []
+	var out: Array = []
+	var ids := {}
+	for x: Variant in v:
+		if not x is Dictionary:
+			return []
+		var d := x as Dictionary
+		var id: Variant = d.get("id")
+		if not id is String or (id as String).is_empty() or (id as String).length() > PACK_ID_MAX or ids.has(id):
+			return []
+		for ch in (id as String):
+			if not ((ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9") or ch == "_" or ch == "-"):
+				return []
+		var coins_n := clean_int(d.get("coins"), 1, PACK_COINS_MAX, -1)
+		var inr: Variant = d.get("inr")
+		var rupees := float(inr) if is_num(inr) else ((inr as String).to_float() if inr is String and (inr as String).is_valid_float() else -1.0)
+		if coins_n < 0 or rupees < 1.0 or rupees > PACK_INR_MAX:
+			return []
+		ids[id] = true
+		out.append({"id": String(id), "coins": coins_n, "inr": snappedf(rupees, 0.01)})
+	return out
+
+
+## A server text as a page shows it: printable, one line, trimmed, at most `most` characters.
+static func clean_text(v: Variant, most: int) -> String:
+	if not v is String:
+		return ""
+	var out := ""
+	for ch in (v as String):
+		var u := ch.unicode_at(0)
+		out += " " if u < 32 or u == 127 or (u >= 0x80 and u < 0xA0) or u == 0x2028 or u == 0x2029 else ch
+	return out.strip_edges().left(most).strip_edges()
+
+
+## The update link: an https:// address with nothing odd in it (no spaces, quotes or angle
+## brackets), at most URL_MAX; "" when it is not one (the UPDATE NEEDED panel then has no link).
+static func clean_url(v: Variant) -> String:
+	if not v is String:
+		return ""
+	var s := v as String
+	if s.length() > URL_MAX or not s.begins_with("https://") or s.length() <= "https://".length():
+		return ""
+	for ch in s:
+		var u := ch.unicode_at(0)
+		if u <= 32 or u >= 127 or ch in ["\"", "'", "<", ">", "\\", "^", "`", "{", "|", "}"]:
+			return ""
+	var host := s.substr(8).get_slice("/", 0)
+	if host.is_empty() or host.contains("@") or not host.contains("."):
+		return ""
+	return s
+
+
+## GET /v1/status (unsigned: before an account exists too): the runtime settings (cfg; a server
+## with no `cfg`: the defaults) and the test mode. Again CFG_REFRESH_S later (CFG_MAINT_S in a
+## maintenance; CFG_RETRY_S when it did not answer). done(ok) once it is in.
+func fetch_config(done := Callable()) -> void:
+	if _cfg_wait:
+		return
+	_cfg_wait = true
+	_cfg_t = CFG_REFRESH_S
+	request("GET", STATUS_PATH, null, func(ok: bool, data: Dictionary, _err: String) -> void:
+		_cfg_wait = false
+		if ok:
+			test_mode = data.get("test_mode") == true
+			cfg_ms = Time.get_ticks_msec()
+			set_cfg(clean_cfg(data.get("cfg")))
+			_cfg_t = CFG_MAINT_S if maintenance() != "" else CFG_REFRESH_S
+		else:
+			_cfg_t = CFG_RETRY_S
+		if done.is_valid():
+			done.call(ok))
+
+
+## Takes cleaned settings (clean_cfg's); config_changed when anything in them changed.
+func set_cfg(c: Dictionary) -> void:
+	if c == cfg:
+		return
+	cfg = c
+	config_changed.emit()
+
+
+## A call answered 503 "maintenance" (`maint`, the server's text `msg`) or 403 "off" (the part
+## `what` switched off; one this build does not know: nothing to switch): taken at once (the pages
+## say NOT AVAILABLE RIGHT NOW), the settings asked again CFG_NOW_S later (at most once every
+## CFG_SOON_S for this reason).
+func _closed_now(maint: bool, msg: String, what: String) -> void:
+	var c := cfg.duplicate(true)
+	if maint:
+		c.maintenance = msg if msg != "" else MAINTENANCE_TEXT
+	elif what in FEATURES:
+		(c.features as Dictionary)[what] = false
+	set_cfg(c)
+	_cfg_soon()
+
+
+## The settings asked again CFG_NOW_S from now, because of an answer (at most once every CFG_SOON_S).
+func _cfg_soon() -> void:
+	var now := Time.get_ticks_msec()
+	if _cfg_soon_ms < 0 or now - _cfg_soon_ms >= int(CFG_SOON_S * 1000.0):
+		_cfg_soon_ms = now
+		_cfg_t = minf(_cfg_t, CFG_NOW_S)
+
+
+## The entry fees a paid room may ask now (the create page's row).
+func fees() -> Array:
+	return cfg.fees as Array
+
+
+## The packs BUY COINS sells now: [{id, coins, inr}].
+func packs() -> Array:
+	return cfg.packs as Array
+
+
+## The amounts WITHDRAW offers now, in diamonds.
+func withdraw_amounts() -> Array:
+	return cfg.withdraw_amounts as Array
+
+
+## Whether a part of the server is switched on ("buy", "paid", "withdraw", "gift"; any other: on).
+func feature(what: String) -> bool:
+	return bool((cfg.features as Dictionary).get(what, true))
+
+
+## The lobby's one-line notice ("" none).
+func notice() -> String:
+	return String(cfg.notice)
+
+
+## The maintenance text ("" none: the server is open).
+func maintenance() -> String:
+	return String(cfg.maintenance)
+
+
+## Whether this build is too old for the server: the online parts say UPDATE NEEDED.
+func update_needed() -> bool:
+	return int(cfg.min_version_code) > VERSION_CODE
+
+
+## Where the update is ("" no link).
+func update_url() -> String:
+	return String(cfg.update_url)
+
+
+## Why the part `what` cannot be used now ("" when it can): the maintenance text, else its
+## OFF_TEXT when the owner switched it off. Withdrawals are off too while a pack sells a coin for
+## less than a diamond pays out (withdraw_priced): no rupee rate is shown for diamonds then.
+func closed_why(what := "") -> String:
+	if maintenance() != "":
+		return maintenance()
+	if what != "" and not feature(what):
+		return String(OFF_TEXT.get(what, CLOSED_TEXT))
+	if what == "withdraw" and not withdraw_priced():
+		return String(OFF_TEXT.withdraw)
+	return ""
+
+
+## Why a call about the part `what` ("paid", "buy", "withdraw", "gift"; "" none of them) was refused
+## with `err` when that is a maintenance or the part switched off (503 "maintenance", 403 "off": the
+## settings took it already, _closed_now): the server's text or the part's OFF_TEXT; "" for any
+## other answer.
+func refused_why(err: String, what := "") -> String:
+	if not err in ["maintenance", "off"]:
+		return ""
+	var why := closed_why(what)
+	if why == "":
+		why = MAINTENANCE_TEXT if err == "maintenance" else String(OFF_TEXT.get(what, ""))
+	return why
+
+
+## What a page says for the answer `err` to a call about the part `what`: NOT AVAILABLE RIGHT NOW
+## and why (refused_why) for a maintenance or the part switched off, else err_text's.
+func err_why(err: String, what := "") -> String:
+	if not err in ["maintenance", "off"]:
+		return err_text(err)
+	var why := refused_why(err, what)
+	return CLOSED_TEXT + (": " + why if why != "" else "")
+
+
+## Whether every pack sold now costs at least DIAMOND_INR a coin (priced_right): only then may
+## diamonds be withdrawn at DIAMOND_INR each.
+func withdraw_priced() -> bool:
+	return priced_right(packs())
+
+
+## Whether no pack in `list` ({coins, inr}) sells a coin for less than DIAMOND_INR rupees (a pack
+## without a number of coins or a price: not priced right).
+static func priced_right(list: Array) -> bool:
+	for p: Variant in list:
+		if not p is Dictionary or not is_num((p as Dictionary).get("coins")) or not is_num((p as Dictionary).get("inr")):
+			return false
+		var c := float((p as Dictionary).coins)
+		if c <= 0.0 or float((p as Dictionary).inr) < c * DIAMOND_INR - 0.001:
+			return false
+	return true
+
+
+## What the lobby and the COINS page say when a first hello was refused (403 "server_full"), with
+## the server's own limit.
+func full_text() -> String:
+	return SERVER_FULL_FMT % int(cfg.max_accounts)
+
+
+## The create page's draft fee kept when the server still takes it, else the middle-low one
+## offered (10 with the defaults).
+func pick_fee(fee: int) -> int:
+	var f := fees()
+	if fee in f:
+		return fee
+	return int(f[mini(1, f.size() - 1)]) if not f.is_empty() else 0
+
+
 # ---------------------------------------------------------------- WITHDRAW
 
 ## A UPI ID as WITHDRAW takes it ("name@bank": letters, digits, . - _ before the @, letters after
@@ -550,13 +1244,15 @@ static func clean_upi(typed: String) -> String:
 	return t
 
 
-## POST /v1/withdraw {upi, amount} (TEST MODE: the request is recorded, no money is sent).
-## done(ok, data {wid, amount, state, note, coins}, err); the coins follow the answer.
+## POST /v1/withdraw {upi, amount}: a request for `amount` diamonds (WINNING coins) to the UPI ID,
+## which the game's operator checks and pays by hand (state "requested", then "paid" or "rejected"
+## with a note: TRANSACTIONS). done(ok, data {wid, amount, state, note, coins, win_coins}, err);
+## both wallets follow the answer. 402 "win": not enough diamonds (the coins would cover it, but
+## coins are never withdrawn); 402 "coins": not enough at all.
 func withdraw(upi: String, amount: int, done := Callable()) -> void:
 	request("POST", "/v1/withdraw", {"upi": upi, "amount": amount}, func(ok: bool, data: Dictionary, err: String) -> void:
 		if ok:
-			_set_coins(int(data.get("coins", coins)))
-			_take_paid(data)
+			_take_coins(data)
 			tx_ms = -1
 			account_changed.emit()
 		if done.is_valid():
@@ -585,7 +1281,8 @@ func fetch_tx(done := Callable()) -> void:
 			done.call(ok, tx_err))
 
 
-## A server text kept to what the page shows: printable, one line, at most TX_REASON_MAX.
+## A short server text (a row's kind or ref, an order's ID, state or UTR, a UPI ID) kept to what
+## the page shows: printable, one line, at most TX_REASON_MAX. (A row's words: tx_words.)
 static func clean_reason(v: Variant) -> String:
 	if not v is String:
 		return ""
@@ -593,6 +1290,38 @@ static func clean_reason(v: Variant) -> String:
 	for ch in (v as String).strip_edges():
 		out += " " if ch.unicode_at(0) < 32 or ch.unicode_at(0) == 127 else ch
 	return out.strip_edges().left(TX_REASON_MAX)
+
+
+## A row's words (its reason) as TRANSACTIONS keeps them: clean_text's, a withdrawal's "(state)"
+## taken off first (its chip says it; a long UPI ID must not leave "(REQUE" behind), then at most
+## TX_WORDS_MAX, cut at a word with "…" (cut_words).
+static func tx_words(v: Variant, withdrawal: bool) -> String:
+	var r := clean_text(v, TX_WORDS_MAX * 2)
+	return cut_words(no_wd_state(r) if withdrawal else r, TX_WORDS_MAX)
+
+
+## A withdrawal's reason without the "(requested)", "(paid)" or "(rejected)" the server ends it
+## with; `r` as it is when it has none.
+static func no_wd_state(r: String) -> String:
+	var low := r.to_lower()
+	for st: String in WD_STATES:
+		if low.ends_with(" (%s)" % st):
+			return r.left(r.length() - st.length() - 3).strip_edges()
+	return r
+
+
+## `t` in at most `most` characters: whole when it fits, else cut after the last whole word that
+## fits, with "…" (inside a word only when no word ends in the second half; no comma or colon left
+## before the "…").
+static func cut_words(t: String, most: int) -> String:
+	if t.length() <= most:
+		return t
+	var cut := t.left(maxi(most - 1, 0))
+	if t[cut.length()] != " ":
+		var sp := cut.rfind(" ")
+		if sp >= cut.length() / 2:
+			cut = cut.left(sp)
+	return cut.rstrip(CUT_TRIM) + "…"
 
 
 ## An order as /v1/tx sends it (a row's "order", or one of "orders"), kept to well-formed fields:
@@ -622,9 +1351,27 @@ static func inr_text(v: Variant) -> String:
 	return ""
 
 
-## What TRANSACTIONS lists, newest first: each ledger row {at, d, kind, reason, ref, order, state}
-## (state "" for a coin change that is no order; a buy's order state), then the orders with no
-## ledger row (a payment PENDING or FAILED: no coins came; d = the pack's coins, not added).
+## A withdrawal as /v1/tx sends it (a row's "withdrawal"): {upi, state (requested | paid |
+## rejected), note (the operator's note, the reason of a rejection; "" none)}; {} when it is not one.
+static func clean_withdrawal(v: Variant) -> Dictionary:
+	if not v is Dictionary:
+		return {}
+	var d := v as Dictionary
+	var st := clean_reason(d.get("state")).to_lower()
+	return {"upi": clean_reason(d.get("upi")), "state": st if WD_STATES.has(st) else "requested",
+		"note": clean_text(d.get("note"), TX_NOTE_MAX)}
+
+
+## A withdrawal's state as its chip says it (REQUESTED, PAID, REJECTED).
+static func wd_state_text(state: String) -> String:
+	return String(WD_STATES.get(state, "REQUESTED"))
+
+
+## What TRANSACTIONS lists, newest first: each ledger row {at, d, w, kind, reason, ref, order, state,
+## withdrawal} (d: the change of the whole balance, w: of its WINNING part, the diamonds, so d - w
+## is the coins'; state "" for a coin change that is no order, a buy's order state; withdrawal {}
+## or clean_withdrawal's), then the orders with no ledger row (a payment PENDING or FAILED: no
+## coins came; d = the pack's coins, not added).
 static func tx_items(rows: Variant, orders: Variant, local: Array = []) -> Array:
 	var out: Array = []
 	var seen := {}
@@ -644,35 +1391,51 @@ static func tx_items(rows: Variant, orders: Variant, local: Array = []) -> Array
 			var ref := clean_reason(e.get("ref"))
 			if kind == "buy" and ref != "":
 				seen[ref] = true
-			out.append({"at": int(e.get("at", 0)) if (e.get("at") is float or e.get("at") is int) else 0, "d": d, "kind": kind,
-				"reason": clean_reason(e.get("reason")), "ref": ref, "order": o,
-				"state": "paid" if kind == "buy" else ""})      # (a ledger row: the coins came)
+			var w := clampi(int(e.w), -absi(d), absi(d)) if is_num(e.get("w")) else 0     # (a row of before the wallets: none)
+			var wd := clean_withdrawal(e.get("withdrawal"))
+			out.append({"at": int(e.get("at", 0)) if is_num(e.get("at")) else 0, "d": d, "w": w, "kind": kind,
+				"reason": tx_words(e.get("reason"), not wd.is_empty()), "ref": ref, "order": o,
+				"state": "paid" if kind == "buy" else "",       # (a ledger row: the coins came)
+				"withdrawal": wd})
 	if orders is Array:
 		for v: Variant in orders:
 			var o := clean_tx_order(v)
 			if o.is_empty() or seen.has(String(o.oid)):
 				continue
 			seen[String(o.oid)] = true
-			out.append({"at": int(o.created), "d": int(o.coins), "kind": "buy", "reason": "", "ref": String(o.oid), "order": o,
-				"state": String(o.state), "pending": true})
+			out.append({"at": int(o.created), "d": int(o.coins), "w": 0, "kind": "buy", "reason": "", "ref": String(o.oid), "order": o,
+				"state": String(o.state), "pending": true, "withdrawal": {}})
 	for o: Dictionary in local:              # (orders made here the server did not list: kept_orders)
 		if seen.has(String(o.get("oid", ""))):
 			continue
 		seen[String(o.oid)] = true
-		out.append({"at": int(o.get("at", 0)), "d": int(o.get("coins", 0)), "kind": "buy", "reason": "", "ref": String(o.oid),
+		out.append({"at": int(o.get("at", 0)), "d": int(o.get("coins", 0)), "w": 0, "kind": "buy", "reason": "", "ref": String(o.oid),
 			"order": {"oid": String(o.oid), "inr": inr_text(o.get("inr", "")), "coins": int(o.get("coins", 0)), "state": String(o.get("state", "pending")),
 			"utr": "", "pack": String(o.get("pack", "")), "created": int(o.get("at", 0))}, "state": String(o.get("state", "pending")),
-			"pending": String(o.get("state", "pending")) != "paid"})
+			"pending": String(o.get("state", "pending")) != "paid", "withdrawal": {}})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.at) > int(b.at))
 	return out
 
 
-## The items a filter chip shows ("all", "added": buys, "matches": fees, prizes and refunds).
+## The items a filter chip shows ("all", "added": buys and the bonuses that added coins, "matches":
+## fees, prizes and refunds, "withdrawals": every row of a withdrawal).
 static func tx_filter(items: Array, filter: String) -> Array:
 	var kinds: Array = TX_FILTERS.get(filter, [])
 	if kinds.is_empty():
 		return items.duplicate()
-	return items.filter(func(e: Dictionary) -> bool: return String(e.kind) in kinds)
+	var all_wd := filter == "withdrawals"
+	var added := filter == "added"
+	return items.filter(func(e: Dictionary) -> bool:
+		if added and String(e.kind) in TX_ADDED_ONLY and int(e.get("d", 0)) <= 0:
+			return false                     # (a bonus taken back: under ALL only)
+		return String(e.kind) in kinds or (all_wd and e.get("withdrawal") is Dictionary and not (e.withdrawal as Dictionary).is_empty()))
+
+
+## A row's two parts: [coins (the DEPOSIT wallet's change), diamonds (the WINNING wallet's)].
+static func tx_parts(e: Dictionary) -> Array:
+	var d := int(e.get("d", 0))
+	var w := int(e.get("w", 0))
+	return [d - w, w]
 
 
 ## A buy's status pill: PAID, PENDING, FAILED (a payment refused) or EXPIRED (its QR ran out unpaid).
@@ -687,9 +1450,12 @@ static func tx_status(state: String) -> String:
 	return "PENDING"
 
 
-## A row's words: the server's reason in caps, else the kind's (LEDGER_WORDS).
+## A row's words: the server's reason in caps (a withdrawal's without its "(state)": the row's chip
+## says it), else the kind's (LEDGER_WORDS).
 static func tx_reason(e: Dictionary) -> String:
 	var r := String(e.get("reason", ""))
+	if e.get("withdrawal") is Dictionary and not (e.withdrawal as Dictionary).is_empty():
+		r = no_wd_state(r)
 	if r != "":
 		return r.to_upper()
 	if String(e.get("kind", "")) == "buy":
@@ -726,9 +1492,17 @@ static func drop_recovery(path := RECOVERY_PATH) -> void:
 
 
 ## DELETE MY DATA: everything kept here about the account goes (the server is not told: the paid
-## challenge, if any, refunds itself there).
+## challenge, if any, refunds itself there). The account's calls still waiting are answered "net"
+## first, never sent (their callers let go: hello, CHECK LAST PAYMENT and the pages waiting); the
+## settings' (unsigned, no account's) stay in the queue.
 func forget() -> void:
-	_queue.clear()
+	var waiting := _queue
+	_queue = []
+	for job: Dictionary in waiting:
+		if bool(job.auth):
+			_answer(job, false, {}, "net")
+		else:
+			_queue.append(job)
 	paid = {}
 	invites = []
 	ledger = []
@@ -746,7 +1520,11 @@ func forget() -> void:
 	daily = 0
 	_since = 0
 	_seen = {}
-	_set_coins(-1)
+	bonus_due = {}
+	restored = {}                        # (a RESTORE COINS answered "net" just above: nothing to settle)
+	_unsure = {}
+	_settle_ask = false
+	_set_coins(-1)                       # (and the wallets "--" until the new account's answer)
 	drop_recovery(recovery_path)
 	drop_order()
 	paid_coins = 0
@@ -758,17 +1536,17 @@ func forget() -> void:
 
 # ---------------------------------------------------------------- BUY COINS
 
-## The pack `id` of PACKS ({} for none).
-static func pack_of(id: String) -> Dictionary:
-	for p: Dictionary in PACKS:
+## The pack `id` the server sells now (packs(); {} for none).
+func pack_of(id: String) -> Dictionary:
+	for p: Dictionary in packs():
 		if String(p.id) == id:
 			return p
 	return {}
 
 
-## A pack card's text: "100 COINS ₹10".
+## A pack card's text: "100 COINS ₹100" ("₹10.50" for a price with paise).
 static func pack_text(p: Dictionary) -> String:
-	return "%d COINS ₹%d" % [int(p.get("coins", 0)), int(p.get("inr", 0))]
+	return ("%d COINS %s" % [int(p.get("coins", 0)), inr_text(p.get("inr", 0))]).strip_edges()
 
 
 ## What BUY COINS says for an error code.
@@ -808,9 +1586,7 @@ func buy_state(oid: String, done: Callable) -> void:
 		var state := String(data.get("state", "")) if ok and data.get("state") is String else ""
 		if ok:
 			var before := paid_coins
-			_take_paid(data)
-			if data.get("balance") is float or data.get("balance") is int:
-				_set_coins(int(data.balance))
+			_take_coins(data, "balance")         # (the balance and, from a server with the two wallets, win_coins)
 			if state in ORDER_DONE:
 				mark_order(oid, state)       # (finished: not asked again by check_orders)
 			if state == "paid":
@@ -927,15 +1703,15 @@ func _check_next(todo: Array, paid_n: int, done: Callable) -> void:
 
 # ---------------------------------------------------------------- paid challenges
 
-## The fees the create page offers: 0 (FREE), then FEES.
-static func fee_choices() -> Array:
-	return [0] + FEES
+## The fees the create page offers: 0 (FREE), then the server's (fees()).
+func fee_choices() -> Array:
+	return [0] + fees()
 
 
-## The fees a CREATE in each CUSTOM ROOM tab offers: PAID CUSTOM's FEES (no FREE), the free tab's
-## none (its rooms never ask a fee).
-static func create_fees(paid_tab: bool) -> Array:
-	return FEES.duplicate() if paid_tab else []
+## The fees a CREATE in each CUSTOM ROOM tab offers: PAID CUSTOM's (fees(), no FREE), the free
+## tab's none (its rooms never ask a fee).
+func create_fees(paid_tab: bool) -> Array:
+	return fees().duplicate() if paid_tab else []
 
 
 ## An open challenge's time left before it closes (ms, server clock `now_ms`; -1 when not known).
@@ -994,6 +1770,14 @@ static func paid_card(list: Array, code: String, host_id: String) -> Dictionary:
 	return found
 
 
+## The open challenge `tid` in `list` (/v1/t/open's CARDs): its CARD, or {} when it is not there.
+static func card_by_tid(list: Array, tid: String) -> Dictionary:
+	for c: Variant in list:
+		if c is Dictionary and tid != "" and String((c as Dictionary).get("tid", "")) == tid:
+			return c as Dictionary
+	return {}
+
+
 ## Whether the server answered lately (its hello and last poll, not closed): a join then asks it
 ## about the room first (fetch_code); off the server a join goes on without waiting for it.
 func reachable() -> bool:
@@ -1013,9 +1797,9 @@ static func clean_card(c: Variant) -> Dictionary:
 	for k in ["tid", "host", "code"]:
 		if not d.get(k) is String or String(d.get(k)) == "":
 			return {}
-	var fee := int(d.get("fee", 0))
-	var size := int(d.get("size", 1))
-	if not fee in FEES or not size in [1, 2, 4]:
+	var fee := clean_int(d.get("fee"), 1, FEE_MAX, -1)     # (any fee the server took: a room made before
+	var size := int(d.get("size", 1))                     # the owner changed the fees still shows)
+	if fee < 0 or not size in [1, 2, 4]:
 		return {}
 	return {"tid": String(d.tid), "host": String(d.host), "host_name": Game.clean_name(String(d.get("host_name", ""))),
 		"name": RoomRules.clean_name(String(d.get("name", ""))), "code": String(d.code), "fee": fee, "size": size,
@@ -1064,6 +1848,55 @@ func fetch_code(code: String, done: Callable) -> void:
 		done.call(ok, list))
 
 
+## VIEW DETAILS (RoomDetails): GET /v1/t/<tid>, a paid room as the server has it now (an open
+## challenge's page is any account's to read): done(true, details_page(answer)); a challenge the
+## server does not know (404 "none") is done(true, {"state": "gone", ...}); no answer, or any other
+## error: done(false, {}).
+func fetch_challenge(tid: String, done: Callable) -> void:
+	request("GET", "/v1/t/%s" % tid.uri_encode(), null, func(ok: bool, data: Dictionary, err: String) -> void:
+		if not done.is_valid():
+			return                       # (the sheet that asked is closed)
+		if ok:
+			done.call(true, details_page(data))
+		elif err == "none":
+			done.call(true, {"state": "gone", "deadline": 0, "paid": -1, "names": [], "host_in": false, "pot": -1})
+		else:
+			done.call(false, {}))
+
+
+## A challenge page (GET /v1/t/<tid>: {t, players, me}) as VIEW DETAILS shows it: `state` (one of
+## PAGE_STATES; "" when it says none of them), `deadline` (the server's ms when an open room closes;
+## 0 when not said), `paid` (the players holding a place: an entry in PLACE_STATES; -1 when the page
+## lists no players) and their `names` in the order they came, the host's first when it is one of
+## them (`host_in`), each cleaned as a player's name ("PLAYER" for one without), at most MAX_PLACES;
+## `pot` the prize pool the server fixed at START (fee x the players who started: 0 before; -1 when
+## the page does not say it, an older server's).
+static func details_page(data: Dictionary) -> Dictionary:
+	var t: Dictionary = data.t if data.get("t") is Dictionary else {}
+	var state := String(t.state) if t.get("state") is String else ""
+	var host := String(t.host) if t.get("host") is String else ""
+	var out := {"state": state if state in PAGE_STATES else "", "deadline": maxi(int(t.deadline), 0) if is_num(t.get("deadline")) else 0,
+		"paid": -1, "names": [], "host_in": false, "pot": clampi(int(t.pot), 0, POT_MAX) if is_num(t.get("pot")) else -1}
+	if not data.get("players") is Array:
+		return out
+	var names: Array = []
+	for p: Variant in data.players:
+		if not p is Dictionary or not (p as Dictionary).get("st") is String or not String((p as Dictionary).st) in PLACE_STATES:
+			continue
+		var pd := p as Dictionary
+		var who := Game.clean_name(String(pd.name)) if pd.get("name") is String else ""
+		if who == "":
+			who = "PLAYER"
+		if host != "" and not bool(out.host_in) and pd.get("id") is String and String(pd.id) == host:
+			out.host_in = true
+			names.push_front(who)
+		else:
+			names.append(who)
+	out.paid = names.size()
+	out.names = names.slice(0, MAX_PLACES)
+	return out
+
+
 ## What a room row draws of its challenge, as one text (the row is drawn again when it changes).
 func paid_tag(code: String, host_id: String) -> String:
 	var c := card_for(code, host_id)
@@ -1083,7 +1916,7 @@ func create_challenge(info: Dictionary, done := Callable()) -> void:
 			var cloud := _cloud()
 			paid = {"tid": String(data.tid), "fee": int(body.fee), "code": String(body.code), "host": cloud.my_id if cloud else "",
 				"role": "host", "size": int(body.size), "name": String(body.name), "public": bool(body.public), "started": false}
-			_set_coins(int(data.get("coins", coins)))
+			_take_coins(data)
 			paid_changed.emit()
 		elif ok:
 			ok = false
@@ -1100,7 +1933,7 @@ func join_challenge(card: Dictionary, done := Callable()) -> void:
 		if ok:
 			paid = {"tid": tid, "fee": int(card.get("fee", 0)), "code": String(card.get("code", "")), "host": String(card.get("host", "")),
 				"role": "player", "size": int(card.get("size", 1)), "name": String(card.get("name", "")), "public": true, "started": false}
-			_set_coins(int(data.get("coins", coins)))
+			_take_coins(data)
 			paid_changed.emit()
 		if done.is_valid():
 			done.call(ok, data, err))
@@ -1168,7 +2001,9 @@ func drop_paid(done := Callable()) -> void:
 	paid_changed.emit()
 	request("POST", "/v1/t/%s/%s" % [tid, what], {}, func(ok: bool, data: Dictionary, _err: String) -> void:
 		if ok:
-			_set_coins(int(data.get("coins", coins)))
+			_take_coins(data)
+			if active_tid == tid:
+				_set_active("")              # (out of it: RESTORE COINS at once, not a poll later)
 		if done.is_valid():
 			done.call(), true)
 
@@ -1275,7 +2110,7 @@ func start_challenge(roster: Array, done := Callable()) -> void:
 	var tid := String(paid.tid)
 	request("POST", "/v1/t/%s/start" % tid, {"roster": roster}, func(ok: bool, data: Dictionary, err: String) -> void:
 		if ok:
-			_set_coins(int(data.get("coins", coins)))      # (the host's own fee is taken now, at START)
+			_take_coins(data)      # (the host's own fee is taken now, at START)
 		if ok and String(paid.get("tid", "")) == tid and not bool(paid.get("started", false)):
 			paid.players = roster.size()
 			_mark_started()
@@ -1322,17 +2157,17 @@ static func win_team(won: bool, draw: bool, invalid: bool, my_team: int) -> int:
 	return my_team if won else 1 - my_team
 
 
-## The outcome line of a paid challenge: the prize this player won, ENTRY LOST, the fee back, or
-## WAITING_LINE while it is not decided. state: the challenge's ("open", "started", "done",
+## The outcome line of a paid challenge: the prize this player won (in diamonds: WON_FMT), ENTRY
+## LOST, the fee back (REFUND_FMT), or WAITING_LINE while it is not decided. state: the challenge's ("open", "started", "done",
 ## "refunded"), outcome its {win_team, prize_each, winners, why} ({} before), my_st this player's
 ## entry ("won", "lost", "refunded", ...; "" when not known), my_prize what it won (GET /v1/t/<tid>'s
 ## me.prize: one winner may get the coins a share leaves over; -1 when not known: prize_each).
 static func outcome_line(state: String, outcome: Dictionary, my_st: String, me_id: String, fee: int, my_prize := -1) -> String:
 	var winners: Array = outcome.get("winners", []) if outcome.get("winners") is Array else []
 	if state == "refunded" or my_st == "refunded" or (not outcome.is_empty() and int(outcome.get("win_team", -1)) == -1):
-		return "REFUNDED %d COINS" % fee
+		return REFUND_FMT % fee
 	if my_st == "won" or (state == "done" and winners.has(me_id)):
-		return "+%d COINS WON" % (my_prize if my_prize > 0 else int(outcome.get("prize_each", 0)))
+		return WON_FMT % (my_prize if my_prize > 0 else int(outcome.get("prize_each", 0)))
 	if my_st == "lost" or state == "done":
 		return "ENTRY LOST"
 	return WAITING_LINE
@@ -1351,9 +2186,10 @@ func report_result(win: int, cheat: bool, on_line: Callable) -> void:
 	var me := cloud.my_id if cloud else ""
 	on_line.call(WAITING_LINE)
 	request("POST", "/v1/t/%s/result" % tid, {"win_team": win, "cheat": cheat}, func(ok: bool, data: Dictionary, _err: String) -> void:
-		if ok:
-			_set_coins(int(data.get("coins", coins)))
 		var oc: Dictionary = data.get("outcome", {}) if data.get("outcome") is Dictionary else {}
+		if ok:
+			var won: bool = bool(data.get("settled", false)) and oc.get("winners") is Array and (oc.winners as Array).has(me)
+			_take_coins(data, "coins", false, won)       # (a prize: the coins that came are diamonds)
 		if ok and bool(data.get("settled", false)) and not oc.is_empty():
 			var line := outcome_line("refunded" if int(oc.get("win_team", -1)) == -1 else "done", oc, "", me, fee)
 			if on_line.is_valid():

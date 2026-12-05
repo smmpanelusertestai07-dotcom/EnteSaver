@@ -119,13 +119,14 @@ func _ready() -> void:
 	TeamHudUnit.run(self)         # DUO / SQUAD match HUD and results (tests/team_hud_unit.gd)
 	TeamRulesUnit.run(self)       # DUO / SQUAD rules: knocks, revives, rounds (tests/team_rules_unit.gd)
 	TeamNetUnit.run(self)         # DUO / SQUAD between two phones (tests/team_net_unit.gd)
-	GroupLobbyUnit.run(self)      # GROUPS in the lobby: bar, START gating, podium, texts (tests/group_lobby_unit.gd)
+	GroupLobbyUnit.run(self)      # GROUPS in the lobby: bar, START gating, the line-up, texts (tests/group_lobby_unit.gd)
 	preload("res://tests/menus_unit.gd").run(self)   # out of the match, round 8 (tests/menus_unit.gd)
 	HudFeedbackUnit.run(self)     # round 8: death card, damage numbers, minimap, feed, wall, migration (tests/hud_feedback_unit.gd)
 	preload("res://tests/hit_feedback_unit.gd").run(self)   # 1.13 HIT FEEDBACK: outline, marker, numbers, direction, v11 (tests/hit_feedback_unit.gd)
 	ServerUnit.run(self)          # the game's server client: signing, retries, polls, paid rooms, buying (tests/server_unit.gd)
 	Ui3Unit.run(self)             # 1.13: TRANSACTIONS, orders kept, the pill's total, withdraw, server full, chat keep, typing bar
 	VoiceUnit.run(self)           # the microphone through its OS seam (tests/voice_unit.gd)
+	preload("res://tests/bundle_unit.gd").run(self)   # the legendary outfit NIGHT ALPHA (tests/bundle_unit.gd)
 	print("TESTS: %d passed, %d failed" % [_passes, _fails])
 	get_tree().quit(1 if _fails > 0 else 0)
 
@@ -2008,8 +2009,25 @@ func _test_profile_keys() -> void:
 		and Game.RECORD_MODES.keys().all(func(m: String) -> bool: return d.modes[m] == {"matches": 0, "wins": 0, "kills": 0}),
 		"every counter starts at 0, per mode too")
 	var avatars := Game.avatar_ids()
-	_check("emblem" in avatars and CharacterModel.BUNDLE_INFO.all(func(b: Dictionary) -> bool: return String(b.id) in avatars),
-		"avatars: the emblem and every outfit's portrait")
+	_check("emblem" in avatars and CharacterModel.BUNDLE_INFO.all(func(b: Dictionary) -> bool: return String(b.id) in avatars)
+		and Game.AVATAR_ART.all(func(a: String) -> bool: return a in avatars) and avatars[0] == "emblem",
+		"avatars: the emblem first, the drawn pictures and every outfit's portrait")
+	var seen := {}
+	for a: String in avatars:
+		seen[a] = true
+	var drawn_ok := Game.AVATAR_ART.size() >= 8
+	for a: String in Game.AVATAR_ART:
+		drawn_ok = drawn_ok and CharacterModel.bundle_info(a).id != a and LobbyProfile.AVATAR_NAMES.has(a) \
+			and LobbyProfile.avatar_name(a) == LobbyProfile.AVATAR_NAMES[a]
+	_check(seen.size() == avatars.size() and drawn_ok,
+		"every picture id is used once, a drawn picture is no outfit's id and has its name")
+	var banner_ids := {}
+	var banners_named := true
+	for b: String in Game.BANNERS:
+		banner_ids[b] = true
+		banners_named = banners_named and LobbyProfile.BANNER_NAMES.has(b) and LobbyProfile.banner_name(b) == LobbyProfile.BANNER_NAMES[b]
+	_check(banner_ids.size() == Game.BANNERS.size() and Game.BANNERS.size() >= 12 and Game.BANNERS[0] == "default" and banners_named,
+		"every name card id is used once, the default first, each with its name")
 	var ids := []
 	for i in 70:
 		ids.append(("player%d" % i).sha256_text().left(32))
@@ -2065,6 +2083,16 @@ func _test_profile_keys() -> void:
 	Game.profile.avatar = "royal"
 	Game._sanitize_profile()
 	_check(Game.profile.avatar == "royal", "an outfit's portrait is a valid avatar")
+	var kept := true
+	for a: String in Game.AVATAR_ART:
+		Game.profile.avatar = a
+		Game._sanitize_profile()
+		kept = kept and Game.profile.avatar == a
+	for b: String in Game.BANNERS:
+		Game.profile.banner = b
+		Game._sanitize_profile()
+		kept = kept and Game.profile.banner == b
+	_check(kept, "every drawn picture and every banner is kept when a saved profile loads")
 	# The signature covers the new keys too.
 	Game.profile = d.duplicate(true)
 	Game.profile.merge({"guest_ok": true, "recent": [{"id": ids[1], "name": "RIVAL", "t": 1700000000}], "blocked": [ids[2]]}, true)
@@ -2525,6 +2553,11 @@ func _test_card_v2() -> void:
 		var bc: Dictionary = JSON.parse_string(Cloud.card_json(bad, id, pk, now, key))
 		_check(_card_listed(cl, bc, id) and cl.directory[id][k] == shown[k][1],
 			"a signed card's %s %s shows as %s" % [k, str(shown[k][0]), str(shown[k][1])])
+	var drawn := c.duplicate()
+	drawn.avatar = "night_mask"
+	drawn.banner = "champion"
+	_check(_card_listed(cl, JSON.parse_string(Cloud.card_json(drawn, id, pk, now, key)), id) and cl.directory[id].avatar == "night_mask"
+		and cl.directory[id].banner == "champion", "a signed card's drawn picture and new banner are kept")
 	var zero := c.duplicate()
 	zero.level = 0
 	_check(_card_listed(cl, JSON.parse_string(Cloud.card_json(zero, id, pk, now, key)), id) and cl.directory[id].level == 1,
@@ -3108,7 +3141,7 @@ func _test_release_fixes() -> void:
 	var clear: Color = ProjectSettings.get_setting("rendering/environment/defaults/default_clear_color")
 	_check(clear.get_luminance() < 0.05, "scene changes never flash a light clear colour (%s)" % str(clear))
 	var ver := String(ProjectSettings.get_setting("application/config/version", ""))
-	_check(ver == "1.13.0", "the version shown (login) is the project's 1.13.0 (%s)" % ver)
+	_check(ver == "1.14.0", "the version shown (login) is the project's 1.14.0 (%s)" % ver)
 	# The version is on the login screen only (the reference's convention); the boot screen has none.
 	_check(FileAccess.get_file_as_string("res://scripts/login.gd").contains("application/config/version"),
 		"the login screen shows the project's version")
