@@ -22,6 +22,15 @@ namespace WolfArena.Game
         public static float YawToGodotRad(float unityYawDeg) => -unityYawDeg * Mathf.Deg2Rad;
         public static float PitchToUnityDeg(float godotPitchRad) => -godotPitchRad * Mathf.Rad2Deg;
         public static float PitchToGodotRad(float unityPitchDeg) => -unityPitchDeg * Mathf.Deg2Rad;
+
+        /// A GLB model as glTFast imports it (Resources/Art/props, Resources/Art/character) is the model Godot shows,
+        /// turned half a turn about +Y. Godot imports glTF as it is (both right-handed, +Y up, metres, scale 1);
+        /// glTFast mirrors glTF's X (x -> -x) and GodotSpace mirrors Godot's Z (z -> -z), and the two mirrors make
+        /// this turn. So where Godot puts a GLB under a node, Unity puts the imported model under that node's
+        /// GodotSpace-converted transform with this rotation in between: a point p of the imported model shows at
+        /// ToGodot(GlbTurn * p) in Godot's model space (a gun's muzzle stays at Godot's -Z, its front). Proven
+        /// against Godot's own import of every prop GLB by Tests/Game/World/GlbImportTests.cs.
+        public static readonly Quaternion GlbTurn = new Quaternion(0f, 1f, 0f, 0f);
     }
 
     /// map_builder.gd as arena.gd uses it (INTERFACES.txt "Map"). Positions in Unity space.

@@ -1,0 +1,56 @@
+# The world lane's ported Godot files (PLAN 3.4): "<path> <pin> <the file's last commit at the pin>", then what of
+# it is ported and where. When the pin moves: merge ulane/core, port what changed in these files, make the goldens
+# again whose sources changed (Goldens/World/map_dump.json "meta.sources_sha256" lists them; after map_dump.json,
+# run python3 Goldens/World/make_map_colliders.py), update these lines.
+scripts/map_builder.gd 19eeff1 03aa349   so far its colliders as data (_body, _collider, _ramp, _barrier_half; set_barriers and barrier_bodies, with the barrier times of arena.gd / team_arena.gd _start_prep and _start_fight): Scripts/Core.Rules/Map (MapBox, MapColliders) and Goldens/World/map_colliders.json, made from Goldens/World/map_dump.json; MapBuilder itself is STEP 1d
+# Copied art (STEP 1b; PLAN 2.8: shared art has one copier): byte for byte into Resources/Art/Textures and
+# Resources/Art/props, imported by Scripts/Editor/Import/WorldImport.cs as each file's Godot .import says.
+# Goldens/World/shared_art.json (make_shared_art.gd) holds their SHA-256 and Godot import settings; the EditMode
+# test Tests/Game/World/SharedArtTests.cs checks the copies and their import against it. When the pin moves: make
+# shared_art.json again, copy each changed file over its copy (keep the .meta), follow a changed .import in
+# WorldImport.cs. Not copied: assets/textures/aura_flames.png, aura_noise.png, aura_wolf.png (deferred until the
+# hero merge: STEP 2a) and hex_pattern.png (no file of the game names it at the pin).
+assets/textures/container_paint.png 19eeff1 3154cff
+assets/textures/container_paint_fine.png 19eeff1 3154cff
+assets/textures/corrugated_n.png 19eeff1 571bf90
+assets/textures/crate_wood.png 19eeff1 3154cff
+assets/textures/diamond_plate.png 19eeff1 3154cff
+assets/textures/diamond_plate_n.png 19eeff1 3154cff
+assets/textures/floor_concrete.png 19eeff1 3154cff
+assets/textures/floor_concrete_n.png 19eeff1 3154cff
+assets/textures/floor_decals.png 19eeff1 3154cff
+assets/textures/floor_hatch.png 19eeff1 3154cff
+assets/textures/glow.png 19eeff1 571bf90
+assets/textures/hazard_stripes.png 19eeff1 3154cff
+assets/textures/metal_painted.png 19eeff1 571bf90
+assets/textures/muzzle_flash.png 19eeff1 571bf90
+assets/textures/signs.png 19eeff1 3154cff
+assets/textures/wall_grime.png 19eeff1 3154cff
+assets/textures/wood_planks.png 19eeff1 571bf90
+assets/props/container_open_colliders.json 19eeff1 3154cff
+# The prop GLB models (STEP 1c; core copied them into Resources/Art/props, byte for byte): imported by glTFast with its
+# defaults, which are Godot's import (WorldImport.cs says why no rule sets them), and placed through GodotSpace.GlbTurn.
+# Goldens/World/glb_dump.json (make_glb_dump.gd) holds Godot's import of each; the EditMode test
+# Tests/Game/World/GlbImportTests.cs checks sizes, axes, winding, normals, UVs, marker nodes and materials against it.
+# When the pin moves: make glb_dump.json again and copy each changed GLB over its copy (keep the .meta).
+assets/props/barrel.glb 19eeff1 3154cff
+assets/props/bollard.glb 19eeff1 3154cff
+assets/props/container.glb 19eeff1 571bf90
+assets/props/container_40.glb 19eeff1 3154cff
+assets/props/container_open.glb 19eeff1 3154cff
+assets/props/crate.glb 19eeff1 571bf90
+assets/props/fire_cabinet.glb 19eeff1 3154cff
+assets/props/grenade.glb 19eeff1 571bf90
+assets/props/lamp_tube.glb 19eeff1 3154cff
+assets/props/medkit.glb 19eeff1 571bf90
+assets/props/pallet.glb 19eeff1 3154cff
+assets/props/rollup_door.glb 19eeff1 3154cff
+assets/props/roof_truss.glb 19eeff1 3154cff
+assets/props/shield_wall.glb 19eeff1 571bf90
+assets/props/wall_bay.glb 19eeff1 3154cff
+assets/props/wall_column.glb 19eeff1 3154cff
+assets/props/weapon_ar.glb 19eeff1 571bf90
+assets/props/weapon_pistol.glb 19eeff1 571bf90
+assets/props/weapon_sg.glb 19eeff1 571bf90
+assets/props/weapon_smg.glb 19eeff1 3154cff
+assets/props/weapon_sniper.glb 19eeff1 3154cff
