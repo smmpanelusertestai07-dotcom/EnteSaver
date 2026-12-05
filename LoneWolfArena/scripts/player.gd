@@ -32,12 +32,12 @@ const PITCH_MAX := 62.0
 ## meets the head as a "stop" that takes a fixed share of the screen in thumb travel at any
 ## distance (head_drag), with a lip over it (lip_drag) that still slows the drag and pulls a short
 ## overshoot back onto the head; only a very long drag goes over it (and misses over the head). A
-## quick upward drag (a flick) toward a body's head arms a DRAG HEADSHOT (DRAG_HEAD_*): the shots
-## fired while it lasts, and the first shot of a press that comes within DRAG_HEAD_WINDOW of it, go
-## to the head (a shotgun's centre pellets). Firing then holds the body again (HEAD_AFTER_F): no
-## lasting head lock, so holding FIRE on a body lands on the body and headshots come only from
-## drags, the spread and the recoil. The first shot waits a moment for a drag that starts with the
-## press.
+## quick upward drag (a flick) toward a body's head arms a DRAG HEADSHOT (DRAG_HEAD_*): ONE shot
+## per flick, the first fired while it lasts (or the first shot of a press that comes within
+## DRAG_HEAD_WINDOW of it), goes to the head (a shotgun's centre pellets). Firing then holds the body
+## again (HEAD_AFTER_F): no lasting head lock, so holding FIRE on a body lands on the body and
+## headshots come only from drags, the spread and the recoil; another headshot needs another flick.
+## The first shot waits a moment for a drag that starts with the press.
 const ASSIST := {
 	"strength": 0.9,            # overall assist; each gun scales it by its "assist" factor
 	"range_hip": 30.0,          # metres, hip fire / red dot
@@ -66,12 +66,15 @@ const ASSIST := {
 ## moves up at DRAG_HEAD_SPEED or faster, mostly upward, after DRAG_HEAD_MIN of upward travel in
 ## that movement, with the crosshair on the assist target's body, its head or the lip over it; it
 ## stays armed DRAG_HEAD_WINDOW s after the last such movement (so a press within that time counts:
-## a flick on the look area, then FIRE). A shot fired while armed (or the first shot of a press that
-## was armed) goes to the head's centre when the crosshair is level with the target's column and
-## between DRAG_HEAD_REACH screen heights under the head band (never under the chest) and the top
-## of the lip: a single bullet with DRAG_HEAD_SPREAD of its spread, a shotgun's DRAG_HEAD_PELLETS
-## share of its pellets (the centre ones; the rest spread round the crosshair). A drag that goes
-## over the lip misses over the head. The sniper scope gets none (like the magnet).
+## a flick on the look area, then FIRE). The first shot fired while armed (or the first shot of a
+## press that was armed) goes to the head's centre when the crosshair is level with the target's
+## column and between DRAG_HEAD_REACH screen heights under the head band (never under the chest) and
+## the top of the lip: a single bullet with DRAG_HEAD_SPREAD of its spread, a shotgun's
+## DRAG_HEAD_PELLETS share of its pellets (the centre ones; the rest spread round the crosshair).
+## That shot spends the flick: the drag headshot is over, and the same upward movement arms no
+## other (an automatic gun's next bullets are the body hold's), until the thumb stops or goes down
+## and flicks again. A drag that goes over the lip misses over the head. The sniper scope gets none
+## (like the magnet).
 const DRAG_HEAD_SPEED := 0.3     # screen heights per second of upward thumb movement
 const DRAG_HEAD_MIN := 0.02      # screen heights of upward travel in one movement before it counts
 const DRAG_HEAD_WINDOW := 0.15   # s it stays armed after the last upward movement
@@ -149,6 +152,7 @@ var _x_drag := 0.0                    # sideways look drag since the last physic
 var _up_run := 0.0                    # upward thumb travel in the movement going on (screen heights)
 var _since_up := 99.0                 # s since the thumb last moved up
 var _drag_head_left := 0.0            # s the drag headshot stays armed (DRAG_HEAD_*)
+var _flick_spent := false             # the upward movement going on has had its drag headshot (one per flick)
 var _drag_target: Fighter             # whose head it is armed for
 var _press_drag := false              # this press's first shot is still to come and the drag headshot was armed for it
 var drag_shots := 0                   # shots taken to the head by the drag headshot (the checks read it)
@@ -349,6 +353,7 @@ func reset_for_round(pos: Vector3, yaw: float) -> void:
 	_x_drag = 0.0
 	_up_run = 0.0
 	_drag_head_left = 0.0
+	_flick_spent = false
 	_drag_target = null
 	_press_drag = false
 	_scope_hold = false
@@ -955,6 +960,8 @@ func _try_fire() -> void:
 	if perform_shot(start, fwd):
 		if head_dir != Vector3.ZERO:
 			drag_shots += 1
+			_drag_head_left = 0.0          # one per flick: the next bullets are the body hold's
+			_flick_spent = true
 		Game.mark("player fired")
 		if net_local and arena and arena.has_method("net_shot_by"):
 			arena.net_shot_by(self, start, fwd)
@@ -1181,17 +1188,19 @@ func _update_aim_assist(delta: float) -> void:
 
 ## Each tick after the assist (DRAG_HEAD_*): `up` and `side` are this tick's thumb movement (screen
 ## heights; up and sideways). A quick, mostly upward movement with the crosshair on the target's
-## body, head or lip arms the drag headshot for DRAG_HEAD_WINDOW s; otherwise it runs out.
+## body, head or lip arms the drag headshot for DRAG_HEAD_WINDOW s; otherwise it runs out. A
+## movement whose drag headshot was fired (_flick_spent) arms nothing more until it ends.
 func _update_drag_head(up: float, side: float, delta: float) -> void:
 	_since_up = 0.0 if up > 1e-5 else _since_up + delta
 	if up > 1e-5:
 		_up_run += up
 	elif up < -float(ASSIST.drag_dead) * 0.5 or _since_up > 0.1:
 		_up_run = 0.0                  # (the thumb went down, or stopped: the next flick starts afresh)
+		_flick_spent = false
 	_drag_head_left = maxf(_drag_head_left - delta, 0.0)
 	if _drag_target != null and (_drag_target != assist_target or not _drag_target.alive):
 		_drag_head_left = 0.0
-	if up / maxf(delta, 1e-4) < DRAG_HEAD_SPEED or _up_run < DRAG_HEAD_MIN or side > up * 2.0:
+	if _flick_spent or up / maxf(delta, 1e-4) < DRAG_HEAD_SPEED or _up_run < DRAG_HEAD_MIN or side > up * 2.0:
 		return
 	if assist_target == null or not _assist_active() or is_scoped() or Weapons.is_melee(weapon().def):
 		return
