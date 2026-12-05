@@ -197,9 +197,17 @@ POST /v1/hello {pk, name, ver}       -> {id, coins, win_coins, bought, fresh, re
        bonuses as WINNING, which nothing takes back (no restore is needed for that either). What
        limits these: max_accounts counts closed accounts, each new account needs a hello (20 new
        accounts an IP a day), and only an account that paid withdraw_min_bought rupees (Rs 10)
-       for coins can withdraw, so accounts that never paid take none of it out (POST
-       /v1/withdraw, A WITHDRAWAL NEEDS A PURCHASE: the owner's answer to two accounts of one
-       person that play each other).
+       for coins can withdraw (POST /v1/withdraw, A WITHDRAWAL NEEDS A PURCHASE: the owner's
+       answer to two accounts of one person that play each other). That rule stops these only
+       while none of the accounts ever paid: an account that never paid cannot withdraw, but
+       whatever it loses in paid rooms to an account that bought Rs 10, or what RESTORE COINS
+       moves from it onto such an account, that account can withdraw. So one purchase of Rs 10
+       unlocks the bonuses of any number of accounts that never paid; it costs a farmer one
+       traceable UPI payment. The owner left all of these as they are while the server is a
+       private test of at most 100 accounts (5 Dec 2026): ask him again before max_accounts goes
+       above 100. Choices then: prizes won from accounts that never paid do not count as WINNING,
+       a withdrawal needs BOUGHT of at least its amount, a higher withdraw_min_bought, or no
+       welcome bonus (signup_bonus 0, a setting he can change at any time).
      - pk: the game's PEM text of an RSA-2048 key (exponent 65537, base64 in lines of 64, at most
        600 characters), else 400 "bad".
      - Updates name (1..16 printable chars, trimmed) and ver (the version name, <= 24 chars, or the
@@ -355,8 +363,16 @@ POST /v1/withdraw {upi, amount}  [withdraw]
        It comes before "win" and "coins": whatever the coins, the player must buy first. Why:
        every new account gets the welcome bonus, and two accounts of one person can play each
        other in a paid room so that both bonuses become the winner's WINNING; real players buy
-       anyway, and an account that never paid takes nothing out. A request made before the rule,
-       or while it was 0, stays as it is (the owner answers it as before).
+       anyway, and an account that never paid takes nothing out itself. What it does not stop:
+       the rule looks only at the account that withdraws, so one purchase of withdraw_min_bought
+       rupees unlocks all its WINNING, also the bonuses that accounts which never paid lose to it
+       in paid rooms or that RESTORE COINS moves onto it (an account that bought Rs 10 and won a
+       1 v 1 room with a fee of 10 against each of 9 new accounts holds 110 WINNING and withdraws
+       100). So for two or more accounts of one person it costs one traceable UPI payment of Rs
+       10, not more; what limits it is max_accounts (closed accounts count) and 20 new accounts an
+       IP a day. A rule against that is the owner's decision, parked with the other bonus gaps
+       (hello, ONE WELCOME BONUS PER PLAYER: What the rule does not catch). A request made before
+       the rule, or while it was 0, stays as it is (the owner answers it as before).
      - BOUGHT (accounts.bought_paise, in paise; migration 0009): the price of the account's coin
        orders that were really paid (state 'paid': never pending, failed, expired or orphan), plus
        the BOUGHT total of every account RESTORE COINS moved into it, however deep (a player who
