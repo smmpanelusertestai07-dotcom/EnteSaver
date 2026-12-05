@@ -6,13 +6,15 @@ extends Node
 ## middle, the members beside him on their platforms: orange, purple, yellow), s02 a group of 3
 ## (ADD on the right), s03 a group of 2, s04 this player a member of 4 (the leader's crown on
 ## another plate, a tick on the own; WAITING FOR ... in START's place), s05 a member speaking and
-## another one muted here, s06 the wardrobe opened from the group (the hero alone on the
-## hexagonal podium), s07 the line-up again, s08 alone again (the hexagonal podium back).
+## another one muted here, s05b PUSH TO TALK (TALK beside the pill), s06 the wardrobe opened from
+## the group (the hero alone on the hexagonal podium), s07 the line-up again, s08 alone again (the
+## hexagonal podium back).
 ## The checks of every line-up picture (_frame): everyone in frame (no head under the top bar's
 ## band, feet on screen), the hero in front the largest, the row's order from the left, the plates
 ## under the feet, apart, clear of the bottom bar, the chat strip, the mode card, START (or the
-## member's WAITING plate) and ADD; the voice pill beside the hero's plate; ADD only while a place
-## is free. Headless (no pictures) the checks run all the same. Returns the failed checks.
+## member's WAITING plate) and ADD; the voice pill beside the hero's plate; each member's light on, a
+## free place's off, the yard's emblem out of the row; ADD only while a place is free. Headless (no
+## pictures) the checks run all the same. Returns the failed checks.
 
 const PEOPLE := [["tour-s-fox", "NIGHTFOX21", "neon"], ["tour-s-kite", "KITE", "desert"], ["tour-s-ember", "EMBER_7", "shadow"]]
 const HEIGHT := 1.8                     # the model's height (m), for its head on screen
@@ -45,6 +47,7 @@ func run(at: Node) -> int:
 	Game.profile.name = "NIGHT_HOWL"
 	Game.profile.bundle = CharacterModel.LEGENDARY_ID
 	lobby.wear(CharacterModel.LEGENDARY_ID)
+	lobby.refresh_player_card()              # (the player card's name: the tour's player, not the profile's)
 	Game.mode = "lonewolf"
 	Game.set_team_type("squad")
 	lobby._refresh_mode()
@@ -92,16 +95,48 @@ func run(at: Node) -> int:
 	# A member speaking, another muted here: their plates' mics.
 	var hub := NetVoice.hub()
 	NetVoice.set_muted(_ids[2], true)
-	for _i in 8:
-		hub._heard[_ids[1]] = Time.get_ticks_msec()
-		await at.wait(0.1)
+	# (heard "in a minute": NetVoice.speaking counts the clock's milliseconds, and software rendering's
+	# slow frames outlast its window between two of the tour's own)
+	hub._heard[_ids[1]] = Time.get_ticks_msec() + 60000
+	await at.wait(0.6)
+	await _frames(3)
 	var talking := _plate_of(lobby, "KITE")
 	var muted := _plate_of(lobby, "EMBER_7")
 	_check(talking != null and talking._speaking and muted != null and muted._muted, "a plate's mic: lit while the member speaks, slashed while muted")
-	hub._heard[_ids[1]] = Time.get_ticks_msec()
 	await at.shot("s05_squad_voice")
 	NetVoice.set_muted(_ids[2], false)
 	hub._heard.erase(_ids[1])
+	# PUSH TO TALK with the mic on (the group's voice "connected" for the picture): TALK beside the
+	# pill, clear of the members' plates and the lobby's controls.
+	var voice_was := [Game.settings.get("mic_mode", NetVoice.OFF), Game.settings.get("push_to_talk", false), cloud._connected]
+	Game.settings.mic_mode = NetVoice.ALL
+	Game.settings.push_to_talk = true
+	cloud._connected = true
+	await at.wait(0.4)
+	var talk := lobby.find_child("LobbyTalk", true, false) as Control
+	for _i in 30:
+		if talk == null or talk.is_visible_in_tree():
+			break
+		await _frames(1)
+	await _frames(3)                         # (the plates' places follow TALK a frame later)
+	_check(talk != null and talk.is_visible_in_tree(), "PUSH TO TALK: TALK beside the voice pill")
+	if talk != null and talk.is_visible_in_tree():
+		var talk_r := talk.get_global_rect()
+		_check(lobby.get_viewport().get_visible_rect().encloses(talk_r), "TALK on the screen (%s)" % str(talk_r))
+		for p2: LobbyPlate in lobby.find_children("MemberPlate_*", "LobbyPlate", true, false):
+			var pr := p2.get_global_rect()
+			var feet := lobby.camera.unproject_position(p2.anchor.global_position)
+			_check(not talk_r.intersects(pr), "TALK clear of %s's plate" % p2.player_name)
+			_check(pr.end.y >= feet.y - 4.0 and pr.position.y >= feet.y - 40.0,
+				"%s's plate still at the feet beside TALK (%s, feet %.0f)" % [p2.player_name, str(pr), feet.y])
+		for nm: String in ["BottomBar", "ChatStrip", "ModeCard", "StartButton", "GroupWaitLeader", "AddFriendButton"]:
+			var c := lobby.find_child(nm, true, false) as Control
+			_check(c == null or not c.is_visible_in_tree() or not talk_r.intersects(c.get_global_rect()), "TALK clear of %s" % nm)
+	await at.shot("s05b_squad_talk")
+	Game.settings.mic_mode = voice_was[0]
+	Game.settings.push_to_talk = voice_was[1]
+	cloud._connected = voice_was[2]
+	await at.wait(0.2)
 	# The wardrobe from the group: the hero alone on the hexagonal podium; closed, the row again.
 	_set_group(cloud, cloud.my_id, 3)
 	await at.wait(1.0)
@@ -125,6 +160,7 @@ func run(at: Node) -> int:
 	cloud._grp = {}
 	cloud.group_changed.emit()
 	await at.wait(1.4)
+	await _settle(at, lobby)
 	_check(not lobby.lineup_on() and (lobby.find_child("HexPodium", true, false) as Node3D).visible
 		and not (lobby.find_child("LineUp", true, false) as Node3D).visible and is_equal_approx(lobby.hero_x(), Lobby.HERO_X),
 		"alone again: the hexagonal podium, the hero in the middle")
@@ -135,6 +171,11 @@ func run(at: Node) -> int:
 	_check((lobby.get_node(^"KeyLight") as SpotLight3D).spot_angle == Lobby.KEY_ANGLE[0]
 		and (lobby.get_node(^"FillLight") as OmniLight3D).position == Lobby.FILL_POS[0], "alone: the key and fill lights on the hero again")
 	_check(_add(lobby).visible, "alone: ADD on the right")
+	var lit := 0
+	for k in Lobby.MEMBER_SPOTS.size():
+		var l := lobby.find_child("MemberLight_%d" % (k + 1), true, false) as Light3D
+		lit += 1 if l == null or l.is_visible_in_tree() else 0
+	_check(lit == 0 and (lobby.find_child("YardEmblem", true, false) as Node3D).visible, "alone: the members' lights off, the yard's emblem back")
 	await at.shot("s08_alone_again")
 	cloud.my_id = my_was
 	Game.profile = saved_profile
@@ -162,16 +203,23 @@ func _set_group(cloud: Cloud, leader: String, others: int) -> void:
 
 
 ## Waits (4 s at most) for the row to settle: the members who left gone, the platforms' scale-ins
-## and scale-outs over (software rendering's slow frames stretch them past a fixed wait).
+## and scale-outs and the camera's move over (software rendering's slow frames stretch them past a
+## fixed wait).
 func _settle(at: Node, lobby: Lobby) -> void:
 	for _i in 20:
-		var busy := lobby.find_child("GroupModelGone*", true, false) != null
+		var busy := lobby.find_child("GroupModelGone*", true, false) != null or lobby._cam_t < 1.0
 		for p: Node in (lobby.find_child("LineUp", true, false) as Node3D).get_children():
 			if (p as Node3D).visible and not (p as Node3D).scale.is_equal_approx(Vector3.ONE):
 				busy = true
 		if not busy:
 			return
 		await at.wait(0.2)
+
+
+## Waits `n` drawn frames (under software rendering a timer's seconds can pass within one frame).
+func _frames(n: int) -> void:
+	for _i in n:
+		await get_tree().process_frame
 
 
 func _add(lobby: Lobby) -> Control:
@@ -244,6 +292,13 @@ func _frame(lobby: Lobby, n: int, what: String) -> void:
 		_check(plat != null and plat.visible == want_on and (not want_on or plat.scale.is_equal_approx(Vector3.ONE)),
 			"%s: Platform_%d %s" % [what, k, "under its player" if want_on else "gone (a free place)"])
 	_check(is_equal_approx(lobby.model.position.y, Lobby.LINEUP_TOP), "%s: the hero on his platform" % what)
+	# each member in a light of his ring colour (HIGH here), a free place's light off; the yard's
+	# emblem out of the gap beside the hero
+	for k in Lobby.MEMBER_SPOTS.size():
+		var l := lobby.find_child("MemberLight_%d" % (k + 1), true, false) as Light3D
+		var on := taken.has("Platform_%d" % (k + 1))
+		_check(l != null and l.is_visible_in_tree() == on, "%s: MemberLight_%d %s" % [what, k + 1, "on its member" if on else "off (a free place)"])
+	_check(not (lobby.find_child("YardEmblem", true, false) as Node3D).visible, "%s: the yard's emblem out of the row" % what)
 	_check(_wolf(lobby) == LobbyAura.LINEUP_WOLF[1], "%s: the aura's wolf drawn in beside the hero" % what)
 	var key := lobby.get_node(^"KeyLight") as SpotLight3D
 	_check(key.spot_angle == Lobby.KEY_ANGLE[1] and (lobby.get_node(^"FillLight") as OmniLight3D).position == Lobby.FILL_POS[1],
