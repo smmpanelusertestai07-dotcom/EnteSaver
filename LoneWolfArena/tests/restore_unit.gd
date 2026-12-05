@@ -292,6 +292,11 @@ func _copy() -> void:
 	_check(String(q.name) == "WOLFIE" and int(q.xp) == 4421 and int(q.matches) == 13 and int(q.wins) == 7 and String(q.banner) == "gold_rush"
 		and String(q.avatar) == String(Game.DEFAULT_PROFILE.avatar) and bool(q.guest_ok) and bool(q.name_set),
 		"restore: a copy brings back the name, look and counts (added to this install's), skipping a picture the game does not have")
+	var lost_key: Dictionary = Game.DEFAULT_PROFILE.duplicate(true)
+	lost_key.merge({"xp": 4400, "matches": 12, "wins": 7, "kills": 31}, true)
+	DeviceRestore.apply(f, lost_key)
+	_check(int(lost_key.xp) == 4400 and int(lost_key.matches) == 12 and int(lost_key.wins) == 7 and int(lost_key.kills) == 31
+		and String(lost_key.name) == "WOLFIE", "restore: a profile that already holds the copy's progress (its key file lost) does not count it twice")
 
 
 ## A copy re-made with another version byte and a valid MAC (what a newer or an unknown game would file).

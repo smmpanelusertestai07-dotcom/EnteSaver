@@ -89,7 +89,7 @@ const OWED_RETRY_MS := 60 * 1000           # an owed forget: again this much lat
 const TICK_S := 2.0                        # how often tick looks at what is due
 const STATE_PATH := "user://restore_state.json"
 const OWED_PATH := "user://restore_forget.owed"     # (not a save extension: DELETE MY DATA's erase_files leaves it)
-## Everything a copy holds (the Privacy Notice lists it: tests/login_check.gd).
+## Everything a copy holds (the Privacy Notice lists it: tests/restore_unit.gd checks that).
 const FIELDS := ["key", "name", "outfit", "avatar", "banner", "xp", "matches", "wins", "kills", "at", "install"]
 const COUNTS := {"xp": "xp", "matches": "matches", "wins": "wins", "kills": "kills"}     # copy field -> profile key
 ## The mark filed under an id two phones share (it holds nothing else).
@@ -338,6 +338,8 @@ static func clean_fields(d: Dictionary) -> Dictionary:
 
 ## Takes a copy's fields into `profile`: the name and the look (each only when this game knows it),
 ## and the counts added to what this install made before the copy came (nothing, on a first run).
+## A profile whose counts all reach the copy's already holds its progress (counts only grow: a key
+## file lost on a phone that kept its profile finds its own account's copy) and keeps its own counts.
 static func apply(fields: Dictionary, profile: Dictionary) -> void:
 	var n := Game.clean_name(String(fields.get("name", "")))
 	if n != "":
@@ -348,8 +350,12 @@ static func apply(fields: Dictionary, profile: Dictionary) -> void:
 		profile.avatar = String(fields.avatar)
 	if String(fields.get("banner", "")) in GameCode.BANNERS:
 		profile.banner = String(fields.banner)
+	var holds_copy := true
 	for k: String in COUNTS:
-		profile[COUNTS[k]] = mini(_count(profile.get(COUNTS[k])) + _count(fields.get(k)), GameCode.COUNTER_MAX)
+		holds_copy = holds_copy and _count(profile.get(COUNTS[k])) >= _count(fields.get(k))
+	for k: String in COUNTS:
+		if not holds_copy:
+			profile[COUNTS[k]] = mini(_count(profile.get(COUNTS[k])) + _count(fields.get(k)), GameCode.COUNTER_MAX)
 	profile.guest_ok = true
 
 
