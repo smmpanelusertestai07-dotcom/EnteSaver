@@ -439,7 +439,8 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
       link alone: t/<key>/<name>, the path after /<TOKEN>/, or the whole link when WA_DL_URL (the
       site's address with its token) is set; what it does goes to stderr. Until those hours are up
       the link serves the APK as the build's is served (ranges, resumes); then, and for any other
-      key or name, the bare 404.
+      key or name, the bare 404. KV can take a minute to show a change everywhere: a link may
+      answer 404 in its first minute (try again), and an old one work a minute longer.
     dl/tools/pack.sh --test-clear    the link ends now (within a minute) and its APK is deleted
   The link is ONLY for the integrator's test phones: never share it, never write it down (no file,
   note, commit, issue or chat). Hand it from pack.sh straight to their installer, never on screen:
