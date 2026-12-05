@@ -181,7 +181,7 @@ func _run_screens() -> void:
 	await _wait(1.2)
 	await _shot("02_bundles")
 	lobby.call("_close_wardrobe")
-	(lobby.get("model") as CharacterModel).apply_bundle(String(Game.profile.bundle))
+	lobby.call("wear", String(Game.profile.bundle))
 	lobby.call("_open_settings")
 	await _wait(0.8)
 	await _shot("03_settings")

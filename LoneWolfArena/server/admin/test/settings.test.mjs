@@ -1,0 +1,187 @@
+// SETTINGS (SERVER.txt ADMIN PANEL and RUNTIME SETTINGS): every runtime setting shown with its value
+// in force and its default, changed only through the server's own check (settings.js checkSetting),
+// stored as the checked value, written with an audit row (before -> after), reset to the default;
+// and wa-api obeys a change within its 30 s cache, with no deploy and no game update.
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+import { SETTINGS_TTL } from '../../src/config.js';
+import { SETTING_KEYS, defaults } from '../../src/settings.js';
+import { MIN, Player, SEC, T0, challenge, clock, give, hello, makeKeys, players, post, q, q1, send, setCfg } from '../../test/helpers.mjs';
+import { adminEnv, loggedIn, logRows, newOp } from './helpers.mjs';
+
+before(async () => {
+  clock.set(T0);
+  await makeKeys(16);
+});
+after(() => clock.restore());
+
+const set = (b, key, value, o = {}) => b.post('settings', { key, value, reason: o.reason, op: o.op ?? newOp() });
+const status = async (env) => (await send(env, new Request('http://wa.test/v1/status'))).body.cfg;
+
+describe('the page', () => {
+  test('every setting with the value in force, its default, and whether a row is stored (a bad row shows as bad)', async () => {
+    clock.set(T0);
+    const env = adminEnv({ TEST_MODE: 'false' }, {});
+    setCfg(env, 'fees', 'RAW:not json');
+    setCfg(env, 'notice', 'Hello');
+    setCfg(env, 'packs', [{ id: 'c100', coins: 100, inr: '100.00' }]); // (saved before the old games' ids were refused)
+    const b = await loggedIn(env);
+    const r = await b.get('settings');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.list.map((x) => x.key), [...SETTING_KEYS]);
+    const by = Object.fromEntries(r.body.list.map((x) => [x.key, x]));
+    const def = defaults(env);
+    assert.deepEqual(by.fees, { key: 'fees', value: def.fees, def: def.fees, stored: true, bad: true, at: 0, by: 'test' });
+    assert.deepEqual(by.notice, { key: 'notice', value: 'Hello', def: '', stored: true, bad: false, at: 0, by: 'test' });
+    assert.deepEqual(by.packs, { key: 'packs', value: def.packs, def: def.packs, stored: true, bad: true, at: 0, by: 'test' });
+    assert.deepEqual(by.max_accounts, { key: 'max_accounts', value: 100, def: 100, stored: false, bad: false, at: 0, by: '' });
+    assert.deepEqual(by.withdraw_amounts.value, [100]);
+    assert.deepEqual(by.features.value, { buy: true, paid: true, withdraw: true, gift: true });
+    assert.deepEqual(by.withdraw_min_bought, { key: 'withdraw_min_bought', value: 10, def: 10, stored: false, bad: false, at: 0, by: '' });
+  });
+});
+
+describe('a change', () => {
+  test('each key: the checked value is stored and answered, the audit row says before and after', async () => {
+    clock.set(T0);
+    const env = adminEnv({ TEST_MODE: 'false' }, {});
+    const b = await loggedIn(env);
+    const good = [
+      ['fees', [50, 5, 10], [5, 10, 50]],
+      ['packs', [{ id: 'p10', coins: 10, inr: 10 }, { id: 'p55', coins: 55, inr: '55.5' }], [{ id: 'p10', coins: 10, inr: '10.00' }, { id: 'p55', coins: 55, inr: '55.50' }]],
+      ['withdraw_amounts', [200, 100], [100, 200]],
+      ['features', { buy: false }, { buy: false, paid: true, withdraw: true, gift: true }],
+      ['notice', '  Diwali cup at 8 PM  ', 'Diwali cup at 8 PM'],
+      ['maintenance', 'Back at 10 PM', 'Back at 10 PM'],
+      ['min_version_code', 31, 31],
+      ['update_url', 'https://example.com/wolf.apk', 'https://example.com/wolf.apk'],
+      ['chat_keep_h', 48, 48],
+      ['max_accounts', 150, 150],
+      ['signup_bonus', 0, 0],
+      ['gift_amounts', [2, 1], [1, 2]],
+      ['gift_daily_max', 100, 100],
+      ['withdraw_min_bought', 50, 50],
+    ];
+    assert.deepEqual(good.map((x) => x[0]).sort(), [...SETTING_KEYS].sort(), 'every key');
+    for (const [key, value, want] of good) {
+      clock.add(SEC);
+      const r = await set(b, key, value, { reason: `set ${key}` });
+      assert.deepEqual(r.body, { ok: true, again: false, value: want }, key);
+      assert.deepEqual(q1(env, 'SELECT v, at, by FROM config WHERE k = ?', key), { v: JSON.stringify(want), at: Date.now(), by: 'owner' }, key);
+    }
+    const logs = logRows(env, 'setting');
+    assert.equal(logs.length, good.length);
+    assert.deepEqual([logs[0].target, logs[0].reason, logs[0].detail], ['fees', 'set fees', { before: [5, 10, 20, 30, 40, 50], after: [5, 10, 50] }]);
+    assert.deepEqual(logs[3].detail, { before: { buy: true, paid: true, withdraw: true, gift: true }, after: { buy: false, paid: true, withdraw: true, gift: true } });
+    const cfg = await status(env);
+    for (const [key, , want] of good) assert.deepEqual(cfg[key], want, `wa-api's /v1/status shows ${key}`);
+    // the same op again: answered, nothing written twice
+    const op = newOp();
+    await set(b, 'notice', 'once', { op });
+    assert.deepEqual((await set(b, 'notice', 'once', { op })).body, { ok: true, again: true, value: 'once' });
+    assert.equal(logRows(env, 'setting').filter((x) => x.detail.after === 'once').length, 1);
+  });
+
+  test('a value the server does not take is refused with what is allowed, and nothing changes', async () => {
+    clock.set(T0);
+    const env = adminEnv({ TEST_MODE: 'false' }, {});
+    const b = await loggedIn(env);
+    const refused = [
+      ['fees', []], ['fees', [0]], ['fees', [5, 5]], ['fees', [1, 2, 3, 4, 5, 6, 7, 8, 9]], ['fees', '5,10'], ['fees', [100001]],
+      ['packs', []], ['packs', [{ id: 'C10', coins: 10, inr: '1.00' }]], ['packs', [{ id: 'x10', coins: 10, inr: '0.50' }]],
+      // the old games' pack ids, at any price (an old phone's button would sell them as set here)
+      ['packs', [{ id: 'c10', coins: 10, inr: 10 }]], ['packs', [{ id: 'c100', coins: 100, inr: '100.00' }]],
+      ['packs', [{ id: 'p10', coins: 10, inr: 10 }, { id: 'c500', coins: 500, inr: 500 }]], ['packs', [{ id: 'c1000', coins: 1000, inr: '100.00' }]],
+      ['packs', [{ id: 'a', coins: 1, inr: 1 }, { id: 'a', coins: 2, inr: 2 }]], ['packs', [{ id: 'a', coins: 0, inr: 1 }]],
+      ['features', { buy: 'no' }], ['features', [true]], ['features', null],
+      ['notice', 'two\nlines'], ['notice', 'x'.repeat(121)], ['notice', 5], ['maintenance', ['x']],
+      ['min_version_code', -1], ['min_version_code', 1.5], ['min_version_code', '31'],
+      ['update_url', 'http://example.com/x'], ['update_url', 'javascript:alert(1)'], ['update_url', 'https://user:pw@example.com/'], ['update_url', 'https://x/"<>'],
+      ['chat_keep_h', 0], ['chat_keep_h', 169], ['max_accounts', -1], ['signup_bonus', 10001], ['gift_daily_max', 0], ['withdraw_amounts', [0]],
+      ['withdraw_min_bought', -1], ['withdraw_min_bought', 100001], ['withdraw_min_bought', 1.5], ['withdraw_min_bought', '10'], ['withdraw_min_bought', null],
+    ];
+    for (const [key, value] of refused) {
+      const r = await set(b, key, value);
+      assert.deepEqual([r.status, r.body.err, r.body.field], [400, 'bad', 'value'], `${key} ${JSON.stringify(value)}`);
+      assert.ok(r.body.msg.startsWith(`${key}: `), r.body.msg);
+    }
+    assert.deepEqual((await set(b, 'fees', [0])).body.msg, 'fees: 1 to 8 different whole numbers from 1 to 100000');
+    assert.deepEqual(
+      (await set(b, 'packs', [{ id: 'c100', coins: 100, inr: 100 }])).body.msg,
+      'packs: c10, c100, c500 and c1000 are the packs of 1.12.0 and 1.13.0 (shown there at 10 coins a rupee): use another id',
+    );
+    for (const key of ['nope', 'FEES', '__proto__', 'constructor', 7]) {
+      const r = await set(b, key, 1);
+      assert.deepEqual([r.status, r.body.field], [400, 'key'], String(key));
+    }
+    assert.deepEqual(q(env, 'SELECT k FROM config'), []);
+    assert.equal(logRows(env, 'setting').length, 0);
+  });
+
+  test('RESET puts the default back (the row goes) with an audit row', async () => {
+    clock.set(T0);
+    const env = adminEnv({ TEST_MODE: 'false' }, {});
+    const b = await loggedIn(env);
+    await set(b, 'max_accounts', 300);
+    const r = await b.post('settings/reset', { key: 'max_accounts', op: newOp() });
+    assert.deepEqual(r.body, { ok: true, again: false, value: 100 });
+    assert.equal(q1(env, 'SELECT k FROM config WHERE k = ?', 'max_accounts'), null);
+    assert.deepEqual(logRows(env, 'setting_reset').map((x) => [x.target, x.detail]), [['max_accounts', { before: 300, after: 100 }]]);
+    assert.equal((await status(env)).max_accounts, 100);
+    assert.equal((await b.post('settings/reset', { key: 'nope', op: newOp() })).status, 400);
+  });
+});
+
+describe('wa-api obeys', () => {
+  test('a change reaches wa-api within its 30 s cache, with no deploy: maintenance, a switch, the fees, the limit, the welcome bonus, the withdrawal amounts and the purchase a withdrawal needs', async () => {
+    clock.set(T0);
+    const env = adminEnv({ TEST_MODE: 'false' }, {});
+    // the panel is another Worker (its own isolate, its own settings cache) on the same database
+    const panel = { ...env, DB: { prepare: (s) => env.DB.prepare(s), batch: (l) => env.DB.batch(l), db: env.DB.db } };
+    const [a, c] = await players(env, 2, 'S');
+    give(env, a, 100, 300);
+    const b = await loggedIn(panel);
+    assert.equal((await status(env)).maintenance, '', 'wa-api has read (and keeps) the settings');
+    await set(b, 'maintenance', 'Upgrade, back at 10 PM');
+    assert.equal((await status(env)).maintenance, '', 'not yet: within its 30 s');
+    clock.add(SETTINGS_TTL);
+    assert.equal((await status(env)).maintenance, 'Upgrade, back at 10 PM');
+    for (const [path, body] of [['/v1/withdraw', { upi: 'aa@ybl', amount: 100 }], ['/v1/gift', { to: c.id, amount: 5, op: 'gift_op_0123456789ab' }], ['/v1/buy', { pack: 'p10' }]]) {
+      const r = await post(env, a, path, body);
+      assert.deepEqual([r.status, r.body.err, r.body.msg], [503, 'maintenance', 'Upgrade, back at 10 PM'], path);
+    }
+    await b.post('settings/reset', { key: 'maintenance', op: newOp() });
+    await set(b, 'features', { gift: false });
+    await set(b, 'fees', [7, 14]);
+    await set(b, 'withdraw_amounts', [50]);
+    clock.add(SETTINGS_TTL);
+    assert.deepEqual((await post(env, a, '/v1/gift', { to: c.id, amount: 5, op: 'gift_op_0123456789cd' })).body.err, 'off');
+    assert.deepEqual((await status(env)).fees, [7, 14]);
+    const fee10 = await post(env, a, '/v1/t/create', { code: '123456', name: 'R', size: 1, fee: 10, rules: '', public: true, pw: false });
+    assert.deepEqual([fee10.status, fee10.body.err], [400, 'bad'], 'a fee no longer offered');
+    assert.ok(await challenge(env, a, [], { fee: 7 }));
+    // the owner's withdraw rule: by default coins bought for Rs 10 first (a never bought any)
+    const unbought = await post(env, a, '/v1/withdraw', { upi: 'aa@ybl', amount: 50 });
+    assert.deepEqual([unbought.status, unbought.body.err, unbought.body.need, unbought.body.bought], [402, 'buy', 10, 0]);
+    await set(b, 'withdraw_min_bought', 0);
+    assert.equal((await status(env)).withdraw_min_bought, 10, 'not yet: within its 30 s');
+    clock.add(SETTINGS_TTL);
+    assert.equal((await status(env)).withdraw_min_bought, 0);
+    assert.equal((await post(env, a, '/v1/withdraw', { upi: 'aa@ybl', amount: 50 })).status, 200, '0: no purchase needed');
+    assert.equal((await post(env, a, '/v1/withdraw', { upi: 'aa@ybl', amount: 100 })).status, 400, '100 is no longer an amount');
+    await set(b, 'withdraw_min_bought', 50);
+    clock.add(SETTINGS_TTL);
+    const fifty = await post(env, a, '/v1/withdraw', { upi: 'aa@ybl', amount: 50 });
+    assert.deepEqual([fifty.status, fifty.body.err, fifty.body.need, fifty.body.bought], [402, 'buy', 50, 0]);
+    assert.equal(q1(env, "SELECT COUNT(*) AS n FROM withdrawals WHERE state = 'requested'").n, 1, 'the request made while it was 0 stays');
+    await set(b, 'max_accounts', 2);
+    clock.add(SETTINGS_TTL);
+    assert.equal((await hello(env, new Player('Third', { ip: '198.51.100.99' }))).body.err, 'server_full');
+    await set(b, 'max_accounts', 10);
+    await set(b, 'signup_bonus', 25);
+    clock.add(SETTINGS_TTL);
+    const r = await hello(env, new Player('Fourth', { ip: '198.51.100.98' }));
+    assert.deepEqual([r.status, r.body.bonus, r.body.coins], [200, 25, 25]);
+    clock.add(MIN);
+  });
+});

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>WolfArena.Net.Protocol</AssemblyName>
+    <RootNamespace>WolfArena.Net.Protocol</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(WolfArenaAssets)Scripts/Net.Protocol/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WolfArena.Core/WolfArena.Core.csproj" />
+  </ItemGroup>
+</Project>

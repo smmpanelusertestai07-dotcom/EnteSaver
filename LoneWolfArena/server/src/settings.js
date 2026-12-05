@@ -1,0 +1,208 @@
+// RUNTIME SETTINGS (SERVER.txt): what the owner changes in the admin panel, for every phone, with
+// no game update. One row per key in the D1 table `config` (v: JSON text). A key that has no row,
+// or whose stored value does not pass its check, has its default: a bad row can never break the
+// game, and nothing here ever throws.
+//
+//   settings(env, now)   the checked values, read at most once every SETTINGS_TTL per isolate
+//   checkSetting(k, v)   the one check of a value (the loader and the admin panel both use it)
+//   GET /v1/status       shows them all as `cfg`: every setting is public
+//
+// The server obeys them itself (index.js `closed`, accounts.js, challenges.js, pay.js, withdraw.js,
+// gift.js; the relay reads chat_keep_h); the game reads them from /v1/status.
+import {
+  CHAT_KEEP_H,
+  FEES,
+  GIFT_AMOUNTS,
+  GIFT_DAILY_MAX,
+  MAX_ACCOUNTS,
+  OLD_GAME_PACK_IDS,
+  PACKS,
+  SETTINGS_RETRY,
+  SETTINGS_TTL,
+  SIGNUP_BONUS,
+  WITHDRAW_AMOUNTS,
+  WITHDRAW_MIN_BOUGHT,
+} from './config.js';
+import { cleanText } from './util.js';
+
+export const LIST_MAX = 8; // fees, packs, withdrawal and gift amounts: at most this many of each
+export const AMOUNT_MAX = 100000; // coins of one fee, one withdrawal, one gift, a day's gifts
+export const PACK_COINS_MAX = 1000000;
+export const INR_MAX = 100000; // rupees of one pack, and of the purchases a withdrawal needs
+export const TEXT_MAX = 120; // characters of the notice and of the maintenance text
+export const URL_MAX = 200;
+export const ACCOUNTS_MAX = 1000000;
+export const VERSION_MAX = 1000000;
+export const CHAT_KEEP_MAX = 168; // hours: nothing the relay keeps lives longer than a week
+export const BONUS_MAX = 10000; // coins of the welcome bonus
+
+const yes = (value) => ({ ok: true, value });
+const no = (err) => ({ ok: false, err });
+const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+
+// 1..LIST_MAX different whole numbers from 1 to hi, kept in rising order.
+function amounts(v, hi) {
+  if (!Array.isArray(v) || v.length < 1 || v.length > LIST_MAX || !v.every((x) => whole(x, 1, hi)) || new Set(v).size !== v.length) {
+    return no(`1 to ${LIST_MAX} different whole numbers from 1 to ${hi}`);
+  }
+  return yes(Object.freeze([...v].sort((a, b) => a - b)));
+}
+
+// A price in rupees as the payment gateway takes it: "10.00". 10, "10" and "10.5" are taken too.
+export function rupees(v) {
+  const s = typeof v === 'number' ? String(v) : v;
+  if (typeof s !== 'string' || !/^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(s)) return null;
+  const [units, part = ''] = s.split('.');
+  const paise = Number(units) * 100 + Number(part.padEnd(2, '0'));
+  if (paise < 100 || paise > INR_MAX * 100) return null;
+  return `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, '0')}`;
+}
+
+const PACK_ID_RE = /^[a-z0-9]{1,12}$/;
+const PACKS_ERR = `1 to ${LIST_MAX} packs {id, coins, inr}: id 1 to 12 of a-z 0-9 (each id once), coins 1 to ${PACK_COINS_MAX}, inr 1.00 to ${INR_MAX}.00`;
+const OLD_IDS_ERR = `${OLD_GAME_PACK_IDS.slice(0, -1).join(', ')} and ${OLD_GAME_PACK_IDS.at(-1)} are the packs of 1.12.0 and 1.13.0 (shown there at 10 coins a rupee): use another id`;
+
+// (never one of OLD_GAME_PACK_IDS, whatever its coins and price: a stored row that has one is bad,
+// so the default packs are in force)
+function packs(v) {
+  if (!Array.isArray(v) || v.length < 1 || v.length > LIST_MAX) return no(PACKS_ERR);
+  const out = [];
+  const ids = new Set();
+  for (const p of v) {
+    if (p === null || typeof p !== 'object' || Array.isArray(p)) return no(PACKS_ERR);
+    if (OLD_GAME_PACK_IDS.includes(p.id)) return no(OLD_IDS_ERR);
+    const inr = rupees(p.inr);
+    if (typeof p.id !== 'string' || !PACK_ID_RE.test(p.id) || ids.has(p.id) || !whole(p.coins, 1, PACK_COINS_MAX) || inr === null) return no(PACKS_ERR);
+    ids.add(p.id);
+    out.push(Object.freeze({ id: p.id, coins: p.coins, inr }));
+  }
+  return yes(Object.freeze(out));
+}
+
+export const FEATURES = Object.freeze(['buy', 'paid', 'withdraw', 'gift']);
+
+// The switches: each one given must be true or false; one left out is on. Other names are ignored
+// (a row written by a newer server never turns a switch of this one back on).
+function features(v) {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return no(`an object of true / false: ${FEATURES.join(', ')}`);
+  const out = {};
+  for (const k of FEATURES) {
+    if (v[k] !== undefined && typeof v[k] !== 'boolean') return no(`${k}: true or false`);
+    out[k] = v[k] !== false;
+  }
+  return yes(Object.freeze(out));
+}
+
+function text(v) {
+  const t = cleanText(v, 0, TEXT_MAX);
+  return t === null ? no(`one line of at most ${TEXT_MAX} characters`) : yes(t);
+}
+
+// "" (no link) or an https address: the game opens it in the phone's browser, so nothing else
+// (no other scheme, no user name in it, no spaces) is ever handed out.
+function link(v) {
+  const err = no(`an https:// address of at most ${URL_MAX} characters, or nothing`);
+  if (v === '') return yes('');
+  if (typeof v !== 'string' || v.length > URL_MAX || !/^https:\/\/[\x21-\x7e]+$/.test(v) || /["'<>\\^`{|}]/.test(v)) return err;
+  let u;
+  try {
+    u = new URL(v);
+  } catch {
+    return err;
+  }
+  if (u.protocol !== 'https:' || u.username || u.password || !u.hostname.includes('.') || u.href.length > URL_MAX) return err;
+  return yes(u.href);
+}
+
+const range = (lo, hi) => (v) => (whole(v, lo, hi) ? yes(v) : no(`a whole number from ${lo} to ${hi}`));
+
+// The Worker variable MAX_ACCOUNTS (wrangler.toml), when it is a sane number, is the default of
+// max_accounts; else MAX_ACCOUNTS.
+function envAccounts(env) {
+  const v = Number(env?.MAX_ACCOUNTS);
+  return Number.isSafeInteger(v) && v > 0 && v <= ACCOUNTS_MAX ? v : MAX_ACCOUNTS;
+}
+
+// key -> [the default (given the Worker's env), the check]. The order is the order of `cfg`.
+const SPEC = {
+  fees: [() => FEES, (v) => amounts(v, AMOUNT_MAX)],
+  packs: [() => PACKS, packs],
+  withdraw_amounts: [() => WITHDRAW_AMOUNTS, (v) => amounts(v, AMOUNT_MAX)],
+  features: [() => Object.freeze({ buy: true, paid: true, withdraw: true, gift: true }), features],
+  notice: [() => '', text],
+  maintenance: [() => '', text],
+  min_version_code: [() => 0, range(0, VERSION_MAX)],
+  update_url: [() => '', link],
+  chat_keep_h: [() => CHAT_KEEP_H, range(1, CHAT_KEEP_MAX)],
+  max_accounts: [envAccounts, range(0, ACCOUNTS_MAX)],
+  signup_bonus: [() => SIGNUP_BONUS, range(0, BONUS_MAX)],
+  gift_amounts: [() => GIFT_AMOUNTS, (v) => amounts(v, AMOUNT_MAX)],
+  gift_daily_max: [() => GIFT_DAILY_MAX, range(1, AMOUNT_MAX)],
+  withdraw_min_bought: [() => WITHDRAW_MIN_BOUGHT, range(0, INR_MAX)],
+};
+
+export const SETTING_KEYS = Object.freeze(Object.keys(SPEC));
+
+// Checks one setting's value (as parsed JSON): {ok: true, value} with the value as it is used and
+// stored (lists in rising order, prices as "10.00", texts trimmed), or {ok: false, err} with what
+// is allowed, in words.
+export function checkSetting(key, value) {
+  if (typeof key !== 'string' || !Object.hasOwn(SPEC, key)) return no('no such setting');
+  const r = SPEC[key][1](value);
+  return r.ok ? r : no(`${key}: ${r.err}`);
+}
+
+export function defaults(env) {
+  const out = {};
+  for (const k of SETTING_KEYS) out[k] = SPEC[k][0](env);
+  return Object.freeze(out);
+}
+
+// The settings from the table's rows [{k, v}]: every key, checked, a default where a row is missing or bad.
+export function fromRows(env, rows) {
+  const out = {};
+  const stored = new Map();
+  for (const r of rows || []) if (r && typeof r.k === 'string' && typeof r.v === 'string') stored.set(r.k, r.v);
+  for (const k of SETTING_KEYS) {
+    out[k] = SPEC[k][0](env);
+    if (!stored.has(k)) continue;
+    try {
+      const r = SPEC[k][1](JSON.parse(stored.get(k)));
+      if (r.ok) out[k] = r.value;
+    } catch {
+      // not JSON: the default stays
+    }
+  }
+  return Object.freeze(out);
+}
+
+// One entry per database binding (an isolate has one; the tests make many): {at, s}.
+const cache = new WeakMap();
+
+// The settings now. Read from D1 at most once every SETTINGS_TTL per isolate; when the read fails
+// (D1 does not answer, the table is not there yet) the last ones known stay, else the defaults,
+// and the next read comes SETTINGS_RETRY later.
+export async function settings(env, now = Date.now()) {
+  const db = env?.DB;
+  if (db === null || typeof db !== 'object') return defaults(env);
+  const hit = cache.get(db);
+  if (hit && now >= hit.at && now - hit.at < SETTINGS_TTL) return hit.s;
+  let s;
+  let at = now;
+  try {
+    s = fromRows(env, (await db.prepare('SELECT k, v FROM config').all()).results);
+  } catch {
+    s = hit ? hit.s : defaults(env);
+    at = now - SETTINGS_TTL + SETTINGS_RETRY;
+  }
+  cache.set(db, { at, s });
+  return s;
+}
+
+// Drops what this isolate remembers (the admin panel after it wrote a setting; the tests).
+export function forgetSettings(env) {
+  if (env?.DB !== null && typeof env?.DB === 'object') cache.delete(env.DB);
+}
+
+// A request's settings, read once per request (cx: index.js).
+export const cfgOf = (cx) => (cx.cfg ??= settings(cx.env, cx.now));

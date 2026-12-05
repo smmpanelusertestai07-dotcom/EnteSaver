@@ -28,10 +28,10 @@ export const ok = (obj, now) => reply(200, { ok: true, ...obj }, now);
 
 export const fail = (status, err, extra, now) => reply(status, { ok: false, err, ...(extra || {}) }, now);
 
-// The exact body bytes, at most MAX_BODY of them (413 "big" past that, without reading on).
-export async function readBody(req) {
+// The exact body bytes, at most `max` of them (413 "big" past that, without reading on).
+export async function readBody(req, max = MAX_BODY) {
   const len = req.headers.get('content-length');
-  if (len !== null && !(/^\d{1,9}$/.test(len) && Number(len) <= MAX_BODY)) throw new HttpError(413, 'big');
+  if (len !== null && !(/^\d{1,9}$/.test(len) && Number(len) <= max)) throw new HttpError(413, 'big');
   if (!req.body) return new Uint8Array(0);
   const reader = req.body.getReader();
   const parts = [];
@@ -40,7 +40,7 @@ export async function readBody(req) {
     const { done, value } = await reader.read();
     if (done) break;
     n += value.byteLength;
-    if (n > MAX_BODY) {
+    if (n > max) {
       try {
         await reader.cancel();
       } catch {

@@ -39,7 +39,14 @@ const TABS := [["career", "CAREER"], ["history", "HISTORY"], ["namecard", "NAME 
 ## Each Game.BANNERS id's name in the banner picker (the art: Login.banner_texture,
 ## tools/media/make_banners.py).
 const BANNER_NAMES := {"default": "EMBER RIDGE", "gold_rush": "GOLD RUSH", "hive": "HIVE", "contour": "CONTOUR",
-	"shards": "SHARDS", "scope": "SCOPE"}
+	"shards": "SHARDS", "scope": "SCOPE", "night_alpha": "NIGHT ALPHA", "blood_moon": "BLOOD MOON",
+	"thunderhead": "THUNDERHEAD", "aurora": "AURORA", "overdrive": "OVERDRIVE", "champion": "CHAMPION"}
+## The drawn profile pictures' names (Game.AVATAR_ART).
+const AVATAR_NAMES := {"night_mask": "NIGHT MASK", "howler": "HOWLER", "frostbite": "FROSTBITE", "neon_fang": "NEON FANG",
+	"feral": "FERAL", "claw_mark": "CLAW MARK", "visor": "VISOR", "toxic": "TOXIC"}
+## A banner in NAME CARD's picker (the banners' 3:1): 3 a row fit the narrowest page (1280 px wide
+## screens), 4 a row the wider ones.
+const BANNER_CHOICE := Vector2(186, 62)
 const RESULT_WORDS := {"won": "VICTORY", "lost": "DEFEAT", "draw": "DRAW", "left": "LEFT", "ended": "ENDED"}
 const MONTHS := ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 const MARGIN := 26.0
@@ -85,10 +92,12 @@ static func banner_name(id: String) -> String:
 	return String(BANNER_NAMES.get(id, BANNER_NAMES["default"]))
 
 
-## A profile picture's name in the picker: EMBLEM or the outfit's name.
+## A profile picture's name in the picker: EMBLEM, a drawn one's (AVATAR_NAMES) or the outfit's name.
 static func avatar_name(avatar: String) -> String:
 	if avatar == String(Game.DEFAULT_PROFILE.avatar):
 		return "EMBLEM"
+	if AVATAR_NAMES.has(avatar):
+		return String(AVATAR_NAMES[avatar])
 	return String(CharacterModel.bundle_info(avatar).name)
 
 
@@ -107,8 +116,8 @@ static func draw_cover(ci: CanvasItem, tex: Texture2D, r: Rect2) -> void:
 	ci.draw_texture_rect_region(tex, r, src)
 
 
-## Draws a profile picture into the square `r` (Login.avatar_texture: the emblem, or an outfit
-## portrait's head, the art the first profile setup shows). Anything unknown shows the emblem.
+## Draws a profile picture into the square `r` (Login.avatar_texture: the emblem, a drawn picture or
+## an outfit portrait's head, the art the first profile setup shows). Anything unknown shows the emblem.
 static func draw_avatar(ci: CanvasItem, avatar: String, r: Rect2) -> void:
 	var tex := Login.avatar_texture(avatar if avatar in Game.avatar_ids() else String(Game.DEFAULT_PROFILE.avatar))
 	if tex:
@@ -729,21 +738,23 @@ func _history_content(e: Dictionary, now: int) -> HBoxContainer:
 
 # ---------------------------------------------------------------- NAME CARD
 
+## NAME CARD: the banners and the pictures in rows that wrap to the page's width (3 or 4 banners,
+## 6 to 8 pictures a row).
 func _fill_namecard() -> void:
 	_list.add_child(_head_row("BANNER", "THE ART BEHIND YOUR NAME CARD"))
-	var grid := GridContainer.new()
+	var grid := HFlowContainer.new()
 	grid.name = "Banners"
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
 	_list.add_child(grid)
 	for id: String in Game.BANNERS:
 		grid.add_child(_banner_choice(id))
 	_list.add_child(UI.spacer(4))
-	_list.add_child(_head_row("PROFILE PICTURE", "THE EMBLEM OR AN OUTFIT"))
-	var row := HBoxContainer.new()
+	_list.add_child(_head_row("PROFILE PICTURE", "THE EMBLEM, ART OR AN OUTFIT"))
+	var row := HFlowContainer.new()
 	row.name = "Avatars"
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("h_separation", 10)     # 6 or 8 a row: as wide as the banners' rows
+	row.add_theme_constant_override("v_separation", 10)
 	_list.add_child(row)
 	for a: String in Game.avatar_ids():
 		row.add_child(_avatar_choice(a))
@@ -766,8 +777,7 @@ static func _plain(b: Button) -> void:
 func _banner_choice(id: String) -> Button:
 	var b := Button.new()
 	b.name = "Banner_" + id
-	b.custom_minimum_size = Vector2(150, 76)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = BANNER_CHOICE
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_plain(b)
 	var art := banner_texture(id)
@@ -775,8 +785,8 @@ func _banner_choice(id: String) -> Button:
 	b.draw.connect(func() -> void:
 		var sz := b.size
 		draw_cover(b, art, Rect2(Vector2.ZERO, sz))
-		b.draw_rect(Rect2(0, sz.y - 25, sz.x, 25), Color(0, 0, 0, 0.62))
-		b.draw_string(UI.font("bold"), Vector2(10, sz.y - 7), title, HORIZONTAL_ALIGNMENT_LEFT, sz.x - 44, 16, UI.TEXT)
+		b.draw_rect(Rect2(0, sz.y - 22, sz.x, 22), Color(0, 0, 0, 0.62))
+		b.draw_string(UI.font("bold"), Vector2(9, sz.y - 6), title, HORIZONTAL_ALIGNMENT_LEFT, sz.x - 40, 15, UI.TEXT)
 		if String(Game.profile.banner) == id:
 			b.draw_rect(Rect2(Vector2(1.5, 1.5), sz - Vector2(3, 3)), UI.ACCENT, false, 3.0)
 			UI.draw_tick_corner(b, sz, 30.0)

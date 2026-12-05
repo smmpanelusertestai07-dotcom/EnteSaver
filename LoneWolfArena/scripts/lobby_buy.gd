@@ -18,9 +18,10 @@ const SAVE_DIR := "WolfArena"           # in the phone's Pictures folder
 const LEAVE_TEXT := "If you already paid, your coins will still be added automatically."
 
 
-## A pack's tap: CREATING ORDER... over the COINS page, then the PAY page (or why not).
+## A pack's tap: CREATING ORDER... over the COINS page, then the PAY page (or why not; a maintenance
+## or adding coins switched off: NOT AVAILABLE RIGHT NOW and why, LobbyCoins.closed_notice).
 static func start(lobby: Lobby, pack_id: String) -> void:
-	var p := ServerApi.pack_of(pack_id)
+	var p := Server.pack_of(pack_id)
 	if p.is_empty():
 		return
 	Audio.play("ui_click", -4.0)
@@ -41,6 +42,8 @@ static func start(lobby: Lobby, pack_id: String) -> void:
 			return                       # (the player went back meanwhile: the order is the last one)
 		if ok:
 			open_pay(lobby, order)
+		elif err in ["maintenance", "off"]:
+			LobbyCoins.closed_notice(lobby, "buy", LobbyCoins.open_page.bind(lobby))     # (NOT AVAILABLE RIGHT NOW and why)
 		else:
 			l.text = ServerApi.buy_err_text(err)
 			l.add_theme_color_override("font_color", UI.BAD)
@@ -180,7 +183,7 @@ static func open_pay(lobby: Lobby, order: Dictionary) -> void:
 	root.add_child(watch)
 
 
-## "₹10.00 · 100 COINS"
+## "₹100.00 · 100 COINS"
 static func price_line(order: Dictionary) -> String:
 	return "₹%s · %d COINS" % [String(order.get("inr", "")), int(order.get("coins", 0))]
 
@@ -253,7 +256,7 @@ static func show_end(lobby: Lobby, page: Control, order: Dictionary, state: Stri
 	t.size_flags_vertical = Control.SIZE_FILL
 	row.add_child(t)
 	if state == "paid":
-		var sub := UI.label("YOU HAVE %s COINS" % ServerApi.coins_text(Server.total_coins()), 18, UI.TEXT_DIM, "bold")
+		var sub := UI.label("YOU HAVE %s COINS" % LobbyCoins.deposit_text(), 18, UI.TEXT_DIM, "bold")
 		sub.name = "PayEndSub"
 		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(sub)

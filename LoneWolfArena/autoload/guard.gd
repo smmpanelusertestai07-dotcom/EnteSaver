@@ -1,6 +1,6 @@
 extends Node
 ## Tamper protection, all on the phone: nothing here talks to a server or sends anything (the
-## game's only network use is the online 1 vs 1 through public relays, scripts/cloud.gd). It
+## game's network use is elsewhere: its relay, scripts/cloud.gd, and its server, server_api.gd). It
 ## makes the usual mobile cheats fail or get noticed:
 ## - memory scanners that search for and freeze values (HP, ammo, items): those values live
 ##   XOR-masked with a checksum in SecureNum, so they can't be found and edits are detected;

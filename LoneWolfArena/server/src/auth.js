@@ -86,7 +86,7 @@ export async function verifySig(key, text, sigB64) {
 }
 
 // The account, its live entry (active challenge) and that challenge's clock, in one read.
-export const ACCOUNT_SQL = `SELECT a.id, a.pk, a.name, a.coins, a.win_coins, a.paid_coins, a.last_ts, a.closed,
+export const ACCOUNT_SQL = `SELECT a.id, a.pk, a.name, a.coins, a.win_coins, a.paid_coins, a.bought_paise, a.last_ts, a.closed,
   e.tid AS active, c.state AS a_state, c.deadline AS a_deadline, c.first_report AS a_first
 FROM accounts a
 LEFT JOIN entries e ON e.pid = a.id AND e.st IN ('paid', 'in')
@@ -104,20 +104,34 @@ WHERE id = ?1 AND last_ts < ?2 AND closed = 0
 RETURNING rate_n`;
 
 export async function take(cx, h, acct) {
-  if (acct.closed) throw new HttpError(403, 'closed');
+  if (acct.closed) throw await closedError(cx.env, h.id);
   if (h.ts <= acct.last_ts) throw new HttpError(409, 'ts', { last: acct.last_ts });
   const r = await cx.env.DB.prepare(TAKE_SQL).bind(h.id, h.ts, cx.now, RATE_WINDOW).first();
   if (!r) {
-    // another call of this id took this ts (or a newer one) first, or a recovery closed it
+    // another call of this id took this ts (or a newer one) first, or a recovery or a block closed it
     const now = await cx.env.DB.prepare('SELECT last_ts, closed FROM accounts WHERE id = ?1').bind(h.id).first();
-    if (now?.closed) throw new HttpError(403, 'closed');
+    if (now?.closed) throw await closedError(cx.env, h.id);
     throw new HttpError(409, 'ts', { last: now ? now.last_ts : h.ts });
   }
   if (r.rate_n > RATE) throw new HttpError(429, 'slow');
 }
 
+// A closed account's answer: 403 "blocked" when the admin panel blocked it (accounts.blocked,
+// migration 0007; UNBLOCK opens it again), else 403 "closed": a recovery moved its coins to another
+// phone for good (the game then stops calling). Read only for a closed account; a database without
+// the column (0007 not applied yet) has no blocks.
+export async function closedError(env, id) {
+  let blocked = 0;
+  try {
+    blocked = await env.DB.prepare('SELECT blocked FROM accounts WHERE id = ?1').bind(id).first('blocked');
+  } catch {
+    blocked = 0;
+  }
+  return new HttpError(403, blocked === 1 ? 'blocked' : 'closed');
+}
+
 // The caller's account for any signed call but hello: 401 "hello" (unknown id), 401 "sig",
-// 403 "closed", 409 "ts", 429 "slow".
+// 403 "closed" / "blocked", 409 "ts", 429 "slow".
 export async function authenticate(cx) {
   const h = authHeaders(cx.req);
   const acct = await readAccount(cx.env, h.id);

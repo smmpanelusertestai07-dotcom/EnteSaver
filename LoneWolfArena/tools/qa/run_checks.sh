@@ -2,6 +2,7 @@
 # Every automated check of Lone Wolf Arena, the same set CI runs. Run from anywhere:
 #   tools/qa/run_checks.sh            all checks (a few minutes)
 #   tools/qa/run_checks.sh quick      import, compile check and unit tests only
+#   LW_CHECKS="cloud room" tools/qa/run_checks.sh    only the steps named (any of the ones below)
 # Checks (each fails the run on its own):
 #   textures               the 3D textures keep their phone import settings (texture_import.py)
 #   tests/check.tscn       every script compiles with the autoloads present
@@ -18,6 +19,9 @@
 #                          first, kept by name, follows changes), lists that scroll from any row,
 #                          56 px touch targets, a challenge that waits behind an open question
 #                          and is declined by back (headless: every check, no pictures)
+#   tests/shots_restore.gd the progress back after a reinstall, as a player sees it (a fake server):
+#                          the guest note, WELCOME BACK with its card (a new ID), the lobby's toast
+#                          once, ACCOUNT, DELETE MY DATA with the server out of reach
 #   tests/anim_check.gd    every clip merged, toe fix, swap timing, flinch limit, grenade release
 #   tests/bot_check.gd     grenade arc accuracy, the bot survives the closing zone
 #   tests/flow_soak.gd     several matches in one process: no leaks, corpses stay on the floor
@@ -70,10 +74,10 @@ LOGS="$(mktemp -d)"
 export XDG_DATA_HOME="$LOGS/userdata"
 # Matches are first to 5 rounds; the checks play one-round matches unless they test the rounds.
 export LW_ROUNDS_TO_WIN=1
-# No check talks to the public relays. The lobby goes online by itself, so without this every step
-# would join the real public topics and count whatever anyone publishes there at that moment. The
-# online steps start tests/mqtt_mock.gd and point LW_MQTT_URL at it; every other step gets this
-# closed local port: its connection fails at once and it plays offline.
+# No check talks to the game's live relay. The lobby goes online by itself, so without this every
+# step would join the real topics and count whatever anyone publishes there at that moment. The
+# online steps start tests/mqtt_mock.gd (the relay's rules) and point LW_MQTT_URL at it; every
+# other step gets this closed local port: its connection fails at once and it plays offline.
 export LW_MQTT_URL=ws://127.0.0.1:9
 # The same for the game's own server (scripts/server_api.gd): a closed local port, so the lobby's
 # hello and polls fail at once and the coins read "--" (tests/server_unit.gd fakes its answers).
@@ -81,6 +85,7 @@ export LW_SERVER_URL=http://127.0.0.1:9
 fail=0
 step() { # step <name> <command...>
   local name="$1"; shift
+  if [ -n "${LW_CHECKS:-}" ] && [[ " $LW_CHECKS " != *" $name "* ]]; then return 0; fi
   if "$@" > "$LOGS/$name.log" 2>&1; then
     echo "ok    $name"
   else
@@ -103,6 +108,7 @@ if [ "${1:-}" != "quick" ]; then
   step head_share godot --headless --path . -- --autotest=script:res://tests/head_share_check.gd
   step login godot --headless --path . -- --autotest=script:res://tests/login_check.gd
   step profile godot --headless --path . -- --autotest=script:res://tests/shots_profile.gd
+  step restore godot --headless --path . -- --autotest=script:res://tests/shots_restore.gd
   step anim godot --headless --path . -- --autotest=script:res://tests/anim_check.gd
   step bot godot --headless --path . -- --autotest=script:res://tests/bot_check.gd
   step soak env LW_ROUNDS=4 godot --headless --path . -- --autotest=script:res://tests/flow_soak.gd
@@ -112,18 +118,18 @@ if [ "${1:-}" != "quick" ]; then
     LW_NET_ROLE=host timeout 150 godot --headless --path . -- --autotest=script:res://tests/lan_check.gd > "$0" 2>&1 &
     h=$!; LW_NET_ROLE=guest timeout 150 godot --headless --path . -- --autotest=script:res://tests/lan_check.gd; g=$?
     wait $h; r=$?; echo "--- host:"; cat "$0"; [ $g -eq 0 ] && [ $r -eq 0 ]' "$LOGS/lan_host.txt"
-  step cloud bash -c 'timeout 200 godot --headless -s res://tests/mqtt_mock.gd -- 47810 > /dev/null 2>&1 & m=$!
+  step cloud bash -c 'LW_MOCK_S=200 timeout 200 godot --headless -s res://tests/mqtt_mock.gd -- 47810 > "$0.mock" 2>&1 & m=$!
     sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47810 LW_ROUNDS_TO_WIN=2 LW_DIRECT=local
     LW_NET_ROLE=host timeout 150 godot --headless --path . -- --autotest=script:res://tests/cloud_check.gd > "$0" 2>&1 &
     h=$!; LW_NET_ROLE=guest timeout 150 godot --headless --path . -- --autotest=script:res://tests/cloud_check.gd; g=$?
     wait $h; r=$?; kill $m 2>/dev/null; echo "--- host:"; cat "$0"; [ $g -eq 0 ] && [ $r -eq 0 ]' "$LOGS/cloud_host.txt"
-  step room bash -c 'timeout 290 godot --headless -s res://tests/mqtt_mock.gd -- 47811 > /dev/null 2>&1 & m=$!
+  step room bash -c 'LW_MOCK_S=290 timeout 290 godot --headless -s res://tests/mqtt_mock.gd -- 47811 > "$0.mock" 2>&1 & m=$!
     sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47811
     LW_NET_ROLE=host timeout 260 godot --headless --path . -- --autotest=script:res://tests/room_check.gd > "$0" 2>&1 &
     h=$!; LW_NET_ROLE=guest timeout 260 godot --headless --path . -- --autotest=script:res://tests/room_check.gd; g=$?
     wait $h; r=$?; kill $m 2>/dev/null; echo "--- host:"; cat "$0"; [ $g -eq 0 ] && [ $r -eq 0 ]' "$LOGS/room_host.txt"
   # tests/room_full_check.gd: three copies (host, guest, third) over the mock relay. Mock port 47819.
-  step room_full bash -c 'timeout 150 godot --headless -s res://tests/mqtt_mock.gd -- 47819 > /dev/null 2>&1 & m=$!
+  step room_full bash -c 'LW_MOCK_S=150 timeout 150 godot --headless -s res://tests/mqtt_mock.gd -- 47819 > "$0.mock" 2>&1 & m=$!
     sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47819
     LW_NET_ROLE=host timeout 130 godot --headless --path . -- --autotest=script:res://tests/room_full_check.gd > "$0" 2>&1 &
     h=$!; LW_NET_ROLE=third timeout 130 godot --headless --path . -- --autotest=script:res://tests/room_full_check.gd > "$0.third" 2>&1 &
@@ -133,22 +139,22 @@ if [ "${1:-}" != "quick" ]; then
   # tests/voice_check.gd: voice between two copies (a generated tone for the microphone, LW_VOICE_TONE=1): the
   # 1 vs 1, a custom room's group (DUO, waiting) and its DUO match; GROUP never reaches an enemy; with LW_DIRECT=local
   # the 1 vs 1's voice goes over the direct path while it is up (none through the relay), the relay once it is cut. Mock port 47834.
-  step voice bash -c 'timeout 200 godot --headless -s res://tests/mqtt_mock.gd -- 47834 > /dev/null 2>&1 & m=$!
+  step voice bash -c 'LW_MOCK_S=200 timeout 200 godot --headless -s res://tests/mqtt_mock.gd -- 47834 > "$0.mock" 2>&1 & m=$!
     sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47834 LW_VOICE_TONE=1 LW_ROUNDS_TO_WIN=1 LW_DIRECT=local
     LW_NET_ROLE=host timeout 170 godot --headless --path . -- --autotest=script:res://tests/voice_check.gd > "$0" 2>&1 &
     h=$!; LW_NET_ROLE=guest timeout 170 godot --headless --path . -- --autotest=script:res://tests/voice_check.gd; g=$?
     wait $h; r=$?; kill $m 2>/dev/null; echo "--- host:"; cat "$0"; [ $g -eq 0 ] && [ $r -eq 0 ]' "$LOGS/voice_host.txt"
-  step quick bash -c 'timeout 200 godot --headless -s res://tests/mqtt_mock.gd -- 47818 > /dev/null 2>&1 & m=$!
+  step quick bash -c 'LW_MOCK_S=200 timeout 200 godot --headless -s res://tests/mqtt_mock.gd -- 47818 > "$0.mock" 2>&1 & m=$!
     sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47818
     LW_NET_ROLE=host timeout 170 godot --headless --path . -- --autotest=script:res://tests/quick_check.gd > "$0" 2>&1 &
     h=$!; LW_NET_ROLE=guest timeout 170 godot --headless --path . -- --autotest=script:res://tests/quick_check.gd; g=$?
     wait $h; r=$?; kill $m 2>/dev/null; echo "--- host:"; cat "$0"; [ $g -eq 0 ] && [ $r -eq 0 ]' "$LOGS/quick_host.txt"
-  step drop bash -c 'timeout 270 godot --headless -s res://tests/mqtt_mock.gd -- 47812 > /dev/null 2>&1 & m=$!
+  step drop bash -c 'LW_MOCK_S=270 timeout 270 godot --headless -s res://tests/mqtt_mock.gd -- 47812 > "$0.mock" 2>&1 & m=$!
     sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47812 LW_AWAY_GRACE_MS=10000
     LW_NET_ROLE=host timeout 240 godot --headless --path . -- --autotest=script:res://tests/drop_check.gd > "$0" 2>&1 &
     h=$!; LW_NET_ROLE=guest timeout 240 godot --headless --path . -- --autotest=script:res://tests/drop_check.gd; g=$?
     wait $h; r=$?; kill $m 2>/dev/null; echo "--- host:"; cat "$0"; [ $g -eq 0 ] && [ $r -eq 0 ]' "$LOGS/drop_host.txt"
-  step sync bash -c 'timeout 200 godot --headless -s res://tests/mqtt_mock.gd -- 47816 300 > /dev/null 2>&1 & m=$!
+  step sync bash -c 'LW_MOCK_S=200 timeout 200 godot --headless -s res://tests/mqtt_mock.gd -- 47816 300 > "$0.mock" 2>&1 & m=$!
     sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47816 LW_ROUNDS_TO_WIN=2
     LW_NET_ROLE=host LW_SYNC_OUT="$0.host" timeout 170 godot --headless --path . -- --autotest=script:res://tests/sync_check.gd > "$0" 2>&1 &
     h=$!; LW_NET_ROLE=guest LW_SYNC_OUT="$0.guest" timeout 170 godot --headless --path . -- --autotest=script:res://tests/sync_check.gd; g=$?
@@ -157,7 +163,7 @@ if [ "${1:-}" != "quick" ]; then
   # tests/resume_check.gd: an online 1 vs 1 whose guest process is killed in a fight and started again (run 1 at
   # once: it rejoins the same match, which both end alike; run 2 after the grace: the normal lobby, nothing counted
   # twice). Mock port 47824; host and guest keep their own data folders (the guest's survives its restart).
-  step resume bash -c 'timeout 420 godot --headless -s res://tests/mqtt_mock.gd -- 47824 > /dev/null 2>&1 & m=$!
+  step resume bash -c 'LW_MOCK_S=420 timeout 420 godot --headless -s res://tests/mqtt_mock.gd -- 47824 > "$0.mock" 2>&1 & m=$!
     sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47824 LW_ROUNDS_TO_WIN=2 LW_AWAY_GRACE_MS=20000; ok=0; d="$XDG_DATA_HOME"
     for n in 1 2; do
       XDG_DATA_HOME="$d/rh$n" LW_RESUME_RUN=$n LW_NET_ROLE=host timeout 180 godot --headless --path . -- --autotest=script:res://tests/resume_check.gd > "$0.h$n" 2>&1 &
@@ -185,7 +191,7 @@ if [ "${1:-}" != "quick" ]; then
   # tests/team_online_check.gd: a TEAM INVITE (coop DUO vs bots), PLAY AGAIN TOGETHER from its results,
   # and a random DUO between two copies; both copies' first result tables must match, and every
   # state one sent through the relay the other took.
-  step team_online bash -c 'timeout 260 godot --headless -s res://tests/mqtt_mock.gd -- 47820 > /dev/null 2>&1 & m=$!
+  step team_online bash -c 'LW_MOCK_S=260 timeout 260 godot --headless -s res://tests/mqtt_mock.gd -- 47820 > "$0.mock" 2>&1 & m=$!
     sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47820 LW_FILL_S=3
     LW_NET_ROLE=host LW_TEAM_OUT="$0.host" timeout 230 godot --headless --path . -- --autotest=script:res://tests/team_online_check.gd > "$0" 2>&1 &
     h=$!; LW_NET_ROLE=guest LW_TEAM_OUT="$0.guest" timeout 230 godot --headless --path . -- --autotest=script:res://tests/team_online_check.gd; g=$?
@@ -200,7 +206,7 @@ if [ "${1:-}" != "quick" ]; then
   # The host goes away (a stand-in decides its fighter, the host adopts it); then the member with the highest id,
   # and after it the host, is killed and started again into the same match; all four end alike. Mock port 47826; each copy keeps its own
   # data folder, and the one whose part 1 ends with the kill is started again with LW_RESUME_PART=2.
-  step team_resume bash -c 'timeout 330 godot --headless -s res://tests/mqtt_mock.gd -- 47826 > /dev/null 2>&1 & m=$!
+  step team_resume bash -c 'LW_MOCK_S=330 timeout 330 godot --headless -s res://tests/mqtt_mock.gd -- 47826 > "$0.mock" 2>&1 & m=$!
     sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47826 LW_ROUNDS_TO_WIN=1 LW_AWAY_GRACE_MS=40000; d="$XDG_DATA_HOME"; o="$0"
     copy() {
       XDG_DATA_HOME="$d/$1" LW_NET_ROLE=$1 LW_RESUME_PART=1 timeout 240 godot --headless --path . -- --autotest=script:res://tests/team_resume_check.gd > "$o.$1" 2>&1
@@ -219,7 +225,7 @@ if [ "${1:-}" != "quick" ]; then
   # tests/team_direct_check.gd: an all-human DUO with four copies (host, m1, m2, m3) and LW_DIRECT=local: each copy's
   # 3 direct pairs come up and carry the states, TEAM chat reaches only the sender's teammate and ALL everyone, m3's
   # pairs cut fall back to the relay at once, and all four end alike (the same RESULT line). Mock port 47836.
-  step team_direct bash -c 'timeout 200 godot --headless -s res://tests/mqtt_mock.gd -- 47836 > /dev/null 2>&1 & m=$!
+  step team_direct bash -c 'LW_MOCK_S=200 timeout 200 godot --headless -s res://tests/mqtt_mock.gd -- 47836 > "$0.mock" 2>&1 & m=$!
     sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47836 LW_ROUNDS_TO_WIN=1 LW_DIRECT=local; d="$XDG_DATA_HOME"; o="$0"
     copy() { XDG_DATA_HOME="$d/$1" LW_NET_ROLE=$1 timeout 170 godot --headless --path . -- --autotest=script:res://tests/team_direct_check.gd > "$o.$1" 2>&1; }
     copy host & a=$!; sleep 1; copy m1 & b=$!; copy m2 & c=$!; copy m3; e=$?
@@ -231,6 +237,14 @@ fi
 # A script error anywhere fails the run even when the check itself exited 0.
 if grep -l "SCRIPT ERROR" "$LOGS"/*.log >/dev/null 2>&1; then
   echo "FAIL  script errors in: $(grep -l "SCRIPT ERROR" "$LOGS"/*.log | tr '\n' ' ')"
+  fail=1
+fi
+# The online steps' relay (tests/mqtt_mock.gd, its output next to the step's log as <log>.mock)
+# holds the game to the real relay's rules: a rule broken anywhere fails the run, as the relay
+# would refuse or cut that phone (the login's form, a topic, a retained message, the limits).
+if grep -l "RELAY RULE BROKEN" "$LOGS"/*.mock >/dev/null 2>&1; then
+  echo "FAIL  relay rules broken in: $(grep -l "RELAY RULE BROKEN" "$LOGS"/*.mock | tr '\n' ' ')"
+  grep -h "RELAY RULE BROKEN" "$LOGS"/*.mock | sort | uniq -c | head -20
   fail=1
 fi
 echo "logs: $LOGS"

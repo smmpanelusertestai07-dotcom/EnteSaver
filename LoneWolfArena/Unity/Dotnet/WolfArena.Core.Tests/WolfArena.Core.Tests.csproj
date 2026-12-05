@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>WolfArena.Core.Tests</AssemblyName>
+    <RootNamespace>WolfArena.Core.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(WolfArenaAssets)Tests/Core/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- NUnit 3 (Unity's Test Framework is NUnit 3 too): Assert.That and the classic asserts work in both. -->
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WolfArena.Core/WolfArena.Core.csproj" />
+  </ItemGroup>
+</Project>

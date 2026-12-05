@@ -11,8 +11,9 @@ import re
 import sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-# UI sprites drawn in 2D keep their lossless import.
-SKIP = {"glow.png", "muzzle_flash.png"}
+# Sprites and soft glows keep their lossless import (VRAM compression bands their gradients):
+# the UI's glow, the muzzle flash, the lobby aura's masks (tools/media/make_aura.py).
+SKIP = {"glow.png", "muzzle_flash.png", "aura_wolf.png", "aura_flames.png", "aura_noise.png"}
 
 
 def want(name):

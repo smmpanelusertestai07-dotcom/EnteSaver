@@ -86,7 +86,7 @@ static func create_caption(fee: int) -> String:
 static func fee_line(fee: int, size: int) -> String:
 	if fee <= 0:
 		return FREE_LINE
-	return "EVERY PLAYER PAYS %d COINS: THE WINNERS SHARE UP TO %d. ALWAYS PUBLIC. %s" % [
+	return "EVERY PLAYER PAYS %d COINS: THE WINNERS SHARE UP TO %d DIAMONDS. ALWAYS PUBLIC. %s" % [
 		fee, ServerApi.pool(fee, size), HOST_FEE_LINE.to_upper()]
 
 
@@ -149,11 +149,12 @@ static func _room(lf: LobbyFriends, body: VBoxContainer, d: Dictionary) -> void:
 		d.pin_auto = false)                 # (a password the player typed is kept)
 	body.add_child(_row("PASSWORD", pin))
 	# ENTRY FEE (a PAID CUSTOM room only: CREATE on the PAID CUSTOM tab): coins every player pays,
-	# 5 .. 50, no FREE; the room is always PUBLIC. A free room (the CUSTOM ROOM tab) has no fee row.
+	# the server's fees (Server.fees(): 5 .. 50 by default), no FREE; the room is always PUBLIC. A
+	# free room (the CUSTOM ROOM tab) has no fee row.
 	if bool(d.get("paid", false)):
 		var fees := HBoxContainer.new()
 		fees.add_theme_constant_override("separation", 14)
-		for n: int in ServerApi.create_fees(true):
+		for n: int in Server.create_fees(true):
 			var r := radio(str(n), fee == n)
 			r.name = "RoomFee_%d" % n
 			r.pressed.connect(func() -> void:
@@ -171,7 +172,7 @@ static func _room(lf: LobbyFriends, body: VBoxContainer, d: Dictionary) -> void:
 		mark.draw.connect(func() -> void: PrizeBanner.draw_paid_icon(mark, mark.size * 0.5, 32.0))
 		fees.add_child(mark)
 		body.add_child(_row("ENTRY FEE", fees, help(lf, "fee", "ENTRY FEE",
-			"Coins every player pays to play, you too: the winners share the pool; every fee comes back if the match does not start or no result is agreed. Add coins on the COINS page.")))
+			"Coins every player pays to play, you too: the winners share the pool as diamonds, which can be withdrawn; every fee comes back if the match does not start or no result is agreed. Add coins on the COINS page.")))
 		var fl := UI.label(fee_line(fee, int(d.size)), 14, UI.ACCENT, "semi")
 		fl.name = "RoomFeeLine"
 		fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

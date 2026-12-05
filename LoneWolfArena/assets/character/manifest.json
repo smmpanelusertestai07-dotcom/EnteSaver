@@ -291,6 +291,30 @@
    "triangles": 3598,
    "category": "outfit",
    "bundle": "shadow"
+  },
+  {
+   "name": "Outfit_wolf_Hood",
+   "triangles": 1100,
+   "category": "outfit",
+   "bundle": "wolf"
+  },
+  {
+   "name": "Outfit_wolf_Jacket",
+   "triangles": 3659,
+   "category": "outfit",
+   "bundle": "wolf"
+  },
+  {
+   "name": "Outfit_wolf_Joggers",
+   "triangles": 1192,
+   "category": "outfit",
+   "bundle": "wolf"
+  },
+  {
+   "name": "Outfit_wolf_Shoes",
+   "triangles": 2200,
+   "category": "outfit",
+   "bundle": "wolf"
   }
  ],
  "base_meshes": {
@@ -406,6 +430,62 @@
    "outfit_triangles": 9799,
    "total_triangles_with_full_body_hair": 34349,
    "visible_triangles_when_hide_applied": 25809
+  },
+  {
+   "id": "wolf",
+   "display_name": "NIGHT ALPHA",
+   "meshes": [
+    "Outfit_wolf_Jacket",
+    "Outfit_wolf_Hood",
+    "Outfit_wolf_Joggers",
+    "Outfit_wolf_Shoes",
+    "Outfit_neon_Mask",
+    "Outfit_shadow_Gloves"
+   ],
+   "hide": [
+    "Body_ArmsUpper",
+    "Body_ArmsLower",
+    "Body_LegsUpper",
+    "Body_LegsLower",
+    "Body_Feet"
+   ],
+   "skins": {
+    "Outfit_wolf_Jacket": {
+     "albedo": "character_wolf_Jacket.jpg",
+     "glow": "character_wolf_Jacket_glow.png",
+     "roughness": 0.72
+    },
+    "Outfit_wolf_Hood": {
+     "albedo": "character_wolf_Hood.jpg",
+     "glow": "character_wolf_Hood_glow.png",
+     "roughness": 0.8
+    },
+    "Outfit_wolf_Joggers": {
+     "albedo": "character_wolf_Joggers.jpg",
+     "glow": "character_wolf_Joggers_glow.png",
+     "roughness": 0.85
+    },
+    "Outfit_neon_Mask": {
+     "albedo": "character_wolf_Mask.jpg",
+     "glow": "character_wolf_Mask_glow.png",
+     "roughness": 0.8
+    },
+    "Outfit_shadow_Gloves": {
+     "albedo": "character_wolf_Gloves.png",
+     "glow": "character_wolf_Gloves_glow.png",
+     "roughness": 0.65,
+     "alpha_cut": true
+    },
+    "Outfit_wolf_Shoes": {
+     "albedo": "character_wolf_Shoes.jpg",
+     "glow": "character_wolf_Shoes_glow.png",
+     "roughness": 0.55
+    }
+   },
+   "outfit_triangles": 10153,
+   "total_triangles_with_full_body_hair": 34703,
+   "visible_triangles_when_hide_applied": 29285,
+   "made_by": "its meshes: the character pipeline (tools/character/char_config.py, build_stage_b.py); its textures: tools/character/make_wolf_bundle.py (UV-space painting)"
   }
  ],
  "default_bundle": "default",
@@ -624,10 +704,11 @@
   "glTF/Godot axes: Blender (x, y, z) -> glTF (x, z, -y). The character faces +Z in Godot; *_godot rifle positions are already converted.",
   "All outfit materials are double-sided (glTF doubleSided) because garments contain legitimate inner faces (collars, hems, liners, cap brim); body/eyes are single-sided.",
   "Known minor artifact: the skin-tight ROOKIE t-shirt can show a few millimetre-sized specks of skin near its hem in some poses (garments were de-intersected against skin and inner layers in both directions, and tight tops use skin-transferred weights, but the tee is very close to the body).",
-  "No twist bones in the game_engine rig: forearm roll is carried by the hand bone, so extreme wrist twists can pinch slightly at the wrist."
+  "No twist bones in the game_engine rig: forearm roll is carried by the hand bone, so extreme wrist twists can pinch slightly at the wrist.",
+  "NIGHT ALPHA (wolf) = its own pieces from the pipeline (stage B): male_casualsuit05 without its jeans (jacket and tee), the monk's hood lying off the head shortened and laid on the back, the cortu cargo pants tapered into joggers whose cuffs end over the high-tops, shoes05 with its sock widened into high-top shafts; plus the NEON STRIKER mask and the SHADOW OPS gloves. Textures painted by tools/character/make_wolf_bundle.py over the MakeHuman CC0 fabric grain: black zip jacket with neon piping, the game's wolf mark on chest, back and sleeve, black tee with a white hem, the hood's rim piped, cargo joggers with straps, buckles and a chain, a wolf-muzzle mask, fingerless gloves (alpha), black and white high-tops with lit soles; glow (emission) masks for the neon parts. Sources: male_casualsuit05 and shoes05 (MakeHuman system assets), donitz_monk_robe_hood_off (by Donitz, pack suits02), cortu_cargo_pants (by Cortu, pack pants01), joepal_medical_mouth_protection (by Joel Palmius, pack masks01), toigo_gloves_short (by MargaretToigo, pack gloves01): all CC0 1.0, static.makehumancommunity.org/assets/assetpacks."
  ],
  "triangles_body_head_hair_face": 24550,
- "glb_size_mb": 4.544,
+ "glb_size_mb": 4.848,
  "textures": [
   {
    "name": "skin_body",
@@ -996,6 +1077,26 @@
    },
    {
     "name": "M_shadow_Top",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_wolf_Hood",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_wolf_Jacket",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_wolf_Joggers",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_wolf_Shoes",
     "alphaMode": "OPAQUE",
     "doubleSided": true
    }

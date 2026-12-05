@@ -1,25 +1,66 @@
-WOLF ARENA SERVER (wa-api)
-==========================
+WOLF ARENA SERVER (wa-api, wa-relay, wa-pay, wa-admin, wa-dl)
+=============================================================
 
-The backend of ../design/SERVER.txt (which is the spec): guest accounts, coins and PAID CUSTOM
-challenges. One Cloudflare Worker (free plan) + one D1 database. Plain JavaScript ES modules, no
-runtime dependencies; wrangler is the only (dev) dependency. The .gdignore keeps Godot out of this
-folder: none of it goes into the APK.
+The backend of ../design/SERVER.txt (which is the spec): guest accounts, the two wallets (WINNING,
+DEPOSIT), PAID CUSTOM challenges, BUY COINS, withdrawal requests, gifts, restore after a reinstall,
+the owner's runtime settings, the game's own MQTT relay, the owner's admin panel, and the private
+download site of the APK. Cloudflare Workers (free plan) + one D1 database (+ one KV namespace for
+the APK). Plain JavaScript ES modules, no runtime dependencies; wrangler is the only (dev)
+dependency. The .gdignore keeps Godot out of this folder: none of it goes into the APK.
 
 FILES
-  wrangler.toml              Worker "wa-api", D1 binding DB (database "wolf-arena"), TEST_MODE,
-                             the cron (every 5 minutes)
-  migrations/0001_init.sql   the schema (accounts, challenges, entries, ledger, ip_days)
-  src/index.js               the router (fetch) and the cron (scheduled)
-  src/config.js              every constant (SERVER.txt CONSTANTS)
+  wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
+                             and MAX_ACCOUNTS, the cron (every 5 minutes)
+  migrations/0001..0010      the schema, applied in order (SERVER.txt TABLES)
+  src/index.js               the router (fetch: the routes and their gates) and the cron (scheduled)
+  src/config.js              every constant and the runtime settings' defaults (SERVER.txt CONSTANTS)
+  src/settings.js            the runtime settings: one check per key, the defaults, the 30 s cache
   src/auth.js                signatures, timestamps, the rate limit, the key cache
-  src/accounts.js            status, hello, me, lobby, recover, buy
+  src/accounts.js            status, hello (the welcome bonus), me, lobby, recover
   src/challenges.js          the open list, create, the challenge page, join, leave, cancel,
                              invite, start, beat, result
   src/settle.js              the decision rule, refunds, payouts, the sweep
+  src/pay.js                 buy (TranzUPI), an order's state, the webhook, /v1/tx and its reasons
+  src/withdraw.js            withdrawal requests (WINNING coins only, by an account that bought
+                             coins: SERVER.txt POST /v1/withdraw)
+  src/gift.js                gifts between players (DEPOSIT coins only)
+  src/restore.js             restore after a reinstall
   src/http.js, src/util.js   answers, the body cap, JSON; hashes, base64, IST days, input checks
-  test/*.test.mjs            node --test suites (a D1 stand-in on node:sqlite, real RSA keys)
-  tools/smoke.mjs            plays one paid challenge against a running Worker
+  relay/                     Worker "wa-relay" (relay/wrangler.toml: the D1 binding, the Durable
+                             Object Hub): src/index.js the entry, src/hub.js the Durable Object
+                             (login, rules, retained messages, the retention alarm), src/mqtt.js the
+                             packets and the topic rules
+  pay/                       Worker "wa-pay": the payment webhook's own address (pay/src/index.js)
+  admin/                     Worker "wa-admin": the owner's admin panel (ADMIN PANEL below).
+                             admin/wrangler.toml (the D1 binding; no secret in it); src/ the router
+                             and the API (app.js, http.js: the private link, the headers, CSRF;
+                             session.js, password.js: logging in; db.js: the guarded change; home.js,
+                             withdrawals.js, users.js, books.js, rooms.js, runtime.js, log.js: the
+                             pages); ui/ the page itself (index.html, panel.css, panel.js, icon.svg,
+                             served by the Worker); tools/make_admin.mjs (an admin user);
+                             tools/ui_smoke.mjs (an optional check in a real browser)
+  dl/                        Worker "wa-dl": the private download site of the APK (DOWNLOAD SITE
+                             below). dl/wrangler.toml (the KV binding of the APK's parts, the D1
+                             binding for the download counter; no secret in it); src/ (index.js the
+                             entry, app.js the router and the secret path, http.js the headers and
+                             the bare 404, build.js the manifest and its checks, file.js the APK
+                             with ranges, count.js the counter, page.js the page, assets.js the
+                             page's files: made by tools/site_assets.mjs); site/ the style sheet,
+                             fonts and pictures; tools/pack.sh (publishes a build or goes back to
+                             the previous one), tools/make_site.py (the pictures, from the game's
+                             own screenshots), tools/check_local.mjs (an optional check in workerd)
+  test/*.test.mjs            wa-api's tests (a D1 stand-in on node:sqlite, real RSA keys)
+  relay/test/*.test.mjs      the relay's tests (stand-ins for the Durable Object's storage, sockets
+                             and alarm; the game's own packets)
+  pay/test/*.test.mjs        wa-pay's tests
+  admin/test/*.test.mjs      wa-admin's tests (the same D1 stand-in, the real fetch handler)
+  dl/test/*.test.mjs         wa-dl's tests (a KV stand-in, the same D1 stand-in, the real fetch
+                             handler; pack.sh against a stand-in of the KV API on 127.0.0.1)
+  tools/smoke.mjs            walks the API (and with --relay the relay) against running Workers the
+                             way two phones would
+  tools/fill_bought.sql      fills accounts.bought_paise again (migration 0009's own fill; DEPLOY)
+  tools/check_bought.sql     counts the accounts whose bought_paise is not that fill's (reads only;
+                             DEPLOY)
 
 NEEDS
   Node 22.5 or newer (node:sqlite for the tests). npm install once (wrangler, into node_modules/,
@@ -29,37 +70,401 @@ TEST
   cd LoneWolfArena/server
   npm install
   npm test
-  (= node --disable-warning=ExperimentalWarning --test test/*.test.mjs)
+  (= node --test test/*.test.mjs relay/test/*.test.mjs pay/test/*.test.mjs admin/test/*.test.mjs
+  dl/test/*.test.mjs: offline, under a minute)
   The tests drive the real fetch handler and cron against an in-memory SQLite copy of the schema,
-  with a fake clock: money conservation, no double pay or refund, races, timeouts, the decision
-  rule, signatures, replays, limits and input checks.
+  with a fake clock: the money rules after every scenario (test/helpers.mjs audit: balances = the
+  ledger, WINNING within coins, nothing made or lost by a match, every account's BOUGHT total =
+  what the fill of migration 0009 works out), the two wallets, no double pay or
+  refund, races, timeouts, the decision rule, signatures, replays, limits, input checks, every
+  runtime setting, restore, gifts, the welcome bonus (one per player), the coin packs (1 coin =
+  Rs 1; the old games' packs not sold), the withdraw rule (a purchase of withdraw_min_bought
+  rupees first: what counts and what not, RESTORE COINS 1 and 2 deep, the setting, a payment at
+  the same moment as the withdrawal; test/bought.test.mjs), and migrations 0006 to 0009 on a
+  database that has the earlier ones and data in it (0009: its fill against hand-worked totals,
+  and tools/fill_bought.sql the same statement). For the relay: the packets, the topic rules,
+  login, the limits, retained messages, fan-out and the retention alarm, with the game's own
+  subscriptions. For the admin panel: the private link and its bare 404, the headers on every
+  answer, CSRF, login, the login guard (also under many requests at once), sessions, the password
+  change, make_admin.mjs, every list, every change's effect on the wallets, the ledger, the states
+  and the audit log (double taps, two admins at once, the money rules after each), a payment that
+  comes after a DELETE, BONUS TO ALL with the one-time "Welcome bonus", the settings and wa-api
+  obeying them, names like <img src=x onerror=alert(1)> coming back as plain data, and HOME's
+  DOWNLOADS (also without migration 0010). For the download site: the secret path (the bare 404
+  everywhere else, the token compare, no token set), the headers on every answer, the page (every
+  build field, no money word anywhere, no script, nothing from elsewhere, the token never in it),
+  the APK (whole, HEAD, every Range edge: the first and the last byte, across part boundaries,
+  suffixes, past the end, invalid ones, If-Range, 304, 416), the manifest switch and the rollback,
+  a missing part, the counter, migration 0010, and pack.sh (publish, the previous build kept and
+  older ones deleted, retries, --rollback, --show, and every refusal, with the token never printed).
 
-RUN LOCALLY
-  npx wrangler d1 migrations apply wolf-arena --local        (once: a local copy of the database)
+RUN LOCALLY (nothing here touches the deployed Workers or their database)
+  npx wrangler d1 migrations apply wolf-arena --local        (a local copy of the database; again
+                                                             after a new migration)
   npx wrangler dev --local --port 8787 --test-scheduled
-  node tools/smoke.mjs http://127.0.0.1:8787
+  node tools/smoke.mjs http://127.0.0.1:8787                 (two local test accounts)
   curl "http://127.0.0.1:8787/__scheduled?cron=*/5+*+*+*+*"   (runs the cron once)
-  The game uses it with the environment variable LW_SERVER_URL=http://127.0.0.1:8787 (an Android
+  The relay, on the same local database: once wa-api is up (two that start at the same moment can
+  find the local database locked), in a second terminal:
+    cd relay && npx wrangler dev --local --port 8788 --persist-to ../.wrangler/state
+  It answers at ws://127.0.0.1:8788/mqtt; the smoke test checks both:
+    node tools/smoke.mjs http://127.0.0.1:8787 --relay ws://127.0.0.1:8788/mqtt
+  The game uses wa-api with the environment variable LW_SERVER_URL=http://127.0.0.1:8787 (an Android
   phone on the same network needs the computer's address and --ip 0.0.0.0).
+  The admin panel, on the same local database, in another terminal:
+    cd admin && npx wrangler dev --local --port 8798 --persist-to ../.wrangler/state --var ADMIN_PATH:<P>
+  <P>: a throwaway path for this computer only (it is on a command line: never the live one), 32 or
+  more random URL-safe characters, e.g. from
+    node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+  A local admin user (from LoneWolfArena/server; FIRST ADMIN USER below, with --local):
+    node admin/tools/make_admin.mjs > admin_user.sql
+    npx wrangler d1 execute wolf-arena --local --file admin_user.sql
+    rm admin_user.sql
+  Then open http://localhost:8798/<P>/ (Chrome takes the panel's Secure cookie from localhost).
+  A check of the page in a real browser, with demo players: every change on a phone-sized screen,
+  then every page on a tablet and a desktop (not part of npm test; needs Playwright and Chrome on
+  the computer, sends nothing anywhere but localhost):
+    node admin/tools/ui_smoke.mjs --out <a folder outside the repository, for its screenshots>
+  The download site, in workerd (the runtime Cloudflare runs it in) with a test build of its own in
+  memory: the page and its files, the APK whole and in ranges across its parts, HEAD, 304, 416, the
+  bare 404, the counter, a missing part (not part of npm test; needs nothing but npm install):
+    node dl/tools/check_local.mjs
+  With --serve it then stays up and prints the address of the page, to look at in a browser on this
+  computer (the test build is 3 MB of random bytes, not a real APK; Ctrl-C ends it).
 
-DEPLOY (needs a Cloudflare login: npx wrangler login)
-  1. The database exists already (database_id in wrangler.toml). Only when starting over:
-       npx wrangler d1 create wolf-arena     and put the printed database_id into wrangler.toml.
+DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
+  The order matters: the database first, then wa-api, then wa-relay, then wa-admin, then wa-dl.
+  1. The database exists already (database_id in the wrangler.toml files). Only when starting over:
+       npx wrangler d1 create wolf-arena     and put the printed database_id into wrangler.toml,
+       relay/wrangler.toml, pay/wrangler.toml, admin/wrangler.toml and dl/wrangler.toml.
   2. npx wrangler d1 migrations apply wolf-arena --remote
-  3. npx wrangler deploy
-     (TEST_MODE comes from [vars] in wrangler.toml; "true" gives start and daily coins.)
-  4. node tools/smoke.mjs                      (default: https://wa-api.wolfarena.workers.dev)
+     It applies, in order, only the files the database has not had yet. From 0005: 0006 (the
+     tables config, restores and gifts, the withdrawals' note and by, the ledger's note and new
+     kinds), then 0007 (the admin panel's tables admin_users, admin_sessions, admin_fails,
+     admin_locks, admin_log; accounts.blocked; indexes for the panel's lists), then 0008
+     (pay_orders copied into a new table that also allows the state 'orphan': a payment after a
+     DELETE), then 0009 (accounts.bought_paise: what each account paid for coins, which a
+     withdrawal now needs, filled from the paid orders, the restores and the admin deletes:
+     SERVER.txt TABLES, POST /v1/withdraw), then 0010 (the table downloads: the download site's
+     counter, DOWNLOAD SITE below; a new table, nothing else changes); a database that has 0009
+     gets only 0010. Every existing row is kept. The running wa-api works on with all of them
+     (0009 only adds a column with a default and 0010 only a new table: the wa-api before them
+     passes all its own tests on that schema); the new wa-api and wa-admin need them (they read
+     accounts.bought_paise: without 0009 every signed call of the new wa-api fails with 500
+     "server"; wa-admin's HOME reads downloads: without 0010 it fails), so they come first.
+  3. npx wrangler deploy                                     (wa-api)
+     TEST_MODE and MAX_ACCOUNTS come from [vars] in wrangler.toml ("true" gives start and daily
+     coins). TRANZUPI_KEY is a Worker secret (npx wrangler secret put TRANZUPI_KEY), never a file.
+     From this wa-api on, coins sell at 1 coin = Rs 1 (p10, p50, p100, p500): phones on 1.12.0 or
+     1.13.0 show their old packs (c10 ... c1000, 10 coins a rupee), and their BUY is refused until
+     they update (SERVER.txt RUNTIME SETTINGS, OLD GAMES). A COIN PACKS value saved in the admin
+     panel wins over that default: after step 5, check that SETTINGS > COIN PACKS shows the packs
+     meant to be sold. A saved value with c10, c100, c500 or c1000 in it is not valid any more (the
+     panel says so and the default is in force); those 4 ids cannot be saved again.
+     Then at once, one time:
+       npx wrangler d1 execute wolf-arena --remote --file tools/fill_bought.sql
+     It fills accounts.bought_paise again from the orders, restores and deletes: an order the old
+     wa-api paid (or a restore it made) between step 2 and this deploy did not add to the column.
+     It writes only that column and gives the same numbers when run again (forgotten: run it at
+     any time). Then check it (it only reads; it must say off 0):
+       npx wrangler d1 execute wolf-arena --remote --command="$(cat tools/check_bought.sql)"
+     accounts = how many there are, off = how many have a column that is not what the fill works
+     out. (--command: with --remote, --file prints no rows; "=": the file starts with "--", which
+     wrangler would take for an option.) Not 0: run the fill again.
+     From this wa-api on, a withdrawal needs coins bought for at least withdraw_min_bought rupees
+     (default 10; 0 = off): an account that bought less gets 402 "buy" and nothing is taken (1.13.0
+     says SERVER NOT REACHABLE); requests made before stay as they are (SERVER.txt POST
+     /v1/withdraw, A WITHDRAWAL NEEDS A PURCHASE). Its switch in the admin panel's SETTINGS comes
+     with the new wa-admin (step 5): the wa-admin before it refuses the setting ("No such
+     setting."). Until then the rule is turned off with (wa-api obeys within about 30 s)
+       npx wrangler d1 execute wolf-arena --remote --command "INSERT INTO config (k, v, at, by)
+         VALUES ('withdraw_min_bought', '0', CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'deploy')
+         ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at, by = excluded.by"
+     and on again (the default, 10) with
+       npx wrangler d1 execute wolf-arena --remote --command "DELETE FROM config WHERE k = 'withdraw_min_bought'"
+     THE WAY BACK: npx wrangler rollback (in server/ for wa-api, in server/admin/ for wa-admin;
+     without a version id it goes back to the version before) works with 0009 in place: the
+     wa-api and wa-admin before it pass all their tests on that schema (0009 only adds a column
+     with a default; the database itself is never rolled back). While the old wa-api runs, no
+     withdrawal needs a purchase, and the orders it pays and the restores it makes do not add to
+     accounts.bought_paise: when this wa-api is deployed again, run the fill and the check again
+     right after it, as above.
+  4. cd relay && npx wrangler deploy                         (wa-relay)
+     Its first hourly alarm deletes the retained messages older than 7 days, the chat lines older
+     than chat_keep_h (24 h), and those of accounts that are closed or gone.
+  5. The admin panel, wa-admin (ADMIN PANEL below: DEPLOY, FIRST ADMIN USER, CHECK), then the
+     one-time WELCOME BONUS for the accounts that exist (ADMIN PANEL below).
+  6. The download site, wa-dl (DOWNLOAD SITE below: DEPLOY, then CHECK).
+  7. node tools/smoke.mjs https://wa-api.wolfarena.workers.dev --live --relay wss://wa-relay.wolfarena.workers.dev/mqtt
+     It makes two accounts on the live server: they count against max_accounts (100) and get the
+     welcome bonus. Skip it when the accounts are needed for players. On the relay it uses only
+     its own two accounts' topics and deletes its card again.
+  wa-pay (pay/) is deployed on its own (cd pay && npx wrangler deploy).
   Later schema changes: a new migrations/000N_*.sql file, then step 2 again. Never edit an applied
   migration.
+  The runtime settings need no deploy: a row in the table config (the admin panel) is everywhere
+  within about 30 s.
+
+ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
+  The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers
+  at a glance, BONUS TO ALL), WITHDRAWALS (DONE / REJECT), USERS (every player; ADD / MINUS coins,
+  BLOCK, UNBLOCK, DELETE), TRANSACTIONS (everybody's coin history, the coin orders), ROOMS (FORCE
+  REFUND), SETTINGS (the runtime settings: the server and every phone with a game that reads them
+  obey within about a minute, no game update; phones on 1.13.0 or older read none of them and keep
+  their own fees, packs and withdrawal amounts, and their packs are no longer sold, so they cannot
+  buy coins until they update: SERVER.txt RUNTIME SETTINGS, OLD GAMES),
+  ADMIN (the password, the sessions, the audit log). One Worker on the game's D1 database; it serves
+  its own page (plain HTML, CSS and JavaScript: no framework, nothing loaded from anywhere else).
+
+  THE PRIVATE LINK
+    https://wa-admin.wolfarena.workers.dev/<ADMIN_PATH>/
+    ADMIN_PATH is a Worker secret: 32 to 128 of A-Z a-z 0-9 _ - (make 43 random ones as below). It
+    is never written in a file, a test, a chat or a ticket: keep it in a password manager with the
+    admin password. Every other path, and a wrong ADMIN_PATH, gets the same bare 404 "Not found"
+    (the same body and headers as any missing page); without the secret, every path does. A new
+    ADMIN_PATH moves the panel to a new link at once (the old one answers 404); sessions do not
+    depend on it, so after a leak also use LOG OUT EVERYWHERE (ADMIN page) or change the password.
+    WHEN THE LINK HAS LEAKED, OR EVERY LOGIN IS LOCKED ("Too many wrong passwords", for everybody):
+    whoever has the link can keep every login locked, the owner's too (30 wrong passwords an hour
+    are enough). The way back in: set a new ADMIN_PATH (DEPLOY below: npx wrangler secret put
+    ADMIN_PATH). The old link answers 404 at once, and the login guard belongs to the path: at the
+    new link it starts afresh, so the owner can log in at once. Then LOG OUT EVERYWHERE (ADMIN page)
+    and change the password if it may be known. Without a new path (a lock the owner made himself),
+    either wait (at most an hour) or end it with
+      npx wrangler d1 execute wolf-arena --remote --command "DELETE FROM admin_locks; DELETE FROM admin_fails"
+    (whoever has the link can lock it again at once).
+
+  DEPLOY (after the migrations and wa-api: DEPLOY above)
+    cd LoneWolfArena/server/admin
+    npx wrangler deploy
+      admin/wrangler.toml: name "wa-admin", workers_dev = true (wa-admin.wolfarena.workers.dev),
+      preview_urls = false, the D1 binding DB (database "wolf-arena", the same database_id as
+      wa-api), the page's files bundled as text; no secret in it. Until ADMIN_PATH is set, every
+      path answers 404.
+    node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+      prints a new ADMIN_PATH (43 characters): put it in the password manager, then
+    npx wrangler secret put ADMIN_PATH
+      and paste it when asked (it is not shown, and not kept in the shell history). It works at
+      once, with no new deploy.
+
+  FIRST ADMIN USER (there is no default user and no built-in password anywhere)
+    cd LoneWolfArena/server
+    node admin/tools/make_admin.mjs > admin_user.sql
+      It asks for the name (3 to 32 of a-z 0-9 _ . -) and the password, twice (at least 12
+      characters, not the name, not one character or a short pattern again and again; nothing is
+      shown while typing), or takes them from the environment (WA_ADMIN_NAME, WA_ADMIN_PASSWORD),
+      never from the command line (it would stay in the shell history). It prints ONE SQL statement:
+      the name, a fresh salt and the PBKDF2 hash, never the password.
+    npx wrangler d1 execute wolf-arena --remote --file admin_user.sql
+    rm admin_user.sql
+      (git ignores admin_user*.sql; delete it anyway.) The same name again sets a new password for
+      that user (a forgotten one) and ends its sessions. A second admin: the same with another name.
+      To remove one: npx wrangler d1 execute wolf-arena --remote --command
+      "DELETE FROM admin_users WHERE name = '<name>'" (its sessions stop working at once).
+
+  CHECK (once deployed; nothing here changes anything)
+    - https://wa-admin.wolfarena.workers.dev/ and any other path: 404 "Not found".
+    - https://wa-admin.wolfarena.workers.dev/<ADMIN_PATH>/ : the LOG IN page; curl -sI on it shows
+      content-security-policy, x-frame-options DENY, referrer-policy no-referrer,
+      strict-transport-security, cache-control no-store and x-robots-tag noindex.
+    - Log in with the user above: HOME shows the accounts (open / the limit), the coins in both
+      wallets, the withdrawals waiting, today's orders and the rooms; ADMIN lists this session and
+      the AUDIT LOG has its "login" row.
+
+  THE ONE-TIME WELCOME BONUS (after the new wa-api is deployed: DEPLOY step 3)
+    The accounts made before this deploy never got a welcome bonus; new ones get it when they are
+    made. In the panel: HOME > BONUS TO ALL: 10, DEPOSIT (COINS), the reason "Welcome bonus", the
+    box "Only players who never had a bonus with this reason" ticked (the default) > PREVIEW (how
+    many players get it, and the total) > YES, GIVE IT. One batch pays them all; each reads
+    "Bonus: Welcome bonus" in the coin history; the audit log has one BONUS TO ALL row with the
+    count and the total. The box leaves out every account that got the welcome bonus when it was
+    made and everybody an earlier run paid, so a second run pays nobody; blocked accounts and
+    accounts a recovery closed get nothing.
+    One welcome bonus per player (the owner's rule): a player who starts on a new phone gets the
+    new account's bonus, and when RESTORE COINS then brings over an old account that had a welcome
+    bonus (made with it, or given this "Welcome bonus" here, any case), the new account's own bonus
+    goes back in the same step, from its DEPOSIT (COINS) only, never from WINNING (DIAMONDS). The
+    coin history shows "Welcome bonus taken back (one per player)", and the player's page in USERS
+    shows that row: Welcome bonus (one per player), DEPOSIT minus the bonus, "restored from" the
+    old account (a link to its page, with its own welcome bonus). A bonus here with any other
+    reason (a festival bonus) is not a welcome bonus and nothing takes it back. RESTORE COINS waits
+    while the new phone is in a paid room (its fee would be out of reach): the player leaves the
+    room or lets its match end, then restores. What the rule does not catch: SERVER.txt hello, ONE
+    WELCOME BONUS PER PLAYER.
+    The same through the API (with the session cookie of a login):
+      GET  /<ADMIN_PATH>/api/bonus/preview?amount=10&wallet=deposit&reason=Welcome%20bonus&once=1
+           -> {count, total}
+      POST /<ADMIN_PATH>/api/bonus {"amount": 10, "wallet": "deposit", "reason": "Welcome bonus",
+           "once": true, "expect": <count>, "op": "<16 to 64 of A-Z a-z 0-9 _ ->"}
+           -> {again, count, total}
+      Both with the header X-WA-Admin: 1; the POST also with Origin:
+      https://wa-admin.wolfarena.workers.dev and Content-Type: application/json. 409 "count"
+      {count}: the number changed since the preview (send it again with that expect). The same op
+      again pays nothing more ({again: true}). admin/test/bonus.test.mjs runs exactly this.
+
+  SECURITY (how it is built)
+    - Passwords: PBKDF2-HMAC-SHA256, a salt of 16 random bytes per user, 40,000 rounds, compared in
+      constant time. The rounds were MEASURED on 4 Dec 2026: one derivation in workerd (wrangler
+      dev --local, wrangler 4.163.0, a 2.3 GHz Xeon), timed from outside the Worker as (a request
+      with 10 derivations - a request with none) / 10, the median of 15 runs, in three sessions:
+      10,000 rounds 1.3-1.6 ms; 25,000 3.5-4.0 ms; 40,000 5.1 ms; 50,000 6.6-7.1 ms; 100,000
+      12.4-13.5 ms. The free plan gives a request 10 ms of CPU: 40,000 rounds leave about half of it
+      for the rest of the login and for a slower machine. No request derives more than once. Each
+      user's rounds are stored with the hash (a new ITER applies to new passwords). Under wrangler
+      dev a whole login took about 18 ms of wall time, a GET about 7 ms.
+    - Sessions: 32 random bytes in the cookie __Host-wa_admin (Secure, HttpOnly, SameSite=Strict,
+      Path=/); only their SHA-256 is stored. A session ends 12 h after its login, after 2 h without
+      a call, at LOG OUT or LOG OUT EVERYWHERE, and when the password changes (except the browser
+      that changed it).
+    - The login guard: every password check is counted before the password is checked, in one D1
+      batch, so requests sent all at once get no more checks than requests sent one by one: at
+      most 5 from one IP within 15 minutes and 30 within an hour from anywhere. The 5th wrong
+      password from an IP locks that IP for 15 minutes; the 30th within the hour locks every login
+      for 15 minutes, and for as long as 30 are within the hour (429, with Retry-After). A new
+      ADMIN_PATH starts the guard afresh (THE PRIVATE LINK above). "No such user" and "wrong
+      password" get the same answer after the same work. An IP is kept only as a keyed hash.
+    - CSRF: every API call needs the header X-WA-Admin: 1; a change is a POST with JSON and the
+      panel's own Origin; a GET never changes anything. Every answer carries the CSP (the page's
+      own scripts, styles, images and calls only; never framed), nosniff, DENY, no-referrer, HSTS,
+      no-store and noindex. The page has no inline script or style and shows players' text only as
+      text.
+    - Every change writes its audit row (who, when, what, before and after, the reason) in the same
+      D1 batch as the change; a money change runs only where its audit row was written, once per op
+      token, so a double tap or two admins pay or refund once. Nothing in the panel deletes the log.
+    - Nothing secret is answered or logged: no password, hash, salt, session token, IP, restore blob
+      or order secret.
+
+  BLOCK, and RESTORE COINS: BLOCK closes the account (accounts.closed = 1) and marks it
+  accounts.blocked = 1; UNBLOCK opens only a blocked account. An account a recovery closed (moved_to
+  set, blocked 0) can be neither blocked nor opened, so RESTORE COINS keeps its meaning. A blocked
+  account gets 403 "blocked" from the API at once (not "closed", which the game reads as "coins
+  moved to another phone" and then stops calling for good); the relay refuses its logins at once,
+  and its relay connections already open close (and its retained messages go) at the relay's next
+  hourly alarm; restore, recovery and gifts to it are refused. Its coins, recovery code and restore
+  copy are kept for an UNBLOCK. DELETE removes the account row (after the panel's checks), so the
+  phone can start again as a new player; the ledger, orders and withdrawals stay for the books.
+  DELETE is refused while the player is blocked (the phone would be back at once as a new player,
+  with the welcome bonus): BLOCK is the way to keep someone out; UNBLOCK, then DELETE, lets the
+  phone start again. The phone comes back with the same id: its coin history still shows the old
+  rows, the DELETE reason too (so write it for the player to read). A
+  payment that comes after a DELETE adds no coins anywhere: its order turns 'orphan' and HOME shows
+  a TO REFUND BY UPI tile (COIN ORDERS, state PAID, PLAYER DELETED, with the UTR): send that money
+  back by UPI by hand.
+
+DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
+  The private page where players get the game: https://wa-dl.wolfarena.workers.dev/<TOKEN>/ (the
+  game's name and emblem, the hero picture, six screenshots, what the game is, what is new, the
+  current build with its version, size, date and SHA-256, one big DOWNLOAD, the Android install
+  steps), and the APK itself at /<TOKEN>/WolfArena-<version>.apk. Every other path answers the same
+  bare 404 "Not found". The page runs no script, loads nothing from anywhere else, sets no cookie,
+  has no share tags, keeps search engines out, and never talks about money (a build's notes are
+  checked too). The APK is in Workers KV (parts of 20 MiB and a manifest, written by pack.sh); the
+  page's pictures and fonts are in the Worker itself (dl/site/, about 540 KB).
+
+  THE LINK: TOKEN is a Worker secret, 32 to 128 of A-Z a-z 0-9 _ -, never written in a file. The
+  first wa-dl had it as a plain variable ([vars]) in a wrangler.toml outside the repository: the
+  secret gets THE SAME VALUE, so every link already shared keeps working; then delete that old
+  wrangler.toml. A new value moves the site to a new link at once (the old one answers 404): the
+  way to take the link back after it leaked. A new one (43 characters):
+    node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+
+  DEPLOY (after migration 0010: DEPLOY above, step 2)
+    cd LoneWolfArena/server/dl
+    dl/wrangler.toml: name "wa-dl", workers_dev = true, preview_urls = false, the KV binding KV (the
+    namespace the first wa-dl used: the build there and its manifest stay as they are, and the new
+    Worker serves them) and the D1 binding DB (database "wolf-arena", the same database_id as
+    wa-api); no secret in it. Until TOKEN is set, every path answers 404.
+    The live wa-dl has TOKEN as a variable, and a secret cannot take the name of a variable the
+    Worker still has; a deploy from dl/ drops the variable. So, in one step, with no moment without
+    the link:
+      a) put the token into a file OUTSIDE the repository that only you can read, as JSON:
+         {"TOKEN": "<the token>"}   (umask 077 first; with an editor, not on a command line)
+      b) npx wrangler deploy --secrets-file <that file>
+      c) delete the file.
+    Or in two steps, if wrangler refuses that: npx wrangler deploy, then at once npx wrangler
+    secret put TOKEN and paste the token when asked; between the two every path answers 404 (a few
+    seconds).
+
+  CHECK (once deployed; nothing here changes anything)
+    - https://wa-dl.wolfarena.workers.dev/ and any other path: 404 "Not found".
+    - https://wa-dl.wolfarena.workers.dev/<TOKEN>/ : the page, with the build that was there before
+      (a build the first pack.sh stored shows its version from its name, no date and no notes);
+      curl -sI on it shows content-security-policy, x-robots-tag noindex, referrer-policy
+      no-referrer, cache-control no-store and no set-cookie.
+    - On a phone: DOWNLOAD gives the APK; its SHA-256 (sha256sum on a computer) is the page's.
+    - The admin panel's HOME shows DOWNLOADS (0 until the first download after this deploy).
+
+  PUBLISH A BUILD, OR GO BACK (dl/tools/pack.sh, the integrator's tool: it changes what every
+  player who opens the link gets, at once)
+    cd LoneWolfArena/server
+    read -rs CLOUDFLARE_API_TOKEN; export CLOUDFLARE_API_TOKEN
+                     (an API token with "Workers KV Storage: Edit"; read -s: not shown, not in the
+                     shell history. With a proxy that adds the credentials itself, any placeholder)
+    export CF_ACCOUNT_ID=<the account id> WA_DL_KV=<the namespace id in dl/wrangler.toml>
+    dl/tools/pack.sh <the signed APK> 1.14.0 notes.txt
+      notes.txt: what is new, one line each (at most 8 lines of at most 140 characters; a leading
+      "- " is dropped; an empty file for none). Never a word about money, in a note or in the
+      version: pack.sh refuses it and names the word (build.js MONEY_RE: coins, diamonds, gems,
+      WINNING, balance, deposit, entry, fee, prize, pool, pot, refund, buy, purchase, price, shop,
+      store, top-up, cash, rupees, withdraw, earn, pay, bonus, gift, bet, stake, wager, tournament
+      ...). It also refuses some harmless lines ("weapon balance", "map pool", "faster entry"): say
+      them another way. Write the notes about the game (modes, guns, maps, outfits, fixes), never
+      about its paid parts.
+      It shows what the site offers now, then the build and its notes exactly as the page will
+      show them, and asks: type yes (anything else, or no answer, changes nothing; to script it,
+      echo yes | dl/tools/pack.sh ..., once you have read the lines). A version names one APK for
+      good: pack.sh refuses another APK under the name of the current or the previous build (a
+      rebuilt 1.14.0 is published as 1.14.1); the same APK again (to change its notes) is fine.
+      Then it stores the APK as parts of 20 MiB (each one read back and its SHA-256 compared;
+      every call tried up to 5 times), and only then writes the manifest: from that moment the
+      page and the link offer the new build, and the one before it is kept as the previous build,
+      with its parts; the parts of every older build are deleted. A failure before the manifest
+      leaves the site as it was (run it again).
+    dl/tools/pack.sh --show        what the site offers now, and the previous build
+    dl/tools/pack.sh --rollback    the previous build again (only when all its parts are there):
+                                   the two swap places, so a second --rollback goes forward again
+    An old link (WolfArena-1.13.0.apk after 1.14.0 is out, or DOWNLOAD on a page left open since
+    before a publish or a rollback) is sent to the current build's file, so the phone saves the
+    current APK under its own name; a download manager resuming the old file gets 404. A resume of
+    the current file never joins two builds: If-Range or If-Match of another build gets the whole
+    new file or a 412, and a resume with no validator at all is safe because pack.sh never puts
+    another APK under the name of the current or the previous build.
+
+  THE COUNTER (table downloads, migration 0010): per build and per day (India time), how many
+  downloads started (the file asked for from its first byte) and how many finished (its last byte
+  handed over). Nothing about who: no IP, no user agent, no cookie. A download that breaks off and
+  resumes counts once; HEAD, 304, 416 and the page count nothing. The admin panel's HOME shows it
+  (DOWNLOADS: today, the last 7 days, the newest build); the download page never does. Without
+  migration 0010 the downloads work all the same (each logs "the download counter failed") and
+  HOME shows no DOWNLOADS. What it cannot tell: a phone that fetches the file in several pieces at
+  once counts one start and one finish (the piece that ends the file); a phone that gives up
+  half-way counts a start only.
+
+  THE PAGE'S PICTURES (dl/site/): dl/tools/make_site.py makes them from the game's own screenshots,
+  key art and emblem (nothing from anywhere else), and the fonts from the game's own; its header
+  says how to capture the screenshots again after the game has changed (tests/shots_site.gd and
+  tests/shots_results.gd play the screens with nothing about money on them). Then npm test
+  (dl/test/page.test.mjs: every file used, the page well under 1.5 MB, src/assets.js current).
 
 LIMITS TO KEEP IN MIND (free plan)
   - 100,000 Worker requests a day for the whole game; the lobby poll (every 20 s while the lobby is
     on screen) is the biggest user.
   - D1: every signed call writes one row (the account's timestamp and rate counter), so about
     100,000 rows written a day is the real ceiling, the same order as the request limit.
-  - 10 ms CPU a request: an RSA verify is well under 1 ms; imported keys are cached per isolate.
+  - 10 ms CPU a request: an RSA verify is well under 1 ms; imported keys are cached per isolate; the
+    runtime settings are read at most once every 30 s per isolate.
   - The cron settles at most 5 due challenges a run; requests settle the ones they touch anyway.
+  - wa-relay: one Durable Object for every phone (WebSocket Hibernation), at most 2000 sockets; its
+    hourly alarm reads the retained messages by key ranges and checks accounts 400 ids a query.
   - Each smoke run makes 2 new accounts; one IP may make 20 a day (429 "accounts" after that).
+  - wa-admin's calls count against the same 100,000 a day (a page is one or two calls). BONUS TO
+    ALL is one batch of a few statements, whatever the number of players.
+  - wa-dl: a first visit to the page is about 13 requests (the page, its style sheet, two fonts,
+    the pictures) and 1 KV read, a later one 1 request (the browser keeps the rest a year); a
+    download is 1 request (a resume 1 more), 1 KV read for the manifest and 1 a part, and 2 D1 rows
+    written (the counter). Workers KV on the free plan: 1 GB in all (pack.sh keeps two builds),
+    100,000 reads, 1,000 writes and 1,000 deletes a day (pack.sh writes a build's parts and the
+    manifest: 5 for an 80 MB APK, and deletes the parts of the build that drops out).
 
 MONEY SAFETY (how it is built)
   - Every balance change and its ledger row are in one D1 batch (one transaction). The batch starts
@@ -67,13 +472,22 @@ MONEY SAFETY (how it is built)
     where that token is stamped, so all of it happens or none of it.
   - A challenge settles once: the state change (started -> done / refunded) is the gate and
     re-checks the votes, the winners and the escrow the decision rested on.
+  - A gift is idempotent: the phone's op token is the gift's key; the same op again moves nothing.
   - The schema refuses negative balances, a second entry for the same player and challenge, and a
     second live entry for a player.
-  - Coins are free (welcome + daily, test mode only). ALLOW_PAID_STAKES is false and the Worker
-    refuses to start if it is changed: see the LEGAL GUARD in SERVER.txt.
+  - Only WINNING coins (prizes) can be withdrawn, and a withdrawal is a request the owner pays by
+    hand (there is no payout code). 1 coin = 1 diamond = Rs 1: the packs sell a coin for Rs 1 and
+    a diamond withdrawn pays Rs 1. Bought coins are ordinary DEPOSIT coins and pay entry fees
+    (ALLOW_PAID_STAKES: the owner's decision; see the LEGAL NOTE in SERVER.txt). HOUSE_CUT must stay
+    0: the Worker refuses to start with any other.
 
 PRIVACY
-  - No IP address is stored: the per-IP account counter keeps SHA-256(ip|IST date|salt) for the
-    day, and the cron deletes those rows after two days.
-  - Recovery codes are shown once; only their SHA-256 is stored. Keys, signatures and codes are
-    never logged.
+  - No IP address is stored: the per-IP counters keep SHA-256(ip|IST date|salt) for the day, and
+    the cron deletes those rows after two days.
+  - Recovery codes are shown once; only their SHA-256 is stored. Keys, signatures, codes and
+    restore blobs are never logged.
+  - A restore blob is encrypted on the phone: the server cannot read it, and find answers only the
+    blob (never the account), the same 404 for an unknown and a closed account.
+  - The relay logs nothing; it keeps retained messages only as long as SERVER.txt THE RELAY says.
+  - The download site keeps nothing about who opens it or downloads: no IP, no user agent, no
+    cookie, no analytics; its counter is a number per build and per day (DOWNLOAD SITE above).

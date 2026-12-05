@@ -119,13 +119,16 @@ func _ready() -> void:
 	TeamHudUnit.run(self)         # DUO / SQUAD match HUD and results (tests/team_hud_unit.gd)
 	TeamRulesUnit.run(self)       # DUO / SQUAD rules: knocks, revives, rounds (tests/team_rules_unit.gd)
 	TeamNetUnit.run(self)         # DUO / SQUAD between two phones (tests/team_net_unit.gd)
-	GroupLobbyUnit.run(self)      # GROUPS in the lobby: bar, START gating, podium, texts (tests/group_lobby_unit.gd)
+	GroupLobbyUnit.run(self)      # GROUPS in the lobby: bar, START gating, the line-up, texts (tests/group_lobby_unit.gd)
 	preload("res://tests/menus_unit.gd").run(self)   # out of the match, round 8 (tests/menus_unit.gd)
 	HudFeedbackUnit.run(self)     # round 8: death card, damage numbers, minimap, feed, wall, migration (tests/hud_feedback_unit.gd)
 	preload("res://tests/hit_feedback_unit.gd").run(self)   # 1.13 HIT FEEDBACK: outline, marker, numbers, direction, v11 (tests/hit_feedback_unit.gd)
 	ServerUnit.run(self)          # the game's server client: signing, retries, polls, paid rooms, buying (tests/server_unit.gd)
 	Ui3Unit.run(self)             # 1.13: TRANSACTIONS, orders kept, the pill's total, withdraw, server full, chat keep, typing bar
 	VoiceUnit.run(self)           # the microphone through its OS seam (tests/voice_unit.gd)
+	preload("res://tests/bundle_unit.gd").run(self)   # the legendary outfit NIGHT ALPHA (tests/bundle_unit.gd)
+	preload("res://tests/relay_unit.gd").run(self)   # the game's own relay: login, CONNACK 5, back-off, presence, pace (tests/relay_unit.gd)
+	preload("res://tests/restore_unit.gd").run(self)   # RESTORE AFTER A REINSTALL: keys, copy, find, late take, forget, shared ids (tests/restore_unit.gd)
 	print("TESTS: %d passed, %d failed" % [_passes, _fails])
 	get_tree().quit(1 if _fails > 0 else 0)
 
@@ -1629,7 +1632,8 @@ func _test_delete_my_data() -> void:
 	# The files: every save, backup, leftover and key at the top, and the caches; nothing else.
 	var root := "user://erase_check"
 	var files := ["profile.json", "profile.json.bak", "settings.json", "settings.json.tmp", "hud_layout.json", "chat.json",
-		"net_identity.key", "net_identity_host.key", "notes.txt", "shader_cache/a1/s.cache", "logs/godot.log",
+		"net_identity.key", "net_identity_host.key", "notes.txt", "restore_state.json", "restore_forget.owed",
+		"shader_cache/a1/s.cache", "logs/godot.log",
 		"logs/godot2026-11-01T10.00.00.log", "keep/inner.json"]
 	for rel: String in files:
 		var path := root.path_join(rel)
@@ -1642,8 +1646,8 @@ func _test_delete_my_data() -> void:
 	for rel: String in files:
 		if FileAccess.file_exists(root.path_join(rel)):
 			left.append(rel)
-	_check(n == 10 and left == ["notes.txt", "logs/godot.log", "keep/inner.json"],
-		"erase_files deletes the saves, backups, leftovers, keys and caches, nothing else (%d, left %s)" % [n, str(left)])
+	_check(n == 11 and left == ["notes.txt", "restore_forget.owed", "logs/godot.log", "keep/inner.json"],
+		"erase_files deletes the saves, backups, leftovers, keys and caches, nothing else; a forget the game's server still owes stays (%d, left %s)" % [n, str(left)])
 	for rel: String in left:
 		DirAccess.remove_absolute(root.path_join(rel))
 	for dir: String in ["shader_cache/a1", "shader_cache", "logs", "keep", ""]:
@@ -2008,8 +2012,25 @@ func _test_profile_keys() -> void:
 		and Game.RECORD_MODES.keys().all(func(m: String) -> bool: return d.modes[m] == {"matches": 0, "wins": 0, "kills": 0}),
 		"every counter starts at 0, per mode too")
 	var avatars := Game.avatar_ids()
-	_check("emblem" in avatars and CharacterModel.BUNDLE_INFO.all(func(b: Dictionary) -> bool: return String(b.id) in avatars),
-		"avatars: the emblem and every outfit's portrait")
+	_check("emblem" in avatars and CharacterModel.BUNDLE_INFO.all(func(b: Dictionary) -> bool: return String(b.id) in avatars)
+		and Game.AVATAR_ART.all(func(a: String) -> bool: return a in avatars) and avatars[0] == "emblem",
+		"avatars: the emblem first, the drawn pictures and every outfit's portrait")
+	var seen := {}
+	for a: String in avatars:
+		seen[a] = true
+	var drawn_ok := Game.AVATAR_ART.size() >= 8
+	for a: String in Game.AVATAR_ART:
+		drawn_ok = drawn_ok and CharacterModel.bundle_info(a).id != a and LobbyProfile.AVATAR_NAMES.has(a) \
+			and LobbyProfile.avatar_name(a) == LobbyProfile.AVATAR_NAMES[a]
+	_check(seen.size() == avatars.size() and drawn_ok,
+		"every picture id is used once, a drawn picture is no outfit's id and has its name")
+	var banner_ids := {}
+	var banners_named := true
+	for b: String in Game.BANNERS:
+		banner_ids[b] = true
+		banners_named = banners_named and LobbyProfile.BANNER_NAMES.has(b) and LobbyProfile.banner_name(b) == LobbyProfile.BANNER_NAMES[b]
+	_check(banner_ids.size() == Game.BANNERS.size() and Game.BANNERS.size() >= 12 and Game.BANNERS[0] == "default" and banners_named,
+		"every name card id is used once, the default first, each with its name")
 	var ids := []
 	for i in 70:
 		ids.append(("player%d" % i).sha256_text().left(32))
@@ -2065,6 +2086,16 @@ func _test_profile_keys() -> void:
 	Game.profile.avatar = "royal"
 	Game._sanitize_profile()
 	_check(Game.profile.avatar == "royal", "an outfit's portrait is a valid avatar")
+	var kept := true
+	for a: String in Game.AVATAR_ART:
+		Game.profile.avatar = a
+		Game._sanitize_profile()
+		kept = kept and Game.profile.avatar == a
+	for b: String in Game.BANNERS:
+		Game.profile.banner = b
+		Game._sanitize_profile()
+		kept = kept and Game.profile.banner == b
+	_check(kept, "every drawn picture and every banner is kept when a saved profile loads")
 	# The signature covers the new keys too.
 	Game.profile = d.duplicate(true)
 	Game.profile.merge({"guest_ok": true, "recent": [{"id": ids[1], "name": "RIVAL", "t": 1700000000}], "blocked": [ids[2]]}, true)
@@ -2484,7 +2515,7 @@ func _test_card_v2() -> void:
 	_check(e.get("v") == 2 and e.get("name") == "SWIFTWOLF42" and e.get("bundle") == "neon" and e.get("avatar") == "royal"
 		and e.get("banner") == "hive" and e.get("level") == 12 and e.get("signature") == "ONE MORE ROUND" and e.get("ts") == now,
 		"a v2 card is listed with every field (%s)" % str(e))
-	# A changed field (anyone can publish to a public relay) fails the signature.
+	# A changed field (any player can publish on the relay) fails the signature.
 	for k: String in ["name", "bundle", "avatar", "banner", "level", "signature", "ts"]:
 		var t := card.duplicate()
 		t[k] = {"name": "FAKENAME", "bundle": "royal", "avatar": "shadow", "banner": "scope", "level": 99, "signature": "SEND ME GOLD",
@@ -2525,6 +2556,11 @@ func _test_card_v2() -> void:
 		var bc: Dictionary = JSON.parse_string(Cloud.card_json(bad, id, pk, now, key))
 		_check(_card_listed(cl, bc, id) and cl.directory[id][k] == shown[k][1],
 			"a signed card's %s %s shows as %s" % [k, str(shown[k][0]), str(shown[k][1])])
+	var drawn := c.duplicate()
+	drawn.avatar = "night_mask"
+	drawn.banner = "champion"
+	_check(_card_listed(cl, JSON.parse_string(Cloud.card_json(drawn, id, pk, now, key)), id) and cl.directory[id].avatar == "night_mask"
+		and cl.directory[id].banner == "champion", "a signed card's drawn picture and new banner are kept")
 	var zero := c.duplicate()
 	zero.level = 0
 	_check(_card_listed(cl, JSON.parse_string(Cloud.card_json(zero, id, pk, now, key)), id) and cl.directory[id].level == 1,
@@ -2689,27 +2725,7 @@ func _test_blocking() -> void:
 	cl.directory[z] = {"name": "ZED", "bundle": "default", "pk": "", "ts": 1}
 	_check(cl.request_friend(z) and cl.friend_asked(z) and p.withdrawn.is_empty(),
 		"a new request to a player cancels the deletion still waiting for them")
-	# A relay that refuses the phone (CONNACK return code 5: not authorised, say its shared login
-	# changed) is left for the next relay at once, not asked twice more (_next_broker on the close).
-	cl._ws = WebSocketPeer.new()
-	cl._fail_n = 0
-	var relay_before: int = cl._broker_i
-	cl._rx = PackedByteArray([0x20, 0x02, 0x00, 0x05])
-	cl._parse()
-	cl._next_broker()
-	_check(cl._broker_i == (relay_before + 1) % cl._brokers.size() and cl._fail_n == 0,
-		"a relay that refuses the phone (CONNACK 5) is left for the next relay at once")
-	_check(relay_before != 0 or cl._home_bad_ms >= 0, "the first relay failing the phone is remembered (may_return_home)")
-	# Networks that let only port 443 out still reach a relay; each login as its relay publishes it.
-	_check(String(Cloud.BROKERS[1]).contains(":443/") and Cloud.BROKERS.size() >= 4,
-		"a relay on port 443 comes right after the first one (%s)" % str(Cloud.BROKERS))
-	_check(Cloud.connect_flags([]) == 0x02 and Cloud.connect_flags(["freemqtt", "public"]) == 0xC2
-		and Cloud.connect_flags(["demo", ""]) == 0x82, "CONNECT's flags: no login, user and password, user only")
-	for url: String in Cloud.BROKER_LOGINS:
-		_check(url in Cloud.BROKERS and (Cloud.BROKER_LOGINS[url] as Array).size() == 2, "the login of %s is for a relay in the list" % url)
-	_check(Cloud.may_return_home(10000, -1) and not Cloud.may_return_home(10000 + Cloud.HOME_RETRY_MS - 1, 10000)
-		and Cloud.may_return_home(10000 + Cloud.HOME_RETRY_MS + 1, 10000),
-		"a phone the first relay failed stays on the one it reached for HOME_RETRY_MS")
+	# (the relay's login, its CONNACK 5 and the back-off: tests/relay_unit.gd)
 	cl._ws = null
 	cl.free()
 	them.free()
@@ -3108,7 +3124,7 @@ func _test_release_fixes() -> void:
 	var clear: Color = ProjectSettings.get_setting("rendering/environment/defaults/default_clear_color")
 	_check(clear.get_luminance() < 0.05, "scene changes never flash a light clear colour (%s)" % str(clear))
 	var ver := String(ProjectSettings.get_setting("application/config/version", ""))
-	_check(ver == "1.13.0", "the version shown (login) is the project's 1.13.0 (%s)" % ver)
+	_check(ver == "1.14.0", "the version shown (login) is the project's 1.14.0 (%s)" % ver)
 	# The version is on the login screen only (the reference's convention); the boot screen has none.
 	_check(FileAccess.get_file_as_string("res://scripts/login.gd").contains("application/config/version"),
 		"the login screen shows the project's version")

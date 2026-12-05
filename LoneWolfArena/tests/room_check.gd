@@ -2,7 +2,7 @@ extends Node
 ## Friends and custom rooms end to end (Cloud through tests/mqtt_mock.gd, started by
 ## tools/qa/run_checks.sh). The guest (LW_NET_ROLE=guest) asks the host to be friends and the host
 ## accepts; each phone lists the other's signed player card (v2: picture, banner, level and
-## signature, kept by the broker) and sees a new banner arrive once the other phone changes it;
+## signature, kept by the relay) and sees a new banner arrive once the other phone changes it;
 ## the host opens room 424242 (ROOM chat: the guest says hi, the host answers) with password 4821 and rules (first to 1, unlimited walls
 ## and ammo, and this build's RoomRules off their defaults: HP 100, speed 125%, jump 150%, one gun
 ## the whole match (the sniper), no aim assist, a room name); the guest tries a wrong password (refused), then the right one; the host sees it in
@@ -56,7 +56,7 @@ func run(autotest: Node) -> int:
 		_fail("not friends after the request was accepted")
 	if not cloud.friend_requests.is_empty() or not (Game.profile.friend_out as Dictionary).is_empty():
 		_fail("friend requests left over after the answer")
-	# ALL PLAYERS: the other phone's signed card (v3, with its career) is kept by the broker and listed whole; a
+	# ALL PLAYERS: the other phone's signed card (v3, with its career) is kept by the relay and listed whole; a
 	# change of its banner publishes it again.
 	cloud.start_directory()
 	if not await _until(func() -> bool: return cloud.directory.has(other), 20.0):
@@ -349,9 +349,11 @@ func _quit_and_wait(cloud: Cloud, host: bool, other: String) -> void:
 ##     the right one gets in;
 ##  5. the host closes the room: the guest gets the notice and is back on the list, the row gone
 ##     within about 2 s.
-## Between those, what the relay lets anyone do (the guest plays the stranger):
-##  2b. an empty message on the host's room topic (it proves nothing): the room stays listed, the
-##      host says its card again, a phone that starts listening after it still gets the room;
+## Between those:
+##  2b. REFRESH (the listening from nothing) gets the open room again from the card the relay keeps
+##      (nobody but the host may publish on that topic: the relay's mayPublish, tests/relay_unit.gd);
+## and a third player, the stranger, played by the guest with a key of its own: it logs in to the
+## relay as its own account and publishes on its own room topic, as any host does (_Third):
 ##  3b. another room's card comes while the guest sits in the room: the room's page is not built
 ##      again; that card is a 1.10.x host's (no "sv"): 3c. it is listed, a tap joins nothing and
 ##      says its host must update, QUICK JOIN does not take it; 3d. it closes the 1.10.x way (an
@@ -408,7 +410,8 @@ func _public_room(cloud: Cloud, host: bool, other: String) -> void:
 		return
 	var stranger := Crypto.new().generate_rsa(2048)      # (a third player, played by the guest: only its cards)
 	var s_pk := stranger.save_to_string(true)
-	var s_id := s_pk.sha256_text().left(32)
+	var third := _Third.new(stranger)
+	var s_id := third.id
 	lobby.friends.open("rooms")
 	await at.wait(0.6)
 	var page := lobby.dialogs.modal
@@ -435,14 +438,10 @@ func _public_room(cloud: Cloud, host: bool, other: String) -> void:
 	if String(e.get("name", "")) != "OPEN DOORS" or String(e.get("id", "")) != other or bool(e.get("pw", true)) or int(e.get("total", 0)) != 4 \
 			or int(e.get("filled", 0)) != 1:
 		_fail("the public room's card does not say what the host opened (%s)" % str(e))
-	# 2b. an empty message on the host's topic, from anyone
-	cloud._publish(Cloud.ROOT + "/rm/" + other, PackedByteArray(), true)
-	await at.wait(float(NetRooms.DOUBT_MS) / 1000.0 + 1.5)
-	if hub.by_code(PUB_CODE).is_empty():
-		_fail("an empty message from anyone took the host's open room off the list")
-	cloud.refresh_rooms()                # (the listening starts from nothing: only what the relay keeps comes)
+	# 2b. the relay keeps the open room's card: REFRESH (the listening from nothing) gets it again
+	cloud.refresh_rooms()
 	if not await _until(func() -> bool: return not hub.by_code(PUB_CODE).is_empty(), 3.0):
-		_fail("the host did not put its card back on the relay after someone cleared it")
+		_fail("REFRESH did not bring the open room back from the card the relay keeps")
 	await at.wait(0.6)
 	row[0] = lobby.dialogs.modal.find_child("PublicRoom_" + PUB_CODE, true, false) if lobby.dialogs.modal else null
 	if row[0] == null:
@@ -465,7 +464,9 @@ func _public_room(cloud: Cloud, host: bool, other: String) -> void:
 		var old_card: Dictionary = JSON.parse_string(NetRooms.card_json({"host": "OLDHAND", "name": "OLD ROOM", "size": 2, "filled": 1, "total": 4,
 			"rules": "FIRST TO 4", "pw": false, "code": OLD_CODE}, s_id, s_pk, int(Time.get_unix_time_from_system()), stranger))
 		old_card.erase("sv")
-		cloud._publish(Cloud.ROOT + "/rm/" + s_id, JSON.stringify(old_card).to_utf8_buffer(), true)
+		if not await third.open(at):
+			_fail("the third player's own login to the relay was refused")
+		third.card(JSON.stringify(old_card).to_utf8_buffer())
 		if not await _until(func() -> bool: return not hub.by_code(OLD_CODE).is_empty(), 5.0):
 			_fail("another room's card was not heard while this phone sits in a room")
 		await at.wait(0.5)
@@ -507,11 +508,12 @@ func _public_room(cloud: Cloud, host: bool, other: String) -> void:
 	if not await _until(func() -> bool: return int(hub.by_code(PUB_CODE).get("filled", 0)) == 1, 2.5):
 		_fail("the room's count did not follow the second leave within about 2 s (%s)" % str(hub.by_code(PUB_CODE)))
 	# 3d. the 1.10.x host closes its room the only way it can: an empty message
-	cloud._publish(Cloud.ROOT + "/rm/" + s_id, PackedByteArray(), true)
+	third.card(PackedByteArray())
 	if not await _until(func() -> bool: return hub.by_code(OLD_CODE).is_empty(), float(NetRooms.DOUBT_MS) / 1000.0 + 1.5):
 		_fail("a room closed with an empty message (a 1.10.x host's) stayed on the list")
 	if hub.by_code(PUB_CODE).is_empty():
 		_fail("... and the open room went with it")
+	third.close()
 	# 3e. JOIN BY ID of a room this phone holds no card of, with no password
 	hub.cards.erase(other)
 	var typed := lobby.dialogs.modal.find_child("RoomsIdField", true, false) as LineEdit if lobby.dialogs.modal else null
@@ -617,6 +619,64 @@ func _tell(cloud: Cloud, other: String, text: String) -> void:
 
 func _heard(other: String, text: String) -> bool:
 	return NetChat.messages(other).any(func(m: Array) -> bool: return not bool(m[1]) and String(m[2]) == text)
+
+
+## The third player's own link to the relay (the stranger, played by the guest with a key of its
+## own): it logs in as that account like any phone (Cloud.connect_packet, Cloud.relay_password) and
+## publishes on its own room topic, retained as a host keeps its card there (the relay takes a card
+## on "/rm/<id>" only from <id>: mayPublish).
+class _Third:
+	var key: CryptoKey
+	var id := ""
+	var ws: WebSocketPeer = null
+
+	func _init(k: CryptoKey) -> void:
+		key = k
+		id = k.save_to_string(true).sha256_text().left(32)
+
+	## Connects and logs in: true once the relay took this account (CONNACK 0) within 4 s.
+	func open(waiter: Node) -> bool:
+		ws = WebSocketPeer.new()
+		ws.supported_protocols = PackedStringArray(["mqtt"])
+		if ws.connect_to_url(Cloud.relay_url()) != OK:
+			ws = null
+			return false
+		var sent := false
+		var got := PackedByteArray()
+		for _i in 40:
+			ws.poll()
+			var st := ws.get_ready_state()
+			if st == WebSocketPeer.STATE_CLOSED:
+				break
+			if st == WebSocketPeer.STATE_OPEN:
+				if not sent:
+					ws.send(Cloud.connect_packet("lwthird", id, Cloud.relay_password(Cloud.unix_ms() + Server.server_offset, key)))
+					sent = true
+				while ws.get_available_packet_count() > 0:
+					got.append_array(ws.get_packet())
+				if got.size() >= 4:
+					return got[0] == 0x20 and got[3] == 0
+			await waiter.wait(0.1)
+		ws = null
+		return false
+
+	## A retained message on its own room topic (an empty one takes the kept card away).
+	func card(payload: PackedByteArray) -> void:
+		if ws == null:
+			return
+		var body := Cloud._str(Cloud.ROOT + "/rm/" + id)
+		body.append_array(payload)
+		ws.poll()
+		ws.send(Cloud._packet(0x31, body))
+		ws.poll()
+
+	func close() -> void:
+		if ws == null:
+			return
+		ws.send(PackedByteArray([0xE0, 0x00]))      # DISCONNECT
+		ws.poll()
+		ws.close()
+		ws = null
 
 
 ## The ROOM chat's lines here (mine or theirs).

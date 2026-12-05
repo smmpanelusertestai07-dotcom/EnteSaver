@@ -216,9 +216,11 @@ reference:
   (WARDROBE | PROFILE, glyph and caption each, thin dividers; no ONLINE 1 VS 1: the players online
   are FRIENDS' PLAYERS tab) with the chat strip above it (a
   speech-bubble square with the unread count and a one-line ticker of the newest friend message,
-  "[FRIEND] NAME: text"; a tap opens the chat panel; shorter while group members stand beside the
-  hero, so the place under the hero's feet stays free for the voice pill); ADD (person with a plus over its caption) on
-  the right edge at mid height opens FRIENDS on PLAYERS; bottom-right the mode card (purple to blue
+  "[FRIEND] NAME: text"; a tap opens the chat panel; shorter while the group's line-up stands, so
+  the hero's plate and voice pill under his feet stay free); ADD (person with a plus over its caption) on
+  the right edge at mid height opens FRIENDS on PLAYERS (in a group it shows only while a place is
+  free and fills it: the leader's invite list, a member's TEAM panel with the code to share);
+  bottom-right the mode card (purple to blue
   ramp, 2 px yellow frame) as the reference's: two lines, the mode's name in yellow caps (LONE WOLF,
   TRAINING GROUND) over the arena's name in light grey ("Cargo Cage"; TRAINING GROUND "Cargo Cage  ·
   Bot: Normal"), and at its right end, behind a thin white divider, the team-type icon in white (our
@@ -256,9 +258,19 @@ reference:
   COPY (JOIN BY CODE OFF at start, COPY turns it on; a member sees it only while the leader's switch
   is on, else the small line THE LEADER SHARES THE GROUP CODE), the member rows (level square, name,
   the leader's yellow flag disc, REMOVE), + INVITE (the right-hand social panel), TEAMS and EXIT /
-  DISBAND. No "+" plates beside the hero: with members the hero stands at about 0.40 of the width and
-  the members to its right, a little smaller, the far ones on the floor clear of the mode card;
-  nothing under the hero (the voice pill's place). No text
+  DISBAND. With members the group stands in the LINE-UP (the owner's squad concept): everyone in
+  one row facing the camera, each on his own low round platform (a dark disc, a glowing ring and a
+  soft pool in his colour: the player blue, the first member purple on his right, the second orange
+  on his left, the third yellow further right); the player in front at 0.42 of the width, the
+  largest; the members 0.75 m behind him (the outer one 1.2 m), 3 % smaller, each turned a little
+  toward the middle and lit down his outer side in his ring colour (a light that takes him alone;
+  off on LOW); the hexagonal podium and the yard's emblem step out while the row stands; the camera
+  frames the row clear of the top bar, the bottom bar, the mode card and START at 2:1 and steps back
+  in proportion on narrower screens (a 16:9 phone a little, a 4:3 tablet more). Under each one's
+  feet, on his platform's front rim, a small dark plate in one row: a gold crown for the leader or a
+  white tick for the others, the name (the player's own yellow and a little larger, with the leave
+  glyph and the voice pill beside it), a member's mic (lit while he speaks, slashed red while muted
+  here) and a thin underline in the ring colour. No "+" plates on the stage. No text
   menu, stats chips, name plate, outfit or version text (CUSTOM HUD and HOW TO PLAY are in
   SETTINGS).
 - FRIENDS (FRIENDS top-right, ADD): a full page over the lobby on the page ramp,
@@ -392,6 +404,11 @@ ROUND 8 - OUT OF THE MATCH (checklist)
 - [ ] Group lobby: no floating names; small dark plates (level square, yellow flag for the leader,
       18 px name) under each character's feet, the hero's above its voice pill with a leave glyph;
       plates never overlap each other or the mode card and hide under popups and pages.
+- [ ] Group line-up (2, 3 and 4 players, 1560x720 and 1280x720): one row on round platforms with
+      blue, purple, orange and yellow rings, the player in front the largest, every head and foot in
+      frame, the plates (crown / tick, name, mic) on the platforms' front rims clear of the bottom
+      bar, the mode card and START; each member's own outfit with its own skins; the wardrobe and
+      a player alone keep the hexagonal podium.
 - [ ] Every page has the X box top-right with its caps title right-aligned beside it (FRIENDS,
       CUSTOM ROOM, PLAY WITHOUT INTERNET, PROFILE, WARDROBE).
 - [ ] FRIENDS rows: avatar, the player's banner behind the name with LV in its corner, the status in

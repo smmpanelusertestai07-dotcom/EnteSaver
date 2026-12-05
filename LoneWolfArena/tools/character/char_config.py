@@ -76,7 +76,21 @@ BUNDLES = [
         ("Suit", C + "/thegreatengineer_galactic_warrior_uniform/thegreatengineer_galactic_warrior_uniform.mhclo"),
         ("Shoes", C + "/shoes01/shoes01.mhclo"),
     ]),
+    # NIGHT ALPHA: the casual suit cut to its jacket and tee, a hood lying behind the neck, the cargo
+    # pants tapered into joggers that end on the high-tops, the sneakers' sock grown into a high-top's
+    # shaft (all in stage B). It also wears pieces of other bundles (SHARED_PARTS);
+    # tools/character/make_wolf_bundle.py paints all of them.
+    ("wolf", "NIGHT ALPHA", [
+        ("Jacket", C + "/male_casualsuit05/male_casualsuit05.mhclo"),
+        ("Hood", C + "/donitz_monk_robe_hood_off/donitz_monk_robe_hood_off.mhclo"),
+        ("Joggers", C + "/cortu_cargo_pants/cortu_cargo_pants.mhclo"),
+        ("Shoes", C + "/shoes05/shoes05.mhclo"),
+    ]),
 ]
+# Pieces a bundle wears from other bundles (the same mesh in the GLB, its own textures).
+SHARED_PARTS = {
+    "wolf": ["Outfit_neon_Mask", "Outfit_shadow_Gloves"],
+}
 
 BODY_PARTS = ["Body_Head", "Body_Torso", "Body_ArmsUpper", "Body_ArmsLower", "Body_Hands",
               "Body_LegsUpper", "Body_LegsLower", "Body_Feet"]
@@ -112,4 +126,5 @@ BUNDLE_HIDE = {
     "neon": ["Body_ArmsUpper", "Body_ArmsLower", "Body_LegsUpper", "Body_LegsLower", "Body_Feet"],
     "shadow": ["Body_Torso", "Body_ArmsUpper", "Body_Hands", "Body_LegsUpper", "Body_LegsLower", "Body_Feet", "Hair_Default"],
     "royal": ["Body_Torso", "Body_ArmsUpper", "Body_ArmsLower", "Body_LegsUpper", "Body_LegsLower", "Body_Feet"],
+    "wolf": ["Body_ArmsUpper", "Body_ArmsLower", "Body_LegsUpper", "Body_LegsLower", "Body_Feet"],
 }

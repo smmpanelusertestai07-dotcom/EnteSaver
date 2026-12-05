@@ -6,3 +6,5 @@ node_modules/
 .dev.vars
 .dev.vars.*
 *.log
+# The output of admin/tools/make_admin.mjs (an admin's salt and hash): run it, then delete it.
+admin_user*.sql

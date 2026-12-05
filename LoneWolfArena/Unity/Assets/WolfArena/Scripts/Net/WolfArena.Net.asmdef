@@ -1,0 +1,14 @@
+{
+    "name": "WolfArena.Net",
+    "rootNamespace": "WolfArena.Net",
+    "references": ["WolfArena.Core", "WolfArena.Server", "WolfArena.Net.Protocol"],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

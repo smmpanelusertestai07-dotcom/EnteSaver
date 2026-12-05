@@ -19,12 +19,20 @@ Needs python3 with requests.
     vsphone.py swipe X1 Y1 X2 Y2 [MS]   drag
     vsphone.py install URL              have the phone download an APK and install it
     vsphone.py start | stop             open or close Wolf Arena
+    vsphone.py --package NAME COMMAND   the same for another app of ours (the Unity test build is
+                                        com.lonewolf.arena.unity); default com.lonewolf.arena
+
+Every command except --help holds an exclusive lock on ~/.lonewolf/vsphone.lock (VSP_LOCK names
+another file) while it talks to the phone, so two test runs (Godot and Unity) never drive a phone
+at the same time; the second one waits.
 """
 import datetime
+import fcntl
 import hashlib
 import hmac
 import json
 import os
+import re
 import sys
 import time
 
@@ -33,6 +41,7 @@ import requests
 HOST = "api.vsphone.com"
 PREFIX = "/vsphone/api/padApi/"
 PACKAGE = "com.lonewolf.arena"
+PACKAGE_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+")  # also keeps it safe in a shell line
 ALLOWED = {"infos", "asyncCmd", "executeScriptInfo", "getLongGenerateUrl", "uploadFileV3"}
 FINISHED = {3, -1, -2, -3, -4}  # done, failed, partly failed, cancelled, timed out
 
@@ -145,10 +154,26 @@ def run(command):
     return 0 if ok else 1
 
 
+def phone_lock():
+    """An open file holding the exclusive lock; it is released when the process ends."""
+    path = os.environ.get("VSP_LOCK") or os.path.expanduser("~/.lonewolf/vsphone.lock")
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    f = open(path, "a")
+    fcntl.flock(f, fcntl.LOCK_EX)
+    return f
+
+
 def main(argv):
+    package = PACKAGE
+    if argv[:1] == ["--package"]:
+        if len(argv) < 2 or not PACKAGE_RE.fullmatch(argv[1]):
+            print("--package needs an Android package name such as com.lonewolf.arena.unity", file=sys.stderr)
+            return 2
+        package, argv = argv[1], argv[2:]
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__.strip())
         return 0
+    lock = phone_lock()  # held until this command ends  # noqa: F841
     cmd, rest = argv[0], argv[1:]
     if cmd == "pads":
         for p in phones():
@@ -169,13 +194,13 @@ def main(argv):
         return run("input swipe %d %d %d %d %d" % (x1, y1, x2, y2, int(rest[4]) if len(rest) == 5 else 300))
     if cmd == "install" and rest:
         task = call("uploadFileV3", {"padCodes": [pad()], "url": rest[0], "autoInstall": 1,
-                                     "packageName": PACKAGE, "fileName": "WolfArena.apk"})
+                                     "packageName": package, "fileName": "WolfArena.apk"})
         print("install task", task[0]["taskId"])
         return 0
     if cmd == "start":
-        return run("monkey -p %s -c android.intent.category.LAUNCHER 1 >/dev/null && echo started" % PACKAGE)
+        return run("monkey -p %s -c android.intent.category.LAUNCHER 1 >/dev/null && echo started" % package)
     if cmd == "stop":
-        return run("am force-stop %s && echo stopped" % PACKAGE)
+        return run("am force-stop %s && echo stopped" % package)
     print(__doc__.strip())
     return 2
 

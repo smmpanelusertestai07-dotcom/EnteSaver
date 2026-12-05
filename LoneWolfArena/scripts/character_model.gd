@@ -11,13 +11,29 @@ const GLB := "res://assets/character/character.glb"
 const EXTRA_GLBS := ["res://assets/character/anims_extra.glb", "res://assets/character/anims_extra2.glb"]
 const MANIFEST := "res://assets/character/manifest.json"
 
+## The outfits in the wardrobe's order. "aura": the lobby shows the outfit's own aura while it is
+## worn there (scripts/lobby_aura.gd). A game that does not know an id (an older one, or this one
+## hearing a newer one) shows ROOKIE: bundle_info() and apply_bundle() fall back to the first entry.
 const BUNDLE_INFO := [
 	{"id": "default", "name": "ROOKIE", "rarity": "common", "desc": "The classic starter look."},
 	{"id": "desert", "name": "DESERT FOX", "rarity": "rare", "desc": "Sun-baked tactical gear."},
 	{"id": "neon", "name": "NEON STRIKER", "rarity": "epic", "desc": "Street style with a cyan edge."},
 	{"id": "shadow", "name": "SHADOW OPS", "rarity": "epic", "desc": "Silent black-ops kit."},
 	{"id": "royal", "name": "ROYAL GOLD", "rarity": "legendary", "desc": "White and gold. Pure flex."},
+	{"id": "wolf", "name": "NIGHT ALPHA", "rarity": "legendary", "desc": "Black and neon blue. A spirit wolf at your back.",
+		"aura": true},
 ]
+## NIGHT ALPHA (tools/character/make_wolf_bundle.py): the legendary outfit with the lobby aura.
+const LEGENDARY_ID := "wolf"
+## A bundle's "skins" (manifest.json): textures of its own on meshes it shares with another bundle
+## (NIGHT ALPHA wears the NEON STRIKER jacket and the SHADOW OPS gloves). The glow texture is the
+## emission mask (grey = strength) in GLOW_COLOR; GLOW_ENERGY keeps the brightest lines inside the
+## Compatibility renderer's 0..1 per channel, so they stay blue instead of clipping to white. The
+## glow is off on LOW graphics (glow_wanted): one texture read less per pixel of the outfit on the
+## weakest phones, whose screen has no bloom anyway; the neon is painted into the albedo too.
+const SKIN_DIR := "res://assets/character/"
+const GLOW_COLOR := Color(0.16, 0.62, 1.0)
+const GLOW_ENERGY := 1.6
 const LOOP_ANIMS := ["idle", "run_fwd", "run_back", "run_left", "run_right", "crouch_idle", "crouch_fwd", "lobby_idle",
 	"victory", "heal", "prone_idle", "prone_fwd", "runx_fwd", "runx_back", "runx_left", "runx_right", "carry_idle",
 	"sprint_fwd", "victory_pose"]
@@ -106,6 +122,12 @@ var bone_idx := {}
 var fallback := false
 var bundle := "default"
 var show_weapon := true
+## Skins (see SKIN_DIR): a skinned mesh's own materials while another bundle's skin is on it
+## (mesh name -> [materials]), the skin materials made for this model ("<bundle>|<mesh>" ->
+## [materials], each model its own: the outline changes them per fighter) and whether they glow.
+var _base_mats := {}
+var _skin_mats := {}
+var _glow := true
 
 var _loco := Vector2.ZERO
 var _speed := 0.0
@@ -666,17 +688,17 @@ func _build_tree() -> void:
 
 # ---------------------------------------------------------------- bundles
 
+## Wears an outfit: its meshes shown, the body parts it encloses hidden, its skins on. An id this
+## game does not know (a newer game's, a broken save) wears ROOKIE (never the bare body).
 func apply_bundle(bundle_id: String) -> void:
+	bundle_id = String(bundle_info(bundle_id).id)
 	bundle = bundle_id
 	if fallback:
 		_fallback_colors(bundle_id)
 		return
-	var man := manifest()
-	var bundles: Array = man.get("bundles", [])
-	var def: Dictionary = {}
-	for b in bundles:
-		if b is Dictionary and String(b.get("id", "")) == bundle_id:
-			def = b
+	var def := bundle_def(bundle_id)
+	if def.is_empty():
+		def = bundle_def(String(BUNDLE_INFO[0].id))
 	for n in meshes:
 		var mi: MeshInstance3D = meshes[n]
 		mi.visible = not String(n).begins_with("Outfit_")
@@ -686,6 +708,94 @@ func apply_bundle(bundle_id: String) -> void:
 	for n in def.get("hide", []):
 		if meshes.has(n):
 			meshes[n].visible = false
+	_apply_skins(bundle_id, def.get("skins", {}) as Dictionary)
+
+
+## The manifest's entry of a bundle ({} when the manifest has none).
+static func bundle_def(bundle_id: String) -> Dictionary:
+	for b in manifest().get("bundles", []):
+		if b is Dictionary and String(b.get("id", "")) == bundle_id:
+			return b
+	return {}
+
+
+## Whether outfits glow (their emission) at the current graphics level: off on LOW.
+static func glow_wanted() -> bool:
+	return int(Game.settings.get("graphics", 1)) >= 1
+
+
+## The outfit's glow on or off (the lobby and the arena call it when the graphics level changes).
+func set_glow(on: bool) -> void:
+	if on == _glow:
+		return
+	_glow = on
+	for k: String in _skin_mats:
+		for m: StandardMaterial3D in _skin_mats[k]:
+			m.emission_enabled = on and m.emission_texture != null
+
+
+## Puts the bundle's skins on their meshes and gives every other mesh that wore one its own
+## materials back. The outline (set_outline) carries over to the swapped materials.
+func _apply_skins(bundle_id: String, skins: Dictionary) -> void:
+	_glow = glow_wanted()
+	for n: String in _base_mats.keys():
+		if not skins.has(n) and meshes.has(n):
+			_set_surface_mats(meshes[n], _base_mats[n])
+	for n: String in skins:
+		if not meshes.has(n):
+			continue
+		var mi: MeshInstance3D = meshes[n]
+		if not _base_mats.has(n):
+			var own := []
+			for s in mi.mesh.get_surface_count():
+				own.append(mi.get_surface_override_material(s))
+			_base_mats[n] = own
+		var key := bundle_id + "|" + n
+		if not _skin_mats.has(key):
+			_skin_mats[key] = _make_skin(_base_mats[n], skins[n] as Dictionary)
+		for m: StandardMaterial3D in _skin_mats[key]:
+			m.emission_enabled = _glow and m.emission_texture != null
+		_set_surface_mats(mi, _skin_mats[key])
+
+
+func _set_surface_mats(mi: MeshInstance3D, mats: Array) -> void:
+	var mat: Material = outline_material() if outlined else null
+	var ok := outline_mesh_ok(String(mi.name))
+	for s in mini(mats.size(), mi.mesh.get_surface_count()):
+		mi.set_surface_override_material(s, mats[s])
+		if mats[s] is BaseMaterial3D:
+			var bm := mats[s] as BaseMaterial3D
+			_stencil(bm, outlined)
+			bm.next_pass = mat if ok and bm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED else null
+
+
+## A skin's materials: the mesh's own (its rim light, double-sided) with the skin's textures.
+static func _make_skin(own: Array, skin: Dictionary) -> Array:
+	var out := []
+	for m: Variant in own:
+		var sm: StandardMaterial3D
+		if m is StandardMaterial3D:
+			sm = (m as StandardMaterial3D).duplicate() as StandardMaterial3D
+		else:
+			sm = StandardMaterial3D.new()
+		var albedo := SKIN_DIR + String(skin.get("albedo", ""))
+		if ResourceLoader.exists(albedo):
+			sm.albedo_texture = load(albedo)
+			sm.albedo_color = Color.WHITE
+		sm.roughness = float(skin.get("roughness", sm.roughness))
+		sm.metallic = 0.0
+		if bool(skin.get("alpha_cut", false)):
+			sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			sm.alpha_scissor_threshold = 0.5
+			sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var glow := SKIN_DIR + String(skin.get("glow", ""))
+		if skin.has("glow") and ResourceLoader.exists(glow):
+			sm.emission_texture = load(glow)
+			sm.emission = GLOW_COLOR
+			sm.emission_energy_multiplier = GLOW_ENERGY
+			sm.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+		out.append(sm)
+	return out
 
 
 # ---------------------------------------------------------------- per-frame API
@@ -1424,6 +1534,7 @@ func _fallback_colors(bundle_id: String) -> void:
 		"neon": [Color(0.08, 0.08, 0.1), Color(0.1, 0.55, 0.6)],
 		"shadow": [Color(0.07, 0.07, 0.08), Color(0.1, 0.1, 0.12)],
 		"royal": [Color(0.96, 0.95, 0.9), Color(0.85, 0.66, 0.2)],
+		"wolf": [Color(0.07, 0.07, 0.09), Color(0.1, 0.45, 0.85)],
 	}
 	var c: Array = cols.get(bundle_id, cols["default"])
 	(_fb.mats.shirt as StandardMaterial3D).albedo_color = c[0]

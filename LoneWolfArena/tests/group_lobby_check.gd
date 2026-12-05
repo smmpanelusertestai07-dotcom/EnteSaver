@@ -9,16 +9,19 @@ extends Node
 ##   size); the social panel's "+" only on an online friend; an invite that cannot go out (no relay)
 ##   says so; its GROUP CODE keypad (JOIN BY CODE); a friend in a match (the announce's "im") reads
 ##   IN A MATCH there and in FRIENDS, "+" and DUEL 1 VS 1 greyed;
-## - the leader of 4: the hero steps left, three member models to its right with name plates; the
-##   TEAM bar under the player card opens the TEAM panel: REMOVE on each other member (asked first)
+## - the leader of 4: the line-up (one row: one member left of the hero, two right, each on his
+##   round platform, the hexagonal podium and the yard's emblem gone; each member in a light of his
+##   ring colour that lights him alone, off on LOW; the voice pill beside the hero's plate, both clear
+##   of the chat strip, with and without a camera cutout), name plates; the TEAM bar under the player card opens the TEAM panel: REMOVE on each other member (asked first)
 ##   drops them, DISBAND GROUP, + INVITE greyed (full), TEAMS, the 10-digit code with COPY unclipped,
-##   all on the screen;
+##   all on the screen; a place free, the leader's ADD on the right opens the invite list;
 ## - START (leader, DUO): a group of 3 is told why it cannot start offline; a group of 2 searches:
 ##   the search tab with PLAYERS n/N and its X (no popup); TEAMS: the slot panel moves a member (Cloud.set_group_team);
 ## - a member: the TEAM panel's GROUP CODE with COPY only while the leader's JOIN BY CODE is on (else THE LEADER
 ##   SHARES THE GROUP CODE); WAITING FOR <LEADER> TO START in START's place, the LEADER mark on the leader's model,
-##   the mode card follows the leader's mode and its TEAM panel is read-only, EXIT GROUP (asked
-##   first) leaves and the models go;
+##   the mode card follows the leader's mode and its TEAM panel is read-only; a place free, the
+##   member's ADD opens the TEAM panel (only the leader invites); EXIT GROUP (asked first) leaves,
+##   the models and their lights go, the hexagonal podium and the emblem come back;
 ## - GROUP INVITE: "<NAME> invites you to their group", waiting behind a question, ACCEPT;
 ## - the DUEL in a group of two: the leader's START shows MATCHING... until the member's phone
 ##   takes it; one never taken gives START back with a notice;
@@ -281,7 +284,7 @@ func _leader(lobby: Lobby) -> void:
 	await at.wait(0.6)
 	var models := _models(lobby)
 	if models.size() != 3:
-		_fail("the podium has %d member models, not 3" % models.size())
+		_fail("the line-up has %d member models, not 3" % models.size())
 	var names: Array = []
 	for cm: CharacterModel in models:
 		var plate := cm.get_node_or_null(^"NamePlate") as Label3D
@@ -297,31 +300,85 @@ func _leader(lobby: Lobby) -> void:
 	var heroes := lobby.find_children("*", "CharacterModel", true, false).filter(func(n: Node) -> bool: return not n.is_queued_for_deletion())
 	if heroes.size() != 4:
 		_fail("the lobby has %d character models, not the hero + 3" % heroes.size())
-	# The hero steps left, the members stand to its right (no + plate anywhere).
-	if not is_equal_approx(lobby.hero_x(), Lobby.HERO_X_GROUP):
-		_fail("the hero does not step left with members beside it")
+	# (moved on purpose, the squad line-up) Everyone in one row facing the camera: the hero in front
+	# a little left of the middle, the first member on his right, the second on his left, the third
+	# further right, each on his own round platform (the hexagonal podium gives way); no + plate.
+	if not is_equal_approx(lobby.hero_x(), Lobby.HERO_X_GROUP) or not lobby.lineup_on():
+		_fail("the line-up does not stand with members in the group")
 	await at.wait(0.6)
 	var hero_px := lobby.camera.unproject_position(lobby.model.global_position).x
+	var sides := [0, 0]
 	for cm: CharacterModel in models:
-		if lobby.camera.unproject_position(cm.global_position).x <= hero_px:
-			_fail("a member's model does not stand right of the hero")
-	# The voice's mic / speaker pill (112 x 44, centred under the hero's feet, kept over the bottom
-	# bar) stays clear of the chat strip with the hero further left, also with a left camera cutout
-	# (the strip moves right, the 3D hero does not).
+		sides[0 if lobby.camera.unproject_position(cm.global_position).x < hero_px else 1] += 1
+	if sides != [1, 2]:
+		_fail("the row is not one member left of the hero and two right (%s)" % str(sides))
+	var hex := lobby.find_child("HexPodium", true, false) as Node3D
+	var row := lobby.find_child("LineUp", true, false) as Node3D
+	if hex == null or hex.visible or row == null or not row.visible:
+		_fail("the hexagonal podium does not give way to the line-up's platforms")
+	else:
+		for n in 4:
+			var plat := row.get_node_or_null("Platform_%d" % n) as Node3D
+			if plat == null or not plat.visible or not plat.scale.is_equal_approx(Vector3.ONE):
+				_fail("Platform_%d does not stand under its character" % n)
+	if not is_equal_approx(lobby.model.position.y, Lobby.LINEUP_TOP):
+		_fail("the hero does not stand on his round platform (%.2f)" % lobby.model.position.y)
+	var key := lobby.get_node_or_null(^"KeyLight") as SpotLight3D
+	var fill := lobby.get_node_or_null(^"FillLight") as OmniLight3D
+	if key == null or fill == null or key.spot_angle != Lobby.KEY_ANGLE[1] or fill.position != Lobby.FILL_POS[1]:
+		_fail("the key and fill lights do not take the whole row")
+	else:
+		for cm: CharacterModel in models:
+			var to := (cm.global_position + Vector3(0, 1.0, 0) - key.global_position).normalized()
+			if rad_to_deg(acos(to.dot(-key.global_transform.basis.z))) > key.spot_angle - 4.0:
+				_fail("%s stands outside the key light's cone" % cm.name)
+	var emblem := lobby.find_child("YardEmblem", true, false) as Node3D
+	if emblem == null or emblem.visible:
+		_fail("the yard's emblem still stands beside the hero in the line-up")
+	await _member_lights(lobby, models)
+	# The voice's mic / speaker pill stands beside the hero's plate under his feet; the two stay
+	# clear of the chat strip with the hero further left, also with a left camera cutout (the strip
+	# moves right, the 3D hero does not).
 	var win := get_tree().root
 	var win_was := win.size
 	win.size = Vector2i(1280, 720)          # (a 16:9 phone: the headless window is square)
 	for cut: float in [0.0, 90.0]:
 		UI.margins_for_test = Vector2(cut, 0.0)
 		await at.wait(1.2)
-		var vs := lobby.get_viewport().get_visible_rect().size
-		var feet := lobby.camera.unproject_position(lobby.model.global_position + Vector3(0, 0.12, 0))
-		var pill := Rect2(feet - Vector2(56, 22), Vector2(112, 44))
-		pill.position.y = clampf(pill.position.y, 80.0, vs.y - 92.0 - 44.0)
+		var pill := lobby.find_child("VoicePill", true, false) as Control
+		var plate := lobby.find_child("HeroPlate", true, false) as Control
 		var strip := lobby.find_child("ChatStrip", true, false) as Control
-		if strip == null or not strip.is_visible_in_tree() or strip.get_global_rect().intersects(pill):
-			_fail("the chat strip %s runs into the voice pill's place %s under the hero (cutout %d)" % [str(strip.get_global_rect() if strip else Rect2()), str(pill), int(cut)])
+		if pill == null or not pill.is_visible_in_tree() or plate == null or not plate.is_visible_in_tree():
+			_fail("no voice pill or hero plate under the hero in the line-up (cutout %d)" % int(cut))
+			continue
+		var pr := pill.get_global_rect()
+		var hr := plate.get_global_rect()
+		if absf(pr.position.x - hr.end.x - LobbyPlate.PILL_GAP) > 1.5 or absf(pr.get_center().y - hr.get_center().y) > 1.5:
+			_fail("the voice pill %s does not stand beside the hero's plate %s (cutout %d)" % [str(pr), str(hr), int(cut)])
+		if strip == null or not strip.is_visible_in_tree() or strip.get_global_rect().intersects(pr) or strip.get_global_rect().intersects(hr):
+			_fail("the chat strip %s runs into the hero's plate %s or the voice pill %s (cutout %d)" % [str(strip.get_global_rect() if strip else Rect2()), str(hr), str(pr), int(cut)])
+		# a 16:9 phone sees less to the sides than the row's 2:1 (CAM_GROUP_ASPECT): the camera steps
+		# back, every foot and plate stands clear above the bottom bar, the mode card and START
+		var plates: Array = [plate] + lobby.find_children("MemberPlate_*", "LobbyPlate", true, false)
+		for nm: String in ["BottomBar", "ModeCard", "StartButton"]:
+			var blk := lobby.find_child(nm, true, false) as Control
+			if blk == null or not blk.is_visible_in_tree():
+				continue
+			for cm: CharacterModel in [lobby.model] + _models(lobby):
+				if blk.get_global_rect().grow(4.0).has_point(lobby.camera.unproject_position(cm.global_position)):
+					_fail("%s's feet stand behind %s at 16:9 (cutout %d)" % [cm.name, nm, int(cut)])
+			for p2: Control in plates:
+				if p2.is_visible_in_tree() and p2.get_global_rect().intersects(blk.get_global_rect()):
+					_fail("%s runs into %s at 16:9 (cutout %d)" % [p2.name, nm, int(cut)])
 	UI.margins_for_test = Vector2(-1, -1)
+	# a 4:3 tablet sees less to the sides: the camera steps back, the whole row stays in frame
+	win.size = Vector2i(960, 720)
+	await at.wait(0.6)
+	var vs43 := lobby.get_viewport().get_visible_rect().size
+	for cm: CharacterModel in [lobby.model] + _models(lobby):
+		var fx := lobby.camera.unproject_position(cm.global_position).x / vs43.x
+		if fx < 0.08 or fx > 0.92:
+			_fail("%s stands out of a 4:3 screen's frame (%.2f)" % [cm.name, fx])
 	win.size = win_was
 	await at.wait(0.3)
 	var team_bar := lobby.find_child("TeamBar", true, false) as Control
@@ -369,6 +426,19 @@ func _leader(lobby: Lobby) -> void:
 	await at.wait(0.3)
 	if cloud.group_members().size() != 3 or _models(lobby).size() != 2:
 		_fail("REMOVE did not drop the member (%d left)" % cloud.group_members().size())
+	# A place is free now: ADD on the right fills it from the leader's invite list (the social panel).
+	lobby.dialogs.close_modal()
+	await at.wait(0.3)
+	var add := lobby.find_child("AddFriendButton", true, false) as Control
+	if add == null or not add.is_visible_in_tree() or lobby.add_route() != "invite":
+		_fail("the leader of 3 has no ADD that invites (%s)" % lobby.add_route())
+	else:
+		await _tap(add)
+		await at.wait(0.4)
+		if lobby.dialogs.modal == null or lobby.dialogs.modal.find_child("SocialPanel", true, false) == null:
+			_fail("the leader's ADD does not open the invite list")
+		lobby.dialogs.close_modal()
+		await at.wait(0.2)
 
 
 ## START (the leader, DUO): a group of 3 (2 VS 1) is told it needs the internet; a group of 2 (one
@@ -533,6 +603,22 @@ func _member(lobby: Lobby) -> void:
 	cloud.search_needed = 0
 	await at.wait(0.3)
 	await at.shot("g05_member_view")
+	# KITE leaves, a place is free: ADD on the right. Only the leader invites (the social panel would
+	# show a member every "+" greyed), so a member's ADD opens the TEAM panel, with the code to share.
+	(cloud.group.members as Array).resize(3)
+	cloud.group_changed.emit()
+	await at.wait(0.6)
+	var add := lobby.find_child("AddFriendButton", true, false) as Control
+	if add == null or not add.is_visible_in_tree() or lobby.add_route() != "team" or lobby.add_invites():
+		_fail("a member of 3 has no ADD, or it would invite (%s)" % lobby.add_route())
+	else:
+		await _tap(add)
+		await at.wait(0.4)
+		var modal := lobby.dialogs.modal
+		if modal == null or modal.find_child("TeamPanel", true, false) == null or modal.find_child("SocialPanel", true, false) != null:
+			_fail("a member's ADD does not open the TEAM panel")
+		lobby.dialogs.close_modal()
+		await at.wait(0.2)
 	bar = await _open_team_panel(lobby)
 	await _tap(bar.find_child("GroupExit", true, false) as Control if bar else null)
 	await at.wait(0.4)
@@ -540,6 +626,14 @@ func _member(lobby: Lobby) -> void:
 	await at.wait(0.6)
 	if not cloud.group.is_empty() or not _models(lobby).is_empty() or not lobby.start_btn.is_visible_in_tree():
 		_fail("EXIT GROUP did not leave (models %d)" % _models(lobby).size())
+	var emblem := lobby.find_child("YardEmblem", true, false) as Node3D
+	var hex := lobby.find_child("HexPodium", true, false) as Node3D
+	if emblem == null or not emblem.visible or hex == null or not hex.visible or lobby.lineup_on():
+		_fail("alone again, the hexagonal podium or the yard's emblem is not back")
+	for n in Lobby.MEMBER_SPOTS.size():
+		var l := lobby.find_child("MemberLight_%d" % (n + 1), true, false) as Light3D
+		if l == null or l.visible:
+			_fail("MemberLight_%d stays on with nobody on its place" % (n + 1))
 	if Game.mode != "training" or Game.team_type() != "duo" or _text(lobby.mode_card, "ModeName") != Game.mode_name("training"):
 		_fail("out of the group the card does not show the player's own pick again (%s %s)" % [Game.mode, Game.team_type()])
 	Game.mode = String(own_was[0])
@@ -772,6 +866,43 @@ func _in_room_lobby(lobby: Lobby) -> void:
 
 # ---------------------------------------------------------------- helpers
 
+## Each member in the line-up stands in a light of his ring colour (MemberLight_<n> under
+## GroupMembers): unshadowed, on while his place is taken from MEDIUM up and off on LOW; its cull
+## mask is his own layer bit, which his meshes carry and nothing else on the stage does (the hero,
+## the other members, the platforms and the yard never take it).
+func _member_lights(lobby: Lobby, models: Array) -> void:
+	var all_bits := 0
+	for n in Lobby.MEMBER_SPOTS.size():
+		all_bits |= Lobby.MEMBER_LIGHT_BIT << n
+	var g_was := int(Game.settings.graphics)
+	for g: int in [1, 0, 2]:
+		Game.settings.graphics = g
+		Game.settings_changed.emit()
+		await at.wait(0.1)
+		for n in Lobby.MEMBER_SPOTS.size():
+			var l := lobby.find_child("MemberLight_%d" % (n + 1), true, false) as SpotLight3D
+			if l == null or l.get_parent() != lobby.group_view or l.light_cull_mask != Lobby.MEMBER_LIGHT_BIT << n \
+					or l.shadow_enabled or l.light_color != Lobby.MEMBER_COLORS[n]:
+				_fail("MemberLight_%d is missing or not his own (mask %d)" % [n + 1, l.light_cull_mask if l else -1])
+			elif l.is_visible_in_tree() != (g >= 1):
+				_fail("MemberLight_%d is %s on graphics %d" % [n + 1, "on" if l.visible else "off", g])
+	Game.settings.graphics = g_was
+	Game.settings_changed.emit()
+	await at.wait(0.1)
+	for cm: CharacterModel in models:
+		var bit := Lobby.MEMBER_LIGHT_BIT << (int(String(cm.name).trim_prefix("GroupModel_")) - 1)
+		for mi: MeshInstance3D in cm.meshes.values():
+			if mi.layers & all_bits != bit or mi.layers & CharacterModel.LAYER_ACTORS == 0:
+				_fail("%s's %s does not carry his own light's bit alone (layers %d)" % [cm.name, mi.name, mi.layers])
+	var theirs := {}
+	for cm: Node in lobby.group_view.get_children():
+		if cm is CharacterModel:
+			for mi: MeshInstance3D in (cm as CharacterModel).meshes.values():
+				theirs[mi.get_instance_id()] = true
+	for v: Node in lobby.find_children("*", "VisualInstance3D", true, false):
+		if (v as VisualInstance3D).layers & all_bits != 0 and not theirs.has(v.get_instance_id()):
+			_fail("%s takes a member's light (layers %d)" % [lobby.get_path_to(v), (v as VisualInstance3D).layers])
+
 ## A group of 4 (this player, ZORA, ABEL, KITE) led by `leader` in Cloud, as its roster brings it
 ## (the leader first, the default sides), with the group's keys; then group_changed as Cloud emits it.
 func _set_group(leader: String, m: String, n: int) -> void:
@@ -787,13 +918,13 @@ func _set_group(leader: String, m: String, n: int) -> void:
 	cloud.group_changed.emit()
 
 
-## The member models on the podium (not the hero; none on their way out).
+## The member models in the line-up (not the hero; none on their way out).
 func _models(lobby: Lobby) -> Array:
 	var gv := lobby.find_child("GroupMembers", true, false)
 	if gv == null:
 		return []
 	return gv.get_children().filter(func(n: Node) -> bool: return n is CharacterModel and not n.is_queued_for_deletion() \
-		and String(n.name) != "GroupModelGone")
+		and not String(n.name).begins_with("GroupModelGone"))
 
 
 func _new_lobby(old: Node) -> Lobby:

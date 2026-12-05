@@ -1,0 +1,88 @@
+// SETTINGS: the runtime settings of ../../src/settings.js, changed here and obeyed by every phone and
+// by wa-api within about a minute (wa-api reads them at most every 30 s), with no game update. A
+// value is checked by the same checkSetting the server's loader uses; it is stored as the checked
+// value (lists in rising order, prices as "10.00"). Every change and reset writes an audit row with
+// the value before and after, in the same batch.
+import { HttpError, ok } from './http.js';
+import { GATED, NEW_OP, bad, change, newTok, opOf, stmt, textOf } from './db.js';
+import { SETTING_KEYS, checkSetting, defaults, forgetSettings, fromRows } from '../../src/settings.js';
+
+async function rows(db) {
+  return (await db.prepare('SELECT k, v, at, by FROM config').all()).results;
+}
+
+// GET settings -> {list: [{key, value (in force), def, stored, bad, at, by}]}
+//   stored: a row exists; bad: its value fails the check (the default is in force).
+export async function getSettings(cx) {
+  const r = await rows(cx.env.DB);
+  const now = fromRows(cx.env, r);
+  const def = defaults(cx.env);
+  const list = SETTING_KEYS.map((k) => {
+    const row = r.find((x) => x.k === k);
+    let bad = false;
+    if (row) {
+      try {
+        bad = !checkSetting(k, JSON.parse(row.v)).ok;
+      } catch {
+        bad = true;
+      }
+    }
+    return { key: k, value: now[k], def: def[k], stored: !!row, bad, at: row ? row.at : 0, by: row ? row.by : '' };
+  });
+  return ok({ list });
+}
+
+function keyOf(v) {
+  if (typeof v !== 'string' || !SETTING_KEYS.includes(v)) throw bad('key', 'No such setting.');
+  return v;
+}
+
+// POST settings {key, value, reason?, op} -> {again, value}: 400 "bad" {field: "value", msg}.
+export async function setSetting(cx) {
+  const b = cx.body;
+  const key = keyOf(b.key);
+  const op = opOf(b);
+  const reason = textOf(b.reason ?? '', 'reason', 0, 120);
+  const r = checkSetting(key, b.value);
+  if (!r.ok) throw new HttpError(400, 'bad', { field: 'value', msg: r.err });
+  const db = cx.env.DB;
+  const before = fromRows(cx.env, await rows(db))[key];
+  const tok = newTok();
+  // ?5 key, ?6 the value (JSON), ?7 before (JSON), ?8 reason
+  const P = [op, tok, cx.now, cx.session.user, key, JSON.stringify(r.value), JSON.stringify(before), reason];
+  const res = await change(
+    db,
+    [
+      stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
+        SELECT ?3, ?4, 'setting', ?5, json_object('before', json(?7), 'after', json(?6)), ?8, ?1, ?2 WHERE ${NEW_OP}`, P),
+      stmt(db, `INSERT INTO config (k, v, at, by) SELECT ?5, ?6, ?3, ?4 WHERE ${GATED}
+        ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at, by = excluded.by`, P),
+    ],
+    op, tok, 'setting', key,
+  );
+  forgetSettings(cx.env);
+  return ok({ again: res.state === 'again', value: r.value });
+}
+
+// POST settings/reset {key, op} -> {again, value}: the key back to its default (its row deleted).
+export async function resetSetting(cx) {
+  const b = cx.body;
+  const key = keyOf(b.key);
+  const op = opOf(b);
+  const db = cx.env.DB;
+  const before = fromRows(cx.env, await rows(db))[key];
+  const def = defaults(cx.env)[key];
+  const tok = newTok();
+  const P = [op, tok, cx.now, cx.session.user, key, JSON.stringify(def), JSON.stringify(before)];
+  const res = await change(
+    db,
+    [
+      stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
+        SELECT ?3, ?4, 'setting_reset', ?5, json_object('before', json(?7), 'after', json(?6)), '', ?1, ?2 WHERE ${NEW_OP}`, P),
+      stmt(db, `DELETE FROM config WHERE k = ?5 AND ${GATED}`, P),
+    ],
+    op, tok, 'setting_reset', key,
+  );
+  forgetSettings(cx.env);
+  return ok({ again: res.state === 'again', value: def });
+}

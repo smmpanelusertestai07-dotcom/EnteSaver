@@ -1,0 +1,38 @@
+# Unity: what the Editor makes and rebuilds (never committed).
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+/Assets/Plugins/Editor/JetBrains*
+/*.csproj
+/*.sln
+/*.slnx
+/*.user
+/*.unityproj
+/*.pidb
+/*.booproj
+/*.svd
+/*.pdb
+/*.mdb
+/*.opendb
+/*.VC.db
+.vs/
+.idea/
+.vscode/
+.gradle/
+*.apk
+*.aab
+*.symbols.zip
+crashlytics-build.properties
+sysinfo.txt
+# The engine-free .NET builds (Dotnet/): build output only.
+/Dotnet/**/bin/
+/Dotnet/**/obj/
+/Dotnet/TestResults/
+# Package Manager trust-policy state Unity 6.3 writes (opaque and integrity-sealed): kept per machine.
+/ProjectSettings/PackageManager.policy

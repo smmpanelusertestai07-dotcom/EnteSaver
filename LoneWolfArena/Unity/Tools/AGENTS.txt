@@ -1,0 +1,161 @@
+WOLF ARENA - THE UNITY PROJECT: HOW TO WORK IN IT
+(Every agent reads this before touching LoneWolfArena/Unity. The full rules are in the brief.)
+
+WHERE THINGS ARE
+  LoneWolfArena/Unity/                   the Unity 6.3 LTS project: URP, Android only, IL2CPP, ARM64 + ARMv7
+    .gdignore                            keeps the Godot editor and CI out of this folder (must stay)
+    Assets/WolfArena/Scripts/<Area>/     the code: one assembly per folder, WolfArena.<Area>.asmdef
+    Assets/WolfArena/Tests/<Area>/       its tests: WolfArena.<Area>.Tests.asmdef
+    Assets/WolfArena/Art, Audio, Fonts   copies of the Godot game's GLB models, sounds and fonts (same names)
+    Assets/WolfArena/Scenes              Bootstrap.unity (the first scene) and the others
+    Assets/WolfArena/Resources           only what code loads by name at run time (it all ships)
+    Assets/WolfArena/Settings/URP        the URP assets of the four graphics levels (made by ProjectSetup)
+    Assets/WolfArena/Licences.txt        every part made by others, with its licence and, for what ships,
+                                         its "In the APK:" line (build_apk.sh checks the APK against it)
+    Dotnet/                              the engine-free assemblies as plain .NET projects, for dotnet test
+    Tools/                               uwrun.sh (and its self-test test_uwrun.sh), dotnet_test.sh,
+                                         check_project.py (and test_check_project.py), build_apk.sh (and
+                                         test_build_apk.sh), install_uwrun.sh, this file
+    Goldens/<Area>/                      golden files for tests (made by Godot; outside Assets)
+    Logs/                                (git-ignored) your runs' logs and test results, from uwrun
+  The Godot game (everything in LoneWolfArena/ outside Unity/) is the reference for every value, timing,
+  text and colour: read it, never change it.
+
+THE COMMANDS (<worktree> is your git worktree; relative paths work)
+  uwrun compile <worktree>
+      Compiles every assembly in the Editor, then the Android player scripts (that catches UnityEditor
+      or UNITY_EDITOR-only code in runtime assemblies). Errors and warnings as file(line,col): all our
+      assemblies are recompiled each time, so the warning count is complete. 20 to 40 seconds with a
+      warm slot. Run it before every commit that touches C#.
+  uwrun test <worktree> [editmode|playmode] [filter]
+      Unity Test Framework (editmode by default). The filter is Unity's -testFilter: a test's full
+      name, a namespace or class, or a regular expression; several separated by ";". Prints the counts
+      and each failure with its message and our lines of the stack trace.
+  uwrun apk <worktree> <out.apk>
+      A debug-key APK, through the Unity CLI's build command: one to two minutes with a warm slot; a
+      slot's first build compiles IL2CPP for both ABIs (about 8 minutes). Gradle's downloads (the
+      Android Gradle plugin, AndroidX) are cached in the Gradle home the slots share.
+  uwrun status
+      The slots, who holds them, the Unity Editors running.
+  Tools/dotnet_test.sh [filter]
+      check_project.py and its unit tests, then the engine-free assemblies' NUnit tests under dotnet:
+      seconds, no Unity.
+      The filter is dotnet test's (for example "FullyQualifiedName~Wa1").
+  python3 Tools/check_project.py
+      The house rules below, in a second. Fix every line it prints.
+  uwrun exit codes: 0 ok, 1 failed, 2 usage, 3 setup problem, 4 timed out, 5 no slot in time. Each
+  run's whole Editor log (and the test results) is copied into YOUR worktree's LoneWolfArena/Unity/Logs/
+  (git-ignored), with the slot's paths turned into your worktree's; uwrun prints that path. Read and edit
+  only your own files: a slot is overwritten by the next run there (rsync --delete), so an edit made in
+  a slot is lost. UW_TIMEOUT (seconds) changes a run's time limit, UW_WAIT_S the wait for a slot.
+  A run of more than a few minutes (apk, a long test run) goes in the background, its output polled.
+  Integrator (and the core lane) only:
+    uwrun setup <worktree>           re-applies ProjectSetup (player, quality, URP, services) and copies
+                                     ProjectSettings and the assets it made back into the worktree
+    Tools/build_apk.sh [--release] <worktree> <out.apk>
+                                     the integrator's build and its checks (signer, package, ABIs,
+                                     alignment, permissions, manifest, every Java package and native
+                                     library named in Licences.txt); the APK lands at <out.apk> only when
+                                     all pass. --release only for com.lonewolf.arena: Unity builds with
+                                     the debug key, then apksigner re-signs with the game's key, read at
+                                     build time from its file (never by Unity or Gradle)
+    UW_ENV=<env.sh> Tools/test_build_apk.sh [debug.apk]
+                                     build_apk.sh's tests with a throwaway key on a debug APK from
+                                     `uwrun apk` (seconds, no Unity): after any change to build_apk.sh
+    UW_ENV=<env.sh> Tools/install_uwrun.sh
+                                     installs this worktree's uwrun.sh as the machine's `uwrun`: run it
+                                     after a change to uwrun.sh is merged (it runs the self-test first)
+    bash Tools/test_uwrun.sh         uwrun's self-test (stand-ins for Unity, no slot used): after any
+                                     change to uwrun.sh
+
+THE UNITY EDITOR
+  - Never start Unity yourself: only through uwrun. Unity Personal allows 3 Editors on this machine and
+    uwrun has 2 slots; it waits for a free one. Let it wait; never kill another run's Editor.
+  - A run mirrors your worktree's Assets, Packages, ProjectSettings and Goldens into its slot: what is
+    not in your worktree does not exist for the build. Nothing else of yours is copied. Goldens/
+    (LoneWolfArena/Unity/Goldens, outside Assets: never imported, never shipped) holds the golden files
+    tests read: a test finds it by walking up from its working directory (the project folder in Unity,
+    the test's bin folder under dotnet) to the first folder that has Goldens/.
+  - uwrun stops only what it started (its run's processes carry UW_RUN_TOKEN in their environment), and
+    even a uwrun killed with SIGKILL leaves no Editor running: its Editor gets SIGTERM at once and has
+    its own time limit, and the next run clears a slot a dead run still holds. Never kill a uwrun or an
+    Editor of another run; a `tail` or `grep` of a log is never killed by uwrun.
+  - Unity makes a .meta for every new file and folder under Assets; uwrun copies new ones back into your
+    worktree. Commit each .meta with its file. Never write, change or delete a .meta by hand: its GUID is
+    the asset's identity (scenes, prefabs and materials point to it). To move or rename an asset, git mv
+    the file and its .meta together. check_project.py fails while a file has no .meta: run
+    `uwrun compile` on your worktree, then commit the new .meta files.
+  - Packages/manifest.json (packages) and ProjectSettings are the integrator's: a change re-imports every
+    slot's Library (long). Project settings are code: Scripts/Editor/ProjectSetup.cs (Apply, Check);
+    change them there and run `uwrun setup`, never by editing ProjectSettings/*.asset by hand.
+  - The game's files stay in the app's internal storage (PlayerSettings: write access internal, data
+    location ForceInternal; the manifest: no app backup), as the Godot game's user:// does: the save and
+    its keys never sit where other apps or a backup can read them. ProjectSetup and AndroidManifestSetup
+    set them; Check, check_project.py and build_apk.sh refuse anything else.
+  - Scenes for the build: ProjectSettings/EditorBuildSettings.asset; Bootstrap.unity stays first.
+
+ASSEMBLIES AND LAYERS
+  The runtime layers (an assembly references only lower layers, or its own area):
+      WolfArena.Core
+    < WolfArena.Server, WolfArena.Net.Protocol, WolfArena.Save
+    < WolfArena.Net < WolfArena.Game < WolfArena.UI < WolfArena.App
+  - Core, Server, Net.Protocol and Save are ENGINE-FREE (noEngineReferences: no UnityEngine at all):
+    plain C# that also builds as netstandard2.1 under dotnet, with warnings as errors. Put there whatever
+    needs no engine: rules, numbers, maths, the server protocol and signing, the save format. Their tests
+    use NUnit only (no UnityEngine, no [UnityTest]) because dotnet runs them too.
+  - Net, Game, UI and App use the engine. App is the top: the scenes' entry points.
+  - WolfArena.Editor (Scripts/Editor) is Editor-only: ProjectSetup, BuildTools (uwrun's entry points)
+    and AndroidManifestSetup (what the manifest needs beyond PlayerSettings: no app backup).
+  - Test assemblies: UNITY_INCLUDE_TESTS only, never in the APK. EditMode tests have
+    "includePlatforms": ["Editor"]; PlayMode tests (scenes, frames, coroutines) have [] (see App.Tests).
+
+ADD AN ASSEMBLY (example: WolfArena.Game.Bots, a part of the Game area)
+  1. Assets/WolfArena/Scripts/Game.Bots/WolfArena.Game.Bots.asmdef: copy a neighbour's; "name" is the
+     file's name, "rootNamespace" WolfArena.Game.Bots; "references" by name, only lower layers or its
+     own area (here WolfArena.Game may be referenced; Unity refuses cycles). Its folder sits directly
+     under Scripts/ and is named after it (never inside another assembly's folder).
+  2. Its tests: Assets/WolfArena/Tests/Game.Bots/WolfArena.Game.Bots.Tests.asmdef: copy a neighbour's
+     test asmdef (keep overrideReferences, nunit.framework.dll, the TestRunner references,
+     UNITY_INCLUDE_TESTS, autoReferenced false) and reference the assembly it tests.
+  3. Engine-free (a part of Core, Server, Net.Protocol or Save)? Also:
+       Dotnet/WolfArena.<Area>/WolfArena.<Area>.csproj           copy Dotnet/WolfArena.Save's; Compile
+           Include $(WolfArenaAssets)Scripts/<Area>/**/*.cs; one ProjectReference per asmdef reference
+       Dotnet/WolfArena.<Area>.Tests/WolfArena.<Area>.Tests.csproj   copy WolfArena.Save.Tests'
+       dotnet sln Dotnet/WolfArena.Engineless.sln add <both .csproj files>
+  4. python3 Tools/check_project.py, Tools/dotnet_test.sh, uwrun compile, uwrun test; commit the asmdefs,
+     the .csproj and .sln changes and every new .meta together.
+  A new top-level area (a new layer) changes check_project.py: ask the integrator.
+
+CODE AND TESTS
+  - C# 9 (Unity 6.3's). Namespaces follow the assemblies (WolfArena.Game...).
+  - Port the Godot game's behaviour exactly: the same values, timings, texts and colours; name the .gd
+    file it comes from in a comment where that helps the next reader.
+  - Every ported rule gets a test; an engine-free one runs under dotnet too.
+  - Per-frame code allocates nothing (no LINQ, no string building, no new lists each frame): the game
+    runs on low and mid phones at 60 FPS.
+
+RULES IN SHORT
+  - Work only in your own worktree and change files only under LoneWolfArena/Unity/. Never push: the
+    integrator merges.
+  - Commit small, passing steps: "unity/<lane>: <what>", with the two trailer lines from the brief.
+  - Never in git: .md files, key files (.jks .keystore .p12 .pfx .pem), keys, passwords, tokens, the save
+    secret, personal data, machine paths (absolute paths of this machine: its home, tmp or root folders).
+    Machine paths live only in the machine's env.sh, outside git.
+  - Never upload code, assets, logs or chat to any outside service (no online converters, AI services,
+    pastebins). Unity's online services stay off: no Analytics, Cloud Diagnostics, Cloud Build, Unity AI,
+    Collaborate or Unity VCS; ProjectSettings never carries a Unity Cloud project or organization id.
+  - Packages only from the Unity registry (packages.unity.com or built in: no git, file, tarball or
+    embedded packages, no scoped registries; plain versions in manifest.json), and only free ones whose
+    licence allows a closed-source commercial game in an APK (MIT, BSD, Apache-2.0, zlib, the Unity
+    Companion License); each one listed in Assets/WolfArena/Licences.txt. No paid assets. ProjectSetup's
+    Check and check_project.py refuse the rest, at any depth of the dependencies.
+  - Never sign Unity in or out or touch its licence. The release key never leaves the integrator's key
+    folder; only Tools/build_apk.sh --release reads it, at build time, and only apksigner and keytool get
+    it. It never goes to Unity: no keystore, alias or password in PlayerSettings, and no code sets one
+    (Unity writes them in plain text into the slot and Gradle's caches; check_project.py refuses such
+    code, uwrun refuses an APK build that saw one and wipes what it wrote).
+  - Never open the key folder (release.keystore, release.pass, save_secret, vsphone.env), not even to
+    check for a leak: a leak check searches for key-shaped things (keystore settings, storePassword or
+    keyPassword, private key blocks, long random strings) and reports what it found; the integrator
+    compares those with the real values.
+  - The cloud phones are for testing this game only: never open or drive another app on them.

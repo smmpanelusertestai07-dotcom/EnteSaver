@@ -5,6 +5,10 @@ on:
     branches:
       - main
       - "claude/**"
+    # A push that changes only the Wolf Arena game (its folder and its own CI) does not build Ente Saver.
+    paths-ignore:
+      - "LoneWolfArena/**"
+      - ".github/workflows/lonewolf-arena.yml"
   workflow_dispatch:
 
 # Read-only for every job; the release job alone asks for write, to publish.

@@ -14,7 +14,7 @@ extends Node
 ## the long ALL PLAYERS list without opening a card. A challenge that comes in over an open
 ## question waits for it, then shows with BLOCK; back declines it. Every button on these screens is checked for
 ## a 56 px touch target, and nothing in a scrolling list may keep a finger's touch from the
-## scroll. The online service is pointed at a local port nobody listens on, so no public relay is
+## scroll. The online service is pointed at a local port nobody listens on, so no relay is
 ## reached and every other player shown is made up here. Returns the number of failed checks.
 
 ## The made-up players: [id seed, name, outfit, picture, banner, level, signature, seconds since seen].
@@ -133,10 +133,19 @@ func run(at: Node) -> int:
 	await _settle(0.4)
 	_check(layer.find_child("Banner_contour", true, false) != null and layer.find_child("Avatar_emblem", true, false) != null,
 		"NAME CARD offers the banners and the profile pictures")
-	await _tap(layer.find_child("Banner_hive", true, false) as Control)
-	await _settle(0.2)
-	await _tap(layer.find_child("Avatar_royal", true, false) as Control)
-	await _settle(0.4)
+	_check(Game.BANNERS.all(func(b: String) -> bool: return layer.find_child("Banner_" + b, true, false) != null)
+		and Array(Game.avatar_ids()).all(func(a: String) -> bool: return layer.find_child("Avatar_" + a, true, false) != null),
+		"NAME CARD offers every banner and every picture")
+	for n: String in ["Banner_night_alpha", "Avatar_night_mask"]:
+		await _reveal(layer, layer.find_child(n, true, false) as Control)
+		await _tap(layer.find_child(n, true, false) as Control)
+		await _settle(0.3)
+	_check(Game.profile.banner == "night_alpha" and Game.profile.avatar == "night_mask", "tapping a new banner and a drawn picture picks them at once")
+	await _at.shot("p03a_namecard_new")
+	for n: String in ["Banner_hive", "Avatar_royal"]:
+		await _reveal(layer, layer.find_child(n, true, false) as Control)
+		await _tap(layer.find_child(n, true, false) as Control)
+		await _settle(0.3)
 	_check(Game.profile.banner == "hive" and Game.profile.avatar == "royal", "tapping a banner and a picture picks them at once")
 	_check(Cloud.my_card().banner == "hive" and Cloud.my_card().avatar == "royal", "the public card follows the picks")
 	_touch_targets(layer, "NAME CARD")
@@ -714,3 +723,12 @@ func _check(ok: bool, what: String) -> void:
 	if not ok:
 		_fails += 1
 	_at.log_line(("ok   " if ok else "FAIL ") + what)
+
+
+## Scrolls PROFILE's body until c is on the screen, as a player's swipe would (on narrower screens
+## NAME CARD's pictures sit below the fold).
+func _reveal(layer: Node, c: Control) -> void:
+	var body := layer.find_child("ProfileBody", true, false) as ScrollContainer
+	if body and c:
+		body.ensure_control_visible(c)
+		await _settle(0.3)

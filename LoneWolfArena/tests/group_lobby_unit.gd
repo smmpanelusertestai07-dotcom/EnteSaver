@@ -4,7 +4,9 @@ extends RefCounted
 ##   DUO / SQUAD lines (real players, never bots);
 ## - the gating rules: what the GROUP bar offers a solo, a leader and a member (INVITE greyed when
 ##   full or not the leader, EXIT for a member, DISBAND and REMOVE for the leader), where it shows;
-## - the podium: the spots of up to 3 other members (a member keeps theirs; clear of the hero);
+## - the line-up: the spots of up to 3 other members in one row (the first right of the hero, the
+##   second left, the third further right; a member keeps theirs), the round platforms apart, the
+##   ring colours, ADD while a place is free, the row's name plates;
 ## - the invite list (online friends first, never blocked ones or members) and TEAMS' arrangement;
 ## - Cloud's group API as the lobby reads it (no stand-in: the real one);
 ## - the CUSTOM ROOM with slots: SOLO 2, DUO 4, SQUAD 8 places, a player takes an empty place only,
@@ -82,14 +84,47 @@ func _gating() -> void:
 
 
 func _placement() -> void:
-	_check(Lobby.MEMBER_SPOTS.size() == 3, "up to 3 other members on the podium")
-	# (moved on purpose, round 7: no "+" plate on the podium any more; the hero steps left and the
-	# members stand to its right, as the reference's team lobby)
+	_check(Lobby.MEMBER_SPOTS.size() == 3 and Lobby.MEMBER_YAWS.size() == 3 and Lobby.MEMBER_COLORS.size() == 3,
+		"up to 3 other members in the line-up, each with a turn and a ring colour")
+	# (moved on purpose, the squad line-up: everyone in ONE ROW facing the camera, the hero in front
+	# a little left of the middle, the first member on his right, the second on his left, the third
+	# further right, each on his own round platform; no "+" plate on the stage)
 	var names: Array = (load("res://scripts/lobby.gd") as Script).get_script_method_list().map(func(d: Dictionary) -> String: return String(d.name))
-	_check(not names.has("podium_invite_shown") and not names.has("_build_podium_invite") and Lobby.HERO_X_GROUP < Lobby.HERO_X,
-		"no podium + plate; with members the hero stands further left")
-	for i in Lobby.MEMBER_SPOTS.size():
-		_check((Lobby.MEMBER_SPOTS[i] as Vector3).x > 0.5, "member spot %d is right of the hero" % i)
+	_check(not names.has("podium_invite_shown") and not names.has("_build_podium_invite") and Lobby.HERO_X_GROUP < Lobby.HERO_X
+		and Lobby.HERO_X_GROUP > 0.35, "no podium + plate; in the line-up the hero stands a little left of the middle")
+	var spots: Array = Lobby.MEMBER_SPOTS
+	_check((spots[0] as Vector3).x > 0.5 and (spots[1] as Vector3).x < -0.5 and (spots[2] as Vector3).x > (spots[0] as Vector3).x + 0.5,
+		"the first member stands on the hero's right, the second on his left, the third further right")
+	var rows: Array = [[Vector3(0, Lobby.LINEUP_TOP, 0), Lobby.PLATFORM_R]]
+	for i in spots.size():
+		var p: Vector3 = spots[i]
+		_check(p.z < -0.3 and p.z > -1.6 and is_equal_approx(p.y, Lobby.LINEUP_TOP),
+			"member spot %d stands a little behind the hero, on its platform (%s)" % [i, str(p)])
+		var yaw: float = Lobby.MEMBER_YAWS[i]
+		_check(absf(yaw - PI) < 0.5 and signf(PI - yaw) == signf(p.x), "member %d faces the camera, turned a little toward the middle" % i)
+		rows.append([p, Lobby.PLATFORM_R_MEMBER])
+	_check((spots[2] as Vector3).z <= (spots[0] as Vector3).z, "the outer member stands a bit further back")
+	for i in rows.size():
+		for j in range(i + 1, rows.size()):
+			var pa: Vector3 = rows[i][0]
+			var pb: Vector3 = rows[j][0]
+			_check(Vector2(pa.x - pb.x, pa.z - pb.z).length() > float(rows[i][1]) + float(rows[j][1]) + 0.05,
+				"the round platforms %d and %d stand apart" % [i, j])
+	_check(Lobby.PLATFORM_R > Lobby.PLATFORM_R_MEMBER and Lobby.LINEUP_TOP > 0.0 and Lobby.LINEUP_TOP < Lobby.PODIUM_TOP,
+		"the hero's platform is the largest; the platforms are low discs")
+	var o: Color = Lobby.MEMBER_COLORS[1]
+	var pu: Color = Lobby.MEMBER_COLORS[0]
+	var y: Color = Lobby.MEMBER_COLORS[2]
+	var bl := Lobby.HERO_RING
+	_check(bl.b > 0.9 and bl.r < 0.3 and o.r > 0.9 and o.g > 0.3 and o.g < 0.6 and o.b < 0.2 and pu.b > 0.8 and pu.r > 0.5 and pu.g < 0.5
+		and y.r > 0.9 and y.g > 0.7 and y.b < 0.3, "the rings: the hero blue, the others orange (left), purple (right), yellow (far right)")
+	for c: Color in Lobby.MEMBER_COLORS + [Lobby.HERO_RING]:
+		_check(c.r <= 1.0 and c.g <= 1.0 and c.b <= 1.0, "a ring colour within 0..1 (the renderer clamps brighter)")
+	_check(Lobby.MEMBER_SCALE < 1.0 and Lobby.MEMBER_SCALE > 0.9, "members a touch smaller than the hero")
+	# ADD: on the right while a place is free (alone it opens FRIENDS > PLAYERS)
+	_check(Lobby.add_shown(false, false, false, 0) and Lobby.add_shown(false, true, false, 2, 4) and Lobby.add_shown(false, true, false, 3, 4)
+		and not Lobby.add_shown(false, true, false, 4, 4) and not Lobby.add_shown(true, false, false, 0) and not Lobby.add_shown(true, true, false, 2, 4)
+		and Lobby.add_shown(false, true, true, 4, 4), "ADD shows while a place is free, never under the TEAM box (a room keeps it)")
 	_check(Lobby.fill_needed(2, 1) and not Lobby.fill_needed(2, 2) and not Lobby.fill_needed(2, 3) and not Lobby.fill_needed(2, 4)
 		and Lobby.fill_needed(4, 1) and Lobby.fill_needed(4, 3) and not Lobby.fill_needed(4, 4),
 		"FILL EMPTY PLACES matters only for a group smaller than one team (a whole team searches for opponents)")
@@ -99,19 +134,34 @@ func _placement() -> void:
 		and not LobbyDialogs.team_rows_shown("lonewolf", true, true, true) and not LobbyDialogs.team_rows_shown("lonewolf", false, false, false),
 		"the TEAM panel's code and ticks: in LONE WOLF with online teams, not in a room")
 	_check(Game.DEFAULT_SETTINGS.has("team_fill") and bool(Game.DEFAULT_SETTINGS.team_fill), "FILL EMPTY PLACES is on by default")
-	for i in Lobby.MEMBER_SPOTS.size():
-		var p: Vector3 = Lobby.MEMBER_SPOTS[i]
-		_check(p.z < -0.3 and p.x > 0.5, "member spot %d stands behind and right of the hero (%s)" % [i, str(p)])
-		if p.y > 0.0:
-			_check(Vector2(p.x, p.z).length() < 0.86, "member spot %d on the podium stays on it" % i)
-	_check(Lobby.MEMBER_SCALE < 1.0, "members are a bit smaller than the hero")
 	var a := Lobby.member_slots({}, ["x", "y", "z"])
 	_check(a == {"x": 0, "y": 1, "z": 2}, "members take the spots in join order (%s)" % str(a))
-	var b := Lobby.member_slots(a, ["y", "z"])
-	_check(b == {"y": 1, "z": 2}, "the others keep their spots when one leaves (%s)" % str(b))
-	var c := Lobby.member_slots(b, ["y", "z", "w"])
-	_check(c.w == 0 and c.y == 1, "a new member takes the free spot")
+	var b2 := Lobby.member_slots(a, ["y", "z"])
+	_check(b2 == {"y": 1, "z": 2}, "the others keep their spots when one leaves (%s)" % str(b2))
+	var c2 := Lobby.member_slots(b2, ["y", "z", "w"])
+	_check(c2.w == 0 and c2.y == 1, "a new member takes the free spot")
 	_check(Lobby.member_slots({}, ["a", "b", "c", "d"]).size() == 3, "never more than 3")
+	_plates()
+
+
+## The line-up's name plates (LobbyPlate in the row's look): a member's plate as wide as its name
+## within ROW, the player's own a little larger; the row's look is set by the lobby only.
+func _plates() -> void:
+	var m := LobbyPlate.make(null, null, false)
+	m.member_id = "x"
+	m.show_member("KITE", 3, false, false)
+	var alone := m.size
+	m.lineup = true
+	_check(m.size.y == LobbyPlate.ROW.y and m.size.x >= 120.0 and m.size.x <= LobbyPlate.ROW.x and m.size != alone,
+		"a member's plate in the row: one row high, as wide as its name (%s)" % str(m.size))
+	m.show_member("A_VERY_LONG_PLAYER_NAME_X", 3, false, false)
+	_check(m.size.x == LobbyPlate.ROW.x, "a long name stops at the widest plate (cut with an ellipsis)")
+	var h := LobbyPlate.make(null, null, true)
+	h.show_member("NIGHT_HOWL", 5, true, true)
+	_check(h.fit_size(true).y == LobbyPlate.ROW_HERO.y and h.fit_size(true).y > m.size.y and h.fit_size(false) == h.size,
+		"the player's own plate in the row is a little larger; its size for either look without switching")
+	m.free()
+	h.free()
 
 
 func _lists() -> void:
@@ -145,11 +195,15 @@ func _real_api() -> void:
 	c.group = {}
 	_check(LobbyTeam.is_leader() and not LobbyTeam.in_group() and not LobbyTeam.is_member() and LobbyTeam.members().is_empty(),
 		"a solo leads itself")
+	_check(LobbyTeam.players() == 0, "a solo: no group players")
+	c.group = {"gid": "g0", "members": "broken"}
+	_check(LobbyTeam.players() == 0, "a group whose members are not a list counts none")
 	c.group = {"gid": "g1", "leader": "other", "status": "idle", "mode": "lonewolf", "size": 2, "members": [
 		{"id": "other", "name": "BOSS", "bundle": "default", "team": 0, "slot": 0}, {"id": c.my_id, "name": "ME", "bundle": "default", "team": 0, "slot": 1}]}
 	var m := LobbyTeam.members()
 	_check(LobbyTeam.in_group() and LobbyTeam.is_member() and m.size() == 2 and m[0].leader and String(m[0].name) == "BOSS" and m[1].me,
 		"a member: the leader first (%s)" % str(m))
+	_check(LobbyTeam.players() == 2, "the group's players counted (%d)" % LobbyTeam.players())
 	c.search_found = 3
 	c.search_needed = 4
 	_check(LobbyTeam.search_progress() == [3, 4], "the search's progress")
@@ -738,8 +792,11 @@ func _presence() -> void:
 	_check(not hi.has("im") and String(hi.get("t", "")) == "hi", "in the lobby the announce carries no IN A MATCH flag")
 	other.in_session = true
 	hi = other.hello_msg()
-	# (eight fields: the six of before, and the announce's time and signature)
-	_check(bool(hi.get("im", false)) and hi.keys().size() == 8,
+	# (eight fields: the six of before, and the announce's time and signature; and "nw" while this
+	# phone lists nobody, the lobby's own flag)
+	var fields := hi.keys()
+	fields.erase("nw")
+	_check(bool(hi.get("im", false)) and fields.size() == 8 and hi.get("nw", true) == true,
 		"in a match the announce says so (\"im\"), and nothing of the session")
 	other.in_session = false
 	var changed := [0]

@@ -149,8 +149,9 @@ describe('/v1/me', () => {
     const me = (await get(env, b, '/v1/me')).body;
     assert.deepEqual([me.id, me.coins, me.paid_coins, me.active], [b.id, 190, 0, tid]);
     assert.equal(me.ledger.length, LEDGER_SHOWN);
-    assert.deepEqual(me.ledger[0], { d: -10, kind: 'fee', ref: tid, at: T0, bal: 190 });
-    assert.deepEqual(me.ledger[1], { d: 5, kind: 'refund', ref: me.ledger[1].ref, at: T0, bal: 200 });
+    assert.deepEqual(me.ledger[0], { d: -10, w: 0, kind: 'fee', ref: tid, at: T0, bal: 190 });
+    assert.deepEqual(me.ledger[1], { d: 5, w: 0, kind: 'refund', ref: me.ledger[1].ref, at: T0, bal: 200 });
+    assert.equal(me.win_coins, 0);
     assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM ledger WHERE pid = ?', b.id).n, 26);
     assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM ledger WHERE pid = ?', a.id).n, 1, 'creates and cancels cost the host nothing');
     void MIN;

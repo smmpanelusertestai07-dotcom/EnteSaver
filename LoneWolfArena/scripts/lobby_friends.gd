@@ -73,11 +73,13 @@ func _init(owner_lobby: Lobby) -> void:
 
 
 ## The lobby is up: listen to the online service and go online; an online match that was called
-## off (Game.match_notice) is explained once.
+## off (Game.match_notice) is explained once, and so is progress that came back from this phone's
+## restore copy (_say_welcome_back).
 func on_lobby_ready() -> void:
 	_connect_net(Game.cloud_service())
 	lobby.dialogs.modal_closed.connect(_on_modal_closed, CONNECT_DEFERRED)
 	Server.open_changed.connect(_on_open_changed)      # (the room list marks its PAID rows)
+	Server.config_changed.connect(_on_config_changed)  # (a paid room's create page takes new fees)
 	# Online presence starts with the lobby, so friends and other players see this phone online
 	# as soon as the game is open.
 	Game.cloud_service().start_lobby()
@@ -87,12 +89,24 @@ func on_lobby_ready() -> void:
 	if Game.match_notice.size() == 2:
 		lobby.dialogs.notice.call_deferred(String(Game.match_notice[0]), String(Game.match_notice[1]))
 	Game.match_notice = []
+	if Game.cloud_service().restore.notice:
+		_say_welcome_back.call_deferred()
 	# Back from a match that a custom room started: the same room again (its host opens it with the
 	# same ID, a player asks to be let in again and waits for the host).
 	var cloud := Game.cloud_service()
 	if not resuming and not cloud.in_session and cloud.room_resume():
 		_room_join_code = cloud.room_code if cloud.room_code != "" else cloud.joining_code()
 		_back_to_room.call_deferred()
+
+
+## WELCOME BACK, once and quietly (a toast): this phone's progress came back from its restore copy
+## after the login was gone (DeviceRestore; the login says it itself when it was still open).
+func _say_welcome_back() -> void:
+	var back := Game.cloud_service().restore
+	if back.notice and is_instance_valid(lobby) and lobby.is_inside_tree():
+		back.notice = false
+		Game.mark("welcome back")
+		LobbyNet.toast(lobby, "WELCOME BACK", "YOUR PROGRESS WAS RESTORED", func() -> void: pass)
 
 
 ## The room this phone came back to after its match (on_lobby_ready): its page. Something in front
@@ -145,6 +159,8 @@ func on_lobby_exit() -> void:
 	lan.on_lobby_exit()
 	if Server.open_changed.is_connected(_on_open_changed):
 		Server.open_changed.disconnect(_on_open_changed)
+	if Server.config_changed.is_connected(_on_config_changed):
+		Server.config_changed.disconnect(_on_config_changed)
 	var cloud := Game.cloud
 	if cloud == null:
 		return
@@ -203,8 +219,8 @@ func process(delta: float) -> void:
 
 # ---------------------------------------------------------------- online 1 vs 1 (Cloud)
 
-## The ONLINE window (LONE WOLF's START and the ONLINE 1 VS 1 menu row open it). No account: a
-## free public relay carries end-to-end encrypted messages (see Cloud). Tabs: ONLINE (players
+## The ONLINE window (LONE WOLF's START and the ONLINE 1 VS 1 menu row open it). The game's own
+## relay carries end-to-end encrypted messages (see Cloud). Tabs: ONLINE (players
 ## online now, then every player with a card), FRIENDS (your ID, search, requests, friends) and
 ## CUSTOM ROOM. Players show up by name; DUEL 1 VS 1 sends a challenge, the other phone accepts
 ## or declines. This window listens to the player cards while it is open (PROFILE's BLOCKED does
@@ -237,6 +253,9 @@ static func requests_caption(n: int) -> String:
 
 func open(kind := "online", back := false) -> void:
 	var cloud := Game.cloud_service()
+	if kind == "rooms" and Server.update_needed() and cloud.room_code == "" and cloud.join_state == "":
+		LobbyCoins.update_panel(lobby)   # (a version the server no longer takes: no online rooms until the update)
+		return
 	if kind == "rooms" and (cloud.room_code != "" or cloud.join_state in ["asking", "in"]):
 		kind = "room"                    # in a room (or on the way into one): CUSTOM ROOM is that room
 	elif kind == "rooms" and cloud.join_state != "":
@@ -615,6 +634,9 @@ func _paid_error(err: String, kind: String) -> void:
 	if err == "coins":
 		LobbyCoins.not_enough(lobby, 0, open.bind(kind))      # (with ADD COINS)
 		return
+	if err in ["maintenance", "off"]:
+		LobbyCoins.closed_notice(lobby, "paid", open.bind(kind))   # (NOT AVAILABLE RIGHT NOW and why)
+		return
 	var text := ServerApi.err_text(err if err != "" else "net")
 	var m := lobby.dialogs.modal
 	if _net_kind == kind and m != null and is_instance_valid(m) and _net_list and is_instance_valid(_net_list) and not RoomPage.asking(self):
@@ -624,22 +646,31 @@ func _paid_error(err: String, kind: String) -> void:
 
 
 ## CREATE on the CUSTOM ROOM page: the create form of a free room (no fee) or, from PAID CUSTOM, of a
-## paid one (its fee row 5 .. 50, no FREE: the last fee picked, 10 at first).
+## paid one (its fee row: the server's fees, no FREE; the last fee picked while the server still
+## takes it, else Server.pick_fee's: 10 at first). Paid rooms closed (switched off, a maintenance):
+## NOT AVAILABLE RIGHT NOW and why instead.
 func create_page(paid: bool) -> void:
+	if paid and Server.closed_why("paid") != "":
+		LobbyCoins.closed_notice(lobby, "paid", open.bind("rooms"))   # (switched off, or a maintenance)
+		return
 	room_draft.paid = paid
 	if not paid:
 		room_draft.fee = 0
-	elif not int(room_draft.get("fee", 0)) in ServerApi.FEES:
-		room_draft.fee = 10
+	else:
+		room_draft.fee = Server.pick_fee(int(room_draft.get("fee", 0)))
 	if paid:
 		room_draft.public = true
 	open("room")
 
 
-## JOIN on a PAID CUSTOM card: a full one says so, NOT ENOUGH COINS asks for coins first; else as an
-## invite's JOIN: the password asked when it has one, the fee asked and paid, the room joined (at
-## the host's listed card when this phone has it, else by the room's ID).
+## JOIN on a PAID CUSTOM card: paid rooms closed say NOT AVAILABLE RIGHT NOW and why, a full one says
+## so, NOT ENOUGH COINS asks for coins first; else as an invite's JOIN: the password asked when it
+## has one, the fee asked and paid, the room joined (at the host's listed card when this phone has
+## it, else by the room's ID).
 func join_paid(pc: Dictionary) -> void:
+	if Server.closed_why("paid") != "":
+		LobbyCoins.closed_notice(lobby, "paid", open.bind("rooms"))   # (switched off, or a maintenance)
+		return
 	if int(pc.get("paid", 0)) >= int(pc.get("total", 2)):
 		note("ROOM %s IS FULL" % String(pc.get("code", "")))
 		return
@@ -694,7 +725,8 @@ func _ask_leave_group(then: Callable, back_to: String) -> void:
 ## The row is the room of ITS HOST (the card of the row's "id"), never another card that carries
 ## the same ID: a made-up card with a listed room's ID would otherwise take the join. A typed ID
 ## that two listed cards carry picks neither: the player taps the one they mean.
-func room_tapped(row: Dictionary, typed := false) -> void:
+## sheet: the JOIN of the room's VIEW DETAILS (RoomDetails): no row moved under that finger.
+func room_tapped(row: Dictionary, typed := false, sheet := false) -> void:
 	var hub := NetRooms.hub()
 	var code := String(row.get("code", ""))
 	var e := hub.by_code(code) if typed else hub.card_of(String(row.get("id", "")))
@@ -704,7 +736,7 @@ func room_tapped(row: Dictionary, typed := false) -> void:
 	if typed and hub.with_code(code) > 1:
 		note("MORE THAN ONE ROOM SAYS ID %s: TAP THE ONE YOU MEAN IN THE LIST" % code)
 		return
-	if not typed and Time.get_ticks_msec() - hub.moved_ms < TAP_GUARD_MS:
+	if not typed and not sheet and Time.get_ticks_msec() - hub.moved_ms < TAP_GUARD_MS:
 		note("THE LIST JUST MOVED: TAP THE ROOM AGAIN")
 		return
 	if NetRooms.is_full(e):
@@ -794,6 +826,11 @@ func create_room() -> void:
 	rules.name = RoomRules.clean_name(String(room_draft.name)) if RoomRules.clean_name(String(room_draft.name)) != "" \
 		else RoomRules.default_name(String(Game.profile.name))
 	var fee := int(room_draft.get("fee", 0)) if bool(room_draft.get("paid", false)) else 0
+	if fee > 0 and not fee in Server.fees():
+		room_draft.fee = Server.pick_fee(fee)      # (the owner changed the fees: the page shows the new ones)
+		redraw_room()
+		note(ServerApi.FEE_GONE_TEXT)
+		return
 	if fee > 0:
 		if LobbyCoins.short_of(fee):
 			LobbyCoins.not_enough(lobby, fee, open.bind("room"))
@@ -822,6 +859,9 @@ func _create_paid(p: String, rules: Dictionary, fee: int) -> void:
 			"rules": RoomRules.text(rules), "public": true, "pw": p != ""}, func(ok: bool, _data: Dictionary, err: String) -> void:
 		_creating = false
 		if not is_instance_valid(lobby) or not lobby.is_inside_tree():
+			return
+		if not ok and err == "bad":
+			_fee_gone()                  # (a fee the server no longer takes: the settings come again soon)
 			return
 		if not ok:
 			_paid_error(err, "room")
@@ -914,13 +954,7 @@ func _refresh_friends() -> void:
 	var blocked := Game.blocked_ids()
 	var listed := peers.keys().filter(func(i: String) -> bool: return not blocked.has(i))     # blocked players are left out
 	if cloud.status != "online":
-		match cloud.status:
-			"preparing":
-				_net_status.text = "GETTING READY..."
-			"connecting":
-				_net_status.text = "CONNECTING..."
-			_:
-				_net_status.text = "NO INTERNET: RETRYING... OR TAP PLAY WITHOUT INTERNET"
+		_net_status.text = cloud.offline_line()       # (getting ready, connecting, no internet, or why the relay said no)
 	elif waiting != "":
 		_net_status.text = "WAITING FOR %s TO ACCEPT..." % waiting
 	elif _net_note != "":
@@ -957,7 +991,7 @@ func _refresh_friends() -> void:
 		var my2 := lobby.dialogs.modal.find_child("MyIdPart2", true, false) as Label
 		if my2:
 			my2.text = part2_text(cloud.my_id)
-	var sig := waiting + "|" + _net_kind + "|" + _friend_query + "|" + cloud.status
+	var sig := waiting + "|" + _net_kind + "|" + _friend_query + "|" + cloud.status + "|" + cloud.relay_refused
 	for id in peers:
 		sig += "|%s:%s%s" % [id, peers[id].name, ":m" if cloud.peer_in_match(String(id)) else ""]
 	sig += "|f%d|r%s|o%d|d%d|b%s" % [(Game.profile.friends as Dictionary).size(), ",".join(PackedStringArray(cloud.friend_requests.keys())),
@@ -1195,12 +1229,16 @@ func _who_button(id: String, text: String) -> Button:
 
 
 ## DUEL 1 VS 1 (a list row or a player card): challenges the player, or cancels the challenge
-## that is waiting for an answer.
+## that is waiting for an answer. A version the server no longer takes challenges nobody: UPDATE
+## NEEDED instead (as START's online modes).
 func challenge(id: String) -> void:
 	var sv := Game.cloud_service()
 	_net_note = ""
 	if sv.waiting_for() != "":
 		sv.cancel_invite()
+	elif Server.update_needed():
+		LobbyCoins.update_panel(lobby)
+		return
 	elif not sv.invite(id):
 		_net_note = "COULD NOT SEND THE REQUEST, TRY AGAIN"
 	_net_sig = "-"
@@ -1380,9 +1418,13 @@ static func group_invite_text(who: String) -> String:
 
 ## A GROUP INVITE came in (Cloud.group_invited): the popup at once, unless the open one is busy or a
 ## match loads; then it shows when that popup closes (_on_modal_closed), as a duel challenge does.
+## A version the server no longer takes never joins by itself (its ACCEPT says UPDATE NEEDED).
 func _on_group_invited(who: String) -> void:
 	# The social panel's status (LobbySocial): JOIN ME ANYTIME joins at once, BUSY declines.
-	match LobbySocial.invite_answer(LobbySocial.status()) if not lobby.start_btn.disabled else "ask":
+	var said := LobbySocial.invite_answer(LobbySocial.status()) if not lobby.start_btn.disabled else "ask"
+	if said == "accept" and Server.update_needed():
+		said = "ask"
+	match said:
 		"accept":
 			Game.cloud_service().answer_group_invite(true)
 			LobbyNet.toast(lobby, "YOU JOINED %s'S TEAM" % who, "JOIN ME ANYTIME", func() -> void: pass)
@@ -1400,6 +1442,8 @@ func _on_group_invited(who: String) -> void:
 
 ## GROUP INVITE: "<NAME> invites you to their group", BLOCK (asked first), DECLINE (also X and
 ## back) and ACCEPT (Cloud.answer_group_invite(true): this player joins the group; no match starts).
+## A version the server no longer takes: ACCEPT declines it (the leader hears at once) and shows
+## UPDATE NEEDED, as START's online modes do.
 func _show_group_invite(who: String) -> void:
 	_net_list = null
 	var v := lobby.dialogs.open_modal("GROUP INVITE", 680.0)
@@ -1429,6 +1473,10 @@ func _show_group_invite(who: String) -> void:
 	var yes := UI.button("ACCEPT", 22, "primary", Vector2(190, 56))
 	yes.name = "AcceptButton"
 	yes.pressed.connect(func() -> void:
+		if Server.update_needed():
+			Game.cloud_service().answer_group_invite(false)
+			LobbyCoins.update_panel(lobby)
+			return
 		Game.cloud_service().answer_group_invite(true)
 		lobby.dialogs.close_modal())
 	row.add_child(block)
@@ -1477,7 +1525,9 @@ static func challenge_text(who: String, team: Dictionary) -> Array:
 
 
 ## DUEL CHALLENGE (or TEAM INVITE): DECLINE, ACCEPT, and BLOCK for someone who keeps challenging
-## (asked first). X and Android back decline too, so the challenger hears at once.
+## (asked first). X and Android back decline too, so the challenger hears at once. A version the
+## server no longer takes: ACCEPT declines it (the challenger hears at once) and shows UPDATE
+## NEEDED, as START's online modes do.
 func _show_challenge(who: String) -> void:
 	_net_list = null
 	var words := challenge_text(who, invite_team(Game.cloud_service()))
@@ -1502,6 +1552,10 @@ func _show_challenge(who: String) -> void:
 	var yes := UI.button("ACCEPT", 22, "primary", Vector2(190, 56))
 	yes.name = "AcceptButton"
 	yes.pressed.connect(func() -> void:
+		if Server.update_needed():
+			Game.cloud_service().answer(false)
+			LobbyCoins.update_panel(lobby)
+			return
 		yes.disabled = true
 		UI.set_caption(yes, "CONNECTING")
 		Game.cloud_service().answer(true))
@@ -1681,6 +1735,45 @@ func _on_rooms_changed() -> void:
 func _on_open_changed() -> void:
 	if _net_kind == "rooms" and _net_list and is_instance_valid(_net_list):
 		_refresh_friends()
+
+
+## The server's settings changed (Server.config_changed): a paid room's create page that shows other
+## fees than the server's now, or a fee it no longer takes, is drawn again with the fees of now (the
+## fee picked kept when the server still takes it, else Server.pick_fee's), saying so.
+func _on_config_changed() -> void:
+	if not _paid_form_open():
+		return
+	var fee := int(room_draft.get("fee", 0))
+	var shown: Array = []
+	for r in lobby.dialogs.modal.find_children("RoomFee_*", "", true, false):
+		shown.append(int(String(r.name).get_slice("_", 1)))
+	shown.sort()
+	if shown == Server.create_fees(true) and fee in shown:
+		return
+	var note_was := _net_note
+	room_draft.fee = Server.pick_fee(fee)
+	redraw_room()
+	if room_draft.fee != fee:
+		note(ServerApi.FEE_GONE_TEXT)
+	elif note_was != "":
+		note(note_was)
+
+
+## A paid room's create page is the page on screen (not a room, not a question over it).
+func _paid_form_open() -> bool:
+	var m := lobby.dialogs.modal if lobby and lobby.dialogs else null
+	var cloud := Game.cloud_service()
+	return m != null and is_instance_valid(m) and m.has_meta("rooms_live") and _net_kind == "room" and bool(room_draft.get("paid", false)) \
+		and cloud.room_code == "" and cloud.join_state == "" and not RoomPage.asking(self)
+
+
+## CREATE PAID ROOM answered 400 "bad" (the server no longer takes this fee; the settings come again
+## soon and the page follows them, _on_config_changed): said on the create page, else in a notice.
+func _fee_gone() -> void:
+	if _paid_form_open():
+		note(ServerApi.FEE_GONE_TEXT)
+	else:
+		lobby.dialogs.notice("PAID CHALLENGE", ServerApi.FEE_GONE_TEXT)
 
 
 ## A room's players or places changed (its group): the room tab follows.

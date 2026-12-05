@@ -28,10 +28,12 @@ extends RefCounted
 ##    status() says it cannot go; a tap on it dimmed shows the same reason: RoomStartWhy). A player
 ##    who is not the host sees the status in START's place (RoomWait). No READY step.
 ##  * A PAID CUSTOM room (its challenge on the game's server, ServerApi): the top bar's ENTRY chip
-##    between this phone's strip and the title (RoomPaid: our coin, "ENTRY 20", "POOL 80", and PAID,
+##    between this phone's strip and the title (RoomPaid: our gem and "PRIZE 80" (diamonds), our coin
+##    and "ENTRY 20" (coins), and PAID,
 ##    or TAP TO PAY for a player in it whose fee is not paid: the fee asked and paid, LobbyFriends.
 ##    pay_in_room); the host's INVITE ALL ONLINE left of INVITE (RoomInviteAll: once, then INVITED;
-##    every player online with PAID CHALLENGE INVITES on gets the room's popup); the host's START
+##    every player online with PAID CHALLENGE INVITES on gets the room's popup); left of the host's
+##    START, when its own fee is taken (RoomFeeWhen: RoomCreate.HOST_FEE_LINE); the host's START
 ##    sends the seated players and their sides first (ServerApi.start_challenge with roster_from)
 ##    and starts the match only when the server took them ("unpaid": who has not paid, by name).
 
@@ -778,13 +780,16 @@ static func _action_row(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 			go.call())
 	root.add_child(start)
 	if not Server.room_paid(Game.cloud_service()).is_empty() and bool(paid_state(Game.cloud_service()).get("host", false)):
-		var fee_note := UI.label(RoomCreate.HOST_FEE_LINE, 14, UI.ACCENT, "bold")
+		var fee_note := UI.label(RoomCreate.HOST_FEE_LINE.replace(". ", ".\n"), 14, UI.ACCENT, "bold")   # (a sentence a line)
 		fee_note.name = "RoomFeeWhen"
 		fee_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		fee_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_corner(fee_note, 300.0, 52.0)
-		fee_note.offset_top -= 84.0
-		fee_note.offset_bottom -= 84.0
+		fee_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		# between the voice glyphs and START, on START's middle: INVITE's row above stays clear
+		_corner(fee_note, 0.0, 78.0)
+		fee_note.anchor_left = INFO_W
+		fee_note.offset_left = 26.0 + 56.0 * 2.0 + 14.0 + 16.0      # (RoomVoice's right end, a gap)
+		fee_note.offset_right = -8.0 - 300.0 - 14.0                 # (START's left end, a gap)
 		fee_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		root.add_child(fee_note)
 	# dimmed, a tap says why (the same line as the players panel's head)
@@ -818,14 +823,15 @@ static func paid_state(cloud: Cloud) -> Dictionary:
 	return {"fee": int(c.fee), "size": int(c.size), "host": false, "paid": false, "card": c}
 
 
-## The PAID parts: the ENTRY chip in the top bar (RoomPaid; shown while the room is a paid one,
-## follow_status) and the host's INVITE ALL ONLINE (RoomInviteAll).
+## The PAID parts: the PRIZE (diamonds) and ENTRY (coins) chip in the top bar (RoomPaid; shown while
+## the room is a paid one, follow_status) and the host's INVITE ALL ONLINE (RoomInviteAll).
 static func _paid_parts(lf: LobbyFriends, root: Control, cloud: Cloud, host: bool) -> void:
 	var chip := Button.new()
 	chip.name = "RoomPaid"
 	chip.focus_mode = Control.FOCUS_NONE
 	chip.position = Vector2(360, 6)
 	chip.size = Vector2(300, 60)
+	chip.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS     # (the prize's gem)
 	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		chip.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	var ps := paid_state(cloud)
@@ -842,7 +848,8 @@ static func _paid_parts(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 		chip.draw_polyline(pts, Color(UI.ACCENT, 0.85), 1.5)
 		PrizeBanner.draw_paid_icon(chip, Vector2(28, sz.y * 0.5 + 1.0), 38.0, PrizeBanner.glint_at(Time.get_ticks_msec(), PrizeBanner.GLINT_S))
 		var fee := int(now.fee)
-		HudDraw.text(chip, "POOL %d" % ServerApi.pool(fee, int(now.size)), Vector2(54, 20), 20, UI.ACCENT, 0, 0, "heavy")
+		LobbyCoins.draw_gem(chip, Vector2(61, 20), 7.5)
+		HudDraw.text(chip, "PRIZE UP TO %d" % ServerApi.pool(fee, int(now.size)), Vector2(73, 20), 19, LobbyCoins.GEM_BLUE, 0, 0, "heavy")     # (before START: every place's fee at most)
 		LobbyCoins.draw_coin(chip, Vector2(61, 43), 7.0)
 		HudDraw.text(chip, "ENTRY %d" % fee, Vector2(73, 43), 16, UI.TEXT, 0, 0, "bold")
 		if bool(now.paid):
@@ -886,14 +893,18 @@ static func _paid_parts(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 			else:
 				all.disabled = false
 				UI.set_caption(all, "INVITE ALL ONLINE")
-				lf.note(ServerApi.err_text(err))))
+				if err in ["maintenance", "off"]:
+					tell(lf, ServerApi.CLOSED_TEXT, Server.refused_why(err, "paid"))     # (and why: the server's text)
+				else:
+					lf.note(ServerApi.err_text(err))))
 	root.add_child(all)
 
 
 ## The host's START in a PAID room (paid_state: its fee paid, the challenge not started): the room's
 ## seated players and their sides go to the game's server first (ServerApi.start_challenge); `go`
 ## (the match's start) runs only when it took them. Anything else says why over the page ("unpaid":
-## the players who must pay or leave, by name).
+## the players who must pay or leave, by name; a maintenance or paid rooms switched off: NOT
+## AVAILABLE RIGHT NOW and why).
 static func start_paid(lf: LobbyFriends, start: Button, go: Callable) -> void:
 	var cloud := Game.cloud_service()
 	var members := cloud.group_members()
@@ -907,7 +918,7 @@ static func start_paid(lf: LobbyFriends, start: Button, go: Callable) -> void:
 			return
 		start.disabled = false
 		UI.set_caption(start, "START")
-		var why := ServerApi.err_text(err)
+		var why := Server.err_why(err, "paid")       # (a maintenance, paid rooms switched off: and why)
 		if err == "coins":
 			why = start_coins_text(int(Server.paid.get("fee", 0)))
 		if err == "unpaid":

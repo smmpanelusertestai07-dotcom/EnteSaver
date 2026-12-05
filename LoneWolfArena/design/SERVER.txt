@@ -1,37 +1,49 @@
-WOLF ARENA SERVER (v1): guest accounts, coins, PAID CUSTOM challenges
-=====================================================================
+WOLF ARENA SERVER (v1): guest accounts, two wallets, PAID CUSTOM challenges, the game's relay
+=============================================================================================
 
 WHY AND WHAT
-- Matches stay phone-to-phone (Cloud / the relays, as now). The server only keeps what must not
-  live on a phone: the player's account (by its guest id), the COINS, and the PAID CUSTOM
-  challenges (entry fees held by the server, refunds, the prize). The server is the only place a
-  coin balance changes.
-- Hosting: one Cloudflare Worker (free plan) + one D1 database (SQLite). Code: LoneWolfArena/server/
-  (a .gdignore keeps Godot out of it; it is never part of the APK).
+- Matches stay phone-to-phone (Cloud / the relay). The server only keeps what must not live on a
+  phone: the player's account (by its guest id), the COINS in two wallets (WALLETS), the PAID
+  CUSTOM challenges (entry fees held by the server, refunds, the prize), coin orders (BUY COINS),
+  withdrawal requests, gifts between players, a phone's restore blob and the owner's runtime
+  settings. The server is the only place a coin balance changes.
+- Hosting: Cloudflare Workers (free plan) and one D1 database ("wolf-arena", SQLite). Code:
+  LoneWolfArena/server/ (a .gdignore keeps Godot out of it; it is never part of the APK):
+    wa-api    src/: the JSON API (ENDPOINTS), its cron, the runtime settings (RUNTIME SETTINGS).
+    wa-relay  relay/: the game's own MQTT-over-WebSocket relay (THE RELAY), one Durable Object. It
+              reads the accounts and the runtime settings from D1 and writes nothing there.
+    wa-pay    pay/: the payment webhook's address, kept apart from the API: TranzUPI's form posts go
+              on to wa-api (a service binding); other calls are only recorded (table pay_events).
+    wa-admin  admin/: the owner's admin panel (ADMIN PANEL), a website under a secret path. Every
+              change it makes is one guarded D1 batch with its audit row.
+    wa-dl     dl/: the private download site of the APK (DOWNLOAD SITE), under a secret path; the
+              APK in Workers KV. It writes only its download counter to D1 (table downloads).
 - Players never log in. The account is the phone's existing guest identity: the RSA-2048 key
   Cloud makes (user://net_identity.key) and its id (Cloud.my_id = the first 32 hex characters of the
   SHA-256 of the public key's PEM text).
 - LEGAL NOTE: India's Online Gaming Act 2025 bans games where money (or anything bought with money)
   is staked to win. Earlier versions kept bought coins apart ("paid_coins") and out of entry fees.
   Since 1.13.0, by the owner's decision on the live server, BUY COINS adds bought coins to the normal
-  `coins` of EVERY account and they can pay PAID CUSTOM entry fees (paid_coins stays 0; the game shows
-  one balance). That is a legal question for the owner, not a technical one. WITHDRAW is a TEST MODE
-  request that is only recorded: no money is sent.
+  `coins` of EVERY account and they can pay PAID CUSTOM entry fees (paid_coins stays 0). That is a
+  legal question for the owner, not a technical one. WITHDRAW records a request that the owner pays
+  by hand: the server has no payout code and sends no money.
 
 LIMITS OF THE FREE PLAN (design for them)
 - 100,000 requests a day for the whole game (resets 05:30 IST); 10 ms CPU per request; D1 5 GB.
 - The client polls only while the lobby is on screen and the app is in the foreground (every 20 s),
   one request at a time. If the server is down or over the limit, the game works as before: coins
   show "--", PAID CUSTOM says the server can't be reached, free rooms are untouched.
+- wa-relay is one Durable Object for every phone (WebSocket Hibernation: an idle connection costs
+  nothing); its hourly alarm is a few cheap queries (THE RELAY, RETENTION).
 
 TRANSPORT
 - Base URL: ServerApi.BASE_URL (the Worker's workers.dev address); the environment variable
   LW_SERVER_URL overrides it (tests, a local `wrangler dev` on http://127.0.0.1:8787).
 - JSON in and out (UTF-8). Success: HTTP 200 {"ok": true, ...}. Failure: HTTP 4xx/5xx
-  {"ok": false, "err": "<code>"}; the client shows a short text per code (list at the end).
+  {"ok": false, "err": "<code>", ...}; the client shows a short text per code (list at the end).
 - Every response carries "now" (server unix ms).
 
-AUTH (every call except GET /v1/status)
+AUTH (every /v1 call except GET /v1/status, POST /v1/restore/find and GET /v1/pay/done)
 - Headers: X-WA-Id (32 lowercase hex: Cloud.my_id), X-WA-Ts (unix ms, decimal; must be greater than
   the last one the server took from this id), X-WA-Sig (base64 of the RSA signature).
 - Signed text (LF line ends, no trailing LF):
@@ -47,17 +59,157 @@ AUTH (every call except GET /v1/status)
   the first 32 hex of SHA-256(pk text). Every other call is checked against the key stored at hello.
 - Unknown id: 401 "hello" (the client calls hello, then repeats the call once). Bad signature: 401
   "sig". Ts not newer: 409 "ts" + "last" (the last ts taken; the client takes ts = max(now,
-  last + 1) and repeats once). An account whose coins a recovery moved away: 403 "closed".
+  last + 1) and repeats once). An account whose coins a recovery moved away: 403 "closed"; an
+  account the admin panel blocked: 403 "blocked" (ADMIN PANEL, BLOCK).
 - More than 60 calls a minute from one id (a fixed one-minute window): 429 "slow".
-- Bodies: a JSON object, at most 4 KB (413 "big"); a malformed body or field: 400 "bad". Unknown
-  path: 404 "route"; wrong method: 405 "method"; a server fault: 500 "server".
+- Bodies: a JSON object, at most 4 KB (POST /v1/restore/save: 9 KB) (413 "big"); a malformed body or
+  field: 400 "bad". Unknown path: 404 "route"; wrong method: 405 "method"; a server fault: 500
+  "server".
 
-ENDPOINTS
-GET  /v1/status                      -> {ok, v: 1, test_mode, fees: [5,10,20,30,40,50], now}
-POST /v1/hello {pk, name, ver}       -> {ok, id, coins, fresh, recovery, daily, now}
-     - Creates the account on first sight: coins = START_COINS (200 in test mode, else 0), fresh =
-       true, recovery = a one-time 12-letter code "ABCD-EFGH-JKLM" (letters without I and O; shown
-       once; the server keeps only its hash). Later hellos: fresh = false, recovery = "".
+RUNTIME SETTINGS (src/settings.js; the contract's part B: the owner changes them in the admin panel
+and the server and every phone with a game that reads them follow, with no game update; 1.13.0 and
+older read none of them: OLD GAMES below)
+- Table `config` (k TEXT PRIMARY KEY, v TEXT NOT NULL = JSON, at, by): one row per key that was ever
+  changed. A key with no row, or whose stored value does not pass its check, has its default: a bad
+  row can never break the game, and reading the settings never throws.
+- An isolate reads the table at most once every 30 s (SETTINGS_TTL), so a change is everywhere within
+  about 30 s. When the read fails it keeps the values it knew (else the defaults) and asks again 5 s
+  later (SETTINGS_RETRY). The relay reads chat_keep_h the same way at its hourly alarm.
+- GET /v1/status shows all of them as `cfg` (every setting is public).
+    key               default                  a value is taken when it is
+    fees              [5,10,20,30,40,50]       1..8 different whole numbers 1..100000 (kept rising)
+    packs             p10: 10 coins, "10.00"   1..8 {id: 1..12 of a-z 0-9, each id once, coins
+                      p50: 50, "50.00"         1..1000000, inr "1.00".."100000.00"; 10, "10" and
+                      p100: 100, "100.00"      "10.5" are taken and kept as "10.00", "10.50"};
+                      p500: 500, "500.00"      never the id c10, c100, c500 or c1000 (OLD GAMES)
+                                               (1 coin = Rs 1: BUY COINS below)
+    withdraw_amounts  [100]                    as fees (the owner: minimum 100, maximum 100 for now)
+    features          {buy, paid, withdraw,    an object; each switch given is true or false, one
+                      gift} all true           left out is on, other names are ignored
+    notice            ""                       one line of at most 120 characters (the lobby shows it)
+    maintenance       ""                       as notice; not "": the money routes are closed
+    min_version_code  0                        0..1000000 (a game with a lower code must update)
+    update_url        ""                       "" or an https:// address of at most 200 characters
+                                               (no user name or password, no quotes, spaces, <>)
+    chat_keep_h       24                       1..168 (hours the relay keeps an unread chat line)
+    max_accounts      MAX_ACCOUNTS (the        0..1000000 (all accounts, closed ones included)
+                      Worker variable), or 100
+    signup_bonus      10                       0..10000 (DEPOSIT coins of a NEW account; 0 = off)
+    gift_amounts      [1,5,10]                 as fees
+    gift_daily_max    50                       1..100000 (DEPOSIT coins one account may give away
+                                               in an IST day)
+    withdraw_min_bought 10                     0..100000 (whole rupees an account must have paid
+                                               for coins before it may withdraw; 0 = off: POST
+                                               /v1/withdraw, A WITHDRAWAL NEEDS A PURCHASE)
+- What they close (src/index.js; checked before the body is read and before the caller is checked):
+    paid      POST /v1/t/create, /v1/t/<tid>/join, /invite, /start
+    buy       POST /v1/buy
+    withdraw  POST /v1/withdraw
+    gift      POST /v1/gift
+    money     POST /v1/recover
+  maintenance (not "") closes all of them: 503 "maintenance" {msg: the text}. features.<gate> = false
+  closes its own routes: 403 "off" {what: "paid" | "buy" | "withdraw" | "gift"}. Never closed:
+  /v1/status, /v1/hello, every read (me, lobby, the open list, a challenge's page, /v1/tx, an
+  order's state), a challenge's leave and cancel (they give fees back), beat and result (a running
+  match goes on to its end), the restore calls, the payment webhook, /v1/pay/done and the cron.
+- OLD GAMES: 1.12.0 and 1.13.0 read none of these settings. They keep their own lists (room fees 5,
+  10, 20, 30, 40, 50; packs c10 = 10 coins for Rs 1, c100 = 100 for Rs 10, c500 = 500 for Rs 50,
+  c1000 = 1000 for Rs 100; withdrawals of 50 and 100) and show no notice, maintenance text or
+  update request (min_version_code and update_url cannot reach them). The server checks their
+  requests against the settings all the same: a fee, pack or amount the settings no longer have
+  gets 400 "bad" (1.13.0 says SERVER NOT REACHABLE; for a withdrawal, CHECK UPI ID), a part
+  switched off 403 "off" and maintenance 503 (both SERVER NOT REACHABLE); a pack changed under the
+  same id would be sold at its new coins and price while their button shows the old ones. With the
+  defaults their room fees all work; NONE of their packs is sold any more (1 coin = Rs 1, the
+  owner's decision of 5 Dec 2026: BUY COINS below), so an old phone cannot buy coins until it
+  updates (every BUY there says SERVER NOT REACHABLE, and nothing is charged); their withdrawal
+  of 50 fails (withdraw_amounts [100], the owner's choice), and 100 works only for an account
+  that has paid withdraw_min_bought rupees (Rs 10) for coins (POST /v1/withdraw, A WITHDRAWAL
+  NEEDS A PURCHASE: orders paid before count at their price, so a c100 order of Rs 10 is enough
+  and a c10 order of Rs 1 is Rs 1); any other gets 402 "buy" and nothing is taken (1.13.0 says
+  SERVER NOT REACHABLE, as for any code it does not know), and as an old game can buy nothing
+  any more, that player must update to buy first (1.12.0 has no WITHDRAW at all). A pack is
+  never sold under one of the ids c10, c100, c500, c1000 again: the check of `packs` refuses
+  them at any coins and price (src/config.js OLD_GAME_PACK_IDS), so the admin panel cannot save
+  one, and a row stored before that has one is bad (its default is in force). The admin panel's
+  SETTINGS page says this next to each of these settings.
+
+WALLETS (the contract's part A)
+- accounts.coins is the whole balance; accounts.win_coins is its WINNING part (paid match prizes,
+  the only coins that can be withdrawn, and only by an account that bought coins: POST
+  /v1/withdraw); DEPOSIT = coins - win_coins (bought coins, the welcome bonus, gifts, test coins).
+  The game shows WINNING as DIAMONDS and DEPOSIT as COINS (1 coin = 1 diamond = Rs 1); the server
+  keeps its names. accounts.bought_paise is no wallet: what the account paid for coins (with the
+  accounts restored into it), read only by the withdraw rule (POST /v1/withdraw, BOUGHT).
+- An entry fee takes DEPOSIT first and WINNING only for the rest (entries.win_amt = the WINNING part
+  of the fee), for a join and for the host's fee at START. Every refund gives each part back to the
+  wallet it came from. A prize goes to WINNING. A withdrawal takes WINNING only; a gift moves DEPOSIT
+  only; a recovery moves both parts.
+- Every answer that carries coins carries win_coins too. A ledger row's d is its change of coins,
+  w its change of win_coins (pd: of paid_coins, old rows only).
+- The money rules the tests check after every scenario (test/helpers.mjs audit): an account's coins
+  = the sum of its ledger d, win_coins = the sum of its w, 0 <= win_coins <= coins, its last row's
+  bal = coins; coins come into the game or leave it only through the kinds start, daily, bonus, buy,
+  test, withdraw, admin, admin_bonus, withdraw_back, writeoff; a match creates or loses nothing.
+
+ENDPOINTS (every answer also carries ok and now; [gate]: RUNTIME SETTINGS)
+GET  /v1/status                      -> {v: 1, test_mode, fees, cfg}
+     - fees = cfg.fees, a copy at the top; cfg: every runtime setting. 1.12.0 and 1.13.0 read only
+       test_mode here (RUNTIME SETTINGS, OLD GAMES).
+POST /v1/hello {pk, name, ver}       -> {id, coins, win_coins, bought, fresh, recovery, daily,
+                                          bonus}
+     - Creates the account on first sight: coins = START_COINS (200 in test mode, else 0) + the
+       welcome bonus, fresh = true, recovery = a one-time 12-letter code "ABCD-EFGH-JKLM" (letters
+       without I and O; shown once; the server keeps only its hash). Later hellos: fresh = false,
+       recovery = "", bonus = 0.
+     - bought (here and in me, lobby, an order's state, recover and withdraw): the account's
+       BOUGHT total in whole rupees (POST /v1/withdraw, BOUGHT); 0 for a new account. A game that
+       does not know it ignores it.
+     - WELCOME BONUS: cfg.signup_bonus DEPOSIT coins (default 10; 0 = off) with a ledger row (kind
+       'bonus', "Welcome bonus"), in the batch that makes the account, so a hello gives it once per
+       account at most: never to an account that exists, to a recovered one, or for a hello
+       repeated after a crash. bonus = what this call gave. The account cap below comes first: a
+       refused new account gets nothing. RESTORE COINS keeps it to one per player (next).
+     - ONE WELCOME BONUS PER PLAYER (the owner's rule, 5 Dec 2026; src/accounts.js recover): a
+       player on a new phone (or after a reset, when RESTORE finds nothing) gets the bonus for the
+       new account. When RESTORE COINS (POST /v1/recover) then moves an old account's coins onto
+       it and that old account ever had a welcome bonus (its own 'bonus' row, or the admin's BONUS
+       TO ALL with the reason "Welcome bonus", any case), the new account's own bonus goes back in
+       the same batch: a 'bonus' row of minus what is left of it (ref = the old account's id, note
+       "one per player"; COIN HISTORY: "Welcome bonus taken back (one per player)"). It comes from
+       DEPOSIT only, at most the DEPOSIT the account holds after the move (WINNING coins are never
+       touched); when that is less, the rest goes at a later recovery from an account that had a
+       bonus. Example: the old account's bonus 10 + the new one's 10 -> 10 coins, the old bonus
+       kept. A second recovery into the same account takes nothing more. Only each account's own
+       rows count, those since it was made (after an admin DELETE the phone's new account has the
+       same id, and the old rows stay). The new account may not be in a live challenge then (409
+       "busy" {mine: true}; one that is due is settled first): a fee it paid is DEPOSIT the
+       take-back cannot reach, and it comes back in full when the room ends, so the same restore
+       gives the same result whatever the timing.
+     - What the rule does not catch (the owner's call): a new account whose only welcome bonus came
+       from BONUS TO ALL keeps it (only 'bonus' rows go back); a phone that restores several old
+       accounts that each had a bonus keeps one more bonus for each one after the first (only its
+       own bonus goes back, once); an old account that never had a bonus of its own counts as none,
+       even when it holds one moved into it from a third account. A DELETEd account's phone gets
+       the bonus again (the old account's coins were written off: ADMIN PANEL, DELETE). DEPOSIT
+       away with a second player during the restore: the new account gifts its coins to a friend
+       (at most gift_daily_max, 50, a day), restores (its DEPOSIT is 0: nothing goes back), and the
+       friend gifts them back. Bonuses turned into WINNING first: the old and the new account (two
+       phones) play each other in a paid room before the restore; the winner's prize holds both
+       bonuses as WINNING, which nothing takes back (no restore is needed for that either). What
+       limits these: max_accounts counts closed accounts, each new account needs a hello (20 new
+       accounts an IP a day), and only an account that paid withdraw_min_bought rupees (Rs 10)
+       for coins can withdraw (POST /v1/withdraw, A WITHDRAWAL NEEDS A PURCHASE: the owner's
+       answer to two accounts of one person that play each other). That rule stops these only
+       while none of the accounts ever paid: an account that never paid cannot withdraw, but
+       whatever it loses in paid rooms to an account that bought Rs 10, or what RESTORE COINS
+       moves from it onto such an account, that account can withdraw. So one purchase of Rs 10
+       unlocks the bonuses of any number of accounts that never paid; it costs a farmer one
+       traceable UPI payment. The owner left all of these as they are while the server is a
+       private test of at most 100 accounts (5 Dec 2026): ask him again before max_accounts goes
+       above 100. Choices then: prizes won from accounts that never paid do not count as WINNING,
+       a withdrawal needs BOUGHT of at least its amount, a higher withdraw_min_bought, or no
+       welcome bonus (signup_bonus 0, a setting he can change at any time).
      - pk: the game's PEM text of an RSA-2048 key (exponent 65537, base64 in lines of 64, at most
        600 characters), else 400 "bad".
      - Updates name (1..16 printable chars, trimmed) and ver (the version name, <= 24 chars, or the
@@ -67,48 +219,51 @@ POST /v1/hello {pk, name, ver}       -> {ok, id, coins, fresh, recovery, daily, 
      - New accounts per IP (CF-Connecting-IP): 20 a day (carrier NAT puts many phones behind one
        IP), then 429 "accounts". No IP is stored: only the hex SHA-256 of (ip + "|" + IST date +
        "|" + IP_SALT) with its day; the cron deletes those rows after 2 days.
-     - At most 100 accounts in all (a private test): a NEW account past that is 403 "server_full"
-       (an account made before is never refused). The game then sends nothing signed for the rest
-       of the run (ServerApi.full), says SERVER IS FULL once over the lobby and on COINS / PAID
-       CUSTOM; PRACTICE and PLAY WITHOUT INTERNET go on.
-GET  /v1/me                          -> {ok, id, coins, paid_coins, active: tid|"", ledger: [{d, kind,
-                                          ref, at, bal}] (newest 20)}
-GET  /v1/lobby?since=<ms>            -> {ok, coins, active, invites: [CARD...] (max 5, newest first), now}
+     - At most cfg.max_accounts accounts in all (a private test; default 100). Closed accounts count
+       too: a recovery closes an account but it keeps its place, else the welcome bonus could be
+       collected again and again by recovering new accounts into one. A NEW account past that is
+       403 "server_full" (an account made before is never refused). The game then sends nothing
+       signed for the rest of the run (ServerApi.full), says SERVER IS FULL once over the lobby and
+       on COINS / PAID CUSTOM; PRACTICE and PLAY WITHOUT INTERNET go on.
+GET  /v1/me                          -> {id, coins, win_coins, paid_coins, bought, active: tid|"",
+                                          ledger: [{d, w, kind, ref, at, bal}] (newest 20)}
+GET  /v1/lobby?since=<ms>            -> {coins, win_coins, bought, active, invites: [CARD...]
+                                          (max 5, newest first)}
      - invites: open, public challenges whose host pressed INVITE ALL within INVITE_TTL (10 min)
        and after `since`, not hosted by the caller, not one the caller has an entry in (joined,
        left or refunded), not full, not timed out.
-GET  /v1/t/open                      -> {ok, list: [CARD...] (open public challenges, newest first, max 50)}
+GET  /v1/t/open                      -> {list: [CARD...] (open public challenges, newest first, max 50)}
      - ?code=NNNNNN: the open challenges with that room ID, public or not.
      CARD = {tid, host, host_name, name, code, fee, size, paid (players who paid), total (2 x size),
              pw (bool), rules (text), created, invited (ms or 0)}
-POST /v1/t/create {code, name, size, fee, rules, public, pw}
-                                     -> {ok, tid, coins}
-     - code: the custom room's 6-digit ID; size 1 | 2 | 4 (players a side); fee in FEES;
+POST /v1/t/create {code, name, size, fee, rules, public, pw}  [paid]
+                                     -> {tid, coins, win_coins}
+     - code: the custom room's 6-digit ID; size 1 | 2 | 4 (players a side); fee: one of cfg.fees;
        name 1..24 chars; rules <= 300 chars (RoomRules.text).
      - Nothing is taken at create (the host's fee is taken at START), but the host must have the
-       fee: 402 "coins". One active challenge per player (host or not): 409 "busy". It stays open at most OPEN_MAX (deadline =
-       created + 20 min).
-GET  /v1/t/<tid>                     -> {ok, t: CARD + {state, started, ended, pot, outcome, deadline},
+       fee: 402 "coins". One active challenge per player (host or not): 409 "busy". It stays open
+       at most OPEN_MAX (deadline = created + 20 min).
+GET  /v1/t/<tid>                     -> {t: CARD + {state, started, ended, pot, outcome, deadline},
                                           players: [{id, name, team, st, prize}],
                                           me: {st, team, prize} | null}
      state: "open" | "started" | "done" | "refunded". st (an entry): "paid" | "left" | "in" | "won"
      | "lost" | "refunded". outcome: {win_team: 0|1|-1, prize_each, winners: [id], why} once
      decided (why: votes | draw | split | novotes | noreport | nowinner | timeout | cancel).
      No such challenge: 404 "none" (also for every call below). A read settles it when due.
-POST /v1/t/<tid>/join {}             -> {ok, coins}       (pays the fee; open only; 409 "full" when
-                                                           paid == total; 409 "busy"; 402 "coins";
-                                                           a repeat answers ok; one who left may
-                                                           join again and pays again)
-POST /v1/t/<tid>/leave {}            -> {ok, coins}       (open only: the fee comes back; the host's
-                                                           leave is a cancel; not in it or out
-                                                           already: ok, nothing changes; after the
-                                                           start: 409 "state")
-POST /v1/t/<tid>/cancel {}           -> {ok, coins}       (host only, 403 "host"; open only:
+POST /v1/t/<tid>/join {}  [paid]     -> {coins, win_coins}  (pays the fee, DEPOSIT first; open only;
+                                                           409 "full" when paid == total; 409 "busy";
+                                                           402 "coins"; a repeat answers ok; one who
+                                                           left may join again and pays again)
+POST /v1/t/<tid>/leave {}            -> {coins, win_coins}  (open only: the fee comes back, each part
+                                                           to its wallet; the host's leave is a cancel;
+                                                           not in it or out already: ok, nothing
+                                                           changes; after the start: 409 "state")
+POST /v1/t/<tid>/cancel {}           -> {coins, win_coins}  (host only, 403 "host"; open only:
                                                            everybody's fee back; a repeat answers ok)
-POST /v1/t/<tid>/invite {}           -> {ok}              (host, open + public; once a challenge and
+POST /v1/t/<tid>/invite {}  [paid]   -> {}                  (host, open + public; once a challenge and
                                                            once every 5 min a host: 429 "invited")
-POST /v1/t/<tid>/start {roster: [{id, team}]}
-                                     -> {ok, pot, coins}
+POST /v1/t/<tid>/start {roster: [{id, team}]}  [paid]
+                                     -> {pot, coins, win_coins}
      - The host's own fee is taken now (coins: the host's balance after it); 402 "coins" when the
        host has not got it (the game says "You need <fee> coins to start this match" and the room
        stays open). A host's cancel before START costs nothing.
@@ -117,34 +272,189 @@ POST /v1/t/<tid>/start {roster: [{id, team}]}
        a team; both teams used (else 400 "bad").
      - Paid players not in the roster get their fee back. state -> started, pot = fee x roster,
        deadline = now + MATCH_MAX (30 min).
-POST /v1/t/<tid>/beat {}             -> {ok, state}       (a roster player, while started: every 30 s;
+POST /v1/t/<tid>/beat {}             -> {state}             (a roster player, while started: every 30 s;
                                                            403 "player"; 409 "state" once it ended)
 POST /v1/t/<tid>/result {win_team, cheat?}
-                                     -> {ok, settled, outcome?, coins}
+                                     -> {settled, outcome?, coins, win_coins}
      - A roster player's view of the end: win_team 0 | 1 (the winning side), -1 a draw / no result.
        cheat = true when this phone's own Guard ended its match (its vote is dropped).
      - A player's first report counts; later ones change nothing. Not a roster player: 403
        "player"; not started yet: 409 "state". Once decided: settled = true + outcome.
-POST /v1/recover {code}              -> {ok, coins}       (moves the coins (and paid_coins) of the
-                                                           account that code belongs to onto the
-                                                           caller's account; the old one is closed;
-                                                           a code works once. 404 "code": no such
-                                                           code; 409 "self": the caller's own code;
-                                                           409 "busy": that account is in a live
-                                                           challenge)
-POST /v1/buy {pack}                  -> {ok, oid, coins, inr, qr_svg, ttl}  (a UPI order)
-GET  /v1/buy/<oid>                   -> {ok, state: pending|paid|failed|expired, coins, paid_coins}
+POST /v1/recover {code}  [money]     -> {coins, win_coins, bought, bonus_back}  (moves the coins,
+                                                           both wallets (and old paid_coins), of
+                                                           the account that code belongs to onto
+                                                           the caller's account and adds its
+                                                           BOUGHT total to the caller's; the old
+                                                           one is closed and its restore blob
+                                                           deleted; a code works once. 404 "code":
+                                                           no such code; 409 "self": the caller's
+                                                           own code; 409 "busy": that account is
+                                                           in a live challenge; 409 "busy" {mine:
+                                                           true}: the caller's own account is)
+     - bought: the caller's BOUGHT after it (POST /v1/withdraw, BOUGHT): a player who bought coins
+       on the old phone may withdraw on the new one; an old account that bought nothing adds 0.
+     - One welcome bonus per player: when the old account ever had a welcome bonus, the caller's
+       own goes back in the same batch, from DEPOSIT only (hello, ONE WELCOME BONUS PER PLAYER).
+       coins and win_coins are the caller's wallets after both; bonus_back = the coins of its own
+       bonus that went back (0: none). A refused recovery takes nothing.
+     - Both accounts must be out of live challenges (an entry 'paid' or 'in'); one that is due is
+       settled first. {mine: true}: the caller's own: leave its open room, or wait for its match
+       to end, then RESTORE again. 1.12.0 and 1.13.0 do not read mine: they say "THAT PHONE IS IN
+       A PAID CHALLENGE: TRY AGAIN WHEN ITS MATCH IS OVER" for both.
+POST /v1/buy {pack}  [buy]           -> {oid, pack, coins, inr, qr_svg (base64 SVG), ttl (s), pay_url}
+     - A UPI order through TranzUPI. pack: the id of one of cfg.packs (400 "bad" else); its coins
+       and price are kept with the order (a later change of the packs does not change it). 501
+       "soon" while the Worker has no TRANZUPI_KEY; at most 10 orders an account a day (429 "slow");
+       502 "pay" when the gateway does not answer.
+     - THE PACKS: 1 coin = Rs 1, as one diamond pays Rs 1 (the owner's decision, 5 Dec 2026). The
+       defaults (cfg.packs, src/config.js PACKS): p10 = 10 coins for Rs 10, p50 = 50 for Rs 50,
+       p100 = 100 for Rs 100, p500 = 500 for Rs 500. The ids are new on purpose: 1.12.0 and 1.13.0
+       have their packs fixed in them at 10 coins a rupee (c10 = 10 coins for Rs 1, c100, c500,
+       c1000), which let a player buy a coin at Rs 0.10 and withdraw a diamond at Rs 1. Those ids
+       are never sold again (cfg.packs never has them: RUNTIME SETTINGS, OLD GAMES), so an old
+       game's BUY gets 400 "bad" and is never charged a price its button does not show; 1.14.0
+       shows the packs of cfg. An order made before keeps its coins and price. The server does
+       not check a pack's price per coin: a pack under Rs 1 a coin is the owner's choice (the
+       1.14.0 game then closes its WITHDRAW page: withdraw_priced).
+     - A payment counts only after TranzUPI's check-order-status says SUCCESS for the same order and
+       amount (asked by GET /v1/buy/<oid>, by the webhook, and by the cron for a webhook that was
+       lost); the coins (DEPOSIT) are added once (a state guard in the same batch). A pending or
+       failed order of any age still becomes paid when the SUCCESS comes. The same batch adds the
+       order's price to the BOUGHT total of its account and of the accounts RESTORE COINS moved
+       that account into (POST /v1/withdraw, BOUGHT).
+     - When the order's account is gone at that moment (the admin panel's DELETE), the order becomes
+       'orphan' instead, with its UTR and time: no coins go anywhere, and the admin panel shows it
+       to be refunded by UPI (HOME, TRANSACTIONS). A phone that came back before the payment (the
+       same key: the same id) gets the coins on its new account as usual.
+GET  /v1/buy/<oid>                   -> {oid, state: pending|paid|failed|expired|orphan, coins (the
+                                          pack's), paid_coins, balance, win_coins, bought}
+     - orphan: paid while the account had been deleted (see above); only a phone whose deleted
+       account came back can see it. 1.13.0 does not know the word and shows such an order as not
+       paid yet.
      - The game keeps its orders (user://server_last_order.json: up to 10, at most 24 h old) and
        asks each unfinished one once, 1 s apart, at the app's start and on the COINS page.
-GET  /v1/tx                          -> {ok, rows: [{at, kind, d, pd, ref, reason, order}], orders:
-                                          [{oid, inr, coins, pack, state, utr, created}]}
-     - kind: buy | fee | prize | refund | withdraw (d negative) | test (old team-code rows). TRANSACTIONS' chips: ALL,
-       ADDED (buy, test), MATCHES (fee, prize, refund), WITHDRAWALS (withdraw).
+GET  /v1/pay/done                    -> a small HTML page (where the payment page sends the browser)
+POST /ntoaa/api/payment-webhook, /api/payment-webhook
+                                     TranzUPI's webhook (form fields): its word alone adds nothing; the
+                                     order must be ours, its verify_key must match, and
+                                     check-order-status decides.
+GET  /v1/tx                          -> {rows: [{at, kind, d, pd, w, ref, reason, withdrawal: {upi,
+                                          state, note} | null, order: {oid, inr, utr, state, pack} |
+                                          null}] (newest 50), orders: [{oid, inr, coins, pack, utr,
+                                          created, state}] (newest 30)}
+     - reason: the row's ready-to-show English text (COIN HISTORY). withdrawal: the request of a
+       withdraw or withdraw_back row: state requested | paid | rejected, note the owner's note (the
+       bank reference, the reason of a rejection; "" when none). TRANSACTIONS' chips: ALL, ADDED
+       (buy, test), MATCHES (fee, prize, refund), WITHDRAWALS (withdraw).
 (POST /v1/testcoins, the 1.13.0 test team code, is gone: 404. The game has no TEAM CODE.)
-POST /v1/withdraw {upi, amount}      -> {ok, wid, amount, state: "test", note, coins}  (TEST MODE:
-                                                           recorded, nothing sent; amount 50 | 100;
-                                                           402 "coins", 400 "bad" CHECK UPI ID,
-                                                           429 "slow" MAX 3 REQUESTS A DAY)
+POST /v1/withdraw {upi, amount}  [withdraw]
+                                     -> {wid, amount, state: "requested", note, coins, win_coins,
+                                         bought}
+     - Takes WINNING coins only and records a request; nothing is sent. The owner pays it by hand and
+       answers it in the admin panel: 'paid' with a note (such as the bank reference), or
+       'rejected' with the reason (the coins go back to WINNING: a withdraw_back row). The player
+       sees the state and the note in /v1/tx.
+     - amount: one of cfg.withdraw_amounts (default [100]); upi: 2..64 of a-z A-Z 0-9 . _ -, "@",
+       2..32 letters; else 400 "bad". More than 3 requests in 24 hours: 429 "slow". Then, in this
+       order: 402 "buy" {need, bought} (next); 402 "win": enough coins but not enough WINNING
+       coins; 402 "coins": not enough coins at all.
+     - A WITHDRAWAL NEEDS A PURCHASE (the owner's rule, 5 Dec 2026; src/withdraw.js): the account's
+       BOUGHT total must be at least cfg.withdraw_min_bought rupees (default 10; 0 = no such
+       rule), else 402 "buy" {need: that setting, bought: the account's BOUGHT, both in whole
+       rupees}: nothing is taken, no request is made, and none of the day's 3 requests is used.
+       It comes before "win" and "coins": whatever the coins, the player must buy first. Why:
+       every new account gets the welcome bonus, and two accounts of one person can play each
+       other in a paid room so that both bonuses become the winner's WINNING; real players buy
+       anyway, and an account that never paid takes nothing out itself. What it does not stop:
+       the rule looks only at the account that withdraws, so one purchase of withdraw_min_bought
+       rupees unlocks all its WINNING, also the bonuses that accounts which never paid lose to it
+       in paid rooms or that RESTORE COINS moves onto it (an account that bought Rs 10 and won a
+       1 v 1 room with a fee of 10 against each of 9 new accounts holds 110 WINNING and withdraws
+       100). So for two or more accounts of one person it costs one traceable UPI payment of Rs
+       10, not more; what limits it is max_accounts (closed accounts count) and 20 new accounts an
+       IP a day. A rule against that is the owner's decision, parked with the other bonus gaps
+       (hello, ONE WELCOME BONUS PER PLAYER: What the rule does not catch). A request made before
+       the rule, or while it was 0, stays as it is (the owner answers it as before).
+     - BOUGHT (accounts.bought_paise, in paise; migration 0009): the price of the account's coin
+       orders that were really paid (state 'paid': never pending, failed, expired or orphan), plus
+       the BOUGHT total of every account RESTORE COINS moved into it, however deep (a player who
+       bought on the old phone keeps the right after a restore). Admin ADD coins, BONUS TO ALL, the
+       welcome bonus, start and daily coins, gifts and prizes never count. It never goes down
+       (coins bought and then spent on fees, or withdrawn, still count). Two batches change it:
+       the one that pays an order (src/pay.js credit) adds the order's price to its account and,
+       when RESTORE COINS has moved that account into another one, to that one too, and so on (at
+       most 32 links: a payment that comes after the restore counts for the player's account of
+       now); a recovery's batch adds the old account's BOUGHT to the new one's. The payment follows
+       the chain through the ledger's recover_in rows, which a DELETE leaves: a DELETE of an
+       account in the middle of the chain (a moved account the owner removes to free its place in
+       max_accounts) does not cut it, a DELETE of the account that bought does (its payment after
+       that is an orphan, nobody's purchase, or, when its phone came back first, its new
+       account's alone: BUY COINS). After an admin DELETE the
+       phone's new account (the same id) starts again at 0 and is never part of the old account's
+       chain (tools/fill_bought.sql counts the same way). The gate above reads this
+       one column in the batch that takes the coins: D1 runs one batch at a time, so an order paid
+       at the same moment is paid either before the gate (it counts) or after it (402 "buy"; the
+       next try works). `bought` in the answers is BOUGHT in whole rupees, rounded down (a pack of
+       Rs 10.50: 10); the rule compares the paise (at least 100 x need), which gives the same
+       answer.
+POST /v1/gift {to, amount, op}  [gift]
+                                     -> {coins, win_coins, gift: {to, name, amount}}  (GIFTS)
+POST /v1/restore/save {dev, blob}    -> {}                  (signed; RESTORE)
+POST /v1/restore/find {dev}          -> {blob}              (unsigned; 404 "none"; 429 "rate")
+POST /v1/restore/forget {}           -> {}                  (signed)
+
+GIFTS (the spectator's SEND COINS; the contract's part E; src/gift.js)
+- POST /v1/gift {to: an account id, amount, op: 16..64 of A-Z a-z 0-9 _ -, the phone's own token for
+  this gift} -> the sender's wallets after it and {gift: {to, name (the receiver's), amount}}.
+- DEPOSIT only: the sender's DEPOSIT (coins - win_coins) must cover the amount, so a gift never
+  touches WINNING coins on either side (not even when they would cover it: 402 "deposit"
+  {deposit}); the receiver gets the coins as DEPOSIT, which cannot be withdrawn.
+- One D1 batch: the gate (the sender's deposit, the day's cap, an open receiver that is not the
+  sender, an op not used before) stamps a token on the sender; the receiver's credit, both ledger
+  rows (kind 'gift', note = the other player's name) and the gift's row (table gifts) run only where
+  it is stamped. The same op again answers what the first call answered and moves nothing (409
+  "op" when it comes with another receiver or amount).
+- Errors: 400 "amount" {amounts} (not one of cfg.gift_amounts); 402 "deposit" {deposit}; 404 "to"
+  (no such open account, or the sender); 429 "cap" {left} (more than cfg.gift_daily_max coins given
+  in this IST day, counted from the sender's gift rows since its account was made); 403 "off"
+  {what: "gift"}; 503 "maintenance". (Gift rows, the 3 withdrawal requests in 24 hours and the 10
+  orders a day count only what was made since the account was made. That matters after an admin
+  DELETE: the same phone's new account has the same id, and the old rows stay for the books.)
+
+RESTORE AFTER A REINSTALL (the contract's part D; src/restore.js)
+- A reinstall wipes the app's storage and with it the account's key. Before that, the phone leaves
+  the key here, encrypted on the phone with a key only that phone can make again; both that key and
+  the look-up id `dev` come from the phone's own install-independent id (OS.get_unique_id()). After
+  a reinstall the phone asks for its blob by `dev`, decrypts it and is the same account again.
+    POST /v1/restore/save   (signed)   {dev: 64 lowercase hex, blob: base64, 4..8192 characters} -> {}
+    POST /v1/restore/find   (unsigned) {dev} -> {blob} | 404 "none" | 429 "rate"
+    POST /v1/restore/forget (signed)   {} -> {}
+- The server can neither read the blob (only its shape and size are checked) nor tell which phone a
+  row belongs to. Table restores (dev, pid, blob, at): one row per phone and one per account (a save
+  replaces the account's older row and takes over the phone's).
+- find answers only {blob} (no account id, no name), and the same 404 "none" for "no such dev" and
+  "its account is closed". It is unsigned (a fresh install has no key yet), so one IP may ask 20
+  times an IST day (RESTORE_FINDS_PER_IP; counted like new accounts: only a salted hash of the IP
+  with the day, under a salt of its own; the cron deletes those rows after 2 days). A recovery that
+  closes an account deletes its row; forget (DELETE MY DATA) deletes it. A blob is never logged.
+
+COIN HISTORY (GET /v1/tx reason; src/pay.js REASONS: one entry per ledger kind)
+  start "Welcome coins" | daily "Daily coins" | bonus "Welcome bonus" (d < 0: "Welcome bonus taken
+  back (one per player)", RESTORE COINS: hello, ONE WELCOME BONUS PER PLAYER) |
+  fee "Entry fee: <room>" |
+  prize "Prize won: <room>" | refund "Refund: <room> (<why>)" | buy "Coins bought (UPI <rupee
+  sign><inr>)" | test "Test coins (team code)" | withdraw "Withdrawal to <upi> (<state>)" |
+  withdraw_back "Withdrawal rejected: <note>" | recover_in "Coins moved from your old phone" |
+  recover_out "Coins moved to your new phone" | gift "Gift to <name>" (d < 0) / "Gift from <name>" |
+  admin "Added by admin: <note>" / "Removed by admin: <note>" ("Adjusted by admin" without a note) |
+  admin_bonus "Bonus: <note>" | writeoff "Removed (account deleted): <note>".
+  - A refund's why is told by the row's own moment: at the challenge's end, how it ended (host closed
+    the room | match did not start in time | no result was reported | no result was agreed | players
+    did not agree on the result | draw | no winner); at its start, "left out of the match"; at any
+    other moment, "you left"; after the admin panel's FORCE REFUND, "refunded by admin".
+  - A ": <note>" part is left out when the note is "" (withdraw_back: the withdrawal's note then).
+  - A kind this server does not know reads like admin. A note is plain text (an admin's reason, a
+    player's name): the game shows it as text, never markup.
 
 DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read and the cron)
 - present = roster players who reported (a report with cheat = true is dropped: that player is not
@@ -157,27 +467,389 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
   the deadline passed and the first report is REPORT_WAIT old) and no side has that majority, or
   the majority says -1: REFUND everybody.
 - Winners = the roster players of the winning team (also ones who left mid-match). Each gets
-  floor(pot / winners); the remainder goes to the winner with the lowest id. House cut: 0.
+  floor(pot / winners) into WINNING; the remainder goes to the winner with the lowest id. House
+  cut: 0.
 - Timeouts: open longer than OPEN_MAX (20 min) -> refund all. Started past its deadline -> decided
   from the reports there are (no report at all -> refund all).
-- The cron (every 5 min) settles the due challenges (a few a run) and deletes old per-IP rows; a
-  read of a challenge, and any call of one of its players, settles it too when it is due.
-- Every coin change is a ledger row (kind: start, daily, fee, refund, prize, recover_out,
-  recover_in, admin) written in the same D1 batch (one transaction) as the balance change; a
-  challenge settles once (a state guard in the same batch), so a repeat can never pay twice.
+- The cron (every 5 min) settles the due challenges (a few a run), asks TranzUPI again about recent
+  pending orders (at most 5 a run) and deletes old per-IP rows; a read of a challenge, and any call
+  of one of its players, settles it too when it is due.
+- Every coin change is a ledger row (kind: start, daily, bonus, fee, refund, prize, recover_out,
+  recover_in, buy, test, withdraw, gift, admin, admin_bonus, withdraw_back, writeoff) written in the
+  same D1 batch (one transaction) as the balance change; a challenge settles once (a state guard in
+  the same batch), so a repeat can never pay twice.
+
+TABLES (migrations/0001..0010, applied in order; D1 runs each file as one batch)
+  accounts     id, pk, name, ver, coins, win_coins, paid_coins, last_ts, rate_win, rate_n, created,
+               seen, daily_day, rec_hash, closed, closed_at, moved_to, op, blocked (0007),
+               bought_paise (0009)
+  challenges   tid, host, host_name, name, code, fee, size, total, public, pw, rules, created,
+               invited, state, started, ended, deadline, pot, first_report, outcome, op
+  entries      (tid, pid), name, amt, win_amt, held, st, team, joined, beat, vote, voted, cheat,
+               prize, op
+  ledger       n, pid, d, pd, w, kind, ref, at, bal, note
+  ip_days      h (a salted hash of an IP with its day), day, n, op
+  pay_orders   oid, pid, pack, coins, inr, vkey, url, state (pending | paid | failed | orphan),
+               created, expires, paid_at, utr, op
+  withdrawals  wid, pid, upi, amount, state (requested | paid | rejected), created, done_at, note,
+               by, op
+  config       k, v, at, by                                       (0006: RUNTIME SETTINGS)
+  restores     dev, pid, blob, at                                 (0006: RESTORE)
+  gifts        (pid, op), rid, amount, name, at, coins, win_coins (0006: GIFTS)
+  0006 also adds withdrawals.note and .by (the admin panel's answer), the ledger's note and the
+  kinds bonus, gift, admin_bonus, withdraw_back, writeoff (the ledger is copied into a new table:
+  SQLite cannot change a CHECK; every row and its n are kept), and the index ledger_kind (pid,
+  kind, at). The schema refuses negative balances, win_coins below 0, a second entry for the same
+  player and challenge, and a second live entry for a player.
+  admin_users     name, salt, hash, iter, created, changed           (0007: ADMIN PANEL, LOGIN)
+  admin_sessions  id (the SHA-256 of the cookie's token), user, created, seen, expires, reauth, ip
+                  (a keyed hash), agent
+  admin_fails     n, at, ip (the path's tag + the keyed IP)          (0007: the login guard)
+  admin_locks     k ("ip:<tag + keyed IP>" or "all:<tag>"), until
+  admin_log       n, at, user, action, target, detail (JSON), reason, op (unique), tok
+                                                                     (0007: the audit log)
+  0007 also adds accounts.blocked (0 or 1: ADMIN PANEL, BLOCK) and the indexes ledger_kind_n (kind,
+  n), ledger_ref (ref, n) and pay_orders_created (created) for the panel's lists.
+  0008 lets an order be 'orphan' (BUY COINS: paid after its account was deleted): pay_orders is
+  copied into a new table with the wider CHECK (every row kept), then its two indexes again.
+  0009 adds accounts.bought_paise (POST /v1/withdraw, BOUGHT; never below 0) and fills it from what
+  the database keeps: the paid orders, the ledger's recover_in rows (who was restored into whom,
+  and when) and the admin log's deletes (each account counts only its own life: the orders paid
+  since it was made, and what an account restored into it had until it was deleted).
+  tools/fill_bought.sql is the same fill, run once more right after the deploy of the wa-api that
+  keeps the column (server/README.txt DEPLOY); it writes only that column and can run again.
+  downloads    (day, build), ver, started, done                    (0010: DOWNLOAD SITE, THE COUNTER)
+  0010 adds only that table: day = the IST day (days since 1 Jan 1970 in India), build = the
+  build's id, ver = its version; started, done >= 0. Nothing about who downloaded.
+
+THE RELAY (wa-relay, relay/; the contract's part C)
+- wss://wa-relay.wolfarena.workers.dev/mqtt: MQTT 3.1.1 over WebSocket (subprotocol "mqtt"), the
+  part the game speaks (scripts/cloud.gd): CONNECT (clean session, a user name and a password),
+  SUBSCRIBE / UNSUBSCRIBE (QoS 0, "+" and "#"), PUBLISH QoS 0 with or without retain, PINGREQ,
+  DISCONNECT. GET /status -> {"ok":true}; /mqtt without a WebSocket upgrade: 426; any other path 404.
+- One Durable Object ("hub") holds every connection. WebSocket Hibernation: a connection's account
+  id, subscriptions and accept time live in the socket's attachment. Its own SQLite storage keeps
+  the retained messages (table retained: topic, payload, at). It reads the accounts and the runtime
+  settings from D1, writes nothing there and logs nothing.
+- LOGIN: the first packet must be CONNECT. User name = the account id; password = "<unix ms>.<base64
+  signature>": the account key's signature (the API's signing) over the text
+      WA1
+      RELAY
+      /mqtt
+      <unix ms>
+      e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  CONNACK 0: in. CONNACK 5 and the socket is closed: no such account (no hello yet), a closed
+  account, a bad signature, a time more than 12 h off (phones with a wrong clock still get in), or a
+  database that does not answer. An account keeps its 3 newest connections (a fourth closes the
+  oldest).
+- TOPICS (relay/src/mqtt.js): everything is under "lonewolfarena/v1/", at most 200 characters, no
+  NUL; a topic has no wildcard; in a filter "+" is a whole level and "#" the whole last level. The
+  level after the root is the topic's class:
+    u/<id>                what others send that phone: only <id> may subscribe
+    fr|fa|fm/<to>/<from>  a friend request, an answer, a chat line waiting for <to>: only <to> may
+                          subscribe (fr/<to>/+ and the like); only <from> may publish, and only to
+                          an account id; <to> may delete the retained one (read, or answered)
+    p/<id>, rm/<id>       the player's card, a room's card: anyone may subscribe; only <id> publishes
+    any other class       (the lobby, rooms, groups, searches ...): anyone, never retained
+  A wildcard in the class level ("lonewolfarena/v1/#", "lonewolfarena/v1/+/...") is refused. A
+  refused filter gets SUBACK 0x80 (the other filters of the same SUBSCRIBE are granted); a refused
+  publish is dropped without a word.
+- RETAINED: only on p/, rm/, fr/, fa/, fm/ as above; an empty retained publish deletes the stored
+  copy; at most 8 KB a message, 128 kept per writer and 5000 in all (past those a message is passed
+  on but not kept). A new subscription gets the stored messages it matches, flagged retained.
+- LIMITS: a payload over 16 KB (the game reads none over 4096), more than 120 packets a second, more
+  than 40 subscriptions, a malformed packet, or anything but CONNECT first: the socket is closed.
+  At 2000 sockets a new one gets 503 (after the sockets that did not sign in within 30 s are
+  closed).
+- RETENTION (an alarm every hour): deleted are chat lines (fm/) older than cfg.chat_keep_h (default
+  24 h), every other retained message older than 7 days, and every retained message of an account
+  that is gone or closed (a topic names its writer, and for fr/fa/fm its receiver); the sockets of
+  such accounts, and sockets that never signed in, are closed. Cheap: range reads by the primary
+  key, one count, the accounts checked 400 ids a query. When D1 does not answer, nothing is deleted
+  for an account's sake (the times still apply) and the alarm comes again an hour later.
+
+ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: server/README.txt)
+- THE PRIVATE LINK: https://wa-admin.wolfarena.workers.dev/<ADMIN_PATH>/. ADMIN_PATH is a Worker
+  secret (32 to 128 of A-Z a-z 0-9 _ -), never in a file or a test. Any other path, a wrong
+  ADMIN_PATH, or no secret set: the same bare 404 "Not found" (the same body and headers);
+  "/<ADMIN_PATH>" without its slash: 308 to the page. The page (ui/index.html, panel.css, panel.js,
+  icon.svg) is served by the Worker itself: no framework, no CDN, no request anywhere else; one
+  single-page app, phone first (from 360 px: a bottom bar HOME, WITHDRAWALS, USERS, MORE; from
+  900 px a side bar), in the game's colours (charcoal, its cyan for what can be pressed, amber for
+  money that needs the owner), with the game's words for the wallets: DEPOSIT (COINS) and WINNING
+  (DIAMONDS). Every change is asked in a sheet first (what will happen, then YES) and ends with a
+  message; the keyboard then stays where it was (the button pressed, or its copy on the page drawn
+  again, else the page title); its icons are its own inline SVGs (a <template> in index.html).
+- THE API: /<ADMIN_PATH>/api/<name>, JSON in and out ({ok: true, ...} / {ok: false, err, ...}); a GET
+  reads, a POST changes. Every call needs the header X-WA-Admin: 1 (and, when the browser sends
+  Sec-Fetch-Site, "same-origin"); a POST also an Origin equal to the panel's own and Content-Type
+  application/json: else 403 "csrf", before anything is read. Without a live session (every call
+  but login): 401 "auth". A POST body is a JSON object of at most 16 KB (413 "big"). Other answers:
+  400 "bad" {field, msg}, 404 "none", 409 (see each change), 429 "slow" {wait} (with Retry-After),
+  500 "server". A method or a name the API does not have: the bare 404.
+- EVERY ANSWER (the 404 too): Content-Security-Policy "default-src 'none'; script-src 'self';
+  style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self';
+  frame-ancestors 'none'", X-Content-Type-Options nosniff, X-Frame-Options DENY, Referrer-Policy
+  no-referrer, Strict-Transport-Security max-age=63072000; includeSubDomains, Cache-Control
+  no-store, X-Robots-Tag noindex, nofollow, noarchive, Cross-Origin-Opener-Policy and
+  Cross-Origin-Resource-Policy same-origin, a Permissions-Policy that denies the camera, the
+  microphone, the location, payments and USB. The page has no inline script or style, and puts
+  every text from the database (players' names, UPI ids, notes, reasons, the notice) into the page
+  only as text, never as markup.
+- LOGIN: admin_users; there is no default user and no built-in password: admin/tools/make_admin.mjs
+  (the name and the password from the environment or stdin, never the command line) prints the
+  INSERT for `wrangler d1 execute`; the same name again sets a new password. Name: 3 to 32 of a-z 0-9
+  _ . - (typed in any case). Password: 12 to 256 characters, at least 5 different ones, not
+  containing the name. Hash: PBKDF2-HMAC-SHA256, a salt of 16 random bytes per user, ITER = 40,000
+  rounds (measured in workerd: about 5 ms of the free plan's 10 ms of CPU; server/README.txt ADMIN
+  PANEL), 32 bytes; compared in constant time; each row keeps its own rounds.
+  POST login {name, password} -> {user} and the cookie __Host-wa_admin = 32 random bytes (Secure,
+  HttpOnly, SameSite=Strict, Path=/). admin_sessions keeps only the token's SHA-256, the IP as a
+  keyed hash, and the browser in a few words. A session ends 12 h after the login, after 2 h
+  without a call, at LOG OUT (POST logout) or LOG OUT EVERYWHERE (POST logout_all), and when its
+  user's password changes (a session older than admin_users.changed is void). An admin keeps at
+  most 10 sessions (the oldest goes). GET me -> {user, expires}; GET sessions; POST sessions/end
+  {sid}.
+  THE GUARD: every password check (a login, POST password/check) is written down BEFORE the
+  password is checked (admin_fails: the path's tag + the keyed IP), by one batch that writes it
+  only while no lock is set, the IP has fewer than 5 within 15 minutes and fewer than 30 are within
+  the hour; else 429 "slow" {wait} (with Retry-After) and nothing is checked. D1 runs one batch at
+  a time, so requests sent all at once get no more checks than requests sent one by one. A wrong
+  password leaves its row (a failure, kept an hour): the 5th from one IP within 15 minutes locks
+  that IP for 15 minutes, the 30th within the hour locks every login for 15 minutes, and logins
+  stay refused while 30 failures are within the hour (admin_locks): at most 30 wrong passwords an
+  hour in all. A right password deletes its row and the IP's other failures and lock. The rows and
+  locks carry a tag of ADMIN_PATH (an HMAC under it, which tells nothing about it): a new
+  ADMIN_PATH starts the guard afresh and so ends a lockout at once (README.txt, THE PRIVATE LINK).
+  "No such user" and "wrong password" get the same 401 "login" after the same work (a derivation
+  with a stand-in salt, the same writes).
+  PASSWORD CHANGE: POST password/check {password} (a wrong one counts as a failed login), then
+  within 5 minutes POST password {password}: every session of that admin ends; this browser gets a
+  new cookie.
+- A CHANGE is ONE D1 batch. Its first statement writes the audit row (admin_log: at, user, action,
+  target, detail = JSON with before and after, reason) only when the change may happen (the coins
+  are there, the request is still waiting ...) and its op is new; it stamps the row with the batch's
+  own token, and every other statement runs only where that row has that token. So the change, its
+  ledger rows and its audit row are written together or not at all. op: a token the page makes for
+  each change (16 to 64 of A-Z a-z 0-9 _ -: the same form with the same values keeps it, other
+  values get a new one) and keeps until the change succeeds: the same op again (a double tap, a
+  retry after a lost answer, a second admin's old form) changes nothing and answers {again: true}.
+  Logins, log-outs and password changes are logged too. Nothing in the panel edits or deletes the
+  log. Every query has bound parameters; every list is 50 rows a page with a cursor for the next.
+- THE PAGES
+  HOME: GET home -> accounts (all, open, blocked, moved; the limit max_accounts), seen in the last 5
+    minutes and 24 h, new today, the coins in play (DEPOSIT, WINNING, held in rooms), withdrawals
+    waiting (count, coins), today's paid orders (count, rupees), the orphan orders to refund by UPI
+    (orphans: count, rupees; a tile only when there are any), rooms open and running, the
+    maintenance text, the notice and the switches, and downloads (the download site's counter:
+    {today, week, all: {started, done}, builds: the 3 newest builds downloaded, {build, ver, started,
+    done, first, last}}; week = the last 7 IST days, today included; first, last = the first and the
+    last day it was downloaded, as the start of that IST day in ms; null while the table downloads is
+    not there: migration 0010 not applied). The page shows DOWNLOADS (today and the last 7 days:
+    finished, and started; the newest build: its version and downloads since its first day) only
+    when downloads is not null.
+  BONUS TO ALL (on HOME): GET bonus/preview?amount=&wallet=&reason=&once= -> {count, total}; POST
+    bonus {amount 1..10000, wallet: deposit (default) | winning, reason 1..80, once, expect, op} ->
+    {again, count, total}. One set-based batch for every open account (closed = 0: neither blocked
+    nor moved): the balance, a ledger row each (kind admin_bonus, note = the reason, ref "L<n>" =
+    the audit row; the player reads "Bonus: <reason>"), and one audit row bonus_all {wallet, amount,
+    once, accounts, total}. The gate counts again: when the count is not `expect` (the number the
+    confirm showed), 409 "count" {count, total} and nothing is paid. once: leaves out the accounts
+    that had an admin_bonus with this reason (any case) and, for the reason "Welcome bonus", the
+    accounts whose first hello gave them the welcome bonus (kind bonus). The one-time welcome bonus
+    for the accounts made before signup_bonus existed is this call: 10, deposit, "Welcome bonus",
+    once. A bonus with the reason "Welcome bonus" (any case) is that account's welcome bonus for
+    RESTORE COINS too: restoring it onto a new phone takes the new account's own bonus back (hello,
+    ONE WELCOME BONUS PER PLAYER); a bonus with any other reason does not count.
+  WITHDRAWALS: GET withdrawals?state=requested|paid|rejected|all -> {list, next, counts} (waiting
+    ones oldest first, the others newest first); each with the player, the UPI id, the coins, the
+    times, the answer and the player's BOUGHT total now (bought_inr "10.00"; null when the account
+    is gone: POST /v1/withdraw, BOUGHT; a request made before that rule, or while
+    withdraw_min_bought was 0, may show less). POST withdrawals/answer {wid, action: paid |
+    rejected, note, op} -> {again, state, back_to}: paid (note 0..120 characters, e.g. the bank
+    reference; no coins move) or rejected (a reason 1..120: the coins go back to WINNING in the
+    same batch, a withdraw_back row the player reads as "Withdrawal rejected: <reason>"). Only a
+    request still 'requested' is answered, once: else 409 "state" {state, by}. A rejected
+    request's coins go to the account the player's coins are in now: the account itself or, after
+    a recovery, the end of its moved_to chain (at most 8 hops); when that account is gone, 409
+    "gone" (only DONE is left). The game's /v1/tx shows the state and the note.
+  USERS: GET users?q=&sort=seen|deposit|winning|created -> {list, next, count}: every account,
+    newest activity first (or by coins), with DEPOSIT (COINS), WINNING (DIAMONDS), created, last
+    seen, version and state (open | blocked | moved); q: a part of the name (any case) or the start
+    of the id. GET user?id= -> the account (with bought_inr: its BOUGHT total, "60.00": POST
+    /v1/withdraw, BOUGHT), the account it was moved from, its withdrawals, orders, rooms, the
+    audit rows about it and its ledger (gifts both ways); for a deleted account, when and why. The
+    account's waiting {count, amount, to, to_name}: its withdrawals still 'requested' and the
+    account their coins would go back to (the end of its moved_to chain, null when that one is
+    gone), so the DELETE sheet shows all a delete writes off: WINNING + the waiting ones when they
+    come back to this account, else where they go.
+    ADD / MINUS: POST user/coins {id, action: add | minus, wallet: deposit | winning, amount
+      1..100000, reason 1..120, op} -> {again, deposit, winning}: a ledger row of kind admin
+      ("Added by admin: <reason>" / "Removed by admin: <reason>"). Never below zero in either wallet
+      (409 "low" {have}); not on an account a recovery closed (409 "moved"). BONUS for one player is
+      this ADD.
+    BLOCK: POST user/block {id, reason, confirm, op}; UNBLOCK: POST user/unblock {id, reason?, op}.
+      See BLOCK below.
+    DELETE: POST user/delete {id, reason, confirm, op}: refused while the account is blocked (409
+      "blocked": the phone keeps its key, so a delete would let it start again at once as a new
+      player with the welcome bonus; BLOCK keeps a player out, UNBLOCK then DELETE lets the phone
+      start again), while it is in an open or running paid room or hosts one (409 "busy"), or has an
+      order of the last 24 h still pending (409 "orders" {until}: most payments come within
+      minutes). One batch: its waiting withdrawals are rejected (the coins back to WINNING of the
+      account the player's coins are in now, "Withdrawal rejected: Account deleted: <reason>"), the
+      coins left are written off (kind writeoff, "Removed (account deleted): <reason>"), its
+      restore row and the account row are deleted. The ledger, orders, withdrawals, entries and
+      gifts stay for the books. The phone's next hello makes a new account with the same id (with
+      a welcome bonus, while there is room): its coin history still shows the old rows, with the
+      DELETE reason and the rejected withdrawals (their UPI id), so the panel's field says REASON
+      (THE PLAYER MAY READ IT); the day's limits (gifts, withdrawal requests, orders) and RESTORE
+      COINS' welcome bonus rule count only the new account's own rows. A payment that still comes
+      after the delete (an older pending order, or a failed one TranzUPI turns to SUCCESS) adds no
+      coins: the order becomes 'orphan' (BUY COINS), shown on HOME and in the orders as PAID,
+      PLAYER DELETED, to refund by UPI with its UTR.
+    confirm (BLOCK and DELETE): the player's name (any case) or the first 8 characters of the id,
+      checked in the batch's gate; else nothing happens (409).
+  TRANSACTIONS: GET ledger?pid=&q=&kind=&from=&to=&ref=&before= -> {list, next}: the ledger of
+    every account, newest first (q: a player; kind: one ledger kind, gift for the gifts; from / to:
+    IST dates; ref: an order, a challenge, a withdrawal or "L<n>"), each row with its DEPOSIT and
+    WINNING change and the reason the player reads. GET orders?state=&q=&after= -> the coin orders
+    (state: pending | paid | failed | expired | orphan; q: an order id, a UTR or a player), never an
+    order's secrets.
+  ROOMS: GET rooms?state=open|running|done|refunded|all -> {list, next, counts}: the paid challenges
+    with their entries (the host first, then as they joined, the ones who left last; the rooms past
+    their deadline marked). FORCE REFUND: POST rooms/refund {tid,
+    reason, op} -> {again, state}: an open or running challenge becomes 'refunded' (outcome
+    "admin") and every live entry's fee goes back to the wallets it came from, through the refund
+    statements of src/settle.js; a challenge that settled meanwhile: 409, nothing happens.
+  SETTINGS: GET settings -> {list: [{key, value (in force), def, stored, bad, at, by}]}. POST
+    settings {key, value, reason?, op}: the value is checked by the loader's own check (400 "bad"
+    {field: "value", msg} says what is allowed) and stored as checked; POST settings/reset {key, op}
+    deletes the row (the default again). Every phone follows within about 30 s (RUNTIME SETTINGS).
+  ADMIN: the password change, the sessions, and GET log?action=&target=&before= -> the audit log,
+    newest first, with the player each row is about.
+- BLOCK: closed = 1 and blocked = 1. The API answers every signed call 403 "blocked"; the relay
+  refuses the account's login at once (CONNACK 5) and closes its connections already open (and
+  deletes its retained messages) at its next hourly alarm; restore (find), recovery and gifts to it
+  are refused, as for any closed account. Its coins, recovery code and restore row stay; ADD /
+  MINUS may still correct it; it gets no BONUS TO ALL and still counts against max_accounts. It
+  cannot be DELETEd while blocked (409 "blocked"): a delete is what lets a phone start again.
+  UNBLOCK: closed = 0, blocked = 0, only for a blocked account. An account a recovery closed
+  (moved_to set, blocked = 0) can be neither blocked nor unblocked, so RESTORE COINS keeps its
+  meaning.
+- Nothing secret is answered or logged: no password, hash, salt, session token or session id, IP,
+  restore blob or order secret (an internal fault logs only its message).
+
+DOWNLOAD SITE (wa-dl, dl/: the private page of the APK; its deploy, pack.sh, the checks:
+server/README.txt DOWNLOAD SITE)
+- THE PRIVATE LINK: https://wa-dl.wolfarena.workers.dev/<TOKEN>/. TOKEN is a Worker secret (32 to
+  128 of A-Z a-z 0-9 _ -), never in a file or a test, compared whole in a time that depends only on
+  its own length. Under it:
+    /<TOKEN>/              the page (GET, HEAD)
+    /<TOKEN>/s/<file>      the page's own files (dl/site/), each named with ?v=<the start of its
+                           SHA-256>: with the current one kept a year (private, immutable), with any
+                           other no-cache; ETag and 304
+    /<TOKEN>/<name>        the current build's APK (THE FILE); name: WolfArena[A-Za-z0-9_.-]*.apk
+    /<TOKEN>               308 to /<TOKEN>/;  another method: 405 (Allow: GET, HEAD)
+  Any other path (also another name under /<TOKEN>/), a wrong TOKEN, or no secret set: the same bare
+  404 "Not found" (the same body and headers).
+- EVERY ANSWER (the 404 too): X-Content-Type-Options nosniff, X-Frame-Options DENY, Referrer-Policy
+  no-referrer, Strict-Transport-Security max-age=63072000; includeSubDomains, X-Robots-Tag noindex,
+  nofollow, noarchive, nosnippet, noimageindex, Cross-Origin-Opener-Policy and
+  Cross-Origin-Resource-Policy same-origin, a Permissions-Policy that denies the camera, the
+  microphone, the location, payments, USB and topics; never a cookie. The page and its files:
+  Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self';
+  base-uri 'none'; form-action 'none'; frame-ancestors 'none'" (no script at all); every other
+  answer "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox".
+  The page: Cache-Control no-store.
+- THE PAGE (dl/src/page.js; dark, in the game's colours and its own fonts; from 360 px wide to a
+  desktop): the emblem and the name, the hero picture (the game's key art; a square crop on a
+  phone), what the game is, the features in short lines, 6 screenshots (a fight, the squad lobby,
+  picking the gun, victory, the match results, the wardrobe: each with a caption and a description,
+  and a link to its 1200 px file, so a tap opens it full size to read: the browser's own picture
+  view, under the same CSP, so its own centring styles are refused and the picture sits at the
+  top), WHAT'S NEW (the build's notes), the current build (version, size as Android shows it: 1 MB =
+  1,000,000 bytes, the date in India, the SHA-256) with one DOWNLOAD (a relative link to the file),
+  and how to install on Android (let the browser install unknown apps, what the Play Protect warning
+  means, installing over the old version keeps the progress). One HTML document with a robots meta;
+  no script, no inline style, no share tags (Open Graph, Twitter), no canonical link, no web app
+  manifest; nothing from anywhere else; every address relative, so the token is never written in
+  it, and nothing on it depends on who asks. The page and everything it loads: well under 1.5 MB
+  (0.15 to 0.4 MB, by the screen). Nothing published yet, or a manifest that cannot be used: the
+  page says a build is on the way, with no download; KV down: it says to try again in a minute
+  (503, Retry-After 60). Either way the first install step points at that notice instead of a
+  DOWNLOAD button, and the Play Protect box names no SHA-256.
+  NO MONEY TALK: the game has paid features, and a page that promotes a money game is not allowed.
+  The page presents the game as a game (the arena, the modes, the outfits, friends) and never
+  mentions coins, diamonds, prizes, cash, rupees, withdrawals, earning, payments, bonuses or gifts,
+  nor the game's own words for its paid parts (WINNING, balance, deposit, entry fee, prize pool,
+  pot, refund, buy, shop, top-up ...): build.js MONEY_RE is checked against every word of it
+  (dl/test/page.test.mjs); a note line with such a word is never shown, a version with one is
+  replaced by the x.y.z of the name, and a name with one is no build; pack.sh refuses all three,
+  and before it stores anything it shows the notes as the page will and asks for a yes.
+- THE MANIFEST (dl/src/build.js): the KV key "m" = {id, name, size, parts, psize, sha256, version,
+  date, notes, prev}. id: the first 12 hex of the SHA-256; the parts are the KV keys "<id>:000",
+  "<id>:001" ... (psize bytes each, 20 MiB, the last one the rest; at most 999); name
+  "WolfArena-<version>.apk"; version x.y.z (or x.y.z-tag); date: when it was published (unix ms);
+  notes: at most 8 lines of at most 140 characters; prev: the build before it (the same fields, no
+  prev of its own), kept for a rollback, never served. The first wa-dl's manifest {id, name, size,
+  parts, sha256} is served as it is (psize 20 MiB, the version from the name, no date, no notes).
+  pack.sh writes "m" only after every part is stored and read back (so a switch is one write and
+  the site never offers a build that is not all there); a new build makes the current one prev and
+  deletes the parts of every other build; --rollback swaps the two (only when all of prev's parts
+  are there). A name is one APK for good: pack.sh never stores another APK under the name of the
+  current or the previous build (a download that resumes with no validator would join the two).
+- THE FILE: GET or HEAD /<TOKEN>/<name> of the current build: 200, Content-Type
+  application/vnd.android.package-archive, Content-Disposition attachment; filename="<name>",
+  Content-Length, ETag "<sha256>", Last-Modified (its date), Accept-Ranges bytes, Cache-Control
+  private, no-store, no-transform; streamed from its parts (a whole part is piped by the runtime,
+  with no script work per chunk). Range (one range, RFC 9110): bytes=a-b, a-, -n: 206 with
+  Content-Range, also across part boundaries and from the middle of a part (b past the end: to the
+  end; -n longer than the file: all of it); a range that starts at or past the end, or -0: 416 with
+  Content-Range bytes */<size>; a Range that cannot be read (several ranges, another unit, b before
+  a, junk): ignored, 200 with the whole file. The conditions in the order of RFC 9110 13.2.2:
+  If-Match (Android's download manager resumes with it) that is neither * nor the ETag (strong
+  comparison): 412 "The file has changed: download it again", no bytes; If-None-Match with the
+  ETag (W/ too, or *): 304; If-Range that is neither the ETag nor the Last-Modified: the whole file.
+  So a resume that names its build never gets bytes of another; one with no validator gets the
+  file that has the name now, and pack.sh never gives the name of the current or the previous build
+  another APK (THE MANIFEST). HEAD: the headers a GET would have, Content-Length too, no body, no
+  part read. A part missing or of the wrong size: the download breaks off (never a short file that
+  looks whole), and it is logged. Another build's name (an old link, or DOWNLOAD on a page opened
+  before a publish or a rollback): 302 to the current build's file (Cache-Control no-store), so a
+  download saves the current APK under its own name and never the page; with a Range (a download
+  manager resuming an old build): 404. Nothing published: 404. KV down: 503 "Try again in a
+  minute", Retry-After 60.
+- THE COUNTER (dl/src/count.js; the table downloads, 0010): one row a build an IST day; started + 1
+  when a GET of the file starts at its first byte (a 200, or a 206 from byte 0), done + 1 when a GET
+  that reaches the last byte has handed it over. HEAD, 304, 416, a range that neither starts nor
+  ends the file, the page and its files count nothing. Nothing about who: no IP, no user agent, no
+  cookie, no time finer than the day. It is written after the answer has started (waitUntil); a
+  failure (no binding, no table yet, D1 down) is logged and never touches the download. Only wa-dl
+  writes it; the admin panel's HOME reads it (ADMIN PANEL, THE PAGES, HOME); the download page never
+  shows it.
 
 CLIENT (the game)
 - ServerApi (autoload "Server"): one queue, one request at a time, 8 s timeout, signs with Cloud.
   hello once per app run when the lobby opens (after Cloud.prepare_identity), then GET /v1/lobby
   every 20 s while the lobby (or a lobby page) is on screen and the app is in the foreground.
 - COINS: a coin pill in the lobby's top bar (count; "--" when the server can't be reached). Tap:
-  the COINS page: balance, recent ledger, BUY COINS packs (100 / 500 / 1000 coins; button greyed:
-  "PAYMENT COMING SOON"), the daily coins note (test mode), and the account box: player ID, the
-  recovery code (shown once after the first hello: "write it down to keep your coins on a new
-  phone"), RESTORE COINS (enter a code).
+  the COINS page: balance, recent ledger, BUY COINS packs (a pack's tap makes a UPI order: POST
+  /v1/buy, the QR, then GET /v1/buy/<oid>), the daily coins note (test mode), and the account box:
+  player ID, the recovery code (shown once after the first hello: "write it down to keep your
+  coins on a new phone"), RESTORE COINS (enter a code).
+- WITHDRAW NEEDS A PURCHASE (the game's part of POST /v1/withdraw; 1.13.0 and older know nothing
+  of it, and say SERVER NOT REACHABLE): a 402 "buy" {need, bought} answer makes WITHDRAW's note
+  say BUY COINS FOR AT LEAST Rs <need> FIRST, THEN WITHDRAW (FOR Rs <need - bought> MORE once
+  some were bought; BUY COINS FIRST, THEN WITHDRAW for an answer without the numbers; the game
+  writes the rupee sign: ServerApi.withdraw_err), and nothing is taken. NOT BUILT YET: `bought`
+  (hello, /v1/me, /v1/lobby) and cfg.withdraw_min_bought could tell the game before the player
+  tries: while bought < withdraw_min_bought (and the setting is not 0), the WITHDRAW page would
+  say so before WITHDRAW is tapped and lead to BUY COINS. A server without the rule sends
+  neither field: then nothing is to be shown (the old behaviour).
 - CREATE ROOM: an ENTRY FEE row: FREE | 5 | 10 | 20 | 30 | 40 | 50 (coins). A fee makes the room a
-  PAID CUSTOM challenge: the host's CREATE calls /t/create first (its fee is paid), then the room
-  opens as now. Closing the room (or leaving the lobby) before START calls /cancel.
+  PAID CUSTOM challenge: the host's CREATE calls /t/create first (nothing is paid yet: the host's
+  fee is taken at START), then the room opens as now. Closing the room (or leaving the lobby)
+  before START calls /cancel.
 - The room list: PAID rows show "ENTRY 20" with the coin icon and the prize pool (fee x total);
   from /t/open matched by code + host id. JOIN on a paid row (or from an invite, or by code into a
   paid room) asks first: "ENTRY FEE 20 COINS - the winners share the pool - refunded if the match
@@ -201,11 +873,37 @@ ERROR CODES -> TEXT
   code "CODE NOT FOUND" | self "THIS IS YOUR OWN CODE" | closed "COINS MOVED TO ANOTHER PHONE" |
   server_full "SERVER IS FULL" (with SERVER_FULL_TEXT) |
   anything else or no answer "SERVER NOT REACHABLE"
-  (other codes: bad, big, route, method, server, none, host, player.)
+  (other codes: bad, big, route, method, server, none, host, player, pay.)
+  blocked (403: the admin panel blocked this account; a game that does not know the code shows
+  SERVER NOT REACHABLE and keeps trying, unlike "closed").
+  Codes of the runtime settings, the wallets, gifts and restore (the game's own words for them):
+  maintenance {msg} (show msg), off {what}, win, deposit {deposit}, amount {amounts}, to, cap
+  {left}, op, rate; busy {mine: true} on RESTORE COINS (this phone's own account is in a paid
+  room: leave it, or wait for its match to end, then restore); buy {need, bought} on WITHDRAW (a
+  purchase of at least Rs <need> first: POST /v1/withdraw; 1.13.0 shows SERVER NOT REACHABLE).
 
-CONSTANTS (server/src/config.js)
-  FEES [5,10,20,30,40,50]; START_COINS 200; DAILY_COINS 50 (both test mode only); OPEN_MAX 20 min;
-  MATCH_MAX 30 min; BEAT_EVERY 30 s (client); BEAT_GAP 75 s; REPORT_WAIT 120 s; INVITE_TTL 10 min;
-  INVITE_GAP 5 min; RATE 60 a minute; NEW_ACCOUNTS_PER_IP 20 a day; IP_SALT (a constant string);
-  IP rows kept 2 days; body <= 4 KB; pk <= 600 chars; ALLOW_PAID_STAKES false; HOUSE_CUT 0;
-  TEST_MODE true (a Worker variable).
+CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
+  FEES [5,10,20,30,40,50] (cfg.fees); START_COINS 200; DAILY_COINS 50 (both test mode only);
+  OPEN_MAX 20 min; MATCH_MAX 30 min; BEAT_EVERY 30 s (client); BEAT_GAP 75 s; REPORT_WAIT 120 s;
+  INVITE_TTL 10 min; INVITE_GAP 5 min; RATE 60 a minute; MAX_ACCOUNTS 100 (cfg.max_accounts);
+  NEW_ACCOUNTS_PER_IP 20 a day; IP_SALT (a constant string); IP rows kept 2 days; body <= 4 KB
+  (restore save: 9 KB); pk <= 600 chars; ALLOW_PAID_STAKES true (the owner's decision); HOUSE_CUT
+  0 (the Worker refuses to start with any other); PACKS p10 / p50 / p100 / p500, 1 coin = Rs 1
+  (cfg.packs); ORDERS_PER_DAY 10;
+  WITHDRAW_AMOUNTS [100] (cfg.withdraw_amounts); WITHDRAWS_PER_DAY 3; WITHDRAW_MIN_BOUGHT 10
+  rupees (cfg.withdraw_min_bought; 0 = off); SIGNUP_BONUS 10
+  (cfg.signup_bonus); GIFT_AMOUNTS [1,5,10] (cfg.gift_amounts); GIFT_DAILY_MAX 50
+  (cfg.gift_daily_max); SETTINGS_TTL 30 s; SETTINGS_RETRY 5 s; CHAT_KEEP_H 24 (cfg.chat_keep_h);
+  RESTORE_BLOB_MAX 8192 chars; RESTORE_FINDS_PER_IP 20 a day; LEDGER_SHOWN 20; LOBBY_INVITES 5;
+  OPEN_LIST 50; CRON_BATCH 5.
+  Worker variables (wrangler.toml [vars]): TEST_MODE ("false" on the live server), MAX_ACCOUNTS
+  ("100"). Worker secret: TRANZUPI_KEY (never in a file).
+  The relay's (relay/src/hub.js): CLOCK_SLACK 12 h; MAX_PAYLOAD 16 KB; MAX_RETAINED 5000;
+  MAX_RETAINED_PAYLOAD 8 KB; MAX_RETAINED_PER_ID 128; MAX_SUBS 40; RATE_PER_S 120; MAX_CONNS 2000;
+  MAX_CONNS_PER_ID 3; CONNECT_WAIT 30 s; PRUNE_EVERY 1 h; KEEP_MAX 7 days; CHECK_CHUNK 400.
+  The admin panel's (admin/src): ITER 40000 (a stored row may have 10000..100000); PW_MIN 12; PW_MAX
+  256; SESSION_MAX 12 h; IDLE_MAX 2 h; SEEN_STEP 1 min; REAUTH_MAX 5 min; SESSIONS_PER_USER 10;
+  FAIL_IP_MAX 5 in 15 min; FAIL_ALL_MAX 30 an hour; LOCK 15 min; PAGE 50; COINS_MAX 100000 (one ADD
+  or MINUS); BONUS_MAX 10000 (each, one BONUS TO ALL); ADMIN_BODY 16 KB. Worker secret: ADMIN_PATH.
+  The download site's (dl/src): PART_BYTES 20 MiB (a KV value may be 25 MiB); at most 999 parts;
+  NOTES_MAX 8; NOTE_MAX 140; the page's files cached a year; Retry-After 60. Worker secret: TOKEN.
