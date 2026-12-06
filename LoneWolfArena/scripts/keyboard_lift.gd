@@ -11,8 +11,9 @@ extends CanvasLayer
 ## the field keeps it (meta "kb_keep": a chat goes on); the keyboard closed by the phone's back ends it
 ## too. A field with meta "no_kb_bar" is left alone.
 ## The keyboard's height is polled every frame while a field is focused
-## (DisplayServer.virtual_keyboard_get_height, window pixels; desktop: 0, no bar). Tests set
-## `fake_height` (canvas pixels, -1 = the real keyboard's).
+## (DisplayServer.virtual_keyboard_get_height, window pixels). A display with no on-screen keyboard
+## (a desktop, a headless test run) is not asked: 0, no bar (asking it printed a warning every
+## frame). Tests set `fake_height` (canvas pixels, -1 = the real keyboard's).
 ## Nodes: KbBar (KbText: the mirror, KbOk).
 
 const BAR_H := 76.0
@@ -34,9 +35,12 @@ func _ready() -> void:
 	set_process(false)
 
 
-## The keyboard's height in window pixels (fake_height in tests).
+## The keyboard's height in window pixels (fake_height in tests); 0 where the display has no
+## on-screen keyboard (a phone has one: DisplayServer.FEATURE_VIRTUAL_KEYBOARD).
 static func keyboard_height() -> int:
-	return fake_height if fake_height >= 0 else DisplayServer.virtual_keyboard_get_height()
+	if fake_height >= 0:
+		return fake_height
+	return DisplayServer.virtual_keyboard_get_height() if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD) else 0
 
 
 ## Whether a control is one this bar serves: an editable LineEdit or TextEdit, not marked off.

@@ -748,3 +748,21 @@ func _keyboard() -> void:
 	_check(not le.has_focus() and not kb.bar.visible, "keyboard: the keyboard closed (the phone's back): the typing ends")
 	KeyboardLift.fake_height = -1
 	host.queue_free()
+	# a display with no on-screen keyboard (this run's: headless, or a desktop) is not asked: asking
+	# it printed a warning every frame a field had the focus
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+		var warns := KbWarnings.new()
+		OS.add_logger(warns)
+		var h := KeyboardLift.keyboard_height()
+		OS.remove_logger(warns)
+		_check(h == 0 and warns.n == 0, "keyboard: no on-screen keyboard on this display: height 0, not asked (%d warning)" % warns.n)
+
+
+## Counts the engine's warnings that a display has no on-screen keyboard (_keyboard).
+class KbWarnings extends Logger:
+	var n := 0
+
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String, _editor_notify: bool,
+			error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == Logger.ERROR_TYPE_WARNING and (code + rationale).contains("Virtual keyboard"):
+			n += 1
