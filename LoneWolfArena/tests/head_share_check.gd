@@ -51,10 +51,11 @@ extends Node
 ##   seconds each level shoots (longer: steadier numbers).
 ## The player's random numbers (spread, kick) are seeded at the start of each of its parts (SEED),
 ## so each part draws the same numbers every run. Its bullets still differ a little from run to
-## run: the climb's recovery (Player._process) and the target's idle and flinch animations follow
-## the drawn frames, whose timing moves with the machine's load, and a bullet near the head's edge
-## can land on either side. Repeated runs differ by a few hits per part; every bound keeps a margin
-## over that.
+## run: the climb's recovery (Player._process), the target's idle and flinch animations and the
+## waits between bursts follow the drawn frames, whose timing moves with the machine's load, and a
+## hit starts a flinch only after the last one by the wall clock (CharacterModel.play_hit); a
+## bullet near the head's edge can land on either side. Repeated runs differ by a few hits per
+## part; every bound keeps a margin over that.
 ## Prints the measured numbers ("HEAD ..." lines) and "HEAD SHARE DONE bad=N"; exits with N.
 
 const FIT_END_M := 0.02
@@ -135,7 +136,9 @@ func run(autotest: Node) -> int:
 	await _check_drags(p, b)
 	await _check_flick_bursts(p, b)
 	await _check_near(arena, p, b)
-	if await _place(arena, p, b, [22.0, 24.0, 21.0, 23.0], 1.0):
+	# (the far end first: the spread is an angle and the head is small there, so a climb that keeps
+	# too near the head shows most there)
+	if await _place(arena, p, b, [24.0, 22.0, 23.0, 21.0], 1.0):
 		await _check_no_drag(p, b, " FAR")
 	else:
 		_expect(false, "found a spot %.0f-%.0f m ahead in clear view" % FAR_M)
