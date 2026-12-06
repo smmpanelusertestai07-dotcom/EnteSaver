@@ -1,13 +1,21 @@
 // The panel's own script (ui/panel.js) against the server: every runtime setting has its place on
 // SETTINGS with the server's own range, the pages show each player's BOUGHT total, which a
-// withdrawal needs (POST /v1/withdraw, the setting withdraw_min_bought), and the words stay short
-// and use the game's names.
+// withdrawal needs (POST /v1/withdraw, the setting withdraw_min_bought), and the words stay short,
+// use the game's names and say when a change reaches the phones (the game's own timings).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SETTING_KEYS, INR_MAX, checkSetting } from '../../src/settings.js';
+import { PRUNE_EVERY } from '../../relay/src/hub.js';
 
 const js = readFileSync(new URL('../ui/panel.js', import.meta.url), 'utf8');
+
+// A number the game's GDScript sets once (`const BLOCKED_RETRY_S := 600.0` in scripts/server_api.gd).
+function gameConst(file, name) {
+  const m = new RegExp(`\\nconst ${name} := ([\\d.]+)\\b`).exec(readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8'));
+  assert.ok(m, `${file}: ${name}`);
+  return Number(m[1]);
+}
 
 function groupedKeys() {
   const m = js.match(/const GROUPS = \[([\s\S]*?)\n  \];/);
@@ -77,11 +85,26 @@ test('words that are true: MAINTENANCE closes the coin parts, never the game (fr
   assert.match(body('settingRow'), /badge\('COINS CLOSED', 'bad'\)/);
 });
 
-test('words that are true: BLOCK keeps a player out of ONLINE play (the API and the relay refuse it)', () => {
-  // (a blocked phone still plays PRACTICE and PLAY WITHOUT INTERNET: neither asks the server)
-  const said = [body('blockSheet'), body('unblockSheet'), body('pageUser')].flatMap((src) => quoted(src)).filter((t) => /\bplay\b/i.test(t) && t.split(' ').length >= 4);
-  assert.ok(said.length >= 4, `what BLOCK and UNBLOCK say was found (${said.length})`);
-  assert.deepEqual(said.filter((t) => !/\bonline\b/i.test(t)), []);
+test('words that are true: BLOCK refuses coin actions at once and online play within an hour; UNBLOCK lets the game back within 10 minutes', () => {
+  // The API refuses a blocked account at once. The relay refuses its new logins at once, but closes
+  // the connections it already has only at its hourly alarm (relay/src/hub.js PRUNE_EVERY). A
+  // blocked game asks again every BLOCKED_RETRY_S while its lobby shows, and when it starts
+  // (scripts/server_api.gd). Games 1.13.0 and older play online through other servers: a block
+  // refuses only their coin actions (said where the block is made). And a blocked phone still plays
+  // PRACTICE and PLAY WITHOUT INTERNET (neither asks the server): no word says it cannot play at all.
+  assert.equal(PRUNE_EVERY, 60 * 60 * 1000, "the relay drops a blocked account's connections within an hour");
+  assert.equal(gameConst('scripts/server_api.gd', 'BLOCKED_RETRY_S'), 600, 'a blocked game asks again every 10 minutes');
+  const texts = (name) => quoted(body(name)).filter((t) => t.split(' ').length >= 4);
+  const block = [...texts('blockSheet'), ...texts('pageUser').filter((t) => /\bonline\b/i.test(t))];
+  const unblock = texts('unblockSheet');
+  const online = (list) => list.filter((t) => /\bonline\b/i.test(t));
+  assert.ok(online(block).length >= 3, `what BLOCK says of online play was found (${online(block).length})`);
+  assert.deepEqual(online(block).filter((t) => !/\bwithin an hour\b/.test(t)), [], 'BLOCK: online play stops within an hour, not at once');
+  assert.ok(online(unblock).length >= 2, `what UNBLOCK says of online play was found (${online(unblock).length})`);
+  assert.deepEqual(online(unblock).filter((t) => !/\bwithin 10 minutes\b/.test(t)), [], 'UNBLOCK: back online within 10 minutes, not at once');
+  assert.ok(texts('blockSheet').some((t) => /^XXXXXXXX keep free matches and chat; only their coin actions are refused\.$/.test(t)), 'what old games keep');
+  assert.match(js, /\n {2}const OLD = 'Old games \(1\.13\.0 and older\)';/);
+  assert.deepEqual([...block, ...unblock].filter((t) => /\bplay\b/i.test(t) && !/\bonline play\b/i.test(t)), []);
 });
 
 test('words that are true: the block keeps a player out; UNBLOCK, then DELETE, only lets the phone start fresh', () => {
@@ -107,6 +130,16 @@ test("one name for one thing, the game's: PLAYERS (never USERS), a paid withdraw
   assert.match(js, /\['paid', 'PAID'\]/, 'the WITHDRAWALS tab');
   assert.match(js, /badge\('PAID', 'good'\)/, 'a paid request');
   assert.match(js, /\['withdrawal_paid', 'Withdrawal PAID'\]/, 'the AUDIT LOG');
+});
+
+test('one name for one thing: COINS is the deposit only; what is both wallets says COINS and DIAMONDS', () => {
+  // (src/withdrawals.js and src/users.js write back_to only for an account that a withdrawal's
+  // DIAMONDS went back to; a FORCE REFUND gives each entry fee back to the wallets it came from; a
+  // BLOCK, an UNBLOCK and a recovery keep or move both wallets)
+  const keys = Object.fromEntries([.../\n {2}const DETAIL_KEYS = \{([\s\S]*?)\n {2}\};/.exec(js)[1].matchAll(/\n {4}(\w+): '([^']*)',/g)].map((x) => [x[1], x[2]]));
+  assert.deepEqual([keys.deposit, keys.winning, keys.back_to, keys.coins_back], ['COINS', 'DIAMONDS', 'DIAMONDS back to', 'Entry fees back'], 'the AUDIT LOG');
+  assert.deepEqual(quoted().filter((t) => /\b(?:[Tt]heir|[Ii]ts|[Tt]he) coins\b/.test(t)), [], '"coins" for both wallets, or COINS in small letters');
+  for (const name of ['blockSheet', 'unblockSheet']) assert.ok(quoted(body(name)).some((t) => /\bCOINS and DIAMONDS\b/.test(t)), name);
 });
 
 test('SETTINGS says only what the owner needs: what old games do comes with CHANGE, not on every row', () => {

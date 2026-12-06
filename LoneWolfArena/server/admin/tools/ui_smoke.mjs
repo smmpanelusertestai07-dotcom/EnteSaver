@@ -583,14 +583,14 @@ async function phone(browser, base, origin, env, d, out) {
   await s.getByText("That is not this player's name", { exact: false }).waitFor();
   await s.getByLabel(/TYPE THE PLAYER/).fill(XSS);
   await s.getByRole('button', { name: 'YES, BLOCK' }).click();
-  await toast(page, `Blocked: ${XSS} can no longer play online.`);
+  await toast(page, `Blocked: ${XSS}. Coin actions refused now, online play within an hour.`);
   assert.equal(q1(env, 'SELECT blocked FROM accounts WHERE id = ?', d.xss.id).blocked, 1);
   await page.getByText('BLOCKED', { exact: true }).first().waitFor();
   await check(page, tag, out, '11-user-blocked');
   await page.getByRole('button', { name: 'UNBLOCK', exact: true }).first().click();
   s = sheet(page, 'UNBLOCK THIS PLAYER');
   await s.getByRole('button', { name: 'YES, UNBLOCK' }).click();
-  await toast(page, 'Unblocked: the player can play online again.');
+  await toast(page, 'Unblocked: the player is back online within 10 minutes, or at once after a restart.');
   assert.equal(q1(env, 'SELECT blocked FROM accounts WHERE id = ?', d.xss.id).blocked, 0);
 
   // DELETE (the waiting withdrawal is rejected on the way)

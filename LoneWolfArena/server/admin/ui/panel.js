@@ -1753,7 +1753,7 @@
             null,
             h('b', { text: 'BLOCKED' }),
             d.block ? h('p', { text: `Blocked ${when(d.block.at)} by ${d.block.by}. Reason: ${d.block.reason || '-'}` }) : null,
-            h('p', { text: 'Kept out of online play, coins and chat. Their coins stay.' }),
+            h('p', { text: 'Coin actions refused at once; online play and chat within an hour. Their COINS and DIAMONDS stay.' }),
             h('div.btns', null, button('UNBLOCK', 'unlock', 'btn-sm', () => unblockSheet(a, reload))),
           ),
         ),
@@ -1768,7 +1768,7 @@
             'div.banner-body',
             null,
             h('b', { text: 'MOVED TO A NEW PHONE' }),
-            h('p', { text: `Moved with the recovery code, ${when(a.closed_at)}. The coins are on the new account now.` }),
+            h('p', { text: `Moved with the recovery code, ${when(a.closed_at)}. Their COINS and DIAMONDS are on the new account now.` }),
             h('div.btns', null, h('a.btn.btn-sm', { href: userHref(a.moved_to) }, icon('user'), 'OPEN THE NEW ACCOUNT')),
           ),
         ),
@@ -1963,7 +1963,18 @@
       danger: true,
       oneStep: true,
       key: `block:${a.id}`,
-      top: [playerChip(a), h('ul.note-list', null, h('li', { text: 'Keeps the player out of online play, coins and chat.' }), h('li', { text: 'Their coins stay. UNBLOCK lets them back in.' }))],
+      // (the API refuses a blocked account at once; the relay drops a game already online at its
+      // hourly check; games 1.13.0 and older play online through other servers)
+      top: [
+        playerChip(a),
+        h(
+          'ul.note-list',
+          null,
+          h('li', { text: 'Coin actions are refused at once; online play and chat within an hour.' }),
+          h('li', { text: `${OLD} keep free matches and chat; only their coin actions are refused.` }),
+          h('li', { text: 'Their COINS and DIAMONDS stay. UNBLOCK lets them back in.' }),
+        ),
+      ],
       fields: [fReason, fTyped],
       submit: 'YES, BLOCK',
       focus: reason,
@@ -1977,7 +1988,7 @@
       fieldOf: { reason: fReason, confirm: fTyped },
       done(r) {
         reload();
-        return r.again ? 'Blocked already: nothing more changed.' : `Blocked: ${a.name || 'the player'} can no longer play online.`;
+        return r.again ? 'Blocked already: nothing more changed.' : `Blocked: ${a.name || 'the player'}. Coin actions refused now, online play within an hour.`;
       },
     });
   }
@@ -1989,7 +2000,16 @@
       title: 'UNBLOCK THIS PLAYER',
       oneStep: true,
       key: `unblock:${a.id}`,
-      top: [playerChip(a), h('p.help', { text: 'The player can play online again at once, with their coins.' })],
+      // (a blocked game asks again every 10 minutes while its lobby shows, and when it starts)
+      top: [
+        playerChip(a),
+        h(
+          'ul.note-list',
+          null,
+          h('li', { text: 'Their game lets them back online within 10 minutes in the lobby, or at once if they restart it.' }),
+          h('li', { text: 'They keep their COINS and DIAMONDS.' }),
+        ),
+      ],
       fields: [fReason],
       submit: 'YES, UNBLOCK',
       check: () => ({ payload: { id: a.id, reason: reason.value.trim() }, sig: reason.value.trim() }),
@@ -1997,7 +2017,7 @@
       fieldOf: { reason: fReason },
       done(r) {
         reload();
-        return r.again ? 'Unblocked already: nothing more changed.' : 'Unblocked: the player can play online again.';
+        return r.again ? 'Unblocked already: nothing more changed.' : 'Unblocked: the player is back online within 10 minutes, or at once after a restart.';
       },
     });
   }
@@ -2435,7 +2455,7 @@
     packs: {
       title: 'COIN PACKS',
       type: 'packs',
-      what: 'The packs BUY COINS sells: an id, the coins and the price (default: 1 coin = ₹1).',
+      what: 'The packs BUY COINS sells: an id, its COINS and its price (default: 1 coin = ₹1).',
       old: `${OLD} show their own old packs; buying one fails until the player updates.`,
     },
     fees: { title: 'ROOM FEES', type: 'list', unit: 'coin', what: 'The entry fees (COINS) a player can pick for a PAID ROOM.', old: `${OLD} offer 5, 10, 20, 30, 40 and 50; a fee missing here fails (SERVER NOT REACHABLE).` },
@@ -2913,7 +2933,7 @@
     state: 'State',
     upi: 'UPI',
     player: 'Player id',
-    back_to: 'Coins back to',
+    back_to: 'DIAMONDS back to',
     accounts: 'Players',
     total: 'Total',
     once: 'Only once',
@@ -2921,7 +2941,7 @@
     code: 'Code',
     fee: 'Fee',
     players: 'Players',
-    coins_back: 'Coins back',
+    coins_back: 'Entry fees back',
     agent: 'Browser',
     sid: 'Login',
     created: 'Joined',
