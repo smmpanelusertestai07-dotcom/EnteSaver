@@ -7,10 +7,10 @@
 // cannot: Godot's dielectric reflectance F0 = 0.16 * metallic_specular^2 (Lit fixes 0.04), Godot's normal map depth
 // (a mix of the vertex normal and the mapped one), and the walls the sun and the fill light leave out (_SunLit 0:
 // map_builder.gd's light cull masks skip LAYER_WALLS).
-// Light: the main light (the sun, with the graphics level's shadows) and the per-pixel additional lights (the fill)
-// through URP's direct BRDF on Godot's diffuse (albedo x (1 - metallic)) and F0; ambient from Unity's ambient probe on
-// the diffuse only (the Godot environment's reflected light is disabled: no reflections); emission added; the scene's
-// fog. Unshaded surfaces are their albedo. The environment that feeds it (ambient, fog, tone) is STEP 1f's.
+// Light: Assets/WolfArena/Shaders/WorldLighting.hlsl (shared with WorldContainer: the sun with the graphics level's
+// shadows, the fill, Godot's diffuse and F0, the ambient probe), emission added, the scene's fog; unshaded surfaces
+// are their albedo. Shadow casting: WorldShadowCaster.hlsl. The environment that feeds it (ambient, fog, tone) is
+// STEP 1f's.
 // Vertex colours are used as they are, or made linear from sRGB first (vertex_color_is_srgb), as Godot does.
 Shader "WolfArena/World Map"
 {
@@ -102,6 +102,7 @@ Shader "WolfArena/World Map"
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Assets/WolfArena/Shaders/WorldLighting.hlsl"
 
             struct Attributes
             {
@@ -159,28 +160,8 @@ Shader "WolfArena/World Map"
                     // a two-sided surface is lit on the side it is seen from (Godot flips the back face's normal)
                     normalWS = IS_FRONT_VFACE(frontFace, normalWS, -normalWS);
 
-                    half metallic = _Metallic;
-                    half3 f0 = lerp((0.16h * _Specular * _Specular).xxx, albedo.rgb, metallic);
-                    half reflectivity = max(f0.r, max(f0.g, f0.b));
-                    half alpha = albedo.a;
-                    BRDFData brdf;
-                    InitializeBRDFDataDirect(albedo.rgb, albedo.rgb * (1.0h - metallic), f0, reflectivity,
-                        1.0h - reflectivity, 1.0h - _Roughness, alpha, brdf);
-
-                    half3 viewWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
-                    Light sun = GetMainLight(TransformWorldToShadowCoord(input.positionWS), input.positionWS, half4(1, 1, 1, 1));
-                    sun.shadowAttenuation = lerp(1.0h, sun.shadowAttenuation, _ReceiveShadows);
-                    half3 direct = LightingPhysicallyBased(brdf, sun, normalWS, viewWS);
-                #if defined(_ADDITIONAL_LIGHTS)
-                    uint count = GetAdditionalLightsCount();
-                    for (uint i = 0u; i < count; ++i)
-                    {
-                        Light light = GetAdditionalLight(i, input.positionWS, half4(1, 1, 1, 1));
-                        light.shadowAttenuation = lerp(1.0h, light.shadowAttenuation, _ReceiveShadows);
-                        direct += LightingPhysicallyBased(brdf, light, normalWS, viewWS);
-                    }
-                #endif
-                    color = SampleSH(normalWS) * brdf.diffuse + direct * _SunLit + _Emission.rgb;
+                    color = WorldLit(albedo.rgb, albedo.a, _Metallic, _Specular, _Roughness, normalWS, input.positionWS,
+                        _ReceiveShadows, _SunLit) + _Emission.rgb;
                 }
                 color = MixFog(color, input.fogFactor);
                 return half4(color, albedo.a);
@@ -202,12 +183,7 @@ Shader "WolfArena/World Map"
             #pragma vertex ShadowVert
             #pragma fragment ShadowFrag
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
-
-            // Set by URP for each shadow-casting light (ShadowUtils.SetupShadowCasterConstantBuffer), as its own
-            // ShadowCasterPass.hlsl declares them: the normal bias needs the light's direction.
-            float3 _LightDirection;
-            float3 _LightPosition;
+            #include "Assets/WolfArena/Shaders/WorldShadowCaster.hlsl"
 
             struct Attributes
             {
@@ -227,14 +203,7 @@ Shader "WolfArena/World Map"
             Varyings ShadowVert(Attributes input)
             {
                 Varyings output;
-                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
-                float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
-            #if _CASTING_PUNCTUAL_LIGHT_SHADOW
-                float3 lightDirectionWS = normalize(_LightPosition - positionWS);
-            #else
-                float3 lightDirectionWS = _LightDirection;
-            #endif
-                output.positionCS = ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, lightDirectionWS)));
+                output.positionCS = WorldShadowCasterPositionCS(input.positionOS.xyz, input.normalOS);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 output.color = input.color;
                 return output;

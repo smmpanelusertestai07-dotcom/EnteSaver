@@ -1,13 +1,13 @@
 // World lane: map_kit.gd's material library at the pin 19eeff1 (mat(), _make(), _std(), _set_tex(), _emissive(),
-// _container_material(), _barrier_shader(); lanes/world.txt STEP 1d). Every key's StandardMaterial3D values are kept as
+// _container_material(), _barrier_shader(); lanes/world.txt STEP 1d and 1e). Every key's StandardMaterial3D values are kept as
 // Godot sets them (MapMaterialDef: sRGB colours, roughness, metallic, specular, textures and their UV scale/offset,
 // emission, transparency, shading, culling, depth writes, vertex colours, shadows), checked against
 // Goldens/World/map_dump.json "materials", and turned into Unity materials of the world shaders
-// (Assets/WolfArena/Shaders/Resources: WorldMap is StandardMaterial3D's model for this map's keys, WorldBarrier the
-// two spawn-barrier shaders). They are custom shaders on purpose: a build ships only the shaders something in it
+// (Assets/WolfArena/Shaders/Resources: WorldMap is StandardMaterial3D's model for this map's keys, WorldContainer
+// map_kit.gd's container shader (paint, paint_fine, wood_open: the prop sets' containers), WorldBarrier the two
+// spawn-barrier shaders). They are custom shaders on purpose: a build ships only the shaders something in it
 // references, and URP's Lit is not one of them when its materials are made at run time; WorldMap also keeps what Lit
-// cannot (Godot's dielectric specular 0.16 * specular^2, the walls the sun leaves out). The container paint
-// (paint, paint_fine, wood_open: map_kit.gd's container shader) draws only the prop sets: STEP 1e.
+// cannot (Godot's dielectric specular 0.16 * specular^2, the walls the sun leaves out).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -54,9 +54,10 @@ namespace WolfArena.Game.World
     {
         /// Resources names of the world shaders (Assets/WolfArena/Shaders/Resources/<name>.shader: they ship).
         public const string MapShader = "WorldMap";
+        public const string ContainerShader = "WorldContainer";
         public const string BarrierShader = "WorldBarrier";
 
-        static Shader mapShader, barrierShader;
+        static Shader mapShader, containerShader, barrierShader;
         readonly Dictionary<string, Material> made = new Dictionary<string, Material>(StringComparer.Ordinal);
         readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
 
@@ -122,8 +123,10 @@ namespace WolfArena.Game.World
                     b.SetFloat("_Strip", d.Shader == "barrier_floor" ? 1f : 0f);
                     return b;
                 }
-                throw new NotSupportedException("WolfArena: the container material " + d.Key
-                    + " belongs to the prop sets (lanes/world.txt STEP 1e)");
+                if (d.Shader == "container")
+                    return ContainerMaterial(d, sunLit);
+                throw new NotSupportedException("WolfArena: no world shader for the ShaderMaterial " + d.Key + " ("
+                    + d.Shader + ")");
             }
             if (mapShader == null)
                 mapShader = LoadShader(MapShader);
@@ -173,6 +176,42 @@ namespace WolfArena.Game.World
             m.SetShaderPassEnabled("ShadowCaster", !blend);
             return m;
         }
+
+        /// _container_material(): the container shader with the key's parameters. Godot's shader code sees its
+        /// source_color tint as stored (sRGB: the Compatibility renderer), so _Tint holds those values as they are
+        /// (SetVector: SetColor would make them linear); the texture's uv_scale / uv_offset go to _BaseMap's scale and
+        /// offset as WorldMap's uv1 (V up: the V offset becomes 1 - offset - scale).
+        Material ContainerMaterial(MapMaterialDef d, bool sunLit)
+        {
+            if (containerShader == null)
+                containerShader = LoadShader(ContainerShader);
+            var m = new Material(containerShader) { name = d.Key };
+            Texture2D albedo = Tex(d.ContainerTexture);
+            if (albedo != null)
+                m.SetTexture("_BaseMap", albedo);
+            m.SetTextureScale("_BaseMap", d.UvScale);
+            m.SetTextureOffset("_BaseMap", new Vector2(d.UvOffset.x, 1f - d.UvOffset.y - d.UvScale.y));
+            m.SetVector("_Tint", new Vector4(d.Tint.r, d.Tint.g, d.Tint.b, d.Tint.a));
+            m.SetFloat("_InstanceColors", d.InstanceColors ? 1f : 0f);
+            m.SetFloat("_Roughness", d.Roughness);
+            m.SetFloat("_Metallic", d.Metallic);
+            m.SetFloat("_Specular", d.Specular);
+            m.SetFloat("_Rib", d.Rib);
+            m.SetFloat("_OpenInside", d.OpenInside ? 1f : 0f);
+            m.SetFloat("_SunLit", sunLit ? 1f : 0f);
+            return m;
+        }
+
+        /// Whether a key's material reads the vertex colour (a prop set's instance colour): vertex_color_use_as_albedo,
+        /// or the container shader with instance_colors.
+        public static bool ReadsVertexColor(string key)
+        {
+            MapMaterialDef d = Def(key);
+            return d.VertexColorAsAlbedo || (d.Shader == "container" && d.InstanceColors);
+        }
+
+        /// Whether a key's material is the container shader, which reads the vertex's place and normal in its prop.
+        public static bool IsContainer(string key) => Def(key).Shader == "container";
 
         // ---------------------------------------------------------------- the library (map_kit.gd _make)
 
@@ -227,7 +266,7 @@ namespace WolfArena.Game.World
             return m;
         }
 
-        /// _container_material(): the container paint ShaderMaterial (drawn with the prop sets, STEP 1e).
+        /// _container_material(): the container paint ShaderMaterial (the prop sets' containers).
         static MapMaterialDef Container(string key, string albedo, Color tint, Vector2 uvScale, Vector2 uvOffset,
             bool instanceColors, float rough, float metal, bool openInside) => new MapMaterialDef
         {

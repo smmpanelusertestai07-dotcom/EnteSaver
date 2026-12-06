@@ -1,10 +1,12 @@
-// World lane (lanes/world.txt STEP 1d): MapBuilder against Godot's own build of the map, Goldens/World/map_dump.json
-// (Goldens/World/make_map_dump.gd, Godot 4.7.2 at the pin; its header says what each part holds), and against the
-// engine-free collider table the movement uses (Core.Rules MapColliders): counts by kind, positions and sizes within
-// 0.1 mm (the step asks 1 mm), colours within 1/255, the spawns exact; every batch mesh by Godot's per-surface
-// fingerprint; the material library's values and the Unity materials made from them; the prop sets' configuration
-// and placements (STEP 1e draws them); the lights; the barrier and quality switches; the colliders in the physics
-// scene; and the two world shaders compile for the phone (GLES 3 and Vulkan, each program holding both stages).
+// World lane (lanes/world.txt STEP 1d and 1e): MapBuilder against Godot's own build of the map,
+// Goldens/World/map_dump.json (Goldens/World/make_map_dump.gd, Godot 4.7.2 at the pin; its header says what each part
+// holds), and against the engine-free collider table the movement uses (Core.Rules MapColliders): counts by kind,
+// positions and sizes within 0.1 mm (the step asks 1 mm), colours within 1/255, the spawns exact; every batch mesh by
+// Godot's per-surface fingerprint; the material library's values and the Unity materials made from them; the prop
+// sets' configuration and placements, their parts (every surface by Godot's fingerprint: the GLBs as Godot's importer
+// made them, the fallback meshes as Godot's primitive meshes) and the meshes that draw them at every placement with
+// their colours; the lights; the barrier switch and the four graphics levels; the colliders in the physics scene; and
+// the three world shaders compile for the phone (GLES 3 and Vulkan, each program holding both stages).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -146,8 +148,25 @@ namespace WolfArena.Game.Tests.World
             }
             Dictionary<string, object> byClass = Obj(Counts["by_class"]);
             Assert.AreEqual((int)Num(byClass["StaticBody3D"]), map.Root.GetComponentsInChildren<BoxCollider>(true).Length);
-            Assert.AreEqual((int)Num(byClass["MeshInstance3D"]), map.Root.GetComponentsInChildren<MeshRenderer>(true).Length);
+            // the batches' MeshInstance3Ds and the prop parts' MultiMeshInstance3Ds: a MeshRenderer each
+            Assert.AreEqual((int)Num(byClass["MeshInstance3D"]) + (int)Num(byClass["MultiMeshInstance3D"]),
+                map.Root.GetComponentsInChildren<MeshRenderer>(true).Length);
             Assert.AreEqual((int)Num(byClass["DirectionalLight3D"]), map.Root.GetComponentsInChildren<Light>(true).Length);
+            // Decor's drawn children in Godot's order: the batches, then the prop sets
+            var want = new List<string>();
+            foreach (object o in Arr(Dump["nodes"]))
+            {
+                Dictionary<string, object> n = Obj(o);
+                string path = Str(n["path"]), cls = Str(n["class"]);
+                if (path.StartsWith("Decor/", StringComparison.Ordinal) && path.IndexOf('/', 6) < 0
+                    && (cls == "MeshInstance3D" || cls == "MultiMeshInstance3D"))
+                    want.Add(path.Substring(6));
+            }
+            var have = new List<string>();
+            foreach (Transform t in Find("Decor"))
+                if (t.GetComponent<MeshRenderer>() != null)
+                    have.Add(t.name);
+            CollectionAssert.AreEqual(want, have, "Decor's renderers in Godot's node order");
         }
 
         [Test]
@@ -353,7 +372,8 @@ namespace WolfArena.Game.Tests.World
             List<object> golden = Arr(Dump["batches"]);
             Assert.AreEqual((int)Num(Counts["batches"]), golden.Count);
             Assert.AreEqual(golden.Count, map.Batches.Count);
-            MeshRenderer[] renderers = Find("Decor").GetComponentsInChildren<MeshRenderer>(true);
+            MeshRenderer[] renderers = Find("Decor").GetComponentsInChildren<MeshRenderer>(true)
+                .Where(r => r.name.StartsWith("Batch_", StringComparison.Ordinal)).ToArray();
             Assert.AreEqual(golden.Count, renderers.Length, "one renderer per batch");
             var problems = new List<string>();
             for (int i = 0; i < golden.Count; i++)
@@ -608,77 +628,128 @@ namespace WolfArena.Game.Tests.World
             None(problems);
         }
 
-        /// The Unity materials of the batches: the world shaders with the library's values (and every texture there).
+        /// The Unity materials of the batches and the prop sets: the world shaders with the library's values (and every
+        /// texture there); no prop surface keeps its GLB's own material (Godot's build has none: glb_materials).
         [Test]
-        public void BatchMaterials_HoldTheLibrarysValues()
+        public void MapMaterials_HoldTheLibrarysValues()
         {
+            Assert.AreEqual(0, (int)Num(Counts["glb_materials"]), "Godot draws no GLB material of its own");
             var problems = new List<string>();
             int count = 0;
-            foreach (MeshRenderer mr in map.Batches.Values)
+            var renderers = new List<MeshRenderer>(map.Batches.Values);
+            foreach (MeshRenderer[] parts in map.Props.Values)
+                renderers.AddRange(parts);
+            foreach (MeshRenderer mr in renderers)
             {
                 bool sunLit = mr.gameObject.layer != Layers.Walls;
                 foreach (Material m in mr.sharedMaterials)
                 {
                     count++;
-                    MapMaterialDef d = MapMaterials.Defs[m.name];
-                    string what = mr.name + "/" + m.name;
-                    if (d.Class == "ShaderMaterial")
+                    string what = mr.name + "/" + (m == null ? "(none)" : m.name);
+                    if (m == null || !MapMaterials.Defs.TryGetValue(m.name, out MapMaterialDef d))
                     {
-                        if (m.shader.name != "WolfArena/World Barrier")
-                            problems.Add(what + ": shader " + m.shader.name);
-                        else if (m.GetFloat("_Strip") != (d.Shader == "barrier_floor" ? 1f : 0f))
-                            problems.Add(what + ": _Strip " + m.GetFloat("_Strip"));
+                        problems.Add(what + ": not a material of the library");
                         continue;
                     }
-                    if (m.shader.name != "WolfArena/World Map")
-                    {
-                        problems.Add(what + ": shader " + m.shader.name);
-                        continue;
-                    }
-                    Color c = m.GetColor("_BaseColor");
-                    NearColour(problems, what + " _BaseColor", new double[] { d.Albedo.r, d.Albedo.g, d.Albedo.b, d.Albedo.a }, c);
-                    Texture albedo = m.GetTexture("_BaseMap");
-                    if ((albedo == null ? null : albedo.name) != d.AlbedoTexture)
-                        problems.Add(what + ": albedo texture " + (albedo == null ? "none" : albedo.name) + ", wanted " + d.AlbedoTexture);
-                    Vector2 scale = m.GetTextureScale("_BaseMap"), offset = m.GetTextureOffset("_BaseMap");
-                    if (scale != new Vector2(d.Uv1Scale.x, d.Uv1Scale.y)
-                        || offset != new Vector2(d.Uv1Offset.x, 1f - d.Uv1Offset.y - d.Uv1Scale.y))
-                        problems.Add(what + ": UV scale " + scale + " offset " + offset);
-                    Texture normal = m.GetTexture("_BumpMap");
-                    if ((normal == null ? null : normal.name) != d.NormalTexture)
-                        problems.Add(what + ": normal map " + (normal == null ? "none" : normal.name) + ", wanted " + d.NormalTexture);
-                    var floats = new (string name, float want)[]
-                    {
-                        ("_BumpScale", d.NormalTexture != null ? d.NormalScale : 0f), ("_Roughness", d.Roughness),
-                        ("_Metallic", d.Metallic), ("_Specular", d.Specular), ("_UseVertexColor", d.VertexColorAsAlbedo ? 1f : 0f),
-                        ("_VertexColorSrgb", d.VertexColorIsSrgb ? 1f : 0f), ("_Unshaded", d.ShadingMode == 0 ? 1f : 0f),
-                        ("_ReceiveShadows", d.DisableReceiveShadows ? 0f : 1f), ("_SunLit", sunLit ? 1f : 0f),
-                        ("_AlphaClip", d.Transparency == 2 ? 1f : 0f), ("_Cutoff", d.AlphaScissor),
-                        ("_Cull", d.CullMode == 2 ? (float)CullMode.Off : d.CullMode == 1 ? (float)CullMode.Front : (float)CullMode.Back),
-                        ("_SrcBlend", d.Transparency == 1 ? (float)BlendMode.SrcAlpha : (float)BlendMode.One),
-                        ("_DstBlend", d.Transparency == 1 ? (float)BlendMode.OneMinusSrcAlpha : (float)BlendMode.Zero),
-                        ("_ZWrite", d.DepthDrawMode == 1 || (d.DepthDrawMode == 0 && d.Transparency != 1) ? 1f : 0f),
-                    };
-                    foreach ((string name, float want) in floats)
-                        if (m.GetFloat(name) != want)
-                            problems.Add(what + ": " + name + " " + F(m.GetFloat(name)) + ", wanted " + F(want));
-                    Color e = d.EmissionEnabled ? d.Emission.linear * d.EmissionEnergy : Color.black;
-                    Vector4 ge = m.GetVector("_Emission");
-                    if (Mathf.Abs(ge.x - e.r) > 1e-6f || Mathf.Abs(ge.y - e.g) > 1e-6f || Mathf.Abs(ge.z - e.b) > 1e-6f)
-                        problems.Add(what + ": _Emission " + ge);
-                    int queue = d.Transparency == 1 ? (int)RenderQueue.Transparent
-                        : d.Transparency == 2 ? (int)RenderQueue.AlphaTest : (int)RenderQueue.Geometry;
-                    if (m.renderQueue != queue)
-                        problems.Add(what + ": render queue " + m.renderQueue + ", wanted " + queue);
-                    if (m.GetShaderPassEnabled("ShadowCaster") == (d.Transparency == 1))
-                        problems.Add(what + ": shadow caster pass " + m.GetShaderPassEnabled("ShadowCaster"));
+                    if (d.Class == "ShaderMaterial" && d.Shader == "container")
+                        ContainerMaterialIs(problems, what, m, d, sunLit);
+                    else if (d.Class == "ShaderMaterial")
+                        BarrierMaterialIs(problems, what, m, d);
+                    else
+                        MapMaterialIs(problems, what, m, d, sunLit);
                 }
             }
             None(problems);
-            Assert.AreEqual((int)Num(Counts["batch_surfaces"]), count, "one material per batch surface");
+            Assert.AreEqual((int)Num(Counts["batch_surfaces"]) + Arr(Dump["part_surfaces"]).Count, count,
+                "one material per batch surface and per prop part surface");
         }
 
-        /// Both world shaders are in Resources (so they ship) and compile for the phone's graphics APIs, every pass,
+        static void BarrierMaterialIs(List<string> problems, string what, Material m, MapMaterialDef d)
+        {
+            if (m.shader.name != "WolfArena/World Barrier")
+                problems.Add(what + ": shader " + m.shader.name);
+            else if (m.GetFloat("_Strip") != (d.Shader == "barrier_floor" ? 1f : 0f))
+                problems.Add(what + ": _Strip " + m.GetFloat("_Strip"));
+        }
+
+        /// A StandardMaterial3D key on WorldMap.
+        static void MapMaterialIs(List<string> problems, string what, Material m, MapMaterialDef d, bool sunLit)
+        {
+            if (m.shader.name != "WolfArena/World Map")
+            {
+                problems.Add(what + ": shader " + m.shader.name);
+                return;
+            }
+            Color c = m.GetColor("_BaseColor");
+            NearColour(problems, what + " _BaseColor", new double[] { d.Albedo.r, d.Albedo.g, d.Albedo.b, d.Albedo.a }, c);
+            Texture albedo = m.GetTexture("_BaseMap");
+            if ((albedo == null ? null : albedo.name) != d.AlbedoTexture)
+                problems.Add(what + ": albedo texture " + (albedo == null ? "none" : albedo.name) + ", wanted " + d.AlbedoTexture);
+            Vector2 scale = m.GetTextureScale("_BaseMap"), offset = m.GetTextureOffset("_BaseMap");
+            if (scale != new Vector2(d.Uv1Scale.x, d.Uv1Scale.y)
+                || offset != new Vector2(d.Uv1Offset.x, 1f - d.Uv1Offset.y - d.Uv1Scale.y))
+                problems.Add(what + ": UV scale " + scale + " offset " + offset);
+            Texture normal = m.GetTexture("_BumpMap");
+            if ((normal == null ? null : normal.name) != d.NormalTexture)
+                problems.Add(what + ": normal map " + (normal == null ? "none" : normal.name) + ", wanted " + d.NormalTexture);
+            var floats = new (string name, float want)[]
+            {
+                ("_BumpScale", d.NormalTexture != null ? d.NormalScale : 0f), ("_Roughness", d.Roughness),
+                ("_Metallic", d.Metallic), ("_Specular", d.Specular), ("_UseVertexColor", d.VertexColorAsAlbedo ? 1f : 0f),
+                ("_VertexColorSrgb", d.VertexColorIsSrgb ? 1f : 0f), ("_Unshaded", d.ShadingMode == 0 ? 1f : 0f),
+                ("_ReceiveShadows", d.DisableReceiveShadows ? 0f : 1f), ("_SunLit", sunLit ? 1f : 0f),
+                ("_AlphaClip", d.Transparency == 2 ? 1f : 0f), ("_Cutoff", d.AlphaScissor),
+                ("_Cull", d.CullMode == 2 ? (float)CullMode.Off : d.CullMode == 1 ? (float)CullMode.Front : (float)CullMode.Back),
+                ("_SrcBlend", d.Transparency == 1 ? (float)BlendMode.SrcAlpha : (float)BlendMode.One),
+                ("_DstBlend", d.Transparency == 1 ? (float)BlendMode.OneMinusSrcAlpha : (float)BlendMode.Zero),
+                ("_ZWrite", d.DepthDrawMode == 1 || (d.DepthDrawMode == 0 && d.Transparency != 1) ? 1f : 0f),
+            };
+            foreach ((string name, float want) in floats)
+                if (m.GetFloat(name) != want)
+                    problems.Add(what + ": " + name + " " + F(m.GetFloat(name)) + ", wanted " + F(want));
+            Color e = d.EmissionEnabled ? d.Emission.linear * d.EmissionEnergy : Color.black;
+            Vector4 ge = m.GetVector("_Emission");
+            if (Mathf.Abs(ge.x - e.r) > 1e-6f || Mathf.Abs(ge.y - e.g) > 1e-6f || Mathf.Abs(ge.z - e.b) > 1e-6f)
+                problems.Add(what + ": _Emission " + ge);
+            int queue = d.Transparency == 1 ? (int)RenderQueue.Transparent
+                : d.Transparency == 2 ? (int)RenderQueue.AlphaTest : (int)RenderQueue.Geometry;
+            if (m.renderQueue != queue)
+                problems.Add(what + ": render queue " + m.renderQueue + ", wanted " + queue);
+            if (m.GetShaderPassEnabled("ShadowCaster") == (d.Transparency == 1))
+                problems.Add(what + ": shadow caster pass " + m.GetShaderPassEnabled("ShadowCaster"));
+        }
+
+        /// A container key on WorldContainer: the texture with Godot's uv_scale / uv_offset (V up, as uv1's), the tint
+        /// as Godot's shader code sees it (sRGB, unconverted), the switches and the PBR values.
+        static void ContainerMaterialIs(List<string> problems, string what, Material m, MapMaterialDef d, bool sunLit)
+        {
+            if (m.shader.name != "WolfArena/World Container")
+            {
+                problems.Add(what + ": shader " + m.shader.name);
+                return;
+            }
+            Texture albedo = m.GetTexture("_BaseMap");
+            if (albedo == null || albedo.name != d.ContainerTexture)
+                problems.Add(what + ": texture " + (albedo == null ? "none" : albedo.name) + ", wanted " + d.ContainerTexture);
+            Vector2 scale = m.GetTextureScale("_BaseMap"), offset = m.GetTextureOffset("_BaseMap");
+            if (scale != d.UvScale || offset != new Vector2(d.UvOffset.x, 1f - d.UvOffset.y - d.UvScale.y))
+                problems.Add(what + ": UV scale " + scale + " offset " + offset);
+            Vector4 tint = m.GetVector("_Tint");
+            if (tint != new Vector4(d.Tint.r, d.Tint.g, d.Tint.b, d.Tint.a))
+                problems.Add(what + ": _Tint " + tint + ", wanted Godot's sRGB " + d.Tint);
+            var floats = new (string name, float want)[]
+            {
+                ("_InstanceColors", d.InstanceColors ? 1f : 0f), ("_Roughness", d.Roughness), ("_Metallic", d.Metallic),
+                ("_Specular", d.Specular), ("_Rib", d.Rib), ("_OpenInside", d.OpenInside ? 1f : 0f), ("_SunLit", sunLit ? 1f : 0f),
+            };
+            foreach ((string name, float want) in floats)
+                if (m.GetFloat(name) != want)
+                    problems.Add(what + ": " + name + " " + F(m.GetFloat(name)) + ", wanted " + F(want));
+            if (m.renderQueue != (int)RenderQueue.Geometry || !m.GetShaderPassEnabled("ShadowCaster"))
+                problems.Add(what + ": not an opaque shadow caster");
+        }
+
+        /// The world shaders are in Resources (so they ship) and compile for the phone's graphics APIs, every pass,
         /// with the graphics levels' keywords; uwrun's Editor runs without a GPU (-nographics), so nothing else compiles
         /// them for GLES 3 or Vulkan before a phone would draw the map magenta. On both APIs Unity compiles a pass's
         /// vertex and fragment programs together and the vertex-stage compile returns both (GLES 3: one GLSL text with
@@ -698,7 +769,7 @@ namespace WolfArena.Game.Tests.World
             };
             var problems = new List<string>();
             int compiled = 0;
-            foreach (string name in new[] { MapMaterials.MapShader, MapMaterials.BarrierShader })
+            foreach (string name in new[] { MapMaterials.MapShader, MapMaterials.ContainerShader, MapMaterials.BarrierShader })
             {
                 Shader shader = MapMaterials.LoadShader(name);
                 if (ShaderUtil.ShaderHasError(shader))
@@ -731,7 +802,8 @@ namespace WolfArena.Game.Tests.World
                 }
             }
             None(problems);
-            Assert.AreEqual(3 * 2 * 3 + 1 * 2 * 3, compiled, "variants compiled (World Map: 3 passes, World Barrier: 1)");
+            Assert.AreEqual((3 + 3 + 1) * 2 * 3, compiled, "variants compiled (World Map and World Container: 3 passes, "
+                + "World Barrier: 1)");
         }
 
         /// Whether a vertex-stage program holds the fragment stage as well (WorldShaders_CompileForThePhone says why):
@@ -748,7 +820,7 @@ namespace WolfArena.Game.Tests.World
             return modules == 2;
         }
 
-        // ---------------------------------------------------------------- prop sets (drawn in STEP 1e)
+        // ---------------------------------------------------------------- prop sets
 
         [Test]
         public void PropSets_AreGodots()
@@ -832,6 +904,382 @@ namespace WolfArena.Game.Tests.World
             None(problems);
         }
 
+        /// The sets' parts against Godot's MultiMeshInstance3Ds (set_parts): a renderer "Props_<set>" per part of the
+        /// set's prop, under Decor at the origin, with Godot's layer, shadow, colours and materials; the part's local
+        /// transform and its mesh bounds; and every surface of the part MapKit drew (Godot's mesh space) by Godot's
+        /// fingerprint (part_surfaces): a GLB's as Godot's importer made it (within its 16-bit positions, octahedral
+        /// normals and the float UVs, as GlbImportTests), a fallback mesh's as Godot's primitive meshes (as the batches).
+        [Test]
+        public void PropParts_AreGodots()
+        {
+            var glb = new Dictionary<string, bool>(StringComparer.Ordinal);
+            foreach (object o in Arr(Dump["sets"]))
+                glb[Str(Obj(o)["set"])] = Bool(Obj(o)["glb"]);
+            Dictionary<string, object> perSet = Obj(Counts["set_parts"]);
+            List<object> golden = Arr(Dump["set_parts"]);
+            Assert.AreEqual(golden.Count, map.Props.Values.Sum(p => p.Length), "parts drawn");
+            Transform decor = Find("Decor");
+            var problems = new List<string>();
+            foreach (string set in Keys(Counts["set_parts"]))
+                if (!map.Props.TryGetValue(set, out MeshRenderer[] nodes) || nodes.Length != (int)Num(perSet[set])
+                    || map.Kit.FindSet(set).Parts.Length != nodes.Length)
+                    problems.Add("set " + set + ": not " + Num(perSet[set]) + " parts");
+            None(problems);
+            foreach (object o in golden)
+            {
+                Dictionary<string, object> g = Obj(o);
+                string set = Str(g["set"]);
+                int k = (int)Num(g["part"]);
+                string what = set + " part " + k.ToString(CultureInfo.InvariantCulture);
+                MeshRenderer mr = map.Props[set][k];
+                MapKit.PropPart part = map.Kit.FindSet(set).Parts[k];
+                if ("Decor/" + mr.name != Str(g["node"]) || mr.transform.parent != decor)
+                    problems.Add(what + ": node " + mr.name + ", Godot " + Str(g["node"]));
+                if (mr.transform.localPosition != Vector3.zero || mr.transform.localRotation != Quaternion.identity
+                    || mr.transform.localScale != Vector3.one)
+                    problems.Add(what + ": not at the origin");
+                int layer = LayerOf((int)Num(g["layers"]));
+                if (mr.gameObject.layer != layer)
+                    problems.Add(what + ": layer " + LayerMask.LayerToName(mr.gameObject.layer) + ", wanted " + LayerMask.LayerToName(layer));
+                var shadow = (int)Num(g["cast_shadow"]) == 1 ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                if (mr.shadowCastingMode != shadow || !mr.receiveShadows)
+                    problems.Add(what + ": shadows " + mr.shadowCastingMode + ", wanted " + shadow + " (and received)");
+                string[] mats = Arr(g["mats"]).Select(Str).ToArray();
+                string[] have = mr.sharedMaterials.Select(m => m == null ? "(none)" : m.name).ToArray();
+                if (!mats.SequenceEqual(have))
+                    problems.Add(what + ": materials " + string.Join(",", have) + ", Godot " + string.Join(",", mats));
+                // Godot's instance colours (use_colors); a material that reads vertex colours gets white without them
+                Mesh mesh = mr.GetComponent<MeshFilter>().sharedMesh;
+                bool colours = Bool(g["use_colors"]) || mats.Any(MapMaterials.ReadsVertexColor);
+                if ((mesh.colors32.Length > 0) != colours)
+                    problems.Add(what + ": vertex colours " + (mesh.colors32.Length > 0) + ", Godot use_colors " + Bool(g["use_colors"]));
+                Dictionary<string, object> local = Obj(g["local"]);
+                Near(problems, what + " local pos", Nums(local["pos"]), part.Local.Origin, MM);
+                NearColumns(problems, what + " local basis", Nums(local["basis"]),
+                    new[] { part.Local.Basis.X, part.Local.Basis.Y, part.Local.Basis.Z }, AXIS);
+                if (part.Surfaces.Length != mats.Length)
+                    problems.Add(what + ": " + part.Surfaces.Length + " surfaces, Godot " + mats.Length);
+                var mn = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+                var mx = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
+                foreach (MapKit.PartSurface ps in part.Surfaces)
+                    foreach (Vector3 p in ps.Positions)
+                    {
+                        mn = Vector3.Min(mn, p);
+                        mx = Vector3.Max(mx, p);
+                    }
+                double[] box = Nums(g["mesh_aabb"]);
+                double tol = glb[set] ? GlbMm : MM;
+                Near(problems, what + " mesh aabb position", new[] { box[0], box[1], box[2] }, mn, tol);
+                Near(problems, what + " mesh aabb size", new[] { box[3], box[4], box[5] }, mx - mn, tol);
+            }
+            List<object> surfaces = Arr(Dump["part_surfaces"]);
+            Assert.AreEqual(surfaces.Count, map.Kit.Sets.Sum(x => x.Parts.Sum(p => p.Surfaces.Length)), "part surfaces");
+            foreach (object o in surfaces)
+            {
+                Dictionary<string, object> g = Obj(o);
+                string set = Str(g["set"]);
+                int k = (int)Num(g["part"]), si = (int)Num(g["surface"]);
+                string what = set + "/" + k.ToString(CultureInfo.InvariantCulture) + "/" + si.ToString(CultureInfo.InvariantCulture)
+                    + " (" + Str(g["mat"]) + ")";
+                MapKit.PropPart part = map.Kit.FindSet(set).Parts[k];
+                if (si >= part.Surfaces.Length)
+                {
+                    problems.Add(what + ": no such surface");
+                    continue;
+                }
+                PartSurfaceIs(problems, what, g, part.Surfaces[si], glb[set]);
+            }
+            None(problems);
+        }
+
+        /// A GLB's positions in Godot's importer: 16-bit steps of the surface's bounds (GlbImportTests).
+        const double GlbMm = 1e-3;
+
+        /// make_map_dump.gd _surface_stats of a part surface as MapKit holds it (Godot's mesh space), and its triangles'
+        /// turn: clockwise seen from their normals (Godot's front faces) or too flat to say, none the other way.
+        static void PartSurfaceIs(List<string> problems, string what, Dictionary<string, object> g, MapKit.PartSurface ps,
+            bool glb)
+        {
+            int n = ps.Positions.Length;
+            if (ps.Normals.Length != n || ps.Uvs.Length != n)
+                problems.Add(what + ": not a normal and a UV per vertex");
+            int verts = (int)Num(g["verts"]), indices = (int)Num(g["indices"]);
+            if (n != verts)
+                problems.Add(what + ": " + n + " vertices, Godot " + verts);
+            int[] t = ps.Indices;
+            if (indices == 0)
+            {
+                bool inOrder = t.Length == n;
+                for (int k = 0; inOrder && k < t.Length; k++)
+                    inOrder = t[k] == k;
+                if (!inOrder)
+                    problems.Add(what + ": not one vertex per corner in order");
+            }
+            else if (t.Length != indices)
+            {
+                problems.Add(what + ": " + t.Length + " indices, Godot " + indices);
+            }
+            if (t.Length / 3 != (int)Num(g["tris"]))
+                problems.Add(what + ": " + t.Length / 3 + " triangles, Godot " + Num(g["tris"]));
+            if (problems.Count > 0 && problems[problems.Count - 1].StartsWith(what, StringComparison.Ordinal))
+                return;
+            double area = 0.0;
+            int away = 0;
+            for (int k = 0; k + 2 < t.Length; k += 3)
+            {
+                Vector3 a = ps.Positions[t[k]], b = ps.Positions[t[k + 1]], c = ps.Positions[t[k + 2]];
+                double ux = (double)b.x - a.x, uy = (double)b.y - a.y, uz = (double)b.z - a.z;
+                double vx = (double)c.x - a.x, vy = (double)c.y - a.y, vz = (double)c.z - a.z;
+                double cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+                double len = Math.Sqrt(cx * cx + cy * cy + cz * cz);
+                area += 0.5 * len;
+                Vector3 vn = ps.Normals[t[k]] + ps.Normals[t[k + 1]] + ps.Normals[t[k + 2]];
+                double l = len * vn.magnitude;
+                // Godot's right-handed space: a clockwise front face's (b - a) x (c - a) points away from its normal
+                if (l > 0.0 && (cx * vn.x + cy * vn.y + cz * vn.z) / l > 1e-6)
+                    away++;
+            }
+            if (away > 0)
+                problems.Add(what + ": " + away + " triangles turn their back to their normals");
+            double areaTol = glb ? Num(g["area"]) * 1e-3 + 1e-6 : 1e-5 * Math.Abs(area) + 1e-5;
+            Near(problems, what + " area", Num(g["area"]), area, areaTol);
+            var mn = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+            var mx = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
+            double[] s = new double[3], q = new double[3], sa = new double[3], sn = new double[3], su = new double[2];
+            double[] sua = new double[2], big = new double[3];
+            for (int k = 0; k < n; k++)
+            {
+                Vector3 p = ps.Positions[k], nn = ps.Normals[k];
+                mn = Vector3.Min(mn, p);
+                mx = Vector3.Max(mx, p);
+                for (int c = 0; c < 3; c++)
+                {
+                    s[c] += p[c];
+                    q[c] += (double)p[c] * p[c];
+                    sa[c] += Math.Abs(p[c]);
+                    sn[c] += nn[c];
+                    big[c] = Math.Max(big[c], Math.Abs(p[c]));
+                }
+                su[0] += ps.Uvs[k].x;
+                su[1] += ps.Uvs[k].y;
+                sua[0] += Math.Abs(ps.Uvs[k].x);
+                sua[1] += Math.Abs(ps.Uvs[k].y);
+            }
+            double[] box = Nums(g["aabb"]);
+            double[] size = { box[3], box[4], box[5] };
+            Near(problems, what + " aabb position", new[] { box[0], box[1], box[2] }, mn, glb ? GlbMm : MM);
+            Near(problems, what + " aabb size", size, mx - mn, glb ? GlbMm : MM);
+            double[] wantPos = Nums(g["sum_pos"]), wantPos2 = Nums(g["sum_pos2"]), wantNrm = Nums(g["sum_nrm"]);
+            for (int c = 0; c < 3; c++)
+            {
+                string axis = " " + "xyz"[c];
+                // a GLB vertex may sit one 16-bit step of the bounds from Godot's; normals: Godot's octahedral storage
+                double step = size[c] / 65535.0 + 1e-6;
+                Near(problems, what + " sum_pos" + axis, wantPos[c], s[c], glb ? n * step : 1e-6 * sa[c] + 1e-4);
+                Near(problems, what + " sum_pos2" + axis, wantPos2[c], q[c], glb ? n * 2.0 * big[c] * step + 1e-4 : 2e-6 * q[c] + 1e-4);
+                Near(problems, what + " sum_nrm" + axis, wantNrm[c], sn[c], glb ? n * 2e-4 : 4e-5 * n + 1e-4);
+            }
+            double[] wantUv = Nums(g["sum_uv"]);
+            for (int c = 0; c < 2; c++)
+                Near(problems, what + " sum_uv " + "uv"[c], wantUv[c], su[c], glb ? n * 5e-4 : 1e-6 * sua[c] + 1e-4);
+            if (g.ContainsKey("sum_col"))
+                problems.Add(what + ": Godot's part has vertex colours (MapKit gives a part none: compare them here)");
+        }
+
+        /// The meshes that draw the sets: each part's surfaces (a submesh each) at every one of Godot's placements
+        /// (set_instances: its transform times the part's local one, GodotSpace-converted) in order, the part's
+        /// triangles kept (front faces stay front faces), the UVs with V up; the placement's colour as the vertex
+        /// colour where Godot has instance colours (white where a material reads them without), and the vertex's place
+        /// and normal in the part (uv1, uv2) where a container material reads them.
+        [Test]
+        public void PropMeshes_DrawEveryPlacement()
+        {
+            var instances = new Dictionary<string, List<Dictionary<string, object>>>(StringComparer.Ordinal);
+            foreach (object o in Arr(Dump["set_instances"]))
+            {
+                Dictionary<string, object> g = Obj(o);
+                string set = Str(g["set"]);
+                if (!instances.TryGetValue(set, out List<Dictionary<string, object>> list))
+                    instances[set] = list = new List<Dictionary<string, object>>();
+                Assert.AreEqual(list.Count, (int)Num(g["i"]), set + ": placements in order");
+                list.Add(g);
+            }
+            var useColors = new Dictionary<string, bool>(StringComparer.Ordinal);
+            foreach (object o in Arr(Dump["sets"]))
+                useColors[Str(Obj(o)["set"])] = Bool(Obj(o)["colors_on"]);
+            var problems = new List<string>();
+            int meshes = 0;
+            foreach (KeyValuePair<string, MeshRenderer[]> e in map.Props)
+            {
+                List<Dictionary<string, object>> placed = instances[e.Key];
+                for (int k = 0; k < e.Value.Length; k++)
+                {
+                    meshes++;
+                    MapKit.PropPart part = map.Kit.FindSet(e.Key).Parts[k];
+                    MeshRenderer mr = e.Value[k];
+                    Mesh mesh = mr.GetComponent<MeshFilter>().sharedMesh;
+                    string at = e.Key + " part " + k.ToString(CultureInfo.InvariantCulture);
+                    string[] keys = mr.sharedMaterials.Select(m => m == null ? "" : m.name).ToArray();
+                    bool colours = useColors[e.Key] || keys.Any(MapMaterials.ReadsVertexColor);
+                    bool propSpace = keys.Any(MapMaterials.IsContainer);
+                    Vector3[] pos = mesh.vertices, nrm = mesh.normals;
+                    Vector2[] uv = mesh.uv;
+                    Color32[] col = mesh.colors32;
+                    var uv1 = new List<Vector3>();
+                    var uv2 = new List<Vector3>();
+                    mesh.GetUVs(1, uv1);
+                    mesh.GetUVs(2, uv2);
+                    int count = part.Surfaces.Sum(x => x.Positions.Length) * placed.Count;
+                    if (pos.Length != count || nrm.Length != count || uv.Length != count)
+                    {
+                        problems.Add(at + ": " + pos.Length + " vertices, wanted " + count + " with a normal and a UV each");
+                        continue;
+                    }
+                    if (col.Length != (colours ? count : 0) || uv1.Count != (propSpace ? count : 0) || uv2.Count != uv1.Count)
+                        problems.Add(at + ": " + col.Length + " colours, " + uv1.Count + " / " + uv2.Count + " prop-space vertices");
+                    if (mesh.indexFormat != (count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16) || mesh.subMeshCount != part.Surfaces.Length)
+                    {
+                        problems.Add(at + ": index format " + mesh.indexFormat + ", " + mesh.subMeshCount + " submeshes");
+                        continue;
+                    }
+                    int first = 0;
+                    for (int si = 0; si < part.Surfaces.Length; si++)
+                    {
+                        MapKit.PartSurface ps = part.Surfaces[si];
+                        string what = at + " surface " + si.ToString(CultureInfo.InvariantCulture) + " (" + keys[si] + ")";
+                        int nv = ps.Positions.Length, ni = ps.Indices.Length;
+                        SubMeshDescriptor sm = mesh.GetSubMesh(si);
+                        int[] t = mesh.GetIndices(si, true);
+                        if (sm.firstVertex != first || sm.vertexCount != nv * placed.Count || t.Length != ni * placed.Count)
+                        {
+                            problems.Add(what + ": vertices " + sm.firstVertex + " + " + sm.vertexCount + ", " + t.Length + " indices");
+                            break;
+                        }
+                        double worstPos = 0.0, worstNrm = 0.0, worstUv = 0.0, worstProp = 0.0;
+                        int badColour = -1, badIndex = -1, away = 0;
+                        for (int i = 0; i < placed.Count; i++)
+                        {
+                            Dictionary<string, object> g = placed[i];
+                            double[] origin = Nums(g["pos"]), basis = Nums(g["basis"]);
+                            Color32 want = useColors[e.Key] ? Colour32(Nums(g["color"])) : new Color32(255, 255, 255, 255);
+                            int block = first + i * nv;
+                            for (int v = 0; v < nv; v++)
+                            {
+                                // Godot: instance transform * (local * vertex); normals by the bases
+                                Vector3 p = Place(basis, origin, part.Local.Basis.X, part.Local.Basis.Y, part.Local.Basis.Z,
+                                    part.Local.Origin, ps.Positions[v]);
+                                Vector3 nn = Place(basis, new double[3], part.Local.Basis.X, part.Local.Basis.Y,
+                                    part.Local.Basis.Z, Vector3.zero, ps.Normals[v]).normalized;
+                                worstPos = Math.Max(worstPos, (ToGodot(pos[block + v]) - p).magnitude);
+                                worstNrm = Math.Max(worstNrm, (ToGodot(nrm[block + v]) - nn).magnitude);
+                                worstUv = Math.Max(worstUv, (uv[block + v] - new Vector2(ps.Uvs[v].x, 1f - ps.Uvs[v].y)).magnitude);
+                                if (colours && badColour < 0 && !Same(col[block + v], want))
+                                    badColour = i;
+                                if (propSpace)
+                                    worstProp = Math.Max(worstProp, Math.Max((uv1[block + v] - ps.Positions[v]).magnitude,
+                                        (uv2[block + v] - ps.Normals[v]).magnitude));
+                            }
+                            for (int j = 0; j < ni && badIndex < 0; j++)
+                                if (t[i * ni + j] != block + ps.Indices[j])
+                                    badIndex = i;
+                        }
+                        // every triangle's front face (clockwise, as both engines take it) on its normal's side, or too
+                        // flat to say: Unity's (b - a) x (c - a) points out of a front face
+                        for (int j = 0; j + 2 < t.Length; j += 3)
+                        {
+                            Vector3 a = pos[t[j]], b = pos[t[j + 1]], c = pos[t[j + 2]];
+                            Vector3 face = Vector3.Cross(b - a, c - a);
+                            Vector3 vn = nrm[t[j]] + nrm[t[j + 1]] + nrm[t[j + 2]];
+                            double l = (double)face.magnitude * vn.magnitude;
+                            if (l > 0.0 && Vector3.Dot(face, vn) / l < -1e-6)
+                                away++;
+                        }
+                        if (worstPos > MM)
+                            problems.Add(what + ": a vertex " + F(worstPos) + " m from Godot's placement");
+                        if (worstNrm > AXIS * 10)
+                            problems.Add(what + ": a normal " + F(worstNrm) + " off Godot's");
+                        if (worstUv > 1e-6)
+                            problems.Add(what + ": a UV " + F(worstUv) + " off");
+                        if (worstProp > 1e-6)
+                            problems.Add(what + ": a prop-space vertex or normal " + F(worstProp) + " off");
+                        if (badColour >= 0)
+                            problems.Add(what + ": placement " + badColour + " has not Godot's colour " + Colour32(Nums(placed[badColour]["color"])));
+                        if (badIndex >= 0)
+                            problems.Add(what + ": placement " + badIndex + "'s triangles are not the part's");
+                        if (away > 0)
+                            problems.Add(what + ": " + away + " triangles face away from their normals");
+                        first += nv * placed.Count;
+                    }
+                    Bounds bounds = mesh.bounds;
+                    bounds.Expand(2e-4f);
+                    foreach (Vector3 p in pos)
+                        if (!bounds.Contains(p))
+                        {
+                            problems.Add(at + ": the mesh bounds miss a vertex");
+                            break;
+                        }
+                }
+            }
+            None(problems);
+            Assert.AreEqual(Arr(Dump["set_parts"]).Count, meshes, "a mesh per part");
+        }
+
+        /// Godot's basis (columns) and origin applied to a local transform's (columns lx, ly, lz and origin lo) image of
+        /// p, in double: the instance transform times the part's local one.
+        static Vector3 Place(double[] basis, double[] origin, Vector3 lx, Vector3 ly, Vector3 lz, Vector3 lo, Vector3 p)
+        {
+            double[] l = new double[3];
+            for (int c = 0; c < 3; c++)
+                l[c] = (double)lx[c] * p.x + (double)ly[c] * p.y + (double)lz[c] * p.z + lo[c];
+            var w = new Vector3();
+            for (int c = 0; c < 3; c++)
+                w[c] = (float)(basis[c] * l[0] + basis[3 + c] * l[1] + basis[6 + c] * l[2] + origin[c]);
+            return w;
+        }
+
+        static bool Same(Color32 a, Color32 b) => a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+
+        /// A colour of the dump (8-bit values in [0, 1]) as the vertex colour that holds it.
+        static Color32 Colour32(double[] c) => new Color32((byte)Math.Round(c[0] * 255.0), (byte)Math.Round(c[1] * 255.0),
+            (byte)Math.Round(c[2] * 255.0), (byte)Math.Round(c[3] * 255.0));
+
+        /// map_kit.gd _override_key: case-insensitive, an exact name before any "contains", then the first key the name
+        /// contains in the overrides' order, else none.
+        [Test]
+        public void OverrideKey_IsGodots()
+        {
+            var o = new[]
+            {
+                new KeyValuePair<string, string>("paint", "a"), new KeyValuePair<string, string>("metal", "b"),
+                new KeyValuePair<string, string>("MetalFrame", "c"),
+            };
+            Assert.AreEqual("a", MapKit.OverrideKey("Paint", o), "exact, any case");
+            Assert.AreEqual("c", MapKit.OverrideKey("metalframe", o), "an exact name before an earlier key it contains");
+            Assert.AreEqual("b", MapKit.OverrideKey("DarkMetal.001", o), "a name that contains a key");
+            Assert.AreEqual("a", MapKit.OverrideKey("PaintedMetal", o), "the first key the name contains");
+            Assert.AreEqual("", MapKit.OverrideKey("Glass", o), "none");
+            Assert.AreEqual("", MapKit.OverrideKey("", o), "a material without a name");
+        }
+
+        /// The map reads the prop GLBs' meshes when it builds (on the phone too): glTFast imports them readable.
+        [Test]
+        public void PropModels_AreReadable()
+        {
+            int models = 0;
+            foreach (object o in Arr(Dump["sets"]))
+            {
+                Dictionary<string, object> g = Obj(o);
+                if (!Bool(g["glb"]))
+                    continue;
+                GameObject model = Resources.Load<GameObject>(MapKit.PROPS + Str(g["file"]));
+                Assert.IsNotNull(model, Str(g["file"]) + " loads");
+                models++;
+                foreach (MeshFilter mf in model.GetComponentsInChildren<MeshFilter>(true))
+                    Assert.IsTrue(mf.sharedMesh != null && mf.sharedMesh.isReadable, Str(g["file"]) + "/" + mf.name + ": a readable mesh");
+            }
+            Assert.AreEqual(13, models, "the prop GLBs the map draws (forklift and tank have none: their fallbacks)");
+        }
+
         // ---------------------------------------------------------------- lights and quality
 
         [Test]
@@ -863,10 +1311,21 @@ namespace WolfArena.Game.Tests.World
             Assert.AreSame(map.Fill, Find("Fill").GetComponent<Light>());
         }
 
+        /// apply_quality(0..3) against Godot's: the minor decoration hidden on LOW, the small props' shadows on HIGH
+        /// and EXTREME only; the props Godot never lets cast one (door, bollard, fire_cabinet) cast none on any level.
         [Test]
-        public void Quality_HidesTheMinorDecorationOnLow()
+        public void Quality_IsGodots()
         {
             Dictionary<string, object> golden = Obj(Dump["quality"]);
+            var never = new List<string>();
+            foreach (object o in Arr(Dump["set_parts"]))
+            {
+                Dictionary<string, object> g = Obj(o);
+                if ((int)Num(g["cast_shadow"]) == 0 && map.Kit.FindSet(Str(g["set"])).Shadow == 1)
+                    never.Add(Str(g["node"]));
+            }
+            CollectionAssert.AreEquivalent(new[] { "Decor/Props_door", "Decor/Props_bollard", "Decor/Props_fire_cabinet" }, never,
+                "the sets whose shadow _collect_quality_groups turns off");
             for (int level = 0; level <= 3; level++)
             {
                 map.ApplyQuality(level);
@@ -874,6 +1333,16 @@ namespace WolfArena.Game.Tests.World
                 Dictionary<string, object> minor = Obj(q["minor_visible"]);
                 foreach (string path in Keys(q["minor_visible"]))
                     Assert.AreEqual(Bool(minor[path]), Find(path).gameObject.activeSelf, "level " + level + ": " + path);
+                Dictionary<string, object> small = Obj(q["small_cast_shadow"]);
+                Assert.AreEqual(5, small.Count, "level " + level + ": the small props");
+                foreach (string path in Keys(q["small_cast_shadow"]))
+                {
+                    var want = (int)Num(small[path]) == 1 ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                    Assert.AreEqual(want, Find(path).GetComponent<MeshRenderer>().shadowCastingMode, "level " + level + ": " + path);
+                }
+                foreach (string path in never)
+                    Assert.AreEqual(ShadowCastingMode.Off, Find(path).GetComponent<MeshRenderer>().shadowCastingMode,
+                        "level " + level + ": " + path);
             }
         }
     }

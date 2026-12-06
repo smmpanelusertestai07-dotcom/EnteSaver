@@ -1,7 +1,7 @@
 // World lane: scripts/map_builder.gd at the pin 19eeff1 (lanes/world.txt STEP 1d: the layout, every collider, the
-// merged meshes, the API arena.gd uses; STEP 1e draws the prop sets from their GLBs, STEP 1f the environment's look,
-// STEP 1g bakes the navigation mesh). Goldens/World/map_dump.json, Godot's own build of this map read back from its
-// node tree, is what Tests/Game/World/MapBuilderTests.cs compares.
+// merged meshes, the API arena.gd uses; STEP 1e: the prop sets drawn from their GLBs, the graphics levels; STEP 1f the
+// environment's look, STEP 1g bakes the navigation mesh). Goldens/World/map_dump.json, Godot's own build of this map
+// read back from its node tree, is what Tests/Game/World/MapBuilderTests.cs compares.
 // '"CARGO CAGE": an original indoor warehouse duel arena (42 x 30 m hall, 9 m corrugated walls, pitched roof on steel
 // trusses with hanging fluorescent tubes). Spawn alcoves sit in the middle of both short walls; the layout has
 // 180-degree rotational symmetry (every piece of the west half is repeated rotated about the hall centre), so both
@@ -15,8 +15,9 @@
 // The port keeps Godot's numbers and maths in Godot space (GodotXform) and converts where a Unity Transform or mesh is
 // written (GodotSpace). The Unity tree: Root "Map" under the parent holds "Navigation" (the box colliders the
 // navigation mesh bakes from, as Godot's NavigationRegion3D), "Decor" (the spawn barriers' colliders, then the
-// batches "Batch_<name>"), "Sun" and "Fill". Every collider is on Layers.World (map_builder.gd _body:
-// Fighter.LAYER_WORLD); a renderer is on the Unity layer of its Godot visual layer (MapKit.UnityLayer).
+// batches "Batch_<name>", then the prop sets "Props_<set>"), "Sun" and "Fill". Every collider is on Layers.World
+// (map_builder.gd _body: Fighter.LAYER_WORLD); a renderer is on the Unity layer of its Godot visual layer
+// (MapKit.UnityLayer).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -85,6 +86,7 @@ namespace WolfArena.Game.World
         readonly List<Vector3> coverPointsGodot = new List<Vector3>();
         readonly List<BoxCollider> colliders = new List<BoxCollider>();
         Dictionary<string, MeshRenderer> batchRenderers = new Dictionary<string, MeshRenderer>(StringComparer.Ordinal);
+        Dictionary<string, MeshRenderer[]> setRenderers = new Dictionary<string, MeshRenderer[]>(StringComparer.Ordinal);
 
         public GameObject Root { get; private set; }
         public Light Sun { get; private set; }
@@ -113,6 +115,8 @@ namespace WolfArena.Game.World
         public IReadOnlyList<Vector3> CoverPointsGodot => coverPointsGodot;
         /// The batches' renderers by batch name (map_kit.gd build_batches()).
         public IReadOnlyDictionary<string, MeshRenderer> Batches => batchRenderers;
+        /// The prop sets' renderers by set name, one per part of the set's prop (map_kit.gd build_sets()).
+        public IReadOnlyDictionary<string, MeshRenderer[]> Props => setRenderers;
 
         public void Build(Transform parent)
         {
@@ -137,7 +141,7 @@ namespace WolfArena.Game.World
             s = GodotXform.Identity;
             side = 0;
             batchRenderers = kit.BuildBatches(deco);
-            // the prop sets (kit.build_sets) are drawn from their GLBs in STEP 1e
+            setRenderers = kit.BuildSets(deco);
             CollectQualityGroups();
             MakeCoverPoints();
             colliders.AddRange(nav.GetComponentsInChildren<BoxCollider>(true));
@@ -147,16 +151,26 @@ namespace WolfArena.Game.World
                     barrierBodies.Add(cs);
         }
 
-        /// Destroys what Build made: the tree under Root, and the batch meshes and the materials, which are made at
-        /// run time and so are not freed with the GameObjects (Godot frees them with their last reference).
+        /// Destroys what Build made: the tree under Root, and the batch and prop meshes and the materials, which are
+        /// made at run time and so are not freed with the GameObjects (Godot frees them with their last reference).
+        /// The GLB models stay: they are assets.
         public void Dispose()
         {
             foreach (MeshRenderer mr in batchRenderers.Values)
-                if (mr != null && mr.TryGetComponent(out MeshFilter mf))
-                    Kill(mf.sharedMesh);
+                KillMesh(mr);
             batchRenderers.Clear();
+            foreach (MeshRenderer[] part in setRenderers.Values)
+                foreach (MeshRenderer mr in part)
+                    KillMesh(mr);
+            setRenderers.Clear();
             kit.Materials.DestroyAll();
             Kill(Root);
+        }
+
+        static void KillMesh(MeshRenderer mr)
+        {
+            if (mr != null && mr.TryGetComponent(out MeshFilter mf))
+                Kill(mf.sharedMesh);
         }
 
         static void Kill(UnityEngine.Object o)
@@ -238,7 +252,8 @@ namespace WolfArena.Game.World
         /// "Graphics quality 0..3 (LOW..EXTREME): minor decoration hidden on LOW, small props cast shadows on HIGH /
         /// EXTREME only (containers, ramps and the high ground always do; props flat against the walls - roll-up doors,
         /// fire cabinets - and the thin bollards never do: their shadows are hardly visible but cost two draw calls per
-        /// part)." The small props are the prop sets (STEP 1e).
+        /// part)." The minor decoration: the batches signs, roof_detail, wall_detail; the small props: the sets crate,
+        /// barrel, pallet, forklift, tank.
         /// NOT PORTED YET (open; the integrator's list): Godot's apply_quality also sets the sun's soft-shadow filter
         /// (directional_soft_shadow_filter_set_quality: SOFT_LOW, the Compatibility renderer's 5-tap PCF, below
         /// EXTREME; SOFT_MEDIUM, 13 taps, on EXTREME), and arena.gd turns the sun's shadows on from MEDIUM up. In URP
@@ -262,6 +277,13 @@ namespace WolfArena.Game.World
             foreach (string key in new[] { "signs", "roof_detail", "wall_detail" })
                 if (batchRenderers.TryGetValue(key, out MeshRenderer mr))
                     minor.Add(mr.gameObject);
+            foreach (string key in new[] { "crate", "barrel", "pallet", "forklift", "tank" })
+                if (setRenderers.TryGetValue(key, out MeshRenderer[] nodes))
+                    small.AddRange(nodes);
+            foreach (string key in new[] { "bollard", "fire_cabinet", "door" })
+                if (setRenderers.TryGetValue(key, out MeshRenderer[] nodes))
+                    foreach (MeshRenderer n in nodes)
+                        n.shadowCastingMode = ShadowCastingMode.Off;
             foreach (string key in new[] { "barrier", "barrier_fog" })
                 if (batchRenderers.TryGetValue(key, out MeshRenderer mr))
                 {
