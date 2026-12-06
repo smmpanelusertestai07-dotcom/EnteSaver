@@ -8,8 +8,9 @@ engine:modules/mbedtls/crypto_mbedtls.cpp 19eeff1 godot-4.7.2.stable.official.ed
   save (the PEM text): Scripts/Core.Crypto/KeyCodec.cs (STEP 1b). CryptoKeyMbedTLS load (through IFileStore),
   load_from_string, save_to_string, is_public_only and a second load into a CryptoKey that holds a key;
   CryptoMbedTLS generate_rsa, sign, verify, encrypt, decrypt: Scripts/Core.Crypto/GodotCrypto.cs CryptoKey and
-  GCrypto (STEP 1c). Not ported: CryptoKey.save (Cloud.Identity writes the key file by the carry-over rules,
-  STEP 2b), the TLS context's key lock (ERR_ALREADY_IN_USE), X509 certificates and TLS
+  GCrypto (STEP 1c); load through the IFileStore given (Cloud's own store: STEP 2b). Not ported: CryptoKey.save
+  (Cloud.Identity writes the key file by the carry-over rules with save_to_string's text, STEP 2b), the TLS
+  context's key lock (ERR_ALREADY_IN_USE), X509 certificates and TLS
 engine:thirdparty/mbedtls 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
   mbedtls 3.6 for RSA keys: pkparse.c (pk_parse_key, pk_parse_public_key, pk_parse_subpubkey, PKCS#8),
   rsa.c (rsa_parse_key, rsa_parse_pubkey, rsa_complete, rsa_check_context, rsa_check_pubkey, rsa_import_raw),
@@ -51,12 +52,38 @@ scripts/cloud.gd 19eeff1 ab0fb96
   its order with Godot's comments: Scripts/Net.Protocol/Cloud/Cloud.cs (PLAN 2.9's names; the exceptions are in
   its header: _code_topic and _pairs keep a lower-case name, as code_topic() and pairs() take theirs; in_session
   is a field that ICloudLink.InSession() returns; _crypto has no field, as GCrypto's functions are static;
-  direct is an object that stays null, as NetDirect is not ported: OWNER CHANGE 5 Dec 22:40). Its functions:
-  not ported yet (relay STEP 2b on; the social lane's sections in its own partial files)
+  direct is an object that stays null, as NetDirect is not ported: OWNER CHANGE 5 Dec 22:40)
   goldens (STEP 2a): Goldens/Relay/cloud_fields.txt (make_cloud_fields.gd: Godot's own lists of the script's
   signals, constants and properties, with each one's type and its value on a Cloud made and never added to the
   tree; a static var's type is read from the text): Tests/Net.Protocol/Relay/CloudFieldsTests.cs (6 tests:
   every declaration is a member with its type, access and first value, and Cloud.cs declares nothing else)
+  Its identity (STEP 2b): _make_key, prepare_identity, _begin_identity, _settle_identity, _tick_identity,
+  progress_back, _key_path, _use_key (574-657), unix_ms, in_match_now (1726-1733), _sign, sign_text,
+  public_key_pem, has_identity, key_text_ok, verify_signed (2900-2957): Scripts/Net.Protocol/Cloud/
+  Cloud.Identity.cs, with THE CARRY-OVER RULES (PLAN 2.5b) in place of _begin_identity's new key over a key
+  file that does not load (quarantined once a run, the identity absent, no key ever made or written over an
+  existing key file while CarryOver.MIGRATION_WINDOW). A first run's key file holds CryptoKey.save's bytes but is
+  written whole or not at all (<file>.tmp, read back, renamed into place, as game.gd write_json writes the saves;
+  CryptoKey.save writes in place, and a file cut short would by those rules leave no identity through the window).
+  The key is made on a worker Task and taken in
+  _tick_identity; restore is the IRestoreLink RegisterNet gives (null: nothing to look up); call_deferred is
+  Cloud.cs's CallDeferred / RunDeferred (Process runs them: STEP 2c); unix_ms reads Cloud's IClock. The key file
+  is read through Cloud's IFileStore: CryptoKey.Load(files, path), Scripts/Core.Crypto/GodotCrypto.cs (STEP 2b).
+  Not here: friend_code (660) goes with the connection (STEP 2c). The other functions: relay STEP 2c on and the
+  social lane's sections in its own partial files
+  goldens (STEP 2b): Goldens/Crypto key 3, key_file 12 of 13 (each one Godot loads gives its id; each other is
+  quarantined and kept), sign 21, no_key 1, text 51 and verify_signed 25 (key_text_ok strict and loose,
+  verify_signed), the key1-3 saved_file texts (a first run writes them byte for byte):
+  Tests/Net.Protocol/Relay/CloudIdentityTests.cs (24 tests in CloudIdentityTests and CloudKeyPathTests, with
+  Tests/Net.Protocol/Relay/RelayFakes.cs: MemoryFileStore, FakeClock, FakeRestoreLink; the key file a first run
+  saves is whole or not there: a write that fails, a write cut short, a rename that fails, a .tmp left by a run
+  stopped while it saved; the one where a restore copy gives the profile its progress is
+  skipped until GameState's profile, data STEP 1e) and Tests/Core.Crypto/CryptoKeyTests.cs
+  LoadThroughAGivenFileStoreReadsThatStoreOnly. THE REVERSE GOLDEN (PLAN 2.5g): Goldens/Relay/from_unity/
+  net_identity_key.txt (the key file a first run of Cloud.Identity saved, after the TEST KEY line: made by the
+  explicit CloudIdentityGoldenMaker with WA_MAKE_GOLDENS=relay) and from_unity/read_by_godot.txt (what cloud.gd's
+  prepare_identity at the pin made of it: Goldens/Relay/read_from_unity.gd, Godot 4.7.2):
+  CloudIdentityTests GodotReadsTheKeyFileThisCodeWroteAsTheSameAccount
   _seal / _unseal's packet layout (0x01 | IV | AES-256-CBC of the JSON, padded | HMAC-SHA256) is pinned by
   goldens: seal 6 (made for STEP 1d from the real _seal; make_crypto.gd keeps a packet while _unseal still
   opens it), opened and made again from the same IV by AesContext and HmacDigest in
@@ -65,5 +92,9 @@ tests/net_security_unit.gd 19eeff1 762307b
   _key_texts, its crypto half (the game's text taken and verified, the same key in the test's 9 other
   spellings loads as Godot's loader takes it with another hash each, texts that only have a key's length load
   nothing, _fake("nobody") loads and verifies nothing): Tests/Core.Crypto/NetSecurityUnitTests.cs KeyTexts.
-  Its Cloud half (key_text_ok, verify_signed, the lobby list, the friend search) and the other cases (all
-  Cloud's: lobby, groups, quick match, inbox, floods, team senders): STEP 2b, STEP 3 and the social lane
+  Its Cloud half, key_text_ok and verify_signed (the game's text taken, the 9 other spellings refused, texts
+  that only have a key's length refused, _fake("nobody") taken by the cheap test and by no signature check, its
+  text the one make_crypto.gd made): Tests/Net.Protocol/Relay/NetSecurityUnitTests.cs KeyTexts (STEP 2b; the
+  test's phone is Godot's test key 1). The lobby list of those spellings ("(listed)"), the friend search by ID
+  and the other cases (all Cloud's: lobby, groups, quick match, inbox, floods, team senders): STEP 3 and the
+  social and ui lanes

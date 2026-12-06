@@ -42,17 +42,21 @@
 //   friend_requests -> FriendRequests            a getter over the profile (Game.profile.friend_in), as in Godot
 //   _crypto (Crypto.new()) -> none               GCrypto's functions are static
 //   _keygen -> Keygen (Task), _keygen_out -> KeygenOut (ConcurrentQueue<CryptoKey>): the key is made on a worker
-//                                                thread and taken on the main thread (STEP 2b)
+//                                                thread and taken on the main thread (Cloud.Identity's TickIdentity)
 //   _rx -> Rx (List<byte>)                       a PackedByteArray that grows as frames come
 //   _peer_pings -> PeerPings (Dictionary<long, long>)   int keys: a GDict's keys are strings
 //   direct (NetDirect) -> Direct (object)        not ported (OWNER CHANGE 5 Dec 22:40); always null
 //   GROUP_MAX = 4                                NetGroup.MAX (the social lane's NetGroup): the golden holds it
 // Two names are one function's twice: open_room() and _open_room() both mirror to OpenRoom (the social lane's
 // Cloud.Rooms.cs names one of them otherwise).
-// THE CALLS BELOW THE FIELDS are the contract's: until their step ports them they throw (Process: relay STEP 2c,
-// Cloud.Connection.cs; PrepareIdentity, HasIdentity, PublicKeyPem, SignText, InMatchNow, ProgressBack: relay
-// STEP 2b, Cloud.Identity.cs; JoiningCode, RoomStartedCode: the social lane's Cloud.Rooms.cs, whose commit that
-// ports joining_code / room_started_code deletes the stub line here).
+// THE PORT'S OWN FIELDS (no cloud.gd var; CloudFieldsTests lists each with its reason): KeyUnreadable (the
+// carry-over rules of the key file, Cloud.Identity) and deferred (call_deferred's queue: CallDeferred, RunDeferred).
+// THE CALLS BELOW THE FIELDS: CallDeferred / RunDeferred (Godot's call_deferred: Process runs the queue at the
+// start of the next frame), then the contract's calls not ported yet, which throw until their step ports them
+// (Process and _connect: relay STEP 2c, Cloud.Connection.cs; JoiningCode, RoomStartedCode: the social lane's
+// Cloud.Rooms.cs, whose commit that ports joining_code / room_started_code deletes the stub line here). The
+// identity's calls (PrepareIdentity, HasIdentity, PublicKeyPem, SignText, InMatchNow, ProgressBack): relay STEP
+// 2b, Cloud.Identity.cs.
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -678,6 +682,16 @@ namespace WolfArena.Net.Protocol
         public static readonly IReadOnlyList<string> HOLD_KINDS = new[] { "ev", "chat", "tc", "qc", "tq", "stk", "tm" };
         public const long HOLD_MAX = 24;   // packets held for one member at most (more are dropped)
 
+        // ---------------------------------------------------------------- the port's own (no cloud.gd var: CloudFieldsTests' PortFields)
+
+        /// Why this run's key file does not load ("" when it loaded, or there is none): THE CARRY-OVER RULES (PLAN
+        /// 2.5b) in place of _begin_identity's new key over it. Set when the file is quarantined, once a run; while it
+        /// is set the identity stays absent (Cloud.Identity).
+        internal string KeyUnreadable = "";
+        /// call_deferred: the calls Process runs at the start of the next frame, in order (Godot runs its queue at
+        /// the end of the frame; ServerApi does the same).
+        readonly List<Action> deferred = new List<Action>();
+
         // ---------------------------------------------------------------- the services (Godot's autoloads and engine)
 
         // What cloud.gd reaches as Godot's own: WebSocketPeer.new() and PacketPeerUDP.new() (net), Time (clock),
@@ -706,13 +720,30 @@ namespace WolfArena.Net.Protocol
 
         bool ICloudLink.InSession() => InSession;
 
+        /// (call_deferred) A call run at the start of the next Process, after the calls deferred before it.
+        internal void CallDeferred(Action call) => deferred.Add(call);
+
+        /// The calls deferred so far, in order, and those they defer meanwhile (Godot's message queue). One that
+        /// fails is logged and the others still run, as a script error in a deferred call is in Godot.
+        internal void RunDeferred()
+        {
+            while (deferred.Count > 0)
+            {
+                Action call = deferred[0];
+                deferred.RemoveAt(0);
+                try
+                {
+                    call();
+                }
+                catch (Exception e)
+                {
+                    log?.Error("Cloud: a deferred call failed: " + e);
+                }
+            }
+        }
+
         public void Process(double delta) => throw new NotImplementedException();    // _process: relay STEP 2c (Cloud.Connection.cs)
-        public void PrepareIdentity() => throw new NotImplementedException();        // relay STEP 2b (Cloud.Identity.cs)
-        public bool HasIdentity() => throw new NotImplementedException();            // relay STEP 2b
-        public string PublicKeyPem() => throw new NotImplementedException();         // relay STEP 2b
-        public string SignText(string text) => throw new NotImplementedException();  // relay STEP 2b
-        public bool InMatchNow() => throw new NotImplementedException();             // relay STEP 2b
-        public void ProgressBack() => throw new NotImplementedException();           // relay STEP 2b
+        internal void Connect() => throw new NotImplementedException();              // _connect: relay STEP 2c (Cloud.Connection.cs)
         public string JoiningCode() => throw new NotImplementedException();          // social: Cloud.Rooms.cs deletes this stub when it ports joining_code
         public string RoomStartedCode() => throw new NotImplementedException();      // social: Cloud.Rooms.cs deletes this stub when it ports room_started_code
     }

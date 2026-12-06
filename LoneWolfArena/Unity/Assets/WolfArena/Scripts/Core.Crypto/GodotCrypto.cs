@@ -74,16 +74,20 @@ namespace WolfArena.Core.Crypto
         /// <summary>load_from_string: the text's UTF-8 (and a 0 byte) to mbedtls's private or public loader.</summary>
         public int LoadFromString(string pem, bool publicOnly = false) => Parse(KeyCodec.TextBuffer(pem), publicOnly);
 
-        /// <summary>load(path): the file's bytes (and a 0 byte) through IFileStore, as Godot's FileAccess reads
-        /// user:// (cloud.gd _begin_identity: saved.load(_key_path())). A file that cannot be opened:
-        /// ERR_INVALID_PARAMETER, and nothing changes. The array ReadBytes gives is left as it is: it may be the
-        /// store's own (the contract does not give it to the caller), and clearing it would wipe the key file's
-        /// bytes there (CryptoKeyTests LoadLeavesTheBytesTheFileStoreGaveAsTheyWere).</summary>
-        public int Load(string path, bool publicOnly = false)
+        /// <summary>load(path): the file's bytes (and a 0 byte) through Services' IFileStore, as Godot's FileAccess
+        /// reads user://: Load(files, path) with the store the app registered (none: no file).</summary>
+        public int Load(string path, bool publicOnly = false) =>
+            Load(Services.TryGet(out IFileStore files) ? files : null, path, publicOnly);
+
+        /// <summary>load(path) through the IFileStore given (cloud.gd _begin_identity: saved.load(_key_path()), with
+        /// Cloud's own store): the file's bytes and a 0 byte to the private or public loader. A file that cannot be
+        /// opened (no store, no path, no such file, a read that fails): ERR_INVALID_PARAMETER, and nothing changes.
+        /// The array ReadBytes gives is left as it is: it may be the store's own (the contract does not give it to
+        /// the caller), and clearing it would wipe the key file's bytes there (CryptoKeyTests
+        /// LoadLeavesTheBytesTheFileStoreGaveAsTheyWere).</summary>
+        public int Load(IFileStore files, string path, bool publicOnly = false)
         {
-            byte[] file = null;
-            if (!string.IsNullOrEmpty(path) && Services.TryGet(out IFileStore files))
-                file = files.ReadBytes(path);
+            byte[] file = files != null && !string.IsNullOrEmpty(path) ? files.ReadBytes(path) : null;
             if (file == null)
             {
                 loadError = "no file";

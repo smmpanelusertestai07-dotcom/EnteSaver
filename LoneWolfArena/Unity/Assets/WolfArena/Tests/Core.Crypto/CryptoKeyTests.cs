@@ -183,6 +183,27 @@ namespace WolfArena.Core.Crypto.Tests
         }
 
         [Test]
+        public void LoadThroughAGivenFileStoreReadsThatStoreOnly()
+        {
+            // Cloud reads its key file through the IFileStore it was given (cloud.gd _begin_identity:
+            // saved.load(_key_path())), whatever store Services holds: the same file, the same answers as Load(path)
+            var given = new MemoryFiles();
+            Assert.That(given.WriteBytes(KeyPath, CryptoGoldens.KeyFileBytes("key1_saved_file.txt")), Is.True);
+            Services.Register<IFileStore>(new MemoryFiles());       // (another store, without the file)
+            var key = new CryptoKey();
+            Assert.That(key.Load(given, KeyPath), Is.EqualTo(CryptoKey.OK));
+            Assert.That(key.IsPublicOnly(), Is.False);
+            Assert.That(key.SaveToString(true), Is.EqualTo(Key(1, "public")));
+            Assert.That(key.LoadError, Is.EqualTo(""));
+            Assert.That(new CryptoKey().Load(KeyPath), Is.EqualTo(CryptoKey.ERR_INVALID_PARAMETER), "Services' store has no such file");
+            var none = new CryptoKey();
+            Assert.That(none.Load((IFileStore)null, KeyPath), Is.EqualTo(CryptoKey.ERR_INVALID_PARAMETER), "no store");
+            Assert.That(none.LoadError, Is.EqualTo("no file"));
+            Assert.That(new CryptoKey().Load(given, "user://none.key"), Is.EqualTo(CryptoKey.ERR_INVALID_PARAMETER), "no such file");
+            Assert.That(new CryptoKey().Load(given, KeyPath, true), Is.EqualTo(CryptoKey.FAILED), "a private key's file as a public key");
+        }
+
+        [Test]
         public void ACryptoKeyThatHoldsAKeyAnswersAnotherLoadAsGodotsDoes()
         {
             // (Godot does not reset the mbedtls context it parses into) a CryptoKey holding key 1, loaded again:

@@ -51,6 +51,13 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         /// Cloud's members that are not cloud.gd declarations: the services its constructor takes.
         static readonly string[] ServiceFields = { "net", "clock", "files", "game", "server", "log" };
 
+        /// ... and the port's own fields (Cloud.cs "the port's own"), none public, and why each is there.
+        static readonly Dictionary<string, string> PortFields = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["KeyUnreadable"] = "THE CARRY-OVER RULES (PLAN 2.5b): a key file that does not load is quarantined once a run, and no key is made over it",
+            ["deferred"] = "call_deferred: Godot's message queue, run by Process",
+        };
+
         /// The mirror naming rule (PLAN 2.9): snake_case, a leading "_" dropped, to PascalCase; consts keep their name.
         internal static string Mirror(CloudDecl d)
         {
@@ -321,7 +328,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             {
                 // (compiler-made: an auto-property's backing field "<X>k__BackingField", an event's field of its name)
                 if (f.Name.StartsWith("<", StringComparison.Ordinal) || events.Contains(f.Name) ||
-                    Array.IndexOf(ServiceFields, f.Name) >= 0)
+                    Array.IndexOf(ServiceFields, f.Name) >= 0 || PortFields.ContainsKey(f.Name))
                     continue;
                 if (!expected.Contains(f.Name))
                     extra.Add("field " + f.Name);
@@ -336,6 +343,12 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             {
                 FieldInfo f = typeof(Cloud).GetField(s, Declared);
                 Assert.That(f != null && f.IsPrivate && f.IsInitOnly, Is.True, "the service field " + s);
+            }
+            foreach (KeyValuePair<string, string> p in PortFields)
+            {
+                FieldInfo f = typeof(Cloud).GetField(p.Key, Declared);
+                Assert.That(f != null && !f.IsPublic && !f.IsStatic, Is.True, "the port's own field " + p.Key + " (" + p.Value + ")");
+                Assert.That(expected.Contains(p.Key), Is.False, p.Key + " is a cloud.gd name now: it is no port field");
             }
         }
 
