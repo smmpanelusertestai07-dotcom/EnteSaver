@@ -102,8 +102,11 @@ const HEAD_AFTER_F := 0.6        # where firing holds once the drag headshot is 
 ##   the shoulders, and at range lower, so that the gun's spread round it reaches at most SHOW_HEAD
 ##   of the head band up), nor more than that much over the hold, so held FIRE stays on the body:
 ##   the crosshair creeps up a little over a long burst (the spread then finds the head now and
-##   then, at any range), and settles back onto the hold after it. On a body whose head is not over
-##   its chest on screen (prone, knocked) the climb does not show at all;
+##   then, at any range), and settles back onto the hold after it. A hold the thumb raised (small
+##   flicks or a slow drag in the middle of a burst) gets only what is left up to that top, taken
+##   off as soon as the thumb stops (_update_aim_assist), so a flick's crosshair never stays over
+##   the top with the climb still on it. On a body whose head is not over its chest on screen
+##   (prone, knocked) the climb does not show at all;
 ## - RECOIL_KEEP of it stays in the aim when no assist holds a target (the crosshair returns only
 ##   partly; _assist_engaged).
 const PUNCH_RECOVER := 20.0      # 1/s
@@ -1268,6 +1271,18 @@ func _update_aim_assist(delta: float) -> void:
 	if _anchor == "head" and firing and not drag_live and _shot_wait < 0.0:
 		_anchor = "body"
 		_hold_f = HEAD_AFTER_F
+	# A thumb that stopped on the body (a small flick in the middle of a burst too) has the climb
+	# over the top taken off at once, not at the next shot (_apply_recoil): that shot leaves from
+	# the top of the body, not from where the flick took the crosshair with the climb still on it.
+	if _anchor == "body" and _assist_engaged():
+		var over := recoil_pitch - rad_to_deg(maxf(_climb_top() - maxf(_hold_f, 0.0) * maxf(_head_lo - _chest_p, 0.0), 0.0))
+		if over > 0.0:
+			recoil_pitch -= over
+			var dr := deg_to_rad(over)            # (the aim's angles for the target: the camera's less the climb)
+			_chest_p += dr
+			_head_lo += dr
+			_head_hi += dr
+			_lip_hi += dr
 	# Pull while firing: sideways onto the body always; the height only while the thumb is still,
 	# onto what it chose (the head while the drag headshot lasts, or the body at the height it
 	# left, with the climb the hold lets show: _apply_recoil) against the recoil; never down from
