@@ -84,6 +84,21 @@ test('words that are true: BLOCK keeps a player out of ONLINE play (the API and 
   assert.deepEqual(said.filter((t) => !/\bonline\b/i.test(t)), []);
 });
 
+test('words that are true: the block keeps a player out; UNBLOCK, then DELETE, only lets the phone start fresh', () => {
+  // (src/accounts.js: a deleted phone's next hello makes its id again, a new open account with the
+  // welcome bonus: a DELETE is never the way to be rid of a player, and the words never read so)
+  const m = /\n {2}const NO_DELETE_BLOCKED = \['([^']+)', '([^']+)'\];/.exec(js);
+  assert.ok(m, 'the help under a blocked player was found');
+  const [why, what] = [m[1], m[2]];
+  assert.equal(why, 'No DELETE while blocked: the phone would come back at once as a new player, with the welcome bonus.');
+  assert.equal(what, 'To keep the player out, keep the block. To let the phone start fresh: UNBLOCK, then DELETE.');
+  assert.match(body('pageUser'), /if \(a\.state === 'blocked'\) main\.push\(h\('p\.help', \{ text: NO_DELETE_BLOCKED\.join\(' '\) \}\)\);/);
+  // the server says the same when it refuses one (a DELETE sent while another admin blocked the player)
+  const users = readFileSync(new URL('../src/users.js', import.meta.url), 'utf8');
+  assert.ok(users.includes(`msg: '${why} ${what}'`), 'src/users.js: its 409 "blocked" says the same');
+  for (const src of [js, users]) assert.doesNotMatch(src, /UNBLOCK first/);
+});
+
 test("one name for one thing, the game's: PLAYERS (never USERS), a paid withdrawal PAID (never DONE)", () => {
   const texts = quoted();
   assert.deepEqual(texts.filter((t) => /\b(USERS|DONE)\b/.test(t)), []);

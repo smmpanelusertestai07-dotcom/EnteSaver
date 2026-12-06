@@ -319,7 +319,7 @@ export async function remove(cx) {
     const a = await whyNot(db, id);
     if (a.blocked) {
       throw new HttpError(409, 'blocked', {
-        msg: 'No DELETE while blocked: the phone would come back at once as a new player. UNBLOCK first.',
+        msg: 'No DELETE while blocked: the phone would come back at once as a new player, with the welcome bonus. To keep the player out, keep the block. To let the phone start fresh: UNBLOCK, then DELETE.',
       });
     }
     if (a.active || a.hosting) throw new HttpError(409, 'busy', { msg: 'This player is in a paid room: FORCE REFUND it or wait for it to end.' });

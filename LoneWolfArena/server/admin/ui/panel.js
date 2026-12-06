@@ -1713,6 +1713,11 @@
     return h('div', null, bar, panels);
   }
 
+  // Why a blocked player has no DELETE, and what to do instead (src/users.js says the same when it
+  // refuses one): the deleted phone's next hello makes it a new player, with the welcome bonus, so
+  // only the block keeps a player out; UNBLOCK, then DELETE, is for a phone that may start fresh.
+  const NO_DELETE_BLOCKED = ['No DELETE while blocked: the phone would come back at once as a new player, with the welcome bonus.', 'To keep the player out, keep the block. To let the phone start fresh: UNBLOCK, then DELETE.'];
+
   async function pageUser(view, params, id) {
     if (!ID_RE.test(id)) throw new ApiError(400, { msg: 'That is not a player id (32 characters 0-9 a-f).' });
     const [d, gifts] = await Promise.all([api('GET', 'user', { id }), api('GET', 'ledger', { pid: id, kind: 'gift' })]);
@@ -1802,7 +1807,7 @@
       // never DELETE a blocked player: its phone would be back at once as a new player
       if (a.state !== 'blocked') acts.push(button('DELETE', 'trash', 'btn-soft-bad', () => deleteSheet(a, reload)));
       main.push(h('div.acts', null, acts));
-      if (a.state === 'blocked') main.push(h('p.help', { text: 'No DELETE while blocked: the phone would come back at once as a new player. UNBLOCK first.' }));
+      if (a.state === 'blocked') main.push(h('p.help', { text: NO_DELETE_BLOCKED.join(' ') }));
       // DETAILS folds away on a phone (the history tabs come first there); open on a wide screen
       const det = h(
         'details.card.fold',

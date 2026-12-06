@@ -386,7 +386,12 @@ describe('DELETE', () => {
     const op = newOp();
     const r = await b.post('user/delete', { id: x.id, reason: 'cheating', confirm: 'Cheater', op });
     assert.deepEqual([r.status, r.body.err], [409, 'blocked']);
-    assert.equal(r.body.msg, 'No DELETE while blocked: the phone would come back at once as a new player. UNBLOCK first.');
+    // (the block is what keeps the player out: UNBLOCK, then DELETE, lets the same phone back in)
+    assert.equal(
+      r.body.msg,
+      'No DELETE while blocked: the phone would come back at once as a new player, with the welcome bonus. ' +
+        'To keep the player out, keep the block. To let the phone start fresh: UNBLOCK, then DELETE.',
+    );
     assert.deepEqual(q1(env, 'SELECT closed, blocked, coins FROM accounts WHERE id = ?', x.id), { closed: 1, blocked: 1, coins: 40 }, 'still blocked, the coins kept');
     assert.deepEqual(logRows(env, 'delete'), [], 'no audit row');
     assert.equal(q(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind = 'writeoff'")[0].n, 0);
