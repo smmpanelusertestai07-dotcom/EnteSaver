@@ -1385,7 +1385,11 @@ ROUND 8 - OUT OF THE MATCH
   once per host (meta "room" = the card, "full"), redrawn when its card shows something else,
   taken out when its room went. `join_public` and `create_room` ask LEAVE YOUR GROUP? first
   (`_ask_leave_group(then, back_to)`: ConfirmOk / ConfirmCancel) when this player is in a group
-  with someone: a room ends the group it leads or takes it out of the one it is in.
+  with someone: a room ends the group it leads or takes it out of the one it is in. CANCEL and
+  LEAVE GROUP both open `back_to` again (the list, the create form); LEAVE GROUP goes on there with
+  the answer, which holds for that join to its end (`join_public(..., left)`, `create_room(left)`):
+  the group is left only when the room lets the player in (Cloud._room_enter), so the game
+  server's look-up of the room (LOOKING AT ROOM...) does not ask again.
   SELECT MODE's ModeWay_rooms opens "rooms" and carries RoomsOpen ("<n> OPEN",
   `LobbyDialogs.set_rooms_count(page, n)`, kept live by LobbyFriends._update_rooms_badge; the number a
   page shows is kept on that page, meta "rooms_open", so a page built again gets its tag at once).

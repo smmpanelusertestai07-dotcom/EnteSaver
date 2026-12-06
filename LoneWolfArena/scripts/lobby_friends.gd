@@ -48,7 +48,6 @@ var rooms_size := 0                    # the room list's team-size tab (0 ALL TE
 var rooms_open_only := false           # ... and its OPEN ONLY field (RoomList)
 var rooms_paid := false                # the CUSTOM ROOM page's tab: CUSTOM ROOM (free rooms) or PAID CUSTOM
 var _rooms_on := false                 # this lobby asked the cloud for the live room list (Cloud.start_rooms)
-var _group_ok := false                 # the player said yes to leaving their group for a room (_ask_leave_group)
 const TAP_GUARD_MS := 350              # a tap on a room's row this soon after the rows moved is not trusted
 var _dir_on := false                   # this window asked the cloud for the player cards
 var _place := {}                       # the tab and scroll a player's card was opened from: {"kind", "scroll"}
@@ -574,16 +573,19 @@ func _update_rooms_badge() -> void:
 ## host THAT card names (Cloud.join_room: only that host's signed answers count), never at another
 ## card that carries the same ID (anyone can publish one). No card (a typed ID that is not listed):
 ## the host that proves the password. A player in a group is asked first (_ask_leave_group): going
-## into a room ends the group they lead, or takes them out of the one they are in.
+## into a room ends the group they lead, or takes them out of the one they are in. Their LEAVE GROUP
+## (`left`) holds for this join to its end: the group is left only when the room lets them in
+## (Cloud._room_enter), so the server's answer about the room, which comes later, finds them still
+## in it and must not ask again (it did, and its LEAVE GROUP asked the server again: no way in).
 ## A PAID CUSTOM room (its challenge on the game's server: `pc`, else the one the server has for
 ## this ID and host: ServerApi.fetch_code asks it while the server answers, ServerApi.card_for is the
 ## list's) asks its ENTRY FEE first and joins only once the fee is paid (_pay_entry); a fee the
 ## server did not take says why, and the room is not joined. checked: the server was asked already.
-func join_public(code: String, pin: String, card := {}, pc := {}, checked := false) -> void:
+func join_public(code: String, pin: String, card := {}, pc := {}, checked := false, left := false) -> void:
 	Audio.play("ui_click", -4.0)
 	var cloud := Game.cloud_service()
-	if cloud.in_group() and not cloud.in_room() and not _group_ok:
-		_ask_leave_group(join_public.bind(code, pin, card, pc), "rooms")
+	if cloud.in_group() and not cloud.in_room() and not left:
+		_ask_leave_group(join_public.bind(code, pin, card, pc, checked, true), "rooms")
 		return
 	if pc.is_empty() and not checked and Server.reachable():
 		note("LOOKING AT ROOM %s..." % code)
@@ -591,7 +593,7 @@ func join_public(code: String, pin: String, card := {}, pc := {}, checked := fal
 			if not is_instance_valid(lobby) or not lobby.is_inside_tree() or _net_kind != "rooms":
 				return               # (the player went somewhere else meanwhile)
 			var found := ServerApi.paid_card(list, code, String(card.get("id", ""))) if ok else {}
-			join_public(code, pin, card, found, true))
+			join_public(code, pin, card, found, true, left))
 		return
 	if pc.is_empty():
 		pc = Server.card_for(code, String(card.get("id", "")))
@@ -702,17 +704,18 @@ func pay_in_room(pc: Dictionary) -> void:
 
 
 ## "LEAVE YOUR GROUP?" before a room is joined or created by a player in a group (one tap on a row
-## must not end a group without a word): LEAVE GROUP goes on (`then`), CANCEL and back return to
-## the page `back_to` ("rooms": the list, "room": the create form, its draft kept).
+## must not end a group without a word): CANCEL and back return to the page `back_to` ("rooms": the
+## list, "room": the create form, its draft kept); LEAVE GROUP too, and goes on there (`then`, which
+## carries the answer: join_public's and create_room's `left`), so a join or a paid room that waits
+## for the game's server says so on that page (LOOKING AT ROOM..., CREATING THE PAID ROOM...) and
+## the lobby is never left bare meanwhile.
 func _ask_leave_group(then: Callable, back_to: String) -> void:
 	var leads := Game.cloud_service().is_group_leader()
-	var go := func() -> void:
-		_group_ok = true
-		then.call()
-		_group_ok = false
 	lobby.dialogs.confirm("LEAVE YOUR GROUP?", "A custom room is a group of its own. %s" % (
 		"Your group ends when you go into a room: its players are back in their own lobbies." if leads
-		else "You leave your group when you go into a room."), "LEAVE GROUP", go, open.bind(back_to))
+		else "You leave your group when you go into a room."), "LEAVE GROUP", func() -> void:
+			open(back_to)
+			then.call(), open.bind(back_to))
 	lobby.dialogs.modal.set_meta("rooms_live", true)
 
 
@@ -807,8 +810,9 @@ func redraw_room() -> void:
 
 
 ## CREATE ROOM: the draft's password (4 to 6 digits), mode and rules (the name with them); with an
-## ENTRY FEE the challenge on the game's server first (_create_paid).
-func create_room() -> void:
+## ENTRY FEE the challenge on the game's server first (_create_paid). A player in a group is asked
+## first (_ask_leave_group); left: they said LEAVE GROUP.
+func create_room(left := false) -> void:
 	if _creating:
 		return
 	var p := String(room_draft.pin)
@@ -819,8 +823,8 @@ func create_room() -> void:
 		_refresh_friends()
 		return
 	var cloud := Game.cloud_service()
-	if cloud.in_group() and not cloud.in_room() and not _group_ok:
-		_ask_leave_group(create_room, "room")
+	if cloud.in_group() and not cloud.in_room() and not left:
+		_ask_leave_group(create_room.bind(true), "room")
 		return
 	var rules: Dictionary = (room_draft.rules as Dictionary).duplicate()
 	rules.name = RoomRules.clean_name(String(room_draft.name)) if RoomRules.clean_name(String(room_draft.name)) != "" \

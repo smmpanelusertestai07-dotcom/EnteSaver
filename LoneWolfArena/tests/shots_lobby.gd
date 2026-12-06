@@ -2,8 +2,13 @@ extends Node
 ## Screenshot tour of the lobby's own windows (made-up players; the online service is pointed at a
 ## local port nobody listens on and held still, so no relay is reached):
 ##   tools/qa/capture.sh <out_dir> 1280x720 script:res://tests/shots_lobby.gd
+## The game's server is out of reach too: capture.sh and run_checks.sh point LW_SERVER_URL at a
+## closed port (run the tour through them, or set it so; a bare run talks to the live server and
+## makes an account there), but for the one scenario that fakes its answers (ServerApi.transport).
 ## The lobby, the FRIENDS page on each tab (friends, requests, players, custom room, no internet,
-## and the empty friends list), the chat panel, a confirmation popup, SELECT MODE (the mode page),
+## and the empty friends list), a player in a group tapping a room (LEAVE YOUR GROUP? first, once,
+## also with the game's server answering) and creating one, the chat panel, a confirmation popup,
+## SELECT MODE (the mode page),
 ## the mode card's TEAM box in TRAINING GROUND, the lobby in LONE WOLF with each team type (SOLO,
 ## DUO, SQUAD, DUEL with START dimmed: INVITE A FRIEND TO DUEL, also with a left camera cutout),
 ## then a solo's TEAM box, a group of 4 with the TEAM bar, the hero left and the members to its
@@ -252,6 +257,8 @@ func run(at: Node) -> int:
 		await at.wait(0.5)
 		_check(cloud.join_state == "asking" and cloud.joining_code() == "141421", "LEAVE GROUP: the join goes on (state %s)" % cloud.join_state)
 	cloud.leave_join()
+	await _leave_group_server_answers(at, lobby, cloud)
+	cloud.leave_join()
 	cloud.group = {}
 	cloud.my_id = me_was
 	lobby.friends.open("rooms")
@@ -330,6 +337,28 @@ func run(at: Node) -> int:
 	_check(cbtn != null and cbtn.get_global_rect().end.y <= rvs.y and (lobby.dialogs.modal.find_child("RoomPlayers", true, false) as Control).get_global_rect().end.y
 		<= cbtn.get_global_rect().position.y + 1.0, "the ROOM options fit over CREATE ROOM without scrolling")
 	await at.shot("l06_room")
+	# CREATE ROOM by a player in a group asks first too; LEAVE GROUP creates the room, whose group
+	# is its own (the one they were in left for it: Cloud._open_room)
+	var lead_was := cloud.my_id
+	if cloud.my_id == "":
+		cloud.my_id = "tour-l-me".sha256_text().left(32)
+	cloud.group = {"gid": "e6".repeat(16), "leader": cloud.my_id, "status": "idle", "mode": "lonewolf", "size": 2,
+		"members": [{"id": cloud.my_id, "name": "ME", "bundle": "default"}, {"id": "tour-l-mate".sha256_text().left(32), "name": "MATE", "bundle": "default"}]}
+	(cbtn as Button).pressed.emit()
+	await at.wait(0.3)
+	var make_ok := lobby.dialogs.modal.find_child("ConfirmOk", true, false) as Button if lobby.dialogs.modal else null
+	_check(make_ok != null and make_ok.text == "LEAVE GROUP" and cloud.room_code == "" and cloud.in_group(),
+		"in a group: CREATE ROOM asks LEAVE YOUR GROUP? first (no room yet, the group stays)")
+	if make_ok:
+		make_ok.pressed.emit()
+		await at.wait(0.3)
+	_check(cloud.room_code != "" and cloud.in_room() and (cloud.group.members as Array).size() == 1 and String(cloud.group.leader) == cloud.my_id
+		and lobby.dialogs.modal != null and lobby.dialogs.modal.find_child("RoomStart", true, false) != null,
+		"... LEAVE GROUP: the room opens, its group its own (room %s)" % (cloud.room_code if cloud.room_code != "" else "-"))
+	cloud.close_room()
+	cloud.group = {}
+	cloud._grp = {}
+	cloud.my_id = lead_was
 	# A RUNNING room (SQUAD, this phone hosts): the ID and password, the places, CLOSE ROOM and START,
 	# all inside the page's height.
 	var me_id := cloud.my_id if cloud.my_id != "" else "tour-l-me".sha256_text().left(32)
@@ -755,6 +784,89 @@ func _list_states(at: Node, lobby: Lobby, cloud: Cloud, hub: NetRooms) -> void:
 	cloud._rooms_sub_ms = -100000
 	cloud.rooms_changed.emit()
 	await at.wait(0.3)
+
+
+## The group's join again, with the game's server answering as on every phone that is online: a join
+## asks the server about the room first (Server.fetch_code: a PAID CUSTOM room has a fee) and goes on
+## with its answer, which comes a moment later. The group is left only when the room lets the player
+## in (Cloud._room_enter), so that answer finds them still in it: LEAVE GROUP must hold for this join
+## to its end (asked once), and the room list must be back meanwhile, saying LOOKING AT ROOM <id>...
+## The server is a fake transport (ServerApi.transport) with a key of its own to sign: nothing leaves
+## the machine. It holds the room's look-up until the tour has looked at the page (a slow network,
+## and no race with the page's refresh), then answers as the real one does for a free room. The
+## tour's own server (none) is put back after, and its rooms if they went (a lobby left bare after
+## LEAVE GROUP stops the live list, which starts from nothing again: NetRooms.reset), so a failure
+## here is not carried into the tour's later checks.
+func _leave_group_server_answers(at: Node, lobby: Lobby, cloud: Cloud) -> void:
+	var signer := Cloud.new()
+	signer._use_key(Crypto.new().generate_rsa(2048))
+	var was := {"transport": Server.transport, "identity": Server.identity, "hello_ok": Server.hello_ok, "coins": Server.coins,
+		"cfg_t": Server._cfg_t, "open_list": Server.open_list}
+	var rooms_was: Dictionary = NetRooms.hub().cards.duplicate(true)
+	var looks := {"asked": 0, "held": []}       # the room's look-ups: how many came, the ones not answered yet
+	Server.transport = func(req: Dictionary, done: Callable) -> void:
+		var path := String(req.path)
+		if path.ends_with("/v1/t/open?code=141421"):
+			looks.asked = int(looks.asked) + 1
+			(looks.held as Array).append(done)
+			return
+		# (the list's PAID CUSTOM rooms: none; the lobby's poll: no coins, no invites)
+		var answer := {"ok": true, "list": []} if path.contains("/v1/t/open") else {"ok": true, "coins": 0, "win_coins": 0, "active": "", "invites": []}
+		done.call_deferred(200, JSON.stringify(answer))
+	var answer_looks := func() -> void:
+		var held: Array = looks.held
+		looks.held = []
+		for done: Callable in held:
+			done.call(200, JSON.stringify({"ok": true, "list": []}))      # (a free room: no PAID CUSTOM card)
+	Server.identity = signer
+	Server.hello_ok = true
+	Server.coins = 0
+	Server._cfg_t = 1.0e9                # (the runtime settings are not asked for meanwhile)
+	lobby.friends.open("rooms")
+	cloud.status = "online"
+	await at.wait(0.6)
+	var row := lobby.dialogs.modal.find_child("PublicRoom_141421", true, false) as Button if lobby.dialogs.modal else null
+	if row:
+		row.pressed.emit()
+	await at.wait(0.4)
+	var ask_ok := lobby.dialogs.modal.find_child("ConfirmOk", true, false) as Button if lobby.dialogs.modal else null
+	_check(Server.reachable() and ask_ok != null and ask_ok.text == "LEAVE GROUP" and cloud.join_state == "" and cloud.in_group() and int(looks.asked) == 0,
+		"the server answering, in a group: a tap on a room asks LEAVE YOUR GROUP? first (nothing asked yet)")
+	if ask_ok:
+		ask_ok.pressed.emit()
+		cloud.status = "online"          # (opening a page asks the cloud to connect: the tour holds it online)
+	await _until(func() -> bool: return lobby.dialogs.modal != null and _shows(lobby.dialogs.modal, "LOOKING AT ROOM 141421"), 1.0)
+	var page := lobby.dialogs.modal
+	_check(page != null and page.find_child("RoomsBar", true, false) != null and _shows(page, "LOOKING AT ROOM 141421")
+		and cloud.join_state == "" and cloud.in_group() and int(looks.asked) == 1,
+		"... LEAVE GROUP: the room list again, saying LOOKING AT ROOM 141421... while the server answers (%s, %d look-up)" % [
+		"the list" if page != null and page.find_child("RoomsBar", true, false) != null else "no list", int(looks.asked)])
+	await at.shot("l06m_room_leave_group_server")
+	answer_looks.call()
+	await _until(func() -> bool: return cloud.join_state != "" or (lobby.dialogs.modal != null
+		and lobby.dialogs.modal.find_child("ConfirmOk", true, false) != null), 1.0)
+	var again := lobby.dialogs.modal.find_child("ConfirmOk", true, false) if lobby.dialogs.modal else null
+	_check(cloud.join_state == "asking" and cloud.joining_code() == "141421" and again == null and int(looks.asked) == 1,
+		"... and with the server's answer the join goes on, LEAVE YOUR GROUP? not asked again (state %s%s, %d look-up)" % [
+		cloud.join_state, ", asked again" if again else "", int(looks.asked)])
+	cloud.leave_join()
+	# (every look-up answered, the fake server's last answers in, then the tour's own server again)
+	answer_looks.call()
+	await _until(func() -> bool: return not Server._busy and Server._queue.is_empty(), 3.0)
+	Server.transport = was.transport
+	Server.identity = was.identity
+	Server.hello_ok = was.hello_ok
+	Server.coins = was.coins
+	Server._cfg_t = was.cfg_t
+	Server.open_list = was.open_list
+	signer.free()
+	# (the lobby follows the list's listening once a frame: settled first, else it starts again from
+	# nothing right after the rooms are put back)
+	await at.get_tree().process_frame
+	await at.get_tree().process_frame
+	if NetRooms.hub().cards.is_empty() and not rooms_was.is_empty():
+		NetRooms.hub().cards = rooms_was
+		cloud.rooms_changed.emit()
 
 
 func _shows(root: Node, part: String) -> bool:
