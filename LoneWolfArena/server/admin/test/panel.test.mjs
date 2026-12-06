@@ -4,8 +4,9 @@
 // use the game's names and say when a change reaches the phones (the game's own timings).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { SETTING_KEYS, INR_MAX, checkSetting } from '../../src/settings.js';
+import { SETTINGS_TTL } from '../../src/config.js';
 import { PRUNE_EVERY } from '../../relay/src/hub.js';
 
 const js = readFileSync(new URL('../ui/panel.js', import.meta.url), 'utf8');
@@ -140,6 +141,34 @@ test('one name for one thing: COINS is the deposit only; what is both wallets sa
   assert.deepEqual([keys.deposit, keys.winning, keys.back_to, keys.coins_back], ['COINS', 'DIAMONDS', 'DIAMONDS back to', 'Entry fees back'], 'the AUDIT LOG');
   assert.deepEqual(quoted().filter((t) => /\b(?:[Tt]heir|[Ii]ts|[Tt]he) coins\b/.test(t)), [], '"coins" for both wallets, or COINS in small letters');
   for (const name of ['blockSheet', 'unblockSheet']) assert.ok(quoted(body(name)).some((t) => /\bCOINS and DIAMONDS\b/.test(t)), name);
+});
+
+test('words that are true: a setting reaches the server within a minute and the phones within 5 minutes', () => {
+  // (src/config.js: an isolate reads the settings at most every SETTINGS_TTL; scripts/server_api.gd:
+  // a game asks for them every CFG_REFRESH_S while its lobby shows, every CFG_MAINT_S during a
+  // maintenance; the relay applies chat_keep_h at its hourly alarm, relay/src/hub.js PRUNE_EVERY)
+  assert.ok(SETTINGS_TTL <= 60 * 1000, 'the server');
+  assert.equal(gameConst('scripts/server_api.gd', 'CFG_REFRESH_S'), 300, 'a phone in the lobby');
+  assert.ok(gameConst('scripts/server_api.gd', 'CFG_MAINT_S') * 1000 + SETTINGS_TTL <= 2 * 60 * 1000, 'a phone in a maintenance');
+  const page = quoted(body('pageSettings'));
+  assert.ok(page.includes('No game update needed: the server follows a change within a minute, phones within 5 minutes.'), 'SETTINGS');
+  const sheet = body('settingSheet');
+  assert.match(sheet, /: `\$\{m\.title\} saved\. Phones follow within 5 minutes\.`;/, 'the message after a save');
+  assert.ok(quoted(sheet).includes('The coin parts open again within 2 minutes.'), 'MAINTENANCE ended');
+  assert.match(js, /\n {4}chat_keep_h: \{[^\n]*what: '[^']*\. Applied within an hour\.'/, 'CHAT KEPT FOR');
+  assert.equal(PRUNE_EVERY, 60 * 60 * 1000);
+  // no word says a change is live everywhere sooner
+  assert.deepEqual(quoted().filter((t) => /\blive within\b|\bgo live\b/i.test(t)), []);
+});
+
+test('words that are true: the panel never edits or deletes the AUDIT LOG (it makes no promise for the database)', () => {
+  // (migrations/0007_admin.sql guards admin_log with nothing: whoever holds the Cloudflare account
+  // can change it with wrangler; what is true is that no code of the panel ever does)
+  assert.match(body('pageLog'), /h\('p\.lede', \{ text: 'Every change and login in this panel, newest first\. The panel never edits or deletes it\.' \}\)/);
+  for (const f of readdirSync(new URL('../src/', import.meta.url))) {
+    assert.doesNotMatch(readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), /\b(?:DELETE FROM|UPDATE|REPLACE INTO) admin_log\b/i, f);
+  }
+  assert.deepEqual(quoted().filter((t) => /\b(?:nobody|nothing|no one) can (?:edit|delete|change)\b/i.test(t)), []);
 });
 
 test('SETTINGS says only what the owner needs: what old games do comes with CHANGE, not on every row', () => {

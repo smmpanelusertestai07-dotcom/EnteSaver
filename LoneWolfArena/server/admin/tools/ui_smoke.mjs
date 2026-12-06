@@ -688,7 +688,7 @@ async function phone(browser, base, origin, env, d, out) {
   assert.equal(await page.locator('.sets .set-old').count(), 0, 'SETTINGS: what old games do is said with CHANGE, not on the page');
   await check(page, tag, out, '18-settings-review', false);
   await s.getByRole('button', { name: 'YES, SAVE' }).click();
-  await toast(page, 'NOTICE saved: live within about a minute.');
+  await toast(page, 'NOTICE saved. Phones follow within 5 minutes.');
   assert.equal(q1(env, "SELECT v FROM config WHERE k = 'notice'").v, JSON.stringify('Diwali cup at 8 PM <script>alert(2)</script>'));
   await settled(page);
   await page.getByRole('button', { name: 'Change SWITCHES' }).click();
@@ -696,7 +696,7 @@ async function phone(browser, base, origin, env, d, out) {
   await s.getByRole('switch', { name: /GIFTS/ }).uncheck();
   await s.getByRole('button', { name: 'REVIEW' }).click();
   await s.getByRole('button', { name: 'YES, SAVE' }).click();
-  await toast(page, 'SWITCHES saved: live');
+  await toast(page, 'SWITCHES saved. Phones follow');
   assert.equal(JSON.parse(q1(env, "SELECT v FROM config WHERE k = 'features'").v).gift, false);
   await settled(page);
   await page.getByRole('button', { name: 'Change ROOM FEES' }).click();
@@ -712,7 +712,7 @@ async function phone(browser, base, origin, env, d, out) {
   await s.getByRole('button', { name: 'REVIEW' }).click();
   await s.getByText('The coin parts close for everybody within a minute. Free play goes on.').waitFor();
   await s.getByRole('button', { name: 'YES, SAVE' }).click();
-  await toast(page, 'MAINTENANCE saved: live');
+  await toast(page, 'MAINTENANCE saved. Phones follow');
   assert.equal(q1(env, "SELECT v FROM config WHERE k = 'maintenance'").v, JSON.stringify('Back at 9 PM'));
   await tab(page, 'HOME');
   await page.getByText('MAINTENANCE: COINS CLOSED').waitFor();

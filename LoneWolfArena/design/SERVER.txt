@@ -732,7 +732,10 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
   SETTINGS: GET settings -> {list: [{key, value (in force), def, stored, bad, at, by}]}. POST
     settings {key, value, reason?, op}: the value is checked by the loader's own check (400 "bad"
     {field: "value", msg} says what is allowed) and stored as checked; POST settings/reset {key, op}
-    deletes the row (the default again). Every phone follows within about 30 s (RUNTIME SETTINGS).
+    deletes the row (the default again). The server follows within about 30 s (RUNTIME SETTINGS), a
+    phone within about 5 minutes (its game asks every CFG_REFRESH_S while the lobby shows, every
+    CFG_MAINT_S during a maintenance), the relay's chat_keep_h within an hour (its hourly alarm):
+    the page says so (SETTINGS, the message after a save, CHAT KEPT FOR).
   ADMIN: the password change, the sessions, and GET log?action=&target=&before= -> the audit log,
     newest first, with the player each row is about.
 - BLOCK: closed = 1 and blocked = 1. The API answers every signed call 403 "blocked"; the relay

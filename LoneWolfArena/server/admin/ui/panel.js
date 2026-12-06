@@ -2493,7 +2493,7 @@
       old: `${OLD} do not read it, so they are never asked.`,
     },
     update_url: { title: 'UPDATE LINK', type: 'url', max: 200, what: 'Where an old game gets the update: an https address. Empty: none.', empty: 'Empty: no link', old: `${OLD} do not read it.` },
-    chat_keep_h: { title: 'CHAT KEPT FOR', type: 'int', min: 1, max: 168, unit: 'hours', what: 'How long chat messages are kept: 1 to 168 hours.', old: SERVER_SIDE },
+    chat_keep_h: { title: 'CHAT KEPT FOR', type: 'int', min: 1, max: 168, unit: 'hours', what: 'How long chat messages are kept: 1 to 168 hours. Applied within an hour.', old: SERVER_SIDE },
   };
   const OLD_PACKS = ['c10', 'c100', 'c500', 'c1000'];
 
@@ -2527,7 +2527,9 @@
     const rest = d.list.filter((s) => !known.has(s.key)).map((s) => s.key);
     if (rest.length) groups.push(['OTHER', rest]);
     view.show(
-      h('p.lede', { text: 'Changes go live within about a minute, with no game update. CHANGE says what old games do.' }),
+      // (the server reads the settings at least every 30 s; a game asks again every 5 minutes while
+      // its lobby shows: src/config.js SETTINGS_TTL, scripts/server_api.gd CFG_REFRESH_S)
+      h('p.lede', null, 'No game update needed: the server follows a change within a minute, phones within 5 minutes.', ' ', 'CHANGE says what old games do.'),
       groups.filter(([, keys]) => keys.length).map(([title, keys]) => h('section.section', null, sectionHead(title), h('div.sets', null, keys.map((k) => settingRow(byKey.get(k)))))),
     );
     const key = params.get('key');
@@ -2720,7 +2722,8 @@
         const opens = s.key === 'maintenance' && !value && !!s.value;
         const review = [h('div.diff', null, now(s.value), h('div.new', null, h('span.lbl', { text: 'NEW' }), settingView(s.key, value, m)))];
         if (closes) review.push(h('div.msg.msg-bad', null, icon('alert'), h('span', { text: 'The coin parts close for everybody within a minute. Free play goes on.' })));
-        if (opens) review.push(h('div.msg.msg-good', null, icon('check'), h('span', { text: 'The coin parts open again within a minute.' })));
+        // (the server opens them within a minute; a phone in a maintenance asks again every minute)
+        if (opens) review.push(h('div.msg.msg-good', null, icon('check'), h('span', { text: 'The coin parts open again within 2 minutes.' })));
         if (m.old) review.push(oldLine(m));
         if (reason) review.push(h('p.help', { text: `Note: ${reason}` }));
         return { payload: { key: s.key, value, reason }, sig: JSON.stringify([value, reason]), review, yes: 'YES, SAVE', danger: closes };
@@ -2729,7 +2732,7 @@
       fieldOf: { value: ed.field, reason: fNote },
       done(r) {
         route(true);
-        return r.again ? 'Saved already: nothing more changed.' : `${m.title} saved: live within about a minute.`;
+        return r.again ? 'Saved already: nothing more changed.' : `${m.title} saved. Phones follow within 5 minutes.`;
       },
     });
     if (reset) reset.addEventListener('click', () => resetSheet(s, m));
@@ -3041,7 +3044,7 @@
       groupHead: (l) => h('h2.day', { text: dayLabel(l.at) }),
       empty: emptyBox('log', 'NOTHING HERE', f.action || f.target ? 'Change the search.' : ''),
     });
-    view.show(h('p.lede', { text: 'Every change and login in this panel, newest first. Nobody can edit or delete it.' }), form, list, more);
+    view.show(h('p.lede', { text: 'Every change and login in this panel, newest first. The panel never edits or deletes it.' }), form, list, more);
   }
 
   // ---------------------------------------------------------------- start

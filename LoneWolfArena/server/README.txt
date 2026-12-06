@@ -212,8 +212,10 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers
   at a glance, BONUS TO ALL), WITHDRAWALS (PAID / REJECT), PLAYERS (every player; ADD / MINUS coins,
   BLOCK, UNBLOCK, DELETE), TRANSACTIONS (everybody's coin history, the coin orders), ROOMS (FORCE
-  REFUND), SETTINGS (the runtime settings: the server and every phone with a game that reads them
-  obey within about a minute, no game update; phones on 1.13.0 or older read none of them and keep
+  REFUND), SETTINGS (the runtime settings, no game update: the server obeys within about 30 s, every
+  phone with a game that reads them within about 5 minutes, as it asks again every CFG_REFRESH_S
+  while its lobby shows, and the relay obeys chat_keep_h within an hour, at its hourly alarm; the
+  panel says so; phones on 1.13.0 or older read none of them and keep
   their own fees, packs and withdrawal amounts, and their packs are no longer sold, so they cannot
   buy coins until they update: SERVER.txt RUNTIME SETTINGS, OLD GAMES),
   ADMIN (the password, the sessions, the audit log). One Worker on the game's D1 database; it serves
