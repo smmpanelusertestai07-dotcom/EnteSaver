@@ -10,10 +10,10 @@
 // lead = half the round trip + 2 ticks, and keeps the room's queue of its ticks near 2 (SNAPSHOT byte 9) by running its
 // 60 Hz input clock up to 2 % faster when the queue is under 1 and up to 2 % slower when it is over 3 (THE QUEUE'S
 // BAND). Byte 9's bit 5 (late) with ack_seq at or past the newest seq sent: the phone is behind and jumps to ack_seq +
-// 1 + the round trip in ticks + 2. Bit 6 (early): it is ahead and goes on from ack_seq + queue + 1 at the room's pace.
-// After a stall (the app paused, a long frame, a reconnect) it never sends the ticks it missed (the room played them
-// with the last input): it goes on with the seq for the room's tick now plus its lead. PING 4 times in the first second
-// of a socket (a quick start), then every 2 s.
+// 1 + the round trip in ticks + 2. Bit 6 (early): it is ahead and goes on from ack_seq + queue + 1 at the room's pace
+// (THE EARLY REBASE: once the room's clock reaches it). After a stall (the app paused, a long frame, a reconnect) it
+// never sends the ticks it missed (the room played them with the last input): it goes on with the seq for the room's
+// tick now plus its lead. PING 4 times in the first second of a socket (a quick start), then every 2 s.
 //
 // THE QUEUE'S BAND. The design names its ends: under 1 the clock runs the whole 2 % faster, over 3 the whole 2 %
 // slower. Between them it steers toward 2 in proportion (1 % faster at 1.5, 60 Hz at 2, 1 % slower at 2.5): a clock
@@ -32,6 +32,37 @@
 // the room's queue is meant to hold when a run starts (the first PONG, a stall, a reconnect). In the simulated room
 // (MatchClockSimTests) the literal formula had tick_now 0.9 of a tick behind the room (0.4 with the half: the rest is
 // the phone's frame, which reads an answer a little after it came) and its runs started at a queue near 1.
+//
+// THE FRAME'S SWING. The phone samples its input once a frame, so the ticks a frame gives leave together and the next
+// ones wait for the next frame: a 60 FPS phone loses up to one tick of the lead's 2 that way (an INPUT's first tick
+// leaves 1 to 2 ticks before its step), a 10 FPS phone up to six, and the design's numbers (a queue near 2, a stall
+// after 100 ms, which is the room's own loop's rule) are a 60 FPS phone's. Taken as they are, a phone whose frames are
+// more than 100 ms apart had a "stall" every frame: every PONG counted stale (its PING went out before the last
+// stall), so the input clock never started and the room stepped the player standing still; and a phone that slowed
+// to 9 FPS in a match started a new run every frame, each INPUT's first tick waiting a frame for its second and coming
+// late (MatchClockSimTests: 0 % on time below 10 FPS, where Godot still plays: project.godot's
+// max_physics_steps_per_frame 6 steps 6 of the 6.7 ticks a 9 FPS frame owes). So the clock learns the phone's frames
+// (Advance's gaps up to 400 ms: their mean and mean deviation), and:
+// - a stall is a gap of more than 3 of the phone's long frames (mean + 2 deviations), and never one of 100 ms or less
+//   (6 ticks, as before): a slow frame is no stall. Its ticks all come (a frame gives at most StallTicks +
+//   input_batch + the ahead; any more are the oldest, which would come late anyway, and are skipped).
+// - the clock samples ahead by its long frame less one tick (Ahead: its mean frame, and two mean deviations past a
+//   quarter of a tick; 0 at a steady 60 FPS), so that every INPUT leaves at least one tick before its step at any
+//   frame rate, as at 60 FPS, and the queue it steers byte 9 to moves up with it (QueueTarget: 2.5 at a steady 30 FPS,
+//   near 5 at 10). The ahead stops where the newest tick of a frame would reach the room more than 10 ticks before
+//   its step (the room drops a tick 12 or more ahead as EARLY, and many early ticks are KICK IMPOSSIBLE): 10 -
+//   (input_batch + 1) - the line's jitter (half the smoothed round trip over the lowest of the last 8 PONGs; 0 to 6
+//   ticks). Below about 8 FPS a frame then has more ticks than that window, and the oldest of a frame come late: as
+//   the room's own rules make them, never early (5 FPS: 81 % on time).
+// - every new run samples its ahead past where it starts, the early rebase's too.
+//
+// THE EARLY REBASE. Bit 6: the room dropped ticks as early and holds the phone's up to ack_seq + queue. The phone goes
+// on from the next seq at the room's pace, its first INPUT leaving when the room's clock as the snapshot shows it
+// (ack_seq + 1 + the round trip in ticks + 2: where a late jump goes) reaches that seq, so that the queue the room
+// holds runs down to what the lead keeps first. Sent at once, the room's queue stayed near where the early mark had
+// left it (12 less a round trip) for the seconds the band takes at 2 % (MatchClockSimTests, the room standing still
+// 400 ms: a queue of 3.35 in the next 5 s at 60 FPS, 2.35 now), and a slow phone's run that left out its ahead (to
+// stay clear of the early mark) came late: 83 % on time at 10 FPS, 73 % at 8 (99 % and 100 % now).
 //
 // WHAT THE CLOCK DECIDES NOTHING ABOUT. It never says what an input holds or what the room did with it: the room
 // steps and decides everything (the design's WHY AND WHAT). It only paces the phone's sampling.
@@ -82,9 +113,17 @@ namespace WolfArena.Net.Protocol.Match
         public const int QuickPings = 4;
         public const double QuickPingMs = 250;
         public const double PingMs = 2000;
-        /// More ticks than this due at once is a stall: the ticks missed are not sent. The room's own loop steps at
-        /// most 6 ticks a wake and skips the rest (TIMING: "a stall longer than 100 ms").
+        /// More ticks than this due at once is a stall, unless the phone's own frames are that long (THE FRAME'S
+        /// SWING): the ticks missed are not sent. The room's own loop steps at most 6 ticks a wake and skips the rest
+        /// (TIMING: "a stall longer than 100 ms").
         public const int StallTicks = 6;
+        /// A stall is also a gap of more than this many of the phone's long frames (THE FRAME'S SWING).
+        public const double StallFrames = 3;
+        /// A gap between two frames longer than this is no frame (a pause, a load): the frame estimate leaves it out.
+        public const double FrameCeilingMs = 400;
+        /// The ahead stops where the newest tick of a frame would reach the room more than this many ticks before its
+        /// step, the line's jitter counted (the room drops a tick 12 or more ahead as EARLY).
+        public const double AheadQueueMost = 10;
         /// A smoothed value follows its samples by 1/8: the round trip and the room's clock (their first 8 samples
         /// averaged; room.js smooths its own round trip by 1/8 too) and the queue (from its first reading).
         public const int Smoothing = 8;
@@ -99,6 +138,7 @@ namespace WolfArena.Net.Protocol.Match
         public const double HalfTick = 0.5;
 
         const int PingRing = 8;                         // PINGs waiting for their PONG at once (16 s of them)
+        const int RttRing = 8;                          // the last round trips measured, for the lowest (16 s of them)
         const double Whole = 1e-6;                      // a target this close to a whole seq is that seq
 
         // ------------------------------------------------------------------------------------- state
@@ -115,6 +155,9 @@ namespace WolfArena.Net.Protocol.Match
         // the round trip and the room's clock
         int rttSamples;
         double srtt;                                    // ms, smoothed
+        readonly double[] rttLast = new double[RttRing];    // this socket's last round trips (the lowest: the jitter)
+        int rttLastCount;
+        int rttLastNext;
         bool tickKnown;
         bool tickGuessed;                               // only WELCOME's tick so far (no round trip yet)
         double offset;                                  // tick_now(t) = offset + t x perMs
@@ -148,6 +191,13 @@ namespace WolfArena.Net.Protocol.Match
         bool seen;
         double stallAt = double.NegativeInfinity;
 
+        // the phone's frames (Advance's gaps; THE FRAME'S SWING), ms
+        bool framed;
+        double frameAt;
+        int frameSamples;
+        double frameMean;
+        double frameDev;
+
         // Advance's answer
         uint firstSeq;
         bool newRun;
@@ -176,12 +226,64 @@ namespace WolfArena.Net.Protocol.Match
         public double Rate => rate;
         /// The room's queue of this phone's ticks, smoothed (SNAPSHOT byte 9); NaN before the run's first reading.
         public double QueueAverage => queueKnown ? queueAvg : double.NaN;
-        /// The queue the clock steers byte 9 to: 2 for INPUTs of 2 ticks, 1 more for each 2 ticks more (THE
-        /// QUEUE'S BAND): 3 for 4 ticks an INPUT, 5 for 8.
-        public double QueueTarget => (QueueLow + QueueHigh) / 2 + BatchSwing;
+        /// The queue the clock steers byte 9 to: 2 for INPUTs of 2 ticks from a 60 FPS phone, 1 more for each 2
+        /// ticks more an INPUT (THE QUEUE'S BAND: 3 for 4 ticks an INPUT, 5 for 8), and the ahead less half of what
+        /// the phone's frames add to one tick (THE FRAME'S SWING: 2.5 at 30 FPS, near 5 at 10).
+        public double QueueTarget => (QueueLow + QueueHigh) / 2 + BatchSwing + Ahead - (FrameTicksMean - 1) / 2;
 
         // How much further than an INPUT of 2 ticks one of input_batch swings the room's queue, on average.
         double BatchSwing => (batch - 2) / 2.0;
+
+        /// The phone's frames, from Advance's gaps (those up to FrameCeilingMs): their smoothed mean and mean
+        /// deviation in ms (THE FRAME'S SWING). 1000 / tick_hz and 0 before the first.
+        public double FrameMs => frameMean;
+        public double FrameDeviationMs => frameDev;
+
+        // A frame in ticks, at least one (a phone faster than 60 FPS samples each tick on its own frame anyway), less a
+        // twentieth of a tick, so that a steady 60 FPS phone's frames (a little over or under 1000/60 ms each) are the
+        // design's phone exactly.
+        double FrameTicksMean => Math.Max(1, frameMean * perMs - 0.05);
+
+        /// The ticks the clock samples ahead of its position (THE FRAME'S SWING): the phone's mean frame less one tick,
+        /// and two mean deviations of its frames past the first quarter of a tick (a frame's ordinary wobble moves
+        /// nothing), so that the ticks due before the next frame leave in this one; 0 at a steady 60 FPS; never more
+        /// than AheadMost.
+        public double Ahead
+        {
+            get
+            {
+                double a = FrameTicksMean - 1;
+                double wobble = 2 * frameDev * perMs - DevSlackTicks;
+                if (wobble > 0) a += wobble;
+                double most = AheadMost;
+                return a > most ? most : a;
+            }
+        }
+
+        // Two mean deviations of the phone's frames up to this much (4 ms at 60 ticks a second) add no ahead.
+        const double DevSlackTicks = 0.25;
+
+        /// The most the clock samples ahead: where the newest tick of a frame reaches the room AheadQueueMost ticks
+        /// before its step, the line's jitter counted (THE FRAME'S SWING).
+        public double AheadMost => Math.Max(0, AheadQueueMost - (batch + 1) - JitterTicks);
+
+        /// How much sooner than the smoothed round trip says an INPUT may reach the room, in ticks: half the smoothed
+        /// round trip over the lowest of this socket's last 8 (0 before the second).
+        public double JitterTicks
+        {
+            get
+            {
+                if (rttLastCount < 2) return 0;
+                double low = double.PositiveInfinity;
+                for (int i = 0; i < rttLastCount; i++)
+                    if (rttLast[i] < low) low = rttLast[i];
+                double j = (srtt - low) / 2 * perMs;
+                return j > 0 ? j : 0;
+            }
+        }
+
+        /// A gap between two calls longer than this is a stall: StallTicks, or StallFrames of the phone's long frames.
+        public double StallMs => Math.Max(StallTicks / perMs, StallFrames * (frameMean + 2 * frameDev));
         /// The next seq the clock will give, and the first seq of the run it is in.
         public long NextSeq => next;
         public long RunStart => runStart;
@@ -208,8 +310,11 @@ namespace WolfArena.Net.Protocol.Match
         /// Times the room's clock was found to have moved (a stall it skipped, a restart).
         public int ClockResets { get; private set; }
         public int Stalls { get; private set; }
-        /// Seqs never sent: the start, a stall or a jump went past them (the room stepped them with the last input).
+        /// Seqs never sent: the start, a stall or a jump went past them, or a frame longer than the most a frame
+        /// gives (the room stepped them with the last input).
         public long SkippedTicks { get; private set; }
+        /// Frames that owed more ticks than a frame gives (their oldest skipped) without being a stall.
+        public int LongFrames { get; private set; }
         public int LateJumps { get; private set; }
         public int EarlyRebases { get; private set; }
         /// SNAPSHOTs made before the run's first INPUT reached the room: their byte 9 is about the run before.
@@ -240,6 +345,8 @@ namespace WolfArena.Net.Protocol.Match
             floorSeq = 0;
             rttSamples = 0;
             srtt = 0;
+            rttLastCount = 0;
+            rttLastNext = 0;
             tickKnown = false;
             tickGuessed = false;
             offset = 0;
@@ -266,10 +373,15 @@ namespace WolfArena.Net.Protocol.Match
             seen = false;
             lastSeen = 0;
             stallAt = double.NegativeInfinity;
+            framed = false;
+            frameAt = 0;
+            frameSamples = 0;
+            frameMean = 1000.0 / tickHz;
+            frameDev = 0;
             firstSeq = 0;
             newRun = false;
             Welcomes = DChanges = DMismatches = PingsSent = Pongs = PongsRefused = PongsStale = ClockResets = 0;
-            Stalls = LateJumps = EarlyRebases = StaleSnapshots = Runs = 0;
+            Stalls = LateJumps = EarlyRebases = StaleSnapshots = Runs = LongFrames = 0;
             SkippedTicks = TicksGiven = 0;
         }
 
@@ -308,6 +420,8 @@ namespace WolfArena.Net.Protocol.Match
             // The input clock waits for this socket's first PONG: the lead is half ITS round trip (a reconnect may
             // come over another network), averaged afresh from it.
             rttSamples = 0;
+            rttLastCount = 0;
+            rttLastNext = 0;
             running = false;
             syncing = true;
             newRun = false;
@@ -393,6 +507,9 @@ namespace WolfArena.Net.Protocol.Match
             bool slow = rttSamples > 0 && rtt > 2 * srtt;
             rttSamples++;
             srtt = rttSamples == 1 ? rtt : srtt + (rtt - srtt) / Math.Min(rttSamples, Smoothing);
+            rttLast[rttLastNext] = rtt;
+            rttLastNext = (rttLastNext + 1) % RttRing;
+            if (rttLastCount < RttRing) rttLastCount++;
             double half = rtt * perMs / 2;
             TakeClock(roomTick + HalfTick + half - nowMs * perMs, half, slow);
             if (syncing) Start(nowMs);
@@ -485,19 +602,21 @@ namespace WolfArena.Net.Protocol.Match
             }
             if ((queue & QueueFlags.Early) != 0)
             {
-                // Ahead: the room dropped ticks as early. It holds the ones up to ack + queue: go on from the next.
+                // Ahead: the room dropped ticks as early. It holds the ones up to ack + queue: go on from the next,
+                // when the room's clock as this snapshot shows it reaches it (where a late jump goes): an INPUT sent
+                // then reaches the room as the queue it holds runs down to what the lead keeps.
                 EarlyRebases++;
-                Run(nowMs, ack + q + 1, true);
+                Run(nowMs, ack + 1 + srtt * perMs + LeadMarginTicks, true, ack + q + 1);
                 return;
             }
             queueAvg = queueKnown ? queueAvg + (q - queueAvg) / Smoothing : q;
             queueKnown = true;
-            rate = RateFor(queueAvg - BatchSwing);
+            rate = RateFor(queueAvg - (QueueTarget - 2));
         }
 
-        /// The input clock's speed for a smoothed queue of INPUTs of 2 ticks (THE QUEUE'S BAND: a longer INPUT's
-        /// comes here less (input_batch - 2) / 2): 2 % faster at 1 and under, 60 Hz at 2, 2 % slower at 3 and over,
-        /// in proportion between.
+        /// The input clock's speed for a smoothed queue of INPUTs of 2 ticks from a 60 FPS phone (THE QUEUE'S BAND:
+        /// a longer INPUT's and a slower phone's come here less what QueueTarget adds to 2): 2 % faster at 1 and
+        /// under, 60 Hz at 2, 2 % slower at 3 and over, in proportion between.
         public static double RateFor(double queue)
         {
             double mid = (QueueLow + QueueHigh) / 2;
@@ -510,11 +629,13 @@ namespace WolfArena.Net.Protocol.Match
         // ------------------------------------------------------------------------------------- the input clock
 
         /// The input ticks due now: seqs FirstSeq .. FirstSeq + n - 1 (NewRun when FirstSeq does not follow the last
-        /// tick given). Sample the input once for each, oldest first. 0 before the first PONG after a WELCOME.
+        /// tick given). Sample the input once for each, oldest first. 0 before the first PONG after a WELCOME. Call it
+        /// once a frame, also before the WELCOME: its gaps are the phone's frames (THE FRAME'S SWING).
         public int Advance(double nowMs)
         {
             newRun = false;
             Seen(nowMs);
+            Frame(nowMs);
             if (!running) return 0;
             double dt = nowMs - posAt;
             if (dt > 0)
@@ -522,11 +643,20 @@ namespace WolfArena.Net.Protocol.Match
                 pos += dt * perMs * rate;
                 posAt = nowMs;
             }
-            long last = (long)Math.Floor(pos + Whole);
+            double ahead = Ahead;
+            long last = (long)Math.Floor(pos + ahead + Whole);
             if (last < next) return 0;
-            // (never a flood: a stall started a new run already; a run starts with at most input_batch ticks due)
-            long most = next + StallTicks + batch;
-            if (last >= most) last = most - 1;
+            // A frame gives at most a stall's ticks, one INPUT and the ahead (never a flood: a stall started a new run
+            // already, and a run starts with at most input_batch ticks and the ahead due). A longer frame that is no
+            // stall skips its oldest ticks: they would come late, and the room steps a tick that never came with the
+            // last input's held values, as it does a late one.
+            long most = StallTicks + batch + (long)Math.Ceiling(ahead);
+            if (last - next + 1 > most)
+            {
+                LongFrames++;
+                SkippedTicks += last - most + 1 - next;
+                next = last - most + 1;
+            }
             firstSeq = (uint)next;
             newRun = lastGiven < 0 || next != lastGiven + 1;
             int n = (int)(last - next + 1);
@@ -536,18 +666,47 @@ namespace WolfArena.Net.Protocol.Match
             return n;
         }
 
+        /// One more frame (Advance's call): its gap goes into the frame estimate unless it is no frame
+        /// (FrameCeilingMs). The first 8 are averaged, then each moves the estimate 1/8 of the way, as the round trip's
+        /// do.
+        void Frame(double nowMs)
+        {
+            if (framed && nowMs > frameAt)
+            {
+                double gap = nowMs - frameAt;
+                if (gap <= FrameCeilingMs)
+                {
+                    frameSamples++;
+                    if (frameSamples == 1)
+                    {
+                        frameMean = gap;
+                        frameDev = 0;
+                    }
+                    else
+                    {
+                        int k = Math.Min(frameSamples, Smoothing);
+                        frameDev += (Math.Abs(gap - frameMean) - frameDev) / k;
+                        frameMean += (gap - frameMean) / k;
+                    }
+                }
+            }
+            if (!framed || nowMs > frameAt) frameAt = nowMs;
+            framed = true;
+        }
+
         /// An INPUT went: newestSeq is its newest tick's seq (its seq + count - 1).
         public void NoteSent(uint newestSeq)
         {
             if (newestSeq > newestSent) newestSent = newestSeq;
         }
 
-        /// Every call says the phone runs. A gap of more than StallTicks ticks is a stall: the phone stood still
-        /// (the app paused, a frame that long). The ticks it missed are not sent: the input clock starts again at the
-        /// seq for the room's tick now plus its lead, unless it is ahead of that already.
+        /// Every call says the phone runs. A gap of more than StallMs is a stall: the phone stood still (the app
+        /// paused, a frame far longer than its others; a slow phone's every frame is none: THE FRAME'S SWING). The
+        /// ticks it missed are not sent: the input clock starts again at the seq for the room's tick now plus its lead,
+        /// unless it is ahead of that already.
         void Seen(double nowMs)
         {
-            if (seen && (nowMs - lastSeen) * perMs > StallTicks)
+            if (seen && nowMs - lastSeen > StallMs)
             {
                 Stalls++;
                 stallAt = nowMs;
@@ -570,13 +729,15 @@ namespace WolfArena.Net.Protocol.Match
         }
 
         /// A new run whose first INPUT has the seq x names (the next whole seq at or after it) and leaves when x
-        /// reaches it: the clock is input_batch - 1 ticks past x. Never before this socket's WELCOME.next_seq; never
-        /// back over seqs this socket sent, but for an early rebase (back: the room dropped them).
-        void Run(double nowMs, double x, bool back)
+        /// reaches it: the clock is input_batch - 1 ticks past x (and Advance samples the ahead past that). Never
+        /// before this socket's WELCOME.next_seq; never back over seqs this socket sent (it goes on from the next at
+        /// once), but for an early rebase (back: the room dropped them): that one goes on from `from`, the seq after
+        /// what the room holds, its first INPUT leaving when x reaches it (THE EARLY REBASE).
+        void Run(double nowMs, double x, bool back, long from = 0)
         {
-            long lo = back ? floorSeq : Math.Max(floorSeq, next);
+            long lo = back ? Math.Max(floorSeq, from) : Math.Max(floorSeq, next);
             if (!double.IsFinite(x)) x = lo;            // (never: a run needs a round trip; but never a cast of NaN)
-            long k0 = (long)Math.Ceiling(x - Whole);
+            long k0 = back ? lo : (long)Math.Ceiling(x - Whole);
             if (k0 < lo)
             {
                 k0 = lo;

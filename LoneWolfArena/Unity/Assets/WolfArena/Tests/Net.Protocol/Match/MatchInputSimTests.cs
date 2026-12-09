@@ -1,12 +1,12 @@
-// unet lane, tests only: Assets/WolfArena/Tests/Net.Protocol/Match/MatchInputSimTests.cs. STEP 1e in whole matches:
-// the phone's MatchClock and MatchInputPacker, run as the session will run them, against the simulated room of
-// MatchRoomSim (room.js's TIMING and its _take, lane/matchsrv at 6991dec), a player pressing a button about every
-// 300 ms. On a good line every press is stepped exactly once, on the tick it was sampled on, at 30, 60 and 120 FPS and
-// 2, 4 or 8 ticks an INPUT. On a bad one (jitter, lost segments, a frozen line, a paused app, a room that stalls, a
-// reconnect) every press is accounted for: stepped once, or lost only where the room's rules lose it (a tick more than
-// 30 late, an early tick, two of one button in one late burst, a socket that went with its queue), never twice. For
-// every seq the room has on time it steps the tick the phone packed for it: the stick, the look wrapped as the design
-// says, the pitch kept to its limits, the held buttons; it never counts a tick as impossible.
+// unet lane, tests only: Assets/WolfArena/Tests/Net.Protocol/Match/MatchInputSimTests.cs. STEP 1e in whole matches: the
+// phone's MatchClock and MatchInputPacker, run as the session will run them, against the simulated room of MatchRoomSim
+// (room.js's TIMING and its _take, lane/matchsrv at 6991dec), a player pressing a button about every 300 ms. On a good
+// line every press is stepped exactly once, on the tick it was sampled on, at 30, 60 and 120 FPS and 2, 4 or 8 ticks an
+// INPUT, and at 12 down to 8 FPS with frames +-10 ms. On a bad one (jitter, lost segments, a frozen line, a paused app,
+// a room that stalls, a reconnect) every press is accounted for: stepped once, or lost only where the room's rules lose
+// it (a tick more than 30 late, an early tick, two of one button in one late burst, a socket that went with its queue),
+// never twice. For every seq the room has on time it steps the tick the phone packed for it: the stick, the look
+// wrapped as the design says, the pitch kept to its limits, the held buttons; it never counts a tick as impossible.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -160,19 +160,26 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         static IEnumerable<TestCaseData> GoodLines()
         {
-            yield return new TestCaseData("1v1, 60 FPS", 21UL, 2, 0, 1000.0 / 60);
-            yield return new TestCaseData("1v1, 30 FPS", 22UL, 2, 0, 1000.0 / 30);
-            yield return new TestCaseData("1v1, 120 FPS", 23UL, 2, 0, 1000.0 / 120);
-            yield return new TestCaseData("a battle royale, 4 ticks an INPUT", 24UL, 50, 0, 1000.0 / 60);
-            yield return new TestCaseData("a battle royale at 30 FPS", 25UL, 50, 0, 1000.0 / 30);
-            yield return new TestCaseData("8 ticks an INPUT", 26UL, 50, 8, 1000.0 / 60);
+            yield return new TestCaseData("1v1, 60 FPS", 21UL, 2, 0, 1000.0 / 60, 2.0);
+            yield return new TestCaseData("1v1, 30 FPS", 22UL, 2, 0, 1000.0 / 30, 2.0);
+            yield return new TestCaseData("1v1, 120 FPS", 23UL, 2, 0, 1000.0 / 120, 2.0);
+            yield return new TestCaseData("a battle royale, 4 ticks an INPUT", 24UL, 50, 0, 1000.0 / 60, 2.0);
+            yield return new TestCaseData("a battle royale at 30 FPS", 25UL, 50, 0, 1000.0 / 30, 2.0);
+            yield return new TestCaseData("8 ticks an INPUT", 26UL, 50, 8, 1000.0 / 60, 2.0);
+            // slow frames, +-10 ms (THE FRAME'S SWING: under 10 FPS the clock never started, at 12 a tick in 20 came late)
+            yield return new TestCaseData("1v1, 12 FPS", 27UL, 2, 0, 1000.0 / 12, 20.0);
+            yield return new TestCaseData("1v1, 10 FPS", 28UL, 2, 0, 1000.0 / 10, 20.0);
+            yield return new TestCaseData("1v1, 9.5 FPS", 29UL, 2, 0, 1000.0 / 9.5, 20.0);
+            yield return new TestCaseData("1v1, 8 FPS", 30UL, 2, 0, 1000.0 / 8, 20.0);
+            yield return new TestCaseData("a battle royale at 10 FPS", 31UL, 50, 0, 1000.0 / 10, 20.0);
         }
 
         [TestCaseSource(nameof(GoodLines))]
-        public void OnAGoodLineEveryPressIsSteppedOnceOnTheTickItWasSampledOn(string name, ulong seed, int players, int batch, double frameMs)
+        public void OnAGoodLineEveryPressIsSteppedOnceOnTheTickItWasSampledOn(string name, ulong seed, int players, int batch, double frameMs, double frameJitterMs)
         {
             var m = new SimMatch(seed, players, 40, 40, 10, inputBatch: batch);
             m.Phone.FrameMs = frameMs;
+            m.Phone.FrameJitterMs = frameJitterMs;
             Play(m);
             (long made, long stepped) = Account(name, m);
             SimRoom r = m.Room;

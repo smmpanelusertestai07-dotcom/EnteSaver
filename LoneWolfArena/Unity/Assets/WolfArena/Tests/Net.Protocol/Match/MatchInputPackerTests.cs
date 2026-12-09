@@ -887,9 +887,34 @@ namespace WolfArena.Net.Protocol.Tests.Match
             }
         }
 
+        static byte[] garbage;
+
+        /// The bytes this thread allocated while `body` ran `times` times (after one run to warm it).
+        static long Allocated(Action body, int times)
+        {
+            body();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < times; i++) body();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
         [Test]
         public void NothingIsAllocatedPerTick()
         {
+            // The thread's own count where the runtime keeps one (.NET); Unity's Mono (its Boehm collector) counts no
+            // thread's bytes, so there the Test Framework's GC.Alloc recorder measures, once it has seen a 1 KB array
+            // (else its "nothing" below would prove nothing). MatchClockTests measures the same way.
+            long probe = Allocated(() => garbage = new byte[1024], 4);
+            bool counted = probe >= 4 * 1024;
+            if (!counted)
+            {
+#if UNITY_5_3_OR_NEWER
+                TestContext.WriteLine("GC.GetAllocatedBytesForCurrentThread counted " + S(probe) + " of 4096 bytes: Unity's GC.Alloc recorder measures instead");
+                Assert.That(() => { garbage = new byte[1024]; }, UnityEngine.TestTools.Constraints.Is.AllocatingGCMemory(), "Unity's GC.Alloc recorder, given a 1 KB array");
+#else
+                Assert.Fail("GC.GetAllocatedBytesForCurrentThread counted " + S(probe) + " of 4096 bytes on this runtime");
+#endif
+            }
             foreach (byte batch in new byte[] { 2, 4 })
             {
                 var sink = new QuietSink();
@@ -916,13 +941,28 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     }
                 }
                 Run(200);                                                   // warm
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                Run(1000);
-                long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-                Assert.That(bytes, Is.EqualTo(0), "batch " + S(batch) + ": bytes allocated by 1000 frames");
+                string bytes = "none";
+                if (counted)
+                {
+                    long before = GC.GetAllocatedBytesForCurrentThread();
+                    Run(1000);
+                    long n = GC.GetAllocatedBytesForCurrentThread() - before;
+                    Assert.That(n, Is.EqualTo(0), "batch " + S(batch) + ": bytes allocated by 1000 frames");
+                    bytes = S(n) + " bytes";
+                }
+                else
+                {
+#if UNITY_5_3_OR_NEWER
+                    // (Unity's Is and its extension method are named in full: a `using` of their namespace would make
+                    // every Is in this file ambiguous.)
+                    Assert.That(() => Run(1000), UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "batch " + S(batch) + ": 1000 frames");
+                    bytes = "no GC.Alloc";
+#endif
+                }
                 Assert.That(sink.Inputs, Is.GreaterThan(1000 / batch - 10));
                 Assert.That(sink.Bad, Is.EqualTo(0));
-                TestContext.WriteLine("batch " + S(batch) + ": " + S(sink.Inputs) + " INPUTs, " + S(p.TicksSent) + " ticks, " + S(bytes) + " bytes allocated");
+                Assert.That(p.TicksSent, Is.GreaterThan(1150), "the frames packed what a session's do");
+                TestContext.WriteLine("batch " + S(batch) + ": " + S(sink.Inputs) + " INPUTs, " + S(p.TicksSent) + " ticks, " + bytes + " allocated");
             }
         }
     }

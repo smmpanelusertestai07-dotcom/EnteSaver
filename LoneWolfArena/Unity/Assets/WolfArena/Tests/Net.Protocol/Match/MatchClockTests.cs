@@ -1,12 +1,14 @@
 // unet lane, tests only: Assets/WolfArena/Tests/Net.Protocol/Match/MatchClockTests.cs. MatchClock call by call, at
-// times the test sets (design/MATCH_SERVER.txt TIMING at c59ec9c): D from WELCOME and from a reconnect's; tick_now
-// from PONG (its tick, half a tick in, plus half the round trip, smoothed); the PONGs it refuses or does not believe;
-// the room's clock moving; phone_time's 32 bits wrapping; the lead; no tick before the first PONG, then the run's
-// first INPUT as the target reaches its seq; the queue's band (moved up for a longer INPUT), 61.2 ticks a second at
-// 2 % faster; the late jump only
-// when the room has stepped every seq sent; the early rebase; snapshots from before a run; a stall sends no
-// catch-up; a reconnect starts again from its own round trip; PING 4 times in the first second, then every 2 s; and
-// nothing allocated per tick. MatchClockSimTests plays whole matches against a simulated room.
+// times the test sets (design/MATCH_SERVER.txt TIMING at c59ec9c): D from WELCOME and from a reconnect's; tick_now from
+// PONG (its tick, half a tick in, plus half the round trip, smoothed); the PONGs it refuses or does not believe; the
+// room's clock moving; phone_time's 32 bits wrapping; the lead; no tick before the first PONG, then the run's first
+// INPUT as the target reaches its seq; the queue's band (moved up for a longer INPUT), 61.2 ticks a second at 2 %
+// faster; the late jump only when the room has stepped every seq sent; the early rebase, on when the snapshot's clock
+// reaches what the room holds; snapshots from before a run; a stall sends no catch-up; a reconnect starts again from
+// its own round trip; PING 4 times in the first second, then every 2 s; the phone's frames (THE FRAME'S SWING): a slow
+// phone's frames are no stall and its first PONG starts the clock, the clock samples ahead by its long frame and steers
+// the queue up with it, never so far that a tick could come early, a frame longer than a frame gives skips its oldest
+// ticks; and nothing allocated per tick. MatchClockSimTests plays whole matches against a simulated room.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -430,28 +432,49 @@ namespace WolfArena.Net.Protocol.Tests.Match
         }
 
         [Test]
-        public void TheEarlyRebaseGoesOnAfterWhatTheRoomHolds()
+        public void TheEarlyRebaseGoesOnAfterWhatTheRoomHoldsWhenTheSnapshotsClockReachesIt()
         {
             MatchClock c = Started(80, 104);
             Frames(c, 1080, 1580);                             // 12 .. 42 given
             c.NoteSent(41);
-            // the room stepped 20 and holds 12 more; it dropped the rest as early: on from 33 at the room's pace
+            // the room stepped 20 and holds 12 more; it dropped the rest as early: on from 33 at the room's pace, its
+            // first INPUT leaving when the room's clock as the snapshot shows it reaches 33 (where a late jump goes: 20
+            // + 1 + 80 ms x 0.06 + 2 = 27.8 now), as the 12 it holds run down to what the lead keeps
             c.OnSnapshot(120, 20, (byte)(QueueFlags.Early | 12), 1590);
             Assert.That(c.EarlyRebases, Is.EqualTo(1));
             Assert.That(c.NextSeq, Is.EqualTo(33));
             Assert.That(c.Rate, Is.EqualTo(1).Within(Eps));
             Assert.That(double.IsNaN(c.QueueAverage), Is.True, "the queue it steered by was the run before's");
-            Assert.That(c.Advance(1590), Is.EqualTo(2), "33 and 34, back over what the room dropped");
+            Assert.That(Frames(c, 1590, 1654), Is.EqualTo(0), "27.8 + 64 ms x 0.06 = 31.6: the room still holds 33's turn");
+            Assert.That(c.Advance(1670), Is.EqualTo(1), "33, back over what the room dropped");
             Assert.That(c.NewRun, Is.True);
             Assert.That(c.FirstSeq, Is.EqualTo(33u));
+            Assert.That(c.Advance(1686), Is.EqualTo(1), "34: the run's first INPUT leaves as 27.8 + 96 ms x 0.06 passes 33");
+            Assert.That(c.NewRun, Is.False);
             // snapshots made before the room stepped 33 tell of the run before: ignored
-            c.OnSnapshot(126, 26, (byte)(QueueFlags.Early | 12), 1600);
+            c.OnSnapshot(126, 26, (byte)(QueueFlags.Early | 12), 1690);
             Assert.That(c.StaleSnapshots, Is.EqualTo(1));
             Assert.That(c.EarlyRebases, Is.EqualTo(1));
             Assert.That(c.NextSeq, Is.EqualTo(35));
             // once it has, they are read again
-            c.OnSnapshot(133, 33, 2, 1650);
+            c.OnSnapshot(133, 33, 2, 1740);
             Assert.That(c.QueueAverage, Is.EqualTo(2).Within(Eps));
+        }
+
+        [Test]
+        public void AnEarlyRebaseWithLittleQueuedGoesOnAtOnce()
+        {
+            MatchClock c = Started(80, 104);
+            Frames(c, 1080, 1580);                             // 12 .. 42 given
+            c.NoteSent(41);
+            // the room stood still and skipped ticks (its clock is behind the phone's estimate): it holds only 2 past
+            // 20, and the snapshot's clock (27.8) is past 23 already: 23 .. 28 at once, 6 behind what was given
+            c.OnSnapshot(120, 20, (byte)(QueueFlags.Early | 2), 1590);
+            Assert.That(c.NextSeq, Is.EqualTo(23));
+            Assert.That(c.Advance(1590), Is.EqualTo(6));
+            Assert.That(c.NewRun, Is.True);
+            Assert.That(c.FirstSeq, Is.EqualTo(23u));
+            Assert.That(c.Advance(1606), Is.EqualTo(1), "29: then one a tick");
         }
 
         [Test]
@@ -468,10 +491,15 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(c.FirstSeq, Is.EqualTo(127u));
             Assert.That(c.SkippedTicks - skipped, Is.EqualTo(59), "68 .. 126 are never sent");
             Assert.That(c.TicksGiven, Is.EqualTo(57));
-            // a frame of 96 ms is no stall: its ticks come, 6 at once
-            Assert.That(c.Advance(3096), Is.EqualTo(6));
+            // a frame of 96 ms is no stall: its ticks come, 6 at once, and one more: the long frame moved the frame
+            // estimate (from 15 ms, 1 of mean deviation, to 25.1 and 11: 1/8 of the way), and the clock samples 1.53
+            // ticks ahead (THE FRAME'S SWING; the half second's gap was no frame)
+            Assert.That(c.Advance(3096), Is.EqualTo(7));
             Assert.That(c.Stalls, Is.EqualTo(1));
             Assert.That(c.NewRun, Is.False);
+            Assert.That(c.FrameMs, Is.EqualTo(15 + 81 / 8.0).Within(Eps));
+            Assert.That(c.FrameDeviationMs, Is.EqualTo(1 + 80 / 8.0).Within(Eps));
+            Assert.That(c.Ahead, Is.EqualTo(25.125 * 0.06 - 0.05 - 1 + (2 * 11 * 0.06 - 0.25)).Within(Eps));
         }
 
         [Test]
@@ -479,14 +507,15 @@ namespace WolfArena.Net.Protocol.Tests.Match
         {
             MatchClock c = Started(80, 104);
             Frames(c, 1080, 1580);                             // 12 .. 42
-            // the room says it holds 12 ticks up to 112: on from 113, far past the target (41.3)
+            // the room says it holds 12 ticks up to 112: on from 113 when the snapshot's clock (107.8) reaches it, far
+            // past the target (41.3)
             c.OnSnapshot(200, 100, (byte)(QueueFlags.Early | 12), 1580);
-            Assert.That(c.Advance(1580), Is.EqualTo(2));       // 113, 114
-            // the app stands still half a second: still ahead of the target (71.3), and the time is not made up
-            Assert.That(c.Advance(2080), Is.EqualTo(0));
+            Assert.That(Frames(c, 1580, 1660), Is.EqualTo(1)); // 113 at 1660: 108.8 + 80 ms x 0.06 = 113.6
+            Assert.That(c.Advance(1676), Is.EqualTo(1));       // 114
+            // the app stands still half a second: still ahead of the target (77.1), and the time is not made up
+            Assert.That(c.Advance(2176), Is.EqualTo(0));
             Assert.That(c.Stalls, Is.EqualTo(1));
-            Assert.That(c.Advance(2096), Is.EqualTo(0));
-            Assert.That(c.Advance(2112), Is.EqualTo(1));       // 114 + 32 ms x 0.06
+            Assert.That(c.Advance(2192), Is.EqualTo(1));       // 114.56 + 16 ms x 0.06
             Assert.That(c.FirstSeq, Is.EqualTo(115u));
             Assert.That(c.NewRun, Is.False);
         }
@@ -557,6 +586,149 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         /// The bytes this thread allocates running body `times` times, after one run to warm it up (the JIT, the
         /// statics).
+        // --- the phone's frames (THE FRAME'S SWING) ----------------------------------------------------------------
+
+        /// A clock whose phone made `frames` frames `frameMs` apart up to 1000 ms (the session calls Advance from
+        /// before the WELCOME), then welcomed at 1000 (WELCOME tick 99, next_seq 0: D = 100) with its first PING at
+        /// once.
+        static MatchClock FramedAndWelcomed(double frameMs, out uint ping, byte batch = 2, int frames = 20)
+        {
+            var c = new MatchClock();
+            for (int i = frames; i > 0; i--) Assert.That(c.Advance(1000 - i * frameMs), Is.EqualTo(0));
+            Assert.That(c.OnWelcome(Welcome(99, 0, batch), 1000), Is.True);
+            ping = Ping(c, 1000);
+            Assert.That(c.Advance(1000), Is.EqualTo(0));
+            return c;
+        }
+
+        [Test]
+        public void ASlowPhonesFramesAreNoStallAndItsFirstPongStartsTheClock()
+        {
+            // A 9 FPS phone, a frame every 111 ms: before, every frame was a stall (more than 100 ms), every PONG stale
+            // (its PING went out before the last stall), and the clock never started.
+            MatchClock c = FramedAndWelcomed(111, out uint ping);
+            int stalls = c.Stalls;                             // (its second frame, before it knew its frames)
+            Assert.That(c.FrameMs, Is.EqualTo(111).Within(Eps));
+            Assert.That(c.FrameDeviationMs, Is.EqualTo(0).Within(Eps));
+            Assert.That(c.StallMs, Is.EqualTo(333).Within(Eps), "3 of its frames");
+            // the PONG came at 1080, read by the next frame: a round trip of 111 ms
+            Assert.That(c.OnPong(ping, 104, 1111), Is.True);
+            Assert.That(c.PongsStale, Is.EqualTo(0));
+            Assert.That(c.Pongs, Is.EqualTo(1));
+            Assert.That(c.Running, Is.True);
+            // tick_now + lead - D = 104 + 0.5 + 3.33 + 3.33 + 2 - 100 = 13.16: the run from 14, the clock at 14.16; and
+            // it samples ahead by its frame (6.66 ticks) less a twentieth and the tick a frame always has: 5.61
+            Assert.That(c.Ahead, Is.EqualTo(6.66 - 0.05 - 1).Within(Eps));
+            Assert.That(c.QueueTarget, Is.EqualTo(2 + 5.61 - 5.61 / 2).Within(Eps));
+            Assert.That(c.Advance(1111), Is.EqualTo(6), "14 .. 19: 14.16 + 5.61");
+            Assert.That(c.FirstSeq, Is.EqualTo(14u));
+            Assert.That(c.NewRun, Is.True);
+            long given = 6;
+            double t = 1111;
+            for (int f = 0; f < 16; f++)
+            {
+                t += 111;
+                given += c.Advance(t);
+                Assert.That(c.NewRun, Is.False);
+            }
+            // 16 frames more: up to 14.16 + 16 x 6.66 + 5.61 = 126.33, a frame's 6.66 ticks each, none skipped
+            Assert.That(given, Is.EqualTo(126 - 14 + 1));
+            Assert.That(c.Stalls, Is.EqualTo(stalls), "a slow frame is no stall");
+            Assert.That(c.Runs, Is.EqualTo(1));
+            Assert.That(c.LongFrames, Is.EqualTo(0));
+            // a stall is still one: more than 3 of its frames. The run goes on from the target (119.72 + 334 ms x 0.06
+            // = 139.76), and the gap (no more than 400 ms: a frame, maybe the phone's new pace) moved the frame
+            // estimate: the ahead at its most, 140 .. 147
+            Assert.That(c.Advance(t + 334), Is.EqualTo(8));
+            Assert.That(c.Stalls, Is.EqualTo(stalls + 1));
+            Assert.That(c.NewRun, Is.True);
+            Assert.That(c.FirstSeq, Is.EqualTo(140u));
+            Assert.That(c.Ahead, Is.EqualTo(c.AheadMost));
+        }
+
+        [Test]
+        public void TheClockSamplesAheadByItsLongFrameAndSteersTheQueueUpWithIt()
+        {
+            // a steady 60 FPS phone is the design's: no ahead, the queue near 2
+            MatchClock c = FramedAndWelcomed(1000.0 / 60, out _);
+            Assert.That(c.Ahead, Is.EqualTo(0));
+            Assert.That(c.QueueTarget, Is.EqualTo(2).Within(Eps));
+            Assert.That(c.StallMs, Is.EqualTo(100).Within(Eps), "6 ticks, as before");
+            // 30 FPS: a frame of 2 ticks, 0.95 ahead (a twentieth of a tick less: a steady phone's frames are a little
+            // over or under), the queue near 2 + 0.95 - 0.95 / 2
+            c = FramedAndWelcomed(1000.0 / 30, out _);
+            Assert.That(c.Ahead, Is.EqualTo(0.95).Within(Eps));
+            Assert.That(c.QueueTarget, Is.EqualTo(2.475).Within(Eps));
+            // 10 FPS, and with 4 ticks an INPUT (1 more: THE QUEUE'S BAND)
+            c = FramedAndWelcomed(100, out _);
+            Assert.That(c.Ahead, Is.EqualTo(4.95).Within(Eps));
+            Assert.That(c.QueueTarget, Is.EqualTo(4.475).Within(Eps));
+            Assert.That(c.StallMs, Is.EqualTo(300).Within(Eps));
+            c = FramedAndWelcomed(100, out _, 4);
+            Assert.That(c.QueueTarget, Is.EqualTo(5.475).Within(Eps));
+            // frames that wobble: two mean deviations past a quarter of a tick add to the ahead; a 60 FPS phone's
+            // ordinary wobble (frames 15 and 18.3 ms) adds nothing
+            c = new MatchClock();
+            double t = 0;
+            for (int i = 0; i < 40; i++) c.Advance(t += i % 2 == 0 ? 15 : 18.3);
+            Assert.That(c.FrameDeviationMs, Is.EqualTo(1.65).Within(0.25));
+            Assert.That(c.Ahead, Is.EqualTo(0));
+            c = new MatchClock();
+            t = 0;
+            for (int i = 0; i < 40; i++) c.Advance(t += i % 2 == 0 ? 60 : 90);
+            Assert.That(c.FrameMs, Is.EqualTo(75).Within(1.5));
+            Assert.That(c.FrameDeviationMs, Is.EqualTo(15).Within(1.5));
+            Assert.That(c.Ahead, Is.LessThan(c.AheadMost));
+            Assert.That(c.Ahead, Is.EqualTo(c.FrameMs * 0.06 - 1.05 + 2 * c.FrameDeviationMs * 0.06 - 0.25).Within(Eps));
+            Assert.That(c.StallMs, Is.EqualTo(3 * (c.FrameMs + 2 * c.FrameDeviationMs)).Within(Eps));
+            // a gap of more than 400 ms is no frame (a pause, a load): the estimate leaves it out
+            double mean = c.FrameMs;
+            c.Advance(t + 401);
+            Assert.That(c.FrameMs, Is.EqualTo(mean));
+        }
+
+        [Test]
+        public void TheAheadStopsWhereATickCouldComeEarly()
+        {
+            // 5 FPS, a frame of 12 ticks: the newest tick of a frame may reach the room at most 10 ticks before its
+            // step (the room drops one 12 ahead as EARLY): 10 - (input_batch + 1) - the line's jitter
+            MatchClock c = FramedAndWelcomed(200, out uint ping);
+            Assert.That(c.OnPong(ping, 104, 1080), Is.True);
+            Assert.That(c.JitterTicks, Is.EqualTo(0), "one round trip: no jitter known");
+            Assert.That(c.AheadMost, Is.EqualTo(7).Within(Eps));
+            Assert.That(c.Ahead, Is.EqualTo(7).Within(Eps), "not 12 - 0.05 - 1");
+            Assert.That(FramedAndWelcomed(200, out _, 4).AheadMost, Is.EqualTo(5).Within(Eps), "4 ticks an INPUT");
+            // a second round trip of 280 ms: smoothed 180, the lowest 80: an INPUT may come (180 - 80) / 2 ms = 3 ticks
+            // sooner than the smoothed round trip says
+            double at = NextPing(c, 1080, out uint second);
+            Assert.That(c.OnPong(second, 120, at + 280), Is.True);
+            Assert.That(c.RttMs, Is.EqualTo(180).Within(Eps));
+            Assert.That(c.JitterTicks, Is.EqualTo(3).Within(Eps));
+            Assert.That(c.AheadMost, Is.EqualTo(4).Within(Eps));
+            Assert.That(c.Ahead, Is.EqualTo(4).Within(Eps));
+        }
+
+        [Test]
+        public void AFrameLongerThanAFrameGivesSkipsItsOldestTicks()
+        {
+            // 10 FPS: a stall is more than 300 ms; a frame of 290 ms is none, but owes 17.4 ticks and the ahead: a
+            // frame gives at most 6 (a stall's) + input_batch + the ahead; the oldest would come late anyway, and are
+            // skipped
+            MatchClock c = FramedAndWelcomed(100, out uint ping);
+            Assert.That(c.OnPong(ping, 104, 1100), Is.True);
+            double t = 1100;
+            for (int f = 0; f < 10; f++) c.Advance(t += 100);
+            long next = c.NextSeq, skipped = c.SkippedTicks;
+            int n = c.Advance(t += 290);
+            double ahead = c.Ahead;
+            Assert.That(c.Stalls, Is.EqualTo(0));
+            Assert.That(c.LongFrames, Is.EqualTo(1));
+            Assert.That(n, Is.EqualTo(6 + 2 + (int)Math.Ceiling(ahead)));
+            Assert.That(c.FirstSeq, Is.EqualTo((uint)(next + c.SkippedTicks - skipped)));
+            Assert.That(c.SkippedTicks - skipped, Is.InRange(1, 6));
+            Assert.That(c.NewRun, Is.True, "a run that skipped seqs");
+        }
+
         static long Allocated(Action body, int times)
         {
             body();
@@ -568,8 +740,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
         [Test]
         public void NothingIsAllocatedPerTick()
         {
-            // A frame of the session: PING when due, the room's PONGs 80 ms later, a snapshot every other frame (now and
-            // then one that makes a late jump or an early rebase), Advance, NoteSent; and every 500th frame a stall.
+            // A frame of the session: PING when due, the room's PONGs 80 ms later, a snapshot every other frame (now
+            // and then one that makes a late jump or an early rebase), Advance, NoteSent; and every 500th frame a
+            // stall.
             MatchClock c = Started(80, 104);
             var waitingTime = new uint[16];
             var waitingAt = new double[16];
