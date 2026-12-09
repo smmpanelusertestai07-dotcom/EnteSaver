@@ -11,21 +11,26 @@
 // shadows, the fill, Godot's diffuse and F0, the environment's ambient), emission added; unshaded surfaces are their
 // albedo. Then the environment's fog and tone (WorldLook.hlsl WorldOutput, STEP 1f), on every surface as Godot does.
 // Shadow casting: WorldShadowCaster.hlsl.
-// Vertex colours are used as they are, or made linear from sRGB first (vertex_color_is_srgb), as Godot does.
+// The albedo as Godot's Compatibility renderer makes it: the texture's sRGB value x albedo_color (sRGB, set raw) x the
+// vertex colour when it is the albedo, then its srgb_to_linear (the cubic) on the product; vertex_color_is_srgb changes
+// nothing there (the renderer's OUTPUT_IS_SRGB), as Goldens/World/blend_dump.json shows. The emission comes made linear
+// the same way (MapMaterials). The decals' alpha follows _AlphaCurve (WorldLook.hlsl: blends).
+// Ported from the Godot Engine (the albedo's conversion and the normal map's depth: drivers/gles3/shaders/scene.glsl),
+// MIT: Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky,
+// Ariel Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
 Shader "WolfArena/World Map"
 {
     Properties
     {
-        _BaseColor ("Albedo colour", Color) = (1, 1, 1, 1)
+        _BaseColor ("Albedo colour (sRGB, as written)", Vector) = (1, 1, 1, 1)
         _BaseMap ("Albedo texture", 2D) = "white" {}
         [Normal] _BumpMap ("Normal map", 2D) = "bump" {}
         _BumpScale ("Normal map depth (0: none)", Float) = 0
         _Roughness ("Roughness", Range(0, 1)) = 1
         _Metallic ("Metallic", Range(0, 1)) = 0
         _Specular ("Specular (metallic_specular)", Range(0, 1)) = 0.5
-        _Emission ("Emission (linear, times its energy)", Vector) = (0, 0, 0, 0)
+        _Emission ("Emission (linear: Godot's srgb_to_linear of colour x energy)", Vector) = (0, 0, 0, 0)
         _UseVertexColor ("Vertex colour as albedo", Float) = 0
-        _VertexColorSrgb ("Vertex colour is sRGB", Float) = 0
         _Unshaded ("Unshaded", Float) = 0
         _ReceiveShadows ("Receives shadows", Float) = 1
         _SunLit ("Lit by the sun and the fill light", Float) = 1
@@ -35,6 +40,7 @@ Shader "WolfArena/World Map"
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Source blend", Float) = 1
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Destination blend", Float) = 0
         _ZWrite ("Depth write", Float) = 1
+        _AlphaCurve ("Alpha curve (1 - (1 - a)^curve; 1: none)", Float) = 1
     }
 
     SubShader
@@ -44,6 +50,7 @@ Shader "WolfArena/World Map"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
+        #include "Assets/WolfArena/Shaders/WorldLook.hlsl"
 
         // One layout for every pass: the SRP Batcher draws these materials without a per-material upload.
         CBUFFER_START(UnityPerMaterial)
@@ -55,7 +62,7 @@ Shader "WolfArena/World Map"
             half _Metallic;
             half _Specular;
             half _UseVertexColor;
-            half _VertexColorSrgb;
+            half _AlphaCurve;
             half _Unshaded;
             half _ReceiveShadows;
             half _SunLit;
@@ -68,18 +75,15 @@ Shader "WolfArena/World Map"
         TEXTURE2D(_BumpMap);
         SAMPLER(sampler_BumpMap);
 
-        // Godot's albedo and alpha: colour x texture, x the vertex colour when it is the albedo.
+        // Godot's albedo and alpha: the texture's sRGB value x the colour, x the vertex colour when it is the albedo, then
+        // srgb_to_linear on the product (Godot's cubic).
         half4 WorldAlbedo(float2 uv, half4 vertexColor)
         {
-            half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv) * _BaseColor;
+            half4 texel = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv);
+            half4 albedo = half4(LinearToSRGB(texel.rgb), texel.a) * _BaseColor;
             if (_UseVertexColor > 0.5h)
-            {
-                half4 vc = vertexColor;
-                if (_VertexColorSrgb > 0.5h)
-                    vc.rgb = SRGBToLinear(vc.rgb);
-                albedo *= vc;
-            }
-            return albedo;
+                albedo *= vertexColor;
+            return half4(WorldSrgbToLinear(albedo.rgb), albedo.a);
         }
         ENDHLSL
 
@@ -142,6 +146,7 @@ Shader "WolfArena/World Map"
                 if (_AlphaClip > 0.5h)
                     clip(albedo.a - _Cutoff);
                 half3 color = albedo.rgb;
+                half3 sunLight = 0.0h;
                 if (_Unshaded < 0.5h)
                 {
                     half3 normalWS = normalize(input.normalWS);
@@ -158,9 +163,10 @@ Shader "WolfArena/World Map"
                     normalWS = IS_FRONT_VFACE(frontFace, normalWS, -normalWS);
 
                     color = WorldLit(albedo.rgb, albedo.a, _Metallic, _Specular, _Roughness, normalWS, input.positionWS,
-                        _ReceiveShadows, _SunLit) + _Emission.rgb;
+                        _ReceiveShadows, _SunLit, sunLight) + _Emission.rgb;
                 }
-                return half4(WorldOutput(color, input.positionWS), albedo.a);
+                return half4(WorldOutputLit(color, sunLight, input.positionWS),
+                    _AlphaCurve == 1.0h ? albedo.a : 1.0h - pow(saturate(1.0h - albedo.a), _AlphaCurve));
             }
             ENDHLSL
         }

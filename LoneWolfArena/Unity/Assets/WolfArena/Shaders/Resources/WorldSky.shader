@@ -6,6 +6,10 @@
 // colours as given (sRGB: the Compatibility renderer makes the result linear after the sky code), then the sky's own
 // energy, the fog's sky_affect (0: none) and the look (WorldLook.hlsl: the exposure and the post pass).
 // A file in a Resources folder, so it ships (MapLook loads it by name).
+// Ported from the Godot Engine (ProceduralSkyMaterial's sky shader: scene/resources/3d/sky_material.cpp; the sky's
+// conversion to linear for the tone map: drivers/gles3/shaders/sky.glsl), MIT: Copyright (c) 2014-present Godot Engine
+// contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships with the game
+// (Assets/WolfArena/Licences.txt, "Godot Engine").
 Shader "WolfArena/World Sky"
 {
     Properties

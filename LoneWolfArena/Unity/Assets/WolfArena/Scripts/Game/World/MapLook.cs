@@ -19,6 +19,20 @@
 // in a channel (the lamps, the barriers, sunlit white): 1 to 3 bytes on the golden's patches from v = 2 up, a halo a few
 // pixels wide around the brightest. The renderer keeps the scene above 1.0 because the glow is on, so the tone map here
 // sees values above 1.0 as Godot's does.
+// HOW A PIXEL IS PUT TOGETHER (Goldens/World/blend_dump.json, Goldens/World/make_blend_dump.gd; MapBlendTests): Godot's
+// scene shader writes linear_to_srgb(fogged colour x exposure) into its 3D buffer (Encode) and the post pass tones the
+// buffer (Post). The sun, when it casts shadows (MEDIUM up), is drawn in an additive pass of its own that adds
+// linear_to_srgb(its light x (1 - fog)) to that buffer; without the glow (LOW) the buffer is 8-bit and clips at 1.0
+// (Buffer, SetLevel: the world shaders do the same for an opaque surface). Transparent surfaces are blended in that buffer
+// (Mix, Add), which a per-fragment look cannot do: the port tones each fragment and URP blends the toned colours, up to
+// 58 bytes off Godot for a black half-alpha patch (WorldLook.hlsl: blends); the decals' alpha curve brings theirs to
+// within 10 (DECAL_ALPHA_CURVE). The exact fix, a post pass, is the integrator's decision.
+// Ported from the Godot Engine (linear_to_srgb, srgb_to_linear and tonemap_filmic: drivers/gles3/shaders/tonemap_inc.glsl;
+// the post pass's order and adjustments: drivers/gles3/shaders/effects/post.glsl; fog_process's depth fog and the additive
+// light pass: drivers/gles3/shaders/scene.glsl; Color::srgb_to_linear: core/math/color.h; ProceduralSkyMaterial's sky:
+// scene/resources/3d/sky_material.cpp), MIT: Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md);
+// Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt,
+// "Godot Engine").
 using UnityEngine;
 
 namespace WolfArena.Game.World
@@ -73,6 +87,18 @@ namespace WolfArena.Game.World
         public static readonly int AmbientBelow2Id = Shader.PropertyToID("_WorldAmbientBelow2");
         public static readonly int AmbientAboveId = Shader.PropertyToID("_WorldAmbientAbove");
         public static readonly int AmbientAbove2Id = Shader.PropertyToID("_WorldAmbientAbove2");
+        public static readonly int PassesId = Shader.PropertyToID("_WorldPasses");
+        public static readonly int FillSpecularId = Shader.PropertyToID("_WorldFillSpecular");
+
+        /// The decals' alpha curve (WorldMap.shader _AlphaCurve: alpha' = 1 - (1 - alpha)^curve): the decals are black
+        /// (floor_decals.png: contact shadows, oil, grime, tyre marks), and a black surface of alpha a darkens Godot's
+        /// encoded buffer by (1 - a), which shows darker than URP's linear blend of the toned colours; this curve, fitted
+        /// to Godot's black patches over grey floors (blend_dump.json), keeps the port within 10 bytes of them (58 with
+        /// the alpha as it is).
+        public const float DECAL_ALPHA_CURVE = 2.2f;
+
+        /// The graphics level the look draws (SetLevel; MapBuilder.ApplyQuality). HIGH until one is set.
+        public static int Level { get; private set; } = 2;
 
         static int users;
         static Material skyMaterial;
@@ -104,23 +130,56 @@ namespace WolfArena.Game.World
             return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
         }
 
-        /// The frame's colour (sRGB 0..1) for a linear scene colour after its fog: the scene shader's exposure and
-        /// linear_to_srgb into the 3D buffer (above 1.0 kept: the glow is on), then the post pass: srgb_to_linear, the
-        /// Filmic tone map over the white point, the brightness, linear_to_srgb, the contrast, the saturation.
-        public static Vector3 Display(Vector3 linear)
+        /// The frame's colour (sRGB 0..1) for a linear scene colour after its fog: Post(Encode(linear)).
+        public static Vector3 Display(Vector3 linear) => Post(Encode(linear));
+
+        /// The scene shader's write into the 3D buffer: the exposure, then linear_to_srgb (kept above 1.0: the glow).
+        public static Vector3 Encode(Vector3 linear) =>
+            new Vector3(Enc(linear.x), Enc(linear.y), Enc(linear.z));
+
+        static float Enc(float v) => LinearToSrgb(Mathf.Max(v * TONEMAP_EXPOSURE, 0f));
+
+        /// The post pass on a value of the 3D buffer, as sRGB 0..1: srgb_to_linear, the Filmic tone map over the white
+        /// point, the brightness, linear_to_srgb, the contrast, the saturation.
+        public static Vector3 Post(Vector3 buffer)
         {
             float white = 1f / Filmic(TONEMAP_WHITE);
-            var c = new Vector3(Tone(linear.x, white), Tone(linear.y, white), Tone(linear.z, white));
+            var c = new Vector3(Tone(buffer.x, white), Tone(buffer.y, white), Tone(buffer.z, white));
             c = new Vector3(Contrast(c.x), Contrast(c.y), Contrast(c.z));
             float mean = (c.x + c.y + c.z) * (1f / 3f);
             return new Vector3(Saturate(mean, c.x), Saturate(mean, c.y), Saturate(mean, c.z));
         }
 
-        static float Tone(float v, float white)
+        static float Tone(float e, float white) =>
+            LinearToSrgb(Mathf.Max(Filmic(SrgbToLinear(Mathf.Max(e, 0f))) * white * ADJUSTMENT_BRIGHTNESS, 0f));
+
+        /// arena.gd apply_graphics: the sun casts shadows from MEDIUM up, and a directional light that casts shadows is
+        /// drawn in an additive pass of its own.
+        public static bool SunHasItsOwnPass(int level) => level >= 1;
+
+        /// arena.gd apply_graphics: the glow is off on LOW, and without it the 3D buffer is 8-bit (it clips at 1.0).
+        public static bool BufferClips(int level) => level < 1;
+
+        /// The 3D buffer's value of an opaque fragment `distance` metres from the camera (WorldLook.hlsl WorldBuffer):
+        /// baseLight its colour with the base pass's light (the ambient, the fill, the emission), sunLight the sun's.
+        public static Vector3 Buffer(Vector3 baseLight, Vector3 sunLight, float distance, int level)
         {
-            float c = SrgbToLinear(LinearToSrgb(Mathf.Max(v * TONEMAP_EXPOSURE, 0f)));
-            return LinearToSrgb(Mathf.Max(Filmic(c) * white * ADJUSTMENT_BRIGHTNESS, 0f));
+            float amount = FogAmount(distance);
+            Vector3 e = SunHasItsOwnPass(level)
+                ? Encode(Vector3.Lerp(baseLight, FogColor, amount)) + Encode(sunLight * (1f - amount))
+                : Encode(Vector3.Lerp(baseLight + sunLight, FogColor, amount));
+            return BufferClips(level) ? Vector3.Min(e, Vector3.one) : e;
         }
+
+        /// A transparent surface (buffer value src, alpha) over the buffer value dst, as Godot blends it: in the 3D
+        /// buffer, before the post pass (BLEND_MODE_MIX).
+        public static Vector3 Mix(Vector3 src, float alpha, Vector3 dst) => src * alpha + dst * (1f - alpha);
+
+        /// The same for BLEND_MODE_ADD.
+        public static Vector3 Add(Vector3 src, float alpha, Vector3 dst) => src * alpha + dst;
+
+        /// Godot's srgb_to_linear on three channels (a material's albedo or emission, Godot's Compatibility renderer).
+        public static Vector3 SrgbToLinear(Vector3 c) => new Vector3(SrgbToLinear(c.x), SrgbToLinear(c.y), SrgbToLinear(c.z));
 
         static float Contrast(float c) => 0.5f + (c - 0.5f) * ADJUSTMENT_CONTRAST;
 
@@ -188,6 +247,7 @@ namespace WolfArena.Game.World
             Shader.SetGlobalVector(AmbientAboveId, AMBIENT_ABOVE_1);
             Shader.SetGlobalVector(AmbientAbove2Id, AMBIENT_ABOVE_2);
             Shader.SetGlobalFloat(LookOnId, 1f);
+            SetPasses();
 
             skyMaterial = new Material(MapMaterials.LoadShader(MapMaterials.SkyShader)) { name = "WorldSky" };
             skyMaterial.SetVector("_SkyTop", SKY_TOP_COLOR);
@@ -200,6 +260,17 @@ namespace WolfArena.Game.World
             RenderSettings.skybox = skyMaterial;
             RenderSettings.fog = false;
         }
+
+        /// The graphics level 0..3 (LOW..EXTREME) the look draws: the sun's own pass from MEDIUM up, the clip at 1.0 on
+        /// LOW (MapBuilder.ApplyQuality calls it with the level arena.gd's apply_graphics gets).
+        public static void SetLevel(int level)
+        {
+            Level = Mathf.Clamp(level, 0, 3);
+            SetPasses();
+        }
+
+        static void SetPasses() => Shader.SetGlobalVector(PassesId,
+            new Vector4(SunHasItsOwnPass(Level) ? 1f : 0f, BufferClips(Level) ? 1f : 0f, 0f, 0f));
 
         /// Undoes one Apply (MapBuilder.Dispose); the last one turns the look off and puts the scene's skybox and fog back.
         public static void Clear()

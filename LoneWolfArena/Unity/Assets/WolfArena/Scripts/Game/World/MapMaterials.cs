@@ -133,7 +133,9 @@ namespace WolfArena.Game.World
             if (mapShader == null)
                 mapShader = LoadShader(MapShader);
             var m = new Material(mapShader) { name = d.Key };
-            m.SetColor("_BaseColor", d.Albedo);                       // sRGB, made linear by Unity as Godot does
+            // albedo_color as written (sRGB): the shader multiplies it with the texture and the vertex colour, then
+            // makes the product linear with Godot's srgb_to_linear, as Godot's Compatibility renderer does
+            m.SetVector("_BaseColor", new Vector4(d.Albedo.r, d.Albedo.g, d.Albedo.b, d.Albedo.a));
             Texture2D albedo = Tex(d.AlbedoTexture);
             if (albedo != null)
                 m.SetTexture("_BaseMap", albedo);
@@ -155,11 +157,12 @@ namespace WolfArena.Game.World
             m.SetFloat("_Roughness", d.Roughness);
             m.SetFloat("_Metallic", d.Metallic);
             m.SetFloat("_Specular", d.Specular);
-            // emission colour (sRGB) made linear, times its energy
-            Color e = d.EmissionEnabled ? d.Emission.linear * d.EmissionEnergy : Color.black;
-            m.SetVector("_Emission", new Vector4(e.r, e.g, e.b, 0f));
+            // emission: Godot's srgb_to_linear of (the colour (sRGB) x its energy), as the renderer computes it
+            Vector3 e = EmissionLinear(d);
+            m.SetVector("_Emission", new Vector4(e.x, e.y, e.z, 0f));
             m.SetFloat("_UseVertexColor", d.VertexColorAsAlbedo ? 1f : 0f);
-            m.SetFloat("_VertexColorSrgb", d.VertexColorIsSrgb ? 1f : 0f);
+            // vertex_color_is_srgb changes nothing on Godot's Compatibility renderer (blend_dump.json "albedo")
+            m.SetFloat("_AlphaCurve", d.Key == "decals" ? MapLook.DECAL_ALPHA_CURVE : 1f);
             m.SetFloat("_Unshaded", d.ShadingMode == 0 ? 1f : 0f);
             m.SetFloat("_ReceiveShadows", d.DisableReceiveShadows ? 0f : 1f);
             m.SetFloat("_SunLit", sunLit ? 1f : 0f);
@@ -350,6 +353,12 @@ namespace WolfArena.Game.World
                 d.Add(m.Key, m);
             return d;
         }
+
+        /// A material's emission as WorldMap draws it: Godot's srgb_to_linear (its cubic) of emission x
+        /// emission_energy_multiplier (the Compatibility renderer converts the product); zero when emission is off.
+        public static Vector3 EmissionLinear(MapMaterialDef d) => d.EmissionEnabled
+            ? MapLook.SrgbToLinear(new Vector3(d.Emission.r, d.Emission.g, d.Emission.b) * d.EmissionEnergy)
+            : Vector3.zero;
 
         static MapMaterialDef BarrelPaint()
         {

@@ -71,6 +71,22 @@ namespace WolfArena.Game.World
         public static readonly Vector3 FILL_ROTATION_DEGREES = new Vector3(-22f, 144f, 0f);
         public const float FILL_ENERGY = 0.34f;
         public static readonly Color FILL_COLOR = new Color(0.88f, 0.92f, 1.0f);
+        // light_specular: the fill lights the specular at a fifth (WorldLighting.hlsl, _WorldFillSpecular)
+        public const float SUN_SPECULAR = 1.0f;
+        public const float FILL_SPECULAR = 0.2f;
+        // The sun's shadow, Godot's values (shadow_bias, shadow_normal_bias, shadow_blur; directional_shadow_mode
+        // PARALLEL_2_SPLITS with split_1 0.22, max_distance 48 m, fade_start 0.8). URP takes a light's shadow distance,
+        // cascades, split, atlas size and bias from the level's URP asset (core's ProjectSetup: today 20 / 30 / 40 / 50 m,
+        // one cascade below EXTREME): the integrator's list (48 m, two cascades split at 0.22, the atlas 2048, 4096 on
+        // EXTREME: arena.gd apply_graphics). Godot's biases are in its own units (scaled to its texels differently from
+        // URP's), so they are kept here as data, checked against the dump, and tuned on URP's side with a screenshot pair.
+        public const float SUN_SHADOW_BIAS = 0.04f;
+        public const float SUN_SHADOW_NORMAL_BIAS = 1.2f;
+        public const float SUN_SHADOW_BLUR = 1.2f;
+        public const int SUN_SHADOW_SPLITS = 2;
+        public const float SUN_SHADOW_SPLIT_1 = 0.22f;
+        public const float SUN_SHADOW_MAX_DISTANCE = 48f;
+        public const float SUN_SHADOW_FADE_START = 0.8f;
 
         readonly MapKit kit = new MapKit();
         bool lookOn;
@@ -246,6 +262,7 @@ namespace WolfArena.Game.World
             // sun never reaches keep some direction in their shading, so container ribs and crate edges still read on
             // the shaded sides.
             Fill = MakeLight("Fill", FILL_ROTATION_DEGREES, FILL_COLOR, FILL_ENERGY, false);
+            Shader.SetGlobalFloat(MapLook.FillSpecularId, FILL_SPECULAR);
         }
 
         Light MakeLight(string name, Vector3 rotationDegrees, Color color, float energy, bool shadows)
@@ -294,8 +311,11 @@ namespace WolfArena.Game.World
         /// set yet (WolfArena.Game does not reference URP's runtime); a light without that component gets URP's Low
         /// filter (4 taps), so HIGH and EXTREME draw the same one. Wanted: soft shadows from MEDIUM up, URP's Low below
         /// EXTREME and a higher filter on EXTREME, checked against Godot with a screenshot pair (STEP 1f).
+        /// The look follows the level too (MapLook.SetLevel): arena.gd's apply_graphics turns the sun's shadows on from
+        /// MEDIUM up (Godot then draws the sun in a pass of its own) and the glow off on LOW (its 3D buffer clips at 1.0).
         public void ApplyQuality(int g)
         {
+            MapLook.SetLevel(g);
             foreach (GameObject n in minor)
                 if (n != null)
                     n.SetActive(g >= 1);

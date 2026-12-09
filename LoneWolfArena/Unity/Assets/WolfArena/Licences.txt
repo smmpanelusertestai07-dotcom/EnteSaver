@@ -128,13 +128,24 @@ so that the Unity game computes what the Godot game computes; compiled into the 
   The files that hold a port, each with what it ports (whoever ports another engine routine names its file
   here in the same commit; Tests/Game/World/WorldLicenceTests.cs checks the world lane's code against this
   list):
-  - Scripts/Game/World/MapKit.cs (GodotCylinder): CylinderMesh::create_mesh_array
-    (scene/resources/3d/primitive_meshes.cpp)
+  - Scripts/Game/World/MapKit.cs (GodotCylinder, GodotBox, GodotSphere): CylinderMesh::create_mesh_array,
+    BoxMesh::create_mesh_array, SphereMesh::create_mesh_array (scene/resources/3d/primitive_meshes.cpp)
   - Scripts/Game/World/GodotXform.cs: Basis::set_axis_angle, Basis::from_euler (set_euler), Basis::xform,
     Basis::operator*, Transform3D::operator* (core/math/basis.cpp and basis.h, transform_3d.cpp and
     transform_3d.h)
   - Scripts/Game/World/PerfGovernor.cs: Math::is_equal_approx, Math::snapped (snappedf)
     (core/math/math_funcs.h)
+  - Scripts/Game/World/MapLook.cs and Shaders/WorldLook.hlsl (the map's look and its C# twin): the
+    renderer's linear_to_srgb, srgb_to_linear and tonemap_filmic (drivers/gles3/shaders/tonemap_inc.glsl),
+    the post pass's order and adjustments (drivers/gles3/shaders/effects/post.glsl), fog_process's depth
+    fog and the additive light pass (drivers/gles3/shaders/scene.glsl); MapLook.cs also
+    Color::srgb_to_linear (core/math/color.h) and the ProceduralSkyMaterial's sky
+    (scene/resources/3d/sky_material.cpp)
+  - Shaders/Resources/WorldSky.shader: the ProceduralSkyMaterial's sky shader
+    (scene/resources/3d/sky_material.cpp) and the sky's conversion to linear (drivers/gles3/shaders/sky.glsl)
+  - Shaders/WorldLighting.hlsl and Shaders/Resources/WorldMap.shader: the dielectric reflectance F0 and
+    the diffuse of light_compute, the albedo's conversion, the normal map's depth
+    (drivers/gles3/shaders/scene.glsl)
 
 Resources/Art/props/*.glb and *_colliders.json, Resources/Art/Textures/*.png, Resources/Audio/* (sounds and
 music), Resources/Boot/boot_splash.png

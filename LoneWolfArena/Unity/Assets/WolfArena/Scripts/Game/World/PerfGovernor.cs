@@ -474,6 +474,9 @@ namespace WolfArena.Game.World
         }
 
         // ---------------------------------------------------------------- Godot's maths (core/math/math_funcs.h)
+        // Ported from the Godot Engine (Math::snapped, Math::is_equal_approx: core/math/math_funcs.h), MIT: Copyright (c)
+        // 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+        // The notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
 
         string Autotest() => Auto != null ? Auto.Autotest : "";
 

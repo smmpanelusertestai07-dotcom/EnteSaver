@@ -10,7 +10,8 @@
 // Godot runs it in the Compatibility renderer, where a spatial shader's code works on sRGB values (OUTPUT_IS_SRGB: the
 // source_color texture and tint as stored, COLOR not made linear) and the renderer makes ALBEDO linear after it; so
 // here the texture (an sRGB asset, which the GPU reads linear) goes back to sRGB, the tint (_Tint) and the instance
-// colour (the vertex colour) are the sRGB values, and the shaded colour is made linear for the light, as Godot does.
+// colour (the vertex colour) are the sRGB values, and the shaded colour is made linear for the light with Godot's
+// srgb_to_linear (WorldLook.hlsl's WorldSrgbToLinear, the renderer's cubic), as Godot does.
 // The prop's own space: MapKit merges every placement of a prop into one mesh in the map's space (Godot draws a
 // MultiMesh), so the vertex's place and normal in the prop (Godot's VERTEX and NORMAL in vertex()) come in uv1 and uv2,
 // in Godot's axes. Light and shadows: WorldLighting.hlsl and WorldShadowCaster.hlsl, then the fog and the tone:
@@ -134,11 +135,12 @@ Shader "WolfArena/World Container"
 
             half4 Frag(Varyings input) : SV_Target
             {
-                // Godot's renderer makes ALBEDO linear after the shader code
-                half3 albedo = SRGBToLinear(PaintSrgb(input));
+                // Godot's renderer makes ALBEDO linear after the shader code, with its srgb_to_linear (the cubic)
+                half3 albedo = WorldSrgbToLinear(PaintSrgb(input));
+                half3 sunLight;
                 half3 color = WorldLit(albedo, 1.0h, _Metallic, _Specular, _Roughness, normalize(input.normalWS),
-                    input.positionWS, 1.0h, _SunLit);
-                return half4(WorldOutput(color, input.positionWS), 1.0h);
+                    input.positionWS, 1.0h, _SunLit, sunLight);
+                return half4(WorldOutputLit(color, sunLight, input.positionWS), 1.0h);
             }
             ENDHLSL
         }

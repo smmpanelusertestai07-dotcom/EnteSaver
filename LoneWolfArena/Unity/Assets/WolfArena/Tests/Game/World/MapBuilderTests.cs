@@ -95,7 +95,7 @@ namespace WolfArena.Game.Tests.World
         {
             if (want.Length != 4 || !(Math.Abs(want[0] - got.r) <= COLOUR && Math.Abs(want[1] - got.g) <= COLOUR
                 && Math.Abs(want[2] - got.b) <= COLOUR && Math.Abs(want[3] - got.a) <= COLOUR))
-                problems.Add(what + ": Godot " + D(want) + ", Unity " + got.ToString("F6"));
+                problems.Add(what + ": Godot " + D(want) + ", Unity " + got.ToString("F6", CultureInfo.InvariantCulture));
         }
 
         static void None(List<string> problems)
@@ -680,8 +680,10 @@ namespace WolfArena.Game.Tests.World
                 problems.Add(what + ": shader " + m.shader.name);
                 return;
             }
-            Color c = m.GetColor("_BaseColor");
-            NearColour(problems, what + " _BaseColor", new double[] { d.Albedo.r, d.Albedo.g, d.Albedo.b, d.Albedo.a }, c);
+            // albedo_color as written (sRGB, raw): the shader converts the product as Godot does
+            Vector4 c = m.GetVector("_BaseColor");
+            NearColour(problems, what + " _BaseColor", new double[] { d.Albedo.r, d.Albedo.g, d.Albedo.b, d.Albedo.a },
+                new Color(c.x, c.y, c.z, c.w));
             Texture albedo = m.GetTexture("_BaseMap");
             if ((albedo == null ? null : albedo.name) != d.AlbedoTexture)
                 problems.Add(what + ": albedo texture " + (albedo == null ? "none" : albedo.name) + ", wanted " + d.AlbedoTexture);
@@ -696,7 +698,7 @@ namespace WolfArena.Game.Tests.World
             {
                 ("_BumpScale", d.NormalTexture != null ? d.NormalScale : 0f), ("_Roughness", d.Roughness),
                 ("_Metallic", d.Metallic), ("_Specular", d.Specular), ("_UseVertexColor", d.VertexColorAsAlbedo ? 1f : 0f),
-                ("_VertexColorSrgb", d.VertexColorIsSrgb ? 1f : 0f), ("_Unshaded", d.ShadingMode == 0 ? 1f : 0f),
+                ("_AlphaCurve", d.Key == "decals" ? MapLook.DECAL_ALPHA_CURVE : 1f), ("_Unshaded", d.ShadingMode == 0 ? 1f : 0f),
                 ("_ReceiveShadows", d.DisableReceiveShadows ? 0f : 1f), ("_SunLit", sunLit ? 1f : 0f),
                 ("_AlphaClip", d.Transparency == 2 ? 1f : 0f), ("_Cutoff", d.AlphaScissor),
                 ("_Cull", d.CullMode == 2 ? (float)CullMode.Off : d.CullMode == 1 ? (float)CullMode.Front : (float)CullMode.Back),
@@ -707,9 +709,13 @@ namespace WolfArena.Game.Tests.World
             foreach ((string name, float want) in floats)
                 if (m.GetFloat(name) != want)
                     problems.Add(what + ": " + name + " " + F(m.GetFloat(name)) + ", wanted " + F(want));
-            Color e = d.EmissionEnabled ? d.Emission.linear * d.EmissionEnergy : Color.black;
+            // Godot's srgb_to_linear of emission x energy (the cubic, of the product: blend_dump.json "albedo")
+            Vector3 e = d.EmissionEnabled
+                ? new Vector3(MapLook.SrgbToLinear(d.Emission.r * d.EmissionEnergy),
+                    MapLook.SrgbToLinear(d.Emission.g * d.EmissionEnergy), MapLook.SrgbToLinear(d.Emission.b * d.EmissionEnergy))
+                : Vector3.zero;
             Vector4 ge = m.GetVector("_Emission");
-            if (Mathf.Abs(ge.x - e.r) > 1e-6f || Mathf.Abs(ge.y - e.g) > 1e-6f || Mathf.Abs(ge.z - e.b) > 1e-6f)
+            if (Mathf.Abs(ge.x - e.x) > 1e-5f || Mathf.Abs(ge.y - e.y) > 1e-5f || Mathf.Abs(ge.z - e.z) > 1e-5f)
                 problems.Add(what + ": _Emission " + ge);
             int queue = d.Transparency == 1 ? (int)RenderQueue.Transparent
                 : d.Transparency == 2 ? (int)RenderQueue.AlphaTest : (int)RenderQueue.Geometry;
@@ -1301,6 +1307,24 @@ namespace WolfArena.Game.Tests.World
                 Near(problems, node + " energy", Num(g["light_energy"]), light.intensity, 1e-6);
                 if (Bool(g["shadow_enabled"]) != (light.shadows != LightShadows.None))
                     problems.Add(node + ": shadows " + light.shadows);
+                // light_specular (WorldLighting.hlsl: the fill's specular at _WorldFillSpecular)
+                Near(problems, node + " light_specular", Num(g["light_specular"]),
+                    node == "Sun" ? MapBuilder.SUN_SPECULAR : MapBuilder.FILL_SPECULAR, 1e-6);
+                if (node == "Sun")
+                {
+                    // the sun's shadow settings, kept as data for the URP assets (MapBuilder: the integrator's list)
+                    Near(problems, "Sun shadow_bias", Num(g["shadow_bias"]), MapBuilder.SUN_SHADOW_BIAS, 1e-6);
+                    Near(problems, "Sun shadow_normal_bias", Num(g["shadow_normal_bias"]), MapBuilder.SUN_SHADOW_NORMAL_BIAS, 1e-6);
+                    Near(problems, "Sun shadow_blur", Num(g["shadow_blur"]), MapBuilder.SUN_SHADOW_BLUR, 1e-6);
+                    // directional_shadow_mode: 0 orthogonal, 1 PARALLEL_2_SPLITS, 2 PARALLEL_4_SPLITS
+                    int splits = (int)Num(g["directional_shadow_mode"]) == 0 ? 1 : (int)Num(g["directional_shadow_mode"]) * 2;
+                    if (splits != MapBuilder.SUN_SHADOW_SPLITS)
+                        problems.Add("Sun: " + splits + " shadow splits, MapBuilder says " + MapBuilder.SUN_SHADOW_SPLITS);
+                    Near(problems, "Sun split_1", Num(g["directional_shadow_split_1"]), MapBuilder.SUN_SHADOW_SPLIT_1, 1e-6);
+                    Near(problems, "Sun max_distance", Num(g["directional_shadow_max_distance"]),
+                        MapBuilder.SUN_SHADOW_MAX_DISTANCE, 1e-6);
+                    Near(problems, "Sun fade_start", Num(g["directional_shadow_fade_start"]), MapBuilder.SUN_SHADOW_FADE_START, 1e-6);
+                }
                 // the cull mask leaves the walls out (LAYER_WALLS 16) and nothing else of the map's layers
                 int mask = (int)Num(g["light_cull_mask"]);
                 foreach (int godot in new[] { 1, 2, 4, 16 })
@@ -1310,6 +1334,8 @@ namespace WolfArena.Game.Tests.World
             None(problems);
             Assert.AreSame(map.Sun, Find("Sun").GetComponent<Light>());
             Assert.AreSame(map.Fill, Find("Fill").GetComponent<Light>());
+            Assert.AreEqual(MapBuilder.FILL_SPECULAR, Shader.GetGlobalFloat(MapLook.FillSpecularId), "the fill's specular, "
+                + "for the world shaders");
         }
 
         /// apply_quality(0..3) against Godot's: the minor decoration hidden on LOW, the small props' shadows on HIGH
@@ -1330,6 +1356,10 @@ namespace WolfArena.Game.Tests.World
             for (int level = 0; level <= 3; level++)
             {
                 map.ApplyQuality(level);
+                Assert.AreEqual(level, MapLook.Level, "the look's level follows ApplyQuality");
+                Vector4 passes = Shader.GetGlobalVector(MapLook.PassesId);
+                Assert.AreEqual(level >= 1 ? 1f : 0f, passes.x, "the sun's own pass from MEDIUM up (its shadows)");
+                Assert.AreEqual(level == 0 ? 1f : 0f, passes.y, "the 3D buffer clips at 1.0 on LOW (no glow)");
                 Dictionary<string, object> q = Obj(golden[level.ToString(CultureInfo.InvariantCulture)]);
                 Dictionary<string, object> minor = Obj(q["minor_visible"]);
                 foreach (string path in Keys(q["minor_visible"]))

@@ -28,10 +28,28 @@ namespace WolfArena.Game.Tests.World
 
         static readonly string[] CodeExtensions = { ".cs", ".shader", ".hlsl", ".cginc", ".compute" };
 
-        /// A C++ qualified name (the engine is C++; C# itself writes `::` only after `global`), or an engine source file.
+        /// A C++ qualified name (the engine is C++; C# itself writes `::` only after `global`), an engine source file,
+        /// an engine routine named the engine's way that only a port of it names (tonemap_filmic, ProceduralSkyMaterial,
+        /// fog_process; a use of the port names the port: MapLook.SrgbToLinear, not Godot's srgb_to_linear), the
+        /// constants of the renderer's sRGB approximations (a copy of linear_to_srgb or srgb_to_linear has them), or the
+        /// attribution a port carries ("Ported from the Godot Engine"). Matched on the file's text with its comment
+        /// lines joined (Joined), so a name or the attribution may wrap.
         static readonly Regex EngineCitation = new Regex(
-            @"(?<![\w:])(?!global::)[A-Za-z_]\w*::~?[A-Za-z_]\w*|(?<![\w./-])[\w/]+\.(?:cpp|h|hpp|inc|glsl)\b",
+            @"(?<![\w:])(?!global::)[A-Za-z_]\w*::~?[A-Za-z_]\w*|(?<![\w./-])[\w/]+\.(?:cpp|h|hpp|inc|glsl)\b"
+            + @"|\b(?:tonemap_filmic|ProceduralSkyMaterial|fog_process)\b|0\.305306011|0\.416666667"
+            + @"|Ported from the Godot Engine",
             RegexOptions.CultureInvariant);
+
+        /// The attribution a file that holds a port carries (MapKit.cs, GodotXform.cs ...): the marker and the engine's
+        /// copyright lines, with the notice's place.
+        static readonly string[] Attribution =
+        {
+            "Ported from the Godot Engine", "MIT", "Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md)",
+            "Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur", "Assets/WolfArena/Licences.txt",
+        };
+
+        /// A file's text with its lines joined and the comment markers at their starts dropped (`//`, `///`, `*`).
+        static string Joined(string text) => Collapse(Regex.Replace(text, @"\r?\n[ \t]*(?:///|//|\*)?", " "));
 
         /// The engine's copyright lines, word for word (Godot 4.7.2: Engine.get_license_text()).
         static readonly string[] GodotCopyright =
@@ -89,7 +107,7 @@ namespace WolfArena.Game.Tests.World
                     if (!CodeExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
                         continue;
                     read++;
-                    List<string> names = EngineCitation.Matches(File.ReadAllText(file)).Cast<Match>()
+                    List<string> names = EngineCitation.Matches(Joined(File.ReadAllText(file))).Cast<Match>()
                         .Select(m => m.Value).Distinct(StringComparer.Ordinal).ToList();
                     if (names.Count > 0)
                         citing[file.Substring(WolfArena.Length + 1).Replace('\\', '/')] = names;
@@ -137,6 +155,30 @@ namespace WolfArena.Game.Tests.World
                 "the notice's licence texts: the MIT licence for the Godot Engine");
         }
 
+        /// Every file the entry names carries the attribution in itself (the marker, MIT, the copyright lines), so a
+        /// port read alone still says whose code it is.
+        [Test]
+        public void FilesTheNoticeNames_CarryTheAttribution()
+        {
+            string text = Collapse(GodotEntry(out _).text);
+            List<string> named = Regex.Matches(text, @"(?:Scripts|Shaders)/[\w./-]+\.(?:cs|shader|hlsl|cginc|compute)\b")
+                .Cast<Match>().Select(m => m.Value).Distinct(StringComparer.Ordinal).ToList();
+            Assert.That(named, Has.Count.GreaterThanOrEqualTo(8), "the files the entry names");
+            var missing = new List<string>();
+            foreach (string path in named)
+            {
+                string full = Path.Combine(WolfArena, path);
+                if (!File.Exists(full))
+                    continue;   // GodotEngineNotice_HasTheEnginesCopyrightAndShips reports it
+                string body = Joined(File.ReadAllText(full));
+                foreach (string part in Attribution)
+                    if (!body.Contains(part))
+                        missing.Add(path + ": no \"" + part + "\"");
+            }
+            Assert.IsEmpty(missing, "a file that holds a port of the Godot Engine carries its attribution:\n"
+                + string.Join("\n", missing));
+        }
+
         /// The citation finder itself: what it must find and what it must leave alone.
         [Test]
         public void EngineCitation_FindsCppNamesAndEngineFiles()
@@ -151,6 +193,17 @@ namespace WolfArena.Game.Tests.World
             Assert.IsEmpty(found("#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl\""),
                 "an HLSL include is no C++ header");
             Assert.IsEmpty(found("Resources/Art/props/crate.glb, Licences.txt, WorldMap.shader"), "other files");
+            // engine routines named the engine's way, the sRGB approximations' constants, the attribution
+            Assert.AreEqual(new[] { "tonemap_filmic" }, found("// Godot's tonemap_filmic before its division by the white"));
+            Assert.AreEqual(new[] { "ProceduralSkyMaterial" }, found("the environment's ProceduralSkyMaterial sky"));
+            Assert.AreEqual(new[] { "fog_process" }, found("the depth fog of fog_process"));
+            Assert.AreEqual(new[] { "0.305306011" }, found("c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878)"));
+            Assert.AreEqual(new[] { "0.416666667" }, found("max(1.055 * PositivePow(c, 0.416666667) - 0.055, 0.0)"));
+            Assert.AreEqual(new[] { "Ported from the Godot Engine" },
+                found(Joined("x.\n    /// Ported from the\n    /// Godot Engine (y), MIT")), "the attribution, also wrapped");
+            Assert.IsEmpty(found("made linear with the renderer's srgb_to_linear (MapLook.SrgbToLinear)"),
+                "a use of the port is no port");
+            Assert.IsEmpty(found("tonemap_filmics, my_fog_process_x"), "only the whole names");
         }
     }
 }

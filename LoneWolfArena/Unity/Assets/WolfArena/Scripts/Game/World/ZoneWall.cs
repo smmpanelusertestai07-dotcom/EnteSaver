@@ -14,8 +14,10 @@
 // NOT THE SAME: where the wall is blended. Godot blends it over what is behind it in its 3D buffer, which holds sRGB values
 // (the scene shader's linear_to_srgb, before the post pass tones the frame); URP blends linear values after the tone (the
 // world shaders give the toned colour, linear until the screen's sRGB encoding). A pass cannot read what is behind it, so
-// the port blends as URP does: over the hall's mid-grey and lighter floors the frame is within 4 bytes of Godot's, over dark
-// ground (51 of 255) the stripes show up to 14 bytes brighter (Goldens/World/make_zone_dump.gd's model of both).
+// the port blends as URP does. Godot's own frames of the wall's tint at its alpha 0.42 over grey floors
+// (Goldens/World/blend_dump.json, Tests/Game/World/MapBlendTests.cs) show what that costs: over floors of 81/255 and
+// lighter the port is within 5 bytes of Godot, over darker ground it is brighter: 17 bytes over 41/255, 29 over 13/255, 47
+// over black. The exact fix is a post pass (WorldLook.hlsl: blends; the integrator's decision).
 using System;
 using System.Collections.Generic;
 using UnityEngine;

@@ -9,9 +9,11 @@
 // two the same). smoothstep(1.0, 0.65, ...) and smoothstep(1.0, 0.55, h) have their edges the wrong way round, which GLSL
 // ES leaves undefined: WorldSmoothstep (WorldLook.hlsl) writes out what Godot's GPUs compute.
 // Then the environment's fog and tone (WorldLook.hlsl WorldOutput, STEP 1f), as Godot fogs and tones every surface. Godot
-// adds the barrier's light to the scene's in its 3D buffer, before its post pass tones the sum; here each is toned
-// before the GPU adds them (a pass per pixel cannot read what is behind it), so the brightest glow reaches white where
-// Godot's stops a little short of it.
+// adds the barrier's light to the scene's encoded 3D buffer, before its post pass tones the sum; here each is toned
+// before the GPU adds them in linear (a pass per pixel cannot read what is behind it). That is not a small difference
+// (Tests/Game/World/MapBlendTests.cs, Godot's frames in Goldens/World/blend_dump.json): a dim red glow (alpha 0.2) over a
+// black floor shows 117 here and 51 in Godot, over a mid-grey floor (131/255) 9 darker in red; a full glow over that
+// floor 30 darker in green and blue. The exact fix is a post pass (WorldLook.hlsl: blends).
 // A file in a Resources folder, so it ships (MapMaterials loads it by name).
 Shader "WolfArena/World Barrier"
 {

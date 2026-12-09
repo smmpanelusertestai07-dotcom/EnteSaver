@@ -129,9 +129,9 @@ namespace WolfArena.Game.Tests.World
                     exact++;
                 worst = Math.Max(worst, miss);
                 if (!glows && miss > 1)
-                    problems.Add("v " + v.ToString("F3") + ": Godot " + S(want) + ", port " + S(got));
+                    problems.Add("v " + v.ToString("F3", CultureInfo.InvariantCulture) + ": Godot " + S(want) + ", port " + S(got));
                 if (glows && (miss > 3 || want[0] < got[0] - 1 || want[1] < got[1] - 1 || want[2] < got[2] - 1))
-                    problems.Add("v " + v.ToString("F3") + " (glows): Godot " + S(want) + ", port " + S(got));
+                    problems.Add("v " + v.ToString("F3", CultureInfo.InvariantCulture) + " (glows): Godot " + S(want) + ", port " + S(got));
             }
             Assert.That(compared, Is.EqualTo(36));
             Assert.That(problems, Is.Empty, string.Join("\n", problems));
