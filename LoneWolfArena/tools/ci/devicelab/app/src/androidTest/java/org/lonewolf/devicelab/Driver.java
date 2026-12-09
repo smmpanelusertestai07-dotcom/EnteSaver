@@ -82,8 +82,9 @@ public class Driver {
         ua = inst.getUiAutomation();
         dev = UiDevice.getInstance(inst);
         Bundle args = InstrumentationRegistry.getArguments();
-        String pkg = args.getString("pkg", "com.dts.freefireth");
-        String apks = args.getString("apks", "/data/local/tmp/ffdrv");
+        String pkg = args.getString("pkg", "");
+        if (pkg.isEmpty()) throw new IllegalArgumentException("pass the package of the app to drive: -e pkg <package>");
+        String apks = args.getString("apks", "/data/local/tmp/refdrv");
         double minutes = Double.parseDouble(args.getString("minutes", "20"));
         out = new File(inst.getTargetContext().getExternalFilesDir(null), "run");
         new File(out, "frames").mkdirs();
