@@ -14,9 +14,12 @@ It reads Goldens/World/map_dump.json (made by make_map_dump.gd with Godot 4.7.2 
                                                            the dump's "api" (the spawns, map_rect, the zone)
 Each box: the collider's place in the dump, its centre, half its size (along its own axes), its own axes (the Godot
 basis columns), its yaw (atan2(Z.x, Z.z)), whether it leans (a ramp) and whether it is a spawn barrier.
-Every number is one of the dump's decimals (Godot rounded them to 1e-6), exactly half of one, or a yaw rounded to
-1e-12: short decimals that every correct parser (C#, JavaScript, Python) turns into the same doubles, so the phone
-and the server hold the same boxes bit for bit. When the pin moves and map_dump.json is made again, run this again
+Every number of a box is one of the dump's decimals (Godot rounded them to 1e-6), exactly half of one, or a yaw
+rounded to 1e-12: short decimals that every correct parser (C#, JavaScript, Python) turns into the same doubles, so
+the phone and the server hold the same boxes bit for bit. The "api" block's numbers are the dump's as Godot holds
+them, not rounded (map_builder.gd's spawn yaws are the doubles -PI * 0.5 and PI * 0.5: a server that started a
+player at a 6-decimal yaw would be 3 float ulps off the phone's heading), in the shortest digits that read back as
+the same double. When the pin moves and map_dump.json is made again, run this again
 and commit both files; Tests/Core.Rules/Map/MapCollidersTests.cs holds the table against the dump and the JSON.
 Exit codes: 0 written (or up to date with --check); 1 a file differs (--check), or the dump breaks one of the
 assumptions below (each printed); 2 usage.

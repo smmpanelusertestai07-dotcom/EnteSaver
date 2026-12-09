@@ -17,7 +17,10 @@ extends SceneTree
 ## builds the map twice and checks that both builds dump the same.
 ##
 ## THE FILE. Godot space (right-handed, +Y up, -Z forward, metres, radians): GodotSpace converts. Numbers are
-## rounded to 1e-6. A colour is [r, g, b, a] as the Godot code writes it (sRGB, 0..1). A basis is its three
+## rounded to 1e-6, except in "api": what arena.gd reads from the map is written as Godot holds it (in full: the
+## shortest digits that read back as the same double), because the match server takes those numbers as they are
+## (map_colliders.json) and must start a player with Godot's own heading, not a rounded one. A colour is
+## [r, g, b, a] as the Godot code writes it (sRGB, 0..1). A basis is its three
 ## columns [x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z]; a transform {"pos": origin, "basis": basis}; a Rect2
 ## [x, y, w, h] (map_rect, obstacles: Godot X / Z); an AABB [x, y, z, w, h, d] (position, size). Node paths are
 ## relative to the node the map was built under; Godot's "@<name>@<n>" names of unnamed or clashing nodes are
@@ -28,7 +31,8 @@ extends SceneTree
 ##   constants       MapBuilder's constants (HX, HZ, WALL_H ... the colours, ZONE_START_R), map_kit.gd's
 ##                   PROPS / TEX, Fighter.LAYER_WORLD
 ##   api             what arena.gd reads: map_name, spawn_a, spawn_a_yaw, spawn_b, spawn_b_yaw, map_rect,
-##                   zone_center, zone_start_radius
+##                   zone_center, zone_start_radius (not rounded: the yaws and the radius are GDScript floats,
+##                   64-bit; the Vector3s and the Rect2 hold 32-bit floats, written as the doubles they widen to)
 ##   counts          nodes by class; colliders (all, under Navigation, under Decor, disabled); batches,
 ##                   their surfaces, vertices and triangles; prop placements and parts by set; materials;
 ##                   obstacles; cover points
@@ -140,7 +144,7 @@ func _main() -> void:
 	await physics_frame
 	var dump2 := _dump_build(map2, parent2)
 	for key: String in dump2:
-		_check(JSON.stringify(dump2[key], "", false) == JSON.stringify(dump[key], "", false),
+		_check(JSON.stringify(dump2[key], "", false, true) == JSON.stringify(dump[key], "", false, true),
 			"a second build dumps the same %s" % key)
 	parent2.free()
 	# ---- the file
@@ -186,6 +190,15 @@ func _v2(v: Vector2) -> Array:
 
 func _v3(v: Vector3) -> Array:
 	return [_f(v.x), _f(v.y), _f(v.z)]
+
+
+## A number of the api block: Godot's own value, not rounded (only a -0 becomes 0).
+func _exact(x: float) -> float:
+	return 0.0 if x == 0.0 else x
+
+
+func _v3_exact(v: Vector3) -> Array:
+	return [_exact(v.x), _exact(v.y), _exact(v.z)]
 
 
 func _col(c: Color) -> Array:
@@ -277,7 +290,7 @@ func _meta() -> Dictionary:
 		+ "lane, made by Goldens/World/make_map_dump.gd (its header says how to run it and what each part holds). "
 		+ "Regenerate when the pin moves and a source below changed (PLAN 0.1).",
 		"pin": pin, "godot": String(Engine.get_version_info().string), "sources_sha256": sources,
-		"space": "Godot: right-handed, +Y up, -Z forward, metres, radians; numbers rounded to 1e-6"}
+		"space": "Godot: right-handed, +Y up, -Z forward, metres, radians; numbers rounded to 1e-6, except the api block's (exact)"}
 
 
 func _dump_build(map: RefCounted, parent: Node3D) -> Dictionary:
@@ -291,9 +304,12 @@ func _dump_build(map: RefCounted, parent: Node3D) -> Dictionary:
 	_walk(parent, "", nodes)
 	var d := {}
 	d["constants"] = _constants(kit)
-	d["api"] = {"map_name": map.get("map_name"), "spawn_a": _v3(map.get("spawn_a")), "spawn_a_yaw": _f(map.get("spawn_a_yaw")),
-		"spawn_b": _v3(map.get("spawn_b")), "spawn_b_yaw": _f(map.get("spawn_b_yaw")), "map_rect": _rect(map.get("map_rect")),
-		"zone_center": _v3(map.get("zone_center")), "zone_start_radius": _f(map.get("zone_start_radius"))}
+	var rect: Rect2 = map.get("map_rect")
+	d["api"] = {"map_name": map.get("map_name"), "spawn_a": _v3_exact(map.get("spawn_a")),
+		"spawn_a_yaw": _exact(map.get("spawn_a_yaw")), "spawn_b": _v3_exact(map.get("spawn_b")),
+		"spawn_b_yaw": _exact(map.get("spawn_b_yaw")),
+		"map_rect": [_exact(rect.position.x), _exact(rect.position.y), _exact(rect.size.x), _exact(rect.size.y)],
+		"zone_center": _v3_exact(map.get("zone_center")), "zone_start_radius": _exact(map.get("zone_start_radius"))}
 	d["counts"] = {}
 	var env: WorldEnvironment = map.get("env")
 	var e := env.environment
@@ -638,8 +654,23 @@ func _counts(nodes: Array[Node], d: Dictionary) -> Dictionary:
 func _self_checks(map: RefCounted, nodes: Array[Node], d: Dictionary) -> void:
 	var hx: float = MB.get_script_constant_map().HX
 	var api: Dictionary = d.api
-	_check(api.spawn_a == [_f(-hx - 2.0), 0.0, 0.0] and api.spawn_b == [_f(hx + 2.0), 0.0, 0.0],
+	_check(api.spawn_a == [-hx - 2.0, 0.0, 0.0] and api.spawn_b == [hx + 2.0, 0.0, 0.0],
 		"the spawns sit 2 m into the alcoves (%s, %s)" % [str(api.spawn_a), str(api.spawn_b)])
+	# the api block is written in full: what the file gives back is what arena.gd reads. The yaws and the radius
+	# are doubles and read back exactly; the Vector3s and the Rect2 hold 32-bit floats and are compared as they
+	# read back into those types (Godot's own JSON reader can miss the last digit of a long double, e.g.
+	# -15.600000381469727; a correctly rounding reader - C#, JavaScript, Python - does not)
+	var back: Variant = JSON.parse_string(JSON.stringify(api, "", false, true))
+	_check(back is Dictionary, "the api block parses back")
+	if back is Dictionary:
+		for key: String in ["spawn_a_yaw", "spawn_b_yaw", "zone_start_radius"]:
+			_check(float(back[key]) == float(map.get(key)),
+				"api.%s reads back as Godot's own %s" % [key, String.num_scientific(float(map.get(key)))])
+		for key: String in ["spawn_a", "spawn_b", "zone_center"]:
+			var v: Array = back[key]
+			_check(Vector3(v[0], v[1], v[2]) == map.get(key), "api.%s reads back as Godot's own Vector3" % key)
+		var r: Array = back.map_rect
+		_check(Rect2(r[0], r[1], r[2], r[3]) == map.get("map_rect"), "api.map_rect reads back as Godot's own Rect2")
 	var layer_world: int = d.constants["Fighter.LAYER_WORLD"]
 	for c: Dictionary in d.colliders:
 		_check(int(c.layer) == layer_world and int(c.mask) == 0, "collider %s is on LAYER_WORLD with mask 0" % c.body)
@@ -719,7 +750,8 @@ func _json_text(data: Dictionary) -> String:
 	var keys := data.keys()
 	for ki in keys.size():
 		var k: String = keys[ki]
-		lines.append(JSON.stringify(k) + ": " + _block(data[k]) + ("," if ki < keys.size() - 1 else ""))
+		var block := JSON.stringify(data[k], "", false, true) if k == "api" else _block(data[k])
+		lines.append(JSON.stringify(k) + ": " + block + ("," if ki < keys.size() - 1 else ""))
 	lines.append("}")
 	return "\n".join(lines) + "\n"
 

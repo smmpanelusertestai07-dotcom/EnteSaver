@@ -1,0 +1,307 @@
+// World lane (lanes/world.txt STEP 3): the frame-rate governor, tests/run_tests.gd _test_perf_governor at the pin
+// 19eeff1, every check of it with Godot's words: the frame target, and the dynamic resolution driven with modelled frame
+// times (no viewport) through advance(). Then what the port adds around advance(): attach() (one governor per scene, a
+// level's own scale), the frame as _process takes it (automated runs and the first frame skipped, the round's first
+// second held, the wanted scale written to the 3D view), and AUTO's measurement (_probe_frame: the settle, the window,
+// refine_level's answer handed to finish_auto_graphics).
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using NUnit.Framework;
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Game.World;
+using WolfArena.Save;
+using static WolfArena.Game.Tests.World.GodotChecks;
+
+namespace WolfArena.Game.Tests.World
+{
+    public class PerfGovernorTests
+    {
+        readonly List<GameObject> made = new List<GameObject>();
+
+        [SetUp]
+        public void SetUp()
+        {
+            GraphicsLevels.Scale3D = 1f;
+            Services.Reset();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (GameObject go in made)
+                if (go != null)
+                    UnityEngine.Object.DestroyImmediate(go);
+            made.Clear();
+            GraphicsLevels.Scale3D = 1f;
+            Services.Reset();
+        }
+
+        /// run_tests.gd _test_perf_governor: dynamic resolution, driven with modelled frame times (no viewport): it settles
+        /// where the frames fit, never below the floor or above the level's own scale, holds in the first second of a round,
+        /// on a single long frame and in the band between its thresholds, undoes a step down that did not help, and backs
+        /// off after a step up that had to be undone.
+        [Test]
+        public void TestPerfGovernor()
+        {
+            double t60 = 1.0 / 60.0;
+            PerfGovernor g = NewGovernor();
+            GodotChecks.All(() =>
+            {
+                Near(PerfGovernor.TargetFps(60, 60.0), 60.0, "60 FPS on a 60 Hz screen");
+                Near(PerfGovernor.TargetFps(90, 60.0), 60.0, "a 90 FPS cap on a 60 Hz screen runs at 60");
+                Near(PerfGovernor.TargetFps(120, 120.0), 120.0, "120 FPS on a 120 Hz screen");
+                Near(PerfGovernor.TargetFps(30, 120.0), 30.0, "a lower frame cap is the target");
+                Near(PerfGovernor.TargetFps(60, double.NaN), 60.0, "an unknown refresh rate counts as 60 Hz");
+                Near(PerfGovernor.TargetFps(0, 144.0), 144.0, "no frame cap: the screen's rate");
+                g.TargetS = t60;
+                // GPU-bound (25 ms at full size, growing with the pixels): it settles at 0.85 (18 ms, in the band).
+                g.ResetLevel(1.0);
+                Run r = Govern(g, s => Math.Max(0.010, 0.025 * s * s), 40.0);
+                Near(r.Scale, 0.85, "GPU-bound frames: the 3D scale steps down to where they fit");
+                Near(r.Lowest, 0.85, "... and no lower");
+                g.ResetLevel(1.0);
+                r = Govern(g, s => 0.06 * s * s, 60.0);
+                Near(r.Lowest, PerfGovernor.FLOOR, "a very slow GPU: down to the floor, never below");
+                // CPU-bound: a step down does not help, so it is undone and lowering pauses.
+                g.ResetLevel(1.0);
+                r = Govern(g, _ => 0.022, 60.0);
+                Check(r.Lowest >= 0.949 && r.Below < 0.2, "CPU-bound frames: a step down that does not help is undone (lowest "
+                    + r.Lowest.ToString("F2", CultureInfo.InvariantCulture) + ", lowered "
+                    + (r.Below * 100.0).ToString("F0", CultureInfo.InvariantCulture) + " % of the time)");
+                // Room to spare: back up one slow step at a time to the level's own scale, never above it.
+                g.ResetLevel(0.85);
+                g.Scale = 0.6;
+                r = Govern(g, _ => t60, 60.0);
+                Near(r.Scale, 0.85, "frames on target: back up to the level's own scale");
+                Check(r.Highest <= 0.851 && r.Raises == 5, "0.05 at a time, never above it (" + Num(r.Raises) + " steps)");
+                // Hysteresis: frames between FAST and SLOW x the target change nothing.
+                g.ResetLevel(1.0);
+                g.Scale = 0.8;
+                r = Govern(g, _ => t60 * 1.1, 60.0);
+                Check(IsEqualApprox(r.Scale, 0.8) && r.Lowest >= 0.799 && r.Raises == 0, "frames 10 % over the target: no change");
+                // A step up that has to be undone: the next try waits twice as long (no pumping).
+                g.ResetLevel(1.0);
+                g.Scale = 0.9;
+                r = Govern(g, s => s <= 0.901 ? t60 : 0.02, 150.0);
+                Check(r.Raises <= 4 && r.Highest <= 0.951 && r.Lowest >= 0.899,
+                    "a step up that is too much backs off (" + Num(r.Raises) + " tries in 150 s)");
+                g.ResetLevel(1.0);
+                r = Govern(g, _ => 0.025, 10.0, 0.5);
+                Check(IsEqualApprox(r.Scale, 1.0), "nothing changes in the first second of a round");
+                g.ResetLevel(1.0);
+                Check(IsEqualApprox(g.Advance(2.0, 99.0), 1.0) && IsEqualApprox(g.Advance(0.6, 99.0), 1.0) && g.AverageFrame == 0.0,
+                    "a load or a pause (one long frame) is left out");
+            });
+        }
+
+        /// attach(): one governor per scene (a child named PerfGovernor), reset to the level's own scale (clamped to
+        /// FLOOR..1) each time a scene applies a graphics level; dyn = false measures only.
+        [Test]
+        public void AttachMakesOneGovernorPerSceneAtTheLevelsScale()
+        {
+            var scene = new GameObject("Arena");
+            made.Add(scene);
+            PerfGovernor g = PerfGovernor.Attach(scene, 0.85);
+            Assert.That(g.gameObject.name, Is.EqualTo("PerfGovernor"));
+            Assert.That(g.transform.parent, Is.SameAs(scene.transform));
+            Assert.That(g.Dynamic, Is.True);
+            Assert.That(g.Ceiling, Is.EqualTo(0.85).Within(1e-9));
+            Assert.That(g.Scale, Is.EqualTo(0.85).Within(1e-9));
+            g.Scale = 0.7;
+            PerfGovernor again = PerfGovernor.Attach(scene, 0.4, false);
+            Assert.That(again, Is.SameAs(g), "the scene's governor (added on the first call)");
+            Assert.That(scene.transform.childCount, Is.EqualTo(1));
+            Assert.That(again.Dynamic, Is.False, "measuring only (the lobby)");
+            Assert.That(again.Ceiling, Is.EqualTo(PerfGovernor.FLOOR).Within(1e-9), "a level's scale is FLOOR at the least");
+            Assert.That(again.Scale, Is.EqualTo(PerfGovernor.FLOOR).Within(1e-9), "reset to the level's scale");
+            Assert.That(PerfGovernor.Attach(scene, 1.5).Ceiling, Is.EqualTo(1.0).Within(1e-9), "... and 1 at the most");
+        }
+
+        /// _process: the frame target from the frame cap and the screen; automated runs and a frame of no length change
+        /// nothing; the round's first second (PREP, FIGHT) holds; the wanted scale is what the 3D view gets.
+        [Test]
+        public void EachFrameTheWantedScaleGoesToThe3DView()
+        {
+            PerfGovernor g = NewGovernor();
+            var auto = new AutoGraphics(AutoGraphicsTests.NewGame(), () => { }) { Autotest = "unit" };
+            g.Auto = auto;
+            g.ResetLevel(1.0);
+            for (int i = 0; i < 600; i++)
+                g.Process(0.05, 1, 60, 60.0);
+            Assert.That(g.Scale, Is.EqualTo(1.0).Within(1e-9), "automated runs keep the scale (screenshots, budgets)");
+            Assert.That(g.TargetS, Is.EqualTo(1.0 / 60.0).Within(1e-12));
+
+            auto.Autotest = "";
+            g.Process(0.0, 1, 30, 60.0);
+            Assert.That(g.TargetS, Is.EqualTo(1.0 / 60.0).Within(1e-12), "a frame of no length (the first) changes nothing");
+            g.Process(0.02, 1, 30, 60.0);
+            Assert.That(g.TargetS, Is.EqualTo(1.0 / 30.0).Within(1e-12), "the target: the frame cap or the screen, the lower");
+            Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(1f), "frames on target: the level's scale");
+
+            // 50 ms frames at a 30 FPS cap (33 ms): one step down once the round's first second and the settle are over and
+            // the average has been over target x SLOW for SLOW_HOLD s.
+            int n = 0;
+            while (g.Scale > 0.999 && n < 400)
+            {
+                g.Process(0.05, 1, 30, 60.0);
+                n++;
+            }
+            Assert.That(g.Scale, Is.EqualTo(0.95).Within(1e-9), "a step down");
+            Assert.That(n * 0.05, Is.GreaterThan(PerfGovernor.ROUND_HOLD + PerfGovernor.SLOW_HOLD - 0.1).And.LessThan(3.5),
+                "after the round's first second and SLOW_HOLD s of long frames");
+            Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(0.95f), "the 3D view follows the governor");
+
+            // A new round (the phase changes to PREP): its first second holds.
+            g.Process(0.05, 0, 30, 60.0);
+            for (double t = 0.0; t < PerfGovernor.ROUND_HOLD - 0.1; t += 0.05)
+                g.Process(0.05, 0, 30, 60.0);
+            Assert.That(g.Scale, Is.EqualTo(0.95).Within(1e-9), "nothing changes in the round's first second");
+
+            g.Dynamic = false;
+            for (int i = 0; i < 200; i++)
+                g.Process(0.05, 1, 30, 60.0);
+            Assert.That(g.Scale, Is.EqualTo(0.95).Within(1e-9), "measuring only (the lobby): no dynamic resolution");
+        }
+
+        /// _probe_frame (AUTO graphics): a settle of PROBE_SETTLE s and PROBE_SETTLE_FRAMES frames, then PROBE_TIME s of
+        /// frames (PROBE_MIN at least) and refine_level's answer for them hands to finish_auto_graphics; the dynamic
+        /// resolution holds meanwhile. A second, lowered measurement may only go down.
+        [Test]
+        public void AutoMeasuresAWindowOfFramesAndHandsOverRefineLevelsAnswer()
+        {
+            GameState game = AutoGraphicsTests.NewGame();
+            int saves = 0;
+            var auto = new AutoGraphics(game, () => saves++, () => 1);
+            auto.StartAutoGraphics();
+            Assert.That(auto.AutoGraphicsPending, Is.True);
+            PerfGovernor g = NewGovernor();
+            g.Auto = auto;
+            g.ResetLevel(1.0);
+
+            // _process while AUTO measures: the measurement (the frame times and what the driver tells of the busy time; this
+            // Editor, without graphics, tells none: then no level up), its answer handed over and saved; the dynamic
+            // resolution holds meanwhile.
+            int frames = 0;
+            while (auto.AutoGraphicsPending && frames < 2000)
+            {
+                g.Process(1.0 / 60.0, 1, 60, 60.0);
+                frames++;
+            }
+            Assert.That(auto.AutoGraphicsPending, Is.False, "AUTO answered");
+            Assert.That(frames, Is.InRange(230, 250), "the settle (1 s) and the window (3 s) at 60 FPS");
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.InRange(1, 2), "frames on target: MEDIUM, or HIGH if the driver tells");
+            Assert.That(saves, Is.EqualTo(1));
+            Assert.That(g.Scale, Is.EqualTo(1.0).Within(1e-9), "the dynamic resolution held");
+
+            auto.StartAutoGraphics();
+            g.ResetLevel(1.0);
+            Assert.That(g.Probing, Is.False);
+            g.ProbeFrame(0.2, 3.0, 5.0);
+            Assert.That(g.Probing, Is.True, "the first frame starts the measurement");
+            int calls = 0;
+            while (g.ProbeCount == 0 && calls < 100)
+            {
+                g.ProbeFrame(0.2, 3.0, 5.0);
+                calls++;
+            }
+            Assert.That(calls - 1, Is.EqualTo(PerfGovernor.PROBE_SETTLE_FRAMES), "long frames: the settle is PROBE_SETTLE_FRAMES frames");
+            g.ResetLevel(1.0);
+            g.ProbeFrame(1.0 / 60.0, 3.0, 5.0);
+            calls = 0;
+            while (g.ProbeCount == 0 && calls < 100)
+            {
+                g.ProbeFrame(1.0 / 60.0, 3.0, 5.0);
+                calls++;
+            }
+            Assert.That(calls - 1, Is.InRange(60, 61), "short frames: the settle is PROBE_SETTLE s");
+            while (auto.AutoGraphicsPending)
+                g.ProbeFrame(1.0 / 60.0, 3.0, 5.0);
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2), "frames on target, the GPU idle most of the time: a level up");
+            Assert.That(g.Probing, Is.False);
+
+            // HIGH measured too slow: a level down, then a second window that may only go down.
+            auto.StartAutoGraphics();
+            game.Settings["graphics"] = 2L;
+            int window = 0;
+            while (auto.AutoGraphicsPending && GV.Int(game.Settings["graphics"]) == 2 && window < 2000)
+            {
+                g.ProbeFrame(0.02, 18.0, 19.0);
+                window++;
+            }
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(1), "20 ms frames at a 16.7 ms target: a level down");
+            Assert.That(auto.AutoGraphicsPending && !auto.AutoGraphicsFirstPass(), Is.True, "a lowered level is measured once more");
+            while (auto.AutoGraphicsPending)
+                g.ProbeFrame(1.0 / 60.0, 3.0, 5.0);
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(1), "the second measurement never goes up");
+
+            // A very slow phone: the window ends after 3 x PROBE_TIME s, even with fewer than PROBE_MIN frames.
+            auto.StartAutoGraphics();
+            game.Settings["graphics"] = 2L;
+            int slow = 0;
+            while (GV.Int(game.Settings["graphics"]) == 2 && slow < 100)
+            {
+                g.ProbeFrame(0.6, 500.0, 600.0);
+                slow++;
+            }
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(0), "far too slow: two levels down");
+            Assert.That(slow - 1 - PerfGovernor.PROBE_SETTLE_FRAMES, Is.InRange(15, 16), "9 s of 0.6 s frames (15 of them, not PROBE_MIN)");
+            Assert.That(auto.AutoGraphicsPending, Is.True, "a lowered level is measured once more");
+        }
+
+        // ---------------------------------------------------------------- helpers
+
+        PerfGovernor NewGovernor()
+        {
+            var go = new GameObject("PerfGovernorTests");
+            made.Add(go);
+            return go.AddComponent<PerfGovernor>();
+        }
+
+        sealed class Run
+        {
+            public double Lowest, Highest, Scale, Below;
+            public int Raises;
+        }
+
+        /// run_tests.gd _govern: runs a governor on frames from model(scale) -> seconds for `seconds`, `roundT` s into the
+        /// round (99: mid-round): the final, lowest and highest scale, the share of the time below the ceiling and the
+        /// steps up.
+        static Run Govern(PerfGovernor g, Func<double, double> model, double seconds, double roundT = 99.0)
+        {
+            double t = 0.0;
+            double below = 0.0;
+            var r = new Run { Lowest = g.Scale, Highest = g.Scale };
+            while (t < seconds)
+            {
+                double dt = model(g.Scale);
+                double was = g.Scale;
+                g.Advance(dt, roundT);
+                if (g.Scale > was + 0.001)
+                    r.Raises++;
+                r.Lowest = Math.Min(r.Lowest, g.Scale);
+                r.Highest = Math.Max(r.Highest, g.Scale);
+                if (g.Scale < g.Ceiling - 0.001)
+                    below += dt;
+                t += dt;
+            }
+            r.Scale = g.Scale;
+            r.Below = below / t;
+            return r;
+        }
+
+        /// Godot's is_equal_approx.
+        static bool IsEqualApprox(double a, double b)
+        {
+            if (a == b)
+                return true;
+            double tolerance = 0.00001 * Math.Abs(a);
+            if (tolerance < 0.00001)
+                tolerance = 0.00001;
+            return Math.Abs(a - b) < tolerance;
+        }
+
+        static string Num(int n) => n.ToString(CultureInfo.InvariantCulture);
+    }
+}
