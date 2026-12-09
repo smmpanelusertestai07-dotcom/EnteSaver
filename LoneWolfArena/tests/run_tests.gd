@@ -129,8 +129,56 @@ func _ready() -> void:
 	preload("res://tests/bundle_unit.gd").run(self)   # the legendary outfit NIGHT ALPHA (tests/bundle_unit.gd)
 	preload("res://tests/relay_unit.gd").run(self)   # the game's own relay: login, CONNACK 5, back-off, presence, pace (tests/relay_unit.gd)
 	preload("res://tests/restore_unit.gd").run(self)   # RESTORE AFTER A REINSTALL: keys, copy, find, late take, forget, shared ids (tests/restore_unit.gd)
+	await _test_pop_text_sizes()
 	print("TESTS: %d passed, %d failed" % [_passes, _fails])
 	get_tree().quit(1 if _fails > 0 else 0)
+
+
+## How many sizes the HUD's popping fonts hold in the TextServer (it keeps every size drawn).
+func _pop_font_sizes() -> int:
+	var ts := TextServerManager.get_primary_interface()
+	var n := 0
+	for kind: String in ["heavy", "title", "number"]:
+		for rid: RID in HudDraw.face(kind).get_rids():
+			n += ts.font_get_size_cache_list(rid).size()
+	return n
+
+
+## Text that pops (VICTORY!, the countdown, the score, damage numbers) is drawn at one font size and
+## grown by the drawing: a size that followed the pop kept a new set of glyphs at almost every frame
+## (some 45 MB a win; the flow soak's growth on CI). Drawn frames, as the HUD draws them.
+func _test_pop_text_sizes() -> void:
+	var ctl := Control.new()
+	ctl.size = Vector2(1280, 720)
+	add_child(ctl)
+	var pops: Array[float] = [1.0]
+	var old_way := [false]
+	ctl.draw.connect(func() -> void:
+		for p: float in pops:
+			if old_way[0]:
+				HudDraw.text(ctl, "VICTORY!", Vector2(640, 360), int(144 * p), Color.WHITE, 1, 21, "heavy")
+				continue
+			HudDraw.text_popped(ctl, "VICTORY!", Vector2(640, 360), 144, p, Color.WHITE, 1, 21, "heavy")
+			HudDraw.text_popped(ctl, "VICTORY!", Vector2(640, 360), 144, p, Color.WHITE, 1, 5, "heavy")
+			HudDraw.text_popped(ctl, "3", Vector2(640, 220), 108, p, Color.WHITE, 1, 6, "title")
+			HudDraw.text_popped(ctl, "2", Vector2(420, 120), 79, p, Color.WHITE, 1, 4, "number")
+			HudHits.draw_number(ctl, Vector2(300, 400), 47.0, true, 30, 1.0, p))
+	ctl.queue_redraw()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var before := _pop_font_sizes()
+	pops.assign([1.25, 1.217, 1.183, 1.15, 1.117, 1.083, 1.05, 1.017, 1.3, 1.35, 1.32, 1.006])
+	ctl.queue_redraw()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var after := _pop_font_sizes()
+	_check(after == before, "popping text keeps its font sizes at any pop (%d sizes, then %d)" % [before, after])
+	old_way[0] = true
+	ctl.queue_redraw()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(_pop_font_sizes() > after, "a font drawn at a new size keeps it (what the check above counts)")
+	ctl.queue_free()
 
 
 func _test_damage() -> void:
@@ -837,6 +885,23 @@ func _test_guard() -> void:
 	_near(n.value(), 0.0, "tampered secure number reads as 0")
 	_check(Guard.flags.has("memory"), "tampering is flagged")
 	Guard.flags.resize(flags_before)
+	# Every bit of the stored word counts, the top ones too, and from any value (0 included).
+	for start in [200.0, 0.0, -50.0]:
+		for bit in [0, 31, 61, 62, 63]:
+			var m := SecureNum.new(start)
+			m.set("_enc", int(m.get("_enc")) ^ (1 << bit))
+			_near(m.value(), 0.0, "secure number %s with bit %d of its word changed reads as 0" % [start, bit])
+			_check(Guard.flags.has("memory"), "secure number %s: a change of bit %d is flagged" % [start, bit])
+			Guard.flags.resize(flags_before)
+	var top := SecureNum.new(1.0e6)
+	_near(top.value(), 1.0e6, "the largest secure number keeps its value")
+	top.set_value(-1.0e9)
+	_near(top.value(), -1.0e6, "a secure number below the range is stored as the lowest")
+	_check(Guard.flags.size() == flags_before, "the range's own ends are never flagged")
+	top.set_value(NAN)
+	_near(top.value(), 0.0, "a NaN is kept as 0 on any CPU")
+	_near(SecureNum.new(INF).value(), 1.0e6, "an infinity is kept as the range's end")
+	_check(Guard.flags.size() == flags_before, "a NaN or an infinity is never flagged as an edit")
 	var data := {"name": "ROOKIE", "xp": 1250, "wins": 3}
 	var signed := Guard.sign_dict(data)
 	_check(signed.has("_sig"), "profile gets a signature")

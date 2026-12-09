@@ -130,6 +130,20 @@ static func text(ci: CanvasItem, t: String, pos: Vector2, size: int, col: Color,
 	return w
 
 
+## text() grown `pop` times about `pos` (a pop-in or a pulse): the glyphs stay at `size` and the
+## drawing scales. The TextServer keeps the glyphs of every size a font is drawn at for as long as
+## the game runs, so a size that followed the pop would keep a new set at almost every frame
+## (VICTORY!'s pop kept some 45 MB a win). Ends with the canvas transform back at identity.
+static func text_popped(ci: CanvasItem, t: String, pos: Vector2, size: int, pop: float, col: Color,
+		align := 1, outline := 0, kind := "bold", outline_col := SHADOW) -> float:
+	if is_equal_approx(pop, 1.0):
+		return text(ci, t, pos, size, col, align, outline, kind, outline_col)
+	ci.draw_set_transform(pos, 0.0, Vector2(pop, pop))
+	var w := text(ci, t, Vector2.ZERO, size, col, align, outline, kind, outline_col)
+	ci.draw_set_transform(Vector2.ZERO)
+	return w * pop
+
+
 static func text_width(t: String, size: int, kind := "bold") -> float:
 	return face(kind).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(size, 6)).x
 

@@ -158,11 +158,12 @@ func _aim_at(p: Player, target: Vector3) -> void:
 	p.forget_aim_hold()
 
 
-## The aim's height on b: 0 the chest, 1 the head's centre (below the chest: negative).
-func _aim_height(p: Player, b: Fighter) -> float:
+## The aim's height on b: 0 the chest, 1 the head's centre (below the chest: negative); held: less
+## the gun's climb (Player.recoil_pitch), where the assist holds it.
+func _aim_height(p: Player, b: Fighter, held := false) -> float:
 	var chest: Vector2 = p.call("_aim_angles_for", b.chest_position())
 	var head: Vector2 = p.call("_aim_angles_for", b.head_position())
-	return (p.aim_pitch - chest.y) / maxf(head.y - chest.y, 1e-5)
+	return (p.aim_pitch - chest.y - (deg_to_rad(p.recoil_pitch) if held else 0.0)) / maxf(head.y - chest.y, 1e-5)
 
 
 # ---------------------------------------------------------------- screenshots walkthrough
@@ -524,8 +525,9 @@ func _run_aim() -> void:
 	_log("AIM pull: on target after %.2fs (want < 0.6s)" % acquired)
 	if acquired < 0.0 or acquired > 0.6:
 		fails += 1
-	# 2. drag sweep from the chest in small steps: body, then the head band (a small stop: 2-10 %
-	#    of the screen), then over the head
+	# 2. drag sweep from the chest in small steps: the body for a while (a small drag does not take
+	#    the head), then the head band (a stop you can find, not a lock: 15-20 % of the screen),
+	#    then over the head
 	var vh := get_viewport().get_visible_rect().size.y
 	var step_px := maxf(2.0, vh / 320.0)
 	await _wait(0.3)
@@ -547,18 +549,20 @@ func _run_aim() -> void:
 	var clean := first_head > 0 and zones.slice(0, first_head).count("body") == first_head \
 		and zones.slice(first_head, last_head + 1).count("head") == head_run
 	var head_share := head_run * step_px / vh
-	_log("AIM drag sweep: body for %.0f%% of the screen, head for %.0f%%, then over the head=%s (want >0, >=15, true)" % [
-		maxi(first_head, 0) * step_px / vh * 100.0, head_share * 100.0, over])
-	if not clean or head_share < 0.15 or not over:
+	var body_share := maxi(first_head, 0) * step_px / vh
+	_log("AIM drag sweep: body for %.1f%% of the screen, head for %.1f%%, then over the head=%s (want >=5, 15-20, true)" % [
+		body_share * 100.0, head_share * 100.0, over])
+	if not clean or body_share < 0.05 or head_share < 0.15 or head_share > 0.2 or not over:
 		fails += 1
 	b.invulnerable = false
 	b.endless_hp = true             # hits count, HP stays
-	# 2b. real thumbs while firing: a resting thumb's jitter and a tiny flick keep the body (no
-	#     drag headshot); flicks of a normal length (also slanted, also long) take drag headshots and
-	#     then firing holds the body again (no lasting head lock); a huge one goes over the lip and
-	#     stays there (nothing pulls it back down). [name, up, sideways, zone after, drag headshot]
-	var cases := [["jitter", 0.0, 0.0, "body", false], ["tiny", 0.015, 0.0, "body", false], ["normal", 0.15, 0.0, "body", true],
-		["slanted", 0.22, 0.12, "body", true], ["long", 0.3, 0.0, "body", true], ["huge", 0.6, 0.0, "", null]]
+	# 2b. real thumbs while firing: a resting thumb's jitter, a tiny and a short flick keep the body
+	#     (no drag headshot: the head takes the right amount of drag); flicks of the right length
+	#     (also slanted) take a drag headshot and then firing holds the body again (no lasting head
+	#     lock); a long one (too much) and a huge one go over the lip, miss the head and stay there
+	#     (nothing pulls them back down). [name, up, sideways, zone after, drag headshot]
+	var cases := [["jitter", 0.0, 0.0, "body", false], ["tiny", 0.015, 0.0, "body", false], ["short", 0.045, 0.0, "body", false],
+		["normal", 0.15, 0.0, "body", true], ["slanted", 0.2, 0.1, "body", true], ["long", 0.34, 0.0, "", false], ["huge", 0.6, 0.0, "", false]]
 	var got := PackedStringArray()
 	for c: Array in cases:
 		await _wait(0.5)
@@ -586,11 +590,12 @@ func _run_aim() -> void:
 		got.append("%s=%s%s" % [c[0], zone if zone != "" else "over", " after drag headshots" if drag_hit else ""])
 		if zone != String(c[3]) or (c[4] != null and drag_hit != bool(c[4])):
 			fails += 1
-	_log("AIM thumbs: %s (want jitter, tiny = body; normal, slanted, long = body after drag headshots; huge = over)" % ", ".join(got))
+	_log("AIM thumbs: %s (want jitter, tiny, short = body; normal, slanted = body after drag headshots; long, huge = over)" % ", ".join(got))
 	# 2b2. slow and uneven thumbs while firing (a careful drag; a touch screen that reports a slow
 	#      finger in whole pixels or in steps): every bit of height adds up, so the top of the body
 	#      is held all the same (too slow for a drag headshot: no lasting head lock); and a slow drag
 	#      DOWN from the chest stays down (firing holds the height the drag left, not the chest).
+	#      The height is the hold's: the crosshair less the gun's climb it lets show (Player recoil).
 	var slow := PackedStringArray()
 	for sc: Array in [["slow 2 s", 0.06, 120, "body"], ["stepped", 0.06, 0, "body"], ["down", -0.03, 60, "body"]]:
 		await _wait(0.5)
@@ -622,9 +627,9 @@ func _run_aim() -> void:
 				await get_tree().physics_frame
 		await _wait(0.5)
 		var zone := p.aim_zone
-		var height := _aim_height(p, b)
+		var height := _aim_height(p, b, true)
 		p.set_firing(false)
-		slow.append("%s=%s at %.1f" % [sc[0], zone if zone != "" else "over", height])
+		slow.append("%s=%s at %.1f (the crosshair %.1f)" % [sc[0], zone if zone != "" else "over", height, _aim_height(p, b)])
 		if zone != String(sc[3]) or (String(sc[0]) == "down" and height > 0.0) or (String(sc[0]) != "down" and height < 0.2):
 			fails += 1
 	_log("AIM slow thumbs: %s (want slow 2 s, stepped = body at 0.2 or over; down = body, below 0: 0 the chest, 1 the head)" % ", ".join(slow))
@@ -659,8 +664,8 @@ func _run_aim() -> void:
 		p.fired.connect(on_fired)
 		p.set_firing(true)
 		if trial == "drag":
-			for i in 4:                 # a quick 6 % flick with the press
-				p.add_look(Vector2(0, -0.015 * vh), true)
+			for i in 4:                 # a quick flick of 14.4 % with the press (the AR: the head's middle)
+				p.add_look(Vector2(0, -0.036 * vh), true)
 				await get_tree().physics_frame
 		for i in 30:
 			await get_tree().physics_frame
