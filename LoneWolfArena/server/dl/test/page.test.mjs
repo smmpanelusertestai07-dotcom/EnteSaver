@@ -113,6 +113,95 @@ function contrast(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+// Whether the @media and @supports a rule is in hold on a screen of w x h px (a browser with svh;
+// h is also what svh is: the screen as the browser leaves it). Only width and height lay the hero
+// out: a rule under any other condition (hover, reduced motion) is not counted.
+function holds(at, { w, h }) {
+  return at.every((a) => {
+    if (a === '@supports (height: 1svh)') return true;
+    const m = /^@media (.+)$/.exec(a);
+    assert.ok(m, `an at-rule this test cannot read: ${a}`);
+    return m[1].split(' and ').every((c) => {
+      const f = /^\((min|max)-(width|height): (\d+)px\)$/.exec(c.trim());
+      if (!f) return false;
+      const v = f[2] === 'width' ? w : h;
+      return f[1] === 'min' ? v >= Number(f[3]) : v <= Number(f[3]);
+    });
+  });
+}
+
+// What a property of a selector is on a screen (the last declaration of the rules that hold), and
+// the tokens of :root there
+const valueAt = (sel, prop, size) => RULES.filter((r) => r.sel === sel && holds(r.at, size)).flatMap((r) => r.decls.filter(([p]) => p === prop).map(([, v]) => v)).at(-1);
+const tokensAt = (size) => Object.fromEntries(RULES.filter((r) => r.sel === ':root' && holds(r.at, size)).flatMap((r) => r.decls));
+
+// A length of site.css in px on a screen: px, %, vw, svh and plain numbers, var(), calc() (+ - * /),
+// min(), max() and clamp(). at: {w, h, pct (what 100% is), tok (the tokens there)}
+function lengthAt(expr, at) {
+  let i = 0;
+  const rest = () => expr.slice(i);
+  function sum() {
+    let v = product();
+    for (let m; (m = /^ +([+-]) +/.exec(rest())); ) {
+      i += m[0].length;
+      v += m[1] === '+' ? product() : -product();
+    }
+    return v;
+  }
+  function product() {
+    let v = term();
+    for (let m; (m = /^ *([*/]) */.exec(rest())); ) {
+      i += m[0].length;
+      v = m[1] === '*' ? v * term() : v / term();
+    }
+    return v;
+  }
+  function term() {
+    const num = /^(-?\d*\.?\d+)(px|%|vw|svh)?/.exec(rest());
+    if (num) {
+      i += num[0].length;
+      return Number(num[1]) * { px: 1, '%': at.pct / 100, vw: at.w / 100, svh: at.h / 100 }[num[2] ?? 'px'];
+    }
+    const fn = /^(calc|min|max|clamp|var)\(/.exec(rest());
+    assert.ok(fn, `${expr}: cannot read "${rest()}"`);
+    i += fn[0].length;
+    if (fn[1] === 'var') {
+      const name = /^--[a-z0-9-]+\)/.exec(rest())?.[0].slice(0, -1);
+      assert.ok(name && at.tok[name], `${expr}: a token that is not set (or with a fallback) at ${i}`);
+      i += name.length + 1;
+      return lengthAt(at.tok[name], at);
+    }
+    const args = [sum()];
+    for (let m; (m = /^, */.exec(rest())); ) {
+      i += m[0].length;
+      args.push(sum());
+    }
+    assert.equal(expr[i], ')', `${expr}: ")" expected at ${i}`);
+    i += 1;
+    if (fn[1] === 'calc') return args[0];
+    if (fn[1] === 'min') return Math.min(...args);
+    if (fn[1] === 'max') return Math.max(...args);
+    return Math.max(args[0], Math.min(args[1], args[2]));
+  }
+  const v = sum();
+  assert.equal(i, expr.length, `${expr}: not read past ${i}`);
+  return v;
+}
+
+// the parts of a CSS function's arguments split at its own commas: "a, f(b, c), d" -> 3 parts
+function topLevel(args) {
+  const parts = [''];
+  let depth = 0;
+  for (const ch of args) {
+    if (ch === ',' && !depth) parts.push('');
+    else {
+      depth += ch === '(' ? 1 : ch === ')' ? -1 : 0;
+      parts[parts.length - 1] += ch;
+    }
+  }
+  return parts.map((x) => x.trim());
+}
+
 // every link of a page: its own classes and those of the elements it is in
 function links(html) {
   const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
@@ -603,6 +692,38 @@ describe('THE WEB LOOK (design/SERVER.txt): one design system, kept in site.css'
     assert.equal(Object.fromEntries(RULES.find((r) => r.sel === '.hero-art' && r.at.join() === '@media (min-width: 960px)').decls).inset, '0 0 1px');
   });
 
+  test("the hero's fade is soft on every screen under 960 px, a phone held sideways too: never a hard line across the picture", () => {
+    // The picture's height (.hero-art img), the tokens and the fade's stops as site.css gives them
+    // on each screen, worked out here as the browser does. A stop placed above the one before it
+    // is moved down to it, so a fade that would start below its end is a hard line; it never may,
+    // and from clear to --scrim it takes at least --s-12 (48 px). (From 960 px the picture is
+    // behind the words, faded from the side: the test above.)
+    const SCREENS = [
+      [320, 480], [320, 568], [360, 640], [360, 780], [390, 844], [412, 915], // phones
+      [568, 320], [640, 360], [740, 360], [844, 390], [915, 412], [932, 430], // phones held sideways
+      [720, 500], [800, 600], [959, 540], [768, 1024], [820, 1180], // small windows, tablets
+    ];
+    for (const [w, h] of SCREENS) {
+      const size = { w, h };
+      const tok = tokensAt(size);
+      const picture = lengthAt(valueAt('.hero-art img', 'height', size), { w, h, pct: NaN, tok });
+      const inset = valueAt('.hero-art::after', 'inset', size).split(' ');
+      const box = picture - lengthAt(inset[0], { w, h, tok }) - lengthAt(inset[2], { w, h, tok });
+      const fade = /^linear-gradient\(180deg, (.+)\)$/.exec(valueAt('.hero-art::after', 'background', size));
+      assert.ok(fade, `${w}x${h}: the fade runs from top to bottom`);
+      const stops = topLevel(fade[1]).map((s) => {
+        const [colour, ...pos] = s.split(' ');
+        return [colour, lengthAt(pos.join(' '), { w, h, pct: box, tok })];
+      });
+      const at = Object.fromEntries(stops);
+      const where = `${w}x${h} (a picture of ${Math.round(picture)} px, the fade ${stops.map(([c, y]) => `${c} ${y.toFixed(1)}`).join(', ')})`;
+      assert.deepEqual(stops.map(([c]) => c), ['var(--clear)', 'var(--scrim)', 'var(--bg)'], where);
+      for (let k = 1; k < stops.length; k++) assert.ok(stops[k][1] >= stops[k - 1][1], `${where}: a stop above the one before it (a hard line)`);
+      assert.ok(at['var(--scrim)'] - at['var(--clear)'] >= lengthAt('var(--s-12)', { w, h, tok }), `${where}: a fade shorter than --s-12`);
+      assert.ok(Math.abs(at['var(--scrim)'] - (box - lengthAt('var(--hero-lift)', { w, h, tok }))) < 0.01, `${where}: --scrim where the words begin`);
+    }
+  });
+
   test("the browser's own bar has the page's colour: theme-color is --bg", () => {
     assert.match(renderPage(null), new RegExp(`<meta name="theme-color" content="${TOKENS['--bg']}">`));
   });
@@ -614,9 +735,10 @@ describe('THE WEB LOOK (design/SERVER.txt): one design system, kept in site.css'
     assert.deepEqual([...inCss].filter((x) => !inPage.has(x)), [], 'rules in site.css for classes no page has');
   });
 
-  test('every link is at least 44 px tall (--tap): a button or text link by its min-height, a screenshot by its picture', () => {
-    const minHeights = (sel) => RULES.filter((r) => r.sel.split(/,\s*/).includes(sel)).flatMap((r) => r.decls.filter(([p]) => p === 'min-height').map(([, v]) => v));
-    const tall = (v) => v === 'var(--tap)' || (/^\d+px$/.test(v) && parseInt(v, 10) >= 44);
+  test('every link is at least 44 px tall and wide (--tap): a button or text link by its min-height and min-width (the big DOWNLOAD by its width), a screenshot by its picture', () => {
+    // (by what the style sheet says, not by its words: a short word in a narrow font can be under 44 px)
+    const decls = (sel, prop) => RULES.filter((r) => r.sel.split(/,\s*/).includes(sel)).flatMap((r) => r.decls.filter(([p]) => p === prop).map(([, v]) => v));
+    const tap = (v) => v === 'var(--tap)' || (/^\d+px$/.test(v) && parseInt(v, 10) >= 44);
     assert.equal(TOKENS['--tap'], '44px');
     let n = 0;
     for (const [state, html] of states()) {
@@ -628,10 +750,26 @@ describe('THE WEB LOOK (design/SERVER.txt): one design system, kept in site.css'
           continue;
         }
         const ways = [...l.cls.map((x) => `.${x}`), ...l.inside.map((x) => `.${x} a`)];
-        assert.ok(ways.some((sel) => minHeights(sel).some(tall)), `${state}: too small to tap: ${l.tag}`);
+        assert.ok(ways.some((sel) => decls(sel, 'min-height').some(tap)), `${state}: too small to tap: ${l.tag}`);
+        assert.ok(ways.some((sel) => decls(sel, 'min-width').some(tap) || decls(sel, 'width').includes('100%')), `${state}: too narrow to tap: ${l.tag}`);
       }
     }
     assert.ok(n > 60, `${n} links`);
+  });
+
+  test('a link whose words are hidden on a narrow phone (the brand under 360 px: its emblem alone) is still 44 px wide there', () => {
+    // (words hidden from the eye and kept for screen readers: a 1 px box clipped away)
+    const hiding = RULES.filter((r) => r.decls.some(([p, v]) => p === 'clip-path' && v === 'inset(50%)'));
+    assert.ok(hiding.length >= 1, 'the rule that hides the brand under 360 px was found');
+    for (const r of hiding) {
+      const link = /^(\.[a-z][a-z0-9-]*) [a-z]+$/.exec(r.sel)?.[1];
+      assert.ok(link, `${r.sel}: words hidden in what?`);
+      assert.match(renderPage(m()), new RegExp(`<a class="${link.slice(1)}"`), `${link} is a link`);
+      // (on the widest screen the words are hidden on, a min-width of --tap holds for the link)
+      const w = Number(/\(max-width: (\d+)px\)/.exec(r.at.join(' '))?.[1]);
+      assert.ok(w, `${r.sel}: hidden under a width`);
+      for (const size of [{ w, h: 640 }, { w: 320, h: 568 }]) assert.equal(valueAt(link, 'min-width', size), 'var(--tap)', `${link} at ${size.w} px`);
+    }
   });
 
   test('hover only where there is a mouse; no motion for who asks for none; one focus ring, never taken away', () => {
