@@ -684,29 +684,63 @@ func _team_screens(at: Node, lobby: Lobby, cloud: Cloud) -> void:
 	_check(lobby._main_ui.offset_left == 90.0, "the group's lobby keeps clear of a left cutout")
 	await at.shot("l14d_group_lobby_cutout")
 	await _cutout(lobby, Vector2(-1, -1))
-	# a member's view: the mode card's TEAM panel shows the leader's choice
+	# A member's view: this phone in NIGHTFOX21's group (a group of its own: a group's leader is fixed
+	# for its life, Cloud, so a phone never changes places with its leader), the leader's DUO on the
+	# mode card and in the TEAM box, read-only.
 	mem.push_front(mem.pop_at(1))
 	NetGroup.arrange(mem, 2, false)
-	cloud.group = {"gid": "c3".repeat(16), "leader": ids[0], "status": "idle", "mode": "lonewolf", "size": 2, "members": mem,
+	cloud._grp = {"gid": "e5".repeat(16), "aes": key, "mac": key, "seq": 0, "their": {}, "seen": {}, "invited": {}, "beat_t": 3.0,
+		"join_t": 0.0, "leader_ms": Time.get_ticks_msec(), "joining": false, "manual": false}
+	cloud.group = {"gid": "e5".repeat(16), "leader": ids[0], "status": "idle", "mode": "lonewolf", "size": 2, "members": mem,
 		"code": "4213579086", "code_join": true}
 	cloud.group_changed.emit()
 	await at.wait(0.8)
 	lobby.dialogs.open_size_box()
 	await at.wait(0.5)
+	var duo_tile := lobby.dialogs.size_box.find_child("SizeTile_2", true, false) as Button if lobby.dialogs.size_box else null
+	_check(Game.team_type() == "duo" and duo_tile != null and bool(duo_tile.get_meta("on", false)) and duo_tile.disabled,
+		"a member's TEAM box shows the leader's DUO, read-only (%s)" % Game.team_type())
 	await at.shot("l15_member_team_panel")
 	lobby.dialogs.close_size_box()
-	# A group of two with DUEL picked (this phone leads): START plays the duel, bright; SOLO there is
-	# dimmed (QUICK MATCH is one player's search).
-	var two := [{"id": me_id, "name": String(Game.profile.name), "bundle": "default"}, {"id": ids[0], "name": "NIGHTFOX21", "bundle": "shadow"}]
-	NetGroup.arrange(two, 1, false)
-	cloud.group = {"gid": "c3".repeat(16), "leader": me_id, "status": "idle", "mode": "lonewolf", "size": 1, "members": two}
-	Game.mode = "lonewolf"
-	Game.set_team_type("duel")
-	cloud.group_changed.emit()
+	# EXIT GROUP (the TEAM panel's, asked first): out of the group it followed, the card shows this
+	# player's own team type again, the SQUAD it had before (Lobby._own_pick, design/INTERFACES.txt).
+	lobby.team.open_panel()
 	await at.wait(1.0)
+	# (Whether each button was there is kept before its press: the press closes the panel or the
+	# question, which frees the button, and a freed node then reads as null.)
+	var exit_b := lobby.dialogs.modal.find_child("GroupExit", true, false) as Button if lobby.dialogs.modal else null
+	var exit_found := exit_b != null
+	if exit_b:
+		exit_b.pressed.emit()
+	await at.wait(0.4)
+	var exit_ok := lobby.dialogs.modal.find_child("ConfirmOk", true, false) as Button if lobby.dialogs.modal else null
+	var asked := exit_ok != null
+	if exit_ok:
+		exit_ok.pressed.emit()
+	await at.wait(0.6)
+	_check(exit_found and asked and not LobbyTeam.in_group() and Game.mode == "lonewolf" and Game.team_type() == "squad"
+		and Lobby._own_pick.is_empty(), "EXIT GROUP gives the member its own team type back (%s %s; EXIT GROUP %s, asked %s, in a group %s, kept pick %s)"
+		% [Game.mode, Game.team_type(), exit_found, asked, LobbyTeam.in_group(), str(Lobby._own_pick)])
+	# A group of two this phone leads (its own, as its first GROUP INVITE makes it, in its SQUAD), then
+	# DUEL picked on the TEAM box (a tap on its tile, the leader's way): START plays the duel, bright,
+	# and the group carries it ("dl": the member's card follows); SOLO there is dimmed (QUICK MATCH is
+	# one player's search). (This tour once made this phone the leader of the group it had followed,
+	# which no phone does: the lobby then gave the member's own pick back over the DUEL.)
+	var two := [{"id": me_id, "name": String(Game.profile.name), "bundle": "default"}, {"id": ids[0], "name": "NIGHTFOX21", "bundle": "shadow"}]
+	NetGroup.arrange(two, 4, false)
+	cloud._grp = {"gid": "d4".repeat(16), "aes": key, "mac": key, "seq": 0, "their": {}, "seen": {}, "invited": {}, "beat_t": 3.0,
+		"join_t": 0.0, "leader_ms": Time.get_ticks_msec(), "joining": false, "manual": false}
+	cloud.group = {"gid": "d4".repeat(16), "leader": me_id, "status": "idle", "mode": "lonewolf", "size": 4, "members": two}
+	cloud.group_changed.emit()
+	await at.wait(0.6)
+	var duel_b: bool = await _tap_type_tile(at, lobby, "duel")
 	var why2 := lobby.start_btn.get_node_or_null(^"StartReason") as Label
-	_check(LobbyTeam.members().size() == 2 and lobby.start_btn.is_visible_in_tree() and why2 != null and not why2.visible
-		and Lobby.start_route("lonewolf", Game.team_size, true, 2, Game.duel) == "duel", "a group of two with DUEL: START plays the duel")
+	var route := Lobby.start_route(Game.mode, Game.team_size, Game.TEAMS_ONLINE, LobbyTeam.players(), Game.duel)
+	_check(duel_b and LobbyTeam.members().size() == 2 and lobby.start_btn.is_visible_in_tree() and why2 != null and not why2.visible
+		and route == "duel" and int(cloud.group.get("size", 0)) == 1 and bool(cloud.group.get("duel", false)),
+		"a group of two with DUEL: START plays the duel and the group carries it (START: %s, %s, reason %s; %d players; the group's size %s, duel %s)"
+		% [route, "shown" if lobby.start_btn.is_visible_in_tree() else "hidden", _says(why2), LobbyTeam.members().size(),
+		str(cloud.group.get("size")), str(cloud.group.get("duel"))])
 	await at.shot("l16_group_duel")
 	lobby.dialogs.open_size_box()
 	await at.wait(0.5)
@@ -714,16 +748,39 @@ func _team_screens(at: Node, lobby: Lobby, cloud: Cloud) -> void:
 	_check(duel_tile != null and bool(duel_tile.get_meta("on", false)), "the TEAM box shows DUEL picked")
 	await at.shot("l16b_group_duel_box")
 	lobby.dialogs.close_size_box()
-	Game.set_team_type("solo")
-	lobby._refresh_mode()
-	await at.wait(0.5)
-	_check(why2 != null and why2.visible and why2.text == "SOLO PLAYS WITHOUT A GROUP", "SOLO in a group of two: START dimmed with its reason")
+	var solo_b: bool = await _tap_type_tile(at, lobby, "solo")
+	var why_solo := lobby.start_btn.get_node_or_null(^"StartReason") as Label
+	_check(solo_b and why_solo != null and why_solo.visible and why_solo.text == "SOLO PLAYS WITHOUT A GROUP" and not bool(cloud.group.get("duel", true)),
+		"SOLO in a group of two: START dimmed with its reason (reason %s; the group's duel %s)" % [_says(why_solo), str(cloud.group.get("duel"))])
 	await at.shot("l16c_group_solo")
 	cloud.group = {}
 	cloud._grp = {}
 	cloud.group_changed.emit()
 	cloud.my_id = my_was
 	await at.wait(0.6)
+
+
+## What a reason label under START says, for a check's line: "hidden", "shown: <its text>" or "none".
+static func _says(why: Label) -> String:
+	if why == null:
+		return "none"
+	return ("shown: " + why.text) if why.visible else "hidden"
+
+
+## A team type picked as a player picks it: the mode card's TEAM box opened, a tap on the type's tile
+## (SizeTile_<1|2|4|duel>: LobbyDialogs.pick_type, then the group follows), the box closed. False when
+## the box or the tile is not there.
+func _tap_type_tile(at: Node, lobby: Lobby, t: String) -> bool:
+	lobby.dialogs.open_size_box()
+	await at.wait(0.4)
+	var tile := lobby.dialogs.size_box.find_child(LobbyDialogs.tile_node(t), true, false) as Button if lobby.dialogs.size_box else null
+	var found := tile != null          # (now: the box's close frees the tile, which then reads as null)
+	if tile:
+		tile.pressed.emit()
+	await at.wait(0.3)
+	lobby.dialogs.close_size_box()
+	await at.wait(0.5)
+	return found
 
 
 ## The list's row states (the live list as the tour set it): a room whose match runs reads
