@@ -36,7 +36,10 @@ extends Node
 ##   band (at most NO_DRAG_HEAD_MAX), for the automatics and the single-shot guns (FLICK_GUNS).
 ##   Together they raise the hold to the top of the body (as a slow drag does), where a gun with a
 ##   wide spread finds the head more often than from the chest: no gun over FLICK_GUN_MAX of its
-##   own hits (a sure drag headshot from such flicks, the bug this part catches, gave 24-54 %)
+##   own hits (a sure drag headshot from such flicks, the bug this part catches, gave 24-54 %).
+##   A deliberate drag still takes the head there: FIRE held FLICK_HOLD_S, then one right-sized
+##   flick (FIRST_UP flick) fires its one drag headshot, every time, for each of FLICK_GUNS that
+##   fires again within Player.DRAG_HEAD_WINDOW (the automatics: FLICK_RIGHT_BURSTS each)
 ## - close (NEAR_M): held FIRE with no drag never leaves the body (the climb included, also over a
 ##   long burst, NEAR_BURST_S in turn: every tick of every burst the aim's line is on it) and at
 ##   most NEAR_HEAD_MAX of the hits are on the head
@@ -88,6 +91,7 @@ const FLICK_BURSTS := 4           # bursts per gun: FIRE held FLICK_HOLD_S with 
 const FLICK_HOLD_S := 0.8
 const FLICKS := 7
 const FLICK_GUN_MAX := 0.2       # one gun's own share with the flicks (about 75 hits each)
+const FLICK_RIGHT_BURSTS := 3     # bursts per gun: FIRE held FLICK_HOLD_S, then one right-sized flick
 const NEAR_M := 6.0
 const NEAR_BURST_S := [1.0, 2.0]
 const NEAR_HEAD_MAX := 0.02
@@ -734,7 +738,11 @@ func _check_drags(p: Player, b: Bot) -> void:
 ## FIRST_UP tiny and short in turn (x the gun's assist: too little for the head at the press);
 ## FLICK_BURSTS bursts of each of FLICK_GUNS (a single-shot gun fires on while FIRE is held).
 ## None of the flicks fires a drag headshot, the head's share of all the hits stays in the no-drag
-## band and no gun's goes over FLICK_GUN_MAX.
+## band and no gun's goes over FLICK_GUN_MAX. Then, for each gun that fires again within
+## Player.DRAG_HEAD_WINDOW of a flick, FLICK_RIGHT_BURSTS bursts of FIRE held FLICK_HOLD_S and one
+## right-sized flick (FIRST_UP flick, in 4 ticks): each fires exactly one drag headshot (a slower
+## gun's next shot comes after that window: its drag headshot comes from a flick with a press,
+## _check_first_shots).
 func _check_flick_bursts(p: Player, b: Bot) -> void:
 	var vh := get_viewport().get_visible_rect().size.y
 	b.endless_hp = true
@@ -746,6 +754,7 @@ func _check_flick_bursts(p: Player, b: Bot) -> void:
 	var worst := 0.0
 	var worst_gun := ""
 	var rows := PackedStringArray()
+	var right := [0, 0]                  # the right-sized flicks in the middle of a burst: flicks, with one drag headshot
 	for gun: String in FLICK_GUNS:
 		p.set_loadout(gun)
 		await at.wait(0.4)
@@ -784,8 +793,35 @@ func _check_flick_bursts(p: Player, b: Bot) -> void:
 		if gun_share >= worst:
 			worst = gun_share
 			worst_gun = gun
-		rows.append("%s %d/%d (%.1f %%) of %d shots, %d drag headshots, the line at most %.2f of the way to the head"
-			% [gun, ghd, gh, gun_share * 100.0, int(p.stats.shots) - s0, p.drag_shots - d0, top])
+		var row := "%s %d/%d (%.1f %%) of %d shots, %d drag headshots, the line at most %.2f of the way to the head" \
+			% [gun, ghd, gh, gun_share * 100.0, int(p.stats.shots) - s0, p.drag_shots - d0, top]
+		# The right-sized flick after FLICK_HOLD_S (its bullets are not in the numbers above).
+		if float(p.weapon().def.interval) < Player.DRAG_HEAD_WINDOW:
+			var got := 0
+			for i in FLICK_RIGHT_BURSTS:
+				await _ready_shot(p, b)
+				p.set_firing(true)
+				var t := 0.0
+				while t < FLICK_HOLD_S:
+					await get_tree().physics_frame
+					t += get_physics_process_delta_time()
+				var d1 := p.drag_shots
+				var up := float(FIRST_UP["flick"]) * k
+				var n := 0
+				t = 0.0
+				while t < 0.3:
+					if n < 4:
+						p.add_look(Vector2(0.0, -up * vh / 4.0), true)
+						n += 1
+					await get_tree().physics_frame
+					t += get_physics_process_delta_time()
+				p.set_firing(false)
+				got += 1 if p.drag_shots - d1 == 1 else 0
+				await at.wait(0.35)
+			right[0] += FLICK_RIGHT_BURSTS
+			right[1] += got
+			row += ", a right-sized flick %d of %d times one drag headshot" % [got, FLICK_RIGHT_BURSTS]
+		rows.append(row)
 	b.endless_hp = false
 	b.invulnerable = true
 	var share := heads / float(maxi(hits, 1))
@@ -793,6 +829,8 @@ func _check_flick_bursts(p: Player, b: Bot) -> void:
 	_expect(hits >= 100 and drags == 0 and share <= NO_DRAG_HEAD_MAX and worst <= FLICK_GUN_MAX,
 		"flicks too small for the head in the middle of a burst: %d drag headshots (want none), %.1f %% of the hits on the head, %s's %.1f %% the most of a gun (want at most %.0f %%, no gun over %.0f %%, of at least 100 hits)"
 		% [drags, share * 100.0, worst_gun, worst * 100.0, NO_DRAG_HEAD_MAX * 100.0, FLICK_GUN_MAX * 100.0])
+	_expect(right[0] >= FLICK_RIGHT_BURSTS and right[1] == right[0],
+		"a right-sized flick in the middle of a burst takes the head: %d of %d fired exactly one drag headshot (want all)" % [right[1], right[0]])
 
 
 ## Each bot level shoots at the player (who takes the hits, its HP stays) from wherever it chooses
