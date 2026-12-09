@@ -6,7 +6,7 @@
 // sets' configuration and placements, their parts (every surface by Godot's fingerprint: the GLBs as Godot's importer
 // made them, the fallback meshes as Godot's primitive meshes) and the meshes that draw them at every placement with
 // their colours; the lights; the barrier switch and the four graphics levels; the colliders in the physics scene; and
-// the four world shaders compile for the phone (GLES 3 and Vulkan, each program holding both stages).
+// the five world shaders compile for the phone (GLES 3 and Vulkan, each program holding both stages).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -770,7 +770,7 @@ namespace WolfArena.Game.Tests.World
             var problems = new List<string>();
             int compiled = 0;
             foreach (string name in new[] { MapMaterials.MapShader, MapMaterials.ContainerShader, MapMaterials.BarrierShader,
-                MapMaterials.SkyShader })
+                MapMaterials.SkyShader, ZoneWall.ShaderName })
             {
                 Shader shader = MapMaterials.LoadShader(name);
                 if (ShaderUtil.ShaderHasError(shader))
@@ -803,8 +803,8 @@ namespace WolfArena.Game.Tests.World
                 }
             }
             None(problems);
-            Assert.AreEqual((3 + 3 + 1 + 1) * 2 * 3, compiled, "variants compiled (World Map and World Container: 3 passes, "
-                + "World Barrier and World Sky: 1)");
+            Assert.AreEqual((3 + 3 + 1 + 1 + 1) * 2 * 3, compiled, "variants compiled (World Map and World Container: 3 passes, "
+                + "World Barrier, World Sky and World Zone: 1)");
         }
 
         /// Whether a vertex-stage program holds the fragment stage as well (WorldShaders_CompileForThePhone says why):

@@ -2,6 +2,12 @@
 // _Strip 0 is the glowing wall across an alcove mouth, _Strip 1 the floor strip in front of it. Godot's render mode
 // (unshaded, cull_disabled, shadows_disabled, depth_draw_never, blend_add) and fragment code, with Godot's UV (V = 0 at
 // the floor for the wall; MapKit's meshes hold Unity's 1 - V) and Godot's TIME (here the time since the level loaded).
+// The ALBEDO is sRGB, as every Godot shader's is on the Compatibility renderer (the game's): its scene shader makes it linear
+// with srgb_to_linear before anything else, so the colour goes through WorldSrgbToLinear first (STEP 3; it went in as linear
+// before, and the glow's green and blue showed many times too bright: up to 74 bytes off Godot's frame).
+// MapMaterials.BarrierColor is the C# twin, checked against Godot's frame by Tests/Game/World/ZoneWallTests.cs (keep the
+// two the same). smoothstep(1.0, 0.65, ...) and smoothstep(1.0, 0.55, h) have their edges the wrong way round, which GLSL
+// ES leaves undefined: WorldSmoothstep (WorldLook.hlsl) writes out what Godot's GPUs compute.
 // Then the environment's fog and tone (WorldLook.hlsl WorldOutput, STEP 1f), as Godot fogs and tones every surface. Godot
 // adds the barrier's light to the scene's in its 3D buffer, before its post pass tones the sum; here each is toned
 // before the GPU adds them (a pass per pixel cannot read what is behind it), so the brightest glow reaches white where
@@ -66,7 +72,7 @@ Shader "WolfArena/World Barrier"
                 float3 color;
                 if (_Strip > 0.5)
                 {
-                    float edge = smoothstep(0.0, 0.35, uv.y) * smoothstep(1.0, 0.65, uv.y);
+                    float edge = WorldSmoothstep(0.0, 0.35, uv.y) * WorldSmoothstep(1.0, 0.65, uv.y);
                     float pulse = 0.8 + 0.2 * sin(t * 5.0);
                     color = float3(1.0, 0.16, 0.08) * (0.6 + 1.6 * edge) * pulse;
                 }
@@ -75,12 +81,13 @@ Shader "WolfArena/World Barrier"
                     // UV.y = 0 at the floor, 1 at the top of the barrier
                     float h = uv.y;
                     float bands = 0.5 + 0.5 * sin(h * 40.0 - t * 3.0);
-                    float grid = smoothstep(0.85, 1.0, sin(uv.x * 120.0) * 0.5 + 0.5) * 0.35;
+                    float grid = WorldSmoothstep(0.85, 1.0, sin(uv.x * 120.0) * 0.5 + 0.5) * 0.35;
                     float baseGlow = exp(-h * 6.0);
-                    float k = (0.12 + 0.16 * bands + grid * 0.5) * smoothstep(1.0, 0.55, h) + 1.3 * baseGlow;
+                    float k = (0.12 + 0.16 * bands + grid * 0.5) * WorldSmoothstep(1.0, 0.55, h) + 1.3 * baseGlow;
                     color = float3(1.0, 0.13, 0.07) * k;
                 }
-                return float4(WorldOutput(color, input.positionWS), 1.0);
+                // the ALBEDO (sRGB) made linear as Godot's scene shader makes it
+                return float4(WorldOutput(WorldSrgbToLinear(color), input.positionWS), 1.0);
             }
             ENDHLSL
         }

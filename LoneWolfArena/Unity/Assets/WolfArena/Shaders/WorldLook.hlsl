@@ -34,6 +34,15 @@ float3 WorldSrgbToLinear(float3 c)
     return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
 }
 
+// GLSL's smoothstep as the GPU computes it, also with edge0 > edge1 (falling from 1 to 0 between them), which Godot's
+// shaders use (the zone wall, the barriers) and GLSL ES leaves undefined: written out, so every phone's GPU computes what
+// Godot's frames show. ZoneWall.GodotSmoothstep is the C# twin.
+float WorldSmoothstep(float edge0, float edge1, float x)
+{
+    float t = saturate((x - edge0) / (edge1 - edge0));
+    return t * t * (3.0 - 2.0 * t);
+}
+
 // Godot's tonemap_filmic before its division by the white point: John Hable's curve with Godot's constants and its
 // exposure bias of 2 baked in (A = 0.22 x 2^2, B = 0.30 x 2).
 float3 WorldFilmic(float3 x)

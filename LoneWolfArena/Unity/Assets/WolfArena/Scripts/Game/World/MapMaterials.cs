@@ -412,5 +412,36 @@ namespace WolfArena.Game.World
             Key = "barrier_fog", ShadingMode = 0, Transparency = 1, Albedo = new Color(1.0f, 0.12f, 0.08f, 0.2f),
             CullMode = 2, DepthDrawMode = 2, DisableReceiveShadows = true,
         };
+
+        // ---------------------------------------------------------------- the barrier shaders' maths (WorldBarrier.shader's twin)
+
+        /// map_kit.gd _barrier_shader's fragment, the floor strip's (`floorStrip`) or the wall's, for Godot's UV at shader time
+        /// `time`: the linear scene colour WorldBarrier.shader gives the fog and the tone, its ALBEDO (sRGB on Godot's
+        /// Compatibility renderer, the game's) made linear with the renderer's srgb_to_linear (MapLook.SrgbToLinear).
+        /// Tests/Game/World/ZoneWallTests.cs checks it against Godot's frame (Goldens/World/zone_dump.json); keep the two the
+        /// same.
+        public static Vector3 BarrierColor(bool floorStrip, Vector2 uv, float time)
+        {
+            Vector3 albedo;
+            if (floorStrip)
+            {
+                float edge = Smooth(0f, 0.35f, uv.y) * Smooth(1f, 0.65f, uv.y);
+                float pulse = 0.8f + 0.2f * Mathf.Sin(time * 5f);
+                albedo = new Vector3(1f, 0.16f, 0.08f) * ((0.6f + 1.6f * edge) * pulse);
+            }
+            else
+            {
+                // UV.y = 0 at the floor, 1 at the top of the barrier
+                float h = uv.y;
+                float bands = 0.5f + 0.5f * Mathf.Sin(h * 40f - time * 3f);
+                float grid = Smooth(0.85f, 1f, Mathf.Sin(uv.x * 120f) * 0.5f + 0.5f) * 0.35f;
+                float baseGlow = Mathf.Exp(-h * 6f);
+                float k = (0.12f + 0.16f * bands + grid * 0.5f) * Smooth(1f, 0.55f, h) + 1.3f * baseGlow;
+                albedo = new Vector3(1f, 0.13f, 0.07f) * k;
+            }
+            return new Vector3(MapLook.SrgbToLinear(albedo.x), MapLook.SrgbToLinear(albedo.y), MapLook.SrgbToLinear(albedo.z));
+        }
+
+        static float Smooth(float edge0, float edge1, float x) => ZoneWall.GodotSmoothstep(edge0, edge1, x);
     }
 }
