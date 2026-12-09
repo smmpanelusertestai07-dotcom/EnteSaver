@@ -3,8 +3,8 @@
 from outside the Unity registry, forbidden packages at any depth (the NavMesh passes, Unity AI does not),
 packages missing from Licences.txt, C# that hands Unity a signing key, the assembly layers, the release
 build's keys file in any folder of a worktree, a shell script's unchecked mktemp, a version that differs from
-the Godot game's and the culture rule (C# that reads, writes, compares or sorts by the phone's language).
-Tools/dotnet_test.sh runs them (a second, no Unity).
+the Godot game's and the culture rule (C# that reads, writes, cases, compares or sorts by the phone's language
+or by .NET's own tables). Tools/dotnet_test.sh runs them (a second, no Unity).
 
     python3 Tools/test_check_project.py
 """
@@ -371,14 +371,29 @@ class CultureRule(unittest.TestCase):
                      'sb.AppendFormat(CultureInfo.InvariantCulture, "{0}", x)', '$"name {n}"'):
             self.good(text)
 
-    def test_upper_and_lower_case_need_invariant(self):
+    def test_upper_and_lower_case_only_through_gstr(self):
+        # Godot cases letters by its own tables: the phone's language, a CultureInfo's and .NET's invariant
+        # tables all differ from them (.NET leaves the dotless i as it is, Godot gives "I"; PLAN 2.9)
         for text in ("name.ToUpper()", "s.ToLower()", "char.ToUpper(c)", "s.ToUpper(CultureInfo.CurrentCulture)",
-                     '$"{name.ToLower()}"'):
-            self.bad(text, "ToUpperInvariant", "GStr")
-        for text in ("name.ToUpperInvariant()", "char.ToLowerInvariant(c)", "s.ToUpper(CultureInfo.InvariantCulture)",
-                     "GStr.ToUpper(name)", "WolfArena.Core.Godot.GStr.ToLower(s)",
-                     "public static string ToUpper(string s) => s;"):
+                     '$"{name.ToLower()}"', "name.ToUpperInvariant()", "s.ToLowerInvariant()", "char.ToLowerInvariant(c)",
+                     "char.ToUpperInvariant(c)", "s.ToUpper(CultureInfo.InvariantCulture)",
+                     "s.ToLower(System.Globalization.CultureInfo.InvariantCulture)",
+                     "CultureInfo.InvariantCulture.TextInfo.ToUpper(s)", "title?.ToUpperInvariant()",
+                     'Label(title.ToUpperInvariant(), size, TEXT, "bold")'):
+            message = self.bad(text, "GStr.ToUpper", "Godot's own tables")
+            self.assertNotIn("or ToUpperInvariant", message)
+        self.assertIn("ToUpperInvariant()", self.bad("x.ToUpperInvariant()", "GStr"))
+        for text in ("GStr.ToUpper(name)", "WolfArena.Core.Godot.GStr.ToLower(s)", "GStr . ToUpper(s)",
+                     "public static string ToUpper(string s) => s;", "string ToLowerInvariant(string s) => s;",
+                     "// name.ToUpperInvariant() is not allowed", 'Log("s.ToLowerInvariant()");'):
             self.good(text)
+
+    def test_ordinal_messages_name_the_code_point_exception(self):
+        # (ordinal is UTF-16 order: a character past U+FFFF sorts before U+E000..U+FFFF in .NET, after it in Godot)
+        for text in ("string.Compare(a, b)", "List<string> names = Load();\nnames.Sort();", "new SortedSet<string>()"):
+            message = self.bad(text, "PLAN 2.9")
+            self.assertIn("except for characters past U+FFFF", message)
+            self.assertNotIn("Godot compares code points;", message)
 
     def test_string_compare_and_culture_comparers(self):
         for text in ("string.Compare(a, b)", "String.Compare(a, b, true)", "string.Compare(a, 0, b, 0, 3)",

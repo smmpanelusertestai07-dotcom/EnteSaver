@@ -301,20 +301,33 @@ CODE AND TESTS
       numbers to and from text: GodotJson / GStr, or CultureInfo.InvariantCulture every time
         (double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture),
         x.ToString(CultureInfo.InvariantCulture), string.Format(CultureInfo.InvariantCulture, ...));
-      case: GStr.ToUpper / GStr.ToLower (Godot's rules), or ToUpperInvariant() / ToLowerInvariant();
+      case: GStr.ToUpper / GStr.ToLower only (Godot's own tables). ToUpper() / ToLower() follow the phone's
+        language, and the invariant forms (ToUpperInvariant(), ToLowerInvariant(), ToUpper(CultureInfo.
+        InvariantCulture)) the runtime's own tables: .NET leaves the dotless i (U+0131) as it is where Godot
+        gives "I", and the class library IL2CPP builds for the phone (Unity 6.3's unityaot mscorlib) upper-
+        cases 973 letters of the BMP where Godot upper-cases 1198 (final sigma, Georgian, Cherokee, the
+        title-case digraphs stay as they are);
       strings compare, sort and search ordinally: string.CompareOrdinal(a, b), Sort(StringComparer.Ordinal),
         OrderBy(key, StringComparer.Ordinal), new SortedDictionary<string, T>(StringComparer.Ordinal),
         StartsWith / EndsWith / IndexOf(text, StringComparison.Ordinal).
+        Ordinal is UTF-16 order: Godot's code-point order but for one exception. A character past U+FFFF
+        (an emoji: two UTF-16 surrogates, U+D800 to U+DFFF) sorts before U+E000 to U+FFFF (the private-use
+        area, the full-width forms such as U+FF5E), where Godot sorts it after them. Equal strings, a
+        search and text of the Basic Multilingual Plane alone are not touched. Where text from players or
+        the server can hold both and the order shows (a list sorted for the screen, keys in a signed or
+        hashed order), sort by code point: Core's GodotJson does (CompareCodePoints, internal for now:
+        ask the foundation lane for a public GStr comparer), and a golden from Godot checks the order.
     check_project.py finds the common mistakes in Scripts/**: float / double / decimal Parse and TryParse
     (and Convert.ToDouble) without the invariant culture, string.Format and AppendFormat without it first,
-    ToUpper() / ToLower(), string.Compare, CompareTo, Sort, OrderBy / ThenBy and StartsWith / EndsWith /
-    IndexOf on strings without an ordinal comparer, the culture comparers, a Sorted* of strings without
-    StringComparer.Ordinal. It reads code line by line (not comments or strings) and knows a string only
-    by what the same file declares, so it misses some, and a number's ToString or $"{x}" it cannot see:
-    the engine-free tests run again under de-DE (dotnet_test.sh), the IL2CPP golden runner runs them on
-    the phone in de-DE (PLAN 3.6), and AppRoot.Start runs the app in the invariant culture. A line that
-    really means a culture (none should) says why on that line: `// culture-ok: <why>`; the integrator
-    reviews each one (git grep -n culture-ok).
+    every ToUpper / ToLower but GStr's (the invariant forms too), string.Compare, CompareTo, Sort, OrderBy /
+    ThenBy and StartsWith / EndsWith / IndexOf on strings without an ordinal comparer, the culture
+    comparers, a Sorted* of strings without StringComparer.Ordinal. It reads code line by line (not
+    comments or strings) and knows a string only by what the same file declares, so it misses some, and
+    a number's ToString or $"{x}" it cannot see: the engine-free tests run again under de-DE
+    (dotnet_test.sh), the IL2CPP golden runner runs them on the phone in de-DE (PLAN 3.6), and
+    AppRoot.Start runs the app in the invariant culture. A line that really means a culture (none
+    should) says why on that line: `// culture-ok: <why>`; the integrator reviews each one (git grep -n
+    culture-ok).
   - Shell scripts (Tools/*.sh, the hooks): a mktemp handles its failure on the same line
     (`T="$(mktemp -d)" || exit 3`, then `[ -n "$T" ] && [ -d "$T" ]`), and a path built on it uses
     "${T:?}" where it writes or deletes: with a failed mktemp, "$T/bin/python3" is the machine's own
