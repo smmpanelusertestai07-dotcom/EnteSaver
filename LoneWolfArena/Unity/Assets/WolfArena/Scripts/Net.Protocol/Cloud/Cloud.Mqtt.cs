@@ -27,7 +27,11 @@
 //   _rx is a List<byte> (Cloud.cs): slice(k) -> RemoveRange(0, k); a packet's body is copied out of it.
 //   push_warning -> ILog.Warn with the same text; Time.get_ticks_msec() -> the IClock's TicksMs.
 //   _flush.call_deferred() -> CallDeferred (Process runs it at the start of the next frame: Cloud.Connection.cs);
-//     session_started.emit.call_deferred(is_host) passes is_host as it is now, as Godot binds it.
+//     session_started.emit.call_deferred(is_host) passes is_host as it is now, as Godot binds it. So the port is one
+//     frame later than Godot (whose message queue runs at the end of the very frame, after every node's _process):
+//     a packet a scene script sends in frame N leaves in frame N+1, as do session_started and the flush's pace
+//     clock, and packets sent before the next Process share its message. CATCH-UP foundation: an end-of-frame hook
+//     (a late step of App's Pump) that runs Cloud's deferred calls makes it Godot's frame again.
 //   get_slice("/", n) and trim_prefix are this file's (Slice): the foundation's GStr has neither yet.
 //   publishTap (Cloud.cs, the port's own field: tests only, null in the game) is told what _on_publish is handed.
 //   What the OWNER CHANGE of 5 Dec 22:40 takes off the phones (online matches go to the match server) is left out
@@ -89,7 +93,9 @@ namespace WolfArena.Net.Protocol
 
         /// (_send_packet) A packet for the relay: it waits for the end of the frame (_flush, called once,
         /// deferred), where everything the frame made goes out as one WebSocket message at the pace the relay
-        /// allows. A state or a hit so still leaves in the frame it was made in.
+        /// allows. A state or a hit so still leaves in the frame it was made in. [C#: not yet: the deferred _flush
+        /// runs at the start of the next Process (App's Pump, before every scene script), so the packet leaves one
+        /// frame later than in Godot, with what else is sent before that Process (the header: CATCH-UP foundation).]
         internal void SendPacket(byte[] p)
         {
             if (!WireOpen() || OutQ.Count >= SEND_QUEUE_MAX)

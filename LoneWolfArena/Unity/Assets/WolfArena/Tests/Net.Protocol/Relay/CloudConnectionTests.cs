@@ -33,7 +33,9 @@ namespace WolfArena.Net.Protocol.Tests.Relay
 {
     /// A Cloud as RegisterNet makes it, on fakes: the tick clock at 1000 s, the wall clock at FakeClock's (5 Dec 2025),
     /// the game's server's hello answered (HelloOk) unless the test says otherwise, Godot's randf() fixed at R (0.5:
-    /// retry_delay's middle, no jitter) and golden test key n as this phone's key (0: none yet).
+    /// retry_delay's middle, no jitter) and golden test key n as this phone's key (0: none yet). Its sockets come
+    /// straight from the FakeNetFactory, as in a build with ServerConfig.LiveWrites on (Godot's connection, which the
+    /// tests hold), unless liveWrites is given: then through the LiveRelayGate RegisterNet puts between them (PLAN 2.6).
     internal sealed class RelayRig
     {
         internal readonly FakeClock Clock = new FakeClock { TicksUs = 1000L * 1000 * 1000 };
@@ -44,9 +46,10 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         internal readonly Cloud C;
         internal double R = 0.5;
 
-        internal RelayRig(int key = 1)
+        internal RelayRig(int key = 1, bool? liveWrites = null)
         {
-            C = new Cloud(Net, Clock, Files, null, Server, Log);
+            INetFactory net = liveWrites.HasValue ? new LiveRelayGate(Net, liveWrites.Value, Log) : (INetFactory)Net;
+            C = new Cloud(net, Clock, Files, null, Server, Log);
             C.randf = () => R;
             if (key > 0)
                 C.UseKey(RelayGolden.Key(key));
@@ -55,7 +58,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         /// Time.get_ticks_msec() now.
         internal long Now => Clock.TicksMs;
 
-        /// The socket Cloud made last (null: none yet).
+        /// The socket made last (null: none yet): Cloud's, or the one under its gate's.
         internal FakeWebSocketPeer Ws => Net.Last;
 
         /// One frame: the tick clock moves on by delta, then _process(delta).
@@ -83,8 +86,8 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         internal FakeWebSocketPeer Open()
         {
             C.StartLobby();
-            var ws = C.Ws as FakeWebSocketPeer;
-            Assert.That(ws, Is.Not.Null, "start_lobby opened a link");
+            Assert.That(C.Ws, Is.Not.Null, "start_lobby opened a link");
+            FakeWebSocketPeer ws = Net.Last;
             ws.State = WsState.Open;
             Frame();
             Assert.That(C.SentConnect, Is.True, "the CONNECT went out");
@@ -485,6 +488,99 @@ namespace WolfArena.Net.Protocol.Tests.Relay
 
         static void ArenaUp(string kind, List<object> data)
         {
+        }
+
+        // ---------------------------------------------------------------- the live relay gate (PLAN 2.6: the port's own)
+
+        /// A dev or test build (ServerConfig.LiveWrites off: its server answers no hello) never opens a link to the live
+        /// relay: not after HELLO_WAIT_MS, not on any try after, not with a hello answered either. Each try is a link
+        /// that could not open (offline, the lobby's NO INTERNET line, the next try after retry_delay), and the log says
+        /// why once.
+        [Test]
+        public void ADevBuildNeverOpensTheLiveRelay()
+        {
+            Assert.That(Cloud.RelayUrl(), Is.EqualTo(Cloud.RELAY_URL), "no test relay: the relay is RELAY_URL");
+            var r = new RelayRig(1, liveWrites: false);
+            r.Server.HelloOk = false;                  // (ServerApi answers a dev build's hello "net")
+            r.C.StartLobby();
+            r.FramesUntil(() => r.Net.Made.Count > 0, 0.25, 30);
+            Assert.That(r.C.Ws, Is.Null, "HELLO_WAIT_MS later: the try ...");
+            Assert.That(r.Ws.Connects, Is.EqualTo(0), "... never asks its socket to connect");
+            Assert.That(r.Ws.Url, Is.Null);
+            Assert.That(r.C.Status, Is.EqualTo("offline"));
+            Assert.That(r.C.RelayRefused, Is.EqualTo(""));
+            Assert.That(r.C.OfflineLine(), Is.EqualTo("NO INTERNET: RETRYING... OR TAP PLAY WITHOUT INTERNET"));
+            Assert.That(r.C.RetryT, Is.EqualTo(Cloud.RETRY_MIN_S), "as a link that could not open: retry_delay");
+            for (int k = 0; k < 1200; k++)
+                r.Frame(0.5);                         // 10 minutes of the lobby
+            r.Server.HelloOk = true;                  // (and with a hello answered: the gate holds all the same)
+            for (int k = 0; k < 600; k++)
+                r.Frame(0.5);
+            Assert.That(r.Net.Made.Count, Is.GreaterThan(20), "it kept trying, as Godot does");
+            foreach (FakeWebSocketPeer ws in r.Net.Made)
+            {
+                Assert.That(ws.Connects, Is.EqualTo(0), "no socket was asked to connect anywhere");
+                Assert.That(ws.Sent, Is.Empty, "nothing sent");
+            }
+            Assert.That(r.C.SentConnect, Is.False, "no CONNECT: no login");
+            Assert.That(r.Log.Starting("[LoneWolf] relay: live writes off in this build").Count, Is.EqualTo(1), "said once");
+            Assert.That(r.Log.Lines.Count, Is.EqualTo(1), string.Join("\n", r.Log.Lines));
+        }
+
+        /// The same gate in a build with live writes on (the switch-over's release) lets Godot's login through.
+        [Test]
+        public void ABuildWithLiveWritesLogsInToTheLiveRelay()
+        {
+            var r = new RelayRig(1, liveWrites: true);
+            FakeWebSocketPeer ws = r.Open();
+            Assert.That(ws.Url, Is.EqualTo(Cloud.RELAY_URL));
+            Assert.That(ws.SupportedProtocols, Is.EqualTo(new[] { "mqtt" }), "the settings reach the socket under the gate");
+            Assert.That(ws.HeartbeatInterval, Is.EqualTo(Cloud.HEARTBEAT_S));
+            Assert.That(r.Connects().Count, Is.EqualTo(1), "its CONNECT went out");
+            Assert.That(r.Log.Lines, Is.Empty);
+        }
+
+        /// A dev build logs in to a test relay (LW_MQTT_URL, the checks' mock relay on this machine: tests/mqtt_mock.gd),
+        /// at once, as cloud.gd does with a test relay.
+        [Test]
+        public void ADevBuildLogsInToATestRelay()
+        {
+            Environment.SetEnvironmentVariable("LW_MQTT_URL", "ws://127.0.0.1:47821");
+            var r = new RelayRig(1, liveWrites: false);
+            r.Server.HelloOk = false;
+            FakeWebSocketPeer ws = r.Open();
+            Assert.That(ws.Url, Is.EqualTo("ws://127.0.0.1:47821"));
+            Assert.That(r.Connects().Count, Is.EqualTo(1));
+            Assert.That(r.Log.Lines, Is.Empty);
+        }
+
+        /// LiveRelayGate.IsTestRelay: this machine or a name never on the internet, written exactly so; the live relay and
+        /// every spelling that could reach another host are not.
+        [Test]
+        public void ATestRelayIsOnThisMachineOrAtANameNeverOnTheInternet()
+        {
+            foreach (string url in new[]
+                     {
+                         "ws://127.0.0.1:9", "ws://127.0.0.1:47821", "ws://127.0.0.1:47851/mqtt", "ws://localhost",
+                         "wss://localhost:443/mqtt", "ws://[::1]:47821", "ws://[::1]", "ws://relay.test/mqtt",
+                         "wss://a.localhost/mqtt", "ws://x.invalid:1?q", "ws://127.0.0.1#frag",
+                     })
+                Assert.That(LiveRelayGate.IsTestRelay(url), Is.True, url);
+            foreach (string url in new[]
+                     {
+                         Cloud.RELAY_URL, "wss://wa-relay.wolfarena.workers.dev/mqtt/", "WSS://wa-relay.wolfarena.workers.dev/mqtt",
+                         "wss://WA-RELAY.wolfarena.workers.dev/mqtt", "ws://wa-relay.wolfarena.workers.dev/mqtt",
+                         "ws://127.0.0.1.example.com", "ws://localhost.example.com", "ws://user@127.0.0.1",
+                         "ws://127.0.0.1@example.com", "ws://127.0.0.1\\@example.com", "ws://%31%32%37.0.0.1",
+                         "ws://example.com#@127.0.0.1", "ws://127.0.0.1:", "ws://127.0.0.1:123456", "ws://127.0.0.1:80x",
+                         "ws://[::1]x", "ws://.test", "ws://test", "ws://localhost:47821:1", "http://127.0.0.1:47821",
+                         "https://localhost", "127.0.0.1:47821", "ws://", "", null,
+                     })
+                Assert.That(LiveRelayGate.IsTestRelay(url), Is.False, url ?? "null");
+            var gate = new LiveRelayGate(new FakeNetFactory(), false, null);
+            Assert.That(gate.MayOpen(Cloud.RELAY_URL), Is.False);
+            Assert.That(gate.MayOpen("ws://127.0.0.1:47821"), Is.True);
+            Assert.That(new LiveRelayGate(new FakeNetFactory(), true, null).MayOpen(Cloud.RELAY_URL), Is.True);
         }
 
         // ---------------------------------------------------------------- the login (relay_unit.gd _login)

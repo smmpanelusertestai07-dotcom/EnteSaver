@@ -14,9 +14,10 @@
 // Run by node 22 from any folder, with no npm install and no network:
 //   node LoneWolfArena/Unity/Goldens/Relay/check_relay_mqtt.mjs [<session in> <answers out>]
 // (default: from_unity/relay_session.txt and from_unity/relay_session_node.txt beside this script; node:sqlite
-// prints an ExperimentalWarning). It writes what the relay did and said (read by CloudMqttNodeTests) and prints a
-// line a phone. Exit code: 0 every phone's link went as the relay's rules allow; 1 one did not, or a file is missing
-// or malformed; 2 usage.
+// prints an ExperimentalWarning). It writes what the relay did and said (read by CloudMqttNodeTests), with the SHA-256
+// of the session file's bytes it read (session_sha256: the tests hold the answers to the committed session with it),
+// and prints a line a phone. Exit code: 0 every phone's link went as the relay's rules allow; 1 one did not, or a file
+// is missing or malformed; 2 usage.
 // WHEN THE RELAY CHANGES (hub.js, mqtt.js): run it again; when the C# MQTT layer changes: make the session again
 // (CloudMqttSessionMaker, WA_MAKE_GOLDENS=relay), then run it; commit both files.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -80,7 +81,9 @@ async function run() {
   const phones = new Map();
   const msgs = [];
   const topics = [];
-  for (const line of readFileSync(input, 'utf8').split('\n')) {
+  const raw = readFileSync(input);
+  const sessionSha256 = await sha256Hex(raw); // the session these answers are for, byte for byte
+  for (const line of raw.toString('utf8').split('\n')) {
     if (line.startsWith('phone\t')) {
       const f = fields(line, 'name', 'key', 'id');
       if (phones.has(f.name)) throw new Error(`phone ${f.name} twice`);
@@ -153,7 +156,7 @@ async function run() {
       p.messages++;
     }
     const kept = hub.ctx.storage.sql.exec('SELECT topic, payload FROM retained ORDER BY topic').toArray();
-    return { phones: [...phones.values()], messages: msgs.length, topics, kept };
+    return { phones: [...phones.values()], messages: msgs.length, topics, kept, sessionSha256 };
   } finally {
     Date.now = realNow;
   }
@@ -191,7 +194,8 @@ const out = [
   '# WebSocket message of from_unity/relay_session.txt (two phones of the C# Cloud), given in order to hub.js\'s Hub on',
   '# the relay\'s test stand-ins (server/relay/test/fakes.mjs) with Date.now at each message\'s time and the golden keys',
   `# as the accounts, and what mqtt.js okTopic says of the topic cases; made by check_relay_mqtt.mjs (node ${process.versions.node}).`,
-  '# session  messages  phones  rate_per_s  max_subs  topic_max (hub.js, mqtt.js)',
+  '# session  messages  phones  rate_per_s  max_subs  topic_max (hub.js, mqtt.js)  session_sha256 (of the session',
+  '#          file\'s bytes as this script read them)',
   '# phone    name  key  id  id_ok (the account the server\'s hello makes for the key)  messages  closed_at (its message',
   '#          the relay closed the link at, -1 none)  after_close (messages after it)  connects  subscribes',
   '#          unsubscribes  publishes  pingreqs  disconnects (the packets the relay read, up to a DISCONNECT)',
@@ -205,7 +209,8 @@ const head = out.length;
 let bad = 0;
 try {
   r = await run();
-  out.push(`session\tmessages=${r.messages}\tphones=${r.phones.length}\trate_per_s=${RATE_PER_S}\tmax_subs=${MAX_SUBS}\ttopic_max=${TOPIC_MAX}`);
+  out.push(`session\tmessages=${r.messages}\tphones=${r.phones.length}\trate_per_s=${RATE_PER_S}\tmax_subs=${MAX_SUBS}\ttopic_max=${TOPIC_MAX}`
+    + `\tsession_sha256=${r.sessionSha256}`);
   for (const p of r.phones) {
     const a = answers(p);
     const f = {

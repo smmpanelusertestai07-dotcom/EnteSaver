@@ -14,10 +14,15 @@
 // every SUBSCRIBE, UNSUBSCRIBE and PINGREQ, cut no link (RATE_PER_S, a bad packet, MAX_SUBS) but A's at its
 // DISCONNECT, passed every PUBLISH on to the phone listening and kept the retained ones; what it sent each phone,
 // read by this code's parser, is what the other phone said; the topic rule is the relay's but for one case (below).
+// The node check's answers are for exactly the committed session: check_relay_mqtt.mjs writes the SHA-256 of the
+// session file it read (session_sha256), held to from_unity/relay_session.txt's bytes here. [Category("Golden")]: plain
+// .NET and files under Goldens/ only (core's IL2CPP golden runner runs this suite on the phone, in de-DE: PLAN 3.6);
+// CloudMqttSessionMaker, which writes into Goldens/, is not one.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using NUnit.Framework;
 using WolfArena.Core;
@@ -178,6 +183,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         }
     }
 
+    [Category("Golden")]
     public sealed class CloudMqttNodeTests
     {
         static GoldenLine NodePhone(string name)
@@ -189,6 +195,22 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
             Assert.Fail("no phone " + name + " in from_unity/" + NodeSession.NodeFile);
             return null;
+        }
+
+        /// The committed session file's bytes (from_unity/relay_session.txt).
+        static byte[] SessionBytes() => File.ReadAllBytes(Path.Combine(RelayGolden.FromUnityDir, NodeSession.SessionFile));
+
+        /// The node check's answers are for this very session file: the SHA-256 check_relay_mqtt.mjs wrote of the
+        /// session it read is that of the committed one. (Else the session was made again and the relay's code never
+        /// read it: its verdicts below would be an older session's.)
+        static void AnswersAreForTheCommittedSession()
+        {
+            string sha;
+            using (var h = SHA256.Create())
+                sha = RelayGolden.HexOf(h.ComputeHash(SessionBytes()));
+            Assert.That(RelayGolden.NodeSession("session")[0].Get("session_sha256"), Is.EqualTo(sha),
+                "from_unity/" + NodeSession.NodeFile + " is the relay's answer to another session than from_unity/" + NodeSession.SessionFile
+                + ": run check_relay_mqtt.mjs again (and commit both files)");
         }
 
         /// Everything the relay sent a phone, its messages one after the other.
@@ -206,6 +228,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         [Test]
         public void TheRelaysOwnHubTakesAWholeSessionThisCodeMade()
         {
+            AnswersAreForTheCommittedSession();
             GoldenLine a = NodePhone("A"), b = NodePhone("B");
             long most = (long)(Cloud.SEND_BURST + Cloud.SEND_RATE) + 1;
             Assert.That(RelayGolden.Long(a, "rate_per_s"), Is.EqualTo(RelayLimits.RATE_PER_S), "the RATE_PER_S the tests hold the pace to is hub.js's");
@@ -249,6 +272,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         [Test]
         public void WhatTheRelaySentIsReadByThisCodesParserAsWhatWasSaid()
         {
+            AnswersAreForTheCommittedSession();
             var heard = new Dictionary<string, List<(string topic, string payload, bool kept)>>();
             foreach (string name in new[] { "A", "B" })
             {
@@ -283,7 +307,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         public void TheNodeChecksSessionIsWhatThisCodeMakesNow()
         {
             var made = new List<string>();
-            foreach (string line in File.ReadAllText(Path.Combine(RelayGolden.FromUnityDir, NodeSession.SessionFile), Encoding.UTF8).Split('\n'))
+            foreach (string line in Encoding.UTF8.GetString(SessionBytes()).Split('\n'))
             {
                 if (line.Length > 0 && line[0] != '#')
                     made.Add(NodeSession.Fixed(line));
@@ -307,6 +331,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
             Assert.That(ids, Is.EqualTo(sessionIds), "check_relay_mqtt.mjs read this session's phones");
             Assert.That(RelayGolden.Long(RelayGolden.NodeSession("session")[0], "messages"), Is.EqualTo(messages), "... and all its messages");
+            AnswersAreForTheCommittedSession();             // ... and that file, byte for byte (session_sha256)
         }
 
         /// The topic rule against the relay's own okTopic. One case differs, and it is Godot's: cloud.gd counts a

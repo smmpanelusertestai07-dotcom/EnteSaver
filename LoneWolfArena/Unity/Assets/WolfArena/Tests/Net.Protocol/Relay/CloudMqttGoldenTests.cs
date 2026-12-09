@@ -4,7 +4,8 @@
 // traffic, its answer) and of the parser (streams whole, cut, oversized, malformed), the topic rule, the ids and room
 // IDs, the waiting filters, and NetPing. Godot's runs use a Cloud whose _wire_open, _send_packet, _wire and
 // _on_publish are the test's (relay_unit.gd's WireSpy): here the wire is a FakeWebSocketPeer, the packets go into
-// OutQ as the spy's _send_packet puts them, and publishTap sees what _on_publish is handed.
+// OutQ as the spy's _send_packet puts them, and publishTap sees what _on_publish is handed. [Category("Golden")]: plain
+// .NET and files under Goldens/ only (core's IL2CPP golden runner runs this suite on the phone, in de-DE: PLAN 3.6).
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -16,6 +17,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Net.Protocol.Tests.Relay
 {
+    [Category("Golden")]
     public sealed class CloudMqttGoldenTests
     {
         static readonly string R = Cloud.ROOT;

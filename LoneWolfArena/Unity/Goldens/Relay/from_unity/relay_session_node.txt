@@ -2,7 +2,8 @@
 # WebSocket message of from_unity/relay_session.txt (two phones of the C# Cloud), given in order to hub.js's Hub on
 # the relay's test stand-ins (server/relay/test/fakes.mjs) with Date.now at each message's time and the golden keys
 # as the accounts, and what mqtt.js okTopic says of the topic cases; made by check_relay_mqtt.mjs (node 22.23.5).
-# session  messages  phones  rate_per_s  max_subs  topic_max (hub.js, mqtt.js)
+# session  messages  phones  rate_per_s  max_subs  topic_max (hub.js, mqtt.js)  session_sha256 (of the session
+#          file's bytes as this script read them)
 # phone    name  key  id  id_ok (the account the server's hello makes for the key)  messages  closed_at (its message
 #          the relay closed the link at, -1 none)  after_close (messages after it)  connects  subscribes
 #          unsubscribes  publishes  pingreqs  disconnects (the packets the relay read, up to a DISCONNECT)
@@ -11,7 +12,7 @@
 # sent     phone  hex (one WebSocket message the relay sent the phone, in order)
 # kept     topic_hex  payload_hex (the retained messages the relay holds at the end)
 # topic    topic_hex  ok  ok_filter (mqtt.js okTopic of the topic, as a topic and as a filter)
-session	messages=231	phones=2	rate_per_s=120	max_subs=40	topic_max=200
+session	messages=231	phones=2	rate_per_s=120	max_subs=40	topic_max=200	session_sha256=38d932b04934a88a7d02ef44c7605f1349340843a885e91a570ac35a60608ba6
 phone	name=A	key=1	id=ccc401e0ffca118d999b40d6c7028c6b	id_ok=true	messages=223	closed_at=222	after_close=0	connects=1	subscribes=6	unsubscribes=2	publishes=304	pingreqs=16	disconnects=1	max_per_s=102	rate_per_s=120	connack=0	subacks=6	refused_filters=0	unsubacks=2	pingresps=16	publishes_in=1	retained_in=0	other_in=0	ok=true
 phone	name=B	key=2	id=2f371f5f616ee02de6b2186c93a17ece	id_ok=true	messages=8	closed_at=-1	after_close=0	connects=1	subscribes=7	unsubscribes=1	publishes=0	pingreqs=1	disconnects=0	max_per_s=10	rate_per_s=120	connack=0	subacks=7	refused_filters=0	unsubacks=1	pingresps=1	publishes_in=305	retained_in=1	other_in=0	ok=true
 sent	phone=A	hex=20020000

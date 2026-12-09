@@ -14,13 +14,19 @@
 //   _notification -> PauseChanged(paused): App calls it from Unity's OnApplicationPause (APPLICATION_PAUSED and
 //     _RESUMED); _ready -> Ready(): RegisterNet calls it once (its NetVoice.hub(): relay's voice step, STEP 3d).
 //   _process -> Process(delta): App's Pump, every frame; it first runs the calls deferred since the last one
-//     (call_deferred: Cloud.cs's RunDeferred; Godot runs them at the end of the frame they were deferred in).
+//     (call_deferred: Cloud.cs's RunDeferred; Godot runs them at the end of the frame they were deferred in, so they
+//     run one frame later here: Cloud.Mqtt.cs's header, CATCH-UP foundation).
 //   Time.get_ticks_msec / get_unix_time_from_system -> the IClock; WebSocketPeer.new() -> INetFactory; the Server
 //     autoload -> IServerLink; Game.profile -> GameState.Profile; randf() -> the port's randf (Cloud.cs).
 //   A default argument that is a call (_link_failed's and _tick_room's `now := Time.get_ticks_msec()`) -> an
 //     overload without it.
 //   relay_url's LW_MQTT_URL and _ready's LW_AWAY_GRACE_MS are read where Godot reads them (not a "template", an
 //     exported build): the Unity Editor and dotnet, never a player build.
+//   THE LIVE RELAY GATE (the port's own, PLAN 2.6: dev and test builds never log in to the live relay; cloud.gd logs in
+//     wherever it runs): LiveRelayGate, at the end of this file, is the INetFactory App gives Cloud (RegisterNet,
+//     relay STEP 2e) with ServerConfig.LiveWrites; while that is off only a test relay (its IsTestRelay) is opened, and
+//     connect_to_url refuses RELAY_URL before anything leaves the phone, which _connect takes as a link that could
+//     not open (Godot's own path: _link_failed). Cloud itself is unchanged by it.
 //   The calls into what the OWNER CHANGE of 5 Dec 22:40 takes off the phones (online matches go to the match
 //     server: the direct paths _tick_direct / _tick_pairs, the all-human match _check_members / _mk_tick /
 //     _multi_start / _multi_abort, gseek's _tick_mm, the match resume _save_resume, the match room's own traffic
@@ -712,10 +718,14 @@ namespace WolfArena.Net.Protocol
                 if (GV.Float(Join["ask_t"]) <= 0.0 && (JoinState == "asking" || JoinState == "in") && !seated)
                 {
                     Join["ask_t"] = JoinState == "asking" ? 2.0 : 5.0;
+                    // (the ask goes to the room's host, another phone: the data lane's rule 1, Tools/ported_from/
+                    // data.txt, takes its name and bundle from GameState.ProfileToShare(), never Profile: a profile
+                    // that did not verify then sends Godot's, its name and the "default" bundle)
+                    GDict shared = game.Profile;    // CATCH-UP data: ProfileToShare (game.ProfileToShare(), data 33f93e0 on)
                     PublishJson(ROOT + "/c/" + GV.Str(Join["code"]), new GDict
                     {
-                        { "t", "ask" }, { "from", MyId }, { "name", GV.Str(game.Profile["name"]) },
-                        { "bundle", GV.Str(game.Profile["bundle"]) }, { "pk", PkPem },
+                        { "t", "ask" }, { "from", MyId }, { "name", GV.Str(shared["name"]) },
+                        { "bundle", GV.Str(shared["bundle"]) }, { "pk", PkPem },
                         { "mac", RoomTag((byte[])Join["key"], "ask", MyId) },
                         { "rv", 1L },                   // RoomRules.TEXT_V (CATCH-UP foundation: Core.Rules' RoomRules)
                         { "an", GV.Str(Join.Get("an", "")) }, { "hv", 1L },
@@ -733,6 +743,158 @@ namespace WolfArena.Net.Protocol
             PumpRooms(now);
             // (NetRooms.hub().process(delta, self, now) while away_code() is not "": the room's match, its card says
             // PLAYING with no lobby here to say it. CATCH-UP social: the social lane's NetRooms hub)
+        }
+    }
+
+    /// THE LIVE RELAY GATE (PLAN 2.6, the live account budget; the port's own: cloud.gd logs in wherever it runs). A dev
+    /// or test build never logs in to the live relay: its only live call is GET /v1/status. Net.Protocol does not see
+    /// ServerConfig.LiveWrites (the Server assembly's switch that keeps ServerApi and DeviceRestore off the live
+    /// server; false in every dev and test build), so App gives Cloud its INetFactory through this gate with that
+    /// switch (RegisterNet, relay STEP 2e: new Cloud(new LiveRelayGate(factory, ServerConfig.LiveWrites, log), ...)).
+    /// While it is off, a WebSocket's connect_to_url goes through only to a test relay (IsTestRelay: LW_MQTT_URL's,
+    /// read outside a release build); to RELAY_URL, or anywhere else, it answers ERR_UNAUTHORIZED before the socket
+    /// under it is asked to connect, which _connect takes as a link that could not open (_link_failed: offline, the
+    /// lobby's NO INTERNET line, the next try after retry_delay), as ServerApi answers a call it may not send "net".
+    /// The first refusal says so in the log, once. UDP sockets (the direct path and LAN: never the relay) pass as they
+    /// are.
+    public sealed class LiveRelayGate : INetFactory
+    {
+        /// Godot's ERR_UNAUTHORIZED: what connect_to_url answers for a relay this build may not log in to.
+        public const int ERR_UNAUTHORIZED = 4;
+
+        readonly INetFactory inner;
+        readonly bool liveWrites;
+        readonly ILog log;
+        bool said;
+
+        /// inner: the sockets (NetFactory in the game); liveWrites: ServerConfig.LiveWrites; log: the refusal's line.
+        public LiveRelayGate(INetFactory inner, bool liveWrites, ILog log)
+        {
+            this.inner = inner;
+            this.liveWrites = liveWrites;
+            this.log = log;
+        }
+
+        /// Whether this build may open a WebSocket to `url`: any while live writes are on, else a test relay only.
+        public bool MayOpen(string url) => liveWrites || IsTestRelay(url);
+
+        /// Whether a relay URL is a test relay's: ws:// or wss:// on this machine (localhost, 127.0.0.1, [::1], with any
+        /// port) or at a name that is never on the internet (RFC 6761: *.test, *.localhost, *.invalid), the host
+        /// written exactly so (lower-case letters, digits, "." and "-" only: no user name, no "\" or "%" that a
+        /// WebSocket stack could read as another host), the port digits. RELAY_URL and every other host are not. [The
+        /// server lane's ServerConfig.IsTestServer for the relay's two schemes: Net.Protocol does not see the Server
+        /// assembly.]
+        public static bool IsTestRelay(string url)
+        {
+            string rest = url ?? "";
+            if (rest.StartsWith("ws://", StringComparison.Ordinal))
+                rest = rest.Substring(5);
+            else if (rest.StartsWith("wss://", StringComparison.Ordinal))
+                rest = rest.Substring(6);
+            else
+                return false;
+            int end = 0;
+            while (end < rest.Length && rest[end] != '/' && rest[end] != '?' && rest[end] != '#')
+                end++;
+            string host = rest.Substring(0, end);
+            string port = "";
+            if (host.StartsWith("[::1]", StringComparison.Ordinal))
+            {
+                port = host.Substring(5);
+                host = "[::1]";
+            }
+            else
+            {
+                int colon = host.IndexOf(':');
+                if (colon >= 0)
+                {
+                    port = host.Substring(colon);
+                    host = host.Substring(0, colon);
+                }
+                if (!IsHostName(host))
+                    return false;
+            }
+            if (port.Length > 0 && !IsPort(port))
+                return false;
+            return host == "localhost" || host == "127.0.0.1" || host == "[::1]"
+                || (host.Length > 5 && host.EndsWith(".test", StringComparison.Ordinal))
+                || (host.Length > 10 && host.EndsWith(".localhost", StringComparison.Ordinal))
+                || (host.Length > 8 && host.EndsWith(".invalid", StringComparison.Ordinal));
+        }
+
+        /// A host name of lower-case letters, digits, "." and "-" only.
+        static bool IsHostName(string s)
+        {
+            if (s.Length == 0)
+                return false;
+            foreach (char c in s)
+            {
+                if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-'))
+                    return false;
+            }
+            return true;
+        }
+
+        /// ":" and 1 to 5 digits.
+        static bool IsPort(string s)
+        {
+            if (s.Length < 2 || s.Length > 6 || s[0] != ':')
+                return false;
+            for (int i = 1; i < s.Length; i++)
+            {
+                if (s[i] < '0' || s[i] > '9')
+                    return false;
+            }
+            return true;
+        }
+
+        public IWebSocketPeer NewWebSocket() => new GatedWebSocket(this, inner.NewWebSocket());
+
+        public IUdpPeer NewUdp() => inner.NewUdp();
+
+        /// Whether connect_to_url(url) is refused here (and the log told, the first time).
+        bool Refuses(string url)
+        {
+            if (MayOpen(url))
+                return false;
+            if (!said)
+            {
+                said = true;
+                log?.Print("[LoneWolf] relay: live writes off in this build: no login to the live relay (" + Cloud.RELAY_URL
+                           + "), its link is taken as one that cannot open; a test relay (LW_MQTT_URL) is logged in to");
+            }
+            return true;
+        }
+
+        /// The socket under the gate, as it is, but connect_to_url: never called for a URL the gate refuses (the
+        /// socket then stays as Godot's is before any connect_to_url: closed, nothing sent or read).
+        sealed class GatedWebSocket : IWebSocketPeer
+        {
+            readonly LiveRelayGate gate;
+            readonly IWebSocketPeer ws;
+
+            internal GatedWebSocket(LiveRelayGate gate, IWebSocketPeer ws)
+            {
+                this.gate = gate;
+                this.ws = ws;
+            }
+
+            public string[] SupportedProtocols { get => ws.SupportedProtocols; set => ws.SupportedProtocols = value; }
+            public double HeartbeatInterval { get => ws.HeartbeatInterval; set => ws.HeartbeatInterval = value; }
+            public int InboundBufferSize { get => ws.InboundBufferSize; set => ws.InboundBufferSize = value; }
+            public int OutboundBufferSize { get => ws.OutboundBufferSize; set => ws.OutboundBufferSize = value; }
+            public int MaxQueuedPackets { get => ws.MaxQueuedPackets; set => ws.MaxQueuedPackets = value; }
+            public int ConnectToUrl(string url) => gate.Refuses(url) ? ERR_UNAUTHORIZED : ws.ConnectToUrl(url);
+            public void Poll() => ws.Poll();
+            public WsState GetReadyState() => ws.GetReadyState();
+            public int GetAvailablePacketCount() => ws.GetAvailablePacketCount();
+            public byte[] GetPacket() => ws.GetPacket();
+            public int Send(byte[] data) => ws.Send(data);
+            public int GetCurrentOutboundBufferedAmount() => ws.GetCurrentOutboundBufferedAmount();
+            public void Close(int code = 1000, string reason = "") => ws.Close(code, reason);
+            public int GetCloseCode() => ws.GetCloseCode();
+            public string GetCloseReason() => ws.GetCloseReason();
+            public string GetSelectedProtocol() => ws.GetSelectedProtocol();
         }
     }
 }

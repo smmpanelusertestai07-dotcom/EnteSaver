@@ -106,9 +106,23 @@ scripts/cloud.gd 19eeff1 ab0fb96
   test keys 1-3): meta 1, relay_text 6, relay_password 6, login_ready 28, retry_delay 224 (bit for bit),
   refusal 16, closed_as_refused 28, offline_line 35, friend_code 7, echo_overdue 13, match_seed 24, grace 6,
   relay_url 2: Tests/Net.Protocol/Relay/CloudConnectionTests.cs, CloudConnectionGoldenTests (13 tests, THE NODE
-  CHECK's answers among them), CloudConnectionTests (29 tests, frame by frame on Tests/Net.Protocol/Relay/
+  CHECK's answers among them), CloudConnectionTests (33 tests, frame by frame on Tests/Net.Protocol/Relay/
   RelayFakes.cs's FakeWebSocketPeer, FakeNetFactory and FakeServerLink, with FakeClock) and
-  CloudConnectionEnvTests (3: LW_MQTT_URL, the checks' relay logged in to at once, LW_AWAY_GRACE_MS). THE NODE
+  CloudConnectionEnvTests (3: LW_MQTT_URL, the checks' relay logged in to at once, LW_AWAY_GRACE_MS).
+  THE LIVE RELAY GATE (the port's own, PLAN 2.6: dev and test builds never log in to the live relay; review of
+  STEP 2c): LiveRelayGate (Cloud.Connection.cs), the INetFactory RegisterNet (STEP 2e) puts between NetFactory
+  and Cloud with ServerConfig.LiveWrites: while that is off a WebSocket's connect_to_url reaches only a test
+  relay (LiveRelayGate.IsTestRelay: ws:// or wss:// on this machine or at *.test, *.localhost, *.invalid, as
+  ServerConfig.IsTestServer) and answers ERR_UNAUTHORIZED to RELAY_URL before its socket is asked to connect
+  (_connect: a link that could not open), logged once: CloudConnectionTests ADevBuildNeverOpensTheLiveRelay,
+  ABuildWithLiveWritesLogsInToTheLiveRelay, ADevBuildLogsInToATestRelay,
+  ATestRelayIsOnThisMachineOrAtANameNeverOnTheInternet. CATCH-UP data: _tick_room's room join ask takes its
+  name and bundle from GameState.ProfileToShare() (the data lane's rule 1, data 33f93e0 on; until the merge
+  Profile, the line marked "CATCH-UP data: ProfileToShare"), with a test at the merge: a profile that did not
+  verify asks with its name and Godot's "default" bundle.
+  call_deferred runs at the start of the next Process (App's Pump runs before every scene script), one frame
+  later than Godot's message queue at the end of the frame: what a scene script sends leaves a frame later
+  (CATCH-UP foundation: an end-of-frame step of the Pump that runs Cloud's deferred calls). THE NODE
   CHECK (PLAN 7 kind 8): Goldens/Relay/from_unity/relay_login.txt (the CONNECT of a frame of Cloud for each
   golden test key, the phone 13 h behind the server: the explicit CloudConnectionGoldenMaker with
   WA_MAKE_GOLDENS=relay), given to the relay's own code, imported by its path, by Goldens/Relay/
@@ -155,7 +169,10 @@ scripts/cloud.gd 19eeff1 ab0fb96
   relay_session_node.txt: Tests/Net.Protocol/Relay/CloudMqttNodeTests.cs (4 tests: the relay took the session
   and cut no link but at the DISCONNECT; what it sent each phone, read by Cloud's parser, is what the other phone
   said; the session is what this code makes now, but for the CONNECTs' random client ids; the topic rule is the
-  relay's but for 100 emoji: Godot counts a topic's code points, the relay's JavaScript UTF-16 units)
+  relay's but for 100 emoji: Godot counts a topic's code points, the relay's JavaScript UTF-16 units). The answers
+  are tied to the session they are for: check_relay_mqtt.mjs writes the SHA-256 of the session file it read
+  (session_sha256), which the tests hold to the committed relay_session.txt (review of STEP 2d).
+  CloudMqttGoldenTests and CloudMqttNodeTests are [Category("Golden")] (core's IL2CPP golden runner)
   _seal / _unseal's packet layout (0x01 | IV | AES-256-CBC of the JSON, padded | HMAC-SHA256) is pinned by
   goldens: seal 6 (made for STEP 1d from the real _seal; make_crypto.gd keeps a packet while _unseal still
   opens it), opened and made again from the same IV by AesContext and HmacDigest in

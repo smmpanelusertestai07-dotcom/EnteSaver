@@ -694,7 +694,8 @@ namespace WolfArena.Net.Protocol
         /// is set the identity stays absent (Cloud.Identity).
         internal string KeyUnreadable = "";
         /// call_deferred: the calls Process runs at the start of the next frame, in order (Godot runs its queue at
-        /// the end of the frame; ServerApi does the same).
+        /// the end of the frame, so these run one frame later than Godot's: Cloud.Mqtt.cs's header; ServerApi does
+        /// the same).
         readonly List<Action> deferred = new List<Action>();
         /// randf(): Godot's global random number generator (0..1), randomized at start, for the connection's jitter
         /// (retry_delay's r, _on_refused, randf_range in _process). The system's until the foundation lane's
