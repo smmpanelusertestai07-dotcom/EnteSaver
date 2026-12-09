@@ -28,7 +28,8 @@ autoload/game.gd 19eeff1 ab0fb96   Save/GameState.cs: every constant (FOLD too).
     block_lifts, unblock, random_name, clean_name, clean_text, _fold_letter, count_match, record_match, _mode_counts,
     team_mate_name, level, level_progress, mark. apply_settings and start_auto_graphics are the engine half's (the
     hooks ApplySettingsHook, StartAutoGraphicsHook); hud_layout and save_hud_layout the hud lane's; the autotest mode
-    (_load_json and _save_json skip the files) is not ported
+    (_load_json and _save_json skip the files) is not ported. What the carry-over rules add (below): ProfileVerified,
+    ProfileToShare, LevelOf, AfterDeleteMyData, CarryOver.EraseCopies
 scripts/device_restore.gd 19eeff1 93d2704   App/Platform/Platform.cs: per_app_ids (PerAppIds: the package manager has
     canRequestPackageInstalls, Android 8 and newer) and the system calls of phone_id and looks_emulated
     (OS.get_unique_id, OS.get_model_name, Engine.get_architecture_name: UniqueId, Model, ArchitectureName); the rest
@@ -79,3 +80,24 @@ tests/menus_unit.gd 19eeff1 723a866   Tests/Save/MenusUnitTests: _history_left_b
 # told by its package (BuildInfo); in the Editor as Godot's editor binary on a Linux desktop (make
 # Goldens/Save/platform.json again with make_platform.gd when the engine's version changes: its tags, names and
 # off-Android answers).
+# THE CARRY-OVER RULES THAT BIND THE PORTS OF OTHER LANES (the data lane's review fixes; for PLAN 2.5b, which is the
+# integrator's to amend, and for the lanes named):
+#  1. A profile that did not verify never leaves the phone. game.gd keeps only its name; the port keeps it whole and
+#     read-only for the player to see (GameState.ProfileVerified false). What other players are shown and what the
+#     game's servers are sent comes from GameState.ProfileToShare(), never Profile: cloud.gd my_card and my_look (relay
+#     lane) read it, and the level they send is GameState.LevelOf(it), never Level(). device_restore.gd (server lane)
+#     files no copy of the profile while GameState.ProfileReadOnly (_save_due false, no _save): a read-only profile
+#     holds what did not verify, or less than the player has. Tests/Save/ProfileTests:
+#     WhatLeavesThePhoneIsGodotsProfileForEveryGoldenPhone, AProfileThatDidNotVerifyNeverLeavesThePhone.
+#  2. DELETE MY DATA leaves no quarantine copy. settings_account.gd erase_files deletes the files at the top of user://
+#     by extension (SAVE_EXTENSIONS: json, key, bak, tmp, bin), and a copy's is "unreadable-<ms>". Its port (ui lane)
+#     calls CarryOver.EraseCopies(files, root) right after its own deletes and adds the count, then
+#     GameState.AfterDeleteMyData() (forget_everything has reset the settings and the profile by then): a settings or
+#     profile file kept read-only and now gone is written again as on a first run. Every lane quarantines through
+#     CarryOver.Quarantine (relay's net_identity.key, social's chat.json, the server lane's files, the data lane's), so
+#     EraseCopies finds every copy. Tests/Save/CarryOverTests.DeleteMyDataLeavesNoQuarantineCopy, ProfileTests and
+#     SettingsTests DeleteMyData* (on settings_account.gd 19eeff1's erase rule, CarryOverTests.GodotEraseFiles).
+#  3. Open, for the integrator and the owner: the snapshot godot_snapshot_<versionCode>/ (with unity_snapshot_done)
+#     holds the Godot game's profile, settings, identity key and chats too, and PLAN 2.5a says no Unity code ever
+#     deletes it (FileStore refuses). If DELETE MY DATA is to remove it, PLAN 2.5a needs that exception and FileStore
+#     an entry point for it (the data lane's); until then DELETE MY DATA leaves it.

@@ -400,6 +400,176 @@ namespace WolfArena.Save.Tests
                 "nothing to verify with");
         }
 
+        // ------------------------------------------------------------ what leaves the phone (ProfileToShare)
+
+        [Test]
+        public void WhatLeavesThePhoneIsGodotsProfileForEveryGoldenPhone()
+        {
+            // PLAN 2.5b keeps a profile whose signature fails in memory as it reads (the player sees it), but what
+            // other players are shown and the game's server is sent (ProfileToShare: Cloud.my_card, my_look) is what
+            // game.gd holds: for those six, a new install's profile with only the name kept. Godot then saves it over
+            // the file, which stamps created; Unity writes nothing, so created stays 0.
+            Runtime.NeedProfile();
+            GuardTests.InEachCulture(() =>
+            {
+                foreach (string name in Cases.Keys)
+                {
+                    CarryOver.ResetForTests();
+                    var c = (GoldenObject)Cases[name];
+                    GameState gs = Loaded(SettingsTests.Phone(c), TestGuard(null), null);
+                    bool verified = !Equals(c["verified"], false);
+                    Assert.That(gs.ProfileVerified, Is.EqualTo(verified), name + ": verified");
+                    GDict shared = gs.ProfileToShare();
+                    var godot = (GoldenObject)c["loaded"];
+                    if (verified)
+                    {
+                        Assert.That(shared, Is.SameAs(gs.Profile), name + ": the profile itself");
+                        GuardDictTests.AssertTyped(shared, godot["value"], godot["types"], name);
+                        continue;
+                    }
+                    Assert.That((bool)c["godot_saved_over"], name + ": Godot kept only the name");
+                    Assert.That(gs.ProfileReadOnly, name);
+                    Assert.That(shared["created"], Is.EqualTo(0L), name + ": nothing saved, nothing stamped");
+                    GDict stamped = shared.Duplicate(true);
+                    stamped["created"] = ClockUnix;                // (what Godot's save over the file stamps)
+                    GuardDictTests.AssertTyped(stamped, godot["value"], godot["types"], name + ": game.gd's profile");
+                    var held = (GoldenObject)c["loaded_unverified"];
+                    GuardDictTests.AssertTyped(gs.Profile, held["value"], held["types"], name + ": the player still sees the file");
+                    Assert.That(gs.ProfileToShare(), Is.Not.SameAs(shared), name + ": a new dictionary each call");
+                    Assert.That(GameState.LevelOf(shared), Is.EqualTo(1), name);
+                }
+            });
+        }
+
+        [Test]
+        public void AProfileThatDidNotVerifyNeverLeavesThePhone()
+        {
+            // An edited profile (or one from another phone, or in the port a bug): its numbers stay on the phone
+            // whatever the player does next, even what is played since (it cannot be told apart from what did not
+            // verify); the name, a free choice, goes out as it is. A new install's profile (DELETE MY DATA) holds
+            // nothing of the file: it goes out again.
+            Runtime.NeedProfile();
+            var files = new MemoryFiles();
+            Guard guard = TestGuard(null);
+            GameState gs = Loaded(files, guard, null);                // a first run: writable and verified
+            Assert.That(gs.ProfileVerified, Is.True);
+            Assert.That(gs.ProfileToShare(), Is.SameAs(gs.Profile));
+            GDict signed = guard.SignDict(Dict("name", "Old Timer", "matches", 12L, "wins", 5L, "kills", 30L, "xp", 2400L,
+                "name_set", true, "profile_version", 3L));
+            var raw = (GDict)GodotJson.ParseString(GodotJson.Stringify(signed));
+            Assert.That(gs.ApplySavedProfile(raw), Is.True);
+            Assert.That(gs.ProfileVerified, Is.True, "a profile that verifies goes out");
+            Assert.That(gs.ProfileToShare(), Is.SameAs(gs.Profile));
+            Assert.That(GameState.LevelOf(gs.ProfileToShare()), Is.EqualTo(gs.Level()));
+
+            raw["xp"] = 999999.0;                                     // an edited save
+            raw["wins"] = 12.0;
+            raw["friends"] = Dict(Id("friend"), Dict("name", "PAL"));
+            Assert.That(gs.ApplySavedProfile(raw), Is.False);
+            Assert.That(gs.ProfileVerified, Is.False);
+            Assert.That(gs.Profile["xp"], Is.EqualTo(999999L), "the player sees what the file holds");
+            Assert.That(gs.Level(), Is.GreaterThan(1));
+            GDict godot = GameState.DefaultProfile();                 // _apply_saved_profile: only the name is kept
+            godot["name"] = "OLD TIMER";
+            Assert.That(GodotJson.Stringify(gs.ProfileToShare(), "", false), Is.EqualTo(GodotJson.Stringify(godot, "", false)));
+            Assert.That(GameState.LevelOf(gs.ProfileToShare()), Is.EqualTo(1));
+
+            gs.CountMatch("lonewolf");
+            gs.RecordMatch(Dict("won", true, "kills", 3L, "xp", 150L, "mode_id", "lonewolf", "enemy", "RIVAL",
+                "enemy_id", Id("rival"), "score_player", 5L, "score_bot", 2L));
+            gs.AddFriend(Id("buddy"), "BUDDY");
+            gs.Profile["name"] = "NEW NAME";                          // (the name panel sets it)
+            GDict shared = gs.ProfileToShare();
+            godot["name"] = "NEW NAME";
+            Assert.That(GodotJson.Stringify(shared, "", false), Is.EqualTo(GodotJson.Stringify(godot, "", false)),
+                "the new name and nothing else");
+            shared["xp"] = 5L;
+            Assert.That(gs.Profile["xp"], Is.Not.EqualTo(5L), "a copy: changing it changes nothing");
+
+            gs.Profile = GameState.DefaultProfile();                  // DELETE MY DATA: a new install's profile
+            Assert.That(gs.ProfileVerified, Is.True);
+            Assert.That(gs.ProfileToShare(), Is.SameAs(gs.Profile));
+            Assert.That(gs.ProfileReadOnly, Is.True, "until AfterDeleteMyData finds the file gone");
+            Assert.That(GameState.LevelOf(null), Is.EqualTo(1));
+        }
+
+        // ------------------------------------------------------------ DELETE MY DATA (AfterDeleteMyData)
+
+        [Test]
+        public void DeleteMyDataLeavesNoCopyAndTheNewProfileIsSavedAsOnAFirstRun()
+        {
+            // settings_account.gd: forget_everything (a new install's profile), then erase_files, which the ui lane's
+            // port follows with CarryOver.EraseCopies and GameState.AfterDeleteMyData. For each read-only golden
+            // phone: no copy is left, no line is shown, and the guest login's save writes the new profile as on a
+            // first run.
+            Runtime.NeedProfile();
+            foreach (string name in ReadOnlyCases.Keys)
+            {
+                CarryOver.ResetForTests();
+                MemoryFiles files = SettingsTests.Phone((GoldenObject)Cases[name]);
+                GameState gs = Loaded(files, TestGuard(null), null);
+                Assert.That(files.Files.ContainsKey(Copy), name + ": quarantined");
+                Assert.That(gs.Unreadable, Is.Not.Empty, name);
+
+                gs.Profile = GameState.DefaultProfile();               // forget_everything
+                CarryOverTests.GodotEraseFiles(files);
+                Assert.That(files.Files.ContainsKey(Copy), name + ": erase_files' rule alone keeps the copy");
+                Assert.That(CarryOver.EraseCopies(files), Is.EqualTo(1), name);
+                gs.AfterDeleteMyData();
+
+                Assert.That(files.Files, Is.Empty, name + ": nothing of the profile is left");
+                Assert.That(gs.Unreadable, Is.Empty, name + ": no line about a file that is gone");
+                Assert.That(gs.ProfileReadOnly, Is.False, name);
+                files.Ops.Clear();
+                gs.SaveProfile();                                      // the guest login's
+                Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("profile/default.saved.json")), name);
+                Assert.That(files.Ops, Is.EqualTo(new[] { "write " + Tmp, "rename " + Tmp + " " + Path0 }), name);
+            }
+        }
+
+        [Test]
+        public void AfterDeleteMyDataKeepsTheProfileReadOnlyWhileAnythingOfItIsLeft()
+        {
+            Runtime.NeedProfile();
+            // [the golden phone, what goes wrong, whether forget_everything ran]
+            foreach (string[] t in new[] {
+                new[] { "broken", "profile.json is not removed", "reset" },
+                new[] { "broken_with_bak", "profile.json.bak is not removed", "reset" },
+                new[] { "tampered", "exists throws", "reset" },
+                new[] { "tampered", "the profile that did not verify is still in memory", "" } })
+            {
+                string what = t[0] + ", " + t[1];
+                CarryOver.ResetForTests();
+                MemoryFiles files = SettingsTests.Phone((GoldenObject)Cases[t[0]]);
+                var log = new RecordingLog();
+                GameState gs = Loaded(files, TestGuard(log), log);
+                if (t[2] == "reset")
+                    gs.Profile = GameState.DefaultProfile();
+                if (t[1] == "profile.json is not removed")
+                    files.FailRemove.Add(Path0);
+                if (t[1] == "profile.json.bak is not removed")
+                    files.FailRemove.Add(Bak);
+                CarryOverTests.GodotEraseFiles(files);
+                CarryOver.EraseCopies(files);
+                if (t[1] == "exists throws")
+                    files.Throws = (op, path) => op == "exists";
+                Assert.DoesNotThrow(() => gs.AfterDeleteMyData(), what);
+                files.Throws = null;
+                Assert.That(gs.ProfileReadOnly, Is.True, what);
+                SortedDictionary<string, byte[]> before = files.Snapshot();
+                files.Ops.Clear();
+                gs.SaveProfile();
+                Assert.That(files.Ops, Is.Empty, what + ": nothing written");
+                Assert.That(files.Files.Keys, Is.EquivalentTo(before.Keys), what);
+            }
+
+            // Without a Guard nothing is ever signed: the profile stays read-only (and SaveProfile writes nothing).
+            var none = new GameState(new MemoryFiles(), Clock(), null, null);
+            none.LoadProfile();
+            none.AfterDeleteMyData();
+            Assert.That(none.ProfileReadOnly, Is.True);
+        }
+
         [Test]
         public void AMissingFileIsAFirstRunWhoseFirstSaveStampsCreated()
         {

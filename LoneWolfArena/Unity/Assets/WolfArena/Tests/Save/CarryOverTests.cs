@@ -4,7 +4,8 @@
 // log that throws cannot stop the copy), Lines, MayWrite, and ReadJson (game.gd read_json with the quarantine; a store
 // that throws is a file that could not be read) against the Godot-made settings files of Goldens/Save/settings/
 // (make_save.gd, Godot 4.7.2, pin 19eeff1). ReadJson needs the foundation lane's GDict and GodotJson: its tests are
-// skipped until they are merged (Runtime.NeedJson); Quarantine needs nothing of it.
+// skipped until they are merged (Runtime.NeedJson); Quarantine needs nothing of it. EraseCopies against
+// settings_account.gd erase_files' rule (GodotEraseFiles): DELETE MY DATA leaves no quarantine copy.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -249,6 +250,142 @@ namespace WolfArena.Save.Tests
             Assert.That(CarryOver.MIGRATION_WINDOW, Is.True);
             Assert.That(CarryOver.NOTICE, Is.EqualTo("Your saved data could not be read; nothing was changed"));
         }
+
+        // ------------------------------------------------------------ DELETE MY DATA (EraseCopies)
+
+        /// settings_account.gd SAVE_EXTENSIONS at the pin 19eeff1: what its erase_files deletes at the top of root.
+        /// erase_files is the ui lane's to port; these tests need only its rule (GodotEraseFiles).
+        internal static readonly string[] SaveExtensions = { "json", "key", "bak", "tmp", "bin" };
+
+        /// erase_files' own deletes (CacheCleaner's folders aside): every file at the top of root whose get_extension()
+        /// (what follows the name's last ".") is one of SaveExtensions. Returns how many went.
+        internal static int GodotEraseFiles(IFileStore files, string root = "user://")
+        {
+            int n = 0;
+            foreach (string f in files.List(root))
+            {
+                int dot = f.LastIndexOf('.');
+                if (Array.IndexOf(SaveExtensions, dot < 0 ? "" : f.Substring(dot + 1)) >= 0 && files.Remove(root + f))
+                    n++;
+            }
+            return n;
+        }
+
+        [Test]
+        public void DeleteMyDataLeavesNoQuarantineCopy()
+        {
+            // A phone where every lane quarantined its Godot file (PLAN 2.5b): the profile (twice: its bytes changed
+            // between two starts), the settings and their .bak, the identity key, the chats, the restore state and the
+            // match to resume. Godot's erase_files deletes the saves by their extension, and a copy's is
+            // "unreadable-<ms>": every copy, the profile, the key and the chats in them, would stay.
+            var files = new MemoryFiles();
+            string[] saves = { "user://profile.json", "user://settings.json", "user://settings.json.bak",
+                "user://net_identity.key", "user://chat.json", "user://restore_state.json", "user://match_resume.bin" };
+            foreach (string s in saves)
+                files.Files[s] = Bytes(s + " as Godot wrote it");
+            files.Files["user://restore_forget.owed"] = Bytes("owed");   // (erase_files keeps it: a forget still owed)
+            files.Files["user://notes.txt"] = Bytes("not the game's save");
+            files.Files["user://logs/godot.log"] = Bytes("log");
+            files.Files["user://sub/restore_state.json.unreadable-1"] = Bytes("a sub-folder's");
+            files.Files["user://settings.json.unreadable-"] = Bytes("looks like one");
+            files.Files["user://settings.json.unreadable-x3"] = Bytes("looks like one");
+            var copies = new List<string>();
+            foreach (string s in saves)
+                copies.Add(CarryOver.Quarantine(files, Clock(), null, s, "test"));
+            files.Files["user://profile.json"] = Bytes("profile.json as the next start found it");
+            copies.Add(CarryOver.Quarantine(files, Clock(Now + 86400000L), null, "user://profile.json", "test again"));
+            copies.Add(CarryOver.Quarantine(files, Clock(), null, "user://restore_forget.owed", "test"));
+            Assert.That(copies, Has.None.EqualTo(""));
+            Assert.That(copies, Is.Unique);
+            Assert.That(CarryOver.Lines().Count, Is.EqualTo(9));
+
+            Assert.That(GodotEraseFiles(files), Is.EqualTo(saves.Length), "erase_files deletes every save");
+            foreach (string copy in copies)
+                Assert.That(files.Files.ContainsKey(copy), copy + ": Godot's rule alone keeps it");
+
+            files.Ops.Clear();
+            Assert.That(CarryOver.EraseCopies(files), Is.EqualTo(copies.Count));
+            foreach (string name in files.List("user://"))
+                Assert.That(CarryOver.IsCopy(name), Is.False, name + ": no copy is left at the top");
+            Assert.That(files.Files.Keys, Is.EquivalentTo(new[] { "user://restore_forget.owed", "user://notes.txt",
+                "user://logs/godot.log", "user://sub/restore_state.json.unreadable-1", "user://settings.json.unreadable-",
+                "user://settings.json.unreadable-x3" }), "nothing else is touched");
+            var removed = new List<string>();
+            foreach (string copy in copies)
+                removed.Add("remove " + copy);
+            Assert.That(files.Ops, Is.EquivalentTo(removed), "it removes the copies and nothing else");
+            Assert.That(CarryOver.Lines(), Is.EqualTo(new[] { "restore_forget.owed: test" }),
+                "only the line of a file still there (erase_files keeps it) is shown");
+            Assert.That(CarryOver.EraseCopies(files), Is.EqualTo(0), "a second erase finds none");
+        }
+
+        [Test]
+        public void ACopyIsNamedAfterItsFileAndADigitsTail()
+        {
+            foreach (string name in new[] { "profile.json.unreadable-1780000000500", "settings.json.bak.unreadable-1",
+                "net_identity.key.unreadable-42", "x.unreadable-1.unreadable-2", "restore_forget.owed.unreadable-7" })
+                Assert.That(CarryOver.IsCopy(name), Is.True, name);
+            foreach (string name in new[] { "profile.json", "profile.json.unreadable-", "profile.json.unreadable-12a",
+                ".unreadable-12", "profile.json.unreadable-12.tmp", "sub/profile.json.unreadable-12", "", null,
+                "profile.json.UNREADABLE-12", "profile.json.unreadable-1١" })
+                Assert.That(CarryOver.IsCopy(name), Is.False, name ?? "null");
+            var files = new MemoryFiles();
+            files.Files[Settings] = Bytes("x");
+            string copy = CarryOver.Quarantine(files, Clock(), null, Settings, "t");
+            Assert.That(CarryOver.IsCopy(copy.Substring("user://".Length)), Is.True, "what Quarantine makes is a copy");
+        }
+
+        [Test]
+        public void EraseCopiesKeepsWhatTheStoreDoesNotRemoveAndItsLine()
+        {
+            // FileStore writes nothing in a run whose snapshot could not be made (PLAN 2.5a): a copy it does not remove
+            // stays, and with it its file's line (the error stays true); a store that throws stops nothing.
+            var files = new MemoryFiles();
+            foreach (string s in new[] { "user://profile.json", "user://chat.json", "user://settings.json" })
+                files.Files[s] = Bytes(s);
+            string profile = CarryOver.Quarantine(files, Clock(), null, "user://profile.json", "p");
+            string chat = CarryOver.Quarantine(files, Clock(), null, "user://chat.json", "c");
+            string settings = CarryOver.Quarantine(files, Clock(), null, "user://settings.json", "s");
+            Assert.That(GodotEraseFiles(files), Is.EqualTo(3));
+            files.FailRemove.Add(profile);
+            files.Throws = (op, path) => op == "remove" && path == chat;
+            int n = -1;
+            Assert.DoesNotThrow(() => n = CarryOver.EraseCopies(files));
+            Assert.That(n, Is.EqualTo(1));
+            Assert.That(files.Files.Keys, Is.EquivalentTo(new[] { profile, chat }));
+            Assert.That(files.Files.ContainsKey(settings), Is.False);
+            Assert.That(CarryOver.Lines(), Is.EqualTo(new[] { "profile.json: p", "chat.json: c" }));
+
+            // A folder that cannot be listed: nothing erased, every line kept.
+            files.FailRemove.Clear();
+            files.Throws = (op, path) => op == "list";
+            Assert.DoesNotThrow(() => n = CarryOver.EraseCopies(files));
+            Assert.That(n, Is.EqualTo(0));
+            Assert.That(CarryOver.Lines().Count, Is.EqualTo(2));
+            files.Throws = null;
+            Assert.That(CarryOver.EraseCopies(files), Is.EqualTo(2));
+            Assert.That(files.Files, Is.Empty);
+            Assert.That(CarryOver.Lines(), Is.Empty);
+            Assert.That(CarryOver.EraseCopies(null), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void EraseCopiesWorksOnTheFolderItIsGiven()
+        {
+            // erase_files(root) takes the folder (user:// in the game): EraseCopies takes the same one, at its top only.
+            var files = new MemoryFiles();
+            files.Files["user://erase_check/profile.json"] = Bytes("p");
+            files.Files["user://profile.json"] = Bytes("q");
+            string inside = CarryOver.Quarantine(files, Clock(), null, "user://erase_check/profile.json", "inside");
+            string top = CarryOver.Quarantine(files, Clock(), null, "user://profile.json", "top");
+            Assert.That(inside, Is.EqualTo("user://erase_check/profile.json.unreadable-1780000000500"));
+            Assert.That(GodotEraseFiles(files, "user://erase_check/"), Is.EqualTo(1));
+            Assert.That(CarryOver.EraseCopies(files, "user://erase_check"), Is.EqualTo(1));
+            Assert.That(files.Files.Keys, Is.EquivalentTo(new[] { "user://profile.json", top }));
+            Assert.That(CarryOver.Lines(), Is.EqualTo(new[] { "profile.json: top" }));
+        }
+
+        static byte[] Bytes(string text) => new System.Text.UTF8Encoding(false).GetBytes(text);
 
         // ------------------------------------------------------------ ReadJson (game.gd read_json + PLAN 2.5b)
 

@@ -523,6 +523,49 @@ namespace WolfArena.Save.Tests
             Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings/default.saved.json")), "as on a new install: no unknown keys");
         }
 
+        [Test]
+        public void DeleteMyDataLeavesNoCopyAndTheNewSettingsAreSavedAsOnAFirstRun()
+        {
+            // settings_account.gd: forget_everything (reset_settings), then erase_files, which the ui lane's port
+            // follows with CarryOver.EraseCopies and GameState.AfterDeleteMyData. A read-only settings file gone with
+            // its .bak and its copy leaves nothing to protect: the new install's settings are written from then on.
+            // One the store did not remove stays read-only, and its line stays.
+            Runtime.Need();
+            var cases = (GoldenObject)Expected["cases"];
+            foreach (string name in ReadOnlyCases)
+            {
+                foreach (bool refused in new[] { false, true })
+                {
+                    string what = name + (refused ? ", settings.json not removed" : "");
+                    CarryOver.ResetForTests();
+                    MemoryFiles files = Phone((GoldenObject)cases[name]);
+                    GameState gs = Loaded(files, null);
+                    Assert.That(files.Files.ContainsKey(Copy), what + ": quarantined");
+                    gs.ResetSettings();                                    // forget_everything
+                    if (refused)
+                        files.FailRemove.Add(Path0);
+                    CarryOverTests.GodotEraseFiles(files);
+                    Assert.That(files.Files.ContainsKey(Copy), what + ": erase_files' rule alone keeps the copy");
+                    Assert.That(CarryOver.EraseCopies(files), Is.EqualTo(1), what);
+                    gs.AfterDeleteMyData();
+
+                    Assert.That(gs.SettingsReadOnly, Is.EqualTo(refused), what);
+                    Assert.That(gs.Unreadable.Count, Is.EqualTo(refused ? 1 : 0), what);
+                    SortedDictionary<string, byte[]> before = files.Snapshot();
+                    files.Ops.Clear();
+                    gs.PersistSettings();
+                    if (refused)
+                    {
+                        Assert.That(files.Ops, Is.Empty, what + ": nothing written");
+                        Assert.That(files.Files[Path0], Is.EqualTo(before[Path0]), what);
+                        continue;
+                    }
+                    Assert.That(files.Files.Keys, Is.EqualTo(new[] { Path0 }), what);
+                    Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings/default.saved.json")), what + ": as on a new install");
+                }
+            }
+        }
+
         // ------------------------------------------------------------ the accessors (names.json)
 
         [Test]

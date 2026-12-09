@@ -13,7 +13,9 @@
 // _sanitize_profile with _history_entry, _count, _flag, _player_map, _id_list and _blocked_list, save_profile, the
 // friends and blocks, count_match, record_match, _mode_counts, team_mate_name, level, level_progress, clean_name,
 // clean_text, _fold_letter, random_name, mode_name, rounds_to_win, team_type, set_team_type, is_player_id,
-// avatar_ids, mark). hud_layout and save_hud_layout are the hud lane's. Goldens: Goldens/Save/settings/, profile/,
+// avatar_ids, mark), with what the carry-over rules add: ProfileVerified and ProfileToShare (a profile that did not
+// verify never leaves the phone), CarryOver.EraseCopies and AfterDeleteMyData (DELETE MY DATA leaves no quarantine
+// copy). hud_layout and save_hud_layout are the hud lane's. Goldens: Goldens/Save/settings/, profile/,
 // game_constants.json, names.json (make_save.gd, Godot 4.7.2); tests: Tests/Save/CarryOverTests.cs,
 // SettingsConstantsTests.cs, SettingsTests.cs, ProfileTests.cs, ProfileRulesTests.cs.
 using System;
@@ -308,6 +310,9 @@ namespace WolfArena.Save
         /// Fail closed, as the settings: true until LoadAll has read and checked the profile file.
         bool profileReadOnly = true;
         bool profileNotSavedSaid;
+        /// False while Profile holds data whose signature failed (ProfileVerified); set false before any of it is
+        /// taken in.
+        bool profileVerified = true;
         GDict lastResult, teamMatch, roomRules;
         readonly HashSet<string> marks = new HashSet<string>(StringComparer.Ordinal);     // _marks
 
@@ -335,9 +340,11 @@ namespace WolfArena.Save
         /// game.gd settings, as LoadAll read them. Values: long, bool, string (the types of DEFAULT_SETTINGS).
         public GDict Settings => settings ??= new GDict();
         /// game.gd profile: a new install's (DefaultProfile()) until LoadAll has read profile.json, then what it holds
-        /// (verified, migrated, merged and sanitized: LoadProfile). Values: long, bool, string, GDict and List<object>
-        /// (the types of DEFAULT_PROFILE). Setting it (DELETE MY DATA: a new install's profile; null is one too) also
-        /// forgets the file's unknown keys, as a new install has none; a read-only profile stays read-only.
+        /// (verified, migrated, merged and sanitized: LoadProfile; one whose signature failed as it reads, which
+        /// never leaves the phone: ProfileToShare). Values: long, bool, string, GDict and List<object> (the types of
+        /// DEFAULT_PROFILE). Setting it (DELETE MY DATA: a new install's profile; null is one too) also forgets the
+        /// file's unknown keys, as a new install has none, and counts as verified (nothing of the file is in it); a
+        /// read-only profile stays read-only until AfterDeleteMyData finds its file gone.
         public GDict Profile
         {
             get => profile ??= DefaultProfile();
@@ -345,7 +352,35 @@ namespace WolfArena.Save
             {
                 profile = value ?? DefaultProfile();
                 profileUnknown = new GDict();
+                profileVerified = true;
             }
+        }
+
+        /// False while Profile holds a profile.json whose signature failed (missing, malformed or not this phone's
+        /// key: an edited file, one from another phone, or in the port more likely a port bug), taken in as it reads
+        /// (PLAN 2.5b; game.gd keeps only its name). True for a verified file, a new install's profile, and the
+        /// defaults kept in place of a file that could not be read. While it is false the profile is read-only too.
+        public bool ProfileVerified => profileVerified;
+
+        /// The profile as it may leave the phone: what other players are shown and what the game's server is sent.
+        /// Profile itself while ProfileVerified (read it, never change it); else what game.gd's profile holds after
+        /// a signature that fails (_apply_saved_profile: a new install's profile with only the name kept, sanitized),
+        /// with the player's current name: a new dictionary each call. So numbers that did not verify (the level,
+        /// the career, the modes' numbers, HISTORY) never reach anyone, as in Godot, while the player still sees
+        /// what the file holds. THE RULE for the ports that read the profile for anyone else (PLAN 2.5b; the relay
+        /// and server lanes; Tools/ported_from/data.txt): Cloud.my_card and my_look read this, never Profile, and
+        /// take the level from LevelOf(it), never Level(); DeviceRestore files no copy of the profile (_save_due
+        /// false, no _save) while ProfileReadOnly: a read-only profile holds what did not verify (a copy would launder
+        /// an edit into a profile the restore signs) or less than the player has (a copy would replace the server's
+        /// copy of the player's progress).
+        public GDict ProfileToShare()
+        {
+            if (profileVerified)
+                return Profile;
+            GDict shared = DefaultProfile();
+            shared["name"] = AsText(Profile.Get("name"));
+            Sanitize(shared);
+            return shared;
         }
         public GDict HudLayout => throw new NotImplementedException();
         /// game.gd last_result: the result RecordMatch was given last (the results screen); {} until then, never null.
@@ -446,7 +481,8 @@ namespace WolfArena.Save
 
         /// Every setting as on a new install (DELETE MY DATA): the defaults, the fixed behaviour, AUTO graphics
         /// measuring this phone again, applied at once. Like Godot's it writes nothing; the settings file's unknown
-        /// keys go too (a new install has none); a read-only settings file stays read-only.
+        /// keys go too (a new install has none); a read-only settings file stays read-only until AfterDeleteMyData
+        /// finds it gone.
         public void ResetSettings()
         {
             settings = DefaultSettings();
@@ -455,6 +491,43 @@ namespace WolfArena.Save
             if (GV.Truthy(settings["graphics_auto"]))
                 StartAutoGraphics();
             ApplySettings();
+        }
+
+        /// DELETE MY DATA once its files are gone: the ui lane's port of settings_account.gd calls it after erase_files
+        /// and CarryOver.EraseCopies (forget_everything has already given the settings and the profile a new
+        /// install's values: ResetSettings, Profile). A settings or profile file kept read-only (quarantined, or newer
+        /// than this build) that is gone now with its .bak leaves nothing to protect, so from now on the new install's
+        /// settings and profile are written as on a first run (the guest login saves the new profile), without the
+        /// gone file's unknown keys. One still there (the store refused its deletion: FileStore writes nothing in a
+        /// run whose snapshot could not be made) stays read-only, and so does a profile holding what did not verify
+        /// (it is never signed by this build) or one without a Guard; a store that throws keeps it read-only.
+        public void AfterDeleteMyData()
+        {
+            if (settingsReadOnly && FileGone(SETTINGS_PATH))
+            {
+                settingsReadOnly = false;
+                settingsNotSavedSaid = false;
+                settingsUnknown = new GDict();
+            }
+            if (profileReadOnly && profileVerified && guard != null && FileGone(PROFILE_PATH))
+            {
+                profileReadOnly = false;
+                profileNotSavedSaid = false;
+                profileUnknown = new GDict();
+            }
+        }
+
+        /// Whether a save and its .bak are both gone (a store that throws: not gone).
+        bool FileGone(string path)
+        {
+            try
+            {
+                return !files.Exists(path) && !files.Exists(path + ".bak");
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         /// game.gd apply_settings() (the frame cap, the audio buses) and start_auto_graphics() (PerfGovernor's first
@@ -791,7 +864,10 @@ namespace WolfArena.Save
         }
 
         /// The player's level: 1 + whole XP_PER_LEVELs of XP.
-        public int Level() => ToInt32(1 + IntOr(Profile.Get("xp"), 0) / XP_PER_LEVEL);
+        public int Level() => LevelOf(Profile);
+
+        /// The level of profile p (Level() is Profile's): what Cloud's card and look take from ProfileToShare().
+        public static int LevelOf(GDict p) => ToInt32(1 + IntOr(p?.Get("xp"), 0) / XP_PER_LEVEL);
 
         /// How far into the level the player is, 0 <= p < 1 (the level bar).
         public double LevelProgress() => (double)(IntOr(Profile.Get("xp"), 0) % XP_PER_LEVEL) / XP_PER_LEVEL;
@@ -1088,7 +1164,8 @@ namespace WolfArena.Save
         /// missing, malformed or does not match (an edited file, or one from another phone: the key is this device's;
         /// in the port, more likely a port bug), and one whose profile_version is above this version's are
         /// quarantined (a copy) and read-only: in memory what could be read (the file's data, verified or not,
-        /// migrated and sanitized; a failed signature still flags "save", as Godot's), never saved over the file.
+        /// migrated and sanitized; a failed signature still flags "save", as Godot's), never saved over the file; what
+        /// did not verify never leaves the phone either (ProfileVerified false: ProfileToShare is Godot's profile).
         /// The file's unknown keys are kept and written back, signed. A missing file, or an empty object, is a first
         /// run (nothing to lose): a new install's profile, written at its first save. Fail closed: read-only from the
         /// first line on, writable only on the last, and the quarantine comes before the file's data is taken in, so
@@ -1100,6 +1177,7 @@ namespace WolfArena.Save
             profileReadOnly = true;
             profile = DefaultProfile();
             profileUnknown = new GDict();
+            profileVerified = true;                    // (a new install's: nothing of a file in it yet)
             if (guard == null)
                 return;
             GDict raw = CarryOver.ReadJson(files, clock, Log, PROFILE_PATH, out bool unreadable, out string readFrom);
@@ -1118,6 +1196,7 @@ namespace WolfArena.Save
                 if (!Verified(check))
                 {
                     readOnly = true;                   // PLAN 2.5b: a file that fails to verify is read-only
+                    profileVerified = false;           // (and never leaves the phone: ProfileToShare)
                     CarryOver.Quarantine(files, clock, Log, readFrom, SignatureProblem(raw));
                 }
                 ApplyVerified(check);
@@ -1129,15 +1208,18 @@ namespace WolfArena.Save
         /// brought up to this version, merged (keys this version does not know and wrongly typed values stay out of
         /// Profile; the unknown keys are kept to write back) and sanitized; returns whether the signature matched.
         /// One that does not match flags "save" (Guard) and, unlike Godot's, which keeps only its name, is taken in as
-        /// it reads (PLAN 2.5b: nothing is reset in the migration window), the profile then read-only: what did not
-        /// verify is never signed by this build.
+        /// it reads (PLAN 2.5b: nothing is reset in the migration window), the profile then read-only and unverified:
+        /// what did not verify is never signed by this build and never leaves the phone (ProfileToShare).
         internal bool ApplySavedProfile(GDict raw)
         {
             if (guard == null)
                 throw new InvalidOperationException("GameState has no Guard: a saved profile cannot be verified");
             GDict check = guard.VerifyDict(raw ?? new GDict());
             if (!Verified(check))
+            {
                 profileReadOnly = true;
+                profileVerified = false;
+            }
             return ApplyVerified(check);
         }
 
@@ -1198,9 +1280,11 @@ namespace WolfArena.Save
         /// players, blocks and HISTORY checked entry by entry (valid ids each once, names cleaned, at most their
         /// MAX_*). A value of another type (a profile set by hand) reads as its default; a name that is not a text
         /// reads as str() of it (Godot 4's String() of one stops _sanitize_profile half way with a script error).
-        internal void SanitizeProfile()
+        internal void SanitizeProfile() => Sanitize(Profile);
+
+        /// _sanitize_profile on any profile dictionary (SanitizeProfile: on Profile).
+        static void Sanitize(GDict p)
         {
-            GDict p = Profile;
             string n = Clean(AsText(p.Get("name")), NAME_MAX);
             p["name"] = n != "" ? n : "ROOKIE";
             p["bundle"] = SaveTables.BundleInfoId(AsText(p.Get("bundle")));
@@ -1599,7 +1683,8 @@ namespace WolfArena.Save
     }
 
     /// PLAN 2.5's carry-over guards, for every lane that reads a file the Godot game wrote (the data lane fills
-    /// it; relay, server, social and hud call it). Nothing here ever deletes or changes the original file.
+    /// it; relay, server, social and hud call it). Nothing here ever deletes or changes the original file; its
+    /// copies go only when the player asks DELETE MY DATA (EraseCopies).
     public static class CarryOver
     {
         /// True until the integrator ends the migration window (PLAN 2.5b): no new identity key, no reset
@@ -1607,9 +1692,12 @@ namespace WolfArena.Save
         public const bool MIGRATION_WINDOW = true;
         /// The words the settings panel and the lobby show while Unreadable has a line (PLAN 2.5b).
         public const string NOTICE = "Your saved data could not be read; nothing was changed";
+        /// What a quarantine copy's name adds to its file's: <name>.unreadable-<unix ms>.
+        public const string COPY_MARK = ".unreadable-";
 
         static readonly object Gate = new object();
-        static readonly List<string> Remembered = new List<string>();
+        /// This run's quarantined files, oldest first: the user path and the line Lines() shows.
+        static readonly List<KeyValuePair<string, string>> Remembered = new List<KeyValuePair<string, string>>();
 
         /// Copies user://<path> to <path>.unreadable-<unix ms>, logs "[LoneWolf] unreadable <path> <why>",
         /// remembers "<path>: <why>" for the UI's error, and returns the copy's user:// path.
@@ -1627,8 +1715,8 @@ namespace WolfArena.Save
             string line = name + ": " + (why ?? "");
             lock (Gate)
             {
-                if (!Remembered.Contains(line))
-                    Remembered.Add(line);
+                if (Remembered.FindIndex(r => r.Value == line) < 0)
+                    Remembered.Add(new KeyValuePair<string, string>(userPath ?? "", line));
             }
             string copy = KeepACopy(files, clock, userPath, out string said, out bool kept);
             log?.Print("[LoneWolf] unreadable " + name + " " + (why ?? ""));
@@ -1672,7 +1760,7 @@ namespace WolfArena.Save
             {
                 for (int tries = 0; tries < 1000; tries++, ms++)
                 {
-                    string copy = userPath + ".unreadable-" + ms.ToString(CultureInfo.InvariantCulture);
+                    string copy = userPath + COPY_MARK + ms.ToString(CultureInfo.InvariantCulture);
                     if (files.Exists(copy))
                         continue;
                     if (!files.WriteBytes(copy, bytes))
@@ -1699,7 +1787,7 @@ namespace WolfArena.Save
         {
             int slash = userPath.LastIndexOf('/');
             string folder = userPath.Substring(0, slash + 1);          // "user://" (or "user://sub/")
-            string prefix = userPath.Substring(slash + 1) + ".unreadable-";
+            string prefix = userPath.Substring(slash + 1) + COPY_MARK;
             try
             {
                 string[] listed = files.List(folder);
@@ -1752,10 +1840,11 @@ namespace WolfArena.Save
         static string Thrown(Exception e) => " (" + e.GetType().Name + ": " + e.Message + ")";
 
         /// Every "<path>: <why>" quarantined in this run (GameState.Unreadable shows them), oldest first; a copy.
+        /// After DELETE MY DATA (EraseCopies) only the lines of files still there.
         public static List<string> Lines()
         {
             lock (Gate)
-                return new List<string>(Remembered);
+                return Remembered.ConvertAll(r => r.Value);
         }
 
         /// Tests only: forgets this run's lines.
@@ -1763,6 +1852,89 @@ namespace WolfArena.Save
         {
             lock (Gate)
                 Remembered.Clear();
+        }
+
+        /// Whether a file name (no folder) is a quarantine copy's: <name>.unreadable-<digits>, <name> not empty.
+        public static bool IsCopy(string fileName)
+        {
+            if (string.IsNullOrEmpty(fileName) || fileName.IndexOf('/') >= 0)
+                return false;
+            int at = fileName.LastIndexOf(COPY_MARK, StringComparison.Ordinal);
+            return at > 0 && DigitsFrom(fileName, at + COPY_MARK.Length);
+        }
+
+        /// DELETE MY DATA's half for the quarantine copies: the ui lane's port of settings_account.gd erase_files
+        /// calls it right after its own deletes (with the same root) and adds what it returns to its count. Godot's
+        /// erase_files deletes a file at the top of user:// by its extension (SAVE_EXTENSIONS: json, key, bak, tmp,
+        /// bin), and get_extension of a copy's name is "unreadable-<ms>", so that rule alone keeps every copy
+        /// Quarantine made, and with them the profile, the settings, the identity key and the chats the player asked
+        /// to delete (settings_account.gd DELETE_TEXT). This removes every file at the top of `root` (user:// in the
+        /// game: every Godot save sits there, and so does each copy, beside its file) named <name>.unreadable-<digits>,
+        /// then forgets this run's line of each file that is gone with all its copies (Unreadable, and the error the
+        /// UI shows, are about files no longer there). Returns how many copies went. A copy the store does not
+        /// remove (FileStore writes nothing in a run whose snapshot could not be made) stays, and so does its file's
+        /// line; a store that throws throws nothing out of here. Nothing else is touched: not the saves themselves
+        /// (erase_files'), not a file whose name only looks like a copy's, not a sub-folder, never a snapshot
+        /// (godot_snapshot_<versionCode>/: PLAN 2.5a; what DELETE MY DATA does with it is the integrator's to say).
+        public static int EraseCopies(IFileStore files, string root = "user://")
+        {
+            if (files == null)
+                return 0;
+            string folder = string.IsNullOrEmpty(root) ? "user://" : root;
+            if (!folder.EndsWith("/", StringComparison.Ordinal))
+                folder += "/";
+            int erased = 0;
+            string[] listed;
+            try
+            {
+                listed = files.List(folder);
+            }
+            catch (Exception)
+            {
+                listed = null;                  // (nothing listed: nothing erased, every line kept)
+            }
+            foreach (string name in listed ?? new string[0])
+            {
+                if (!IsCopy(name))
+                    continue;
+                try
+                {
+                    if (files.Remove(folder + name))
+                        erased++;
+                }
+                catch (Exception)
+                {
+                    // (kept: the store let an error through; the file's line stays)
+                }
+            }
+            lock (Gate)
+                Remembered.RemoveAll(r => Gone(files, r.Key));
+            return erased;
+        }
+
+        /// Whether a quarantined file and every copy of it are gone (a store that throws: not gone).
+        static bool Gone(IFileStore files, string userPath)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(userPath) || files.Exists(userPath))
+                    return false;
+                int slash = userPath.LastIndexOf('/');
+                string prefix = userPath.Substring(slash + 1) + COPY_MARK;
+                string[] listed = files.List(userPath.Substring(0, slash + 1));
+                if (listed == null)
+                    return false;
+                foreach (string n in listed)
+                {
+                    if (n != null && n.StartsWith(prefix, StringComparison.Ordinal) && DigitsFrom(n, prefix.Length))
+                        return false;
+                }
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         /// PLAN 2.5c: a file is written back only when its version is not newer than this build knows.

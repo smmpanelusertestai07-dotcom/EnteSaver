@@ -88,12 +88,12 @@ namespace WolfArena.Save.Tests
 
     /// user:// in memory, as Godot's FileAccess and DirAccess treat the saves: ReadText decodes UTF-8 and skips a
     /// byte order mark (Godot's String.parse_utf8 does), WriteText writes UTF-8 without one (store_string), Rename
-    /// replaces its target. FailWrite, FailRename (by source) and FailRead make those calls fail; ReadBack, when set,
-    /// changes what ReadText returns (a store that reads back other bytes). Throws, when set, makes a call throw an
-    /// IOException where it returns true for (op, path), op being "exists", "read" (ReadText, ReadBytes), "write",
-    /// "rename" (by source), "remove" or "list": a store that lets an I/O error through, which IFileStore's
-    /// contract (null or false) does not allow, so the guards must hold against it. Ops lists every call that
-    /// changes a file, in order, also one that then fails or throws: "write <path>", "rename <from> <to>",
+    /// replaces its target. FailWrite, FailRename (by source), FailRemove and FailRead make those calls fail;
+    /// ReadBack, when set, changes what ReadText returns (a store that reads back other bytes). Throws, when set,
+    /// makes a call throw an IOException where it returns true for (op, path), op being "exists", "read" (ReadText,
+    /// ReadBytes), "write", "rename" (by source), "remove" or "list": a store that lets an I/O error through, which
+    /// IFileStore's contract (null or false) does not allow, so the guards must hold against it. Ops lists every call
+    /// that changes a file, in order, also one that then fails or throws: "write <path>", "rename <from> <to>",
     /// "remove <path>".
     internal sealed class MemoryFiles : IFileStore
     {
@@ -102,6 +102,7 @@ namespace WolfArena.Save.Tests
         public readonly SortedDictionary<string, byte[]> Files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
         public readonly HashSet<string> FailWrite = new HashSet<string>(StringComparer.Ordinal);
         public readonly HashSet<string> FailRename = new HashSet<string>(StringComparer.Ordinal);
+        public readonly HashSet<string> FailRemove = new HashSet<string>(StringComparer.Ordinal);
         public readonly HashSet<string> FailRead = new HashSet<string>(StringComparer.Ordinal);
         public readonly List<string> Ops = new List<string>();
         public Func<string, string, string> ReadBack;
@@ -159,7 +160,7 @@ namespace WolfArena.Save.Tests
         {
             Ops.Add("remove " + userPath);
             ThrowIf("remove", userPath);
-            return Files.Remove(userPath);
+            return !FailRemove.Contains(userPath) && Files.Remove(userPath);
         }
 
         public string[] List(string userDirPath)
