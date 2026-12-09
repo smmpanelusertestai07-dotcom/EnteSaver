@@ -16,8 +16,8 @@ prints the notices to the system log, logcat on Android, at start): the port of 
 written) prints, in this order, the game's own line ("an original game ... except the parts credited
 below"), the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, "Made with Unity" (the engine),
 then every NOTICE entry below with its copyright lines, then the licence texts: the Apache License 2.0
-(with the LLVM Exceptions for libc++), the MIT licence (RadeonRays, the Sobol sampler, musl, the Godot
-Engine, Grisu2), NVIDIA's FXAA licence (its conditions and disclaimer word for word), the Boost and zlib
+(with the LLVM Exceptions for libc++), the MIT licence (the Godot Engine, RadeonRays, the Sobol sampler,
+musl, Grisu2), NVIDIA's FXAA licence (its conditions and disclaimer word for word), the Boost and zlib
 licences, the Unicode License v3 (word for word). The texts come from the packages' own "Third Party
 Notices" and LICENSE files (Library/PackageCache), for the Android libraries the Apache License 2.0, and
 for the Unicode License v3 WolfArena.Core's GodotNotices.UnicodeLicenseV3 (GodotNotices.cs also lists the
