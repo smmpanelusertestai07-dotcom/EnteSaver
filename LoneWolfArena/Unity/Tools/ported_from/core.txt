@@ -10,8 +10,10 @@ project.godot 19eeff1 fc3a8b7
   window/handheld/orientation 4 (sensor landscape): ProjectSetup.ApplyPlayer. window/size 1280 x 720 with
   stretch canvas_items and aspect expand: App/DebugOverlay.cs's CanvasScaler. application/boot_splash
   (bg_color, show_image, image, stretch_mode 0 = Disabled; use_filter by default): App/Bootstrap.cs (its screen,
-  the scene camera's clear colour) and Editor/BootSplashImport.cs. run/main_scene (scenes/loading.tscn): the
-  bootstrap hands over to Loading once a scene flow is registered (Bootstrap.NextScene).
+  the scene camera's clear colour) and Editor/BootSplashImport.cs. rendering/environment/defaults/
+  default_clear_color: what every other scene's camera clears to (ProjectSetup.SceneClearColor,
+  Palette.ClearColor). run/main_scene (scenes/loading.tscn): the bootstrap hands over to Loading once a scene
+  flow is registered (Bootstrap.NextScene).
   Godot 4.7.2's defaults the file leaves as they are (a headless probe): display/window/energy_saving/
   keep_screen_on true -> Bootstrap.ScreenSleepTimeout (SleepTimeout.NeverSleep); physics/3d/default_gravity 9.8
   -> ProjectSetup.Gravity; ray and shape queries with collide_with_areas false -> ProjectSetup.QueriesHitTriggers

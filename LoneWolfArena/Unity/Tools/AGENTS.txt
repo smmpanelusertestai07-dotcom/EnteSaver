@@ -184,7 +184,10 @@ SCENES (no Editor-made assets in lanes: PLAN 2.3)
   - ProjectSetup makes every scene of SceneNames.All (Bootstrap, Loading, Login, Lobby, Arena, TeamArena,
     TeamArenaNet, HudEditor) once, in Assets/WolfArena/Scenes, and puts them in the build in that order.
     Each scene but Bootstrap holds a "Main Camera" and a "SceneEntry" object, nothing else: lanes never
-    make or edit a scene, prefab, material or .meta by hand.
+    make or edit a scene, prefab, material or .meta by hand. The camera clears to Godot's default clear
+    colour (project.godot environment/defaults/default_clear_color, Palette.ClearColor: what Godot shows
+    where a scene draws nothing); only the Bootstrap's clears to the boot splash's bg_color
+    (Palette.BootBackground). ProjectSetup sets it in every scene, and Check refuses another.
   - A scene's content is built in code by its entry MonoBehaviour, which registers itself before the
     first scene loads:
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
