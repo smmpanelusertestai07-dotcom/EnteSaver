@@ -6,9 +6,11 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0f1217">
+<meta name="theme-color" content="#0e0b12">
 <title>Wolf Arena Admin</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="bebas.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="rajdhani-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="panel.css">
 <script src="panel.js" defer></script>
 </head>
@@ -18,7 +20,7 @@
 <!-- The panel's icons, drawn for it (24 x 24, lines in the text colour; "art" ones keep their own
      colours). panel.js copies them into the page; nothing here is loaded from anywhere. -->
 <template id="icons">
-<svg id="i-mark" class="art" viewBox="0 0 48 48"><circle cx="24" cy="24" r="17.5" fill="none" stroke="#36c9e8" stroke-width="3"/><path d="M24 1.5v8M24 38.5v8M1.5 24h8M38.5 24h8" stroke="#36c9e8" stroke-width="3" stroke-linecap="round"/><path d="M13 9.5l6 7.5 5-1.6 5 1.6 6-7.5 1.6 12.6-3.6 8.2L24 40.5 14 30.3l-3.6-8.2z" fill="#e3e8ee"/><path d="M14 30.3 24 40.5l10-10.2-10 3.4z" fill="#a9b4c1"/><path d="M14.4 12.6l3.9 4.9-3 1.8zM33.6 12.6l-3.9 4.9 3 1.8z" fill="#f07a2b"/><path d="M24 18.2l1.6 3.2L24 24.6l-1.6-3.2z" fill="#f07a2b"/><path d="M16.6 24.4l5.4 1.8-3.8 1.2zM31.4 24.4 26 26.2l3.8 1.2z" fill="#f9bf06"/><path d="M21.8 35.6h4.4L24 38.2z" fill="#1a1f28"/></svg>
+<svg id="i-mark" class="art" viewBox="0 0 48 48"><circle cx="24" cy="24" r="17.5" fill="none" stroke="#e36d27" stroke-width="3"/><path d="M24 1.5v8M24 38.5v8M1.5 24h8M38.5 24h8" stroke="#e36d27" stroke-width="3" stroke-linecap="round"/><path d="M13 9.5l6 7.5 5-1.6 5 1.6 6-7.5 1.6 12.6-3.6 8.2L24 40.5 14 30.3l-3.6-8.2z" fill="#f09a39"/><path d="M14 30.3 24 40.5l10-10.2-10 3.4z" fill="#ca5c1e"/><path d="M14.4 12.6l3.9 4.9-3 1.8zM33.6 12.6l-3.9 4.9 3 1.8z" fill="#b05d21"/><path d="M24 18.2l1.6 3.2L24 24.6l-1.6-3.2z" fill="#e36d27"/><path d="M16.6 24.4l5.4 1.8-3.8 1.2zM31.4 24.4 26 26.2l3.8 1.2z" fill="#f9bf06" stroke="#12110d" stroke-width="0.8" stroke-linejoin="round"/><path d="M21.8 35.6h4.4L24 38.2z" fill="#12110d"/></svg>
 <svg id="i-coin" class="art" viewBox="0 0 24 24"><circle cx="12" cy="12.6" r="9.6" fill="#b37e00"/><circle cx="12" cy="11.6" r="9.6" fill="#f9bf06"/><circle cx="12" cy="11.6" r="6.6" fill="none" stroke="#ffe48a" stroke-width="1.4"/><path d="M12 7.7l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.2-2.4 1.2.5-2.6-1.9-1.8 2.6-.4z" fill="#fff3c2"/></svg>
 <svg id="i-gem" class="art" viewBox="0 0 24 24"><path d="M6.5 3.5h11L22 9.2 12 21 2 9.2z" fill="#2f8fd8"/><path d="M6.5 3.5h11L22 9.2H2z" fill="#73d1ff"/><path d="M9 3.5h6l1.5 5.7h-9z" fill="#b5ebff"/><path d="M7.5 9.2h9L12 21z" fill="#4fb4f0"/><path d="M2 9.2h5.5L12 21z" fill="#1f6fb8"/></svg>
 <svg id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v11h13V9"/><path d="M10 20v-5.5h4V20"/></svg>

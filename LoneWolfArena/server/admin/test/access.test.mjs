@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { CSP, HEADERS } from '../src/http.js';
 import { T0, clock, q } from '../../test/helpers.mjs';
-import { BASE, Browser, ORIGIN, SECRET, adminEnv, fetchAdmin, loggedIn, newOp } from './helpers.mjs';
+import { Browser, ORIGIN, SECRET, adminEnv, fetchAdmin, loggedIn, newOp } from './helpers.mjs';
 
 before(() => clock.set(T0));
 after(() => clock.restore());
@@ -85,7 +85,7 @@ describe('the private link', () => {
       assert.equal(head.status, 200);
       hasHeaders(head, type);
     }
-    assert.equal(CSP, "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    assert.equal(CSP, "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
   });
 
   test('the page has no inline script or style, and loads only its own files', () => {
@@ -98,7 +98,7 @@ describe('the private link', () => {
     assert.doesNotMatch(html, /\sstyle\s*=/i, 'no style attribute');
     assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'no event handler attribute');
     assert.doesNotMatch(html, /javascript:/i);
-    for (const m of html.matchAll(/\b(?:src|href)="([^"]*)"/g)) assert.match(m[1], /^(?:panel\.css|panel\.js|icon\.svg|#[a-z-]*)$/, `only its own files: ${m[1]}`);
+    for (const m of html.matchAll(/\b(?:src|href)="([^"]*)"/g)) assert.match(m[1], /^(?:panel\.css|panel\.js|icon\.svg|bebas\.woff2|rajdhani-700\.woff2|#[a-z-]*)$/, `only its own files: ${m[1]}`);
     const css = readFileSync(new URL('../ui/panel.css', import.meta.url), 'utf8');
     assert.doesNotMatch(css, /@import|url\(\s*['"]?(?:https?:|\/\/)/i, 'the style loads nothing from elsewhere');
   });

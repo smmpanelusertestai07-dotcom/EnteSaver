@@ -10,7 +10,7 @@
 // account, a player named like an attack: <img src=x onerror=alert(1)>), and drives Chrome the way
 // the owner does on a phone (360 x 780): log in (a wrong password first), BONUS TO ALL ("Welcome
 // bonus", the one-time run the integrator makes, then the same again: nobody left), the MORE
-// menu, DONE and REJECT of withdrawals (a double tap sends one request), the copy button, USERS
+// menu, PAID and REJECT of withdrawals (a double tap sends one request), the copy button, PLAYERS
 // (a search, an order, a player with a fortune), ADD coins (too many first), BLOCK (a wrong name
 // first), UNBLOCK, DELETE, a moved account, the transactions (a filter, a reference, the coin
 // orders), a page that does not load, FORCE REFUND, settings (the notice, a switch, a refused
@@ -21,8 +21,12 @@
 // area not cut by a box or another link), big number split or wider than its card, UPI id broken
 // inside a word, field showing its hint and its error at once, chosen tab or chip out of sight in
 // its strip (and on a tablet or desktop a player's tab), control with no name for a screen
-// reader, or a database that does not show what the page said it did. Screenshots of every step
-// go to --out for a person to look at.
+// reader, section with no heading, more than one message (toast) at once, one without its X, over
+// what has the keyboard, the bottom bar or an open sheet's CANCEL and YES (a finger's tap on HOME
+// while one shows must open HOME), or that a tap does not close, a copy that shows a message (its
+// button says it), HOME on a phone whose MONEY IN THE GAME or DOWNLOADS is not one card, SETTINGS
+// that says what old games do on the page and not with CHANGE, or a database that does not show
+// what the page said it did. Screenshots of every step go to --out for a person to look at.
 //
 // Needs Playwright (the npm package "playwright") and Chrome or Chromium on the machine; neither is
 // a dependency of this project. CHROME=<path> picks the browser (default: Playwright's own
@@ -256,7 +260,7 @@ async function check(page, tag, out, name, fullPage = true) {
   await page.waitForTimeout(200);
   const view = page.viewportSize().width;
   const found = await page.evaluate((wide) => {
-    const res = { width: document.documentElement.scrollWidth, imgs: document.querySelectorAll('img').length, small: [], unnamed: [], cut: [], split: [], strips: [], twice: [] };
+    const res = { width: document.documentElement.scrollWidth, imgs: document.querySelectorAll('img').length, toasts: document.querySelectorAll('.toast').length, small: [], unnamed: [], cut: [], split: [], strips: [], twice: [], bare: [] };
     const what = (el) => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : ''} "${(el.textContent || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().slice(0, 30)}"`;
     const top = document.querySelector('dialog[open]') || document;
     // (shown: not in a closed DETAILS, not hidden)
@@ -320,6 +324,11 @@ async function check(page, tag, out, name, fullPage = true) {
         : (el.textContent || '').trim() !== '' || el.hasAttribute('aria-label');
       if (!named) res.unnamed.push(what(el));
     }
+    // every section has a heading of its own, not only its inner sections' (the map of the page a
+    // screen reader moves by)
+    for (const el of top.querySelectorAll('section')) {
+      if (![...el.querySelectorAll('h1, h2, h3, h4, h5, h6')].some((x) => x.closest('section') === el)) res.bare.push(what(el).slice(0, 60));
+    }
     // a field with an error shows the error alone: its hint hides (not the same words twice)
     for (const f of top.querySelectorAll('.field')) {
       const [hint, err] = [f.querySelector(':scope > .field-hint'), f.querySelector(':scope > .field-err')];
@@ -342,12 +351,14 @@ async function check(page, tag, out, name, fullPage = true) {
   }, tag !== 'phone');
   if (found.width > view) problems.push(`${tag} ${name}: the page is ${found.width} px wide on a ${view} px screen`);
   if (found.imgs) problems.push(`${tag} ${name}: an <img> element is on the page (text put in as markup?)`);
+  if (found.toasts > 1) problems.push(`${tag} ${name}: ${found.toasts} messages at once (they pile up over the page: one at a time)`);
   for (const x of [...new Set(found.small)].slice(0, 6)) problems.push(`${tag} ${name}: smaller than 44 px: ${x}`);
   for (const x of [...new Set(found.cut)].slice(0, 6)) problems.push(`${tag} ${name}: a link's tap area is cut: ${x}`);
   for (const x of [...new Set(found.split)].slice(0, 6)) problems.push(`${tag} ${name}: ${x.startsWith('the UPI id') ? x : `a big number does not fit: ${x}`}`);
   for (const x of [...new Set(found.strips)].slice(0, 6)) problems.push(`${tag} ${name}: ${x}`);
   for (const x of [...new Set(found.twice)].slice(0, 6)) problems.push(`${tag} ${name}: a field shows its hint and its error at once: ${x}`);
   for (const x of [...new Set(found.unnamed)].slice(0, 6)) problems.push(`${tag} ${name}: no name for a screen reader: ${x}`);
+  for (const x of [...new Set(found.bare)].slice(0, 6)) problems.push(`${tag} ${name}: a section with no heading: ${x}`);
   const file = join(out, `${tag}-${name}.png`);
   await page.screenshot({ path: file, fullPage });
   shots.push(file);
@@ -355,7 +366,41 @@ async function check(page, tag, out, name, fullPage = true) {
 
 const title = (page, name) => page.getByRole('heading', { level: 1, name, exact: true }).waitFor();
 const sheet = (page, name) => page.getByRole('dialog', { name, exact: true });
-const toast = (page, text) => page.locator('.toasts .toast').filter({ hasText: text }).first().waitFor();
+// the message after a change: there, alone (a new one takes the last one's place at once), with
+// its X, never over what has the keyboard once the page is drawn again (the button pressed, or the
+// next one: the owner's next tap), and never over what must stay in reach while it shows: a tap on
+// a tab of the bottom bar, or on the open sheet's CANCEL and YES, reaches it (Playwright's own
+// click would only wait for the message to go: the middle of each is tried as a finger would)
+async function toast(page, text) {
+  const t = page.locator('.toasts .toast').filter({ hasText: text }).first();
+  await t.waitFor();
+  const n = await page.locator('.toast').count();
+  assert.ok(n <= 1, `"${text}" is one of ${n} messages at once: they pile up over the page (one at a time)`);
+  await t.locator('.toast-x').waitFor();
+  await settled(page);
+  const under = await page.evaluate(() => {
+    const m = document.querySelector('.toasts');
+    const f = document.activeElement;
+    if (!m || !m.querySelector('.toast') || !f || f === document.body || m.contains(f)) return '';
+    const [a, b] = [m.getBoundingClientRect(), f.getBoundingClientRect()];
+    const over = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    return over ? `${f.tagName.toLowerCase()} "${(f.getAttribute('aria-label') || f.textContent || '').trim().slice(0, 30)}"` : '';
+  });
+  assert.equal(under, '', `the message "${text}" lies over what has the keyboard`);
+  const hidden = await page.evaluate(() => {
+    if (!document.querySelector('.toasts .toast')) return ['(the message went before it was tried)'];
+    const open = document.querySelector('dialog.sheet[open]');
+    const keep = open ? [...open.querySelectorAll('.sheet-foot button')] : [...document.querySelectorAll('nav.tabbar a, nav.tabbar button')];
+    const out = [];
+    for (const el of keep.filter((x) => x.checkVisibility())) {
+      const r = el.getBoundingClientRect();
+      const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!at || !el.contains(at)) out.push(`${(el.getAttribute('aria-label') || el.textContent).trim()}: a tap reaches ${at && at.closest('.toast') ? 'the message' : at ? at.tagName.toLowerCase() : 'nothing'}`);
+    }
+    return out;
+  });
+  assert.deepEqual(hidden, [], `while "${text}" shows, the bottom bar and the sheet's buttons stay in reach`);
+}
 const tab = (page, name) => page.locator('nav.tabbar').getByRole('link', { name }).click();
 // where the keyboard is: "button ADD", "h1 PLAYER" (never "body": a keyboard or screen reader user
 // would have to start again from the top)
@@ -390,6 +435,11 @@ async function phone(browser, base, origin, env, d, out) {
   await title(page, 'HOME');
   await page.getByText('PAYMENTS TO REFUND').waitFor();
   await check(page, tag, out, '02-home');
+  // (on a phone MONEY IN THE GAME and DOWNLOADS are one card each: their rows touch, no gaps)
+  const lists = await page.evaluate(() =>
+    [...document.querySelectorAll('.grid-list')].map((g) => [...g.children].every((c, i, all) => !i || Math.abs(c.getBoundingClientRect().top - all[i - 1].getBoundingClientRect().bottom) < 1.5)),
+  );
+  assert.deepEqual(lists, [true, true], 'HOME on a phone: MONEY IN THE GAME and DOWNLOADS one card each');
 
   // BONUS TO ALL: the one-time "Welcome bonus" for the players from before it existed
   await page.getByRole('button', { name: 'GIVE A BONUS' }).click();
@@ -401,7 +451,7 @@ async function phone(browser, base, origin, env, d, out) {
   await s.locator('dd').filter({ hasText: String(d.early) }).first().waitFor();
   await check(page, tag, out, '03-bonus-review', false);
   await s.getByRole('button', { name: 'YES, GIVE IT' }).click();
-  await toast(page, `Bonus given: ${d.early} players got 10 COINS each, ${d.early * 10} in all.`);
+  await toast(page, `Bonus given: 10 COINS each to ${d.early} players.`);
   assert.equal(q1(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind = 'admin_bonus' AND note = 'Welcome bonus'").n, d.early);
   assert.equal(q1(env, "SELECT COUNT(*) AS n FROM admin_log WHERE action = 'bonus_all'").n, 1);
   // the same again: nobody left to pay (the amount's label follows the wallet chosen above it)
@@ -424,26 +474,49 @@ async function phone(browser, base, origin, env, d, out) {
   await page.keyboard.press('Escape');
   await s.waitFor({ state: 'detached' });
 
-  // WITHDRAWALS: copy a UPI id, DONE with a note (a double tap sends one answer), REJECT with a reason
+  // WITHDRAWALS: copy a UPI id, PAID with a note (a double tap sends one answer), REJECT with a reason
   await tab(page, /WITHDRAWALS/);
   await title(page, 'WITHDRAWALS');
+  // (the message from HOME, if still there, is back over the bottom bar: the keyboard has left
+  // the button it went up for, and the top of this page is free)
+  await settled(page);
+  assert.equal(await page.locator('.toasts.up .toast').count(), 0, 'a message from HOME still waits at the top of WITHDRAWALS');
   await check(page, tag, out, '05-withdrawals');
   const ravi = page.locator('div.wd').filter({ hasText: 'ravi.kumar@ybl' }).first();
+  // (one answer, not two: the button turns into a check; only a screen reader hears it said)
   await ravi.getByRole('button', { name: 'Copy the UPI id' }).click();
-  await toast(page, 'Copied the UPI id.');
+  await ravi.locator('.copy .icon-btn.done').waitFor();
+  await page.locator('.toasts .sr').filter({ hasText: 'Copied the UPI id.' }).waitFor({ state: 'attached' });
+  assert.equal(await page.locator('.toast').count(), 0, 'copying shows no message over the page: its button says it');
   let answers = 0;
   page.on('request', (r) => {
     if (r.url().endsWith('/api/withdrawals/answer')) answers += 1;
   });
-  await ravi.getByRole('button', { name: 'DONE', exact: true }).click();
+  await ravi.getByRole('button', { name: 'PAID', exact: true }).click();
   s = sheet(page, 'MARK AS PAID');
   await s.getByLabel(/NOTE/).fill('UTR 998877665544');
+  // a browser that refuses the clipboard: the copy's message (a problem: 8 s) inside the sheet
+  // leaves its CANCEL and YES in reach
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error('refused'));
+    document.execCommand = () => false;
+  });
+  await s.getByRole('button', { name: 'Copy the UPI id' }).click();
+  await toast(page, 'Copying did not work here: select the UPI id and copy it.');
+  await page.evaluate(() => {
+    delete navigator.clipboard.writeText;
+    delete document.execCommand;
+  });
   await check(page, tag, out, '06-withdrawal-done', false);
   await s.getByRole('button', { name: 'YES, I PAID IT' }).dblclick();
-  await toast(page, 'Marked DONE: ₹100 to ravi.kumar@ybl.');
+  await toast(page, 'Marked as paid: ₹100 to ravi.kumar@ybl.');
   assert.equal(answers, 1, 'a double tap on YES sent one answer');
-  // (the answered row has no DONE any more: the keyboard is on the next request's DONE)
-  assert.equal(await focused(page), 'button DONE', 'the focus after DONE');
+  // (the answered row has no PAID any more: the keyboard is on the next request's PAID)
+  assert.equal(await focused(page), 'button PAID', 'the focus after PAID');
+  // a tap closes a message (it does not stay its seconds over the page)
+  const paidMsg = page.locator('.toasts .toast').filter({ hasText: 'Marked as paid' });
+  await paidMsg.click();
+  await paidMsg.waitFor({ state: 'detached', timeout: 1000 });
   const priya = page.locator('div.wd').filter({ hasText: 'priya.s@okaxis' });
   await priya.getByRole('button', { name: 'REJECT', exact: true }).click();
   s = sheet(page, 'REJECT THIS REQUEST');
@@ -462,9 +535,9 @@ async function phone(browser, base, origin, env, d, out) {
   if (!(await page.locator('nav.seg').evaluate((el) => el.scrollWidth <= el.clientWidth))) problems.push(`${tag} 07-withdrawals-all: the four WITHDRAWALS states do not fit a phone's width`);
   await check(page, tag, out, '07-withdrawals-all');
 
-  // USERS: all of them, a search, an order
-  await tab(page, 'USERS');
-  await title(page, 'USERS');
+  // PLAYERS: all of them, a search, an order
+  await tab(page, 'PLAYERS');
+  await title(page, 'PLAYERS');
   await page.locator('p.lede').filter({ hasText: '55 players in all.' }).waitFor();
   await check(page, tag, out, '08-users');
   await page.getByRole('searchbox', { name: /Search players/ }).fill('pri');
@@ -508,11 +581,11 @@ async function phone(browser, base, origin, env, d, out) {
     return route.abort('connectionreset');
   });
   await s.getByRole('button', { name: 'YES, ADD' }).click();
-  await s.getByText('No answer from the server (no internet?). Press YES, ADD again: a change is never done twice.').waitFor();
+  await s.getByText('No answer from the server. Check your internet, then press YES, ADD again: nothing is done twice.').waitFor();
   assert.equal(q1(env, 'SELECT coins - win_coins AS dep FROM accounts WHERE id = ?', d.xss.id).dep, dep + 50);
   await check(page, tag, out, '10-add-lost-answer', false);
   await s.getByRole('button', { name: 'YES, ADD' }).click();
-  await toast(page, 'This was done already: nothing more changed.');
+  await toast(page, 'Done already: nothing more changed.');
   assert.equal(q1(env, 'SELECT coins - win_coins AS dep FROM accounts WHERE id = ?', d.xss.id).dep, dep + 50);
   await page.unroute('**/api/user/coins');
   expected.clear();
@@ -538,14 +611,14 @@ async function phone(browser, base, origin, env, d, out) {
   await s.getByText("That is not this player's name", { exact: false }).waitFor();
   await s.getByLabel(/TYPE THE PLAYER/).fill(XSS);
   await s.getByRole('button', { name: 'YES, BLOCK' }).click();
-  await toast(page, `Blocked. The game refuses ${XSS} now.`);
+  await toast(page, `Blocked: ${XSS}. Coin actions refused now, online play within an hour.`);
   assert.equal(q1(env, 'SELECT blocked FROM accounts WHERE id = ?', d.xss.id).blocked, 1);
   await page.getByText('BLOCKED', { exact: true }).first().waitFor();
   await check(page, tag, out, '11-user-blocked');
   await page.getByRole('button', { name: 'UNBLOCK', exact: true }).first().click();
   s = sheet(page, 'UNBLOCK THIS PLAYER');
   await s.getByRole('button', { name: 'YES, UNBLOCK' }).click();
-  await toast(page, 'Unblocked. The player can play again.');
+  await toast(page, 'Unblocked: the player is back online within 10 minutes, or at once after a restart.');
   assert.equal(q1(env, 'SELECT blocked FROM accounts WHERE id = ?', d.xss.id).blocked, 0);
 
   // DELETE (the waiting withdrawal is rejected on the way)
@@ -592,14 +665,14 @@ async function phone(browser, base, origin, env, d, out) {
   await page.goto(`${base}#/tx?ref=${ref}`);
   await page.getByText('Bonus: Welcome bonus').first().waitFor();
   await page.getByRole('link', { name: 'COIN ORDERS' }).click();
-  await page.getByText('Paid after this player was deleted: no coins went anywhere. Refund ₹20 by UPI.').waitFor();
+  await page.getByText('Paid after the player was deleted: no coins were added. Refund ₹20 by UPI.').waitFor();
   await check(page, tag, out, '16-tx-orders');
   // HOME's PAYMENTS TO REFUND: the last of the order states, in sight
   await page.goto(`${base}#/home`);
   await title(page, 'HOME');
   await page.getByRole('link', { name: /PAYMENTS TO REFUND/ }).click();
   await page.waitForURL(/state=orphan/);
-  await page.getByText('Paid after this player was deleted: no coins went anywhere. Refund ₹20 by UPI.').waitFor();
+  await page.getByText('Paid after the player was deleted: no coins were added. Refund ₹20 by UPI.').waitFor();
   await check(page, tag, out, '16-tx-to-refund');
 
   // ROOMS: the page does not load (no internet): it says so, without a word about changes, and
@@ -608,7 +681,7 @@ async function phone(browser, base, origin, env, d, out) {
   await page.route('**/api/rooms?*', (route) => route.abort('internetdisconnected'));
   await page.goto(`${base}#/rooms?state=open`);
   await page.getByText('THIS PAGE DID NOT LOAD').waitFor();
-  await page.getByText('No answer from the server (no internet?). Check the connection, then press TRY AGAIN.').waitFor();
+  await page.getByText('No answer from the server. Check your internet, then press TRY AGAIN.').waitFor();
   await check(page, tag, out, '17-rooms-no-answer', false);
   await page.unroute('**/api/rooms?*');
   expected.clear();
@@ -624,7 +697,7 @@ async function phone(browser, base, origin, env, d, out) {
   await s.getByLabel('REASON', { exact: true }).fill('Host left');
   await check(page, tag, out, '17-refund', false);
   await s.getByRole('button', { name: 'YES, REFUND' }).click();
-  await toast(page, 'Refunded: every held fee went back. The room has ended.');
+  await toast(page, 'Refunded: every entry fee went back. The room has ended.');
   assert.equal(q1(env, 'SELECT state FROM challenges WHERE tid = ?', d.stuck).state, 'refunded');
 
   // SETTINGS: the notice (text like an attack), a switch, a refused value, MAINTENANCE on and off
@@ -633,10 +706,17 @@ async function phone(browser, base, origin, env, d, out) {
   await check(page, tag, out, '18-settings');
   await page.getByRole('button', { name: 'Change NOTICE' }).click();
   s = sheet(page, 'NOTICE');
+  // (what old games do: said at once and again before YES, and not on every row of the page)
+  const oldGames = s.getByText('Old games (1.13.0 and older) do not show it.');
+  await oldGames.waitFor();
   await s.getByLabel('NEW TEXT').fill('Diwali cup at 8 PM <script>alert(2)</script>');
   await s.getByRole('button', { name: 'REVIEW' }).click();
+  await s.getByRole('button', { name: 'YES, SAVE' }).waitFor();
+  await oldGames.waitFor();
+  assert.equal(await page.locator('.sets .set-old').count(), 0, 'SETTINGS: what old games do is said with CHANGE, not on the page');
+  await check(page, tag, out, '18-settings-review', false);
   await s.getByRole('button', { name: 'YES, SAVE' }).click();
-  await toast(page, 'NOTICE saved. Phones follow within about a minute.');
+  await toast(page, 'NOTICE saved. Phones follow within 5 minutes.');
   assert.equal(q1(env, "SELECT v FROM config WHERE k = 'notice'").v, JSON.stringify('Diwali cup at 8 PM <script>alert(2)</script>'));
   await settled(page);
   await page.getByRole('button', { name: 'Change SWITCHES' }).click();
@@ -644,7 +724,7 @@ async function phone(browser, base, origin, env, d, out) {
   await s.getByRole('switch', { name: /GIFTS/ }).uncheck();
   await s.getByRole('button', { name: 'REVIEW' }).click();
   await s.getByRole('button', { name: 'YES, SAVE' }).click();
-  await toast(page, 'SWITCHES saved.');
+  await toast(page, 'SWITCHES saved. Phones follow');
   assert.equal(JSON.parse(q1(env, "SELECT v FROM config WHERE k = 'features'").v).gift, false);
   await settled(page);
   await page.getByRole('button', { name: 'Change ROOM FEES' }).click();
@@ -658,12 +738,16 @@ async function phone(browser, base, origin, env, d, out) {
   s = sheet(page, 'MAINTENANCE');
   await s.getByLabel('NEW TEXT').fill('Back at 9 PM');
   await s.getByRole('button', { name: 'REVIEW' }).click();
-  await s.getByText('The game CLOSES for everybody within a minute.').waitFor();
+  await s.getByText('The coin parts close for everybody within a minute. Free play goes on.').waitFor();
   await s.getByRole('button', { name: 'YES, SAVE' }).click();
-  await toast(page, 'MAINTENANCE saved.');
+  await toast(page, 'MAINTENANCE saved. Phones follow');
   assert.equal(q1(env, "SELECT v FROM config WHERE k = 'maintenance'").v, JSON.stringify('Back at 9 PM'));
-  await tab(page, 'HOME');
-  await page.getByText('MAINTENANCE IS ON: THE GAME IS CLOSED').waitFor();
+  // one tap of a finger on HOME while the message shows opens HOME (it never only closes the message)
+  const home = await page.locator('nav.tabbar').getByRole('link', { name: 'HOME' }).boundingBox();
+  assert.equal(await page.locator('.toasts .toast').count(), 1, 'the message still shows');
+  await page.touchscreen.tap(home.x + home.width / 2, home.y + home.height / 2);
+  await title(page, 'HOME');
+  await page.getByText('MAINTENANCE: COINS CLOSED').waitFor();
   await check(page, tag, out, '20-home-closed');
   await page.getByRole('link', { name: 'CHANGE IN SETTINGS' }).first().click();
   await title(page, 'SETTINGS');
@@ -683,7 +767,7 @@ async function phone(browser, base, origin, env, d, out) {
   await page.getByLabel('NEW PASSWORD', { exact: true }).fill('a brand new long passphrase 9');
   await page.getByLabel('NEW PASSWORD AGAIN').fill('a brand new long passphrase 9');
   await page.getByRole('button', { name: 'CHANGE PASSWORD' }).click();
-  await toast(page, 'Password changed. Your other logins have ended; this one stays.');
+  await toast(page, 'Password changed. Your other logins have ended.');
   await page.goto(`${base}#/log`);
   await title(page, 'AUDIT LOG');
   await page.locator('.logrow').filter({ hasText: 'BONUS TO ALL' }).first().waitFor();
@@ -701,7 +785,7 @@ async function wider(browser, size, base, origin, d, out) {
   await check(page, size, out, '01-home');
   for (const [name, hash, head] of [
     ['02-withdrawals', '#/withdrawals?state=all', 'WITHDRAWALS'],
-    ['03-users', '#/users', 'USERS'],
+    ['03-users', '#/users', 'PLAYERS'],
     ['04-user', `#/user/${d.ravi.id}`, 'PLAYER'],
     ['05-user-attack', `#/user/${d.xss.id}`, 'PLAYER'],
     ['06-tx', '#/tx', 'TRANSACTIONS'],
@@ -771,7 +855,7 @@ async function main() {
     for (const p of problems) console.log(`  - ${p}`);
     process.exit(1);
   }
-  console.log('ui_smoke: every step worked; no script error, CSP report, dialog, outside request, page too wide, small or cut target, split number, hidden tab or unnamed control.');
+  console.log('ui_smoke: every step worked; no script error, CSP report, dialog, outside request, page too wide, small or cut target, split number, hidden tab, unnamed control or section without a heading.');
 }
 
 await main();

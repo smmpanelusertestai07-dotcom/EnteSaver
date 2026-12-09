@@ -1,4 +1,4 @@
-// USERS (SERVER.txt ADMIN PANEL): the list of every account (search, sort, paged), one account with
+// PLAYERS (SERVER.txt ADMIN PANEL): the list of every account (search, sort, paged), one account with
 // everything about it, and the actions ADD / MINUS coins, BLOCK, UNBLOCK and DELETE: their effect on
 // the wallets, the ledger, the API, restore and the relay, the audit log, double submits, and the
 // money rules after each.
@@ -171,9 +171,9 @@ describe('ADD and MINUS coins', () => {
     assert.deepEqual((await coinsCall(b, a.id, 'minus', 'winning', 10, 'prize by mistake')).body, { ok: true, again: false, deposit: 50, winning: 20 });
     assert.deepEqual(wallet(env, a), { coins: 70, win_coins: 20, deposit: 50 });
     const low = await coinsCall(b, a.id, 'minus', 'deposit', 51, 'too much');
-    assert.deepEqual([low.status, low.body.err, low.body.have, low.body.msg], [409, 'low', 50, 'This player has only 50 DEPOSIT (COINS).']);
+    assert.deepEqual([low.status, low.body.err, low.body.have, low.body.msg], [409, 'low', 50, 'This player has only 50 COINS.']);
     const lowW = await coinsCall(b, a.id, 'minus', 'winning', 21, 'too much');
-    assert.deepEqual([lowW.status, lowW.body.have, lowW.body.msg], [409, 20, 'This player has only 20 WINNING (DIAMONDS).']);
+    assert.deepEqual([lowW.status, lowW.body.have, lowW.body.msg], [409, 20, 'This player has only 20 DIAMONDS.']);
     assert.deepEqual((await coinsCall(b, a.id, 'minus', 'deposit', 50, 'all of it')).body, { ok: true, again: false, deposit: 0, winning: 20 });
     const tx = (await get(env, a, '/v1/tx')).body.rows.map((x) => [x.d, x.w, x.reason]);
     assert.deepEqual(tx, [
@@ -218,7 +218,7 @@ describe('ADD and MINUS coins', () => {
     give(env, a, 9);
     assert.equal((await post(env, n, '/v1/recover', { code: a.recovery })).status, 200);
     const moved = await coinsCall(b, a.id, 'add', 'deposit', 5, 'to the old phone');
-    assert.deepEqual([moved.status, moved.body.err], [409, 'moved']);
+    assert.deepEqual([moved.status, moved.body.err, moved.body.msg], [409, 'moved', 'This player moved to a new phone: change the coins on the new account.']);
     q(env, 'UPDATE accounts SET closed = 1, blocked = 1 WHERE id = ?', n.id);
     assert.deepEqual((await coinsCall(b, n.id, 'minus', 'deposit', 9, 'stolen coins')).body, { ok: true, again: false, deposit: 0, winning: 0 });
     assert.equal(logRows(env, 'coins_add').length + logRows(env, 'coins_minus').length, 1);
@@ -281,9 +281,9 @@ describe('BLOCK and UNBLOCK', () => {
     assert.equal((await post(env, n, '/v1/recover', { code: old.recovery })).status, 200);
     const b = await loggedIn(env);
     const blk = await b.post('user/block', { id: old.id, reason: 'r', confirm: 'Old', op: newOp() });
-    assert.deepEqual([blk.status, blk.body.msg], [409, 'A recovery closed this account already.']);
+    assert.deepEqual([blk.status, blk.body.msg], [409, 'This player moved to a new phone: block the new account.']);
     const un = await b.post('user/unblock', { id: old.id, op: newOp() });
-    assert.deepEqual([un.status, un.body.msg], [409, 'A recovery closed this account: it cannot be opened again.']);
+    assert.deepEqual([un.status, un.body.msg], [409, 'This player moved to a new phone: this account cannot be opened again.']);
     assert.deepEqual(q1(env, 'SELECT closed, blocked, moved_to FROM accounts WHERE id = ?', old.id), { closed: 1, blocked: 0, moved_to: n.id });
     assert.deepEqual((await get(env, old, '/v1/me')).body.err, 'closed', 'the game still reads "coins moved to another phone"');
     const page = (await b.get('user', { id: old.id })).body.account;
@@ -304,13 +304,14 @@ describe('DELETE', () => {
     const del = (p, confirm, op = newOp()) => b.post('user/delete', { id: p.id, reason: 'asked to', confirm, op });
     for (const p of [host, guest]) {
       const r = await del(p, p.name);
-      assert.deepEqual([r.status, r.body.err], [409, 'busy'], p.name);
+      assert.deepEqual([r.status, r.body.err, r.body.msg], [409, 'busy', 'This player is in a paid room: FORCE REFUND it or wait for it to end.'], p.name);
     }
     assert.equal((await post(env, host, `/v1/t/${tid}/cancel`)).status, 200);
     clock.add(MIN);
     q(env, "INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires) VALUES ('WA0000000000000000000000BB', ?, 'c100', 100, '10.00', 'k', 'u', 'pending', ?, ?)", guest.id, Date.now(), Date.now() + 15 * MIN);
     const pending = await del(guest, 'Guest');
     assert.deepEqual([pending.status, pending.body.err, pending.body.until], [409, 'orders', Date.now() + DAY]);
+    assert.equal(pending.body.msg, 'A coin payment from the last 24 hours may still come in: delete after that.');
     assert.deepEqual([(await del(host, 'Hos')).body.field], ['confirm']);
     clock.add(DAY);
     assert.equal((await del(guest, 'GUEST')).status, 401, 'a day later the session has ended (12 h at most)');
@@ -385,7 +386,12 @@ describe('DELETE', () => {
     const op = newOp();
     const r = await b.post('user/delete', { id: x.id, reason: 'cheating', confirm: 'Cheater', op });
     assert.deepEqual([r.status, r.body.err], [409, 'blocked']);
-    assert.match(r.body.msg, /UNBLOCK first/);
+    // (the block is what keeps the player out: UNBLOCK, then DELETE, lets the same phone back in)
+    assert.equal(
+      r.body.msg,
+      'No DELETE while blocked: the phone would come back at once as a new player, with the welcome bonus. ' +
+        'To keep the player out, keep the block. To let the phone start fresh: UNBLOCK, then DELETE.',
+    );
     assert.deepEqual(q1(env, 'SELECT closed, blocked, coins FROM accounts WHERE id = ?', x.id), { closed: 1, blocked: 1, coins: 40 }, 'still blocked, the coins kept');
     assert.deepEqual(logRows(env, 'delete'), [], 'no audit row');
     assert.equal(q(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind = 'writeoff'")[0].n, 0);
@@ -450,7 +456,7 @@ describe('DELETE', () => {
     acc = (await b.get('user', { id: old.id })).body.account;
     assert.deepEqual(acc.waiting, { count: 1, amount: 100, to: null, to_name: null });
     const refused = await b.post('user/delete', { id: old.id, reason: 'old phone', confirm: 'OldOne', op: newOp() });
-    assert.deepEqual([refused.status, refused.body.err], [409, 'gone']);
+    assert.deepEqual([refused.status, refused.body.err, refused.body.msg], [409, 'gone', 'Answer the waiting withdrawals first: the new account is gone, so their diamonds have nowhere to go.']);
 
     // none waiting
     const calm = await player(env, 'Calm');

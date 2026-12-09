@@ -8,9 +8,11 @@ compatibility_date = "2026-11-01"
 workers_dev = true
 preview_urls = false
 
-# The page's own files (ui/) are bundled into the Worker as text and served by it.
+# The page's own files (ui/) are bundled into the Worker as text and served by it; so are the game's
+# two fonts, as bytes: the download site's own files (../dl/site/*.woff2), one copy for both.
 rules = [
   { type = "Text", globs = ["**/ui/*.html", "**/ui/*.css", "**/ui/*.js", "**/ui/*.svg"], fallthrough = false },
+  { type = "Data", globs = ["**/dl/site/*.woff2"], fallthrough = false },
 ]
 
 [[d1_databases]]

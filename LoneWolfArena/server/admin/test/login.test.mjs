@@ -392,7 +392,7 @@ describe('sessions', () => {
     for (const x of s.body.list) assert.deepEqual(Object.keys(x).sort(), ['agent', 'created', 'current', 'expires', 'seen', 'sid']);
     const deskSid = s.body.list[1].sid;
     assert.match(deskSid, /^[0-9a-f]{16}$/);
-    assert.deepEqual((await phone.post('sessions/end', { sid: s.body.list[0].sid })).body.err, 'current');
+    assert.deepEqual((await phone.post('sessions/end', { sid: s.body.list[0].sid })).body, { ok: false, err: 'current', msg: 'This is the login you are using: use LOG OUT.' });
     assert.deepEqual((await phone.post('sessions/end', { sid: deskSid })).body, { ok: true, ended: 1 });
     assert.equal((await desk.get('me')).status, 401);
     assert.deepEqual((await phone.post('sessions/end', { sid: deskSid })).body, { ok: true, ended: 0 });

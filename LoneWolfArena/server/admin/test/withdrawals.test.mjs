@@ -1,4 +1,4 @@
-// WITHDRAWALS (SERVER.txt ADMIN PANEL): the list, DONE (paid, an optional note) and REJECT (a reason;
+// WITHDRAWALS (SERVER.txt ADMIN PANEL): the list, PAID (an optional note) and REJECT (a reason;
 // the coins back to WINNING in the same batch), answered once whoever taps first, the coins of a
 // player who moved to a new phone going back to that phone, and what the player reads in /v1/tx.
 import assert from 'node:assert/strict';
@@ -86,8 +86,8 @@ describe('the list', () => {
   });
 });
 
-describe('DONE and REJECT', () => {
-  test('DONE marks it paid with an optional note; no coins move; the player reads the state and the note', async () => {
+describe('PAID and REJECT', () => {
+  test('PAID marks it paid with an optional note; no coins move; the player reads the state and the note', async () => {
     const env = freshEnv();
     const { p, wid } = await requester(env, 'PAYME');
     const before = wallet(env, p);
@@ -163,16 +163,18 @@ describe('DONE and REJECT', () => {
     const misuse = await answer(owner, other.wid, 'rejected', 'wrong UPI', op);
     assert.deepEqual([misuse.status, misuse.body.err], [409, 'op']);
     assert.equal(q1(env, 'SELECT state FROM withdrawals WHERE wid = ?', other.wid).state, 'requested');
-    // two admins at the same moment, DONE against REJECT: exactly one wins, the coins follow it
+    // two admins at the same moment, PAID against REJECT: exactly one wins, the coins follow it; the
+    // other is told who answered, and how (in the panel's words)
     const [x, y] = await Promise.all([answer(owner, other.wid, 'paid', 'UTR 7'), answer(helper, other.wid, 'rejected', 'duplicate')]);
     assert.deepEqual([x.status, y.status].sort(), [200, 409]);
     const won = x.status === 200 ? 'paid' : 'rejected';
+    assert.equal((x.status === 409 ? x : y).body.msg, `This request was answered already (${won === 'paid' ? 'PAID by owner' : 'REJECTED by helper'}).`);
     assert.equal(q1(env, 'SELECT state FROM withdrawals WHERE wid = ?', other.wid).state, won);
     assert.equal(wallet(env, other.p).win_coins, won === 'rejected' ? 150 : 50);
     audit(env);
   });
 
-  test('a player who moved to a new phone since the request gets the coins back there; with that account gone, only DONE is left', async () => {
+  test('a player who moved to a new phone since the request gets the coins back there; with that account gone, only PAID is left', async () => {
     const env = freshEnv();
     const a = await requester(env, 'OLDPHONE', { win: 250 });
     const second = await post(env, a.p, '/v1/withdraw', { upi: 'player@okaxis', amount: 100 });
@@ -197,7 +199,7 @@ describe('DONE and REJECT', () => {
     const del = await b.post('user/delete', { id: fresh.id, reason: 'test', confirm: 'NEWPHONE', op: newOp() });
     assert.equal(del.status, 200, JSON.stringify(del.body));
     const gone = await answer(b, second.body.wid, 'rejected', 'too late');
-    assert.deepEqual([gone.status, gone.body.err], [409, 'gone']);
+    assert.deepEqual([gone.status, gone.body.err, gone.body.msg], [409, 'gone', "The player's account is gone, so the diamonds cannot go back: mark it PAID if you paid it, or leave it."]);
     assert.equal(q1(env, 'SELECT state FROM withdrawals WHERE wid = ?', second.body.wid).state, 'requested');
     assert.equal((await answer(b, second.body.wid, 'paid', 'paid by hand')).body.state, 'paid');
     audit(env);
