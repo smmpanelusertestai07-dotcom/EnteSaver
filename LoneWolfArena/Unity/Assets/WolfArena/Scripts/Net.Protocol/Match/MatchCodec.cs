@@ -4,8 +4,8 @@
 // the contract design/MATCH_SERVER.txt (Tools/ported_from/unet.txt). This file is part 1, the phone's messages
 // (CLIENT -> ROOM: HELLO, INPUT, PING, PONG, PICK, READY, LEAVE): the phone writes them byte for byte as the room
 // expects them, and reads them back as the room does (for tests, and the loopback room of the session's tests).
-// Part 2, the room's messages, decoded into reused objects, is STEP 1c. The proof: every vector of
-// Goldens/Match/protocol_v1.json (MatchCodecClientTests).
+// Part 2, the room's messages, decoded into one reused MatchRoomMessage, is MatchCodecRoom.cs. The proof: every
+// vector of Goldens/Match/protocol_v1.json (MatchCodecClientTests).
 //
 // Fields are the wire's integers (MatchQuant turns game values into them and back). Every layout is exact: a
 // message whose length is not exactly what its layout and its counts give is malformed, nothing missing and

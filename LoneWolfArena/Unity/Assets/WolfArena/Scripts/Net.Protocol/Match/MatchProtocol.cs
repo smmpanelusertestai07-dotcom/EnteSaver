@@ -431,7 +431,12 @@ namespace WolfArena.Net.Protocol.Match
         public const int MaxInputTicks = 8;             // INPUT's count is 1 .. 8
         public const int MinTicket = 1;                 // HELLO's ticket: 1 .. 1024 printable ASCII bytes
         public const int MaxTicket = 1024;
-        public const int MaxName = 24;                  // ROSTER's name (UTF-8) and outfit id (ASCII), bytes
+        /// ROSTER's name and outfit id, bytes. The design calls the outfit id ASCII; the room's codec.js reads and
+        /// writes both as UTF-8 (str8), and so does MatchCodec.
+        public const int MaxName = 24;
+        /// The most items a list can have: its count is one byte (SNAPSHOT's others, frags and events, ROSTER's and
+        /// RESULT's players, ROUND's scores). A decoded message keeps room for this many in each list.
+        public const int MaxItems = 255;
         public const int MaxClientBytes = 96;           // every phone message but HELLO; bigger is KICK TOO_BIG
         public const int MaxHelloBytes = HelloHeadBytes + MaxTicket;   // 1030
 

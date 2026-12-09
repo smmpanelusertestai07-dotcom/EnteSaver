@@ -55,14 +55,6 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         static readonly string[] TickNames = { "mx", "my", "yaw", "pitch", "buttons", "hand", "stance" };
 
-        /// The file has exactly the fields the codec knows: a field the contract adds is not silently dropped here.
-        static void SameNames(Dictionary<string, object> fields, string[] names, string what)
-        {
-            var want = new HashSet<string>(names, StringComparer.Ordinal);
-            var have = new HashSet<string>(fields.Keys, StringComparer.Ordinal);
-            Assert.That(have.SetEquals(want), Is.True, what + ": the fields " + string.Join(", ", fields.Keys) + ", MatchCodec knows " + string.Join(", ", names));
-        }
-
         static MatchInputTick TickOf(Dictionary<string, object> t, string what)
         {
             SameNames(t, TickNames, what);
@@ -162,30 +154,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return f;
         }
 
-        /// Where two values of the file's shape (objects, arrays, integers, strings) part, one line each.
-        static void Differences(object want, object got, string path, List<string> diffs)
-        {
-            if (want is Dictionary<string, object> wd && got is Dictionary<string, object> gd)
-            {
-                foreach (var kv in wd)
-                {
-                    if (!gd.TryGetValue(kv.Key, out object g)) diffs.Add(path + kv.Key + ": missing");
-                    else Differences(kv.Value, g, path + kv.Key + ".", diffs);
-                }
-                foreach (string key in gd.Keys)
-                    if (!wd.ContainsKey(key)) diffs.Add(path + key + ": not in the file");
-                return;
-            }
-            if (want is List<object> wl && got is List<object> gl)
-            {
-                if (wl.Count != gl.Count) diffs.Add(path + " " + S(wl.Count) + " items, decoded " + S(gl.Count));
-                for (int i = 0; i < Math.Min(wl.Count, gl.Count); i++) Differences(wl[i], gl[i], path + "[" + S(i) + "].", diffs);
-                return;
-            }
-            if (!Equals(want, got)) diffs.Add(path.TrimEnd('.') + ": the room " + Show(want) + ", decoded " + Show(got));
-        }
-
-        static string Show(object v) => v is long l ? S(l) : v is string s ? "\"" + s + "\"" : v == null ? "null" : v.GetType().Name;
+        // (SameNames and Differences, which compare a decoded message with a vector's fields: MatchVectors.)
 
         // --- the vectors ---------------------------------------------------------------------------------------
 

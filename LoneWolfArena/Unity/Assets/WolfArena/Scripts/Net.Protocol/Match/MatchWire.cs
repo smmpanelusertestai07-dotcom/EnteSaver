@@ -3,7 +3,9 @@
 // codec.js Writer.scalar and Reader.scalar on lane/matchsrv at c59ec9c, Tools/ported_from/unet.txt): every number
 // little-endian; u8, i8, u16, i16, u32 and f32 are the layouts' kinds (codec.js SIZE); i8 and i16 are two's
 // complement, f32 is IEEE 754 single with its bits as they are. Each byte is computed with shifts, so the bytes are
-// the same on any machine whatever its own byte order. MatchCodec builds every message from these.
+// the same on any machine whatever its own byte order. MatchCodec builds every message from these. Also the one
+// text kind of the room's messages, str8 (ROSTER's name and outfit: a u8 length, then UTF-8), read and written
+// exactly as codec.js's TextDecoder ('utf-8', fatal) and TextEncoder do: MatchUtf8.
 using System;
 
 namespace WolfArena.Net.Protocol.Match
@@ -129,6 +131,207 @@ namespace WolfArena.Net.Protocol.Match
         {
             int i = Take(n);
             return i < 0 ? ReadOnlySpan<byte>.Empty : bytes.Slice(i, n);
+        }
+    }
+
+    /// A cursor writing one message field by field, as codec.js's Writer does, into a buffer the encoder has already
+    /// checked: MatchCodec works out a message's exact size (and refuses what codec.js refuses) before it writes a
+    /// byte, so a write past the end is a bug in the codec and throws (the span's own check).
+    internal ref struct MatchWriter
+    {
+        readonly Span<byte> bytes;
+        int at;
+
+        public MatchWriter(Span<byte> bytes)
+        {
+            this.bytes = bytes;
+            at = 0;
+        }
+
+        /// The bytes written so far.
+        public int At => at;
+
+        public void U8(byte v) => bytes[at++] = v;
+
+        public void I8(sbyte v) => bytes[at++] = unchecked((byte)v);
+
+        public void U16(ushort v)
+        {
+            MatchWire.PutU16(bytes, at, v);
+            at += 2;
+        }
+
+        public void I16(short v)
+        {
+            MatchWire.PutI16(bytes, at, v);
+            at += 2;
+        }
+
+        public void U32(uint v)
+        {
+            MatchWire.PutU32(bytes, at, v);
+            at += 4;
+        }
+
+        public void F32(float v)
+        {
+            MatchWire.PutF32(bytes, at, v);
+            at += 4;
+        }
+
+        /// str8: the text's UTF-8 length in one byte, then its bytes (TextEncoder's; the encoder checked the length).
+        public void Str8(string text)
+        {
+            int n = MatchUtf8.Encode(text, bytes.Slice(at + 1));
+            bytes[at] = (byte)n;
+            at += 1 + n;
+        }
+    }
+
+    /// The str8 text of protocol v1 (ROSTER's name and outfit id) as the room's codec.js reads and writes it: new
+    /// TextDecoder('utf-8', { fatal: true }) and new TextEncoder(). By hand, not through System.Text.Encoding, so the
+    /// rules are the same on dotnet, Mono and IL2CPP (their own UTF-8 coders have not always agreed on what they let
+    /// through). JavaScript's strings and C#'s are both UTF-16, so a text decoded here is the room's, code unit for
+    /// code unit.
+    internal static class MatchUtf8
+    {
+        /// The longest text TryDecode reads: a str8 of the room's is at most MaxName bytes.
+        public const int MaxBytes = MatchProtocol.MaxName;
+
+        /// TextDecoder('utf-8', { fatal: true }).decode(bytes): false when the bytes are not well-formed UTF-8
+        /// (Unicode's table 3-7: no overlong form, no surrogate, nothing past U+10FFFF, no sequence cut off or
+        /// broken), or when there are more than MaxBytes of them. Else true, and the text, without the one U+FEFF
+        /// (a byte order mark) TextDecoder drops from the start of what it decodes (only the first, only at the
+        /// start). `same` is given back, and nothing is allocated, when the text is exactly it (a ROSTER sent again
+        /// with the same names allocates nothing).
+        public static bool TryDecode(ReadOnlySpan<byte> bytes, string same, out string text)
+        {
+            text = null;
+            if (bytes.Length > MaxBytes) return false;
+            // A byte gives at most one UTF-16 code unit (four bytes give two): MaxBytes code units are enough.
+            Span<char> units = stackalloc char[MaxBytes];
+            int n = 0;
+            for (int i = 0; i < bytes.Length;)
+            {
+                int b0 = bytes[i];
+                if (b0 < 0x80)
+                {
+                    units[n++] = (char)b0;
+                    i++;
+                    continue;
+                }
+                // The lead byte says how many continuation bytes follow and, for four leads, a narrower range for
+                // the first of them (the overlong forms, the surrogates and what lies past U+10FFFF are out).
+                int follow, cp, lo = 0x80, hi = 0xbf;
+                if (b0 >= 0xc2 && b0 <= 0xdf)
+                {
+                    follow = 1;
+                    cp = b0 & 0x1f;
+                }
+                else if (b0 >= 0xe0 && b0 <= 0xef)
+                {
+                    follow = 2;
+                    cp = b0 & 0x0f;
+                    if (b0 == 0xe0) lo = 0xa0;
+                    else if (b0 == 0xed) hi = 0x9f;
+                }
+                else if (b0 >= 0xf0 && b0 <= 0xf4)
+                {
+                    follow = 3;
+                    cp = b0 & 0x07;
+                    if (b0 == 0xf0) lo = 0x90;
+                    else if (b0 == 0xf4) hi = 0x8f;
+                }
+                else
+                {
+                    return false;   // a continuation byte, 0xc0, 0xc1 or 0xf5 .. 0xff where a character starts
+                }
+                if (bytes.Length - i - 1 < follow) return false;
+                for (int k = 1; k <= follow; k++)
+                {
+                    int b = bytes[i + k];
+                    if (b < lo || b > hi) return false;
+                    lo = 0x80;
+                    hi = 0xbf;
+                    cp = cp << 6 | (b & 0x3f);
+                }
+                i += 1 + follow;
+                if (cp >= 0x10000)
+                {
+                    cp -= 0x10000;
+                    units[n++] = (char)(0xd800 + (cp >> 10));
+                    units[n++] = (char)(0xdc00 + (cp & 0x3ff));
+                }
+                else
+                {
+                    units[n++] = (char)cp;
+                }
+            }
+            ReadOnlySpan<char> decoded = units.Slice(0, n);
+            if (n > 0 && decoded[0] == '\uFEFF') decoded = decoded.Slice(1);
+            text = same != null && decoded.SequenceEqual(same.AsSpan()) ? same : new string(decoded);
+            return true;
+        }
+
+        /// TextEncoder().encode(text).length: what Encode writes. A lone surrogate is U+FFFD's 3 bytes, as
+        /// TextEncoder writes it.
+        public static int ByteCount(string text)
+        {
+            int n = 0;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c < 0x80) n += 1;
+                else if (c < 0x800) n += 2;
+                else if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                {
+                    n += 4;
+                    i++;
+                }
+                else n += 3;
+            }
+            return n;
+        }
+
+        /// TextEncoder().encode(text) into dst (ByteCount(text) bytes): a surrogate pair is its character's four
+        /// bytes, a lone surrogate U+FFFD's. Gives the bytes written.
+        public static int Encode(string text, Span<byte> dst)
+        {
+            int at = 0;
+            for (int i = 0; i < text.Length; i++)
+            {
+                int cp = text[i];
+                if (cp >= 0xd800 && cp <= 0xdfff)
+                {
+                    if (cp <= 0xdbff && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                        cp = 0x10000 + ((cp - 0xd800) << 10) + (text[++i] - 0xdc00);
+                    else
+                        cp = 0xfffd;
+                }
+                if (cp < 0x80)
+                {
+                    dst[at++] = (byte)cp;
+                }
+                else if (cp < 0x800)
+                {
+                    dst[at++] = (byte)(0xc0 | cp >> 6);
+                    dst[at++] = (byte)(0x80 | (cp & 0x3f));
+                }
+                else if (cp < 0x10000)
+                {
+                    dst[at++] = (byte)(0xe0 | cp >> 12);
+                    dst[at++] = (byte)(0x80 | (cp >> 6 & 0x3f));
+                    dst[at++] = (byte)(0x80 | (cp & 0x3f));
+                }
+                else
+                {
+                    dst[at++] = (byte)(0xf0 | cp >> 18);
+                    dst[at++] = (byte)(0x80 | (cp >> 12 & 0x3f));
+                    dst[at++] = (byte)(0x80 | (cp >> 6 & 0x3f));
+                    dst[at++] = (byte)(0x80 | (cp & 0x3f));
+                }
+            }
+            return at;
         }
     }
 }

@@ -112,6 +112,55 @@ namespace WolfArena.Net.Protocol.Tests.Match
             throw new KeyNotFoundException("no refusal \"" + error + "\" in protocol v1");
         }
 
+        // --- comparing a decoded message with a vector's fields ----------------------------------------------
+
+        /// The vector has exactly the fields the codec knows: a field the contract adds is not silently dropped.
+        public static void SameNames(Dictionary<string, object> fields, string[] names, string what)
+        {
+            var want = new HashSet<string>(names, StringComparer.Ordinal);
+            var have = new HashSet<string>(fields.Keys, StringComparer.Ordinal);
+            Assert.That(have.SetEquals(want), Is.True, what + ": the fields " + string.Join(", ", fields.Keys) + ", MatchCodec knows " + string.Join(", ", names));
+        }
+
+        /// Where two values of the file's shape (objects, arrays, numbers, strings) part, one line each. A number is
+        /// a long (the file's integer literals and the wire's integers) or a double (an f32 field, and the file's
+        /// other numbers): two numbers are the same when they are equal as doubles, every one of them exactly.
+        public static void Differences(object want, object got, string path, List<string> diffs)
+        {
+            if (want is Dictionary<string, object> wd && got is Dictionary<string, object> gd)
+            {
+                foreach (var kv in wd)
+                {
+                    if (!gd.TryGetValue(kv.Key, out object g)) diffs.Add(path + kv.Key + ": missing");
+                    else Differences(kv.Value, g, path + kv.Key + ".", diffs);
+                }
+                foreach (string key in gd.Keys)
+                    if (!wd.ContainsKey(key)) diffs.Add(path + key + ": not in the file");
+                return;
+            }
+            if (want is List<object> wl && got is List<object> gl)
+            {
+                if (wl.Count != gl.Count) diffs.Add(path + " " + Show(wl.Count) + " items, decoded " + Show(gl.Count));
+                for (int i = 0; i < Math.Min(wl.Count, gl.Count); i++) Differences(wl[i], gl[i], path + "[" + Show(i) + "].", diffs);
+                return;
+            }
+            bool same = (want is long || want is double) && (got is long || got is double) ? D(want) == D(got) : Equals(want, got);
+            if (!same) diffs.Add(path.TrimEnd('.') + ": the room " + Show(want) + ", decoded " + Show(got));
+        }
+
+        public static string Show(object v)
+        {
+            switch (v)
+            {
+                case null: return "null";
+                case long l: return l.ToString(CultureInfo.InvariantCulture);
+                case int i: return i.ToString(CultureInfo.InvariantCulture);
+                case double d: return d.ToString("R", CultureInfo.InvariantCulture);
+                case string s: return "\"" + s + "\"";
+                default: return v.GetType().Name;
+            }
+        }
+
         // --- reading the parsed values ---------------------------------------------------------------------
 
         public static Dictionary<string, object> Obj(object node) => (Dictionary<string, object>)node;
