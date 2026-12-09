@@ -15,12 +15,35 @@
 #  - a build whose signing settings reach Unity's build files fails and those files are deleted;
 #  - no run starts (exit 3, no Editor, no wait for a slot) while a disk it writes to has less than
 #    UW_MIN_FREE_GB free (default 5 GB), nor when the disk filled while it waited for its slot; status
-#    always works.
-# Exit code 0: all passed; 1: a check failed (each printed).
+#    always works;
+#  - a shot (uwrun shot) runs the Editor with graphics (OpenGL core under xvfb-run, never -nographics),
+#    delivers its PNG only outside the slots and the repository, deletes what the game wrote outside the
+#    slot however the run ends (and nothing else), puts Unity's file of the game view's sizes back as it
+#    was (the next shot, when uwrun was killed), runs one at a time, and refuses what it cannot do (exit 2)
+#    without starting an Editor;
+#  - the goldens APK (uwrun apk ... goldens) changes the slot only, for its build: the engine-free areas' test
+#    assemblies and the golden runner's are built for the phone, every other test assembly stays in the
+#    Editor, the worktree never changes and the next run's slot is the worktree's again; the APK is delivered
+#    only when it holds the runner, every test assembly and golden file its run.txt names and ARM64 code
+#    alone; a worktree without the runner is refused before any Editor starts;
+#  - THE RELEASE FENCE (UW_RELEASE_KEYS_FD, from Tools/build_apk.sh --release): the keys come on a pipe (never
+#    a file), are read before the wait for a slot (no copy of them outside the slot while it waits) and are
+#    written into the slot only after the mirror, mode 600, only for the game's build of com.lonewolf.arena;
+#    neither a key variable nor the pipe reaches Unity and no development build is made; after the build
+#    (done, failed, or killed: then the next run of the slot, first) the file, its .meta and the build files
+#    made from it are wiped, with the Gradle home's workspaces that hold a value of the keys (as text, in a
+#    jar, in a jar in an aar) and no other (Gradle's build cache stays off), no log is copied into the worktree
+#    and no value of the keys is printed; any other use of the keys, keys from a file (a redirected file or an
+#    older build_apk.sh's UW_RELEASE_KEYS), keys of another form, and a worktree whose project holds a keys file
+#    in any folder are refused before a build starts.
+# Exit code 0: all passed; 1: a check failed (each printed); 3: no temporary folder.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
 UWRUN="$HERE/uwrun.sh"
-T="$(mktemp -d)"
+# (everything the test makes goes into a fresh temporary folder: with none (a full disk, a TMPDIR that is not
+# there) its paths would be the machine's own, from /slots to /env.sh)
+T="$(mktemp -d)" || { echo "test_uwrun: no temporary folder (mktemp failed)"; exit 3; }
+[ -n "$T" ] && [ -d "$T" ] || { echo "test_uwrun: no temporary folder (mktemp failed)"; exit 3; }
 FAILS=0
 cleanup() {
   # (whatever a failed check left running)
@@ -30,7 +53,7 @@ cleanup() {
   done
   [ -n "${DECOY:-}" ] && kill -KILL "$DECOY" 2> /dev/null
   [ -n "${HOLDER:-}" ] && kill -KILL "$HOLDER" 2> /dev/null
-  rm -rf "$T"
+  rm -rf -- "${T:?}"
 }
 trap cleanup EXIT
 ok() { printf 'test_uwrun: ok   %s\n' "$*"; }
@@ -64,9 +87,14 @@ EOF
 # a process in a new session behind, as a Gradle daemon would).
 cat > "$T/fake/Unity" << 'EOF'
 #!/bin/bash
-log="" proj="" results=""
+log="" proj="" results="" method="" all="$*"
 while [ $# -gt 0 ]; do
-  case "$1" in -logFile) log="$2"; shift ;; -projectPath) proj="$2"; shift ;; -testResults) results="$2"; shift ;; esac
+  case "$1" in
+    -logFile) log="$2"; shift ;;
+    -projectPath) proj="$2"; shift ;;
+    -testResults) results="$2"; shift ;;
+    -executeMethod) method="$2"; shift ;;
+  esac
   shift
 done
 {
@@ -80,19 +108,47 @@ if [ -n "$results" ]; then
 <test-run total="2" passed="1" failed="1" skipped="0" inconclusive="0"><test-case fullname="WolfArena.Probe.Fails" result="Failed"><failure><message>boom</message><stack-trace>at WolfArena.Probe.Fails () [0x00000] in $proj/Assets/WolfArena/Tests/Probe.cs:10</stack-trace></failure></test-case></test-run>
 XML
 fi
+# Shot.Take: records what it was given, makes the game's own folders (and their list), writes the game view's
+# sizes as Unity does, then the PNG (FAKE_MODE noshot: fails without one; hang: never ends).
+if [ "$method" = WolfArena.EditorTools.Shot.Take ]; then
+  {
+    echo "args: $all"
+    echo "scene=$WA_SHOT_SCENE w=$WA_SHOT_W h=$WA_SHOT_H wait=$WA_SHOT_WAIT_S product=$WA_SHOT_PRODUCT mesa=$MESA_SHADER_CACHE_DISABLE display=${DISPLAY:-}"
+    echo "sizes=$WA_SHOT_VIEW_SIZES"
+  } > "$FAKE_SHOT_SEEN"
+  data="$HOME/.config/unity3d/Wolf Arena/$WA_SHOT_PRODUCT"
+  cache="$TMPDIR/Wolf Arena/$WA_SHOT_PRODUCT"
+  mkdir -p "$data" "$cache" "${WA_SHOT_VIEW_SIZES%/*}"
+  echo "a save" > "$data/prefs"
+  echo "a cache" > "$cache/cached"
+  printf '%s\n%s\n' "$data" "$cache" > "$WA_SHOT_DATA_LIST"
+  echo "uwrun shot ${WA_SHOT_W}x${WA_SHOT_H}" > "$WA_SHOT_VIEW_SIZES"
+  case "${FAKE_MODE:-ok}" in
+    noshot) echo "WOLFARENA shot FAILED: the stand-in's failure" >> "$log"; exit 1 ;;
+    hang) while :; do sleep 1; done ;;
+  esac
+  echo "stand-in png" > "$WA_SHOT_OUT"
+  echo "WOLFARENA shot ok: the stand-in's" >> "$log"
+  exit 0
+fi
 case "${FAKE_MODE:-ok}" in
   hang) while :; do sleep 1; done ;;
   spawn) setsid sleep 301 < /dev/null > /dev/null 2>&1 & ;;
 esac
 exit 0
 EOF
-# The Unity CLI stand-in: `build <project> ... --output <apk> --log-file <log>`; FAKE_MODE leak also writes
-# Bee's input data with a keystore password, as Unity does for a build signed with a custom keystore.
+# The Unity CLI stand-in: `build <project> ... --execute-method <method> --output <apk> --log-file <log>`;
+# FAKE_MODE leak also writes Bee's input data with a keystore password, as Unity does for a build signed with
+# a custom keystore. With FAKE_CLI_SEEN it records the method and the slot's test assemblies' platforms as
+# the build saw them ("<name> all" or "<name> Editor"). BuildGoldensApk writes a goldens APK (a zip): the
+# runner's run.txt (one test assembly, one golden file), that file, IL2CPP's metadata naming the assemblies
+# and an ARM64 library; FAKE_MODE norunner leaves the runner out of the metadata, short packs the golden file
+# a byte short, armv7 adds ARMv7 code.
 cat > "$T/fake/unity-cli" << 'EOF'
 #!/bin/bash
-proj="$2" out="" log=""
+proj="$2" out="" log="" method=""
 while [ $# -gt 0 ]; do
-  case "$1" in --output) out="$2"; shift ;; --log-file) log="$2"; shift ;; esac
+  case "$1" in --output) out="$2"; shift ;; --log-file) log="$2"; shift ;; --execute-method) method="$2"; shift ;; esac
   shift
 done
 echo "WOLFARENA apk Succeeded: $out" >> "$log"
@@ -102,8 +158,90 @@ if [ "${FAKE_MODE:-ok}" = leak ]; then
 else
   echo '{"GradleProjectCreateInfo":{"UseCustomKeystore":false,"KeystorePassword":""}}' > "$proj/Library/Bee/Player1-inputdata.json"
 fi
-echo "apk" > "$out"
+if [ -n "${FAKE_CLI_SEEN:-}" ]; then
+  { echo "method=$method"; python3 "${0%/*}/asmdefs.py" "$proj/Assets/WolfArena/Tests"; } > "$FAKE_CLI_SEEN"
+fi
+# A release build (its keys file in the slot): what Unity makes from it holds the keys' values, as a real build's
+# files do (the compiled scripts, IL2CPP's metadata, the staging area, the .meta, the log and the output). With
+# FAKE_KEYS_SEEN it records the file's mode as the build saw it and the key variables of its environment.
+# FAKE_MODE fail ends the build without an APK; hang never ends it.
+keys="$proj/Assets/WolfArena/Scripts/App/BuildKeys.Release.cs"
+if [ -f "$keys" ]; then
+  secret="$(sed -n 's/.*saveSecret = "\([0-9a-f]*\)".*/\1/p' "$keys")"
+  mkdir -p "$proj/Library/ScriptAssemblies" "$proj/Library/Bee/artifacts" "$proj/Temp/StagingArea"
+  echo "$secret" > "$proj/Library/ScriptAssemblies/WolfArena.App.dll"
+  echo "$secret" > "$proj/Library/Bee/artifacts/global-metadata.dat"
+  echo "$secret" > "$proj/Temp/StagingArea/global-metadata.dat"
+  echo "guid: 0123456789abcdef0123456789abcdef" > "$keys.meta"
+  # (and Gradle's workspaces in its home: the unpacked Unity library with IL2CPP's metadata, a jar that holds
+  # the secret compressed, an aar that holds such a jar)
+  if [ -n "${GRADLE_USER_HOME:-}" ]; then
+    ws="$GRADLE_USER_HOME/caches/9.3.1/transforms"
+    mkdir -p "$ws/fence-plain/transformed/out/assets/bin/Data/Managed/Metadata" "$ws/fence-jar/transformed/out/jars" \
+      "$ws/fence-aar/transformed"
+    echo "$secret" > "$ws/fence-plain/transformed/out/assets/bin/Data/Managed/Metadata/global-metadata.dat"
+    python3 -c '
+import io, sys, zipfile
+secret = sys.stdin.read().strip()
+def jar():
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("keys/Keys.class", ("x" * 64 + secret) * 8)
+    return b.getvalue()
+open(sys.argv[1], "wb").write(jar())
+with zipfile.ZipFile(sys.argv[2], "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("classes.jar", jar())
+' "$ws/fence-jar/transformed/out/jars/classes.jar" "$ws/fence-aar/transformed/unityLibrary.aar" <<< "$secret"
+  fi
+  echo "WOLFARENA apk the stand-in's release build with $secret" >> "$log"
+  echo "Error: the stand-in's error line names $secret" >> "$log"
+  echo "the stand-in's output names $secret"
+fi
+if [ -n "${FAKE_KEYS_SEEN:-}" ]; then
+  # (fd 3 looked at in this shell, before any $(...): a command substitution's own pipe takes the lowest free
+  # file descriptor, often 3, while it runs)
+  if [ -e "/proc/$$/fd/3" ]; then fd3=open; else fd3=closed; fi
+  { echo "keys=$([ -f "$keys" ] && stat -c %a "$keys" || echo none)"
+    echo "env=${UW_RELEASE_KEYS:-}${UW_RELEASE_KEYS_FD:-}${LW_KEY_DIR:-}${WA_DEVELOPMENT:-}"
+    echo "fd3=$fd3"; } > "$FAKE_KEYS_SEEN"
+fi
+case "${FAKE_MODE:-ok}" in
+  fail) exit 1 ;;
+  hang) while :; do sleep 1; done ;;
+esac
+case "$method" in
+  *.BuildGoldensApk) python3 "${0%/*}/goldens_apk.py" "$out" "${FAKE_MODE:-ok}" ;;
+  *) echo "apk" > "$out" ;;
+esac
 exit 0
+EOF
+cat > "$T/fake/asmdefs.py" << 'EOF'
+import glob
+import json
+import os
+import sys
+
+for path in sorted(glob.glob(os.path.join(sys.argv[1], "*", "*.Tests.asmdef"))):
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    print(data["name"], ",".join(data.get("includePlatforms", [])) or "all")
+EOF
+cat > "$T/fake/goldens_apk.py" << 'EOF'
+import sys
+import zipfile
+
+out, mode = sys.argv[1], sys.argv[2]
+golden = b'{"probe": 1}'
+names = ["WolfArena.GoldenRunner.Tests", "nunit.framework", "WolfArena.Core.Tests"]
+if mode == "norunner":
+    names.remove("WolfArena.GoldenRunner.Tests")
+with zipfile.ZipFile(out, "w") as apk:
+    apk.writestr("assets/GoldenRunner/run.txt", "wolfarena goldens 1\nassembly WolfArena.Core.Tests\nfile 12 Core/probe.json\n")
+    apk.writestr("assets/GoldenRunner/Goldens/Core/probe.json", golden[:-1] if mode == "short" else golden)
+    apk.writestr("assets/bin/Data/Managed/Metadata/global-metadata.dat", "\0".join(names))
+    apk.writestr("lib/arm64-v8a/libil2cpp.so", "code")
+    if mode == "armv7":
+        apk.writestr("lib/armeabi-v7a/libil2cpp.so", "code")
 EOF
 chmod 755 "$T/fake/Unity" "$T/fake/unity-cli"
 export UW_ENV="$T/env.sh"
@@ -277,6 +415,383 @@ check "the real df: a run that needs 999999 GB exits 3" test "$rc" = 3
 check "the real df: the free space is read and named" grep -qE "only [0-9]+\.[0-9] GB free on the disk of $T/slots" <<< "$out"
 out="$(UW_MIN_FREE_GB=0.001 bash "$UWRUN" compile "$T/wt" 2>&1)"
 check "the real df: a run that needs 1 MB goes" grep -q "compile OK" <<< "$out"
+
+# 10. Shots. The Editor runs with graphics (OpenGL core under xvfb-run, never -nographics); the PNG goes only
+#     where it was asked; the game's own folders (the list the Editor writes) are deleted however the run
+#     ends, and nothing else; Unity's file of the game view's sizes is put back as it was (deleted when there
+#     was none; by the next shot when uwrun was killed); one shot at a time; a refusal (exit 2) says why and
+#     starts no Editor. The xvfb-run stand-in records its options and runs the command on display :99; the
+#     shot's home and temporary folder are the test's.
+mkdir -p "$T/xbin" "$T/home" "$T/tmp" "$T/shots"
+cat > "$T/xbin/xvfb-run" << 'EOF'
+#!/bin/bash
+seen=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -a) seen+=" -a" ;;
+    -f) seen+=" -f $2"; [ -e "$2" ] && seen+=" (there)"; shift ;;
+    -e | -s) seen+=" $1 $2"; shift ;;
+    *) break ;;
+  esac
+  shift
+done
+echo "$seen" > "$FAKE_XVFB_SEEN"
+DISPLAY=:99 exec "$@"
+EOF
+chmod 755 "$T/xbin/xvfb-run"
+SHOT_ENV=(-u XDG_CONFIG_HOME PATH="$T/xbin:$PATH" HOME="$T/home" TMPDIR="$T/tmp" FAKE_SHOT_SEEN="$T/shot.seen"
+  FAKE_XVFB_SEEN="$T/xvfb.seen")
+shot() { env "${SHOT_ENV[@]}" bash "$UWRUN" shot "$@"; }
+CONFIG="$T/home/.config/unity3d"
+SIZES="$CONFIG/Preferences/Editor-5.x/GameViewSizes.asset"
+GAME="$CONFIG/Wolf Arena/Wolf Arena shot 1"
+CACHE="$T/tmp/Wolf Arena/Wolf Arena shot 1"
+REAL="$CONFIG/Wolf Arena/Wolf Arena"   # (the game's real folder: PlayMode tests and other runs share it)
+gone() { local f; for f in "$@"; do [ ! -e "$f" ] || return 1; done; }
+shot_free() { local i; for i in $(seq 1 12); do flock -n "$T/slots/shot.lock" true && return 0; sleep 0.25; done; return 1; }
+mkdir -p "${SIZES%/*}" "$REAL"
+echo "the user's own sizes" > "$SIZES"
+cp -p "$SIZES" "$T/sizes.before"
+echo "the real save" > "$REAL/prefs"
+out="$(shot "$T/wt" Lobby "$T/shots/lobby.png" 2>&1)"
+rc=$?
+check "a shot succeeds with the stand-ins" test "$rc" = 0
+check "it names the PNG" grep -qF "shot OK: $T/shots/lobby.png" <<< "$out"
+check "the PNG is delivered" grep -q "stand-in png" "$T/shots/lobby.png"
+check "no PNG stays in the slot" gone "$SLOT/Logs/uwrun-shot.png"
+check "the Editor has graphics: OpenGL core" grep -q -- " -force-glcore " "$T/shot.seen"
+check "never -nographics" bash -c '! grep -q -- "-nographics" "$0"' "$T/shot.seen"
+check "batch mode, the shot's method" grep -q -- "-batchmode .*-executeMethod WolfArena.EditorTools.Shot.Take" "$T/shot.seen"
+check "the scene, 1280 x 720 and 2 s by default, the slot's product, no Mesa cache, the display" \
+  grep -qxF "scene=Lobby w=1280 h=720 wait=2 product=Wolf Arena shot 1 mesa=true display=:99" "$T/shot.seen"
+check "the Editor is told the game view sizes file uwrun puts back" grep -qxF "sizes=$SIZES" "$T/shot.seen"
+check "xvfb-run: a free display, the auth file in the slot, the screen's size" \
+  grep -qxF " -a -f $SLOT/uwrun-shot.xauth (there) -e $SLOT/Logs/uwrun-shot-xvfb.log -s -screen 0 1280x720x24" "$T/xvfb.seen"
+check "the auth file is gone" gone "$SLOT/uwrun-shot.xauth"
+check "the game's own folders are gone" gone "$GAME" "$CACHE"
+check "an emptied company folder goes too" gone "$T/tmp/Wolf Arena"
+check "the game's real folder stays" grep -q "the real save" "$REAL/prefs"
+check "the list of the folders is gone" gone "$SLOT/uwrun-shot.data"
+check "Unity's game view sizes are put back as they were" cmp -s "$SIZES" "$T/sizes.before"
+check "nothing kept of them is left" gone "$T/slots/shot-sizes"
+check "the log is in the worktree's Logs/" grep -qF "log: $P/Logs/uwrun-shot.log" <<< "$out"
+check "nothing of the shot is left" none_left
+check "the slot is free after the shot" lock_free
+check "the shot lock is free after the shot" shot_free
+check "status says no shot runs" bash -c '! grep -q "shot:" <<< "$(bash "$0" status 2>&1)"' "$UWRUN"
+
+rm -f "$SIZES"
+out="$(UW_SHOT_WAIT_S=0.5 shot "$T/wt" Bootstrap "$T/shots/boot.png" 960 540 2>&1)"
+check "a shot with a size and a wait succeeds" grep -q "shot OK" <<< "$out"
+check "the size and the wait reach the Editor" grep -qF "scene=Bootstrap w=960 h=540 wait=0.5 " "$T/shot.seen"
+check "the screen has that size" grep -qF " -s -screen 0 960x540x24" "$T/xvfb.seen"
+check "the game view sizes a shot made are deleted when there were none" gone "$SIZES"
+
+echo "the user's own sizes" > "$SIZES"
+out="$(FAKE_MODE=noshot shot "$T/wt" Lobby "$T/shots/no.png" 2>&1)"
+rc=$?
+check "a failed shot exits 1" test "$rc" = 1
+check "it says so" grep -q "shot FAILED: exit 1" <<< "$out"
+check "with the Editor's reason" grep -q "WOLFARENA shot FAILED: the stand-in's failure" <<< "$out"
+check "a failed shot delivers no PNG" gone "$T/shots/no.png" "$SLOT/Logs/uwrun-shot.png"
+check "a failed shot's folders are deleted too" gone "$GAME" "$CACHE"
+check "a failed shot's game view sizes are put back" cmp -s "$SIZES" "$T/sizes.before"
+
+# (uwrun killed with SIGKILL during a shot: its Editor stops; the next shot deletes the folders and puts the
+# game view sizes back)
+env "${SHOT_ENV[@]}" FAKE_MODE=hang UW_TIMEOUT=600 bash "$UWRUN" shot "$T/wt" Arena "$T/shots/killed.png" > "$T/killed.out" 2>&1 &
+U=$!
+for i in $(seq 1 80); do grep -qs "uwrun shot" "$SIZES" && break; sleep 0.25; done
+check "the hanging shot wrote the game view sizes" grep -q "uwrun shot 1280x720" "$SIZES"
+check "a running shot holds the shot lock" bash -c '! flock -n "$0" true' "$T/slots/shot.lock"
+check "status says a shot has its turn" grep -q "shot: one has its turn" <<< "$(bash "$UWRUN" status 2>&1)"
+{ kill -KILL "$U"; wait "$U"; } 2> /dev/null   # (and no "Killed" notice)
+check "after SIGKILL of uwrun nothing of the shot is left" none_left
+check "the killed shot's folders are still there" test -e "$GAME"
+mkdir -p "$T/elsewhere/Wolf Arena shot 1" "$CONFIG/Wolf Arena shot 1"
+printf '%s\n' "$REAL" "$T/elsewhere/Wolf Arena shot 1" "$CONFIG/Wolf Arena/../Wolf Arena shot 1" >> "$SLOT/uwrun-shot.data"
+out="$(shot "$T/wt" Lobby "$T/shots/after.png" 2>&1)"
+check "the next shot runs" grep -q "shot OK" <<< "$out"
+check "it deleted the killed shot's folders" gone "$GAME" "$CACHE"
+check "never the game's real folder named in a list" grep -q "the real save" "$REAL/prefs"
+check "never a folder outside Unity's and the temporary folders" test -d "$T/elsewhere/Wolf Arena shot 1"
+check "never a path through /../" test -d "$CONFIG/Wolf Arena shot 1"
+check "the game view sizes are as before the killed shot" cmp -s "$SIZES" "$T/sizes.before"
+check "nothing kept of them is left after the next shot" gone "$T/slots/shot-sizes"
+
+# (one shot at a time: a shot waits while another holds the shot lock, without a slot)
+bash -c 'exec 7> "$0" && flock 7 && exec sleep 4' "$T/slots/shot.lock" < /dev/null > /dev/null 2>&1 &
+HOLDER=$!
+for i in $(seq 1 40); do shot_free || break; sleep 0.25; done
+start=$(date +%s)
+out="$(shot "$T/wt" Lobby "$T/shots/turn.png" 2>&1)"
+check "a shot waits for the shot that runs" grep -q "waiting for the shot that runs to end" <<< "$out"
+check "then it runs" grep -q "shot OK" <<< "$out"
+check "only after the other one ended" test $(($(date +%s) - start)) -ge 3
+wait "$HOLDER" 2> /dev/null
+HOLDER=""
+
+refused() {  # <what the refusal says> <uwrun shot arguments...>: exit 2, says so, no Editor
+  local why="$1" out rc
+  shift
+  rm -f "$T/shot.seen"
+  out="$(shot "$@" 2>&1)"
+  rc=$?
+  [ "$rc" = 2 ] && grep -qF -- "$why" <<< "$out" && [ ! -e "$T/shot.seen" ]
+}
+SIZE_WHY="each from 64 to 1920 and 1920 x 1080 in all at most"
+check "a width without a height is refused" refused "uwrun shot <worktree> <scene> <out.png> [w h]" "$T/wt" Lobby "$T/shots/x.png" 1280
+check "a scene that is not a name is refused" refused "the scene is a name of SceneNames.All" "$T/wt" ../Lobby "$T/shots/x.png"
+check "an output that is not a PNG is refused" refused "the output must end in .png" "$T/wt" Lobby "$T/shots/x.jpg"
+check "a side under 64 pixels is refused" refused "$SIZE_WHY" "$T/wt" Lobby "$T/shots/x.png" 63 720
+check "a side over 1920 pixels is refused" refused "$SIZE_WHY" "$T/wt" Lobby "$T/shots/x.png" 1921 720
+check "more than 1920 x 1080 pixels is refused" refused "$SIZE_WHY" "$T/wt" Lobby "$T/shots/x.png" 1920 1920
+check "a size that is not a number is refused" refused "$SIZE_WHY" "$T/wt" Lobby "$T/shots/x.png" 12a0 720
+UW_SHOT_WAIT_S=121 check "a wait over 120 s is refused" refused "UW_SHOT_WAIT_S is the seconds the scene runs" "$T/wt" Lobby "$T/shots/x.png"
+UW_SHOT_WAIT_S=2,5 check "a wait in another language's numbers is refused" refused "UW_SHOT_WAIT_S is the seconds the scene runs" "$T/wt" Lobby "$T/shots/x.png"
+check "a PNG into a slot is refused" refused "the PNG cannot go into a slot" "$T/wt" Lobby "$SLOT/Logs/x.png"
+mkdir -p "$T/repo"
+git init -q "$T/repo"
+echo "ignored/" > "$T/repo/.gitignore"
+check "a PNG into a git work tree is refused" refused "the PNG cannot go into the repository" "$T/wt" Lobby "$T/repo/shots/x.png"
+out="$(shot "$T/wt" Lobby "$T/repo/ignored/x.png" 2>&1)"
+check "a PNG into a folder git ignores is fine" test -s "$T/repo/ignored/x.png"
+out="$(env "${SHOT_ENV[@]}" PATH="$T/fakebin:$T/xbin:$PATH" UW_MIN_FREE_GB=5 FAKE_DF_KB=$GB FAKE_DF_LOCK="$T/slots/1.lock" \
+  bash "$UWRUN" shot "$T/wt" Lobby "$T/shots/x.png" 2>&1)"
+rc=$?
+check "a shot does not start below the free disk limit either (exit 3)" test "$rc" = 3
+check "it says why" grep -qF "only 1.0 GB free on the disk of $T/slots" <<< "$out"
+check "the refused shots left nothing" gone "$T/shots/x.png" "$SLOT/uwrun-shot.data" "$T/slots/shot-sizes" "$GAME"
+check "and the game view sizes as they were" cmp -s "$SIZES" "$T/sizes.before"
+
+# 11. The goldens APK (uwrun apk <worktree> <out.apk> goldens). In the slot only, for its build: the test
+#     assemblies of the engine-free areas (Scripts/<Area>'s asmdef has noEngineReferences) and the runner's
+#     (Tests/GoldenRunner) are built for the phone, every other test assembly stays in the Editor; the worktree
+#     never changes and the next run's mirror puts the slot back. The APK is delivered only when it holds what
+#     its run.txt names, and ARM64 code alone; a worktree without the runner is refused before the build, and
+#     an unknown kind of APK is a usage error. (The CLI stand-in records what the build saw in $T/cli.seen.)
+A="$P/Assets/WolfArena"
+mkdir -p "$A/Scripts/Core" "$A/Scripts/App" "$A/Scripts/Editor" "$A/Tests/Core" "$A/Tests/App" "$A/Tests/Editor" "$A/Tests/GoldenRunner"
+echo '{ "name": "WolfArena.Core", "noEngineReferences": true }' > "$A/Scripts/Core/WolfArena.Core.asmdef"
+echo '{ "name": "WolfArena.App", "noEngineReferences": false }' > "$A/Scripts/App/WolfArena.App.asmdef"
+echo '{ "name": "WolfArena.Editor", "includePlatforms": ["Editor"] }' > "$A/Scripts/Editor/WolfArena.Editor.asmdef"
+echo '{ "name": "WolfArena.Core.Tests", "includePlatforms": ["Editor"], "excludePlatforms": [] }' > "$A/Tests/Core/WolfArena.Core.Tests.asmdef"
+echo '{ "name": "WolfArena.App.Tests", "includePlatforms": [], "excludePlatforms": [] }' > "$A/Tests/App/WolfArena.App.Tests.asmdef"
+echo '{ "name": "WolfArena.Editor.Tests", "includePlatforms": ["Editor"], "excludePlatforms": [] }' > "$A/Tests/Editor/WolfArena.Editor.Tests.asmdef"
+echo '{ "name": "WolfArena.GoldenRunner.Tests", "includePlatforms": ["Editor"], "excludePlatforms": [] }' \
+  > "$A/Tests/GoldenRunner/WolfArena.GoldenRunner.Tests.asmdef"
+worktree_sum() { (cd "$P" && find Assets -type f -exec md5sum {} + | sort | md5sum); }
+before="$(worktree_sum)"
+rm -f "$T/cli.seen"
+out="$(FAKE_CLI_SEEN="$T/cli.seen" bash "$UWRUN" apk "$T/wt" "$T/out/goldens.apk" goldens 2>&1)"
+rc=$?
+check "a goldens APK builds with the stand-ins" test "$rc" = 0
+check "it is delivered" test -s "$T/out/goldens.apk"
+check "its OK line names the goldens app" grep -qF "apk OK: $T/out/goldens.apk" <<< "$(grep -F "goldens: com.lonewolf.arena.unity.goldens" <<< "$out")"
+check "it says what the APK holds" \
+  grep -qF "uwrun: goldens APK: the runner, 1 test assemblies (WolfArena.Core.Tests), 1 golden files, arm64-v8a" <<< "$out"
+check "the build ran BuildGoldensApk" grep -qxF "method=WolfArena.EditorTools.BuildTools.BuildGoldensApk" "$T/cli.seen"
+check "for the build the engine-free area's tests were built for the phone" grep -qxF "WolfArena.Core.Tests all" "$T/cli.seen"
+check "and the runner's" grep -qxF "WolfArena.GoldenRunner.Tests all" "$T/cli.seen"
+check "the PlayMode tests stayed in the Editor" grep -qxF "WolfArena.App.Tests Editor" "$T/cli.seen"
+check "the Editor's tests stayed in the Editor" grep -qxF "WolfArena.Editor.Tests Editor" "$T/cli.seen"
+check "uwrun said which went where" grep -qF "uwrun: goldens: test assemblies built for the phone: WolfArena.Core.Tests WolfArena.GoldenRunner.Tests" <<< "$out"
+check "the worktree did not change" test "$before" = "$(worktree_sum)"
+check "no APK stays in the slot" gone "$SLOT/Builds/WolfArena.apk"
+rm -f "$T/cli.seen"
+out="$(FAKE_CLI_SEEN="$T/cli.seen" bash "$UWRUN" apk "$T/wt" "$T/out/game.apk" 2>&1)"
+check "the next APK is the game's" grep -qxF "method=WolfArena.EditorTools.BuildTools.BuildApk" "$T/cli.seen"
+check "its slot has the worktree's test assemblies again" \
+  test "$(grep -v '^method=' "$T/cli.seen" | tr '\n' ' ')" = "WolfArena.App.Tests all WolfArena.Core.Tests Editor WolfArena.Editor.Tests Editor WolfArena.GoldenRunner.Tests Editor "
+check "and no goldens line" bash -c '! grep -q "goldens" <<< "$0"' "$out"
+bad_goldens() {  # <FAKE_MODE> <what uwrun must say>: exit 1, says it, no APK delivered or left in the slot
+  local out rc
+  rm -f "$T/out/bad.apk"
+  out="$(FAKE_MODE="$1" bash "$UWRUN" apk "$T/wt" "$T/out/bad.apk" goldens 2>&1)"
+  rc=$?
+  [ "$rc" = 1 ] && grep -qF -- "$2" <<< "$out" && grep -qF "apk FAILED: the goldens APK is not complete" <<< "$out" \
+    && gone "$T/out/bad.apk" "$SLOT/Builds/WolfArena.apk"
+}
+check "a goldens APK without the runner is not delivered" bad_goldens norunner \
+  "uwrun: goldens APK: WolfArena.GoldenRunner.Tests is not in the app (IL2CPP's metadata)"
+check "nor one with a golden file short" bad_goldens short \
+  "uwrun: goldens APK: assets/GoldenRunner/Goldens/Core/probe.json is 11 bytes, run.txt says 12"
+check "nor one with ARMv7 code" bad_goldens armv7 "uwrun: goldens APK: native libraries for arm64-v8a, armeabi-v7a (want arm64-v8a only)"
+mv "$A/Tests/GoldenRunner" "$T/runner.away"
+rm -f "$T/cli.seen"
+out="$(FAKE_CLI_SEEN="$T/cli.seen" bash "$UWRUN" apk "$T/wt" "$T/out/norunner.apk" goldens 2>&1)"
+rc=$?
+check "a worktree without the golden runner is refused (exit 1)" test "$rc" = 1
+check "it says to merge the runner first" grep -qF "this worktree has no golden runner (Assets/WolfArena/Tests/GoldenRunner): merge ulane/core first" <<< "$out"
+check "no build ran for it" gone "$T/cli.seen" "$T/out/norunner.apk"
+mv "$T/runner.away" "$A/Tests/GoldenRunner"
+out="$(bash "$UWRUN" apk "$T/wt" "$T/out/x.apk" gold 2>&1)"
+rc=$?
+check "an unknown kind of APK is a usage error (exit 2)" test "$rc" = 2
+check "the usage names the goldens APK" grep -qF "uwrun apk <worktree> <out.apk> [goldens]" <<< "$out"
+check "nothing of the goldens runs is left" none_left
+check "the slot is free after them" lock_free
+
+# 12. THE RELEASE FENCE (UW_RELEASE_KEYS_FD, from Tools/build_apk.sh --release). The keys, the text of
+#     build_apk.sh's own release_keys_text with stand-in values, come on a pipe (file descriptor 3, as
+#     build_apk.sh gives them) and reach the slot only after the mirror, mode 600, only for the game's build of
+#     com.lonewolf.arena; no key variable and not the pipe reach Unity and the build is no development build;
+#     after it (done, failed, or killed: then the next run of the slot, first) the file, its .meta and the build
+#     files made from it are wiped, no log goes into the worktree and no value of the keys is printed (the lines
+#     show "<release key>"); any other use, keys from a file, keys of another form, another package and a
+#     worktree whose project holds a keys file (in any folder) are refused before a build starts.
+KEYS="Assets/WolfArena/Scripts/App/BuildKeys.Release.cs"
+SECRET="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+SIGNER="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+EXTRA="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+keys_text() {  # [secret]: the keys as build_apk.sh gives them (stand-in values)
+  bash -c '. "$1" && release_keys_text "$2" "$3" "$4"' _ "$HERE/build_apk.sh" "${1:-$SECRET}" "$SIGNER" "$EXTRA"
+}
+# uwrun with the keys on a pipe, file descriptor 3, as build_apk.sh runs it: release <uwrun arguments...>
+release() { UW_RELEASE_KEYS_FD=3 bash "$UWRUN" "$@" 3< <(keys_text); }
+in_files() { grep -rqaF -- "$SECRET" "$@" 2> /dev/null; }   # (a value of the keys in these files or folders)
+G="$T/gradle/caches/9.3.1/transforms"   # (the stand-in Unity CLI's Gradle workspaces of a release build)
+release_gone() {  # what a release build put into the slot or made there from the keys, and its mark
+  gone "$SLOT/$KEYS" "$SLOT/$KEYS.meta" "$SLOT/Library/ScriptAssemblies" "$SLOT/Library/Bee" "$SLOT/Temp" \
+    "$SLOT/Builds" "$SLOT/Logs/uwrun-apk.log" "$SLOT/Logs/uwrun-apk.out" "$SLOT/uwrun-release.wipe" && ! in_files "$SLOT" \
+    && gone "$G/fence-plain" "$G/fence-jar" "$G/fence-aar" && ! in_files "$T/gradle"
+}
+package_is() { printf 'PlayerSettings:\n  applicationIdentifier:\n    Android: %s\n  buildNumber:\n' "$1" > "$P/ProjectSettings/ProjectSettings.asset"; }
+mkdir -p "$T/keys" "$P/Logs" "$G/other/transformed"
+echo "another build's workspace" > "$G/other/transformed/classes.dex"
+K="$T/keys/BuildKeys.Release.cs"
+package_is com.lonewolf.arena
+before="$(worktree_sum)"
+echo "an earlier build's log" > "$P/Logs/uwrun-apk.log"
+rm -f "$T/keys.seen"
+out="$(LW_KEY_DIR="$T/keys" WA_DEVELOPMENT=1 FAKE_KEYS_SEEN="$T/keys.seen" release apk "$T/wt" "$T/out/release.apk" 2>&1)"
+rc=$?
+check "a release build with the keys on a pipe builds" test "$rc" = 0
+check "it delivers its APK" test -s "$T/out/release.apk"
+check "the build saw the keys file in the slot, mode 600" grep -qxF "keys=600" "$T/keys.seen"
+check "no key variable reached Unity, nor WA_DEVELOPMENT" grep -qxF "env=" "$T/keys.seen"
+check "nor the keys' pipe (uwrun closed it once read)" grep -qxF "fd3=closed" "$T/keys.seen"
+check "no keys file anywhere but the slot (the test's folders, the slot aside)" \
+  bash -c '! grep -rlaF --exclude-dir=slots -- "$0" "$1"' "$SECRET" "$T"
+check "the keys file, its .meta, the build files made from it and the run's logs are wiped in the slot" release_gone
+check "  and Gradle's workspaces that hold the keys (plain, in a jar, in a jar in an aar)" \
+  gone "$G/fence-plain" "$G/fence-jar" "$G/fence-aar"
+check "  but not the Gradle home's other workspaces" test -s "$G/other/transformed/classes.dex"
+check "  and it says so" grep -qF "release build: removed 3 workspace(s) or file(s) holding its keys from the Gradle home" <<< "$out"
+check "Gradle's build cache stays off (its entries are gzipped tar files: the keys in one would escape the wipe)" \
+  grep -qxF "org.gradle.caching=false" "$T/gradle/gradle.properties"
+check "no log went into the worktree (nor stays from an earlier build)" gone "$P/Logs/uwrun-apk.log"
+check "the worktree did not change" test "$before" = "$(worktree_sum)"
+check "no value of the keys is in the worktree" bash -c '! grep -rqaF -- "$0" "$1"' "$SECRET" "$P"
+check "nor in what uwrun printed" bash -c '! grep -qF -- "$0" <<< "$1"' "$SECRET" "$out"
+check "the build's lines are printed with the values blanked out" \
+  grep -qF "WOLFARENA apk the stand-in's release build with <release key>" <<< "$out"
+check "it says the keys were in the slot for this build only" grep -qF "release build: the keys are in slot 1 for this build only" <<< "$out"
+check "its OK line says the slot was wiped" grep -qF "release build: its keys and build files wiped in slot 1" <<< "$out"
+check "nothing of the release build is left running" none_left
+check "the slot is free after it" lock_free
+
+out="$(FAKE_MODE=fail release apk "$T/wt" "$T/out/failed.apk" 2>&1)"
+rc=$?
+check "a failed release build exits 1" test "$rc" = 1
+check "it delivers nothing" gone "$T/out/failed.apk"
+check "its keys and build files are wiped too" release_gone
+check "its error lines are printed with the values blanked out" grep -qF "Error: the stand-in's error line names <release key>" <<< "$out"
+check "no value in what it printed" bash -c '! grep -qF -- "$0" <<< "$1"' "$SECRET" "$out"
+
+# (uwrun itself in the background, not release(): $! would be the subshell that runs the function, and its
+# SIGKILL would leave uwrun running)
+FAKE_MODE=hang UW_TIMEOUT=600 UW_RELEASE_KEYS_FD=3 bash "$UWRUN" apk "$T/wt" "$T/out/killed.apk" 3< <(keys_text) \
+  > "$T/killed_release.out" 2>&1 &
+U=$!
+for i in $(seq 1 80); do [ -e "$SLOT/Library/ScriptAssemblies/WolfArena.App.dll" ] && break; sleep 0.25; done
+check "the hanging release build has its keys in the slot" test -e "$SLOT/$KEYS"
+check "status says a release build holds the slot" \
+  grep -qF "slot 1: a release build: its keys and build files are in the slot until it ends" <<< "$(bash "$UWRUN" status 2>&1)"
+{ kill -KILL "$U"; wait "$U"; } 2> /dev/null
+check "after SIGKILL of uwrun nothing of the release build runs" none_left
+check "the slot stays marked, its files there" test -e "$SLOT/uwrun-release.wipe" -a -e "$SLOT/Library/Bee"
+check "  and its Gradle workspaces" test -e "$G/fence-plain" -a -e "$G/fence-jar" -a -e "$G/fence-aar"
+check "status says the slot holds a release build's files" \
+  grep -qF "slot 1: a release build's keys and build files are still there" <<< "$(bash "$UWRUN" status 2>&1)"
+out="$(bash "$UWRUN" setup "$T/wt" 2>&1)"
+check "the next run of the slot wipes them first" \
+  grep -qF "slot 1: a release build that was killed left its keys and build files here: wiping them first" <<< "$out"
+check "then runs" grep -q "setup OK" <<< "$out"
+check "nothing of the killed release build is left in the slot, nor in the Gradle home" release_gone
+check "  where the other workspaces stay" test -s "$G/other/transformed/classes.dex"
+check "setup's copy of the slot's assets brought no keys file into the worktree" gone "$P/$KEYS" "$P/$KEYS.meta"
+check "no value of the keys is in the worktree after it" bash -c '! grep -rqaF -- "$0" "$1"' "$SECRET" "$P"
+
+refused_release() {  # <keys text file> <what uwrun says> <uwrun arguments...>: the text on a pipe (fd 3): exit 2,
+  # says it, shows no value, no build, keys not in the slot
+  local file="$1" why="$2" out rc
+  shift 2
+  rm -f "${T:?}/keys.seen"
+  out="$(UW_RELEASE_KEYS_FD=3 FAKE_KEYS_SEEN="$T/keys.seen" bash "$UWRUN" "$@" 3< <(cat "$file") 2>&1)"
+  rc=$?
+  [ "$rc" = 2 ] && grep -qF -- "$why" <<< "$out" && gone "$T/keys.seen" "$SLOT/$KEYS" "$SLOT/uwrun-release.wipe" \
+    && ! grep -qF -- "$SECRET" <<< "$out"
+}
+refused_with() {  # <what uwrun says> <variable=value...> -- <uwrun arguments...>: fd 3 a plain file: exit 2, says
+  # it, no build
+  local why="$1" out rc
+  local -a vars=()
+  shift
+  while [ "$1" != -- ]; do vars+=("$1"); shift; done
+  shift
+  rm -f "${T:?}/keys.seen"
+  out="$(env "${vars[@]}" FAKE_KEYS_SEEN="$T/keys.seen" bash "$UWRUN" "$@" 3< "$K" 2>&1)"
+  rc=$?
+  [ "$rc" = 2 ] && grep -qF -- "$why" <<< "$out" && gone "$T/keys.seen" "$SLOT/$KEYS" "$SLOT/uwrun-release.wipe"
+}
+keys_text > "$K"
+chmod 600 "$K"
+check "the keys are refused for the goldens APK" refused_release "$K" "never the goldens APK" apk "$T/wt" "$T/out/x.apk" goldens
+for c in compile test setup status; do
+  args=("$T/wt")
+  [ "$c" = status ] && args=()
+  check "the keys are refused for uwrun $c" refused_release "$K" "UW_RELEASE_KEYS_FD is only for the release APK build" "$c" ${args[@]+"${args[@]}"}
+done
+check "and for a shot" refused_release "$K" "UW_RELEASE_KEYS_FD is only for the release APK build" shot "$T/wt" Lobby "$T/shots/x.png"
+check "keys from a file (a redirect, not a pipe) are refused" \
+  refused_with "file descriptor 3 is no pipe" UW_RELEASE_KEYS_FD=3 -- apk "$T/wt" "$T/out/x.apk"
+check "a keys file named in UW_RELEASE_KEYS (an older build_apk.sh) is refused" \
+  refused_with "UW_RELEASE_KEYS (a keys file) is not taken" UW_RELEASE_KEYS="$K" -- apk "$T/wt" "$T/out/x.apk"
+check "a file descriptor that is not 3 to 9 is refused" \
+  refused_with "UW_RELEASE_KEYS_FD is the file descriptor (3 to 9)" UW_RELEASE_KEYS_FD=0 -- apk "$T/wt" "$T/out/x.apk"
+check "a closed file descriptor is refused" \
+  refused_with "file descriptor 5 is no pipe" UW_RELEASE_KEYS_FD=5 -- apk "$T/wt" "$T/out/x.apk"
+{ cat "$K"; echo "class More { }"; } > "$T/keys/more.cs"
+check "keys with more in them are refused" refused_release "$T/keys/more.cs" "not the release keys that Tools/build_apk.sh --release gives" apk "$T/wt" "$T/out/x.apk"
+sed 's/saveSecret = "[0-9a-f]\([0-9a-f]*\)"/saveSecret = "X\1"/' "$K" > "$T/keys/hexless.cs"
+check "a secret that is not hex is refused" refused_release "$T/keys/hexless.cs" "not the release keys that" apk "$T/wt" "$T/out/x.apk"
+keys_text "${SECRET:0:31}" > "$T/keys/short.cs"
+check "a secret of 31 characters is refused" refused_release "$T/keys/short.cs" "not the release keys that" apk "$T/wt" "$T/out/x.apk"
+{ cat "$K"; head -c 17000 /dev/zero | tr '\0' '/'; } > "$T/keys/big.cs"
+check "keys of more than 16 KB are refused" refused_release "$T/keys/big.cs" "too big for the release keys" apk "$T/wt" "$T/out/x.apk"
+package_is com.lonewolf.arena.unity
+check "the keys go into no build but com.lonewolf.arena's" \
+  refused_release "$K" "the release keys go only into a build of com.lonewolf.arena" apk "$T/wt" "$T/out/x.apk"
+package_is com.lonewolf.arena
+rm -f "${T:?}/keys/"*.cs
+for where in "$KEYS" "$KEYS.meta" "Assets/WolfArena/Scripts/Game/BuildKeys.Release.cs" "Logs/BuildKeys.Release.cs.old" \
+  ".build_apk.abc123/BuildKeys.Release.cs"; do
+  mkdir -p "$(dirname "$P/$where")"
+  keys_text > "$P/$where"
+  for c in compile apk setup; do
+    args=("$T/wt")
+    [ "$c" = apk ] && args+=("$T/out/x.apk")
+    out="$(bash "$UWRUN" "$c" "${args[@]}" 2>&1)"
+    rc=$?
+    check "a worktree whose project holds $where: uwrun $c refuses (exit 3)" test "$rc" = 3
+    check "  and says to delete it" grep -qF "$P/$where is a release build's keys file: it never belongs in a worktree" <<< "$out"
+  done
+  rm -f "${P:?}/${where:?}"
+done
+rmdir "$P/.build_apk.abc123"
+check "nothing of the release fence's runs is left" none_left
+check "the slot is free after them" lock_free
 
 if [ "$FAILS" = 0 ]; then
   echo "test_uwrun: OK"

@@ -2,9 +2,9 @@
 """Unit tests of the rules in Tools/check_project.py that need bad inputs to prove themselves: packages
 from outside the Unity registry, forbidden packages at any depth (the NavMesh passes, Unity AI does not),
 packages missing from Licences.txt, C# that hands Unity a signing key, the assembly layers, the release
-build's keys file in a worktree, a version that differs from the Godot game's and the culture rule (C# that
-reads, writes, compares or sorts by the phone's language). Tools/dotnet_test.sh runs them (a second, no
-Unity).
+build's keys file in any folder of a worktree, a shell script's unchecked mktemp, a version that differs from
+the Godot game's and the culture rule (C# that reads, writes, cases, compares or sorts by the phone's language
+or by .NET's own tables). Tools/dotnet_test.sh runs them (a second, no Unity).
 
     python3 Tools/test_check_project.py
 """
@@ -132,15 +132,20 @@ class AssemblyLayers(unittest.TestCase):
 
 
 class ReleaseKeys(unittest.TestCase):
-    """The release build's keys file exists only inside a build slot (PLAN 2.11)."""
+    """The release build's keys file exists only inside a build slot (PLAN 2.11): in no folder of a worktree."""
 
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="wa-check-test-")
-        self.folder = os.path.join(self.root, cp.RELEASE_KEYS_DIR)
+        self.folder = os.path.join(self.root, "Assets", "WolfArena", "Scripts", "App")
         os.makedirs(self.folder)
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
+
+    def touch(self, *parts):
+        path = os.path.join(self.root, *parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "w").close()
 
     def test_none_is_fine(self):
         open(os.path.join(self.folder, "BuildKeys.cs"), "w").close()
@@ -152,6 +157,44 @@ class ReleaseKeys(unittest.TestCase):
         found = cp.release_keys_problems(self.root)
         self.assertEqual(len(found), 2)
         self.assertIn("BuildKeys.Release.cs:", found[0])
+
+    def test_in_any_folder_and_the_ignored_ones_too(self):
+        # (a copy beside an APK, in Logs/ or Builds/, which git ignores, or anywhere else: all found)
+        self.touch(".build_apk.abc123", "BuildKeys.Release.cs")
+        self.touch("Logs", "BuildKeys.Release.cs.old")
+        self.touch("Builds", "keys", "BuildKeys.Release.cs")
+        self.touch("Assets", "WolfArena", "Scripts", "Game", "BuildKeys.Release.cs")
+        found = cp.release_keys_problems(self.root)
+        self.assertEqual(len(found), 4, found)
+        for where in (os.path.join(".build_apk.abc123", "BuildKeys.Release.cs"), os.path.join("Logs", "BuildKeys.Release.cs.old"),
+                      os.path.join("Builds", "keys", "BuildKeys.Release.cs"),
+                      os.path.join("Assets", "WolfArena", "Scripts", "Game", "BuildKeys.Release.cs")):
+            self.assertTrue(any(line.startswith(where + ":") for line in found), (where, found))
+
+
+class Mktemp(unittest.TestCase):
+    """A shell script's mktemp handles its failure on its line: with no folder, "$T/bin/python3" would be the
+    machine's own /bin/python3 (the lanes run as root)."""
+
+    def test_an_unchecked_mktemp_is_found(self):
+        for text in ('T="$(mktemp -d)"', 'WORK="$( mktemp -d -t x.XXXXXX )"', "T=`mktemp -d`",
+                     'mktemp -d > "$list"', '  local f="$(mktemp)"'):
+            found = cp.mktemp_problems("#!/bin/bash\n" + text + "\n")
+            self.assertEqual([n for n, _ in found], [2], text)
+            self.assertIn("|| exit 3", found[0][1])
+
+    def test_a_checked_one_comments_and_messages_pass(self):
+        for text in ('T="$(mktemp -d)" || exit 3', 'T="$(mktemp -d)" || { echo "no folder"; exit 3; }',
+                     '# T="$(mktemp -d)" (a comment)', 'echo "no temporary folder (mktemp failed)"',
+                     'say "cannot make a folder (mktemp; TMPDIR)"'):
+            self.assertEqual(cp.mktemp_problems(text + "\n"), [], text)
+
+    def test_the_projects_own_scripts_pass(self):
+        tools = os.path.dirname(os.path.abspath(__file__))
+        for name in sorted(os.listdir(tools)):
+            if name.endswith(".sh"):
+                with open(os.path.join(tools, name), encoding="utf-8") as f:
+                    self.assertEqual(cp.mktemp_problems(f.read()), [], name)
 
 
 class KeystoreSetter(unittest.TestCase):
@@ -328,14 +371,29 @@ class CultureRule(unittest.TestCase):
                      'sb.AppendFormat(CultureInfo.InvariantCulture, "{0}", x)', '$"name {n}"'):
             self.good(text)
 
-    def test_upper_and_lower_case_need_invariant(self):
+    def test_upper_and_lower_case_only_through_gstr(self):
+        # Godot cases letters by its own tables: the phone's language, a CultureInfo's and .NET's invariant
+        # tables all differ from them (.NET leaves the dotless i as it is, Godot gives "I"; PLAN 2.9)
         for text in ("name.ToUpper()", "s.ToLower()", "char.ToUpper(c)", "s.ToUpper(CultureInfo.CurrentCulture)",
-                     '$"{name.ToLower()}"'):
-            self.bad(text, "ToUpperInvariant", "GStr")
-        for text in ("name.ToUpperInvariant()", "char.ToLowerInvariant(c)", "s.ToUpper(CultureInfo.InvariantCulture)",
-                     "GStr.ToUpper(name)", "WolfArena.Core.Godot.GStr.ToLower(s)",
-                     "public static string ToUpper(string s) => s;"):
+                     '$"{name.ToLower()}"', "name.ToUpperInvariant()", "s.ToLowerInvariant()", "char.ToLowerInvariant(c)",
+                     "char.ToUpperInvariant(c)", "s.ToUpper(CultureInfo.InvariantCulture)",
+                     "s.ToLower(System.Globalization.CultureInfo.InvariantCulture)",
+                     "CultureInfo.InvariantCulture.TextInfo.ToUpper(s)", "title?.ToUpperInvariant()",
+                     'Label(title.ToUpperInvariant(), size, TEXT, "bold")'):
+            message = self.bad(text, "GStr.ToUpper", "Godot's own tables")
+            self.assertNotIn("or ToUpperInvariant", message)
+        self.assertIn("ToUpperInvariant()", self.bad("x.ToUpperInvariant()", "GStr"))
+        for text in ("GStr.ToUpper(name)", "WolfArena.Core.Godot.GStr.ToLower(s)", "GStr . ToUpper(s)",
+                     "public static string ToUpper(string s) => s;", "string ToLowerInvariant(string s) => s;",
+                     "// name.ToUpperInvariant() is not allowed", 'Log("s.ToLowerInvariant()");'):
             self.good(text)
+
+    def test_ordinal_messages_name_the_code_point_exception(self):
+        # (ordinal is UTF-16 order: a character past U+FFFF sorts before U+E000..U+FFFF in .NET, after it in Godot)
+        for text in ("string.Compare(a, b)", "List<string> names = Load();\nnames.Sort();", "new SortedSet<string>()"):
+            message = self.bad(text, "PLAN 2.9")
+            self.assertIn("except for characters past U+FFFF", message)
+            self.assertNotIn("Godot compares code points;", message)
 
     def test_string_compare_and_culture_comparers(self):
         for text in ("string.Compare(a, b)", "String.Compare(a, b, true)", "string.Compare(a, 0, b, 0, 3)",

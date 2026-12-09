@@ -11,11 +11,14 @@
 # German summary lines in a German locale without it, and those count nothing); that every dotnet call uses
 # one MSBuild node (-maxcpucount:1) and the filter reaches both runs; and that a failure, a missing test or a
 # build error in either run fails the whole, and a failed Python check stops before dotnet.
-# Exit code 0: all passed; 1: a check failed (each printed).
+# Exit code 0: all passed; 1: a check failed (each printed); 3: no temporary folder.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
-T="$(mktemp -d)"
-trap 'rm -rf "$T"' EXIT
+# (the stand-ins go into a fresh temporary folder, never anywhere else: with no folder (a full disk, a TMPDIR
+# that is not there) "$T/bin/python3" would be the machine's /bin/python3, and the lanes run as root)
+T="$(mktemp -d)" || { echo "test_dotnet_test: no temporary folder (mktemp failed)"; exit 3; }
+[ -n "$T" ] && [ -d "$T" ] || { echo "test_dotnet_test: no temporary folder (mktemp failed)"; exit 3; }
+trap 'rm -rf -- "${T:?}"' EXIT
 FAILS=0
 ok() { printf 'test_dotnet_test: ok   %s\n' "$*"; }
 bad() { printf 'test_dotnet_test: FAIL %s\n' "$*"; FAILS=$((FAILS + 1)); }
@@ -23,11 +26,13 @@ check() { local what="$1"; shift; if "$@"; then ok "$what"; else bad "$what"; fi
 
 # The project as dotnet_test.sh sees it from its own folder: Tools/, Dotnet/, Assets/WolfArena/Tests/.
 P="$T/Unity"
-mkdir -p "$P/Tools" "$P/Dotnet" "$P/Assets/WolfArena/Tests/Core" "$T/bin"
-cp "$HERE/dotnet_test.sh" "$P/Tools/"
+# (the stand-ins' folder is made new, without -p: the script stops rather than write into a folder that was there)
+mkdir "${T:?}/bin" || exit 3
+mkdir -p "$P/Tools" "$P/Dotnet" "$P/Assets/WolfArena/Tests/Core" || exit 3
+cp "$HERE/dotnet_test.sh" "$P/Tools/" || exit 3
 touch "$P/Dotnet/WolfArena.Engineless.sln"
 # python3 stand-in (check_project.py and the Python tests): passes, or fails with FAKE_PY=fail.
-cat > "$T/bin/python3" << 'EOF'
+cat > "${T:?}/bin/python3" << 'EOF'
 #!/bin/bash
 [ "${FAKE_PY:-}" = fail ] && { echo "check_project: a problem"; exit 1; }
 echo "Ran 1 test in 0.001s"
@@ -38,7 +43,7 @@ EOF
 # assemblies: in German when the locale is German and DOTNET_CLI_UI_LANGUAGE is not en, as the real dotnet
 # writes them ("Bestanden!   : Fehler: 0, erfolgreich: 3, ..."). FAKE_BUILD=fail: a compile error, no test
 # runs. Under de-DE, FAKE_DE=fail: a test fails; FAKE_DE=fewer: one assembly's tests are missing.
-cat > "$T/bin/dotnet" << 'EOF'
+cat > "${T:?}/bin/dotnet" << 'EOF'
 #!/bin/bash
 printf '%s %s\n' "${WA_TEST_CULTURE:--}" "$*" >> "$CALLS"
 printf 'LC_ALL=%s LANG=%s UI=%s\n' "${LC_ALL:--}" "${LANG:--}" "${DOTNET_CLI_UI_LANGUAGE:--}" >> "$ENVS"
@@ -75,7 +80,7 @@ summary $core WolfArena.Core.Tests.dll
 [ -n "$save" ] && summary $save WolfArena.Save.Tests.dll
 exit $rc
 EOF
-chmod 755 "$T/bin/python3" "$T/bin/dotnet"
+chmod 755 "${T:?}/bin/python3" "${T:?}/bin/dotnet"
 DT="$P/Tools/dotnet_test.sh"
 unset UW_ENV WA_TEST_CULTURE FAKE_PY FAKE_BUILD FAKE_DE DOTNET_CLI_UI_LANGUAGE   # (the caller's env.sh would set the real dotnet)
 unset LC_ALL LANG

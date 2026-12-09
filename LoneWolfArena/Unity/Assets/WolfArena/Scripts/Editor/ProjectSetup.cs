@@ -447,22 +447,29 @@ namespace WolfArena.EditorTools
 
         /// <summary>
         /// The scene of every SceneNames.All entry (Assets/WolfArena/Scenes/&lt;name&gt;.unity), made once: a
-        /// camera and a "SceneEntry" object whose SceneEntry adds the entry component its lane registered
-        /// (lanes never make scenes, PLAN 2.3). All of them in the build, in SceneNames.All's order
-        /// (Bootstrap first). `uwrun setup` copies new scenes back into the worktree.
+        /// camera that clears to SceneClearColor and a "SceneEntry" object whose SceneEntry adds the entry
+        /// component its lane registered (lanes never make scenes, PLAN 2.3). A scene made before keeps
+        /// everything but its camera's clear colour, which is set again (saved only when it changed). All of
+        /// them in the build, in SceneNames.All's order (Bootstrap first). `uwrun setup` copies new and changed
+        /// scenes back into the worktree.
         /// </summary>
         static void ApplyScenes()
         {
             foreach (string name in SceneNames.All)
             {
                 string path = ScenePath(name);
-                if (name == SceneNames.Bootstrap || File.Exists(path))
+                if (name == SceneNames.Bootstrap)
                     continue;
+                if (File.Exists(path))
+                {
+                    ApplySceneClearColor(path, SceneClearColor(name));
+                    continue;
+                }
                 var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 var cameraObject = new GameObject("Main Camera") { tag = "MainCamera" };
                 var camera = cameraObject.AddComponent<Camera>();
                 camera.clearFlags = CameraClearFlags.SolidColor;
-                camera.backgroundColor = Palette.BootBackground;
+                camera.backgroundColor = SceneClearColor(name);
                 cameraObject.AddComponent<UniversalAdditionalCameraData>();
                 new GameObject("SceneEntry").AddComponent<SceneEntry>();
                 if (!EditorSceneManager.SaveScene(scene, path))
@@ -470,6 +477,76 @@ namespace WolfArena.EditorTools
             }
             EditorBuildSettings.scenes = SceneNames.All.Select(n => new EditorBuildSettingsScene(ScenePath(n), true)).ToArray();
         }
+
+        /// <summary>
+        /// What a scene's camera clears to: the boot splash's colour in the Bootstrap (project.godot
+        /// boot_splash/bg_color, Palette.BootBackground), Godot's default clear colour in every other scene
+        /// (environment/defaults/default_clear_color, Palette.ClearColor: what Godot shows where a scene draws
+        /// nothing).
+        /// </summary>
+        public static Color SceneClearColor(string sceneName) =>
+            sceneName == SceneNames.Bootstrap ? Palette.BootBackground : Palette.ClearColor;
+
+        /// <summary>Sets an existing scene's "Main Camera" to clear to the colour, saving the scene only when it
+        /// changed.</summary>
+        static void ApplySceneClearColor(string path, Color color)
+        {
+            var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+            try
+            {
+                var camera = scene.GetRootGameObjects().Where(r => r.name == "Main Camera")
+                    .Select(r => r.GetComponent<Camera>()).FirstOrDefault(c => c != null);
+                if (camera == null)
+                    throw new InvalidOperationException(path + " has no \"Main Camera\" (ProjectSetup makes every scene's)");
+                if (camera.clearFlags == CameraClearFlags.SolidColor && camera.backgroundColor == color)
+                    return;
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.backgroundColor = color;
+                EditorSceneManager.MarkSceneDirty(scene);
+                if (!EditorSceneManager.SaveScene(scene))
+                    throw new InvalidOperationException("could not save " + path);
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+
+        static readonly Regex SceneClearFlags = new Regex(@"^\s*m_ClearFlags:\s*(\S+)\s*$", RegexOptions.Multiline);
+        static readonly Regex SceneBackground = new Regex(
+            @"^\s*m_BackGroundColor:\s*\{r:\s*([^,}]+),\s*g:\s*([^,}]+),\s*b:\s*([^,}]+),\s*a:\s*([^,}]+)\}\s*$",
+            RegexOptions.Multiline);
+
+        /// <summary>
+        /// Why a scene file's text (Unity's YAML) does not clear to the colour: its one camera must clear to a solid
+        /// colour (m_ClearFlags 2) of these numbers (to 0.001); null when it does. Read as text: Check() opens no
+        /// scene.
+        /// </summary>
+        public static string SceneClearColorProblem(string path, string sceneText, Color expected)
+        {
+            var flags = SceneClearFlags.Matches(sceneText);
+            var colors = SceneBackground.Matches(sceneText);
+            string want = "a solid " + ColorText(expected);
+            if (flags.Count != 1 || colors.Count != 1)
+                return path + ": one camera expected (its Main Camera), found " + colors.Count + "; it must clear to " + want;
+            float[] rgba = new float[4];
+            for (int i = 0; i < 4; i++)
+            {
+                if (!float.TryParse(colors[0].Groups[i + 1].Value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out rgba[i]))
+                    return path + ": the camera's background colour is unreadable: " + colors[0].Value.Trim();
+            }
+            var found = new Color(rgba[0], rgba[1], rgba[2], rgba[3]);
+            bool close = Mathf.Abs(found.r - expected.r) < 0.001f && Mathf.Abs(found.g - expected.g) < 0.001f
+                && Mathf.Abs(found.b - expected.b) < 0.001f && Mathf.Abs(found.a - expected.a) < 0.001f;
+            string clearFlags = flags[0].Groups[1].Value;
+            if (clearFlags == "2" && close)
+                return null;
+            string now = clearFlags == "2" ? "a solid " + ColorText(found) : "clear flags " + clearFlags + " with " + ColorText(found);
+            return path + ": the camera must clear to " + want + ", not " + now + " (`uwrun setup` sets it)";
+        }
+
+        static string ColorText(Color c) => string.Format(CultureInfo.InvariantCulture, "({0:0.###}, {1:0.###}, {2:0.###}, {3:0.###})",
+            c.r, c.g, c.b, c.a);
 
         public static string ScenePath(string sceneName) => ScenesDir + "/" + sceneName + ".unity";
 
@@ -569,8 +646,16 @@ namespace WolfArena.EditorTools
             var built = EditorBuildSettings.scenes.Select(s => s.enabled ? s.path : "(off) " + s.path).ToArray();
             Expect(built.SequenceEqual(wanted), "the build's scenes must be SceneNames.All in order, Bootstrap first ("
                 + string.Join(", ", wanted) + "), not " + string.Join(", ", built));
-            foreach (string path in wanted)
+            foreach (string name in SceneNames.All)
+            {
+                string path = ScenePath(name);
                 Expect(File.Exists(path), "no scene " + path + " (`uwrun setup` makes it)");
+                if (!File.Exists(path))
+                    continue;
+                // (the Bootstrap on the boot splash's colour, every other scene on Godot's default clear colour)
+                string clearProblem = SceneClearColorProblem(path, ReadProjectFile(path), SceneClearColor(name));
+                Expect(clearProblem == null, clearProblem);
+            }
             Expect(GraphicsSettings.defaultRenderPipeline is UniversalRenderPipelineAsset, "the render pipeline must be URP");
 
             string project = ReadProjectFile("ProjectSettings/ProjectSettings.asset");

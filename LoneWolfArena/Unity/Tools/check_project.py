@@ -16,8 +16,12 @@
   engine-free areas (Core, Save, Server, Net.Protocol, and their sub-assemblies such as
   WolfArena.Core.Crypto and WolfArena.Core.Rules) have noEngineReferences, reference only engine-free
   assemblies, and Dotnet/ builds each one with the same references and its NUnit tests.
-- No Assets/WolfArena/Scripts/App/BuildKeys.Release.cs (or its .meta): the release build's generated keys
-  file exists only inside a build slot, never in a worktree or in git (PLAN 2.11; .gitignore names it).
+- No BuildKeys.Release.cs* in any folder of the project (Scripts/App/BuildKeys.Release.cs, its .meta, a copy
+  beside an APK or in Logs/): the release build's generated keys file exists only inside a build slot, never
+  in a worktree or in git (PLAN 2.11; .gitignore ignores the name in every folder).
+- Every mktemp in the project's shell scripts handles its failure on the same line (`T="$(mktemp -d)" ||
+  exit 3`): with a failed mktemp (a full disk, a TMPDIR that is not there) "$T/bin/python3" is the
+  machine's own /bin/python3, and the lanes run as root.
 - Core/BuildInfo.cs's Version, VersionCode and ReleasePackage are the Godot game's in the same worktree
   (project.godot config/version; every export preset's version/name, version/code and package/unique_name
   in export_presets.cfg; scripts/server_api.gd VERSION_CODE), as tests/server_unit.gd checks the Godot side:
@@ -27,7 +31,8 @@
   language, cases letters by its own rules and compares and sorts strings by code point; C# follows the phone's
   language unless told otherwise): no float / double / decimal Parse or TryParse (or Convert.ToDouble, ToSingle,
   ToDecimal) without CultureInfo.InvariantCulture; no string.Format or AppendFormat without
-  CultureInfo.InvariantCulture first; no ToUpper() / ToLower() but GStr's or the Invariant ones; strings compared,
+  CultureInfo.InvariantCulture first; no ToUpper / ToLower but GStr's (Godot's own tables: ToUpperInvariant,
+  ToLowerInvariant and ToUpper(CultureInfo.InvariantCulture) use .NET's, which differ); strings compared,
   sorted and searched only ordinally: string.Compare, CompareTo, Sort, OrderBy / ThenBy and StartsWith / EndsWith /
   IndexOf / LastIndexOf on strings without an ordinal comparer, the culture comparers (StringComparer.CurrentCulture
   or InvariantCulture, StringComparison.CurrentCulture or InvariantCulture, Comparer<string>.Default, CompareInfo)
@@ -67,8 +72,10 @@ LAYERS = [("WolfArena.Core", 0), ("WolfArena.Save", 1), ("WolfArena.Server", 2),
           ("WolfArena.Net", 3), ("WolfArena.Game", 4), ("WolfArena.UI", 5), ("WolfArena.App", 6)]
 LAYER_TEXT = "Core < Save < Server, Net.Protocol < Net < Game < UI < App"
 # The release build's generated keys (SAVE_SECRET, the signers): written only into a build slot (PLAN 2.11).
-RELEASE_KEYS_DIR = os.path.join("Assets", "WolfArena", "Scripts", "App")
 RELEASE_KEYS = "BuildKeys.Release.cs"
+# A shell script's mktemp call ($(mktemp ...), `mktemp ...` or a mktemp command) and what follows it on its line
+# (the failure must be handled there: `|| exit`).
+MKTEMP = re.compile(r"(?:\$\(|`|^)\s*mktemp\b(.*)$")
 PREFIX = "WolfArena."
 # Packages that report to Unity, link the project to Unity's cloud or bring Unity AI: a name that starts with
 # one of these is refused, unless it is in ALLOWED_PACKAGES (the same lists as ProjectSetup.cs).
@@ -124,11 +131,28 @@ def layer_problem(name, ref):
 
 
 def release_keys_problems(root):
-    """The release build's keys file (or its .meta) in the project: never outside a build slot."""
-    folder = os.path.join(root, RELEASE_KEYS_DIR)
-    found = sorted(n for n in os.listdir(folder) if n.startswith(RELEASE_KEYS)) if os.path.isdir(folder) else []
-    return ["%s: the release build's keys file never sits in a worktree or in git (Tools/build_apk.sh --release "
-            "writes it only into its build slot): delete it" % os.path.join(RELEASE_KEYS_DIR, n) for n in found]
+    """The release build's keys file (its .meta, a copy) in any folder of the project, the ones git ignores
+    (Logs/, Library/, Builds/) too: never outside a build slot."""
+    found = []
+    for base, dirs, files in os.walk(root):
+        dirs.sort()
+        found += sorted(os.path.join(base, n) for n in files + dirs if n.startswith(RELEASE_KEYS))
+    return ["%s: the release build's keys file never sits in a worktree or in git (uwrun writes it only into its "
+            "build slot, from Tools/build_apk.sh --release's pipe): delete it" % os.path.relpath(p, root) for p in found]
+
+
+def mktemp_problems(text):
+    """A shell script's mktemp whose failure goes unnoticed: [(line, why)]. Only code is read (a line's # comment
+    is not); the line must handle the failure after the mktemp (`|| exit 3`, `|| { ...; exit 3; }`)."""
+    out = []
+    for number, line in enumerate(text.split("\n"), 1):
+        if line.lstrip().startswith("#"):
+            continue
+        m = MKTEMP.search(line)
+        if m and "||" not in m.group(1):
+            out.append((number, "a mktemp whose failure goes unnoticed: add `|| exit 3` (or a message and exit) on "
+                                "its line; with no folder, \"$T/...\" names the machine's own files"))
+    return out
 
 
 BUILD_INFO = os.path.join("Assets", "WolfArena", "Scripts", "Core", "BuildInfo.cs")
@@ -208,20 +232,26 @@ PARSE_WHY = ("%s without CultureInfo.InvariantCulture reads numbers in the phone
              "15): pass CultureInfo.InvariantCulture, or read through GodotJson (PLAN 2.9)")
 FORMAT_WHY = ("%s without CultureInfo.InvariantCulture first writes numbers in the phone's language (de-DE writes "
               "1,5): %s(CultureInfo.InvariantCulture, ...), or GStr (PLAN 2.9)")
-CASE_WHY = ("%s follows the phone's language (tr-TR turns \"i\" into a dotted capital I): GStr.ToUpper / GStr.ToLower "
-            "(Godot's rules), or ToUpperInvariant() / ToLowerInvariant() (PLAN 2.9)")
+CASE_WHY = ("%s does not case letters as Godot does: ToUpper() / ToLower() follow the phone's language (tr-TR turns "
+            "\"i\" into a dotted capital I), the invariant forms the runtime's own tables, not Godot's (.NET leaves the "
+            "dotless i, U+0131, as it is where Godot gives \"I\"; the class library IL2CPP builds for the phone "
+            "upper-cases 973 letters of the BMP where Godot upper-cases 1198): GStr.ToUpper / GStr.ToLower, Godot's "
+            "own tables (PLAN 2.9)")
+# (ordinal is UTF-16 order: Godot's code-point order, but for a character past U+FFFF against one from U+E000)
+ORDINAL_NOTE = ("ordinal is Godot's code-point order except for characters past U+FFFF: Tools/AGENTS.txt, CODE AND "
+                "TESTS, CULTURE")
 COMPARE_WHY = ("string.Compare without StringComparison.Ordinal compares by the phone's language: "
-               "string.CompareOrdinal(a, b) or StringComparison.Ordinal (Godot compares code points; PLAN 2.9)")
+               "string.CompareOrdinal(a, b) or StringComparison.Ordinal (PLAN 2.9; " + ORDINAL_NOTE + ")")
 COMPARER_WHY = ("%s compares strings by a language's rules: StringComparer.Ordinal or StringComparison.Ordinal "
-                "(Godot compares code points; PLAN 2.9)")
+                "(PLAN 2.9; " + ORDINAL_NOTE + ")")
 SORTED_WHY = ("a %s of strings without StringComparer.Ordinal keeps its keys in the phone's language order: pass "
-              "StringComparer.Ordinal (Godot sorts code points; PLAN 2.9)")
-COMPARE_TO_WHY = ("CompareTo on strings compares by the phone's language: string.CompareOrdinal(a, b) (Godot compares "
-                  "code points; PLAN 2.9)")
-SORT_WHY = ("Sort of strings without a comparer sorts by the phone's language: pass StringComparer.Ordinal (Godot's "
-            "sort() orders code points; PLAN 2.9)")
+              "StringComparer.Ordinal (PLAN 2.9; " + ORDINAL_NOTE + ")")
+COMPARE_TO_WHY = ("CompareTo on strings compares by the phone's language: string.CompareOrdinal(a, b) (PLAN 2.9; "
+                  + ORDINAL_NOTE + ")")
+SORT_WHY = ("Sort of strings without a comparer sorts by the phone's language: pass StringComparer.Ordinal (PLAN 2.9; "
+            + ORDINAL_NOTE + ")")
 ORDER_BY_WHY = ("%s on a string key without a comparer sorts by the phone's language: %s(key, StringComparer.Ordinal) "
-                "(Godot sorts code points; PLAN 2.9)")
+                "(PLAN 2.9; " + ORDINAL_NOTE + ")")
 SEARCH_WHY = ("%s with a string and no StringComparison compares by the phone's language (and skips some characters): "
               "add StringComparison.Ordinal (Godot's begins_with, ends_with and find are exact; PLAN 2.9)")
 
@@ -494,8 +524,8 @@ _ORDINAL = re.compile(r"\bOrdinal(?:IgnoreCase)?\b|\bCompareOrdinal\b")
 _PARSE = re.compile(r"\b(?:(?:float|double|decimal|Single|Double|Decimal)\s*\.\s*(?:Try)?Parse"
                     r"|Convert\s*\.\s*To(?:Double|Single|Decimal))\s*\(")
 _FORMAT = re.compile(r"(?:\b(?:string|String)\s*\.\s*Format|\.\s*AppendFormat)\s*\(")
-_CASE = re.compile(r"\.\s*(ToUpper|ToLower)\s*\(")
-_GODOT_CASE = {"GStr"}      # (GStr.ToUpper / ToLower: Godot's own rules, the port's way)
+_CASE = re.compile(r"\.\s*(ToUpper|ToLower)(Invariant)?\s*\(")
+_GODOT_CASE = {"GStr"}      # (GStr.ToUpper / ToLower: Godot's own tables, the port's only way)
 _COMPARE = re.compile(r"\b(?:string|String)\s*\.\s*Compare\s*\(")
 _CULTURE_COMPARER = re.compile(r"\bString(?:Comparer|Comparison)\s*\.\s*(?:CurrentCulture|InvariantCulture)(?:IgnoreCase)?\b"
                                r"|\bStringComparer\s*\.\s*Create\s*\(|\bComparer\s*<\s*string\s*\??\s*>\s*\.\s*Default\b"
@@ -554,8 +584,9 @@ def culture_problems(text):
         if not parts or not _INVARIANT.search(parts[0]):
             report(m.start(), FORMAT_WHY % (_called(m), _called(m)))
     for m in _CASE.finditer(code):
-        if _tail(code, m.start())[1] not in _GODOT_CASE and not _INVARIANT.search(args(m)):
-            report(m.start(), CASE_WHY % (m.group(1) + "()"))
+        # (every other case mapping: the phone's language, a CultureInfo's, the invariant culture's or .NET's own)
+        if _tail(code, m.start())[1] not in _GODOT_CASE:
+            report(m.start(), CASE_WHY % (m.group(1) + (m.group(2) or "") + "()"))
     for m in _COMPARE.finditer(code):
         if not _ORDINAL.search(args(m)) and not _CULTURE_COMPARER.search(args(m)):     # (a culture comparer: below)
             report(m.start(), COMPARE_WHY)
@@ -639,6 +670,10 @@ def main():
             if low.endswith((".jks", ".keystore", ".p12", ".pfx", ".pem")):
                 problem(rel(path) + ": a key file must never be in the repository")
             ext = os.path.splitext(name)[1]
+            if ext == ".sh" or (ext == "" and os.path.basename(base) == "githooks"):
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    for number, why in mktemp_problems(f.read()):
+                        problem("%s:%d: %s" % (rel(path), number, why))
             if ext in TEXT_EXT and os.path.getsize(path) < 4_000_000:
                 try:
                     with open(path, encoding="utf-8", errors="replace") as f:

@@ -6,6 +6,7 @@ WHERE THINGS ARE
     .gdignore                            keeps the Godot editor and CI out of this folder (must stay)
     Assets/WolfArena/Scripts/<Area>/     the code: one assembly per folder, WolfArena.<Area>.asmdef
     Assets/WolfArena/Tests/<Area>/       its tests: WolfArena.<Area>.Tests.asmdef
+    Assets/WolfArena/Tests/GoldenRunner/ the IL2CPP golden runner of the goldens APK (core's: GOLDEN SUITES)
     Assets/WolfArena/Resources           what code loads by name at run time (Resources.Load; it all ships):
                                          Art/character, Art/props (the Godot game's GLB models), Audio
                                          (its sounds), Fonts (its fonts), Boot (its boot splash), same file
@@ -17,7 +18,8 @@ WHERE THINGS ARE
     Dotnet/                              the engine-free assemblies as plain .NET projects, for dotnet test
     Tools/                               uwrun.sh (and its self-test test_uwrun.sh), dotnet_test.sh (and
                                          test_dotnet_test.sh), check_project.py (and test_check_project.py),
-                                         build_apk.sh (and test_build_apk.sh), install_uwrun.sh,
+                                         build_apk.sh (and test_build_apk.sh, test_release_fence.sh),
+                                         install_uwrun.sh,
                                          githooks/pre-commit (and test_githooks.py), ported_from/<lane>.txt,
                                          this file
     Goldens/<Area>/                      golden files for tests (made by Godot; outside Assets)
@@ -35,10 +37,36 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       Unity Test Framework (editmode by default). The filter is Unity's -testFilter: a test's full
       name, a namespace or class, or a regular expression; several separated by ";". Prints the counts
       and each failure with its message and our lines of the stack trace.
-  uwrun apk <worktree> <out.apk>
+  uwrun apk <worktree> <out.apk> [goldens]
       A debug-key APK, through the Unity CLI's build command: one to two minutes with a warm slot; a
       slot's first build compiles IL2CPP for both ABIs (about 8 minutes). Gradle's downloads (the
       Android Gradle plugin, AndroidX) are cached in the Gradle home the slots share.
+      goldens: the GOLDENS APK instead (PLAN 3.6), com.lonewolf.arena.unity.goldens, ARM64 only, a
+      development build: the golden runner's test app, which runs the golden suites of the engine-free
+      test assemblies on a phone, under IL2CPP and in German (CODE AND TESTS: GOLDEN SUITES). For that
+      build only, in the slot (never in the worktree), uwrun builds those test assemblies and the
+      runner's for the phone, and the build packs Goldens/ into the APK; uwrun delivers it only when it
+      holds the runner, every test assembly and golden file it names, and ARM64 code alone. A slot's
+      first goldens build compiles IL2CPP once more, for a development player (about 11 minutes on a
+      busy machine; then about 3). About 55 MB; delete it once it is on the phone. Only the
+      integrator installs it on a phone.
+  uwrun shot <worktree> <scene> <out.png> [w h]
+      One scene as the player sees it, in a PNG (the Unity half of a screenshot pair with the Godot
+      game's screens, PLAN 7): the Editor in batch mode WITH graphics (OpenGL core on Mesa's llvmpipe,
+      under xvfb-run; never -nographics) plays the app's start (Bootstrap, its hand-off held) and then
+      the scene, waits UW_SHOT_WAIT_S seconds once it is up (default 2; 0 to 120) and captures the play
+      mode screen: every camera, canvas and UI Toolkit panel, as the game view shows them. The debug
+      overlay's plate is not drawn and no server is asked. <scene> is a name of SceneNames.All; the size
+      is in pixels (default 1280 720, the Godot game's viewport; each side 64 to 1920, 1920 x 1080 at
+      most). The PNG (RGB) goes only outside the repository and the slots: your scratch folder (or Logs/,
+      git-ignored); delete the ones you no longer need. About 50 seconds with a warm slot (a slot's first
+      shot compiles the OpenGL shaders: about 80). The game starts as a fresh install: its save,
+      PlayerPrefs and cache go to folders of the shot's own ("Wolf Arena shot <slot>"), which uwrun
+      deletes after the run however it ends, and Unity's per-user file of the game view's sizes, which a
+      shot writes, is put back as it was; so one shot runs at a time on the machine (a second waits for
+      its turn, holding no slot). uwrun prints the shot's lines of the log; the last says what was shot
+      and what the game logged: "WOLFARENA shot ok: Lobby 1280x720, ... 0 errors in the game's log" (a
+      scene that logs errors still gives its picture, with the count and the first error: read it).
   uwrun status
       The slots, who holds them, the Unity Editors running, the slots' free disk.
   Tools/dotnet_test.sh [filter]
@@ -54,11 +82,12 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       Core/BuildInfo.cs's version, version code and package against the Godot game around the Unity
       folder (project.godot, export_presets.cfg, server_api.gd). Fix every line it prints.
   uwrun exit codes: 0 ok, 1 failed, 2 usage, 3 setup problem (or too little free disk: THE MACHINE),
-  4 timed out, 5 no slot in time. Each run's whole Editor log (and the test results) is copied into YOUR
-  worktree's LoneWolfArena/Unity/Logs/ (git-ignored), with the slot's paths turned into your worktree's;
-  uwrun prints that path. Read and edit only your own files: a slot is overwritten by the next run there
-  (rsync --delete), so an edit made in a slot is lost. UW_TIMEOUT (seconds) changes a run's time limit,
-  UW_WAIT_S the wait for a slot, UW_MIN_FREE_GB the free disk a run needs (THE MACHINE).
+  4 timed out, 5 no slot (for a shot: no turn) in time. Each run's whole Editor log (and the test
+  results) is copied into YOUR worktree's LoneWolfArena/Unity/Logs/ (git-ignored), with the slot's paths
+  turned into your worktree's; uwrun prints that path. Read and edit only your own files: a slot is
+  overwritten by the next run there (rsync --delete), so an edit made in a slot is lost. UW_TIMEOUT
+  (seconds) changes a run's time limit, UW_WAIT_S the wait for a slot (and a shot's for its turn),
+  UW_MIN_FREE_GB the free disk a run needs (THE MACHINE).
   Start every uwrun run in the background and poll its output (THE MACHINE, below).
   Integrator (and the core lane) only:
     uwrun setup <worktree>           re-applies ProjectSetup (player, quality, URP, services) and copies
@@ -67,12 +96,27 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
                                      the integrator's build and its checks (signer, package, ABIs,
                                      alignment, permissions, manifest, every Java package and native
                                      library named in Licences.txt); the APK lands at <out.apk> only when
-                                     all pass. --release only for com.lonewolf.arena: Unity builds with
+                                     all pass, and never in a git work tree unless git ignores it there
+                                     (an APK is no file of the repository: your scratch folder). It works
+                                     in a folder of its own under TMPDIR (outside every repository),
+                                     deleted at the end. --release only for com.lonewolf.arena: the game's
+                                     keys go into the build slot only (RELEASE BUILD), Unity builds with
                                      the debug key, then apksigner re-signs with the game's key, read at
                                      build time from its file (never by Unity or Gradle)
     UW_ENV=<env.sh> Tools/test_build_apk.sh [debug.apk]
                                      build_apk.sh's tests with a throwaway key on a debug APK from
                                      `uwrun apk` (seconds, no Unity): after any change to build_apk.sh
+    UW_ENV=<env.sh> bash Tools/test_release_fence.sh
+                                     the release fence end to end with stand-in keys (RELEASE BUILD; 10 to
+                                     30 minutes, in the background): before the first release build
+    uwrun apk <worktree> <out.apk> goldens
+                                     the goldens APK (from the integration worktree: every lane's suites
+                                     and Goldens/); on a phone, installed through the owner's download page:
+        logcat -c; am start -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+            com.lonewolf.arena.unity.goldens
+        logcat -d -s Unity           its "[LoneWolf] golden ..." lines, the last "ALL PASS n / FAIL 0 (...)"
+                                     (seconds; the app stays open, the lines on its screen). A FAIL line
+                                     names the suite and its first failure: it goes to the lane of the suite
     UW_ENV=<env.sh> Tools/install_uwrun.sh
                                      installs this worktree's uwrun.sh as the machine's `uwrun`: run it
                                      after a change to uwrun.sh is merged (it runs the self-test first)
@@ -130,14 +174,20 @@ THE UNITY EDITOR
     set them; Check, check_project.py and build_apk.sh refuse anything else.
   - Scenes for the build: ProjectSettings/EditorBuildSettings.asset; Bootstrap.unity stays first.
   - The pre-commit hook (Tools/githooks/pre-commit) refuses a commit with any staged path outside
-    LoneWolfArena/Unity/; the integrator turns it on in each lane worktree
-    (git config --worktree core.hooksPath LoneWolfArena/Unity/Tools/githooks). Never --no-verify.
+    LoneWolfArena/Unity/, and in any folder a file named BuildKeys.Release.cs* or an added save secret
+    (RELEASE BUILD); the integrator turns it on in each lane worktree
+    (git config --worktree core.hooksPath LoneWolfArena/Unity/Tools/githooks). Never --no-verify. A
+    checkout whose commits may touch any path (the main one) can run its keys check alone:
+    `LoneWolfArena/Unity/Tools/githooks/pre-commit --keys-only` from that checkout's own hook.
 
 SCENES (no Editor-made assets in lanes: PLAN 2.3)
   - ProjectSetup makes every scene of SceneNames.All (Bootstrap, Loading, Login, Lobby, Arena, TeamArena,
     TeamArenaNet, HudEditor) once, in Assets/WolfArena/Scenes, and puts them in the build in that order.
     Each scene but Bootstrap holds a "Main Camera" and a "SceneEntry" object, nothing else: lanes never
-    make or edit a scene, prefab, material or .meta by hand.
+    make or edit a scene, prefab, material or .meta by hand. The camera clears to Godot's default clear
+    colour (project.godot environment/defaults/default_clear_color, Palette.ClearColor: what Godot shows
+    where a scene draws nothing); only the Bootstrap's clears to the boot splash's bg_color
+    (Palette.BootBackground). ProjectSetup sets it in every scene, and Check refuses another.
   - A scene's content is built in code by its entry MonoBehaviour, which registers itself before the
     first scene loads:
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -154,7 +204,8 @@ SCENES (no Editor-made assets in lanes: PLAN 2.3)
     the top right, above every scene and canvas, for the app's whole life; touches go through it; none in
     a release build, the com.lonewolf.arena package). The server is asked once at start, then every 300 s
     (60 s after no answer) while the app has the focus and no match scene is on. The plate covers the
-    corner where the Godot screens have controls: for side-by-side screenshots, launch with it off
+    corner where the Godot screens have controls: for side-by-side screenshots (`uwrun shot` never
+    draws it) launch with it off
         am start -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
             --ez wa_overlay false com.lonewolf.arena.unity
     (the integrator's cloud phones: vsphone.py sh '<that line>'); the FPS line still goes to logcat every
@@ -194,8 +245,9 @@ ASSEMBLIES AND LAYERS
   - Net, Game, UI and App use the engine. App is the top: the scenes' entry points.
   - WolfArena.Editor (Scripts/Editor) is Editor-only: ProjectSetup, BuildTools (uwrun's entry points)
     and AndroidManifestSetup (what the manifest needs beyond PlayerSettings: no app backup).
-  - Test assemblies: UNITY_INCLUDE_TESTS only, never in the APK. EditMode tests have
+  - Test assemblies: UNITY_INCLUDE_TESTS only, never in the game's APK. EditMode tests have
     "includePlatforms": ["Editor"]; PlayMode tests (scenes, frames, coroutines) have [] (see App.Tests).
+    The goldens APK holds the engine-free areas' test assemblies: uwrun builds them for it, in its slot only.
 
 ADD AN ASSEMBLY (example: WolfArena.Game.Bots, a part of the Game area)
   1. Assets/WolfArena/Scripts/Game.Bots/WolfArena.Game.Bots.asmdef: copy a neighbour's; "name" is the
@@ -219,6 +271,24 @@ CODE AND TESTS
   - Port the Godot game's behaviour exactly: the same values, timings, texts and colours; name the .gd
     file it comes from in a comment where that helps the next reader.
   - Every ported rule gets a test; an engine-free one runs under dotnet too.
+  - GOLDEN SUITES (PLAN 3.6): a test class of an engine-free test assembly that checks our code against values
+    made outside it (Goldens/<Area> from the Godot game at the pin, or another tool's numbers) is marked
+    [Category("Golden")] (on the class; or on single tests). It reads those values from the files the game
+    or the tool wrote: a test with values typed by hand, even ones a tool computed, is a unit test, not a
+    golden suite (Wa1Tests, and beside it Wa1GoldenTests). The goldens APK runs exactly those, on a phone,
+    under IL2CPP, with the app's culture de-DE (the phone's settings are never changed), so such a suite
+    needs nothing but plain .NET and its files under Goldens/: no network, no Godot game sources, no
+    UnityEngine, nothing written outside a temporary folder (Path.GetTempPath(): on the phone a folder of
+    the runner's own, which RunnerChecks checks takes a file). It finds Goldens/ by walking up from
+    Directory.GetCurrentDirectory() (the runner unpacks Goldens/ into its current folder; in Unity the
+    project folder, under dotnet the bin folder). TestContext.CurrentContext.TestDirectory and
+    AppContext.BaseDirectory may answer differently under IL2CPP: the runner's own suite (RunnerChecks)
+    logs what they answer on the phone. One logcat line per suite (tag Unity), then all of them together:
+        [LoneWolf] golden <suite> PASS n / FAIL n <first failure>
+        [LoneWolf] golden ALL PASS n / FAIL n (k suites, m test assemblies, de-DE, IL2CPP, t s)
+    The runner (Tests/GoldenRunner, tested by Tests/Editor/GoldenRunnerTests) and its build
+    (Scripts/Editor/GoldenBuild.cs) are core's. Its own suite and GoldenRunnerTests' sample suites are
+    explicit: `uwrun test` counts them as skipped (they run only inside the runner and those tests).
   - Per-frame code allocates nothing (no LINQ, no string building, no new lists each frame): the game
     runs on low and mid phones at 60 FPS.
   - Physics is Godot's (ProjectSetup sets it, Check and ProjectSetupTests hold it; Layers.cs says more):
@@ -236,20 +306,106 @@ CODE AND TESTS
       numbers to and from text: GodotJson / GStr, or CultureInfo.InvariantCulture every time
         (double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture),
         x.ToString(CultureInfo.InvariantCulture), string.Format(CultureInfo.InvariantCulture, ...));
-      case: GStr.ToUpper / GStr.ToLower (Godot's rules), or ToUpperInvariant() / ToLowerInvariant();
+      case: GStr.ToUpper / GStr.ToLower only (Godot's own tables). ToUpper() / ToLower() follow the phone's
+        language, and the invariant forms (ToUpperInvariant(), ToLowerInvariant(), ToUpper(CultureInfo.
+        InvariantCulture)) the runtime's own tables: .NET leaves the dotless i (U+0131) as it is where Godot
+        gives "I", and the class library IL2CPP builds for the phone (Unity 6.3's unityaot mscorlib) upper-
+        cases 973 letters of the BMP where Godot upper-cases 1198 (final sigma, Georgian, Cherokee, the
+        title-case digraphs stay as they are);
       strings compare, sort and search ordinally: string.CompareOrdinal(a, b), Sort(StringComparer.Ordinal),
         OrderBy(key, StringComparer.Ordinal), new SortedDictionary<string, T>(StringComparer.Ordinal),
         StartsWith / EndsWith / IndexOf(text, StringComparison.Ordinal).
+        Ordinal is UTF-16 order: Godot's code-point order but for one exception. A character past U+FFFF
+        (an emoji: two UTF-16 surrogates, U+D800 to U+DFFF) sorts before U+E000 to U+FFFF (the private-use
+        area, the full-width forms such as U+FF5E), where Godot sorts it after them. Equal strings, a
+        search and text of the Basic Multilingual Plane alone are not touched. Where text from players or
+        the server can hold both and the order shows (a list sorted for the screen, keys in a signed or
+        hashed order), sort by code point: Core's GodotJson does (CompareCodePoints, internal for now:
+        ask the foundation lane for a public GStr comparer), and a golden from Godot checks the order.
     check_project.py finds the common mistakes in Scripts/**: float / double / decimal Parse and TryParse
     (and Convert.ToDouble) without the invariant culture, string.Format and AppendFormat without it first,
-    ToUpper() / ToLower(), string.Compare, CompareTo, Sort, OrderBy / ThenBy and StartsWith / EndsWith /
-    IndexOf on strings without an ordinal comparer, the culture comparers, a Sorted* of strings without
-    StringComparer.Ordinal. It reads code line by line (not comments or strings) and knows a string only
-    by what the same file declares, so it misses some, and a number's ToString or $"{x}" it cannot see:
-    the engine-free tests run again under de-DE (dotnet_test.sh), the IL2CPP golden runner runs them on
-    the phone in de-DE (PLAN 3.6), and AppRoot.Start runs the app in the invariant culture. A line that
-    really means a culture (none should) says why on that line: `// culture-ok: <why>`; the integrator
-    reviews each one (git grep -n culture-ok).
+    every ToUpper / ToLower but GStr's (the invariant forms too), string.Compare, CompareTo, Sort, OrderBy /
+    ThenBy and StartsWith / EndsWith / IndexOf on strings without an ordinal comparer, the culture
+    comparers, a Sorted* of strings without StringComparer.Ordinal. It reads code line by line (not
+    comments or strings) and knows a string only by what the same file declares, so it misses some, and
+    a number's ToString or $"{x}" it cannot see: the engine-free tests run again under de-DE
+    (dotnet_test.sh), the IL2CPP golden runner runs them on the phone in de-DE (PLAN 3.6), and
+    AppRoot.Start runs the app in the invariant culture. A line that really means a culture (none
+    should) says why on that line: `// culture-ok: <why>`; the integrator reviews each one (git grep -n
+    culture-ok).
+  - Shell scripts (Tools/*.sh, the hooks): a mktemp handles its failure on the same line
+    (`T="$(mktemp -d)" || exit 3`, then `[ -n "$T" ] && [ -d "$T" ]`), and a path built on it uses
+    "${T:?}" where it writes or deletes: with a failed mktemp, "$T/bin/python3" is the machine's own
+    /bin/python3, and the lanes run as root. check_project.py refuses an unchecked mktemp.
+
+RELEASE BUILD (PLAN 2.11, the release fence: the integrator's, for the switch-over and its rehearsal only)
+  Only `UW_ENV=<env.sh> Tools/build_apk.sh --release <worktree> <out.apk>` makes one, and only of
+  com.lonewolf.arena (PlayerSettings' package and ProjectSetup.AndroidId: the switch-over sets both; every
+  other build is com.lonewolf.arena.unity with Unity's debug key). The game's keys go into it as the Godot
+  build puts them into res://build_keys.gd (LoneWolfArena/tools/build_apk.sh), but only into a build slot:
+  1. build_apk.sh refuses any other package, then a project without the declaring half below; then it reads
+     the key folder (LW_KEY_DIR in env.sh): release.keystore and release.pass for apksigner and keytool,
+     and save_secret (spaces and line ends dropped, as the Godot build does). A secret shorter than 32
+     characters, or not hex digits, stops the build: a release needs the secret the Godot releases were
+     built with, never a new one (that fails every player's signed profile: PLAN 2.5d). The game's signers:
+     the release certificate's SHA-256, then each of LW_EXTRA_SIGNERS (64 hex digits, colons allowed; 15
+     at most).
+  2. It hands the text of BuildKeys.Release.cs to uwrun on a pipe alone (UW_RELEASE_KEYS_FD, only for
+     `uwrun apk`, never for the goldens APK; a keys file, UW_RELEASE_KEYS or a redirected file, is
+     refused): no file holds the keys while uwrun waits for a slot, nor after a kill. uwrun reads the
+     pipe at once and closes it (nothing it starts inherits it), checks that the text is exactly that
+     file's form, takes a slot, mirrors the worktree, and only then writes it into the slot (mode 600) as
+     Assets/WolfArena/Scripts/App/BuildKeys.Release.cs. No key variable reaches Unity, it is no
+     development build, and no value of the keys is printed (uwrun shows each one in Unity's lines as
+     <release key>).
+  3. After the build, done or failed (killed: first thing in the slot's next run), uwrun wipes what it
+     made from the keys: in the shared Gradle home every workspace that holds a value of them (Gradle
+     unpacks the Unity library it builds, IL2CPP's metadata with it, into caches/<version>/transforms and
+     keeps it), then in the slot the keys file and its .meta, Library/ScriptAssemblies, Library/Bee, Temp,
+     Builds and the build's log (Logs/uwrun-apk.log and .out); no log goes into the worktree. So the slot's
+     next build compiles every assembly and IL2CPP again (about 8 minutes). A worktree whose project holds
+     a keys file, its .meta or a copy (BuildKeys.Release.cs*, in any folder, git-ignored ones too) is
+     refused by every uwrun command: never make one there, never commit one (.gitignore ignores the
+     name anywhere under LoneWolfArena/Unity/, the pre-commit hook refuses it anywhere). Gradle's
+     build cache stays off (uwrun's Gradle settings, which outrank a project's): never turn it on, its
+     entries are gzipped tar files of build outputs that the wipe does not open.
+  4. build_apk.sh checks that the APK is com.lonewolf.arena, holds the keys (IL2CPP's global-metadata.dat
+     holds the secret and every signer: the game uses them, so the player kept them) and is no debuggable
+     build; apksigner re-signs it with the release key; then the usual checks (THE COMMANDS).
+  The file's text (the data lane's contract), with the values in place of the <...>:
+      // WolfArena.App.BuildKeys, its release half: GENERATED by Tools/build_apk.sh --release for one build of
+      // com.lonewolf.arena and written by uwrun into its build slot only, after the mirror; wiped there with every
+      // build file made from it after the build (PLAN 2.11). Never in a worktree, never in git.
+      // Godot: res://build_keys.gd (LoneWolfArena/tools/build_apk.sh).
+      namespace WolfArena.App
+      {
+          partial class BuildKeys
+          {
+              static partial void Release(ref string saveSecret, ref string[] signers)
+              {
+                  saveSecret = "<save_secret: 32 to 1024 hex digits>";
+                  signers = new string[] { "<release certificate SHA-256>", "<each LW_EXTRA_SIGNERS>" };
+              }
+          }
+      }
+  (each signer 64 lower-case hex digits, the certificate's first; 1 to 16 of them). Its declaring half is
+  the data lane's Assets/WolfArena/Scripts/App/BuildKeys.cs (in git, assembly WolfArena.App): `public static
+  partial class BuildKeys` with SAVE_SECRET ("dev" unless the release half sets it) and SIGNERS (empty
+  unless it does), set by its static constructor through Release(ref secret, ref signers), and this line,
+  exactly (build_apk.sh refuses a project without it):
+      static partial void Release(ref string saveSecret, ref string[] signers);
+  A partial method without a body: in every other build the compiler drops the call, so the values stay
+  "dev" and empty. As guard.gd: the save HMAC key uses SAVE_SECRET only when it has 32 characters or more,
+  and the signature check accepts the installed APK only when its signer is in SIGNERS (a release without
+  the list counts as altered).
+  Before the first real release build, and after any change to the fence (build_apk.sh, uwrun.sh,
+  BuildTools) or to Unity, the integrator runs `UW_ENV=<env.sh> bash Tools/test_release_fence.sh` in the
+  background (10 to 30 minutes; it holds a slot and leaves it cold): a whole --release build, through the
+  worktree's uwrun.sh, of a copy of the project made com.lonewolf.arena, with stand-in keys it makes in a
+  temporary folder (the machine's key folder is never read); it deletes the APK and searches the slots, the
+  Gradle home, the worktree, Unity's folders, its per-user folders and the temporary folders for every
+  stand-in value (in every file written since they were made: as text, as UTF-16 and inside zip and gzip
+  files).
 
 RULES IN SHORT
   - Work only in your own worktree and change files only under LoneWolfArena/Unity/. Never push: the
@@ -270,7 +426,10 @@ RULES IN SHORT
     folder; only Tools/build_apk.sh --release reads it, at build time, and only apksigner and keytool get
     it. It never goes to Unity: no keystore, alias or password in PlayerSettings, and no code sets one
     (Unity writes them in plain text into the slot and Gradle's caches; check_project.py refuses such
-    code, uwrun refuses an APK build that saw one and wipes what it wrote).
+    code, uwrun refuses an APK build that saw one and wipes what it wrote). The save secret and the
+    signers reach the game only through the BuildKeys.Release.cs that uwrun writes into one build slot
+    for one build, from build_apk.sh --release's pipe (RELEASE BUILD): never into a file elsewhere, a
+    worktree or git.
   - Never open the key folder (release.keystore, release.pass, save_secret, vsphone.env), not even to
     check for a leak: a leak check searches for key-shaped things (keystore settings, storePassword or
     keyPassword, private key blocks, long random strings) and reports what it found; the integrator

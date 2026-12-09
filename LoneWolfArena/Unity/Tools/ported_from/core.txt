@@ -10,8 +10,10 @@ project.godot 19eeff1 fc3a8b7
   window/handheld/orientation 4 (sensor landscape): ProjectSetup.ApplyPlayer. window/size 1280 x 720 with
   stretch canvas_items and aspect expand: App/DebugOverlay.cs's CanvasScaler. application/boot_splash
   (bg_color, show_image, image, stretch_mode 0 = Disabled; use_filter by default): App/Bootstrap.cs (its screen,
-  the scene camera's clear colour) and Editor/BootSplashImport.cs. run/main_scene (scenes/loading.tscn): the
-  bootstrap hands over to Loading once a scene flow is registered (Bootstrap.NextScene).
+  the scene camera's clear colour) and Editor/BootSplashImport.cs. rendering/environment/defaults/
+  default_clear_color: what every other scene's camera clears to (ProjectSetup.SceneClearColor,
+  Palette.ClearColor). run/main_scene (scenes/loading.tscn): the bootstrap hands over to Loading once a scene
+  flow is registered (Bootstrap.NextScene).
   Godot 4.7.2's defaults the file leaves as they are (a headless probe): display/window/energy_saving/
   keep_screen_on true -> Bootstrap.ScreenSleepTimeout (SleepTimeout.NeverSleep); physics/3d/default_gravity 9.8
   -> ProjectSetup.Gravity; ray and shape queries with collide_with_areas false -> ProjectSetup.QueriesHitTriggers
@@ -37,7 +39,9 @@ scripts/server_api.gd 19eeff1 ab0fb96
   core's STEP 1 ports, now the server and relay lanes' files). CFG_REFRESH_S 300 and CFG_RETRY_S 60: the waits of
   App/DebugOverlay.cs's own GET /v1/status (a test build's check, not this file's cadence: once at start, then
   counted only while the app has the focus, as _notification's _focused, and no match scene is on; server_api.gd
-  asks only while the lobby shows). The rest of the file is the server lane's.
+  asks only while the lobby shows). signed_text and next_ts: Server/Wa1.cs (core's STEP 1 port), with
+  Wa1GoldenTests against Godot's own outputs (Goldens/Server/wa1.json, made by make_wa1.gd: the body as _send
+  writes it, its sha256_text, the signed text, next_ts). The rest of the file is the server lane's.
 scripts/fighter.gd 19eeff1 01aca27
   LAYER_WORLD 1, LAYER_BODY 2, LAYER_HITBOX 4, LAYER_SHIELD 8, the body's collision_mask (World, Body, Shield),
   the hit boxes' areas (layer 4, mask 0), trace()'s collide_with_areas: Game/Layers.cs and ProjectSetup's layer
@@ -53,6 +57,14 @@ scripts/character_model.gd 19eeff1 86556a7
   LAYER_ACTORS 4: Layers.Actors (DEFERRED file, PLAN 0.2).
 scripts/player.gd 19eeff1 be31a54
   CAM_MASK (World, Shield): Layers.CamMask.
+tools/build_apk.sh 19eeff1 6882252
+  the release build's keys (res://build_keys.gd, written for one build and deleted after it): SAVE_SECRET from
+  the key folder's save_secret (spaces and line ends dropped; 32 or more hex digits, or no build) and SIGNERS,
+  the release certificate's SHA-256 (keytool) and then LW_EXTRA_SIGNERS (colons dropped, lower case, 64 hex
+  digits each): Tools/build_apk.sh --release (read_save_secret, release_signers, release_keys_text) hands them
+  to uwrun on a pipe as the text of BuildKeys.Release.cs, which uwrun writes into its build slot only and wipes
+  after the build (AGENTS.txt: RELEASE BUILD). Never a new secret (the Godot script's LW_NEW_SAVE_SECRET and
+  LW_NEW_KEY are for a new game).
 # Copied byte for byte (core STEP 1b; STEP 2a moved them under Resources, the .meta files with them): fonts into
 # Resources/Fonts, sounds into Resources/Audio, the GLB models into Resources/Art/character and Resources/Art/props
 # (the world lane re-copies the art when the pin moves: PLAN 0.2), the boot splash into Resources/Boot.
