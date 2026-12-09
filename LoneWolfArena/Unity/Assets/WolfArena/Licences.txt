@@ -16,10 +16,12 @@ prints the notices to the system log, logcat on Android, at start): the port of 
 written) prints, in this order, the game's own line ("an original game ... except the parts credited
 below"), the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, "Made with Unity" (the engine),
 then every NOTICE entry below with its copyright lines, then the licence texts: the Apache License 2.0
-(with the LLVM Exceptions for libc++), the MIT licence (RadeonRays, the Sobol sampler, musl), NVIDIA's
-FXAA licence (its conditions and disclaimer word for word), the Boost and zlib licences. The texts come
-from the packages' own "Third Party Notices" and LICENSE files (Library/PackageCache) and, for the
-Android libraries, the Apache License 2.0; they are shipped inside the game, never downloaded.
+(with the LLVM Exceptions for libc++), the MIT licence (the Godot Engine, RadeonRays, the Sobol sampler,
+musl, Grisu2), NVIDIA's FXAA licence (its conditions and disclaimer word for word), the Boost and zlib
+licences, the Unicode License v3 (word for word). The texts come from the packages' own "Third Party
+Notices" and LICENSE files (Library/PackageCache), for the Android libraries the Apache License 2.0, and
+for the Unicode License v3 WolfArena.Core's GodotNotices.UnicodeLicenseV3 (GodotNotices.cs also lists the
+Godot runtime's parts with their copyright lines); they are shipped inside the game, never downloaded.
 
 SHIPPED IN THE APK
 
@@ -33,6 +35,30 @@ FMOD audio glue
 The game's own Android resources (the R classes the build makes for our package)
   Ours.
   In the APK: com.lonewolf.*
+
+Code ported from the Godot Engine into the game's C# (WolfArena.Core's Godot runtime,
+Scripts/Core/Godot: number spelling and reading, JSON, strings, sorting, maths, vectors and colours,
+the random number generator), with the third-party code and data Godot carries there; compiled into
+libil2cpp.so. The parts and their copyright lines are also in Scripts/Core/Godot/GodotNotices.cs
+(LicencesTests checks that the two agree and that every Scripts/Core header's copyright line is one
+of them).
+  Godot Engine: MIT (Expat), Copyright (c) 2014-present Godot Engine contributors, Copyright (c)
+  2007-2014 Juan Linietsky, Ariel Manzur. NOTICE.
+  - PCG random number generation (Godot's thirdparty/misc/pcg.cpp; Pcg32.cs): Apache License 2.0,
+    Copyright 2014 M.E. O'Neill (Melissa O'Neill). NOTICE.
+  - Grisu2 (Grisu2.cs, which follows nlohmann/json's to_chars.hpp and matches what Godot's own
+    thirdparty/grisu2 prints): MIT (Expat) and Apache License 2.0, Copyright (c) 2009 Florian Loitsch,
+    Copyright (c) 2013-2022 Niels Lohmann, Copyright (c) 2018-2023 The simdjson authors (Godot 4.7.2
+    credits its Grisu2 to Florian Loitsch and the simdjson authors, Expat and Apache-2.0). NOTICE.
+  - Tcl's strtod as Godot carries it (GodotNumbers.cs): the Tcl licence (BSD-style), Copyright (c)
+    1988-1993 The Regents of the University of California, Copyright (c) 1994 Sun Microsystems, Inc.
+    NOTICE: the notice prints these copyright lines; no text of the Tcl licence is in the project
+    (Godot 4.7.2's own copyright data has no entry for it), so it prints none (the integrator decides).
+  - The Mbed TLS base64 decoder's rules (GStr.cs): Apache License 2.0, Copyright The Mbed TLS
+    Contributors. NOTICE.
+  - Unicode's simple case mappings (GodotCaseTable.cs: Godot's String.to_upper / to_lower tables, made
+    from the Unicode Character Database): Unicode License v3, Copyright (c) 1991-present Unicode, Inc.
+    NOTICE (the licence text: GodotNotices.UnicodeLicenseV3).
 
 Built-in engine modules (com.unity.modules.*): ai (NavMesh pathfinding; not Unity AI), androidjni,
 animation, audio, hierarchycore, imageconversion, imgui, jsonserialize, particlesystem, physics,
@@ -109,6 +135,21 @@ LLVM libc++ (libc++_shared.so, the C++ library of the Android NDK in Unity's And
   whole, so its licence goes with the game. NOTICE.
   In the APK: libc++_shared.so
 
+Scripts/Core.Crypto/ (Der.cs, Pem.cs, KeyCodec.cs, Rsa.cs, GodotCrypto.cs) - parts of the Godot Engine 4.7.2
+and of the Mbed TLS 3.6 it builds, ported to C# so a player's key file, key texts, signatures and ciphers are
+the Godot game's to the byte: Godot's Crypto, CryptoKey, AESContext, HashingContext and HMACContext
+(modules/mbedtls/crypto_mbedtls.cpp, core/crypto), and Mbed TLS's reading and writing of RSA keys (pkparse.c,
+pkwrite.c, rsa.c, pem.c, base64.c, asn1parse.c, asn1write.c, bignum.c's number size limit), its PKCS#1 v1.5
+rules (rsa.c, constant_time.c, pk_wrap.c, oid.c) and its CBC chaining (aes.c)
+  Godot Engine: MIT, Copyright (c) 2014-present Godot Engine contributors; Copyright (c) 2007-2014 Juan
+  Linietsky, Ariel Manzur. The copyright lines and the MIT licence text go with the game. NOTICE.
+  Mbed TLS: Apache License 2.0 (as the Godot Engine credits it: "Mbed TLS - The Mbed TLS Contributors
+  (Apache-2.0)"), Copyright The Mbed TLS Contributors. Changed: rewritten in C#, only what RSA keys, PEM,
+  PKCS#1 v1.5 and CBC need (the RSA private-key operation, AES, the hashes and HMAC are the system's
+  System.Security.Cryptography); each of those files says so in its first lines. The copyright line and the
+  Apache License 2.0 text go with the game. NOTICE.
+  Compiled into the game's code (libil2cpp.so, named above).
+
 Resources/Fonts/ - Rajdhani (ui_semibold.ttf, ui_bold.ttf; Indian Type Foundry), Teko (number.ttf,
 number_light.ttf; The Teko Project Authors), Bebas Neue (title.ttf; The Bebas Neue Project Authors)
   SIL Open Font License 1.1: free use, embedding and distribution, commercial included; the licence
@@ -120,11 +161,40 @@ Resources/Art/character/*.glb - the character's base body, skin, hair and clothe
   rigged and animated for this game. Copied unchanged from the Godot game (assets/character). Credited
   in the notice as the Godot game does.
 
-Resources/Art/props/*.glb, Resources/Audio/* (sounds and music), Resources/Boot/boot_splash.png
-  Made for this game with the scripts in the Godot game's source (the boot splash: tools/media/make_icon.py):
-  ours. Copied unchanged from the Godot game (assets/props, assets/audio, assets/ui).
+Godot Engine (godotengine.org, the engine the Godot game is made with): routines of Godot 4.7.2 ported to C#,
+so that the Unity game computes what the Godot game computes; compiled into the game's code (libil2cpp.so)
+  MIT licence. Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
+  Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. NOTICE.
+  The files that hold a port, each with what it ports (whoever ports another engine routine names its file
+  here in the same commit; Tests/Game/World/WorldLicenceTests.cs checks the world lane's code against this
+  list):
+  - Scripts/Game/World/MapKit.cs (GodotCylinder, GodotBox, GodotSphere): CylinderMesh::create_mesh_array,
+    BoxMesh::create_mesh_array, SphereMesh::create_mesh_array (scene/resources/3d/primitive_meshes.cpp)
+  - Scripts/Game/World/GodotXform.cs: Basis::set_axis_angle, Basis::from_euler (set_euler), Basis::xform,
+    Basis::operator*, Transform3D::operator* (core/math/basis.cpp and basis.h, transform_3d.cpp and
+    transform_3d.h)
+  - Scripts/Game/World/PerfGovernor.cs: Math::is_equal_approx, Math::snapped (snappedf)
+    (core/math/math_funcs.h)
+  - Scripts/Game/World/MapLook.cs and Shaders/WorldLook.hlsl (the map's look and its C# twin): the
+    renderer's linear_to_srgb, srgb_to_linear and tonemap_filmic (drivers/gles3/shaders/tonemap_inc.glsl),
+    the post pass's order and adjustments (drivers/gles3/shaders/effects/post.glsl), fog_process's depth
+    fog and the additive light pass (drivers/gles3/shaders/scene.glsl); MapLook.cs also
+    Color::srgb_to_linear (core/math/color.h) and the ProceduralSkyMaterial's sky
+    (scene/resources/3d/sky_material.cpp)
+  - Shaders/Resources/WorldSky.shader: the ProceduralSkyMaterial's sky shader
+    (scene/resources/3d/sky_material.cpp) and the sky's conversion to linear (drivers/gles3/shaders/sky.glsl)
+  - Shaders/WorldLighting.hlsl and Shaders/Resources/WorldMap.shader: the dielectric reflectance F0 and
+    the diffuse of light_compute, the albedo's conversion, the normal map's depth
+    (drivers/gles3/shaders/scene.glsl)
 
-NOT SHIPPED (the Editor and the tests only)
+Resources/Art/props/*.glb and *_colliders.json, Resources/Art/Textures/*.png, Resources/Audio/* (sounds and
+music), Resources/Boot/boot_splash.png
+  Made for this game with the scripts in the Godot game's source (the props: tools/props; the textures:
+  tools/media/make_textures.py and make_warehouse_textures.py; the boot splash: tools/media/make_icon.py):
+  ours. Copied unchanged from the Godot game (assets/props, assets/textures, assets/audio, assets/ui).
+
+NOT SHIPPED (the Editor and the tests only; the goldens APK, the golden runner's test app that only the
+integrator's test phones get (PLAN 3.6), also holds the Test Framework's UnityEngine.TestRunner and NUnit)
 
 com.unity.test-framework 1.6.0, com.unity.test-framework.performance 3.7.0 (Perfolizer inside: MIT),
 com.unity.nuget.mono-cecil 1.11.6 (Mono.Cecil itself: MIT)

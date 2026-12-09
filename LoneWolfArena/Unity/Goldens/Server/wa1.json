@@ -1,0 +1,113 @@
+{
+	"godot": "4.7.2",
+	"next_ts": [
+		{
+			"last": 999,
+			"now_ms": 1000,
+			"ts": 1000
+		},
+		{
+			"last": 1000,
+			"now_ms": 1000,
+			"ts": 1001
+		},
+		{
+			"last": 1000,
+			"now_ms": 5,
+			"ts": 1001
+		},
+		{
+			"last": 0,
+			"now_ms": 0,
+			"ts": 1
+		},
+		{
+			"last": -1,
+			"now_ms": 0,
+			"ts": 0
+		},
+		{
+			"last": 1764950400010,
+			"now_ms": 1764950400010,
+			"ts": 1764950400011
+		},
+		{
+			"last": 1764950400010,
+			"now_ms": 1764950400011,
+			"ts": 1764950400011
+		},
+		{
+			"last": 9007199254740990,
+			"now_ms": 9007199254740990,
+			"ts": 9007199254740991
+		}
+	],
+	"pin": "19eeff1",
+	"signed": [
+		{
+			"body": "",
+			"body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"method": "GET",
+			"path": "/v1/lobby?since=5",
+			"text": "WA1\nGET\n/v1/lobby?since=5\n1700000000123\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"ts": 1700000000123
+		},
+		{
+			"body": "{\"a\":1,\"name\":\"JOSÉ\"}",
+			"body_sha256": "057a4e97b5ac0e67b57d37b82ef9b63abee35db830074c0c0be999ce6d236c0a",
+			"method": "POST",
+			"path": "/v1/x",
+			"text": "WA1\nPOST\n/v1/x\n1\n057a4e97b5ac0e67b57d37b82ef9b63abee35db830074c0c0be999ce6d236c0a",
+			"ts": 1
+		},
+		{
+			"body": "",
+			"body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"method": "GET",
+			"path": "/v1/me",
+			"text": "WA1\nGET\n/v1/me\n0\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"ts": 0
+		},
+		{
+			"body": "{\"empty\":\"\",\"n\":[1,1.5,8.0,-2,0.1,1000000000000000000000.0,true,false,null],\"name\":\"Wolf \\\"Ace\\\" \\\\ / ı 😀 €\",\"o\":{\"B\":2,\"_\":[],\"a\":{},\"z\":1},\"pk\":\"-----BEGIN PUBLIC KEY-----\\nAB/CD+==\\n-----END PUBLIC KEY-----\\n\",\"ver\":\"1.14.0\"}",
+			"body_sha256": "e60da084bb45f5b5d3ef351e947d771116f9c95a906578ca677676120eec55a3",
+			"method": "POST",
+			"path": "/v1/hello",
+			"text": "WA1\nPOST\n/v1/hello\n9007199254740991\ne60da084bb45f5b5d3ef351e947d771116f9c95a906578ca677676120eec55a3",
+			"ts": 9007199254740991
+		},
+		{
+			"body": "{\"pack\":\"p1\",\"qty\":3,\"tab\":\"a\\tbc\\r\\n\"}",
+			"body_sha256": "5368c70c6b32016006ab91fb8dfadec11c923ec4fdb92887c7edd638d8bda8df",
+			"method": "POST",
+			"path": "/api/v1/buy",
+			"text": "WA1\nPOST\n/api/v1/buy\n1764950400010\n5368c70c6b32016006ab91fb8dfadec11c923ec4fdb92887c7edd638d8bda8df",
+			"ts": 1764950400010
+		},
+		{
+			"body": "[\"a\",2,{\"k\":\"v\"}]",
+			"body_sha256": "b903f14d66b90004b12b9047b95ba5993fe9228760808c88442e0a54aff3feaa",
+			"method": "POST",
+			"path": "/v1/chat",
+			"text": "WA1\nPOST\n/v1/chat\n1764950400011\nb903f14d66b90004b12b9047b95ba5993fe9228760808c88442e0a54aff3feaa",
+			"ts": 1764950400011
+		},
+		{
+			"body": "{}",
+			"body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+			"method": "POST",
+			"path": "/v1/x",
+			"text": "WA1\nPOST\n/v1/x\n2\n44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+			"ts": 2
+		},
+		{
+			"body": "\"text\"",
+			"body_sha256": "1e1d0f251d3a76fa2b1bfc81164078572623403887db02988b504b0492e9f076",
+			"method": "POST",
+			"path": "/v1/x?a=1&b=%C3%A9",
+			"text": "WA1\nPOST\n/v1/x?a=1&b=%C3%A9\n3\n1e1d0f251d3a76fa2b1bfc81164078572623403887db02988b504b0492e9f076",
+			"ts": 3
+		}
+	],
+	"source": "scripts/server_api.gd: signed_text, next_ts; _send's body"
+}

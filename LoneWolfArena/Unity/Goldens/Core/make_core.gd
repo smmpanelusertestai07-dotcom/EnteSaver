@@ -1,6 +1,7 @@
 ## Goldens/Core/make_core.gd (foundation lane of the Unity port): what Godot 4.7.2 itself answers for the
-## runtime behaviour WolfArena.Core re-implements in C#: GodotJson, GV, GDict, GStr, GMath, Pcg32, GVec2, GVec3
-## and GColor. Every expected value in Goldens/Core/*.json is printed by this script, run by the real Godot.
+## runtime behaviour WolfArena.Core re-implements in C#: GodotJson, GV, GDict, GStr, GMath, Pcg32, GVec2, GVec3,
+## GColor and GodotSort, and the user:// file behaviour (FileAccess, DirAccess) the tests' MemoryFileStore copies.
+## Every expected value in Goldens/Core/*.json is printed by this script, run by the real Godot.
 ## It names the Godot game's pin (19eeff1), but only the engine feeds these goldens, not the game's files.
 ##
 ## RUN IT with an EMPTY project: it needs no game code, and the game's own project would start the game's
@@ -76,7 +77,11 @@ const LADDER := [
 	["-1e15", "c30c6bf526340000"], ["0.95", "3fee666666666666"], ["0.995", "3fefd70a3d70a3d7"],
 	["9.995", "4023fd70a3d70a3d"], ["19.5", "4033800000000000"], ["-19.5", "c033800000000000"],
 	["0.0625", "3fb0000000000000"], ["inf", "7ff0000000000000"],
-	["-inf", "fff0000000000000"], ["nan", "7ff8000000000000"]
+	["-inf", "fff0000000000000"], ["nan", "7ff8000000000000"],
+	# Added in review round 3 (the server lane's cases): "%.2f" % 10.005 is 10.01 but "%.2f" % 10.555 is 10.55,
+	# as the double's exact value decides; 99999.99 is inr_text's.
+	["10.005", "4024028f5c28f5c3"], ["10.555", "40251c28f5c28f5c"], ["99999.99", "40f869ffd70a3d71"],
+	["-nan", "fff8000000000000"]
 ]
 
 const NUM_DECIMALS := [-2, -1, 0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 15, 16, 17, 20, 25, 30, 32, 33, 40, 50]
@@ -106,7 +111,16 @@ const NUMBER_TEXTS := ["0", "-0", "+0", "1", "-1", "+1", "01", "007", "00012", "
 	# Added for GStr (STEP 1c): the hex prefix, signs and overflow of hex_to_int and is_valid_hex_number.
 	"0x1", "+0x1", "0X1", "x1", "-0x", "-ff", "+ff", "fF", "0xFF", "0xff", "-0xff", "+0xff", "0x-1", "0x+1",
 	"0x0x1", "0xg", "0b1", "1_0", "1e+-5", "1e5.5", "00", "-.", "8000000000000000", "-8000000000000000",
-	"-8000000000000001", "0x8000000000000000", "-0x8000000000000000", "123456789abcdef0", "fffffffffffffffff"]
+	"-8000000000000001", "0x8000000000000000", "-0x8000000000000000", "123456789abcdef0", "fffffffffffffffff",
+	# Added in review round 3: to_int past int64. Up to 19 digit characters before the "." it wraps without a word;
+	# from 20 (leading zeros count) it checks, prints an error and clamps; a "-" flips the sign while the number
+	# is still 0. More in the to_int_fuzz section.
+	"9300000000000000000", "9686534645897206983", "-9999999999999999999", "9999999999999999999",
+	"09223372036854775808", "00000000000000000009223372036854775808", "-09223372036854775809",
+	"-00000000000000000009223372036854775809", "09223372036854775807", "-09223372036854775808",
+	"10000000000000000000", "-10000000000000000000", "00000000000000000001", "-00000000000000000001",
+	"92233720368547758070", "9223372036854775807.9", "9223372036854775808.0", "x9223372036854775808",
+	"9 223 372 036 854 775 808", "18446744073709551615", "-0-1", "0-5", "5-5", "-a5", "1-", "- 5", "a-5"]
 
 ## Texts for the JSON reader (valid and invalid); deep nesting is added in _make_json_parse.
 const JSON_TEXTS := ["0", "-0", "1", "-1", "1.5", "-1.5", "1e3", "1E3", "1e+3", "1e-3", "1.5e2", "-1.5E-2", "0.1",
@@ -124,7 +138,7 @@ const JSON_TEXTS := ["0", "-0", "1", "-1", "1.5", "-1.5", "1e3", "1E3", "1e+3", 
 	"[\n1,\n2,\n]", "{\n\"a\": 1,\n\"b\": oops\n}", "\n\n\n[", "[\"multi\nline\" x]", "\u00e9", "{1:2}",
 	"{\"a\":1,\n\n\"a\"}", "[1,\n2\n3]", "\"\\u\"", "[\"\\uDC00\\uD800\"]", "[1]\n\n", "{\"a\":[1,{\"b\":2}]}"]
 
-## The % operator: [format, [arguments]]. The last rows fail in Godot (the script function stops there).
+## The % operator: [format, [arguments]]. The last rows fail in Godot (see _fmt and _fmt_typed for what it does).
 const FORMATS := [["%s", ["abc"]], ["%s", [1]], ["%s", [1.0]], ["%s", [-0.0]], ["%s", [null]], ["%s", [true]],
 	["%s", [[1, 2]]], ["%s", [{"b": 1, "a": 2.5}]], ["%s", [""]], ["%5s|", ["ab"]], ["%-5s|", ["ab"]],
 	["%05s|", ["ab"]], ["%2s|", ["abcd"]], ["%s", ["\U01F600"]], ["%3s|", ["\U01F600"]], ["%d", [42]],
@@ -178,9 +192,10 @@ const FORMATS := [["%s", ["abc"]], ["%s", [1]], ["%s", [1.0]], ["%s", [-0.0]], [
 	["%2$*d %d|", [3, 4]], ["%*2$d|", [5, 7]], ["%2$.*f %1$d|", [9, 3]], ["%*s %3$s|", [5, "x", "y"]],
 	["%1$0$s|", ["a"]], ["%2$0$s|", ["a", "b"]], ["%$s %s", ["a", "b"]], ["%0$s %s", ["a", "b"]],
 	["%-1$5s|", ["a"]], ["%1$x %1$X", [255]], ["%1$s%%", ["a"]], ["%2$c %c", [66, 65]], ["%2$*s %1$s|", ["ab", 5]]]
-## fmt % value with a value that is not an Array (Godot treats it as [value]).
+## fmt % value with a value that is not an Array (Godot treats it as [value]). The last rows fail.
 const FORMATS_SINGLE := [["%d", 5], ["%s", "x"], ["%.2f", 1.5], ["%s", {"a": 1}], ["%s", null], ["%05.1f", -2.25],
-	["%d", 5.5], ["%c", 65], ["%x", -1], ["%s", true]]
+	["%d", 5.5], ["%c", 65], ["%x", -1], ["%s", true],
+	["%d", "x"], ["%s %s", 1], ["%q", 2.5], ["%d", null], ["%f", {"a": 1}], ["%x", true]]
 ## %v with a Vector2 / Vector3 (the port's GVec2 / GVec3): [format, [arguments]].
 const FORMATS_VECTOR := [["%v", [Vector2(1.5, 2)]], ["%v", [Vector3(1, 2, 3)]], ["%5.1v|", [Vector2(1.25, -2)]],
 	["%-7.2v|", [Vector3(-0.5, 0.125, 3)]], ["%07.1v", [Vector2(-1.5, NAN)]], ["%+v", [Vector2(-1, 1)]],
@@ -207,10 +222,47 @@ const V3S := [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, -1], [1, 2, 3], [-3, 4, 12
 const V3W := [[1, 0, 0], [0, 0, -1], [1, 2, 3], [0, 0, 0], [-0.5, 0.25, 2]]
 const ANGLES := [0.0, PI / 2, -PI / 4, PI, 1.0, 10.0, TAU, -3.0]
 const TS := [0.0, 0.25, 0.5, 1.0, 1.5, -0.5, 0.1]
-const LIMITS := [0.0, 1.0, 2.5]
+const LIMITS := [0.0, 1.0, 2.5, -1.0]
 const GAME_COLORS := ["2c5aa6", "2f63b0", "3d8a52", "4f3122", "5e3a26", "67b2e6", "7dc3ec", "a63f2c", "b8221c",
 	"c0362c", "c81e1e", "e27a24", "e4d5aa", "e6b422", "e6eaf0", "e8892e", "e8b71a", "eb9a32", "f0a818", "f2c200"]
 const AMOUNTS := [0.0, 0.1, 0.25, 0.5, 1.0, 1.5, -0.5]
+## The edge vectors: infinities, NaN, squares past float32 (3e38) and under it (1e-30), -0.0, and a length
+## within is_normalized()'s UNIT_EPSILON (0.001) of 1 but not within CMP_EPSILON.
+const V2E := [[INF, 0], [NAN, 1], [-INF, -INF], [3e38, 3e38], [1e-30, 1e-30], [-0.0, 0.0], [1e-6, -1e-6],
+	[0.6, 0.8], [-0.5, 2.5], [0.6, 0.8004]]
+const V3E := [[INF, 0, 0], [0, NAN, 0], [-INF, 1, INF], [3e38, 3e38, 3e38], [1e-30, 0, 1e-30], [-0.0, 0.0, -0.0],
+	[1e-6, 0, 0], [2, -3, 6], [-0.5, 1.5, -2.5], [0.6, 0, 0.8004]]
+## [a, b]: Vector2(a).is_equal_approx(Vector2(b)) both ways (and Vector3 with a third component 0.5).
+const APPROX := [[[1, 1], [1.000001, 1]], [[1, 1], [1.00002, 1]], [[1e-6, 0], [0, 0]], [[2e-5, 0], [0, 0]],
+	[[100000, 0], [100000.5, 0]], [[100000, 0], [100002, 0]], [[INF, 0], [INF, 0]], [[NAN, 0], [NAN, 0]],
+	[[-INF, 1], [INF, 1]], [[0, 0], [-0.0, 0]], [[1e-30, 1], [0, 1]]]
+## The normals Vector3.slide() gets (each one normalized: a debug build checks that, a release build does not).
+const SLIDE_NORMALS := [[0, 1, 0], [1, 0, 0], [0, 0, -1], [0.6, 0, 0.8]]
+## Colors whose channels to_html() cannot hold: NaN, the infinities, past int32 once times 255, halfway cases.
+const COLOR_EDGES := [[NAN, INF, -INF, 1e10], [-1e10, -0.0, 1e-10, 3e9],
+	[2147483647.0, 2147483648.0, -2147483649.0, 0.5], [254.5 / 255.0, 0.5 / 255.0, 1.0 - 0.5 / 255.0, 1.0 + 0.5 / 255.0]]
+## files.json: the folder the steps work in (inside the run's own user folder, XDG_DATA_HOME) and the steps,
+## [op, name, data] in order. write: FileAccess.open(WRITE) + store_string(data); write_bytes: + store_buffer;
+## read: get_as_text() (null when FileAccess.open fails); read_bytes: get_buffer(get_length()) as hex (null the
+## same); exists: FileAccess.file_exists; rename: DirAccess.rename_absolute(name, data); remove:
+## DirAccess.remove_absolute; list: DirAccess.get_files_at; make_dir: DirAccess.make_dir_absolute.
+const FS := "user://wa_files_probe"
+const FILE_STEPS := [
+	["write", "a.txt", "one"], ["write", "b.txt", "two"], ["rename", "a.txt", "b.txt"], ["read", "b.txt", null],
+	["exists", "a.txt", null], ["rename", "missing.txt", "c.txt"], ["rename", "b.txt", "b.txt"],
+	["remove", "missing.txt", null], ["write", "c.txt", "three"], ["write", "c.txt", "3"], ["read", "c.txt", null],
+	["remove", "c.txt", null], ["exists", "c.txt", null], ["remove", "c.txt", null],
+	["write_bytes", "bom.txt", [0xEF, 0xBB, 0xBF, 0x78]], ["read", "bom.txt", null],
+	["write_bytes", "nul.txt", [0x61, 0, 0x62]], ["read", "nul.txt", null], ["read_bytes", "nul.txt", null],
+	["write_bytes", "bad.txt", [0x61, 0xFF, 0x62, 0xC3]], ["read", "bad.txt", null],
+	["write", "uni.txt", "\u00e9\U01F600"], ["read_bytes", "uni.txt", null], ["read", "uni.txt", null],
+	["write", "empty.txt", ""], ["read", "empty.txt", null], ["read_bytes", "empty.txt", null],
+	["read", "missing.txt", null], ["read_bytes", "missing.txt", null], ["exists", "missing.txt", null],
+	["make_dir", "sub", null], ["write", "sub/x.txt", "x"], ["write", ".hidden", "h"], ["write", "Z.txt", "z"],
+	["write", "\u00e9.txt", "e"], ["write", "10.txt", "10"], ["write", "9.txt", "9"], ["write", "a.TXT", "A"],
+	["list", "", null], ["list", "sub", null], ["list", "nodir", null], ["exists", "sub", null], ["read", "sub", null],
+	["rename", "sub/x.txt", "y.txt"], ["rename", "y.txt", "sub/y.txt"], ["list", "sub", null], ["list", "", null],
+	["remove", "sub/y.txt", null], ["exists", "sub/y.txt", null]]
 
 ## Dictionary scripts: each step's return value and the dictionary after it, in Godot's order.
 const GDICT_SCRIPTS := [
@@ -242,6 +294,7 @@ var _cap: Cap
 var _index := {}
 var _failed := false
 var _two63 := 0.0
+var _maker := ""
 
 
 func _initialize() -> void:
@@ -259,8 +312,9 @@ func _initialize() -> void:
 		_fail("the float bit helpers are wrong")
 	var makers := [_make_float_text, _make_text_number, _make_json_stringify, _make_json_parse, _make_variant,
 		_make_gdict, _make_string, _make_case_table, _make_format, _make_math, _make_rng, _make_vector,
-		_make_color]
+		_make_color, _make_sort, _make_files]
 	for m: Callable in makers:
+		_maker = m.get_method()
 		m.call()
 		var stray := _take()
 		if not stray.is_empty():
@@ -290,6 +344,15 @@ func _take() -> Array:
 		out.append(T(String(g)))
 	_cap.got.clear()
 	return out
+
+
+## Before a case whose log is taken: nothing may be waiting. A text waiting here was printed by code between two
+## cases (a case that did not take its log), so the run fails rather than drop it. (Review round 3: a bare _take()
+## here once dropped the error of raw_to_base64 of an empty array, the base64_encode case before it.)
+func _quiet() -> void:
+	var stray := _take()
+	if not stray.is_empty():
+		_fail("%s: Godot printed errors no case took: %s" % [_maker, str(stray)])
 
 
 # --- the encoding --------------------------------------------------------------------------------------------
@@ -371,8 +434,62 @@ func _fits_i64(x: float) -> bool:
 	return is_finite(x) and x >= -_two63 and x < _two63
 
 
+## The % with an untyped operand (a Variant): the editor (PLAN 3.5's reference build) and a debug build stop the
+## script function at an error ("<error> in operator '%'."), so _fmt returns null. A release build does not stop;
+## what it gives then depends on the types the same % saw on its first run (the format unchanged and
+## "String formatting error: <error>.", or the error's own text with no log), so no golden pins it.
 func _fmt(f: String, a: Variant) -> Variant:
 	return f % a
+
+
+## The typed % (a String format and an Array, or a value of a known type): Godot's validated operator, the same in
+## the editor, a debug and a release build: an error logs "String formatting error: <error>." and gives the format
+## unchanged, and the script goes on. The game's "text %d" % [x] is this one (an Array literal is typed).
+func _fmt_typed(f: String, a: Array) -> String:
+	return f % a
+
+
+## _fmt_typed for a value that is not an Array, through a typed parameter of its own type.
+func _fmt_typed_single(f: String, v: Variant) -> Variant:
+	match typeof(v):
+		TYPE_NIL:
+			return _fmt_nil(f)
+		TYPE_BOOL:
+			return _fmt_bool(f, v)
+		TYPE_INT:
+			return _fmt_int(f, v)
+		TYPE_FLOAT:
+			return _fmt_float(f, v)
+		TYPE_STRING:
+			return _fmt_str(f, v)
+		TYPE_DICTIONARY:
+			return _fmt_dict(f, v)
+	_fail("_fmt_typed_single: no typed % for a value of type " + type_string(typeof(v)))
+	return null
+
+
+func _fmt_nil(f: String) -> String:
+	return f % null
+
+
+func _fmt_bool(f: String, v: bool) -> String:
+	return f % v
+
+
+func _fmt_int(f: String, v: int) -> String:
+	return f % v
+
+
+func _fmt_float(f: String, v: float) -> String:
+	return f % v
+
+
+func _fmt_str(f: String, v: String) -> String:
+	return f % v
+
+
+func _fmt_dict(f: String, v: Dictionary) -> String:
+	return f % v
 
 
 func _eq(a: Variant, b: Variant) -> Variant:
@@ -473,7 +590,7 @@ func _make_float_text() -> void:
 func _make_text_number() -> void:
 	var rows := []
 	for t: String in NUMBER_TEXTS:
-		_take()
+		_quiet()
 		var c := {"t": T(t), "to_float": F(t.to_float()), "valid_float": t.is_valid_float(),
 			"to_int": str(t.to_int()), "valid_int": t.is_valid_int(), "valid_hex": t.is_valid_hex_number(false),
 			"valid_hex_prefix": t.is_valid_hex_number(true)}
@@ -486,11 +603,62 @@ func _make_text_number() -> void:
 		c["json"] = V(j.data) if ok else ["nil"]
 		c["json_line"] = j.get_error_line()
 		c["json_msg"] = T(j.get_error_message())
+		c["json_log"] = _take()
 		rows.append(c)
+	var fuzz := []
+	for t: String in _to_int_texts():
+		_quiet()
+		var v := t.to_int()
+		var got := _take()
+		var w := int(t)
+		if w != v or _take() != got:
+			_fail("to_int_fuzz: int(%s) is not %s.to_int()" % [t, t])
+		fuzz.append([T(t), str(v), got])
 	_write("text_number.json", {"about": "How Godot reads a text t as a number: t.to_float() (bits), " +
 		"is_valid_float(), to_int() (int64), is_valid_int(), is_valid_hex_number(false / true), hex_to_int(), " +
-		"and the JSON reader on t (json_ok, the value, the error line and message); log = what Godot printed."},
-		{"cases": rows})
+		"and the JSON reader on t (json_ok, the value, the error line and message, json_log = what it printed); " +
+		"log = what Godot printed for the first ones, hex_log for hex_to_int. " +
+		"to_int_fuzz: [t, t.to_int(), log] (int(t) gives the same) for texts around int64's limits: digits with " +
+		"signs, zeros and other characters before, inside and after them, and seeded random ones."},
+		{"cases": rows, "to_int_fuzz": fuzz})
+
+
+## Texts for to_int_fuzz: int64's limits with things around and inside them, then seeded random texts.
+func _to_int_texts() -> Array:
+	var texts := []
+	var seen := {}
+	var add := func(t: String) -> void:
+		if not seen.has(t):
+			seen[t] = true
+			texts.append(t)
+	for d: String in ["9223372036854775807", "9223372036854775808", "9223372036854775809", "9300000000000000000",
+			"9999999999999999999", "18446744073709551616", "99999999999999999999", "922337203685477580"]:
+		for pre: String in ["", "0", "00", "-", "-0", "--", "0-", "x", "-x", " ", "+", "a-"]:
+			for post: String in ["", "x", ".5", "x0", "0", "-"]:
+				add.call(pre + d + post)
+	for d: String in ["9300000000000000000", "19223372036854775808"]:
+		for i in range(1, d.length()):
+			for ch: String in ["x", "-"]:
+				add.call(d.left(i) + ch + d.substr(i))
+				add.call("-" + d.left(i) + ch + d.substr(i))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261206
+	var alphabet := "0123456789".repeat(6) + "-x .,+e"
+	for n in 600:
+		var t := ""
+		for k in rng.randi_range(15, 26):
+			t += alphabet[rng.randi_range(0, alphabet.length() - 1)]
+		add.call(t)
+	for n in 400:
+		var t := ""
+		for k in rng.randi_range(18, 21):
+			t += str(rng.randi_range(0, 9))
+		if rng.randi_range(0, 9) < 3:
+			t = "-" + t
+		if rng.randi_range(0, 9) < 2:
+			t = "0".repeat(rng.randi_range(1, 3)) + t
+		add.call(t)
+	return texts
 
 
 # --- json_stringify.json ---------------------------------------------------------------------------------------
@@ -572,7 +740,7 @@ func _make_json_parse() -> void:
 	for ti in texts.size():
 		var text: String = texts[ti]
 		var deep := ti >= JSON_TEXTS.size()
-		_take()
+		_quiet()
 		var j := JSON.new()
 		var err := j.parse(text)
 		var c := {"t": T(text), "ok": err == OK, "line": j.get_error_line(), "msg": T(j.get_error_message()),
@@ -635,7 +803,7 @@ func _make_variant() -> void:
 			[[[]], [[]]], [[null], [null]], [1.0, 1], [[1.0], [1]], [{"a": [1]}, {"a": [1.0]}], [[], {}],
 			["", []], [0.1 + 0.2, 0.3], [9007199254740993, fb("4340000000000000")], [[0.0], [-0.0]],
 			[{"a": 0}, {"a": false}], [true, "true"]]:
-		_take()
+		_quiet()
 		pairs.append({"a": V(p[0]), "b": V(p[1]), "eq": _eq(p[0], p[1]), "ne": _ne(p[0], p[1]), "log": _take()})
 	_write("variant.json", {"about": "Godot's Variant rules for JSON-shaped values: typeof(v), str(v), the " +
 		"truthiness of `if v:` (truthy), and for bool / int / float / String: bool(v), int(v), float(v) (int_x86: " +
@@ -731,7 +899,7 @@ func _make_string() -> void:
 			[",,a", ",", false, 1], ["1:2:3", ":", true, 0], ["\U01F600\U01F600x", "", true, 0], ["a,b,c", ",", true, -1],
 			[",a,,b,", ",", false, 1], ["a\U01F600b\U01F600", "\U01F600", true, 0], ["a,b", ",", true, 1],
 			["a,b,", ",", false, 2], ["", "", true, 0], ["abc", "", true, 2]]:
-		_take()
+		_quiet()
 		var parts := []
 		for p in String(c[0]).split(c[1], c[2], c[3]):
 			parts.append(T(p))
@@ -740,7 +908,7 @@ func _make_string() -> void:
 	var s5 := "a\U01F600b\u00e9c"
 	rows = []
 	for c in [[0, -1], [1, 1], [1, 2], [3, 10], [5, 1], [6, 1], [0, 0], [2, -1], [4, 1], [-1, 2], [2, -2]]:
-		_take()
+		_quiet()
 		var out := s5.substr(c[0], c[1])
 		rows.append([T(s5), c[0], c[1], T(out), _take()])
 	S["substr"] = rows
@@ -755,14 +923,16 @@ func _make_string() -> void:
 	rows = []
 	for h: String in ["", "00", "ff", "FF", "0a1B", "abc", "0g", "zz", "  ", "deadbeef", "DEADBEEF", "0xff", "f",
 			"00zz", "0000z0", "00000z", "\u00e9\u00e9", "\U01F600\U01F600", "\U01F600", "a\U01F600"]:
-		_take()
+		_quiet()
 		var bytes := h.hex_decode()
 		rows.append([T(h), Array(bytes), _take()])
 	S["hex_decode"] = rows
 	rows = []
 	for b in [[], [0], [0, 0], [0, 0, 0], [255], [255, 254], [255, 254, 253], [65, 66, 67], [65, 66, 67, 68],
 			range(10), [0xfb, 0xff, 0xbf]]:
-		rows.append([b, Marshalls.raw_to_base64(PackedByteArray(b))])
+		_quiet()
+		var text := Marshalls.raw_to_base64(PackedByteArray(b))
+		rows.append([b, text, _take()])
 	S["base64_encode"] = rows
 	rows = []
 	for t: String in ["", "AA==", "AAA=", "AAAA", "AA=", "AA", "A", "QUJD", "QUJD\n", " QUJD", "QUJD====", "QU JD",
@@ -771,7 +941,7 @@ func _make_string() -> void:
 			"====", "A===", "AB==", "ABC=", "AB=C", "QUJ\nD", "QUJD\n ", "QUJD\r\nQUJD\r\n", "=", "==", "QUJDRA=\n=",
 			"QUJD\u00e9", "QU\u00e9JD", "QUJDQUJD", "AA\n\n\n\n\n\n", "AAA\n\n\n\n\n\n\n\n", "AAAAA", "AA=\n\n\n\n\n",
 			"QUJD \n", "QUJD\r\r\n"]:
-		_take()
+		_quiet()
 		var bytes := Marshalls.base64_to_raw(t)
 		rows.append([T(t), Array(bytes), _take()])
 	S["base64_decode"] = rows
@@ -788,7 +958,7 @@ func _make_string() -> void:
 			[0xc3, 0xa9, 0xc3], [0xf0, 0x9f, 0x98, 0x80, 0x80], [0xe2, 0x82, 0xe2, 0x82, 0xac], [0xc2, 0xc2, 0xa9],
 			[0xe0, 0x80, 0xaf], [0xe0, 0x80, 0x41], [0xed, 0xa0, 0x41], [0xf4, 0x90, 0x41], [0xf8, 0x80, 0x41],
 			[0xc0, 0x41], [0xef, 0xbb, 0xbf, 0x00]]:
-		_take()
+		_quiet()
 		var s := PackedByteArray(b).get_string_from_utf8()
 		rows.append([b, T(s), _take()])
 	S["utf8_decode"] = rows
@@ -810,7 +980,7 @@ func _make_string() -> void:
 	S["uri_encode"] = rows
 	rows = []
 	for s: String in ["a%20b", "a+b", "%C3%A9", "%c3%a9", "%zz", "%", "%E2%82", "%F0%9F%98%80", "abc"]:
-		_take()
+		_quiet()
 		var out := s.uri_decode()
 		rows.append([T(s), T(out), _take()])
 	S["uri_decode"] = rows
@@ -821,7 +991,7 @@ func _make_string() -> void:
 	S["chr"] = rows
 	rows = []
 	for i in [-1, 0, 1, 2, 3, 5, 100]:
-		_take()
+		_quiet()
 		var u := s5.unicode_at(i)
 		rows.append([T(s5), i, u, _take()])
 	S["unicode_at"] = rows
@@ -846,7 +1016,7 @@ func _make_string() -> void:
 				b.append(rng.randi_range(0x20, 0x7f))
 			else:
 				b.append(0)
-		_take()
+		_quiet()
 		var s := b.get_string_from_utf8()
 		rows.append([Array(b), T(s), _take()])
 	S["utf8_fuzz"] = rows
@@ -860,7 +1030,7 @@ func _make_string() -> void:
 				t += digits[rng.randi_range(0, digits.length() - 1)]
 			else:
 				t += others[rng.randi_range(0, others.size() - 1)]
-		_take()
+		_quiet()
 		var bytes := Marshalls.base64_to_raw(t)
 		rows.append([T(t), Array(bytes), _take()])
 	S["base64_fuzz"] = rows
@@ -869,7 +1039,7 @@ func _make_string() -> void:
 		"pad_decimals: [text, n, out]. lpad_rpad: [text, n, pad, lpad, rpad]. strip_edges: [text, both, left " +
 		"only, right only, neither]. split: [text, delimiter, allow_empty, maxsplit, parts, log]. substr: [text, " +
 		"from, len, out, log]. left_right: [text, n, left(n), right(n)]. hex_encode: [bytes, text]. hex_decode / " +
-		"base64_decode: [text, bytes, log]. base64_encode: [bytes, text]. utf8_decode: [bytes, text, log]. " +
+		"base64_decode: [text, bytes, log]. base64_encode: [bytes, text, log]. utf8_decode: [bytes, text, log]. " +
 		"capitalize: [text, out]. c_escape_json_escape: [text, c_escape(), json_escape()]. uri_encode / " +
 		"uri_decode: [text, out(, log)]. chr: [code point, String.chr(cp), length, unicode_at(0)]. unicode_at: " +
 		"[text, index, unicode_at(index), log]. utf8_fuzz: [bytes, get_string_from_utf8(), log] for seeded random " +
@@ -902,18 +1072,27 @@ func _make_case_table() -> void:
 func _make_format() -> void:
 	var rows := []
 	for c in FORMATS:
-		_take()
+		_quiet()
 		var out: Variant = _fmt(c[0], c[1])
-		rows.append({"fmt": T(c[0]), "args": V(c[1]), "out": T(out) if out != null else null, "log": _take()})
+		var row := {"fmt": T(c[0]), "args": V(c[1]), "out": T(out) if out != null else null, "log": _take()}
+		row["typed_out"] = T(_fmt_typed(c[0], c[1]))
+		row["typed_log"] = _take()
+		rows.append(row)
 	var single := []
 	for c in FORMATS_SINGLE:
-		_take()
+		_quiet()
 		var out: Variant = _fmt(c[0], c[1])
-		single.append({"fmt": T(c[0]), "arg": V(c[1]), "out": T(out) if out != null else null, "log": _take()})
+		var row := {"fmt": T(c[0]), "arg": V(c[1]), "out": T(out) if out != null else null, "log": _take()}
+		row["typed_out"] = T(_fmt_typed_single(c[0], c[1]))
+		row["typed_log"] = _take()
+		single.append(row)
 	var vector := []
 	for c in FORMATS_VECTOR:
-		_take()
+		_quiet()
 		var out: Variant = _fmt(c[0], c[1])
+		var out_log := _take()
+		var typed := _fmt_typed(c[0], c[1])
+		var typed_log := _take()
 		var args := []
 		for a in c[1]:
 			if a is Vector2:
@@ -922,11 +1101,17 @@ func _make_format() -> void:
 				args.append(["v3", FV3(a)])
 			else:
 				args.append(V(a))
-		vector.append({"fmt": T(c[0]), "args": args, "out": T(out) if out != null else null, "log": _take()})
-	_write("format.json", {"about": "GDScript's `format % [arguments]` (String.sprintf): out is the text, or null " +
-		"when Godot stopped the script function with an error (its text in log). single: `format % value` with " +
-		"a value that is not an Array. vector: %v, where an argument is a value or [\"v2\", [x, y]] / " +
-		"[\"v3\", [x, y, z]] (a Vector2 / Vector3, its float32 components as float bits)."},
+		vector.append({"fmt": T(c[0]), "args": args, "out": T(out) if out != null else null, "log": out_log,
+			"typed_out": T(typed), "typed_log": typed_log})
+	_write("format.json", {"about": "GDScript's `format % [arguments]` (String.sprintf). typed_out / typed_log: " +
+		"the typed % (a String format and an Array or a value of a known type, as the game's \"text %d\" % [x] " +
+		"is), the same in the editor, a debug and a release build: the text, or at an error the format " +
+		"unchanged with \"String formatting error: <error>.\" in the log (the script goes on). out / log: the % " +
+		"with an untyped (Variant) operand in the editor or a debug build: the text, or null when Godot stopped " +
+		"the script function at an error (its text in log); a release build does not stop there, and what it " +
+		"gives depends on what that % ran before (not pinned). single: `format % value` with a value that is " +
+		"not an Array. vector: %v, where an argument is a value or [\"v2\", [x, y]] / [\"v3\", [x, y, z]] " +
+		"(a Vector2 / Vector3, its float32 components as float bits)."},
 		{"cases": rows, "single": single, "vector": vector})
 
 
@@ -983,8 +1168,9 @@ func _make_math() -> void:
 		rows.append([F(x), F(deg_to_rad(x)), F(rad_to_deg(x))])
 	S["deg_rad"] = rows
 	rows = []
+	# (10.005 and 10.555, as bits: the server lane's cases; snappedf(10.555, 0.01) is 10.56)
 	for x: float in [0.0, 0.05, 0.15, 0.25, 0.35, 1.25, 2.5, -2.5, -0.15, 7.0, 7.5, -7.5, 1234.5678, 0.1 + 0.2, 1e-9,
-			0.123456, -0.0]:
+			0.123456, -0.0, fb("4024028f5c28f5c3"), fb("40251c28f5c28f5c")]:
 		for st: float in [0.0, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 0.01, 0.001, -1.0, 0.3]:
 			rows.append([F(x), F(st), F(snappedf(x, st))])
 	S["snappedf"] = rows
@@ -1003,11 +1189,24 @@ func _make_math() -> void:
 		for b: int in [3, -3, 1, 2, 7]:
 			rows.append([str(a), str(b), str(posmod(a, b))])
 	S["posmod"] = rows
-	_take()
-	var pm0 := posmod(5, 0)
+	# A variable, not the literal 0: GDScript works out posmod(5, 0) while it compiles the script, and that
+	# error is printed before the Logger listens.
+	var zero := 0
+	_quiet()
+	var pm0 := posmod(5, zero)
 	S["posmod_zero"] = [["5", "0", str(pm0), _take()]]
 	rows = []
-	for v: float in [-1.5, -1.0, -0.5, -0.0, 0.0, 0.5, 1.0, 1.5, 3.2, 359.9, 360.0, 360.1, 7.0, -7.25, 4.0]:
+	for x: int in [0, 5, -5, 9223372036854775807, -9223372036854775807, -9223372036854775807 - 1]:
+		rows.append([str(x), str(absi(x))])
+	S["absi"] = rows
+	rows = []
+	for x: float in [0.0, 1.0, 0.5, 2.0, 0.001, 10.0, 0.3, 1e-10, -1.0, INF]:
+		rows.append([F(x), F(linear_to_db(x)), F(db_to_linear(x))])
+	S["db"] = rows
+	rows = []
+	# (the last ones land within CMP_EPSILON of max after the wrap, which wrapf turns into min)
+	for v: float in [-1.5, -1.0, -0.5, -0.0, 0.0, 0.5, 1.0, 1.5, 3.2, 359.9, 360.0, 360.1, 7.0, -7.25, 4.0,
+			359.9999999, -1e-7, 0.999999999, 6.283185, -3.1415926]:
 		for r in [[0.0, 1.0], [-PI, PI], [0.0, 360.0], [-180.0, 180.0], [1.0, 1.0], [2.0, 1.0], [0.0, TAU],
 				[-1.0, 0.0], [0.0, 1e-6]]:
 			rows.append([F(v), F(r[0]), F(r[1]), F(wrapf(v, r[0], r[1]))])
@@ -1070,7 +1269,8 @@ func _make_math() -> void:
 				rows.append([F(a), F(b), F(d), F(move_toward(a, b, d))])
 	S["move_toward"] = rows
 	rows = []
-	for ft in [[0.0, 1.0], [1.0, 0.0], [0.0, 0.0], [-2.0, 2.0], [5.0, 5.0], [0.1, 0.2], [1e-6, 2e-6]]:
+	for ft in [[0.0, 1.0], [1.0, 0.0], [0.0, 0.0], [-2.0, 2.0], [5.0, 5.0], [0.1, 0.2], [1e-6, 2e-6], [2e-6, 1e-6],
+			[5.000001, 5.0]]:
 		for x: float in [-1.0, 0.0, 0.1, 0.25, 0.5, 0.75, 1.0, 2.0, 5.0, 0.15, 1.5e-6]:
 			rows.append([F(ft[0]), F(ft[1]), F(x), F(smoothstep(ft[0], ft[1], x))])
 	S["smoothstep"] = rows
@@ -1082,7 +1282,8 @@ func _make_math() -> void:
 	rows = []
 	for p in [[1.0, 1.00001], [1.0, 1.000009], [1.0, 1.0000100001], [0.0, 0.00001], [0.0, 0.000009],
 			[100000.0, 100000.5], [100000.0, 100001.0], [INF, INF], [-INF, INF], [NAN, NAN], [1e-10, 2e-10],
-			[-1.0, -1.000005]]:
+			[-1.0, -1.000005], [fb("40f869ffd70a3d71"), 100000.0], [100000.0, fb("40f869ffd70a3d71")],
+			[99999.0, 100000.0], [fb("40f869ffd70a3d71"), 99999.0]]:
 		rows.append([F(p[0]), F(p[1]), is_equal_approx(p[0], p[1])])
 	S["is_equal_approx"] = rows
 	rows = []
@@ -1095,11 +1296,113 @@ func _make_math() -> void:
 		var b: int = p[1]
 		rows.append([str(a), str(b), str(a / b), str(a % b), str(a + b), str(a - b), str(a * b)])
 	S["int_ops"] = rows
+	S["nan_bits"] = _nan_bits()
 	_write("math.json", {"about": "Godot's maths functions (@GlobalScope), one section per function, each row " +
 		"[inputs..., output] (floats as bits, ints as int64 text, bools as JSON). fmod_fposmod: [a, b, fmod, " +
-		"fposmod]. deg_rad: [x, deg_to_rad(x), rad_to_deg(x)]. maxf_minf / maxi_mini: [a, b, max, min]. " +
-		"<fn>_x86: roundi / floori / ceili of NaN, infinities and values outside int64 (C++ undefined; the " +
-		"x86-64 answer). int_ops: [a, b, a / b, a % b, a + b, a - b, a * b] in GDScript int (wrapping)."}, S)
+		"fposmod]. deg_rad: [x, deg_to_rad(x), rad_to_deg(x)]. db: [x, linear_to_db(x), db_to_linear(x)]. " +
+		"maxf_minf / maxi_mini: [a, b, max, min]. posmod_zero: [a, b, posmod, log]. <fn>_x86: roundi / floori / " +
+		"ceili of NaN, infinities and values outside int64 (C++ undefined; the x86-64 answer). int_ops: [a, b, " +
+		"a / b, a % b, a + b, a - b, a * b] in GDScript int (wrapping). nan_bits: [function, [arguments], " +
+		"result, \"%f\" % result] where a NaN goes in or comes out, every NaN as its bits: a NaN argument is " +
+		"GDScript's NAN (7ff8000000000000) and comes out as it went in; fff8000000000000 is the NaN this " +
+		"machine's processor makes for an invalid operation (0 / 0, INF - INF, fmod(1, 0)), which an ARM " +
+		"processor makes as 7ff8000000000000. sub, div and mul are GDScript's - / *."}, S)
+
+
+## The nan_bits rows. The arguments are variables, never literals: GDScript works out a call on constants while
+## it compiles the script, and its constant pool keeps one NaN for every NaN constant (so fmod(1.0, 0.0) written
+## with literals gives 7ff8, where the same call at run time gives the processor's NaN).
+func _nan_bits() -> Array:
+	var nan: float = NAN
+	var inf: float = INF
+	var z := 0.0
+	var one := 1.0
+	var two := 2.0
+	var half := 0.5
+	var rows := []
+	for c in [["linear_to_db", [-two]], ["linear_to_db", [-inf]], ["linear_to_db", [nan]], ["linear_to_db", [z]],
+			["db_to_linear", [nan]], ["fmod", [one, z]], ["fmod", [-one, z]], ["fmod", [z, z]], ["fmod", [inf, one]],
+			["fmod", [-inf, one]], ["fmod", [nan, one]], ["fmod", [one, nan]], ["fmod", [nan, z]], ["fmod", [-z, nan]],
+			["fmod", [one, inf]], ["fposmod", [one, z]], ["fposmod", [-one, z]], ["fposmod", [inf, one]],
+			["fposmod", [nan, one]], ["fposmod", [one, nan]], ["fposmod", [-one, inf]],
+			["angle_difference", [nan, one]], ["angle_difference", [one, nan]], ["angle_difference", [inf, z]],
+			["angle_difference", [z, inf]], ["lerp_angle", [nan, one, half]], ["lerp_angle", [z, one, nan]],
+			["lerp_angle", [inf, z, half]], ["move_toward", [z, one, nan]], ["move_toward", [nan, one, one]],
+			["move_toward", [z, nan, one]], ["move_toward", [one, one, nan]], ["move_toward", [inf, inf, one]],
+			["move_toward", [z, inf, inf]], ["wrapf", [nan, z, one]], ["wrapf", [inf, z, one]], ["wrapf", [one, z, nan]],
+			["wrapf", [one, z, inf]], ["snappedf", [nan, one]], ["snappedf", [one, nan]], ["snappedf", [inf, one]],
+			["snappedf", [one, inf]], ["snappedf", [nan, z]], ["lerpf", [nan, one, half]], ["lerpf", [z, one, nan]],
+			["lerpf", [inf, -inf, half]], ["lerpf", [z, inf, z]], ["inverse_lerp", [z, z, z]],
+			["inverse_lerp", [one, one, one]], ["inverse_lerp", [nan, one, z]], ["remap", [z, z, z, one, two]],
+			["remap", [nan, z, one, z, one]], ["smoothstep", [z, one, nan]], ["smoothstep", [nan, one, half]],
+			["smoothstep", [z, nan, half]], ["ease", [nan, two]], ["ease", [nan, half]], ["ease", [nan, -two]],
+			["ease", [half, nan]], ["deg_to_rad", [nan]], ["rad_to_deg", [nan]], ["maxf", [one, nan]],
+			["maxf", [nan, one]], ["minf", [one, nan]], ["clampf", [nan, z, one]], ["absf", [nan]], ["roundf", [nan]],
+			["floorf", [nan]], ["ceilf", [nan]], ["signf", [nan]], ["sub", [inf, inf]], ["div", [z, z]],
+			["mul", [z, inf]], ["sub", [nan, one]], ["mul", [-one, nan]]]:
+		var r := _nan_call(c[0], c[1])
+		rows.append([c[0], FL(c[1]), F(r), T(_fmt("%f", [r]))])
+	return rows
+
+
+func _nan_call(fn: String, a: Array) -> float:
+	match fn:
+		"linear_to_db":
+			return linear_to_db(a[0])
+		"db_to_linear":
+			return db_to_linear(a[0])
+		"fmod":
+			return fmod(a[0], a[1])
+		"fposmod":
+			return fposmod(a[0], a[1])
+		"angle_difference":
+			return angle_difference(a[0], a[1])
+		"lerp_angle":
+			return lerp_angle(a[0], a[1], a[2])
+		"move_toward":
+			return move_toward(a[0], a[1], a[2])
+		"wrapf":
+			return wrapf(a[0], a[1], a[2])
+		"snappedf":
+			return snappedf(a[0], a[1])
+		"lerpf":
+			return lerpf(a[0], a[1], a[2])
+		"inverse_lerp":
+			return inverse_lerp(a[0], a[1], a[2])
+		"remap":
+			return remap(a[0], a[1], a[2], a[3], a[4])
+		"smoothstep":
+			return smoothstep(a[0], a[1], a[2])
+		"ease":
+			return ease(a[0], a[1])
+		"deg_to_rad":
+			return deg_to_rad(a[0])
+		"rad_to_deg":
+			return rad_to_deg(a[0])
+		"maxf":
+			return maxf(a[0], a[1])
+		"minf":
+			return minf(a[0], a[1])
+		"clampf":
+			return clampf(a[0], a[1], a[2])
+		"absf":
+			return absf(a[0])
+		"roundf":
+			return roundf(a[0])
+		"floorf":
+			return floorf(a[0])
+		"ceilf":
+			return ceilf(a[0])
+		"signf":
+			return signf(a[0])
+		"sub":
+			return a[0] - a[1]
+		"div":
+			return a[0] / a[1]
+		"mul":
+			return a[0] * a[1]
+	_fail("nan_bits: no function " + fn)
+	return 0.0
 
 
 # --- rng.json: RandomNumberGenerator (PCG32) and the global generator --------------------------------------------
@@ -1186,6 +1489,18 @@ func _make_rng() -> void:
 		row["seed_after"] = str(rng.seed)
 		rows.append(row)
 	S["set_state"] = rows
+	# States whose next draw is 0 (state 0) or 0xFFFFFFFF (bits 41..58 set): the rare branches (randf of a
+	# first draw of 0, randi_range over the whole int32 range). [state, call, args, value, state after].
+	rows = []
+	for st: int in [0, 0x07FFFE0000000000]:
+		for c in [["randi", []], ["randf", []], ["randf_range", [-8.0, 8.0]], ["randi_range", [-2147483648, 2147483647]],
+				["randi_range", [0, 9]], ["randfn", [0.0, 1.0]], ["rand_weighted", [[1.0, 2.0, 3.0]]]]:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 12345
+			rng.state = st
+			var v: Variant = _rng_call(rng, c[0], c[1])
+			rows.append([str(st), c[0], _rng_args(c[1]), N(v), str(rng.state)])
+	S["crafted_states"] = rows
 	rows = []
 	for s: int in [0, 1, 12345, -9223372036854775807 - 1]:
 		for c in [["randi", []], ["randf", []], ["randf_range", [-8.0, 8.0]], ["randf_range", [0.8, 1.25]],
@@ -1221,14 +1536,50 @@ func _make_rng() -> void:
 		for i in 20:
 			picks.append([10, 20, 30, 40, 50, 60, 70].pick_random())
 		rows.append({"seed": str(s), "items": [10, 20, 30, 40, 50, 60, 70], "picks": picks, "next_randi": randi()})
+	var empty := []
+	seed(0)
+	_quiet()
+	var none: Variant = empty.pick_random()
+	rows.append({"seed": "0", "items": [], "picks": [none], "log": _take(), "next_randi": randi()})
 	S["pick_random"] = rows
+	rows = []
+	for p in [[5000000000, 5000000001], [-3000000000, 3000000000], [0, 4294967300], [2147483647, -2147483648],
+			[2147483648, 2147483650], [-2147483649, -2147483648], [-9223372036854775807 - 1, 9223372036854775807]]:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 0
+		var vals := []
+		for i in 6:
+			vals.append(rng.randi_range(p[0], p[1]))
+		seed(0)
+		var gvals := []
+		for i in 6:
+			gvals.append(randi_range(p[0], p[1]))
+		rows.append({"from": str(p[0]), "to": str(p[1]), "values": vals, "global_values": gvals,
+			"state_after": str(rng.state)})
+	S["randi_range_wide"] = rows
+	rows = []
+	for w in [[], [0.0, 0.0], [-1.0, 2.0], [2.0, -0.5, 1.0], [NAN, 1.0], [INF, 1.0], [1.0, INF], [0.0, 0.0, 0.0, 3.0],
+			[1e30, 1e30, 1.0]]:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 42
+		_quiet()
+		var vals := []
+		for i in 3:
+			vals.append(rng.rand_weighted(PackedFloat32Array(w)))
+		rows.append({"weights": FL(w), "values": vals, "log": _take(), "state_after": str(rng.state)})
+	S["rand_weighted_edge"] = rows
 	_write("rng.json", {"about": "RandomNumberGenerator (PCG32). sequences: rng.seed = seed, then 50 calls of " +
 		"one kind (args as given: floats as bits; Godot narrows float arguments to float32), the state and seed " +
 		"after. mixed: one generator through 3 rounds of mixed calls, [call, args, value, state after]. " +
 		"set_state: rng.seed = 12345 then rng.state = state. global: seed(s) then 10 calls of the global " +
 		"functions, next_randi = the global randi() after them. rand_from_seed: [seed, value, next seed]. " +
-		"shuffle / pick_random: seed(s) then Array.shuffle() / pick_random() on items. States and seeds are " +
-		"uint64 bit patterns written as int64; randi values are uint32."}, S)
+		"shuffle / pick_random: seed(s) then Array.shuffle() / pick_random() on items (the last pick_random row: " +
+		"an empty array, its log). randi_range_wide: rng.seed = 0 then 6 rng.randi_range(from, to), and seed(0) " +
+		"then 6 global randi_range(from, to), with ints past int32 (Godot takes their low 32 bits). " +
+		"rand_weighted_edge: rng.seed = 42 then 3 rand_weighted(weights), the log and the state after. " +
+		"crafted_states: rng.state = a state whose next draw is 0 or 0xFFFFFFFF, then one call: [state, call, " +
+		"args, value, state after]. States " +
+		"and seeds are uint64 bit patterns written as int64; randi values are uint32."}, S)
 
 
 # --- vector.json ------------------------------------------------------------------------------------------------
@@ -1300,16 +1651,102 @@ func _make_vector() -> void:
 		for l: float in LIMITS:
 			rows.append([FV3(v), F(l), FV3(v.limit_length(l))])
 	S["vector3_limit_length"] = rows
+	rows = []
+	for p in V2E:
+		var v := Vector2(p[0], p[1])
+		var rot := []
+		for a: float in ANGLES:
+			rot.append(FV2(v.rotated(a)))
+		var lim := []
+		for l: float in LIMITS:
+			lim.append(FV2(v.limit_length(l)))
+		_quiet()
+		var nz := v.normalized()
+		var nlog := _take()
+		var dz := Vector2.ZERO.direction_to(v)
+		var dlog := _take()
+		rows.append({"v": FV2(v), "length": F(v.length()), "length_squared": F(v.length_squared()),
+			"normalized": FV2(nz), "angle": F(v.angle()), "is_normalized": v.is_normalized(),
+			"rotated": rot, "limit_length": lim, "log": nlog, "direction_from_zero": FV2(dz), "direction_log": dlog})
+	S["vector2_edge"] = rows
+	rows = []
+	for p in V2S + V2E:
+		var v := Vector2(p[0], p[1])
+		rows.append({"v": FV2(v), "is_finite": v.is_finite(), "is_zero_approx": v.is_zero_approx(),
+			"abs": FV2(v.abs()), "round": FV2(v.round()), "sign": FV2(v.sign()),
+			"clamp_unit": FV2(v.clamp(Vector2(-1, -1), Vector2(1, 1))), "min_half": FV2(v.min(Vector2(0.5, 0.5))),
+			"max_half": FV2(v.max(Vector2(0.5, 0.5)))})
+	S["vector2_more"] = rows
+	rows = []
+	for a: float in ANGLES + [0.1, -1.5, 100.0, NAN, INF]:
+		rows.append([F(a), FV2(Vector2.from_angle(a))])
+	S["vector2_from_angle"] = rows
+	rows = []
+	for pq in APPROX:
+		var v := Vector2(pq[0][0], pq[0][1])
+		var w := Vector2(pq[1][0], pq[1][1])
+		rows.append([FV2(v), FV2(w), v.is_equal_approx(w), w.is_equal_approx(v)])
+	S["vector2_approx"] = rows
+	rows = []
+	for p in V3E:
+		var v := Vector3(p[0], p[1], p[2])
+		var rot := []
+		for ax: Vector3 in axes:
+			for a: float in ANGLES:
+				rot.append(FV3(v.rotated(ax, a)))
+		var lim := []
+		for l: float in LIMITS:
+			lim.append(FV3(v.limit_length(l)))
+		_quiet()
+		var nz := v.normalized()
+		var nlog := _take()
+		var dz := Vector3.ZERO.direction_to(v)
+		var dlog := _take()
+		rows.append({"v": FV3(v), "length": F(v.length()), "length_squared": F(v.length_squared()),
+			"normalized": FV3(nz), "is_normalized": v.is_normalized(), "rotated": rot,
+			"limit_length": lim, "log": nlog, "direction_from_zero": FV3(dz), "direction_log": dlog})
+	S["vector3_edge"] = rows
+	rows = []
+	for p in V3S + V3E:
+		var v := Vector3(p[0], p[1], p[2])
+		rows.append({"v": FV3(v), "is_finite": v.is_finite(), "is_zero_approx": v.is_zero_approx(),
+			"abs": FV3(v.abs()), "round": FV3(v.round()), "sign": FV3(v.sign()),
+			"clamp_unit": FV3(v.clamp(Vector3(-1, -1, -1), Vector3(1, 1, 1))),
+			"min_half": FV3(v.min(Vector3(0.5, 0.5, 0.5))), "max_half": FV3(v.max(Vector3(0.5, 0.5, 0.5)))})
+	S["vector3_more"] = rows
+	rows = []
+	for pq in APPROX:
+		var v := Vector3(pq[0][0], pq[0][1], 0.5)
+		var w := Vector3(pq[1][0], pq[1][1], 0.5)
+		rows.append([FV3(v), FV3(w), v.is_equal_approx(w), w.is_equal_approx(v)])
+	S["vector3_approx"] = rows
+	rows = []
+	for p in V3S + V3E:
+		var v := Vector3(p[0], p[1], p[2])
+		var out := []
+		for n in SLIDE_NORMALS:
+			out.append(FV3(v.slide(Vector3(n[0], n[1], n[2]))))
+		rows.append([FV3(v), out])
+	S["vector3_slide"] = rows
 	var ax_rows := []
 	for ax: Vector3 in axes:
 		ax_rows.append(FV3(ax))
+	var slide_rows := []
+	for n in SLIDE_NORMALS:
+		slide_rows.append(FV3(Vector3(n[0], n[1], n[2])))
 	_write("vector.json", {"about": "Vector2 / Vector3 (float32 components; inputs and outputs as widened " +
 		"bits). vector2: length, length_squared, normalized, angle, is_normalized, rotated(a) for each of " +
 		"angles. vector3: rotated(axis, a) for each of axes, then each of angles (axis-major). *_pairs: v with w: " +
 		"dot, cross, distance_to, distance_squared_to, direction_to, angle_to (vector3: signed_angle_to(w, UP) " +
 		"too), lerp(w, t) for each of ts, move_toward(w, d) for d 0, 0.5, 10. *_limit_length: [v, length, out]. " +
-		"Godot narrows angle and weight arguments to float32 before it uses them.",
-		"angles": FL(ANGLES), "ts": FL(TS), "axes": ax_rows}, S)
+		"*_edge: the rows of vector2 / vector3 for infinities, NaN, squares past or under float32 and -0.0, with " +
+		"limit_length(l) for each of limits, the log of normalized() (Godot's error for a vector that is not " +
+		"finite), ZERO.direction_to(v) and its log. *_more: is_finite, is_zero_approx, abs, round, sign, " +
+		"clamp((-1, -1), (1, 1)), min((0.5, 0.5)) and max((0.5, 0.5)) (vector3 alike). vector2_from_angle: " +
+		"[angle, Vector2.from_angle(angle)]. *_approx: [v, w, v.is_equal_approx(w), w.is_equal_approx(v)]. " +
+		"vector3_slide: [v, [v.slide(n) for each of slide_normals]]. Godot narrows angle and weight arguments to " +
+		"float32 before it uses them.",
+		"angles": FL(ANGLES), "ts": FL(TS), "axes": ax_rows, "limits": FL(LIMITS), "slide_normals": slide_rows}, S)
 
 
 # --- color.json ---------------------------------------------------------------------------------------------------
@@ -1319,8 +1756,10 @@ func _make_color() -> void:
 	var rows := []
 	for s: String in ["ff8000", "#ff8000", "FF8000", "#FF8000", "f80", "#f80", "f808", "#f808", "ff800080",
 			"#ff800080", "#000", "#fff", "#ffffffff", "#00000000", "67b2e6", "#7f7f7f", "#808080", "#010203", "",
-			"#", "12", "#12345", "1234567", "#gg0000", "zzzzzz", "#ff80000", "  ff8000", "#ff8000 ", "#FfA"]:
-		_take()
+			"#", "12", "#12345", "1234567", "#gg0000", "zzzzzz", "#ff80000", "  ff8000", "#ff8000 ", "#FfA",
+			"1g0000", "#1g0000", "ff80001g", "ff8000g1", "#ggg", "\u0130\u0131\u0166", "\U01F60000", "#0f0g",
+			"\u00ff00ff"]:
+		_quiet()
 		var valid := Color.html_is_valid(s)
 		var c := Color.html(s)
 		rows.append([T(s), valid, FC(c), _take()])
@@ -1348,8 +1787,378 @@ func _make_color() -> void:
 		rows.append({"c": FC(c), "to_html": c.to_html(), "to_html_no_alpha": c.to_html(false), "darkened": dk,
 			"lightened": lt, "lerp_to": FC(other), "lerp": lp, "with_alpha_quarter": FC(Color(c, 0.25))})
 	S["colors"] = rows
+	rows = []
+	for e in COLOR_EDGES:
+		var c := Color(e[0], e[1], e[2], e[3])
+		rows.append([FC(c), c.to_html(), c.to_html(false)])
+	S["to_html_edge"] = rows
 	_write("color.json", {"about": "Color (float32 r, g, b, a as widened bits). html: [text, html_is_valid, " +
 		"Color.html(text), log]. string_ctor: the game's Color(\"rrggbb\") constants, [text, Color(text), " +
 		"Color.html(text)]. named: Godot's constants. colors: to_html(), to_html(false), darkened(a) and " +
-		"lightened(a) for each of amounts, lerp(lerp_to, t) for t 0, 0.3, 0.5, 1, 2, -1, Color(c, 0.25).",
+		"lightened(a) for each of amounts, lerp(lerp_to, t) for t 0, 0.3, 0.5, 1, 2, -1, Color(c, 0.25). " +
+		"to_html_edge: [c, to_html(), to_html(false)] for channels past what a byte holds (NaN, infinities, " +
+		"past int32 once times 255: what Godot's x86-64 build writes).",
 		"amounts": FL(AMOUNTS)}, S)
+
+
+# --- files.json: user:// as FileAccess and DirAccess treat it (the tests' MemoryFileStore) --------------------------
+
+func _make_files() -> void:
+	DirAccess.make_dir_recursive_absolute(FS)
+	_fs_clear("")
+	_quiet()
+	var abs_fs := ProjectSettings.globalize_path(FS)
+	var rows := []
+	for st: Array in FILE_STEPS:
+		var op: String = st[0]
+		var path: String = FS if st[1] == "" else FS + "/" + st[1]
+		var result: Variant = null
+		match op:
+			"write", "write_bytes":
+				var f := FileAccess.open(path, FileAccess.WRITE)
+				result = f != null
+				if f != null:
+					if op == "write":
+						f.store_string(st[2])
+					else:
+						f.store_buffer(PackedByteArray(st[2]))
+					f.close()
+			"read":
+				var f := FileAccess.open(path, FileAccess.READ)
+				result = null if f == null else T(f.get_as_text())
+			"read_bytes":
+				var f := FileAccess.open(path, FileAccess.READ)
+				result = null if f == null else f.get_buffer(f.get_length()).hex_encode()
+			"exists":
+				result = FileAccess.file_exists(path)
+			"rename":
+				result = DirAccess.rename_absolute(path, FS + "/" + st[2])
+			"remove":
+				result = DirAccess.remove_absolute(path)
+			"list":
+				var names := []
+				for n: String in DirAccess.get_files_at(path):
+					names.append(T(n))
+				result = names
+			"make_dir":
+				result = DirAccess.make_dir_absolute(path)
+			_:
+				_fail("files: unknown step " + op)
+		var log := []
+		for line in _take():
+			if line is String:
+				line = String(line).replace(abs_fs, FS)
+				for root in ["tmp", "home", "root"]:
+					if String(line).contains("/" + root + "/"):
+						_fail("files: a log line names a machine path")
+						line = "(a machine path)"
+			log.append(line)
+		var data: Variant = T(st[2]) if st[2] is String else st[2]
+		rows.append([op, T(st[1]), data, result, _fs_state(), log])
+	_fs_clear("")
+	DirAccess.remove_absolute(FS)
+	_write("files.json", {"about": "user:// as Godot's FileAccess and DirAccess treat it, step by step in one " +
+		"folder (fs): [op, name, data, result, files, log]. ops: write (FileAccess WRITE + store_string(data), " +
+		"result: opened), write_bytes (+ store_buffer), read (get_as_text(); null when the open fails), " +
+		"read_bytes (get_buffer(get_length()) as hex; null the same), exists (FileAccess.file_exists), rename " +
+		"(DirAccess.rename_absolute(name, data): an Error code, 0 OK), remove (DirAccess.remove_absolute: an " +
+		"Error code), list (DirAccess.get_files_at), make_dir (DirAccess.make_dir_absolute). files: every file " +
+		"in the folder after the step, hidden ones too, [path, bytes as hex], sorted by path. log: what Godot " +
+		"printed (the folder's machine path written as fs).", "fs": FS}, {"steps": rows})
+
+
+## Every file in the probe folder (and its sub folders, hidden files too) as [path, hex], sorted by path.
+func _fs_state() -> Array:
+	var out := []
+	_fs_walk("", out)
+	out.sort_custom(func(a: Array, b: Array) -> bool: return String(a[2]) < String(b[2]))
+	var rows := []
+	for e: Array in out:
+		rows.append([e[0], e[1]])
+	return rows
+
+
+func _fs_walk(rel: String, out: Array) -> void:
+	var d := DirAccess.open(FS if rel == "" else FS + "/" + rel)
+	if d == null:
+		return
+	d.include_hidden = true
+	var files: Array[String] = []
+	var dirs: Array[String] = []
+	d.list_dir_begin()
+	var n := d.get_next()
+	while n != "":
+		if d.current_is_dir():
+			dirs.append(n)
+		else:
+			files.append(n)
+		n = d.get_next()
+	d.list_dir_end()
+	for f in files:
+		var r := f if rel == "" else rel + "/" + f
+		out.append([T(r), FileAccess.get_file_as_bytes(FS + "/" + r).hex_encode(), r])
+	for s in dirs:
+		_fs_walk(s if rel == "" else rel + "/" + s, out)
+
+
+## Removes every file and folder inside the probe folder (a run before this one may have left some).
+func _fs_clear(rel: String) -> void:
+	var d := DirAccess.open(FS if rel == "" else FS + "/" + rel)
+	if d == null:
+		return
+	d.include_hidden = true
+	var names: Array[String] = []
+	var dirs: Array[String] = []
+	d.list_dir_begin()
+	var n := d.get_next()
+	while n != "":
+		if d.current_is_dir():
+			dirs.append(n)
+		else:
+			names.append(n)
+		n = d.get_next()
+	d.list_dir_end()
+	for f in names:
+		DirAccess.remove_absolute(FS + "/" + (f if rel == "" else rel + "/" + f))
+	for s in dirs:
+		var r := s if rel == "" else rel + "/" + s
+		_fs_clear(r)
+		DirAccess.remove_absolute(FS + "/" + r)
+
+
+# --- sort.json: Array.sort(), Array.sort_custom() and the packed arrays' sort() (SortArray) -----------------------
+
+## McIlroy's adversary ("A Killer Adversary for Quicksort") run against this Godot's own sort: keys that take its
+## quicksort 2 * log2(n) levels deep, so that the heapsort it falls back to runs (n = 40, 64, 100, 257).
+const SORT_KILLERS := [
+	[1, 2, 3, 34, 36, 5, 32, 7, 37, 9, 33, 11, 39, 13, 31, 15, 35, 17, 29, 38, 0, 4, 6, 8, 10, 12, 14, 16, 18, 30, 27,
+	28, 25, 26, 23, 24, 21, 22, 19, 20],
+	[1, 2, 3, 61, 53, 5, 51, 7, 57, 9, 49, 11, 63, 13, 47, 15, 55, 17, 45, 19, 59, 21, 43, 62, 60, 58, 56, 54, 52, 50,
+	48, 46, 0, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 44, 41, 42, 39, 40, 37, 38, 35, 36, 33, 34, 31, 32, 29, 30, 27,
+	28, 25, 26, 23, 24],
+	[1, 2, 3, 85, 71, 5, 69, 7, 99, 9, 67, 11, 83, 13, 65, 15, 91, 17, 63, 19, 81, 21, 61, 98, 96, 94, 92, 90, 88, 86,
+	84, 82, 80, 78, 76, 74, 72, 70, 68, 66, 64, 95, 79, 89, 77, 97, 75, 87, 73, 93, 0, 4, 6, 8, 10, 12, 14, 16, 18,
+	20, 22, 62, 59, 60, 57, 58, 55, 56, 53, 54, 51, 52, 49, 50, 47, 48, 45, 46, 43, 44, 41, 42, 39, 40, 37, 38, 35,
+	36, 33, 34, 31, 32, 29, 30, 27, 28, 25, 26, 23, 24],
+	[1, 2, 158, 208, 4, 232, 6, 156, 8, 206, 10, 154, 12, 244, 14, 152, 16, 204, 18, 150, 20, 230, 22, 148, 24, 202,
+	26, 146, 28, 250, 30, 144, 255, 253, 251, 249, 247, 245, 243, 241, 239, 237, 235, 233, 231, 229, 227, 225, 223,
+	221, 219, 217, 215, 213, 211, 209, 207, 205, 203, 201, 199, 197, 195, 193, 191, 189, 187, 185, 183, 181, 179, 177,
+	175, 173, 171, 169, 167, 165, 163, 161, 159, 157, 155, 153, 151, 149, 147, 200, 228, 198, 242, 196, 226, 194, 256,
+	192, 224, 190, 240, 188, 222, 186, 248, 184, 220, 182, 238, 180, 218, 178, 252, 176, 216, 174, 236, 172, 214, 170,
+	246, 168, 212, 166, 234, 164, 210, 162, 254, 160, 0, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 145,
+	142, 143, 140, 141, 138, 139, 136, 137, 134, 135, 132, 133, 130, 131, 128, 129, 126, 127, 124, 125, 122, 123, 120,
+	121, 118, 119, 116, 117, 114, 115, 112, 113, 110, 111, 108, 109, 106, 107, 104, 105, 102, 103, 100, 101, 98, 99,
+	96, 97, 94, 95, 92, 93, 90, 91, 88, 89, 86, 87, 84, 85, 82, 83, 80, 81, 78, 79, 76, 77, 74, 75, 72, 73, 70, 71,
+	68, 69, 66, 67, 64, 65, 62, 63, 60, 61, 58, 59, 56, 57, 54, 55, 52, 53, 50, 51, 48, 49, 46, 47, 44, 45, 42, 43,
+	40, 41, 38, 39, 36, 37, 34, 35, 32, 33]]
+
+
+func _make_sort() -> void:
+	var S := {}
+	var rows := []
+	for keys: Array in _sort_key_lists():
+		var r := _sort_by_key(keys, "lt")
+		if not r["log"].is_empty():
+			_fail("sort: a strict comparator printed %s" % str(r["log"]))
+		rows.append([keys, r["ids"], r["calls"], r["fnv"], r["trace"] if keys.size() <= 12 else null])
+	S["custom"] = rows
+	rows = []
+	var bad_lists := [[1, 1, 1], [2, 1, 2, 1, 2], [], [5]]
+	for n in [16, 17, 20, 40, 100]:
+		var equal := []
+		var few := []
+		for i in n:
+			equal.append(1)
+			few.append((i * 7 + 3) % 4)
+		bad_lists.append(equal)
+		bad_lists.append(few)
+	for less: String in ["le", "true"]:
+		for keys: Array in bad_lists:
+			var r := _sort_by_key(keys, less)
+			rows.append([less, keys, r["ids"], r["calls"], r["fnv"], r["log"]])
+	S["bad"] = rows
+	rows = []
+	for a: Array in _sort_variant_lists():
+		var b := a.duplicate()
+		_quiet()
+		b.sort()
+		rows.append([V(a), V(b), _take()])
+	S["variant"] = rows
+	S["packed"] = _sort_packed()
+	_write("sort.json", {"about": "Godot's sort (core/templates/sort_array.h): an introsort, insertion sort up " +
+		"to 16 elements, NOT stable past them. custom: [keys, ids, calls, fnv, trace]: [key, id] items (id = the " +
+		"index in keys) sorted with sort_custom(func(x, y): return x[0] < y[0]); ids = the ids in the order it " +
+		"left them; every call of the comparator was (x id, y id): calls = how many, fnv = FNV-1a (32 bits, " +
+		"offset 2166136261, prime 16777619) over x id then y id of each call in order, trace = the calls for 12 " +
+		"keys or fewer. bad: [less, keys, ids, calls, fnv, log] with comparators that are not a strict order " +
+		"(le: x[0] <= y[0], true: always true), which make Godot print its error and stop that scan. variant: " +
+		"[array, array.sort(), log] (Variant's <). packed: [kind, input, sorted] for PackedFloat64Array " +
+		"(float bits), PackedInt64Array (int64 texts) and PackedStringArray."}, S)
+
+
+## sort_custom of [key, id] items by key with a comparator that records its calls ("lt", "le" or "true").
+func _sort_by_key(keys: Array, less: String) -> Dictionary:
+	var items := []
+	for i in keys.size():
+		items.append([keys[i], i])
+	var trace := []
+	var cmp: Callable
+	match less:
+		"lt":
+			cmp = func(x: Array, y: Array) -> bool:
+				trace.append([x[1], y[1]])
+				return x[0] < y[0]
+		"le":
+			cmp = func(x: Array, y: Array) -> bool:
+				trace.append([x[1], y[1]])
+				return x[0] <= y[0]
+		"true":
+			cmp = func(x: Array, y: Array) -> bool:
+				trace.append([x[1], y[1]])
+				return true
+	_quiet()
+	items.sort_custom(cmp)
+	var printed := _take()
+	var ids := []
+	for e in items:
+		ids.append(e[1])
+	var h := 2166136261
+	for c in trace:
+		h = ((h ^ int(c[0])) * 16777619) & 0xFFFFFFFF
+		h = ((h ^ int(c[1])) * 16777619) & 0xFFFFFFFF
+	return {"ids": ids, "calls": trace.size(), "fnv": h, "trace": trace, "log": printed}
+
+
+## Key lists for the custom section: seeded random ones (few distinct keys or many), long ones, patterns, and
+## the killers with ties added (key / 3, key % 5).
+func _sort_key_lists() -> Array:
+	var lists := [[3, 3, 1], [1, 2], [2, 1], [1, 1], [0], []]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4072
+	for i in 120:
+		var n := rng.randi_range(0, 100)
+		var kr: int = [1, 3, 9, 1000000][rng.randi_range(0, 3)]
+		var keys := []
+		for k in n:
+			keys.append(rng.randi_range(0, kr))
+		lists.append(keys)
+	for n in [200, 1000]:
+		var few := []
+		for k in n:
+			few.append(rng.randi_range(0, 3))
+		lists.append(few)
+		var distinct := []
+		for k in n:
+			distinct.append(k * 10 + rng.randi_range(0, 9))
+		for k in range(n - 1, 0, -1):
+			var j := rng.randi_range(0, k)
+			var t: int = distinct[k]
+			distinct[k] = distinct[j]
+			distinct[j] = t
+		lists.append(distinct)
+	for n in [16, 17, 33, 64, 100]:
+		var up := []
+		var down := []
+		var equal := []
+		var pipe := []
+		var mod7 := []
+		for i in n:
+			up.append(i)
+			down.append(n - i)
+			equal.append(5)
+			pipe.append(i if i < n / 2 else n - i)
+			mod7.append(i % 7)
+		lists.append_array([up, down, equal, pipe, mod7])
+	for k: Array in SORT_KILLERS:
+		lists.append(k)
+		var third := []
+		var five := []
+		for x: int in k:
+			third.append(x / 3)
+			five.append(x % 5)
+		lists.append(third)
+		lists.append(five)
+	return lists
+
+
+## Arrays for Array.sort() (Variant's <): numbers with ties (1 and 1.0, 0, 0.0 and -0.0), strings by code point,
+## mixed types, nested arrays, NaN, then seeded ones past 16 elements.
+func _sort_variant_lists() -> Array:
+	var nan: float = NAN
+	var lists := [
+		[3, 1.5, 2, 1, 1.0, 2.0, -0.0, 0, 0.0, -1, 1.5, 3.0],
+		["b", "a", "B", "\u00e9", "\U01F600", "", "aa", "a", "\uFF01", "\uE000", "Z", "ab", "\uD7FF", "\U010000"],
+		[true, false, null, 1, 0, "x", 0.5, null, true, 0, false],
+		[[2, 1], [1, 2], [1], [], [1, "a"], [1, 1.5], [1, 2.0], [1, null], [null], [true], [1, [0]], [1, [0, 1]]],
+		[{"a": 1}, {"b": 2}, 1, {"a": 0}, [], "s", null],
+		[nan, 1.0, 0.5, nan, -1.0, 2.0, -INF, INF, 0.0, -0.0],
+		[[{"a": 1}], [{"a": 0}], [1], ["x"], [[1]], [null], [false], [0.5], [true], [""], [[]], [{}]],
+		[[1, 2], [1, 2.0], [1.0, 2], [1, 2], [0, 9], [0, 9.0]],
+		[],
+		[7],
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7402
+	var words := ["", "a", "b", "A", "aa", "ab", "\u00e9", "\U01F600", "z"]
+	var mixed := [null, true, false, 0, 1, 2, -1, 0.0, 0.5, 1.0, 2.0, -0.0, "", "a", "b", [], [0], [1], [0, 1],
+		["a"], [1.0], {"k": 1}, {}]
+	for i in 30:
+		var n := rng.randi_range(17, 60)
+		var a := []
+		for k in n:
+			match i % 4:
+				0:
+					a.append(rng.randi_range(-3, 3) if rng.randi_range(0, 1) == 0 else rng.randi_range(-6, 6) * 0.5)
+				1:
+					a.append(words[rng.randi_range(0, words.size() - 1)])
+				2:
+					a.append([rng.randi_range(0, 2), rng.randi_range(0, 2) if rng.randi_range(0, 3) > 0 else 1.0])
+				3:
+					a.append(mixed[rng.randi_range(0, mixed.size() - 1)])
+		lists.append(a)
+	return lists
+
+
+## PackedFloat64Array / PackedInt64Array / PackedStringArray sort(): [kind, input, sorted].
+func _sort_packed() -> Array:
+	var rows := []
+	var nan: float = NAN
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5150
+	var floats := [[0.0, -0.0, 1.0, -0.0, 0.0, 0.5], [nan, 1.0, nan, 0.0, -1.0], [3.0, 1.0, 2.0]]
+	for i in 8:
+		var f := []
+		for k in rng.randi_range(17, 50):
+			f.append([0.0, -0.0, 1.0, -1.0, 0.5, nan, INF, -INF][rng.randi_range(0, 7)])
+		floats.append(f)
+	for f: Array in floats:
+		var pf := PackedFloat64Array(f)
+		_quiet()
+		pf.sort()
+		if not _take().is_empty():
+			_fail("sort: PackedFloat64Array.sort() printed an error")
+		rows.append(["float64", FL(f), FL(Array(pf))])
+	for i in 4:
+		var a := []
+		for k in rng.randi_range(5, 40):
+			a.append(rng.randi_range(-5, 5) * 1000000000000)
+		var pi64 := PackedInt64Array(a)
+		pi64.sort()
+		var out := []
+		for x in pi64:
+			out.append(str(x))
+		var inp := []
+		for x in a:
+			inp.append(str(x))
+		rows.append(["int64", inp, out])
+	var words := ["b", "a", "B", "\u00e9", "\U01F600", "", "aa", "\uFF01", "\uE000", "Z", "\uD7FF", "\U010000", "a"]
+	var ps := PackedStringArray(words)
+	ps.sort()
+	var tw := []
+	for w: String in words:
+		tw.append(T(w))
+	var to := []
+	for w: String in ps:
+		to.append(T(w))
+	rows.append(["string", tw, to])
+	return rows

@@ -37,5 +37,6 @@ sysinfo.txt
 # Package Manager trust-policy state Unity 6.3 writes (opaque and integrity-sealed): kept per machine.
 /ProjectSettings/PackageManager.policy
 # The release build's generated keys (SAVE_SECRET, the signers): written only into a build slot, never
-# into a worktree or git (PLAN 2.11; check_project.py fails while one exists).
-/Assets/WolfArena/Scripts/App/BuildKeys.Release.cs*
+# into a worktree or git (PLAN 2.11), so ignored under that name in ANY folder (a copy beside an APK, a .meta,
+# a .old); check_project.py, uwrun and the pre-commit hook refuse one wherever it is.
+BuildKeys.Release.cs*

@@ -4,6 +4,7 @@
 // every other spelling loads or is refused exactly as Godot's loader does it (the "text", "private_text",
 // "key_file" and "der" cases). Signing and RSA itself are STEP 1c's (their cases are read there).
 using System.Collections.Generic;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using NUnit.Framework;
@@ -208,6 +209,145 @@ namespace WolfArena.Core.Crypto.Tests
             CryptoGoldens.AssertNone(failures, all.Count);
         }
 
+        static readonly string[] IntNames = { "version", "n", "e", "d", "p", "q", "dp", "dq", "qinv" };
+        static readonly byte[] RsaAlg = CryptoGoldens.Hex("300d06092a864886f70d0101010500");    // rsaEncryption, NULL
+
+        [Test]
+        public void NumbersLongerThanMbedtlsReadsAreRefusedAsGodotRefusesThem()
+        {
+            // mbedtls_mpi_read_binary sizes a number from its whole INTEGER content, leading 0 bytes counted, and
+            // refuses more than MBEDTLS_MPI_MAX_LIMBS limbs: with Godot's 64-bit limbs a key whose n, e, d or qinv
+            // has 80,001 bytes that way does not load, whatever its value; 80,000 bytes load and sign
+            // (Goldens/Crypto "der_long": each text made again by its recipe, the same text as its SHA-256 shows)
+            var failures = new List<string>();
+            List<GoldenCase> all = CryptoGoldens.Cases("der_long");
+            Assert.That(all.Count, Is.GreaterThanOrEqualTo(14));
+            int refused = 0;
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] digest = sha.ComputeHash(Encoding.UTF8.GetBytes("der_long"));
+                var key1 = new CryptoKey();
+                Assert.That(key1.LoadFromString(Key(1, "public"), true), Is.EqualTo(CryptoKey.OK));
+                foreach (GoldenCase c in all)
+                {
+                    int size = int.Parse(c.Get("size"), CultureInfo.InvariantCulture);
+                    string label = c.Get("label");
+                    string text = LongText(label, c.Get("int"), size);
+                    Check(failures, c, "text_len", CryptoGoldens.Number(text.Length));
+                    Check(failures, c, "text_sha256", CryptoGoldens.HexOf(sha.ComputeHash(Encoding.UTF8.GetBytes(text))));
+                    // (Godot made these with 64-bit limbs; where this runtime's limbs would be 32 bits, Godot's are
+                    // too on that phone, and a number past Der.MpiReadMax fails there as well)
+                    bool tooLong = size > Der.MpiReadMax;
+                    bool isPublic = label.EndsWith("PUBLIC KEY", System.StringComparison.Ordinal);
+                    RsaKeyData pub = KeyCodec.ParsePublic(KeyCodec.TextBuffer(text), out KeyError whyPublic);
+                    Check(failures, c, "load_public_err", Err(pub), tooLong ? "1" : null);
+                    if (pub != null)
+                        CheckText(failures, c, "saves_public", KeyCodec.PublicPem(pub), text);
+                    RsaKeyData key = KeyCodec.ParsePrivate(KeyCodec.TextBuffer(text), out KeyError whyPrivate);
+                    Check(failures, c, "load_private_err", Err(key), tooLong ? "1" : null);
+                    if (key != null)
+                    {
+                        CheckText(failures, c, "saves_private", KeyCodec.PrivatePem(key), text);
+                        CheckText(failures, c, "saves_public_of_private", KeyCodec.PublicPem(key), text);
+                        var k = new CryptoKey();
+                        Assert.That(k.LoadFromString(text), Is.EqualTo(CryptoKey.OK), c.ToString());
+                        byte[] sig = GCrypto.Sign(HashType.Sha256, digest, k);
+                        Check(failures, c, "signs", sig.Length > 0 && GCrypto.Verify(HashType.Sha256, digest, sig, key1) ? "true" : "false");
+                    }
+                    // refused for the right reason: the number's size, by the loader the block is for
+                    KeyError why = isPublic ? whyPublic : whyPrivate;
+                    if ((isPublic ? pub : key) == null)
+                    {
+                        refused++;
+                        if (why != KeyError.NumberTooLong)
+                            failures.Add(c + ": refused as \"" + KeyCodec.Why(why) + "\", not for the number's size");
+                    }
+                }
+            }
+            CryptoGoldens.AssertNone(failures, all.Count);
+            Assert.That(refused, Is.GreaterThanOrEqualTo(8), "the 80,001-byte cases are refused");
+        }
+
+        [Test]
+        public void ANumberIsReadUpToMbedtlsLimitWithItsLeadingZeroBytesCounted()
+        {
+            // MBEDTLS_MPI_MAX_LIMBS (10000) limbs of mbedtls_mpi_uint: 8 bytes in a 64-bit build, 4 in a 32-bit one
+            Assert.That(Der.MpiReadMaxFor(8), Is.EqualTo(80000));
+            Assert.That(Der.MpiReadMaxFor(4), Is.EqualTo(40000));
+            Assert.That(Der.MpiReadMax, Is.EqualTo(System.IntPtr.Size >= 8 ? 80000 : 40000));
+            foreach (int size in new[] { Der.MpiReadMax, Der.MpiReadMax + 1 })
+            {
+                // the number 1 after size - 1 zero bytes
+                var content = new byte[size];
+                content[size - 1] = 1;
+                byte[] integer = Der.Tlv(Der.Integer, content);
+                int p = 0;
+                KeyError err = Der.GetMpi(integer, ref p, integer.Length, out byte[] value);
+                if (size <= Der.MpiReadMax)
+                {
+                    Assert.That(err, Is.EqualTo(KeyError.None), CryptoGoldens.Number(size) + " bytes");
+                    Assert.That(value, Is.EqualTo(new byte[] { 1 }));
+                    Assert.That(p, Is.EqualTo(integer.Length));
+                }
+                else
+                {
+                    Assert.That(err, Is.EqualTo(KeyError.NumberTooLong), CryptoGoldens.Number(size) + " bytes");
+                    Assert.That(value, Is.Null);
+                }
+            }
+        }
+
+        /// <summary>A der_long case's text as make_crypto.gd _der_long_cases makes it: key 1's private key's
+        /// INTEGERs, the one named `which` after leading 0 bytes up to `size` bytes, in the block `label`.</summary>
+        static string LongText(string label, string which, int size)
+        {
+            Assert.That(Pem.Read(KeyCodec.TextBuffer(Key(1, "private")), KeyCodec.PrivateLabel, out byte[] der), Is.EqualTo(Pem.Found.Block));
+            List<byte[]> ints = IntegerContents(der);
+            int at = System.Array.IndexOf(IntNames, which);
+            Assert.That(at, Is.GreaterThanOrEqualTo(0), which);
+            var padded = new byte[size];
+            System.Buffer.BlockCopy(ints[at], 0, padded, size - ints[at].Length, ints[at].Length);
+            ints[at] = padded;
+            byte[] rsaPublic = Der.Concat(Der.Tlv(Der.Integer, ints[1]), Der.Tlv(Der.Integer, ints[2]));
+            var all = new List<byte[]>();
+            foreach (byte[] v in ints)
+                all.Add(Der.Tlv(Der.Integer, v));
+            byte[] rsaPrivate = Der.Tlv(Der.Sequence, Der.Concat(all.ToArray()));
+            switch (label)
+            {
+                case "RSA PUBLIC KEY":
+                    return Pem.Write(label, Der.Tlv(Der.Sequence, rsaPublic));
+                case "PUBLIC KEY":
+                    return Pem.Write(label, Der.Tlv(Der.Sequence, Der.Concat(RsaAlg,
+                        Der.Tlv(Der.BitString, Der.Concat(new byte[] { 0 }, Der.Tlv(Der.Sequence, rsaPublic))))));
+                case "RSA PRIVATE KEY":
+                    return Pem.Write(label, rsaPrivate);
+                case "PRIVATE KEY":
+                    return Pem.Write(label, Der.Tlv(Der.Sequence, Der.Concat(CryptoGoldens.Hex("020100"), RsaAlg,
+                        Der.Tlv(Der.OctetString, rsaPrivate))));
+                default:
+                    Assert.Fail("unknown block " + label);
+                    return null;
+            }
+        }
+
+        /// <summary>The contents of the INTEGERs of an RSAPrivateKey, as its DER has them.</summary>
+        static List<byte[]> IntegerContents(byte[] der)
+        {
+            int p = 0;
+            Assert.That(Der.GetTag(der, ref p, der.Length, Der.Sequence, out int len), Is.EqualTo(KeyError.None));
+            var ints = new List<byte[]>();
+            while (p < der.Length)
+            {
+                Assert.That(Der.GetTag(der, ref p, der.Length, Der.Integer, out len), Is.EqualTo(KeyError.None));
+                var v = new byte[len];
+                System.Buffer.BlockCopy(der, p, v, 0, len);
+                ints.Add(v);
+                p += len;
+            }
+            return ints;
+        }
+
         [Test]
         public void WrittenTextsHaveGodotsShape()
         {
@@ -268,9 +408,9 @@ namespace WolfArena.Core.Crypto.Tests
             Assert.That(why, Is.EqualTo(KeyError.Empty));
         }
 
-        static void Check(List<string> failures, GoldenCase c, string field, string got)
+        static void Check(List<string> failures, GoldenCase c, string field, string got, string want = null)
         {
-            string want = c.Get(field);
+            want = want ?? c.Get(field);
             if (want == null)
                 failures.Add(c + ": no field " + field);
             else if (want != got)

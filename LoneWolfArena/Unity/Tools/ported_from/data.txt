@@ -11,19 +11,96 @@ scripts/cloud.gd 19eeff1 ab0fb96   SaveTables: ROOM_RULES, is_id_text (IsIdText)
 scripts/perf_governor.gd 19eeff1 48db2df   SaveTables: AUTO_MAX
 autoload/guard.gd 19eeff1 6882252   Save/Guard.cs: all of it (SPEED_* and CERT_INPUT_SHA256, flags, signature_state, tampered,
     _ready as the constructor, next_mask, checksum, flag, _reset_clock, _process, speed_window, sign_text, _canonical,
-    sign_dict, verify_dict, _check_signature, _signature_state, signer_digests); KEYS_SCRIPT and build_keys() are
-    WolfArena.App.BuildKeys (STEP 2c)
-autoload/game.gd 19eeff1 ab0fb96   Save/GameState.cs, the settings half (STEP 1d): its constants but the profile's
-    (STEP 1e); settings with the mode, team_size, practice and duel accessors; _ready's settings load (LoadAll,
-    LoadSettings), _merge_into, _apply_saved_settings, _migrate_settings, reset_settings, _sanitize_settings,
-    save_settings, persist_settings, _save_json, read_json (CarryOver.ReadJson, PLAN 2.5b's quarantine in place of
-    starting fresh), write_json (WriteJson), crosshair_scale, fps_options_for, vibration_on. apply_settings and
-    start_auto_graphics are the engine half's (the hooks ApplySettingsHook, StartAutoGraphicsHook); the autotest
-    mode (_load_json and _save_json skip the files) is not ported
+    sign_dict, verify_dict, _check_signature, _signature_state, signer_digests); _signature_state's Java calls
+    (AndroidRuntime's context, its package manager, hasSigningCertificate with CERT_INPUT_SHA256, the words for each
+    answer) are IPlatform.SigningCheck in App/Platform/Platform.cs, its OS.get_unique_id and
+    OS.has_feature("template_release") Platform's UniqueId and HasFeature (Tests/App/PlatformTests); KEYS_SCRIPT and
+    build_keys() are WolfArena.App.BuildKeys (STEP 2c)
+autoload/game.gd 19eeff1 ab0fb96   Save/GameState.cs: every constant (FOLD too). The settings half (STEP 1d): settings
+    with the mode, team_size, practice and duel accessors; _ready's settings load (LoadAll, LoadSettings),
+    _merge_into, _apply_saved_settings, _migrate_settings, reset_settings, _sanitize_settings, save_settings,
+    persist_settings, _save_json, read_json (CarryOver.ReadJson, PLAN 2.5b's quarantine in place of starting fresh),
+    write_json (WriteJson), crosshair_scale, fps_options_for, vibration_on. The profile half (STEP 1e): profile,
+    last_result, team_match, room_rules; _ready's profile load (LoadAll, LoadProfile: PLAN 2.5 b, c's guards in place
+    of keeping only the name and saving), _apply_saved_profile, _migrate_profile, _sanitize_profile, _history_entry,
+    _count, _flag, _player_map, _id_list, _blocked_list, save_profile, team_type, set_team_type, mode_name,
+    rounds_to_win, is_player_id, avatar_ids, is_friend, add_friend, remove_friend, is_blocked, blocked_ids, block,
+    block_lifts, unblock, random_name, clean_name, clean_text, _fold_letter, count_match, record_match, _mode_counts,
+    team_mate_name, level, level_progress, mark. apply_settings and start_auto_graphics are the engine half's (the
+    hooks ApplySettingsHook, StartAutoGraphicsHook); hud_layout and save_hud_layout the hud lane's; the autotest mode
+    (_load_json and _save_json skip the files) is not ported. What the carry-over rules add (below): ProfileVerified,
+    ProfileToShare, LevelOf, AfterDeleteMyData, CarryOver.EraseCopies
+scripts/device_restore.gd 19eeff1 93d2704   App/Platform/Platform.cs: per_app_ids (PerAppIds: the package manager has
+    canRequestPackageInstalls, Android 8 and newer) and the system calls of phone_id and looks_emulated
+    (OS.get_unique_id, OS.get_model_name, Engine.get_architecture_name: UniqueId, Model, ArchitectureName); the rest
+    of the file is the server lane's DeviceRestore
+scripts/net_voice.gd 19eeff1 faf0b6b   App/Platform/Platform.cs: MIC_PERMISSION, and OS.get_granted_permissions,
+    OS.request_permission and the tree's on_request_permissions_result for it (MicGranted, RequestMic, and Process,
+    which hands the answer over on the main thread); the rest of the file is the relay lane's voice port
 # Godot tests ported (cases):
 tests/guard_check.gd 19eeff1 3154cff   Guard's half (a flag from before the match is there when it starts, reported once):
     Tests/Save/GuardTests.GuardCheck_AFlagFromBeforeTheMatchIsThereWhenTheMatchStarts; the voided match, its results
     and no XP are the arena lane's
-tests/run_tests.gd 19eeff1 ab0fb96   _test_signer_digests: 6 of 6 (GuardTests.TestSignerDigests); _test_guard: the 3 speed
-    checks (GuardTests.TestGuard_SpeedCheck) and the 5 signed-profile checks (GuardDictTests.TestGuard_SignedProfile);
-    its SecureNum checks are SecureNum's (foundation), its name and profile checks GameState's (STEP 1e-1f)
+tests/run_tests.gd 19eeff1 ab0fb96   _test_signer_digests: 6 of 6 (GuardTests.TestSignerDigests); _test_guard 11 of 15:
+    the 3 speed checks (GuardTests.TestGuard_SpeedCheck), the 5 signed-profile checks
+    (GuardDictTests.TestGuard_SignedProfile), the 3 name and profile checks (RunTestsProfileTests.TestGuard_NamesAndProfile);
+    its 4 SecureNum checks are SecureNum's (foundation). Tests/Save/RunTestsProfileTests: _test_modes 7 of 7,
+    _test_rounds_to_win 4 of 4, _test_mode_counters 5 of 5, _test_profile_keys 24 of 24 (LobbyProfile's avatar and banner
+    names in two: ui's), _test_profile_migration 11 of 11 (the last as PLAN 2.5b: the edited profile kept read-only, not
+    reset to its name), _test_history 14 of 14, _test_blocking 7 of 17 (Game's; LobbyProfile's words in three: ui's;
+    the 10 on Cloud: relay's and social's), _test_lobby_ui_rules 1 of 4 (TestLobbyUiRules_AccentedNames; Cloud's 2:
+    relay's and social's; SettingsPanel's: ui's). Tests/Save/RunTestsSettingsTests: _test_settings_sanitize 6 of 6,
+    _test_minimap 5 of 17 (TestMinimap_TheSetting; HudMinimap's: hud's, SettingsPanel's: ui's), _test_settings_v6 33 of
+    33 (crosshair_color() in one: the engine half's), _test_fps_options 7 of 8 (fps_choices(): the engine half's),
+    _test_controls_settings 7 of 19 (the settings' halves; Player's: arena's, HUD's: hud's, SettingsPanel's: ui's,
+    Effects': world's), _test_auto_graphics 1 of 27 (TestAutoGraphics_TheSettingsFile; PerfGovernor and the AUTO flow:
+    world's), _test_safe_saves 5 of 5 (and PLAN 2.5b's quarantine copy of the file cut short), _test_practice_kept 3 of 3.
+    Its other cases that read Game are other lanes': _test_sensitivity_per_sight (Player: arena's), _test_settings_panel,
+    _test_delete_my_data and _test_career (SettingsPanel, SettingsAccount, LobbyProfile: ui's; Cloud.forget_me:
+    relay's), the card, status and session cases (Cloud: relay's and social's); every golden round-trips:
+    Tests/Save/GoldenRoundTripTests
+tests/menus_unit.gd 19eeff1 723a866   Tests/Save/MenusUnitTests: _history_left_by_them 3 of 3, _poses 4 of 5 (its
+    CharacterModel.LOBBY_GESTURES check: world's, character_model.gd is deferred); the _room* cases are relay's, social's
+    and ui's
+# Godot's engine as the game's files meet it (Godot 4.7.2: no game file, so no pin line; make Goldens/Save/
+# filestore.json again with make_filestore.gd when the engine's version changes): App/Platform/FileStore.cs (IFileStore
+# on the files folder, user:// = Context.getFilesDir() on Android: get_file_as_string's text rules in GodotText (a byte
+# order mark skipped, a NUL ends the text, Godot's U+FFFD rules), store_string, file_exists, get_files_at,
+# rename_absolute, remove_absolute, open(WRITE) in a missing folder; Tests/App/FileStoreTests on filestore.json) with
+# PLAN 2.5a's snapshot (each copy checked byte for byte; a file it cannot read named in the marker, never written
+# until a later start copies it into <snapshot>.late-<ms>/: Tests/App/SnapshotTests); App/Platform/Clock.cs
+# (get_ticks_usec, get_ticks_msec, get_unix_time_from_system; cloud.gd's unix_ms as IClock.UnixMs); App/Platform/Log.cs
+# (print, push_warning, push_error; Tests/App/ClockAndLogTests).
+# App/Platform/Platform.cs and OsCalls.cs (IPlatform; Tests/App/PlatformTests): the OS, Engine, DisplayServer and Input
+# calls of the game's files (game.gd, guard.gd, cloud.gd, device_restore.gd, net_voice.gd, ui.gd, keyboard_lift.gd,
+# perf_governor.gd, the lobby screens' clipboard, vibration and links), answered as Godot 4.7.2 does: on a phone as its
+# Android Java code (org.godotengine.godot: GodotIO's ANDROID_ID read once at start, getModel, getScreenRefreshRate,
+# getDisplaySafeArea in immersive mode, openURI; Godot's clipboard and onRequestPermissionsResult;
+# GodotNativeBridge.vibrate's milliseconds, VibrationEffect.createOneShot(ms, DEFAULT_AMPLITUDE) and its
+# SecurityException warning; utils.PermissionsUtil), and OS::has_feature and OS_Android's feature tags with a release
+# told by its package (BuildInfo); in the Editor as Godot's editor binary on a Linux desktop (make
+# Goldens/Save/platform.json again with make_platform.gd when the engine's version changes: its tags, names and
+# off-Android answers).
+# THE CARRY-OVER RULES THAT BIND THE PORTS OF OTHER LANES (the data lane's review fixes; for PLAN 2.5b, which is the
+# integrator's to amend, and for the lanes named):
+#  1. A profile that did not verify never leaves the phone. game.gd keeps only its name; the port keeps it whole and
+#     read-only for the player to see (GameState.ProfileVerified false). What other players are shown and what the
+#     game's servers are sent comes from GameState.ProfileToShare(), never Profile: cloud.gd my_card and my_look (relay
+#     lane) read it, and the level they send is GameState.LevelOf(it), never Level(). device_restore.gd (server lane)
+#     files no copy of the profile while GameState.ProfileReadOnly (_save_due false, no _save): a read-only profile
+#     holds what did not verify, or less than the player has. Tests/Save/ProfileTests:
+#     WhatLeavesThePhoneIsGodotsProfileForEveryGoldenPhone, AProfileThatDidNotVerifyNeverLeavesThePhone.
+#  2. DELETE MY DATA leaves no quarantine copy. settings_account.gd erase_files deletes the files at the top of user://
+#     by extension (SAVE_EXTENSIONS: json, key, bak, tmp, bin), and a copy's is "unreadable-<ms>". Its port (ui lane)
+#     calls CarryOver.EraseCopies(files, root) right after its own deletes and adds the count, then
+#     GameState.AfterDeleteMyData() (forget_everything has reset the settings and the profile by then): a settings or
+#     profile file kept read-only and now gone is written again as on a first run. Every lane quarantines through
+#     CarryOver.Quarantine (relay's net_identity.key, social's chat.json, the server lane's files, the data lane's), so
+#     EraseCopies finds every copy. Tests/Save/CarryOverTests.DeleteMyDataLeavesNoQuarantineCopy, ProfileTests and
+#     SettingsTests DeleteMyData* (on settings_account.gd 19eeff1's erase rule, CarryOverTests.GodotEraseFiles). A lane
+#     that keeps a file of its own read-only (hud_layout.json: hud; net_identity.key: relay; chat.json: social) lifts
+#     that the same way once DELETE MY DATA has removed the file and its .bak.
+#  3. Open, for the integrator and the owner: the snapshot godot_snapshot_<versionCode>/ (with unity_snapshot_done)
+#     holds the Godot game's profile, settings, identity key and chats too, and PLAN 2.5a says no Unity code ever
+#     deletes it (FileStore refuses). If DELETE MY DATA is to remove it, PLAN 2.5a needs that exception and FileStore
+#     an entry point for it (the data lane's); until then DELETE MY DATA leaves it.

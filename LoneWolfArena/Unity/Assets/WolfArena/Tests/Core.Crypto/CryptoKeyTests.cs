@@ -143,12 +143,64 @@ namespace WolfArena.Core.Crypto.Tests
         }
 
         [Test]
+        public void LoadLeavesTheBytesTheFileStoreGaveAsTheyWere()
+        {
+            // Godot zeroizes only the buffer it read the file into (CryptoKeyMbedTLS::load: mbedtls_platform_zeroize
+            // of its own `out`). The array IFileStore.ReadBytes gives may be the store's own (a store that keeps its
+            // files in memory): a Load that cleared it would wipe the account key's bytes there, and the next Load
+            // of net_identity.key would fail and quarantine a good key (PLAN 2.5b). A load that works, one that
+            // fails, again and again: the store's bytes stay as they were.
+            var files = new MemoryFiles(shared: true);
+            Services.Register<IFileStore>(files);
+            const string BadPath = "user://net_identity_bad.key";
+            byte[] good = CryptoGoldens.KeyFileBytes("key1_saved_file.txt");
+            byte[] bad = Encoding.UTF8.GetBytes("-----BEGIN RSA PRIVATE KEY-----\n!!!!\n-----END RSA PRIVATE KEY-----\n");
+            files.WriteBytes(KeyPath, good);
+            files.WriteBytes(BadPath, bad);
+            Assert.That(files.ReadBytes(KeyPath), Is.SameAs(files.Stored(KeyPath)), "the store hands out its own array");
+            string id = CryptoGoldens.Cases("key")[0].Get("id");
+            for (int round = 1; round <= 3; round++)
+            {
+                string when = "load " + CryptoGoldens.Number(round);
+                var key = new CryptoKey();
+                Assert.That(key.Load(KeyPath), Is.EqualTo(CryptoKey.OK), when);
+                Assert.That(IdOf(key.SaveToString(true)), Is.EqualTo(id), when + ": the player id");
+                Assert.That(files.Stored(KeyPath), Is.EqualTo(good), when + ": the store's bytes of the key file after a load that worked");
+                Assert.That(new CryptoKey().Load(BadPath), Is.EqualTo(CryptoKey.FAILED), when + " of the bad file");
+                Assert.That(files.Stored(BadPath), Is.EqualTo(bad), when + ": the store's bytes of the bad file after a load that failed");
+                Assert.That(new CryptoKey().Load(KeyPath, true), Is.EqualTo(CryptoKey.FAILED), when + " as a public key");
+                Assert.That(files.Stored(KeyPath), Is.EqualTo(good), when + ": the store's bytes after the public loader refused them");
+            }
+        }
+
+        [Test]
         public void LoadWithoutAFileStoreOrAPathIsAFileThatCannotBeOpened()
         {
             Assert.That(new CryptoKey().Load(KeyPath), Is.EqualTo(CryptoKey.ERR_INVALID_PARAMETER), "no IFileStore registered");
             Services.Register<IFileStore>(new MemoryFiles());
             Assert.That(new CryptoKey().Load(null), Is.EqualTo(CryptoKey.ERR_INVALID_PARAMETER));
             Assert.That(new CryptoKey().Load(""), Is.EqualTo(CryptoKey.ERR_INVALID_PARAMETER));
+        }
+
+        [Test]
+        public void LoadThroughAGivenFileStoreReadsThatStoreOnly()
+        {
+            // Cloud reads its key file through the IFileStore it was given (cloud.gd _begin_identity:
+            // saved.load(_key_path())), whatever store Services holds: the same file, the same answers as Load(path)
+            var given = new MemoryFiles();
+            Assert.That(given.WriteBytes(KeyPath, CryptoGoldens.KeyFileBytes("key1_saved_file.txt")), Is.True);
+            Services.Register<IFileStore>(new MemoryFiles());       // (another store, without the file)
+            var key = new CryptoKey();
+            Assert.That(key.Load(given, KeyPath), Is.EqualTo(CryptoKey.OK));
+            Assert.That(key.IsPublicOnly(), Is.False);
+            Assert.That(key.SaveToString(true), Is.EqualTo(Key(1, "public")));
+            Assert.That(key.LoadError, Is.EqualTo(""));
+            Assert.That(new CryptoKey().Load(KeyPath), Is.EqualTo(CryptoKey.ERR_INVALID_PARAMETER), "Services' store has no such file");
+            var none = new CryptoKey();
+            Assert.That(none.Load((IFileStore)null, KeyPath), Is.EqualTo(CryptoKey.ERR_INVALID_PARAMETER), "no store");
+            Assert.That(none.LoadError, Is.EqualTo("no file"));
+            Assert.That(new CryptoKey().Load(given, "user://none.key"), Is.EqualTo(CryptoKey.ERR_INVALID_PARAMETER), "no such file");
+            Assert.That(new CryptoKey().Load(given, KeyPath, true), Is.EqualTo(CryptoKey.FAILED), "a private key's file as a public key");
         }
 
         [Test]
@@ -195,18 +247,35 @@ namespace WolfArena.Core.Crypto.Tests
         }
     }
 
-    /// <summary>user:// files in memory (an IFileStore for tests).</summary>
+    /// <summary>user:// files in memory (an IFileStore for tests). ReadBytes gives a copy, or with `shared` the
+    /// stored array itself, as a store that keeps its files in memory might (IFileStore's contract does not say
+    /// that the caller owns the array).</summary>
     internal sealed class MemoryFiles : IFileStore
     {
         readonly Dictionary<string, byte[]> files = new Dictionary<string, byte[]>(System.StringComparer.Ordinal);
+        readonly bool shared;
+
+        internal MemoryFiles(bool shared = false)
+        {
+            this.shared = shared;
+        }
 
         public void Clear() => files.Clear();
+
+        /// <summary>The stored array itself (what a shared ReadBytes hands out).</summary>
+        internal byte[] Stored(string userPath) => files.TryGetValue(userPath, out byte[] b) ? b : null;
 
         public string Root => "mem";
         public string Abs(string userPath) => Root + "/" + userPath.Substring("user://".Length);
         public bool Exists(string userPath) => files.ContainsKey(userPath);
         public string ReadText(string userPath) => files.TryGetValue(userPath, out byte[] b) ? Encoding.UTF8.GetString(b) : null;
-        public byte[] ReadBytes(string userPath) => files.TryGetValue(userPath, out byte[] b) ? (byte[])b.Clone() : null;
+
+        public byte[] ReadBytes(string userPath)
+        {
+            if (!files.TryGetValue(userPath, out byte[] b))
+                return null;
+            return shared ? b : (byte[])b.Clone();
+        }
         public bool WriteText(string userPath, string text) => WriteBytes(userPath, Encoding.UTF8.GetBytes(text));
 
         public bool WriteBytes(string userPath, byte[] data)

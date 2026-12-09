@@ -1,9 +1,11 @@
+using System;
 using NUnit.Framework;
 using WolfArena.Server;
 
 namespace WolfArena.Server.Tests
 {
-    /// <summary>Ported from tests/server_unit.gd (_signing, _base_path).</summary>
+    /// <summary>Ported from tests/server_unit.gd (_signing, _base_path). Against Godot's own outputs:
+    /// Wa1GoldenTests.</summary>
     public class Wa1Tests
     {
         const string EmptySha = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
@@ -15,14 +17,15 @@ namespace WolfArena.Server.Tests
             // (of "" for a GET), no LF at the end"
             string text = Wa1.SignedText("GET", "/v1/lobby?since=5", 1700000000123L, "");
             Assert.That(text, Is.EqualTo("WA1\nGET\n/v1/lobby?since=5\n1700000000123\n" + EmptySha));
-            Assert.That(text.EndsWith("\n"), Is.False);
+            Assert.That(text.EndsWith("\n", StringComparison.Ordinal), Is.False);
         }
 
         [Test]
         public void BodyHashIsTheSha256OfItsUtf8Bytes()
         {
-            // "server: the body's hash is the SHA-256 of its UTF-8 bytes as sent". The body is what
-            // Godot's JSON.stringify({"name": "JOSÉ", "a": 1}) sends; the hash was computed apart (python3 hashlib).
+            // "server: the body's hash is the SHA-256 of its UTF-8 bytes as sent". A JSON text with a letter past
+            // ASCII, its keys in the order written (Godot's JSON.stringify sorts them: it sends {"a":1,"name":"JOSÉ"},
+            // which Wa1GoldenTests checks against Godot's own hash); this hash was computed apart (python3 hashlib).
             string body = "{\"name\":\"JOSÉ\",\"a\":1}";
             Assert.That(Wa1.SignedText("POST", "/v1/x", 1, body),
                 Does.EndWith("\n9b8140e0cd6054adf41b152f5ec3e63af888c3901b938618de965ddd324b72da"));

@@ -37,7 +37,7 @@ namespace WolfArena.Game
     public interface IMapBuilder
     {
         void Build(Transform parent);
-        GameObject Root { get; }                     // the built map (the arena adds the NavMeshSurface here)
+        GameObject Root { get; }                     // the built map; on it the navigation region, World.MapNavMesh: the arena bakes it after Build
         Light Sun { get; }                           // map_builder.gd `sun` (the environment is set in Build)
         string MapName { get; }
         Rect MapRect { get; }                        // Godot X / Z footprint

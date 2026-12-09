@@ -1,0 +1,456 @@
+// World lane: map_kit.gd's material library at the pin 19eeff1 (mat(), _make(), _std(), _set_tex(), _emissive(),
+// _container_material(), _barrier_shader(); lanes/world.txt STEP 1d and 1e). Every key's StandardMaterial3D values are kept as
+// Godot sets them (MapMaterialDef: sRGB colours, roughness, metallic, specular, textures and their UV scale/offset,
+// emission, transparency, shading, culling, depth writes, vertex colours, shadows), checked against
+// Goldens/World/map_dump.json "materials", and turned into Unity materials of the world shaders
+// (Assets/WolfArena/Shaders/Resources: WorldMap is StandardMaterial3D's model for this map's keys, WorldContainer
+// map_kit.gd's container shader (paint, paint_fine, wood_open: the prop sets' containers), WorldBarrier the two
+// spawn-barrier shaders). They are custom shaders on purpose: a build ships only the shaders something in it
+// references, and URP's Lit is not one of them when its materials are made at run time; WorldMap also keeps what Lit
+// cannot (Godot's dielectric specular 0.16 * specular^2, the walls the sun leaves out).
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace WolfArena.Game.World
+{
+    /// One key of the library with Godot's values. Class is "StandardMaterial3D" or "ShaderMaterial" (Shader names
+    /// which: "container", "barrier_wall", "barrier_floor").
+    public sealed class MapMaterialDef
+    {
+        public string Key;
+        public string Class = "StandardMaterial3D";
+        public string Shader;
+        // StandardMaterial3D (Godot's defaults where _make leaves them)
+        public Color Albedo = Color.white;           // albedo_color (sRGB)
+        public string AlbedoTexture;                 // assets/textures/<name>.png, or null
+        public float Roughness = 1f;
+        public float Metallic;
+        public float Specular = 0.5f;                // metallic_specular
+        public string NormalTexture;                 // normal_enabled when set
+        public float NormalScale = 1f;
+        public bool EmissionEnabled;
+        public Color Emission = Color.black;         // sRGB
+        public float EmissionEnergy = 1f;            // emission_energy_multiplier
+        public Vector3 Uv1Scale = Vector3.one;
+        public Vector3 Uv1Offset = Vector3.zero;
+        public int Transparency;                     // 0 disabled, 1 alpha, 2 alpha scissor
+        public float AlphaScissor = 0.5f;
+        public int ShadingMode = 1;                  // 0 unshaded, 1 per pixel
+        public int CullMode;                         // 0 back, 1 front, 2 disabled
+        public int DepthDrawMode;                    // 0 opaque only, 1 always, 2 disabled
+        public bool VertexColorAsAlbedo, VertexColorIsSrgb, DisableReceiveShadows;
+        public int TextureFilter = 3;                // 3 linear with mipmaps, 5 ... anisotropic
+        // the container ShaderMaterial (map_kit.gd _container_material)
+        public string ContainerTexture;
+        public Color Tint = Color.white;
+        public Vector2 UvScale = Vector2.one, UvOffset = Vector2.zero;
+        public bool InstanceColors, OpenInside;
+        public float Rib;
+    }
+
+    public sealed class MapMaterials
+    {
+        /// Resources names of the world shaders (Assets/WolfArena/Shaders/Resources/<name>.shader: they ship).
+        public const string MapShader = "WorldMap";
+        public const string ContainerShader = "WorldContainer";
+        public const string BarrierShader = "WorldBarrier";
+        /// The sky behind the map (MapLook: Godot draws its environment's sky there).
+        public const string SkyShader = "WorldSky";
+
+        static Shader mapShader, containerShader, barrierShader;
+        readonly Dictionary<string, Material> made = new Dictionary<string, Material>(StringComparer.Ordinal);
+        readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+
+        /// A world shader from Resources; it throws when the build lost it (the map would draw nothing).
+        public static Shader LoadShader(string name)
+        {
+            var s = Resources.Load<Shader>(name);
+            if (s == null)
+                throw new InvalidOperationException("WolfArena: the world shader Resources/" + name
+                    + ".shader is not in this build");
+            return s;
+        }
+
+        /// map_kit.gd tex(): a shared texture by name, null when the file does not exist.
+        public Texture2D Tex(string file)
+        {
+            if (file == null)
+                return null;
+            if (!textures.TryGetValue(file, out Texture2D t))
+            {
+                t = Resources.Load<Texture2D>(MapKit.TEX + file);
+                textures[file] = t;
+            }
+            return t;
+        }
+
+        /// The Unity material of a key (one per key, made on first use, as map_kit.gd mat()). sunLit false: the
+        /// material of a wall renderer, which the sun and the fill light leave out (their cull masks skip LAYER_WALLS).
+        public Material Get(string key, bool sunLit = true)
+        {
+            string id = sunLit ? key : key + "#walls";
+            if (made.TryGetValue(id, out Material m))
+                return m;
+            m = Create(Def(key), sunLit);
+            made[id] = m;
+            return m;
+        }
+
+        /// Destroys every material made so far (MapBuilder.Dispose); the textures are assets and stay.
+        public void DestroyAll()
+        {
+            foreach (Material m in made.Values)
+            {
+                if (m == null)
+                    continue;
+                if (Application.isPlaying)
+                    UnityEngine.Object.Destroy(m);
+                else
+                    UnityEngine.Object.DestroyImmediate(m);
+            }
+            made.Clear();
+        }
+
+        Material Create(MapMaterialDef d, bool sunLit)
+        {
+            if (d.Class == "ShaderMaterial")
+            {
+                if (d.Shader == "barrier_wall" || d.Shader == "barrier_floor")
+                {
+                    if (barrierShader == null)
+                        barrierShader = LoadShader(BarrierShader);
+                    var b = new Material(barrierShader) { name = d.Key };
+                    b.SetFloat("_Strip", d.Shader == "barrier_floor" ? 1f : 0f);
+                    return b;
+                }
+                if (d.Shader == "container")
+                    return ContainerMaterial(d, sunLit);
+                throw new NotSupportedException("WolfArena: no world shader for the ShaderMaterial " + d.Key + " ("
+                    + d.Shader + ")");
+            }
+            if (mapShader == null)
+                mapShader = LoadShader(MapShader);
+            var m = new Material(mapShader) { name = d.Key };
+            // albedo_color as written (sRGB): the shader multiplies it with the texture and the vertex colour, then
+            // makes the product linear with Godot's srgb_to_linear, as Godot's Compatibility renderer does
+            m.SetVector("_BaseColor", new Vector4(d.Albedo.r, d.Albedo.g, d.Albedo.b, d.Albedo.a));
+            Texture2D albedo = Tex(d.AlbedoTexture);
+            if (albedo != null)
+                m.SetTexture("_BaseMap", albedo);
+            // uv1_scale / uv1_offset: Godot's UV = uv * scale + offset with V down the image; the meshes hold
+            // 1 - V (Unity's V up), so the offset on V becomes 1 - offset - scale.
+            var scale = new Vector2(d.Uv1Scale.x, d.Uv1Scale.y);
+            m.SetTextureScale("_BaseMap", scale);
+            m.SetTextureOffset("_BaseMap", new Vector2(d.Uv1Offset.x, 1f - d.Uv1Offset.y - d.Uv1Scale.y));
+            Texture2D normal = Tex(d.NormalTexture);
+            if (normal != null)
+            {
+                m.SetTexture("_BumpMap", normal);
+                m.SetFloat("_BumpScale", d.NormalScale);
+            }
+            else
+            {
+                m.SetFloat("_BumpScale", 0f);
+            }
+            m.SetFloat("_Roughness", d.Roughness);
+            m.SetFloat("_Metallic", d.Metallic);
+            m.SetFloat("_Specular", d.Specular);
+            // emission: Godot's srgb_to_linear of (the colour (sRGB) x its energy), as the renderer computes it
+            Vector3 e = EmissionLinear(d);
+            m.SetVector("_Emission", new Vector4(e.x, e.y, e.z, 0f));
+            m.SetFloat("_UseVertexColor", d.VertexColorAsAlbedo ? 1f : 0f);
+            // vertex_color_is_srgb changes nothing on Godot's Compatibility renderer (blend_dump.json "albedo")
+            m.SetFloat("_AlphaCurve", d.Key == "decals" ? MapLook.DECAL_ALPHA_CURVE : 1f);
+            m.SetFloat("_Unshaded", d.ShadingMode == 0 ? 1f : 0f);
+            m.SetFloat("_ReceiveShadows", d.DisableReceiveShadows ? 0f : 1f);
+            m.SetFloat("_SunLit", sunLit ? 1f : 0f);
+            m.SetFloat("_AlphaClip", d.Transparency == 2 ? 1f : 0f);
+            m.SetFloat("_Cutoff", d.AlphaScissor);
+            m.SetFloat("_Cull", (float)(d.CullMode == 2 ? CullMode.Off : d.CullMode == 1 ? CullMode.Front : CullMode.Back));
+            bool blend = d.Transparency == 1;
+            m.SetFloat("_SrcBlend", (float)(blend ? BlendMode.SrcAlpha : BlendMode.One));
+            m.SetFloat("_DstBlend", (float)(blend ? BlendMode.OneMinusSrcAlpha : BlendMode.Zero));
+            // depth_draw_mode: 0 writes depth for opaque surfaces only, 1 always, 2 never
+            bool zwrite = d.DepthDrawMode == 1 || (d.DepthDrawMode == 0 && !blend);
+            m.SetFloat("_ZWrite", zwrite ? 1f : 0f);
+            m.renderQueue = blend ? (int)RenderQueue.Transparent : d.Transparency == 2 ? (int)RenderQueue.AlphaTest
+                : (int)RenderQueue.Geometry;
+            m.SetOverrideTag("RenderType", blend ? "Transparent" : d.Transparency == 2 ? "TransparentCutout" : "Opaque");
+            m.SetShaderPassEnabled("ShadowCaster", !blend);
+            return m;
+        }
+
+        /// _container_material(): the container shader with the key's parameters. Godot's shader code sees its
+        /// source_color tint as stored (sRGB: the Compatibility renderer), so _Tint holds those values as they are
+        /// (SetVector: SetColor would make them linear); the texture's uv_scale / uv_offset go to _BaseMap's scale and
+        /// offset as WorldMap's uv1 (V up: the V offset becomes 1 - offset - scale).
+        Material ContainerMaterial(MapMaterialDef d, bool sunLit)
+        {
+            if (containerShader == null)
+                containerShader = LoadShader(ContainerShader);
+            var m = new Material(containerShader) { name = d.Key };
+            Texture2D albedo = Tex(d.ContainerTexture);
+            if (albedo != null)
+                m.SetTexture("_BaseMap", albedo);
+            m.SetTextureScale("_BaseMap", d.UvScale);
+            m.SetTextureOffset("_BaseMap", new Vector2(d.UvOffset.x, 1f - d.UvOffset.y - d.UvScale.y));
+            m.SetVector("_Tint", new Vector4(d.Tint.r, d.Tint.g, d.Tint.b, d.Tint.a));
+            m.SetFloat("_InstanceColors", d.InstanceColors ? 1f : 0f);
+            m.SetFloat("_Roughness", d.Roughness);
+            m.SetFloat("_Metallic", d.Metallic);
+            m.SetFloat("_Specular", d.Specular);
+            m.SetFloat("_Rib", d.Rib);
+            m.SetFloat("_OpenInside", d.OpenInside ? 1f : 0f);
+            m.SetFloat("_SunLit", sunLit ? 1f : 0f);
+            return m;
+        }
+
+        /// Whether a key's material reads the vertex colour (a prop set's instance colour): vertex_color_use_as_albedo,
+        /// or the container shader with instance_colors.
+        public static bool ReadsVertexColor(string key)
+        {
+            MapMaterialDef d = Def(key);
+            return d.VertexColorAsAlbedo || (d.Shader == "container" && d.InstanceColors);
+        }
+
+        /// Whether a key's material is the container shader, which reads the vertex's place and normal in its prop.
+        public static bool IsContainer(string key) => Def(key).Shader == "container";
+
+        // ---------------------------------------------------------------- the library (map_kit.gd _make)
+
+        static Dictionary<string, MapMaterialDef> defs;
+
+        /// Every key map_kit.gd _make() knows, with Godot's values.
+        public static IReadOnlyDictionary<string, MapMaterialDef> Defs => defs ?? (defs = MakeDefs());
+
+        /// The definition of a key; an unknown key gets _make's default (a plain grey StandardMaterial3D).
+        public static MapMaterialDef Def(string key)
+        {
+            if (Defs.TryGetValue(key, out MapMaterialDef d))
+                return d;
+            MapMaterialDef g = Std(key, new Color(0.6f, 0.6f, 0.6f));
+            return g;
+        }
+
+        static Color Hex(string rrggbb) => new Color(Convert.ToInt32(rrggbb.Substring(0, 2), 16) / 255f,
+            Convert.ToInt32(rrggbb.Substring(2, 2), 16) / 255f, Convert.ToInt32(rrggbb.Substring(4, 2), 16) / 255f, 1f);
+
+        /// _std(): the map's StandardMaterial3D (metallic_specular 0.45, 4x anisotropic filtering).
+        static MapMaterialDef Std(string key, Color color, float rough = 0.8f, float metal = 0f) => new MapMaterialDef
+        {
+            Key = key, Albedo = color, Roughness = rough, Metallic = metal, Specular = 0.45f, TextureFilter = 5,
+        };
+
+        static MapMaterialDef SetTex(MapMaterialDef m, string albedo, string normal = null, float nscale = 1f)
+        {
+            m.AlbedoTexture = albedo;
+            if (normal != null)
+            {
+                m.NormalTexture = normal;
+                m.NormalScale = nscale;
+            }
+            return m;
+        }
+
+        /// _emissive(): a dark base lit by its emission.
+        static MapMaterialDef Emissive(string key, Color color, float energy)
+        {
+            MapMaterialDef m = Std(key, new Color(0.08f, 0.08f, 0.08f), 0.5f);
+            m.EmissionEnabled = true;
+            m.Emission = color;
+            m.EmissionEnergy = energy;
+            return m;
+        }
+
+        static MapMaterialDef Uv(MapMaterialDef m, float sx, float sy, float ox = 0f, float oy = 0f)
+        {
+            m.Uv1Scale = new Vector3(sx, sy, 1f);
+            m.Uv1Offset = new Vector3(ox, oy, 0f);
+            return m;
+        }
+
+        /// _container_material(): the container paint ShaderMaterial (the prop sets' containers).
+        static MapMaterialDef Container(string key, string albedo, Color tint, Vector2 uvScale, Vector2 uvOffset,
+            bool instanceColors, float rough, float metal, bool openInside) => new MapMaterialDef
+        {
+            Key = key, Class = "ShaderMaterial", Shader = "container", ContainerTexture = albedo, Tint = tint,
+            UvScale = uvScale, UvOffset = uvOffset, InstanceColors = instanceColors, Roughness = rough, Metallic = metal,
+            Specular = 0.45f, Rib = instanceColors ? 0.22f : 0f, OpenInside = openInside,
+        };
+
+        static Dictionary<string, MapMaterialDef> MakeDefs()
+        {
+            var list = new List<MapMaterialDef>
+            {
+                // polished slab concrete, UVs come from the floor mesh (1 UV = one 4 m slab)
+                SetTex(Std("floor", new Color(0.74f, 0.74f, 0.75f), 0.6f), "floor_concrete", "floor_concrete_n", 0.55f),
+                // container paint: near-white texture x per-instance colour (MultiMesh colours), the rib slopes shaded a
+                // little darker. Box-projected prop UVs are in metres (V = 1 - height): one tile = 4 m wide and exactly
+                // one container height (2.591 m), top at V = 0.
+                Container("paint", "container_paint", Color.white, new Vector2(0.25f, (float)(1.0 / 2.591)),
+                    new Vector2(0f, (float)(1.0 - 1.0 / 2.591)), true, 0.58f, 0.18f, false),
+                // the walk-through container: its walls are seen from ~1 m inside, so the paint uses the finer variant
+                // (1 tile = 2 m wide, spots about half the size), and the inside faces get darker away from the open ends
+                Container("paint_fine", "container_paint_fine", Color.white, new Vector2(0.5f, (float)(1.0 / 2.591)),
+                    new Vector2(0f, (float)(1.0 - 1.0 / 2.591)), true, 0.58f, 0.18f, true),
+                // plank floor of the walk-through container (as wood_floor, darker inside)
+                Container("wood_open", "wood_planks", new Color(0.78f, 0.6f, 0.42f), new Vector2(0.6f, 0.6f), Vector2.zero,
+                    false, 0.8f, 0f, true),
+                BarrelPaint(),
+                // one bay = 6 x 9 m (bay UVs in metres, centred on the bay, V = 1 - height)
+                Uv(SetTex(Std("wall_lower", Hex("eb9a32"), 0.68f, 0.05f), "wall_grime"), 1f / 6f, 1f / 9f, 0.5f, 8f / 9f),
+                Uv(SetTex(Std("wall_upper", Hex("e6eaf0"), 0.68f, 0.05f), "wall_grime"), 1f / 6f, 1f / 9f, 0.5f, 8f / 9f),
+                // flat cladding (lintels, gables): the grime texture carries the baked ribs
+                Uv(SetTex(Std("header", Hex("e6eaf0"), 0.68f, 0.05f), "wall_grime"), 1f / 6f, 1f / 9f),
+                Std("steel", new Color(0.3f, 0.32f, 0.35f), 0.45f, 0.55f),
+                Std("frame", new Color(0.22f, 0.24f, 0.27f), 0.5f, 0.35f),
+                Emissive("window", new Color(0.86f, 0.93f, 1.0f), 1.7f),
+                Roof(),
+                Std("truss", Hex("5e3a26"), 0.65f, 0.3f),
+                Std("purlin", Hex("4f3122"), 0.65f, 0.3f),
+                Emissive("lamp", new Color(0.9f, 0.96f, 1.0f), 4.5f),
+                Std("lamp_housing", new Color(0.9f, 0.92f, 0.94f), 0.4f, 0.25f),
+                Uv(SetTex(Std("crate", new Color(1.0f, 0.97f, 0.93f), 0.8f), "crate_wood"), 0.8f, 0.8f),
+                Uv(SetTex(Std("crate_dark", new Color(0.66f, 0.6f, 0.55f), 0.85f), "crate_wood"), 0.8f, 0.8f),
+                Uv(SetTex(Std("pallet", new Color(1.15f, 1.05f, 0.9f), 0.82f), "crate_wood"), 1.4f, 1.4f),
+                Uv(SetTex(Std("pallet_dark", new Color(0.75f, 0.68f, 0.6f), 0.85f), "crate_wood"), 1.4f, 1.4f),
+                Uv(SetTex(Std("wood_floor", new Color(0.78f, 0.6f, 0.42f), 0.8f), "wood_planks"), 0.6f, 0.6f),
+                Std("metal", new Color(0.56f, 0.59f, 0.62f), 0.4f, 0.7f),
+                Std("metal_dark", new Color(0.22f, 0.23f, 0.25f), 0.5f, 0.55f),
+                Std("rubber", new Color(0.05f, 0.05f, 0.05f), 0.9f),
+                Std("yellow", Hex("f2c200"), 0.5f, 0.1f),
+                Std("black", new Color(0.06f, 0.06f, 0.065f), 0.65f),
+                Std("red_paint", Hex("c81e1e"), 0.45f, 0.25f),
+                Std("glass_small", new Color(0.55f, 0.68f, 0.78f), 0.1f, 0.3f),
+                Uv(SetTex(Std("shutter", new Color(0.74f, 0.77f, 0.8f), 0.5f, 0.35f), "metal_painted"), 0.5f, 0.5f),
+                Uv(SetTex(Std("diamond", new Color(0.88f, 0.9f, 0.94f), 0.42f, 0.6f), "diamond_plate", "diamond_plate_n", 1f),
+                    1.6f, 1.6f),
+                // yellow/black safety stripes; geometry UVs are in metres, the 1024 x 256 texture covers 4 m x 1 m
+                // (square texels, 45-degree stripes)
+                Uv(SetTex(Std("ramp_side", new Color(1f, 1f, 1f), 0.6f, 0.05f), "hazard_stripes"), 0.25f, 1f),
+                Uv(SetTex(Std("hazard", new Color(1f, 1f, 1f), 0.6f, 0.05f), "hazard_stripes"), 0.25f, 1f),
+                Hatch(),
+                Decals(),
+                Std("pipe_red", Hex("b8221c"), 0.45f, 0.3f),
+                Std("conduit", new Color(0.62f, 0.64f, 0.66f), 0.45f, 0.6f),
+                Std("elec_box", new Color(0.7f, 0.72f, 0.7f), 0.55f, 0.3f),
+                Emissive("lamp_warm", new Color(1.0f, 0.92f, 0.75f), 3.0f),
+                Std("line_paint", Hex("e8b71a"), 0.6f),
+                Signs(),
+                Unshaded(Std("void", new Color(0.1f, 0.11f, 0.13f), 1.0f)),
+                // top of the walls, only seen by the top-down minimap camera (white outline)
+                Unshaded(Std("white_cap", new Color(0.96f, 0.97f, 0.98f), 0.9f)),
+                Std("tank", new Color(0.8f, 0.83f, 0.86f), 0.3f, 0.75f),
+                Std("fork_body", Hex("f0a818"), 0.5f, 0.2f),
+                new MapMaterialDef { Key = "barrier", Class = "ShaderMaterial", Shader = "barrier_wall" },
+                new MapMaterialDef { Key = "barrier_floor", Class = "ShaderMaterial", Shader = "barrier_floor" },
+                BarrierFog(),
+            };
+            var d = new Dictionary<string, MapMaterialDef>(StringComparer.Ordinal);
+            foreach (MapMaterialDef m in list)
+                d.Add(m.Key, m);
+            return d;
+        }
+
+        /// A material's emission as WorldMap draws it: Godot's srgb_to_linear (its cubic) of emission x
+        /// emission_energy_multiplier (the Compatibility renderer converts the product); zero when emission is off.
+        public static Vector3 EmissionLinear(MapMaterialDef d) => d.EmissionEnabled
+            ? MapLook.SrgbToLinear(new Vector3(d.Emission.r, d.Emission.g, d.Emission.b) * d.EmissionEnergy)
+            : Vector3.zero;
+
+        static MapMaterialDef BarrelPaint()
+        {
+            MapMaterialDef m = Std("barrel_paint", new Color(1f, 1f, 1f), 0.45f, 0.3f);
+            m.VertexColorAsAlbedo = true;
+            m.VertexColorIsSrgb = true;
+            return m;
+        }
+
+        /// "underside of the roof sheets: faces away from the sun, so a little self-light keeps it a light warehouse
+        /// grey instead of a dark lid"
+        static MapMaterialDef Roof()
+        {
+            MapMaterialDef m = SetTex(Std("roof", new Color(0.86f, 0.87f, 0.9f), 0.6f, 0.1f), "metal_painted", "corrugated_n", 1f);
+            m.EmissionEnabled = true;
+            m.Emission = new Color(0.36f, 0.37f, 0.39f);
+            m.EmissionEnergy = 1f;
+            return m;
+        }
+
+        static MapMaterialDef Hatch()
+        {
+            MapMaterialDef m = SetTex(Std("hatch", new Color(1f, 1f, 1f), 0.7f), "floor_hatch");
+            m.Transparency = 1;
+            m.DepthDrawMode = 2;
+            m.CullMode = 0;
+            return m;
+        }
+
+        /// "contact shadows, oil stains, grime, tyre marks (floor_decals atlas); vertex alpha = strength. Black stays
+        /// black under any light: no specular."
+        static MapMaterialDef Decals()
+        {
+            MapMaterialDef m = SetTex(Std("decals", new Color(1f, 1f, 1f), 1.0f), "floor_decals");
+            m.Specular = 0f;
+            m.Transparency = 1;
+            m.DepthDrawMode = 2;
+            m.VertexColorAsAlbedo = true;
+            m.DisableReceiveShadows = true;
+            return m;
+        }
+
+        static MapMaterialDef Signs()
+        {
+            MapMaterialDef m = SetTex(Std("signs", new Color(1f, 1f, 1f), 0.55f), "signs");
+            m.Transparency = 2;
+            m.AlphaScissor = 0.5f;
+            return m;
+        }
+
+        static MapMaterialDef Unshaded(MapMaterialDef m)
+        {
+            m.ShadingMode = 0;
+            return m;
+        }
+
+        /// A plain StandardMaterial3D (not _std: Godot's default specular 0.5 and filter): the red tint volume.
+        static MapMaterialDef BarrierFog() => new MapMaterialDef
+        {
+            Key = "barrier_fog", ShadingMode = 0, Transparency = 1, Albedo = new Color(1.0f, 0.12f, 0.08f, 0.2f),
+            CullMode = 2, DepthDrawMode = 2, DisableReceiveShadows = true,
+        };
+
+        // ---------------------------------------------------------------- the barrier shaders' maths (WorldBarrier.shader's twin)
+
+        /// map_kit.gd _barrier_shader's fragment, the floor strip's (`floorStrip`) or the wall's, for Godot's UV at shader time
+        /// `time`: the linear scene colour WorldBarrier.shader gives the fog and the tone, its ALBEDO (sRGB on Godot's
+        /// Compatibility renderer, the game's) made linear with the renderer's srgb_to_linear (MapLook.SrgbToLinear).
+        /// Tests/Game/World/ZoneWallTests.cs checks it against Godot's frame (Goldens/World/zone_dump.json); keep the two the
+        /// same.
+        public static Vector3 BarrierColor(bool floorStrip, Vector2 uv, float time)
+        {
+            Vector3 albedo;
+            if (floorStrip)
+            {
+                float edge = Smooth(0f, 0.35f, uv.y) * Smooth(1f, 0.65f, uv.y);
+                float pulse = 0.8f + 0.2f * Mathf.Sin(time * 5f);
+                albedo = new Vector3(1f, 0.16f, 0.08f) * ((0.6f + 1.6f * edge) * pulse);
+            }
+            else
+            {
+                // UV.y = 0 at the floor, 1 at the top of the barrier
+                float h = uv.y;
+                float bands = 0.5f + 0.5f * Mathf.Sin(h * 40f - time * 3f);
+                float grid = Smooth(0.85f, 1f, Mathf.Sin(uv.x * 120f) * 0.5f + 0.5f) * 0.35f;
+                float baseGlow = Mathf.Exp(-h * 6f);
+                float k = (0.12f + 0.16f * bands + grid * 0.5f) * Smooth(1f, 0.55f, h) + 1.3f * baseGlow;
+                albedo = new Vector3(1f, 0.13f, 0.07f) * k;
+            }
+            return new Vector3(MapLook.SrgbToLinear(albedo.x), MapLook.SrgbToLinear(albedo.y), MapLook.SrgbToLinear(albedo.z));
+        }
+
+        static float Smooth(float edge0, float edge1, float x) => ZoneWall.GodotSmoothstep(edge0, edge1, x);
+    }
+}

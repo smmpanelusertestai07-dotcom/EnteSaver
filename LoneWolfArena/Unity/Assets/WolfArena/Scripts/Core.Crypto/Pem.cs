@@ -5,6 +5,8 @@
 // around the block, one space after the header, CRLF, any line length, spaces before a line end, lines of
 // spaces only, base64 whose last digit has unused bits set. It refuses a lone CR, a space at a line's start or
 // inside it, characters outside base64, "=" anywhere but at the end, and an encrypted block. Internal.
+// Ported from Mbed TLS 3.6 (Apache License 2.0, Copyright The Mbed TLS Contributors), changed: rewritten in C#,
+// no encrypted blocks. Its notice: Assets/WolfArena/Licences.txt.
 using System;
 using System.Text;
 

@@ -8,6 +8,7 @@ using NUnit.Framework;
 namespace WolfArena.Core.Tests
 {
     [TestFixture]
+    [Category("Golden")]
     public sealed class GDictTests
     {
         RecordingLog log;

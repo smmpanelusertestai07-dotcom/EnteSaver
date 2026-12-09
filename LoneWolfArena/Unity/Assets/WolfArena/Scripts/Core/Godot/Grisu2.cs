@@ -1,9 +1,11 @@
 // Grisu2 (Florian Loitsch, "Printing Floating-Point Numbers Quickly and Accurately with Integers", PLDI 2010):
 // the digits Godot 4.7.2's String::num_scientific prints (JSON.stringify's full_precision uses it). A port of
 // the Grisu2 implementation in nlohmann/json (include/nlohmann/detail/conversions/to_chars.hpp; MIT licence,
-// Copyright (c) 2009 Florian Loitsch, Copyright (c) 2013-2022 Niels Lohmann), which Godot's output matches:
-// %g-like text with the exponent form below 1e-4 and from 1e15 up, at least two exponent digits ("1e-05",
-// "1e+15"). Godot leaves out nlohmann's ".0" after a whole number ("1", "100000000000000").
+// Copyright (c) 2009 Florian Loitsch, Copyright (c) 2013-2022 Niels Lohmann), which Godot's output matches.
+// Godot's own Grisu2 (thirdparty/grisu2) is credited by Godot as Expat and Apache-2.0, Copyright (c) 2009
+// Florian Loitsch, Copyright (c) 2018-2023 The simdjson authors: Licences.txt and GodotNotices.cs credit both.
+// What it prints: %g-like text with the exponent form below 1e-4 and from 1e15 up, at least two exponent
+// digits ("1e-05", "1e+15"). Godot leaves out nlohmann's ".0" after a whole number ("1", "100000000000000").
 // Grisu2 gives digits that always read back as the same double, not always the very shortest ones: for 1e23
 // (exactly halfway between two doubles) it gives 9.999999999999999e+22, as Godot does.
 using System;

@@ -138,12 +138,57 @@ namespace WolfArena.EditorTools.Tests
                     var camera = roots.First(r => r.name == "Main Camera");
                     Assert.That(camera.CompareTag("MainCamera") && camera.GetComponent<Camera>() != null, Is.True, name);
                     Assert.That(roots.First(r => r.name == "SceneEntry").GetComponent<SceneEntry>(), Is.Not.Null, name);
+                    // What Godot shows where a scene draws nothing: its default clear colour, not the boot splash's.
+                    var lens = camera.GetComponent<Camera>();
+                    Assert.That(lens.clearFlags, Is.EqualTo(CameraClearFlags.SolidColor), name);
+                    Assert.That(lens.backgroundColor == GodotClearColor, Is.True, name + " clears to " + lens.backgroundColor);
+                    Assert.That(ProjectSetup.SceneClearColor(name) == GodotClearColor, Is.True, name);
                 }
                 finally
                 {
                     EditorSceneManager.CloseScene(scene, true);
                 }
             }
+        }
+
+        // project.godot environment/defaults/default_clear_color and boot_splash/bg_color.
+        static readonly Color GodotClearColor = new Color(0.02f, 0.02f, 0.03f, 1f);
+        static readonly Color GodotBootColor = new Color(0.05f, 0.05f, 0.07f, 1f);
+
+        [Test]
+        public void TheBootstrapClearsToTheBootSplashColour()
+        {
+            var scene = EditorSceneManager.OpenScene(ProjectSetup.BootstrapScene, OpenSceneMode.Additive);
+            try
+            {
+                var lens = scene.GetRootGameObjects().First(r => r.name == "Main Camera").GetComponent<Camera>();
+                Assert.That(lens.clearFlags, Is.EqualTo(CameraClearFlags.SolidColor));
+                Assert.That(lens.backgroundColor == GodotBootColor, Is.True, "clears to " + lens.backgroundColor);
+                Assert.That(ProjectSetup.SceneClearColor(SceneNames.Bootstrap) == GodotBootColor, Is.True);
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+
+        [Test]
+        public void TheCheckReadsEachScenesClearColourFromItsFile()
+        {
+            string Scene(string flags, string color) =>
+                "--- !u!20 &1\nCamera:\n  m_ClearFlags: " + flags + "\n  m_BackGroundColor: " + color + "\n";
+            const string Lobby = "Assets/WolfArena/Scenes/Lobby.unity";
+            const string Godot = "{r: 0.02, g: 0.02, b: 0.03, a: 1}";
+            Assert.That(ProjectSetup.SceneClearColorProblem(Lobby, Scene("2", Godot), GodotClearColor), Is.Null);
+            StringAssert.Contains("must clear to a solid (0.02, 0.02, 0.03, 1), not a solid (0.05, 0.05, 0.07, 1)",
+                ProjectSetup.SceneClearColorProblem(Lobby, Scene("2", "{r: 0.05, g: 0.05, b: 0.07, a: 1}"), GodotClearColor));
+            StringAssert.Contains("not clear flags 1 with",
+                ProjectSetup.SceneClearColorProblem(Lobby, Scene("1", Godot), GodotClearColor));
+            StringAssert.Contains("one camera expected",
+                ProjectSetup.SceneClearColorProblem(Lobby, Scene("2", Godot) + Scene("2", Godot), GodotClearColor));
+            StringAssert.Contains("one camera expected", ProjectSetup.SceneClearColorProblem(Lobby, "", GodotClearColor));
+            StringAssert.Contains("unreadable",
+                ProjectSetup.SceneClearColorProblem(Lobby, Scene("2", "{r: x, g: 0.02, b: 0.03, a: 1}"), GodotClearColor));
         }
 
         [Test]

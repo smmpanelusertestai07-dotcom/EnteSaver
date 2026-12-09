@@ -11,6 +11,7 @@ using NUnit.Framework;
 namespace WolfArena.Core.Tests
 {
     [TestFixture]
+    [Category("Golden")]
     public sealed class GStrTests
     {
         RecordingLog log;
@@ -269,6 +270,7 @@ namespace WolfArena.Core.Tests
             {
                 byte[] b = Bytes(row[0]);
                 bad.Text(ShowBytes(b), "base64_encode", Goldens.Text(row[1]), GStr.Base64(b));
+                bad.Log(ShowBytes(b), "base64_encode log", Goldens.Log(row[2]), log.TakeProblems());
                 count++;
             }
             foreach (string section in new[] { "base64_decode", "base64_fuzz" })
@@ -363,7 +365,8 @@ namespace WolfArena.Core.Tests
             }
         }
 
-        // Format against a golden: out is the text, or null when Godot stopped with an error (the last log line).
+        // A formatting call against a golden: out is the text, or null when Godot stopped with an error (the last
+        // log line; FormatOrThrow throws it).
         void CheckFormat(Mismatches bad, string label, Func<string> format, object outNode, object logNode)
         {
             string got;
@@ -384,18 +387,27 @@ namespace WolfArena.Core.Tests
             bad.Log(label, "log", Goldens.Log(logNode), problems);
         }
 
+        // Both columns of a format.json row: Format is the typed % (typed_out / typed_log: every build logs the
+        // error and goes on with the format unchanged), FormatOrThrow the untyped one in the editor or a debug
+        // build (out / log: the GDScript function stops).
+        void CheckFormatRow(Mismatches bad, string label, Dictionary<string, object> row, string fmt, object[] args)
+        {
+            CheckFormat(bad, label, () => GStr.Format(fmt, args), row["typed_out"], row["typed_log"]);
+            CheckFormat(bad, label + " (untyped, FormatOrThrow)", () => GStr.FormatOrThrow(fmt, args), row["out"], row["log"]);
+        }
+
         [Test]
         public void FormatMatchesGodot()
         {
             Dictionary<string, object> golden = Goldens.Load("format.json");
             var bad = new Mismatches("format.json");
-            int count = 0;
+            int count = 0, errors = 0;
             foreach (Dictionary<string, object> row in (List<object>)golden["cases"])
             {
                 string fmt = Goldens.Text(row["fmt"]);
                 object[] args = ((List<object>)Goldens.Value(row["args"])).ToArray();
-                CheckFormat(bad, Goldens.Quote(fmt) + " % " + Goldens.Show(new List<object>(args)), () => GStr.Format(fmt, args),
-                    row["out"], row["log"]);
+                CheckFormatRow(bad, Goldens.Quote(fmt) + " % " + Goldens.Show(new List<object>(args)), row, fmt, args);
+                if (row["out"] == null) errors++;
                 count++;
             }
             foreach (Dictionary<string, object> row in (List<object>)golden["single"])
@@ -403,8 +415,14 @@ namespace WolfArena.Core.Tests
                 // fmt % value, the value not an Array: params puts the one value in the array.
                 string fmt = Goldens.Text(row["fmt"]);
                 object arg = Goldens.Value(row["arg"]);
-                CheckFormat(bad, Goldens.Quote(fmt) + " % " + Goldens.Show(arg), () => GStr.Format(fmt, arg), row["out"], row["log"]);
-                if (arg == null) CheckFormat(bad, Goldens.Quote(fmt) + " % null (literal)", () => GStr.Format(fmt, null), row["out"], row["log"]);
+                CheckFormatRow(bad, Goldens.Quote(fmt) + " % " + Goldens.Show(arg), row, fmt, new[] { arg });
+                if (arg == null)
+                {
+                    string label = Goldens.Quote(fmt) + " % null (literal)";
+                    CheckFormat(bad, label, () => GStr.Format(fmt, null), row["typed_out"], row["typed_log"]);
+                    CheckFormat(bad, label + " (untyped, FormatOrThrow)", () => GStr.FormatOrThrow(fmt, null), row["out"], row["log"]);
+                }
+                if (row["out"] == null) errors++;
                 count++;
             }
             foreach (Dictionary<string, object> row in (List<object>)golden["vector"])
@@ -413,11 +431,31 @@ namespace WolfArena.Core.Tests
                 var args = new List<object>();
                 foreach (object a in (List<object>)row["args"]) args.Add(VectorArg(a));
                 string shown = string.Join(", ", args.ConvertAll(ShowArg));
-                CheckFormat(bad, Goldens.Quote(fmt) + " % [" + shown + "]", () => GStr.Format(fmt, args.ToArray()), row["out"], row["log"]);
+                CheckFormatRow(bad, Goldens.Quote(fmt) + " % [" + shown + "]", row, fmt, args.ToArray());
+                if (row["out"] == null) errors++;
                 count++;
             }
             Assert.That(count, Is.EqualTo(Goldens.IndexCount("format.json")));
+            Assert.That(errors, Is.GreaterThanOrEqualTo(60), "rows where Godot's % fails");
             bad.AssertNone(count);
+        }
+
+        [Test]
+        public void AFormatErrorLogsAndGivesTheFormatBack()
+        {
+            // Godot's typed % in every build (the game's "HP %d" % [hp]): the error is logged and the script goes on
+            // with the format as it was. The untyped one stops the function in the editor and a debug build.
+            Assert.That(GStr.Format("HP %d", "x"), Is.EqualTo("HP %d"));
+            Assert.That(log.TakeProblems(), Is.EqualTo(new[] { "String formatting error: a number is required." }));
+            Assert.That(GStr.Format("%s %s", "a"), Is.EqualTo("%s %s"));
+            Assert.That(log.TakeProblems(), Is.EqualTo(new[] { "String formatting error: not enough arguments for format string." }));
+            Assert.That(GStr.Format(null, 1L), Is.EqualTo(""));
+            Assert.That(log.TakeProblems(), Is.EqualTo(new[] { "String formatting error: not all arguments converted during string formatting." }));
+            Assert.That(GStr.Format("%d HP", 5L), Is.EqualTo("5 HP"));
+            Assert.That(log.TakeProblems(), Is.Empty);
+            var e = Assert.Throws<InvalidOperationException>(() => GStr.FormatOrThrow("HP %d", "x"));
+            Assert.That(e.Message, Is.EqualTo("a number is required in operator '%'."));
+            Assert.That(log.TakeProblems(), Is.Empty);
         }
 
         [Test]
@@ -463,8 +501,49 @@ namespace WolfArena.Core.Tests
                 bad.Value(label, "hex_to_int", Goldens.I64(row["hex_to_int"]), GStr.HexToInt(t));
                 bad.Log(label, "hex_log", Goldens.Log(row["hex_log"]), log.TakeProblems());
             }
-            Assert.That(rows.Count, Is.EqualTo(Goldens.IndexCount("text_number.json")));
+            int fuzz = ((List<object>)Goldens.Load("text_number.json")["to_int_fuzz"]).Count;
+            Assert.That(rows.Count + fuzz, Is.EqualTo(Goldens.IndexCount("text_number.json")));
             bad.AssertNone(rows.Count);
+        }
+
+        // to_int past int64 (review round 3): up to 19 digit characters before the "." Godot wraps without a word;
+        // from 20 (leading zeros count) it checks the exact value, prints its error and clamps. The texts of
+        // text_number.json's to_int_fuzz, each [text, to_int, log].
+        [Test]
+        public void ToIntWrapsAndClampsAsGodotDoes()
+        {
+            var bad = new Mismatches("text_number.json to_int_fuzz");
+            var rows = (List<object>)Goldens.Load("text_number.json")["to_int_fuzz"];
+            foreach (List<object> row in rows)
+            {
+                string t = Goldens.Text(row[0]);
+                string label = Goldens.Quote(t);
+                bad.Value(label, "to_int", Goldens.I64(row[1]), GStr.ToInt(t));
+                bad.Log(label, "log", Goldens.Log(row[2]), log.TakeProblems());
+            }
+            bad.AssertNone(rows.Count);
+            // The reviewer's texts: 19 digits wrap silently, 20 or more (zeros too) clamp with an error.
+            Assert.That(GStr.ToInt("9300000000000000000"), Is.EqualTo(-9146744073709551616L));
+            Assert.That(GStr.ToInt("-9999999999999999999"), Is.EqualTo(8446744073709551617L));
+            Assert.That(log.TakeProblems(), Is.Empty);
+            Assert.That(GStr.ToInt("09223372036854775808"), Is.EqualTo(long.MaxValue));
+            Assert.That(GStr.ToInt("-09223372036854775809"), Is.EqualTo(long.MinValue));
+            Assert.That(GStr.ToInt("-09223372036854775808"), Is.EqualTo(long.MinValue));
+            Assert.That(log.TakeProblems(), Is.EqualTo(new List<string>
+            {
+                "Cannot represent 09223372036854775808 as a 64-bit signed integer, since the value is too large.",
+                "Cannot represent -09223372036854775809 as a 64-bit signed integer, since the value is too small.",
+            }));
+        }
+
+        // The server lane's cases (Goldens/Server texts.json): "%.2f" rounds the double's exact value, as C's
+        // printf does, so 10.005 (a little above) gives 10.01 and 10.555 (a little below) 10.55.
+        [Test]
+        public void TwoDecimalsRoundTheExactDouble()
+        {
+            Assert.That(GStr.Format("%.2f", 10.005), Is.EqualTo("10.01"));
+            Assert.That(GStr.Format("%.2f", 10.555), Is.EqualTo("10.55"));
+            Assert.That(GStr.Format("%.2f", 99999.99), Is.EqualTo("99999.99"));
         }
     }
 }

@@ -1,0 +1,9 @@
+# THE NODE CHECK of the Unity port (PLAN 7 kind 8): what the relay's own code said of each login in
+# from_unity/relay_login.txt (server/relay/src/mqtt.js split and parseConnect, hub.js's Hub login with the golden
+# key as the account's stored key, auth.js verifySig over hub.js relayText, util.js sha256Hex and ID_RE), made by
+# check_relay_login.mjs (node 22.23.5; the relay's CLOCK_SLACK 43200000 ms).
+# login  key=<golden key n>  one_connect  parsed  user_ok  on_server_clock  verified  next_ts_verified
+#        taken_at_server_time  refused_at_phone_time  connect_sha256  ok
+login	key=1	one_connect=true	parsed=true	user_ok=true	on_server_clock=true	verified=true	next_ts_verified=false	taken_at_server_time=true	refused_at_phone_time=true	connect_sha256=649cd5a2b0f23828d03d45b7aaaafc8a831a83f5fa49496c9e87f125332674d4	ok=true
+login	key=2	one_connect=true	parsed=true	user_ok=true	on_server_clock=true	verified=true	next_ts_verified=false	taken_at_server_time=true	refused_at_phone_time=true	connect_sha256=bc65d5b1d11df3af32ce71ec8194c4e480fe20db7fd7f6ec720795aff1174bac	ok=true
+login	key=3	one_connect=true	parsed=true	user_ok=true	on_server_clock=true	verified=true	next_ts_verified=false	taken_at_server_time=true	refused_at_phone_time=true	connect_sha256=2778d4a24bf55a897bb5a7b7c57d446889204c3af5d7b13f09f0bbdf47ed1164	ok=true

@@ -19,13 +19,29 @@ namespace WolfArena.Core
         /// GDScript's  fmt % [args]  (String.sprintf): %s (str()), %d %o %x %X (int64; "u" for unsigned), %f,
         /// %c (a code point or a one-character string), %v (GVec2 / GVec3), %%, and the flags "-" "+" "0",
         /// widths, ".N" decimals, "*" (the width or decimals from the next argument) and "N$" (argument N, from
-        /// 1). args are the GDScript array's items; Format(fmt, null) is  fmt % null.  Godot's errors ("not enough
-        /// arguments for format string", "a number is required", ...) stop the GDScript function; here they are
-        /// an InvalidOperationException with Godot's text, "... in operator '%'.".
+        /// 1). args are the GDScript array's items; Format(fmt, null) is  fmt % null.
+        /// This is the typed % (a String format and an Array, as the game's "text %d" % [x] always is, or a value
+        /// of a known type): Godot's validated operator, the same in the editor, a debug and a release build. At
+        /// an error ("not enough arguments for format string", "a number is required", ...) it logs
+        /// "String formatting error: <error>." and gives the format unchanged, and the caller goes on
+        /// (format.json's typed_out / typed_log). FormatOrThrow is the % with an untyped operand.
         public static string Format(string fmt, params object[] args)
         {
-            if (args == null) args = new object[] { null };
-            string error = Sprintf(fmt ?? "", args, out string text);
+            string f = fmt ?? "";
+            string error = Sprintf(f, args ?? new object[] { null }, out string text);
+            if (error == null) return text;
+            GodotLog.Error("String formatting error: " + error + ".");
+            return f;
+        }
+
+        /// The % with an untyped (Variant) operand as the editor (PLAN 3.5's reference build) and a debug build run
+        /// it: at an error Godot stops the GDScript function ("SCRIPT ERROR: <error> in operator '%'."); here that
+        /// is an InvalidOperationException with Godot's text, "<error> in operator '%'." (format.json's out / log).
+        /// A release build does not stop there, and what it gives depends on the types that % saw first, so for a
+        /// port of the shipped game Format is the one to use; this one is for code that ports such a stop.
+        public static string FormatOrThrow(string fmt, params object[] args)
+        {
+            string error = Sprintf(fmt ?? "", args ?? new object[] { null }, out string text);
             if (error != null) throw new InvalidOperationException(error + " in operator '%'.");
             return text;
         }

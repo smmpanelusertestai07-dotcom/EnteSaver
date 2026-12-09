@@ -1,0 +1,262 @@
+// Relay lane, STEP 2b: Assets/WolfArena/Scripts/Net.Protocol/Cloud/Cloud.Identity.cs, ported from scripts/cloud.gd
+// at the Godot pin 19eeff1 (Tools/ported_from/relay.txt), these functions BY NAME wherever they sit: _make_key,
+// prepare_identity, _begin_identity, _settle_identity, _tick_identity, progress_back, _key_path, _use_key
+// (cloud.gd 574-657), unix_ms, in_match_now (1726-1733), _sign, sign_text, public_key_pem, has_identity,
+// key_text_ok, verify_signed (2900-2957), and _sign_with (3071; STEP 2c, for the relay's login). Their fields (and
+// PK_LEN, PK_PATTERN, _pk_rx, key_texts_strict) are Cloud.cs's. Held to Godot's keys, key files, signatures and
+// answers (Goldens/Crypto) by CloudIdentityTests and NetSecurityUnitTests (Tests/Net.Protocol/Relay), and read back
+// by Godot (the reverse golden: Goldens/Relay/read_from_unity.gd).
+// THE CARRY-OVER RULES (PLAN 2.5b) REPLACE _begin_identity's fallback. In Godot a key file that does not load is a
+// first run: a new key, saved over it (a new player id: the account, its coins and friends gone). Here it is most
+// likely a port bug, so the file is quarantined (CarryOver.Quarantine: a copy; the original only read), the
+// "[LoneWolf] unreadable net_identity.key <why>" line and GameState.Unreadable's error say so, and the identity stays
+// absent (has_identity false: no relay login, no signed request). While CarryOver.MIGRATION_WINDOW no key is ever
+// made over an existing key file: a new key only where none is (a first run), and none written over a file that
+// appeared while it was made (_settle_identity). Once the window ends, Godot's fallback is back.
+// For the same reason a first run's key file is never left cut short: CryptoKey.save writes over the file in place,
+// and a file cut short (the app killed in the middle of the write) is, by the rules above, a key file that does not
+// load: no identity through the whole migration window, where Godot would make a new key. So SaveKey writes the
+// same bytes the way game.gd write_json writes the game's saves: to <file>.tmp, read back, then renamed into place
+// (the key file is whole or not there: then the next run is a first run again).
+// The C# differences: _keygen is the worker's Task (a key that could not be made ends it without one: the next ask
+// begins again, as Godot's null key); restore is the IRestoreLink App gives (null before RegisterNet: nothing to
+// look up, as an Android build without the restore); call_deferred runs at the start of the next Process
+// (RunDeferred, Cloud.cs); the scene on screen is ISceneFlow's; _key_path's role is read where Godot reads it
+// (the Editor and dotnet, never a player build); the key file is read and written through Cloud's own IFileStore
+// (CryptoKey.Load(files, path); its bytes: SaveToString, the bytes CryptoKey.save writes). unix_ms is static in
+// Godot: here it reads Cloud's IClock (an instance method; outside Cloud, IClock.UnixMs is Cloud.unix_ms()).
+using System;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using WolfArena.Core;
+using WolfArena.Core.Crypto;
+using WolfArena.Save;
+
+namespace WolfArena.Net.Protocol
+{
+    public sealed partial class Cloud
+    {
+        // ---------------------------------------------------------------- the key (cloud.gd 574-657)
+
+        /// (_make_key) On the worker thread: the new key, appended once and read on the main thread
+        /// (_tick_identity). null when it could not be made (GCrypto.GenerateRsa: as Godot's generate_rsa).
+        internal void MakeKey() => KeygenOut.Enqueue(GCrypto.GenerateRsa(2048));     // appended once; read on the main thread
+
+        /// Loads this phone's key, or starts making it (the first profile setup shows the player ID): my_id
+        /// is set once the key exists; start_lobby() later reuses it. Nothing goes online but, on a first
+        /// run, the restore look-up (_begin_identity).
+        public void PrepareIdentity()
+        {
+            if (Key == null)
+                BeginIdentity();
+        }
+
+        /// (_begin_identity) Loads this phone's key (true: it is there now), or starts making a new one on a worker
+        /// thread. A new key means a first run (an install, or after DELETE MY DATA): meanwhile the game's server is
+        /// asked for this phone's restore copy (DeviceRestore), and the key is used once that look-up is over
+        /// (_settle_identity, in _process).
+        /// [C#: a key file that is there and does not load is no first run (PLAN 2.5b): quarantined once a run,
+        /// and while CarryOver.MIGRATION_WINDOW no key is made: false until the file loads.]
+        internal bool BeginIdentity()
+        {
+            if (Key != null)
+                return true;
+            if (Keygen != null || Made != null || RestoreBusy())
+                return false;
+            string path = KeyPath();
+            bool exists = files.Exists(path);
+            if (exists)
+            {
+                var saved = new CryptoKey();
+                int err = saved.Load(files, path);
+                if (err == CryptoKey.OK)
+                {
+                    UseKey(saved);
+                    KeyUnreadable = "";
+                    return true;
+                }
+                if (KeyUnreadable == "")
+                {
+                    // (CryptoKey.load's ERR_INVALID_PARAMETER: the file could not be opened)
+                    KeyUnreadable = err == CryptoKey.ERR_INVALID_PARAMETER ? "could not be read" : "does not load: " + saved.LoadError;
+                    CarryOver.Quarantine(files, clock, log, path, KeyUnreadable);
+                }
+            }
+            if (exists && CarryOver.MIGRATION_WINDOW)
+                return false;              // (never a new key over a key file: the identity stays absent)
+            KeyUnreadable = "";
+            Status = "preparing";
+            Keygen = Task.Run(MakeKey);
+            Restore?.BeginLookup(this);
+            return false;
+        }
+
+        /// (_settle_identity) The first run's key is settled once the restore look-up is over: saved and used as
+        /// before, and a copy the look-up opened gives the profile its progress (DeviceRestore.apply: the name and
+        /// the look too while the login has not made the profile yet; the copy never holds a key). Then online.
+        /// [C#: a key file there now (none was when the key was begun) is the account (PLAN 2.5b): it is loaded and
+        /// the new key dropped, never saved over it; nothing is taken from the look-up then (not a first run).]
+        internal void SettleIdentity()
+        {
+            string path = KeyPath();
+            if (CarryOver.MIGRATION_WINDOW && files.Exists(path))
+            {
+                Made = null;
+                if (BeginIdentity() && WantLobby)
+                    Connect();
+                return;
+            }
+            GDict back = Restore?.TakeCopy() ?? new GDict();
+            UseKey(Made);
+            Made = null;
+            SaveKey(path);
+            if (back.Count > 0)
+            {
+                Restore.Apply(back, game.Profile, !GV.Truthy(game.Profile.Get("guest_ok", false)));
+                game.SaveProfile();
+            }
+            Restore?.Settled(MyId, back);
+            if (back.Count > 0)
+                ProgressBack();
+            if (WantLobby)
+                Connect();
+        }
+
+        /// (_key.save(_key_path()) in _settle_identity) CryptoKey.save's bytes, the private key's PEM text, and
+        /// Godot's error when they cannot be saved (the key is used all the same, as in Godot: the next run is a
+        /// first run again). [C#: written as game.gd write_json writes a save, not in place (the header says why):
+        /// <file>.tmp, read back (a write that failed or came back otherwise leaves no .tmp), then renamed over
+        /// the key file (none is there: SettleIdentity looked). A rename that fails leaves the .tmp, as write_json's.]
+        void SaveKey(string path)
+        {
+            byte[] text = Encoding.UTF8.GetBytes(Key.SaveToString());
+            string tmp = path + ".tmp";
+            bool whole = files.WriteBytes(tmp, text) && GCrypto.ConstantTimeCompare(text, files.ReadBytes(tmp));
+            if (!whole && files.Exists(tmp))
+                files.Remove(tmp);
+            if (!whole || !files.Rename(tmp, path))
+                log?.Error("Cannot save CryptoKeyMbedTLS file '" + path + "'.");
+        }
+
+        /// (_tick_identity) Each frame: a key made on the worker thread, the restore look-up and saves
+        /// (DeviceRestore.tick), and the first run's key settled once both are over.
+        /// [C#: a worker that ended without appending a key (an exception from the system's RSA) is taken as a key
+        /// that could not be made: logged, and the next ask begins again.]
+        internal void TickIdentity(double delta)
+        {
+            if (Keygen != null && (!KeygenOut.IsEmpty || Keygen.IsCompleted))
+            {
+                try
+                {
+                    Keygen.Wait();
+                }
+                catch (AggregateException e)
+                {
+                    log?.Error("Cloud: the new key could not be made: " + (e.InnerException ?? e).Message);
+                }
+                Keygen = null;
+                if (KeygenOut.TryDequeue(out CryptoKey made) && Key == null)
+                    Made = made;       // (used once the restore look-up is over: _settle_identity)
+                while (KeygenOut.TryDequeue(out _))
+                {
+                }
+            }
+            Restore?.Tick(delta, this);
+            if (Key == null && Made != null && !RestoreBusy())
+                SettleIdentity();
+        }
+
+        /// Progress came back from this phone's restore copy (DeviceRestore): a lobby on screen opens again
+        /// with it (its level; WELCOME BACK once).
+        public void ProgressBack()
+        {
+            if (Services.TryGet(out ISceneFlow flow) && flow.Current == SceneNames.Lobby)
+                CallDeferred(flow.GotoLobby);
+        }
+
+        /// (_key_path) The phone keeps its key, so its id (and the friend code friends know it by) stays the same.
+        /// Local test runs share one data folder: each role (LW_NET_ROLE) keeps its own.
+        /// [C#: the role is read where Godot reads it (not OS.has_feature("template")): the Unity Editor and dotnet,
+        /// never a player build.]
+        internal static string KeyPath()
+        {
+#if UNITY_EDITOR || !UNITY_5_3_OR_NEWER
+            string role = Environment.GetEnvironmentVariable("LW_NET_ROLE") ?? "";
+#else
+            string role = "";
+#endif
+            return "user://net_identity" + (role != "" ? "_" + role : "") + ".key";
+        }
+
+        /// (_use_key)
+        internal void UseKey(CryptoKey k)
+        {
+            Key = k;
+            PkPem = Key.SaveToString(true);
+            MyId = GStr.Left(GStr.Sha256Text(PkPem), 32);
+            if (!KeyTextOk(PkPem))
+                KeyTextsStrict = false;     // (see key_text_ok: never stricter than this phone's own key)
+        }
+
+        bool RestoreBusy() => Restore != null && Restore.Busy();
+
+        // ---------------------------------------------------------------- the lobby's clock (cloud.gd 1726-1733)
+
+        /// The wall clock in milliseconds (what the signed lobby and search messages carry as "ts").
+        public long UnixMs() => clock.UnixMs;
+
+        /// Whether this phone is in a match now (a session running, or an all-human one starting).
+        public bool InMatchNow() => InSession || SessionMulti;
+
+        // ---------------------------------------------------------------- signatures (cloud.gd 2900-2957)
+
+        /// (_sign)
+        internal string Sign(string text) =>
+            GStr.Base64(GCrypto.Sign(HashType.Sha256, GStr.Sha256Buffer(text ?? ""), Key));
+
+        /// This phone's signature over `text` (base64 of RSASSA-PKCS1-v1_5 / SHA-256 with its key, as every
+        /// message it signs), "" while the key does not exist yet: the game's server checks its requests
+        /// with it (ServerApi).
+        public string SignText(string text) => Key != null ? Sign(text) : "";
+
+        /// (_sign_with) The signature `key` makes over `text`, as _sign's with this phone's key: the relay's login
+        /// signs with it (relay_password), and the card a key signs (the social lane's card_for, cloud.gd 3061).
+        internal static string SignWith(CryptoKey key, string text) =>
+            GStr.Base64(GCrypto.Sign(HashType.Sha256, GStr.Sha256Buffer(text ?? ""), key));
+
+        /// This phone's public key as it shares it (PEM text: its id is the hash of exactly this text).
+        public string PublicKeyPem() => PkPem;
+
+        /// Whether this phone's key exists (prepare_identity is done): the id and signatures can be used.
+        public bool HasIdentity() => Key != null && MyId != "";
+
+        /// True for a public key text this phone takes as somebody's identity (cheap: no key is loaded).
+        public static bool KeyTextOk(string pk)
+        {
+            pk ??= "";
+            if (!KeyTextsStrict)
+                return GStr.Length(pk) <= 1200;
+            if (GStr.Length(pk) != PK_LEN)
+                return false;
+            PkRx ??= new Regex(PK_PATTERN, RegexOptions.CultureInvariant);
+            return PkRx.IsMatch(pk);
+        }
+
+        /// Checks a signature made with the private key that belongs to `pk` (a PEM public key).
+        public static bool VerifySigned(string pk, string text, string sig)
+        {
+            pk ??= "";
+            sig ??= "";
+            if (GStr.Length(sig) > 700 || !KeyTextOk(pk))
+                return false;
+            var pub = new CryptoKey();
+            if (pub.LoadFromString(pk, true) != CryptoKey.OK)
+                return false;
+            byte[] raw = GStr.FromBase64(sig);
+            if (raw.Length != 256)
+                return false;
+            return GCrypto.Verify(HashType.Sha256, GStr.Sha256Buffer(text ?? ""), raw, pub);
+        }
+    }
+}

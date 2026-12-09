@@ -1,0 +1,349 @@
+# The declarations of scripts/cloud.gd at the Godot pin 19eeff1 (Godot 4.7.2-stable (official)), made by make_cloud_fields.gd:
+# 7479 lines; 29 signals, 126 consts, 190 vars, 2 static vars. Fields: tab-separated (make_cloud_fields.gd's header).
+signal	line=68	name=peers_changed	args=
+signal	line=69	name=invited	args=peer_name:String
+signal	line=70	name=invite_cancelled	args=
+signal	line=71	name=invite_failed	args=peer_name:String
+signal	line=72	name=invite_answered	args=accepted:bool,peer_name:String
+signal	line=73	name=session_started	args=host:bool
+signal	line=74	name=session_ended	args=reason:String
+signal	line=75	name=event_received	args=kind:String,data:Array
+signal	line=76	name=state_received	args=state:PackedFloat32Array
+signal	line=77	name=friends_changed	args=
+signal	line=78	name=room_changed	args=
+signal	line=79	name=rooms_changed	args=
+signal	line=80	name=directory_changed	args=
+signal	line=81	name=chat_received	args=text:String
+signal	line=84	name=chat_from	args=text:String,from_id:String,team_only:bool
+signal	line=87	name=sticker_from	args=id:int,from_id:String
+signal	line=88	name=marker_from	args=from_id:String,pos:Vector3
+signal	line=89	name=voice_received	args=frame:PackedByteArray
+signal	line=91	name=voice_from	args=frame:PackedByteArray,from_id:String,mate:bool
+signal	line=92	name=friend_chat_changed	args=id:String
+signal	line=93	name=group_chat_changed	args=
+signal	line=94	name=seeker_seen	args=id:String,saw:Array
+signal	line=96	name=group_changed	args=
+signal	line=97	name=group_invited	args=from_name:String
+signal	line=100	name=code_asked	args=from_id:String,from_name:String
+signal	line=101	name=member_left	args=id:String
+signal	line=102	name=event_from	args=kind:String,data:Array,from_id:String
+signal	line=103	name=state_from	args=state:PackedFloat32Array,from_id:String
+signal	line=104	name=peer_away_changed	args=id:String,away:bool
+const	line=106	name=ROOT	type=String	value="lonewolfarena/v1"
+const	line=107	name=TOPIC_HEAD	type=String	value="lonewolfarena/v1/"
+const	line=109	name=TOPIC_MAX	type=int	value=200
+const	line=111	name=SEEK_TOPIC	type=String	value="lonewolfarena/v1/mm/seek"
+const	line=114	name=RELAY_URL	type=String	value="wss://wa-relay.wolfarena.workers.dev/mqtt"
+const	line=115	name=RELAY_PATH	type=String	value="/mqtt"
+const	line=116	name=CONNECT_FLAGS	type=int	value=194
+const	line=119	name=HELLO_WAIT_MS	type=int	value=6000
+const	line=125	name=RETRY_MIN_S	type=float	value=1.0
+const	line=126	name=RETRY_MAX_S	type=float	value=30.0
+const	line=127	name=RETRY_MATCH_S	type=float	value=4.0
+const	line=128	name=RETRY_JITTER	type=float	value=0.3
+const	line=129	name=STABLE_MS	type=int	value=30000
+const	line=130	name=CONNACK_WAIT_S	type=float	value=10.0
+const	line=133	name=REFUSED_RETRY_S	type=float	value=300.0
+const	line=137	name=HEARTBEAT_S	type=float	value=20.0
+const	line=140	name=ECHO_WAIT_MS	type=int	value=10000
+const	line=143	name=RTT_FRESH_MS	type=int	value=60000
+const	line=147	name=SEND_RATE	type=float	value=80.0
+const	line=148	name=SEND_BURST	type=float	value=30.0
+const	line=149	name=SEND_QUEUE_MAX	type=int	value=2000
+const	line=150	name=FLUSH_MAX	type=int	value=65536
+const	line=161	name=PROBE_MS	type=int	value=250
+const	line=162	name=STALL_MS	type=int	value=1000
+const	line=166	name=MAX_SUBS	type=int	value=40
+const	line=167	name=MAX_PAYLOAD	type=int	value=16384
+const	line=174	name=PRESENCE_S	type=float	value=60.0
+const	line=175	name=ANNOUNCE_REPLY_S	type=float	value=0.6
+const	line=176	name=PEER_TIMEOUT_MS	type=int	value=150000
+const	line=177	name=NW_REPLY_S	type=float	value=60.0
+const	line=178	name=REPLY_RATE	type=float	value=0.5
+const	line=179	name=REPLY_BURST	type=float	value=2.0
+const	line=180	name=INVITE_TIMEOUT_MS	type=int	value=25000
+const	line=181	name=SILENCE_MS	type=int	value=8000
+const	line=185	name=AWAY_MS	type=int	value=6500
+const	line=189	name=AWAY_AFTER_MS	type=int	value=3000
+const	line=190	name=AWAY_GRACE_MS	type=int	value=90000
+const	line=191	name=SELF_GRACE_MS	type=int	value=88500
+const	line=194	name=LOAD_KINDS	type=Array	value=["ka","dh","dc"]
+const	line=195	name=AWAY_RECONNECT_MS	type=int	value=60000
+const	line=196	name=LOAD_KEEP_MS	type=int	value=30000
+const	line=201	name=LOAD_STALL_MS	type=int	value=6000
+const	line=202	name=PEER_PING_S	type=float	value=2.0
+const	line=203	name=VOICE_HOLD_MS	type=int	value=60
+const	line=204	name=STATE_IDLE_MS	type=int	value=250
+const	line=205	name=MAX_MESSAGE	type=int	value=4096
+const	line=209	name=MAX_PACKET_IN	type=int	value=16384
+const	line=213	name=MAX_PEERS	type=int	value=40
+const	line=220	name=HELLO_WINDOW_MS	type=int	value=600000
+const	line=221	name=HELLO_PER_FRAME	type=int	value=3
+const	line=222	name=HELLO_QUEUE_MAX	type=int	value=48
+const	line=223	name=INBOX_RATE	type=float	value=4.0
+const	line=228	name=INBOX_CLASS	type=Dictionary	value={"inv":"in-ci","tinv":"in-ci","ginv":"in-ci","frq":"in-cf","fra":"in-cf"}
+const	line=229	name=INBOX_CLASS_RATE	type=float	value=2.0
+const	line=230	name=INBOX_CLASS_BURST	type=Dictionary	value={"in-ci":6.0,"in-cf":12.0}
+const	line=231	name=INBOX_OWN_RATE	type=float	value=2.0
+const	line=232	name=INBOX_OWN_BURST	type=float	value=6.0
+const	line=233	name=JOIN_TIMEOUT_MS	type=int	value=15000
+const	line=234	name=ANSWER_WAIT_MS	type=int	value=1200
+const	line=235	name=ROOM_SIGNED	type=Array	value=["groster","gkick","gend","gstart"]
+const	line=236	name=REJOIN_TIMEOUT_MS	type=int	value=60000
+const	line=237	name=HELD_GAP_MS	type=int	value=20000
+const	line=238	name=AWAY_ASKERS	type=int	value=16
+const	line=239	name=AWAY_NEW	type=int	value=4
+const	line=240	name=MAX_QUEUED	type=int	value=32
+const	line=241	name=ROOM_RULES	type=Dictionary	value={"rounds":5,"ammo":false,"walls":false,"frags":false}
+const	line=244	name=CARD_REFRESH_S	type=float	value=7200.0
+const	line=245	name=CARD_MAX_AGE_S	type=int	value=5184000
+const	line=246	name=REQUEST_MAX_AGE_S	type=int	value=2592000
+const	line=253	name=RELAY_KEEP_DAYS	type=int	value=7
+const	line=254	name=MAX_DIRECTORY	type=int	value=400
+const	line=255	name=CARDS_PER_FRAME	type=int	value=6
+const	line=256	name=CARD_LEVEL_MAX	type=int	value=999
+const	line=257	name=CARD_FIELD_MAX	type=int	value=64
+const	line=258	name=CARD_CHANGE_S	type=float	value=1.5
+var	line=260	name=state_interval	type=float	value=0.05
+var	line=261	name=relay_rtt	type=int	value=-1
+var	line=262	name=peer_rtt	type=int	value=-1
+var	line=263	name=last_state_sent_ms	type=int	value=-1
+var	line=264	name=my_id	type=String	value=""
+var	line=265	name=peers	type=Dictionary	value={}
+var	line=266	name=in_session	type=bool	value=false
+var	line=267	name=is_host	type=bool	value=false
+var	line=268	name=opponent	type=Dictionary	value={}
+var	line=269	name=queue	type=Array	value=[]
+var	line=270	name=status	type=String	value=""
+var	line=273	name=relay_refused	type=String	value=""
+var	line=274	name=session_rules	type=Dictionary	value={}
+var	line=277	name=friend_requests	type=Dictionary	getter=1
+var	line=283	name=directory	type=Dictionary	value={}
+var	line=284	name=room_code	type=String	value=""
+var	line=285	name=room_pin	type=String	value=""
+var	line=286	name=room_public	type=bool	value=false
+var	line=290	name=room_tid	type=String	value=""
+var	line=291	name=_reserved_code	type=String	value=""
+var	line=292	name=_rooms_wants	type=Dictionary	value={}
+var	line=293	name=_rooms_sub_ms	type=int	value=-100000
+var	line=294	name=_room_card_ts	type=int	value=0
+var	line=295	name=_room_card_code	type=String	value=""
+var	line=296	name=_room_card_body	type=PackedByteArray	value=bytes:
+var	line=297	name=_ans_sig	type=Dictionary	value={}
+var	line=298	name=room_again	type=Dictionary	value={}
+var	line=299	name=_host_reopens	type=bool	value=false
+var	line=300	name=_left_room	type=Dictionary	value={}
+var	line=301	name=room_rules	type=Dictionary	value={}
+var	line=302	name=_gchat_ms	type=int	value=0
+var	line=303	name=joined_rules	type=Dictionary	value={}
+var	line=304	name=joined_public	type=int	value=-1
+var	line=305	name=room_guest	type=Dictionary	value={}
+var	line=306	name=join_state	type=String	value=""
+var	line=307	name=room_notice	type=String	value=""
+var	line=308	name=_room_kicked	type=Dictionary	value={}
+var	line=309	name=_fail_n	type=int	value=0
+var	line=310	name=_up_ms	type=int	value=-1
+var	line=311	name=_want_ms	type=int	value=-1
+var	line=312	name=_refused_ms	type=int	value=0
+var	line=313	name=_ws	type=Object	class=WebSocketPeer	value=null
+var	line=314	name=_out_q	type=Array	elem=PackedByteArray	value=[]
+var	line=315	name=_out_tokens	type=float	value=30.0
+var	line=316	name=_out_ms	type=int	value=0
+var	line=317	name=_flush_due	type=bool	value=false
+var	line=318	name=_bye_after_flush	type=bool	value=false
+var	line=319	name=_wire_n	type=int	value=0
+var	line=320	name=_probe_n	type=int	value=0
+var	line=321	name=_heard_n	type=int	value=0
+var	line=322	name=_probe_ms	type=int	value=-100000
+var	line=323	name=relay_stall_drops	type=int	value=0
+var	line=325	name=_subs	type=Dictionary	value={}
+var	line=326	name=_echo_ts	type=int	value=0
+var	line=327	name=_echo_ms	type=int	value=0
+var	line=328	name=_rtt_ms	type=int	value=-100000
+var	line=329	name=_rtt_want_ms	type=int	value=-100000
+var	line=330	name=_lobby_heard_ms	type=int	value=-1000000
+var	line=331	name=_announce_due	type=bool	value=false
+var	line=332	name=_reply_owed	type=bool	value=false
+var	line=333	name=_announced_who	type=String	value=""
+var	line=334	name=_connected	type=bool	value=false
+var	line=335	name=_sent_connect	type=bool	value=false
+var	line=336	name=_rx	type=PackedByteArray	value=bytes:
+var	line=337	name=_rx_skip	type=int	value=0
+var	line=338	name=_pid	type=int	value=0
+var	line=339	name=_announce_t	type=float	value=0.0
+var	line=340	name=_retry_t	type=float	value=0.0
+var	line=341	name=_connect_t	type=float	value=0.0
+var	line=342	name=_want_lobby	type=bool	value=false
+var	line=343	name=_key	type=Object	class=CryptoKey	value=null
+var	line=344	name=_pk_pem	type=String	value=""
+var	line=345	name=_keygen	type=int	value=-1
+var	line=346	name=_keygen_out	type=Array	value=[]
+var	line=347	name=_made	type=Object	class=CryptoKey	value=null
+var	line=349	name=restore	type=Object	class=DeviceRestore	value=object:DeviceRestore
+var	line=350	name=_room	type=String	value=""
+var	line=351	name=_aes	type=PackedByteArray	value=bytes:
+var	line=352	name=_mac	type=PackedByteArray	value=bytes:
+var	line=353	name=_seq	type=int	value=0
+var	line=354	name=_their_seq	type=int	value=-1
+var	line=355	name=_join_t	type=float	value=0.0
+var	line=356	name=_announced_im	type=bool	value=false
+var	line=357	name=_outgoing	type=Dictionary	value={}
+var	line=358	name=_incoming	type=Dictionary	value={}
+var	line=359	name=_last_heard	type=int	value=0
+var	line=360	name=_last_live	type=int	value=0
+var	line=361	name=_inbox_budget	type=float	value=8.0
+var	line=362	name=_crypto	type=Object	class=Crypto	value=object:Crypto
+var	line=363	name=_dir_wants	type=Dictionary	value={}
+var	line=364	name=_dir_queue	type=Array	value=[]
+var	line=365	name=_hi_known	type=Array	value=[]
+var	line=366	name=_hi_new	type=Array	value=[]
+var	line=367	name=_hello_signers	type=Dictionary	value={}
+var	line=368	name=_hello_ts	type=int	value=0
+var	line=369	name=_card_t	type=float	value=0.0
+var	line=370	name=_card_sig	type=String	value=""
+var	line=371	name=_card_ts	type=int	value=0
+var	line=372	name=_join	type=Dictionary	value={}
+var	line=373	name=last_end_reason	type=String	value=""
+var	line=374	name=_last_rx_ms	type=int	value=0
+var	line=375	name=_frame_ms	type=int	value=-1
+var	line=376	name=_paused_unix	type=float	value=0.0
+var	line=377	name=_away_wall_ms	type=int	value=0
+var	line=378	name=_absent	type=bool	value=false
+var	line=379	name=_absent_ms	type=int	value=0
+var	line=380	name=_rejoin	type=bool	value=false
+var	line=381	name=_away_ids	type=Dictionary	value={}
+var	line=382	name=_back_ms	type=int	value=0
+const	line=383	name=REJOIN_WAIT_MS	type=int	value=6000
+var	line=384	name=_grace_override	type=int	value=0
+const	line=388	name=RESUME_V	type=int	value=2
+const	line=389	name=SEQ_RESERVE	type=int	value=2000
+const	line=390	name=RESUME_SAVE_MS	type=int	value=3000
+var	line=391	name=resumed	type=bool	value=false
+var	line=392	name=resume_note	type=Dictionary	value={}
+var	line=393	name=_seq_kept	type=int	value=0
+var	line=394	name=_resume_save_ms	type=int	value=-100000
+var	line=395	name=_in_match_unix	type=float	value=0.0
+var	line=396	name=_resume_emit	type=bool	value=false
+var	line=397	name=_resume_wait	type=bool	value=false
+var	line=400	name=rejoin_notice	type=Array	value=[]
+var	line=401	name=_resume_off	type=bool	value=false
+var	line=402	name=_accept_ms	type=int	value=0
+var	line=403	name=_session_ms	type=int	value=0
+var	line=404	name=_listen_ms	type=int	value=-1
+var	line=405	name=_peer_ka_ms	type=int	value=-100000
+var	line=406	name=_keep_t	type=float	value=0.0
+var	line=407	name=_pingreq_ms	type=int	value=0
+var	line=408	name=_peer_ping_t	type=float	value=0.0
+var	line=409	name=_peer_pings	type=Dictionary	value={}
+var	line=410	name=_ping_n	type=int	value=0
+var	line=411	name=_pong_budget	type=float	value=3.0
+var	line=412	name=_last_state	type=Array	value=[]
+var	line=413	name=_same_n	type=int	value=0
+var	line=414	name=_state_ms	type=int	value=0
+var	line=415	name=_chat_in	type=Array	value=[2.0,0]
+var	line=416	name=_chat_out_ms	type=int	value=0
+var	line=417	name=_voice_in	type=Array	value=[10.0,0]
+var	line=418	name=_gv_topic	type=String	value=""
+var	line=422	name=_vk	type=Dictionary	value={}
+var	line=423	name=_vkeys	type=Dictionary	value={}
+var	line=424	name=_vpks	type=Dictionary	value={}
+var	line=425	name=_fchat_ms	type=int	value=0
+var	line=428	name=direct	type=Object	class=NetDirect	value=null
+var	line=429	name=_direct_peer	type=bool	value=false
+var	line=430	name=_direct_sent	type=bool	value=false
+var	line=431	name=_direct_hello_n	type=int	value=0
+var	line=432	name=_direct_hello_t	type=float	value=0.0
+var	line=433	name=_direct_voice	type=bool	value=false
+var	line=434	name=_state_in_t	type=int	value=-1
+var	line=435	name=relay_states_out	type=int	value=0
+var	line=436	name=relay_states_in	type=int	value=0
+const	line=440	name=PAIRS_MAX	type=int	value=7
+var	line=441	name=_pairs	type=Dictionary	value={}
+var	line=442	name=_pair_meta	type=Dictionary	value={}
+var	line=443	name=pair_states_in	type=int	value=0
+var	line=444	name=state_counts	type=Dictionary	value={}
+var	line=445	name=relay_voice_out	type=int	value=0
+var	line=446	name=_voice_held	type=Dictionary	value={}
+var	line=447	name=_voice_held_ms	type=int	value=0
+const	line=450	name=MARKER_MS	type=int	value=15000
+const	line=451	name=MARKER_EVERY_MS	type=int	value=2000
+const	line=452	name=MARKER_MAX_M	type=float	value=80.0
+var	line=453	name=markers	type=Dictionary	value={}
+var	line=454	name=_marker_out_ms	type=int	value=-100000
+var	line=455	name=seeking	type=bool	value=false
+var	line=456	name=quick_seen	type=Dictionary	value={}
+var	line=462	name=session_team	type=Dictionary	value={}
+var	line=463	name=seek_team	type=int	value=0
+var	line=469	name=play_again	type=Dictionary	value={}
+const	line=470	name=QUICK_SEEN_MAX	type=int	value=64
+const	line=473	name=QUICK_TIMEOUT_MS	type=int	value=5000
+const	line=478	name=SEEK_KIND	type=String	value="seek2"
+const	line=479	name=GSEEK_KIND	type=String	value="gseek2"
+var	line=480	name=invite_unanswered	type=bool	value=false
+var	line=481	name=_seek_c	type=String	value=""
+var	line=482	name=_seek_c0	type=String	value=""
+var	line=483	name=_seek_c_ms	type=int	value=0
+var	line=484	name=_seek_ts	type=int	value=0
+var	line=485	name=_seek_heard	type=Dictionary	value={}
+const	line=486	name=SEEK_UNLISTED_MS	type=int	value=8000
+const	line=497	name=GROUP_MAX	type=int	value=4
+const	line=498	name=GROUP_BEAT_S	type=float	value=3.0
+const	line=499	name=GROUP_TIMEOUT_MS	type=int	value=12000
+const	line=504	name=GROUP_SLOW_BEAT_S	type=float	value=10.0
+const	line=505	name=GROUP_SLOW_TIMEOUT_MS	type=int	value=35000
+const	line=506	name=GROUP_RATE	type=float	value=6.0
+const	line=507	name=MULTI_RATE	type=float	value=120.0
+var	line=508	name=group	type=Dictionary	value={}
+var	line=509	name=search_found	type=int	value=0
+var	line=510	name=search_needed	type=int	value=0
+var	line=511	name=session_multi	type=bool	value=false
+var	line=512	name=session_roster	type=Array	value=[]
+var	line=513	name=session_host_id	type=String	value=""
+var	line=514	name=_grp	type=Dictionary	value={}
+var	line=515	name=_ginv	type=Dictionary	value={}
+var	line=516	name=_multi	type=Dictionary	value={}
+var	line=517	name=_buckets	type=Dictionary	value={}
+const	line=518	name=BUCKETS_MAX	type=int	value=512
+const	line=2926	name=PK_LEN	type=int	value=451
+const	line=2927	name=PK_PATTERN	type=String	value="^-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA[g-z0-9+/][A-Za-z0-9+/]{19}\\n(?:[A-Za-z0-9+/]{64}\\n){5}[A-Za-z0-9+/][Qw]IDAQAB\\n-----END PUBLIC KEY-----\\n\\z"
+static	line=2929	name=_pk_rx	type=RegEx	value=null
+static	line=2932	name=key_texts_strict	type=bool	value=true
+const	line=2986	name=CAREER_KEYS	type=Array	value=["matches","wins","kills","kd","hs"]
+const	line=5204	name=GVK_EVERY_MS	type=int	value=3000
+const	line=5205	name=GVK_FOR_MS	type=int	value=30000
+const	line=5413	name=GROUP_JOIN_S	type=float	value=1.0
+const	line=5707	name=CODE_ASK_S	type=float	value=1.5
+const	line=5708	name=CODE_WAIT_MS	type=int	value=8000
+const	line=5709	name=CODE_TRIES_MAX	type=int	value=5
+const	line=5710	name=CODE_RATE	type=float	value=4.0
+const	line=5711	name=CODE_LEN	type=int	value=10
+const	line=5712	name=CODE_STRETCH	type=int	value=10000
+var	line=5713	name=my_code	type=String	value=""
+var	line=5714	name=code_join	type=bool	value=false
+var	line=5715	name=code_state	type=String	value=""
+var	line=5716	name=_cjoin	type=Dictionary	value={}
+var	line=5717	name=_code_topic	type=String	value=""
+var	line=5718	name=_code_keys	type=Dictionary	value={}
+var	line=5719	name=_code_tries	type=Array	value=[]
+var	line=5720	name=_code_kicked	type=Dictionary	value={}
+const	line=5723	name=CODE_ASK_WAIT_MS	type=int	value=20000
+const	line=5724	name=CODE_ASKS_MIN	type=int	value=3
+var	line=5725	name=code_asks	type=Dictionary	value={}
+var	line=5726	name=_code_ask_times	type=Array	value=[]
+const	line=6073	name=MM_SEEK_S	type=float	value=2.0
+const	line=6074	name=MM_ALONE_S	type=float	value=6.0
+const	line=6075	name=MM_SEEN_MS	type=int	value=6000
+const	line=6076	name=MM_ACCEPT_MS	type=int	value=15000
+const	line=6077	name=MM_SNUB_MS	type=int	value=20000
+const	line=6078	name=MM_SNUB_MAX_MS	type=int	value=320000
+const	line=6079	name=MM_DECIDE_MS	type=int	value=6000
+const	line=6080	name=MM_NONCE_S	type=float	value=10.0
+const	line=6081	name=MM_UNITS_MAX	type=int	value=24
+var	line=6085	name=_mm	type=Dictionary	value={}
+const	line=7058	name=MK_EVERY_MS	type=int	value=2000
+const	line=7059	name=MK_FOR_MS	type=int	value=30000
+const	line=7060	name=MK_TAG	type=int	value=8
+const	line=7061	name=MK_MAX_W	type=int	value=8
+const	line=7064	name=BYE_WAIT_MS	type=int	value=3000
+const	line=7067	name=HOLD_KINDS	type=Array	value=["ev","chat","tc","qc","tq","stk","tm"]
+const	line=7068	name=HOLD_MAX	type=int	value=24
