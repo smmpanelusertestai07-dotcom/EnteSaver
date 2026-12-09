@@ -582,7 +582,8 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
   dangerous), with the game's words for the wallets: DEPOSIT (COINS) and WINNING (DIAMONDS). Every
   change is asked in a sheet first (what will happen, then YES) and ends with a message (one at a
   time: a new one takes the last one's place at once, so they never pile up over the page; on a
-  phone over the bottom bar, not over the page, and at the top when it would hide what has the
+  phone just above the bottom bar, never over it (one tap on a tab opens that page), in a sheet
+  just above its CANCEL and YES, never over them, and at the top when it would hide what has the
   keyboard; gone after 4 seconds, a problem after 8, or at a tap, which its X shows; a copy says
   only its button's check, and a screen reader the words); the keyboard then stays where it was
   (the button pressed, or its copy on the page drawn again, else the page title); its icons are

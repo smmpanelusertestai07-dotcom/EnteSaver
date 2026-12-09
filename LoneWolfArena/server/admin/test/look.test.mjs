@@ -131,7 +131,12 @@ describe('THE WEB LOOK (design/SERVER.txt): the panel takes the site\'s design s
   test('every token used is set in :root, and every token set is used', () => {
     const set = new Set(RULES.filter((r) => r.sel === ':root').flatMap((r) => r.decls.map(([p]) => p)).filter((p) => p.startsWith('--')));
     const used = new Set(RULES.flatMap((r) => r.decls.flatMap(([, v]) => [...v.matchAll(/var\((--[a-z0-9-]+)/g)].map((x) => x[1]))));
-    used.delete('--n'); // (set by panel.js on a big number: fit())
+    // (set by panel.js: --n on a big number, fit(); --toast-lift and --toast-top on the message in
+    // an open sheet, place())
+    for (const t of ['--n', '--toast-lift', '--toast-top']) {
+      assert.ok(JS.includes(`'${t}'`), `panel.js sets ${t}`);
+      used.delete(t);
+    }
     assert.ok(set.size > 60, `${set.size} tokens`);
     for (const t of used) assert.ok(set.has(t), `${t} is used but never set`);
     for (const t of set) assert.ok(used.has(t), `${t} is set but never used`);

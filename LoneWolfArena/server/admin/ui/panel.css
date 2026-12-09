@@ -597,12 +597,13 @@ button {
 
 /* ---------------------------------------------------------------- the message after a change */
 
-/* one at a time (panel.js toast()). On a phone it lies over the tab bar, not over the page: what
-   was just changed stays in sight, and the next request's PAID stays free to tap. */
+/* one at a time (panel.js toast()). On a phone it lies just above the tab bar, never over it: one
+   tap on a tab opens that page at once. In an open sheet it lies just above the sheet's foot, never
+   over CANCEL or YES: panel.js place() lifts it by what it would cover (--toast-lift). */
 .toasts {
   position: fixed;
   right: var(--s-2);
-  bottom: calc(var(--safe-b) + var(--s-2));
+  bottom: calc(var(--tabbar) + var(--safe-b) + var(--s-2) + var(--toast-lift, 0px));
   left: var(--s-2);
   z-index: 70;
   display: flex;
@@ -611,9 +612,10 @@ button {
   pointer-events: none;
 }
 
-/* (while what has the keyboard would be under it: at the top of the screen, under the title) */
+/* (while what has the keyboard would be under it: at the top of the screen, under the title; in a
+   sheet under the sheet's head, --toast-top) */
 .toasts.up {
-  top: calc(var(--bar) + var(--s-2));
+  top: calc(var(--toast-top, var(--bar)) + var(--s-2));
   bottom: auto;
 }
 
@@ -624,7 +626,7 @@ button {
   gap: var(--s-3);
   width: 100%;
   max-width: 440px;
-  min-height: calc(var(--tabbar) - var(--s-4));
+  min-height: var(--tap);
   padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3);
   border: 1px solid var(--line-2);
   border-left: 4px solid var(--good);
@@ -667,14 +669,14 @@ button {
 @media (min-width: 900px) {
   .toasts {
     right: var(--s-6);
-    bottom: var(--s-6);
+    bottom: calc(var(--s-6) + var(--toast-lift, 0px));
     left: auto;
     align-items: flex-end;
     width: 420px;
   }
 
   .toasts.up {
-    top: calc(var(--bar) + var(--s-3));
+    top: calc(var(--toast-top, var(--bar)) + var(--s-3));
   }
 }
 

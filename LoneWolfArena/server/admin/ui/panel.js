@@ -565,16 +565,14 @@
   // ---------------------------------------------------------------- toasts
   // The message after a change: one at a time, so messages never pile up over the page (a new one
   // takes the last one's place at once; the live region stays, so a screen reader reads the new
-  // one); gone after 4 seconds (a problem: 8) or at a tap, which its X shows. On a phone it lies
-  // over the tab bar, not over the page (panel.css). Inside the open sheet while there is one: a
-  // modal dialog covers everything else.
+  // one); gone after 4 seconds (a problem: 8) or at a tap, which its X shows. Inside the open sheet
+  // while there is one: a modal dialog covers everything else. Its place: see place().
   //   kind: 'good', 'bad', or 'quiet': for a screen reader only (the copy button shows its own check)
   const toastBox = h('div.toasts', { role: 'status', 'aria-live': 'polite' });
 
   function toast(text, kind = 'good') {
     const host = document.querySelector('dialog.sheet[open]') || document.body;
     if (toastBox.parentNode !== host) host.append(toastBox);
-    toastBox.classList.remove('up');
     const bad = kind === 'bad';
     const t = kind === 'quiet' ? h('p.sr', { text }) : h('div.toast', { cls: bad ? 'toast-bad' : '' }, icon(bad ? 'alert' : 'check'), h('span', { text }), icon('x', 'toast-x'));
     toastBox.replaceChildren(t);
@@ -587,20 +585,37 @@
       clearTimeout(timer);
       end();
     });
-    clearOf(document.activeElement);
+    place();
   }
 
-  // What has the keyboard is never under the message: while it would be (after a change the
-  // keyboard goes back to the page, maybe to a button under the message), the message waits at the
-  // top of the screen, and it comes back down once the keyboard moves on (another page: its title).
-  // The box's place is measured, not the message's own: that one starts 12 px lower (it rises).
-  function clearOf(el) {
-    if (!toastBox.querySelector('.toast') || !(el instanceof Element) || el === document.body || toastBox.contains(el)) return;
+  // Where the message lies. On a phone just above the tab bar (panel.css), never over it: one tap
+  // on a tab opens that page at once. In an open sheet just above the sheet's foot, never over
+  // CANCEL or YES: it is lifted by what it would cover (--toast-lift). What has the keyboard is
+  // never under it: while it would be (after a change the keyboard goes back to the page, maybe to
+  // a button under the message), the message waits at the top of the screen, under the title (in
+  // a sheet: under the sheet's head, --toast-top), and it comes back down once the keyboard moves
+  // on (another page: its title). The box's place is measured, not the message's own: that one
+  // starts 12 px lower (it rises).
+  const meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  function place(el = document.activeElement) {
+    const st = toastBox.style;
     toastBox.classList.remove('up');
-    const [a, b] = [toastBox.getBoundingClientRect(), el.getBoundingClientRect()];
-    if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) toastBox.classList.add('up');
+    st.removeProperty('--toast-lift');
+    st.removeProperty('--toast-top');
+    if (!toastBox.querySelector('.toast')) return;
+    const dlg = toastBox.closest('dialog.sheet');
+    if (dlg) {
+      const box = toastBox.getBoundingClientRect();
+      const f = dlg.querySelector('.sheet-foot').getBoundingClientRect();
+      const top = f.top - parseFloat(getComputedStyle(toastBox).getPropertyValue('--s-2')); // (a gap above it)
+      if (meet(box, { left: f.left, right: f.right, top, bottom: f.bottom })) st.setProperty('--toast-lift', `${box.bottom - top}px`);
+      st.setProperty('--toast-top', `${dlg.querySelector('.sheet-head').getBoundingClientRect().bottom}px`);
+    }
+    if (!(el instanceof Element) || el === document.body || toastBox.contains(el)) return;
+    if (meet(toastBox.getBoundingClientRect(), el.getBoundingClientRect())) toastBox.classList.add('up');
   }
-  document.addEventListener('focusin', (ev) => clearOf(ev.target));
+  document.addEventListener('focusin', (ev) => place(ev.target));
+  window.addEventListener('resize', () => place());
 
   // ---------------------------------------------------------------- sheets
   const sheets = new Set();
@@ -651,10 +666,12 @@
       if (s.closed || (s.busy && !force)) return;
       s.closed = true;
       sheets.delete(s);
-      if (toastBox.parentNode === dlg) document.body.append(toastBox);
+      const moved = toastBox.parentNode === dlg;
+      if (moved) document.body.append(toastBox);
       if (dlg.open) dlg.close();
       dlg.remove();
       if (!sheets.size) root.classList.remove('modal-open');
+      if (moved) place(); // (the message stays: on the page now)
       if (!force && opener && opener.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
       else if (force) {
         // (after a change: once the page shows it, see focusBack)

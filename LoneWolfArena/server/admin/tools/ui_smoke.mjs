@@ -22,10 +22,11 @@
 // inside a word, field showing its hint and its error at once, chosen tab or chip out of sight in
 // its strip (and on a tablet or desktop a player's tab), control with no name for a screen
 // reader, section with no heading, more than one message (toast) at once, one without its X, over
-// what has the keyboard or that a tap does not close, a copy that shows a message (its button
-// says it), HOME on a phone whose MONEY IN THE GAME or DOWNLOADS is not one card, SETTINGS that
-// says what old games do on the page and not with CHANGE, or a database that does not show what
-// the page said it did. Screenshots of every step go to --out for a person to look at.
+// what has the keyboard, the bottom bar or an open sheet's CANCEL and YES (a finger's tap on HOME
+// while one shows must open HOME), or that a tap does not close, a copy that shows a message (its
+// button says it), HOME on a phone whose MONEY IN THE GAME or DOWNLOADS is not one card, SETTINGS
+// that says what old games do on the page and not with CHANGE, or a database that does not show
+// what the page said it did. Screenshots of every step go to --out for a person to look at.
 //
 // Needs Playwright (the npm package "playwright") and Chrome or Chromium on the machine; neither is
 // a dependency of this project. CHROME=<path> picks the browser (default: Playwright's own
@@ -366,8 +367,10 @@ async function check(page, tag, out, name, fullPage = true) {
 const title = (page, name) => page.getByRole('heading', { level: 1, name, exact: true }).waitFor();
 const sheet = (page, name) => page.getByRole('dialog', { name, exact: true });
 // the message after a change: there, alone (a new one takes the last one's place at once), with
-// its X, and never over what has the keyboard once the page is drawn again (the button pressed,
-// or the next one: the owner's next tap)
+// its X, never over what has the keyboard once the page is drawn again (the button pressed, or the
+// next one: the owner's next tap), and never over what must stay in reach while it shows: a tap on
+// a tab of the bottom bar, or on the open sheet's CANCEL and YES, reaches it (Playwright's own
+// click would only wait for the message to go: the middle of each is tried as a finger would)
 async function toast(page, text) {
   const t = page.locator('.toasts .toast').filter({ hasText: text }).first();
   await t.waitFor();
@@ -384,6 +387,19 @@ async function toast(page, text) {
     return over ? `${f.tagName.toLowerCase()} "${(f.getAttribute('aria-label') || f.textContent || '').trim().slice(0, 30)}"` : '';
   });
   assert.equal(under, '', `the message "${text}" lies over what has the keyboard`);
+  const hidden = await page.evaluate(() => {
+    if (!document.querySelector('.toasts .toast')) return ['(the message went before it was tried)'];
+    const open = document.querySelector('dialog.sheet[open]');
+    const keep = open ? [...open.querySelectorAll('.sheet-foot button')] : [...document.querySelectorAll('nav.tabbar a, nav.tabbar button')];
+    const out = [];
+    for (const el of keep.filter((x) => x.checkVisibility())) {
+      const r = el.getBoundingClientRect();
+      const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!at || !el.contains(at)) out.push(`${(el.getAttribute('aria-label') || el.textContent).trim()}: a tap reaches ${at && at.closest('.toast') ? 'the message' : at ? at.tagName.toLowerCase() : 'nothing'}`);
+    }
+    return out;
+  });
+  assert.deepEqual(hidden, [], `while "${text}" shows, the bottom bar and the sheet's buttons stay in reach`);
 }
 const tab = (page, name) => page.locator('nav.tabbar').getByRole('link', { name }).click();
 // where the keyboard is: "button ADD", "h1 PLAYER" (never "body": a keyboard or screen reader user
@@ -479,6 +495,18 @@ async function phone(browser, base, origin, env, d, out) {
   await ravi.getByRole('button', { name: 'PAID', exact: true }).click();
   s = sheet(page, 'MARK AS PAID');
   await s.getByLabel(/NOTE/).fill('UTR 998877665544');
+  // a browser that refuses the clipboard: the copy's message (a problem: 8 s) inside the sheet
+  // leaves its CANCEL and YES in reach
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error('refused'));
+    document.execCommand = () => false;
+  });
+  await s.getByRole('button', { name: 'Copy the UPI id' }).click();
+  await toast(page, 'Copying did not work here: select the UPI id and copy it.');
+  await page.evaluate(() => {
+    delete navigator.clipboard.writeText;
+    delete document.execCommand;
+  });
   await check(page, tag, out, '06-withdrawal-done', false);
   await s.getByRole('button', { name: 'YES, I PAID IT' }).dblclick();
   await toast(page, 'Marked as paid: ₹100 to ravi.kumar@ybl.');
@@ -714,7 +742,11 @@ async function phone(browser, base, origin, env, d, out) {
   await s.getByRole('button', { name: 'YES, SAVE' }).click();
   await toast(page, 'MAINTENANCE saved. Phones follow');
   assert.equal(q1(env, "SELECT v FROM config WHERE k = 'maintenance'").v, JSON.stringify('Back at 9 PM'));
-  await tab(page, 'HOME');
+  // one tap of a finger on HOME while the message shows opens HOME (it never only closes the message)
+  const home = await page.locator('nav.tabbar').getByRole('link', { name: 'HOME' }).boundingBox();
+  assert.equal(await page.locator('.toasts .toast').count(), 1, 'the message still shows');
+  await page.touchscreen.tap(home.x + home.width / 2, home.y + home.height / 2);
+  await title(page, 'HOME');
   await page.getByText('MAINTENANCE: COINS CLOSED').waitFor();
   await check(page, tag, out, '20-home-closed');
   await page.getByRole('link', { name: 'CHANGE IN SETTINGS' }).first().click();
