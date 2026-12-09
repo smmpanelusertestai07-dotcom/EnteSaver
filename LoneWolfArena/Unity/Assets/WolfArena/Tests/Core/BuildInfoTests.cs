@@ -5,6 +5,9 @@ using WolfArena.Core;
 
 namespace WolfArena.Core.Tests
 {
+    /// <summary>A golden suite (the Godot game's version and package): the goldens APK runs it on a phone, under
+    /// IL2CPP and in German (PLAN 3.6).</summary>
+    [Category("Golden")]
     public class BuildInfoTests
     {
         [Test]

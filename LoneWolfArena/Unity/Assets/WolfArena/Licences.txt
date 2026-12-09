@@ -124,7 +124,8 @@ Resources/Art/props/*.glb, Resources/Audio/* (sounds and music), Resources/Boot/
   Made for this game with the scripts in the Godot game's source (the boot splash: tools/media/make_icon.py):
   ours. Copied unchanged from the Godot game (assets/props, assets/audio, assets/ui).
 
-NOT SHIPPED (the Editor and the tests only)
+NOT SHIPPED (the Editor and the tests only; the goldens APK, the golden runner's test app that only the
+integrator's test phones get (PLAN 3.6), also holds the Test Framework's UnityEngine.TestRunner and NUnit)
 
 com.unity.test-framework 1.6.0, com.unity.test-framework.performance 3.7.0 (Perfolizer inside: MIT),
 com.unity.nuget.mono-cecil 1.11.6 (Mono.Cecil itself: MIT)

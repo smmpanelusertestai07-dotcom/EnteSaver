@@ -1,9 +1,12 @@
+using System;
 using NUnit.Framework;
 using WolfArena.Server;
 
 namespace WolfArena.Server.Tests
 {
-    /// <summary>Ported from tests/server_unit.gd (_signing, _base_path).</summary>
+    /// <summary>Ported from tests/server_unit.gd (_signing, _base_path). A golden suite: the goldens APK runs it on
+    /// a phone, under IL2CPP and in German (PLAN 3.6).</summary>
+    [Category("Golden")]
     public class Wa1Tests
     {
         const string EmptySha = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
@@ -15,7 +18,7 @@ namespace WolfArena.Server.Tests
             // (of "" for a GET), no LF at the end"
             string text = Wa1.SignedText("GET", "/v1/lobby?since=5", 1700000000123L, "");
             Assert.That(text, Is.EqualTo("WA1\nGET\n/v1/lobby?since=5\n1700000000123\n" + EmptySha));
-            Assert.That(text.EndsWith("\n"), Is.False);
+            Assert.That(text.EndsWith("\n", StringComparison.Ordinal), Is.False);
         }
 
         [Test]

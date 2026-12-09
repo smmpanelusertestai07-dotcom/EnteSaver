@@ -6,6 +6,7 @@ WHERE THINGS ARE
     .gdignore                            keeps the Godot editor and CI out of this folder (must stay)
     Assets/WolfArena/Scripts/<Area>/     the code: one assembly per folder, WolfArena.<Area>.asmdef
     Assets/WolfArena/Tests/<Area>/       its tests: WolfArena.<Area>.Tests.asmdef
+    Assets/WolfArena/Tests/GoldenRunner/ the IL2CPP golden runner of the goldens APK (core's: GOLDEN SUITES)
     Assets/WolfArena/Resources           what code loads by name at run time (Resources.Load; it all ships):
                                          Art/character, Art/props (the Godot game's GLB models), Audio
                                          (its sounds), Fonts (its fonts), Boot (its boot splash), same file
@@ -35,10 +36,19 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       Unity Test Framework (editmode by default). The filter is Unity's -testFilter: a test's full
       name, a namespace or class, or a regular expression; several separated by ";". Prints the counts
       and each failure with its message and our lines of the stack trace.
-  uwrun apk <worktree> <out.apk>
+  uwrun apk <worktree> <out.apk> [goldens]
       A debug-key APK, through the Unity CLI's build command: one to two minutes with a warm slot; a
       slot's first build compiles IL2CPP for both ABIs (about 8 minutes). Gradle's downloads (the
       Android Gradle plugin, AndroidX) are cached in the Gradle home the slots share.
+      goldens: the GOLDENS APK instead (PLAN 3.6), com.lonewolf.arena.unity.goldens, ARM64 only, a
+      development build: the golden runner's test app, which runs the golden suites of the engine-free
+      test assemblies on a phone, under IL2CPP and in German (CODE AND TESTS: GOLDEN SUITES). For that
+      build only, in the slot (never in the worktree), uwrun builds those test assemblies and the
+      runner's for the phone, and the build packs Goldens/ into the APK; uwrun delivers it only when it
+      holds the runner, every test assembly and golden file it names, and ARM64 code alone. A slot's
+      first goldens build compiles IL2CPP once more, for a development player (about 11 minutes on a
+      busy machine; then about 3). About 55 MB; delete it once it is on the phone. Only the
+      integrator installs it on a phone.
   uwrun shot <worktree> <scene> <out.png> [w h]
       One scene as the player sees it, in a PNG (the Unity half of a screenshot pair with the Godot
       game's screens, PLAN 7): the Editor in batch mode WITH graphics (OpenGL core on Mesa's llvmpipe,
@@ -91,6 +101,14 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
     UW_ENV=<env.sh> Tools/test_build_apk.sh [debug.apk]
                                      build_apk.sh's tests with a throwaway key on a debug APK from
                                      `uwrun apk` (seconds, no Unity): after any change to build_apk.sh
+    uwrun apk <worktree> <out.apk> goldens
+                                     the goldens APK (from the integration worktree: every lane's suites
+                                     and Goldens/); on a phone, installed through the owner's download page:
+        logcat -c; am start -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+            com.lonewolf.arena.unity.goldens
+        logcat -d -s Unity           its "[LoneWolf] golden ..." lines, the last "ALL PASS n / FAIL 0 (...)"
+                                     (seconds; the app stays open, the lines on its screen). A FAIL line
+                                     names the suite and its first failure: it goes to the lane of the suite
     UW_ENV=<env.sh> Tools/install_uwrun.sh
                                      installs this worktree's uwrun.sh as the machine's `uwrun`: run it
                                      after a change to uwrun.sh is merged (it runs the self-test first)
@@ -213,8 +231,9 @@ ASSEMBLIES AND LAYERS
   - Net, Game, UI and App use the engine. App is the top: the scenes' entry points.
   - WolfArena.Editor (Scripts/Editor) is Editor-only: ProjectSetup, BuildTools (uwrun's entry points)
     and AndroidManifestSetup (what the manifest needs beyond PlayerSettings: no app backup).
-  - Test assemblies: UNITY_INCLUDE_TESTS only, never in the APK. EditMode tests have
+  - Test assemblies: UNITY_INCLUDE_TESTS only, never in the game's APK. EditMode tests have
     "includePlatforms": ["Editor"]; PlayMode tests (scenes, frames, coroutines) have [] (see App.Tests).
+    The goldens APK holds the engine-free areas' test assemblies: uwrun builds them for it, in its slot only.
 
 ADD AN ASSEMBLY (example: WolfArena.Game.Bots, a part of the Game area)
   1. Assets/WolfArena/Scripts/Game.Bots/WolfArena.Game.Bots.asmdef: copy a neighbour's; "name" is the
@@ -238,6 +257,22 @@ CODE AND TESTS
   - Port the Godot game's behaviour exactly: the same values, timings, texts and colours; name the .gd
     file it comes from in a comment where that helps the next reader.
   - Every ported rule gets a test; an engine-free one runs under dotnet too.
+  - GOLDEN SUITES (PLAN 3.6): a test class of an engine-free test assembly that checks our code against values
+    made outside it (Goldens/<Area> from the Godot game at the pin, or another tool's numbers) is marked
+    [Category("Golden")] (on the class; or on single tests). The goldens APK runs exactly those, on a phone,
+    under IL2CPP, with the app's culture de-DE (the phone's settings are never changed), so such a suite
+    needs nothing but plain .NET and its files under Goldens/: no network, no Godot game sources, no
+    UnityEngine, nothing written outside a temporary folder (Path.GetTempPath(): on the phone a folder of
+    the runner's own, which RunnerChecks checks takes a file). It finds Goldens/ by walking up from
+    Directory.GetCurrentDirectory() (the runner unpacks Goldens/ into its current folder; in Unity the
+    project folder, under dotnet the bin folder). TestContext.CurrentContext.TestDirectory and
+    AppContext.BaseDirectory may answer differently under IL2CPP: the runner's own suite (RunnerChecks)
+    logs what they answer on the phone. One logcat line per suite (tag Unity), then all of them together:
+        [LoneWolf] golden <suite> PASS n / FAIL n <first failure>
+        [LoneWolf] golden ALL PASS n / FAIL n (k suites, m test assemblies, de-DE, IL2CPP, t s)
+    The runner (Tests/GoldenRunner, tested by Tests/Editor/GoldenRunnerTests) and its build
+    (Scripts/Editor/GoldenBuild.cs) are core's. Its own suite and GoldenRunnerTests' sample suites are
+    explicit: `uwrun test` counts them as skipped (they run only inside the runner and those tests).
   - Per-frame code allocates nothing (no LINQ, no string building, no new lists each frame): the game
     runs on low and mid phones at 60 FPS.
   - Physics is Godot's (ProjectSetup sets it, Check and ProjectSetupTests hold it; Layers.cs says more):

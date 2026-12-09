@@ -20,7 +20,12 @@
 #    delivers its PNG only outside the slots and the repository, deletes what the game wrote outside the
 #    slot however the run ends (and nothing else), puts Unity's file of the game view's sizes back as it
 #    was (the next shot, when uwrun was killed), runs one at a time, and refuses what it cannot do (exit 2)
-#    without starting an Editor.
+#    without starting an Editor;
+#  - the goldens APK (uwrun apk ... goldens) changes the slot only, for its build: the engine-free areas' test
+#    assemblies and the golden runner's are built for the phone, every other test assembly stays in the
+#    Editor, the worktree never changes and the next run's slot is the worktree's again; the APK is delivered
+#    only when it holds the runner, every test assembly and golden file its run.txt names and ARM64 code
+#    alone; a worktree without the runner is refused before any Editor starts.
 # Exit code 0: all passed; 1: a check failed (each printed).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
@@ -119,13 +124,18 @@ case "${FAKE_MODE:-ok}" in
 esac
 exit 0
 EOF
-# The Unity CLI stand-in: `build <project> ... --output <apk> --log-file <log>`; FAKE_MODE leak also writes
-# Bee's input data with a keystore password, as Unity does for a build signed with a custom keystore.
+# The Unity CLI stand-in: `build <project> ... --execute-method <method> --output <apk> --log-file <log>`;
+# FAKE_MODE leak also writes Bee's input data with a keystore password, as Unity does for a build signed with
+# a custom keystore. With FAKE_CLI_SEEN it records the method and the slot's test assemblies' platforms as
+# the build saw them ("<name> all" or "<name> Editor"). BuildGoldensApk writes a goldens APK (a zip): the
+# runner's run.txt (one test assembly, one golden file), that file, IL2CPP's metadata naming the assemblies
+# and an ARM64 library; FAKE_MODE norunner leaves the runner out of the metadata, short packs the golden file
+# a byte short, armv7 adds ARMv7 code.
 cat > "$T/fake/unity-cli" << 'EOF'
 #!/bin/bash
-proj="$2" out="" log=""
+proj="$2" out="" log="" method=""
 while [ $# -gt 0 ]; do
-  case "$1" in --output) out="$2"; shift ;; --log-file) log="$2"; shift ;; esac
+  case "$1" in --output) out="$2"; shift ;; --log-file) log="$2"; shift ;; --execute-method) method="$2"; shift ;; esac
   shift
 done
 echo "WOLFARENA apk Succeeded: $out" >> "$log"
@@ -135,8 +145,42 @@ if [ "${FAKE_MODE:-ok}" = leak ]; then
 else
   echo '{"GradleProjectCreateInfo":{"UseCustomKeystore":false,"KeystorePassword":""}}' > "$proj/Library/Bee/Player1-inputdata.json"
 fi
-echo "apk" > "$out"
+if [ -n "${FAKE_CLI_SEEN:-}" ]; then
+  { echo "method=$method"; python3 "${0%/*}/asmdefs.py" "$proj/Assets/WolfArena/Tests"; } > "$FAKE_CLI_SEEN"
+fi
+case "$method" in
+  *.BuildGoldensApk) python3 "${0%/*}/goldens_apk.py" "$out" "${FAKE_MODE:-ok}" ;;
+  *) echo "apk" > "$out" ;;
+esac
 exit 0
+EOF
+cat > "$T/fake/asmdefs.py" << 'EOF'
+import glob
+import json
+import os
+import sys
+
+for path in sorted(glob.glob(os.path.join(sys.argv[1], "*", "*.Tests.asmdef"))):
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    print(data["name"], ",".join(data.get("includePlatforms", [])) or "all")
+EOF
+cat > "$T/fake/goldens_apk.py" << 'EOF'
+import sys
+import zipfile
+
+out, mode = sys.argv[1], sys.argv[2]
+golden = b'{"probe": 1}'
+names = ["WolfArena.GoldenRunner.Tests", "nunit.framework", "WolfArena.Core.Tests"]
+if mode == "norunner":
+    names.remove("WolfArena.GoldenRunner.Tests")
+with zipfile.ZipFile(out, "w") as apk:
+    apk.writestr("assets/GoldenRunner/run.txt", "wolfarena goldens 1\nassembly WolfArena.Core.Tests\nfile 12 Core/probe.json\n")
+    apk.writestr("assets/GoldenRunner/Goldens/Core/probe.json", golden[:-1] if mode == "short" else golden)
+    apk.writestr("assets/bin/Data/Managed/Metadata/global-metadata.dat", "\0".join(names))
+    apk.writestr("lib/arm64-v8a/libil2cpp.so", "code")
+    if mode == "armv7":
+        apk.writestr("lib/armeabi-v7a/libil2cpp.so", "code")
 EOF
 chmod 755 "$T/fake/Unity" "$T/fake/unity-cli"
 export UW_ENV="$T/env.sh"
@@ -458,6 +502,74 @@ check "a shot does not start below the free disk limit either (exit 3)" test "$r
 check "it says why" grep -qF "only 1.0 GB free on the disk of $T/slots" <<< "$out"
 check "the refused shots left nothing" gone "$T/shots/x.png" "$SLOT/uwrun-shot.data" "$T/slots/shot-sizes" "$GAME"
 check "and the game view sizes as they were" cmp -s "$SIZES" "$T/sizes.before"
+
+# 11. The goldens APK (uwrun apk <worktree> <out.apk> goldens). In the slot only, for its build: the test
+#     assemblies of the engine-free areas (Scripts/<Area>'s asmdef has noEngineReferences) and the runner's
+#     (Tests/GoldenRunner) are built for the phone, every other test assembly stays in the Editor; the worktree
+#     never changes and the next run's mirror puts the slot back. The APK is delivered only when it holds what
+#     its run.txt names, and ARM64 code alone; a worktree without the runner is refused before the build, and
+#     an unknown kind of APK is a usage error. (The CLI stand-in records what the build saw in $T/cli.seen.)
+A="$P/Assets/WolfArena"
+mkdir -p "$A/Scripts/Core" "$A/Scripts/App" "$A/Scripts/Editor" "$A/Tests/Core" "$A/Tests/App" "$A/Tests/Editor" "$A/Tests/GoldenRunner"
+echo '{ "name": "WolfArena.Core", "noEngineReferences": true }' > "$A/Scripts/Core/WolfArena.Core.asmdef"
+echo '{ "name": "WolfArena.App", "noEngineReferences": false }' > "$A/Scripts/App/WolfArena.App.asmdef"
+echo '{ "name": "WolfArena.Editor", "includePlatforms": ["Editor"] }' > "$A/Scripts/Editor/WolfArena.Editor.asmdef"
+echo '{ "name": "WolfArena.Core.Tests", "includePlatforms": ["Editor"], "excludePlatforms": [] }' > "$A/Tests/Core/WolfArena.Core.Tests.asmdef"
+echo '{ "name": "WolfArena.App.Tests", "includePlatforms": [], "excludePlatforms": [] }' > "$A/Tests/App/WolfArena.App.Tests.asmdef"
+echo '{ "name": "WolfArena.Editor.Tests", "includePlatforms": ["Editor"], "excludePlatforms": [] }' > "$A/Tests/Editor/WolfArena.Editor.Tests.asmdef"
+echo '{ "name": "WolfArena.GoldenRunner.Tests", "includePlatforms": ["Editor"], "excludePlatforms": [] }' \
+  > "$A/Tests/GoldenRunner/WolfArena.GoldenRunner.Tests.asmdef"
+worktree_sum() { (cd "$P" && find Assets -type f -exec md5sum {} + | sort | md5sum); }
+before="$(worktree_sum)"
+rm -f "$T/cli.seen"
+out="$(FAKE_CLI_SEEN="$T/cli.seen" bash "$UWRUN" apk "$T/wt" "$T/out/goldens.apk" goldens 2>&1)"
+rc=$?
+check "a goldens APK builds with the stand-ins" test "$rc" = 0
+check "it is delivered" test -s "$T/out/goldens.apk"
+check "its OK line names the goldens app" grep -qF "apk OK: $T/out/goldens.apk" <<< "$(grep -F "goldens: com.lonewolf.arena.unity.goldens" <<< "$out")"
+check "it says what the APK holds" \
+  grep -qF "uwrun: goldens APK: the runner, 1 test assemblies (WolfArena.Core.Tests), 1 golden files, arm64-v8a" <<< "$out"
+check "the build ran BuildGoldensApk" grep -qxF "method=WolfArena.EditorTools.BuildTools.BuildGoldensApk" "$T/cli.seen"
+check "for the build the engine-free area's tests were built for the phone" grep -qxF "WolfArena.Core.Tests all" "$T/cli.seen"
+check "and the runner's" grep -qxF "WolfArena.GoldenRunner.Tests all" "$T/cli.seen"
+check "the PlayMode tests stayed in the Editor" grep -qxF "WolfArena.App.Tests Editor" "$T/cli.seen"
+check "the Editor's tests stayed in the Editor" grep -qxF "WolfArena.Editor.Tests Editor" "$T/cli.seen"
+check "uwrun said which went where" grep -qF "uwrun: goldens: test assemblies built for the phone: WolfArena.Core.Tests WolfArena.GoldenRunner.Tests" <<< "$out"
+check "the worktree did not change" test "$before" = "$(worktree_sum)"
+check "no APK stays in the slot" gone "$SLOT/Builds/WolfArena.apk"
+rm -f "$T/cli.seen"
+out="$(FAKE_CLI_SEEN="$T/cli.seen" bash "$UWRUN" apk "$T/wt" "$T/out/game.apk" 2>&1)"
+check "the next APK is the game's" grep -qxF "method=WolfArena.EditorTools.BuildTools.BuildApk" "$T/cli.seen"
+check "its slot has the worktree's test assemblies again" \
+  test "$(grep -v '^method=' "$T/cli.seen" | tr '\n' ' ')" = "WolfArena.App.Tests all WolfArena.Core.Tests Editor WolfArena.Editor.Tests Editor WolfArena.GoldenRunner.Tests Editor "
+check "and no goldens line" bash -c '! grep -q "goldens" <<< "$0"' "$out"
+bad_goldens() {  # <FAKE_MODE> <what uwrun must say>: exit 1, says it, no APK delivered or left in the slot
+  local out rc
+  rm -f "$T/out/bad.apk"
+  out="$(FAKE_MODE="$1" bash "$UWRUN" apk "$T/wt" "$T/out/bad.apk" goldens 2>&1)"
+  rc=$?
+  [ "$rc" = 1 ] && grep -qF -- "$2" <<< "$out" && grep -qF "apk FAILED: the goldens APK is not complete" <<< "$out" \
+    && gone "$T/out/bad.apk" "$SLOT/Builds/WolfArena.apk"
+}
+check "a goldens APK without the runner is not delivered" bad_goldens norunner \
+  "uwrun: goldens APK: WolfArena.GoldenRunner.Tests is not in the app (IL2CPP's metadata)"
+check "nor one with a golden file short" bad_goldens short \
+  "uwrun: goldens APK: assets/GoldenRunner/Goldens/Core/probe.json is 11 bytes, run.txt says 12"
+check "nor one with ARMv7 code" bad_goldens armv7 "uwrun: goldens APK: native libraries for arm64-v8a, armeabi-v7a (want arm64-v8a only)"
+mv "$A/Tests/GoldenRunner" "$T/runner.away"
+rm -f "$T/cli.seen"
+out="$(FAKE_CLI_SEEN="$T/cli.seen" bash "$UWRUN" apk "$T/wt" "$T/out/norunner.apk" goldens 2>&1)"
+rc=$?
+check "a worktree without the golden runner is refused (exit 1)" test "$rc" = 1
+check "it says to merge the runner first" grep -qF "this worktree has no golden runner (Assets/WolfArena/Tests/GoldenRunner): merge ulane/core first" <<< "$out"
+check "no build ran for it" gone "$T/cli.seen" "$T/out/norunner.apk"
+mv "$T/runner.away" "$A/Tests/GoldenRunner"
+out="$(bash "$UWRUN" apk "$T/wt" "$T/out/x.apk" gold 2>&1)"
+rc=$?
+check "an unknown kind of APK is a usage error (exit 2)" test "$rc" = 2
+check "the usage names the goldens APK" grep -qF "uwrun apk <worktree> <out.apk> [goldens]" <<< "$out"
+check "nothing of the goldens runs is left" none_left
+check "the slot is free after them" lock_free
 
 if [ "$FAILS" = 0 ]; then
   echo "test_uwrun: OK"

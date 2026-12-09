@@ -4,7 +4,8 @@
 #   uwrun compile <worktree>                          compile check: every assembly in the Editor, then the
 #                                                     Android player scripts; errors and warnings as file:line
 #   uwrun test <worktree> [editmode|playmode] [filter]  Unity Test Framework run: the counts and every failure
-#   uwrun apk <worktree> <out.apk>                    Android APK (debug key) through the Unity CLI's build command
+#   uwrun apk <worktree> <out.apk> [goldens]          Android APK (debug key) through the Unity CLI's build command;
+#                                                     goldens: the golden runner's test app instead (PLAN 3.6)
 #   uwrun shot <worktree> <scene> <out.png> [w h]     one scene as the player sees it, in a PNG (default 1280 720,
 #                                                     the Godot game's viewport); out.png outside the repository
 #   uwrun status                                      the slots, who holds them, the Unity Editors running,
@@ -38,6 +39,15 @@
 # Android Gradle plugin and AndroidX) from Google's Maven, the Gradle plugin portal and Maven Central.
 # The APK is signed with Unity's debug key; no signing key or password ever reaches Unity or Gradle (they
 # write them into the slot in plain text): Tools/build_apk.sh signs a release build with apksigner.
+# THE GOLDENS APK (uwrun apk <worktree> <out.apk> goldens; PLAN 3.6) is the golden runner's test app,
+# com.lonewolf.arena.unity.goldens (ARM64 only; a development build, as every test player of Unity's Test
+# Framework is: the packages' test code needs DEBUG): on a phone it runs the golden suites
+# ([Category("Golden")]) of the engine-free test assemblies under IL2CPP, in German, one logcat line per
+# suite. In the slot only (the worktree never changes; the next run's mirror puts the slot back), uwrun
+# makes those test assemblies and the runner's (Tests/GoldenRunner) build for the player too and keeps every
+# other test assembly in the Editor; WolfArena.EditorTools.BuildTools.BuildGoldensApk packs Goldens/ into
+# the APK and builds the runner's scene alone. The APK is delivered only when it holds the runner, every
+# test assembly and every golden file it names.
 # A SHOT (uwrun shot) is the one run with graphics: the Editor in batch mode with OpenGL core (-force-glcore)
 # on Mesa's llvmpipe, under xvfb-run (a private X display without TCP; its auth file in the slot; Mesa's
 # shader cache off). WolfArena.EditorTools.Shot plays the app's start (Bootstrap) and then the scene, waits
@@ -66,7 +76,7 @@ set -uo pipefail
 
 say() { printf 'uwrun: %s\n' "$*"; }
 fail_setup() { say "$*" >&2; exit 3; }
-usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 [ -n "${UW_ENV:-}" ] && [ -f "${UW_ENV}" ] || fail_setup "UW_ENV is not set to this machine's env.sh: run uwrun through its launcher (Tools/AGENTS.txt)"
 # shellcheck disable=SC1090
@@ -517,6 +527,102 @@ signing_leak_check() {
   return 1
 }
 
+# The goldens APK, in the slot only (the next run's mirror puts the slot's files back): the test assemblies of the
+# engine-free areas (Tests/<Area> whose Scripts/<Area>/WolfArena.<Area>.asmdef has noEngineReferences) and the
+# runner's (Tests/GoldenRunner) are built for the player too (includePlatforms []), every other test assembly stays
+# in the Editor (["Editor"]): the APK holds the golden suites and nothing else of the tests. Prints what it did;
+# false (saying why) when the worktree has no runner.
+goldens_slot() {
+  python3 - "$SLOT_DIR/Assets/WolfArena" << 'PY'
+import json
+import os
+import sys
+
+base = sys.argv[1]
+tests = os.path.join(base, "Tests")
+if not os.path.isfile(os.path.join(tests, "GoldenRunner", "WolfArena.GoldenRunner.Tests.asmdef")):
+    print("uwrun: this worktree has no golden runner (Assets/WolfArena/Tests/GoldenRunner): merge ulane/core first")
+    sys.exit(1)
+player, editor = [], []
+for area in sorted(os.listdir(tests)):
+    path = os.path.join(tests, area, "WolfArena.%s.Tests.asmdef" % area)
+    if not os.path.isfile(path):
+        continue
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    runtime = os.path.join(base, "Scripts", area, "WolfArena.%s.asmdef" % area)
+    engine_free = False
+    if os.path.isfile(runtime):
+        with open(runtime, encoding="utf-8") as f:
+            engine_free = json.load(f).get("noEngineReferences") is True
+    if area == "GoldenRunner" or engine_free:
+        data["includePlatforms"], data["excludePlatforms"] = [], []
+        player.append(data.get("name", area))
+    else:
+        data["includePlatforms"], data["excludePlatforms"] = ["Editor"], []
+        editor.append(data.get("name", area))
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=4)
+        f.write("\n")
+print("uwrun: goldens: test assemblies built for the phone: " + " ".join(player))
+print("uwrun: goldens: test assemblies kept in the Editor: " + (" ".join(editor) or "none"))
+PY
+}
+
+# A goldens APK holds the runner (its packed run.txt, its test assembly in IL2CPP's metadata), every test assembly
+# and golden file run.txt names (each file at its size), ARM64 libraries and no others. Prints what it holds, or
+# each thing missing (then false).
+goldens_apk_check() {
+  python3 - "$1" << 'PY'
+import sys
+import zipfile
+
+try:
+    apk = zipfile.ZipFile(sys.argv[1])
+except (OSError, zipfile.BadZipFile) as error:
+    print("uwrun: the goldens APK is not an APK: %s" % error)
+    sys.exit(1)
+names = set(apk.namelist())
+problems, assemblies, files = [], [], 0
+RUN = "assets/GoldenRunner/run.txt"
+if RUN not in names:
+    problems.append("no " + RUN + " (the runner's packed run file)")
+else:
+    lines = apk.read(RUN).decode("utf-8").split("\n")
+    if lines[0] != "wolfarena goldens 1":
+        problems.append(RUN + " is not a goldens run file")
+    for line in lines[1:]:
+        if line.startswith("assembly "):
+            assemblies.append(line[len("assembly "):])
+        elif line.startswith("file "):
+            size, path = line[len("file "):].split(" ", 1)
+            entry = "assets/GoldenRunner/Goldens/" + path
+            files += 1
+            if entry not in names:
+                problems.append("no " + entry)
+            elif apk.getinfo(entry).file_size != int(size):
+                problems.append("%s is %d bytes, run.txt says %s" % (entry, apk.getinfo(entry).file_size, size))
+META = "assets/bin/Data/Managed/Metadata/global-metadata.dat"
+if META not in names:
+    problems.append("no " + META + " (not an IL2CPP build)")
+else:
+    metadata = apk.read(META)
+    for name in ["WolfArena.GoldenRunner.Tests", "nunit.framework"] + assemblies:
+        if name.encode() not in metadata:
+            problems.append(name + " is not in the app (IL2CPP's metadata)")
+if not assemblies:
+    problems.append("run.txt names no test assembly")
+abis = sorted({n.split("/")[1] for n in names if n.startswith("lib/") and n.count("/") >= 2})
+if abis != ["arm64-v8a"]:
+    problems.append("native libraries for %s (want arm64-v8a only)" % (", ".join(abis) or "no ABI"))
+for p in problems:
+    print("uwrun: goldens APK: " + p)
+if problems:
+    sys.exit(1)
+print("uwrun: goldens APK: the runner, %d test assemblies (%s), %d golden files, arm64-v8a" % (len(assemblies), " ".join(assemblies), files))
+PY
+}
+
 # What a shot leaves outside the slot, and its X auth file: the game's own folders, named in the list the
 # Editor writes before the game starts. Only <base>/<company>/<this slot's shot product name> is deleted, the
 # base being Unity's config folder (persistentDataPath) or a temporary folder ($TMPDIR or /tmp: Unity's
@@ -672,14 +778,20 @@ PY
     exit $rc
     ;;
   apk)
-    [ $# -eq 2 ] || usage
+    { [ $# -eq 2 ] || { [ $# -eq 3 ] && [ "$3" = goldens ]; }; } || usage
     out="$2"
+    kind="${3:-game}"
     case "$out" in *.apk) ;; *) say "the output must end in .apk"; exit 2 ;; esac
     mkdir -p "$(dirname "$out")" || fail_setup "cannot make $(dirname "$out")"
     out="$(cd "$(dirname "$out")" && pwd -P)/$(basename "$out")"
     [ -x "$UNITY_CLI" ] || fail_setup "no Unity CLI at $UNITY_CLI"
     RUN_DISKS=("${UW_GRADLE_HOME:-$UW_SLOT_DIR/gradle}" "$(dirname "$out")")
     prepare "$1"
+    method=BuildApk
+    if [ "$kind" = goldens ]; then
+      method=BuildGoldensApk
+      goldens_slot || { say "apk FAILED: the slot could not be prepared for the goldens APK"; exit 1; }
+    fi
     gradle_setup
     LOG="$SLOT_DIR/Logs/uwrun-apk.log"
     rm -f "$LOG"
@@ -688,7 +800,7 @@ PY
     mkdir -p "$SLOT_DIR/Builds"
     started=$(date +%s)
     run_timed "${UW_TIMEOUT:-3600}" "$SLOT_DIR/Logs/uwrun-apk.out" "$UNITY_CLI" build "$SLOT_DIR" --target Android \
-      --execute-method WolfArena.EditorTools.BuildTools.BuildApk --output "$built" --editor-path "$UNITY_EDITOR" \
+      --execute-method "WolfArena.EditorTools.BuildTools.$method" --output "$built" --editor-path "$UNITY_EDITOR" \
       --log-file "$LOG" --no-tail --android-export-type apk --no-accelerator --args "-silent-crashes"
     copy_back
     KEPT="$(keep "$LOG")"
@@ -706,8 +818,14 @@ PY
       say "apk FAILED: exit $RC (${secs}s); log: $KEPT"
       exit 1
     fi
+    if [ "$kind" = goldens ] && ! goldens_apk_check "$built"; then
+      rm -f "$built"
+      say "apk FAILED: the goldens APK is not complete (above) (${secs}s); log: $KEPT"
+      exit 1
+    fi
     cp -p "$built" "$out" || fail_setup "could not write $out"
-    say "apk OK: $out ($(stat -c %s "$out") bytes, ${secs}s); log: $KEPT"
+    rm -f "$built"   # (the APK is <out.apk>'s now: no copy stays in the slot, on a disk every lane shares)
+    say "apk OK: $out ($(stat -c %s "$out") bytes, ${secs}s$([ "$kind" = goldens ] && echo ', goldens: com.lonewolf.arena.unity.goldens')); log: $KEPT"
     exit 0
     ;;
   shot)
