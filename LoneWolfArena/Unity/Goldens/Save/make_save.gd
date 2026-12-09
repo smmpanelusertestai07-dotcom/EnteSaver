@@ -14,12 +14,18 @@ extends SceneTree
 ##   XDG_DATA_HOME=<scratch>/data/xdg godot --headless --path <worktree>/LoneWolfArena --import     (once)
 ##   XDG_DATA_HOME=<scratch>/data/xdg godot --headless --path <worktree>/LoneWolfArena \
 ##       -s <worktree>/LoneWolfArena/Unity/Goldens/Save/make_save.gd -- <empty output folder> <pin>
-## Then `diff -r` the output folder with this one (nothing but make_save.gd may differ) and, when the
-## pin moved and a source in manifest.json changed, copy it over (PLAN 0.1: regenerate). Exit code 0:
+## Then `diff -r` the output folder with this one (nothing but make_save.gd, make_filestore.gd and its
+## filestore.json may differ) and, when the pin moved and a source in manifest.json changed, copy it over
+## (PLAN 0.1: regenerate). Exit code 0:
 ## written and every self-check passed; 1: a self-check failed (each one printed as "[golden] FAIL");
-## 2: wrong arguments. Deterministic: a second run writes the same bytes.
+## 2: wrong arguments, or a user folder that is not the run's own (then it touched no file).
+## Deterministic: a second run writes the same bytes.
 ## It writes and deletes settings.json, profile.json, hud_layout.json (with their .bak and .tmp) and
-## golden_tmp.json in the run's user folder: that is why each run gets its own XDG_DATA_HOME.
+## golden_tmp.json in the run's user folder: that is why each run gets its own XDG_DATA_HOME, and why it
+## stops before it touches any file unless XDG_DATA_HOME names an absolute folder other than the shared
+## default (~/.local/share) and user:// lies inside it (_user_folder_problem). Without that (no
+## XDG_DATA_HOME; Windows and macOS, where Godot does not read it) user:// is the folder every Godot run of
+## the game shares, with the saves of whoever played or tested there.
 
 const TEST_ID := "test-device-0001"
 const TEST_SECRET := "dev"          # guard.gd's secret when a build has none of 32+ characters
@@ -54,6 +60,11 @@ func _main() -> void:
 		printerr("[golden] usage: godot --headless --path <game> -s make_save.gd -- <absolute output folder> <pin>")
 		quit(2)
 		return
+	var not_own := _user_folder_problem()
+	if not_own != "":
+		printerr("[golden] " + not_own + "; nothing was touched")
+		quit(2)
+		return
 	out = args[0]
 	pin = args[1].strip_edges()
 	game = root.get_node("Game")
@@ -80,6 +91,24 @@ func _main() -> void:
 
 
 # ---------------------------------------------------------------- helpers
+
+## "" when user:// is this run's own folder, else why it is not: XDG_DATA_HOME must be an absolute folder
+## that is not the XDG default every Godot run without it uses (~/.local/share), and user:// must lie
+## inside it. Checked before the script touches any file (_clean_user deletes the save files it finds).
+func _user_folder_problem() -> String:
+	var xdg := OS.get_environment("XDG_DATA_HOME").strip_edges()
+	if xdg == "" or not xdg.is_absolute_path():
+		return "XDG_DATA_HOME is not set to an absolute folder: user:// is the user folder every Godot run " \
+				+ "shares (run with XDG_DATA_HOME=<scratch>/data/xdg)"
+	xdg = xdg.simplify_path().trim_suffix("/")
+	var home := OS.get_environment("HOME").strip_edges()
+	if home != "" and xdg == home.path_join(".local/share").simplify_path().trim_suffix("/"):
+		return "XDG_DATA_HOME is the default folder every Godot run shares (run with XDG_DATA_HOME=<scratch>/data/xdg)"
+	var user_dir := OS.get_user_data_dir().simplify_path()
+	if not user_dir.begins_with(xdg + "/"):
+		return "user:// (%s) is not inside XDG_DATA_HOME (%s)" % [user_dir, xdg]
+	return ""
+
 
 func _check(cond: bool, what: String) -> void:
 	if not cond:

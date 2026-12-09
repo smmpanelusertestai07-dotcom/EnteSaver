@@ -16,12 +16,13 @@ namespace WolfArena.Save.Tests
 {
     public class GuardDictTests
     {
+        const string StringNameKey = "(StringName)";
         static GoldenObject Golden => GuardTests.Golden;
 
         [Test]
         public void CanonicalOfEveryGoldenValueIsGodots()
         {
-            NeedGodotJson();
+            Runtime.NeedJson();
             var cases = (List<object>)Golden["canonical"];
             Assert.That(cases.Count, Is.EqualTo(29));
             foreach (GoldenObject c in cases)
@@ -37,7 +38,7 @@ namespace WolfArena.Save.Tests
         [Test]
         public void SignDictSignsTheSortedCompactTextOfTheCanonicalBody()
         {
-            NeedGodotJson();
+            Runtime.NeedJson();
             var guard = new Guard(GuardTests.TestId, "dev", null);
             var cases = (List<object>)Golden["sign_dict"];
             Assert.That(cases.Count, Is.EqualTo(4));
@@ -63,7 +64,7 @@ namespace WolfArena.Save.Tests
         [Test]
         public void VerifyDictAcceptsOnlyAnUnchangedBodySignedForThisDevice()
         {
-            NeedGodotJson();
+            Runtime.NeedJson();
             var guard = new Guard(GuardTests.TestId, "dev", null);
             var cases = (List<object>)Golden["verify_dict"];
             Assert.That(cases.Count, Is.EqualTo(10));
@@ -85,7 +86,7 @@ namespace WolfArena.Save.Tests
         [Test]
         public void AGodotSignedProfileVerifiesInCSharpAndCSharpSignsItTheSame()
         {
-            NeedGodotJson();
+            Runtime.NeedJson();
             var mine = new Guard(GuardTests.TestId, "dev", null);
             var other = new Guard(GuardTests.OtherId, "dev", null);
             var cases = (GoldenObject)GuardTests.Profiles["cases"];
@@ -119,7 +120,7 @@ namespace WolfArena.Save.Tests
         public void TestGuard_SignedProfile()
         {
             // run_tests.gd _test_guard: its signed-profile checks, check for check.
-            NeedGodotJson();
+            Runtime.NeedJson();
             var guard = new Guard(GuardTests.TestId, "dev", null);
             var data = Dict("name", "ROOKIE", "xp", 1250L, "wins", 3L);
             GDict signed = guard.SignDict(data);
@@ -136,23 +137,6 @@ namespace WolfArena.Save.Tests
         }
 
         // ------------------------------------------------------------ helpers
-
-        /// The foundation lane's GDict and GodotJson (its STEP 1b) are the contract's stubs until they are merged:
-        /// then the probe works and every test here runs.
-        static void NeedGodotJson()
-        {
-            try
-            {
-                var probe = new GDict();
-                probe["probe"] = 1L;
-                GodotJson.Stringify(probe, "", true);
-                GodotJson.ParseString("{}");
-            }
-            catch (NotImplementedException)
-            {
-                Assert.Ignore("waits for the foundation lane's GDict and GodotJson (contract stubs on this branch)");
-            }
-        }
 
         static GDict Dict(params object[] keysAndValues)
         {
@@ -178,16 +162,20 @@ namespace WolfArena.Save.Tests
         }
 
         /// actual is the golden's value with the golden's Godot types: dictionaries with the same keys in the same
-        /// order, ints as long, floats as the same double.
+        /// order, ints as long, floats as the same double. A StringName key (GDScript's d.t = v: "(StringName)t" in
+        /// the types, "t" in the value) is a String key here: GDict's keys are strings, and Godot hashes, compares and
+        /// writes the two alike (only a first load holds one: JSON gives it back as a String).
         internal static void AssertTyped(object actual, object value, object types, string where)
         {
             if (types is GoldenObject keys)
             {
                 Assert.That(actual, Is.TypeOf<GDict>(), where);
                 var d = (GDict)actual;
-                Assert.That(d.Keys(), Is.EqualTo(keys.Keys), where + ": the keys in order");
-                foreach (string k in keys.Keys)
-                    AssertTyped(d[k], ((GoldenObject)value)[k], keys[k], where + "." + k);
+                List<string> names = keys.Keys.ConvertAll(k =>
+                    k.StartsWith(StringNameKey, StringComparison.Ordinal) ? k.Substring(StringNameKey.Length) : k);
+                Assert.That(d.Keys(), Is.EqualTo(names), where + ": the keys in order");
+                for (int i = 0; i < names.Count; i++)
+                    AssertTyped(d[names[i]], ((GoldenObject)value)[names[i]], keys[keys.Keys[i]], where + "." + names[i]);
                 return;
             }
             if (types is List<object> items)

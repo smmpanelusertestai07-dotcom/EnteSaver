@@ -11,6 +11,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using WolfArena.Core;
 
 namespace WolfArena.Save.Tests
 {
@@ -344,6 +345,63 @@ namespace WolfArena.Save.Tests
             clock.Advance(3.0, 1.5);
             guard.Process(0.016);                              // the second in a row
             Assert.That(guard.Flags, Is.EqualTo(new[] { "speed" }));
+        }
+
+        [Test]
+        public void TheGamesGuardUsesTheClockAndLogRegisteredAfterIt()
+        {
+            // Guard(id, secret, signers) uses Services' IClock and ILog as they are when it needs them: one made
+            // before the platform registered them is not left without its speed check (guard.gd reads Time itself).
+            Services.Reset();
+            try
+            {
+                var guard = new Guard(TestId, "dev", null);
+                Assert.DoesNotThrow(() => guard.Process(0.016), "no clock yet: nothing to judge");
+                var clock = new FakeClock { TicksUs = 9000000000, UnixTime = 1780000000.0 };    // the phone up 2.5 h
+                var log = new RecordingLog();
+                Services.Register<IClock>(clock);
+                Services.Register<ILog>(log);
+                guard.Process(0.016);                          // the first window starts here, not at the clock's zero
+                clock.Advance(6.0, 3.0);
+                guard.Process(0.016);                          // 2x fast: one strike
+                // (Judging the time before the clock came would have made this the second strike in a row.)
+                Assert.That(guard.Flags, Is.Empty);
+                clock.Advance(6.0, 3.0);
+                guard.Process(0.016);
+                clock.Advance(6.0, 3.0);
+                guard.Process(0.016);
+                Assert.That(guard.Flags, Is.EqualTo(new[] { "speed" }));
+                Assert.That(log.Lines, Is.EqualTo(new[] {
+                    "warn: [Guard] integrity check failed: speed", "print: [LoneWolf] integrity flag: speed" }));
+
+                // A Guard made with the services there: the same.
+                var later = new Guard(TestId, "dev", null);
+                for (int i = 0; i < 2; i++)
+                {
+                    clock.Advance(6.0, 3.0);
+                    later.Process(0.016);
+                }
+                Assert.That(later.Flags, Is.EqualTo(new[] { "speed" }));
+                later.CheckSignature(new FakePlatform { OsName = "Android" });
+                Assert.That(log.Lines[log.Lines.Count - 1], Is.EqualTo("print: [LoneWolf] signature unknown (no signer list)"));
+
+                // A clock registered anew: the window starts again on it, never judged against the old clock's
+                // readings (here 100 s of its ticks against 1 s of wall time, which would be a strike).
+                var fresh = new Guard(TestId, "dev", null);
+                var other = new FakeClock { TicksUs = clock.TicksUs + 100000000, UnixTime = clock.UnixTime + 1.0 };
+                Services.Register<IClock>(other);
+                fresh.Process(0.016);
+                other.Advance(6.0, 3.0);
+                fresh.Process(0.016);                          // one odd window: one strike, no flag
+                Assert.That(fresh.Flags, Is.Empty);
+                other.Advance(6.0, 3.0);
+                fresh.Process(0.016);
+                Assert.That(fresh.Flags, Is.EqualTo(new[] { "speed" }), "two in a row on the new clock");
+            }
+            finally
+            {
+                Services.Reset();
+            }
         }
 
         // ------------------------------------------------------------ APK signature
