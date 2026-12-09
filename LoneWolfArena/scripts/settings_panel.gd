@@ -134,15 +134,15 @@ const LEFT_FIRE_NOTES := [
 ## Sprint (setting run_mode, by value) and what each does.
 const RUN_MODE_NAMES := ["TAP", "DRAG", "MIXED"]
 const RUN_MODE_NOTES := [
-	"Tap the sprint button to run until you stop",
-	"Push the stick past its ring to sprint (no sprint button)",
-	"The sprint button, or the stick pushed past its ring",
+	"Tap the sprint button to run until you stop; sprinting or jumping, a drag turns only the camera",
+	"Push the stick past its ring to sprint (no sprint button); sprinting or jumping, a drag turns only the camera",
+	"The sprint button, or the stick pushed past its ring; sprinting too, a drag turns the run",
 ]
 ## The free look button (setting freelook_button: OFF, ON) and what each does. Free look itself
 ## needs no button: a drag while standing already turns the camera round the fighter; the eye
 ## button only matters while running (the run keeps its direction while the view turns).
 const FREELOOK_NOTES := [
-	"No eye button. Standing still, a drag turns the camera round you; running, a drag turns the run",
+	"No eye button. Standing still, a drag turns the camera round you; running, a drag turns the run (see Run mode)",
 	"Hold the eye button and drag to look round while you run; the run keeps its direction",
 ]
 ## The left fire choices left to right as values of the setting (0 always, 1 while aiming, 2 off:

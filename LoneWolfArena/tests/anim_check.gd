@@ -22,6 +22,9 @@ extends Node
 ##   after Player.FACE_RUN_DELAY; the facing goes online in the state's flags (older states: the
 ##   aim); the eye button (when on) still turns only the camera;
 ##   at 120 FPS with fewer physics ticks the held body's drawn yaw stays fixed while the camera turns
+## - the run's free look: with run mode TAP or DRAG a look swipe while sprinting (or in a running
+##   jump) turns only the camera, and it comes back behind the run smoothly when the finger lifts or
+##   the sprint ends; with MIXED the swipe turns the run
 ## - a gun pick keeps the frame-rate governor's resolution; bullet holes share one MultiMesh;
 ##   a frag kill reads FRAG; the target dummy's CHANGE GUN slot reopens the weapon pick
 ## Prints "ANIM CHECK DONE bad=N" and exits with N.
@@ -641,6 +644,7 @@ func _check_free_look(arena: Node, p: Player) -> void:
 	Game.settings["freelook_button"] = was_btn
 	_expect(not hud.call("_button_visible", "freelook") or bool(was_btn), "the eye button is off again by default")
 	await _check_air_look(p, px_per_deg)
+	await _check_sprint_look(arena, p, px_per_deg)
 	p.move_dir = Vector2.ZERO
 	p.assist_on = true
 	for pair in others:
@@ -709,6 +713,109 @@ func _check_air_look(p: Player, px_per_deg: float) -> void:
 			p.move_dir = Vector2.ZERO
 			await get_tree().physics_frame
 	Game.settings["run_mode"] = was_mode
+
+
+## The sprint's free look (Player.air_look_allowed): run mode TAP or DRAG, sprinting on the floor,
+## a look swipe turns only the camera (round to the face) while the aim, the run's direction and
+## the body's facing stay; the sprint's end with the finger still down, and the finger let go during
+## the sprint, each bring the camera back behind the run smoothly (_smooth_return). Run mode MIXED:
+## the same swipe turns the run.
+func _check_sprint_look(arena: Node, p: Player, px_per_deg: float) -> void:
+	var was_mode: Variant = Game.settings.get("run_mode", 2)
+	for mode: int in [0, 1, 2]:
+		Game.settings["run_mode"] = mode
+		var mode_name := ["TAP", "DRAG", "MIXED"][mode] as String
+		p.global_position = arena.call("closest_nav_point", arena.get("zone_center"))    # (the open centre bay)
+		p.velocity = Vector3.ZERO
+		for i in 20:
+			p.move_dir = Vector2.ZERO
+			await get_tree().physics_frame
+		for i in 40:                                 # sprint ahead on the floor, facing the run
+			p.move_dir = Vector2(0, 1)
+			p.set_sprint(true)
+			await get_tree().physics_frame
+		var keep := p.aim_yaw
+		var run_dir := Vector2(p.velocity.x, p.velocity.z).normalized()
+		p.look_begin(false, true)
+		for i in 9:                                  # a swipe of 160 degrees
+			p.move_dir = Vector2(0, 1)
+			p.set_sprint(true)
+			p.add_look(Vector2(-18.0 * px_per_deg, 0.0), false)
+			await get_tree().physics_frame
+		await get_tree().process_frame
+		var cam_off := absf(wrapf(p.yaw_node.rotation.y - p.aim_yaw, -PI, PI))
+		var now_dir := Vector2(p.velocity.x, p.velocity.z).normalized()
+		if mode == 2:
+			_expect(absf(wrapf(p.aim_yaw - keep, -PI, PI)) > 2.0 and cam_off < 0.1,
+				"run mode MIXED: a swipe while sprinting turns the run with the camera")
+			p.look_end()
+		else:
+			_expect(p.is_on_floor() and p.sprinting and absf(wrapf(p.aim_yaw - keep, -PI, PI)) < 0.01 and cam_off > 2.0
+				and now_dir.dot(run_dir) > 0.98 and absf(p.body_turn) < 0.1,
+				"sprint's free look (run mode %s): the camera went %.0f deg round, the aim (%.3f rad off), the run (%.3f) and the body's facing (%.2f rad) stayed (on the floor %s, sprinting %s)"
+				% [mode_name, rad_to_deg(cam_off), absf(wrapf(p.aim_yaw - keep, -PI, PI)), now_dir.dot(run_dir), p.body_turn, p.is_on_floor(), p.sprinting])
+			p.set_sprint(false)                      # the sprint ends, the finger still down
+			var offs: Array = await _cam_offsets(p, 30, false)
+			_expect(_smooth_return(offs, 21) and absf(wrapf(p.aim_yaw - keep, -PI, PI)) < 0.01,
+				"sprint's free look (%s): the sprint over, the camera comes back behind the run in 0.35 s, smoothly (%s rad)"
+				% [mode_name, _offs_text(offs)])
+			p.look_end()
+			for i in 20:                             # sprint again; a swipe of 90 degrees; let go
+				p.move_dir = Vector2(0, 1)
+				p.set_sprint(true)
+				await get_tree().physics_frame
+			p.look_begin(false, true)
+			for i in 5:
+				p.move_dir = Vector2(0, 1)
+				p.set_sprint(true)
+				p.add_look(Vector2(18.0 * px_per_deg, 0.0), false)
+				await get_tree().physics_frame
+			await get_tree().process_frame
+			var off2 := absf(wrapf(p.yaw_node.rotation.y - p.aim_yaw, -PI, PI))
+			p.look_end()
+			offs = await _cam_offsets(p, 30, true)
+			_expect(off2 > 1.2 and p.sprinting and _smooth_return(offs, 21) and absf(wrapf(p.aim_yaw - keep, -PI, PI)) < 0.01,
+				"sprint's free look (%s): let go while sprinting (%.0f deg round), the camera comes back in 0.35 s, smoothly (%s rad)"
+				% [mode_name, rad_to_deg(off2), _offs_text(offs)])
+		p.set_sprint(false)
+		for i in 40:
+			p.move_dir = Vector2.ZERO
+			await get_tree().physics_frame
+	Game.settings["run_mode"] = was_mode
+
+
+## The camera's yaw off the aim on each of n frames, the run going on (sprinting if sprint).
+func _cam_offsets(p: Player, n: int, sprint: bool) -> Array:
+	var offs := []
+	for i in n:
+		p.move_dir = Vector2(0, 1)
+		if sprint:
+			p.set_sprint(true)
+		await get_tree().process_frame
+		offs.append(wrapf(p.yaw_node.rotation.y - p.aim_yaw, -PI, PI))
+	return offs
+
+
+## The camera's way back is smooth: the offset never grows and never swings past the run (no
+## drift), no frame takes more than 40 % of what is left (no snap), from frame `by` on it is under
+## 0.1 rad (as the jump's) and by the last frame under 0.03 rad.
+func _smooth_return(offs: Array, by: int) -> bool:
+	for i in range(1, offs.size()):
+		var a := float(offs[i - 1])
+		var b := float(offs[i])
+		if absf(b) > absf(a) + 1e-4 or (absf(b) > 1e-4 and signf(b) != signf(a)) or absf(b - a) > 0.4 * absf(a) + 0.006:
+			return false
+	for i in range(by, offs.size()):
+		if absf(float(offs[i])) > 0.1:
+			return false
+	return absf(float(offs[-1])) < 0.03
+
+
+func _offs_text(offs: Array) -> String:
+	var parts := PackedStringArray()
+	for i in range(0, offs.size(), 5):
+		parts.append("%.2f" % float(offs[i]))
+	return " ".join(parts)
 
 
 ## At more frames than physics ticks a second (90 / 120 FPS) a drag on every frame turns the
