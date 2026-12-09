@@ -7,6 +7,9 @@
 // PKCS#1 v1.5, AES has no padding (the GDScript pads), errors come back the way Godot returns them.
 // STEP 1c: CryptoKey and GCrypto's RSA (Rsa.cs, SystemRsa.cs); STEP 1d: AES, hashing, HMAC, random bytes, compare
 // (SystemCiphers.cs).
+// Ported from the Godot Engine 4.7.2 (MIT, Copyright (c) 2014-present Godot Engine contributors; Copyright (c)
+// 2007-2014 Juan Linietsky, Ariel Manzur) and, for CBC's chaining, Mbed TLS 3.6's aes.c (Apache License 2.0,
+// Copyright The Mbed TLS Contributors), changed: rewritten in C#. Their notices: Assets/WolfArena/Licences.txt.
 using System;
 using System.Security.Cryptography;
 
@@ -71,14 +74,20 @@ namespace WolfArena.Core.Crypto
         /// <summary>load_from_string: the text's UTF-8 (and a 0 byte) to mbedtls's private or public loader.</summary>
         public int LoadFromString(string pem, bool publicOnly = false) => Parse(KeyCodec.TextBuffer(pem), publicOnly);
 
-        /// <summary>load(path): the file's bytes (and a 0 byte) through IFileStore, as Godot's FileAccess reads
-        /// user:// (cloud.gd _begin_identity: saved.load(_key_path())). A file that cannot be opened:
-        /// ERR_INVALID_PARAMETER, and nothing changes.</summary>
-        public int Load(string path, bool publicOnly = false)
+        /// <summary>load(path): the file's bytes (and a 0 byte) through Services' IFileStore, as Godot's FileAccess
+        /// reads user://: Load(files, path) with the store the app registered (none: no file).</summary>
+        public int Load(string path, bool publicOnly = false) =>
+            Load(Services.TryGet(out IFileStore files) ? files : null, path, publicOnly);
+
+        /// <summary>load(path) through the IFileStore given (cloud.gd _begin_identity: saved.load(_key_path()), with
+        /// Cloud's own store): the file's bytes and a 0 byte to the private or public loader. A file that cannot be
+        /// opened (no store, no path, no such file, a read that fails): ERR_INVALID_PARAMETER, and nothing changes.
+        /// The array ReadBytes gives is left as it is: it may be the store's own (the contract does not give it to
+        /// the caller), and clearing it would wipe the key file's bytes there (CryptoKeyTests
+        /// LoadLeavesTheBytesTheFileStoreGaveAsTheyWere).</summary>
+        public int Load(IFileStore files, string path, bool publicOnly = false)
         {
-            byte[] file = null;
-            if (!string.IsNullOrEmpty(path) && Services.TryGet(out IFileStore files))
-                file = files.ReadBytes(path);
+            byte[] file = files != null && !string.IsNullOrEmpty(path) ? files.ReadBytes(path) : null;
             if (file == null)
             {
                 loadError = "no file";
@@ -86,9 +95,8 @@ namespace WolfArena.Core.Crypto
             }
             byte[] buffer = KeyCodec.FileBuffer(file);
             int err = Parse(buffer, publicOnly);
-            // (Godot zeroizes what it read: mbedtls_platform_zeroize)
+            // (Godot zeroizes the buffer it read the file into, its own: mbedtls_platform_zeroize of `out`)
             Array.Clear(buffer, 0, buffer.Length);
-            Array.Clear(file, 0, file.Length);
             return err;
         }
 

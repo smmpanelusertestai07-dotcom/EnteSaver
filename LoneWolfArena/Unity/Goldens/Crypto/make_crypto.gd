@@ -93,6 +93,7 @@ func _run() -> int:
 	_text_cases()
 	_private_text_cases()
 	_der_cases()
+	_der_long_cases()
 	_sign_cases()
 	_verify_cases()
 	_verify_signed_cases()
@@ -196,7 +197,10 @@ func _header() -> void:
 		"# is not part of the key. key<n>_saved_file.txt: after that line, the bytes CryptoKey.save writes for the",
 		"# key (as _settle_identity saves net_identity.key). Made from scripts/cloud.gd, scripts/server_api.gd and",
 		"# tests/net_security_unit.gd: remake them when the pin moves past a change to one of those. der: DER and",
-		"# PEM spellings at the edges of Godot's key loader (mbedtls 3.6), read by both loaders. reload: a CryptoKey",
+		"# PEM spellings at the edges of Godot's key loader (mbedtls 3.6), read by both loaders. der_long: as der, at",
+		"# mbedtls's size limit for a number, by recipe (key 1's text in the block label, its INTEGER int after leading",
+		"# 0 bytes up to size bytes) with the text's text_len and text_sha256; signs: the loaded key signs and its",
+		"# signature verifies with key 1's public key. reload: a CryptoKey",
 		"# that holds key 1 loaded again with a text, then with key 3's private text (then_err, then_saves_public).",
 		"# generate_size: whether generate_rsa(bits) made a key (made=false: it gave null). seal: a packet",
 		"# cloud.gd _seal made (0x01 | IV | AES-256-CBC of the JSON, padded | HMAC-SHA256 of all that) with the room",
@@ -609,6 +613,59 @@ func _der_cases() -> void:
 			d.merge(_named("saves_private", k.save_to_string(false), text))
 			d.merge(_named("saves_public_of_private", k.save_to_string(true), text))
 		_case("der", d)
+
+
+## Numbers at the size limit of mbedtls's reading: mbedtls_mpi_read_binary (under mbedtls_asn1_get_mpi and
+## mbedtls_rsa_import_raw) sizes a number from its whole INTEGER content, leading 0 bytes counted, and refuses
+## more than MBEDTLS_MPI_MAX_LIMBS (10000) limbs: 80000 bytes with this build's 64-bit limbs. Key 1's text in
+## the block `label`, with its INTEGER `int` (n, e, d, ..., qinv as INT_NAMES) after leading 0 bytes up to
+## `size` bytes, read by both loaders. Each text is about 110 KB, so a case gives that recipe, the text's
+## length and its SHA-256 (text_len, text_sha256), not the text: the C# makes it again and checks the hash.
+func _der_long_cases() -> void:
+	var ints := _ints(_der(_priv[0]))   # version, n, e, d, p, q, dp, dq, qinv as key 1's DER has them
+	for recipe: Array in [
+		["RSA PUBLIC KEY", "e", 80000], ["RSA PUBLIC KEY", "e", 80001],
+		["RSA PUBLIC KEY", "n", 80000], ["RSA PUBLIC KEY", "n", 80001],
+		["PUBLIC KEY", "e", 80000], ["PUBLIC KEY", "e", 80001], ["PUBLIC KEY", "n", 80001],
+		["RSA PRIVATE KEY", "d", 80000], ["RSA PRIVATE KEY", "d", 80001],
+		["RSA PRIVATE KEY", "n", 80001], ["RSA PRIVATE KEY", "e", 80001], ["RSA PRIVATE KEY", "qinv", 80001],
+		["PRIVATE KEY", "d", 80000], ["PRIVATE KEY", "d", 80001],
+	]:
+		var label: String = recipe[0]
+		var which: String = recipe[1]
+		var size: int = recipe[2]
+		var at := INT_NAMES.find(which)
+		var v: PackedByteArray = ints[at]
+		var values := _with(ints, at, _zeros(size - v.size()) + v)
+		var der := PackedByteArray()
+		match label:
+			"RSA PUBLIC KEY":
+				der = _tlv(0x30, _tlv(0x02, values[1]) + _tlv(0x02, values[2]))
+			"PUBLIC KEY":
+				der = _spki_of(_tlv(0x02, values[1]) + _tlv(0x02, values[2]))
+			"RSA PRIVATE KEY":
+				der = _rsa_priv(values)
+			"PRIVATE KEY":
+				der = _pkcs8(_rsa_priv(values))
+		var text := _pem(label, der)
+		var d := {"name": "%s: %s in %d bytes" % [label, which, size], "label": label, "int": which, "size": size,
+			"text_len": text.length(), "text_sha256": text.sha256_text()}
+		var pub := CryptoKey.new()
+		d["load_public_err"] = pub.load_from_string(text, true)
+		if d["load_public_err"] == OK:
+			d.merge(_named("saves_public", pub.save_to_string(true), text))
+		var k := CryptoKey.new()
+		d["load_private_err"] = k.load_from_string(text, false)
+		if d["load_private_err"] == OK:
+			d.merge(_named("saves_private", k.save_to_string(false), text))
+			d.merge(_named("saves_public_of_private", k.save_to_string(true), text))
+			var digest := "der_long".sha256_buffer()
+			var sig := _crypto.sign(SHA256, digest, k)
+			d["signs"] = not sig.is_empty() and _crypto.verify(SHA256, digest, sig, _pubs[0])
+		for field: String in d:
+			if field.ends_with("_hex"):
+				_bad.append("der_long %s: Godot wrote a text that is not key 1's (%s)" % [d["name"], field])
+		_case("der_long", d)
 
 # ---------------------------------------------------------------- signatures
 
@@ -1218,8 +1275,10 @@ static func _tlv(tag: int, content: PackedByteArray) -> PackedByteArray:
 		out.append(size)
 	elif size < 0x100:
 		out.append_array(PackedByteArray([0x81, size]))
-	else:
+	elif size < 0x10000:
 		out.append_array(PackedByteArray([0x82, size >> 8, size & 0xff]))
+	else:
+		out.append_array(PackedByteArray([0x83, size >> 16, (size >> 8) & 0xff, size & 0xff]))
 	out.append_array(content)
 	return out
 

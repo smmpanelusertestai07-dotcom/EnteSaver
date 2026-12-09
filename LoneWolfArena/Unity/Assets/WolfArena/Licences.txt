@@ -16,7 +16,7 @@ prints the notices to the system log, logcat on Android, at start): the port of 
 written) prints, in this order, the game's own line ("an original game ... except the parts credited
 below"), the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, "Made with Unity" (the engine),
 then every NOTICE entry below with its copyright lines, then the licence texts: the Apache License 2.0
-(with the LLVM Exceptions for libc++), the MIT licence (RadeonRays, the Sobol sampler, musl), NVIDIA's
+(with the LLVM Exceptions for libc++), the MIT licence (RadeonRays, the Sobol sampler, musl, the Godot Engine), NVIDIA's
 FXAA licence (its conditions and disclaimer word for word), the Boost and zlib licences. The texts come
 from the packages' own "Third Party Notices" and LICENSE files (Library/PackageCache) and, for the
 Android libraries, the Apache License 2.0; they are shipped inside the game, never downloaded.
@@ -108,6 +108,21 @@ LLVM libc++ (libc++_shared.so, the C++ library of the Android NDK in Unity's And
   Apache License 2.0 with LLVM Exceptions, copyright the LLVM project's contributors. The library ships
   whole, so its licence goes with the game. NOTICE.
   In the APK: libc++_shared.so
+
+Scripts/Core.Crypto/ (Der.cs, Pem.cs, KeyCodec.cs, Rsa.cs, GodotCrypto.cs) - parts of the Godot Engine 4.7.2
+and of the Mbed TLS 3.6 it builds, ported to C# so a player's key file, key texts, signatures and ciphers are
+the Godot game's to the byte: Godot's Crypto, CryptoKey, AESContext, HashingContext and HMACContext
+(modules/mbedtls/crypto_mbedtls.cpp, core/crypto), and Mbed TLS's reading and writing of RSA keys (pkparse.c,
+pkwrite.c, rsa.c, pem.c, base64.c, asn1parse.c, asn1write.c, bignum.c's number size limit), its PKCS#1 v1.5
+rules (rsa.c, constant_time.c, pk_wrap.c, oid.c) and its CBC chaining (aes.c)
+  Godot Engine: MIT, Copyright (c) 2014-present Godot Engine contributors; Copyright (c) 2007-2014 Juan
+  Linietsky, Ariel Manzur. The copyright lines and the MIT licence text go with the game. NOTICE.
+  Mbed TLS: Apache License 2.0 (as the Godot Engine credits it: "Mbed TLS - The Mbed TLS Contributors
+  (Apache-2.0)"), Copyright The Mbed TLS Contributors. Changed: rewritten in C#, only what RSA keys, PEM,
+  PKCS#1 v1.5 and CBC need (the RSA private-key operation, AES, the hashes and HMAC are the system's
+  System.Security.Cryptography); each of those files says so in its first lines. The copyright line and the
+  Apache License 2.0 text go with the game. NOTICE.
+  Compiled into the game's code (libil2cpp.so, named above).
 
 Resources/Fonts/ - Rajdhani (ui_semibold.ttf, ui_bold.ttf; Indian Type Foundry), Teko (number.ttf,
 number_light.ttf; The Teko Project Authors), Bebas Neue (title.ttf; The Bebas Neue Project Authors)
