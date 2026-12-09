@@ -133,6 +133,8 @@ so that the Unity game computes what the Godot game computes; compiled into the 
   - Scripts/Game/World/GodotXform.cs: Basis::set_axis_angle, Basis::from_euler (set_euler), Basis::xform,
     Basis::operator*, Transform3D::operator* (core/math/basis.cpp and basis.h, transform_3d.cpp and
     transform_3d.h)
+  - Scripts/Game/World/PerfGovernor.cs: Math::is_equal_approx, Math::snapped (snappedf)
+    (core/math/math_funcs.h)
 
 Resources/Art/props/*.glb and *_colliders.json, Resources/Art/Textures/*.png, Resources/Audio/* (sounds and
 music), Resources/Boot/boot_splash.png
