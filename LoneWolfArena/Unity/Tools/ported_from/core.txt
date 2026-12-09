@@ -53,6 +53,13 @@ scripts/character_model.gd 19eeff1 86556a7
   LAYER_ACTORS 4: Layers.Actors (DEFERRED file, PLAN 0.2).
 scripts/player.gd 19eeff1 be31a54
   CAM_MASK (World, Shield): Layers.CamMask.
+tools/build_apk.sh 19eeff1 6882252
+  the release build's keys (res://build_keys.gd, written for one build and deleted after it): SAVE_SECRET from
+  the key folder's save_secret (spaces and line ends dropped; 32 or more hex digits, or no build) and SIGNERS,
+  the release certificate's SHA-256 (keytool) and then LW_EXTRA_SIGNERS (colons dropped, lower case, 64 hex
+  digits each): Tools/build_apk.sh --release (read_save_secret, release_signers, write_release_keys) writes them
+  as BuildKeys.Release.cs, which uwrun puts into its build slot only and wipes after the build (AGENTS.txt:
+  RELEASE BUILD). Never a new secret (the Godot script's LW_NEW_SAVE_SECRET and LW_NEW_KEY are for a new game).
 # Copied byte for byte (core STEP 1b; STEP 2a moved them under Resources, the .meta files with them): fonts into
 # Resources/Fonts, sounds into Resources/Audio, the GLB models into Resources/Art/character and Resources/Art/props
 # (the world lane re-copies the art when the pin moves: PLAN 0.2), the boot splash into Resources/Boot.

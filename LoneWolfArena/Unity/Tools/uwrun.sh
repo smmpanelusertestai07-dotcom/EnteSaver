@@ -60,6 +60,20 @@
 # none), and the next shot puts it back when a killed one could not; so one shot runs at a time on the
 # machine (the shot lock, taken before the slot). Xvfb removes its own lock and socket when it ends. A PNG
 # never goes into a git work tree (unless git ignores the path) or a slot.
+# THE RELEASE FENCE (PLAN 2.11; Tools/AGENTS.txt: RELEASE BUILD). A release build's keys (the save secret and the
+# signers: BuildKeys.Release.cs, the release half of WolfArena.App.BuildKeys) exist only inside a build slot, for
+# one build: Tools/build_apk.sh --release writes the file into its own build folder and names it in
+# UW_RELEASE_KEYS for `uwrun apk <worktree> <out.apk>` (that command only: every other one refuses it). uwrun
+# takes a file of exactly that form only (mode 600) and moves it into the slot after the mirror, and only when
+# the slot's project builds com.lonewolf.arena (never a test app: a debug-key app with the real secret could sign
+# profiles). The build is never a development build; its log stays in the slot (the lines uwrun prints have the
+# keys' values blanked out) and nothing is copied back into the worktree. After the build, however it ends,
+# uwrun wipes the file, its .meta and the build files made from it (Library/ScriptAssemblies, Library/Bee, Temp,
+# Builds, the run's logs, and the workspaces in the shared Gradle home that hold a value of the keys: Gradle's
+# unpacked copy of the Unity library; Gradle's build cache stays off) before the slot is free again; a run
+# killed with SIGKILL leaves the slot marked (uwrun-release.wipe) and the next run of that slot wipes it first.
+# The next build there starts cold (IL2CPP again: about 8 minutes). No run starts while a worktree holds the
+# file.
 # A run needs room: a slot's Library, an IL2CPP build and Gradle's caches take gigabytes, and a full disk
 # breaks the work of every lane on the machine (the Godot lanes' too). A run does not start (exit 3) while
 # a disk it writes to (the slots, the Gradle home, the worktree, an APK's folder) has less than
@@ -92,8 +106,14 @@ SLOTS="${UW_SLOTS:-2}"
 EDITORS_MAX="${UW_EDITORS_MAX:-3}"
 WAIT_S="${UW_WAIT_S:-5400}"
 export DO_NOT_TRACK=1 UNITY_NO_BANNER=1 UNITY_NON_INTERACTIVE=1
-# No signing key, password or key path of a caller reaches Unity or Gradle; UW_RUN_* belong to one run.
-unset WA_KEYSTORE WA_KEY_ALIAS WA_KEY_PASS_FILE LW_KEYSTORE LW_KEY_PASS UW_RUN_SLOT_DIR UW_RUN_TOKEN
+# No signing key, password or key path of a caller reaches Unity or Gradle; UW_RUN_* belong to one run. A
+# release build's keys file (THE RELEASE FENCE) is taken here; its variable is never passed on.
+RELEASE_KEYS="${UW_RELEASE_KEYS:-}"
+unset WA_KEYSTORE WA_KEY_ALIAS WA_KEY_PASS_FILE LW_KEYSTORE LW_KEY_PASS LW_KEY_DIR LW_KEY_ALIAS LW_EXTRA_SIGNERS \
+  LW_SAVE_SECRET UW_RELEASE_KEYS UW_RUN_SLOT_DIR UW_RUN_TOKEN
+RELEASE_PACKAGE="com.lonewolf.arena"
+KEYS_FILE="Assets/WolfArena/Scripts/App/BuildKeys.Release.cs"   # (in a slot only, for a release build)
+RELEASE_MARK="uwrun-release.wipe"   # (in a slot: a release build's files are there until it is gone)
 
 CMD="${1:-}"
 [ $# -gt 0 ] && shift
@@ -243,6 +263,7 @@ SHOT_PRODUCT=""  # (a shot's product name: its game files' folders end in it; cl
 SHOT_CONFIG=""   # (Unity's per-user config folder: the game's files of a shot and SHOT_SIZES are in it)
 SHOT_SIZES=""    # (Unity's per-user file of the game view's sizes, which a shot's Editor writes)
 SHOT_TURN=0      # (1 while this run holds the shot lock: shot_turn)
+RELEASE_RUN=0    # (1 once a release build's keys may be in the slot: THE RELEASE FENCE)
 cleanup() {
   local rc=$?
   if [ -n "$RUN_PID" ] && kill -0 "$RUN_PID" 2> /dev/null; then
@@ -254,6 +275,8 @@ cleanup() {
   if [ -n "$SLOT" ]; then
     sweep "UW_RUN_TOKEN=$TOKEN"
     [ -n "$SHOT_PRODUCT" ] && clean_shot
+    # (a release build's keys and what was made from them, before the slot is free again)
+    [ "$RELEASE_RUN" = 1 ] && [ -e "$SLOT_DIR/$RELEASE_MARK" ] && release_wipe
     grep -qsF " $TOKEN " "$UW_SLOT_DIR/$SLOT.owner" && rm -f "$UW_SLOT_DIR/$SLOT.owner"
   fi
   # (once nothing of the run is left: the Editor wrote it)
@@ -460,6 +483,9 @@ editor() {
 # The run's project (PROJECT) and the disks it writes to, before it waits for anything.
 locate() {
   PROJECT="$(find_project "${1:-}")" || fail_setup "no Unity project in '${1:-}' (want a worktree with LoneWolfArena/Unity, or the project)"
+  if [ -e "$PROJECT/$KEYS_FILE" ] || [ -e "$PROJECT/$KEYS_FILE.meta" ]; then
+    fail_setup "$PROJECT/$KEYS_FILE is a release build's keys file: it never belongs in a worktree (PLAN 2.11). Delete it and its .meta (never commit them): only uwrun puts one, into its build slot"
+  fi
   need_disk "$UW_SLOT_DIR" "$PROJECT" ${RUN_DISKS[@]+"${RUN_DISKS[@]}"}
 }
 
@@ -472,17 +498,23 @@ prepare() {
   # (whatever an earlier run of this slot left running: nothing else starts here while we hold the slot)
   sweep "UW_RUN_SLOT_DIR=$SLOT_DIR"
   say "slot $SLOT: $PROJECT"
+  if [ -e "$SLOT_DIR/$RELEASE_MARK" ]; then
+    say "slot $SLOT: a release build that was killed left its keys and build files here: wiping them first"
+    release_wipe || exit 3
+  fi
   sync_in
 }
 
 # Gradle (Unity's Android build) does not get JAVA_TOOL_OPTIONS from the Editor, so before each build the
 # machine's proxy and trust store settings go from the environment into the Gradle home's gradle.properties
 # (with no daemon: nothing stays behind). The Gradle home and its download cache are shared by the slots.
+# Gradle's build cache stays off (these settings outrank a project's): its entries, gzipped tar files of a
+# build's outputs, would keep a release build's keys where its wipe does not look (THE RELEASE FENCE).
 gradle_setup() {
   local home="${UW_GRADLE_HOME:-$UW_SLOT_DIR/gradle}" props o proxy
   local -a opts=()
   mkdir -p "$home" || fail_setup "cannot make $home"
-  props="org.gradle.daemon=false"$'\n'
+  props="org.gradle.daemon=false"$'\n'"org.gradle.caching=false"$'\n'
   read -r -a opts <<< "${JAVA_TOOL_OPTIONS:-}"
   for o in "${opts[@]}"; do
     case "$o" in
@@ -700,6 +732,229 @@ put_back_sizes() {
   rm -rf -- "$kept"
 }
 
+# THE RELEASE FENCE. A release build's keys file (Tools/build_apk.sh's write_release_keys) is taken in that form
+# only: this user's plain file, mode 600 (nothing for group or others), ASCII, comment lines and then the release
+# half of WolfArena.App.BuildKeys with the save secret (32 to 1024 hex digits) and 1 to 16 signers (SHA-256s in
+# hex). Prints its values, one per line (REDACT: they are never printed); false, saying why, for anything else.
+release_keys_values() {  # <file>
+  python3 - "$1" << 'PY'
+import os
+import re
+import stat
+import sys
+
+path = sys.argv[1]
+
+
+def refuse(why):
+    print("uwrun: UW_RELEASE_KEYS: %s: %s" % (path, why), file=sys.stderr)
+    sys.exit(1)
+
+
+try:
+    st = os.lstat(path)
+except OSError:
+    refuse("no such file")
+if not stat.S_ISREG(st.st_mode):
+    refuse("not a plain file")
+if st.st_uid != os.getuid():
+    refuse("not this user's file")
+if st.st_mode & 0o077:
+    refuse("group or others may read it (a keys file is mode 600)")
+if st.st_size > 16384:
+    refuse("too big for the keys file")
+with open(path, "rb") as f:
+    data = f.read()
+try:
+    text = data.decode("ascii")
+except UnicodeDecodeError:
+    refuse("not ASCII")
+HEX64 = '"[0-9a-f]{64}"'
+form = (r"(?:// [ -~]*\n)*"
+        r"namespace WolfArena\.App\n\{\n    partial class BuildKeys\n    \{\n"
+        r"        static partial void Release\(ref string saveSecret, ref string\[\] signers\)\n        \{\n"
+        r'            saveSecret = "([0-9a-f]{32,1024})";\n'
+        r"            signers = new string\[\] \{ (" + HEX64 + r"(?:, " + HEX64 + r"){0,15}) \};\n"
+        r"        \}\n    \}\n\}\n")
+m = re.fullmatch(form, text)
+if not m:
+    refuse("not the release keys file that Tools/build_apk.sh --release writes")
+print(m.group(1))
+for signer in re.findall(r"[0-9a-f]{64}", m.group(2)):
+    print(signer)
+PY
+}
+
+# The Android package a project's settings build (PlayerSettings applicationIdentifier).
+project_package() {  # <project folder>
+  awk '/^  applicationIdentifier:/ {f = 1; next} f && /^    Android:/ {print $2; exit} f && !/^    / {exit}' \
+    "$1/ProjectSettings/ProjectSettings.asset" 2> /dev/null
+}
+
+# A release build's Gradle run leaves the game's files in the Gradle home the slots share too: Gradle unpacks the
+# Unity library it builds (IL2CPP's metadata, which holds the keys, among them) into a workspace of its own,
+# caches/<version>/transforms/<hash>, and keeps it for its next builds. Of the files written there since the
+# release build began (<since>, seconds), this removes every one that holds a value of the keys (as text, as
+# UTF-16, or inside a zip file such as a jar), with the whole workspace it is in. The values come on stdin, one
+# per line; only a count is printed. False when something could not be removed.
+release_gradle_wipe() {  # <since> <Gradle home>
+  local script
+  # (the script from a here-document of its own: stdin is the values)
+  script="$(cat << 'PY'
+import io
+import os
+import shutil
+import stat
+import sys
+import zipfile
+import zlib
+
+since, home = float(sys.argv[1]) - 2, os.path.realpath(sys.argv[2])
+values = [v.encode("ascii") for v in sys.stdin.read().split("\n") if v]
+if not values:
+    sys.exit("uwrun: ERROR: no values of the release keys to look for in the Gradle home")
+needles = values + [v.decode("ascii").encode("utf-16-le") for v in values]
+longest = max(len(n) for n in needles)
+
+
+def stream_holds(f):
+    tail = b""
+    while True:
+        chunk = f.read(1 << 22)
+        if not chunk:
+            return False
+        block = tail + chunk
+        if any(n in block for n in needles):
+            return True
+        tail = block[-longest:]
+
+
+def zip_holds(z, depth):
+    for info in z.infolist():
+        if info.is_dir():
+            continue
+        with z.open(info) as m:
+            if stream_holds(m):
+                return True
+        if depth < 2 and info.file_size <= (256 << 20):
+            with z.open(info) as m:
+                inner = m.read(4) == b"PK\x03\x04"
+            if inner:
+                with zipfile.ZipFile(io.BytesIO(z.read(info))) as nested:
+                    if zip_holds(nested, depth + 1):
+                        return True
+    return False
+
+
+def holds(path):
+    with open(path, "rb") as f:
+        if stream_holds(f):
+            return True
+        f.seek(0)
+        if f.read(4) != b"PK\x03\x04":
+            return False
+    try:
+        with zipfile.ZipFile(path) as z:
+            return zip_holds(z, 1)
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError, zlib.error, ValueError):
+        return False
+
+
+def unit(path):  # the workspace a file is in (caches/<version>/transforms/<hash>), else the file itself
+    parts = os.path.relpath(path, home).split(os.sep)
+    for i, part in enumerate(parts[:-2]):
+        if part == "transforms" or part.startswith("transforms-"):
+            return os.path.join(home, *parts[:i + 2])
+    return path
+
+
+units = set()
+for d, subdirs, names in os.walk(home):
+    for n in names:
+        p = os.path.join(d, n)
+        try:
+            st = os.lstat(p)
+            if stat.S_ISREG(st.st_mode) and max(st.st_ctime, st.st_mtime) >= since and holds(p):
+                units.add(unit(p))
+        except OSError:
+            pass
+failed = []
+for u in sorted(units):
+    try:
+        if os.path.isdir(u) and not os.path.islink(u):
+            shutil.rmtree(u)
+        else:
+            os.remove(u)
+    except OSError:
+        failed.append(os.path.relpath(u, home))
+if failed:
+    sys.exit("uwrun: ERROR: could not remove what holds the release keys in the Gradle home: " + " ".join(failed))
+if units:
+    print("uwrun: release build: removed %d workspace(s) or file(s) holding its keys from the Gradle home" % len(units))
+PY
+)"
+  python3 -c "$script" "$1" "$2"
+}
+
+# Wipes what a release build put into its slot or made from the keys there: first its copies in the Gradle home
+# (release_gradle_wipe, with the values from the slot's keys file, which goes only after that: a run killed in
+# between does it again), then the keys file and its .meta, the compiled scripts (Library/ScriptAssemblies), the
+# build system's files (Library/Bee: the player's assemblies, IL2CPP's output and metadata, the Gradle project),
+# Temp, the slot's APK folder and the run's logs; the slot's mark goes last. Only once nothing of the run runs
+# (a killed run's files: the next run of the slot, first). False, keeping the mark for the next run, when
+# something could not be deleted.
+release_wipe() {
+  local d="$SLOT_DIR" f failed="" values="" since
+  if [ -f "$d/$KEYS_FILE" ]; then
+    values="$(release_keys_values "$d/$KEYS_FILE" 2> /dev/null)" || values=""
+  fi
+  if [ -z "$values" ] && [ -n "${REDACT[*]:-}" ]; then
+    values="$(printf '%s\n' "${REDACT[@]}")"
+  fi
+  if [ -n "$values" ]; then
+    # (since the slot's mark, written as the release build began)
+    since="$(stat -c %Y "$d/$RELEASE_MARK" 2> /dev/null)" || since=0
+    if ! printf '%s\n' "$values" | release_gradle_wipe "$since" "${UW_GRADLE_HOME:-$UW_SLOT_DIR/gradle}"; then
+      say "ERROR: the release build's copies in the Gradle home could not all be removed (the next run of slot $SLOT tries again)" >&2
+      return 1
+    fi
+  fi
+  values=""
+  for f in "$KEYS_FILE" "$KEYS_FILE.meta" Library/ScriptAssemblies Library/Bee Temp Builds Logs/uwrun-apk.log \
+    Logs/uwrun-apk.out; do
+    rm -rf -- "${d:?}/${f:?}" 2> /dev/null
+    [ ! -e "$d/$f" ] || failed+=" $f"
+  done
+  if [ -n "$failed" ]; then
+    say "ERROR: could not wipe the release build's files in slot $SLOT:$failed (the next run of the slot tries again)" >&2
+    return 1
+  fi
+  rm -f -- "${d:?}/${RELEASE_MARK:?}"
+}
+
+# What a release build prints, the keys' values blanked out (bash's own: no value on a command line); any other
+# run's lines as they are.
+REDACT=()
+shown() {
+  local line v
+  if [ "$RELEASE_RUN" != 1 ]; then
+    cat
+    return 0
+  fi
+  while IFS= read -r line || [ -n "$line" ]; do
+    for v in ${REDACT[@]+"${REDACT[@]}"}; do
+      line="${line//"$v"/<release key>}"
+    done
+    printf '%s\n' "$line"
+  done
+}
+
+# A release build's keys go to `uwrun apk` alone.
+if [ -n "$RELEASE_KEYS" ] && [ "$CMD" != apk ]; then
+  say "UW_RELEASE_KEYS is only for the release APK build (Tools/build_apk.sh --release runs uwrun apk), not uwrun ${CMD:-}"
+  exit 2
+fi
+
 case "$CMD" in
   compile)
     [ $# -eq 1 ] || usage
@@ -786,11 +1041,43 @@ PY
     out="$(cd "$(dirname "$out")" && pwd -P)/$(basename "$out")"
     [ -x "$UNITY_CLI" ] || fail_setup "no Unity CLI at $UNITY_CLI"
     RUN_DISKS=("${UW_GRADLE_HOME:-$UW_SLOT_DIR/gradle}" "$(dirname "$out")")
+    locate "$1"
+    if [ -n "$RELEASE_KEYS" ]; then
+      # THE RELEASE FENCE: the keys file as build_apk.sh writes it, for the real game's build only (checked here
+      # before the wait for a slot, and again in the slot once the mirror is there).
+      [ "$kind" = game ] || { say "UW_RELEASE_KEYS is for the game's release build only, never the goldens APK"; exit 2; }
+      values="$(release_keys_values "$RELEASE_KEYS")" || exit 2
+      mapfile -t REDACT < <(printf '%s\n' "$values")
+      values=""
+      package="$(project_package "$PROJECT")"
+      if [ "$package" != "$RELEASE_PACKAGE" ]; then
+        say "UW_RELEASE_KEYS: the release keys go only into a build of $RELEASE_PACKAGE; $PROJECT builds '${package:-?}': nothing built"
+        exit 2
+      fi
+    fi
     prepare "$1"
     method=BuildApk
     if [ "$kind" = goldens ]; then
       method=BuildGoldensApk
       goldens_slot || { say "apk FAILED: the slot could not be prepared for the goldens APK"; exit 1; }
+    fi
+    KEPT=""
+    if [ -n "$RELEASE_KEYS" ]; then
+      package="$(project_package "$SLOT_DIR")"
+      if [ "$package" != "$RELEASE_PACKAGE" ]; then
+        say "UW_RELEASE_KEYS: the release keys go only into a build of $RELEASE_PACKAGE; slot $SLOT's project builds '${package:-?}': nothing built"
+        exit 2
+      fi
+      # (the mark first: from here on, however the run ends, the slot's release files are wiped; by the next run
+      # of the slot when this one is killed)
+      : > "$SLOT_DIR/$RELEASE_MARK" || fail_setup "cannot mark slot $SLOT for the release build's wipe"
+      RELEASE_RUN=1
+      (umask 077 && cp -- "$RELEASE_KEYS" "$SLOT_DIR/$KEYS_FILE") || fail_setup "could not put the release keys into slot $SLOT"
+      rm -f -- "${RELEASE_KEYS:?}"   # (taken: the keys' only copy outside the key folder is the slot's)
+      unset WA_DEVELOPMENT           # (a release is never a development build)
+      rm -f -- "${PROJECT:?}/Logs/uwrun-apk.log"   # (an earlier build's log copy is not this build's)
+      KEPT="none (a release build's log stays in its slot and is wiped with its build files)"
+      say "release build: the keys are in slot $SLOT for this build only (wiped after it); no development build"
     fi
     gradle_setup
     LOG="$SLOT_DIR/Logs/uwrun-apk.log"
@@ -802,19 +1089,23 @@ PY
     run_timed "${UW_TIMEOUT:-3600}" "$SLOT_DIR/Logs/uwrun-apk.out" "$UNITY_CLI" build "$SLOT_DIR" --target Android \
       --execute-method "WolfArena.EditorTools.BuildTools.$method" --output "$built" --editor-path "$UNITY_EDITOR" \
       --log-file "$LOG" --no-tail --android-export-type apk --no-accelerator --args "-silent-crashes"
-    copy_back
-    KEPT="$(keep "$LOG")"
+    if [ "$RELEASE_RUN" = 1 ]; then
+      sweep "UW_RUN_TOKEN=$TOKEN"   # (nothing of the build writes into the slot any more)
+    else
+      copy_back
+      KEPT="$(keep "$LOG")"
+    fi
     secs=$(($(date +%s) - started))
     if ! signing_leak_check; then
       rm -f "$built"
       say "apk FAILED: signing settings reached Unity (${secs}s); log: $KEPT"
       exit 1
     fi
-    compiler_messages "$LOG" | grep -a ': error ' || true
-    grep -aE "WOLFARENA (settings|apk)" "$LOG" | tail -5
+    { compiler_messages "$LOG" | grep -a ': error ' || true; } | shown
+    grep -aE "WOLFARENA (settings|apk)" "$LOG" | tail -5 | shown
     if [ "$RC" = 124 ]; then say "apk TIMED OUT (${secs}s); log: $KEPT"; exit 4; fi
     if [ "$RC" != 0 ] || [ ! -s "$built" ]; then
-      grep -aE "^(Error|BuildFailedException|.*Exception:|FAILURE:|> |\* What went wrong)" "$LOG" | awk '!seen[$0]++' | head -20
+      grep -aE "^(Error|BuildFailedException|.*Exception:|FAILURE:|> |\* What went wrong)" "$LOG" | awk '!seen[$0]++' | head -20 | shown
       say "apk FAILED: exit $RC (${secs}s); log: $KEPT"
       exit 1
     fi
@@ -825,7 +1116,12 @@ PY
     fi
     cp -p "$built" "$out" || fail_setup "could not write $out"
     rm -f "$built"   # (the APK is <out.apk>'s now: no copy stays in the slot, on a disk every lane shares)
-    say "apk OK: $out ($(stat -c %s "$out") bytes, ${secs}s$([ "$kind" = goldens ] && echo ', goldens: com.lonewolf.arena.unity.goldens')); log: $KEPT"
+    if [ "$RELEASE_RUN" = 1 ] && ! release_wipe; then
+      rm -f -- "${out:?}"
+      say "apk FAILED: the release build's files in slot $SLOT could not all be wiped (above): no APK delivered"
+      exit 1
+    fi
+    say "apk OK: $out ($(stat -c %s "$out") bytes, ${secs}s$([ "$kind" = goldens ] && echo ', goldens: com.lonewolf.arena.unity.goldens')$([ "$RELEASE_RUN" = 1 ] && echo ", release build: its keys and build files wiped in slot $SLOT")); log: $KEPT"
     exit 0
     ;;
   shot)
@@ -909,7 +1205,7 @@ PY
     if [ "$RC" != 0 ]; then say "setup FAILED: exit $RC; log: $KEPT"; exit 1; fi
     # The settings Unity wrote, and every asset it made, go back into the worktree.
     rsync -a "$SLOT_DIR/ProjectSettings/" "$PROJECT/ProjectSettings/"
-    rsync -a "$SLOT_DIR/Assets/" "$PROJECT/Assets/"
+    rsync -a --exclude="/${KEYS_FILE#Assets/}" --exclude="/${KEYS_FILE#Assets/}.meta" "$SLOT_DIR/Assets/" "$PROJECT/Assets/"
     cp -p "$SLOT_DIR/Packages/packages-lock.json" "$PROJECT/Packages/" 2> /dev/null || true
     say "setup OK ($(($(date +%s) - started))s): ProjectSettings, new assets and packages-lock.json copied back; review git status; log: $KEPT"
     exit 0
@@ -925,8 +1221,14 @@ PY
       if [ -f "$UW_SLOT_DIR/$i.lock" ] && ! flock -n "$UW_SLOT_DIR/$i.lock" true 2> /dev/null; then
         why="$(dead_owner "$i")"
         say "slot $i: busy - $(cat "$UW_SLOT_DIR/$i.owner" 2> /dev/null || echo '?')${why:+ ($why: the next run stops what it left running)}"
+        if [ -e "$UW_SLOT_DIR/$i/$RELEASE_MARK" ]; then
+          say "slot $i: a release build: its keys and build files are in the slot until it ends, then wiped (a killed one's: by the slot's next run, first)"
+        fi
       else
         say "slot $i: free$([ -d "$UW_SLOT_DIR/$i/Library" ] && echo ' (warm Library)')"
+        if [ -e "$UW_SLOT_DIR/$i/$RELEASE_MARK" ]; then
+          say "slot $i: a release build's keys and build files are still there (a killed run's): the next run of the slot wipes them first"
+        fi
       fi
     done
     if [ -f "$UW_SLOT_DIR/shot.lock" ] && ! flock -n "$UW_SLOT_DIR/shot.lock" true 2> /dev/null; then
