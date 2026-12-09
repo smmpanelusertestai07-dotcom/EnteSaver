@@ -2,9 +2,10 @@ extends Node
 ## Screenshot tour of the lobby's own windows (made-up players; the online service is pointed at a
 ## local port nobody listens on and held still, so no relay is reached):
 ##   tools/qa/capture.sh <out_dir> 1280x720 script:res://tests/shots_lobby.gd
-## The game's server is out of reach too: capture.sh and run_checks.sh point LW_SERVER_URL at a
-## closed port (run the tour through them, or set it so; a bare run talks to the live server and
-## makes an account there), but for the one scenario that fakes its answers (ServerApi.transport).
+## The game's server is out of reach too: lwrun, capture.sh and run_checks.sh point LW_SERVER_URL at
+## a closed local port, and the tour stops at once with one FAIL when it is not a local one (a bare
+## run talks to the live server: it makes an account there, and the server's answers come in the
+## middle of the tour), but for the one scenario that fakes its answers (ServerApi.transport).
 ## The lobby, the FRIENDS page on each tab (friends, requests, players, custom room, no internet,
 ## and the empty friends list), a player in a group tapping a room (LEAVE YOUR GROUP? first, once,
 ## also with the game's server answering) and creating one, the chat panel, a confirmation popup,
@@ -27,6 +28,12 @@ var _at_ref: Node
 func run(at: Node) -> int:
 	_at_ref = at
 	OS.set_environment("LW_MQTT_URL", "ws://127.0.0.1:9")
+	# The hero merge's first runs were bare: the live server answered, its look-up of a room came after
+	# the LEAVE GROUP check and joined that room while the tour looked at the list (LEAVE GROUP, the
+	# list's bottom bar and its counts failed, then a SCRIPT ERROR). Such a run checks nothing.
+	if not _local(ServerApi.base_url()):
+		_check(false, "the game's server is at a closed local port (LW_SERVER_URL), not %s: the tour stops" % ServerApi.base_url())
+		return _fails
 	if DisplayServer.get_name() == "headless":
 		get_tree().root.size = Vector2i(1280, 720)
 	var saved_profile: Dictionary = Game.profile.duplicate(true)
@@ -43,6 +50,9 @@ func run(at: Node) -> int:
 	cloud.set_process(false)
 	cloud.status = "online"
 	cloud.relay_rtt = 64
+	if Server.reachable():
+		_check(false, "the game's server does not answer (its local port is closed): an answer would come in the middle of the tour")
+		return _fails
 	var now := int(Time.get_unix_time_from_system())
 	await at.shot("l01_lobby")
 	# What most phones see: AUTO picks MEDIUM there (the hero's outline must stay smooth: 2x MSAA).
@@ -265,15 +275,19 @@ func run(at: Node) -> int:
 	cloud.status = "online"
 	await at.wait(0.6)
 	rpage = lobby.dialogs.modal
-	var rbar := rpage.find_child("RoomsBar", true, false) as Control
+	# (a page that is not the list, or none, fails these two checks and the tour goes on)
+	var rbar := rpage.find_child("RoomsBar", true, false) as Control if rpage else null
+	var rmake := rpage.find_child("RoomsCreate", true, false) as Control if rpage else null
 	var rvs := lobby.get_viewport().get_visible_rect().size
-	_check(rbar != null and rbar.get_global_rect().end.y <= rvs.y and rbar.get_global_rect().end.x <= rvs.x
-		and (rpage.find_child("RoomsCreate", true, false) as Control).get_global_rect().end.x <= rvs.x,
+	_check(rbar != null and rmake != null and rbar.get_global_rect().end.y <= rvs.y and rbar.get_global_rect().end.x <= rvs.x
+		and rmake.get_global_rect().end.x <= rvs.x,
 		"the room list's bottom bar fits the page (ends at %s of %s)" % [str(rbar.get_global_rect().end) if rbar else "-", str(rvs)])
 	# (changed on purpose: OPEN counts the rooms that can be joined from here, NetRooms.joinable; the
 	# room of a host on an older version is listed but not one of them)
-	_check((rpage.find_child("RoomsCount", true, false) as Label).text == "5 OPEN  ·  1 FULL" and (rpage.find_child("RoomsTab_2", true, false) as Button).text == "DUO  2",
-		"the head and the tabs count the rooms (%s, %s)" % [(rpage.find_child("RoomsCount", true, false) as Label).text, (rpage.find_child("RoomsTab_2", true, false) as Button).text])
+	var rcount := _text(rpage, "RoomsCount")
+	var rduo := rpage.find_child("RoomsTab_2", true, false) as Button if rpage else null
+	_check(rcount == "5 OPEN  ·  1 FULL" and rduo != null and rduo.text == "DUO  2",
+		"the head and the tabs count the rooms (%s, %s)" % [rcount if rcount != "" else "-", rduo.text if rduo else "-"])
 	await at.shot("l06a_rooms")
 	await _list_states(at, lobby, cloud, hub)
 	rpage = lobby.dialogs.modal
@@ -949,6 +963,11 @@ func _check_box_place(lobby: Lobby) -> void:
 func _text(root: Node, node_name: String) -> String:
 	var l := root.find_child(node_name, true, false) as Label if root else null
 	return l.text if l else ""
+
+
+## Whether a server URL is on this machine (the tour's: a closed port; run_checks.sh's, lwrun's).
+static func _local(url: String) -> bool:
+	return url.begins_with("http://127.0.0.1") or url.begins_with("http://localhost")
 
 
 ## Waits (game time, 0.1 s steps) until cond() is true or `seconds` pass.
