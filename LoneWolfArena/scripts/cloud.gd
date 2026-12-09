@@ -970,6 +970,16 @@ func _notification(what: int) -> void:
 			_announce_soon(0.0)          # back: listed again by the others at once
 		if _ws == null and relay_refused == "":
 			_retry_t = minf(_retry_t, 0.5)     # (offline: the network may be back with the app)
+	elif what == NOTIFICATION_PREDELETE:
+		# Going while a first run's key is still being made (QUIT on the name prompt, the game closed
+		# in its first seconds): the job ends first, as it writes into this node. One left running
+		# wrote into freed memory, and the app crashed as it closed. The restore's key derivation,
+		# a job of the same first run, ends first too (DeviceRestore.end_jobs).
+		if _keygen != -1:
+			WorkerThreadPool.wait_for_task_completion(_keygen)
+			_keygen = -1
+		if restore != null:
+			restore.end_jobs()
 
 
 func _process(delta: float) -> void:
