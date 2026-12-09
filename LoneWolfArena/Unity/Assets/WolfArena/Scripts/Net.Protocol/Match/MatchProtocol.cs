@@ -459,6 +459,27 @@ namespace WolfArena.Net.Protocol.Match
         public const int EarlyTicks = 12;
         public const int LatePressTicks = 30;
 
+        /// The values an INPUT tick may carry (LIMITS). Past these the room clamps and counts the tick as impossible
+        /// (more than 30 such ticks in a match is KICK IMPOSSIBLE, a ban); inside them it clamps without counting.
+        /// The pitch the room steps is PITCH_MIN .. PITCH_MAX, player.gd's (-70 .. 62 degrees: combat.js's PITCH_MIN
+        /// and PITCH_MAX, gen/weapons.js's PLAYER numbers times DEG); a pitch more than 0.5 degree outside it is
+        /// impossible. A stick longer than 1.01 (or a byte of -128) is impossible: the step cuts every stick to 1, as
+        /// fighter.gd's limit_length, and the official client sends none longer (its quantising adds at most 0.006).
+        /// A hand or a stance over 2 is impossible, and so is a reserved button bit (MatchButtons.Known). The radians
+        /// are computed as combat.js and room.js compute them (DEG = pi / 180, the slack 0.5 x pi / 180), operation
+        /// for operation.
+        public const double PitchMinDeg = -70.0;
+        public const double PitchMaxDeg = 62.0;
+        public const double Deg = Math.PI / 180;
+        public const double PitchMin = PitchMinDeg * Deg;
+        public const double PitchMax = PitchMaxDeg * Deg;
+        public const double PitchSlack = 0.5 * Math.PI / 180;
+        public const double StickMax = 1.01;
+        public const byte MaxHand = 2;                  // the kit index: 0 gun, 1 fists, 2 sidearm (MatchKit)
+        public const byte MaxStance = 2;                // 0 stand, 1 crouch, 2 prone (MatchStance)
+        /// More ticks with impossible values than this in a match is KICK IMPOSSIBLE (room.js LIMITS.BAD_VALUES).
+        public const int ImpossibleTicks = 30;
+
         // ------------------------------------------------------------------------------------- rates
 
         /// TICK_HZ: the room steps the game 60 times a second (Godot's physics rate); tick n is n / 60 s after the

@@ -161,6 +161,27 @@ namespace WolfArena.Net.Protocol.Tests.Match
             }
         }
 
+        // --- an INPUT tick ---------------------------------------------------------------------------------
+
+        /// The fields of an INPUT tick (codec.js TICK).
+        public static readonly string[] InputTickNames = { "mx", "my", "yaw", "pitch", "buttons", "hand", "stance" };
+
+        /// The INPUT tick a vector's tick fields describe (a value outside its C# field's range throws instead of
+        /// being cut).
+        public static MatchInputTick InputTick(Dictionary<string, object> t, string what)
+        {
+            SameNames(t, InputTickNames, what);
+            return new MatchInputTick {
+                MoveX = checked((sbyte)L(t["mx"])),
+                MoveY = checked((sbyte)L(t["my"])),
+                Yaw = checked((ushort)L(t["yaw"])),
+                Pitch = checked((short)L(t["pitch"])),
+                Buttons = checked((ushort)L(t["buttons"])),
+                Hand = checked((byte)L(t["hand"])),
+                Stance = checked((byte)L(t["stance"])),
+            };
+        }
+
         // --- reading the parsed values ---------------------------------------------------------------------
 
         public static Dictionary<string, object> Obj(object node) => (Dictionary<string, object>)node;

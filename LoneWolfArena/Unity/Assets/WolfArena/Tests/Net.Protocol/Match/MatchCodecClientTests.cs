@@ -53,21 +53,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
             [ClientMsg.Leave] = new[] { "type" },
         };
 
-        static readonly string[] TickNames = { "mx", "my", "yaw", "pitch", "buttons", "hand", "stance" };
+        static readonly string[] TickNames = MatchVectors.InputTickNames;
 
-        static MatchInputTick TickOf(Dictionary<string, object> t, string what)
-        {
-            SameNames(t, TickNames, what);
-            return new MatchInputTick {
-                MoveX = checked((sbyte)L(t["mx"])),
-                MoveY = checked((sbyte)L(t["my"])),
-                Yaw = checked((ushort)L(t["yaw"])),
-                Pitch = checked((short)L(t["pitch"])),
-                Buttons = checked((ushort)L(t["buttons"])),
-                Hand = checked((byte)L(t["hand"])),
-                Stance = checked((byte)L(t["stance"])),
-            };
-        }
+        static MatchInputTick TickOf(Dictionary<string, object> t, string what) => MatchVectors.InputTick(t, what);
 
         /// The message a vector's fields describe (the wire's integers under codec.js's names; a value outside its
         /// C# field's range throws instead of being cut).

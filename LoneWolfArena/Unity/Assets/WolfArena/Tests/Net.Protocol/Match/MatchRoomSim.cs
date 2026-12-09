@@ -1,23 +1,27 @@
 // unet lane, tests only: Assets/WolfArena/Tests/Net.Protocol/Match/MatchRoomSim.cs. A room, a network and a phone in
-// simulated time, for MatchClock's tests (MatchClockSimTests): the room's side of TIMING as the referee's room.js does
-// it (lane/matchsrv at 6991dec; design/MATCH_SERVER.txt TIMING at c59ec9c says the same in words), a WebSocket's two
-// ways (TCP: every message arrives, in order, late when a segment is lost or the line freezes), and a phone that runs
-// MatchClock in its frame loop and sends what it says. Every message is real bytes through MatchCodec both ways, so the
-// codec is in the loop too.
+// simulated time, for MatchClock's and MatchInputPacker's tests (MatchClockSimTests, MatchInputSimTests): the room's
+// side of TIMING as the referee's room.js does it (lane/matchsrv at 6991dec; design/MATCH_SERVER.txt TIMING at c59ec9c
+// says the same in words), a WebSocket's two ways (TCP: every message arrives, in order, late when a segment is lost or
+// the line freezes), and a phone that runs MatchClock and MatchInputPacker in its frame loop, as the session will, and
+// sends what they say. Every message is real bytes through MatchCodec both ways, so the codec is in the loop too.
 //
 // The room (one player, slot 0; the others change nothing in TIMING):
 // - its loop aims a timer at each tick's due time t0 + n x 1000/60 ms (a little late, as timers are), steps every
 //   tick that is due, at most 6 a wake, and skips the rest of a longer stall by moving t0 on (room.js _wake: its
 //   clock then runs that many ticks behind);
-// - each tick takes the player's seq next_seq: on time from the queue, else missing (the room uses the last input);
-//   next_seq goes up whether the input came or not, also while the player is away (SEQ AND TICK MOVE TOGETHER);
+// - each tick takes the player's seq next_seq: on time from the queue, else missing (the room uses the last input:
+//   its held buttons, no presses; away, none); next_seq goes up whether the input came or not, also while the player
+//   is away (SEQ AND TICK MOVE TOGETHER); a late tick's presses go on the next step (room.js _take);
 // - an INPUT's ticks: a seq that came before is a duplicate (a ring of the last 64), one below next_seq is late
 //   (bit 5; its presses kept when at most 30 late and newer than the last kept), one 12 or more past next_seq or
 //   with 12 queued is early (bit 6), the rest queue (room.js _inputs);
 // - a SNAPSHOT every snap_every ticks: ack_seq = next_seq - 1, byte 9 = min(queue, 31) | the bits since the last;
 // - WELCOME on a HELLO (tick = the last stepped, next_seq; 0 on a first join, D = tick + 1 - next_seq), then a
 //   snapshot; PONG at once with the room's tick; a socket that goes takes its queue with it (room.js _away);
-// - more than 240 early or duplicate ticks within 10 s is KICK IMPOSSIBLE (ANTI-CHEAT b): an honest phone never.
+// - more than 240 early or duplicate ticks within 10 s is KICK IMPOSSIBLE (ANTI-CHEAT b): an honest phone never;
+//   neither does it send a tick with an impossible value (LIMITS, as room.js _clean reads a queued tick: counted).
+// Where every press of every INPUT that came went is counted (stepped, merged, lost, and how), and so is every press
+// the phone made, so that a test can account for each.
 using System;
 using System.Collections.Generic;
 using WolfArena.Net.Protocol.Match;
@@ -163,7 +167,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
         readonly Dictionary<long, MatchInputTick> queue = new Dictionary<long, MatchInputTick>();
         readonly long[] recv = new long[64];
         long lateKept = -1;
-        ushort presses;
+        ushort presses;                             // a late tick's presses, for the next step
+        ushort lastButtons;                         // the last on-time tick's buttons (room.js p.last)
         byte qflags;
         public SimSocket Conn;
         readonly int[] badBySecond = new int[10];
@@ -178,8 +183,49 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public readonly List<long> StepSeq = new List<long>();          // per stepped tick: the seq ...
         public readonly List<bool> StepOnTime = new List<bool>();       // ... and whether its input was there
         public readonly List<double> StepAt = new List<double>();
+        public readonly List<ushort> StepButtons = new List<ushort>();  // ... the buttons it stepped
+        public readonly List<MatchInputTick> StepTick = new List<MatchInputTick>();     // ... and its tick (on time)
         public readonly List<long> WelcomeD = new List<long>();
         public readonly List<long> WelcomeNextSeq = new List<long>();
+        public long Impossible;                     // queued ticks with a value past the LIMITS (room.js counts them)
+
+        // The presses (MatchButtons.Presses bits) of the INPUTs that came, each in one place: stepped on its own tick
+        // (Own) or on the step after its late tick came (FromLate); merged into the same press already there (a late
+        // tick's presses are OR'ed in); lost: on a late tick more than 30 late or not newer than the last kept
+        // (LateLost), on an early or a duplicate tick, queued when the socket went (Gone); still queued or pending.
+        // PressesClosed: of INPUTs that never reached a step's queue, the socket closed on their way.
+        public long PressesIn, PressesOwn, PressesFromLate, PressesMerged, PressesLateLost, PressesEarly, PressesDuplicate,
+            PressesGone, PressesClosed;
+        readonly long[] pressesStepped = new long[16];
+
+        /// The steps a press was on (one bit of MatchButtons.Presses).
+        public long PressesStepped(ushort button) => pressesStepped[BitOf(button)];
+
+        public long PressesQueued
+        {
+            get
+            {
+                long n = 0;
+                foreach (MatchInputTick t in queue.Values) n += Bits(t.Buttons & MatchButtons.Presses);
+                return n;
+            }
+        }
+
+        public int PressesPending => Bits(presses);
+
+        public static int Bits(int v)
+        {
+            int c = 0;
+            for (; v != 0; v &= v - 1) c++;
+            return c;
+        }
+
+        public static int BitOf(ushort button)
+        {
+            for (int b = 0; b < 16; b++)
+                if (button == 1 << b) return b;
+            throw new ArgumentException("not one button: " + button);
+        }
 
         readonly MatchClientMessage cm = new MatchClientMessage();
         readonly MatchRoomMessage rm = new MatchRoomMessage();
@@ -250,17 +296,41 @@ namespace WolfArena.Net.Protocol.Tests.Match
             {
                 long seq = NextSeq++;
                 Stepped++;
-                bool there = queue.Remove(seq);
-                if (there) OnTime++;
-                else if (Conn != null) Missing++;
-                else Away++;
+                bool there = queue.TryGetValue(seq, out MatchInputTick t);
+                ushort buttons;
+                if (there)
+                {
+                    queue.Remove(seq);
+                    OnTime++;
+                    // room.js _take: the tick's buttons as _clean left them, the last input's from now on
+                    buttons = MatchInputLimits.Read(t).Buttons;
+                    lastButtons = buttons;
+                    PressesOwn += Bits(buttons & MatchButtons.Presses);
+                }
+                else
+                {
+                    // missing: the last input's held buttons, no presses; away: no buttons
+                    if (Conn != null) Missing++;
+                    else Away++;
+                    buttons = Conn != null ? (ushort)(lastButtons & MatchButtons.Held) : (ushort)0;
+                }
+                if (presses != 0)
+                {
+                    PressesMerged += Bits(presses & buttons);
+                    PressesFromLate += Bits(presses & ~buttons);
+                    buttons |= presses;
+                    presses = 0;
+                }
+                for (int b = 0; b < 16; b++)
+                    if ((buttons & MatchButtons.Presses & (1 << b)) != 0) pressesStepped[b]++;
                 if (Conn != null)
                 {
                     StepSeq.Add(seq);
                     StepOnTime.Add(there);
                     StepAt.Add(loop.Now);
+                    StepButtons.Add(buttons);
+                    StepTick.Add(there ? t : default);
                 }
-                presses = 0;
             }
             if (n % SnapEvery == 0 && Conn != null) SendSnapshot(n);
         }
@@ -298,16 +368,22 @@ namespace WolfArena.Net.Protocol.Tests.Match
         {
             When(loop.Now, () =>
             {
-                if (!s.Open) return;
                 MatchDecodeError err = MatchCodec.DecodeClient(bytes, cm);
                 if (err != MatchDecodeError.None) throw new InvalidOperationException("the phone sent bytes that do not decode: " + err);
+                if (!s.Open || (cm.Type == ClientMsg.Input && s != Conn))
+                {
+                    // the socket went while this was on its way: it never comes
+                    if (cm.Type == ClientMsg.Input)
+                        for (int i = 0; i < cm.Count; i++) PressesClosed += Bits(cm.Ticks[i].Buttons & MatchButtons.Presses);
+                    return;
+                }
                 switch (cm.Type)
                 {
                     case ClientMsg.Hello:
                         Hello(s);
                         break;
                     case ClientMsg.Input:
-                        if (s == Conn) Inputs();
+                        Inputs();
                         break;
                     case ClientMsg.Ping:
                         if (s == Conn)
@@ -353,7 +429,11 @@ namespace WolfArena.Net.Protocol.Tests.Match
         /// The socket went (room.js _away): its queued ticks were never stepped, so a new socket may send them again.
         public void Gone()
         {
-            foreach (long s in queue.Keys) recv[s % 64] = -1;
+            foreach (KeyValuePair<long, MatchInputTick> kv in queue)
+            {
+                recv[kv.Key % 64] = -1;
+                PressesGone += Bits(kv.Value.Buttons & MatchButtons.Presses);
+            }
             queue.Clear();
             Conn = null;
         }
@@ -364,9 +444,12 @@ namespace WolfArena.Net.Protocol.Tests.Match
             {
                 long s = (long)cm.Seq + i;
                 int k = (int)(s % 64);
+                ushort pressed = (ushort)(cm.Ticks[i].Buttons & MatchButtons.Presses);
+                PressesIn += Bits(pressed);
                 if (recv[k] == s)
                 {
                     Duplicate++;
+                    PressesDuplicate += Bits(pressed);
                     Bad();
                     continue;
                 }
@@ -378,20 +461,24 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     qflags |= QueueFlags.Late;
                     if (-rel <= MatchProtocol.LatePressTicks && s > lateKept)
                     {
-                        if ((cm.Ticks[i].Buttons & MatchButtons.Presses) != 0) LatePresses++;
-                        presses |= (ushort)(cm.Ticks[i].Buttons & MatchButtons.Presses);
+                        if (pressed != 0) LatePresses++;
+                        PressesMerged += Bits(presses & pressed);
+                        presses |= pressed;
                         lateKept = s;
                     }
+                    else PressesLateLost += Bits(pressed);
                     continue;
                 }
                 if (rel >= MatchProtocol.EarlyTicks || queue.Count >= MatchProtocol.EarlyTicks)
                 {
                     Early++;
+                    PressesEarly += Bits(pressed);
                     qflags |= QueueFlags.Early;
                     Bad();
                     continue;
                 }
                 recv[k] = s;
+                if (MatchInputLimits.Read(cm.Ticks[i]).Impossible) Impossible++;
                 queue[s] = cm.Ticks[i];
             }
         }
@@ -413,31 +500,42 @@ namespace WolfArena.Net.Protocol.Tests.Match
         }
     }
 
-    /// The phone: MatchClock in its frame loop, a packer that sends input_batch ticks an INPUT (the test's own:
-    /// STEP 1e's comes later), PINGs as the clock asks, and a socket it can lose and open again.
+    /// The phone: MatchClock and MatchInputPacker in its frame loop as the session runs them (STEP 3b), PINGs as the
+    /// clock asks, a player who presses buttons now and then, and a socket it can lose and open again.
     sealed class SimPhone
     {
+        /// The presses the player makes (PressEveryMs), in turn at random.
+        public static readonly ushort[] PressKinds = { MatchButtons.Jump, MatchButtons.Reload, MatchButtons.Heal, MatchButtons.Throw, MatchButtons.Wall };
+
         readonly SimLoop loop;
         readonly SimRandom rnd;
+        readonly SimRandom pressRnd;                // (its own: the line's numbers are the same with presses or not)
         readonly SimRoom room;
         public readonly MatchClock Clock = new MatchClock();
+        public readonly MatchInputPacker Packer;
         public double FrameMs = 1000.0 / 60;
         public double FrameJitterMs = 2;
         public double ClockBase;                    // the phone's clock: ClockBase + sim time x (1 + Drift)
         public double Drift = 0;
         public double PauseFrom = -1, PauseUntil = -1;  // the app stands still: no frame, nothing read or sent
         public double BaseUpMs = 40, BaseDownMs = 40, JitterMs = 5, Loss;
+        public double PressEveryMs;                 // the player presses about this often (0: never) ...
+        public double PressFrom = 2000, PressUntil = double.PositiveInfinity;  // ... from, until (sim ms)
+        public double ViewBehindTicks = 4;          // the others are shown this far behind the room's tick now
         SimSocket sock;
         readonly Queue<byte[]> inbox = new Queue<byte[]>();
         readonly MatchRoomMessage msg = new MatchRoomMessage();
-        readonly byte[] buf = new byte[MatchProtocol.InputBytes(MatchProtocol.MaxInputTicks)];
-        readonly MatchInputTick[] pending = new MatchInputTick[MatchProtocol.MaxInputTicks];
-        int pendingCount;
-        long pendingFirst;
+        readonly MatchClientMessage sent = new MatchClientMessage();
+        readonly byte[] buf = new byte[MatchProtocol.MaxHelloBytes];   // (HELLO is the longest)
 
         // what happened, for the tests
         public int Inputs, Pings, Welcomes, Pongs, Snapshots, Frames;
-        public long TicksSent, Dropped;
+        public long TicksSent, PressesSent;
+        public readonly long[] PressesMade = new long[16];             // by bit
+        public readonly List<double> PressAt = new List<double>();      // when each was made (sim ms)
+        public readonly Dictionary<long, MatchInputTick> Packed = new Dictionary<long, MatchInputTick>();  // the newest for each seq
+        public readonly Dictionary<long, MatchInputSample> Sampled = new Dictionary<long, MatchInputSample>();
+        public long PackedAgain;                    // seqs packed again (a new run that gives them again)
         public readonly List<double> TickErrors = new List<double>();   // tick_now - the room's own, each frame
         public readonly List<double> TickErrorAt = new List<double>();
         public readonly List<long> SentFirst = new List<long>();
@@ -447,17 +545,66 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public readonly List<double> RateAt = new List<double>();
         public readonly List<double> Rates = new List<double>();
 
-        public SimPhone(SimLoop loop, SimRandom rnd, SimRoom room)
+        public SimPhone(SimLoop loop, SimRandom rnd, SimRoom room, ulong pressSeed = 1)
         {
             this.loop = loop;
             this.rnd = rnd;
             this.room = room;
+            pressRnd = new SimRandom(pressSeed);
             room.Phone = this;
+            Packer = new MatchInputPacker(Clock, new Sink(this));
         }
 
         public double Local(double simT) => ClockBase + simT * (1 + Drift);
 
         public SimSocket Socket => sock;
+
+        public long PressesMadeInAll
+        {
+            get
+            {
+                long n = 0;
+                foreach (long c in PressesMade) n += c;
+                return n;
+            }
+        }
+
+        /// The player's input for tick seq: running forward, the look swinging 6 turns either way and back (aim_yaw is
+        /// never wrapped: the wire wraps it), the pitch past both its limits at the ends of its swing (the packer keeps
+        /// it there), ADS held, FIRE held in bursts, SPRINT between; the others shown a little behind the room.
+        public MatchInputSample SampleFor(long seq, double now) => new MatchInputSample {
+            MoveX = 0.6 * Math.Sin(seq * 0.004), MoveY = 0.8,
+            Yaw = 40 * Math.Sin(seq * 0.003),
+            Pitch = 1.3 * Math.Sin(seq * 0.011),
+            Held = (ushort)(MatchButtons.Ads | ((seq / 40) % 3 == 0 ? MatchButtons.Fire : MatchButtons.Sprint)),
+            Hand = 0, Stance = 0,
+            ViewTick = Clock.TickNow(now) - ViewBehindTicks,
+        };
+
+        sealed class Sink : IMatchInputSink
+        {
+            readonly SimPhone phone;
+
+            public Sink(SimPhone phone) => this.phone = phone;
+
+            public void SendInput(ReadOnlySpan<byte> input) => phone.SendInput(input);
+        }
+
+        /// An INPUT from the packer: on the socket now.
+        void SendInput(ReadOnlySpan<byte> input)
+        {
+            if (sock == null) throw new InvalidOperationException("an INPUT with no socket: the packer has no input clock then");
+            input.CopyTo(buf);
+            if (MatchCodec.DecodeClient(new ReadOnlySpan<byte>(buf, 0, input.Length), sent) != MatchDecodeError.None)
+                throw new InvalidOperationException("the packer's INPUT does not decode");
+            Inputs++;
+            TicksSent += sent.Count;
+            for (int i = 0; i < sent.Count; i++) PressesSent += SimRoom.Bits(sent.Ticks[i].Buttons & MatchButtons.Presses);
+            SentFirst.Add(sent.Seq);
+            SentCount.Add(sent.Count);
+            SentAt.Add(loop.Now);
+            Up(sock, buf, input.Length);
+        }
 
         /// A new socket: the connection takes a round trip and a half (TCP and TLS), then HELLO goes.
         public void Connect(double at)
@@ -487,7 +634,6 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 inbox.Clear();
                 if (room.Conn == s) room.Gone();
                 Clock.OnClosed(Local(loop.Now));
-                pendingCount = 0;
                 Connect(loop.Now + after);
             });
         }
@@ -505,10 +651,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
             var bytes = new byte[n];
             Array.Copy(src, bytes, n);
             double at = s.Up.ArrivalFor(loop.Now, rnd);
-            loop.At(at, () =>
-            {
-                if (s.Open) room.Receive(s, bytes);
-            });
+            // (the room hears of a socket that went on its way: SimRoom.PressesClosed)
+            loop.At(at, () => room.Receive(s, bytes));
         }
 
         void Frame()
@@ -525,7 +669,6 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     case RoomMsg.Welcome:
                         Welcomes++;
                         if (!Clock.OnWelcome(msg.Welcome, now)) throw new InvalidOperationException("a WELCOME the clock refused");
-                        pendingCount = 0;
                         break;
                     case RoomMsg.Pong:
                         Pongs++;
@@ -544,21 +687,23 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 int n = MatchCodec.WritePing(buf, pt);
                 Up(sock, buf, n);
             }
-            int due = Clock.Advance(now);
-            if (due > 0 && sock != null)
+            // the player's presses since the last frame (the UI's events), then this frame's input ticks
+            if (PressEveryMs > 0 && loop.Now >= PressFrom && loop.Now < PressUntil && pressRnd.Next() < FrameMs / PressEveryMs)
             {
-                if (Clock.NewRun && pendingCount > 0)
-                {
-                    // what waits of the run before: sent when the new run starts past it, dropped when it does not
-                    // (the early rebase: those seqs come again)
-                    if (Clock.FirstSeq > pendingFirst + pendingCount - 1) Flush();
-                    else
-                    {
-                        Dropped += pendingCount;
-                        pendingCount = 0;
-                    }
-                }
-                for (int i = 0; i < due; i++) Add(Clock.FirstSeq + i);
+                ushort b = PressKinds[(int)(pressRnd.NextU64() % (ulong)PressKinds.Length)];
+                PressesMade[SimRoom.BitOf(b)]++;
+                PressAt.Add(loop.Now);
+                Packer.Press(b);
+            }
+            int due = Packer.Begin(now);
+            for (int i = 0; i < due; i++)
+            {
+                long seq = Packer.NextSeq;
+                MatchInputSample sample = SampleFor(seq, now);
+                MatchInputTick t = Packer.Add(in sample);
+                if (Packed.ContainsKey(seq)) PackedAgain++;
+                Packed[seq] = t;
+                Sampled[seq] = sample;
             }
             if (Clock.TickKnown && Clock.Pongs > 0)
             {
@@ -573,27 +718,6 @@ namespace WolfArena.Net.Protocol.Tests.Match
             double nextAt = loop.Now + FrameMs + (rnd.Next() - 0.5) * FrameJitterMs;
             if (nextAt >= PauseFrom && nextAt < PauseUntil) nextAt = PauseUntil;
             loop.At(nextAt, Frame);
-        }
-
-        void Add(long seq)
-        {
-            if (pendingCount == 0) pendingFirst = seq;
-            pending[pendingCount++] = new MatchInputTick { MoveY = 127, Yaw = (ushort)seq, Hand = 0, Stance = 0 };
-            if (pendingCount >= Clock.InputBatch) Flush();
-        }
-
-        void Flush()
-        {
-            if (pendingCount == 0 || sock == null) return;
-            int n = MatchCodec.WriteInput(buf, (uint)pendingFirst, 0, 0, new ReadOnlySpan<MatchInputTick>(pending, 0, pendingCount));
-            Up(sock, buf, n);
-            Clock.NoteSent((uint)(pendingFirst + pendingCount - 1));
-            Inputs++;
-            TicksSent += pendingCount;
-            SentFirst.Add(pendingFirst);
-            SentCount.Add(pendingCount);
-            SentAt.Add(loop.Now);
-            pendingCount = 0;
         }
     }
 
@@ -610,7 +734,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         {
             Rnd = new SimRandom(seed);
             Room = new SimRoom(Loop, Rnd, maxPlayers, inputBatch);
-            Phone = new SimPhone(Loop, Rnd, Room) { BaseUpMs = upMs, BaseDownMs = downMs, JitterMs = jitterMs, Loss = loss, ClockBase = clockBase };
+            Phone = new SimPhone(Loop, Rnd, Room, seed ^ 0x5DEECE66DUL) { BaseUpMs = upMs, BaseDownMs = downMs, JitterMs = jitterMs, Loss = loss, ClockBase = clockBase };
             Room.Start(0);
             Phone.StartFrames(3.3);
             Phone.Connect(500);
