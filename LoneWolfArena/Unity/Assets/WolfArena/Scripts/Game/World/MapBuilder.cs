@@ -1,6 +1,6 @@
 // World lane: scripts/map_builder.gd at the pin 19eeff1 (lanes/world.txt STEP 1d: the layout, every collider, the
-// merged meshes, the API arena.gd uses; STEP 1e: the prop sets drawn from their GLBs, the graphics levels; STEP 1f the
-// environment's look, STEP 1g bakes the navigation mesh). Goldens/World/map_dump.json, Godot's own build of this map
+// merged meshes, the API arena.gd uses; STEP 1e: the prop sets drawn from their GLBs, the graphics levels; STEP 1f: the
+// environment's look, MapLook; STEP 1g bakes the navigation mesh). Goldens/World/map_dump.json, Godot's own build of this map
 // read back from its node tree, is what Tests/Game/World/MapBuilderTests.cs compares.
 // '"CARGO CAGE": an original indoor warehouse duel arena (42 x 30 m hall, 9 m corrugated walls, pitched roof on steel
 // trusses with hanging fluorescent tubes). Spawn alcoves sit in the middle of both short walls; the layout has
@@ -63,7 +63,7 @@ namespace WolfArena.Game.World
         public const double ZONE_START_R = 47.0;
         public const string MAP_NAME = "CARGO CAGE";
 
-        // _build_environment's lights (rotation_degrees, light_energy, light_color; the look is STEP 1f's)
+        // _build_environment's lights (rotation_degrees, light_energy, light_color; the environment is MapLook's)
         public static readonly Vector3 SUN_ROTATION_DEGREES = new Vector3(-66f, -36f, 0f);
         public const float SUN_ENERGY = 1.05f;
         public static readonly Color SUN_COLOR = new Color(1.0f, 0.97f, 0.92f);
@@ -72,6 +72,7 @@ namespace WolfArena.Game.World
         public static readonly Color FILL_COLOR = new Color(0.88f, 0.92f, 1.0f);
 
         readonly MapKit kit = new MapKit();
+        bool lookOn;
         GodotXform s = GodotXform.Identity;            // current half: identity (west / A) or 180 degrees (east / B)
         int side;
         Transform nav, deco;
@@ -164,6 +165,9 @@ namespace WolfArena.Game.World
                     KillMesh(mr);
             setRenderers.Clear();
             kit.Materials.DestroyAll();
+            if (lookOn)
+                MapLook.Clear();
+            lookOn = false;
             Kill(Root);
         }
 
@@ -202,12 +206,15 @@ namespace WolfArena.Game.World
 
         // ---------------------------------------------------------------- environment / API
 
-        /// The two lights of _build_environment, Sun and Fill (the WorldEnvironment's sky, ambient light, fog, tone map
-        /// and glow are the look's: STEP 1f). Godot's light_cull_mask leaves LAYER_WALLS out: the wall renderers have
-        /// the materials those lights do not reach (MapMaterials.Get sunLit false), and the Unity culling masks say the
-        /// same.
+        /// _build_environment: the WorldEnvironment (its sky, ambient light, fog, tone map and adjustments: MapLook, on
+        /// for every world shader until Dispose; the sky is RenderSettings.skybox, which a camera shows with clearFlags
+        /// Skybox) and the two lights, Sun and Fill. Godot's light_cull_mask leaves LAYER_WALLS out: the wall renderers
+        /// have the materials those lights do not reach (MapMaterials.Get sunLit false), and the Unity culling masks say
+        /// the same.
         void BuildEnvironment()
         {
+            MapLook.Apply();
+            lookOn = true;
             // High, slightly warm daylight through the roof lights: crisp container / crate shadows.
             Sun = MakeLight("Sun", SUN_ROTATION_DEGREES, SUN_COLOR, SUN_ENERGY, true);
             // Weak, shadowless counter-light from the other side, low (daylight bounced off the far walls): faces the

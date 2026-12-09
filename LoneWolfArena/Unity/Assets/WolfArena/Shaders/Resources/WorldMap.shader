@@ -8,9 +8,9 @@
 // (a mix of the vertex normal and the mapped one), and the walls the sun and the fill light leave out (_SunLit 0:
 // map_builder.gd's light cull masks skip LAYER_WALLS).
 // Light: Assets/WolfArena/Shaders/WorldLighting.hlsl (shared with WorldContainer: the sun with the graphics level's
-// shadows, the fill, Godot's diffuse and F0, the ambient probe), emission added, the scene's fog; unshaded surfaces
-// are their albedo. Shadow casting: WorldShadowCaster.hlsl. The environment that feeds it (ambient, fog, tone) is
-// STEP 1f's.
+// shadows, the fill, Godot's diffuse and F0, the environment's ambient), emission added; unshaded surfaces are their
+// albedo. Then the environment's fog and tone (WorldLook.hlsl WorldOutput, STEP 1f), on every surface as Godot does.
+// Shadow casting: WorldShadowCaster.hlsl.
 // Vertex colours are used as they are, or made linear from sRGB first (vertex_color_is_srgb), as Godot does.
 Shader "WolfArena/World Map"
 {
@@ -100,7 +100,6 @@ Shader "WolfArena/World Map"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/WolfArena/Shaders/WorldLighting.hlsl"
 
@@ -121,7 +120,6 @@ Shader "WolfArena/World Map"
                 half3 normalWS : TEXCOORD2;
                 half4 tangentWS : TEXCOORD3;
                 half4 color : TEXCOORD4;
-                half fogFactor : TEXCOORD5;
             };
 
             Varyings Vert(Attributes input)
@@ -135,7 +133,6 @@ Shader "WolfArena/World Map"
                 output.normalWS = normal.normalWS;
                 output.tangentWS = half4(normal.tangentWS, input.tangentOS.w * GetOddNegativeScale());
                 output.color = input.color;
-                output.fogFactor = ComputeFogFactor(position.positionCS.z);
                 return output;
             }
 
@@ -163,8 +160,7 @@ Shader "WolfArena/World Map"
                     color = WorldLit(albedo.rgb, albedo.a, _Metallic, _Specular, _Roughness, normalWS, input.positionWS,
                         _ReceiveShadows, _SunLit) + _Emission.rgb;
                 }
-                color = MixFog(color, input.fogFactor);
-                return half4(color, albedo.a);
+                return half4(WorldOutput(color, input.positionWS), albedo.a);
             }
             ENDHLSL
         }

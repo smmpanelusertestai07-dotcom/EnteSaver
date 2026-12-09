@@ -56,6 +56,8 @@ namespace WolfArena.Game.World
         public const string MapShader = "WorldMap";
         public const string ContainerShader = "WorldContainer";
         public const string BarrierShader = "WorldBarrier";
+        /// The sky behind the map (MapLook: Godot draws its environment's sky there).
+        public const string SkyShader = "WorldSky";
 
         static Shader mapShader, containerShader, barrierShader;
         readonly Dictionary<string, Material> made = new Dictionary<string, Material>(StringComparer.Ordinal);

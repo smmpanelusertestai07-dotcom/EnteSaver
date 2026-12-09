@@ -2,6 +2,10 @@
 // _Strip 0 is the glowing wall across an alcove mouth, _Strip 1 the floor strip in front of it. Godot's render mode
 // (unshaded, cull_disabled, shadows_disabled, depth_draw_never, blend_add) and fragment code, with Godot's UV (V = 0 at
 // the floor for the wall; MapKit's meshes hold Unity's 1 - V) and Godot's TIME (here the time since the level loaded).
+// Then the environment's fog and tone (WorldLook.hlsl WorldOutput, STEP 1f), as Godot fogs and tones every surface. Godot
+// adds the barrier's light to the scene's in its 3D buffer, before its post pass tones the sum; here each is toned
+// before the GPU adds them (a pass per pixel cannot read what is behind it), so the brightest glow reaches white where
+// Godot's stops a little short of it.
 // A file in a Resources folder, so it ships (MapMaterials loads it by name).
 Shader "WolfArena/World Barrier"
 {
@@ -27,6 +31,7 @@ Shader "WolfArena/World Barrier"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/WolfArena/Shaders/WorldLook.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float _Strip;
@@ -42,12 +47,14 @@ Shader "WolfArena/World Barrier"
             {
                 float4 positionCS : SV_POSITION;
                 float2 uv : TEXCOORD0;
+                float3 positionWS : TEXCOORD1;
             };
 
             Varyings Vert(Attributes input)
             {
                 Varyings output;
-                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                output.positionCS = TransformWorldToHClip(output.positionWS);
                 output.uv = float2(input.uv.x, 1.0 - input.uv.y);     // Godot's UV
                 return output;
             }
@@ -73,7 +80,7 @@ Shader "WolfArena/World Barrier"
                     float k = (0.12 + 0.16 * bands + grid * 0.5) * smoothstep(1.0, 0.55, h) + 1.3 * baseGlow;
                     color = float3(1.0, 0.13, 0.07) * k;
                 }
-                return float4(color, 1.0);
+                return float4(WorldOutput(color, input.positionWS), 1.0);
             }
             ENDHLSL
         }

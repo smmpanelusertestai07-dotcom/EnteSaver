@@ -13,7 +13,8 @@
 // colour (the vertex colour) are the sRGB values, and the shaded colour is made linear for the light, as Godot does.
 // The prop's own space: MapKit merges every placement of a prop into one mesh in the map's space (Godot draws a
 // MultiMesh), so the vertex's place and normal in the prop (Godot's VERTEX and NORMAL in vertex()) come in uv1 and uv2,
-// in Godot's axes. Light and shadows: WorldLighting.hlsl and WorldShadowCaster.hlsl (as WorldMap).
+// in Godot's axes. Light and shadows: WorldLighting.hlsl and WorldShadowCaster.hlsl, then the fog and the tone:
+// WorldLook.hlsl (as WorldMap).
 // A file in a Resources folder, so it ships (MapMaterials loads it by name).
 Shader "WolfArena/World Container"
 {
@@ -69,7 +70,6 @@ Shader "WolfArena/World Container"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/WolfArena/Shaders/WorldLighting.hlsl"
 
@@ -92,7 +92,6 @@ Shader "WolfArena/World Container"
                 float3 propPosition : TEXCOORD3;
                 float3 propNormal : TEXCOORD4;
                 half4 color : TEXCOORD5;
-                half fogFactor : TEXCOORD6;
             };
 
             Varyings Vert(Attributes input)
@@ -107,7 +106,6 @@ Shader "WolfArena/World Container"
                 output.propPosition = input.propPosition;
                 output.propNormal = input.propNormal;
                 output.color = input.color;
-                output.fogFactor = ComputeFogFactor(position.positionCS.z);
                 return output;
             }
 
@@ -140,8 +138,7 @@ Shader "WolfArena/World Container"
                 half3 albedo = SRGBToLinear(PaintSrgb(input));
                 half3 color = WorldLit(albedo, 1.0h, _Metallic, _Specular, _Roughness, normalize(input.normalWS),
                     input.positionWS, 1.0h, _SunLit);
-                color = MixFog(color, input.fogFactor);
-                return half4(color, 1.0h);
+                return half4(WorldOutput(color, input.positionWS), 1.0h);
             }
             ENDHLSL
         }
