@@ -1,0 +1,399 @@
+# THE CONNECTION GOLDEN of the Unity port: what scripts/cloud.gd at the Godot pin 19eeff1 (Godot 4.7.2-stable (official)) gives for the
+# relay's login (with the golden TEST KEYS of Goldens/Crypto) and the connection's rules, made by
+# make_relay_login.gd (fields: its header).
+meta	pin=19eeff1	relay_url_const=wss://wa-relay.wolfarena.workers.dev/mqtt
+relay_text	ts=1796400000123	text_hex=5741310a52454c41590a2f6d7174740a313739363430303030303132330a65336230633434323938666331633134396166626634633839393666623932343237616534316534363439623933346361343935393931623738353262383535
+relay_text	ts=1764950400000	text_hex=5741310a52454c41590a2f6d7174740a313736343935303430303030300a65336230633434323938666331633134396166626634633839393666623932343237616534316534363439623933346361343935393931623738353262383535
+relay_text	ts=1	text_hex=5741310a52454c41590a2f6d7174740a310a65336230633434323938666331633134396166626634633839393666623932343237616534316534363439623933346361343935393931623738353262383535
+relay_text	ts=0	text_hex=5741310a52454c41590a2f6d7174740a300a65336230633434323938666331633134396166626634633839393666623932343237616534316534363439623933346361343935393931623738353262383535
+relay_text	ts=-5	text_hex=5741310a52454c41590a2f6d7174740a2d350a65336230633434323938666331633134396166626634633839393666623932343237616534316534363439623933346361343935393931623738353262383535
+relay_text	ts=9007199254740993	text_hex=5741310a52454c41590a2f6d7174740a393030373139393235343734303939330a65336230633434323938666331633134396166626634633839393666623932343237616534316534363439623933346361343935393931623738353262383535
+relay_password	key=1	ts=1796400000123	password=1796400000123.qa8311LvXaNhP7bDF4oQkQ1P1ihx2y4WxXgb/TfGnUdmY+IiCAJsHiVCCGepKZu4Pdhvj4XLcVezAEG64qn4O8fmXmpg5XOJQ1lZKC6W0OjsJS79ymzq9DDQBoNJKR/nKI6SLLqVlM73WdmeepVBxaqz9HwnEaDSwF9dmyry4a3Ppn4Jp/fFbeS21+jJHybze+Mr6Ic1xwklcygHnlIkKyRovsVp25qO6sE33UsESZoJ+32iavWUaA/M/lvYVT5NK9E6N73sBu3+kP6EtkQ4KJo904n37mNBwsLuIaDBdbPZgFXc1sbG6N2hBE+EZDK9ZrC96kE0c2cSvUwiSx4WLQ==
+relay_password	key=1	ts=1764950400000	password=1764950400000.Xy3KRTFr5WZlEZjRph2sWVyBI7WrUmBkMRshiwti659QJydIIyFnNUl8uK5kmN5zw6gHYUrNHy+bBfFZp3SjbbEwQx81iFAQvKpRmzPXI+4LW3+RV5rlfrTo8vgiMdPELojwVhIQdk83zWsKpiSwnts9FpOh6WINsPUZ4duAqjap3jZELe+4YE5ElRuyjQOI3klCMCJ4QjgvRgD/RN32ER+SAQRAdTwFhyd3J8tiBc6u4K+iqOLoZlv3THk4O1fq+dek6ZieQf4j4amID6YhGK9PMO1qYDGtWNp15kgq2gxzzXHtgw+6BlCJ7DP+09JLmG5+ZZ3gGKuZ5zZ+kHZBVQ==
+relay_password	key=2	ts=1796400000123	password=1796400000123.mmSXmmLKi0GUkICcX1RmqFWGYQ+GFsObvgay+vGnVezjymQEV0/UjrWWk0D30gU7WV4NS2JMRRC0pnU4jyr7A3JpZcpFFq2IMWiChHej84k+9z4KoG9/Q19Kom02QwCh65G6NDP+/fOLbEIwtOCRzk1Mqx2fBDziQ0R5tdElooJ+4lpCQqU1mjufCXuCFJwqsoxz+G6jkiqkQ9BTIFy1Jio5bz0AQTmTQFE9TiBnHn65MoU/vX6Vvx5TGBjXcpr8pUVg3ThX4j9piaMqzs5w5I3Yn6hdm6oa7zJog7GsxJAuERN6dL5MFE/SVYKPjHUKkz10yIBLpiHD9XWRPsVhvg==
+relay_password	key=2	ts=1764950400000	password=1764950400000.ILBXmIT1JGQ7d1yrXNOxDrvABfphyIsMzO2x/JsFoLi/wVaOqnxricM0vr2GpIG8glJxVZyFcvDsj0LJX+e8Sy1R0r1iSc2L5DwiBt/uFHISXWunfQAoNJxLDXWx6l84xx2b44oLiRG1Xcklybs+NvVCxorTkpBPqmN2xSCCGzA8dlSmHyF1JWkpKBkiZnKng6OGoBeFxAQ2TPJuQmolfNE/NrWrZY0LppkajUWUW+BnYMR9f6MEqE28TznFXNNuMFrLwGsnd7U7eY74lBGfjpR16FR5mzICh10ZhP0mXkDVLGD6H7CN50w9T0ifm5cizTrhtWNl1saZwG8SOQs+NA==
+relay_password	key=3	ts=1796400000123	password=1796400000123.hudkPx4QFqfhLkiNFXC/BenaMJ9rn5L6HGXN5zsZXXc6jPqBwfJn6G6dPUn3TzPiFk3YezqjGt5Xkd4J3qpaVi1Xd6F/9ISkuuF1IUWuoLEJV3mVB1uK2qIGuvLCr5QKtjE+6iftLDq1y08QoOVcSF9lLL4ZLssIQJFPSkyBjOY5qPZMmqmq7as8LrQgaVINH1HqJgGKCaNcDtssv+LpXS6aE+4XhLPMWtYplIL1poIPU+synrhbYpxMiXNRZahNaVwedSi3/Un7BKIDMeiYOqraHCDU72Fn6pdWty1m0u935QfBrEVXhRhA7daHu+C7Xll2I0xs2dSML07+4WynUw==
+relay_password	key=3	ts=1764950400000	password=1764950400000.QiEZxDFxqngBEtfPYbaCf6R0bjPbiplB8wYT1rGD201xVKR+obNcLvwtc64QtNLtyNx7a3SpbK1DzOfG3YO79L0jELKzHKfJtRavIe8A9TaJ4u0G6v3+Mrw8Ei031pe3QLfEI910EfRNoNA21L1AOe7IYe6ITQqxlvkSjsVJWi1j/Qbj1eKXXkCkcaOMFIVjFVme2FQN8bSkAceS2vWE6pc4jTpgNwEBuOm4OYPV0pBj72Lvatq3IesHf/dW0FMg9yaIGSbiZry0T1hIhhupidkqLGBHMujRD8w2qmRseXU4bx/JimwH678Ss0gX5r8GOFRxqLblJst6Lnh24nHQXQ==
+login_ready	hello_ok=false	waited_ms=-1	test_relay=false	ready=false
+login_ready	hello_ok=false	waited_ms=-1	test_relay=true	ready=true
+login_ready	hello_ok=false	waited_ms=0	test_relay=false	ready=false
+login_ready	hello_ok=false	waited_ms=0	test_relay=true	ready=true
+login_ready	hello_ok=false	waited_ms=1	test_relay=false	ready=false
+login_ready	hello_ok=false	waited_ms=1	test_relay=true	ready=true
+login_ready	hello_ok=false	waited_ms=5999	test_relay=false	ready=false
+login_ready	hello_ok=false	waited_ms=5999	test_relay=true	ready=true
+login_ready	hello_ok=false	waited_ms=6000	test_relay=false	ready=true
+login_ready	hello_ok=false	waited_ms=6000	test_relay=true	ready=true
+login_ready	hello_ok=false	waited_ms=6001	test_relay=false	ready=true
+login_ready	hello_ok=false	waited_ms=6001	test_relay=true	ready=true
+login_ready	hello_ok=false	waited_ms=100000	test_relay=false	ready=true
+login_ready	hello_ok=false	waited_ms=100000	test_relay=true	ready=true
+login_ready	hello_ok=true	waited_ms=-1	test_relay=false	ready=true
+login_ready	hello_ok=true	waited_ms=-1	test_relay=true	ready=true
+login_ready	hello_ok=true	waited_ms=0	test_relay=false	ready=true
+login_ready	hello_ok=true	waited_ms=0	test_relay=true	ready=true
+login_ready	hello_ok=true	waited_ms=1	test_relay=false	ready=true
+login_ready	hello_ok=true	waited_ms=1	test_relay=true	ready=true
+login_ready	hello_ok=true	waited_ms=5999	test_relay=false	ready=true
+login_ready	hello_ok=true	waited_ms=5999	test_relay=true	ready=true
+login_ready	hello_ok=true	waited_ms=6000	test_relay=false	ready=true
+login_ready	hello_ok=true	waited_ms=6000	test_relay=true	ready=true
+login_ready	hello_ok=true	waited_ms=6001	test_relay=false	ready=true
+login_ready	hello_ok=true	waited_ms=6001	test_relay=true	ready=true
+login_ready	hello_ok=true	waited_ms=100000	test_relay=false	ready=true
+login_ready	hello_ok=true	waited_ms=100000	test_relay=true	ready=true
+retry_delay	n=-1	in_match=false	r=0.0	wait_le=666666666666e63f
+retry_delay	n=-1	in_match=false	r=0.25	wait_le=333333333333eb3f
+retry_delay	n=-1	in_match=false	r=0.3	wait_le=295c8fc2f528ec3f
+retry_delay	n=-1	in_match=false	r=0.5	wait_le=000000000000f03f
+retry_delay	n=-1	in_match=false	r=0.75	wait_le=666666666666f23f
+retry_delay	n=-1	in_match=false	r=1.0	wait_le=cdccccccccccf43f
+retry_delay	n=-1	in_match=false	r=-1.0	wait_le=666666666666e63f
+retry_delay	n=-1	in_match=false	r=2.0	wait_le=cdccccccccccf43f
+retry_delay	n=-1	in_match=true	r=0.0	wait_le=666666666666e63f
+retry_delay	n=-1	in_match=true	r=0.25	wait_le=333333333333eb3f
+retry_delay	n=-1	in_match=true	r=0.3	wait_le=295c8fc2f528ec3f
+retry_delay	n=-1	in_match=true	r=0.5	wait_le=000000000000f03f
+retry_delay	n=-1	in_match=true	r=0.75	wait_le=666666666666f23f
+retry_delay	n=-1	in_match=true	r=1.0	wait_le=cdccccccccccf43f
+retry_delay	n=-1	in_match=true	r=-1.0	wait_le=666666666666e63f
+retry_delay	n=-1	in_match=true	r=2.0	wait_le=cdccccccccccf43f
+retry_delay	n=0	in_match=false	r=0.0	wait_le=666666666666e63f
+retry_delay	n=0	in_match=false	r=0.25	wait_le=333333333333eb3f
+retry_delay	n=0	in_match=false	r=0.3	wait_le=295c8fc2f528ec3f
+retry_delay	n=0	in_match=false	r=0.5	wait_le=000000000000f03f
+retry_delay	n=0	in_match=false	r=0.75	wait_le=666666666666f23f
+retry_delay	n=0	in_match=false	r=1.0	wait_le=cdccccccccccf43f
+retry_delay	n=0	in_match=false	r=-1.0	wait_le=666666666666e63f
+retry_delay	n=0	in_match=false	r=2.0	wait_le=cdccccccccccf43f
+retry_delay	n=0	in_match=true	r=0.0	wait_le=666666666666e63f
+retry_delay	n=0	in_match=true	r=0.25	wait_le=333333333333eb3f
+retry_delay	n=0	in_match=true	r=0.3	wait_le=295c8fc2f528ec3f
+retry_delay	n=0	in_match=true	r=0.5	wait_le=000000000000f03f
+retry_delay	n=0	in_match=true	r=0.75	wait_le=666666666666f23f
+retry_delay	n=0	in_match=true	r=1.0	wait_le=cdccccccccccf43f
+retry_delay	n=0	in_match=true	r=-1.0	wait_le=666666666666e63f
+retry_delay	n=0	in_match=true	r=2.0	wait_le=cdccccccccccf43f
+retry_delay	n=1	in_match=false	r=0.0	wait_le=666666666666e63f
+retry_delay	n=1	in_match=false	r=0.25	wait_le=333333333333eb3f
+retry_delay	n=1	in_match=false	r=0.3	wait_le=295c8fc2f528ec3f
+retry_delay	n=1	in_match=false	r=0.5	wait_le=000000000000f03f
+retry_delay	n=1	in_match=false	r=0.75	wait_le=666666666666f23f
+retry_delay	n=1	in_match=false	r=1.0	wait_le=cdccccccccccf43f
+retry_delay	n=1	in_match=false	r=-1.0	wait_le=666666666666e63f
+retry_delay	n=1	in_match=false	r=2.0	wait_le=cdccccccccccf43f
+retry_delay	n=1	in_match=true	r=0.0	wait_le=666666666666e63f
+retry_delay	n=1	in_match=true	r=0.25	wait_le=333333333333eb3f
+retry_delay	n=1	in_match=true	r=0.3	wait_le=295c8fc2f528ec3f
+retry_delay	n=1	in_match=true	r=0.5	wait_le=000000000000f03f
+retry_delay	n=1	in_match=true	r=0.75	wait_le=666666666666f23f
+retry_delay	n=1	in_match=true	r=1.0	wait_le=cdccccccccccf43f
+retry_delay	n=1	in_match=true	r=-1.0	wait_le=666666666666e63f
+retry_delay	n=1	in_match=true	r=2.0	wait_le=cdccccccccccf43f
+retry_delay	n=2	in_match=false	r=0.0	wait_le=666666666666f63f
+retry_delay	n=2	in_match=false	r=0.25	wait_le=333333333333fb3f
+retry_delay	n=2	in_match=false	r=0.3	wait_le=295c8fc2f528fc3f
+retry_delay	n=2	in_match=false	r=0.5	wait_le=0000000000000040
+retry_delay	n=2	in_match=false	r=0.75	wait_le=6666666666660240
+retry_delay	n=2	in_match=false	r=1.0	wait_le=cdcccccccccc0440
+retry_delay	n=2	in_match=false	r=-1.0	wait_le=666666666666f63f
+retry_delay	n=2	in_match=false	r=2.0	wait_le=cdcccccccccc0440
+retry_delay	n=2	in_match=true	r=0.0	wait_le=666666666666f63f
+retry_delay	n=2	in_match=true	r=0.25	wait_le=333333333333fb3f
+retry_delay	n=2	in_match=true	r=0.3	wait_le=295c8fc2f528fc3f
+retry_delay	n=2	in_match=true	r=0.5	wait_le=0000000000000040
+retry_delay	n=2	in_match=true	r=0.75	wait_le=6666666666660240
+retry_delay	n=2	in_match=true	r=1.0	wait_le=cdcccccccccc0440
+retry_delay	n=2	in_match=true	r=-1.0	wait_le=666666666666f63f
+retry_delay	n=2	in_match=true	r=2.0	wait_le=cdcccccccccc0440
+retry_delay	n=3	in_match=false	r=0.0	wait_le=6666666666660640
+retry_delay	n=3	in_match=false	r=0.25	wait_le=3333333333330b40
+retry_delay	n=3	in_match=false	r=0.3	wait_le=295c8fc2f5280c40
+retry_delay	n=3	in_match=false	r=0.5	wait_le=0000000000001040
+retry_delay	n=3	in_match=false	r=0.75	wait_le=6666666666661240
+retry_delay	n=3	in_match=false	r=1.0	wait_le=cdcccccccccc1440
+retry_delay	n=3	in_match=false	r=-1.0	wait_le=6666666666660640
+retry_delay	n=3	in_match=false	r=2.0	wait_le=cdcccccccccc1440
+retry_delay	n=3	in_match=true	r=0.0	wait_le=6666666666660640
+retry_delay	n=3	in_match=true	r=0.25	wait_le=3333333333330b40
+retry_delay	n=3	in_match=true	r=0.3	wait_le=295c8fc2f5280c40
+retry_delay	n=3	in_match=true	r=0.5	wait_le=0000000000001040
+retry_delay	n=3	in_match=true	r=0.75	wait_le=6666666666661240
+retry_delay	n=3	in_match=true	r=1.0	wait_le=cdcccccccccc1440
+retry_delay	n=3	in_match=true	r=-1.0	wait_le=6666666666660640
+retry_delay	n=3	in_match=true	r=2.0	wait_le=cdcccccccccc1440
+retry_delay	n=4	in_match=false	r=0.0	wait_le=6666666666661640
+retry_delay	n=4	in_match=false	r=0.25	wait_le=3333333333331b40
+retry_delay	n=4	in_match=false	r=0.3	wait_le=295c8fc2f5281c40
+retry_delay	n=4	in_match=false	r=0.5	wait_le=0000000000002040
+retry_delay	n=4	in_match=false	r=0.75	wait_le=6666666666662240
+retry_delay	n=4	in_match=false	r=1.0	wait_le=cdcccccccccc2440
+retry_delay	n=4	in_match=false	r=-1.0	wait_le=6666666666661640
+retry_delay	n=4	in_match=false	r=2.0	wait_le=cdcccccccccc2440
+retry_delay	n=4	in_match=true	r=0.0	wait_le=6666666666660640
+retry_delay	n=4	in_match=true	r=0.25	wait_le=3333333333330b40
+retry_delay	n=4	in_match=true	r=0.3	wait_le=295c8fc2f5280c40
+retry_delay	n=4	in_match=true	r=0.5	wait_le=0000000000001040
+retry_delay	n=4	in_match=true	r=0.75	wait_le=6666666666661240
+retry_delay	n=4	in_match=true	r=1.0	wait_le=cdcccccccccc1440
+retry_delay	n=4	in_match=true	r=-1.0	wait_le=6666666666660640
+retry_delay	n=4	in_match=true	r=2.0	wait_le=cdcccccccccc1440
+retry_delay	n=5	in_match=false	r=0.0	wait_le=6666666666662640
+retry_delay	n=5	in_match=false	r=0.25	wait_le=3333333333332b40
+retry_delay	n=5	in_match=false	r=0.3	wait_le=295c8fc2f5282c40
+retry_delay	n=5	in_match=false	r=0.5	wait_le=0000000000003040
+retry_delay	n=5	in_match=false	r=0.75	wait_le=6666666666663240
+retry_delay	n=5	in_match=false	r=1.0	wait_le=cdcccccccccc3440
+retry_delay	n=5	in_match=false	r=-1.0	wait_le=6666666666662640
+retry_delay	n=5	in_match=false	r=2.0	wait_le=cdcccccccccc3440
+retry_delay	n=5	in_match=true	r=0.0	wait_le=6666666666660640
+retry_delay	n=5	in_match=true	r=0.25	wait_le=3333333333330b40
+retry_delay	n=5	in_match=true	r=0.3	wait_le=295c8fc2f5280c40
+retry_delay	n=5	in_match=true	r=0.5	wait_le=0000000000001040
+retry_delay	n=5	in_match=true	r=0.75	wait_le=6666666666661240
+retry_delay	n=5	in_match=true	r=1.0	wait_le=cdcccccccccc1440
+retry_delay	n=5	in_match=true	r=-1.0	wait_le=6666666666660640
+retry_delay	n=5	in_match=true	r=2.0	wait_le=cdcccccccccc1440
+retry_delay	n=6	in_match=false	r=0.0	wait_le=0000000000003540
+retry_delay	n=6	in_match=false	r=0.25	wait_le=0000000000803940
+retry_delay	n=6	in_match=false	r=0.3	wait_le=6666666666663a40
+retry_delay	n=6	in_match=false	r=0.5	wait_le=0000000000003e40
+retry_delay	n=6	in_match=false	r=0.75	wait_le=0000000000404140
+retry_delay	n=6	in_match=false	r=1.0	wait_le=0000000000804340
+retry_delay	n=6	in_match=false	r=-1.0	wait_le=0000000000003540
+retry_delay	n=6	in_match=false	r=2.0	wait_le=0000000000804340
+retry_delay	n=6	in_match=true	r=0.0	wait_le=6666666666660640
+retry_delay	n=6	in_match=true	r=0.25	wait_le=3333333333330b40
+retry_delay	n=6	in_match=true	r=0.3	wait_le=295c8fc2f5280c40
+retry_delay	n=6	in_match=true	r=0.5	wait_le=0000000000001040
+retry_delay	n=6	in_match=true	r=0.75	wait_le=6666666666661240
+retry_delay	n=6	in_match=true	r=1.0	wait_le=cdcccccccccc1440
+retry_delay	n=6	in_match=true	r=-1.0	wait_le=6666666666660640
+retry_delay	n=6	in_match=true	r=2.0	wait_le=cdcccccccccc1440
+retry_delay	n=7	in_match=false	r=0.0	wait_le=0000000000003540
+retry_delay	n=7	in_match=false	r=0.25	wait_le=0000000000803940
+retry_delay	n=7	in_match=false	r=0.3	wait_le=6666666666663a40
+retry_delay	n=7	in_match=false	r=0.5	wait_le=0000000000003e40
+retry_delay	n=7	in_match=false	r=0.75	wait_le=0000000000404140
+retry_delay	n=7	in_match=false	r=1.0	wait_le=0000000000804340
+retry_delay	n=7	in_match=false	r=-1.0	wait_le=0000000000003540
+retry_delay	n=7	in_match=false	r=2.0	wait_le=0000000000804340
+retry_delay	n=7	in_match=true	r=0.0	wait_le=6666666666660640
+retry_delay	n=7	in_match=true	r=0.25	wait_le=3333333333330b40
+retry_delay	n=7	in_match=true	r=0.3	wait_le=295c8fc2f5280c40
+retry_delay	n=7	in_match=true	r=0.5	wait_le=0000000000001040
+retry_delay	n=7	in_match=true	r=0.75	wait_le=6666666666661240
+retry_delay	n=7	in_match=true	r=1.0	wait_le=cdcccccccccc1440
+retry_delay	n=7	in_match=true	r=-1.0	wait_le=6666666666660640
+retry_delay	n=7	in_match=true	r=2.0	wait_le=cdcccccccccc1440
+retry_delay	n=16	in_match=false	r=0.0	wait_le=0000000000003540
+retry_delay	n=16	in_match=false	r=0.25	wait_le=0000000000803940
+retry_delay	n=16	in_match=false	r=0.3	wait_le=6666666666663a40
+retry_delay	n=16	in_match=false	r=0.5	wait_le=0000000000003e40
+retry_delay	n=16	in_match=false	r=0.75	wait_le=0000000000404140
+retry_delay	n=16	in_match=false	r=1.0	wait_le=0000000000804340
+retry_delay	n=16	in_match=false	r=-1.0	wait_le=0000000000003540
+retry_delay	n=16	in_match=false	r=2.0	wait_le=0000000000804340
+retry_delay	n=16	in_match=true	r=0.0	wait_le=6666666666660640
+retry_delay	n=16	in_match=true	r=0.25	wait_le=3333333333330b40
+retry_delay	n=16	in_match=true	r=0.3	wait_le=295c8fc2f5280c40
+retry_delay	n=16	in_match=true	r=0.5	wait_le=0000000000001040
+retry_delay	n=16	in_match=true	r=0.75	wait_le=6666666666661240
+retry_delay	n=16	in_match=true	r=1.0	wait_le=cdcccccccccc1440
+retry_delay	n=16	in_match=true	r=-1.0	wait_le=6666666666660640
+retry_delay	n=16	in_match=true	r=2.0	wait_le=cdcccccccccc1440
+retry_delay	n=17	in_match=false	r=0.0	wait_le=0000000000003540
+retry_delay	n=17	in_match=false	r=0.25	wait_le=0000000000803940
+retry_delay	n=17	in_match=false	r=0.3	wait_le=6666666666663a40
+retry_delay	n=17	in_match=false	r=0.5	wait_le=0000000000003e40
+retry_delay	n=17	in_match=false	r=0.75	wait_le=0000000000404140
+retry_delay	n=17	in_match=false	r=1.0	wait_le=0000000000804340
+retry_delay	n=17	in_match=false	r=-1.0	wait_le=0000000000003540
+retry_delay	n=17	in_match=false	r=2.0	wait_le=0000000000804340
+retry_delay	n=17	in_match=true	r=0.0	wait_le=6666666666660640
+retry_delay	n=17	in_match=true	r=0.25	wait_le=3333333333330b40
+retry_delay	n=17	in_match=true	r=0.3	wait_le=295c8fc2f5280c40
+retry_delay	n=17	in_match=true	r=0.5	wait_le=0000000000001040
+retry_delay	n=17	in_match=true	r=0.75	wait_le=6666666666661240
+retry_delay	n=17	in_match=true	r=1.0	wait_le=cdcccccccccc1440
+retry_delay	n=17	in_match=true	r=-1.0	wait_le=6666666666660640
+retry_delay	n=17	in_match=true	r=2.0	wait_le=cdcccccccccc1440
+retry_delay	n=18	in_match=false	r=0.0	wait_le=0000000000003540
+retry_delay	n=18	in_match=false	r=0.25	wait_le=0000000000803940
+retry_delay	n=18	in_match=false	r=0.3	wait_le=6666666666663a40
+retry_delay	n=18	in_match=false	r=0.5	wait_le=0000000000003e40
+retry_delay	n=18	in_match=false	r=0.75	wait_le=0000000000404140
+retry_delay	n=18	in_match=false	r=1.0	wait_le=0000000000804340
+retry_delay	n=18	in_match=false	r=-1.0	wait_le=0000000000003540
+retry_delay	n=18	in_match=false	r=2.0	wait_le=0000000000804340
+retry_delay	n=18	in_match=true	r=0.0	wait_le=6666666666660640
+retry_delay	n=18	in_match=true	r=0.25	wait_le=3333333333330b40
+retry_delay	n=18	in_match=true	r=0.3	wait_le=295c8fc2f5280c40
+retry_delay	n=18	in_match=true	r=0.5	wait_le=0000000000001040
+retry_delay	n=18	in_match=true	r=0.75	wait_le=6666666666661240
+retry_delay	n=18	in_match=true	r=1.0	wait_le=cdcccccccccc1440
+retry_delay	n=18	in_match=true	r=-1.0	wait_le=6666666666660640
+retry_delay	n=18	in_match=true	r=2.0	wait_le=cdcccccccccc1440
+retry_delay	n=40	in_match=false	r=0.0	wait_le=0000000000003540
+retry_delay	n=40	in_match=false	r=0.25	wait_le=0000000000803940
+retry_delay	n=40	in_match=false	r=0.3	wait_le=6666666666663a40
+retry_delay	n=40	in_match=false	r=0.5	wait_le=0000000000003e40
+retry_delay	n=40	in_match=false	r=0.75	wait_le=0000000000404140
+retry_delay	n=40	in_match=false	r=1.0	wait_le=0000000000804340
+retry_delay	n=40	in_match=false	r=-1.0	wait_le=0000000000003540
+retry_delay	n=40	in_match=false	r=2.0	wait_le=0000000000804340
+retry_delay	n=40	in_match=true	r=0.0	wait_le=6666666666660640
+retry_delay	n=40	in_match=true	r=0.25	wait_le=3333333333330b40
+retry_delay	n=40	in_match=true	r=0.3	wait_le=295c8fc2f5280c40
+retry_delay	n=40	in_match=true	r=0.5	wait_le=0000000000001040
+retry_delay	n=40	in_match=true	r=0.75	wait_le=6666666666661240
+retry_delay	n=40	in_match=true	r=1.0	wait_le=cdcccccccccc1440
+retry_delay	n=40	in_match=true	r=-1.0	wait_le=6666666666660640
+retry_delay	n=40	in_match=true	r=2.0	wait_le=cdcccccccccc1440
+retry_delay	n=1000	in_match=false	r=0.0	wait_le=0000000000003540
+retry_delay	n=1000	in_match=false	r=0.25	wait_le=0000000000803940
+retry_delay	n=1000	in_match=false	r=0.3	wait_le=6666666666663a40
+retry_delay	n=1000	in_match=false	r=0.5	wait_le=0000000000003e40
+retry_delay	n=1000	in_match=false	r=0.75	wait_le=0000000000404140
+retry_delay	n=1000	in_match=false	r=1.0	wait_le=0000000000804340
+retry_delay	n=1000	in_match=false	r=-1.0	wait_le=0000000000003540
+retry_delay	n=1000	in_match=false	r=2.0	wait_le=0000000000804340
+retry_delay	n=1000	in_match=true	r=0.0	wait_le=6666666666660640
+retry_delay	n=1000	in_match=true	r=0.25	wait_le=3333333333330b40
+retry_delay	n=1000	in_match=true	r=0.3	wait_le=295c8fc2f5280c40
+retry_delay	n=1000	in_match=true	r=0.5	wait_le=0000000000001040
+retry_delay	n=1000	in_match=true	r=0.75	wait_le=6666666666661240
+retry_delay	n=1000	in_match=true	r=1.0	wait_le=cdcccccccccc1440
+retry_delay	n=1000	in_match=true	r=-1.0	wait_le=6666666666660640
+retry_delay	n=1000	in_match=true	r=2.0	wait_le=cdcccccccccc1440
+refusal	full=false	closed=false	hello_ok=false	blocked=false	refusal=hello
+refusal	full=false	closed=false	hello_ok=false	blocked=true	refusal=hello
+refusal	full=false	closed=false	hello_ok=true	blocked=false	refusal=refused
+refusal	full=false	closed=false	hello_ok=true	blocked=true	refusal=refused
+refusal	full=false	closed=true	hello_ok=false	blocked=false	refusal=closed
+refusal	full=false	closed=true	hello_ok=false	blocked=true	refusal=blocked
+refusal	full=false	closed=true	hello_ok=true	blocked=false	refusal=closed
+refusal	full=false	closed=true	hello_ok=true	blocked=true	refusal=blocked
+refusal	full=true	closed=false	hello_ok=false	blocked=false	refusal=full
+refusal	full=true	closed=false	hello_ok=false	blocked=true	refusal=full
+refusal	full=true	closed=false	hello_ok=true	blocked=false	refusal=full
+refusal	full=true	closed=false	hello_ok=true	blocked=true	refusal=full
+refusal	full=true	closed=true	hello_ok=false	blocked=false	refusal=full
+refusal	full=true	closed=true	hello_ok=false	blocked=true	refusal=full
+refusal	full=true	closed=true	hello_ok=true	blocked=false	refusal=full
+refusal	full=true	closed=true	hello_ok=true	blocked=true	refusal=full
+closed_as_refused	connected=false	sent_connect=false	code=1000	refused=false
+closed_as_refused	connected=false	sent_connect=false	code=1001	refused=false
+closed_as_refused	connected=false	sent_connect=false	code=1006	refused=false
+closed_as_refused	connected=false	sent_connect=false	code=1011	refused=false
+closed_as_refused	connected=false	sent_connect=false	code=4000	refused=false
+closed_as_refused	connected=false	sent_connect=false	code=-1	refused=false
+closed_as_refused	connected=false	sent_connect=false	code=0	refused=false
+closed_as_refused	connected=false	sent_connect=true	code=1000	refused=true
+closed_as_refused	connected=false	sent_connect=true	code=1001	refused=false
+closed_as_refused	connected=false	sent_connect=true	code=1006	refused=false
+closed_as_refused	connected=false	sent_connect=true	code=1011	refused=false
+closed_as_refused	connected=false	sent_connect=true	code=4000	refused=false
+closed_as_refused	connected=false	sent_connect=true	code=-1	refused=false
+closed_as_refused	connected=false	sent_connect=true	code=0	refused=false
+closed_as_refused	connected=true	sent_connect=false	code=1000	refused=false
+closed_as_refused	connected=true	sent_connect=false	code=1001	refused=false
+closed_as_refused	connected=true	sent_connect=false	code=1006	refused=false
+closed_as_refused	connected=true	sent_connect=false	code=1011	refused=false
+closed_as_refused	connected=true	sent_connect=false	code=4000	refused=false
+closed_as_refused	connected=true	sent_connect=false	code=-1	refused=false
+closed_as_refused	connected=true	sent_connect=false	code=0	refused=false
+closed_as_refused	connected=true	sent_connect=true	code=1000	refused=false
+closed_as_refused	connected=true	sent_connect=true	code=1001	refused=false
+closed_as_refused	connected=true	sent_connect=true	code=1006	refused=false
+closed_as_refused	connected=true	sent_connect=true	code=1011	refused=false
+closed_as_refused	connected=true	sent_connect=true	code=4000	refused=false
+closed_as_refused	connected=true	sent_connect=true	code=-1	refused=false
+closed_as_refused	connected=true	sent_connect=true	code=0	refused=false
+offline_line	status=	relay_refused=	line=NO INTERNET: RETRYING... OR TAP PLAY WITHOUT INTERNET
+offline_line	status=	relay_refused=full	line=SERVER IS FULL: ONLINE PLAY NEEDS A SPOT. PLAY WITHOUT INTERNET STILL WORKS
+offline_line	status=	relay_refused=closed	line=THIS ACCOUNT MOVED TO ANOTHER PHONE: NO ONLINE PLAY HERE. PLAY WITHOUT INTERNET STILL WORKS
+offline_line	status=	relay_refused=blocked	line=THIS ACCOUNT IS BLOCKED: NO ONLINE PLAY. PLAY WITHOUT INTERNET STILL WORKS
+offline_line	status=	relay_refused=hello	line=THE GAME'S SERVER HAS NOT LET THIS PHONE IN YET: RETRYING...
+offline_line	status=	relay_refused=refused	line=THE GAME'S SERVER HAS NOT LET THIS PHONE IN YET: RETRYING...
+offline_line	status=	relay_refused=other	line=NO INTERNET: RETRYING... OR TAP PLAY WITHOUT INTERNET
+offline_line	status=preparing	relay_refused=	line=GETTING READY...
+offline_line	status=preparing	relay_refused=full	line=GETTING READY...
+offline_line	status=preparing	relay_refused=closed	line=GETTING READY...
+offline_line	status=preparing	relay_refused=blocked	line=GETTING READY...
+offline_line	status=preparing	relay_refused=hello	line=GETTING READY...
+offline_line	status=preparing	relay_refused=refused	line=GETTING READY...
+offline_line	status=preparing	relay_refused=other	line=GETTING READY...
+offline_line	status=connecting	relay_refused=	line=CONNECTING...
+offline_line	status=connecting	relay_refused=full	line=CONNECTING...
+offline_line	status=connecting	relay_refused=closed	line=CONNECTING...
+offline_line	status=connecting	relay_refused=blocked	line=CONNECTING...
+offline_line	status=connecting	relay_refused=hello	line=CONNECTING...
+offline_line	status=connecting	relay_refused=refused	line=CONNECTING...
+offline_line	status=connecting	relay_refused=other	line=CONNECTING...
+offline_line	status=online	relay_refused=	line=NO INTERNET: RETRYING... OR TAP PLAY WITHOUT INTERNET
+offline_line	status=online	relay_refused=full	line=SERVER IS FULL: ONLINE PLAY NEEDS A SPOT. PLAY WITHOUT INTERNET STILL WORKS
+offline_line	status=online	relay_refused=closed	line=THIS ACCOUNT MOVED TO ANOTHER PHONE: NO ONLINE PLAY HERE. PLAY WITHOUT INTERNET STILL WORKS
+offline_line	status=online	relay_refused=blocked	line=THIS ACCOUNT IS BLOCKED: NO ONLINE PLAY. PLAY WITHOUT INTERNET STILL WORKS
+offline_line	status=online	relay_refused=hello	line=THE GAME'S SERVER HAS NOT LET THIS PHONE IN YET: RETRYING...
+offline_line	status=online	relay_refused=refused	line=THE GAME'S SERVER HAS NOT LET THIS PHONE IN YET: RETRYING...
+offline_line	status=online	relay_refused=other	line=NO INTERNET: RETRYING... OR TAP PLAY WITHOUT INTERNET
+offline_line	status=offline	relay_refused=	line=NO INTERNET: RETRYING... OR TAP PLAY WITHOUT INTERNET
+offline_line	status=offline	relay_refused=full	line=SERVER IS FULL: ONLINE PLAY NEEDS A SPOT. PLAY WITHOUT INTERNET STILL WORKS
+offline_line	status=offline	relay_refused=closed	line=THIS ACCOUNT MOVED TO ANOTHER PHONE: NO ONLINE PLAY HERE. PLAY WITHOUT INTERNET STILL WORKS
+offline_line	status=offline	relay_refused=blocked	line=THIS ACCOUNT IS BLOCKED: NO ONLINE PLAY. PLAY WITHOUT INTERNET STILL WORKS
+offline_line	status=offline	relay_refused=hello	line=THE GAME'S SERVER HAS NOT LET THIS PHONE IN YET: RETRYING...
+offline_line	status=offline	relay_refused=refused	line=THE GAME'S SERVER HAS NOT LET THIS PHONE IN YET: RETRYING...
+offline_line	status=offline	relay_refused=other	line=NO INTERNET: RETRYING... OR TAP PLAY WITHOUT INTERNET
+friend_code	id_hex=3031323334353637383961626364656630313233343536373839616263646566	code_hex=3031323334353637
+friend_code	id_hex=6330666665656261	code_hex=4330464645454241
+friend_code	id_hex=616263	code_hex=414243
+friend_code	id_hex=	code_hex=
+friend_code	id_hex=c3bf6162636465666768696a	code_hex=c5b841424344454647
+friend_code	id_hex=73747261c39f653132	code_hex=53545241c39f453132
+friend_code	id_hex=c4b169c4b04930313233	code_hex=4949c4b04930313233
+echo_overdue	now=50000	echo_ts=0	echo_ms=0	pingreq_ms=0	overdue=false
+echo_overdue	now=50000	echo_ts=7	echo_ms=40000	pingreq_ms=0	overdue=true
+echo_overdue	now=50000	echo_ts=7	echo_ms=40001	pingreq_ms=0	overdue=false
+echo_overdue	now=50000	echo_ts=7	echo_ms=39999	pingreq_ms=0	overdue=true
+echo_overdue	now=50000	echo_ts=0	echo_ms=0	pingreq_ms=40000	overdue=true
+echo_overdue	now=50000	echo_ts=0	echo_ms=0	pingreq_ms=40001	overdue=false
+echo_overdue	now=50000	echo_ts=0	echo_ms=0	pingreq_ms=39999	overdue=true
+echo_overdue	now=50000	echo_ts=7	echo_ms=49000	pingreq_ms=30000	overdue=true
+echo_overdue	now=50000	echo_ts=7	echo_ms=30000	pingreq_ms=49000	overdue=true
+echo_overdue	now=50000	echo_ts=0	echo_ms=30000	pingreq_ms=0	overdue=false
+echo_overdue	now=-5	echo_ts=7	echo_ms=-10005	pingreq_ms=0	overdue=true
+echo_overdue	now=50000	echo_ts=-3	echo_ms=40000	pingreq_ms=0	overdue=true
+echo_overdue	now=50000	echo_ts=0	echo_ms=0	pingreq_ms=-1	overdue=true
+match_seed	mac_hex=	room=	what=	seed=2935908842720383181
+match_seed	mac_hex=	room=	what=zone1	seed=5035543601416135142
+match_seed	mac_hex=	room=	what=zone/2	seed=-1394612711768687277
+match_seed	mac_hex=	room=	what=été	seed=185404033687268067
+match_seed	mac_hex=	room=r0123456789abcdef	what=	seed=-3778559351951364173
+match_seed	mac_hex=	room=r0123456789abcdef	what=zone1	seed=7472716169940586320
+match_seed	mac_hex=	room=r0123456789abcdef	what=zone/2	seed=2031218731464134302
+match_seed	mac_hex=	room=r0123456789abcdef	what=été	seed=-6388977795854091878
+match_seed	mac_hex=010203	room=	what=	seed=-3665662055461134215
+match_seed	mac_hex=010203	room=	what=zone1	seed=-2328539164458878933
+match_seed	mac_hex=010203	room=	what=zone/2	seed=3524190905487360896
+match_seed	mac_hex=010203	room=	what=été	seed=-2766198616617970711
+match_seed	mac_hex=010203	room=r0123456789abcdef	what=	seed=-518441374493442014
+match_seed	mac_hex=010203	room=r0123456789abcdef	what=zone1	seed=-7748256152093693068
+match_seed	mac_hex=010203	room=r0123456789abcdef	what=zone/2	seed=-254254422030049351
+match_seed	mac_hex=010203	room=r0123456789abcdef	what=été	seed=-5779400875355002856
+match_seed	mac_hex=612033322d6279746520726f6f6d206b657920666f7220746865207465737421	room=	what=	seed=-5916154019783282187
+match_seed	mac_hex=612033322d6279746520726f6f6d206b657920666f7220746865207465737421	room=	what=zone1	seed=-228757213986501910
+match_seed	mac_hex=612033322d6279746520726f6f6d206b657920666f7220746865207465737421	room=	what=zone/2	seed=-862131041839450998
+match_seed	mac_hex=612033322d6279746520726f6f6d206b657920666f7220746865207465737421	room=	what=été	seed=6410310362148869949
+match_seed	mac_hex=612033322d6279746520726f6f6d206b657920666f7220746865207465737421	room=r0123456789abcdef	what=	seed=-414968078781507119
+match_seed	mac_hex=612033322d6279746520726f6f6d206b657920666f7220746865207465737421	room=r0123456789abcdef	what=zone1	seed=-3908118829668307962
+match_seed	mac_hex=612033322d6279746520726f6f6d206b657920666f7220746865207465737421	room=r0123456789abcdef	what=zone/2	seed=3809682192071164960
+match_seed	mac_hex=612033322d6279746520726f6f6d206b657920666f7220746865207465737421	room=r0123456789abcdef	what=été	seed=629284587023655285
+grace	override=0	grace_ms=90000	self_grace_ms=88500
+grace	override=-5	grace_ms=90000	self_grace_ms=88500
+grace	override=1	grace_ms=1	self_grace_ms=-1499
+grace	override=4999	grace_ms=4999	self_grace_ms=3499
+grace	override=5000	grace_ms=5000	self_grace_ms=3500
+grace	override=100000	grace_ms=100000	self_grace_ms=98500
+relay_url	env=	url=wss://wa-relay.wolfarena.workers.dev/mqtt
+relay_url	env=ws://127.0.0.1:47821/mqtt	url=ws://127.0.0.1:47821/mqtt

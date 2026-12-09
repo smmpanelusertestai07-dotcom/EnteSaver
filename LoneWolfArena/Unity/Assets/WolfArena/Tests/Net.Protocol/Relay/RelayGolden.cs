@@ -6,13 +6,16 @@
 // Also the crypto goldens beside it (Goldens/Crypto, make_crypto.gd: Godot's test keys, the key files
 // CryptoKey.save wrote for them and the cases of crypto_cases.txt), which the identity tests hold Cloud to, and
 // the REVERSE golden's folder Goldens/Relay/from_unity (PLAN 2.5g: what the Unity code wrote, and what Godot
-// read of it: read_from_unity.gd).
+// read of it: read_from_unity.gd). And the connection golden relay_login.txt (make_relay_login.gd: the relay's
+// login and the connection's rules as cloud.gd gives them), with THE NODE CHECK's files in from_unity (PLAN 7 kind
+// 8: the logins the Unity code made, and what the relay's own code said of them: check_relay_login.mjs).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
 using NUnit.Framework;
+using WolfArena.Core.Crypto;
 
 namespace WolfArena.Net.Protocol.Tests.Relay
 {
@@ -143,6 +146,15 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             return OfKind(cryptoCases, kind, "crypto_cases.txt");
         }
 
+        /// Golden key n (key<n>_private), or its public key only (key<n>_public), loaded as the identity loads a key.
+        internal static CryptoKey Key(int n, bool publicOnly = false)
+        {
+            var key = new CryptoKey();
+            string name = "key" + Number(n) + (publicOnly ? "_public" : "_private");
+            Assert.That(key.LoadFromString(KeyText(name), publicOnly), Is.EqualTo(CryptoKey.OK), name + " loads");
+            return key;
+        }
+
         /// The "key" case of golden key n (its id, friend code, ...).
         internal static GoldenLine KeyCase(int n)
         {
@@ -153,6 +165,23 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
             Assert.Fail("no \"key\" case for key " + Number(n));
             return null;
+        }
+
+        // ---------------------------------------------------------------- the connection golden (relay_login.txt)
+
+        static List<GoldenLine> loginCases;
+
+        /// Every case of a kind in relay_login.txt ("relay_text", "retry_delay", ...: make_relay_login.gd's header), in
+        /// the file's order (at least one), the header's pin checked.
+        internal static List<GoldenLine> LoginCases(string kind)
+        {
+            if (loginCases == null)
+            {
+                string path = Path.Combine(Dir, "relay_login.txt");
+                Assert.That(HeaderLines(path), Has.Some.Contains("at the Godot pin " + Pin + " "), "relay_login.txt was not made at the pin " + Pin);
+                loginCases = ReadLines(path);
+            }
+            return OfKind(loginCases, kind, "relay_login.txt");
         }
 
         // ---------------------------------------------------------------- the reverse golden (Goldens/Relay/from_unity)
@@ -167,9 +196,34 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         internal static List<GoldenLine> ReadByGodot(string kind) =>
             OfKind(ReadLines(Path.Combine(FromUnityDir, "read_by_godot.txt")), kind, "from_unity/read_by_godot.txt");
 
+        /// THE NODE CHECK's input (PLAN 7 kind 8): the relay logins a frame of Cloud made with the golden test keys
+        /// (CloudConnectionGoldenMaker), one "login" line each.
+        internal const string FromUnityLoginFile = "relay_login.txt";
+
+        /// ... and what the relay's own code said of each (check_relay_login.mjs), one "login" line each, in order.
+        internal const string NodeLoginFile = "relay_login_node.txt";
+
+        internal static List<GoldenLine> FromUnityLogins() =>
+            OfKind(ReadLines(Path.Combine(FromUnityDir, FromUnityLoginFile)), "login", "from_unity/" + FromUnityLoginFile);
+
+        internal static List<GoldenLine> NodeLogins() =>
+            OfKind(ReadLines(Path.Combine(FromUnityDir, NodeLoginFile)), "login", "from_unity/" + NodeLoginFile);
+
         // ---------------------------------------------------------------- shared
 
         internal static string Number(long n) => n.ToString(CultureInfo.InvariantCulture);
+
+        /// A golden file's header: its "#" lines.
+        internal static List<string> HeaderLines(string path)
+        {
+            var head = new List<string>();
+            foreach (string line in Encoding.UTF8.GetString(File.ReadAllBytes(path)).Split('\n'))
+            {
+                if (line.StartsWith("#", StringComparison.Ordinal))
+                    head.Add(line);
+            }
+            return head;
+        }
 
         static List<GoldenLine> ReadLines(string path)
         {
@@ -178,17 +232,23 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             {
                 if (line.Length == 0 || line[0] == '#')
                     continue;
-                string[] parts = line.Split('\t');
-                var c = new GoldenLine { Kind = parts[0] };
-                for (int i = 1; i < parts.Length; i++)
-                {
-                    int at = parts[i].IndexOf('=');
-                    Assert.That(at, Is.GreaterThan(0), Path.GetFileName(path) + ": a field without '=': " + line);
-                    c.Fields[parts[i].Substring(0, at)] = parts[i].Substring(at + 1);
-                }
-                all.Add(c);
+                all.Add(Line(line, Path.GetFileName(path)));
             }
             return all;
+        }
+
+        /// One case line: its kind, then tab-separated name=value fields (`from` names it in a failure).
+        internal static GoldenLine Line(string line, string from)
+        {
+            string[] parts = line.Split('\t');
+            var c = new GoldenLine { Kind = parts[0] };
+            for (int i = 1; i < parts.Length; i++)
+            {
+                int at = parts[i].IndexOf('=');
+                Assert.That(at, Is.GreaterThan(0), from + ": a field without '=': " + line);
+                c.Fields[parts[i].Substring(0, at)] = parts[i].Substring(at + 1);
+            }
+            return c;
         }
 
         static List<GoldenLine> OfKind(List<GoldenLine> lines, string kind, string file)
@@ -221,5 +281,29 @@ namespace WolfArena.Net.Protocol.Tests.Relay
 
         /// A case's *_hex field as the text Godot had (its UTF-8).
         internal static string TextOf(GoldenLine c, string hexField) => Encoding.UTF8.GetString(Hex(c.Get(hexField)));
+
+        /// A case's whole-number field (Godot's int: "-5", "1796400000123").
+        internal static long Long(GoldenLine c, string field)
+        {
+            string v = c.Get(field);
+            Assert.That(v, Is.Not.Null, c + " has no " + field);
+            return long.Parse(v, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        }
+
+        /// A case's bool field ("true" / "false", as Godot writes a bool).
+        internal static bool Bool(GoldenLine c, string field)
+        {
+            string v = c.Get(field);
+            Assert.That(v, Is.EqualTo("true").Or.EqualTo("false"), c + ": " + field);
+            return v == "true";
+        }
+
+        /// A case's float field (Godot's float text: "0.25", "-1.0").
+        internal static double Double(GoldenLine c, string field)
+        {
+            string v = c.Get(field);
+            Assert.That(v, Is.Not.Null, c + " has no " + field);
+            return double.Parse(v, NumberStyles.Float, CultureInfo.InvariantCulture);
+        }
     }
 }

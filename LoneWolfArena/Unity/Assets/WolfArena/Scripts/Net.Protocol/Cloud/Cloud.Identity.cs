@@ -2,10 +2,10 @@
 // at the Godot pin 19eeff1 (Tools/ported_from/relay.txt), these functions BY NAME wherever they sit: _make_key,
 // prepare_identity, _begin_identity, _settle_identity, _tick_identity, progress_back, _key_path, _use_key
 // (cloud.gd 574-657), unix_ms, in_match_now (1726-1733), _sign, sign_text, public_key_pem, has_identity,
-// key_text_ok, verify_signed (2900-2957). Their fields (and PK_LEN, PK_PATTERN, _pk_rx, key_texts_strict) are
-// Cloud.cs's. Held to Godot's keys, key files, signatures and answers (Goldens/Crypto) by CloudIdentityTests and
-// NetSecurityUnitTests (Tests/Net.Protocol/Relay), and read back by Godot (the reverse golden: Goldens/Relay/
-// read_from_unity.gd).
+// key_text_ok, verify_signed (2900-2957), and _sign_with (3071; STEP 2c, for the relay's login). Their fields (and
+// PK_LEN, PK_PATTERN, _pk_rx, key_texts_strict) are Cloud.cs's. Held to Godot's keys, key files, signatures and
+// answers (Goldens/Crypto) by CloudIdentityTests and NetSecurityUnitTests (Tests/Net.Protocol/Relay), and read back
+// by Godot (the reverse golden: Goldens/Relay/read_from_unity.gd).
 // THE CARRY-OVER RULES (PLAN 2.5b) REPLACE _begin_identity's fallback. In Godot a key file that does not load is a
 // first run: a new key, saved over it (a new player id: the account, its coins and friends gone). Here it is most
 // likely a port bug, so the file is quarantined (CarryOver.Quarantine: a copy; the original only read), the
@@ -219,6 +219,11 @@ namespace WolfArena.Net.Protocol
         /// message it signs), "" while the key does not exist yet: the game's server checks its requests
         /// with it (ServerApi).
         public string SignText(string text) => Key != null ? Sign(text) : "";
+
+        /// (_sign_with) The signature `key` makes over `text`, as _sign's with this phone's key: the relay's login
+        /// signs with it (relay_password), and the card a key signs (the social lane's card_for, cloud.gd 3061).
+        internal static string SignWith(CryptoKey key, string text) =>
+            GStr.Base64(GCrypto.Sign(HashType.Sha256, GStr.Sha256Buffer(text ?? ""), key));
 
         /// This phone's public key as it shares it (PEM text: its id is the hash of exactly this text).
         public string PublicKeyPem() => PkPem;

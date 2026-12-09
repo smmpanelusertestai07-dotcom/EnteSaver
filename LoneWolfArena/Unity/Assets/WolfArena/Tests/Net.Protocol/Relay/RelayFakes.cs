@@ -1,6 +1,6 @@
-// Relay lane, tests only: the services Cloud's identity uses, set by hand (Godot's Time, user://, print and
-// push_error, DeviceRestore and the scene tree). In the relay tests' own namespace: the social lane's tests share
-// this assembly and keep their fakes in theirs.
+// Relay lane, tests only: the services Cloud uses, set by hand (Godot's Time, user://, print and push_error,
+// DeviceRestore, the scene tree, WebSocketPeer.new() and the Server autoload). In the relay tests' own namespace:
+// the social lane's tests share this assembly and keep their fakes in theirs.
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -187,5 +187,111 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         public void GotoLobby() => LobbyLoads++;
         public void GotoArena() { }
         public void GotoHudEditor() { }
+    }
+
+    /// Godot's WebSocketPeer as a test scripts it, frame by frame: the test sets State (what get_ready_state gives
+    /// after the next poll), queues what the relay sends (Arrive: each one WebSocket message, read by get_packet in
+    /// order), what connect_to_url gives (ConnectResult: 0 is OK, 1 FAILED) and what a closed socket reports
+    /// (CloseCode, CloseReason; -1 and "" until a close frame came, as Godot's). It keeps what Cloud set (the URL,
+    /// the protocols, the buffer sizes, the heartbeat), every message Cloud sent, and its polls and closes. Before
+    /// connect_to_url its settings are Godot's defaults and its state is STATE_CLOSED; connect_to_url that works
+    /// leaves STATE_CONNECTING, close() STATE_CLOSING (Godot's: CLOSED comes with a later poll).
+    internal sealed class FakeWebSocketPeer : IWebSocketPeer
+    {
+        public string[] SupportedProtocols { get; set; } = new string[0];
+        public double HeartbeatInterval { get; set; }
+        public int InboundBufferSize { get; set; } = 65535;
+        public int OutboundBufferSize { get; set; } = 65535;
+        public int MaxQueuedPackets { get; set; } = 4096;
+
+        public WsState State = WsState.Closed;
+        public int ConnectResult;
+        public int CloseCode = -1;
+        public string CloseReason = "";
+        public string Url;
+        public int Connects, Polls, Closes;
+        public readonly List<byte[]> Sent = new List<byte[]>();
+        readonly Queue<byte[]> incoming = new Queue<byte[]>();
+
+        /// What the relay sends: one WebSocket message, read by a later get_packet.
+        public void Arrive(byte[] message) => incoming.Enqueue((byte[])message.Clone());
+
+        /// The messages not read yet.
+        public int Waiting => incoming.Count;
+
+        public int ConnectToUrl(string url)
+        {
+            Connects++;
+            Url = url;
+            if (ConnectResult == 0)
+                State = WsState.Connecting;
+            return ConnectResult;
+        }
+
+        public void Poll() => Polls++;
+        public WsState GetReadyState() => State;
+        public int GetAvailablePacketCount() => incoming.Count;
+        public byte[] GetPacket() => incoming.Count > 0 ? incoming.Dequeue() : new byte[0];
+
+        public int Send(byte[] data)
+        {
+            Sent.Add((byte[])data.Clone());
+            return 0;
+        }
+
+        public int GetCurrentOutboundBufferedAmount() => 0;
+
+        public void Close(int code = 1000, string reason = "")
+        {
+            Closes++;
+            if (State != WsState.Closed)
+                State = WsState.Closing;
+        }
+
+        public int GetCloseCode() => CloseCode;
+        public string GetCloseReason() => CloseReason;
+        public string GetSelectedProtocol() => State == WsState.Open ? "mqtt" : "";
+
+        /// The relay closes the link (a close frame with `code`, or -1: the network went away without one).
+        public void ClosedBy(int code, string reason = "")
+        {
+            State = WsState.Closed;
+            CloseCode = code;
+            CloseReason = reason;
+        }
+    }
+
+    /// WebSocketPeer.new(): every socket Cloud made, in order (Made); Next gives the ones a test prepared first
+    /// (a socket whose connect_to_url fails, ...), else a new FakeWebSocketPeer. The relay's connection opens no
+    /// UDP socket: NewUdp fails the test.
+    internal sealed class FakeNetFactory : INetFactory
+    {
+        public readonly List<FakeWebSocketPeer> Made = new List<FakeWebSocketPeer>();
+        public readonly Queue<FakeWebSocketPeer> Next = new Queue<FakeWebSocketPeer>();
+
+        /// The socket made last (null: none yet).
+        public FakeWebSocketPeer Last => Made.Count > 0 ? Made[Made.Count - 1] : null;
+
+        public IWebSocketPeer NewWebSocket()
+        {
+            FakeWebSocketPeer ws = Next.Count > 0 ? Next.Dequeue() : new FakeWebSocketPeer();
+            Made.Add(ws);
+            return ws;
+        }
+
+        public IUdpPeer NewUdp() => throw new InvalidOperationException("the relay's connection opens no UDP socket");
+    }
+
+    /// The Server autoload as Cloud reads it (ServerApi: hello_ok, closed, account_blocked, full, server_offset), set
+    /// by the test; Hellos counts the hellos Cloud asked for (Server.hello()).
+    internal sealed class FakeServerLink : IServerLink
+    {
+        public bool HelloOk { get; set; }
+        public bool Closed { get; set; }
+        public bool AccountBlocked { get; set; }
+        public bool Full { get; set; }
+        public long ServerOffset { get; set; }
+        public int Hellos;
+        public void Hello() => Hellos++;
     }
 }

@@ -56,6 +56,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         {
             ["KeyUnreadable"] = "THE CARRY-OVER RULES (PLAN 2.5b): a key file that does not load is quarantined once a run, and no key is made over it",
             ["deferred"] = "call_deferred: Godot's message queue, run by Process",
+            ["randf"] = "Godot's global randf() (the connection's jitter): the system's random numbers until the foundation's Pcg32.Global is on this branch; tests set their own",
         };
 
         /// The mirror naming rule (PLAN 2.9): snake_case, a leading "_" dropped, to PascalCase; consts keep their name.
@@ -269,6 +270,12 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                     continue;
                 }
                 object v = f != null ? f.GetValue(isStatic ? null : cloud) : p.GetValue(isStatic ? null : cloud);
+                // A static var lives for the whole run, and _pk_rx is the cache key_text_ok fills at its first call
+                // (cloud.gd 2941-2942, as KeyTextOk does): a test that ran before this one (any key text checked)
+                // filled it, with exactly that regex. Its first value is still null (Godot's) while nothing did.
+                if (d.Name == "_pk_rx" && v is Regex filled && filled.ToString() == Cloud.PK_PATTERN &&
+                    filled.Options == RegexOptions.CultureInvariant)
+                    continue;
                 string text = Text(v);
                 string wantText = Retyped.TryGetValue(d.Name, out var r) ? r.value : d.Value;
                 if (text != wantText)

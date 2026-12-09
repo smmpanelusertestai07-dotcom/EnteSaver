@@ -50,13 +50,16 @@
 // Two names are one function's twice: open_room() and _open_room() both mirror to OpenRoom (the social lane's
 // Cloud.Rooms.cs names one of them otherwise).
 // THE PORT'S OWN FIELDS (no cloud.gd var; CloudFieldsTests lists each with its reason): KeyUnreadable (the
-// carry-over rules of the key file, Cloud.Identity) and deferred (call_deferred's queue: CallDeferred, RunDeferred).
+// carry-over rules of the key file, Cloud.Identity), deferred (call_deferred's queue: CallDeferred, RunDeferred)
+// and randf (Godot's global randf(): the connection's jitter, Cloud.Connection).
 // THE CALLS BELOW THE FIELDS: CallDeferred / RunDeferred (Godot's call_deferred: Process runs the queue at the
-// start of the next frame), then the contract's calls not ported yet, which throw until their step ports them
-// (Process and _connect: relay STEP 2c, Cloud.Connection.cs; JoiningCode, RoomStartedCode: the social lane's
-// Cloud.Rooms.cs, whose commit that ports joining_code / room_started_code deletes the stub line here). The
-// identity's calls (PrepareIdentity, HasIdentity, PublicKeyPem, SignText, InMatchNow, ProgressBack): relay STEP
-// 2b, Cloud.Identity.cs.
+// start of the next frame), then THE CALLS NOT PORTED YET: what the ported functions call before the step that
+// ports it, each a stub that does nothing (or gives the empty value) under the name of that step, whose commit
+// deletes its line (relay STEP 2d, 3b, 3d; the social lane's sections, with the C# signatures of its FIELDLIST,
+// PART 3), and the contract's JoiningCode and RoomStartedCode, which throw until the social lane's Cloud.Rooms.cs
+// ports joining_code / room_started_code. The identity's calls (PrepareIdentity, HasIdentity, PublicKeyPem,
+// SignText, InMatchNow, ProgressBack): relay STEP 2b, Cloud.Identity.cs; Process, StartLobby, StopLobby and the
+// rest of the connection: relay STEP 2c, Cloud.Connection.cs.
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -691,6 +694,10 @@ namespace WolfArena.Net.Protocol
         /// call_deferred: the calls Process runs at the start of the next frame, in order (Godot runs its queue at
         /// the end of the frame; ServerApi does the same).
         readonly List<Action> deferred = new List<Action>();
+        /// randf(): Godot's global random number generator (0..1), randomized at start, for the connection's jitter
+        /// (retry_delay's r, _on_refused, randf_range in _process). The system's until the foundation lane's
+        /// Pcg32.Global is on this branch (CATCH-UP foundation: then Pcg32.Global.Randf); the tests set their own.
+        internal Func<double> randf = new Random().NextDouble;
 
         // ---------------------------------------------------------------- the services (Godot's autoloads and engine)
 
@@ -742,8 +749,48 @@ namespace WolfArena.Net.Protocol
             }
         }
 
-        public void Process(double delta) => throw new NotImplementedException();    // _process: relay STEP 2c (Cloud.Connection.cs)
-        internal void Connect() => throw new NotImplementedException();              // _connect: relay STEP 2c (Cloud.Connection.cs)
+        // ---------------------------------------------------------------- the calls not ported yet
+
+        // What the ported functions call (the connection, Cloud.Connection.cs: STEP 2c) before the step that ports
+        // it: each does nothing, or gives the empty value, until then, and that step's commit deletes its line here.
+        // While they stand, the lobby is idle (no announce, no card, no presence) and the link never logs in (no
+        // _parse: no CONNACK).
+        // relay STEP 2d, Cloud.Mqtt.cs:
+        internal void Flush(bool force = false, long at = -1) { }               // _flush
+        internal void Parse() { }                                                // _parse
+        internal void Subscribe(string topic) { }                                // _subscribe
+        internal void Unsubscribe(string topic) { }                              // _unsubscribe
+        internal void SendPing(long now) { }                                     // _send_ping
+        internal void PublishJson(string topic, GDict d) { }                     // _publish_json
+        // relay STEP 3b, Cloud.RoomCrypto.cs:
+        public void EndSession(string reason = "left", bool theirs = false) { }    // end_session
+        // relay STEP 3d, the voice (Cloud.GroupVoice.cs, and cloud.gd 4913-5193 of the direct range):
+        internal void TickHeldVoice(long now) { }                                // _tick_held_voice
+        internal void SyncGroupVoice() { }                                       // _sync_group_voice
+        // social STEP 2a, Cloud.Lobby.cs:
+        internal void TickPresence(double delta, long now) { }                   // _tick_presence
+        internal void AnnounceSoon(double after) { }                             // _announce_soon
+        internal void SayBye() { }                                               // _say_bye
+        internal void TickHellos() { }                                           // _tick_hellos
+        // social STEP 2c, Cloud.Cards.cs:
+        public GDict MyCard() => new GDict();                                    // my_card
+        public static string CardKey(GDict c) => "";                             // card_key
+        internal void PublishCard() { }                                          // _publish_card
+        internal void CheckCard(byte[] payload) { }                              // _check_card
+        // social STEP 2d, Cloud.QuickMatch.cs:
+        public void CancelInvite(bool tell = true) { }                           // cancel_invite
+        internal void LeaveRoom() { }                                            // _leave_room
+        // social STEP 3, Cloud.Rooms.cs, Cloud.GroupCode.cs, Cloud.Seek.cs:
+        internal void PumpRooms(long ticks) { }                                  // _pump_rooms
+        public bool InRoom() => false;                                           // in_room
+        public bool RoomWaitingHost() => false;                                  // room_waiting_host
+        public bool RoomHeld() => false;                                         // room_held
+        public string AwayCode() => "";                                          // away_code
+        internal void RoomAnswerLate(long now) { }                               // _room_answer_late
+        internal string RoomTag(byte[] key, string what, string sender) => "";   // _room_tag
+        internal void TickCode(double delta, long now) { }                       // _tick_code
+        internal void TickGroup(double delta, long now) { }                      // _tick_group
+        // the contract's (ICloudLink), throwing until the social lane's Cloud.Rooms.cs ports them:
         public string JoiningCode() => throw new NotImplementedException();          // social: Cloud.Rooms.cs deletes this stub when it ports joining_code
         public string RoomStartedCode() => throw new NotImplementedException();      // social: Cloud.Rooms.cs deletes this stub when it ports room_started_code
     }

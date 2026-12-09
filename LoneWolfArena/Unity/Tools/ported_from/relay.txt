@@ -84,6 +84,41 @@ scripts/cloud.gd 19eeff1 ab0fb96
   explicit CloudIdentityGoldenMaker with WA_MAKE_GOLDENS=relay) and from_unity/read_by_godot.txt (what cloud.gd's
   prepare_identity at the pin made of it: Goldens/Relay/read_from_unity.gd, Godot 4.7.2):
   CloudIdentityTests GodotReadsTheKeyFileThisCodeWroteAsTheSameAccount
+  Its connection (STEP 2c): the node's start (_ready, configured, relay_url: 521-538) and the section
+  "connection" (540-1158) without the identity's functions: start_lobby, stop_lobby, friend_code, _connect,
+  login_ready, retry_delay, _link_failed, _link_reset, _on_refused, closed_as_refused, refusal, offline_line,
+  _reconnect, _check_away, grace_ms, self_grace_ms, _note_absent, rejoining, _present, rejoined, left_members,
+  peer_is_away, _set_away, match_seed, _reset_away, load_stall, _tick_invites, _notification (PauseChanged, from
+  App's OnApplicationPause), _process (Process, App's Pump: the calls deferred first) and _tick_room:
+  Scripts/Net.Protocol/Cloud/Cloud.Connection.cs. Of the MQTT section (1158-1623) what the login needs, as the
+  CONNECT carries the time on the game's server's clock (IServerLink.ServerOffset): _str, _packet, _send_packet,
+  _wire_open, _send_connect, connect_packet, relay_text, relay_password, and echo_overdue: Cloud.Mqtt.cs (the rest
+  of the section: STEP 2d); _arena_listens (5376): Cloud.GroupVoice.cs; _sign_with (3071): Cloud.Identity.cs.
+  relay_url's LW_MQTT_URL and _ready's LW_AWAY_GRACE_MS are read only outside a release build (the Unity Editor
+  and dotnet); randf() is the port's randf (the system's numbers until the foundation lane's Pcg32.Global). Not
+  ported (OWNER CHANGE 5 Dec 22:40: online matches go to the match server): the calls to _tick_direct,
+  _tick_pairs, _check_members, _mk_tick, _multi_start, _multi_abort, gseek's _tick_mm, _save_resume and the match
+  room's own traffic (_room_send "join", "ka", "pi"), each left out where it stands with a line saying so; the
+  two NetRooms.hub() calls wait for the social lane's hub. What the ported functions call before the step that
+  ports it is a stub at the end of Cloud.cs under that step's name (relay STEP 2d, 3b, 3d; social STEP 2a, 2c,
+  2d, 3), whose commit deletes its line. No "[LoneWolf] ..." line in this section
+  goldens (STEP 2c): Goldens/Relay/relay_login.txt (make_relay_login.gd, Godot 4.7.2 at the pin, with Godot's
+  test keys 1-3): meta 1, relay_text 6, relay_password 6, login_ready 28, retry_delay 224 (bit for bit),
+  refusal 16, closed_as_refused 28, offline_line 35, friend_code 7, echo_overdue 13, match_seed 24, grace 6,
+  relay_url 2: Tests/Net.Protocol/Relay/CloudConnectionTests.cs, CloudConnectionGoldenTests (13 tests, THE NODE
+  CHECK's answers among them), CloudConnectionTests (29 tests, frame by frame on Tests/Net.Protocol/Relay/
+  RelayFakes.cs's FakeWebSocketPeer, FakeNetFactory and FakeServerLink, with FakeClock) and
+  CloudConnectionEnvTests (3: LW_MQTT_URL, the checks' relay logged in to at once, LW_AWAY_GRACE_MS). THE NODE
+  CHECK (PLAN 7 kind 8): Goldens/Relay/from_unity/relay_login.txt (the CONNECT of a frame of Cloud for each
+  golden test key, the phone 13 h behind the server: the explicit CloudConnectionGoldenMaker with
+  WA_MAKE_GOLDENS=relay), given to the relay's own code, imported by its path, by Goldens/Relay/
+  check_relay_login.mjs (node 22, no npm install, no network): server/relay/src/mqtt.js split and parseConnect,
+  hub.js's Hub login with the golden key as the account's stored key (taken on the server's clock, refused on
+  the phone's), server/src/auth.js verifySig over hub.js relayText, util.js sha256Hex and ID_RE (the hello's
+  account id); hub.js and mqtt.js at 842cfb4, auth.js and util.js at 8d36e30. Its answers,
+  from_unity/relay_login_node.txt: CloudConnectionGoldenTests TheRelaysOwnCodeTakesTheLoginsThisCodeMade, and
+  CloudConnectionTests TheNodeChecksLoginsAreWhatAFrameMakes (the input is what this code makes now, byte for
+  byte but for the CONNECT's random client id)
   _seal / _unseal's packet layout (0x01 | IV | AES-256-CBC of the JSON, padded | HMAC-SHA256) is pinned by
   goldens: seal 6 (made for STEP 1d from the real _seal; make_crypto.gd keeps a packet while _unseal still
   opens it), opened and made again from the same IV by AesContext and HmacDigest in
@@ -97,4 +132,31 @@ tests/net_security_unit.gd 19eeff1 762307b
   text the one make_crypto.gd made): Tests/Net.Protocol/Relay/NetSecurityUnitTests.cs KeyTexts (STEP 2b; the
   test's phone is Godot's test key 1). The lobby list of those spellings ("(listed)"), the friend search by ID
   and the other cases (all Cloud's: lobby, groups, quick match, inbox, floods, team senders): STEP 3 and the
-  social and ui lanes
+  social and ui lanes. _quick_match's invite timeouts (_tick_invites: a QUICK MATCH invite with no "acc" ends
+  after QUICK_TIMEOUT_MS, a taken one, a challenge and a group invite after INVITE_TIMEOUT_MS; invite_unanswered
+  tells a timeout from a decline): Tests/Net.Protocol/Relay/CloudConnectionTests.cs InvitesThatWaitedTooLongEnd
+  (STEP 2c)
+tests/relay_unit.gd 19eeff1 93e76dd
+  Its connection half (STEP 2c): _login (relay_text and relay_password, the CONNECT's form, the login with the
+  time on the server's clock, a client id of its own each link), _start_order (the server's hello first, the
+  relay at most HELLO_WAIT_MS later, at once with a test relay; SERVER IS FULL or a closed account opens no
+  link), _refused (each refusal seen as the relay's clean close before any CONNACK: why, the lobby's line, when
+  to ask again, the hello asked again; closed_as_refused), _backoff (retry_delay doubling, capped and jittered; a
+  link that keeps dropping waits longer, a good one that broke starts short again):
+  Tests/Net.Protocol/Relay/CloudConnectionTests.cs. Not here: Mock.login_error's cases (the checks' relay,
+  tests/mqtt_mock.gd): THE NODE CHECK gives the logins to the relay's own code instead; relay_text ==
+  ServerApi.signed_text (the server lane's Wa1; Net.Protocol's tests do not see that assembly, and hub.js's
+  relayText, which the node check verifies the signature over, is that text). _refused's CONNACK, subscriptions
+  and message ends, _pace, _stall: STEP 2d; _presence, _groups, _topics, _junk_senders: STEP 2d and the social
+  lane; _voice_rides: STEP 3d
+tests/run_tests.gd 19eeff1 ab0fb96
+  _test_session_ends (2839-2905), its connection cases: a challenge accepted here waits for its room handshake
+  and gives up when it never comes, a session whose arena loads sends keep-alives, a frame gap while the match
+  loads (or in the arena's first seconds) is not being away, a phone away a while keeps its match and rejoins
+  it, so does one that slept 30 s: Tests/Net.Protocol/Relay/CloudConnectionTests.cs (STEP 2c). The challenge
+  called off as it was accepted and the handshake that starts the session: the social lane; the end of this
+  phone's own grace (end_session "connection lost"): STEP 3b
+tests/cloud_check.gd 19eeff1 ed20d82
+  run's start (start_lobby on the checks' relay, LW_MQTT_URL, with no game's server of its own: logged in to at
+  once): Tests/Net.Protocol/Relay/CloudConnectionTests.cs CloudConnectionEnvTests (STEP 2c); the invite, the
+  session and the arena: STEP 3 and the social lane
