@@ -837,6 +837,19 @@ func _test_guard() -> void:
 	_near(n.value(), 0.0, "tampered secure number reads as 0")
 	_check(Guard.flags.has("memory"), "tampering is flagged")
 	Guard.flags.resize(flags_before)
+	# Every bit of the stored word counts, the top ones too, and from any value (0 included).
+	for start in [200.0, 0.0, -50.0]:
+		for bit in [0, 31, 61, 62, 63]:
+			var m := SecureNum.new(start)
+			m.set("_enc", int(m.get("_enc")) ^ (1 << bit))
+			_near(m.value(), 0.0, "secure number %s with bit %d of its word changed reads as 0" % [start, bit])
+			_check(Guard.flags.has("memory"), "secure number %s: a change of bit %d is flagged" % [start, bit])
+			Guard.flags.resize(flags_before)
+	var top := SecureNum.new(1.0e6)
+	_near(top.value(), 1.0e6, "the largest secure number keeps its value")
+	top.set_value(-1.0e9)
+	_near(top.value(), -1.0e6, "a secure number below the range is stored as the lowest")
+	_check(Guard.flags.size() == flags_before, "the range's own ends are never flagged")
 	var data := {"name": "ROOKIE", "xp": 1250, "wins": 3}
 	var signed := Guard.sign_dict(data)
 	_check(signed.has("_sig"), "profile gets a signature")

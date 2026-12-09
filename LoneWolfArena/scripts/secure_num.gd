@@ -5,6 +5,9 @@ extends RefCounted
 ## "200" HP or "30" ammo, and a frozen or edited value fails the checksum (Guard.flag), which
 ## ends the match; the value then reads as 0.
 
+## The largest stored number set_value can make (1e6 in thousandths): any other reads as an edit.
+const RAW_MAX := 1000000000
+
 var _enc := 0
 var _mask := 0
 var _chk := 0
@@ -23,7 +26,7 @@ func set_value(v: float) -> void:
 
 func value() -> float:
 	var raw := _enc ^ _mask
-	if Guard.checksum(raw, _mask) != _chk:
+	if raw < -RAW_MAX or raw > RAW_MAX or Guard.checksum(raw, _mask) != _chk:
 		Guard.flag("memory")
 		set_value(0.0)
 		return 0.0
