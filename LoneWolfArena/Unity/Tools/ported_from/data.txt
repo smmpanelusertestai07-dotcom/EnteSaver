@@ -30,6 +30,24 @@ autoload/game.gd 19eeff1 ab0fb96   Save/GameState.cs: every constant (FOLD too).
 tests/guard_check.gd 19eeff1 3154cff   Guard's half (a flag from before the match is there when it starts, reported once):
     Tests/Save/GuardTests.GuardCheck_AFlagFromBeforeTheMatchIsThereWhenTheMatchStarts; the voided match, its results
     and no XP are the arena lane's
-tests/run_tests.gd 19eeff1 ab0fb96   _test_signer_digests: 6 of 6 (GuardTests.TestSignerDigests); _test_guard: the 3 speed
-    checks (GuardTests.TestGuard_SpeedCheck) and the 5 signed-profile checks (GuardDictTests.TestGuard_SignedProfile);
-    its SecureNum checks are SecureNum's (foundation), its name and profile checks GameState's (STEP 1f)
+tests/run_tests.gd 19eeff1 ab0fb96   _test_signer_digests: 6 of 6 (GuardTests.TestSignerDigests); _test_guard 11 of 15:
+    the 3 speed checks (GuardTests.TestGuard_SpeedCheck), the 5 signed-profile checks
+    (GuardDictTests.TestGuard_SignedProfile), the 3 name and profile checks (RunTestsProfileTests.TestGuard_NamesAndProfile);
+    its 4 SecureNum checks are SecureNum's (foundation). Tests/Save/RunTestsProfileTests: _test_modes 7 of 7,
+    _test_rounds_to_win 4 of 4, _test_mode_counters 5 of 5, _test_profile_keys 24 of 24 (LobbyProfile's avatar and banner
+    names in two: ui's), _test_profile_migration 11 of 11 (the last as PLAN 2.5b: the edited profile kept read-only, not
+    reset to its name), _test_history 14 of 14, _test_blocking 7 of 17 (Game's; LobbyProfile's words in three: ui's;
+    the 10 on Cloud: relay's and social's), _test_lobby_ui_rules 1 of 4 (TestLobbyUiRules_AccentedNames; Cloud's 2:
+    relay's and social's; SettingsPanel's: ui's). Tests/Save/RunTestsSettingsTests: _test_settings_sanitize 6 of 6,
+    _test_minimap 5 of 17 (TestMinimap_TheSetting; HudMinimap's: hud's, SettingsPanel's: ui's), _test_settings_v6 33 of
+    33 (crosshair_color() in one: the engine half's), _test_fps_options 7 of 8 (fps_choices(): the engine half's),
+    _test_controls_settings 7 of 19 (the settings' halves; Player's: arena's, HUD's: hud's, SettingsPanel's: ui's,
+    Effects': world's), _test_auto_graphics 1 of 27 (TestAutoGraphics_TheSettingsFile; PerfGovernor and the AUTO flow:
+    world's), _test_safe_saves 5 of 5 (and PLAN 2.5b's quarantine copy of the file cut short), _test_practice_kept 3 of 3.
+    Its other cases that read Game are other lanes': _test_sensitivity_per_sight (Player: arena's), _test_settings_panel,
+    _test_delete_my_data and _test_career (SettingsPanel, SettingsAccount, LobbyProfile: ui's; Cloud.forget_me:
+    relay's), the card, status and session cases (Cloud: relay's and social's); every golden round-trips:
+    Tests/Save/GoldenRoundTripTests
+tests/menus_unit.gd 19eeff1 723a866   Tests/Save/MenusUnitTests: _history_left_by_them 3 of 3, _poses 4 of 5 (its
+    CharacterModel.LOBBY_GESTURES check: world's, character_model.gd is deferred); the _room* cases are relay's, social's
+    and ui's
