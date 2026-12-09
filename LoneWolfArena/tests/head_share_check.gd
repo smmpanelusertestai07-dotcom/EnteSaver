@@ -97,7 +97,7 @@ const NEAR_BURST_S := [1.0, 2.0]
 const NEAR_HEAD_MAX := 0.02
 const PRONE_M := 10.0
 const PRONE_GUNS := ["smg", "ar", "ak"]
-const PRONE_LOW_M := 0.1
+const PRONE_LOW_M := 0.02         # (the hold keeps it within a few mm; a climb under 0 took it 5-16 cm under)
 const PRONE_HIT_MIN := 0.95
 const SEED := 20261205            # the player's random numbers at the start of each part
 ## [lowest, highest] share of a bot level's hits on the head (the levels by Bot.DIFF index).
@@ -265,9 +265,18 @@ func _aim_at(p: Player, target: Vector3) -> void:
 ## The aim's line (the camera without the drawn punch, the climb in it) on b: 0 the chest, 1 the
 ## head band's bottom (Player._aim_angles_for gives the aim that puts the camera on a point).
 func _aim_height(p: Player, b: Fighter) -> float:
+	_aim_camera(p)
 	var chest: Vector2 = p.call("_aim_angles_for", b.chest_position())
 	var lo: Vector2 = p.call("_aim_angles_for", b.head_position() - Vector3.UP * Fighter.HEAD_RADIUS)
 	return (p.aim_pitch - chest.y) / maxf(lo.y - chest.y, 1e-5)
+
+
+## Turns the camera to the aim of this moment, as the player does before every shot and assist
+## tick (Player._sync_aim_rig): the frames draw the punch on it too, which swings the camera on
+## its arm (about 6 cm a degree), so angles taken from there mix a kicked camera with an aim
+## without the kick. The next frame draws the punch again.
+func _aim_camera(p: Player) -> void:
+	p.call("_sync_aim_rig")
 
 
 ## The gun's assist (Player._assist_strength, at most 1): the drag regions' shares of the screen
@@ -513,6 +522,7 @@ func _check_prone(arena: Node, p: Player, b: Bot) -> void:
 					await get_tree().physics_frame
 					t += get_physics_process_delta_time()
 					climb_min = minf(climb_min, p.recoil_pitch)
+					_aim_camera(p)
 					var chest: Vector2 = p.call("_aim_angles_for", b.chest_position())
 					low = minf(low, (p.aim_pitch - chest.y) * p.camera.global_position.distance_to(b.chest_position()))
 				p.set_firing(false)
