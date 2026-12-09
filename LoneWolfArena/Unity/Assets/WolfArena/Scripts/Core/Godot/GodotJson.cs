@@ -97,7 +97,8 @@ namespace WolfArena.Core
             return a.Length.CompareTo(b.Length);
         }
 
-        static readonly Comparison<string> CodePointOrder = CompareCodePoints;
+        // sort_keys: Godot's sort (GodotSort) by code point; a dictionary's keys differ, so any sort would agree.
+        static readonly Func<string, string, bool> KeyLess = (x, y) => CompareCodePoints(x, y) < 0;
 
         // --- JSON.stringify ----------------------------------------------------------------------------------------
 
@@ -202,7 +203,7 @@ namespace WolfArena.Core
                 markers.Add(d);
                 Text.Append('{').Append(endStatement);
                 List<string> keys = d.Keys();
-                if (sortKeys) keys.Sort(CodePointOrder);
+                if (sortKeys) GodotSort.Sort(keys, KeyLess);
                 for (int i = 0; i < keys.Count; i++)
                 {
                     if (i > 0) Text.Append(',').Append(endStatement);

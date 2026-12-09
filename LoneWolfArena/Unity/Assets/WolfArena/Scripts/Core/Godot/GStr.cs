@@ -368,8 +368,19 @@ namespace WolfArena.Core
             return -1;
         }
 
-        /// Marshalls.raw_to_base64(): standard base64 with "=" padding, no line breaks.
-        public static string Base64(byte[] b) => b == null || b.Length == 0 ? "" : Convert.ToBase64String(b);
+        /// Marshalls.raw_to_base64(): standard base64 with "=" padding, no line breaks. An empty array gives ""
+        /// and Godot's error (its ERR_FAIL_COND_V on the empty result; Marshalls.utf8_to_base64("") gives "" quietly).
+        public static string Base64(byte[] b)
+        {
+            if (b == null || b.Length == 0)
+            {
+                GodotLog.Error(Base64EmptyError);
+                return "";
+            }
+            return Convert.ToBase64String(b);
+        }
+
+        internal const string Base64EmptyError = "Condition \"ret.is_empty()\" is true. Returning: ret";
 
         const string Base64Digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -487,7 +498,8 @@ namespace WolfArena.Core
         public static string Num(double v, int decimals = -1) => GodotNumbers.Num(v, decimals);
 
         /// to_int(): every ASCII digit before the first "." (other characters skipped; a "-" before the first
-        /// non-zero digit flips the sign); past int64 Godot prints an error and gives INT64_MAX / INT64_MIN.
+        /// non-zero digit flips the sign). Past int64: with up to 19 digits it wraps without a word, with 20 or
+        /// more (leading zeros count) Godot prints an error and gives INT64_MAX / INT64_MIN (GodotNumbers.ToInt).
         public static long ToInt(string s) => GodotNumbers.ToInt(s);
 
         /// to_float(): Godot's own strtod from the start of the text ("" and texts with no number give 0).

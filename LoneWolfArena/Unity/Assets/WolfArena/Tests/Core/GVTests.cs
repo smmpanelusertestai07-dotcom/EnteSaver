@@ -9,6 +9,7 @@ using NUnit.Framework;
 namespace WolfArena.Core.Tests
 {
     [TestFixture]
+    [Category("Golden")]
     public sealed class GVTests
     {
         RecordingLog log;
@@ -173,9 +174,27 @@ namespace WolfArena.Core.Tests
                 bad.Value(label, "json", Goldens.Value(row["json"]), data);
                 bad.Value(label, "json_line", (long)row["json_line"], (long)line);
                 bad.Text(label, "json_msg", Goldens.Text(row["json_msg"]), msg);
+                bad.Log(label, "json_log", Goldens.Log(row["json_log"]), log.TakeProblems());
             }
             bad.AssertNone(rows.Count);
-            Assert.That(rows.Count, Is.EqualTo(Goldens.IndexCount("text_number.json")));
+            int fuzz = ((List<object>)Goldens.Load("text_number.json")["to_int_fuzz"]).Count;
+            Assert.That(rows.Count + fuzz, Is.EqualTo(Goldens.IndexCount("text_number.json")));
+        }
+
+        // int(text) is text.to_int() (review round 3: past int64 Godot wraps up to 19 digits and clamps from 20).
+        [Test]
+        public void IntOfTextWrapsAndClampsAsGodotDoes()
+        {
+            var bad = new Mismatches("text_number.json to_int_fuzz");
+            var rows = (List<object>)Goldens.Load("text_number.json")["to_int_fuzz"];
+            foreach (List<object> row in rows)
+            {
+                string t = Goldens.Text(row[0]);
+                log.Clear();
+                bad.Value(Goldens.Quote(t), "int", Goldens.I64(row[1]), GV.Int(t));
+                bad.Log(Goldens.Quote(t), "log", Goldens.Log(row[2]), log.TakeProblems());
+            }
+            bad.AssertNone(rows.Count);
         }
 
         // --- Godot's limits and errors (probes of Godot 4.7.2 with the goldens' build) -------------------------

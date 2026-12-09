@@ -1,0 +1,505 @@
+// World lane (lanes/world.txt STEP 3): scripts/perf_governor.gd at the pin 19eeff1, all of it. Godot's comments below
+// say what it does and why; what is Unity's own is said where it is:
+//  - the 3D scale it wants goes to GraphicsLevels.Scale3D (Godot: the viewport's scaling_3d_scale);
+//  - the scene's round phase is read from the scene's IArenaView (Godot: get_parent().get("phase"));
+//  - Godot's tree pause stops _process; the Unity game pauses with Time.timeScale = 0, so Update sits those frames out;
+//  - the CPU and GPU time of a frame come from Unity's FrameTimingManager (Godot: the viewport's measured render time and
+//    the process and physics times); where it tells nothing (its player setting off, a driver without GPU timers) the
+//    busy time is 0, as Godot's where the driver does not tell, and AUTO then never steps a level up;
+//  - Game.autotest, Game.auto_graphics_pending, Game.settings.graphics, auto_graphics_first_pass() and
+//    finish_auto_graphics() are AutoGraphics' (game.gd's AUTO graphics block), the service AppRoot registers;
+//  - reset() is ResetLevel (Reset is a message name of Unity's own) and _process's body after the clock is Process.
+// GDScript floats are doubles: so is every number here but what Godot keeps in a PackedFloat32Array (the probe's
+// frame and busy times: floats) and the 3D scale the view gets (a float in both engines).
+// Tests: Tests/Game/World/PerfGovernorTests.cs (run_tests.gd _test_perf_governor) and AutoGraphicsTests.cs
+// (run_tests.gd _test_auto_graphics).
+using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Core.Rules;
+
+namespace WolfArena.Game.World
+{
+    /// Keeps the frame rate up on weak phones (the arena) and measures a phone for AUTO graphics (the
+    /// lobby and the arena). A scene adds it with attach() whenever it applies a graphics level.
+    ///
+    /// Dynamic resolution (the arena): while the average frame time stays over the frame target x SLOW
+    /// for SLOW_HOLD s, the 3D view renders STEP smaller (the viewport's scaling_3d_scale, upscaled
+    /// bilinear: all the Compatibility renderer offers), down to FLOOR at the least; after a stretch of
+    /// frames on target it steps back up, never past the graphics level's own scale (the ceiling). The
+    /// HUD is 2D: it keeps its full resolution. Hysteresis, so the picture does not pump:
+    ///  - an average between FAST and SLOW x the target changes nothing;
+    ///  - a step up waits RAISE_HOLD s on target, twice as long after each step up that had to be
+    ///    undone within RAISE_TRIAL s (up to RAISE_MAX);
+    ///  - a step down that did not make the frames shorter (HELPED: the CPU, not the GPU, holds them
+    ///    back) is undone and lowering pauses for BLOCK s (doubling up to BLOCK_MAX).
+    /// Nothing changes in the first ROUND_HOLD s of a round (PREP or FIGHT), for SETTLE s after a
+    /// change, or while the game is paused; a frame over SKIP s (a load, a pause) is left out and a long
+    /// one counts as HITCH x the target at most. The target is Engine.max_fps or the screen's refresh
+    /// rate, whichever is lower (vsync never runs faster than the screen).
+    ///
+    /// AUTO graphics (Game.graphics_auto): device_level() is the first guess from the hardware; while
+    /// Game.auto_graphics_pending the scene's governor measures PROBE_TIME s of frames (PROBE_MIN at
+    /// least, or whatever 3 x PROBE_TIME s gave on a very slow phone) after a settle of PROBE_SETTLE s
+    /// and PROBE_SETTLE_FRAMES frames (the first frames compile shaders), the dynamic resolution
+    /// holding meanwhile, and hands refine_level()'s answer to Game.finish_auto_graphics().
+    ///
+    /// Automated runs (Game.autotest) keep the level and the scale fixed, so screenshots and budgets
+    /// stay comparable; the unit tests drive advance() and the static helpers directly.
+    public sealed class PerfGovernor : MonoBehaviour
+    {
+        public const double FLOOR = 0.6;
+        public const double STEP = 0.05;
+        public const double SLOW = 1.15;
+        public const double SLOW_HOLD = 2.0;
+        public const double FAST = 1.04;
+        public const double RAISE_HOLD = 6.0;
+        public const double RAISE_TRIAL = 8.0;
+        public const double RAISE_MAX = 48.0;
+        public const double HELPED = 0.98;
+        public const double BLOCK = 20.0;
+        public const double BLOCK_MAX = 120.0;
+        public const double ROUND_HOLD = 1.0;
+        public const double SETTLE = 0.75;
+        public const double AVG_TAU = 0.5;             // s, time constant of the average frame time
+        public const double HITCH = 4.0;
+        public const double SKIP = 0.5;
+        public const double PROBE_SETTLE = 1.0;
+        public const int PROBE_SETTLE_FRAMES = 10;
+        public const double PROBE_TIME = 3.0;
+        public const int PROBE_MIN = 20;
+        public const int REFINE_MIN = 5;               // frames refine_level() needs to tell anything
+        public const int AUTO_MAX = SaveTables.AUTO_MAX;   // AUTO picks LOW..HIGH, never EXTREME (2; the settings' table)
+        /// Arena phases that start a round (Arena.Phase.PREP and FIGHT).
+        public static readonly IReadOnlyList<int> ROUND_PHASES = Array.AsReadOnly(new[] { 0, 1 });
+
+        /// Dynamic resolution on (the arena); off: AUTO's measuring only (the lobby).
+        public bool Dynamic = true;
+        /// The graphics level's own 3D scale: the governor never goes above it.
+        public double Ceiling = 1.0;
+        /// The 3D scale wanted now (the viewport follows it).
+        public double Scale = 1.0;
+        /// Frame target in seconds (set every frame from the frame cap and the screen).
+        public double TargetS = 1.0 / 60.0;
+        /// game.gd's AUTO graphics (Game.autotest, auto_graphics_pending, ...): AppRoot's service, which attach() takes;
+        /// none: no automated run and nothing to measure.
+        public AutoGraphics Auto;
+
+        double avg;                      // average frame time in s (0: no frame yet)
+        double slowT;                    // s the average has been over target x SLOW
+        double fastT;                    // s it has been on target (under target x FAST)
+        double settleT;
+        double raiseWait = RAISE_HOLD;
+        double sinceRaise = double.PositiveInfinity;
+        double stepAvg;                  // the average before the last step down (0: no verdict pending)
+        double blockT;
+        double blockLen = BLOCK;
+        double roundT = double.PositiveInfinity;   // s since the round began
+        int phase = -1;
+        double lastS;                    // Godot's _last_us: the clock at the last frame (0: none yet)
+        bool probing;
+        double probeWait;
+        int probeSkip;
+        double probeT;
+        readonly List<float> probeMs = new List<float>(512);
+        readonly List<float> probeBusy = new List<float>(512);
+        IArenaView view;                 // the scene's round phase (none in the lobby)
+        static readonly FrameTiming[] Timing = new FrameTiming[1];
+
+        /// The average frame time in s (0: no frame yet); run_tests.gd reads it as _avg.
+        public double AverageFrame => avg;
+        /// AUTO is measuring (a window is open).
+        public bool Probing => probing;
+        /// The frames the open window holds so far.
+        public int ProbeCount => probeMs.Count;
+
+        /// The scene's governor (added on the first call), reset for a graphics level whose own 3D scale
+        /// is `level_scale` (the scene has just set the viewport to it). dyn = false: measuring only.
+        public static PerfGovernor Attach(GameObject scene, double levelScale, bool dyn = true)
+        {
+            Transform t = scene.transform.Find("PerfGovernor");
+            PerfGovernor g = t != null ? t.GetComponent<PerfGovernor>() : null;
+            if (g == null)
+            {
+                var go = new GameObject("PerfGovernor");
+                go.transform.SetParent(scene.transform, false);
+                g = go.AddComponent<PerfGovernor>();
+            }
+            if (g.Auto == null && Services.TryGet<AutoGraphics>(out AutoGraphics auto))
+                g.Auto = auto;
+            g.view = scene.GetComponent<IArenaView>();
+            g.Dynamic = dyn;
+            g.ResetLevel(levelScale);
+            return g;
+        }
+
+        /// perf_governor.gd reset(): starts over at a graphics level's own 3D scale (a level change also restarts a
+        /// measurement).
+        public void ResetLevel(double levelScale)
+        {
+            Ceiling = Clampf(levelScale, FLOOR, 1.0);
+            Scale = Ceiling;
+            avg = 0.0;
+            slowT = 0.0;
+            fastT = 0.0;
+            settleT = SETTLE;
+            raiseWait = RAISE_HOLD;
+            sinceRaise = double.PositiveInfinity;
+            stepAvg = 0.0;
+            blockT = 0.0;
+            blockLen = BLOCK;
+            StopProbe();
+        }
+
+        /// _exit_tree.
+        void OnDisable() => StopProbe();
+
+        /// _process. The real time between frames: Engine.time_scale (the checks speed matches up with it) does not
+        /// change it.
+        void Update()
+        {
+            if (Time.timeScale == 0f)
+                return;                  // paused: Godot's tree pause stops _process (the next frame then spans the pause)
+            double now = Time.realtimeSinceStartupAsDouble;
+            double frame = lastS > 0.0 ? now - lastS : 0.0;
+            lastS = now;
+            Process(frame, view != null ? view.Phase : -1, FrameCap(), Screen.currentResolution.refreshRateRatio.value);
+        }
+
+        /// Engine.max_fps (0: no cap): Application.targetFrameRate, which Bootstrap and the settings' frame rate set. Unity's
+        /// own default (-1) is the platform's rate: no cap on a desktop, 30 FPS on a phone (vSyncCount is 0 at every quality
+        /// level: ProjectSetup).
+        static int FrameCap()
+        {
+            int cap = Application.targetFrameRate;
+            if (cap > 0)
+                return cap;
+            return Application.isMobilePlatform ? 30 : 0;
+        }
+
+        /// _process after the clock: a frame of `frame` s, the scene's round phase (-1: none), the frame cap
+        /// (Engine.max_fps; 0 or less: none) and the screen's refresh rate (Hz; 0 or NaN: unknown).
+        public void Process(double frame, int phase, int maxFps, double refresh)
+        {
+            if (Autotest() != "" || frame <= 0.0)
+                return;
+            TargetS = 1.0 / TargetFps(maxFps, refresh);
+            if (Auto != null && Auto.AutoGraphicsPending)
+            {
+                ProbeFrame(frame);
+                return;
+            }
+            StopProbe();
+            if (!Dynamic)
+                return;
+            if (phase != this.phase)
+            {
+                this.phase = phase;
+                if (IsRoundPhase(phase))
+                    roundT = 0.0;
+            }
+            roundT += frame;
+            double want = Advance(frame, roundT);
+            if (!IsEqualApprox(GraphicsLevels.Scale3D, want))
+                GraphicsLevels.Scale3D = (float)want;
+        }
+
+        /// One frame that took `frame` s, `round_t` s into the round: updates the average and the timers
+        /// and returns the 3D scale wanted now (also kept in `scale`).
+        public double Advance(double frame, double roundT)
+        {
+            if (frame <= 0.0 || frame > SKIP)
+                return Scale;
+            double f = Math.Min(frame, TargetS * HITCH);
+            avg = avg <= 0.0 ? f : Lerpf(avg, f, 1.0 - Math.Exp(-f / AVG_TAU));
+            sinceRaise += f;
+            blockT = Math.Max(blockT - f, 0.0);
+            if (settleT > 0.0 || roundT < ROUND_HOLD)
+            {
+                settleT = Math.Max(settleT - f, 0.0);
+                slowT = 0.0;
+                fastT = 0.0;
+                return Scale;
+            }
+            if (avg > TargetS * SLOW)
+            {
+                fastT = 0.0;
+                slowT += f;
+                if (slowT >= SLOW_HOLD)
+                {
+                    slowT = 0.0;
+                    StepDown();
+                }
+            }
+            else if (avg <= TargetS * FAST)
+            {
+                slowT = 0.0;
+                stepAvg = 0.0;
+                fastT += f;
+                if (fastT >= raiseWait && Scale < Ceiling - 0.001)
+                {
+                    fastT = 0.0;
+                    SetScale(Scale + STEP);
+                    sinceRaise = 0.0;
+                }
+            }
+            else
+            {
+                slowT = 0.0;
+                fastT = 0.0;
+                stepAvg = 0.0;
+            }
+            return Scale;
+        }
+
+        /// Frames stayed long: a step down, unless the last one did not shorten them (then the GPU is not
+        /// what holds them back: that step is undone and lowering pauses).
+        void StepDown()
+        {
+            if (stepAvg > 0.0 && avg > stepAvg * HELPED)
+            {
+                stepAvg = 0.0;
+                SetScale(Scale + STEP);
+                blockT = blockLen;
+                blockLen = Math.Min(blockLen * 2.0, BLOCK_MAX);
+                return;
+            }
+            if (blockT > 0.0 || Scale <= FLOOR + 0.001)
+                return;
+            if (sinceRaise < RAISE_TRIAL)
+                raiseWait = Math.Min(raiseWait * 2.0, RAISE_MAX);      // that step up was one too many
+            stepAvg = avg;
+            SetScale(Scale - STEP);
+        }
+
+        void SetScale(double s)
+        {
+            Scale = Snappedf(Clampf(s, FLOOR, Ceiling), 0.001);
+            settleT = SETTLE;
+        }
+
+        /// `phase in ROUND_PHASES`.
+        static bool IsRoundPhase(int phase)
+        {
+            for (int i = 0; i < ROUND_PHASES.Count; i++)
+                if (ROUND_PHASES[i] == phase)
+                    return true;
+            return false;
+        }
+
+        /// Frames per second the game can show: the frame cap (0 = none) or the screen's refresh rate,
+        /// whichever is lower; 60 when the screen does not say (NaN or 0 on some systems).
+        public static double TargetFps(int maxFps, double refresh)
+        {
+            double hz = refresh > 1.0 ? refresh : 60.0;         // false for NaN too
+            return maxFps > 0 ? Math.Min(maxFps, hz) : hz;
+        }
+
+        // ---------------------------------------------------------------- AUTO graphics
+
+        /// A frame while AUTO measures, with what this frame's CPU and GPU were busy (MeasureRenderTime).
+        void ProbeFrame(double frame)
+        {
+            MeasureRenderTime(out double cpuMs, out double gpuMs);
+            ProbeFrame(frame, cpuMs, gpuMs);
+        }
+
+        /// A frame while AUTO measures: the settle (shaders, the scene's first frames), then the frame
+        /// times (a long one counts as 1 s at most) and the time the CPU or the GPU was busy per frame (the
+        /// driver reports the GPU's where it can; 0 where it cannot).
+        public void ProbeFrame(double frame, double cpuMs, double gpuMs)
+        {
+            if (!probing)
+            {
+                probing = true;
+                probeWait = PROBE_SETTLE;
+                probeSkip = PROBE_SETTLE_FRAMES;
+                probeT = 0.0;
+                probeMs.Clear();
+                probeBusy.Clear();
+                return;
+            }
+            if (probeWait > 0.0 || probeSkip > 0)
+            {
+                probeWait -= frame;
+                probeSkip -= 1;
+                return;
+            }
+            probeT += frame;
+            probeMs.Add((float)(Math.Min(frame, 1.0) * 1000.0));
+            probeBusy.Add((float)(gpuMs > 0.0 ? Math.Max(cpuMs, gpuMs) : 0.0));
+            if ((probeT < PROBE_TIME || probeMs.Count < PROBE_MIN) && probeT < PROBE_TIME * 3.0)
+                return;
+            float[] busy = probeBusy.ToArray();
+            Array.Sort(busy);                  // floats: any sort gives Godot's order (equal values are the same value)
+            int level = RefineLevel(Auto != null ? Auto.Graphics : 1, probeMs, busy[busy.Length / 2], TargetS * 1000.0,
+                Auto == null || Auto.AutoGraphicsFirstPass());
+            StopProbe();
+            Auto?.FinishAutoGraphics(level);
+        }
+
+        void StopProbe()
+        {
+            if (!probing)
+                return;
+            probing = false;
+        }
+
+        /// What this frame's CPU and GPU were busy, in ms, as Godot's _probe_frame adds them up (the render time on the
+        /// CPU with the process and physics time; the GPU's): FrameTimingManager's latest frame, the main thread's
+        /// work without its wait for the screen, or the render thread's when that is longer (Unity renders on a thread
+        /// of its own), and the GPU's. Both 0 when it has no frame to tell of.
+        static void MeasureRenderTime(out double cpuMs, out double gpuMs)
+        {
+            FrameTimingManager.CaptureFrameTimings();
+            if (FrameTimingManager.GetLatestTimings(1, Timing) == 0)
+            {
+                cpuMs = 0.0;
+                gpuMs = 0.0;
+                return;
+            }
+            FrameTiming t = Timing[0];
+            cpuMs = Math.Max(t.cpuMainThreadFrameTime - t.cpuMainThreadPresentWaitTime, t.cpuRenderThreadFrameTime);
+            gpuMs = t.gpuFrameTime;
+        }
+
+        /// AUTO's measuring step: the level after a measuring window at `level` (LOW..HIGH). frame_ms holds
+        /// the window's frame times, busy_ms is the median time the CPU or the GPU was busy per frame (0:
+        /// the driver does not tell), target_ms the frame target. A median frame over target x SLOW, or
+        /// one frame in ten over twice the target, is a level down (two when the median is over 1.6 x the
+        /// target); when going up is allowed, a window well inside the budget (busy under 45 % of the
+        /// target, one frame in ten at most 1.25 x it) is a level up, never past HIGH.
+        public static int RefineLevel(int level, IReadOnlyList<float> frameMs, double busyMs, double targetMs, bool allowUp = true)
+        {
+            int lv = Clampi(level, 0, AUTO_MAX);
+            if (frameMs.Count < REFINE_MIN || targetMs <= 0.0)
+                return lv;
+            var s = new float[frameMs.Count];
+            for (int i = 0; i < s.Length; i++)
+                s[i] = frameMs[i];
+            Array.Sort(s);                     // (floats: as Godot's PackedFloat32Array.sort())
+            double median = s[s.Length / 2];
+            double p90 = s[Math.Min((int)(s.Length * 0.9), s.Length - 1)];
+            if (median > targetMs * 1.6)
+                return Math.Max(lv - 2, 0);
+            if (median > targetMs * SLOW || p90 > targetMs * 2.0)
+                return Math.Max(lv - 1, 0);
+            if (allowUp && busyMs > 0.0 && busyMs < targetMs * 0.45 && p90 <= targetMs * 1.25)
+                return Math.Min(lv + 1, AUTO_MAX);
+            return lv;
+        }
+
+        /// device_level() for this device, as game.gd start_auto_graphics asks it: the GPU's name
+        /// (RenderingServer.get_video_adapter_name: SystemInfo.graphicsDeviceName), the logical cores, the physical
+        /// memory in bytes (SystemInfo gives MiB), the screen's own pixel size and whether it is a phone
+        /// (OS.has_feature("mobile")).
+        public static int ThisDeviceLevel()
+        {
+            Display d = Display.main;
+            var screen = d != null ? new Vector2Int(d.systemWidth, d.systemHeight)
+                : new Vector2Int(Screen.currentResolution.width, Screen.currentResolution.height);
+            return DeviceLevel(SystemInfo.graphicsDeviceName, SystemInfo.processorCount, SystemInfo.systemMemorySize * 1024L * 1024L,
+                screen, Application.isMobilePlatform);
+        }
+
+        static readonly string[] SoftRenderers = { "llvmpipe", "softpipe", "swiftshader", "lavapipe", "software" };
+
+        /// AUTO's first guess for a device, before anything is measured (LOW 0 .. HIGH 2). A software
+        /// renderer gets LOW and a desktop HIGH (MEDIUM with 2 cores or fewer). A phone starts at MEDIUM,
+        /// its GPU family moves it a level (gpu_tier: entry level down, flagship up), then 4 cores or
+        /// fewer, under 3 GiB of memory and a screen of over 3.2 million pixels (unless the GPU is a
+        /// flagship one) each take a level off. 0 for cores or memory means unknown.
+        public static int DeviceLevel(string gpu, int cores, long memory, Vector2Int screen, bool mobile)
+        {
+            string g = GStr.ToLower(gpu ?? "");
+            foreach (string soft in SoftRenderers)
+                if (g.Contains(soft))
+                    return 0;
+            if (!mobile)
+                return cores > 2 || cores <= 0 ? AUTO_MAX : 1;
+            int tier = GpuTier(g);
+            int level = 1 + tier;
+            if (cores > 0 && cores <= 4)
+                level -= 1;
+            if (memory > 0 && memory < 3L * 1024 * 1024 * 1024)
+                level -= 1;
+            if ((long)screen.x * screen.y > 3200000 && tier < 1)
+                level -= 1;
+            return Clampi(level, 0, AUTO_MAX);
+        }
+
+        static readonly Regex Adreno = new Regex("adreno[^0-9]*([0-9]{3})", RegexOptions.CultureInvariant);
+        static readonly Regex MaliG = new Regex("mali-g([0-9]+)", RegexOptions.CultureInvariant);
+
+        /// A mobile GPU's class from the name the driver gives: 1 flagship, -1 entry level, 0 mid range or
+        /// unknown. Adreno: the hundreds are the generation, the rest the class within it (6x0-6x14 and
+        /// 7x0-7x09 entry, up to x29 mid, x30 and over flagship; 5xx and older entry, 530/540 mid). Mali:
+        /// G31-G52 and the T/4xx series entry, G57-G72 and G6xx mid, G76-G78 and G7xx/G9xx flagship.
+        /// Immortalis and Xclipse flagship, PowerVR entry.
+        public static int GpuTier(string gpu)
+        {
+            string g = GStr.ToLower(gpu ?? "");
+            if (g.Contains("immortalis") || g.Contains("xclipse"))
+                return 1;
+            if (g.Contains("powervr"))
+                return -1;
+            Match m = Adreno.Match(g);
+            if (m.Success)
+            {
+                long n = GStr.ToInt(m.Groups[1].Value);
+                long gen = n / 100;
+                long sub = n % 100;
+                if (gen <= 5)
+                    return sub >= 30 ? 0 : -1;
+                if (sub < (gen == 6 ? 15 : 10))
+                    return -1;
+                return sub < 30 ? 0 : 1;
+            }
+            if (g.Contains("mali-t") || g.Contains("mali-4"))
+                return -1;
+            m = MaliG.Match(g);
+            if (m.Success)
+            {
+                long n = GStr.ToInt(m.Groups[1].Value);
+                if (n >= 100)
+                {
+                    long series = n / 100;
+                    return series <= 5 ? -1 : (series == 6 ? 0 : 1);
+                }
+                return n <= 52 ? -1 : (n < 76 ? 0 : 1);
+            }
+            return 0;
+        }
+
+        // ---------------------------------------------------------------- Godot's maths (core/math/math_funcs.h)
+        // Ported from the Godot Engine (Math::snapped, Math::is_equal_approx: core/math/math_funcs.h), MIT: Copyright (c)
+        // 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+        // The notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
+
+        string Autotest() => Auto != null ? Auto.Autotest : "";
+
+        /// clampf / CLAMP.
+        static double Clampf(double v, double lo, double hi) => v < lo ? lo : (v > hi ? hi : v);
+
+        static int Clampi(int v, int lo, int hi) => v < lo ? lo : (v > hi ? hi : v);
+
+        /// lerpf: from + (to - from) * weight.
+        static double Lerpf(double from, double to, double weight) => from + (to - from) * weight;
+
+        /// snappedf: floor(value / step + 0.5) * step.
+        static double Snappedf(double value, double step) => step != 0.0 ? Math.Floor(value / step + 0.5) * step : value;
+
+        /// is_equal_approx: equal within CMP_EPSILON (0.00001) times the first, at least CMP_EPSILON.
+        static bool IsEqualApprox(double a, double b)
+        {
+            if (a == b)
+                return true;
+            double tolerance = 0.00001 * Math.Abs(a);
+            if (tolerance < 0.00001)
+                tolerance = 0.00001;
+            return Math.Abs(a - b) < tolerance;
+        }
+    }
+}

@@ -34,9 +34,10 @@ namespace WolfArena.Core
         }
 
         /// C++'s (int64_t)x as Godot's x86-64 build runs it (cvttsd2si): NaN and values outside int64 give
-        /// INT64_MIN. C++ leaves those undefined and an ARM build saturates instead, so only x >= 2^63 differs
-        /// between a phone and the goldens (Goldens/Core/variant.json "int_x86"); a C# cast differs between
-        /// runtimes there too, hence this one function.
+        /// INT64_MIN. C++ leaves those undefined and an ARM64 build saturates instead (NaN gives 0, x >= 2^63
+        /// INT64_MAX), so NaN and x >= 2^63 differ between a phone's Godot and the goldens
+        /// (Goldens/Core/variant.json "int_x86", math.json "<fn>_x86"); a C# cast differs between runtimes there
+        /// too, hence this one function, which gives the goldens' answer everywhere.
         internal static long TruncToInt64(double x)
         {
             if (double.IsNaN(x) || x >= 9223372036854775808.0 || x < -9223372036854775808.0) return long.MinValue;
@@ -288,34 +289,49 @@ namespace WolfArena.Core
         internal static double ToFloat(string s) => string.IsNullOrEmpty(s) ? 0.0 : Strtod(s, 0, out _);
 
         /// String::to_int(): every ASCII digit before the first '.' (other characters are skipped; a '-' before
-        /// the first non-zero digit flips the sign), wrapping like the C++ int64 it is; past 19 digits Godot
-        /// prints an error and gives INT64_MAX (INT64_MIN when negative).
+        /// the first non-zero digit flips the sign). How it overflows depends on how many digits there are
+        /// (leading zeros count): with at most 19 Godot does not check and the C++ int64 wraps silently
+        /// ("9300000000000000000" gives -9146744073709551616, "9223372036854775808" INT64_MIN); with 20 or more it
+        /// checks the exact value, takes everything up to INT64_MAX (INT64_MIN when negative) and past that prints
+        /// an error and gives INT64_MAX (INT64_MIN when negative). Probed on Godot 4.7.2 over 7250 texts; the
+        /// boundary cases are in Goldens/Core/text_number.json ("cases"), seeded texts around them in "to_int_fuzz".
         internal static long ToInt(string s)
         {
             if (string.IsNullOrEmpty(s)) return 0;
             int to = s.IndexOf('.');
             if (to < 0) to = s.Length;
-            long integer = 0;
+            int digits = 0;
+            for (int i = 0; i < to; i++)
+            {
+                if (s[i] >= '0' && s[i] <= '9') digits++;
+            }
+            bool check = digits > 19;
+            ulong integer = 0;   // the magnitude; wraps as Godot's int64 does when it is not checked
             long sign = 1;
             for (int i = 0; i < to; i++)
             {
                 char c = s[i];
                 if (c >= '0' && c <= '9')
                 {
-                    if (integer > long.MaxValue / 10)
+                    uint d = (uint)(c - '0');
+                    if (check)
                     {
-                        GodotLog.Error("Cannot represent " + s + " as a 64-bit signed integer, since the value is " +
-                                       (sign == 1 ? "too large." : "too small."));
-                        return sign == 1 ? long.MaxValue : long.MinValue;
+                        ulong limit = sign == 1 ? (ulong)long.MaxValue : (ulong)long.MaxValue + 1UL;
+                        if (integer > (limit - d) / 10UL)
+                        {
+                            GodotLog.Error("Cannot represent " + s + " as a 64-bit signed integer, since the value is " +
+                                           (sign == 1 ? "too large." : "too small."));
+                            return sign == 1 ? long.MaxValue : long.MinValue;
+                        }
                     }
-                    integer = unchecked(integer * 10 + (c - '0'));
+                    integer = unchecked(integer * 10UL + d);
                 }
                 else if (integer == 0 && c == '-')
                 {
                     sign = -sign;
                 }
             }
-            return unchecked(integer * sign);
+            return unchecked((long)integer * sign);
         }
 
         static readonly double[] PowersOf10 = { 10.0, 100.0, 1.0e4, 1.0e8, 1.0e16, 1.0e32, 1.0e64, 1.0e128, 1.0e256 };

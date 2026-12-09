@@ -1,0 +1,372 @@
+// The data lane's IOsCalls: what Platform asks the system. Unity's API everywhere; on a phone also the Java calls of
+// Godot 4.7.2's Android code, made through JNI the same way (each member names Godot's). The vibrator is called through
+// raw JNI with its method ids found once, so a buzz per shot allocates nothing; the rest is asked rarely.
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using UnityEngine;
+using UnityEngine.Scripting;
+#if UNITY_ANDROID && !UNITY_EDITOR
+using System.Collections.Generic;
+using UnityEngine.Android;
+#endif
+
+namespace WolfArena.App
+{
+    public sealed class OsCalls : IOsCalls
+    {
+        public const string MACHINE_ID = "/etc/machine-id";
+
+        readonly PlatformFacts facts;
+        readonly int mainThread;
+        volatile bool playing;
+
+        /// Reads what the app is (Application, the process): on the main thread, as RegisterPlatform makes it.
+        public OsCalls()
+        {
+            mainThread = Thread.CurrentThread.ManagedThreadId;
+            playing = Application.isPlaying;
+            facts = new PlatformFacts
+            {
+                Runtime = Application.platform,
+                IsEditor = Application.isEditor,
+                IsPlaying = playing,
+                PackageId = Application.identifier,
+                ProcessArchitecture = RuntimeInformation.ProcessArchitecture,
+                Is64Bit = IntPtr.Size == 8,
+            };
+        }
+
+        /// Any thread may ask (OS.has_feature is asked from everywhere). Only the Editor starts and stops the game, and
+        /// Unity answers Application.isPlaying on the main thread only: elsewhere the main thread's last answer stands.
+        public PlatformFacts Facts
+        {
+            get
+            {
+                PlatformFacts f = facts;
+                if (f.IsEditor)
+                {
+                    if (Thread.CurrentThread.ManagedThreadId == mainThread)
+                        playing = Application.isPlaying;
+                    f.IsPlaying = playing;
+                }
+                return f;
+            }
+        }
+
+        // ---------------------------------------------------------------- Unity and the desktop
+
+        /// OS_LinuxBSD::get_unique_id: the first line of /etc/machine-id that is not empty after strip_edges().
+        public string MachineId()
+        {
+            try
+            {
+                if (!File.Exists(MACHINE_ID))
+                    return "";
+                foreach (string line in File.ReadAllText(MACHINE_ID, new UTF8Encoding(false)).Split('\n'))
+                {
+                    string id = StripEdges(line);
+                    if (id.Length > 0)
+                        return id;
+                }
+            }
+            catch (Exception)
+            {
+                // (Godot's id stays empty when the file does not open)
+            }
+            return "";
+        }
+
+        /// Godot's String.strip_edges(): every character up to the space off both ends.
+        public static string StripEdges(string s)
+        {
+            int start = 0;
+            int end = s.Length;
+            while (start < end && s[start] <= ' ')
+                start++;
+            while (end > start && s[end - 1] <= ' ')
+                end--;
+            return s.Substring(start, end - start);
+        }
+
+        public string DeviceUniqueIdentifier => SystemInfo.deviceUniqueIdentifier;
+        public string DeviceModel => SystemInfo.deviceModel;
+
+        public string Clipboard
+        {
+            get => GUIUtility.systemCopyBuffer;
+            set => GUIUtility.systemCopyBuffer = value;
+        }
+
+        public float KeyboardHeight => TouchScreenKeyboard.area.height;
+        public Rect SafeArea => Screen.safeArea;
+        public int ScreenWidth => Screen.width;
+        public int ScreenHeight => Screen.height;
+        public double UnityRefreshRate => Screen.currentResolution.refreshRateRatio.value;
+        public void OpenUrl(string url) => Application.OpenURL(url);
+
+#if UNITY_ANDROID
+        /// Never called. Unity's Android build puts android.permission.VIBRATE into the manifest only when a script
+        /// references Handheld.Vibrate (its build program's kPermissionVibrate); the Godot game's manifest has it
+        /// (export_presets.cfg permissions/vibrate=true) and Platform.Vibrate needs it, but buzzes through JNI for
+        /// Godot's milliseconds (Handheld.Vibrate has no length). [Preserve] keeps the reference through stripping.
+        [Preserve]
+        static void KeepsTheVibratePermission() => Handheld.Vibrate();
+#endif
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        // ---------------------------------------------------------------- Android (Java)
+
+        int sdk = -1;
+        bool vibratorLooked;
+        IntPtr vibrator;                                     // global refs, kept for the app's life
+        IntPtr effectClass;
+        IntPtr securityException;
+        IntPtr vibrateMs;                                    // method ids
+        IntPtr vibrateEffect;
+        IntPtr createOneShot;
+        readonly jvalue[] oneShotArgs = new jvalue[2];
+        readonly jvalue[] effectArgs = new jvalue[1];
+        readonly jvalue[] msArgs = new jvalue[1];
+        readonly object requestsLock = new object();
+        readonly List<PermissionCallbacks> requests = new List<PermissionCallbacks>();   // alive until answered
+
+        /// The application context (AndroidRuntime.getApplicationContext(), guard.gd and device_restore.gd); Unity's
+        /// own context object is never disposed here.
+        static AndroidJavaObject AppContext() =>
+            AndroidApplication.currentContext?.Call<AndroidJavaObject>("getApplicationContext");
+
+        public int SdkInt()
+        {
+            if (sdk < 0)
+            {
+                using (var version = new AndroidJavaClass("android.os.Build$VERSION"))
+                    sdk = version.GetStatic<int>("SDK_INT");
+            }
+            return sdk;
+        }
+
+        /// GodotIO(): Settings.Secure.getString(getContext().getContentResolver(), "android_id").
+        public string AndroidId()
+        {
+            using (AndroidJavaObject context = AppContext())
+            using (AndroidJavaObject resolver = context.Call<AndroidJavaObject>("getContentResolver"))
+            using (var secure = new AndroidJavaClass("android.provider.Settings$Secure"))
+                return secure.CallStatic<string>("getString", resolver, "android_id");
+        }
+
+        /// GodotIO.getModel(): Build.MODEL.
+        public string BuildModel()
+        {
+            using (var build = new AndroidJavaClass("android.os.Build"))
+                return build.GetStatic<string>("MODEL");
+        }
+
+        public bool HasContext()
+        {
+            using (AndroidJavaObject context = AppContext())
+                return context != null;
+        }
+
+        public bool HasPackageManager()
+        {
+            using (AndroidJavaObject context = AppContext())
+            using (AndroidJavaObject packages = context?.Call<AndroidJavaObject>("getPackageManager"))
+                return packages != null;
+        }
+
+        /// guard.gd: pm.call("hasSigningCertificate", package, digest, CERT_INPUT_SHA256). Java's byte is signed: the
+        /// digest goes as sbyte[] (the same bits), so the call is hasSigningCertificate(String, byte[], int).
+        public SigningAnswer HasSigningCertificate(byte[] sha256)
+        {
+            var digest = new sbyte[sha256.Length];
+            Buffer.BlockCopy(sha256, 0, digest, 0, sha256.Length);
+            using (AndroidJavaObject context = AppContext())
+            using (AndroidJavaObject packages = context.Call<AndroidJavaObject>("getPackageManager"))
+            {
+                string package = context.Call<string>("getPackageName");
+                try
+                {
+                    return packages.Call<bool>("hasSigningCertificate", package, digest, Platform.CERT_INPUT_SHA256)
+                        ? SigningAnswer.Yes : SigningAnswer.No;
+                }
+                catch (AndroidJavaException e)
+                {
+                    return (e.Message ?? "").IndexOf("NoSuchMethodError", StringComparison.Ordinal) >= 0
+                        ? SigningAnswer.NoAnswer : SigningAnswer.JavaError;
+                }
+            }
+        }
+
+        /// PermissionsUtil: checkSelfPermission (Unity's checkCallingOrSelfPermission, the same for the app itself).
+        public bool HasPermission(string name) => Permission.HasUserAuthorizedPermission(name);
+
+        /// PermissionsUtil.requestPermissions (activity.requestPermissions) and Godot.onRequestPermissionsResult.
+        /// "Don't ask again" comes as PermissionDenied (Unity's fallback when nobody takes PermissionDeniedAndDontAskAgain).
+        public void RequestPermission(string name, Action<PermissionAnswer> answer)
+        {
+            var callbacks = new PermissionCallbacks();
+            void Answer(PermissionAnswer a)
+            {
+                lock (requestsLock)
+                    requests.Remove(callbacks);
+                answer(a);
+            }
+            callbacks.PermissionGranted += _ => Answer(PermissionAnswer.Granted);
+            callbacks.PermissionDenied += _ => Answer(PermissionAnswer.Denied);
+            callbacks.PermissionRequestDismissed += _ => Answer(PermissionAnswer.Dismissed);
+            lock (requestsLock)
+                requests.Add(callbacks);
+            Permission.RequestUserPermission(name, callbacks);
+        }
+
+        /// GodotNativeBridge's vibratorService: context.getSystemService("vibrator") as a Vibrator, found once with the
+        /// method ids the buzz needs.
+        public bool HasVibrator()
+        {
+            if (vibratorLooked)
+                return vibrator != IntPtr.Zero;
+            vibratorLooked = true;
+            using (AndroidJavaObject context = AppContext())
+            using (AndroidJavaObject service = context?.Call<AndroidJavaObject>("getSystemService", "vibrator"))
+            {
+                if (service == null)
+                    return false;
+                IntPtr vibratorClass = AndroidJNI.FindClass("android/os/Vibrator");
+                if (!Cleared() && vibratorClass != IntPtr.Zero)
+                {
+                    IntPtr ms = AndroidJNI.GetMethodID(vibratorClass, "vibrate", "(J)V");
+                    IntPtr withEffect = IntPtr.Zero;
+                    IntPtr oneShot = IntPtr.Zero;
+                    IntPtr effects = IntPtr.Zero;
+                    bool ok = !Cleared() && ms != IntPtr.Zero && AndroidJNI.IsInstanceOf(service.GetRawObject(), vibratorClass);
+                    if (ok && SdkInt() >= Platform.API_OREO)
+                    {
+                        withEffect = AndroidJNI.GetMethodID(vibratorClass, "vibrate", "(Landroid/os/VibrationEffect;)V");
+                        ok = !Cleared() && withEffect != IntPtr.Zero;
+                        IntPtr local = ok ? AndroidJNI.FindClass("android/os/VibrationEffect") : IntPtr.Zero;
+                        ok = ok && !Cleared() && local != IntPtr.Zero;
+                        if (ok)
+                        {
+                            effects = AndroidJNI.NewGlobalRef(local);
+                            oneShot = AndroidJNI.GetStaticMethodID(effects, "createOneShot", "(JI)Landroid/os/VibrationEffect;");
+                            ok = !Cleared() && oneShot != IntPtr.Zero;
+                        }
+                        if (local != IntPtr.Zero)
+                            AndroidJNI.DeleteLocalRef(local);
+                    }
+                    IntPtr security = ok ? AndroidJNI.FindClass("java/lang/SecurityException") : IntPtr.Zero;
+                    ok = ok && !Cleared() && security != IntPtr.Zero;
+                    if (ok)
+                    {
+                        vibrator = AndroidJNI.NewGlobalRef(service.GetRawObject());
+                        securityException = AndroidJNI.NewGlobalRef(security);
+                        effectClass = effects;
+                        vibrateMs = ms;
+                        vibrateEffect = withEffect;
+                        createOneShot = oneShot;
+                    }
+                    else if (effects != IntPtr.Zero)
+                    {
+                        AndroidJNI.DeleteGlobalRef(effects);
+                    }
+                    if (security != IntPtr.Zero)
+                        AndroidJNI.DeleteLocalRef(security);
+                    AndroidJNI.DeleteLocalRef(vibratorClass);
+                }
+            }
+            return vibrator != IntPtr.Zero;
+        }
+
+        /// GodotNativeBridge.vibrate, Android 8+: vibrator.vibrate(VibrationEffect.createOneShot(ms, amplitude)).
+        public void VibrateOneShot(long ms, int amplitude)
+        {
+            oneShotArgs[0].j = ms;
+            oneShotArgs[1].i = amplitude;
+            IntPtr effect = AndroidJNI.CallStaticObjectMethod(effectClass, createOneShot, oneShotArgs);
+            try
+            {
+                ThrowPending();
+                effectArgs[0].l = effect;
+                AndroidJNI.CallVoidMethod(vibrator, vibrateEffect, effectArgs);
+                ThrowPending();
+            }
+            finally
+            {
+                if (effect != IntPtr.Zero)
+                    AndroidJNI.DeleteLocalRef(effect);
+            }
+        }
+
+        /// GodotNativeBridge.vibrate before Android 8: vibrator.vibrate(ms).
+        public void VibrateLegacy(long ms)
+        {
+            msArgs[0].j = ms;
+            AndroidJNI.CallVoidMethod(vibrator, vibrateMs, msArgs);
+            ThrowPending();
+        }
+
+        /// GodotIO.getScreenRefreshRate: the activity's default display, else (Android 11+) the context's display.
+        public double? DisplayRefreshRate()
+        {
+            AndroidJavaObject activity = AndroidApplication.currentActivity;    // Unity's own: never disposed here
+            if (activity != null)
+            {
+                using (AndroidJavaObject windows = activity.Call<AndroidJavaObject>("getWindowManager"))
+                using (AndroidJavaObject display = windows?.Call<AndroidJavaObject>("getDefaultDisplay"))
+                    return display == null ? (double?)null : display.Call<float>("getRefreshRate");
+            }
+            if (SdkInt() >= 30)
+            {
+                using (AndroidJavaObject display = AndroidApplication.currentContext?.Call<AndroidJavaObject>("getDisplay"))
+                    return display == null ? (double?)null : display.Call<float>("getRefreshRate");
+            }
+            return null;
+        }
+
+        /// A Java exception left by a raw JNI call: cleared, and true.
+        static bool Cleared()
+        {
+            IntPtr e = AndroidJNI.ExceptionOccurred();
+            if (e == IntPtr.Zero)
+                return false;
+            AndroidJNI.ExceptionClear();
+            AndroidJNI.DeleteLocalRef(e);
+            return true;
+        }
+
+        /// A Java exception left by a raw JNI call, cleared and thrown here: SecurityException as itself (GodotNativeBridge
+        /// catches that one), any other as InvalidOperationException.
+        void ThrowPending()
+        {
+            IntPtr e = AndroidJNI.ExceptionOccurred();
+            if (e == IntPtr.Zero)
+                return;
+            AndroidJNI.ExceptionClear();
+            bool security = AndroidJNI.IsInstanceOf(e, securityException);
+            AndroidJNI.DeleteLocalRef(e);
+            if (security)
+                throw new System.Security.SecurityException("VIBRATE");
+            throw new InvalidOperationException("the vibrator's Java call failed");
+        }
+#else
+        // ---------------------------------------------------------------- not on a phone: Platform never asks these
+
+        static NotSupportedException NoAndroid() => new NotSupportedException("no Android runtime");
+        public int SdkInt() => throw NoAndroid();
+        public string AndroidId() => throw NoAndroid();
+        public string BuildModel() => throw NoAndroid();
+        public bool HasContext() => throw NoAndroid();
+        public bool HasPackageManager() => throw NoAndroid();
+        public SigningAnswer HasSigningCertificate(byte[] sha256) => throw NoAndroid();
+        public bool HasPermission(string name) => throw NoAndroid();
+        public void RequestPermission(string name, Action<PermissionAnswer> answer) => throw NoAndroid();
+        public bool HasVibrator() => throw NoAndroid();
+        public void VibrateOneShot(long ms, int amplitude) => throw NoAndroid();
+        public void VibrateLegacy(long ms) => throw NoAndroid();
+        public double? DisplayRefreshRate() => throw NoAndroid();
+#endif
+    }
+}

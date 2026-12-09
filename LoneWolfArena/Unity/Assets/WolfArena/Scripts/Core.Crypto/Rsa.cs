@@ -6,6 +6,9 @@
 // test, Mono in the Unity Editor and under IL2CPP on the phone), proven by Goldens/Crypto. System.Numerics.BigInteger
 // (not constant-time) computes with public numbers here (n, e, a signature, a ciphertext); a private key's numbers go
 // through it only in CrtKey, once per key and never with an input from outside.
+// Ported from the Godot Engine 4.7.2 (MIT, Copyright (c) 2014-present Godot Engine contributors; Copyright (c)
+// 2007-2014 Juan Linietsky, Ariel Manzur) and Mbed TLS 3.6 (Apache License 2.0, Copyright The Mbed TLS
+// Contributors), changed: rewritten in C#, PKCS#1 v1.5 only. Their notices: Assets/WolfArena/Licences.txt.
 using System;
 using System.Numerics;
 

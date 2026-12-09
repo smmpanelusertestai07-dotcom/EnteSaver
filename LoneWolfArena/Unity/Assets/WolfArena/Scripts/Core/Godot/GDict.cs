@@ -38,7 +38,8 @@ namespace WolfArena.Core
 
         public int Count => slotOf.Count;
 
-        /// A missing key throws KeyNotFoundException (Godot errors there too); use Get for d.get(k, def).
+        /// A missing key throws KeyNotFoundException: Godot's editor and a debug build stop the GDScript function
+        /// there (a release export goes on with null: GV.cs); use Get for d.get(k, def).
         public object this[string key]
         {
             get

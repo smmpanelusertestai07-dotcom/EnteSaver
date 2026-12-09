@@ -5,9 +5,14 @@
 // Godot Engine: MIT licence, Copyright (c) 2014-present Godot Engine contributors, (c) 2007-2014 Juan
 // Linietsky, Ariel Manzur.
 //
-// A GDScript runtime error (int(null), 1 == "1", d["missing"]) stops the GDScript function; here it is an
-// InvalidOperationException (KeyNotFoundException for a missing key) with Godot's message, which the caller's
-// error handler logs. Godot's ERR_PRINT lines ("Max recursion reached") go to GodotLog as Godot prints them.
+// A GDScript runtime error (int(null), 1 == "1", d["missing"]) stops the GDScript function in Godot's editor and
+// a debug build (the goldens' build, PLAN 3.5); here it is an InvalidOperationException (KeyNotFoundException for a
+// missing key) with Godot's message, which the caller's error handler logs (Core.Rules' ScriptError). A release
+// export (the shipped game) prints nothing there and mostly goes on: a missing key gives null; an == or % with
+// operand types Godot has no rule for gives null, or leaves the function with null (even a typed one) when that
+// line meets those types first, so it depends on what the line ran before. Nothing here models that: which build
+// a port follows for such inputs is the integrator's call (review round 4), the editor's until then.
+// Godot's ERR_PRINT lines ("Max recursion reached") go to GodotLog as Godot prints them, in every build.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -191,6 +196,99 @@ namespace WolfArena.Core
         /// v.duplicate(true) for any value: dictionaries and arrays copied all the way down (101 levels; deeper
         /// Godot prints "Max recursion reached" and puts an empty one there), everything else as it is.
         public static object Deep(object v) => DeepCopy(v, 0);
+
+        // --- sort ---------------------------------------------------------------------------------------------
+
+        /// array.sort(): Godot's own sort (GodotSort.cs: an introsort, NOT stable past 16 elements) with
+        /// Variant's "<": numbers by value (an int against a float as a double), false before true, strings by
+        /// code point, arrays element by element (elements of different types by type: null, bool, int, float,
+        /// string, dictionary, array). Any other pair (null, dictionaries, a string against a number) is "not
+        /// less", without an error, so those stay where the sort happens to leave them, as in Godot.
+        /// NEVER List.Sort, Array.Sort or LINQ's OrderBy for a ported sort or sort_custom: they leave equal
+        /// elements in another order than Godot (Goldens/Core/sort.json).
+        public static void Sort(List<object> list) => GodotSort.Sort(list, VariantLessFn);
+
+        /// sort() of strings (an Array[String] or a PackedStringArray): by code point, Godot's sort.
+        public static void Sort(List<string> list) => GodotSort.Sort(list, StringLessFn);
+
+        /// sort() of ints (an Array[int] or a PackedInt64Array): Godot's sort.
+        public static void Sort(List<long> list) => GodotSort.Sort(list, LongLessFn);
+
+        /// sort() of floats (an Array[float] or a PackedFloat64Array): Godot's sort; a NaN is never less nor
+        /// greater, so it stays where the sort leaves it.
+        public static void Sort(List<double> list) => GodotSort.Sort(list, DoubleLessFn);
+
+        /// array.sort_custom(less): Godot's sort with the caller's "less" (the callable: true when a goes before
+        /// b, a strict order). Elements it calls equal end up in Godot's order (cloud.gd's matchmaking sorts,
+        /// lobby_friends.gd, server_api.gd). A "less" that is not strict (a <= b) can make Godot print "bad
+        /// comparison function; sorting will be broken", and so does this.
+        public static void SortCustom<TItem>(IList<TItem> list, Func<TItem, TItem, bool> less) => GodotSort.Sort(list, less);
+
+        static readonly Func<object, object, bool> VariantLessFn = SortLess;
+        static readonly Func<string, string, bool> StringLessFn = (x, y) => GodotJson.CompareCodePoints(x, y) < 0;
+        static readonly Func<long, long, bool> LongLessFn = (x, y) => x < y;
+        static readonly Func<double, double, bool> DoubleLessFn = (x, y) => x < y;
+
+        /// Variant::evaluate(OP_LESS, a, b) as Array.sort() uses it (_ArrayVariantSort): false where Godot has no
+        /// "<" for the pair (where GDScript's own a < b would stop the script).
+        internal static bool SortLess(object a, object b)
+        {
+            T tb = TypeOf(b);
+            switch (TypeOf(a))
+            {
+                case T.Bool:
+                    return tb == T.Bool && !(bool)a && (bool)b;
+                case T.Int:
+                    if (tb == T.Int) return Int(a) < Int(b);
+                    if (tb == T.Float) return (double)Int(a) < Float(b);
+                    return false;
+                case T.Float:
+                    if (tb == T.Float || tb == T.Int) return Float(a) < Float(b);
+                    return false;
+                case T.String:
+                    return tb == T.String && GodotJson.CompareCodePoints((string)a, (string)b) < 0;
+                case T.Array:
+                    return tb == T.Array && ArrayLess((IList)a, (IList)b);
+                default:
+                    return false;
+            }
+        }
+
+        // Array::operator<: the first elements that differ decide (Variant::operator<), else the shorter one.
+        static bool ArrayLess(IList a, IList b)
+        {
+            int n = Math.Min(a.Count, b.Count);
+            for (int i = 0; i < n; i++)
+            {
+                if (ElementLess(a[i], b[i])) return true;
+                if (ElementLess(b[i], a[i])) return false;
+            }
+            return a.Count < b.Count;
+        }
+
+        // Variant::operator<: by type first (Godot's Variant::Type order), then OP_LESS.
+        static bool ElementLess(object a, object b)
+        {
+            T ta = TypeOf(a), tb = TypeOf(b);
+            if (ta != tb) return TypeRank(ta) < TypeRank(tb);
+            return SortLess(a, b);
+        }
+
+        // Variant::Type's numbers: NIL 0, BOOL 1, INT 2, FLOAT 3, STRING 4, DICTIONARY 27, ARRAY 28.
+        static int TypeRank(T t)
+        {
+            switch (t)
+            {
+                case T.Nil: return 0;
+                case T.Bool: return 1;
+                case T.Int: return 2;
+                case T.Float: return 3;
+                case T.String: return 4;
+                case T.Dictionary: return 27;
+                case T.Array: return 28;
+                default: return 100;
+            }
+        }
 
         // --- str() ----------------------------------------------------------------------------------------------
 

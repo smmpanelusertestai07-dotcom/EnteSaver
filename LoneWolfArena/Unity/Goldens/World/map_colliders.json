@@ -5,7 +5,7 @@
 "space": "Godot: right-handed, +Y up, -Z forward, metres, radians",
 "box": "i: the collider's place in map_dump.json; center [x, y, z]; half [x, y, z]: half the box's size along its own axes; axes [X.x, X.y, X.z, Y.x, Y.y, Y.z, Z.x, Z.y, Z.z]: the box's own axes (the Godot basis columns: unit length, at right angles, Z level for every box here); a point p is inside when |dot(p - center, axis)| <= half along each axis; yaw: the heading atan2(Z.x, Z.z) in radians (an untilted box is Basis(UP, yaw): X = (cos, 0, -sin), Z = (sin, 0, cos)); tilted: the box leans (a ramp), so use its axes; barrier: a spawn barrier",
 "barriers": "A barrier box blocks only while the barriers are on: Godot builds them off; arena.gd and team_arena.gd turn them on in _start_prep() (the PREP phase of every round: map.set_barriers(true)) and off in _start_fight() (map.set_barriers(false)); a switch counts from the next physics step (set_deferred). A sight check skips them whatever their state (barrier_bodies()). Every other box always blocks.",
-"api": {"map_name":"CARGO CAGE","spawn_a":[-23.0,0.0,0.0],"spawn_a_yaw":-1.570796,"spawn_b":[23.0,0.0,0.0],"spawn_b_yaw":1.570796,"map_rect":[-27.6,-15.6,55.200001,31.200001],"zone_center":[0.0,0.0,0.0],"zone_start_radius":47.0},
+"api": {"map_name":"CARGO CAGE","spawn_a":[-23.0,0.0,0.0],"spawn_a_yaw":-1.5707963267948966,"spawn_b":[23.0,0.0,0.0],"spawn_b_yaw":1.5707963267948966,"map_rect":[-27.600000381469727,-15.600000381469727,55.20000076293945,31.200000762939453],"zone_center":[0.0,0.0,0.0],"zone_start_radius":47.0},
 "count": 141,
 "barrier_count": 2,
 "boxes": [

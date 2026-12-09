@@ -7,22 +7,32 @@
 #
 #   Tools/build_apk.sh [--release] <worktree> <out.apk>
 #
-# The APK is built and checked in a folder next to <out.apk> and lands there only when every check passes
-# (an older file at <out.apk> is removed first, so a failed build never leaves one that looks new).
-# Test builds: the package com.lonewolf.arena.unity, Unity's debug key (no --release).
-# --release: only for the package com.lonewolf.arena (the carry-over rehearsal and the switch-over; the
-# script refuses any other package before it touches the key). The finished APK is re-signed with
-# apksigner and the game's release key, read at build time from the key folder (LW_KEY_DIR in env.sh:
-# release.keystore and release.pass, alias LW_KEY_ALIAS or "lonewolf" as for the Godot build).
+# The APK is built and checked in a temporary folder of its own (mode 700; never inside a git work tree) and
+# lands at <out.apk> only when every check passes (an older file at <out.apk> is removed first, so a failed
+# build never leaves one that looks new). <out.apk> is refused inside a git work tree unless git ignores that
+# path (as uwrun shot refuses a PNG there): an APK is never committed, and a release APK holds the save secret.
+# Test builds: the package com.lonewolf.arena.unity, Unity's debug key (no --release); the key folder is
+# never read.
+# --release (THE RELEASE FENCE, PLAN 2.11; Tools/AGENTS.txt: RELEASE BUILD): only for the package
+# com.lonewolf.arena (the carry-over rehearsal and the switch-over; any other package is refused before the
+# key folder is read). From the key folder (LW_KEY_DIR in env.sh: the owner's backup of release.keystore,
+# release.pass and save_secret) it takes what the Godot build compiles into its game (build_keys.gd, for
+# autoload/guard.gd): the release certificate's SHA-256 (and LW_EXTRA_SIGNERS', as the Godot build) and the
+# save secret (save_secret without its spaces and newlines, as the Godot build reads it: 32 or more hex
+# digits, or nothing is built: PLAN 2.5d). It hands them to uwrun as the text of BuildKeys.Release.cs, the
+# release half of WolfArena.App.BuildKeys, on a pipe (UW_RELEASE_KEYS_FD: never a file, so no copy of the keys
+# lies anywhere while uwrun waits for a slot, nor after a kill): uwrun reads it before it waits, writes the file
+# only into its build slot, after the mirror (never into a worktree), and after the build wipes it and every
+# build file made from it. The APK must then hold the keys (IL2CPP's metadata) and be no debuggable build;
+# apksigner re-signs it with the release key (alias LW_KEY_ALIAS or "lonewolf", as for the Godot build).
 # The key never goes to Unity or Gradle: they write a build's signing settings, password included, in
 # plain text into the slot and Gradle's caches. apksigner and keytool read the password from its file:
-# never a command line or the environment.
-# NEVER make a new key: updates signed with another key do not install over the game on players' phones;
-# a fresh machine gets the owner's backup of the key folder (release.keystore, release.pass, save_secret).
-# Not yet: the Godot build also compiles the signer's SHA-256 and the save secret into the game
-# (build_keys.gd, for autoload/guard.gd); the Unity game gets that with its port of guard.gd (PLAN 2.11).
+# never a command line or the environment; no value from the key folder is ever printed.
+# NEVER make a new key or save secret: updates signed with another key do not install over the game on
+# players' phones, and another secret fails every player's signed profile.
 # Needs env.sh (UW_ENV): UW_LAUNCHER, ANDROID_BUILD_TOOLS (apksigner, aapt, zipalign, dexdump), ANDROID_JDK.
-# Tools/test_build_apk.sh tests the signing and the checks with a throwaway key.
+# Tools/test_build_apk.sh tests it with a throwaway key (seconds); Tools/test_release_fence.sh makes a whole
+# release build with stand-in keys and then looks for them everywhere (a long run).
 set -euo pipefail
 
 RELEASE_PACKAGE="com.lonewolf.arena"
@@ -31,6 +41,113 @@ RELEASE_PACKAGE="com.lonewolf.arena"
 PERMS_OK="android\.permission\.(VIBRATE|INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE|CHANGE_WIFI_MULTICAST_STATE|RECORD_AUDIO)|.*\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
 
 say() { echo "build_apk: $*"; }
+
+# The release half of WolfArena.App.BuildKeys (Tools/AGENTS.txt: RELEASE BUILD): where uwrun puts it in its
+# slot, the declaring half it needs (the data lane's) and the partial method it implements.
+KEYS_FILE="Assets/WolfArena/Scripts/App/BuildKeys.Release.cs"
+KEYS_DECLARING="Assets/WolfArena/Scripts/App/BuildKeys.cs"
+KEYS_METHOD="static partial void Release(ref string saveSecret, ref string[] signers)"
+
+# The save secret, read as the Godot build reads it (its spaces and newlines removed): 32 or more hex digits
+# (at most 1024). Prints it (for a variable); its messages, which never show it, go to stderr.
+read_save_secret() {  # <file>
+  local s
+  if [ ! -f "$1" ]; then
+    say "no save secret in the key folder (save_secret): restore the owner's backup there; never make a new one (every player's signed profile would fail)" >&2
+    return 1
+  fi
+  s="$(tr -d ' \n' < "$1")" || return 1
+  if [ "${#s}" -lt 32 ]; then
+    say "the save secret (save_secret in the key folder) is shorter than 32 characters: a release needs the secret the Godot releases were built with (PLAN 2.5d)" >&2
+    return 1
+  fi
+  if ! [[ "$s" =~ ^[0-9a-f]{32,1024}$ ]]; then
+    say "the save secret (save_secret in the key folder) is not 32 to 1024 hex digits (0-9, a-f), as the Godot build has it" >&2
+    return 1
+  fi
+  printf '%s\n' "$s"
+}
+
+# The signers the game accepts (guard.gd's SIGNERS): the release certificate's SHA-256, then LW_EXTRA_SIGNERS'
+# (a store that re-signs what it delivers, as for the Godot build: hex with or without colons), one per line,
+# in lower case; 16 at most.
+release_signers() {  # <the release certificate's SHA-256>
+  local extra n=1
+  printf '%s\n' "$1"
+  for extra in ${LW_EXTRA_SIGNERS:-}; do
+    extra="$(tr -d ':' <<< "$extra" | tr 'A-F' 'a-f')"
+    [[ "$extra" =~ ^[0-9a-f]{64}$ ]] || { say "LW_EXTRA_SIGNERS: not a SHA-256: $extra" >&2; return 1; }
+    n=$((n + 1))
+    [ "$n" -le 16 ] || { say "LW_EXTRA_SIGNERS: 15 at most" >&2; return 1; }
+    printf '%s\n' "$extra"
+  done
+}
+
+# The text of BuildKeys.Release.cs, the release half of WolfArena.App.BuildKeys, on stdout: main gives it to uwrun
+# on a pipe, never as a file, and uwrun takes nothing but exactly this form (THE RELEASE FENCE in uwrun.sh).
+# (printf is bash's own: no value on a command line.)
+release_keys_text() {  # <save secret> <signer>...
+  local secret="$1" list="" s
+  shift
+  for s in "$@"; do list+="${list:+, }\"$s\""; done
+  printf '%s\n' \
+    "// WolfArena.App.BuildKeys, its release half: GENERATED by Tools/build_apk.sh --release for one build of" \
+    "// com.lonewolf.arena and written by uwrun into its build slot only, after the mirror; wiped there with every" \
+    "// build file made from it after the build (PLAN 2.11). Never in a worktree, never in git." \
+    "// Godot: res://build_keys.gd (LoneWolfArena/tools/build_apk.sh)." \
+    "namespace WolfArena.App" \
+    "{" \
+    "    partial class BuildKeys" \
+    "    {" \
+    "        $KEYS_METHOD" \
+    "        {" \
+    "            saveSecret = \"$secret\";" \
+    "            signers = new string[] { $list };" \
+    "        }" \
+    "    }" \
+    "}"
+}
+
+# A path inside a git work tree that git does not ignore (tracked, or not ignored): what a `git add -A` there
+# would take. False outside every work tree, and for an ignored path.
+in_git_tree() {  # <path> (its folder must exist)
+  local dir
+  dir="$(dirname "$1")"
+  git -C "$dir" rev-parse --is-inside-work-tree > /dev/null 2>&1 || return 1
+  ! git -C "$dir" check-ignore -q -- "$1" 2> /dev/null
+}
+
+# The keys are in the APK: the save secret and every signer in IL2CPP's metadata, which holds the build's
+# string literals. The values come on stdin, one per line (never on a command line). Without them the game
+# would sign profiles with "dev" (an older uwrun, without the release hook, builds without them).
+check_release_keys() {  # <apk>
+  python3 -c '
+import sys, zipfile
+values = [v for v in sys.stdin.read().split("\n") if v]
+META = "assets/bin/Data/Managed/Metadata/global-metadata.dat"
+try:
+    with zipfile.ZipFile(sys.argv[1]) as apk:
+        data = apk.read(META)
+except (OSError, KeyError, zipfile.BadZipFile) as error:
+    sys.exit("build_apk: ERROR: no IL2CPP metadata in the APK (%s)" % type(error).__name__)
+missing = sum(1 for v in values if v.encode("ascii") not in data)
+if len(values) < 2 or missing:
+    sys.exit("build_apk: ERROR: the release keys are not in the APK (%d of %d values missing): BuildKeys.Release.cs "
+             "did not reach the build (an older uwrun without the release hook? Tools/install_uwrun.sh)" % (missing, len(values)))
+n = len(values) - 1
+print("build_apk: the release keys are in the APK: the save secret and %d signer%s" % (n, "" if n == 1 else "s"))
+' "$1"
+}
+
+# A release is no debuggable (development) build.
+check_not_debuggable() {  # <apk>
+  local badging
+  badging="$("$BT/aapt" dump badging "$1")" || { say "ERROR: aapt could not read the APK"; return 1; }
+  if grep -q "^application-debuggable" <<< "$badging"; then
+    say "ERROR: the APK is debuggable (a development build): not a release"
+    return 1
+  fi
+}
 
 # env.sh's tools; apksigner runs the first java on PATH, so the JDK of Unity's Android support goes first.
 setup_tools() {
@@ -192,11 +309,13 @@ PY
 
 main() {
   local release=0 worktree out project package licences work cand signer="" keystore pass_file key_alias
+  local secret="" signers_text
+  local -a signers=() launch=()
   if [ "${1:-}" = "--release" ]; then
     release=1
     shift
   fi
-  [ $# -eq 2 ] || { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+  [ $# -eq 2 ] || { sed -n '2,/^set -euo pipefail$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2; }
   worktree="$1"
   out="$2"
   case "$out" in *.apk) ;; *) say "the output must end in .apk"; exit 2 ;; esac
@@ -211,6 +330,13 @@ main() {
   package_allowed "$release" "$package" || exit 2
 
   if [ "$release" = 1 ]; then
+    # (the keys have somewhere to go in the game before the key folder is read)
+    if ! grep -qF "$KEYS_METHOD;" "$project/$KEYS_DECLARING" 2> /dev/null; then
+      say "no declaring half of the release keys in the project: $KEYS_DECLARING must declare"
+      say "  $KEYS_METHOD;"
+      say "(the data lane's file; Tools/AGENTS.txt: RELEASE BUILD): without it the keys could not reach the game"
+      exit 3
+    fi
     keystore="${LW_KEY_DIR:?set LW_KEY_DIR in env.sh}/release.keystore"
     pass_file="$LW_KEY_DIR/release.pass"
     key_alias="${LW_KEY_ALIAS:-lonewolf}"
@@ -219,23 +345,50 @@ main() {
       say "save_secret; chmod 600). Never make a new one."
       exit 3
     fi
+    secret="$(read_save_secret "$LW_KEY_DIR/save_secret")" || exit 1
     signer="$(key_fingerprint "$keystore" "$pass_file" "$key_alias")" || signer=""
     [[ "$signer" =~ ^[0-9a-f]{64}$ ]] || { say "could not read the release certificate (keystore, alias or password)"; exit 1; }
     say "release key, certificate SHA-256 $signer"
+    signers_text="$(release_signers "$signer")" || exit 1
+    mapfile -t signers <<< "$signers_text"
+    say "the game's release keys: the save secret (from the key folder) and ${#signers[@]} signer$([ "${#signers[@]}" = 1 ] || echo s)"
   fi
 
   mkdir -p "$(dirname "$out")"
   out="$(cd "$(dirname "$out")" && pwd -P)/$(basename "$out")"
+  if in_git_tree "$out"; then
+    say "the APK cannot go into the repository ($out is in a git work tree and not git-ignored): give a path"
+    say "outside it (your scratch folder) or one git ignores (the Unity project's Builds/); a release APK holds the save secret"
+    exit 2
+  fi
   rm -f "$out"
-  work="$(mktemp -d "$(dirname "$out")/.build_apk.XXXXXX")"
+  # The build folder: the APK before its checks (and a release APK holds the keys): a temporary folder of its
+  # own, mode 700, never inside a git work tree.
+  work="$(mktemp -d -t build_apk.XXXXXX)" || { say "cannot make a temporary build folder (mktemp; TMPDIR)"; exit 3; }
+  [ -n "$work" ] && [ -d "$work" ] || { say "cannot make a temporary build folder (mktemp; TMPDIR)"; exit 3; }
   # shellcheck disable=SC2064
-  trap "rm -rf '$work'" EXIT
-  "${UW_LAUNCHER:-uwrun}" apk "$worktree" "$work/unity.apk"
+  trap "rm -rf -- '$work'" EXIT
+  chmod 700 "$work"
+  if git -C "$work" rev-parse --is-inside-work-tree > /dev/null 2>&1; then
+    say "the temporary folder ($work) is in a git work tree: set TMPDIR to a folder outside every repository"
+    exit 3
+  fi
+  launch=("${UW_LAUNCHER:-uwrun}" apk "$worktree" "$work/unity.apk")
+  if [ "$release" = 1 ]; then
+    # The keys go to uwrun on a pipe (file descriptor 3, which the process substitution fills at once: they
+    # wait in the pipe, in memory, until uwrun reads them), never as a file; uwrun writes the file only into
+    # its slot, after the mirror, and wipes it there after the build.
+    UW_RELEASE_KEYS_FD=3 "${launch[@]}" 3< <(release_keys_text "$secret" "${signers[@]}")
+  else
+    "${launch[@]}"
+  fi
   cand="$work/unity.apk"
   if [ "$release" = 1 ]; then
-    # The package once more, from the APK itself, before the key signs anything.
+    # The package once more, from the APK itself, before the key signs anything; the keys must be in it.
     grep -q "^package: name='$RELEASE_PACKAGE' " <<< "$("$BT/aapt" dump badging "$cand")" \
       || { say "ERROR: the built APK is not $RELEASE_PACKAGE: not signed"; exit 1; }
+    printf '%s\n' "$secret" "${signers[@]}" | check_release_keys "$cand" || exit 1
+    check_not_debuggable "$cand" || exit 1
     sign_release "$cand" "$work/signed.apk" "$keystore" "$pass_file" "$key_alias" || exit 1
     rm -f "$cand"
     cand="$work/signed.apk"
@@ -245,7 +398,7 @@ main() {
   check_contents "$cand" "$licences" "$work" || exit 1
   mv -f "$cand" "$out"
   ls -la "$out"
-  say "OK ($([ "$release" = 1 ] && echo "release key" || echo "debug key"), $(stat -c %s "$out") bytes)"
+  say "OK ($([ "$release" = 1 ] && echo "release key and keys" || echo "debug key"), $(stat -c %s "$out") bytes)"
 }
 
 # Tools/test_build_apk.sh sources this file for its functions.

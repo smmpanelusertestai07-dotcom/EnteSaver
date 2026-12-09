@@ -9,6 +9,7 @@ using NUnit.Framework;
 namespace WolfArena.Core.Tests
 {
     [TestFixture]
+    [Category("Golden")]
     public sealed class GodotJsonTests
     {
         RecordingLog log;
@@ -87,12 +88,17 @@ namespace WolfArena.Core.Tests
                 checkedRows++;
             }
             bad.AssertNone(checkedRows);
-            // Every number reads back as a float: the round trip of a whole-number float text is itself.
-            foreach (string text in new[] { "{\"a\":[1.0,2.5,{\"b\":null}],\"c\":\"x\"}", "[0.1,0.3,1e+20,-0.0]" })
+            // Texts Godot 4.7.2 itself gave for JSON.stringify(JSON.parse_string(text)) (a probe of the goldens'
+            // build): every number reads back as a float ("1.0", "-3.0"), "-0.0" reads as 0.0, 1e+20 is written
+            // out whole, and the keys come back sorted.
+            var godot = new Dictionary<string, string>
             {
-                Assert.That(GodotJson.Stringify(GodotJson.ParseString(text)), Is.EqualTo(GodotJson.Stringify(GodotJson.ParseString(
-                    GodotJson.Stringify(GodotJson.ParseString(text))))));
-            }
+                ["{\"a\":[1.0,2.5,{\"b\":null}],\"c\":\"x\"}"] = "{\"a\":[1.0,2.5,{\"b\":null}],\"c\":\"x\"}",
+                ["[0.1,0.3,1e+20,-0.0]"] = "[0.1,0.3,100000000000000000000.0,0.0]",
+                ["[1,2.0,-3,4e0]"] = "[1.0,2.0,-3.0,4.0]",
+                ["{\"b\":1,\"a\":[]}"] = "{\"a\":[],\"b\":1.0}",
+            };
+            foreach (var kv in godot) Assert.That(GodotJson.Stringify(GodotJson.ParseString(kv.Key)), Is.EqualTo(kv.Value), kv.Key);
         }
 
         [Test]

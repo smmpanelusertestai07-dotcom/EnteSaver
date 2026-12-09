@@ -1,5 +1,5 @@
 {
-"about": "String functions. texts: length() (code points), hash(), sha256_text(), md5_text(), sha256_buffer() and to_utf8_buffer() as hex, to_upper(), to_lower(). pad_zeros / pad_decimals: [text, n, out]. lpad_rpad: [text, n, pad, lpad, rpad]. strip_edges: [text, both, left only, right only, neither]. split: [text, delimiter, allow_empty, maxsplit, parts, log]. substr: [text, from, len, out, log]. left_right: [text, n, left(n), right(n)]. hex_encode: [bytes, text]. hex_decode / base64_decode: [text, bytes, log]. base64_encode: [bytes, text]. utf8_decode: [bytes, text, log]. capitalize: [text, out]. c_escape_json_escape: [text, c_escape(), json_escape()]. uri_encode / uri_decode: [text, out(, log)]. chr: [code point, String.chr(cp), length, unicode_at(0)]. unicode_at: [text, index, unicode_at(index), log]. utf8_fuzz: [bytes, get_string_from_utf8(), log] for seeded random bytes. base64_fuzz: [text, Marshalls.base64_to_raw(text), log] for seeded random texts.",
+"about": "String functions. texts: length() (code points), hash(), sha256_text(), md5_text(), sha256_buffer() and to_utf8_buffer() as hex, to_upper(), to_lower(). pad_zeros / pad_decimals: [text, n, out]. lpad_rpad: [text, n, pad, lpad, rpad]. strip_edges: [text, both, left only, right only, neither]. split: [text, delimiter, allow_empty, maxsplit, parts, log]. substr: [text, from, len, out, log]. left_right: [text, n, left(n), right(n)]. hex_encode: [bytes, text]. hex_decode / base64_decode: [text, bytes, log]. base64_encode: [bytes, text, log]. utf8_decode: [bytes, text, log]. capitalize: [text, out]. c_escape_json_escape: [text, c_escape(), json_escape()]. uri_encode / uri_decode: [text, out(, log)]. chr: [code point, String.chr(cp), length, unicode_at(0)]. unicode_at: [text, index, unicode_at(index), log]. utf8_fuzz: [bytes, get_string_from_utf8(), log] for seeded random bytes. base64_fuzz: [text, Marshalls.base64_to_raw(text), log] for seeded random texts.",
 "godot": "4.7.2.stable.official.ed1daf0bf",
 "pin": "19eeff1",
 "maker": "Goldens/Core/make_core.gd",
@@ -353,17 +353,17 @@
 [{"u":[97,128512]},[],[{"u":[73,110,118,97,108,105,100,32,104,101,120,97,100,101,99,105,109,97,108,32,99,104,97,114,97,99,116,101,114,32,34,128512,34,32,97,116,32,105,110,100,101,120,32,65533,1,46]}]]
 ],
 "base64_encode": [
-[[],""],
-[[0],"AA=="],
-[[0,0],"AAA="],
-[[0,0,0],"AAAA"],
-[[255],"/w=="],
-[[255,254],"//4="],
-[[255,254,253],"//79"],
-[[65,66,67],"QUJD"],
-[[65,66,67,68],"QUJDRA=="],
-[[0,1,2,3,4,5,6,7,8,9],"AAECAwQFBgcICQ=="],
-[[251,255,191],"+/+/"]
+[[],"",["Condition \"ret.is_empty()\" is true. Returning: ret"]],
+[[0],"AA==",[]],
+[[0,0],"AAA=",[]],
+[[0,0,0],"AAAA",[]],
+[[255],"/w==",[]],
+[[255,254],"//4=",[]],
+[[255,254,253],"//79",[]],
+[[65,66,67],"QUJD",[]],
+[[65,66,67,68],"QUJDRA==",[]],
+[[0,1,2,3,4,5,6,7,8,9],"AAECAwQFBgcICQ==",[]],
+[[251,255,191],"+/+/",[]]
 ],
 "base64_decode": [
 ["",[],[]],

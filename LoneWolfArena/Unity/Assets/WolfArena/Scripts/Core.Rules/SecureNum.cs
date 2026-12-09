@@ -1,0 +1,67 @@
+// Foundation lane: Assets/WolfArena/Scripts/Core.Rules/SecureNum.cs, assembly WolfArena.Core.Rules (engine-free).
+// Ported from the Godot game at the pin 19eeff1: scripts/secure_num.gd (its last commit there: 3154cff).
+// Goldens/Rules/secure_num.json (Goldens/Rules/make_rules.gd: the game's own SecureNum and Guard autoload run by Godot
+// 4.7.2 from set mask states and salts) holds every word the number keeps and every value it reads back;
+// SecureNumGoldenTests replays it, SecureNumTests holds tests/run_tests.gd _test_guard's SecureNum checks.
+using System;
+using WolfArena.Core;
+
+namespace WolfArena.Core.Rules
+{
+    /// secure_num.gd: "A number that never sits in memory as itself: it is stored as fixed-point (1/1000) XORed with
+    /// a mask that changes on every write, plus a checksum. Memory scanners can't search for "200" HP or "30" ammo,
+    /// and a frozen or edited value fails the checksum (Guard.flag), which ends the match; the value then reads as 0."
+    ///
+    /// The masks, the checksum and the flag are the Guard autoload's (autoload/guard.gd), through IGuardLink: the one
+    /// Services holds (the App registers the game's Guard) unless the constructor is given one. A number keeps
+    /// thousandths between -1,000,000 and 1,000,000 (set_value clamps and rounds halves away from zero). As in Godot,
+    /// a NaN is kept as INT64_MIN thousandths (Godot's x86-64 int(); see GMath) and reads back as
+    /// -9223372036854775.808 with no flag. The checksum is Guard's, kept exactly as guard.gd has it (parity; the
+    /// integrator holds the note on it). Reading and writing allocate nothing (fighters read their HP every frame).
+    public sealed class SecureNum
+    {
+        // The three words in memory (internal: the tests write them as a memory editor would, as run_tests.gd does).
+        internal long Enc;      // _enc: the value in thousandths, XORed with the mask
+        internal long Mask;     // _mask
+        internal long Chk;      // _chk: Guard.checksum(raw, mask)
+
+        readonly IGuardLink guard;
+
+        /// SecureNum.new(v), with the Guard autoload: Services' IGuardLink (none registered: Services.Get's
+        /// InvalidOperationException; Godot always has its Guard, so a number made before the App registered one is
+        /// a port bug).
+        public SecureNum(double v = 0.0) : this(Services.Get<IGuardLink>(), v)
+        {
+        }
+
+        /// SecureNum.new(v) with this Guard.
+        public SecureNum(IGuardLink guard, double v = 0.0)
+        {
+            this.guard = guard ?? throw new ArgumentNullException(nameof(guard));
+            SetValue(v);
+        }
+
+        public void SetValue(double v)
+        {
+            // int(roundf(clampf(v, -1.0e6, 1.0e6) * 1000.0)): roundi is int(roundf(x)), with Godot's rounding and its
+            // x86-64 int() (NaN, which clampf lets through, is INT64_MIN).
+            long raw = GMath.Roundi(GMath.Clampf(v, -1.0e6, 1.0e6) * 1000.0);
+            Mask = guard.NextMask();
+            Enc = raw ^ Mask;
+            Chk = guard.Checksum(raw, Mask);
+        }
+
+        public double Value()
+        {
+            long raw = Enc ^ Mask;
+            if (guard.Checksum(raw, Mask) != Chk)
+            {
+                // flag() first: Guard.tampered's listeners (arena.gd ends the match) run before the reset to 0.
+                guard.Flag("memory");
+                SetValue(0.0);
+                return 0.0;
+            }
+            return raw / 1000.0;
+        }
+    }
+}
