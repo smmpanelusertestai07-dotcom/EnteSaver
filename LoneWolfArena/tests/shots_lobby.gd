@@ -23,6 +23,11 @@ const STRANGERS := [["tour-l-rook", "ROOKIE99", 3, true], ["tour-l-vex", "VEXA",
 
 var _fails := 0
 var _at_ref: Node
+## The engine's reports of a lambda called with a capture that was freed, over the whole tour: the
+## update of a window already gone (UI._follow_cutout's was, six times, each a window built and
+## closed again in one frame: after LEAVE GROUP, a page built twice).
+const LogCount := preload("res://tests/ui3_unit.gd").LogCount
+var _freed_calls: LogCount
 
 
 func run(at: Node) -> int:
@@ -53,6 +58,8 @@ func run(at: Node) -> int:
 	if Server.reachable():
 		_check(false, "the game's server does not answer (its local port is closed): an answer would come in the middle of the tour")
 		return _fails
+	_freed_calls = LogCount.new("was freed", Logger.ERROR_TYPE_ERROR)
+	OS.add_logger(_freed_calls)
 	var now := int(Time.get_unix_time_from_system())
 	await at.shot("l01_lobby")
 	# What most phones see: AUTO picks MEDIUM there (the hero's outline must stay smooth: 2x MSAA).
@@ -598,6 +605,9 @@ func run(at: Node) -> int:
 	Game.profile = saved_profile
 	Game.settings = saved_settings
 	NetChat.reset_for_test()
+	await at.get_tree().process_frame          # (the last window's end-of-frame calls in)
+	OS.remove_logger(_freed_calls)
+	_check(_freed_calls.n == 0, "no update ran on a window already freed (%d engine reports of a freed lambda capture)" % _freed_calls.n)
 	print("SHOTS_LOBBY fails=%d" % _fails)
 	return _fails
 

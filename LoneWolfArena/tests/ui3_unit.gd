@@ -26,7 +26,8 @@ extends RefCounted
 ##   playing and update), the time left, how the prize is shared, the places, the rules as text;
 ## - friends' chat: CHAT_KEEP_HOURS, old messages deleted (the unread count follows), the TEAM /
 ##   ROOM chat in memory only;
-## - KeyboardLift: the bar on top of a fake keyboard, its caption, its mirror, OK = the field's ENTER.
+## - KeyboardLift: the bar on top of a fake keyboard, its caption, its mirror, OK = the field's ENTER;
+## - the cutout updates (UI.keep_clear_of_cutout, pad_clear_of_cutout) of a page freed first.
 
 var t: Node
 var sent: Array = []
@@ -56,6 +57,7 @@ static func run(runner: Node) -> void:
 	me._server_full()
 	me._chat_keep()
 	me._keyboard()
+	me._cutout_gone()
 	me.cloud.free()
 
 
@@ -751,18 +753,47 @@ func _keyboard() -> void:
 	# a display with no on-screen keyboard (this run's: headless, or a desktop) is not asked: asking
 	# it printed a warning every frame a field had the focus
 	if not DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
-		var warns := KbWarnings.new()
+		var warns := LogCount.new("Virtual keyboard", Logger.ERROR_TYPE_WARNING)
 		OS.add_logger(warns)
 		var h := KeyboardLift.keyboard_height()
 		OS.remove_logger(warns)
 		_check(h == 0 and warns.n == 0, "keyboard: no on-screen keyboard on this display: height 0, not asked (%d warning)" % warns.n)
 
 
-## Counts the engine's warnings that a display has no on-screen keyboard (_keyboard).
-class KbWarnings extends Logger:
+## A page closed in the frame it opened in (LEAVE GROUP opens the room list, whose join opens the
+## room at once) can be freed before the end-of-frame call of its cutout update (UI._follow_cutout):
+## the update then finds nothing to move and the engine reports nothing (an update that held the
+## page itself was reported as a lambda called with a capture that was freed).
+func _cutout_gone() -> void:
+	var c := Control.new()
+	t.add_child(c)
+	var keep := UI.keep_clear_of_cutout(c)
+	var m := MarginContainer.new()
+	t.add_child(m)
+	var pad := UI.pad_clear_of_cutout(m, true, true)
+	c.free()
+	m.free()
+	var errs := LogCount.new("was freed", Logger.ERROR_TYPE_ERROR)
+	OS.add_logger(errs)
+	keep.call()
+	pad.call()
+	OS.remove_logger(errs)
+	_check(errs.n == 0, "cutout: the update of a page freed before it ran leaves it alone, no engine error (%d)" % errs.n)
+
+
+## Counts the engine's messages of one type that contain `part` while it is added (OS.add_logger):
+## a display's warning that it has no on-screen keyboard (_keyboard), the error of a lambda called
+## with a freed capture (_cutout_gone).
+class LogCount extends Logger:
+	var part := ""
+	var kind := 0
 	var n := 0
+
+	func _init(what: String, of_kind: int) -> void:
+		part = what
+		kind = of_kind
 
 	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String, _editor_notify: bool,
 			error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
-		if error_type == Logger.ERROR_TYPE_WARNING and (code + rationale).contains("Virtual keyboard"):
+		if error_type == kind and (code + rationale).contains(part):
 			n += 1
