@@ -11,8 +11,11 @@ scripts/cloud.gd 19eeff1 ab0fb96   SaveTables: ROOM_RULES, is_id_text (IsIdText)
 scripts/perf_governor.gd 19eeff1 48db2df   SaveTables: AUTO_MAX
 autoload/guard.gd 19eeff1 6882252   Save/Guard.cs: all of it (SPEED_* and CERT_INPUT_SHA256, flags, signature_state, tampered,
     _ready as the constructor, next_mask, checksum, flag, _reset_clock, _process, speed_window, sign_text, _canonical,
-    sign_dict, verify_dict, _check_signature, _signature_state, signer_digests); KEYS_SCRIPT and build_keys() are
-    WolfArena.App.BuildKeys (STEP 2c)
+    sign_dict, verify_dict, _check_signature, _signature_state, signer_digests); _signature_state's Java calls
+    (AndroidRuntime's context, its package manager, hasSigningCertificate with CERT_INPUT_SHA256, the words for each
+    answer) are IPlatform.SigningCheck in App/Platform/Platform.cs, its OS.get_unique_id and
+    OS.has_feature("template_release") Platform's UniqueId and HasFeature (Tests/App/PlatformTests); KEYS_SCRIPT and
+    build_keys() are WolfArena.App.BuildKeys (STEP 2c)
 autoload/game.gd 19eeff1 ab0fb96   Save/GameState.cs: every constant (FOLD too). The settings half (STEP 1d): settings
     with the mode, team_size, practice and duel accessors; _ready's settings load (LoadAll, LoadSettings),
     _merge_into, _apply_saved_settings, _migrate_settings, reset_settings, _sanitize_settings, save_settings,
@@ -26,6 +29,13 @@ autoload/game.gd 19eeff1 ab0fb96   Save/GameState.cs: every constant (FOLD too).
     team_mate_name, level, level_progress, mark. apply_settings and start_auto_graphics are the engine half's (the
     hooks ApplySettingsHook, StartAutoGraphicsHook); hud_layout and save_hud_layout the hud lane's; the autotest mode
     (_load_json and _save_json skip the files) is not ported
+scripts/device_restore.gd 19eeff1 93d2704   App/Platform/Platform.cs: per_app_ids (PerAppIds: the package manager has
+    canRequestPackageInstalls, Android 8 and newer) and the system calls of phone_id and looks_emulated
+    (OS.get_unique_id, OS.get_model_name, Engine.get_architecture_name: UniqueId, Model, ArchitectureName); the rest
+    of the file is the server lane's DeviceRestore
+scripts/net_voice.gd 19eeff1 faf0b6b   App/Platform/Platform.cs: MIC_PERMISSION, and OS.get_granted_permissions,
+    OS.request_permission and the tree's on_request_permissions_result for it (MicGranted, RequestMic, and Process,
+    which hands the answer over on the main thread); the rest of the file is the relay lane's voice port
 # Godot tests ported (cases):
 tests/guard_check.gd 19eeff1 3154cff   Guard's half (a flag from before the match is there when it starts, reported once):
     Tests/Save/GuardTests.GuardCheck_AFlagFromBeforeTheMatchIsThereWhenTheMatchStarts; the voided match, its results
@@ -59,3 +69,13 @@ tests/menus_unit.gd 19eeff1 723a866   Tests/Save/MenusUnitTests: _history_left_b
 # PLAN 2.5a's snapshot (Tests/App/SnapshotTests); App/Platform/Clock.cs (get_ticks_usec, get_ticks_msec,
 # get_unix_time_from_system; cloud.gd's unix_ms as IClock.UnixMs); App/Platform/Log.cs (print, push_warning,
 # push_error; Tests/App/ClockAndLogTests).
+# App/Platform/Platform.cs and OsCalls.cs (IPlatform; Tests/App/PlatformTests): the OS, Engine, DisplayServer and Input
+# calls of the game's files (game.gd, guard.gd, cloud.gd, device_restore.gd, net_voice.gd, ui.gd, keyboard_lift.gd,
+# perf_governor.gd, the lobby screens' clipboard, vibration and links), answered as Godot 4.7.2 does: on a phone as its
+# Android Java code (org.godotengine.godot: GodotIO's ANDROID_ID read once at start, getModel, getScreenRefreshRate,
+# getDisplaySafeArea in immersive mode, openURI; Godot's clipboard and onRequestPermissionsResult;
+# GodotNativeBridge.vibrate's milliseconds, VibrationEffect.createOneShot(ms, DEFAULT_AMPLITUDE) and its
+# SecurityException warning; utils.PermissionsUtil), and OS::has_feature and OS_Android's feature tags with a release
+# told by its package (BuildInfo); in the Editor as Godot's editor binary on a Linux desktop (make
+# Goldens/Save/platform.json again with make_platform.gd when the engine's version changes: its tags, names and
+# off-Android answers).
