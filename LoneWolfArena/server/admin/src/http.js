@@ -4,10 +4,10 @@ import { HttpError, parseJson, readBody } from '../../src/http.js';
 
 export { HttpError };
 
-// Every answer, the 404 included: the page may load only its own files, never be framed, never be
-// cached or indexed, never leak its address in a Referer.
+// Every answer, the 404 included: the page may load only its own files (its script, style sheet,
+// icons and fonts), never be framed, never be cached or indexed, never leak its address in a Referer.
 export const CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 export const HEADERS = Object.freeze({
   'content-security-policy': CSP,

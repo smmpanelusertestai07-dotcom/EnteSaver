@@ -1,12 +1,22 @@
 // The panel's own script (ui/panel.js) against the server: every runtime setting has its place on
-// SETTINGS with the server's own range, and the pages show each player's BOUGHT total, which a
-// withdrawal needs (POST /v1/withdraw, the setting withdraw_min_bought).
+// SETTINGS with the server's own range, the pages show each player's BOUGHT total, which a
+// withdrawal needs (POST /v1/withdraw, the setting withdraw_min_bought), and the words stay short,
+// use the game's names and say when a change reaches the phones (the game's own timings).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { SETTING_KEYS, INR_MAX, checkSetting } from '../../src/settings.js';
+import { SETTINGS_TTL } from '../../src/config.js';
+import { PRUNE_EVERY } from '../../relay/src/hub.js';
 
 const js = readFileSync(new URL('../ui/panel.js', import.meta.url), 'utf8');
+
+// A number the game's GDScript sets once (`const BLOCKED_RETRY_S := 600.0` in scripts/server_api.gd).
+function gameConst(file, name) {
+  const m = new RegExp(`\\nconst ${name} := ([\\d.]+)\\b`).exec(readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8'));
+  assert.ok(m, `${file}: ${name}`);
+  return Number(m[1]);
+}
 
 function groupedKeys() {
   const m = js.match(/const GROUPS = \[([\s\S]*?)\n  \];/);
@@ -35,6 +45,143 @@ test("BUY BEFORE WITHDRAW takes the server's range, rupees, 0 = none", () => {
 });
 
 test('a withdrawal and a player page show what the player bought (bought_inr)', () => {
-  assert.match(js, /Bought for \$\{rupees\(w\.bought_inr\)\}/, 'WITHDRAWALS: under the player');
-  assert.match(js, /\['BOUGHT FOR', [^\n]*rupees\(a\.bought_inr\)/, "a player's DETAILS");
+  // (in words that cannot be read as a price: "Spent ₹500 on coins", "Never bought coins")
+  assert.match(js, /`Spent \$\{rupees\(w\.bought_inr\)\} on coins`/, 'WITHDRAWALS: under the player');
+  assert.match(js, /'Never bought coins'/, 'WITHDRAWALS: a player who bought nothing');
+  assert.match(js, /\['SPENT ON COINS', [^\n]*rupees\(a\.bought_inr\)/, "a player's DETAILS");
+});
+
+// Every text in quotes in panel.js, or in a part of it (a string or a template; a ${...} counted
+// as 8 characters), comments left out.
+function quoted(src = js) {
+  const code = src
+    .split('\n')
+    .filter((l) => !l.trim().startsWith('//'))
+    .map((l) => l.replace(/(^|\s)\/\/\s.*$/, ''))
+    .join('\n');
+  return [...code.matchAll(/(['"`])((?:(?!\1)[^\\\n])*)\1/g)].map((m) => m[2].replace(/\$\{[^}]*\}/g, 'XXXXXXXX'));
+}
+
+test("the panel's words are short: no text over 100 characters", () => {
+  const texts = quoted().filter((t) => t.split(' ').length >= 4);
+  assert.ok(texts.length > 150, `the texts were found (${texts.length})`);
+  assert.deepEqual(texts.filter((t) => t.length > 100), []);
+});
+
+// The source of one function of panel.js (up to its closing brace at the same indent).
+function body(name) {
+  const m = js.match(new RegExp(`\\n  (?:async )?function ${name}\\([\\s\\S]*?\\n  \\}\\n`));
+  assert.ok(m, `${name}() was found in panel.js`);
+  return m[0];
+}
+
+test('words that are true: MAINTENANCE closes the coin parts, never the game (free play goes on)', () => {
+  // (src/index.js: a maintenance text closes the paid rooms, BUY COINS, WITHDRAW, gifts and
+  // RESTORE COINS; free play, a match already running and the relay go on)
+  assert.deepEqual(quoted().filter((t) => /GAME (?:IS )?CLOSED|clos\w* the game|game (?:is )?(?:open|clos)|game CLOSES|game OPENS/i.test(t)), []);
+  const m = js.match(/\n    maintenance: \{([\s\S]*?)\n    \},/);
+  assert.ok(m, 'maintenance has its entry on SETTINGS');
+  assert.match(m[1], /what: '[^']*coin[^']*Free play goes on\.'/);
+  assert.match(body('pageHome'), /'MAINTENANCE: COINS CLOSED'/);
+  assert.match(body('settingRow'), /badge\('COINS CLOSED', 'bad'\)/);
+});
+
+test('words that are true: BLOCK refuses coin actions at once and online play within an hour; UNBLOCK lets the game back within 10 minutes', () => {
+  // The API refuses a blocked account at once. The relay refuses its new logins at once, but closes
+  // the connections it already has only at its hourly alarm (relay/src/hub.js PRUNE_EVERY). A
+  // blocked game asks again every BLOCKED_RETRY_S while its lobby shows, and when it starts
+  // (scripts/server_api.gd). Games 1.13.0 and older play online through other servers: a block
+  // refuses only their coin actions (said where the block is made). And a blocked phone still plays
+  // PRACTICE and PLAY WITHOUT INTERNET (neither asks the server): no word says it cannot play at all.
+  assert.equal(PRUNE_EVERY, 60 * 60 * 1000, "the relay drops a blocked account's connections within an hour");
+  assert.equal(gameConst('scripts/server_api.gd', 'BLOCKED_RETRY_S'), 600, 'a blocked game asks again every 10 minutes');
+  const texts = (name) => quoted(body(name)).filter((t) => t.split(' ').length >= 4);
+  const block = [...texts('blockSheet'), ...texts('pageUser').filter((t) => /\bonline\b/i.test(t))];
+  const unblock = texts('unblockSheet');
+  const online = (list) => list.filter((t) => /\bonline\b/i.test(t));
+  assert.ok(online(block).length >= 3, `what BLOCK says of online play was found (${online(block).length})`);
+  assert.deepEqual(online(block).filter((t) => !/\bwithin an hour\b/.test(t)), [], 'BLOCK: online play stops within an hour, not at once');
+  assert.ok(online(unblock).length >= 2, `what UNBLOCK says of online play was found (${online(unblock).length})`);
+  assert.deepEqual(online(unblock).filter((t) => !/\bwithin 10 minutes\b/.test(t)), [], 'UNBLOCK: back online within 10 minutes, not at once');
+  assert.ok(texts('blockSheet').some((t) => /^XXXXXXXX keep free matches and chat; only their coin actions are refused\.$/.test(t)), 'what old games keep');
+  assert.match(js, /\n {2}const OLD = 'Old games \(1\.13\.0 and older\)';/);
+  assert.deepEqual([...block, ...unblock].filter((t) => /\bplay\b/i.test(t) && !/\bonline play\b/i.test(t)), []);
+});
+
+test('words that are true: the block keeps a player out; UNBLOCK, then DELETE, only lets the phone start fresh', () => {
+  // (src/accounts.js: a deleted phone's next hello makes its id again, a new open account with the
+  // welcome bonus: a DELETE is never the way to be rid of a player, and the words never read so)
+  const m = /\n {2}const NO_DELETE_BLOCKED = \['([^']+)', '([^']+)'\];/.exec(js);
+  assert.ok(m, 'the help under a blocked player was found');
+  const [why, what] = [m[1], m[2]];
+  assert.equal(why, 'No DELETE while blocked: the phone would come back at once as a new player, with the welcome bonus.');
+  assert.equal(what, 'To keep the player out, keep the block. To let the phone start fresh: UNBLOCK, then DELETE.');
+  assert.match(body('pageUser'), /if \(a\.state === 'blocked'\) main\.push\(h\('p\.help', \{ text: NO_DELETE_BLOCKED\.join\(' '\) \}\)\);/);
+  // the server says the same when it refuses one (a DELETE sent while another admin blocked the player)
+  const users = readFileSync(new URL('../src/users.js', import.meta.url), 'utf8');
+  assert.ok(users.includes(`msg: '${why} ${what}'`), 'src/users.js: its 409 "blocked" says the same');
+  for (const src of [js, users]) assert.doesNotMatch(src, /UNBLOCK first/);
+});
+
+test("one name for one thing, the game's: PLAYERS (never USERS), a paid withdrawal PAID (never DONE)", () => {
+  const texts = quoted();
+  assert.deepEqual(texts.filter((t) => /\b(USERS|DONE)\b/.test(t)), []);
+  assert.match(js, /\['users', 'PLAYERS', 'users'\]/, 'the menus');
+  assert.match(js, /users: \{ title: 'PLAYERS'/, 'the page title');
+  assert.match(js, /\['paid', 'PAID'\]/, 'the WITHDRAWALS tab');
+  assert.match(js, /badge\('PAID', 'good'\)/, 'a paid request');
+  assert.match(js, /\['withdrawal_paid', 'Withdrawal PAID'\]/, 'the AUDIT LOG');
+});
+
+test('one name for one thing: COINS is the deposit only; what is both wallets says COINS and DIAMONDS', () => {
+  // (src/withdrawals.js and src/users.js write back_to only for an account that a withdrawal's
+  // DIAMONDS went back to; a FORCE REFUND gives each entry fee back to the wallets it came from; a
+  // BLOCK, an UNBLOCK and a recovery keep or move both wallets)
+  const keys = Object.fromEntries([.../\n {2}const DETAIL_KEYS = \{([\s\S]*?)\n {2}\};/.exec(js)[1].matchAll(/\n {4}(\w+): '([^']*)',/g)].map((x) => [x[1], x[2]]));
+  assert.deepEqual([keys.deposit, keys.winning, keys.back_to, keys.coins_back], ['COINS', 'DIAMONDS', 'DIAMONDS back to', 'Entry fees back'], 'the AUDIT LOG');
+  assert.deepEqual(quoted().filter((t) => /\b(?:[Tt]heir|[Ii]ts|[Tt]he) coins\b/.test(t)), [], '"coins" for both wallets, or COINS in small letters');
+  for (const name of ['blockSheet', 'unblockSheet']) assert.ok(quoted(body(name)).some((t) => /\bCOINS and DIAMONDS\b/.test(t)), name);
+});
+
+test('words that are true: a setting reaches the server within a minute and the phones within 5 minutes', () => {
+  // (src/config.js: an isolate reads the settings at most every SETTINGS_TTL; scripts/server_api.gd:
+  // a game asks for them every CFG_REFRESH_S while its lobby shows, every CFG_MAINT_S during a
+  // maintenance; the relay applies chat_keep_h at its hourly alarm, relay/src/hub.js PRUNE_EVERY)
+  assert.ok(SETTINGS_TTL <= 60 * 1000, 'the server');
+  assert.equal(gameConst('scripts/server_api.gd', 'CFG_REFRESH_S'), 300, 'a phone in the lobby');
+  assert.ok(gameConst('scripts/server_api.gd', 'CFG_MAINT_S') * 1000 + SETTINGS_TTL <= 2 * 60 * 1000, 'a phone in a maintenance');
+  const page = quoted(body('pageSettings'));
+  assert.ok(page.includes('No game update needed: the server follows a change within a minute, phones within 5 minutes.'), 'SETTINGS');
+  const sheet = body('settingSheet');
+  assert.match(sheet, /: `\$\{m\.title\} saved\. Phones follow within 5 minutes\.`;/, 'the message after a save');
+  assert.ok(quoted(sheet).includes('The coin parts open again within 2 minutes.'), 'MAINTENANCE ended');
+  assert.match(js, /\n {4}chat_keep_h: \{[^\n]*what: '[^']*\. Applied within an hour\.'/, 'CHAT KEPT FOR');
+  assert.equal(PRUNE_EVERY, 60 * 60 * 1000);
+  // no word says a change is live everywhere sooner
+  assert.deepEqual(quoted().filter((t) => /\blive within\b|\bgo live\b/i.test(t)), []);
+});
+
+test('words that are true: the panel never edits or deletes the AUDIT LOG (it makes no promise for the database)', () => {
+  // (migrations/0007_admin.sql guards admin_log with nothing: whoever holds the Cloudflare account
+  // can change it with wrangler; what is true is that no code of the panel ever does)
+  assert.match(body('pageLog'), /h\('p\.lede', \{ text: 'Every change and login in this panel, newest first\. The panel never edits or deletes it\.' \}\)/);
+  for (const f of readdirSync(new URL('../src/', import.meta.url))) {
+    assert.doesNotMatch(readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), /\b(?:DELETE FROM|UPDATE|REPLACE INTO) admin_log\b/i, f);
+  }
+  assert.deepEqual(quoted().filter((t) => /\b(?:nobody|nothing|no one) can (?:edit|delete|change)\b/i.test(t)), []);
+});
+
+test('SETTINGS says only what the owner needs: what old games do comes with CHANGE, not on every row', () => {
+  // (a row: the setting, what it does, its value, and who changed it when it is not the default;
+  // CHANGE: what games 1.13.0 and older do, at once and again in the review before YES)
+  assert.doesNotMatch(body('settingRow'), /m\.old|oldLine|This is the default/);
+  const sheet = body('settingSheet');
+  assert.match(sheet, /top: \[[^\n]*oldLine\(m\)\]/, 'the first step');
+  assert.match(sheet, /if \(m\.old\) review\.push\(oldLine\(m\)\)/, 'the review');
+});
+
+test('HOME on a phone: MONEY IN THE GAME and DOWNLOADS are one card each, a row for each number', () => {
+  // (panel.css .grid-list: from 560 px a card each, side by side, as before)
+  assert.match(body('pageHome'), /sectionHead\('MONEY IN THE GAME'\),\n\s+h\(\n\s+'div\.grid\.grid-3\.grid-list',/);
+  assert.match(body('downloadsSection'), /'div\.grid\.grid-3\.grid-list'/);
 });

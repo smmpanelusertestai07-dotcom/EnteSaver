@@ -1,13 +1,14 @@
 // The landing page, /<TOKEN>/: the game's name and emblem, the hero picture, what the game is, real
 // screenshots, what is new, the current build (version, size, date, SHA-256) with one big DOWNLOAD,
-// and how to install it on Android. One HTML document with the style sheet, fonts and pictures of
-// site/ (src/assets.js); no script, nothing from anywhere else, no social-share tags. Every link is
-// relative to /<TOKEN>/, so the token is never written into the page.
+// how to install it on Android, and TERMS AND PRIVACY. One HTML document with the style sheet, fonts
+// and pictures of site/ (src/assets.js; the look: site/site.css, design/SERVER.txt WEB LOOK); no
+// script, nothing from anywhere else, no social-share tags. Every link is relative to /<TOKEN>/, so
+// the token is never written into the page.
 //
 // NO MONEY TALK: the game has paid features, and a page that promotes a money game is not allowed.
 // This page presents the game as a game (the arena, the modes, the outfits, friends) and never
 // mentions coins, prizes, winning cash, withdrawals, rupees or earning (dl/test/page.test.mjs checks
-// every word of it against build.js MONEY_RE; the notes from the manifest are filtered by it too).
+// every character of it against build.js MONEY_RE; the notes from the manifest are filtered by it too).
 import { ASSETS } from './assets.js';
 import { istDay } from './count.js';
 
@@ -39,23 +40,29 @@ export function dateText(ms) {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
-// [file (site/<name>.webp, and -s.webp: 640 px wide), caption, what it shows]
+// [file (site/<name>.webp, and -s.webp: 640 px wide), caption, what it shows]. The pictures are
+// remade from the game (dl/tools/make_site.py) whenever it changes, so a caption and a description
+// say what kind of screen it is, never what is on it now (no gun, outfit or map names, no counts).
 export const SHOTS = [
-  ['shot-fight', 'IN THE FIGHT', 'A round in the warehouse arena: a headshot takes out the opponent behind the crates, with the minimap, the joystick and the fire button around'],
-  ['shot-squad', 'WITH YOUR SQUAD', 'The lobby with a squad of four friends side by side, ready to start a match together'],
-  ['shot-pick', 'PICK THE GUN', 'Before the round: twelve guns to pick from, from the M4A1 to the KAR98K, the same one for both fighters'],
-  ['shot-victory', 'VICTORY!', 'The victory screen after an online LONE WOLF match: the winner, last one standing'],
-  ['shot-results', 'MATCH RESULTS', 'The match results: both sides with their rounds, kills, damage, headshots and accuracy'],
-  ['shot-wardrobe', 'THE WARDROBE', 'The wardrobe: five outfits to pick from, the fighter shown in NEON STRIKER'],
+  ['shot-fight', 'IN THE FIGHT', 'A fight in the arena, with the joystick, the fire button and the minimap on screen'],
+  ['shot-squad', 'WITH YOUR SQUAD', 'The lobby with a squad of friends, ready to start a match'],
+  ['shot-pick', 'PICK THE GUN', 'Picking the gun for the next rounds'],
+  ['shot-victory', 'VICTORY!', 'The VICTORY! screen at the end of a match you won'],
+  ['shot-results', 'MATCH RESULTS', 'The match results: rounds, kills and damage for every player'],
+  ['shot-wardrobe', 'THE WARDROBE', 'The WARDROBE, where you pick your outfit'],
 ];
 
-const FEATURES = [
-  ['i-target', 'LONE WOLF', 'Real players online, 1 vs 1, first to five rounds. Warm up against bots in TRAINING GROUND.'],
-  ['i-team', 'PLAY WITH FRIENDS', 'DUEL a friend, or team up in DUO and SQUAD. Push-to-talk voice and chat are built in.'],
-  ['i-gun', 'PICK THE GUN', 'Twelve guns. Every two rounds a side picks the one you both carry, with the WREN 9 sidearm and your fists.'],
-  ['i-shield', 'SHIELD WALL & FRAG', 'Throw up frozen-foam cover, lob a FRAG and heal up while the safe zone closes in.'],
-  ['i-wifi', 'NO INTERNET? STILL ON', 'Two phones on the same Wi-Fi or hotspot can play each other with no internet at all.'],
-  ['i-shirt', 'MAKE IT YOURS', 'Outfits in the wardrobe, your own name card and a HUD you lay out your way.'],
+// What the game is, in the game's own words (DUEL, DUO, SQUAD, TRAINING GROUND, SHIELD WALL, FRAG,
+// MEDKIT, SAFE ZONE, PLAY WITHOUT INTERNET, WARDROBE, NAME CARD). Its rules are named only where they hold for good: five rounds
+// (autoload/game.gd ROUNDS_TO_WIN) and a gun pick every two (scripts/round_rules.gd PICK_ROUNDS),
+// both checked by dl/test/page.test.mjs; no counts or names of guns and outfits, which change.
+export const FEATURES = [
+  ['i-target', 'LONE WOLF', '1 vs 1 against real players online, first to five rounds. Warm up against bots in TRAINING GROUND.'],
+  ['i-team', 'PLAY WITH FRIENDS', 'Challenge a friend to a DUEL, or team up in DUO and SQUAD. Voice and text chat are built in.'],
+  ['i-gun', 'PICK THE GUN', 'Every two rounds, one side picks the gun you both use. The pick takes turns.'],
+  ['i-shield', 'SHIELD WALL & FRAG', 'Put up a SHIELD WALL for cover and throw a FRAG. Heal up with a MEDKIT while the SAFE ZONE closes in.'],
+  ['i-wifi', 'PLAY WITHOUT INTERNET', 'Two phones on the same Wi‑Fi or hotspot can play each other. No internet needed.'],
+  ['i-shirt', 'MAKE IT YOURS', 'Pick an outfit in the WARDROBE, set up your NAME CARD, and put the controls where you like.'],
 ];
 
 // Our own icons (24 x 24, drawn with the current text colour).
@@ -74,102 +81,199 @@ const SPRITE = `<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidd
 <symbol id="i-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h5.5v5.5M20 4l-6.5 6.5M9.5 20H4v-5.5M4 20l6.5-6.5"/></symbol>
 </svg>`;
 
-// the install steps; the first one with no build to download (the notice at the top says why)
+// The install steps, in the words Android and the browser show (Download anyway, Open, Settings,
+// Allow from this source, Install; Unknown sources on Android 7, the oldest the game installs on).
+// With no build to download, the first step points at the notice at the top instead, and the Play
+// Protect box names no SHA-256.
 const STEPS = [
   ['DOWNLOAD', 'Tap DOWNLOAD. If your browser asks whether to keep the file, tap Download anyway.'],
-  ['OPEN IT', 'Tap Open when it has finished, or find it in Files, under Downloads.'],
-  ['ALLOW YOUR BROWSER', 'The first time, Android asks you to let your browser install unknown apps: tap Settings, turn on Allow from this source, then go back.'],
+  ['OPEN IT', 'When it has finished, tap Open. Or find it in Files, under Downloads.'],
+  ['ALLOW IT ONCE', 'The first time, Android stops the install. Tap Settings, turn on Allow from this source, then go back. On Android 7 the switch is called Unknown sources.'],
   ['INSTALL', 'Tap Install. Then open Wolf Arena and play.'],
 ];
-const STEP1_NONE = 'There is nothing to download right now: see the notice at the top. Once the DOWNLOAD button is back, tap it. If your browser asks whether to keep the file, tap Download anyway.';
+const STEP1_NONE = 'Nothing to download right now: see the notice at the top. When DOWNLOAD is back, tap it. If your browser asks whether to keep the file, tap Download anyway.';
+const PLAY_PROTECT = 'Play Protect may warn you or offer a scan, because the game is not from the Play Store. That is normal for a test build. If it stops the install, tap More details, then Install anyway.';
+const PLAY_PROTECT_SHA = ' The SHA-256 below lets you check that the file is ours.';
+const UPDATING = 'Install the new file over the old game: do not uninstall it first. Your profile, outfits, friends and settings all stay. Uninstalling deletes them from the phone.';
 
-// A screenshot: shown at the width of the strip (or the grid), and a link to its 1200 px file, so
-// a tap opens it full size to read (the browser's own picture view: no script, nothing more loaded
-// than the picture itself).
-function shot(name, caption, alt, i) {
-  const big = src(`${name}.webp`);
-  return `<li><figure class="shot"><a class="shot-a" href="${big}"><img src="${big}" srcset="${src(`${name}-s.webp`)} 640w, ${big} 1200w" sizes="(min-width: 960px) 30vw, (min-width: 640px) 46vw, 84vw" width="1200" height="554" alt="${esc(alt)}"${i < 2 ? '' : ' loading="lazy"'} decoding="async"><svg class="shot-zoom" aria-hidden="true"><use href="#i-expand"/></svg></a><figcaption>${esc(caption)}</figcaption></figure></li>`;
+// TERMS AND PRIVACY: what this site is and what it keeps (SERVER.txt DOWNLOAD SITE, THE COUNTER; true
+// to the game's own Terms of Use and Privacy Notice, scripts/login.gd, which the game shows under
+// SETTINGS > ACCOUNT: dl/test/page.test.mjs checks that these names and that place are still the game's).
+export const TERMS = [
+  'This is a private test build of Wolf Arena, for your own use.',
+  'Please do not share this link or the file.',
+  'The game comes as it is: a test build can have bugs.',
+  "When you play, the game's own Terms of Use and Privacy Notice apply. Find them in the game under SETTINGS > ACCOUNT.",
+];
+export const PRIVACY = [
+  'This site keeps one thing: how many times each build was downloaded, per day.',
+  'Nothing about who downloads it: no cookies, no device details.',
+  'Like any website, it sees your IP address while it sends you the page or the file, and does not keep it.',
+  'No ads, no trackers, and nothing loaded from other sites.',
+  'This page is not in search engines. Only people with the link can open it.',
+];
+
+// The width a screenshot is shown at, as site.css lays the strip out (.gallery: 84 % of the screen
+// less its 16 px sides on a phone, 46 % from 640 px, three columns of the page's width from 960):
+// the browser takes the smallest file that is sharp there, so most phones get the 960 px one.
+const SHOT_SIZES = '(min-width: 1212px) 377px, (min-width: 960px) calc((100vw - 80px) / 3), (min-width: 640px) calc(46vw - 15px), calc(84vw - 27px)';
+
+// an icon of the sprite; the words beside it say what it means, so screen readers skip it
+const icon = (id, cls = 'ic') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+
+// A part of the page: its eyebrow and h2 (title: HTML, escaped by the caller), then its body, in the
+// page's width; `after` runs outside that width (the screenshot strip goes from edge to edge).
+function section(id, eyebrow, title, body, { cls = '', narrow = false, after = '' } = {}) {
+  return `<section class="sec${cls && ` ${cls}`}" id="${id}" aria-labelledby="${id}-h">
+<div class="wrap${narrow ? ' narrow' : ''}"><p class="eyebrow">${eyebrow}</p><h2 id="${id}-h">${title}</h2>${body}</div>${after}
+</section>`;
 }
 
-// m: the manifest ({cur, prev}) or null (nothing published, or o.down: it could not be read)
-export function renderPage(m, now, o = {}) {
-  const b = m?.cur || null;
-  const ver = b && b.version ? b.version : '';
-  const size = b ? sizeText(b.size) : '';
-  const href = b ? esc(b.name) : '';
-  const label = b ? `Download Wolf Arena${ver ? ` ${ver}` : ''} for Android, ${size}` : '';
-  const dlBig = b
-    ? `<a class="btn btn-xl" href="${href}" download aria-label="${esc(label)}"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg><span class="btn-t"><b>DOWNLOAD</b><small>${ver ? `${esc(ver)} · ` : ''}${size} · APK</small></span></a>`
-    : `<p class="soon" role="status"><b>${o.down ? 'BACK IN A MOMENT' : 'NEW BUILD ON THE WAY'}</b><span>${o.down ? 'The download is not available right now. Try again in a minute.' : 'The download is being updated. Check again in a few minutes.'}</span></p>`;
-  const dlTop = b ? `<a class="btn btn-s" href="${href}" download aria-label="${esc(label)}"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>DOWNLOAD</a>` : '';
-  const notes = b && b.notes.length
-    ? `<section class="sec sec-new" id="new" aria-labelledby="new-h"><div class="wrap narrow"><p class="eyebrow">UPDATE</p><h2 id="new-h">WHAT&#39;S NEW${ver ? ` IN ${esc(ver)}` : ''}</h2><ul class="notes">${b.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div></section>`
-    : '';
-  // the short facts (2 to 4: a build of the first pack.sh has no date), then the file and its SHA-256
-  const short = b
-    ? [
-        ver ? `<div><dt>VERSION</dt><dd>${esc(ver)}</dd></div>` : '',
-        b.date ? `<div><dt>RELEASED</dt><dd>${dateText(b.date)}</dd></div>` : '',
-        `<div><dt>SIZE</dt><dd>${size}</dd></div>`,
-        '<div><dt>NEEDS</dt><dd>Android 7.0 or newer</dd></div>',
-      ].filter(Boolean)
-    : [];
-  const facts = b
-    ? `<section class="sec sec-build" id="build" aria-labelledby="build-h"><div class="wrap narrow"><div class="buildcard"><div class="bc-head"><img src="${src('emblem.webp')}" alt="" width="64" height="64" loading="lazy" decoding="async"><div><p class="eyebrow">THIS BUILD</p><h2 id="build-h">WOLF ARENA${ver ? ` ${esc(ver)}` : ''}</h2></div></div><dl class="facts facts-${short.length}">${short.join('')}<div class="wide"><dt>FILE</dt><dd>${esc(b.name)}</dd></div><div class="wide"><dt>SHA-256</dt><dd><code class="sha">${shaText(b.sha256)}</code></dd></div></dl>${dlBig}</div></div></section>`
-    : '';
-  return `<!doctype html>
-<html lang="en">
-<head>
+// What the page offers: the current build with what it says of it, or null (nothing published, or
+// the manifest could not be read)
+function offerOf(m) {
+  const b = m?.cur;
+  if (!b) return null;
+  const ver = b.version || '';
+  const size = sizeText(b.size);
+  return { b, ver, size, label: `Download Wolf Arena${ver ? ` ${ver}` : ''} for Android, ${size}` };
+}
+
+// DOWNLOAD: a relative link to the file, so the browser saves it under its own name. The small one
+// of the top bar, or the big one with the version and the size.
+function download(d, big) {
+  const a = `<a class="btn btn-${big ? 'xl' : 's'}" href="${esc(d.b.name)}" download aria-label="${esc(d.label)}">${icon('i-down')}`;
+  if (!big) return `${a}DOWNLOAD</a>`;
+  return `${a}<span class="btn-t"><b>DOWNLOAD</b><small>${d.ver ? `${esc(d.ver)} · ` : ''}${d.size} · APK</small></span></a>`;
+}
+
+// nothing to download: a notice in the big DOWNLOAD's place
+function notice(down) {
+  const [title, text] = down
+    ? ['BACK IN A MOMENT', 'The download is not available right now. Try again in a minute.']
+    : ['NEW BUILD ON THE WAY', 'The download is being updated. Check again in a few minutes.'];
+  return `<p class="soon" role="status"><b>${title}</b><span>${text}</span></p>`;
+}
+
+function head() {
+  return `<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0e0b11">
+<meta name="theme-color" content="#0e0b12">
 <meta name="format-detection" content="telephone=no">
 <title>Wolf Arena · Download for Android</title>
 <link rel="icon" type="image/png" href="${src('icon.png')}">
 <link rel="preload" href="${src('bebas.woff2')}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="${src('rajdhani-700.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${src('site.css')}">
-</head>
-<body>
-${SPRITE}
-<a class="skip" href="#main">Skip to content</a>
-<header class="top"><div class="wrap top-in"><a class="brand" href="#top"><img src="${src('emblem.webp')}" alt="" width="36" height="36"><span>WOLF ARENA</span></a><nav class="nav" aria-label="On this page"><a href="#game">THE GAME</a><a href="#shots">SCREENSHOTS</a><a href="#install">INSTALL</a></nav>${dlTop}</div></header>
-<main id="main">
-<section class="hero" id="top" aria-labelledby="top-h">
-<picture class="hero-art"><source media="(max-width: 719px)" srcset="${src('hero-m.webp')}" width="1080" height="1080"><img src="${src('hero.webp')}" alt="A Wolf Arena fighter with his rifle raised in a container yard at sunset, the opponent waiting on a container behind him" width="1920" height="1080" fetchpriority="high"></picture>
+</head>`;
+}
+
+function topBar(d) {
+  return `<header class="top"><div class="wrap top-in"><a class="brand" href="#top"><img src="${src('emblem.webp')}" alt="" width="36" height="36"><span>WOLF ARENA</span></a><nav class="nav" aria-label="On this page"><a href="#game">THE GAME</a><a href="#shots">SCREENSHOTS</a><a href="#install">INSTALL</a></nav>${d ? download(d, false) : ''}</div></header>`;
+}
+
+function hero(d, down) {
+  return `<section class="hero" id="top" aria-labelledby="top-h">
+<picture class="hero-art"><source media="(max-width: 719px)" srcset="${src('hero-m.webp')}" width="1080" height="1080"><img src="${src('hero.webp')}" alt="A Wolf Arena fighter, ready for the next round" width="1920" height="1080" fetchpriority="high"></picture>
 <div class="wrap hero-in">
 <div class="hero-copy">
 <img class="hero-logo" src="${src('emblem.webp')}" alt="" width="132" height="132">
-<p class="eyebrow">FOR ANDROID${ver ? ` · VERSION ${esc(ver)}` : ''}</p>
+<p class="eyebrow">FOR ANDROID${d?.ver ? ` · VERSION ${esc(d.ver)}` : ''}</p>
 <h1 id="top-h">WOLF ARENA</h1>
-<p class="lede">Fast gunfights, one round at a time. Take on real players 1 vs 1, team up with friends, or play face to face on the same Wi-Fi.</p>
-${dlBig}
-<p class="fine"><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg>Android 7.0 or newer · <a href="#install">How to install</a></p>
+<p class="lede">Fast gunfights, one round at a time. Take on real players 1 vs 1, team up with your friends, or play the friend next to you with no internet.</p>
+${d ? download(d, true) : notice(down)}
+<p class="fine">${icon('i-phone')}Android 7.0 or newer · <a href="#install">How to install</a></p>
 </div>
 </div>
-</section>
-<section class="sec" id="game" aria-labelledby="game-h">
-<div class="wrap"><p class="eyebrow">THE GAME</p><h2 id="game-h">EVERY ROUND IS A DUEL</h2>
-<ul class="features">${FEATURES.map(([icon, title, text]) => `<li><svg class="fi" aria-hidden="true"><use href="#${icon}"/></svg><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join('')}</ul></div>
-</section>
-<section class="sec sec-shots" id="shots" aria-labelledby="shots-h">
-<div class="wrap"><p class="eyebrow">SCREENSHOTS</p><h2 id="shots-h">SEE IT IN ACTION</h2><p class="swipe" aria-hidden="true">Swipe for more, tap one to see it full size<svg class="ic"><use href="#i-arrow"/></svg></p></div>
-<ul class="gallery" tabindex="0" aria-label="Screenshots">${SHOTS.map(([name, caption, alt], i) => shot(name, caption, alt, i)).join('')}</ul>
-</section>
-${notes}
-<section class="sec" id="install" aria-labelledby="install-h">
-<div class="wrap"><p class="eyebrow">INSTALL</p><h2 id="install-h">INSTALL IN FOUR STEPS</h2>
-<ol class="steps">${STEPS.map(([title, text], i) => `<li><span class="num" aria-hidden="true">${i + 1}</span><h3>${esc(title)}</h3><p>${esc(i === 0 && !b ? STEP1_NONE : text)}</p></li>`).join('')}</ol>
-<div class="notes2">
-<aside class="callout"><svg class="ci" aria-hidden="true"><use href="#i-check"/></svg><div><h3>A WORD ON PLAY PROTECT</h3><p>Google Play Protect looks at every app that does not come from the Play Store, so it may offer to scan the game or say it does not know the developer. That is normal for a test build: tap More details, then Install anyway.${b ? ' The SHA-256 below lets you check that the file is ours.' : ''}</p></div></aside>
-<aside class="callout"><svg class="ci" aria-hidden="true"><use href="#i-update"/></svg><div><h3>UPDATING?</h3><p>Install the new file over the game you have: do not uninstall it first. Your profile, outfits and settings stay. Uninstalling deletes the game&#39;s data on the phone.</p></div></aside>
-</div></div>
-</section>
-${facts}
+</section>`;
+}
+
+function features() {
+  const items = FEATURES.map(([id, title, text]) => `<li class="card">${icon(id, 'feat-ic')}<h3>${esc(title)}</h3><p>${esc(text)}</p></li>`);
+  return section('game', 'THE GAME', 'HOW YOU PLAY', `<ul class="features">${items.join('')}</ul>`);
+}
+
+// A screenshot: shown at the width of the strip (or the grid), in the size of its three (640, 960,
+// 1200 px: dl/tools/make_site.py) that the screen needs, and a link to its 1200 px file, so a tap
+// opens it full size to read (the browser's own picture view: no script, nothing more loaded than
+// the picture itself). None is in the first view, so all are lazy: the browser fetches each when
+// the page is near it, and how near is its own choice. Chrome looks 1250 px ahead on a 4G-class
+// link but 2500 px on a slower one, and the strip starts about 1,400 to 1,600 px below a phone's
+// first screen: there a phone fetches all six with the page, which page.test.mjs keeps under the
+// owner's ~300 KB.
+function shot([name, caption, alt]) {
+  const big = src(`${name}.webp`);
+  const set = `${src(`${name}-s.webp`)} 640w, ${src(`${name}-m.webp`)} 960w, ${big} 1200w`;
+  return `<li><figure class="shot"><a class="shot-a" href="${big}"><img src="${big}" srcset="${set}" sizes="${SHOT_SIZES}" width="1200" height="554" alt="${esc(alt)}" loading="lazy" decoding="async">${icon('i-expand', 'shot-zoom')}</a><figcaption>${esc(caption)}</figcaption></figure></li>`;
+}
+
+function screenshots() {
+  const swipe = `<p class="swipe" aria-hidden="true">Swipe for more. Tap a picture to see it full size.${icon('i-arrow')}</p>`;
+  const strip = `<ul class="gallery" tabindex="0" aria-label="Screenshots">${SHOTS.map(shot).join('')}</ul>`;
+  return section('shots', 'SCREENSHOTS', 'SEE IT IN ACTION', swipe, { cls: 'sec-shots', after: strip });
+}
+
+// WHAT'S NEW: the build's notes (build.js has kept out any line with a money word); none, no section
+function whatsNew(d) {
+  if (!d || !d.b.notes.length) return '';
+  const notes = d.b.notes.map((n) => `<li>${esc(n)}</li>`).join('');
+  return section('new', 'UPDATE', `WHAT&#39;S NEW${d.ver ? ` IN ${esc(d.ver)}` : ''}`, `<ul class="notes">${notes}</ul>`, { narrow: true });
+}
+
+const callout = (id, title, text) => `<div class="callout">${icon(id, 'callout-ic')}<div><h3>${esc(title)}</h3><p>${esc(text)}</p></div></div>`;
+
+function install(d) {
+  const steps = STEPS.map(([title, text], i) => `<li class="card"><span class="num" aria-hidden="true">${i + 1}</span><h3>${esc(title)}</h3><p>${esc(i === 0 && !d ? STEP1_NONE : text)}</p></li>`);
+  const notes = callout('i-check', 'PLAY PROTECT WARNING?', d ? PLAY_PROTECT + PLAY_PROTECT_SHA : PLAY_PROTECT) + callout('i-update', 'UPDATING?', UPDATING);
+  return section('install', 'INSTALL', 'INSTALL IN FOUR STEPS', `<ol class="steps">${steps.join('')}</ol><div class="install-notes">${notes}</div>`);
+}
+
+// THIS BUILD: the short facts (4; a build of the first pack.sh has no date, a bare one no version
+// either: then the grid is told it has 3 or 2), then the file, its SHA-256 and DOWNLOAD again
+function buildCard(d) {
+  if (!d) return '';
+  const { b, ver } = d;
+  const short = [ver && ['VERSION', esc(ver)], b.date && ['RELEASED', dateText(b.date)], ['SIZE', d.size], ['NEEDS', 'Android 7.0 or newer']].filter(Boolean);
+  const facts = short.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  const file = `<div class="wide"><dt>FILE</dt><dd>${esc(b.name)}</dd></div><div class="wide"><dt>SHA-256</dt><dd><code class="sha">${shaText(b.sha256)}</code></dd></div>`;
+  return `<section class="sec sec-build" id="build" aria-labelledby="build-h">
+<div class="wrap narrow"><div class="build-card"><div class="build-head"><img src="${src('emblem.webp')}" alt="" width="64" height="64" loading="lazy" decoding="async"><div><p class="eyebrow">THIS BUILD</p><h2 id="build-h">WOLF ARENA${ver ? ` ${esc(ver)}` : ''}</h2></div></div><dl class="facts${short.length < 4 ? ` facts-${short.length}` : ''}">${facts}${file}</dl>${download(d, true)}</div></div>
+</section>`;
+}
+
+function legal() {
+  const part = (id, title, lines) => `<div class="card" id="${id}"><h3>${title}</h3><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
+  return section('legal', 'THE SMALL PRINT', 'TERMS AND PRIVACY', `<div class="legal">${part('terms', 'TERMS', TERMS)}${part('privacy', 'PRIVACY', PRIVACY)}</div>`, { narrow: true });
+}
+
+function footer() {
+  return `<footer class="foot"><div class="wrap foot-in"><p class="foot-brand"><img src="${src('emblem.webp')}" alt="" width="28" height="28" loading="lazy" decoding="async">WOLF ARENA</p><nav class="foot-nav" aria-label="The small print"><a href="#terms">Terms</a><a href="#privacy">Privacy</a></nav><p class="small">Fonts: Bebas Neue and Rajdhani, under the SIL Open Font License 1.1.</p></div></footer>`;
+}
+
+// m: the manifest ({cur, prev}) or null (nothing published, or o.down: it could not be read)
+export function renderPage(m, o = {}) {
+  const d = offerOf(m);
+  return `<!doctype html>
+<html lang="en">
+${head()}
+<body>
+${SPRITE}
+<a class="skip" href="#main">Skip to content</a>
+${topBar(d)}
+<main id="main">
+${hero(d, o.down)}
+${features()}
+${screenshots()}
+${whatsNew(d)}
+${install(d)}
+${buildCard(d)}
+${legal()}
 </main>
-<footer class="foot"><div class="wrap foot-in"><p class="foot-brand"><img src="${src('emblem.webp')}" alt="" width="28" height="28" loading="lazy" decoding="async">WOLF ARENA</p><p>A private test build. Please keep this link to yourself.</p><p class="small">Fonts: Bebas Neue and Rajdhani, under the SIL Open Font License 1.1.</p></div></footer>
+${footer()}
 </body>
 </html>
 `;

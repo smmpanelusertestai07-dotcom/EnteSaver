@@ -41,9 +41,9 @@ export async function handle(req, env, ctx, now) {
   } catch (e) {
     console.error('wa-dl: the manifest could not be read:', e && e.message ? e.message : String(e));
     if (rest !== '') return respond(503, 'Try again in a minute\n', 'text/plain; charset=utf-8', { 'retry-after': '60' });
-    return page(req, renderPage(null, now, { down: true }), 503);
+    return page(req, renderPage(null, { down: true }), 503);
   }
-  if (rest === '') return page(req, renderPage(m, now), 200);
+  if (rest === '') return page(req, renderPage(m), 200);
   return serveFile(req, env, ctx, m, rest, token, now);
 }
 

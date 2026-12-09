@@ -125,7 +125,7 @@ export async function bonusAll(cx) {
   const b = cx.body;
   const o = bonusOf(b);
   const op = opOf(b);
-  if (!Number.isSafeInteger(b.expect) || b.expect < 1) throw bad('expect', 'Press PREVIEW first.');
+  if (!Number.isSafeInteger(b.expect) || b.expect < 1) throw bad('expect', 'Press REVIEW first.');
   const tok = newTok();
   const db = cx.env.DB;
   const w = o.wallet === 'winning' ? o.amount : 0;

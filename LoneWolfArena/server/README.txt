@@ -37,7 +37,8 @@ FILES
                              session.js, password.js: logging in; db.js: the guarded change; home.js,
                              withdrawals.js, users.js, books.js, rooms.js, runtime.js, log.js: the
                              pages); ui/ the page itself (index.html, panel.css, panel.js, icon.svg,
-                             served by the Worker); tools/make_admin.mjs (an admin user);
+                             served by the Worker with the game's two fonts from dl/site/);
+                             tools/make_admin.mjs (an admin user);
                              tools/ui_smoke.mjs (an optional check in a real browser)
   dl/                        Worker "wa-dl": the private download site of the APK (DOWNLOAD SITE
                              below). dl/wrangler.toml (the KV binding of the APK's parts, the D1
@@ -89,8 +90,10 @@ TEST
   change, make_admin.mjs, every list, every change's effect on the wallets, the ledger, the states
   and the audit log (double taps, two admins at once, the money rules after each), a payment that
   comes after a DELETE, BONUS TO ALL with the one-time "Welcome bonus", the settings and wa-api
-  obeying them, names like <img src=x onerror=alert(1)> coming back as plain data, and HOME's
-  DOWNLOADS (also without migration 0010). For the download site: the secret path (the bare 404
+  obeying them, names like <img src=x onerror=alert(1)> coming back as plain data, HOME's
+  DOWNLOADS (also without migration 0010), the panel's look (the site's tokens, WCAG AA from them,
+  the game's fonts: admin/test/look.test.mjs) and its words (short, true, the game's names:
+  admin/test/panel.test.mjs). For the download site: the secret path (the bare 404
   everywhere else, the token compare, no token set), the headers on every answer, the page (every
   build field, no money word anywhere, no script, nothing from elsewhere, the token never in it),
   the APK (whole, HEAD, every Range edge: the first and the last byte, across part boundaries,
@@ -207,10 +210,12 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
 
 ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers
-  at a glance, BONUS TO ALL), WITHDRAWALS (DONE / REJECT), USERS (every player; ADD / MINUS coins,
+  at a glance, BONUS TO ALL), WITHDRAWALS (PAID / REJECT), PLAYERS (every player; ADD / MINUS coins,
   BLOCK, UNBLOCK, DELETE), TRANSACTIONS (everybody's coin history, the coin orders), ROOMS (FORCE
-  REFUND), SETTINGS (the runtime settings: the server and every phone with a game that reads them
-  obey within about a minute, no game update; phones on 1.13.0 or older read none of them and keep
+  REFUND), SETTINGS (the runtime settings, no game update: the server obeys within about 30 s, every
+  phone with a game that reads them within about 5 minutes, as it asks again every CFG_REFRESH_S
+  while its lobby shows, and the relay obeys chat_keep_h within an hour, at its hourly alarm; the
+  panel says so; phones on 1.13.0 or older read none of them and keep
   their own fees, packs and withdrawal amounts, and their packs are no longer sold, so they cannot
   buy coins until they update: SERVER.txt RUNTIME SETTINGS, OLD GAMES),
   ADMIN (the password, the sessions, the audit log). One Worker on the game's D1 database; it serves
@@ -284,7 +289,7 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     new account's bonus, and when RESTORE COINS then brings over an old account that had a welcome
     bonus (made with it, or given this "Welcome bonus" here, any case), the new account's own bonus
     goes back in the same step, from its DEPOSIT (COINS) only, never from WINNING (DIAMONDS). The
-    coin history shows "Welcome bonus taken back (one per player)", and the player's page in USERS
+    coin history shows "Welcome bonus taken back (one per player)", and the player's page in PLAYERS
     shows that row: Welcome bonus (one per player), DEPOSIT minus the bonus, "restored from" the
     old account (a link to its page, with its own welcome bonus). A bonus here with any other
     reason (a festival bonus) is not a welcome bonus and nothing takes it back. RESTORE COINS waits
@@ -325,9 +330,9 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
       password" get the same answer after the same work. An IP is kept only as a keyed hash.
     - CSRF: every API call needs the header X-WA-Admin: 1; a change is a POST with JSON and the
       panel's own Origin; a GET never changes anything. Every answer carries the CSP (the page's
-      own scripts, styles, images and calls only; never framed), nosniff, DENY, no-referrer, HSTS,
-      no-store and noindex. The page has no inline script or style and shows players' text only as
-      text.
+      own scripts, styles, fonts, images and calls only; never framed), nosniff, DENY,
+      no-referrer, HSTS, no-store and noindex. The page has no inline script or style and shows
+      players' text only as text.
     - Every change writes its audit row (who, when, what, before and after, the reason) in the same
       D1 batch as the change; a money change runs only where its audit row was written, once per op
       token, so a double tap or two admins pay or refund once. Nothing in the panel deletes the log.
@@ -355,11 +360,11 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
   The private page where players get the game: https://wa-dl.wolfarena.workers.dev/<TOKEN>/ (the
   game's name and emblem, the hero picture, six screenshots, what the game is, what is new, the
   current build with its version, size, date and SHA-256, one big DOWNLOAD, the Android install
-  steps), and the APK itself at /<TOKEN>/WolfArena-<version>.apk. Every other path answers the same
-  bare 404 "Not found". The page runs no script, loads nothing from anywhere else, sets no cookie,
-  has no share tags, keeps search engines out, and never talks about money (a build's notes are
-  checked too). The APK is in Workers KV (parts of 20 MiB and a manifest, written by pack.sh); the
-  page's pictures and fonts are in the Worker itself (dl/site/, about 540 KB).
+  steps, TERMS AND PRIVACY), and the APK itself at /<TOKEN>/WolfArena-<version>.apk. Every other
+  path answers the same bare 404 "Not found". The page runs no script, loads nothing from anywhere
+  else, sets no cookie, has no share tags, keeps search engines out, and never talks about money (a
+  build's notes are checked too). The APK is in Workers KV (parts of 20 MiB and a manifest, written
+  by pack.sh); the page's pictures and fonts are in the Worker itself (dl/site/, about 750 KB).
 
   THE LINK: TOKEN is a Worker secret, 32 to 128 of A-Z a-z 0-9 _ -, never written in a file. The
   first wa-dl had it as a plain variable ([vars]) in a wrangler.toml outside the repository: the
@@ -462,10 +467,13 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
   half-way counts a start only.
 
   THE PAGE'S PICTURES (dl/site/): dl/tools/make_site.py makes them from the game's own screenshots,
-  key art and emblem (nothing from anywhere else), and the fonts from the game's own; its header
-  says how to capture the screenshots again after the game has changed (tests/shots_site.gd and
-  tests/shots_results.gd play the screens with nothing about money on them). Then npm test
-  (dl/test/page.test.mjs: every file used, the page well under 1.5 MB, src/assets.js current).
+  key art and emblem (nothing from anywhere else), and the fonts from the game's own, in one
+  command; its header says how to capture the screenshots again after the game has changed
+  (tests/shots_site.gd and tests/shots_results.gd play the screens with nothing about money on
+  them). New pictures need no change to the page: it gives them their places and sizes, and the
+  words over the hero stay readable on any picture (design/SERVER.txt WEB LOOK). Then npm test
+  (dl/test/page.test.mjs: every file used, the page well under 1.5 MB, src/assets.js current, the
+  style sheet true to WEB LOOK).
 
 LIMITS TO KEEP IN MIND (free plan)
   - 100,000 Worker requests a day for the whole game; the lobby poll (every 20 s while the lobby is
@@ -480,12 +488,14 @@ LIMITS TO KEEP IN MIND (free plan)
   - Each smoke run makes 2 new accounts; one IP may make 20 a day (429 "accounts" after that).
   - wa-admin's calls count against the same 100,000 a day (a page is one or two calls). BONUS TO
     ALL is one batch of a few statements, whatever the number of players.
-  - wa-dl: a first visit to the page is about 13 requests (the page, its style sheet, two fonts,
-    the pictures) and 1 KV read, a later one 1 request (the browser keeps the rest a year); a
-    download is 1 request (a resume 1 more), 1 KV read for the manifest and 1 a part, and 2 D1 rows
-    written (the counter). Workers KV on the free plan: 1 GB in all (pack.sh keeps two builds),
-    100,000 reads, 1,000 writes and 1,000 deletes a day (pack.sh writes a build's parts and the
-    manifest: 5 for an 80 MB APK, and deletes the parts of the build that drops out).
+  - wa-dl: a first visit to the page is 6 requests (the page, its style sheet, two fonts, the hero
+    and the emblem; each screenshot one more when the page nears it, and on a slow link, where the
+    browser looks further ahead, all six come at once: 12) and 1 KV read, a later one 1 request (the
+    browser keeps the rest a year); a download is 1 request (a resume 1 more), 1 KV read for the
+    manifest and 1 a part, and 2 D1 rows written (the counter). Workers KV on the free plan: 1 GB in
+    all (pack.sh keeps two builds), 100,000 reads, 1,000 writes and 1,000 deletes a day (pack.sh
+    writes a build's parts and the manifest: 5 for an 80 MB APK, and deletes the parts of the build
+    that drops out).
 
 MONEY SAFETY (how it is built)
   - Every balance change and its ledger row are in one D1 batch (one transaction). The batch starts

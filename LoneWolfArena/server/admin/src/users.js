@@ -1,4 +1,4 @@
-// USERS: the list of every account (search, sort, paged), one account with everything about it, and
+// PLAYERS (the page #/users): the list of every account (search, sort, paged), one account with everything about it, and
 // the actions: ADD / MINUS coins, BLOCK, UNBLOCK, DELETE. Every action is a guarded change (db.js).
 import { HttpError, ok } from './http.js';
 import { GATED, HEX_RE, HOME, ID_RE, NEW_OP, PAGE, amountOf, bad, change, cursorOf, idRange, inrOf, newTok, opOf, page, stmt, textOf } from './db.js';
@@ -146,7 +146,7 @@ const answered = (res, extra) => ok({ again: res.state === 'again', ...extra });
 
 const confirmOf = (b) => {
   if (typeof b.confirm !== 'string' || b.confirm.length > 80 || b.confirm.trim() === '') {
-    throw bad('confirm', "Type the player's name (or the first 8 characters of the id) to confirm.");
+    throw bad('confirm', "Type the player's name or the first 8 characters of the id.");
   }
   return b.confirm.trim();
 };
@@ -189,9 +189,9 @@ export async function coins(cx) {
   );
   const a = await whyNot(db, id);
   if (res.state === 'no') {
-    if (a.closed && !a.blocked) throw new HttpError(409, 'moved', { msg: 'A recovery moved this account to another phone: change the coins of the new one.' });
+    if (a.closed && !a.blocked) throw new HttpError(409, 'moved', { msg: 'This player moved to a new phone: change the coins on the new account.' });
     const have = b.wallet === 'winning' ? a.win_coins : a.coins - a.win_coins;
-    throw new HttpError(409, 'low', { have, msg: `This player has only ${have} ${b.wallet === 'winning' ? 'WINNING (DIAMONDS)' : 'DEPOSIT (COINS)'}.` });
+    throw new HttpError(409, 'low', { have, msg: `This player has only ${have} ${b.wallet === 'winning' ? 'DIAMONDS' : 'COINS'}.` });
   }
   return answered(res, { deposit: a.coins - a.win_coins, winning: a.win_coins });
 }
@@ -222,8 +222,8 @@ export async function block(cx) {
   );
   if (res.state === 'no') {
     const a = await whyNot(db, id);
-    if (a.closed) throw new HttpError(409, 'state', { msg: a.blocked ? 'This player is blocked already.' : 'A recovery closed this account already.' });
-    throw bad('confirm', "That is not this player's name (or the first 8 characters of the id).");
+    if (a.closed) throw new HttpError(409, 'state', { msg: a.blocked ? 'This player is blocked already.' : 'This player moved to a new phone: block the new account.' });
+    throw bad('confirm', "That is not this player's name or the first 8 characters of the id.");
   }
   return answered(res, { state: 'blocked' });
 }
@@ -249,7 +249,7 @@ export async function unblock(cx) {
   );
   if (res.state === 'no') {
     const a = await whyNot(db, id);
-    throw new HttpError(409, 'state', { msg: a.closed ? 'A recovery closed this account: it cannot be opened again.' : 'This player is not blocked.' });
+    throw new HttpError(409, 'state', { msg: a.closed ? 'This player moved to a new phone: this account cannot be opened again.' : 'This player is not blocked.' });
   }
   return answered(res, { state: 'open' });
 }
@@ -319,20 +319,20 @@ export async function remove(cx) {
     const a = await whyNot(db, id);
     if (a.blocked) {
       throw new HttpError(409, 'blocked', {
-        msg: 'This player is blocked. A delete would let the phone start again at once as a new player (with the welcome bonus). To keep the player out, keep the block; to let the phone start again, UNBLOCK first, then DELETE.',
+        msg: 'No DELETE while blocked: the phone would come back at once as a new player, with the welcome bonus. To keep the player out, keep the block. To let the phone start fresh: UNBLOCK, then DELETE.',
       });
     }
-    if (a.active || a.hosting) throw new HttpError(409, 'busy', { msg: 'This player is in an open or running paid room: refund the room or wait for its end.' });
+    if (a.active || a.hosting) throw new HttpError(409, 'busy', { msg: 'This player is in a paid room: FORCE REFUND it or wait for it to end.' });
     if (a.pending && a.pending > cx.now - DAY) {
       throw new HttpError(409, 'orders', {
         until: a.pending + DAY,
-        msg: 'This player started a payment in the last 24 hours that may still come in: delete after that. (A payment that comes after a delete adds no coins: COIN ORDERS shows it as PAID, PLAYER DELETED, to refund by UPI.)',
+        msg: 'A coin payment from the last 24 hours may still come in: delete after that.',
       });
     }
     if (a.waiting > 0 && a.home === null) {
-      throw new HttpError(409, 'gone', { msg: 'The account this one moved to is gone, so its waiting withdrawals cannot go back: answer them first.' });
+      throw new HttpError(409, 'gone', { msg: 'Answer the waiting withdrawals first: the new account is gone, so their diamonds have nowhere to go.' });
     }
-    throw bad('confirm', "That is not this player's name (or the first 8 characters of the id).");
+    throw bad('confirm', "That is not this player's name or the first 8 characters of the id.");
   }
   return answered(res, { deleted: true });
 }

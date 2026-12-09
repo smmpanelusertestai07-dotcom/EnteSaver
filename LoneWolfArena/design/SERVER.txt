@@ -131,8 +131,8 @@ older read none of them: OLD GAMES below)
   any more, that player must update to buy first (1.12.0 has no WITHDRAW at all). A pack is
   never sold under one of the ids c10, c100, c500, c1000 again: the check of `packs` refuses
   them at any coins and price (src/config.js OLD_GAME_PACK_IDS), so the admin panel cannot save
-  one, and a row stored before that has one is bad (its default is in force). The admin panel's
-  SETTINGS page says this next to each of these settings.
+  one, and a row stored before that has one is bad (its default is in force). The admin panel
+  says this for each of these settings in its CHANGE sheet (at once, and again before YES).
 
 WALLETS (the contract's part A)
 - accounts.coins is the whole balance; accounts.win_coins is its WINNING part (paid match prizes,
@@ -573,13 +573,21 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
   secret (32 to 128 of A-Z a-z 0-9 _ -), never in a file or a test. Any other path, a wrong
   ADMIN_PATH, or no secret set: the same bare 404 "Not found" (the same body and headers);
   "/<ADMIN_PATH>" without its slash: 308 to the page. The page (ui/index.html, panel.css, panel.js,
-  icon.svg) is served by the Worker itself: no framework, no CDN, no request anywhere else; one
-  single-page app, phone first (from 360 px: a bottom bar HOME, WITHDRAWALS, USERS, MORE; from
-  900 px a side bar), in the game's colours (charcoal, its cyan for what can be pressed, amber for
-  money that needs the owner), with the game's words for the wallets: DEPOSIT (COINS) and WINNING
-  (DIAMONDS). Every change is asked in a sheet first (what will happen, then YES) and ends with a
-  message; the keyboard then stays where it was (the button pressed, or its copy on the page drawn
-  again, else the page title); its icons are its own inline SVGs (a <template> in index.html).
+  icon.svg, and the game's two fonts: the download site's own files dl/site/bebas.woff2 and
+  rajdhani-700.woff2, bundled once more) is served by the Worker itself: no framework, no CDN, no
+  request anywhere else; one single-page app, phone first (from 360 px: a bottom bar HOME,
+  WITHDRAWALS, PLAYERS, MORE; from 900 px a side bar), in the site's look (WEB LOOK: the same tokens;
+  the game's START gold for the main action of a view or a row, cyan for what can be pressed or is
+  chosen, the emblem's orange for what needs the owner, green for done, red for refused or
+  dangerous), with the game's words for the wallets: DEPOSIT (COINS) and WINNING (DIAMONDS). Every
+  change is asked in a sheet first (what will happen, then YES) and ends with a message (one at a
+  time: a new one takes the last one's place at once, so they never pile up over the page; on a
+  phone just above the bottom bar, never over it (one tap on a tab opens that page), in a sheet
+  just above its CANCEL and YES, never over them, and at the top when it would hide what has the
+  keyboard; gone after 4 seconds, a problem after 8, or at a tap, which its X shows; a copy says
+  only its button's check, and a screen reader the words); the keyboard then stays where it was
+  (the button pressed, or its copy on the page drawn again, else the page title); its icons are
+  its own inline SVGs (a <template> in index.html).
 - THE API: /<ADMIN_PATH>/api/<name>, JSON in and out ({ok: true, ...} / {ok: false, err, ...}); a GET
   reads, a POST changes. Every call needs the header X-WA-Admin: 1 (and, when the browser sends
   Sec-Fetch-Site, "same-origin"); a POST also an Origin equal to the panel's own and Content-Type
@@ -588,14 +596,14 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
   400 "bad" {field, msg}, 404 "none", 409 (see each change), 429 "slow" {wait} (with Retry-After),
   500 "server". A method or a name the API does not have: the bare 404.
 - EVERY ANSWER (the 404 too): Content-Security-Policy "default-src 'none'; script-src 'self';
-  style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self';
-  frame-ancestors 'none'", X-Content-Type-Options nosniff, X-Frame-Options DENY, Referrer-Policy
-  no-referrer, Strict-Transport-Security max-age=63072000; includeSubDomains, Cache-Control
-  no-store, X-Robots-Tag noindex, nofollow, noarchive, Cross-Origin-Opener-Policy and
+  style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none';
+  form-action 'self'; frame-ancestors 'none'", X-Content-Type-Options nosniff, X-Frame-Options DENY,
+  Referrer-Policy no-referrer, Strict-Transport-Security max-age=63072000; includeSubDomains,
+  Cache-Control no-store, X-Robots-Tag noindex, nofollow, noarchive, Cross-Origin-Opener-Policy and
   Cross-Origin-Resource-Policy same-origin, a Permissions-Policy that denies the camera, the
-  microphone, the location, payments and USB. The page has no inline script or style, and puts
-  every text from the database (players' names, UPI ids, notes, reasons, the notice) into the page
-  only as text, never as markup.
+  microphone, the location, payments and USB. The page has no inline script or style, and puts every
+  text from the database (players' names, UPI ids, notes, reasons, the notice) into the page only as
+  text, never as markup.
 - LOGIN: admin_users; there is no default user and no built-in password: admin/tools/make_admin.mjs
   (the name and the password from the environment or stdin, never the command line) prints the
   INSERT for `wrangler d1 execute`; the same name again sets a new password. Name: 3 to 32 of a-z 0-9
@@ -647,7 +655,8 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
     last day it was downloaded, as the start of that IST day in ms; null while the table downloads is
     not there: migration 0010 not applied). The page shows DOWNLOADS (today and the last 7 days:
     finished, and started; the newest build: its version and downloads since its first day) only
-    when downloads is not null.
+    when downloads is not null. NEEDS YOU comes first, then AT A GLANCE; on a phone MONEY IN THE
+    GAME and DOWNLOADS are one card each, a row for each number.
   BONUS TO ALL (on HOME): GET bonus/preview?amount=&wallet=&reason=&once= -> {count, total}; POST
     bonus {amount 1..10000, wallet: deposit (default) | winning, reason 1..80, once, expect, op} ->
     {again, count, total}. One set-based batch for every open account (closed = 0: neither blocked
@@ -672,13 +681,13 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
     request still 'requested' is answered, once: else 409 "state" {state, by}. A rejected
     request's coins go to the account the player's coins are in now: the account itself or, after
     a recovery, the end of its moved_to chain (at most 8 hops); when that account is gone, 409
-    "gone" (only DONE is left). The game's /v1/tx shows the state and the note.
-  USERS: GET users?q=&sort=seen|deposit|winning|created -> {list, next, count}: every account,
-    newest activity first (or by coins), with DEPOSIT (COINS), WINNING (DIAMONDS), created, last
-    seen, version and state (open | blocked | moved); q: a part of the name (any case) or the start
-    of the id. GET user?id= -> the account (with bought_inr: its BOUGHT total, "60.00": POST
-    /v1/withdraw, BOUGHT), the account it was moved from, its withdrawals, orders, rooms, the
-    audit rows about it and its ledger (gifts both ways); for a deleted account, when and why. The
+    "gone" (only PAID is left). The game's /v1/tx shows the state and the note.
+  PLAYERS (#/users): GET users?q=&sort=seen|deposit|winning|created -> {list, next, count}: every
+    account, newest activity first (or by coins), with DEPOSIT (COINS), WINNING (DIAMONDS), created,
+    last seen, version and state (open | blocked | moved); q: a part of the name (any case) or the
+    start of the id. GET user?id= -> the account (with bought_inr: its BOUGHT total, "60.00": POST
+    /v1/withdraw, BOUGHT), the account it was moved from, its withdrawals, orders, rooms, the audit
+    rows about it and its ledger (gifts both ways); for a deleted account, when and why. The
     account's waiting {count, amount, to, to_name}: its withdrawals still 'requested' and the
     account their coins would go back to (the end of its moved_to chain, null when that one is
     gone), so the DELETE sheet shows all a delete writes off: WINNING + the waiting ones when they
@@ -705,8 +714,8 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
       (THE PLAYER MAY READ IT); the day's limits (gifts, withdrawal requests, orders) and RESTORE
       COINS' welcome bonus rule count only the new account's own rows. A payment that still comes
       after the delete (an older pending order, or a failed one TranzUPI turns to SUCCESS) adds no
-      coins: the order becomes 'orphan' (BUY COINS), shown on HOME and in the orders as PAID,
-      PLAYER DELETED, to refund by UPI with its UTR.
+      coins: the order becomes 'orphan' (BUY COINS), shown on HOME (PAYMENTS TO REFUND) and in the
+      orders as TO REFUND, to refund by UPI with its UTR.
     confirm (BLOCK and DELETE): the player's name (any case) or the first 8 characters of the id,
       checked in the batch's gate; else nothing happens (409).
   TRANSACTIONS: GET ledger?pid=&q=&kind=&from=&to=&ref=&before= -> {list, next}: the ledger of
@@ -724,7 +733,10 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
   SETTINGS: GET settings -> {list: [{key, value (in force), def, stored, bad, at, by}]}. POST
     settings {key, value, reason?, op}: the value is checked by the loader's own check (400 "bad"
     {field: "value", msg} says what is allowed) and stored as checked; POST settings/reset {key, op}
-    deletes the row (the default again). Every phone follows within about 30 s (RUNTIME SETTINGS).
+    deletes the row (the default again). The server follows within about 30 s (RUNTIME SETTINGS), a
+    phone within about 5 minutes (its game asks every CFG_REFRESH_S while the lobby shows, every
+    CFG_MAINT_S during a maintenance), the relay's chat_keep_h within an hour (its hourly alarm):
+    the page says so (SETTINGS, the message after a save, CHAT KEPT FOR).
   ADMIN: the password change, the sessions, and GET log?action=&target=&before= -> the audit log,
     newest first, with the player each row is about.
 - BLOCK: closed = 1 and blocked = 1. The API answers every signed call 403 "blocked"; the relay
@@ -761,28 +773,52 @@ server/README.txt DOWNLOAD SITE)
   base-uri 'none'; form-action 'none'; frame-ancestors 'none'" (no script at all); every other
   answer "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox".
   The page: Cache-Control no-store.
-- THE PAGE (dl/src/page.js; dark, in the game's colours and its own fonts; from 360 px wide to a
-  desktop): the emblem and the name, the hero picture (the game's key art; a square crop on a
-  phone), what the game is, the features in short lines, 6 screenshots (a fight, the squad lobby,
-  picking the gun, victory, the match results, the wardrobe: each with a caption and a description,
-  and a link to its 1200 px file, so a tap opens it full size to read: the browser's own picture
-  view, under the same CSP, so its own centring styles are refused and the picture sits at the
-  top), WHAT'S NEW (the build's notes), the current build (version, size as Android shows it: 1 MB =
-  1,000,000 bytes, the date in India, the SHA-256) with one DOWNLOAD (a relative link to the file),
-  and how to install on Android (let the browser install unknown apps, what the Play Protect warning
-  means, installing over the old version keeps the progress). One HTML document with a robots meta;
-  no script, no inline style, no share tags (Open Graph, Twitter), no canonical link, no web app
-  manifest; nothing from anywhere else; every address relative, so the token is never written in
-  it, and nothing on it depends on who asks. The page and everything it loads: well under 1.5 MB
-  (0.15 to 0.4 MB, by the screen). Nothing published yet, or a manifest that cannot be used: the
-  page says a build is on the way, with no download; KV down: it says to try again in a minute
-  (503, Retry-After 60). Either way the first install step points at that notice instead of a
-  DOWNLOAD button, and the Play Protect box names no SHA-256.
+- THE PAGE (dl/src/page.js; its look: WEB LOOK; from 320 px wide to a desktop): a top bar (the
+  emblem and the name, the parts of the page from 900 px, a small DOWNLOAD; under 360 px the name
+  only for screen readers), the hero (the game's key art, a square crop on a phone; the name, what
+  the game is, DOWNLOAD: all in the first view of a phone with its browser's bars and of a laptop,
+  as the picture gives up height to them; on a short screen, up to 700 px tall and under 960 px
+  wide, a 16:9 phone or one held sideways, the hero's emblem goes, as the top bar has one), the
+  features in short lines (in the game's own words and true to it: its rules, first to five rounds
+  and a gun pick every two, and its names are read from scripts/ by the test; no gun or outfit is
+  named or counted, as those change), 6 screenshots (a fight, the squad lobby, picking the gun,
+  victory, the match results, the wardrobe: each with a caption and a description of the kind of
+  screen, never of what is on it, as the pictures are remade, and a link to its 1200 px file, so a
+  tap opens it full size to read: the browser's own picture view, under the same CSP, so its own
+  centring styles are refused and the picture sits at the top), WHAT'S NEW (the build's notes), the
+  current build (version, size as Android shows it: 1 MB = 1,000,000 bytes, the date in India, the
+  SHA-256) with one DOWNLOAD (a relative link to the file), how to install on Android (let the
+  browser install apps: Allow from this source, on Android 7 Unknown sources; what Play Protect may
+  say; installing over the old version keeps everything), and TERMS AND PRIVACY, which the footer
+  links to: a private test build for your own use, not to be shared (the link or the file), as it
+  is; when you play, the game's own Terms of Use and Privacy Notice apply (in the game under
+  SETTINGS > ACCOUNT: the test checks the game still has them there); the site keeps only the
+  download count per build and per day (THE COUNTER), nothing about who (like any website it sees
+  the IP address while it sends the page or the file, and keeps none: its code never reads it, nor
+  the user agent, a cookie or the language), no cookies, ads or trackers, and the page is not in
+  search engines. One HTML document with a robots meta; no script, no inline style, no share tags
+  (Open Graph, Twitter), no canonical link, no web app manifest; nothing from anywhere else; every
+  address relative, so the token is never written in it, and nothing on it depends on who asks.
+  LIGHT FOR A SLOW PHONE: the first view (the page, its style sheet, both fonts, preloaded, the hero
+  and the emblem) is 6 requests, about 100 KB on a phone and about 75 KB as sent (Cloudflare
+  compresses the page and its style sheet). The screenshots are not in it, so they are lazy
+  (loading="lazy"): the browser fetches each when the page is near it, by its own measure. Chrome
+  looks 1250 px ahead on a 4G-class link, so there they wait for a scroll, but 2500 px on a slower
+  one (DevTools' Slow 4G too), and the strip starts about 1,400 to 1,600 px below a phone's first
+  screen: there all six come with the page, 12 requests and about 275 KB, still under 300 KB
+  (page.test.mjs keeps it so). Each is the smallest of its three sizes (640, 960, 1200 px) that is
+  sharp where it is shown (sizes: as site.css lays the strip out), so a 1080p phone takes the 960 px
+  ones (the 640 px ones would halve those bytes but look soft there). The page and everything it
+  loads: well under 1.5 MB. Nothing published yet, or a manifest that cannot be used: the page says
+  a build is on the way, with no download; KV down: it says to try again in a minute (503,
+  Retry-After 60). Either way the first install step points at that notice instead of a DOWNLOAD
+  button, and the Play Protect box names no SHA-256.
   NO MONEY TALK: the game has paid features, and a page that promotes a money game is not allowed.
   The page presents the game as a game (the arena, the modes, the outfits, friends) and never
   mentions coins, diamonds, prizes, cash, rupees, withdrawals, earning, payments, bonuses or gifts,
   nor the game's own words for its paid parts (WINNING, balance, deposit, entry fee, prize pool,
-  pot, refund, buy, shop, top-up ...): build.js MONEY_RE is checked against every word of it
+  pot, refund, buy, shop, top-up ...): build.js MONEY_RE is checked against every character of the
+  page in every state, its head, attributes and tags included, and the style sheet may add no text
   (dl/test/page.test.mjs); a note line with such a word is never shown, a version with one is
   replaced by the x.y.z of the name, and a name with one is no build; pack.sh refuses all three,
   and before it stores anything it shows the notes as the page will and asks for a yes.
@@ -844,6 +880,73 @@ server/README.txt DOWNLOAD SITE)
   --test-clear a build's. pack.sh --test prints the link on its stdout alone; no pack.sh run reads
   "t" back (--test-clear deletes it unread) or shows any part of a KV value in an error. A test
   link is only for the integrator's phones: never shared, never written down.
+
+WEB LOOK (the download site's look: dl/site/site.css, its tokens the :root there; one system for
+the web pages, so the site, the admin panel and the game look like one product)
+- FROM THE GAME: dusk purple-black surfaces (the game's page ramp, scripts/ui.gd); the game's START
+  gold for the one main action, DOWNLOAD, and nothing else; the neon cyan of the owner's concept art
+  for what can be pressed or is pointed at (links, the focus ring, labels, icons); the emblem's
+  orange (ember) for glow and for notes. Bebas Neue for titles and Rajdhani Bold for labels and
+  buttons (the game's own fonts, SIL OFL, WOFF2 subsets in dl/site/), the phone's own font for
+  reading. The admin panel (admin/ui/panel.css) takes the same tokens, names and values, adding
+  only its state colours in the same naming and the sizes of its frame (ADMIN PANEL LOOK below).
+- THE TOKENS. Surfaces: --bg #0e0b12 (the page; also its theme-color, the browser's own bar),
+  --bg-2 #151019 (the screenshots' band), --card #1b1522 and --card-2 #241c2d (a box: a feature, a
+  step, TERMS, PRIVACY, the build card), --sunk (black at 28%: a fact in the build card), --line and
+  --line-2 (white at 8% and 14%: edges); over a picture, the page colour at 0, 20, 70, 84 and 94%
+  (--clear, --veil, --shade, --scrim, --deep). Text: --text #f7f7f5 (titles, numbers),
+  --text-2 #d8d4de (reading), --text-3 #aaa4b5 (small print). DOWNLOAD: --gold #f9bf06 between
+  --gold-hi #ffd84d and --gold-lo #f0b000, --gold-edge #bc8200 (its pressed edge), its words
+  --gold-ink #12110d (--gold-ink-2 at 80% for its small line), --gold-shine, --gold-glow.
+  --cyan #45d6f4, --cyan-hi #8ae6f9 (under a mouse), --cyan-soft and --cyan-line (10% and 34%: an
+  icon's tile). --ember #f08a24, --ember-soft, --ember-line, --ember-glow (8, 32 and 30%). Type:
+  --font-title, --font-ui, --font-body, --font-mono (the SHA-256); sizes --fs-xs 13, --fs-s 14,
+  --fs-m 16 (reading), --fs-l 18, --fs-xl 20, --fs-h4 22, --fs-h3 26 px, --fs-h2 40 to 64 px and
+  --fs-h1 64 to 136 px (with the width, and the title never more than 15% of the screen's height, so
+  DOWNLOAD stays in the first view); letter spacing --track-title, --track-brand, --track-ui
+  (buttons), --track-label (labels). Space: --s-1 to --s-20, steps of 4 px (4, 8, 12, 16, 20, 24,
+  32, 40, 48, 64, 80). Shapes: radii --r-sm 10, --r 14, --r-lg 18, --r-xl 24 px (or a circle);
+  shadows --shadow-1 (a box), --shadow-2 (a picture, the build card), --shadow-text (the title);
+  --tap 44 px. The page: --wrap 1180 px, --narrow 860 px (a part to read, on the same left edge as
+  the rest), --bar 60 px (the top bar), --hero-lift and --hero-words (the hero on a phone: how far
+  its words reach up into its picture, and the room they and DOWNLOAD need under it).
+- THE RULES (dl/test/page.test.mjs THE WEB LOOK checks each): outside :root, no colour, font, font
+  size, letter spacing, space (margin, padding, gap) or radius that is not a token; every token used
+  is set, and every token set is used; the page and the style sheet name the same classes. Contrast,
+  WCAG 2 AA, computed from the tokens: every text colour (--text, --text-2, --text-3, --cyan,
+  --cyan-hi, --ember) 4.5:1 or more on every surface the page has, and on --scrim over white, the
+  brightest a picture can be; so wherever words lie on a picture it is --scrim or darker there (a
+  phone: the hero picture's foot, as far as --hero-lift; a wide screen: its right half, where the
+  words' column is), and any new picture keeps them readable. The lowest on a plain surface
+  (--card-2): --text-3 6.8:1, --ember 6.5:1, --cyan 9.5:1; on --scrim over white 5.2, 5.0 and 7.3:1;
+  DOWNLOAD's words 9.8:1 or more on its gold (its small line 6.6:1); the focus ring (3 px of --cyan,
+  3 px off the element) 9.5:1 or more against the page. The hero's fade from --clear to --scrim is
+  never shorter than --s-12 on any screen under 960 px (the 160 px picture of a phone held sideways
+  too), so it never shows as a hard line across the picture. Every link at least 44 px tall and wide
+  (--tap), by its min-height and min-width (the brand too, its emblem alone under 360 px); hover
+  styles only where there is a mouse (@media (hover: hover)), so a tap on a phone leaves no colour
+  behind; with prefers-reduced-motion no smooth scrolling and no transition; no animation. No layout
+  shift: every picture has its width and height, the fonts are preloaded. Icons: one SVG sprite in
+  the page (<symbol>s on a 24 px grid, round strokes, currentColor), never a picture file or an icon
+  font.
+- ADMIN PANEL LOOK (admin/test/look.test.mjs checks each): the site's tokens with the site's values,
+  and only these of its own: --good #73e680 (done, paid, on: the game's green), --bad #ff7468
+  (refused, blocked: the game's red, lighter for words on the dark), each with its -soft (12%) and
+  -line; --bad-fill #c0392b (the danger button, --text on it 5.1:1); --ember-ink (the number of
+  withdrawals waiting on --ember); --gold-soft, --violet, --violet-soft (a player's initial, with
+  --cyan, --ember and --good); --shadow-3 (what floats: a message, a sheet); --r-pill, --tap-lg
+  (48 px buttons and fields), --side, --tabbar, --safe-b (the frame). The same rules as the site's
+  (tokens only outside :root; every token used is set and used; hover only for a mouse; one focus
+  ring, 3 px of --cyan, never taken away; a field's hugs its edge), and every class the style sheet
+  names is one the page draws. Gold is the main action of a view or of a row (LOG IN, REVIEW, YES,
+  a request's PAID); titles in Bebas Neue (the page in the top bar, a sheet), labels, buttons,
+  tabs and badges in Rajdhani Bold, sentences, names and numbers in the phone's font (its digits
+  line up; it has the rupee sign). Contrast from the tokens on the panel's surfaces (the page, the
+  side and tab bars, a card, a sheet, a field, a chosen tab, NEEDS YOU, a done or refused note):
+  every text colour 4.5:1 or more; the lowest on a card: --bad 6.8, --ember 7.1, --text-3 7.4:1.
+  Its few animations (a busy button's ring, the loading shapes, the progress line, a message or a
+  sheet coming in) all stop with prefers-reduced-motion. The mark (index.html i-mark, icon.svg on
+  --bg) is the game's emblem in its own orange.
 
 CLIENT (the game)
 - ServerApi (autoload "Server"): one queue, one request at a time, 8 s timeout, signs with Cloud.
