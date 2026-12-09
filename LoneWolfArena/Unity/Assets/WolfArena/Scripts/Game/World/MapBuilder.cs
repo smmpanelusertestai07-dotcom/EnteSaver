@@ -1,7 +1,8 @@
 // World lane: scripts/map_builder.gd at the pin 19eeff1 (lanes/world.txt STEP 1d: the layout, every collider, the
 // merged meshes, the API arena.gd uses; STEP 1e: the prop sets drawn from their GLBs, the graphics levels; STEP 1f: the
-// environment's look, MapLook; STEP 1g bakes the navigation mesh). Goldens/World/map_dump.json, Godot's own build of this map
-// read back from its node tree, is what Tests/Game/World/MapBuilderTests.cs compares.
+// environment's look, MapLook; STEP 1g: the navigation mesh, MapNavMesh). Goldens/World/map_dump.json, Godot's own build of
+// this map read back from its node tree, is what Tests/Game/World/MapBuilderTests.cs compares (nav_dump.json, Godot's bake
+// of its navigation mesh, MapNavMeshTests.cs).
 // '"CARGO CAGE": an original indoor warehouse duel arena (42 x 30 m hall, 9 m corrugated walls, pitched roof on steel
 // trusses with hanging fluorescent tubes). Spawn alcoves sit in the middle of both short walls; the layout has
 // 180-degree rotational symmetry (every piece of the west half is repeated rotated about the hall centre), so both
@@ -13,9 +14,9 @@
 // container colours), static pieces are merged per material (see map_kit.gd); roof, ceiling, trusses and lamps live
 // on visual layer 2 so the top-down minimap camera (cull mask 1) sees the floor plan.'
 // The port keeps Godot's numbers and maths in Godot space (GodotXform) and converts where a Unity Transform or mesh is
-// written (GodotSpace). The Unity tree: Root "Map" under the parent holds "Navigation" (the box colliders the
-// navigation mesh bakes from, as Godot's NavigationRegion3D), "Decor" (the spawn barriers' colliders, then the
-// batches "Batch_<name>", then the prop sets "Props_<set>"), "Sun" and "Fill". Every collider is on Layers.World
+// written (GodotSpace). The Unity tree: Root "Map" under the parent, with the region's MapNavMesh, holds "Navigation" (the
+// box colliders the navigation mesh bakes from, as Godot's NavigationRegion3D), "Decor" (the spawn barriers' colliders,
+// then the batches "Batch_<name>", then the prop sets "Props_<set>"), "Sun" and "Fill". Every collider is on Layers.World
 // (map_builder.gd _body: Fighter.LAYER_WORLD); a renderer is on the Unity layer of its Godot visual layer
 // (MapKit.UnityLayer).
 using System;
@@ -90,6 +91,10 @@ namespace WolfArena.Game.World
         Dictionary<string, MeshRenderer[]> setRenderers = new Dictionary<string, MeshRenderer[]>(StringComparer.Ordinal);
 
         public GameObject Root { get; private set; }
+        /// map_builder.gd `nav`, the NavigationRegion3D: its NavigationMesh and its bake, on Root. Built unbaked, as Godot's:
+        /// the arena bakes it after the build (arena.gd: map.nav.bake_finished.connect(_on_nav_baked);
+        /// map.nav.bake_navigation_mesh(true)), here Nav.BakeFinished += ...; Nav.Bake(true).
+        public MapNavMesh Nav { get; private set; }
         public Light Sun { get; private set; }
         /// map_builder.gd `fill`: the weak shadowless counter-light.
         public Light Fill { get; private set; }
@@ -125,8 +130,26 @@ namespace WolfArena.Game.World
                 throw new InvalidOperationException("WolfArena: MapBuilder.Build runs once");
             Root = new GameObject("Map") { layer = Layers.World };
             Root.transform.SetParent(parent, false);
-            // the navigation region: what its mesh is baked from (STEP 1g) is every collider under it
+            // the navigation region: its mesh is baked from every collider under it
             nav = Child("Navigation");
+            Nav = Root.AddComponent<MapNavMesh>();
+            Nav.Setup(nav, new NavMeshSettings
+            {
+                ParsedGeometryType = NavMeshSettings.ParsedGeometry.StaticColliders,
+                GeometryCollisionMask = 1u,                    // Fighter.LAYER_WORLD
+                AgentRadius = 0.5f,
+                AgentHeight = 1.75f,
+                AgentMaxClimb = 0.25f,
+                AgentMaxSlope = 40.0f,
+                // Unreachable islands (roofs of containers without a ramp, crate tops) are dropped so the bot never picks
+                // a destination it cannot walk to.
+                RegionMinSize = 22.0f,
+                FilterLowHangingObstacles = true,
+                // (no ledge filter: at 0.25 m cells it rejects every slope steeper than ~26 degrees)
+                FilterWalkableLowHeightSpans = true,
+                FilterBakingAabbPosition = V(-HX - AL_D - 1.0, -1.0, -HZ - 1.0),
+                FilterBakingAabbSize = V((HX + AL_D + 1.0) * 2.0, 7.5, (HZ + 1.0) * 2.0),
+            });
             deco = Child("Decor");
             BuildEnvironment();
             ConfigureSets();
@@ -168,6 +191,8 @@ namespace WolfArena.Game.World
             if (lookOn)
                 MapLook.Clear();
             lookOn = false;
+            if (Nav != null)
+                Nav.Clear();             // off the navigation map now, not at the end of the frame (Destroy in play)
             Kill(Root);
         }
 
