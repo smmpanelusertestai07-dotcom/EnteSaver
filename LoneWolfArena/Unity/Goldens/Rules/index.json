@@ -1,0 +1,25 @@
+{
+"about": "Each golden file of Goldens/Rules and how many cases (rows) it holds, and the SHA-256 of each Godot file they come from (when one changes at a pin move, regenerate). Total: 8479.",
+"godot": "4.7.2.stable.official.ed1daf0bf",
+"pin": "19eeff1",
+"maker": "Goldens/Rules/make_rules.gd",
+"files": [
+["room_rules.json",1878],
+["team_referee.json",966],
+["round_rules.json",5075],
+["secure_num.json",560]
+],
+"sources": [
+["scripts/room_rules.gd","12fc65177878b56960cdcb42331ed1d9732842ca3d8a286ffc828f410416eff1"],
+["scripts/team_referee.gd","9ed5d5e164cce3da897b0cf2a31c42d43af0b7ca601284334a1f7b4d3f6d1cbf"],
+["autoload/game.gd","0fa18100e5a34a2dcee56164b4399a10157ebe96e7fc6424f830873ef6fb5124"],
+["scripts/weapons.gd","86b1a5d33c3247beb81d9bf035ba8add218754f158ac1c6e518e75276406e66d"],
+["scripts/round_rules.gd","4e2b85ff28c4bf3167b08d2f31fb55f2fb67f914bb8d3bfc3e7f7caa15e353b0"],
+["scripts/arena.gd","9f3b245ef4a5bd8841a8fc6f93270b8786b4bd672ca41f52b1337719978c3dd2"],
+["scripts/map_builder.gd","5551d044cbdd21a6afa02ee082b50e40e6b5a7e7d978bc2f710a7642b013d268"],
+["scripts/hud_minimap.gd","ae13fe0c6b5433bb0c63d637cb4ad372a44374a95f8adfc2a7fe6b5d1577258c"],
+["scripts/hud_draw.gd","0142a57e7a778d3cc1a5c192959f0cdb2d3c12d74c5320509ec4acd12bb0eff3"],
+["scripts/secure_num.gd","3af46660dd4384f7a7afd6f62d14056a5fdd4ec9687af1e8c27b6b9325a2f2aa"],
+["autoload/guard.gd","15b21728f59e92636d0d0daaba24fb9125403bf0298e00b106654778cd3aa812"]
+]
+}

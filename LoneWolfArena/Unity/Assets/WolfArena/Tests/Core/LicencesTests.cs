@@ -1,0 +1,175 @@
+// Licences.txt against the code (PLAN 5: whoever adds a part made by others adds its entry in the same commit).
+// Every third-party part of WolfArena.Core's Godot runtime (GodotNotices.Parts) is in Licences.txt with its
+// licence and every copyright line; every licence and every copyright holder a Scripts/Core or Scripts/Core.Rules
+// header names is one of those parts' (so a file ported with a new licence or a new holder fails here until
+// GodotNotices.cs and Licences.txt have it); and the Unicode License v3 text the notice prints is whole.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+
+namespace WolfArena.Core.Tests
+{
+    [TestFixture]
+    public sealed class LicencesTests
+    {
+        // Assets/WolfArena: found from the test assembly's folder (dotnet) or the current one (Unity: the project
+        // folder) by walking up, as Goldens finds Goldens/Core.
+        static string WolfArenaFolder()
+        {
+            var starts = new[] { TestContext.CurrentContext.TestDirectory, Directory.GetCurrentDirectory(), AppContext.BaseDirectory };
+            foreach (string start in starts)
+            {
+                if (string.IsNullOrEmpty(start)) continue;
+                for (var dir = new DirectoryInfo(start); dir != null; dir = dir.Parent)
+                {
+                    string candidate = Path.Combine(dir.FullName, "Assets", "WolfArena");
+                    if (File.Exists(Path.Combine(candidate, "Licences.txt"))) return candidate;
+                }
+            }
+#if UNITY_5_3_OR_NEWER && !UNITY_EDITOR
+            Assert.Ignore("a player has no Assets folder: Licences.txt is checked in the Editor and under dotnet");
+#endif
+            throw new FileNotFoundException("Assets/WolfArena/Licences.txt is not above the test folder or the current folder");
+        }
+
+        // One space for every run of white space, so a wrapped line reads as one.
+        static string Flat(string text) => Regex.Replace(text, @"\s+", " ").Trim();
+
+        static string LicencesTxt() => Flat(File.ReadAllText(Path.Combine(WolfArenaFolder(), "Licences.txt"), Encoding.UTF8));
+
+        // A source file's leading comment, its "//" taken off, as one line.
+        static string Header(string path)
+        {
+            var sb = new StringBuilder();
+            foreach (string line in File.ReadAllLines(path, Encoding.UTF8))
+            {
+                string t = line.TrimStart();
+                if (!t.StartsWith("//", StringComparison.Ordinal)) break;
+                sb.Append(t.Substring(2)).Append(' ');
+            }
+            return Flat(sb.ToString());
+        }
+
+        static IEnumerable<string> CoreSources()
+        {
+            string scripts = Path.Combine(WolfArenaFolder(), "Scripts");
+            foreach (string area in new[] { "Core", "Core.Rules" })
+            {
+                string dir = Path.Combine(scripts, area);
+                if (!Directory.Exists(dir)) continue;
+                foreach (string path in Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories))
+                {
+                    if (Path.GetFileName(path) == "GodotNotices.cs") continue;
+                    yield return path;
+                }
+            }
+        }
+
+        // The holders named in the parts' copyright lines: "Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur"
+        // gives "Juan Linietsky" and "Ariel Manzur" ("Inc." and other short words are left out).
+        static List<string> Holders()
+        {
+            var holders = new List<string>();
+            foreach (GodotNotices.Part part in GodotNotices.Parts)
+            {
+                foreach (string line in part.Copyright)
+                {
+                    string rest = Regex.Replace(line, @"^Copyright\s*(\(c\))?\s*([0-9]{4}(-([0-9]{4}|present))?)?\s*", "");
+                    foreach (string name in rest.Split(new[] { ',', '(', ')' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        string n = name.Trim();
+                        if (n.Length >= 6) holders.Add(n);
+                    }
+                }
+            }
+            return holders;
+        }
+
+        // The licence names a header can give, each matched as a word: a header naming one must have a part whose
+        // licence names it too.
+        static readonly string[] LicenceWords =
+        {
+            "MIT", "Expat", "Apache", "BSD", "Tcl", "Unicode License", "GPL", "LGPL", "MPL", "zlib", "Boost", "CC0",
+            "CC-BY", "OFL", "ISC", "Unlicense", "public domain",
+        };
+
+        [Test]
+        public void EveryGodotRuntimePartIsInLicencesTxt()
+        {
+            string licences = LicencesTxt();
+            Assert.That(GodotNotices.Parts.Length, Is.GreaterThan(0));
+            foreach (GodotNotices.Part part in GodotNotices.Parts)
+            {
+                Assert.That(licences.Contains(Flat(part.Licence)), part.Name + ": Licences.txt does not name its licence " + part.Licence);
+                foreach (string line in part.Copyright)
+                {
+                    Assert.That(licences.Contains(Flat(line)), part.Name + ": Licences.txt does not have its copyright line \"" + line + "\"");
+                }
+                foreach (string file in part.Files.Split(' '))
+                {
+                    if (!file.EndsWith(".cs", StringComparison.Ordinal)) continue;
+                    Assert.That(licences.Contains(file), part.Name + ": Licences.txt does not name " + file);
+                    Assert.That(File.Exists(Path.Combine(WolfArenaFolder(), "Scripts", "Core", "Godot", file)), part.Name + ": no Scripts/Core/Godot/" + file);
+                }
+            }
+        }
+
+        [Test]
+        public void EveryLicenceAndCopyrightInTheCoreHeadersIsAPartsOne()
+        {
+            List<string> holders = Holders();
+            var licences = new List<string>();
+            foreach (GodotNotices.Part part in GodotNotices.Parts) licences.Add(part.Licence);
+            int files = 0;
+            foreach (string path in CoreSources())
+            {
+                string header = Header(path);
+                string name = Path.GetFileName(path);
+                files++;
+                foreach (string word in LicenceWords)
+                {
+                    if (!Regex.IsMatch(header, @"(?<![A-Za-z])" + Regex.Escape(word) + @"(?![A-Za-z])")) continue;
+                    Assert.That(licences.Exists(l => l.Contains(word)), name + "'s header names the licence \"" + word +
+                        "\", which no part in GodotNotices.Parts (and so Licences.txt) has");
+                }
+                foreach (Match m in Regex.Matches(header, @"Copyright"))
+                {
+                    int end = header.IndexOf("Copyright", m.Index + 9, StringComparison.Ordinal);
+                    if (end < 0) end = header.Length;
+                    string window = header.Substring(m.Index, Math.Min(end - m.Index, 110));
+                    Assert.That(holders.Exists(h => window.Contains(h)), name + "'s header credits \"" + window +
+                        "\", a holder no part in GodotNotices.Parts (and so Licences.txt) has");
+                }
+            }
+            Assert.That(files, Is.GreaterThan(10));
+        }
+
+        [Test]
+        public void TheUnicodeLicenceTextIsWhole()
+        {
+            string text = GodotNotices.UnicodeLicenseV3;
+            foreach (char c in text) Assert.That(c == '\n' || (c >= ' ' && c < 127), "the text is plain ASCII");
+            Assert.That(text, Does.StartWith("UNICODE LICENSE V3\n\nCOPYRIGHT AND PERMISSION NOTICE\n\n"));
+            Assert.That(text, Does.EndWith("\n\nSPDX-License-Identifier: Unicode-3.0"));
+            string flat = Flat(text);
+            foreach (string clause in new[]
+            {
+                "NOTICE TO USER: Carefully read the following legal agreement.",
+                "Permission is hereby granted, free of charge, to any person obtaining a copy of data files and any associated documentation",
+                "provided that either (a) this copyright and permission notice appear with all copies of the Data Files or Software, or (b) this copyright and permission notice appear in associated Documentation.",
+                "THE DATA FILES AND SOFTWARE ARE PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND",
+                "IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE BE LIABLE",
+                "Except as contained in this notice, the name of a copyright holder shall not be used in advertising",
+            })
+            {
+                Assert.That(flat, Does.Contain(clause));
+            }
+            GodotNotices.Part unicode = Array.Find(GodotNotices.Parts, p => p.Licence == "Unicode License v3");
+            Assert.That(unicode, Is.Not.Null, "no part under the Unicode License v3");
+            Assert.That(text, Does.Contain("\n" + unicode.Copyright[0] + "\n"), "the text's copyright line is the part's");
+        }
+    }
+}

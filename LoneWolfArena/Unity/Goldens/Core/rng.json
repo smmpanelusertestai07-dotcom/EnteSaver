@@ -1,5 +1,5 @@
 {
-"about": "RandomNumberGenerator (PCG32). sequences: rng.seed = seed, then 50 calls of one kind (args as given: floats as bits; Godot narrows float arguments to float32), the state and seed after. mixed: one generator through 3 rounds of mixed calls, [call, args, value, state after]. set_state: rng.seed = 12345 then rng.state = state. global: seed(s) then 10 calls of the global functions, next_randi = the global randi() after them. rand_from_seed: [seed, value, next seed]. shuffle / pick_random: seed(s) then Array.shuffle() / pick_random() on items. States and seeds are uint64 bit patterns written as int64; randi values are uint32.",
+"about": "RandomNumberGenerator (PCG32). sequences: rng.seed = seed, then 50 calls of one kind (args as given: floats as bits; Godot narrows float arguments to float32), the state and seed after. mixed: one generator through 3 rounds of mixed calls, [call, args, value, state after]. set_state: rng.seed = 12345 then rng.state = state. global: seed(s) then 10 calls of the global functions, next_randi = the global randi() after them. rand_from_seed: [seed, value, next seed]. shuffle / pick_random: seed(s) then Array.shuffle() / pick_random() on items (the last pick_random row: an empty array, its log). randi_range_wide: rng.seed = 0 then 6 rng.randi_range(from, to), and seed(0) then 6 global randi_range(from, to), with ints past int32 (Godot takes their low 32 bits). rand_weighted_edge: rng.seed = 42 then 3 rand_weighted(weights), the log and the state after. crafted_states: rng.state = a state whose next draw is 0 or 0xFFFFFFFF, then one call: [state, call, args, value, state after]. States and seeds are uint64 bit patterns written as int64; randi values are uint32.",
 "godot": "4.7.2.stable.official.ed1daf0bf",
 "pin": "19eeff1",
 "maker": "Goldens/Core/make_core.gd",
@@ -240,6 +240,22 @@
 {"seed":"12345","state":"6364136223846793005","state_back":"6364136223846793005","values":[3837872008,1546290005,3773446976,4123379432,1374333448,"3fee92ff60000000","3feec5cc80000000"],"state_after":"564110601530960816","seed_after":"12345"},
 {"seed":"12345","state":"1442695040888963407","state_back":"1442695040888963407","values":[1613493245,3859702291,3574960970,3320426315,3641943307,"3fc558ba20000000","3fd99a9460000000"],"state_after":"4473374952127625962","seed_after":"12345"}
 ],
+"crafted_states": [
+["0","randi",[],0,"2885390081777926815"],
+["0","randf",[],"0000000000000000","2885390081777926815"],
+["0","randf_range",["c020000000000000","4020000000000000"],"c020000000000000","2885390081777926815"],
+["0","randi_range",[-2147483648,2147483647],-2147483648,"2885390081777926815"],
+["0","randi_range",[0,9],7,"-8330585842245805678"],
+["0","randfn",["0000000000000000","3ff0000000000000"],"c007125b80000000","-675965370631573687"],
+["0","rand_weighted",[["3ff0000000000000","4000000000000000","4008000000000000"]],0,"2885390081777926815"],
+["576458553280167936","randi",[],4294967295,"7281367311998452383"],
+["576458553280167936","randf",[],"3fefb34320000000","-5402069607013262958"],
+["576458553280167936","randf_range",["c020000000000000","4020000000000000"],"401f668640000000","-5402069607013262958"],
+["576458553280167936","randi_range",[-2147483648,2147483647],2147483647,"7281367311998452383"],
+["576458553280167936","randi_range",[0,9],5,"7281367311998452383"],
+["576458553280167936","randfn",["0000000000000000","3ff0000000000000"],"bfc175ade0000000","4298133997911509364"],
+["576458553280167936","rand_weighted",[["3ff0000000000000","4000000000000000","4008000000000000"]],2,"-5402069607013262958"]
+],
 "global": [
 {"seed":"0","call":"randi","args":[],"values":[881477183,1327520283,692503688,2153658078,2046399657,3080186220,910586837,2901098513,4142039417,3690598433],"next_randi":1601767543},
 {"seed":"0","call":"randf","args":[],"values":["3fca452320000000","3fd3c81680000000","3fc4a36240000000","3fe00bc6e0000000","3fde7e6520000000","3fe6f2fd20000000","3fcb2339e0000000","3fe59d6800000000","3feedc5020000000","3feb7f4200000000"],"next_randi":1601767543},
@@ -314,6 +330,27 @@
 "pick_random": [
 {"seed":"0","items":[10,20,30,40,50,60,70],"picks":[70,60,30,60,20,70,70,60,60,50,60,60,10,10,40,40,50,60,20,20],"next_randi":901953063},
 {"seed":"1","items":[10,20,30,40,50,60,70],"picks":[70,10,60,20,60,10,20,10,20,70,10,70,20,30,30,70,70,60,50,70],"next_randi":2543241777},
-{"seed":"12345","items":[10,20,30,40,50,60,70],"picks":[30,20,60,70,10,10,40,20,30,10,70,60,40,20,30,70,10,50,50,30],"next_randi":804633119}
+{"seed":"12345","items":[10,20,30,40,50,60,70],"picks":[30,20,60,70,10,10,40,20,30,10,70,60,40,20,30,70,10,50,50,30],"next_randi":804633119},
+{"seed":"0","items":[],"picks":[null],"log":["Can't take value from empty array."],"next_randi":881477183}
+],
+"randi_range_wide": [
+{"from":"5000000000","to":"5000000001","values":[705032705,705032705,705032704,705032704,705032705,705032704],"global_values":[705032705,705032705,705032704,705032704,705032705,705032704],"state_after":"5822712955866432040"},
+{"from":"-3000000000","to":"3000000000","values":[858690782,751432361,-804715669,-983803376,257137528,-194303456],"global_values":[858690782,751432361,-804715669,-983803376,257137528,-194303456],"state_after":"4884245368506490396"},
+{"from":"0","to":"4294967300","values":[3,3,3,3,2,0],"global_values":[3,3,3,3,2,0],"state_after":"5822712955866432040"},
+{"from":"2147483647","to":"-2147483648","values":[-1266006465,-819963365,-1454979960,6174430,-101083991,932702572],"global_values":[-1266006465,-819963365,-1454979960,6174430,-101083991,932702572],"state_after":"5822712955866432040"},
+{"from":"2147483648","to":"2147483650","values":[-2147483646,-2147483648,-2147483646,-2147483648,-2147483648,-2147483648],"global_values":[-2147483646,-2147483648,-2147483646,-2147483648,-2147483648,-2147483648],"state_after":"5822712955866432040"},
+{"from":"-2147483649","to":"-2147483648","values":[-1266006465,-819963365,-1454979960,6174430,-101083991,932702572],"global_values":[-1266006465,-819963365,-1454979960,6174430,-101083991,932702572],"state_after":"5822712955866432040"},
+{"from":"-9223372036854775808","to":"9223372036854775807","values":[0,0,-1,-1,0,-1],"global_values":[0,0,-1,-1,0,-1],"state_after":"5822712955866432040"}
+],
+"rand_weighted_edge": [
+{"weights":[],"values":[-1,-1,-1],"log":["Weights array is empty.","Weights array is empty.","Weights array is empty."],"state_after":"708718527385777908"},
+{"weights":["0000000000000000","0000000000000000"],"values":[-1,-1,-1],"log":[],"state_after":"4764800535534049658"},
+{"weights":["bff0000000000000","4000000000000000"],"values":[-1,-1,-1],"log":["Weight array contains the negative value -1.000000 at index 0.","Weight array contains the negative value -1.000000 at index 0.","Weight array contains the negative value -1.000000 at index 0."],"state_after":"708718527385777908"},
+{"weights":["4000000000000000","bfe0000000000000","3ff0000000000000"],"values":[-1,-1,-1],"log":["Weight array contains the negative value -0.500000 at index 1.","Weight array contains the negative value -0.500000 at index 1.","Weight array contains the negative value -0.500000 at index 1."],"state_after":"708718527385777908"},
+{"weights":["7ff8000000000000","3ff0000000000000"],"values":[1,1,1],"log":[],"state_after":"4764800535534049658"},
+{"weights":["7ff0000000000000","3ff0000000000000"],"values":[1,1,1],"log":[],"state_after":"4764800535534049658"},
+{"weights":["3ff0000000000000","7ff0000000000000"],"values":[1,1,1],"log":[],"state_after":"4764800535534049658"},
+{"weights":["0000000000000000","0000000000000000","0000000000000000","4008000000000000"],"values":[3,3,3],"log":[],"state_after":"4764800535534049658"},
+{"weights":["46293e5939a08cea","46293e5939a08cea","3ff0000000000000"],"values":[0,1,0],"log":[],"state_after":"4764800535534049658"}
 ]
 }

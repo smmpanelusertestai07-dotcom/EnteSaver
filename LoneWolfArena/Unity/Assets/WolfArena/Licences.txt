@@ -16,10 +16,12 @@ prints the notices to the system log, logcat on Android, at start): the port of 
 written) prints, in this order, the game's own line ("an original game ... except the parts credited
 below"), the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, "Made with Unity" (the engine),
 then every NOTICE entry below with its copyright lines, then the licence texts: the Apache License 2.0
-(with the LLVM Exceptions for libc++), the MIT licence (RadeonRays, the Sobol sampler, musl, the Godot Engine), NVIDIA's
-FXAA licence (its conditions and disclaimer word for word), the Boost and zlib licences. The texts come
-from the packages' own "Third Party Notices" and LICENSE files (Library/PackageCache) and, for the
-Android libraries, the Apache License 2.0; they are shipped inside the game, never downloaded.
+(with the LLVM Exceptions for libc++), the MIT licence (RadeonRays, the Sobol sampler, musl, the Godot
+Engine, Grisu2), NVIDIA's FXAA licence (its conditions and disclaimer word for word), the Boost and zlib
+licences, the Unicode License v3 (word for word). The texts come from the packages' own "Third Party
+Notices" and LICENSE files (Library/PackageCache), for the Android libraries the Apache License 2.0, and
+for the Unicode License v3 WolfArena.Core's GodotNotices.UnicodeLicenseV3 (GodotNotices.cs also lists the
+Godot runtime's parts with their copyright lines); they are shipped inside the game, never downloaded.
 
 SHIPPED IN THE APK
 
@@ -33,6 +35,30 @@ FMOD audio glue
 The game's own Android resources (the R classes the build makes for our package)
   Ours.
   In the APK: com.lonewolf.*
+
+Code ported from the Godot Engine into the game's C# (WolfArena.Core's Godot runtime,
+Scripts/Core/Godot: number spelling and reading, JSON, strings, sorting, maths, vectors and colours,
+the random number generator), with the third-party code and data Godot carries there; compiled into
+libil2cpp.so. The parts and their copyright lines are also in Scripts/Core/Godot/GodotNotices.cs
+(LicencesTests checks that the two agree and that every Scripts/Core header's copyright line is one
+of them).
+  Godot Engine: MIT (Expat), Copyright (c) 2014-present Godot Engine contributors, Copyright (c)
+  2007-2014 Juan Linietsky, Ariel Manzur. NOTICE.
+  - PCG random number generation (Godot's thirdparty/misc/pcg.cpp; Pcg32.cs): Apache License 2.0,
+    Copyright 2014 M.E. O'Neill (Melissa O'Neill). NOTICE.
+  - Grisu2 (Grisu2.cs, which follows nlohmann/json's to_chars.hpp and matches what Godot's own
+    thirdparty/grisu2 prints): MIT (Expat) and Apache License 2.0, Copyright (c) 2009 Florian Loitsch,
+    Copyright (c) 2013-2022 Niels Lohmann, Copyright (c) 2018-2023 The simdjson authors (Godot 4.7.2
+    credits its Grisu2 to Florian Loitsch and the simdjson authors, Expat and Apache-2.0). NOTICE.
+  - Tcl's strtod as Godot carries it (GodotNumbers.cs): the Tcl licence (BSD-style), Copyright (c)
+    1988-1993 The Regents of the University of California, Copyright (c) 1994 Sun Microsystems, Inc.
+    NOTICE: the notice prints these copyright lines; no text of the Tcl licence is in the project
+    (Godot 4.7.2's own copyright data has no entry for it), so it prints none (the integrator decides).
+  - The Mbed TLS base64 decoder's rules (GStr.cs): Apache License 2.0, Copyright The Mbed TLS
+    Contributors. NOTICE.
+  - Unicode's simple case mappings (GodotCaseTable.cs: Godot's String.to_upper / to_lower tables, made
+    from the Unicode Character Database): Unicode License v3, Copyright (c) 1991-present Unicode, Inc.
+    NOTICE (the licence text: GodotNotices.UnicodeLicenseV3).
 
 Built-in engine modules (com.unity.modules.*): ai (NavMesh pathfinding; not Unity AI), androidjni,
 animation, audio, hierarchycore, imageconversion, imgui, jsonserialize, particlesystem, physics,
