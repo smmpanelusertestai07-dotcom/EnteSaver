@@ -800,14 +800,19 @@ server/README.txt DOWNLOAD SITE)
   (Open Graph, Twitter), no canonical link, no web app manifest; nothing from anywhere else; every
   address relative, so the token is never written in it, and nothing on it depends on who asks.
   LIGHT FOR A SLOW PHONE: the first view (the page, its style sheet, both fonts, preloaded, the hero
-  and the emblem) is under 300 KB (about 90 KB on a phone); the screenshots are none of it, so each
-  waits until the page is scrolled near it (loading="lazy"), in the smallest of its three sizes
-  (640, 960, 1200 px) that is sharp where it is shown (sizes: as site.css lays the strip out), so a
-  1080p phone takes the 960 px ones. The page and everything it loads: well under 1.5 MB. Nothing
-  published yet, or a manifest that cannot be used: the page says a build is on the way, with no
-  download; KV down: it says to try again in a minute (503, Retry-After 60). Either way the first
-  install step points at that notice instead of a DOWNLOAD button, and the Play Protect box names no
-  SHA-256.
+  and the emblem) is 6 requests, about 100 KB on a phone and about 75 KB as sent (Cloudflare
+  compresses the page and its style sheet). The screenshots are not in it, so they are lazy
+  (loading="lazy"): the browser fetches each when the page is near it, by its own measure. Chrome
+  looks 1250 px ahead on a 4G-class link, so there they wait for a scroll, but 2500 px on a slower
+  one (DevTools' Slow 4G too), and the strip starts about 1,400 to 1,600 px below a phone's first
+  screen: there all six come with the page, 12 requests and about 275 KB, still under 300 KB
+  (page.test.mjs keeps it so). Each is the smallest of its three sizes (640, 960, 1200 px) that is
+  sharp where it is shown (sizes: as site.css lays the strip out), so a 1080p phone takes the 960 px
+  ones (the 640 px ones would halve those bytes but look soft there). The page and everything it
+  loads: well under 1.5 MB. Nothing published yet, or a manifest that cannot be used: the page says
+  a build is on the way, with no download; KV down: it says to try again in a minute (503,
+  Retry-After 60). Either way the first install step points at that notice instead of a DOWNLOAD
+  button, and the Play Protect box names no SHA-256.
   NO MONEY TALK: the game has paid features, and a page that promotes a money game is not allowed.
   The page presents the game as a game (the arena, the modes, the outfits, friends) and never
   mentions coins, diamonds, prizes, cash, rupees, withdrawals, earning, payments, bonuses or gifts,

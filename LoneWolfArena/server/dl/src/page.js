@@ -200,7 +200,11 @@ function features() {
 // A screenshot: shown at the width of the strip (or the grid), in the size of its three (640, 960,
 // 1200 px: dl/tools/make_site.py) that the screen needs, and a link to its 1200 px file, so a tap
 // opens it full size to read (the browser's own picture view: no script, nothing more loaded than
-// the picture itself). None is in the first view, so all wait until the page is scrolled near them.
+// the picture itself). None is in the first view, so all are lazy: the browser fetches each when
+// the page is near it, and how near is its own choice. Chrome looks 1250 px ahead on a 4G-class
+// link but 2500 px on a slower one, and the strip starts about 1,400 to 1,600 px below a phone's
+// first screen: there a phone fetches all six with the page, which page.test.mjs keeps under the
+// owner's ~300 KB.
 function shot([name, caption, alt]) {
   const big = src(`${name}.webp`);
   const set = `${src(`${name}-s.webp`)} 640w, ${src(`${name}-m.webp`)} 960w, ${big} 1200w`;

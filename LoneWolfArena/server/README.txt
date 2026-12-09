@@ -468,12 +468,13 @@ LIMITS TO KEEP IN MIND (free plan)
   - wa-admin's calls count against the same 100,000 a day (a page is one or two calls). BONUS TO
     ALL is one batch of a few statements, whatever the number of players.
   - wa-dl: a first visit to the page is 6 requests (the page, its style sheet, two fonts, the hero
-    and the emblem; each screenshot one more when scrolled near) and 1 KV read, a later one 1
-    request (the browser keeps the rest a year); a download is 1 request (a resume 1 more), 1 KV
-    read for the manifest and 1 a part, and 2 D1 rows written (the counter). Workers KV on the free
-    plan: 1 GB in all (pack.sh keeps two builds), 100,000 reads, 1,000 writes and 1,000 deletes a
-    day (pack.sh writes a build's parts and the manifest: 5 for an 80 MB APK, and deletes the parts
-    of the build that drops out).
+    and the emblem; each screenshot one more when the page nears it, and on a slow link, where the
+    browser looks further ahead, all six come at once: 12) and 1 KV read, a later one 1 request (the
+    browser keeps the rest a year); a download is 1 request (a resume 1 more), 1 KV read for the
+    manifest and 1 a part, and 2 D1 rows written (the counter). Workers KV on the free plan: 1 GB in
+    all (pack.sh keeps two builds), 100,000 reads, 1,000 writes and 1,000 deletes a day (pack.sh
+    writes a build's parts and the manifest: 5 for an 80 MB APK, and deletes the parts of the build
+    that drops out).
 
 MONEY SAFETY (how it is built)
   - Every balance change and its ledger row are in one D1 batch (one transaction). The batch starts

@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, test } from 'node:test';
+import { gzipSync } from 'node:zlib';
 import { MONEY_RE, buildOf } from '../src/build.js';
 import { assetsModule } from '../tools/site_assets.mjs';
 import { ASSETS, BASE, TOKEN, dlEnv, get, makeBuild, page, publish } from './helpers.mjs';
@@ -558,7 +559,20 @@ describe("the page's files", () => {
     assert.ok(first + bytes('hero.webp') < 300_000, `desktop ${first + bytes('hero.webp')}`);
   });
 
-  test('only the first view loads at once: every screenshot waits until it is near, the hero comes first, both fonts are preloaded', () => {
+  test("a phone on a slow link loads every screenshot with the page, and its first visit still stays under the owner's ~300 KB", () => {
+    // How near is "near" for a lazy picture is Chrome's choice: 1250 px ahead on a fast link, 2500
+    // on one it rates 3g (DevTools' Slow 4G), and the strip starts about 1,400 to 1,600 px below a
+    // phone's first screen. So there all six come at once, in the size a 1080p phone takes (960 px,
+    // SHOT_SIZES). The page and its style sheet as Cloudflare sends them, compressed (gzip here;
+    // a browser's brotli is smaller still); the pictures and fonts as they are.
+    const html = renderPage(m({ version: '1.14.0', notes: ['A line of what is new', 'Another line'] }));
+    const text = gzipSync(html).length + gzipSync(ASSETS['site.css'][1]).length;
+    const files = ['bebas.woff2', 'rajdhani-700.woff2', 'emblem.webp', 'icon.png', 'hero-m.webp', ...SHOTS.map(([n]) => `${n}-m.webp`)];
+    const all = text + files.map(bytes).reduce((a, b) => a + b);
+    assert.ok(all < 300_000, `a phone's first visit on a slow link: ${all} bytes`);
+  });
+
+  test('the first view never waits and the screenshots do (lazy: fetched when the page is near them), the hero comes first, both fonts are preloaded', () => {
     const html = renderPage(m());
     const gallery = /<ul class="gallery"[\s\S]*?<\/ul>/.exec(html)[0];
     const shots = gallery.match(/<img [^>]*>/g);
