@@ -5,12 +5,14 @@
 // found, listed and renamed as its FileAccess and DirAccess do.
 // THE SNAPSHOT (PLAN 2.5a): OpenForGame copies every file of the folder into godot_snapshot_<versionCode>/ on the
 // Unity app's first start, before anything writes, and nothing ever writes into, renames or deletes a snapshot
-// folder or its marker afterwards (every write of the store refuses them).
+// folder or its marker afterwards (every write of the store refuses them). A file it cannot read is named in the
+// marker and never written until a later start has copied it beside the snapshot (<snapshot>.late-<unix ms>/).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Threading;
 using WolfArena.Core;
 #if UNITY_ANDROID && !UNITY_EDITOR
 using UnityEngine;
@@ -35,10 +37,26 @@ namespace WolfArena.App
         /// Folders deeper than this under the files folder are not copied into the snapshot (the Godot game keeps its
         /// files at the top; only a folder that links back into itself goes this deep).
         public const int SNAPSHOT_DEPTH = 16;
+        /// How often the snapshot tries to open a file before it leaves it out (another program may hold it for a
+        /// moment), SNAPSHOT_RETRY_MS apart.
+        public const int SNAPSHOT_OPEN_TRIES = 3;
+        public const int SNAPSHOT_RETRY_MS = 100;
+        /// The marker's line for a file the snapshot left out (it could not be read): "left out: <path below the
+        /// files folder>". Nothing writes that file until a later start has copied it (a late copy).
+        public const string LEFT_OUT = "left out: ";
+        /// <snapshot folder>.late-<unix ms>/: a later start's copy of files the snapshot left out, made whole as the
+        /// snapshot is (a .partial-<ms> folder first) and, like it, never changed.
+        public const string LATE = ".late-";
 
         /// Tests only: runs before each file is copied into the snapshot, with its user:// path; an exception thrown
         /// here is a copy that failed (a full phone).
         public static Action<string> SnapshotCopyHookForTests;
+        /// Tests only: runs before each try to open a file for the snapshot, with its user:// path and the try (0,
+        /// 1, ...); an exception thrown here is that try failing to open the file (one the phone cannot read now).
+        public static Action<string, int> SnapshotOpenHookForTests;
+        /// Tests only: runs after each file is copied into the snapshot and before the copy is checked against the
+        /// file, with its user:// path and the copy's full path (a test changes the copy: a copy that is not the file).
+        public static Action<string, string> SnapshotCopiedHookForTests;
 
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
 
@@ -46,6 +64,10 @@ namespace WolfArena.App
         readonly ILog log;
         string closedWhy;           // null: writes go ahead; else why nothing is written in this run
         bool closedLogged;
+        // The files the snapshot left out and no later start has copied yet (paths below the folder): never written,
+        // renamed or removed in this run; each refusal logged once.
+        readonly HashSet<string> leftOut = new HashSet<string>(StringComparer.Ordinal);
+        readonly HashSet<string> leftOutSaid = new HashSet<string>(StringComparer.Ordinal);
 
         /// A store on this folder (made when missing, as Godot makes its user folder at start) that writes at once:
         /// tests and tools. The game opens its files folder with OpenForGame.
@@ -68,7 +90,9 @@ namespace WolfArena.App
         /// unity_snapshot_done) every file of the folder, in every folder below it, is copied into
         /// godot_snapshot_<versionCode>/ and checked byte for byte before the store writes anything; then the marker
         /// is written. When that copy cannot be made the store writes nothing in this run (ClosedWhy says why; the
-        /// next start tries again) and the copy it began is removed: the files themselves are only ever read.
+        /// next start tries again) and the copy it began is removed: the files themselves are only ever read. A file
+        /// that cannot be opened (SNAPSHOT_OPEN_TRIES tries) is left out and named in the marker, and the store never
+        /// writes it until a later start has copied it (LeftOut).
         public static FileStore OpenForGame(string root, long versionCode, IClock clock, ILog log)
         {
             var store = new FileStore(root, log) { closedWhy = "the snapshot of the Godot files is not made yet" };
@@ -87,6 +111,18 @@ namespace WolfArena.App
 
         /// Why nothing is written in this run (the snapshot could not be made), or null when writes go ahead.
         public string ClosedWhy => closedWhy;
+
+        /// The files (paths below the folder, in code point order) the snapshot left out and no start has copied
+        /// since: the store never writes, renames or removes them in this run.
+        public string[] LeftOut
+        {
+            get
+            {
+                var l = new List<string>(leftOut);
+                l.Sort(CompareCodePoints);
+                return l.ToArray();
+            }
+        }
 
         // ---------------------------------------------------------------- IFileStore
 
@@ -219,13 +255,34 @@ namespace WolfArena.App
                     if (name.Length > 0 && name[0] != '.')
                         names.Add(name);
                 }
-                names.Sort(StringComparer.Ordinal);
+                names.Sort(CompareCodePoints);
                 return names.ToArray();
             }
             catch (Exception)
             {
                 return new string[0];
             }
+        }
+
+        /// Godot's String order (operator <, as get_files_at sorts): by code point, which UTF-16 code units
+        /// (StringComparer.Ordinal) are not: a character above U+FFFF (two surrogates, D800-DFFF) comes after
+        /// U+E000-U+FFFF, not before them (Goldens/Save/filestore.json's folder case).
+        static int CompareCodePoints(string a, string b)
+        {
+            int n = Math.Min(a.Length, b.Length);
+            for (int i = 0; i < n; i++)
+            {
+                char x = a[i], y = b[i];
+                if (x == y)
+                    continue;
+                if (x >= 0xD800 && y >= 0xD800)
+                {
+                    x = (char)(x >= 0xE000 ? x - 0x800 : x + 0x2000);
+                    y = (char)(y >= 0xE000 ? y - 0x800 : y + 0x2000);
+                }
+                return x < y ? -1 : 1;
+            }
+            return a.Length.CompareTo(b.Length);
         }
 
         // ---------------------------------------------------------------- Godot's text
@@ -355,10 +412,12 @@ namespace WolfArena.App
                 SnapshotFolder = MarkerFolder(marker);
                 Open();
                 log?.Print("[LoneWolf] snapshot " + (SnapshotFolder.Length > 0 ? SnapshotFolder : SNAPSHOT_MARKER) + " (made before)");
+                CopyLate(marker, clock);
                 return;
             }
             var made = new List<string>();                  // what this copy made, in order: removed again if it fails
-            var unreadable = new List<string>();
+            var unreadable = new List<string>();            // the files left out (paths below the folder)
+            var tooDeep = new List<string>();               // the folders left out
             long files = 0, bytes = 0;
             long ms = clock != null ? clock.UnixMs : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             string earlier;
@@ -373,7 +432,7 @@ namespace WolfArena.App
                     string staging = Staging(final, ms);
                     Directory.CreateDirectory(staging);
                     made.Add(staging);
-                    CopyFolder(root, "", staging, 0, made, unreadable, ref files, ref bytes);
+                    CopyFolder(root, "", staging, 0, made, unreadable, tooDeep, ref files, ref bytes);
                     Directory.Move(staging, final);
                 }
             }
@@ -399,10 +458,142 @@ namespace WolfArena.App
             SnapshotFolder = name;
             SnapshotMade = true;
             Open();
-            WriteMarker(marker, name + "\n" + Count(files, bytes) + "\n" + ms.ToString(CultureInfo.InvariantCulture) + "\n");
+            var text = new StringBuilder(name + "\n" + Count(files, bytes) + "\n" + ms.ToString(CultureInfo.InvariantCulture) + "\n");
+            foreach (string rel in unreadable)
+            {
+                leftOut.Add(rel);
+                if (rel.IndexOf('\n') < 0 && rel.IndexOf('\r') < 0)      // (a name a line cannot hold is kept in this run only)
+                    text.Append(LEFT_OUT).Append(rel).Append('\n');
+            }
+            WriteMarker(marker, text.ToString());
             log?.Print("[LoneWolf] snapshot " + name + ": " + Count(files, bytes));
             foreach (string rel in unreadable)
-                log?.Warn("[LoneWolf] snapshot: " + rel + " could not be read; it is left as it is");
+                log?.Warn("[LoneWolf] snapshot: " + rel + " could not be read; it is left as it is, and nothing writes it until a later start copies it");
+            foreach (string rel in tooDeep)
+                log?.Warn("[LoneWolf] snapshot: " + rel + "/ is deeper than " + SNAPSHOT_DEPTH.ToString(CultureInfo.InvariantCulture)
+                          + " folders; it is left as it is");
+        }
+
+        /// A later start's part of the snapshot: each file the marker names as left out that is still there and has
+        /// no late copy yet is copied (with its folders, checked byte for byte) into <snapshot>.late-<unix ms>/, made
+        /// whole as the snapshot is; the snapshot itself is never changed. One that still cannot be read stays left
+        /// out: nothing writes it in this run either. A copy that fails (a full phone) is removed again, and its files
+        /// stay left out.
+        void CopyLate(string marker, IClock clock)
+        {
+            if (string.IsNullOrEmpty(SnapshotFolder))
+                return;
+            var pending = new List<string>();
+            foreach (string rel in LeftOutLines(marker))
+            {
+                if (File.Exists(Full(rel)) && !pending.Contains(rel) && !HasLateCopy(rel))
+                    pending.Add(rel);
+            }
+            if (pending.Count == 0)
+                return;
+            long ms = clock != null ? clock.UnixMs : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            string final = Full(SnapshotFolder + LATE + ms.ToString(CultureInfo.InvariantCulture));
+            while (Directory.Exists(final) || File.Exists(final) || Directory.Exists(Staging(final, ms)) || File.Exists(Staging(final, ms)))
+                final = Full(SnapshotFolder + LATE + (++ms).ToString(CultureInfo.InvariantCulture));
+            string staging = Staging(final, ms);
+            var made = new List<string>();
+            var copied = new List<string>();
+            bool failed = false;
+            try
+            {
+                Directory.CreateDirectory(staging);
+                made.Add(staging);
+                foreach (string rel in pending)
+                {
+                    string dst = staging;
+                    string[] parts = rel.Split('/');
+                    for (int k = 0; k < parts.Length - 1; k++)
+                    {
+                        dst = Path.Combine(dst, parts[k]);
+                        if (!Directory.Exists(dst))
+                        {
+                            Directory.CreateDirectory(dst);
+                            made.Add(dst);
+                        }
+                    }
+                    if (CopyFile(Full(rel), Path.Combine(dst, parts[parts.Length - 1]), USER + rel, made) >= 0)
+                        copied.Add(rel);
+                }
+                if (copied.Count > 0)
+                    Directory.Move(staging, final);
+                else
+                    RemoveCopy(made);
+            }
+            catch (Exception e)
+            {
+                RemoveCopy(made);
+                copied.Clear();
+                failed = true;
+                log?.Error("[LoneWolf] snapshot: the late copy failed: " + e.GetType().Name + ": " + e.Message);
+            }
+            foreach (string rel in pending)
+            {
+                if (copied.Contains(rel))
+                {
+                    log?.Print("[LoneWolf] snapshot: " + rel + " copied late into " + Path.GetFileName(final));
+                    continue;
+                }
+                leftOut.Add(rel);
+                log?.Warn("[LoneWolf] snapshot: " + rel + (failed ? " was not copied" : " could not be read again")
+                          + "; nothing writes it until a later start copies it");
+            }
+        }
+
+        /// The files the marker names as left out (its LEFT_OUT lines), as paths below the folder.
+        static List<string> LeftOutLines(string marker)
+        {
+            var rels = new List<string>();
+            try
+            {
+                foreach (string line in GodotText(File.ReadAllBytes(marker)).Split('\n'))
+                {
+                    if (line.StartsWith(LEFT_OUT, StringComparison.Ordinal) && Relative(USER + line.Substring(LEFT_OUT.Length), out string rel)
+                        && rel.Length > 0 && !InSnapshot(rel))
+                        rels.Add(rel);
+                }
+            }
+            catch (Exception)
+            {
+                // (a marker that cannot be read names none)
+            }
+            return rels;
+        }
+
+        /// Whether a late copy (<snapshot>.late-<digits>/) holds this file (a folder that cannot be listed: none does).
+        bool HasLateCopy(string rel)
+        {
+            string prefix = SnapshotFolder + LATE;
+            try
+            {
+                foreach (string d in Directory.GetDirectories(root))
+                {
+                    string n = Path.GetFileName(d);
+                    if (n.StartsWith(prefix, StringComparison.Ordinal) && AllDigits(n, prefix.Length) && File.Exists(Path.Combine(d, rel)))
+                        return true;
+                }
+            }
+            catch (Exception)
+            {
+                // (none found: the file is copied again, or stays left out)
+            }
+            return false;
+        }
+
+        static bool AllDigits(string s, int from)
+        {
+            if (from >= s.Length)
+                return false;
+            for (int k = from; k < s.Length; k++)
+            {
+                if (s[k] < '0' || s[k] > '9')
+                    return false;
+            }
+            return true;
         }
 
         static string Staging(string final, long ms) => final + ".partial-" + ms.ToString(CultureInfo.InvariantCulture);
@@ -447,12 +638,13 @@ namespace WolfArena.App
 
         /// Copies every file of srcDir (and of the folders below it) into dstDir, checking each copy byte for byte.
         /// At the top the snapshots (and copies being made) and the marker are left out. A file that cannot be opened
-        /// for reading is left out and listed (the game cannot read it either); anything else that goes wrong throws.
+        /// for reading is left out and listed in unreadable (the game cannot read it either), a folder too deep in
+        /// tooDeep; anything else that goes wrong throws.
         void CopyFolder(string srcDir, string relDir, string dstDir, int depth, List<string> made, List<string> unreadable,
-            ref long files, ref long bytes)
+            List<string> tooDeep, ref long files, ref long bytes)
         {
             var names = new List<string>(Directory.GetFiles(srcDir));
-            names.Sort(StringComparer.Ordinal);
+            names.Sort(CompareCodePoints);
             foreach (string src in names)
             {
                 string n = Path.GetFileName(src);
@@ -462,29 +654,17 @@ namespace WolfArena.App
                 if (IsLink(src))
                     continue;
                 SnapshotCopyHookForTests?.Invoke(USER + rel);
-                FileStream input;
-                try
-                {
-                    input = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                }
-                catch (Exception)
+                long length = CopyFile(src, Path.Combine(dstDir, n), USER + rel, made);
+                if (length < 0)
                 {
                     unreadable.Add(rel);
                     continue;
                 }
-                string dst = Path.Combine(dstDir, n);
-                made.Add(dst);
-                using (input)
-                using (var output = new FileStream(dst, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    input.CopyTo(output, 81920);
-                long length = SameFile(src, dst);
-                if (length < 0)
-                    throw new IOException("the copy of " + rel + " is not the file");
                 files++;
                 bytes += length;
             }
             var folders = new List<string>(Directory.GetDirectories(srcDir));
-            folders.Sort(StringComparer.Ordinal);
+            folders.Sort(CompareCodePoints);
             foreach (string sub in folders)
             {
                 string n = Path.GetFileName(sub);
@@ -492,13 +672,51 @@ namespace WolfArena.App
                     continue;
                 if (depth + 1 > SNAPSHOT_DEPTH)
                 {
-                    unreadable.Add((relDir.Length == 0 ? n : relDir + "/" + n) + "/ (deeper than " + SNAPSHOT_DEPTH.ToString(CultureInfo.InvariantCulture) + " folders)");
+                    tooDeep.Add(relDir.Length == 0 ? n : relDir + "/" + n);
                     continue;
                 }
                 string dst = Path.Combine(dstDir, n);
                 Directory.CreateDirectory(dst);
                 made.Add(dst);
-                CopyFolder(sub, relDir.Length == 0 ? n : relDir + "/" + n, dst, depth + 1, made, unreadable, ref files, ref bytes);
+                CopyFolder(sub, relDir.Length == 0 ? n : relDir + "/" + n, dst, depth + 1, made, unreadable, tooDeep, ref files, ref bytes);
+            }
+        }
+
+        /// Copies the file src to dst (a new file) and checks the copy byte for byte: returns its length, or -1 when
+        /// the file cannot be opened for reading in SNAPSHOT_OPEN_TRIES tries (then nothing is made). A copy that is
+        /// not the file, or anything else that goes wrong, throws.
+        static long CopyFile(string src, string dst, string userPath, List<string> made)
+        {
+            FileStream input = OpenToCopy(src, userPath);
+            if (input == null)
+                return -1;
+            made.Add(dst);
+            using (input)
+            using (var output = new FileStream(dst, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                input.CopyTo(output, 81920);
+            SnapshotCopiedHookForTests?.Invoke(userPath, dst);
+            long length = SameFile(src, dst);
+            if (length < 0)
+                throw new IOException("the copy of " + userPath.Substring(USER.Length) + " is not the file");
+            return length;
+        }
+
+        /// The file opened for reading, or null when SNAPSHOT_OPEN_TRIES tries, SNAPSHOT_RETRY_MS apart, could not.
+        static FileStream OpenToCopy(string src, string userPath)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    SnapshotOpenHookForTests?.Invoke(userPath, attempt);
+                    return new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                }
+                catch (Exception)
+                {
+                    if (attempt + 1 >= SNAPSHOT_OPEN_TRIES)
+                        return null;
+                    Thread.Sleep(SNAPSHOT_RETRY_MS);
+                }
             }
         }
 
@@ -636,7 +854,8 @@ namespace WolfArena.App
         string Full(string rel) => rel.Length == 0 ? root : root + "/" + rel;
 
         /// Whether the store may change this user:// path: never a path outside user:// nor a snapshot's (PLAN 2.5a;
-        /// each logged as an error: a port bug), and nothing while the store is closed (the first refusal logged).
+        /// each logged as an error: a port bug), never a file the snapshot left out and has no copy of yet (each
+        /// such path's first refusal logged), and nothing while the store is closed (the first refusal logged).
         bool Writable(string op, string userPath, out string rel)
         {
             if (!Relative(userPath, out rel))
@@ -647,6 +866,12 @@ namespace WolfArena.App
             if (InSnapshot(rel))
             {
                 log?.Error("[FileStore] refused: " + op + " " + rel + " (a snapshot is never changed: PLAN 2.5a)");
+                return false;
+            }
+            if (leftOut.Contains(rel))
+            {
+                if (leftOutSaid.Add(rel))
+                    log?.Error("[FileStore] refused: " + op + " " + rel + " (the snapshot has no copy of it yet: PLAN 2.5a)");
                 return false;
             }
             if (closedWhy != null)

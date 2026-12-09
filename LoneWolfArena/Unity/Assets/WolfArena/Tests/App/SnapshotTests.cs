@@ -1,6 +1,7 @@
 // Data lane: PLAN 2.5a, the snapshot. On the Unity app's first start FileStore.OpenForGame copies every file of the
 // files folder into godot_snapshot_<versionCode>/ before anything writes; nothing ever changes a snapshot; a snapshot
-// that cannot be made leaves no copy and lets nothing be written in that run.
+// that cannot be made (a full phone, a copy that is not its file) leaves no copy and lets nothing be written in that
+// run; a file it cannot read is named in the marker and never written until a later start has copied it.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -26,14 +27,21 @@ namespace WolfArena.App.Tests
             dir = PlatformTestKit.NewFolder();
             log = new TestLines();
             clock = new StillClock { UnixTime = 1780000000.5 };
-            FileStore.SnapshotCopyHookForTests = null;
+            NoHooks();
         }
 
         [TearDown]
         public void RemoveFolder()
         {
-            FileStore.SnapshotCopyHookForTests = null;
+            NoHooks();
             PlatformTestKit.RemoveFolder(dir);
+        }
+
+        static void NoHooks()
+        {
+            FileStore.SnapshotCopyHookForTests = null;
+            FileStore.SnapshotOpenHookForTests = null;
+            FileStore.SnapshotCopiedHookForTests = null;
         }
 
         /// A Godot player's files folder: the saves with their .bak and .tmp, the identity key, the session file, the
@@ -259,10 +267,74 @@ namespace WolfArena.App.Tests
             Assert.That(store.WriteText("user://" + Snapshot + ".partial-1779999999000/settings.json", "{}"), Is.False);
         }
 
-        [Test]
-        public void AFileThatCannotBeReadIsLeftOutAndNamed()
+        [TestCase("one byte changed")]
+        [TestCase("cut short")]
+        [TestCase("one byte more")]
+        public void ASnapshotWhoseCopyIsNotTheFileIsNotMade(string how)
         {
-            // The game cannot read it either; it stays as it is, and the snapshot is made of the rest.
+            // Each copy is checked byte for byte against its file: one that differs fails the snapshot as a full phone
+            // does (no copy, no marker, nothing written in this run), and the next start makes it.
+            SortedDictionary<string, byte[]> godot = GodotPhone();
+            FileStore.SnapshotCopiedHookForTests = (path, copy) =>
+            {
+                if (path != "user://profile.json")
+                    return;
+                byte[] b = File.ReadAllBytes(copy);
+                if (how == "one byte changed")
+                    b[b.Length / 2] ^= 0x20;
+                else
+                    Array.Resize(ref b, how == "cut short" ? b.Length - 1 : b.Length + 1);
+                File.WriteAllBytes(copy, b);
+            };
+            FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+            const string Why = "IOException: the copy of profile.json is not the file";
+            Assert.That(store.ClosedWhy, Is.EqualTo("the snapshot of the Godot files could not be made (" + Why + ")"));
+            Assert.That(store.SnapshotFolder, Is.Null);
+            Assert.That(PlatformTestKit.Files(dir), Is.EqualTo(godot), "the Godot files as they were, and no copy, no marker");
+            Assert.That(Directory.GetDirectories(dir), Has.Length.EqualTo(1), "only logs/: the copy and its .partial folder are gone");
+            Assert.That(log.Lines, Is.EqualTo(new[] { "error: [LoneWolf] snapshot failed: " + Why + "; nothing is written in this run" }));
+            Assert.That(GameState.WriteJson(store, "user://settings.json", new GDict()), Is.False);
+            Assert.That(store.Rename("user://settings.json", "user://settings.json.bak"), Is.False);
+            Assert.That(store.Remove("user://profile.json.tmp"), Is.False);
+            Assert.That(PlatformTestKit.Files(dir), Is.EqualTo(godot), "nothing written");
+
+            FileStore.SnapshotCopiedHookForTests = null;
+            FileStore next = FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(next.ClosedWhy, Is.Null);
+            Assert.That(next.SnapshotMade, Is.True);
+            Assert.That(In(Snapshot), Is.EqualTo(godot));
+        }
+
+        [Test]
+        public void AFileThatCannotBeOpenedAtFirstIsTriedAgain()
+        {
+            // A file another program holds for a moment: the snapshot tries SNAPSHOT_OPEN_TRIES times before it leaves
+            // it out.
+            SortedDictionary<string, byte[]> godot = GodotPhone();
+            var tries = new List<int>();
+            FileStore.SnapshotOpenHookForTests = (path, attempt) =>
+            {
+                if (path != "user://profile.json")
+                    return;
+                tries.Add(attempt);
+                if (attempt < FileStore.SNAPSHOT_OPEN_TRIES - 1)
+                    throw new IOException("held by another program");
+            };
+            FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(tries, Is.EqualTo(new[] { 0, 1, 2 }));
+            Assert.That(store.SnapshotMade, Is.True);
+            Assert.That(In(Snapshot), Is.EqualTo(godot), "copied at the last try");
+            Assert.That(store.LeftOut, Is.Empty);
+            Assert.That(File.ReadAllText(Path.Combine(dir, FileStore.SNAPSHOT_MARKER)), Does.Not.Contain(FileStore.LEFT_OUT));
+            Assert.That(log.Lines, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void AFileThatCannotBeReadIsLeftOutNeverWrittenAndCopiedByALaterStart()
+        {
+            // The game cannot read it either. The snapshot is made of the rest and names it in its marker, and nothing
+            // writes, replaces or removes it until a later start has copied it beside the snapshot
+            // (godot_snapshot_<n>.late-<ms>/): the Unity game never writes over a Godot file the snapshot has no copy of.
             SortedDictionary<string, byte[]> godot = GodotPhone();
             FileStore store;
             using (new FileStream(Path.Combine(dir, "chat.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
@@ -271,10 +343,95 @@ namespace WolfArena.App.Tests
             Assert.That(store.SnapshotMade, Is.True);
             Assert.That(log.Lines, Has.Count.EqualTo(2), "the lock kept the snapshot from reading chat.json");
             Assert.That(log.Lines[0], Does.StartWith("print: [LoneWolf] snapshot " + Snapshot + ": 12 files, "));
-            Assert.That(log.Lines[1], Is.EqualTo("warn: [LoneWolf] snapshot: chat.json could not be read; it is left as it is"));
+            Assert.That(log.Lines[1], Is.EqualTo("warn: [LoneWolf] snapshot: chat.json could not be read; it is left as it is, "
+                + "and nothing writes it until a later start copies it"));
+            Assert.That(File.ReadAllText(Path.Combine(dir, FileStore.SNAPSHOT_MARKER)), Does.EndWith("\n" + FileStore.LEFT_OUT + "chat.json\n"));
+            Assert.That(store.LeftOut, Is.EqualTo(new[] { "chat.json" }));
+            var snapshot = new SortedDictionary<string, byte[]>(godot, StringComparer.Ordinal);
+            snapshot.Remove("chat.json");
+            Assert.That(In(Snapshot), Is.EqualTo(snapshot));
+            log.Lines.Clear();
+            Assert.That(store.WriteText("user://chat.json", "{\"new\": 1}"), Is.False);
+            Assert.That(store.Rename("user://chat.json", "user://chat.json.bak"), Is.False, "nor moved away");
+            Assert.That(store.Rename("user://hud_layout.json", "user://chat.json"), Is.False, "nor replaced");
+            Assert.That(store.Remove("user://chat.json"), Is.False);
+            Assert.That(store.WriteText("user://settings.json", "{}"), Is.True, "the other files are written as before");
             Assert.That(PlatformTestKit.Files(dir)["chat.json"], Is.EqualTo(godot["chat.json"]));
-            godot.Remove("chat.json");
-            Assert.That(In(Snapshot), Is.EqualTo(godot));
+            Assert.That(PlatformTestKit.Files(dir)["hud_layout.json"], Is.EqualTo(godot["hud_layout.json"]));
+            Assert.That(log.Lines, Is.EqualTo(new[] { "error: [FileStore] refused: write chat.json (the snapshot has no copy of it yet: PLAN 2.5a)" }),
+                "said once");
+
+            // A start that still cannot read it copies nothing and still writes nothing over it.
+            log.Lines.Clear();
+            clock.UnixTime += 60;
+            using (new FileStream(Path.Combine(dir, "chat.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                store = FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] snapshot " + Snapshot + " (made before)",
+                "warn: [LoneWolf] snapshot: chat.json could not be read again; nothing writes it until a later start copies it" }));
+            Assert.That(store.LeftOut, Is.EqualTo(new[] { "chat.json" }));
+            Assert.That(store.WriteText("user://chat.json", "{}"), Is.False);
+            Assert.That(Directory.GetDirectories(dir), Has.Length.EqualTo(2), "logs/ and the snapshot: no late copy, no .partial");
+
+            // The first start that can read it copies it, byte for byte, beside the snapshot; from then on it is written.
+            log.Lines.Clear();
+            clock.UnixTime += 60;
+            store = FileStore.OpenForGame(dir, Version, clock, log);
+            const string Late = Snapshot + ".late-1780000120500";
+            Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] snapshot " + Snapshot + " (made before)",
+                "print: [LoneWolf] snapshot: chat.json copied late into " + Late }));
+            Assert.That(store.LeftOut, Is.Empty);
+            Assert.That(In(Late), Is.EqualTo(new SortedDictionary<string, byte[]>(StringComparer.Ordinal) { { "chat.json", godot["chat.json"] } }));
+            Assert.That(In(Snapshot), Is.EqualTo(snapshot), "the snapshot itself is never changed");
+            Assert.That(store.WriteText("user://" + Late + "/chat.json", "{}"), Is.False, "a late copy is a snapshot's too");
+            Assert.That(store.WriteText("user://chat.json", "{\"new\": 1}"), Is.True);
+
+            // Later starts find the late copy and make none.
+            log.Lines.Clear();
+            clock.UnixTime += 60;
+            store = FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] snapshot " + Snapshot + " (made before)" }));
+            Assert.That(Directory.GetDirectories(dir), Has.Length.EqualTo(3), "logs/, the snapshot and its late copy");
+            Assert.That(store.WriteText("user://chat.json", "{}"), Is.True);
+        }
+
+        [Test]
+        public void ALateCopyThatFailsLeavesNothingAndTheFileStaysLeftOut()
+        {
+            // Like the snapshot, a late copy that is not its file (or a full phone) is removed again; the file it was
+            // for is still never written, and a later start tries again. A file that is gone needs no copy.
+            SortedDictionary<string, byte[]> godot = GodotPhone();
+            FileStore.SnapshotOpenHookForTests = (path, attempt) =>
+            {
+                if (path == "user://chat.json" || path == "user://logs/godot.log")
+                    throw new IOException("cannot be read");
+            };
+            FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(File.ReadAllText(Path.Combine(dir, FileStore.SNAPSHOT_MARKER)),
+                Does.EndWith("\n" + FileStore.LEFT_OUT + "chat.json\n" + FileStore.LEFT_OUT + "logs/godot.log\n"));
+            FileStore.SnapshotOpenHookForTests = null;
+            FileStore.SnapshotCopiedHookForTests = (path, copy) => File.WriteAllText(copy, "not the file");
+            log.Lines.Clear();
+            clock.UnixTime += 60;
+            FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] snapshot " + Snapshot + " (made before)",
+                "error: [LoneWolf] snapshot: the late copy failed: IOException: the copy of chat.json is not the file",
+                "warn: [LoneWolf] snapshot: chat.json was not copied; nothing writes it until a later start copies it",
+                "warn: [LoneWolf] snapshot: logs/godot.log was not copied; nothing writes it until a later start copies it" }));
+            Assert.That(store.LeftOut, Is.EqualTo(new[] { "chat.json", "logs/godot.log" }));
+            Assert.That(Directory.GetDirectories(dir), Has.Length.EqualTo(2), "logs/ and the snapshot: the late copy is gone");
+            Assert.That(store.WriteText("user://logs/godot.log", "x"), Is.False);
+            Assert.That(PlatformTestKit.Files(dir)["logs/godot.log"], Is.EqualTo(godot["logs/godot.log"]));
+
+            // The next start: the log is gone (nothing to copy), chat.json is copied.
+            FileStore.SnapshotCopiedHookForTests = null;
+            File.Delete(Path.Combine(dir, "logs", "godot.log"));
+            log.Lines.Clear();
+            clock.UnixTime += 60;
+            store = FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] snapshot " + Snapshot + " (made before)",
+                "print: [LoneWolf] snapshot: chat.json copied late into " + Snapshot + ".late-1780000120500" }));
+            Assert.That(store.LeftOut, Is.Empty);
+            Assert.That(store.WriteText("user://logs/godot.log", "x"), Is.True);
         }
     }
 }

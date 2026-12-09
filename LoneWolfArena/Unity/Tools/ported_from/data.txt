@@ -67,9 +67,10 @@ tests/menus_unit.gd 19eeff1 723a866   Tests/Save/MenusUnitTests: _history_left_b
 # on the files folder, user:// = Context.getFilesDir() on Android: get_file_as_string's text rules in GodotText (a byte
 # order mark skipped, a NUL ends the text, Godot's U+FFFD rules), store_string, file_exists, get_files_at,
 # rename_absolute, remove_absolute, open(WRITE) in a missing folder; Tests/App/FileStoreTests on filestore.json) with
-# PLAN 2.5a's snapshot (Tests/App/SnapshotTests); App/Platform/Clock.cs (get_ticks_usec, get_ticks_msec,
-# get_unix_time_from_system; cloud.gd's unix_ms as IClock.UnixMs); App/Platform/Log.cs (print, push_warning,
-# push_error; Tests/App/ClockAndLogTests).
+# PLAN 2.5a's snapshot (each copy checked byte for byte; a file it cannot read named in the marker, never written
+# until a later start copies it into <snapshot>.late-<ms>/: Tests/App/SnapshotTests); App/Platform/Clock.cs
+# (get_ticks_usec, get_ticks_msec, get_unix_time_from_system; cloud.gd's unix_ms as IClock.UnixMs); App/Platform/Log.cs
+# (print, push_warning, push_error; Tests/App/ClockAndLogTests).
 # App/Platform/Platform.cs and OsCalls.cs (IPlatform; Tests/App/PlatformTests): the OS, Engine, DisplayServer and Input
 # calls of the game's files (game.gd, guard.gd, cloud.gd, device_restore.gd, net_voice.gd, ui.gd, keyboard_lift.gd,
 # perf_governor.gd, the lobby screens' clipboard, vibration and links), answered as Godot 4.7.2 does: on a phone as its

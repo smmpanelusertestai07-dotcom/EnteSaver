@@ -6239,7 +6239,9 @@
 			"10.txt",
 			"9.txt",
 			"settings.json.bak",
-			"net_identity.key"
+			"net_identity.key",
+			"😀.txt",
+			"！.txt"
 		],
 		"get_files_at": [
 			"10.txt",
@@ -6251,7 +6253,9 @@
 			"a.json.unreadable-12",
 			"b.json",
 			"net_identity.key",
-			"settings.json.bak"
+			"settings.json.bak",
+			"！.txt",
+			"😀.txt"
 		],
 		"file_exists_on_a_folder": false,
 		"get_files_at_missing": [],

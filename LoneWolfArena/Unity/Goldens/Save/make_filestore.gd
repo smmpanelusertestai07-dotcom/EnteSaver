@@ -145,14 +145,15 @@ func _read_case(work: String, name: String, hex: String) -> Dictionary:
 	return {"name": name, "in": hex, "out": " ".join(cps)}
 
 
-## The folder rules: what get_files_at lists (sorted, no folders, no hidden names), file_exists on a folder,
+## The folder rules: what get_files_at lists (sorted by code point, no folders, no hidden names: U+FF01 comes
+## before U+1F600, which UTF-16 code units would sort the other way round), file_exists on a folder,
 ## get_files_at on a missing folder, rename over a file and from a missing one, a file opened for writing in a
 ## missing folder.
 func _folder_case(work: String) -> Dictionary:
 	var dir := work.path_join("folder")
 	DirAccess.make_dir_recursive_absolute(dir.path_join("sub"))
 	var names := ["b.json", "a.json", "B.json", ".hidden", "Z.bak", "a.json.unreadable-12", "_x", "10.txt", "9.txt",
-		"settings.json.bak", "net_identity.key"]
+		"settings.json.bak", "net_identity.key", String.chr(0x1F600) + ".txt", String.chr(0xFF01) + ".txt"]
 	for n: String in names:
 		var f := FileAccess.open(dir.path_join(n), FileAccess.WRITE)
 		f.store_string(n)
