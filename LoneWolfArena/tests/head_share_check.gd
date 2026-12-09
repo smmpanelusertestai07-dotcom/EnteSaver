@@ -128,6 +128,7 @@ func run(autotest: Node) -> int:
 	b.frozen = true
 	p.set_loadout("ar")
 	b.set_loadout("ar")
+	await at.wait(0.6)                   # (frozen at once in the fight: it stops and stands first)
 	_check_head_fit(b)
 	if not await _place(arena, p, b):
 		_expect(false, "found a spot 10-16 m ahead in clear view")
@@ -173,6 +174,10 @@ func _check_head_fit(f: Fighter) -> void:
 		_expect(false, "the character has a head bone")
 		return
 	var head_i: int = m.bone_idx["head"]
+	# The zones are put on the bones once a frame (Fighter._process), so they can trail the pose
+	# measured here by a frame: put them on it first (one run read the zone 0.04 m off the head of a
+	# fighter that was still moving).
+	f.call("_update_hitboxes")
 	var zone: Area3D = f.hitboxes.filter(func(hb: Area3D) -> bool: return hb.name == "HB_head")[0]
 	var r := ((zone.get_child(0) as CollisionShape3D).shape as SphereShape3D).radius
 	var c := zone.global_position
