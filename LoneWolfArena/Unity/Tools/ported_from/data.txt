@@ -51,3 +51,11 @@ tests/run_tests.gd 19eeff1 ab0fb96   _test_signer_digests: 6 of 6 (GuardTests.Te
 tests/menus_unit.gd 19eeff1 723a866   Tests/Save/MenusUnitTests: _history_left_by_them 3 of 3, _poses 4 of 5 (its
     CharacterModel.LOBBY_GESTURES check: world's, character_model.gd is deferred); the _room* cases are relay's, social's
     and ui's
+# Godot's engine as the game's files meet it (Godot 4.7.2: no game file, so no pin line; make Goldens/Save/
+# filestore.json again with make_filestore.gd when the engine's version changes): App/Platform/FileStore.cs (IFileStore
+# on the files folder, user:// = Context.getFilesDir() on Android: get_file_as_string's text rules in GodotText (a byte
+# order mark skipped, a NUL ends the text, Godot's U+FFFD rules), store_string, file_exists, get_files_at,
+# rename_absolute, remove_absolute, open(WRITE) in a missing folder; Tests/App/FileStoreTests on filestore.json) with
+# PLAN 2.5a's snapshot (Tests/App/SnapshotTests); App/Platform/Clock.cs (get_ticks_usec, get_ticks_msec,
+# get_unix_time_from_system; cloud.gd's unix_ms as IClock.UnixMs); App/Platform/Log.cs (print, push_warning,
+# push_error; Tests/App/ClockAndLogTests).

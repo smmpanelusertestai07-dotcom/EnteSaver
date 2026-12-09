@@ -14,8 +14,9 @@ extends SceneTree
 ##   XDG_DATA_HOME=<scratch>/data/xdg godot --headless --path <worktree>/LoneWolfArena --import     (once)
 ##   XDG_DATA_HOME=<scratch>/data/xdg godot --headless --path <worktree>/LoneWolfArena \
 ##       -s <worktree>/LoneWolfArena/Unity/Goldens/Save/make_save.gd -- <empty output folder> <pin>
-## Then `diff -r` the output folder with this one (nothing but make_save.gd may differ) and, when the
-## pin moved and a source in manifest.json changed, copy it over (PLAN 0.1: regenerate). Exit code 0:
+## Then `diff -r` the output folder with this one (nothing but make_save.gd, make_filestore.gd and its
+## filestore.json may differ) and, when the pin moved and a source in manifest.json changed, copy it over
+## (PLAN 0.1: regenerate). Exit code 0:
 ## written and every self-check passed; 1: a self-check failed (each one printed as "[golden] FAIL");
 ## 2: wrong arguments, or a user folder that is not the run's own (then it touched no file).
 ## Deterministic: a second run writes the same bytes.

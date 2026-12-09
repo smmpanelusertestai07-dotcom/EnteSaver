@@ -1,0 +1,6264 @@
+{
+	"about": "How Godot reads and writes a save's text and finds its files (make_filestore.gd says how it was made): reads[].in is a file's bytes (hex) and reads[].out the code points (hex) FileAccess.get_file_as_string returns; writes[].text is a text's code points and writes[].bytes what store_string writes; folder is DirAccess.get_files_at, FileAccess.file_exists, rename_absolute and FileAccess.open(WRITE) on a folder the script filled.",
+	"godot": "4.7.2-stable",
+	"pin": "19eeff1",
+	"seed": 20261209,
+	"reads": [
+		{
+			"name": "ascii",
+			"in": "616263",
+			"out": "61 62 63"
+		},
+		{
+			"name": "bom",
+			"in": "efbbbf616263",
+			"out": "61 62 63"
+		},
+		{
+			"name": "bom_only",
+			"in": "efbbbf",
+			"out": ""
+		},
+		{
+			"name": "bom_twice",
+			"in": "efbbbfefbbbf61",
+			"out": "feff 61"
+		},
+		{
+			"name": "bom_cut",
+			"in": "efbb61",
+			"out": "fffd 61"
+		},
+		{
+			"name": "empty",
+			"in": "",
+			"out": ""
+		},
+		{
+			"name": "crlf",
+			"in": "7b0d0a7d0d0a",
+			"out": "7b d a 7d d a"
+		},
+		{
+			"name": "cr_only",
+			"in": "610d62",
+			"out": "61 d 62"
+		},
+		{
+			"name": "tabs_json",
+			"in": "7b0a092261223a20312e300a7d",
+			"out": "7b a 9 22 61 22 3a 20 31 2e 30 a 7d"
+		},
+		{
+			"name": "nul_middle",
+			"in": "6162006364",
+			"out": "61 62"
+		},
+		{
+			"name": "nul_first",
+			"in": "00616263",
+			"out": ""
+		},
+		{
+			"name": "nul_tail",
+			"in": "7b7d000000",
+			"out": "7b 7d"
+		},
+		{
+			"name": "two_bytes",
+			"in": "c3a9",
+			"out": "e9"
+		},
+		{
+			"name": "three_bytes",
+			"in": "e282ac",
+			"out": "20ac"
+		},
+		{
+			"name": "four_bytes",
+			"in": "f09f9880",
+			"out": "1f600"
+		},
+		{
+			"name": "max_code_point",
+			"in": "f48fbfbf",
+			"out": "10ffff"
+		},
+		{
+			"name": "above_max",
+			"in": "f4908080",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "surrogate",
+			"in": "eda080",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "below_surrogates",
+			"in": "ed9fbf",
+			"out": "d7ff"
+		},
+		{
+			"name": "overlong_two",
+			"in": "c0af",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "overlong_three",
+			"in": "e080af",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "overlong_four",
+			"in": "f08080af",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "cut_two_at_end",
+			"in": "61c3",
+			"out": "61 fffd"
+		},
+		{
+			"name": "cut_three_at_end",
+			"in": "61e282",
+			"out": "61 fffd fffd"
+		},
+		{
+			"name": "cut_four_at_end",
+			"in": "61f09f98",
+			"out": "61 fffd fffd fffd"
+		},
+		{
+			"name": "cut_three_then_ascii",
+			"in": "61e28241",
+			"out": "61 fffd 41"
+		},
+		{
+			"name": "cut_four_then_ascii",
+			"in": "f09f9841",
+			"out": "fffd 41"
+		},
+		{
+			"name": "cut_then_nul",
+			"in": "e2820041",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "lone_continuation",
+			"in": "6180",
+			"out": "61 fffd"
+		},
+		{
+			"name": "continuations",
+			"in": "80bfbf",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "invalid_leads",
+			"in": "f8fcfeff41",
+			"out": "fffd fffd fffd fffd 41"
+		},
+		{
+			"name": "five_bytes",
+			"in": "f888808080",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "six_bytes",
+			"in": "fc8480808080",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "f5_lead",
+			"in": "f5808080",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "f5_cut",
+			"in": "f58041",
+			"out": "fffd 41"
+		},
+		{
+			"name": "name_with_accents",
+			"in": "7b226e616d65223a2022c389c3a9c3b1227d",
+			"out": "7b 22 6e 61 6d 65 22 3a 20 22 c9 e9 f1 22 7d"
+		},
+		{
+			"name": "fuzz_0000",
+			"in": "f9e0c1f1f812f8e3f7fd",
+			"out": "fffd fffd fffd fffd fffd 12 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0001",
+			"in": "eda7fbfcf7fe",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0002",
+			"in": "bdf2",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0003",
+			"in": "eec0eec0",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0004",
+			"in": "fff3a9f8c0f0eefc55d7",
+			"out": "fffd fffd fffd fffd fffd fffd fffd 55 fffd"
+		},
+		{
+			"name": "fuzz_0005",
+			"in": "c7f6f61cf06f53f4",
+			"out": "fffd fffd fffd 1c fffd 6f 53 fffd"
+		},
+		{
+			"name": "fuzz_0006",
+			"in": "f2ff54f62be0f711",
+			"out": "fffd fffd 54 fffd 2b fffd fffd 11"
+		},
+		{
+			"name": "fuzz_0007",
+			"in": "f4f0f0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0008",
+			"in": "f1",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0009",
+			"in": "f8fe94e0f661f7",
+			"out": "fffd fffd fffd fffd fffd 61 fffd"
+		},
+		{
+			"name": "fuzz_0010",
+			"in": "f0e8b1f0f1f5a7ff",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0011",
+			"in": "e0c0ab7ff4f2f5f0ff",
+			"out": "fffd fffd fffd 7f fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0012",
+			"in": "d6",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0013",
+			"in": "efebf0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0014",
+			"in": "fcf035d59aaced",
+			"out": "fffd fffd 35 55a fffd fffd"
+		},
+		{
+			"name": "fuzz_0015",
+			"in": "18ffd2",
+			"out": "18 fffd fffd"
+		},
+		{
+			"name": "fuzz_0016",
+			"in": "c0ed00ba",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0017",
+			"in": "34efc0ec83ff",
+			"out": "34 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0018",
+			"in": "fec0e389f7edf9",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0019",
+			"in": "f0f4fdfe2cf4",
+			"out": "fffd fffd fffd fffd 2c fffd"
+		},
+		{
+			"name": "fuzz_0020",
+			"in": "f0e0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0021",
+			"in": "28e0caf5bae333a6fd",
+			"out": "28 fffd fffd fffd fffd 33 fffd fffd"
+		},
+		{
+			"name": "fuzz_0022",
+			"in": "f1f1fc8bf4",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0023",
+			"in": "dde0f0e9fcfefc",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0024",
+			"in": "e0f3e4fcff",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0025",
+			"in": "dde0fe3cfffdf0d3fd",
+			"out": "fffd fffd fffd 3c fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0026",
+			"in": "f4ed",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0027",
+			"in": "f3",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0028",
+			"in": "8afceffcc69ff4",
+			"out": "fffd fffd fffd fffd 19f fffd"
+		},
+		{
+			"name": "fuzz_0029",
+			"in": "f68e84ec",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0030",
+			"in": "00f9b9eae5f5c0f6efed",
+			"out": ""
+		},
+		{
+			"name": "fuzz_0031",
+			"in": "83f1e0a764ceede4",
+			"out": "fffd fffd fffd 64 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0032",
+			"in": "edfd",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0033",
+			"in": "e8f6e0f8bf",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0034",
+			"in": "fcf4fdf4",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0035",
+			"in": "d189",
+			"out": "449"
+		},
+		{
+			"name": "fuzz_0036",
+			"in": "fefdfbee18c0f9c6d6fc",
+			"out": "fffd fffd fffd fffd 18 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0037",
+			"in": "f107f0",
+			"out": "fffd 7 fffd"
+		},
+		{
+			"name": "fuzz_0038",
+			"in": "fef8eefcf6f4529ded",
+			"out": "fffd fffd fffd fffd fffd fffd 52 fffd fffd"
+		},
+		{
+			"name": "fuzz_0039",
+			"in": "00e1e0c1edc8f251f4",
+			"out": ""
+		},
+		{
+			"name": "fuzz_0040",
+			"in": "87f452c1",
+			"out": "fffd fffd 52 fffd"
+		},
+		{
+			"name": "fuzz_0041",
+			"in": "ffe0ed83dae098f6f0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0042",
+			"in": "ebc0fa5492dffcf0ff",
+			"out": "fffd fffd fffd 54 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0043",
+			"in": "c099f1fae8efe4",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0044",
+			"in": "a4e8e8c1953bf0c2f4",
+			"out": "fffd fffd fffd fffd fffd 3b fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0045",
+			"in": "fce9f124fdfd",
+			"out": "fffd fffd fffd 24 fffd fffd"
+		},
+		{
+			"name": "fuzz_0046",
+			"in": "fde0ffff81f200f5f9e3",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0047",
+			"in": "f6f497a0fa",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0048",
+			"in": "fff080f2",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0049",
+			"in": "f7fce2e30f",
+			"out": "fffd fffd fffd fffd f"
+		},
+		{
+			"name": "fuzz_0050",
+			"in": "edfcf0a500ef9ae0ed",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0051",
+			"in": "edf19c",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0052",
+			"in": "feeefbf6e1ebefeb94",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0053",
+			"in": "bef147edf2e7eee1ed",
+			"out": "fffd fffd 47 fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0054",
+			"in": "e0e0b3f0f8ef",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0055",
+			"in": "f3",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0056",
+			"in": "e780faea94",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0057",
+			"in": "edff30edfdedc0",
+			"out": "fffd fffd 30 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0058",
+			"in": "94c06b9ee0ef8fc04ac0",
+			"out": "fffd fffd 6b fffd fffd fffd fffd 4a fffd"
+		},
+		{
+			"name": "fuzz_0059",
+			"in": "83ed10f4e3fcc8",
+			"out": "fffd fffd 10 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0060",
+			"in": "839bfced",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0061",
+			"in": "e0e0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0062",
+			"in": "f5effa",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0063",
+			"in": "e0",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0064",
+			"in": "f0f0ef",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0065",
+			"in": "f4e69ee9df42adf0",
+			"out": "fffd fffd fffd fffd 42 fffd fffd"
+		},
+		{
+			"name": "fuzz_0066",
+			"in": "c5d6f7fdf0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0067",
+			"in": "e0f6eff2",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0068",
+			"in": "c1f5eef4f0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0069",
+			"in": "e6f1efeb",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0070",
+			"in": "ab",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0071",
+			"in": "f6ee9788ddc0f2",
+			"out": "fffd e5c8 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0072",
+			"in": "00b7f4c0f0ee8bba",
+			"out": ""
+		},
+		{
+			"name": "fuzz_0073",
+			"in": "f0c1",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0074",
+			"in": "e73ad3e0",
+			"out": "fffd 3a fffd fffd"
+		},
+		{
+			"name": "fuzz_0075",
+			"in": "5cf591e0966493f58032",
+			"out": "5c fffd fffd fffd 64 fffd fffd 32"
+		},
+		{
+			"name": "fuzz_0076",
+			"in": "f4d2b9e4e1b39ff7",
+			"out": "fffd 4b9 fffd 1cdf fffd"
+		},
+		{
+			"name": "fuzz_0077",
+			"in": "92f8eee7fef4",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0078",
+			"in": "0493b493c0f5ffe0fcff",
+			"out": "4 fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0079",
+			"in": "fdbdf1f1f8ef",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0080",
+			"in": "8d",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0081",
+			"in": "fcf4ede097",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0082",
+			"in": "edc1fffa0095f0edf0",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0083",
+			"in": "9df21ff0c0e591f1f0f0",
+			"out": "fffd fffd 1f fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0084",
+			"in": "f282e0e0efd18f",
+			"out": "fffd fffd fffd fffd 44f"
+		},
+		{
+			"name": "fuzz_0085",
+			"in": "fcc0fbe0a0f539c1ebf1",
+			"out": "fffd fffd fffd fffd fffd 39 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0086",
+			"in": "c599b5fbf6ab15e1fd",
+			"out": "159 fffd fffd fffd 15 fffd fffd"
+		},
+		{
+			"name": "fuzz_0087",
+			"in": "ed788dfe00fb",
+			"out": "fffd 78 fffd fffd"
+		},
+		{
+			"name": "fuzz_0088",
+			"in": "ba",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0089",
+			"in": "f0cefaed55fae5",
+			"out": "fffd fffd fffd fffd 55 fffd fffd"
+		},
+		{
+			"name": "fuzz_0090",
+			"in": "f2fc",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0091",
+			"in": "9cc0fbf0ff",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0092",
+			"in": "95ef",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0093",
+			"in": "ffcec8a0f4f3fdf3",
+			"out": "fffd fffd 220 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0094",
+			"in": "f3f0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0095",
+			"in": "17f0e0c1eded",
+			"out": "17 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0096",
+			"in": "7b9ef01cfdcbf8f0fd",
+			"out": "7b fffd fffd 1c fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0097",
+			"in": "f4c297",
+			"out": "fffd 97"
+		},
+		{
+			"name": "fuzz_0098",
+			"in": "10e0f4edf083f4b8ae",
+			"out": "10 fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0099",
+			"in": "ed",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0100",
+			"in": "fe98fcfbf4e0948ffc",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0101",
+			"in": "f5fcf9f3fdf0d1b8e6",
+			"out": "fffd fffd fffd fffd fffd fffd 478 fffd"
+		},
+		{
+			"name": "fuzz_0102",
+			"in": "c1",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0103",
+			"in": "67cdc4edf4eff4e795e0",
+			"out": "67 fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0104",
+			"in": "e0fde7f2f0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0105",
+			"in": "a13be4f4cdf4e0db",
+			"out": "fffd 3b fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0106",
+			"in": "8047f0fded11",
+			"out": "fffd 47 fffd fffd fffd 11"
+		},
+		{
+			"name": "fuzz_0107",
+			"in": "d2fde3f200febefe81a6",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0108",
+			"in": "44f68ae0",
+			"out": "44 fffd fffd"
+		},
+		{
+			"name": "fuzz_0109",
+			"in": "fc",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0110",
+			"in": "fce0f2c1f045",
+			"out": "fffd fffd fffd fffd fffd 45"
+		},
+		{
+			"name": "fuzz_0111",
+			"in": "00edc071f8",
+			"out": ""
+		},
+		{
+			"name": "fuzz_0112",
+			"in": "e6fa16d0",
+			"out": "fffd fffd 16 fffd"
+		},
+		{
+			"name": "fuzz_0113",
+			"in": "f0ed9efef1ef",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0114",
+			"in": "00f3f5",
+			"out": ""
+		},
+		{
+			"name": "fuzz_0115",
+			"in": "ecff9cfefdfd8e02",
+			"out": "fffd fffd fffd fffd fffd fffd fffd 2"
+		},
+		{
+			"name": "fuzz_0116",
+			"in": "f7e0ed62e0fbf087",
+			"out": "fffd fffd fffd 62 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0117",
+			"in": "f504c01ff6edcf92",
+			"out": "fffd 4 fffd 1f fffd fffd 3d2"
+		},
+		{
+			"name": "fuzz_0118",
+			"in": "fcf6bcf0efc1",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0119",
+			"in": "c0",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0120",
+			"in": "e4f2e8eda1edee3aed",
+			"out": "fffd fffd fffd fffd fffd fffd fffd 3a fffd"
+		},
+		{
+			"name": "fuzz_0121",
+			"in": "fef3fdf0e962fde0ed15",
+			"out": "fffd fffd fffd fffd fffd 62 fffd fffd fffd 15"
+		},
+		{
+			"name": "fuzz_0122",
+			"in": "f7f3e7899cf4f4",
+			"out": "fffd fffd 725c fffd fffd"
+		},
+		{
+			"name": "fuzz_0123",
+			"in": "edfefde0f3f6ee",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0124",
+			"in": "41e0f4f4f9df1afd94",
+			"out": "41 fffd fffd fffd fffd fffd 1a fffd fffd"
+		},
+		{
+			"name": "fuzz_0125",
+			"in": "f4f0d9a1faf5",
+			"out": "fffd fffd 661 fffd fffd"
+		},
+		{
+			"name": "fuzz_0126",
+			"in": "ed",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0127",
+			"in": "8e6e",
+			"out": "fffd 6e"
+		},
+		{
+			"name": "fuzz_0128",
+			"in": "e085f0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0129",
+			"in": "eff08b0efec1f4",
+			"out": "fffd fffd fffd e fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0130",
+			"in": "f0d39fc1f069f3",
+			"out": "fffd 4df fffd fffd 69 fffd"
+		},
+		{
+			"name": "fuzz_0131",
+			"in": "f081f0fbfef093",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0132",
+			"in": "70",
+			"out": "70"
+		},
+		{
+			"name": "fuzz_0133",
+			"in": "c1",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0134",
+			"in": "22",
+			"out": "22"
+		},
+		{
+			"name": "fuzz_0135",
+			"in": "3bc067f78b",
+			"out": "3b fffd 67 fffd fffd"
+		},
+		{
+			"name": "fuzz_0136",
+			"in": "e0c4f2b5",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0137",
+			"in": "efffe000",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0138",
+			"in": "f1",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0139",
+			"in": "fcf4e0f4b7fa",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0140",
+			"in": "e2f8f4",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0141",
+			"in": "f4fec39ef7eee0f7ef",
+			"out": "fffd fffd de fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0142",
+			"in": "ffedf4",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0143",
+			"in": "f3f3fceff0ee",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0144",
+			"in": "f4beb4",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0145",
+			"in": "ef",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0146",
+			"in": "fdeefec0f0f0",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0147",
+			"in": "f4fef6e0c0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0148",
+			"in": "edb4ed",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0149",
+			"in": "fd89f8fd",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0150",
+			"in": "e7",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0151",
+			"in": "cdf4f8f9",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0152",
+			"in": "efe088f4e0f054f036",
+			"out": "fffd fffd fffd fffd fffd fffd 54 fffd 36"
+		},
+		{
+			"name": "fuzz_0153",
+			"in": "c0",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0154",
+			"in": "f3",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0155",
+			"in": "ce",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0156",
+			"in": "9af6f0fc",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0157",
+			"in": "81efe3f47599fc57",
+			"out": "fffd fffd fffd fffd 75 fffd fffd 57"
+		},
+		{
+			"name": "fuzz_0158",
+			"in": "f8f0f6f02f2eb1f997",
+			"out": "fffd fffd fffd fffd 2f 2e fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0159",
+			"in": "e8921a",
+			"out": "fffd 1a"
+		},
+		{
+			"name": "fuzz_0160",
+			"in": "fef5effcb933f38df1e0",
+			"out": "fffd fffd fffd fffd fffd 33 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0161",
+			"in": "ff53f019f3e3feedf0",
+			"out": "fffd 53 fffd 19 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0162",
+			"in": "00f4",
+			"out": ""
+		},
+		{
+			"name": "fuzz_0163",
+			"in": "f7ffe004",
+			"out": "fffd fffd fffd 4"
+		},
+		{
+			"name": "fuzz_0164",
+			"in": "f4",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0165",
+			"in": "ea",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0166",
+			"in": "eff2e6f697f4ed",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0167",
+			"in": "d391",
+			"out": "4d1"
+		},
+		{
+			"name": "fuzz_0168",
+			"in": "80fa001ef2",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0169",
+			"in": "39c1f18b",
+			"out": "39 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0170",
+			"in": "eee0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0171",
+			"in": "ffa9eff0ed2800ee9c",
+			"out": "fffd fffd fffd fffd fffd 28"
+		},
+		{
+			"name": "fuzz_0172",
+			"in": "fd",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0173",
+			"in": "35eefce0fef2adf7edf1",
+			"out": "35 fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0174",
+			"in": "8ba963",
+			"out": "fffd fffd 63"
+		},
+		{
+			"name": "fuzz_0175",
+			"in": "aeedf51cf5f69707ffbd",
+			"out": "fffd fffd fffd 1c fffd fffd 7 fffd fffd"
+		},
+		{
+			"name": "fuzz_0176",
+			"in": "f4c0eef9ef",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0177",
+			"in": "81f4f1ef",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0178",
+			"in": "c0f6edf4f2f4f481",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0179",
+			"in": "fbe0fc",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0180",
+			"in": "f0f6d3f0eff4e0f6",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0181",
+			"in": "f48af4a3edfdf6c1",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0182",
+			"in": "ede0fbdcda96",
+			"out": "fffd fffd fffd fffd 696"
+		},
+		{
+			"name": "fuzz_0183",
+			"in": "fdf3",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0184",
+			"in": "d7ffe4fafef0ffefc0ca",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0185",
+			"in": "c1c1",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0186",
+			"in": "f6",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0187",
+			"in": "f4",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0188",
+			"in": "f6fc00c0ede8fd90f48c",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0189",
+			"in": "f0f4cfaaf4",
+			"out": "fffd fffd 3ea fffd"
+		},
+		{
+			"name": "fuzz_0190",
+			"in": "fff6eefef7c0eded",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0191",
+			"in": "f0c1ef",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0192",
+			"in": "008200e0c0f49f",
+			"out": ""
+		},
+		{
+			"name": "fuzz_0193",
+			"in": "e0fdedfdfef5c0e3f1",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0194",
+			"in": "21bcf8e8f1fb",
+			"out": "21 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0195",
+			"in": "8ff0a5f797e08f83c0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0196",
+			"in": "9df8e68cf0c1c1",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0197",
+			"in": "eec000",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0198",
+			"in": "f600e016fe83e1f1",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0199",
+			"in": "e580c7",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0200",
+			"in": "f79ae0c0f495cff4",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0201",
+			"in": "ededebfeecf4",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0202",
+			"in": "fefef0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0203",
+			"in": "9d80f6",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0204",
+			"in": "8be0f8c1",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0205",
+			"in": "fcf0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0206",
+			"in": "e4e0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0207",
+			"in": "f0edf2f4e6f08800",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0208",
+			"in": "fc",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0209",
+			"in": "999df00034feeda9affa",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0210",
+			"in": "864580b9f7",
+			"out": "fffd 45 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0211",
+			"in": "e229ede0f7f0caf02600",
+			"out": "fffd 29 fffd fffd fffd fffd fffd fffd 26"
+		},
+		{
+			"name": "fuzz_0212",
+			"in": "c189faedc1ef",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0213",
+			"in": "fcfef5059fe0f385fcdf",
+			"out": "fffd fffd fffd 5 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0214",
+			"in": "f67ef7",
+			"out": "fffd 7e fffd"
+		},
+		{
+			"name": "fuzz_0215",
+			"in": "e0f3e7",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0216",
+			"in": "fc93e0c0ed",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0217",
+			"in": "8df88bf7fbf0f8f3",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0218",
+			"in": "9cfecce0",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0219",
+			"in": "fdf153fe9200f6",
+			"out": "fffd fffd 53 fffd fffd"
+		},
+		{
+			"name": "fuzz_0220",
+			"in": "fee0f7e2",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0221",
+			"in": "efcd",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0222",
+			"in": "f0ffb4",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0223",
+			"in": "f1bec0f8",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0224",
+			"in": "e0e8fd5beeededa6edbd",
+			"out": "fffd fffd fffd 5b fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0225",
+			"in": "f0eef0eeeee088e0e0e0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0226",
+			"in": "e0c2f1e2c1",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0227",
+			"in": "82",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0228",
+			"in": "edf6bb",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0229",
+			"in": "ef8cf357fff8e0",
+			"out": "fffd fffd 57 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0230",
+			"in": "efc026e8eff292b28e",
+			"out": "fffd fffd 26 fffd fffd 92c8e"
+		},
+		{
+			"name": "fuzz_0231",
+			"in": "edab",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0232",
+			"in": "fff7f2b0c1c4fb0ce5c1",
+			"out": "fffd fffd fffd fffd fffd fffd c fffd fffd"
+		},
+		{
+			"name": "fuzz_0233",
+			"in": "f3ffeefef0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0234",
+			"in": "f7",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0235",
+			"in": "85f9e0c09be0",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0236",
+			"in": "2a",
+			"out": "2a"
+		},
+		{
+			"name": "fuzz_0237",
+			"in": "d1fce0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0238",
+			"in": "fc5c80cafd",
+			"out": "fffd 5c fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0239",
+			"in": "7c24e9f6e58cfcf0eefd",
+			"out": "7c 24 fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0240",
+			"in": "eef4e0a1ecfdedef",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0241",
+			"in": "ffbf9c81fdb7f1",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0242",
+			"in": "4dfd28",
+			"out": "4d fffd 28"
+		},
+		{
+			"name": "fuzz_0243",
+			"in": "f99afd877c",
+			"out": "fffd fffd fffd fffd 7c"
+		},
+		{
+			"name": "fuzz_0244",
+			"in": "82cbfcf479",
+			"out": "fffd fffd fffd fffd 79"
+		},
+		{
+			"name": "fuzz_0245",
+			"in": "8a00f4b020fcf7",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0246",
+			"in": "ed77fffc",
+			"out": "fffd 77 fffd fffd"
+		},
+		{
+			"name": "fuzz_0247",
+			"in": "f5",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0248",
+			"in": "edf0f2f1fed498f5af1b",
+			"out": "fffd fffd fffd fffd fffd 518 fffd 1b"
+		},
+		{
+			"name": "fuzz_0249",
+			"in": "8f",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0250",
+			"in": "edf0c1fbed9a",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0251",
+			"in": "f0c1fce0fbfc0022e9",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0252",
+			"in": "f3faeeec91effd6ee0f0",
+			"out": "fffd fffd fffd fffd fffd fffd 6e fffd fffd"
+		},
+		{
+			"name": "fuzz_0253",
+			"in": "ff",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0254",
+			"in": "f6e0f38fcff8a330e0",
+			"out": "fffd fffd fffd fffd fffd fffd 30 fffd"
+		},
+		{
+			"name": "fuzz_0255",
+			"in": "c0f093e2e3e0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0256",
+			"in": "fc",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0257",
+			"in": "f5fff2f8ff84f5c1e2f6",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0258",
+			"in": "eb2ffef7",
+			"out": "fffd 2f fffd fffd"
+		},
+		{
+			"name": "fuzz_0259",
+			"in": "f0e500ed92c1",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0260",
+			"in": "f441f8f0eeeffa18fced",
+			"out": "fffd 41 fffd fffd fffd fffd fffd 18 fffd fffd"
+		},
+		{
+			"name": "fuzz_0261",
+			"in": "f5f392e1f7f4",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0262",
+			"in": "f1c0f0f7d182fdc1f6ef",
+			"out": "fffd fffd fffd fffd 442 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0263",
+			"in": "da1df4",
+			"out": "fffd 1d fffd"
+		},
+		{
+			"name": "fuzz_0264",
+			"in": "cbeae0ff",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0265",
+			"in": "ee94816d81",
+			"out": "e501 6d fffd"
+		},
+		{
+			"name": "fuzz_0266",
+			"in": "cb8efd",
+			"out": "2ce fffd"
+		},
+		{
+			"name": "fuzz_0267",
+			"in": "eefed5e0fb1e",
+			"out": "fffd fffd fffd fffd fffd 1e"
+		},
+		{
+			"name": "fuzz_0268",
+			"in": "ed69f08e7190fdf4",
+			"out": "fffd 69 fffd fffd 71 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0269",
+			"in": "f4e3f4c1fffd",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0270",
+			"in": "edf6f4fed9d6",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0271",
+			"in": "e0e014f5f4f2ead1f8",
+			"out": "fffd fffd 14 fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0272",
+			"in": "81f6f5f0eefe76a5fff5",
+			"out": "fffd fffd fffd fffd fffd fffd 76 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0273",
+			"in": "e3fdb6ea95ef",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0274",
+			"in": "ef",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0275",
+			"in": "c5",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0276",
+			"in": "f4f5f4c0edf4e7ef07f5",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd 7 fffd"
+		},
+		{
+			"name": "fuzz_0277",
+			"in": "ed",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0278",
+			"in": "f4c1feefc0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0279",
+			"in": "fdf9f0edc0f4ff",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0280",
+			"in": "c9c0f4f0f5f6",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0281",
+			"in": "dff6f4f5f2e0",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0282",
+			"in": "f3d6",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0283",
+			"in": "f5fb76f3f5a28e",
+			"out": "fffd fffd 76 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0284",
+			"in": "f5f3edf4",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0285",
+			"in": "fb9bed",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0286",
+			"in": "f265e082ed90",
+			"out": "fffd 65 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0287",
+			"in": "c7f4fb",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0288",
+			"in": "f1",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0289",
+			"in": "d5d9feadb8c233ed",
+			"out": "fffd fffd fffd fffd fffd fffd 33 fffd"
+		},
+		{
+			"name": "fuzz_0290",
+			"in": "f48198f2eefa8afde0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0291",
+			"in": "c1fdf0a2",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0292",
+			"in": "f1c1fa",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0293",
+			"in": "f2ff9e91",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0294",
+			"in": "f4fec0fc",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0295",
+			"in": "e50e96f1ebfefefe",
+			"out": "fffd e fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0296",
+			"in": "c1c084fe0c84f900",
+			"out": "fffd fffd fffd fffd c fffd fffd"
+		},
+		{
+			"name": "fuzz_0297",
+			"in": "fefdb6e9e0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0298",
+			"in": "ef817ef4",
+			"out": "fffd 7e fffd"
+		},
+		{
+			"name": "fuzz_0299",
+			"in": "158b",
+			"out": "15 fffd"
+		},
+		{
+			"name": "fuzz_0300",
+			"in": "69edc0da00deef",
+			"out": "69 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0301",
+			"in": "3496e0ed",
+			"out": "34 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0302",
+			"in": "fb93c0ec9681edfdf16c",
+			"out": "fffd fffd fffd c581 fffd fffd fffd 6c"
+		},
+		{
+			"name": "fuzz_0303",
+			"in": "97b713ba",
+			"out": "fffd fffd 13 fffd"
+		},
+		{
+			"name": "fuzz_0304",
+			"in": "f0e7eee08e",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0305",
+			"in": "cd92e980fe",
+			"out": "352 fffd fffd"
+		},
+		{
+			"name": "fuzz_0306",
+			"in": "93fd9aefe093a0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0307",
+			"in": "8a52c0ededc0eb00",
+			"out": "fffd 52 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0308",
+			"in": "e7f462eb8f",
+			"out": "fffd fffd 62 fffd fffd"
+		},
+		{
+			"name": "fuzz_0309",
+			"in": "f9c090f0e000dcff",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0310",
+			"in": "f0993ce0f2f7e9",
+			"out": "fffd 3c fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0311",
+			"in": "f5",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0312",
+			"in": "771b8d",
+			"out": "77 1b fffd"
+		},
+		{
+			"name": "fuzz_0313",
+			"in": "ee7e91fdf14d9aeff4f4",
+			"out": "fffd 7e fffd fffd fffd 4d fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0314",
+			"in": "92c0e0dee055e6e0e2fc",
+			"out": "fffd fffd fffd fffd fffd 55 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0315",
+			"in": "edf3b8f1c0",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0316",
+			"in": "edfd5c008ef199f4f099",
+			"out": "fffd fffd 5c"
+		},
+		{
+			"name": "fuzz_0317",
+			"in": "e6fcf5ed5097ff",
+			"out": "fffd fffd fffd fffd 50 fffd fffd"
+		},
+		{
+			"name": "fuzz_0318",
+			"in": "85f8ed",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0319",
+			"in": "9eea55",
+			"out": "fffd fffd 55"
+		},
+		{
+			"name": "fuzz_0320",
+			"in": "ffee",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0321",
+			"in": "f2e1fdf9e49ef6c1c0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0322",
+			"in": "f5f0f1a2",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0323",
+			"in": "43e4ffc4c1c0c200d9fa",
+			"out": "43 fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0324",
+			"in": "cf83",
+			"out": "3c3"
+		},
+		{
+			"name": "fuzz_0325",
+			"in": "d1f79cedff909c",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0326",
+			"in": "f0b6af9e00fe64a6",
+			"out": "36bde"
+		},
+		{
+			"name": "fuzz_0327",
+			"in": "dcb3f697fed7f8",
+			"out": "733 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0328",
+			"in": "c09fa7ea9de8",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0329",
+			"in": "f3c0fc",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0330",
+			"in": "98efe9",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0331",
+			"in": "f8f4e0f08d",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0332",
+			"in": "b5fac1c1",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0333",
+			"in": "f3f3c1d2c0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0334",
+			"in": "cbfaf56a32f700e0e0c4",
+			"out": "fffd fffd fffd 6a 32 fffd"
+		},
+		{
+			"name": "fuzz_0335",
+			"in": "a330fbf8",
+			"out": "fffd 30 fffd fffd"
+		},
+		{
+			"name": "fuzz_0336",
+			"in": "b9ee43e0",
+			"out": "fffd fffd 43 fffd"
+		},
+		{
+			"name": "fuzz_0337",
+			"in": "f6f8ea",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0338",
+			"in": "ef",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0339",
+			"in": "f4f0f8edfedcf2b7",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0340",
+			"in": "ef41f6f4af",
+			"out": "fffd 41 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0341",
+			"in": "e0adfd",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0342",
+			"in": "89c0ef",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0343",
+			"in": "f4eeedaafcf1",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0344",
+			"in": "f6e0f8e7c1f0f3",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0345",
+			"in": "ef",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0346",
+			"in": "b8eef9e2e0e2ed92f5fc",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0347",
+			"in": "fc8082ffed7cf3",
+			"out": "fffd fffd fffd fffd fffd 7c fffd"
+		},
+		{
+			"name": "fuzz_0348",
+			"in": "f9c2",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0349",
+			"in": "f0f8eeffc1",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0350",
+			"in": "fe",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0351",
+			"in": "e0f0ecfb",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0352",
+			"in": "f4",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0353",
+			"in": "88f4",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0354",
+			"in": "c0ed5db48e",
+			"out": "fffd fffd 5d fffd fffd"
+		},
+		{
+			"name": "fuzz_0355",
+			"in": "4bfbea6cf0f3defd",
+			"out": "4b fffd fffd 6c fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0356",
+			"in": "f6e4f9e0ff",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0357",
+			"in": "f4648cebfba9fb0ca5",
+			"out": "fffd 64 fffd fffd fffd fffd fffd c fffd"
+		},
+		{
+			"name": "fuzz_0358",
+			"in": "abef9ec1f7c1e0",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0359",
+			"in": "f3ede000b7f1fce0e6c0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0360",
+			"in": "8af8e81cbd",
+			"out": "fffd fffd fffd 1c fffd"
+		},
+		{
+			"name": "fuzz_0361",
+			"in": "f0edfce0f0edf7",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0362",
+			"in": "91828e8e899ef0ed",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0363",
+			"in": "ff94f815c0",
+			"out": "fffd fffd fffd 15 fffd"
+		},
+		{
+			"name": "fuzz_0364",
+			"in": "94edbbb3edf9f0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0365",
+			"in": "f2f8faee00fe",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0366",
+			"in": "8cb08e",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0367",
+			"in": "f0a08f65fdef",
+			"out": "fffd 65 fffd fffd"
+		},
+		{
+			"name": "fuzz_0368",
+			"in": "1aeddef5baffd1e0f3af",
+			"out": "1a fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0369",
+			"in": "e1e0b3f48bbff2",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0370",
+			"in": "ef",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0371",
+			"in": "2beee0ee",
+			"out": "2b fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0372",
+			"in": "65a7",
+			"out": "65 fffd"
+		},
+		{
+			"name": "fuzz_0373",
+			"in": "feedf5f000",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0374",
+			"in": "edf38aaaedfe",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0375",
+			"in": "faaf",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0376",
+			"in": "fcfdc5f7cd45",
+			"out": "fffd fffd fffd fffd fffd 45"
+		},
+		{
+			"name": "fuzz_0377",
+			"in": "9c87f8edfdededf3",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0378",
+			"in": "e1f0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0379",
+			"in": "b9e0fcc1f1f892eafdff",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0380",
+			"in": "f30bf595e0f5f2f0fc",
+			"out": "fffd b fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0381",
+			"in": "feeaeda9f134",
+			"out": "fffd fffd fffd fffd fffd 34"
+		},
+		{
+			"name": "fuzz_0382",
+			"in": "faf069ee19e0ade0e3",
+			"out": "fffd fffd 69 fffd 19 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0383",
+			"in": "44",
+			"out": "44"
+		},
+		{
+			"name": "fuzz_0384",
+			"in": "fef4f5a9efe01bf113",
+			"out": "fffd fffd fffd fffd fffd 1b fffd 13"
+		},
+		{
+			"name": "fuzz_0385",
+			"in": "f48af7",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0386",
+			"in": "98f0e0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0387",
+			"in": "e020f6e5adf0",
+			"out": "fffd 20 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0388",
+			"in": "fefd823ffb3af497",
+			"out": "fffd fffd fffd 3f fffd 3a fffd fffd"
+		},
+		{
+			"name": "fuzz_0389",
+			"in": "edf1eef0c0f9c0f4e9e0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0390",
+			"in": "ef97f4eec0b9",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0391",
+			"in": "f095edfc",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0392",
+			"in": "8c",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0393",
+			"in": "25c6fefca6e03aff",
+			"out": "25 fffd fffd fffd fffd fffd 3a fffd"
+		},
+		{
+			"name": "fuzz_0394",
+			"in": "eff4e0e0",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0395",
+			"in": "f083fbf8edef",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0396",
+			"in": "f4ff0bedfddb9ee4",
+			"out": "fffd fffd b fffd fffd 6de fffd"
+		},
+		{
+			"name": "fuzz_0397",
+			"in": "edebf4c1c8",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0398",
+			"in": "3fb8f9",
+			"out": "3f fffd fffd"
+		},
+		{
+			"name": "fuzz_0399",
+			"in": "feabe2becded11",
+			"out": "fffd fffd fffd fffd fffd 11"
+		},
+		{
+			"name": "fuzz_0400",
+			"in": "ee",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0401",
+			"in": "f4f4dcf9feef7b01e7f0",
+			"out": "fffd fffd fffd fffd fffd fffd 7b 1 fffd fffd"
+		},
+		{
+			"name": "fuzz_0402",
+			"in": "c0f0b2f0e2f9f1",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0403",
+			"in": "00",
+			"out": ""
+		},
+		{
+			"name": "fuzz_0404",
+			"in": "f3fc",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0405",
+			"in": "efbdfffcedf0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0406",
+			"in": "f0f2",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0407",
+			"in": "ffeddeb177f599edfc",
+			"out": "fffd fffd 7b1 77 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0408",
+			"in": "c7ff0df1fd",
+			"out": "fffd fffd d fffd fffd"
+		},
+		{
+			"name": "fuzz_0409",
+			"in": "e794f9e0f0edf1",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0410",
+			"in": "37fefbed",
+			"out": "37 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0411",
+			"in": "c1",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0412",
+			"in": "f6d1bbfcf7aae080",
+			"out": "fffd 47b fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0413",
+			"in": "f0f8ffffe4e09f",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0414",
+			"in": "c1",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0415",
+			"in": "b3f7",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0416",
+			"in": "c1f7f6fc",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0417",
+			"in": "23f0f4f4f2",
+			"out": "23 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0418",
+			"in": "f4f9e9fa",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0419",
+			"in": "b7c000ef",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0420",
+			"in": "d8ffe0faee",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0421",
+			"in": "c0e0fd",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0422",
+			"in": "fbf1f4ff",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0423",
+			"in": "f4ff98e6ed3d",
+			"out": "fffd fffd fffd fffd fffd 3d"
+		},
+		{
+			"name": "fuzz_0424",
+			"in": "ffbbf0988b",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0425",
+			"in": "8196eff4d727",
+			"out": "fffd fffd fffd fffd fffd 27"
+		},
+		{
+			"name": "fuzz_0426",
+			"in": "a6fffbf3ff9d",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0427",
+			"in": "fe91edefc5fefb",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0428",
+			"in": "f9e0f0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0429",
+			"in": "fae3eef500ef",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0430",
+			"in": "f3f0fcf0c0f500fdc0",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0431",
+			"in": "f0f4a4f4f8",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0432",
+			"in": "c1a6f9c0ee",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0433",
+			"in": "70b7fcefc1",
+			"out": "70 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0434",
+			"in": "e3fa0d94a2f1e4fdfe",
+			"out": "fffd fffd d fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0435",
+			"in": "e080edfd",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0436",
+			"in": "c9cce3edf6e0fff0fd",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0437",
+			"in": "dc",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0438",
+			"in": "fb",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0439",
+			"in": "f8eefcccf621efe085f1",
+			"out": "fffd fffd fffd fffd fffd 21 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0440",
+			"in": "e0efa1f2",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0441",
+			"in": "f9",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0442",
+			"in": "11",
+			"out": "11"
+		},
+		{
+			"name": "fuzz_0443",
+			"in": "e0f5f1318ff3c1ed74",
+			"out": "fffd fffd fffd 31 fffd fffd fffd fffd 74"
+		},
+		{
+			"name": "fuzz_0444",
+			"in": "b0b4c185ff",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0445",
+			"in": "f8f8",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0446",
+			"in": "ff",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0447",
+			"in": "e585",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0448",
+			"in": "2aff",
+			"out": "2a fffd"
+		},
+		{
+			"name": "fuzz_0449",
+			"in": "ed",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0450",
+			"in": "9177e5e6f2ed388effe0",
+			"out": "fffd 77 fffd fffd fffd fffd 38 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0451",
+			"in": "edf5",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0452",
+			"in": "e8fc",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0453",
+			"in": "f5d3e0ebc0b8b3e0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0454",
+			"in": "fbf4f74c",
+			"out": "fffd fffd fffd 4c"
+		},
+		{
+			"name": "fuzz_0455",
+			"in": "c039f0f9f9f1e7f2",
+			"out": "fffd 39 fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0456",
+			"in": "effb144efcf192e2",
+			"out": "fffd fffd 14 4e fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0457",
+			"in": "f13ff3eee07ce0",
+			"out": "fffd 3f fffd fffd fffd 7c fffd"
+		},
+		{
+			"name": "fuzz_0458",
+			"in": "edf6f5ff",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0459",
+			"in": "f4fee0f4f7",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0460",
+			"in": "766cf3fcf0efff",
+			"out": "76 6c fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0461",
+			"in": "edd918d0def4c5e5e0f0",
+			"out": "fffd fffd 18 fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0462",
+			"in": "feff",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0463",
+			"in": "e0feae8704ee",
+			"out": "fffd fffd fffd fffd 4 fffd"
+		},
+		{
+			"name": "fuzz_0464",
+			"in": "f5",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0465",
+			"in": "fc8df2e0",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0466",
+			"in": "f2c1ed",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0467",
+			"in": "f0f4edf40097fd",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0468",
+			"in": "9fff8ce0fd89f0e0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0469",
+			"in": "83a5b9",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0470",
+			"in": "f5d8f0ee85f0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0471",
+			"in": "321bf430f5e0f3eef0",
+			"out": "32 1b fffd 30 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0472",
+			"in": "f3e0e0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0473",
+			"in": "e2f5f4",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0474",
+			"in": "c1c1ff",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0475",
+			"in": "1ff3ee",
+			"out": "1f fffd fffd"
+		},
+		{
+			"name": "fuzz_0476",
+			"in": "ea0cf0ffbcff99ee2a88",
+			"out": "fffd c fffd fffd fffd fffd fffd fffd 2a fffd"
+		},
+		{
+			"name": "fuzz_0477",
+			"in": "05f2ddf995fee4f08d",
+			"out": "5 fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0478",
+			"in": "fbf0f0f0f09b9df0f863",
+			"out": "fffd fffd fffd fffd fffd fffd fffd 63"
+		},
+		{
+			"name": "fuzz_0479",
+			"in": "e0e0fef44bf0edf7",
+			"out": "fffd fffd fffd fffd 4b fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0480",
+			"in": "cef4f4fcc1aa278dbdf6",
+			"out": "fffd fffd fffd fffd fffd fffd 27 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0481",
+			"in": "ee9cfcb4fe",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0482",
+			"in": "f6f4fce9f8a8edefefed",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0483",
+			"in": "fcf1f9e0",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0484",
+			"in": "929d84fcbe0cc0c1fdf7",
+			"out": "fffd fffd fffd fffd fffd c fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0485",
+			"in": "91fff0cfe0ec87f6",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0486",
+			"in": "ee00f2f4f800",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0487",
+			"in": "fc",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0488",
+			"in": "238df4f1f4e8fa00",
+			"out": "23 fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0489",
+			"in": "f3183ac055fde0f0fc",
+			"out": "fffd 18 3a fffd 55 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0490",
+			"in": "32f0fe8d",
+			"out": "32 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0491",
+			"in": "d520f0",
+			"out": "fffd 20 fffd"
+		},
+		{
+			"name": "fuzz_0492",
+			"in": "ffe8e8f0",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0493",
+			"in": "9a00c1f6",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0494",
+			"in": "fdf4",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0495",
+			"in": "a3fdfde28f",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0496",
+			"in": "f4c0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0497",
+			"in": "43fdeefdf4f588",
+			"out": "43 fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0498",
+			"in": "e031c300caedce239a",
+			"out": "fffd 31 fffd"
+		},
+		{
+			"name": "fuzz_0499",
+			"in": "c1f4ab",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0500",
+			"in": "42a9c1fd8df589",
+			"out": "42 fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0501",
+			"in": "b0b268fcf1f1fdfbe7d9",
+			"out": "fffd fffd 68 fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0502",
+			"in": "43c0fefcf4f1c080f1",
+			"out": "43 fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0503",
+			"in": "f682e5e533fd29eeef9e",
+			"out": "fffd fffd fffd 33 fffd 29 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0504",
+			"in": "f4edef",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0505",
+			"in": "ef83f9f8ed",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0506",
+			"in": "e097f7edaffe88f4f8",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0507",
+			"in": "adf0ffe035fcf4",
+			"out": "fffd fffd fffd fffd 35 fffd fffd"
+		},
+		{
+			"name": "fuzz_0508",
+			"in": "6d5690e008faee",
+			"out": "6d 56 fffd fffd 8 fffd fffd"
+		},
+		{
+			"name": "fuzz_0509",
+			"in": "ff",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0510",
+			"in": "efc18500f0eae0c1",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0511",
+			"in": "e0",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0512",
+			"in": "f4f0fef0edf4",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0513",
+			"in": "f4f48ffef4e0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0514",
+			"in": "f1ed00ef",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0515",
+			"in": "83",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0516",
+			"in": "c0f1ff",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0517",
+			"in": "effef4edf0fec2c1",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0518",
+			"in": "f7f1eff4c1f8e0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0519",
+			"in": "f4e0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0520",
+			"in": "ebfef2f1edefc1a5f3af",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0521",
+			"in": "fb",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0522",
+			"in": "f4f0f5fd8ac015",
+			"out": "fffd fffd fffd fffd fffd fffd 15"
+		},
+		{
+			"name": "fuzz_0523",
+			"in": "e7eef4c1eef012",
+			"out": "fffd fffd fffd fffd fffd fffd 12"
+		},
+		{
+			"name": "fuzz_0524",
+			"in": "effac17ffa7987f0e4",
+			"out": "fffd fffd fffd 7f fffd 79 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0525",
+			"in": "f6e070f6fdefc1fcc0fb",
+			"out": "fffd fffd 70 fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0526",
+			"in": "92e0818480",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0527",
+			"in": "fe5499eee5c2e6fcf0ee",
+			"out": "fffd 54 fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0528",
+			"in": "fef0f2f6",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0529",
+			"in": "c0aae096859fed",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0530",
+			"in": "e0e0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0531",
+			"in": "edf66bebf4fefef4f08a",
+			"out": "fffd fffd 6b fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0532",
+			"in": "ee93fa",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0533",
+			"in": "15edf7fdb5",
+			"out": "15 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0534",
+			"in": "e4",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0535",
+			"in": "f9ed3bef91e8f0f4f4",
+			"out": "fffd fffd 3b fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0536",
+			"in": "ddedfd87",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0537",
+			"in": "eef1f740f2",
+			"out": "fffd fffd fffd 40 fffd"
+		},
+		{
+			"name": "fuzz_0538",
+			"in": "e0f9fd",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0539",
+			"in": "ca99",
+			"out": "299"
+		},
+		{
+			"name": "fuzz_0540",
+			"in": "f0f0f1edf4ed",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0541",
+			"in": "0a",
+			"out": "a"
+		},
+		{
+			"name": "fuzz_0542",
+			"in": "67f8",
+			"out": "67 fffd"
+		},
+		{
+			"name": "fuzz_0543",
+			"in": "f7b98af5feffc090eff4",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0544",
+			"in": "93ededf0e0e0fb",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0545",
+			"in": "9cfae0e5fee0eafcef",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0546",
+			"in": "62d7f2fce7f4fd",
+			"out": "62 fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0547",
+			"in": "fdc0b72ef2ed99",
+			"out": "fffd fffd fffd 2e fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0548",
+			"in": "fb23e0f4f487d5eef4e8",
+			"out": "fffd 23 fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0549",
+			"in": "fcacf0c0f8",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0550",
+			"in": "fcf5ffeec1dc49c1",
+			"out": "fffd fffd fffd fffd fffd fffd 49 fffd"
+		},
+		{
+			"name": "fuzz_0551",
+			"in": "8a8bf897b0f900f28df1",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0552",
+			"in": "edd9b8fed7edfe",
+			"out": "fffd 678 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0553",
+			"in": "d2f6f5e0fc",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0554",
+			"in": "f0",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0555",
+			"in": "f4fee0f2ed3d9a",
+			"out": "fffd fffd fffd fffd fffd 3d fffd"
+		},
+		{
+			"name": "fuzz_0556",
+			"in": "faeff4f4aa00",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0557",
+			"in": "f5ff",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0558",
+			"in": "824bbfcaeeb2f3fde4",
+			"out": "fffd 4b fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0559",
+			"in": "f099f84c5786e73e",
+			"out": "fffd fffd 4c 57 fffd fffd 3e"
+		},
+		{
+			"name": "fuzz_0560",
+			"in": "fc69f2f0",
+			"out": "fffd 69 fffd fffd"
+		},
+		{
+			"name": "fuzz_0561",
+			"in": "ededc0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0562",
+			"in": "fb22edc125f0dce9fce4",
+			"out": "fffd 22 fffd fffd 25 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0563",
+			"in": "efc180f7e0c0fcf0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0564",
+			"in": "ee",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0565",
+			"in": "e119",
+			"out": "fffd 19"
+		},
+		{
+			"name": "fuzz_0566",
+			"in": "ed",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0567",
+			"in": "a5",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0568",
+			"in": "f746",
+			"out": "fffd 46"
+		},
+		{
+			"name": "fuzz_0569",
+			"in": "fef3f0c0f4",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0570",
+			"in": "f0f7",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0571",
+			"in": "ed",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0572",
+			"in": "e09087ed",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0573",
+			"in": "ecc0f0f4edfef8",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0574",
+			"in": "c090ceee00",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0575",
+			"in": "aceff0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0576",
+			"in": "cbf3145392",
+			"out": "fffd fffd 14 53 fffd"
+		},
+		{
+			"name": "fuzz_0577",
+			"in": "2bf283f4",
+			"out": "2b fffd fffd"
+		},
+		{
+			"name": "fuzz_0578",
+			"in": "f28491d8",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0579",
+			"in": "f697f3cfffef9ed6f0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0580",
+			"in": "e0",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0581",
+			"in": "f0fce0bf",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0582",
+			"in": "fee9e0e78fc886e3",
+			"out": "fffd fffd fffd fffd 206 fffd"
+		},
+		{
+			"name": "fuzz_0583",
+			"in": "fd",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0584",
+			"in": "fbf0e0f0e0efeedbf4f5",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0585",
+			"in": "e7c18aeaedfaf03288b2",
+			"out": "fffd fffd fffd fffd fffd fffd fffd 32 fffd fffd"
+		},
+		{
+			"name": "fuzz_0586",
+			"in": "fcf4eff8",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0587",
+			"in": "ff2cfdfced",
+			"out": "fffd 2c fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0588",
+			"in": "c0",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0589",
+			"in": "caf4f1fdf85be09dfb",
+			"out": "fffd fffd fffd fffd fffd 5b fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0590",
+			"in": "f0f4f8a723f4",
+			"out": "fffd fffd fffd fffd 23 fffd"
+		},
+		{
+			"name": "fuzz_0591",
+			"in": "e9ee",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0592",
+			"in": "c5c8edc0c1e1eeb6",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0593",
+			"in": "16e0fc89f7ededefe7",
+			"out": "16 fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0594",
+			"in": "c0fbc1f4f6ed9eed5fe8",
+			"out": "fffd fffd fffd fffd fffd fffd fffd 5f fffd"
+		},
+		{
+			"name": "fuzz_0595",
+			"in": "5e20e477aae0f4",
+			"out": "5e 20 fffd 77 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0596",
+			"in": "00",
+			"out": ""
+		},
+		{
+			"name": "fuzz_0597",
+			"in": "f0eda8",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0598",
+			"in": "d8f4",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0599",
+			"in": "ffa3ef",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0600",
+			"in": "82ad6d",
+			"out": "fffd fffd 6d"
+		},
+		{
+			"name": "fuzz_0601",
+			"in": "edfce0e0c1948cc0fb",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0602",
+			"in": "eef0eee5",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0603",
+			"in": "9031fcf0ebc1edfef2e0",
+			"out": "fffd 31 fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0604",
+			"in": "9ee1",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0605",
+			"in": "edcef0e0",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0606",
+			"in": "3e9af50eeffd",
+			"out": "3e fffd fffd e fffd fffd"
+		},
+		{
+			"name": "fuzz_0607",
+			"in": "e5ede4c05df48fede0",
+			"out": "fffd fffd fffd fffd 5d fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0608",
+			"in": "ecf4fc6f7985fcffc0",
+			"out": "fffd fffd fffd 6f 79 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0609",
+			"in": "c0fd6aedf64c91",
+			"out": "fffd fffd 6a fffd fffd 4c fffd"
+		},
+		{
+			"name": "fuzz_0610",
+			"in": "23f3fdf0",
+			"out": "23 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0611",
+			"in": "b0f0e7e095f9",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0612",
+			"in": "ba4da0e0",
+			"out": "fffd 4d fffd fffd"
+		},
+		{
+			"name": "fuzz_0613",
+			"in": "fdedf07923e0",
+			"out": "fffd fffd fffd 79 23 fffd"
+		},
+		{
+			"name": "fuzz_0614",
+			"in": "fefcfa",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0615",
+			"in": "e0f7ff",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0616",
+			"in": "60e0f2fdf0fcedfb",
+			"out": "60 fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0617",
+			"in": "fe98",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0618",
+			"in": "fbf6ff00b5f4c0c8ede0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0619",
+			"in": "e79ae0ed",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0620",
+			"in": "a1",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0621",
+			"in": "efede8878eeeed",
+			"out": "fffd fffd 81ce fffd fffd"
+		},
+		{
+			"name": "fuzz_0622",
+			"in": "e1e0e8",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0623",
+			"in": "c1fcef",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0624",
+			"in": "fcf7c1",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0625",
+			"in": "ecfceef8",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0626",
+			"in": "fdeffae5e0d96fc0f7",
+			"out": "fffd fffd fffd fffd fffd fffd 6f fffd fffd"
+		},
+		{
+			"name": "fuzz_0627",
+			"in": "8b",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0628",
+			"in": "e9c0f401ed8ced44fbe1",
+			"out": "fffd fffd fffd 1 fffd fffd 44 fffd fffd"
+		},
+		{
+			"name": "fuzz_0629",
+			"in": "cefdffaf",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0630",
+			"in": "cee0f429",
+			"out": "fffd fffd fffd 29"
+		},
+		{
+			"name": "fuzz_0631",
+			"in": "fef0eded",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0632",
+			"in": "fff0c1fcf43dfeee",
+			"out": "fffd fffd fffd fffd fffd 3d fffd fffd"
+		},
+		{
+			"name": "fuzz_0633",
+			"in": "f8e6eddaf4c0",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0634",
+			"in": "00f6f0ed9eed",
+			"out": ""
+		},
+		{
+			"name": "fuzz_0635",
+			"in": "ecf080",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0636",
+			"in": "eff3b5f01cd0e0edfee6",
+			"out": "fffd fffd fffd 1c fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0637",
+			"in": "c08ae045f4f7f6d1f7",
+			"out": "fffd fffd fffd 45 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0638",
+			"in": "eff0eac2fdf44dfb",
+			"out": "fffd fffd fffd fffd fffd fffd 4d fffd"
+		},
+		{
+			"name": "fuzz_0639",
+			"in": "4bef",
+			"out": "4b fffd"
+		},
+		{
+			"name": "fuzz_0640",
+			"in": "f5fee8fff7f2c0b588",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0641",
+			"in": "e2ebfc",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0642",
+			"in": "3000eff8aaffeeed27ef",
+			"out": "30"
+		},
+		{
+			"name": "fuzz_0643",
+			"in": "ff35ed74c8e2",
+			"out": "fffd 35 fffd 74 fffd fffd"
+		},
+		{
+			"name": "fuzz_0644",
+			"in": "ffe096e0f0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0645",
+			"in": "c3ef8fc04bf9ed30211d",
+			"out": "fffd fffd fffd 4b fffd fffd 30 21 1d"
+		},
+		{
+			"name": "fuzz_0646",
+			"in": "c0f9e6ff99f2f4c0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0647",
+			"in": "9ef9b0f1c0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0648",
+			"in": "fdf4f8feeec1e0fe",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0649",
+			"in": "f4ffb5fa",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0650",
+			"in": "e0f6ed",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0651",
+			"in": "ed20f9001ee56a",
+			"out": "fffd 20 fffd"
+		},
+		{
+			"name": "fuzz_0652",
+			"in": "f774ed3a15",
+			"out": "fffd 74 fffd 3a 15"
+		},
+		{
+			"name": "fuzz_0653",
+			"in": "f06196fbf1ff0b77f7",
+			"out": "fffd 61 fffd fffd fffd fffd b 77 fffd"
+		},
+		{
+			"name": "fuzz_0654",
+			"in": "a5f5ee9af0",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0655",
+			"in": "fb6cc0f4feeffae8",
+			"out": "fffd 6c fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0656",
+			"in": "f1ef",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0657",
+			"in": "fd",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0658",
+			"in": "fd",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0659",
+			"in": "90f2f6",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0660",
+			"in": "c1bffd95f6f4",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0661",
+			"in": "f68beeedf4bb96e0ede1",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0662",
+			"in": "88ef92edce8c",
+			"out": "fffd fffd fffd 38c"
+		},
+		{
+			"name": "fuzz_0663",
+			"in": "edef9df0feeefaf18e",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0664",
+			"in": "f6f0f0fcf3",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0665",
+			"in": "fa",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0666",
+			"in": "29",
+			"out": "29"
+		},
+		{
+			"name": "fuzz_0667",
+			"in": "b6d4f468f0e1eebd",
+			"out": "fffd fffd fffd 68 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0668",
+			"in": "3136f5e1d8fc",
+			"out": "31 36 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0669",
+			"in": "94c0dfb6f7c1ed",
+			"out": "fffd fffd 7f6 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0670",
+			"in": "e7f0f4f4",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0671",
+			"in": "f5f4edff56f8e0c0cdb3",
+			"out": "fffd fffd fffd fffd 56 fffd fffd fffd 373"
+		},
+		{
+			"name": "fuzz_0672",
+			"in": "ef",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0673",
+			"in": "ef",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0674",
+			"in": "c1c5f6",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0675",
+			"in": "f6e0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0676",
+			"in": "86fdf4e0eef7",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0677",
+			"in": "f2fc93",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0678",
+			"in": "94f1f69ac4fcfff0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0679",
+			"in": "ed28e29290ee",
+			"out": "fffd 28 2490 fffd"
+		},
+		{
+			"name": "fuzz_0680",
+			"in": "e3eec1c1eff9",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0681",
+			"in": "edc0d705fcf0fd8fed",
+			"out": "fffd fffd fffd 5 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0682",
+			"in": "c7bbf1ffc0e50ef8",
+			"out": "1fb fffd fffd fffd fffd e fffd"
+		},
+		{
+			"name": "fuzz_0683",
+			"in": "f9f5ed",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0684",
+			"in": "ee93fd8ff5fb8466c0f7",
+			"out": "fffd fffd fffd fffd fffd fffd 66 fffd fffd"
+		},
+		{
+			"name": "fuzz_0685",
+			"in": "e0ed9947c1f0f9fd",
+			"out": "fffd fffd 47 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0686",
+			"in": "c1efbafe86dff1",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0687",
+			"in": "c0f363f41ab3f9ed",
+			"out": "fffd fffd 63 fffd 1a fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0688",
+			"in": "9c8f91e4e0fef400f0fd",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0689",
+			"in": "1e7ee9",
+			"out": "1e 7e fffd"
+		},
+		{
+			"name": "fuzz_0690",
+			"in": "f4f7f83dc1fe88da",
+			"out": "fffd fffd fffd 3d fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0691",
+			"in": "718707cafb55e8",
+			"out": "71 fffd 7 fffd fffd 55 fffd"
+		},
+		{
+			"name": "fuzz_0692",
+			"in": "94efc1f6f0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0693",
+			"in": "f43ec616f6",
+			"out": "fffd 3e fffd 16 fffd"
+		},
+		{
+			"name": "fuzz_0694",
+			"in": "c0bdc1fe87f9",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0695",
+			"in": "f4f6fcf0f4f4ffa49e00",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0696",
+			"in": "8af0eae0",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0697",
+			"in": "e5",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0698",
+			"in": "c09d1ded",
+			"out": "fffd fffd 1d fffd"
+		},
+		{
+			"name": "fuzz_0699",
+			"in": "bb",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0700",
+			"in": "b184e7f4",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0701",
+			"in": "81fe859bf4",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0702",
+			"in": "f3e0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0703",
+			"in": "ecf2fc58",
+			"out": "fffd fffd fffd 58"
+		},
+		{
+			"name": "fuzz_0704",
+			"in": "3af4eff3a7d7f6f8",
+			"out": "3a fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0705",
+			"in": "e012efed81f401f482e0",
+			"out": "fffd 12 fffd fffd fffd 1 fffd fffd"
+		},
+		{
+			"name": "fuzz_0706",
+			"in": "ed97edf5e0e9eeee8ee0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0707",
+			"in": "f9e3fdee",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0708",
+			"in": "b0c1cd",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0709",
+			"in": "f437",
+			"out": "fffd 37"
+		},
+		{
+			"name": "fuzz_0710",
+			"in": "f3eeedf5928aff97",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0711",
+			"in": "eff4",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0712",
+			"in": "ff",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0713",
+			"in": "eef68fcf9aed7b9aeec1",
+			"out": "fffd fffd 3da fffd 7b fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0714",
+			"in": "f7",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0715",
+			"in": "c1f00517",
+			"out": "fffd fffd 5 17"
+		},
+		{
+			"name": "fuzz_0716",
+			"in": "83f0f1fbf4e0fc25",
+			"out": "fffd fffd fffd fffd fffd fffd fffd 25"
+		},
+		{
+			"name": "fuzz_0717",
+			"in": "b9f9f0f4c09eff",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0718",
+			"in": "f4fde0f5f2",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0719",
+			"in": "fc",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0720",
+			"in": "d931",
+			"out": "fffd 31"
+		},
+		{
+			"name": "fuzz_0721",
+			"in": "f0ed87d390e0edededc1",
+			"out": "fffd fffd 4d0 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0722",
+			"in": "f839de9b",
+			"out": "fffd 39 79b"
+		},
+		{
+			"name": "fuzz_0723",
+			"in": "f4ededa4",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0724",
+			"in": "fffe81",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0725",
+			"in": "a3ef802ec1c9f9",
+			"out": "fffd fffd 2e fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0726",
+			"in": "b2c0fbf1fb",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0727",
+			"in": "d3c0b37cfec8c0ffc1",
+			"out": "fffd fffd fffd 7c fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0728",
+			"in": "e5e0bcf0f7fffb",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0729",
+			"in": "75edc1f0a5e9f0e0f4f9",
+			"out": "75 fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0730",
+			"in": "87",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0731",
+			"in": "fbc0b2e5ffd0f0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0732",
+			"in": "e0e0f0fe00",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0733",
+			"in": "31eef1fbf0",
+			"out": "31 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0734",
+			"in": "8bc0fe84fff49cfce4",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0735",
+			"in": "cbfcfa",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0736",
+			"in": "eee0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0737",
+			"in": "feaaf4e2",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0738",
+			"in": "00fcf1f4fc",
+			"out": ""
+		},
+		{
+			"name": "fuzz_0739",
+			"in": "f2ed",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0740",
+			"in": "ffdae0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0741",
+			"in": "658de00082f7e5f5adfc",
+			"out": "65 fffd fffd"
+		},
+		{
+			"name": "fuzz_0742",
+			"in": "f6",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0743",
+			"in": "ef",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0744",
+			"in": "fbf8",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0745",
+			"in": "00c0e3edf0e0c1ef",
+			"out": ""
+		},
+		{
+			"name": "fuzz_0746",
+			"in": "f0d9edf4edfa",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0747",
+			"in": "c000d0fcf4f6f285f2",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0748",
+			"in": "f0c1",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0749",
+			"in": "fc8b0983f9ff",
+			"out": "fffd fffd 9 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0750",
+			"in": "e8f7d286eb97f4c0",
+			"out": "fffd fffd 486 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0751",
+			"in": "f4ed9222f1ededfbf4ee",
+			"out": "fffd fffd 22 fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0752",
+			"in": "efac61eeed3ef9c1",
+			"out": "fffd 61 fffd fffd 3e fffd fffd"
+		},
+		{
+			"name": "fuzz_0753",
+			"in": "cfd3",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0754",
+			"in": "e3b9fbf93b76f4",
+			"out": "fffd fffd fffd 3b 76 fffd"
+		},
+		{
+			"name": "fuzz_0755",
+			"in": "a8eeeeeef0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0756",
+			"in": "e0faf2",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0757",
+			"in": "fef2f4edf2ecf197fdef",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0758",
+			"in": "fdfff1e0f407f4",
+			"out": "fffd fffd fffd fffd fffd 7 fffd"
+		},
+		{
+			"name": "fuzz_0759",
+			"in": "ee",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0760",
+			"in": "bae070",
+			"out": "fffd fffd 70"
+		},
+		{
+			"name": "fuzz_0761",
+			"in": "fc8bc09cf0bcb5f0ee",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0762",
+			"in": "abeffca7f0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0763",
+			"in": "f6e2ff",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0764",
+			"in": "f0c1ad8aefef",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0765",
+			"in": "c0ed51b3f39af3e0ed",
+			"out": "fffd fffd 51 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0766",
+			"in": "4fe9dd88fcdc5c",
+			"out": "4f fffd 748 fffd fffd 5c"
+		},
+		{
+			"name": "fuzz_0767",
+			"in": "32edc1da",
+			"out": "32 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0768",
+			"in": "3b98",
+			"out": "3b fffd"
+		},
+		{
+			"name": "fuzz_0769",
+			"in": "05f4e09bf8c5f0f4e0",
+			"out": "5 fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0770",
+			"in": "778e",
+			"out": "77 fffd"
+		},
+		{
+			"name": "fuzz_0771",
+			"in": "fd63",
+			"out": "fffd 63"
+		},
+		{
+			"name": "fuzz_0772",
+			"in": "81e0fcc1abfafff6",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0773",
+			"in": "e6eeee62fdfad900fdf7",
+			"out": "fffd fffd fffd 62 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0774",
+			"in": "ef",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0775",
+			"in": "fcf00c06",
+			"out": "fffd fffd c 6"
+		},
+		{
+			"name": "fuzz_0776",
+			"in": "fce1",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0777",
+			"in": "e6fdc2fc",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0778",
+			"in": "f5f4",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0779",
+			"in": "fff4f4edf0c9ec",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0780",
+			"in": "e1",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0781",
+			"in": "edfd97",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0782",
+			"in": "fbee",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0783",
+			"in": "fb8d09f4ededfcee32f4",
+			"out": "fffd fffd 9 fffd fffd fffd fffd fffd 32 fffd"
+		},
+		{
+			"name": "fuzz_0784",
+			"in": "f0bffac0b0edf52a04",
+			"out": "fffd fffd fffd fffd fffd fffd 2a 4"
+		},
+		{
+			"name": "fuzz_0785",
+			"in": "3bf2",
+			"out": "3b fffd"
+		},
+		{
+			"name": "fuzz_0786",
+			"in": "faf9f6f4f0ed",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0787",
+			"in": "9e56",
+			"out": "fffd 56"
+		},
+		{
+			"name": "fuzz_0788",
+			"in": "d8ef",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0789",
+			"in": "0996e0f5",
+			"out": "9 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0790",
+			"in": "9022f7e0",
+			"out": "fffd 22 fffd fffd"
+		},
+		{
+			"name": "fuzz_0791",
+			"in": "f0e0f4f3",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0792",
+			"in": "f4f3ef8ded",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0793",
+			"in": "f3",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0794",
+			"in": "eef4f4f0f0f0f2f3",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0795",
+			"in": "ede18152fe2eeded",
+			"out": "fffd fffd 52 fffd 2e fffd fffd"
+		},
+		{
+			"name": "fuzz_0796",
+			"in": "f4edf3baedeff2",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0797",
+			"in": "fcedf4bbf7f06f91c1",
+			"out": "fffd fffd fffd fffd fffd fffd 6f fffd fffd"
+		},
+		{
+			"name": "fuzz_0798",
+			"in": "e4f6efe4fdf9",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0799",
+			"in": "3ce2f7f4fceee08badfc",
+			"out": "3c fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0800",
+			"in": "f096ee67fff3",
+			"out": "fffd fffd 67 fffd fffd"
+		},
+		{
+			"name": "fuzz_0801",
+			"in": "f3fcf3e025f4",
+			"out": "fffd fffd fffd fffd 25 fffd"
+		},
+		{
+			"name": "fuzz_0802",
+			"in": "f5e0ebf6fbfcf4",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0803",
+			"in": "f2f078fefe9406a1f9",
+			"out": "fffd fffd 78 fffd fffd fffd 6 fffd fffd"
+		},
+		{
+			"name": "fuzz_0804",
+			"in": "ddb3fcfce9ac",
+			"out": "773 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0805",
+			"in": "c0f5e0ee97",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0806",
+			"in": "2d39ee",
+			"out": "2d 39 fffd"
+		},
+		{
+			"name": "fuzz_0807",
+			"in": "f6a5c1f4eef58ff9fdfe",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0808",
+			"in": "e4",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0809",
+			"in": "fefff4f4e1f49b89",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0810",
+			"in": "f0fcf6",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0811",
+			"in": "f3b2eaf7",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0812",
+			"in": "96e5fff2",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0813",
+			"in": "fc3af0e08c",
+			"out": "fffd 3a fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0814",
+			"in": "f489eff9",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0815",
+			"in": "e0f4f7",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0816",
+			"in": "96bff4f8c5e9cceded",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0817",
+			"in": "f0a5dff3c1edfde092",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0818",
+			"in": "42d0f34df3bafdfaf4ed",
+			"out": "42 fffd fffd 4d fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0819",
+			"in": "c6e88fef9c",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0820",
+			"in": "b5fe83f498e0e0f4",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0821",
+			"in": "f4e0ed13f0f005f4",
+			"out": "fffd fffd fffd 13 fffd fffd 5 fffd"
+		},
+		{
+			"name": "fuzz_0822",
+			"in": "fbf6f4fbf5e0",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0823",
+			"in": "49e0ed",
+			"out": "49 fffd fffd"
+		},
+		{
+			"name": "fuzz_0824",
+			"in": "9efe90e0e6",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0825",
+			"in": "ef",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0826",
+			"in": "9ff4ffefe0fb",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0827",
+			"in": "f8fdf3dbee",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0828",
+			"in": "e47ff4ded3fa92edf0",
+			"out": "fffd 7f fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0829",
+			"in": "d0f8b1faeffce2faf0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0830",
+			"in": "f5bdeef4e2f3c006ef",
+			"out": "fffd fffd fffd fffd fffd fffd 6 fffd"
+		},
+		{
+			"name": "fuzz_0831",
+			"in": "e0fe3dfdeefa13da",
+			"out": "fffd fffd 3d fffd fffd fffd 13 fffd"
+		},
+		{
+			"name": "fuzz_0832",
+			"in": "93f0c0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0833",
+			"in": "eee088f1a9f1ed",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0834",
+			"in": "e9f6e3ef",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0835",
+			"in": "e0c1f000f788c568ed",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0836",
+			"in": "5ff7f0658f15f3eef0ed",
+			"out": "5f fffd fffd 65 fffd 15 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0837",
+			"in": "98f0e0f2c505",
+			"out": "fffd fffd fffd fffd fffd 5"
+		},
+		{
+			"name": "fuzz_0838",
+			"in": "fd",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0839",
+			"in": "61f405f352fef4",
+			"out": "61 fffd 5 fffd 52 fffd fffd"
+		},
+		{
+			"name": "fuzz_0840",
+			"in": "c18cfefd",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0841",
+			"in": "9b51",
+			"out": "fffd 51"
+		},
+		{
+			"name": "fuzz_0842",
+			"in": "efe048",
+			"out": "fffd fffd 48"
+		},
+		{
+			"name": "fuzz_0843",
+			"in": "fa78",
+			"out": "fffd 78"
+		},
+		{
+			"name": "fuzz_0844",
+			"in": "c5f3e3f740e2",
+			"out": "fffd fffd fffd fffd 40 fffd"
+		},
+		{
+			"name": "fuzz_0845",
+			"in": "ed9124824fac",
+			"out": "fffd 24 fffd 4f fffd"
+		},
+		{
+			"name": "fuzz_0846",
+			"in": "edf890edfaff99",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0847",
+			"in": "f2f5c8f4e0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0848",
+			"in": "fe8fc0f6f9ff98738a",
+			"out": "fffd fffd fffd fffd fffd fffd fffd 73 fffd"
+		},
+		{
+			"name": "fuzz_0849",
+			"in": "e2ede0ef",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0850",
+			"in": "f0f2ede5c0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0851",
+			"in": "ef69",
+			"out": "fffd 69"
+		},
+		{
+			"name": "fuzz_0852",
+			"in": "c0eda0fa6de0a9f33bfb",
+			"out": "fffd fffd fffd fffd 6d fffd fffd 3b fffd"
+		},
+		{
+			"name": "fuzz_0853",
+			"in": "e2fdeef193de",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0854",
+			"in": "ffee5f",
+			"out": "fffd fffd 5f"
+		},
+		{
+			"name": "fuzz_0855",
+			"in": "bcefa6d5f4fb91f53fe6",
+			"out": "fffd fffd fffd fffd fffd fffd fffd 3f fffd"
+		},
+		{
+			"name": "fuzz_0856",
+			"in": "94f4feede0e4f1eda5f0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0857",
+			"in": "fa98eef9ed",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0858",
+			"in": "f2f0e140c137",
+			"out": "fffd fffd fffd 40 fffd 37"
+		},
+		{
+			"name": "fuzz_0859",
+			"in": "93c3f496ee",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0860",
+			"in": "f6",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0861",
+			"in": "f0f0e7ff",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0862",
+			"in": "fef4f2f5",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0863",
+			"in": "c733f4c5c09cf052f4",
+			"out": "fffd 33 fffd fffd fffd fffd fffd 52 fffd"
+		},
+		{
+			"name": "fuzz_0864",
+			"in": "0034f210e0edfdf5b8dd",
+			"out": ""
+		},
+		{
+			"name": "fuzz_0865",
+			"in": "fff1f4fdfdf0fbfb",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0866",
+			"in": "f0f5eefcf8caa843",
+			"out": "fffd fffd fffd fffd fffd 2a8 43"
+		},
+		{
+			"name": "fuzz_0867",
+			"in": "b8",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0868",
+			"in": "ecc0efedfcf9f1",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0869",
+			"in": "9ed1",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0870",
+			"in": "ff3afdcce097e3edc1f6",
+			"out": "fffd 3a fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0871",
+			"in": "e0a1f18998fee464fefb",
+			"out": "fffd fffd fffd fffd 64 fffd fffd"
+		},
+		{
+			"name": "fuzz_0872",
+			"in": "fcf4e0c1",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0873",
+			"in": "c1f4f5",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0874",
+			"in": "f054e8fb",
+			"out": "fffd 54 fffd fffd"
+		},
+		{
+			"name": "fuzz_0875",
+			"in": "ed8afb",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0876",
+			"in": "ef8182ffff",
+			"out": "f042 fffd fffd"
+		},
+		{
+			"name": "fuzz_0877",
+			"in": "d5f1e0fcf6fffc",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0878",
+			"in": "f7f6fdf9e6e1ba12fef3",
+			"out": "fffd fffd fffd fffd fffd fffd 12 fffd fffd"
+		},
+		{
+			"name": "fuzz_0879",
+			"in": "d644c1fe319ae045f0",
+			"out": "fffd 44 fffd fffd 31 fffd fffd 45 fffd"
+		},
+		{
+			"name": "fuzz_0880",
+			"in": "f4e0f1a5fa2cf3e4",
+			"out": "fffd fffd fffd fffd 2c fffd fffd"
+		},
+		{
+			"name": "fuzz_0881",
+			"in": "f2edc0c6fdffed84f5a5",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0882",
+			"in": "8895c0edf0f3",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0883",
+			"in": "a7",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0884",
+			"in": "f0edfed7f9f0f1",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0885",
+			"in": "fde092f491c09df0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0886",
+			"in": "ff0af0f7ed",
+			"out": "fffd a fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0887",
+			"in": "fac1f4ed",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0888",
+			"in": "75f6e8e0f0ed",
+			"out": "75 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0889",
+			"in": "f00700f7e0a9",
+			"out": "fffd 7"
+		},
+		{
+			"name": "fuzz_0890",
+			"in": "e0fbb4eff1e0f7",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0891",
+			"in": "edf4eaef",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0892",
+			"in": "c1b7faec80",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0893",
+			"in": "eefef0f4f0c0",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0894",
+			"in": "f991e000f9ec",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0895",
+			"in": "fd91f6ed",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0896",
+			"in": "f2ef",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0897",
+			"in": "edaf",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0898",
+			"in": "f0f3f0fd643a90f2",
+			"out": "fffd fffd fffd fffd 64 3a fffd fffd"
+		},
+		{
+			"name": "fuzz_0899",
+			"in": "ed39ed91ff",
+			"out": "fffd 39 fffd fffd"
+		},
+		{
+			"name": "fuzz_0900",
+			"in": "8f",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0901",
+			"in": "e0e8edefc0aab3f7",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0902",
+			"in": "e095faff",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0903",
+			"in": "e1f4f0dc00",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0904",
+			"in": "c0fac1",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0905",
+			"in": "fdf489f5e8fff5fe",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0906",
+			"in": "faf0318b7fc1",
+			"out": "fffd fffd 31 fffd 7f fffd"
+		},
+		{
+			"name": "fuzz_0907",
+			"in": "9fa7",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0908",
+			"in": "8ceeb8fff0a3fb00f7",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0909",
+			"in": "c0ad12f8c1",
+			"out": "fffd fffd 12 fffd fffd"
+		},
+		{
+			"name": "fuzz_0910",
+			"in": "f5e0edd4",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0911",
+			"in": "f200f3e0",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0912",
+			"in": "99d4f0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0913",
+			"in": "c09198eff4c1",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0914",
+			"in": "7ce0e0f2818dfbedfde0",
+			"out": "7c fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0915",
+			"in": "ef",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0916",
+			"in": "c1e8ed49efc0",
+			"out": "fffd fffd fffd 49 fffd fffd"
+		},
+		{
+			"name": "fuzz_0917",
+			"in": "b66ebc9a4bedeeece0ee",
+			"out": "fffd 6e fffd fffd 4b fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0918",
+			"in": "8af3e076f0ed",
+			"out": "fffd fffd fffd 76 fffd fffd"
+		},
+		{
+			"name": "fuzz_0919",
+			"in": "f4c0c1",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0920",
+			"in": "d1fef6e0c1f1c0dc",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0921",
+			"in": "e09bedfdf5edb398f987",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0922",
+			"in": "333e",
+			"out": "33 3e"
+		},
+		{
+			"name": "fuzz_0923",
+			"in": "968e9800effcf8e044",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0924",
+			"in": "f4e6ee6cf29c",
+			"out": "fffd fffd fffd 6c fffd fffd"
+		},
+		{
+			"name": "fuzz_0925",
+			"in": "e7aff2c1f5f4",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0926",
+			"in": "fff1e211f1f0",
+			"out": "fffd fffd fffd 11 fffd fffd"
+		},
+		{
+			"name": "fuzz_0927",
+			"in": "9de03beff4e6fdc0ea9c",
+			"out": "fffd fffd 3b fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0928",
+			"in": "c0ad",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0929",
+			"in": "c0f2e3f54ffbf9f3ed",
+			"out": "fffd fffd fffd fffd 4f fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0930",
+			"in": "e4f0d8fc88",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0931",
+			"in": "470ff1ab61f9",
+			"out": "47 f fffd 61 fffd"
+		},
+		{
+			"name": "fuzz_0932",
+			"in": "fc",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0933",
+			"in": "cdbb",
+			"out": "37b"
+		},
+		{
+			"name": "fuzz_0934",
+			"in": "f4d4f8e0e92deff4",
+			"out": "fffd fffd fffd fffd fffd 2d fffd fffd"
+		},
+		{
+			"name": "fuzz_0935",
+			"in": "f49fcdd0c1f0ede076f2",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd 76 fffd"
+		},
+		{
+			"name": "fuzz_0936",
+			"in": "eff8edf0eff5f4",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0937",
+			"in": "fef0eb00f4",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0938",
+			"in": "f2e0e4b4f4f500aefe",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0939",
+			"in": "fadbfcf55cf4",
+			"out": "fffd fffd fffd fffd 5c fffd"
+		},
+		{
+			"name": "fuzz_0940",
+			"in": "00eec2f0c2",
+			"out": ""
+		},
+		{
+			"name": "fuzz_0941",
+			"in": "e08b",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0942",
+			"in": "f8ff8ae1",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0943",
+			"in": "8bfc",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0944",
+			"in": "fcb1",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0945",
+			"in": "f4ee8ce0e02781496bf0",
+			"out": "fffd fffd fffd fffd 27 fffd 49 6b fffd"
+		},
+		{
+			"name": "fuzz_0946",
+			"in": "d7fe",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0947",
+			"in": "f5a123c3fe",
+			"out": "fffd 23 fffd fffd"
+		},
+		{
+			"name": "fuzz_0948",
+			"in": "f7f4f4f0d9",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0949",
+			"in": "86a4fcf594e0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0950",
+			"in": "d4d244f49dee",
+			"out": "fffd fffd 44 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0951",
+			"in": "4b83f265",
+			"out": "4b fffd fffd 65"
+		},
+		{
+			"name": "fuzz_0952",
+			"in": "f0c0ebec1a4f66",
+			"out": "fffd fffd fffd fffd 1a 4f 66"
+		},
+		{
+			"name": "fuzz_0953",
+			"in": "e0ee9ec4b7dfeb",
+			"out": "fffd fffd 137 fffd fffd"
+		},
+		{
+			"name": "fuzz_0954",
+			"in": "ee6d9dc0e4c8f4ebf0",
+			"out": "fffd 6d fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0955",
+			"in": "d1db",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0956",
+			"in": "89f8fbf4fcfcf4",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0957",
+			"in": "f1e0bf",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0958",
+			"in": "ef05f4e0c1e082b9",
+			"out": "fffd 5 fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0959",
+			"in": "edfd",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0960",
+			"in": "99",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0961",
+			"in": "1c3d",
+			"out": "1c 3d"
+		},
+		{
+			"name": "fuzz_0962",
+			"in": "84f2eefdedf0f8",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0963",
+			"in": "c1b5f3f8",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0964",
+			"in": "f1e0acfe",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0965",
+			"in": "c0fa80f0afd0e0e0f4",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0966",
+			"in": "0bfed0eff28dfd3a",
+			"out": "b fffd fffd fffd fffd fffd 3a"
+		},
+		{
+			"name": "fuzz_0967",
+			"in": "ef84f2e3",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0968",
+			"in": "fbc1b4f6",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0969",
+			"in": "edc0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0970",
+			"in": "d2b0fbefe4f09ac0",
+			"out": "4b0 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0971",
+			"in": "01ed4f85fefaf0e0c10b",
+			"out": "1 fffd 4f fffd fffd fffd fffd fffd fffd b"
+		},
+		{
+			"name": "fuzz_0972",
+			"in": "f4",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0973",
+			"in": "d0",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0974",
+			"in": "d80840feedf3e232ed",
+			"out": "fffd 8 40 fffd fffd fffd fffd 32 fffd"
+		},
+		{
+			"name": "fuzz_0975",
+			"in": "fa9743fff4",
+			"out": "fffd fffd 43 fffd fffd"
+		},
+		{
+			"name": "fuzz_0976",
+			"in": "f7c69f81e0efe1",
+			"out": "fffd 19f fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0977",
+			"in": "feede576f4fdd74b",
+			"out": "fffd fffd fffd 76 fffd fffd fffd 4b"
+		},
+		{
+			"name": "fuzz_0978",
+			"in": "c0edea",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0979",
+			"in": "ccf2",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0980",
+			"in": "da94f9fda4f6ee",
+			"out": "694 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0981",
+			"in": "d2fbc1",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0982",
+			"in": "f1f0fa5401c088f526",
+			"out": "fffd fffd fffd 54 1 fffd fffd fffd 26"
+		},
+		{
+			"name": "fuzz_0983",
+			"in": "d4",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0984",
+			"in": "c1e0f2a986f045",
+			"out": "fffd fffd fffd fffd 45"
+		},
+		{
+			"name": "fuzz_0985",
+			"in": "f6f0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0986",
+			"in": "c01ff9f0883d",
+			"out": "fffd 1f fffd fffd fffd 3d"
+		},
+		{
+			"name": "fuzz_0987",
+			"in": "51c1b987ca50f9e000",
+			"out": "51 fffd fffd fffd fffd 50 fffd fffd"
+		},
+		{
+			"name": "fuzz_0988",
+			"in": "e0f49fff66f4c0ffec8e",
+			"out": "fffd fffd fffd fffd 66 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0989",
+			"in": "c4eee4f7",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0990",
+			"in": "f5eae9fcff822dffe0fc",
+			"out": "fffd fffd fffd fffd fffd fffd 2d fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0991",
+			"in": "93fa",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0992",
+			"in": "fbc12aedfdf4",
+			"out": "fffd fffd 2a fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0993",
+			"in": "c00090a394f9f00091a5",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_0994",
+			"in": "e0fafbc1f451",
+			"out": "fffd fffd fffd fffd fffd 51"
+		},
+		{
+			"name": "fuzz_0995",
+			"in": "83c1",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_0996",
+			"in": "84f0f190fefd",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0997",
+			"in": "f4f8fc3a49e3fae498",
+			"out": "fffd fffd fffd 3a 49 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0998",
+			"in": "a930fec0f2edfd",
+			"out": "fffd 30 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_0999",
+			"in": "e09ae991f7efe098cdf6",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1000",
+			"in": "c0e0ecfbbf",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1001",
+			"in": "c8e2a6",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1002",
+			"in": "c1edf0f0f8",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1003",
+			"in": "e8fceefe48f1",
+			"out": "fffd fffd fffd fffd 48 fffd"
+		},
+		{
+			"name": "fuzz_1004",
+			"in": "0cece0",
+			"out": "c fffd fffd"
+		},
+		{
+			"name": "fuzz_1005",
+			"in": "cdeaefef0e7ded",
+			"out": "fffd fffd fffd fffd e 7d fffd"
+		},
+		{
+			"name": "fuzz_1006",
+			"in": "f4f1b7fffdf0f0",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1007",
+			"in": "f0e0e09560edfc",
+			"out": "fffd fffd fffd fffd 60 fffd fffd"
+		},
+		{
+			"name": "fuzz_1008",
+			"in": "39eef8f4",
+			"out": "39 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1009",
+			"in": "edf083dec0",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1010",
+			"in": "e5",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1011",
+			"in": "f3a88bd35bf976",
+			"out": "fffd fffd 5b fffd 76"
+		},
+		{
+			"name": "fuzz_1012",
+			"in": "e699eee5fb82ededfec0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1013",
+			"in": "e092aaef48c1f4",
+			"out": "fffd fffd fffd fffd 48 fffd fffd"
+		},
+		{
+			"name": "fuzz_1014",
+			"in": "abf5e3b0f5c1acf7",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1015",
+			"in": "f49ff79b40ee83f5",
+			"out": "fffd fffd fffd 40 fffd fffd"
+		},
+		{
+			"name": "fuzz_1016",
+			"in": "f0f097fca3f6edeef4",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1017",
+			"in": "71edf4e7e0a140f4",
+			"out": "71 fffd fffd fffd fffd 40 fffd"
+		},
+		{
+			"name": "fuzz_1018",
+			"in": "e5fcf0c0f98efe",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1019",
+			"in": "d2f4e081ebf2f4bfd593",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd 553"
+		},
+		{
+			"name": "fuzz_1020",
+			"in": "edf0e1f4f4",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1021",
+			"in": "ddef",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_1022",
+			"in": "f8",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1023",
+			"in": "e0f3",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_1024",
+			"in": "e621acf0f4",
+			"out": "fffd 21 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1025",
+			"in": "e21bd3f4eceefc99",
+			"out": "fffd 1b fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1026",
+			"in": "20e1eef2",
+			"out": "20 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1027",
+			"in": "0cf0eeedfdf1eeaae0f4",
+			"out": "c fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1028",
+			"in": "95f000e2f3ed9a",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_1029",
+			"in": "4184f0",
+			"out": "41 fffd fffd"
+		},
+		{
+			"name": "fuzz_1030",
+			"in": "f09ff4ff",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1031",
+			"in": "edfdffe0fefafcae9d",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1032",
+			"in": "ecc0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_1033",
+			"in": "b3fefd",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1034",
+			"in": "e6",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1035",
+			"in": "fbeef4f5f6",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1036",
+			"in": "d1f0a9",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1037",
+			"in": "c0c9f00c0cb894fcf4",
+			"out": "fffd fffd fffd c c fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1038",
+			"in": "c8d996afe0e0e05652c1",
+			"out": "fffd 656 fffd fffd fffd fffd 56 52 fffd"
+		},
+		{
+			"name": "fuzz_1039",
+			"in": "f1f3a9e0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1040",
+			"in": "f3a0efb27df7",
+			"out": "fffd fffd 7d fffd"
+		},
+		{
+			"name": "fuzz_1041",
+			"in": "79e4f6f8f013d8fd",
+			"out": "79 fffd fffd fffd fffd 13 fffd fffd"
+		},
+		{
+			"name": "fuzz_1042",
+			"in": "f0fef0e0",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1043",
+			"in": "c097fdb0c091f5969ee2",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1044",
+			"in": "f7c1",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_1045",
+			"in": "ed",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1046",
+			"in": "ac7cf4f08f",
+			"out": "fffd 7c fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1047",
+			"in": "33dae0f2",
+			"out": "33 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1048",
+			"in": "ed",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1049",
+			"in": "edeffce089f4e0f0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1050",
+			"in": "f8f5a2d1f59b45ff",
+			"out": "fffd fffd fffd fffd 45 fffd"
+		},
+		{
+			"name": "fuzz_1051",
+			"in": "b64a9ba8fae2f1f0",
+			"out": "fffd 4a fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1052",
+			"in": "bee998c0f6fff0",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1053",
+			"in": "fe8effeffbf1a3f0",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1054",
+			"in": "e0f8e0f0fffdf7c1d6",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1055",
+			"in": "c1f9f6b7fde0dd7bfeee",
+			"out": "fffd fffd fffd fffd fffd fffd 7b fffd fffd"
+		},
+		{
+			"name": "fuzz_1056",
+			"in": "efffe6ffedf2",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1057",
+			"in": "e4",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1058",
+			"in": "fc00487cf8",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1059",
+			"in": "f4f0b2f7feedededeeef",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1060",
+			"in": "e000e0e0ef41e4",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1061",
+			"in": "88eef3edfafcabd6",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1062",
+			"in": "00ffd580f59bf115f4fb",
+			"out": ""
+		},
+		{
+			"name": "fuzz_1063",
+			"in": "9af8f0c2f5a3fe",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1064",
+			"in": "f1edf6f6f0fbfefdfee2",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1065",
+			"in": "fd4bc0ecc0c2e7e0f7",
+			"out": "fffd 4b fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1066",
+			"in": "f3f4fcc8f8edfef5eff5",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1067",
+			"in": "fef7fbfee0e029e0f6fe",
+			"out": "fffd fffd fffd fffd fffd fffd 29 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1068",
+			"in": "ffded5ede900fffff2fc",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1069",
+			"in": "f6e3ed",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1070",
+			"in": "f1eded",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1071",
+			"in": "9b",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1072",
+			"in": "fce8fd97fbc0",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1073",
+			"in": "fcfbd582f7f3",
+			"out": "fffd fffd 542 fffd fffd"
+		},
+		{
+			"name": "fuzz_1074",
+			"in": "c0",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1075",
+			"in": "00cff6bde0ffe0f4c1bb",
+			"out": ""
+		},
+		{
+			"name": "fuzz_1076",
+			"in": "f1fbe0fe",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1077",
+			"in": "26a9",
+			"out": "26 fffd"
+		},
+		{
+			"name": "fuzz_1078",
+			"in": "f4fbf5",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1079",
+			"in": "eb",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1080",
+			"in": "87bbf0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1081",
+			"in": "f4c1e0",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1082",
+			"in": "f0eff4d1f0a31d",
+			"out": "fffd fffd fffd fffd fffd 1d"
+		},
+		{
+			"name": "fuzz_1083",
+			"in": "f0a2eef4f690",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1084",
+			"in": "eff8ffd8feed00",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1085",
+			"in": "e3d7eb93",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1086",
+			"in": "ee",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1087",
+			"in": "f4eebcc1ffc3f4d86c8f",
+			"out": "fffd fffd fffd fffd fffd fffd fffd 6c fffd"
+		},
+		{
+			"name": "fuzz_1088",
+			"in": "f6f0e1f00cccf6c1fe4d",
+			"out": "fffd fffd fffd fffd c fffd fffd fffd fffd 4d"
+		},
+		{
+			"name": "fuzz_1089",
+			"in": "e5fcef0bfaed",
+			"out": "fffd fffd fffd b fffd fffd"
+		},
+		{
+			"name": "fuzz_1090",
+			"in": "ff34fbf0",
+			"out": "fffd 34 fffd fffd"
+		},
+		{
+			"name": "fuzz_1091",
+			"in": "f2facdfdf0ed90e6",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1092",
+			"in": "a58ff5c1f4f38dec",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1093",
+			"in": "fcfc8ffe89fbe4e8",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1094",
+			"in": "f083eff3",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1095",
+			"in": "ed",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1096",
+			"in": "c1f8f4e7",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1097",
+			"in": "edfc",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_1098",
+			"in": "f4f0ffeb",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1099",
+			"in": "e9edc1f0eec63eed651e",
+			"out": "fffd fffd fffd fffd fffd fffd 3e fffd 65 1e"
+		},
+		{
+			"name": "fuzz_1100",
+			"in": "cbc1",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_1101",
+			"in": "e500f4",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1102",
+			"in": "73c0c04afec1f594fd",
+			"out": "73 fffd fffd 4a fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1103",
+			"in": "f4e0f9aae0a6084cee",
+			"out": "fffd fffd fffd fffd fffd 8 4c fffd"
+		},
+		{
+			"name": "fuzz_1104",
+			"in": "f5e0f42c93f9fdc07c",
+			"out": "fffd fffd fffd 2c fffd fffd fffd fffd 7c"
+		},
+		{
+			"name": "fuzz_1105",
+			"in": "0d2485",
+			"out": "d 24 fffd"
+		},
+		{
+			"name": "fuzz_1106",
+			"in": "fb842f",
+			"out": "fffd fffd 2f"
+		},
+		{
+			"name": "fuzz_1107",
+			"in": "f6e1",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_1108",
+			"in": "ed",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1109",
+			"in": "e3efececdefcee4c",
+			"out": "fffd fffd fffd fffd fffd fffd fffd 4c"
+		},
+		{
+			"name": "fuzz_1110",
+			"in": "fdb5c0e0fcf6",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1111",
+			"in": "edfc",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_1112",
+			"in": "f0f41d94f5fdef",
+			"out": "fffd fffd 1d fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1113",
+			"in": "f5ede06b9ff4c2ebfbfe",
+			"out": "fffd fffd fffd 6b fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1114",
+			"in": "ecfcfad4",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1115",
+			"in": "c0f1",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_1116",
+			"in": "987a99e0e47b",
+			"out": "fffd 7a fffd fffd fffd 7b"
+		},
+		{
+			"name": "fuzz_1117",
+			"in": "b0f4eef29cb74868",
+			"out": "fffd fffd fffd fffd 48 68"
+		},
+		{
+			"name": "fuzz_1118",
+			"in": "e8",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1119",
+			"in": "f4f5f0eff5f9e000",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1120",
+			"in": "f4",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1121",
+			"in": "ee3ff8fdc1ecfb32df",
+			"out": "fffd 3f fffd fffd fffd fffd fffd 32 fffd"
+		},
+		{
+			"name": "fuzz_1122",
+			"in": "05f0c1e082fcee",
+			"out": "5 fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1123",
+			"in": "91ffd4ec8bf4",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1124",
+			"in": "b98c",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_1125",
+			"in": "fcc0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_1126",
+			"in": "d9bdf0fc61",
+			"out": "67d fffd fffd 61"
+		},
+		{
+			"name": "fuzz_1127",
+			"in": "35fbbc96edfe",
+			"out": "35 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1128",
+			"in": "eefcf7",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1129",
+			"in": "e0aaf9f0feeda8f1",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1130",
+			"in": "f4ebc1ebf3",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1131",
+			"in": "c1f301aff485",
+			"out": "fffd fffd 1 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1132",
+			"in": "f0f1f081d7fde0adc038",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd 38"
+		},
+		{
+			"name": "fuzz_1133",
+			"in": "fef8f0abedf11292b36e",
+			"out": "fffd fffd fffd fffd fffd 12 fffd fffd 6e"
+		},
+		{
+			"name": "fuzz_1134",
+			"in": "45f6ed",
+			"out": "45 fffd fffd"
+		},
+		{
+			"name": "fuzz_1135",
+			"in": "4dc0fff712d3c1f5",
+			"out": "4d fffd fffd fffd 12 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1136",
+			"in": "e0ed96f4fa9ef8f4ed",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1137",
+			"in": "f122",
+			"out": "fffd 22"
+		},
+		{
+			"name": "fuzz_1138",
+			"in": "fee7f3f7ff20f5e6",
+			"out": "fffd fffd fffd fffd fffd 20 fffd fffd"
+		},
+		{
+			"name": "fuzz_1139",
+			"in": "f7f0d4f0dc",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1140",
+			"in": "bb72f47a90f0f5f3f69c",
+			"out": "fffd 72 fffd 7a fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1141",
+			"in": "b1e48fed94cbfc19c0f8",
+			"out": "fffd fffd fffd fffd fffd 19 fffd fffd"
+		},
+		{
+			"name": "fuzz_1142",
+			"in": "f4fb",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_1143",
+			"in": "e0f2edf4daef",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1144",
+			"in": "d3f7f367f2889e",
+			"out": "fffd fffd fffd 67 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1145",
+			"in": "f4",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1146",
+			"in": "f3f7a0ed",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1147",
+			"in": "eef3e0f4",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1148",
+			"in": "f4e0d1f4ee",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1149",
+			"in": "8b87",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_1150",
+			"in": "eef028",
+			"out": "fffd fffd 28"
+		},
+		{
+			"name": "fuzz_1151",
+			"in": "faeffa",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1152",
+			"in": "f9bee8",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1153",
+			"in": "f7f4f091",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1154",
+			"in": "edf3fa",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1155",
+			"in": "f6ebc0f2ed",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1156",
+			"in": "f5d2c5faff83c1c1b0ee",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1157",
+			"in": "c0fcf8f4f08deeeb",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1158",
+			"in": "44c0",
+			"out": "44 fffd"
+		},
+		{
+			"name": "fuzz_1159",
+			"in": "ed94f9f2",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1160",
+			"in": "fcf5eef6",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1161",
+			"in": "f0ecd4eff1edf0f0f3ef",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1162",
+			"in": "f6e07699",
+			"out": "fffd fffd 76 fffd"
+		},
+		{
+			"name": "fuzz_1163",
+			"in": "e1fe0a3cfef3f3dd",
+			"out": "fffd fffd a 3c fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1164",
+			"in": "28edfefda7f2eee481",
+			"out": "28 fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1165",
+			"in": "fae0d4f488f0bcb1f488",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1166",
+			"in": "c1",
+			"out": "fffd"
+		},
+		{
+			"name": "fuzz_1167",
+			"in": "f468dbebfdf6",
+			"out": "fffd 68 fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1168",
+			"in": "00dce1e88fed",
+			"out": ""
+		},
+		{
+			"name": "fuzz_1169",
+			"in": "70",
+			"out": "70"
+		},
+		{
+			"name": "fuzz_1170",
+			"in": "edf5edc1e7c1f6",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1171",
+			"in": "88eef0ed70f3f5a2f0",
+			"out": "fffd fffd fffd fffd 70 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1172",
+			"in": "f4c08157e58bfcb6f6ef",
+			"out": "fffd fffd fffd 57 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1173",
+			"in": "f2f4e0f0fde3cf",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1174",
+			"in": "f3f39afdf4",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1175",
+			"in": "f074bdfaedede1f2e0",
+			"out": "fffd 74 fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1176",
+			"in": "f0d912f095c2ebf0fe",
+			"out": "fffd fffd 12 fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1177",
+			"in": "f1fbb3b0fefef7",
+			"out": "fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1178",
+			"in": "e0c1aafc938e",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1179",
+			"in": "91f6f0e3effdf0ee",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1180",
+			"in": "f7f5",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_1181",
+			"in": "67f2ffc6f1f59b",
+			"out": "67 fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1182",
+			"in": "f49def9be0b3fd",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1183",
+			"in": "f48cdcecb7e0edaf44",
+			"out": "fffd fffd fffd fffd fffd fffd 44"
+		},
+		{
+			"name": "fuzz_1184",
+			"in": "95edc08f",
+			"out": "fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1185",
+			"in": "c0e682c1",
+			"out": "fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1186",
+			"in": "c1fefff0efc1f4f9",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1187",
+			"in": "8990",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_1188",
+			"in": "feefe0e0f6fb",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1189",
+			"in": "fde03cf3d9f2ffff95f0",
+			"out": "fffd fffd 3c fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1190",
+			"in": "f4edfce3edcc",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1191",
+			"in": "028edafb619994",
+			"out": "2 fffd fffd fffd 61 fffd fffd"
+		},
+		{
+			"name": "fuzz_1192",
+			"in": "e3fbcdc0b8",
+			"out": "fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1193",
+			"in": "ca32",
+			"out": "fffd 32"
+		},
+		{
+			"name": "fuzz_1194",
+			"in": "eed6c0f4edfc",
+			"out": "fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1195",
+			"in": "9df1ffc0edf5e8f4",
+			"out": "fffd fffd fffd fffd fffd fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1196",
+			"in": "f9e0",
+			"out": "fffd fffd"
+		},
+		{
+			"name": "fuzz_1197",
+			"in": "ede6c0f7f47ef3ae",
+			"out": "fffd fffd fffd fffd fffd 7e fffd fffd"
+		},
+		{
+			"name": "fuzz_1198",
+			"in": "e0effec073afe0f3",
+			"out": "fffd fffd fffd fffd 73 fffd fffd fffd"
+		},
+		{
+			"name": "fuzz_1199",
+			"in": "87ea",
+			"out": "fffd fffd"
+		}
+	],
+	"writes": [
+		{
+			"name": "ascii",
+			"text": "61 62 63",
+			"bytes": "616263"
+		},
+		{
+			"name": "accents_emoji",
+			"text": "e9 1f600",
+			"bytes": "c3a9f09f9880"
+		},
+		{
+			"name": "newline",
+			"text": "61 a 62",
+			"bytes": "610a62"
+		},
+		{
+			"name": "crlf",
+			"text": "61 d a 62",
+			"bytes": "610d0a62"
+		},
+		{
+			"name": "empty",
+			"text": "",
+			"bytes": ""
+		},
+		{
+			"name": "feff_first",
+			"text": "feff 61",
+			"bytes": "efbbbf61"
+		},
+		{
+			"name": "json",
+			"text": "7b a 9 22 6e 22 3a 20 22 57 4f 4c 46 22 a 7d",
+			"bytes": "7b0a09226e223a2022574f4c46220a7d"
+		},
+		{
+			"name": "cjk",
+			"text": "72fc 7684",
+			"bytes": "e78bbce79a84"
+		}
+	],
+	"folder": {
+		"written": [
+			"b.json",
+			"a.json",
+			"B.json",
+			".hidden",
+			"Z.bak",
+			"a.json.unreadable-12",
+			"_x",
+			"10.txt",
+			"9.txt",
+			"settings.json.bak",
+			"net_identity.key"
+		],
+		"get_files_at": [
+			"10.txt",
+			"9.txt",
+			"B.json",
+			"Z.bak",
+			"_x",
+			"a.json",
+			"a.json.unreadable-12",
+			"b.json",
+			"net_identity.key",
+			"settings.json.bak"
+		],
+		"file_exists_on_a_folder": false,
+		"get_files_at_missing": [],
+		"rename_over_a_file": 0,
+		"text_after_rename": "a.json",
+		"source_left_after_rename": false,
+		"rename_from_missing": 1,
+		"open_write_in_missing_folder": false
+	}
+}
