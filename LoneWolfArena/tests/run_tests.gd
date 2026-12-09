@@ -850,6 +850,10 @@ func _test_guard() -> void:
 	top.set_value(-1.0e9)
 	_near(top.value(), -1.0e6, "a secure number below the range is stored as the lowest")
 	_check(Guard.flags.size() == flags_before, "the range's own ends are never flagged")
+	top.set_value(NAN)
+	_near(top.value(), 0.0, "a NaN is kept as 0 on any CPU")
+	_near(SecureNum.new(INF).value(), 1.0e6, "an infinity is kept as the range's end")
+	_check(Guard.flags.size() == flags_before, "a NaN or an infinity is never flagged as an edit")
 	var data := {"name": "ROOKIE", "xp": 1250, "wins": 3}
 	var signed := Guard.sign_dict(data)
 	_check(signed.has("_sig"), "profile gets a signature")

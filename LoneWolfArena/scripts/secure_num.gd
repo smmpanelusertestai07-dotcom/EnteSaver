@@ -18,6 +18,10 @@ func _init(v: float = 0.0) -> void:
 
 
 func set_value(v: float) -> void:
+	# A NaN (a bad sum somewhere) is kept as 0 on every CPU, as an ARM phone's int() keeps it: an x86
+	# CPU's int() would give the lowest int, which value() reads as an edit.
+	if is_nan(v):
+		v = 0.0
 	var raw := int(roundf(clampf(v, -1.0e6, 1.0e6) * 1000.0))
 	_mask = Guard.next_mask()
 	_enc = raw ^ _mask
