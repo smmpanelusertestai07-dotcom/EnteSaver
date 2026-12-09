@@ -119,10 +119,53 @@ scripts/cloud.gd 19eeff1 ab0fb96
   from_unity/relay_login_node.txt: CloudConnectionGoldenTests TheRelaysOwnCodeTakesTheLoginsThisCodeMade, and
   CloudConnectionTests TheNodeChecksLoginsAreWhatAFrameMakes (the input is what this code makes now, byte for
   byte but for the CONNECT's random client id)
+  Its MQTT section (STEP 2d): the rest of "MQTT 3.1.1 (QoS 0)" (1158-1623), in its order: _flush (the pace:
+  SEND_RATE a second, SEND_BURST at once; one WebSocket message of FLUSH_MAX bytes at most a loop, a SUBSCRIBE
+  last in its message; the PINGREQ that rides with the traffic every PROBE_MS), ends_message, is_pingreq, _wire,
+  relay_stalled, _on_pingresp (a late answer's backlog counted as sent now), pace_refill, _send_ping, _rtt_sample,
+  want_rtt, _next_pid, ok_topic, is_id_text, is_room_code, _subscribe (MAX_SUBS), _unsubscribe, _publish,
+  _publish_json, _parse (MAX_PACKET_IN dropped as it comes, MAX_MESSAGE), _on_connack, waiting_filters, _rx_drop
+  and _on_publish: Scripts/Net.Protocol/Cloud/Cloud.Mqtt.cs (STEP 2c's functions there unchanged). _on_publish
+  hands each message to its section: the social lane's and relay STEP 3b's and 3d's stubs at the end of Cloud.cs
+  (STEP 2d's stubs deleted); publishTap (Cloud.cs, the port's own field: tests only, null in the game) is told
+  what it is handed. Not ported (OWNER CHANGE 5 Dec 22:40): _on_connack's QUICK MATCH search (seeking) and
+  gseek (_mm) lines, _on_publish's _on_seek and _on_gseek (their topics still end _on_publish there, as in
+  Godot), each left out where it stands with a line saying so. Game.profile.withdrawn on a CONNACK: the
+  GameState RegisterNet gives (none in the relay's tests: nothing owed). Godot's quirks kept: a PINGREQ sent at
+  tick 0 is never timed (_pingreq_ms 0 means none); stop_lobby's _flush(true) may put the PINGREQ that is due
+  after the DISCONNECT, which the relay never reads
+  goldens (STEP 2d): Goldens/Relay/relay_mqtt.txt (make_relay_mqtt.gd, Godot 4.7.2 at the pin, a runtime
+  subclass of cloud.gd as the spy on its wire and _on_publish): meta 1, str 7, packet 22, connect 4, publish
+  16, publish_json 2, subscribe 11, unsubscribe 4, next_pid 6, pace_refill 88 (bit for bit), flush_run 10 with
+  their step 102 (the burst, a subscribe, FLUSH_MAX, force, the probe, a stall and its late answer, the bye,
+  a closed link, the clock going back), parse 36 (12 streams: whole, cut, every kind, malformed, oversized,
+  MAX_MESSAGE, UTF-8, QoS, short, empty), ok_topic 42 (the checks' mock's answers beside Godot's),
+  is_id_text 15, is_room_code 13, waiting 2, net_ping 17, smooth 66, match_ms 12:
+  Tests/Net.Protocol/Relay/CloudMqttGoldenTests.cs (8 tests), CloudMqttTests.cs (27 tests, frame by frame on
+  RelayRig) and NetPingTests.cs (3). THE NODE CHECK grows to a whole session: Goldens/Relay/from_unity/
+  relay_session.txt (two phones of Cloud with golden test keys 1 and 2, every WebSocket message they sent and
+  its time: the logins, what they listen to, the lobby, a retained card and request, a burst of 300 at the pace,
+  a DISCONNECT; then relay_mqtt.txt's topic cases: the explicit CloudMqttSessionMaker with
+  WA_MAKE_GOLDENS=relay), given in order to the relay's own code by Goldens/Relay/check_relay_mqtt.mjs (node 22,
+  no npm install, no network): hub.js's Hub (accept and webSocketMessage: its login, RATE_PER_S, the topic
+  rules, SUBACK, UNSUBACK and PINGRESP, the fan-out, the retained messages) on the relay's own test stand-ins
+  (server/relay/test/fakes.mjs FakeCtx, its storage on node:sqlite, FakeSocket, makeHubFor) with Date.now at
+  each message's time, mqtt.js split and okTopic, server/src/util.js sha256Hex; hub.js, mqtt.js and fakes.mjs
+  at 842cfb4, util.js (and auth.js, which hub.js imports) at 8d36e30. Its answers, from_unity/
+  relay_session_node.txt: Tests/Net.Protocol/Relay/CloudMqttNodeTests.cs (4 tests: the relay took the session
+  and cut no link but at the DISCONNECT; what it sent each phone, read by Cloud's parser, is what the other phone
+  said; the session is what this code makes now, but for the CONNECTs' random client ids; the topic rule is the
+  relay's but for 100 emoji: Godot counts a topic's code points, the relay's JavaScript UTF-16 units)
   _seal / _unseal's packet layout (0x01 | IV | AES-256-CBC of the JSON, padded | HMAC-SHA256) is pinned by
   goldens: seal 6 (made for STEP 1d from the real _seal; make_crypto.gd keeps a packet while _unseal still
   opens it), opened and made again from the same IV by AesContext and HmacDigest in
   Tests/Core.Crypto/NetSecurityUnitTests.cs SealedPacketLayout; the port of _seal and _unseal: STEP 3b
+scripts/net_ping.gd 19eeff1 9c801cd
+  Its engine-free half (STEP 2d): GOOD_MS, FAIR_MS, MAX_MS, the colours (GColor), color, bars, label, smooth and
+  match_ms: Scripts/Net.Protocol/Ping/NetPing.cs (Cloud's _rtt_sample smooths with it). Not here: the engine half
+  (draw, wifi, lobby_chip, Chip): the UI and HUD lanes'
+  goldens (STEP 2d): relay_mqtt.txt net_ping 17, smooth 66, match_ms 12: CloudMqttGoldenTests NetPingIsGodots;
+  net_feature_check.gd's NetPing rules: Tests/Net.Protocol/Relay/NetPingTests.cs (3 tests)
 tests/net_security_unit.gd 19eeff1 762307b
   _key_texts, its crypto half (the game's text taken and verified, the same key in the test's 9 other
   spellings loads as Godot's loader takes it with another hash each, texts that only have a key's length load
@@ -135,7 +178,9 @@ tests/net_security_unit.gd 19eeff1 762307b
   social and ui lanes. _quick_match's invite timeouts (_tick_invites: a QUICK MATCH invite with no "acc" ends
   after QUICK_TIMEOUT_MS, a taken one, a challenge and a group invite after INVITE_TIMEOUT_MS; invite_unanswered
   tells a timeout from a decline): Tests/Net.Protocol/Relay/CloudConnectionTests.cs InvitesThatWaitedTooLongEnd
-  (STEP 2c)
+  (STEP 2c). Its oversized packet (938-958, with _mqtt_publish 1080-1096: a PUBLISH that says 300000 bytes is
+  dropped as it comes, at most MAX_PACKET_IN bytes kept, and the next packet read): Tests/Net.Protocol/Relay/
+  CloudMqttTests.cs AnOversizedPacketIsDroppedAsItComes (STEP 2d)
 tests/relay_unit.gd 19eeff1 93e76dd
   Its connection half (STEP 2c): _login (relay_text and relay_password, the CONNECT's form, the login with the
   time on the server's clock, a client id of its own each link), _start_order (the server's hello first, the
@@ -146,9 +191,15 @@ tests/relay_unit.gd 19eeff1 93e76dd
   Tests/Net.Protocol/Relay/CloudConnectionTests.cs. Not here: Mock.login_error's cases (the checks' relay,
   tests/mqtt_mock.gd): THE NODE CHECK gives the logins to the relay's own code instead; relay_text ==
   ServerApi.signed_text (the server lane's Wa1; Net.Protocol's tests do not see that assembly, and hub.js's
-  relayText, which the node check verifies the signature over, is that text). _refused's CONNACK, subscriptions
-  and message ends, _pace, _stall: STEP 2d; _presence, _groups, _topics, _junk_senders: STEP 2d and the social
-  lane; _voice_rides: STEP 3d
+  relayText, which the node check verifies the signature over, is that text).
+  Its MQTT half (STEP 2d): _refused's CONNACK half (online, the refusal forgotten, the round trip asked at once,
+  the inbox, the waiting filters and the lobby asked for, every SUBSCRIBE the end of its WebSocket message, the
+  refusals read by the parser), _pace, the MQTT half of _topics and _junk_senders (the waiting filters, ids and
+  room IDs, the topic rule, Cloud's own guard on what it sends) and of _stall (the PINGREQ that rides with the
+  traffic, a stall found within STALL_MS, a late answer's backlog under the relay's limit; the match's senders
+  are a stand-in with their stall rule, cloud.gd 4376, 4872, 4905, 5326, as the match traffic is not ported:
+  OWNER CHANGE 5 Dec 22:40): Tests/Net.Protocol/Relay/CloudMqttTests.cs. Not here: _presence, _groups and the
+  rest of _topics and _junk_senders (the lobby, cards, groups): the social lane; _voice_rides: STEP 3d
 tests/run_tests.gd 19eeff1 ab0fb96
   _test_session_ends (2839-2905), its connection cases: a challenge accepted here waits for its room handshake
   and gives up when it never comes, a session whose arena loads sends keep-alives, a frame gap while the match
@@ -160,3 +211,12 @@ tests/cloud_check.gd 19eeff1 ed20d82
   run's start (start_lobby on the checks' relay, LW_MQTT_URL, with no game's server of its own: logged in to at
   once): Tests/Net.Protocol/Relay/CloudConnectionTests.cs CloudConnectionEnvTests (STEP 2c); the invite, the
   session and the arena: STEP 3 and the social lane
+tests/net_feature_check.gd 19eeff1 4ee92fe
+  _ping (74-92): NetPing's rules: Tests/Net.Protocol/Relay/NetPingTests.cs; the relay's PINGRESP (it times the
+  round trip, one nobody asked for changes nothing): Tests/Net.Protocol/Relay/CloudMqttTests.cs
+  APingrespTimesTheRelaysRoundTripOnce (STEP 2d). The rest (the match state, chat, cards, voice, settings): the
+  social, hud and ui lanes and STEP 3
+tests/menus_unit.gd 19eeff1 723a866
+  The relay back while the room list is open (440-451): the CONNACK read by the parser takes the phone online and
+  tells the open page once: Tests/Net.Protocol/Relay/CloudMqttTests.cs ANewLinkAsksForEverythingItListensTo
+  (STEP 2d). The room cards and the list's page: the social and ui lanes

@@ -57,6 +57,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             ["KeyUnreadable"] = "THE CARRY-OVER RULES (PLAN 2.5b): a key file that does not load is quarantined once a run, and no key is made over it",
             ["deferred"] = "call_deferred: Godot's message queue, run by Process",
             ["randf"] = "Godot's global randf() (the connection's jitter): the system's random numbers until the foundation's Pcg32.Global is on this branch; tests set their own",
+            ["publishTap"] = "what _on_publish is handed, for the tests (Godot's tests replace the section's function; a C# class is sealed); null in the game",
         };
 
         /// The mirror naming rule (PLAN 2.9): snake_case, a leading "_" dropped, to PascalCase; consts keep their name.

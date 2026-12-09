@@ -8,7 +8,9 @@
 // the REVERSE golden's folder Goldens/Relay/from_unity (PLAN 2.5g: what the Unity code wrote, and what Godot
 // read of it: read_from_unity.gd). And the connection golden relay_login.txt (make_relay_login.gd: the relay's
 // login and the connection's rules as cloud.gd gives them), with THE NODE CHECK's files in from_unity (PLAN 7 kind
-// 8: the logins the Unity code made, and what the relay's own code said of them: check_relay_login.mjs).
+// 8: the logins the Unity code made, and what the relay's own code said of them: check_relay_login.mjs). And the
+// MQTT golden relay_mqtt.txt (make_relay_mqtt.gd: the packets, the pace, _flush and _parse runs, the topic rule and
+// NetPing as Godot gives them), with THE NODE CHECK's session files in from_unity (check_relay_mqtt.mjs).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -184,6 +186,24 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             return OfKind(loginCases, kind, "relay_login.txt");
         }
 
+        // ---------------------------------------------------------------- the MQTT golden (relay_mqtt.txt)
+
+        static List<GoldenLine> mqttCases;
+
+        /// Every case of a kind in relay_mqtt.txt ("packet", "step", "parse", ...: make_relay_mqtt.gd's header), in the
+        /// file's order (at least one), the pin checked.
+        internal static List<GoldenLine> MqttCases(string kind)
+        {
+            if (mqttCases == null)
+            {
+                string path = Path.Combine(Dir, "relay_mqtt.txt");
+                Assert.That(HeaderLines(path), Has.Some.Contains("pin " + Pin + " "), "relay_mqtt.txt was not made at the pin " + Pin);
+                mqttCases = ReadLines(path);
+                Assert.That(OfKind(mqttCases, "meta", "relay_mqtt.txt")[0].Get("pin"), Is.EqualTo(Pin));
+            }
+            return OfKind(mqttCases, kind, "relay_mqtt.txt");
+        }
+
         // ---------------------------------------------------------------- the reverse golden (Goldens/Relay/from_unity)
 
         /// Goldens/Relay/from_unity: the files the Unity code wrote, and what Godot read of them (read_by_godot.txt).
@@ -208,6 +228,17 @@ namespace WolfArena.Net.Protocol.Tests.Relay
 
         internal static List<GoldenLine> NodeLogins() =>
             OfKind(ReadLines(Path.Combine(FromUnityDir, NodeLoginFile)), "login", "from_unity/" + NodeLoginFile);
+
+        static List<GoldenLine> nodeSession;
+
+        /// What the relay's own code made of THE NODE CHECK's session (from_unity/relay_session.txt, two phones of
+        /// Cloud: CloudMqttSessionMaker), as check_relay_mqtt.mjs wrote it to from_unity/relay_session_node.txt: the
+        /// lines of a kind ("session", "phone", "sent", "kept", "topic": its header), in order (at least one).
+        internal static List<GoldenLine> NodeSession(string kind)
+        {
+            nodeSession ??= ReadLines(Path.Combine(FromUnityDir, "relay_session_node.txt"));
+            return OfKind(nodeSession, kind, "from_unity/relay_session_node.txt");
+        }
 
         // ---------------------------------------------------------------- shared
 

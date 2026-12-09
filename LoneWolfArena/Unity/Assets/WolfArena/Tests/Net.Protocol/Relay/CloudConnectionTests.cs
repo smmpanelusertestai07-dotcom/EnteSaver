@@ -13,10 +13,11 @@
 //     parseConnect) and its login (hub.js's Hub login: taken on the server's clock, refused on the phone's 13 h
 //     off), with the server's verifySig over relayText (Goldens/Relay/check_relay_login.mjs, run by node; its
 //     answers: from_unity/relay_login_node.txt).
-// Until STEP 2d ports the parser and _flush, no CONNACK is read (a test sets _connected and _up_ms as the CONNACK
-// does: RelayRig.Online) and what Cloud sends waits in its queue (_out_q): the tests read the wire and the queue
-// together (RelayRig.Packets), so they hold once _flush moves the queue to the wire. The lobby's announce, cards
-// and rooms (the social lane's) are stubs meanwhile: no test counts their packets.
+// Written before STEP 2d ported the parser and _flush (Cloud.Mqtt.cs, CloudMqttTests): a test that needs the phone
+// online sets _connected and _up_ms as a CONNACK does (RelayRig.Online: what _on_connack asks for again is
+// CloudMqttTests'), and the tests read the wire and the queue together (RelayRig.Packets: what _flush put on the wire,
+// then what the pace still holds). The lobby's announce, cards and rooms (the social lane's) are stubs meanwhile: no
+// test counts their packets.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -90,7 +91,8 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             return ws;
         }
 
-        /// ... and taken by the relay, as its CONNACK 0 does (_on_connack: relay STEP 2d's parser).
+        /// ... and taken by the relay: _connected and _up_ms set as its CONNACK 0 sets them, without what _on_connack
+        /// asks for again (CloudMqttTests gives the parser a real CONNACK).
         internal FakeWebSocketPeer Online()
         {
             FakeWebSocketPeer ws = Open();
@@ -101,7 +103,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         }
 
         /// Every MQTT packet Cloud sent on its last socket, in order: the WebSocket messages on the wire, each split
-        /// into its packets, then what waits in the queue (_out_q: _flush, STEP 2d, puts it on the wire).
+        /// into its packets, then what waits in the queue (_out_q: what the pace holds for _flush).
         internal List<byte[]> Packets()
         {
             var all = new List<byte[]>();
@@ -941,7 +943,13 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             Assert.That(r.C.Peers.IsEmpty(), Is.True, "the list emptied");
             Assert.That(r.C.HiKnown, Is.Empty);
             Assert.That(r.C.HiNew, Is.Empty);
-            Assert.That(ws.Closes, Is.EqualTo(1), "nothing else needs the link: closed (the DISCONNECT before it: _flush, STEP 2d)");
+            Assert.That(ws.Closes, Is.EqualTo(1), "nothing else needs the link: closed");
+            List<byte[]> last = Mqtt.Split(ws.Sent[ws.Sent.Count - 1]);
+            Assert.That(last[0][0], Is.EqualTo(0xA2), "the lobby's UNSUBSCRIBE ...");
+            Assert.That(Encoding.UTF8.GetString(last[0]), Does.EndWith(Cloud.ROOT + "/lobby"));
+            Assert.That(last[1], Is.EqualTo(new byte[] { 0xE0, 0x00 }), "... and the DISCONNECT on the wire before the close (_flush(true))");
+            Assert.That(last.Count == 2 || (last.Count == 3 && Cloud.IsPingreq(last[2])), Is.True,
+                "after it at most the PINGREQ that was due, as Godot sends it (the relay closes the link at the DISCONNECT)");
             Assert.That(r.C.Ws, Is.Null);
             Assert.That(r.C.Connected, Is.False);
             Assert.That(r.C.OutQ, Is.Empty);
