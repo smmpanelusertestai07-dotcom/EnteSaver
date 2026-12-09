@@ -131,12 +131,13 @@ static func number_size(amount: float, head: bool, u: float) -> int:
 	return int(clampf((0.032 + amount * 0.00015) * u, 0.032 * u, 0.05 * u) * (1.3 if head else 1.0))
 
 
-## Draws a damage number centred on `sp`: bold slanted digits with a dark edge, `a` its opacity.
-static func draw_number(ci: CanvasItem, sp: Vector2, amount: float, head: bool, fs: int, a: float) -> void:
+## Draws a damage number centred on `sp`: bold slanted digits with a dark edge, `a` its opacity,
+## grown `pop` times by the drawing, never by the font size (HudDraw.text_popped says why).
+static func draw_number(ci: CanvasItem, sp: Vector2, amount: float, head: bool, fs: int, a: float, pop := 1.0) -> void:
 	var f := UI.font("number")
 	var txt := str(maxi(roundi(amount), 1))
 	var w := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	ci.draw_set_transform_matrix(Transform2D(0.0, Vector2.ONE, -0.22, sp))
+	ci.draw_set_transform_matrix(Transform2D(0.0, Vector2(pop, pop), -0.22, sp))
 	var base := Vector2(-w * 0.5, (f.get_ascent(fs) - f.get_descent(fs)) * 0.5)
 	ci.draw_string_outline(f, base, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(3, fs / 7), Color(0.05, 0.02, 0.0, 0.85 * a))
 	ci.draw_string(f, base, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(number_color(head), a))

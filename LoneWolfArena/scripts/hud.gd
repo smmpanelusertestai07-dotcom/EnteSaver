@@ -1813,7 +1813,7 @@ func _draw_damage_numbers(u: float) -> void:
 			var last := float(n.last)
 			a = clampf(1.0 - (last - (DMG_LIFE - 0.25)) / 0.25, 0.0, 1.0)
 			pop = 1.0 + clampf(0.1 - last, 0.0, 0.1) * 3.0                  # pops when it appears or grows
-		HudHits.draw_number(self, _dmg_point(n, u), amount, head, int(_dmg_size(amount, head, u) * pop), a)
+		HudHits.draw_number(self, _dmg_point(n, u), amount, head, _dmg_size(amount, head, u), a, pop)
 
 
 ## The red X on an eliminated enemy (a kill marker, short and small).
@@ -2165,7 +2165,7 @@ func _draw_prep(vs: Vector2, u: float) -> void:
 	var pop := 1.0 + 0.3 * clampf((frac - 0.8) / 0.2, 0.0, 1.0)
 	var cx := vs.x * 0.5
 	HudDraw.text(self, "PREPARE", Vector2(cx, vs.y * 0.215), int(0.042 * u), Color(1, 1, 1, 0.95), 1, 4, "bold")
-	HudDraw.text(self, str(n), Vector2(cx, vs.y * 0.315), int(0.15 * u * pop), Color(1.0, 0.2, 0.16), 1, 6, "title")
+	HudDraw.text_popped(self, str(n), Vector2(cx, vs.y * 0.315), int(0.15 * u), pop, Color(1.0, 0.2, 0.16), 1, 6, "title")
 	var b: Variant = arena.get("bot")
 	if team != null:
 		_draw_team_matchup(vs, u)
@@ -2447,17 +2447,18 @@ func _draw_victory_word(vs: Vector2, u: float, t: float) -> void:
 	var c := Vector2(vs.x * 0.5, vs.y * 0.5)
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0, 0, 0.35 * a))
 	var pop := 1.0 + 0.25 * (1.0 - clampf(t / 0.25, 0.0, 1.0))
-	var fs := int(0.2 * u * pop)
+	var fs := int(0.2 * u)
 	var gold := Color(1.0, 0.8, 0.22)
 	for i in 3:
 		var g := 1.0 - i * 0.3
-		HudDraw.text(self, "VICTORY!", c, fs, Color(1.0, 0.65, 0.1, 0.12 * a * g), 1, int(0.03 * u * (i + 1)), "heavy", Color(1.0, 0.6, 0.1, 1.0))
-	HudDraw.text(self, "VICTORY!", c, fs, Color(gold, a), 1, 5, "heavy", Color(0.35, 0.18, 0.0, 0.9 * a))
+		HudDraw.text_popped(self, "VICTORY!", c, fs, pop, Color(1.0, 0.65, 0.1, 0.12 * a * g), 1, int(0.03 * u * (i + 1)), "heavy", Color(1.0, 0.6, 0.1, 1.0))
+	HudDraw.text_popped(self, "VICTORY!", c, fs, pop, Color(gold, a), 1, 5, "heavy", Color(0.35, 0.18, 0.0, 0.9 * a))
 	var shine := clampf((t - 0.2) / 0.6, 0.0, 1.0)
 	if shine > 0.0 and shine < 1.0:
-		var w := HudDraw.text_width("VICTORY!", fs, "heavy")
+		var h := fs * pop
+		var w := HudDraw.text_width("VICTORY!", fs, "heavy") * pop
 		var x := c.x - w * 0.5 + w * shine
-		draw_line(Vector2(x - fs * 0.25, c.y + fs * 0.4), Vector2(x + fs * 0.25, c.y - fs * 0.4), Color(1, 1, 0.9, 0.55 * a), fs * 0.08, true)
+		draw_line(Vector2(x - h * 0.25, c.y + h * 0.4), Vector2(x + h * 0.25, c.y - h * 0.4), Color(1, 1, 0.9, 0.55 * a), h * 0.08, true)
 	_draw_sparks(c + Vector2(-0.3 * u, 0), t, 0.3 * u, gold, a)
 	_draw_sparks(c + Vector2(0.3 * u, 0), t - 0.15, 0.3 * u, gold, a)
 	_draw_sparks(c, t - 0.4, 0.45 * u, Color(1, 0.95, 0.7), a)
@@ -2555,7 +2556,7 @@ func _draw_split_score(vs: Vector2, u: float, cy: float, a: float, mine: int, th
 		var col := Color.WHITE
 		if lit and tick < 0.6:
 			col = Color.WHITE.lerp(HudDraw.YELLOW, 0.5 + 0.5 * sin(tick * 30.0))
-		HudDraw.text(self, str(mine if mine_side else theirs), nc, int(0.11 * u * pop), Color(col, a), 1, 4, "number")
+		HudDraw.text_popped(self, str(mine if mine_side else theirs), nc, int(0.11 * u), pop, Color(col, a), 1, 4, "number")
 		if lit:
 			_draw_sparks(nc, tick, 0.12 * u, HudDraw.YELLOW, a)
 		var nm := String(names[side]).to_upper()
