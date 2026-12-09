@@ -39,7 +39,9 @@ scripts/server_api.gd 19eeff1 ab0fb96
   core's STEP 1 ports, now the server and relay lanes' files). CFG_REFRESH_S 300 and CFG_RETRY_S 60: the waits of
   App/DebugOverlay.cs's own GET /v1/status (a test build's check, not this file's cadence: once at start, then
   counted only while the app has the focus, as _notification's _focused, and no match scene is on; server_api.gd
-  asks only while the lobby shows). The rest of the file is the server lane's.
+  asks only while the lobby shows). signed_text and next_ts: Server/Wa1.cs (core's STEP 1 port), with
+  Wa1GoldenTests against Godot's own outputs (Goldens/Server/wa1.json, made by make_wa1.gd: the body as _send
+  writes it, its sha256_text, the signed text, next_ts). The rest of the file is the server lane's.
 scripts/fighter.gd 19eeff1 01aca27
   LAYER_WORLD 1, LAYER_BODY 2, LAYER_HITBOX 4, LAYER_SHIELD 8, the body's collision_mask (World, Body, Shield),
   the hit boxes' areas (layer 4, mask 0), trace()'s collide_with_areas: Game/Layers.cs and ProjectSetup's layer

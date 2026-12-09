@@ -273,7 +273,9 @@ CODE AND TESTS
   - Every ported rule gets a test; an engine-free one runs under dotnet too.
   - GOLDEN SUITES (PLAN 3.6): a test class of an engine-free test assembly that checks our code against values
     made outside it (Goldens/<Area> from the Godot game at the pin, or another tool's numbers) is marked
-    [Category("Golden")] (on the class; or on single tests). The goldens APK runs exactly those, on a phone,
+    [Category("Golden")] (on the class; or on single tests). It reads those values from the files the game
+    or the tool wrote: a test with values typed by hand, even ones a tool computed, is a unit test, not a
+    golden suite (Wa1Tests, and beside it Wa1GoldenTests). The goldens APK runs exactly those, on a phone,
     under IL2CPP, with the app's culture de-DE (the phone's settings are never changed), so such a suite
     needs nothing but plain .NET and its files under Goldens/: no network, no Godot game sources, no
     UnityEngine, nothing written outside a temporary folder (Path.GetTempPath(): on the phone a folder of

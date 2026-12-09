@@ -80,11 +80,12 @@ namespace WolfArena.EditorTools.Tests
         }
 
         [Test]
-        public void CoresOwnGoldenSuitesPassThroughTheRunnerInGerman()
+        public void CoresOwnGoldenSuitePassesThroughTheRunnerInGerman()
         {
-            // The runner's first suites (core_step2 item e): Wa1Tests (the server's signed text, as the Godot game
-            // signs it) and BuildInfoTests (the Godot game's version), found by their category as the goldens APK
-            // finds them, and run in German. Other lanes' golden suites may join them in the same assemblies.
+            // Core's golden suite: Wa1GoldenTests (the server's signed text against Goldens/Server/wa1.json, what the
+            // Godot game itself signs), found by its category as the goldens APK finds it, and run in German. Wa1Tests
+            // and BuildInfoTests hold values typed by hand: unit tests, not golden suites. Other lanes' golden suites
+            // may run beside it in the same assemblies.
             GoldenRun.UseCulture(GoldenRun.Culture);
             var lines = new List<string>();
             foreach (string name in new[] { "WolfArena.Server.Tests", "WolfArena.Core.Tests" })
@@ -93,9 +94,9 @@ namespace WolfArena.EditorTools.Tests
                 Assert.That(missing, Is.Null, name);
                 lines.AddRange(GoldenRun.Run(assembly, GoldenRun.Category).ConvertAll(r => r.Line));
             }
-            Assert.That(lines, Does.Contain("[LoneWolf] golden WolfArena.Server.Tests.Wa1Tests PASS 5 / FAIL 0"));
-            Assert.That(lines, Does.Contain("[LoneWolf] golden WolfArena.Core.Tests.BuildInfoTests PASS 4 / FAIL 0"));
-            Assert.That(lines, Has.None.Contains("FrameMeterTests"), "a suite without the category is not a golden suite");
+            Assert.That(lines, Does.Contain("[LoneWolf] golden WolfArena.Server.Tests.Wa1GoldenTests PASS 5 / FAIL 0"));
+            foreach (string unit in new[] { "Wa1Tests", "BuildInfoTests", "FrameMeterTests" })
+                Assert.That(lines, Has.None.Contains("." + unit + " "), "a suite without the category is not a golden suite");
         }
 
         [Test]
