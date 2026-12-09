@@ -142,6 +142,11 @@ namespace WolfArena.Save
         /// The master volume of version 5 (dropped in version 6): one a player left here is not folded into the other
         /// volumes (MigrateSettings).
         public const long OLD_MASTER_DEFAULT = 85;
+        /// The settings version 6 dropped that are not FIXED_SETTINGS: game.gd's merge drops them, and MigrateSettings
+        /// erases them from an older file, so they are not kept as unknown keys and written back (PLAN 2.5c keeps
+        /// the keys of a newer game, not the ones an older version left).
+        public static readonly ReadOnlyCollection<string> DROPPED_IN_V6 = Array.AsReadOnly(new[] {
+            "crosshair_color", "crosshair_size", "vol_master" });
         /// Valid ranges of the numeric settings ([low, high], in game.gd's order). Values outside them (an edited or
         /// corrupted settings file) are clamped on load and on save, so nothing can index past a list or overdrive a
         /// value. Each colour and style range ends at its SaveTables table's last index (SettingsConstantsTests).
@@ -1016,6 +1021,8 @@ namespace WolfArena.Save
                 saved.Erase("freelook_button");
                 if (saved.Get("vibration") is bool vibration && !vibration)
                     saved["vibrate_footsteps"] = false;
+                foreach (string k in DROPPED_IN_V6)            // (Unity: what the merge drops is not an unknown key)
+                    saved.Erase(k);
             }
             if (!saved.Has("mic_mode") && saved.Has("voice_chat"))
             {

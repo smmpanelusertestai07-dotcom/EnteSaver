@@ -73,7 +73,9 @@ namespace WolfArena.Save.Tests
                     GameState gs = Loaded(files, log);
                     gs.PersistSettings();
 
-                    string golden = c.Has("saved_with_unknown") ? (string)c["saved_with_unknown"] : (string)c["saved"];
+                    // (a file whose unknown keys are only the settings version 6 dropped is written as Godot writes it)
+                    List<string> kept = KeptUnknownKeys(c);
+                    string golden = kept.Count > 0 ? (string)c["saved_with_unknown"] : (string)c["saved"];
                     Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes(golden)), name + ": the text written (" + golden + ")");
                     // write_json's .bak step: the file read before becomes the .bak; with no file the .bak is untouched.
                     if (before.ContainsKey(Path0))
@@ -92,6 +94,48 @@ namespace WolfArena.Save.Tests
                 }
                 Assert.That(written, Is.EqualTo(22));
             });
+        }
+
+        /// The golden file's unknown keys that Unity keeps and writes back: all but the settings version 6 dropped
+        /// (GameState.DROPPED_IN_V6, which MigrateSettings erases from an older file).
+        static List<string> KeptUnknownKeys(GoldenObject c)
+        {
+            var kept = new List<string>();
+            foreach (string k in ((GoldenObject)((GoldenObject)c["unknown_keys"])["value"]).Keys)
+            {
+                if (!GameState.DROPPED_IN_V6.Contains(k))
+                    kept.Add(k);
+            }
+            return kept;
+        }
+
+        [Test]
+        public void TheSettingsVersion6DroppedAreNotKeptAsUnknownKeys()
+        {
+            // game.gd's merge drops crosshair_color, crosshair_size and vol_master from a version 5 file; keeping them
+            // as unknown keys would write them back for good. A version 5 file is written as Godot writes it, and a
+            // key no version of the game knows is still kept.
+            Runtime.Need();
+            var cases = (GoldenObject)Expected["cases"];
+            foreach (string name in new[] { "v5", "v5_master_default" })
+            {
+                CarryOver.ResetForTests();
+                var c = (GoldenObject)cases[name];
+                Assert.That(c.Has("saved_with_unknown"), name + ": Godot's file holds what version 6 dropped");
+                Assert.That(KeptUnknownKeys(c), Is.Empty, name);
+                MemoryFiles files = Phone(c);
+                GameState gs = Loaded(files, null);
+                gs.PersistSettings();
+                Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes((string)c["saved"])), name + ": as Godot writes it");
+                foreach (string k in GameState.DROPPED_IN_V6)
+                    Assert.That(files.Text(Path0), Does.Not.Contain("\"" + k + "\""), name + ": " + k);
+            }
+            var v4 = (GoldenObject)cases["v4"];
+            Assert.That(KeptUnknownKeys(v4), Is.EqualTo(new[] { "bogus" }), "v4: an unknown key is kept");
+            GDict saved = GodotJson.ParseString("{\"settings_version\": 5, \"vol_master\": 85, \"future_key\": 1}") as GDict;
+            GameState.MigrateSettings(saved);
+            Assert.That(saved.Has("vol_master"), Is.False);
+            Assert.That(saved.Has("future_key"), Is.True);
         }
 
         [Test]
