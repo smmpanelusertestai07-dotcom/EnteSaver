@@ -97,7 +97,9 @@ tests/menus_unit.gd 19eeff1 723a866   Tests/Save/MenusUnitTests: _history_left_b
 #     profile file kept read-only and now gone is written again as on a first run. Every lane quarantines through
 #     CarryOver.Quarantine (relay's net_identity.key, social's chat.json, the server lane's files, the data lane's), so
 #     EraseCopies finds every copy. Tests/Save/CarryOverTests.DeleteMyDataLeavesNoQuarantineCopy, ProfileTests and
-#     SettingsTests DeleteMyData* (on settings_account.gd 19eeff1's erase rule, CarryOverTests.GodotEraseFiles).
+#     SettingsTests DeleteMyData* (on settings_account.gd 19eeff1's erase rule, CarryOverTests.GodotEraseFiles). A lane
+#     that keeps a file of its own read-only (hud_layout.json: hud; net_identity.key: relay; chat.json: social) lifts
+#     that the same way once DELETE MY DATA has removed the file and its .bak.
 #  3. Open, for the integrator and the owner: the snapshot godot_snapshot_<versionCode>/ (with unity_snapshot_done)
 #     holds the Godot game's profile, settings, identity key and chats too, and PLAN 2.5a says no Unity code ever
 #     deletes it (FileStore refuses). If DELETE MY DATA is to remove it, PLAN 2.5a needs that exception and FileStore
