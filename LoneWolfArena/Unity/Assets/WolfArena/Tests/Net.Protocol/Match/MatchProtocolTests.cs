@@ -273,13 +273,6 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return LayoutSize(b) == b.Length ? MatchDecodeError.None : MatchDecodeError.Malformed;
         }
 
-        /// The vectors' names of the refusals (codec.js ProtoError's codes).
-        static readonly Dictionary<string, MatchDecodeError> RefusalNames = new Dictionary<string, MatchDecodeError>(StringComparer.Ordinal) {
-            ["MALFORMED"] = MatchDecodeError.Malformed,
-            ["UNKNOWN_TYPE"] = MatchDecodeError.UnknownType,
-            ["BAD_VERSION"] = MatchDecodeError.BadVersion,
-        };
-
         [Test]
         public void EveryMessageIsItsLayoutsExactSize()
         {
@@ -374,7 +367,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             var named = new HashSet<MatchDecodeError>();
             foreach (MatchVector v in Bad)
             {
-                Assert.That(RefusalNames.TryGetValue(v.Error, out MatchDecodeError expected), Is.True, v.Name + ": the refusal " + v.Error);
+                MatchDecodeError expected = MatchVectors.Refusal(v.Error);      // (a name protocol v1 has not throws)
                 named.Add(expected);
                 MatchDecodeError got = Refusal(v.Bytes, v.FromRoom);
                 if (got != expected) wrong.Add(v + ": the room says " + v.Error + ", MatchProtocol's numbers " + got.ToString());

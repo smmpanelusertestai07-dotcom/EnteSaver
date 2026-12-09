@@ -17,6 +17,7 @@ using System.IO;
 using System.Numerics;
 using System.Text;
 using NUnit.Framework;
+using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
@@ -97,6 +98,18 @@ namespace WolfArena.Net.Protocol.Tests.Match
             foreach (MatchVector v in Messages)
                 if (v.Name == name) return v;
             throw new KeyNotFoundException("no message vector \"" + name + "\"");
+        }
+
+        /// The refusal a "bad" vector names (codec.js ProtoError's code) as MatchDecodeError.
+        public static MatchDecodeError Refusal(string error)
+        {
+            switch (error)
+            {
+                case "MALFORMED": return MatchDecodeError.Malformed;
+                case "UNKNOWN_TYPE": return MatchDecodeError.UnknownType;
+                case "BAD_VERSION": return MatchDecodeError.BadVersion;
+            }
+            throw new KeyNotFoundException("no refusal \"" + error + "\" in protocol v1");
         }
 
         // --- reading the parsed values ---------------------------------------------------------------------
