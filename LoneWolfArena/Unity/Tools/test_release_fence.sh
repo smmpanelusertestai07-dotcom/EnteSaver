@@ -25,12 +25,13 @@ project="$(cd "$here/.." && pwd -P)"
 say() { echo "test_release_fence: $*"; }
 [ -n "${UW_ENV:-}" ] && [ -f "$UW_ENV" ] || { say "set UW_ENV to this machine's env.sh"; exit 3; }
 # (nothing of the machine's key folder: neither the caller's variables nor env.sh's)
-unset LW_KEY_DIR LW_KEY_ALIAS LW_EXTRA_SIGNERS LW_SAVE_SECRET LW_KEYSTORE LW_KEY_PASS UW_RELEASE_KEYS
+unset LW_KEY_DIR LW_KEY_ALIAS LW_EXTRA_SIGNERS LW_SAVE_SECRET LW_KEYSTORE LW_KEY_PASS UW_RELEASE_KEYS UW_RELEASE_KEYS_FD
 TOOLVARS="UNITY_VERSION UNITY_EDITOR UNITY_CLI DOTNET UW_HOME UW_SLOT_DIR UW_SLOTS UW_EDITORS_MAX UNITY_ANDROID
   ANDROID_SDK_ROOT ANDROID_NDK_ROOT ANDROID_JDK ANDROID_BUILD_TOOLS DO_NOT_TRACK UNITY_NO_BANNER UNITY_NON_INTERACTIVE
   UNITY_NO_PAGER DOTNET_CLI_TELEMETRY_OPTOUT DOTNET_NOLOGO DOTNET_SKIP_FIRST_TIME_EXPERIENCE GRADLE_OPTS UW_GRADLE_HOME"
 since="$(date +%s)"   # (before any stand-in value exists)
-T="$(mktemp -d)" || exit 3
+T="$(mktemp -d)" || { say "no temporary folder (mktemp failed)"; exit 3; }
+[ -n "$T" ] && [ -d "$T" ] || { say "no temporary folder (mktemp failed)"; exit 3; }
 chmod 700 "$T"
 cleanup() { rm -rf -- "${T:?}"; }
 trap cleanup EXIT
@@ -127,6 +128,9 @@ fi
 # The build.
 say "building com.lonewolf.arena with the stand-in keys (Tools/build_apk.sh --release; long) ..."
 started=$(date +%s)
+# (build_apk.sh builds in a folder of its own under TMPDIR, build_apk.XXXXXX: the ones there before it)
+build_dirs() { find "${TMPDIR:-/tmp}" -maxdepth 1 -name "build_apk.*" -print 2> /dev/null | sort; }
+dirs_before="$(build_dirs)"
 env UW_ENV="$T/env.sh" bash "$here/build_apk.sh" --release "$T/proj" "$T/out/release.apk" > "$T/build.out" 2>&1
 rc=$?
 FAILS=0
@@ -159,9 +163,15 @@ else
   FAILS=$((FAILS + 1))
 fi
 rm -f -- "$T/out/release.apk"
-for f in "$T/out"/.build_apk.*; do
-  [ -e "$f" ] && { say "FAILED: build_apk.sh left its build folder"; FAILS=$((FAILS + 1)); }
-done
+left_dirs="$(comm -13 <(printf '%s\n' "$dirs_before") <(build_dirs) | grep -c .)"
+if [ "$left_dirs" != 0 ]; then
+  say "FAILED: build_apk.sh left its build folder in ${TMPDIR:-/tmp}"
+  FAILS=$((FAILS + 1))
+fi
+if [ -n "$(ls -A "$T/out")" ]; then
+  say "FAILED: something is left beside <out.apk>: $(ls -A "$T/out" | tr '\n' ' ')"
+  FAILS=$((FAILS + 1))
+fi
 slot="$(sed -n 's/^uwrun: slot \([0-9]*\): .*/\1/p' "$T/build.out" | head -1)"
 if [ -n "$slot" ]; then
   if [ -e "$UW_SLOT_DIR/$slot/uwrun-release.wipe" ] || [ -e "$UW_SLOT_DIR/$slot/Assets/WolfArena/Scripts/App/BuildKeys.Release.cs" ]; then

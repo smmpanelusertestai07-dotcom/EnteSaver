@@ -61,19 +61,21 @@
 # machine (the shot lock, taken before the slot). Xvfb removes its own lock and socket when it ends. A PNG
 # never goes into a git work tree (unless git ignores the path) or a slot.
 # THE RELEASE FENCE (PLAN 2.11; Tools/AGENTS.txt: RELEASE BUILD). A release build's keys (the save secret and the
-# signers: BuildKeys.Release.cs, the release half of WolfArena.App.BuildKeys) exist only inside a build slot, for
-# one build: Tools/build_apk.sh --release writes the file into its own build folder and names it in
-# UW_RELEASE_KEYS for `uwrun apk <worktree> <out.apk>` (that command only: every other one refuses it). uwrun
-# takes a file of exactly that form only (mode 600) and moves it into the slot after the mirror, and only when
-# the slot's project builds com.lonewolf.arena (never a test app: a debug-key app with the real secret could sign
-# profiles). The build is never a development build; its log stays in the slot (the lines uwrun prints have the
-# keys' values blanked out) and nothing is copied back into the worktree. After the build, however it ends,
+# signers: BuildKeys.Release.cs, the release half of WolfArena.App.BuildKeys) exist as a file only inside a build
+# slot, for one build: Tools/build_apk.sh --release gives their text on a pipe, file descriptor UW_RELEASE_KEYS_FD,
+# to `uwrun apk <worktree> <out.apk>` (that command only: every other one refuses it; a file is never taken).
+# uwrun reads the pipe at once, before it waits for a slot (the text then waits in its memory only), takes text of
+# exactly that form only, and writes the file into the slot after the mirror, and only when the slot's project
+# builds com.lonewolf.arena (never a test app: a debug-key app with the real secret could sign profiles) and the
+# slot is in no git work tree. The build is never a development build; its log stays in the slot (the lines
+# uwrun prints have the keys' values blanked out) and nothing is copied back into the worktree. After the build,
+# however it ends,
 # uwrun wipes the file, its .meta and the build files made from it (Library/ScriptAssemblies, Library/Bee, Temp,
 # Builds, the run's logs, and the workspaces in the shared Gradle home that hold a value of the keys: Gradle's
 # unpacked copy of the Unity library; Gradle's build cache stays off) before the slot is free again; a run
 # killed with SIGKILL leaves the slot marked (uwrun-release.wipe) and the next run of that slot wipes it first.
-# The next build there starts cold (IL2CPP again: about 8 minutes). No run starts while a worktree holds the
-# file.
+# The next build there starts cold (IL2CPP again: about 8 minutes). No run starts while the worktree's Unity
+# project holds a file of that name (or its .meta), in any folder.
 # A run needs room: a slot's Library, an IL2CPP build and Gradle's caches take gigabytes, and a full disk
 # breaks the work of every lane on the machine (the Godot lanes' too). A run does not start (exit 3) while
 # a disk it writes to (the slots, the Gradle home, the worktree, an APK's folder) has less than
@@ -107,12 +109,17 @@ EDITORS_MAX="${UW_EDITORS_MAX:-3}"
 WAIT_S="${UW_WAIT_S:-5400}"
 export DO_NOT_TRACK=1 UNITY_NO_BANNER=1 UNITY_NON_INTERACTIVE=1
 # No signing key, password or key path of a caller reaches Unity or Gradle; UW_RUN_* belong to one run. A
-# release build's keys file (THE RELEASE FENCE) is taken here; its variable is never passed on.
-RELEASE_KEYS="${UW_RELEASE_KEYS:-}"
+# release build's keys come on a pipe (THE RELEASE FENCE): its file descriptor is taken here and never passed
+# on (read_release_keys reads and closes it); a keys FILE (UW_RELEASE_KEYS, an older build_apk.sh's) is refused.
+RELEASE_FD="${UW_RELEASE_KEYS_FD:-}"
+OLD_RELEASE_KEYS="${UW_RELEASE_KEYS:-}"
 unset WA_KEYSTORE WA_KEY_ALIAS WA_KEY_PASS_FILE LW_KEYSTORE LW_KEY_PASS LW_KEY_DIR LW_KEY_ALIAS LW_EXTRA_SIGNERS \
-  LW_SAVE_SECRET UW_RELEASE_KEYS UW_RUN_SLOT_DIR UW_RUN_TOKEN
+  LW_SAVE_SECRET UW_RELEASE_KEYS UW_RELEASE_KEYS_FD UW_RUN_SLOT_DIR UW_RUN_TOKEN
 RELEASE_PACKAGE="com.lonewolf.arena"
 KEYS_FILE="Assets/WolfArena/Scripts/App/BuildKeys.Release.cs"   # (in a slot only, for a release build)
+KEYS_NAME="${KEYS_FILE##*/}"   # (no file of this name, nor its .meta, in a worktree's project: in any folder)
+RELEASE_TEXT=""   # (a release build's keys, read from build_apk.sh's pipe; written only into the slot)
+RELEASE_VALUES=""   # (their values, one per line, for REDACT)
 RELEASE_MARK="uwrun-release.wipe"   # (in a slot: a release build's files are there until it is gone)
 
 CMD="${1:-}"
@@ -482,9 +489,13 @@ editor() {
 
 # The run's project (PROJECT) and the disks it writes to, before it waits for anything.
 locate() {
+  local found
   PROJECT="$(find_project "${1:-}")" || fail_setup "no Unity project in '${1:-}' (want a worktree with LoneWolfArena/Unity, or the project)"
-  if [ -e "$PROJECT/$KEYS_FILE" ] || [ -e "$PROJECT/$KEYS_FILE.meta" ]; then
-    fail_setup "$PROJECT/$KEYS_FILE is a release build's keys file: it never belongs in a worktree (PLAN 2.11). Delete it and its .meta (never commit them): only uwrun puts one, into its build slot"
+  # (a release build's keys file, or its .meta, in any folder of the project: under the name uwrun gives it, or
+  # a copy such as BuildKeys.Release.cs.old)
+  found="$(find "$PROJECT" -name "$KEYS_NAME*" -print -quit 2> /dev/null)"
+  if [ -n "$found" ]; then
+    fail_setup "$found is a release build's keys file: it never belongs in a worktree (PLAN 2.11). Delete it (and its .meta; never commit them): only uwrun writes one, into its build slot"
   fi
   need_disk "$UW_SLOT_DIR" "$PROJECT" ${RUN_DISKS[@]+"${RUN_DISKS[@]}"}
 }
@@ -732,12 +743,15 @@ put_back_sizes() {
   rm -rf -- "$kept"
 }
 
-# THE RELEASE FENCE. A release build's keys file (Tools/build_apk.sh's write_release_keys) is taken in that form
-# only: this user's plain file, mode 600 (nothing for group or others), ASCII, comment lines and then the release
-# half of WolfArena.App.BuildKeys with the save secret (32 to 1024 hex digits) and 1 to 16 signers (SHA-256s in
-# hex). Prints its values, one per line (REDACT: they are never printed); false, saying why, for anything else.
-release_keys_values() {  # <file>
-  python3 - "$1" << 'PY'
+# THE RELEASE FENCE. A release build's keys (the text of Tools/build_apk.sh's release_keys_text) are taken in that
+# form only: ASCII, comment lines and then the release half of WolfArena.App.BuildKeys with the save secret (32 to
+# 1024 hex digits) and 1 to 16 signers (SHA-256s in hex). From "-": the text on stdin (build_apk.sh's pipe, read by
+# read_release_keys); from a file (the slot's, for its wipe): this user's plain file, mode 600 (nothing for group
+# or others). Prints the values, one per line (REDACT: they are never printed); false, saying why, for anything
+# else. (The program goes to python3 as an argument, not on stdin: stdin is the keys' text for "-".)
+release_keys_values() {  # <file, or - for stdin>
+  local program
+  IFS= read -r -d '' program << 'PY'
 import os
 import re
 import stat
@@ -747,24 +761,28 @@ path = sys.argv[1]
 
 
 def refuse(why):
-    print("uwrun: UW_RELEASE_KEYS: %s: %s" % (path, why), file=sys.stderr)
+    where = "the keys on UW_RELEASE_KEYS_FD" if path == "-" else path
+    print("uwrun: %s: %s" % (where, why), file=sys.stderr)
     sys.exit(1)
 
 
-try:
-    st = os.lstat(path)
-except OSError:
-    refuse("no such file")
-if not stat.S_ISREG(st.st_mode):
-    refuse("not a plain file")
-if st.st_uid != os.getuid():
-    refuse("not this user's file")
-if st.st_mode & 0o077:
-    refuse("group or others may read it (a keys file is mode 600)")
-if st.st_size > 16384:
-    refuse("too big for the keys file")
-with open(path, "rb") as f:
-    data = f.read()
+if path == "-":
+    data = sys.stdin.buffer.read(16385)
+else:
+    try:
+        st = os.lstat(path)
+    except OSError:
+        refuse("no such file")
+    if not stat.S_ISREG(st.st_mode):
+        refuse("not a plain file")
+    if st.st_uid != os.getuid():
+        refuse("not this user's file")
+    if st.st_mode & 0o077:
+        refuse("group or others may read it (a keys file is mode 600)")
+    with open(path, "rb") as f:
+        data = f.read(16385)
+if len(data) > 16384:
+    refuse("too big for the release keys")
 try:
     text = data.decode("ascii")
 except UnicodeDecodeError:
@@ -778,11 +796,12 @@ form = (r"(?:// [ -~]*\n)*"
         r"        \}\n    \}\n\}\n")
 m = re.fullmatch(form, text)
 if not m:
-    refuse("not the release keys file that Tools/build_apk.sh --release writes")
+    refuse("not the release keys that Tools/build_apk.sh --release gives")
 print(m.group(1))
 for signer in re.findall(r"[0-9a-f]{64}", m.group(2)):
     print(signer)
 PY
+  python3 -I -c "$program" "$1"
 }
 
 # The Android package a project's settings build (PlayerSettings applicationIdentifier).
@@ -949,9 +968,37 @@ shown() {
   done
 }
 
-# A release build's keys go to `uwrun apk` alone.
-if [ -n "$RELEASE_KEYS" ] && [ "$CMD" != apk ]; then
-  say "UW_RELEASE_KEYS is only for the release APK build (Tools/build_apk.sh --release runs uwrun apk), not uwrun ${CMD:-}"
+# A release build's keys come to `uwrun apk` alone, and on build_apk.sh's pipe alone: read at once, before the
+# wait for a slot, into RELEASE_TEXT (memory: no file holds them until the slot's); the pipe is closed, so nothing
+# the run starts inherits it. False, saying why, for anything but a pipe that brings the keys' form.
+read_release_keys() {
+  local rc
+  if ! [[ "$RELEASE_FD" =~ ^[3-9]$ ]]; then
+    say "UW_RELEASE_KEYS_FD is the file descriptor (3 to 9) of Tools/build_apk.sh's pipe, not '$RELEASE_FD'"
+    return 1
+  fi
+  if [ ! -p "/dev/fd/$RELEASE_FD" ]; then
+    say "UW_RELEASE_KEYS_FD: file descriptor $RELEASE_FD is no pipe: the release keys come only on Tools/build_apk.sh's pipe, never from a file"
+    return 1
+  fi
+  # (at most one byte past the largest keys text; the writer has closed its end within seconds)
+  IFS= read -r -N 16385 -t 30 -u "$RELEASE_FD" RELEASE_TEXT
+  rc=$?
+  eval "exec $RELEASE_FD<&-"
+  if [ "$rc" -gt 128 ]; then
+    RELEASE_TEXT=""
+    say "UW_RELEASE_KEYS_FD: the keys did not come within 30 seconds"
+    return 1
+  fi
+  # (refused when too long or not the form; printf is bash's own: the text goes to python3 on a pipe)
+  RELEASE_VALUES="$(printf '%s' "$RELEASE_TEXT" | release_keys_values -)" || { RELEASE_TEXT=""; return 1; }
+}
+if [ -n "$OLD_RELEASE_KEYS" ]; then
+  say "UW_RELEASE_KEYS (a keys file) is not taken: the release keys come only on Tools/build_apk.sh's pipe (UW_RELEASE_KEYS_FD); delete that file"
+  exit 2
+fi
+if [ -n "$RELEASE_FD" ] && [ "$CMD" != apk ]; then
+  say "UW_RELEASE_KEYS_FD is only for the release APK build (Tools/build_apk.sh --release runs uwrun apk), not uwrun ${CMD:-}"
   exit 2
 fi
 
@@ -1042,16 +1089,16 @@ PY
     [ -x "$UNITY_CLI" ] || fail_setup "no Unity CLI at $UNITY_CLI"
     RUN_DISKS=("${UW_GRADLE_HOME:-$UW_SLOT_DIR/gradle}" "$(dirname "$out")")
     locate "$1"
-    if [ -n "$RELEASE_KEYS" ]; then
-      # THE RELEASE FENCE: the keys file as build_apk.sh writes it, for the real game's build only (checked here
+    if [ -n "$RELEASE_FD" ]; then
+      # THE RELEASE FENCE: the keys as build_apk.sh gives them, for the real game's build only (checked here
       # before the wait for a slot, and again in the slot once the mirror is there).
-      [ "$kind" = game ] || { say "UW_RELEASE_KEYS is for the game's release build only, never the goldens APK"; exit 2; }
-      values="$(release_keys_values "$RELEASE_KEYS")" || exit 2
-      mapfile -t REDACT < <(printf '%s\n' "$values")
-      values=""
+      [ "$kind" = game ] || { say "UW_RELEASE_KEYS_FD is for the game's release build only, never the goldens APK"; exit 2; }
+      read_release_keys || exit 2
+      mapfile -t REDACT < <(printf '%s\n' "$RELEASE_VALUES")
+      RELEASE_VALUES=""
       package="$(project_package "$PROJECT")"
       if [ "$package" != "$RELEASE_PACKAGE" ]; then
-        say "UW_RELEASE_KEYS: the release keys go only into a build of $RELEASE_PACKAGE; $PROJECT builds '${package:-?}': nothing built"
+        say "UW_RELEASE_KEYS_FD: the release keys go only into a build of $RELEASE_PACKAGE; $PROJECT builds '${package:-?}': nothing built"
         exit 2
       fi
     fi
@@ -1062,18 +1109,23 @@ PY
       goldens_slot || { say "apk FAILED: the slot could not be prepared for the goldens APK"; exit 1; }
     fi
     KEPT=""
-    if [ -n "$RELEASE_KEYS" ]; then
+    if [ -n "$RELEASE_FD" ]; then
       package="$(project_package "$SLOT_DIR")"
       if [ "$package" != "$RELEASE_PACKAGE" ]; then
-        say "UW_RELEASE_KEYS: the release keys go only into a build of $RELEASE_PACKAGE; slot $SLOT's project builds '${package:-?}': nothing built"
+        say "UW_RELEASE_KEYS_FD: the release keys go only into a build of $RELEASE_PACKAGE; slot $SLOT's project builds '${package:-?}': nothing built"
         exit 2
+      fi
+      # (a slot is no git work tree: the keys file there must be out of every repository's reach)
+      if git -C "$SLOT_DIR" rev-parse --is-inside-work-tree > /dev/null 2>&1; then
+        fail_setup "slot $SLOT ($SLOT_DIR) is inside a git work tree: the release keys never go there (UW_SLOT_DIR in env.sh)"
       fi
       # (the mark first: from here on, however the run ends, the slot's release files are wiped; by the next run
       # of the slot when this one is killed)
       : > "$SLOT_DIR/$RELEASE_MARK" || fail_setup "cannot mark slot $SLOT for the release build's wipe"
       RELEASE_RUN=1
-      (umask 077 && cp -- "$RELEASE_KEYS" "$SLOT_DIR/$KEYS_FILE") || fail_setup "could not put the release keys into slot $SLOT"
-      rm -f -- "${RELEASE_KEYS:?}"   # (taken: the keys' only copy outside the key folder is the slot's)
+      # (the keys' only copy outside the key folder: the slot's; printf is bash's own, no value on a command line)
+      (umask 077 && printf '%s' "$RELEASE_TEXT" > "$SLOT_DIR/$KEYS_FILE") || fail_setup "could not put the release keys into slot $SLOT"
+      RELEASE_TEXT=""
       unset WA_DEVELOPMENT           # (a release is never a development build)
       rm -f -- "${PROJECT:?}/Logs/uwrun-apk.log"   # (an earlier build's log copy is not this build's)
       KEPT="none (a release build's log stays in its slot and is wiped with its build files)"

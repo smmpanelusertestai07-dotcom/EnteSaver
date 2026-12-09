@@ -96,10 +96,13 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
                                      the integrator's build and its checks (signer, package, ABIs,
                                      alignment, permissions, manifest, every Java package and native
                                      library named in Licences.txt); the APK lands at <out.apk> only when
-                                     all pass. --release only for com.lonewolf.arena: the game's keys go
-                                     into the build slot only (RELEASE BUILD), Unity builds with the debug
-                                     key, then apksigner re-signs with the game's key, read at build time
-                                     from its file (never by Unity or Gradle)
+                                     all pass, and never in a git work tree unless git ignores it there
+                                     (an APK is no file of the repository: your scratch folder). It works
+                                     in a folder of its own under TMPDIR (outside every repository),
+                                     deleted at the end. --release only for com.lonewolf.arena: the game's
+                                     keys go into the build slot only (RELEASE BUILD), Unity builds with
+                                     the debug key, then apksigner re-signs with the game's key, read at
+                                     build time from its file (never by Unity or Gradle)
     UW_ENV=<env.sh> Tools/test_build_apk.sh [debug.apk]
                                      build_apk.sh's tests with a throwaway key on a debug APK from
                                      `uwrun apk` (seconds, no Unity): after any change to build_apk.sh
@@ -171,8 +174,11 @@ THE UNITY EDITOR
     set them; Check, check_project.py and build_apk.sh refuse anything else.
   - Scenes for the build: ProjectSettings/EditorBuildSettings.asset; Bootstrap.unity stays first.
   - The pre-commit hook (Tools/githooks/pre-commit) refuses a commit with any staged path outside
-    LoneWolfArena/Unity/; the integrator turns it on in each lane worktree
-    (git config --worktree core.hooksPath LoneWolfArena/Unity/Tools/githooks). Never --no-verify.
+    LoneWolfArena/Unity/, and in any folder a file named BuildKeys.Release.cs* or an added save secret
+    (RELEASE BUILD); the integrator turns it on in each lane worktree
+    (git config --worktree core.hooksPath LoneWolfArena/Unity/Tools/githooks). Never --no-verify. A
+    checkout whose commits may touch any path (the main one) can run its keys check alone:
+    `LoneWolfArena/Unity/Tools/githooks/pre-commit --keys-only` from that checkout's own hook.
 
 SCENES (no Editor-made assets in lanes: PLAN 2.3)
   - ProjectSetup makes every scene of SceneNames.All (Bootstrap, Loading, Login, Lobby, Arena, TeamArena,
@@ -309,6 +315,10 @@ CODE AND TESTS
     the phone in de-DE (PLAN 3.6), and AppRoot.Start runs the app in the invariant culture. A line that
     really means a culture (none should) says why on that line: `// culture-ok: <why>`; the integrator
     reviews each one (git grep -n culture-ok).
+  - Shell scripts (Tools/*.sh, the hooks): a mktemp handles its failure on the same line
+    (`T="$(mktemp -d)" || exit 3`, then `[ -n "$T" ] && [ -d "$T" ]`), and a path built on it uses
+    "${T:?}" where it writes or deletes: with a failed mktemp, "$T/bin/python3" is the machine's own
+    /bin/python3, and the lanes run as root. check_project.py refuses an unchecked mktemp.
 
 RELEASE BUILD (PLAN 2.11, the release fence: the integrator's, for the switch-over and its rehearsal only)
   Only `UW_ENV=<env.sh> Tools/build_apk.sh --release <worktree> <out.apk>` makes one, and only of
@@ -322,27 +332,31 @@ RELEASE BUILD (PLAN 2.11, the release fence: the integrator's, for the switch-ov
      built with, never a new one (that fails every player's signed profile: PLAN 2.5d). The game's signers:
      the release certificate's SHA-256, then each of LW_EXTRA_SIGNERS (64 hex digits, colons allowed; 15
      at most).
-  2. It writes BuildKeys.Release.cs (mode 600) into its own temporary folder beside <out.apk> and hands
-     it to uwrun (UW_RELEASE_KEYS, only for `uwrun apk`, never for the goldens APK): uwrun checks that it
-     is exactly that file, takes a slot, mirrors the worktree, and only then copies it into the slot as
-     Assets/WolfArena/Scripts/App/BuildKeys.Release.cs and deletes the handed file. No key variable
-     reaches Unity, it is no development build, and no value of the keys is printed (uwrun shows each one
-     in Unity's lines as <release key>).
+  2. It hands the text of BuildKeys.Release.cs to uwrun on a pipe alone (UW_RELEASE_KEYS_FD, only for
+     `uwrun apk`, never for the goldens APK; a keys file, UW_RELEASE_KEYS or a redirected file, is
+     refused): no file holds the keys while uwrun waits for a slot, nor after a kill. uwrun reads the
+     pipe at once and closes it (nothing it starts inherits it), checks that the text is exactly that
+     file's form, takes a slot, mirrors the worktree, and only then writes it into the slot (mode 600) as
+     Assets/WolfArena/Scripts/App/BuildKeys.Release.cs. No key variable reaches Unity, it is no
+     development build, and no value of the keys is printed (uwrun shows each one in Unity's lines as
+     <release key>).
   3. After the build, done or failed (killed: first thing in the slot's next run), uwrun wipes what it
      made from the keys: in the shared Gradle home every workspace that holds a value of them (Gradle
      unpacks the Unity library it builds, IL2CPP's metadata with it, into caches/<version>/transforms and
      keeps it), then in the slot the keys file and its .meta, Library/ScriptAssemblies, Library/Bee, Temp,
      Builds and the build's log (Logs/uwrun-apk.log and .out); no log goes into the worktree. So the slot's
-     next build compiles every assembly and IL2CPP again (about 8 minutes). A worktree that holds a keys
-     file or its .meta is refused by every uwrun command: never make one there, never commit one. Gradle's
+     next build compiles every assembly and IL2CPP again (about 8 minutes). A worktree whose project holds
+     a keys file, its .meta or a copy (BuildKeys.Release.cs*, in any folder, git-ignored ones too) is
+     refused by every uwrun command: never make one there, never commit one (.gitignore ignores the
+     name anywhere under LoneWolfArena/Unity/, the pre-commit hook refuses it anywhere). Gradle's
      build cache stays off (uwrun's Gradle settings, which outrank a project's): never turn it on, its
      entries are gzipped tar files of build outputs that the wipe does not open.
   4. build_apk.sh checks that the APK is com.lonewolf.arena, holds the keys (IL2CPP's global-metadata.dat
      holds the secret and every signer: the game uses them, so the player kept them) and is no debuggable
      build; apksigner re-signs it with the release key; then the usual checks (THE COMMANDS).
-  The file it writes (the data lane's contract), with the values in place of the <...>:
+  The file's text (the data lane's contract), with the values in place of the <...>:
       // WolfArena.App.BuildKeys, its release half: GENERATED by Tools/build_apk.sh --release for one build of
-      // com.lonewolf.arena and put by uwrun into its build slot only, after the mirror; wiped there with every
+      // com.lonewolf.arena and written by uwrun into its build slot only, after the mirror; wiped there with every
       // build file made from it after the build (PLAN 2.11). Never in a worktree, never in git.
       // Godot: res://build_keys.gd (LoneWolfArena/tools/build_apk.sh).
       namespace WolfArena.App
@@ -395,8 +409,9 @@ RULES IN SHORT
     it. It never goes to Unity: no keystore, alias or password in PlayerSettings, and no code sets one
     (Unity writes them in plain text into the slot and Gradle's caches; check_project.py refuses such
     code, uwrun refuses an APK build that saw one and wipes what it wrote). The save secret and the
-    signers reach the game only through the BuildKeys.Release.cs that build_apk.sh --release writes and
-    uwrun puts into one build slot for one build (RELEASE BUILD): never into a worktree or git.
+    signers reach the game only through the BuildKeys.Release.cs that uwrun writes into one build slot
+    for one build, from build_apk.sh --release's pipe (RELEASE BUILD): never into a file elsewhere, a
+    worktree or git.
   - Never open the key folder (release.keystore, release.pass, save_secret, vsphone.env), not even to
     check for a leak: a leak check searches for key-shaped things (keystore settings, storePassword or
     keyPassword, private key blocks, long random strings) and reports what it found; the integrator

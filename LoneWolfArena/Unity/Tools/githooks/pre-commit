@@ -10,6 +10,13 @@
 # A merge (MERGE_HEAD exists: a lane merging ulane/core after the Godot pin moved) may carry other paths,
 # but only as one side of the merge has them: a path outside LoneWolfArena/Unity/ whose staged content is
 # neither HEAD's nor a merged commit's is a change made by hand, and refused.
+#
+# A release build's keys never go into git (PLAN 2.11; Tools/AGENTS.txt: RELEASE BUILD), in any folder and under
+# any name: a staged file named BuildKeys.Release.cs* (the keys file, its .meta, a copy), anywhere in the
+# repository, or a staged change that adds a save secret (saveSecret = "<32 or more hex digits>", as
+# Tools/build_apk.sh --release gives uwrun, or the Godot build's SAVE_SECRET := "..."), is refused, merge or not.
+#   pre-commit --keys-only    only this check: for a checkout whose commits may touch any path (the integrator
+#                             can call it from that checkout's own pre-commit hook)
 set -uo pipefail
 
 allowed="LoneWolfArena/Unity/"
@@ -36,6 +43,35 @@ from_a_merged_commit() {
 # (the first commit of a repository compares with the empty tree)
 against=HEAD
 git rev-parse -q --verify HEAD > /dev/null || against="$(git hash-object -t tree /dev/null)"
+
+# The release keys: by the file's name (added or changed; deleting one is fine) and by what a change adds.
+keys=()
+while IFS= read -r -d '' path; do
+  case "${path##*/}" in
+    BuildKeys.Release.cs*) keys+=("$path") ;;
+  esac
+done < <(git diff --cached --name-only --no-renames --diff-filter=d -z "$against")
+secret_re='(saveSecret|SAVE_SECRET)[[:space:]]*:?=[[:space:]]*"[0-9A-Fa-f]{32,}"'
+file=""
+last=""
+while IFS= read -r line; do
+  case "$line" in
+    "+++ "*) file="${line#+++ }"; file="${file#b/}" ;;
+    *) if [[ "$line" =~ $secret_re ]] && [ "$file" != "$last" ]; then
+         keys+=("$file (adds a save secret)")
+         last="$file"
+       fi ;;
+  esac
+done < <(git diff --cached --no-renames --diff-filter=d -U0 --no-color --no-ext-diff "$against" \
+  | grep -aE "^(\+\+\+ |\+.*$secret_re)")
+if [ "${#keys[@]}" -gt 0 ]; then
+  echo "pre-commit: refused: a release build's keys never go into git (PLAN 2.11); staged:" >&2
+  printf '  %s\n' "${keys[@]}" >&2
+  echo "pre-commit: unstage them (git restore --staged <path>) and delete the file: only uwrun writes one, into its build slot" >&2
+  exit 1
+fi
+[ "${1:-}" = --keys-only ] && exit 0
+
 outside=()
 # (paths from the repository's top; renames as a delete and an add, so a file moved out of or into the
 # Unity folder counts on both ends)

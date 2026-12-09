@@ -16,8 +16,12 @@
   engine-free areas (Core, Save, Server, Net.Protocol, and their sub-assemblies such as
   WolfArena.Core.Crypto and WolfArena.Core.Rules) have noEngineReferences, reference only engine-free
   assemblies, and Dotnet/ builds each one with the same references and its NUnit tests.
-- No Assets/WolfArena/Scripts/App/BuildKeys.Release.cs (or its .meta): the release build's generated keys
-  file exists only inside a build slot, never in a worktree or in git (PLAN 2.11; .gitignore names it).
+- No BuildKeys.Release.cs* in any folder of the project (Scripts/App/BuildKeys.Release.cs, its .meta, a copy
+  beside an APK or in Logs/): the release build's generated keys file exists only inside a build slot, never
+  in a worktree or in git (PLAN 2.11; .gitignore ignores the name in every folder).
+- Every mktemp in the project's shell scripts handles its failure on the same line (`T="$(mktemp -d)" ||
+  exit 3`): with a failed mktemp (a full disk, a TMPDIR that is not there) "$T/bin/python3" is the
+  machine's own /bin/python3, and the lanes run as root.
 - Core/BuildInfo.cs's Version, VersionCode and ReleasePackage are the Godot game's in the same worktree
   (project.godot config/version; every export preset's version/name, version/code and package/unique_name
   in export_presets.cfg; scripts/server_api.gd VERSION_CODE), as tests/server_unit.gd checks the Godot side:
@@ -67,8 +71,10 @@ LAYERS = [("WolfArena.Core", 0), ("WolfArena.Save", 1), ("WolfArena.Server", 2),
           ("WolfArena.Net", 3), ("WolfArena.Game", 4), ("WolfArena.UI", 5), ("WolfArena.App", 6)]
 LAYER_TEXT = "Core < Save < Server, Net.Protocol < Net < Game < UI < App"
 # The release build's generated keys (SAVE_SECRET, the signers): written only into a build slot (PLAN 2.11).
-RELEASE_KEYS_DIR = os.path.join("Assets", "WolfArena", "Scripts", "App")
 RELEASE_KEYS = "BuildKeys.Release.cs"
+# A shell script's mktemp call ($(mktemp ...), `mktemp ...` or a mktemp command) and what follows it on its line
+# (the failure must be handled there: `|| exit`).
+MKTEMP = re.compile(r"(?:\$\(|`|^)\s*mktemp\b(.*)$")
 PREFIX = "WolfArena."
 # Packages that report to Unity, link the project to Unity's cloud or bring Unity AI: a name that starts with
 # one of these is refused, unless it is in ALLOWED_PACKAGES (the same lists as ProjectSetup.cs).
@@ -124,11 +130,28 @@ def layer_problem(name, ref):
 
 
 def release_keys_problems(root):
-    """The release build's keys file (or its .meta) in the project: never outside a build slot."""
-    folder = os.path.join(root, RELEASE_KEYS_DIR)
-    found = sorted(n for n in os.listdir(folder) if n.startswith(RELEASE_KEYS)) if os.path.isdir(folder) else []
-    return ["%s: the release build's keys file never sits in a worktree or in git (Tools/build_apk.sh --release "
-            "writes it only into its build slot): delete it" % os.path.join(RELEASE_KEYS_DIR, n) for n in found]
+    """The release build's keys file (its .meta, a copy) in any folder of the project, the ones git ignores
+    (Logs/, Library/, Builds/) too: never outside a build slot."""
+    found = []
+    for base, dirs, files in os.walk(root):
+        dirs.sort()
+        found += sorted(os.path.join(base, n) for n in files + dirs if n.startswith(RELEASE_KEYS))
+    return ["%s: the release build's keys file never sits in a worktree or in git (uwrun writes it only into its "
+            "build slot, from Tools/build_apk.sh --release's pipe): delete it" % os.path.relpath(p, root) for p in found]
+
+
+def mktemp_problems(text):
+    """A shell script's mktemp whose failure goes unnoticed: [(line, why)]. Only code is read (a line's # comment
+    is not); the line must handle the failure after the mktemp (`|| exit 3`, `|| { ...; exit 3; }`)."""
+    out = []
+    for number, line in enumerate(text.split("\n"), 1):
+        if line.lstrip().startswith("#"):
+            continue
+        m = MKTEMP.search(line)
+        if m and "||" not in m.group(1):
+            out.append((number, "a mktemp whose failure goes unnoticed: add `|| exit 3` (or a message and exit) on "
+                                "its line; with no folder, \"$T/...\" names the machine's own files"))
+    return out
 
 
 BUILD_INFO = os.path.join("Assets", "WolfArena", "Scripts", "Core", "BuildInfo.cs")
@@ -639,6 +662,10 @@ def main():
             if low.endswith((".jks", ".keystore", ".p12", ".pfx", ".pem")):
                 problem(rel(path) + ": a key file must never be in the repository")
             ext = os.path.splitext(name)[1]
+            if ext == ".sh" or (ext == "" and os.path.basename(base) == "githooks"):
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    for number, why in mktemp_problems(f.read()):
+                        problem("%s:%d: %s" % (rel(path), number, why))
             if ext in TEXT_EXT and os.path.getsize(path) < 4_000_000:
                 try:
                     with open(path, encoding="utf-8", errors="replace") as f:

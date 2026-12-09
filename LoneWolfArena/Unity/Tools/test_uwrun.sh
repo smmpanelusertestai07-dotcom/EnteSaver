@@ -26,19 +26,24 @@
 #    Editor, the worktree never changes and the next run's slot is the worktree's again; the APK is delivered
 #    only when it holds the runner, every test assembly and golden file its run.txt names and ARM64 code
 #    alone; a worktree without the runner is refused before any Editor starts;
-#  - THE RELEASE FENCE (UW_RELEASE_KEYS, from Tools/build_apk.sh --release): the keys file build_apk.sh writes
-#    reaches the slot only after the mirror, mode 600, only for the game's build of com.lonewolf.arena; no key
-#    variable reaches Unity and no development build is made; after the build (done, failed, or killed: then
-#    the next run of the slot, first) the file, its .meta and the build files made from it are wiped, with
-#    the Gradle home's workspaces that hold a value of the keys (as text, in a jar, in a jar in an aar) and no
-#    other (Gradle's build cache stays off), no log is copied into the worktree and no value of the keys is
-#    printed; any other use of the keys file, a keys file of another form or mode, and a worktree that holds
-#    one are refused before a build starts.
-# Exit code 0: all passed; 1: a check failed (each printed).
+#  - THE RELEASE FENCE (UW_RELEASE_KEYS_FD, from Tools/build_apk.sh --release): the keys come on a pipe (never
+#    a file), are read before the wait for a slot (no copy of them outside the slot while it waits) and are
+#    written into the slot only after the mirror, mode 600, only for the game's build of com.lonewolf.arena;
+#    neither a key variable nor the pipe reaches Unity and no development build is made; after the build
+#    (done, failed, or killed: then the next run of the slot, first) the file, its .meta and the build files
+#    made from it are wiped, with the Gradle home's workspaces that hold a value of the keys (as text, in a
+#    jar, in a jar in an aar) and no other (Gradle's build cache stays off), no log is copied into the worktree
+#    and no value of the keys is printed; any other use of the keys, keys from a file (a redirected file or an
+#    older build_apk.sh's UW_RELEASE_KEYS), keys of another form, and a worktree whose project holds a keys file
+#    in any folder are refused before a build starts.
+# Exit code 0: all passed; 1: a check failed (each printed); 3: no temporary folder.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
 UWRUN="$HERE/uwrun.sh"
-T="$(mktemp -d)"
+# (everything the test makes goes into a fresh temporary folder: with none (a full disk, a TMPDIR that is not
+# there) its paths would be the machine's own, from /slots to /env.sh)
+T="$(mktemp -d)" || { echo "test_uwrun: no temporary folder (mktemp failed)"; exit 3; }
+[ -n "$T" ] && [ -d "$T" ] || { echo "test_uwrun: no temporary folder (mktemp failed)"; exit 3; }
 FAILS=0
 cleanup() {
   # (whatever a failed check left running)
@@ -48,7 +53,7 @@ cleanup() {
   done
   [ -n "${DECOY:-}" ] && kill -KILL "$DECOY" 2> /dev/null
   [ -n "${HOLDER:-}" ] && kill -KILL "$HOLDER" 2> /dev/null
-  rm -rf "$T"
+  rm -rf -- "${T:?}"
 }
 trap cleanup EXIT
 ok() { printf 'test_uwrun: ok   %s\n' "$*"; }
@@ -193,7 +198,12 @@ with zipfile.ZipFile(sys.argv[2], "w", zipfile.ZIP_DEFLATED) as z:
   echo "the stand-in's output names $secret"
 fi
 if [ -n "${FAKE_KEYS_SEEN:-}" ]; then
-  { echo "keys=$([ -f "$keys" ] && stat -c %a "$keys" || echo none)"; echo "env=${UW_RELEASE_KEYS:-}${LW_KEY_DIR:-}${WA_DEVELOPMENT:-}"; } > "$FAKE_KEYS_SEEN"
+  # (fd 3 looked at in this shell, before any $(...): a command substitution's own pipe takes the lowest free
+  # file descriptor, often 3, while it runs)
+  if [ -e "/proc/$$/fd/3" ]; then fd3=open; else fd3=closed; fi
+  { echo "keys=$([ -f "$keys" ] && stat -c %a "$keys" || echo none)"
+    echo "env=${UW_RELEASE_KEYS:-}${UW_RELEASE_KEYS_FD:-}${LW_KEY_DIR:-}${WA_DEVELOPMENT:-}"
+    echo "fd3=$fd3"; } > "$FAKE_KEYS_SEEN"
 fi
 case "${FAKE_MODE:-ok}" in
   fail) exit 1 ;;
@@ -622,20 +632,23 @@ check "the usage names the goldens APK" grep -qF "uwrun apk <worktree> <out.apk>
 check "nothing of the goldens runs is left" none_left
 check "the slot is free after them" lock_free
 
-# 12. THE RELEASE FENCE (UW_RELEASE_KEYS, from Tools/build_apk.sh --release). The keys file, written by
-#     build_apk.sh's own write_release_keys with stand-in values, reaches the slot after the mirror, mode 600,
-#     only for the game's build of com.lonewolf.arena; no key variable reaches Unity and the build is no
-#     development build; after it (done, failed, or killed: then the next run of the slot, first) the file, its
-#     .meta and the build files made from it are wiped, no log goes into the worktree and no value of the keys
-#     is printed (the lines show "<release key>"); any other use, a keys file of another form or mode, another
-#     package and a worktree that holds a keys file are refused before a build starts.
+# 12. THE RELEASE FENCE (UW_RELEASE_KEYS_FD, from Tools/build_apk.sh --release). The keys, the text of
+#     build_apk.sh's own release_keys_text with stand-in values, come on a pipe (file descriptor 3, as
+#     build_apk.sh gives them) and reach the slot only after the mirror, mode 600, only for the game's build of
+#     com.lonewolf.arena; no key variable and not the pipe reach Unity and the build is no development build;
+#     after it (done, failed, or killed: then the next run of the slot, first) the file, its .meta and the build
+#     files made from it are wiped, no log goes into the worktree and no value of the keys is printed (the lines
+#     show "<release key>"); any other use, keys from a file, keys of another form, another package and a
+#     worktree whose project holds a keys file (in any folder) are refused before a build starts.
 KEYS="Assets/WolfArena/Scripts/App/BuildKeys.Release.cs"
 SECRET="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 SIGNER="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 EXTRA="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-keys_file() {  # <file> [secret]: the keys file as build_apk.sh writes it (stand-in values)
-  bash -c '. "$1" && write_release_keys "$2" "$3" "$4" "$5"' _ "$HERE/build_apk.sh" "$1" "${2:-$SECRET}" "$SIGNER" "$EXTRA"
+keys_text() {  # [secret]: the keys as build_apk.sh gives them (stand-in values)
+  bash -c '. "$1" && release_keys_text "$2" "$3" "$4"' _ "$HERE/build_apk.sh" "${1:-$SECRET}" "$SIGNER" "$EXTRA"
 }
+# uwrun with the keys on a pipe, file descriptor 3, as build_apk.sh runs it: release <uwrun arguments...>
+release() { UW_RELEASE_KEYS_FD=3 bash "$UWRUN" "$@" 3< <(keys_text); }
 in_files() { grep -rqaF -- "$SECRET" "$@" 2> /dev/null; }   # (a value of the keys in these files or folders)
 G="$T/gradle/caches/9.3.1/transforms"   # (the stand-in Unity CLI's Gradle workspaces of a release build)
 release_gone() {  # what a release build put into the slot or made there from the keys, and its mark
@@ -648,19 +661,18 @@ mkdir -p "$T/keys" "$P/Logs" "$G/other/transformed"
 echo "another build's workspace" > "$G/other/transformed/classes.dex"
 K="$T/keys/BuildKeys.Release.cs"
 package_is com.lonewolf.arena
-keys_file "$K"
-check "build_apk.sh's keys file is mode 600" test "$(stat -c %a "$K")" = 600
 before="$(worktree_sum)"
 echo "an earlier build's log" > "$P/Logs/uwrun-apk.log"
 rm -f "$T/keys.seen"
-out="$(UW_RELEASE_KEYS="$K" LW_KEY_DIR="$T/keys" WA_DEVELOPMENT=1 FAKE_KEYS_SEEN="$T/keys.seen" \
-  bash "$UWRUN" apk "$T/wt" "$T/out/release.apk" 2>&1)"
+out="$(LW_KEY_DIR="$T/keys" WA_DEVELOPMENT=1 FAKE_KEYS_SEEN="$T/keys.seen" release apk "$T/wt" "$T/out/release.apk" 2>&1)"
 rc=$?
-check "a release build with the keys file builds" test "$rc" = 0
+check "a release build with the keys on a pipe builds" test "$rc" = 0
 check "it delivers its APK" test -s "$T/out/release.apk"
 check "the build saw the keys file in the slot, mode 600" grep -qxF "keys=600" "$T/keys.seen"
 check "no key variable reached Unity, nor WA_DEVELOPMENT" grep -qxF "env=" "$T/keys.seen"
-check "uwrun took the keys file from where build_apk.sh wrote it" gone "$K"
+check "nor the keys' pipe (uwrun closed it once read)" grep -qxF "fd3=closed" "$T/keys.seen"
+check "no keys file anywhere but the slot (the test's folders, the slot aside)" \
+  bash -c '! grep -rlaF --exclude-dir=slots -- "$0" "$1"' "$SECRET" "$T"
 check "the keys file, its .meta, the build files made from it and the run's logs are wiped in the slot" release_gone
 check "  and Gradle's workspaces that hold the keys (plain, in a jar, in a jar in an aar)" \
   gone "$G/fence-plain" "$G/fence-jar" "$G/fence-aar"
@@ -679,8 +691,7 @@ check "its OK line says the slot was wiped" grep -qF "release build: its keys an
 check "nothing of the release build is left running" none_left
 check "the slot is free after it" lock_free
 
-keys_file "$K"
-out="$(FAKE_MODE=fail UW_RELEASE_KEYS="$K" bash "$UWRUN" apk "$T/wt" "$T/out/failed.apk" 2>&1)"
+out="$(FAKE_MODE=fail release apk "$T/wt" "$T/out/failed.apk" 2>&1)"
 rc=$?
 check "a failed release build exits 1" test "$rc" = 1
 check "it delivers nothing" gone "$T/out/failed.apk"
@@ -688,8 +699,10 @@ check "its keys and build files are wiped too" release_gone
 check "its error lines are printed with the values blanked out" grep -qF "Error: the stand-in's error line names <release key>" <<< "$out"
 check "no value in what it printed" bash -c '! grep -qF -- "$0" <<< "$1"' "$SECRET" "$out"
 
-keys_file "$K"
-FAKE_MODE=hang UW_TIMEOUT=600 UW_RELEASE_KEYS="$K" bash "$UWRUN" apk "$T/wt" "$T/out/killed.apk" > "$T/killed_release.out" 2>&1 &
+# (uwrun itself in the background, not release(): $! would be the subshell that runs the function, and its
+# SIGKILL would leave uwrun running)
+FAKE_MODE=hang UW_TIMEOUT=600 UW_RELEASE_KEYS_FD=3 bash "$UWRUN" apk "$T/wt" "$T/out/killed.apk" 3< <(keys_text) \
+  > "$T/killed_release.out" 2>&1 &
 U=$!
 for i in $(seq 1 80); do [ -e "$SLOT/Library/ScriptAssemblies/WolfArena.App.dll" ] && break; sleep 0.25; done
 check "the hanging release build has its keys in the slot" test -e "$SLOT/$KEYS"
@@ -710,52 +723,73 @@ check "  where the other workspaces stay" test -s "$G/other/transformed/classes.
 check "setup's copy of the slot's assets brought no keys file into the worktree" gone "$P/$KEYS" "$P/$KEYS.meta"
 check "no value of the keys is in the worktree after it" bash -c '! grep -rqaF -- "$0" "$1"' "$SECRET" "$P"
 
-refused_release() {  # <keys file> <what uwrun says> <uwrun arguments...>: exit 2, says it, no build, keys not in the slot
+refused_release() {  # <keys text file> <what uwrun says> <uwrun arguments...>: the text on a pipe (fd 3): exit 2,
+  # says it, shows no value, no build, keys not in the slot
   local file="$1" why="$2" out rc
   shift 2
-  rm -f "$T/keys.seen"
-  out="$(UW_RELEASE_KEYS="$file" FAKE_KEYS_SEEN="$T/keys.seen" bash "$UWRUN" "$@" 2>&1)"
+  rm -f "${T:?}/keys.seen"
+  out="$(UW_RELEASE_KEYS_FD=3 FAKE_KEYS_SEEN="$T/keys.seen" bash "$UWRUN" "$@" 3< <(cat "$file") 2>&1)"
+  rc=$?
+  [ "$rc" = 2 ] && grep -qF -- "$why" <<< "$out" && gone "$T/keys.seen" "$SLOT/$KEYS" "$SLOT/uwrun-release.wipe" \
+    && ! grep -qF -- "$SECRET" <<< "$out"
+}
+refused_with() {  # <what uwrun says> <variable=value...> -- <uwrun arguments...>: fd 3 a plain file: exit 2, says
+  # it, no build
+  local why="$1" out rc
+  local -a vars=()
+  shift
+  while [ "$1" != -- ]; do vars+=("$1"); shift; done
+  shift
+  rm -f "${T:?}/keys.seen"
+  out="$(env "${vars[@]}" FAKE_KEYS_SEEN="$T/keys.seen" bash "$UWRUN" "$@" 3< "$K" 2>&1)"
   rc=$?
   [ "$rc" = 2 ] && grep -qF -- "$why" <<< "$out" && gone "$T/keys.seen" "$SLOT/$KEYS" "$SLOT/uwrun-release.wipe"
 }
-keys_file "$K"
-check "the keys file is refused for the goldens APK" refused_release "$K" "never the goldens APK" apk "$T/wt" "$T/out/x.apk" goldens
+keys_text > "$K"
+chmod 600 "$K"
+check "the keys are refused for the goldens APK" refused_release "$K" "never the goldens APK" apk "$T/wt" "$T/out/x.apk" goldens
 for c in compile test setup status; do
   args=("$T/wt")
   [ "$c" = status ] && args=()
-  check "the keys file is refused for uwrun $c" refused_release "$K" "UW_RELEASE_KEYS is only for the release APK build" "$c" ${args[@]+"${args[@]}"}
+  check "the keys are refused for uwrun $c" refused_release "$K" "UW_RELEASE_KEYS_FD is only for the release APK build" "$c" ${args[@]+"${args[@]}"}
 done
-check "and for a shot" refused_release "$K" "UW_RELEASE_KEYS is only for the release APK build" shot "$T/wt" Lobby "$T/shots/x.png"
-chmod 640 "$K"
-check "a keys file that others may read is refused" refused_release "$K" "group or others may read it" apk "$T/wt" "$T/out/x.apk"
-chmod 600 "$K"
-cp -p "$K" "$T/keys/more.cs"
-echo "class More { }" >> "$T/keys/more.cs"
-check "a keys file with more in it is refused" refused_release "$T/keys/more.cs" "not the release keys file" apk "$T/wt" "$T/out/x.apk"
+check "and for a shot" refused_release "$K" "UW_RELEASE_KEYS_FD is only for the release APK build" shot "$T/wt" Lobby "$T/shots/x.png"
+check "keys from a file (a redirect, not a pipe) are refused" \
+  refused_with "file descriptor 3 is no pipe" UW_RELEASE_KEYS_FD=3 -- apk "$T/wt" "$T/out/x.apk"
+check "a keys file named in UW_RELEASE_KEYS (an older build_apk.sh) is refused" \
+  refused_with "UW_RELEASE_KEYS (a keys file) is not taken" UW_RELEASE_KEYS="$K" -- apk "$T/wt" "$T/out/x.apk"
+check "a file descriptor that is not 3 to 9 is refused" \
+  refused_with "UW_RELEASE_KEYS_FD is the file descriptor (3 to 9)" UW_RELEASE_KEYS_FD=0 -- apk "$T/wt" "$T/out/x.apk"
+check "a closed file descriptor is refused" \
+  refused_with "file descriptor 5 is no pipe" UW_RELEASE_KEYS_FD=5 -- apk "$T/wt" "$T/out/x.apk"
+{ cat "$K"; echo "class More { }"; } > "$T/keys/more.cs"
+check "keys with more in them are refused" refused_release "$T/keys/more.cs" "not the release keys that Tools/build_apk.sh --release gives" apk "$T/wt" "$T/out/x.apk"
 sed 's/saveSecret = "[0-9a-f]\([0-9a-f]*\)"/saveSecret = "X\1"/' "$K" > "$T/keys/hexless.cs"
-chmod 600 "$T/keys/hexless.cs"
-check "a secret that is not hex is refused" refused_release "$T/keys/hexless.cs" "not the release keys file" apk "$T/wt" "$T/out/x.apk"
-keys_file "$T/keys/short.cs" "${SECRET:0:31}"
-check "a secret of 31 characters is refused" refused_release "$T/keys/short.cs" "not the release keys file" apk "$T/wt" "$T/out/x.apk"
-ln -s "$K" "$T/keys/link.cs"
-check "a link to a keys file is refused" refused_release "$T/keys/link.cs" "not a plain file" apk "$T/wt" "$T/out/x.apk"
-check "a keys file that is not there is refused" refused_release "$T/keys/none.cs" "no such file" apk "$T/wt" "$T/out/x.apk"
+check "a secret that is not hex is refused" refused_release "$T/keys/hexless.cs" "not the release keys that" apk "$T/wt" "$T/out/x.apk"
+keys_text "${SECRET:0:31}" > "$T/keys/short.cs"
+check "a secret of 31 characters is refused" refused_release "$T/keys/short.cs" "not the release keys that" apk "$T/wt" "$T/out/x.apk"
+{ cat "$K"; head -c 17000 /dev/zero | tr '\0' '/'; } > "$T/keys/big.cs"
+check "keys of more than 16 KB are refused" refused_release "$T/keys/big.cs" "too big for the release keys" apk "$T/wt" "$T/out/x.apk"
 package_is com.lonewolf.arena.unity
 check "the keys go into no build but com.lonewolf.arena's" \
   refused_release "$K" "the release keys go only into a build of com.lonewolf.arena" apk "$T/wt" "$T/out/x.apk"
 package_is com.lonewolf.arena
-check "the refused keys file stays where it was (build_apk.sh deletes it)" test -s "$K"
-rm -f "$T/keys/"*.cs
-keys_file "$P/$KEYS"
-for c in compile apk setup; do
-  args=("$T/wt")
-  [ "$c" = apk ] && args+=("$T/out/x.apk")
-  out="$(bash "$UWRUN" "$c" "${args[@]}" 2>&1)"
-  rc=$?
-  check "a worktree holding a keys file: uwrun $c refuses (exit 3)" test "$rc" = 3
-  check "  and says to delete it" grep -qF "is a release build's keys file: it never belongs in a worktree" <<< "$out"
+rm -f "${T:?}/keys/"*.cs
+for where in "$KEYS" "$KEYS.meta" "Assets/WolfArena/Scripts/Game/BuildKeys.Release.cs" "Logs/BuildKeys.Release.cs.old" \
+  ".build_apk.abc123/BuildKeys.Release.cs"; do
+  mkdir -p "$(dirname "$P/$where")"
+  keys_text > "$P/$where"
+  for c in compile apk setup; do
+    args=("$T/wt")
+    [ "$c" = apk ] && args+=("$T/out/x.apk")
+    out="$(bash "$UWRUN" "$c" "${args[@]}" 2>&1)"
+    rc=$?
+    check "a worktree whose project holds $where: uwrun $c refuses (exit 3)" test "$rc" = 3
+    check "  and says to delete it" grep -qF "$P/$where is a release build's keys file: it never belongs in a worktree" <<< "$out"
+  done
+  rm -f "${P:?}/${where:?}"
 done
-rm -f "$P/$KEYS"
+rmdir "$P/.build_apk.abc123"
 check "nothing of the release fence's runs is left" none_left
 check "the slot is free after them" lock_free
 
