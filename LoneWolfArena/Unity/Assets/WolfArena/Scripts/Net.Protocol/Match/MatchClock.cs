@@ -5,7 +5,7 @@
 //
 // THE CONTRACT. The room steps seq s on tick s + D, D = WELCOME.tick + 1 - WELCOME.next_seq, fixed for the match (a
 // reconnect's WELCOME gives the same D), whether the input came or not: a tick that comes after its step is late (its
-// stick and look are dropped), one that comes 12 or more seqs ahead is early (dropped). So the phone keeps tick_now =
+// stick and look are dropped), one that comes far ahead of it is early (dropped). So the phone keeps tick_now =
 // the room's tick (PONG 0x85's tick + half the round trip, smoothed; HALF A TICK), sends seq tick_now + lead - D with
 // lead = half the round trip + 2 ticks, and keeps the room's queue of its ticks near 2 (SNAPSHOT byte 9) by running its
 // 60 Hz input clock up to 2 % faster when the queue is under 1 and up to 2 % slower when it is over 3 (THE QUEUE'S
@@ -50,19 +50,39 @@
 //   quarter of a tick; 0 at a steady 60 FPS), so that every INPUT leaves at least one tick before its step at any
 //   frame rate, as at 60 FPS, and the queue it steers byte 9 to moves up with it (QueueTarget: 2.5 at a steady 30 FPS,
 //   near 5 at 10). The ahead stops where the newest tick of a frame would reach the room more than 10 ticks before
-//   its step (the room drops a tick 12 or more ahead as EARLY, and many early ticks are KICK IMPOSSIBLE): 10 -
-//   (input_batch + 1) - the line's jitter (half the smoothed round trip over the lowest of the last 8 PONGs; 0 to 6
-//   ticks). Below about 8 FPS a frame then has more ticks than that window, and the oldest of a frame come late: as
-//   the room's own rules make them, never early (5 FPS: 81 % on time).
+//   its step (the clock keeps every tick it sends near its step): 10 - (input_batch + 1) - the line's jitter (half
+//   the smoothed round trip over the lowest of the last 8 PONGs; 0 to 6 ticks). Below about 8 FPS a frame then has
+//   more ticks than that, and the oldest of a frame come late, never early (5 FPS: 81 % on time).
 // - every new run samples its ahead past where it starts, the early rebase's too.
 //
 // THE EARLY REBASE. Bit 6: the room dropped ticks as early and holds the phone's up to ack_seq + queue. The phone goes
 // on from the next seq at the room's pace, its first INPUT leaving when the room's clock as the snapshot shows it
 // (ack_seq + 1 + the round trip in ticks + 2: where a late jump goes) reaches that seq, so that the queue the room
-// holds runs down to what the lead keeps first. Sent at once, the room's queue stayed near where the early mark had
-// left it (12 less a round trip) for the seconds the band takes at 2 % (MatchClockSimTests, the room standing still
-// 400 ms: a queue of 3.35 in the next 5 s at 60 FPS, 2.35 now), and a slow phone's run that left out its ahead (to
-// stay clear of the early mark) came late: 83 % on time at 10 FPS, 73 % at 8 (99 % and 100 % now).
+// holds runs down to what the lead keeps first. Sent at once, the room's queue stayed near where the early bit had
+// left it (a round trip less than the most it held) for the seconds the band takes at 2 % (MatchClockSimTests, the
+// room standing still 400 ms: a queue of 3.35 in the next 5 s at 60 FPS, 2.35 now), and a slow phone's run that left
+// out its ahead (to keep its ticks near their steps) came late: 83 % on time at 10 FPS, 73 % at 8 (99 % and 100 %
+// now). The room's clock it goes by is a round trip on from the snapshot: the lowest of the socket's last 8 (A LINE
+// THAT HOLDS), so that the run never starts past where the room is.
+//
+// A LINE THAT HOLDS. A phone's line may hold what one of its ways carries for seconds (a radio waking, a change of
+// cell, a router's queue), then let it all through at once. A PONG that waited in such a hold measures the hold, not
+// the line, and the first clock took it as a round trip: after the way up held 9.5 s (MatchClockSimTests) its round
+// trip read near a second and its room's clock ran ticks ahead, the band had run it 2 % fast all through the hold (the
+// room's queue of the phone's ticks was empty: they were on the line), and each new run it started went far past the
+// room's tick: 2763 ticks went ahead of their steps in the next 12 s, at 4 times the room's pace. So the clock keeps
+// the room's pace through a hold:
+// - a PONG later than the line takes (HeldAfterMs: the lowest of this socket's last 8 round trips, before the first
+//   the round trip of its HELLO and WELCOME, + 250 ms, more on a line whose round trip swings, + the phone's long
+//   frame) waited on the line: it moves neither the round trip nor the room's clock and starts no run (PongsHeld; a
+//   socket that has no run yet PINGs again at once). Two in a row that came apart (not let through together) and
+//   agree say the line is slower now: from then on they are its round trips. A socket's first PONG counts no slower
+//   than its HELLO and WELCOME's round trip (the line's own a moment before: a slower one waited on it).
+// - while a PING waits longer than that, the line holds one way (Holding): byte 9 then tells of what the hold kept
+//   from the room, not of the clock's pace, so the input clock runs at 60 Hz, the room's pace, until the PING is
+//   answered, and the queue's average starts afresh after.
+// In the simulated room the way up, the way down and both held 0.5, 2, 5, 9.5 and 15 s, and from the WELCOME: no
+// tick went ahead of its step, and from a second after the line came back every tick was on time, at 60 a second.
 //
 // WHAT THE CLOCK DECIDES NOTHING ABOUT. It never says what an input holds or what the room did with it: the room
 // steps and decides everything (the design's WHY AND WHAT). It only paces the phone's sampling.
@@ -71,7 +91,8 @@
 // tests drive it with a simulated one): a monotonic one that goes on counting while the app is in the background, so
 // that a pause is seen as the stall it is. For a message, the time it arrived if the transport stamps it, else the
 // frame's (tick_now then runs up to half a frame behind; the band makes up for it).
-//   OnWelcome(w, now)          every WELCOME (the first, and a reconnect's on its new socket)
+//   OnWelcome(w, now, helloAt) every WELCOME (the first, and a reconnect's on its new socket); helloAt: when its
+//                              socket's HELLO went (its round trip is the line's before the first PONG)
 //   TryPing(now, out t)        each frame: true when a PING 0x03 with phone_time t is due (send it at once)
 //   OnPong(t, tick, now)       PONG 0x85 (the first after a WELCOME starts the input clock)
 //   OnSnapshot(snap, now)      every SNAPSHOT 0x82 (its tick, ack_seq and byte 9)
@@ -122,7 +143,7 @@ namespace WolfArena.Net.Protocol.Match
         /// A gap between two frames longer than this is no frame (a pause, a load): the frame estimate leaves it out.
         public const double FrameCeilingMs = 400;
         /// The ahead stops where the newest tick of a frame would reach the room more than this many ticks before its
-        /// step, the line's jitter counted (the room drops a tick 12 or more ahead as EARLY).
+        /// step, the line's jitter counted (the clock keeps every tick it sends near its step).
         public const double AheadQueueMost = 10;
         /// A smoothed value follows its samples by 1/8: the round trip and the room's clock (their first 8 samples
         /// averaged; room.js smooths its own round trip by 1/8 too) and the queue (from its first reading).
@@ -136,6 +157,12 @@ namespace WolfArena.Net.Protocol.Match
         /// The room's clock is this far into the tick after the one a PONG or a WELCOME names, on average (HALF A
         /// TICK).
         public const double HalfTick = 0.5;
+        /// A PONG this much later than the line's lowest round trip of late (at least: more on a line whose round
+        /// trip swings, and the phone's long frame on top) waited on the line: no round trip (A LINE THAT HOLDS).
+        public const double HeldMs = 250;
+        /// Two PONGs that waited on the line, came apart and are no further apart than this are the line's new round
+        /// trip (A LINE THAT HOLDS).
+        public const double SlowerAgreeMs = 250;
 
         const int PingRing = 8;                         // PINGs waiting for their PONG at once (16 s of them)
         const int RttRing = 8;                          // the last round trips measured, for the lowest (16 s of them)
@@ -165,6 +192,12 @@ namespace WolfArena.Net.Protocol.Match
         bool suspect;                                   // the last PONG lay outside what the estimate allows
         double suspectOffset;
         bool socketFirstPong;                           // the first PONG on a socket is taken as it is
+        double rttHello = double.NaN;                   // this socket's HELLO to WELCOME, ms (NaN: not known)
+        bool pongHere;                                  // a PONG came on this socket ...
+        double pongAt;                                  // ... when (the phone's ms) ...
+        double pongPingAt;                              // ... and when its PING went
+        double heldRtt = double.NaN;                    // the last PONG waited on the line and came apart: its round trip
+        bool holding;                                   // a PING waits longer than the line takes (A LINE THAT HOLDS)
 
         // the PINGs
         readonly uint[] pingTime = new uint[PingRing];
@@ -218,6 +251,32 @@ namespace WolfArena.Net.Protocol.Match
         public bool Running => running;
         /// The round trip in ms, smoothed over this socket's PONGs (the last socket's until its first; 0 before any).
         public double RttMs => srtt;
+        /// The lowest round trip of this socket's last 8 PONGs, in ms; before its first, the round trip of its HELLO
+        /// and WELCOME; 0 when neither is known.
+        public double RttLowMs
+        {
+            get
+            {
+                double low = LowestRtt();
+                return double.IsNaN(low) ? 0 : low;
+            }
+        }
+        /// A PONG later than this after its PING (ms) waited on the line (A LINE THAT HOLDS): the lowest round trip of
+        /// late + HeldMs, or 4 times the smoothed round trip's swing over it when that is more, + the phone's long
+        /// frame (it reads the answer). Infinite while no round trip of this socket is known.
+        public double HeldAfterMs
+        {
+            get
+            {
+                double low = LowestRtt();
+                if (double.IsNaN(low)) return double.PositiveInfinity;
+                double swing = rttSamples > 0 ? 4 * (srtt - low) : 0;
+                return low + Math.Max(HeldMs, swing) + frameMean + 2 * frameDev;
+            }
+        }
+        /// A PING of this socket waits longer than HeldAfterMs: the line holds one of its ways, and the input clock
+        /// runs at the room's pace (A LINE THAT HOLDS).
+        public bool Holding => holding;
         /// The lead in ticks: half the round trip plus 2.
         public double LeadTicks => srtt * perMs / 2 + LeadMarginTicks;
         /// The room's clock is known (from a WELCOME, then the PONGs).
@@ -295,18 +354,24 @@ namespace WolfArena.Net.Protocol.Match
         /// The last Advance's ticks do not follow the tick before: a new INPUT run starts at FirstSeq.
         public bool NewRun => newRun;
 
-        // Counts, for the tests and the report (none of them is a ban: an honest phone's network makes them all).
+        // Counts, for the tests and the report (an honest phone's network makes them all).
         public int Welcomes { get; private set; }
         /// A reconnect's WELCOME that gave another D (the design says it never does): the room's is taken.
         public int DChanges { get; private set; }
         /// A SNAPSHOT whose ack_seq is not its tick - D.
         public int DMismatches { get; private set; }
         public int PingsSent { get; private set; }
+        /// PONGs that measured the line (its round trip and the room's clock).
         public int Pongs { get; private set; }
         /// PONGs that answer no PING of this socket (or after 30 s).
         public int PongsRefused { get; private set; }
         /// PONGs whose round trip has a stall of the phone in it: not a measure of the line.
         public int PongsStale { get; private set; }
+        /// PONGs that waited on the line (A LINE THAT HOLDS): not a measure of it.
+        public int PongsHeld { get; private set; }
+        /// Times a PING of a run waited longer than the line takes: the input clock ran at the room's pace until its
+        /// PONG came (A LINE THAT HOLDS).
+        public int Holds { get; private set; }
         /// Times the room's clock was found to have moved (a stall it skipped, a restart).
         public int ClockResets { get; private set; }
         public int Stalls { get; private set; }
@@ -354,6 +419,11 @@ namespace WolfArena.Net.Protocol.Match
             suspect = false;
             suspectOffset = 0;
             socketFirstPong = false;
+            rttHello = double.NaN;
+            pongHere = false;
+            pongAt = pongPingAt = 0;
+            heldRtt = double.NaN;
+            holding = false;
             Array.Clear(pingWaiting, 0, PingRing);
             pingNext = 0;
             pinging = false;
@@ -380,14 +450,17 @@ namespace WolfArena.Net.Protocol.Match
             frameDev = 0;
             firstSeq = 0;
             newRun = false;
-            Welcomes = DChanges = DMismatches = PingsSent = Pongs = PongsRefused = PongsStale = ClockResets = 0;
+            Welcomes = DChanges = DMismatches = PingsSent = Pongs = PongsRefused = PongsStale = PongsHeld = ClockResets = 0;
+            Holds = 0;
             Stalls = LateJumps = EarlyRebases = StaleSnapshots = Runs = LongFrames = 0;
             SkippedTicks = TicksGiven = 0;
         }
 
-        /// A WELCOME 0x81 on a new socket. False for one this clock cannot run (a tick_hz, snap_every or input_batch of
-        /// 0, or more than 8 ticks an INPUT): the room's codec makes none, so the session treats it as a broken room.
-        public bool OnWelcome(in MatchWelcome w, double nowMs)
+        /// A WELCOME 0x81 on a new socket; helloAtMs: when that socket's HELLO went (the phone's ms; NaN: not known),
+        /// whose round trip is the line's before the socket's first PONG (A LINE THAT HOLDS). False for one this clock
+        /// cannot run (a tick_hz, snap_every or input_batch of 0, or more than 8 ticks an INPUT): the room's codec makes
+        /// none, so the session treats it as a broken room.
+        public bool OnWelcome(in MatchWelcome w, double nowMs, double helloAtMs = double.NaN)
         {
             if (w.TickHz == 0 || w.SnapEvery == 0 || w.InputBatch == 0 || w.InputBatch > MatchProtocol.MaxInputTicks)
                 return false;
@@ -422,6 +495,11 @@ namespace WolfArena.Net.Protocol.Match
             rttSamples = 0;
             rttLastCount = 0;
             rttLastNext = 0;
+            double hello = nowMs - helloAtMs;
+            rttHello = hello >= 0 && hello <= MaxRttMs ? hello : double.NaN;
+            pongHere = false;
+            heldRtt = double.NaN;
+            holding = false;
             running = false;
             syncing = true;
             newRun = false;
@@ -444,6 +522,7 @@ namespace WolfArena.Net.Protocol.Match
             running = false;
             syncing = false;
             pinging = false;
+            holding = false;
             Array.Clear(pingWaiting, 0, PingRing);
         }
 
@@ -487,13 +566,22 @@ namespace WolfArena.Net.Protocol.Match
                 return false;
             }
             pingWaiting[i] = false;
-            double rtt = nowMs - pingAt[i];
+            double sentAt = pingAt[i];
+            double rtt = nowMs - sentAt;
             if (rtt < 0 || rtt > MaxRttMs)
             {
                 PongsRefused++;
                 return false;
             }
-            if (pingAt[i] < stallAt)
+            // The socket keeps the order: a PING sent before this one that is still waiting was never answered.
+            for (int k = 0; k < PingRing; k++)
+                if (pingWaiting[k] && pingAt[k] < sentAt) pingWaiting[k] = false;
+            // Two PONGs that came together although their PINGs went apart were let through together by the line.
+            bool together = pongHere && nowMs - pongAt < (sentAt - pongPingAt) / 2;
+            pongHere = true;
+            pongAt = nowMs;
+            pongPingAt = sentAt;
+            if (sentAt < stallAt)
             {
                 // The phone itself stood still while this PING was out (or before it read the answer): the time is
                 // not the line's. A start waits for the next one. (A PING sent by the call that found the stall left
@@ -501,19 +589,74 @@ namespace WolfArena.Net.Protocol.Match
                 PongsStale++;
                 return true;
             }
+            if (rtt > HeldAfterMs)
+            {
+                // It waited on the line (A LINE THAT HOLDS): no round trip, no room's clock, no start. Two in a row
+                // that came apart and agree are the line's round trip now: the ones before are forgotten.
+                if (together || double.IsNaN(heldRtt) || Math.Abs(rtt - heldRtt) > SlowerAgreeMs)
+                {
+                    heldRtt = together ? double.NaN : rtt;
+                    PongsHeld++;
+                    if (syncing) pingDue = nowMs;       // measure the line again at once: the run waits for it
+                    return true;
+                }
+                rttLastCount = 0;
+                rttLastNext = 0;
+                TakeRtt(heldRtt);
+            }
             Pongs++;
+            heldRtt = double.NaN;
+            // A socket's first round trip is no longer than its HELLO and WELCOME's, the line's a moment before.
+            if (rttLastCount == 0 && rtt > rttHello) rtt = rttHello;
             // A slow answer (more than twice the round trip so far: a queue on one way) says little about which
             // way was slow: it moves the round trip, and the room's clock only as far as it is sure of: not at all.
             bool slow = rttSamples > 0 && rtt > 2 * srtt;
+            TakeRtt(rtt);
+            double half = rtt * perMs / 2;
+            TakeClock(roomTick + HalfTick + half - nowMs * perMs, half, slow);
+            if (syncing) Start(nowMs);
+            return true;
+        }
+
+        // One round trip of the line: into the smoothed one and the last 8.
+        void TakeRtt(double rtt)
+        {
             rttSamples++;
             srtt = rttSamples == 1 ? rtt : srtt + (rtt - srtt) / Math.Min(rttSamples, Smoothing);
             rttLast[rttLastNext] = rtt;
             rttLastNext = (rttLastNext + 1) % RttRing;
             if (rttLastCount < RttRing) rttLastCount++;
-            double half = rtt * perMs / 2;
-            TakeClock(roomTick + HalfTick + half - nowMs * perMs, half, slow);
-            if (syncing) Start(nowMs);
-            return true;
+        }
+
+        // The lowest of this socket's last 8 round trips; before the first, its HELLO and WELCOME's; NaN: neither.
+        double LowestRtt()
+        {
+            if (rttLastCount == 0) return rttHello;
+            double low = rttLast[0];
+            for (int i = 1; i < rttLastCount; i++)
+                if (rttLast[i] < low) low = rttLast[i];
+            return low;
+        }
+
+        /// Whether a PING of the run waits longer than the line takes (A LINE THAT HOLDS). As one starts, the input
+        /// clock goes to the room's pace; as it ends, the queue's average starts afresh (what byte 9 said in it was
+        /// the hold's).
+        bool CheckHold(double nowMs)
+        {
+            bool h = false;
+            if (running)
+            {
+                double after = HeldAfterMs;
+                for (int k = 0; k < PingRing && !h; k++) h = pingWaiting[k] && nowMs - pingAt[k] > after;
+            }
+            if (h && !holding)
+            {
+                Holds++;
+                rate = 1;
+            }
+            else if (!h && holding) queueKnown = false;
+            holding = h;
+            return h;
         }
 
         int WaitingPing(uint phoneTime)
@@ -603,12 +746,16 @@ namespace WolfArena.Net.Protocol.Match
             if ((queue & QueueFlags.Early) != 0)
             {
                 // Ahead: the room dropped ticks as early. It holds the ones up to ack + queue: go on from the next,
-                // when the room's clock as this snapshot shows it reaches it (where a late jump goes): an INPUT sent
-                // then reaches the room as the queue it holds runs down to what the lead keeps.
+                // when the room's clock as this snapshot shows it reaches it (a round trip on, the lowest of late: never
+                // past it), and an INPUT sent then reaches the room as the queue it holds runs down to what the lead
+                // keeps.
                 EarlyRebases++;
-                Run(nowMs, ack + 1 + srtt * perMs + LeadMarginTicks, true, ack + q + 1);
+                double low = LowestRtt();
+                Run(nowMs, ack + 1 + (double.IsNaN(low) ? srtt : low) * perMs + LeadMarginTicks, true, ack + q + 1);
                 return;
             }
+            // While the line holds, byte 9 tells of what the hold kept from the room: the clock keeps the room's pace.
+            if (CheckHold(nowMs)) return;
             queueAvg = queueKnown ? queueAvg + (q - queueAvg) / Smoothing : q;
             queueKnown = true;
             rate = RateFor(queueAvg - (QueueTarget - 2));
@@ -637,6 +784,7 @@ namespace WolfArena.Net.Protocol.Match
             Seen(nowMs);
             Frame(nowMs);
             if (!running) return 0;
+            CheckHold(nowMs);
             double dt = nowMs - posAt;
             if (dt > 0)
             {

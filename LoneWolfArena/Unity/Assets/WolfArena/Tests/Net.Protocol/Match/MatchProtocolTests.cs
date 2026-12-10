@@ -5,6 +5,9 @@
 // the room's integer for every wire conversion. Also codec.test.mjs's checks of the sizes and conversions
 // ("sizes are the design file's", "the wire conversions keep their meaning"), the rates, the limits and the close
 // codes of design/MATCH_SERVER.txt. The codec itself (MatchCodec: the bytes field by field) has its own tests.
+// [Category("Golden")] (Tools/AGENTS.txt GOLDEN SUITES): plain .NET against the room's own files, so the goldens APK
+// runs the whole class under IL2CPP; the other suites that read the vectors mark the tests that do (a class that also
+// counts allocations or reads its code by reflection keeps those for the editor and dotnet).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -16,6 +19,7 @@ using static WolfArena.Net.Protocol.Tests.Match.MatchVectors;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
+    [Category("Golden")]
     public class MatchProtocolTests
     {
         static string S(long v) => v.ToString(CultureInfo.InvariantCulture);
