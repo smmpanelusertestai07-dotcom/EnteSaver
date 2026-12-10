@@ -1,0 +1,42 @@
+{
+	"copies": [
+		[
+			"X-WA-Id: 2d33ecef4c6207ffbef52a4bcd514cac",
+			"X-WA-Ts: 1796865251972",
+			"X-WA-Sig: wCj32BUGCGBqLpfdFx7deGf1srBcUjvxgWt0pPGWyXGzjzc0R2e27nfA1GZ3/5uBqxyAnQoJTbCLh4ADFHzZQ9HejXttu8yFdydVitFO62easNJHg9q05hCorxgX3bzYa0QYCyzyvny9g3M13pLtC1cf4P1GDucQIKdpwr7LPxgsuU3lLoafz7qzWitpS5AxNjWgrVFvlB1a/3KXPuJ+eHpTd1LNCESKN44Xj3nMpOwB9zH7amcl5BMnoimJrJUmtMikUKI/48zrZsdDWn2uSBbZyDkSXAeXrxxFystjz11ThI9epNdh5+zD2iX+JZxRvj+ZkYxDwEe0BDkccft8sQ==",
+			"Content-Type: application/json"
+		],
+		[
+			"a",
+			"b",
+			"c"
+		],
+		[
+			1,
+			2,
+			3,
+			4
+		],
+		[
+			"X-WA-Id: nobody",
+			"b",
+			"c",
+			"d"
+		],
+		[
+			"X-WA-Id: 2d33ecef4c6207ffbef52a4bcd514cac",
+			"X-WA-Ts: 1796865252972",
+			"X-WA-Sig: Jvvc5ICL0FwNcrmmvoWmgf0TCnCYhEIJZ9M9h4o38sy3DR2+3+kVzgD8s3aUGxRrloCZP6d4+Gc+EPfXCCDQ9ruVXUcOPNebnEUu87p+E7FnLWXDP5IePBYchURu22nrGVlpN4v/xYL5ZBXg3TUbyYTog2qAWHVU4Tn4D9h65lKLDAV18im4HEi7J8UR+tPV4Pdd5jVS1lTNNelyN1MeuGfFr9DKw59xwy2ekRWLXrlpLaSJTldIwh0C29ZLeo4+TqhNf+41wvmFoLXTjJiBrazpH5ONHKH+vtKEAqniAvy5IZoCfg8k7kBYVT5m+oXmy8f0Ly2OMGgSZUPeGx5usA==",
+			"Content-Type: application/json"
+		],
+		"not a copy"
+	],
+	"gone": [
+		"2d33ecef4c6207ffbef52a4bcd514cac",
+		"2d33ecef4c6207ffbef52a4bcd514cac",
+		"nobody",
+		5,
+		"0123456789abcdef0123456789abcdef"
+	],
+	"path": "/v1/restore/forget"
+}

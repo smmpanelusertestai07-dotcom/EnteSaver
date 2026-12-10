@@ -9,7 +9,8 @@ namespace WolfArena.Server
 {
     public sealed partial class ServerApi
     {
-        bool cfgWait;                                // (_cfg_wait) GET /v1/status is out or queued
+        /// (_cfg_wait) GET /v1/status is out or queued: no other one.
+        internal bool CfgWait;
 
         /// The built-in settings (every key; what a run uses until GET /v1/status answers).
         public static GDict DefaultCfg()
@@ -215,16 +216,16 @@ namespace WolfArena.Server
         /// CFG_RETRY_S when it did not answer). done(reply) once it is in (Godot's done gets reply.Ok only).
         public void FetchConfig(Action<ServerReply> done = null)
         {
-            if (cfgWait)
+            if (CfgWait)
                 return;
-            cfgWait = true;
+            CfgWait = true;
             CfgT = CFG_REFRESH_S;
             Request("GET", STATUS_PATH, null, r =>
             {
-                cfgWait = false;
+                CfgWait = false;
                 if (r.Ok)
                 {
-                    TestMode = r.Data.Get("test_mode") is bool test && test;
+                    TestMode = r.Data.Get("test_mode") is bool test && test;   // (not a bool: false, as OnReply's "ok")
                     CfgMs = clock.TicksMs;
                     SetCfg(CleanCfg(r.Data.Get("cfg")));
                     CfgT = Maintenance() != "" ? CFG_MAINT_S : CFG_REFRESH_S;

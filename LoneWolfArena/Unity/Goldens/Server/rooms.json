@@ -1,0 +1,3869 @@
+{
+	"card_by_tid": [
+		{
+			"list": "[{\"tid\": \"a\"}, \"junk\", {\"tid\": \"b\", \"code\": \"2\"}, {\"tid\": \"\"}, {\"code\": \"3\"}, 5, null, {\"tid\": \"b\", \"code\": \"second\"}]",
+			"out": "{\"code\":\"2\",\"tid\":\"b\"}",
+			"tid": "b"
+		},
+		{
+			"list": "[{\"tid\": \"a\"}, \"junk\", {\"tid\": \"b\", \"code\": \"2\"}, {\"tid\": \"\"}, {\"code\": \"3\"}, 5, null, {\"tid\": \"b\", \"code\": \"second\"}]",
+			"out": "{\"tid\":\"a\"}",
+			"tid": "a"
+		},
+		{
+			"list": "[{\"tid\": \"a\"}, \"junk\", {\"tid\": \"b\", \"code\": \"2\"}, {\"tid\": \"\"}, {\"code\": \"3\"}, 5, null, {\"tid\": \"b\", \"code\": \"second\"}]",
+			"out": "{}",
+			"tid": ""
+		},
+		{
+			"list": "[{\"tid\": \"a\"}, \"junk\", {\"tid\": \"b\", \"code\": \"2\"}, {\"tid\": \"\"}, {\"code\": \"3\"}, 5, null, {\"tid\": \"b\", \"code\": \"second\"}]",
+			"out": "{}",
+			"tid": "c"
+		},
+		{
+			"list": "[{\"tid\": \"\"}]",
+			"out": "{}",
+			"tid": ""
+		},
+		{
+			"list": "[]",
+			"out": "{}",
+			"tid": "a"
+		},
+		{
+			"list": "[{\"tid\": \"a\"}, \"junk\", {\"tid\": \"b\", \"code\": \"2\"}, {\"tid\": \"\"}, {\"code\": \"3\"}, 5, null, {\"tid\": \"b\", \"code\": \"second\"}]",
+			"out": "{}",
+			"tid": "B"
+		}
+	],
+	"card_for": {
+		"cases": [
+			{
+				"card_for": "{\"code\":\"123456\",\"created\":1,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"ANNA\",\"invited\":0,\"name\":\"THE PIT\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"t1\",\"total\":4}",
+				"code": "123456",
+				"host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"paid_tag": "|P20"
+			},
+			{
+				"card_for": "{\"code\":\"123456\",\"created\":2,\"fee\":5,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"BEN\",\"invited\":0,\"name\":\"\",\"paid\":1,\"pw\":true,\"rules\":\"\",\"size\":1,\"tid\":\"t2\",\"total\":2}",
+				"code": "123456",
+				"host": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+				"paid_tag": "|P5"
+			},
+			{
+				"card_for": "{}",
+				"code": "123456",
+				"host": "",
+				"paid_tag": ""
+			},
+			{
+				"card_for": "{\"code\":\"999999\",\"created\":3,\"fee\":100000,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"ANNA\",\"invited\":0,\"name\":\"\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":4,\"tid\":\"t3\",\"total\":8}",
+				"code": "999999",
+				"host": "",
+				"paid_tag": "|P100000"
+			},
+			{
+				"card_for": "{}",
+				"code": "999999",
+				"host": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+				"paid_tag": ""
+			},
+			{
+				"card_for": "{}",
+				"code": "555555",
+				"host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"paid_tag": ""
+			},
+			{
+				"card_for": "{}",
+				"code": "",
+				"host": "",
+				"paid_tag": ""
+			}
+		],
+		"open_list": "[{\"tid\": \"t1\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"ANNA\", \"name\": \"THE PIT\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"invited\": 0, \"created\": 1, \"rules\": \"\"}, {\"tid\": \"t2\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"host_name\": \"BEN\", \"name\": \"\", \"code\": \"123456\", \"fee\": 5, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": true, \"invited\": 0, \"created\": 2, \"rules\": \"\"}, {\"tid\": \"t3\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"ANNA\", \"name\": \"\", \"code\": \"999999\", \"fee\": 100000, \"size\": 4, \"paid\": 1, \"total\": 8, \"pw\": false, \"invited\": 0, \"created\": 3, \"rules\": \"\"}]"
+	},
+	"card_rules": [
+		{
+			"card": "{\"rules\":\"[1,5,false,false,false,true,100,100,100,\\\"pick\\\",\\\"ar\\\",true,true,\\\"X\\\"]\"}",
+			"out": "{\"aim\":true,\"ammo\":false,\"frags\":false,\"gun\":\"pick\",\"gun_id\":\"ar\",\"hp\":100,\"jump\":100,\"name\":\"X\",\"rounds\":5,\"speed\":100,\"throw\":true,\"walls\":false,\"zone\":true}"
+		},
+		{
+			"card": "{\"rules\":\"[1,5,false,false,false,true,200,100,100,\\\"pick\\\",\\\"ar\\\",true,true,\\\"\\\"]\"}",
+			"out": "{\"aim\":true,\"ammo\":false,\"frags\":false,\"gun\":\"pick\",\"gun_id\":\"ar\",\"hp\":200,\"jump\":100,\"name\":\"\",\"rounds\":5,\"speed\":100,\"throw\":true,\"walls\":false,\"zone\":true}"
+		},
+		{
+			"card": "{\"rules\":\"[1,3,true,true,true,false,50,150,200,\\\"fixed\\\",\\\"smg\\\",false,false,\\\"FRIDAY'S BRAWL\\\"]\"}",
+			"out": "{\"aim\":false,\"ammo\":true,\"frags\":true,\"gun\":\"fixed\",\"gun_id\":\"smg\",\"hp\":50,\"jump\":200,\"name\":\"FRIDAY'S BRAWL\",\"rounds\":3,\"speed\":150,\"throw\":false,\"walls\":true,\"zone\":false}"
+		},
+		{
+			"card": "{\"rules\":\"[1, \\\"x\\\", false, null, true, \\\"no\\\", 333, 101, 99.5, \\\"rocket\\\", \\\"zz\\\", \\\"no\\\", 0, 5]\"}",
+			"out": "{\"aim\":true,\"ammo\":false,\"frags\":true,\"gun\":\"pick\",\"gun_id\":\"ar\",\"hp\":200,\"jump\":100,\"name\":\"\",\"rounds\":5,\"speed\":100,\"throw\":true,\"walls\":false,\"zone\":true}"
+		},
+		{
+			"card": "{\"rules\":\"[1.0, 7, false, false, false, true, 150, 75, 150, \\\"random\\\", \\\"ar\\\", true, true, \\\"   it’s mine   \\\"]\"}",
+			"out": "{\"aim\":true,\"ammo\":false,\"frags\":false,\"gun\":\"random\",\"gun_id\":\"ar\",\"hp\":150,\"jump\":150,\"name\":\"IT'S MINE\",\"rounds\":7,\"speed\":75,\"throw\":true,\"walls\":false,\"zone\":true}"
+		},
+		{
+			"card": "{\"rules\":\"[2, 5, false, false, false, true, 200, 100, 100, \\\"pick\\\", \\\"ar\\\", true, true, \\\"\\\"]\"}",
+			"out": "{}"
+		},
+		{
+			"card": "{\"rules\":\"[1]\"}",
+			"out": "{}"
+		},
+		{
+			"card": "{\"rules\":\"free text\"}",
+			"out": "{}"
+		},
+		{
+			"card": "{\"rules\":\"\"}",
+			"out": "{}"
+		},
+		{
+			"card": "{\"rules\":\"[\"}",
+			"out": "{}"
+		},
+		{
+			"card": "{\"rules\":\"[                                                                                                                                                                                                                                                                                                                                                                                                                ]\"}",
+			"out": "{}"
+		},
+		{
+			"card": "{\"rules\":\"[1, 5, false, false, false, true, 200, 100, 100, \\\"pick\\\", \\\"ar\\\", true, true]\"}",
+			"out": "{}"
+		},
+		{
+			"card": "{\"rules\":\"[1, 5, false, false, false, true, 200, 100, 100, \\\"pick\\\", \\\"ar\\\", true, true, \\\"\\\", \\\"extra\\\"]\"}",
+			"out": "{\"aim\":true,\"ammo\":false,\"frags\":false,\"gun\":\"pick\",\"gun_id\":\"ar\",\"hp\":200,\"jump\":100,\"name\":\"\",\"rounds\":5,\"speed\":100,\"throw\":true,\"walls\":false,\"zone\":true}"
+		},
+		{
+			"card": "{\"rules\":\" [1]\"}",
+			"out": "{}"
+		},
+		{
+			"card": "{\"rules\":\"{\\\"rounds\\\": 3}\"}",
+			"out": "{}"
+		},
+		{
+			"card": "{}",
+			"out": "{}"
+		}
+	],
+	"clean_card": [
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 0, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": -5, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 1, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":1,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 7, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":7,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 100000, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":100000,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 100001, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": \"20\", \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 2.5, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20.0, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 1e300, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": true, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": null, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": [20], \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 1, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"0123456789abcdef\",\"total\":2}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 4, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":4,\"tid\":\"0123456789abcdef\",\"total\":8}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 3, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 0, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": -1, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2.0, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 4.9, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":4,\"tid\":\"0123456789abcdef\",\"total\":8}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": \"2\", \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": \"4abc\", \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":4,\"tid\":\"0123456789abcdef\",\"total\":8}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": \"x\", \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": true, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"0123456789abcdef\",\"total\":2}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": false, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 1e300, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"0123456789abcdef\",\"total\":2}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 8, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1.9, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": \"3\", \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":3,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": true, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": -2, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":-2,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1e20, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":-9223372036854775808,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":0,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 4, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":4,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 3.7}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":3,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": \"2\"}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":2,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": false}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 1796484327000}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":1796484327000,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": true, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":true,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": null, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1.5, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": \"7\", \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":0,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": -5, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":-5,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": true, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":0,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1e300, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":-9223372036854775808,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": null, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":0,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":0,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 0, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":0,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": [1], \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":0,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"pistols only\\nno grenades\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"pistols only\\nno grenades\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": 5, \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": null, \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": [1], \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"anna\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"ANNA\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"José Müller\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"JOSE MULLER\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"straße\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"STRASSE\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"  x  \", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"X\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"abcdefghijklmnopqrst\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"ABCDEFGHIJKLMN\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"😀wolf\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"WOLF\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"Иван\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"night fox_21-x.y\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHT FOX_21-X\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"ǅemal ŉ\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"EMAL\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"the pit\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"THE PIT\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"nightfox21's room\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"NIGHTFOX21'S ROOM\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"\\u2019quote\\u2019 room\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"QUOTE'ROOM\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"'''\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"a''b\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"A''B\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"abcdefghijabcdefghijabcdefghij\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"ABCDEFGHIJABCDEFGHIJABCD\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"x' \", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"X\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"it's 😀 ok\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"IT'S  OK\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"ROOM\\u2019S\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"ROOM'S\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"  'a b'  \", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"A B\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"nightfox21's room for friday\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"NIGHTFOX21'S ROOM FOR FR\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"ÆØ's Ölbar\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"AEO'S OLBAR\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": 5, \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": null, \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \" \", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\" \",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": [1], \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": 123456, \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0, \"extra\": [1, 2], \"state\": \"open\"}",
+			"ints": false,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}",
+			"ints": true,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}"
+		},
+		{
+			"in": "{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 5, \"size\": 1, \"paid\": 2, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 7, \"invited\": 0}",
+			"ints": true,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":7,\"fee\":5,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":2,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"0123456789abcdef\",\"total\":2}"
+		},
+		{
+			"in": "{\"tid\": \"t\", \"host\": \"h\", \"code\": \"1\", \"fee\": 5, \"size\": 1, \"created\": 7}",
+			"ints": true,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"1\",\"created\":7,\"fee\":5,\"host\":\"h\",\"host_name\":\"\",\"invited\":0,\"name\":\"\",\"paid\":0,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"t\",\"total\":2}"
+		},
+		{
+			"in": "{\"tid\": \"t1\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"anna\", \"name\": \"the pit\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1, \"invited\": 0}",
+			"ints": true,
+			"keys": [
+				"tid",
+				"host",
+				"host_name",
+				"name",
+				"code",
+				"fee",
+				"size",
+				"paid",
+				"total",
+				"pw",
+				"invited",
+				"created",
+				"rules"
+			],
+			"out": "{\"code\":\"123456\",\"created\":1,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"ANNA\",\"invited\":0,\"name\":\"THE PIT\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"t1\",\"total\":4}"
+		},
+		{
+			"in": "\"x\"",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "5",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "null",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "[]",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "[{}]",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "{}",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		},
+		{
+			"in": "true",
+			"ints": false,
+			"keys": [],
+			"out": "{}"
+		}
+	],
+	"consts": {
+		"FEE_MAX": 100000,
+		"MAX_PLACES": 8,
+		"OPEN_FRESH_MS": 10000,
+		"OPEN_MAX_MS": 1200000,
+		"PAGE_STATES": [
+			"open",
+			"started",
+			"done",
+			"refunded"
+		],
+		"PLACE_STATES": [
+			"paid",
+			"in",
+			"won",
+			"lost"
+		],
+		"POT_MAX": 800000,
+		"RULES_MAX": 300
+	},
+	"details_page": [
+		{
+			"in": "{\"t\": {\"state\": \"open\", \"deadline\": 5000, \"host\": \"H\"}, \"players\": [{\"id\": \"A\", \"name\": \"alpha\", \"st\": \"paid\"}, {\"id\": \"H\", \"name\": \"Host One\", \"st\": \"paid\"}, {\"id\": \"B\", \"name\": \"\", \"st\": \"paid\"}, {\"id\": \"C\", \"name\": \"GONE\", \"st\": \"refunded\"}, {\"id\": \"D\", \"name\": \"LEFTY\", \"st\": \"left\"}, \"junk\", {\"id\": \"E\", \"name\": \"X\", \"st\": 5}, {\"id\": \"F\", \"name\": \"WINNER\", \"st\": \"won\"}]}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":5000,\"host_in\":true,\"names\":[\"HOST ONE\",\"ALPHA\",\"PLAYER\",\"WINNER\"],\"paid\":4,\"pot\":-1,\"state\":\"open\"}"
+		},
+		{
+			"in": "{\"t\": {\"state\": \"weird\", \"deadline\": -5, \"host\": \"H\"}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": \"x\", \"players\": \"y\"}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"state\": \"started\", \"deadline\": 9}, \"players\": [{\"id\": \"0\", \"name\": \"P0\", \"st\": \"in\"}, {\"id\": \"1\", \"name\": \"P1\", \"st\": \"in\"}, {\"id\": \"2\", \"name\": \"P2\", \"st\": \"in\"}, {\"id\": \"3\", \"name\": \"P3\", \"st\": \"in\"}, {\"id\": \"4\", \"name\": \"P4\", \"st\": \"in\"}, {\"id\": \"5\", \"name\": \"P5\", \"st\": \"in\"}, {\"id\": \"6\", \"name\": \"P6\", \"st\": \"in\"}, {\"id\": \"7\", \"name\": \"P7\", \"st\": \"in\"}, {\"id\": \"8\", \"name\": \"P8\", \"st\": \"in\"}, {\"id\": \"9\", \"name\": \"P9\", \"st\": \"in\"}]}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":9,\"host_in\":false,\"names\":[\"P0\",\"P1\",\"P2\",\"P3\",\"P4\",\"P5\",\"P6\",\"P7\"],\"paid\":10,\"pot\":-1,\"state\":\"started\"}"
+		},
+		{
+			"in": "{\"t\": {\"state\": \"started\", \"pot\": 60}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":60,\"state\":\"started\"}"
+		},
+		{
+			"in": "{\"t\": {\"state\": \"open\", \"pot\": 0}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":0,\"state\":\"open\"}"
+		},
+		{
+			"in": "{\"t\": {\"state\": \"open\"}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"open\"}"
+		},
+		{
+			"in": "{\"t\": {\"pot\": \"9\"}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"pot\": -4}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":0,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"pot\": 1.0e15}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":800000,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"pot\": 800001}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":800000,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"pot\": 2.7}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":2,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"pot\": 1e300}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":0,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"pot\": null}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"pot\": true}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"state\": \"done\", \"deadline\": 1.5}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":1,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"done\"}"
+		},
+		{
+			"in": "{\"t\": {\"state\": \"refunded\", \"deadline\": \"9\"}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"refunded\"}"
+		},
+		{
+			"in": "{\"t\": {\"state\": \"OPEN\", \"deadline\": 1e300}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"state\": 5, \"deadline\": true}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"state\": null, \"deadline\": null}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"deadline\": 1796484327693}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":1796484327693,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"state\": \"open\", \"deadline\": 1796485527693, \"host\": \"H\", \"pot\": 0, \"tid\": \"0123456789abcdef\", \"fee\": 20}, \"players\": [{\"id\": \"H\", \"name\": \"hosty\", \"st\": \"paid\", \"team\": -1, \"prize\": 0}], \"me\": null}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":1796485527693,\"host_in\":true,\"names\":[\"HOSTY\"],\"paid\":1,\"pot\":0,\"state\":\"open\"}"
+		},
+		{
+			"in": "{\"t\": {\"host\": \"H\"}, \"players\": [{\"id\": \"H\", \"name\": \"one\", \"st\": \"paid\"}, {\"id\": \"H\", \"name\": \"two\", \"st\": \"in\"}, {\"id\": \"X\", \"name\": \"three\", \"st\": \"lost\"}]}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":true,\"names\":[\"ONE\",\"TWO\",\"THREE\"],\"paid\":3,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"host\": \"\"}, \"players\": [{\"id\": \"\", \"name\": \"empty\", \"st\": \"paid\"}, {\"name\": \"noid\", \"st\": \"paid\"}]}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[\"EMPTY\",\"NOID\"],\"paid\":2,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"host\": 5}, \"players\": [{\"id\": 5, \"name\": \"num\", \"st\": \"paid\"}, {\"id\": \"5\", \"name\": \"text\", \"st\": \"paid\"}]}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[\"NUM\",\"TEXT\"],\"paid\":2,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"host\": \"H\"}, \"players\": [{\"id\": \"A\", \"st\": \"paid\"}, {\"id\": \"B\", \"name\": 5, \"st\": \"paid\"}, {\"id\": \"C\", \"name\": null, \"st\": \"paid\"}, {\"id\": \"D\", \"name\": \"😀\", \"st\": \"paid\"}, {\"id\": \"E\", \"name\": \"José\", \"st\": \"paid\"}, {\"id\": \"F\", \"name\": \"  abcdefghijklmnopq  \", \"st\": \"paid\"}]}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[\"PLAYER\",\"PLAYER\",\"PLAYER\",\"PLAYER\",\"JOSE\",\"ABCDEFGHIJKLMN\"],\"paid\":6,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"host\": \"H\"}, \"players\": [{\"id\": \"A\", \"name\": \"a\", \"st\": \"PAID\"}, {\"id\": \"B\", \"name\": \"b\"}, {\"id\": \"C\", \"name\": \"c\", \"st\": null}, null, 5, []]}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":0,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"host\": \"H\"}, \"players\": []}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":0,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"host\": \"H\"}, \"players\": {}}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"host\": \"H\"}, \"players\": null}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"players\": [{\"id\": \"A\", \"name\": \"solo\", \"st\": \"won\"}]}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[\"SOLO\"],\"paid\":1,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": [], \"players\": [{\"id\": \"A\", \"name\": \"x\", \"st\": \"paid\"}]}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[\"X\"],\"paid\":1,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"\"}"
+		},
+		{
+			"in": "{\"t\": {\"host\": \"H9\"}, \"players\": [{\"id\": \"0\", \"name\": \"P0\", \"st\": \"in\"}, {\"id\": \"1\", \"name\": \"P1\", \"st\": \"in\"}, {\"id\": \"2\", \"name\": \"P2\", \"st\": \"in\"}, {\"id\": \"3\", \"name\": \"P3\", \"st\": \"in\"}, {\"id\": \"4\", \"name\": \"P4\", \"st\": \"in\"}, {\"id\": \"5\", \"name\": \"P5\", \"st\": \"in\"}, {\"id\": \"6\", \"name\": \"P6\", \"st\": \"in\"}, {\"id\": \"7\", \"name\": \"P7\", \"st\": \"in\"}, {\"id\": \"8\", \"name\": \"P8\", \"st\": \"in\"}, {\"id\": \"9\", \"name\": \"P9\", \"st\": \"in\"}, {\"id\": \"H9\", \"name\": \"the host\", \"st\": \"paid\"}]}",
+			"keys": [
+				"state",
+				"deadline",
+				"paid",
+				"names",
+				"host_in",
+				"pot"
+			],
+			"out": "{\"deadline\":0,\"host_in\":true,\"names\":[\"THE HOST\",\"P0\",\"P1\",\"P2\",\"P3\",\"P4\",\"P5\",\"P6\"],\"paid\":11,\"pot\":-1,\"state\":\"\"}"
+		}
+	],
+	"fetch": [
+		{
+			"calls": [
+				{
+					"answer": [
+						200,
+						"{\"ok\": true, \"list\": [{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"fedcba9876543210\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"555555\", \"fee\": 30, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, \"junk\", {\"tid\": 5}, {\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 0, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"00000000000000c0\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"999999\", \"fee\": 5, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}], \"now\": 1796484327700}"
+					],
+					"arg": true,
+					"done": "[]",
+					"fn": "fetch_open",
+					"open_changed": 1,
+					"open_list": "[{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4},{\"code\":\"555555\",\"created\":1796484327693,\"fee\":30,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"fedcba9876543210\",\"total\":2},{\"code\":\"999999\",\"created\":1796484327693,\"fee\":5,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"00000000000000c0\",\"total\":4}]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open",
+							true
+						]
+					]
+				}
+			],
+			"name": "open"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						200,
+						"{\"ok\": true}"
+					],
+					"arg": true,
+					"done": "[]",
+					"fn": "fetch_open",
+					"open_changed": 1,
+					"open_list": "[]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open",
+							true
+						]
+					]
+				}
+			],
+			"name": "open_none_listed"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						200,
+						"{\"ok\": true, \"list\": {\"a\": 1}}"
+					],
+					"arg": true,
+					"done": "[]",
+					"fn": "fetch_open",
+					"open_changed": 1,
+					"open_list": "[]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open",
+							true
+						]
+					]
+				}
+			],
+			"name": "open_list_not_a_list"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						200,
+						"{\"ok\": true, \"list\": [{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"fedcba9876543210\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"555555\", \"fee\": 30, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, \"junk\", {\"tid\": 5}, {\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 0, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"00000000000000c0\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"999999\", \"fee\": 5, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}], \"now\": 1796484327700}"
+					],
+					"arg": true,
+					"done": "[]",
+					"fn": "fetch_open",
+					"open_changed": 1,
+					"open_list": "[{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4},{\"code\":\"555555\",\"created\":1796484327693,\"fee\":30,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"fedcba9876543210\",\"total\":2},{\"code\":\"999999\",\"created\":1796484327693,\"fee\":5,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"00000000000000c0\",\"total\":4}]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open",
+							true
+						]
+					]
+				},
+				{
+					"answer": [
+						500,
+						"{\"ok\": false, \"err\": \"server\"}"
+					],
+					"arg": true,
+					"done": "[]",
+					"fn": "fetch_open",
+					"open_changed": 1,
+					"open_list": "[{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4},{\"code\":\"555555\",\"created\":1796484327693,\"fee\":30,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"fedcba9876543210\",\"total\":2},{\"code\":\"999999\",\"created\":1796484327693,\"fee\":5,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"00000000000000c0\",\"total\":4}]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open",
+							true
+						]
+					]
+				}
+			],
+			"name": "open_then_refused"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						200,
+						"{\"ok\": true, \"list\": [{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"fedcba9876543210\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"555555\", \"fee\": 30, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, \"junk\", {\"tid\": 5}, {\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 0, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"00000000000000c0\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"999999\", \"fee\": 5, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}], \"now\": 1796484327700}"
+					],
+					"arg": true,
+					"done": "[]",
+					"fn": "fetch_open",
+					"open_changed": 1,
+					"open_list": "[{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4},{\"code\":\"555555\",\"created\":1796484327693,\"fee\":30,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"fedcba9876543210\",\"total\":2},{\"code\":\"999999\",\"created\":1796484327693,\"fee\":5,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"00000000000000c0\",\"total\":4}]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open",
+							true
+						]
+					]
+				},
+				{
+					"answer": null,
+					"arg": true,
+					"done": "[]",
+					"fn": "fetch_open",
+					"open_changed": 1,
+					"open_list": "[{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4},{\"code\":\"555555\",\"created\":1796484327693,\"fee\":30,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"fedcba9876543210\",\"total\":2},{\"code\":\"999999\",\"created\":1796484327693,\"fee\":5,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"00000000000000c0\",\"total\":4}]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open",
+							true
+						]
+					]
+				}
+			],
+			"name": "open_then_no_answer"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						200,
+						"{\"ok\": true, \"list\": [{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"fedcba9876543210\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"555555\", \"fee\": 30, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, \"junk\", {\"tid\": 5}, {\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 0, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"00000000000000c0\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"999999\", \"fee\": 5, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}], \"now\": 1796484327700}"
+					],
+					"arg": true,
+					"done": "[]",
+					"fn": "fetch_open",
+					"open_changed": 1,
+					"open_list": "[{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4},{\"code\":\"555555\",\"created\":1796484327693,\"fee\":30,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"fedcba9876543210\",\"total\":2},{\"code\":\"999999\",\"created\":1796484327693,\"fee\":5,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"00000000000000c0\",\"total\":4}]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open",
+							true
+						]
+					]
+				},
+				{
+					"answer": [
+						200,
+						"{\"ok\": false}"
+					],
+					"arg": true,
+					"done": "[]",
+					"fn": "fetch_open",
+					"open_changed": 1,
+					"open_list": "[{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4},{\"code\":\"555555\",\"created\":1796484327693,\"fee\":30,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"fedcba9876543210\",\"total\":2},{\"code\":\"999999\",\"created\":1796484327693,\"fee\":5,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"00000000000000c0\",\"total\":4}]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open",
+							true
+						]
+					]
+				}
+			],
+			"name": "open_then_not_ok"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						200,
+						"<html>"
+					],
+					"arg": true,
+					"done": "[]",
+					"fn": "fetch_open",
+					"open_changed": 0,
+					"open_list": "[]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open",
+							true
+						]
+					]
+				}
+			],
+			"name": "open_not_json"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						200,
+						"{\"ok\": true, \"list\": [{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"fedcba9876543210\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"555555\", \"fee\": 30, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, \"junk\", {\"tid\": 5}, {\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 0, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"00000000000000c0\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"999999\", \"fee\": 5, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}], \"now\": 1796484327700}"
+					],
+					"arg": true,
+					"done": "[]",
+					"fn": "fetch_open",
+					"open_changed": 1,
+					"open_list": "[{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4},{\"code\":\"555555\",\"created\":1796484327693,\"fee\":30,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"fedcba9876543210\",\"total\":2},{\"code\":\"999999\",\"created\":1796484327693,\"fee\":5,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"00000000000000c0\",\"total\":4}]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open",
+							true
+						]
+					]
+				},
+				{
+					"answer": [
+						200,
+						"{\"ok\": true, \"list\": [{\"tid\": \"fedcba9876543210\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"555555\", \"fee\": 30, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"fedcba98765432ff\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"555555\", \"fee\": 40, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}]}"
+					],
+					"arg": "555555",
+					"done": "[[true,[{\"code\":\"555555\",\"created\":1796484327693,\"fee\":30,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"fedcba9876543210\",\"total\":2},{\"code\":\"555555\",\"created\":1796484327693,\"fee\":40,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"fedcba98765432ff\",\"total\":4}]]]",
+					"fn": "fetch_code",
+					"open_changed": 2,
+					"open_list": "[{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4},{\"code\":\"999999\",\"created\":1796484327693,\"fee\":5,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"00000000000000c0\",\"total\":4},{\"code\":\"555555\",\"created\":1796484327693,\"fee\":30,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"fedcba9876543210\",\"total\":2},{\"code\":\"555555\",\"created\":1796484327693,\"fee\":40,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"fedcba98765432ff\",\"total\":4}]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open?code=555555",
+							true
+						]
+					]
+				}
+			],
+			"name": "code"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						200,
+						"{\"ok\": true, \"list\": [{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"fedcba9876543210\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"555555\", \"fee\": 30, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, \"junk\", {\"tid\": 5}, {\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 0, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"00000000000000c0\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"999999\", \"fee\": 5, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}], \"now\": 1796484327700}"
+					],
+					"arg": true,
+					"done": "[]",
+					"fn": "fetch_open",
+					"open_changed": 1,
+					"open_list": "[{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4},{\"code\":\"555555\",\"created\":1796484327693,\"fee\":30,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"fedcba9876543210\",\"total\":2},{\"code\":\"999999\",\"created\":1796484327693,\"fee\":5,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"00000000000000c0\",\"total\":4}]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open",
+							true
+						]
+					]
+				},
+				{
+					"answer": [
+						200,
+						"{\"ok\": true, \"list\": []}"
+					],
+					"arg": "555555",
+					"done": "[[true,[]]]",
+					"fn": "fetch_code",
+					"open_changed": 2,
+					"open_list": "[{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4},{\"code\":\"999999\",\"created\":1796484327693,\"fee\":5,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"00000000000000c0\",\"total\":4}]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open?code=555555",
+							true
+						]
+					]
+				}
+			],
+			"name": "code_none"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						200,
+						"{\"ok\": true, \"list\": [{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"fedcba9876543210\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"555555\", \"fee\": 30, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, \"junk\", {\"tid\": 5}, {\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 0, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"00000000000000c0\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"999999\", \"fee\": 5, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}], \"now\": 1796484327700}"
+					],
+					"arg": true,
+					"done": "[]",
+					"fn": "fetch_open",
+					"open_changed": 1,
+					"open_list": "[{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4},{\"code\":\"555555\",\"created\":1796484327693,\"fee\":30,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"fedcba9876543210\",\"total\":2},{\"code\":\"999999\",\"created\":1796484327693,\"fee\":5,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"00000000000000c0\",\"total\":4}]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open",
+							true
+						]
+					]
+				},
+				{
+					"answer": [
+						400,
+						"{\"ok\": false, \"err\": \"bad\"}"
+					],
+					"arg": "555555",
+					"done": "[[false,[]]]",
+					"fn": "fetch_code",
+					"open_changed": 1,
+					"open_list": "[{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4},{\"code\":\"555555\",\"created\":1796484327693,\"fee\":30,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"fedcba9876543210\",\"total\":2},{\"code\":\"999999\",\"created\":1796484327693,\"fee\":5,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"00000000000000c0\",\"total\":4}]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open?code=555555",
+							true
+						]
+					]
+				}
+			],
+			"name": "code_refused"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						200,
+						"{\"ok\": true, \"list\": [{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"fedcba9876543210\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"555555\", \"fee\": 30, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, \"junk\", {\"tid\": 5}, {\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 0, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"00000000000000c0\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"999999\", \"fee\": 5, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}], \"now\": 1796484327700}"
+					],
+					"arg": true,
+					"done": "[]",
+					"fn": "fetch_open",
+					"open_changed": 1,
+					"open_list": "[{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4},{\"code\":\"555555\",\"created\":1796484327693,\"fee\":30,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"fedcba9876543210\",\"total\":2},{\"code\":\"999999\",\"created\":1796484327693,\"fee\":5,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"00000000000000c0\",\"total\":4}]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open",
+							true
+						]
+					]
+				},
+				{
+					"answer": null,
+					"arg": "555555",
+					"done": "[[false,[]]]",
+					"fn": "fetch_code",
+					"open_changed": 1,
+					"open_list": "[{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4},{\"code\":\"555555\",\"created\":1796484327693,\"fee\":30,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"fedcba9876543210\",\"total\":2},{\"code\":\"999999\",\"created\":1796484327693,\"fee\":5,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"00000000000000c0\",\"total\":4}]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open?code=555555",
+							true
+						]
+					]
+				}
+			],
+			"name": "code_no_answer"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						200,
+						"{\"ok\": true, \"list\": [{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"12 34/é?&=#\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}]}"
+					],
+					"arg": "12 34/é?&=#",
+					"done": "[[true,[{\"code\":\"12 34/é?&=#\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}]]]",
+					"fn": "fetch_code",
+					"open_changed": 1,
+					"open_list": "[{\"code\":\"12 34/é?&=#\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4}]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open?code=12%2034%2F%C3%A9%3F%26%3D%23",
+							true
+						]
+					]
+				}
+			],
+			"name": "code_odd"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						200,
+						"{\"ok\": true, \"list\": [{\"tid\": \"0123456789abcdef\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}, {\"tid\": \"ffffffffffffffff\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"host_name\": \"NIGHTFOX\", \"name\": \"FRIDAY BRAWL\", \"code\": \"123456\", \"fee\": 20, \"size\": 2, \"paid\": 1, \"total\": 4, \"pw\": false, \"rules\": \"\", \"created\": 1796484327693, \"invited\": 0}]}"
+					],
+					"arg": "123456",
+					"done": "[[true,[{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4},{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"ffffffffffffffff\",\"total\":4}]]]",
+					"fn": "fetch_code",
+					"open_changed": 1,
+					"open_list": "[{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"0123456789abcdef\",\"total\":4},{\"code\":\"123456\",\"created\":1796484327693,\"fee\":20,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"NIGHTFOX\",\"invited\":0,\"name\":\"FRIDAY BRAWL\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":2,\"tid\":\"ffffffffffffffff\",\"total\":4}]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/open?code=123456",
+							true
+						]
+					]
+				}
+			],
+			"name": "code_new"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						200,
+						"{\"ok\": true, \"t\": {\"tid\": \"0123456789abcdef\", \"state\": \"open\", \"deadline\": 99, \"host\": \"H\", \"pot\": 0}, \"players\": [{\"id\": \"H\", \"name\": \"hosty\", \"st\": \"paid\"}], \"me\": null}"
+					],
+					"arg": "0123456789abcdef",
+					"done": "[[true,{\"deadline\":99,\"host_in\":true,\"names\":[\"HOSTY\"],\"paid\":1,\"pot\":0,\"state\":\"open\"}]]",
+					"fn": "fetch_challenge",
+					"open_changed": 0,
+					"open_list": "[]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/0123456789abcdef",
+							true
+						]
+					]
+				}
+			],
+			"name": "challenge"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						404,
+						"{\"ok\": false, \"err\": \"none\"}"
+					],
+					"arg": "0123456789abcdef",
+					"done": "[[true,{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"gone\"}]]",
+					"fn": "fetch_challenge",
+					"open_changed": 0,
+					"open_list": "[]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/0123456789abcdef",
+							true
+						]
+					]
+				}
+			],
+			"name": "challenge_gone"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						404,
+						"{\"ok\": false, \"err\": \"route\"}"
+					],
+					"arg": "0123456789abcdef",
+					"done": "[[false,{}]]",
+					"fn": "fetch_challenge",
+					"open_changed": 0,
+					"open_list": "[]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/0123456789abcdef",
+							true
+						]
+					]
+				}
+			],
+			"name": "challenge_route"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						500,
+						"{\"ok\": false}"
+					],
+					"arg": "0123456789abcdef",
+					"done": "[[false,{}]]",
+					"fn": "fetch_challenge",
+					"open_changed": 0,
+					"open_list": "[]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/0123456789abcdef",
+							true
+						]
+					]
+				}
+			],
+			"name": "challenge_server"
+		},
+		{
+			"calls": [
+				{
+					"answer": null,
+					"arg": "0123456789abcdef",
+					"done": "[[false,{}]]",
+					"fn": "fetch_challenge",
+					"open_changed": 0,
+					"open_list": "[]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/0123456789abcdef",
+							true
+						]
+					]
+				}
+			],
+			"name": "challenge_no_answer"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						200,
+						"{\"ok\": false, \"err\": \"none\"}"
+					],
+					"arg": "0123456789abcdef",
+					"done": "[[true,{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"gone\"}]]",
+					"fn": "fetch_challenge",
+					"open_changed": 0,
+					"open_list": "[]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/0123456789abcdef",
+							true
+						]
+					]
+				}
+			],
+			"name": "challenge_ok_false"
+		},
+		{
+			"calls": [
+				{
+					"answer": [
+						200,
+						"{\"ok\": true, \"t\": {\"state\": \"done\"}}"
+					],
+					"arg": "a b/c?d#é",
+					"done": "[[true,{\"deadline\":0,\"host_in\":false,\"names\":[],\"paid\":-1,\"pot\":-1,\"state\":\"done\"}]]",
+					"fn": "fetch_challenge",
+					"open_changed": 0,
+					"open_list": "[]",
+					"sent": [
+						[
+							"GET",
+							"/v1/t/a%20b%2Fc%3Fd%23%C3%A9",
+							true
+						]
+					]
+				}
+			],
+			"name": "challenge_odd"
+		}
+	],
+	"paid_card": [
+		{
+			"code": "123456",
+			"host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"list": "[{\"tid\": \"t1\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"123456\", \"fee\": 20}, {\"tid\": \"t2\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"123456\", \"fee\": 30}, {\"tid\": \"t3\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"654321\", \"fee\": 5}, \"x\", 7, {\"tid\": \"t4\", \"code\": \"777777\", \"fee\": 10}, {\"tid\": \"t5\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}, {\"tid\": \"t6\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"\", \"fee\": 1}]",
+			"out": "{\"code\":\"123456\",\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"tid\":\"t1\"}"
+		},
+		{
+			"code": "123456",
+			"host": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+			"list": "[{\"tid\": \"t1\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"123456\", \"fee\": 20}, {\"tid\": \"t2\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"123456\", \"fee\": 30}, {\"tid\": \"t3\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"654321\", \"fee\": 5}, \"x\", 7, {\"tid\": \"t4\", \"code\": \"777777\", \"fee\": 10}, {\"tid\": \"t5\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}, {\"tid\": \"t6\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"\", \"fee\": 1}]",
+			"out": "{\"code\":\"123456\",\"fee\":30,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"tid\":\"t2\"}"
+		},
+		{
+			"code": "123456",
+			"host": "",
+			"list": "[{\"tid\": \"t1\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"123456\", \"fee\": 20}, {\"tid\": \"t2\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"123456\", \"fee\": 30}, {\"tid\": \"t3\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"654321\", \"fee\": 5}, \"x\", 7, {\"tid\": \"t4\", \"code\": \"777777\", \"fee\": 10}, {\"tid\": \"t5\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}, {\"tid\": \"t6\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"\", \"fee\": 1}]",
+			"out": "{}"
+		},
+		{
+			"code": "654321",
+			"host": "",
+			"list": "[{\"tid\": \"t1\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"123456\", \"fee\": 20}, {\"tid\": \"t2\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"123456\", \"fee\": 30}, {\"tid\": \"t3\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"654321\", \"fee\": 5}, \"x\", 7, {\"tid\": \"t4\", \"code\": \"777777\", \"fee\": 10}, {\"tid\": \"t5\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}, {\"tid\": \"t6\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"\", \"fee\": 1}]",
+			"out": "{\"code\":\"654321\",\"fee\":5,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"tid\":\"t3\"}"
+		},
+		{
+			"code": "654321",
+			"host": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+			"list": "[{\"tid\": \"t1\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"123456\", \"fee\": 20}, {\"tid\": \"t2\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"123456\", \"fee\": 30}, {\"tid\": \"t3\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"654321\", \"fee\": 5}, \"x\", 7, {\"tid\": \"t4\", \"code\": \"777777\", \"fee\": 10}, {\"tid\": \"t5\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}, {\"tid\": \"t6\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"\", \"fee\": 1}]",
+			"out": "{}"
+		},
+		{
+			"code": "000000",
+			"host": "",
+			"list": "[{\"tid\": \"t1\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"123456\", \"fee\": 20}, {\"tid\": \"t2\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"123456\", \"fee\": 30}, {\"tid\": \"t3\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"654321\", \"fee\": 5}, \"x\", 7, {\"tid\": \"t4\", \"code\": \"777777\", \"fee\": 10}, {\"tid\": \"t5\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}, {\"tid\": \"t6\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"\", \"fee\": 1}]",
+			"out": "{}"
+		},
+		{
+			"code": "777777",
+			"host": "",
+			"list": "[{\"tid\": \"t1\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"123456\", \"fee\": 20}, {\"tid\": \"t2\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"123456\", \"fee\": 30}, {\"tid\": \"t3\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"654321\", \"fee\": 5}, \"x\", 7, {\"tid\": \"t4\", \"code\": \"777777\", \"fee\": 10}, {\"tid\": \"t5\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}, {\"tid\": \"t6\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"\", \"fee\": 1}]",
+			"out": "{\"code\":\"777777\",\"fee\":10,\"tid\":\"t4\"}"
+		},
+		{
+			"code": "777777",
+			"host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"list": "[{\"tid\": \"t1\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"123456\", \"fee\": 20}, {\"tid\": \"t2\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"123456\", \"fee\": 30}, {\"tid\": \"t3\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"654321\", \"fee\": 5}, \"x\", 7, {\"tid\": \"t4\", \"code\": \"777777\", \"fee\": 10}, {\"tid\": \"t5\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}, {\"tid\": \"t6\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"\", \"fee\": 1}]",
+			"out": "{}"
+		},
+		{
+			"code": "",
+			"host": "",
+			"list": "[{\"tid\": \"t1\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"123456\", \"fee\": 20}, {\"tid\": \"t2\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"123456\", \"fee\": 30}, {\"tid\": \"t3\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"654321\", \"fee\": 5}, \"x\", 7, {\"tid\": \"t4\", \"code\": \"777777\", \"fee\": 10}, {\"tid\": \"t5\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}, {\"tid\": \"t6\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"\", \"fee\": 1}]",
+			"out": "{}"
+		},
+		{
+			"code": "",
+			"host": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+			"list": "[{\"tid\": \"t1\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"123456\", \"fee\": 20}, {\"tid\": \"t2\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"123456\", \"fee\": 30}, {\"tid\": \"t3\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"654321\", \"fee\": 5}, \"x\", 7, {\"tid\": \"t4\", \"code\": \"777777\", \"fee\": 10}, {\"tid\": \"t5\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}, {\"tid\": \"t6\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"\", \"fee\": 1}]",
+			"out": "{\"code\":\"\",\"fee\":1,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"tid\":\"t6\"}"
+		},
+		{
+			"code": "",
+			"host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"list": "[{\"tid\": \"t1\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"123456\", \"fee\": 20}, {\"tid\": \"t2\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"123456\", \"fee\": 30}, {\"tid\": \"t3\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"654321\", \"fee\": 5}, \"x\", 7, {\"tid\": \"t4\", \"code\": \"777777\", \"fee\": 10}, {\"tid\": \"t5\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}, {\"tid\": \"t6\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"code\": \"\", \"fee\": 1}]",
+			"out": "{\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"tid\":\"t5\"}"
+		},
+		{
+			"code": "123456",
+			"host": "",
+			"list": "[{\"tid\": \"t1\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"123456\", \"fee\": 20}]",
+			"out": "{\"code\":\"123456\",\"fee\":20,\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"tid\":\"t1\"}"
+		},
+		{
+			"code": "123456",
+			"host": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+			"list": "[{\"tid\": \"t1\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"123456\", \"fee\": 20}]",
+			"out": "{}"
+		},
+		{
+			"code": "123456",
+			"host": "",
+			"list": "[]",
+			"out": "{}"
+		},
+		{
+			"code": "654321",
+			"host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"list": "[{\"tid\": \"t1\", \"host\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"code\": \"123456\", \"fee\": 20}]",
+			"out": "{}"
+		}
+	],
+	"paid_rooms": [
+		{
+			"by_size": {
+				"0": [
+					"c",
+					"b",
+					"a"
+				],
+				"1": [
+					"c",
+					"a"
+				],
+				"2": [
+					"b"
+				],
+				"3": [],
+				"4": []
+			},
+			"in": "[{\"tid\": \"a\", \"size\": 1, \"paid\": 2, \"total\": 2, \"created\": 30}, {\"tid\": \"b\", \"size\": 2, \"paid\": 1, \"total\": 4, \"created\": 10}, {\"tid\": \"c\", \"size\": 1, \"paid\": 1, \"total\": 2, \"created\": 20}]",
+			"ints": true,
+			"ties": false
+		},
+		{
+			"by_size": {
+				"0": [
+					"c",
+					"b",
+					"a"
+				],
+				"1": [
+					"c",
+					"a"
+				],
+				"2": [
+					"b"
+				],
+				"3": [],
+				"4": []
+			},
+			"in": "[{\"tid\": \"a\", \"size\": 1, \"paid\": 2, \"total\": 2, \"created\": 30}, {\"tid\": \"b\", \"size\": 2, \"paid\": 1, \"total\": 4, \"created\": 10}, {\"tid\": \"c\", \"size\": 1, \"paid\": 1, \"total\": 2, \"created\": 20}]",
+			"ints": false,
+			"ties": false
+		},
+		{
+			"by_size": {
+				"0": [],
+				"1": [],
+				"2": [],
+				"3": [],
+				"4": []
+			},
+			"in": "[]",
+			"ints": true,
+			"ties": false
+		},
+		{
+			"by_size": {
+				"0": [
+					"b",
+					"a",
+					"e",
+					"c",
+					"d"
+				],
+				"1": [
+					"b",
+					"a",
+					"c",
+					"d"
+				],
+				"2": [],
+				"3": [],
+				"4": [
+					"e"
+				]
+			},
+			"in": "[{\"tid\": \"a\"}, {\"tid\": \"b\", \"created\": 5}, {\"tid\": \"c\", \"paid\": 2}, {\"tid\": \"d\", \"paid\": 1, \"total\": 1}, {\"tid\": \"e\", \"size\": 4, \"total\": 8, \"paid\": 8, \"created\": 99}]",
+			"ints": true,
+			"ties": true
+		},
+		{
+			"by_size": {
+				"0": [
+					"e",
+					"a",
+					"b",
+					"d",
+					"c",
+					"f"
+				],
+				"1": [
+					"e",
+					"a",
+					"b",
+					"d",
+					"c",
+					"f"
+				],
+				"2": [],
+				"3": [],
+				"4": []
+			},
+			"in": "[{\"tid\": \"a\", \"created\": 5}, {\"tid\": \"b\", \"created\": 5}, {\"tid\": \"c\", \"created\": 5, \"paid\": 2}, {\"tid\": \"d\", \"created\": 5}, {\"tid\": \"e\", \"created\": 6}, {\"tid\": \"f\", \"created\": 5, \"paid\": 2}]",
+			"ints": true,
+			"ties": true
+		},
+		{
+			"by_size": {
+				"0": [
+					"x",
+					"t",
+					"f",
+					"s"
+				],
+				"1": [
+					"t"
+				],
+				"2": [
+					"f",
+					"s"
+				],
+				"3": [],
+				"4": []
+			},
+			"in": "[{\"tid\": \"s\", \"size\": \"2\", \"created\": 1}, {\"tid\": \"f\", \"size\": 2.0, \"created\": 2}, {\"tid\": \"t\", \"size\": true, \"created\": 3}, {\"tid\": \"x\", \"size\": \"x\", \"created\": 4}]",
+			"ints": false,
+			"ties": false
+		},
+		{
+			"by_size": {
+				"0": [
+					"b",
+					"a",
+					"c"
+				],
+				"1": [
+					"b",
+					"a",
+					"c"
+				],
+				"2": [],
+				"3": [],
+				"4": []
+			},
+			"in": "[{\"tid\": \"a\", \"paid\": \"2\", \"total\": 2, \"created\": \"9\"}, {\"tid\": \"b\", \"paid\": 1.5, \"total\": 2.5, \"created\": 8.5}, {\"tid\": \"c\", \"paid\": true, \"total\": false, \"created\": true}]",
+			"ints": false,
+			"ties": false
+		},
+		{
+			"by_size": {
+				"0": [
+					"d13",
+					"d08",
+					"d16",
+					"d11",
+					"d01",
+					"d19",
+					"d14",
+					"d04",
+					"d22",
+					"d17",
+					"d07",
+					"d02",
+					"d20",
+					"d10",
+					"d05",
+					"d18",
+					"d03",
+					"d21",
+					"d06",
+					"d09",
+					"d12",
+					"d15",
+					"d00"
+				],
+				"1": [
+					"d18",
+					"d03",
+					"d21",
+					"d06",
+					"d09",
+					"d12",
+					"d15",
+					"d00"
+				],
+				"2": [
+					"d13",
+					"d16",
+					"d01",
+					"d19",
+					"d04",
+					"d22",
+					"d07",
+					"d10"
+				],
+				"3": [],
+				"4": [
+					"d08",
+					"d11",
+					"d14",
+					"d17",
+					"d02",
+					"d20",
+					"d05"
+				]
+			},
+			"in": "[{\"tid\": \"d00\", \"size\": 1, \"paid\": 4, \"total\": 4, \"created\": 1000}, {\"tid\": \"d01\", \"size\": 2, \"paid\": 1, \"total\": 8, \"created\": 1014}, {\"tid\": \"d02\", \"size\": 4, \"paid\": 1, \"total\": 8, \"created\": 1005}, {\"tid\": \"d03\", \"size\": 1, \"paid\": 4, \"total\": 4, \"created\": 1019}, {\"tid\": \"d04\", \"size\": 2, \"paid\": 1, \"total\": 8, \"created\": 1010}, {\"tid\": \"d05\", \"size\": 4, \"paid\": 1, \"total\": 8, \"created\": 1001}, {\"tid\": \"d06\", \"size\": 1, \"paid\": 4, \"total\": 4, \"created\": 1015}, {\"tid\": \"d07\", \"size\": 2, \"paid\": 1, \"total\": 8, \"created\": 1006}, {\"tid\": \"d08\", \"size\": 4, \"paid\": 1, \"total\": 8, \"created\": 1020}, {\"tid\": \"d09\", \"size\": 1, \"paid\": 4, \"total\": 4, \"created\": 1011}, {\"tid\": \"d10\", \"size\": 2, \"paid\": 1, \"total\": 8, \"created\": 1002}, {\"tid\": \"d11\", \"size\": 4, \"paid\": 1, \"total\": 8, \"created\": 1016}, {\"tid\": \"d12\", \"size\": 1, \"paid\": 4, \"total\": 4, \"created\": 1007}, {\"tid\": \"d13\", \"size\": 2, \"paid\": 1, \"total\": 8, \"created\": 1021}, {\"tid\": \"d14\", \"size\": 4, \"paid\": 1, \"total\": 8, \"created\": 1012}, {\"tid\": \"d15\", \"size\": 1, \"paid\": 4, \"total\": 4, \"created\": 1003}, {\"tid\": \"d16\", \"size\": 2, \"paid\": 1, \"total\": 8, \"created\": 1017}, {\"tid\": \"d17\", \"size\": 4, \"paid\": 1, \"total\": 8, \"created\": 1008}, {\"tid\": \"d18\", \"size\": 1, \"paid\": 4, \"total\": 4, \"created\": 1022}, {\"tid\": \"d19\", \"size\": 2, \"paid\": 1, \"total\": 8, \"created\": 1013}, {\"tid\": \"d20\", \"size\": 4, \"paid\": 1, \"total\": 8, \"created\": 1004}, {\"tid\": \"d21\", \"size\": 1, \"paid\": 4, \"total\": 4, \"created\": 1018}, {\"tid\": \"d22\", \"size\": 2, \"paid\": 1, \"total\": 8, \"created\": 1009}]",
+			"ints": true,
+			"ties": false
+		},
+		{
+			"by_size": {
+				"0": [
+					"t20",
+					"t02",
+					"t14",
+					"t11",
+					"t08",
+					"t22",
+					"t19",
+					"t16",
+					"t10",
+					"t07",
+					"t04",
+					"t06",
+					"t12",
+					"t15",
+					"t18",
+					"t03",
+					"t00",
+					"t05",
+					"t17",
+					"t13",
+					"t01",
+					"t09",
+					"t21"
+				],
+				"1": [
+					"t00",
+					"t03",
+					"t06",
+					"t12",
+					"t15",
+					"t18",
+					"t09",
+					"t21"
+				],
+				"2": [
+					"t04",
+					"t07",
+					"t10",
+					"t16",
+					"t19",
+					"t22",
+					"t01",
+					"t13"
+				],
+				"3": [],
+				"4": [
+					"t02",
+					"t08",
+					"t11",
+					"t14",
+					"t20",
+					"t05",
+					"t17"
+				]
+			},
+			"in": "[{\"tid\": \"t00\", \"size\": 1, \"paid\": 2, \"total\": 4, \"created\": 500}, {\"tid\": \"t01\", \"size\": 2, \"paid\": 4, \"total\": 4, \"created\": 501}, {\"tid\": \"t02\", \"size\": 4, \"paid\": 2, \"total\": 4, \"created\": 502}, {\"tid\": \"t03\", \"size\": 1, \"paid\": 2, \"total\": 4, \"created\": 500}, {\"tid\": \"t04\", \"size\": 2, \"paid\": 2, \"total\": 4, \"created\": 501}, {\"tid\": \"t05\", \"size\": 4, \"paid\": 4, \"total\": 4, \"created\": 502}, {\"tid\": \"t06\", \"size\": 1, \"paid\": 2, \"total\": 4, \"created\": 500}, {\"tid\": \"t07\", \"size\": 2, \"paid\": 2, \"total\": 4, \"created\": 501}, {\"tid\": \"t08\", \"size\": 4, \"paid\": 2, \"total\": 4, \"created\": 502}, {\"tid\": \"t09\", \"size\": 1, \"paid\": 4, \"total\": 4, \"created\": 500}, {\"tid\": \"t10\", \"size\": 2, \"paid\": 2, \"total\": 4, \"created\": 501}, {\"tid\": \"t11\", \"size\": 4, \"paid\": 2, \"total\": 4, \"created\": 502}, {\"tid\": \"t12\", \"size\": 1, \"paid\": 2, \"total\": 4, \"created\": 500}, {\"tid\": \"t13\", \"size\": 2, \"paid\": 4, \"total\": 4, \"created\": 501}, {\"tid\": \"t14\", \"size\": 4, \"paid\": 2, \"total\": 4, \"created\": 502}, {\"tid\": \"t15\", \"size\": 1, \"paid\": 2, \"total\": 4, \"created\": 500}, {\"tid\": \"t16\", \"size\": 2, \"paid\": 2, \"total\": 4, \"created\": 501}, {\"tid\": \"t17\", \"size\": 4, \"paid\": 4, \"total\": 4, \"created\": 502}, {\"tid\": \"t18\", \"size\": 1, \"paid\": 2, \"total\": 4, \"created\": 500}, {\"tid\": \"t19\", \"size\": 2, \"paid\": 2, \"total\": 4, \"created\": 501}, {\"tid\": \"t20\", \"size\": 4, \"paid\": 2, \"total\": 4, \"created\": 502}, {\"tid\": \"t21\", \"size\": 1, \"paid\": 4, \"total\": 4, \"created\": 500}, {\"tid\": \"t22\", \"size\": 2, \"paid\": 2, \"total\": 4, \"created\": 501}]",
+			"ints": true,
+			"ties": true
+		}
+	],
+	"pin": "19eeff1",
+	"pool": [
+		{
+			"fee": 20,
+			"out": 80,
+			"size": 2
+		},
+		{
+			"fee": 5,
+			"out": 10,
+			"size": 1
+		},
+		{
+			"fee": 50,
+			"out": 400,
+			"size": 4
+		},
+		{
+			"fee": 0,
+			"out": 0,
+			"size": 4
+		},
+		{
+			"fee": -5,
+			"out": -20,
+			"size": 2
+		},
+		{
+			"fee": 4611686018427387904,
+			"out": -9223372036854775808,
+			"size": 1
+		},
+		{
+			"fee": 100000,
+			"out": 800000,
+			"size": 4
+		},
+		{
+			"fee": 7,
+			"out": 42,
+			"size": 3
+		},
+		{
+			"fee": 3,
+			"out": 0,
+			"size": 0
+		}
+	],
+	"source": "scripts/server_api.gd",
+	"time_left": [
+		{
+			"card": "{\"created\": 1000000}",
+			"ints": true,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				1140000,
+				0,
+				1200000,
+				2200000,
+				0,
+				1,
+				9000000000002200000,
+				0,
+				0
+			]
+		},
+		{
+			"card": "{\"created\": 1000000}",
+			"ints": false,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				1140000,
+				0,
+				1200000,
+				2200000,
+				0,
+				1,
+				9000000000002200000,
+				0,
+				0
+			]
+		},
+		{
+			"card": "{\"created\": 1000000.0}",
+			"ints": true,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				1140000,
+				0,
+				1200000,
+				2200000,
+				0,
+				1,
+				9000000000002200000,
+				0,
+				0
+			]
+		},
+		{
+			"card": "{\"created\": 1000000.0}",
+			"ints": false,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				1140000,
+				0,
+				1200000,
+				2200000,
+				0,
+				1,
+				9000000000002200000,
+				0,
+				0
+			]
+		},
+		{
+			"card": "{}",
+			"ints": true,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1
+			]
+		},
+		{
+			"card": "{}",
+			"ints": false,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1
+			]
+		},
+		{
+			"card": "{\"created\": 0}",
+			"ints": true,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1
+			]
+		},
+		{
+			"card": "{\"created\": 0}",
+			"ints": false,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1
+			]
+		},
+		{
+			"card": "{\"created\": -5}",
+			"ints": true,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1
+			]
+		},
+		{
+			"card": "{\"created\": -5}",
+			"ints": false,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1
+			]
+		},
+		{
+			"card": "{\"created\": \"7\"}",
+			"ints": true,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				140007,
+				0,
+				200007,
+				1200007,
+				0,
+				0,
+				9000000000001200007,
+				0,
+				0
+			]
+		},
+		{
+			"card": "{\"created\": \"7\"}",
+			"ints": false,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				140007,
+				0,
+				200007,
+				1200007,
+				0,
+				0,
+				9000000000001200007,
+				0,
+				0
+			]
+		},
+		{
+			"card": "{\"created\": true}",
+			"ints": true,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				140001,
+				0,
+				200001,
+				1200001,
+				0,
+				0,
+				9000000000001200001,
+				0,
+				0
+			]
+		},
+		{
+			"card": "{\"created\": true}",
+			"ints": false,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				140001,
+				0,
+				200001,
+				1200001,
+				0,
+				0,
+				9000000000001200001,
+				0,
+				0
+			]
+		},
+		{
+			"card": "{\"created\": 1.9}",
+			"ints": true,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				140001,
+				0,
+				200001,
+				1200001,
+				0,
+				0,
+				9000000000001200001,
+				0,
+				0
+			]
+		},
+		{
+			"card": "{\"created\": 1.9}",
+			"ints": false,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				140001,
+				0,
+				200001,
+				1200001,
+				0,
+				0,
+				9000000000001200001,
+				0,
+				0
+			]
+		},
+		{
+			"card": "{\"created\": 1796484327693}",
+			"ints": true,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				1796484467693,
+				1796483327688,
+				1796484527693,
+				1796485527693,
+				1796483327693,
+				1796483327694,
+				9000001796485527693,
+				0,
+				1200000
+			]
+		},
+		{
+			"card": "{\"created\": 1796484327693}",
+			"ints": false,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				1796484467693,
+				1796483327688,
+				1796484527693,
+				1796485527693,
+				1796483327693,
+				1796483327694,
+				9000001796485527693,
+				0,
+				1200000
+			]
+		},
+		{
+			"card": "{\"created\": 1e300}",
+			"ints": true,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1
+			]
+		},
+		{
+			"card": "{\"created\": 1e300}",
+			"ints": false,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1
+			]
+		},
+		{
+			"card": "{\"created\": \"abc\"}",
+			"ints": true,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1
+			]
+		},
+		{
+			"card": "{\"created\": \"abc\"}",
+			"ints": false,
+			"now": [
+				1060000,
+				2200005,
+				1000000,
+				0,
+				2200000,
+				2199999,
+				-9000000000000000000,
+				-9223372036854775807,
+				1796484327693
+			],
+			"out": [
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1,
+				-1
+			]
+		}
+	]
+}

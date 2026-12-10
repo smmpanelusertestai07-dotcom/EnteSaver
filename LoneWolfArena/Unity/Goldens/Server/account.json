@@ -1,0 +1,757 @@
+{
+	"bonus_back_of": [
+		{
+			"in": "{\"bonus_back\": 10}",
+			"out": 10
+		},
+		{
+			"in": "{\"bonus_back\": 5.0}",
+			"out": 5
+		},
+		{
+			"in": "{}",
+			"out": 0
+		},
+		{
+			"in": "{\"bonus_back\": \"10\"}",
+			"out": 0
+		},
+		{
+			"in": "{\"bonus_back\": -10}",
+			"out": 0
+		},
+		{
+			"in": "{\"bonus_back\": 2.5}",
+			"out": 0
+		},
+		{
+			"in": "{\"bonus_back\": 0}",
+			"out": 0
+		},
+		{
+			"in": "{\"bonus_back\": 100000}",
+			"out": 100000
+		},
+		{
+			"in": "{\"bonus_back\": 100001}",
+			"out": 0
+		},
+		{
+			"in": "{\"bonus_back\": true}",
+			"out": 0
+		},
+		{
+			"in": "{\"bonus_back\": null}",
+			"out": 0
+		},
+		{
+			"in": "{\"bonus_back\": [10]}",
+			"out": 0
+		},
+		{
+			"in": "{\"bonus_back\": 1e300}",
+			"out": 0
+		}
+	],
+	"bonus_row": [
+		{
+			"in": "[]",
+			"out": "{}"
+		},
+		{
+			"in": "[{\"d\": 5, \"kind\": \"daily\", \"ref\": \"\", \"at\": 1000, \"bal\": 15}, {\"d\": 10, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 900, \"bal\": 10}]",
+			"out": "{\"at\":900,\"d\":10}"
+		},
+		{
+			"in": "[{\"d\": 0, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 1, \"bal\": 0}]",
+			"out": "{}"
+		},
+		{
+			"in": "[{\"d\": -10, \"kind\": \"bonus\", \"ref\": \"o\", \"at\": 50, \"bal\": 10}, {\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"o\", \"at\": 50, \"bal\": 20}, {\"d\": 10, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 10, \"bal\": 10}]",
+			"out": "{}"
+		},
+		{
+			"in": "[{\"d\": -5, \"kind\": \"bonus\", \"ref\": \"o\", \"at\": 50, \"bal\": 30}, {\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"o\", \"at\": 50, \"bal\": 35}, {\"d\": -5, \"kind\": \"gift\", \"ref\": \"o\", \"at\": 30, \"bal\": 5}, {\"d\": 10, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 10, \"bal\": 10}]",
+			"out": "{}"
+		},
+		{
+			"in": "[{\"d\": 10, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 60, \"bal\": 10}, {\"d\": -20, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 1, \"bal\": 0}]",
+			"out": "{}"
+		},
+		{
+			"in": "[{\"d\": -10, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 5, \"bal\": 0}]",
+			"out": "{}"
+		},
+		{
+			"in": "[{\"d\": 10, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 70, \"bal\": 10}, {\"d\": -10, \"kind\": \"bonus\", \"ref\": \"o\", \"at\": 50, \"bal\": 10}, {\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"o\", \"at\": 50, \"bal\": 20}, {\"d\": 10, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 10, \"bal\": 10}]",
+			"out": "{\"at\":70,\"d\":10}"
+		},
+		{
+			"in": "[{\"d\": 3, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 9, \"bal\": 3}, {\"d\": 7, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 8, \"bal\": 0}]",
+			"out": "{\"at\":9,\"d\":3}"
+		},
+		{
+			"in": "[{\"d\": 10, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 9, \"bal\": 3}, {\"d\": -4, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 8, \"bal\": 0}, {\"d\": -6, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 7, \"bal\": 0}]",
+			"out": "{}"
+		},
+		{
+			"in": "[{\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"o\", \"at\": 50, \"bal\": 20}]",
+			"out": "{}"
+		},
+		{
+			"in": "[{\"d\": 4, \"kind\": \"admin_bonus\", \"ref\": \"\", \"at\": 50, \"bal\": 4}]",
+			"out": "{}"
+		},
+		{
+			"in": "[\"x\", 5, {\"d\": 10, \"kind\": \"bonus\", \"at\": 3}]",
+			"out": "{\"at\":3,\"d\":10}"
+		}
+	],
+	"bonus_seen": [
+		{
+			"ask": [
+				[
+					"2d33ecef4c6207ffbef52a4bcd514cac",
+					1764990000000
+				],
+				[
+					"2d33ecef4c6207ffbef52a4bcd514cac",
+					1764900000000
+				],
+				[
+					"00000000000000000000000000000000",
+					1764990000000
+				]
+			],
+			"bonus_seen": [
+				true,
+				false,
+				false
+			],
+			"main": "{\n\t\"at\": 1764990000000,\n\t\"id\": \"2d33ecef4c6207ffbef52a4bcd514cac\"\n}"
+		},
+		{
+			"ask": [
+				[
+					"abc",
+					1764990000000
+				]
+			],
+			"bonus_seen": [
+				true
+			],
+			"main": "{\"at\": \"1764990000000\", \"id\": \"abc\"}"
+		},
+		{
+			"ask": [
+				[
+					"abc",
+					1764990000000
+				]
+			],
+			"bonus_seen": [
+				true
+			],
+			"main": "{\"at\": 1764990000000.75, \"id\": \"abc\"}"
+		},
+		{
+			"ask": [
+				[
+					"abc",
+					1764990000000
+				]
+			],
+			"bonus_seen": [
+				true
+			],
+			"main": "{\"at\": 1.76499e12, \"id\": \"abc\"}"
+		},
+		{
+			"ask": [
+				[
+					"abc",
+					-1
+				],
+				[
+					"abc",
+					0
+				]
+			],
+			"bonus_seen": [
+				true,
+				false
+			],
+			"main": "{\"id\": \"abc\"}"
+		},
+		{
+			"ask": [
+				[
+					"abc",
+					1
+				]
+			],
+			"bonus_seen": [
+				true
+			],
+			"main": "{\"at\": true, \"id\": \"abc\"}"
+		},
+		{
+			"ask": [
+				[
+					"",
+					5
+				],
+				[
+					"abc",
+					5
+				]
+			],
+			"bonus_seen": [
+				true,
+				false
+			],
+			"main": "{\"at\": 5}"
+		},
+		{
+			"ask": [
+				[
+					"abc",
+					7
+				],
+				[
+					"abc",
+					8
+				]
+			],
+			"bak": "{\"at\": 7, \"id\": \"abc\"}",
+			"bonus_seen": [
+				true,
+				false
+			],
+			"main": "not json"
+		},
+		{
+			"ask": [
+				[
+					"abc",
+					-1
+				],
+				[
+					"",
+					-1
+				]
+			],
+			"bonus_seen": [
+				false,
+				true
+			]
+		}
+	],
+	"bonus_went_back": [
+		{
+			"in": "[]",
+			"out": false
+		},
+		{
+			"in": "[{\"d\": 5, \"kind\": \"daily\", \"ref\": \"\", \"at\": 1000, \"bal\": 15}, {\"d\": 10, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 900, \"bal\": 10}]",
+			"out": false
+		},
+		{
+			"in": "[{\"d\": 0, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 1, \"bal\": 0}]",
+			"out": false
+		},
+		{
+			"in": "[{\"d\": -10, \"kind\": \"bonus\", \"ref\": \"o\", \"at\": 50, \"bal\": 10}, {\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"o\", \"at\": 50, \"bal\": 20}, {\"d\": 10, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 10, \"bal\": 10}]",
+			"out": true
+		},
+		{
+			"in": "[{\"d\": -5, \"kind\": \"bonus\", \"ref\": \"o\", \"at\": 50, \"bal\": 30}, {\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"o\", \"at\": 50, \"bal\": 35}, {\"d\": -5, \"kind\": \"gift\", \"ref\": \"o\", \"at\": 30, \"bal\": 5}, {\"d\": 10, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 10, \"bal\": 10}]",
+			"out": true
+		},
+		{
+			"in": "[{\"d\": 10, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 60, \"bal\": 10}, {\"d\": -20, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 1, \"bal\": 0}]",
+			"out": true
+		},
+		{
+			"in": "[{\"d\": -10, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 5, \"bal\": 0}]",
+			"out": true
+		},
+		{
+			"in": "[{\"d\": 10, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 70, \"bal\": 10}, {\"d\": -10, \"kind\": \"bonus\", \"ref\": \"o\", \"at\": 50, \"bal\": 10}, {\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"o\", \"at\": 50, \"bal\": 20}, {\"d\": 10, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 10, \"bal\": 10}]",
+			"out": false
+		},
+		{
+			"in": "[{\"d\": 3, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 9, \"bal\": 3}, {\"d\": 7, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 8, \"bal\": 0}]",
+			"out": false
+		},
+		{
+			"in": "[{\"d\": 10, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 9, \"bal\": 3}, {\"d\": -4, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 8, \"bal\": 0}, {\"d\": -6, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 7, \"bal\": 0}]",
+			"out": true
+		},
+		{
+			"in": "[{\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"o\", \"at\": 50, \"bal\": 20}]",
+			"out": false
+		},
+		{
+			"in": "[{\"d\": 4, \"kind\": \"admin_bonus\", \"ref\": \"\", \"at\": 50, \"bal\": 4}]",
+			"out": false
+		},
+		{
+			"in": "[\"x\", 5, {\"d\": 10, \"kind\": \"bonus\", \"at\": 3}]",
+			"out": false
+		}
+	],
+	"clean_code": [
+		{
+			"in": "ABCD-EFGH-JKLM",
+			"out": "ABCD-EFGH-JKLM"
+		},
+		{
+			"in": "abcd efgh-jklm",
+			"out": "ABCD-EFGH-JKLM"
+		},
+		{
+			"in": "ABCD-EFGH-JKL",
+			"out": ""
+		},
+		{
+			"in": "",
+			"out": ""
+		},
+		{
+			"in": "ABCD-EFGH-JKL1",
+			"out": ""
+		},
+		{
+			"in": "ABCD-EFGH-JKLO",
+			"out": ""
+		},
+		{
+			"in": "ABCD_EFGH_JKLM",
+			"out": ""
+		},
+		{
+			"in": " a b c d e f g h j k l m ",
+			"out": "ABCD-EFGH-JKLM"
+		},
+		{
+			"in": "ABCDEFGHJKLM",
+			"out": "ABCD-EFGH-JKLM"
+		},
+		{
+			"in": "--ABCD--EFGH--JKLM--",
+			"out": "ABCD-EFGH-JKLM"
+		},
+		{
+			"in": "ABCD-EFGH-JKLMN",
+			"out": ""
+		},
+		{
+			"in": "ABCD-EFGH-JKLI",
+			"out": ""
+		},
+		{
+			"in": "ABCD\tEFGH-JKLM",
+			"out": ""
+		},
+		{
+			"in": "ABCD EFGH-JKLM",
+			"out": ""
+		},
+		{
+			"in": "abcdefghjklſ",
+			"out": "ABCD-EFGH-JKLS"
+		},
+		{
+			"in": "ABCD-EFGH-JKLＭ",
+			"out": ""
+		},
+		{
+			"in": "ABCD-EFGH-JKLı",
+			"out": ""
+		},
+		{
+			"in": "ABCD-EFGH-JK😀M",
+			"out": ""
+		},
+		{
+			"in": "zzzz-zzzz-zzzz",
+			"out": "ZZZZ-ZZZZ-ZZZZ"
+		},
+		{
+			"in": "QRST-UVWX-YZAB",
+			"out": "QRST-UVWX-YZAB"
+		}
+	],
+	"clean_ledger": [
+		{
+			"in": "[{\"d\": 5, \"kind\": \"daily\", \"at\": 3, \"bal\": 9}, {\"x\": 1}, \"no\"]",
+			"out": "[{\"at\":3,\"bal\":9,\"d\":5,\"kind\":\"daily\",\"ref\":\"\"}]"
+		},
+		{
+			"in": "[{\"d\": 10, \"w\": 0, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 1764950400000, \"bal\": 10}, {\"d\": -5, \"w\": -2, \"kind\": \"fee\", \"ref\": \"0123456789abcdef\", \"at\": 1764950460123, \"bal\": 5}]",
+			"out": "[{\"at\":1764950400000,\"bal\":10,\"d\":10,\"kind\":\"bonus\",\"ref\":\"\"},{\"at\":1764950460123,\"bal\":5,\"d\":-5,\"kind\":\"fee\",\"ref\":\"0123456789abcdef\"}]"
+		},
+		{
+			"in": "[{\"d\": \"7\", \"kind\": \"daily\", \"at\": \"1.5e3\", \"bal\": true}]",
+			"out": "[{\"at\":1,\"bal\":1,\"d\":7,\"kind\":\"daily\",\"ref\":\"\"}]"
+		},
+		{
+			"in": "[{\"d\": 2.9, \"kind\": \"fee\", \"ref\": \"t1\", \"at\": 1764950400000.75, \"bal\": -3.7}]",
+			"out": "[{\"at\":1764950400000,\"bal\":-3,\"d\":2,\"kind\":\"fee\",\"ref\":\"t1\"}]"
+		},
+		{
+			"in": "[{\"d\": -2.9, \"kind\": \"prize\", \"at\": -1.5}]",
+			"out": "[{\"at\":-1,\"bal\":0,\"d\":-2,\"kind\":\"prize\",\"ref\":\"\"}]"
+		},
+		{
+			"in": "[{\"d\": false, \"kind\": \"\", \"ref\": \"\", \"at\": false, \"bal\": \"12abc\"}]",
+			"out": "[{\"at\":0,\"bal\":12,\"d\":0,\"kind\":\"\",\"ref\":\"\"}]"
+		},
+		{
+			"in": "[{\"d\": 1, \"kind\": \"recover_in\"}]",
+			"out": "[{\"at\":0,\"bal\":0,\"d\":1,\"kind\":\"recover_in\",\"ref\":\"\"}]"
+		},
+		{
+			"in": "[{\"d\": 1}, {\"kind\": \"daily\"}, {\"kind\": \"daily\", \"d\": 1, \"extra\": [1, 2]}]",
+			"out": "[{\"at\":0,\"bal\":0,\"d\":1,\"kind\":\"daily\",\"ref\":\"\"}]"
+		},
+		{
+			"in": "[[1, 2], 5, null, true, {\"d\": 1, \"kind\": \"a\"}]",
+			"out": "[{\"at\":0,\"bal\":0,\"d\":1,\"kind\":\"a\",\"ref\":\"\"}]"
+		},
+		{
+			"in": "[{\"d\": 9007199254740993, \"kind\": \"admin\", \"at\": 1e15, \"bal\": 123456789012345}]",
+			"out": "[{\"at\":1000000000000000,\"bal\":123456789012345,\"d\":9007199254740992,\"kind\":\"admin\",\"ref\":\"\"}]"
+		},
+		{
+			"in": "[]",
+			"out": "[]"
+		},
+		{
+			"in": "{\"d\": 1, \"kind\": \"daily\"}",
+			"out": "[]"
+		},
+		{
+			"in": "\"ledger\"",
+			"out": "[]"
+		},
+		{
+			"in": "5",
+			"out": "[]"
+		},
+		{
+			"in": "null",
+			"out": "[]"
+		}
+	],
+	"keep_recovery": [
+		{
+			"bak": null,
+			"code": "ABCD-EFGH-JKLM",
+			"id": "0123456789abcdef0123456789abcdef",
+			"ok": true,
+			"text": "{\n\t\"code\": \"ABCD-EFGH-JKLM\",\n\t\"id\": \"0123456789abcdef0123456789abcdef\"\n}"
+		},
+		{
+			"bak": "{\n\t\"code\": \"ABCD-EFGH-JKLM\",\n\t\"id\": \"0123456789abcdef0123456789abcdef\"\n}",
+			"code": "ÄÖ \"q\" \\ é/€",
+			"id": "x/y",
+			"ok": true,
+			"text": "{\n\t\"code\": \"ÄÖ \\\"q\\\" \\\\ é/€\",\n\t\"id\": \"x/y\"\n}"
+		},
+		{
+			"bak": "{\n\t\"code\": \"ÄÖ \\\"q\\\" \\\\ é/€\",\n\t\"id\": \"x/y\"\n}",
+			"code": "",
+			"id": "",
+			"ok": true,
+			"text": "{\n\t\"code\": \"\",\n\t\"id\": \"\"\n}"
+		},
+		{
+			"bak": "{\n\t\"code\": \"\",\n\t\"id\": \"\"\n}",
+			"code": "A\nB C",
+			"id": "tab\there",
+			"ok": true,
+			"text": "{\n\t\"code\": \"A\\nB C\",\n\t\"id\": \"tab\\there\"\n}"
+		}
+	],
+	"kept_recovery": [
+		{
+			"kept_recovery": {
+				"": "",
+				"0123456789abcdef0123456789abcdef": "",
+				"2d33ecef4c6207ffbef52a4bcd514cac": "QRST-UVWX-YZAB"
+			},
+			"main": "{\n\t\"code\": \"QRST-UVWX-YZAB\",\n\t\"id\": \"2d33ecef4c6207ffbef52a4bcd514cac\"\n}"
+		},
+		{
+			"kept_recovery": {
+				"abc": "ABCD-EFGH-JKLM"
+			},
+			"main_hex": "efbbbf7b22636f6465223a2022414243442d454647482d4a4b4c4d222c20226964223a2022616263227d"
+		},
+		{
+			"kept_recovery": {
+				"abc": "C"
+			},
+			"main": "{\"code\": \"C\", \"id\": \"abc\", \"newer\": {\"by\": \"a later version\"}}"
+		},
+		{
+			"kept_recovery": {
+				"abc": ""
+			},
+			"main": "{\"code\": 5, \"id\": \"abc\"}"
+		},
+		{
+			"kept_recovery": {
+				"abc": ""
+			},
+			"main": "{\"id\": \"abc\"}"
+		},
+		{
+			"kept_recovery": {
+				"": "",
+				"abc": ""
+			},
+			"main": "{\"code\": \"C\"}"
+		},
+		{
+			"kept_recovery": {
+				"abc": ""
+			},
+			"main": "{\"code\": \"\", \"id\": \"abc\"}"
+		},
+		{
+			"bak": "{\"code\": \"ABCD-EFGH-JKLM\", \"id\": \"abc\"}",
+			"kept_recovery": {
+				"abc": "ABCD-EFGH-JKLM",
+				"x": ""
+			},
+			"main": "{"
+		},
+		{
+			"bak": "{\"code\": \"ABCD-EFGH-JKLM\", \"id\": \"abc\"}",
+			"kept_recovery": {
+				"abc": "ABCD-EFGH-JKLM"
+			},
+			"main": "[1, 2]"
+		},
+		{
+			"bak": "{\"code\": \"ABCD-EFGH-JKLM\", \"id\": \"abc\"}",
+			"kept_recovery": {
+				"abc": "ABCD-EFGH-JKLM"
+			},
+			"main": ""
+		},
+		{
+			"bak": "nope",
+			"kept_recovery": {
+				"abc": ""
+			},
+			"main": "\"text\""
+		},
+		{
+			"bak": "{\"code\": \"ABCD-EFGH-JKLM\", \"id\": \"abc\"}",
+			"kept_recovery": {
+				"abc": "ABCD-EFGH-JKLM"
+			}
+		},
+		{
+			"bak": "{\"code\": \"ABCD-EFGH-JKLM\", \"id\": \"abc\"}",
+			"kept_recovery": {
+				"abc": "QRST-UVWX-YZAB"
+			},
+			"main": "{\"code\": \"QRST-UVWX-YZAB\", \"id\": \"abc\"}"
+		},
+		{
+			"kept_recovery": {
+				"x/y": "ÄÖ \"q\" \\ é"
+			},
+			"main": "{\"code\": \"ÄÖ \\\"q\\\" \\\\ é\", \"id\": \"x/y\"}"
+		},
+		{
+			"kept_recovery": {
+				"abc": ""
+			}
+		}
+	],
+	"ledger_word": [
+		{
+			"in": "start",
+			"out": "WELCOME COINS"
+		},
+		{
+			"in": "daily",
+			"out": "DAILY COINS"
+		},
+		{
+			"in": "fee",
+			"out": "ENTRY FEE"
+		},
+		{
+			"in": "refund",
+			"out": "REFUND"
+		},
+		{
+			"in": "prize",
+			"out": "PRIZE"
+		},
+		{
+			"in": "recover_out",
+			"out": "MOVED TO A NEW PHONE"
+		},
+		{
+			"in": "recover_in",
+			"out": "RESTORED WITH A CODE"
+		},
+		{
+			"in": "admin",
+			"out": "CORRECTION"
+		},
+		{
+			"in": "buy",
+			"out": "BOUGHT COINS"
+		},
+		{
+			"in": "withdraw",
+			"out": "WITHDRAWAL"
+		},
+		{
+			"in": "withdraw_back",
+			"out": "WITHDRAWAL RETURNED"
+		},
+		{
+			"in": "test",
+			"out": "TEST COINS"
+		},
+		{
+			"in": "bonus",
+			"out": "WELCOME BONUS"
+		},
+		{
+			"in": "admin_bonus",
+			"out": "BONUS"
+		},
+		{
+			"in": "gift",
+			"out": "GIFT"
+		},
+		{
+			"in": "writeoff",
+			"out": "REMOVED"
+		},
+		{
+			"in": "odd",
+			"out": "ODD"
+		},
+		{
+			"in": "",
+			"out": ""
+		},
+		{
+			"in": "Prize",
+			"out": "PRIZE"
+		},
+		{
+			"in": "new_kind 2",
+			"out": "NEW_KIND 2"
+		},
+		{
+			"in": "straße",
+			"out": "STRAßE"
+		},
+		{
+			"in": "ıi",
+			"out": "II"
+		},
+		{
+			"in": "ǆ",
+			"out": "Ǆ"
+		},
+		{
+			"in": "ſ",
+			"out": "S"
+		},
+		{
+			"in": "ﬁ",
+			"out": "ﬁ"
+		},
+		{
+			"in": "émigré",
+			"out": "ÉMIGRÉ"
+		},
+		{
+			"in": "x\ny",
+			"out": "X\nY"
+		}
+	],
+	"pin": "19eeff1",
+	"restore_row": [
+		{
+			"from": 1000,
+			"in": "[{\"d\": -10, \"kind\": \"bonus\", \"ref\": \"00000000000000000000000000000000\", \"at\": 1005, \"bal\": 10}, {\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"00000000000000000000000000000000\", \"at\": 1005, \"bal\": 20}]",
+			"out": "{\"at\":1005,\"bonus_back\":10,\"ref\":\"00000000000000000000000000000000\"}"
+		},
+		{
+			"from": 1000,
+			"in": "[{\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"00000000000000000000000000000000\", \"at\": 1005, \"bal\": 20}]",
+			"out": "{\"at\":1005,\"bonus_back\":0,\"ref\":\"00000000000000000000000000000000\"}"
+		},
+		{
+			"from": 1000,
+			"in": "[{\"d\": -10, \"kind\": \"bonus\", \"ref\": \"11111111111111111111111111111111\", \"at\": 1005, \"bal\": 10}, {\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"00000000000000000000000000000000\", \"at\": 1005, \"bal\": 20}]",
+			"out": "{\"at\":1005,\"bonus_back\":0,\"ref\":\"00000000000000000000000000000000\"}"
+		},
+		{
+			"from": 1006,
+			"in": "[{\"d\": -10, \"kind\": \"bonus\", \"ref\": \"00000000000000000000000000000000\", \"at\": 1005, \"bal\": 10}, {\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"00000000000000000000000000000000\", \"at\": 1005, \"bal\": 20}]",
+			"out": "{}"
+		},
+		{
+			"from": 1005,
+			"in": "[{\"d\": -10, \"kind\": \"bonus\", \"ref\": \"00000000000000000000000000000000\", \"at\": 1005, \"bal\": 10}, {\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"00000000000000000000000000000000\", \"at\": 1005, \"bal\": 20}]",
+			"out": "{\"at\":1005,\"bonus_back\":10,\"ref\":\"00000000000000000000000000000000\"}"
+		},
+		{
+			"from": 0,
+			"in": "[{\"d\": -10, \"kind\": \"bonus\", \"ref\": \"00000000000000000000000000000000\", \"at\": 1004, \"bal\": 10}, {\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"00000000000000000000000000000000\", \"at\": 1005, \"bal\": 20}]",
+			"out": "{\"at\":1005,\"bonus_back\":0,\"ref\":\"00000000000000000000000000000000\"}"
+		},
+		{
+			"from": 0,
+			"in": "[{\"d\": -10, \"kind\": \"bonus\", \"ref\": \"00000000000000000000000000000000\", \"at\": 2000, \"bal\": 10}, {\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"00000000000000000000000000000000\", \"at\": 2000, \"bal\": 20}, {\"d\": -10, \"kind\": \"bonus\", \"ref\": \"11111111111111111111111111111111\", \"at\": 1500, \"bal\": 10}, {\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"11111111111111111111111111111111\", \"at\": 1500, \"bal\": 20}]",
+			"out": "{\"at\":2000,\"bonus_back\":10,\"ref\":\"00000000000000000000000000000000\"}"
+		},
+		{
+			"from": 0,
+			"in": "[{\"d\": -10, \"kind\": \"bonus\", \"ref\": \"00000000000000000000000000000000\", \"at\": 1005, \"bal\": 10}, {\"d\": -10, \"kind\": \"bonus\", \"ref\": \"00000000000000000000000000000000\", \"at\": 1005, \"bal\": 10}, {\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"00000000000000000000000000000000\", \"at\": 1005, \"bal\": 20}]",
+			"out": "{\"at\":1005,\"bonus_back\":10,\"ref\":\"00000000000000000000000000000000\"}"
+		},
+		{
+			"from": 0,
+			"in": "[{\"d\": -3, \"kind\": \"bonus\", \"ref\": \"00000000000000000000000000000000\", \"at\": 1005, \"bal\": 1}, {\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"00000000000000000000000000000000\", \"at\": 1005, \"bal\": 20}]",
+			"out": "{\"at\":1005,\"bonus_back\":3,\"ref\":\"00000000000000000000000000000000\"}"
+		},
+		{
+			"from": 0,
+			"in": "[{\"d\": 0, \"kind\": \"bonus\", \"ref\": \"00000000000000000000000000000000\", \"at\": 1005, \"bal\": 1}, {\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"00000000000000000000000000000000\", \"at\": 1005, \"bal\": 20}]",
+			"out": "{\"at\":1005,\"bonus_back\":0,\"ref\":\"00000000000000000000000000000000\"}"
+		},
+		{
+			"from": 0,
+			"in": "[{\"d\": 10, \"kind\": \"bonus\", \"ref\": \"\", \"at\": 1, \"bal\": 10}]",
+			"out": "{}"
+		},
+		{
+			"from": 0,
+			"in": "[]",
+			"out": "{}"
+		},
+		{
+			"from": 0,
+			"in": "[\"x\", 7, {\"d\": 10, \"kind\": \"recover_in\", \"ref\": \"00000000000000000000000000000000\", \"at\": 3, \"bal\": 20}]",
+			"out": "{\"at\":3,\"bonus_back\":0,\"ref\":\"00000000000000000000000000000000\"}"
+		}
+	],
+	"source": "scripts/server_api.gd"
+}

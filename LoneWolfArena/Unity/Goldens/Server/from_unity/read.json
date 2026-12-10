@@ -1,0 +1,172 @@
+{
+	"godot": "4.7.2",
+	"pin": "19eeff1",
+	"read": [
+		{
+			"file": "server_recovery.json",
+			"fn": "kept_recovery",
+			"out": "QRST-UVWX-YZAB"
+		},
+		{
+			"file": "server_recovery.json",
+			"fn": "kept_recovery",
+			"out": ""
+		},
+		{
+			"file": "server_recovery_text.json",
+			"fn": "kept_recovery",
+			"out": "ÄÖ \"q\" \\ é/€ A\nB C\ttab ✓ 😀"
+		},
+		{
+			"file": "server_recovery_newer.json",
+			"fn": "kept_recovery",
+			"out": "ABCD-EFGH-JKLM"
+		},
+		{
+			"file": "server_recovery.json",
+			"fn": "read_json",
+			"out": "{\"code\":\"QRST-UVWX-YZAB\",\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\"}"
+		},
+		{
+			"file": "server_recovery.json.bak",
+			"fn": "read_json",
+			"out": "{\"code\":\"ABCD-EFGH-JKLM\",\"id\":\"0123456789abcdef0123456789abcdef\"}"
+		},
+		{
+			"file": "server_recovery_newer.json",
+			"fn": "read_json",
+			"out": "{\"code\":\"ABCD-EFGH-JKLM\",\"id\":\"abc\",\"newer\":{\"by\":\"a later version\",\"n\":3.0}}"
+		},
+		{
+			"file": "server_bonus.json",
+			"fn": "bonus_seen",
+			"out": true
+		},
+		{
+			"file": "server_bonus.json",
+			"fn": "bonus_seen",
+			"out": false
+		},
+		{
+			"file": "server_bonus.json.bak",
+			"fn": "bonus_seen",
+			"out": true
+		},
+		{
+			"file": "server_bonus_newer.json",
+			"fn": "bonus_seen",
+			"out": true
+		},
+		{
+			"file": "server_bonus_newer.json",
+			"fn": "read_json",
+			"out": "{\"at\":9007199254740991.0,\"by\":[\"x\",true],\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\"}"
+		},
+		{
+			"file": "server_bonus_newer.json.bak",
+			"fn": "read_json",
+			"out": "{\"at\":1.0,\"by\":[\"x\",true],\"id\":\"abc\"}"
+		},
+		{
+			"file": "server_last_order.json",
+			"fn": "kept_orders",
+			"out": "[{\"at\":1796484327699,\"coins\":50,\"inr\":\"50.50\",\"oid\":\"WA76543210FEDCBA9876543210\",\"pack\":\"p50\",\"state\":\"pending\"},{\"at\":1796484327693,\"coins\":10,\"inr\":\"10.00\",\"oid\":\"WA0123456789ABCDEF01234567\",\"pack\":\"p10\",\"state\":\"paid\"}]"
+		},
+		{
+			"file": "server_last_order.json.bak",
+			"fn": "kept_orders",
+			"out": "[{\"at\":1796484327699,\"coins\":50,\"inr\":\"50.50\",\"oid\":\"WA76543210FEDCBA9876543210\",\"pack\":\"p50\",\"state\":\"pending\"},{\"at\":1796484327693,\"coins\":10,\"inr\":\"10.00\",\"oid\":\"WA0123456789ABCDEF01234567\",\"pack\":\"p10\",\"state\":\"pending\"}]"
+		},
+		{
+			"file": "server_last_order.json",
+			"fn": "kept_orders",
+			"out": "[{\"at\":1796484327699,\"coins\":50,\"inr\":\"50.50\",\"oid\":\"WA76543210FEDCBA9876543210\",\"pack\":\"p50\",\"state\":\"pending\"}]"
+		},
+		{
+			"file": "server_last_order_text.json",
+			"fn": "kept_orders",
+			"out": "[{\"at\":1796484327793,\"coins\":5,\"inr\":\"4.50\",\"oid\":\"WAé\\\"q\\\"\\\\/€😀00000000000000000007\",\"pack\":\"pé €\\n 😀\\t\",\"state\":\"pending\"}]"
+		},
+		{
+			"file": "server_last_order_newer.json",
+			"fn": "kept_orders",
+			"out": "[{\"at\":1796484327793,\"coins\":100,\"inr\":\"100.00\",\"oid\":\"WA00000000000000000000000A\",\"pack\":\"p100\",\"state\":\"pending\"}]"
+		},
+		{
+			"file": "server_last_order_112.json",
+			"fn": "kept_orders",
+			"out": "[{\"at\":1796484327893,\"coins\":500,\"inr\":\"500.00\",\"oid\":\"WA00000000000000000000000C\",\"pack\":\"p500\",\"state\":\"pending\"},{\"at\":1796484327893,\"coins\":100,\"inr\":\"100.00\",\"oid\":\"WA00000000000000000000000B\",\"pack\":\"p100\",\"state\":\"pending\"}]"
+		},
+		{
+			"file": "server_last_order.json",
+			"fn": "read_json",
+			"out": "{\"orders\":[{\"at\":1796484327699.0,\"coins\":50.0,\"inr\":\"50.50\",\"oid\":\"WA76543210FEDCBA9876543210\",\"pack\":\"p50\",\"state\":\"pending\"},{\"at\":1796484327693.0,\"coins\":10.0,\"inr\":\"10.00\",\"oid\":\"WA0123456789ABCDEF01234567\",\"pack\":\"p10\",\"state\":\"paid\"}],\"v\":2.0}"
+		},
+		{
+			"file": "server_last_order_newer.json",
+			"fn": "read_json",
+			"out": "{\"later\":{\"by\":\"a later version\",\"n\":3.0},\"orders\":[{\"at\":1796484327793.0,\"coins\":100.0,\"inr\":\"100.00\",\"oid\":\"WA00000000000000000000000A\",\"pack\":\"p100\",\"state\":\"pending\"}],\"v\":2.0}"
+		},
+		{
+			"file": "server_last_order_112.json",
+			"fn": "read_json",
+			"out": "{\"orders\":[{\"at\":1796484327893.0,\"coins\":500.0,\"inr\":\"500.00\",\"oid\":\"WA00000000000000000000000C\",\"pack\":\"p500\",\"state\":\"pending\"},{\"at\":1796484327893.0,\"coins\":100.0,\"inr\":\"100.00\",\"oid\":\"WA00000000000000000000000B\",\"pack\":\"p100\",\"state\":\"pending\"}],\"v\":2.0}"
+		},
+		{
+			"file": "restore_copy.txt",
+			"fn": "open_blob",
+			"out": "{\"err\":\"\",\"fields\":{\"at\":1764990000000,\"avatar\":\"wolf\",\"banner\":\"hive\",\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"install\":\"0f1e2d3c4b5a69788796a5b4c3d2e1f0\",\"kills\":30,\"matches\":12,\"name\":\"WOLFIE\",\"outfit\":\"default\",\"wins\":7,\"xp\":4321}}"
+		},
+		{
+			"file": "restore_copy.txt",
+			"fn": "open_blob",
+			"out": "{\"err\":\"bad\",\"fields\":{}}"
+		},
+		{
+			"file": "restore_copy.txt",
+			"fn": "open_blob",
+			"out": "{\"err\":\"bad\",\"fields\":{}}"
+		},
+		{
+			"file": "restore_copy_text.txt",
+			"fn": "open_blob",
+			"out": "{\"err\":\"\",\"fields\":{\"at\":1764990000000,\"avatar\":\"wolf\",\"banner\":\"hive\",\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"install\":\"éé ✓\",\"kills\":30,\"matches\":12,\"name\":\"José \\\"q\\\" \\\\ € 😀 A\\nB C\\ttab /\",\"outfit\":\"\",\"wins\":7,\"xp\":4321}}"
+		},
+		{
+			"file": "restore_copy_max.txt",
+			"fn": "open_blob",
+			"out": "{\"err\":\"\",\"fields\":{\"at\":9007199254740991,\"avatar\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"banner\":\"hive\",\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"install\":\"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\",\"kills\":1000000000,\"matches\":1000000000,\"name\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"outfit\":\"default\",\"wins\":1000000000,\"xp\":1000000000}}"
+		},
+		{
+			"file": "restore_copy_mark.txt",
+			"fn": "open_blob",
+			"out": "{\"err\":\"\",\"fields\":{\"at\":1764990000000,\"shared\":true}}"
+		},
+		{
+			"file": "restore_copy_rounds.txt",
+			"fn": "open_blob",
+			"out": "{\"err\":\"\",\"fields\":{\"at\":1764990000000,\"avatar\":\"wolf\",\"banner\":\"hive\",\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"install\":\"0f1e2d3c4b5a69788796a5b4c3d2e1f0\",\"kills\":30,\"matches\":12,\"name\":\"WOLFIE\",\"outfit\":\"default\",\"wins\":7,\"xp\":4321}}"
+		},
+		{
+			"file": "restore_copy_rounds.txt",
+			"fn": "open_blob",
+			"out": "{\"err\":\"bad\",\"fields\":{}}"
+		},
+		{
+			"file": "restore_copy_other.txt",
+			"fn": "open_blob",
+			"out": "{\"err\":\"\",\"fields\":{\"at\":1764990000000,\"avatar\":\"wolf\",\"banner\":\"hive\",\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"install\":\"0f1e2d3c4b5a69788796a5b4c3d2e1f0\",\"kills\":30,\"matches\":12,\"name\":\"WOLFIE\",\"outfit\":\"default\",\"wins\":7,\"xp\":4321}}"
+		},
+		{
+			"file": "restore_copy_other.txt",
+			"fn": "open_blob",
+			"out": "{\"err\":\"bad\",\"fields\":{}}"
+		},
+		{
+			"file": "restore_copy_vt.txt",
+			"fn": "open_blob",
+			"out": "{\"err\":\"bad\",\"fields\":{}}"
+		}
+	],
+	"source": "scripts/server_api.gd, autoload/game.gd, scripts/device_restore.gd"
+}

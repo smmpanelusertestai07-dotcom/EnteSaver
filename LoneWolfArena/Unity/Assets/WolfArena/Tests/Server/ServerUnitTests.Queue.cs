@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using WolfArena.Core;
+using WolfArena.Save;
 
 namespace WolfArena.Server.Tests
 {
@@ -9,34 +10,49 @@ namespace WolfArena.Server.Tests
     /// _closed, _blocked, _polling, _cfg_fetch, _cfg_closed, _cfg_bad. The fixture is the Godot file's: a fake
     /// transport answering each request at once from its answers (none left: no answer) and keeping what was
     /// sent (FakeHttp), this phone's identity (TestCloud; a Cloud with no key: HasKey false), the lobby on screen
-    /// or not (ShownServer: ShownForTests). The client talks to a test server (LW_SERVER_URL), as nothing but
-    /// GET /v1/status leaves for the live one while ServerConfig.LiveWrites is off (ServerQueueTests).
+    /// or not (ShownServer: ShownForTests), and the user:// folder (MemoryFiles: the recovery code, the welcome
+    /// bonus and the orders in files of the tests' own). The client talks to a test server (LW_SERVER_URL), as
+    /// nothing but GET /v1/status leaves for the live one while ServerConfig.LiveWrites is off (ServerQueueTests).
     /// A check that needs a function of a later step comes with that step (Tools/ported_from/server.txt): there,
     /// a call it makes is the same call made with Request.
     /// </summary>
     public partial class ServerUnitTests
     {
         const string TestServer = "http://127.0.0.1:47841";
+        const string RECOVERY_TEST = "user://server_unit_recovery.json";
+        const string CODE = "ABCD-EFGH-JKLM";
+        const string ORDER_TEST = "user://server_unit_order.json";
+        const string OID = "WA0123456789ABCDEF01234567";
+        const string BONUS_TEST = "user://server_unit_bonus.json";
 
         FakeHttp http;
         TestCloud cloud;
         TestClock clock;
+        MemoryFiles files;
+        TestLog log;
         bool shown;
 
-        /// _api(shown, cfg): a fresh client on the fake transport, signing with `cloud`. The runtime settings are
-        /// held still (no GET /v1/status from Process) unless `cfg`. Its deferred check of kept orders (hello's
-        /// check_orders, STEP 2b) never runs here, as in Godot, whose tests free the client before it would.
-        ServerApi Api(bool shownServer = false, bool cfg = false)
+        /// _api(shown, cfg): a fresh client on the fake transport, signing with `cloud`, its files of the tests' own
+        /// (recovery_path, bonus_path) in a user:// folder of its own. The runtime settings are held still (no
+        /// GET /v1/status from Process) unless `cfg`. Its deferred check of kept orders (hello's check_orders) never
+        /// runs here, as in Godot, whose tests free the client before it would; and it is not in the app's frame loop
+        /// (InTree false: Godot's tests' client is in no tree), so check_orders asks its orders one right after the
+        /// other. `game`: the GameState it cleans players' names with (Game.clean_name: STEP 2c's CARDs and pages; none
+        /// otherwise: HelloBody's name is then "PLAYER").
+        ServerApi Api(bool shownServer = false, bool cfg = false, GameState game = null)
         {
             http = new FakeHttp();
             cloud = new TestCloud();
             clock = new TestClock();
+            files = new MemoryFiles();
+            log = new TestLog();
             shown = true;
-            var api = new ServerApi(http, clock, null, null, new TestLog()) { Cloud = cloud };
+            var api = new ServerApi(http, clock, files, game, log) { Cloud = cloud, RecoveryPath = RECOVERY_TEST, BonusPath = BONUS_TEST };
             api.ShownForTests = shownServer ? (System.Func<bool>)(() => shown) : () => false;
             if (!cfg)
                 api.CfgT = 1.0e9;
             api.OrdersChecked = true;
+            api.InTree = false;
             return api;
         }
 
@@ -51,7 +67,6 @@ namespace WolfArena.Server.Tests
         [Test]
         public void Signing()
         {
-            Golden.NeedRuntime();
             using var env = new ServerUrlEnv(TestServer);
             ServerApi api = Api();
             http.Answer(200, Dict("ok", true, "coins", 5L));
@@ -84,35 +99,39 @@ namespace WolfArena.Server.Tests
             Assert.That(http.Sent.Count == 0 && said.Count == 1 && said[0] == "no net", Is.True, "server: without a key nothing is sent (answered as no answer)");
         }
 
-        /// _retries: 401 "hello" -> hello, then the call once more (never twice); 409 "ts" -> a newer time, once more;
-        /// no answer is "net". (Godot asks /v1/me with fetch_me, here with Request: fetch_me, and what a first hello's
-        /// fresh account and recovery code do, are STEP 2a's: this hello's answer is an account's next one.)
+        /// _retries: 401 "hello" -> hello, then the call once more (never twice); a first hello's new account (fresh):
+        /// its ledger read, its recovery code kept; 409 "ts" -> a newer time, once more; no answer is "net".
         [Test]
         public void Retries()
         {
-            Golden.NeedRuntime();
             using var env = new ServerUrlEnv(TestServer);
             ServerApi api = Api();
+            api.DropRecovery(RECOVERY_TEST);
             var got = new List<string>();
-            GDict helloOk = Dict("ok", true, "id", cloud.MyId, "coins", 200L, "fresh", false, "recovery", "", "daily", 50L, "now", 1L);
+            GDict helloOk = Dict("ok", true, "id", cloud.MyId, "coins", 200L, "fresh", true, "recovery", CODE, "daily", 50L, "now", 1L);
             http.Answer(401, Dict("ok", false, "err", "hello"));
             http.Answer(200, helloOk);
             http.Answer(200, Dict("ok", true, "coins", 200L, "ledger", List(), "now", 2L));
-            api.Request("GET", "/v1/me", null, Into(got));
+            http.Answer(200, Dict("ok", true, "coins", 200L, "ledger", List(), "now", 3L));
+            api.FetchMe(Into(got));
             var paths = http.Sent.ConvertAll(PathOf);
             Assert.That(paths.Count >= 3 && paths[0] == "/v1/me" && paths[1] == ServerApi.HELLO_PATH && paths[2] == "/v1/me" && got.Count == 1 && got[0] == "ok ", Is.True,
                 "server: 401 hello -> hello, then the call once more (" + string.Join(", ", paths) + ")");
+            Assert.That(paths.Count == 4 && paths[3] == "/v1/me", Is.True, "server: a new account (fresh): its ledger read too (the welcome bonus)");
             var hb = http.Sent.Count > 1 ? GodotJson.ParseString(http.Sent[1].Body) as GDict : null;
             Assert.That(hb != null && GV.Str(hb.Get("pk", "")) == cloud.PublicKeyPem() && hb.Has("name") && hb.Has("ver"), Is.True,
                 "server: hello carries the public key, the name and the version");
-            Assert.That(api.HelloOk && api.Coins == 200 && api.Daily == 50, Is.True, "server: hello's coins, fresh and daily coins are kept");
+            Assert.That(api.HelloOk && api.Fresh && api.Coins == 200 && api.Daily == 50, Is.True, "server: hello's coins, fresh and daily coins are kept");
+            Assert.That(api.KeptRecovery(cloud.MyId, RECOVERY_TEST), Is.EqualTo(CODE), "server: the first hello's recovery code is kept on this phone");
             got.Clear();
             http.Sent.Clear();
+            GDict helloAgain = helloOk.Duplicate();
+            helloAgain["fresh"] = false;
             http.Answer(401, Dict("ok", false, "err", "hello"));
-            http.Answer(200, helloOk);
+            http.Answer(200, helloAgain);
             http.Answer(401, Dict("ok", false, "err", "hello"));
             http.Answer(200, Dict("ok", true));
-            api.Request("GET", "/v1/me", null, Into(got));
+            api.FetchMe(Into(got));
             Assert.That(http.Sent.Count == 3 && got.Count == 1 && got[0] == "no hello", Is.True, "server: a second 401 is an answer, not another hello");
             got.Clear();
             http.Clear();
@@ -137,12 +156,11 @@ namespace WolfArena.Server.Tests
                 "server: no answer is \"net\": SERVER NOT REACHABLE");
         }
 
-        /// _closed: 403 "closed": the account closed, the calls waiting answered "closed", nothing sent any more.
-        /// (Its DELETE MY DATA part, forget then a new account's hello: STEP 2a.)
+        /// _closed: 403 "closed": the account closed, the calls waiting answered "closed", nothing sent any more until
+        /// DELETE MY DATA (a new key): then hello again.
         [Test]
         public void Closed()
         {
-            Golden.NeedRuntime();
             using var env = new ServerUrlEnv(TestServer);
             ServerApi api = Api(true);
             api.HelloOk = true;
@@ -159,6 +177,11 @@ namespace WolfArena.Server.Tests
             api.Hello();
             api.Request("GET", "/v1/me", null, Into(got));
             Assert.That(http.Sent.Count == 1 && got.Count == 3 && got[2] == "no closed" && !api.Reachable(), Is.True, "server: closed: nothing is sent any more");
+            api.Forget();
+            http.Answer(200, Dict("ok", true, "coins", 0L, "fresh", true, "recovery", "", "daily", 0L));
+            api.Process(1.5);
+            Assert.That(!api.Closed && http.Sent.Count == 3 && PathOf(http.Sent[1]) == ServerApi.HELLO_PATH && PathOf(http.Sent[2]) == "/v1/me", Is.True,
+                "server: DELETE MY DATA (a new key): hello again (a new account: its ledger read)");
         }
 
         /// _blocked: 403 "blocked" (the admin panel's BLOCK; UNBLOCK opens the account again): closed as for
@@ -167,7 +190,6 @@ namespace WolfArena.Server.Tests
         [Test]
         public void Blocked()
         {
-            Golden.NeedRuntime();
             using var env = new ServerUrlEnv(TestServer);
             ServerApi api = Api(true);
             api.HelloOk = true;
@@ -215,7 +237,6 @@ namespace WolfArena.Server.Tests
         [Test]
         public void Polling()
         {
-            Golden.NeedRuntime();
             Assert.That(ServerApi.ShouldPoll(true, true, true) && !ServerApi.ShouldPoll(false, true, true) && !ServerApi.ShouldPoll(true, false, true)
                 && !ServerApi.ShouldPoll(true, true, false), Is.True, "server: the lobby's poll needs the lobby shown, the focus and the key");
             using var env = new ServerUrlEnv(TestServer);
@@ -259,7 +280,7 @@ namespace WolfArena.Server.Tests
         [Test]
         public void CfgFetch()
         {
-            Golden.NeedRuntime();
+            Golden.NeedMath();
             using var env = new ServerUrlEnv(TestServer);
             ServerApi api = Api(true, true);
             api.Cloud = new TestCloud { HasKey = false };    // (no key: no hello, no poll; the settings are unsigned)
@@ -313,12 +334,10 @@ namespace WolfArena.Server.Tests
         }
 
         /// _cfg_closed: a call answered 503 "maintenance" or 403 "off": taken at once, the settings asked again soon
-        /// (at most once every CFG_SOON_S). (Godot sends its POST /v1/withdraw with withdraw(), STEP 2b: here with
-        /// Request, the same call.)
+        /// (at most once every CFG_SOON_S).
         [Test]
         public void CfgClosed()
         {
-            Golden.NeedRuntime();
             using var env = new ServerUrlEnv(TestServer);
             ServerApi api = Api(true, true);
             api.CfgT = 1.0e9;
@@ -340,7 +359,7 @@ namespace WolfArena.Server.Tests
                 "cfg: then the settings asked again soon (here: open again)");
             api.Cloud = cloud;
             http.Answer(403, Dict("ok", false, "err", "off", "what", "withdraw"));
-            api.Request("POST", "/v1/withdraw", Dict("upi", "name@bank", "amount", 100L), Into(got));
+            api.Withdraw("name@bank", 100, Into(got));
             Assert.That(got.Count == 2 && got[1] == "no off" && !api.Feature("withdraw") && api.Feature("buy") && api.ClosedWhy("withdraw") == ServerApi.OFF_TEXT["withdraw"]
                 && api.ClosedWhy("buy") == "" && ServerApi.WithdrawErr("off") == ServerApi.CLOSED_TEXT && api.Maintenance() == "", Is.True,
                 "cfg: 403 off: that part switched off at once, with its own sentence");
@@ -366,12 +385,12 @@ namespace WolfArena.Server.Tests
         }
 
         /// _cfg_bad: a 400 "bad" from a call that sends an entry fee, a pack or a withdraw amount the settings offer
-        /// (the owner may have taken it away): the settings asked again soon; from any other call: no refresh.
-        /// (pick_fee and pack_of over the new settings: STEP 2b; here the settings themselves.)
+        /// (the owner may have taken it away): said in plain words, the settings asked again soon; from any other call:
+        /// no refresh.
         [Test]
         public void CfgBad()
         {
-            Golden.NeedRuntime();
+            Golden.NeedMath();
             using var env = new ServerUrlEnv(TestServer);
             ServerApi api = Api(true, true);
             api.CfgT = 1.0e9;
@@ -392,10 +411,9 @@ namespace WolfArena.Server.Tests
             http.Answer(200, Dict("ok", true, "v", 2L, "cfg", Dict("fees", List(25L, 50L), "packs", List(Dict("id", "p25", "coins", 25L, "inr", 25L)))));
             int n = http.Sent.Count;
             api.Process(ServerApi.CFG_NOW_S + 0.1);
-            List<object> packs = api.Packs();
-            Assert.That(http.Sent.Count == n + 1 && PathOf(http.Sent[n]) == ServerApi.STATUS_PATH && Same(api.Fees(), List(25L, 50L)) && packs.Count == 1
-                && GV.Str(((GDict)packs[0])["id"]) == "p25" && GV.Int(((GDict)packs[0])["coins"]) == 25, Is.True,
-                "cfg: ... the new fees and packs taken (the pack p10 gone, p25 sold)");
+            Assert.That(http.Sent.Count == n + 1 && PathOf(http.Sent[n]) == ServerApi.STATUS_PATH && Same(api.Fees(), List(25L, 50L)) && api.PickFee(10) == 50
+                && api.PackOf("p10").IsEmpty() && GV.Int(api.PackOf("p25").Get("coins", 0L)) == 25, Is.True,
+                "cfg: ... the new fees and packs taken (a create page's fee 10 is picked again: 50; the pack p10 gone, p25 sold)");
             Assert.That(ServerApi.BuyErrText("bad") == "THIS PACK IS NOT SOLD RIGHT NOW: PICK ANOTHER ONE"
                 && ServerApi.FEE_GONE_TEXT == "THIS ENTRY FEE IS NOT OFFERED RIGHT NOW: PICK ONE AGAIN" && ServerApi.WithdrawErr("bad").Contains("AMOUNT")
                 && !ServerApi.BuyErrText("bad").Contains(ServerApi.NO_ANSWER), Is.True, "cfg: a pack or a fee taken away said in plain words, not SERVER NOT REACHABLE");
