@@ -1,0 +1,870 @@
+// autoload/audio.gd (pin 19eeff1) and the bus half of autoload/game.gd apply_settings: the game's sounds and music.
+// The data lane's. AppRoot's RegisterAudio makes the one Audio (Ensure) and registers it as IAudio.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using WolfArena.Core;
+using WolfArena.Save;
+
+namespace WolfArena.Game
+{
+    /// <summary>
+    /// audio.gd: sound effects and music, the sounds by their Godot names (the file stems of assets/audio,
+    /// copied by core to Resources/Audio and loaded by name). Godot's 14 AudioStreamPlayers on bus "SFX" for
+    /// Play, one for the music (bus "Music") and one for the ambience (bus "SFX"); PlayAt's AudioStreamPlayer3D
+    /// in the scene; game.gd's buses Master, Music, SFX and Voice with apply_settings' volumes.
+    ///
+    /// HOW IT SOUNDS LIKE GODOT (Godot 4.7.2 and this Unity measured, each with its own mixer's output captured:
+    /// Godot headless with AudioEffectCapture, its numbers in Goldens/Save/audio.json (make_audio.gd) that
+    /// Tests/Game/Audio/AudioTests holds this class to; Unity's Editor with OnAudioFilterRead on the listener,
+    /// Tests/App/AudioLevelTests):
+    ///  - A mono sound on a Godot AudioStreamPlayer comes out at full level in both channels; Unity puts a mono
+    ///    clip at pan 0 out at 0.707 (-3 dB) in each. So a 2D mono sound plays at sqrt(2) times its volume, and
+    ///    one that would need more than Unity's 1.0 (a 0 dB sound with the effects at 71% or more: the kill
+    ///    confirm, the stings, countdown_go) plays a stereo copy of its clip at its own volume. A stereo clip
+    ///    (the lobby music) comes out at full level in both.
+    ///  - PlayAt is Godot's AudioStreamPlayer3D as play_at sets it up (unit_size 8, max_distance, Godot's
+    ///    max_db +3 and panning 1.0, the project's 3D panning strength 0.5), heard from the camera as Godot hears
+    ///    it from the current Camera3D: the gain Gain3D(distance) (the inverse-distance law, faded linearly to
+    ///    nothing at max_distance) and the stereo pan Pan3D (constant power, R^2 - L^2 = 0.6 sin(azimuth), front
+    ///    and back alike, height ignored): Godot's left and right are the gain times Pan3D's. Unity's own 3D
+    ///    panner pans hard (a sound at the right is silent on the left, where Godot keeps 0.447), so a 3D sound
+    ///    plays as a 2D source whose volume and stereo pan this class sets every frame. Unity's pan law for a mono
+    ///    clip (L = sqrt((1 - p) / 2), R = sqrt((1 + p) / 2) of the volume) is Godot's 3D law with p = 0.6
+    ///    sin(azimuth) and the gain as the volume, which stops at Unity's 1.0. Godot's gain passes 1.0 for the
+    ///    player's own loud sounds (the camera is about 3.8 m from the player: with the effects at 90% the
+    ///    player's gunshot, +2 dB, is 1.23; a reload, heal_done or grenade throw, -4 dB, 1.16), for a gunshot
+    ///    within about 8 m and an explosion within about 10 m. A sound whose gain is above 1.0 when it starts plays
+    ///    the stereo copy of its clip instead: for a stereo clip Unity's pan is a balance (each channel stays on
+    ///    its own side; L = min(1, 1 - p), R = min(1, 1 + p) of the volume), so the volume is Godot's louder
+    ///    channel and the pan makes the other one (StereoOut): Godot's two channels, each up to 1.0. (Godot's
+    ///    loudest, max_db +3 straight ahead, is 0.999 in each.)
+    ///  - What Unity cannot do: more than 1.0 in a channel. The near channel of a loud sound off to one side
+    ///    (Godot: up to 1.26) stops at 1.0, the far one with it in Godot's ratio; a sound that started at 1.0 or
+    ///    less on its mono clip and gets louder while it plays (the effects turned up, the camera come closer)
+    ///    stops at 1.0. And Godot's distance filter (a high shelf of up to -24 dB above 5 kHz on far 3D sounds:
+    ///    Unity's AudioSource has none; far sounds are a little brighter).
+    ///  - Unity hears nothing without an AudioListener and the scenes have none (ProjectSetup's cameras), so
+    ///    this object's child "Ears" carries the app's one; where a scene brings its own, this one steps aside
+    ///    (every source here is 2D, so where the listener stands changes nothing).
+    /// </summary>
+    [DefaultExecutionOrder(10000)]   // LateUpdate after the scenes' scripts: 3D sounds hear where the camera is this frame
+    public sealed class Audio : MonoBehaviour, IAudio
+    {
+        /// <summary>audio.gd DIR "res://assets/audio/": the copies under Resources/Audio, same file names.</summary>
+        public const string DIR = "Audio/";
+
+        /// <summary>audio.gd LOOPING: these play on in a loop (Godot loops the stream: _make_looping).</summary>
+        public static readonly string[] LOOPING = { "lobby_music", "match_ambience", "heal" };
+
+        /// <summary>audio.gd _ready: 14 AudioStreamPlayers on bus "SFX" for play().</summary>
+        public const int PLAYERS = 14;
+
+        /// <summary>play_at's AudioStreamPlayer3D: unit_size 8.0 (play_at), max_db 3.0 (Godot's default).</summary>
+        public const double UNIT_SIZE = 8.0;
+        public const double MAX_DB = 3.0;
+
+        /// <summary>
+        /// Godot 4.7.2's stereo pan of an AudioStreamPlayer3D with panning_strength 1.0 under the project's
+        /// audio/general/3d_panning_strength 0.5 (project.godot leaves both at their defaults): the share of
+        /// power that moves to the near channel, R^2 - L^2 = PAN_DEPTH * sin(azimuth) (measured, 13 directions).
+        /// </summary>
+        public const double PAN_DEPTH = 0.6;
+
+        /// <summary>Godot's CMP_EPSILON in _get_attenuation_db: 1 / (distance / unit_size + CMP_EPSILON).</summary>
+        public const double CMP_EPSILON = 0.00001;
+
+        /// <summary>play_music / play_ambience: the fade in from -40 dB; duck_music's fade.</summary>
+        public const double FADE_FROM_DB = -40.0;
+        public const double MUSIC_FADE_S = 1.2;
+        public const double DUCK_FADE_S = 0.4;
+        public const double AMBIENCE_FADE_S = 1.5;
+
+        /// <summary>game.gd's buses (_setup_audio_buses: Music, SFX and Voice, each sent to Master).</summary>
+        public const string MASTER = "Master";
+        public const string MUSIC = "Music";
+        public const string SFX = "SFX";
+        public const string VOICE = "Voice";
+
+        /// <summary>A mono clip at pan 0 comes out of Unity's mixer at this in each channel (measured: -3 dB).</summary>
+        public const double UNITY_MONO_CENTRE = 0.70710678118654752;
+
+        /// <summary>
+        /// Whether a source is playing: AudioSource.isPlaying. Tests only may stand in for it (EditMode plays no
+        /// sound); put DefaultIsPlaying back after.
+        /// </summary>
+        public static Func<AudioSource, bool> IsPlaying = DefaultIsPlaying;
+        public static bool DefaultIsPlaying(AudioSource s) => s != null && s.isPlaying;
+
+        static Audio instance;
+
+        readonly Dictionary<string, AudioClip> cache = new Dictionary<string, AudioClip>(StringComparer.Ordinal);
+        readonly Dictionary<string, AudioClip> stereoCopies = new Dictionary<string, AudioClip>(StringComparer.Ordinal);
+        readonly List<Voice3D> voices3D = new List<Voice3D>();
+        readonly System.Random rng = new System.Random();
+        AudioSource[] players = new AudioSource[0];
+        double[] playerGain = new double[0];     // each player's own volume (linear), before its bus
+        AudioSource music;
+        AudioSource ambience;
+        AudioListener ears;
+        bool built;
+
+        double busMaster = 1.0, busMusic = 1.0, busSfx = 1.0, busVoice = 1.0;
+
+        double musicVolumeDb;             // _music.volume_db
+        double ambienceVolumeDb;          // _ambience.volume_db
+        double _music_db = -3.0;          // the music's volume without a duck
+        double _ducked_db;
+        DbFade musicFade;                 // the one tween on the music's volume (the fade-in, or a duck)
+        DbFade ambienceFade;              // play_ambience's tween (a newer one wins, as Godot's later tween does)
+
+        /// <summary>
+        /// Where the game hears from: Godot's current Camera3D, here Camera.main unless a scene sets another
+        /// transform. With neither, a 3D sound is silent (Godot has no listener then either).
+        /// </summary>
+        public Transform Listener { get; set; }
+
+        /// <summary>The app's Audio (the autoload): made once, kept across scenes.</summary>
+        public static Audio Ensure()
+        {
+            if (instance != null)
+                return instance;
+            var go = new GameObject("Audio");
+            if (Application.isPlaying)
+                DontDestroyOnLoad(go);
+            instance = go.AddComponent<Audio>();
+            instance.Build();
+            return instance;
+        }
+
+        /// <summary>
+        /// AppRoot's RegisterAudio (App/RegisterAudio.cs; Godot's autoload "Audio", after Guard, Game and Server): the
+        /// app's Audio (Ensure) as IAudio, and as itself for what needs more than IAudio (the relay lane's voice reads
+        /// BusGain("Voice")). Its buses are the settings the data step loaded: game.gd _ready's apply_settings set
+        /// Godot's buses before the Audio autoload was made; here the Audio is made after the data step, so it takes them
+        /// now (and GameState's ApplySettingsHook sets them again whenever the settings change: App's DataServices).
+        /// </summary>
+        public static Audio Register()
+        {
+            Audio audio = Ensure();
+            Services.Register<IAudio>(audio);
+            Services.Register(audio);
+            if (Services.TryGet(out GameState game))
+                audio.ApplySettings(game.Settings);
+            return audio;
+        }
+
+        /// <summary>
+        /// Tests only (with Services.Reset): removes the app's Audio at once, its sounds stopped and let go (as
+        /// _exit_tree), so the next Ensure makes a new one.
+        /// </summary>
+        public static void ResetForTests()
+        {
+            if (instance != null)
+            {
+                instance.Shutdown();
+                DestroyImmediate(instance.gameObject);
+            }
+            instance = null;
+        }
+
+        /// <summary>Tests only: an Audio of their own (not the app's); Shutdown and destroy it after.</summary>
+        public static Audio CreateForTests()
+        {
+            var audio = new GameObject("Audio (test)").AddComponent<Audio>();
+            audio.Build();
+            return audio;
+        }
+
+        void Awake() => Build();
+
+        /// <summary>audio.gd _ready: the players and their buses.</summary>
+        void Build()
+        {
+            if (built)
+                return;
+            built = true;
+            players = new AudioSource[PLAYERS];
+            playerGain = new double[PLAYERS];
+            for (int i = 0; i < PLAYERS; i++)
+                players[i] = NewSource();
+            music = NewSource();
+            ambience = NewSource();
+            // The listener on a child of its own: a script that hears the whole mix (OnAudioFilterRead) sits on
+            // the listener's object, and Unity refuses one where an AudioSource is too.
+            var earsObject = new GameObject("Ears");
+            earsObject.transform.SetParent(transform, false);
+            ears = earsObject.AddComponent<AudioListener>();
+            SceneManager.activeSceneChanged += OnActiveSceneChanged;
+            StepAside();
+        }
+
+        AudioSource NewSource()
+        {
+            var s = gameObject.AddComponent<AudioSource>();
+            s.playOnAwake = false;
+            s.spatialBlend = 0f;      // every source is 2D: 3D sounds get Godot's volume and pan from Tick
+            s.dopplerLevel = 0f;      // Godot's doppler_tracking is off by default
+            s.loop = false;
+            return s;
+        }
+
+        void OnDestroy()
+        {
+            Shutdown();
+            if (instance == this)
+                instance = null;
+        }
+
+        /// <summary>
+        /// audio.gd _exit_tree: "Let go of every stream before the engine checks for leaked resources at exit."
+        /// Stops every sound and forgets the clips (and the stereo copies made here).
+        /// </summary>
+        public void Shutdown()
+        {
+            if (!built)
+                return;
+            SceneManager.activeSceneChanged -= OnActiveSceneChanged;
+            foreach (var p in players)
+                Let(p);
+            Let(music);
+            Let(ambience);
+            foreach (var v in voices3D)
+            {
+                Let(v.Source);
+                v.InUse = false;
+            }
+            foreach (var copy in stereoCopies.Values)
+            {
+                if (copy == null)
+                    continue;
+                if (Application.isPlaying)
+                    Destroy(copy);
+                else
+                    DestroyImmediate(copy);
+            }
+            stereoCopies.Clear();
+            cache.Clear();
+        }
+
+        static void Let(AudioSource s)
+        {
+            if (s == null)
+                return;
+            s.Stop();
+            s.clip = null;
+        }
+
+        // ---------------------------------------------------------------------------------------------- streams
+
+        /// <summary>
+        /// audio.gd stream(): the sound called `soundName` (Resources/Audio/&lt;name&gt;.ogg or .wav), loaded once and
+        /// kept, its data loaded (loading.gd warms every sound up this way); null (also kept) when there is none.
+        /// </summary>
+        public AudioClip Stream(string soundName)
+        {
+            if (soundName == null)
+                return null;
+            if (cache.TryGetValue(soundName, out var known))
+                return known;
+            var s = Resources.Load<AudioClip>(DIR + soundName);
+            if (s != null)
+                s.LoadAudioData();
+            cache[soundName] = s;
+            return s;
+        }
+
+        /// <summary>Whether `soundName` loops (audio.gd LOOPING: _make_looping loops its stream).</summary>
+        public static bool Looping(string soundName)
+        {
+            foreach (var name in LOOPING)
+                if (name == soundName)
+                    return true;
+            return false;
+        }
+
+        // --------------------------------------------------------------------------------------------- 2D sounds
+
+        /// <summary>
+        /// audio.gd play(): on the first of the 14 players that is free, or on a random one (that sound stops)
+        /// when all are busy; bus SFX.
+        /// </summary>
+        public void Play(string soundName, double volumeDb = 0.0, double pitch = 1.0)
+        {
+            var s = Stream(soundName);
+            if (s == null)
+                return;
+            int i = PickPlayer(players, (uint)rng.Next());
+            var p = players[i];
+            double gain = DbToLinear(volumeDb);
+            p.Stop();
+            p.clip = ClipFor2D(soundName, s, gain * busSfx * busMaster);
+            p.loop = Looping(soundName);
+            if (pitch > 0.0)          // Godot refuses a pitch_scale of 0 or less: the player keeps its last one
+                p.pitch = (float)pitch;
+            playerGain[i] = gain;
+            Out2D(p, gain * busSfx * busMaster);
+            p.Play();
+        }
+
+        /// <summary>play()'s choice: the first player not playing, else players[random % count].</summary>
+        public static int PickPlayer(IReadOnlyList<AudioSource> pool, uint random)
+        {
+            for (int i = 0; i < pool.Count; i++)
+                if (!IsPlaying(pool[i]))
+                    return i;
+            return (int)(random % (uint)pool.Count);
+        }
+
+        /// <summary>
+        /// The clip a 2D source plays for `soundName` at `linear` (its volume with its bus): a mono clip, unless
+        /// Unity's 0.707 centre would need more than 1.0 to give Godot's level; then its stereo copy (made once).
+        /// </summary>
+        AudioClip ClipFor2D(string soundName, AudioClip clip, double linear)
+        {
+            if (clip.channels != 1 || linear / UNITY_MONO_CENTRE <= 1.0)
+                return clip;
+            return StereoCopy(soundName, clip) ?? clip;
+        }
+
+        /// <summary>
+        /// A stereo clip with the mono clip's samples in both channels (Unity plays a stereo clip at full level in
+        /// each), made once per sound; null where Unity cannot give the samples (then the mono clip plays, at most
+        /// 3 dB below Godot).
+        /// </summary>
+        AudioClip StereoCopy(string soundName, AudioClip mono)
+        {
+            if (stereoCopies.TryGetValue(soundName, out var made))
+                return made;
+            made = null;
+            if (mono.loadState == AudioDataLoadState.Loaded || mono.LoadAudioData())
+            {
+                var samples = new float[mono.samples];
+                if (mono.samples > 0 && mono.GetData(samples, 0))
+                {
+                    var both = new float[samples.Length * 2];
+                    for (int i = 0; i < samples.Length; i++)
+                    {
+                        both[2 * i] = samples[i];
+                        both[2 * i + 1] = samples[i];
+                    }
+                    made = AudioClip.Create(mono.name + " (stereo)", mono.samples, 2, mono.frequency, false);
+                    made.SetData(both, 0);
+                }
+            }
+            stereoCopies[soundName] = made;
+            return made;
+        }
+
+        /// <summary>
+        /// A 2D source at Godot's level: `linear` is what Godot puts in each channel (volume and buses); a mono
+        /// clip needs 1 / 0.707 of it in Unity. At most Unity's 1.0.
+        /// </summary>
+        static void Out2D(AudioSource s, double linear)
+        {
+            if (s.clip != null && s.clip.channels == 1)
+                linear /= UNITY_MONO_CENTRE;
+            s.volume = (float)Math.Max(0.0, Math.Min(1.0, linear));
+        }
+
+        // --------------------------------------------------------------------------------------------- 3D sounds
+
+        /// <summary>
+        /// audio.gd play_at(): "Plays a sound at a place in the world; returns its player (freed when it finishes,
+        /// so a looping sound must be stopped by the caller), or null." `godotPos` is in Godot's space (GodotSpace
+        /// turns it). The sound stays where it started, heard from the camera, and goes with the scene (Godot's
+        /// player is a child of the current scene). Default when there is no such sound.
+        /// </summary>
+        public Sound3D PlayAt(string soundName, GVec3 godotPos, double volumeDb = 0.0, double pitch = 1.0, double maxDistance = 90.0)
+        {
+            var s = Stream(soundName);
+            if (s == null)
+                return default;
+            int index = FreeVoice();
+            var v = voices3D[index];
+            v.InUse = true;
+            v.Serial++;
+            v.Position = GodotSpace.ToUnity(godotPos);
+            v.VolumeDb = volumeDb;
+            v.MaxDistance = maxDistance;
+            var src = v.Source;
+            var ears = Ears();
+            src.clip = s;
+            // Unity's mono law gives Godot's two channels up to a gain of 1.0: a sound that starts louder plays its
+            // stereo copy, whose balance law gives them up to 1.0 each (the class's HOW IT SOUNDS LIKE GODOT).
+            if (s.channels == 1 && HeardFrom(v, ears, out double gain, out _) && gain > 1.0)
+                src.clip = StereoCopy(soundName, s) ?? s;
+            v.TwoChannels = src.clip.channels == 2;
+            src.loop = Looping(soundName);
+            src.pitch = pitch > 0.0 ? (float)pitch : 1f;   // a new Godot player: pitch_scale 1.0 unless set
+            Hear(v, ears);
+            src.Play();
+            return new Sound3D(this, index, v.Serial);
+        }
+
+        void IAudio.PlayAt(string soundName, GVec3 godotPos, double volumeDb, double pitch, double maxDistance)
+            => PlayAt(soundName, godotPos, volumeDb, pitch, maxDistance);
+
+        int FreeVoice()
+        {
+            for (int i = 0; i < voices3D.Count; i++)
+                if (!voices3D[i].InUse)
+                    return i;
+            voices3D.Add(new Voice3D { Source = NewSource() });
+            return voices3D.Count - 1;
+        }
+
+        /// <summary>Whether the 3D sound `serial` still plays on voice `index` (Godot: is_instance_valid).</summary>
+        internal bool Holds(int index, int serial)
+            => index >= 0 && index < voices3D.Count && voices3D[index].InUse && voices3D[index].Serial == serial;
+
+        /// <summary>Stops and frees the 3D sound (Godot: queue_free on its player).</summary>
+        internal void Free3D(int index, int serial)
+        {
+            if (Holds(index, serial))
+                Release(voices3D[index]);
+        }
+
+        void Release(Voice3D v)
+        {
+            v.InUse = false;
+            v.Serial++;
+            Let(v.Source);
+        }
+
+        /// <summary>How many 3D sounds play now (Godot: the AudioStreamPlayer3D nodes play_at made that live).</summary>
+        public int Playing3D
+        {
+            get
+            {
+                int n = 0;
+                foreach (var v in voices3D)
+                    if (v.InUse)
+                        n++;
+                return n;
+            }
+        }
+
+        Transform Ears()
+        {
+            if (Listener != null)
+                return Listener;
+            var cam = Camera.main;
+            return cam != null ? cam.transform : null;
+        }
+
+        /// <summary>
+        /// The 3D sound's volume and pan as Godot's _update_panning gives them, from the listener's position and
+        /// turn (its scale ignored: Godot orthonormalizes the camera's transform): on a mono clip Unity's mono law
+        /// (the gain as the volume, at most 1.0, and 0.6 sin(azimuth) as the pan), on a stereo one its balance law
+        /// (StereoOut of Godot's left and right).
+        /// </summary>
+        void Hear(Voice3D v, Transform ears)
+        {
+            var src = v.Source;
+            if (!HeardFrom(v, ears, out double gain, out double sinAzimuth))
+            {
+                src.volume = 0f;
+                src.panStereo = 0f;
+                return;
+            }
+            if (v.TwoChannels)
+            {
+                Pan3D(sinAzimuth, out double left, out double right);
+                StereoOut(gain * left, gain * right, out double volume, out double pan);
+                src.volume = (float)volume;
+                src.panStereo = (float)pan;
+            }
+            else
+            {
+                src.volume = (float)Math.Max(0.0, Math.Min(1.0, gain));
+                src.panStereo = (float)(PAN_DEPTH * sinAzimuth);
+            }
+        }
+
+        /// <summary>
+        /// The 3D sound's gain with its buses (Gain3D times the effects' and the master's) and sin(azimuth), from
+        /// where the listener is now; false without a listener (Godot has none without a camera: silent).
+        /// </summary>
+        bool HeardFrom(Voice3D v, Transform ears, out double gain, out double sinAzimuth)
+        {
+            if (ears == null)
+            {
+                gain = 0.0;
+                sinAzimuth = 0.0;
+                return false;
+            }
+            Vector3 local = Quaternion.Inverse(ears.rotation) * (v.Position - ears.position);
+            gain = Gain3D(local.magnitude, v.VolumeDb, v.MaxDistance) * busSfx * busMaster;
+            sinAzimuth = Azimuth(local.x, local.z);
+            return true;
+        }
+
+        /// <summary>
+        /// The volume and stereo pan that put `left` and `right` out of a stereo clip with the same sound in both
+        /// channels. Unity's pan of a stereo clip is a balance (measured, Tests/App/AudioLevelTests: each channel
+        /// stays on its own side, L = min(1, 1 - p) and R = min(1, 1 + p) of the volume), so the volume is the
+        /// louder one and the pan lowers the other. Past Unity's 1.0 both come down together: Godot's ratio, so
+        /// its direction, is kept.
+        /// </summary>
+        public static void StereoOut(double left, double right, out double volume, out double pan)
+        {
+            double louder = Math.Max(left, right);
+            if (!(louder > 0.0))
+            {
+                volume = 0.0;
+                pan = 0.0;
+                return;
+            }
+            volume = Math.Min(1.0, louder);
+            pan = left >= right ? right / left - 1.0 : 1.0 - left / right;
+        }
+
+        /// <summary>
+        /// Godot 4.7.2's AudioStreamPlayer3D volume at `distance` (ATTENUATION_INVERSE_DISTANCE): the attenuation
+        /// linear_to_db(1 / (distance / unit_size + CMP_EPSILON)) plus volume_db, at most max_db, then faded to
+        /// nothing at max_distance (times 1 - distance / max_distance); beyond it, nothing. A max_distance of 0
+        /// has no limit. The linear gain before the stereo pan and the buses. AudioStreamPlayer3D::_get_attenuation_db
+        /// and the max_distance fade of AudioStreamPlayer3D::_update_panning (scene/3d/audio_stream_player_3d.cpp),
+        /// with Godot's db_to_linear and linear_to_db below. Ported from the Godot Engine, MIT: Copyright (c)
+        /// 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel
+        /// Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
+        /// </summary>
+        public static double Gain3D(double distance, double volumeDb, double maxDistance, double unitSize = UNIT_SIZE, double maxDb = MAX_DB)
+        {
+            if (maxDistance > 0.0 && distance > maxDistance)
+                return 0.0;
+            double att = LinearToDb(1.0 / (distance / unitSize + CMP_EPSILON)) + volumeDb;
+            if (att > maxDb)
+                att = maxDb;
+            double gain = DbToLinear(att);
+            if (maxDistance > 0.0)
+                gain *= Math.Max(0.0, 1.0 - distance / maxDistance);
+            return gain;
+        }
+
+        /// <summary>
+        /// sin(azimuth) of a direction in the listener's space: its sideways part over its length in the
+        /// horizontal plane (right +, left -); 0 straight above, below or at the listener.
+        /// </summary>
+        public static double Azimuth(double localX, double localZ)
+        {
+            double flat = Math.Sqrt(localX * localX + localZ * localZ);
+            return flat > 0.0 ? localX / flat : 0.0;
+        }
+
+        /// <summary>Godot's left and right gains for a 3D sound at that azimuth (constant power).</summary>
+        public static void Pan3D(double sinAzimuth, out double left, out double right)
+        {
+            left = Math.Sqrt((1.0 - PAN_DEPTH * sinAzimuth) / 2.0);
+            right = Math.Sqrt((1.0 + PAN_DEPTH * sinAzimuth) / 2.0);
+        }
+
+        void OnActiveSceneChanged(Scene from, Scene to)
+        {
+            // Godot frees the scene's players with the scene: its 3D sounds stop.
+            foreach (var v in voices3D)
+                if (v.InUse)
+                    Release(v);
+            StepAside();
+        }
+
+        /// <summary>
+        /// The AudioListener on "Ears" is the app's one; where a scene brings its own, this one steps aside (Unity
+        /// warns at two). Every source here is 2D, so either one hears the same.
+        /// </summary>
+        void StepAside()
+        {
+            if (ears == null)
+                return;
+            bool other = false;
+            foreach (var l in FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                if (l != ears && l.enabled)
+                    other = true;
+            ears.enabled = !other;
+        }
+
+        // ------------------------------------------------------------------------------------ music and ambience
+
+        /// <summary>audio.gd play_music(): fades in from -40 dB over 1.2 s; the same sound already playing goes on.</summary>
+        public void PlayMusic(string soundName, double volumeDb = -3.0)
+        {
+            var s = Stream(soundName);
+            if (s == null)
+            {
+                music.Stop();
+                return;
+            }
+            if (music.clip == s && IsPlaying(music))
+                return;
+            music.clip = s;
+            music.loop = Looping(soundName);
+            _music_db = volumeDb;
+            musicVolumeDb = FADE_FROM_DB;
+            music.Play();
+            MusicTo(volumeDb + _ducked_db, MUSIC_FADE_S);
+            ApplyMusic();
+        }
+
+        public void StopMusic() => music.Stop();
+
+        /// <summary>
+        /// audio.gd duck_music(): "The music lowered by `db` (negative; 0 brings it back): the lobby's search
+        /// ducks it 6 dB. Always from the music's own volume, whatever fade was running: a duck during the
+        /// fade-in, or two ducks in a row, end where they should."
+        /// </summary>
+        public void DuckMusic(double db)
+        {
+            if (Math.Abs(db - _ducked_db) < 0.01)
+                return;
+            _ducked_db = db;
+            MusicTo(_music_db + db, DUCK_FADE_S);
+        }
+
+        void MusicTo(double db, double seconds)
+        {
+            musicFade = new DbFade(musicVolumeDb, db, seconds);
+        }
+
+        /// <summary>audio.gd play_ambience(): bus SFX, fades in from -40 dB over 1.5 s.</summary>
+        public void PlayAmbience(string soundName, double volumeDb = -10.0)
+        {
+            var s = Stream(soundName);
+            if (s == null)
+                return;
+            ambience.clip = s;
+            ambience.loop = Looping(soundName);
+            ambienceVolumeDb = FADE_FROM_DB;
+            ambience.Play();
+            ambienceFade = new DbFade(ambienceVolumeDb, volumeDb, AMBIENCE_FADE_S);
+            ApplyAmbience();
+        }
+
+        public void StopAmbience() => ambience.Stop();
+
+        /// <summary>The music player's volume_db now (the fade and the duck in it).</summary>
+        public double MusicVolumeDb => musicVolumeDb;
+
+        /// <summary>The ambience player's volume_db now.</summary>
+        public double AmbienceVolumeDb => ambienceVolumeDb;
+
+        void ApplyMusic() => Out2D(music, DbToLinear(musicVolumeDb) * busMusic * busMaster);
+
+        void ApplyAmbience() => Out2D(ambience, DbToLinear(ambienceVolumeDb) * busSfx * busMaster);
+
+        // ------------------------------------------------------------------------------------------------ buses
+
+        /// <summary>
+        /// game.gd apply_settings' buses: Master at 100 (no master volume since settings version 6: one each for
+        /// effects, music, voice), Music vol_music, SFX vol_sfx, Voice vol_voice. A setting that is not there
+        /// leaves its bus as it is.
+        /// </summary>
+        public void ApplySettings(GDict settings)
+        {
+            SetBus(MASTER, 100);
+            SetBusFrom(settings, MUSIC, "vol_music");
+            SetBusFrom(settings, SFX, "vol_sfx");
+            SetBusFrom(settings, VOICE, "vol_voice");
+        }
+
+        void SetBusFrom(GDict settings, string bus, string key)
+        {
+            object v = settings?.Get(key);
+            if (GV.IsNum(v))
+                SetBus(bus, GV.Float(v));
+        }
+
+        /// <summary>
+        /// game.gd _set_bus(): the bus at `percent` of full (0 to 100, clamped), muted at 0.1% or less; an unknown
+        /// bus is left alone. Every sound on it changes at once.
+        /// </summary>
+        public void SetBus(string busName, double percent)
+        {
+            double gain = BusGainFor(percent);
+            switch (busName)
+            {
+                case MASTER: busMaster = gain; break;
+                case MUSIC: busMusic = gain; break;
+                case SFX: busSfx = gain; break;
+                case VOICE: busVoice = gain; break;
+                default: return;
+            }
+            Reapply();
+        }
+
+        /// <summary>
+        /// _set_bus's gain: lin = clampf(percent / 100, 0, 1); muted when lin &lt;= 0.001, else
+        /// db_to_linear(linear_to_db(maxf(lin, 0.001))).
+        /// </summary>
+        public static double BusGainFor(double percent)
+        {
+            double lin = percent / 100.0;
+            lin = lin < 0.0 ? 0.0 : (lin > 1.0 ? 1.0 : lin);     // Godot's CLAMP
+            if (lin <= 0.001)
+                return 0.0;                                      // set_bus_mute
+            return DbToLinear(LinearToDb(lin > 0.001 ? lin : 0.001));   // Godot's MAX (a NaN gives 0.001)
+        }
+
+        /// <summary>
+        /// A bus's gain now (0 when muted): what the relay lane's voice playback multiplies by for "Voice".
+        /// Master's is in it for the others: Music, SFX and Voice are sent to Master.
+        /// </summary>
+        public double BusGain(string busName)
+        {
+            switch (busName)
+            {
+                case MASTER: return busMaster;
+                case MUSIC: return busMusic * busMaster;
+                case SFX: return busSfx * busMaster;
+                case VOICE: return busVoice * busMaster;
+                default: return 0.0;
+            }
+        }
+
+        void Reapply()
+        {
+            for (int i = 0; i < players.Length; i++)
+                if (players[i].clip != null)
+                    Out2D(players[i], playerGain[i] * busSfx * busMaster);
+            ApplyMusic();
+            ApplyAmbience();
+            var ears = Ears();
+            foreach (var v in voices3D)
+                if (v.InUse)
+                    Hear(v, ears);
+        }
+
+        // ------------------------------------------------------------------------------------------------ frames
+
+        void LateUpdate() => Tick(Time.unscaledDeltaTime);
+
+        /// <summary>
+        /// One frame (LateUpdate; tests call it): the music and ambience fades (real time, as the PLAN's Pump: the
+        /// Audio autoload runs while the game is paused; Godot's tweens would also slow with Engine.time_scale, in
+        /// the arena's second of slow motion at the end: not ported), and each 3D sound heard from where the
+        /// camera is now, freed once it has finished (a looping one plays until its caller frees it).
+        /// </summary>
+        public void Tick(double delta)
+        {
+            if (musicFade.Running)
+            {
+                musicVolumeDb = musicFade.Step(delta);
+                ApplyMusic();
+            }
+            if (ambienceFade.Running)
+            {
+                ambienceVolumeDb = ambienceFade.Step(delta);
+                ApplyAmbience();
+            }
+            Transform ears = null;
+            bool earsFound = false;
+            for (int i = 0; i < voices3D.Count; i++)
+            {
+                var v = voices3D[i];
+                if (!v.InUse)
+                    continue;
+                if (!v.Source.loop && !IsPlaying(v.Source))
+                {
+                    Release(v);
+                    continue;
+                }
+                if (!earsFound)
+                {
+                    ears = Ears();
+                    earsFound = true;
+                }
+                Hear(v, ears);
+            }
+        }
+
+        // ------------------------------------------------------------------------------------------- Godot math
+        // Math::db_to_linear and Math::linear_to_db with their constants (core/math/math_funcs.h), ported from the
+        // Godot Engine (MIT; its notice: Gain3D above).
+
+        /// <summary>Godot's db_to_linear: exp(db * 0.11512925464970228420089957273422).</summary>
+        public static double DbToLinear(double db) => Math.Exp(db * 0.11512925464970228420089957273422);
+
+        /// <summary>Godot's linear_to_db: log(linear) * 8.6858896380650365530225783783321.</summary>
+        public static double LinearToDb(double linear) => Math.Log(linear) * 8.6858896380650365530225783783321;
+
+        /// <summary>The 14 players (tests read them).</summary>
+        public IReadOnlyList<AudioSource> Players => players;
+        public AudioSource MusicPlayer => music;
+        public AudioSource AmbiencePlayer => ambience;
+        /// <summary>The app's AudioListener (on the child "Ears", alone with whatever hears the mix).</summary>
+        public AudioListener Ears3D => ears;
+
+        /// <summary>The source a 3D sound plays on while it plays (tests read it); null once freed.</summary>
+        public AudioSource SourceOf(Sound3D sound)
+            => sound.Owner == this && Holds(sound.Index, sound.Serial) ? voices3D[sound.Index].Source : null;
+
+        sealed class Voice3D
+        {
+            public AudioSource Source;
+            public bool InUse;
+            public int Serial;
+            public Vector3 Position;      // Unity space
+            public double VolumeDb;
+            public double MaxDistance;
+            public bool TwoChannels;      // its clip is stereo (the stereo copy of a loud sound): Hear's balance law
+        }
+
+        /// <summary>
+        /// Godot's Tween on a volume_db (tween_property, TRANS_LINEAR): from the value at its start to `to`, in
+        /// equal dB steps over `seconds`, ending exactly on `to`.
+        /// </summary>
+        struct DbFade
+        {
+            readonly double from, to, seconds;
+            double t;
+            public bool Running;
+
+            public DbFade(double from, double to, double seconds)
+            {
+                this.from = from;
+                this.to = to;
+                this.seconds = seconds;
+                t = 0.0;
+                Running = true;
+            }
+
+            public double Step(double delta)
+            {
+                t += delta;
+                if (t >= seconds || seconds <= 0.0)
+                {
+                    Running = false;
+                    return to;
+                }
+                return from + (to - from) * (t / seconds);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The player play_at returned (fighter.gd keeps the heal loop's to stop it): Valid while it plays
+    /// (is_instance_valid), QueueFree stops and frees it. Default (no sound) is never valid.
+    /// </summary>
+    public readonly struct Sound3D
+    {
+        internal readonly Audio Owner;
+        internal readonly int Index;
+        internal readonly int Serial;
+
+        internal Sound3D(Audio owner, int index, int serial)
+        {
+            Owner = owner;
+            Index = index;
+            Serial = serial;
+        }
+
+        public bool Valid => Owner != null && Owner.Holds(Index, Serial);
+
+        public void QueueFree()
+        {
+            if (Owner != null)
+                Owner.Free3D(Index, Serial);
+        }
+    }
+}

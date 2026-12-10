@@ -3,9 +3,8 @@
 // starts, the "[LoneWolf] unreadable" line, the line GameState.Unreadable shows; the original only read; a store or a
 // log that throws cannot stop the copy), Lines, MayWrite, and ReadJson (game.gd read_json with the quarantine; a store
 // that throws is a file that could not be read) against the Godot-made settings files of Goldens/Save/settings/
-// (make_save.gd, Godot 4.7.2, pin 19eeff1). ReadJson needs the foundation lane's GDict and GodotJson: its tests are
-// skipped until they are merged (Runtime.NeedJson); Quarantine needs nothing of it. EraseCopies against
-// settings_account.gd erase_files' rule (GodotEraseFiles): DELETE MY DATA leaves no quarantine copy.
+// (make_save.gd, Godot 4.7.2, pin 19eeff1). EraseCopies against settings_account.gd erase_files' rule
+// (GodotEraseFiles): DELETE MY DATA leaves no quarantine copy.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -385,6 +384,70 @@ namespace WolfArena.Save.Tests
             Assert.That(CarryOver.Lines(), Is.EqualTo(new[] { "profile.json: top" }));
         }
 
+        // ------------------------------------------------------------ DELETE MY DATA (EraseSnapshot)
+
+        /// A store that keeps a snapshot (as App's FileStore does): its files in memory, and DELETE MY DATA's erase
+        /// counted, answering Erased or throwing what Throws holds.
+        sealed class KeeperFiles : IFileStore, ISnapshotKeeper
+        {
+            public readonly MemoryFiles Files = new MemoryFiles();
+            public int Asked;
+            public int Erased;
+            public Exception Throws;
+
+            public int EraseSnapshotForDeleteMyData()
+            {
+                Asked++;
+                if (Throws != null)
+                    throw Throws;
+                return Erased;
+            }
+
+            public string Root => Files.Root;
+            public string Abs(string userPath) => Files.Abs(userPath);
+            public bool Exists(string userPath) => Files.Exists(userPath);
+            public string ReadText(string userPath) => Files.ReadText(userPath);
+            public byte[] ReadBytes(string userPath) => Files.ReadBytes(userPath);
+            public bool WriteText(string userPath, string text) => Files.WriteText(userPath, text);
+            public bool WriteBytes(string userPath, byte[] data) => Files.WriteBytes(userPath, data);
+            public bool Rename(string fromUserPath, string toUserPath) => Files.Rename(fromUserPath, toUserPath);
+            public bool Remove(string userPath) => Files.Remove(userPath);
+            public string[] List(string userDirPath) => Files.List(userDirPath);
+        }
+
+        [Test]
+        public void EraseSnapshotAsksTheStoreThatKeepsTheSnapshotOnce()
+        {
+            // The decision of 10 Dec 2026 (PLAN 2.5a's one exception): DELETE MY DATA erases the snapshot of the
+            // Godot files too. The ui lane's port of settings_account.gd run_delete calls EraseSnapshot last, with the
+            // store it erased the saves with; the store that keeps the snapshot (App's FileStore) erases it and says how
+            // many files went.
+            var keeper = new KeeperFiles { Erased = 14 };
+            keeper.Files.Files["user://settings.json"] = Bytes("{}");
+            Assert.That(CarryOver.EraseSnapshot(keeper), Is.EqualTo(14));
+            Assert.That(keeper.Asked, Is.EqualTo(1));
+            Assert.That(keeper.Files.Ops, Is.Empty, "the store's own erase: no write, rename or removal through IFileStore");
+            Assert.That(keeper.Files.Files.Keys, Is.EqualTo(new[] { "user://settings.json" }));
+        }
+
+        [Test]
+        public void EraseSnapshotOfAStoreThatKeepsNoneOrThrowsIsNothing()
+        {
+            // A store that keeps no snapshot (a test's MemoryFiles: IFileStore alone) erases nothing, nor does a missing
+            // store; a keeper that throws (FileStore's erase never does) stops nothing in DELETE MY DATA.
+            var files = new MemoryFiles();
+            files.Files["user://godot_snapshot_1001/settings.json"] = Bytes("{}");
+            Assert.That(CarryOver.EraseSnapshot(files), Is.EqualTo(0));
+            Assert.That(files.Ops, Is.Empty);
+            Assert.That(files.Files.Keys, Is.EqualTo(new[] { "user://godot_snapshot_1001/settings.json" }));
+            Assert.That(CarryOver.EraseSnapshot(null), Is.EqualTo(0));
+            var keeper = new KeeperFiles { Erased = 3, Throws = new IOException("I/O error") };
+            int n = -1;
+            Assert.DoesNotThrow(() => n = CarryOver.EraseSnapshot(keeper));
+            Assert.That(n, Is.EqualTo(0));
+            Assert.That(keeper.Asked, Is.EqualTo(1));
+        }
+
         static byte[] Bytes(string text) => new System.Text.UTF8Encoding(false).GetBytes(text);
 
         // ------------------------------------------------------------ ReadJson (game.gd read_json + PLAN 2.5b)
@@ -392,7 +455,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void ReadJsonTakesTheFileOrItsBakAsGodotsReadJsonAndQuarantinesWhatDoesNotRead()
         {
-            Runtime.NeedJson();
             var cases = (GoldenObject)SettingsTests.Expected["cases"];
             foreach (string name in cases.Keys)
             {
@@ -437,7 +499,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void ReadJsonSaysWhyAFileDoesNotRead()
         {
-            Runtime.NeedJson();
             var files = new MemoryFiles();
             files.Files[Settings] = new System.Text.UTF8Encoding(false).GetBytes("[1, 2, 3]\n");
             files.Files[Settings + ".bak"] = new byte[] { (byte)'{', (byte)'"', (byte)'a' };
@@ -466,7 +527,6 @@ namespace WolfArena.Save.Tests
         {
             // A store that throws cannot say whether the file is there: that is not a first run but a file that could
             // not be read (the caller keeps the save read-only), and ReadJson itself does not throw.
-            Runtime.NeedJson();
             byte[] good = new System.Text.UTF8Encoding(false).GetBytes("{\"fps\": 30}");
             foreach (string op in new[] { "exists", "read" })
             {

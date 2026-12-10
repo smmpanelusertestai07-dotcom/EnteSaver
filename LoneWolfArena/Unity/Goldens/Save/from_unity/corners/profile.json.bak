@@ -1,0 +1,85 @@
+{
+	"_sig": "e2645d44760311390e18471e0db8cf04400c2d94f8e8835172f4da1b187329ae",
+	"avatar": "emblem",
+	"banner": "default",
+	"blocked": [],
+	"bundle": "default",
+	"created": 1779000000,
+	"damage": 0,
+	"deaths": 0,
+	"friend_in": {},
+	"friend_out": {},
+	"friends": {},
+	"guest_ok": false,
+	"headshots": 0,
+	"history": [],
+	"hits": 0,
+	"kills": 0,
+	"lobby_pose": "",
+	"matches": 0,
+	"modes": {
+		"duo": {
+			"kills": 0,
+			"matches": 0,
+			"wins": 0
+		},
+		"lonewolf": {
+			"kills": 0,
+			"matches": 0,
+			"wins": 0
+		},
+		"squad": {
+			"kills": 0,
+			"matches": 0,
+			"wins": 0
+		},
+		"training": {
+			"kills": 0,
+			"matches": 0,
+			"wins": 0
+		}
+	},
+	"name": "LATER PLAYER",
+	"name_set": true,
+	"profile_version": 3,
+	"recent": [],
+	"rounds_lost": 0,
+	"rounds_won": 0,
+	"shots": 0,
+	"signature": "",
+	"time_played": 0,
+	"victory_pose": "",
+	"wins": 0,
+	"withdrawn": [],
+	"xp": 0,
+	"zz_later": {
+		"big": 100000000000000000000.0,
+		"empty": "",
+		"huge": 1000000000000000.0,
+		"keys": {
+			"": 6,
+			"A": 5,
+			"z": 1,
+			"é": 2,
+			"～": 3,
+			"😀": 4
+		},
+		"list": [
+			1,
+			2.5,
+			true,
+			false,
+			null,
+			"x",
+			[],
+			{}
+		],
+		"near": 123456,
+		"neg": -42,
+		"ratio": 0.1,
+		"text": "é \"q\" \\ / € 😀   tab\t nl\n cr\r bs\b ff\f ctl end",
+		"third": 0.333333333333333,
+		"tiny": 0,
+		"whole": 12345
+	}
+}

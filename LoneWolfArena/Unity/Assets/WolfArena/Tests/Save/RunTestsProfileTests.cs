@@ -6,7 +6,7 @@
 // game.gd's sanitizers read from CharacterModel and LobbyProfile are SaveTables'. Where the port differs from
 // game.gd on purpose (PLAN 2.5b: a profile that does not verify is kept as it reads, read-only, where game.gd keeps
 // only its name) the test says so and checks the port's rule. Game is a GameState as the test run has the autoload
-// (Autoload). They need the foundation lane's GDict, GV, GodotJson and GStr (Runtime.NeedProfile).
+// (Autoload).
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -30,7 +30,6 @@ namespace WolfArena.Save.Tests
             // run_tests.gd _test_guard: its name and profile checks (its speed checks are GuardTests.TestGuard_SpeedCheck,
             // its signed-profile checks GuardDictTests.TestGuard_SignedProfile; its SecureNum checks are SecureNum's, the
             // foundation lane's).
-            Runtime.NeedProfile();
             GameState game = new Autoload().Game;
             Assert.That(game.CleanName("  [color=red]hacker[/color]\u0007\u202e"), Is.EqualTo("COLORREDHACKER"),
                 "player names keep only A-Z 0-9 space _ - . (14 max)");
@@ -47,7 +46,6 @@ namespace WolfArena.Save.Tests
         {
             // run_tests.gd _test_modes, check for check (it goes on with _test_rounds_to_win and _test_mode_counters,
             // below, and Loading's _test_match_card and _test_start_screens: the ui lane's).
-            Runtime.NeedProfile();
             GameState game = new Autoload().Game;
             Assert.That(GameState.MODE_NAMES.Count == 2 && GameState.MODE_NAMES["training"] == "TRAINING GROUND"
                 && GameState.MODE_NAMES["lonewolf"] == "LONE WOLF", "two modes: TRAINING GROUND and LONE WOLF");
@@ -74,7 +72,6 @@ namespace WolfArena.Save.Tests
         {
             // run_tests.gd _test_rounds_to_win, check for check. Godot's test run is not an exported game, so
             // LW_ROUNDS_TO_WIN counts there; the port asks the platform (here one that is not an exported game either).
-            Runtime.NeedProfile();
             Services.Reset();
             try
             {
@@ -102,7 +99,6 @@ namespace WolfArena.Save.Tests
         public void TestModeCounters()
         {
             // run_tests.gd _test_mode_counters, check for check.
-            Runtime.NeedProfile();
             GameState game = new Autoload().Game;
             game.Profile = GameState.DefaultProfile();
             game.CountMatch("training");
@@ -130,7 +126,6 @@ namespace WolfArena.Save.Tests
             // banner_name() (the profile page's words: the ui lane's); CharacterModel.BUNDLE_INFO and bundle_info() and
             // LobbyProfile.AVATAR_NAMES are SaveTables'. Its last check moves the clock between the two saves, so
             // "later ones keep it" cannot pass by the same second.
-            Runtime.NeedProfile();
             var godot = new Autoload();
             GameState game = godot.Game;
             GDict d = GameState.DefaultProfile();
@@ -288,7 +283,6 @@ namespace WolfArena.Save.Tests
             // run_tests.gd _test_profile_migration, check for check, but for its last: game.gd keeps only the name of a
             // profile whose signature fails (and then saves over the file); in the migration window the port keeps it
             // as it reads, read-only, so nothing is saved over it (PLAN 2.5b). Both flag the edit.
-            Runtime.NeedProfile();
             var godot = new Autoload();
             GameState game = godot.Game;
             string friendId = Id("friend");
@@ -366,7 +360,6 @@ namespace WolfArena.Save.Tests
         public void TestHistory()
         {
             // run_tests.gd _test_history, check for check.
-            Runtime.NeedProfile();
             var godot = new Autoload();
             GameState game = godot.Game;
             game.Profile = GameState.DefaultProfile();
@@ -447,7 +440,6 @@ namespace WolfArena.Save.Tests
             // requests a block drops), check for check. LobbyProfile.known_name, who_label and block_question (BLOCKED's
             // and the BLOCK question's words) are the ui lane's; what Cloud ignores from a blocked player, drop_player
             // and the requests taken back are the relay and social lanes'.
-            Runtime.NeedProfile();
             GameState game = new Autoload().Game;
             game.Profile = GameState.DefaultProfile();
             GDict p = game.Profile;
@@ -490,7 +482,6 @@ namespace WolfArena.Save.Tests
         {
             // run_tests.gd _test_lobby_ui_rules: its check on Game.clean_name (the rest is Cloud's, the relay and social
             // lanes', and SettingsPanel's, the ui lane's).
-            Runtime.NeedProfile();
             GameState game = new Autoload().Game;
             Assert.That(game.CleanName("Jos\u00e9 M\u00fcller") == "JOSE MULLER" && game.CleanName("Stra\u00dfe") == "STRASSE"
                 && game.CleanName("\u0418\u0432\u0430\u043d") == "" && game.CleanName("\u0141ukasz-7") == "LUKASZ-7",

@@ -1,9 +1,7 @@
 // Data lane: Guard's signed dictionaries (guard.gd _canonical, sign_dict and verify_dict on dictionaries) against
 // Goldens/Save/guard.json and the Godot-signed profiles of Goldens/Save/profile/ (make_save.gd, Godot 4.7.2, pin
-// 19eeff1). The signature is over Godot's JSON text of the canonical body, so these need the foundation lane's
-// GDict and GodotJson: while this branch has only their contract stubs, each test here is skipped with that
-// reason (Ignore); once they are merged, every test runs as it is. Ported Godot tests: run_tests.gd _test_guard's
-// signed-profile checks.
+// 19eeff1). The signature is over Godot's JSON text of the canonical body (the foundation lane's GodotJson). Ported
+// Godot tests: run_tests.gd _test_guard's signed-profile checks.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -22,7 +20,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void CanonicalOfEveryGoldenValueIsGodots()
         {
-            Runtime.NeedJson();
             var cases = (List<object>)Golden["canonical"];
             Assert.That(cases.Count, Is.EqualTo(29));
             foreach (GoldenObject c in cases)
@@ -38,7 +35,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void SignDictSignsTheSortedCompactTextOfTheCanonicalBody()
         {
-            Runtime.NeedJson();
             var guard = new Guard(GuardTests.TestId, "dev", null);
             var cases = (List<object>)Golden["sign_dict"];
             Assert.That(cases.Count, Is.EqualTo(4));
@@ -64,7 +60,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void VerifyDictAcceptsOnlyAnUnchangedBodySignedForThisDevice()
         {
-            Runtime.NeedJson();
             var guard = new Guard(GuardTests.TestId, "dev", null);
             var cases = (List<object>)Golden["verify_dict"];
             Assert.That(cases.Count, Is.EqualTo(10));
@@ -86,7 +81,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void AGodotSignedProfileVerifiesInCSharpAndCSharpSignsItTheSame()
         {
-            Runtime.NeedJson();
             var mine = new Guard(GuardTests.TestId, "dev", null);
             var other = new Guard(GuardTests.OtherId, "dev", null);
             var cases = (GoldenObject)GuardTests.Profiles["cases"];
@@ -120,7 +114,6 @@ namespace WolfArena.Save.Tests
         public void TestGuard_SignedProfile()
         {
             // run_tests.gd _test_guard: its signed-profile checks, check for check.
-            Runtime.NeedJson();
             var guard = new Guard(GuardTests.TestId, "dev", null);
             var data = Dict("name", "ROOKIE", "xp", 1250L, "wins", 3L);
             GDict signed = guard.SignDict(data);

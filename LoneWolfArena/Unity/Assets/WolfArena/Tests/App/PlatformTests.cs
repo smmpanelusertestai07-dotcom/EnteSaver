@@ -21,7 +21,7 @@ namespace WolfArena.App.Tests
 
         static GDict Golden => (GDict)PlatformTestKit.Golden("Save", "platform.json");
 
-        static PlatformFacts Phone(Architecture arch = Architecture.Arm64, string package = TestPackage) => new PlatformFacts
+        internal static PlatformFacts Phone(Architecture arch = Architecture.Arm64, string package = TestPackage) => new PlatformFacts
         {
             Runtime = RuntimePlatform.Android,
             IsEditor = false,
@@ -524,7 +524,7 @@ namespace WolfArena.App.Tests
 
         /// A phone (arm64 test build, Android 14) unless the test says otherwise: every Java call is counted, and off
         /// Android a Java call is a test failure (AndroidCalls).
-        sealed class FakeOs : IOsCalls
+        internal sealed class FakeOs : IOsCalls
         {
             public PlatformFacts Facts { get; set; } = Phone();
             public int Sdk = 34;

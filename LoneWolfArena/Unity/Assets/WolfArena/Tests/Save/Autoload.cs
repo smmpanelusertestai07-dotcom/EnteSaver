@@ -15,8 +15,8 @@ namespace WolfArena.Save.Tests
     /// Game.autotest = "unit", so nothing they save reaches user://. Here the folder is an in-memory store (Files),
     /// empty at the start, that takes what GameState saves; no test reads it back unless it says so. Guard has the
     /// test key (Goldens/Save/manifest.json's id and "dev"); the clock stands at 1780000000.5. settings: load the
-    /// settings too, as _ready does (their sanitizer needs GMath: Runtime.Need); a test of the profile alone leaves
-    /// them empty, or gives them DEFAULT_SETTINGS (Gd.SetDefaults).
+    /// settings too, as _ready does; a test of the profile alone leaves them empty, or gives them DEFAULT_SETTINGS
+    /// (Gd.SetDefaults).
     internal sealed class Autoload
     {
         public readonly MemoryFiles Files = new MemoryFiles();

@@ -167,9 +167,9 @@ so that the Unity game computes what the Godot game computes; compiled into the 
   MIT licence. Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
   Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. NOTICE.
   The files that hold a port, each with what it ports (whoever ports another engine routine names its file
-  here in the same commit; Tests/UI/UiLicenceTests.cs checks the ui lane's code against this list and
-  Tests/Game/World/WorldLicenceTests.cs the world lane's; each file named here carries the engine's
-  attribution itself):
+  here in the same commit; Tests/UI/UiLicenceTests.cs checks the ui lane's code against this list,
+  Tests/Game/World/WorldLicenceTests.cs the world lane's and Tests/App/DataLicenceTests.cs the data lane's;
+  each file named here carries the engine's attribution itself):
   - Scripts/UI/StyleBox.cs: StyleBoxFlat's drawing (adapt_values, set_inner_corner_radius,
     draw_rounded_rectangle, draw) and StyleBox's margins (scene/resources/style_box_flat.cpp, style_box.cpp)
   - Scripts/UI/UiMesh.cs: Triangulate::triangulate, John W. Ratcliff's ear clipping as the engine has it
@@ -220,6 +220,15 @@ so that the Unity game computes what the Godot game computes; compiled into the 
     Tween::step, PropertyTweener::start, PropertyTweener::step (main/main.cpp, scene/main/scene_tree.cpp,
     scene/main/timer.cpp, scene/animation/tween.cpp)
   - Shaders/Resources/WorldEffect.shader: BaseMaterial3D's billboard code (scene/resources/material.cpp)
+  - Scripts/Game/Audio/Audio.cs: AudioStreamPlayer3D::_get_attenuation_db (ATTENUATION_INVERSE_DISTANCE, with
+    CMP_EPSILON) and the max_distance fade of AudioStreamPlayer3D::_update_panning
+    (scene/3d/audio_stream_player_3d.cpp); Math::db_to_linear and Math::linear_to_db with their constants
+    (core/math/math_funcs.h)
+  - Scripts/App/Platform/FileStore.cs: String::utf8 as FileAccess::get_file_as_string decodes a file's text
+    (core/string/ustring.cpp, core/io/file_access.cpp)
+  - Scripts/App/Platform/Platform.cs: OS::has_feature (core/os/os.cpp) and
+    OS_Android::_check_internal_feature_support (platform/android/os_android.cpp)
+  - Scripts/App/Platform/OsCalls.cs: OS_LinuxBSD::get_unique_id (platform/linuxbsd/os_linuxbsd.cpp)
 
 Scripts/Core.Rules/Motion/ (GodotBody.cs, GodotCollision.cs, GodotVector.cs, MotionWorld.cs's box tests) - parts of
 the Godot Engine 4.7.2 ported to C# so the player moves exactly as in the Godot game: CharacterBody3D's

@@ -15,7 +15,8 @@
 // clean_text, _fold_letter, random_name, mode_name, rounds_to_win, team_type, set_team_type, is_player_id,
 // avatar_ids, mark), with what the carry-over rules add: ProfileVerified and ProfileToShare (a profile that did not
 // verify never leaves the phone), CarryOver.EraseCopies and AfterDeleteMyData (DELETE MY DATA leaves no quarantine
-// copy). hud_layout and save_hud_layout are the hud lane's. Goldens: Goldens/Save/settings/, profile/,
+// copy), CarryOver.EraseSnapshot with ISnapshotKeeper (nor the snapshot of the Godot files: the decision of
+// 10 Dec 2026). hud_layout and save_hud_layout are the hud lane's. Goldens: Goldens/Save/settings/, profile/,
 // game_constants.json, names.json (make_save.gd, Godot 4.7.2); tests: Tests/Save/CarryOverTests.cs,
 // SettingsConstantsTests.cs, SettingsTests.cs, ProfileTests.cs, ProfileRulesTests.cs.
 using System;
@@ -315,6 +316,7 @@ namespace WolfArena.Save
         /// Fail closed, as the settings: true until LoadAll has read and checked the profile file.
         bool profileReadOnly = true;
         bool profileNotSavedSaid;
+        bool noSecretSaid;
         /// False while Profile holds data whose signature failed (ProfileVerified); set false before any of it is
         /// taken in.
         bool profileVerified = true;
@@ -322,11 +324,13 @@ namespace WolfArena.Save
         readonly HashSet<string> marks = new HashSet<string>(StringComparer.Ordinal);     // _marks
 
         /// GameState as the game makes it: the log is Services' ILog, looked up each time a line is logged (AppRoot
-        /// registers it first, in RegisterPlatform; a GameState made before that logs as soon as it is there).
+        /// registers it first, in RegisterPlatform; a GameState made before that logs as soon as it is there). A
+        /// release build until RegisterData says otherwise (ReleaseBuild: fail closed).
         public GameState(IFileStore files, IClock clock, Guard guard)
             : this(files, clock, guard, null)
         {
             logFromServices = true;
+            ReleaseBuild = true;
         }
 
         /// files = user:// (on Android the app's files folder, as the Godot game's); clock names the quarantine
@@ -466,6 +470,16 @@ namespace WolfArena.Save
         public bool ProfileReadOnly => profileReadOnly;
         public List<string> Unreadable => CarryOver.Lines();
 
+        /// PLAN 2.5d at run time: a release build (IPlatform.HasFeature("template_release"): the real game's package)
+        /// writes its profile only with its own save secret. Where its Guard has none (Guard.HasSaveSecret false:
+        /// WolfArena.App.BuildKeys without its release file, or a SAVE_SECRET shorter than 32 characters, so it would
+        /// sign with "dev"), SaveProfile writes nothing and the log says "[LoneWolf] no save secret", once, at the
+        /// load: a profile signed with "dev" would fail the real secret's check in every later build and in the Godot
+        /// fallback build. The player still plays with the profile in memory; the settings are not signed and are
+        /// written as always. RegisterData sets it from the platform. Fail closed: the game's GameState(files, clock,
+        /// guard) is a release build until then; the tests' and tools' GameState(files, clock, guard, log) is not.
+        public bool ReleaseBuild { get; set; }
+
         /// game.gd save_settings: checks and writes the settings, applies them and raises SettingsChanged.
         public void SaveSettings()
         {
@@ -545,13 +559,18 @@ namespace WolfArena.Save
         public void StartAutoGraphics() => StartAutoGraphicsHook?.Invoke();
 
         /// save_profile: the profile signed (Guard.SignDict) and written (WriteJson), the file's unknown keys signed and
-        /// written with it (PLAN 2.5c); its first save stamps "created". Nothing is written while the profile is
-        /// read-only (PLAN 2.5 b, c: said once in the log; nothing is stamped either) or by a GameState without a
-        /// Guard (nothing to sign with: silent).
+        /// written with it (PLAN 2.5c); its first save stamps "created". Nothing is written (or stamped) by a release
+        /// build without its save secret (PLAN 2.5d: ReleaseBuild), while the profile is read-only (PLAN 2.5 b, c),
+        /// each said once in the log, or by a GameState without a Guard (nothing to sign with: silent).
         public void SaveProfile()
         {
             if (guard == null)
                 return;
+            if (NoSaveSecret)
+            {
+                SayNoSaveSecret();
+                return;
+            }
             if (profileReadOnly)
             {
                 if (!profileNotSavedSaid)
@@ -569,6 +588,19 @@ namespace WolfArena.Save
                 data.Merge(profileUnknown, false);     // (none of these keys is a profile key of this version)
             }
             WriteJson(files, PROFILE_PATH, guard.SignDict(data));
+        }
+
+        /// PLAN 2.5d: a release build whose Guard has no save secret of its own may not sign the profile (ReleaseBuild).
+        bool NoSaveSecret => ReleaseBuild && guard != null && !guard.HasSaveSecret;
+
+        /// "[LoneWolf] no save secret", once (a GameState made before the log was there says it at its next chance).
+        void SayNoSaveSecret()
+        {
+            ILog l = Log;
+            if (noSecretSaid || l == null)
+                return;
+            l.Print("[LoneWolf] no save secret");
+            noSecretSaid = true;
         }
 
         public void SaveHudLayout(GDict layout) => throw new NotImplementedException();
@@ -616,7 +648,7 @@ namespace WolfArena.Save
             if (test.Length > 0)
                 n = Math.Max(GStr.ToInt(test), 1);       // tests: shorter matches
             if (onlineMatch && RoomRules.Count > 0)
-                n = Clampi(IntOr(RoomRules.Get("rounds", (long)ROUNDS_TO_WIN), ROUNDS_TO_WIN), 1, 7);
+                n = GMath.Clampi(IntOr(RoomRules.Get("rounds", (long)ROUNDS_TO_WIN), ROUNDS_TO_WIN), 1, 7);
             return ToInt32(n);
         }
 
@@ -1178,7 +1210,8 @@ namespace WolfArena.Save
         /// first line on, writable only on the last, and the quarantine comes before the file's data is taken in, so
         /// a load that stops half way (a store, a log or a bug that throws) leaves nothing that writes the file. A
         /// GameState without a Guard (tools, the settings tests) can neither verify nor sign: it keeps a new install's
-        /// profile, read-only, and never reads or writes the file.
+        /// profile, read-only, and never reads or writes the file. A release build without its save secret (PLAN
+        /// 2.5d: ReleaseBuild) says so first, then reads the file as always; it never writes it.
         internal void LoadProfile()
         {
             profileReadOnly = true;
@@ -1187,6 +1220,8 @@ namespace WolfArena.Save
             profileVerified = true;                    // (a new install's: nothing of a file in it yet)
             if (guard == null)
                 return;
+            if (NoSaveSecret)
+                SayNoSaveSecret();
             GDict raw = CarryOver.ReadJson(files, clock, Log, PROFILE_PATH, out bool unreadable, out string readFrom);
             bool readOnly = unreadable && CarryOver.MIGRATION_WINDOW;
             if (raw.Count > 0)
@@ -1390,7 +1425,7 @@ namespace WolfArena.Save
         }
 
         /// _count: a whole number 0..hi from a saved value (int() of a number; anything else counts as 0).
-        internal static long Count(object v, long hi = COUNTER_MAX) => GV.IsNum(v) ? Clampi(GV.Int(v), 0, hi) : 0;
+        internal static long Count(object v, long hi = COUNTER_MAX) => GV.IsNum(v) ? GMath.Clampi(GV.Int(v), 0, hi) : 0;
 
         /// _flag: a saved on / off value (anything but true counts as false).
         internal static bool Flag(object v) => v is bool on && on;
@@ -1598,8 +1633,6 @@ namespace WolfArena.Save
             }
         }
 
-        static long Clampi(long v, long lo, long hi) => v < lo ? lo : (v > hi ? hi : v);
-
         /// A long as an int, past int's range its end (Godot's int is 64-bit).
         static int ToInt32(long v) => v > int.MaxValue ? int.MaxValue : (v < int.MinValue ? int.MinValue : (int)v);
 
@@ -1689,9 +1722,22 @@ namespace WolfArena.Save
         }
     }
 
+    /// The files store that keeps PLAN 2.5a's snapshot of the Godot files (App's FileStore, the game's IFileStore) as
+    /// DELETE MY DATA reaches it: the one way into the store's erase of the snapshot (the decision (a) of 10 Dec
+    /// 2026; Tools/ported_from/data.txt, carry-over rule 3). Only CarryOver.EraseSnapshot calls it, and FileStore
+    /// implements it explicitly (Tests/App/SnapshotTests.NothingButDeleteMyDataAndTheWindowsEndReachesTheErase).
+    public interface ISnapshotKeeper
+    {
+        /// Erases every snapshot folder at the top of the files folder (godot_snapshot_*: the snapshot, its late copies,
+        /// a copy left half made) and keeps their marker (unity_snapshot_done), so no later start snapshots the new
+        /// guest's files; returns how many files went. A run whose snapshot could not be made writes nothing: this
+        /// erases nothing there.
+        int EraseSnapshotForDeleteMyData();
+    }
+
     /// PLAN 2.5's carry-over guards, for every lane that reads a file the Godot game wrote (the data lane fills
     /// it; relay, server, social and hud call it). Nothing here ever deletes or changes the original file; its
-    /// copies go only when the player asks DELETE MY DATA (EraseCopies).
+    /// copies go only when the player asks DELETE MY DATA (EraseCopies), and so does the snapshot (EraseSnapshot).
     public static class CarryOver
     {
         /// True until the integrator ends the migration window (PLAN 2.5b): no new identity key, no reset
@@ -1882,7 +1928,7 @@ namespace WolfArena.Save
         /// remove (FileStore writes nothing in a run whose snapshot could not be made) stays, and so does its file's
         /// line; a store that throws throws nothing out of here. Nothing else is touched: not the saves themselves
         /// (erase_files'), not a file whose name only looks like a copy's, not a sub-folder, never a snapshot
-        /// (godot_snapshot_<versionCode>/: PLAN 2.5a; what DELETE MY DATA does with it is the integrator's to say).
+        /// (godot_snapshot_<versionCode>/: PLAN 2.5a; DELETE MY DATA erases it in its own last step, EraseSnapshot).
         public static int EraseCopies(IFileStore files, string root = "user://")
         {
             if (files == null)
@@ -1941,6 +1987,30 @@ namespace WolfArena.Save
             catch (Exception)
             {
                 return false;
+            }
+        }
+
+        /// DELETE MY DATA's last step (the decision (a) of 10 Dec 2026, PLAN 2.5a's one exception;
+        /// Tools/ported_from/data.txt, carry-over rule 3): the snapshot the Unity app's first start made of the Godot
+        /// files (godot_snapshot_<versionCode>/, with its late and half-made copies) holds the profile, the settings, the
+        /// identity key, the friends and the chats that settings_account.gd's DELETE_TEXT promises to delete, so it goes
+        /// too; its marker stays, so no later start takes the new guest's files for the Godot game's. The ui lane's port
+        /// of run_delete calls it last, with the store it erased the saves with: after forget_everything, erase_files,
+        /// EraseCopies and GameState.AfterDeleteMyData. Returns how many files of the snapshot went: 0 for a store that
+        /// keeps none (a test's in-memory store), and in a run whose snapshot could not be made (nothing is written
+        /// there). It never throws. Nothing else calls it, and nothing else erases a snapshot but the first start of a
+        /// build whose migration window has ended (FileStore.OpenForGame: decision (b)).
+        public static int EraseSnapshot(IFileStore files)
+        {
+            if (files is not ISnapshotKeeper keeper)
+                return 0;
+            try
+            {
+                return keeper.EraseSnapshotForDeleteMyData();
+            }
+            catch (Exception)
+            {
+                return 0;                       // (FileStore's never throws: nothing here stops DELETE MY DATA)
             }
         }
 
