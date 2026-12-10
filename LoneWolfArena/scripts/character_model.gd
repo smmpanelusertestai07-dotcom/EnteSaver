@@ -111,6 +111,11 @@ const BONE_CANDIDATES := {
 	"foot_r": ["foot_r", "foot.R", "RightFoot", "mixamorig:RightFoot"],
 	"ball_l": ["ball_l", "toe.L", "LeftToeBase", "mixamorig:LeftToeBase"],
 	"ball_r": ["ball_r", "toe.R", "RightToeBase", "mixamorig:RightToeBase"],
+	# the finger roots (the hands' measures for GunHoldIK)
+	"index1_l": ["index_01_l", "f_index.01.L", "LeftHandIndex1", "mixamorig:LeftHandIndex1"],
+	"pinky1_l": ["pinky_01_l", "f_pinky.01.L", "LeftHandPinky1", "mixamorig:LeftHandPinky1"],
+	"index1_r": ["index_01_r", "f_index.01.R", "RightHandIndex1", "mixamorig:RightHandIndex1"],
+	"pinky1_r": ["pinky_01_r", "f_pinky.01.R", "RightHandPinky1", "mixamorig:RightHandPinky1"],
 }
 
 static var _manifest: Dictionary = {}
@@ -124,9 +129,17 @@ var skeleton: Skeleton3D
 var anim: AnimationPlayer
 var tree: AnimationTree
 var aim_mod: AimSpineModifier
+var hold_ik: GunHoldIK     # puts both hands on the gun (after aim_mod)
 var weapon_node: Node3D
 var weapon_id := ""
 var muzzle_local := Vector3(0, 0.04, -0.55)
+## The gun model's "LeftHand" marker in its grip frame: where the support palm goes (the foregrip
+## or the handguard; on a pistol, round the firing hand). INF: none (the fists, no model).
+var support_local := Vector3.INF
+## The gun's place for this frame's pose, worked out by hold_ik before it moved the firing hand
+## onto the grip (hold_fresh: not yet used by the skeleton update that places the gun).
+var hold_xf := Transform3D()
+var hold_fresh := false
 var meshes := {}
 var bone_idx := {}
 var fallback := false
@@ -170,7 +183,7 @@ var _follow_until := 0.0
 var _hide_gun_until := 0.0
 var _hand_to_gun := Transform3D.IDENTITY
 var _hand_to_gun_ready := false
-var _pending_equip: Array = []    # [model, tint]: swapped in at the lowest point of the swap clip
+var _pending_equip: Array = []    # [model]: swapped in at the lowest point of the swap clip
 var _kit: Node3D                  # medkit in the left hand while healing (built on first heal)
 var _equip_at := 0.0
 ## The lobby's idle (play_lobby): lobby_idle at a pace that varies a little, and every few seconds
@@ -315,6 +328,13 @@ func _load_glb() -> void:
 			aim_mod.twist_bones.append(bone_idx[pair[0]])
 			aim_mod.twist_weights.append(float(pair[1]))
 	skeleton.add_child(aim_mod)
+	if bone_idx.has("hand_r") and bone_idx.has("hand_l"):
+		hold_ik = GunHoldIK.new()
+		hold_ik.name = "GunHold"
+		hold_ik.model = self
+		hold_ik.setup(skeleton, bone_idx)
+		hold_ik.active = false
+		skeleton.add_child(hold_ik)     # after aim_mod: the hands reach for the gun where the aim put it
 	skeleton.skeleton_updated.connect(_on_skeleton_updated)
 
 
@@ -822,7 +842,7 @@ func update_locomotion(v: Vector2, stance: int, on_floor: bool, delta: float) ->
 	if _dead:
 		return
 	if not _pending_equip.is_empty() and Time.get_ticks_msec() / 1000.0 >= _equip_at:
-		equip_weapon(String(_pending_equip[0]), _pending_equip[1])
+		equip_weapon(String(_pending_equip[0]))
 		_pending_equip = []
 	var speed := v.length()
 	_speed = lerpf(_speed, speed, 1.0 - exp(-10.0 * delta))
@@ -880,6 +900,16 @@ func update_locomotion(v: Vector2, stance: int, on_floor: bool, delta: float) ->
 	_hand_follow = move_toward(_hand_follow, want_follow, delta * 6.0)
 	if weapon_node and weapon_id != "":
 		weapon_node.visible = show_weapon and not _dead and now >= _hide_gun_until
+	if hold_ik:
+		# Both hands on the gun in the aim pose; not while the hands are busy (reload, heal, swap,
+		# the flinch: the gun follows the right hand), the gun is carried low in one hand or the
+		# arms pump in a sprint, nor with no gun in them.
+		var reach := 0.0
+		if not _dead and weapon_node and weapon_node.visible and weapon_node.top_level:
+			reach = 1.0 - clampf(maxf(maxf(_hand_follow, _carry), maxf(_carry_gun, _sprint_amt)), 0.0, 1.0)
+		hold_ik.weight = move_toward(hold_ik.weight, reach, delta * 8.0)
+		if hold_ik.active != (hold_ik.weight > 0.0):
+			hold_ik.active = hold_ik.weight > 0.0
 
 
 ## The hip carry and the sprint layer (READY_HOLD, sprint_fwd): the arms ease down to the carry
@@ -1024,6 +1054,15 @@ func _set_holster(model_name: String) -> void:
 		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
+## The gun on the back goes with the gun in the hands when a clip takes the body over (death,
+## victory, the lobby): _place_holster() runs in update_locomotion's animation tree pass, which
+## stops for them, so it would hang in the air where the back was while the body falls. The next
+## _place_holster() (back on its feet, revive) shows it again.
+func _holster_off() -> void:
+	if _holster:
+		_holster.visible = false
+
+
 func _place_holster() -> void:
 	if _holster == null or skeleton == null:
 		return
@@ -1045,11 +1084,11 @@ func set_aim(pitch: float, aim_dir: Vector3) -> void:
 		_fb.chest.rotation.x = clampf(pitch, -1.1, 1.1) * 0.3
 
 
+## A shot: the gun up along the aim and a kick. No gun cycles by hand between shots (the M1014 is
+## semi-automatic and the M1887's lever is the firing hand's), so the support hand stays on the gun.
 func on_fire() -> void:
 	raise_gun()
 	_kick = minf(_kick + 0.035, 0.09)
-	if weapon_id == "weapon_sg" and tree and anim.has_animation("pump"):
-		tree.set("parameters/pump_shot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 
 
 ## A jab, the right and left hand in turn (from a guard before the chin).
@@ -1107,10 +1146,10 @@ func _build_kit() -> void:
 
 ## Weapon swap: the gun dips and the new model appears at the lowest point of the clip.
 ## seconds = the weapon's equip time; "" = fists (the gun goes away at the lowest point).
-func play_swap(model_name: String, tint: Color, seconds: float) -> void:
+func play_swap(model_name: String, seconds: float) -> void:
 	if not (tree and tree.active and anim.has_animation("swap")) or (weapon_id == "" and model_name == ""):
 		_pending_equip = []
-		equip_weapon(model_name, tint)
+		equip_weapon(model_name)
 		return
 	var length := anim.get_animation("swap").length
 	var speed := clampf(length / maxf(seconds, 0.15), 0.8, 3.0)
@@ -1120,9 +1159,9 @@ func play_swap(model_name: String, tint: Color, seconds: float) -> void:
 	_follow_until = maxf(_follow_until, now + length / speed)
 	if weapon_id == "":
 		_pending_equip = []
-		equip_weapon(model_name, tint)    # coming from fists: the gun rises from low
+		equip_weapon(model_name)    # coming from fists: the gun rises from low
 	else:
-		_pending_equip = [model_name, tint]
+		_pending_equip = [model_name]
 		_equip_at = now + 0.5 * length / speed
 
 
@@ -1151,6 +1190,10 @@ func play_death() -> void:
 	_dead = true
 	if weapon_node:
 		weapon_node.visible = false
+	_holster_off()
+	if hold_ik:
+		hold_ik.weight = 0.0
+		hold_ik.active = false
 	if _kit:
 		_kit.visible = false
 	if aim_mod:
@@ -1186,6 +1229,7 @@ func play_victory(clip := "victory") -> void:
 	if weapon_node:
 		weapon_node.visible = false
 	show_weapon = false
+	_holster_off()
 	if aim_mod:
 		aim_mod.pitch = 0.0
 	if anim and not anim.has_animation(clip):
@@ -1216,6 +1260,7 @@ func play_lobby(cheer := false) -> void:
 	show_weapon = false
 	if weapon_node:
 		weapon_node.visible = false
+	_holster_off()
 	if anim:
 		if tree:
 			tree.active = false
@@ -1307,10 +1352,15 @@ func empty_hands() -> void:
 	_set_holster("")
 
 
-func equip_weapon(model_name: String, tint := Color.WHITE) -> void:
+func equip_weapon(model_name: String) -> void:
+	# A gun put in the hands now cancels a swap still on its way: a swap started just before a death
+	# (update_locomotion stops while dead) would otherwise land after the next round's loadout
+	# (Fighter.set_loadout) and show the old swap's gun in the hands.
+	_pending_equip = []
 	if weapon_node:
 		weapon_node.queue_free()
 		weapon_node = null
+	support_local = Vector3.INF
 	if back_model != "":
 		_set_holster(back_model if model_name != back_model else "")
 	else:
@@ -1333,27 +1383,15 @@ func equip_weapon(model_name: String, tint := Color.WHITE) -> void:
 			_weapon_scenes[path] = load(path)
 		inst = (_weapon_scenes[path] as PackedScene).instantiate()
 		holder.add_child(inst)
-		var muzzle := inst.find_child("Muzzle", true, false)
-		if muzzle is Node3D:
-			muzzle_local = (muzzle as Node3D).position
-			var p := muzzle.get_parent()
-			while p != null and p != inst:
-				if p is Node3D:
-					muzzle_local = (p as Node3D).transform * muzzle_local
-				p = p.get_parent()
+		var muzzle := gun_marker(inst, "Muzzle")
+		if muzzle.is_finite():
+			muzzle_local = muzzle
+		support_local = gun_marker(inst, "LeftHand")
 	else:
 		inst = _fallback_gun(model_name)
 		holder.add_child(inst)
 	for mi in holder.find_children("*", "MeshInstance3D", true, false):
-		var m := mi as MeshInstance3D
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if tint != Color.WHITE and m.mesh:
-			for s in m.mesh.get_surface_count():
-				var src := m.get_active_material(s)
-				if src is StandardMaterial3D and not String(src.resource_name).to_lower().contains("metal"):
-					var dup := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
-					dup.albedo_color = dup.albedo_color * tint
-					m.set_surface_override_material(s, dup)
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	holder.visible = show_weapon and not _dead
 	_set_layers(holder)
 	if fallback:
@@ -1362,12 +1400,26 @@ func equip_weapon(model_name: String, tint := Color.WHITE) -> void:
 		holder.transform = Transform3D.IDENTITY
 
 
+## A marker node's position in the gun model's grip frame (INF: the model has none).
+static func gun_marker(inst: Node3D, marker_name: String) -> Vector3:
+	var n := inst.find_child(marker_name, true, false)
+	if not n is Node3D:
+		return Vector3.INF
+	var at := (n as Node3D).position
+	var p := n.get_parent()
+	while p != null and p != inst:
+		if p is Node3D:
+			at = (p as Node3D).transform * at
+		p = p.get_parent()
+	return at
+
+
 func _fallback_gun(model_name: String) -> Node3D:
 	var g := Node3D.new()
 	var length := 0.85
-	if model_name == "weapon_sg":
+	if model_name in ["weapon_sg", "weapon_lever"]:
 		length = 0.95
-	elif model_name == "weapon_pistol":
+	elif model_name in ["weapon_pistol", "weapon_sidearm"]:
 		length = 0.22
 	var body := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -1425,25 +1477,31 @@ func _on_skeleton_updated() -> void:
 		return
 	if not (bone_idx.has("hand_r") and bone_idx.has("lowerarm_r")):
 		return
+	var xf := hold_xf if hold_fresh else gun_pose()
+	hold_fresh = false
+	weapon_node.global_transform = xf
+	if maxf(_hand_follow, _carry_gun) < 0.001 and arms_up():
+		# Remember how the gun sits in the hand while aiming, for reload/heal/carry hand-following,
+		# and (standing) where its muzzle is (muzzle_position while the arms are not up).
+		_hand_to_gun = _hand_xf().affine_inverse() * xf
+		_hand_to_gun_ready = true
+		if bone_idx.has("spine3") and ((_crouch_amt < 0.01 and _prone_amt < 0.01) or not _aim_muzzle_ok):
+			_aim_muzzle = xf.basis.inverse() * (xf * muzzle_local - bone_position("spine3"))
+			_aim_muzzle_ok = true
+
+
+## Where the gun is for the skeleton's pose now: its grip point in the right hand, along the aim,
+## eased onto the hand while it follows it (reload, heal, swap, the flinch, carried low, a sprint).
+## The hands' hold (GunHoldIK) asks for it before it moves the firing hand (hold_xf).
+func gun_pose() -> Transform3D:
 	var hand := bone_position("hand_r")
 	var fore := bone_position("lowerarm_r")
 	var grip := hand + (hand - fore).normalized() * 0.055
 	var aimed := Transform3D(_aim_basis(), grip)
-	var hand_xf := _hand_xf()
 	var follow := maxf(_hand_follow, _carry_gun)
-	if follow < 0.001:
-		weapon_node.global_transform = aimed
-		if arms_up():
-			# Remember how the gun sits in the hand while aiming, for reload/heal/carry hand-following,
-			# and (standing) where its muzzle is (muzzle_position while the arms are not up).
-			_hand_to_gun = hand_xf.affine_inverse() * aimed
-			_hand_to_gun_ready = true
-			if bone_idx.has("spine3") and ((_crouch_amt < 0.01 and _prone_amt < 0.01) or not _aim_muzzle_ok):
-				_aim_muzzle = aimed.basis.inverse() * (aimed * muzzle_local - bone_position("spine3"))
-				_aim_muzzle_ok = true
-		return
-	var followed := hand_xf * _hand_to_gun if _hand_to_gun_ready else aimed
-	weapon_node.global_transform = aimed.interpolate_with(followed, clampf(follow, 0.0, 1.0))
+	if follow < 0.001 or not _hand_to_gun_ready:
+		return aimed
+	return aimed.interpolate_with(_hand_xf() * _hand_to_gun, clampf(follow, 0.0, 1.0))
 
 
 # ---------------------------------------------------------------- anchors (hitboxes, camera)

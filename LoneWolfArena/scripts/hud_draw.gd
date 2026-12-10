@@ -86,10 +86,9 @@ static func weapon_icon_name(def: Dictionary) -> String:
 	return String(def.get("icon", "weapon_ar"))
 
 
-## Weapon silhouette for a weapon definition (missing icons fall back to the pump gun / the AR).
+## Weapon silhouette for a weapon definition (every gun has its own; a missing one shows the AR).
 static func weapon_tex(def: Dictionary) -> Texture2D:
-	var icon_name := weapon_icon_name(def)
-	return tex(icon_name, "weapon_sg" if icon_name == "weapon_sg_lever" else "weapon_ar")
+	return tex(weapon_icon_name(def), "weapon_ar")
 
 
 ## The HUD's faces: UI.font's kinds plus "light", the number face's light cut for the HUD's

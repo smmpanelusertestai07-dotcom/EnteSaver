@@ -474,10 +474,14 @@ const QUICK_TIMEOUT_MS := 5000
 ## The signed search messages' kinds ("t"). Builds up to 1.11.0 say "seek" / "gseek" unsigned and
 ## would take this build's ones for their own kind (count their players as found, challenge them,
 ## and never get a match with them): under another name they do not hear them at all, as this
-## build does not hear theirs. The two kinds search side by side.
-const SEEK_KIND := "seek2"
-const GSEEK_KIND := "gseek2"
+## build does not hear theirs. The two kinds search side by side. The 3 is the gun numbers'
+## (Weapons.NUMBERS_V 2): builds up to 1.13.0 search as "seek2" / "gseek2" with the numbers before,
+## and as a hit is worked out on the shooter's phone and its armour on the target's, a match
+## between the two would play neither's numbers: they never find each other.
+const SEEK_KIND := "seek3"
+const GSEEK_KIND := "gseek3"
 var invite_unanswered := false # the last challenge that failed got no answer at all (false: it was declined)
+var numbers_clash := ""        # who has a build with other gun numbers (same_numbers): no match; the lobby says it once
 var _seek_c := ""              # this search's word (as "gseek"'s "c": MM_NONCE_S), the one before, when it changed
 var _seek_c0 := ""
 var _seek_c_ms := 0
@@ -1106,7 +1110,7 @@ func _tick_room(delta: float, now := Time.get_ticks_msec()) -> void:
 		if _join_t <= 0.0:
 			_join_t = 1.0
 			if not (session_multi and is_host):
-				_room_send({"k": "join"})
+				_room_send({"k": "join", "wv": Weapons.NUMBERS_V})
 		# An all-human match whose members do not all say "join" in time: the host starts with those
 		# that did (the others are LEFT at once), a member gives up on a host that never answers.
 		if session_multi:
@@ -1153,7 +1157,7 @@ func _tick_room(delta: float, now := Time.get_ticks_msec()) -> void:
 			_join.ask_t = 2.0 if join_state == "asking" else 5.0
 			_publish_json(ROOT + "/c/" + String(_join.code), {"t": "ask", "from": my_id, "name": String(Game.profile.name),
 				"bundle": String(Game.profile.bundle), "pk": _pk_pem, "mac": _room_tag(_join.key, "ask", my_id), "rv": RoomRules.TEXT_V,
-				"an": String(_join.get("an", "")), "hv": 1})
+				"an": String(_join.get("an", "")), "hv": 1, "wv": Weapons.NUMBERS_V})
 		# (a join its host holds while the room's match runs, "rwait": for as long as the host says so)
 		var patience := HELD_GAP_MS if room_held() else (REJOIN_TIMEOUT_MS if room_waiting_host() else JOIN_TIMEOUT_MS)
 		if now - int(_join.t) > patience and join_state in ["asking", "in"]:
@@ -2532,6 +2536,7 @@ func answer(accept: bool, rules := {}) -> void:
 
 func _enter_room(info: Dictionary) -> void:
 	opponent = {"id": info.id, "name": info.name, "bundle": info.bundle}
+	numbers_clash = ""                   # (a new room: only its own handshake can say other numbers)
 	_room = String(info.room)
 	_aes = info.aes
 	_mac = info.mac
@@ -2610,7 +2615,7 @@ func _save_resume() -> void:
 	var d := {"v": RESUME_V, "me": my_id, "relay": relay_url(), "room": _room,
 		"aes": Marshalls.raw_to_base64(_aes), "mac": Marshalls.raw_to_base64(_mac), "opp": opponent.duplicate(),
 		"host": is_host, "rules": session_rules.duplicate(), "seq": _seq_kept, "their": _their_seq,
-		"t": _in_match_unix, "note": resume_note.duplicate()}
+		"t": _in_match_unix, "note": resume_note.duplicate(), "wv": Weapons.NUMBERS_V}
 	if session_multi:
 		d.opp = {"id": session_host_id}
 		d.multi = {"roster": NetGroup.pack_roster(session_roster), "host": session_host_id, "size": int(session_team.get("size", 2)),
@@ -2712,7 +2717,9 @@ func resume_left_ms(d: Dictionary) -> int:
 
 ## At start, once the game can go online (the lobby): a session in the file is entered again
 ## (true: the lobby shows REJOINING MATCH... and session_started follows once the relay is up). Too
-## late for it, the match counts as LEFT if it was counted, and the file goes.
+## late for it, the match counts as LEFT if it was counted, and the file goes. So does a match a
+## build with other gun numbers played (the file's "wv" is not this build's: no "wv" up to 1.13.0,
+## an update installed during the match): its match goes on with the old numbers, never this build's.
 func try_resume() -> bool:
 	if in_session or _room != "":
 		return false
@@ -2724,7 +2731,7 @@ func try_resume() -> bool:
 	rejoin_notice = []
 	opponent = d.opp
 	var left := resume_left_ms(d)
-	if left <= 0:
+	if left <= 0 or not same_numbers(d):
 		_record_resume_left()
 		opponent = {}
 		resume_note = {}
@@ -3769,8 +3776,7 @@ func leave_join() -> void:
 ## next one on, so one it sent before this phone came in, sent again off the relay, counts for nothing.
 func _room_enter(host: String, d: Dictionary, hn := -1) -> void:
 	var sec_text := String(d.sec)
-	if in_room() or in_session or session_multi or _key == null or typeof(d.get("rt")) != TYPE_STRING or sec_text.length() > 1024 \
-			or not _crypto.constant_time_compare(_room_tag(_join.key, "rin" + sec_text, host).to_utf8_buffer(), String(d.rt).to_utf8_buffer()):
+	if in_room() or in_session or session_multi or _key == null or not _room_proof(host, d):
 		return
 	var sec := _crypto.decrypt(_key, Marshalls.base64_to_raw(sec_text))
 	if sec.size() != 81 or not int(sec[80]) in [1, 2, 4]:
@@ -3789,6 +3795,23 @@ func _room_enter(host: String, d: Dictionary, hn := -1) -> void:
 		(_grp.their as Dictionary)[host] = hn     # (its other messages: the chat)
 	_subscribe(ROOT + "/g/" + gid)
 	group_changed.emit()
+
+
+## Whether a host's "rin" proves the room's password: its keys ("sec") tagged with the password's key
+## over the keys and the host's id ("rt"; only a phone that knows the password could make it).
+func _room_proof(host: String, d: Dictionary) -> bool:
+	return typeof(d.get("sec")) == TYPE_STRING and typeof(d.get("rt")) == TYPE_STRING and String(d.sec).length() <= 1024 \
+		and _crypto.constant_time_compare(_room_tag(_join.key, "rin" + String(d.sec), host).to_utf8_buffer(), String(d.rt).to_utf8_buffer())
+
+
+## Whether a room host's answer says its game has other gun numbers than this one (same_numbers):
+## a YES without this build's "wv" (hosts up to 1.13.0 say none), or a NO that names another. Such a
+## host's room is never joined from here (join_state "version"): its match would not start, and a
+## PAID CUSTOM room's fee comes back while the room has not started (ServerApi.follow_paid).
+static func answer_other_numbers(d: Dictionary) -> bool:
+	if String(d.get("t", "")) == "rin":
+		return not same_numbers(d)
+	return d.has("wv") and not same_numbers(d)
 
 
 ## A room host's answer to this phone's ask ("rin": let in, with the room group's keys; "rno": a
@@ -3814,8 +3837,9 @@ func _on_room_answer(from: String, d: Dictionary) -> void:
 		var sec := String(d.sec) if typeof(d.get("sec")) == TYPE_STRING else ""
 		var full := typeof(d.get("full")) == TYPE_BOOL and bool(d.full)
 		var hn := answer_counter(d.get("hn"))
+		var wv := answer_counter(d.get("wv"))
 		if sec.length() > 1024 or (later and bound == "") or not _bucket("ra" + from, 2.0, 6.0) \
-				or not verify_signed(String(d.pk), room_answer_text(kind, String(_join.code), my_id, String(d.an), full, sec, hn), String(d.sig)):
+				or not verify_signed(String(d.pk), room_answer_text(kind, String(_join.code), my_id, String(d.an), full, sec, hn, wv), String(d.sig)):
 			return
 		if later:
 			# The host this join is tied to plays the room's match (or is on its results): the join
@@ -3835,6 +3859,13 @@ func _on_room_answer(from: String, d: Dictionary) -> void:
 		if bound == "" and kind == "rin":
 			# (a typed ID: tied to this host only once its keys open the room, the password's proof)
 			if sec == "" or join_state != "asking" or in_room():
+				return
+			if answer_other_numbers(d):
+				# (another version's host: its YES, proven by the password's tag, ends the join; it
+				# ties nothing and opens no group)
+				if _room_proof(from, d):
+					_join.erase("pend")
+					_room_answer_apply(from, d, hn)
 				return
 			_join.host = from
 			_join.pk = String(d.pk)
@@ -3871,6 +3902,8 @@ func _room_answer_late(now: int) -> void:
 			_room_answer_apply(String(p.from), p.d)
 			if join_state == "in" and (was != "in" or in_room()):
 				return
+	if join_state == "version":
+		return                       # (a YES of another version's host: that is the answer, not a NO)
 	for p: Dictionary in pend:
 		if String(p.d.t) != "rin":
 			_room_answer_apply(String(p.from), p.d)
@@ -3878,8 +3911,11 @@ func _room_answer_late(now: int) -> void:
 
 
 ## (hn: the host's counter its signed YES carried, -1 for none: an unsigned answer's is never taken)
+## A host of another version (answer_other_numbers): "version", the join ends (no keys taken).
 func _room_answer_apply(from: String, d: Dictionary, hn := -1) -> void:
 	var state := "in" if String(d.t) == "rin" else ("full" if typeof(d.get("full")) == TYPE_BOOL and bool(d.full) else "wrong")
+	if answer_other_numbers(d):
+		state = "version"
 	if state == "in" and typeof(d.get("sec")) == TYPE_STRING:
 		_room_enter(from, d, hn)         # a room with slots: its group's keys
 		if not in_room():
@@ -3892,9 +3928,13 @@ func _room_answer_apply(from: String, d: Dictionary, hn := -1) -> void:
 
 ## What a room's host signs in its answer to a join ask. hn: the host's message counter in a YES to a
 ## player of this version (room_yes), -1 for none (the text exactly as a 1.10.x / 1.11.0 player checks it).
-static func room_answer_text(kind: String, code: String, to: String, an: String, full: bool, sec: String, hn := -1) -> String:
+## wv: the host's gun numbers (Weapons.NUMBERS_V) in its answer to a player whose ask said its own
+## (1.14 on), -1 for none (the text exactly as a player up to 1.13.0 checks it).
+static func room_answer_text(kind: String, code: String, to: String, an: String, full: bool, sec: String, hn := -1, wv := -1) -> String:
 	var text := "ra|%s|%s|%s|%s|%s|%s" % [kind, code, to, an, "1" if full else "0", sec]
-	return text if hn < 0 else text + "|hn%d" % hn
+	if hn >= 0:
+		text += "|hn%d" % hn
+	return text if wv < 0 else text + "|wv%d" % wv
 
 
 ## The host's counter "hn" off the wire: a whole number >= 0 (a JSON number stays exact below 2^53),
@@ -3927,7 +3967,7 @@ func _room_host_says(from: String, d: Dictionary) -> bool:
 func _room_answer(to: String, msg: Dictionary, an: String, code := "", budget := "rsig") -> void:
 	if an != "" and _key != null:
 		var text := room_answer_text(String(msg.t), code if code != "" else room_code, to, an, bool(msg.get("full", false)), String(msg.get("sec", "")),
-			int(msg.get("hn", -1)))
+			int(msg.get("hn", -1)), int(msg.get("wv", -1)))
 		var had: Array = _ans_sig.get(to, [])
 		if had.size() != 2 or String(had[0]) != text:
 			had = []
@@ -3998,8 +4038,10 @@ func _on_room_ask(d: Dictionary) -> void:
 	var right := typeof(d.get("mac")) == TYPE_STRING and _crypto.constant_time_compare(
 		_room_tag(key, "ask", from).to_utf8_buffer(), String(d.mac).to_utf8_buffer())
 	var an := String(d.an) if typeof(d.get("an")) == TYPE_STRING and String(d.an).length() <= 32 and String(d.an).is_valid_hex_number() else ""
+	# (an asker that said its gun numbers, "wv" (1.14 on): every answer says this host's, signed with it)
+	var says_wv := d.get("wv") is float or d.get("wv") is int
 	if not right:
-		_room_answer(from, {"t": "rno", "from": my_id, "code": room_code}, an)
+		_room_answer(from, _answer_wv({"t": "rno", "from": my_id, "code": room_code}, says_wv), an)
 		return
 	if _room_kicked.has(from):
 		return                       # KICKed from this room: not let in again
@@ -4011,9 +4053,16 @@ func _on_room_ask(d: Dictionary) -> void:
 		# rules differently, so it is not let in (it reads ROOM IS FULL).
 		_room_answer(from, {"t": "rno", "from": my_id, "code": room_code, "full": true}, an)
 		return
+	if not same_numbers(d):
+		# Another build's gun numbers (no "wv": every build up to 1.13.0; or another one): its match
+		# with this room's players would never start (the handshake, same_numbers), so it is not let
+		# in, before anyone's START and while a PAID CUSTOM room's fee still comes back (its game
+		# calls the join off: ROOM IS FULL; this version's reads ANOTHER VERSION from the "wv").
+		_room_answer(from, _answer_wv({"t": "rno", "from": my_id, "code": room_code, "full": true}, says_wv), an)
+		return
 	var slots := in_room()
 	if slots and not _room_let_in(from):
-		_room_answer(from, {"t": "rno", "from": my_id, "code": room_code, "full": true}, an)
+		_room_answer(from, _answer_wv({"t": "rno", "from": my_id, "code": room_code, "full": true}, says_wv), an)
 		return
 	if slots and (d.get("hv") is float or d.get("hv") is int):
 		# (this version's player: what it says in the room counts only with its "sg" under this key,
@@ -4033,9 +4082,17 @@ func _on_room_ask(d: Dictionary) -> void:
 	var msg := {"t": "rin", "from": my_id, "code": room_code}
 	if slots and not _group_has(from):
 		msg = room_yes(String(d.pk), key, d.get("hv") is float or d.get("hv") is int)
-	_room_answer(from, msg, an)
+	_room_answer(from, _answer_wv(msg, true), an)
 	if fresh:
 		room_changed.emit()
+
+
+## A host's answer with its gun numbers ("wv": Weapons.NUMBERS_V) when its asker said its own:
+## signed with the answer (room_answer_text), so no copy on the way can change it.
+static func _answer_wv(msg: Dictionary, says_wv: bool) -> Dictionary:
+	if says_wv:
+		msg.wv = Weapons.NUMBERS_V
+	return msg
 
 
 ## The host's YES to a player it lets into its room's group: the group's keys RSA-wrapped for the
@@ -4080,6 +4137,49 @@ func room_rules_now() -> Dictionary:
 
 
 # ---------------------------------------------------------------- the room (end-to-end encrypted)
+
+## Whether a room handshake ("join" / "joined") comes from a build with this one's gun numbers:
+## its "wv" is Weapons.NUMBERS_V (builds up to 1.13.0 say none). A hit is worked out on the
+## shooter's phone and its armour on the target's (and each bounds the other's reports by its own
+## numbers), so two builds with other numbers never play each other: over the relay this check, on
+## the local network Lan.PROTOCOL, in a QUICK MATCH search the kinds (SEEK_KIND).
+static func same_numbers(d: Dictionary) -> bool:
+	var v: Variant = d.get("wv")
+	return (v is int or v is float) and int(v) == Weapons.NUMBERS_V
+
+
+## A 1 vs 1's (or a two-phone DUO's) other phone has other gun numbers: no match. Before one starts,
+## this phone says "bye" (an older build that took this phone's "join" already loads its match: it
+## ends it, nothing counted), leaves the room and tells its player (numbers_clash): the challenger
+## as a challenge that did not go through (invite_answered), the one who accepted as a duel that did
+## not start (invite_failed). A match under way stays as it is (its handshake was this build's).
+func _other_numbers() -> void:
+	if in_session:
+		return
+	var who := String(opponent.get("name", "PLAYER"))
+	numbers_clash = who
+	_room_send({"k": "ev", "e": "bye", "d": []})
+	if not _outgoing.is_empty():
+		cancel_invite(true)
+		invite_unanswered = false
+		invite_answered.emit(false, who)
+	else:
+		_leave_room()
+		invite_failed.emit(who)
+
+
+## An all-human match's member with other gun numbers is LEFT here from the start (nothing of it
+## counts here; the host starts without it); its host with other numbers: no match here at all
+## (this phone gives it up as one whose host never answers).
+func _numbers_member(f: String) -> void:
+	for e: Dictionary in session_roster:
+		if String(e.get("id", "")) == f:
+			numbers_clash = String(e.get("name", "PLAYER"))
+	if f != session_host_id:
+		_multi_member_left(f)
+	elif not in_session:
+		_multi_abort()
+
 
 func _room_send(d: Dictionary) -> void:
 	if _room == "":
@@ -4168,11 +4268,15 @@ func _on_room(msg: PackedByteArray) -> void:
 		"join", "joined":
 			# Each side says "join" every second until the other answers (a message sent before
 			# the other phone subscribed is lost); "joined" is the answer. No match starts with a
-			# player blocked meanwhile (drop_player has normally left their room already).
+			# player blocked meanwhile (drop_player has normally left their room already), nor
+			# with a build whose gun numbers are not this one's (same_numbers, _other_numbers).
 			if Game.is_blocked(String(opponent.get("id", ""))):
 				return
+			if not same_numbers(d as Dictionary):
+				_other_numbers()
+				return
 			if kind == "join":
-				_room_send({"k": "joined"})
+				_room_send({"k": "joined", "wv": Weapons.NUMBERS_V})
 			_outgoing = {}
 			if not in_session:
 				in_session = true
@@ -6061,7 +6165,7 @@ func group_duel_tag(sender: String) -> String:
 
 # ---------------------------------------------------------------- matchmaking (gseek / gmatch)
 # Every searching LEADER (a solo searcher leads a unit of one) says "gseek" on ROOT/mm/g<size>
-# every MM_SEEK_S (never retained): {"t": "gseek2" (GSEEK_KIND), "id", "pk", "m": [[id, name, bundle], ...] (its
+# every MM_SEEK_S (never retained): {"t": "gseek3" (GSEEK_KIND), "id", "pk", "m": [[id, name, bundle], ...] (its
 # unit, leader first), "saw": [leader ids it heard]}. Units are never split. The leader with the
 # lowest id among itself and the units that see it is the MATCH HOST: once the units it hears fill
 # two teams exactly (NetGroup.pick_units) it sends each other unit's leader a signed "gmatch" to the
@@ -6510,6 +6614,7 @@ func _roster_msg() -> Dictionary:
 		msg.ra = 1                                # this host opens the room again after its match (room_resume)
 		msg.lk = room_looks()                     # each player's banner, picture and level (older builds ignore it)
 		msg.pb = 1 if room_public else 0          # whether the room is listed (its page's PUBLIC / PRIVATE; older builds ignore it)
+		msg.wv = Weapons.NUMBERS_V                # the host's gun numbers (older builds ignore it): _on_groster
 	return msg
 
 
@@ -6752,6 +6857,11 @@ func _on_groster(d: Dictionary) -> void:
 	var size := int(d.get("size", 2)) if (d.get("size") is float or d.get("size") is int) else 2
 	if size not in [1, 2, 4]:
 		return
+	if in_room() and not same_numbers(d):
+		# (a second line behind the answer's "wv" that let this phone in: a room's host whose roster
+		# says other gun numbers, or none, is another version's; its match would never start here)
+		_room_gone("ROOM %s: ITS HOST PLAYS ANOTHER VERSION")
+		return
 	var list := NetGroup.members_from(d.get("members"), String(group.leader), size, in_room())
 	if list.is_empty():
 		return
@@ -6960,6 +7070,7 @@ func _multi_enter(room: String, aes: PackedByteArray, mac: PackedByteArray, size
 	if _room != "":
 		_leave_room()
 	session_multi = true
+	numbers_clash = ""
 	session_roster = roster.duplicate(true)
 	session_host_id = host_id
 	is_host = host_id == my_id
@@ -7010,7 +7121,7 @@ func _multi_start() -> void:
 		for id: String in _multi.ids:
 			if id != my_id and not (_multi.joined as Dictionary).has(id):
 				_multi.left[id] = true       # never came: LEFT from the start (the arena hears it)
-		_room_send({"k": "joined"})
+		_room_send({"k": "joined", "wv": Weapons.NUMBERS_V})
 	_resume_off = false
 	resumed = false
 	resume_note = {}
@@ -7026,7 +7137,9 @@ func _multi_start() -> void:
 			member_left.emit(id)
 
 
-## The match never got going (the host never answered, or nobody joined the host).
+## The match never got going (the host never answered, or nobody joined the host). When a phone
+## with other gun numbers was the reason (numbers_clash: the host's, or the only members'), the
+## lobby says so as for a 1 vs 1 (invite_failed: ANOTHER VERSION).
 func _multi_abort() -> void:
 	_multi_reset()
 	_leave_room()
@@ -7034,6 +7147,18 @@ func _multi_abort() -> void:
 		group.status = "idle"
 		_group_roster()
 	group_changed.emit()
+	if numbers_clash != "":
+		invite_failed.emit(numbers_clash)
+
+
+## The host's all-human match before it starts: every member that is not LEFT (other gun numbers,
+## or gone) said "join", and at least one did: it starts at once, not JOIN_TIMEOUT_MS later.
+func _multi_all_in() -> bool:
+	var joined: Dictionary = _multi.joined
+	for id: String in _multi.ids:
+		if id != my_id and not joined.has(id) and not (_multi.left as Dictionary).has(id):
+			return false
+	return not joined.is_empty()
 
 
 func _multi_reset() -> void:
@@ -7256,14 +7381,20 @@ func _multi_take(d: Dictionary, f: String) -> void:
 			_set_away(f, false)
 	match kind:
 		"join":
+			if not same_numbers(d):
+				_numbers_member(f)           # (another build's gun numbers: never in this match)
+				return
 			if is_host:
 				_multi.joined[f] = true
 				if in_session:
-					_room_send({"k": "joined"})
-				elif (_multi.joined as Dictionary).size() >= (_multi.ids as Dictionary).size() - 1:
+					_room_send({"k": "joined", "wv": Weapons.NUMBERS_V})
+				elif _multi_all_in():
 					_multi_start()
 		"joined":
 			if not is_host and f == session_host_id:
+				if not same_numbers(d):
+					_numbers_member(f)
+					return
 				_multi_start()
 		"ka":
 			_multi.ka[f] = now
@@ -7382,7 +7513,12 @@ func _multi_member_left(f: String) -> void:
 	if in_session:
 		member_left.emit(f)
 	if is_host and (_multi.left as Dictionary).size() >= (_multi.ids as Dictionary).size() - 1:
+		var started := in_session
 		end_session("left")
+		if not started and numbers_clash != "":
+			invite_failed.emit(numbers_clash)    # (no member with this build's numbers: the lobby says why)
+	elif is_host and not in_session and _multi_all_in():
+		_multi_start()               # (the others said "join" already: no wait for one that will not come)
 
 
 ## S-07, a match's first second: a member's events and chat lines (HOLD_KINDS; "bye" waits its own

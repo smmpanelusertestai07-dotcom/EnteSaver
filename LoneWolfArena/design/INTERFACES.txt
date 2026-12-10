@@ -304,14 +304,27 @@ listed here. If a part needs something new from the core, add it in its own file
   (kept as `last_hit_cause`; the kill feed then reads FRAG). `Player.drawn_position()`: where the
   body is drawn this frame (between the last two physics ticks at 90 / 120 FPS; the camera and the
   own model follow it).
-- `Weapons.HELMET_REDUCTION` / `VEST_REDUCTION` (Lv2 armour; show level 2 icons)
+- `Weapons.HELMET_REDUCTION` / `VEST_REDUCTION` (Lv2 armour: 0.45 / 0.5; show level 2 icons)
 
 ## Weapons (scripts/weapons.gd)
 - `Weapons.DEFS[id]` with `name`, `class` (AR/SMG/SG/PISTOL/SNIPER/MELEE), `icon` (texture name in
-  res://assets/ui/icons/, e.g. "weapon_ar"; missing icons fall back to the AR), `mag`, `reserve`,
+  res://assets/ui/icons/, e.g. "weapon_ar"; missing icons fall back to the AR), `model` (the GLB in
+  res://assets/props/; every gun its own, weapon_<id>: `Weapons.models()` / `icons()` over
+  `gun_ids()` = PICKABLE + the sidearm, loaded by the boot screen and the HUD), `mag`, `reserve`,
   `crosshair` ("ring" | "wide" | "dot"), `scope`, `auto`. `Weapons.PICKABLE` = pick-grid order.
-  Movement by class: `Weapons.CLASS_MOVE` / `move_mult(def)` x `Fighter.RUN_SPEED` etc. (the rifle's
-  speeds): fists 1.15, SMG 1.06, rifle and pistol 1.0, shotgun 0.97, marksman 0.95, sniper 0.92.
+  Movement: `Weapons.move_mult(def)` x `Fighter.RUN_SPEED` etc. (the rifle's speeds), players and
+  bots alike: each gun its own `move` (its MOVEMENT SPEED bar), at most `Weapons.GUN_MOVE_MAX` 1.06;
+  a weapon without one (the fists) its class's `Weapons.CLASS_MOVE` (MELEE 1.15).
+- The guns' numbers and the pick's STAT PANEL (design/WEAPONS.txt: gun by gun, the public values
+  and the scales): `Weapons.STATS` (the eight stats in order), `Weapons.stat_bars(id)` /
+  `stats_of(def)` -> {stat: 0..100 on fixed scales (`DAMAGE_CURVE`, `RATE_CURVE`), "MAGAZINE":
+  rounds}, `magazine_text(id)` ("30", "5 -> 7"), DEFS' `attach` (the fixed kit) and `mag_base` (the
+  bare gun's rounds with a MAGAZINE), `ATTACH_EFFECT` / `attach_effect(attachment, id)` (a chip's
+  line and the numbers it lies in). HudPanels draws them (`stats_rect()`, `stat_rect(i)`,
+  `stats_h()`: 0 for the side that only watches). `Weapons.NUMBERS_V`: the version of the numbers
+  that decide a hit; phones play only with the same one (`Cloud.same_numbers` on the room
+  handshake's "wv", `Lan.PROTOCOL`, the QUICK MATCH kinds `Cloud.SEEK_KIND` / `GSEEK_KIND`;
+  `Cloud.numbers_clash`: the player whose build has other numbers, the lobby's ANOTHER VERSION).
 - The kit (`Fighter.set_loadout(gun_id)`, every mode): `weapons` = [the gun, fists, the sidearm],
   indexes `Weapons.GUN` 0, `FISTS` 1, `SIDE` 2 (the fists stay at 1 so an older build reads the gun
   and the fists; it shows index 2 as the fists). `Weapons.SIDEARM` = "sidearm" (WREN 9, not in
@@ -325,6 +338,15 @@ listed here. If a part needs something new from the core, add it in its own file
   (lobby_hip, lobby_shift, lobby_look clips), and with cheer the victory clip now and then; it ends
   on `play_victory(clip := "victory")` / `play_death` / `revive`. `AimSpineModifier`: `pitch` +
   `kick` about `axis_world` on the spine, then `twist` about world up on chest, neck and head.
+  `GunHoldIK` (after it; `hold_ik`): both hands on the gun where the aim put it (`gun_pose()`, kept
+  in `hold_xf` for placing the gun): the right arm moves the firing hand's knuckles onto the pistol
+  grip (`GunHoldIK.KNUCKLES`, the same for every model: the grip is each model's origin), the left
+  arm turns the support palm to what it holds (`palm_face()`) and lays it on the model's LeftHand
+  marker (`palm_goal()`; `support_local`), two bones each in closed form; the hands' measures come
+  from the rig's finger roots (`index1_*`, `pinky1_*`). Eased off (`weight`) while the hands are busy
+  (reload, heal, swap, the flinch), the gun is carried low or in a sprint, and with no gun.
+  `equip_weapon(model_name)` reads the model's Muzzle and LeftHand markers
+  (`CharacterModel.gun_marker(inst, name)`, INF if missing); `play_swap(model_name, seconds)`.
 - Clips (`CharacterModel.EXTRA_GLBS` merged into the character's player, loaded once and preloaded
   by the boot screen): anims_extra.glb (tools/character/anim_extra.py) and anims_extra2.glb
   (tools/anim/anim_extra2.py, Blender 4.5, our own keyframes). Hip carry: standing with a gun, the
@@ -1278,12 +1300,14 @@ ROUND 8 - OUT OF THE MATCH
   so no row of before the break stays), and from `refresh_rooms()`.
   kept = the PUBLISH carried the RETAIN flag (the relay's stored copy at SUBSCRIBE) or came within
   KEPT_WINDOW_MS 2500 of the SUBSCRIBE. Card (`NetRooms.card_json(fields, id, pk, ts, key)`): {"t":
-  "room", "v": 1, "sv": NetRooms.SIGNS 2, "id", "pk", "host", "name", "size" 1|2|4, "filled",
+  "room", "v": 1, "sv": NetRooms.SIGNS 3, "id", "pk", "host", "name", "size" 1|2|4, "filled",
   "total" = 2 x size, "rules" (two summary tags, <= 48), "pw" (bool: a password is needed; the
   password never leaves the host), "code" (6 digits), "ts", "sig"}; sig = RSA-SHA256 over
   `NetRooms.card_text(d)` = "room|id|name|host|size|filled|total|rules|pw 1/0|code|ts" with the
   host's player key (the signed text is 1.10's; "sv" is outside it: 1.10.x cards have none and
-  read as sv 1 = a host that signs neither its join answers nor its room's messages). The Privacy
+  read as sv 1 = a host that signs neither its join answers nor its room's messages; sv 2 = a host
+  that signs them, 1.11.0 to 1.13.0; sv 3 = 1.14.0 on, whose answers and roster also say its gun
+  numbers "wv", design/GROUPS.txt; a card below SIGNS is another version's: UPDATE). The Privacy
   Notice's room sentence lists what the card shows, "sv" as the version of the room messages the
   game uses (tests/login_check.gd holds the two together). THE EXTENSION (1.12 hosts; an older
   reader ignores it and checks "sig" as before): "rr" (RoomRules.text: the list's RULES SHEET),
@@ -1561,7 +1585,7 @@ Lobby announce ("hi" on ROOT/lobby): {"t", "id", "name", "bundle", "pk", "im"?, 
   the name saved with the friend (never the announced one), "ts" 0, at most 1 a second ("hi-old" + id), until
   that friend's first signed announce this run (Cloud._hello_signers): a friend who has not updated shows and
   can be challenged and invited; a made-up one can only make that friend look online or IN A MATCH.
-DUO / SQUAD search ("gseek2", Cloud.GSEEK_KIND, on ROOT/mm/g<size>): signed, a fresh word against recorded ones, a silent host
+DUO / SQUAD search ("gseek3", Cloud.GSEEK_KIND, on ROOT/mm/g<size>): signed, a fresh word against recorded ones, a silent host
   skipped: design/GROUPS.txt section 2 (Matchmaking). Cloud.gseek_text, _mm_hears(id), _mm_word_ok(word),
   _mm_snub(id, now); consts MM_DECIDE_MS, MM_NONCE_S, MM_SNUB_MAX_MS. search_found counts this unit and the
   units that hear it.
@@ -1573,7 +1597,7 @@ Group room (ROOT/g/<gid>): the leader signs every message ("sg"), members check 
   a friend listed from an unsigned announce, _old_friend_hello, has "ts" 0 and names no key: it signs nothing).
   The group's voice topic carries tags of pair keys given in a signed "gvk" (Cloud._gvk_tick, _on_gvk, _gv_tag,
   _gv_tag_ok, gv_text): design/GROUPS.txt section 2.
-QUICK MATCH and the two-phone team search ("seek2", Cloud.SEEK_KIND, on ROOT/mm/seek, ROOT/mm/t<size>): {"t", "id", "pk", "saw":
+QUICK MATCH and the two-phone team search ("seek3", Cloud.SEEK_KIND, on ROOT/mm/seek, ROOT/mm/t<size>): {"t", "id", "pk", "saw":
   [id + the word that seeker said], "c": own word (changes every MM_NONCE_S), "ts": unix ms, "sig"}, signed over
   Cloud.seek_text(id, team (0 the 1 vs 1), saw, c, ts). Cloud._on_seek takes only a signed one newer than that
   seeker's last (one check a second per heard seeker, new ones share a budget; up to 2048 bytes) and
@@ -1588,8 +1612,10 @@ QUICK MATCH and the two-phone team search ("seek2", Cloud.SEEK_KIND, on ROOT/mm/
   tells a timeout from a decline, and NetMatch.skip_ms(id, unanswered) skips a seeker SNUB_MS (15 s) after a no,
   SILENT_MS (60 s) the first time it did not answer, SILENT_AGAIN_MS (5 min) each further time (NetTeamMatch:
   SILENT_MS). Builds up to 1.11.0 say "seek" / "gseek", unsigned: this build does not hear those, and its
-  own kinds ("seek2" / "gseek2") are not heard by them (they would count this build's players as found and
-  challenge them, and never get a match): the two kinds search side by side, each keeps searching.
+  own kinds are not heard by them (they would count this build's players as found and challenge them, and
+  never get a match): the kinds search side by side, each keeps searching. Builds 1.12.0 and 1.13.0 say
+  "seek2" / "gseek2" and have the gun numbers before (Weapons.NUMBERS_V): this build's "seek3" / "gseek3"
+  and theirs never find each other either.
 Friend requests and answers ("frq" / "fra"): one signed message, Cloud.waiting_msg(kind, to) = {"t", "from", "to",
   "name", "pk", "ts", "sig" over waiting_text}. Cloud._publish_waiting keeps it on the relay (retained, ROOT/fr or
   ROOT/fa) and sends the same to the inbox of a listed player; Cloud._on_waiting checks both the same way. An

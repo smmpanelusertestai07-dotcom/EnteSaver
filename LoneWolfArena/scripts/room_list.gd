@@ -402,7 +402,7 @@ static func row(lf: LobbyFriends, e: Dictionary) -> Button:
 
 static func draw_row(b: Button, e: Dictionary, map: Texture2D, people: Texture2D, pc := {}) -> void:
 	var full := NetRooms.is_full(e)
-	var old := int(e.get("sv", 1)) < NetRooms.SIGNS     # its host cannot prove its answers: not joined from here
+	var old := int(e.get("sv", 1)) < NetRooms.SIGNS     # an older version's host (NetRooms.SIGNS): not joined from here
 	var sz := b.size
 	var h := sz.y - 4.0                     # (4 px of air under each row)
 	var pic := Rect2(0, 0, PIC_W, h)

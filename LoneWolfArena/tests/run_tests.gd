@@ -131,6 +131,8 @@ func _ready() -> void:
 	preload("res://tests/restore_unit.gd").run(self)   # RESTORE AFTER A REINSTALL: keys, copy, find, late take, forget, shared ids (tests/restore_unit.gd)
 	preload("res://tests/hero_body_unit.gd").run(self)   # 1.14's hero body on the locked gameplay skeleton (tests/hero_body_unit.gd)
 	preload("res://tests/autotest_unit.gd").run(self)   # the autotest harness's verdict: a stopped run, SCRIPT ERRORs (tests/autotest_unit.gd)
+	preload("res://tests/weapons_unit.gd").run(self)   # the guns' 2026 numbers: stat panel, public orders, magazines, shots to kill, kits (tests/weapons_unit.gd)
+	preload("res://tests/gun_models_unit.gd").run(self)   # every gun its own model and icon: budgets, one material, markers (tests/gun_models_unit.gd)
 	await _test_pop_text_sizes()
 	print("TESTS: %d passed, %d failed" % [_passes, _fails])
 	get_tree().quit(1 if _fails > 0 else 0)
@@ -185,38 +187,52 @@ func _test_pop_text_sizes() -> void:
 
 func _test_damage() -> void:
 	var ar: Dictionary = Weapons.DEFS.ar
-	_near(Weapons.damage_at(ar, 40.0, 10.0), 40.0, "AR no falloff inside falloff_start")
-	_near(Weapons.damage_at(ar, 40.0, 80.0), 24.0, "AR min damage at max range")
-	_check(Weapons.damage_at(ar, 40.0, 50.0) < 40.0 and Weapons.damage_at(ar, 40.0, 50.0) > 24.0, "AR falloff in between")
+	# (the 2026 numbers: the M4A1 does 54 down to 32.4 between 45.1 and 112.9 m; was 40 to 24
+	# between 30 and 80 m. The falloff itself is unchanged, so the checks read the gun's own numbers.)
+	var full := float(ar.damage)
+	_near(Weapons.damage_at(ar, full, 10.0), full, "AR no falloff inside falloff_start")
+	_near(Weapons.damage_at(ar, full, float(ar.range)), float(ar.min_damage), "AR min damage at max range")
+	var mid := Weapons.damage_at(ar, full, (float(ar.falloff_start) + float(ar.range)) * 0.5)
+	_check(mid < full and mid > float(ar.min_damage), "AR falloff in between")
 	_near(Weapons.zone_mult(ar, "head"), 2.6, "AR head multiplier")
-	_near(Weapons.zone_mult(ar, "limb"), 0.75, "legs take less")
+	# (changed on purpose in 1.14.0: the reference roster's April 2026 update took the limb
+	# multiplier away, legs take what the body takes; they took 0.75 x)
+	_near(Weapons.zone_mult(ar, "limb"), 1.0, "legs take what the body takes")
 	_near(Weapons.zone_mult(ar, "body"), 1.0, "body multiplier")
 	var smg: Dictionary = Weapons.DEFS.smg
 	_check(Weapons.zone_mult(smg, "head", 25.0) < Weapons.zone_mult(smg, "head", 5.0), "SMG headshot bonus decays with range")
-	_near(Weapons.after_armor(100.0, "body", 0.35, 0.35), 65.0, "a Lv2 vest stops 35%")
+	# (level 2 armour as the reference roster's 2026 values: the vest stops 50 %, the helmet 45 %; was 35 % both)
+	_near(Weapons.after_armor(100.0, "body", Weapons.VEST_REDUCTION, Weapons.HELMET_REDUCTION), 50.0, "a Lv2 vest stops 50%")
+	_near(Weapons.after_armor(100.0, "head", Weapons.VEST_REDUCTION, Weapons.HELMET_REDUCTION), 55.0, "a Lv2 helmet stops 45%")
 	_near(Weapons.after_armor(10.0, "zone", 0.35, 0.35), 10.0, "zone ignores armor")
-	_near(Weapons.pen_mult(ar, "body"), 1.0, "no penetration: no change")
+	# (the AK47's armoury bar shows 10 % penetration since 1.14.0: the BIZON is the gun without any)
+	_near(Weapons.pen_mult(Weapons.DEFS.bizon, "body"), 1.0, "no penetration: no change")
 	var groza: Dictionary = Weapons.DEFS.groza
+	# (the GROZA's penetration is its armoury bar's 30 % since 1.14.0; it was 34 %, and 25 % before)
 	_near(Weapons.after_armor(100.0 * Weapons.pen_mult(groza, "body"), "body", Weapons.VEST_REDUCTION, Weapons.HELMET_REDUCTION),
-		100.0 * (1.0 - Weapons.VEST_REDUCTION * 0.75), "25% penetration: the vest stops 3/4 of its share")
+		100.0 * (1.0 - Weapons.VEST_REDUCTION * 0.70), "30% penetration: the vest stops 70 % of its share")
 	_near(Weapons.pen_mult(groza, "zone"), 1.0, "penetration does nothing outside armour")
 	# Hits to kill through Lv2 armour (200 HP), like the reference roster.
 	_check(_hits("ar", "body") >= 7 and _hits("ar", "body") <= 9, "M4A1: 7..9 body shots kill (%d)" % _hits("ar", "body"))
 	_check(_hits("ar", "head") == 3, "M4A1: 3 headshots kill (%d)" % _hits("ar", "head"))
 	_check(_hits("ak", "body") < _hits("ar", "body"), "AK47 hits harder than the M4A1")
-	_check(_hits("smg", "body") >= 9 and _hits("smg", "body") <= 11, "MP40: 9..11 body shots (%d)" % _hits("smg", "body"))
+	# (the MP40's 2026 numbers, 48 a bullet and the 10 % penetration of that year's balance notes,
+	# take a body shot off: 8 through the vest; it was 9..11)
+	_check(_hits("smg", "body") == 8, "MP40: 8 body shots (%d)" % _hits("smg", "body"))
 	_check(_hits("pistol", "head") == 1, "hand cannon headshot is a one-tap through a Lv2 helmet")
 	_check(_hits("lever", "body") == 2, "M1887: two shells to the body")
 	_check(_hits("sg", "body") == 3, "M1014: three shells to the body")
 	_check(_hits("kar98k", "head") == 1 and _hits("sniper", "head") == 1, "bolt rifles one-tap the head")
 	_check(_hits("sniper", "body") == 2, "the heavy sniper's penetration: two body shots")
-	_check(_hits("ar", "limb") > _hits("ar", "body"), "leg shots need more hits")
+	# (changed on purpose in 1.14.0: no limb multiplier any more, see above; leg shots needed more)
+	_check(_hits("ar", "limb") == _hits("ar", "body"), "leg shots kill as body shots do")
 	for id in Weapons.PICKABLE:
 		_check(Weapons.DEFS.has(id), "pickable weapon %s exists" % id)
 		var def: Dictionary = Weapons.DEFS.get(id, {})
 		_check(def.get("attach") is Array, "%s lists its attachments" % id)
-		for v in Weapons.bars(def).values():
-			_check(float(v) > 0.0 and float(v) <= 1.0, "%s bars inside 0..1" % id)
+		for key: String in Weapons.STATS:
+			var v := float(Weapons.stat_bars(id)[key])
+			_check(v >= 0.0 and (v <= 100.0 or key == "MAGAZINE"), "%s's stat bars inside 0..100 (%s %.1f)" % [id, key, v])
 
 
 ## The damage shown is the damage done. For every gun and the fists, against a bot with and without
@@ -357,7 +373,7 @@ func _test_weapon_state() -> void:
 ## The kit, the same in every mode: the round's gun at 0, the fists at 1 (an older build still
 ## reads both), the sidearm at 2, the same whatever the gun; SWITCH cycles gun -> sidearm -> fists;
 ## before a pick only the fists can be in hand (the sidearm comes with the gun); the sidearm is out
-## of the pick grid, weaker per shot than every pickable pistol, 12 rounds and two spare magazines,
+## of the pick grid, weaker per shot than every pickable pistol, 17 rounds and two spare magazines,
 ## the quickest draw; it fires, runs dry and reloads like any gun; a new round refills it.
 func _test_kit() -> void:
 	var sd: Dictionary = Weapons.DEFS[Weapons.SIDEARM]
@@ -365,9 +381,10 @@ func _test_kit() -> void:
 	for id: String in Weapons.PICKABLE:
 		if String(Weapons.DEFS[id]["class"]) == "PISTOL":
 			weakest = minf(weakest, float(Weapons.DEFS[id].damage))
-	_check(not Weapons.PICKABLE.has(Weapons.SIDEARM) and float(sd.damage) < weakest * 0.6 and int(sd.mag) == 12
-		and int(sd.reserve) in [12, 24] and String(sd["class"]) == "PISTOL" and Weapons.CYCLE == [Weapons.GUN, Weapons.SIDE, Weapons.FISTS],
-		"the sidearm: not in the pick grid, well under the pickable pistols per shot (%.0f vs %.0f), 12 + %d rounds" % [sd.damage, weakest, sd.reserve])
+	# (changed on purpose in 1.14.0: the armoury's light 9 mm holds 17 rounds; it held 12)
+	_check(not Weapons.PICKABLE.has(Weapons.SIDEARM) and float(sd.damage) < weakest * 0.6 and int(sd.mag) == 17
+		and int(sd.reserve) in [17, 34] and String(sd["class"]) == "PISTOL" and Weapons.CYCLE == [Weapons.GUN, Weapons.SIDE, Weapons.FISTS],
+		"the sidearm: not in the pick grid, well under the pickable pistols per shot (%.0f vs %.0f), 17 + %d rounds" % [sd.damage, weakest, sd.reserve])
 	for id: String in Weapons.PICKABLE:
 		_check(float(sd.equip) < float(Weapons.DEFS[id].equip), "the sidearm draws quicker than the %s" % id)
 	for id: String in ["ar", "lever", "sniper"]:
@@ -393,11 +410,11 @@ func _test_kit() -> void:
 		w.on_fire()
 		w.cooldown = 0.0
 		shots += 1
-	_check(shots == 12 and w.ammo == 0 and not w.can_fire(), "twelve rounds to a magazine (%d)" % shots)
+	_check(shots == 17 and w.ammo == 0 and not w.can_fire(), "seventeen rounds to a magazine (%d)" % shots)
 	_check(p.start_reload() and w.reloading, "an empty sidearm reloads")
 	for i in 20:
 		w.tick(0.1)
-	_check(w.ammo == 12 and w.reserve == int(sd.reserve) - 12 and not w.reloading, "a reload takes a spare magazine (%d / %d)" % [w.ammo, w.reserve])
+	_check(w.ammo == 17 and w.reserve == int(sd.reserve) - 17 and not w.reloading, "a reload takes a spare magazine (%d / %d)" % [w.ammo, w.reserve])
 	p.switch_weapon(Weapons.GUN)
 	_check(p.gun().ammo == int(Weapons.DEFS.smg.mag), "the gun keeps its own magazine")
 	p.await_pick()
@@ -406,7 +423,7 @@ func _test_kit() -> void:
 	p.switch_weapon(Weapons.GUN)
 	_check(p.current == Weapons.FISTS and not p.can_draw(Weapons.SIDE), "the sidearm comes with the gun: not before the pick")
 	p.set_loadout("sg")
-	_check(not p.awaiting_pick and p.current == Weapons.GUN and p.sidearm().ammo == 12 and p.sidearm().reserve == int(sd.reserve),
+	_check(not p.awaiting_pick and p.current == Weapons.GUN and p.sidearm().ammo == 17 and p.sidearm().reserve == int(sd.reserve),
 		"the pick gives the kit back, the sidearm full")
 	p.knocked = true
 	p.switch_weapon(Weapons.SIDE)
@@ -2738,10 +2755,11 @@ func _test_blocking() -> void:
 	cl.room_code = "123456"
 	cl.room_pin = "1234"
 	var room_key := cl._room_key("123456", "1234")
-	cl._on_room_ask({"t": "ask", "from": x, "pk": "blocked-x", "name": "XENA", "mac": cl._room_tag(room_key, "ask", x)})
+	# (both asks say this build's gun numbers, "wv": a build without them is never let in, tests/weapons_unit.gd)
+	cl._on_room_ask({"t": "ask", "from": x, "pk": "blocked-x", "name": "XENA", "mac": cl._room_tag(room_key, "ask", x), "wv": Weapons.NUMBERS_V})
 	_check(not cl.has_invite() and heard.invited == 0 and not p.friend_in.has(x) and cl.room_guest.is_empty(),
 		"a blocked player's challenge, friend request and room request are ignored")
-	cl._on_room_ask({"t": "ask", "from": y, "pk": "player-y", "name": "YURI", "mac": cl._room_tag(room_key, "ask", y)})
+	cl._on_room_ask({"t": "ask", "from": y, "pk": "player-y", "name": "YURI", "mac": cl._room_tag(room_key, "ask", y), "wv": Weapons.NUMBERS_V})
 	_check(String(cl.room_guest.get("id", "")) == y, "an unblocked player with the password gets the room seat (control)")
 	# A challenge sent before the block: their acceptance and their room's "join" start nothing.
 	var keys := Crypto.new()
@@ -2756,12 +2774,12 @@ func _test_blocking() -> void:
 	cl._last_heard = 0
 	cl._on_inbox({"t": "acc", "from": x, "mac": cl._tag(invite, "acc", x)})
 	var acc_heard := cl._last_heard
-	cl._on_room(them._room_packet({"k": "join"}))
+	cl._on_room(them._room_packet({"k": "join", "wv": Weapons.NUMBERS_V}))
 	_check(acc_heard == 0 and not cl.in_session and heard.started == 0, "a blocked player's acceptance and room join start no match")
 	Game.unblock(x)
 	cl._on_inbox({"t": "acc", "from": x, "mac": cl._tag(invite, "acc", x)})
 	acc_heard = cl._last_heard
-	cl._on_room(them._room_packet({"k": "join"}))
+	cl._on_room(them._room_packet({"k": "join", "wv": Weapons.NUMBERS_V}))
 	_check(acc_heard > 0 and cl.in_session and heard.started == 1, "the same acceptance and join from an unblocked player start it (control)")
 	cl.end_session("left")
 	# drop_player (BLOCK on a card) ends the challenge to them, theirs, their room seat and the
@@ -2934,7 +2952,7 @@ func _test_session_ends() -> void:
 	_check(cl._room == "" and heard.failed == 2, "a challenge called off just as it was accepted ends at once")
 	cl._incoming = invite.duplicate()
 	cl.answer(true)
-	cl._on_room(them._room_packet({"k": "join"}))
+	cl._on_room(them._room_packet({"k": "join", "wv": Weapons.NUMBERS_V}))
 	_check(cl.in_session and cl._accept_ms == 0, "the room handshake starts the session")
 	cl._keep_t = 0.0
 	cl._tick_room(0.1)
@@ -2959,7 +2977,7 @@ func _test_session_ends() -> void:
 		"a phone away about as long as the other one waits (the grace) ends its match as connection lost (%s)" % str(heard.ended))
 	cl._incoming = invite.duplicate()
 	cl.answer(true)
-	cl._on_room(them._room_packet({"k": "join"}))
+	cl._on_room(them._room_packet({"k": "join", "wv": Weapons.NUMBERS_V}))
 	cl._process(0.016)
 	cl.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	cl._paused_unix -= 30.0                              # asleep for 30 s: the tick clock stood still
@@ -2976,12 +2994,17 @@ func _test_session_ends() -> void:
 	cl._inbox_budget = 8.0
 	cl.join_room("424242", "4821")
 	cl._on_inbox({"t": "rin", "from": x, "code": "424242"})
-	# (an answer without a signature, as a 1.10.x host's, now counts once the wait for a signed one is over)
+	# (an answer without a signature, as a 1.10.x host's, counts once the wait for a signed one is over;
+	# a 1.10.x host's own YES says no gun numbers, "wv": ANOTHER VERSION since 1.14.0, changed on purpose)
 	_check(cl.join_state == "asking", "an unsigned room answer waits for a signed one (ANSWER_WAIT_MS)")
+	cl._room_answer_late(Time.get_ticks_msec() + Cloud.ANSWER_WAIT_MS)
+	_check(cl.join_state == "version", "a 1.10.x host's YES (no gun numbers) is ANOTHER VERSION after the wait")
+	cl.join_room("424242", "4821")
+	cl._on_inbox({"t": "rin", "from": x, "code": "424242", "wv": Weapons.NUMBERS_V})
 	cl._room_answer_late(Time.get_ticks_msec() + Cloud.ANSWER_WAIT_MS)
 	_check(cl.join_state == "in", "the custom room's host lets this phone in")
 	cl._join.t = 0                                        # long ago, then the host answers again
-	cl._on_inbox({"t": "rin", "from": x, "code": "424242"})
+	cl._on_inbox({"t": "rin", "from": x, "code": "424242", "wv": Weapons.NUMBERS_V})
 	cl._room_answer_late(Time.get_ticks_msec() + Cloud.ANSWER_WAIT_MS)
 	var answered := int(cl._join.t)
 	cl._tick_room(0.1, answered + Cloud.JOIN_TIMEOUT_MS - 1000)
@@ -3392,8 +3415,8 @@ func _test_no_sprint_firing() -> void:
 
 
 ## Fists out, a fighter walks, runs, sprints and crouch-walks 15 % faster than with a rifle, clearly
-## faster than with any gun; the guns by class (SMG fastest, rifle = pistol, then shotgun, marksman,
-## sniper). Players and bots by the same rules.
+## faster than with any gun; each gun its own speed in the armoury's order (SMGs fastest, pistols,
+## shotguns, rifles, marksman, snipers). Players and bots by the same rules.
 func _test_move_speeds() -> void:
 	_check(Weapons.move_mult(Weapons.DEFS.fists) == 1.15 and Weapons.move_mult(Weapons.DEFS.ar) == 1.0, "fists 1.15 x, rifles 1.0 x")
 	for f: Fighter in [Player.new(), Bot.new()]:
@@ -3418,10 +3441,19 @@ func _test_move_speeds() -> void:
 		_check(fist_ok, "%s: fists out it moves 15 %% faster than with the rifle (%s vs %s)" % [who, speeds.fists, speeds.ar])
 		_check(guns_slower, "%s: no gun comes within 5 %% of the fists' speed" % who)
 		_near(speeds.ar[1], 4.6, "%s: with the rifle it runs as fast as before" % who)
-		_check(speeds.smg[1] > speeds.ar[1] and speeds.ar[1] == speeds.pistol[1] and speeds.pistol[1] > speeds.lever[1]
-			and speeds.lever[1] > speeds.sks[1] and speeds.sks[1] > speeds.sniper[1] and speeds.ak[1] == speeds.ar[1]
-			and speeds.bizon[1] == speeds.smg[1] and speeds[Weapons.SIDEARM][1] == speeds.pistol[1],
-			"%s: SMG > rifle = pistol (the sidearm too) > shotgun > marksman > sniper, the same within a class" % who)
+		# (2026: each gun its own movement speed, in the order of the armoury's movement bar, none
+		# faster than the fastest gun before; it was one speed per class. Changed on purpose in
+		# 1.14.0: the in-game armoury's bars, where the SMGs run fastest; the order came from an
+		# older public list with the pistols first)
+		var fastest := 0.0
+		for id: String in Weapons.PICKABLE + [Weapons.SIDEARM]:
+			fastest = maxf(fastest, speeds[id][1])
+		_check(fastest <= Fighter.RUN_SPEED * 1.06 + 0.0001, "%s: no gun runs faster than the fastest gun before (%.3f m/s)" % [who, fastest])
+		_check(speeds.smg[1] == speeds.bizon[1] and speeds.bizon[1] > speeds.pistol[1] and speeds.pistol[1] == speeds.m1917[1]
+			and speeds.m1917[1] == speeds[Weapons.SIDEARM][1] and speeds.pistol[1] > speeds.lever[1] and speeds.lever[1] > speeds.sg[1]
+			and speeds.sg[1] > speeds.ar[1] and speeds.ar[1] == speeds.ak[1] and speeds.ak[1] == speeds.groza[1]
+			and speeds.groza[1] > speeds.sks[1] and speeds.sks[1] > speeds.kar98k[1] and speeds.kar98k[1] == speeds.sniper[1],
+			"%s: MP40 = BIZON > pistols > M1887 > M1014 > M4A1 = AK47 = GROZA > SKS > KAR98K = FALCON SR" % who)
 		f.free()
 
 

@@ -11,7 +11,12 @@ extends Node
 ## - the base-clip toe fix holds and is applied once (clips are shared by all characters)
 ## - procedural layers: the lean into a running turn, the sprint's forward bend, the lobby's look
 ##   round (and none of it after the lobby); STAND TALL (CharacterModel.STANCE) holds its own loop
-## - weapon swap changes the model at the lowest point of the clip, not at once
+## - weapon swap changes the model at the lowest point of the clip, not at once; the gun on the back
+##   goes with the gun in the hands when the death, victory or lobby clip takes the body over
+## - both hands on every gun's own model (GunHoldIK): aimed (standing, crouched, prone) the firing
+##   hand's knuckles are round the pistol grip and the left palm is on the model's LeftHand, facing
+##   what it holds; carried low or reloading the clip's arms are left alone; no gun plays the pump
+##   clip on a shot (the M1014 is semi-automatic)
 ## - hit flinches are rate limited
 ## - a thrown grenade leaves the hand at the release frame, not on the input
 ## - at more frames than physics ticks the camera and the own model move between ticks
@@ -29,6 +34,9 @@ extends Node
 ##   a frag kill reads FRAG; the target dummy's CHANGE GUN slot reopens the weapon pick
 ## Prints "ANIM CHECK DONE bad=N" and exits with N.
 
+## How far a hand may be from its place on the gun (the knuckles on the grip, the palm on LeftHand).
+const GRIP_OFF := 0.015
+
 var bad := 0
 var at: Node
 
@@ -43,7 +51,9 @@ func run(autotest: Node) -> int:
 	await _check_carry_muzzle()
 	_check_remote_jump()
 	_check_stance_clips()
+	_check_holster_down()
 	await _check_swap_and_flinch()
+	await _check_support_hand()
 	await _check_throw()
 	at.log_line("ANIM CHECK DONE bad=%d" % bad)
 	return bad
@@ -265,6 +275,39 @@ func _check_stance_clips() -> void:
 	m.queue_free()
 
 
+## The gun on the back (the sidearm or the fists out) goes with the gun in the hands when a clip
+## takes the body over (death, the victory, the lobby): it is placed in the animation tree's pass,
+## which stops for them, and hung in the air where the back was while the body fell. Back on its
+## feet, it is on the back again.
+func _check_holster_down() -> void:
+	var m := _model()
+	var dt := 1.0 / 60.0
+	m.back_model = "weapon_sks"
+	m.equip_weapon("weapon_sidearm")
+	for _i in 10:
+		m.update_locomotion(Vector2.ZERO, Fighter.Stance.STAND, true, dt)
+	var h := m._holster
+	_expect(h != null and h.visible, "the round's gun is on the back while the sidearm is out")
+	if h == null:
+		m.queue_free()
+		return
+	m.play_death()
+	_expect(not h.visible, "down: the gun on the back goes with the gun in the hands (it would hang in the air)")
+	m.revive()
+	for _i in 10:
+		m.update_locomotion(Vector2.ZERO, Fighter.Stance.STAND, true, dt)
+	_expect(h.visible, "back on its feet: the gun is on the back again")
+	m.play_victory()
+	_expect(not h.visible, "the victory clip: no gun on the back either")
+	m.revive()
+	for _i in 10:
+		m.update_locomotion(Vector2.ZERO, Fighter.Stance.STAND, true, dt)
+	m.play_lobby()
+	_expect(not h.visible, "the lobby: no gun on the back")
+	m.revive()
+	m.queue_free()
+
+
 ## The reference's hip carry and sprint (anims_extra2).
 func _check_carry_and_sprint() -> void:
 	var m := _model()
@@ -393,7 +436,7 @@ func _check_swap_and_flinch() -> void:
 	var m := _model()
 	m.equip_weapon("weapon_ar")
 	await at.wait(0.2)
-	m.play_swap("weapon_smg", Color.WHITE, 0.3)
+	m.play_swap("weapon_smg", 0.3)
 	m.update_locomotion(Vector2.ZERO, 0, true, 0.016)
 	_expect(m.weapon_id == "weapon_ar", "swap keeps the old gun at the start of the clip")
 	var t := 0.0
@@ -402,10 +445,82 @@ func _check_swap_and_flinch() -> void:
 		m.update_locomotion(Vector2.ZERO, 0, true, get_process_delta_time())
 		t += get_process_delta_time()
 	_expect(m.weapon_id == "weapon_smg" and t > 0.08 and t < 0.3, "new gun appears mid-swap (after %.2f s)" % t)
+	# A gun put in the hands (a new round's loadout, after a death mid-swap) cancels a swap still on
+	# its way: the loadout's gun stays in the hands.
+	m.play_swap("weapon_sidearm", 0.3)
+	m.equip_weapon("weapon_ar")
+	var until := Time.get_ticks_msec() / 1000.0 + 0.6
+	while Time.get_ticks_msec() / 1000.0 < until:
+		await get_tree().process_frame
+		m.update_locomotion(Vector2.ZERO, 0, true, get_process_delta_time())
+	_expect(m.weapon_id == "weapon_ar", "a loadout cancels a swap still on its way (in the hands: %s)" % m.weapon_id)
 	m.play_hit()
 	var first: float = m._next_flinch
 	m.play_hit()
 	_expect(is_equal_approx(first, m._next_flinch), "second flinch inside %.1f s is ignored" % CharacterModel.FLINCH_GAP)
+	m.queue_free()
+
+
+func _check_support_hand() -> void:
+	var m := _model()
+	var ik := m.hold_ik
+	_expect(ik != null and ik.r_knuckles.is_finite() and ik.palm_surface().is_finite(),
+		"the hands' measures come from the rig's finger roots (GunHoldIK)")
+	if ik == null or not ik.r_knuckles.is_finite() or not ik.palm_surface().is_finite():
+		m.queue_free()
+		return
+	# At the last skeleton update: [the firing hand's knuckles, their place on the pistol grip, the
+	# support palm, its place on the gun, how the palm faces what it holds (cos)].
+	var grab := [Vector3.INF, Vector3.INF, Vector3.INF, Vector3.INF, -1.0]
+	m.skeleton.skeleton_updated.connect(func() -> void:
+		if m.weapon_node and m.support_local.is_finite():
+			var sk := m.skeleton.global_transform
+			var hr := sk * m.skeleton.get_bone_global_pose(m.bone_idx["hand_r"])
+			var hl := sk * m.skeleton.get_bone_global_pose(m.bone_idx["hand_l"])
+			var g := m.weapon_node.global_transform
+			grab[0] = hr * ik.r_knuckles
+			grab[1] = g * GunHoldIK.KNUCKLES
+			grab[2] = hl * ik.palm_surface()
+			grab[3] = g * GunHoldIK.palm_goal(m.support_local, m.muzzle_local)
+			grab[4] = (hl.basis * ik.l_palm).normalized().dot(
+				(g.basis * GunHoldIK.palm_face(m.support_local, m.muzzle_local)).normalized()))
+	for gun: String in Weapons.models():
+		m.equip_weapon(gun)
+		var off_r := 0.0
+		var off_l := 0.0
+		var facing := 1.0
+		for st in [Fighter.Stance.STAND, Fighter.Stance.CROUCH, Fighter.Stance.PRONE]:
+			m.aiming = true
+			for i in 30:
+				m.set_aim(0.0, -m.global_basis.z)
+				m.update_locomotion(Vector2.ZERO, st, true, 1.0 / 30.0)
+				await get_tree().process_frame
+			off_r = maxf(off_r, (grab[0] as Vector3).distance_to(grab[1]))
+			off_l = maxf(off_l, (grab[2] as Vector3).distance_to(grab[3]))
+			facing = minf(facing, float(grab[4]))
+		_expect(off_r <= GRIP_OFF, "%s: the firing hand round the pistol grip aimed, standing to prone (%.3f m off)" % [gun, off_r])
+		_expect(off_l <= GRIP_OFF, "%s: the support palm on the gun's LeftHand aimed, standing to prone (%.3f m off)" % [gun, off_l])
+		_expect(facing >= 0.94, "%s: the support palm faces what it holds (cos %.2f)" % [gun, facing])
+	m.aiming = false
+	var until := Time.get_ticks_msec() / 1000.0 + CharacterModel.READY_HOLD + 0.6
+	while Time.get_ticks_msec() / 1000.0 < until:
+		m.update_locomotion(Vector2.ZERO, Fighter.Stance.STAND, true, 1.0 / 30.0)
+		await get_tree().process_frame
+	_expect(m.hold_ik.weight == 0.0 and not m.hold_ik.active, "carried low in one hand: both hands are the clip's")
+	m.aiming = true
+	for i in 20:
+		m.update_locomotion(Vector2.ZERO, Fighter.Stance.STAND, true, 1.0 / 30.0)
+		await get_tree().process_frame
+	_expect(m.hold_ik.weight == 1.0, "aimed again: both hands back on the gun")
+	m.play_reload(1.5)
+	for i in 10:
+		m.update_locomotion(Vector2.ZERO, Fighter.Stance.STAND, true, 1.0 / 30.0)
+		await get_tree().process_frame
+	_expect(m.hold_ik.weight == 0.0, "reloading: the hands follow the reload clip")
+	m.equip_weapon("weapon_sg")
+	m.on_fire()
+	await get_tree().process_frame
+	_expect(not bool(m.tree.get("parameters/pump_shot/active")), "the M1014 fires without the pump clip (semi-automatic)")
 	m.queue_free()
 
 

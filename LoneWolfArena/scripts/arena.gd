@@ -613,7 +613,7 @@ func _on_net_ended(reason: String) -> void:
 func _max_remote_hit(zone: String) -> float:
 	var best := Weapons.hit_cap(_remote_arms(), zone)
 	if zone == "body":
-		best = maxf(best, Grenade.MAX_DAMAGE)
+		best = maxf(best, Grenade.blast_at(0.0))
 	return best * 1.02
 
 
