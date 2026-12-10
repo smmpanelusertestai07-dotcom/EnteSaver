@@ -50,6 +50,7 @@ namespace WolfArena.UI
         readonly FontMetrics metrics = new FontMetrics();
         readonly ContextSink contextSink = new ContextSink();
         static readonly Vector2[] OutlineDirs = MakeOutlineDirs();
+        IUiFonts fonts;
         bool loggedFonts;
 
         /// `fonts` null: the registered IUiFonts (the ui lane's, made by AppRoot.RegisterUi), if any.
@@ -67,11 +68,16 @@ namespace WolfArena.UI
             generateVisualContent += Generate;
         }
 
-        /// The fonts the text is drawn and measured with (UI.font(kind) of ui.gd).
+        /// The fonts the text is drawn and measured with (UI.font(kind) of ui.gd). The canvas draws them with
+        /// HudDraw's faces (HudFonts): their kinds and hud_draw.gd's "light".
         public IUiFonts Fonts
         {
-            get => metrics.Fonts;
-            set => metrics.Fonts = value;
+            get => fonts;
+            set
+            {
+                fonts = value;
+                metrics.Fonts = HudFonts.Of(value);
+            }
         }
 
         /// Godot's Control.size: the element's size in canvas units, from the layout at each repaint (set by hand
@@ -164,7 +170,9 @@ namespace WolfArena.UI
             if (run.Width > 0f && metrics.Width(font, text, run.FontSize) > run.Width)
             {
                 // GeometryCanvas placed only a text that fits: a trimmed one is placed here, by its trimmed width
+                // (a whole pixel, as Godot's TextLine aligns it)
                 text = Trim(font, text, run.FontSize, run.Width, out float trimmed);
+                trimmed = FontMetrics.Whole(trimmed);
                 if (run.Align == HAlign.Center)
                     x += (float)Math.Floor((run.Width - trimmed) / 2.0);
                 else if (run.Align == HAlign.Right)
@@ -308,6 +316,10 @@ namespace WolfArena.UI
             => canvas.DrawStringOutline(fontKind, pos, text, align, width, fontSize, outlineSize, color);
 
         public float StringWidth(string fontKind, string text, int fontSize) => canvas.StringWidth(fontKind, text, fontSize);
+
+        public float FontAscent(string fontKind, int fontSize) => canvas.FontAscent(fontKind, fontSize);
+
+        public float FontDescent(string fontKind, int fontSize) => canvas.FontDescent(fontKind, fontSize);
 
         public void DrawTextureRect(Texture texture, Rect rect, Color modulate) => canvas.DrawTextureRect(texture, rect, modulate);
 

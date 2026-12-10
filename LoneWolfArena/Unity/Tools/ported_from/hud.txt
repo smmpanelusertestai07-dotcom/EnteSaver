@@ -1,0 +1,82 @@
+# The hud lane's ported Godot files (PLAN 3.4): "<path> <pin> <the file's last commit at the pin>", then what of it is
+# ported and where (paths under Assets/WolfArena), and the Godot tests it covers. When the pin moves: merge ulane/core,
+# port what changed in these files, regenerate the goldens of Goldens/Hud whose Godot source changed (make_hud.gd,
+# make_canvas.gd), update these lines.
+scripts/hud.gd 19eeff1 6c947f8
+  The touch table _touches (touch index -> {"kind", "id"}, "start" and "pos" for FIRE) and _input's routing to
+  _on_down / _on_drag / _on_up: Scripts/UI/Canvas/TouchRouter.cs (STEP 1d). A finger is offered to the handlers in
+  Godot's _input order (TouchRouter.AddFirst: HudNet and HudTeam before the HUD), the first that takes it owns it
+  (TouchClaim = its _touches entry) until it lifts; drags only when it moved, with InputEventScreenDrag's relative;
+  canceled lifts (InputEventScreenTouch.canceled); release_all's _touches.clear() = TouchRouter.Release. The touch
+  sources: UnityEngine.Input (Scripts/UI/Canvas/InputTouchSource.cs, the default) and the Input System's
+  EnhancedTouch (Scripts/UI.Hud/EnhancedTouchSource.cs). The rest of hud.gd: STEP 1f (the stick and the look
+  drag), 2b (the controls), 2c, 3. No Godot test sends the HUD touches; Tests/UI/Canvas/TouchRouterTests.cs and
+  Tests/UI.Hud/EnhancedTouchSourceTests.cs test the routing with scripted fingers.
+project.godot 19eeff1 fc3a8b7
+  window/size 1280 x 720 with window/stretch mode canvas_items and aspect expand: the canvas touches arrive in,
+  CanvasSpace.OfScreen (Scripts/UI/Canvas/TouchSource.cs; Canvas2D's panel scales the same way).
+  input_devices/pointing/emulate_touch_from_mouse=true (a mouse in the Godot editor acts as a finger): not ported,
+  the Unity port is tried on phones and with scripted fingers.
+scripts/hud_draw.gd 19eeff1 57124ae
+  All of it (STEP 1e): Scripts/UI/Canvas/HudDraw.cs, function by function on ICanvas2D (tex, preload_icons,
+  weapon_icon_name, weapon_tex, face, text, text_width, parts_width, text_parts, icon, ring, disk, two_tone,
+  two_tone_alphas, button, small_disc, glyph_button, item_arc, fire_frame, slot_rect, plate, count_badge, slanted,
+  corner_brackets, band, vband, close_button, time_text) and its constants; its [text, Color] pairs are TextPart. It
+  lives in WolfArena.UI: lobby.gd, lobby_dialogs.gd, mode_help.gd and settings_panel.gd draw with it too. face(kind)
+  names the face and the canvas measures and draws it (ICanvas2D.StringWidth, FontAscent, FontDescent; Canvas2D
+  through Scripts/UI/Canvas/HudFonts.cs: ui.gd's kinds plus "light", LIGHT_FONT's file made into a font asset once,
+  as hud_draw.gd's static _light). Without that file the number face stands in as it is (Godot thins it with a
+  FontVariation of embolden LIGHT_EMBOLDEN, which TextCore cannot). text_parts keeps Godot's behaviour: a part
+  text() draws nothing of still counts in the width but does not move the next part. Its tests, in
+  Tests/UI/Canvas/HudDrawTests.cs: Goldens/Hud/hud_draw_calls.json and hud_draw_helpers.json (make_hud.gd runs
+  hud_draw.gd itself), and the cases of the Godot tests that call hud_draw.gd:
+    tests/run_tests.gd _test_hud_look, "CHANGE GUN has its own glyph" (HudDraw.tex("v_change_gun")):
+      TheIconsAreGodotsFilesImportedAsGodotImportsThem (every HUD icon, v_change_gun among them, is Godot's file
+      and loads through HudDraw.Tex); the rest of _test_hud_look is hud.gd's and hud_layout.gd's (STEP 2a, 2b).
+    tests/run_tests.gd _test_hud_close_up, the buttons' two-tone disc at its five alphas (BTN_BG.a x 0.85,
+      SMALL_BG.a x 0.9, BTN_BG_PRESSED.a, 0.2, 0.95): TwoToneAlphasAreGodotsToTheBit (hud_draw_helpers.json's
+      two_tone_alphas has all five, Godot's answers to the bit, so the disc is what Godot checked); "SCOPE has its
+      own glyph while aiming": v_scope_on loads (TheIconsAreGodotsFilesImportedAsGodotImportsThem), its "in
+      HUD.EXTRA_ICONS" half and the rest of _test_hud_close_up come with hud.gd (STEP 2b).
+    tests/round_rules_unit.gd _stage_clock, its time_text half (00:20, then 00:01 after 19.99 s; 01:30, then 00:01
+      after 109.99 s and 00:00 at 115 s; a SQUAD's 02:00): StageClock; its RoundRules half (the stages, stage_at,
+      stage_left, fight_time) is the foundation lane's, with round_rules.gd (Core.Rules.Tests, PLAN 3.4).
+# The HUD's icons (STEP 1e): the files hud.gd draws through HudDraw.tex (its GLYPHS, GLYPH_FALLBACK, EXTRA_ICONS and
+# OUT_ICONS, which hold hud_panels.gd's too), byte for byte in Resources/Art/Hud, imported as each file's Godot
+# .import says (Scripts/Editor/Import/HudImport.cs). hud_draw_helpers.json holds their SHA-256 and sizes;
+# HudDrawTests checks the copies and their import against it. The lobby's own icons are the ui lane's
+# (Resources/Art/UI/icons, where HudDraw.Tex looks next). When the pin moves: make the goldens again, copy each
+# changed file over its copy (keep the .meta), follow a changed .import in HudImport.cs.
+assets/ui/icons/badge_elim.png 19eeff1 3154cff
+assets/ui/icons/item_grenade.png 19eeff1 3154cff
+assets/ui/icons/stance_crouch.png 19eeff1 3154cff
+assets/ui/icons/stance_jump.png 19eeff1 3154cff
+assets/ui/icons/stance_prone.png 19eeff1 3154cff
+assets/ui/icons/stance_sprint.png 19eeff1 3154cff
+assets/ui/icons/v_change_gun.png 19eeff1 0a0c5df
+assets/ui/icons/v_chevron.png 19eeff1 3154cff
+assets/ui/icons/v_eye.png 19eeff1 3154cff
+assets/ui/icons/v_fire.png 19eeff1 3154cff
+assets/ui/icons/v_fist.png 19eeff1 3154cff
+assets/ui/icons/v_headshot.png 19eeff1 3154cff
+assets/ui/icons/v_helmet.png 19eeff1 3154cff
+assets/ui/icons/v_mag.png 19eeff1 3154cff
+assets/ui/icons/v_medkit.png 19eeff1 3154cff
+assets/ui/icons/v_prone.png 19eeff1 3154cff
+assets/ui/icons/v_scope.png 19eeff1 0a0c5df
+assets/ui/icons/v_scope_on.png 19eeff1 4ebd752
+assets/ui/icons/v_settings.png 19eeff1 3154cff
+assets/ui/icons/v_skull.png 19eeff1 3154cff
+assets/ui/icons/v_splat.png 19eeff1 2657aef
+assets/ui/icons/v_sprint.png 19eeff1 3154cff
+assets/ui/icons/v_tick.png 19eeff1 3154cff
+assets/ui/icons/v_vest.png 19eeff1 3154cff
+assets/ui/icons/v_wall.png 19eeff1 3154cff
+assets/ui/icons/v_zone.png 19eeff1 3154cff
+assets/ui/icons/weapon_ar.png 19eeff1 3154cff
+assets/ui/icons/weapon_pistol.png 19eeff1 3154cff
+assets/ui/icons/weapon_sg.png 19eeff1 3154cff
+assets/ui/icons/weapon_sg_lever.png 19eeff1 3154cff
+assets/ui/icons/weapon_sidearm.png 19eeff1 ed20d82
+assets/ui/icons/weapon_smg.png 19eeff1 3154cff
+assets/ui/icons/weapon_sniper.png 19eeff1 3154cff

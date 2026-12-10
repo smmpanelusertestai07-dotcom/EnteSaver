@@ -104,7 +104,7 @@ namespace WolfArena.UI
     {
         public readonly List<CanvasCall> Calls = new List<CanvasCall>();
         public Vector2 Size { get; set; } = new Vector2(1280f, 720f);
-        /// Answers StringWidth (0 without it).
+        /// Answers StringWidth, FontAscent and FontDescent (0 without it).
         public ITextMetrics Metrics { get; set; }
 
         public RecordingCanvas(ITextMetrics metrics = null)
@@ -167,6 +167,10 @@ namespace WolfArena.UI
 
         public float StringWidth(string fontKind, string text, int fontSize)
             => Metrics != null && !string.IsNullOrEmpty(text) ? Metrics.StringWidth(fontKind, text, fontSize) : 0f;
+
+        public float FontAscent(string fontKind, int fontSize) => Metrics != null ? Metrics.Ascent(fontKind, fontSize) : 0f;
+
+        public float FontDescent(string fontKind, int fontSize) => Metrics != null ? Metrics.Descent(fontKind, fontSize) : 0f;
 
         /// Godot's draw_texture_rect(texture, rect, tile, modulate, transpose): ICanvas2D never tiles or transposes.
         public void DrawTextureRect(Texture texture, Rect rect, Color modulate)

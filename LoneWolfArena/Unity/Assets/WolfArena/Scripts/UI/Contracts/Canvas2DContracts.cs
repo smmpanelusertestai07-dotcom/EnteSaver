@@ -10,6 +10,8 @@
 // DrawCircle take Godot 4.7's `antialiased`; DrawMultiline (draw_multiline); DrawSetTransform(position,
 // rotation = 0) (draw_set_transform's defaults); DrawSetTransformMatrix (draw_set_transform_matrix, with
 // Transform2D of Scripts/UI/Canvas). What each call draws, as Godot 4.7.2 draws it: Scripts/UI/Canvas/GeometryCanvas.cs.
+// + hud STEP 1e: FontAscent / FontDescent (Font.get_ascent / get_descent of the kind's font, as StringWidth is
+// get_string_size(...).x): hud_draw.gd's text() centres a line on them.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -32,6 +34,10 @@ namespace WolfArena.UI
         void DrawString(string fontKind, Vector2 pos, string text, HAlign align, float width, int fontSize, Color color);
         void DrawStringOutline(string fontKind, Vector2 pos, string text, HAlign align, float width, int fontSize, int outlineSize, Color color);
         float StringWidth(string fontKind, string text, int fontSize);
+        /// Godot's Font.get_ascent(font_size) of the kind's font: how far its ascent line is above the baseline.
+        float FontAscent(string fontKind, int fontSize);
+        /// Godot's Font.get_descent(font_size) of the kind's font: how far its descent line is below the baseline.
+        float FontDescent(string fontKind, int fontSize);
         void DrawTextureRect(Texture texture, Rect rect, Color modulate);
         void DrawTextureRectRegion(Texture texture, Rect rect, Rect srcRect, Color modulate);
         /// Godot's draw_set_transform(position, rotation, scale) = Transform2D(rotation, scale, 0, position): the

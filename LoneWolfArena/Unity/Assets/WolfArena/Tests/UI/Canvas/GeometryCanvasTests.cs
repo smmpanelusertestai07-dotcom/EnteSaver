@@ -52,20 +52,58 @@ namespace WolfArena.UI.Tests
         [Test]
         public void BoxesAreGodots()
         {
-            var cases = CanvasGolden.Cases(CanvasGolden.Load("Hud", "canvas_bounds.json"));
-            Assert.That(cases.Count, Is.EqualTo(75));
-            foreach (var c in cases)
+            var golden = (Dictionary<string, object>)CanvasGolden.Load("Hud", "canvas_bounds.json");
+            var cases = CanvasGolden.Cases(golden);
+            Assert.That(cases.Count, Is.EqualTo(94));
+            var textures = new Dictionary<string, Texture>(StringComparer.Ordinal);
+            try
             {
-                string name = (string)c["name"];
-                bool refused = string.Equals(name, "poly_bad", StringComparison.Ordinal);
-                if (refused)
-                    LogAssert.Expect(LogType.Error, new Regex("triangulation failed"));
-                // Godot's thin lines are GL lines: the vertices are the points themselves
-                var canvas = new GeometryCanvas { HairlineWidth = 0f };
-                foreach (var d in CanvasGolden.Calls(c))
-                    CanvasGolden.Apply(canvas, d);
-                AssertRect(canvas.Geometry.MeshBounds(), CanvasGolden.R(c["godot_bounds"]), 1e-3f, name);
-                Assert.That(canvas.Errors, Is.EqualTo(refused ? 1 : 0), name);
+                foreach (var t in (Dictionary<string, object>)golden["textures"])
+                {
+                    var size = (List<object>)t.Value;
+                    textures[t.Key] = new Texture2D(CanvasGolden.I(size[0]), CanvasGolden.I(size[1]));
+                }
+                foreach (var c in cases)
+                {
+                    string name = (string)c["name"];
+                    bool refused = string.Equals(name, "poly_bad", StringComparison.Ordinal);
+                    if (refused)
+                        LogAssert.Expect(LogType.Error, new Regex("triangulation failed"));
+                    // Godot's thin lines are GL lines: the vertices are the points themselves
+                    var canvas = new GeometryCanvas { HairlineWidth = 0f };
+                    foreach (var d in CanvasGolden.Calls(c))
+                        CanvasGolden.Apply(canvas, d, k => textures[k]);
+                    AssertRect(canvas.Geometry.MeshBounds(), CanvasGolden.R(c["godot_bounds"]), 1e-3f, name);
+                    Assert.That(canvas.Errors, Is.EqualTo(refused ? 1 : 0), name);
+                }
+            }
+            finally
+            {
+                foreach (var t in textures.Values)
+                    UnityEngine.Object.DestroyImmediate(t);
+            }
+        }
+
+        /// canvas_item_add_polygon's triangles are Geometry2D.triangulate_polygon's: the very same, in order.
+        [Test]
+        public void TriangulationsAreGodots()
+        {
+            var golden = (Dictionary<string, object>)CanvasGolden.Load("Hud", "canvas_bounds.json");
+            var polygons = (List<object>)golden["triangulations"];
+            Assert.That(polygons.Count, Is.EqualTo(5));
+            foreach (Dictionary<string, object> p in polygons)
+            {
+                var points = CanvasGolden.Vs(p["points"]);
+                var want = new List<int>();
+                foreach (var i in (List<object>)p["indices"])
+                    want.Add(CanvasGolden.I(i));
+                var canvas = new GeometryCanvas();
+                canvas.DrawColoredPolygon(points, White);
+                var g = canvas.Geometry;
+                var ours = new List<int>();
+                for (int i = 0; i < g.IndexCount; i++)
+                    ours.Add(g.Indices[i]);
+                Assert.That(ours, Is.EqualTo(want), "the polygon of " + N(points.Count) + " points from (" + N(points[1].x) + ", " + N(points[1].y) + ")");
             }
         }
 
@@ -73,7 +111,7 @@ namespace WolfArena.UI.Tests
         public void PixelsAreGodots()
         {
             var cases = CanvasGolden.Cases(CanvasGolden.Load("Hud", "canvas_pixels.json"));
-            Assert.That(cases.Count, Is.EqualTo(15));
+            Assert.That(cases.Count, Is.EqualTo(20));
             int samples = 0;
             foreach (var c in cases)
             {
@@ -162,19 +200,21 @@ namespace WolfArena.UI.Tests
             var rect = new Rect(10f, 20f, 100f, 50f);
             var to = new Vector2(100f, 0f);
             Counts(c => c.DrawRect(rect, White), 4, 6, "rect");
-            Counts(c => c.DrawRect(rect, White, true, -1f, true), 8, 30, "antialiased rect: inside and the feather's corners, 5 quads");
+            Counts(c => c.DrawRect(rect, White, true, -1f, true), 36, 54, "antialiased rect: the rect, 4 feathers and 4 corners, 4 points each");
             Counts(c => c.DrawRect(rect, White, false, 8f), 10, 24, "outline: a polyline of 5 points round the corners");
-            Counts(c => c.DrawRect(rect, White, false, 8f, true), 20, 72, "antialiased outline: a loop (4 a point, 3 quads a side), no ends");
+            Counts(c => c.DrawRect(rect, White, false, 8f, true), 30, 72, "antialiased outline: a loop, 3 strips of 2 a point, no ends");
             Counts(c => c.DrawRect(new Rect(10f, 20f, 100f, 6f), White, false, 8f), 4, 6, "outline wider than the rect: a filled rect");
             Counts(c => c.DrawCircle(Vector2.zero, 10f, White), 65, 192, "disc: 64 rim points and the centre");
             Counts(c => c.DrawCircle(Vector2.zero, 10f, White, true, -1f, true), 129, 576, "antialiased disc: and 64 feather points");
             Counts(c => c.DrawCircle(Vector2.zero, 0.3f, White, true, -1f, true), 0, 0, "antialiased disc under FEATHER_INSET: nothing");
             Counts(c => c.DrawCircle(Vector2.zero, 10f, White, false, 2f), 130, 384, "circle outline: a polyline of 65 points");
             Counts(c => c.DrawLine(Vector2.zero, to, White, 3f), 4, 6, "line");
-            Counts(c => c.DrawLine(Vector2.zero, to, White, 3f, true), 16, 54, "antialiased line: 4 a point, 3 quads, 2 ends");
-            Counts(c => c.DrawLine(Vector2.zero, to, White, -1f, true), 4 + 16, 6 + 54, "thin antialiased line: the line and its feather");
+            Counts(c => c.DrawLine(Vector2.zero, to, White, 3f, true), 36, 54, "antialiased line: the line, 4 feathers and 4 corners, 4 points each");
+            Counts(c => c.DrawLine(Vector2.zero, to, White, -1f, true), 36, 54, "thin antialiased line: the same round the thin line");
             Counts(c => c.DrawArc(Vector2.zero, 50f, 0f, 1f, 72, White, 10f), 144, 426, "arc of 72 points");
-            Counts(c => c.DrawArc(Vector2.zero, 50f, 0f, 1f, 72, White, 10f, true), 296, 1314, "antialiased arc of 72 points");
+            Counts(c => c.DrawArc(Vector2.zero, 50f, 0f, 1f, 72, White, 10f, true), 446, 1320,
+                "antialiased arc of 72 points: 3 strips of 2 a point, the ends' 4 + 5 + 5");
+            Counts(c => c.DrawPolyline(new[] { Vector2.zero, to }, White, -1f, true), 4, 6, "thin antialiased polyline: Godot's thin line strip");
             Counts(c => c.DrawArc(Vector2.zero, 50f, 0f, 1f, 1, White, 10f), 0, 0, "arc of one point: nothing");
             var pairs = new[] { Vector2.zero, to, new Vector2(0f, 50f), new Vector2(100f, 50f), new Vector2(0f, 100f), new Vector2(100f, 100f) };
             Counts(c => c.DrawMultiline(pairs, White, 2f), 12, 18, "multiline: a line for each pair");
@@ -210,6 +250,8 @@ namespace WolfArena.UI.Tests
         sealed class HalfEm : ITextMetrics
         {
             public float StringWidth(string fontKind, string text, int fontSize) => 0.5f * fontSize * text.Length;
+            public float Ascent(string fontKind, int fontSize) => 0.75f * fontSize;
+            public float Descent(string fontKind, int fontSize) => 0.25f * fontSize;
         }
 
         [Test]
@@ -248,6 +290,10 @@ namespace WolfArena.UI.Tests
             Assert.That(runs[0].Transform, Is.EqualTo(Transform2D.Identity));
             Assert.That(canvas.StringWidth("number", "FIRE", 20), Is.EqualTo(40f));
             Assert.That(new GeometryCanvas().StringWidth("number", "FIRE", 20), Is.EqualTo(0f), "no metrics: 0");
+            Assert.That(canvas.FontAscent("number", 20), Is.EqualTo(15f), "the metrics' ascent");
+            Assert.That(canvas.FontDescent("number", 20), Is.EqualTo(5f), "the metrics' descent");
+            Assert.That(new GeometryCanvas().FontAscent("number", 20), Is.EqualTo(0f), "no metrics: 0");
+            Assert.That(new GeometryCanvas().FontDescent("number", 20), Is.EqualTo(0f), "no metrics: 0");
         }
 
         // ------------------------------------------------------------------------------- commands and batching
