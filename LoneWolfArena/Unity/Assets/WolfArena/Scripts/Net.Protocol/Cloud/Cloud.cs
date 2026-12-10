@@ -768,26 +768,6 @@ namespace WolfArena.Net.Protocol
         internal void TickHeldVoice(long now) { }                                // _tick_held_voice
         internal void SyncGroupVoice() { }                                       // _sync_group_voice
         internal void OnGroupVoice(byte[] payload) { }                           // _on_group_voice
-        // social STEP 2a, Cloud.Lobby.cs:
-        internal void TickPresence(double delta, long now) { }                   // _tick_presence
-        internal void AnnounceSoon(double after) { }                             // _announce_soon
-        internal void SayBye() { }                                               // _say_bye
-        internal void TickHellos() { }                                           // _tick_hellos
-        internal void OnLobby(GDict d) { }                                       // _on_lobby
-        internal void OnInbox(GDict d) { }                                       // _on_inbox
-        // social STEP 2b, Cloud.Friends.cs, Cloud.Chat.cs:
-        internal void SendWithdrawals() { }                                      // _send_withdrawals
-        internal void OnFriendChat(string from, GDict d) { }                     // _on_friend_chat
-        // social STEP 2c, Cloud.Cards.cs:
-        public GDict MyCard() => new GDict();                                    // my_card
-        public static string CardKey(GDict c) => "";                             // card_key
-        internal void PublishCard() { }                                          // _publish_card
-        internal void CheckCard(byte[] payload) { }                              // _check_card
-        internal void OnCard(string topic, byte[] payload) { }                   // _on_card
-        internal void OnWaiting(bool is_request, string from, GDict d, bool charged = false) { }   // _on_waiting
-        // social STEP 2d, Cloud.QuickMatch.cs:
-        public void CancelInvite(bool tell = true) { }                           // cancel_invite
-        internal void LeaveRoom() { }                                            // _leave_room
         // social STEP 3, Cloud.Rooms.cs, Cloud.GroupCode.cs, Cloud.Seek.cs:
         internal void PumpRooms(long ticks) { }                                  // _pump_rooms
         public bool InRoom() => false;                                           // in_room

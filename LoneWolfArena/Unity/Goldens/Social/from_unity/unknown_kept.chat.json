@@ -1,0 +1,62 @@
+{
+	"friends": {
+		"9cfe26482ccb08b090d40d7c073442e1": "not an entry",
+		"ABCDEF0123456789ABCDEF0123456789": {
+			"msgs": [
+				[
+					4000000000.0,
+					false,
+					"UPPER CASE ID"
+				]
+			]
+		},
+		"b1236e259ec64ead72a28995212d2d96": {
+			"last": 0,
+			"msgs": [
+				[
+					4000000007,
+					true,
+					"GG"
+				]
+			],
+			"pk": "friend-b",
+			"sent": 4000000007,
+			"unread": 0
+		},
+		"e57d216c31ab8764e459462926591425": {
+			"last": 4000000006,
+			"msgs": [
+				[
+					4000000000,
+					true,
+					"HELLO"
+				],
+				[
+					4000000005,
+					false,
+					"HI"
+				],
+				[
+					4000000006,
+					false,
+					"HOW ARE YOU?"
+				]
+			],
+			"muted": true,
+			"nick": "ACE",
+			"pk": "friend-a",
+			"sent": 4000000000,
+			"unread": 0
+		}
+	},
+	"later": {
+		"a": null,
+		"b": [
+			1.0,
+			2.5,
+			"three"
+		]
+	},
+	"v": 1,
+	"x": "kept"
+}

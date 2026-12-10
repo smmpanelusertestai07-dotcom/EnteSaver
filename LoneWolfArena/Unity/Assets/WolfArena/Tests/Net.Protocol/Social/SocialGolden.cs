@@ -11,6 +11,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using NUnit.Framework;
+using WolfArena.Core;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
@@ -171,6 +172,48 @@ namespace WolfArena.Net.Protocol.Tests.Social
             if (wrong.Length > 0)
                 Assert.Fail(fn + ": the C# port differs from Godot (" + file + ")\n" + wrong);
             return n;
+        }
+
+        /// A golden value as the port's values (an argument for the code under test): a GoldenObject as a GDict
+        /// with its keys in the same order, a list element by element, the rest as it is.
+        public static object ToGodot(object v)
+        {
+            switch (v)
+            {
+                case GoldenObject o:
+                    var d = new GDict();
+                    foreach (KeyValuePair<string, object> kv in o)
+                        d[kv.Key] = ToGodot(kv.Value);
+                    return d;
+                case List<object> list:
+                    var l = new List<object>(list.Count);
+                    foreach (object x in list)
+                        l.Add(ToGodot(x));
+                    return l;
+                default:
+                    return v;
+            }
+        }
+
+        /// A value of the port as a golden value (to compare with Same): a GDict as a GoldenObject in its own
+        /// order, a list element by element, the rest as it is.
+        public static object FromGodot(object v)
+        {
+            switch (v)
+            {
+                case GDict d:
+                    var o = new GoldenObject();
+                    foreach (KeyValuePair<string, object> kv in d)
+                        o.Add(kv.Key, FromGodot(kv.Value));
+                    return o;
+                case List<object> list:
+                    var l = new List<object>(list.Count);
+                    foreach (object x in list)
+                        l.Add(FromGodot(x));
+                    return l;
+                default:
+                    return v;
+            }
         }
 
         /// Whether `got` is the golden value `want`: the same type (a long is not a double: an int in Godot is
