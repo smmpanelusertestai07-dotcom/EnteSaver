@@ -226,10 +226,11 @@ func _add(lobby: Lobby) -> Control:
 	return lobby.find_child("AddFriendButton", true, false) as Control
 
 
-## The aura's wolf's offset now (Vector3.ZERO without the aura).
-func _wolf(lobby: Lobby) -> Vector3:
+## The aura's wolf's centre now (Vector2.ZERO without the aura). (changed on purpose in 1.14: the
+## shader's "offset" became "centre", a Vector2: right as seen and up from the hero's soles)
+func _wolf(lobby: Lobby) -> Vector2:
 	var w := lobby.aura.find_child("AuraWolf", false, false) as MeshInstance3D if lobby.aura else null
-	return (w.material_override as ShaderMaterial).get_shader_parameter("offset") if w else Vector3.ZERO
+	return (w.material_override as ShaderMaterial).get_shader_parameter("centre") if w else Vector2.ZERO
 
 
 func _plate_of(lobby: Lobby, who: String) -> LobbyPlate:

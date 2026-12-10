@@ -6,12 +6,52 @@ extends Node
 ## portraits(): the figure's box, 97 % of 300 x 400, standing on the bottom edge):
 ##   tools/qa/capture.sh <out_dir> 1560x720 script:res://tests/portrait_bundle.gd
 ## writes <out_dir>/bundle_<id>.png for LW_PORTRAIT_BUNDLE (default: the legendary outfit); with
-## LW_PORTRAIT_TO_ASSETS=1 also assets/ui/bundle_<id>.png (a development run from the project's
-## folder; import it afterwards: godot --headless --path . --import). Returns the failed checks.
+## LW_PORTRAIT_TO_ASSETS=1 also assets/ui/bundle_<id>.png and its print of the hero in PRINTS (a
+## development run from the project's folder; import it afterwards: godot --headless --path .
+## --import). Returns the failed checks. Render every outfit again when the character is rebuilt
+## (a new body, face, hair or outfit) or an outfit's skins change: tests/bundle_unit.gd fails for a
+## picture whose print is not the hero's as built now.
 
 const RENDER := Vector2i(900, 1200)
 const OUT_SIZE := Vector2i(300, 400)
+## {outfit id: look_print of the hero its picture shows}, written with the picture.
+const PRINTS := "res://tests/portrait_bundle.json"
 var _fails := 0
+
+
+## The hero in the outfit as built now, as a print: the MD5 of the character (its meshes, skeleton,
+## idle and embedded textures) and of the outfit's own skins' textures (manifest.json), together.
+static func look_print(id: String) -> String:
+	var parts: Array[String] = [FileAccess.get_md5(CharacterModel.GLB)]
+	var skins: Dictionary = CharacterModel.bundle_def(id).get("skins", {})
+	var names := skins.keys()
+	names.sort()
+	for n: String in names:
+		var s: Dictionary = skins[n]
+		for k: String in ["albedo", "glow"]:
+			if s.has(k):
+				parts.append(FileAccess.get_md5(CharacterModel.SKIN_DIR + String(s[k])))
+	return ":".join(parts).md5_text()
+
+
+## PRINTS as kept ({} without it).
+static func read_prints() -> Dictionary:
+	if not FileAccess.file_exists(PRINTS):
+		return {}
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(PRINTS))
+	return d as Dictionary if d is Dictionary else {}
+
+
+## Keeps the outfit's print in PRINTS (the other outfits' as they are).
+static func _save_print(id: String) -> Error:
+	var kept := read_prints()
+	kept[id] = look_print(id)
+	var f := FileAccess.open(ProjectSettings.globalize_path(PRINTS), FileAccess.WRITE)
+	if f == null:
+		return FileAccess.get_open_error()
+	f.store_string(JSON.stringify(kept, "\t", true) + "\n")
+	f.close()
+	return OK
 
 
 func run(at: Node) -> int:
@@ -77,6 +117,7 @@ func run(at: Node) -> int:
 	if OS.get_environment("LW_PORTRAIT_TO_ASSETS") == "1":
 		_check(out.save_png(ProjectSettings.globalize_path("res://assets/ui/" + file_name)) == OK,
 			"written to assets/ui/" + file_name)
+		_check(_save_print(id) == OK, "its print of the hero kept in " + PRINTS)
 	print("portrait %s: figure %s scaled %.3f" % [file_name, box, sc])
 	vp.queue_free()
 	return _fails

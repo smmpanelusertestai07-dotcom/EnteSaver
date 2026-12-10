@@ -21,6 +21,8 @@ extends RefCounted
 ## - a first look-up with no answer or an error while another account's copy is there (a finding):
 ##   the key goes online at once, and the look before its first save adds that copy's progress and
 ##   saves this account over it (never kept unsaved for good);
+## - a first run that quits while its key is still being made and its look-up id derived (a finding):
+##   the Cloud waits for both jobs as it goes (one left running crashed the app as it closed);
 ## - forget (findings): a server error or its rate limit is not "deleted" (the notice says so, the
 ##   forget is kept, and the same run's new guest makes no look-up and gets nothing back); a save of
 ##   the account being deleted never follows its forget (one waiting in the queue is dropped, the lobby
@@ -74,6 +76,7 @@ static func run(runner: Node) -> void:
 	me._two_phones()
 	me._failures()
 	me._late()
+	me._quit_mid_jobs()
 	me._forget()
 	me._forget_errors()
 	me._forget_race()
@@ -576,6 +579,30 @@ func _late() -> void:
 	_check(not d.restore.restored and int(Game.profile.xp) == 0 and bool(d.restore._state.shared),
 		"restore: a copy that turns up after a look-up that saw none is not taken (another phone: the shared mark)")
 	_done(d)
+
+
+## QUIT in a first run's first seconds (a finding: the name prompt's QUIT, a tour that stops at once):
+## the game closing frees the Cloud while the new key is still being made on a worker thread and the
+## look-up id derived on another. The Cloud waits for both jobs as it goes: the key job writes into
+## it, and one left running wrote into freed memory (the app crashed as it closed). This phone goes
+## the way the game's Cloud goes, with the node that holds it (Game, at the close; a script's own
+## free() of a node whose job is running is refused instead), and with no wait of the test's own (_done).
+func _quit_mid_jobs() -> void:
+	_wipe()
+	rows.clear()
+	var game := Node.new()                       # (Game: it frees its Cloud as the game closes)
+	var c := _phone(ID)
+	game.add_child(c)
+	c.restore.rounds = DeviceRestore.ROUNDS      # (the phone's own: still deriving when it goes)
+	c.prepare_identity()
+	var key_out: Array = c._keygen_out
+	var keys_out: Array = c.restore._derive_out
+	var running := c._keygen != -1 and c.restore._derive != -1 and key_out.is_empty() and keys_out.is_empty()
+	game.free()
+	_check(running and key_out.size() == 1 and keys_out.size() == 1,
+		"restore: a first run that quits while its key is made and its look-up id derived waits for both jobs (%s, %d, %d)"
+		% [running, key_out.size(), keys_out.size()])
+	_wipe()
 
 
 # ---------------------------------------------------------------- DELETE MY DATA

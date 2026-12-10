@@ -9,6 +9,10 @@
 #   warnings               the same load with the debugger on (-d) reports no GDScript warning
 #   tests/run_tests.tscn   unit tests: damage/TTK, spread, weapon state, HUD layout, guard,
 #                          signer list parsing, settings clamping, results honours
+#   harness                the harness of every tests/<name>.gd step below (scripts/autotest.gd) on
+#                          tests/autotest_fixture.gd: a run that a SCRIPT ERROR stops before its end
+#                          exits 101, one whose helper stops exits 1, each with its FAIL lines; a
+#                          push_error() alone fails nothing
 #   --autotest=sim         a full headless match (scripted player vs bot) ends with results
 #   --autotest=aim         aim assist: pull, head stop, tracking with vs without, red crosshair
 #   tests/head_share_check.gd  the head's hit zone fits the mesh's head; no drag = body, a flick = a drag headshot (every gun);
@@ -103,6 +107,20 @@ step warnings bash -c 'out="$(godot --headless -d --path . res://tests/check.tsc
   code=$?; printf "%s\n" "$out"; [ $code -eq 0 ] && ! grep -q "GDScript::reload" <<<"$out"'
 step unit godot --headless --path . res://tests/run_tests.tscn
 if [ "${1:-}" != "quick" ]; then
+  # The harness first: every script step below trusts its exit code (a stopped run is never 0).
+  # Its log shows the fixture's own lines with its SCRIPT ERRORs (wanted here) as SCRIPT-ERROR: the
+  # last scan below fails the run for any log that holds the words.
+  step harness bash -c 'f=res://tests/autotest_fixture.gd
+    LW_FIXTURE=stop timeout 120 godot --headless --path . -- --autotest=script:$f > "$0.stop" 2>&1; s=$?
+    LW_FIXTURE=helper timeout 120 godot --headless --path . -- --autotest=script:$f > "$0.helper" 2>&1; h=$?
+    LW_FIXTURE=pass timeout 120 godot --headless --path . -- --autotest=script:$f > "$0.pass" 2>&1; p=$?
+    for r in stop helper pass; do echo "--- $r:"; grep -E "^FAIL|^fixture|exit [0-9]+ \(run" "$0.$r" | sed "s/SCRIPT ERROR/SCRIPT-ERROR/g"; done
+    echo "exits: stop $s (101), helper $h (1), pass $p (0)"
+    [ $s -eq 101 ] && grep -q "^FAIL  $f ran to its end (a SCRIPT ERROR stopped its run() at line [0-9]*)" "$0.stop" \
+      && grep -q "^FAIL  SCRIPT ERROR at $f:[0-9]* in run:" "$0.stop" && ! grep -q "went on" "$0.stop" \
+      && [ $h -eq 1 ] && grep -q "^FAIL  SCRIPT ERROR at $f:[0-9]* in _stops_half_way:" "$0.helper" && grep -q "reached its end" "$0.helper" \
+      && ! grep -q "^FAIL  $f ran to its end" "$0.helper" \
+      && [ $p -eq 0 ] && ! grep -q "^FAIL" "$0.pass"' "$LOGS/harness"
   step sim godot --headless --path . -- --autotest=sim
   step aim godot --headless --path . -- --autotest=aim
   step head_share godot --headless --path . -- --autotest=script:res://tests/head_share_check.gd
