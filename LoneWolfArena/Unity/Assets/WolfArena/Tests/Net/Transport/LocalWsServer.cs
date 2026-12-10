@@ -1,0 +1,355 @@
+// Relay lane, tests only: a WebSocket server of the tests' own (RFC 6455, the few frames the transport tests need) on
+// 127.0.0.1 at a port the system picks, standing where make_transport.gd puts Godot's own server (TCPServer +
+// WebSocketPeer.accept_stream). It reads every frame the client sends (masked, as RFC 6455 wants of a client), the
+// control frames too (the heartbeat's), answers a close with a close of the same code (EchoClose) and sends what a
+// test tells it, or cuts the TCP link without a word (Drop). Nothing here leaves the machine.
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+
+namespace WolfArena.Net.Tests
+{
+    /// <summary>One frame a client sent: its opcode (1 text, 2 binary, 8 close, 9 ping, 10 pong), payload, mask bit.</summary>
+    internal sealed class WsFrame
+    {
+        internal int Op;
+        internal byte[] Payload;
+        internal bool Masked;
+
+        /// <summary>A close frame's code (1005 when it carries none).</summary>
+        internal int CloseCode => Payload.Length >= 2 ? (Payload[0] << 8) | Payload[1] : 1005;
+
+        public override string ToString() => "op " + Op + " (" + Payload.Length + " bytes)";
+    }
+
+    /// <summary>The server: Accept gives each client's connection once its handshake is answered.</summary>
+    internal sealed class LocalWsServer : IDisposable
+    {
+        readonly TcpListener listener;
+        readonly string protocol;
+        readonly BlockingCollection<WsConn> accepted = new BlockingCollection<WsConn>();
+        readonly List<WsConn> all = new List<WsConn>();
+        readonly Thread thread;
+        volatile bool stopping;
+
+        /// <summary>protocol: the subprotocol the server picks when the client asks for it (null: it picks none).</summary>
+        internal LocalWsServer(string protocol = "mqtt")
+        {
+            this.protocol = protocol;
+            listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            thread = new Thread(AcceptLoop) { IsBackground = true, Name = "LocalWsServer" };
+            thread.Start();
+        }
+
+        internal int Port => ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        internal string Url(string path = "/mqtt") => "ws://127.0.0.1:" + Port.ToString(System.Globalization.CultureInfo.InvariantCulture) + path;
+
+        /// <summary>The next client whose handshake was answered (the test fails after `ms`).</summary>
+        internal WsConn Accept(int ms = 5000)
+        {
+            if (!accepted.TryTake(out WsConn c, ms))
+                throw new TimeoutException("no WebSocket client came in " + ms + " ms");
+            return c;
+        }
+
+        void AcceptLoop()
+        {
+            while (!stopping)
+            {
+                TcpClient client;
+                try
+                {
+                    client = listener.AcceptTcpClient();
+                }
+                catch (Exception)
+                {
+                    return;
+                }
+                try
+                {
+                    var conn = new WsConn(client, protocol);
+                    lock (all)
+                        all.Add(conn);
+                    if (conn.Handshake())
+                    {
+                        conn.Start();
+                        accepted.Add(conn);
+                    }
+                }
+                catch (Exception)
+                {
+                    client.Close();
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            stopping = true;
+            listener.Stop();
+            lock (all)
+            {
+                foreach (WsConn c in all)
+                    c.Drop();
+            }
+        }
+    }
+
+    /// <summary>One client's connection on the server's side.</summary>
+    internal sealed class WsConn
+    {
+        const string Guid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+
+        readonly TcpClient client;
+        readonly NetworkStream stream;
+        readonly string protocol;
+        readonly object sendLock = new object();
+        readonly BlockingCollection<WsFrame> frames = new BlockingCollection<WsFrame>();
+
+        /// <summary>Whether the server answers the client's close with a close of the same code (RFC 6455).</summary>
+        internal volatile bool EchoClose = true;
+
+        /// <summary>Whether the server answers a ping with a pong (RFC 6455; off: a link that died without a sound).</summary>
+        internal volatile bool AnswerPing = true;
+
+        /// <summary>The server sent a close of its own (the client's close is then its answer: not answered again).</summary>
+        volatile bool closeSent;
+
+        /// <summary>The request's Sec-WebSocket-Protocol (null when the client asked for none) and its path.</summary>
+        internal string AskedProtocol;
+        internal string Path;
+
+        internal WsConn(TcpClient client, string protocol)
+        {
+            this.client = client;
+            this.protocol = protocol;
+            client.NoDelay = true;
+            stream = client.GetStream();
+        }
+
+        internal bool Handshake()
+        {
+            var head = new StringBuilder();
+            while (!head.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal))
+            {
+                int b = stream.ReadByte();
+                if (b < 0)
+                    return false;
+                head.Append((char)b);
+            }
+            string key = null;
+            string[] lines = head.ToString().Split(new[] { "\r\n" }, StringSplitOptions.None);
+            Path = lines[0].Split(' ')[1];
+            foreach (string line in lines)
+            {
+                int colon = line.IndexOf(':');
+                if (colon < 0)
+                    continue;
+                string name = line.Substring(0, colon).Trim().ToLowerInvariant();
+                string value = line.Substring(colon + 1).Trim();
+                if (name == "sec-websocket-key")
+                    key = value;
+                else if (name == "sec-websocket-protocol")
+                    AskedProtocol = value;
+            }
+            if (key == null)
+                return false;
+            string accept;
+            using (var sha1 = SHA1.Create())
+                accept = Convert.ToBase64String(sha1.ComputeHash(Encoding.ASCII.GetBytes(key + Guid)));
+            var answer = new StringBuilder("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n");
+            answer.Append("Sec-WebSocket-Accept: ").Append(accept).Append("\r\n");
+            if (protocol != null && AskedProtocol != null && Array.IndexOf(AskedProtocol.Split(','), protocol) >= 0)
+                answer.Append("Sec-WebSocket-Protocol: ").Append(protocol).Append("\r\n");
+            answer.Append("\r\n");
+            byte[] bytes = Encoding.ASCII.GetBytes(answer.ToString());
+            stream.Write(bytes, 0, bytes.Length);
+            return true;
+        }
+
+        internal void Start() => new Thread(ReadLoop) { IsBackground = true, Name = "WsConn" }.Start();
+
+        /// <summary>The next frame the client sent (null after `ms`).</summary>
+        internal WsFrame NextFrame(int ms = 5000) => frames.TryTake(out WsFrame f, ms) ? f : null;
+
+        /// <summary>The next frame that is not a ping or pong (the heartbeat's), null after `ms`.</summary>
+        internal WsFrame NextDataOrClose(int ms = 5000)
+        {
+            DateTime end = DateTime.UtcNow.AddMilliseconds(ms);
+            while (true)
+            {
+                int left = (int)(end - DateTime.UtcNow).TotalMilliseconds;
+                WsFrame f = NextFrame(Math.Max(left, 0));
+                if (f == null || (f.Op != 9 && f.Op != 10))
+                    return f;
+            }
+        }
+
+        void ReadLoop()
+        {
+            try
+            {
+                while (true)
+                {
+                    int b0 = stream.ReadByte();
+                    int b1 = stream.ReadByte();
+                    if (b0 < 0 || b1 < 0)
+                        return;
+                    long len = b1 & 0x7F;
+                    if (len == 126)
+                    {
+                        byte[] l2 = ReadExactly(2);
+                        len = (l2[0] << 8) | l2[1];
+                    }
+                    else if (len == 127)
+                    {
+                        byte[] l8 = ReadExactly(8);
+                        len = 0;
+                        for (int i = 0; i < 8; i++)
+                            len = (len << 8) | l8[i];
+                    }
+                    bool masked = (b1 & 0x80) != 0;
+                    byte[] mask = masked ? ReadExactly(4) : null;
+                    byte[] payload = ReadExactly((int)len);
+                    if (masked)
+                    {
+                        for (int i = 0; i < payload.Length; i++)
+                            payload[i] ^= mask[i % 4];
+                    }
+                    var f = new WsFrame { Op = b0 & 0x0F, Payload = payload, Masked = masked };
+                    frames.Add(f);
+                    if (f.Op == 8)
+                    {
+                        if (EchoClose && !closeSent)
+                            SendFrame(8, f.Payload.Length >= 2 ? new[] { f.Payload[0], f.Payload[1] } : new byte[0]);
+                        Thread.Sleep(50);
+                        Drop();
+                        return;
+                    }
+                    if (f.Op == 9 && AnswerPing)
+                        SendFrame(10, f.Payload);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        byte[] ReadExactly(int n)
+        {
+            var data = new byte[n];
+            int got = 0;
+            while (got < n)
+            {
+                int r = stream.Read(data, got, n - got);
+                if (r <= 0)
+                    throw new EndOfStreamException();
+                got += r;
+            }
+            return data;
+        }
+
+        internal void SendBinary(byte[] data) => SendFrame(2, data);
+
+        internal void SendText(string text) => SendFrame(1, Encoding.UTF8.GetBytes(text));
+
+        /// <summary>A close frame with this code and reason (the server's close(code, reason)).</summary>
+        internal void SendClose(int code, string reason)
+        {
+            byte[] r = Encoding.UTF8.GetBytes(reason ?? "");
+            var p = new byte[2 + r.Length];
+            p[0] = (byte)(code >> 8);
+            p[1] = (byte)code;
+            Buffer.BlockCopy(r, 0, p, 2, r.Length);
+            SendFrame(8, p);
+        }
+
+        /// <summary>Several frames in one write (they reach the client together, as Godot's server's do in one poll).</summary>
+        internal void SendTogether(params byte[][] frames)
+        {
+            var all = new MemoryStream();
+            foreach (byte[] f in frames)
+            {
+                if ((f[0] & 0x0F) == 8)
+                    closeSent = true;
+                all.Write(f, 0, f.Length);
+            }
+            Write(all.ToArray());
+        }
+
+        internal static byte[] Frame(int op, byte[] payload)
+        {
+            var f = new MemoryStream();
+            f.WriteByte((byte)(0x80 | op));
+            if (payload.Length < 126)
+                f.WriteByte((byte)payload.Length);
+            else if (payload.Length < 65536)
+            {
+                f.WriteByte(126);
+                f.WriteByte((byte)(payload.Length >> 8));
+                f.WriteByte((byte)payload.Length);
+            }
+            else
+            {
+                f.WriteByte(127);
+                for (int i = 7; i >= 0; i--)
+                    f.WriteByte((byte)((long)payload.Length >> (8 * i)));
+            }
+            f.Write(payload, 0, payload.Length);
+            return f.ToArray();
+        }
+
+        internal static byte[] CloseFrame(int code, string reason)
+        {
+            byte[] r = Encoding.UTF8.GetBytes(reason ?? "");
+            var p = new byte[2 + r.Length];
+            p[0] = (byte)(code >> 8);
+            p[1] = (byte)code;
+            Buffer.BlockCopy(r, 0, p, 2, r.Length);
+            return Frame(8, p);
+        }
+
+        void SendFrame(int op, byte[] payload)
+        {
+            if (op == 8)
+                closeSent = true;
+            Write(Frame(op, payload));
+        }
+
+        void Write(byte[] bytes)
+        {
+            lock (sendLock)
+            {
+                try
+                {
+                    stream.Write(bytes, 0, bytes.Length);
+                    stream.Flush();
+                }
+                catch (Exception)
+                {
+                }
+            }
+        }
+
+        /// <summary>Cuts the TCP link without a close frame (the network gone, a host that died).</summary>
+        internal void Drop()
+        {
+            try
+            {
+                client.Client.LingerState = new LingerOption(true, 0);
+                client.Close();
+            }
+            catch (Exception)
+            {
+            }
+        }
+    }
+}

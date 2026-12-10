@@ -801,13 +801,16 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             });
             Cloud cl = rig.C;
             List<string> subs = Subscribed(rig);
-            foreach (string f in new[] { R + "/p/+", R + "/r/r0123456789abcdef", R + "/g/cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd", R + "/c/123456" })
+            foreach (string f in new[] { R + "/p/+", R + "/r/r0123456789abcdef", R + "/g/cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd", R + "/c/123456",
+                                         R + "/g/cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd/v" })
                 Assert.That(subs, Does.Contain(f), "listened to again: " + f);
             Assert.That(roomsTold, Is.EqualTo(1), "the open room list is told once (menus_unit.gd)");
             Assert.That(started, Is.EqualTo(new[] { true }), "a session from the file starts once the relay is up, deferred");
             Assert.That(cl.ResumeEmit, Is.False);
             Assert.That(cl.Grp["beat_t"], Is.EqualTo(0.0), "the group hears this phone again at once");
-            Assert.That(cl.GvTopic, Is.EqualTo(""), "the voice topic is listened to again (_sync_group_voice)");
+            Assert.That(cl.GvTopic, Is.EqualTo(R + "/g/cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd/v"),
+                "the voice topic is listened to again: forgotten at the CONNACK, asked for in the same frame (_sync_group_voice: "
+                + "the speaker on ALL, Godot's default)");
             Assert.That(cl.CardT, Is.LessThanOrEqualTo(0.0), "a card never published this run is due at once (it was 99 s off)");
             Assert.That(cl.UpMs, Is.GreaterThan(0));
             Assert.That(cl.WantMs, Is.EqualTo(-1));

@@ -56,9 +56,11 @@
 // THE CALLS BELOW THE FIELDS: CallDeferred / RunDeferred (Godot's call_deferred: Process runs the queue at the
 // start of the next frame), then THE CALLS NOT PORTED YET: what the ported functions call before the step that
 // ports it, each a stub that does nothing (or gives the empty value) under the name of that step, whose commit
-// deletes its line (relay STEP 3b, 3d; the social lane's sections, with the C# signatures of its FIELDLIST,
-// PART 3), and the contract's JoiningCode and RoomStartedCode, which throw until the social lane's Cloud.Rooms.cs
-// ports joining_code / room_started_code. The identity's calls (PrepareIdentity, HasIdentity, PublicKeyPem,
+// deletes its line (the social lane's sections, with the C# signatures of its FIELDLIST, PART 3; what the group
+// voice reads of the groups keeps Godot's own one-line bodies there, and social's _bucket throws until ulane/social
+// is merged), the contract's JoiningCode and RoomStartedCode, which throw until the social lane's Cloud.Rooms.cs
+// ports joining_code / room_started_code, and NetGroup.roster_from (the social lane's NetGroup, for the session file's
+// multi_from_file), which throws until that is merged here. The identity's calls (PrepareIdentity, HasIdentity, PublicKeyPem,
 // SignText, InMatchNow, ProgressBack): relay STEP 2b, Cloud.Identity.cs; Process, StartLobby, StopLobby and the
 // rest of the connection: relay STEP 2c, Cloud.Connection.cs; Flush, Parse, Subscribe, Publish and the rest of the
 // MQTT layer: relay STEP 2d, Cloud.Mqtt.cs.
@@ -73,6 +75,7 @@ using WolfArena.Core.Crypto;
 using WolfArena.Save;
 
 [assembly: InternalsVisibleTo("WolfArena.Net.Protocol.Tests")]
+[assembly: InternalsVisibleTo("WolfArena.Net.Tests")]          // (relay STEP 2e: NetHostTests, RelayEndToEndTests)
 
 namespace WolfArena.Net.Protocol
 {
@@ -761,16 +764,35 @@ namespace WolfArena.Net.Protocol
         // Cloud.Mqtt.cs: STEP 2d) before the step that ports it: each does nothing, or gives the empty value, until
         // then, and that step's commit deletes its line here. While they stand, the lobby is idle (no announce, no
         // card, no presence) and what the relay hands over reaches no section (_on_publish: nothing takes it).
-        // relay STEP 3b, Cloud.RoomCrypto.cs:
-        public void EndSession(string reason = "left", bool theirs = false) { }    // end_session
-        internal void OnRoom(byte[] payload) { }                                 // _on_room
-        // relay STEP 3d, the voice (Cloud.GroupVoice.cs, and cloud.gd 4913-5193 of the direct range):
-        internal void TickHeldVoice(long now) { }                                // _tick_held_voice
-        internal void SyncGroupVoice() { }                                       // _sync_group_voice
-        internal void OnGroupVoice(byte[] payload) { }                           // _on_group_voice
         // social STEP 3, Cloud.Rooms.cs, Cloud.GroupCode.cs, Cloud.Seek.cs:
         internal void PumpRooms(long ticks) { }                                  // _pump_rooms
-        public bool InRoom() => false;                                           // in_room
+        // (what the group voice reads of the groups: Godot's own bodies until social STEP 3 ports them and deletes these
+        // lines; ulane/social's stubs of InGroup and GroupHas (Cloud.Lobby.cs, `=> false`) and of GroupSend
+        // (Cloud.Chat.cs) give way to these when the integrator merges both, CS0111 otherwise)
+        public bool InRoom() => !Grp.IsEmpty() && GV.Str(Group.Get("room", "")) != "";   // in_room
+        public bool InGroup() => !Group.IsEmpty() && Group.Get("members") is List<object> m && m.Count > 1;   // in_group
+        internal bool GroupHas(string id)                                        // _group_has
+        {
+            if (Group.IsEmpty() || !(Group.Get("members") is List<object> members))
+                return false;
+            foreach (object m in members)
+            {
+                if (m is GDict d && d.Has("id") && GV.Str(d["id"]) == id)
+                    return true;
+            }
+            return false;
+        }
+        internal string MemberKey(string f)                                      // _member_key
+        {
+            string known = GV.Str((Grp.Get("msk", new GDict()) as GDict)?.Get(f, "") ?? "");
+            if (known != "")
+                return known;
+            if (Peers.Get(f, new GDict()) is GDict p && IsIntable(p.Get("ts", 0L)) && GV.Int(p.Get("ts", 0L)) > 0
+                && p.Get("pk") is string pk && GStr.Left(GStr.Sha256Text(pk), 32) == f)
+                return pk;
+            return "";
+        }
+        internal void GroupSend(GDict d) { }                                     // _group_send (its _group_packet: social STEP 3)
         public bool RoomWaitingHost() => false;                                  // room_waiting_host
         public bool RoomHeld() => false;                                         // room_held
         public string AwayCode() => "";                                          // away_code
@@ -788,5 +810,9 @@ namespace WolfArena.Net.Protocol
         // the contract's (ICloudLink), throwing until the social lane's Cloud.Rooms.cs ports them:
         public string JoiningCode() => throw new NotImplementedException();          // social: Cloud.Rooms.cs deletes this stub when it ports joining_code
         public string RoomStartedCode() => throw new NotImplementedException();      // social: Cloud.Rooms.cs deletes this stub when it ports room_started_code
+        // the social lane's NetGroup (net_group.gd, social STEP 1c), not on this branch yet: throwing until it is merged
+        // here; relay's catch-up then points Cloud.SessionFile's MultiFromFile at NetGroup.RosterFrom and deletes this line
+        // (CATCH-UP social):
+        static List<object> NetGroupRosterFrom(object v, long size) => throw new NotImplementedException();   // NetGroup.roster_from
     }
 }
