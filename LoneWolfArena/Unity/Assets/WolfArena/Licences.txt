@@ -171,8 +171,8 @@ so that the Unity game computes what the Godot game computes; compiled into the 
   - Scripts/Game/World/MapKit.cs (GodotCylinder, GodotBox, GodotSphere): CylinderMesh::create_mesh_array,
     BoxMesh::create_mesh_array, SphereMesh::create_mesh_array (scene/resources/3d/primitive_meshes.cpp)
   - Scripts/Game/World/GodotXform.cs: Basis::set_axis_angle, Basis::from_euler (set_euler), Basis::xform,
-    Basis::operator*, Transform3D::operator* (core/math/basis.cpp and basis.h, transform_3d.cpp and
-    transform_3d.h)
+    Basis::operator*, Basis::looking_at, Transform3D::operator* (core/math/basis.cpp and basis.h,
+    transform_3d.cpp and transform_3d.h)
   - Scripts/Game/World/PerfGovernor.cs: Math::is_equal_approx, Math::snapped (snappedf)
     (core/math/math_funcs.h)
   - Scripts/Game/World/MapLook.cs and Shaders/WorldLook.hlsl (the map's look and its C# twin): the
@@ -186,6 +186,17 @@ so that the Unity game computes what the Godot game computes; compiled into the 
   - Shaders/WorldLighting.hlsl and Shaders/Resources/WorldMap.shader: the dielectric reflectance F0 and
     the diffuse of light_compute, the albedo's conversion, the normal map's depth
     (drivers/gles3/shaders/scene.glsl)
+  - Scripts/Game/Effects/EffectBurst.cs: CPUParticles3D::_particles_process, a one-shot burst's emission,
+    motion and align_y (scene/3d/cpu_particles_3d.cpp)
+  - Scripts/Game/Effects/Effects.cs: Color::to_html (core/math/color.cpp), Image::set_pixel's 8-bit
+    conversion and the RGBA8 mipmaps of Image::generate_mipmaps (core/io/image.cpp), a CPUParticles3D's
+    first update when it is added (CPUParticles3D::_notification, CPUParticles3D::_update_internal:
+    scene/3d/cpu_particles_3d.cpp)
+  - Scripts/Game/Effects/EffectsRunner.cs: the order of a frame (Main::iteration, SceneTree::process),
+    SceneTree::process_timers, SceneTree::process_tweens, the Timer's countdown (Timer::_notification),
+    Tween::step, PropertyTweener::start, PropertyTweener::step (main/main.cpp, scene/main/scene_tree.cpp,
+    scene/main/timer.cpp, scene/animation/tween.cpp)
+  - Shaders/Resources/WorldEffect.shader: BaseMaterial3D's billboard code (scene/resources/material.cpp)
 
 Resources/Art/props/*.glb and *_colliders.json, Resources/Art/Textures/*.png, Resources/Audio/* (sounds and
 music), Resources/Boot/boot_splash.png
