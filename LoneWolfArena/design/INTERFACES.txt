@@ -1787,6 +1787,68 @@ Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite
   paid / failed / expired. BACK and CANCEL only close it; the orders are kept (ORDER_PATH, up to
   10, a day) and asked about at the app's start and on the COINS page (`check_orders`). Bought
   coins go into the one balance (`coins`) and can pay entry fees (1.13.0).
+  The server credits a payment by itself (its webhook, these reads and its cron: SERVER.txt BUY
+  COINS, THE ORDER CHECKS), also after the game took an order's word as final. API additions
+  (MONEY_AUTO step 2; a game that does not read them works as before): GET /v1/buy/<oid> and
+  /v1/tx `orders[]` carry `reason`, the order's state in plain English ("Waiting for your
+  payment.", "QR expired. If you paid, your coins are added by themselves within a day.", "You paid
+  <rupee sign>9.00 instead of <rupee sign>10.00: 9 coins added for what you paid.", ...; ready to
+  show as text);
+  `coins` and `inr` of a paid order are what was credited and paid (another amount than the price
+  is credited for what was paid); `state` keeps its words (pending, paid, failed, expired), and a
+  closed unpaid order reads expired. Since step 5 (MONEY_AUTO D13) an order paid after its account
+  was deleted, which the owner then refunded by UPI, reads failed (final in every version; its
+  reason: "Paid after this account was deleted, so no coins were added. The money is refunded to
+  the UPI account that paid."); one the owner has not refunded yet is credited by the hello that
+  makes that account again (the same phone, the same id) while the server's CREDIT_ON_RETURN is on
+  and was on when the payment came: that answer's `coins` and `bought` include it, the order reads
+  paid and the ledger has its row "Coins bought (UPI <rupee sign><paid>)"; any other reads failed
+  too (reason: "Paid after this account was deleted, so no coins were added. Wolf Arena sends the
+  money back to the UPI account that paid."). No phone reads the word orphan any more (review,
+  9 Dec 2026; before it, a phone that came back read orphan, which 1.12-1.14 show as not paid
+  yet). POST /v1/buy answers
+  502 "pay" (PAYMENT SERVICE BUSY, TRY AGAIN) also when TranzUPI's payment page gave no QR within
+  6 s; such an order is never listed or counted. Not to 1.12.x (the `ver` of its hello): it still
+  gets 200 with qr_svg "" and pay_url for its OPEN PAYMENT PAGE, the order open as any other.
+- PAID ROOMS AND WITHDRAWALS, API additions (MONEY_AUTO step 3; SERVER.txt START, DECIDING A
+  CHALLENGE, POST /v1/withdraw; a game that does not use them works as before):
+  POST /v1/t/<tid>/start sent again by the host with the same roster and teams answers as the
+  first time ({pot, coins, win_coins} now; nothing taken again), so a START without an answer can
+  be sent again; another roster is 409 "state" as before. A started match nobody entered (no beat
+  since START, no report) is refunded 5 minutes after START: "Refund: <room> (match did not
+  start)". Since step 4 (MONEY_AUTO R9, the owner agreed on 6 Dec; changed by the review, 9 Dec),
+  in a match one roster player or more never entered while the others did, a report waits until 5
+  minutes after START (POST /v1/t/<tid>/result answers settled false, as it already could); then
+  each missing player counts as a vote for his own team against the other team, and the votes of
+  those who entered decide; when they cannot (1v1 always), the match is void, everybody refunded,
+  the host fee too: outcome why 'noshow', "Refund: <room> (a player did not join the match)". A
+  beat or report of the missing player before that puts it in the match (the votes decide). No game
+  reads `why`: every version's results screen shows a refund (outcome win_team -1) as such (1.12 and
+  1.13 "REFUNDED <n> COINS", 1.14 "ENTRY FEE <n> REFUNDED"), 1.13 and later show the reason in
+  TRANSACTIONS (whole within the 64 characters 1.13 keeps for every default room name), 1.12 the
+  kind's word REFUND. POST /v1/withdraw takes an optional `op` (16..64 of A-Z a-z 0-9 _ -; one per
+  request, kept until it is answered): the same op again answers that request and takes nothing (409
+  "op" with another UPI ID or amount); its answer carries `until` (unix ms: when the request comes
+  back by itself) and its note says it. /v1/tx rows[].withdrawal of a waiting request (state
+  requested) also carries `until` and `cancel` (true while this player may cancel it), and its note
+  is what happens next ("Waiting to be paid. If it is not paid by 6 Dec, 11:30 IST, your diamonds
+  come back by themselves."); an answered one has {upi, state, note} as before. The automatic return
+  and the cancel are switched on by the server (the Worker variable WITHDRAW_AUTO_RETURN, off until
+  the admin panel has CLAIM): a request made while they are off has `until` 0, `cancel` false and
+  the note "Waiting to be paid." (the game shows no return time and no CANCEL then). POST
+  /v1/withdraw/cancel {wid} -> {coins, win_coins, withdrawal: {wid, amount, upi, state, note}}
+  cancels it (409 "claimed" {until}: the owner is paying it now, or with until 0 it waits for the
+  owner; 409 "state" {state}: answered already; 404 "none"; never closed by maintenance or a
+  switch). A request returned without the
+  owner reads "Withdrawal to <upi> (not paid)" and "Withdrawal not paid within 3 days: diamonds
+  returned" (or "(cancelled)" and "Withdrawal cancelled by you: diamonds returned"); the owner's
+  REJECT reads "Withdrawal rejected: <reason>" as before. A paid request whose payment the bank
+  returned (the admin panel's BOUNCED) becomes rejected, its diamonds back, and reads "Withdrawal to
+  <upi> (returned by bank)" and "Withdrawal returned by the bank: diamonds returned". Wanted from the game (not built): START
+  sent again on no answer; op on WITHDRAW; CANCEL on a REQUESTED row whose `cancel` is true; the UPI
+  ID asked twice; the first /beat of a paid match as soon as the match is on screen (today BEAT_S,
+  30 s, after it: until a phone's first beat or report, leaving the match makes it void for
+  everybody, R9).
 - The match's PRIZE banner (scripts/prize_banner.gd): PrizeBanner.attach(hud) in HUD._ready; shown
   while Server.result_due(); numbers() from ServerApi.paid (fee, size, players: the roster at START).
   PrizeBanner.draw_trophy is also the room page's POOL / ENTRY chip's and the results' outcome

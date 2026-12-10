@@ -12,8 +12,10 @@ WHY AND WHAT
     wa-api    src/: the JSON API (ENDPOINTS), its cron, the runtime settings (RUNTIME SETTINGS).
     wa-relay  relay/: the game's own MQTT-over-WebSocket relay (THE RELAY), one Durable Object. It
               reads the accounts and the runtime settings from D1 and writes nothing there.
-    wa-pay    pay/: the payment webhook's address, kept apart from the API: TranzUPI's form posts go
-              on to wa-api (a service binding); other calls are only recorded (table pay_events).
+    wa-pay    pay/: the payment webhook's address, kept apart from the API: TranzUPI's posts (a
+              form, JSON or multipart) go on to wa-api (a service binding); the calls of other
+              gateways (Razorpay, Cashfree: known by their signature headers) are only recorded
+              (table pay_events).
     wa-admin  admin/: the owner's admin panel (ADMIN PANEL), a website under a secret path. Every
               change it makes is one guarded D1 batch with its audit row.
     wa-dl     dl/: the private download site of the APK (DOWNLOAD SITE), under a secret path; the
@@ -110,8 +112,9 @@ older read none of them: OLD GAMES below)
   maintenance (not "") closes all of them: 503 "maintenance" {msg: the text}. features.<gate> = false
   closes its own routes: 403 "off" {what: "paid" | "buy" | "withdraw" | "gift"}. Never closed:
   /v1/status, /v1/hello, every read (me, lobby, the open list, a challenge's page, /v1/tx, an
-  order's state), a challenge's leave and cancel (they give fees back), beat and result (a running
-  match goes on to its end), the restore calls, the payment webhook, /v1/pay/done and the cron.
+  order's state), a challenge's leave and cancel (they give fees back), a withdrawal's cancel (it
+  gives diamonds back), beat and result (a running match goes on to its end), the restore calls, the
+  payment webhook, /v1/pay/done and the cron.
 - OLD GAMES: 1.12.0 and 1.13.0 read none of these settings. They keep their own lists (room fees 5,
   10, 20, 30, 40, 50; packs c10 = 10 coins for Rs 1, c100 = 100 for Rs 10, c500 = 500 for Rs 50,
   c1000 = 1000 for Rs 100; withdrawals of 50 and 100) and show no notice, maintenance text or
@@ -165,6 +168,20 @@ POST /v1/hello {pk, name, ver}       -> {id, coins, win_coins, bought, fresh, re
      - bought (here and in me, lobby, an order's state, recover and withdraw): the account's
        BOUGHT total in whole rupees (POST /v1/withdraw, BOUGHT); 0 for a new account. A game that
        does not know it ignores it.
+     - THE CREDIT ON RETURN (MONEY_AUTO D13), while the Worker variable CREDIT_ON_RETURN is "true"
+       (off unless set; it goes on only once the admin panel has REFUNDED BY UPI): a phone whose
+       account the admin panel deleted makes the same id again; the batch that makes that account
+       also credits it every order of that id paid while it was deleted ('orphan', BUY COINS) and
+       while the variable was on (return_credit 1), not marked REFUNDED BY UPI: each becomes
+       'paid', with a buy row ("Coins bought (UPI <rupee sign><paid>)", oldest payment first) and
+       what was paid in BOUGHT, so coins and bought of this answer include them. paid_at becomes
+       that moment (the new account's start, where tools/fill_bought.sql counts it); orphan_at
+       keeps when the payment came. Never an orphan from before migration 0012 or one made while
+       the variable was off (return_credit 0: the owner may have refunded it by UPI with a panel
+       that had no mark); it waits for the owner. Once whatever races: a hello refused
+       (server_full, accounts) credits nothing, a second hello at the same moment fails on the id
+       and writes nothing, and the mark and this batch at the same moment: one of them (both need
+       the order 'orphan').
      - WELCOME BONUS: cfg.signup_bonus DEPOSIT coins (default 10; 0 = off) with a ledger row (kind
        'bonus', "Welcome bonus"), in the batch that makes the account, so a hello gives it once per
        account at most: never to an account that exists, to a recovered one, or for a hello
@@ -272,6 +289,12 @@ POST /v1/t/<tid>/start {roster: [{id, team}]}  [paid]
        a team; both teams used (else 400 "bad").
      - Paid players not in the roster get their fee back. state -> started, pot = fee x roster,
        deadline = now + MATCH_MAX (30 min).
+     - START SENT AGAIN (its answer was lost; MONEY_AUTO R7): for a room this host started, with
+       the same roster and the same teams (in any order), the answer again: {pot, coins,
+       win_coins} as they are now. Nothing is taken again. Another roster or other teams, another
+       caller, or a room that has ended (also one NOSTART refunded first): 409 "state", as
+       before. (The [paid] gate still applies: in maintenance the game gets 503 and the room is
+       refunded by NOSTART.)
 POST /v1/t/<tid>/beat {}             -> {state}             (a roster player, while started: every 30 s;
                                                            403 "player"; 409 "state" once it ended)
 POST /v1/t/<tid>/result {win_team, cheat?}
@@ -280,6 +303,10 @@ POST /v1/t/<tid>/result {win_team, cheat?}
        cheat = true when this phone's own Guard ended its match (its vote is dropped).
      - A player's first report counts; later ones change nothing. Not a roster player: 403
        "player"; not started yet: 409 "state". Once decided: settled = true + outcome.
+     - While a roster player has not entered the match (no beat since START, no report), a report
+       waits: settled = false up to NOSTART (5 min) after START; then the missing player counts
+       against the other team and the votes decide, or the match is void (DECIDING A CHALLENGE;
+       MONEY_AUTO R9).
 POST /v1/recover {code}  [money]     -> {coins, win_coins, bought, bonus_back}  (moves the coins,
                                                            both wallets (and old paid_coins), of
                                                            the account that code belongs to onto
@@ -305,7 +332,14 @@ POST /v1/buy {pack}  [buy]           -> {oid, pack, coins, inr, qr_svg (base64 S
      - A UPI order through TranzUPI. pack: the id of one of cfg.packs (400 "bad" else); its coins
        and price are kept with the order (a later change of the packs does not change it). 501
        "soon" while the Worker has no TRANZUPI_KEY; at most 10 orders an account a day (429 "slow");
-       502 "pay" when the gateway does not answer.
+       502 "pay" when TranzUPI does not make the order, or the QR cannot be read from its payment
+       page, within BUY_WAIT (6 s for both calls, under the game's 8 s). An order TranzUPI made
+       whose QR could not be read is kept for the books but closed at once (closed_at = created):
+       nobody saw a QR, so it is never checked, never counts toward the day's 10 and is never
+       listed in /v1/tx (a payment TranzUPI still confirms by its webhook is credited all the
+       same). Except for an account whose last hello came from 1.12.x (accounts.ver): that game
+       shows OPEN PAYMENT PAGE (pay_url, TranzUPI's own page) when it has no QR, so it gets 200
+       with qr_svg "" and its order is open and checked like any other.
      - THE PACKS: 1 coin = Rs 1, as one diamond pays Rs 1 (the owner's decision, 5 Dec 2026). The
        defaults (cfg.packs, src/config.js PACKS): p10 = 10 coins for Rs 10, p50 = 50 for Rs 50,
        p100 = 100 for Rs 100, p500 = 500 for Rs 500. The ids are new on purpose: 1.12.0 and 1.13.0
@@ -316,44 +350,200 @@ POST /v1/buy {pack}  [buy]           -> {oid, pack, coins, inr, qr_svg (base64 S
        shows the packs of cfg. An order made before keeps its coins and price. The server does
        not check a pack's price per coin: a pack under Rs 1 a coin is the owner's choice (the
        1.14.0 game then closes its WITHDRAW page: withdraw_priced).
-     - A payment counts only after TranzUPI's check-order-status says SUCCESS for the same order and
-       amount (asked by GET /v1/buy/<oid>, by the webhook, and by the cron for a webhook that was
-       lost); the coins (DEPOSIT) are added once (a state guard in the same batch). A pending or
-       failed order of any age still becomes paid when the SUCCESS comes. The same batch adds the
-       order's price to the BOUGHT total of its account and of the accounts RESTORE COINS moved
-       that account into (POST /v1/withdraw, BOUGHT).
-     - When the order's account is gone at that moment (the admin panel's DELETE), the order becomes
-       'orphan' instead, with its UTR and time: no coins go anywhere, and the admin panel shows it
-       to be refunded by UPI (HOME, TRANSACTIONS). A phone that came back before the payment (the
-       same key: the same id) gets the coins on its new account as usual.
-GET  /v1/buy/<oid>                   -> {oid, state: pending|paid|failed|expired|orphan, coins (the
-                                          pack's), paid_coins, balance, win_coins, bought}
-     - orphan: paid while the account had been deleted (see above); only a phone whose deleted
-       account came back can see it. 1.13.0 does not know the word and shows such an order as not
-       paid yet.
+     - A payment counts only after TranzUPI's check-order-status says SUCCESS for the order, with
+       the amount paid. Three things ask it: the webhook, GET /v1/buy/<oid> (an open order) and
+       the cron (THE ORDER CHECKS below), so a payment is credited by itself whichever of them
+       comes first and whatever is lost. The coins (DEPOSIT) are added once, whatever asks in
+       whatever order and however often (a state guard in the same batch): a pending or failed
+       order of any age, open or closed, becomes paid when the SUCCESS comes. The same batch adds
+       what was paid to the BOUGHT total of the order's account and of the accounts RESTORE COINS
+       moved that account into (POST /v1/withdraw, BOUGHT).
+     - WHERE THE COINS GO: to the account the player uses now: the order's account, or when RESTORE
+       COINS moved it to another phone, the account at the end of that chain (the ledger's
+       recover_in rows, which a DELETE leaves; a blocked account keeps its coins and is the end).
+       When the account at the end is gone (the admin panel's DELETE), the order becomes 'orphan'
+       instead, with its UTR and time: no coins go anywhere, and the admin panel shows it to be
+       refunded by UPI (HOME, TRANSACTIONS). The owner presses REFUNDED BY UPI on it before he sends
+       the money back (ADMIN PANEL, TRANSACTIONS): the order becomes 'upi_refunded', final (never
+       credited after that, never changed back). A phone that came back before the payment (the
+       same key: the same id), also while TranzUPI was being asked about it, gets the coins on its
+       new account as usual (paid_at then no earlier than that account's start); one that comes
+       back after it, before the mark, gets them in the hello that makes its new account while
+       CREDIT_ON_RETURN is on and was on when the order became an orphan (hello, THE CREDIT ON
+       RETURN); else the order stays an orphan for the owner. An order of an account that had moved
+       into the one deleted (RESTORE COINS) is not that phone's own: it stays an orphan for the
+       owner, as does one whose phone never comes back.
+     - ANOTHER AMOUNT THAN THE PRICE: what was paid is credited, at the order's own coins per
+       rupee, rounded down to whole coins (Rs 21 paid for 10 coins at Rs 10.50: 20 coins). TranzUPI
+       has no refund API (its public page, checked 5 Dec 2026, shows none, and it never holds the
+       money: a payment goes straight into the owner's UPI account), so the rule is to credit what
+       was paid. The order is rewritten to what happened in the same batch: inr = what was paid,
+       coins = what was credited, asked_inr and asked_coins = what the QR asked; so the buy row's
+       reason, BOUGHT, tools/fill_bought.sql and the admin panel count what was paid. Less than
+       one coin's price paid: nothing can be credited; the order is closed with what was paid
+       (paid_at, utr, inr) and says so. A SUCCESS without a usable amount (none, 0 or less, more
+       than INR_MAX) is never credited by a guess: it is logged and the order is asked again.
+     - THE ORDER CHECKS (the cron, src/pay.js sweepOrders): an order is OPEN while it is pending or
+       failed and not closed (closed_at 0). Each cron run asks TranzUPI about the open orders whose
+       next check has come (next_check), the one due first first, at most ORDER_SWEEP_N (5) a run,
+       for at most ORDER_SWEEP_MS (20 s), and stops after SWEEP_MISSES (2) calls in a row with no
+       reply at all (TranzUPI is down: the next run tries again). The checks come ORDER_CHECKS
+       after the order was made (1, 3, 10, 30 minutes, 1, 3, 6, 12, 24 hours) and, once TranzUPI
+       said FAILURE, FAILED_CHECKS after that (10 minutes, 1, 6, 24, 72 hours: a debit the bank
+       completes later is still credited). SUCCESS credits the order (above); FAILURE makes a
+       pending one failed; any other word (PENDING, EXPIRED, CANCELLED, ...) sets the next check.
+       A check without a usable answer (no reply, a timeout, a reply that says nothing about the
+       order) counts for nothing: the order is asked again after MISS_WAIT (5 min), twice that
+       after another miss in a row, up to MISS_WAIT_MAX (30 min) when no reply came (TranzUPI is
+       down) or ODD_WAIT_MAX (6 h) when the reply said nothing usable about the order (an error,
+       an order TranzUPI does not know any more: never asked every half hour for good). An order
+       ends by an answered check after its last time (its final reconciliation): a pending one is
+       closed ("No payment came for this QR"), a failed one stays failed; an outage of the cron or
+       of TranzUPI delays the checks and never skips one. The wait for an answer has an end:
+       ORDER_GIVE_UP (7 days) after the order's last check no check is asked later, and the check
+       then closes the order when it still gets no usable answer (no reply, no JSON, nothing
+       usable), misses kept ("The payment service never confirmed a payment for this QR, so no
+       coins were added. If it confirms one later, your coins are added by themselves."; a
+       failed one keeps the words of a closed failed order). The orders an older wa-api left
+       (next_check 0, migration 0012) are asked after the other orders due, the oldest first, so
+       a backlog of them never holds back a new order's check. A closed order still hears its webhook
+       (TranzUPI rechecks late payments): SUCCESS credits it, FAILURE watches it again as a failed
+       one, and no word yet answers 503 so that TranzUPI sends it again. An error with one order
+       (D1) is logged and that order waits MISS_WAIT_MAX, so it never holds the others back.
+       Capacity: 5 a run is 1440 checks a day and an order nobody pays takes 8 or 9 of them, so
+       about 160 unpaid orders a day keep their times; more are asked later, never passed over.
+     - Every call to TranzUPI gives up after a few seconds: PAY_WAIT (5 s) for the cron and the
+       webhook, POLL_WAIT (3 s) for GET /v1/buy/<oid>, BUY_WAIT (6 s) for POST /v1/buy's two
+       calls together. A gateway that never answers holds no call and no cron run.
+     - Every order says where it stands in plain words (`reason`: GET /v1/buy/<oid>, /v1/tx
+       orders; src/pay.js orderReason):
+         waiting, its QR live:    "Waiting for your payment."
+         its QR ran out, open:    "QR expired. If you paid, your coins are added by themselves
+                                  within a day."
+         open a day after it was made (no answer since its last check time): "QR expired. The
+                                  payment service has not confirmed it yet: if you paid, your coins
+                                  are added by themselves as soon as it does."
+         closed, nothing paid:    "No payment came for this QR."
+         closed without an answer (ORDER_GIVE_UP after its last check): "The payment service never
+                                  confirmed a payment for this QR, so no coins were added. If it
+                                  confirms one later, your coins are added by themselves."
+         failed, still watched:   "Payment failed. If money left your bank, your bank returns it.
+                                  If the payment goes through after all, your coins are added by
+                                  themselves."
+         failed, watch over:      "Payment failed. If money left your bank, your bank returns it."
+         paid:                    "Payment received: <n> coins added."
+         another amount paid:     "You paid <rupee sign><paid> instead of <rupee sign><price>: <n>
+                                  coins added for what you paid."
+         less than one coin:      "You paid <rupee sign><paid> for a <rupee sign><price> QR: less
+                                  than one coin, so no coins were added."
+         no QR shown:             "No QR could be shown, so nothing was charged."
+         orphan:                  "Paid after this account was deleted, so no coins were added.
+                                  Wolf Arena sends the money back to the UPI account that paid."
+         refunded by UPI:         "Paid after this account was deleted, so no coins were added.
+                                  The money is refunded to the UPI account that paid." (the mark
+                                  comes before the money is sent)
+       ("1 coin" for one.)
+GET  /v1/buy/<oid>                   -> {oid, state: pending|paid|failed|expired, coins (the
+                                          pack's; once paid, what was credited), paid_coins,
+                                          balance, win_coins, bought, reason}
+     - An open order is asked about first (POLL_WAIT); without an answer in time the stored state
+       answers. expired: a pending order whose QR ran out or that is closed (the reason says
+       whether it is still checked); the words are those 1.12.0 and 1.13.0 know, which take paid,
+       failed and expired as final. reason (new: older games ignore it): where the order stands
+       (BUY COINS, the list above).
+     - An order paid while the account had been deleted (orphan, see above) that the hello which
+       made the account again did not credit (hello, THE CREDIT ON RETURN), and one the owner
+       refunded by UPI (upi_refunded), read failed, here and in /v1/tx: no coins came to this
+       account and none will, in a word every game takes as final (1.12.0-1.14.0 would show the
+       words orphan and upi_refunded as PENDING for good); the reason says the money goes back by
+       UPI. (Before the review of 9 Dec 2026 such an order read orphan.)
      - The game keeps its orders (user://server_last_order.json: up to 10, at most 24 h old) and
        asks each unfinished one once, 1 s apart, at the app's start and on the COINS page.
 GET  /v1/pay/done                    -> a small HTML page (where the payment page sends the browser)
 POST /ntoaa/api/payment-webhook, /api/payment-webhook
-                                     TranzUPI's webhook (form fields): its word alone adds nothing; the
-                                     order must be ours, its verify_key must match, and
+                                     TranzUPI's webhook (wa-pay passes it on): its word alone adds
+                                     nothing; the order must be ours, its verify_key must match, and
                                      check-order-status decides.
+     - The body: form fields (as TranzUPI's always were), JSON (its top level, and a `data` or
+       `result` object under it) or multipart; order_id or orderId, verify_key or verifyKey
+       (TranzUPI does not document its webhook's form). An optional x-tranzupi-signature must be
+       the hex HMAC-SHA256 of the sorted fields under the API key.
+     - Answers: 200 "OK" when check-order-status settles the order (SUCCESS: credited; FAILURE:
+       failed and watched), when it was settled before (paid, orphan, refunded by UPI, closed
+       with what was paid)
+       and for an order that is not ours; 503 "not confirmed yet" otherwise (no answer in time, or
+       another word: its status can lag its webhook), so that TranzUPI sends it again; 400 a body
+       that cannot be read, 401 a wrong verify_key or signature, 413 over 8 KB, 405 not a POST. A
+       refused call is logged (a wrong guess about TranzUPI's form shows there); the cron credits
+       the payment all the same.
 GET  /v1/tx                          -> {rows: [{at, kind, d, pd, w, ref, reason, withdrawal: {upi,
-                                          state, note} | null, order: {oid, inr, utr, state, pack} |
-                                          null}] (newest 50), orders: [{oid, inr, coins, pack, utr,
-                                          created, state}] (newest 30)}
+                                          state, note, until?, cancel?} | null, order: {oid, inr,
+                                          utr, state, pack} | null}] (newest 50), orders: [{oid,
+                                          inr, coins, pack, utr, created, state, reason}] (newest 30)}
+     - orders: the account's coin orders in every state, with the state and reason of GET
+       /v1/buy/<oid> (reason is new: older games ignore it); inr and coins of a paid order are what
+       was paid and credited. An order closed at once (its QR never shown) is not listed.
      - reason: the row's ready-to-show English text (COIN HISTORY). withdrawal: the request of a
        withdraw or withdraw_back row: state requested | paid | rejected, note the owner's note (the
-       bank reference, the reason of a rejection; "" when none). TRANSACTIONS' chips: ALL, ADDED
-       (buy, test), MATCHES (fee, prize, refund), WITHDRAWALS (withdraw).
+       bank reference, the reason of a rejection; "" when none) or, for a request returned without
+       the owner, why (POST /v1/withdraw, NO REQUEST WAITS FOR GOOD). While it waits (requested;
+       MONEY_AUTO W2, W3) the note is what happens next ("Waiting to be paid. If it is not paid by
+       6 Dec, 11:30 IST, your diamonds come back by themselves."; "Being paid now. ..." once the
+       owner claimed it), until = that moment (unix ms) and cancel = true while this player may
+       cancel it (its own request, not claimed: POST /v1/withdraw/cancel). A request made while the
+       automatic return was off has note "Waiting to be paid." (or "Being paid now."), until 0 and
+       cancel false. An answered request has no until and no cancel (its three fields as before). TRANSACTIONS' chips: ALL, ADDED (buy,
+       test), MATCHES (fee, prize, refund), WITHDRAWALS (withdraw).
 (POST /v1/testcoins, the 1.13.0 test team code, is gone: 404. The game has no TEAM CODE.)
-POST /v1/withdraw {upi, amount}  [withdraw]
+POST /v1/withdraw {upi, amount, op?}  [withdraw]
                                      -> {wid, amount, state: "requested", note, coins, win_coins,
-                                         bought}
+                                         bought, until}
      - Takes WINNING coins only and records a request; nothing is sent. The owner pays it by hand and
        answers it in the admin panel: 'paid' with a note (such as the bank reference), or
        'rejected' with the reason (the coins go back to WINNING: a withdraw_back row). The player
-       sees the state and the note in /v1/tx.
+       sees the state and the note in /v1/tx. note: "Withdrawal request received. It is paid to
+       your UPI ID after the owner checks it.", and with the automatic return on " If it is not
+       paid by <day, time> IST, your diamonds come back by themselves."; until: that moment (unix
+       ms; NO REQUEST WAITS FOR GOOD), 0 with it off.
+     - op (optional; MONEY_AUTO W4): the phone's token for this one request, 16..64 of A-Z a-z 0-9 _ -
+       (else 400 "bad"). The same op again (its answer was lost) answers that request as it is now
+       (its state, note and until; the wallets now) and takes nothing, also past the day's 3 and
+       when its amount is no longer offered; with another UPI ID or amount: 409 "op". One op per
+       account (the same op of two accounts: two requests). Without op (the games 1.12 to 1.14)
+       every call is a new request, as before.
+     - NO REQUEST WAITS FOR GOOD (MONEY_AUTO W2, W3; src/withdraw.js): paying stays the owner's one
+       action, everything around it is automatic, for a request made while the Worker variable
+       WITHDRAW_AUTO_RETURN is "true" (the automatic return; withdrawals.auto_return 1). Off (the
+       default, any other value, every request made before migration 0012): the request waits for
+       the owner's answer as before, is never returned by the cron and cannot be cancelled (409
+       "claimed" {until: 0}). The integrator turns it on with the admin panel's CLAIM button, never
+       before; turning it on or off changes only the requests made after.
+       - The cron returns a request nobody answered WITHDRAW_WAIT (72 h) after it was made: state
+         'rejected', by 'SERVER', note "Not paid within 3 days: diamonds returned", its coins back
+         to WINNING with a withdraw_back row, on the account the player uses now (after RESTORE
+         COINS the account the coins moved to: the panel's HOME chain, as REJECT). When that
+         account is gone (deleted), the note is "Not paid: the account was deleted" and nothing
+         goes back (its coins were written off with it).
+       - CLAIM (the admin panel's "I am paying this one now": POST withdrawals/claim, ADMIN PANEL
+         WITHDRAWALS): claimed_at = now, claimed_by = the admin, a guarded change WHERE state =
+         'requested' AND claimed_at = 0. A claimed request cannot be cancelled (409 "claimed"), the
+         cron returns it no sooner than CLAIM_WAIT (24 h) after the claim (note "Not paid in time:
+         diamonds returned"; a claim never brings the return closer), and the panel's DELETE of its
+         account waits for its answer. The owner claims before paying and answers PAID right
+         after: the panel shows such a request's UPI ID only once it is claimed and takes PAID on
+         it only from the admin who claimed it (ADMIN PANEL WITHDRAWALS).
+       - Of the owner's answer, the cron's return, the player's cancel and the claim, only the
+         first changes a request: each needs state 'requested' (the claim and the cancel also
+         claimed_at 0) in the gate of its batch.
+POST /v1/withdraw/cancel {wid}       -> {coins, win_coins, withdrawal: {wid, amount, upi, state, note}}
+     - MONEY_AUTO W3 (a wrong UPI ID, a change of mind): the player takes back its own request
+       while the owner has not claimed it: state 'rejected', by 'PLAYER', note "Cancelled by you:
+       diamonds returned", the diamonds back to WINNING at once (a withdraw_back row). Sent again:
+       the same answer, nothing more. 400 "bad": wid not WD + 16 of 0-9 A-F; 404 "none": no such
+       request of this account (also one of the account this one was restored from); 409
+       "claimed" {until}: the owner is paying it now (it is paid, or comes back by itself at
+       until); 409 "state" {state}: answered already (paid, rejected by the owner, returned by the
+       cron). Never closed by maintenance or a switch (it gives diamonds back).
      - amount: one of cfg.withdraw_amounts (default [100]); upi: 2..64 of a-z A-Z 0-9 . _ -, "@",
        2..32 letters; else 400 "bad". More than 3 requests in 24 hours: 429 "slow". Then, in this
        order: 402 "buy" {need, bought} (next); 402 "win": enough coins but not enough WINNING
@@ -375,21 +565,22 @@ POST /v1/withdraw {upi, amount}  [withdraw]
        IP a day. A rule against that is the owner's decision, parked with the other bonus gaps
        (hello, ONE WELCOME BONUS PER PLAYER: What the rule does not catch). A request made before
        the rule, or while it was 0, stays as it is (the owner answers it as before).
-     - BOUGHT (accounts.bought_paise, in paise; migration 0009): the price of the account's coin
-       orders that were really paid (state 'paid': never pending, failed, expired or orphan), plus
+     - BOUGHT (accounts.bought_paise, in paise; migration 0009): the rupees paid for the account's
+       coin orders that were really paid (state 'paid': never pending, failed, expired or orphan;
+       an order's inr is what was paid: BUY COINS, ANOTHER AMOUNT THAN THE PRICE), plus
        the BOUGHT total of every account RESTORE COINS moved into it, however deep (a player who
        bought on the old phone keeps the right after a restore). Admin ADD coins, BONUS TO ALL, the
        welcome bonus, start and daily coins, gifts and prizes never count. It never goes down
        (coins bought and then spent on fees, or withdrawn, still count). Two batches change it:
-       the one that pays an order (src/pay.js credit) adds the order's price to its account and,
+       the one that pays an order (src/pay.js credit) adds what was paid to its account and,
        when RESTORE COINS has moved that account into another one, to that one too, and so on (at
        most 32 links: a payment that comes after the restore counts for the player's account of
        now); a recovery's batch adds the old account's BOUGHT to the new one's. The payment follows
        the chain through the ledger's recover_in rows, which a DELETE leaves: a DELETE of an
        account in the middle of the chain (a moved account the owner removes to free its place in
        max_accounts) does not cut it, a DELETE of the account that bought does (its payment after
-       that is an orphan, nobody's purchase, or, when its phone came back first, its new
-       account's alone: BUY COINS). After an admin DELETE the
+       that is an orphan, nobody's purchase until its phone comes back, then its new account's
+       alone: BUY COINS, hello THE CREDIT ON RETURN). After an admin DELETE the
        phone's new account (the same id) starts again at 0 and is never part of the old account's
        chain (tools/fill_bought.sql counts the same way). The gate above reads this
        one column in the batch that takes the coins: D1 runs one batch at a time, so an order paid
@@ -444,15 +635,25 @@ COIN HISTORY (GET /v1/tx reason; src/pay.js REASONS: one entry per ledger kind)
   fee "Entry fee: <room>" |
   prize "Prize won: <room>" | refund "Refund: <room> (<why>)" | buy "Coins bought (UPI <rupee
   sign><inr>)" | test "Test coins (team code)" | withdraw "Withdrawal to <upi> (<state>)" |
-  withdraw_back "Withdrawal rejected: <note>" | recover_in "Coins moved from your old phone" |
+  withdraw_back "Withdrawal rejected: <note>" (the owner's reason) | recover_in "Coins moved from
+  your old phone" |
   recover_out "Coins moved to your new phone" | gift "Gift to <name>" (d < 0) / "Gift from <name>" |
   admin "Added by admin: <note>" / "Removed by admin: <note>" ("Adjusted by admin" without a note) |
   admin_bonus "Bonus: <note>" | writeoff "Removed (account deleted): <note>".
   - A refund's why is told by the row's own moment: at the challenge's end, how it ended (host closed
-    the room | match did not start in time | no result was reported | no result was agreed | players
-    did not agree on the result | draw | no winner); at its start, "left out of the match"; at any
-    other moment, "you left"; after the admin panel's FORCE REFUND, "refunded by admin".
+    the room | match did not start in time | match did not start | a player did not join the match |
+    no result was reported | no result was agreed | players did not agree on the result | draw | no
+    winner); at its start, "left out of the match"; at any other moment, "you left"; after the admin
+    panel's FORCE REFUND, "refunded by admin".
   - A ": <note>" part is left out when the note is "" (withdraw_back: the withdrawal's note then).
+  - A withdrawal that came back without the owner (by 'SERVER': the cron; by 'PLAYER': a cancel;
+    POST /v1/withdraw, NO REQUEST WAITS FOR GOOD) is told as what happened: its request row "Withdrawal
+    to <upi> (not paid)" or "(cancelled)", its coins-back row "Withdrawal not paid within 3 days:
+    diamonds returned", "Withdrawal not paid in time: diamonds returned" (a claimed one) or
+    "Withdrawal cancelled by you: diamonds returned" (each within the 64 characters 1.12 and 1.13
+    show). A paid request whose payment the bank returned (the admin panel's BOUNCED, MONEY_AUTO
+    W5) reads "Withdrawal to <upi> (returned by bank)" and "Withdrawal returned by the bank:
+    diamonds returned"; its state is rejected, its note "Returned by the bank: diamonds returned".
   - A kind this server does not know reads like admin. A note is plain text (an admin's reason, a
     player's name): the game shows it as text, never markup.
 
@@ -471,15 +672,39 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
   cut: 0.
 - Timeouts: open longer than OPEN_MAX (20 min) -> refund all. Started past its deadline -> decided
   from the reports there are (no report at all -> refund all).
-- The cron (every 5 min) settles the due challenges (a few a run), asks TranzUPI again about recent
-  pending orders (at most 5 a run) and deletes old per-IP rows; a read of a challenge, and any call
-  of one of its players, settles it too when it is due.
+- Every roster player should enter the match: a beat since START (a phone beats 30 s after its
+  match starts) or a report. While one has not, nothing decides the match before NOSTART (5 min)
+  after START (a report waits: /result answers settled = false). From then on (MONEY_AUTO R8, R9):
+  no roster player entered: refund all, the host fee too, why 'nostart' (the relay was down, every
+  app closed, or START's answer never reached the host's game); else the votes of those who
+  entered decide as above, each missing player counting as a vote for his own team against any
+  other result (the other team's win, a draw), never for his own team's win, and a team none of
+  whose players entered never wins. When that gives no winner (everyone present reported, the
+  deadline, or no report can make a side win any more): refund all, the host fee too, why
+  'noshow' (a player's app was in the background, or never got the match), or the votes' own why
+  when they refund without the missing players too. So hiding from the server never gets a
+  player more than a report for his own team would: 1v1 with one missing is void at NOSTART, a 2v2
+  whose fourth player never came is paid when the three agree. Each settle decides on what it
+  reads, and its batch holds only while the numbers of missing players and of votes are what it
+  read: a beat or a report that comes before puts that player in the match, and the next settle
+  decides on what is there. A player who entered the match and left it is in it: the votes decide
+  (it has no vote once it stops beating).
+- The cron (every 5 min) settles the due challenges (a few a run: past the deadline, the first
+  report REPORT_WAIT old (with a roster player not in the match, only from NOSTART after START),
+  or a roster player not in the match, from NOSTART after START for 10 min) and deletes old
+  per-IP rows,
+  then returns the withdrawal requests whose time ran out (POST /v1/withdraw, NO REQUEST WAITS FOR
+  GOOD: at most 5 a run, the oldest first), then asks TranzUPI about the open coin orders whose
+  check has come (BUY COINS, THE ORDER CHECKS: at most 5 a run). Each part runs whatever the others
+  do (a failure is logged and tried again next run); the rooms come first and never wait on the
+  gateway. A read of a challenge, and any call of one of its players, settles it too when it is
+  due.
 - Every coin change is a ledger row (kind: start, daily, bonus, fee, refund, prize, recover_out,
   recover_in, buy, test, withdraw, gift, admin, admin_bonus, withdraw_back, writeoff) written in the
   same D1 batch (one transaction) as the balance change; a challenge settles once (a state guard in
   the same batch), so a repeat can never pay twice.
 
-TABLES (migrations/0001..0010, applied in order; D1 runs each file as one batch)
+TABLES (migrations/0001..0012, applied in order; D1 runs each file as one batch)
   accounts     id, pk, name, ver, coins, win_coins, paid_coins, last_ts, rate_win, rate_n, created,
                seen, daily_day, rec_hash, closed, closed_at, moved_to, op, blocked (0007),
                bought_paise (0009)
@@ -489,10 +714,12 @@ TABLES (migrations/0001..0010, applied in order; D1 runs each file as one batch)
                prize, op
   ledger       n, pid, d, pd, w, kind, ref, at, bal, note
   ip_days      h (a salted hash of an IP with its day), day, n, op
-  pay_orders   oid, pid, pack, coins, inr, vkey, url, state (pending | paid | failed | orphan),
-               created, expires, paid_at, utr, op
+  pay_orders   oid, pid, pack, coins, inr, vkey, url, state (pending | paid | failed | orphan |
+               upi_refunded), created, expires, paid_at, utr, op, next_check, misses, failed_at,
+               closed_at, asked_inr, asked_coins, orphan_at, refunded_at, refunded_by,
+               return_credit (0012)
   withdrawals  wid, pid, upi, amount, state (requested | paid | rejected), created, done_at, note,
-               by, op
+               by, op, claimed_at, claimed_by, req_op (0012)
   config       k, v, at, by                                       (0006: RUNTIME SETTINGS)
   restores     dev, pid, blob, at                                 (0006: RESTORE)
   gifts        (pid, op), rid, amount, name, at, coins, win_coins (0006: GIFTS)
@@ -521,6 +748,34 @@ TABLES (migrations/0001..0010, applied in order; D1 runs each file as one batch)
   downloads    (day, build), ver, started, done                    (0010: DOWNLOAD SITE, THE COUNTER)
   0010 adds only that table: day = the IST day (days since 1 Jan 1970 in India), build = the
   build's id, ver = its version; started, done >= 0. Nothing about who downloaded.
+  0012 copies pay_orders into a new table, as 0008 did (its state gets the word upi_refunded: an
+  orphan the owner marked REFUNDED BY UPI; SQLite cannot change a CHECK in place): every row kept
+  in its order, its two indexes again, with the columns of THE ORDER CHECKS (BUY COINS), of THE
+  CREDIT ON RETURN (hello) and of REFUNDED BY UPI, each with a default, and the index
+  pay_orders_due (next_check) of the open orders (pending or failed, closed_at 0): the cron's
+  question. next_check = when the cron asks next (unix ms); misses = its checks in a row
+  without an answer (>= 0); failed_at = when TranzUPI first said FAILURE (0: never, or before
+  0012: the watch then counts from the order's creation); closed_at = when the order ended without
+  coins (0: open, or paid; = created: its QR was never shown); asked_inr, asked_coins = the price
+  and coins the QR asked when another amount was paid ('' and 0 otherwise; asked_coins >= 0);
+  orphan_at = for an orphan credited when its phone made the account again, when the payment came
+  (its paid_at is then that moment; 0 otherwise); refunded_at, refunded_by = when and by which
+  admin it was marked REFUNDED BY UPI (0 and '' otherwise); return_credit = 1 for an order that
+  became an orphan while the Worker variable CREDIT_ON_RETURN was on (THE CREDIT ON RETURN takes
+  only those), 0 otherwise: every orphan at the deploy has 0 and is never credited on return (the
+  owner may have refunded it by UPI already). Every order open at the deploy is due
+  at the cron's next run (asked once each, the oldest first, after the new wa-api's orders due: a
+  payment an older wa-api never credited is credited then, an old unpaid order closed; 5 a run,
+  so N such orders take about N minutes). The wa-api before 0012 works on with it
+  (its statements name their columns), so 0012 is applied before the wa-api that reads it is
+  deployed.
+  0012 also adds withdrawals.claimed_at (when an admin claimed the request: the panel's CLAIM,
+  POST withdrawals/claim; 0: not claimed), claimed_by (that admin; '' until then) and req_op (the
+  phone's op; '' when none), each with a default, and the unique index withdrawals_req_op (pid,
+  req_op) where req_op != ''; auto_return (1: made while WITHDRAW_AUTO_RETURN was on), bounced_at
+  and bounced_by (MONEY_AUTO W5: an admin's BOUNCED on a paid request). Every request waiting at
+  the deploy has auto_return 0: it waits for the owner's answer as before (nothing comes back by
+  itself at the deploy).
 
 THE RELAY (wa-relay, relay/; the contract's part C)
 - wss://wa-relay.wolfarena.workers.dev/mqtt: MQTT 3.1.1 over WebSocket (subprotocol "mqtt"), the
@@ -674,24 +929,64 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
     ones oldest first, the others newest first); each with the player, the UPI id, the coins, the
     times, the answer and the player's BOUGHT total now (bought_inr "10.00"; null when the account
     is gone: POST /v1/withdraw, BOUGHT; a request made before that rule, or while
-    withdraw_min_bought was 0, may show less). POST withdrawals/answer {wid, action: paid |
+    withdraw_min_bought was 0, may show less), and its course: claimed_at and claimed_by (CLAIM
+    below; 0 and '' until then), until (while it waits: when it comes back to the player by itself,
+    POST /v1/withdraw NO REQUEST WAITS FOR GOOD; 0 once answered, and for a request made with the
+    automatic return off), result ('' while it waits; paid; rejected: an admin's REJECT or a
+    DELETE; returned: by 'SERVER', the cron, not paid in time; cancelled: by 'PLAYER'; the list
+    'rejected' has the last three) and auto_return (1: made with the automatic return on). The UPI
+    id of a request with auto_return that nobody claimed is null (here, in GET user and in the
+    books): its player may still cancel it and the cron may still return it, so it is not to be
+    paid before CLAIM, whose answer carries it.
+    CLAIM (MONEY_AUTO W3): POST withdrawals/claim {wid, op} -> {again, state, claimed_at,
+      claimed_by, until, upi, amount}: "I am paying this one now", pressed BEFORE paying, so the
+      owner never pays a request whose diamonds went back and two admins never pay one request;
+      upi and amount (where to pay, how much) only for the admin who holds the claim. A guarded
+      change on state 'requested' and no claim that holds (the audit row withdrawal_claimed: the
+      player, the UPI id, the amount, the return time before and after): from then on its player
+      cannot cancel it, the cron returns it no sooner than CLAIM_WAIT after the claim, a DELETE of
+      its account waits for its answer, and the other admins can neither claim nor answer it. A
+      claim CLAIM_WAIT old no longer holds: another admin may claim it again. 409 "claimed" {by, at,
+      until}: claimed already (another admin: "leave it to them"; this one in another tab: "pay it,
+      then press PAID"); 409 "state" {state, by, result}: answered, returned or cancelled ("Do not
+      pay it"); 404 "none".
+    POST withdrawals/answer {wid, action: paid |
     rejected, note, op} -> {again, state, back_to}: paid (note 0..120 characters, e.g. the bank
     reference; no coins move) or rejected (a reason 1..120: the coins go back to WINNING in the
     same batch, a withdraw_back row the player reads as "Withdrawal rejected: <reason>"). Only a
-    request still 'requested' is answered, once: else 409 "state" {state, by}. A rejected
-    request's coins go to the account the player's coins are in now: the account itself or, after
-    a recovery, the end of its moved_to chain (at most 8 hops); when that account is gone, 409
-    "gone" (only PAID is left). The game's /v1/tx shows the state and the note.
-  PLAYERS (#/users): GET users?q=&sort=seen|deposit|winning|created -> {list, next, count}: every
-    account, newest activity first (or by coins), with DEPOSIT (COINS), WINNING (DIAMONDS), created,
-    last seen, version and state (open | blocked | moved); q: a part of the name (any case) or the
-    start of the id. GET user?id= -> the account (with bought_inr: its BOUGHT total, "60.00": POST
-    /v1/withdraw, BOUGHT), the account it was moved from, its withdrawals, orders, rooms, the audit
-    rows about it and its ledger (gifts both ways); for a deleted account, when and why. The
+    request still 'requested' is answered, once: else 409 "state" {state, by, result} with the
+    words of CLAIM's (and, for PAID on a returned or cancelled one, what to do if it was paid:
+    MINUS). A request another admin claimed (the claim holds): 409 "claimed". PAID on a request
+    with auto_return only from the admin who claimed it: else 409 "claim" {until} ("Press CLAIM
+    before you pay this request, ..."); REJECT needs no claim. A rejected request's coins go to the
+    account the player's coins are in now: the account itself or, after a recovery, the end of
+    its moved_to chain (at most 8 hops); when that account is gone, 409 "gone" (only PAID is
+    left). Each refusal is said from what the gate found in its own batch. The game's /v1/tx shows
+    the state and the note.
+    BOUNCED (MONEY_AUTO W5): POST withdrawals/bounced {wid, note?, op} -> {again, state, back_to}:
+      the bank returned the owner's payment of a PAID request (a closed UPI account, a name that
+      does not match). Its diamonds go back to WINNING of the account the player's coins are in now
+      (the chain of REJECT), with a withdraw_back row; the request becomes 'rejected' with the note
+      "Returned by the bank: diamonds returned", bounced_at and bounced_by (by and done_at stay
+      PAID's; result 'bounced'). The player may ask again. A guarded change (the audit row
+      withdrawal_bounced: the player, the UPI id, the amount, the PAID it undoes, where the
+      diamonds went; its reason the note, 0..120): pressed twice or by two admins, once. 409
+      "state" {state, by, result}: not paid ("answer it with PAID or REJECT"), or rejected,
+      returned, cancelled or bounced already; 409 "gone": the player's account was deleted (its
+      coins written off), nothing can go back; 404 "none". GET withdrawals and GET user give each
+      request bounced_at and bounced_by (0 and '' for every other one).
+  PLAYERS (#/users): GET users?q=&sort=seen|deposit|winning|created -> {list, next, count}: every account,
+    newest activity first (or by coins), with DEPOSIT (COINS), WINNING (DIAMONDS), created, last
+    seen, version and state (open | blocked | moved); q: a part of the name (any case) or the start
+    of the id. GET user?id= -> the account (with bought_inr: its BOUGHT total, "60.00": POST
+    /v1/withdraw, BOUGHT), the account it was moved from, its withdrawals, orders, rooms, the
+    audit rows about it and its ledger (gifts both ways); for a deleted account, when and why. The
     account's waiting {count, amount, to, to_name}: its withdrawals still 'requested' and the
     account their coins would go back to (the end of its moved_to chain, null when that one is
     gone), so the DELETE sheet shows all a delete writes off: WINNING + the waiting ones when they
-    come back to this account, else where they go.
+    come back to this account, else where they go; claimed: how many of them an admin is paying
+    now (CLAIM), and open_orders {count, until}: its open coin orders (DELETE waits for both). Its
+    withdrawals and orders are rows as WITHDRAWALS and TRANSACTIONS list them.
     ADD / MINUS: POST user/coins {id, action: add | minus, wallet: deposit | winning, amount
       1..100000, reason 1..120, op} -> {again, deposit, winning}: a ledger row of kind admin
       ("Added by admin: <reason>" / "Removed by admin: <reason>"). Never below zero in either wallet
@@ -702,9 +997,18 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
     DELETE: POST user/delete {id, reason, confirm, op}: refused while the account is blocked (409
       "blocked": the phone keeps its key, so a delete would let it start again at once as a new
       player with the welcome bonus; BLOCK keeps a player out, UNBLOCK then DELETE lets the phone
-      start again), while it is in an open or running paid room or hosts one (409 "busy"), or has an
-      order of the last 24 h still pending (409 "orders" {until}: most payments come within
-      minutes). One batch: its waiting withdrawals are rejected (the coins back to WINNING of the
+      start again), while it is in an open or running paid room or hosts one (409 "busy"), while a
+      coin order of its id is open (MONEY_AUTO D6: pending or failed, not closed, so the cron still
+      asks TranzUPI and a payment may still come in: a day after it was made, 72 hours after a
+      FAILURE, longer while TranzUPI does not answer, up to ORDER_GIVE_UP after that; 409 "orders"
+      {count, until}: until is when the last of them is checked at the most, src/pay.js watchEnd, a
+      time that does not move, and the words say "Delete after that" (once a check went
+      unanswered: that the payment service has not answered since the last check, and the server
+      waits for its answer until then at the most), or, once that is past, to try again in a few
+      minutes, as the cron's next check ends it), and while a withdrawal of
+      it is claimed (409 "claimed": answer it first, PAID or REJECT; the delete would reject it
+      while the money may be on its way). One batch: its waiting withdrawals are rejected (the
+      coins back to WINNING of the
       account the player's coins are in now, "Withdrawal rejected: Account deleted: <reason>"), the
       coins left are written off (kind writeoff, "Removed (account deleted): <reason>"), its
       restore row and the account row are deleted. The ledger, orders, withdrawals, entries and
@@ -722,11 +1026,35 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
     every account, newest first (q: a player; kind: one ledger kind, gift for the gifts; from / to:
     IST dates; ref: an order, a challenge, a withdrawal or "L<n>"), each row with its DEPOSIT and
     WINNING change and the reason the player reads. GET orders?state=&q=&after= -> the coin orders
-    (state: pending | paid | failed | expired | orphan; q: an order id, a UTR or a player), never an
-    order's secrets.
+    (state: pending | paid | failed | expired | orphan | upi_refunded; q: an order id, a UTR or a
+    player), each with refunded_at and refunded_by (0 and '' until REFUNDED BY UPI), orphan_at
+    (an orphan credited when its phone made the account again, hello THE CREDIT ON RETURN: when
+    the payment came, its paid_at being when it was credited, the day HOME counts it in; 0
+    otherwise), return_credit (1: an orphan made while CREDIT_ON_RETURN was on, which the phone's
+    return credits while it is on, unless it is marked first; 0: never credited on return),
+    asked_inr and asked_coins (what the QR asked when TranzUPI said another amount was
+    paid, MONEY_AUTO D7: inr and coins are then what was paid and credited; '' and 0 else), open
+    (the cron still asks TranzUPI about it: pending or failed, not closed) and next_check (when; 0
+    unless open), closed_at (when its checks closed it; = created: its QR could not be shown,
+    nothing was charged; a payment TranzUPI still confirms later is credited all the same) and
+    reason (where it stands, in the words its player reads: BUY COINS), never an order's secrets.
+    REFUNDED BY UPI (MONEY_AUTO D13): POST orders/upi_refunded {oid, note?, op} -> {again, state,
+      refunded_at, refunded_by}: an orphan (paid after its player was deleted: no coins went
+      anywhere) becomes 'upi_refunded', with the admin and the moment, final (never credited after
+      that, never changed back); note 0..120 characters (the audit row's reason; the audit row
+      order_upi_refunded has the player's id and name, the amount, the UTR and the time paid). The
+      owner presses it BEFORE he sends the money back by UPI, so nothing can give that order's
+      coins to anyone once he pays. Only an order still 'orphan' is marked, once: else 409 "state"
+      {state, by, at} (marked already: by whom and when; paid: its coins were added, "do not send
+      the money back", or "The player's phone came back, and this order's coins were added to its
+      new account" when the phone's return credited it; any other state: not paid after a delete);
+      404 "none". The mark and the phone's return at the same moment: one of them, never both.
   ROOMS: GET rooms?state=open|running|done|refunded|all -> {list, next, counts}: the paid challenges
     with their entries (the host first, then as they joined, the ones who left last; the rooms past
-    their deadline marked). FORCE REFUND: POST rooms/refund {tid,
+    their deadline marked) and their outcome ({win_team, prize_each, winners, why}; why, for one
+    with no winner: cancel, timeout, noreport, novotes, split, draw, nowinner, admin, nostart (R8:
+    nobody entered the match), noshow (R9: a roster player did not)). FORCE REFUND: POST
+    rooms/refund {tid,
     reason, op} -> {again, state}: an open or running challenge becomes 'refunded' (outcome
     "admin") and every live entry's fee goes back to the wallets it came from, through the refund
     statements of src/settle.js; a challenge that settled meanwhile: 409, nothing happens.
@@ -1001,6 +1329,10 @@ ERROR CODES -> TEXT
   {left}, op, rate; busy {mine: true} on RESTORE COINS (this phone's own account is in a paid
   room: leave it, or wait for its match to end, then restore); buy {need, bought} on WITHDRAW (a
   purchase of at least Rs <need> first: POST /v1/withdraw; 1.13.0 shows SERVER NOT REACHABLE).
+  Withdrawals (MONEY_AUTO W3, W4): op on POST /v1/withdraw (this op made a request with another UPI
+  ID or amount); claimed {until} and state {state} on POST /v1/withdraw/cancel (the owner is paying
+  it now, or, with until 0, it was made while the automatic return was off and waits for the
+  owner; it was answered already), none (no such request of this account).
 
 CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   FEES [5,10,20,30,40,50] (cfg.fees); START_COINS 200; DAILY_COINS 50 (both test mode only);
@@ -1009,15 +1341,24 @@ CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   NEW_ACCOUNTS_PER_IP 20 a day; IP_SALT (a constant string); IP rows kept 2 days; body <= 4 KB
   (restore save: 9 KB); pk <= 600 chars; ALLOW_PAID_STAKES true (the owner's decision); HOUSE_CUT
   0 (the Worker refuses to start with any other); PACKS p10 / p50 / p100 / p500, 1 coin = Rs 1
-  (cfg.packs); ORDERS_PER_DAY 10;
+  (cfg.packs); ORDERS_PER_DAY 10; ORDER_TTL_S 180 (a QR's life when its page does not say);
+  ORDER_CHECKS 1, 3, 10, 30 min, 1, 3, 6, 12, 24 h; FAILED_CHECKS 10 min, 1, 6, 24, 72 h;
+  MISS_WAIT 5 min (doubling) up to MISS_WAIT_MAX 30 min (no reply) or ODD_WAIT_MAX 6 h (a reply
+  without a usable word); ORDER_GIVE_UP 7 days (after an order's last check: then closed without
+  an answer); ORDER_SWEEP_N 5; ORDER_SWEEP_MS 20 s;
+  SWEEP_MISSES 2; PAY_WAIT 5 s; POLL_WAIT 3 s; BUY_WAIT 6 s;
   WITHDRAW_AMOUNTS [100] (cfg.withdraw_amounts); WITHDRAWS_PER_DAY 3; WITHDRAW_MIN_BOUGHT 10
-  rupees (cfg.withdraw_min_bought; 0 = off); SIGNUP_BONUS 10
+  rupees (cfg.withdraw_min_bought; 0 = off); WITHDRAW_WAIT 72 h; CLAIM_WAIT 24 h; WITHDRAW_SWEEP_N 5;
+  NOSTART 5 min; SIGNUP_BONUS 10
   (cfg.signup_bonus); GIFT_AMOUNTS [1,5,10] (cfg.gift_amounts); GIFT_DAILY_MAX 50
   (cfg.gift_daily_max); SETTINGS_TTL 30 s; SETTINGS_RETRY 5 s; CHAT_KEEP_H 24 (cfg.chat_keep_h);
   RESTORE_BLOB_MAX 8192 chars; RESTORE_FINDS_PER_IP 20 a day; LEDGER_SHOWN 20; LOBBY_INVITES 5;
   OPEN_LIST 50; CRON_BATCH 5.
   Worker variables (wrangler.toml [vars]): TEST_MODE ("false" on the live server), MAX_ACCOUNTS
-  ("100"). Worker secret: TRANZUPI_KEY (never in a file).
+  ("100"), WITHDRAW_AUTO_RETURN (unset: off; "true" only once the admin panel has CLAIM: POST
+  /v1/withdraw NO REQUEST WAITS FOR GOOD), CREDIT_ON_RETURN (unset: off; "true" only once the
+  admin panel has REFUNDED BY UPI: hello, THE CREDIT ON RETURN). Worker secret: TRANZUPI_KEY
+  (never in a file).
   The relay's (relay/src/hub.js): CLOCK_SLACK 12 h; MAX_PAYLOAD 16 KB; MAX_RETAINED 5000;
   MAX_RETAINED_PAYLOAD 8 KB; MAX_RETAINED_PER_ID 128; MAX_SUBS 40; RATE_PER_S 120; MAX_CONNS 2000;
   MAX_CONNS_PER_ID 3; CONNECT_WAIT 30 s; PRUNE_EVERY 1 h; KEEP_MAX 7 days; CHECK_CHUNK 400.

@@ -8,8 +8,10 @@ import { istDay } from '../../src/util.js';
 // GET home -> {accounts, open, blocked, moved, limit, seen5m, seen24h, new_today, deposit, winning,
 //   escrow, withdrawals: {n, coins}, orders_today: {n, inr}, orphans: {n, inr}, rooms: {open,
 //   running}, maintenance, notice, features, downloads}. orphans: every order paid after its account
-//   was deleted (state 'orphan': no coins went anywhere; the owner refunds it by UPI). downloads: the
-//   download site's counter (downloadsOf).
+//   was deleted (state 'orphan': no coins went anywhere; the owner refunds it by UPI; one he marked
+//   REFUNDED BY UPI is 'upi_refunded' and no longer counts, nor does one credited when its phone
+//   made the account again: 'paid' then, in orders_today of that day, src/pay.js creditOnReturn).
+//   downloads: the download site's counter (downloadsOf).
 export async function home(cx) {
   const db = cx.env.DB;
   const today = istDay(cx.now) * DAY - IST_OFFSET;

@@ -120,7 +120,7 @@ describe('the rule', () => {
 });
 
 describe('what counts', () => {
-  test('only an order really paid: pending, expired, failed and a SUCCESS for another amount do not count; a failed one paid later does', async () => {
+  test('only what was really paid: pending, expired and failed orders do not count; a payment of another amount counts for what was paid; a failed one paid later counts', async () => {
     clock.set(T0);
     const env = realEnv();
     const [a] = await players(env, 1, 'P');
@@ -130,27 +130,29 @@ describe('what counts', () => {
       const pending = await buyCoins(env, a, 'p10', gw);
       const expired = await buyCoins(env, a, 'p50', gw);
       const failed = await buyCoins(env, a, 'p100', gw);
-      const wrong = await buyCoins(env, a, 'p500', gw);
+      const short = await buyCoins(env, a, 'p500', gw);
       gw.status[failed.oid] = 'FAILURE';
-      gw.status[wrong.oid] = 'SUCCESS';
-      gw.amounts[wrong.oid] = '5.00'; // TranzUPI says it was paid, but not this order's price
+      gw.status[short.oid] = 'SUCCESS';
+      gw.amounts[short.oid] = '5.00'; // TranzUPI says Rs 5 was paid for this Rs 500 QR (MONEY_AUTO D7)
       clock.add(10 * MIN); // past every QR's end
       const state = async (o) => (await get(env, a, `/v1/buy/${o.oid}`)).body;
       gw.status[pending.oid] = 'PENDING';
-      assert.deepEqual((await Promise.all([pending, expired, failed, wrong].map(state))).map((s) => [s.state, s.bought]), [
-        ['expired', 0],
-        ['expired', 0],
-        ['failed', 0],
-        ['expired', 0],
+      const seen = [];
+      for (const o of [pending, expired, failed, short]) seen.push(await state(o));
+      assert.deepEqual(seen.map((s) => [s.state, s.coins, s.bought]), [
+        ['expired', 10, 0],
+        ['expired', 50, 0],
+        ['failed', 100, 0],
+        ['paid', 5, 5], // Rs 5 paid: 5 coins, Rs 5 bought, never the Rs 500 asked
       ]);
-      assert.deepEqual(q(env, 'SELECT state FROM pay_orders ORDER BY created, oid').map((x) => x.state).sort(), ['failed', 'pending', 'pending', 'pending']);
-      assert.equal(boughtOf(env, a), 0);
-      refused(await withdraw(env, a), 10, 0, 'no order of them counts');
-      // TranzUPI turns the failed one to SUCCESS later (its webhook): paid, Rs 100 bought
+      assert.deepEqual(q(env, 'SELECT state FROM pay_orders ORDER BY created, oid').map((x) => x.state).sort(), ['failed', 'paid', 'pending', 'pending']);
+      assert.equal(boughtOf(env, a), 500);
+      refused(await withdraw(env, a), 10, 5, 'Rs 5 paid is not Rs 10');
+      // TranzUPI turns the failed one to SUCCESS later (its webhook): paid, Rs 100 more bought
       gw.status[failed.oid] = 'SUCCESS';
       assert.deepEqual(await webhook(env, gw, failed.oid), [200, 'OK']);
       const now = await state(failed);
-      assert.deepEqual([now.state, now.bought], ['paid', 100]);
+      assert.deepEqual([now.state, now.bought], ['paid', 105]);
       assert.equal((await withdraw(env, a)).status, 200);
       audit(env);
     } finally {

@@ -85,9 +85,19 @@ export async function verifySig(key, text, sigB64) {
   }
 }
 
-// The account, its live entry (active challenge) and that challenge's clock, in one read.
+// Whether the challenge `c` (an SQL name: the table or its alias) has a roster player who has not
+// entered its match: no beat since START (START sets each one's beat to the START time) and no
+// report. While one has not, nothing decides the match before NOSTART after START; from then on it
+// is void when nobody entered it, else the missing players count against the other team (src/
+// settle.js decide, whose isMissing is this rule in JS: design/MONEY_AUTO.txt R8, R9).
+export const missingSql = (c) =>
+  `(${c}.started > 0 AND EXISTS (SELECT 1 FROM entries x WHERE x.tid = ${c}.tid AND x.st = 'in' AND x.vote IS NULL AND x.beat <= ${c}.started))`;
+
+// The account, its live entry (active challenge) and that challenge's clock, in one read
+// (a_missing: a roster player has not entered the match, for the NOSTART rule of src/settle.js isDue).
 export const ACCOUNT_SQL = `SELECT a.id, a.pk, a.name, a.coins, a.win_coins, a.paid_coins, a.bought_paise, a.last_ts, a.closed,
-  e.tid AS active, c.state AS a_state, c.deadline AS a_deadline, c.first_report AS a_first
+  e.tid AS active, c.state AS a_state, c.deadline AS a_deadline, c.first_report AS a_first, c.started AS a_started,
+  ${missingSql('c')} AS a_missing
 FROM accounts a
 LEFT JOIN entries e ON e.pid = a.id AND e.st IN ('paid', 'in')
 LEFT JOIN challenges c ON c.tid = e.tid

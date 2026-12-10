@@ -1,5 +1,7 @@
 // WITHDRAW: a request for WINNING coins only, recorded for the owner to pay by hand; its state and
-// the owner's note show in /v1/tx. The amounts come from the runtime setting withdraw_amounts.
+// the owner's note show in /v1/tx (while it waits: when it comes back by itself, MONEY_AUTO W2;
+// test/withdraw_auto.test.mjs has the rules around it). The amounts come from the runtime setting
+// withdraw_amounts.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { WITHDRAWS_PER_DAY } from '../src/config.js';
@@ -20,8 +22,10 @@ test('a request takes WINNING coins only, is "requested", and shows in /v1/tx wi
   const r = await post(env, a, '/v1/withdraw', { upi: ' me@okaxis ', amount: 100 });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.match(r.body.wid, /^WD[0-9A-F]{16}$/);
+  // (the automatic return is off, the default: the request waits for the owner's answer, until 0 and
+  // no CANCEL; with it on, test/withdraw_auto.test.mjs)
   assert.deepEqual({ ...r.body, wid: 'x', now: 0 }, {
-    ok: true, wid: 'x', amount: 100, state: 'requested', note: WITHDRAW_NOTE, coins: 180, win_coins: 150, bought: 0, now: 0,
+    ok: true, wid: 'x', amount: 100, state: 'requested', note: WITHDRAW_NOTE, coins: 180, win_coins: 150, bought: 0, until: 0, now: 0,
   });
   assert.doesNotMatch(r.body.note, /test|no money/i);
   assert.deepEqual(wallet(env, a), { coins: 180, win_coins: 150, deposit: 30 }, 'the deposit is untouched');
@@ -32,7 +36,7 @@ test('a request takes WINNING coins only, is "requested", and shows in /v1/tx wi
   const t = (await get(env, a, '/v1/tx')).body.rows[0];
   assert.deepEqual(t, {
     at: T0, kind: 'withdraw', d: -100, pd: 0, w: -100, ref: r.body.wid, reason: 'Withdrawal to me@okaxis (requested)',
-    withdrawal: { upi: 'me@okaxis', state: 'requested', note: '' }, order: null,
+    withdrawal: { upi: 'me@okaxis', state: 'requested', note: 'Waiting to be paid.', until: 0, cancel: false }, order: null,
   });
   // the owner pays it (the admin panel's write) and the note shows
   q(env, "UPDATE withdrawals SET state = 'paid', note = 'UTR 412233445566', by = 'owner', done_at = ? WHERE wid = ?", T0 + 1, r.body.wid);
@@ -52,9 +56,10 @@ test('a rejected request: its state and reason, and the coins-back row the admin
   q(env, "UPDATE accounts SET coins = coins + 100, win_coins = win_coins + 100 WHERE id = ?", a.id);
   q(env, "INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note) SELECT id, 100, 100, 'withdraw_back', ?, ?, coins, 'UPI ID not found' FROM accounts WHERE id = ?", wid, T0 + 1, a.id);
   const rows = (await get(env, a, '/v1/tx')).body.rows;
+  const answered = { upi: 'me@ybl', state: 'rejected', note: 'UPI ID not found' };
   assert.deepEqual(rows.slice(0, 2).map((x) => [x.kind, x.d, x.w, x.reason, x.withdrawal]), [
-    ['withdraw_back', 100, 100, 'Withdrawal rejected: UPI ID not found', { upi: 'me@ybl', state: 'rejected', note: 'UPI ID not found' }],
-    ['withdraw', -100, -100, 'Withdrawal to me@ybl (rejected)', { upi: 'me@ybl', state: 'rejected', note: 'UPI ID not found' }],
+    ['withdraw_back', 100, 100, 'Withdrawal rejected: UPI ID not found', answered],
+    ['withdraw', -100, -100, 'Withdrawal to me@ybl (rejected)', answered],
   ]);
   assert.deepEqual(wallet(env, a), { coins: 100, win_coins: 100, deposit: 0 });
   audit(env);

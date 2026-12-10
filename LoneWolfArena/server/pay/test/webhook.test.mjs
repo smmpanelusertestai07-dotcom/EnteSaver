@@ -156,3 +156,70 @@ test("too big a body is refused; unverified calls stop being kept after 200 a da
   for (let i = 0; i < 205; i++) assert.equal((await worker.fetch(post(JSON.stringify({ event: "e" + i })), env)).status, 200);
   assert.equal(env.DB.rows().length, 200);
 });
+
+// TranzUPI (the gateway in use) does not document its webhook's form: whatever it posts goes on to
+// wa-api (the API binding) as it came; Razorpay and Cashfree calls (their signature headers) are
+// still only recorded here (design/MONEY_AUTO.txt D15).
+function fakeApi(answer = () => new Response("OK", { status: 200 })) {
+  const seen = [];
+  return {
+    seen,
+    async fetch(req) {
+      seen.push({ url: req.url, method: req.method, type: req.headers.get("content-type") || "", body: await req.text() });
+      return answer(req);
+    },
+  };
+}
+
+test("TranzUPI: a form, JSON or multipart POST goes on to wa-api as it came, and wa-api's answer comes back", async () => {
+  const API = fakeApi();
+  const env = { DB: d1(), API };
+  const form = "order_id=WA0123456789ABCDEF01234567&status=SUCCESS&verify_key=k";
+  const asJson = JSON.stringify({ order_id: "WA0123456789ABCDEF01234567", status: "SUCCESS", verify_key: "k" });
+  const parts = new FormData();
+  parts.append("order_id", "WA0123456789ABCDEF01234567");
+  parts.append("verify_key", "k");
+  const multi = new Request(URL_MAIN, { method: "POST", body: parts });
+  const multiType = multi.headers.get("content-type");
+  const multiBody = await multi.clone().text();
+  const calls = [
+    post(form, { "content-type": "application/x-www-form-urlencoded" }),
+    post(asJson),
+    multi,
+    post(asJson, {}, "https://wa-pay.example/api/payment-webhook/"),
+    new Request(URL_MAIN, { method: "POST", body: form }), // (no type at all)
+  ];
+  for (const r of calls) assert.equal((await worker.fetch(r, env)).status, 200);
+  assert.deepEqual(
+    API.seen.map((s) => [s.url, s.method, s.body]),
+    [
+      ["https://wa-api/ntoaa/api/payment-webhook", "POST", form],
+      ["https://wa-api/ntoaa/api/payment-webhook", "POST", asJson],
+      ["https://wa-api/ntoaa/api/payment-webhook", "POST", multiBody],
+      ["https://wa-api/ntoaa/api/payment-webhook", "POST", asJson],
+      ["https://wa-api/ntoaa/api/payment-webhook", "POST", form],
+    ],
+  );
+  assert.deepEqual(API.seen.slice(0, 3).map((s) => s.type), ["application/x-www-form-urlencoded", "application/json", multiType], "the type kept");
+  assert.equal(env.DB.rows().length, 0, "nothing recorded here");
+  // wa-api's answer is TranzUPI's: 503 (not confirmed yet) makes it send the webhook again
+  const later = { DB: d1(), API: fakeApi(() => new Response("not confirmed yet", { status: 503 })) };
+  const r = await worker.fetch(post(asJson), later);
+  assert.deepEqual([r.status, await r.text()], [503, "not confirmed yet"]);
+  // a GET only says the address is live; nothing goes on
+  assert.equal((await worker.fetch(new Request(URL_MAIN), env)).status, 200);
+  assert.equal(API.seen.length, 5);
+});
+
+test("Razorpay and Cashfree calls are recorded here, never sent on to wa-api", async () => {
+  const API = fakeApi();
+  const env = { DB: d1(), API, PAY_WEBHOOK_SECRET: "test-secret" };
+  const sig = createHmac("sha256", "test-secret").update(razorpayBody).digest("hex");
+  assert.equal((await worker.fetch(post(razorpayBody, { "x-razorpay-signature": sig, "x-razorpay-event-id": "evt_2" }), env)).status, 200);
+  const body = JSON.stringify({ type: "PAYMENT_SUCCESS_WEBHOOK", data: { order: { order_id: "wa_order_2" } } });
+  const ts = "1764700000000";
+  const cf = createHmac("sha256", "test-secret").update(ts + body).digest("base64");
+  assert.equal((await worker.fetch(post(body, { "x-webhook-signature": cf, "x-webhook-timestamp": ts }), env)).status, 200);
+  assert.deepEqual(env.DB.rows().map((x) => [x.gateway, x.verified]), [["razorpay", 1], ["cashfree", 1]]);
+  assert.equal(API.seen.length, 0);
+});

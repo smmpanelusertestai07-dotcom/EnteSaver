@@ -8,6 +8,7 @@ import { SETTING_KEYS, checkSetting, defaults, forgetSettings, fromRows, rupees,
 import {
   MIN,
   Player,
+  QR_PAGE,
   SEC,
   T0,
   audit,
@@ -227,7 +228,7 @@ describe('the loader', () => {
       const f = Object.fromEntries(new URLSearchParams(String(init.body || '')));
       sent.push([u, f]);
       if (u.endsWith('/api/create-order')) return Response.json({ status: true, result: { payment_url: 'https://tranzupi.com/pay/T' } });
-      return new Response('');
+      return new Response(QR_PAGE); // (the payment page, with its QR)
     };
     try {
       for (const pack of OLD_PACKS) {
@@ -267,7 +268,7 @@ describe('the loader', () => {
       const u = String(url);
       sent.push([u, Object.fromEntries(new URLSearchParams(String(init.body || '')))]);
       if (u.endsWith('/api/create-order')) return Response.json({ status: true, result: { payment_url: 'https://tranzupi.com/pay/T' } });
-      return new Response('');
+      return new Response(QR_PAGE); // (the payment page, with its QR)
     };
     try {
       // a 1.13.0 phone's c100 (its button says 100 coins for Rs 10) is never charged Rs 100
@@ -459,7 +460,7 @@ describe('the server obeys them', () => {
       if (u.endsWith('/api/check-order-status')) {
         return Response.json({ result: { orderId: f.order_id, status: paid ? 'SUCCESS' : 'PENDING', amount: '2.00', utr: '1' } });
       }
-      return new Response('');
+      return new Response(QR_PAGE); // (the payment page, with its QR)
     };
     try {
       assert.deepEqual([(await post(env, a, '/v1/buy', { pack: 'p10' })).body.err], ['bad'], 'a default pack, but not one of the packs now');
