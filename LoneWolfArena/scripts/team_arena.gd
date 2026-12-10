@@ -40,6 +40,10 @@ const ENEMY_TEAM_NAME := "ORANGE TEAM"
 ## around fall on different frames (Bot.perceive_timer, Bot._retarget_t).
 const SHADOW_CUT_M := 15.0
 const SHADOW_CUT_S := 0.25
+## The outfits of a linked match's bots (link_match): 1.13's five, in its order. Both phones pick
+## them from this list with the same seed, and a phone on 1.13 picks from exactly this one, so the
+## bots look the same on both; none has a body of its own (no maps more on a LOW phone). The offline
+## matches' bots: BundleBody.bot_bundles.
 const BOT_OUTFITS := ["desert", "neon", "shadow", "royal", "default"]
 
 var team_size := 0                        # players a team: 2 DUO, 4 SQUAD (the HUD: > 1 means a team match)
@@ -92,7 +96,7 @@ static func link_match(size: int, coop: bool, host: Dictionary, guest: Dictionar
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var guest_slot := 1 if coop else size
-	var outfits := ["desert", "neon", "shadow", "royal", "default"]
+	var outfits := BOT_OUTFITS
 	var out_roster := []
 	for i in size * 2:
 		var human: Dictionary = host if i == 0 else (guest if i == guest_slot else {})
@@ -346,7 +350,7 @@ func _spawn_fighters() -> void:
 		add_child(f)
 		var outfit := String(entry.get("bundle", ""))
 		if outfit == "":
-			outfit = String(BOT_OUTFITS[_rng.randi() % BOT_OUTFITS.size()])
+			outfit = BundleBody.pick_bot_bundle(_rng, int(Game.settings.get("graphics", 1)))
 		f.global_position = _spawn_for(f)
 		f.setup_fighter(outfit, pick)
 		f.aim_yaw = _yaw_for(f.team)

@@ -677,6 +677,11 @@ func _start_boot_loads() -> void:
 	for n in PROPS + Weapons.models():
 		paths.append("res://assets/props/%s.glb" % n)
 		weights.append(1.0)
+	# the player's outfit's own body (scripts/bundle_body.gd), when it has one: the lobby wears it at once
+	var body := BundleBody.glb_path(BundleBody.key_of(String(Game.profile.get("bundle", ""))))
+	if body != "":
+		paths.append(body)
+		weights.append(3.0)
 	for f in _list("res://assets/audio/"):
 		if f.ends_with(".wav") or f.ends_with(".ogg"):
 			paths.append("res://assets/audio/" + f)

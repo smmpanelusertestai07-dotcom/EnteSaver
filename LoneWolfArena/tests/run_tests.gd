@@ -127,6 +127,10 @@ func _ready() -> void:
 	Ui3Unit.run(self)             # 1.13: TRANSACTIONS, orders kept, the pill's total, withdraw, server full, chat keep, typing bar
 	VoiceUnit.run(self)           # the microphone through its OS seam (tests/voice_unit.gd)
 	preload("res://tests/bundle_unit.gd").run(self)   # the legendary outfit NIGHT ALPHA (tests/bundle_unit.gd)
+	preload("res://tests/meshy_char_unit.gd").run(self)   # the Meshy characters on our skeleton (tests/meshy_char_unit.gd)
+	preload("res://tests/bundle_body_unit.gd").run(self)   # the outfits with a body of their own: NIGHT ALPHA, BLAZE RUNNER, VOID PHANTOM, GOLD STRIKE (tests/bundle_body_unit.gd)
+	preload("res://tests/body_fit_unit.gd").run(self)   # the clips fitted to those bodies: the support hand, the shoes on the floor, the gun clear of the thigh (tests/body_fit_unit.gd)
+	preload("res://tests/body_parity_unit.gd").run(self)   # an outfit with a body changes no hit zone, no muzzle, and the sight stays out of the face (tests/body_parity_unit.gd)
 	preload("res://tests/relay_unit.gd").run(self)   # the game's own relay: login, CONNACK 5, back-off, presence, pace (tests/relay_unit.gd)
 	preload("res://tests/restore_unit.gd").run(self)   # RESTORE AFTER A REINSTALL: keys, copy, find, late take, forget, shared ids (tests/restore_unit.gd)
 	preload("res://tests/hero_body_unit.gd").run(self)   # 1.14's hero body on the locked gameplay skeleton (tests/hero_body_unit.gd)

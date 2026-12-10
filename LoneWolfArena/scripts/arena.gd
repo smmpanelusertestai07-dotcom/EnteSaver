@@ -793,8 +793,7 @@ func _spawn_fighters() -> void:
 	bot.arena = self
 	add_child(bot)
 	bot.global_position = map.spawn_a if guest else map.spawn_b
-	var bot_bundles := ["desert", "neon", "shadow", "royal", "default"]
-	var bot_bundle := String(bot_bundles[_rng.randi() % bot_bundles.size()])
+	var bot_bundle := BundleBody.pick_bot_bundle(_rng, int(Game.settings.get("graphics", 1)))
 	if online:
 		bot.display_name = String(Game.session.opponent.get("name", "PLAYER"))
 		bot_bundle = String(Game.session.opponent.get("bundle", "default"))
@@ -894,6 +893,8 @@ func apply_graphics() -> void:
 	for f: Fighter in fighters:
 		if is_instance_valid(f) and f.model != null:
 			f.model.set_glow(g >= 1)          # an outfit's emission (CharacterModel.glow_wanted): off on LOW
+			if f.model.bundle_body != null:
+				f.model.bundle_body.update_detail()   # a body's detail (BundleBody.FAR_LOD_BIAS)
 	Effects.configure(g, bool(Game.settings.visual_effects))
 	if map:
 		map.apply_quality(g)

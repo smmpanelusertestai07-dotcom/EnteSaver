@@ -12,8 +12,10 @@ const EXTRA_GLBS := ["res://assets/character/anims_extra.glb", "res://assets/cha
 const MANIFEST := "res://assets/character/manifest.json"
 
 ## The outfits in the wardrobe's order. "aura": the lobby shows the outfit's own aura while it is
-## worn there (scripts/lobby_aura.gd). A game that does not know an id (an older one, or this one
-## hearing a newer one) shows ROOKIE: bundle_info() and apply_bundle() fall back to the first entry.
+## worn there (scripts/lobby_aura.gd). "body": the outfit is a body of its own (scripts/bundle_body.gd:
+## a character of assets/character/meshy/ worn on this skeleton instead of character.glb's meshes;
+## 1.14: NIGHT ALPHA and the three after it). A game that does not know an id (an older one, or this
+## one hearing a newer one) shows ROOKIE: bundle_info() and apply_bundle() fall back to the first entry.
 const BUNDLE_INFO := [
 	{"id": "default", "name": "ROOKIE", "rarity": "common", "desc": "The classic starter look."},
 	{"id": "desert", "name": "DESERT FOX", "rarity": "rare", "desc": "Sun-baked tactical gear."},
@@ -21,10 +23,20 @@ const BUNDLE_INFO := [
 	{"id": "shadow", "name": "SHADOW OPS", "rarity": "epic", "desc": "Silent black-ops kit."},
 	{"id": "royal", "name": "ROYAL GOLD", "rarity": "legendary", "desc": "White and gold. Pure flex."},
 	{"id": "wolf", "name": "NIGHT ALPHA", "rarity": "legendary", "desc": "Black and neon blue. A spirit wolf at your back.",
-		"aura": true},
+		"aura": true, "body": "hero_75"},
+	{"id": "blaze", "name": "BLAZE RUNNER", "rarity": "epic", "desc": "White hood, orange fire. Always first in.",
+		"body": "orange"},
+	{"id": "phantom", "name": "VOID PHANTOM", "rarity": "legendary", "desc": "Silver hair, a dark visor, a violet glow.",
+		"body": "purple"},
+	{"id": "strike", "name": "GOLD STRIKE", "rarity": "epic", "desc": "Black cap, gold lightning. Fast and loud.",
+		"body": "yellow"},
 ]
 ## NIGHT ALPHA (tools/character/make_wolf_bundle.py): the legendary outfit with the lobby aura.
 const LEGENDARY_ID := "wolf"
+## The outfits bots wear (a random one each, Arena and TeamArena): all but NIGHT ALPHA, the
+## players' own with its aura; those with a body only from HIGH up (BundleBody.bot_bundles), and a
+## linked match's bots 1.13's five (TeamArena.BOT_OUTFITS).
+const BOT_BUNDLES := ["desert", "neon", "shadow", "royal", "default", "blaze", "phantom", "strike"]
 ## A bundle's "skins" (manifest.json): textures of its own on meshes it shares with another bundle
 ## (NIGHT ALPHA wears the NEON STRIKER jacket and the SHADOW OPS gloves). The glow texture is the
 ## emission mask (grey = strength) in GLOW_COLOR; GLOW_ENERGY keeps the brightest lines inside the
@@ -144,6 +156,8 @@ var meshes := {}
 var bone_idx := {}
 var fallback := false
 var bundle := "default"
+## The body of a bundle that has one (BUNDLE_INFO "body"), made at its first wear.
+var bundle_body: BundleBody
 var show_weapon := true
 ## Skins (see SKIN_DIR): a skinned mesh's own materials while another bundle's skin is on it
 ## (mesh name -> [materials]), the skin materials made for this model ("<bundle>|<mesh>" ->
@@ -509,7 +523,7 @@ static func outline_mesh_ok(mesh_name: String) -> bool:
 	for k: String in OUTLINE_SKIP:
 		if mesh_name.begins_with(k):
 			return false
-	return mesh_name.begins_with("Body_") or mesh_name.begins_with("Outfit_")
+	return mesh_name.begins_with("Body_") or mesh_name.begins_with("Outfit_") or mesh_name.begins_with(BundleBody.PREFIX)
 
 
 ## Marks a surface's material as part of the fighter's silhouette (stencil write) or not.
@@ -733,6 +747,12 @@ func apply_bundle(bundle_id: String) -> void:
 	if fallback:
 		_fallback_colors(bundle_id)
 		return
+	var body_key := BundleBody.key_of(bundle_id)
+	if body_key != "" or bundle_body != null:
+		if bundle_body == null:
+			bundle_body = BundleBody.new(self)
+		if bundle_body.wear(body_key):
+			return
 	var def := bundle_def(bundle_id)
 	if def.is_empty():
 		def = bundle_def(String(BUNDLE_INFO[0].id))
@@ -763,6 +783,8 @@ static func glow_wanted() -> bool:
 
 ## The outfit's glow on or off (the lobby and the arena call it when the graphics level changes).
 func set_glow(on: bool) -> void:
+	if bundle_body != null:
+		bundle_body.set_glow(on)        # a body's own glow (BundleBody.set_glow)
 	if on == _glow:
 		return
 	_glow = on
@@ -1117,8 +1139,12 @@ func play_reload(seconds: float) -> void:
 		_follow_until = Time.get_ticks_msec() / 1000.0 + seconds
 
 
+## The heal's loop on the upper body, the kit in the left hand. A heal ends a reload (Fighter.start_heal
+## cancels it): its clip goes too, or its arms finish it over the heal's with the kit through the gun.
 func play_heal(on: bool) -> void:
 	_healing = on
+	if on and tree and tree.active and anim.has_animation("reload"):
+		tree.set("parameters/reload_shot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
 	if on and _kit == null and skeleton and anim.has_animation("heal"):
 		_build_kit()
 	if _kit:
@@ -1633,6 +1659,9 @@ func _fallback_colors(bundle_id: String) -> void:
 		"shadow": [Color(0.07, 0.07, 0.08), Color(0.1, 0.1, 0.12)],
 		"royal": [Color(0.96, 0.95, 0.9), Color(0.85, 0.66, 0.2)],
 		"wolf": [Color(0.07, 0.07, 0.09), Color(0.1, 0.45, 0.85)],
+		"blaze": [Color(0.94, 0.93, 0.9), Color(0.95, 0.45, 0.08)],
+		"phantom": [Color(0.42, 0.2, 0.72), Color(0.08, 0.07, 0.1)],
+		"strike": [Color(0.07, 0.07, 0.08), Color(0.98, 0.78, 0.1)],
 	}
 	var c: Array = cols.get(bundle_id, cols["default"])
 	(_fb.mats.shirt as StandardMaterial3D).albedo_color = c[0]
