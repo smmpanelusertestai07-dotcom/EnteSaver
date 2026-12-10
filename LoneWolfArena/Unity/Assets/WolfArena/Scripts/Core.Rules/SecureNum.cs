@@ -1,7 +1,9 @@
 // Foundation lane: Assets/WolfArena/Scripts/Core.Rules/SecureNum.cs, assembly WolfArena.Core.Rules (engine-free).
-// Ported from the Godot game at the pin 19eeff1: scripts/secure_num.gd (its last commit there: 3154cff).
-// Goldens/Rules/secure_num.json (Goldens/Rules/make_rules.gd: the game's own SecureNum and Guard autoload run by Godot
-// 4.7.2 from set mask states and salts) holds every word the number keeps and every value it reads back;
+// Ported from the Godot game's scripts/secure_num.gd at 4469e3c, its last commit: the pin 19eeff1 with the Godot
+// game's two fixes after it (db1e007: RAW_MAX and value()'s range test; 4469e3c: set_value keeps a NaN as 0), which
+// the integrator had ported before the pin moves (autoload/guard.gd is the same file at all three).
+// Goldens/Rules/secure_num.json (Goldens/Rules/make_rules.gd: the game's own SecureNum at 4469e3c and Guard autoload
+// run by Godot 4.7.2 from set mask states and salts) holds every word the number keeps and every value it reads back;
 // SecureNumGoldenTests replays it, SecureNumTests holds tests/run_tests.gd _test_guard's SecureNum checks.
 using System;
 using WolfArena.Core;
@@ -14,12 +16,16 @@ namespace WolfArena.Core.Rules
     ///
     /// The masks, the checksum and the flag are the Guard autoload's (autoload/guard.gd), through IGuardLink: the one
     /// Services holds (the App registers the game's Guard) unless the constructor is given one. A number keeps
-    /// thousandths between -1,000,000 and 1,000,000 (set_value clamps and rounds halves away from zero). As in Godot,
-    /// a NaN is kept as INT64_MIN thousandths (Godot's x86-64 int(); see GMath) and reads back as
-    /// -9223372036854775.808 with no flag. The checksum is Guard's, kept exactly as guard.gd has it (parity; the
+    /// thousandths between -1,000,000 and 1,000,000 (set_value clamps and rounds halves away from zero), so the word
+    /// it stores is never past RAW_MAX either way: value() reads any other word as an edit, as it reads one whose
+    /// checksum does not match. A NaN is kept as 0 (an infinity, as the range's end) and is never flagged, on every
+    /// CPU, as in Godot since 4469e3c. The checksum is Guard's, kept exactly as guard.gd has it (parity; the
     /// integrator holds the note on it). Reading and writing allocate nothing (fighters read their HP every frame).
     public sealed class SecureNum
     {
+        /// The largest stored number set_value can make (1e6 in thousandths): any other reads as an edit.
+        public const long RAW_MAX = 1000000000;
+
         // The three words in memory (internal: the tests write them as a memory editor would, as run_tests.gd does).
         internal long Enc;      // _enc: the value in thousandths, XORed with the mask
         internal long Mask;     // _mask
@@ -43,8 +49,13 @@ namespace WolfArena.Core.Rules
 
         public void SetValue(double v)
         {
-            // int(roundf(clampf(v, -1.0e6, 1.0e6) * 1000.0)): roundi is int(roundf(x)), with Godot's rounding and its
-            // x86-64 int() (NaN, which clampf lets through, is INT64_MIN).
+            // A NaN (a bad sum somewhere) is kept as 0 on every CPU, as an ARM phone's int() keeps it: an x86 CPU's
+            // int() would give the lowest int, which value() reads as an edit. (is_nan before the clamp: clampf lets
+            // a NaN through.)
+            if (double.IsNaN(v))
+                v = 0.0;
+            // int(roundf(clampf(v, -1.0e6, 1.0e6) * 1000.0)): roundi is int(roundf(x)), with Godot's rounding; the
+            // clamp keeps an infinity at the range's end.
             long raw = GMath.Roundi(GMath.Clampf(v, -1.0e6, 1.0e6) * 1000.0);
             Mask = guard.NextMask();
             Enc = raw ^ Mask;
@@ -54,7 +65,8 @@ namespace WolfArena.Core.Rules
         public double Value()
         {
             long raw = Enc ^ Mask;
-            if (guard.Checksum(raw, Mask) != Chk)
+            // In secure_num.gd's order: the range first, then the checksum (a word out of range is not checksummed).
+            if (raw < -RAW_MAX || raw > RAW_MAX || guard.Checksum(raw, Mask) != Chk)
             {
                 // flag() first: Guard.tampered's listeners (arena.gd ends the match) run before the reset to 0.
                 guard.Flag("memory");

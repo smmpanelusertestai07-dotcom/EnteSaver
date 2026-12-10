@@ -1,7 +1,9 @@
 // GRect2, Godot 4.7.2's Rect2: has_area() on the sizes Godot treats as no area (zero, -0.0, negative, NaN on either
-// side) and as an area (tiny, infinite), the constructors, and == as Godot's beside Equals as C#'s. Godot's own
-// answers for has_area() on these sizes are Goldens/Rules/round_rules.json's zone_start_for rows (WolfArena.Core.
-// Rules.Tests' RoundRulesGoldenTests): a rect without an area gives the fallback there.
+// side) and as an area (tiny, infinite), grow() and has_point() at the edges, the constructors, and == as Godot's
+// beside Equals as C#'s. Godot's own answers for has_area() on these sizes are Goldens/Rules/round_rules.json's
+// zone_start_for rows (WolfArena.Core.Rules.Tests' RoundRulesGoldenTests): a rect without an area gives the fallback
+// there; for grow(1.0).has_point() they are arena_rules.json's zone_final_for rows (ArenaRulesGoldenTests), whose
+// obstacles' grown edges lie exactly on the spot tried.
 using NUnit.Framework;
 
 namespace WolfArena.Core.Tests
@@ -24,6 +26,25 @@ namespace WolfArena.Core.Tests
             Assert.That(new GRect2(0f, 0f, float.NaN, 1f).HasArea(), Is.False);
             Assert.That(new GRect2(0f, 0f, 1f, float.NaN).HasArea(), Is.False);
             Assert.That(new GRect2(float.NaN, float.NegativeInfinity, 3f, 4f).HasArea(), Is.True, "the position does not count");
+        }
+
+        [Test]
+        public void GrowAndHasPointAreGodots()
+        {
+            var r = new GRect2(1f, 2f, 3f, 4f);
+            Assert.That(r.Grow(1f) == new GRect2(0f, 1f, 5f, 6f), Is.True, "grow(1): one more on every side");
+            Assert.That(r.Grow(-0.5f) == new GRect2(1.5f, 2.5f, 2f, 3f), Is.True, "a negative amount shrinks it");
+            Assert.That(r.HasPoint(new GVec2(1f, 2f)), Is.True, "the start corner is inside");
+            Assert.That(r.HasPoint(new GVec2(4f, 3f)), Is.False, "the end edge is outside (x)");
+            Assert.That(r.HasPoint(new GVec2(2f, 6f)), Is.False, "the end edge is outside (y)");
+            Assert.That(r.HasPoint(new GVec2(3.99999976f, 5.99999952f)), Is.True, "the floats just before the end are inside");
+            Assert.That(r.HasPoint(new GVec2(0.99999994f, 3f)), Is.False, "the float just before the start is outside");
+            Assert.That(r.HasPoint(new GVec2(float.NaN, 3f)) && r.HasPoint(new GVec2(2f, float.NaN)), Is.True,
+                "a NaN fails no comparison, so it is inside");
+            Assert.That(new GRect2(0f, 0f, -2f, 2f).HasPoint(new GVec2(-1f, 1f)), Is.False, "a negative size holds nothing");
+            // the end is position + size in float32: 16777216 + 1 rounds back to 16777216, so nothing is inside
+            Assert.That(new GRect2(16777216f, 0f, 1f, 1f).HasPoint(new GVec2(16777216f, 0.5f)), Is.False,
+                "the end is summed in float32");
         }
 
         [Test]

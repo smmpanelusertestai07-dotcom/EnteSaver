@@ -1,11 +1,12 @@
 // Foundation lane, tests only: Goldens/Rules/*.json, which Goldens/Rules/make_rules.gd writes with the Godot game's
-// own scripts/room_rules.gd, scripts/team_referee.gd, scripts/round_rules.gd and scripts/secure_num.gd (with the Guard
-// autoload) at the pin (Godot 4.7.2), for RoomRulesGoldenTests, TeamRefereeGoldenTests, RoundRulesGoldenTests,
-// RoundRulesTests and SecureNumGoldenTests: where they are; a strict
-// JSON reader of its own (these tests never read what they expect with GodotJson, which RoomRules.Parse uses);
-// make_rules.gd's encoding (texts, float bits, int64 strings, values, vectors and rects) decoded to the port's C#
-// values; Godot's log entries as the lines the port's ILog gets; exact comparisons; and a list of mismatches that
-// names each one.
+// own scripts/room_rules.gd, scripts/team_referee.gd, scripts/round_rules.gd, scripts/secure_num.gd (with the Guard
+// autoload), scripts/arena.gd (with team_arena.gd) and scripts/bot.gd at the pin (Godot 4.7.2; secure_num.gd caught
+// up to 4469e3c: make_rules.gd's CAUGHT_UP and index.json's caught_up), for RoomRulesGoldenTests,
+// TeamRefereeGoldenTests, RoundRulesGoldenTests, RoundRulesTests, SecureNumGoldenTests, ArenaRulesGoldenTests and
+// BotRulesGoldenTests: where they are; a strict JSON reader of its own (these tests never read what they expect with
+// GodotJson, which RoomRules.Parse uses); make_rules.gd's encoding (texts, float bits, int64 strings, values,
+// vectors and rects) decoded to the port's C# values; Godot's log entries as the lines the port's ILog gets; exact
+// comparisons; and a list of mismatches that names each one.
 using System;
 using System.Collections;
 using System.Collections.Generic;
