@@ -46,6 +46,9 @@ namespace WolfArena.Core
                 "Copyright The Mbed TLS Contributors"),
             new Part("Unicode's simple case mappings (Godot's case tables)", "GodotCaseTable.cs", "Unicode License v3",
                 "Copyright (c) 1991-present Unicode, Inc."),
+            new Part("The GJK-EPA solver of the Bullet Continuous Collision Detection and Physics Library, as Godot's "
+                + "GodotPhysics3D carries it (the player's movement: GodotCollision.cs)", "Scripts/Core.Rules/Motion", "zlib",
+                "Copyright (c) 2003-2008 Erwin Coumans"),
         };
 
         /// The Unicode License v3 (SPDX Unicode-3.0), word for word as Unicode publishes it (the same text heads

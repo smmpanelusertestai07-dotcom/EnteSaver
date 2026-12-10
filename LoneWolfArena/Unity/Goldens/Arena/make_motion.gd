@@ -1,7 +1,7 @@
 extends SceneTree
 ## unity/arena STEP 1a: the goldens of the TRAINING GROUND, made by the real Godot game at the pin 19eeff1
 ## (the worktree's own LoneWolfArena: player.gd, fighter.gd, map_builder.gd and arena.gd run as they are).
-## Four files, read by the arena lane's Unity tests:
+## Five files, read by the arena lane's Unity tests:
 ##   motion_vectors.json  fighter.gd's movement: its constants, the body's CharacterBody3D settings, the
 ##                    stage's boxes, and a Player driven by fixed input (walk, run, sprint, crouch, prone,
 ##                    jumps, a stop, a turn, a wall slide, an inside corner, a wall's end, a stand-up under
@@ -13,17 +13,33 @@ extends SceneTree
 ##                    Each run's "expect" (here only) asserts what the run was built to show: a stage or
 ##                    input that no longer meets it stops the script instead of writing a golden that
 ##                    shows nothing.
+##   motion_turned.json  the same movement against turned and leaning boxes, on a stage of its own (made
+##                    after the four others, which it leaves as they were): a wall turned about Y, and
+##                    map_builder.gd's leaning colliders, a steel ramp up to a 20 ft container (_ramp) and a
+##                    20 ft container lying tilted (_tilted), with runs up, down, across and off them. Its
+##                    boxes carry their axes (the basis's columns, the engine's own float values).
 ##   camera.json      player.gd's camera and look: its constants, the LOOK table with look_travel() and
 ##                    sens_gain() samples, and where the camera stands for known poses (yaw, pitch, stance,
-##                    a pitch past the limits, the spring arm against the floor, ADS).
+##                    a pitch past the limits, the spring arm against the floor, ADS); the camera's pull-in
+##                    against walls (the pivot's sweep, the spring arm) with the own model hidden at the head
+##                    (HEAD_CLEAR); the free look (the eye button) held and let go; and look strokes through
+##                    add_look (LOOK.curve's rate along each stroke, the look area's and FIRE's).
 ##   greybox.json     map_builder.gd's shell as the box colliders it makes (the floor, the outer walls, the
 ##                    spawn alcoves' walls, ceilings and the lintels over their mouths), the spawns and their
 ##                    yaws, the map's name, rect and zone, the sun and the background colour.
 ##   dummy_spot.json  arena.gd's dummy_spot() for spawn A (DUMMY_DISTS, DUMMY_SIDES): on the real map, and on
-##                    the greybox shell alone (what the Unity greybox must give until the real map comes).
+##                    the greybox shell alone (what the Unity greybox must give until the real map comes); and
+##                    on the shell before any navigation is baked (closest_nav_point(p) is p, arena.gd's own
+##                    fallback: the Unity arena's until the bots bring the navigation), alone and with boxes
+##                    that turn the first candidates down (SPOT_CASES: the search's order, the floor and the
+##                    sight checks, the centre bay when nothing is in sight).
 ## Godot space throughout: right-handed, -Z forward, Y up, radians (GodotSpace converts in the tests).
 ## Run from LoneWolfArena/ (imported once with --import), with the lane's own user folder:
 ##   XDG_DATA_HOME=<lane scratch>/xdg godot --headless --fixed-fps 60 --path . -s <this file> -- <out dir>
+## It refuses to run (exit 2, before the game's autoloads start) without that folder (XDG_DATA_HOME unset, the
+## machine's shared default, or not holding Godot's user folder: the game reads and may rewrite its saves
+## there), and when that folder already holds settings.json: camera.json records a new install's settings, at
+## which its look strokes are measured.
 ## The output folder is the only argument: no machine path is written into a committed file. Always with
 ## --fixed-fps 60 (the committed goldens were made so; every such run gives the same bytes): the motion is
 ## recorded per physics tick and comes out the same without it, but the camera rig's lerps settle over
@@ -103,6 +119,45 @@ const RUNS := [
 	{"name": "ledge_1.00", "start": Vector3(6.0, 1.0, -60.0), "yaw": -PI * 0.5, "inputs": [[0, "move", 0.0, 1.0]]},
 ]
 
+## The turned stage (motion_turned.json): the floor, a wall turned 0.5 rad about Y, map_builder.gd's steel ramp from
+## RAMP_A up to a 20 ft container's roof (_ramp: a 3.2 m thick box along the slope, its top face the deck) with the
+## container behind its top edge, and a 20 ft container tilted 27 degrees from its low end at TILT_LOW toward +Z
+## (_tilted: the container's box and the wedge's box under it, both on the slope's axes).
+const TURNED_TICKS := 90                # a second and a half: the runs reach the boxes and ride them
+const TURNED_WALL_AT := Vector3(60.0, 1.5, -20.0)
+const RAMP_A := Vector3(-20.0, 0.0, -80.0)
+const TILT_LOW := Vector3(30.0, 0.0, -80.0)
+const TILT_DEG := 27.0
+const TURNED_RUNS := [
+	# straight up the ramp, and the same stopping halfway up (it stays on the slope)
+	{"name": "ramp_up", "start": Vector3(-22.0, 0.0, -80.0), "yaw": -PI * 0.5, "inputs": [[0, "move", 0.0, 1.0]],
+		"expect": [[89, "y", 1.0, 2.6], [89, "floor", 1, 1]]},
+	{"name": "ramp_stop", "start": Vector3(-21.0, 0.0, -80.0), "yaw": -PI * 0.5,
+		"inputs": [[0, "move", 0.0, 1.0], [25, "move", 0.0, 0.0]], "expect": [[89, "y", 0.3, 2.0], [89, "floor", 1, 1]]},
+	# from the roof down the ramp to the floor
+	{"name": "ramp_down", "start": Vector3(-12.0, 2.7, -80.0), "yaw": PI * 0.5, "inputs": [[0, "move", 0.0, 1.0]],
+		"expect": [[89, "x", -21.0, -17.5], [89, "floor", 1, 1]]},
+	# across the slope, off its side
+	{"name": "ramp_across", "start": Vector3(-17.6, 1.6, -79.2), "yaw": 0.0, "inputs": [[0, "move", 0.0, 1.0]],
+		"expect": [[89, "y", -0.01, 0.01], [89, "z", -87.0, -82.0]]},
+	{"name": "ramp_jump", "start": Vector3(-21.0, 0.0, -80.0), "yaw": -PI * 0.5, "inputs": [[0, "move", 0.0, 1.0], [30, "jump"]]},
+	# sprinting up it at an angle, and crouched
+	{"name": "ramp_diag_sprint", "start": Vector3(-21.5, 0.0, -81.0), "yaw": -PI * 0.5 + 0.35,
+		"inputs": [[0, "sprint", 1], [0, "move", 0.0, 1.0]]},
+	{"name": "ramp_crouch", "start": Vector3(-21.0, 0.0, -80.0), "yaw": -PI * 0.5, "inputs": [[0, "crouch"], [0, "move", 0.0, 1.0]]},
+	# into the tilted container's low end (too steep to walk: a wall that leans), and up and down its roof
+	{"name": "tilted_up", "start": Vector3(30.0, 0.0, -82.0), "yaw": PI, "inputs": [[0, "move", 0.0, 1.0]],
+		"expect": [[89, "z", -81.5, -80.5], [89, "floor", 1, 1]]},
+	{"name": "tilted_roof_up", "start": Vector3(30.0, 3.8, -78.48), "yaw": PI, "inputs": [[0, "move", 0.0, 1.0]]},
+	{"name": "tilted_roof_down", "start": Vector3(30.0, 3.8, -78.48), "yaw": 0.0, "inputs": [[0, "move", 0.0, 1.0]],
+		"expect": [[89, "y", -0.01, 0.01], [89, "floor", 1, 1]]},
+	# into the turned wall, 0.5 rad off its face: it slides along it
+	{"name": "turned_wall", "start": TURNED_WALL_AT + Vector3(-3.5, -1.5, 0.0), "yaw": -PI * 0.5,
+		"inputs": [[0, "move", 0.0, 1.0]]},
+	{"name": "turned_wall_sprint", "start": TURNED_WALL_AT + Vector3(-3.5, -1.5, 3.0), "yaw": -PI * 0.5 - 0.3,
+		"inputs": [[0, "sprint", 1], [0, "move", 0.0, 1.0]]},
+]
+
 ## The camera poses: [name, stance (Fighter.Stance key), yaw, pitch, ads]. aim_pitch is set as it is; the rig
 ## clamps it.
 const POSES := [
@@ -115,6 +170,49 @@ const POSES := [
 	["ads", "STAND", 0.3, 0.1, true],
 ]
 
+## The camera's pull-in (unity/arena STEP 1e): [name, stance, yaw, pitch, walls], the feet at WALL_AT, each wall
+## [its centre - WALL_AT, its size] (a box on LAYER_WORLD, not turned), placed before the pose and taken away after
+## it. Each wall's face stands clear of the body's capsule (0.36 m) and its sphere sweeps' contact lies more than a
+## millimetre from cast_motion's probe points, so a test's engine finds the same safe fraction.
+const WALL_AT := Vector3(-30.0, 0.0, -60.0)
+const WALL_POSES := [
+	# a wall 0.484 m right of the feet: the step to the pivot pulls in, the spring arm runs clear past it
+	["wall_right", "STAND", 0.0, 0.0, [[Vector3(0.984, 1.5, 0.0), Vector3(1.0, 3.0, 6.0)]]],
+	# a wall 1.7 m behind: the spring arm stops short of it
+	["wall_behind", "STAND", 0.0, 0.0, [[Vector3(0.0, 1.5, 2.2), Vector3(6.0, 3.0, 1.0)]]],
+	# walls 0.383 m right and 0.435 m behind: the camera ends at the head, the own model is hidden (HEAD_CLEAR)
+	["boxed_in", "STAND", 0.0, 0.0, [[Vector3(0.883, 1.5, 0.0), Vector3(1.0, 3.0, 6.0)],
+		[Vector3(0.0, 1.5, 0.935), Vector3(6.0, 3.0, 1.0)]]],
+	# the same corner crouched, turned a quarter (right is -Z, behind +X) and looking down
+	["crouch_turned_corner", "CROUCH", PI * 0.5, -0.3, [[Vector3(0.0, 1.5, -0.883), Vector3(6.0, 3.0, 1.0)],
+		[Vector3(0.935, 1.5, 0.0), Vector3(1.0, 3.0, 6.0)]]],
+]
+
+## The free look (the eye button, start_free_look / add_free_look / end_free_look): from the pose [stance, yaw,
+## pitch] at CAM_AT, the drags (pixels), held 2.5 s, then let go for 2.5 s. The second drag runs past the free
+## look's 35 degrees up. Held, the camera stays clear of the floor: from pitch 0.1 the same drags put it on the
+## floor, where Godot's sweep against the stage's 200 m floor box let the camera's sphere 5 cm into it (an exact
+## sweep stops short of it; spring_on_floor shows the spring arm's stop on the floor).
+const FREE_LOOK := {"stance": "STAND", "yaw": 0.4, "pitch": -0.2, "drags": [[150.0, -80.0], [40.0, -300.0]]}
+
+## Look strokes through add_look (LOOK.curve: the rate follows the finger's distance from where it went down),
+## each from yaw YAW and pitch 0 after look_begin(from_fire): [name, from_fire, [[dx, dy] pixels, ...]].
+const LOOK_STROKES := [
+	["creep", false, [[3.0, 1.0], [3.0, 1.0], [3.0, 1.0], [3.0, 1.0], [3.0, 1.0], [3.0, 1.0], [3.0, 1.0], [3.0, 1.0]]],
+	["swipe", false, [[24.0, -7.0], [24.0, -7.0], [24.0, -7.0], [24.0, -7.0], [24.0, -7.0], [24.0, -7.0], [24.0, -7.0],
+		[24.0, -7.0], [24.0, -7.0], [24.0, -7.0], [24.0, -7.0], [24.0, -7.0], [24.0, -7.0], [24.0, -7.0], [24.0, -7.0],
+		[24.0, -7.0], [24.0, -7.0], [24.0, -7.0], [24.0, -7.0], [24.0, -7.0], [24.0, -7.0], [24.0, -7.0], [24.0, -7.0],
+		[24.0, -7.0]]],
+	["out_and_back", false, [[18.0, 0.0], [18.0, 0.0], [18.0, 0.0], [18.0, 0.0], [18.0, 0.0], [18.0, 0.0], [18.0, 0.0],
+		[18.0, 0.0], [18.0, 0.0], [18.0, 0.0], [-18.0, 0.0], [-18.0, 0.0], [-18.0, 0.0], [-18.0, 0.0], [-18.0, 0.0],
+		[-18.0, 0.0], [-18.0, 0.0], [-18.0, 0.0], [-18.0, 0.0], [-18.0, 0.0]]],
+	["mixed", false, [[50.0, 0.0], [0.0, 50.0], [-30.0, -30.0], [5.0, 120.0], [0.0, 0.0], [-200.0, 10.0]]],
+	["pitch_floor", false, [[0.0, 120.0], [0.0, 120.0], [0.0, 120.0], [0.0, 120.0], [0.0, 120.0], [0.0, 120.0],
+		[0.0, 120.0], [0.0, 120.0], [0.0, 120.0], [0.0, 120.0]]],     # down past PITCH_MIN
+	["fire_drag", true, [[10.0, -4.0], [10.0, -4.0], [10.0, -4.0], [10.0, -4.0], [10.0, -4.0], [10.0, -4.0],
+		[10.0, -4.0], [10.0, -4.0], [10.0, -4.0], [10.0, -4.0], [10.0, -4.0], [10.0, -4.0]]],
+]
+
 var fighter_gd                          # the game's scripts (untyped: their constants and static functions are
 var player_gd                           # read by name)
 var weapons_gd
@@ -124,7 +222,31 @@ var _failed := false
 
 
 func _initialize() -> void:
+	var why := _not_own_user_folder()
+	if why == "" and FileAccess.file_exists("user://settings.json"):
+		why = "the user folder already holds settings.json (camera.json records a new install's settings)"
+	if why != "":
+		# before the autoloads enter the tree (on the first frame): Game._ready never reads the folder
+		for n: Node in root.get_children():
+			root.remove_child(n)
+			n.free()
+		printerr("make_motion: %s; run it with XDG_DATA_HOME=<lane scratch>/xdg, a folder of its own" % why)
+		quit(2)
+		return
 	_run()
+
+
+## Why this run would touch a Godot user folder that is not its own ("" when it is its own): XDG_DATA_HOME must be
+## set, must not be the machine's shared default, and must hold the user folder Godot uses.
+func _not_own_user_folder() -> String:
+	var xdg := OS.get_environment("XDG_DATA_HOME").simplify_path().trim_suffix("/")
+	if xdg == "" or not xdg.is_absolute_path():
+		return "XDG_DATA_HOME is not set (Godot would use the machine's shared user folder)"
+	if xdg == OS.get_environment("HOME").path_join(".local/share").simplify_path():
+		return "XDG_DATA_HOME is the machine's shared default"
+	if not OS.get_user_data_dir().simplify_path().begins_with(xdg + "/"):
+		return "the user folder is not inside XDG_DATA_HOME"
+	return ""
 
 
 func _fail(why: String) -> void:
@@ -162,6 +284,7 @@ func _run() -> void:
 	var head := {"pin": PIN, "godot": Engine.get_version_info().string, "space": "godot (right-handed, -Z forward, Y up, radians)"}
 	var maps := await _map_goldens(head)
 	var motion := await _motion_goldens(head)
+	var turned := await _turned_goldens(head, motion[0])
 	if _failed:
 		quit(1)
 		return
@@ -169,11 +292,26 @@ func _run() -> void:
 	_write(out, "greybox.json", maps[0])
 	_write(out, "dummy_spot.json", maps[1])
 	_write(out, "motion_vectors.json", motion[0])
+	_write(out, "motion_turned.json", turned)
 	_write(out, "camera.json", motion[1])
 	quit(1 if _failed else 0)
 
 
 # ---------------------------------------------------------------- the map: greybox shell and dummy_spot
+
+## dummy_spot() on the greybox shell with no navigation baked (nav_map not valid): [name, boxes, expect], each box
+## [centre, size] on LAYER_WORLD, not turned, added to the shell's; expect is the candidate it must find [side_deg,
+## dist] ([-1, -1]: none, the centre bay). Every sight line passes a box's edge by 10 cm or more.
+const SPOT_CASES := [
+	["open", [], [0.0, 10.0]],
+	# a wall 6 m ahead across the view: the candidates straight ahead and 6 to 14 degrees right are behind it
+	["wall_ahead", [[Vector3(-17.0, 1.5, 0.0), Vector3(0.6, 3.0, 3.0)]], [-18.0, 10.0]],
+	# a 0.5 m platform under every candidate straight ahead: not the spawn's own floor
+	["raised_ahead", [[Vector3(-12.0, 0.25, 0.0), Vector3(8.0, 0.5, 0.6)]], [-6.0, 10.0]],
+	# a wall across the alcove's mouth: nothing in sight
+	["boxed_in", [[Vector3(-21.5, 1.5, 0.0), Vector3(0.4, 3.0, 8.0)]], [-1.0, -1.0]],
+]
+
 
 func _map_goldens(head: Dictionary) -> Array:
 	var holder := Node3D.new()
@@ -248,6 +386,16 @@ func _map_goldens(head: Dictionary) -> Array:
 	grey.queue_free()
 	await physics_frame
 	await physics_frame
+	# ... and on the shell with no navigation, alone and with each case's boxes.
+	var no_nav := []
+	for c: Array in SPOT_CASES:
+		var r := await _dummy_spot_no_nav(shell, boxes, c[1])
+		if [float(r.side_deg), float(r.dist)] != c[2]:
+			_fail("dummy_spot case %s found side %s dist %s, not %s" % [c[0], r.side_deg, r.dist, c[2]])
+		var extra := []
+		for e: Array in c[1]:
+			extra.append({"center": _v3(e[0]), "size": _v3(e[1])})
+		no_nav.append({"name": c[0], "boxes": extra, "spot": r.spot, "side_deg": r.side_deg, "dist": r.dist})
 	var dummy := head.duplicate()
 	dummy["source"] = "scripts/arena.gd dummy_spot() (DUMMY_DISTS, DUMMY_SIDES, closest_nav_point), for spawn A"
 	dummy["DUMMY_DISTS"] = arena_gd.DUMMY_DISTS
@@ -257,6 +405,8 @@ func _map_goldens(head: Dictionary) -> Array:
 	dummy["spawn_a_yaw"] = map.spawn_a_yaw
 	dummy["map"] = real_spot
 	dummy["greybox"] = grey_spot
+	dummy["no_nav_note"] = "the greybox shell's boxes and each case's (centre and size in metres, not turned, on LAYER_WORLD), no navigation: closest_nav_point(p) is p"
+	dummy["greybox_no_nav"] = no_nav
 	return [greybox, dummy]
 
 
@@ -286,17 +436,47 @@ func _dummy_spot(map: Variant, holder: Node3D, nav: NavigationRegion3D) -> Dicti
 	a.nav_map = rid
 	a.zone_center = map.zone_center
 	var spot: Vector3 = a.dummy_spot()
-	# which candidate it was (side, dist), or -1 / -1 for the centre bay's fallback
-	var which := [-1, -1]
+	var which := _which_candidate(map, spot)
+	a.queue_free()
+	return {"spot": _v3(spot), "side_deg": which[0], "dist": which[1]}
+
+
+## arena.gd's own dummy_spot() with no navigation (nav_map stays RID(), not valid: closest_nav_point(p) is p) on a
+## stage of the shell's `boxes` and the `extra` boxes ([centre, size], not turned).
+func _dummy_spot_no_nav(map: Variant, boxes: Array, extra: Array) -> Dictionary:
+	var stage := Node3D.new()
+	stage.name = "SpotStage"
+	root.add_child(stage)
+	for b: Dictionary in boxes:
+		_box(stage, _vec(b.center), _vec(b.size), float(b.yaw))
+	for e: Array in extra:
+		_box(stage, e[0], e[1], 0.0)
+	await physics_frame                 # (the bodies are in the space for the queries from the next frame)
+	await physics_frame
+	var a: Variant = (load(_here("make_motion_spot.gd")) as GDScript).new()
+	a.name = "SpotArena"
+	a.map = map
+	stage.add_child(a)
+	a.zone_center = map.zone_center
+	var spot: Vector3 = a.dummy_spot()
+	var which := _which_candidate(map, spot)
+	stage.queue_free()
+	await physics_frame
+	await physics_frame
+	return {"spot": _v3(spot), "side_deg": which[0], "dist": which[1]}
+
+
+## Which of dummy_spot()'s candidates `spot` is [side, dist] (the first within its 0.35 m), or [-1, -1] for the
+## centre bay's fallback.
+func _which_candidate(map: Variant, spot: Vector3) -> Array:
 	var from: Vector3 = map.spawn_a
 	var ahead := Vector3(0, 0, -1).rotated(Vector3.UP, float(map.spawn_a_yaw))
 	for side: float in arena_gd.DUMMY_SIDES:
 		for dist: float in arena_gd.DUMMY_DISTS:
 			var want := from + ahead.rotated(Vector3.UP, deg_to_rad(side)) * dist
-			if int(which[0]) == -1 and Vector2(spot.x - want.x, spot.z - want.z).length() <= 0.35:
-				which = [side, dist]
-	a.queue_free()
-	return {"spot": _v3(spot), "side_deg": which[0], "dist": which[1]}
+			if Vector2(spot.x - want.x, spot.z - want.z).length() <= 0.35:
+				return [side, dist]
+	return [-1, -1]
 
 
 # ---------------------------------------------------------------- the Player: movement and camera
@@ -381,6 +561,20 @@ func _motion_goldens(head: Dictionary) -> Array:
 		poses.append(await _pose(p, pose))
 	camera["pose_note"] = "feet at CAM_AT on an open floor; values after 2.5 s still (the rig's lerps settled); pivot = the spring's position in the pitch node"
 	camera["poses"] = poses
+	# STEP 1e: the pull-in against walls, the free look and the look strokes (after the poses above, which they
+	# leave as they were), with the settings and the view height the look's rate was taken at.
+	var game: Node = root.get_node("Game")
+	camera["settings"] = {"sens_general": game.settings.sens_general, "sens_fire": game.settings.sens_fire,
+		"sens_freelook": game.settings.sens_freelook, "run_mode": game.settings.run_mode}
+	camera["viewport_height"] = p.get_viewport().get_visible_rect().size.y
+	camera["wall_note"] = "feet at WALL_AT on the open floor with the pose's walls round it (boxes on LAYER_WORLD, not turned: center = the box's centre - WALL_AT, size); values after 2.5 s still; pivot = the spring's position in the pitch node after the sweep from the head (CAM_RADIUS against CAM_MASK); hit_length = where the spring arm's sweep put the camera; head_position = fighter.gd head_position() (the head's hit zone); model_visible = the own model shown (_update_fade: hidden with the camera within HEAD_CLEAR of the head)"
+	var walled := []
+	for pose: Array in WALL_POSES:
+		walled.append(await _wall_pose(p, stage, pose))
+	camera["wall_poses"] = walled
+	camera["free_look"] = await _free_look(p)
+	camera["look_note"] = "each stroke from its yaw and pitch (aim_yaw YAW, aim_pitch 0), standing still at CAM_AT: look_begin(from_fire), then add_look(Vector2(dx, dy), from_fire) for each move (pixels, y down); aims = [aim_yaw, aim_pitch] after each move (radians), at the settings and viewport_height above, no aim assist target"
+	camera["look_strokes"] = _look_strokes(p)
 	# The body's capsule in each stance (set_stance), measured last: a stance change moves the capsule's shape.
 	var stances := {}
 	for key: String in ["STAND", "CROUCH", "PRONE"]:
@@ -392,8 +586,68 @@ func _motion_goldens(head: Dictionary) -> Array:
 	return [motion, camera]
 
 
-## One run: reset (as a new round does), SETTLE idle ticks, then TICKS ticks with the run's inputs.
-func _drive(p: Variant, run: Dictionary) -> Dictionary:
+## motion_turned.json: the turned stage on its own (the motion stage is gone by now), a new Player on it, and
+## TURNED_RUNS with the motion runs' settling, inputs and rows.
+func _turned_goldens(head: Dictionary, motion: Dictionary) -> Dictionary:
+	await process_frame                 # (the motion stage was freed at the end of the last frame)
+	var stage := Node3D.new()
+	stage.name = "TurnedStage"
+	root.add_child(stage)
+	var rows := []
+	rows.append(_box_xf(stage, "floor", Transform3D(Basis.IDENTITY, Vector3(0.0, -1.0, 0.0)), Vector3(200.0, 2.0, 200.0)))
+	rows.append(_box_xf(stage, "turned_wall", Transform3D(Basis(Vector3.UP, 0.5), TURNED_WALL_AT), Vector3(1.0, 3.0, 20.0)))
+	var c_h: float = map_gd.C_H
+	var c20: Vector3 = map_gd.C20
+	# map_builder.gd _ramp(a, b): the collider along the slope from RAMP_A to the container's roof edge
+	var wa := RAMP_A
+	var wb := RAMP_A + Vector3(float(map_gd.RAMP_RUN), c_h, 0.0)
+	var d := (wb - wa).normalized()
+	var horiz := Vector3(d.x, 0, d.z).normalized()
+	var side := Vector3.UP.cross(horiz).normalized()
+	var n := d.cross(side).normalized()
+	if n.y < 0.0:
+		n = -n
+	var length := wa.distance_to(wb)
+	var t := 3.2
+	var ext := 0.6
+	rows.append(_box_xf(stage, "ramp", Transform3D(Basis(d, n, d.cross(n)), wa + d * ((length - ext) * 0.5) - n * (t * 0.5)),
+		Vector3(length + ext, t, 2.4)))
+	rows.append(_box_xf(stage, "ramp_container", Transform3D(Basis.IDENTITY, Vector3(wb.x + c20.x * 0.5, c_h * 0.5, wb.z)), c20))
+	# map_builder.gd _tilted(low, toward +Z, TILT_DEG): the container's box and the wedge's under it
+	var a := deg_to_rad(TILT_DEG)
+	var h := Vector3(0.0, 0.0, 1.0)
+	var dt := (h * cos(a) + Vector3.UP * sin(a)).normalized()
+	var st := Vector3.UP.cross(h).normalized()
+	var nt := dt.cross(st).normalized()
+	if nt.y < 0.0:
+		nt = -nt
+	var tilt := Basis(dt, nt, dt.cross(nt))
+	var origin := TILT_LOW + dt * (c20.x * 0.5)
+	rows.append(_box_xf(stage, "tilted", Transform3D(tilt, origin + nt * (c_h * 0.5)), c20))
+	rows.append(_box_xf(stage, "tilted_wedge", Transform3D(tilt, origin - nt * 1.5), Vector3(c20.x, 3.0, c20.z)))
+	var p: Variant = player_gd.new()
+	p.name = "Player"
+	stage.add_child(p)
+	p.global_position = START
+	p.setup_fighter("default", weapons_gd.DEFAULT_PICK)
+	await physics_frame
+	await physics_frame
+	var turned := head.duplicate()
+	for key: String in ["source", "constants", "physics_ticks_per_second", "physics_engine", "step_source", "input_note",
+			"input_kinds", "row_columns", "row_note"]:
+		turned[key] = motion[key]
+	turned["stage"] = rows
+	turned["stage_note"] = "boxes on LAYER_WORLD: center and size in metres, axes = the box's basis columns x, y, z (its transform.basis as the engine keeps it, single precision); the floor's top is y = 0"
+	var runs := []
+	for run: Dictionary in TURNED_RUNS:
+		runs.append(await _drive(p, run, TURNED_TICKS))
+	turned["runs"] = runs
+	stage.queue_free()
+	return turned
+
+
+## One run: reset (as a new round does), SETTLE idle ticks, then `ticks` ticks with the run's inputs.
+func _drive(p: Variant, run: Dictionary, ticks := TICKS) -> Dictionary:
 	var start: Vector3 = run.get("start", START)
 	var yaw: float = run.get("yaw", YAW)
 	p.reset_for_round(start, yaw)
@@ -405,7 +659,7 @@ func _drive(p: Variant, run: Dictionary) -> Dictionary:
 		_fail("run %s: not on the floor after settling: %s" % [run.name, str(settle)])
 	var first := _row(p)
 	var rows := []
-	for t in TICKS:
+	for t in ticks:
 		await physics_frame           # tick t starts: the state is the end of tick t - 1
 		if t > 0:
 			rows.append(_row(p))
@@ -445,31 +699,113 @@ func _row(p: Variant) -> Array:
 	return [g.x, g.y, g.z, v.x, v.y, v.z, 1 if p.is_on_floor() else 0, int(p.stance), 1 if p.sprinting else 0]
 
 
-## One camera pose: the feet at CAM_AT, the stance, the aim, ADS; the rig's lerps settle, then the numbers.
-func _pose(p: Variant, pose: Array) -> Dictionary:
-	p.reset_for_round(CAM_AT, float(pose[2]))
+## One camera pose: the feet at `at` (CAM_AT), the stance, the aim, ADS; the rig's lerps settle, then the numbers.
+func _pose(p: Variant, pose: Array, at := CAM_AT) -> Dictionary:
+	p.reset_for_round(at, float(pose[2]))
 	p.set_stance(fighter_gd.Stance[pose[1]], true)
 	p.aim_pitch = float(pose[3])
 	if bool(pose[4]):
 		p.toggle_ads()
 	await create_timer(2.5).timeout
-	var cam: Camera3D = p.camera
-	var spring: SpringArm3D = p.spring
-	var rig: Node3D = p.rig
-	var out := {"name": pose[0], "stance": pose[1], "yaw": pose[2], "pitch": pose[3], "ads": p.ads,
-		"feet": _v3(p.global_position), "head": _v3(rig.global_position), "pivot": _v3(spring.position),
-		"spring_length": spring.spring_length, "hit_length": spring.get_hit_length(),
-		"camera": _v3(cam.global_position), "forward": _v3(-cam.global_basis.z), "up": _v3(cam.global_basis.y),
-		"fov": cam.fov}
+	var out := {"name": pose[0], "stance": pose[1], "yaw": pose[2], "pitch": pose[3], "ads": p.ads}
+	out.merge(_camera_now(p))
 	if bool(pose[4]):
 		out["ads_fov"] = float(p.weapon().def.ads_fov)
 		p.toggle_ads()
 	return out
 
 
+## Where the body, the rig, the spring arm and the camera are now.
+func _camera_now(p: Variant) -> Dictionary:
+	var cam: Camera3D = p.camera
+	var spring: SpringArm3D = p.spring
+	var rig: Node3D = p.rig
+	return {"feet": _v3(p.global_position), "head": _v3(rig.global_position), "pivot": _v3(spring.position),
+		"spring_length": spring.spring_length, "hit_length": spring.get_hit_length(),
+		"camera": _v3(cam.global_position), "forward": _v3(-cam.global_basis.z), "up": _v3(cam.global_basis.y),
+		"fov": cam.fov}
+
+
+## One wall pose (WALL_POSES): its walls round WALL_AT, the pose there, the head's hit zone and whether the own
+## model shows; the walls go again. Stops the script if the pose no longer shows the pull-in it was built for.
+func _wall_pose(p: Variant, stage: Node3D, pose: Array) -> Dictionary:
+	var walls := Node3D.new()
+	walls.name = "CameraWalls"
+	stage.add_child(walls)
+	var rows := []
+	for w: Array in pose[4]:
+		_box(walls, WALL_AT + (w[0] as Vector3), w[1], 0.0)
+		rows.append({"center": _v3(w[0]), "size": _v3(w[1])})
+	var out := await _pose(p, [pose[0], pose[1], pose[2], pose[3], false], WALL_AT)
+	out["walls"] = rows
+	out["head_position"] = _v3(p.head_position())
+	out["model_visible"] = p.model.visible
+	var pivot: Vector3 = p.spring.position
+	var pulled := pivot.x < float(player_gd.CAM_SHOULDER) * 0.99
+	var short := float(out.hit_length) < float(out.spring_length) * 0.99
+	var shows: bool = {"wall_right": pulled and not short, "wall_behind": short and not pulled,
+		"boxed_in": pulled and short and not out.model_visible,
+		"crouch_turned_corner": pulled and short and not out.model_visible}[pose[0]]
+	if not shows or _vec(out.feet).distance_to(WALL_AT) > 0.001:
+		_fail("wall pose %s does not show its pull-in: %s" % [pose[0], str(out)])
+	walls.queue_free()
+	await physics_frame
+	return out
+
+
+## The free look (FREE_LOOK): the eye button down and its drags, held 2.5 s (the camera stays round), then let go
+## for 2.5 s (it eases back behind the shoulder).
+func _free_look(p: Variant) -> Dictionary:
+	p.reset_for_round(CAM_AT, float(FREE_LOOK.yaw))
+	p.set_stance(fighter_gd.Stance[FREE_LOOK.stance], true)
+	p.aim_pitch = float(FREE_LOOK.pitch)
+	p.start_free_look()
+	var after := []
+	for d: Array in FREE_LOOK.drags:
+		p.add_free_look(Vector2(float(d[0]), float(d[1])))
+		after.append([p._free.x, p._free.y])
+	await create_timer(2.5).timeout
+	var held := _camera_now(p)
+	held["free"] = [p._free.x, p._free.y]
+	held["free_looking"] = p.is_free_looking()
+	if float(held.hit_length) < float(held.spring_length) * 0.999:
+		_fail("free look: the held camera touches something (FREE_LOOK keeps it clear): %s" % str(held))
+	p.end_free_look()
+	await create_timer(2.5).timeout
+	var released := _camera_now(p)
+	released["free"] = [p._free.x, p._free.y]
+	released["free_looking"] = p.is_free_looking()
+	return {"stance": FREE_LOOK.stance, "yaw": FREE_LOOK.yaw, "pitch": FREE_LOOK.pitch, "drags": FREE_LOOK.drags,
+		"free_after_each": after, "aim_yaw": p.aim_yaw, "aim_pitch": p.aim_pitch, "held": held, "released": released}
+
+
+## The look strokes (LOOK_STROKES): the aim after each move.
+func _look_strokes(p: Variant) -> Array:
+	var out := []
+	for s: Array in LOOK_STROKES:
+		p.reset_for_round(CAM_AT, YAW)
+		p.aim_pitch = 0.0
+		var fire := bool(s[1])
+		p.look_begin(fire)
+		var aims := []
+		for m: Array in s[2]:
+			p.add_look(Vector2(float(m[0]), float(m[1])), fire)
+			aims.append([p.aim_yaw, p.aim_pitch])
+		if not fire:
+			p.look_end()
+		out.append({"name": s[0], "from_fire": fire, "yaw": YAW, "pitch": 0.0, "moves": s[2], "aims": aims})
+	return out
+
+
 # ---------------------------------------------------------------- helpers
 
 func _box(parent: Node, center: Vector3, size: Vector3, yaw: float) -> void:
+	_box_xf(parent, "", Transform3D(Basis(Vector3.UP, yaw), center), size)
+
+
+## A box collider on LAYER_WORLD at `xf` (placed before it enters the space), and its stage row: name, centre,
+## size and its basis's columns as the engine keeps them.
+func _box_xf(parent: Node, box_name: String, xf: Transform3D, size: Vector3) -> Dictionary:
 	var body := StaticBody3D.new()
 	body.collision_layer = int(fighter_gd.LAYER_WORLD)
 	body.collision_mask = 0
@@ -478,8 +814,10 @@ func _box(parent: Node, center: Vector3, size: Vector3, yaw: float) -> void:
 	bs.size = size
 	cs.shape = bs
 	body.add_child(cs)
-	body.transform = Transform3D(Basis(Vector3.UP, yaw), center)     # (placed before it enters the space)
+	body.transform = xf
 	parent.add_child(body)
+	var b := body.transform.basis
+	return {"name": box_name, "center": _v3(body.transform.origin), "size": _v3(size), "axes": [_v3(b.x), _v3(b.y), _v3(b.z)]}
 
 
 ## The 3D physics server the runs ran on. The game leaves physics/3d/physics_engine at "DEFAULT"; which server
