@@ -24,11 +24,21 @@ import random
 import numpy as np
 
 SEED = 1114
-# The hair's top (rest pose): at most 2.5 cm over the head zone's top (scripts/fighter.gd HEAD_RADIUS
-# and HEAD_LIFT on the head bone: 1.780 m; tests/hero_body_unit.gd checks it, tests/head_share_check.gd
-# measures the shots). The zone is a sphere on the head bone, not the hair: a shot at the quiff counts
-# as a headshot only inside it, so the top of the quiff (up to those 2.5 cm) is not a headshot.
-MAX_Z = 1.804
+# The hair and the head's hit zone, one rule: the hair's crown (its farthest point along the head's
+# up, measured from the zone's centre) is at most FIT_END_M (0.02 m, tests/head_share_check.gd) past
+# the zone. The zone is a sphere of HEAD_RADIUS (0.12 m) round a centre HEAD_LIFT (0.025 m) up the
+# head bone's up axis from the bone (scripts/fighter.gd), so the crown may reach 0.14 m from that
+# centre; tests/hero_body_unit.gd checks the built hair so, head_share_check.gd every outfit on a
+# fighter in the arena (the hair is rigid on the head bone: the same number in every pose). The crown
+# is on the quiff's crest, a little behind its front (the head's up leans 2 degrees back). MAX_Z (the
+# crest's height at rest, m) keeps it under 0.138 m, so float and vertex-compression noise can never
+# flip the check: +0.1375 m as built. A shot at the quiff is a headshot only inside the zone, not at
+# the crest's top.
+MAX_Z = 1.801
+# Behind the crest the top slopes down CREST_DROP (m) toward the back of the head, combed back
+# flatter. The crest came 3 mm down for the rule above (1.14's first hair: MAX_Z 1.804, CREST_DROP
+# 0.014); the top at the back of the head stayed where it was: only the quiff's top moved.
+CREST_DROP = 0.011
 
 # Where the hair grows (the scalp paint): elevation (deg) of the hairline over |azimuth| (deg): the
 # forehead's 4.5 cm over the brows, the temples, a short sideburn in front of the ear (az 68-82), an arc
@@ -129,8 +139,8 @@ def scalp_mask(points, frame):
 # ----------------------------------------------------------------------------- the mass
 def _top_line(y, frame):
     """The highest the hair may be at depth y: MAX_Z over the forehead (the quiff's crest), sloping
-    down 1.4 cm to the crown (combed back flatter behind the crest)."""
-    return MAX_Z - 0.014 * _smooth((y - (frame.c[1] - 0.045)) / 0.09)
+    down CREST_DROP toward the back of the head (combed back flatter behind the crest)."""
+    return MAX_Z - CREST_DROP * _smooth((y - (frame.c[1] - 0.045)) / 0.09)
 
 
 def _thickness(p, az, el):

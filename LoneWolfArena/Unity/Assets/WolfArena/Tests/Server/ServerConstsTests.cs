@@ -56,8 +56,8 @@ namespace WolfArena.Server.Tests
             Assert.That(Golden.Str(Golden.Load("signing.json")["version_name"]), Is.EqualTo(WolfArena.Core.BuildInfo.Version));
         }
 
-        /// A C# const as Godot's JSON.stringify writes the GDScript one (sorted keys, no spaces).
-        static string GodotText(object v)
+        /// A C# const as Godot's JSON.stringify writes the GDScript one (sorted keys, no spaces); ServerRestoreGoldenTests too.
+        internal static string GodotText(object v)
         {
             switch (v)
             {

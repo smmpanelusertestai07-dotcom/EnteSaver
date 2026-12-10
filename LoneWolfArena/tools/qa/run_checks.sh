@@ -5,6 +5,8 @@
 #   LW_CHECKS="cloud room" tools/qa/run_checks.sh    only the steps named (any of the ones below)
 # Checks (each fails the run on its own):
 #   textures               the 3D textures keep their phone import settings (texture_import.py)
+#   aim_lab_report         the aim lab's report gives each time to kill with its kills out of the
+#                          tries (tools/qa/aim_lab_report.py's doctest examples)
 #   tests/check.tscn       every script compiles with the autoloads present
 #   warnings               the same load with the debugger on (-d) reports no GDScript warning
 #   tests/run_tests.tscn   unit tests: damage/TTK, spread, weapon state, HUD layout, guard,
@@ -17,6 +19,9 @@
 #   --autotest=aim         aim assist: pull, head stop, tracking with vs without, red crosshair
 #   tests/head_share_check.gd  the head's hit zone fits the mesh's head; no drag = body, a flick = a drag headshot (every gun);
 #                          no lasting head lock; the bots' share of hits on the head
+#   tests/aim_lab.gd       (LW_LAB_REPEAT; the measuring tool's own check) every cell played again
+#                          after the others meets the same presses: the smg at 13 m, standing and
+#                          strafing, the assist on and off
 #   tests/login_check.gd   guest login, first profile setup, the Privacy Notice true to cloud.gd
 #   tests/shots_profile.gd PROFILE and other players' cards with real taps and swipes: CAREER,
 #                          HISTORY (a row opens the opponent's card), BLOCKED (UNBLOCK, BLOCK asked
@@ -99,6 +104,7 @@ step() { # step <name> <command...>
   fi
 }
 step textures python3 tools/qa/texture_import.py --check
+step aim_lab_report env PYTHONDONTWRITEBYTECODE=1 python3 -m doctest tools/qa/aim_lab_report.py
 # A fresh checkout's first import can exit non-zero before the class cache exists; retry once.
 step import bash -c 'godot --headless --path . --import || godot --headless --path . --import'
 step compile godot --headless --path . res://tests/check.tscn
@@ -124,6 +130,9 @@ if [ "${1:-}" != "quick" ]; then
   step sim godot --headless --path . -- --autotest=sim
   step aim godot --headless --path . -- --autotest=aim
   step head_share godot --headless --path . -- --autotest=script:res://tests/head_share_check.gd
+  step aim_lab_repeat env LW_LAB_GUNS=smg LW_LAB_DISTS=13 LW_LAB_TARGETS=stand,strafe LW_LAB_ASSIST=on,off \
+    LW_LAB_REPS=1 LW_LAB_KILLS=1 LW_LAB_REPEAT=1 LW_LAB_OUT="$LOGS/aim_lab_repeat.jsonl" \
+    godot --headless --fixed-fps 60 --path . -- --autotest=script:res://tests/aim_lab.gd
   step login godot --headless --path . -- --autotest=script:res://tests/login_check.gd
   step profile godot --headless --path . -- --autotest=script:res://tests/shots_profile.gd
   step restore godot --headless --path . -- --autotest=script:res://tests/shots_restore.gd

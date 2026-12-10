@@ -16,7 +16,9 @@ extends Node
 ## free place's off, the yard's emblem out of the row; ADD only while a place is free. Headless (no
 ## pictures) the checks run all the same. Returns the failed checks.
 
-const PEOPLE := [["tour-s-fox", "NIGHTFOX21", "neon"], ["tour-s-kite", "KITE", "desert"], ["tour-s-ember", "EMBER_7", "shadow"]]
+## The members wear the three new outfits as the line-up's design stands them (the row's places fill
+## right of the hero, left of him, far right: VOID PHANTOM, BLAZE RUNNER, GOLD STRIKE).
+const PEOPLE := [["tour-s-fox", "NIGHTFOX21", "phantom"], ["tour-s-kite", "KITE", "blaze"], ["tour-s-ember", "EMBER_7", "strike"]]
 const HEIGHT := 1.8                     # the model's height (m), for its head on screen
 
 var _fails := 0

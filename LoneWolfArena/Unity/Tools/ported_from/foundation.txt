@@ -1,0 +1,113 @@
+# The foundation lane's ported Godot files (PLAN 3.4): "<path> <pin> <the file's last commit>", then what of it
+# is ported and where. A file caught up past the pin at the integrator's order (PLAN 0.1) names the commit it is
+# caught up to, its last on the game's branch. When the pin moves: merge ulane/core, port what changed in these
+# files, make the goldens again whose sources changed (Goldens/Rules/index.json "sources" lists them with their
+# SHA-256; Goldens/Rules/make_rules.gd's header says how to run it, and its CAUGHT_UP empties once the pin is past
+# a caught-up file's commit), update these lines.
+scripts/round_rules.gd 19eeff1 cffc694
+  all of it: Scripts/Core.Rules/RoundRules.cs. Tests: Tests/Core.Rules/RoundRulesGoldenTests.cs against
+  Goldens/Rules/round_rules.json (make_rules.gd: every function at every boundary and edge; what it reads of
+  arena.gd, map_builder.gd, hud_minimap.gd and hud_draw.gd, other lanes' files, are the golden's "facts", worked
+  out by the game's own code), RoundRulesTests.cs (tests/round_rules_unit.gd, below).
+scripts/room_rules.gd 19eeff1 3635fbe
+  all of it: Scripts/Core.Rules/RoomRules.cs (PICKABLE and DEFAULT_PICK read from the data lane's SaveTables).
+  Tests: RoomRulesGoldenTests.cs against Goldens/Rules/room_rules.json (make_rules.gd: every function, with the
+  errors Godot reports), RoomRulesTests.cs.
+autoload/game.gd 19eeff1 ab0fb96
+  clean_text with _fold_letter and FOLD, which room_rules.gd calls: RoomRules.cs (CleanText, FoldLetter), a copy of
+  the data lane's GameState.CleanText (Core.Rules sits below Save): when the pin moves past a change to them, both
+  copies change. The rest of game.gd is the data lane's GameState and the world lane's AUTO graphics.
+scripts/weapons.gd 19eeff1 2657aef
+  the names of DEFS' guns that RoomRules' table and summary show: RoomRules.GunNames (CATCH-UP guns: a DEFERRED
+  file, PLAN 0.2; STEP 2d ports weapons.gd after the guns lane's merge, and RoomRules then reads its DEFS).
+scripts/team_referee.gd 19eeff1 ed20d82
+  all of it: Scripts/Core.Rules/TeamReferee.cs. Tests: TeamRefereeGoldenTests.cs against
+  Goldens/Rules/team_referee.json (make_rules.gd: the referee driven step by step through random rounds of six
+  roster shapes, 1 vs 1 to 4 vs 4 and 1 vs 3, and through fixed scenarios), TeamRefereeTests.cs.
+scripts/secure_num.gd 19eeff1 4469e3c
+  all of it, caught up past the pin (its last commit there 3154cff) to the game's two fixes after it: db1e007
+  (RAW_MAX and value()'s range test) and 4469e3c (set_value keeps a NaN as 0): Scripts/Core.Rules/SecureNum.cs.
+  Tests: SecureNumGoldenTests.cs against Goldens/Rules/secure_num.json (from secure_num.gd at 4469e3c: make_rules.gd's
+  CAUGHT_UP, the golden's "pin" and index.json's caught_up name it), SecureNumTests.cs.
+autoload/guard.gd 19eeff1 6882252
+  next_mask, checksum and flag with _mask_state and _salt, for SecureNum's tests only: Tests/Core.Rules/GodotGuard.cs
+  (WolfArena.Core.Rules sits below the game's Guard, the data lane's Save/Guard.cs; SecureNum reaches it through
+  Core's IGuardLink). The same file at the pin and at 4469e3c.
+scripts/arena.gd 19eeff1 86556a7
+  the functions that need no scene: match_over_after, last_round, final_from, death_cause, zone_final_for (its spot
+  from the seed it draws), in_zone, _update_zone's warning and damage steps, and dummy_spot()'s sums around its rays
+  and its navigation (the spots it tries, the ray down, the room and floor tests, the sight points), with MAX_ROUNDS,
+  ZONE_EDGE, DUMMY_DISTS and DUMMY_SIDES: Scripts/Core.Rules/ArenaRules.cs (FinalNumbers: final_from's dictionary).
+  Tests: ArenaRulesGoldenTests.cs against Goldens/Rules/arena_rules.json (make_rules.gd: the game's own functions on
+  arena.gd and team_arena.gd instances outside the tree, dummy_spot's own expressions), ArenaRulesTests.cs
+  (tests/match_unit_check.gd, below). The rest of arena.gd (the scene, the rounds, the net, the rays and the
+  navigation) is the arena lane's Arena.
+scripts/team_arena.gd 19eeff1 2657aef
+  quiet_stage_change() (false: a team arena shows the zone warning; arena.gd's true): ArenaRules.ZoneWarning's
+  `quiet`, checked by arena_rules.json's zone_warning rows. The rest is the arena lane's.
+scripts/fighter.gd 19eeff1 01aca27
+  MAX_HP and EYE_HEIGHT, which final_from and dummy_spot read: ArenaRules.FIGHTER_MAX_HP and FIGHTER_EYE_HEIGHT
+  (CATCH-UP guns: a DEFERRED file, PLAN 0.2; STEP 3a's fighter.gd part ports its pure functions after the guns
+  lane's merge, and these two point there).
+scripts/bot.gd 19eeff1 3508844
+  its decision maths: the constants, DIFF and configure's clamp, _range_band, _face_point and _zone_pressure with
+  its zone state (reset_for_round's part of it): Scripts/Core.Rules/BotRules.cs (BotLevel, BotZone). Tests:
+  BotRulesGoldenTests.cs against Goldens/Rules/bot_rules.json (make_rules.gd: a real Bot in the tree, its physics
+  off, its arena a stand-in), BotRulesTests.cs (match_unit_check.gd's _bot_levels). The rest (perception, the state
+  machine, moving, the aim error and the bursts, cover, the sidestep, _zone_clamp_move and _set_move_world's Basis,
+  _choose_arm's kit) is the arena lane's Bot.
+scripts/map_builder.gd 19eeff1 03aa349
+  HX, HZ, a MapBuilder's spawns, their yaws and zone_center: arena_rules.json's "facts", the numbers its tests feed
+  ArenaRules (ZoneFinalFor takes HX and HZ; the world lane's MapBuilder holds them in the game).
+# Godot tests ported (cases: the Godot test's _check / _near calls, ported whole with Godot's words):
+tests/round_rules_unit.gd 19eeff1 cffc694   42 of 59, in Tests/Core.Rules/RoundRulesTests.cs (one [Test] per
+  Godot function): _stage_clock 6 of 7, _zone_over_time 10 of 10, _zone_start 5 of 5, _match_end 4 of 4, _break_steps
+  7 of 7, _cooldown 9 of 12, _pick_panel 1 of 10, _kit 0 of 4. Not here, with the lanes that port what they check:
+  _stage_clock's PREP_TIME and PREP_SHORT and _cooldown's last 3 (an arena.gd instance: arena's), _pick_panel's
+  header and panel checks (hud_panels.gd: hud's, after the guns lane's merge), _kit (fighter.gd: after the guns
+  lane's merge).
+tests/room_rules_unit.gd 19eeff1 ec25bb8   18 of 23 whole, in Tests/Core.Rules/RoomRulesTests.cs: _defaults 6 of 6,
+  _clean 1 of 2, _text 2 of 2, _older_builds 2 of 2, _fighter_rules 2 of 3, _arena_rules 5 of 8; and RoomRules'
+  half of 3 more (the room's HP, the zone off, NO AIM ASSIST: Hp, Zone, AimAssist). Not here: Cloud.rules_from
+  (relay's), Fighter.start_heal, Arena._update_zone, and Player.room_assist and _assist_active (the lanes that port
+  fighter.gd, arena.gd and player.gd).
+tests/team_rules_unit.gd 19eeff1 ed20d82   24 of 40, in Tests/Core.Rules/TeamRefereeTests.cs: _test_referee 20 of
+  20, _test_referee_out 4 of 4. Not here: _test_spawns 0 of 2, _test_fighters 0 of 11, _test_rosters 0 of 3
+  (team_arena.gd, fighter.gd and bot.gd: other lanes').
+tests/run_tests.gd 19eeff1 ab0fb96   _test_guard at 4469e3c, its SecureNum checks: 12 of its 23 (4 of 15 at the
+  pin; db1e007 added 5: the 2 in its loop over starting values and bits of the stored word, and the 3 on the
+  range's ends; 4469e3c added 3: a NaN, an infinity, neither flagged), in SecureNumTests.TestGuard_SecureNumber;
+  its other 11 are the data lane's (GuardTests, GuardDictTests, RunTestsProfileTests). _test_release_fixes, its
+  death_cause check: 1 of its 14 (its last, a loop over 7 cases of a victim's last hit and its killer), in
+  ArenaRulesTests.TestReleaseFixes_DeathCause; its first 13 are other lanes' (the clear colour and the version:
+  core's; the screens that show the version and PauseMenu's quit questions: ui's). It runs the unit files of this
+  list; none of its own functions calls RoundRules, TeamReferee or BotRules' maths, and the one that uses RoomRules
+  (_test_net_limits, through an arena's spawn_cap) is an arena test. Its weapon sections wait for the guns lane's
+  merge, which rewrites weapons.gd and fighter.gd (STEP 2d, STEP 3a's fighter.gd part): _test_damage,
+  _test_damage_shown, _test_spread, _test_weapon_state, _test_sidearm_caps, _test_whiz, and the Weapons halves of
+  _test_kit, _test_bot_sidearm and _test_move_speeds (their Player and Bot halves: arena's).
+tests/menus_unit.gd 19eeff1 723a866   _rooms_guard's room-name check, 1 (RoomRulesTests.
+  ARoomNameKeepsItsCharactersAndItsApostrophe); its "... and the list shows it whole" (NetRooms) and the rest are
+  other lanes'.
+tests/ui3_unit.gd 19eeff1 efe328e   _wallet_ui's VIEW DETAILS check of RoomRules.table (WALLS AND FRAGS), 1
+  (RoomRulesTests.WithoutWallsAndFragsTheTableSaysNoneOnWallsAndFragsToo); the rest are other lanes'.
+tests/match_unit_check.gd 19eeff1 ec25bb8   9 of 15: _round_cap 4 of 4 and _final_numbers 3 of 3 (arena.gd's
+  match_over_after and final_from) in Tests/Core.Rules/ArenaRulesTests.cs, _bot_levels 2 of 2 (bot.gd's DIFF) in
+  BotRulesTests.cs. Not here: _out_banner 2, _switch_place 2 and _challenge_rows 2 (the HUD's out banner,
+  HudLayout, LobbyFriends' rows: other lanes').
+# Godot's engine as the game's code meets it (Godot 4.7.2: no game file, so no pin line; when the engine's version
+# changes, make Goldens/Core/*.json again with Goldens/Core/make_core.gd and GodotCaseTable.cs with
+# Goldens/Core/make_case_table_cs.py; Goldens/Core/index.json counts the rows, 12377 in 15 files at the pin).
+# Scripts/Core/Godot/, each file naming the engine sources it ports, tested in Tests/Core against those goldens:
+#   GodotJson.cs (JSON: core/io/json.cpp), GV.cs (Variant: str(), ==, int(), float(), duplicate; core/variant),
+#   GDict.cs (Dictionary's insertion order), GStr.cs and GStrFormat.cs (String and GDScript's %:
+#   core/string/ustring.cpp), GodotNumbers.cs and Grisu2.cs (how numbers are spelt and read), GodotCaseTable.cs
+#   (to_upper / to_lower), GMath.cs (@GlobalScope maths: core/math/math_funcs.h, variant_utility.cpp),
+#   GodotReal.cs (real_t maths), Pcg32.cs (RandomNumberGenerator, Array.shuffle and pick_random: random_pcg),
+#   GVec2.cs, GVec3.cs, GColor.cs and GRect2.cs (Vector2, Vector3, Color, Rect2), GodotSort.cs (SortArray),
+#   GodotLog.cs (the engine's error and warning lines), GodotNotices.cs (the notices of the runtime's third-party
+#   parts for the game's licence notice, with the Unicode License v3 text); GodotRuntime.cs is the contract index
+#   (foundation's: which of these files holds each part).
+# The fakes for every lane's tests (Tests/Core): MemoryFileStore.cs (user:// as Godot's FileAccess and DirAccess
+# leave it, against Goldens/Core/files.json), FakeClock.cs (Time.get_ticks_usec / get_ticks_msec and
+# get_unix_time_from_system), RecordingLog.cs.

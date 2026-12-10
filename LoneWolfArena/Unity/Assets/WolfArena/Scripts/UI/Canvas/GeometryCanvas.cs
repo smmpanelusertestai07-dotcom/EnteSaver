@@ -1,8 +1,11 @@
 // GeometryCanvas (hud lane): an ICanvas2D that turns Godot's CanvasItem draw calls into CanvasGeometry (triangles,
 // vertex colours, text runs), drawing what Godot 4.7.2's canvas draws (scene/main/canvas_item.cpp,
 // servers/rendering/renderer_canvas_cull.cpp, core/math/triangulate.cpp): the same points, corners, ends and
-// antialiasing feathers. Godot does not expose its vertices, so the rules below were measured on Godot itself and
-// are checked against it (Goldens/Hud/make_canvas.gd: the box of every vertex Godot made for each case, and the
+// antialiasing feathers. Lines, polylines, rects and polygons are built vertex for vertex as RendererCanvasCull
+// builds them and split into triangles as its GLES3 renderer splits them; a disc has Godot's rim and feather points
+// (its last rim point, Godot's 65th at a full turn, is the first again) with each feather quad split corner to
+// corner. Godot does not expose its vertices, so the port is checked against what Godot makes
+// (Goldens/Hud/make_canvas.gd: the box of every vertex Godot made for each case, Godot's triangulations, and the
 // pixels of a frame of the game's gl_compatibility renderer).
 // Per frame: Clear(), the draw calls, then the backend reads Geometry. Nothing here allocates once the buffers
 // have grown to a frame's size.
@@ -12,20 +15,22 @@ using UnityEngine;
 
 namespace WolfArena.UI
 {
-    /// Text measuring for the canvas: Godot's Font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-    /// of the UI.font kind (the font layer implements it).
+    /// Text measuring for the canvas: Godot's Font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x,
+    /// get_ascent(size) and get_descent(size) of the font kind (HudDraw.Face's kinds; the font layer implements it).
     public interface ITextMetrics
     {
         float StringWidth(string fontKind, string text, int fontSize);
+        float Ascent(string fontKind, int fontSize);
+        float Descent(string fontKind, int fontSize);
     }
 
     public sealed class GeometryCanvas : ICanvas2D
     {
         /// draw_circle's points (RendererCanvasCull::canvas_item_add_circle).
         public const int CIRCLE_SEGMENTS = 64;
-        /// An antialiased edge fades from opaque to clear over FEATHER px...
+        /// An antialiased edge fades from opaque to clear over FEATHER px (Godot's FEATHER_SIZE)...
         public const float FEATHER = 1.25f;
-        /// ...starting FEATHER_INSET inside the edge of a disc, a filled rect or a line 5 px or wider.
+        /// ...starting FEATHER_INSET (FEATHER_SIZE / 4) inside the edge of a disc or a filled rect.
         public const float FEATHER_INSET = 0.3125f;
         /// A polyline's corner reaches at most MITER_LIMIT half-widths out along its bisector.
         public const float MITER_LIMIT = 3f;
@@ -48,7 +53,6 @@ namespace WolfArena.UI
         bool transformed;
         int next;                                   // the open mesh command's next vertex number
         readonly List<Vector2> points = new List<Vector2>(128);
-        readonly List<Vector2> pair = new List<Vector2>(2);
         Vector2[] offsets = new Vector2[128];
         int[] earV = new int[32];
         int[] tris = new int[96];
@@ -105,22 +109,34 @@ namespace WolfArena.UI
                 Quad(a, a + 1, a + 2, a + 3);
                 return;
             }
-            // opaque to FEATHER_INSET inside the edge, clear FEATHER - FEATHER_INSET outside it
-            float ix = Mathf.Min(FEATHER_INSET, 0.5f * r.width), iy = Mathf.Min(FEATHER_INSET, 0.5f * r.height);
-            float o = FEATHER - FEATHER_INSET;
+            // RendererCanvasCull::canvas_item_add_rect, vertex for vertex: the rect shrunk by FEATHER_INSET each side
+            // (Rect2.grow(-FEATHER_SIZE * 0.25); under 0.625 px its size goes negative, and GLES3 draws it from its
+            // other corner: the same quad), then a feather FEATHER wide (FEATHER x the smaller side when that is
+            // under 1 px) along each side and a quad at each corner, four-point primitives all. Godot's names, kept:
+            // begin_left is the top-left corner, begin_right the bottom-left, end_left the top-right.
+            float x = r.x + FEATHER_INSET, y = r.y + FEATHER_INSET;
+            float w = r.width - 2f * FEATHER_INSET, h = r.height - 2f * FEATHER_INSET;
+            float borderSize = FEATHER;
+            float size = Mathf.Min(w, h);
+            if (0f <= size && size < 1f)
+                borderSize *= size;
+            var beginLeft = new Vector2(x, y);
+            var beginRight = beginLeft + new Vector2(0f, h);
+            var endLeft = beginLeft + new Vector2(w, 0f);
+            var endRight = beginLeft + new Vector2(w, h);
+            var border = new Vector2(0f, -1f) * borderSize;
+            var border2 = new Vector2(-1f, 0f) * borderSize;
             var clear = Clear(color);
-            Begin(null, 8, 30);
-            int i0 = V(new Vector2(r.x + ix, r.y + iy), color);
-            V(new Vector2(r.xMax - ix, r.y + iy), color);
-            V(new Vector2(r.xMax - ix, r.yMax - iy), color);
-            V(new Vector2(r.x + ix, r.yMax - iy), color);
-            V(new Vector2(r.x - o, r.y - o), clear);
-            V(new Vector2(r.xMax + o, r.y - o), clear);
-            V(new Vector2(r.xMax + o, r.yMax + o), clear);
-            V(new Vector2(r.x - o, r.yMax + o), clear);
-            Quad(i0, i0 + 1, i0 + 2, i0 + 3);
-            for (int k = 0; k < 4; k++)
-                Quad(i0 + 4 + k, i0 + 4 + (k + 1) % 4, i0 + (k + 1) % 4, i0 + k);
+            Begin(null, 36, 54);
+            Prim(beginLeft, endLeft, endRight, beginRight, color, color, color, color);
+            Prim(beginLeft, beginLeft + border, endLeft + border, endLeft, color, clear, clear, color);
+            Prim(beginRight, beginRight - border, endRight - border, endRight, color, clear, clear, color);
+            Prim(beginLeft, beginLeft + border2, beginRight + border2, beginRight, color, clear, clear, color);
+            Prim(endLeft, endLeft - border2, endRight - border2, endRight, color, clear, clear, color);
+            Prim(beginLeft, beginLeft + border2, beginLeft + border + border2, beginLeft + border, color, clear, clear, clear);
+            Prim(beginRight, beginRight + border2, beginRight - border + border2, beginRight - border, color, clear, clear, clear);
+            Prim(endLeft, endLeft - border2, endLeft + border - border2, endLeft + border, color, clear, clear, clear);
+            Prim(endRight, endRight - border2, endRight - border - border2, endRight - border, color, clear, clear, clear);
         }
 
         public void DrawCircle(Vector2 center, float radius, Color color, bool filled = true, float width = -1f, bool antialiased = false)
@@ -165,12 +181,13 @@ namespace WolfArena.UI
                     Geometry.AddTriangle(a + n, a + i, a + (i + 1) % n);
                 return;
             }
-            // Godot 4.7: opaque out to FEATHER_INSET inside the radius, then clear over FEATHER (a disc under 1 px
-            // fades over 1.25 x its opaque radius instead; one of FEATHER_INSET or less draws nothing).
+            // RendererCanvasCull::canvas_item_add_ellipse: opaque out to FEATHER_INSET inside the radius, then clear
+            // over FEATHER; when the opaque disc is under 1 px across, over FEATHER x its radius instead (one of
+            // FEATHER_INSET or less draws nothing).
             float inner = r - FEATHER_INSET;
             if (!(inner > 0f))
                 return;
-            float outer = inner + (r >= 1f ? FEATHER : FEATHER * inner);
+            float outer = inner + (2f * inner >= 1f ? FEATHER : FEATHER * inner);
             var clear = Clear(color);
             Begin(null, 2 * n + 1, 9 * n);
             int b = next;
@@ -218,18 +235,7 @@ namespace WolfArena.UI
 
         public void DrawLine(Vector2 from, Vector2 to, Color color, float width = -1f, bool antialiased = false)
         {
-            pair.Clear();
-            pair.Add(from);
-            pair.Add(to);
-            if (width < 0f && antialiased)
-            {
-                // Godot 4.7: a thin antialiased line is the thin line with a feather from it, FEATHER each side
-                // and past each end
-                Strip(pair, color, 0.5f * HairlineWidth, 0f, false);
-                Strip(pair, color, 0f, FEATHER, true);
-                return;
-            }
-            Polyline(pair, color, width, antialiased);
+            Line(from, to, color, width, antialiased);
         }
 
         public void DrawPolyline(IReadOnlyList<Vector2> points, Color color, float width = -1f, bool antialiased = false)
@@ -247,157 +253,258 @@ namespace WolfArena.UI
                 return;
             }
             for (int i = 0; i < points.Count; i += 2)
-            {
-                pair.Clear();
-                pair.Add(points[i]);
-                pair.Add(points[i + 1]);
-                Polyline(pair, color, width, width >= 0f && antialiased);
-            }
+                Line(points[i], points[i + 1], color, width, width >= 0f && antialiased);
         }
 
-        /// Godot 4.7's antialiased line of width w (w >= 0): opaque out to AaCore(w) from its middle, then fading to
-        /// clear over AaFeather(w), which also runs on past each open end. Up to 2.5 px the middle half of the width
-        /// stays opaque and the feather is 0.625 w (at most FEATHER); from 5 px the opaque part ends FEATHER_INSET
-        /// inside the edge; in between it moves linearly from the one to the other (measured on Godot's pixels).
-        public static float AaFeather(float w) => w >= 2f ? FEATHER : FEATHER * 0.5f * w;
-
-        public static float AaCore(float w)
+        /// RendererCanvasCull::canvas_item_get_compensated_antialiasing_width: the width an antialiased line is drawn
+        /// with before its feather goes on: half of it up to 2 x FEATHER, from 4 x FEATHER the width less half a
+        /// FEATHER, in between moving linearly from the one to the other; a thin width (< 0) stays.
+        public static float CompensatedWidth(float width)
         {
-            float thin = 0.25f * w;
-            if (w <= 2.5f)
-                return thin;
-            float wide = 0.5f * w - FEATHER_INSET;
-            if (w >= 5f)
-                return wide;
-            return thin + (wide - thin) * ((w - 2.5f) / 2.5f);
+            if (width > 0f)
+            {
+                if (width <= FEATHER * 2f + CMP_EPSILON)
+                    return width * 0.5f;
+                if (width <= FEATHER * 4f + CMP_EPSILON)
+                {
+                    // Math::remap(width, 2 F, 4 F, width / 2, width - F / 2)
+                    float from = width * 0.5f, to = width - FEATHER * 0.5f;
+                    return from + (to - from) * ((width - FEATHER * 2f) / (FEATHER * 4f - FEATHER * 2f));
+                }
+                return width - FEATHER * 0.5f;
+            }
+            return width;
         }
 
+        /// RendererCanvasCull::canvas_item_add_line, vertex for vertex: a quad of the width (thin, width < 0: Godot's
+        /// GL line, here a quad HairlineWidth wide); antialiased, the width compensated first, then a feather
+        /// FEATHER wide (FEATHER x the width when that is under 1 px) along each side and past each end and a quad
+        /// at each corner. Godot's names, kept: the left side is `from` + the turned direction.
+        void Line(Vector2 from, Vector2 to, Color color, float width, bool antialiased)
+        {
+            var diff = from - to;
+            var dir = Normalized(Orthogonal(diff));
+            if (antialiased)
+                width = CompensatedWidth(width);
+            Vector2 beginLeft = from, beginRight = from, endLeft = to, endRight = to;
+            if (!Begin(null, antialiased ? 36 : 4, antialiased ? 54 : 6))
+                return;
+            if (width >= 0f)
+            {
+                var t = dir * width * 0.5f;
+                beginLeft = from + t;
+                beginRight = from - t;
+                endLeft = to + t;
+                endRight = to - t;
+                Prim(beginLeft, beginRight, endRight, endLeft, color, color, color, color);
+            }
+            else
+            {
+                var h = dir * (0.5f * HairlineWidth);
+                Prim(from + h, from - h, to - h, to + h, color, color, color, color);
+            }
+            if (!antialiased)
+                return;
+            float borderSize = FEATHER;
+            if (0f <= width && width < 1f)
+                borderSize *= width;
+            var dir2 = Normalized(diff);
+            var border = dir * borderSize;
+            var border2 = dir2 * borderSize;
+            var clear = Clear(color);
+            Prim(beginLeft, beginLeft + border, endLeft + border, endLeft, color, clear, clear, color);
+            Prim(beginRight, beginRight - border, endRight - border, endRight, color, clear, clear, color);
+            Prim(beginLeft, beginLeft + border2, beginRight + border2, beginRight, color, clear, clear, color);
+            Prim(endLeft, endLeft - border2, endRight - border2, endRight, color, clear, clear, color);
+            Prim(beginLeft, beginLeft + border2, beginLeft + border + border2, beginLeft + border, color, clear, clear, clear);
+            Prim(beginRight, beginRight + border2, beginRight - border + border2, beginRight - border, color, clear, clear, clear);
+            Prim(endLeft, endLeft - border2, endLeft + border - border2, endLeft + border, color, clear, clear, clear);
+            Prim(endRight, endRight - border2, endRight - border - border2, endRight - border, color, clear, clear, clear);
+        }
+
+        /// RendererCanvasCull::canvas_item_add_polyline (one colour), vertex for vertex: a triangle strip through
+        /// each point +- its edge offset times half the width; antialiased (the width compensated first), a feather
+        /// strip FEATHER wide (FEATHER x the width under 1 px) along each side and, unless the polyline is a loop
+        /// (its last point is_equal_approx its first), a feather past each open end. A thin polyline (width < 0)
+        /// is Godot's GL line strip (never antialiased), here a strip HairlineWidth wide.
         void Polyline(IReadOnlyList<Vector2> pts, Color color, float width, bool antialiased)
         {
-            if (pts == null || pts.Count < 2)
+            int n = pts?.Count ?? 0;
+            if (n < 2)
                 return;
+            if (antialiased)
+                width = CompensatedWidth(width);
             if (width < 0f)
-                Strip(pts, color, 0.5f * HairlineWidth, 0f, false);     // thin: Godot warns and draws it plain
-            else if (!antialiased)
-                Strip(pts, color, 0.5f * width, 0f, false);
-            else
-                Strip(pts, color, AaCore(width), AaFeather(width), true);
-        }
-
-        /// RendererCanvasCull::canvas_item_add_polyline: a strip `half` each side of the points (with a feather of
-        /// `feather` beyond that when antialiased), mitred at every corner and, when the last point is the first
-        /// (a loop), at that one too; an open polyline's ends are square (the feather runs on past them).
-        void Strip(IReadOnlyList<Vector2> pts, Color color, float half, float feather, bool antialiased)
-        {
-            int n = pts.Count;
-            bool loop = Offsets(pts, out var firstDir, out var lastDir);
+            {
+                width = HairlineWidth;
+                antialiased = false;
+            }
+            bool loop = EdgeOffsets(pts, out var beginDir, out var endDir);
+            float half = width * 0.5f;
             if (!antialiased)
             {
-                if (!Begin(null, 2 * n, 6 * (n - 1)))
+                if (!Begin(null, 2 * n, 3 * (2 * n - 2)))
                     return;
                 int a = next;
                 for (int i = 0; i < n; i++)
                 {
-                    V(pts[i] + offsets[i] * half, color);
-                    V(pts[i] - offsets[i] * half, color);
+                    var edge = offsets[i] * half;
+                    V(pts[i] + edge, color);
+                    V(pts[i] - edge, color);
                 }
-                for (int i = 0; i + 1 < n; i++)
-                    Quad(a + 2 * i, a + 2 * i + 2, a + 2 * i + 3, a + 2 * i + 1);
+                StripTriangles(a, 2 * n);
                 return;
             }
+            float borderSize = FEATHER;
+            if (width < 1f)
+                borderSize *= width;
             var clear = Clear(color);
-            float outer = half + feather;
-            if (!Begin(null, 4 * n + (loop ? 0 : 8), 18 * (n - 1) + (loop ? 0 : 36)))
+            int middle = loop ? 2 * n : 2 * n + 4, side = loop ? 2 * n : 2 * n + 5;     // each strip's vertices
+            if (!Begin(null, middle + 2 * side, 3 * (middle - 2 + 2 * (side - 2))))
                 return;
-            int b = next;
+            var beginBorder = -beginDir * borderSize;
+            var endBorder = endDir * borderSize;
+            Vector2 first = pts[0], last = pts[n - 1];
+            Vector2 firstEdge = offsets[0] * half, lastEdge = offsets[n - 1] * half;
+            int m = next;
+            if (!loop)
+            {
+                V(first + firstEdge + beginBorder, clear);
+                V(first - firstEdge + beginBorder, clear);
+            }
             for (int i = 0; i < n; i++)
             {
-                V(pts[i] + offsets[i] * outer, clear);
-                V(pts[i] + offsets[i] * half, color);
-                V(pts[i] - offsets[i] * half, color);
-                V(pts[i] - offsets[i] * outer, clear);
+                var edge = offsets[i] * half;
+                V(pts[i] + edge, color);
+                V(pts[i] - edge, color);
             }
-            for (int i = 0; i + 1 < n; i++)
-                for (int k = 0; k < 3; k++)
-                    Quad(b + 4 * i + k, b + 4 * i + 4 + k, b + 4 * i + 5 + k, b + 4 * i + 1 + k);
-            if (loop)
-                return;
-            Cap(b, pts[0], offsets[0], -firstDir * feather, half, outer, clear);
-            Cap(b + 4 * (n - 1), pts[n - 1], offsets[n - 1], lastDir * feather, half, outer, clear);
+            if (!loop)
+            {
+                V(last + lastEdge + endBorder, clear);
+                V(last - lastEdge + endBorder, clear);
+            }
+            StripTriangles(m, next - m);
+            // the left feather (+ the edge offset), then the right one (-): the same strip with the signs turned
+            for (int k = 0; k < 2; k++)
+            {
+                float sign = k == 0 ? 1f : -1f;
+                int s = next;
+                if (!loop)
+                {
+                    V(first + sign * firstEdge + beginBorder, clear);
+                    V(first + sign * firstEdge + beginBorder + sign * (offsets[0] * borderSize), clear);
+                }
+                for (int i = 0; i < n; i++)
+                {
+                    var edge = sign * (offsets[i] * half);
+                    V(pts[i] + edge, color);
+                    V(pts[i] + edge + sign * (offsets[i] * borderSize), clear);
+                }
+                if (!loop)
+                {
+                    // Godot goes back to the edge's corner first (a triangle of no area), so the seam in the end
+                    // corner's quad runs from that corner
+                    var edge = sign * lastEdge;
+                    V(last + edge, color);
+                    V(last + edge + endBorder + sign * (offsets[n - 1] * borderSize), clear);
+                    V(last + edge + endBorder, clear);
+                }
+                StripTriangles(s, next - s);
+            }
         }
 
-        /// An open end's feather: the end's four vertices (from vertex `end` on) carried `ext` further, clear.
-        void Cap(int end, Vector2 p, Vector2 o, Vector2 ext, float half, float outer, Color clear)
-        {
-            var q = p + ext;
-            int c = V(q + o * outer, clear);
-            V(q + o * half, clear);
-            V(q - o * half, clear);
-            V(q - o * outer, clear);
-            for (int k = 0; k < 3; k++)
-                Quad(end + k, c + k, c + k + 1, end + k + 1);
-        }
-
-        /// Godot's polyline directions: every point's offset (its unit normal, at a corner the bisector of the two
-        /// normals times the miter factor, at most MITER_LIMIT); zero-length segments take the direction before
-        /// them. Returns whether the polyline is a loop (Godot: its last point is_equal_approx its first).
-        bool Offsets(IReadOnlyList<Vector2> pts, out Vector2 firstDir, out Vector2 lastDir)
+        /// Each point's edge offset as canvas_item_add_polyline computes it (offsets[i]: an open end's is its
+        /// segment's normal, a corner's compute_polyline_edge_offset_clamped), the direction of the first segment
+        /// (the begin feather runs back along it; zero when the first two points are one) and of the segment into
+        /// the last point (the end feather runs on along it). Returns whether the polyline is a loop.
+        bool EdgeOffsets(IReadOnlyList<Vector2> pts, out Vector2 beginDir, out Vector2 endDir)
         {
             int n = pts.Count;
             if (offsets.Length < n)
                 offsets = new Vector2[Math.Max(n, 2 * offsets.Length)];
             bool loop = IsEqualApprox(pts[0], pts[n - 1]);
-            firstDir = Vector2.zero;
+            // the first and the last segment directions that are not zero
+            var firstDir = Vector2.zero;
             for (int i = 1; i < n; i++)
             {
-                firstDir = Normalized(pts[i] - pts[0]);
+                firstDir = Normalized(pts[i] - pts[i - 1]);
                 if (!IsZeroApprox(firstDir))
                     break;
             }
-            lastDir = Vector2.zero;
+            var lastDir = Vector2.zero;
             for (int i = n - 1; i >= 1; i--)
             {
-                lastDir = Normalized(pts[n - 1] - pts[i - 1]);
+                lastDir = Normalized(pts[i] - pts[i - 1]);
                 if (!IsZeroApprox(lastDir))
                     break;
             }
+            beginDir = endDir = Vector2.zero;
             var prev = Vector2.zero;
             for (int i = 0; i < n; i++)
             {
-                bool first = i == 0, last = i == n - 1;
+                bool isFirst = i == 0, isLast = i == n - 1;
+                // compute_polyline_segment_dir: a zero-length segment takes the direction before it
                 Vector2 dir;
-                if (last)
-                    dir = lastDir;
+                if (isLast)
+                    dir = prev;
                 else
                 {
                     dir = Normalized(pts[i + 1] - pts[i]);
                     if (IsZeroApprox(dir))
                         dir = prev;
                 }
-                if (first && !loop)
+                if (isFirst && loop)
+                    prev = lastDir;
+                else if (isLast && loop)
+                    prev = firstDir;
+                if (isFirst && !loop)
                     offsets[i] = Orthogonal(firstDir);
-                else if (last && !loop)
+                else if (isLast && !loop)
                     offsets[i] = Orthogonal(lastDir);
-                else if (first || last)
-                    offsets[i] = Miter(Orthogonal(lastDir), Orthogonal(firstDir));
                 else
-                    offsets[i] = Miter(Orthogonal(prev), Orthogonal(dir));
+                    offsets[i] = EdgeOffsetClamped(dir, prev);
+                if (isFirst)
+                    beginDir = dir;
+                if (isLast)
+                    endDir = prev;
                 prev = dir;
             }
             return loop;
         }
 
-        /// A corner's offset between the normals of the segment into it and out of it: along their bisector, as far
-        /// as keeps both sides parallel to their segments (1 / cos of half the turn), at most MITER_LIMIT; nothing
-        /// where the polyline turns right back.
-        static Vector2 Miter(Vector2 normalIn, Vector2 normalOut)
+        /// compute_polyline_edge_offset_clamped: at a corner, along the bisector of the two directions, 1 / sin of
+        /// the angle between it and the way in (as far as keeps both sides parallel to their segments), clamped to
+        /// MITER_LIMIT either way; where the polyline runs straight on or turns straight back, the normal of the
+        /// way out, length 1.
+        static Vector2 EdgeOffsetClamped(Vector2 dir, Vector2 prev)
         {
-            var bisector = Normalized(normalIn + normalOut);
-            float d = bisector.x * normalOut.x + bisector.y * normalOut.y;
-            if (!(d > 0f))
-                return Vector2.zero;
-            float k = 1f / d;
-            return bisector * (k < MITER_LIMIT ? k : MITER_LIMIT);
+            float length = 1f;
+            var bisector = Normalized(prev * Length(dir) - dir * Length(prev));
+            float angle = Mathf.Atan2(bisector.x * prev.y - bisector.y * prev.x, bisector.x * prev.x + bisector.y * prev.y);
+            float sin = Mathf.Sin(angle);
+            if (!(Math.Abs(sin) < CMP_EPSILON) && !IsEqualApprox(dir, prev))
+            {
+                length = 1f / sin;
+                length = length < -MITER_LIMIT ? -MITER_LIMIT : length > MITER_LIMIT ? MITER_LIMIT : length;
+            }
+            else
+                bisector = Orthogonal(dir);
+            if (IsZeroApprox(bisector))
+                bisector = Orthogonal(dir);
+            return bisector * length;
+        }
+
+        /// The triangles of a triangle strip of `count` vertices from vertex `start`: k, k + 1, k + 2 for each k
+        /// (every other one turned round, as the GPU draws a strip, so all face the same way).
+        void StripTriangles(int start, int count)
+        {
+            for (int k = 0; k + 2 < count; k++)
+            {
+                if ((k & 1) == 0)
+                    Geometry.AddTriangle(start + k, start + k + 1, start + k + 2);
+                else
+                    Geometry.AddTriangle(start + k + 1, start + k, start + k + 2);
+            }
         }
 
         // ------------------------------------------------------------------------------------------ polygons
@@ -512,7 +619,8 @@ namespace WolfArena.UI
             Vector2 A = c[earV[u]], B = c[earV[v]], C = c[earV[w]];
             // it can happen that the triangle is 1D (line) or 0D (point) => cross product is 0
             float cross = (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x);
-            if (relaxed ? cross < 0f : cross <= 0f)
+            float threshold = relaxed ? -CMP_EPSILON : CMP_EPSILON;
+            if (threshold > cross)
                 return false;
             for (int p = 0; p < n; p++)
             {
@@ -560,6 +668,10 @@ namespace WolfArena.UI
             return Metrics != null && !string.IsNullOrEmpty(text) ? Metrics.StringWidth(fontKind, text, fontSize) : 0f;
         }
 
+        public float FontAscent(string fontKind, int fontSize) => Metrics != null ? Metrics.Ascent(fontKind, fontSize) : 0f;
+
+        public float FontDescent(string fontKind, int fontSize) => Metrics != null ? Metrics.Descent(fontKind, fontSize) : 0f;
+
         /// Font::draw_string / TextLine::draw: `pos` is the left end of the baseline; with a width above 0 a centred
         /// text moves right by floor((width - its width) / 2) and a right-aligned one by width - its width, when it
         /// fits (a text that does not fit is trimmed to the width, which the font layer does: its run keeps Width
@@ -587,27 +699,48 @@ namespace WolfArena.UI
         public void DrawTextureRect(Texture texture, Rect rect, Color modulate)
         {
             if (texture != null)
-                TexQuad(texture, rect, 0f, 1f, 1f, 0f, modulate);
+                TexQuad(texture, rect, 0f, 0f, 1f, 1f, false, false, modulate);
         }
 
-        /// srcRect in the texture's pixels from its top-left corner, as in Godot.
+        /// srcRect in the texture's pixels from its top-left corner, as in Godot; a negative source width or height
+        /// takes the region from srcRect's position on with the absolute size and mirrors it that way (Godot:
+        /// canvas_item_add_texture_rect_region, CANVAS_RECT_FLIP_H / _V toggled).
         public void DrawTextureRectRegion(Texture texture, Rect rect, Rect srcRect, Color modulate)
         {
             if (texture == null || texture.width <= 0 || texture.height <= 0)
                 return;
             float w = texture.width, h = texture.height;
-            TexQuad(texture, rect, srcRect.x / w, 1f - srcRect.y / h, srcRect.xMax / w, 1f - srcRect.yMax / h, modulate);
+            TexQuad(texture, rect, srcRect.x / w, srcRect.y / h, Mathf.Abs(srcRect.width) / w, Mathf.Abs(srcRect.height) / h,
+                srcRect.width < 0f, srcRect.height < 0f, modulate);
         }
 
-        /// A textured quad: the rect's top-left corner samples (u0, vTop) and its bottom-right (u1, vBottom) (Unity's
-        /// v, up), so a negative size mirrors the picture as Godot does.
-        void TexQuad(Texture texture, Rect r, float u0, float vTop, float u1, float vBottom, Color modulate)
+        /// A textured quad of the region (u, v from the texture's top-left corner, Godot's way, and its size) as
+        /// canvas_item_add_texture_rect draws it: the rect keeps its position and takes its absolute size, and a
+        /// negative width or height mirrors the picture that way (CANVAS_RECT_FLIP_H / _V; a mirrored region
+        /// mirrored again is upright): a rect of size (-50, 50) at x 100 covers x 100..150, its picture mirrored.
+        void TexQuad(Texture texture, Rect r, float u, float v, float uw, float vh, bool flipH, bool flipV, Color modulate)
         {
+            if (r.width < 0f)
+            {
+                r.width = -r.width;
+                flipH = !flipH;
+            }
+            if (r.height < 0f)
+            {
+                r.height = -r.height;
+                flipV = !flipV;
+            }
+            // Unity's v runs up from the texture's bottom
+            float uLeft = u, uRight = u + uw, vTop = 1f - v, vBottom = 1f - (v + vh);
+            if (flipH)
+                (uLeft, uRight) = (uRight, uLeft);
+            if (flipV)
+                (vTop, vBottom) = (vBottom, vTop);
             Begin(texture, 4, 6);
-            int a = V(r.position, modulate, new Vector2(u0, vTop));
-            V(new Vector2(r.xMax, r.y), modulate, new Vector2(u1, vTop));
-            V(new Vector2(r.xMax, r.yMax), modulate, new Vector2(u1, vBottom));
-            V(new Vector2(r.x, r.yMax), modulate, new Vector2(u0, vBottom));
+            int a = V(r.position, modulate, new Vector2(uLeft, vTop));
+            V(new Vector2(r.xMax, r.y), modulate, new Vector2(uRight, vTop));
+            V(new Vector2(r.xMax, r.yMax), modulate, new Vector2(uRight, vBottom));
+            V(new Vector2(r.x, r.yMax), modulate, new Vector2(uLeft, vBottom));
             Quad(a, a + 1, a + 2, a + 3);
         }
 
@@ -670,6 +803,18 @@ namespace WolfArena.UI
             Geometry.AddTriangle(a, c, d);
         }
 
+        /// One of Godot's four-point primitives (CommandPrimitive) as its GLES3 renderer draws it: triangles 0 1 2
+        /// and 0 2 3.
+        void Prim(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, Color c0, Color c1, Color c2, Color c3)
+        {
+            int a = V(p0, c0);
+            V(p1, c1);
+            V(p2, c2);
+            V(p3, c3);
+            Geometry.AddTriangle(a, a + 1, a + 2);
+            Geometry.AddTriangle(a, a + 2, a + 3);
+        }
+
         void Refuse(ref bool logged, string what)
         {
             Errors++;
@@ -683,6 +828,9 @@ namespace WolfArena.UI
 
         /// Godot's Vector2::orthogonal(): (y, -x).
         static Vector2 Orthogonal(Vector2 v) => new Vector2(v.y, -v.x);
+
+        /// Godot's Vector2::length().
+        static float Length(Vector2 v) => Mathf.Sqrt(v.x * v.x + v.y * v.y);
 
         /// Godot's Vector2::normalized() (zero stays zero).
         static Vector2 Normalized(Vector2 v)

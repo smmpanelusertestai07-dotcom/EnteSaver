@@ -8,7 +8,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROPS = os.path.normpath(os.path.join(HERE, '..', '..', 'assets', 'props'))
 OUT = os.path.join(HERE, 'manifest.json')
 # Triangle budgets, the same as each build_*.py passes to report().
+# Guns: rifles, shotguns and snipers 3000, SMGs 2000, handguns 1200 (the M1917 is a handgun with its kit).
 BUDGET = {'weapon_ar': 3000, 'weapon_smg': 2000, 'weapon_sg': 3000, 'weapon_pistol': 1200, 'weapon_sniper': 3000,
+          'weapon_lever': 3000, 'weapon_ak': 3000, 'weapon_groza': 3000, 'weapon_bizon': 2000, 'weapon_m1917': 1200,
+          'weapon_sks': 3000, 'weapon_kar98k': 3000, 'weapon_sidearm': 1200,
           'medkit': 600, 'grenade': 500, 'shield_wall': 2000,
           'container': 2000, 'container_40': 3600, 'container_open': 3200, 'crate': 400, 'wall_bay': 1600,
           'wall_column': 120, 'rollup_door': 900, 'roof_truss': 1600, 'lamp_tube': 260, 'barrel': 360,
@@ -131,19 +134,26 @@ def main():
         description='Arena props & weapons for the Godot 4 1v1 Lone Wolf shooter. All values in meters, Godot axes '
                     '(+Y up, -Z forward, +X right) = glTF axes. Blender (x,y,z) -> Godot (x, z, -y).',
         conventions=dict(
-            weapons='Origin = right-hand pistol-grip point (centre of the grip). Barrel points -Z (Godot forward), top +Y. '
-                    'Marker nodes: "Muzzle" = barrel tip; "LeftHand" = support-hand point (AR: centre of handguard just '
-                    'behind the hand-stop; SMG: front grip; SG: centre of the pump; pistol: on the grip, offset 1.2 cm to '
-                    'the left/1 cm down; sniper: forend).',
+            weapons='One GLB per gun (weapon_<id>, scripts/weapons.gd DEFS model), built by build_<id>.py with gunlib.py. '
+                    'Origin = right-hand grip point (centre of the pistol grip, or of the wrist of a stock without one). '
+                    'Barrel points -Z (Godot forward), top +Y. One mesh, one material "Gun" (a palette atlas, embedded: '
+                    'one draw call). Marker nodes: "Muzzle" = barrel tip; "LeftHand" = the support palm point the game '
+                    'puts the left palm on (scripts/gun_hold_ik.gd): about 2.4 cm left of and 3 cm below the '
+                    'handguard or foregrip it holds, within an arm\'s reach of the grip (<= ~0.30 m ahead); on a '
+                    'handgun round the firing hand.',
             props='Origin at bottom centre (Y=0 is the floor) unless noted: lamp_tube hangs from its ceiling hook (origin; '
                   'the fixture reaches down to Y=-1.2), roof_truss = centre of the bottom chord underside, rollup_door and '
                   'fire_cabinet = bottom centre on the wall (mounting) plane. Front faces -Z (Blender +Y) where it matters: '
                   'shield convex side, wall_bay inner face, rollup_door, fire_cabinet. Container doors are at +X '
                   '(container_open: open at both ends, door leaves folded back against the side walls).',
-            uv='UV0 = world-space box projection, 1 UV unit = 1 m, for tileable textures by material name.',
+            uv='UV0 = world-space box projection, 1 UV unit = 1 m, for tileable textures by material name; '
+               'guns: every face on its palette swatch\'s centre (gunlib.py).',
             shading='Smooth shading with sharp edges > ~60 deg and weighted (face-area) custom normals; bevels applied.'),
         assets={})
     for name in ORDER:
+        if not os.path.exists(os.path.join(PROPS, name + '.glb')):
+            print(f"{name:14s} MISSING (not built yet)")
+            continue
         info = analyse(name)
         manifest['assets'][name + '.glb'] = info
         flag = 'ok' if info['within_budget'] else 'OVER'

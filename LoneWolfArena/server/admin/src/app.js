@@ -14,9 +14,9 @@ import UI_FONT from '../../dl/site/rajdhani-700.woff2';
 import { HttpError, body, fail, guard, json, notFound, respond, secretOf, within } from './http.js';
 import { endSession, login, logout, logoutAll, me, passwordCheck, passwordSet, sessionOf, sessions } from './session.js';
 import { bonusAll, bonusPreview, home } from './home.js';
-import { answer, withdrawals } from './withdrawals.js';
+import { answer, bounced, claim, withdrawals } from './withdrawals.js';
 import { block, coins, remove, unblock, user, users } from './users.js';
-import { ledger, orders } from './books.js';
+import { ledger, orders, refundUpi } from './books.js';
 import { refundRoom, rooms } from './rooms.js';
 import { getSettings, resetSetting, setSetting } from './runtime.js';
 import { log } from './log.js';
@@ -44,7 +44,9 @@ const API = new Map([
   ['GET bonus/preview', [bonusPreview]],
   ['POST bonus', [bonusAll]],
   ['GET withdrawals', [withdrawals]],
+  ['POST withdrawals/claim', [claim]],
   ['POST withdrawals/answer', [answer]],
+  ['POST withdrawals/bounced', [bounced]],
   ['GET users', [users]],
   ['GET user', [user]],
   ['POST user/coins', [coins]],
@@ -53,6 +55,7 @@ const API = new Map([
   ['POST user/delete', [remove]],
   ['GET ledger', [ledger]],
   ['GET orders', [orders]],
+  ['POST orders/upi_refunded', [refundUpi]],
   ['GET rooms', [rooms]],
   ['POST rooms/refund', [refundRoom]],
   ['GET settings', [getSettings]],

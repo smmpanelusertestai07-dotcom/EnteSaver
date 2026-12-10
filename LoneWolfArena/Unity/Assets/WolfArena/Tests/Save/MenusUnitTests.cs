@@ -3,8 +3,7 @@
 // OPPONENT LEFT flag through a save and a load, and WARDROBE's poses. Its other cases (PUBLIC rooms, CREATE) are the
 // relay, social and ui lanes'; _poses' last check, that every LOBBY_POSES clip is one of CharacterModel's
 // LOBBY_GESTURES, is the world lane's (character_model.gd is deferred until the pin passes the hero merge, PLAN 0.2).
-// Game is a GameState as the test run has the autoload (Autoload). They need the foundation lane's GDict, GV,
-// GodotJson and GStr (Runtime.NeedProfile).
+// Game is a GameState as the test run has the autoload (Autoload).
 using System.Collections.Generic;
 using NUnit.Framework;
 using WolfArena.Core;
@@ -24,7 +23,6 @@ namespace WolfArena.Save.Tests
         public void HistoryLeftByThem()
         {
             // menus_unit.gd _history_left_by_them, check for check.
-            Runtime.NeedProfile();
             var godot = new Autoload();
             GameState game = godot.Game;
             game.Profile = GameState.DefaultProfile();
@@ -57,7 +55,6 @@ namespace WolfArena.Save.Tests
         public void Poses()
         {
             // menus_unit.gd _poses, check for check, but for its last (CharacterModel.LOBBY_GESTURES: the world lane's).
-            Runtime.NeedProfile();
             GameState game = new Autoload().Game;
             GDict d = GameState.DefaultProfile();
             Assert.That(Text(d["lobby_pose"], "") && Text(d["victory_pose"], ""), "no pose chosen by default (random)");

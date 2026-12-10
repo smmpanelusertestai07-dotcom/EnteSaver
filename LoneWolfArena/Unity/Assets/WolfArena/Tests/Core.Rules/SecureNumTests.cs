@@ -1,9 +1,12 @@
-// Foundation lane: WolfArena.Core.Rules.SecureNum (scripts/secure_num.gd at the pin 19eeff1). The Godot game's own
-// checks of it are tests/run_tests.gd _test_guard's first four (its speed and signed-profile checks are the data lane's
-// GuardTests and GuardDictTests, its name and profile checks GameState's); tests/match_unit_check.gd has none (its
-// cases are arena.gd's match_over_after and final_from, Bot.DIFF, the HUD's banners, HudLayout and LobbyFriends).
-// The rest checks the C# side: where the Guard comes from, what each call draws, what it costs, and the Godot
-// behaviours the port keeps on purpose (Goldens/Rules/secure_num.json has them all, SecureNumGoldenTests).
+// Foundation lane: WolfArena.Core.Rules.SecureNum (scripts/secure_num.gd at 4469e3c, with the Godot game's two fixes
+// after the pin 19eeff1, db1e007 and 4469e3c, that the integrator had ported before the pin moves). The Godot game's
+// own checks of it are tests/run_tests.gd _test_guard's SecureNum checks at 4469e3c: its first four, the loop over
+// starting values and bits of the stored word, the range's two ends, a NaN and an infinity (its speed and
+// signed-profile checks are the data lane's GuardTests and GuardDictTests, its name and profile checks GameState's);
+// tests/match_unit_check.gd has none (its cases are arena.gd's match_over_after and final_from, Bot.DIFF, the HUD's
+// banners, HudLayout and LobbyFriends). The rest checks the C# side: where the Guard comes from, what each call
+// draws, what it costs, and the Godot behaviours the port keeps on purpose (Goldens/Rules/secure_num.json has them
+// all, SecureNumGoldenTests).
 using System;
 using System.Globalization;
 using NUnit.Framework;
@@ -48,6 +51,50 @@ namespace WolfArena.Core.Rules.Tests
             Near(n.Value(), 0.0, "tampered secure number reads as 0");
             Assert.That(guard.Flags.Contains("memory"), "tampering is flagged");
             guard.Flags.RemoveRange(flagsBefore, guard.Flags.Count - flagsBefore);    // Guard.flags.resize(flags_before)
+            // db1e007: every bit of the stored word counts, from any value (0 included).
+            foreach (double start in new[] { 200.0, 0.0, -50.0 })
+            {
+                foreach (long bit in new long[] { 0, 31, 61, 62, 63 })
+                {
+                    var m = new SecureNum(start);
+                    m.Enc ^= 1L << (int)bit;                   // m.set("_enc", int(m.get("_enc")) ^ (1 << bit))
+                    Near(m.Value(), 0.0,
+                         GStr.Format("secure number %s with bit %d of its word changed reads as 0", start, bit));
+                    Assert.That(guard.Flags.Contains("memory"),
+                                GStr.Format("secure number %s: a change of bit %d is flagged", start, bit));
+                    guard.Flags.RemoveRange(flagsBefore, guard.Flags.Count - flagsBefore);
+                }
+            }
+            var top = new SecureNum(1.0e6);
+            Near(top.Value(), 1.0e6, "the largest secure number keeps its value");
+            top.SetValue(-1.0e9);
+            Near(top.Value(), -1.0e6, "a secure number below the range is stored as the lowest");
+            Assert.That(guard.Flags.Count == flagsBefore, "the range's own ends are never flagged");
+            // 4469e3c: a NaN and an infinity are stored as numbers the range holds.
+            top.SetValue(GMath.NAN);
+            Near(top.Value(), 0.0, "a NaN is kept as 0 on any CPU");
+            Near(new SecureNum(GMath.INF).Value(), 1.0e6, "an infinity is kept as the range's end");
+            Assert.That(guard.Flags.Count == flagsBefore, "a NaN or an infinity is never flagged as an edit");
+        }
+
+        [Test]
+        public void SetValuesWordsStayWithinRawMax()
+        {
+            // secure_num.gd's RAW_MAX, "the largest stored number set_value can make (1e6 in thousandths)": the clamp's
+            // two ends are the range's own, and they read back unflagged.
+            Assert.That(SecureNum.RAW_MAX, Is.EqualTo(1000000000L));
+            double aboveTheClamp = BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(1.0e6) + 1);
+            foreach (double v in new[] { 1.0e6, aboveTheClamp, 1.0e6 + 1.0, 1.0e300, double.PositiveInfinity })
+            {
+                var n = new SecureNum(v);
+                Assert.That(n.Enc ^ n.Mask, Is.EqualTo(SecureNum.RAW_MAX), GStr.Format("%s is kept as the largest", v));
+                Assert.That(n.Value(), Is.EqualTo(1.0e6));
+                var m = new SecureNum(-v);
+                Assert.That(m.Enc ^ m.Mask, Is.EqualTo(-SecureNum.RAW_MAX), GStr.Format("%s is kept as the lowest", -v));
+                Assert.That(m.Value(), Is.EqualTo(-1.0e6));
+            }
+            Assert.That(guard.Flags, Is.Empty, "the range's own ends are never flagged");
+            Assert.That(log.Take(), Is.Empty);
         }
 
         [Test]
@@ -138,29 +185,50 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
-        public void NaNIsKeptAsGodotsX86BuildKeepsIt()
+        public void ANaNIsKeptAsZeroOnEveryCpu()
         {
-            // clampf lets NaN through and int() of NaN is INT64_MIN on x86-64 (GMath's one answer everywhere; an ARM
-            // phone's Godot would keep 0): NaN reads back as INT64_MIN / 1000, with no flag.
-            Assert.That(new SecureNum(GMath.NAN).Value(), Is.EqualTo(long.MinValue / 1000.0));
-            Assert.That(new SecureNum(double.NaN).Value(), Is.EqualTo(long.MinValue / 1000.0), "a negative NaN alike");
-            Assert.That(guard.Flags, Is.Empty);
+            // secure_num.gd set_value (4469e3c): "A NaN (a bad sum somewhere) is kept as 0 on every CPU, as an ARM
+            // phone's int() keeps it: an x86 CPU's int() would give the lowest int, which value() reads as an edit."
+            // is_nan comes before the clamp (clampf lets a NaN through), so a NaN of either sign and any payload is
+            // stored as the word 0 and reads 0.0, unflagged, and GMath.Roundi (x86's int()) never sees one. Here
+            // GDScript's NAN, the negative one (double.NaN), a signalling one and one with every bit set.
+            var nans = new[]
+            {
+                GMath.NAN, double.NaN, BitConverter.Int64BitsToDouble(0x7FF0000000000001L),
+                BitConverter.Int64BitsToDouble(-1L),
+            };
+            foreach (double nan in nans)
+            {
+                Assert.That(double.IsNaN(nan));
+                var n = new SecureNum(nan);
+                Assert.That(n.Enc ^ n.Mask, Is.EqualTo(0L), "a NaN's word");
+                double v = n.Value();
+                Assert.That(v == 0.0 && !double.IsNegative(v), "a NaN reads back as 0.0");
+                n.SetValue(200.0);
+                n.SetValue(n.Value() + nan);                    // fighter.gd's hp -= damage, with a bad damage
+                Assert.That(n.Enc ^ n.Mask, Is.EqualTo(0L), "a bad sum's word");
+                Assert.That(n.Value(), Is.EqualTo(0.0));
+            }
+            Assert.That(guard.Flags, Is.Empty, "a NaN is never flagged as an edit");
+            Assert.That(log.Take(), Is.Empty);
+            Assert.That(guard.Masks, Is.EqualTo(3 * nans.Length), "each write draws one mask; no reset after a read");
         }
 
         [Test]
         public void ReadingAndWritingAllocateNothing()
         {
             // HP, ammo and item counts are read every frame (AGENTS.txt: per-frame code allocates nothing).
+            // Allocations.AssertNone runs the reads and writes twice: the first makes what is made once (the JIT's
+            // work); the second must allocate nothing, under dotnet and in Unity's Editor alike.
             var n = new SecureNum(200.0);
             double sum = 0.0;
-            for (int i = 0; i < 100; i++)
-                sum += Touch(n);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1000; i++)
-                sum += Touch(n);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.That(allocated, Is.EqualTo(0L), "bytes allocated by 1000 reads and writes");
-            Assert.That(sum, Is.Not.NaN);
+            Allocations.AssertNone("1000 reads and writes", () =>
+            {
+                for (int i = 0; i < 1000; i++)
+                    sum += Touch(n);
+            });
+            Assert.That(sum, Is.EqualTo(2 * 1000 * 200.0), "every read gave the number back");
+            Assert.That(guard.Flags, Is.Empty);
         }
 
         static double Touch(SecureNum n)

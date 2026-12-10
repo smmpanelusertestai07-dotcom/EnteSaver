@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using NUnit.Framework;
 using WolfArena.Core;
 
 namespace WolfArena.Save.Tests
@@ -195,68 +194,5 @@ namespace WolfArena.Save.Tests
 
         static string Name(string userPath) =>
             userPath.StartsWith("user://", StringComparison.Ordinal) ? userPath.Substring(7) : userPath;
-    }
-
-    /// The parts of the foundation lane's Godot runtime (GDict, GV, GodotJson, GStr, GMath, Pcg32) the save code runs
-    /// on. While this branch has only the contract's stubs, a test that needs one is skipped with that reason
-    /// (Ignore), and it runs as it is once that part is merged. Each test asks only for what its code uses, so a part
-    /// merged before the others runs its tests at once: the foundation lane's GDict, GV, GodotJson and GStr came
-    /// before its GMath and Pcg32, and with them the ReadJson, WriteJson and signed-dictionary proofs (NeedJson) and
-    /// the profile (NeedProfile) run while the settings tests (Need: the settings sanitizer clamps with GMath) and
-    /// RandomName's (NeedRng) wait. No Save test is skipped once all are merged. Only a stub
-    /// (NotImplementedException) skips: a merged part that misbehaves fails its tests.
-    internal static class Runtime
-    {
-        /// GDict and GodotJson: CarryOver.ReadJson, GameState.WriteJson, Guard's signed dictionaries.
-        public static void NeedJson() => Need("GDict and GodotJson", ProbeJson);
-
-        /// GDict, GV, GodotJson and GStr: GameState's profile (read, verified, migrated and sanitized with GV and
-        /// GStr, signed and written). The profile half clamps without GMath, so it runs while GMath waits.
-        public static void NeedProfile() => Need("GDict, GV, GodotJson and GStr", () =>
-        {
-            ProbeJson();
-            GV.Int(GV.Float(GV.Str(1L)));
-            GV.Truthy(new GDict());
-            GStr.Substr(GStr.StripEdges(GStr.ToUpper(" probe ")), 0, 2);
-            GStr.Format("%02d", 7L);
-        });
-
-        /// Godot's global random numbers (Pcg32.Global: seed(), pick_random, randi_range): GameState.RandomName.
-        public static void NeedRng() => Need("Pcg32", () => Pcg32.Global.Randi());
-
-        /// All four: GameState's settings (read, migrated with GV, sanitized with GMath, written).
-        public static void Need() => Need("GDict, GV, GodotJson and GMath", () =>
-        {
-            ProbeJson();
-            var probe = new GDict();
-            GV.TypeOf(probe);
-            GV.IsNum(1L);
-            GV.Int(GV.Float(1L));
-            GV.Str("probe");
-            GV.Truthy(true);
-            GMath.Clampi(GMath.Roundi(1.5), 0, 2);
-            GMath.Clampf(1.0, 0.0, 2.0);
-        });
-
-        static void Need(string what, Action probe)
-        {
-            try
-            {
-                probe();
-            }
-            catch (NotImplementedException)
-            {
-                Assert.Ignore("waits for the foundation lane's " + what + " (contract stubs on this branch)");
-            }
-        }
-
-        static void ProbeJson()
-        {
-            var probe = new GDict();
-            probe["probe"] = 1L;
-            GodotJson.Stringify(probe, "\t");
-            GodotJson.ParseString("{}");
-            GodotJson.TryParse("{}", out object _, out int _, out string _);
-        }
     }
 }

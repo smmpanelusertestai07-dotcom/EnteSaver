@@ -304,14 +304,27 @@ listed here. If a part needs something new from the core, add it in its own file
   (kept as `last_hit_cause`; the kill feed then reads FRAG). `Player.drawn_position()`: where the
   body is drawn this frame (between the last two physics ticks at 90 / 120 FPS; the camera and the
   own model follow it).
-- `Weapons.HELMET_REDUCTION` / `VEST_REDUCTION` (Lv2 armour; show level 2 icons)
+- `Weapons.HELMET_REDUCTION` / `VEST_REDUCTION` (Lv2 armour: 0.45 / 0.5; show level 2 icons)
 
 ## Weapons (scripts/weapons.gd)
 - `Weapons.DEFS[id]` with `name`, `class` (AR/SMG/SG/PISTOL/SNIPER/MELEE), `icon` (texture name in
-  res://assets/ui/icons/, e.g. "weapon_ar"; missing icons fall back to the AR), `mag`, `reserve`,
+  res://assets/ui/icons/, e.g. "weapon_ar"; missing icons fall back to the AR), `model` (the GLB in
+  res://assets/props/; every gun its own, weapon_<id>: `Weapons.models()` / `icons()` over
+  `gun_ids()` = PICKABLE + the sidearm, loaded by the boot screen and the HUD), `mag`, `reserve`,
   `crosshair` ("ring" | "wide" | "dot"), `scope`, `auto`. `Weapons.PICKABLE` = pick-grid order.
-  Movement by class: `Weapons.CLASS_MOVE` / `move_mult(def)` x `Fighter.RUN_SPEED` etc. (the rifle's
-  speeds): fists 1.15, SMG 1.06, rifle and pistol 1.0, shotgun 0.97, marksman 0.95, sniper 0.92.
+  Movement: `Weapons.move_mult(def)` x `Fighter.RUN_SPEED` etc. (the rifle's speeds), players and
+  bots alike: each gun its own `move` (its MOVEMENT SPEED bar), at most `Weapons.GUN_MOVE_MAX` 1.06;
+  a weapon without one (the fists) its class's `Weapons.CLASS_MOVE` (MELEE 1.15).
+- The guns' numbers and the pick's STAT PANEL (design/WEAPONS.txt: gun by gun, the public values
+  and the scales): `Weapons.STATS` (the eight stats in order), `Weapons.stat_bars(id)` /
+  `stats_of(def)` -> {stat: 0..100 on fixed scales (`DAMAGE_CURVE`, `RATE_CURVE`), "MAGAZINE":
+  rounds}, `magazine_text(id)` ("30", "5 -> 7"), DEFS' `attach` (the fixed kit) and `mag_base` (the
+  bare gun's rounds with a MAGAZINE), `ATTACH_EFFECT` / `attach_effect(attachment, id)` (a chip's
+  line and the numbers it lies in). HudPanels draws them (`stats_rect()`, `stat_rect(i)`,
+  `stats_h()`: 0 for the side that only watches). `Weapons.NUMBERS_V`: the version of the numbers
+  that decide a hit; phones play only with the same one (`Cloud.same_numbers` on the room
+  handshake's "wv", `Lan.PROTOCOL`, the QUICK MATCH kinds `Cloud.SEEK_KIND` / `GSEEK_KIND`;
+  `Cloud.numbers_clash`: the player whose build has other numbers, the lobby's ANOTHER VERSION).
 - The kit (`Fighter.set_loadout(gun_id)`, every mode): `weapons` = [the gun, fists, the sidearm],
   indexes `Weapons.GUN` 0, `FISTS` 1, `SIDE` 2 (the fists stay at 1 so an older build reads the gun
   and the fists; it shows index 2 as the fists). `Weapons.SIDEARM` = "sidearm" (WREN 9, not in
@@ -325,6 +338,15 @@ listed here. If a part needs something new from the core, add it in its own file
   (lobby_hip, lobby_shift, lobby_look clips), and with cheer the victory clip now and then; it ends
   on `play_victory(clip := "victory")` / `play_death` / `revive`. `AimSpineModifier`: `pitch` +
   `kick` about `axis_world` on the spine, then `twist` about world up on chest, neck and head.
+  `GunHoldIK` (after it; `hold_ik`): both hands on the gun where the aim put it (`gun_pose()`, kept
+  in `hold_xf` for placing the gun): the right arm moves the firing hand's knuckles onto the pistol
+  grip (`GunHoldIK.KNUCKLES`, the same for every model: the grip is each model's origin), the left
+  arm turns the support palm to what it holds (`palm_face()`) and lays it on the model's LeftHand
+  marker (`palm_goal()`; `support_local`), two bones each in closed form; the hands' measures come
+  from the rig's finger roots (`index1_*`, `pinky1_*`). Eased off (`weight`) while the hands are busy
+  (reload, heal, swap, the flinch), the gun is carried low or in a sprint, and with no gun.
+  `equip_weapon(model_name)` reads the model's Muzzle and LeftHand markers
+  (`CharacterModel.gun_marker(inst, name)`, INF if missing); `play_swap(model_name, seconds)`.
 - Clips (`CharacterModel.EXTRA_GLBS` merged into the character's player, loaded once and preloaded
   by the boot screen): anims_extra.glb (tools/character/anim_extra.py) and anims_extra2.glb
   (tools/anim/anim_extra2.py, Blender 4.5, our own keyframes). Hip carry: standing with a gun, the
@@ -1278,12 +1300,14 @@ ROUND 8 - OUT OF THE MATCH
   so no row of before the break stays), and from `refresh_rooms()`.
   kept = the PUBLISH carried the RETAIN flag (the relay's stored copy at SUBSCRIBE) or came within
   KEPT_WINDOW_MS 2500 of the SUBSCRIBE. Card (`NetRooms.card_json(fields, id, pk, ts, key)`): {"t":
-  "room", "v": 1, "sv": NetRooms.SIGNS 2, "id", "pk", "host", "name", "size" 1|2|4, "filled",
+  "room", "v": 1, "sv": NetRooms.SIGNS 3, "id", "pk", "host", "name", "size" 1|2|4, "filled",
   "total" = 2 x size, "rules" (two summary tags, <= 48), "pw" (bool: a password is needed; the
   password never leaves the host), "code" (6 digits), "ts", "sig"}; sig = RSA-SHA256 over
   `NetRooms.card_text(d)` = "room|id|name|host|size|filled|total|rules|pw 1/0|code|ts" with the
   host's player key (the signed text is 1.10's; "sv" is outside it: 1.10.x cards have none and
-  read as sv 1 = a host that signs neither its join answers nor its room's messages). The Privacy
+  read as sv 1 = a host that signs neither its join answers nor its room's messages; sv 2 = a host
+  that signs them, 1.11.0 to 1.13.0; sv 3 = 1.14.0 on, whose answers and roster also say its gun
+  numbers "wv", design/GROUPS.txt; a card below SIGNS is another version's: UPDATE). The Privacy
   Notice's room sentence lists what the card shows, "sv" as the version of the room messages the
   game uses (tests/login_check.gd holds the two together). THE EXTENSION (1.12 hosts; an older
   reader ignores it and checks "sig" as before): "rr" (RoomRules.text: the list's RULES SHEET),
@@ -1561,7 +1585,7 @@ Lobby announce ("hi" on ROOT/lobby): {"t", "id", "name", "bundle", "pk", "im"?, 
   the name saved with the friend (never the announced one), "ts" 0, at most 1 a second ("hi-old" + id), until
   that friend's first signed announce this run (Cloud._hello_signers): a friend who has not updated shows and
   can be challenged and invited; a made-up one can only make that friend look online or IN A MATCH.
-DUO / SQUAD search ("gseek2", Cloud.GSEEK_KIND, on ROOT/mm/g<size>): signed, a fresh word against recorded ones, a silent host
+DUO / SQUAD search ("gseek3", Cloud.GSEEK_KIND, on ROOT/mm/g<size>): signed, a fresh word against recorded ones, a silent host
   skipped: design/GROUPS.txt section 2 (Matchmaking). Cloud.gseek_text, _mm_hears(id), _mm_word_ok(word),
   _mm_snub(id, now); consts MM_DECIDE_MS, MM_NONCE_S, MM_SNUB_MAX_MS. search_found counts this unit and the
   units that hear it.
@@ -1573,7 +1597,7 @@ Group room (ROOT/g/<gid>): the leader signs every message ("sg"), members check 
   a friend listed from an unsigned announce, _old_friend_hello, has "ts" 0 and names no key: it signs nothing).
   The group's voice topic carries tags of pair keys given in a signed "gvk" (Cloud._gvk_tick, _on_gvk, _gv_tag,
   _gv_tag_ok, gv_text): design/GROUPS.txt section 2.
-QUICK MATCH and the two-phone team search ("seek2", Cloud.SEEK_KIND, on ROOT/mm/seek, ROOT/mm/t<size>): {"t", "id", "pk", "saw":
+QUICK MATCH and the two-phone team search ("seek3", Cloud.SEEK_KIND, on ROOT/mm/seek, ROOT/mm/t<size>): {"t", "id", "pk", "saw":
   [id + the word that seeker said], "c": own word (changes every MM_NONCE_S), "ts": unix ms, "sig"}, signed over
   Cloud.seek_text(id, team (0 the 1 vs 1), saw, c, ts). Cloud._on_seek takes only a signed one newer than that
   seeker's last (one check a second per heard seeker, new ones share a budget; up to 2048 bytes) and
@@ -1588,8 +1612,10 @@ QUICK MATCH and the two-phone team search ("seek2", Cloud.SEEK_KIND, on ROOT/mm/
   tells a timeout from a decline, and NetMatch.skip_ms(id, unanswered) skips a seeker SNUB_MS (15 s) after a no,
   SILENT_MS (60 s) the first time it did not answer, SILENT_AGAIN_MS (5 min) each further time (NetTeamMatch:
   SILENT_MS). Builds up to 1.11.0 say "seek" / "gseek", unsigned: this build does not hear those, and its
-  own kinds ("seek2" / "gseek2") are not heard by them (they would count this build's players as found and
-  challenge them, and never get a match): the two kinds search side by side, each keeps searching.
+  own kinds are not heard by them (they would count this build's players as found and challenge them, and
+  never get a match): the kinds search side by side, each keeps searching. Builds 1.12.0 and 1.13.0 say
+  "seek2" / "gseek2" and have the gun numbers before (Weapons.NUMBERS_V): this build's "seek3" / "gseek3"
+  and theirs never find each other either.
 Friend requests and answers ("frq" / "fra"): one signed message, Cloud.waiting_msg(kind, to) = {"t", "from", "to",
   "name", "pk", "ts", "sig" over waiting_text}. Cloud._publish_waiting keeps it on the relay (retained, ROOT/fr or
   ROOT/fa) and sends the same to the inbox of a listed player; Cloud._on_waiting checks both the same way. An
@@ -1761,6 +1787,68 @@ Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite
   paid / failed / expired. BACK and CANCEL only close it; the orders are kept (ORDER_PATH, up to
   10, a day) and asked about at the app's start and on the COINS page (`check_orders`). Bought
   coins go into the one balance (`coins`) and can pay entry fees (1.13.0).
+  The server credits a payment by itself (its webhook, these reads and its cron: SERVER.txt BUY
+  COINS, THE ORDER CHECKS), also after the game took an order's word as final. API additions
+  (MONEY_AUTO step 2; a game that does not read them works as before): GET /v1/buy/<oid> and
+  /v1/tx `orders[]` carry `reason`, the order's state in plain English ("Waiting for your
+  payment.", "QR expired. If you paid, your coins are added by themselves within a day.", "You paid
+  <rupee sign>9.00 instead of <rupee sign>10.00: 9 coins added for what you paid.", ...; ready to
+  show as text);
+  `coins` and `inr` of a paid order are what was credited and paid (another amount than the price
+  is credited for what was paid); `state` keeps its words (pending, paid, failed, expired), and a
+  closed unpaid order reads expired. Since step 5 (MONEY_AUTO D13) an order paid after its account
+  was deleted, which the owner then refunded by UPI, reads failed (final in every version; its
+  reason: "Paid after this account was deleted, so no coins were added. The money is refunded to
+  the UPI account that paid."); one the owner has not refunded yet is credited by the hello that
+  makes that account again (the same phone, the same id) while the server's CREDIT_ON_RETURN is on
+  and was on when the payment came: that answer's `coins` and `bought` include it, the order reads
+  paid and the ledger has its row "Coins bought (UPI <rupee sign><paid>)"; any other reads failed
+  too (reason: "Paid after this account was deleted, so no coins were added. Wolf Arena sends the
+  money back to the UPI account that paid."). No phone reads the word orphan any more (review,
+  9 Dec 2026; before it, a phone that came back read orphan, which 1.12-1.14 show as not paid
+  yet). POST /v1/buy answers
+  502 "pay" (PAYMENT SERVICE BUSY, TRY AGAIN) also when TranzUPI's payment page gave no QR within
+  6 s; such an order is never listed or counted. Not to 1.12.x (the `ver` of its hello): it still
+  gets 200 with qr_svg "" and pay_url for its OPEN PAYMENT PAGE, the order open as any other.
+- PAID ROOMS AND WITHDRAWALS, API additions (MONEY_AUTO step 3; SERVER.txt START, DECIDING A
+  CHALLENGE, POST /v1/withdraw; a game that does not use them works as before):
+  POST /v1/t/<tid>/start sent again by the host with the same roster and teams answers as the
+  first time ({pot, coins, win_coins} now; nothing taken again), so a START without an answer can
+  be sent again; another roster is 409 "state" as before. A started match nobody entered (no beat
+  since START, no report) is refunded 5 minutes after START: "Refund: <room> (match did not
+  start)". Since step 4 (MONEY_AUTO R9, the owner agreed on 6 Dec; changed by the review, 9 Dec),
+  in a match one roster player or more never entered while the others did, a report waits until 5
+  minutes after START (POST /v1/t/<tid>/result answers settled false, as it already could); then
+  each missing player counts as a vote for his own team against the other team, and the votes of
+  those who entered decide; when they cannot (1v1 always), the match is void, everybody refunded,
+  the host fee too: outcome why 'noshow', "Refund: <room> (a player did not join the match)". A
+  beat or report of the missing player before that puts it in the match (the votes decide). No game
+  reads `why`: every version's results screen shows a refund (outcome win_team -1) as such (1.12 and
+  1.13 "REFUNDED <n> COINS", 1.14 "ENTRY FEE <n> REFUNDED"), 1.13 and later show the reason in
+  TRANSACTIONS (whole within the 64 characters 1.13 keeps for every default room name), 1.12 the
+  kind's word REFUND. POST /v1/withdraw takes an optional `op` (16..64 of A-Z a-z 0-9 _ -; one per
+  request, kept until it is answered): the same op again answers that request and takes nothing (409
+  "op" with another UPI ID or amount); its answer carries `until` (unix ms: when the request comes
+  back by itself) and its note says it. /v1/tx rows[].withdrawal of a waiting request (state
+  requested) also carries `until` and `cancel` (true while this player may cancel it), and its note
+  is what happens next ("Waiting to be paid. If it is not paid by 6 Dec, 11:30 IST, your diamonds
+  come back by themselves."); an answered one has {upi, state, note} as before. The automatic return
+  and the cancel are switched on by the server (the Worker variable WITHDRAW_AUTO_RETURN, off until
+  the admin panel has CLAIM): a request made while they are off has `until` 0, `cancel` false and
+  the note "Waiting to be paid." (the game shows no return time and no CANCEL then). POST
+  /v1/withdraw/cancel {wid} -> {coins, win_coins, withdrawal: {wid, amount, upi, state, note}}
+  cancels it (409 "claimed" {until}: the owner is paying it now, or with until 0 it waits for the
+  owner; 409 "state" {state}: answered already; 404 "none"; never closed by maintenance or a
+  switch). A request returned without the
+  owner reads "Withdrawal to <upi> (not paid)" and "Withdrawal not paid within 3 days: diamonds
+  returned" (or "(cancelled)" and "Withdrawal cancelled by you: diamonds returned"); the owner's
+  REJECT reads "Withdrawal rejected: <reason>" as before. A paid request whose payment the bank
+  returned (the admin panel's BOUNCED) becomes rejected, its diamonds back, and reads "Withdrawal to
+  <upi> (returned by bank)" and "Withdrawal returned by the bank: diamonds returned". Wanted from the game (not built): START
+  sent again on no answer; op on WITHDRAW; CANCEL on a REQUESTED row whose `cancel` is true; the UPI
+  ID asked twice; the first /beat of a paid match as soon as the match is on screen (today BEAT_S,
+  30 s, after it: until a phone's first beat or report, leaving the match makes it void for
+  everybody, R9).
 - The match's PRIZE banner (scripts/prize_banner.gd): PrizeBanner.attach(hud) in HUD._ready; shown
   while Server.result_due(); numbers() from ServerApi.paid (fee, size, players: the roster at START).
   PrizeBanner.draw_trophy is also the room page's POOL / ENTRY chip's and the results' outcome

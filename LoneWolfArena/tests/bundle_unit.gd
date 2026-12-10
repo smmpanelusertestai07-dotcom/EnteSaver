@@ -1,6 +1,7 @@
 extends RefCounted
 ## Unit tests of the legendary outfit NIGHT ALPHA (CharacterModel.LEGENDARY_ID), run from
-## tests/run_tests.gd:
+## tests/run_tests.gd, as its pieces in character.glb (worn with bodies off, BundleBody.enabled:
+## since 1.14 it wears a body of its own, tests/bundle_body_unit.gd):
 ## - its entry: id, name, rarity, line, the aura flag; the manifest's bundle (meshes in the
 ##   character, body parts it hides, skins whose textures exist);
 ## - wearing it: its meshes shown, the hidden parts hidden, its own textures and glow on its own
@@ -49,6 +50,7 @@ var t: Node
 static func run(runner: Node) -> void:
 	var me := new()
 	me.t = runner
+	BundleBody.enabled = false
 	me._entry()
 	me._portraits()
 	me._wearing()
@@ -61,6 +63,7 @@ static func run(runner: Node) -> void:
 	me._wolf_art()
 	me._aura_outline()
 	me._flames_art()
+	BundleBody.enabled = true
 
 
 func _check(cond: bool, what: String) -> void:

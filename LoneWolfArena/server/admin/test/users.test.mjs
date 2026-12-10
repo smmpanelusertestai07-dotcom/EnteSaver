@@ -4,7 +4,8 @@
 // money rules after each.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { DAY, ORDERS_PER_DAY, WITHDRAWS_PER_DAY } from '../../src/config.js';
+import { DAY, FAILED_CHECKS, MISS_WAIT, ORDER_CHECKS, ORDER_GIVE_UP, ORDERS_PER_DAY, WITHDRAWS_PER_DAY } from '../../src/config.js';
+import { istTime } from '../../src/util.js';
 import { MIN, Player, T0, audit, buyCoins, challenge, clock, get, give, hello, makeKeys, post, q, q1, send, setCfg, wallet } from '../../test/helpers.mjs';
 import { Client, makeHubFor } from '../../relay/test/fakes.mjs';
 import worker from '../../src/index.js';
@@ -132,10 +133,13 @@ describe('one user', () => {
     assert.deepEqual(r.body.account, {
       id: a.id, name: 'Ann', ver: '1.11.1', deposit: 78, winning: 50, coins: 128, paid_coins: 0, bought_inr: '0.00', created: T0, seen: T0 + MIN, state: 'open',
       closed_at: 0, moved_to: '', moved_to_name: null, has_code: true, restore_at: T0 + MIN, active: tid,
-      waiting: { count: 1, amount: 100, to: a.id, to_name: 'Ann' },
+      waiting: { count: 1, amount: 100, to: a.id, to_name: 'Ann' }, claimed: 0, open_orders: { count: 1, until: T0 + MIN + DAY },
     });
     assert.deepEqual([r.body.block, r.body.deleted, r.body.moved_from], [null, null, []]);
-    assert.deepEqual(r.body.withdrawals, [{ wid: w.body.wid, upi: 'ann@ybl', amount: 100, state: 'requested', created: T0, done_at: 0, note: '', by: '' }]);
+    assert.deepEqual(r.body.withdrawals, [{
+      wid: w.body.wid, upi: 'ann@ybl', amount: 100, state: 'requested', created: T0, done_at: 0, note: '', by: '',
+      claimed_at: 0, claimed_by: '', until: 0, result: '', auto_return: 0, bounced_at: 0, bounced_by: '',
+    }], '(made with the automatic return off, the default: it waits for the answer)');
     assert.deepEqual(r.body.rooms.map((x) => [x.tid, x.name, x.fee, x.state, x.host, x.st, x.held]), [[tid, 'ANN ROOM', 10, 'open', true, 'paid', 0]]);
     assert.deepEqual(r.body.orders.map((x) => [x.oid, x.state, x.inr]), [['WA0000000000000000000000AA', 'pending', '10.00']]);
     assert.deepEqual(r.body.log.map((x) => [x.action, x.user, x.reason, x.detail.amount]), [['coins_add', 'owner', 'sorry for the lag', 3]]);
@@ -310,15 +314,156 @@ describe('DELETE', () => {
     clock.add(MIN);
     q(env, "INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires) VALUES ('WA0000000000000000000000BB', ?, 'c100', 100, '10.00', 'k', 'u', 'pending', ?, ?)", guest.id, Date.now(), Date.now() + 15 * MIN);
     const pending = await del(guest, 'Guest');
-    assert.deepEqual([pending.status, pending.body.err, pending.body.until], [409, 'orders', Date.now() + DAY]);
-    assert.equal(pending.body.msg, 'A coin payment from the last 24 hours may still come in: delete after that.');
+    assert.deepEqual([pending.status, pending.body.err, pending.body.count, pending.body.until], [409, 'orders', 1, Date.now() + DAY]);
     assert.deepEqual([(await del(host, 'Hos')).body.field], ['confirm']);
     clock.add(DAY);
     assert.equal((await del(guest, 'GUEST')).status, 401, 'a day later the session has ended (12 h at most)');
     await b.login();
-    assert.equal((await del(guest, 'GUEST')).status, 200, 'a day later the delete goes ahead (a payment that still comes: the orphan tests below)');
+    const open = await del(guest, 'GUEST');
+    assert.deepEqual([open.status, open.body.err], [409, 'orders'], 'a day later the order is open until its last check is answered');
+    env.TRANZUPI_KEY = 'k-test';
+    const gw = fakeGateway();
+    try {
+      await worker.scheduled({}, env); // TranzUPI: no payment: closed
+    } finally {
+      gw.restore();
+    }
+    assert.equal((await del(guest, 'GUEST')).status, 200, 'then the delete goes ahead (a payment that still comes: the orphan tests below)');
     assert.equal(q(env, 'SELECT COUNT(*) AS n FROM admin_log WHERE action = ?', 'delete')[0].n, 1);
     audit(env);
+  });
+
+  test('waits while a coin order of the player is open: a day after it was made, 72 hours after a FAILURE, while TranzUPI does not answer up to a time that does not move; the page says so', async () => {
+    const env = freshEnv();
+    env.TRANZUPI_KEY = 'k-test';
+    const gw = fakeGateway();
+    try {
+      const p = await player(env, 'Buyer');
+      const b = await loggedIn(env);
+      const del = () => b.post('user/delete', { id: p.id, reason: 'asked to', confirm: 'Buyer', op: newOp() });
+      const page = async () => (await b.get('user', { id: p.id })).body.account.open_orders;
+      const refused = async (count, until) => {
+        const r = await del();
+        assert.deepEqual([r.status, r.body.err, r.body.count, r.body.until], [409, 'orders', count, until], JSON.stringify(r.body));
+        assert.deepEqual(await page(), { count, until }, 'the page says the same');
+        return r.body.msg;
+      };
+      assert.deepEqual(await page(), { count: 0, until: 0 });
+      // a paid order and one whose QR could not be shown (closed at once) hold nothing
+      await buyCoins(env, p, 'p10');
+      q(env, "INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires, closed_at) VALUES ('WA0000000000000000000000NQ', ?, 'p10', 10, '10.00', 'k', 'u', 'pending', ?, ?, ?)",
+        p.id, Date.now(), Date.now(), Date.now());
+      assert.deepEqual(await page(), { count: 0, until: 0 });
+      // an order nobody paid yet: checked until a day after it was made
+      const made = Date.now();
+      const one = (await post(env, p, '/v1/buy', { pack: 'p10' })).body.oid;
+      assert.equal(await refused(1, made + DAY), `A coin payment may still come in: the server checks it until about ${istTime(made + DAY)}. Delete after that.`);
+      // two hours later TranzUPI says FAILURE for another: checked until 72 hours after that
+      clock.add(120 * MIN);
+      const two = (await post(env, p, '/v1/buy', { pack: 'p100' })).body.oid;
+      gw.status[two] = 'FAILURE';
+      assert.equal((await get(env, p, `/v1/buy/${two}`)).body.state, 'failed');
+      const failedAt = Date.now();
+      const last = failedAt + FAILED_CHECKS.at(-1);
+      await b.login(); // (a panel session ends after 2 idle hours, 12 hours at most)
+      assert.equal(await refused(2, last), `2 coin payments may still come in: the server checks them until about ${istTime(last)}. Delete after that.`);
+      // the cron's checks: the first is closed after its last (no payment came), the failed one stays watched
+      clock.set(made + DAY + MIN);
+      await worker.scheduled({}, env);
+      assert.ok(q1(env, 'SELECT closed_at FROM pay_orders WHERE oid = ?', one).closed_at > 0);
+      await b.login();
+      await refused(1, last);
+      // TranzUPI does not answer at the failed one's last check: it stays open, asked again later;
+      // the delete waits for TranzUPI's answer until ORDER_GIVE_UP after that last check at the
+      // most, a time each further check leaves as it is
+      clock.set(last + MIN);
+      gw.down = true;
+      await worker.scheduled({}, env);
+      const again = q1(env, 'SELECT next_check FROM pay_orders WHERE oid = ?', two).next_check;
+      assert.equal(again, last + MIN + MISS_WAIT);
+      const end = last + ORDER_GIVE_UP;
+      const waits = `A coin payment may still come in: the payment service has not answered about it since its last check, so the server waits for its answer until about ${istTime(end)} at the most. Delete after that.`;
+      await b.login();
+      assert.equal(await refused(1, end), waits);
+      clock.set(again);
+      await worker.scheduled({}, env);
+      assert.ok(q1(env, 'SELECT next_check FROM pay_orders WHERE oid = ?', two).next_check > again, 'asked again later');
+      assert.equal(await refused(1, end), waits, 'the same time');
+      assert.equal(logRows(env, 'delete').length, 0, 'nothing deleted');
+      // TranzUPI answers (still FAILURE): closed, final; the delete goes ahead
+      gw.down = false;
+      clock.set(q1(env, 'SELECT next_check FROM pay_orders WHERE oid = ?', two).next_check);
+      await worker.scheduled({}, env);
+      await b.login();
+      assert.deepEqual(q(env, 'SELECT state, closed_at > 0 AS closed FROM pay_orders WHERE oid IN (?, ?) ORDER BY created', one, two), [
+        { state: 'pending', closed: 1 }, { state: 'failed', closed: 1 },
+      ]);
+      assert.deepEqual(await page(), { count: 0, until: 0 });
+      assert.deepEqual((await del()).body, { ok: true, again: false, deleted: true });
+      audit(env);
+    } finally {
+      gw.restore();
+    }
+  });
+
+  test('an order TranzUPI never answers usably holds the delete until ORDER_GIVE_UP after its last check at the most, a time that does not move; the cron closes it then and the delete goes ahead; a payment confirmed later is an orphan', async (t) => {
+    t.mock.method(console, 'warn', () => {});
+    const env = freshEnv();
+    env.TRANZUPI_KEY = 'k-test';
+    const gw = fakeGateway();
+    try {
+      const p = await player(env, 'Stuck');
+      const made = Date.now();
+      const oid = (await post(env, p, '/v1/buy', { pack: 'p10' })).body.oid;
+      gw.odd = true; // every check from now on: 'Order not found'
+      const last = made + ORDER_CHECKS.at(-1);
+      const end = last + ORDER_GIVE_UP;
+      const o = () => q1(env, 'SELECT state, next_check, closed_at, misses FROM pay_orders WHERE oid = ?', oid);
+      const b = await loggedIn(env);
+      const tryDelete = async () => {
+        await b.login(); // (a panel session ends after 2 idle hours, 12 hours at most)
+        return b.post('user/delete', { id: p.id, reason: 'asked to', confirm: 'Stuck', op: newOp() });
+      };
+      const waits = `A coin payment may still come in: the payment service has not answered about it since its last check, so the server waits for its answer until about ${istTime(end)} at the most. Delete after that.`;
+      let n = 0;
+      let tries = 0;
+      const told = new Set();
+      while (o().next_check < end && n < 200) {
+        clock.set(o().next_check);
+        await worker.scheduled({}, env);
+        n++;
+        if (Date.now() > last && n % 5 === 0) {
+          const r = await tryDelete();
+          assert.deepEqual([r.status, r.body.err, r.body.count, r.body.until], [409, 'orders', 1, end], JSON.stringify(r.body));
+          told.add(r.body.msg);
+          tries++;
+        }
+      }
+      assert.ok(tries >= 5, `${tries} tries over the week`);
+      assert.deepEqual([...told], [waits], 'always the same words and time, each check');
+      assert.deepEqual([o().state, o().next_check, o().closed_at], ['pending', end, 0], 'its last ask: at the end');
+      // past the end, the cron not there yet: a few minutes
+      clock.set(end + MIN);
+      const soon = await tryDelete();
+      assert.deepEqual([soon.status, soon.body.until, soon.body.msg], [409, end, 'A coin payment may still come in: the payment service has not answered about it yet. Try again in a few minutes.']);
+      // the cron's check: no usable answer, closed; the delete goes ahead
+      await worker.scheduled({}, env);
+      assert.deepEqual([o().state, o().closed_at, o().next_check], ['pending', end + MIN, 0]);
+      await b.login();
+      assert.deepEqual((await b.get('user', { id: p.id })).body.account.open_orders, { count: 0, until: 0 });
+      const del = await b.post('user/delete', { id: p.id, reason: 'asked to', confirm: 'Stuck', op: newOp() });
+      assert.deepEqual(del.body, { ok: true, again: false, deleted: true });
+      // TranzUPI confirms a payment for it after all: no account to take it, an orphan to refund
+      gw.odd = false;
+      gw.status[oid] = 'SUCCESS';
+      clock.add(MIN);
+      assert.deepEqual(await webhook(env, gw, oid), [200, 'OK']);
+      assert.equal(q1(env, 'SELECT state FROM pay_orders WHERE oid = ?', oid).state, 'orphan');
+      assert.deepEqual((await b.get('home')).body.orphans, { n: 1, inr: '10.00' });
+      audit(env);
+    } finally {
+      gw.restore();
+    }
   });
 
   test('rejects the waiting withdrawals (coins back), writes off the rest, deletes the restore copy and the account; the books stay; the phone can start again', async () => {
@@ -465,8 +610,9 @@ describe('DELETE', () => {
   });
 });
 
-// A payment that comes after a DELETE (an older pending order, or a failed one TranzUPI turns to
-// SUCCESS): a stand-in for TranzUPI that knows each order's amount, and its webhook.
+// A payment that comes after a DELETE (TranzUPI's webhook for an order its checks had closed, pending
+// or failed): a stand-in for TranzUPI that knows each order's amount (gw.down: it does not answer
+// check-order-status), and its webhook.
 function fakeGateway() {
   const gw = { status: {}, amounts: {}, real: globalThis.fetch };
   globalThis.fetch = async (url, init = {}) => {
@@ -479,6 +625,8 @@ function fakeGateway() {
     }
     if (u === 'https://tranzupi.com/pay/TOKEN9') return new Response('<img id="qr-image" src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" alt="">');
     if (u.endsWith('/api/check-order-status')) {
+      if (gw.down) throw new Error('TranzUPI does not answer');
+      if (gw.odd) return Response.json({ status: false, message: 'Order not found' }); // (a reply that says nothing usable)
       const oid = f.get('order_id');
       return Response.json({ status: 'COMPLETED', result: { orderId: oid, status: gw.status[oid] ?? 'PENDING', amount: gw.amounts[oid], utr: `UTR${oid.slice(-6)}` } });
     }
@@ -500,24 +648,30 @@ const webhook = async (env, gw, oid) => {
 const buyRows = (env, oid) => q(env, "SELECT pid, d FROM ledger WHERE kind = 'buy' AND ref = ?", oid);
 
 describe('a payment after a DELETE', () => {
-  test('adds no coins: the order becomes orphan (UTR and time kept), ORDERS and HOME show it to refund by UPI', async () => {
+  test('adds no coins: the order becomes orphan (UTR and time kept), ORDERS and HOME show it to refund by UPI; when the phone comes back, its new account gets them', async () => {
     const env = freshEnv();
     env.TRANZUPI_KEY = 'k-test';
+    env.CREDIT_ON_RETURN = 'true'; // (THE CREDIT ON RETURN, MONEY_AUTO D13: off unless the Worker variable is on)
     const gw = fakeGateway();
     try {
       const a = await player(env, 'Payer');
       const keep = await player(env, 'Keeper');
-      // a pending order made 25 h before the delete, and one that failed an hour before it
+      // an order nobody paid, and one TranzUPI said FAILURE for a day later: the delete goes ahead
+      // once the cron's last check of each closed it (no payment came by then)
       const old = (await post(env, a, '/v1/buy', { pack: 'p10' })).body.oid;
       clock.add(DAY);
       const failed = (await post(env, a, '/v1/buy', { pack: 'p100' })).body.oid;
       assert.deepEqual([gw.amounts[old], gw.amounts[failed]], ['10.00', '100.00']);
       gw.status[failed] = 'FAILURE';
       assert.equal((await get(env, a, `/v1/buy/${failed}`)).body.state, 'failed');
-      clock.add(60 * MIN);
+      clock.add(FAILED_CHECKS.at(-1) + MIN);
+      await worker.scheduled({}, env);
+      assert.deepEqual(q(env, 'SELECT state, closed_at FROM pay_orders ORDER BY created'), [
+        { state: 'pending', closed_at: Date.now() }, { state: 'failed', closed_at: Date.now() },
+      ]);
       const b = await loggedIn(env);
       const del = await b.post('user/delete', { id: a.id, reason: 'asked to', confirm: 'Payer', op: newOp() });
-      assert.deepEqual(del.body, { ok: true, again: false, deleted: true }, 'no pending order of the last 24 h: the delete goes ahead');
+      assert.deepEqual(del.body, { ok: true, again: false, deleted: true }, 'no open order: the delete goes ahead');
       audit(env);
 
       // TranzUPI says SUCCESS for both after all
@@ -553,18 +707,33 @@ describe('a payment after a DELETE', () => {
       assert.deepEqual((await b.get('orders', { state: 'paid' })).body.list, []);
       assert.deepEqual((await b.get('user', { id: a.id })).body.orders.map((o) => o.state), ['orphan', 'orphan']);
 
-      // the phone comes back later (the same id): a new account, without those coins; it sees the
-      // orders as orphan (a game that does not know the word shows them as not paid)
+      // until its phone comes back, an orphan order is nobody's coins and no purchase
+      assert.deepEqual(wallet(env, keep), { coins: 0, win_coins: 0, deposit: 0 }, 'nobody else got them');
+      assert.deepEqual(q(env, 'SELECT bought_paise FROM accounts').map((x) => x.bought_paise), [0]);
+
+      // the phone comes back later (the same id): the call that makes its new account credits both
+      // orders to it (MONEY_AUTO D13, the credit on return): paid, one buy row each, BOUGHT; paid_at
+      // is that moment (the new account's life), orphan_at keeps when the payment came
+      clock.add(MIN);
       const back = await hello(env, a);
-      assert.deepEqual([back.status, back.body.fresh, back.body.coins], [200, true, 0]);
-      assert.deepEqual((await get(env, a, `/v1/buy/${failed}`)).body.state, 'orphan');
-      assert.deepEqual((await get(env, a, '/v1/tx')).body.orders.map((o) => o.state), ['orphan', 'orphan']);
-      assert.deepEqual(wallet(env, a), { coins: 0, win_coins: 0, deposit: 0 });
-      assert.deepEqual(wallet(env, keep), { coins: 0, win_coins: 0, deposit: 0 }, 'nobody else got them either');
-      // nor were they bought: an orphan order is no purchase for the withdraw rule, on any account
-      assert.equal((await get(env, a, '/v1/me')).body.bought, 0);
-      assert.deepEqual(q(env, 'SELECT bought_paise FROM accounts').map((x) => x.bought_paise), [0, 0]);
-      assert.equal((await b.get('user', { id: a.id })).body.account.bought_inr, '0.00');
+      const now = Date.now();
+      assert.deepEqual([back.status, back.body.fresh, back.body.coins, back.body.bought], [200, true, 110, 110]);
+      assert.deepEqual(q(env, 'SELECT oid, state, paid_at, orphan_at, utr FROM pay_orders ORDER BY created'), [
+        { oid: old, state: 'paid', paid_at: now, orphan_at: at, utr: `UTR${old.slice(-6)}` },
+        { oid: failed, state: 'paid', paid_at: now, orphan_at: at, utr: `UTR${failed.slice(-6)}` },
+      ]);
+      assert.deepEqual([...buyRows(env, old), ...buyRows(env, failed)], [{ pid: a.id, d: 10 }, { pid: a.id, d: 100 }], 'one buy row each');
+      assert.deepEqual((await get(env, a, `/v1/buy/${failed}`)).body.state, 'paid');
+      const tx = (await get(env, a, '/v1/tx')).body;
+      assert.deepEqual(tx.orders.map((o) => o.state), ['paid', 'paid']);
+      assert.deepEqual(tx.rows.map((x) => [x.d, x.reason]), [[100, 'Coins bought (UPI ₹100.00)'], [10, 'Coins bought (UPI ₹10.00)']]);
+      assert.deepEqual(wallet(env, a), { coins: 110, win_coins: 0, deposit: 110 });
+      assert.deepEqual(wallet(env, keep), { coins: 0, win_coins: 0, deposit: 0 }, 'nobody else got them');
+      assert.equal((await get(env, a, '/v1/me')).body.bought, 110);
+      assert.equal((await b.get('user', { id: a.id })).body.account.bought_inr, '110.00');
+      // nothing left to refund
+      assert.deepEqual((await b.get('home')).body.orphans, { n: 0, inr: '0.00' });
+      assert.deepEqual((await b.get('orders', { state: 'orphan' })).body.list, []);
       audit(env);
     } finally {
       gw.restore();
@@ -580,6 +749,7 @@ describe('a payment after a DELETE', () => {
       const oid = (await post(env, a, '/v1/buy', { pack: 'p100' })).body.oid;
       assert.equal(gw.amounts[oid], '100.00');
       clock.add(DAY + MIN);
+      await worker.scheduled({}, env); // its last check: no payment yet, closed
       const b = await loggedIn(env);
       assert.equal((await b.post('user/delete', { id: a.id, reason: 'asked to', confirm: 'Comeback', op: newOp() })).status, 200);
       assert.equal((await hello(env, a)).status, 200, 'the same phone, a new account with the same id');
@@ -612,10 +782,8 @@ test("the phone a DELETE let start again has the day's limits of a new player (g
     for (let i = 0; i < WITHDRAWS_PER_DAY; i++) assert.equal((await post(env, a, '/v1/withdraw', { upi: 'again@ybl', amount: 100 })).status, 200);
     assert.equal((await post(env, a, '/v1/withdraw', { upi: 'again@ybl', amount: 100 })).body.err, 'slow');
     clock.add(30 * MIN);
-    for (let i = 0; i < ORDERS_PER_DAY; i++) {
-      q(env, "INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires) VALUES (?, ?, 'p10', 10, '10.00', 'k', 'u', 'failed', ?, ?)",
-        `WA${String(i).padStart(24, '0')}`, a.id, Date.now() - i * MIN, Date.now() - i * MIN + 3 * MIN);
-    }
+    // (paid at once: an open order would hold the delete)
+    for (let i = 0; i < ORDERS_PER_DAY; i++) await buyCoins(env, a, 'p10');
     assert.equal((await post(env, a, '/v1/buy', { pack: 'p10' })).body.err, 'slow');
     clock.add(MIN);
     const b = await loggedIn(env);
@@ -805,9 +973,10 @@ describe('BOUGHT (the withdraw rule)', () => {
     }
   });
 
-  test('a DELETE of the account that bought does cut it: a payment after it is an orphan, nobody\'s purchase; once its phone is back, the new account\'s only', async () => {
+  test('a DELETE of the account that bought does cut it: a payment after it is an orphan, nobody\'s purchase until its phone is back; then the new account\'s only', async () => {
     const env = freshEnv({ signup_bonus: 0 });
     env.TRANZUPI_KEY = 'k-test';
+    env.CREDIT_ON_RETURN = 'true'; // (THE CREDIT ON RETURN, MONEY_AUTO D13)
     const gw = fakeGateway();
     try {
       const boughtOf = (p) => q1(env, 'SELECT bought_paise FROM accounts WHERE id = ?', p.id)?.bought_paise ?? null;
@@ -820,8 +989,10 @@ describe('BOUGHT (the withdraw rule)', () => {
       clock.add(MIN);
       const last = await player(env, 'Final');
       assert.equal((await post(env, last, '/v1/recover', { code: mid.recovery })).status, 200);
-      // a day later (its orders may no longer come in) the owner deletes the first account
+      // a day later, once the cron's last check closed its orders (no payment yet), the owner
+      // deletes the first account
       clock.add(DAY + MIN);
+      await worker.scheduled({}, env);
       const b = await loggedIn(env);
       assert.equal((await b.post('user/delete', { id: first.id, reason: 'make room', confirm: 'Buyer', op: newOp() })).status, 200);
       clock.add(MIN);
@@ -829,13 +1000,18 @@ describe('BOUGHT (the withdraw rule)', () => {
       assert.deepEqual(await webhook(env, gw, one), [200, 'OK']);
       assert.equal(q1(env, 'SELECT state FROM pay_orders WHERE oid = ?', one).state, 'orphan', 'to refund by UPI');
       assert.deepEqual([boughtOf(first), boughtOf(mid), boughtOf(last)], [null, 0, 0]);
-      // the phone comes back as a new account with the same id: the next payment is its own
+      // the phone comes back as a new account with the same id: the orphan is credited to it then
+      // (MONEY_AUTO D13), and the next payment is its own too; never the chain of its old life
       clock.add(MIN);
-      assert.equal((await hello(env, first)).body.fresh, true);
+      const back = await hello(env, first);
+      assert.deepEqual([back.body.fresh, back.body.coins, back.body.bought], [true, 10, 10]);
+      assert.equal(q1(env, 'SELECT state FROM pay_orders WHERE oid = ?', one).state, 'paid');
+      assert.deepEqual([boughtOf(first), boughtOf(mid), boughtOf(last)], [1000, 0, 0]);
       gw.status[two] = 'SUCCESS';
       assert.deepEqual(await webhook(env, gw, two), [200, 'OK']);
       assert.equal(q1(env, 'SELECT state FROM pay_orders WHERE oid = ?', two).state, 'paid');
-      assert.deepEqual([boughtOf(first), boughtOf(mid), boughtOf(last)], [5000, 0, 0], 'not the chain of its old life');
+      assert.deepEqual([boughtOf(first), boughtOf(mid), boughtOf(last)], [6000, 0, 0], 'not the chain of its old life');
+      assert.deepEqual(q(env, "SELECT pid, d FROM ledger WHERE kind = 'buy' ORDER BY n"), [{ pid: first.id, d: 10 }, { pid: first.id, d: 50 }]);
       audit(env);
     } finally {
       gw.restore();

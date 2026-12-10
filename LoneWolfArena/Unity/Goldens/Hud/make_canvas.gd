@@ -2,21 +2,26 @@ extends SceneTree
 ## The canvas goldens for the Unity port (hud lane): what Godot 4.7.2's own canvas makes of the CanvasItem
 ## draw calls the HUD uses, for the tests of the geometry layer (Assets/WolfArena/Scripts/UI/Canvas).
 ## The pixels come from a drawn frame, so run it with a real renderer (the game's own gl_compatibility, on
-## Mesa's software OpenGL under a virtual X server), with the lane's own user folder:
+## Mesa's software OpenGL under a virtual X server), with the lane's own user folder (the game's autoloads
+## read and write their files there, so it refuses to start without XDG_DATA_HOME: _not_own_user_folder):
 ##   XDG_DATA_HOME=<scratch>/hud/xdg xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 \
 ##       --resolution 1280x720 --path <worktree>/LoneWolfArena \
 ##       -s <worktree>/LoneWolfArena/Unity/Goldens/Hud/make_canvas.gd -- <worktree>/LoneWolfArena/Unity/Goldens/Hud <pin>
-## (the output folder and the pin are arguments, so no machine path is ever written into a golden).
+## (the output folder and the pin are arguments, so no machine path is ever written into a golden; check
+## it first with --check-only: a script that does not compile makes Godot run the game.)
 ## It exits 1 and writes nothing when a check fails (a headless run fails: its frame has no pixels).
 ## Writes into the output folder:
-##   canvas_bounds.json   cases of draw calls (Godot's parameter names) and the box of everything Godot's
-##                        canvas made of each case (RenderingServer.debug_canvas_item_get_rect: every vertex,
-##                        antialiasing feathers included; under a transform, the box of the transformed box
-##                        of each call), [x, y, w, h]
+##   canvas_bounds.json   cases of draw calls (Godot's parameter names; a texture as {"texture": its name},
+##                        TEXTURES) and the box of everything Godot's canvas made of each case
+##                        (RenderingServer.debug_canvas_item_get_rect: every vertex, antialiasing feathers
+##                        included; under a transform, the box of the transformed box of each call),
+##                        [x, y, w, h]; triangulations: polygons and the triangles Godot cuts them into
+##                        (Geometry2D.triangulate_polygon, which canvas_item_add_polygon uses)
 ##   canvas_pixels.json   white shapes drawn on black (antialiased lines of several widths, thin ones too, at
-##                        sub-pixel offsets, their ends, discs, a ring; a hard line and disc for contrast)
-##                        and the red value (0..255) of pixels across their edges: [px, py, value], the
-##                        pixel's centre at (px + 0.5, py + 0.5)
+##                        sub-pixel offsets, their ends and end corners, discs, a ring, small antialiased
+##                        rects, polylines that turn straight back; a hard line and disc for contrast) and the
+##                        red value (0..255) of pixels across their edges: [px, py, value], the pixel's centre
+##                        at (px + 0.5, py + 0.5)
 ## Godot sources: the engine (servers/rendering/renderer_canvas_cull.cpp, scene/main/canvas_item.cpp):
 ## regenerate when the Godot version changes.
 
@@ -25,15 +30,32 @@ var pin := ""
 var checks := 0
 var failures := PackedStringArray()
 var files := {}
+var textures := {}                  # TEXTURES, made in _initialize
+## The textures the cases draw, by name: name -> its size (white pixels).
+const TEXTURES := {"white_4x2": Vector2i(4, 2)}
+## Polygons for triangulations: a near-flat first corner (Godot skips ears flatter than CMP_EPSILON), a concave
+## one, points in a row, a step of a millionth.
+const POLYGONS := [
+	[Vector2(0, 0), Vector2(5e-7, -10), Vector2(10, 0), Vector2(0, 10)],
+	[Vector2(0, 0), Vector2(100, 0), Vector2(50, 40), Vector2(100, 80), Vector2(0, 80)],
+	[Vector2(0, 0), Vector2(50, 0), Vector2(100, 0), Vector2(100, 50), Vector2(0, 50)],
+	[Vector2(0, 0), Vector2(10, 0), Vector2(10, 0.000001), Vector2(0, 10)],
+	[Vector2(0, 0), Vector2(10, 0), Vector2(10, 10), Vector2(10, 10.000005), Vector2(0, 10)],
+]
 
 
 ## Draws its calls on its own canvas item (so Godot's canvas measures them alone).
 class Case extends Node2D:
 	var calls: Array = []
+	var textures := {}
 
 	func _draw() -> void:
 		for d: Dictionary in calls:
 			match String(d.op):
+				"draw_texture_rect":
+					draw_texture_rect(textures[d.texture.texture], d.rect, d.tile, d.modulate, d.transpose)
+				"draw_texture_rect_region":
+					draw_texture_rect_region(textures[d.texture.texture], d.rect, d.src_rect, d.modulate, d.transpose, d.clip_uv)
 				"draw_rect":
 					draw_rect(d.rect, d.color, d.filled, d.width, d.antialiased)
 				"draw_circle":
@@ -57,6 +79,16 @@ class Case extends Node2D:
 
 
 func _initialize() -> void:
+	var why := _not_own_user_folder()
+	if why != "":
+		# The game's autoloads are made but not yet in the tree: taken out, they never start, so
+		# nothing of the game reads or writes that folder either.
+		for n: Node in root.get_children():
+			root.remove_child(n)
+			n.free()
+		printerr("make_canvas: %s; run it with XDG_DATA_HOME=<scratch>/hud/xdg (the game's autoloads use that folder)" % why)
+		quit(2)
+		return
 	var args := OS.get_cmdline_user_args()
 	if args.size() != 2 or not DirAccess.dir_exists_absolute(args[0]) or args[1].length() < 7:
 		printerr("make_canvas: usage: xvfb-run ... godot --rendering-driver opengl3 --resolution 1280x720 --path <worktree>/LoneWolfArena -s <this file> -- <output folder> <pin>")
@@ -67,6 +99,10 @@ func _initialize() -> void:
 	_check(RenderingServer.get_current_rendering_method() == "gl_compatibility" and DisplayServer.get_name() != "headless",
 		"a real gl_compatibility frame (got %s on %s)" % [RenderingServer.get_current_rendering_method(), DisplayServer.get_name()])
 	RenderingServer.set_default_clear_color(Color.BLACK)
+	for t: String in TEXTURES:
+		var img := Image.create_empty(TEXTURES[t].x, TEXTURES[t].y, false, Image.FORMAT_RGBA8)
+		img.fill(Color.WHITE)
+		textures[t] = ImageTexture.create_from_image(img)
 	# first the boxes (every case on its own canvas item), then, with those gone, the frame of the pixels
 	var bounds := _bounds_cases()
 	var nodes := {}
@@ -81,6 +117,12 @@ func _initialize() -> void:
 		(nodes[k] as Node).free()
 	_check(_find(out, "line_w10").godot_bounds == Rect2(0, -5, 100, 10), "a 10 px line is 10 px wide")
 	_check(_find(out, "poly_bad").godot_bounds.size == Vector2.ZERO, "Godot refuses a self-crossing polygon")
+	_check(_find(out, "texture_rect_negative_w").godot_bounds == Rect2(100, 20, 50, 30),
+		"a texture rect of negative width keeps its position (got %s)" % _find(out, "texture_rect_negative_w").godot_bounds)
+	var triangulations := []
+	for poly: Array in POLYGONS:
+		triangulations.append({"points": PackedVector2Array(poly), "indices": Geometry2D.triangulate_polygon(PackedVector2Array(poly))})
+	_check(triangulations[0].indices == PackedInt32Array([0, 1, 2, 2, 3, 0]), "Godot skips the near-flat ear (got %s)" % triangulations[0].indices)
 	var pixels := _pixel_cases()
 	var pix_node := _node([])
 	for p: Dictionary in pixels:
@@ -104,8 +146,8 @@ func _initialize() -> void:
 		printerr("make_canvas: %d of %d checks failed, nothing written" % [failures.size(), checks])
 		quit(1)
 		return
-	_put("canvas_bounds.json", "Cases of CanvasItem draw calls (Godot's parameter names; Transform2D as [x.x, x.y, y.x, y.y, origin.x, origin.y]) and godot_bounds, the box [x, y, w, h] of every vertex Godot's canvas made of them, antialiasing feathers included (RenderingServer.debug_canvas_item_get_rect; under a transform, the box of each call's transformed box)", {
-		"cases": out})
+	_put("canvas_bounds.json", "Cases of CanvasItem draw calls (Godot's parameter names; Transform2D as [x.x, x.y, y.x, y.y, origin.x, origin.y]; a texture as {\"texture\": its name}, a white picture of textures[name] = [w, h] pixels) and godot_bounds, the box [x, y, w, h] of every vertex Godot's canvas made of them, antialiasing feathers included (RenderingServer.debug_canvas_item_get_rect; under a transform, the box of each call's transformed box); triangulations: polygons and Geometry2D.triangulate_polygon of each (canvas_item_add_polygon's triangles)", {
+		"textures": TEXTURES, "cases": out, "triangulations": triangulations})
 	_put("canvas_pixels.json", "White shapes drawn on black in one frame of the game's gl_compatibility renderer (canvas scale 1) and samples [px, py, value]: the red value 0..255 of pixel (px, py), whose centre is (px + 0.5, py + 0.5)", {
 		"cases": pout})
 	for name: String in files:
@@ -119,6 +161,7 @@ func _initialize() -> void:
 func _node(calls: Array) -> Case:
 	var n := Case.new()
 	n.calls = calls
+	n.textures = textures
 	root.add_child(n)
 	return n
 
@@ -128,6 +171,21 @@ func _find(cases: Array, name: String) -> Dictionary:
 		if c.name == name:
 			return c
 	return {}
+
+
+## Why this run's user folder is not one of its own ("" when it is). The game's autoloads read and
+## write their files in user://, so the run never uses the machine's shared default folder
+## (~/.local/share/godot/app_userdata/Wolf Arena), whose saves belong to every Godot run on the
+## machine (Tools/AGENTS.txt, THE MACHINE).
+func _not_own_user_folder() -> String:
+	var xdg := OS.get_environment("XDG_DATA_HOME").simplify_path().trim_suffix("/")
+	if xdg == "" or not xdg.is_absolute_path():
+		return "XDG_DATA_HOME is not set, or not an absolute path (Godot would then use the machine's shared user folder)"
+	if xdg == OS.get_environment("HOME").path_join(".local/share").simplify_path():
+		return "XDG_DATA_HOME is the machine's shared default"
+	if not OS.get_user_data_dir().simplify_path().begins_with(xdg + "/"):
+		return "the user folder is not inside XDG_DATA_HOME"
+	return ""
 
 
 func _check(ok: bool, what: String) -> void:
@@ -165,6 +223,13 @@ static func colored_polygon(pts: Array) -> Dictionary:
 static func polygon(pts: Array, cols: Array) -> Dictionary:
 	return {"op": "draw_polygon", "points": PackedVector2Array(pts), "colors": PackedColorArray(cols), "uvs": PackedVector2Array(),
 		"texture": null}
+
+static func texture_rect(r: Rect2) -> Dictionary:
+	return {"op": "draw_texture_rect", "texture": {"texture": "white_4x2"}, "rect": r, "tile": false, "modulate": W, "transpose": false}
+
+static func texture_region(r: Rect2, src: Rect2) -> Dictionary:
+	return {"op": "draw_texture_rect_region", "texture": {"texture": "white_4x2"}, "rect": r, "src_rect": src, "modulate": W,
+		"transpose": false, "clip_uv": true}
 
 static func set_transform(p: Vector2, rot := 0.0, sc := Vector2.ONE) -> Dictionary:
 	return {"op": "draw_set_transform", "position": p, "rotation": rot, "scale": sc}
@@ -239,10 +304,24 @@ func _bounds_cases() -> Dictionary:
 		"poly_bad": [colored_polygon([o, Vector2(100, 100), Vector2(100, 0), Vector2(0, 100)])],
 		"polygon_colors": [polygon([o, Vector2(100, 0), Vector2(100, 50), Vector2(0, 50)],
 			[Color(1, 0, 0), Color(0, 1, 0), Color(0, 0, 1), Color(1, 1, 1, 0.5)])],
+		"polyline_repeated_start_aa": [polyline([o, o, Vector2(100, 0), Vector2(100, 50)], 10.0, true)],
+		"polyline_reverses_aa": [polyline([o, Vector2(100, 0), Vector2(50, 0)], 10.0, true)],
+		"texture_rect": [texture_rect(Rect2(100, 20, 50, 30))],
+		"texture_rect_negative_w": [texture_rect(Rect2(100, 20, -50, 30))],
+		"texture_rect_negative_h": [texture_rect(Rect2(100, 20, 50, -30))],
+		"texture_rect_negative_both": [texture_rect(Rect2(100, 20, -50, -30))],
+		"texture_region": [texture_region(Rect2(100, 20, 50, 30), Rect2(1, 0, 2, 1))],
+		"texture_region_negative_rect": [texture_region(Rect2(100, 20, -50, -30), Rect2(1, 0, 2, 1))],
+		"texture_region_negative_src": [texture_region(Rect2(100, 20, 50, 30), Rect2(1, 0, -2, -1))],
 	}
+	# under 1.625 px the shrunk rect is under 1 px (its feather narrows), under 0.625 px its size is negative
+	for w in [0.5, 1.0, 1.25, 1.625, 2.0]:
+		c["rect_fill_aa_w%s" % str(w).replace(".", "_")] = [rect(Rect2(10, 20, w, 20), true, -1.0, true)]
+	c["rect_fill_aa_1x0_75"] = [rect(Rect2(10, 20, 1.0, 0.75), true, -1.0, true)]
 	for w in [0.1, 0.5, 1.0, 1.5, 2.0, 2.25, 2.5, 2.75, 3.0, 3.5, 4.0, 4.5, 5.0, 6.0, 10.0, 20.0]:
 		c["line_w%s_aa" % str(w).replace(".", "_")] = [line(o, Vector2(100, 0), w, true)]
-	for r in [0.25, 0.5, 0.75, 1.0, 3.0]:
+	# the feather narrows when the opaque disc (the radius less FEATHER_INSET) is under 1 px across: r < 0.8125
+	for r in [0.25, 0.5, 0.75, 0.8, 0.8125, 0.85, 0.95, 1.0, 3.0]:
 		c["circle_r%s_aa" % str(r).replace(".", "_")] = [circle(o, r, true, -1.0, true)]
 	c["circle_outline_r2_w2_aa"] = [circle(o, 2.0, false, 2.0, true)]
 	return c
@@ -307,6 +386,41 @@ func _pixel_cases() -> Array:
 	for dx in range(32, 49):
 		ring.at.append(Vector2i(500 + dx, 500))
 	out.append(ring)
+	# the end corners of a wide antialiased line and polyline, where the seam of each corner quad decides
+	for k in 2:
+		var x := 700.25 + k * 60
+		var a := Vector2(x, 40.5)
+		var b := Vector2(x + 20, 40.5)
+		var corners := {"name": ["line_aa_w10_corners", "polyline_aa_w10_corners"][k],
+			"calls": [line(a, b, 10.0, true) if k == 0 else polyline([a, b], 10.0, true)], "at": [] as Array[Vector2i]}
+		for py in range(33, 49):
+			for px in range(int(x) - 4, int(x) + 3):
+				corners.at.append(Vector2i(px, py))
+			for px in range(int(x) + 18, int(x) + 25):
+				corners.at.append(Vector2i(px, py))
+		out.append(corners)
+	# polylines that turn straight back at (880, y): Godot's offset there is the way back's normal (a quarter
+	# pixel off the pixel centres: no hard edge through one, where the GPU's fill rule would decide)
+	for k in 2:
+		var y := 80.25 + k * 40
+		var back := {"name": ["polyline_reverses", "polyline_reverses_aa"][k],
+			"calls": [polyline([Vector2(820.25, y), Vector2(880.25, y), Vector2(850.25, y)], 10.0, k == 1)],
+			"at": [] as Array[Vector2i]}
+		for py in range(int(y) - 8, int(y) + 9):
+			for px in range(816, 886, 2):
+				back.at.append(Vector2i(px, py))
+		out.append(back)
+	# small antialiased rects: the row across each and the column through its top end
+	var small := {"name": "rect_aa_small", "calls": [], "at": [] as Array[Vector2i]}
+	var sx := 700
+	for w in [0.5, 1.0, 1.25, 1.625, 2.0, 3.0]:
+		small.calls.append(rect(Rect2(sx + 0.25, 200.5, w, 20), true, -1.0, true))
+		for dx in range(-3, 7):
+			small.at.append(Vector2i(sx + dx, 210))
+		for dy in range(-4, 4):
+			small.at.append(Vector2i(sx, 200 + dy))
+		sx += 14
+	out.append(small)
 	return out
 
 
@@ -324,7 +438,7 @@ func _j(v: Variant) -> Variant:
 			return [v.r, v.g, v.b, v.a]
 		TYPE_TRANSFORM2D:
 			return [v.x.x, v.x.y, v.y.x, v.y.y, v.origin.x, v.origin.y]
-		TYPE_PACKED_VECTOR2_ARRAY, TYPE_PACKED_COLOR_ARRAY, TYPE_ARRAY:
+		TYPE_PACKED_VECTOR2_ARRAY, TYPE_PACKED_COLOR_ARRAY, TYPE_PACKED_INT32_ARRAY, TYPE_ARRAY:
 			var a := []
 			for e in v:
 				a.append(_j(e))

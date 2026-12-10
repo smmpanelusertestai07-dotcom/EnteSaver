@@ -1,12 +1,20 @@
 // Data lane: PLAN 2.5a, the snapshot. On the Unity app's first start FileStore.OpenForGame copies every file of the
-// files folder into godot_snapshot_<versionCode>/ before anything writes; nothing ever changes a snapshot; a snapshot
-// that cannot be made (a full phone, a copy that is not its file) leaves no copy and lets nothing be written in that
-// run; a file it cannot read is named in the marker and never written until a later start has copied it.
+// files folder into godot_snapshot_<versionCode>/ before anything writes; the game's writes never change a snapshot; a
+// snapshot that cannot be made (a full phone, a copy that is not its file) leaves no copy and lets nothing be written in
+// that run; a file it cannot read is named in the marker and never written until a later start has copied it.
+// The decision of 10 Dec 2026 (Tools/ported_from/data.txt, carry-over rule 3), PLAN 2.5a's one exception: the
+// snapshot is erased (a) by DELETE MY DATA (CarryOver.EraseSnapshot, its last step) and (b) by the first start of a build
+// whose migration window has ended; its marker stays, so no later start snapshots the files again. Nothing else erases
+// it (NothingButDeleteMyDataAndTheWindowsEndReachesTheErase).
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
+using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Save;
 
@@ -42,6 +50,7 @@ namespace WolfArena.App.Tests
             FileStore.SnapshotCopyHookForTests = null;
             FileStore.SnapshotOpenHookForTests = null;
             FileStore.SnapshotCopiedHookForTests = null;
+            FileStore.SnapshotEraseHookForTests = null;
         }
 
         /// A Godot player's files folder: the saves with their .bak and .tmp, the identity key, the session file, the
@@ -125,6 +134,511 @@ namespace WolfArena.App.Tests
                 Assert.That(Directory.Exists(Path.Combine(dir, "godot_snapshot_1002")), Is.False);
                 Assert.That(In(Snapshot), Is.EqualTo(godot));
                 Assert.That(store.WriteText("user://settings.json", "{\"v\": 2}"), Is.True);
+            }
+        }
+
+        /// settings_account.gd 19eeff1 erase_files' own deletes (CacheCleaner clears only shader_cache, vulkan and logs):
+        /// every file at the top of user:// whose extension (after the name's last ".") is a save's.
+        static readonly string[] SaveExtensions = { "json", "key", "bak", "tmp", "bin" };
+
+        /// The files folder's own files: every file but the snapshots' (godot_snapshot_* at the top, any letter case)
+        /// and the marker.
+        SortedDictionary<string, byte[]> Outside()
+        {
+            var outside = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, byte[]> e in PlatformTestKit.Files(dir))
+            {
+                if (!FileStore.InSnapshot(e.Key))
+                    outside[e.Key] = e.Value;
+            }
+            return outside;
+        }
+
+        /// The names of the folders at the top of the files folder, in ordinal order.
+        string[] Folders() => Directory.GetDirectories(dir).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+
+        string Marker() => File.ReadAllText(Path.Combine(dir, FileStore.SNAPSHOT_MARKER));
+
+        [Test]
+        public void DeleteMyDataErasesTheSnapshotAndKeepsItsMarker()
+        {
+            // The decision (a) of 10 Dec 2026 (Tools/ported_from/data.txt, carry-over rule 3: PLAN 2.5a's one
+            // exception): settings_account.gd's DELETE_TEXT promises to delete "everything Wolf Arena keeps on this phone:
+            // your profile and player ID, level, stats and match history, friends, blocked players and chats, your settings
+            // and HUD layout", and the snapshot holds every one of them, so DELETE MY DATA erases it too: the ui lane's
+            // port of run_delete calls CarryOver.EraseSnapshot last, after erase_files, EraseCopies and
+            // GameState.AfterDeleteMyData. The marker stays: without it the next start would snapshot the new guest's
+            // files as the Godot game's.
+            SortedDictionary<string, byte[]> godot = GodotPhone();
+            FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+            int erased = 0;
+            foreach (string name in store.List("user://"))
+            {
+                int dot = name.LastIndexOf('.');
+                if (Array.IndexOf(SaveExtensions, dot < 0 ? "" : name.Substring(dot + 1)) >= 0 && store.Remove("user://" + name))
+                    erased++;
+            }
+            erased += CarryOver.EraseCopies(store);
+            Assert.That(erased, Is.EqualTo(9), "the saves with their .bak and .tmp, the identity key, the session file");
+            Assert.That(In(Snapshot), Is.EqualTo(godot), "erase_files and EraseCopies leave the snapshot to its own step");
+            SortedDictionary<string, byte[]> kept = Outside();
+
+            log.Lines.Clear();
+            clock.UnixTime += 10;
+            Assert.That(CarryOver.EraseSnapshot(store), Is.EqualTo(godot.Count), "every file of the snapshot");
+            Assert.That(store.SnapshotErased, Is.True);
+            Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] snapshot " + Snapshot + " erased (DELETE MY DATA): 13 files" }));
+            Assert.That(Folders(), Is.EqualTo(new[] { "logs" }), "no snapshot folder is left (logs/ is CacheCleaner's, the ui lane's)");
+            Assert.That(Outside(), Is.EqualTo(kept), "only the snapshot goes");
+            Assert.That(store.List("user://"), Is.EqualTo(new[] { "restore_forget.owed", FileStore.SNAPSHOT_MARKER }));
+            Assert.That(Marker(), Is.EqualTo(Snapshot + "\n" + FileStore.ERASED + "1780000010500 DELETE MY DATA\n"),
+                "the marker stays and says the snapshot is erased, when and why");
+            // The game's writes still never touch the marker or a snapshot's path: nothing makes a snapshot again.
+            Assert.That(store.Remove("user://" + FileStore.SNAPSHOT_MARKER), Is.False);
+            Assert.That(store.WriteText("user://" + Snapshot + "/profile.json", "{}"), Is.False);
+
+            // The new guest's files are never snapshotted: the next start, and the next build's first, make none.
+            Assert.That(store.WriteText("user://settings.json", "{}"), Is.True);
+            foreach (long version in new[] { Version, Version + 1 })
+            {
+                log.Lines.Clear();
+                FileStore next = FileStore.OpenForGame(dir, version, clock, log);
+                Assert.That(next.ClosedWhy, Is.Null);
+                Assert.That(next.SnapshotMade, Is.False);
+                Assert.That(next.SnapshotErased, Is.True);
+                Assert.That(next.SnapshotFolder, Is.EqualTo(Snapshot));
+                Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] snapshot " + Snapshot + " erased before (DELETE MY DATA)" }));
+                Assert.That(next.WriteText("user://settings.json", "{\"v\": 2}"), Is.True);
+            }
+            Assert.That(Folders(), Is.EqualTo(new[] { "logs" }));
+            // A second DELETE MY DATA finds nothing more to erase and keeps the first erase's record.
+            log.Lines.Clear();
+            Assert.That(CarryOver.EraseSnapshot(store), Is.EqualTo(0));
+            Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] snapshot " + Snapshot + " erased (DELETE MY DATA): 0 files" }));
+            Assert.That(Marker(), Is.EqualTo(Snapshot + "\n" + FileStore.ERASED + "1780000010500 DELETE MY DATA\n"));
+        }
+
+        [Test]
+        public void DeleteMyDataErasesTheLateAndHalfMadeCopiesAndTheGuardOfWhatTheSnapshotLeftOut()
+        {
+            // Every godot_snapshot_* folder at the top goes, whatever its letter case: the snapshot, its late copy, a copy
+            // an earlier start left half made. A file the snapshot left out (it could not be read) was guarded only for
+            // the snapshot's sake: with the snapshot erased the guard goes too and no later start copies it, so the game
+            // writes and erases it as any other file.
+            SortedDictionary<string, byte[]> godot = GodotPhone();
+            PlatformTestKit.Put(dir, Snapshot + ".partial-1779999999000/settings.json", "{\"half\": 1}");
+            PlatformTestKit.Put(dir, "GODOT_SNAPSHOT_7/chat.json", "{}");
+            FileStore.SnapshotOpenHookForTests = (path, attempt) =>
+            {
+                if (path == "user://chat.json" || path == "user://logs/godot.log")
+                    throw new IOException("cannot be read");
+            };
+            FileStore.OpenForGame(dir, Version, clock, log);
+            // The next start copies chat.json late; logs/godot.log still cannot be read.
+            FileStore.SnapshotOpenHookForTests = (path, attempt) =>
+            {
+                if (path == "user://logs/godot.log")
+                    throw new IOException("cannot be read");
+            };
+            clock.UnixTime += 60;
+            FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+            FileStore.SnapshotOpenHookForTests = null;
+            const string Late = Snapshot + ".late-1780000060500";
+            Assert.That(Folders(), Is.EqualTo(new[] { "GODOT_SNAPSHOT_7", Snapshot, Snapshot + ".late-1780000060500",
+                Snapshot + ".partial-1779999999000", "logs" }));
+            Assert.That(In(Late).Keys, Is.EqualTo(new[] { "chat.json" }));
+            Assert.That(store.LeftOut, Is.EqualTo(new[] { "logs/godot.log" }));
+            Assert.That(store.WriteText("user://logs/godot.log", "x"), Is.False, "guarded while no snapshot has a copy of it");
+            SortedDictionary<string, byte[]> kept = Outside();
+
+            log.Lines.Clear();
+            Assert.That(CarryOver.EraseSnapshot(store), Is.EqualTo(11 + 1 + 1 + 1),
+                "the snapshot's 11 files, the late copy's, the half-made copy's and GODOT_SNAPSHOT_7's");
+            Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] snapshot " + Snapshot + " erased (DELETE MY DATA): 14 files" }));
+            Assert.That(Folders(), Is.EqualTo(new[] { "logs" }));
+            Assert.That(Outside(), Is.EqualTo(kept));
+            Assert.That(store.LeftOut, Is.Empty, "the guard went with the snapshot");
+            Assert.That(Marker(), Does.Not.Contain(FileStore.LEFT_OUT));
+            Assert.That(store.WriteText("user://logs/godot.log", "x"), Is.True);
+            Assert.That(store.Remove("user://logs/godot.log"), Is.True);
+
+            // Later starts copy nothing late: no file is kept for a snapshot any more.
+            PlatformTestKit.Put(dir, "logs/godot.log", "line\n");
+            clock.UnixTime += 60;
+            log.Lines.Clear();
+            store = FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(store.LeftOut, Is.Empty);
+            Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] snapshot " + Snapshot + " erased before (DELETE MY DATA)" }));
+            Assert.That(Folders(), Is.EqualTo(new[] { "logs" }));
+            Assert.That(store.WriteText("user://logs/godot.log", "y"), Is.True);
+        }
+
+        [Test]
+        public void TheEndOfTheMigrationWindowErasesTheSnapshotAndKeepsItsMarker()
+        {
+            // The decision (b): the snapshot is kept for the migration window only (PLAN 2.5b). The window ends
+            // with a build whose CarryOver.MIGRATION_WINDOW is false (RegisterPlatform hands it to OpenForGame): that
+            // build's first start erases every godot_snapshot_* folder before anything else touches a file, and keeps
+            // the marker; its later starts find nothing more to erase.
+            SortedDictionary<string, byte[]> godot = GodotPhone();
+            PlatformTestKit.Put(dir, Snapshot + ".partial-1779999999000/settings.json", "{\"half\": 1}");
+            Assert.That(FileStore.OpenForGame(dir, Version, clock, log).WriteText("user://settings.json", "{\"from\": \"unity\"}"), Is.True);
+            SortedDictionary<string, byte[]> kept = Outside();
+            Assert.That(In(Snapshot), Is.EqualTo(godot), "kept while the window is open");
+
+            log.Lines.Clear();
+            clock.UnixTime += 86400;
+            FileStore store = FileStore.OpenForGame(dir, Version + 1, clock, log, migrationWindow: false);
+            Assert.That(store.ClosedWhy, Is.Null);
+            Assert.That(store.SnapshotMade, Is.False);
+            Assert.That(store.SnapshotErased, Is.True);
+            Assert.That(store.SnapshotFolder, Is.EqualTo(Snapshot));
+            Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] snapshot " + Snapshot + " erased (the migration window ended): 14 files" }));
+            Assert.That(Folders(), Is.EqualTo(new[] { "logs" }));
+            Assert.That(Marker(), Is.EqualTo(Snapshot + "\n" + FileStore.ERASED + "1780086400500 the migration window ended\n"));
+            Assert.That(Outside(), Is.EqualTo(kept), "only the snapshot goes: the player's files stay as they are");
+            Assert.That(store.WriteText("user://settings.json", "{}"), Is.True);
+
+            // The later starts of builds after the window: nothing more to erase, the first erase's record kept.
+            foreach (long version in new[] { Version + 1, Version + 2 })
+            {
+                log.Lines.Clear();
+                clock.UnixTime += 60;
+                store = FileStore.OpenForGame(dir, version, clock, log, migrationWindow: false);
+                Assert.That(store.SnapshotErased, Is.True);
+                Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] snapshot " + Snapshot + " erased before (the migration window ended)" }));
+                Assert.That(Marker(), Is.EqualTo(Snapshot + "\n" + FileStore.ERASED + "1780086400500 the migration window ended\n"));
+                Assert.That(Folders(), Is.EqualTo(new[] { "logs" }));
+            }
+        }
+
+        [Test]
+        public void ABuildAfterTheWindowMakesNoSnapshot()
+        {
+            // A build whose window has ended makes none: the window's guards and its snapshot end together (a player who
+            // updates from the Godot app straight to such a build gets none). It erases a whole snapshot an earlier build
+            // left without its marker, and writes the marker, so no later start takes the files for the Godot game's.
+            SortedDictionary<string, byte[]> godot = GodotPhone();
+            FileStore store = FileStore.OpenForGame(dir, Version, clock, log, migrationWindow: false);
+            Assert.That(store.ClosedWhy, Is.Null);
+            Assert.That(store.SnapshotMade, Is.False);
+            Assert.That(store.SnapshotErased, Is.True);
+            Assert.That(store.SnapshotFolder, Is.EqualTo(""));
+            Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] snapshot: none (the migration window ended)" }));
+            Assert.That(Outside(), Is.EqualTo(godot), "the files as they were");
+            Assert.That(Folders(), Is.EqualTo(new[] { "logs" }));
+            Assert.That(Marker(), Is.EqualTo("\n" + FileStore.ERASED + "1780000000500 the migration window ended\n"));
+            Assert.That(store.WriteText("user://settings.json", "{}"), Is.True);
+
+            File.Delete(Path.Combine(dir, FileStore.SNAPSHOT_MARKER));
+            PlatformTestKit.Put(dir, "godot_snapshot_999/profile.json", "{}");
+            log.Lines.Clear();
+            store = FileStore.OpenForGame(dir, Version, clock, log, migrationWindow: false);
+            Assert.That(store.SnapshotFolder, Is.EqualTo("godot_snapshot_999"));
+            Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] snapshot godot_snapshot_999 erased (the migration window ended): 1 file" }));
+            Assert.That(Folders(), Is.EqualTo(new[] { "logs" }));
+            Assert.That(Marker(), Is.EqualTo("godot_snapshot_999\n" + FileStore.ERASED + "1780000000500 the migration window ended\n"));
+        }
+
+        [Test]
+        public void AnEraseCutShortIsFinishedByTheNextStart()
+        {
+            // The marker says the snapshot is erased before its first file goes: an erase cut short (the app stopped, a
+            // file that would not go) is finished by the next start, with the window open or not, and no start copies
+            // the files again.
+            SortedDictionary<string, byte[]> godot = GodotPhone();
+            FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+            var tried = new List<string>();
+            FileStore.SnapshotEraseHookForTests = path =>
+            {
+                tried.Add(path);
+                if (tried.Count > 4)
+                    throw new IOException("the app was stopped");
+            };
+            log.Lines.Clear();
+            Assert.That(CarryOver.EraseSnapshot(store), Is.EqualTo(4));
+            Assert.That(tried, Has.Count.EqualTo(godot.Count), "each file is tried");
+            Assert.That(tried, Has.All.StartWith(Snapshot + "/"));
+            Assert.That(log.Lines, Is.EqualTo(new[] {
+                "print: [LoneWolf] snapshot " + Snapshot + " erased (DELETE MY DATA): 4 files",
+                "error: [LoneWolf] snapshot: 9 files could not be erased (first: " + tried[4] + "); the next start erases them" }));
+            Assert.That(Marker(), Is.EqualTo(Snapshot + "\n" + FileStore.ERASED + "1780000000500 DELETE MY DATA\n"));
+            Assert.That(In(Snapshot), Has.Count.EqualTo(9));
+            Assert.That(store.WriteText("user://" + Snapshot + "/profile.json", "{}"), Is.False, "what is left stays out of the game's reach");
+
+            FileStore.SnapshotEraseHookForTests = null;
+            log.Lines.Clear();
+            store = FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(store.SnapshotMade, Is.False);
+            Assert.That(store.SnapshotErased, Is.True);
+            Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] snapshot " + Snapshot + " erased before (DELETE MY DATA); 9 files it left are erased now" }));
+            Assert.That(Folders(), Is.EqualTo(new[] { "logs" }));
+        }
+
+        [Test]
+        public void ARunThatWritesNothingErasesNoSnapshotEither()
+        {
+            // A run whose snapshot could not be made writes nothing (its DELETE MY DATA removes no save either: the next
+            // start makes the snapshot and the player can ask again): its erase is refused and logged once, with the
+            // store's other refusals, and a copy an earlier start left half made stays for a later erase.
+            GodotPhone();
+            PlatformTestKit.Put(dir, Snapshot + ".partial-1779999999000/settings.json", "{\"half\": 1}");
+            SortedDictionary<string, byte[]> before = PlatformTestKit.Files(dir);
+            FileStore.SnapshotCopyHookForTests = path => throw new IOException("No space left on device");
+            FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+            FileStore.SnapshotCopyHookForTests = null;
+            Assert.That(store.ClosedWhy, Does.Contain("No space left on device"));
+            log.Lines.Clear();
+            Assert.That(CarryOver.EraseSnapshot(store), Is.EqualTo(0));
+            Assert.That(store.SnapshotErased, Is.False);
+            Assert.That(PlatformTestKit.Files(dir), Is.EqualTo(before), "nothing erased, no marker written");
+            Assert.That(log.Lines, Is.EqualTo(new[] { "error: [FileStore] nothing is written in this run: " + store.ClosedWhy
+                + " (first refused: erase the snapshot)" }));
+            Assert.That(CarryOver.EraseSnapshot(store), Is.EqualTo(0));
+            Assert.That(store.Remove("user://settings.json"), Is.False);
+            Assert.That(log.Lines, Has.Count.EqualTo(1), "said once in the run");
+        }
+
+        [Test]
+        public void TheEraseRemovesALinkAndNeverWhatItPointsTo()
+        {
+            // Nothing in a snapshot is a link (its copy leaves links out), but an erase must never reach through one: a
+            // link in a snapshot folder, or one at the top named like a snapshot folder, is removed itself, and what it
+            // points to stays (here a folder outside the files folder, a file there, and the files folder itself).
+            if (Application.platform != RuntimePlatform.LinuxEditor)
+                Assert.Ignore("makes its links with ln -s: the Linux Editor only");
+            SortedDictionary<string, byte[]> godot = GodotPhone();
+            FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+            string outside = PlatformTestKit.NewFolder();
+            try
+            {
+                PlatformTestKit.Put(outside, "keep.txt", "keep");
+                string[] links =
+                {
+                    Link(outside, Path.Combine(dir, Snapshot, "outside")),
+                    Link(Path.Combine(outside, "keep.txt"), Path.Combine(dir, Snapshot, "keep_link.txt")),
+                    Link(dir, Path.Combine(dir, "godot_snapshot_link")),
+                };
+                Assert.That(File.Exists(Path.Combine(dir, Snapshot, "outside", "keep.txt")), "the links lead out");
+                Assert.That(File.Exists(Path.Combine(dir, "godot_snapshot_link", "settings.json")), "and back to the files folder");
+
+                Assert.That(CarryOver.EraseSnapshot(store), Is.EqualTo(godot.Count), "the snapshot's files; a link is no file of it");
+                foreach (string link in links)
+                    Assert.That(File.Exists(link) || Directory.Exists(link), Is.False, link + " is removed");
+                Assert.That(File.ReadAllText(Path.Combine(outside, "keep.txt")), Is.EqualTo("keep"), "what the links pointed to stays");
+                Assert.That(Folders(), Is.EqualTo(new[] { "logs" }));
+                Assert.That(Outside(), Is.EqualTo(godot), "and so do the files folder's own files");
+            }
+            finally
+            {
+                PlatformTestKit.RemoveFolder(outside);
+            }
+        }
+
+        /// A symbolic link at `link` to `target` (ln -s); returns the link's path.
+        static string Link(string target, string link)
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("ln", "-s \"" + target + "\" \"" + link + "\"") { UseShellExecute = false };
+            using (System.Diagnostics.Process ln = System.Diagnostics.Process.Start(start))
+            {
+                ln.WaitForExit();
+                Assert.That(ln.ExitCode, Is.EqualTo(0), "ln -s " + target + " " + link);
+            }
+            return link;
+        }
+
+        // ------------------------------------------------------------ no other path reaches the erase
+
+        /// The game's code (the C# of Assets/WolfArena/Scripts, every lane's) without comments and texts: path below
+        /// Scripts/ -> the code.
+        static SortedDictionary<string, string> GameCode()
+        {
+            string scripts = Path.Combine(Application.dataPath, "WolfArena", "Scripts");
+            var code = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (string file in Directory.GetFiles(scripts, "*.cs", SearchOption.AllDirectories))
+                code[file.Substring(scripts.Length + 1).Replace('\\', '/')] = CodeOnly(File.ReadAllText(file));
+            return code;
+        }
+
+        /// Where the game's code names `name` (as a whole word): path -> how often.
+        static SortedDictionary<string, int> Uses(SortedDictionary<string, string> code, string name)
+        {
+            var word = new Regex(@"(?<![\w@])" + Regex.Escape(name) + @"(?!\w)", RegexOptions.CultureInvariant);
+            var uses = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, string> f in code)
+            {
+                int n = word.Matches(f.Value).Count;
+                if (n > 0)
+                    uses[f.Key] = n;
+            }
+            return uses;
+        }
+
+        /// C# text without its comments, and with the text of its string and character literals left out (what an
+        /// interpolated string's holes hold stays: it is code), so a name in a comment or a message is no use of it.
+        static string CodeOnly(string s)
+        {
+            var code = new StringBuilder(s.Length);
+            int i = 0;
+            CopyCode(s, ref i, code, false);
+            return code.ToString();
+        }
+
+        /// Copies code from s[i] on (CodeOnly); inside an interpolated string's hole (hole true) it stops after the '}'
+        /// that closes it.
+        static void CopyCode(string s, ref int i, StringBuilder code, bool hole)
+        {
+            int depth = 0;
+            while (i < s.Length)
+            {
+                char c = s[i];
+                char d = i + 1 < s.Length ? s[i + 1] : '\0';
+                if (c == '/' && d == '/')
+                {
+                    while (i < s.Length && s[i] != '\n')
+                        i++;
+                    continue;
+                }
+                if (c == '/' && d == '*')
+                {
+                    int end = s.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                    i = end < 0 ? s.Length : end + 2;
+                    code.Append(' ');
+                    continue;
+                }
+                if (c == '\'')
+                {
+                    for (i++; i < s.Length && s[i] != '\'' && s[i] != '\n'; i++)
+                    {
+                        if (s[i] == '\\')
+                            i++;
+                    }
+                    i++;
+                    code.Append("' '");
+                    continue;
+                }
+                if (c == '"' || ((c == '@' || c == '$') && (d == '"' || d == '@' || d == '$')))
+                {
+                    SkipString(s, ref i, code);
+                    continue;
+                }
+                if (hole && c == '{')
+                    depth++;
+                else if (hole && c == '}' && depth-- == 0)
+                {
+                    i++;
+                    return;
+                }
+                code.Append(c);
+                i++;
+            }
+        }
+
+        /// Skips a string literal at s[i] ("...", @"...", $"...", $@"..." or @$"..."), its holes copied as code.
+        static void SkipString(string s, ref int i, StringBuilder code)
+        {
+            bool verbatim = false, interpolated = false;
+            for (; i < s.Length && s[i] != '"'; i++)
+            {
+                verbatim |= s[i] == '@';
+                interpolated |= s[i] == '$';
+            }
+            i++;
+            code.Append("\"\"");
+            while (i < s.Length)
+            {
+                char c = s[i];
+                char d = i + 1 < s.Length ? s[i + 1] : '\0';
+                if (c == '"')
+                {
+                    if (verbatim && d == '"')
+                    {
+                        i += 2;
+                        continue;
+                    }
+                    i++;
+                    return;
+                }
+                if (!verbatim && c == '\\')
+                {
+                    i += 2;
+                    continue;
+                }
+                if (!verbatim && c == '\n')
+                    return;
+                if (interpolated && (c == '{' || c == '}') && d == c)
+                {
+                    i += 2;
+                    continue;
+                }
+                if (interpolated && c == '{')
+                {
+                    i++;
+                    code.Append(' ');
+                    CopyCode(s, ref i, code, true);
+                    code.Append(' ');
+                    continue;
+                }
+                i++;
+            }
+        }
+
+        [Test]
+        public void TheCodeReaderSeesCodeAndNotCommentsOrTexts()
+        {
+            string src = "a(); // b()\n/* c() */ d(\"e() // f\", @\"g\"\"h()\", 'i', '\\'', $\"{j()} k() {{l()}}\", $@\"{m(\"n()\")}\");\n"
+                + "var x = \"user://o\"; p();";
+            string code = CodeOnly(src);
+            foreach (string seen in new[] { "a(", "d(", "j(", "m(", "p(" })
+                Assert.That(code, Does.Contain(seen));
+            foreach (string unseen in new[] { "b(", "c(", "e(", "f", "g", "h(", "k(", "l(", "n(", "o" })
+                Assert.That(Regex.IsMatch(code, @"\b" + Regex.Escape(unseen)), Is.False, unseen + " in " + code);
+        }
+
+        [Test]
+        public void NothingButDeleteMyDataAndTheWindowsEndReachesTheErase()
+        {
+            // The condition the exception comes with: no other path can call the erase. The game's writes,
+            // renames and removes refuse every snapshot path (NothingChangesASnapshotOrItsMarker), EraseCopies and
+            // Godot's erase_files leave it (DeleteMyDataErasesTheSnapshotAndKeepsItsMarker), and in the game's code
+            // (every lane's, comments and texts left out):
+            //  - FileStore's one routine that removes a snapshot, EraseSnapshotFolders, is private and called twice: by
+            //    DELETE MY DATA's erase and by OpenForGame (a build whose migration window has ended, an erase to finish);
+            //  - DELETE MY DATA's erase is ISnapshotKeeper's, which FileStore implements explicitly (no method of its own
+            //    to call), and only CarryOver.EraseSnapshot calls it;
+            //  - CarryOver.EraseSnapshot is called only by DELETE MY DATA: the ui lane's port of settings_account.gd
+            //    run_delete, one file of Scripts/UI that also runs DELETE MY DATA's other data steps (CarryOver.EraseCopies
+            //    and GameState.AfterDeleteMyData).
+            if (!Application.isEditor)
+                Assert.Ignore("reads the project's source: the Editor only");
+            SortedDictionary<string, string> code = GameCode();
+            Assert.That(code.Count, Is.GreaterThan(100), "the game's code was read");
+            Assert.That(code.Keys, Does.Contain("App/Platform/FileStore.cs").And.Contain("Save/GameState.cs"));
+
+            Assert.That(Uses(code, "EraseSnapshotFolders"), Is.EqualTo(new SortedDictionary<string, int> { { "App/Platform/FileStore.cs", 3 } }),
+                "declared once, called by the DELETE MY DATA erase and by OpenForGame");
+            Assert.That(Uses(code, "EraseSnapshotForDeleteMyData"),
+                Is.EqualTo(new SortedDictionary<string, int> { { "App/Platform/FileStore.cs", 1 }, { "Save/GameState.cs", 2 } }),
+                "ISnapshotKeeper declares it, FileStore implements it, CarryOver.EraseSnapshot calls it: nothing else");
+            MethodInfo own = typeof(FileStore).GetMethod("EraseSnapshotForDeleteMyData", BindingFlags.Public | BindingFlags.NonPublic
+                | BindingFlags.Instance | BindingFlags.Static);
+            Assert.That(own, Is.Null, "FileStore implements it explicitly: a FileStore alone does not offer it");
+            InterfaceMapping map = typeof(FileStore).GetInterfaceMap(typeof(ISnapshotKeeper));
+            Assert.That(map.TargetMethods, Has.Length.EqualTo(1));
+            Assert.That(map.TargetMethods[0].IsPrivate, Is.True);
+            Assert.That(typeof(FileStore).GetMethod("EraseSnapshotFolders", BindingFlags.NonPublic | BindingFlags.Instance), Is.Not.Null);
+            Assert.That(typeof(FileStore).GetMethod("EraseSnapshotFolders", BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static), Is.Null);
+
+            SortedDictionary<string, int> callers = Uses(code, "EraseSnapshot");
+            Assert.That(callers.TryGetValue("Save/GameState.cs", out int inCarryOver) ? inCarryOver : 0, Is.EqualTo(1), "CarryOver declares it");
+            callers.Remove("Save/GameState.cs");
+            Assert.That(callers.Count, Is.LessThanOrEqualTo(1), "one DELETE MY DATA flow calls it: " + string.Join(", ", callers.Keys));
+            foreach (KeyValuePair<string, int> caller in callers)
+            {
+                Assert.That(caller.Key, Does.StartWith("UI/"), "the ui lane's port of settings_account.gd run_delete");
+                Assert.That(caller.Value, Is.EqualTo(1), caller.Key + ": once, at the end of run_delete");
+                Assert.That(Uses(code, "EraseCopies").ContainsKey(caller.Key), Is.True, caller.Key + " runs DELETE MY DATA: EraseCopies");
+                Assert.That(Uses(code, "AfterDeleteMyData").ContainsKey(caller.Key), Is.True, caller.Key + " runs DELETE MY DATA: AfterDeleteMyData");
             }
         }
 

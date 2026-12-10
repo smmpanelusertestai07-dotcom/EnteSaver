@@ -3,8 +3,8 @@
 // level / level_progress, mode_name, team_type / set_team_type, rounds_to_win, is_player_id, team_mate_name and
 // avatar_ids; and the friends, blocks and records as game.gd keeps and saves them (add_friend, remove_friend, block,
 // unblock, block_lifts, count_match, record_match, _mode_counts) and mark. STEP 1f ports run_tests.gd's and
-// menus_unit.gd's own cases on these. They need the foundation lane's GDict, GV, GodotJson and GStr
-// (Runtime.NeedProfile); RandomName also its Pcg32 (Runtime.NeedRng).
+// menus_unit.gd's own cases on these. RandomName draws from the foundation lane's Pcg32.Global, as random_name
+// draws from Godot's global generator.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -31,7 +31,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void CleanTextIsGameGdsForEveryGoldenText()
         {
-            Runtime.NeedProfile();
             var gs = new GameState(new MemoryFiles(), null, null, null);
             var rows = (List<object>)Names["clean_text [text, max_len, result]"];
             Assert.That(rows.Count, Is.EqualTo(59));
@@ -69,8 +68,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void RandomNameIsGameGdsAfterTheSameSeed()
         {
-            Runtime.NeedProfile();
-            Runtime.NeedRng();
             var gs = new GameState(new MemoryFiles(), null, null, null);
             try
             {
@@ -95,7 +92,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void LevelAndLevelProgressAreGameGds()
         {
-            Runtime.NeedProfile();
             var gs = new GameState(new MemoryFiles(), null, null, null);
             foreach (List<object> row in (List<object>)Names["level [xp, level(), level_progress()]"])
             {
@@ -112,7 +108,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void ModeNameIsGameGds()
         {
-            Runtime.NeedProfile();
             var gs = new GameState(new MemoryFiles(), null, null, null);
             foreach (List<object> row in (List<object>)Names["mode_name [current mode, m, result]"])
             {
@@ -127,7 +122,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void TeamTypeAndSetTeamTypeAreGameGds()
         {
-            Runtime.NeedProfile();
             var gs = new GameState(new MemoryFiles(), null, null, null);       // SOLO, as a new install's settings
             foreach (GoldenObject step in (List<object>)Names["team_type"])
             {
@@ -151,7 +145,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void RoundsToWinIsGameGds()
         {
-            Runtime.NeedProfile();
             var gs = new GameState(new MemoryFiles(), null, null, null);
             Assert.That(gs.RoomRules.Count, Is.EqualTo(0), "Game.room_rules starts as {}");
             foreach (GoldenObject row in (List<object>)Names["rounds_to_win"])
@@ -172,7 +165,6 @@ namespace WolfArena.Save.Tests
             // game.gd reads LW_ROUNDS_TO_WIN only when not OS.has_feature("template"): the editor binary's test runs
             // (shorter matches), never an exported game. Here: only when the platform says it is not one; without a
             // platform, as an exported game.
-            Runtime.NeedProfile();
             string kept = Environment.GetEnvironmentVariable("LW_ROUNDS_TO_WIN");
             Services.Reset();
             try
@@ -203,7 +195,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void IsPlayerIdIsGameGds()
         {
-            Runtime.NeedProfile();
             var gs = new GameState(new MemoryFiles(), null, null, null);
             var rows = (List<object>)Names["is_player_id"];
             Assert.That(rows.Count, Is.EqualTo(9));
@@ -217,7 +208,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void TeamMateNameIsGameGds()
         {
-            Runtime.NeedProfile();
             var gs = new GameState(new MemoryFiles(), null, null, null);
             foreach (GoldenObject row in (List<object>)Names["team_mate_name"])
             {
@@ -248,7 +238,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void TheProfileIsANewInstallsUntilLoadedAndNeverNull()
         {
-            Runtime.NeedProfile();
             var gs = new GameState(new MemoryFiles(), null, null, null);
             Assert.That(GV.Equal(gs.Profile, GameState.DefaultProfile()));
             Assert.That(gs.Profile, Is.SameAs(gs.Profile));
@@ -269,7 +258,6 @@ namespace WolfArena.Save.Tests
         {
             // Every default lies inside its limits and tables (SaveTables' outfits, AvatarIds, BANNERS, the poses), so
             // a new install's profile loads back as it was saved.
-            Runtime.NeedProfile();
             var gs = new GameState(new MemoryFiles(), null, null, null);
             gs.SanitizeProfile();
             Assert.That(Json(gs.Profile), Is.EqualTo(Json(GameState.DefaultProfile())));
@@ -287,7 +275,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void FriendsAreValidIdsFiftyAtMostAndEachChangeIsSavedAtOnce()
         {
-            Runtime.NeedProfile();
             GameState gs = Fresh(out MemoryFiles files);
             string a = ProfileTests.Id("a");
             gs.AddFriend("not an id", "X");
@@ -326,7 +313,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void BlocksKeepTheNameAndTimeFiftyAtMostTheOldestLiftedFirst()
         {
-            Runtime.NeedProfile();
             GameState gs = Fresh(out MemoryFiles files);
             string foe = ProfileTests.Id("foe");
             gs.AddFriend(foe, "FOE");
@@ -376,7 +362,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void CountMatchCountsInTheTotalsAndTheModesNumbers()
         {
-            Runtime.NeedProfile();
             GameState gs = Fresh(out MemoryFiles files);
             gs.CountMatch();
             gs.CountMatch("lonewolf");
@@ -397,7 +382,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void RecordMatchKeepsTheCareerTheHistoryAndTheRecentOpponents()
         {
-            Runtime.NeedProfile();
             GameState gs = Fresh(out MemoryFiles files);
             string rival = ProfileTests.Id("rival");
             gs.CountMatch("lonewolf");
@@ -458,7 +442,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void HistoryKeepsTheLastTwentyMatchesAndRecentTheLastTwentyOpponents()
         {
-            Runtime.NeedProfile();
             GameState gs = Fresh(out MemoryFiles _);
             for (int i = 0; i < 25; i++)
             {

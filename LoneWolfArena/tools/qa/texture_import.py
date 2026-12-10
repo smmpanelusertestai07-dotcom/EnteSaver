@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Sets phone-friendly import options on the 3D textures (assets/textures/*.png): VRAM
-compression (ETC2/ASTC on Android), mipmaps, and normal-map mode for *_n.png. Godot only
+"""Sets phone-friendly import options on the 3D textures (assets/textures/*.png and the Meshy
+characters' maps, assets/character/meshy/*.jpg|png): VRAM compression (ETC2/ASTC on Android),
+mipmaps, and normal-map mode for *_n.png and *_normal.png. Godot only
 auto-detects 3D usage when a texture is assigned in the editor; our materials are built in
 code, so without this the textures ship uncompressed (several times the GPU memory).
 Run after adding textures, then `godot --headless --path . --import`.
@@ -16,17 +17,30 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 SKIP = {"glow.png", "muzzle_flash.png", "aura_wolf.png", "aura_flames.png", "aura_noise.png"}
 
 
+# (folder, file patterns) whose textures get want()'s options.
+GROUPS = ((("assets", "textures"), ("*.png",)),
+          (("assets", "character", "meshy"), ("*.jpg", "*.png")))
+
+
 def want(name):
     opts = {"compress/mode": "2", "mipmaps/generate": "true", "detect_3d/compress_to": "0"}
-    if name.endswith("_n.png"):
+    if name.endswith("_n.png") or name.endswith("_normal.png"):
         opts["compress/normal_map"] = "1"
     return opts
+
+
+def import_files():
+    out = []
+    for folder, patterns in GROUPS:
+        for pat in patterns:
+            out += glob.glob(os.path.join(ROOT, *folder, pat + ".import"))
+    return sorted(out)
 
 
 def main():
     check = "--check" in sys.argv
     changed = []
-    for path in sorted(glob.glob(os.path.join(ROOT, "assets", "textures", "*.png.import"))):
+    for path in import_files():
         name = os.path.basename(path)[: -len(".import")]
         if name in SKIP:
             continue

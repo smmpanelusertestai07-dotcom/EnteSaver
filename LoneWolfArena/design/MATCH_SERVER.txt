@@ -1,0 +1,1058 @@
+WOLF ARENA MATCH SERVER (protocol v1): the referee every online match runs on
+===========================================================================
+
+WHY AND WHAT
+- Owner, 5 Dec 2026: the whole online match runs on our own server; nothing on a phone decides
+  anything. ONE room per match is the referee (MatchRoom). A phone sends only its INPUTS (stick,
+  look, buttons, numbered); the room steps every fighter itself and decides movement, shots, hits,
+  damage, deaths, ammo, items, the zone, the rounds, the winner and what is recorded. A phone draws
+  what the room sends, predicts its own movement (the room corrects it) and shows everyone else a
+  little in the past, smoothed between two snapshots. A phone cannot win by sending a lie: it can
+  only send inputs.
+- Owner, 5 Dec 23:10: anti-cheat is AUTOMATIC, with no manual step anywhere (ANTI-CHEAT):
+  impossible inputs are dropped by the room's own step, proven tampering kicks and bans at once
+  (1 day, 7 days, then for good), signs of aim help move an account to a low-trust pool and then to
+  bans, all by the server. And FREE FIRST: the referee is plain JavaScript with no Cloudflare API
+  (src/core/), so the same room runs in a Cloudflare Durable Object (Worker "wa-match") AND in a
+  plain Node.js process on any Linux VM or container (HOSTS AND STORAGE; no provider is chosen
+  yet): Cloudflare's free plan cannot hold a 100-player match (COST AND THE FREE PLAN).
+- Encryption: phone <-> room is TLS (wss://). A join needs a short-lived ticket signed by wa-api
+  (TICKETS). Match data is no longer end-to-end between phones (the referee must read it); nobody
+  else can. Voice and chat stay end-to-end on the relay (no referee needed there).
+- Offline play (TRAINING GROUND, bots, PLAY WITHOUT INTERNET) stays on the phone and counts for
+  nothing on the server.
+- Launch: 1 v 1 LONE WOLF and team rooms up to 8 players (DUO 2 v 2, SQUAD 4 v 4). Everything here is
+  written for 100 players in one room (BR) from the start; BR goes live on the Node host once it
+  has a machine (LOAD TEST: what a room needs).
+- The Unity client ("unet" lane) builds against this file. Byte layouts, rates and rules here are
+  the contract; server/match/test/vectors/protocol_v1.json holds encoded examples of every message
+  (made by the server's own codec, server/match/src/core/codec.js) for the client's tests.
+
+PIECES (server/match/)
+- src/core/        THE REFEREE: plain ES modules with no Cloudflare and no Node API (no Durable
+                   Object, WebSocketPair, env binding, node: module or process;
+                   test/core_pure.test.mjs checks it), so both hosts run the very same code:
+    codec.js       protocol v1: encode / decode of every message below.
+    world.js       the map's boxes as data: sweeps, rays, line of sight, a grid to find boxes fast.
+    motion.js      the movement step (fighter.gd's movement over Godot's move_and_slide).
+    combat.js      weapons, shots, hit shapes, lag compensation, damage, armour, items.
+    rules.js       rounds, picks, the zone, the team referee (knock, revive), the end of a match.
+    room.js        MatchRoom: connections, the tick loop, input queues, snapshots, interest,
+                   events, the limits, the kicks and the counts behind the anti-cheat;
+                   everything outside the room comes in through the host (HOSTS AND STORAGE).
+    snapshot.js    SNAPSHOT's bytes put together straight from the room's state.
+    measures.js    the aim measures R, S, H, A of a match (ANTI-CHEAT c).
+    anticheat.js   the ban levels and the account scores (ANTI-CHEAT), read by wa-api too.
+    matchmaker.js  who plays whom, in which room and slot (MATCHMAKING).
+    rules_text.js  a room's rules in the game's one line of text (custom and paid rooms).
+    gen/*.js       GENERATED, never edited by hand: weapons.js (from weapons.gd, fighter.gd,
+                   player.gd, grenade.gd, shield_wall.gd and the round and room rules:
+                   tools/match/gen_tables.py), map_cargo.js and hit_shapes.js (from the Godot game
+                   itself: tools/match/make_match_data.gd). A change of the game's numbers is one
+                   re-run of the generator (the files say how).
+- src/host/        what both hosts share: ticket.js (the ticket check: TICKETS), sign.js (the signed
+                   requests between wa-api and a host), report.js (the reports and their outbox:
+                   RESULTS) and mm.js (the matchmaker's part on a host: MATCHMAKING).
+- src/cf/          the Cloudflare host "wa-match": index.js (the Worker: GET /v1/match/<room id>,
+                   a WebSocket upgrade, goes to that room's Durable Object; wa-api's signed POST
+                   /v1/mm to the matchmaker's; nothing else is public), room_do.js (the MatchRoom
+                   Durable Object around core/room.js) and mm_do.js (the matchmaker's object).
+- src/node/        the Node host (HOSTS AND STORAGE): main.js (the one command), server.js (HTTP,
+                   the routes, the address limits, the rooms), ws.js (the WebSocket server, RFC
+                   6455) and store.js (the SQLite file: the saves and the outbox).
+- load/            the load test (LOAD TEST): load.mjs (the command), phones.mjs (the phones),
+                   node_host.mjs (the Node host it measures) and cf_worker.js (its helper Worker in
+                   workerd).
+- wrangler.toml    the Cloudflare host's config. test/: node --test (npm test in server/ runs it).
+
+PROTOCOL V1: GENERAL
+- One WebSocket per player: wss://<wa-match host>/v1/match/<room id>. The room id and the ticket
+  come from wa-api (TICKETS). A room id is 1 to 64 of A-Z a-z 0-9 _ - (else HTTP 404; a request
+  that is not a WebSocket upgrade gets 426). Binary frames only; a text frame closes the socket
+  (KICK BAD_MESSAGE).
+- Every message is one frame. Byte 0 is its type. All numbers are little-endian. i8/i16/i32 are
+  two's complement, f32 is IEEE 754 single. Every layout is exact: a message whose length is not
+  exactly what its layout and counts give is malformed (no trailing bytes, nothing missing).
+- Space is Godot's (the game's): right-handed, Y up, -Z is a yaw of 0's forward, metres, radians.
+  A yaw turns about +Y; the look direction is (-sin(yaw) cos(pitch), sin(pitch), -cos(yaw) cos(pitch)).
+- Versions: PROTO = 1 (this file). NUMBERS = weapons.gd's NUMBERS_V (the numbers that decide a hit;
+  2 today). A room is made for one PROTO and one NUMBERS; HELLO must carry both, or the socket is
+  closed (BAD_VERSION, BAD_NUMBERS). A layout never changes inside a version: a new field or a new
+  meaning is PROTO 2, served side by side by the same Worker while phones update.
+- Quantities used below:
+    pos16   i16, 1/64 m (positions of others, events): -512 .. +512 m, 1.6 cm steps
+    yaw16   u16, yaw = v x 2 pi / 65536 (0 .. 2 pi)
+    pitch16 i16, pitch = v x (pi / 2) / 32767
+    pitch8  i8,  pitch = v x (pi / 2) / 127 (others only: drawing)
+    stick8  i8,  -127 .. 127 = -1 .. 1 (-128 is invalid)
+    n16     i16, a unit vector's component x 32767
+    ms16    u16, milliseconds, capped at 65535
+    hp10    u16, health x 10 (one decimal: the zone and falls take fractions)
+    vel16   i16, 1/64 m/s
+- Tick: the room steps the game 60 times a second (TICK_HZ 60, Godot's physics rate); tick n is n/60 s
+  after the room's clock started. Every u32 "tick" below is that count.
+- Slots: every player has a slot 0 .. max_players-1 for the whole match (ROSTER). Teams are 0, 1, ...
+- Weapon index (one byte wherever a weapon is named): the position in weapons.gd's PICKABLE list
+  (0 ar, 1 smg, 2 lever, 3 sg, 4 pistol, 5 sniper, 6 ak, 7 groza, 8 bizon, 9 m1917, 10 sks, 11 kar98k
+  today), then the sidearm, then the fists (12, 13 today); 255 = none. The generated table
+  (src/core/gen/weapons.js, and constants.weapons in the vectors file) is the list; a new gun is a
+  new NUMBERS.
+- Kit index (the weapon in hand): 0 the round's gun, 1 the fists, 2 the sidearm (Weapons.GUN, FISTS,
+  SIDE).
+
+CLIENT -> ROOM
+HELLO 0x01 (6 + n bytes): the first message on a socket, within 5 s of opening it.
+  0  u8   0x01
+  1  u8   proto (1)
+  2  u16  numbers (NUMBERS_V the phone was built with)
+  4  u16  n, the ticket's length (1 .. 1024)
+  6  n    the ticket, ASCII, exactly as wa-api gave it
+  The room answers WELCOME, ROSTER, ROUND and a full SNAPSHOT, or KICK and closes.
+
+INPUT 0x02 (11 + 10 x count bytes): the stick, the look and the buttons of 1 .. 8 consecutive ticks.
+  0  u8   0x02
+  1  u8   count (1 .. 8)
+  2  u32  seq: the sequence number of the first tick here (the next ones are seq+1, seq+2 ...)
+  6  u32  view_tick \  the server time (in ticks, frac in 1/256 tick) the phone showed the OTHER
+  10 u8   view_frac /  players at when it read the first tick here; tick i here adds i (LAG COMPENSATION)
+  11      count x 10 bytes, one per tick, oldest first:
+     +0 stick8 move_x (right)  +1 stick8 move_y (forward): the move stick (Fighter.move_dir)
+     +2 yaw16  aim yaw         +4 pitch16 aim pitch (with the recoil the phone already kept, RECOIL)
+     +6 u16 buttons:
+        bit 0 FIRE    held: fire whenever the weapon in hand can (a tap is FIRE on one tick)
+        bit 1 ADS     held: the sight / scope is up
+        bit 2 JUMP    pressed on this tick (do_jump; from a crouch or prone it stands up)
+        bit 3 SPRINT  held (set_sprint, asked every tick like the HUD does)
+        bit 4 RELOAD  pressed
+        bit 5 HEAL    pressed (use_medkit: starts a med kit, or stops the one going on)
+        bit 6 THROW   pressed: the frag leaves along the aim (the phone's arc and the hold are its UI)
+        bit 7 WALL    pressed: a shield wall goes up ahead now (quick_wall / wall_distance)
+        bit 8 REVIVE  held (team modes: revive the knocked teammate in reach)
+        bit 9 ASSIST  this tick's shot is the phone's drag headshot (AIM ASSIST)
+        bits 10-15 0
+     +8 u8 hand: the kit index wanted in hand (0 gun, 1 fists, 2 sidearm)
+     +9 u8 stance wanted (0 stand, 1 crouch, 2 prone)
+  A phone sends input_batch ticks per message (WELCOME: 2 up to 8 players, 4 above), each tick
+  once. "pressed" bits are on one tick per press. Hand and stance are what the player wants now:
+  the room acts when the value CHANGES from the tick before (a stand-up refused under a roof is not
+  tried again until the player asks again; a jump from a crouch stands up and the phone's wanted
+  stance then simply follows what it predicts).
+
+PING 0x03 (5): u8 0x03, u32 phone_time (any clock of the phone's). The room answers PONG at once.
+PONG 0x04 (5): u8 0x04, u32 server_time: the phone's answer to the room's PING, sent at once.
+PICK 0x05 (2): u8 0x05, u8 gun: the weapon index picked. 1 v 1: in the PREP of a pick round, the
+  picker only, once, a gun off cooldown. DUO / SQUAD: anyone in the PREP, any pickable gun, again
+  until the fight. A phone whose pick panel closes untouched sends its preselected gun (last_pick).
+READY 0x06 (2): u8 0x06, u8 ready (0 / 1): in the LOBBY phase.
+LEAVE 0x07 (1): u8 0x07: leaving for good (no reconnect; in a match it counts as a quit).
+
+ROOM -> CLIENT
+WELCOME 0x81 (28 bytes)
+  0  u8   0x81          1  u8  proto        2  u16 numbers
+  4  u8   you (your slot)                    5  u8  your team
+  6  u8   mode (1 SOLO 1 v 1, 2 DUO, 3 SQUAD, 4 BR)
+  7  u8   map (1 CARGO CAGE: map_builder.gd)
+  8  u8   tick_hz (60)
+  9  u8   snap_every (ticks between snapshots: 2 = 30 a second, 3 = 20)
+  10 u8   input_batch (ticks per INPUT the room wants: 2 or 4)
+  11 u8   max_players
+  12 u32  tick (the room's tick now)
+  16 u32  next_seq (the seq the room expects next from you: 0 on a first join, more on a reconnect)
+  20 u8   rounds (to win, 1 .. 7)
+  21 u8   rule flags: bit 0 ammo (endless reserve), bit 1 walls (endless), bit 2 frags (endless),
+          bit 3 throw (walls and frags at all), bit 4 zone (it closes), bit 5 aim (assist allowed)
+  22 u16  hp (every fighter's health: 200, 150, 100 or 50)
+  24 u8   speed %    25 u8 jump %    26 u8 gun mode (0 pick, 1 fixed, 2 random)    27 u8 fixed gun
+  (RoomRules: a match that is not a custom room's has DEFAULTS.)
+
+SNAPSHOT 0x82 (11 + 72 + 1 + 14 x others + 1 + 7 x frags + 1 + events): every snap_every ticks.
+  0  u8   0x82
+  1  u32  tick (the state below is the end of this tick)
+  5  u32  ack_seq: the last of your input seqs the room has stepped (0xFFFFFFFF: none yet)
+  9  u8   queue: bits 0-4 your input ticks waiting at the room (keep it near 2), bit 5 some
+          of your ticks came late since the last snapshot, bit 6 some came early (TIMING)
+  10 u8   phase (as ROUND)
+  11      YOUR STATE, 72 bytes, full precision (for your prediction to start again from):
+     +0  f32 x, y, z     feet (the capsule's bottom), metres
+     +12 f32 vx, vy, vz  velocity, m/s
+     +24 n16 floor normal x, y, z (0, 0, 0 off the floor)
+     +30 u8  stance (0 stand, 1 crouch, 2 prone)
+     +31 u8  flags: bit 0 on the floor, 1 sprinting, 2 ADS, 3 alive, 4 knocked, 5 frozen (may not
+             move), 6 hold fire (may move, not shoot or use items: the prep), 7 awaiting the pick
+     +32 ms16 stance_lock (no firing until the stance change ends)
+     +34 ms16 since your last shot (65535: long ago; FIRE_MOVE and the recoil's decay read it)
+     +36 hp10 hp         +38 hp10 knock hp (team modes, while knocked)
+     +40 u8  hand (kit index)      +41 u8 the kit's gun (weapon index; 255 none yet)
+     +42 u8  gun magazine          +43 u16 gun reserve (65535: endless)
+     +45 u8  sidearm magazine      +46 u16 sidearm reserve
+     +48 ms16 cooldown of the weapon in hand (until it may fire)
+     +50 ms16 reload left (0: not reloading)
+     +52 u16 bloom of the weapon in hand, 1/1000 degree
+     +54 u8  burst (shots in the current burst: the recoil's ramp)
+     +55 u8  med kits    +56 u8 walls    +57 u8 frags
+     +58 ms16 heal left (wind-up and heal; 0: none)
+     +60 ms16 throw: until the frag leaves the hand (0: none)
+     +62 ms16 revive done (0: not reviving)
+     +64 i16 recoil pitch, 1/100 degree \ the kick the room adds to your aim now (RECOIL); your
+     +66 i16 recoil yaw, 1/100 degree   / camera shows its own, this is the true one
+     +68 ms16 time outside the zone (the zone's damage grows with it)
+     +70 u8  revive partner's slot (the one you revive, or who revives you; 255 none)
+     +71 u8  bit 0: moved by the room (a new round's spawn): do not smooth, and turn your look
+             to your side's spawn yaw (the map's spawn_a_yaw for teams 0, 2, ..; spawn_b_yaw for
+             1, 3, ..; as arena.gd) with pitch 0; bit 1: your flick is spent (AIM ASSIST: ASSIST
+             is an ordinary shot until your look has paused and rises again); bits 2-7 0
+  83 u8   others (count), then 14 bytes each: every TEAMMATE, and every ENEMY you may see (INTEREST)
+     +0  u8  slot
+     +1  pos16 x, y, z (feet)
+     +7  yaw16 yaw       +9 pitch8 pitch
+     +10 u16 flags: bits 0-1 stance, 2 sprinting, 3 ADS, 4 on the floor, 5 reloading, 6 healing,
+             7 throwing, 8 knocked, 9 reviving, 10 dead, 11 fired since the last snapshot,
+             12 seen (0: a teammate behind cover), 13 moved by the room (do not smooth), 14-15 0
+     +12 u8  weapon in hand (weapon index)   +13 u8 hp (whole points, max 255; knock hp if knocked)
+  .. u8   frags in the air (count), then 7 bytes each: u8 id, pos16 x, y, z (all of them)
+  .. u8   events (count), then each event: u8 kind and its bytes (EVENTS)
+  Others are sent a little in the past on purpose: draw them interp_ticks = 2 x snap_every behind
+  the newest snapshot, between the two around that time.
+
+ROSTER 0x83: who is in the room: to a phone as it joins, and to everyone with the room's next tick
+  after a change (one a tick at most: 100 phones joining or READY at once get one each, not 100).
+  0  u8   0x83      1 u8 count, then per player:
+     u8 slot, u8 team, u8 flags (bit 0 connected, 1 ready, 2 left for good),
+     u8 name length (<= 24 bytes), name (UTF-8), u8 outfit length (<= 24), outfit id (ASCII)
+
+PING 0x84 (5): u8 0x84, u32 server_time (ms). Every second; answer with PONG 0x04 at once.
+PONG 0x85 (9): u8 0x85, u32 phone_time (your PING's), u32 tick (the room's tick when it answered).
+
+ROUND 0x86 (34 + teams bytes): the match's state; sent on join and on every change.
+  0  u8   0x86
+  1  u8   phase: 0 LOBBY, 1 PREP, 2 FIGHT, 3 BREAK, 4 END, 5 VOID
+  2  u8   round (1 .. ; 0 in the lobby)
+  3  u32  phase_start_tick     7 u32 phase_end_tick (0: no set end)
+  11 u8   teams (count), then teams x u8: rounds won
+  .. u8   last round's winner (team; 254 draw; 255 none yet)
+  .. u8   flags: bit 0 the spawn barriers are up, bit 1 the zone closes this round
+  .. u8   the round's gun (weapon index; 255: not picked yet)
+  .. u8   picker (the slot that picks this round; 255: nobody, the gun is fixed or drawn)
+  .. u16  pick mask: bit i = PICKABLE[i] may be picked now (not on cooldown: RoundRules)
+  .. pos16 zone from x, z     .. pos16 zone to x, z
+  .. u16  zone start radius, 1/16 m       .. u16 stage 2 seconds (90 or 120)
+  .. u32  fight_start_tick (the zone's clock: elapsed = (tick - fight_start_tick) / 60)
+  The zone is RoundRules': the radius stays at the start through STAGE1_S, then closes evenly to
+  ZONE_FINAL_R over stage 2 while the centre moves from "from" to "to"; the phone draws it from these.
+
+KICK 0x87 (2): u8 0x87, u8 reason; the room then closes the socket with code 4000 + reason.
+  1 BAD_VERSION  2 BAD_NUMBERS  3 BAD_TICKET  4 TICKET_EXPIRED  5 TICKET_USED  6 ROOM_FULL
+  7 ROOM_CLOSED (over, void, or not made)  8 NO_HELLO  9 BAD_MESSAGE  10 TOO_BIG  11 FLOOD
+  12 REPLACED (the same player joined on another socket)  13 IDLE (nothing for 10 s)
+  14 RESTARTED (the room restarted and could not resume)
+  15 LEFT (your LEAVE, done; or your slot is out of the match for good: RECONNECT)
+  16 IMPOSSIBLE (inputs no honest phone sends: ANTI-CHEAT b)
+  BAD_MESSAGE, TOO_BIG, FLOOD and IMPOSSIBLE after a valid HELLO also ban the account
+  (ANTI-CHEAT b); no other reason ever does.
+ERROR 0x88 (3): u8 0x88, u8 code, u8 the type of the message it is about. Not fatal:
+  3 NOT_NOW (wrong phase, or not yours)  4 BAD_PICK (not offered, or on cooldown). Codes 1
+  MALFORMED and 2 UNKNOWN_TYPE are not sent in v1: such a message closes the socket (KICK
+  BAD_MESSAGE).
+RESULT 0x89 (8 + 8 x count): the end of the match; the socket closes 10 s later.
+  0  u8   0x89      1 u8 winner team (255: draw or void)
+  2  u8   reason: 0 rounds won, 1 the other side left, 2 void (restart, nobody came, a fault)
+  3  u32  end tick  7 u8 count, then per player: u8 slot, u8 team, u8 kills, u8 deaths,
+          u16 damage (whole points dealt), u8 headshots, u8 flags (bit 0 left before the end)
+
+EVENTS (inside SNAPSHOT; who gets which is in INTEREST)
+  kind  bytes after the kind
+  1 SHOT      9: u8 shooter, u8 weapon, pos16 end point x, y, z (where the bullet stopped),
+                 u8 what it met (0 nothing in range, 1 the map, 2 a shield wall, 3 a fighter);
+                 the first pellet's (a shotgun's); with a fighter you are not sent: where the map
+                 would stop it, and what that is (INTEREST)
+  2 HIT       5: (to the shooter) u8 victim slot (or wall id), u8 zone (0 head, 1 body, 2 limb),
+                 hp10 damage, u8 flags (bit 0 killed, 1 knocked, 2 finished, 3 it was a wall)
+  3 HURT      6: (to the victim) u8 cause (0 gun, 1 fists, 2 frag, 3 zone, 4 fall, 5 bleeding),
+                 u8 direction to the source (the yaw that faces it x 256 / 2 pi; a frag's: where it
+                 went off; 0 with no source: the zone, a fall, bleeding), hp10 damage, u8 zone,
+                 u8 source slot (255 when you cannot see it)
+  4 DOWN      4: u8 victim, u8 by (255 nobody), u8 weapon (weapon index; 254 frag, 253 zone,
+                 252 fall, 251 bleeding), u8 flags (bit 0 headshot, 1 knocked, 2 out)
+  5 REVIVED   2: u8 slot, u8 by
+  6 FRAG     14: u8 id, u8 thrower (255 when you cannot see it), pos16 x, y, z, vel16 x, y, z
+  7 BOOM      7: u8 frag id, pos16 x, y, z
+  8 WALL     12: u8 id, u8 team, pos16 x, y, z (the wall's foot, centre), yaw16, u16 hp
+  9 WALL_HP   3: u8 id, u16 hp
+  10 WALL_GONE 1: u8 id
+  11 NOISE    7: u8 what (0 a gunshot, 1 footsteps), pos16 x, y, z rounded to 2 m (someone you
+                 cannot see, within hearing: 80 m for shots, 10 m for running feet)
+
+TIMING
+- The room's loop: a setTimeout chain aimed at the next tick's due time (start + n x 1000/60 ms,
+  so it never drifts); every wake steps all ticks that are due, at most 6 (a stall longer than
+  100 ms skips the rest and counts it: "late ticks"). Snapshots go out every snap_every ticks.
+- Snapshot rate: 30 a second up to 8 players (snap_every 2), 20 a second above (3). Input: 2 ticks
+  per message up to 8 players (30 messages a second), 4 above (15 a second).
+- SEQ AND TICK MOVE TOGETHER. The room steps every player's seqs one per tick, whether the input
+  came or not: seq s is stepped on tick s + D, where D = WELCOME.tick + 1 - WELCOME.next_seq, fixed
+  for the whole match (a reconnect's WELCOME gives the same D). WELCOME.tick is the last tick the
+  room stepped. So a phone knows when each tick it sends is used, and it cannot gain time: ticks
+  ahead of the room's clock are early, ticks behind it are late.
+- Each tick the room steps each player once with the input numbered next_seq, then adds 1:
+  * on time (in the queue): used.
+  * missing (not arrived): the last input is used again with its held values (stick, look, FIRE,
+    ADS, SPRINT, REVIVE, hand, stance) and no presses; counted.
+  * late (seq below next_seq when it arrives): its stick and look are dropped; its presses (JUMP,
+    RELOAD, HEAL, THROW, WALL) are kept for the next step when it is at most 30 ticks late and
+    newer than every late tick kept before; otherwise it is dropped. Counted.
+  * duplicate (a seq that already came: queued, stepped or late): dropped; counted.
+  * early (seq 12 or more past next_seq, or the queue already 12 ticks long): dropped; counted.
+    So a phone that sends faster than 60 ticks a second does not move faster.
+- The phone's input clock runs ahead of the room's: the input for seq s must arrive before tick
+  s + D. Its lead is half the round trip plus 2 ticks: it sends seq tick_now + lead - D, and keeps
+  the room's queue near 2 (deeper on a line that swings: below) by running its 60 Hz clock up to
+  2 % faster when the queue is under 1 and up to 2 % slower when it is over 3 (SNAPSHOT byte 9;
+  a phone that aims deeper moves both marks up with its aim). Byte 9 also says when ticks were
+  dropped since the last snapshot: bit 5 late (the phone is behind: when ack_seq is at or past the
+  newest seq it sent, it jumps to ack_seq + 1 + the round trip in ticks + 2), bit 6 early (the
+  phone is ahead: it goes on from ack_seq + queue + 1 at the room's pace).
+- A line whose delay swings (a busy mobile network): with the queue near 2, an INPUT that waits on
+  the way more than the lead's 2 ticks comes late (the Unity client's simulation, 1 v 1 at 150 ms
+  each way: up to 80 ms more, 3 % of the ticks late; up to 150 ms more, 16 %). A late tick costs
+  little (its presses are kept, the last input stands in for its stick and look, the phone's
+  prediction shows a small correction). Still, the phone may hold the queue deeper on such a line,
+  and only there: by the swing it measures (half of how far its smoothed round trip is over the
+  lowest of its last 8), as long as its newest tick stays clear of the window (the queue it aims
+  for + that swing + input_batch at most 11). On a steady line it stays 2: only a line that needs
+  it pays input delay. The room's window stays 12 ticks (200 ms), the most the room rewinds a shot
+  (LAG COMPENSATION): a deeper queue would only make that player's shots older than the rewind.
+- After a stall (the app paused, a network freeze, a reconnect) the phone does NOT send the ticks
+  it missed: it goes on with the seq for the room's tick now plus its lead, and its prediction
+  starts again from the next YOUR STATE (the room played the missed ticks with the last input).
+  Ticks it sends anyway arrive late and are dropped: honest, and never punished (ANTI-CHEAT).
+- Clock: PONG 0x85 gives the room's tick; the phone keeps tick_now = that tick + half the round
+  trip, smoothed. The phone sends a PING every 2 s (4 in its first second, for a quick start). The
+  room measures each socket's round trip from its own PINGs (one a second; smoothed: each answer
+  moves it 1/8 of the way).
+
+PREDICTION AND RECONCILIATION (the phone)
+- The phone steps its own fighter with FighterMotion (Unity, Core.Rules) on every input tick it
+  sends, the same step as the room's (MOVEMENT). On each snapshot it takes YOUR STATE, puts its
+  fighter there and steps again every input it sent after ack_seq. A small difference is smoothed
+  out on screen over 100 ms; a large one (over 2 m, or "moved by the room") is a cut.
+- YOUR STATE carries all of the room's movement state, so an honest phone is never corrected:
+  test/predict.test.mjs has phones step the room's own code from each YOUR STATE through their own
+  inputs (walking, sprinting, jumps, crouch, prone, ADS, the sidearm, shooting, crates, ramps, the
+  barriers) and land exactly where the next snapshot puts them, every time. Its timers (stance
+  lock, cooldown, reload) come in whole ms: the phone keeps its own exact timers while they agree
+  with YOUR STATE's to the ms, and takes YOUR STATE's when they do not.
+- Everything that is not movement (ammo, HP, items, shots that hit) is the room's word: the phone
+  may show its own guess at once (the muzzle flash, the tracer, the recoil, the ammo count going
+  down) but takes the room's numbers from each snapshot; hit markers and damage come only from HIT.
+
+MOVEMENT (the same step on the room and in FighterMotion)
+- Per player per tick, dt = 1/60 s, in this order (fighter.gd and player.gd at the pin):
+  1. the input: hand (switch_weapon), stance (set_stance: a taller stance needs head room, a ray up
+     from the capsule's top - 0.1 m, 0.15 m past the new height, against the map), ADS, SPRINT
+     (set_sprint), JUMP (want_jump), RELOAD, HEAL, WALL, THROW.
+  2. stance_lock -= dt; bleeding while knocked; firing (FIRE, COMBAT); the weapon's timers; the heal.
+  3. the movement lines of fighter.gd's _physics_process: wish = the stick (limit_length 1) turned
+     by the aim yaw; sprint drops when the stick is under 0.3, not forward (y < 0.3), not standing,
+     ADS or healing; target speed = move_speed() when the stick is past 0.08, else 0; x and z go
+     toward it by move_toward at 38 m/s^2 on the floor, 9 in the air; on the floor a jump sets
+     vy = JUMP_V x rule_jump (or stands up from a crouch / prone); in the air vy -= GRAVITY x dt;
+     then move_and_slide; a landing after a drop of more than FALL_SAFE m hurts (drop - 4) x 12.
+- move_speed(): RUN 4.6, SPRINT 5.5 (sprinting and stick y > 0.3), a stick under 0.45 walks at
+  WALK 1.85 x deflection / 0.45, CROUCH 1.6, PRONE 0.7, KNOCKED 0.8; x the weapon in hand's
+  move_mult, x 0.7 ADS, x the gun's fire_move on a shot's tick and the 11 ticks after it
+  (fighter.gd's 0.2 s, counted in ticks: YOUR STATE's "since your last shot" / 1000 x 60, rounded,
+  is under 12), x 0.6 healing, 0 while reviving, x the room's speed rule.
+- move_and_slide is Godot 4's CharacterBody3D in grounded mode with fighter.gd's settings:
+  floor_snap_length 0.35, floor_max_angle 50 degrees, safe_margin 0.001, max_slides 6,
+  wall_min_slide_angle 15 degrees, floor_stop_on_slope, floor_block_on_wall, slide_on_ceiling,
+  up = +Y, on Godot's own physics (GodotPhysics3D: a body is first pushed out of what it overlaps,
+  4 passes at 0.4 of the depth, then swept, then its contacts taken with the margin). The body is
+  a vertical capsule, feet at the position: standing radius 0.36 height 1.8, crouching 0.36 / 1.25,
+  prone 0.32 / 0.7. It collides with the map's boxes (some turned about any axis) and with shield
+  walls. Fighters do not block each other on the room (Godot's bodies do): a phone sees the others
+  about 100 ms in the past and could not predict a block, so its own movement would be corrected
+  every time two players touch.
+- The proof that both agree: the arena lane's Goldens/Arena/motion_vectors.json (made by the
+  real Godot game: walk, run, sprint, crouch, prone, jumps, turns, a wall slide, an inside corner,
+  a wall's end, a blocked stand-up, steps of 10 .. 25 cm, ledges) and the room's own
+  test/goldens/map_motion.json (the same, on the real map: its crates, ramps and turned
+  containers). The room's motion.js replays every run (test/motion.test.mjs): every tick of the
+  arena lane's runs matches within 1 mm in position and 1 cm/s in velocity, and so do 16 of the 23
+  map runs. The other 7 ride a box's edge or corner, where Godot's own single-precision rounding
+  tips a touch one way or the other: there the paths part by at most 5 mm (one run, along a
+  pallet, by 4 cm), and the test holds each to its limit. The sweep's touch test (Godot's GJK)
+  is done in single precision exactly as the engine does it, because its verdict on a near touch
+  depends on the last bit. FighterMotion must match the same files the same way; a phone and the
+  room that part at an edge meet again at the next correction.
+- The room steps the capsule against the map as DATA (src/core/gen/map_cargo.js: every box collider
+  map_builder.gd makes, centre, size and rotation; the spawn barriers apart).
+
+COMBAT (all on the room)
+- Weapons, numbers and rules are weapons.gd's, weapon_state.gd's, fighter.gd's, player.gd's,
+  grenade.gd's and shield_wall.gd's, generated into src/core/gen/weapons.js.
+- A shot: when FIRE is held and the weapon in hand can fire (not reloading, cooldown over, no
+  stance_lock, ammo; an empty magazine starts the reload instead). The ray is player.gd's: from the
+  camera's pivot (feet + eye height + 0.02, then CAM_SHOULDER right and CAM_RAISE up in the view's
+  axes, 0.42 / 0.1 with ADS, 0 in a scope, kept out of walls) along the aim plus the room's recoil,
+  starting level with the eye. The room adds the spread (current_spread: hip / ADS, moving, in the
+  air, crouch x 0.75, prone x 0.6, plus the bloom) with its own random numbers, which no phone
+  knows, then traces every pellet against the map, the shield walls and the hit shapes of every
+  enemy (rewound: LAG COMPENSATION) up to the gun's range; the fists reach 2 m.
+- Hit shapes: fighter.gd's hitboxes (a head sphere of 0.12 m and capsules along the bones: neck,
+  chest, belly, shoulders, hips, arms, legs, feet) in each stance's pose, taken from the game
+  (src/core/gen/hit_shapes.js), turned with the fighter's yaw. Zones: head, body (arms too), limb (legs
+  and feet).
+- Damage: damage_at (falloff from falloff_start to range, down to min_damage) x zone_mult (head x
+  head_mult, decaying to head_far_mult with distance; limb x limb_mult) x pen_mult, then the
+  armour every fighter wears (helmet 45 % on the head, vest 50 % on the rest; a gun's pen lets
+  part of it through), rounded to whole points; never more than the HP left. Friendly fire is off
+  (a fighter's own frag still hurts it).
+- RECOIL: each shot kicks recoil_v x (1 + recoil_ramp x min(burst, 14)) degrees (x 0.8 ADS, x 0.75
+  crouched, x 0.6 prone). RECOIL_KEEP (0.2) of it the phone adds to its own aim (the player pulls it
+  down, so it is in the pitch the phone sends); the other 0.8, and a random sideways kick of up to
+  recoil_h, the room adds to the shot itself and lets decay (x exp(-9 dt) a tick once 0.08 s have
+  passed since the shot, exp(-3.5 dt) before). YOUR STATE carries the room's current value.
+- Reload, ammo, cooldown, bloom and burst: WeaponState (interval, reload time, magazine, reserve;
+  bloom + spread_per_shot up to spread_max, recovering spread_recover a second after a pause).
+- Med kit: HEAL_WINDUP 1 s, then 25 HP a second up to 75 HP or the room's hp; stopped by damage,
+  firing, a second HEAL press; speed x 0.6 while healing.
+- Frag: THROW starts it; it leaves the hand THROW_RELEASE (0.43 s) later from the eye + 0.6 m
+  ahead + 0.25 m right at 17 m/s along the aim + 4 m/s up + half the fighter's own run; the room
+  flies it (gravity 9.8, damping 0.1, a 0.07 m ball bouncing off the map and walls, 0.35 of its
+  speed back) and it goes off FUSE (3 s) after it left the hand: MAX_DAMAGE at the centre down to
+  EDGE_DAMAGE at 5 m, nothing past RADIUS 6 m or behind cover (a ray from 0.25 m above it to the
+  chest), and 250 to every shield wall within 6 m.
+- Shield wall: WALL raises one where quick_wall puts it (along the aim, wall_distance() ahead on
+  the floor below): three panels on a bend, MAX_HP 600, gone after 45 s or at 0 HP; it blocks
+  bullets, sight and movement.
+
+LAG COMPENSATION
+- The room keeps every fighter's last 16 ticks (267 ms) of position, yaw and stance.
+- A shot made with input tick seq is traced against the others where the shooter saw them:
+  at view = view_tick + view_frac / 256 + i (INPUT), interpolated between the two kept ticks around
+  it. The rewind (now - view) is limited to the room's own measure of that shooter's delay (round
+  trip + interpolation delay + its queue + 2 ticks) and never more than 200 ms (12 ticks); a view in
+  the future counts as now. The map and the shield walls are not rewound.
+- A phone on a slower line than that limit has to lead its targets a little: the price of the cap.
+
+INTEREST (what each phone is sent; nothing about a hidden enemy)
+- Teammates: always (position, state, HP), seen or not.
+- Enemies: only while SEEN: a clear line (against the map's boxes and the shield walls) from your
+  eye or from your camera (player.gd's rig: the pivot and CAM_DIST behind it) to the enemy's head,
+  chest, feet or either side of its chest (0.4 m), or to the same points 0.1 s ahead along its run
+  (so nobody pops out of a corner late). Once seen it stays sent for 0.5 s after the last clear
+  line. No field of view test (the camera can turn in one frame), but a range of 300 m.
+- A dead player (or one spectating) gets what its living teammates see.
+- Events go to: SHOT the shooter and those who see the shooter (others hear a NOISE); HIT the
+  shooter; HURT the victim; DOWN, REVIVED, FRAG, BOOM, WALL, WALL_HP, WALL_GONE everyone (a FRAG's
+  thrower only to those who see it).
+- A SHOT that met a fighter a phone is not sent (an enemy hidden from it) goes to that phone with
+  where the shot's line would end with no fighter on it: on the map, on a shield wall, or nowhere
+  within reach (the gun's range x 1.6, the fists' 2 m). Its tracer passes where the hidden fighter
+  is and tells nothing of it.
+- Checked: every pair up to 8 players on every snapshot; above 8 each pair at least 5 times a
+  second (the pairs take turns over the snapshots); the map's grid lets a line meet only the boxes
+  it passes. Measured with the room alone (Node 22, 8 phones running and shooting at random): 0.5
+  ms a tick, 3.9 KB a second down per phone; over real sockets: LOAD TEST.
+
+AIM ASSIST
+- What only turns the phone's view (the slowdown, the stick to a target, the magnet's pull) needs
+  nothing from the room: the look it sends is the look it has.
+- What decides where a bullet goes the room does itself, with its aim rule (bit 5) on, on the
+  enemies where the shooter saw them: the red crosshair (player.gd: the crosshair on an enemy's
+  head band or within its body's bubble, within the gun's range x 1.6, in sight from the eye); a
+  shot on a red body goes into the torso (_magnet_dir: within 0.1 m of the line from the pelvis to
+  between the shoulders, on the crosshair's side; on the head or in a scope it goes where the
+  crosshair is); on a red target the spray's bloom counts a quarter and the spread shrinks
+  (current_spread with on_target_spread).
+- The drag headshot (player.gd DRAG_HEAD_*) sends ASSIST on the shot's tick. The room honours it
+  only when its aim rule (bit 5) allows assists, the weapon is no melee and no scope is up, and
+  then only as player.gd's _drag_head_dir allows it, judged on the room's own rig with the enemies
+  where the shooter saw them (LAG COMPENSATION): an enemy whose chest is within the assist's reach
+  (ASSIST.range_hip, 30 m) and whose head is in sight from the eye, with the crosshair level with
+  its column from DRAG_HEAD_REACH of the screen's height (0.03 of the field of view: FOV_HIP, or the
+  gun's ads_fov with ADS) under the head band up to the lip's top, and beside the column no more
+  than the head band + 0.15 m (plus 1 degree) or on the head. Then that shot goes to the head's
+  centre with DRAG_HEAD_SPREAD (0.2) of its spread (a shotgun's DRAG_HEAD_PELLETS share of
+  pellets); the rest of the pellets and every other shot are ordinary. Asked and honoured are
+  counted per player.
+- One drag headshot per flick, as player.gd (_flick_spent): a drag headshot the room honours spends
+  the flick, and ASSIST on a spent flick is an ordinary shot (counted as spent). The flick is over
+  once the look has not risen on 6 stepped ticks in a row (player.gd: the thumb still for more than
+  0.1 s, 7 ticks); the next tick that rises starts a new one. A tick rises when the pitch16 the
+  phone sent is at least 2 over the last pitch16 the room got from it, less the part of the room's
+  kicks since then that the phone keeps in its aim (RECOIL_KEEP x each kick, summed in pitch16
+  units, degrees x 32767 / 90, then rounded), so a still thumb under fire does not rise. A tick
+  whose input is missing (held) does not rise; a new round starts with a fresh flick. YOUR STATE +71
+  bit 1 says the flick is spent. On the phone a quick stroke down also ends a flick (player.gd: down
+  by half the drag's dead zone); the room does not count that (a program could stroke down and up on
+  every shot), so online the next drag headshot needs the pause: the online client asks for ASSIST
+  only when its own copy of this rule (and bit 1) says the flick is fresh.
+
+ROOM LIFECYCLE
+1. Made by the matchmaker (MATCHMAKING) with its config: mode, rules, NUMBERS, map, the expected
+   players (player id, team, slot). A room nobody made answers KICK ROOM_CLOSED.
+2. LOBBY: players connect (HELLO), get WELCOME, ROSTER, ROUND and a snapshot, and send READY. The
+   match starts when everyone still in the lobby is connected and ready (a slot banned there is not
+   waited for), or 20 s after the first join with two sides there (both teams; in a BR any two);
+   otherwise after 60 s it is VOID.
+3. Rounds as arena.gd (1 v 1) and team_arena.gd (DUO / SQUAD): PREP (the pick on pick rounds:
+   PREP_TIME 15 s, a kept gun 5 s; teams 10 s; barriers up, fire held) -> FIGHT (the zone; ends when
+   one side is out, with DEATH_SETTLE_S 0.35 s for a trade to count as a draw, or on time: the HP
+   difference decides, under 0.5 a draw) -> BREAK (BREAK_S 10.5 s) -> the next round, until a side
+   has the rounds to win or MAX_ROUNDS (9) are played -> END (RESULT, the sockets close 10 s later,
+   the room writes its result and empties its storage).
+   No PICK by the fight: the 1 v 1 round gets DEFAULT_PICK, or the first gun off cooldown; a team
+   fighter keeps the gun it had (round 1: DEFAULT_PICK).
+   Outside the zone a fighter loses 5 HP a second, 10 after 10 s outside in the round, 20 after 20 s.
+   Team modes (team_referee.gd): at 0 HP a fighter is KNOCKED (KNOCK_HP 100, bleeding out over 30 s,
+   crawling at 0.8 m/s, no gun); a teammate within 2 m holding REVIVE for 5 s, still, stands it up
+   with 50 HP; a side whose fighters are all knocked or out loses the round; on time the side with
+   more HP standing wins.
+4. A room whose players have all gone for 30 s ends: the side still there wins; nobody there,
+   VOID (PERSISTENCE).
+5. A fault in the room's own code (an exception: a bug) ends the match VOID at once: RESULT, the
+   store's row, the sockets closed; the host logs it. A match cannot go on fairly after one.
+
+RECONNECT
+- A socket that drops (or sends nothing for 10 s: KICK IDLE) keeps its fighter in the match for
+  30 s: it stands still (the missing-input rule with the stick at rest and no buttons) and can be
+  shot. A new socket with the SAME ticket within those 30 s takes the slot back: WELCOME (next_seq
+  continues, D is the same), ROSTER, ROUND, a full snapshot. After 30 s the slot counts as left
+  (out for the rest of the match; in 1 v 1 the other side wins); a socket for it then gets KICK
+  LEFT, as after a LEAVE.
+- The phone keeps the room's url, its ticket and its q on disk until RESULT, so that an app the
+  phone's system closed (a call, low memory) or that crashed comes back to its match when it opens
+  again within those 30 s: with the same ticket, or with a fresh one wa-api gives for the same q
+  (a seat is kept 45 min: MATCHMAKING).
+
+PERSISTENCE
+- The room saves through its host's store (room.js _state; one save, replacing the last) when it
+  is made, every 5 s, as each round begins, and when a player first joins or leaves (at most one
+  save a wake): its config, its tick and clocks, each slot's player (joined, left, ready, next_seq,
+  account, name, outfit, counts), the tickets it let in (their nonces) and the start of the round
+  going on (rules.js roundSave: the round, the scores, the last winner, the round's gun, the picks,
+  the random generator's state, each fighter's gun and numbers and whether it had left) with the aim
+  measures as that round began. Positions, HP, ammo and items are not saved: a restart plays the
+  round again from its start. Nothing is saved after the result: the host drops the save in the
+  same write that keeps the result for wa-api (RESULTS).
+- A restarted room (a deploy, a runtime update, an eviction, the Node host's process) is made again
+  from its last save (MatchRoom.restore). Within 60 s of the save, and at most 3 restarts in a
+  match, it goes on: the lobby as it was (who joined and is ready; its clocks stood still while it
+  was down), or the round that was going from its start, with the scores, picks and guns it began
+  with and the same random numbers (test/rules.test.mjs plays a resumed round exactly as the first
+  time), the tick going on from the save's. Every player is away then: 30 s to come back with its
+  ticket (RECONNECT; a ticket the room let in before needs no expiry), with the same next_seq and D.
+  Otherwise (older, a fourth restart, a save it cannot read) the match is VOID at once (RESULT
+  reason 2, reported as any result) and a socket gets KICK RESTARTED.
+- Everyone still in the match away past the 30 s hold at once (a restart nobody came back to, or
+  every phone's network gone): VOID. No slot order decides a winner.
+- A deploy restarts every object on Cloudflare (its sockets close): a match going on resumes as
+  above, so a deploy costs at most the round going on.
+
+TICKETS
+- wa-api POST /v1/match/ticket (src/match.js; signed exactly like every /v1 call: SERVER.txt AUTH;
+  every answer carries "now", as all of wa-api's do). The body, JSON:
+    quick match  {q, mode (1 SOLO, 2 DUO, 3 SQUAD, 4 BR), proto, numbers, group?, outfit?}
+    custom room  {q, proto, numbers, code: "new" | "NNNNNN", team? (0 | 1), rules? (room_rules.gd
+                 text(), sent by the owner with "new"), start? (the owner's true), outfit?}
+    paid room    {q, proto, numbers, tid, outfit?}: a started PAID CUSTOM challenge of the caller
+    leave        {leave: true}: out of the queue, the custom room and the seat, on every host
+  q is the search's random id (MATCHMAKING); group the accounts of the caller's group, itself in it.
+  Answers: a seat {"ok": true, "room", "slot", "team", "mode", "url": "wss://<host>/v1/match/<room>",
+  "ticket"}; a wait {"ok": true, "wait": true, "retry_ms", and "waiting" (quick) or the lobby
+  "code", "owner", "members" (custom)}: ask again with the same q after retry_ms; or {"ok": true,
+  "left": true}. Errors {"ok": false, "err", ...}: 400 bad, 400 group, 403 banned {until: <unix s,
+  0 for good>, level}, 403 player (not in that paid challenge), 403 owner (a start by a member),
+  404 none (no such challenge), 404 code, 409 version (another protocol or numbers: update), 409
+  state (the challenge is not started, past its deadline, decided, or a phone voted on it before
+  any ticket), 409 sides, 503 full, 503 match_off (no host for it, or it cannot be reached).
+- On every ask wa-api reads the account's ban (match_actions) and the trust of it and of its group
+  (match_trust: one read), the host's matchmaker gives the seat, and wa-api signs its ticket with
+  the account's own name (accounts.name) and the outfit asked with.
+- ticket = base64url(payload) "." base64url(HMAC-SHA256(MATCH_TICKET_KEY, "WAM1." + base64url(payload)))
+  (base64url without padding) payload = JSON {"r": room id, "p": player id (the account), "s":
+  slot, "t": team, "m": mode, "x": expiry (unix s, 120 s after it was made), "n": 16 random hex,
+  "nm": the account's name (at most 24 bytes of UTF-8: ROSTER), "o": the outfit id the phone asked
+  with (printable ASCII, at most 24)}; at most 1,024 characters. The phone never reads it.
+  MATCH_TICKET_KEY is a secret of at least 32 characters that wa-api and both hosts hold (wrangler
+  secret put; an environment variable of the Node host's process; never in a file); a host without
+  it refuses every ticket. src/host/ticket.js signs (wa-api) and reads (both hosts) them.
+- The host checks the MAC and the payload's form (else BAD_TICKET); the room then checks the
+  claims against itself: its own room id and mode, the slot it expects for that account and team
+  (BAD_TICKET), a nonce no other slot came in with (TICKET_USED), and, the first time a nonce comes,
+  the expiry (TICKET_EXPIRED). A nonce this slot came in with before needs no expiry: a reconnect
+  presents the same ticket, accepted while that player's slot is held; a fresh ticket for the same
+  slot (the phone asked wa-api again) is let in too. The room keeps the nonces of the last 16
+  tickets each slot came in with: a 17th replaces that slot's own oldest (whose ticket then needs
+  its expiry again), never another slot's, so no player can use up another's way in. A slot that
+  is out of the match for good gets KICK LEFT. Refusals are KICKs, never bans (ANTI-CHEAT b).
+
+MATCHMAKING
+- src/core/matchmaker.js, the same on both hosts (src/host/mm.js around it): on Cloudflare one
+  Durable Object (MatchmakerObject, the one named "mm", src/cf/mm_do.js), on the Node host one in
+  its process.
+  wa-api is its only caller: for each phone's POST /v1/match/ticket it checks the account, its ban
+  and its trust, asks the host's matchmaker (POST /v1/mm, signed: HOSTS AND STORAGE) and signs a
+  ticket for the seat it gets (TICKETS).
+- A search: the phone makes a random q (1 to 64 of A-Z a-z 0-9 _ -) and asks with it every
+  retry_ms (2 s) until it gets a seat {room, slot, team, mode}; a player not heard from for 10 s
+  waits no more. A seat is kept 45 min: an ask with the same q gets the same seat again (a lost
+  answer; a fresh ticket for a reconnect); an ask with another q is a new search and gives the
+  seat up; leave leaves the queue, the custom room and the seat.
+- Only phones of the server's own protocol and numbers get a room (others: "version": update).
+- QUICK MATCH: a bucket per (mode, trust). Its players wait oldest first (a group since its first
+  member asked); a full set makes a room: 1 + 1 for 1 v 1, 2 + 2 for DUO, 4 + 4 for SQUAD, the sides
+  filled from the oldest on (a group too big for the room left on a side waits for the next room).
+  BR: up to 100, every group its own team; it starts once 100 are there, or once its oldest has
+  waited 60 s with two teams there at least.
+  A group: each member asks with the same list of the group's accounts (itself in it; at most a
+  side, 4 in a BR); it always plays as one team, and lists that do not agree never play together.
+  Trust: wa-api asks as low when the account or any member of its group is in the low-trust pool
+  (ANTI-CHEAT c); low-trust players meet only each other. At most 5,000 wait, all buckets together
+  (more: "full").
+- CUSTOM ROOMS (codes): an ask with code "new" makes a 6-digit code with the room's rules
+  (RoomRules); the others ask with the code and a team (0, 1, or none: the smaller side), 4 a side
+  at most; a member may switch sides while there is room. Each ask answers the lobby {code, owner,
+  members: [{name, team, owner}]}. The owner's start (both sides needed) makes the room: 1 v 1 up to
+  4 v 4, played as the bigger side says (1 SOLO, 2 DUO, 3 or 4 SQUAD); every member gets its seat on
+  its next ask. A code goes at its start, when its owner leaves or stops asking, or after 30 min; a
+  member who stops asking for 10 s is out of it. At most 1,000 codes wait.
+- PAID ROOMS: for a PAID CUSTOM challenge wa-api gives the room it bound the challenge to and the
+  roster it has checked (RESULTS: paid rooms); the room is t-<tid>-<16 random hex> (wa-api makes
+  the random part when it binds, so knowing a tid, which GET /v1/t/open shows, does not give the
+  room) and the seats follow the roster (each side in account order), the same on every ask of
+  every member; the room is made at the first ask (its object keeps its first make, so a second
+  one after a restart changes nothing).
+- Slots: side 0 takes the even slots, side 1 the odd ones, the oldest first (a BR: its teams in
+  order). Room ids: q-<24 random hex> for quick rooms and c-<...> for custom ones.
+- What wa-api gets back: a seat {ok, room, slot, team, mode}; a wait {ok, wait, retry_ms, and
+  waiting or the lobby}; or {ok: false, err}: bad (not an ask, or no such mode), version, group (a
+  list without the account or too big), full, code (no such code, or gone), owner (a start by a
+  member), sides (a start with a side empty), player (not in the paid roster).
+- A host makes each room before it answers the ask that filled it (Cloudflare: on the room's
+  object, make(config), tried twice; Node: in its process); a room that cannot be made gives its
+  seats up (its players search again), and an ask for a seat in a room still being made gets a
+  wait: a phone never gets a seat in a room that does not exist yet.
+- A restart (a deploy, a move of its object, the Node host's process): the queue lives in memory, so
+  the waiting phones ask again with their q and wait anew, custom codes not started yet are gone
+  (the owner makes a new one), and the rooms made go on (a phone in one keeps its ticket:
+  RECONNECT).
+- Bounded: at most 100,000 seats kept and 10,000 paid rooms remembered (the oldest go first); the
+  upkeep (who stopped asking, old codes and seats) runs at most once a second, on an ask.
+
+RESULTS
+- At END the room gives its host one row (room.js _resultRow): room, mode, winner (a team; 255
+  none), reason (0 rounds, 1 the other side left, 2 VOID), the end tick, and per player its slot,
+  team, kills, deaths, damage, headshots, account, joined, left, counts (inputs missing, late,
+  duplicate, early; impossible values; messages dropped by the bucket) and aim measures
+  (ANTI-CHEAT c). The host sends it to wa-api, POST /v1/match/report {id, host, kind: "result",
+  row} (signed: HOSTS AND STORAGE); proven tampering goes the same way at once: {id, host, kind:
+  "tamper", room, account, reason, evidence}. The ids: "<room>:r" for the result and
+  "<room>:t:<slot>" for a tampering kick (a slot is kicked for it at most once: it is out of the
+  match after), so a report sent again changes nothing.
+- The outbox (src/host/report.js, both hosts): each report is kept in the host's storage before it
+  is sent and until wa-api answers 200 (applied now or before); a 400 or 413 (a report wa-api will
+  never take) is dropped and logged; anything else (no key or no way to wa-api yet, 401, 5xx, the
+  network, 10 s without an answer) is tried again after 30 s, then 1, 2, 4 ... minutes, at most
+  every 6 hours, and given up (logged) 3 days after the report was made. A paid room whose result
+  never arrives is refunded by its deadline (PAID ROOMS).
+- wa-api (src/match.js) applies a report once (its id; a room's result once, even sent twice at
+  the same moment): match_results keeps the row, and in the same batch every player's scores and
+  the bans they bring (ANTI-CHEAT c); a tampering report bans at the account's next level
+  (ANTI-CHEAT b); the breaker is checked after each ban. Nothing else reads them in this version
+  (no coins, no rank).
+- PAID ROOMS (a PAID CUSTOM challenge played on the referee):
+  - The challenge is bound to its room at the first ticket one of its players asks for with its
+    tid (match_paid: tid, room t-<tid>-<16 random hex>, the host every player then goes to): only
+    a started challenge, before its deadline, that no phone has voted on yet; otherwise the phones' votes
+    decide it, as they do today. The room's seats are the roster (MATCHMAKING: paid rooms), its
+    rules the challenge's own (challenges.rules, room_rules.gd text()).
+  - From then on the phones' own votes (POST /v1/t/<tid>/result) get 409 "referee", and the room's
+    report is the vote of every roster player: the winning team (0 or 1), or -1 (refund) for a draw
+    or a VOID. wa-api writes those votes and the first report's time in the report's batch, then
+    settles the challenge at once by the usual rule (SERVER.txt DECIDING A CHALLENGE): every player
+    voted the same, so that side is paid, or everybody is refunded. The money rules are unchanged:
+    only who votes changes.
+  - VOID (a fault in the room, a restart too late to resume, the lobby's 60 s without both sides:
+    one side never came): everybody is refunded. A side that left during the match: the other side
+    wins (reason 1).
+  - No report (a host gone for good): nothing is written, and the deadline refunds everybody, as
+    for a challenge nobody reported on (MATCH_MAX after its start). A report after the challenge
+    was settled changes nothing (only the roster's entries of a started challenge take votes).
+  - The Godot game keeps its own way for every challenge it plays (peer to peer, the phones'
+    votes): it never asks for a ticket, so none of its challenges is ever bound.
+  - A phone's vote sent at the very moment its own ticket binds the challenge can still land (the
+    vote's check ran just before). It decides nothing alone while the other players keep beating
+    the challenge (a vote wins only once the others are gone: DECIDING A CHALLENGE), and the room's
+    report replaces every vote; so the online client keeps beating a started challenge until its
+    result, as the Godot game does.
+
+HOSTS AND STORAGE (free first)
+- core/room.js knows nothing of where it runs. Its host gives it:
+    clock     now() in ms. The loop reads it at every wake and steps the ticks that are due (in a
+              Durable Object Date.now() moves only between events, which is all the loop needs).
+    timer     one timer at a time (setTimeout / clearTimeout).
+    sockets   send(conn, bytes) and close(conn, code); the host calls the room's open, message
+              (binary or text) and closed for each socket.
+    admit     admit(ticket, room id) -> the player (account, slot, team, name, outfit) or a KICK
+              reason, at once or later (a promise): meanwhile the room answers that socket's PINGs
+              and drops anything else; no answer 10 s after the socket opened is KICK BAD_TICKET
+              (the MAC with MATCH_TICKET_KEY, one function for both hosts: src/host/
+              ticket.js; the room then checks what it claims: TICKETS).
+    store     save(state) for PERSISTENCE (after a restart the host makes the room with
+              MatchRoom.restore(host, its last save)); result(row) at END (with every player's
+              aim measures, ANTI-CHEAT c: the host keeps it until wa-api has it and drops the save
+              in the same write); tamper(account, reason, evidence, slot) for ANTI-CHEAT b.
+    seed      a random u32 for the match (spread, the drawn guns); error(e) logs a fault (ROOM
+              LIFECYCLE 5); done() when the room has closed.
+- The Cloudflare host (src/cf/, Worker "wa-match"): one Durable Object per room, named by the
+  room id and placed near India (location hint "apac" on the first call), the tick a setTimeout
+  chain, the sockets accepted with the hibernation API as wa-relay's (a running match never
+  hibernates). The matchmaker makes a room by calling its object's make(config) (an RPC call from
+  our own Worker; no public request can); until then a socket for it gets KICK ROOM_CLOSED. For
+  tests, a few small matches a day on the free plan, or the Workers Paid plan (COST AND THE FREE
+  PLAN). Rooms of up to 8 players only, until a measured test on the deployed host says more fit
+  (the local load test fits 50 in one object, not 100: LOAD TEST); BR rooms go to the Node host.
+  Its store (room_do.js):
+  - the object's own SQLite storage, one small table written only once a room is made (a socket
+    for a room id nobody made writes nothing): "room" the save (one row, replaced at each save)
+    and "out:<report id>" the outbox. The result and the save's removal are one transaction.
+  - its reports go to wa-api through the service binding API (src/host/report.js); wa-api writes
+    every table, for both hosts the same way (the Worker keeps the game's D1 binding, as wa-relay,
+    and writes nothing to it).
+  - its alarm: while the room runs, never more than 120 s away (set again when it fires), so an
+    object that restarted and that nobody came back to still wakes, makes its room again (VOID
+    after the 30 s hold) and reports it; then the outbox's next try. A restarted object reads its
+    storage before anything reaches it, closes the sockets the old instance had (1012: the phones
+    come back with their tickets) and refuses a make() while its reports are on their way.
+  - once the room has closed and wa-api has every report: the storage and the alarm are deleted
+    (an object with no storage costs nothing).
+- The Node host (src/node/): one Node.js process holds many rooms, on any Linux VM or container
+  with Node.js 22.13 or later (node:http, node:sqlite and an RFC 6455 WebSocket server written on
+  node:crypto: no dependency). One command, from server/match/:
+      MATCH_TICKET_KEY=... MATCH_SERVER_KEY=... MATCH_API_URL=https://<wa-api> node src/node/main.js
+  (and PORT 8080, MATCH_HOST 127.0.0.1, MATCH_DB match.db, the SQLite file, on a disk that outlives
+  the process). The keys are secrets in the environment, never in a file; a key missing is logged
+  and then works as on Cloudflare (every ticket refused; no ask taken, no report sent). It listens
+  on localhost; the integrator puts TLS in front (a reverse proxy with a certificate) and gives
+  wa-api its https address (MATCH_NODE_URL). Its routes are the Worker's: GET /v1/match/<room id>
+  (a room it does not have: KICK ROOM_CLOSED) and wa-api's signed POST /v1/mm (its matchmaker in
+  the process makes the room before it answers: MATCHMAKING).
+  - its store (store.js): rooms (each running room's last save) and outbox (its reports); the
+    result and the save's removal are one transaction. The reports go to wa-api (POST
+    /v1/match/report, signed with MATCH_SERVER_KEY) from the same outbox as the Cloudflare host's,
+    tried again on a timer. At its start it makes every saved room again (resumed or VOID:
+    PERSISTENCE) and sends what its outbox kept.
+  - SIGTERM or SIGINT: every room saved as it is at that moment, every phone told to come back
+    (close 1012), the file closed. A new process within 60 s goes on with the round that was going.
+  - its limits: a message of at most 4 KB in at most 16 frames (a phone sends each in one; more
+    closes the socket with 1009; the room's own limits are lower: LIMITS), at most 512 KB waiting to go out to a phone that does not read (more drops
+    the socket: it comes back, RECONNECT); per address 256 sockets at once and 20 new ones a second
+    (200 at once), an IPv6 address counted by its /64; 8,192 sockets in all; an HTTP request's
+    headers within 10 s and all of it within 15 s. Behind a proxy on the same machine or a private
+    network the address is the last one of X-Forwarded-For (the proxy must set it). A closed room
+    still answers a late socket with its KICK for 2 minutes, then it is forgotten.
+  It is the host for BR rooms: it pays for its machine, not per message (LOAD TEST).
+- Both hosts speak the same protocol with the same tickets: a phone goes where the ticket's url
+  says and cannot tell them apart. The load test runs against both (LOAD TEST).
+- wa-api and the hosts talk in signed HTTPS requests (src/host/sign.js): wa-api asks a host's
+  matchmaker (POST /v1/mm) and a host reports to wa-api (POST /v1/match/report). Each carries
+  X-WAM-Ts (unix ms) and X-WAM-Sig = base64url(HMAC-SHA256(MATCH_SERVER_KEY, "WAM1\n" method "\n"
+  path "\n" ts "\n" the body's SHA-256 in hex)); the receiver takes a time within 60 s of its own
+  clock only, and an ask of at most 16 KB. A copy sent again within the 60 s changes nothing: an ask
+  answers the same seat again, a report carries its own id. On Cloudflare a Worker cannot reach
+  another Worker of the same account through its workers.dev address, so wa-api reaches wa-match
+  through a service binding (MATCH) and wa-match reaches wa-api through one (API).
+
+LIMITS (per socket and per room)
+- A client message is at most 96 bytes (HELLO at most 1030): bigger is KICK TOO_BIG.
+- HELLO within 5 s of opening the socket, or KICK NO_HELLO. A second HELLO, a text frame, a message
+  that does not decode or a type a phone never sends: KICK BAD_MESSAGE.
+- Messages: a bucket per socket, 80 a second and 400 deep. An honest phone sends at most about 33
+  a second (30 INPUTs, a PONG, a PING), and a network freeze releases at most 10 s of them at once
+  (a socket silent for 10 s is closed: IDLE), so it never empties the bucket. A message that finds
+  no token is dropped and counted; 160 dropped within 10 s is KICK FLOOD. Every frame counts; with
+  the 96-byte cap the bucket is also a byte limit (at most 7.7 KB a second).
+- Out-of-range values are clamped and counted as impossible values (ANTI-CHEAT): a stick longer
+  than 1.01 (the step cuts every stick to 1, as fighter.gd's limit_length, and the official client
+  sends no longer one; its quantising adds at most 0.006) or of -128, a pitch more than 0.5 degree
+  outside PITCH_MIN .. PITCH_MAX (-70 .. 62 degrees), a hand or a stance over 2, reserved button
+  bits. Inside those margins the room clamps without counting. Inputs never set a position, a
+  speed, a hit or a number.
+- Sockets: one let in per slot (a second socket for the same player replaces the first:
+  REPLACED), and besides those at most max_players + 32 not let in yet (before their HELLO, or
+  with their ticket being checked). A new socket past that closes the oldest one that has not
+  sent its HELLO (KICK ROOM_FULL: an honest phone sends HELLO at once, so the oldest silent socket
+  is the least likely to be one); only when every one of them has sent a ticket is the new socket
+  refused (ROOM_FULL). A phone that gets ROOM_FULL tries again a moment later. So sockets with no
+  ticket never keep a ticket holder out of its slot, in the lobby or on a reconnect: to close an
+  honest phone's socket before its HELLO arrives, more than max_players + 32 new sockets must
+  reach that one room within that phone's round trip (WHAT AN ATTACKER CAN STILL DO).
+
+ANTI-CHEAT (automatic: nothing for a person to look at, nothing to click)
+The owner's rule (5 Dec 23:10): every decision is automatic and immediate, no customer support is
+ever needed, and a very good honest player is never banned.
+a. Impossible by construction, nothing to review: positions, speeds, hits, damage, ammo, reloads,
+   fire rate, items, line of sight and range are the room's own (MOVEMENT, COMBAT). What a phone
+   sends that the step cannot use is clamped or dropped and counted (TIMING, LIMITS).
+b. Proven tampering closes the socket at once (KICK) and bans the account, when the socket has
+   passed a valid HELLO (its account is proven by its ticket) and no honest phone can do it; the
+   slot is out of that match for good too (as after a LEAVE: its ticket cannot bring it back):
+     BAD_MESSAGE  a message that does not decode, a type a phone never sends, a text frame, a
+                  second HELLO (the official client's codec is checked against the vectors file)
+     TOO_BIG      a message over the limit
+     FLOOD        160 messages dropped by the bucket within 10 s (LIMITS)
+     IMPOSSIBLE   more than 240 early or duplicate input ticks within 10 s (ticks sent 40 % faster
+                  than real time, or the same ticks again: an honest phone keeps to the room's pace
+                  through byte 9 and TCP never repeats a message; its stalls and bad networks only
+                  make LATE ticks, which never count), or more than 30 input ticks with impossible
+                  values in a match (LIMITS: the official client sends none)
+   Refused but never banned: anything before a valid HELLO (NO_HELLO, a malformed or oversized
+   HELLO, BAD_VERSION, BAD_NUMBERS) and every ticket refusal (BAD_TICKET, TICKET_EXPIRED,
+   TICKET_USED, ROOM_FULL, ROOM_CLOSED). The owner asked for forged, expired and replayed tickets
+   to be banned, but none of them proves who sent it: a forged ticket names an account it cannot
+   prove (banning that account would let anyone get anyone banned), and an expired or replayed one
+   is exactly what an honest phone sends after a slow start or a lost connection (RECONNECT). A
+   ticket cannot be guessed (HMAC-SHA256), so refusals are not slowed; sockets are limited per
+   address, generously (the Node host: HOSTS AND STORAGE; Cloudflare: its edge), because many phones
+   share one address on Indian mobile networks.
+   Ban levels: an account's first automatic ban lasts 1 day, the second 7 days, the third and any
+   later one is for good; tampering (b) and aim statistics (c) count together. The ticket endpoint
+   refuses a banned account and says when the ban ends (TICKETS).
+   Breaker: when one reason bans more than 20 different accounts within one hour across the server,
+   that reason only kicks for the next 24 h and those bans are lifted: a broken game build makes
+   honest phones fail alike, cheaters do not arrive together. Automatic too, nothing to click.
+c. Aim help (an aimbot, a trigger bot): the look is the phone's own and no single shot proves
+   anything, so the room measures each player's match from its own data (src/core/measures.js),
+   and an account score decides, slowly and conservatively (src/core/anticheat.js). Only hits on
+   a standing enemy count (finishing a knocked one proves nothing), and R and S read only ticks
+   with the phone's own input: on a tick whose input was missing the room held the last one
+   (TIMING), so a stalled phone's look stands still and then jumps, and a shot there is the
+   room's held trigger. The four measures of a match:
+     R reaction. An ENCOUNTER is an enemy coming into the player's sight (INTEREST) after more
+       than 1 s out of it, with no hit of the player's on it in that second, while the player's
+       aim is more than 10 degrees off its body (the angle to its chest less half a body's
+       width, 0.45 m). Its reaction is the view time of the player's first hit on it within 1 s
+       (INPUT view_tick: the player's own screen, held to the lag compensation window) minus the
+       earliest tick the enemy can have come into sight (the tick after the pair's last check:
+       a room above 8 players checks a pair only every few snapshots, and this way that only
+       ever makes a reaction longer); the aim tested is the one on that tick too.
+       Flag R: at least 5 encounters with a hit, and 60 % of them under 150 ms. People need 200 ms
+       and more to see a target, move a finger and fire; spots aimed at in advance are left out by
+       the 10 degree rule. (The official client sends as view_tick the tick it shows the others
+       at: a later one only makes its reactions longer.)
+     S snap. A hit whose shot comes on the tick of, or the tick after, a one-tick look turn of
+       more than 15 degrees that ends within 1.5 degrees of the target's head or chest (the
+       crosshair: the look plus the room's kick, LAG COMPENSATION's view of the target) from more
+       than 10 degrees off its body, the look having turned less than 5 degrees in all over the
+       6 ticks before. Flag S: at least 10 hits and 50 % of them snaps. A finger's swipe speeds
+       up and slows down over several ticks (the game's own aim assist turns the view at most
+       2.7 degrees a tick); a phone at a low frame rate jumps every frame, but a swipe's frames
+       come one after the other, never from a still look straight onto the target; a program
+       lands in one.
+     H headshots. Hits with a head part that was not the honoured drag headshot (AIM ASSIST).
+       Flag H: at least 15 hits and 70 % of them such headshots.
+     A range. Shots aimed within 3 degrees of an enemy in sight more than 40 m away. Flag A: at
+       least 20 such shots and 85 % of them hits.
+   The room puts the counts of each player in its result row (RESULTS): measures {enc, r: [with
+   a hit, fast], s: [hits, snaps], h: [hits, headshots], a: [shots, hits]}; wa-api makes the
+   flags and the scores of them (anticheat.js; every number above is a constant there).
+   The points of a match are 3 R + 3 S + H + A (a flag counts 1). Each account has two scores, both
+   updated after every match it plays to the end (not VOID, not left; a match with a flag counts
+   even then, so quitting washes nothing clean): trust t = 0.8 t + points, strong k = 0.8 k +
+   3 R + 3 S (both kept to 6 decimal places).
+     t >= 3: the matchmaker puts the account in the LOW-TRUST pool at once (it plays only with
+       other low-trust accounts) until t falls under 3 again (3 clean matches after two flags).
+     k >= 9: a temporary ban at the next level of b (1 day, then 7 days; a third ban is for good),
+       and k starts again from 0. k reaches 9 only with R or S flagged in 5 matches in a row (3,
+       5.4, 7.3, 8.8, 10.1), or with both in 2 in a row (6, 10.8); a match without the flag only
+       slows it down (x 0.8).
+   Why a very good honest player is never banned: bans come only from R and S, which measure what a
+   human eye and hand cannot do (under 150 ms from sight to hit; a jump of 15 degrees in 1/60 s
+   from a still look that stops on the target), over many events of a match, match after match.
+   Headshots and range accuracy, where a great player can match a program, only move an account to
+   the low-trust pool (t settles at 10 for a player flagged H and A in every match, but k stays 0).
+   The tests check each threshold's edge (anticheat.test, measures.test), scripted phones in a
+   real room (measures_room.test: a program is flagged R and S; a human with 180 to 330 ms
+   reactions and bell-shaped swipes, on a good network and on a bad one with late, bursty INPUTs,
+   never once fast and never a snap), and careers of 200 matches of a profile worse than any
+   measured human (1 in 5 reactions under 150 ms, 1 in 10 hits snaps, 80 % headshots, 95 % at
+   range): never banned, while a program is banned within 3 matches and for good by its third ban.
+d. Nothing on the admin panel: the server writes these tables and the server reads them.
+e. Tables (migrations/0011_match_results.sql, new tables only; written by wa-api alone):
+   match_results (one row per finished match: the room's row), match_actions (account, at,
+   reason, level (0: a kick only, under the breaker), until (unix s; 0: for good; -1: no ban),
+   evidence: a short text such as "FLOOD 172 dropped in 10 s, room <id>", lifted (by the
+   breaker)), match_trust (account, t, k, low, matches, updated), match_breaker (reason, until),
+   match_paid (tid, room, host, verdict).
+
+WHAT AN ATTACKER CAN STILL DO
+- Aim with a program that stays inside human numbers (slow turns, a human delay): the measures only
+  see what is beyond people, so such a program plays like a very good player and ends, at worst,
+  in the low-trust pool. No server can prove it.
+- Choose its view time inside the 200 ms window (shoot at where someone was up to 200 ms ago) or
+  hold back its PONGs to get the most rewind: bounded by the cap and the room's own measure.
+- Know where a hidden enemy shoots from (within 2 m) or runs (within 10 m): the sound a player
+  hears anyway.
+- Know where a hidden enemy stood when it threw a frag (the frag is sent to everyone from the hand,
+  and its flight leads back there) or put up a shield wall (every wall is sent to everyone: it
+  stops movement and shots; it stands 0.9 to 3.4 m ahead of whoever put it up): that moment only.
+- Leave out its INPUT on the tick before each snap (or send it late): the room holds the last
+  input there, and R and S do not read held ticks (an honest phone on a bad network makes them
+  too). The missing ticks are counted; R still sees its reactions on the ticks it does send.
+- Ask for the drag headshot on every shot: the room honours one per flick as it sees flicks (AIM
+  ASSIST), so at most one in 7 ticks (6 still ticks, then a rise), what a quick thumb gets from the
+  game itself; the rest are ordinary shots. Asked, honoured and spent are counted per player.
+- Nothing else changes the game: no speed, flying, walls or teleport (positions are the room's), no
+  faster fire, endless ammo, instant reload, no spread or no-recoil past the part the player could
+  pull down himself (the spread and the 80 % kick are the room's), no hit through a wall (the room
+  traces), no wallhack (hidden enemies are not sent), no stolen join (tickets), no win by quitting.
+- Flooding a room is cut per socket and banned; flooding the Worker meets Cloudflare's edge, and the
+  Node host's address limits.
+- Keep a player out of a room by opening sockets to it with no ticket: only by opening more than
+  max_players + 32 of them within that player's round trip (LIMITS: the newest socket always gets
+  its chance; 34 in 300 ms for a 1 v 1 is over 110 a second, where the Node host lets one address
+  open 20), kept up for the 30 s a dropped player's slot is held. On Cloudflare nothing limits one
+  address: such a stream of requests is a flood of the room's object (its 1,000 a second).
+
+COST AND THE FREE PLAN (Cloudflare's own pages, read 5 Dec 2026: durable-objects/platform/pricing
+and limits, both modified 13 Nov 2026; workers/platform/pricing)
+- Free plan, per day (it resets at 00:00 UTC; past a limit, calls of that kind fail): Durable
+  Objects 100,000 requests and 13,000 GB-s; Workers 100,000 requests (all our Workers together);
+  objects' SQLite 100,000 rows written. "A 20:1 ratio is applied to incoming WebSocket messages" for
+  billing; the page does not say whether the free plan's count uses it too.
+- One match of P phones, T seconds with its lobby, b input ticks per message:
+    messages in  M = P x T x (60 / b + 1.5)       (the INPUTs, a PONG a second, a PING every 2 s)
+    requests     R = P + M / 20                    (one upgrade each; M / 1 without the ratio)
+    duration     G = T x 0.128 GB-s                (a running tick never hibernates: 128 MB billed)
+    rows written W = T / 5 + the phases + 1        (PERSISTENCE)
+  Matches a day on the free plan = min((100,000 - what the relay and the API use) / R,
+  13,000 / G, 100,000 / W). The relay and the API share the 100,000 requests.
+- 1 v 1 (P 2, T 300, b 2): M 18,900, R 947, G 38.4: at most 105 a day, and only if nothing else
+  used a request (5 a day if the ratio does not apply).
+  SQUAD (P 8, T 600, b 2): M 151,200, R 7,568, G 76.8: at most 13 a day (none without the ratio).
+  50 players (P 50, T 1,200, b 4): M 990,000, R 49,550, G 153.6: at most 2 a day (b 8: 3).
+  BR (P 100, T 1,200, b 4): M 1,980,000, R 99,100, G 153.6: not one a day.
+  So the free Cloudflare plan is for tests and a few small matches; big rooms are the Node host's,
+  which pays for its machine only (no provider chosen yet: LOAD TEST says what a room needs).
+- One object's own limit, on any plan (durable-objects/platform/limits, modified 13 Nov 2026):
+  "An individual Object has a soft limit of 1,000 requests per second"; past it, requests queue
+  and then fail "overloaded". A room's object gets P x (60 / b + 1.5) messages a second: 63 for
+  1 v 1, 252 for SQUAD (b 2), 1,650 for a BR room (P 100, b 4). The page does not say whether an
+  incoming WebSocket message counts as a request there (each one is an invocation that resets the
+  CPU limit). So: on Cloudflare, rooms of up to 8 players; a BR room goes to the Node host (100
+  players do not fit one object: LOAD TEST); a Cloudflare room of more than 8 players (up to 50
+  fit one object in the load test) only after a measured test on the deployed host (the
+  integrator's, with the owner's yes).
+- Workers Paid plan ($5 a month with 1M requests and 400,000 GB-s, then $0.15 a million requests
+  and $12.50 a million GB-s; outgoing messages free; Rs 93.16 a dollar): 1 v 1 about Rs 0.06 a
+  match, SQUAD Rs 0.20, 50 players Rs 0.87 (b 8: Rs 0.56), BR Rs 1.56 (b 8: Rs 0.94), by the
+  formula above.
+- The Node host pays nothing per message, only for its machine. Its limits are the machine's CPU
+  (LOAD TEST: a fifth of one core here for a 100-player room), memory (a room's heap is under
+  30 MB) and bandwidth: a snapshot is 11 + 72 + 3 + 14 per other + events, at most about 200 bytes
+  at 8 players (4.2 KB a second down per phone at 30 Hz, measured) and about 1,250 bytes at 100
+  with most of the others in sight (25 KB a second at 20 Hz, measured on the one small map: the
+  worst case): a 100-player match sends at most about 2.5 MB a second, 9 GB an hour. An INPUT is
+  31 bytes (2 ticks), 51 (4) or 91 (8): under 1 KB a second up per phone.
+
+LOAD TEST (measured 10 Dec 2026 on a shared development machine; never against Cloudflare)
+- The command, from server/match/ (load/load.mjs lists every option):
+      node load/load.mjs --hosts node,cf --players 2,8,50,100 --seconds 20 [--batch 8]
+  For each host and N it makes one room as the matchmaker makes it (2: 1 v 1; 8: SQUAD 4 v 4; any
+  other N: a BR room, every player a side) and N honest phones over real WebSockets
+  (load/phones.mjs: signed tickets, HELLO, READY, then seeded random walking, turning and firing at
+  the protocol's rates: an INPUT every input_batch ticks, a PONG for each PING, a PING every 2 s).
+  Once the match is in FIGHT and 3 s warm it measures 20 s; then all but one leave and the
+  result's report is read. The hosts, each in a process of its own: the Node host (src/node/) and
+  wa-match (src/cf/ as deployed) in workerd, the runtime Cloudflare's Workers run on (wrangler's
+  own copy, 1.20261116); the phones in a third process. npm test runs a short one on both hosts
+  (test/load.test.mjs).
+- The machine: 4 cores (Intel Xeon, 2.1 GHz), 16 GB, Node 22, shared with other work (a load
+  average of 3 to 25 during the runs). A room's cost is read from its own thread (/proc's
+  schedstat about every ms: the share of each tick-long stretch it spent on a CPU), so other
+  programs do not count in it. The share of the time it was ready but waited for a CPU is the
+  machine's ("waited", shown where it was 10 % or more): late snapshots and ticks in such a run
+  are the machine's doing as much as the room's.
+- What a room costs its thread (a tick is 16.7 ms; b: ticks an INPUT; snapshots 30 a second up to
+  8 players, 20 above). Busy: the thread's share of the time; busiest: the p99 and the max of its
+  tick-long stretches (at 100 % one tick took a whole tick and the next one waited).
+    host       players  b  CPU a tick   busy        busiest  in / out a second
+    Node             2  2     0.65 ms    4 %       8 / 13 %            63 / 63
+    Node             8  2     1.12 ms    7 %      14 / 27 %          252 / 252
+    Node            50  4     1.69 ms   10 %      29 / 60 %        825 / 1,075
+    Node           100  4     3.14 ms   19 %     63 / 100 %      1,651 / 2,150
+    Node            50  8     1.35 ms    8 %      21 / 39 %        453 / 1,077
+    Node           100  8     2.52 ms   15 %      42 / 71 %        901 / 2,150  waited 14 %
+    Cloudflare       2  2     0.97 ms    6 %      12 / 40 %            63 / 63
+    Cloudflare       8  2     1.64 ms   10 %      19 / 33 %          252 / 252
+    Cloudflare      16  4     1.53 ms    9 %      21 / 28 %          264 / 346  waited 11 %
+    Cloudflare      32  4     2.90 ms   17 %      41 / 58 %          528 / 690  waited 27 %
+    Cloudflare      50  4  4.6-4.8 ms   28 %  76-83 / 100 %        826 / 1,076
+    Cloudflare      64  4     5.96 ms   36 %     77 / 100 %      1,041 / 1,363  waited 42 %
+    Cloudflare      80  4     7.36 ms   44 %     96 / 100 %      1,317 / 1,718  waited 25 %
+    Cloudflare     100  4     9.65 ms   58 %    100 / 100 %      1,652 / 2,154
+    Cloudflare      50  8     4.36 ms   26 %      70 / 88 %        449 / 1,076  waited 14 %
+    Cloudflare     100  8     8.62 ms   52 %     91 / 100 %        853 / 2,049  waited 47 %
+  The Node host's own step (the room's code in a tick with the snapshots it sends, timed by
+  itself): 0.44 ms on average at 2 players, 0.92 at 8, 1.17 at 50, 2.43 at 100 (p99 11.1 ms, at
+  most 18.8; a snapshot tick 5.4 ms, the others 0.9). Reading a message takes the room 6 to 40 us;
+  the rest is the WebSocket server's work.
+- A phone's traffic (payloads; the WebSocket frames add up to a fifth up and 1 to 4 % down):
+    players (b)   up         down
+    2 (b 2)       938 B/s    2.7 KB/s
+    8 (b 2)       937 B/s    4.2 KB/s
+    50 (b 4)      772 B/s   14.1 KB/s
+    100 (b 4)     773 B/s   24.9 KB/s
+    100 (b 8)     691 B/s   24.8 KB/s
+  Every phone here is on the one small map, most of the others in its sight: a worst case. A
+  100-player match then sends 2.5 MB a second (9 GB an hour) and gets 77 KB a second.
+- Memory: the Node host's process 66 MB at 2 players and 107 to 111 MB at 50 and 100 (54 MB before
+  the room), its JavaScript heap 10 to 28 MB (as garbage was collected); workerd's process 99 MB
+  at 2 and 178 to 229 MB at 50 and 100 (59 MB before the room). What an object may use on
+  Cloudflare (128 MB) is its JavaScript heap: the same code's, so well under.
+- Late: in every measured window on the Node host no tick was skipped and no input tick came
+  late, at every N (in one whole match, 100 players at 8 ticks an INPUT on a busy machine, 11
+  ticks were skipped outside the window). On workerd none was skipped at 8 to 50 players while the
+  machine left it alone (50 players: snapshots about 10 ms late at p99); at 100, 2 in a quiet run
+  and 105 when its thread waited 18 % of the time, its snapshot ticks taking a whole tick or more.
+  Twice in 4 runs at 2 players workerd stood still for about 200 ms although its thread was not
+  busy (and, the one time it was measured, not waiting for a CPU either); never on the Node host.
+- The same room with the standard WebSocket API (accept() and listeners) instead of the
+  hibernation API cost the same at 50 players (4.4 and 4.6 ms a tick against 4.7): the room keeps
+  the hibernation API.
+- ONE CLOUDFLARE ROOM (the owner, 9 Dec: can a 50-player match run on Cloudflare alone?):
+  * Yes, as far as one object goes: at 50 players its thread is 28 % busy and its busiest tick-long
+    stretches 76 to 83 % (p99), so it keeps time with a margin; it gets 826 messages a second,
+    under the 1,000 a second soft limit even if every WebSocket message counts there (COST AND THE
+    FREE PLAN). The free plan allows 2 such matches a day, and only if nothing else used a request
+    (the relay and the API share them); on Workers Paid one costs about Rs 0.87.
+  * One object holds about 60 players at 4 ticks an INPUT: 64 players pass 1,000 messages a second
+    (1,041) and their busiest stretches reach 77 % (p99); 80 players, 96 %; 100 players keep the
+    thread 58 % busy with its snapshot ticks taking a whole tick or more (no margin: any other
+    work on its machine makes it late) and send it 1,652 messages a second. 100 do not fit one
+    object.
+  * 8 ticks an INPUT halves the messages it gets but lowers its CPU little if at all (4.4 against
+    4.6 to 4.8 ms a tick at 50; 8.6 against 9.6 at 100; both b 8 runs on a busier machine): the
+    cost follows what the room sends (a snapshot to every phone 20 times a second). It keeps 100
+    players under 1,000 messages a second (900), not under the CPU.
+  * workerd needs about 3 times the Node host's CPU for the same room (4.7 against 1.7 ms a tick
+    at 50 players; 9.6 against 3.1 at 100).
+  * Not measured here, only by the integrator's test on the deployed host (with the owner's yes):
+    Cloudflare's own machines (an object shares its machine; nothing promises it a core), the way
+    from India to the object, and the saves there (an object holds back its outgoing messages
+    until its storage writes are safe, so a save, every 5 s, may delay a snapshot).
+- THE NODE HOST: a 100-player room took a fifth of one core here (3.1 ms a tick, its busiest
+  stretches 63 % at p99) with nothing late, at 4 and at 8 ticks an INPUT. One process runs all its
+  rooms on one core: about 3 rooms of 100 at once on a core like these, leaving room for their
+  snapshot ticks; a machine with 2 cores (one for the TLS proxy and the system) and 1 GB holds
+  that. More rooms at once need another process on another core or machine (wa-api names one Node
+  host today: MATCH_NODE_URL). Its larger cost is bandwidth: up to 2.5 MB a second out for a
+  100-player match.
+- THE PLAN FOR 100 PLAYERS: BR rooms run on the Node host (above). On Cloudflare a 100-player room
+  would need its sending cut and spread, none of it built: snapshots spread over the snap_every
+  ticks (a third of the phones on each tick: the same rate for every phone, the heaviest tick a
+  third as heavy), 15 snapshots a second instead of 20 (a quarter less to send), 8 ticks an INPUT
+  (under 1,000 messages a second), or a second object for the far part of the map (relevancy). The
+  Node host needs none of them.

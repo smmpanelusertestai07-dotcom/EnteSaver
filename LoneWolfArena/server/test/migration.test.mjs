@@ -1,12 +1,14 @@
-// MIGRATIONS 0006 to 0009 on a database that has lived (0001-0005 with data, as the live one had;
-// then 0006, 0007 and 0008 with data of their own): every row kept, the new tables and columns
-// there, and the server working on it once the later migrations are in too (wa-api of now reads
-// accounts.bought_paise, 0009: the database is migrated before wa-api is deployed, README DEPLOY).
+// MIGRATIONS 0006 to 0009 and 0012 on a database that has lived (0001-0005 with data, as the live
+// one had; then 0006, 0007 and 0008 with data of their own): every row kept, the new tables and
+// columns there, and the server working on it once the later migrations are in too (wa-api of now
+// reads accounts.bought_paise, 0009, and the order and withdrawal columns of 0012: the database is
+// migrated before wa-api is deployed, README DEPLOY).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
-import { IST_OFFSET } from '../src/config.js';
-import { CHECK_BOUGHT, D1Shim, FILL_BOUGHT, MIGRATION_FILES, Player, T0, audit, clock, get, give, hello, makeKeys, migrationSql, post, q, q1 } from './helpers.mjs';
+import { IST_OFFSET, WITHDRAW_WAIT } from '../src/config.js';
+import { DUE_SQL } from '../src/pay.js';
+import { CHECK_BOUGHT, D1Shim, FILL_BOUGHT, MIGRATION_FILES, Player, T0, audit, clock, fakePay, get, give, hello, makeKeys, migrationSql, post, q, q1, sweep } from './helpers.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -20,6 +22,7 @@ const NEW = MIGRATION_FILES.filter((f) => f >= '0006' && f < '0007');
 const SEVEN = MIGRATION_FILES.filter((f) => f >= '0007' && f < '0008');
 const EIGHT = MIGRATION_FILES.filter((f) => f >= '0008' && f < '0009');
 const NINE = MIGRATION_FILES.filter((f) => f >= '0009' && f < '0010');
+const TWELVE = MIGRATION_FILES.filter((f) => f >= '0012' && f < '0013');
 // The migrations after `last`, as the deploy applies whatever is not applied yet before wa-api.
 const migrateAfter = (DB, last) => {
   for (const f of MIGRATION_FILES.filter((x) => x > last)) DB.db.exec(migrationSql(f));
@@ -410,7 +413,9 @@ test('0009 on a lived database (0001-0008 with data): every row kept, bought_pai
   const readme = readFileSync(new URL('../README.txt', import.meta.url), 'utf8');
   assert.ok(CHECK_BOUGHT.startsWith('--') && readme.includes('--remote --command="$(cat tools/check_bought.sql)"'));
 
-  // the server on it: what the game reads, and the rule
+  // the server on it (with the later migrations, as the deploy applies them first): what the game
+  // reads, and the rule
+  migrateAfter(DB, NINE[0]);
   const me = await get(env, a, '/v1/me');
   assert.deepEqual([me.status, me.body.bought], [200, 10]);
   assert.equal((await get(env, c, '/v1/me')).body.bought, 1);
@@ -420,4 +425,147 @@ test('0009 on a lived database (0001-0008 with data): every row kept, bought_pai
   const wa = await post(env, a, '/v1/withdraw', { upi: 'alpha@ybl', amount: 100 });
   assert.deepEqual([wa.status, wa.body.err], [402, 'win'], 'Rs 10 bought: only its 10 WINNING coins are short');
   audit(env);
+});
+
+// What 0012 must keep: lived8() with the migrations after 0008 and before 0012 (as the deploy applies
+// them): orders in every state (paid, orphan, pending for a minute, pending since two days, failed
+// an hour ago), and two more as the wa-api before 0012 makes them (its statement names its columns):
+// one unpaid since three days, one made a moment before the deploy; and an orphan of a phone that
+// can come back. 0012 copies pay_orders into a new table (the state upi_refunded, D13: SQLite cannot
+// change a CHECK in place) and adds columns to withdrawals.
+test('0012 on a lived database: every row kept, the new order columns at their defaults, the old wa-api works on it; the first cron run asks every open order once', async () => {
+  clock.set(T0);
+  assert.deepEqual(TWELVE, ['0012_money_auto.sql'], 'the migration this test is about');
+  const [a, b, c] = [new Player('ALPHA'), new Player('BRAVO'), new Player('CHARLIE')];
+  const { DB } = lived8(a, b, c);
+  for (const f of MIGRATION_FILES.filter((x) => x > '0008' && x < '0012')) DB.db.exec(migrationSql(f));
+  const env = { DB, TEST_MODE: 'false', TRANZUPI_KEY: 'k-test' };
+  const OLD_INSERT = `INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires)
+    VALUES (?, ?, 'c10', 10, '1.00', 'vk', 'https://tranzupi.com/pay/w', 'pending', ?, ?)`;
+  const [B, C, D, E, F] = ['B', 'C', 'D', 'E', 'F'].map((x) => `WA${'0'.repeat(23)}${x}`); // (B, C, D: lived7's)
+  const G = `WA${'0'.repeat(22)}1A`;
+  q(env, OLD_INSERT, F, c.id, T0 - 3 * DAY_MS, T0 - 3 * DAY_MS + 180000);
+  // an orphan of a phone that has no account now (deleted, paid after that), as the wa-api before
+  // 0012 left it: the owner may have refunded it by UPI already (his panel had no REFUNDED BY UPI)
+  const d = new Player('DELTA');
+  q(env, `INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires, paid_at, utr)
+    VALUES (?, ?, 'p50', 50, '50.00', 'vk', 'https://tranzupi.com/pay/w', 'orphan', ?, ?, ?, 'UTRG')`, G, d.id, T0 - 2 * DAY_MS, T0 - 2 * DAY_MS + 180000, T0 - DAY_MS);
+  const tables = q(env, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").map((r) => r.name);
+  const before = Object.fromEntries(tables.map((t) => [t, q(env, `SELECT * FROM ${t} ORDER BY rowid`)]));
+  assert.ok(before.pay_orders.length >= 14);
+  const orphan = before.pay_orders.find((o) => o.state === 'orphan').oid;
+  // the old CHECK: an order could not be 'upi_refunded' before 0012
+  assert.throws(() => DB.db.exec(`UPDATE pay_orders SET state = 'upi_refunded' WHERE oid = '${orphan}'`), /CHECK/);
+  audit(env);
+
+  for (const f of TWELVE) DB.db.exec(migrationSql(f));
+
+  assert.equal(q1(env, 'PRAGMA integrity_check').integrity_check, 'ok');
+  const NEW_COLS = {
+    pay_orders: { next_check: 0, misses: 0, failed_at: 0, closed_at: 0, asked_inr: '', asked_coins: 0, orphan_at: 0, refunded_at: 0, refunded_by: '', return_credit: 0 },
+    withdrawals: { claimed_at: 0, claimed_by: '', req_op: '', auto_return: 0, bounced_at: 0, bounced_by: '' },
+  };
+  for (const t of tables) {
+    const now = q(env, `SELECT * FROM ${t} ORDER BY rowid`);
+    const cols = NEW_COLS[t];
+    if (!cols) {
+      assert.deepEqual(now, before[t], `${t}: every row kept`);
+      continue;
+    }
+    assert.deepEqual(now.map((o) => Object.fromEntries(Object.keys(cols).map((k) => [k, o[k]]))), now.map(() => cols), `${t}: the new columns at their defaults`);
+    assert.deepEqual(now.map((o) => Object.fromEntries(Object.entries(o).filter(([k]) => !(k in cols)))), before[t], `${t}: every row kept, every column`);
+  }
+  assert.ok(before.withdrawals.some((w) => w.state === 'requested'), 'a request waiting through the migration');
+  assert.throws(() => DB.db.exec(`UPDATE pay_orders SET misses = -1 WHERE oid = '${F}'`), /CHECK/);
+  assert.throws(() => DB.db.exec(`UPDATE pay_orders SET asked_coins = -1 WHERE oid = '${F}'`), /CHECK/);
+  // the new table: the state upi_refunded allowed, no other new word; the old checks kept; its three
+  // indexes; nothing left behind
+  DB.db.exec('SAVEPOINT s');
+  DB.db.exec(`UPDATE pay_orders SET state = 'upi_refunded', refunded_at = ${T0}, refunded_by = 'owner' WHERE oid = '${orphan}'`);
+  DB.db.exec('ROLLBACK TO s');
+  DB.db.exec('RELEASE s');
+  assert.throws(() => DB.db.exec(`UPDATE pay_orders SET state = 'refunded' WHERE oid = '${orphan}'`), /CHECK/, 'still no other state');
+  assert.throws(() => DB.db.exec(`UPDATE pay_orders SET coins = 0 WHERE oid = '${orphan}'`), /CHECK/, 'coins > 0 kept');
+  assert.throws(() => DB.db.exec(`INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires)
+    SELECT oid, pid, pack, coins, inr, vkey, url, state, created, expires FROM pay_orders LIMIT 1`), /UNIQUE|PRIMARY/, 'oid the key');
+  const idx = q(env, "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'pay_orders' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+  assert.deepEqual(idx.map((r) => r.name), ['pay_orders_created', 'pay_orders_due', 'pay_orders_pid'], 'its indexes again, and the new one');
+  assert.equal(q1(env, "SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE 'pay_orders_v%'").n, 0, 'no table left behind');
+  assert.deepEqual(schema(DB.db), schema(freshUpTo(TWELVE[0]).db), 'the same schema as a database made from nothing');
+  // the cron's question reads the new index
+  const plan = DB.db.prepare(`EXPLAIN QUERY PLAN ${DUE_SQL}`).all(T0, 5).map((r) => r.detail).join(' | ');
+  assert.match(plan, /USING INDEX pay_orders_due/, plan);
+  // the wa-api before 0012 (deployed after the migration) makes an order as it always did: due at once
+  q(env, OLD_INSERT, E, a.id, T0 - 30000, T0 + 150000);
+  assert.deepEqual(q1(env, 'SELECT next_check, closed_at FROM pay_orders WHERE oid = ?', E), { next_check: 0, closed_at: 0 });
+  audit(env);
+
+  // the new wa-api's first cron run: every order open before it is due, the oldest first. TranzUPI
+  // says C (two days old, the webhook lost, never asked again by the old cron) was paid, D (failed an
+  // hour ago) failed, the others are not paid yet.
+  const gw = fakePay();
+  try {
+    gw.status[C] = 'SUCCESS';
+    gw.amounts[C] = '1.00';
+    gw.status[D] = 'FAILURE';
+    const asked = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = (url, init) => {
+      asked.push(new URLSearchParams(String(init.body)).get('order_id'));
+      return real(url, init);
+    };
+    await sweep(env);
+    globalThis.fetch = real;
+    assert.deepEqual(asked, [F, C, D, B, E], 'each open order once, the oldest first');
+    const row = (oid) => q1(env, 'SELECT state, next_check, closed_at FROM pay_orders WHERE oid = ?', oid);
+    assert.deepEqual(row(F), { state: 'pending', next_check: 0, closed_at: T0 }, 'three days old, not paid: its last check is past, so this answered check closes it');
+    assert.deepEqual(row(C), { state: 'paid', next_check: 0, closed_at: 0 }, 'paid: credited now');
+    assert.deepEqual(row(D), { state: 'failed', next_check: T0 + 5 * 3600000, closed_at: 0 }, 'failed before 0012: watched from its creation (6 hours)');
+    assert.deepEqual(row(B), { state: 'pending', next_check: T0 + 120000, closed_at: 0 }, 'its check of 3 minutes');
+    assert.deepEqual(row(E), { state: 'pending', next_check: T0 + 30000, closed_at: 0 }, 'its check of 1 minute');
+    assert.deepEqual(q(env, "SELECT pid, d FROM ledger WHERE kind = 'buy' AND ref = ?", C), [{ pid: c.id, d: 10 }]);
+    const orders = (await get(env, c, '/v1/tx')).body.orders;
+    const told = Object.fromEntries(orders.map((o) => [o.oid, [o.state, o.reason]]));
+    assert.deepEqual([told[C], told[F], told[B]], [
+      ['paid', 'Payment received: 10 coins added.'],
+      ['expired', 'No payment came for this QR.'],
+      ['pending', 'Waiting for your payment.'],
+    ]);
+    audit(env);
+
+    // the request that waited through the migration (made three days ago): made before the automatic
+    // return, it waits for the owner's answer as it did (the owner may be paying it with today's
+    // panel, which has no CLAIM): no until, no CANCEL, never returned by the cron, even once the
+    // Worker variable WITHDRAW_AUTO_RETURN is on
+    const W1 = 'WD0000000000000001';
+    const line = async () => (await get(env, a, '/v1/tx')).body.rows.find((r) => r.ref === W1 && r.kind === 'withdraw').withdrawal;
+    const made = before.withdrawals.find((w) => w.wid === W1).created;
+    const waiting = { upi: 'alpha@ybl', state: 'requested', until: 0, cancel: false, note: 'Waiting to be paid.' };
+    assert.deepEqual(await line(), waiting);
+    env.WITHDRAW_AUTO_RETURN = 'true';
+    const winBefore = q1(env, 'SELECT win_coins FROM accounts WHERE id = ?', a.id).win_coins;
+    clock.set(made + WITHDRAW_WAIT + 5 * 60000);
+    await sweep(env);
+    assert.deepEqual(q1(env, 'SELECT state, by, auto_return FROM withdrawals WHERE wid = ?', W1), { state: 'requested', by: '', auto_return: 0 });
+    const cx = await post(env, a, '/v1/withdraw/cancel', { wid: W1 });
+    assert.deepEqual([cx.status, cx.body.err, cx.body.until], [409, 'claimed', 0]);
+    assert.equal(q1(env, 'SELECT win_coins FROM accounts WHERE id = ?', a.id).win_coins, winBefore);
+    assert.deepEqual(await line(), waiting);
+    audit(env);
+
+    // the orphan from before 0012 (return_credit 0): when its phone makes the account again, it is
+    // not credited, even with the Worker variable CREDIT_ON_RETURN on (MONEY_AUTO D13): it stays for
+    // the owner, and the phone reads it as failed (a word every game takes as final)
+    env.CREDIT_ON_RETURN = 'true';
+    const orphanG = q1(env, 'SELECT * FROM pay_orders WHERE oid = ?', G);
+    const back = await hello(env, d);
+    assert.deepEqual([back.status, back.body.fresh, back.body.bought], [200, true, 0], JSON.stringify(back.body));
+    assert.deepEqual(q1(env, 'SELECT * FROM pay_orders WHERE oid = ?', G), orphanG, 'still an orphan, untouched');
+    assert.deepEqual(q(env, "SELECT * FROM ledger WHERE kind = 'buy' AND ref = ?", G), []);
+    const g = (await get(env, d, `/v1/buy/${G}`)).body;
+    assert.deepEqual([g.state, g.reason, g.bought], ['failed', 'Paid after this account was deleted, so no coins were added. Wolf Arena sends the money back to the UPI account that paid.', 0]);
+    audit(env);
+  } finally {
+    gw.restore();
+  }
 });

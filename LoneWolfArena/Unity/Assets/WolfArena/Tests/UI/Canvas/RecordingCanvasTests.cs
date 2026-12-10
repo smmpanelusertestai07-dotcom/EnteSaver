@@ -15,6 +15,8 @@ namespace WolfArena.UI.Tests
         sealed class HalfEm : ITextMetrics
         {
             public float StringWidth(string fontKind, string text, int fontSize) => 0.5f * fontSize * text.Length;
+            public float Ascent(string fontKind, int fontSize) => 0.75f * fontSize;
+            public float Descent(string fontKind, int fontSize) => 0.25f * fontSize;
         }
 
         /// One call of each ICanvas2D method.
@@ -56,9 +58,8 @@ namespace WolfArena.UI.Tests
                         else
                             godot[op] = names;
                     }
-            Assert.That(godot.Count, Is.EqualTo(13));
-            // the two no golden has, by Godot's own signatures
-            godot["draw_texture_rect_region"] = new HashSet<string>(new[] { "texture", "rect", "src_rect", "modulate", "transpose", "clip_uv" });
+            Assert.That(godot.Count, Is.EqualTo(14));
+            // the one no golden has, by Godot's own signature
             godot["reset_transform"] = new HashSet<string>();
 
             var texture = new Texture2D(2, 2) { name = "v_fire" };
@@ -165,6 +166,10 @@ namespace WolfArena.UI.Tests
             Assert.That(rec.Calls[1]["font"], Is.EqualTo("number"));
             Assert.That(rec.StringWidth("number", "12", 19), Is.EqualTo(19f));
             Assert.That(new RecordingCanvas().StringWidth("number", "12", 19), Is.EqualTo(0f));
+            Assert.That(rec.FontAscent("number", 20), Is.EqualTo(15f));
+            Assert.That(rec.FontDescent("number", 20), Is.EqualTo(5f));
+            Assert.That(new RecordingCanvas().FontAscent("number", 20), Is.EqualTo(0f));
+            Assert.That(new RecordingCanvas().FontDescent("number", 20), Is.EqualTo(0f));
             Assert.That(rec.Size, Is.EqualTo(new Vector2(1280f, 720f)), "the design canvas");
             rec.Clear();
             Assert.That(rec.Calls.Count, Is.EqualTo(0));

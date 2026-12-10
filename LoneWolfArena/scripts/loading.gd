@@ -40,14 +40,14 @@ const STATUS_S := 0.3            # boot: the last status sentence before the cut
 const LAST_STATUS := "PREPARING THE ARENA..."
 const MATCH_MIN_S := 1.2
 const MATCH_MAX_S := 6.0
-## Prop GLBs loaded at boot. forklift and tank have no GLB yet (the map builds them from boxes
-## and the loader skips missing files).
+## Prop GLBs loaded at boot, with every gun's own model (Weapons.models()). forklift and tank have
+## no GLB yet (the map builds them from boxes and the loader skips missing files).
 const PROPS := ["container", "container_40", "container_open", "crate", "wall_bay", "wall_column", "rollup_door",
 	"roof_truss", "lamp_tube", "barrel", "pallet", "bollard", "fire_cabinet", "forklift", "tank",
-	"weapon_ar", "weapon_smg", "weapon_sg", "weapon_pistol", "weapon_sniper", "medkit", "grenade", "shield_wall"]
+	"medkit", "grenade", "shield_wall"]
 const TIPS := [
 	"Hold FIRE and drag to keep aiming while you shoot.",
-	"Headshots hit 2 to 4 times harder, legs take less. Aim for the head.",
+	"Headshots hit 2 to 2.6 times harder, legs take less. Aim for the head.",
 	"A medkit heals 75 HP over 4 seconds. Firing cancels it.",
 	"One tap on WALL puts up a shield wall. Tap the frag, then FIRE to throw it.",
 	"Put up a shield wall, then heal behind it.",
@@ -57,7 +57,7 @@ const TIPS := [
 	"Magazine empty up close? SWITCH to the WREN 9 sidearm: quicker than a reload.",
 	"The first 20 seconds the zone covers the hall; then it closes until the clock runs out. Stay inside.",
 	"Crouch or go prone to make yourself a smaller target.",
-	"A frag does up to 150 damage after a 3-second fuse. A vest stops a third of it.",
+	"A frag does up to 130 damage after a 3-second fuse. A vest stops a quarter.",
 ]
 ## The progress line: x from BAR_X over BAR_W of the width, its centre BAR_Y down (boot); on the
 ## match card a little higher and shorter (MATCH_BAR_Y, MATCH_BAR_W) with the percent right of its
@@ -674,9 +674,14 @@ func _start_boot_loads() -> void:
 	for p in ["res://assets/character/character.glb"] + CharacterModel.EXTRA_GLBS:
 		paths.append(p)
 		weights.append(8.0 if p.ends_with("character.glb") else 2.0)
-	for n in PROPS:
+	for n in PROPS + Weapons.models():
 		paths.append("res://assets/props/%s.glb" % n)
 		weights.append(1.0)
+	# the player's outfit's own body (scripts/bundle_body.gd), when it has one: the lobby wears it at once
+	var body := BundleBody.glb_path(BundleBody.key_of(String(Game.profile.get("bundle", ""))))
+	if body != "":
+		paths.append(body)
+		weights.append(3.0)
 	for f in _list("res://assets/audio/"):
 		if f.ends_with(".wav") or f.ends_with(".ogg"):
 			paths.append("res://assets/audio/" + f)

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Game
 {
@@ -129,6 +130,25 @@ namespace WolfArena.Game
             }
             boxes = list;
             return boxes;
+        }
+
+        /// <summary>
+        /// The shell's boxes as the movement's data (unity/arena STEP 1c; the owner's 22:40 change): a new MotionWorld
+        /// holding every box of Boxes() in its order, on LAYER_WORLD, with half its size and its turn, in Godot space.
+        /// FighterMotion steps the fighters through it (the match server steps the same boxes); the Unity colliders stay
+        /// for the camera and the effects. The world lane's engine-free collider data replaces it with its MapBuilder.
+        /// </summary>
+        public static MotionWorld NewMotionWorld()
+        {
+            var world = new MotionWorld();
+            var list = Boxes();
+            for (int i = 0; i < list.Count; i++)
+            {
+                var box = list[i];
+                var half = new GVec3(box.Size.x * 0.5f, box.Size.y * 0.5f, box.Size.z * 0.5f);
+                world.AddBox(box.Center, half, box.Yaw, MotionWorld.LayerWorld);
+            }
+            return world;
         }
 
         /// <summary>The Unity layer of a box's renderer (its collider is always on Layers.World).</summary>

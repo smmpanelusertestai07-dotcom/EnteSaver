@@ -3,8 +3,8 @@
 // log (read only), and the numbers at a glance.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { DAY } from '../../src/config.js';
-import { MIN, Player, T0, challenge, clock, give, hello, makeKeys, post, q, q1, startWith } from '../../test/helpers.mjs';
+import { DAY, FAILED_CHECKS, ORDER_CHECKS } from '../../src/config.js';
+import { MIN, Player, T0, audit, challenge, clock, fakePay, get, give, hello, makeKeys, post, q, q1, startWith, sweep } from '../../test/helpers.mjs';
 import { adminEnv, loggedIn, logRows, newOp } from './helpers.mjs';
 
 before(async () => {
@@ -114,7 +114,7 @@ describe('the ledger', () => {
 });
 
 describe('the orders', () => {
-  test('by state (pending, paid, failed, expired, orphan), by order id, UTR or player; never the order secrets', async () => {
+  test('by state (pending, paid, failed, expired, orphan, upi_refunded), by order id, UTR or player; never the order secrets', async () => {
     const env = freshEnv();
     const [a, z] = [await player(env, 'Asha'), await player(env, 'Zed')];
     clock.set(T0 + 2 * DAY);
@@ -124,12 +124,19 @@ describe('the orders', () => {
     order(env, 'WA00000000000000000000000C', z, 'paid', now - 90 * MIN, { paid_at: now - 89 * MIN, utr: 'UTR123', inr: '50.00' });
     order(env, 'WA00000000000000000000000D', z, 'failed', now - 120 * MIN);
     order(env, 'WA00000000000000000000000E', { id: 'de1e7ed0'.repeat(4) }, 'orphan', now - 150 * MIN, { paid_at: now - 30 * MIN, utr: 'UTR999' });
+    order(env, 'WA00000000000000000000000F', { id: 'de1e7ed0'.repeat(4) }, 'orphan', now - 180 * MIN, { paid_at: now - 40 * MIN, utr: 'UTR888' });
+    q(env, "UPDATE pay_orders SET state = 'upi_refunded', refunded_at = ?, refunded_by = 'owner' WHERE oid = 'WA00000000000000000000000F'", now - 20 * MIN);
     const b = await loggedIn(env);
     const r = await b.get('orders');
     assert.deepEqual(r.body.list.map((x) => [x.oid.slice(-1), x.name, x.state]), [
-      ['A', 'Asha', 'pending'], ['B', 'Asha', 'expired'], ['C', 'Zed', 'paid'], ['D', 'Zed', 'failed'], ['E', null, 'orphan'],
+      ['A', 'Asha', 'pending'], ['B', 'Asha', 'expired'], ['C', 'Zed', 'paid'], ['D', 'Zed', 'failed'], ['E', null, 'orphan'], ['F', null, 'upi_refunded'],
     ]);
-    assert.deepEqual(r.body.list[2], { oid: 'WA00000000000000000000000C', pid: z.id, name: 'Zed', pack: 'c100', coins: 100, inr: '50.00', utr: 'UTR123', created: now - 90 * MIN, paid_at: now - 89 * MIN, state: 'paid' });
+    assert.deepEqual(r.body.list[2], {
+      oid: 'WA00000000000000000000000C', pid: z.id, name: 'Zed', pack: 'c100', coins: 100, inr: '50.00', utr: 'UTR123', created: now - 90 * MIN, paid_at: now - 89 * MIN,
+      state: 'paid', refunded_at: 0, refunded_by: '', orphan_at: 0, return_credit: 0,
+      asked_inr: '', asked_coins: 0, open: false, next_check: 0, closed_at: 0, reason: 'Payment received: 100 coins added.',
+    });
+    assert.deepEqual([r.body.list[5].refunded_at, r.body.list[5].refunded_by], [now - 20 * MIN, 'owner'], 'REFUNDED BY UPI: when and by whom');
     assert.ok(!r.text.includes('secret-verify-key') && !r.text.includes('pay.example'), 'never the verify key or the payment page');
     const oids = async (params) => (await b.get('orders', params)).body.list.map((x) => x.oid.slice(-1));
     assert.deepEqual(await oids({ state: 'pending' }), ['A']);
@@ -137,12 +144,97 @@ describe('the orders', () => {
     assert.deepEqual(await oids({ state: 'paid' }), ['C']);
     assert.deepEqual(await oids({ state: 'failed' }), ['D']);
     assert.deepEqual(await oids({ state: 'orphan' }), ['E'], 'paid after its account was deleted');
+    assert.deepEqual(await oids({ state: 'upi_refunded' }), ['F'], 'one the owner refunded by UPI');
     assert.deepEqual(await oids({ q: 'UTR999' }), ['E']);
     assert.deepEqual(await oids({ q: 'wa00000000000000000000000c' }), ['C'], 'an order id, any case');
     assert.deepEqual(await oids({ q: 'UTR123' }), ['C'], 'a UTR');
     assert.deepEqual(await oids({ q: 'ash' }), ['A', 'B'], 'a name');
     assert.deepEqual(await oids({ q: z.id.slice(0, 5) }), ['C', 'D'], 'the start of an id');
     assert.equal((await b.get('orders', { state: 'done' })).status, 400);
+  });
+
+  test("each order says where it stands as its player reads it, whether the cron still checks it and when next, the price asked when another amount was paid, when it closed", async () => {
+    const env = freshEnv();
+    env.TRANZUPI_KEY = 'k-test';
+    const gw = fakePay();
+    try {
+      const p = await player(env, 'Payer');
+      const b = await loggedIn(env);
+      const course = async (oid) => {
+        const r = (await b.get('orders', { q: oid })).body.list;
+        assert.equal(r.length, 1, oid);
+        const { state, inr, coins, asked_inr, asked_coins, open, next_check, closed_at, reason } = r[0];
+        return { state, inr, coins, asked_inr, asked_coins, open, next_check, closed_at, reason };
+      };
+      const buy = async (pack) => (await post(env, p, '/v1/buy', { pack })).body.oid;
+      const FAILED = 'Payment failed. If money left your bank, your bank returns it.';
+      // waiting for its payment, its QR on the screen
+      const live = await buy('p10');
+      assert.deepEqual(await course(live), {
+        state: 'pending', inr: '10.00', coins: 10, asked_inr: '', asked_coins: 0, open: true, next_check: T0 + ORDER_CHECKS[0], closed_at: 0,
+        reason: 'Waiting for your payment.',
+      });
+      // TranzUPI says Rs 50 was paid for a Rs 100 QR: credited for what was paid, the price asked kept
+      const half = await buy('p100');
+      gw.status[half] = 'SUCCESS';
+      gw.amounts[half] = '50.00';
+      assert.equal((await get(env, p, `/v1/buy/${half}`)).body.state, 'paid');
+      assert.deepEqual(await course(half), {
+        state: 'paid', inr: '50.00', coins: 50, asked_inr: '100.00', asked_coins: 100, open: false, next_check: 0, closed_at: 0,
+        reason: 'You paid ₹50.00 instead of ₹100.00: 50 coins added for what you paid.',
+      });
+      // TranzUPI says FAILURE: still watched (a bank debit may complete after all)
+      const failed = await buy('p50');
+      gw.status[failed] = 'FAILURE';
+      assert.equal((await get(env, p, `/v1/buy/${failed}`)).body.state, 'failed');
+      assert.deepEqual(await course(failed), {
+        state: 'failed', inr: '50.00', coins: 50, asked_inr: '', asked_coins: 0, open: true, next_check: T0 + FAILED_CHECKS[0], closed_at: 0,
+        reason: `${FAILED} If the payment goes through after all, your coins are added by themselves.`,
+      });
+      // its QR could not be read from the payment page: closed at once, nothing charged
+      const pay = globalThis.fetch;
+      globalThis.fetch = async (url, init) => (String(url).startsWith('https://tranzupi.com/pay/') ? new Response('<p>busy</p>') : pay(url, init));
+      try {
+        assert.equal((await post(env, p, '/v1/buy', { pack: 'p10' })).status, 502);
+      } finally {
+        globalThis.fetch = pay;
+      }
+      const none = q1(env, 'SELECT oid FROM pay_orders WHERE closed_at = created').oid;
+      // ten minutes on: the cron has asked about the open ones (no word yet), their QRs ran out
+      clock.add(10 * MIN);
+      await sweep(env);
+      assert.deepEqual(await course(live), {
+        state: 'expired', inr: '10.00', coins: 10, asked_inr: '', asked_coins: 0, open: true, next_check: T0 + ORDER_CHECKS[3], closed_at: 0,
+        reason: 'QR expired. If you paid, your coins are added by themselves within a day.',
+      });
+      assert.equal((await course(failed)).next_check, T0 + FAILED_CHECKS[1]);
+      assert.deepEqual(await course(none), {
+        state: 'expired', inr: '10.00', coins: 10, asked_inr: '', asked_coins: 0, open: false, next_check: 0, closed_at: T0,
+        reason: 'No QR could be shown, so nothing was charged.',
+      });
+      // a day on: no payment by the last check of the first, closed; the failed one still watched
+      clock.set(T0 + DAY + MIN);
+      await sweep(env);
+      await b.login(); // (a panel session ends after 2 idle hours)
+      assert.deepEqual(await course(live), {
+        state: 'expired', inr: '10.00', coins: 10, asked_inr: '', asked_coins: 0, open: false, next_check: 0, closed_at: T0 + DAY + MIN,
+        reason: 'No payment came for this QR.',
+      });
+      assert.deepEqual([(await course(failed)).open, (await course(failed)).next_check], [true, T0 + FAILED_CHECKS.at(-1)]);
+      // 72 hours after the failure: its last check, final
+      clock.set(T0 + FAILED_CHECKS.at(-1) + MIN);
+      await sweep(env);
+      await b.login();
+      assert.deepEqual(await course(failed), {
+        state: 'failed', inr: '50.00', coins: 50, asked_inr: '', asked_coins: 0, open: false, next_check: 0, closed_at: T0 + FAILED_CHECKS.at(-1) + MIN,
+        reason: FAILED,
+      });
+      // the player's page lists the same rows
+      assert.deepEqual((await b.get('user', { id: p.id })).body.orders, (await b.get('orders', { q: p.id })).body.list);
+      audit(env);
+    } finally {
+      gw.restore();
+    }
   });
 });
 

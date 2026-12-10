@@ -58,7 +58,10 @@ namespace WolfArena.App
 
         // ---------------------------------------------------------------- Unity and the desktop
 
-        /// OS_LinuxBSD::get_unique_id: the first line of /etc/machine-id that is not empty after strip_edges().
+        /// OS_LinuxBSD::get_unique_id: the first line of /etc/machine-id that is not empty after strip_edges()
+        /// (platform/linuxbsd/os_linuxbsd.cpp). Ported from the Godot Engine, MIT: Copyright (c) 2014-present Godot
+        /// Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The notice
+        /// ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
         public string MachineId()
         {
             try

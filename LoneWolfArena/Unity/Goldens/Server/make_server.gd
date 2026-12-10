@@ -4,6 +4,8 @@ extends SceneTree
 ## signatures. Run it from the worktree's Godot game, with a user folder of its own:
 ##   XDG_DATA_HOME=<scratch>/server/xdg godot --headless --path <worktree>/LoneWolfArena \
 ##     -s <worktree>/LoneWolfArena/Unity/Goldens/Server/make_server.gd -- <worktree>/LoneWolfArena/Unity/Goldens/Server
+## It deletes and writes user://server_recovery.json, server_bonus.json and server_last_order.json (with their
+## .bak and .tmp), so it refuses to start (exit 2) without that user folder of its own: _not_own_user_folder.
 ## The game's scripts are loaded at run time: a -s script is compiled before the autoloads exist (it cannot
 ## name Game), the game's own scripts after them. Nothing here talks to a server: no request is sent.
 ## It writes, into the folder given (each file names the pin):
@@ -54,6 +56,16 @@ var cloud: Node             # a Cloud that signs with the test key
 
 
 func _initialize() -> void:
+	var why := _not_own_user_folder()
+	if why != "":
+		# The game's autoloads are made but not yet in the tree: taken out, they never start, so nothing of
+		# the game reads or writes that folder either.
+		for n: Node in root.get_children():
+			root.remove_child(n)
+			n.free()
+		printerr("[make_server] %s; run it with XDG_DATA_HOME=<scratch>/server/xdg (it deletes and writes user://server_recovery.json, server_bonus.json and server_last_order.json)" % why)
+		quit(2)
+		return
 	var args := OS.get_cmdline_user_args()
 	if args.size() != 1 or not String(args[0]).is_absolute_path():
 		printerr("[make_server] usage: godot --headless --path <game> -s make_server.gd -- <absolute output folder>")
@@ -82,6 +94,21 @@ func _initialize() -> void:
 	cloud.free()
 	print("[make_server] %s: %s" % [out, "done" if fails == 0 else "%d FAILURES" % fails])
 	quit(1 if fails > 0 else 0)
+
+
+## Why this run's user folder is not one of its own ("" when it is). The run deletes and writes the server_*
+## files of user:// (_files), so it never runs in the machine's shared default folder
+## (~/.local/share/godot/app_userdata/Wolf Arena), whose saves belong to every Godot run on the machine
+## (Tools/AGENTS.txt, THE MACHINE): a recovery code there may be the only record of an account's coins.
+func _not_own_user_folder() -> String:
+	var xdg := OS.get_environment("XDG_DATA_HOME").simplify_path().trim_suffix("/")
+	if xdg == "" or not xdg.is_absolute_path():
+		return "XDG_DATA_HOME is not set (Godot would use the machine's shared user folder)"
+	if xdg == OS.get_environment("HOME").path_join(".local/share").simplify_path():
+		return "XDG_DATA_HOME is the machine's shared default"
+	if not OS.get_user_data_dir().simplify_path().begins_with(xdg + "/"):
+		return "the user folder is not inside XDG_DATA_HOME"
+	return ""
 
 
 func _fail(what: String) -> void:

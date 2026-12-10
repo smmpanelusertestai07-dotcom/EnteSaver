@@ -4,8 +4,12 @@ extends RigidBody3D
 
 const FUSE := 3.0
 const RADIUS := 6.0
-const MAX_DAMAGE := 150.0     # at the centre
-const EDGE_DAMAGE := 60.0     # at 5 m, then fading out to RADIUS
+## The blast (the reference's February 2025 update: at least 60 anywhere in the blast, and the level
+## 2 vest stops a quarter of it, Weapons.VEST_EXPLOSION): from MAX_DAMAGE at the centre down to
+## MIN_DAMAGE at 5 m and on to RADIUS. It goes out as a body hit x Weapons.blast_mult (the vest's
+## half then leaves the quarter), so through the vest: 97.5 at the centre as always, 45 at the edge.
+const MAX_DAMAGE := 130.0     # at the centre
+const MIN_DAMAGE := 60.0      # from 5 m to RADIUS
 const MODEL := "res://assets/props/grenade.glb"
 
 var thrower: Fighter
@@ -55,6 +59,14 @@ func _physics_process(delta: float) -> void:
 		_explode()
 
 
+## The damage a fighter `d` metres from the blast gets, before the armour (as sent online): 0 past
+## RADIUS.
+static func blast_at(d: float) -> float:
+	if d > RADIUS:
+		return 0.0
+	return lerpf(MAX_DAMAGE, MIN_DAMAGE, clampf(d / 5.0, 0.0, 1.0)) * Weapons.blast_mult()
+
+
 func _explode() -> void:
 	set_physics_process(false)
 	var pos := global_position + Vector3.UP * 0.25
@@ -76,8 +88,7 @@ func _explode() -> void:
 		var hit := space.intersect_ray(q)
 		if not hit.is_empty():
 			continue
-		var dmg := lerpf(MAX_DAMAGE, EDGE_DAMAGE, clampf(d / 5.0, 0.0, 1.0)) * clampf((RADIUS - d) / 1.0, 0.0, 1.0)
-		var dealt := f.take_damage(dmg, "body", thrower, pos, "frag")
+		var dealt := f.take_damage(blast_at(d), "body", thrower, pos, "frag")
 		if thrower and is_instance_valid(thrower) and f != thrower and dealt > 0.0:
 			thrower.stats.damage += dealt
 			thrower.hit_landed.emit(f, dealt, false, target, not f.alive)

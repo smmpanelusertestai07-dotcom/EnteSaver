@@ -1,0 +1,532 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Core.Rules.Motion;
+using WolfArena.Game.World;
+using WolfArena.Save;
+using Object = UnityEngine.Object;
+
+namespace WolfArena.Game.Tests
+{
+    /// <summary>
+    /// The TRAINING GROUND's practice (Arena and Bot, unity/arena STEP 1f; arena.gd's `practice`): the target dummy (the
+    /// bot named TARGET DUMMY with endless HP, frozen at spawn B through the prep), the prep's PREP_TIME and its beeps at
+    /// 3, 2 and 1, then the fight: the dummy standing still at dummy_spot() facing the player, the zone off, the centre
+    /// line, the clock counting up past the round's time with no time-out, and nothing counted or recorded. dummy_spot()
+    /// is checked against Goldens/Arena/dummy_spot.json, made by Godot at the pin with make_motion.gd: its spot on the
+    /// greybox, and on the greybox without navigation with each case's boxes, the candidate Godot's search found (straight
+    /// ahead, past a wall to the right, off a raised floor, none: the centre bay). The tests tick the arena by hand in
+    /// Godot's tree order (the arena, then the player, then the bot), each tick FighterMotion.Dt, as FixedUpdate does.
+    /// </summary>
+    public class ArenaPracticeTests
+    {
+        /// <summary>The golden's greybox_no_nav cases, in its order.</summary>
+        public static readonly string[] NoNavCases = { "open", "wall_ahead", "raised_ahead", "boxed_in" };
+
+        static GDict golden;
+
+        GameObject parent;
+        Camera camera;
+        RecordingAudio audio;
+        float scale3D;
+
+        static GDict Spots => golden ??= Golden.Load("dummy_spot.json");
+
+        [SetUp]
+        public void MakeTheScene()
+        {
+            Services.Reset();          // no GameState: a new install's settings
+            scale3D = GraphicsLevels.Scale3D;
+            audio = new RecordingAudio();
+            Services.Register<IAudio>(audio);
+            parent = new GameObject("ArenaPracticeTests");
+            camera = new GameObject("ArenaPracticeTests camera", typeof(Camera)).GetComponent<Camera>();
+        }
+
+        [TearDown]
+        public void RemoveTheScene()
+        {
+            foreach (var r in parent.GetComponentsInChildren<Renderer>())
+                Object.DestroyImmediate(r.sharedMaterial);
+            Object.DestroyImmediate(parent);
+            Object.DestroyImmediate(camera.gameObject);
+            Physics.SyncTransforms();
+            Services.Reset();
+            GraphicsLevels.Scale3D = scale3D;         // (apply_graphics set the level's)
+        }
+
+        Arena NewArena(IHud hud = null) => Arena.Create(parent.transform, new GreyboxMap(), GreyboxMap.NewMotionWorld(), camera, hud);
+
+        // One physics tick in Godot's tree order: the arena's _physics_process, then its children's (the player, the bot).
+        static void TickAll(Arena arena)
+        {
+            arena.Tick(FighterMotion.Dt);
+            arena.Player.Tick();
+            arena.Bot.Tick();
+        }
+
+        static Vector3 SpotOf(GDict entry) => Golden.U(entry["spot"]);
+
+        static string Candidate(GDict entry) =>
+            "side " + Golden.D(entry["side_deg"]).ToString(CultureInfo.InvariantCulture) + " degrees, "
+            + Golden.D(entry["dist"]).ToString(CultureInfo.InvariantCulture) + " m";
+
+        [Test]
+        public void TheSearchIsArenaGds()
+        {
+            Assert.That(Golden.List(Spots["DUMMY_DISTS"]).Select(o => Golden.D(o)), Is.EqualTo(Arena.DUMMY_DISTS), "DUMMY_DISTS");
+            Assert.That(Golden.List(Spots["DUMMY_SIDES"]).Select(o => Golden.D(o)), Is.EqualTo(Arena.DUMMY_SIDES), "DUMMY_SIDES");
+            Assert.That(Golden.D(Spots["EYE_HEIGHT"]), Is.EqualTo(FighterMotion.EYE_HEIGHT), "the eye the dummy is seen from");
+            var map = new GreyboxMap();
+            Golden.Near(Golden.U(Spots["spawn_a"]), map.SpawnA, 0f, "the golden's spawn A is the greybox's");
+            Assert.That((float)Golden.D(Spots["spawn_a_yaw"]), Is.EqualTo(map.SpawnAYaw), "spawn A's yaw");
+            Assert.That(Golden.List(Spots["greybox_no_nav"]).Select(c => Golden.S(Golden.Obj(c)["name"])), Is.EqualTo(NoNavCases),
+                "every case of the golden is tested");
+        }
+
+        [Test]
+        public void TheDummyStandsWhereGodotStandsItOnTheGreybox()
+        {
+            var arena = NewArena();
+            var godot = Golden.Obj(Spots["greybox"]);
+            Vector3 spot = arena.DummySpot();
+            Golden.Near(spot, SpotOf(godot), 1e-4f, "dummy_spot() on the greybox (Godot's: " + Candidate(godot) + ")");
+            Golden.Near(spot, new Vector3(-13f, 0f, 0f), 1e-4f, "10 m straight ahead of spawn A, on the floor");
+        }
+
+        [Test]
+        public void WithoutNavigationTheSearchFindsGodotsCandidate([ValueSource(nameof(NoNavCases))] string name)
+        {
+            var godot = Golden.Named(Spots["greybox_no_nav"], name);
+            var arena = NewArena();
+            foreach (object b in Golden.List(godot["boxes"]))
+            {
+                // make_motion.gd _box: a static box on LAYER_WORLD, not turned, added to the shell's
+                var box = Golden.Obj(b);
+                var go = new GameObject("ArenaPracticeTests " + name) { layer = Layers.World };
+                go.transform.SetParent(arena.transform, false);
+                go.transform.localPosition = Golden.U(box["center"]);
+                GVec3 size = Golden.G(box["size"]);
+                go.AddComponent<BoxCollider>().size = new Vector3(size.x, size.y, size.z);
+            }
+            Vector3 spot = arena.DummySpot();
+            string found = Golden.D(godot["dist"]) < 0.0 ? "no candidate: the centre bay" : "the candidate at " + Candidate(godot);
+            Golden.Near(spot, SpotOf(godot), 1e-4f, name + ": Godot's search found " + found);
+        }
+
+        [Test]
+        public void ThePrepHoldsTheDummyAtSpawnBAndTheFightStandsItInSight()
+        {
+            var hud = new RecordingHud();
+            var arena = NewArena(hud);
+            var map = arena.Map;
+            var player = arena.Player;
+            var bot = arena.Bot;
+
+            // _ready: the HUD bound, the match's sounds, then the first prep
+            Assert.That(arena.Hud, Is.SameAs(hud));
+            Assert.That(hud.Binds, Is.EqualTo(1), "hud.bind(player, self)");
+            Assert.That(hud.BoundPlayer, Is.SameAs(player));
+            Assert.That(hud.BoundArena, Is.SameAs(arena));
+            Assert.That(hud.Reloads, Is.EqualTo(1), "apply_graphics: hud.reload_layout()");
+            Assert.That(audio.Calls, Is.EqualTo(new[] { "StopMusic", "PlayAmbience match_ambience -16" }));
+            Assert.That(arena.Practice, Is.True, "the TRAINING GROUND against the target dummy");
+            Assert.That(arena.Online, Is.False);
+            Assert.That(arena.Mode, Is.EqualTo("training"));
+            Assert.That(arena.ModeName, Is.EqualTo("TRAINING GROUND"));
+            Assert.That(arena.RoundIndex, Is.EqualTo(1));
+
+            // the prep: the player free and holding fire, the dummy frozen at spawn B
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Prep));
+            Assert.That(((IArenaView)arena).Phase, Is.EqualTo(0), "PREP");
+            Assert.That(arena.PrepLeft, Is.EqualTo(Arena.PREP_TIME), "round 1 opens a pick pair: PREP_TIME");
+            Assert.That(player.Frozen, Is.False, "the player may move");
+            Assert.That(player.HoldFire, Is.True, "not shoot");
+            Assert.That(bot.name, Is.EqualTo("Bot"));
+            Assert.That(bot.transform.parent, Is.SameAs(arena.transform));
+            Assert.That(bot.DisplayName, Is.EqualTo("TARGET DUMMY"));
+            Assert.That(bot.EndlessHp, Is.True, "it never goes down");
+            Assert.That(bot.Frozen, Is.True);
+            Assert.That(bot.HoldFire, Is.True);
+            Assert.That(bot.IsPlayer, Is.False);
+            Assert.That(bot.Team, Is.EqualTo(-1), "the 1 vs 1");
+            Assert.That(((IArenaView)arena).Bot, Is.SameAs(bot));
+            Golden.Near(bot.transform.localPosition, map.SpawnB, 1e-6f, "the dummy waits at spawn B");
+            Assert.That(bot.AimYaw, Is.EqualTo(map.SpawnBYaw), "facing spawn B's yaw");
+            Golden.Near(bot.transform.forward, Vector3.left, 1e-6f, "spawn B faces the middle (west)");
+            Assert.That(arena.ZoneRadius, Is.EqualTo(arena.ZoneStartRadius), "the zone over the whole hall");
+            Assert.That(arena.TimeLeft, Is.EqualTo(Arena.ROUND_TIME));
+            Assert.That(hud.Centers, Is.Empty);
+
+            // Godot's prep: prep_left -= delta each tick, the fight on the tick it reaches 0
+            int prepTicks = 0;
+            for (double left = Arena.PREP_TIME; left > 0.0; left -= FighterMotion.Dt)
+                prepTicks++;
+            Assert.That(prepTicks, Is.InRange(900, 901), "15 s of 60 ticks");
+            var beeps = new List<double>();
+            for (int i = 1; i < prepTicks; i++)
+            {
+                int before = audio.Calls.Count;
+                TickAll(arena);
+                if (audio.Calls.Count > before)
+                {
+                    Assert.That(audio.Calls.Last(), Is.EqualTo("Play countdown_beep -2"));
+                    beeps.Add(arena.PrepLeft);
+                }
+                Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Prep), "tick " + i + ": still the prep");
+            }
+            Assert.That(beeps.Count, Is.EqualTo(3), "a beep at 3, 2 and 1");
+            for (int k = 0; k < 3; k++)
+            {
+                // on the first tick at or under the second (prep_left adds up 1/60 s steps: a hair either side)
+                double at = 3 - k;
+                Assert.That(beeps[k], Is.LessThanOrEqualTo(at).And.GreaterThan(at - FighterMotion.Dt - 1e-9), "the beep at " + at);
+            }
+            Golden.Near(bot.transform.localPosition, map.SpawnB, 1e-5f, "the frozen dummy stays at spawn B through the prep");
+
+            TickAll(arena);
+            var spot = SpotOf(Golden.Obj(Spots["greybox"]));
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight), "the fight on the tick the prep runs out");
+            Assert.That(((IArenaView)arena).Phase, Is.EqualTo(1), "FIGHT");
+            Assert.That(audio.Calls.Last(), Is.EqualTo("Play countdown_go 0"));
+            Assert.That(player.Frozen, Is.False);
+            Assert.That(player.HoldFire, Is.False, "the player may fire");
+            Golden.Near(bot.transform.localPosition, spot, 1e-4f, "_place_dummy: the dummy at dummy_spot()");
+            Assert.That(bot.Frozen, Is.True, "it stands still");
+            Assert.That(bot.HoldFire, Is.True, "and never fires");
+            GVec3 d = GodotSpace.ToGodot(player.transform.localPosition) - GodotSpace.ToGodot(bot.transform.localPosition);
+            Assert.That(bot.AimYaw, Is.EqualTo(Math.Atan2(-d.x, -d.z)).Within(1e-6), "facing the player: atan2(-d.x, -d.z)");
+            Assert.That(bot.AimYaw, Is.EqualTo(Math.PI * 0.5).Within(1e-6), "west: Godot's yaw PI / 2");
+            Golden.Near(bot.transform.forward, Vector3.left, 1e-5f, "back towards spawn A");
+            Assert.That(arena.ZoneRadius, Is.EqualTo(999.0), "no zone against the dummy");
+            Assert.That(arena.InZone(new Vector3(500f, 0f, -500f)), Is.True);
+            Assert.That(arena.TimeLeft, Is.EqualTo(Arena.ROUND_TIME), "round_time() until the fight's first tick (Godot's 01:50 frame)");
+            Assert.That(arena.Elapsed, Is.Zero);
+            Assert.That(arena.PickNote, Is.EqualTo(""));
+            Assert.That(hud.Centers, Is.EqualTo(new[] { "TRAINING GROUND|2|80|TARGET DUMMY: IT NEVER GOES DOWN" }), "the centre line");
+            Assert.That(hud.CenterColor, Is.EqualTo((Color?)new Color(1f, 0.82f, 0.22f)), "in gold");
+
+            // the clock counts the practice time up, past the round's time: no time-out against the dummy
+            TickAll(arena);
+            Assert.That(arena.Elapsed, Is.EqualTo(FighterMotion.Dt));
+            Assert.That(arena.TimeLeft, Is.EqualTo(arena.Elapsed), "time_left = elapsed");
+            Assert.That(arena.MatchTime, Is.EqualTo(arena.Elapsed));
+            int fightTicks = 1;
+            for (; fightTicks < 120 * 60; fightTicks++)
+                TickAll(arena);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight), "2 minutes in: still the fight");
+            Assert.That(arena.Elapsed, Is.EqualTo(120.0).Within(1e-9));
+            Assert.That(arena.TimeLeft, Is.EqualTo(arena.Elapsed), "the clock shows 02:00");
+            Assert.That(((IArenaView)arena).TimeLeft, Is.EqualTo((float)arena.Elapsed));
+            Assert.That(arena.MatchTime, Is.EqualTo(arena.Elapsed));
+            Golden.Near(bot.transform.localPosition, spot, 1e-4f, "the dummy has not moved");
+            Assert.That(bot.Motion.OnFloor, Is.True, "standing on its floor");
+            Golden.Near(bot.transform.forward, Vector3.left, 1e-5f, "still facing spawn A");
+            Assert.That(audio.Calls.Count(c => c.StartsWith("Play ", StringComparison.Ordinal)), Is.EqualTo(4), "no other sound");
+
+            // nothing counted, so nothing to record
+            Assert.That(arena.Counted, Is.False, "Game.count_match is not practice's");
+            Assert.DoesNotThrow(arena.RecordLeft, "the pause menu's QUIT MATCH: nothing to record");
+            Assert.That(arena.PickCooldowns(), Is.Empty);
+            Assert.That(arena.Picks, Is.Empty);
+            Assert.That(arena.EliminatedBy.Count, Is.Zero);
+            Assert.That(arena.ScorePlayer + arena.ScoreBot, Is.Zero);
+            Assert.That(hud.Centers.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void WithoutAHudTheFightStartsAllTheSame()
+        {
+            var arena = NewArena();
+            Assert.That(arena.Hud, Is.Null);
+            arena.PrepLeft = FighterMotion.Dt * 0.5;        // (a test may shorten the prep)
+            TickAll(arena);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            Assert.That(audio.Calls, Is.EqualTo(new[] { "StopMusic", "PlayAmbience match_ambience -16", "Play countdown_go 0" }),
+                "no beep: the prep ended before 1 s was left to count");
+            Golden.Near(arena.Bot.transform.localPosition, SpotOf(Golden.Obj(Spots["greybox"])), 1e-4f, "the dummy placed");
+            // (_exit_tree's ambience stop is OnDestroy's, which EditMode does not send: ArenaPracticeSceneTests checks it)
+        }
+
+        [Test]
+        public void ThePrepAndTheFightAreMarkedInTheLogOnceARun()
+        {
+            // arena.gd's progress marks go through Game.mark: "[LoneWolf] <what>" once a run (the emulator test reads them)
+            var log = new RecordingLog();
+            Services.Register(new GameState(new NoFiles(), null, null, log));
+            var arena = NewArena();
+            Assert.That(log.Lines, Is.EqualTo(new[] { "[LoneWolf] prep started" }), "_start_prep: Game.mark(\"prep started\")");
+            arena.PrepLeft = FighterMotion.Dt * 0.5;        // (a test may shorten the prep)
+            TickAll(arena);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            Assert.That(log.Lines, Is.EqualTo(new[] { "[LoneWolf] prep started", "[LoneWolf] match started" }),
+                "_start_fight: Game.mark(\"match started\")");
+
+            // the next match of the run (the scene again): its marks were said already
+            arena = NewArena();
+            arena.PrepLeft = FighterMotion.Dt * 0.5;
+            TickAll(arena);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            Assert.That(log.Lines.Count, Is.EqualTo(2), "once a run");
+        }
+
+        [Test]
+        public void TheProfilesFirstMatchShowsTheTips()
+        {
+            // a new install (no GameState yet: game.gd DEFAULT_PROFILE's matches 0): hud.tips_time = 9.0 as the prep starts
+            var hud = new RecordingHud();
+            NewArena(hud);
+            Assert.That(hud.TipsTime, Is.EqualTo(9f), "the first match: the HUD's tips for 9 s");
+
+            // the profile's matches: a counted match played, no tips (the TRAINING GROUND counts none, so it keeps them)
+            var game = new GameState(new NoFiles(), null, null, new RecordingLog());
+            Services.Register(game);
+            hud = new RecordingHud();
+            NewArena(hud);
+            Assert.That(hud.TipsTime, Is.EqualTo(9f), "matches 0");
+            game.Profile["matches"] = 1L;
+            hud = new RecordingHud();
+            NewArena(hud);
+            Assert.That(hud.TipsTime, Is.Zero, "matches 1: none");
+        }
+
+        [Test]
+        public void TheDummyIsDrawnAsTheOrangeStandingCapsule()
+        {
+            var arena = NewArena();
+            var bot = arena.Bot;
+            Assert.That(bot.gameObject.layer, Is.EqualTo(Layers.Body));
+            var body = bot.Body;
+            Assert.That(body.parent, Is.SameAs(bot.transform));
+            Assert.That(body.gameObject.layer, Is.EqualTo(Layers.Actors));
+            Assert.That(body.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(Greybox.PrimitiveMesh(PrimitiveType.Capsule)));
+            var renderer = body.GetComponent<MeshRenderer>();
+            Assert.That(renderer.sharedMaterial.shader, Is.SameAs(Greybox.Shader));
+            Color c = renderer.sharedMaterial.GetColor("_BaseColor");
+            Color orange = new Color32(0xe2, 0x7a, 0x24, 0xff);
+            Golden.Near(new Vector3(c.r, c.g, c.b), new Vector3(orange.r, orange.g, orange.b), 1e-5f,
+                "map_builder.gd ORANGE: the other side's colour");
+            Golden.Near(renderer.bounds.size, new Vector3(0.72f, 1.8f, 0.72f), 1e-4f, "the standing capsule's size");
+            Golden.Near(renderer.bounds.center, arena.Map.SpawnB + new Vector3(0f, 0.9f, 0f), 1e-4f, "standing on the floor");
+            Assert.That(bot.GetComponentsInChildren<Collider>(), Is.Empty, "drawn only: FighterMotion moves it as data");
+        }
+
+        [Test]
+        public void TheZoneStartsOutsideTheWallsOffline()
+        {
+            var map = new GreyboxMap();
+            Rect r = map.MapRect;
+            double diagonal = Math.Sqrt((double)r.width * r.width + (double)r.height * r.height);
+            Assert.That(Arena.ZoneStartFor(r, 30.0, false), Is.EqualTo(0.58 * diagonal).Within(1e-5), "0.58 x the rect's diagonal");
+            Assert.That(Arena.ZoneStartFor(r, 30.0, true), Is.EqualTo(30.0), "online: the map's own");
+            Assert.That(Arena.ZoneStartFor(new Rect(0f, 0f, 0f, 5f), 30.0, false), Is.EqualTo(30.0), "no area: the map's own");
+            Assert.That(Arena.ZoneStartFor(new Rect(0f, 0f, -4f, 5f), 30.0, false), Is.EqualTo(30.0), "no area: the map's own");
+            var arena = NewArena();
+            Assert.That(arena.ZoneStartRadius, Is.EqualTo(Arena.ZoneStartFor(r, map.ZoneStartRadius, false)));
+            Assert.That(arena.QuietStageChange(), Is.True, "the 1 vs 1");
+        }
+
+        [Test]
+        public void WhatComesWithLaterStepsSaysWhichStep()
+        {
+            var arena = NewArena();
+            IPlayerControls controls = arena.Player;
+            Assert.That(Assert.Throws<NotSupportedException>(() => arena.Timeout()).Message, Does.EndWith("STEP 2b"));
+            Assert.That(Assert.Throws<NotSupportedException>(() => arena.ScoreboardRows()).Message, Does.EndWith("STEP 2b"));
+            Assert.That(Assert.Throws<NotSupportedException>(() => arena.OpenPause()).Message, Does.EndWith("STEP 2b"));
+            Assert.That(Assert.Throws<NotSupportedException>(() => arena.Repick()).Message, Does.EndWith("STEP 2c"));
+            Assert.That(Assert.Throws<NotSupportedException>(() => arena.LegalPick("m4")).Message, Does.EndWith("STEP 2c"));
+            Assert.That(Assert.Throws<NotSupportedException>(() => _ = arena.Bot.Hp).Message, Does.EndWith("STEP 2c"));
+            // the player's gun, items, aim assist and health
+            Assert.That(Assert.Throws<NotSupportedException>(() => _ = controls.Hp).Message, Does.EndWith("STEP 2c"));
+            Assert.That(Assert.Throws<NotSupportedException>(() => controls.SetFiring(true)).Message, Does.EndWith("STEP 2c"));
+            Assert.That(Assert.Throws<NotSupportedException>(controls.UseShield).Message, Does.EndWith("STEP 2c"));
+            Assert.That(Assert.Throws<NotSupportedException>(controls.ForgetAimHold).Message, Does.EndWith("STEP 2c"));
+            Assert.That(arena.MinimapTexture, Is.Null, "the first frames' (the minimap: STEP 2b)");
+        }
+
+        [Test]
+        public void TheFightersAreThePlayerThenTheDummy()
+        {
+            var arena = NewArena();
+            IArenaView view = arena;
+            var map = arena.Map;
+            // arena.gd fighters: [player, bot], as _spawn_fighters appends them; the HUD's player.fighter is the player
+            Assert.That(view.Fighters, Is.EqualTo(new IFighterView[] { arena.Player, arena.Bot }));
+            Assert.That(view.Player, Is.SameAs(arena.Player));
+            Assert.That(view.Bot, Is.SameAs(arena.Bot));
+            Assert.That(((IPlayerControls)arena.Player).Fighter, Is.SameAs(arena.Player));
+            Assert.That(() => ((IList<IFighterView>)view.Fighters).Add(arena.Bot), Throws.InstanceOf<NotSupportedException>(),
+                "the HUD reads the list, never changes it");
+            IFighterView me = view.Player, dummy = view.Bot;
+            Assert.That(me.DisplayName, Is.EqualTo(Arena.NEW_PLAYER_NAME), "no GameState: a new install's name, ROOKIE");
+            Assert.That(dummy.DisplayName, Is.EqualTo(Arena.DUMMY_NAME));
+            Assert.That(me.IsPlayer, Is.True);
+            Assert.That(dummy.IsPlayer, Is.False);
+            Assert.That(new[] { me.Team, dummy.Team }, Is.EqualTo(new[] { -1, -1 }), "the 1 vs 1: no teams");
+            Assert.That(new[] { me.PlayerId, dummy.PlayerId }, Is.EqualTo(new[] { "", "" }), "no friend request offline");
+            Assert.That(me.Alive && dummy.Alive, Is.True);
+            Golden.Near(me.Position, parent.transform.TransformPoint(map.SpawnA), 1e-5f, "global_position: the player at spawn A");
+            Golden.Near(dummy.Position, parent.transform.TransformPoint(map.SpawnB), 1e-5f, "the dummy at spawn B");
+            // drawn_yaw(): the aim and the body's turn off it, none after a new round
+            Assert.That(me.DrawnYawGodot, Is.EqualTo((float)map.SpawnAYaw));
+            Assert.That(dummy.DrawnYawGodot, Is.EqualTo((float)map.SpawnBYaw));
+            Assert.That(arena.Player.BodyTurn, Is.Zero);
+            Assert.That(((IPlayerControls)arena.Player).ReadyItem, Is.EqualTo(""), "nothing in hand");
+        }
+
+        [Test]
+        public void ThePlayerIsNamedByTheProfile()
+        {
+            Assert.That(Arena.ProfileName(), Is.EqualTo("ROOKIE"), "no GameState: game.gd DEFAULT_PROFILE's name");
+            var game = new GameState(new NoFiles(), null, null, null);
+            try
+            {
+                game.Profile["name"] = "SNOW WOLF";
+            }
+            catch (NotImplementedException)
+            {
+                Assert.Ignore("GameState.Profile is the data lane's (integration round 3): this branch's is a stub");
+            }
+            Services.Register(game);
+            Assert.That(Arena.ProfileName(), Is.EqualTo("SNOW WOLF"));
+            var arena = NewArena();
+            Assert.That(arena.Player.DisplayName, Is.EqualTo("SNOW WOLF"), "arena.gd: player.display_name = Game.profile.name");
+            Assert.That(arena.Bot.DisplayName, Is.EqualTo(Arena.DUMMY_NAME));
+        }
+
+        /// <summary>The log Game.mark prints to: its lines in order.</summary>
+        sealed class RecordingLog : ILog
+        {
+            public readonly List<string> Lines = new List<string>();
+
+            public void Print(string line) => Lines.Add(line);
+            public void Warn(string line) => Lines.Add("WARN " + line);
+            public void Error(string line) => Lines.Add("ERROR " + line);
+        }
+
+        // A user folder with nothing in it (a new install's GameState).
+        sealed class NoFiles : IFileStore
+        {
+            public string Root => "";
+            public string Abs(string userPath) => userPath;
+            public bool Exists(string userPath) => false;
+            public string ReadText(string userPath) => null;
+            public byte[] ReadBytes(string userPath) => null;
+            public bool WriteText(string userPath, string text) => false;
+            public bool WriteBytes(string userPath, byte[] data) => false;
+            public bool Rename(string fromUserPath, string toUserPath) => false;
+            public bool Remove(string userPath) => false;
+            public string[] List(string userDirPath) => Array.Empty<string>();
+        }
+
+        /// <summary>autoload/audio.gd as the arena calls it: each call as "Name sound volume_db".</summary>
+        sealed class RecordingAudio : IAudio
+        {
+            public readonly List<string> Calls = new List<string>();
+
+            static string Db(double db) => db.ToString(CultureInfo.InvariantCulture);
+
+            public void Play(string soundName, double volumeDb = 0.0, double pitch = 1.0) => Calls.Add("Play " + soundName + " " + Db(volumeDb));
+
+            public void PlayAt(string soundName, GVec3 godotPos, double volumeDb = 0.0, double pitch = 1.0, double maxDistance = 90.0) =>
+                Calls.Add("PlayAt " + soundName + " " + Db(volumeDb));
+
+            public void PlayMusic(string soundName, double volumeDb = -3.0) => Calls.Add("PlayMusic " + soundName + " " + Db(volumeDb));
+            public void StopMusic() => Calls.Add("StopMusic");
+            public void DuckMusic(double db) => Calls.Add("DuckMusic " + Db(db));
+            public void PlayAmbience(string soundName, double volumeDb = -10.0) => Calls.Add("PlayAmbience " + soundName + " " + Db(volumeDb));
+            public void StopAmbience() => Calls.Add("StopAmbience");
+        }
+
+        /// <summary>
+        /// A HUD that records what the practice calls (Bind, ShowCenter, ReloadLayout); anything else fails the test (the
+        /// pick panel, the banners, the results: STEPS 2b and 2c).
+        /// </summary>
+        sealed class RecordingHud : IHud
+        {
+            public int Binds;
+            public int Reloads;             // ReloadLayout: apply_graphics, as the match starts and on each settings change
+            public IPlayerControls BoundPlayer;
+            public IArenaView BoundArena;
+            public readonly List<string> Centers = new List<string>();
+            public Color? CenterColor;
+
+            static Exception Unexpected(string member) => new AssertionException("the practice does not call IHud." + member + " yet");
+
+            public event Action PausePressed { add { } remove { } }       // (the pause menu: STEP 2b)
+
+            public void Bind(IPlayerControls player, IArenaView arena)
+            {
+                Binds++;
+                BoundPlayer = player;
+                BoundArena = arena;
+            }
+
+            public void ShowCenter(string text, float seconds, Color? color = null, int fsize = 96, string sub = "")
+            {
+                Centers.Add(text + "|" + seconds.ToString(CultureInfo.InvariantCulture) + "|" + fsize.ToString(CultureInfo.InvariantCulture) + "|" + sub);
+                CenterColor = color;
+            }
+
+            public void ReloadLayout() => Reloads++;
+            public void ReleaseAll() => throw Unexpected(nameof(ReleaseAll));
+            public bool ControlsShown() => throw Unexpected(nameof(ControlsShown));
+            public void ShowRoundBanner(int roundIndex, string area, string sub = "") => throw Unexpected(nameof(ShowRoundBanner));
+            public void SkipRoundBanner() => throw Unexpected(nameof(SkipRoundBanner));
+
+            public void ShowBreak(string title, int mine, int theirs, int won, int nextRound, string area, string sub = "") =>
+                throw Unexpected(nameof(ShowBreak));
+
+            public string BreakStep() => throw Unexpected(nameof(BreakStep));
+            public int BreakScore(bool mine) => throw Unexpected(nameof(BreakScore));
+            public void ShowResult(string title, string sub = "", float delay = -1f) => throw Unexpected(nameof(ShowResult));
+            public string ResultTitle() => throw Unexpected(nameof(ResultTitle));
+            public bool ResultWon() => throw Unexpected(nameof(ResultWon));
+
+            public void OpenWeaponPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
+                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) => throw Unexpected(nameof(OpenWeaponPick));
+
+            public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker,
+                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) => throw Unexpected(nameof(WatchWeaponPick));
+
+            public void CloseWeaponPick() => throw Unexpected(nameof(CloseWeaponPick));
+            public string WeaponPicking() => throw Unexpected(nameof(WeaponPicking));
+
+            public void AddKillFeed(string killer, string victim, string weaponName, string weaponIcon, bool headshot, bool mine, string verb = "") =>
+                throw Unexpected(nameof(AddKillFeed));
+
+            public void AddTeamFeed(string killer, bool killerAlly, string victim, bool victimAlly, string weaponName, string weaponIcon,
+                bool headshot, bool mine, string verb = "") => throw Unexpected(nameof(AddTeamFeed));
+
+            public void KnockBanner(string victimName) => throw Unexpected(nameof(KnockBanner));
+            public void KillBanner(string victimName, bool headshot) => throw Unexpected(nameof(KillBanner));
+            public void OutBanner(string victimName, string cause) => throw Unexpected(nameof(OutBanner));
+            public string BannerKind() => throw Unexpected(nameof(BannerKind));
+            public void ConfirmKill(Vector3 pos) => throw Unexpected(nameof(ConfirmKill));
+            public void Reveal(IFighterView f, float seconds = 2.5f) => throw Unexpected(nameof(Reveal));
+            public void ShotHeard(IFighterView f) => throw Unexpected(nameof(ShotHeard));
+            public void GunAlert(IFighterView f) => throw Unexpected(nameof(GunAlert));
+            public void Footstep(IFighterView f) => throw Unexpected(nameof(Footstep));
+            public bool OnScreen(Vector3 p) => throw Unexpected(nameof(OnScreen));
+            public void AddDamageDir(Vector3 fromPos, float amount, IFighterView attacker) => throw Unexpected(nameof(AddDamageDir));
+            public float ButtonDistance(Vector2 pos) => throw Unexpected(nameof(ButtonDistance));
+            public float FireScale() => throw Unexpected(nameof(FireScale));
+            public string HitKind() => throw Unexpected(nameof(HitKind));
+            public Rect ScoreRect() => throw Unexpected(nameof(ScoreRect));
+            public string SpectateFriendState(IFighterView who) => throw Unexpected(nameof(SpectateFriendState));
+            public bool SpectateAddFriend() => throw Unexpected(nameof(SpectateAddFriend));
+            public bool MatchOver { get; set; }
+            public float TipsTime { get; set; }
+            public int FeedLines { get; set; }
+            public bool EditorMode { get; set; }
+            public string SelectedId { get; set; }
+            public GDict Layout => throw Unexpected(nameof(Layout));
+            public Rect EditorPanel { get; set; }
+        }
+    }
+}

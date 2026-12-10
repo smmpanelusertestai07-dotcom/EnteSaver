@@ -4,8 +4,11 @@ extends Control
 ##  - the pre-round weapon pick: near-black panel with corner brackets, a header that names the
 ##    rounds the pick holds for ("PICK FOR ROUNDS 1-2"; DUO / SQUAD "PICK YOUR WEAPON FOR ROUND n",
 ##    the target dummy "PICK YOUR WEAPON", see pick_header), a "| WEAPON" label, a 6-column grid of gun cards (silhouette, name, class; the
-##    choice gets a yellow outline and a tick), the choice's bars, magazine and attachments, a
-##    countdown and a yellow SELECT button. It calls on_pick exactly once: SELECT or the close X
+##    choice gets a yellow outline and a tick), the choice's STAT PANEL (the reference roster's
+##    armoury: DAMAGE, RATE OF FIRE, RANGE, RELOAD SPEED, MAGAZINE, ACCURACY, MOVEMENT SPEED and
+##    ARMOR PENETRATION in two columns, bars 0-100 from Weapons.stat_bars, the magazine as its
+##    rounds, "5 -> 7" with the MAGAZINE), its attachments as chips with their line
+##    (Weapons.attach_effect), a countdown and a yellow SELECT button. It calls on_pick exactly once: SELECT or the close X
 ##    confirm the current choice, so does the timer. A 1 vs 1 adds the ROUNDS strip under the title
 ##    (a numbered disc per round of the match: blue the rounds this player picks for, orange the
 ##    other's, the pair being picked ringed in yellow) and greys the guns on cooldown (our clock
@@ -24,8 +27,10 @@ extends Control
 
 const CLASS_NAMES := {"AR": "ASSAULT RIFLE", "SMG": "SUBMACHINE GUN", "SG": "SHOTGUN", "PISTOL": "PISTOL",
 	"DMR": "MARKSMAN RIFLE", "SNIPER": "SNIPER RIFLE", "MELEE": "MELEE"}
-const BAR_LABELS := {"DAMAGE": "DMG", "RATE": "RATE", "RANGE": "RANGE", "ACCURACY": "ACC", "SPEED": "SPEED"}
 const COLS := 6
+const CARD_H := 0.16              # a gun card's height (HUD units)
+const STAT_ROW := 0.03            # one row of the stat panel: its eight stats in two columns of four
+const STAT_ROWS := 4
 
 var arena: Node
 var pick_open := false
@@ -47,6 +52,11 @@ var _rows: Array = []
 var _rows_t := 0.0
 var _flash := ""
 var _flash_t := 0.0
+var _stats_id := "-"              # the gun the stat panel's texts below were made for (made once per choice)
+var _stats: Dictionary = {}       # Weapons.stat_bars of the choice
+var _stat_vals: Array = []        # per STATS entry: the number shown at the bar's end ("" for MAGAZINE)
+var _mag_parts: Array = []        # the magazine as coloured parts: "30", or "5" -> "7"
+var _chips: Array = []            # [name, effect] per attachment of the choice
 
 
 func _ready() -> void:
@@ -194,7 +204,8 @@ func pick_rect() -> Rect2:
 	var x0 := 0.025 * u
 	var w := minf(1.42 * u, size.x - x0 - 0.56 * u)
 	var rows := maxi(1, ceili(pick_options.size() / float(COLS)))
-	var h := u * (0.08 + 0.06 + rows * 0.205 + (rows - 1) * 0.018 + 0.03 + 0.1) + strip_h()
+	var h := u * (0.08 + 0.06 + rows * CARD_H + (rows - 1) * 0.018 + 0.1) + strip_h() + stats_h() \
+		+ u * (0.016 if stats_h() > 0.0 else 0.03)
 	var y0 := clampf((size.y - h) * 0.5 - 0.03 * size.y, 0.105 * size.y, maxf(size.y - h - 4.0, 0.105 * size.y))
 	return Rect2(x0, y0, w, h)
 
@@ -202,6 +213,30 @@ func pick_rect() -> Rect2:
 ## Height of the ROUNDS strip (0 without one: DUO / SQUAD, the target dummy).
 func strip_h() -> float:
 	return 0.07 * _u() if not pick_strip.is_empty() else 0.0
+
+
+## Height of the stat panel with the gap over it (0 while only watching: no gun is chosen here).
+func stats_h() -> float:
+	return (0.022 + STAT_ROWS * STAT_ROW) * _u() if not watching() else 0.0
+
+
+## The chosen gun's stat panel, under the cards: two columns of STAT_ROWS rows (Weapons.STATS in
+## order, DAMAGE .. RELOAD SPEED on the left, MAGAZINE .. ARMOR PENETRATION on the right).
+func stats_rect() -> Rect2:
+	var u := _u()
+	var r := pick_rect()
+	var rows := maxi(1, ceili(pick_options.size() / float(COLS)))
+	var top := r.position.y + 0.14 * u + strip_h() + (rows * CARD_H + (rows - 1) * 0.018 + 0.022) * u
+	return Rect2(Vector2(r.position.x + 0.03 * u, top), Vector2(r.size.x - 0.06 * u, STAT_ROWS * STAT_ROW * u))
+
+
+## Stat `i` of Weapons.STATS: its row (label, bar and number) in the stat panel.
+func stat_rect(i: int) -> Rect2:
+	var sr := stats_rect()
+	var gap := 0.04 * _u()
+	var cw := (sr.size.x - gap) * 0.5
+	var rh := sr.size.y / STAT_ROWS
+	return Rect2(Vector2(sr.position.x + (i / STAT_ROWS) * (cw + gap), sr.position.y + (i % STAT_ROWS) * rh), Vector2(cw, rh))
 
 
 ## Centre of the ROUNDS strip's disc for round `r` (1-based).
@@ -215,7 +250,7 @@ func _card_size() -> Vector2:
 	var u := _u()
 	var r := pick_rect()
 	var gap := 0.018 * u
-	return Vector2((r.size.x - 0.05 * u - gap * (COLS - 1)) / COLS, 0.205 * u)
+	return Vector2((r.size.x - 0.05 * u - gap * (COLS - 1)) / COLS, CARD_H * u)
 
 
 func card_rect(i: int) -> Rect2:
@@ -404,8 +439,8 @@ func _draw_card(i: int, a: float, u: float) -> void:
 	var cls := String(CLASS_NAMES.get(String(def["class"]), String(def["class"])))
 	HudDraw.text(self, cls, r.position + Vector2(0.016 * u, 0.062 * u), _fit(cls, 0.021 * u, r.size.x - 0.032 * u, "semi"),
 		Color(0.72, 0.76, 0.82, a), 0, 0, "semi")
-	var gun_box := Vector2(r.size.x * 0.8, r.size.y * 0.46)
-	HudDraw.icon(self, HudDraw.weapon_tex(def), Vector2(r.get_center().x, r.position.y + r.size.y * 0.66), gun_box,
+	var gun_box := Vector2(r.size.x * 0.8, r.size.y * 0.42)
+	HudDraw.icon(self, HudDraw.weapon_tex(def), Vector2(r.get_center().x, r.position.y + r.size.y * 0.69), gun_box,
 		Color(1, 1, 1, (0.97 if sel else 0.62) * a))
 	if pick_cooldown.has(id):
 		_draw_resting(r, int(pick_cooldown[id]), a, u)
@@ -464,29 +499,81 @@ func _fit(t: String, px: float, room: float, kind: String) -> int:
 	return maxi(9, int(px * minf(1.0, room / maxf(w, 1.0))))
 
 
-## The chosen gun under the grid: five bars (damage, rate, range, accuracy, speed), then its
-## magazine, reload time and attachments.
+## The chosen gun's stat panel (stats_rect) and, on the footer's line left of the countdown
+## (`at`, `width`), its attachments: the eight stats of Weapons.STATS in two columns, each its
+## label, a bar on the one scale every gun shares (0-100, Weapons.stat_bars: a longer bar is
+## always better) and its number, the MAGAZINE as its rounds ("5 -> 7" with the MAGAZINE); then
+## a chip per attachment with what it does (Weapons.attach_effect), all at one size that fits.
+## The texts are made once per choice (_stats_for), never per frame.
 func _draw_details(at: Vector2, width: float, a: float, u: float) -> void:
-	var def: Dictionary = Weapons.DEFS.get(pick_choice, Weapons.DEFS[Weapons.DEFAULT_PICK])
-	var values := Weapons.bars(def)
-	var gw := width / values.size()
-	var fs := int(0.019 * u)
-	var y := at.y - 0.02 * u
-	var bh := maxf(0.01 * u, 3.0)
-	var i := 0
-	for key: String in values:
-		var x := at.x + gw * i
-		HudDraw.text(self, String(BAR_LABELS.get(key, key)), Vector2(x, y), fs, Color(0.72, 0.76, 0.82, a), 0, 0, "semi")
-		var bx := x + 0.075 * u
-		var bw := maxf(gw - 0.09 * u, 0.02 * u)
-		draw_rect(Rect2(bx, y - bh * 0.5, bw, bh), Color(1, 1, 1, 0.14 * a))
-		draw_rect(Rect2(bx, y - bh * 0.5, bw * float(values[key]), bh), Color(HudDraw.YELLOW, 0.95 * a))
-		i += 1
-	var parts := ["MAG %d" % int(def.mag), "RELOAD %.1f S" % float(def.reload)] if int(def.mag) > 0 else []
-	var att: Array = def.get("attach", [])
-	parts.append(" + ".join(PackedStringArray(att)) if not att.is_empty() else "NO ATTACHMENTS")
-	var info := "   ·   ".join(PackedStringArray(parts))
-	HudDraw.text(self, info, Vector2(at.x, at.y + 0.022 * u), _fit(info, 0.021 * u, width, "semi"), Color(1, 1, 1, 0.85 * a), 0, 0, "semi")
+	_stats_for(pick_choice)
+	var sr := stats_rect()
+	var line_y := sr.position.y - 0.011 * u
+	draw_line(Vector2(sr.position.x, line_y), Vector2(sr.end.x, line_y), Color(1, 1, 1, 0.08 * a), 1.0)
+	var label_w := 0.2 * u
+	var num_w := 0.05 * u
+	var bh := maxf(0.009 * u, 3.0)
+	var grey := Color(0.72, 0.76, 0.82, a)
+	for i in Weapons.STATS.size():
+		var key: String = Weapons.STATS[i]
+		var row := stat_rect(i)
+		var cy := row.get_center().y
+		HudDraw.text(self, key, Vector2(row.position.x, cy), _fit(key, 0.019 * u, label_w - 0.012 * u, "semi"), grey, 0, 0, "semi")
+		var bx := row.position.x + label_w
+		if key == "MAGAZINE":
+			HudDraw.text_parts(self, _mag_parts, Vector2(bx, cy), int(0.022 * u), 0, 0, "bold", a)
+			continue
+		var bw := maxf(row.size.x - label_w - num_w, 0.04 * u)
+		draw_rect(Rect2(bx, cy - bh * 0.5, bw, bh), Color(1, 1, 1, 0.14 * a))
+		draw_rect(Rect2(bx, cy - bh * 0.5, bw * clampf(float(_stats[key]) / 100.0, 0.0, 1.0), bh), Color(HudDraw.YELLOW, 0.95 * a))
+		HudDraw.text(self, String(_stat_vals[i]), Vector2(row.end.x, cy), int(0.021 * u), Color(1, 1, 1, 0.92 * a), 2, 0, "number")
+	if _chips.is_empty():
+		HudDraw.text(self, "NO ATTACHMENTS", Vector2(at.x, at.y), int(0.019 * u), grey, 0, 0, "semi")
+		return
+	var cfs := chip_size(width, u)
+	var k := cfs / (0.019 * u)
+	var pad := 0.014 * u
+	var gap := 0.01 * u
+	var sep := 0.012 * u
+	var ch := 0.044 * u
+	var x := at.x
+	for c: Array in _chips:
+		var nw := HudDraw.text_width(String(c[0]), cfs, "bold")
+		var ew := HudDraw.text_width(String(c[1]), cfs, "semi")
+		var box := Rect2(x, at.y - ch * 0.5, nw + ew + (pad * 2.0 + sep) * k, ch)
+		draw_rect(box, Color(1, 1, 1, 0.07 * a))
+		draw_rect(Rect2(box.position, Vector2(maxf(2.0, 0.004 * u), ch)), Color(HudDraw.YELLOW, 0.9 * a))
+		HudDraw.text(self, String(c[0]), Vector2(x + pad * k, at.y), cfs, Color(1, 1, 1, a), 0, 0, "bold")
+		HudDraw.text(self, String(c[1]), Vector2(x + pad * k + nw + sep * k, at.y), cfs, grey, 0, 0, "semi")
+		x = box.end.x + gap
+
+
+## The chips' font size (px): 0.019 u, smaller when the choice's chips would be wider than `width`.
+func chip_size(width: float, u: float) -> int:
+	var fs := 0.019 * u
+	var total := 0.01 * u * maxi(_chips.size() - 1, 0)
+	for c: Array in _chips:
+		total += HudDraw.text_width(String(c[0]), int(fs), "bold") + HudDraw.text_width(String(c[1]), int(fs), "semi") + 0.04 * u
+	return maxi(9, int(fs * minf(1.0, width / maxf(total, 1.0))))
+
+
+## The stat panel's numbers and texts for gun `id`, made when the choice changes.
+func _stats_for(id: String) -> void:
+	if id == _stats_id:
+		return
+	_stats_id = id
+	_stats = Weapons.stat_bars(id)
+	_stat_vals = []
+	for key: String in Weapons.STATS:
+		_stat_vals.append("" if key == "MAGAZINE" else str(roundi(float(_stats[key]))))
+	var mag := Weapons.magazine_text(id)
+	var arrow := mag.find(" -> ")
+	var grey := Color(0.72, 0.76, 0.82)
+	_mag_parts = [[mag, Color.WHITE]] if arrow < 0 else [[mag.left(arrow), grey], ["  ->  ", grey], [mag.substr(arrow + 4), HudDraw.YELLOW]]
+	_chips = []
+	var def: Dictionary = Weapons.DEFS.get(id, Weapons.DEFS[Weapons.DEFAULT_PICK])
+	for att: String in def.get("attach", []):
+		_chips.append([att, Weapons.attach_effect(att, id)])
 
 
 func _draw_board() -> void:

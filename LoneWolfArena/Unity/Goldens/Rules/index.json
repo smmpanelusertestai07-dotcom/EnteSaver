@@ -1,5 +1,5 @@
 {
-"about": "Each golden file of Goldens/Rules and how many cases (rows) it holds, and the SHA-256 of each Godot file they come from (when one changes at a pin move, regenerate). Total: 8479.",
+"about": "Each golden file of Goldens/Rules and how many cases (rows) it holds, the SHA-256 of each Godot file they come from (when one changes at a pin move, regenerate), and the files of them taken from a commit after the pin (caught_up: [path, commit]; a golden made from one names that commit as its pin). Total: 12608.",
 "godot": "4.7.2.stable.official.ed1daf0bf",
 "pin": "19eeff1",
 "maker": "Goldens/Rules/make_rules.gd",
@@ -7,7 +7,9 @@
 ["room_rules.json",1878],
 ["team_referee.json",966],
 ["round_rules.json",5075],
-["secure_num.json",560]
+["secure_num.json",1218],
+["arena_rules.json",2290],
+["bot_rules.json",1181]
 ],
 "sources": [
 ["scripts/room_rules.gd","12fc65177878b56960cdcb42331ed1d9732842ca3d8a286ffc828f410416eff1"],
@@ -19,7 +21,13 @@
 ["scripts/map_builder.gd","5551d044cbdd21a6afa02ee082b50e40e6b5a7e7d978bc2f710a7642b013d268"],
 ["scripts/hud_minimap.gd","ae13fe0c6b5433bb0c63d637cb4ad372a44374a95f8adfc2a7fe6b5d1577258c"],
 ["scripts/hud_draw.gd","0142a57e7a778d3cc1a5c192959f0cdb2d3c12d74c5320509ec4acd12bb0eff3"],
-["scripts/secure_num.gd","3af46660dd4384f7a7afd6f62d14056a5fdd4ec9687af1e8c27b6b9325a2f2aa"],
-["autoload/guard.gd","15b21728f59e92636d0d0daaba24fb9125403bf0298e00b106654778cd3aa812"]
+["scripts/secure_num.gd","1a502d6b6fc39eb559e0ff30e23df9877631ec4d487434ce59eb8341a95fbb03"],
+["autoload/guard.gd","15b21728f59e92636d0d0daaba24fb9125403bf0298e00b106654778cd3aa812"],
+["scripts/team_arena.gd","4eaab3626bdfe20f227c06c19e017b62c0d9f17b151df78e99ba9b70e81202a0"],
+["scripts/fighter.gd","51814e2e6068c24c14b8f8b12c9460c23dc0e3a5ed581aed72b1809f8fbaea33"],
+["scripts/bot.gd","c705bbeb53abad60d5c1e8371f777ee9ac866c3bbd62cf6fd53893d3e385557d"]
+],
+"caught_up": [
+["scripts/secure_num.gd","4469e3c"]
 ]
 }

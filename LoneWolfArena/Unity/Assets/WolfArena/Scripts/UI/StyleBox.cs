@@ -1,3 +1,6 @@
+// Ported from the Godot Engine 4.7.2 (StyleBoxFlat and StyleBox: scene/resources/style_box_flat.cpp, style_box.cpp),
+// MIT: Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan
+// Linietsky, Ariel Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
 using System;
 using UnityEngine;
 
@@ -39,6 +42,12 @@ namespace WolfArena.UI
 
         protected virtual float GetStyleMargin(Side side) => 0f;
 
+        /// <summary>StyleBox.get_minimum_size: the margins of both sides, across and down.</summary>
+        public Vector2 GetMinimumSize()
+        {
+            return new Vector2(GetMargin(Side.Left) + GetMargin(Side.Right), GetMargin(Side.Top) + GetMargin(Side.Bottom));
+        }
+
         /// <summary>Resource.duplicate(): a copy with every property.</summary>
         public StyleBox Duplicate() => (StyleBox)MemberwiseClone();
 
@@ -56,7 +65,7 @@ namespace WolfArena.UI
     /// set_inner_corner_radius, draw_rounded_rectangle, draw): a rectangle with a corner radius per corner drawn
     /// with corner_detail segments (1 = ui.gd's straight 45-degree cut), a border width per side, a skew, and
     /// Godot's 1 px anti-aliasing fringe as vertex alpha. The shadow and expand margins are not ported (ui.gd
-    /// sets neither).
+    /// sets neither). Ported from the Godot Engine (MIT): its notice ships as Licences.txt's Godot Engine entry.
     /// </summary>
     public sealed class StyleBoxFlat : StyleBox
     {

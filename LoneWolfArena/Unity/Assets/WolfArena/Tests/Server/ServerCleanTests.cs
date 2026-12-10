@@ -14,7 +14,6 @@ namespace WolfArena.Server.Tests
         [Test]
         public void DefaultCfgIsGodots()
         {
-            Golden.NeedRuntime();
             Assert.That(Golden.Out(ServerApi.DefaultCfg()), Is.EqualTo(Golden.Str(Golden.Load("clean.json")["default_cfg"])));
             var api = new ServerApi(null, new TestClock(), null, null, null);
             Assert.That(Golden.Out(api.Cfg), Is.EqualTo(Golden.Str(Golden.Load("clean.json")["default_cfg"])), "a new run's settings");
@@ -23,7 +22,7 @@ namespace WolfArena.Server.Tests
         [Test]
         public void CleanCfgIsGodotsForEveryInput()
         {
-            Golden.NeedRuntime();
+            Golden.NeedMath();
             foreach (object c in Golden.List("clean.json", "clean_cfg"))
             {
                 var e = Golden.Obj(c);
@@ -35,7 +34,7 @@ namespace WolfArena.Server.Tests
         [Test]
         public void CleanIntIsGodotsForEveryInput()
         {
-            Golden.NeedRuntime();
+            Golden.NeedMath();
             foreach (object c in Golden.List("clean.json", "clean_int"))
             {
                 var e = Golden.Obj(c);
@@ -48,7 +47,7 @@ namespace WolfArena.Server.Tests
         [Test]
         public void CleanAmountsIsGodotsForEveryInput()
         {
-            Golden.NeedRuntime();
+            Golden.NeedMath();
             foreach (object c in Golden.List("clean.json", "clean_amounts"))
             {
                 var e = Golden.Obj(c);
@@ -61,7 +60,7 @@ namespace WolfArena.Server.Tests
         [Test]
         public void CleanPacksIsGodotsForEveryInput()
         {
-            Golden.NeedRuntime();
+            Golden.NeedMath();
             foreach (object c in Golden.List("clean.json", "clean_packs"))
             {
                 var e = Golden.Obj(c);
@@ -73,7 +72,6 @@ namespace WolfArena.Server.Tests
         [Test]
         public void CleanTextIsGodotsForEveryInput()
         {
-            Golden.NeedRuntime();
             foreach (object c in Golden.List("clean.json", "clean_text"))
             {
                 var e = Golden.Obj(c);
@@ -85,7 +83,6 @@ namespace WolfArena.Server.Tests
         [Test]
         public void CleanUrlIsGodotsForEveryInput()
         {
-            Golden.NeedRuntime();
             foreach (object c in Golden.List("clean.json", "clean_url"))
             {
                 var e = Golden.Obj(c);

@@ -14,7 +14,8 @@ namespace WolfArena.UI
     /// width on a tall screen. Unity's ScaleWithScreenSize with the screen match mode Expand does the same, so
     /// sizes and positions in canvas pixels (all of ui.gd's) are the panel's pixels. (Godot rounds the grown
     /// side down to whole pixels and stretches by the rest, 2408 x 1080: 1605 x 720 at 1.50031 x 1.5, where
-    /// Unity keeps 1605.33 x 720 at 1.5: a third of a pixel.)
+    /// Unity keeps 1605.33 x 720 at 1.5: a third of a pixel.) On a device the panel draws into a texture of the
+    /// screen's size and UiCompositor lays it over the camera (the UI mixed in sRGB numbers, as Godot's 2D).
     /// </summary>
     public static class UiRoot
     {
@@ -78,8 +79,8 @@ namespace WolfArena.UI
 
         /// <summary>
         /// The scene's UI: a "UI" child of the entry with a UIDocument in the app's panel; its root (the whole
-        /// canvas) has UiTheme's defaults. The entry builds its screen into doc.rootVisualElement. `fonts`:
-        /// the registered IUiFonts when not given.
+        /// canvas) has UiTheme's defaults, and the panel keeps Godot's focus on a press (UiFocus). The entry builds
+        /// its screen into doc.rootVisualElement. `fonts`: the registered IUiFonts when not given.
         /// </summary>
         public static UIDocument Create(Component entry, IUiFonts fonts = null, string name = "UI")
         {
@@ -92,7 +93,9 @@ namespace WolfArena.UI
             doc.panelSettings = Settings;
             doc.position = Position.Absolute;
             go.SetActive(true);
+            UiCompositor.Ensure(Settings);   // drawn into a texture with sRGB numbers, as Godot blends (on a device)
             UiTheme.ApplyRoot(doc.rootVisualElement, fonts);
+            UiFocus.Watch(doc.rootVisualElement);   // a press keeps Godot's focus (a field keeps typing)
             return doc;
         }
 

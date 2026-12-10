@@ -1,0 +1,317 @@
+{
+	"friends": {
+		"81a46ce32fab4fa98a597c5c6aa8ee41": {
+			"last": 4000000020,
+			"msgs": [
+				[
+					4000000020,
+					false,
+					"CAFÉ 😀"
+				]
+			],
+			"pk": "friend-c",
+			"sent": 0,
+			"unread": 1
+		},
+		"9cfe26482ccb08b090d40d7c073442e1": {
+			"last": 4000000151,
+			"msgs": [
+				[
+					4000000103,
+					false,
+					"MESSAGE 3"
+				],
+				[
+					4000000104,
+					true,
+					"MESSAGE 4"
+				],
+				[
+					4000000105,
+					false,
+					"MESSAGE 5"
+				],
+				[
+					4000000106,
+					false,
+					"MESSAGE 6"
+				],
+				[
+					4000000107,
+					false,
+					"MESSAGE 7"
+				],
+				[
+					4000000108,
+					true,
+					"MESSAGE 8"
+				],
+				[
+					4000000109,
+					false,
+					"MESSAGE 9"
+				],
+				[
+					4000000110,
+					false,
+					"MESSAGE 10"
+				],
+				[
+					4000000111,
+					false,
+					"MESSAGE 11"
+				],
+				[
+					4000000112,
+					true,
+					"MESSAGE 12"
+				],
+				[
+					4000000113,
+					false,
+					"MESSAGE 13"
+				],
+				[
+					4000000114,
+					false,
+					"MESSAGE 14"
+				],
+				[
+					4000000115,
+					false,
+					"MESSAGE 15"
+				],
+				[
+					4000000116,
+					true,
+					"MESSAGE 16"
+				],
+				[
+					4000000117,
+					false,
+					"MESSAGE 17"
+				],
+				[
+					4000000118,
+					false,
+					"MESSAGE 18"
+				],
+				[
+					4000000119,
+					false,
+					"MESSAGE 19"
+				],
+				[
+					4000000120,
+					true,
+					"MESSAGE 20"
+				],
+				[
+					4000000121,
+					false,
+					"MESSAGE 21"
+				],
+				[
+					4000000122,
+					false,
+					"MESSAGE 22"
+				],
+				[
+					4000000123,
+					false,
+					"MESSAGE 23"
+				],
+				[
+					4000000124,
+					true,
+					"MESSAGE 24"
+				],
+				[
+					4000000125,
+					false,
+					"MESSAGE 25"
+				],
+				[
+					4000000126,
+					false,
+					"MESSAGE 26"
+				],
+				[
+					4000000127,
+					false,
+					"MESSAGE 27"
+				],
+				[
+					4000000128,
+					true,
+					"MESSAGE 28"
+				],
+				[
+					4000000129,
+					false,
+					"MESSAGE 29"
+				],
+				[
+					4000000130,
+					false,
+					"MESSAGE 30"
+				],
+				[
+					4000000131,
+					false,
+					"MESSAGE 31"
+				],
+				[
+					4000000132,
+					true,
+					"MESSAGE 32"
+				],
+				[
+					4000000133,
+					false,
+					"MESSAGE 33"
+				],
+				[
+					4000000134,
+					false,
+					"MESSAGE 34"
+				],
+				[
+					4000000135,
+					false,
+					"MESSAGE 35"
+				],
+				[
+					4000000136,
+					true,
+					"MESSAGE 36"
+				],
+				[
+					4000000137,
+					false,
+					"MESSAGE 37"
+				],
+				[
+					4000000138,
+					false,
+					"MESSAGE 38"
+				],
+				[
+					4000000139,
+					false,
+					"MESSAGE 39"
+				],
+				[
+					4000000140,
+					true,
+					"MESSAGE 40"
+				],
+				[
+					4000000141,
+					false,
+					"MESSAGE 41"
+				],
+				[
+					4000000142,
+					false,
+					"MESSAGE 42"
+				],
+				[
+					4000000143,
+					false,
+					"MESSAGE 43"
+				],
+				[
+					4000000144,
+					true,
+					"MESSAGE 44"
+				],
+				[
+					4000000145,
+					false,
+					"MESSAGE 45"
+				],
+				[
+					4000000146,
+					false,
+					"MESSAGE 46"
+				],
+				[
+					4000000147,
+					false,
+					"MESSAGE 47"
+				],
+				[
+					4000000148,
+					true,
+					"MESSAGE 48"
+				],
+				[
+					4000000149,
+					false,
+					"MESSAGE 49"
+				],
+				[
+					4000000150,
+					false,
+					"MESSAGE 50"
+				],
+				[
+					4000000151,
+					false,
+					"MESSAGE 51"
+				],
+				[
+					4000000152,
+					true,
+					"MESSAGE 52"
+				]
+			],
+			"pk": "",
+			"sent": 4000000152,
+			"unread": 39
+		},
+		"b1236e259ec64ead72a28995212d2d96": {
+			"last": 4000000011,
+			"msgs": [
+				[
+					4000000010,
+					false,
+					"GG"
+				],
+				[
+					4000000011,
+					false,
+					"REMATCH?"
+				]
+			],
+			"pk": "",
+			"sent": 0,
+			"unread": 0
+		},
+		"e57d216c31ab8764e459462926591425": {
+			"last": 4000000005,
+			"msgs": [
+				[
+					4000000000,
+					true,
+					"HELLO THERE"
+				],
+				[
+					4000000005,
+					false,
+					"HI! HOW ARE YOU?"
+				],
+				[
+					4000000002,
+					true,
+					"OUT OF ORDER"
+				]
+			],
+			"pk": "friend-a",
+			"sent": 4000000002,
+			"unread": 1
+		}
+	},
+	"v": 1
+}

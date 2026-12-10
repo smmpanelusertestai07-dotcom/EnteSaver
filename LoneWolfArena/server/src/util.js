@@ -46,6 +46,23 @@ export function b64encode(bytes) {
 export const istDay = (ms) => Math.floor((ms + IST_OFFSET) / DAY);
 export const istDate = (ms) => new Date(istDay(ms) * DAY).toISOString().slice(0, 10);
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// A moment as a player reads it, on India's clock: "8 Dec, 11:30 IST".
+export function istTime(ms) {
+  const d = new Date(ms + IST_OFFSET);
+  const hm = `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${hm} IST`;
+}
+
+// A statement bound to the first N of the call's parameters, N being the highest ?N its SQL uses
+// (D1 wants exactly as many as it uses): one parameter list serves every statement of a batch.
+export function statement(db, sql, params) {
+  let n = 0;
+  for (const m of sql.matchAll(/\?(\d+)/g)) n = Math.max(n, Number(m[1]));
+  return db.prepare(sql).bind(...params.slice(0, n));
+}
+
 // Recovery codes: 12 letters without I and O (nothing to mix up with 1 and 0), shown ABCD-EFGH-JKLM.
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const CODE_LETTERS_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/;

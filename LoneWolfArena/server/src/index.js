@@ -2,11 +2,12 @@
 // fetch: the JSON API under /v1; scheduled: the sweep (wrangler.toml [triggers]).
 import { hello, lobby, me, recover, status } from './accounts.js';
 import { gift } from './gift.js';
-import { withdraw } from './withdraw.js';
+import { cancelWithdrawal, sweepWithdrawals, withdraw } from './withdraw.js';
 import { WEBHOOK_PATHS, buy, buyState, done, sweepOrders, tx, webhook } from './pay.js';
 import { beat, cancel, create, getOne, invite, join, leave, openList, result, start } from './challenges.js';
 import { RESTORE_BODY } from './config.js';
 import { HttpError, fail, readBody } from './http.js';
+import { REPORT_MAX, REPORT_PATH, TICKET_PATH, report, ticket, unlessReferee } from './match.js';
 import { restoreFind, restoreForget, restoreSave } from './restore.js';
 import { cfgOf } from './settings.js';
 import { sweep } from './settle.js';
@@ -20,8 +21,10 @@ import { EMPTY_SHA256, sha256Hex } from './util.js';
 //                 switch features.<gate> = false (403 "off" {what});
 //   'money'       closed by `maintenance` only.
 // Never closed: status, hello, every read, a challenge's leave and cancel (they give fees back),
-// beat and result (a running match goes on to its end), an order's state (a payment made is
-// always credited), the restore calls, the payment webhook and the cron.
+// a withdrawal's cancel (it gives diamonds back), beat and result (a running match goes on to its
+// end), an order's state (a payment made is always credited), the restore calls, the payment
+// webhook, the cron and the match server's two calls (src/match.js: a ticket, a host's report;
+// they move no coins).
 const ROUTES = new Map([
   ['/v1/status', ['GET', status]],
   ['/v1/hello', ['POST', hello]],
@@ -34,10 +37,13 @@ const ROUTES = new Map([
   ['/v1/pay/done', ['GET', done]],
   ['/v1/tx', ['GET', tx]],
   ['/v1/withdraw', ['POST', withdraw, 'withdraw']],
+  ['/v1/withdraw/cancel', ['POST', cancelWithdrawal]],
   ['/v1/gift', ['POST', gift, 'gift']],
   ['/v1/restore/save', ['POST', restoreSave, '', RESTORE_BODY]],
   ['/v1/restore/find', ['POST', restoreFind]],
   ['/v1/restore/forget', ['POST', restoreForget]],
+  [TICKET_PATH, ['POST', ticket]],
+  [REPORT_PATH, ['POST', report, '', REPORT_MAX]],
 ]);
 
 const ACTIONS = {
@@ -47,7 +53,8 @@ const ACTIONS = {
   invite: [invite, 'paid'],
   start: [start, 'paid'],
   beat: [beat],
-  result: [result],
+  // (a paid challenge the online referee decides takes its verdict from the room: src/match.js)
+  result: [unlessReferee(result)],
 };
 const TID_PATH = /^\/v1\/t\/([0-9a-f]{16})(?:\/(join|leave|cancel|invite|start|beat|result))?$/;
 const OID_PATH = /^\/v1\/buy\/(WA[0-9A-F]{24})$/;
@@ -113,10 +120,27 @@ export default {
     }
   },
 
+  // The cron (design/MONEY_AUTO.txt E1, E2, W2): the rooms first, then the withdrawals whose time
+  // ran out, then the coin orders, each part on its own, so neither a gateway that does not answer
+  // nor a failure in one part keeps the others from running (whatever is left is done by the next run).
   async scheduled(controller, env) {
-    const paid = await sweepOrders(env, Date.now()).catch(() => 0);
-    if (paid) console.log(`wa-api sweep: ${paid} late payments credited`);
-    const r = await sweep(env, Date.now());
-    if (r.due || r.pruned) console.log(`wa-api sweep: ${r.settled}/${r.due} settled, ${r.failed} failed, ${r.pruned} ip rows pruned`);
+    try {
+      const r = await sweep(env, Date.now());
+      if (r.due || r.pruned) console.log(`wa-api sweep: ${r.settled}/${r.due} settled, ${r.failed} failed, ${r.pruned} ip rows pruned`);
+    } catch (e) {
+      console.error('wa-api sweep: the rooms part failed:', e && e.message ? e.message : String(e));
+    }
+    try {
+      const w = await sweepWithdrawals(env, Date.now());
+      if (w.due) console.log(`wa-api sweep: ${w.back}/${w.due} withdrawals returned, ${w.failed} failed`);
+    } catch (e) {
+      console.error('wa-api sweep: the withdrawals part failed:', e && e.message ? e.message : String(e));
+    }
+    try {
+      const o = await sweepOrders(env, Date.now());
+      if (o.asked) console.log(`wa-api sweep: ${o.asked} orders asked, ${o.paid} paid, ${o.closed} closed, ${o.missed} not answered`);
+    } catch (e) {
+      console.error('wa-api sweep: the orders part failed:', e && e.message ? e.message : String(e));
+    }
   },
 };

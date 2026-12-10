@@ -1,0 +1,8411 @@
+{
+	"beat_ends": [
+		{
+			"data": "{\"ok\": true, \"state\": \"done\"}",
+			"err": "",
+			"ok": true,
+			"out": true
+		},
+		{
+			"data": "{\"ok\": true, \"state\": \"started\"}",
+			"err": "",
+			"ok": true,
+			"out": false
+		},
+		{
+			"data": "{\"ok\": true}",
+			"err": "",
+			"ok": true,
+			"out": false
+		},
+		{
+			"data": "{\"ok\": true, \"state\": \"refunded\"}",
+			"err": "",
+			"ok": true,
+			"out": true
+		},
+		{
+			"data": "{\"ok\": true, \"state\": \"\"}",
+			"err": "",
+			"ok": true,
+			"out": true
+		},
+		{
+			"data": "{\"ok\": true, \"state\": \"STARTED\"}",
+			"err": "",
+			"ok": true,
+			"out": true
+		},
+		{
+			"data": "{}",
+			"err": "state",
+			"ok": false,
+			"out": true
+		},
+		{
+			"data": "{}",
+			"err": "player",
+			"ok": false,
+			"out": true
+		},
+		{
+			"data": "{}",
+			"err": "none",
+			"ok": false,
+			"out": true
+		},
+		{
+			"data": "{}",
+			"err": "closed",
+			"ok": false,
+			"out": true
+		},
+		{
+			"data": "{}",
+			"err": "net",
+			"ok": false,
+			"out": false
+		},
+		{
+			"data": "{}",
+			"err": "slow",
+			"ok": false,
+			"out": false
+		},
+		{
+			"data": "{}",
+			"err": "blocked",
+			"ok": false,
+			"out": false
+		},
+		{
+			"data": "{}",
+			"err": "",
+			"ok": false,
+			"out": false
+		},
+		{
+			"data": "{\"state\": \"done\"}",
+			"err": "server",
+			"ok": false,
+			"out": false
+		},
+		{
+			"data": "{\"ok\": true, \"state\": \"open\"}",
+			"err": "none",
+			"ok": true,
+			"out": true
+		}
+	],
+	"calls": [
+		{
+			"name": "create",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"tid\": \"abcdef0123456789\", \"coins\": 170}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "{\"code\": \"777777\", \"name\": \"  \", \"size\": 2, \"fee\": 30, \"rules\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"public\": true, \"pw\": false}",
+					"beat_t": 0.0,
+					"coins": 170,
+					"do": "call",
+					"done": "[[true,{\"coins\":170.0,\"ok\":true,\"tid\":\"abcdef0123456789\"},\"\"]]",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 1
+					},
+					"fn": "create_challenge",
+					"invites": [],
+					"paid": "{\"code\":\"777777\",\"fee\":30,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"ROOM\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"abcdef0123456789\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/create",
+							true,
+							"{\"code\":\"777777\",\"fee\":30,\"name\":\"ROOM\",\"public\":true,\"pw\":false,\"rules\":\"\",\"size\":2}"
+						]
+					],
+					"win_coins": 0
+				}
+			]
+		},
+		{
+			"name": "create_names",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"tid\": \"0000000000000001\", \"coins\": 10, \"win_coins\": 4}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "{\"code\": \"1\", \"name\": \"nightfox21’s room for friday nights\", \"size\": 1, \"fee\": 5, \"rules\": \"rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\"}",
+					"beat_t": 0.0,
+					"coins": 10,
+					"do": "call",
+					"done": "[[true,{\"coins\":10.0,\"ok\":true,\"tid\":\"0000000000000001\",\"win_coins\":4.0},\"\"]]",
+					"emits": {
+						"coins": 2,
+						"invites": 0,
+						"paid": 1
+					},
+					"fn": "create_challenge",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"NIGHTFOX21'S ROOM FOR FR\",\"public\":true,\"role\":\"host\",\"size\":1,\"started\":false,\"tid\":\"0000000000000001\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/create",
+							true,
+							"{\"code\":\"1\",\"fee\":5,\"name\":\"NIGHTFOX21'S ROOM FOR FR\",\"public\":true,\"pw\":false,\"rules\":\"rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\",\"size\":1}"
+						]
+					],
+					"win_coins": 4
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"tid\": \"0000000000000002\", \"coins\": 5}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "{\"code\": \"2\", \"name\": \"  ''a b''  \", \"size\": 4.0, \"fee\": \"50\", \"public\": null, \"pw\": true}",
+					"beat_t": 0.0,
+					"coins": 5,
+					"do": "call",
+					"done": "[[true,{\"coins\":5.0,\"ok\":true,\"tid\":\"0000000000000002\"},\"\"]]",
+					"emits": {
+						"coins": 3,
+						"invites": 0,
+						"paid": 2
+					},
+					"fn": "create_challenge",
+					"invites": [],
+					"paid": "{\"code\":\"2\",\"fee\":50,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"A B\",\"public\":false,\"role\":\"host\",\"size\":4,\"started\":false,\"tid\":\"0000000000000002\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/create",
+							true,
+							"{\"code\":\"2\",\"fee\":50,\"name\":\"A B\",\"public\":false,\"pw\":true,\"rules\":\"\",\"size\":4}"
+						]
+					],
+					"win_coins": 4
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"tid\": \"0000000000000003\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "{\"name\": \"é😀 Ölbar\", \"size\": \"2\", \"fee\": 20.9, \"rules\": \"\", \"public\": false}",
+					"beat_t": 0.0,
+					"coins": 5,
+					"do": "call",
+					"done": "[[true,{\"ok\":true,\"tid\":\"0000000000000003\"},\"\"]]",
+					"emits": {
+						"coins": 3,
+						"invites": 0,
+						"paid": 3
+					},
+					"fn": "create_challenge",
+					"invites": [],
+					"paid": "{\"code\":\"\",\"fee\":20,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"E OLBAR\",\"public\":false,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"0000000000000003\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/create",
+							true,
+							"{\"code\":\"\",\"fee\":20,\"name\":\"E OLBAR\",\"public\":false,\"pw\":false,\"rules\":\"\",\"size\":2}"
+						]
+					],
+					"win_coins": 4
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"tid\": \"0000000000000004\", \"coins\": \"9\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "{}",
+					"beat_t": 0.0,
+					"coins": 5,
+					"do": "call",
+					"done": "[[true,{\"coins\":\"9\",\"ok\":true,\"tid\":\"0000000000000004\"},\"\"]]",
+					"emits": {
+						"coins": 3,
+						"invites": 0,
+						"paid": 4
+					},
+					"fn": "create_challenge",
+					"invites": [],
+					"paid": "{\"code\":\"\",\"fee\":0,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"ROOM\",\"public\":true,\"role\":\"host\",\"size\":1,\"started\":false,\"tid\":\"0000000000000004\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/create",
+							true,
+							"{\"code\":\"\",\"fee\":0,\"name\":\"ROOM\",\"public\":true,\"pw\":false,\"rules\":\"\",\"size\":1}"
+						]
+					],
+					"win_coins": 4
+				}
+			]
+		},
+		{
+			"name": "create_refused",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"answers": [
+						[
+							400,
+							"{\"ok\": false, \"err\": \"bad\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "{\"code\": \"3\", \"name\": \"R\", \"size\": 1, \"fee\": 7}",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[[false,{\"err\":\"bad\",\"ok\":false},\"bad\"]]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "create_challenge",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/create",
+							true,
+							"{\"code\":\"3\",\"fee\":7,\"name\":\"R\",\"public\":true,\"pw\":false,\"rules\":\"\",\"size\":1}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							402,
+							"{\"ok\": false, \"err\": \"coins\", \"coins\": 3}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "{\"code\": \"3\", \"name\": \"R\", \"size\": 1, \"fee\": 5}",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[[false,{\"coins\":3.0,\"err\":\"coins\",\"ok\":false},\"coins\"]]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "create_challenge",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/create",
+							true,
+							"{\"code\":\"3\",\"fee\":5,\"name\":\"R\",\"public\":true,\"pw\":false,\"rules\":\"\",\"size\":1}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"coins\": 50}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "{\"code\": \"3\", \"name\": \"R\", \"size\": 1, \"fee\": 5}",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[[false,{\"coins\":50.0,\"ok\":true},\"net\"]]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "create_challenge",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/create",
+							true,
+							"{\"code\":\"3\",\"fee\":5,\"name\":\"R\",\"public\":true,\"pw\":false,\"rules\":\"\",\"size\":1}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"tid\": \"\", \"coins\": 49}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "{\"code\": \"3\", \"name\": \"R\", \"size\": 1, \"fee\": 5}",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[[false,{\"coins\":49.0,\"ok\":true,\"tid\":\"\"},\"net\"]]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "create_challenge",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/create",
+							true,
+							"{\"code\":\"3\",\"fee\":5,\"name\":\"R\",\"public\":true,\"pw\":false,\"rules\":\"\",\"size\":1}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"tid\": 12, \"coins\": 48}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "{\"code\": \"3\", \"name\": \"R\", \"size\": 1, \"fee\": 5}",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[[false,{\"coins\":48.0,\"ok\":true,\"tid\":12.0},\"net\"]]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "create_challenge",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/create",
+							true,
+							"{\"code\":\"3\",\"fee\":5,\"name\":\"R\",\"public\":true,\"pw\":false,\"rules\":\"\",\"size\":1}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							409,
+							"{\"ok\": false, \"err\": \"busy\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "{\"code\": \"3\", \"name\": \"R\", \"size\": 1, \"fee\": 5}",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[[false,{\"err\":\"busy\",\"ok\":false},\"busy\"]]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "create_challenge",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/create",
+							true,
+							"{\"code\":\"3\",\"fee\":5,\"name\":\"R\",\"public\":true,\"pw\":false,\"rules\":\"\",\"size\":1}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "{\"code\": \"3\", \"name\": \"R\", \"size\": 1, \"fee\": 5}",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[[false,{},\"net\"]]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "create_challenge",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/create",
+							true,
+							"{\"code\":\"3\",\"fee\":5,\"name\":\"R\",\"public\":true,\"pw\":false,\"rules\":\"\",\"size\":1}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"<html>"
+						]
+					],
+					"answers_left": 0,
+					"arg": "{\"code\": \"3\", \"name\": \"R\", \"size\": 1, \"fee\": 5}",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[[false,{},\"net\"]]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "create_challenge",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/create",
+							true,
+							"{\"code\":\"3\",\"fee\":5,\"name\":\"R\",\"public\":true,\"pw\":false,\"rules\":\"\",\"size\":1}"
+						]
+					],
+					"win_coins": 0
+				}
+			]
+		},
+		{
+			"name": "join",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 200,
+					"do": "coins",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"n": 200,
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"win": 30,
+					"win_coins": 30
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"coins\": 180}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "{\"tid\": \"t6\", \"fee\": 20, \"code\": \"777777\", \"host\": \"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\", \"size\": 1, \"name\": \"DUEL\"}",
+					"beat_t": 0.0,
+					"coins": 180,
+					"do": "call",
+					"done": "[[true,{\"coins\":180.0,\"ok\":true},\"\"]]",
+					"emits": {
+						"coins": 2,
+						"invites": 0,
+						"paid": 1
+					},
+					"fn": "join_challenge",
+					"invites": [],
+					"paid": "{\"code\":\"777777\",\"fee\":20,\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"name\":\"DUEL\",\"public\":true,\"role\":\"player\",\"size\":1,\"started\":false,\"tid\":\"t6\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t6/join",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 30
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"coins\": 175, \"win_coins\": 30}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "{\"tid\": \"t7\"}",
+					"beat_t": 0.0,
+					"coins": 175,
+					"do": "call",
+					"done": "[[true,{\"coins\":175.0,\"ok\":true,\"win_coins\":30.0},\"\"]]",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 2
+					},
+					"fn": "join_challenge",
+					"invites": [],
+					"paid": "{\"code\":\"\",\"fee\":0,\"host\":\"\",\"name\":\"\",\"public\":true,\"role\":\"player\",\"size\":1,\"started\":false,\"tid\":\"t7\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t7/join",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 30
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							402,
+							"{\"ok\": false, \"err\": \"coins\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "{\"tid\": \"t8\", \"fee\": 15.0, \"code\": \"x\", \"host\": \"h\", \"size\": \"4\", \"name\": \"N\"}",
+					"beat_t": 0.0,
+					"coins": 175,
+					"do": "call",
+					"done": "[[false,{\"err\":\"coins\",\"ok\":false},\"coins\"]]",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 2
+					},
+					"fn": "join_challenge",
+					"invites": [],
+					"paid": "{\"code\":\"\",\"fee\":0,\"host\":\"\",\"name\":\"\",\"public\":true,\"role\":\"player\",\"size\":1,\"started\":false,\"tid\":\"t7\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t8/join",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 30
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							409,
+							"{\"ok\": false, \"err\": \"full\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "{\"tid\": \"t8\", \"fee\": 15, \"size\": 2}",
+					"beat_t": 0.0,
+					"coins": 175,
+					"do": "call",
+					"done": "[[false,{\"err\":\"full\",\"ok\":false},\"full\"]]",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 2
+					},
+					"fn": "join_challenge",
+					"invites": [],
+					"paid": "{\"code\":\"\",\"fee\":0,\"host\":\"\",\"name\":\"\",\"public\":true,\"role\":\"player\",\"size\":1,\"started\":false,\"tid\":\"t7\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t8/join",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 30
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "{\"tid\": \"t8\", \"fee\": 15, \"size\": 2}",
+					"beat_t": 0.0,
+					"coins": 175,
+					"do": "call",
+					"done": "[[false,{},\"net\"]]",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 2
+					},
+					"fn": "join_challenge",
+					"invites": [],
+					"paid": "{\"code\":\"\",\"fee\":0,\"host\":\"\",\"name\":\"\",\"public\":true,\"role\":\"player\",\"size\":1,\"started\":false,\"tid\":\"t7\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t8/join",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 30
+				}
+			]
+		},
+		{
+			"name": "start",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t9\", \"role\": \"host\", \"fee\": 10, \"code\": \"111111\", \"host\": \"2d33ecef4c6207ffbef52a4bcd514cac\", \"size\": 2, \"name\": \"R\", \"public\": true, \"started\": false}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							409,
+							"{\"ok\": false, \"err\": \"unpaid\", \"ids\": [\"p2\"]}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "[{\"id\": \"h\", \"team\": 0}, {\"id\": \"p1\", \"team\": 0}, {\"id\": \"p2\", \"team\": 1}]",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[[false,{\"err\":\"unpaid\",\"ids\":[\"p2\"],\"ok\":false},\"unpaid\"]]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "start_challenge",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t9/start",
+							true,
+							"{\"roster\":[{\"id\":\"h\",\"team\":0},{\"id\":\"p1\",\"team\":0},{\"id\":\"p2\",\"team\":1}]}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"pot\": 20, \"coins\": 30}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "[{\"id\": \"h\", \"team\": 0}, {\"id\": \"p2\", \"team\": 1}]",
+					"beat_t": 30.0,
+					"coins": 30,
+					"do": "call",
+					"done": "[[true,{\"coins\":30.0,\"ok\":true,\"pot\":20.0},\"\"]]",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 1
+					},
+					"fn": "start_challenge",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"lobby\":0,\"name\":\"R\",\"players\":2,\"public\":true,\"role\":\"host\",\"size\":2,\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t9/start",
+							true,
+							"{\"roster\":[{\"id\":\"h\",\"team\":0},{\"id\":\"p2\",\"team\":1}]}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"pot\": 20, \"coins\": 25}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "[{\"id\": \"h\", \"team\": 0}, {\"id\": \"p2\", \"team\": 1}]",
+					"beat_t": 30.0,
+					"coins": 25,
+					"do": "call",
+					"done": "[[true,{\"coins\":25.0,\"ok\":true,\"pot\":20.0},\"\"]]",
+					"emits": {
+						"coins": 2,
+						"invites": 0,
+						"paid": 1
+					},
+					"fn": "start_challenge",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"lobby\":0,\"name\":\"R\",\"players\":2,\"public\":true,\"role\":\"host\",\"size\":2,\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t9/start",
+							true,
+							"{\"roster\":[{\"id\":\"h\",\"team\":0},{\"id\":\"p2\",\"team\":1}]}"
+						]
+					],
+					"win_coins": 0
+				}
+			]
+		},
+		{
+			"name": "start_ui3",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 50,
+					"do": "coins",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"n": 50,
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"win": -1,
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 50,
+					"do": "paid",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"started\":true,\"tid\":\"T1\"}",
+					"queued": 0,
+					"result_due": true,
+					"value": "{\"tid\": \"T1\", \"started\": true}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"pot\": 20, \"coins\": 40}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "[\"a\", \"b\"]",
+					"beat_t": 0.0,
+					"coins": 40,
+					"do": "call",
+					"done": "[[true,{\"coins\":40.0,\"ok\":true,\"pot\":20.0},\"\"]]",
+					"emits": {
+						"coins": 2,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "start_challenge",
+					"invites": [],
+					"paid": "{\"started\":true,\"tid\":\"T1\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/T1/start",
+							true,
+							"{\"roster\":[\"a\",\"b\"]}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							402,
+							"{\"ok\": false, \"err\": \"coins\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "[\"a\", \"b\"]",
+					"beat_t": 0.0,
+					"coins": 40,
+					"do": "call",
+					"done": "[[false,{\"err\":\"coins\",\"ok\":false},\"coins\"]]",
+					"emits": {
+						"coins": 2,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "start_challenge",
+					"invites": [],
+					"paid": "{\"started\":true,\"tid\":\"T1\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/T1/start",
+							true,
+							"{\"roster\":[\"a\",\"b\"]}"
+						]
+					],
+					"win_coins": 0
+				}
+			]
+		},
+		{
+			"name": "start_none",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true}"
+						]
+					],
+					"answers_left": 1,
+					"arg": "[]",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "start_challenge",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t9\", \"role\": \"host\", \"fee\": 10, \"code\": \"111111\", \"host\": \"2d33ecef4c6207ffbef52a4bcd514cac\", \"size\": 2, \"name\": \"R\", \"public\": true, \"started\": false}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "[]",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[[false,{},\"net\"]]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "start_challenge",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t9/start",
+							true,
+							"{\"roster\":[]}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": false}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "[]",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[[false,{\"ok\":false},\"net\"]]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "start_challenge",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t9/start",
+							true,
+							"{\"roster\":[]}"
+						]
+					],
+					"win_coins": 0
+				}
+			]
+		},
+		{
+			"name": "invite",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true}"
+						]
+					],
+					"answers_left": 1,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "invite_all",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t9\", \"role\": \"host\", \"fee\": 10, \"code\": \"111111\", \"host\": \"2d33ecef4c6207ffbef52a4bcd514cac\", \"size\": 2, \"name\": \"R\", \"public\": true, \"started\": false}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							409,
+							"{\"ok\": false, \"err\": \"slow\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[[false,{\"err\":\"slow\",\"ok\":false},\"slow\"]]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "invite_all",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t9/invite",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							409,
+							"{\"ok\": false, \"err\": \"invited\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[[false,{\"err\":\"invited\",\"ok\":false},\"invited\"]]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "invite_all",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"invited\":true,\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t9/invite",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t9\", \"role\": \"host\", \"fee\": 10, \"code\": \"111111\", \"host\": \"2d33ecef4c6207ffbef52a4bcd514cac\", \"size\": 2, \"name\": \"R\", \"public\": true, \"started\": false}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"n\": 4}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[[true,{\"n\":4.0,\"ok\":true},\"\"]]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "invite_all",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"invited\":true,\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t9/invite",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t9\", \"role\": \"host\", \"fee\": 10, \"code\": \"111111\", \"host\": \"2d33ecef4c6207ffbef52a4bcd514cac\", \"size\": 2, \"name\": \"R\", \"public\": true, \"started\": false}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[[false,{},\"net\"]]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "invite_all",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t9/invite",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 0
+				}
+			]
+		},
+		{
+			"name": "drop",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 100,
+					"do": "coins",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"n": 100,
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"win": 20,
+					"win_coins": 20
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"coins\": 1}"
+						]
+					],
+					"answers_left": 1,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": 100,
+					"do": "call",
+					"done": "[\"done\"]",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "drop_paid",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 20
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 100,
+					"do": "paid",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t9\", \"role\": \"host\", \"fee\": 10, \"code\": \"111111\", \"host\": \"2d33ecef4c6207ffbef52a4bcd514cac\", \"size\": 2, \"name\": \"R\", \"public\": true, \"started\": false}",
+					"win_coins": 20
+				},
+				{
+					"active": "t9",
+					"beat_t": 0.0,
+					"coins": 100,
+					"do": "active",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 1
+					},
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"tid": "t9",
+					"win_coins": 20
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"coins\": 120}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": 120,
+					"do": "call",
+					"done": "[\"done\"]",
+					"emits": {
+						"coins": 2,
+						"invites": 0,
+						"paid": 3
+					},
+					"fn": "drop_paid",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t9/cancel",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 20
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 120,
+					"do": "paid",
+					"emits": {
+						"coins": 2,
+						"invites": 0,
+						"paid": 3
+					},
+					"invites": [],
+					"paid": "{\"code\":\"222222\",\"fee\":10,\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"name\":\"R\",\"public\":true,\"role\":\"player\",\"size\":2,\"started\":false,\"tid\":\"t8\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t8\", \"role\": \"player\", \"fee\": 10, \"code\": \"222222\", \"host\": \"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\", \"size\": 2, \"name\": \"R\", \"public\": true, \"started\": false}",
+					"win_coins": 20
+				},
+				{
+					"active": "t9",
+					"beat_t": 0.0,
+					"coins": 120,
+					"do": "active",
+					"emits": {
+						"coins": 2,
+						"invites": 0,
+						"paid": 4
+					},
+					"invites": [],
+					"paid": "{\"code\":\"222222\",\"fee\":10,\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"name\":\"R\",\"public\":true,\"role\":\"player\",\"size\":2,\"started\":false,\"tid\":\"t8\"}",
+					"queued": 0,
+					"result_due": false,
+					"tid": "t9",
+					"win_coins": 20
+				},
+				{
+					"active": "t9",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"coins\": 130, \"win_coins\": 20}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": 130,
+					"do": "call",
+					"done": "[\"done\"]",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 5
+					},
+					"fn": "drop_paid",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t8/leave",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 20
+				},
+				{
+					"active": "t9",
+					"beat_t": 0.0,
+					"coins": 130,
+					"do": "paid",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 5
+					},
+					"invites": [],
+					"paid": "{\"code\":\"222222\",\"fee\":10,\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"name\":\"R\",\"public\":true,\"role\":\"player\",\"size\":2,\"started\":false,\"tid\":\"t8\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t8\", \"role\": \"player\", \"fee\": 10, \"code\": \"222222\", \"host\": \"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\", \"size\": 2, \"name\": \"R\", \"public\": true, \"started\": false}",
+					"win_coins": 20
+				},
+				{
+					"active": "t8",
+					"beat_t": 0.0,
+					"coins": 130,
+					"do": "active",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 6
+					},
+					"invites": [],
+					"paid": "{\"code\":\"222222\",\"fee\":10,\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"name\":\"R\",\"public\":true,\"role\":\"player\",\"size\":2,\"started\":false,\"tid\":\"t8\"}",
+					"queued": 0,
+					"result_due": false,
+					"tid": "t8",
+					"win_coins": 20
+				},
+				{
+					"active": "t8",
+					"answers": [
+						[
+							409,
+							"{\"ok\": false, \"err\": \"state\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": 130,
+					"do": "call",
+					"done": "[\"done\"]",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 7
+					},
+					"fn": "drop_paid",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t8/leave",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 20
+				},
+				{
+					"active": "t8",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": 130,
+					"do": "call",
+					"done": "[\"done\"]",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 7
+					},
+					"fn": "drop_paid",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 20
+				},
+				{
+					"active": "t8",
+					"beat_t": 0.0,
+					"coins": 130,
+					"do": "paid",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 7
+					},
+					"invites": [],
+					"paid": "{\"code\":\"222222\",\"fee\":10,\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"name\":\"R\",\"public\":true,\"role\":\"player\",\"size\":2,\"started\":false,\"tid\":\"t8\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t8\", \"role\": \"player\", \"fee\": 10, \"code\": \"222222\", \"host\": \"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\", \"size\": 2, \"name\": \"R\", \"public\": true, \"started\": false}",
+					"win_coins": 20
+				},
+				{
+					"active": "t8",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": 130,
+					"do": "call",
+					"done": "[\"done\"]",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 8
+					},
+					"fn": "drop_paid",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t8/leave",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 20
+				},
+				{
+					"active": "t8",
+					"beat_t": 0.0,
+					"coins": 130,
+					"do": "paid",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 8
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": true,
+					"value": "{\"tid\": \"t5\", \"fee\": 20, \"role\": \"player\", \"code\": \"1\", \"started\": true, \"team\": 1}",
+					"win_coins": 20
+				},
+				{
+					"active": "t8",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"coins\": 1}"
+						]
+					],
+					"answers_left": 1,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": 130,
+					"do": "call",
+					"done": "[\"done\"]",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 8
+					},
+					"fn": "drop_paid",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [],
+					"win_coins": 20
+				},
+				{
+					"active": "t8",
+					"beat_t": 0.0,
+					"coins": 130,
+					"do": "paid",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 8
+					},
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t9\", \"role\": \"host\", \"fee\": 10, \"code\": \"111111\", \"host\": \"2d33ecef4c6207ffbef52a4bcd514cac\", \"size\": 2, \"name\": \"R\", \"public\": true, \"started\": false}",
+					"win_coins": 20
+				},
+				{
+					"active": "t8",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"coins\": 140}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": 140,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 5,
+						"invites": 0,
+						"paid": 9
+					},
+					"fn": "close",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t9/cancel",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 20
+				},
+				{
+					"active": "t8",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": 140,
+					"do": "call",
+					"done": "[\"quit\"]",
+					"emits": {
+						"coins": 5,
+						"invites": 0,
+						"paid": 9
+					},
+					"fn": "leave_then",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 20
+				},
+				{
+					"active": "t8",
+					"beat_t": 0.0,
+					"coins": 140,
+					"do": "paid",
+					"emits": {
+						"coins": 5,
+						"invites": 0,
+						"paid": 9
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": true,
+					"value": "{\"tid\": \"t5\", \"fee\": 20, \"role\": \"player\", \"code\": \"1\", \"started\": true, \"team\": 1}",
+					"win_coins": 20
+				},
+				{
+					"active": "t8",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": 140,
+					"do": "call",
+					"done": "[\"quit\"]",
+					"emits": {
+						"coins": 5,
+						"invites": 0,
+						"paid": 9
+					},
+					"fn": "leave_then",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [],
+					"win_coins": 20
+				}
+			]
+		},
+		{
+			"name": "report_won",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 200,
+					"do": "coins",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"n": 200,
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"win": 0,
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 200,
+					"do": "paid",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": true,
+					"value": "{\"tid\": \"t5\", \"fee\": 20, \"role\": \"player\", \"code\": \"1\", \"started\": true, \"team\": 1}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"settled\": true, \"outcome\": {\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}, \"coins\": 240}"
+						],
+						[
+							200,
+							"{\"ok\": true, \"t\": {\"state\": \"done\", \"outcome\": {\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}}, \"players\": [], \"me\": {\"st\": \"won\", \"team\": 1, \"prize\": 41}}"
+						]
+					],
+					"answers_left": 0,
+					"arg": [
+						1,
+						false
+					],
+					"beat_t": 0.0,
+					"coins": 240,
+					"do": "call",
+					"done": "[\"WAITING FOR THE RESULT...\",\"+40 DIAMONDS WON\",\"+41 DIAMONDS WON\"]",
+					"emits": {
+						"coins": 2,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "report_result",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"reported\":true,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t5/result",
+							true,
+							"{\"cheat\":false,\"win_team\":1}"
+						],
+						[
+							"GET",
+							"/v1/t/t5",
+							true,
+							""
+						]
+					],
+					"win_coins": 40
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true}"
+						]
+					],
+					"answers_left": 1,
+					"arg": [
+						0,
+						false
+					],
+					"beat_t": 0.0,
+					"coins": 240,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 2,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "report_result",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"reported\":true,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 40
+				}
+			]
+		},
+		{
+			"name": "report_prize_unread",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 200,
+					"do": "coins",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"n": 200,
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"win": 10,
+					"win_coins": 10
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 200,
+					"do": "paid",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": true,
+					"value": "{\"tid\": \"t5\", \"fee\": 20, \"role\": \"player\", \"code\": \"1\", \"started\": true, \"team\": 1}",
+					"win_coins": 10
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"settled\": true, \"outcome\": {\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}, \"coins\": 240, \"win_coins\": 50}"
+						]
+					],
+					"answers_left": 0,
+					"arg": [
+						1,
+						true
+					],
+					"beat_t": 0.0,
+					"coins": 240,
+					"do": "call",
+					"done": "[\"WAITING FOR THE RESULT...\",\"+40 DIAMONDS WON\"]",
+					"emits": {
+						"coins": 3,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "report_result",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"reported\":true,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t5/result",
+							true,
+							"{\"cheat\":true,\"win_team\":1}"
+						],
+						[
+							"GET",
+							"/v1/t/t5",
+							true,
+							""
+						]
+					],
+					"win_coins": 50
+				}
+			]
+		},
+		{
+			"name": "report_lost",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 200,
+					"do": "coins",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"n": 200,
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"win": 10,
+					"win_coins": 10
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 200,
+					"do": "paid",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": true,
+					"value": "{\"tid\": \"t5\", \"fee\": 20, \"role\": \"player\", \"code\": \"1\", \"started\": true, \"team\": 1}",
+					"win_coins": 10
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"settled\": true, \"outcome\": {\"win_team\": 0, \"prize_each\": 40, \"winners\": [\"q\"]}, \"coins\": 200}"
+						]
+					],
+					"answers_left": 0,
+					"arg": [
+						1,
+						false
+					],
+					"beat_t": 0.0,
+					"coins": 200,
+					"do": "call",
+					"done": "[\"WAITING FOR THE RESULT...\",\"ENTRY LOST\"]",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "report_result",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"reported\":true,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t5/result",
+							true,
+							"{\"cheat\":false,\"win_team\":1}"
+						]
+					],
+					"win_coins": 10
+				}
+			]
+		},
+		{
+			"name": "report_refunded",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 180,
+					"do": "coins",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"n": 180,
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"win": 10,
+					"win_coins": 10
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 180,
+					"do": "paid",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": true,
+					"value": "{\"tid\": \"t5\", \"fee\": 20, \"role\": \"player\", \"code\": \"1\", \"started\": true, \"team\": 1}",
+					"win_coins": 10
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"settled\": true, \"outcome\": {\"win_team\": -1, \"prize_each\": 0, \"winners\": [], \"why\": \"draw\"}, \"coins\": 200}"
+						]
+					],
+					"answers_left": 0,
+					"arg": [
+						-1,
+						false
+					],
+					"beat_t": 0.0,
+					"coins": 200,
+					"do": "call",
+					"done": "[\"WAITING FOR THE RESULT...\",\"ENTRY FEE 20 REFUNDED\"]",
+					"emits": {
+						"coins": 2,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "report_result",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"reported\":true,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t5/result",
+							true,
+							"{\"cheat\":false,\"win_team\":-1}"
+						]
+					],
+					"win_coins": 10
+				}
+			]
+		},
+		{
+			"name": "report_waiting",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 180,
+					"do": "coins",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"n": 180,
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"win": 10,
+					"win_coins": 10
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 180,
+					"do": "paid",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": true,
+					"value": "{\"tid\": \"t5\", \"fee\": 20, \"role\": \"player\", \"code\": \"1\", \"started\": true, \"team\": 1}",
+					"win_coins": 10
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"settled\": false, \"coins\": 180}"
+						]
+					],
+					"answers_left": 0,
+					"arg": [
+						1,
+						false
+					],
+					"beat_t": 0.0,
+					"coins": 180,
+					"do": "call",
+					"done": "[\"WAITING FOR THE RESULT...\",\"THE RESULT WILL SHOW ON THE COINS PAGE\"]",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "report_result",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"reported\":true,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t5/result",
+							true,
+							"{\"cheat\":false,\"win_team\":1}"
+						]
+					],
+					"win_coins": 10
+				}
+			]
+		},
+		{
+			"name": "report_odd",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": true,
+					"value": "{\"tid\": \"t5\", \"fee\": 20, \"role\": \"player\", \"code\": \"1\", \"started\": true, \"team\": 1}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"settled\": true, \"outcome\": [], \"coins\": 1}"
+						]
+					],
+					"answers_left": 0,
+					"arg": [
+						0,
+						false
+					],
+					"beat_t": 0.0,
+					"coins": 1,
+					"do": "call",
+					"done": "[\"WAITING FOR THE RESULT...\",\"THE RESULT WILL SHOW ON THE COINS PAGE\"]",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "report_result",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"reported\":true,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t5/result",
+							true,
+							"{\"cheat\":false,\"win_team\":0}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 1,
+					"do": "paid",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": true,
+					"value": "{\"tid\": \"t5\", \"fee\": 20, \"role\": \"player\", \"code\": \"1\", \"started\": true, \"team\": 1}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"settled\": true, \"coins\": 2}"
+						]
+					],
+					"answers_left": 0,
+					"arg": [
+						0,
+						false
+					],
+					"beat_t": 0.0,
+					"coins": 2,
+					"do": "call",
+					"done": "[\"WAITING FOR THE RESULT...\",\"THE RESULT WILL SHOW ON THE COINS PAGE\"]",
+					"emits": {
+						"coins": 2,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "report_result",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"reported\":true,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t5/result",
+							true,
+							"{\"cheat\":false,\"win_team\":0}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 2,
+					"do": "paid",
+					"emits": {
+						"coins": 2,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": true,
+					"value": "{\"tid\": \"t5\", \"fee\": 20, \"role\": \"player\", \"code\": \"1\", \"started\": true, \"team\": 1}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"settled\": 1, \"outcome\": {\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}, \"coins\": 3}"
+						],
+						[
+							200,
+							"{\"ok\": true, \"t\": {\"state\": \"done\"}}"
+						]
+					],
+					"answers_left": 0,
+					"arg": [
+						0,
+						false
+					],
+					"beat_t": 0.0,
+					"coins": 3,
+					"do": "call",
+					"done": "[\"WAITING FOR THE RESULT...\",\"+40 DIAMONDS WON\",\"ENTRY LOST\"]",
+					"emits": {
+						"coins": 3,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "report_result",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"reported\":true,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t5/result",
+							true,
+							"{\"cheat\":false,\"win_team\":0}"
+						],
+						[
+							"GET",
+							"/v1/t/t5",
+							true,
+							""
+						]
+					],
+					"win_coins": 1
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 3,
+					"do": "paid",
+					"emits": {
+						"coins": 3,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": true,
+					"value": "{\"tid\": \"t5\", \"fee\": 20, \"role\": \"player\", \"code\": \"1\", \"started\": true, \"team\": 1}",
+					"win_coins": 1
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"settled\": true, \"outcome\": {\"win_team\": 1, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\"]}, \"coins\": 4}"
+						],
+						[
+							500,
+							"{\"ok\": false}"
+						]
+					],
+					"answers_left": 0,
+					"arg": [
+						0,
+						false
+					],
+					"beat_t": 0.0,
+					"coins": 4,
+					"do": "call",
+					"done": "[\"WAITING FOR THE RESULT...\",\"+0 DIAMONDS WON\"]",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "report_result",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"reported\":true,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t5/result",
+							true,
+							"{\"cheat\":false,\"win_team\":0}"
+						],
+						[
+							"GET",
+							"/v1/t/t5",
+							true,
+							""
+						]
+					],
+					"win_coins": 2
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 4,
+					"do": "paid",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": true,
+					"value": "{\"tid\": \"t5\", \"fee\": 20, \"role\": \"player\", \"code\": \"1\", \"started\": true, \"team\": 1}",
+					"win_coins": 2
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							403,
+							"{\"ok\": false, \"err\": \"player\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": [
+						0,
+						false
+					],
+					"beat_t": 0.0,
+					"coins": 4,
+					"do": "call",
+					"done": "[\"WAITING FOR THE RESULT...\",\"THE RESULT WILL SHOW ON THE COINS PAGE\"]",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "report_result",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"reported\":true,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t5/result",
+							true,
+							"{\"cheat\":false,\"win_team\":0}"
+						]
+					],
+					"win_coins": 2
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 4,
+					"do": "paid",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": true,
+					"value": "{\"tid\": \"t5\", \"fee\": 20, \"role\": \"player\", \"code\": \"1\", \"started\": true, \"team\": 1}",
+					"win_coins": 2
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": [
+						0,
+						false
+					],
+					"beat_t": 0.0,
+					"coins": 4,
+					"do": "call",
+					"done": "[\"WAITING FOR THE RESULT...\",\"THE RESULT WILL SHOW ON THE COINS PAGE\"]",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "report_result",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"reported\":true,\"role\":\"player\",\"started\":true,\"team\":1,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t5/result",
+							true,
+							"{\"cheat\":false,\"win_team\":0}"
+						]
+					],
+					"win_coins": 2
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 4,
+					"do": "paid",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"role\":\"host\",\"started\":false,\"tid\":\"t4\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t4\", \"fee\": 20, \"role\": \"host\", \"code\": \"1\", \"started\": false}",
+					"win_coins": 2
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true}"
+						]
+					],
+					"answers_left": 1,
+					"arg": [
+						0,
+						false
+					],
+					"beat_t": 0.0,
+					"coins": 4,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "report_result",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"role\":\"host\",\"started\":false,\"tid\":\"t4\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 2
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 4,
+					"do": "paid",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"reported\":true,\"role\":\"host\",\"started\":true,\"tid\":\"t4\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t4\", \"fee\": 20, \"role\": \"host\", \"code\": \"1\", \"started\": true, \"reported\": true}",
+					"win_coins": 2
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true}"
+						]
+					],
+					"answers_left": 1,
+					"arg": [
+						0,
+						false
+					],
+					"beat_t": 0.0,
+					"coins": 4,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 4,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "report_result",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":20,\"reported\":true,\"role\":\"host\",\"started\":true,\"tid\":\"t4\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 2
+				}
+			]
+		},
+		{
+			"name": "beat",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"player\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b1\"}",
+					"queued": 0,
+					"result_due": true,
+					"started_ago_ms": 0,
+					"value": "{\"tid\": \"b1\", \"role\": \"player\", \"code\": \"1\", \"fee\": 5, \"started\": true}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "beat_t",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"player\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b1\"}",
+					"queued": 0,
+					"result_due": true,
+					"t": 0.0,
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"state\": \"started\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": 0.1,
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "_beat",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"player\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b1\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/b1/beat",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": 10.0,
+					"beat_t": 20.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "_beat",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"player\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b1\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							500,
+							"{\"ok\": false, \"err\": \"server\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": 20.0,
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "_beat",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"player\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b1\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/b1/beat",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"state\": \"refunded\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": 30.0,
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "_beat",
+					"invites": [],
+					"paid": "{\"beat_over\":true,\"code\":\"1\",\"fee\":5,\"role\":\"player\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b1\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/b1/beat",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true}"
+						]
+					],
+					"answers_left": 1,
+					"arg": 30.0,
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "_beat",
+					"invites": [],
+					"paid": "{\"beat_over\":true,\"code\":\"1\",\"fee\":5,\"role\":\"player\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b1\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [],
+					"win_coins": 0
+				}
+			]
+		},
+		{
+			"name": "beat_ends_on_errors",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b2\"}",
+					"queued": 0,
+					"result_due": true,
+					"started_ago_ms": 1000,
+					"value": "{\"tid\": \"b2\", \"role\": \"host\", \"code\": \"1\", \"fee\": 5, \"started\": true}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "beat_t",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b2\"}",
+					"queued": 0,
+					"result_due": true,
+					"t": 0.0,
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							403,
+							"{\"ok\": false, \"err\": \"player\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": 0.0,
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "_beat",
+					"invites": [],
+					"paid": "{\"beat_over\":true,\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b2\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/b2/beat",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": 30.0,
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "_beat",
+					"invites": [],
+					"paid": "{\"beat_over\":true,\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b2\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b3\"}",
+					"queued": 0,
+					"result_due": true,
+					"started_ago_ms": 1000,
+					"value": "{\"tid\": \"b3\", \"role\": \"host\", \"code\": \"1\", \"fee\": 5, \"started\": true}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "beat_t",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b3\"}",
+					"queued": 0,
+					"result_due": true,
+					"t": 0.0,
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							404,
+							"{\"ok\": false, \"err\": \"none\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": 0.0,
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "_beat",
+					"invites": [],
+					"paid": "{\"beat_over\":true,\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b3\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/b3/beat",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b4\"}",
+					"queued": 0,
+					"result_due": true,
+					"started_ago_ms": 1000,
+					"value": "{\"tid\": \"b4\", \"role\": \"host\", \"code\": \"1\", \"fee\": 5, \"started\": true}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "beat_t",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b4\"}",
+					"queued": 0,
+					"result_due": true,
+					"t": 0.0,
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							409,
+							"{\"ok\": false, \"err\": \"state\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": 0.0,
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "_beat",
+					"invites": [],
+					"paid": "{\"beat_over\":true,\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b4\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/b4/beat",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b5\"}",
+					"queued": 0,
+					"result_due": true,
+					"started_ago_ms": 1000,
+					"value": "{\"tid\": \"b5\", \"role\": \"host\", \"code\": \"1\", \"fee\": 5, \"started\": true}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "beat_t",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b5\"}",
+					"queued": 0,
+					"result_due": true,
+					"t": 0.0,
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": 0.0,
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "_beat",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b5\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/b5/beat",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							409,
+							"{\"ok\": false, \"err\": \"slow\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": 30.0,
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "_beat",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b5\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/b5/beat",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 0
+				}
+			]
+		},
+		{
+			"name": "beat_none",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b6\"}",
+					"queued": 0,
+					"result_due": true,
+					"started_ago_ms": 1800001,
+					"value": "{\"tid\": \"b6\", \"role\": \"host\", \"code\": \"1\", \"fee\": 5, \"started\": true}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "beat_t",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b6\"}",
+					"queued": 0,
+					"result_due": true,
+					"t": 0.0,
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"state\": \"started\"}"
+						]
+					],
+					"answers_left": 1,
+					"arg": 1.0,
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "_beat",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b6\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"reported\":true,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b7\"}",
+					"queued": 0,
+					"result_due": false,
+					"started_ago_ms": 0,
+					"value": "{\"tid\": \"b7\", \"role\": \"host\", \"code\": \"1\", \"fee\": 5, \"started\": true, \"reported\": true}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"state\": \"started\"}"
+						]
+					],
+					"answers_left": 1,
+					"arg": 1.0,
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "_beat",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"reported\":true,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b7\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":false,\"tid\":\"b8\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"b8\", \"role\": \"host\", \"code\": \"1\", \"fee\": 5, \"started\": false}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"state\": \"started\"}"
+						]
+					],
+					"answers_left": 1,
+					"arg": 1.0,
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "_beat",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":false,\"tid\":\"b8\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"beat_over\":true,\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b9\"}",
+					"queued": 0,
+					"result_due": true,
+					"started_ago_ms": 0,
+					"value": "{\"tid\": \"b9\", \"role\": \"host\", \"code\": \"1\", \"fee\": 5, \"started\": true, \"beat_over\": true}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"state\": \"started\"}"
+						]
+					],
+					"answers_left": 1,
+					"arg": 1.0,
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "_beat",
+					"invites": [],
+					"paid": "{\"beat_over\":true,\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"b9\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"ba\"}",
+					"queued": 0,
+					"result_due": true,
+					"started_ago_ms": 0,
+					"value": "{\"tid\": \"ba\", \"role\": \"host\", \"code\": \"1\", \"fee\": 5, \"started\": true}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 5.0,
+					"coins": -1,
+					"do": "beat_t",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"ba\"}",
+					"queued": 0,
+					"result_due": true,
+					"t": 5.0,
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"state\": \"started\"}"
+						]
+					],
+					"answers_left": 1,
+					"arg": 4.5,
+					"beat_t": 0.5,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "_beat",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"ba\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"state\": \"started\"}"
+						]
+					],
+					"answers_left": 0,
+					"arg": 0.5,
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "_beat",
+					"invites": [],
+					"paid": "{\"code\":\"1\",\"fee\":5,\"role\":\"host\",\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"ba\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/ba/beat",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 0
+				}
+			]
+		},
+		{
+			"name": "follow_host",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 300,
+					"do": "coins",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"n": 300,
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"win": 0,
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"cloud": {
+						"group": "{\"members\":[{\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"slot\":0,\"team\":0},{\"id\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"slot\":1,\"team\":1}]}",
+						"in_session": false,
+						"join_state": "",
+						"joining_code": "",
+						"room_started_code": "",
+						"room_tid": "t9",
+						"session_multi": false
+					},
+					"coins": 300,
+					"do": "cloud",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"state": {
+						"group": {
+							"members": [
+								{
+									"id": "2d33ecef4c6207ffbef52a4bcd514cac",
+									"slot": 0,
+									"team": 0
+								},
+								{
+									"id": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+									"slot": 1,
+									"team": 1
+								}
+							]
+						},
+						"room_tid": "t9"
+					},
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": 300,
+					"do": "paid",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t9\", \"role\": \"host\", \"fee\": 10, \"code\": \"111111\", \"host\": \"2d33ecef4c6207ffbef52a4bcd514cac\", \"size\": 2, \"name\": \"R\", \"public\": true, \"started\": false}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"coins\": 310}"
+						]
+					],
+					"answers_left": 1,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": 300,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"players\":2,\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"team\":0,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": 300,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "room_paid",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"players\":2,\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"team\":0,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"ret": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"players\":2,\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"team\":0,\"tid\":\"t9\"}",
+					"ret_is_paid": true,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"cloud": {
+						"group": "{\"members\":[{\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"slot\":0,\"team\":0},{\"id\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"slot\":1,\"team\":1}]}",
+						"in_session": false,
+						"join_state": "",
+						"joining_code": "",
+						"room_started_code": "",
+						"room_tid": "other",
+						"session_multi": false
+					},
+					"coins": 300,
+					"do": "cloud",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"players\":2,\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"team\":0,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"state": {
+						"group": {
+							"members": [
+								{
+									"id": "2d33ecef4c6207ffbef52a4bcd514cac",
+									"slot": 0,
+									"team": 0
+								},
+								{
+									"id": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+									"slot": 1,
+									"team": 1
+								}
+							]
+						},
+						"room_tid": "other"
+					},
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": 300,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "room_paid",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"players\":2,\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"team\":0,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"ret": "{}",
+					"ret_is_paid": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"coins\": 310}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": 310,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 2,
+						"invites": 0,
+						"paid": 1
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t9/cancel",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": 310,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 2,
+						"invites": 0,
+						"paid": 1
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				}
+			]
+		},
+		{
+			"name": "follow_player",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"cloud": {
+						"group": "{\"members\":[{\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"slot\":2,\"team\":1},{\"id\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"slot\":0,\"team\":0},{\"id\":\"s\",\"slot\":9,\"team\":-1}]}",
+						"in_session": false,
+						"join_state": "in",
+						"joining_code": "222222",
+						"room_started_code": "",
+						"room_tid": "",
+						"session_multi": false
+					},
+					"coins": -1,
+					"do": "cloud",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"state": {
+						"group": {
+							"members": [
+								{
+									"id": "2d33ecef4c6207ffbef52a4bcd514cac",
+									"slot": 2,
+									"team": 1
+								},
+								{
+									"id": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+									"slot": 0,
+									"team": 0
+								},
+								{
+									"id": "s",
+									"slot": 9,
+									"team": -1
+								}
+							]
+						},
+						"join": {
+							"code": "222222"
+						},
+						"join_state": "in"
+					},
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"222222\",\"fee\":10,\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"name\":\"R\",\"public\":true,\"role\":\"player\",\"size\":2,\"started\":false,\"tid\":\"t8\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t8\", \"role\": \"player\", \"fee\": 10, \"code\": \"222222\", \"host\": \"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\", \"size\": 2, \"name\": \"R\", \"public\": true, \"started\": false}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{\"code\":\"222222\",\"fee\":10,\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"name\":\"R\",\"players\":2,\"public\":true,\"role\":\"player\",\"size\":2,\"started\":false,\"team\":1,\"tid\":\"t8\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"cloud": {
+						"group": "{}",
+						"in_session": false,
+						"join_state": "asking",
+						"joining_code": "222222",
+						"room_started_code": "",
+						"room_tid": "",
+						"session_multi": false
+					},
+					"coins": -1,
+					"do": "cloud",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"222222\",\"fee\":10,\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"name\":\"R\",\"players\":2,\"public\":true,\"role\":\"player\",\"size\":2,\"started\":false,\"team\":1,\"tid\":\"t8\"}",
+					"queued": 0,
+					"result_due": false,
+					"state": {
+						"group": {},
+						"join": {
+							"code": "222222"
+						},
+						"join_state": "asking"
+					},
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{\"code\":\"222222\",\"fee\":10,\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"name\":\"R\",\"players\":2,\"public\":true,\"role\":\"player\",\"size\":2,\"started\":false,\"team\":1,\"tid\":\"t8\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "room_paid",
+					"invites": [],
+					"paid": "{\"code\":\"222222\",\"fee\":10,\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"name\":\"R\",\"players\":2,\"public\":true,\"role\":\"player\",\"size\":2,\"started\":false,\"team\":1,\"tid\":\"t8\"}",
+					"queued": 0,
+					"result_due": false,
+					"ret": "{\"code\":\"222222\",\"fee\":10,\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"name\":\"R\",\"players\":2,\"public\":true,\"role\":\"player\",\"size\":2,\"started\":false,\"team\":1,\"tid\":\"t8\"}",
+					"ret_is_paid": true,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"cloud": {
+						"group": "{\"members\":[{\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"slot\":2,\"team\":-1},{\"id\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"slot\":0,\"team\":0}]}",
+						"in_session": false,
+						"join_state": "in",
+						"joining_code": "222222",
+						"room_started_code": "",
+						"room_tid": "",
+						"session_multi": false
+					},
+					"coins": -1,
+					"do": "cloud",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"222222\",\"fee\":10,\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"name\":\"R\",\"players\":2,\"public\":true,\"role\":\"player\",\"size\":2,\"started\":false,\"team\":1,\"tid\":\"t8\"}",
+					"queued": 0,
+					"result_due": false,
+					"state": {
+						"group": {
+							"members": [
+								{
+									"id": "2d33ecef4c6207ffbef52a4bcd514cac",
+									"slot": 2,
+									"team": -1
+								},
+								{
+									"id": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+									"slot": 0,
+									"team": 0
+								}
+							]
+						},
+						"join": {
+							"code": "222222"
+						},
+						"join_state": "in"
+					},
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{\"code\":\"222222\",\"fee\":10,\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"name\":\"R\",\"players\":2,\"public\":true,\"role\":\"player\",\"size\":2,\"started\":false,\"team\":1,\"tid\":\"t8\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"cloud": {
+						"group": "{}",
+						"in_session": false,
+						"join_state": "wrong",
+						"joining_code": "222222",
+						"room_started_code": "",
+						"room_tid": "",
+						"session_multi": false
+					},
+					"coins": -1,
+					"do": "cloud",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"222222\",\"fee\":10,\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"name\":\"R\",\"players\":2,\"public\":true,\"role\":\"player\",\"size\":2,\"started\":false,\"team\":1,\"tid\":\"t8\"}",
+					"queued": 0,
+					"result_due": false,
+					"state": {
+						"join": {
+							"code": "222222"
+						},
+						"join_state": "wrong"
+					},
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true, \"coins\": 310}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": 310,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 1,
+						"invites": 0,
+						"paid": 1
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t8/leave",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 0
+				}
+			]
+		},
+		{
+			"name": "follow_kept",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"cloud": {
+						"group": "{}",
+						"in_session": false,
+						"join_state": "",
+						"joining_code": "333333",
+						"room_started_code": "333333",
+						"room_tid": "",
+						"session_multi": false
+					},
+					"coins": -1,
+					"do": "cloud",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"state": {
+						"join": {
+							"code": "333333",
+							"started": true
+						},
+						"join_state": ""
+					},
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"333333\",\"fee\":10,\"role\":\"player\",\"size\":1,\"started\":false,\"tid\":\"t3\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t3\", \"role\": \"player\", \"code\": \"333333\", \"fee\": 10, \"size\": 1, \"started\": false}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{\"code\":\"333333\",\"fee\":10,\"role\":\"player\",\"size\":1,\"started\":false,\"tid\":\"t3\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "room_paid",
+					"invites": [],
+					"paid": "{\"code\":\"333333\",\"fee\":10,\"role\":\"player\",\"size\":1,\"started\":false,\"tid\":\"t3\"}",
+					"queued": 0,
+					"result_due": false,
+					"ret": "{}",
+					"ret_is_paid": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 1
+					},
+					"fn": "match_starting",
+					"invites": [],
+					"paid": "{\"code\":\"333333\",\"fee\":10,\"lobby\":0,\"role\":\"player\",\"size\":1,\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"t3\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 1
+					},
+					"fn": "match_starting",
+					"invites": [],
+					"paid": "{\"code\":\"333333\",\"fee\":10,\"lobby\":0,\"role\":\"player\",\"size\":1,\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"t3\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 1
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{\"code\":\"333333\",\"fee\":10,\"lobby\":0,\"role\":\"player\",\"size\":1,\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"t3\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 1
+					},
+					"fn": "room_paid",
+					"invites": [],
+					"paid": "{\"code\":\"333333\",\"fee\":10,\"lobby\":0,\"role\":\"player\",\"size\":1,\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"t3\"}",
+					"queued": 0,
+					"result_due": true,
+					"ret": "{}",
+					"ret_is_paid": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 30.0,
+					"cloud": {
+						"group": "{}",
+						"in_session": false,
+						"join_state": "",
+						"joining_code": "",
+						"room_started_code": "444444",
+						"room_tid": "",
+						"session_multi": false
+					},
+					"coins": -1,
+					"do": "cloud",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 1
+					},
+					"invites": [],
+					"paid": "{\"code\":\"333333\",\"fee\":10,\"lobby\":0,\"role\":\"player\",\"size\":1,\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"t3\"}",
+					"queued": 0,
+					"result_due": true,
+					"state": {
+						"left_room": {
+							"fresh": true,
+							"j": {
+								"code": "444444",
+								"started": true
+							}
+						}
+					},
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 1
+					},
+					"invites": [],
+					"paid": "{\"code\":\"444444\",\"fee\":10,\"role\":\"player\",\"size\":1,\"started\":false,\"tid\":\"t4\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t4\", \"role\": \"player\", \"code\": \"444444\", \"fee\": 10, \"size\": 1, \"started\": false}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 1
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{\"code\":\"444444\",\"fee\":10,\"role\":\"player\",\"size\":1,\"started\":false,\"tid\":\"t4\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 30.0,
+					"cloud": {
+						"group": "{}",
+						"in_session": false,
+						"join_state": "",
+						"joining_code": "",
+						"room_started_code": "",
+						"room_tid": "",
+						"session_multi": false
+					},
+					"coins": -1,
+					"do": "cloud",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 1
+					},
+					"invites": [],
+					"paid": "{\"code\":\"444444\",\"fee\":10,\"role\":\"player\",\"size\":1,\"started\":false,\"tid\":\"t4\"}",
+					"queued": 0,
+					"result_due": false,
+					"state": {
+						"left_room": {
+							"fresh": false,
+							"j": {
+								"code": "444444",
+								"started": true
+							}
+						}
+					},
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 2
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t4/leave",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 30.0,
+					"cloud": {
+						"group": "{}",
+						"in_session": false,
+						"join_state": "",
+						"joining_code": "",
+						"room_started_code": "555555",
+						"room_tid": "",
+						"session_multi": false
+					},
+					"coins": -1,
+					"do": "cloud",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 2
+					},
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"state": {
+						"left_room": {
+							"fresh": true,
+							"j": {
+								"code": "555555",
+								"started": true
+							}
+						}
+					},
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 2
+					},
+					"invites": [],
+					"paid": "{\"code\":\"555555\",\"fee\":10,\"role\":\"host\",\"size\":1,\"started\":false,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t5\", \"role\": \"host\", \"code\": \"555555\", \"fee\": 10, \"size\": 1, \"started\": false}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 2
+					},
+					"fn": "match_starting",
+					"invites": [],
+					"paid": "{\"code\":\"555555\",\"fee\":10,\"role\":\"host\",\"size\":1,\"started\":false,\"tid\":\"t5\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [
+						[
+							200,
+							"{\"ok\": true}"
+						]
+					],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 3
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [
+						[
+							"POST",
+							"/v1/t/t5/cancel",
+							true,
+							"{}"
+						]
+					],
+					"win_coins": 0
+				}
+			]
+		},
+		{
+			"name": "follow_session",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"cloud": {
+						"group": "{}",
+						"in_session": true,
+						"join_state": "",
+						"joining_code": "",
+						"room_started_code": "",
+						"room_tid": "",
+						"session_multi": false
+					},
+					"coins": -1,
+					"do": "cloud",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"state": {
+						"in_session": true
+					},
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t9\", \"role\": \"host\", \"fee\": 10, \"code\": \"111111\", \"host\": \"2d33ecef4c6207ffbef52a4bcd514cac\", \"size\": 2, \"name\": \"R\", \"public\": true, \"started\": false}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"cloud": {
+						"group": "{}",
+						"in_session": false,
+						"join_state": "",
+						"joining_code": "",
+						"room_started_code": "",
+						"room_tid": "",
+						"session_multi": true
+					},
+					"coins": -1,
+					"do": "cloud",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"state": {
+						"session_multi": true
+					},
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"cloud": {
+						"group": "{}",
+						"in_session": false,
+						"join_state": "",
+						"joining_code": "",
+						"room_started_code": "",
+						"room_tid": "t9",
+						"session_multi": false
+					},
+					"coins": -1,
+					"do": "cloud",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"state": {
+						"room_tid": "t9"
+					},
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 1
+					},
+					"fn": "match_starting",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"lobby\":0,\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 1
+					},
+					"fn": "room_paid",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"lobby\":0,\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": true,
+					"ret": "{}",
+					"ret_is_paid": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 30.0,
+					"cloud": {
+						"group": "{}",
+						"in_session": false,
+						"join_state": "",
+						"joining_code": "",
+						"room_started_code": "",
+						"room_tid": "",
+						"session_multi": false
+					},
+					"coins": -1,
+					"do": "cloud",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 1
+					},
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"lobby\":0,\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": true,
+					"state": {},
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 1
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"lobby\":0,\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 30.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[\"done\"]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 1
+					},
+					"fn": "drop_paid",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"lobby\":0,\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":true,\"started_ms\":\"ticks\",\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": true,
+					"sent": [],
+					"win_coins": 0
+				}
+			]
+		},
+		{
+			"name": "follow_seats",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"cloud": {
+						"group": "{\"members\":[{\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"slot\":0,\"team\":0}]}",
+						"in_session": false,
+						"join_state": "",
+						"joining_code": "",
+						"room_started_code": "",
+						"room_tid": "t9",
+						"session_multi": false
+					},
+					"coins": -1,
+					"do": "cloud",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"state": {
+						"group": {
+							"members": [
+								{
+									"id": "2d33ecef4c6207ffbef52a4bcd514cac",
+									"slot": 0,
+									"team": 0
+								}
+							]
+						},
+						"room_tid": "t9"
+					},
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "paid",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"value": "{\"tid\": \"t9\", \"role\": \"host\", \"fee\": 10, \"code\": \"111111\", \"host\": \"2d33ecef4c6207ffbef52a4bcd514cac\", \"size\": 2, \"name\": \"R\", \"public\": true, \"started\": false}",
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"team\":0,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"cloud": {
+						"group": "{\"members\":[{\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"slot\":3,\"team\":1},{\"id\":\"a\",\"slot\":0,\"team\":0},{\"id\":\"b\",\"slot\":1,\"team\":0},{\"id\":\"c\",\"slot\":2,\"team\":0},{\"id\":\"d\",\"slot\":4,\"team\":1}]}",
+						"in_session": false,
+						"join_state": "",
+						"joining_code": "",
+						"room_started_code": "",
+						"room_tid": "t9",
+						"session_multi": false
+					},
+					"coins": -1,
+					"do": "cloud",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"team\":0,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"state": {
+						"group": {
+							"members": [
+								{
+									"id": "2d33ecef4c6207ffbef52a4bcd514cac",
+									"slot": 3,
+									"team": 1
+								},
+								{
+									"id": "a",
+									"slot": 0,
+									"team": 0
+								},
+								{
+									"id": "b",
+									"slot": 1,
+									"team": 0
+								},
+								{
+									"id": "c",
+									"slot": 2,
+									"team": 0
+								},
+								{
+									"id": "d",
+									"slot": 4,
+									"team": 1
+								}
+							]
+						},
+						"room_tid": "t9"
+					},
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"players\":4,\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"team\":1,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"cloud": {
+						"group": "{\"members\":[{\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"slot\":0,\"team\":\"0\"},{\"id\":\"a\",\"slot\":1,\"team\":1.0}]}",
+						"in_session": false,
+						"join_state": "",
+						"joining_code": "",
+						"room_started_code": "",
+						"room_tid": "t9",
+						"session_multi": false
+					},
+					"coins": -1,
+					"do": "cloud",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"players\":4,\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"team\":1,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"state": {
+						"group": {
+							"members": [
+								{
+									"id": "2d33ecef4c6207ffbef52a4bcd514cac",
+									"slot": 0,
+									"team": "0"
+								},
+								{
+									"id": "a",
+									"slot": 1,
+									"team": 1.0
+								}
+							]
+						},
+						"room_tid": "t9"
+					},
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"fn": "follow_paid",
+					"invites": [],
+					"paid": "{\"code\":\"111111\",\"fee\":10,\"host\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"name\":\"R\",\"players\":2,\"public\":true,\"role\":\"host\",\"size\":2,\"started\":false,\"team\":0,\"tid\":\"t9\"}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				}
+			]
+		},
+		{
+			"name": "invites",
+			"now_ms": 1796847840755,
+			"steps": [
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"blocked": [
+						"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					],
+					"coins": -1,
+					"do": "settings",
+					"emits": {
+						"coins": 0,
+						"invites": 0,
+						"paid": 0
+					},
+					"invites": [],
+					"paid": "{}",
+					"paid_invites": true,
+					"queued": 0,
+					"result_due": false,
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "[{\"tid\": \"i1\", \"host\": \"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\", \"host_name\": \"CARL\", \"name\": \"ROOM\", \"code\": \"121212\", \"fee\": 10, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796847780755, \"invited\": 1796847840755}, {\"tid\": \"i1\", \"host\": \"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\", \"host_name\": \"CARL\", \"name\": \"ROOM\", \"code\": \"121212\", \"fee\": 10, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796847780755, \"invited\": 1796847840755}, {\"tid\": \"i2\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"host_name\": \"CARL\", \"name\": \"ROOM\", \"code\": \"121212\", \"fee\": 10, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796847780755, \"invited\": 1796847840755}, {\"tid\": \"i3\", \"host\": \"2d33ecef4c6207ffbef52a4bcd514cac\", \"host_name\": \"CARL\", \"name\": \"ROOM\", \"code\": \"121212\", \"fee\": 10, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796847780755, \"invited\": 1796847840755}, {\"tid\": \"i4\", \"host\": \"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\", \"host_name\": \"CARL\", \"name\": \"ROOM\", \"code\": \"121212\", \"fee\": 0, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796847780755, \"invited\": 1796847840755}]",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 1,
+						"paid": 0
+					},
+					"fn": "take_invites",
+					"invites": [
+						"i3",
+						"i2",
+						"i1"
+					],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "[{\"tid\": \"i1\", \"host\": \"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\", \"host_name\": \"CARL\", \"name\": \"ROOM\", \"code\": \"121212\", \"fee\": 10, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796847780755, \"invited\": 1796847840755}]",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 1,
+						"paid": 0
+					},
+					"fn": "take_invites",
+					"invites": [
+						"i3",
+						"i2",
+						"i1"
+					],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": true,
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 2,
+						"paid": 0
+					},
+					"fn": "next_invite",
+					"invites": [
+						"i1"
+					],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"ret": "{}",
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": false,
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 3,
+						"paid": 0
+					},
+					"fn": "next_invite",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"ret": "{\"code\":\"121212\",\"created\":1796847780755,\"fee\":10,\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"host_name\":\"CARL\",\"invited\":1796847840755,\"name\":\"ROOM\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"i1\",\"total\":2}",
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": false,
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 3,
+						"paid": 0
+					},
+					"fn": "next_invite",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"ret": "{}",
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "[{\"tid\": \"i5\", \"host\": \"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\", \"host_name\": \"CARL\", \"name\": \"ROOM\", \"code\": \"121212\", \"fee\": 10, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796847775755, \"invited\": 1796847835755}, {\"tid\": \"i6\", \"host\": \"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\", \"host_name\": \"CARL\", \"name\": \"ROOM\", \"code\": \"121212\", \"fee\": 10, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796847779755, \"invited\": 1796847839755}, {\"tid\": \"i7\", \"host\": \"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\", \"host_name\": \"CARL\", \"name\": \"ROOM\", \"code\": \"121212\", \"fee\": 10, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 0, \"invited\": 0}]",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 4,
+						"paid": 0
+					},
+					"fn": "take_invites",
+					"invites": [
+						"i6",
+						"i5",
+						"i7"
+					],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "[{\"tid\": \"i8\", \"host\": \"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\", \"host_name\": \"CARL\", \"name\": \"ROOM\", \"code\": \"121212\", \"fee\": 10, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796846580755, \"invited\": 1796846640755}]",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 5,
+						"paid": 0
+					},
+					"fn": "take_invites",
+					"invites": [
+						"i6",
+						"i5",
+						"i8",
+						"i7"
+					],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": false,
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 6,
+						"paid": 0
+					},
+					"fn": "next_invite",
+					"invites": [
+						"i5",
+						"i7"
+					],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"ret": "{\"code\":\"121212\",\"created\":1796847779755,\"fee\":10,\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"host_name\":\"CARL\",\"invited\":1796847839755,\"name\":\"ROOM\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"i6\",\"total\":2}",
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"blocked": [],
+					"coins": -1,
+					"do": "settings",
+					"emits": {
+						"coins": 0,
+						"invites": 6,
+						"paid": 0
+					},
+					"invites": [
+						"i5",
+						"i7"
+					],
+					"paid": "{}",
+					"paid_invites": false,
+					"queued": 0,
+					"result_due": false,
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": false,
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 7,
+						"paid": 0
+					},
+					"fn": "next_invite",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"ret": "{}",
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "\"x\"",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 7,
+						"paid": 0
+					},
+					"fn": "take_invites",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "[]",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 7,
+						"paid": 0
+					},
+					"fn": "take_invites",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": "[5, null, {\"tid\": \"i9\"}, {\"tid\": \"i9\", \"host\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"host_name\": \"CARL\", \"name\": \"ROOM\", \"code\": \"121212\", \"fee\": 20, \"size\": 1, \"paid\": 1, \"total\": 2, \"pw\": false, \"rules\": \"\", \"created\": 1796847778755, \"invited\": 1796847838755}]",
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 8,
+						"paid": 0
+					},
+					"fn": "take_invites",
+					"invites": [
+						"i9"
+					],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"beat_t": 0.0,
+					"blocked": [],
+					"coins": -1,
+					"do": "settings",
+					"emits": {
+						"coins": 0,
+						"invites": 8,
+						"paid": 0
+					},
+					"invites": [
+						"i9"
+					],
+					"paid": "{}",
+					"paid_invites": true,
+					"queued": 0,
+					"result_due": false,
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": false,
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 9,
+						"paid": 0
+					},
+					"fn": "next_invite",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"ret": "{\"code\":\"121212\",\"created\":1796847778755,\"fee\":20,\"host\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"host_name\":\"CARL\",\"invited\":1796847838755,\"name\":\"ROOM\",\"paid\":1,\"pw\":false,\"rules\":\"\",\"size\":1,\"tid\":\"i9\",\"total\":2}",
+					"sent": [],
+					"win_coins": 0
+				},
+				{
+					"active": "",
+					"answers": [],
+					"answers_left": 0,
+					"arg": false,
+					"beat_t": 0.0,
+					"coins": -1,
+					"do": "call",
+					"done": "[]",
+					"emits": {
+						"coins": 0,
+						"invites": 9,
+						"paid": 0
+					},
+					"fn": "next_invite",
+					"invites": [],
+					"paid": "{}",
+					"queued": 0,
+					"result_due": false,
+					"ret": "{}",
+					"sent": [],
+					"win_coins": 0
+				}
+			]
+		}
+	],
+	"consts": {
+		"BEAT_S": 30.0,
+		"INVITE_TTL_MS": 600000,
+		"LATER_LINE": "THE RESULT WILL SHOW ON THE COINS PAGE",
+		"MATCH_MAX_MS": 1800000,
+		"QUIT_WAIT_S": 1.5,
+		"REFUND_FMT": "ENTRY FEE %d REFUNDED",
+		"RESULT_GAP_S": 5.0,
+		"RESULT_TRIES": 6,
+		"RULES_MAX": 300,
+		"WAITING_LINE": "WAITING FOR THE RESULT...",
+		"WON_FMT": "+%d DIAMONDS WON"
+	},
+	"invite_shows": [
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"h1\", \"invited\": 1796484326693}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": true,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				true,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"h1\", \"invited\": 1796484326693}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": false,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				true,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"h1\", \"invited\": 1796483727693}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": true,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				true,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"h1\", \"invited\": 1796483727693}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": false,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				true,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"h1\", \"invited\": 1796483727692}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": true,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				false,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"h1\", \"invited\": 1796483727692}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": false,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				false,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"h1\", \"invited\": 0}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": true,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				true,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"h1\", \"invited\": 0}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": false,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				true,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"h1\"}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": true,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				true,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"h1\"}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": false,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				true,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"h1\", \"invited\": -5}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": true,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				true,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"h1\", \"invited\": -5}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": false,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				true,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"h1\", \"invited\": 1796484332693}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": true,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				true,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"h1\", \"invited\": 1796484332693}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": false,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				true,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"\"}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": true,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				false,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"\"}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": false,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				false,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\"}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": true,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				false,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\"}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": false,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				false,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": true,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				false,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": false,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				false,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"me\", \"invited\": 1796484327693}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": true,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				false,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"tid\": \"t1\", \"host\": \"me\", \"invited\": 1796484327693}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": false,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				false,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"host\": \"h1\", \"invited\": \"1796484327683\"}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": true,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				true,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"host\": \"h1\", \"invited\": \"1796484327683\"}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": false,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				true,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"host\": \"h1\", \"invited\": true}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": true,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				false,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"host\": \"h1\", \"invited\": true}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": false,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				false,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"host\": \"h1\", \"invited\": 1796484326693.5}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": true,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				true,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		{
+			"card": "{\"host\": \"h1\", \"invited\": 1796484326693.5}",
+			"flags": [
+				[
+					false,
+					true,
+					false
+				],
+				[
+					true,
+					true,
+					false
+				],
+				[
+					false,
+					false,
+					false
+				],
+				[
+					false,
+					true,
+					true
+				],
+				[
+					true,
+					false,
+					true
+				]
+			],
+			"ints": false,
+			"me": "me",
+			"now": 1796484327693,
+			"out": [
+				true,
+				false,
+				false,
+				false,
+				false
+			]
+		}
+	],
+	"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+	"outcome_line": [
+		{
+			"fee": 20,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "+40 DIAMONDS WON",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 20,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "+40 DIAMONDS WON",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 20,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY LOST",
+			"outcome": "{\"win_team\": 0, \"prize_each\": 40, \"winners\": [\"q\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 20,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY LOST",
+			"outcome": "{\"win_team\": 0, \"prize_each\": 40, \"winners\": [\"q\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 20,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "won",
+			"out": "+40 DIAMONDS WON",
+			"outcome": "{\"win_team\": 0, \"prize_each\": 40, \"winners\": [\"q\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 20,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "won",
+			"out": "+40 DIAMONDS WON",
+			"outcome": "{\"win_team\": 0, \"prize_each\": 40, \"winners\": [\"q\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 20,
+			"ints": true,
+			"me": "z",
+			"my_prize": -1,
+			"my_st": "lost",
+			"out": "ENTRY LOST",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 20,
+			"ints": false,
+			"me": "z",
+			"my_prize": -1,
+			"my_st": "lost",
+			"out": "ENTRY LOST",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 20,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY FEE 20 REFUNDED",
+			"outcome": "{}",
+			"state": "refunded"
+		},
+		{
+			"fee": 20,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY FEE 20 REFUNDED",
+			"outcome": "{}",
+			"state": "refunded"
+		},
+		{
+			"fee": 20,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY FEE 20 REFUNDED",
+			"outcome": "{\"win_team\": -1, \"prize_each\": 0, \"winners\": []}",
+			"state": "done"
+		},
+		{
+			"fee": 20,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY FEE 20 REFUNDED",
+			"outcome": "{\"win_team\": -1, \"prize_each\": 0, \"winners\": []}",
+			"state": "done"
+		},
+		{
+			"fee": 10,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "refunded",
+			"out": "ENTRY FEE 10 REFUNDED",
+			"outcome": "{}",
+			"state": "started"
+		},
+		{
+			"fee": 10,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "refunded",
+			"out": "ENTRY FEE 10 REFUNDED",
+			"outcome": "{}",
+			"state": "started"
+		},
+		{
+			"fee": 20,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": 41,
+			"my_st": "won",
+			"out": "+41 DIAMONDS WON",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 20,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": 41,
+			"my_st": "won",
+			"out": "+41 DIAMONDS WON",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 20,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": 0,
+			"my_st": "",
+			"out": "+40 DIAMONDS WON",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 20,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": 0,
+			"my_st": "",
+			"out": "+40 DIAMONDS WON",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 20,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "paid",
+			"out": "WAITING FOR THE RESULT...",
+			"outcome": "{}",
+			"state": "started"
+		},
+		{
+			"fee": 20,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "paid",
+			"out": "WAITING FOR THE RESULT...",
+			"outcome": "{}",
+			"state": "started"
+		},
+		{
+			"fee": 20,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "WAITING FOR THE RESULT...",
+			"outcome": "{}",
+			"state": ""
+		},
+		{
+			"fee": 20,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "WAITING FOR THE RESULT...",
+			"outcome": "{}",
+			"state": ""
+		},
+		{
+			"fee": 5,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "WAITING FOR THE RESULT...",
+			"outcome": "{}",
+			"state": "open"
+		},
+		{
+			"fee": 5,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "WAITING FOR THE RESULT...",
+			"outcome": "{}",
+			"state": "open"
+		},
+		{
+			"fee": 5,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": 7,
+			"my_st": "won",
+			"out": "+7 DIAMONDS WON",
+			"outcome": "{}",
+			"state": "started"
+		},
+		{
+			"fee": 5,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": 7,
+			"my_st": "won",
+			"out": "+7 DIAMONDS WON",
+			"outcome": "{}",
+			"state": "started"
+		},
+		{
+			"fee": 5,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "lost",
+			"out": "ENTRY LOST",
+			"outcome": "{}",
+			"state": "started"
+		},
+		{
+			"fee": 5,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "lost",
+			"out": "ENTRY LOST",
+			"outcome": "{}",
+			"state": "started"
+		},
+		{
+			"fee": 5,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY LOST",
+			"outcome": "{}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY LOST",
+			"outcome": "{}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY LOST",
+			"outcome": "{\"win_team\": 0}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY LOST",
+			"outcome": "{\"win_team\": 0}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY LOST",
+			"outcome": "{\"win_team\": 0, \"winners\": \"x\"}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY LOST",
+			"outcome": "{\"win_team\": 0, \"winners\": \"x\"}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "+0 DIAMONDS WON",
+			"outcome": "{\"win_team\": 0, \"winners\": [5, \"2d33ecef4c6207ffbef52a4bcd514cac\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "+0 DIAMONDS WON",
+			"outcome": "{\"win_team\": 0, \"winners\": [5, \"2d33ecef4c6207ffbef52a4bcd514cac\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY FEE 5 REFUNDED",
+			"outcome": "{\"win_team\": \"-1\"}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY FEE 5 REFUNDED",
+			"outcome": "{\"win_team\": \"-1\"}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "+12 DIAMONDS WON",
+			"outcome": "{\"win_team\": 1.0, \"prize_each\": 12.9, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "+12 DIAMONDS WON",
+			"outcome": "{\"win_team\": 1.0, \"prize_each\": 12.9, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "+8 DIAMONDS WON",
+			"outcome": "{\"win_team\": true, \"prize_each\": \"8\", \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "+8 DIAMONDS WON",
+			"outcome": "{\"win_team\": true, \"prize_each\": \"8\", \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": true,
+			"me": "",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY LOST",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": false,
+			"me": "",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY LOST",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY FEE 5 REFUNDED",
+			"outcome": "{\"prize_each\": 3, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "ENTRY FEE 5 REFUNDED",
+			"outcome": "{\"prize_each\": 3, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": 99,
+			"my_st": "refunded",
+			"out": "ENTRY FEE 5 REFUNDED",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": 99,
+			"my_st": "refunded",
+			"out": "ENTRY FEE 5 REFUNDED",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": 99,
+			"my_st": "won",
+			"out": "ENTRY FEE 5 REFUNDED",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "refunded"
+		},
+		{
+			"fee": 5,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": 99,
+			"my_st": "won",
+			"out": "ENTRY FEE 5 REFUNDED",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "refunded"
+		},
+		{
+			"fee": 5,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "WAITING FOR THE RESULT...",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "started"
+		},
+		{
+			"fee": 5,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "WAITING FOR THE RESULT...",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "started"
+		},
+		{
+			"fee": 0,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -5,
+			"my_st": "weird",
+			"out": "WAITING FOR THE RESULT...",
+			"outcome": "{\"win_team\": 0, \"prize_each\": 40, \"winners\": [\"q\"]}",
+			"state": "weird"
+		},
+		{
+			"fee": 0,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -5,
+			"my_st": "weird",
+			"out": "WAITING FOR THE RESULT...",
+			"outcome": "{\"win_team\": 0, \"prize_each\": 40, \"winners\": [\"q\"]}",
+			"state": "weird"
+		},
+		{
+			"fee": 5,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "+-4 DIAMONDS WON",
+			"outcome": "{\"win_team\": 0, \"prize_each\": -4, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\"]}",
+			"state": "done"
+		},
+		{
+			"fee": 5,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "+-4 DIAMONDS WON",
+			"outcome": "{\"win_team\": 0, \"prize_each\": -4, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\"]}",
+			"state": "done"
+		},
+		{
+			"fee": -3,
+			"ints": true,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "+40 DIAMONDS WON",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "done"
+		},
+		{
+			"fee": -3,
+			"ints": false,
+			"me": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"my_prize": -1,
+			"my_st": "",
+			"out": "+40 DIAMONDS WON",
+			"outcome": "{\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}",
+			"state": "done"
+		}
+	],
+	"page_line": [
+		{
+			"data": "{\"t\": {\"state\": \"done\", \"outcome\": {\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}}, \"players\": [], \"me\": {\"st\": \"won\", \"team\": 1, \"prize\": 41}}",
+			"fee": 20,
+			"out": "+41 DIAMONDS WON"
+		},
+		{
+			"data": "{\"t\": {\"state\": \"done\", \"outcome\": {\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}}, \"players\": [], \"me\": {\"st\": \"won\", \"team\": 1, \"prize\": 41}}",
+			"fee": 0,
+			"out": "+41 DIAMONDS WON"
+		},
+		{
+			"data": "{\"t\": {\"state\": \"started\", \"outcome\": null}, \"me\": null}",
+			"fee": 20,
+			"out": "WAITING FOR THE RESULT..."
+		},
+		{
+			"data": "{\"t\": {\"state\": \"started\", \"outcome\": null}, \"me\": null}",
+			"fee": 0,
+			"out": "WAITING FOR THE RESULT..."
+		},
+		{
+			"data": "{\"t\": {\"state\": \"started\"}, \"me\": {\"st\": \"refunded\", \"prize\": 0}}",
+			"fee": 20,
+			"out": "ENTRY FEE 20 REFUNDED"
+		},
+		{
+			"data": "{\"t\": {\"state\": \"started\"}, \"me\": {\"st\": \"refunded\", \"prize\": 0}}",
+			"fee": 0,
+			"out": "ENTRY FEE 0 REFUNDED"
+		},
+		{
+			"data": "{\"t\": {\"state\": \"done\", \"outcome\": {\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}}, \"me\": {\"st\": \"won\", \"prize\": 0}}",
+			"fee": 20,
+			"out": "+40 DIAMONDS WON"
+		},
+		{
+			"data": "{\"t\": {\"state\": \"done\", \"outcome\": {\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}}, \"me\": {\"st\": \"won\", \"prize\": 0}}",
+			"fee": 0,
+			"out": "+40 DIAMONDS WON"
+		},
+		{
+			"data": "{\"t\": {\"state\": \"done\", \"outcome\": {\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}}}",
+			"fee": 20,
+			"out": "+40 DIAMONDS WON"
+		},
+		{
+			"data": "{\"t\": {\"state\": \"done\", \"outcome\": {\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}}}",
+			"fee": 0,
+			"out": "+40 DIAMONDS WON"
+		},
+		{
+			"data": "{\"t\": {\"state\": \"done\", \"outcome\": {\"win_team\": 0, \"prize_each\": 40, \"winners\": [\"q\"]}}, \"me\": {\"st\": \"lost\", \"prize\": 0}}",
+			"fee": 20,
+			"out": "ENTRY LOST"
+		},
+		{
+			"data": "{\"t\": {\"state\": \"done\", \"outcome\": {\"win_team\": 0, \"prize_each\": 40, \"winners\": [\"q\"]}}, \"me\": {\"st\": \"lost\", \"prize\": 0}}",
+			"fee": 0,
+			"out": "ENTRY LOST"
+		},
+		{
+			"data": "{\"t\": {\"state\": \"refunded\", \"outcome\": {\"win_team\": -1, \"prize_each\": 0, \"winners\": [], \"why\": \"split\"}}, \"me\": {\"st\": \"refunded\", \"prize\": 0}}",
+			"fee": 20,
+			"out": "ENTRY FEE 20 REFUNDED"
+		},
+		{
+			"data": "{\"t\": {\"state\": \"refunded\", \"outcome\": {\"win_team\": -1, \"prize_each\": 0, \"winners\": [], \"why\": \"split\"}}, \"me\": {\"st\": \"refunded\", \"prize\": 0}}",
+			"fee": 0,
+			"out": "ENTRY FEE 0 REFUNDED"
+		},
+		{
+			"data": "{\"t\": \"x\", \"me\": \"y\"}",
+			"fee": 20,
+			"out": "WAITING FOR THE RESULT..."
+		},
+		{
+			"data": "{\"t\": \"x\", \"me\": \"y\"}",
+			"fee": 0,
+			"out": "WAITING FOR THE RESULT..."
+		},
+		{
+			"data": "{}",
+			"fee": 20,
+			"out": "WAITING FOR THE RESULT..."
+		},
+		{
+			"data": "{}",
+			"fee": 0,
+			"out": "WAITING FOR THE RESULT..."
+		},
+		{
+			"data": "{\"t\": {\"state\": \"open\"}, \"me\": {\"st\": \"paid\"}}",
+			"fee": 20,
+			"out": "WAITING FOR THE RESULT..."
+		},
+		{
+			"data": "{\"t\": {\"state\": \"open\"}, \"me\": {\"st\": \"paid\"}}",
+			"fee": 0,
+			"out": "WAITING FOR THE RESULT..."
+		},
+		{
+			"data": "{\"t\": {\"outcome\": []}, \"me\": {\"st\": \"won\", \"prize\": \"9\"}}",
+			"fee": 20,
+			"out": "+9 DIAMONDS WON"
+		},
+		{
+			"data": "{\"t\": {\"outcome\": []}, \"me\": {\"st\": \"won\", \"prize\": \"9\"}}",
+			"fee": 0,
+			"out": "+9 DIAMONDS WON"
+		},
+		{
+			"data": "{\"t\": {\"state\": \"done\", \"outcome\": {\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}}, \"me\": {\"st\": \"won\", \"prize\": 41.7}}",
+			"fee": 20,
+			"out": "+41 DIAMONDS WON"
+		},
+		{
+			"data": "{\"t\": {\"state\": \"done\", \"outcome\": {\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}}, \"me\": {\"st\": \"won\", \"prize\": 41.7}}",
+			"fee": 0,
+			"out": "+41 DIAMONDS WON"
+		},
+		{
+			"data": "{\"t\": {\"state\": \"done\", \"outcome\": {\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}}, \"me\": {\"st\": \"won\", \"prize\": true}}",
+			"fee": 20,
+			"out": "+1 DIAMONDS WON"
+		},
+		{
+			"data": "{\"t\": {\"state\": \"done\", \"outcome\": {\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}}, \"me\": {\"st\": \"won\", \"prize\": true}}",
+			"fee": 0,
+			"out": "+1 DIAMONDS WON"
+		},
+		{
+			"data": "{\"t\": {\"state\": \"done\", \"outcome\": {\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}}, \"me\": {\"st\": \"\", \"prize\": 50}}",
+			"fee": 20,
+			"out": "+50 DIAMONDS WON"
+		},
+		{
+			"data": "{\"t\": {\"state\": \"done\", \"outcome\": {\"win_team\": 1, \"prize_each\": 40, \"winners\": [\"2d33ecef4c6207ffbef52a4bcd514cac\", \"q\"]}}, \"me\": {\"st\": \"\", \"prize\": 50}}",
+			"fee": 0,
+			"out": "+50 DIAMONDS WON"
+		}
+	],
+	"paid_alive": [
+		{
+			"out": [
+				true,
+				false,
+				false,
+				false,
+				false,
+				false,
+				false,
+				true,
+				false,
+				false
+			],
+			"p": "{\"role\": \"host\", \"tid\": \"a\"}",
+			"rooms": [
+				[
+					"a",
+					"",
+					""
+				],
+				[
+					"b",
+					"",
+					""
+				],
+				[
+					"",
+					"1",
+					"asking"
+				],
+				[
+					"",
+					"1",
+					"in"
+				],
+				[
+					"",
+					"2",
+					"in"
+				],
+				[
+					"",
+					"1",
+					"wrong"
+				],
+				[
+					"",
+					"1",
+					""
+				],
+				[
+					"a",
+					"1",
+					"in"
+				],
+				[
+					"",
+					"",
+					"in"
+				],
+				[
+					"",
+					"",
+					""
+				]
+			]
+		},
+		{
+			"out": [
+				false,
+				false,
+				true,
+				true,
+				false,
+				false,
+				false,
+				true,
+				false,
+				false
+			],
+			"p": "{\"role\": \"player\", \"code\": \"1\"}",
+			"rooms": [
+				[
+					"a",
+					"",
+					""
+				],
+				[
+					"b",
+					"",
+					""
+				],
+				[
+					"",
+					"1",
+					"asking"
+				],
+				[
+					"",
+					"1",
+					"in"
+				],
+				[
+					"",
+					"2",
+					"in"
+				],
+				[
+					"",
+					"1",
+					"wrong"
+				],
+				[
+					"",
+					"1",
+					""
+				],
+				[
+					"a",
+					"1",
+					"in"
+				],
+				[
+					"",
+					"",
+					"in"
+				],
+				[
+					"",
+					"",
+					""
+				]
+			]
+		},
+		{
+			"out": [
+				false,
+				false,
+				false,
+				false,
+				false,
+				false,
+				false,
+				false,
+				false,
+				false
+			],
+			"p": "{}",
+			"rooms": [
+				[
+					"a",
+					"",
+					""
+				],
+				[
+					"b",
+					"",
+					""
+				],
+				[
+					"",
+					"1",
+					"asking"
+				],
+				[
+					"",
+					"1",
+					"in"
+				],
+				[
+					"",
+					"2",
+					"in"
+				],
+				[
+					"",
+					"1",
+					"wrong"
+				],
+				[
+					"",
+					"1",
+					""
+				],
+				[
+					"a",
+					"1",
+					"in"
+				],
+				[
+					"",
+					"",
+					"in"
+				],
+				[
+					"",
+					"",
+					""
+				]
+			]
+		},
+		{
+			"out": [
+				false,
+				false,
+				true,
+				true,
+				false,
+				false,
+				false,
+				true,
+				false,
+				false
+			],
+			"p": "{\"tid\": \"a\", \"code\": \"1\"}",
+			"rooms": [
+				[
+					"a",
+					"",
+					""
+				],
+				[
+					"b",
+					"",
+					""
+				],
+				[
+					"",
+					"1",
+					"asking"
+				],
+				[
+					"",
+					"1",
+					"in"
+				],
+				[
+					"",
+					"2",
+					"in"
+				],
+				[
+					"",
+					"1",
+					"wrong"
+				],
+				[
+					"",
+					"1",
+					""
+				],
+				[
+					"a",
+					"1",
+					"in"
+				],
+				[
+					"",
+					"",
+					"in"
+				],
+				[
+					"",
+					"",
+					""
+				]
+			]
+		},
+		{
+			"out": [
+				false,
+				false,
+				false,
+				false,
+				false,
+				false,
+				false,
+				false,
+				false,
+				false
+			],
+			"p": "{\"role\": \"host\"}",
+			"rooms": [
+				[
+					"a",
+					"",
+					""
+				],
+				[
+					"b",
+					"",
+					""
+				],
+				[
+					"",
+					"1",
+					"asking"
+				],
+				[
+					"",
+					"1",
+					"in"
+				],
+				[
+					"",
+					"2",
+					"in"
+				],
+				[
+					"",
+					"1",
+					"wrong"
+				],
+				[
+					"",
+					"1",
+					""
+				],
+				[
+					"a",
+					"1",
+					"in"
+				],
+				[
+					"",
+					"",
+					"in"
+				],
+				[
+					"",
+					"",
+					""
+				]
+			]
+		},
+		{
+			"out": [
+				false,
+				false,
+				false,
+				false,
+				false,
+				false,
+				false,
+				false,
+				false,
+				false
+			],
+			"p": "{\"role\": \"player\"}",
+			"rooms": [
+				[
+					"a",
+					"",
+					""
+				],
+				[
+					"b",
+					"",
+					""
+				],
+				[
+					"",
+					"1",
+					"asking"
+				],
+				[
+					"",
+					"1",
+					"in"
+				],
+				[
+					"",
+					"2",
+					"in"
+				],
+				[
+					"",
+					"1",
+					"wrong"
+				],
+				[
+					"",
+					"1",
+					""
+				],
+				[
+					"a",
+					"1",
+					"in"
+				],
+				[
+					"",
+					"",
+					"in"
+				],
+				[
+					"",
+					"",
+					""
+				]
+			]
+		},
+		{
+			"out": [
+				false,
+				false,
+				true,
+				true,
+				false,
+				false,
+				false,
+				true,
+				false,
+				false
+			],
+			"p": "{\"role\": \"HOST\", \"tid\": \"a\", \"code\": \"1\"}",
+			"rooms": [
+				[
+					"a",
+					"",
+					""
+				],
+				[
+					"b",
+					"",
+					""
+				],
+				[
+					"",
+					"1",
+					"asking"
+				],
+				[
+					"",
+					"1",
+					"in"
+				],
+				[
+					"",
+					"2",
+					"in"
+				],
+				[
+					"",
+					"1",
+					"wrong"
+				],
+				[
+					"",
+					"1",
+					""
+				],
+				[
+					"a",
+					"1",
+					"in"
+				],
+				[
+					"",
+					"",
+					"in"
+				],
+				[
+					"",
+					"",
+					""
+				]
+			]
+		},
+		{
+			"out": [
+				false,
+				false,
+				false,
+				false,
+				false,
+				false,
+				false,
+				false,
+				false,
+				false
+			],
+			"p": "{\"role\": \"host\", \"tid\": \"\", \"code\": \"1\"}",
+			"rooms": [
+				[
+					"a",
+					"",
+					""
+				],
+				[
+					"b",
+					"",
+					""
+				],
+				[
+					"",
+					"1",
+					"asking"
+				],
+				[
+					"",
+					"1",
+					"in"
+				],
+				[
+					"",
+					"2",
+					"in"
+				],
+				[
+					"",
+					"1",
+					"wrong"
+				],
+				[
+					"",
+					"1",
+					""
+				],
+				[
+					"a",
+					"1",
+					"in"
+				],
+				[
+					"",
+					"",
+					"in"
+				],
+				[
+					"",
+					"",
+					""
+				]
+			]
+		}
+	],
+	"pin": "19eeff1",
+	"roster_from": [
+		{
+			"by_size": {
+				"-1": "[]",
+				"0": "[]",
+				"1": "[{\"id\":\"h\",\"team\":0},{\"id\":\"p2\",\"team\":1}]",
+				"2": "[{\"id\":\"h\",\"team\":0},{\"id\":\"p1\",\"team\":0},{\"id\":\"p2\",\"team\":1}]",
+				"3": "[{\"id\":\"h\",\"team\":0},{\"id\":\"p1\",\"team\":0},{\"id\":\"p2\",\"team\":1}]",
+				"4": "[{\"id\":\"h\",\"team\":0},{\"id\":\"p1\",\"team\":0},{\"id\":\"p2\",\"team\":1}]"
+			},
+			"ints": true,
+			"members": "[{\"id\": \"h\", \"name\": \"HOST\", \"team\": 0, \"slot\": 0}, {\"id\": \"p2\", \"name\": \"TWO\", \"team\": 1, \"slot\": 2}, {\"id\": \"p1\", \"name\": \"ONE\", \"team\": 0, \"slot\": 1}, {\"id\": \"x\", \"name\": \"OUT\", \"team\": -1, \"slot\": 5}, {\"id\": \"\", \"team\": 1, \"slot\": 3}]"
+		},
+		{
+			"by_size": {
+				"-1": "[]",
+				"0": "[]",
+				"1": "[{\"id\":\"h\",\"team\":0},{\"id\":\"p2\",\"team\":1}]",
+				"2": "[{\"id\":\"h\",\"team\":0},{\"id\":\"p1\",\"team\":0},{\"id\":\"p2\",\"team\":1}]",
+				"3": "[{\"id\":\"h\",\"team\":0},{\"id\":\"p1\",\"team\":0},{\"id\":\"p2\",\"team\":1}]",
+				"4": "[{\"id\":\"h\",\"team\":0},{\"id\":\"p1\",\"team\":0},{\"id\":\"p2\",\"team\":1}]"
+			},
+			"ints": false,
+			"members": "[{\"id\": \"h\", \"name\": \"HOST\", \"team\": 0, \"slot\": 0}, {\"id\": \"p2\", \"name\": \"TWO\", \"team\": 1, \"slot\": 2}, {\"id\": \"p1\", \"name\": \"ONE\", \"team\": 0, \"slot\": 1}, {\"id\": \"x\", \"name\": \"OUT\", \"team\": -1, \"slot\": 5}, {\"id\": \"\", \"team\": 1, \"slot\": 3}]"
+		},
+		{
+			"by_size": {
+				"-1": "[]",
+				"0": "[]",
+				"1": "[{\"id\":\"h\",\"team\":1},{\"id\":\"d\",\"team\":0}]",
+				"2": "[{\"id\":\"h\",\"team\":1},{\"id\":\"d\",\"team\":0},{\"id\":\"g\",\"team\":0},{\"id\":\"c\",\"team\":1}]",
+				"3": "[{\"id\":\"h\",\"team\":1},{\"id\":\"d\",\"team\":0},{\"id\":\"g\",\"team\":0},{\"id\":\"c\",\"team\":1},{\"id\":\"j\",\"team\":0},{\"id\":\"k\",\"team\":1}]",
+				"4": "[{\"id\":\"h\",\"team\":1},{\"id\":\"d\",\"team\":0},{\"id\":\"g\",\"team\":0},{\"id\":\"c\",\"team\":1},{\"id\":\"j\",\"team\":0},{\"id\":\"k\",\"team\":1},{\"id\":\"b\",\"team\":1},{\"id\":\"i\",\"team\":0}]"
+			},
+			"ints": true,
+			"members": "[{\"id\": \"a\", \"team\": \"1\", \"slot\": \"4\"}, {\"id\": \"b\", \"team\": 1.0, \"slot\": 2.5}, {\"id\": \"c\", \"team\": true, \"slot\": true}, {\"id\": \"d\", \"team\": \"x\", \"slot\": \"x\"}, \"junk\", 7, null, {\"team\": 0, \"slot\": 0}, {\"id\": \"e\", \"team\": 2, \"slot\": 0}, {\"id\": \"f\", \"slot\": 1}, {\"id\": \"g\", \"team\": 0}, {\"id\": \"h\", \"team\": 1, \"slot\": -3}, {\"id\": \"i\", \"team\": 0, \"slot\": 9.9}, {\"id\": \"j\", \"team\": -0.5, \"slot\": 1}, {\"id\": \"k\", \"team\": 1.7, \"slot\": 1}]"
+		},
+		{
+			"by_size": {
+				"-1": "[]",
+				"0": "[]",
+				"1": "[{\"id\":\"h\",\"team\":1},{\"id\":\"d\",\"team\":0}]",
+				"2": "[{\"id\":\"h\",\"team\":1},{\"id\":\"d\",\"team\":0},{\"id\":\"g\",\"team\":0},{\"id\":\"c\",\"team\":1}]",
+				"3": "[{\"id\":\"h\",\"team\":1},{\"id\":\"d\",\"team\":0},{\"id\":\"g\",\"team\":0},{\"id\":\"c\",\"team\":1},{\"id\":\"j\",\"team\":0},{\"id\":\"k\",\"team\":1}]",
+				"4": "[{\"id\":\"h\",\"team\":1},{\"id\":\"d\",\"team\":0},{\"id\":\"g\",\"team\":0},{\"id\":\"c\",\"team\":1},{\"id\":\"j\",\"team\":0},{\"id\":\"k\",\"team\":1},{\"id\":\"b\",\"team\":1},{\"id\":\"i\",\"team\":0}]"
+			},
+			"ints": false,
+			"members": "[{\"id\": \"a\", \"team\": \"1\", \"slot\": \"4\"}, {\"id\": \"b\", \"team\": 1.0, \"slot\": 2.5}, {\"id\": \"c\", \"team\": true, \"slot\": true}, {\"id\": \"d\", \"team\": \"x\", \"slot\": \"x\"}, \"junk\", 7, null, {\"team\": 0, \"slot\": 0}, {\"id\": \"e\", \"team\": 2, \"slot\": 0}, {\"id\": \"f\", \"slot\": 1}, {\"id\": \"g\", \"team\": 0}, {\"id\": \"h\", \"team\": 1, \"slot\": -3}, {\"id\": \"i\", \"team\": 0, \"slot\": 9.9}, {\"id\": \"j\", \"team\": -0.5, \"slot\": 1}, {\"id\": \"k\", \"team\": 1.7, \"slot\": 1}]"
+		},
+		{
+			"by_size": {
+				"-1": "[]",
+				"0": "[]",
+				"1": "[{\"id\":\"c\",\"team\":0},{\"id\":\"f\",\"team\":1}]",
+				"2": "[{\"id\":\"c\",\"team\":0},{\"id\":\"f\",\"team\":1},{\"id\":\"a\",\"team\":0},{\"id\":\"b\",\"team\":1}]",
+				"3": "[{\"id\":\"c\",\"team\":0},{\"id\":\"f\",\"team\":1},{\"id\":\"a\",\"team\":0},{\"id\":\"b\",\"team\":1},{\"id\":\"d\",\"team\":1},{\"id\":\"e\",\"team\":0}]",
+				"4": "[{\"id\":\"c\",\"team\":0},{\"id\":\"f\",\"team\":1},{\"id\":\"a\",\"team\":0},{\"id\":\"b\",\"team\":1},{\"id\":\"d\",\"team\":1},{\"id\":\"e\",\"team\":0},{\"id\":\"g\",\"team\":0}]"
+			},
+			"ints": true,
+			"members": "[{\"id\": \"a\", \"team\": 0, \"slot\": 1}, {\"id\": \"b\", \"team\": 1, \"slot\": 1}, {\"id\": \"c\", \"team\": 0, \"slot\": 0}, {\"id\": \"d\", \"team\": 1, \"slot\": 1}, {\"id\": \"e\", \"team\": 0, \"slot\": 1}, {\"id\": \"f\", \"team\": 1, \"slot\": 0}, {\"id\": \"g\", \"team\": 0, \"slot\": 1}]"
+		},
+		{
+			"by_size": {
+				"-1": "[]",
+				"0": "[]",
+				"1": "[{\"id\":\"c\",\"team\":0},{\"id\":\"f\",\"team\":1}]",
+				"2": "[{\"id\":\"c\",\"team\":0},{\"id\":\"f\",\"team\":1},{\"id\":\"a\",\"team\":0},{\"id\":\"b\",\"team\":1}]",
+				"3": "[{\"id\":\"c\",\"team\":0},{\"id\":\"f\",\"team\":1},{\"id\":\"a\",\"team\":0},{\"id\":\"b\",\"team\":1},{\"id\":\"d\",\"team\":1},{\"id\":\"e\",\"team\":0}]",
+				"4": "[{\"id\":\"c\",\"team\":0},{\"id\":\"f\",\"team\":1},{\"id\":\"a\",\"team\":0},{\"id\":\"b\",\"team\":1},{\"id\":\"d\",\"team\":1},{\"id\":\"e\",\"team\":0},{\"id\":\"g\",\"team\":0}]"
+			},
+			"ints": false,
+			"members": "[{\"id\": \"a\", \"team\": 0, \"slot\": 1}, {\"id\": \"b\", \"team\": 1, \"slot\": 1}, {\"id\": \"c\", \"team\": 0, \"slot\": 0}, {\"id\": \"d\", \"team\": 1, \"slot\": 1}, {\"id\": \"e\", \"team\": 0, \"slot\": 1}, {\"id\": \"f\", \"team\": 1, \"slot\": 0}, {\"id\": \"g\", \"team\": 0, \"slot\": 1}]"
+		},
+		{
+			"by_size": {
+				"-1": "[]",
+				"0": "[]",
+				"1": "[{\"id\":\"b1\",\"team\":0},{\"id\":\"o1\",\"team\":1}]",
+				"2": "[{\"id\":\"b1\",\"team\":0},{\"id\":\"b2\",\"team\":0},{\"id\":\"o1\",\"team\":1},{\"id\":\"o2\",\"team\":1}]",
+				"3": "[{\"id\":\"b1\",\"team\":0},{\"id\":\"b2\",\"team\":0},{\"id\":\"b3\",\"team\":0},{\"id\":\"o1\",\"team\":1},{\"id\":\"o2\",\"team\":1},{\"id\":\"o3\",\"team\":1}]",
+				"4": "[{\"id\":\"b1\",\"team\":0},{\"id\":\"b2\",\"team\":0},{\"id\":\"b3\",\"team\":0},{\"id\":\"b4\",\"team\":0},{\"id\":\"o1\",\"team\":1},{\"id\":\"o2\",\"team\":1},{\"id\":\"o3\",\"team\":1},{\"id\":\"o4\",\"team\":1}]"
+			},
+			"ints": true,
+			"members": "[{\"id\": \"o4\", \"team\": 1, \"slot\": 7}, {\"id\": \"b1\", \"team\": 0, \"slot\": 0}, {\"id\": \"o1\", \"team\": 1, \"slot\": 4}, {\"id\": \"b2\", \"team\": 0, \"slot\": 1}, {\"id\": \"o2\", \"team\": 1, \"slot\": 5}, {\"id\": \"b3\", \"team\": 0, \"slot\": 2}, {\"id\": \"o3\", \"team\": 1, \"slot\": 6}, {\"id\": \"b4\", \"team\": 0, \"slot\": 3}, {\"id\": \"s1\", \"team\": -1, \"slot\": 8}]"
+		},
+		{
+			"by_size": {
+				"-1": "[]",
+				"0": "[]",
+				"1": "[{\"id\":\"b1\",\"team\":0},{\"id\":\"o1\",\"team\":1}]",
+				"2": "[{\"id\":\"b1\",\"team\":0},{\"id\":\"b2\",\"team\":0},{\"id\":\"o1\",\"team\":1},{\"id\":\"o2\",\"team\":1}]",
+				"3": "[{\"id\":\"b1\",\"team\":0},{\"id\":\"b2\",\"team\":0},{\"id\":\"b3\",\"team\":0},{\"id\":\"o1\",\"team\":1},{\"id\":\"o2\",\"team\":1},{\"id\":\"o3\",\"team\":1}]",
+				"4": "[{\"id\":\"b1\",\"team\":0},{\"id\":\"b2\",\"team\":0},{\"id\":\"b3\",\"team\":0},{\"id\":\"b4\",\"team\":0},{\"id\":\"o1\",\"team\":1},{\"id\":\"o2\",\"team\":1},{\"id\":\"o3\",\"team\":1},{\"id\":\"o4\",\"team\":1}]"
+			},
+			"ints": false,
+			"members": "[{\"id\": \"o4\", \"team\": 1, \"slot\": 7}, {\"id\": \"b1\", \"team\": 0, \"slot\": 0}, {\"id\": \"o1\", \"team\": 1, \"slot\": 4}, {\"id\": \"b2\", \"team\": 0, \"slot\": 1}, {\"id\": \"o2\", \"team\": 1, \"slot\": 5}, {\"id\": \"b3\", \"team\": 0, \"slot\": 2}, {\"id\": \"o3\", \"team\": 1, \"slot\": 6}, {\"id\": \"b4\", \"team\": 0, \"slot\": 3}, {\"id\": \"s1\", \"team\": -1, \"slot\": 8}]"
+		},
+		{
+			"by_size": {
+				"-1": "[]",
+				"0": "[]",
+				"1": "[]",
+				"2": "[]",
+				"3": "[]",
+				"4": "[]"
+			},
+			"ints": true,
+			"members": "[]"
+		},
+		{
+			"by_size": {
+				"-1": "[]",
+				"0": "[]",
+				"1": "[]",
+				"2": "[]",
+				"3": "[]",
+				"4": "[]"
+			},
+			"ints": false,
+			"members": "[]"
+		},
+		{
+			"by_size": {
+				"-1": "[]",
+				"0": "[]",
+				"1": "[]",
+				"2": "[]",
+				"3": "[]",
+				"4": "[]"
+			},
+			"ints": true,
+			"members": "[{}]"
+		},
+		{
+			"by_size": {
+				"-1": "[]",
+				"0": "[]",
+				"1": "[]",
+				"2": "[]",
+				"3": "[]",
+				"4": "[]"
+			},
+			"ints": false,
+			"members": "[{}]"
+		},
+		{
+			"by_size": {
+				"-1": "[]",
+				"0": "[]",
+				"1": "[{\"id\":\"solo\",\"team\":0}]",
+				"2": "[{\"id\":\"solo\",\"team\":0}]",
+				"3": "[{\"id\":\"solo\",\"team\":0}]",
+				"4": "[{\"id\":\"solo\",\"team\":0}]"
+			},
+			"ints": true,
+			"members": "[{\"id\": \"solo\", \"team\": 0, \"slot\": 0}]"
+		},
+		{
+			"by_size": {
+				"-1": "[]",
+				"0": "[]",
+				"1": "[{\"id\":\"solo\",\"team\":0}]",
+				"2": "[{\"id\":\"solo\",\"team\":0}]",
+				"3": "[{\"id\":\"solo\",\"team\":0}]",
+				"4": "[{\"id\":\"solo\",\"team\":0}]"
+			},
+			"ints": false,
+			"members": "[{\"id\": \"solo\", \"team\": 0, \"slot\": 0}]"
+		}
+	],
+	"source": "scripts/server_api.gd",
+	"team_of": [
+		{
+			"ints": true,
+			"members": "[{\"id\": \"h\", \"name\": \"HOST\", \"team\": 0, \"slot\": 0}, {\"id\": \"p2\", \"name\": \"TWO\", \"team\": 1, \"slot\": 2}, {\"id\": \"p1\", \"name\": \"ONE\", \"team\": 0, \"slot\": 1}, {\"id\": \"x\", \"name\": \"OUT\", \"team\": -1, \"slot\": 5}, {\"id\": \"\", \"team\": 1, \"slot\": 3}]",
+			"out": {
+				"": -1,
+				"a": -1,
+				"b": -1,
+				"c": -1,
+				"d": -1,
+				"e": -1,
+				"f": -1,
+				"g": -1,
+				"h": 0,
+				"j": -1,
+				"k": -1,
+				"nobody": -1,
+				"p1": 0,
+				"p2": 1,
+				"x": -1
+			}
+		},
+		{
+			"ints": false,
+			"members": "[{\"id\": \"h\", \"name\": \"HOST\", \"team\": 0, \"slot\": 0}, {\"id\": \"p2\", \"name\": \"TWO\", \"team\": 1, \"slot\": 2}, {\"id\": \"p1\", \"name\": \"ONE\", \"team\": 0, \"slot\": 1}, {\"id\": \"x\", \"name\": \"OUT\", \"team\": -1, \"slot\": 5}, {\"id\": \"\", \"team\": 1, \"slot\": 3}]",
+			"out": {
+				"": -1,
+				"a": -1,
+				"b": -1,
+				"c": -1,
+				"d": -1,
+				"e": -1,
+				"f": -1,
+				"g": -1,
+				"h": 0,
+				"j": -1,
+				"k": -1,
+				"nobody": -1,
+				"p1": 0,
+				"p2": 1,
+				"x": -1
+			}
+		},
+		{
+			"ints": true,
+			"members": "[{\"id\": \"a\", \"team\": \"1\", \"slot\": \"4\"}, {\"id\": \"b\", \"team\": 1.0, \"slot\": 2.5}, {\"id\": \"c\", \"team\": true, \"slot\": true}, {\"id\": \"d\", \"team\": \"x\", \"slot\": \"x\"}, \"junk\", 7, null, {\"team\": 0, \"slot\": 0}, {\"id\": \"e\", \"team\": 2, \"slot\": 0}, {\"id\": \"f\", \"slot\": 1}, {\"id\": \"g\", \"team\": 0}, {\"id\": \"h\", \"team\": 1, \"slot\": -3}, {\"id\": \"i\", \"team\": 0, \"slot\": 9.9}, {\"id\": \"j\", \"team\": -0.5, \"slot\": 1}, {\"id\": \"k\", \"team\": 1.7, \"slot\": 1}]",
+			"out": {
+				"": -1,
+				"a": 1,
+				"b": 1,
+				"c": 1,
+				"d": 0,
+				"e": -1,
+				"f": -1,
+				"g": 0,
+				"h": 1,
+				"j": 0,
+				"k": 1,
+				"nobody": -1,
+				"p1": -1,
+				"p2": -1,
+				"x": -1
+			}
+		},
+		{
+			"ints": false,
+			"members": "[{\"id\": \"a\", \"team\": \"1\", \"slot\": \"4\"}, {\"id\": \"b\", \"team\": 1.0, \"slot\": 2.5}, {\"id\": \"c\", \"team\": true, \"slot\": true}, {\"id\": \"d\", \"team\": \"x\", \"slot\": \"x\"}, \"junk\", 7, null, {\"team\": 0, \"slot\": 0}, {\"id\": \"e\", \"team\": 2, \"slot\": 0}, {\"id\": \"f\", \"slot\": 1}, {\"id\": \"g\", \"team\": 0}, {\"id\": \"h\", \"team\": 1, \"slot\": -3}, {\"id\": \"i\", \"team\": 0, \"slot\": 9.9}, {\"id\": \"j\", \"team\": -0.5, \"slot\": 1}, {\"id\": \"k\", \"team\": 1.7, \"slot\": 1}]",
+			"out": {
+				"": -1,
+				"a": 1,
+				"b": 1,
+				"c": 1,
+				"d": 0,
+				"e": -1,
+				"f": -1,
+				"g": 0,
+				"h": 1,
+				"j": 0,
+				"k": 1,
+				"nobody": -1,
+				"p1": -1,
+				"p2": -1,
+				"x": -1
+			}
+		},
+		{
+			"ints": true,
+			"members": "[{\"id\": \"a\", \"team\": 0}, {\"id\": \"a\", \"team\": 1}]",
+			"out": {
+				"": -1,
+				"a": 0,
+				"b": -1,
+				"c": -1,
+				"d": -1,
+				"e": -1,
+				"f": -1,
+				"g": -1,
+				"h": -1,
+				"j": -1,
+				"k": -1,
+				"nobody": -1,
+				"p1": -1,
+				"p2": -1,
+				"x": -1
+			}
+		},
+		{
+			"ints": false,
+			"members": "[{\"id\": \"a\", \"team\": 0}, {\"id\": \"a\", \"team\": 1}]",
+			"out": {
+				"": -1,
+				"a": 0,
+				"b": -1,
+				"c": -1,
+				"d": -1,
+				"e": -1,
+				"f": -1,
+				"g": -1,
+				"h": -1,
+				"j": -1,
+				"k": -1,
+				"nobody": -1,
+				"p1": -1,
+				"p2": -1,
+				"x": -1
+			}
+		},
+		{
+			"ints": true,
+			"members": "[]",
+			"out": {
+				"": -1,
+				"a": -1,
+				"b": -1,
+				"c": -1,
+				"d": -1,
+				"e": -1,
+				"f": -1,
+				"g": -1,
+				"h": -1,
+				"j": -1,
+				"k": -1,
+				"nobody": -1,
+				"p1": -1,
+				"p2": -1,
+				"x": -1
+			}
+		},
+		{
+			"ints": false,
+			"members": "[]",
+			"out": {
+				"": -1,
+				"a": -1,
+				"b": -1,
+				"c": -1,
+				"d": -1,
+				"e": -1,
+				"f": -1,
+				"g": -1,
+				"h": -1,
+				"j": -1,
+				"k": -1,
+				"nobody": -1,
+				"p1": -1,
+				"p2": -1,
+				"x": -1
+			}
+		}
+	],
+	"unpaid_names": [
+		{
+			"ids": "[\"p2\", \"zz\"]",
+			"members": "[{\"id\": \"h\", \"name\": \"HOST\", \"team\": 0}, {\"id\": \"p2\", \"name\": \"TWO\", \"team\": 1}, {\"id\": \"p2\", \"name\": \"TWO AGAIN\"}, {\"id\": \"nn\"}, \"junk\", {\"name\": \"NOID\"}, {\"id\": \"\", \"name\": \"EMPTY\"}]",
+			"out": "TWO AGAIN, PLAYER"
+		},
+		{
+			"ids": "null",
+			"members": "[{\"id\": \"h\", \"name\": \"HOST\", \"team\": 0}, {\"id\": \"p2\", \"name\": \"TWO\", \"team\": 1}, {\"id\": \"p2\", \"name\": \"TWO AGAIN\"}, {\"id\": \"nn\"}, \"junk\", {\"name\": \"NOID\"}, {\"id\": \"\", \"name\": \"EMPTY\"}]",
+			"out": ""
+		},
+		{
+			"ids": "[]",
+			"members": "[{\"id\": \"h\", \"name\": \"HOST\", \"team\": 0}, {\"id\": \"p2\", \"name\": \"TWO\", \"team\": 1}, {\"id\": \"p2\", \"name\": \"TWO AGAIN\"}, {\"id\": \"nn\"}, \"junk\", {\"name\": \"NOID\"}, {\"id\": \"\", \"name\": \"EMPTY\"}]",
+			"out": ""
+		},
+		{
+			"ids": "[\"h\"]",
+			"members": "[{\"id\": \"h\", \"name\": \"HOST\", \"team\": 0}, {\"id\": \"p2\", \"name\": \"TWO\", \"team\": 1}, {\"id\": \"p2\", \"name\": \"TWO AGAIN\"}, {\"id\": \"nn\"}, \"junk\", {\"name\": \"NOID\"}, {\"id\": \"\", \"name\": \"EMPTY\"}]",
+			"out": "HOST"
+		},
+		{
+			"ids": "[\"nn\", \"h\", \"nn\"]",
+			"members": "[{\"id\": \"h\", \"name\": \"HOST\", \"team\": 0}, {\"id\": \"p2\", \"name\": \"TWO\", \"team\": 1}, {\"id\": \"p2\", \"name\": \"TWO AGAIN\"}, {\"id\": \"nn\"}, \"junk\", {\"name\": \"NOID\"}, {\"id\": \"\", \"name\": \"EMPTY\"}]",
+			"out": "PLAYER, HOST, PLAYER"
+		},
+		{
+			"ids": "[\"\", \"x\"]",
+			"members": "[{\"id\": \"h\", \"name\": \"HOST\", \"team\": 0}, {\"id\": \"p2\", \"name\": \"TWO\", \"team\": 1}, {\"id\": \"p2\", \"name\": \"TWO AGAIN\"}, {\"id\": \"nn\"}, \"junk\", {\"name\": \"NOID\"}, {\"id\": \"\", \"name\": \"EMPTY\"}]",
+			"out": "EMPTY, PLAYER"
+		},
+		{
+			"ids": "\"p2\"",
+			"members": "[{\"id\": \"h\", \"name\": \"HOST\", \"team\": 0}, {\"id\": \"p2\", \"name\": \"TWO\", \"team\": 1}, {\"id\": \"p2\", \"name\": \"TWO AGAIN\"}, {\"id\": \"nn\"}, \"junk\", {\"name\": \"NOID\"}, {\"id\": \"\", \"name\": \"EMPTY\"}]",
+			"out": ""
+		},
+		{
+			"ids": "{\"p2\": 1}",
+			"members": "[{\"id\": \"h\", \"name\": \"HOST\", \"team\": 0}, {\"id\": \"p2\", \"name\": \"TWO\", \"team\": 1}, {\"id\": \"p2\", \"name\": \"TWO AGAIN\"}, {\"id\": \"nn\"}, \"junk\", {\"name\": \"NOID\"}, {\"id\": \"\", \"name\": \"EMPTY\"}]",
+			"out": ""
+		},
+		{
+			"ids": "5",
+			"members": "[{\"id\": \"h\", \"name\": \"HOST\", \"team\": 0}, {\"id\": \"p2\", \"name\": \"TWO\", \"team\": 1}, {\"id\": \"p2\", \"name\": \"TWO AGAIN\"}, {\"id\": \"nn\"}, \"junk\", {\"name\": \"NOID\"}, {\"id\": \"\", \"name\": \"EMPTY\"}]",
+			"out": ""
+		},
+		{
+			"ids": "[\"p2\"]",
+			"members": "[]",
+			"out": "PLAYER"
+		},
+		{
+			"ids": "[\"h\", \"h\"]",
+			"members": "[{\"id\": \"h\", \"name\": \"HOST\", \"team\": 0}, {\"id\": \"p2\", \"name\": \"TWO\", \"team\": 1}, {\"id\": \"p2\", \"name\": \"TWO AGAIN\"}, {\"id\": \"nn\"}, \"junk\", {\"name\": \"NOID\"}, {\"id\": \"\", \"name\": \"EMPTY\"}]",
+			"out": "HOST, HOST"
+		},
+		{
+			"ids": "[\"NOID\"]",
+			"members": "[{\"id\": \"h\", \"name\": \"HOST\", \"team\": 0}, {\"id\": \"p2\", \"name\": \"TWO\", \"team\": 1}, {\"id\": \"p2\", \"name\": \"TWO AGAIN\"}, {\"id\": \"nn\"}, \"junk\", {\"name\": \"NOID\"}, {\"id\": \"\", \"name\": \"EMPTY\"}]",
+			"out": "PLAYER"
+		}
+	],
+	"win_team": [
+		{
+			"draw": false,
+			"invalid": false,
+			"out": -1,
+			"team": -1,
+			"won": false
+		},
+		{
+			"draw": false,
+			"invalid": false,
+			"out": 1,
+			"team": 0,
+			"won": false
+		},
+		{
+			"draw": false,
+			"invalid": false,
+			"out": 0,
+			"team": 1,
+			"won": false
+		},
+		{
+			"draw": false,
+			"invalid": false,
+			"out": -1,
+			"team": 2,
+			"won": false
+		},
+		{
+			"draw": false,
+			"invalid": true,
+			"out": -1,
+			"team": -1,
+			"won": false
+		},
+		{
+			"draw": false,
+			"invalid": true,
+			"out": -1,
+			"team": 0,
+			"won": false
+		},
+		{
+			"draw": false,
+			"invalid": true,
+			"out": -1,
+			"team": 1,
+			"won": false
+		},
+		{
+			"draw": false,
+			"invalid": true,
+			"out": -1,
+			"team": 2,
+			"won": false
+		},
+		{
+			"draw": true,
+			"invalid": false,
+			"out": -1,
+			"team": -1,
+			"won": false
+		},
+		{
+			"draw": true,
+			"invalid": false,
+			"out": -1,
+			"team": 0,
+			"won": false
+		},
+		{
+			"draw": true,
+			"invalid": false,
+			"out": -1,
+			"team": 1,
+			"won": false
+		},
+		{
+			"draw": true,
+			"invalid": false,
+			"out": -1,
+			"team": 2,
+			"won": false
+		},
+		{
+			"draw": true,
+			"invalid": true,
+			"out": -1,
+			"team": -1,
+			"won": false
+		},
+		{
+			"draw": true,
+			"invalid": true,
+			"out": -1,
+			"team": 0,
+			"won": false
+		},
+		{
+			"draw": true,
+			"invalid": true,
+			"out": -1,
+			"team": 1,
+			"won": false
+		},
+		{
+			"draw": true,
+			"invalid": true,
+			"out": -1,
+			"team": 2,
+			"won": false
+		},
+		{
+			"draw": false,
+			"invalid": false,
+			"out": -1,
+			"team": -1,
+			"won": true
+		},
+		{
+			"draw": false,
+			"invalid": false,
+			"out": 0,
+			"team": 0,
+			"won": true
+		},
+		{
+			"draw": false,
+			"invalid": false,
+			"out": 1,
+			"team": 1,
+			"won": true
+		},
+		{
+			"draw": false,
+			"invalid": false,
+			"out": -1,
+			"team": 2,
+			"won": true
+		},
+		{
+			"draw": false,
+			"invalid": true,
+			"out": -1,
+			"team": -1,
+			"won": true
+		},
+		{
+			"draw": false,
+			"invalid": true,
+			"out": -1,
+			"team": 0,
+			"won": true
+		},
+		{
+			"draw": false,
+			"invalid": true,
+			"out": -1,
+			"team": 1,
+			"won": true
+		},
+		{
+			"draw": false,
+			"invalid": true,
+			"out": -1,
+			"team": 2,
+			"won": true
+		},
+		{
+			"draw": true,
+			"invalid": false,
+			"out": -1,
+			"team": -1,
+			"won": true
+		},
+		{
+			"draw": true,
+			"invalid": false,
+			"out": -1,
+			"team": 0,
+			"won": true
+		},
+		{
+			"draw": true,
+			"invalid": false,
+			"out": -1,
+			"team": 1,
+			"won": true
+		},
+		{
+			"draw": true,
+			"invalid": false,
+			"out": -1,
+			"team": 2,
+			"won": true
+		},
+		{
+			"draw": true,
+			"invalid": true,
+			"out": -1,
+			"team": -1,
+			"won": true
+		},
+		{
+			"draw": true,
+			"invalid": true,
+			"out": -1,
+			"team": 0,
+			"won": true
+		},
+		{
+			"draw": true,
+			"invalid": true,
+			"out": -1,
+			"team": 1,
+			"won": true
+		},
+		{
+			"draw": true,
+			"invalid": true,
+			"out": -1,
+			"team": 2,
+			"won": true
+		}
+	]
+}

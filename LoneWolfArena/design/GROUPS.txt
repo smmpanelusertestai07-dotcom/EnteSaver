@@ -101,7 +101,7 @@ member speaks in another's name there or silences it with a huge counter. A buil
                                                       that group (NetChat.group_*). Builds before 1.9
                                                       ignore it (no "gchat" case in their match).
 Matchmaking (never retained): ROOT/mm/g<size> ("g2" DUO, "g4" SQUAD), every SEEK_S from each
-searching LEADER (a solo searcher is a leader of 1): {"t":"gseek2","id","pk","m":[[id,name,bundle],..],
+searching LEADER (a solo searcher is a leader of 1): {"t":"gseek3","id","pk","m":[[id,name,bundle],..],
 "saw":[leader id + the word that leader said],"c":its own word,"ts":unix ms,"sig"}. SIGNED (sig over
 Cloud.gseek_text(id, size, m, saw, c, ts) by the key the id is the hash of; "ts" later with each one):
 an unsigned or made-up "gseek" is not heard. "c" is a random word the sender changes every MM_NONCE_S
@@ -112,8 +112,9 @@ before one that does not, and to a unit with a friend or a player this phone kno
 the highest _peer_rank of its members) before one with nobody it knows. A lower unit that hears this one and could make the match from what this one
 hears, but sends no "gmatch" within MM_DECIDE_MS (6 s), is skipped MM_SNUB_MS (20 s, doubled each further
 time, Cloud._mm_snub) and the next lowest decides. Builds up to 1.11.0 say "gseek", unsigned: this build
-does not hear that kind, and they do not hear "gseek2" (they would count its units as found and never be
-matched with them): the two kinds search side by side on the same topic (nobody waits for the other).
+does not hear that kind, and they do not hear this one (they would count its units as found and never be
+matched with them): the kinds search side by side on the same topic (nobody waits for the other).
+Builds 1.12.0 and 1.13.0 say "gseek2" with the gun numbers before (Weapons.NUMBERS_V): no match either.
 The searching leader with the lowest id among those it sees becomes the MATCH HOST: it picks
 units (groups whole, never split) until 2 x size humans fit two teams, then sends each other unit's
 leader a signed "gmatch" (inbox, RSA-wrapped like "ginv"): room, aes, mac, size, roster (slot ->
@@ -122,7 +123,11 @@ group room; every member subscribes the match room and says "join". A unit that 
 host's "gmatch" stops seeking. The host waits up to 15 s for every unit's "gacc"; a missing unit
 is dropped and the host goes back to seeking with what remains.
 Match room (all-human): ROOT/r/<room>, the 1 vs 1 packets, every member a sender. "join" every 1 s
-until the host has heard all; the host then sends "begin" (Arena._net_setup's) to everyone. Events
+until the host has heard all ("join" and the host's "joined" carry "wv": Weapons.NUMBERS_V; a member
+without this build's is LEFT from the start, a host without it means no match: Cloud.same_numbers;
+the host starts as soon as every member that is not LEFT said "join", Cloud._multi_all_in, and when
+other numbers were the reason for no match at all, both sides' lobbies say ANOTHER VERSION as for a
+1 vs 1, Cloud.numbers_clash); the host then sends "begin" (Arena._net_setup's) to everyone. Events
 and states are as today but delivered with the sender id; "bye" from a member = that slot LEFT; the
 host's "bye" or silence = the match ended ("left").
 
@@ -200,6 +205,13 @@ places are roster slots t * NetGroup.per_team(size) .. + NetGroup.places(size, t
   "ask" (ROOT/c/<code>, HMAC with the password's key) -> the host's "rin" carries "sec" =
         RSA(asker pk, gid + aes + mac + size byte) and "rt" = HMAC(password key, "rin" + sec + host);
         a full room answers "rno" {"full": true}; a KICKed id is never answered again.
+        1.14: the ask says the asker's gun numbers "wv" (Weapons.NUMBERS_V) and every answer to such
+        an ask says the host's, signed with it (room_answer_text "|wv<n>"). A host lets in only an
+        ask with its own numbers (an older build's, none, gets "rno" {"full": true}: ROOM IS FULL
+        there), and a player takes only a YES with its own (a YES without them, or a NO with other
+        ones, is join_state "version": ROOM <id>: ITS HOST PLAYS ANOTHER VERSION; no keys taken, a
+        PAID CUSTOM fee comes back as for any room that never started). The room's "groster" says
+        "wv" too: a roster with other numbers, or none, puts the player out alike (a second line).
   then the group room as above ("gjoin", the host's "groster" the only truth) plus
   "gslot"   {t, s}                                 a player asks for an empty place (Cloud.room_take)
   The host's "groster" in a room also carries "rr" = RoomRules.text(room_rules) (the room's rules,
@@ -241,7 +253,8 @@ card's format is 1.10's ("v": 1): both versions list each other's rooms; joining
 above either way (a listed room without a password is asked with the empty password's key), so a
 row that is stale for a moment only ends in ROOM IS FULL or NO ROOM FOUND.
 WHO IS THE HOST (1.11): every player in a room holds the room's keys, so the keys prove nothing
-about who speaks. This version's card says "sv": 2: its host signs (a) its answer to a join ask
+about who speaks. This version's card says "sv": 2 (1.14: 3, the gun numbers at the door above;
+a card below NetRooms.SIGNS is UPDATE, never joined nor paid for): its host signs (a) its answer to a join ask
 (the ask's nonce "an" in the signed text: an old answer cannot be sent again, nobody else can
 answer in the host's place or turn a join away) and (b) what only a host may say in its room:
 "groster", "gkick", "gend", "gstart" ("ct" = the message as text, "sn" = its number, "hs" = the
@@ -251,11 +264,13 @@ nothing of the host's older than it counts on that player's phone; and the other
 version's player signs its join, beat, leave, place change and chat line, and a host of this
 version takes them only signed by the key that player asked with). A join from the
 list is tied to the card's key; a join by a typed ID to the first host whose signed YES verifies.
-The 1 vs 1 START counts from that host only. With 1.10.x: a 1.10.x player joins a room of this
-version as before (it ignores the extra fields; its ask has no nonce and is answered unsigned);
+The 1 vs 1 START counts from that host only. With 1.10.x: a 1.10.x player joined a room of 1.11.0
+to 1.13.0 as before (it ignores the extra fields; its ask has no nonce and is answered unsigned);
 this version does not join a 1.10.x host's room from the list or by QUICK JOIN (the row reads
 UPDATE, a tap says its host must update), because nothing in such a room is provable; by its
-typed ID it still can, and that room then works as in 1.10.x. NOT covered: a player on 1.10.x or
+typed ID it still could up to 1.13.0 (1.14.0 on: that host's YES says no gun numbers, so the join
+ends as ANOTHER VERSION, above, and a 1.10.x player's ask without them gets ROOM IS FULL from a
+host of this version). NOT covered: a player on 1.10.x or
 1.11.0 signs nothing, so another player in the room can still send "gleave", "gslot" or chat in ITS
 name (this version's players are covered, above); and the room password against someone who records
 an ask, or the host's YES to it ("rt" is made with the password's key over parts the relay shows),

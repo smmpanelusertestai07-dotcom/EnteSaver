@@ -1,0 +1,636 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using NUnit.Framework;
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Save;
+
+namespace WolfArena.Game.Tests
+{
+    /// <summary>
+    /// Audio.cs: autoload/audio.gd (pin 19eeff1) and game.gd apply_settings' buses, with Godot 4.7.2's own output
+    /// as the reference. EditMode plays no sound: these check what Audio sets on its sources (clip, loop, pitch,
+    /// volume, stereo pan) against Godot's numbers; Tests/App/AudioLevelTests listens to Unity's mixer.
+    /// </summary>
+    public class AudioTests
+    {
+        /// <summary>assets/audio at pin 19eeff1 (copied to Resources/Audio): every sound the game plays by name.</summary>
+        static readonly string[] GodotSounds =
+        {
+            "ar_shot", "bullet_whiz", "countdown_beep", "countdown_go", "defeat_sting", "dry_click", "explosion",
+            "footstep_1", "footstep_2", "footstep_3", "footstep_4", "grenade_throw", "grunt_1", "grunt_2", "grunt_3",
+            "heal", "heal_done", "hit_body", "hit_head", "hurt", "impact_concrete", "impact_metal", "impact_wood",
+            "intro_sting", "jump", "kill_confirm", "land", "lobby_music", "match_ambience", "match_found",
+            "pistol_shot", "pump", "punch_hit", "punch_swish", "reload_mag", "reload_shell", "sg_shot",
+            "shield_break", "shield_deploy", "smg_shot", "sniper_shot", "ui_back", "ui_click", "ui_invite", "ui_msg",
+            "ui_select", "victory_sting", "weapon_draw",
+        };
+
+        /// <summary>
+        /// Godot 4.7.2's own output: Goldens/Save/audio.json, made by Goldens/Save/make_audio.gd (its header says how):
+        /// a constant mono stream on an AudioStreamPlayer ("plain") and on an AudioStreamPlayer3D set up as play_at sets
+        /// it ("gain": [volume_db, distance, "ahead" or "right", left, right]; "pan": [x, y, z, left, right] at a gain
+        /// of 1), heard from a Camera3D at the origin looking down -Z, each channel over the stream's level.
+        /// </summary>
+        static GDict Golden()
+        {
+            foreach (string start in new[] { Directory.GetCurrentDirectory(), TestContext.CurrentContext.TestDirectory })
+            {
+                if (string.IsNullOrEmpty(start))
+                    continue;
+                for (var d = new DirectoryInfo(start); d != null; d = d.Parent)
+                {
+                    string path = Path.Combine(d.FullName, "Goldens", "Save", "audio.json");
+                    if (File.Exists(path))
+                        return (GDict)GodotJson.ParseString(File.ReadAllText(path, new UTF8Encoding(false, true)));
+                }
+            }
+            throw new FileNotFoundException("no Goldens/Save/audio.json above the working folder or the test assembly");
+        }
+
+        static List<object> Rows(string key) => (List<object>)Golden().Get(key);
+
+        static double Num(List<object> row, int i) => GV.Float(row[i]);
+
+        Audio audio;
+        readonly HashSet<AudioSource> playing = new HashSet<AudioSource>();
+        readonly List<GameObject> made = new List<GameObject>();
+        readonly List<Behaviour> switchedOff = new List<Behaviour>();
+
+        [SetUp]
+        public void SetUp()
+        {
+            playing.Clear();
+            Audio.IsPlaying = s => s != null && playing.Contains(s);
+            audio = Audio.CreateForTests();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            audio.Shutdown();
+            UnityEngine.Object.DestroyImmediate(audio.gameObject);
+            foreach (var go in made)
+                if (go != null)
+                    UnityEngine.Object.DestroyImmediate(go);
+            made.Clear();
+            foreach (var b in switchedOff)
+                if (b != null)
+                    b.enabled = true;
+            switchedOff.Clear();
+            Audio.IsPlaying = Audio.DefaultIsPlaying;
+        }
+
+        Transform Ears(Vector3 position, Quaternion rotation)
+        {
+            var go = new GameObject("ears");
+            made.Add(go);
+            go.transform.SetPositionAndRotation(position, rotation);
+            audio.Listener = go.transform;
+            return go.transform;
+        }
+
+        AudioSource TheOnlyBusyPlayer()
+        {
+            AudioSource found = null;
+            foreach (var p in audio.Players)
+                if (p.clip != null)
+                {
+                    Assert.That(found, Is.Null, "one player has a sound");
+                    found = p;
+                }
+            Assert.That(found, Is.Not.Null, "a player has the sound");
+            return found;
+        }
+
+        [Test]
+        public void EveryGodotSoundLoadsByItsName()
+        {
+            foreach (var name in GodotSounds)
+            {
+                var clip = audio.Stream(name);
+                Assert.That(clip, Is.Not.Null, name);
+                Assert.That(clip.length, Is.GreaterThan(0f), name);
+                Assert.That(clip.frequency, Is.EqualTo(44100), name);
+                Assert.That(clip.channels, Is.EqualTo(name == "lobby_music" ? 2 : 1), name + ": every sound is mono but the music");
+                Assert.That(audio.Stream(name), Is.SameAs(clip), name + " is loaded once");
+            }
+        }
+
+        [Test]
+        public void ASoundThatIsNotThereIsNullAndPlaysNothing()
+        {
+            Assert.That(audio.Stream("no_such_sound"), Is.Null);
+            Assert.That(audio.Stream(null), Is.Null);
+            audio.Play("no_such_sound");
+            foreach (var p in audio.Players)
+                Assert.That(p.clip, Is.Null);
+            var sound = audio.PlayAt("no_such_sound", new GVec3(1f, 0f, 0f));
+            Assert.That(sound.Valid, Is.False, "play_at gives null");
+            Assert.That(audio.Playing3D, Is.EqualTo(0));
+            audio.PlayAmbience("no_such_sound");
+            Assert.That(audio.AmbiencePlayer.clip, Is.Null);
+            audio.PlayMusic("lobby_music");
+            var musicClip = audio.MusicPlayer.clip;
+            audio.PlayMusic("no_such_sound");     // play_music: _music.stop() and nothing else
+            Assert.That(audio.MusicPlayer.clip, Is.SameAs(musicClip));
+            Assert.That(audio.MusicPlayer.isPlaying, Is.False);
+        }
+
+        [Test]
+        public void TheLoopingSoundsLoopAsGodotLoopsTheirStreams()
+        {
+            Assert.That(Audio.LOOPING, Is.EqualTo(new[] { "lobby_music", "match_ambience", "heal" }));
+            foreach (var name in GodotSounds)
+                Assert.That(Audio.Looping(name), Is.EqualTo(Array.IndexOf(Audio.LOOPING, name) >= 0), name);
+            audio.PlayMusic("lobby_music");
+            Assert.That(audio.MusicPlayer.loop, Is.True);
+            audio.PlayAmbience("match_ambience");
+            Assert.That(audio.AmbiencePlayer.loop, Is.True);
+            Assert.That(audio.SourceOf(audio.PlayAt("heal", new GVec3(0f, 0f, -5f))).loop, Is.True);
+            Assert.That(audio.SourceOf(audio.PlayAt("land", new GVec3(0f, 0f, -5f))).loop, Is.False);
+            audio.Play("ui_click");
+            Assert.That(TheOnlyBusyPlayer().loop, Is.False);
+        }
+
+        [Test]
+        public void PlayTakesTheFirstFreePlayerElseARandomOne()
+        {
+            var pool = audio.Players;
+            Assert.That(pool.Count, Is.EqualTo(14));
+            Assert.That(Audio.PickPlayer(pool, 9u), Is.EqualTo(0));
+            playing.Add(pool[0]);
+            playing.Add(pool[1]);
+            playing.Add(pool[3]);
+            Assert.That(Audio.PickPlayer(pool, 9u), Is.EqualTo(2));
+            foreach (var p in pool)
+                playing.Add(p);
+            Assert.That(Audio.PickPlayer(pool, 9u), Is.EqualTo(9), "randi() % 14");
+            Assert.That(Audio.PickPlayer(pool, 14u + 5u), Is.EqualTo(5));
+            Assert.That(Audio.PickPlayer(pool, uint.MaxValue), Is.EqualTo((int)(uint.MaxValue % 14u)));
+
+            // Through Play: a busy player keeps its sound, the next free one takes the new one.
+            playing.Clear();
+            audio.Play("ui_click", -6.0, 1.2);
+            Assert.That(pool[0].clip.name, Is.EqualTo("ui_click"));
+            Assert.That(pool[0].pitch, Is.EqualTo(1.2f));
+            playing.Add(pool[0]);
+            audio.Play("ui_back", -6.0);
+            Assert.That(pool[0].clip.name, Is.EqualTo("ui_click"));
+            Assert.That(pool[1].clip.name, Is.EqualTo("ui_back"));
+            Assert.That(pool[1].pitch, Is.EqualTo(1f));
+            playing.Add(pool[1]);
+            audio.Play("ui_select", -6.0, 0.0);     // Godot refuses pitch_scale 0: the player keeps its own
+            Assert.That(pool[2].pitch, Is.EqualTo(1f));
+        }
+
+        [Test]
+        public void A2DSoundComesOutAtGodotsLevel()
+        {
+            // Godot: a mono stream on an AudioStreamPlayer at volume_db v on bus SFX at s% gives db_to_linear(v) *
+            // s / 100 in each channel; Unity gives UNITY_MONO_CENTRE of a mono source's volume in each.
+            audio.SetBus(Audio.SFX, 90);
+            audio.Play("ui_click", -6.0);
+            var p = TheOnlyBusyPlayer();
+            Assert.That(p.clip.channels, Is.EqualTo(1));
+            Assert.That(p.volume * Audio.UNITY_MONO_CENTRE, Is.EqualTo(Audio.DbToLinear(-6.0) * 0.9).Within(1e-6));
+
+            // 0 dB at 90%: a mono source would need 1.27, more than Unity's 1.0: its stereo copy at 0.9.
+            playing.Add(p);
+            audio.Play("kill_confirm", 0.0);
+            var q = audio.Players[1];
+            var mono = audio.Stream("kill_confirm");
+            Assert.That(q.clip.channels, Is.EqualTo(2), "the stereo copy");
+            Assert.That(q.clip.samples, Is.EqualTo(mono.samples));
+            Assert.That(q.clip.frequency, Is.EqualTo(mono.frequency));
+            Assert.That(q.volume, Is.EqualTo(0.9f).Within(1e-6));
+            var a = new float[mono.samples];
+            var b = new float[mono.samples * 2];
+            Assert.That(mono.GetData(a, 0), Is.True);
+            Assert.That(q.clip.GetData(b, 0), Is.True);
+            for (int i = 0; i < a.Length; i += 97)
+            {
+                Assert.That(b[2 * i], Is.EqualTo(a[i]), "left " + i);
+                Assert.That(b[2 * i + 1], Is.EqualTo(a[i]), "right " + i);
+            }
+            playing.Add(q);
+            audio.Play("kill_confirm", 0.0);
+            Assert.That(audio.Players[2].clip, Is.SameAs(q.clip), "one copy per sound");
+
+            // The stereo music needs nothing: Unity plays a stereo clip at full level in each channel.
+            audio.SetBus(Audio.MUSIC, 45);
+            audio.PlayMusic("lobby_music", -4.0);
+            audio.Tick(5.0);
+            Assert.That(audio.MusicPlayer.volume, Is.EqualTo(Audio.DbToLinear(-4.0) * 0.45).Within(1e-6));
+        }
+
+        /// <summary>
+        /// How close Godot's numbers are: the golden rounds them to 1e-6, and Godot's mixer works in 32-bit floats
+        /// (a few 1e-8 of the level).
+        /// </summary>
+        const double GOLDEN = 1e-6;
+
+        [Test]
+        public void GodotPlaysAMonoSoundAtFullLevelInEachChannel()
+        {
+            // The ground of A2DSoundComesOutAtGodotsLevel: Godot's AudioStreamPlayer, a mono stream at 0 dB.
+            var plain = Rows("plain");
+            Assert.That(Num(plain, 0), Is.EqualTo(1.0).Within(GOLDEN));
+            Assert.That(Num(plain, 1), Is.EqualTo(1.0).Within(GOLDEN));
+        }
+
+        [Test]
+        public void Gain3DIsGodotsOwnOutput()
+        {
+            int rows = 0;
+            foreach (List<object> row in Rows("gain"))
+            {
+                double volumeDb = Num(row, 0), distance = Num(row, 1), left = Num(row, 3), right = Num(row, 4);
+                string where = (string)row[2];
+                string what = where + " at " + distance.ToString(CultureInfo.InvariantCulture) + " m, "
+                    + volumeDb.ToString(CultureInfo.InvariantCulture) + " dB";
+                double gain = Audio.Gain3D(distance, volumeDb, 90.0);
+                Audio.Pan3D(where == "ahead" ? 0.0 : 1.0, out double l, out double r);
+                Assert.That(gain * l, Is.EqualTo(left).Within(GOLDEN), what + ", left");
+                Assert.That(gain * r, Is.EqualTo(right).Within(GOLDEN), what + ", right");
+                rows++;
+            }
+            Assert.That(rows, Is.EqualTo(60));
+            // No max_distance (0): no limit and no fade.
+            Assert.That(Audio.Gain3D(800.0, 0.0, 0.0), Is.EqualTo(Audio.DbToLinear(Audio.LinearToDb(1.0 / (100.0 + Audio.CMP_EPSILON)))).Within(1e-12));
+        }
+
+        [Test]
+        public void TheStereoPanIsGodotsOwnOutput()
+        {
+            // The run's player: 20 m away, unit_size 20, no max_distance: a gain of 1 / (1 + CMP_EPSILON).
+            double gain = Audio.Gain3D(20.0, 0.0, 0.0, 20.0);
+            Assert.That(gain, Is.EqualTo(1.0 / (1.0 + Audio.CMP_EPSILON)).Within(1e-12));
+            int rows = 0;
+            foreach (List<object> row in Rows("pan"))
+            {
+                double x = Num(row, 0), z = Num(row, 2);
+                string what = "direction " + x.ToString(CultureInfo.InvariantCulture) + ", "
+                    + Num(row, 1).ToString(CultureInfo.InvariantCulture) + ", " + z.ToString(CultureInfo.InvariantCulture);
+                // Godot's camera looks down -Z, Unity's down +Z: the sideways part (x) is the same in both.
+                Audio.Pan3D(Audio.Azimuth(x, -z), out double l, out double r);
+                Assert.That(gain * l, Is.EqualTo(Num(row, 3)).Within(GOLDEN), what + ", left");
+                Assert.That(gain * r, Is.EqualTo(Num(row, 4)).Within(GOLDEN), what + ", right");
+                rows++;
+            }
+            Assert.That(rows, Is.EqualTo(19));
+            Assert.That(Audio.Azimuth(0.0, 0.0), Is.EqualTo(0.0), "at the listener: the centre");
+        }
+
+        [Test]
+        public void PlayAtIsHeardFromTheCameraAsGodotHearsIt()
+        {
+            audio.SetBus(Audio.SFX, 100);
+            // A camera at the origin as Godot's at yaw 0 (looking down Godot's -Z, Unity's +Z).
+            var ears = Ears(Vector3.zero, Quaternion.identity);
+            // 8 m to the right in Godot's space: Unity (8, 0, 0).
+            var right = audio.SourceOf(audio.PlayAt("land", new GVec3(8f, 0f, 0f), -9.0, 1.1, 90.0));
+            Assert.That(right.spatialBlend, Is.EqualTo(0f), "Godot's volume and pan are set here");
+            Assert.That(right.pitch, Is.EqualTo(1.1f));
+            Assert.That(right.volume, Is.EqualTo(Audio.Gain3D(8.0, -9.0, 90.0)).Within(1e-6));
+            Assert.That(right.panStereo, Is.EqualTo(0.6f).Within(1e-6));
+            // Godot's -Z (ahead) is Unity's +Z: in the middle; Godot's +Z behind: the middle too.
+            var ahead = audio.SourceOf(audio.PlayAt("land", new GVec3(0f, 0f, -30f), 0.0, 1.0, 90.0));
+            Assert.That(ahead.volume, Is.EqualTo(Audio.Gain3D(30.0, 0.0, 90.0)).Within(1e-6));
+            Assert.That(ahead.panStereo, Is.EqualTo(0f).Within(1e-6));
+            var left = audio.SourceOf(audio.PlayAt("land", new GVec3(-6f, 8f, 0f), 0.0, 1.0, 90.0));
+            Assert.That(left.volume, Is.EqualTo(Audio.Gain3D(10.0, 0.0, 90.0)).Within(1e-6), "6-8-10: the distance counts the height");
+            Assert.That(left.panStereo, Is.EqualTo(-0.6f).Within(1e-6), "the pan does not");
+            // Beyond max_distance: silent.
+            var far = audio.SourceOf(audio.PlayAt("land", new GVec3(0f, 0f, -31f), 0.0, 1.0, 30.0));
+            Assert.That(far.volume, Is.EqualTo(0f));
+
+            // The camera turns a quarter to the right (Unity yaw +90: looking down +X): the right-hand sound is
+            // now ahead and the one ahead on the left. Tick hears them anew.
+            foreach (var s in new[] { right, ahead, left, far })
+                playing.Add(s);
+            ears.rotation = Quaternion.Euler(0f, 90f, 0f);
+            audio.Tick(0.016);
+            Assert.That(right.panStereo, Is.EqualTo(0f).Within(1e-5));
+            Assert.That(ahead.panStereo, Is.EqualTo(-0.6f).Within(1e-5));
+            // The camera moves: the distance follows it.
+            ears.position = new Vector3(8f, 0f, -8f);
+            audio.Tick(0.016);
+            Assert.That(right.volume, Is.EqualTo(Audio.Gain3D(8.0, -9.0, 90.0)).Within(1e-5));
+
+            // The effects' volume: at once, on every 3D sound.
+            audio.SetBus(Audio.SFX, 50);
+            Assert.That(right.volume, Is.EqualTo(Audio.Gain3D(8.0, -9.0, 90.0) * 0.5).Within(1e-5));
+            // Near, started at 0.71 (the effects at 50%) on its mono clip, then turned up while it plays: Godot's +3 dB
+            // (1.41) stops at Unity's 1.0. (A sound louder than 1.0 when it starts plays its stereo copy: the next test.)
+            var near = audio.SourceOf(audio.PlayAt("explosion", new GVec3(8f, 0f, 8f), 4.0, 1.0, 140.0));
+            Assert.That(near.clip.channels, Is.EqualTo(1));
+            audio.SetBus(Audio.SFX, 100);
+            Assert.That(Audio.Gain3D(0.0, 4.0, 140.0), Is.EqualTo(Audio.DbToLinear(3.0)).Within(1e-9));
+            Assert.That(near.volume, Is.EqualTo(1f));
+        }
+
+        /// <summary>Unity's pan of a stereo clip, measured (Tests/App/AudioLevelTests): a balance, each channel on its own side.</summary>
+        static double BalanceLeft(double volume, double pan) => volume * Math.Min(1.0, 1.0 - pan);
+        static double BalanceRight(double volume, double pan) => volume * Math.Min(1.0, 1.0 + pan);
+
+        [Test]
+        public void StereoOutGivesBothChannelsThroughUnitysBalance()
+        {
+            foreach (var lr in new[] { new[] { 0.9, 0.9 }, new[] { 0.95, 0.4 }, new[] { 0.3, 0.85 }, new[] { 1.0, 0.5 }, new[] { 0.62, 0.98 } })
+            {
+                Audio.StereoOut(lr[0], lr[1], out double volume, out double pan);
+                Assert.That(volume, Is.InRange(0.0, 1.0));
+                Assert.That(pan, Is.InRange(-1.0, 1.0));
+                Assert.That(BalanceLeft(volume, pan), Is.EqualTo(lr[0]).Within(1e-12), "left of " + lr[0] + ", " + lr[1]);
+                Assert.That(BalanceRight(volume, pan), Is.EqualTo(lr[1]).Within(1e-12), "right of " + lr[0] + ", " + lr[1]);
+            }
+            Audio.StereoOut(0.0, 0.0, out double v0, out double p0);
+            Assert.That(v0, Is.EqualTo(0.0));
+            Assert.That(p0, Is.EqualTo(0.0));
+            // Past Unity's 1.0 (Godot's near channel of a loud sound at the side): 1.0, the other in Godot's ratio.
+            Audio.StereoOut(0.632, 1.264, out double v1, out double p1);
+            Assert.That(v1, Is.EqualTo(1.0));
+            Assert.That(BalanceRight(v1, p1), Is.EqualTo(1.0).Within(1e-12));
+            Assert.That(BalanceLeft(v1, p1), Is.EqualTo(0.5).Within(1e-12));
+        }
+
+        [Test]
+        public void ALoud3DSoundPlaysItsStereoCopyAtGodotsLevelInEachChannel()
+        {
+            // The player's own reload (fighter.gd: "reload_mag", -4 dB, max_distance 90) heard from player.gd's camera:
+            // 3.25 m behind, 1.82 m above and 0.55 m to the right of the player's feet (3.77 m), the effects at game.gd's
+            // default 90%. Godot's gain is 1.156, more than a mono source's 1.0 (the review of STEP 2e: 1.26 dB lost).
+            audio.SetBus(Audio.SFX, 90);
+            var ears = Ears(Vector3.zero, Quaternion.identity);
+            var feet = new GVec3(-0.55f, -1.82f, -3.25f);
+            double distance = Math.Sqrt(0.55 * 0.55 + 1.82 * 1.82 + 3.25 * 3.25);
+            double sin = -0.55 / Math.Sqrt(0.55 * 0.55 + 3.25 * 3.25);
+            double gain = Audio.Gain3D(distance, -4.0, 90.0) * 0.9;
+            Assert.That(gain, Is.EqualTo(1.156).Within(0.0005));
+            Audio.Pan3D(sin, out double left, out double right);
+            var reload = audio.SourceOf(audio.PlayAt("reload_mag", feet, -4.0));
+            Assert.That(reload.clip.channels, Is.EqualTo(2), "the stereo copy");
+            Assert.That(reload.clip.samples, Is.EqualTo(audio.Stream("reload_mag").samples));
+            Assert.That(BalanceLeft(reload.volume, reload.panStereo), Is.EqualTo(gain * left).Within(1e-5), "Godot's left");
+            Assert.That(BalanceRight(reload.volume, reload.panStereo), Is.EqualTo(gain * right).Within(1e-5), "Godot's right");
+            // One copy per sound, for 2D and 3D alike.
+            audio.Play("reload_mag", 0.0);
+            Assert.That(TheOnlyBusyPlayer().clip, Is.SameAs(reload.clip));
+
+            // A quiet one at the same place (a jump, -9 dB: 0.65) keeps its mono clip and Unity's mono law.
+            var jump = audio.SourceOf(audio.PlayAt("jump", feet, -9.0));
+            Assert.That(jump.clip.channels, Is.EqualTo(1));
+            Assert.That(jump.volume, Is.EqualTo(Audio.Gain3D(distance, -9.0, 90.0) * 0.9).Within(1e-5));
+            Assert.That(jump.panStereo, Is.EqualTo(Audio.PAN_DEPTH * sin).Within(1e-5));
+
+            // An explosion 2 m to the right with every bus at 100%: Godot's right channel is 1.25, its left 0.62. The
+            // right stops at 1.0, the left with it in Godot's ratio (2: the direction kept).
+            audio.SetBus(Audio.SFX, 100);
+            var blast = audio.SourceOf(audio.PlayAt("explosion", new GVec3(2f, 0f, 0f), 4.0, 1.0, 140.0));
+            Assert.That(blast.clip.channels, Is.EqualTo(2));
+            Assert.That(Audio.Gain3D(2.0, 4.0, 140.0) * Math.Sqrt(0.8), Is.GreaterThan(1.2));
+            Assert.That(BalanceRight(blast.volume, blast.panStereo), Is.EqualTo(1.0).Within(1e-6));
+            Assert.That(BalanceLeft(blast.volume, blast.panStereo), Is.EqualTo(0.5).Within(1e-5));
+            // The camera goes 12 m behind it: Tick hears it anew, now below 1.0 in each channel, exactly Godot's.
+            foreach (var s in new[] { reload, jump, blast })
+                playing.Add(s);
+            ears.position = new Vector3(2f, 0f, -12f);
+            audio.Tick(0.016);
+            double far = Audio.Gain3D(12.0, 4.0, 140.0) * Math.Sqrt(0.5);
+            Assert.That(BalanceLeft(blast.volume, blast.panStereo), Is.EqualTo(far).Within(1e-5));
+            Assert.That(BalanceRight(blast.volume, blast.panStereo), Is.EqualTo(far).Within(1e-5));
+        }
+
+        /// <summary>The test scene's own cameras and listeners (and SetUp's listener), off for one test; TearDown puts them back.</summary>
+        void SwitchOffTheScenesEarsAndCameras()
+        {
+            foreach (var c in UnityEngine.Object.FindObjectsByType<Camera>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                if (c.enabled)
+                {
+                    c.enabled = false;
+                    switchedOff.Add(c);
+                }
+            foreach (var l in UnityEngine.Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                if (l.enabled)
+                {
+                    l.enabled = false;
+                    switchedOff.Add(l);
+                }
+        }
+
+        [Test]
+        public void WithoutACameraA3DSoundIsSilent()
+        {
+            SwitchOffTheScenesEarsAndCameras();
+            Assert.That(Camera.main, Is.Null);
+            audio.Listener = null;
+            var src = audio.SourceOf(audio.PlayAt("land", new GVec3(1f, 0f, 0f)));
+            Assert.That(src.volume, Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void A3DSoundIsFreedWhenItEndsAndALoopWhenItsCallerFreesIt()
+        {
+            Ears(Vector3.zero, Quaternion.identity);
+            var land = audio.PlayAt("land", new GVec3(0f, 0f, -4f));
+            var heal = audio.PlayAt("heal", new GVec3(0f, 0f, -4f), -6.0);
+            Assert.That(land.Valid && heal.Valid, Is.True);
+            Assert.That(audio.Playing3D, Is.EqualTo(2));
+            var landSource = audio.SourceOf(land);
+            playing.Add(landSource);
+            audio.Tick(0.016);
+            Assert.That(land.Valid, Is.True, "still playing");
+            playing.Remove(landSource);
+            audio.Tick(0.016);
+            Assert.That(land.Valid, Is.False, "finished: freed (finished.connect(queue_free))");
+            Assert.That(landSource.clip, Is.Null);
+            Assert.That(heal.Valid, Is.True, "the heal loop never finishes on its own");
+            Assert.That(audio.Playing3D, Is.EqualTo(1));
+
+            // fighter.gd _stop_heal_sound: is_instance_valid, then queue_free.
+            var healSource = audio.SourceOf(heal);
+            heal.QueueFree();
+            Assert.That(heal.Valid, Is.False);
+            Assert.That(healSource.clip, Is.Null);
+            Assert.That(audio.Playing3D, Is.EqualTo(0));
+            heal.QueueFree();      // twice: nothing
+
+            // A freed voice is used again; the old handle stays dead and never stops the new sound.
+            var next = audio.PlayAt("jump", new GVec3(0f, 0f, -2f));
+            Assert.That(next.Valid, Is.True);
+            land.QueueFree();
+            heal.QueueFree();
+            Assert.That(next.Valid, Is.True);
+            Assert.That(default(Sound3D).Valid, Is.False);
+            default(Sound3D).QueueFree();
+        }
+
+        [Test]
+        public void TheMusicFadesInFromMinus40DbOver1Point2Seconds()
+        {
+            audio.SetBus(Audio.MUSIC, 100);
+            audio.PlayMusic("lobby_music", -4.0);
+            Assert.That(audio.MusicVolumeDb, Is.EqualTo(-40.0));
+            Assert.That(audio.MusicPlayer.volume, Is.EqualTo((float)Audio.DbToLinear(-40.0)).Within(1e-6));
+            audio.Tick(0.6);
+            Assert.That(audio.MusicVolumeDb, Is.EqualTo(-22.0).Within(1e-9), "linear in dB (Godot's Tween on volume_db)");
+            audio.Tick(0.6);
+            Assert.That(audio.MusicVolumeDb, Is.EqualTo(-4.0));
+            audio.Tick(1.0);
+            Assert.That(audio.MusicVolumeDb, Is.EqualTo(-4.0));
+            Assert.That(audio.MusicPlayer.volume, Is.EqualTo((float)Audio.DbToLinear(-4.0)).Within(1e-6));
+
+            // The same music already playing goes on, at its volume (a later duck still starts from -4 dB).
+            playing.Add(audio.MusicPlayer);
+            audio.PlayMusic("lobby_music", -10.0);
+            Assert.That(audio.MusicVolumeDb, Is.EqualTo(-4.0));
+            audio.DuckMusic(-6.0);
+            audio.Tick(0.4);
+            Assert.That(audio.MusicVolumeDb, Is.EqualTo(-10.0).Within(1e-9));
+
+            // Stopped, it starts again from -40 dB, to its volume with the duck.
+            audio.StopMusic();
+            playing.Remove(audio.MusicPlayer);
+            audio.PlayMusic("lobby_music", -4.0);
+            Assert.That(audio.MusicVolumeDb, Is.EqualTo(-40.0));
+            audio.Tick(1.2);
+            Assert.That(audio.MusicVolumeDb, Is.EqualTo(-10.0).Within(1e-9));
+        }
+
+        [Test]
+        public void DuckMusicGoesFromWhereTheMusicIsOver0Point4Seconds()
+        {
+            audio.PlayMusic("lobby_music", -4.0);
+            audio.Tick(1.2);
+            audio.DuckMusic(-6.0);
+            audio.Tick(0.2);
+            Assert.That(audio.MusicVolumeDb, Is.EqualTo(-7.0).Within(1e-9));
+            audio.Tick(0.2);
+            Assert.That(audio.MusicVolumeDb, Is.EqualTo(-10.0).Within(1e-9));
+            audio.DuckMusic(-6.005);           // within 0.01 dB of the duck: nothing
+            audio.Tick(0.1);
+            Assert.That(audio.MusicVolumeDb, Is.EqualTo(-10.0).Within(1e-9));
+            audio.DuckMusic(0.0);              // back
+            audio.Tick(0.4);
+            Assert.That(audio.MusicVolumeDb, Is.EqualTo(-4.0).Within(1e-9));
+
+            // A duck during the fade-in: from wherever the fade got to, to the ducked volume, in 0.4 s.
+            audio.StopMusic();
+            audio.PlayMusic("lobby_music", -4.0);
+            audio.Tick(0.6);                    // -22 dB
+            audio.DuckMusic(-6.0);
+            audio.Tick(0.2);
+            Assert.That(audio.MusicVolumeDb, Is.EqualTo(-16.0).Within(1e-9));
+            audio.Tick(0.2);
+            Assert.That(audio.MusicVolumeDb, Is.EqualTo(-10.0).Within(1e-9));
+            audio.Tick(1.0);
+            Assert.That(audio.MusicVolumeDb, Is.EqualTo(-10.0).Within(1e-9), "the fade-in is gone (the one tween)");
+        }
+
+        [Test]
+        public void TheAmbienceFadesInFromMinus40DbOver1Point5SecondsOnTheEffectsBus()
+        {
+            audio.SetBus(Audio.SFX, 90);
+            audio.PlayAmbience("match_ambience", -16.0);
+            Assert.That(audio.AmbienceVolumeDb, Is.EqualTo(-40.0));
+            audio.Tick(0.75);
+            Assert.That(audio.AmbienceVolumeDb, Is.EqualTo(-28.0).Within(1e-9));
+            audio.Tick(0.75);
+            Assert.That(audio.AmbienceVolumeDb, Is.EqualTo(-16.0));
+            Assert.That(audio.AmbiencePlayer.clip.channels, Is.EqualTo(1));
+            Assert.That(audio.AmbiencePlayer.volume * Audio.UNITY_MONO_CENTRE, Is.EqualTo(Audio.DbToLinear(-16.0) * 0.9).Within(1e-6));
+            audio.SetBus(Audio.SFX, 45);
+            Assert.That(audio.AmbiencePlayer.volume * Audio.UNITY_MONO_CENTRE, Is.EqualTo(Audio.DbToLinear(-16.0) * 0.45).Within(1e-6));
+            // A second play_ambience starts its own fade from -40 dB (the later tween wins).
+            audio.PlayAmbience("match_ambience", -10.0);
+            Assert.That(audio.AmbienceVolumeDb, Is.EqualTo(-40.0));
+            audio.Tick(1.5);
+            Assert.That(audio.AmbienceVolumeDb, Is.EqualTo(-10.0));
+            audio.StopAmbience();
+            Assert.That(audio.AmbiencePlayer.isPlaying, Is.False);
+        }
+
+        [Test]
+        public void TheBusesAreGameGdApplySettings()
+        {
+            Assert.That(Audio.BusGainFor(100), Is.EqualTo(1.0).Within(1e-12));
+            Assert.That(Audio.BusGainFor(90), Is.EqualTo(0.9).Within(1e-12));
+            Assert.That(Audio.BusGainFor(45), Is.EqualTo(0.45).Within(1e-12));
+            Assert.That(Audio.BusGainFor(0), Is.EqualTo(0.0), "muted");
+            Assert.That(Audio.BusGainFor(0.1), Is.EqualTo(0.0), "0.001 and less: muted");
+            Assert.That(Audio.BusGainFor(0.2), Is.EqualTo(0.002).Within(1e-12));
+            Assert.That(Audio.BusGainFor(150), Is.EqualTo(1.0).Within(1e-12), "clamped");
+            Assert.That(Audio.BusGainFor(-5), Is.EqualTo(0.0));
+            Assert.That(Audio.BusGainFor(double.NaN), Is.EqualTo(0.001).Within(1e-12), "Godot's maxf(NaN, 0.001)");
+
+            // A new install's settings (game.gd DEFAULT_SETTINGS: vol_music 45, vol_sfx 90, vol_voice 80).
+            var settings = new GDict();
+            foreach (var kv in GameState.DEFAULT_SETTINGS)
+                settings[kv.Key] = kv.Value;
+            audio.SetBus(Audio.MASTER, 30);
+            audio.ApplySettings(settings);
+            Assert.That(audio.BusGain(Audio.MASTER), Is.EqualTo(1.0).Within(1e-12), "no master volume since version 6");
+            Assert.That(audio.BusGain(Audio.MUSIC), Is.EqualTo(0.45).Within(1e-12));
+            Assert.That(audio.BusGain(Audio.SFX), Is.EqualTo(0.9).Within(1e-12));
+            Assert.That(audio.BusGain(Audio.VOICE), Is.EqualTo(0.8).Within(1e-12));
+            Assert.That(audio.BusGain("Nope"), Is.EqualTo(0.0));
+            audio.SetBus("Nope", 10);                      // get_bus_index -1: nothing
+            Assert.That(audio.BusGain(Audio.SFX), Is.EqualTo(0.9).Within(1e-12));
+
+            // A setting that is not there leaves its bus; a float works as Godot's float(percent).
+            var some = new GDict();
+            some["vol_sfx"] = 12.5;
+            audio.ApplySettings(some);
+            Assert.That(audio.BusGain(Audio.SFX), Is.EqualTo(0.125).Within(1e-12));
+            Assert.That(audio.BusGain(Audio.MUSIC), Is.EqualTo(0.45).Within(1e-12));
+
+            // A sound playing follows its bus at once; the music its own.
+            audio.ApplySettings(settings);
+            audio.Play("ui_select", -4.0);
+            var p = TheOnlyBusyPlayer();
+            audio.PlayMusic("lobby_music", -4.0);
+            audio.Tick(2.0);
+            var sfx = new GDict();
+            sfx["vol_sfx"] = 30L;
+            sfx["vol_music"] = 0L;
+            audio.ApplySettings(sfx);
+            Assert.That(p.volume * Audio.UNITY_MONO_CENTRE, Is.EqualTo(Audio.DbToLinear(-4.0) * 0.3).Within(1e-6));
+            Assert.That(audio.MusicPlayer.volume, Is.EqualTo(0f), "Music at 0: muted");
+        }
+
+        [Test]
+        public void TheAppHearsThroughThisListenerUnlessASceneBringsOne()
+        {
+            SwitchOffTheScenesEarsAndCameras();
+            var alone = Audio.CreateForTests();
+            Audio second = null;
+            try
+            {
+                Assert.That(alone.Ears3D, Is.Not.Null);
+                Assert.That(alone.Ears3D.transform.parent, Is.SameAs(alone.transform), "it goes where the Audio goes");
+                Assert.That(alone.Ears3D.GetComponent<AudioSource>(), Is.Null,
+                    "on an object of its own: a filter that hears the mix (OnAudioFilterRead) can sit beside it");
+                Assert.That(alone.Ears3D.enabled, Is.True, "no other listener: this one hears");
+                alone.Ears3D.enabled = false;
+                var scene = new GameObject("a scene's camera");
+                made.Add(scene);
+                scene.AddComponent<AudioListener>();
+                second = Audio.CreateForTests();
+                Assert.That(second.Ears3D.enabled, Is.False, "the scene has one: Unity warns at two");
+            }
+            finally
+            {
+                foreach (var a in new[] { alone, second })
+                    if (a != null)
+                    {
+                        a.Shutdown();
+                        UnityEngine.Object.DestroyImmediate(a.gameObject);
+                    }
+            }
+        }
+    }
+}

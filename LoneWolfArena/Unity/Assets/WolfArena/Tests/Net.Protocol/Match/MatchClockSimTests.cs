@@ -569,6 +569,93 @@ namespace WolfArena.Net.Protocol.Tests.Match
             }
         }
 
+        // --- a line that stalls one way or both ---------------------------------------------------------------------
+
+        /// The ways of the line that stall: up (the phone's INPUTs and PINGs wait), down (the room's snapshots and
+        /// PONGs wait), or both; for 0.5, 2, 5, 9.5 and 15 s.
+        static IEnumerable<TestCaseData> LineStalls()
+        {
+            foreach (string way in new[] { "up", "down", "both" })
+                foreach (double seconds in new[] { 0.5, 2, 5, 9.5, 15 })
+                    yield return new TestCaseData(way, seconds);
+        }
+
+        /// The ticks the phone sent in each whole second of [from, to): the fewest and the most.
+        static void TicksASecond(SimPhone p, double from, double to, out long least, out long most)
+        {
+            least = long.MaxValue;
+            most = 0;
+            for (double t = from; t + 1000 <= to; t += 1000)
+            {
+                long n = 0;
+                for (int i = 0; i < p.SentAt.Count; i++)
+                    if (p.SentAt[i] >= t && p.SentAt[i] < t + 1000) n += p.SentCount[i];
+                least = Math.Min(least, n);
+                most = Math.Max(most, n);
+            }
+        }
+
+        static void PrintStall(string name, SimMatch m, double until)
+        {
+            Print(name, m, Look(m, until - 1000, until + 1000));
+            Print(name, m, Look(m, until + 1000, until + 12000));
+            TicksASecond(m.Phone, until + 1000, until + 12000, out long least, out long most);
+            SimPhone p = m.Phone;
+            MatchClock c = p.Clock;
+            TestContext.WriteLine(name + ": ticks sent a second from 1 s after the line came back " + S(least) + " .. " + S(most)
+                + ", sockets the phone cut " + S(p.Cuts) + ", KICK IDLE read " + S(p.KicksRead) + ", WELCOMEs " + S(m.Room.Welcomes)
+                + " | clock: PONGs held " + S(c.PongsHeld) + ", holds " + S(c.Holds) + ", lowest round trip " + F(c.RttLowMs, "0.0") + " ms");
+        }
+
+        /// The line stalls one way or both from 20 s, then lets everything through at once. The phone goes on at the
+        /// room's pace: it sends no tick early, its ticks are on time again within a second of the line coming back,
+        /// and it sends them at 60 a second (2 % either way, an INPUT more or less in a second); D stays the room's
+        /// through every new socket (the phone cuts a socket the room is silent on for 5 s, and the room closes one it
+        /// hears nothing on for 10 s: each time a new one with the same ticket).
+        [TestCaseSource(nameof(LineStalls))]
+        public void AStalledLineKeepsTheRoomsPace(string way, double seconds)
+        {
+            const double from = 20000;
+            double until = from + seconds * 1000;
+            var m = new SimMatch(21, 2, 40, 40, 10);
+            m.Phone.Freeze(way != "down", way != "up", from, until);
+            m.RunUntil(until + 12000);
+            string name = "1v1, the line's way " + way + " stalled " + F(seconds, "0.#") + " s";
+            PrintStall(name, m, until);
+            Assert.That(m.Room.Early, Is.EqualTo(0), "early ticks");
+            Window back = Look(m, until + 1000, until + 12000);
+            Assert.That(back.OnTimeShare, Is.AtLeast(0.999), "on time from a second after the line came back");
+            TicksASecond(m.Phone, until + 1000, until + 12000, out long least, out long most);
+            Assert.That(least, Is.AtLeast(56), "ticks sent a second");
+            Assert.That(most, Is.AtMost(64), "ticks sent a second");
+            Assert.That(m.Room.WelcomeD, Is.All.EqualTo(m.Room.WelcomeD[0]), "every WELCOME gives the same D");
+            Assert.That(Look(m, 3000, from).OnTimeShare, Is.AtLeast(0.999));
+            Honest(m);
+        }
+
+        /// The line stalls just as the WELCOME was read: the socket's first PONGs wait on it. The run starts with the
+        /// first PONG that measures the line, at the room's pace.
+        [TestCase("up", 2.0)]
+        [TestCase("up", 9.5)]
+        [TestCase("down", 2.0)]
+        [TestCase("both", 2.0)]
+        public void ALineThatStallsAtTheStartKeepsTheRoomsPace(string way, double seconds)
+        {
+            var m = new SimMatch(22, 2, 40, 40, 10);
+            while (m.Phone.Welcomes == 0) m.RunUntil(m.Loop.Now + 1);
+            double from = m.Loop.Now, until = from + seconds * 1000;
+            m.Phone.Freeze(way != "down", way != "up", from, until);
+            m.RunUntil(until + 12000);
+            string name = "1v1, the line's way " + way + " stalled " + F(seconds, "0.#") + " s from the WELCOME";
+            PrintStall(name, m, until);
+            Assert.That(m.Room.Early, Is.EqualTo(0), "early ticks");
+            Assert.That(Look(m, until + 1000, until + 12000).OnTimeShare, Is.AtLeast(0.999), "on time from a second after the line came back");
+            TicksASecond(m.Phone, until + 1000, until + 12000, out long least, out long most);
+            Assert.That(least, Is.AtLeast(56), "ticks sent a second");
+            Assert.That(most, Is.AtMost(64), "ticks sent a second");
+            Honest(m);
+        }
+
         [Test]
         public void ThePhonesClockPassing32BitsOfMsChangesNothing()
         {

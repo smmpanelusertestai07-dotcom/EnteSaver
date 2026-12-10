@@ -32,8 +32,9 @@ const GLYPH_SCALE := {
 	"medkit": 0.52, "wall": 0.54, "grenade": 0.62, "settings": 0.56, "freelook": 0.56, "reload": 0.4, "swap": 0.5,
 	"repick": 0.78,
 }
+## (and every gun's own icon, Weapons.icons())
 const EXTRA_ICONS := ["v_fist", "v_mag", "v_headshot", "v_helmet", "v_vest", "v_zone", "badge_elim", "v_tick", "v_scope_on",
-	"weapon_ar", "weapon_smg", "weapon_sg", "weapon_sg_lever", "weapon_pistol", "weapon_sidearm", "weapon_sniper", "v_skull", "v_splat"]
+	"v_skull", "v_splat"]
 const SHORT_LABELS := {"settings": "MENU", "fire_l": "L FIRE"}
 const LEFT_FIRE_OFF := 2           # setting left_fire: 0 always, 1 while aiming, 2 off
 const DMG_LIFE := 0.7
@@ -140,7 +141,7 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if layout.is_empty():
 		reload_layout()
-	HudDraw.preload_icons(GLYPHS.values() + GLYPH_FALLBACK.values() + EXTRA_ICONS)
+	HudDraw.preload_icons(GLYPHS.values() + GLYPH_FALLBACK.values() + EXTRA_ICONS + Weapons.icons())
 	minimap = HudMinimap.new()
 	minimap.name = "Minimap"
 	minimap.hud = self

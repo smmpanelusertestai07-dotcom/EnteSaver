@@ -1,0 +1,1233 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Save;
+
+namespace WolfArena.UI.Tests
+{
+    /// <summary>
+    /// LOADING's boot screen (scripts/loading.gd, pin 19eeff1) against Goldens/UI/loading.json: the constants, the
+    /// percent text and the progress steps; the five boot timelines frame by frame (the shown progress, the line's
+    /// texts, when the load counts as done and when the screen goes on through the scene flow, the timeout on a
+    /// FakeClock); the screen's tree at two sizes, the logo's place and the progress line's drawing; the boot
+    /// loads' list against the game's files, their weighting, the cache, and each file loading by its name.
+    /// </summary>
+    public class LoadingTests
+    {
+        UiFonts fonts;
+        FakeClock clock;
+        FakeSceneFlow flow;
+        FakeLog log;
+
+        [SetUp]
+        public void RegisterTheServices()
+        {
+            Services.Reset();
+            fonts = new UiFonts();
+            clock = new FakeClock();
+            flow = new FakeSceneFlow();
+            log = new FakeLog();
+            Services.Register<IUiFonts>(fonts);
+            Services.Register<IClock>(clock);
+            Services.Register<ISceneFlow>(flow);
+            Services.Register<ILog>(log);
+            Loading.ResetMarksForTests();
+            Loading.HoldForTest = false;
+            UiKit.MarginsForTest = new Vector2(-1f, -1f);
+            IntroSting.AutomatedRun = true;      // an automated run: no studio mark unless a test shows it
+            IntroSting.ShowForTest = false;
+            CarryOver.ResetForTests();          // no save this run could not read (another test's lines would hold the cut)
+            CarryOverNotice.ResetForTests();
+        }
+
+        [TearDown]
+        public void DropTheServices()
+        {
+            Loading.HoldForTest = false;
+            IntroSting.AutomatedRun = false;
+            IntroSting.ShowForTest = false;
+            Loading.ResetMarksForTests();
+            CarryOver.ResetForTests();
+            CarryOverNotice.ResetForTests();
+            Services.Reset();
+            fonts.Dispose();
+            var cache = GameObject.Find(LoadingCache.NAME);
+            if (cache != null)
+                UnityEngine.Object.DestroyImmediate(cache);
+        }
+
+        static Dictionary<string, object> golden;
+
+        static Dictionary<string, object> L() => golden ??= Golden.Load("loading.json");
+
+        static List<string> Strings(object o)
+        {
+            var list = new List<string>();
+            foreach (var s in Golden.List(o))
+                list.Add((string)s);
+            return list;
+        }
+
+        /// <summary>The boot loads as the screen sees them: the share in that the test gives each frame.</summary>
+        sealed class FakeBootLoads : IBootLoads
+        {
+            public double Goal;
+            public int Kept = 74;
+            public int Pending;
+            public int Starts, Polls, Finishes;
+
+            public void Start() => Starts++;
+
+            public double Poll()
+            {
+                Polls++;
+                return Goal;
+            }
+
+            public void Finish(out int kept, out int pending)
+            {
+                Finishes++;
+                kept = Kept;
+                pending = Pending;
+            }
+        }
+
+        Loading Boot(IBootLoads loads, float w = 1280f, float h = 720f)
+        {
+            var view = new Loading();
+            view.Ready(loads, new Vector2(w, h));
+            return view;
+        }
+
+        /// <summary>The "[LoneWolf] ..." lines (game.gd mark) the screen logged.</summary>
+        List<string> Marks()
+        {
+            var marks = new List<string>();
+            foreach (var line in log.Lines)
+                if (line.StartsWith("[LoneWolf] ", StringComparison.Ordinal))
+                    marks.Add(line);
+            return marks;
+        }
+
+        // ------------------------------------------------------------------ constants and numbers
+
+        [Test]
+        public void TheConstantsAreLoadingGds()
+        {
+            var c = Golden.Obj(L()["constants"]);
+            var numbers = new Dictionary<string, double>
+            {
+                ["TIMEOUT_S"] = Loading.TIMEOUT_S, ["LOADING_S"] = Loading.LOADING_S, ["VISIBLE_MIN"] = Loading.VISIBLE_MIN,
+                ["STATUS_S"] = Loading.STATUS_S, ["MATCH_MIN_S"] = Loading.MATCH_MIN_S, ["MATCH_MAX_S"] = Loading.MATCH_MAX_S,
+                ["BAR_X"] = Loading.BAR_X, ["BAR_W"] = Loading.BAR_W, ["BAR_Y"] = Loading.BAR_Y,
+                ["MATCH_BAR_Y"] = Loading.MATCH_BAR_Y, ["MATCH_BAR_W"] = Loading.MATCH_BAR_W, ["TRACK"] = Loading.TRACK,
+                ["FILL"] = Loading.FILL, ["SHOWN_MAX"] = Loading.SHOWN_MAX, ["BOOT_RATE"] = Loading.BOOT_RATE,
+                ["BOOT_DONE"] = Loading.BOOT_DONE, ["LOGO_W"] = Loading.LOGO_W, ["LOGO_MAX_H"] = Loading.LOGO_MAX_H,
+                ["LOGO_RIGHT"] = Loading.LOGO_RIGHT, ["LOGO_TOP"] = Loading.LOGO_TOP,
+            };
+            foreach (var pair in numbers)
+                Assert.That(pair.Value, Is.EqualTo(Golden.Num(c[pair.Key])), pair.Key);
+            Assert.That(Loading.LAST_STATUS, Is.EqualTo((string)c["LAST_STATUS"]), "LAST_STATUS");
+            Assert.That(Loading.PROPS, Is.EqualTo(Strings(c["PROPS"])), "PROPS");
+            Assert.That(Loading.TIPS, Is.EqualTo(Strings(c["TIPS"])), "TIPS");
+            // TOPICS is the match card's (its teaching cards), which comes with the lobby's mode dialogs.
+            var known = new HashSet<string>(numbers.Keys, StringComparer.Ordinal) { "LAST_STATUS", "PROPS", "TIPS", "TOPICS" };
+            foreach (var key in c.Keys)
+                Assert.That(known.Contains(key), Is.True, "loading.gd has a constant the port does not check: " + key);
+        }
+
+        [Test]
+        public void ThePercentAndTheProgressStepsAreLoadingGds()
+        {
+            foreach (var o in Golden.List(L()["pct_text"]))
+            {
+                var a = Golden.List(o);
+                Assert.That(Loading.PctText(Golden.Num(a[0])), Is.EqualTo((string)a[1]), "pct_text(" + Golden.Num(a[0]).ToString("R", CultureInfo.InvariantCulture) + ")");
+            }
+            foreach (var o in Golden.List(L()["step_progress"]))
+            {
+                var a = Golden.List(o);
+                Assert.That(Loading.StepProgress(Golden.Num(a[0]), Golden.Num(a[1]), Golden.Num(a[2]), Golden.Num(a[3])),
+                    Is.EqualTo(Golden.Num(a[4])), "step_progress" + Args(a, 4));
+            }
+            foreach (var o in Golden.List(L()["boot_step"]))
+            {
+                var a = Golden.List(o);
+                Assert.That(Loading.BootStep(Golden.Num(a[0]), Golden.Num(a[1]), Golden.Num(a[2]), Golden.Num(a[3])),
+                    Is.EqualTo(Golden.Num(a[4])), "boot_step" + Args(a, 4));
+            }
+            foreach (var o in Golden.List(L()["boot_complete"]))
+            {
+                var a = Golden.List(o);
+                Assert.That(Loading.BootComplete(Golden.Num(a[0]), Golden.Num(a[1]), Golden.Num(a[2])), Is.EqualTo((bool)a[3]),
+                    "boot_complete" + Args(a, 3));
+            }
+            foreach (var o in Golden.List(L()["boot_text"]))
+            {
+                var a = Golden.List(o);
+                Assert.That(Loading.BootText(Golden.Num(a[0]), Golden.Num(a[1]), (bool)a[2]), Is.EqualTo((string)a[3]),
+                    "boot_text" + Args(a, 3));
+            }
+        }
+
+        static string Args(List<object> a, int n)
+        {
+            var parts = new List<string>();
+            for (int i = 0; i < n; i++)
+                parts.Add(a[i] is double d ? d.ToString("R", CultureInfo.InvariantCulture) : Convert.ToString(a[i], CultureInfo.InvariantCulture));
+            return "(" + string.Join(", ", parts) + ")";
+        }
+
+        // ------------------------------------------------------------------ the boot, frame by frame
+
+        static readonly string[] TIMELINES =
+        {
+            "warm: the files in at once",
+            "cold: the files in at 2.6 s",
+            "run_tests.gd: a load that reports a little less now and then, in at 2.0 s",
+            "timeout: the files never all in",
+            "no mark (an automated run's timing)",
+        };
+
+        [Test]
+        public void TheGoldenHasTheseTimelines()
+        {
+            Assert.That(Golden.Obj(L()["boot_timelines"]).Keys, Is.EquivalentTo(TIMELINES));
+        }
+
+        /// <summary>
+        /// _process_boot as make_ui.gd's _sim_boot runs it: frame k at launch time t (k dt, the mark over the first
+        /// mark_len seconds: IntroSting.playing is not (t >= mark_len)), the loads at the golden's goal for that
+        /// frame, the real-time clock at t (the timeout counts launch time). Each frame's shown progress is the
+        /// golden's to the last bit; the line's text changes on the golden's frames; the load counts as done (or
+        /// times out) and the screen goes on (ISceneFlow.GotoLogin, once) on its frames; the marks are game.gd's.
+        /// </summary>
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        public void TheBootRunsAsLoadingGdFrameByFrame(int which)
+        {
+            string name = TIMELINES[which];
+            var tl = Golden.Obj(Golden.Obj(L()["boot_timelines"])[name]);
+            double dt = Golden.Num(tl["dt"]), markLen = Golden.Num(tl["mark_len"]);
+            var goals = Golden.List(tl["goal"]);
+            var shown = Golden.List(tl["shown"]);
+            var ev = Golden.Obj(tl["events"]);
+            bool timedOut = (bool)ev["timed_out"];
+            var expectedTexts = new List<string>();
+            foreach (var o in Golden.List(tl["texts"]))
+            {
+                var a = Golden.List(o);
+                expectedTexts.Add(Golden.I(a[0]).ToString(CultureInfo.InvariantCulture) + " " + (string)a[1]);
+            }
+
+            var loads = new FakeBootLoads { Pending = timedOut ? 5 : 0 };
+            double t = 0.0;
+            clock.Ms = 0;
+            var view = new Loading();
+            view.MarkPlaying = () => !(t >= markLen);
+            view.Ready(loads, new Vector2(1280f, 720f));
+            Assert.That(loads.Starts, Is.EqualTo(1), "the loads start with the screen");
+            Assert.That(Marks(), Is.EqualTo(new[] { "[LoneWolf] boot screen" }));
+
+            var texts = new List<string>();
+            string last = "";
+            int doneFrame = -1, leaveFrame = -1;
+            double doneT = 0.0;
+            for (int k = 1; k <= goals.Count; k++)
+            {
+                t += dt;
+                clock.Ms = (long)Math.Ceiling(t * 1000.0);
+                loads.Goal = Golden.Num(goals[k - 1]);
+                view.Process(dt);
+                Assert.That(view.Progress, Is.EqualTo(Golden.Num(shown[k - 1])), name + ": the shown progress at frame " + k);
+                if (!string.Equals(view.Text.text, last, StringComparison.Ordinal))
+                {
+                    last = view.Text.text;
+                    texts.Add(k.ToString(CultureInfo.InvariantCulture) + " " + last);
+                }
+                if (view.Done && doneFrame < 0)
+                {
+                    doneFrame = k;
+                    doneT = t;
+                }
+                if (flow.Calls.Count > 0 && leaveFrame < 0)
+                {
+                    leaveFrame = k;
+                    Assert.That(view.Leaving, Is.True, name + ": leaving");
+                }
+                else if (leaveFrame < 0)
+                {
+                    Assert.That(view.Leaving, Is.False, name + ": not leaving yet at frame " + k);
+                }
+            }
+            Assert.That(texts, Is.EqualTo(expectedTexts), name + ": the line's texts, by frame");
+            Assert.That(doneFrame, Is.EqualTo(Golden.I(ev["done_frame"])), name + ": the frame the load counts as done");
+            Assert.That(leaveFrame, Is.EqualTo(Golden.I(ev["leave_frame"])), name + ": the frame the screen goes on");
+            Assert.That(t, Is.EqualTo(Golden.Num(ev["leave_t"])), name + ": the launch time it goes on at");
+            Assert.That(loads.Polls, Is.EqualTo(doneFrame), name + ": polled each frame until done, then no more");
+            Assert.That(loads.Finishes, Is.EqualTo(1), name + ": _finish_boot once");
+
+            var marks = new List<string> { "[LoneWolf] boot screen" };
+            if (timedOut)
+            {
+                marks.Add("[LoneWolf] boot timeout");
+                marks.Add("[LoneWolf] boot timeout: 5 files still loading");
+            }
+            else
+            {
+                marks.Add("[LoneWolf] boot loaded 74 files in " + doneT.ToString("0.0", CultureInfo.InvariantCulture) + "s");
+            }
+            Assert.That(Marks(), Is.EqualTo(marks), name + ": game.gd's marks");
+
+            // After the cut the screen does nothing more (the next scene replaces it).
+            double progress = view.Progress;
+            for (int k = 0; k < 120; k++)
+            {
+                t += dt;
+                clock.Ms = (long)Math.Ceiling(t * 1000.0);
+                view.Process(dt);
+            }
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_login" }), name + ": game.gd goto_login, once");
+            Assert.That(view.Progress, Is.EqualTo(progress), name + ": the bar stays");
+            Assert.That(view.Text.text, Is.EqualTo(Loading.LAST_STATUS), name);
+            Assert.That(loads.Polls, Is.EqualTo(doneFrame), name);
+        }
+
+        /// <summary>
+        /// tests/run_tests.gd _test_start_screens, its boot half, through the screen itself (the studio mark over
+        /// the launch's first IntroSting.LENGTH seconds): a load that reports a little less now and then (the
+        /// files in at 2.0 s) reads LOADING..., then a percent that never runs back and never 100, then the last
+        /// status; a warm start (the files already in) and a cold one (2.6 s) leave the screen no later than
+        /// 1.11.0's boot did (its 2.4 s sting and floor, rate 6 to 0.985, a 0.4 s fade out), and not before the
+        /// mark and VISIBLE_MIN.
+        /// </summary>
+        [Test]
+        public void TheBootReadsLoadingThenAPercentThatNeverRunsBack()
+        {
+            double markLen = Golden.Num(Golden.Obj(L()["intro_sting"])["LENGTH"]);
+            const double dt = 1.0 / 60.0;
+            var loads = new FakeBootLoads();
+            double t = 0.0;
+            var view = new Loading { MarkPlaying = () => !(t >= markLen) };
+            view.Ready(loads, new Vector2(1280f, 720f));
+            var texts = new List<string>();
+            int last = -1;
+            bool back = false;
+            while (t < 8.0 && !view.Done)
+            {
+                t += dt;
+                clock.Ms = (long)Math.Ceiling(t * 1000.0);
+                loads.Goal = Math.Min(1.0, t / 2.0) - ((int)(t * 10.0) % 3 == 0 && t < 2.0 ? 0.05 : 0.0);
+                view.Process(dt);
+                if (view.Done)
+                    break;
+                string line = view.Text.text;
+                if (line.EndsWith("%", StringComparison.Ordinal))
+                {
+                    int pct = int.Parse(line.Substring(0, line.Length - 1), CultureInfo.InvariantCulture);
+                    back = back || pct < last;
+                    last = pct;
+                }
+                string prev = texts.Count > 0 ? texts[texts.Count - 1] : null;
+                if (prev == null || (prev != line && !(prev.EndsWith("%", StringComparison.Ordinal) && line.EndsWith("%", StringComparison.Ordinal))))
+                    texts.Add(line);
+            }
+            Assert.That(view.Done, Is.True, "the files are in");
+            Assert.That(texts.Count, Is.EqualTo(2), "LOADING..., then the percent: " + string.Join(" | ", texts));
+            Assert.That(texts[0], Is.EqualTo("LOADING..."));
+            Assert.That(texts[1], Does.EndWith("%"));
+            Assert.That(back, Is.False, "the percent never runs back");
+            Assert.That(last, Is.LessThanOrEqualTo(99), "never 100");
+            Assert.That(view.Text.text, Is.EqualTo(Loading.LAST_STATUS), "then the last status");
+
+            double warm = LeaveSeconds(_ => 1.0, markLen);
+            Assert.That(warm, Is.LessThanOrEqualTo(OldBootSeconds(_ => 1.0)), "a warm start leaves no later than 1.11.0's");
+            Assert.That(warm, Is.GreaterThan(markLen + Loading.VISIBLE_MIN), "and not before the mark and VISIBLE_MIN");
+            double cold = LeaveSeconds(x => Math.Min(1.0, x / 2.6), markLen);
+            Assert.That(cold, Is.LessThanOrEqualTo(OldBootSeconds(x => Math.Min(1.0, x / 2.6))), "a slower load leaves no later than 1.11.0's");
+        }
+
+        /// <summary>Seconds from launch until the screen goes on (GotoLogin), for loads that are `target(t)` in.</summary>
+        double LeaveSeconds(Func<double, double> target, double markLen)
+        {
+            Loading.ResetMarksForTests();
+            flow.Calls.Clear();
+            clock.Ms = 0;
+            var loads = new FakeBootLoads();
+            double t = 0.0;
+            var view = new Loading { MarkPlaying = () => !(t >= markLen) };
+            view.Ready(loads, new Vector2(1280f, 720f));
+            while (t < 20.0 && flow.Calls.Count == 0)
+            {
+                t += 1.0 / 60.0;
+                clock.Ms = (long)Math.Ceiling(t * 1000.0);
+                loads.Goal = target(t);
+                view.Process(1.0 / 60.0);
+            }
+            return flow.Calls.Count > 0 ? t : 99.0;
+        }
+
+        /// <summary>run_tests.gd _old_boot_seconds: 1.11.0's boot (a 2.4 s sting and floor, rate 6 to 0.985, a 0.4 s
+        /// fade out), the baseline the start must not grow past.</summary>
+        internal static double OldBootSeconds(Func<double, double> target)
+        {
+            const double dt = 1.0 / 60.0;
+            double shown = 0.0, t = 0.0;
+            while (t < 20.0)
+            {
+                t += dt;
+                double goal = target(t);
+                double floorP = Math.Min(1.0, Math.Max(0.0, t / 2.4));
+                shown = Math.Max(shown, shown + (Math.Min(goal, floorP) - shown) * Math.Min(1.0, dt * 6.0));
+                if (goal >= 1.0 && t >= 2.4 && shown > 0.985)
+                    return Math.Max(t, 2.4) + 0.4;
+            }
+            return 99.0;
+        }
+
+        [Test]
+        public void TheTimeoutCountsRealTimeNotFrames()
+        {
+            var loads = new FakeBootLoads { Goal = 0.5, Pending = 7 };
+            clock.Ms = 5000;                       // the app ran 5 s before the screen
+            var view = Boot(loads);
+            view.Process(0.001);
+            clock.Ms = 5000 + 12000;
+            view.Process(0.001);
+            Assert.That(view.Done, Is.False, "TIMEOUT_S of real time is not over it yet");
+            clock.Ms = 5000 + 12001;
+            view.Process(0.001);
+            Assert.That(view.Done, Is.True, "over TIMEOUT_S of real time, however few frames ran");
+            Assert.That(Marks(), Is.EqualTo(new[]
+            {
+                "[LoneWolf] boot screen", "[LoneWolf] boot timeout", "[LoneWolf] boot timeout: 7 files still loading",
+            }));
+            Assert.That(view.Text.text, Is.EqualTo(Loading.LAST_STATUS));
+            Assert.That(view.Progress, Is.LessThan(0.01), "the bar as it was: the time floor held it");
+            view.Process(0.25);
+            Assert.That(flow.Calls, Is.Empty, "the last status sentence stays STATUS_S of the screen's own time");
+            view.Process(0.25);
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_login" }));
+        }
+
+        [Test]
+        public void HoldForTestKeepsTheBootScreenUp()
+        {
+            Loading.HoldForTest = true;
+            var loads = new FakeBootLoads { Goal = 1.0 };
+            var view = Boot(loads);
+            double t = 0.0;
+            for (int k = 0; k < 600; k++)
+            {
+                t += 1.0 / 60.0;
+                clock.Ms = (long)Math.Ceiling(t * 1000.0);
+                view.Process(1.0 / 60.0);
+            }
+            Assert.That(view.Done, Is.True);
+            Assert.That(view.Text.text, Is.EqualTo(Loading.LAST_STATUS));
+            Assert.That(flow.Calls, Is.Empty, "no way on while a test holds the screen");
+            Assert.That(view.Leaving, Is.False);
+            Loading.HoldForTest = false;
+            view.Process(1.0 / 60.0);
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_login" }), "it goes on once the hold is off");
+        }
+
+        [Test]
+        public void WhileTheMarkPlaysTheScreenWaitsButTheLoadsRun()
+        {
+            var loads = new FakeBootLoads { Goal = 1.0 };
+            var view = Boot(loads);
+            view.MarkPlaying = () => true;
+            for (int k = 0; k < 300; k++)
+                view.Process(1.0 / 60.0);
+            Assert.That(loads.Polls, Is.EqualTo(300), "the loads are polled under the mark");
+            Assert.That(view.Progress, Is.EqualTo(0.0), "the bar waits for the screen's own time");
+            Assert.That(view.Text.text, Is.EqualTo("LOADING..."));
+            Assert.That(view.Done, Is.False);
+            Assert.That(flow.Calls, Is.Empty);
+        }
+
+        [Test]
+        public void WithoutASceneFlowTheDoneScreenSaysSoOnceAndStays()
+        {
+            Services.Reset();
+            Services.Register<IUiFonts>(fonts);
+            Services.Register<IClock>(clock);
+            Services.Register<ILog>(log);
+            var view = Boot(new FakeBootLoads { Goal = 1.0 });
+            LogAssert.Expect(LogType.Error, "WolfArena: the boot screen is done, but no scene flow is registered (ISceneFlow): it stays");
+            for (int k = 0; k < 600; k++)
+                view.Process(1.0 / 60.0);
+            Assert.That(view.Done, Is.True);
+            Assert.That(view.Leaving, Is.True);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
+        public void WithoutLoadsTheScreenHasNothingToWaitFor()
+        {
+            var view = Boot(null);
+            for (int k = 0; k < 120; k++)
+                view.Process(1.0 / 60.0);
+            Assert.That(view.Done, Is.True, "no files: all in (_poll_boot of none)");
+            Assert.That(Marks(), Is.EqualTo(new[] { "[LoneWolf] boot screen", "[LoneWolf] boot loaded 0 files in 1.1s" }));
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_login" }));
+        }
+
+        [Test]
+        public void TheMatchCardIsNotPortedYet()
+        {
+            var view = new Loading { Mode = "match" };
+            Assert.Throws<NotSupportedException>(() => view.Ready(null, new Vector2(1280f, 720f)));
+        }
+
+        // ------------------------------------------------------------------ the screen
+
+        [TestCase("boot 1280x720", 1280f, 720f)]
+        [TestCase("boot 1600x720", 1600f, 720f)]
+        public void TheBootScreenIsLoadingGds(string screen, float w, float h)
+        {
+            var view = Boot(new FakeBootLoads(), w, h);
+            AssertNode(view, Golden.Obj(Golden.Obj(L()["screens"])[screen]), screen);
+            Assert.That(view.Art, Is.SameAs(view.Q<UiTextureRect>("KeyArt")));
+            Assert.That(view.Bar, Is.SameAs(view.Q<Canvas2D>("ProgressLine")));
+            Assert.That(view.Text, Is.SameAs(view.Q<Label>("ProgressText")));
+        }
+
+        [Test]
+        public void TheLogoSitsInTheTopRightCornerAsMakeLogoPutsIt()
+        {
+            var cases = Golden.List(L()["make_logo"]);
+            Assert.That(cases.Count, Is.EqualTo(6));
+            foreach (var o in cases)
+            {
+                var c = Golden.Obj(o);
+                var s = Golden.List(c["screen"]);
+                var vs = new Vector2(Golden.F(s[0]), Golden.F(s[1]));
+                AssertNode(Loading.MakeLogo("BootLogo", vs), Golden.Obj(c["logo"]), "make_logo at " + vs);
+            }
+        }
+
+        /// <summary>The boot screen's pictures (the key art, the logo) and the studio mark's (intro_sting.gd's
+        /// emblem.png) are the game's, at their sizes.</summary>
+        [Test]
+        public void ThePicturesAreTheGamesCopies()
+        {
+            var images = Golden.Obj(L()["images"]);
+            Assert.That(images.Keys, Is.EquivalentTo(new[] { "keyart_clean.jpg", "logo.png", "emblem.png" }));
+            foreach (var pair in images)
+            {
+                var t = UiKit.Texture(pair.Key);
+                Assert.That(t, Is.Not.Null, pair.Key);
+                var size = Golden.List(pair.Value);
+                Assert.That(t.width, Is.EqualTo(Golden.I(size[0])), pair.Key + " width");
+                Assert.That(t.height, Is.EqualTo(Golden.I(size[1])), pair.Key + " height");
+            }
+        }
+
+        const float EPS = 1e-6f;
+
+        internal static void AssertColor(Color actual, object golden, string what)
+        {
+            var c = Golden.List(golden);
+            Assert.That(actual.r, Is.EqualTo(Golden.F(c[0])).Within(EPS), what + " r");
+            Assert.That(actual.g, Is.EqualTo(Golden.F(c[1])).Within(EPS), what + " g");
+            Assert.That(actual.b, Is.EqualTo(Golden.F(c[2])).Within(EPS), what + " b");
+            Assert.That(actual.a, Is.EqualTo(Golden.F(c[3])).Within(EPS), what + " a");
+        }
+
+        static Vector2 Vec(object o)
+        {
+            var v = Golden.List(o);
+            return new Vector2(Golden.F(v[0]), Golden.F(v[1]));
+        }
+
+        internal static int MouseFilterOf(string godot, string what)
+        {
+            switch (godot)
+            {
+                case "Stop": return UiLayout.MOUSE_FILTER_STOP;
+                case "Pass (Propagate Up)": return UiLayout.MOUSE_FILTER_PASS;
+                case "Ignore": return UiLayout.MOUSE_FILTER_IGNORE;
+            }
+            Assert.Fail(what + ": a mouse_filter the port does not have: " + godot);
+            return -1;
+        }
+
+        static int StretchOf(string godot, string what)
+        {
+            switch (godot)
+            {
+                case "Scale": return UiTextureRect.STRETCH_SCALE;
+                case "Keep Aspect": return UiTextureRect.STRETCH_KEEP_ASPECT;
+                case "Keep Aspect Centered": return UiTextureRect.STRETCH_KEEP_ASPECT_CENTERED;
+                case "Keep Aspect Covered": return UiTextureRect.STRETCH_KEEP_ASPECT_COVERED;
+            }
+            Assert.Fail(what + ": a stretch_mode the port does not draw: " + godot);
+            return -1;
+        }
+
+        static readonly HashSet<string> TEXTURE_RECT_PROPS = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "expand_mode", "stretch_mode", "texture", "texture_filter",
+        };
+
+        static readonly HashSet<string> LABEL_PROPS = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "text", "theme_override_colors/font_color", "theme_override_colors/font_shadow_color",
+            "theme_override_constants/shadow_offset_x", "theme_override_constants/shadow_offset_y",
+            "theme_override_font_sizes/font_size", "theme_override_fonts/font", "horizontal_alignment",
+            "vertical_alignment", "clip_text", "text_overrun_behavior",
+        };
+
+        /// <summary>A node of the screen as Godot built it: its class and name, its anchors and offsets, its
+        /// mouse filter, its own properties (each one Godot set is checked) and its children. Godot's Timer under
+        /// the content layer is keep_clear_of_cutout's 1 s timer: a schedule on the element here (UiCutoutTests).</summary>
+        void AssertNode(VisualElement e, Dictionary<string, object> g, string what)
+        {
+            Assert.That(e, Is.Not.Null, what);
+            string cls = (string)g["class"];
+            var props = g.TryGetValue("props", out var p) ? Golden.Obj(p) : new Dictionary<string, object>();
+            if (g.TryGetValue("name", out var nm))
+                Assert.That(e.name, Is.EqualTo((string)nm), what + " name");
+            what += " (" + cls + (nm != null ? " " + nm : "") + ")";
+            int defaultFilter;
+            switch (cls)
+            {
+                case "Control":
+                    Assert.That(e.GetType() == typeof(VisualElement) || e is Canvas2D || e is Loading, Is.True,
+                        what + ": a plain element, not a " + e.GetType().Name);
+                    defaultFilter = UiLayout.MOUSE_FILTER_STOP;
+                    break;
+                case "ColorRect":
+                    Assert.That(e, Is.InstanceOf<UiColorRect>(), what);
+                    defaultFilter = UiLayout.MOUSE_FILTER_STOP;
+                    break;
+                case "TextureRect":
+                    Assert.That(e, Is.InstanceOf<UiTextureRect>(), what);
+                    defaultFilter = UiLayout.MOUSE_FILTER_PASS;
+                    break;
+                case "Label":
+                    Assert.That(e, Is.InstanceOf<Label>(), what);
+                    defaultFilter = UiLayout.MOUSE_FILTER_IGNORE;
+                    break;
+                default:
+                    Assert.Fail(what + ": a class the boot screen does not have");
+                    return;
+            }
+            AssertPlace(e, props, what);
+            int filter = props.TryGetValue("mouse_filter", out var mf) ? MouseFilterOf((string)mf, what) : defaultFilter;
+            Assert.That(UiLayout.GetMouseFilter(e), Is.EqualTo(filter), what + " mouse_filter");
+            foreach (var key in props.Keys)
+            {
+                if (key.StartsWith("anchor_", StringComparison.Ordinal) || key.StartsWith("offset_", StringComparison.Ordinal)
+                    || key == "mouse_filter")
+                    continue;
+                bool known = e is UiColorRect ? key == "color"
+                    : e is UiTextureRect ? TEXTURE_RECT_PROPS.Contains(key)
+                    : e is Label && LABEL_PROPS.Contains(key);
+                Assert.That(known, Is.True, what + ": Godot set " + key + ", which the test does not check");
+            }
+            switch (e)
+            {
+                case UiColorRect cr:
+                    AssertColor(cr.Color, props.TryGetValue("color", out var col) ? col : new List<object> { 1.0, 1.0, 1.0, 1.0 }, what + " color");
+                    break;
+                case UiTextureRect tr:
+                    AssertTextureRect(tr, props, what);
+                    break;
+                case Label l:
+                    AssertLabel(l, props, what);
+                    break;
+            }
+            var kids = new List<Dictionary<string, object>>();
+            if (g.TryGetValue("children", out var ch))
+            {
+                foreach (var c in Golden.List(ch))
+                {
+                    var cg = Golden.Obj(c);
+                    if ((string)cg["class"] == "Timer")
+                    {
+                        Assert.That(e.name, Is.EqualTo("Content"), what + ": the cutout's timer is the content layer's");
+                        continue;
+                    }
+                    kids.Add(cg);
+                }
+            }
+            Assert.That(e.childCount, Is.EqualTo(kids.Count), what + ": the children");
+            for (int i = 0; i < kids.Count; i++)
+                AssertNode(e[i], kids[i], what + " > " + i);
+        }
+
+        /// <summary>Godot's anchors and offsets: each edge an absolute percent of the parent (its anchor) and a
+        /// margin (its offset; right and bottom counted inwards). full_rect's edges are 0 px, the same place. Along
+        /// an axis whose anchors are the same and whose offsets are not, the start edge and the size (UiKit.Anchor:
+        /// a size of its own).</summary>
+        internal static void AssertPlace(VisualElement e, Dictionary<string, object> props, string what)
+        {
+            float N(string key) => props.TryGetValue(key, out var v) ? Golden.F(v) : 0f;
+            Assert.That(e.style.position.value, Is.EqualTo(Position.Absolute), what + ": placed by its anchors");
+            AssertEdge(e.style.left, N("anchor_left"), what + " left");
+            AssertEdge(e.style.top, N("anchor_top"), what + " top");
+            AssertMargin(e.style.marginLeft, N("offset_left"), what + " offset_left");
+            AssertMargin(e.style.marginTop, N("offset_top"), what + " offset_top");
+            AssertEnd(e.style.right, e.style.marginRight, e.style.width, N("anchor_left"), N("anchor_right"), N("offset_left"),
+                N("offset_right"), what + " right");
+            AssertEnd(e.style.bottom, e.style.marginBottom, e.style.height, N("anchor_top"), N("anchor_bottom"), N("offset_top"),
+                N("offset_bottom"), what + " bottom");
+        }
+
+        static void AssertEnd(StyleLength end, StyleLength endMargin, StyleLength size, float a0, float a1, float o0, float o1, string what)
+        {
+            if (a0 == a1 && o0 != o1)
+            {
+                Assert.That(end.keyword == StyleKeyword.Null || end.keyword == StyleKeyword.Auto, Is.True, what + ": free (a size of its own)");
+                Assert.That(size.keyword, Is.EqualTo(StyleKeyword.Undefined), what + ": the size");
+                Assert.That(size.value.unit, Is.EqualTo(LengthUnit.Pixel), what + ": the size in px");
+                Assert.That(size.value.value, Is.EqualTo(o1 - o0), what + ": the size");
+                return;
+            }
+            AssertEdge(end, 1f - a1, what);
+            AssertMargin(endMargin, -o1, what + " offset");
+        }
+
+        static void AssertEdge(StyleLength l, float share, string what)
+        {
+            Assert.That(l.keyword, Is.EqualTo(StyleKeyword.Undefined), what + " is set");
+            if (l.value.unit == LengthUnit.Pixel)
+            {
+                Assert.That(share, Is.EqualTo(0f), what + ": a pixel edge only where the anchor is the parent's own edge");
+                Assert.That(l.value.value, Is.EqualTo(0f), what);
+                return;
+            }
+            Assert.That(l.value.unit, Is.EqualTo(LengthUnit.Percent), what);
+            Assert.That(l.value.value, Is.EqualTo(share * 100f).Within(1e-4f), what);
+        }
+
+        static void AssertMargin(StyleLength l, float px, string what)
+        {
+            if (l.keyword == StyleKeyword.Null)
+            {
+                Assert.That(px, Is.EqualTo(0f), what + " (not set: 0)");
+                return;
+            }
+            Assert.That(l.keyword, Is.EqualTo(StyleKeyword.Undefined), what);
+            Assert.That(l.value.unit, Is.EqualTo(LengthUnit.Pixel), what);
+            Assert.That(l.value.value, Is.EqualTo(px), what);
+        }
+
+        internal static void AssertTextureRect(UiTextureRect tr, Dictionary<string, object> props, string what)
+        {
+            Assert.That(props.TryGetValue("expand_mode", out var em) ? (string)em : null, Is.EqualTo("Ignore Size"),
+                what + ": expand_mode IGNORE_SIZE (the port's texture rects never size themselves by the texture)");
+            Assert.That(tr.StretchMode, Is.EqualTo(StretchOf(props.TryGetValue("stretch_mode", out var sm) ? (string)sm : "Scale", what)),
+                what + " stretch_mode");
+            var tex = Golden.Obj(props["texture"]);
+            var size = Golden.List(tex["texture_size"]);
+            string filter = props.TryGetValue("texture_filter", out var tf) ? (string)tf : "Linear";
+            switch ((string)tex["class"])
+            {
+                case "CompressedTexture2D":
+                    Assert.That(tr.Gradient, Is.Null, what);
+                    Assert.That(tr.Texture, Is.SameAs(UiKit.Texture("res://" + (string)tex["path"])), what + ": the copy of " + tex["path"]);
+                    break;
+                case "GradientTexture2D":
+                    AssertGradient(tr, tex, what);
+                    break;
+                default:
+                    Assert.Fail(what + ": a texture the boot screen does not have: " + tex["class"]);
+                    break;
+            }
+            Assert.That(tr.Texture.width, Is.EqualTo(Golden.I(size[0])), what + " texture width");
+            Assert.That(tr.Texture.height, Is.EqualTo(Golden.I(size[1])), what + " texture height");
+            switch (filter)
+            {
+                case "Linear":
+                    Assert.That(tr.Texture.mipmapCount, Is.EqualTo(1), what + ": TEXTURE_FILTER_LINEAR (no mipmaps)");
+                    Assert.That(tr.Texture.filterMode, Is.EqualTo(FilterMode.Bilinear), what + ": TEXTURE_FILTER_LINEAR");
+                    break;
+                case "Linear Mipmap":
+                    Assert.That(tr.Texture.mipmapCount, Is.GreaterThan(1), what + ": TEXTURE_FILTER_LINEAR_WITH_MIPMAPS");
+                    Assert.That(tr.Texture.filterMode, Is.EqualTo(FilterMode.Trilinear), what + ": TEXTURE_FILTER_LINEAR_WITH_MIPMAPS");
+                    break;
+                default:
+                    Assert.Fail(what + ": a texture filter the boot screen does not use: " + filter);
+                    break;
+            }
+        }
+
+        static readonly HashSet<string> GRADIENT_TEXTURE_PROPS = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "class", "gradient", "texture_size", "width", "height", "fill_from", "fill_to",
+        };
+
+        static void AssertGradient(UiTextureRect tr, Dictionary<string, object> tex, string what)
+        {
+            foreach (var key in tex.Keys)
+                Assert.That(GRADIENT_TEXTURE_PROPS.Contains(key), Is.True, what + ": Godot's GradientTexture2D has " + key + ", the port's does not");
+            var gt = tr.Gradient;
+            Assert.That(gt, Is.Not.Null, what + ": a GradientTexture2D");
+            Assert.That(tr.Texture, Is.SameAs(gt.Texture), what + ": drawn from its pixels");
+            Assert.That(gt.Width, Is.EqualTo(tex.TryGetValue("width", out var w) ? Golden.I(w) : 64), what + " width");
+            Assert.That(gt.Height, Is.EqualTo(tex.TryGetValue("height", out var h) ? Golden.I(h) : 64), what + " height");
+            Assert.That(gt.FillFrom, Is.EqualTo(tex.TryGetValue("fill_from", out var ff) ? Vec(ff) : Vector2.zero), what + " fill_from");
+            Assert.That(gt.FillTo, Is.EqualTo(tex.TryGetValue("fill_to", out var ft) ? Vec(ft) : new Vector2(1f, 0f)), what + " fill_to");
+            var grad = Golden.Obj(tex["gradient"]);
+            foreach (var key in grad.Keys)
+                Assert.That(key == "class" || key == "offsets" || key == "colors", Is.True, what + ": Godot's Gradient has " + key + ", the port's does not");
+            var offsets = Golden.List(grad["offsets"]);
+            var colors = Golden.List(grad["colors"]);
+            Assert.That(gt.Offsets.Length, Is.EqualTo(offsets.Count), what + " stops");
+            Assert.That(gt.Colors.Length, Is.EqualTo(colors.Count), what + " stops");
+            for (int i = 0; i < offsets.Count; i++)
+            {
+                Assert.That(gt.Offsets[i], Is.EqualTo(Golden.F(offsets[i])), what + " offset " + i);
+                AssertColor(gt.Colors[i], colors[i], what + " colour " + i);
+            }
+        }
+
+        void AssertLabel(Label l, Dictionary<string, object> props, string what)
+        {
+            Assert.That(l.enableRichText, Is.False, what + ": the text is shown as it is");
+            foreach (var pair in props)
+            {
+                string at = what + " " + pair.Key;
+                if (pair.Key.StartsWith("anchor_", StringComparison.Ordinal) || pair.Key.StartsWith("offset_", StringComparison.Ordinal)
+                    || pair.Key == "mouse_filter")
+                    continue;   // AssertNode checks them (AssertPlace, the mouse filter)
+                switch (pair.Key)
+                {
+                    case "text": Assert.That(l.text, Is.EqualTo((string)pair.Value), at); break;
+                    case "theme_override_colors/font_color": AssertColor(l.style.color.value, pair.Value, at); break;
+                    case "theme_override_colors/font_shadow_color": AssertColor(l.style.textShadow.value.color, pair.Value, at); break;
+                    case "theme_override_constants/shadow_offset_x": Assert.That(l.style.textShadow.value.offset.x, Is.EqualTo(Golden.F(pair.Value)), at); break;
+                    case "theme_override_constants/shadow_offset_y": Assert.That(l.style.textShadow.value.offset.y, Is.EqualTo(Golden.F(pair.Value)), at); break;
+                    case "theme_override_font_sizes/font_size": Assert.That(l.style.fontSize.value.value, Is.EqualTo(Golden.F(pair.Value)), at); break;
+                    case "theme_override_fonts/font":
+                        string kind = (string)Golden.Obj(pair.Value)["kind"];
+                        Assert.That(l.style.unityFontDefinition.value.fontAsset, Is.SameAs(fonts.FontAsset(kind)), at + ": font of kind " + kind);
+                        Assert.That(l.style.unityFontStyleAndWeight.value, Is.EqualTo(fonts.Style(kind)), at + ": style of kind " + kind);
+                        break;
+                    case "horizontal_alignment":
+                    case "vertical_alignment":
+                        break;   // below, together
+                    case "clip_text":
+                        Assert.That((bool)pair.Value, Is.True, at);
+                        Assert.That(l.style.overflow.value, Is.EqualTo(Overflow.Hidden), at + ": the text is cut at the label's edge");
+                        break;
+                    case "text_overrun_behavior":
+                        Assert.That((string)pair.Value, Does.StartWith("Ellipsis"), at);
+                        Assert.That(l.style.textOverflow.value, Is.EqualTo(TextOverflow.Ellipsis), at + ": an ellipsis where it is cut");
+                        break;
+                    default: Assert.Fail(at + ": Godot set it, the test does not check it"); break;
+                }
+            }
+            if (props.ContainsKey("theme_override_colors/font_shadow_color"))
+                Assert.That(l.style.textShadow.value.blurRadius, Is.EqualTo(0f), what + ": a sharp shadow");
+            string hAlign = props.TryGetValue("horizontal_alignment", out var hv) ? (string)hv : "Left";
+            string vAlign = props.TryGetValue("vertical_alignment", out var vv) ? (string)vv : "Top";
+            var anchors = new Dictionary<string, TextAnchor>(StringComparer.Ordinal)
+            {
+                ["Left Top"] = TextAnchor.UpperLeft, ["Center Top"] = TextAnchor.UpperCenter, ["Right Top"] = TextAnchor.UpperRight,
+                ["Left Center"] = TextAnchor.MiddleLeft, ["Center Center"] = TextAnchor.MiddleCenter, ["Right Center"] = TextAnchor.MiddleRight,
+                ["Left Bottom"] = TextAnchor.LowerLeft, ["Center Bottom"] = TextAnchor.LowerCenter, ["Right Bottom"] = TextAnchor.LowerRight,
+            };
+            Assert.That(anchors.TryGetValue(hAlign + " " + vAlign, out var anchor), Is.True, what + ": an alignment the port has");
+            Assert.That(l.style.unityTextAlign.value, Is.EqualTo(anchor), what + ": " + hAlign + ", " + vAlign);
+            Assert.That(l.style.whiteSpace.value, Is.EqualTo(WhiteSpace.NoWrap), what + ": one line");
+        }
+
+        // ------------------------------------------------------------------ the progress line
+
+        static readonly Regex BarKey = new Regex(@"^\(([0-9.]+), ([0-9.]+)\) at ([0-9.e-]+)$");
+
+        [Test]
+        public void TheProgressLineIsDrawnAsDrawLineBarDrawsIt()
+        {
+            var bars = Golden.Obj(L()["draw_line_bar"]);
+            Assert.That(bars.Count, Is.EqualTo(14));
+            foreach (var pair in bars)
+            {
+                var m = BarKey.Match(pair.Key);
+                Assert.That(m.Success, Is.True, "a golden key the test reads: " + pair.Key);
+                var size = new Vector2(float.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture),
+                    float.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture));
+                double frac = double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+                var rec = new RecordingCanvas { Size = size };
+                Loading.DrawLineBar(rec, size, frac);
+                var ops = Golden.List(pair.Value);
+                Assert.That(rec.Calls.Count, Is.EqualTo(ops.Count), pair.Key + ": the calls");
+                for (int i = 0; i < ops.Count; i++)
+                    AssertOp(rec.Calls[i], Golden.List(ops[i]), pair.Key + " #" + i);
+            }
+        }
+
+        static void AssertOp(CanvasCall call, List<object> op, string what)
+        {
+            string kind = (string)op[0];
+            Assert.That(call.Op, Is.EqualTo("draw_" + kind), what);
+            what += " " + kind;
+            switch (kind)
+            {
+                case "rect":
+                    var r = (Rect)call["rect"];
+                    var g = Golden.List(op[1]);
+                    Assert.That(new[] { r.x, r.y, r.width, r.height },
+                        Is.EqualTo(new[] { Golden.F(g[0]), Golden.F(g[1]), Golden.F(g[2]), Golden.F(g[3]) }), what + " rect");
+                    AssertColorExact((Color)call["color"], op[2], what);
+                    Assert.That((bool)call["filled"], Is.EqualTo((bool)op[3]), what + " filled");
+                    Assert.That((float)call["width"], Is.EqualTo(Golden.F(op[4])), what + " width");
+                    Assert.That((bool)call["antialiased"], Is.EqualTo((bool)op[5]), what + " antialiased");
+                    break;
+                case "multiline":
+                    var pts = (Vector2[])call["points"];
+                    if (op[1] is Dictionary<string, object> sum)
+                    {
+                        // more than 40 points: the golden keeps the count, the first and the last segment
+                        Assert.That(pts.Length, Is.EqualTo(Golden.I(sum["points"])), what + " points");
+                        var first = Golden.List(sum["first"]);
+                        var last = Golden.List(sum["last"]);
+                        Assert.That(pts[0], Is.EqualTo(Vec(first[0])), what + " first");
+                        Assert.That(pts[1], Is.EqualTo(Vec(first[1])), what + " first");
+                        Assert.That(pts[pts.Length - 2], Is.EqualTo(Vec(last[0])), what + " last");
+                        Assert.That(pts[pts.Length - 1], Is.EqualTo(Vec(last[1])), what + " last");
+                    }
+                    else
+                    {
+                        var all = Golden.List(op[1]);
+                        Assert.That(pts.Length, Is.EqualTo(all.Count), what + " points");
+                        for (int i = 0; i < all.Count; i++)
+                            Assert.That(pts[i], Is.EqualTo(Vec(all[i])), what + " point " + i);
+                    }
+                    AssertColorExact((Color)call["color"], op[2], what);
+                    Assert.That((float)call["width"], Is.EqualTo(Golden.F(op[3])), what + " width");
+                    Assert.That((bool)call["antialiased"], Is.EqualTo((bool)op[4]), what + " antialiased");
+                    break;
+                case "circle":
+                    Assert.That((Vector2)call["position"], Is.EqualTo(Vec(op[1])), what + " position");
+                    Assert.That((float)call["radius"], Is.EqualTo(Golden.F(op[2])), what + " radius");
+                    AssertColorExact((Color)call["color"], op[3], what);
+                    Assert.That((bool)call["filled"], Is.EqualTo((bool)op[4]), what + " filled");
+                    Assert.That((float)call["width"], Is.EqualTo(Golden.F(op[5])), what + " width");
+                    Assert.That((bool)call["antialiased"], Is.EqualTo((bool)op[6]), what + " antialiased");
+                    break;
+                case "line":
+                    Assert.That((Vector2)call["from"], Is.EqualTo(Vec(op[1])), what + " from");
+                    Assert.That((Vector2)call["to"], Is.EqualTo(Vec(op[2])), what + " to");
+                    AssertColorExact((Color)call["color"], op[3], what);
+                    Assert.That((float)call["width"], Is.EqualTo(Golden.F(op[4])), what + " width");
+                    Assert.That((bool)call["antialiased"], Is.EqualTo((bool)op[5]), what + " antialiased");
+                    break;
+                default:
+                    Assert.Fail(what + ": a call draw_line_bar does not make");
+                    break;
+            }
+        }
+
+        /// <summary>A colour to the bit (Godot's float32 colour).</summary>
+        static void AssertColorExact(Color actual, object golden, string what)
+        {
+            var c = Golden.List(golden);
+            Assert.That(new[] { actual.r, actual.g, actual.b, actual.a },
+                Is.EqualTo(new[] { Golden.F(c[0]), Golden.F(c[1]), Golden.F(c[2]), Golden.F(c[3]) }), what + " color");
+        }
+
+        // ------------------------------------------------------------------ the shade's pixels
+
+        /// <summary>The alpha of each row of the boot's shade (4 x 64: 0.28 at the top to clear by 0.14, clear to 0.86,
+        /// then to 0.7 at the foot), as Godot 4.7.2's GradientTexture2D makes it: its Image's bytes read back (each
+        /// channel rounded to a byte, in float32: 0.7 is 179).</summary>
+        static readonly byte[] SHADE_ALPHA =
+        {
+            71, 63, 55, 47, 39, 31, 23, 15, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17, 37, 57, 77, 98, 118, 138, 158, 179,
+        };
+
+        static readonly (float, Color)[] SHADE =
+        {
+            (0f, new Color(0f, 0f, 0f, 0.28f)), (0.14f, new Color(0f, 0f, 0f, 0f)),
+            (0.86f, new Color(0f, 0f, 0f, 0f)), (1f, new Color(0f, 0f, 0f, 0.7f)),
+        };
+
+        [Test]
+        public void TheShadesPixelsAreGodots()
+        {
+            var tr = UiKit.GradientRect(SHADE);
+            var gt = tr.Gradient;
+            var px = gt.Pixels();
+            Assert.That(px.Length, Is.EqualTo(4 * 64));
+            for (int y = 0; y < 64; y++)
+            {
+                for (int x = 0; x < 4; x++)
+                {
+                    var c = px[y * 4 + x];
+                    Assert.That(new[] { c.r, c.g, c.b, c.a }, Is.EqualTo(new byte[] { 0, 0, 0, SHADE_ALPHA[y] }), "pixel " + x + ", " + y);
+                }
+            }
+            // On the GPU: Unity's rows go up, so its first row is Godot's last (the dark foot at the bottom).
+            var tex = gt.Texture;
+            Assert.That(tex.width, Is.EqualTo(4));
+            Assert.That(tex.height, Is.EqualTo(64));
+            Assert.That(tex.format, Is.EqualTo(TextureFormat.RGBA32), "8 bits a channel (use_hdr false)");
+            Assert.That(tex.mipmapCount, Is.EqualTo(1));
+            Assert.That(tex.filterMode, Is.EqualTo(FilterMode.Bilinear), "filtered linearly, as Godot's canvas draws it");
+            Assert.That(tex.wrapMode, Is.EqualTo(TextureWrapMode.Clamp), "no repeat");
+            var gpu = tex.GetPixels32();
+            for (int y = 0; y < 64; y++)
+                Assert.That(gpu[(63 - y) * 4].a, Is.EqualTo(SHADE_ALPHA[y]), "Godot's row " + y + " on the GPU");
+            Assert.That(tr.StretchMode, Is.EqualTo(UiTextureRect.STRETCH_SCALE), "stretched over the rect");
+            Assert.That(tr.pickingMode, Is.EqualTo(PickingMode.Ignore), "touches pass through");
+            UnityEngine.Object.DestroyImmediate(tex);
+        }
+
+        [Test]
+        public void AHorizontalShadeRunsAcross()
+        {
+            var tr = UiKit.GradientRect(SHADE, horizontal: true);
+            var gt = tr.Gradient;
+            Assert.That(gt.Width, Is.EqualTo(64));
+            Assert.That(gt.Height, Is.EqualTo(4));
+            Assert.That(gt.FillTo, Is.EqualTo(new Vector2(1f, 0f)));
+            var px = gt.Pixels();
+            for (int y = 0; y < 4; y++)
+                for (int x = 0; x < 64; x++)
+                    Assert.That(px[y * 64 + x].a, Is.EqualTo(SHADE_ALPHA[x]), "pixel " + x + ", " + y);
+            UnityEngine.Object.DestroyImmediate(gt.Texture);
+        }
+
+        [Test]
+        public void TheGradientsColourIsGodotsAtAndPastItsStops()
+        {
+            var offsets = new[] { 0f, 0.14f, 0.86f, 1f };
+            var colors = new[] { new Color(1f, 0f, 0f, 1f), new Color(0f, 1f, 0f, 1f), new Color(0f, 0f, 1f, 1f), new Color(1f, 1f, 1f, 0f) };
+            Assert.That(GradientTexture2D.ColorAt(offsets, colors, -1f), Is.EqualTo(colors[0]), "before the first stop");
+            Assert.That(GradientTexture2D.ColorAt(offsets, colors, 2f), Is.EqualTo(colors[3]), "after the last");
+            for (int i = 0; i < offsets.Length; i++)
+                Assert.That(GradientTexture2D.ColorAt(offsets, colors, offsets[i]), Is.EqualTo(colors[i]), "at stop " + i);
+            var half = GradientTexture2D.ColorAt(offsets, colors, 0.5f);
+            Assert.That(half.g, Is.EqualTo(1f - (0.5f - 0.14f) / (0.86f - 0.14f)).Within(1e-6f), "between two stops, linearly");
+            Assert.That(GradientTexture2D.ColorAt(new float[0], new Color[0], 0.5f), Is.EqualTo(new Color(0f, 0f, 0f, 1f)), "no stops: black");
+        }
+
+        // ------------------------------------------------------------------ the boot loads
+
+        static string ResourcesDir => Path.Combine(Application.dataPath, "WolfArena", "Resources");
+
+        [Test]
+        public void TheSoundsAreEveryOneTheGameHas()
+        {
+            var found = new List<string>();
+            foreach (var f in Directory.GetFiles(Path.Combine(ResourcesDir, "Audio")))
+            {
+                string ext = Path.GetExtension(f);
+                if (string.Equals(ext, ".wav", StringComparison.Ordinal) || string.Equals(ext, ".ogg", StringComparison.Ordinal))
+                    found.Add(Path.GetFileNameWithoutExtension(f));
+            }
+            found.Sort(StringComparer.Ordinal);
+            Assert.That(BootLoads.SOUNDS, Is.EqualTo(found), "every .wav and .ogg of Resources/Audio (assets/audio), in order");
+        }
+
+        [Test]
+        public void TheBootFilesAreStartBootLoadsList()
+        {
+            var files = BootLoads.Files();
+            Assert.That(files.Count, Is.EqualTo(3 + Loading.PROPS.Count + BootLoads.SOUNDS.Count));
+            Assert.That(files[0], Is.EqualTo(("Art/character/character", 8.0)), "character.glb");
+            Assert.That(files[1], Is.EqualTo(("Art/character/anims_extra", 2.0)), "CharacterModel.EXTRA_GLBS");
+            Assert.That(files[2], Is.EqualTo(("Art/character/anims_extra2", 2.0)), "CharacterModel.EXTRA_GLBS");
+            for (int i = 0; i < Loading.PROPS.Count; i++)
+                Assert.That(files[3 + i], Is.EqualTo(("Art/props/" + Loading.PROPS[i], 1.0)), "prop " + i);
+            for (int i = 0; i < BootLoads.SOUNDS.Count; i++)
+                Assert.That(files[3 + Loading.PROPS.Count + i], Is.EqualTo(("Audio/" + BootLoads.SOUNDS[i], 0.25)), "sound " + i);
+            // Each one is a file Unity has, but the two props with no GLB yet (the loader skips missing files).
+            foreach (var (path, _) in files)
+            {
+                string dir = Path.Combine(ResourcesDir, Path.GetDirectoryName(path));
+                string stem = Path.GetFileName(path);
+                bool there = Directory.Exists(dir) && Directory.GetFiles(dir, stem + ".*").Length > 0
+                    && Array.Exists(Directory.GetFiles(dir, stem + ".*"), f => !f.EndsWith(".meta", StringComparison.Ordinal));
+                bool missing = path == "Art/props/forklift" || path == "Art/props/tank";
+                Assert.That(there, Is.EqualTo(!missing), path + (missing ? " has no GLB at the pin" : " is in Resources"));
+            }
+        }
+
+        /// <summary>A file's load as the test drives it.</summary>
+        sealed class FakeRequest : IBootRequest
+        {
+            public bool IsDone { get; set; }
+            public float Progress { get; set; }
+            public UnityEngine.Object Asset { get; set; }
+        }
+
+        /// <summary>BootLoads with a fake request per file, by its Resources name.</summary>
+        static BootLoads FakeLoads(out Dictionary<string, FakeRequest> requests, List<string> asked = null)
+        {
+            var made = new Dictionary<string, FakeRequest>(StringComparer.Ordinal);
+            requests = made;
+            var loads = new BootLoads(path =>
+            {
+                asked?.Add(path);
+                var r = new FakeRequest();
+                made[path] = r;
+                return r;
+            });
+            loads.Start();
+            return loads;
+        }
+
+        [Test]
+        public void TheBootLoadsAskForEveryFileOnceInOrder()
+        {
+            var asked = new List<string>();
+            var loads = FakeLoads(out _, asked);
+            var expected = new List<string>();
+            foreach (var (path, _) in BootLoads.Files())
+                expected.Add(path);
+            Assert.That(asked, Is.EqualTo(expected), "_start_boot_loads: one request per file, in its order");
+            Assert.That(loads.Requests, Is.EqualTo(expected.Count));
+            // A file that cannot be asked for (Godot: a request that is not OK) is left out.
+            var some = new BootLoads(path => path.StartsWith("Audio/", StringComparison.Ordinal) ? null : new FakeRequest());
+            some.Start();
+            Assert.That(some.Requests, Is.EqualTo(expected.Count - BootLoads.SOUNDS.Count));
+        }
+
+        /// <summary>_poll_boot: the share in by weight (character.glb 8, each animation GLB 2, each prop 1, each sound
+        /// 0.25), a file still loading by its own progress; a file Unity does not have counts as never asked for;
+        /// 1 once nothing is loading.</summary>
+        [Test]
+        public void ThePollWeighsTheFilesAsPollBootDoes()
+        {
+            var loads = FakeLoads(out var r);
+            Assert.That(loads.Poll(), Is.EqualTo(0.0), "nothing in yet");
+            var asset = new Texture2D(1, 1);
+            try
+            {
+                r["Art/character/character"].IsDone = true;
+                r["Art/character/character"].Asset = asset;
+                Assert.That(loads.Poll(), Is.EqualTo(8.0 / 47.0).Within(1e-12), "character.glb's 8 of 47");
+                r["Art/character/anims_extra"].Progress = 0.5f;
+                r["Art/character/anims_extra2"].Progress = 0.25f;
+                Assert.That(loads.Poll(), Is.EqualTo((8.0 + 1.0 + 0.5) / 47.0).Within(1e-12), "two halfway and a quarter");
+                r["Art/props/forklift"].IsDone = true;
+                r["Art/props/tank"].IsDone = true;
+                Assert.That(loads.Poll(), Is.EqualTo((8.0 + 1.0 + 0.5) / 45.0).Within(1e-12),
+                    "the two props with no GLB: done with nothing, as if never asked for");
+                foreach (var pair in r)
+                {
+                    if (pair.Value.IsDone)
+                        continue;
+                    pair.Value.IsDone = true;
+                    pair.Value.Asset = asset;
+                }
+                Assert.That(loads.Poll(), Is.EqualTo(1.0), "every file in");
+                foreach (var req in r.Values)
+                    req.Asset = null;
+                Assert.That(loads.Poll(), Is.EqualTo(1.0), "nothing loaded at all: nothing to wait for");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(asset);
+            }
+        }
+
+        /// <summary>_finish_boot's loads and the LoadingCache: the files in are kept (its "resources"); the ones still
+        /// loading after a timeout go to the cache, which keeps each one as it finishes and stops ticking with none
+        /// left (Cache._process).</summary>
+        [Test]
+        public void TheCacheKeepsTheFilesInAndCollectsTheRestAsTheyFinish()
+        {
+            var loads = FakeLoads(out var r);
+            var assets = new List<Texture2D>();
+            try
+            {
+                Texture2D Asset()
+                {
+                    var t = new Texture2D(1, 1);
+                    assets.Add(t);
+                    return t;
+                }
+                var still = new List<FakeRequest>();
+                foreach (var (path, _) in BootLoads.Files())
+                {
+                    var req = r[path];
+                    if (path.StartsWith("Audio/", StringComparison.Ordinal))
+                        still.Add(req);                        // the sounds still loading at the timeout
+                    else
+                    {
+                        req.IsDone = true;
+                        if (path != "Art/props/forklift" && path != "Art/props/tank")
+                            req.Asset = Asset();
+                    }
+                }
+                loads.Finish(out int kept, out int pending);
+                Assert.That(kept, Is.EqualTo(3 + Loading.PROPS.Count - 2), "the character and every prop with a GLB");
+                Assert.That(pending, Is.EqualTo(BootLoads.SOUNDS.Count), "the sounds, still loading");
+                var holder = LoadingCache.Holder();
+                Assert.That(holder.name, Is.EqualTo(LoadingCache.NAME), "the root node \"LoadingCache\"");
+                Assert.That(LoadingCache.Holder(), Is.SameAs(holder), "one cache");
+                Assert.That(holder.Kept, Is.EqualTo(assets), "the files in, kept in their order");
+                Assert.That(holder.Pending, Is.EqualTo(BootLoads.SOUNDS.Count));
+                Assert.That(holder.enabled, Is.True, "it ticks while it has requests to collect");
+
+                holder.Process();
+                Assert.That(holder.Pending, Is.EqualTo(BootLoads.SOUNDS.Count), "none over yet");
+                still[0].IsDone = true;
+                still[0].Asset = Asset();
+                still[1].IsDone = true;                          // over, with nothing
+                holder.Process();
+                Assert.That(holder.Pending, Is.EqualTo(BootLoads.SOUNDS.Count - 2));
+                Assert.That(holder.Kept.Count, Is.EqualTo(kept + 1), "the one that loaded is kept");
+                Assert.That(holder.Kept[kept], Is.SameAs(assets[assets.Count - 1]));
+                Assert.That(holder.enabled, Is.True);
+                foreach (var req in still)
+                {
+                    if (req.IsDone)
+                        continue;
+                    req.IsDone = true;
+                    req.Asset = Asset();
+                }
+                holder.Process();
+                Assert.That(holder.Pending, Is.EqualTo(0));
+                Assert.That(holder.Kept.Count, Is.EqualTo(kept + BootLoads.SOUNDS.Count - 1), "every file that loaded");
+                Assert.That(holder.enabled, Is.False, "none left: it stops ticking");
+            }
+            finally
+            {
+                foreach (var t in assets)
+                    UnityEngine.Object.DestroyImmediate(t);
+            }
+        }
+
+        /// <summary>Every boot file the game has loads by its name as what the game uses it as: the character, its
+        /// animations and the props as models (the GLB copies), the sounds as clips. (Resources.LoadAsync itself
+        /// runs on the phone: in the Editor's EditMode its requests are never processed.)</summary>
+        [Test]
+        public void EveryBootFileLoadsByItsName()
+        {
+            foreach (var (path, _) in BootLoads.Files())
+            {
+                if (path == "Art/props/forklift" || path == "Art/props/tank")
+                {
+                    Assert.That(Resources.Load(path), Is.Null, path + " has no GLB at the pin");
+                    continue;
+                }
+                var asset = Resources.Load(path);
+                Assert.That(asset, Is.Not.Null, path);
+                if (path.StartsWith("Audio/", StringComparison.Ordinal))
+                    Assert.That(asset, Is.InstanceOf<AudioClip>(), path);
+                else
+                    Assert.That(asset, Is.InstanceOf<GameObject>(), path);
+            }
+        }
+    }
+}

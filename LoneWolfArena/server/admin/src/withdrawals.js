@@ -2,18 +2,57 @@
 // optional note such as the bank reference) or REJECT ('rejected', a reason; the coins go back to
 // the player's WINNING wallet in the same batch, a withdraw_back row the player reads as
 // "Withdrawal rejected: <reason>"). A guarded change: only a request still 'requested' is answered,
-// once, whoever taps first.
+// once, whoever taps first. CLAIM, pressed before paying, keeps the player's cancel, the cron's
+// return, a DELETE and the other admins off a request while the owner pays it (claim below). A
+// request made with the automatic return on (src/withdraw.js, auto_return 1) must be claimed
+// before it is paid: its UPI ID shows only once it is claimed (db.js UPI_SHOWN), and PAID is taken
+// only from the admin who claimed it. BOUNCED gives back the diamonds of a paid request whose
+// payment the bank returned (bounced below).
 import { HttpError, ok } from './http.js';
-import { GATED, HOME, NEW_OP, PAGE, WID_RE, bad, change, cursorOf, inrOf, newTok, opOf, page, stmt, textOf } from './db.js';
+import { GATED, HOME, NEW_OP, PAGE, UPI_SHOWN, WID_RE, bad, change, cursorOf, inrOf, newTok, opOf, page, stmt, textOf } from './db.js';
 import { Where } from './books.js';
+import { CLAIM_WAIT, WITHDRAW_WAIT } from '../../src/config.js';
+import { istTime } from '../../src/util.js';
+import { BACK_NOTES, untilOf } from '../../src/withdraw.js';
 
 const STATES = ['requested', 'paid', 'rejected'];
 
+// How a request ended, in one word ('' while it waits): paid; rejected (an admin's REJECT, or the
+// DELETE of its account); returned (by 'SERVER': the cron gave its diamonds back, not paid in
+// time, src/withdraw.js sweepWithdrawals); cancelled (by 'PLAYER': its player took it back,
+// POST /v1/withdraw/cancel); bounced (paid, then the bank returned the payment: BOUNCED below).
+// An admin's name is lower case (password.js NAME_RE), so it is never one of those two words.
+export const resultOf = (w) =>
+  w.state === 'requested'
+    ? ''
+    : w.state === 'paid'
+      ? 'paid'
+      : w.bounced_at > 0
+        ? 'bounced'
+        : w.by === 'SERVER'
+          ? 'returned'
+          : w.by === 'PLAYER'
+            ? 'cancelled'
+            : 'rejected';
+
+// What the panel shows of a request's course besides its state (w: a withdrawals row): claimed_at
+// and claimed_by (CLAIM below; 0 and '' while nobody claimed it), until (while it waits, when it
+// comes back to the player by itself: src/withdraw.js untilOf, WITHDRAW_WAIT after it was made and
+// no sooner than CLAIM_WAIT after a claim; 0 once answered, and for a request made with the
+// automatic return off), result (resultOf), auto_return (1: CLAIM before paying it; its upi is
+// null until then) and bounced_at, bounced_by (BOUNCED below; 0 and '' for every other request).
+export const courseOf = (w) => ({
+  claimed_at: w.claimed_at, claimed_by: w.claimed_by, until: untilOf(w), result: resultOf(w), auto_return: w.auto_return,
+  bounced_at: w.bounced_at, bounced_by: w.bounced_by,
+});
+
 // GET withdrawals?state=requested|paid|rejected|all&after= -> {list, next, counts}. Waiting ones
-// oldest first (paid in the order asked), the others newest first. Each one's bought_inr: the
-// player's BOUGHT total now ("10.00"; null when the account is deleted), which a request needs to
-// reach the setting withdraw_min_bought (a request made before that rule, or while it was 0, may
-// have less).
+// oldest first (paid in the order asked; the ones nobody claimed also come back by themselves in
+// that order), the others newest first. Each one's bought_inr: the player's BOUGHT total now
+// ("10.00"; null when the account is deleted), which a request needs to reach the setting
+// withdraw_min_bought (a request made before that rule, or while it was 0, may have less); and its
+// course (courseOf). 'rejected' lists the returned and cancelled ones too (their result says which).
+// upi: null on a request with auto_return that waits unclaimed (CLAIM answers it with its UPI ID).
 export async function withdrawals(cx) {
   const s = cx.url.searchParams;
   const state = s.get('state') || 'requested';
@@ -27,7 +66,8 @@ export async function withdrawals(cx) {
   const db = cx.env.DB;
   const [l, c] = await db.batch([
     db
-      .prepare(`SELECT w.wid, w.pid, a.name, a.closed, a.blocked, a.bought_paise, w.upi, w.amount, w.state, w.created, w.done_at, w.note, w.by
+      .prepare(`SELECT w.wid, w.pid, a.name, a.closed, a.blocked, a.bought_paise, ${UPI_SHOWN('w')} AS upi, w.amount, w.state, w.created,
+          w.done_at, w.note, w.by, w.claimed_at, w.claimed_by, w.auto_return, w.bounced_at, w.bounced_by
         FROM withdrawals w LEFT JOIN accounts a ON a.id = w.pid WHERE ${w.sql} ORDER BY w.created ${dir}, w.wid ${dir} LIMIT ${PAGE + 1}`)
       .bind(...w.params),
     db.prepare('SELECT state, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS coins FROM withdrawals GROUP BY state'),
@@ -38,19 +78,102 @@ export async function withdrawals(cx) {
     l.results.map((x) => ({
       wid: x.wid, pid: x.pid, name: x.name ?? null, player: x.name === null ? 'deleted' : x.closed ? (x.blocked ? 'blocked' : 'moved') : 'open',
       upi: x.upi, amount: x.amount, state: x.state, created: x.created, done_at: x.done_at, note: x.note, by: x.by,
-      bought_inr: x.bought_paise === null ? null : inrOf(x.bought_paise),
+      bought_inr: x.bought_paise === null ? null : inrOf(x.bought_paise), ...courseOf(x),
     })),
     (x) => `${x.created}.${x.wid}`,
   );
   return ok({ ...p, counts });
 }
 
+// A request that was answered, in the panel's words (the 409 "state" of a CLAIM, of PAID or REJECT).
+export const answeredText = (w) =>
+  ({
+    paid: `This request was answered already (PAID by ${w.by || 'someone'}).`,
+    rejected: `This request was answered already (REJECTED by ${w.by || 'someone'}).`,
+    returned: 'Not paid in time: its diamonds went back to the player by themselves. Do not pay it.',
+    cancelled: 'The player cancelled this request: its diamonds went back to the player. Do not pay it.',
+    bounced: `The bank returned this payment (BOUNCED by ${w.bounced_by || 'someone'}): its diamonds went back to the player, who may ask again.`,
+  })[resultOf(w)];
+// ... told to an admin who presses PAID on it: he may have paid it already
+const PAID_LATE = " If you paid it already, the player has the money and the diamonds: take the diamonds back with MINUS on the player's page.";
+
+// The 409 "claimed" of a request another admin claimed (or this one, in another tab).
+function claimedBy(w, me) {
+  return new HttpError(409, 'claimed', {
+    by: w.claimed_by,
+    at: w.claimed_at,
+    until: untilOf(w),
+    msg:
+      w.claimed_by === me
+        ? `You are paying this request already (since ${istTime(w.claimed_at)}): pay it, then press PAID.`
+        : `${w.claimed_by} is paying this request (since ${istTime(w.claimed_at)}): leave it to them.`,
+  });
+}
+
+const CLAIMED_SQL = `SELECT state, by, upi, amount, created, claimed_at, claimed_by, auto_return, bounced_at, bounced_by
+  FROM withdrawals WHERE wid = ?1`;
+// (a request's return time before a claim: src/withdraw.js untilOf in SQL, w: the row)
+const UNTIL_SQL = "CASE WHEN w.auto_return = 1 THEN max(w.created + ?6, CASE WHEN w.claimed_at > 0 THEN w.claimed_at + ?7 ELSE 0 END) ELSE 0 END";
+
+// POST withdrawals/claim {wid, op} -> {again, state, claimed_at, claimed_by, until, upi, amount}:
+// CLAIM, "I am paying this one now" (MONEY_AUTO W3), pressed BEFORE paying; its answer says where to
+// pay (upi) and how much. From then on nothing but this admin's answer changes the request for
+// CLAIM_WAIT: its player cannot cancel it (/v1/withdraw/cancel 409 "claimed"), the cron does not
+// return it before `until` (no sooner than CLAIM_WAIT after the claim; a claim never brings the
+// return closer), a DELETE of its account waits for the answer (users.js remove) and another admin
+// can neither answer it nor claim it. So the owner never pays a request whose diamonds have gone
+// back, and two admins never pay one request. PAID or REJECT then answers it as before. A claim
+// CLAIM_WAIT old no longer holds: another admin may claim the request again or answer it. A guarded
+// change (db.js): the audit row withdrawal_claimed (the player, the UPI ID, the amount, the return
+// time before and after) is the gate, written only while the request still waits and nobody holds
+// a claim on it: of a claim and the player's cancel, the cron's return or an answer at the same
+// moment, only the first changes it; two admins: the first claims it. 409 "state" {state, by,
+// result}: answered already (by an admin, returned by the cron, cancelled by its player: "Do not
+// pay it"); 409 "claimed" {by, at, until}: claimed already (by another admin, or by this one in
+// another tab); 404 "none".
+export async function claim(cx) {
+  const b = cx.body;
+  if (typeof b.wid !== 'string' || !WID_RE.test(b.wid)) throw bad('wid', 'No such request.');
+  const op = opOf(b);
+  const tok = newTok();
+  const db = cx.env.DB;
+  // ?5 wid, ?6 WITHDRAW_WAIT, ?7 CLAIM_WAIT
+  const P = [op, tok, cx.now, cx.session.user, b.wid, WITHDRAW_WAIT, CLAIM_WAIT];
+  const res = await change(
+    db,
+    [
+      stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
+        SELECT ?3, ?4, 'withdrawal_claimed', w.wid, json_object('player', w.pid, 'name', a.name, 'upi', w.upi, 'amount', w.amount,
+            'until', json_object('before', ${UNTIL_SQL}, 'after', CASE WHEN w.auto_return = 1 THEN max(${UNTIL_SQL}, ?3 + ?7) ELSE 0 END)), '', ?1, ?2
+        FROM withdrawals w LEFT JOIN accounts a ON a.id = w.pid
+        WHERE w.wid = ?5 AND w.state = 'requested' AND (w.claimed_at = 0 OR w.claimed_at <= ?3 - ?7) AND ${NEW_OP}`, P),
+      stmt(db, `UPDATE withdrawals SET claimed_at = ?3, claimed_by = ?4
+        WHERE wid = ?5 AND state = 'requested' AND (claimed_at = 0 OR claimed_at <= ?3 - ?7) AND ${GATED}`, P),
+    ],
+    op, tok, 'withdrawal_claimed', b.wid,
+  );
+  const w = await db.prepare(CLAIMED_SQL).bind(b.wid).first();
+  if (!w) throw new HttpError(404, 'none', { msg: 'No such request.' });
+  if (res.state === 'no') {
+    if (w.state !== 'requested') throw new HttpError(409, 'state', { state: w.state, by: w.by, result: resultOf(w), msg: answeredText(w) });
+    throw claimedBy(w, cx.session.user);
+  }
+  const out = { again: res.state === 'again', state: w.state, claimed_at: w.claimed_at, claimed_by: w.claimed_by, until: untilOf(w) };
+  // where to pay, for the admin who holds the claim
+  return ok(w.state === 'requested' && w.claimed_by === cx.session.user ? { ...out, upi: w.upi, amount: w.amount } : out);
+}
+
 // POST withdrawals/answer {wid, action: paid | rejected, note, op} -> {again, state, back_to}
 //   paid: note optional (0..120); rejected: the reason required (1..120). A rejected request's coins
 //   go back to WINNING of the account the player's coins are in now (db.js HOME: the account
 //   itself, or the account a recovery moved it to since the request); back_to: that account (null
-//   for paid). 409 "state" {state, by}: answered already (another tap or another admin); 409 "gone":
-//   a rejection with no account left to take the coins; 404 "none".
+//   for paid). Only the admin who holds a claim on the request answers it (a claim CLAIM_WAIT old no
+//   longer holds), and PAID on a request with auto_return only from him: until it is claimed its
+//   player can cancel it and the cron can return it. 409 "state" {state, by, result}: answered
+//   already (another tap, another admin, returned by the cron, cancelled by its player: in words,
+//   msg); 409 "claimed" {by, at, until}: another admin is paying it; 409 "claim": PAID on a request
+//   with auto_return nobody claimed (CLAIM first, then pay, then PAID); 409 "gone": a rejection
+//   with no account left to take the coins; 404 "none".
 export async function answer(cx) {
   const b = cx.body;
   if (typeof b.wid !== 'string' || !WID_RE.test(b.wid)) throw bad('wid', 'No such request.');
@@ -60,13 +183,16 @@ export async function answer(cx) {
   const action = b.action === 'paid' ? 'withdrawal_paid' : 'withdrawal_rejected';
   const tok = newTok();
   const db = cx.env.DB;
-  // ?5 wid, ?6 the new state, ?7 note
-  const P = [op, tok, cx.now, cx.session.user, b.wid, b.action, note];
+  // ?5 wid, ?6 the new state, ?7 note, ?8 CLAIM_WAIT
+  const P = [op, tok, cx.now, cx.session.user, b.wid, b.action, note, CLAIM_WAIT];
   const BACK = "?6 = 'rejected'";
   const home = HOME('(SELECT pid FROM withdrawals WHERE wid = ?5)');
   const res = await change(
     db,
     [
+      // the request as the gate below finds it (one batch, one transaction): why it was refused
+      stmt(db, `SELECT w.state, w.by, w.created, w.claimed_at, w.claimed_by, w.auto_return, w.bounced_at, w.bounced_by, h.id AS home
+        FROM withdrawals w LEFT JOIN accounts h ON h.id = ${home} WHERE w.wid = ?5`, P),
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
         SELECT ?3, ?4, CASE ?6 WHEN 'paid' THEN 'withdrawal_paid' ELSE 'withdrawal_rejected' END, w.wid,
             json_object('player', w.pid, 'name', a.name, 'upi', w.upi, 'amount', w.amount,
@@ -74,7 +200,9 @@ export async function answer(cx) {
               'back_to', CASE WHEN ${BACK} THEN h.id END,
               'winning', CASE WHEN ${BACK} THEN json_object('before', h.win_coins, 'after', h.win_coins + w.amount) END), ?7, ?1, ?2
         FROM withdrawals w LEFT JOIN accounts a ON a.id = w.pid LEFT JOIN accounts h ON h.id = ${home}
-        WHERE w.wid = ?5 AND w.state = 'requested' AND (?6 = 'paid' OR h.id IS NOT NULL) AND ${NEW_OP}`, P),
+        WHERE w.wid = ?5 AND w.state = 'requested' AND (?6 = 'paid' OR h.id IS NOT NULL)
+          AND (w.claimed_at = 0 OR w.claimed_by = ?4 OR w.claimed_at <= ?3 - ?8)
+          AND (?6 = 'rejected' OR w.auto_return = 0 OR (w.claimed_at > 0 AND w.claimed_by = ?4)) AND ${NEW_OP}`, P),
       stmt(db, `UPDATE withdrawals SET state = ?6, note = ?7, by = ?4, done_at = ?3 WHERE wid = ?5 AND state = 'requested' AND ${GATED}`, P),
       stmt(db, `UPDATE accounts SET coins = coins + (SELECT amount FROM withdrawals WHERE wid = ?5),
           win_coins = win_coins + (SELECT amount FROM withdrawals WHERE wid = ?5)
@@ -85,16 +213,94 @@ export async function answer(cx) {
     ],
     op, tok, action, b.wid,
   );
-  const now = await db
-    .prepare("SELECT state, by, (SELECT json_extract(detail, '$.back_to') FROM admin_log WHERE op = ?2) AS back_to FROM withdrawals WHERE wid = ?1")
-    .bind(b.wid, op)
-    .first();
-  if (!now) throw new HttpError(404, 'none', { msg: 'No such request.' });
   if (res.state === 'no') {
-    if (now.state !== 'requested') {
-      throw new HttpError(409, 'state', { state: now.state, by: now.by, msg: `This request was answered already (${now.state === 'paid' ? 'PAID' : 'REJECTED'} by ${now.by || 'someone'}).` });
+    // refused: said from what the gate found (a claim landing just after must not change the words)
+    const w = res.r[0].results[0];
+    if (!w) throw new HttpError(404, 'none', { msg: 'No such request.' });
+    const me = cx.session.user;
+    if (w.state !== 'requested') {
+      const r = resultOf(w);
+      const late = b.action === 'paid' && (r === 'returned' || r === 'cancelled') ? PAID_LATE : '';
+      throw new HttpError(409, 'state', { state: w.state, by: w.by, result: r, msg: answeredText(w) + late });
+    }
+    if (w.claimed_at > 0 && w.claimed_by !== me && w.claimed_at > cx.now - CLAIM_WAIT) throw claimedBy(w, me);
+    if (b.action === 'paid' && w.auto_return === 1 && !(w.claimed_at > 0 && w.claimed_by === me)) {
+      throw new HttpError(409, 'claim', {
+        until: untilOf(w),
+        msg: `Press CLAIM before you pay this request, then pay it, then press PAID: until it is claimed its player can cancel it, and it comes back by itself at ${istTime(untilOf(w))}.`,
+      });
     }
     throw new HttpError(409, 'gone', { msg: "The player's account is gone, so the diamonds cannot go back: mark it PAID if you paid it, or leave it." });
   }
+  const now = await db
+    .prepare("SELECT state, (SELECT json_extract(detail, '$.back_to') FROM admin_log WHERE op = ?2) AS back_to FROM withdrawals WHERE wid = ?1")
+    .bind(b.wid, op)
+    .first();
+  if (!now) throw new HttpError(404, 'none', { msg: 'No such request.' });
+  return ok({ again: res.state === 'again', state: now.state, back_to: now.back_to ?? null });
+}
+
+// POST withdrawals/bounced {wid, note?, op} -> {again, state, back_to}: BOUNCED (MONEY_AUTO W5), the
+// bank returned the owner's payment of a PAID request (a closed UPI account, a name that does not
+// match). Its diamonds go back to WINNING of the account the player's coins are in now (db.js
+// HOME, as REJECT), with a withdraw_back row the player reads as "Withdrawal returned by the bank:
+// diamonds returned"; the request becomes 'rejected' (what every game shows of diamonds that came
+// back), its note BACK_NOTES.bounced, bounced_at and bounced_by saying what happened (result
+// 'bounced'; by and done_at stay those of PAID). The player may then ask again. A guarded change:
+// the audit row withdrawal_bounced (the player, the UPI ID, the amount, the PAID it undoes, where
+// the diamonds went; reason: the note, 0..120, such as the bank's words) is the gate, written only
+// while the request is 'paid' and that account is there: pressed twice, or by two admins, it
+// changes the request once. 409 "state" {state, by, result}: not paid (a waiting one is answered
+// with PAID or REJECT; one already rejected, returned, cancelled or bounced); 409 "gone": the
+// player's account is gone (deleted: its coins were written off), so nothing can go back; 404
+// "none".
+export async function bounced(cx) {
+  const b = cx.body;
+  if (typeof b.wid !== 'string' || !WID_RE.test(b.wid)) throw bad('wid', 'No such request.');
+  const op = opOf(b);
+  const note = textOf(b.note ?? '', 'note', 0, 120);
+  const tok = newTok();
+  const db = cx.env.DB;
+  // ?5 wid, ?6 the admin's note, ?7 the player's words
+  const P = [op, tok, cx.now, cx.session.user, b.wid, note, BACK_NOTES.bounced];
+  const home = HOME('(SELECT pid FROM withdrawals WHERE wid = ?5)');
+  const res = await change(
+    db,
+    [
+      // the request as the gate below finds it (one batch, one transaction): why it was refused
+      stmt(db, `SELECT w.state, w.by, w.bounced_at, w.bounced_by, h.id AS home
+        FROM withdrawals w LEFT JOIN accounts h ON h.id = ${home} WHERE w.wid = ?5`, P),
+      stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
+        SELECT ?3, ?4, 'withdrawal_bounced', w.wid,
+            json_object('player', w.pid, 'name', a.name, 'upi', w.upi, 'amount', w.amount,
+              'paid', json_object('by', w.by, 'at', w.done_at, 'note', w.note),
+              'state', json_object('before', w.state, 'after', 'rejected'),
+              'back_to', h.id, 'winning', json_object('before', h.win_coins, 'after', h.win_coins + w.amount)), ?6, ?1, ?2
+        FROM withdrawals w LEFT JOIN accounts a ON a.id = w.pid JOIN accounts h ON h.id = ${home}
+        WHERE w.wid = ?5 AND w.state = 'paid' AND ${NEW_OP}`, P),
+      stmt(db, `UPDATE withdrawals SET state = 'rejected', note = ?7, bounced_at = ?3, bounced_by = ?4
+        WHERE wid = ?5 AND state = 'paid' AND ${GATED}`, P),
+      stmt(db, `UPDATE accounts SET coins = coins + (SELECT amount FROM withdrawals WHERE wid = ?5),
+          win_coins = win_coins + (SELECT amount FROM withdrawals WHERE wid = ?5)
+        WHERE id = ${home} AND ${GATED}`, P),
+      stmt(db, `INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
+        SELECT h.id, w.amount, w.amount, 'withdraw_back', w.wid, ?3, h.coins, ?7 FROM withdrawals w JOIN accounts h ON h.id = ${home}
+        WHERE w.wid = ?5 AND ${GATED}`, P),
+    ],
+    op, tok, 'withdrawal_bounced', b.wid,
+  );
+  if (res.state === 'no') {
+    const w = res.r[0].results[0];
+    if (!w) throw new HttpError(404, 'none', { msg: 'No such request.' });
+    if (w.state === 'requested') {
+      throw new HttpError(409, 'state', { state: w.state, by: w.by, result: '', msg: 'This request was not paid: answer it with PAID or REJECT.' });
+    }
+    if (w.state !== 'paid') throw new HttpError(409, 'state', { state: w.state, by: w.by, result: resultOf(w), msg: answeredText(w) });
+    throw new HttpError(409, 'gone', { msg: "The player's account is gone (deleted, its coins written off), so the diamonds cannot go back." });
+  }
+  const now = await db
+    .prepare("SELECT state, (SELECT json_extract(detail, '$.back_to') FROM admin_log WHERE op = ?2) AS back_to FROM withdrawals WHERE wid = ?1")
+    .bind(b.wid, op)
+    .first();
   return ok({ again: res.state === 'again', state: now.state, back_to: now.back_to ?? null });
 }

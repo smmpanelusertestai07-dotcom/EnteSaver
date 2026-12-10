@@ -7,7 +7,8 @@ namespace WolfArena.App
     {
         /// AUTO graphics (game.gd's AUTO graphics block: AutoGraphics, the service PerfGovernor.Attach takes, and
         /// GameState's StartAutoGraphicsHook; with RegisterData's GameState its first run's guess). The shader warm-up
-        /// (shader_warmup.gd) joins here as it is ported.
+        /// (shader_warmup.gd: World.ShaderWarmup) is no service: the boot screen starts it once its files are in
+        /// (loading.gd _finish_boot; the ui lane's Loading.FinishBoot calls ShaderWarmup.Create when CanRun).
         static partial void RegisterWorld()
         {
             AutoGraphics.Register();

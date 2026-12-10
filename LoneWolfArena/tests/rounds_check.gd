@@ -43,7 +43,7 @@ func run(autotest: Node) -> int:
 				_fail("round %d: collisions not back on" % r)
 			for f: Fighter in [p, b]:
 				if f.weapons.size() != 3 or f.current != Weapons.GUN or f.sidearm() == null or f.sidearm().id != Weapons.SIDEARM \
-						or f.sidearm().ammo != 12 or f.sidearm().reserve != int(Weapons.DEFS[Weapons.SIDEARM].reserve):
+						or f.sidearm().ammo != int(Weapons.DEFS[Weapons.SIDEARM].mag) or f.sidearm().reserve != int(Weapons.DEFS[Weapons.SIDEARM].reserve):
 					_fail("round %d: %s's kit was not given back full (%d weapons, holding %d)" % [r, f.display_name, f.weapons.size(), f.current])
 		if gun_p != gun_b:
 			_fail("round %d: the fighters hold different guns" % r)

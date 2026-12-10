@@ -1,0 +1,436 @@
+# Lone Wolf Arena: the guns' numbers, gun by gun
+
+Every number a gun has lives in scripts/weapons.gd (`Weapons.DEFS`); this file says where each one
+comes from. The guns follow the classic mobile battle-royale roster as its in-game armoury shows it
+(facts, not art): its bars DAMAGE, RATE OF FIRE, RANGE, RELOAD SPEED, MAGAZINE, ACCURACY, MOVEMENT
+SPEED and ARMOR PENETRATION, mapped onto our engine by the fixed scales below, so a player who
+knows the reference roster finds the same order between the guns on every bar and the same
+magazines. The shots and time to kill (section 4) are worked out from our own numbers through the
+round's armour: the armoury shows none, and they are not the reference's (our damage and tempo are
+our own units, section 6). The names are generic real-world designations or our own, the models
+and icons are ours.
+
+The source: the reference's in-game armoury as read on 9 December 2026 - each bar's length in px of
+its 142 px track, and the magazines. It shows every gun after all of its official balance changes
+up to that day; the official notes of December 2024 to September 2026 and the game's own adjustment
+history were read against it (each gun's NOTES: which change, and that the bars already hold it).
+Two bars 3 px apart or more (about 1.5 of 100, three times a reading's error of a pixel) are
+taken as a clear order; closer ones may be a reading's error and set no order. Until 1.14.0 these
+numbers followed a public stat list that turned out to be older than the reference's April 2026
+update (the SKS's 16 rounds, its range): its order differed from the armoury's on six of the seven
+bars. The read-outs and the research notes stay outside the repository.
+
+Checks: tests/weapons_unit.gd (the ARMORY bars, every clear order between two guns, the bars that
+read as the armoury's, the magazines, the STK / TTK tables below, no pistol out-killing any rifle
+at 15 m, the movement, the kits, the round's kit, the panel's layout, the online guard),
+tests/run_tests.gd (damage, falloff, armour, the move order), tests/shots_pick.gd (pictures of the
+pick at 1280x720 and 1560x720), tests/gun_models_unit.gd (every gun its own model and icon,
+section 9).
+
+## 1. The stat panel's scales (Weapons.stat_bars(id) / stats_of(def): one scale for every gun)
+A longer bar is always the better number. The pick shows the chosen gun's eight stats under the
+cards (HudPanels): a bar 0-100 and its whole number, the MAGAZINE as its rounds. "The armoury's
+bar" below is its px / 1.42 (0-100).
+
+  DAMAGE             one trigger pull before the armour (damage x pellets): 1:1 up to 60 HP, then
+                     60 + (HP - 60) x 40 / 160 (Weapons.DAMAGE_CURVE; 220 HP = 100). Our damage
+                     is our own (section 6): the armoury's order holds, not its lengths.
+  RATE OF FIRE       trigger pulls a second (1 / interval) through Weapons.RATE_CURVE, straight
+                     between 0 -> 0, 0.75 -> 27, 10 -> 57, 14.5 -> 85 (57 is the M4A1's bar: its
+                     0.1 s as before). Our tempos are our own: the armoury's order holds.
+  RANGE              the middle of the falloff in metres, (falloff_start + range) / 2, 1:1. Our
+                     own metres: the armoury's order holds.
+  RELOAD SPEED       170.4 - 40 x the reload's seconds: the armoury's bar (the M4A1's 2.5 s = its
+                     100 px = 70.4)
+  MAGAZINE           not a bar: the rounds ("30"; "5 -> 7" when the kit has the MAGAZINE: the bare
+                     gun's `mag_base`, then the kit's `mag`; Weapons.magazine_text)
+  ACCURACY           100 x e^(-cone / 0.75), cone = spread_ads + min(spread_per_shot, spread_max):
+                     the aimed cone in degrees of a shot after the first; the armoury's bar
+  MOVEMENT SPEED     68.3 + (move - 1) x 21.8 / 0.06: the armoury's bar (a rifle's 97 px = 68.3 at
+                     1.0, the SMGs' 128 px = 90.1 at GUN_MOVE_MAX 1.06)
+  ARMOR PENETRATION  pen x 100: the armoury's bar
+
+From the armoury to our numbers (each scale backwards; bar = px / 1.42):
+  reload         = (170.4 - bar) / 40, to 0.05 s
+  mag            = the armoury's rounds; reserve: the spare magazines the gun had (where the
+                   magazine changed: the SKS 4 as in 1.13.0, the BRUTE .50 3, the WREN 9 2)
+  spread_ads + spread_per_shot = -0.75 x ln(bar / 100), split between the two as before (the
+                   shotguns keep their 2.2 degree pellet cone and the bolt rifles their 0: section 6)
+  move           = 1 + (px - 97) x 0.06 / 31, to 0.001
+  pen            = bar / 100, to the whole percent
+  damage, interval, falloff_start / range: ours, set so that every clear order of the armoury's
+                   DAMAGE, RATE OF FIRE and RANGE bars holds (the moves are named gun by gun)
+Numbers without a bar (head_mult, recoil, fire_move, equip, assist) stay ours; they moved only
+where a gun's NOTES say why.
+
+## 2. How a hit is worked out
+Damage = damage_at(distance) (falloff from falloff_start to range, down to min_damage) x the zone
+(head x head_mult, the rest x 1: since the reference's April 2026 update a leg takes what the body
+takes and the vest covers it, so `limb_mult` is 1.0 on every weapon; it was 0.75 / 0.8) x pen_mult
+(the target's armour stops only (1 - pen) of its share), then the armour: the level 2 helmet stops
+45 %, the vest 50 % (Weapons.after_armor); each hit is rounded to whole points
+(Fighter.hit_points). 200 HP.
+SHOTS TO KILL below: body / head / limb at 5, 15 and 30 m, every pellet on the target. TIME TO
+KILL: body shots, (shots - 1) x interval + a reload for every magazine emptied on the way.
+
+## 3. Gun by gun
+Bars: the armoury's px (of 142) -> ours (stat_bars). Numbers: 1.13.0 -> now; a number not named is
+unchanged since 1.13.0 (limb_mult 1.0 everywhere: section 2; `move`: every gun had its class's
+before, section 5). A hit: one trigger pull through the armour at 5 m. Kills: before = 1.13.0.
+
+M4A1 (ar)  5.56 mm gas-operated carbine, M4 pattern, select fire
+  bars     DAMAGE 56 -> 54  RATE OF FIRE 79 -> 57  RANGE 107 -> 79  RELOAD SPEED 100 -> 70.4
+           MAGAZINE 30  ACCURACY 73 -> 51.3  MOVEMENT SPEED 97 -> 68.3  ARMOR PENETRATION 11 -> 8
+  numbers  damage 40 -> 54, min_damage 24 -> 32.4; falloff_start 30 -> 45.1, range 80 -> 112.9;
+           reload 2.3 -> 2.5; spread_per_shot 0.22 -> 0.25; pen 0 -> 0.08; interval 0.1, mag 30,
+           reserve 120, move 1.0
+  kit      MUZZLE, FOREGRIP, STOCK
+  kills    5 / 15 / 30 m 7/3/7 (before 8/3/10); a hit 29 body, 82 head
+           time to kill 0.60 s (before 0.70 s)
+  notes    The armoury holds its changes of Dec 2024 (penetration + 4 %), May 2025 (damage + 5 %),
+           Oct 2025 (rate of fire + 3 %) and Sep 2026 (penetration + 4 %, accuracy + 7 %). Its
+           "headshot range + 10 %" (Dec 2024) has nothing to lengthen here: a rifle's head bonus
+           holds over the whole range (head_far_mult 1.0). The anchor of the scales.
+
+MP40 (smg)  9 mm open-bolt submachine gun, folding stock
+  bars     DAMAGE 49 -> 48  RATE OF FIRE 122 -> 83  RANGE 46 -> 19  RELOAD SPEED 100 -> 70.4
+           MAGAZINE 20  ACCURACY 48 -> 33.8  MOVEMENT SPEED 128 -> 90.1  ARMOR PENETRATION 14 -> 10
+  numbers  damage 34 -> 48, min_damage 12 -> 16.8; interval 0.07 -> 0.0705; falloff_start 6 -> 10.9,
+           range 25 -> 27.1; reload 1.9 -> 2.5; spread_ads 0.8 -> 0.504, spread_per_shot 0.35 ->
+           0.309; pen 0 -> 0.1; move 1.06; fire_move 0.95 -> 0.97; mag 20, reserve 100
+  kit      none (was MUZZLE, FOREGRIP): officially it takes no attachment but a magazine, and no
+           extended size is published
+  kills    5 m 8/4/8  15 m 10/4/10  30 m 23/12/23 (before 10/5/12, 14/7/19, 25/15/34); a hit 26
+           body, 63 head; time to kill 0.49 / 0.63 / 4.05 s (before 0.63 / 0.91 / 3.58)
+  notes    The armoury holds Jun 2026 (penetration + 10 %, accuracy + 5 %) and Sep 2026 (range
+           - 15 %, movement + 5 %). The fastest gun to run with, as the BIZON (128 px).
+
+M1887 (lever)  12-gauge lever-action shotgun, tube magazine
+  bars     DAMAGE 129 -> 92.5  RATE OF FIRE 56 -> 40  RANGE 19 -> 16.5  RELOAD SPEED 93 -> 66.4
+           MAGAZINE 2  ACCURACY 13 -> 5.3  MOVEMENT SPEED 107 -> 75.2  ARMOR PENETRATION 11 -> 8
+  numbers  8 pellets of damage 20 -> 23.75 (a shell 160 -> 190), min_damage 6 -> 7.125;
+           interval 0.32 -> 0.21; falloff_start 4 -> 9.4, range 15 -> 23.6; reload 2.2 -> 2.6;
+           spread_hip 2.4 -> 2.8, spread_ads 1.8 -> 2.2; pen 0 -> 0.08; move 0.97 -> 1.019;
+           mag 2, reserve 24
+  kit      none
+  kills    5 m 2/1/2  15 m 3/2/3  30 m 7/4/7 (before 3/1/3, 7/4/9, 7/4/9); a hit 104 body, 248
+           head; time to kill 0.21 / 3.02 / 9.06 s (before 2.84 / 8.52 / 8.52)
+  notes    The armoury holds Sep 2026 (range + 10 %, reload speed + 10 %). ACCURACY: section 6.
+
+M1014 (sg)  12-gauge gas-operated semi-automatic shotgun, tube magazine
+  bars     DAMAGE 123 -> 87.6  RATE OF FIRE 53 -> 39  RANGE 13 -> 10  RELOAD SPEED 65 -> 46.4
+           MAGAZINE 6  ACCURACY 13 -> 5.3  MOVEMENT SPEED 103 -> 72.7  ARMOR PENETRATION 0 -> 0
+  numbers  8 pellets of damage 14 -> 21.3 (a shell 112 -> 170.4), min_damage 5 -> 6.39;
+           interval 0.28 -> 0.225; falloff_start 3.5 -> 5.7, range 13 -> 14.3; reload 3.0 -> 3.1;
+           spread_hip 4.2 -> 2.8, spread_ads 3.2 -> 2.2; spread_move 1.0 -> 0.9 (its STOCK);
+           move 0.97 -> 1.012; fire_move 0.85 -> 0.88; mag 6, reserve 30
+  kit      STOCK, as in 1.13.0 (its model has one): the reference's M1014 takes a stock and, since
+           Dec 2024, a foregrip; the fixed kit gives it the one its model carries
+  kills    5 m 3/2/3  15 m 9/5/9  30 m 9/5/9 (before 4/2/4, 9/5/9, 9/5/9); a hit 88 body, 184 head
+           time to kill 0.45 / 4.90 / 4.90 s (before 0.84 / 5.24 / 5.24)
+  notes    The armoury holds Dec 2024 (reload speed + 7 %, range - 8 %, its foregrip slot) and
+           Sep 2026 (movement + 3 %). ACCURACY: section 6.
+
+BRUTE .50 (pistol)  .50-calibre gas-operated semi-automatic hand cannon
+  bars     DAMAGE 94 -> 82.5  RATE OF FIRE 45 -> 34  RANGE 115 -> 81  RELOAD SPEED 111 -> 78.4
+           MAGAZINE 7  ACCURACY 41 -> 28.9  MOVEMENT SPEED 117 -> 82.5  ARMOR PENETRATION 0 -> 0
+  numbers  damage 90 -> 150, min_damage 45 -> 75; head_mult 4.0 -> 2.6; interval 0.45 -> 0.344;
+           falloff_start 15 -> 46.29, range 50 -> 115.71; reload 1.9 -> 2.3; reserve 35 -> 21;
+           spread_ads 0.3 -> 0.368, spread_per_shot 1.0 -> 0.564; move 1.0 -> 1.039; mag 7
+  kit      none (its muzzle slot went in Dec 2024)
+  kills    5 / 15 / 30 m 3/1/3 (before 4/1/5, 4/1/5, 5/2/6); a hit 75 body, 215 head
+           time to kill 0.69 s (before 1.35 / 1.35 / 1.80)
+  notes    MAGAZINE 7 in the armoury, as in 1.13.0 (1.14.0's first numbers took 11 from an older
+           public list). Its DAMAGE bar (94 px) is under the KAR98K's (117) and the M1887's: 150 a
+           shot keeps it there and three body shots; head_mult 2.6 keeps the one-shot head (215
+           through the helmet). Its RANGE (115 px) is over the M4A1's (107): the falloff's middle
+           81 m. At 15 m it kills slower than every rifle (0.69 s against the M4A1's 0.60).
+
+FALCON SR (sniper)  heavy bolt-action sniper rifle, .338 magnum class, box magazine, big scope
+  bars     DAMAGE 140 -> 95  RATE OF FIRE 24 -> 25.7  RANGE 139 -> 97.9  RELOAD SPEED 59 -> 42.4
+           MAGAZINE 5 (7 extended) -> "5 -> 7"  ACCURACY 135 -> 100  MOVEMENT SPEED 82 -> 57.8
+           ARMOR PENETRATION 14 -> 10
+  numbers  damage 150 -> 200, min_damage 120 -> 160; head_mult 3.0 -> 2.5; interval 1.4;
+           falloff_start 60 -> 55.94, range 150 -> 139.86; reload 2.8 -> 3.2; mag 5 -> 7 (mag_base
+           5: the kit's MAGAZINE), reserve 20 -> 21; pen 0.4 -> 0.1; move 0.92 -> 0.971;
+           fire_move 0.6 -> 0.55
+  kit      SCOPE 8X, MAGAZINE
+  kills    5 / 15 / 30 m 2/1/2 (before 2/1/3); a hit 110 body, 298 head
+           time to kill 1.40 s (as before)
+  notes    The armoury holds Feb 2025 (rate of fire + 5 %, reload speed - 20 %), Apr 2026
+           (penetration + 20 %; its "limb damage + 50 %" is the limbs' multiplier going, section 2)
+           and Sep 2026 (movement - 8 %). Its DAMAGE bar is the roster's longest (140 px, the
+           KAR98K 117): 200 a shot against the KAR98K's 157.5 (they were equal). RATE OF FIRE: 24
+           against the KAR98K's 27 px: 1.4 s a shot against its 1.3 s, the tempos of 1.13.0.
+           ACCURACY: section 6.
+
+AK47 (ak)  7.62x39 mm gas-operated assault rifle, curved magazine, wood furniture
+  bars     DAMAGE 65 -> 61.5  RATE OF FIRE 75 -> 55  RANGE 103 -> 73  RELOAD SPEED 89 -> 62.4
+           MAGAZINE 30  ACCURACY 54 -> 38  MOVEMENT SPEED 97 -> 68.3  ARMOR PENETRATION 14 -> 10
+  numbers  damage 46 -> 66, min_damage 26 -> 39.6; interval 0.12 -> 0.1066; falloff_start 28 -> 41.7,
+           range 75 -> 104.3; reload 2.5 -> 2.7; spread_ads 0.35 -> 0.299, spread_per_shot 0.3 ->
+           0.426; pen 0 -> 0.1; mag 30, reserve 120, move 1.0
+  kit      MUZZLE, FOREGRIP
+  kills    5 / 15 / 30 m 6/3/6 (before 7/3/10); a hit 36 body, 98 head
+           time to kill 0.53 s (before 0.72 s)
+  notes    No stat change in the official notes since Dec 2024. Less accurate than the M4A1 and the
+           BIZON (54 px against 73 and 70), the AK47's known trade for its damage.
+
+GROZA (groza)  7.62x39 mm bullpup assault rifle
+  bars     DAMAGE 61 -> 60.8  RATE OF FIRE 79 -> 58  RANGE 108 -> 77  RELOAD SPEED 100 -> 70.4
+           MAGAZINE 30  ACCURACY 114 -> 80.3  MOVEMENT SPEED 97 -> 68.3  ARMOR PENETRATION 42 -> 30
+  numbers  damage 44 -> 63, min_damage 24 -> 37.8; head_mult 2.5 -> 2.2; interval 0.1 -> 0.0984;
+           falloff_start 25 -> 44, range 70 -> 110; reload 2.6 -> 2.5; spread_ads 0.3 -> 0.08,
+           spread_per_shot 0.26 -> 0.085; recoil_v 0.26 -> 0.24; pen 0.25 -> 0.3; move 1.0;
+           fire_move 0.8 -> 0.9; mag 30, reserve 120
+  kit      MUZZLE, FOREGRIP, SCOPE 2X
+  kills    5 / 15 / 30 m 5/3/5 (before 7/3/9); a hit 41 body, 95 head
+           time to kill 0.39 s (before 0.60 s)
+  notes    The armoury holds Jan 2026 (damage + 3 %, penetration + 10 %, range + 8 %) and Sep 2026
+           (faster while firing, + 50 %: fire_move). The most accurate automatic (114 px) and the
+           quickest rifle; head_mult 2.2 keeps 3 head shots like the other rifles.
+
+BIZON (bizon)  9 mm submachine gun, helical magazine under the barrel
+  bars     DAMAGE 53 -> 53  RATE OF FIRE 107 -> 75  RANGE 50 -> 20  RELOAD SPEED 89 -> 62.4
+           MAGAZINE 25  ACCURACY 70 -> 49.3  MOVEMENT SPEED 128 -> 90.1  ARMOR PENETRATION 0 -> 0
+  numbers  damage 28 -> 53, min_damage 12 -> 18.55; interval 0.075 -> 0.0776; falloff_start 8 -> 11.4,
+           range 30 -> 28.6; reload 2.6 -> 2.7; mag 50 -> 25, reserve 150 -> 100; spread_ads 0.7 ->
+           0.302, spread_per_shot 0.3 -> 0.228, spread_max 3.6 -> 4.0; move 1.06; spread_hip 1.8 and
+           recoil_v / _h / _ramp 0.15 / 0.12 / 0.012 as in 1.13.0
+  kit      MUZZLE, STOCK
+  kills    5 m 8/4/8  15 m 9/4/9  30 m 23/12/23 (before 12/5/15, 14/7/19, 25/15/34); a hit 27
+           body, 64 head; time to kill 0.54 / 0.62 / 1.71 s (before 0.82 / 0.97 / 1.80)
+  notes    The armoury holds Jul 2025 and Sep 2026 (accuracy + 10 % each); the game calls it "the
+           most stable SMG": more accurate than the MP40 and the AK47 (70 px against 48 and 54),
+           with the low recoil it had before 1.14.0's first numbers. Its DAMAGE bar (53 px) is under
+           the M4A1's (56): 53 a shot against its 54 (the same 27 through the vest at 5 m).
+
+M1917 (m1917)  .45 six-shot revolver; the reference's holds 12 rounds a reload
+  bars     DAMAGE 65 -> 61.5  RATE OF FIRE 81 -> 57  RANGE 39 -> 18  RELOAD SPEED 70 -> 48.4
+           MAGAZINE 12  ACCURACY 51 -> 35.9  MOVEMENT SPEED 117 -> 82.5  ARMOR PENETRATION 28 -> 20
+  numbers  damage 72 -> 66, min_damage 36 -> 26.4; head_mult 3.4 -> 2.5; interval 0.38 -> 0.1;
+           falloff_start 12 -> 10.29, range 40 -> 25.71; reload 2.6 -> 3.05; mag 6 -> 12;
+           spread_ads 0.3 -> 0.431, spread_per_shot 0.8 -> 0.337; pen 0 -> 0.2; move 1.0 -> 1.039;
+           reserve 36
+  kit      FOREGRIP, STOCK
+  kills    5 m 5/2/5  15 m 7/3/7  30 m 13/5/13 (before 5/2/6, 5/2/7, 7/2/9); a hit 40 body, 106
+           head; time to kill 0.40 / 0.60 / 4.25 s (before 1.52 / 1.52 / 4.88)
+  notes    The armoury holds Feb 2025 (damage + 10 %, accuracy + 15 %) and Jul 2025 (damage
+           - 10 %: officially it was "rivaling many rifles and SMGs"). Its DAMAGE bar is the
+           AK47's (65 px): 66 a shot. Ours is one gun with its 12 rounds and its rate (as
+           fast as the M4A1); its short range keeps it a close-quarters gun: its falloff ends at
+           40 % of its damage (the other pistols' at half), so at 15 m it kills no faster than any
+           rifle (0.60 s, the M4A1's; the AK47 0.53, the GROZA 0.39) and at 30 m slower than both
+           SMGs (13 shots and a reload: 4.25 s), as its RANGE bar under theirs says. 1.14.0's first
+           numbers killed at 15 m in 0.30 s, quicker than every rifle.
+
+SKS (sks)  7.62x39 mm semi-automatic carbine, fixed magazine, folding bayonet
+  bars     DAMAGE 81 -> 77.9  RATE OF FIRE 48 -> 35.6  RANGE 134 -> 94.3  RELOAD SPEED 74 -> 52.4
+           MAGAZINE 10  ACCURACY 131 -> 92.3  MOVEMENT SPEED 87 -> 61.4  ARMOR PENETRATION 14 -> 10
+  numbers  damage 82 -> 131.5, min_damage 60 -> 98.6; head_mult 2.6 -> 2.0; interval 0.32 -> 0.2934;
+           falloff_start 40 -> 53.89, range 100 -> 134.71; reload 2.4 -> 2.95; spread_ads 0.15 ->
+           0.014, spread_per_shot 0.6 -> 0.046; move 0.95 -> 0.981; fire_move 0.75 -> 0.66; mag 10,
+           reserve 40; pen 0.1
+  kit      SCOPE 2X, MUZZLE
+  kills    5 / 15 / 30 m 3/2/3 (before 4/2/5); a hit 72 body, 156 head
+           time to kill 0.59 s (before 0.96 s)
+  notes    Apr 2026: rate of fire + 6 % (interval / 1.06), range + 15 % (falloff x 1.15), reload
+           speed + 10 % and MAGAZINE 16 -> 10; the armoury (read after it) shows the 10 rounds and
+           the bars with all of it: the reload's 2.95 s is its bar on our scale, still slower
+           than the AK47's (89 px against 74). Feb 2025 (headshot range + 20 %, accuracy - 5 %)
+           and Sep 2026 (movement - 5 %, slower while firing) are in the bars too; its head bonus
+           has no falloff of its own (head_far_mult 1.0). head_mult 2.0 keeps it a two-head-shot
+           gun under the bolt rifles.
+
+KAR98K (kar98k)  7.92 mm bolt-action rifle, 5-round internal magazine, scope
+  bars     DAMAGE 117 -> 84.4  RATE OF FIRE 27 -> 27.1  RANGE 127 -> 84  RELOAD SPEED 52 -> 36.4
+           MAGAZINE 5  ACCURACY 135 -> 100  MOVEMENT SPEED 82 -> 57.8  ARMOR PENETRATION 77 -> 54
+  numbers  damage 120 -> 157.5, min_damage 100 -> 126; head_mult 3.2 -> 2.5; interval 1.3;
+           falloff_start 50 -> 48, range 130 -> 120; reload 2.7 -> 3.35; pen 0 -> 0.54;
+           move 0.92 -> 0.971; fire_move 0.6 -> 0.55; mag 5, reserve 20
+  kit      SCOPE 8X (officially "pre-equipped with an 8x scope")
+  kills    5 / 15 / 30 m 2/1/2 (before 3/1/4); a hit 121 body, 312 head
+           time to kill 1.30 s (before 2.60 s)
+  notes    The armoury holds Feb 2025 (reload speed + 25 %), Oct 2025 (rate of fire + 5 %), Jan
+           2026 (its top level's attributes), Apr 2026 (penetration + 20 %; limbs as the body) and
+           Sep 2026 (movement - 8 %). The roster's highest penetration (77 px): two body shots.
+           ACCURACY: section 6.
+
+WREN 9 (sidearm, every round's kit, not in the pick)  compact 9 mm semi-automatic pistol, our own
+  bars     (the reference roster's light 9 mm pistol) DAMAGE 44 -> 39  RATE OF FIRE 59 -> 44
+           RANGE 47 -> 19  RELOAD SPEED 139 -> 98.4  MAGAZINE 17  ACCURACY 57 -> 40.1
+           MOVEMENT SPEED 117 -> 82.5  ARMOR PENETRATION 0 -> 0
+  numbers  damage 32 -> 39, min_damage 18 -> 19.5; interval 0.2 -> 0.167; falloff_start 10,
+           range 35 -> 28; reload 1.4 -> 1.8; mag 12 -> 17, reserve 24 -> 34; spread_ads 0.35 ->
+           0.385, spread_per_shot 0.5 -> 0.3; move 1.0 -> 1.039
+  kit      none (its muzzle and magazine slots went in Dec 2024)
+  kills    5 m 10/5/10  15 m 12/6/12  30 m 20/10/20 (before 10/5/13, 11/6/15, 15/8/20); a hit 20
+           body, 43 head; time to kill 1.50 / 1.84 / 4.97 s (before 1.80 / 2.00 / 4.20)
+  notes    MAGAZINE 17 in the armoury. Its DAMAGE bar is the roster's shortest (44 px): 39 a shot,
+           under 0.6 x the weakest pickable pistol's (the M1917's 66), as the kit's sidearm must be.
+           Its RANGE (47 px) is under the BIZON's (50) and over the M1917's (39): its falloff ends at
+           28 m (the middle 19 m, as the MP40's 46 px), so its bullets reach 45 m (range x 1.6) as
+           the SMGs' and the M1917's do; it reached 66 m before (41.4).
+
+FISTS  damage 30 -> 39 a punch before the armour: through the new vest the 19.5 (20) it always did.
+
+## 4. Shots and time to kill at a glance (body/head/limb; time to kill with body shots)
+  gun        5 m        15 m       30 m       time to kill 5 / 15 / 30 m
+  M4A1       7/3/7      7/3/7      7/3/7      0.60 / 0.60 / 0.60
+  AK47       6/3/6      6/3/6      6/3/6      0.53 / 0.53 / 0.53
+  GROZA      5/3/5      5/3/5      5/3/5      0.39 / 0.39 / 0.39
+  MP40       8/4/8      10/4/10    23/12/23   0.49 / 0.63 / 4.05
+  BIZON      8/4/8      9/4/9      23/12/23   0.54 / 0.62 / 1.71
+  M1887      2/1/2      3/2/3      7/4/7      0.21 / 3.02 / 9.06
+  M1014      3/2/3      9/5/9      9/5/9      0.45 / 4.90 / 4.90
+  BRUTE .50  3/1/3      3/1/3      3/1/3      0.69 / 0.69 / 0.69
+  FALCON SR  2/1/2      2/1/2      2/1/2      1.40 / 1.40 / 1.40
+  KAR98K     2/1/2      2/1/2      2/1/2      1.30 / 1.30 / 1.30
+  SKS        3/2/3      3/2/3      3/2/3      0.59 / 0.59 / 0.59
+  M1917      5/2/5      7/3/7      13/5/13    0.40 / 0.60 / 4.25
+  WREN 9     10/5/10    12/6/12    20/10/20   1.50 / 1.84 / 4.97
+
+## 5. The kits, the movement and the round's kit
+ATTACHMENTS. Lone Wolf hands each gun with a fixed kit (`attach`), built from the gun's attachment
+slots in the reference (which publishes no Lone Wolf kit). Each attachment's line and the numbers
+it lies in are data (Weapons.ATTACH_EFFECT): MUZZLE "LONGER RANGE" (falloff_start, range), FOREGRIP
+"LESS RECOIL" (recoil_v, recoil_h, spread_per_shot), STOCK "STEADIER ON THE MOVE" (spread_move,
+fire_move), MAGAZINE "5 -> 7 ROUNDS" (mag; mag_base is the bare gun's), SCOPE 2X / 4X / 8X "ZOOM
+WHEN AIMING" (ads_fov). A gun has one set of numbers, the gun as the round gives it, matched to the
+armoury's bars of the bare gun: the chips say what each attachment is for, the bars do not grow
+with them; only the MAGAZINE has its own number ("5 -> 7").
+
+MOVEMENT. `move`: a gun's own multiplier of the fighter's speeds while it is in hand (Fighter
+RUN_SPEED etc. are a rifle's), from the armoury's MOVEMENT SPEED bar, for players and bots alike
+(Fighter.move_speed -> Weapons.move_mult), never above GUN_MOVE_MAX 1.06, the fastest gun before
+(the SMG class): no gun makes anyone faster than before. Order (the armoury's): MP40 = BIZON 1.06
+> BRUTE .50 = M1917 = WREN 9 1.039 > M1887 1.019 > M1014 1.012 > M4A1 = AK47 = GROZA 1.0 > SKS
+0.981 > KAR98K = FALCON SR 0.971. The fists keep CLASS_MOVE's 1.15. Before 1.14.0: by class (SMG
+1.06, rifle and pistol 1.0, shotgun 0.97, marksman 0.95, sniper 0.92).
+
+THE ROUND'S KIT (every round, every mode), the reference's Lone Wolf against ours:
+  HP              200                        -> 200 (Fighter.MAX_HP, unchanged)
+  helmet          level 2, stops 45 %        -> 45 %, was 35 % (Weapons.HELMET_REDUCTION)
+  vest            level 2, stops 50 %, 25 %  -> 50 %, was 35 % (Weapons.VEST_REDUCTION); 25 % of an
+                  of an explosion               explosion (Weapons.VEST_EXPLOSION)
+  wall            2 a round, 600 HP          -> 2 SHIELD WALLS, was 3 (Fighter.START_SHIELDS);
+                                                600 HP (ShieldWall.MAX_HP, unchanged)
+  med kit         75 HP in 4 s, 2 a round    -> 2 x 75 HP in 4 s (START_MEDKITS, HEAL_AMOUNT,
+                                                HEAL_TIME, unchanged)
+  grenade         1 a round, at least 60     -> 1 FRAG (START_GRENADES, unchanged)
+Decisions:
+- The armour takes the level 2 shares. The FRAG (Grenade.blast_at): 130 at the centre down to 60
+  at 5 m and on to the blast's edge at 6 m (MAX_DAMAGE / MIN_DAMAGE: the reference's minimum 60 of
+  Feb 2025; its maximum and radius are not published, so the centre keeps what it did through the
+  vest); the level 2 vest stops a quarter of a blast (Feb 2025: 15 % -> 25 %). A blast goes out as a
+  body hit x Weapons.blast_mult (1.5: the vest's half then leaves the quarter, and both phones agree
+  as for penetration), so through the vest: 97.5 at the centre as before, 45 from 5 m to the edge
+  (it was 39 at 5 m, fading to nothing at 6 m). The online caps on a reported body hit take the
+  blast's centre (Grenade.blast_at(0)), 195 as before. The fists: 30 -> 39 a punch (19.5 through the
+  vest, as before).
+- Two walls a round: the reference's Lone Wolf kit (two sources). An online room's caps follow
+  (Arena's throw cap is Fighter.START_SHIELDS).
+- HOW TO PLAY and the loading tips say the kit as it is (tests/weapons_unit.gd checks them).
+- Not added: the armour's durability (the reference's vest and helmet wear out; its sources
+  disagree on the numbers, both phones would have to agree on it every hit, and the kit is new
+  every round anyway); the reference's other grenade types and its own special guns and abilities
+  (never ours).
+
+## 6. Where we differ from the armoury on purpose
+- DAMAGE, RATE OF FIRE and RANGE are our own units (our damage per shot and tempo were set for our
+  200 HP and level 2 armour, and the reference publishes no unit for its bars): every clear order
+  holds, the lengths do not (tests/weapons_unit.gd PANEL pins ours).
+- ACCURACY of the FALCON SR and the KAR98K: 100 against 95. Aimed, our bolt rifles have no spread
+  (spread_ads 0, the scope's aim is the feel lane's); the order holds: they are the most accurate.
+- ACCURACY of the M1887 and the M1014: 5.3 against 9.2. They keep their 2.2 degree pellet cone,
+  which sets how far a shell kills; the order holds: they are the least accurate.
+- RELOAD SPEED, ACCURACY, MOVEMENT SPEED and ARMOR PENETRATION: within a point of the armoury's bar
+  (the seconds kept to 0.05 s, the cones and speeds to 0.001, penetration to the whole percent).
+- The SKS keeps its SCOPE 2X: the reference kit has a 4x scope; we have no 4x sight and the
+  sight's zoom belongs to the camera. SCOPE 8X zooms about 5.5x against the hip view (ads_fov 14):
+  its chip says ZOOM WHEN AIMING, no number.
+- Movement while firing (fire_move), head multipliers, recoil: no bars; ours, moved only where an
+  official change says which way (fire_move) or a shot count needed it (head_mult).
+- `auto` in DEFS only describes a gun: nothing reads it. Every weapon fires again while FIRE is
+  held, once its `interval` is over (WeaponState), the semi-automatic ones at their own pace.
+- The kits' effects do not lengthen the bars (section 5).
+
+## 7. Online: builds with other gun numbers never meet
+A hit is worked out on the shooter's phone (damage, falloff, zone, penetration: before the armour)
+and its armour on the target's, and each phone bounds the other's reports by its own numbers
+(Weapons.hit_cap / hit_rate, the walls' and frags' caps). Two builds with different gun numbers
+would play neither's, so they never play each other:
+- Weapons.NUMBERS_V (2; builds up to 1.13.0 had the numbers before and say none) travels as "wv"
+  in every room handshake ("join" / "joined"); Cloud.same_numbers checks it. A 1 vs 1 or two-phone
+  DUO with another build: no match on either side (this phone says "bye" and leaves the room) and
+  the lobby says ANOTHER VERSION (Cloud.numbers_clash). An all-human match: such a member is LEFT
+  from the start (the host starts as soon as every other member has joined, not 15 s later); a host
+  with other numbers: no match for its members; either way a match that never starts for that
+  reason says ANOTHER VERSION in the lobby, as for a 1 vs 1.
+- CUSTOM ROOMS check the numbers at the door, before anyone's START and so before a PAID CUSTOM
+  room's fees are taken (design/GROUPS.txt): the join ask, the host's signed answer and the room's
+  roster say "wv". A host never lets in an ask without its numbers (ROOM IS FULL on that phone),
+  a phone never takes a YES without them (ROOM <id>: ITS HOST PLAYS ANOTHER VERSION; a fee paid for
+  that room comes back, the room never started), and a roster with other numbers puts the player
+  out alike. The room card's "sv" is NetRooms.SIGNS 3: an older host's room (sv 2) reads UPDATE in
+  the list, QUICK JOIN skips it and PAID CUSTOM refuses it before paying. The handshake above stays
+  the second line.
+- REJOIN after the app was closed: the session file says "wv"; a file of another build (an update
+  installed mid-match) is dropped and its match counts as LEFT, never played on with these numbers.
+- QUICK MATCH searches under new kinds (Cloud.SEEK_KIND "seek3", GSEEK_KIND "gseek3"): a build
+  searching as "seek2" never finds this one.
+- PLAY WITHOUT INTERNET: Lan.PROTOCOL 2 -> 3, so the two never see each other.
+- Weapon ids are unchanged (saved last pick, room rules, messages between phones).
+When a number that decides a hit changes again: NUMBERS_V 3, "seek4" / "gseek4", Lan.PROTOCOL 4.
+
+## 8. For a second engine
+Everything here is plain data. Copy this file and scripts/weapons.gd: DEFS (every number; `model`
+and `icon` name the assets), PICKABLE, CLASS_MOVE, GUN_MOVE_MAX, HELMET_REDUCTION, VEST_REDUCTION,
+VEST_EXPLOSION, ATTACH_EFFECT, STATS, DAMAGE_CURVE, RATE_CURVE, NUMBERS_V and the pure functions
+damage_at, zone_mult, pen_mult, blast_mult, after_armor, move_mult, stats_of, magazine_text,
+attach_effect. The rest of the kit: scripts/fighter.gd (MAX_HP, START_MEDKITS, HEAL_AMOUNT,
+HEAL_TIME, START_SHIELDS, START_GRENADES; hit_points rounds each hit), scripts/shield_wall.gd
+(MAX_HP), scripts/grenade.gd (MAX_DAMAGE, MIN_DAMAGE, RADIUS, blast_at). tests/weapons_unit.gd holds
+the same tables (ARMORY, ORDER_GAP, AS_ARMORY, APART, PANEL, STK, TTK, KITS) as checks a port can
+run against its own numbers. The models and icons: section 9.
+
+## 9. The models and icons
+Every gun a fighter holds has its own model, assets/props/weapon_<id>.glb, and its own icon,
+assets/ui/icons/weapon_<id>.png (DEFS `model` / `icon`), with its `attach` kit on the model; no gun
+is told apart by a tint. A model is built by tools/props/build_<id>.py on tools/props/gunlib.py
+(Blender 5, headless; tools/props/build_all.sh builds them all and tools/props/manifest.py counts
+them) and its icon is rendered from it by tools/media/render_silhouettes.py (a white side view,
+512x192, the pistols 320x192; the two handguns at one scale, so the BRUTE .50 fills its canvas and
+the compact WREN 9 shows its smaller size: their outlines overlap 42 %, filled alike they did 75 %).
+
+  One mesh, one material "Gun": an embedded palette (sRGB colours, and roughness in G and
+  metallic in B of a second image); every face's UVs sit in the middle of its swatch, so one
+  draw call and one shadow mesh per gun. Origin: the right hand's grip point. Axes: barrel along
+  Blender +Y (glTF -Z), top +Z, right +X; metres. Two empties: "Muzzle" (the shots' and the flash's
+  start) and "LeftHand" (where the support palm goes: about 2.4 cm left of and 3 cm under what
+  it holds, at most 0.30 m ahead of the grip; on a handgun round the firing hand), read by
+  CharacterModel.gun_marker and GunHoldIK.
+
+  gun        triangles  budget  on the model
+  M4A1       2746       3000    flat-top rail, M4 stock, red dot; MUZZLE brake, vertical FOREGRIP
+                                under the support hand (as on the AK47 and the GROZA)
+  MP40       1584       2000    long straight magazine, under-folding stock out, resting bar
+  M1887      1512       3000    lever loop, oak stock and forend, tube magazine
+  M1014      1806       3000    semi-automatic: pistol grip, tube magazine, gas pistons; its STOCK
+                                with a cheek rest
+  BRUTE .50   868       1200    big slide, barrel block with a rail, hammer
+  FALCON SR  1920       3000    our own bolt sniper; SCOPE 8X, extended MAGAZINE, folded bipod
+  AK47       2260       3000    curved magazine, wood, gas tube; slant MUZZLE brake, FOREGRIP
+  GROZA      2580       3000    bullpup; MUZZLE brake, FOREGRIP, SCOPE 2X
+  BIZON      1720       2000    helical magazine under the barrel; MUZZLE compensator, STOCK
+  M1917      1128       1200    revolver cylinder; skeleton STOCK folded forward on its right side
+                                (clear of the pistol hold's wrist), FOREGRIP clamped on
+  SKS        2568       3000    wood, fixed magazine, folded bayonet; SCOPE 2X, MUZZLE brake
+  KAR98K     2812       3000    long walnut bolt action; SCOPE 8X in high rings
+  WREN 9      772       1200    compact 9 mm, teal accents (the kit's sidearm)
+
+For a second engine: copy the GLBs and PNGs as they are (any glTF importer reads the palette and
+the two empties); the hold (scripts/gun_hold_ik.gd, after the aim bend, two bones per arm in closed
+form): the gun's origin along the aim at the firing hand's grip point, the firing hand's knuckles
+moved onto the grip (KNUCKLES in the gun's frame), the support palm turned toward the bore (on a
+handgun against the firing hand's fingers) and laid on LeftHand.

@@ -1,0 +1,18 @@
+{
+	"at": 1764990000000.0,
+	"free_of": [
+		"x"
+	],
+	"from": "y",
+	"hold": true,
+	"id": "2d33ecef4c6207ffbef52a4bcd514cac",
+	"install": "00112233445566778899aabbccddeeff",
+	"keep": 1,
+	"keep_at": 1764990000123,
+	"later": "kept",
+	"shared": 1,
+	"sum": "abc",
+	"took": "",
+	"took_at": "9",
+	"was": 3
+}

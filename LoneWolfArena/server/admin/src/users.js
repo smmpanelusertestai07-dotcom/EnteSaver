@@ -1,9 +1,11 @@
 // PLAYERS (the page #/users): the list of every account (search, sort, paged), one account with everything about it, and
 // the actions: ADD / MINUS coins, BLOCK, UNBLOCK, DELETE. Every action is a guarded change (db.js).
 import { HttpError, ok } from './http.js';
-import { GATED, HEX_RE, HOME, ID_RE, NEW_OP, PAGE, amountOf, bad, change, cursorOf, idRange, inrOf, newTok, opOf, page, stmt, textOf } from './db.js';
+import { GATED, HEX_RE, HOME, ID_RE, NEW_OP, PAGE, UPI_SHOWN, amountOf, bad, change, cursorOf, idRange, inrOf, newTok, opOf, page, stmt, textOf } from './db.js';
 import { Where, ledgerPage, likeOf, ordersPage, searchOf } from './books.js';
-import { DAY } from '../../src/config.js';
+import { courseOf } from './withdrawals.js';
+import { waitsForAnswer, watchEnd } from '../../src/pay.js';
+import { istTime } from '../../src/util.js';
 
 export const COINS_MAX = 100000; // coins one ADD or MINUS may move
 
@@ -63,7 +65,10 @@ function idOf(v) {
 // account.waiting = {count, amount, to, to_name}: its withdrawals still waiting (every one, not only
 // the 20 listed), and where their diamonds go when it is deleted (remove below): to = this account
 // (then written off with the rest), the account a recovery moved it to, or null (that one is gone:
-// the delete is refused until they are answered). The DELETE sheet shows it.
+// the delete is refused until they are answered). The DELETE sheet shows it. account.claimed: how
+// many of them an admin is paying now (withdrawals.js claim): the delete waits for their answer.
+// account.open_orders = {count, until}: its open coin orders, which the delete waits for too
+// (openOf below). Its withdrawals (the 20 newest) each with their course (withdrawals.js courseOf).
 export async function user(cx) {
   const id = idOf(cx.url.searchParams.get('id'));
   const db = cx.env.DB;
@@ -75,6 +80,7 @@ export async function user(cx) {
           (SELECT name FROM accounts m WHERE m.id = a.moved_to) AS moved_to_name,
           (SELECT COUNT(*) FROM withdrawals WHERE pid = a.id AND state = 'requested') AS waiting_n,
           (SELECT COALESCE(SUM(amount), 0) FROM withdrawals WHERE pid = a.id AND state = 'requested') AS waiting_amt,
+          (SELECT COUNT(*) FROM withdrawals WHERE pid = a.id AND state = 'requested' AND claimed_at > 0) AS claimed_n,
           ${HOME('?1')} AS home, (SELECT name FROM accounts h WHERE h.id = ${HOME('?1')}) AS home_name
         FROM accounts a WHERE a.id = ?1`)
       .bind(id),
@@ -83,7 +89,9 @@ export async function user(cx) {
         WHERE l.pid = ?1 AND l.kind = 'recover_in' ORDER BY l.n DESC LIMIT 20`)
       .bind(id),
     db
-      .prepare('SELECT wid, upi, amount, state, created, done_at, note, by FROM withdrawals WHERE pid = ?1 ORDER BY created DESC, wid DESC LIMIT 20')
+      .prepare(`SELECT wid, ${UPI_SHOWN('withdrawals')} AS upi, amount, state, created, done_at, note, by, claimed_at, claimed_by, auto_return,
+          bounced_at, bounced_by
+        FROM withdrawals WHERE pid = ?1 ORDER BY created DESC, wid DESC LIMIT 20`)
       .bind(id),
     db
       .prepare(`SELECT c.tid, c.name, c.code, c.fee, c.size, c.state, c.created, c.started, c.ended, c.host = ?1 AS host,
@@ -91,6 +99,7 @@ export async function user(cx) {
         FROM entries e JOIN challenges c ON c.tid = e.tid WHERE e.pid = ?1 ORDER BY c.created DESC, c.tid LIMIT 20`)
       .bind(id),
     db.prepare('SELECT n, at, user, action, detail, reason FROM admin_log WHERE target = ?1 ORDER BY n DESC LIMIT 20').bind(id),
+    db.prepare(OPEN_ORDERS).bind(id),
   ]);
   const a = r[0].results[0];
   const log = r[4].results.map((x) => ({ ...x, detail: parseDetail(x.detail) }));
@@ -100,7 +109,8 @@ export async function user(cx) {
         id: a.id, name: a.name, ver: a.ver, deposit: a.coins - a.win_coins, winning: a.win_coins, coins: a.coins, paid_coins: a.paid_coins,
         bought_inr: inrOf(a.bought_paise), created: a.created, seen: a.seen, state: stateOf(a), closed_at: a.closed_at, moved_to: a.moved_to, moved_to_name: a.moved_to_name,
         has_code: a.has_code === 1, restore_at: a.restore_at, active: a.active,
-        waiting: { count: a.waiting_n, amount: a.waiting_amt, to: a.home, to_name: a.home_name },
+        waiting: { count: a.waiting_n, amount: a.waiting_amt, to: a.home, to_name: a.home_name }, claimed: a.claimed_n,
+        open_orders: openOf(r[5].results),
       }
     : null;
   if (!account && ledger.list.length === 0 && log.length === 0) throw new HttpError(404, 'none', { msg: 'No such player.' });
@@ -111,7 +121,7 @@ export async function user(cx) {
     block: blockRow ? { at: blockRow.at, by: blockRow.user, reason: blockRow.reason } : null,
     deleted: deletedRow ? { at: deletedRow.at, by: deletedRow.user, reason: deletedRow.reason, name: deletedRow.detail.name ?? '' } : null,
     moved_from: r[1].results,
-    withdrawals: r[2].results,
+    withdrawals: r[2].results.map((x) => ({ ...x, ...courseOf(x) })),
     rooms: r[3].results.map((x) => ({ ...x, host: x.host === 1 })),
     orders: orders.list.slice(0, 20),
     log,
@@ -133,14 +143,24 @@ async function whyNot(db, id) {
   const a = await db
     .prepare(`SELECT name, coins, win_coins, closed, blocked, (SELECT tid FROM entries WHERE pid = ?1 AND st IN ('paid', 'in')) AS active,
         (SELECT tid FROM challenges WHERE host = ?1 AND state IN ('open', 'started')) AS hosting,
-        (SELECT MAX(created) FROM pay_orders WHERE pid = ?1 AND state = 'pending') AS pending,
-        (SELECT COUNT(*) FROM withdrawals WHERE pid = ?1 AND state = 'requested') AS waiting, ${HOME('?1')} AS home
+        (SELECT COUNT(*) FROM withdrawals WHERE pid = ?1 AND state = 'requested') AS waiting, ${HOME('?1')} AS home,
+        (SELECT COUNT(*) FROM withdrawals WHERE pid = ?1 AND state = 'requested' AND claimed_at > 0) AS claimed
       FROM accounts WHERE id = ?1`)
     .bind(id)
     .first();
   if (!a) throw new HttpError(404, 'none', { msg: 'No such player (deleted?).' });
   return a;
 }
+
+// The OPEN coin orders of an account (src/pay.js: pending or failed, not closed): the cron still
+// asks TranzUPI about them, so a payment may still come in and is then credited to this account.
+// Any of this id's, also those of a life before a DELETE: their payment would come here too.
+// openOf(rows) -> {count, until}: how many, and until when they are checked at the most (src/pay.js
+// watchEnd: a day after an order was made, 72 hours after a FAILURE; when TranzUPI did not answer
+// a check, ORDER_GIVE_UP after that: a time that does not move; 0 when none). A DELETE waits for
+// them (remove below).
+const OPEN_ORDERS = "SELECT state, created, failed_at, next_check FROM pay_orders WHERE pid = ?1 AND state IN ('pending', 'failed') AND closed_at = 0";
+const openOf = (rows) => ({ count: rows.length, until: rows.reduce((m, o) => Math.max(m, watchEnd(o)), 0) });
 
 const answered = (res, extra) => ok({ again: res.state === 'again', ...extra });
 
@@ -258,14 +278,21 @@ export async function unblock(cx) {
 // new player. Never while it is blocked: the phone keeps its key, so its next hello would make the
 // same id again at once as a new open account (with the welcome bonus); BLOCK is what keeps a player
 // out, and UNBLOCK then DELETE is the way to let the phone start again. Only when it is in no open or
-// running challenge and started no payment in the last 24 h that is still pending (the time a
-// payment is likely to come in). In one batch: its waiting
+// running challenge, while no coin order of it is open (openOf: a payment may still come in; 409
+// "orders" {count, until}: until is when the last of them is checked at the most, a time that does
+// not move; the delete can go ahead once that check ends it, answered or not: src/pay.js
+// ORDER_GIVE_UP), and while no withdrawal of it is being paid (claimed with
+// withdrawals.js claim: 409 "claimed", answer it first; the delete would reject it while the money
+// is on its way, and the diamonds could go back to the player's new phone). In one batch: its waiting
 // withdrawals are rejected (the coins back to WINNING, a withdraw_back row each), its remaining coins
 // are written off (a writeoff row), its restore blob is deleted, then the account row. The ledger,
 // orders, withdrawals, entries and gifts stay for the books. A payment that still comes after the
-// delete (an older pending order, or a failed one TranzUPI turns to SUCCESS) adds no coins: its order
+// delete (TranzUPI's webhook for an order its checks had closed: a late payment) adds no coins: its order
 // becomes 'orphan', which ORDERS and HOME show for a refund by UPI (src/pay.js credit). If the same
-// phone has come back by then (the same id), the coins go to its new account.
+// phone has come back by then (the same id), the coins go to its new account; if it comes back
+// later, the hello that makes its new account credits them while the Worker variable
+// CREDIT_ON_RETURN is on, unless the owner marked the order REFUNDED BY UPI first (src/pay.js
+// creditOnReturn, books.js refundUpi).
 export async function remove(cx) {
   const b = cx.body;
   const id = idOf(b.id);
@@ -275,8 +302,8 @@ export async function remove(cx) {
   const tok = newTok();
   const db = cx.env.DB;
   const back = `Account deleted: ${reason}`.slice(0, 160);
-  // ?5 id, ?6 confirm, ?7 reason, ?8 the rejected withdrawals' note, ?9 a day ago
-  const P = [op, tok, cx.now, cx.session.user, id, confirm, reason, back, cx.now - DAY];
+  // ?5 id, ?6 confirm, ?7 reason, ?8 the rejected withdrawals' note
+  const P = [op, tok, cx.now, cx.session.user, id, confirm, reason, back];
   const WAITING = "(SELECT COALESCE(SUM(amount), 0) FROM withdrawals WHERE pid = ?5 AND state = 'requested')";
   // where the waiting withdrawals' coins go: this account (then written off with the rest), or the
   // account a recovery moved this one to (the player's coins live there now)
@@ -295,7 +322,8 @@ export async function remove(cx) {
         FROM accounts a WHERE a.id = ?5 AND ${CONFIRMED} AND a.blocked = 0
           AND NOT EXISTS (SELECT 1 FROM entries WHERE pid = ?5 AND st IN ('paid', 'in'))
           AND NOT EXISTS (SELECT 1 FROM challenges WHERE host = ?5 AND state IN ('open', 'started'))
-          AND NOT EXISTS (SELECT 1 FROM pay_orders WHERE pid = ?5 AND state = 'pending' AND created > ?9)
+          AND NOT EXISTS (SELECT 1 FROM pay_orders WHERE pid = ?5 AND state IN ('pending', 'failed') AND closed_at = 0)
+          AND NOT EXISTS (SELECT 1 FROM withdrawals WHERE pid = ?5 AND state = 'requested' AND claimed_at > 0)
           AND (${WAITING} = 0 OR ${home} IS NOT NULL)
           AND ${NEW_OP}`, P),
       // the waiting withdrawals back to WINNING, one row each, oldest first, with the balance after each
@@ -323,11 +351,22 @@ export async function remove(cx) {
       });
     }
     if (a.active || a.hosting) throw new HttpError(409, 'busy', { msg: 'This player is in a paid room: FORCE REFUND it or wait for it to end.' });
-    if (a.pending && a.pending > cx.now - DAY) {
+    const rows = (await db.prepare(OPEN_ORDERS).bind(id).all()).results;
+    const open = openOf(rows);
+    if (open.count > 0) {
+      const [what, it] = open.count === 1 ? ['A coin payment', 'it'] : [`${open.count} coin payments`, 'them'];
       throw new HttpError(409, 'orders', {
-        until: a.pending + DAY,
-        msg: 'A coin payment from the last 24 hours may still come in: delete after that.',
+        count: open.count,
+        until: open.until,
+        msg: open.until <= cx.now
+          ? `${what} may still come in: the payment service has not answered about ${it} yet. Try again in a few minutes.`
+          : rows.some(waitsForAnswer)
+            ? `${what} may still come in: the payment service has not answered about ${it} since ${it === 'it' ? 'its' : 'their'} last check, so the server waits for its answer until about ${istTime(open.until)} at the most. Delete after that.`
+            : `${what} may still come in: the server checks ${it} until about ${istTime(open.until)}. Delete after that.`,
       });
+    }
+    if (a.claimed > 0) {
+      throw new HttpError(409, 'claimed', { msg: 'A withdrawal of this player is being paid now: answer it first (PAID or REJECT), then DELETE.' });
     }
     if (a.waiting > 0 && a.home === null) {
       throw new HttpError(409, 'gone', { msg: 'Answer the waiting withdrawals first: the new account is gone, so their diamonds have nowhere to go.' });

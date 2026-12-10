@@ -44,6 +44,11 @@ namespace WolfArena.Save
         public List<string> Flags { get; } = new List<string>();
         public string SignatureState { get; set; } = "unchecked";
 
+        /// Whether the build's own secret keys the signer (the SAVE_SECRET given has 32 or more characters, counted
+        /// as Godot counts them: code points); false while it signs with "dev" (the Editor, the tests, every test
+        /// build). PLAN 2.5d: a release build whose Guard has none writes no profile (GameState.ReleaseBuild).
+        public bool HasSaveSecret { get; }
+
         // guard.gd's privates (the tests set and read them as make_save.gd does: AssemblyInfo.cs).
         internal long Salt;                                // _salt
         internal long MaskState;                           // _mask_state
@@ -93,7 +98,10 @@ namespace WolfArena.Save
             MaskState = (long)BitConverter.ToUInt32(random, 8) | 1L;
             string secret = "dev";      // editor and test runs; every exported build ships its own
             if (saveSecret != null && CodePoints(saveSecret) >= 32)
+            {
                 secret = saveSecret;
+                HasSaveSecret = true;
+            }
             using (SHA256 sha = SHA256.Create())
                 hmacKey = sha.ComputeHash(Utf8.GetBytes("lw-arena|" + (uniqueId ?? "") + "|" + secret));
             ResetClock();

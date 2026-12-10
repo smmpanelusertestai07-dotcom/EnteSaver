@@ -13,8 +13,12 @@ extends RefCounted
 ## The card: {"t": "room", "v": 1, "sv": SIGNS, "id": host id, "pk": host's public key (PEM), "host":
 ## host name, "name": room name, "size": 1 | 2 | 4 (SOLO / DUO / SQUAD), "filled", "total" (2 x size),
 ## "rules": a short summary, "pw": a password is needed, "code": the 6-digit room ID, "ts": unix
-## time, "sig": the host's RSA signature over card_text}. "sv" (not signed, 1.10.x has none) says the
-## host signs its answers and its room's messages (Cloud: the join is tied to this card's key).
+## time, "sig": the host's RSA signature over card_text}. "sv" (not signed, 1.10.x has none) is the
+## version of the room's messages its host's game uses: 2 (1.11.0 to 1.13.0) the host signs its
+## answers and its room's messages (Cloud: the join is tied to this card's key); 3 (1.14.0 on) also
+## its answers and roster carry its gun numbers ("wv", Weapons.NUMBERS_V 2), so a room below SIGNS
+## (an older version's: its match would never start with this build's numbers) is not joined, nor
+## paid for, from here (UPDATE; its host's answer says it too, Cloud.answer_other_numbers).
 ## Checked like a player card: every field's type and length, the id is the key's hash and the
 ## topic's, the signature, never a blocked host's and never this phone's own.
 ## The closing card: {"t": "rgone", "id", "pk", "code", "ts", "sig" over gone_text}: only the host
@@ -78,7 +82,7 @@ const KEPT_WINDOW_MS := 2500       # what comes this soon after the listening st
 const FIELD_MAX := 48              # host name, rules summary (the room name: RoomRules.NAME_MAX)
 const PK_MAX := 1024
 const LIST_MAX := 60               # rows the page draws (the rest: "+ n MORE", the filters narrow it)
-const SIGNS := 2                   # "sv": this version's host signs its room answers and messages
+const SIGNS := 3                   # "sv": this version's host signs its room answers and messages, with its gun numbers (2: 1.11-1.13)
 const CHECKS_PER_FRAME := 4        # signature checks a frame (pump)
 const HOST_GAP_MS := 400           # ... and one per host in this time (its newest card waits meanwhile)
 const DOUBT_MS := 2500             # an empty message: the room goes this much later unless its host says it again

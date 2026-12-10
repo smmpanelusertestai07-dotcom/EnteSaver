@@ -484,10 +484,17 @@ func _room_signed() -> void:
 	var code := host.open_room("", {"name": "MINE"}, "654321", 2, true)
 	thief.open_room("", {"name": "MINE"}, code, 2, true)          # (a second "room" with the same ID, to answer in the host's place)
 	var key := host._room_key(code, "")
-	# the answer a host gives to a join ask, as _on_room_ask makes it
-	var rin := func(from: Cloud, nonce: String) -> Dictionary:
+	# the answer a host gives to a join ask, as _on_room_ask makes it (with the host's gun numbers,
+	# "wv", signed: this build's ask says its own; without them it is another version's YES)
+	var bare := func(from: Cloud, nonce: String) -> Dictionary:     # (a 1.10.x host's: no gun numbers)
 		var sec := from._room_sec(guest._pk_pem)
 		var msg := {"t": "rin", "from": from.my_id, "code": code, "sec": sec, "rt": from._room_tag(key, "rin" + sec, from.my_id)}
+		from._room_answer(guest.my_id, msg, nonce)
+		return msg
+	var rin := func(from: Cloud, nonce: String) -> Dictionary:
+		var sec := from._room_sec(guest._pk_pem)
+		var msg := {"t": "rin", "from": from.my_id, "code": code, "sec": sec, "rt": from._room_tag(key, "rin" + sec, from.my_id),
+			"wv": Weapons.NUMBERS_V}
 		from._room_answer(guest.my_id, msg, nonce)
 		return msg
 	var late := func() -> int: return Time.get_ticks_msec() + Cloud.ANSWER_WAIT_MS + 50
@@ -576,7 +583,8 @@ func _room_signed() -> void:
 		and not guest.in_room() and int(guest._join.t) == 1000,
 		"a typed ID: a YES signed by another key without the password's proof ties nothing, lets nobody in, renews no patience")
 	var psec := ph._room_sec(guest._pk_pem)
-	var real := {"t": "rin", "from": ph.my_id, "code": pcode, "sec": psec, "rt": ph._room_tag(ph._room_key(pcode, "4821"), "rin" + psec, ph.my_id)}
+	var real := {"t": "rin", "from": ph.my_id, "code": pcode, "sec": psec, "rt": ph._room_tag(ph._room_key(pcode, "4821"), "rin" + psec, ph.my_id),
+		"wv": Weapons.NUMBERS_V}
 	ph._room_answer(guest.my_id, real, an)
 	guest._on_room_answer(ph.my_id, real)
 	_check(guest.join_state == "in" and guest.in_room() and String(guest._join.host) == ph.my_id and String(guest._grp.host_pk) == ph._pk_pem,
@@ -586,16 +594,25 @@ func _room_signed() -> void:
 	ph.free()
 	thief.close_room()
 	thief.open_room("", {"name": "MINE"}, code, 2, true)
-	# a 1.10.x host signs nothing: its answer counts after the wait, its room works as before (nothing is provable there)
+	# An unsigned answer (an answer over the host's signing budget; a 1.10.x host's) counts after the wait
+	# (nothing is provable there). Changed on purpose (1.14, the guns' numbers): a 1.10.x host's YES says no
+	# gun numbers, so its room is not joined any more (ANOTHER VERSION: its match would never start here);
+	# an unsigned YES with this build's numbers is joined by its ID as before.
 	guest.join_room(code, "")
 	var plain: Dictionary = rin.call(host, "")
 	_check(not plain.has("sig"), "an ask without a nonce (a 1.10.x player's) is answered as before, unsigned")
 	guest._on_room_answer(host.my_id, plain)
 	_check(guest.join_state == "asking", "an unsigned YES waits for a signed one")
 	guest._room_answer_late(late.call())
-	_check(guest.join_state == "in" and guest.in_room() and String(guest._grp.host_pk) == "", "... then counts: a room of a 1.10.x host is joined by its ID as before")
+	_check(guest.join_state == "in" and guest.in_room() and String(guest._grp.host_pk) == "", "... then counts: the room is joined by its ID as before")
 	guest._on_group(forge.call({"k": "gend"}))
 	_check(not guest.in_room() and guest.room_notice.contains("CLOSED"), "(in such a room the host's messages are not provable: as in 1.10.x)")
+	guest.room_notice = ""
+	guest.join_room(code, "")
+	guest._on_room_answer(host.my_id, bare.call(host, ""))
+	guest._room_answer_late(late.call())
+	_check(guest.join_state == "version" and not guest.in_room(), "a 1.10.x host's unsigned YES (no gun numbers): ANOTHER VERSION, not joined")
+	guest.leave_join()
 	# the biggest roster (a full SQUAD room, long names, CUSTOM rules) signed still fits a message
 	var big := Cloud.new()
 	big._use_key(Crypto.new().generate_rsa(2048))
@@ -822,9 +839,10 @@ func _room_replay_window() -> void:
 	var guest := Cloud.new()
 	guest._use_key(Crypto.new().generate_rsa(2048))
 	var code := host.open_room("", {"name": "WINDOW"}, "654325", 2, true)
-	var ask := func() -> Dictionary:     # (this version's ask, as the joiner sends it in _process)
+	var ask := func() -> Dictionary:     # (this version's ask, as the joiner sends it in _tick_room, with its gun numbers "wv")
 		return {"t": "ask", "from": guest.my_id, "name": "GUEST", "bundle": "default", "pk": guest._pk_pem,
-			"mac": guest._room_tag(guest._join.key, "ask", guest.my_id), "rv": RoomRules.TEXT_V, "an": String(guest._join.an), "hv": 1}
+			"mac": guest._room_tag(guest._join.key, "ask", guest.my_id), "rv": RoomRules.TEXT_V, "an": String(guest._join.an), "hv": 1,
+			"wv": Weapons.NUMBERS_V}
 	var answer := func() -> Dictionary:
 		host._inbox_budget = 8.0
 		host.said.clear()
@@ -869,14 +887,22 @@ func _room_replay_window() -> void:
 	bye = guest._group_packet({"k": "gleave"})
 	guest.leave_join()
 	host._on_group(bye)
-	# an older host (1.11.0) signs the YES without a counter: still in, as before (no floor)
+	# an older host (1.11.0) signs the YES without a counter, and without gun numbers ("wv", 1.14.0 on):
+	# changed on purpose in 1.14.0, such a YES is ANOTHER VERSION (the room's match would never start
+	# there). A signed YES with this version's numbers but no counter still lets the player in (no floor).
 	guest.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
 	var key := host._room_key(code, "")
 	var sec := host._room_sec(guest._pk_pem)
 	var old_yes := {"t": "rin", "from": host.my_id, "code": code, "sec": sec, "rt": host._room_tag(key, "rin" + sec, host.my_id)}
 	host._room_answer(guest.my_id, old_yes, String(guest._join.an))
 	guest._on_room_answer(host.my_id, old_yes)
-	_check(guest.in_room() and int(guest._grp.get("ctl_n", -1)) == -1, "an older host's signed YES without a counter still lets the player in")
+	_check(not guest.in_room() and guest.join_state == "version", "an older host's signed YES (no gun numbers) is ANOTHER VERSION, no way in")
+	guest.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
+	sec = host._room_sec(guest._pk_pem)
+	var bare_yes := {"t": "rin", "from": host.my_id, "code": code, "sec": sec, "rt": host._room_tag(key, "rin" + sec, host.my_id), "wv": Weapons.NUMBERS_V}
+	host._room_answer(guest.my_id, bare_yes, String(guest._join.an))
+	guest._on_room_answer(host.my_id, bare_yes)
+	_check(guest.in_room() and int(guest._grp.get("ctl_n", -1)) == -1, "a signed YES without a counter still lets the player in (no floor)")
 	_check(Cloud.answer_counter(12) == 12 and Cloud.answer_counter(12.0) == 12 and [null, "12", -1, 2.5, 1.0e17, true].all(
 		func(v: Variant) -> bool: return Cloud.answer_counter(v) == -1), "the counter off the wire: a whole number >= 0, else none")
 	# S-12 (d): a new room never takes an ID a listed room says (anyone can publish a card with any ID)
@@ -906,7 +932,8 @@ func _room_player_signed() -> void:
 	var code := host.open_room("", {"name": "SIGNED"}, "654327", 2, true)
 	guest.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
 	host._on_room_ask({"t": "ask", "from": guest.my_id, "name": "GUEST", "bundle": "default", "pk": guest._pk_pem,
-		"mac": guest._room_tag(guest._join.key, "ask", guest.my_id), "rv": RoomRules.TEXT_V, "an": String(guest._join.an), "hv": 1})
+		"mac": guest._room_tag(guest._join.key, "ask", guest.my_id), "rv": RoomRules.TEXT_V, "an": String(guest._join.an), "hv": 1,
+		"wv": Weapons.NUMBERS_V})
 	guest._on_room_answer(host.my_id, host.said[host.said.size() - 1][1])
 	_check(guest.in_room() and String((host._grp.get("signers", {}) as Dictionary).get(guest.my_id, "")) == guest._pk_pem,
 		"the host keeps the key of a player of this version it let in")
@@ -942,13 +969,15 @@ func _room_player_signed() -> void:
 	_check(host._group_has(guest.my_id), "an unsigned message of a player of this version is refused")
 	host._on_group(guest._group_packet({"k": "gleave"}))
 	_check(not host._group_has(guest.my_id), "... its own signed leave counts")
-	# an older player (its ask without "hv"): as before
+	# an older player (its ask without "hv"): as before. (With this build's gun numbers, "wv": the
+	# signing branch alone; a real build without "hv" has no "wv" either and is never let in at all,
+	# tests/weapons_unit.gd.)
 	var old := Cloud.new()
 	old._use_key(Crypto.new().generate_rsa(2048))
 	old.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
 	host._inbox_budget = 8.0
 	host._on_room_ask({"t": "ask", "from": old.my_id, "name": "OLD", "bundle": "default", "pk": old._pk_pem,
-		"mac": old._room_tag(old._join.key, "ask", old.my_id), "rv": RoomRules.TEXT_V, "an": String(old._join.an)})
+		"mac": old._room_tag(old._join.key, "ask", old.my_id), "rv": RoomRules.TEXT_V, "an": String(old._join.an), "wv": Weapons.NUMBERS_V})
 	old._on_room_answer(host.my_id, host.said[host.said.size() - 1][1])
 	host._on_group(host._seal({"k": "gjoin", "name": "OLD", "bundle": "default"}, old.my_id, int(old._grp.seq) + 1, host._grp.aes, host._grp.mac))
 	_check(old.in_room() and not (host._grp.get("signers", {}) as Dictionary).has(old.my_id) and host._group_has(old.my_id),
@@ -997,7 +1026,7 @@ func _room_looks() -> void:
 	var key := host._room_key(code, "")
 	guest.join_room(code, "", {"id": host.my_id, "pk": host._pk_pem})
 	var sec := host._room_sec(guest._pk_pem)
-	var yes := {"t": "rin", "from": host.my_id, "code": code, "sec": sec, "rt": host._room_tag(key, "rin" + sec, host.my_id)}
+	var yes := {"t": "rin", "from": host.my_id, "code": code, "sec": sec, "rt": host._room_tag(key, "rin" + sec, host.my_id), "wv": Weapons.NUMBERS_V}
 	host._room_answer(guest.my_id, yes, String(guest._join.an))
 	host._room_let_in(guest.my_id)
 	guest._on_room_answer(host.my_id, yes)

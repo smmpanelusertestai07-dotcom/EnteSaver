@@ -2,32 +2,53 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using NUnit.Framework;
 using WolfArena.Core;
+using WolfArena.Core.Crypto;
+using WolfArena.Save;
 
 namespace WolfArena.Server.Tests
 {
     /// <summary>
-    /// The phone's identity as the server tests see it (ICloudLink): the goldens' TEST key's id and public key, and
-    /// its signatures as Godot made them (Goldens/Server/signing.json "signed": RSA PKCS#1 v1.5 is deterministic,
-    /// so a signature is fixed by the key and the text). Until the relay lane's Core.Crypto signs in C#, a text the
-    /// goldens did not sign gets NO_SIG (a test that needs one fails on it).
+    /// The phone's identity as the server tests see it (ICloudLink), made as cloud.gd makes its own: the goldens' TEST
+    /// key (Goldens/Server/test_key.txt: an RSA-2048 key Godot made for the goldens only) loaded by the relay lane's
+    /// Core.Crypto (CryptoKey.load_from_string), its public key text and id as _use_key takes them (save_to_string(true);
+    /// the text's sha256_text().left(32)), and sign_text's signatures (_sign: base64 of Crypto.sign(HASH_SHA256,
+    /// text.sha256_buffer(), key)). RSA PKCS#1 v1.5 is deterministic, so a text Godot signed with this key
+    /// (signing.json "signed") gets the very signature Godot made. The game's ICloudLink is the relay lane's Cloud
+    /// (Net.Protocol), which needs the relay, the clock and the files: the server's tests sign through this one.
     /// </summary>
     public sealed class GoldenCloud : ICloudLink
     {
-        public const string NO_SIG = "<no golden signature>";
-        readonly Dictionary<string, string> sigs = new Dictionary<string, string>(StringComparer.Ordinal);
+        /// The first line of test_key.txt (make_server.gd KEY_MARK).
+        public const string KEY_MARK = "TEST KEY FOR GOLDENS ONLY";
+
+        static CryptoKey testKey;
+        readonly CryptoKey key;
         readonly string pem;
 
         public GoldenCloud()
         {
-            var key = Golden.Obj(Golden.Load("signing.json")["key"]);
-            MyId = Golden.Str(key["id"]);
-            pem = Golden.Str(key["public_pem"]);
-            foreach (object c in Golden.List("signing.json", "signed"))
-            {
-                var e = Golden.Obj(c);
-                sigs[Golden.Str(e["signed_text"])] = Golden.Str(e["sig"]);
-            }
+            key = TestKey();
+            pem = key.SaveToString(true);
+            MyId = GStr.Left(GStr.Sha256Text(pem), 32);
+        }
+
+        /// The goldens' TEST key, read once a run: test_key.txt is KEY_MARK, a LF, then the private key's text as
+        /// CryptoKey.save_to_string gives it (make_server.gd _key).
+        public static CryptoKey TestKey()
+        {
+            if (testKey != null)
+                return testKey;
+            string text = Golden.Text(Golden.Str(Golden.Obj(Golden.Load("signing.json")["key"])["file"]));
+            Assert.That(text.StartsWith(KEY_MARK + "\n", StringComparison.Ordinal), Is.True, "test_key.txt starts with " + KEY_MARK);
+            string privatePem = text.Substring(KEY_MARK.Length + 1);
+            var loaded = new CryptoKey();
+            Assert.That(loaded.LoadFromString(privatePem, false), Is.EqualTo(CryptoKey.OK), "the goldens' TEST key loads");
+            Assert.That(loaded.IsPublicOnly(), Is.False, "a private key");
+            Assert.That(loaded.SaveToString(false), Is.EqualTo(privatePem), "and its text is written again as Godot wrote it");
+            testKey = loaded;
+            return testKey;
         }
 
         /// The texts signed so far, in order.
@@ -42,7 +63,21 @@ namespace WolfArena.Server.Tests
         public string SignText(string text)
         {
             Signed.Add(text);
-            return sigs.TryGetValue(text, out string sig) ? sig : NO_SIG;
+            return GStr.Base64(GCrypto.Sign(HashType.Sha256, GStr.Sha256Buffer(text), key));
+        }
+
+        /// cloud.gd verify_signed(pk, text, sig) for this key's public text: at most 700 characters, the public key
+        /// loaded, 256 bytes of base64, Crypto.verify over text.sha256_buffer(). (Its key_text_ok, the relay lane's
+        /// Cloud.KeyTextOk, holds for this text: Godot wrote it.)
+        public bool Verify(string text, string sig)
+        {
+            if (sig == null || sig.Length > 700)
+                return false;
+            var pub = new CryptoKey();
+            if (pub.LoadFromString(pem, true) != CryptoKey.OK)
+                return false;
+            byte[] raw = GStr.FromBase64(sig);
+            return raw != null && raw.Length == 256 && GCrypto.Verify(HashType.Sha256, GStr.Sha256Buffer(text), raw, pub);
         }
 
         public string RoomTid => "";
@@ -55,11 +90,9 @@ namespace WolfArena.Server.Tests
     }
 
     /// <summary>
-    /// This phone's identity in the request machine's tests (tests/server_unit.gd's `cloud`, and `Cloud.new()`
-    /// without a key: HasKey false). The goldens' TEST key's id and public key; a text the goldens signed gets
-    /// Godot's own RSA signature, any other a stand-in "test-sig:" + its SHA-256 (until the relay lane's
-    /// Core.Crypto signs in C#), so Verify proves a signature covers exactly that text, as Cloud.verify_signed does
-    /// in Godot's tests (another text does not verify).
+    /// This phone's identity in the request machine's tests (tests/server_unit.gd's `cloud`, and `Cloud.new()` without
+    /// a key: HasKey false): GoldenCloud's key, id and signatures, and Verify as Cloud.verify_signed checks a signature
+    /// in Godot's tests (it covers exactly that text: another text does not verify).
     /// </summary>
     public sealed class TestCloud : ICloudLink
     {
@@ -74,24 +107,27 @@ namespace WolfArena.Server.Tests
         public void ProgressBack() { }
         public string PublicKeyPem() => HasKey ? golden.PublicKeyPem() : "";
 
-        public string SignText(string text)
-        {
-            if (!HasKey)
-                return "";
-            string sig = golden.SignText(text);
-            return sig != GoldenCloud.NO_SIG ? sig : "test-sig:" + Wa1.Sha256Hex(text);
-        }
+        /// cloud.gd sign_text: "" while there is no key.
+        public string SignText(string text) => HasKey ? golden.SignText(text) : "";
 
-        /// Whether `sig` is this key's signature of exactly `text`.
-        public bool Verify(string text, string sig) => HasKey && !string.IsNullOrEmpty(sig) && sig == SignText(text);
+        /// Whether `sig` is this key's signature of exactly `text` (Cloud.verify_signed(public_key_pem(), text, sig)).
+        public bool Verify(string text, string sig) => HasKey && golden.Verify(text, sig);
 
-        public string RoomTid => "";
-        public string JoinState => "";
-        public string JoiningCode() => "";
-        public string RoomStartedCode() => "";
-        public bool InSession() => false;
-        public bool SessionMulti => false;
-        public GDict Group => null;
+        /// The room this phone is in as cloud.gd keeps it (server_unit.gd sets its fields: room_tid, join_state,
+        /// group, in_session, session_multi; _join and _left_room as what joining_code() and room_started_code()
+        /// give): none by default.
+        public string RoomTid { get; set; } = "";
+        public string JoinState { get; set; } = "";
+        /// joining_code(): the code of the join in progress (cloud.gd _join.code).
+        public string JoinCode = "";
+        /// room_started_code(): the room whose START reached this phone as a player ("" none).
+        public string StartedCode = "";
+        public bool Session;
+        public string JoiningCode() => JoinCode;
+        public string RoomStartedCode() => StartedCode;
+        public bool InSession() => Session;
+        public bool SessionMulti { get; set; }
+        public GDict Group { get; set; }
     }
 
     /// <summary>
@@ -188,6 +224,142 @@ namespace WolfArena.Server.Tests
         public void Print(string line) => Lines.Add(line);
         public void Warn(string line) => Lines.Add("WARNING: " + line);
         public void Error(string line) => Lines.Add("ERROR: " + line);
+    }
+
+    /// <summary>
+    /// The phone's user:// folder in the tests (IFileStore), in memory: what each file holds, byte for byte. Read as
+    /// the game's file store reads (Godot's FileAccess.get_file_as_string: UTF-8, a byte order mark skipped), written
+    /// as UTF-8 with no byte order mark (FileAccess.store_string); a rename replaces its target. FailWrite and
+    /// FailRename make those calls fail for a path (a full phone), GarbleWrite makes a write to a path keep all but
+    /// its last byte and say it went well (a store that loses the end of a write), ThrowExists makes Exists throw (a
+    /// store that lets an error through); Ops lists the writes, renames and removes in order.
+    /// </summary>
+    public sealed class MemoryFiles : IFileStore
+    {
+        static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
+        /// settings_account.gd (pin 19eeff1) SAVE_EXTENSIONS: what erase_files deletes at the top of user://.
+        static readonly string[] SaveExtensions = { "json", "key", "bak", "tmp", "bin" };
+
+        public readonly SortedDictionary<string, byte[]> Files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+        public readonly HashSet<string> FailWrite = new HashSet<string>(StringComparer.Ordinal);
+        public readonly HashSet<string> FailRename = new HashSet<string>(StringComparer.Ordinal);
+        public readonly HashSet<string> GarbleWrite = new HashSet<string>(StringComparer.Ordinal);
+        public readonly List<string> Ops = new List<string>();
+        public bool ThrowExists;
+
+        public string Root => "memory";
+        public string Abs(string userPath) => Root + "/" + Name(userPath);
+
+        public bool Exists(string userPath)
+        {
+            if (ThrowExists)
+                throw new System.IO.IOException("the store let an error through (a test's)");
+            return Files.ContainsKey(userPath);
+        }
+
+        public string ReadText(string userPath)
+        {
+            if (!Files.TryGetValue(userPath, out byte[] b))
+                return null;
+            int skip = b.Length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF ? 3 : 0;
+            return Utf8.GetString(b, skip, b.Length - skip);
+        }
+
+        public byte[] ReadBytes(string userPath) => Files.TryGetValue(userPath, out byte[] b) ? (byte[])b.Clone() : null;
+
+        public bool WriteText(string userPath, string text) => WriteBytes(userPath, Utf8.GetBytes(text));
+
+        public bool WriteBytes(string userPath, byte[] data)
+        {
+            Ops.Add("write " + userPath);
+            if (FailWrite.Contains(userPath))
+                return false;
+            byte[] kept = (byte[])data.Clone();
+            if (GarbleWrite.Contains(userPath) && kept.Length > 0)
+                Array.Resize(ref kept, kept.Length - 1);
+            Files[userPath] = kept;
+            return true;
+        }
+
+        public bool Rename(string fromUserPath, string toUserPath)
+        {
+            Ops.Add("rename " + fromUserPath + " " + toUserPath);
+            if (FailRename.Contains(fromUserPath) || !Files.TryGetValue(fromUserPath, out byte[] b))
+                return false;
+            Files.Remove(fromUserPath);
+            Files[toUserPath] = b;
+            return true;
+        }
+
+        public bool Remove(string userPath)
+        {
+            Ops.Add("remove " + userPath);
+            return Files.Remove(userPath);
+        }
+
+        public string[] List(string userDirPath)
+        {
+            string dir = userDirPath.EndsWith("/", StringComparison.Ordinal) ? userDirPath : userDirPath + "/";
+            var names = new List<string>();
+            foreach (string p in Files.Keys)
+            {
+                if (p.StartsWith(dir, StringComparison.Ordinal) && p.IndexOf('/', dir.Length) < 0)
+                    names.Add(p.Substring(dir.Length));
+            }
+            return names.ToArray();
+        }
+
+        /// A file's text as written (UTF-8, nothing skipped); null when there is none.
+        public string Text(string userPath) => Files.TryGetValue(userPath, out byte[] b) ? Utf8.GetString(b) : null;
+
+        /// Puts a file's text (UTF-8, no byte order mark), or takes it away (null), as another program would.
+        public void Put(string userPath, string text)
+        {
+            if (text == null)
+                Files.Remove(userPath);
+            else
+                Files[userPath] = Utf8.GetBytes(text);
+        }
+
+        /// The paths of the copies CarryOver.Quarantine made of `userPath` (<path>.unreadable-<ms>).
+        public List<string> Quarantined(string userPath)
+        {
+            var found = new List<string>();
+            foreach (string p in Files.Keys)
+            {
+                if (p.StartsWith(userPath + ".unreadable-", StringComparison.Ordinal))
+                    found.Add(p);
+            }
+            return found;
+        }
+
+        /// DELETE MY DATA's deletes as the game makes them after ServerApi.Forget: settings_account.gd (pin 19eeff1)
+        /// erase_files' rule (every file at the top of user:// whose get_extension() is one of SAVE_EXTENSIONS; a
+        /// quarantine copy's is "unreadable-<ms>"), then CarryOver.EraseCopies, which the port of erase_files (the ui
+        /// lane's) calls right after it (the data lane's rule 2 in Tools/ported_from/data.txt). How many files went.
+        public int EraseAsDeleteMyData()
+        {
+            int n = 0;
+            foreach (string name in List("user://"))
+            {
+                int dot = name.LastIndexOf('.');
+                if (dot >= 0 && Array.IndexOf(SaveExtensions, name.Substring(dot + 1)) >= 0 && Remove("user://" + name))
+                    n++;
+            }
+            return n + CarryOver.EraseCopies(this);
+        }
+
+        /// A copy of every file (path -> bytes), to compare after a step.
+        public SortedDictionary<string, byte[]> Snapshot()
+        {
+            var copy = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, byte[]> e in Files)
+                copy[e.Key] = (byte[])e.Value.Clone();
+            return copy;
+        }
+
+        static string Name(string userPath) =>
+            userPath.StartsWith("user://", StringComparison.Ordinal) ? userPath.Substring(7) : userPath;
     }
 
     /// <summary>A clock the test sets (Time.get_ticks_msec / Cloud.unix_ms()).</summary>

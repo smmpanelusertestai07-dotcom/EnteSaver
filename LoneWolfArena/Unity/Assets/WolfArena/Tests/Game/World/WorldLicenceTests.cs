@@ -5,7 +5,9 @@
 // numbers. This test finds every file of the lane's code that cites engine source (a C++ name such as
 // CylinderMesh::create_mesh_array, or an engine source file such as core/math/basis.cpp) and checks that the
 // "Godot Engine" entry of Licences.txt names it, in the part that ships, marked NOTICE, with the engine's copyright
-// lines as Godot 4.7.2's Engine.get_license_text() gives them; that the entry names no file that does not exist; and
+// lines as Godot 4.7.2's Engine.get_license_text() gives them; that each engine routine a file cites by its C++ name is
+// on that file's own line of the entry, and each routine a line names is cited by a file the line names (a routine
+// moved to another file moves line: the review of b0dae83); that the entry names no file that does not exist; and
 // that the notice the game prints lists the Godot Engine among the MIT licence texts.
 using System;
 using System.Collections.Generic;
@@ -82,6 +84,41 @@ namespace WolfArena.Game.Tests.World
             return paragraphs;
         }
 
+        /// A C++ qualified name as EngineCitation finds it (Basis::operator* is found as Basis::operator).
+        static readonly Regex CppName = new Regex(@"(?<![\w:])(?!global::)[A-Za-z_]\w*::~?[A-Za-z_]\w*",
+            RegexOptions.CultureInvariant);
+
+        /// Whether `text` holds the C++ name `name` whole (not Basis::xform in Basis::xform_inv).
+        static bool HoldsName(string text, string name) =>
+            Regex.IsMatch(text, @"(?<![\w:])" + Regex.Escape(name) + @"(?!\w)", RegexOptions.CultureInvariant);
+
+        /// A file of the lane's code as the entry names it.
+        static readonly Regex LaneFile = new Regex(@"(?:Scripts|Shaders)/[\w./-]+\.(?:cs|shader|hlsl|cginc|compute)\b",
+            RegexOptions.CultureInvariant);
+
+        /// The entry's lines ("  - " and the lines under it), each with the lane's files it names.
+        static List<(string text, List<string> files)> EntryItems()
+        {
+            string[] lines = GodotEntry(out _).text.Split('\n');
+            var items = new List<(string text, List<string> files)>();
+            string current = null;
+            foreach (string line in lines.Concat(new[] { "  - " }))
+            {
+                if (line.StartsWith("  - ", StringComparison.Ordinal))
+                {
+                    if (current != null)
+                    {
+                        string t = Collapse(current);
+                        items.Add((t, LaneFile.Matches(t).Cast<Match>().Select(m => m.Value).ToList()));
+                    }
+                    current = line.Substring(4);
+                }
+                else if (current != null)
+                    current += " " + line;
+            }
+            return items;
+        }
+
         static (int line, string text) GodotEntry(out string[] lines)
         {
             List<(int line, string text)> entries = Paragraphs(out lines)
@@ -128,6 +165,33 @@ namespace WolfArena.Game.Tests.World
                 .Select(kv => kv.Key + " (it cites " + string.Join(", ", kv.Value.Take(6)) + ")").ToList();
             Assert.IsEmpty(missing, "code ported from the Godot Engine (MIT) must be named in Licences.txt's \"Godot "
                 + "Engine\" entry, so its notice ships with the game:\n" + string.Join("\n", missing));
+        }
+
+        /// Each C++ routine a file of the lane cites is on the entry's line for that file, and each C++ routine a line
+        /// names is cited by a file the line names: the list says which file holds which port.
+        [Test]
+        public void EachRoutine_IsOnItsFilesLine()
+        {
+            List<(string text, List<string> files)> items = EntryItems();
+            Assert.That(items, Has.Count.GreaterThanOrEqualTo(8), "the entry's lines");
+            SortedDictionary<string, List<string>> citing = CitingFiles(out _);
+            var problems = new List<string>();
+            foreach (KeyValuePair<string, List<string>> kv in citing)
+            {
+                List<string> own = items.Where(i => i.files.Contains(kv.Key)).Select(i => i.text).ToList();
+                foreach (string name in kv.Value.Where(n => CppName.IsMatch(n)))
+                    if (!own.Any(t => HoldsName(t, name)))
+                        problems.Add(kv.Key + " ports " + name + ", which is not on its line of the entry");
+            }
+            foreach ((string text, List<string> files) in items)
+            {
+                foreach (string name in CppName.Matches(text).Cast<Match>().Select(m => m.Value).Distinct())
+                    if (!files.Any(f => citing.TryGetValue(f, out List<string> names) && names.Contains(name)))
+                        problems.Add("the line of " + string.Join(" and ", files) + " names " + name + ", which "
+                            + (files.Count == 1 ? "that file does" : "none of them does") + " not cite");
+            }
+            Assert.IsEmpty(problems,
+                "Licences.txt's Godot Engine entry, file by file:\n" + string.Join("\n", problems));
         }
 
         [Test]

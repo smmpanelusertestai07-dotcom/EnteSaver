@@ -432,7 +432,7 @@ func _build_room_tab(v: VBoxContainer) -> void:
 	if cloud.join_state != "":
 		var msg := {"asking": "JOINING ROOM %s...", "in": "JOINING ROOM %s...",
 			"wrong": "WRONG PASSWORD FOR ROOM %s", "full": "ROOM %s IS FULL", "none": "NO ROOM %s FOUND (OR ITS HOST LEFT)",
-			"closed": "ROOM %s WAS CLOSED BY ITS HOST"}
+			"closed": "ROOM %s WAS CLOSED BY ITS HOST", "version": "ROOM %s: ITS HOST PLAYS ANOTHER VERSION"}
 		if cloud.room_waiting_host():
 			msg.asking = "BACK TO ROOM %s: WAITING FOR ITS HOST..."      # (after the room's match: Cloud.room_resume)
 		if cloud.room_held():
@@ -708,6 +708,12 @@ func join_paid(pc: Dictionary) -> void:
 	var code := String(pc.get("code", ""))
 	var e := NetRooms.hub().card_of(String(pc.get("host", "")))
 	var card := e if String(e.get("code", "")) == code else {}
+	if not card.is_empty() and int(card.get("sv", 1)) < NetRooms.SIGNS:
+		# (an older version's host: its match would never start with this build's gun numbers; no
+		# fee is taken for it. A room whose card is not here is asked first: its host's answer says it,
+		# and the fee comes back, ServerApi.follow_paid)
+		note("ROOM %s: ITS HOST MUST UPDATE THE GAME FIRST (AN OLDER VERSION)" % code)
+		return
 	if bool(pc.get("pw", false)) or bool(card.get("pw", false)):
 		_ask_room_pin(code, String(pc.get("name", "")), card.is_empty(), card, pc)
 	else:
@@ -1711,9 +1717,12 @@ func _on_net_invite_cancelled() -> void:
 
 
 ## A challenge this phone accepted never got going (the challenger went away or called it off as
-## it was accepted): the popup that said CONNECTING gives way to why.
+## it was accepted, or plays a build with other gun numbers): the popup that said CONNECTING gives
+## way to why.
 func _on_net_invite_failed(who: String) -> void:
 	_on_net_invite_cancelled()
+	if _other_version(who):
+		return
 	_net_note = "%s COULD NOT BE REACHED" % who
 	_net_sig = "-"
 	if lobby.start_btn.disabled:
@@ -1724,9 +1733,33 @@ func _on_net_invite_failed(who: String) -> void:
 
 func _on_net_answered(accepted: bool, who: String) -> void:
 	lobby.team.on_answered(accepted, who)
-	if not accepted:
+	if not accepted and not _other_version(who):
 		_net_note = "%s DECLINED (OR DID NOT ANSWER)" % who
 		_net_sig = "-"
+
+
+## The match did not start because `who` plays another version of the game (Cloud.numbers_clash:
+## its guns' numbers are not this build's): said once, then forgotten. False for any other reason.
+## Over a custom room's page too (a room's START that did not go): OK and back lead to that page again.
+func _other_version(who: String) -> bool:
+	var cloud := Game.cloud_service()
+	if cloud.numbers_clash == "" or cloud.numbers_clash != who:
+		return false
+	cloud.numbers_clash = ""
+	_net_note = "%s PLAYS ANOTHER VERSION" % who
+	_net_sig = "-"
+	var m := lobby.dialogs.modal
+	var on_rooms := _net_kind in ["room", "rooms"] and m != null and is_instance_valid(m) and m.has_meta("rooms_live")
+	if m == null or not is_instance_valid(m) or on_rooms:
+		lobby.dialogs.notice("ANOTHER VERSION", "%s plays another version of the game: the match did not start. Both players need the latest update." % who)
+		if on_rooms:
+			var back := open.bind(_net_kind)
+			lobby.dialogs.modal.set_meta("on_back", back)
+			lobby.dialogs.modal.set_meta("rooms_live", true)
+			var ok := lobby.dialogs.modal.find_child("NoticeOk", true, false) as Button
+			if ok:
+				ok.pressed.connect(back)
+	return true
 
 
 ## The custom room changed (a player joined, a join attempt ended): redraw the room tab. Out of a

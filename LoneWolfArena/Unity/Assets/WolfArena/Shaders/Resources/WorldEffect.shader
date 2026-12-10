@@ -1,0 +1,110 @@
+// World lane (lanes/world.txt STEP 3, "effects.gd"): the material of scripts/effects.gd _mat() (the tracers, the muzzle
+// flashes, the particle bursts, the explosion's ball) and of its hit splash (a Sprite3D's material), as one URP shader.
+// Godot's StandardMaterial3D with shading_mode UNSHADED, transparency ALPHA, blend_mode ADD or MIX, cull_mode DISABLED,
+// depth_draw_mode OPAQUE_ONLY (no depth writes for a transparent surface), vertex_color_use_as_albedo, and for the muzzle
+// flash its albedo texture and billboard_mode ENABLED with billboard_keep_scale; the splash's no_depth_test and
+// render_priority 2 come from its material's _ZTest and render queue. The meshes carry no vertex colour (Godot's COLOR
+// is then white, as the bursts' particle colour is), so the albedo is _BaseColor x the texture x _Modulate.
+// Colours as the Compatibility renderer computes them: albedo_color as written (sRGB), the texture's sRGB bytes (the
+// sampler decodes them, LinearToSRGB gives them back), _Modulate (a Sprite3D's modulate, sRGB; an instance's
+// transparency in its alpha) multiplied, the product made linear with Godot's srgb_to_linear, then the map's fog and tone
+// (WorldLook.hlsl WorldOutput), as every unshaded world surface. The blends are Godot's: MIX (src alpha, one minus src
+// alpha; the alpha channel one, one minus src alpha), ADD (src alpha, one; the alpha channel src alpha, one); where the
+// blend happens is URP's, not Godot's (WorldLook.hlsl says how much that shows).
+// BILLBOARD (Godot's BaseMaterial3D code): MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1],
+// INV_VIEW_MATRIX[2], MODEL_MATRIX[3]), then the model's scale kept (the lengths of its three axes): the quad faces the
+// camera with the camera's own up, so a roll of the model (effects.gd muzzle_flash's rotate_object_local) never shows.
+// Ported from the Godot Engine (scene/resources/material.cpp, BaseMaterial3D's billboard code), MIT: Copyright (c)
+// 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The
+// notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
+// A file in a Resources folder, so it ships (Effects loads it by name).
+Shader "WolfArena/World Effect"
+{
+    Properties
+    {
+        _BaseColor ("Albedo (sRGB, as written)", Vector) = (1, 1, 1, 1)
+        _BaseMap ("Albedo texture (sRGB)", 2D) = "white" {}
+        _Modulate ("Instance colour (sRGB) and transparency", Vector) = (1, 1, 1, 1)
+        _Billboard ("Billboard, keeping the scale (0 or 1)", Float) = 0
+        _SrcBlend ("Colour source blend", Float) = 5
+        _DstBlend ("Colour destination blend", Float) = 1
+        _SrcBlendA ("Alpha source blend", Float) = 5
+        _DstBlendA ("Alpha destination blend", Float) = 1
+        _ZTest ("Depth test", Float) = 4
+    }
+
+    SubShader
+    {
+        Tags { "RenderType" = "Transparent" "RenderPipeline" = "UniversalPipeline" "Queue" = "Transparent" }
+
+        Pass
+        {
+            Name "Effect"
+            Tags { "LightMode" = "UniversalForward" }
+            Blend [_SrcBlend] [_DstBlend], [_SrcBlendA] [_DstBlendA]
+            ZWrite Off
+            ZTest [_ZTest]
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/WolfArena/Shaders/WorldLook.hlsl"
+
+            TEXTURE2D(_BaseMap);
+            SAMPLER(sampler_BaseMap);
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseColor;
+                float4 _BaseMap_ST;
+                float4 _Modulate;
+                float _Billboard;
+            CBUFFER_END
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float2 uv : TEXCOORD0;
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float2 uv : TEXCOORD0;
+                float3 positionWS : TEXCOORD1;
+            };
+
+            Varyings Vert(Attributes input)
+            {
+                Varyings output;
+                if (_Billboard > 0.5)
+                {
+                    // the camera's right and up at the model's origin, each axis scaled by the model's own scale
+                    float3 scale = float3(length(UNITY_MATRIX_M._m00_m10_m20), length(UNITY_MATRIX_M._m01_m11_m21),
+                        length(UNITY_MATRIX_M._m02_m12_m22));
+                    float3 originVS = TransformWorldToView(TransformObjectToWorld(float3(0.0, 0.0, 0.0)));
+                    float3 positionVS = originVS + input.positionOS.xyz * scale;
+                    output.positionWS = mul(UNITY_MATRIX_I_V, float4(positionVS, 1.0)).xyz;
+                    output.positionCS = TransformWViewToHClip(positionVS);
+                }
+                else
+                {
+                    output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                    output.positionCS = TransformWorldToHClip(output.positionWS);
+                }
+                output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
+                return output;
+            }
+
+            float4 Frag(Varyings input) : SV_Target
+            {
+                float4 texel = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
+                float4 albedo = float4(LinearToSRGB(texel.rgb), texel.a) * _BaseColor * _Modulate;
+                return float4(WorldOutput(WorldSrgbToLinear(albedo.rgb), input.positionWS), albedo.a);
+            }
+            ENDHLSL
+        }
+    }
+}

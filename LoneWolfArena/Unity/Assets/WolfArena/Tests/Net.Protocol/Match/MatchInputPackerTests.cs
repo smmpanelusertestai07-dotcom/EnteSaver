@@ -167,7 +167,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return sink.Bytes[0];
         }
 
-        [Test]
+        [Test, Category("Golden")]
         public void TheVectorsInputAnHonestPhoneSendsComesOutByteForByte()
         {
             byte[] got = Pack("input_2_ticks", out MatchInputTick[] wire, out MatchInputTick[] packed);
@@ -182,7 +182,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(wire[1].Buttons, Is.EqualTo(MatchButtons.Fire | MatchButtons.Jump));
         }
 
-        [Test]
+        [Test, Category("Golden")]
         public void TheVectorsOtherInputComesOutWithItsImpossibleValuesAsTheRoomClampsThem()
         {
             // input_4_ticks is a codec vector of extremes: tick 0 a stick of (1, -1), 1.41 long, and the pitch 90
@@ -215,7 +215,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             }
         }
 
-        [Test]
+        [Test, Category("Golden")]
         public void EveryLookAndStickConversionOfTheVectorsGoesThroughTheTick()
         {
             var q = Quant;

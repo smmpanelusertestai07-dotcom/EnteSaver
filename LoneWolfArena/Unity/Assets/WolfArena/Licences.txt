@@ -17,7 +17,8 @@ written) prints, in this order, the game's own line ("an original game ... excep
 below"), the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, "Made with Unity" (the engine),
 then every NOTICE entry below with its copyright lines, then the licence texts: the Apache License 2.0
 (with the LLVM Exceptions for libc++), the MIT licence (the Godot Engine, RadeonRays, the Sobol sampler,
-musl, Grisu2), NVIDIA's FXAA licence (its conditions and disclaimer word for word), the Boost and zlib
+musl, Grisu2, FastNoiseLite, Robert Penner's Easing Functions), NVIDIA's FXAA licence (its conditions and
+disclaimer word for word), the Boost and zlib
 licences, the Unicode License v3 (word for word). The texts come from the packages' own "Third Party
 Notices" and LICENSE files (Library/PackageCache), for the Android libraries the Apache License 2.0, and
 for the Unicode License v3 WolfArena.Core's GodotNotices.UnicodeLicenseV3 (GodotNotices.cs also lists the
@@ -166,13 +167,35 @@ so that the Unity game computes what the Godot game computes; compiled into the 
   MIT licence. Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
   Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. NOTICE.
   The files that hold a port, each with what it ports (whoever ports another engine routine names its file
-  here in the same commit; Tests/Game/World/WorldLicenceTests.cs checks the world lane's code against this
-  list):
+  here in the same commit; Tests/UI/UiLicenceTests.cs checks the ui lane's code against this list,
+  Tests/Game/World/WorldLicenceTests.cs the world lane's and Tests/App/DataLicenceTests.cs the data lane's;
+  each file named here carries the engine's attribution itself):
+  - Scripts/UI/StyleBox.cs: StyleBoxFlat's drawing (adapt_values, set_inner_corner_radius,
+    draw_rounded_rectangle, draw) and StyleBox's margins (scene/resources/style_box_flat.cpp, style_box.cpp)
+  - Scripts/UI/UiMesh.cs: Triangulate::triangulate, John W. Ratcliff's ear clipping as the engine has it
+    (core/math/triangulate.cpp)
+  - Scripts/UI/UiScroll.cs: ScrollContainer's touch drag, glide and layout, ScrollBar's grip and paging
+    (scene/gui/scroll_container.cpp, scroll_bar.cpp)
+  - Scripts/UI/UiSlider.cs: Range's value rules, Slider's drawing and drag (scene/gui/range.cpp, slider.cpp)
+  - Scripts/UI/UiButton.cs: Button's draw modes, theme items and drawing (scene/gui/button.cpp,
+    base_button.cpp)
+  - Scripts/UI/UiKit.Art.cs (GradientTexture2D): GradientTexture2D's pixels, Gradient::get_color_at_offset,
+    Geometry2D::get_closest_point_to_segment_uncapped (scene/resources/gradient_texture.cpp, gradient.h,
+    core/math/geometry_2d.h)
+  - Scripts/UI/UiColor.cs: Color::lightened, Color::darkened, Color::lerp (core/math/color.cpp, color.h)
+  - Scripts/UI/UiGrid.cs: GridContainer's layout and minimum size (scene/gui/grid_container.cpp)
+  - Scripts/UI/UiTween.cs: Tween's steps and its property, interval and callback tweeners, and run_equation's
+    back::out and linear::in (scene/animation/tween.cpp, easing_equations.h). The engine credits its easing
+    equations as Robert Penner's Easing Functions, MIT: Copyright (c) 2001 Robert Penner, a copyright line
+    that goes with the game too
+  - Scripts/UI/UiFocus.cs: the viewport's focus on a press (Viewport::_gui_input_event: the walk up from the
+    control under the pointer to the first that takes the focus, ended by one that stops the mouse)
+    (scene/main/viewport.cpp)
   - Scripts/Game/World/MapKit.cs (GodotCylinder, GodotBox, GodotSphere): CylinderMesh::create_mesh_array,
     BoxMesh::create_mesh_array, SphereMesh::create_mesh_array (scene/resources/3d/primitive_meshes.cpp)
   - Scripts/Game/World/GodotXform.cs: Basis::set_axis_angle, Basis::from_euler (set_euler), Basis::xform,
-    Basis::operator*, Transform3D::operator* (core/math/basis.cpp and basis.h, transform_3d.cpp and
-    transform_3d.h)
+    Basis::operator*, Basis::looking_at, Transform3D::operator* (core/math/basis.cpp and basis.h,
+    transform_3d.cpp and transform_3d.h)
   - Scripts/Game/World/PerfGovernor.cs: Math::is_equal_approx, Math::snapped (snappedf)
     (core/math/math_funcs.h)
   - Scripts/Game/World/MapLook.cs and Shaders/WorldLook.hlsl (the map's look and its C# twin): the
@@ -186,6 +209,58 @@ so that the Unity game computes what the Godot game computes; compiled into the 
   - Shaders/WorldLighting.hlsl and Shaders/Resources/WorldMap.shader: the dielectric reflectance F0 and
     the diffuse of light_compute, the albedo's conversion, the normal map's depth
     (drivers/gles3/shaders/scene.glsl)
+  - Scripts/Game/Effects/EffectBurst.cs: CPUParticles3D::_particles_process, a one-shot burst's emission,
+    motion and align_y (scene/3d/cpu_particles_3d.cpp)
+  - Scripts/Game/Effects/Effects.cs: Color::to_html (core/math/color.cpp), Image::set_pixel's 8-bit
+    conversion and the RGBA8 mipmaps of Image::generate_mipmaps (core/io/image.cpp), a CPUParticles3D's
+    first update when it is added (CPUParticles3D::_notification, CPUParticles3D::_update_internal:
+    scene/3d/cpu_particles_3d.cpp)
+  - Scripts/Game/Effects/EffectsRunner.cs: the order of a frame (Main::iteration, SceneTree::process),
+    SceneTree::process_timers, SceneTree::process_tweens, the Timer's countdown (Timer::_notification),
+    Tween::step, PropertyTweener::start, PropertyTweener::step (main/main.cpp, scene/main/scene_tree.cpp,
+    scene/main/timer.cpp, scene/animation/tween.cpp)
+  - Shaders/Resources/WorldEffect.shader: BaseMaterial3D's billboard code (scene/resources/material.cpp)
+  - Scripts/Game/Audio/Audio.cs: AudioStreamPlayer3D::_get_attenuation_db (ATTENUATION_INVERSE_DISTANCE, with
+    CMP_EPSILON) and the max_distance fade of AudioStreamPlayer3D::_update_panning
+    (scene/3d/audio_stream_player_3d.cpp); Math::db_to_linear and Math::linear_to_db with their constants
+    (core/math/math_funcs.h)
+  - Scripts/App/Platform/FileStore.cs: String::utf8 as FileAccess::get_file_as_string decodes a file's text
+    (core/string/ustring.cpp, core/io/file_access.cpp)
+  - Scripts/App/Platform/Platform.cs: OS::has_feature (core/os/os.cpp) and
+    OS_Android::_check_internal_feature_support (platform/android/os_android.cpp)
+  - Scripts/App/Platform/OsCalls.cs: OS_LinuxBSD::get_unique_id (platform/linuxbsd/os_linuxbsd.cpp)
+
+Scripts/Core.Rules/Motion/ (GodotBody.cs, GodotCollision.cs, GodotVector.cs, MotionWorld.cs's box tests) - parts of
+the Godot Engine 4.7.2 ported to C# so the player moves exactly as in the Godot game: CharacterBody3D's
+move_and_slide and move_and_collide, GodotPhysics3D's body motion test, its box-capsule separating-axis test and
+contacts, a box's ray test, and the GJK distance test of its third-party GJK-EPA solver;
+Scripts/Core.Rules/Motion/ShieldWallBoxes.cs - Basis::looking_at, its Euler angles and the shapes' transforms, so a
+shield wall's boxes stand where the Godot game's stand;
+Scripts/Game/Fighters/PlayerCamera.cs (SafeFraction, ProcessSpring) - GodotPhysics3D's cast_motion search and
+SpringArm3D's sweep at the physics tick, ported to C# so the camera stops at a wall where the Godot game's stops;
+Scripts/Game/Arena/ShieldWallMesh.cs, Scripts/Game/Arena/Resources/ShieldIce.shader and
+Scripts/Game/Arena/Resources/ShieldGhost.shader - the shield wall's mesh as SurfaceTool's generate_normals() and
+index() and the RenderingServer's normals make it, and the Compatibility renderer's light_compute and
+srgb_to_linear in the wall's shaders;
+Scripts/Game/Arena/ShieldWall.cs (BackOut) - Back::out of scene/animation/easing_equations.h (Robert Penner's
+Easing Functions), the ease of the wall's rise
+  Godot Engine: MIT, Copyright (c) 2014-present Godot Engine contributors; Copyright (c) 2007-2014 Juan
+  Linietsky, Ariel Manzur. The copyright lines and the MIT licence text go with the game. NOTICE.
+  The GJK-EPA solver: zlib, from the Bullet Continuous Collision Detection and Physics Library, Copyright (c)
+  2003-2008 Erwin Coumans; GJK-EPA by Nathanael Presson. Altered (C#, only what a capsule against boxes uses):
+  plainly marked as such in the files, which keep the notice; no notice required in a binary (the notice
+  names it).
+  Robert Penner's Easing Functions (Godot's scene/animation/easing_equations.h): Expat (MIT), Copyright (c)
+  2001 Robert Penner. Altered (C#, only Back::out), as the file says. The copyright line and the MIT licence
+  text go with the game. NOTICE.
+  Compiled into the game's code (libil2cpp.so, named above).
+
+Scripts/Game/Arena/FastNoiseLite.cs - FastNoiseLite's OpenSimplex2S noise with its FBM fractal, as the Godot Engine
+4.7.2 bundles it (thirdparty/misc/FastNoiseLite.h) under its FastNoiseLite resource, ported to C# so a shield
+wall's foam has the Godot game's shape
+  MIT, Copyright (c) 2023 Jordan Peck and Contributors. Altered (C#, only the noise and fractal the resource's
+  defaults take), as the file says. The copyright line and the MIT licence text go with the game. NOTICE.
+  Compiled into the game's code (libil2cpp.so, named above).
 
 Resources/Art/props/*.glb and *_colliders.json, Resources/Art/Textures/*.png, Resources/Audio/* (sounds and
 music), Resources/Boot/boot_splash.png

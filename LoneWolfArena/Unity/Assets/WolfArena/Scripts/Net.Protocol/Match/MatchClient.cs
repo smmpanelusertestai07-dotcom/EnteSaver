@@ -1,0 +1,292 @@
+// unet lane: Assets/WolfArena/Scripts/Net.Protocol/Match/MatchClient.cs, assembly WolfArena.Net.Protocol (engine-free).
+// One online match on the phone, frame by frame: the socket (MatchSocket), the clock (MatchClock), the INPUTs
+// (MatchInputPacker), the match as the phone knows it (MatchView, with the others drawn in the past: MatchOthers) and the
+// phone's own fighter (MatchOwnFighter), put together in the order design/MATCH_SERVER.txt (lane/matchsrv at 82a7b5c;
+// Tools/ported_from/unet.txt) and the tests' phones (MatchRoomSim's SimPhone, MatchSocketLoopbackTests' Phone) run them.
+// The engine's side (Scripts/Game/Online/MatchSession.cs, a MonoBehaviour) calls Frame once a frame with the phone's
+// clock and draws what this holds; everything here is plain C# that dotnet tests against the loopback room.
+//
+// HOW IT IS USED (MatchSession, each frame):
+//   Begin(url, ticket, now)   the match: the url and the ticket wa-api gave (TICKETS); everything of a match before is
+//                             forgotten. The ticket goes into HELLO's bytes (MatchSocket) and nowhere else here.
+//   Input = ...               the player's input now: the stick, the look, the held buttons, hand and stance
+//   Press(buttons)            a press (JUMP, RELOAD, HEAL, THROW, WALL) or a FIRE tap, when the UI has one
+//   Ready(true)               the player is in (the scene is up): READY goes in the LOBBY phase
+//   Frame(now)                the frame (below)
+//   View, Own, Others         what to draw; TakeRoundReset when the room moved the fighter (a new round's reset)
+//   Leave() / Close()         leaving for good / closing here
+//
+// THE FRAME (in this order; the clock's and the packer's heads say why each part is where it is):
+//   1. the socket's news (MatchSocket.Poll): it opens (HELLO goes at once: the design's "within 5 s of opening"),
+//      closes, or is cut;
+//   2. every room message waiting, oldest first (the room's PING is answered by the socket at once): WELCOME to the
+//      clock, the view and the own fighter (a new socket: its first YOUR STATE is a cut); PONG to the clock; SNAPSHOT
+//      to the clock (ack_seq, byte 9's queue), then the view (YOUR STATE, the others, the events), then the own fighter
+//      when its YOUR STATE is the newest; ROSTER, ROUND, KICK, ERROR and RESULT to the view;
+//   3. a socket that ended: the clock hears it once (no tick due, no PING, until the next WELCOME);
+//   4. while the room may be sent to (open, HELLO sent, no KICK read): READY when it is owed (below), and the clock's
+//      PING (4 in a socket's first second, then every 2 s);
+//   5. the view's frame: the others drawn now (interp_ticks behind the newest snapshot) and the events their drawing
+//      passed;
+//   6. the input ticks the clock gives (0 on most frames above 60 FPS, 2 at 30 FPS), each the player's input now,
+//      seeing the others at the render time just drawn (MatchInputSample.ViewTick: LAG COMPENSATION), with the presses
+//      waiting; an INPUT goes on the socket as its input_batch-th tick is added. The clock and the packer run every
+//      frame, also with no socket or before the WELCOME (the clock learns the phone's frames from its calls; with no
+//      input clock running the packer drops the presses, which no tick can carry), but never between a KICK read and
+//      its close (the clock still runs there, and no tick may go);
+//   7. the own fighter at this frame's time.
+//
+// READY (ROOM LIFECYCLE 2: "players connect (HELLO), get WELCOME, ROSTER, ROUND and a snapshot, and send READY").
+// The player's wish (Ready) goes to the room while the view's phase is LOBBY, once this socket's WELCOME and a ROUND came:
+// READY 1 when the player is in, READY 0 only to take back a READY 1 this socket sent. Once a socket: a reconnect in the
+// lobby says it again (the room keeps the slot's ready, so it changes nothing there). Never outside the LOBBY phase (the
+// room answers ERROR NOT_NOW).
+//
+// MOVED BY THE ROOM (YOUR STATE +71 bit 0, a new round's spawn): "turn your look to your side's spawn yaw (the map's
+// spawn_a_yaw for teams 0, 2, ..; spawn_b_yaw for 1, 3, ..; as arena.gd) with pitch 0". A new round resets more than
+// the look, in the Godot game (fighter.gd reset_for_round at the pin 19eeff1, with player.gd's: ads, sprinting and
+// firing off, the revive stopped, set_stance(STAND), set_loadout: the round's gun in hand) and in the room (rules.js
+// _place: C.resetForRound, then wantHand = current and wantStance = STAND), and the room reads the held buttons as
+// levels and acts when hand or stance CHANGE: a phone that went on holding ADS or SPRINT, or wanting a crouch or the
+// sidearm, would take them back into the new round on its next tick. So the wanted input is reset with the look
+// (ResetForRound: the look, pitch 0, nothing held, standing, the gun; the stick stays, the player's thumb): the input
+// of the ticks still to come at once, and the player's own input (the engine's side owns the aim and the controls)
+// through TakeRoundReset. (The design's +71 names only the look: a gap reported to the matchsrv lane.) The map's yaws
+// are map_builder.gd's (CARGO CAGE at the pin 19eeff1) until the session is given the built map's.
+//
+// THE OWN FIGHTER is MatchOwnFighter's (its head): the room's YOUR STATE with a correction smoothed over 100 ms, until
+// STEP 2a's prediction (FighterMotion, arena's) steps the inputs sent after ack_seq in front of it.
+//
+// Zero allocations per frame and per message: every part allocates nothing once made (their heads), and nothing here
+// does either.
+using System;
+using WolfArena.Core;
+
+namespace WolfArena.Net.Protocol.Match
+{
+    /// One online match on the phone, frame by frame (see the file's head).
+    public sealed class MatchClient
+    {
+        /// map_builder.gd at the pin 19eeff1: spawn_a_yaw -PI x 0.5 (facing +X, into the hall), spawn_b_yaw PI x 0.5.
+        public const double CargoSpawnAYaw = -Math.PI * 0.5;
+        public const double CargoSpawnBYaw = Math.PI * 0.5;
+
+        /// The player's input now: every input tick due in the next Frame takes it (the stick, the look, the held
+        /// buttons, hand and stance; its ViewTick is the frame's render time, set by Frame). Presses go through Press.
+        public MatchInputSample Input;
+
+        /// The map's spawn yaws (Godot radians), for the look a move by the room turns to (the file's head).
+        public double SpawnAYaw = CargoSpawnAYaw;
+        public double SpawnBYaw = CargoSpawnBYaw;
+
+        bool wantReady;
+        int readySocket = -1;       // the socket (MatchSocket.Connects) the last READY went on
+        bool readySent;             // the value it sent
+        int closedTold = -1;        // the socket (MatchSocket.Connects) whose end the clock heard
+        int movedSeen;
+        bool roundReset;
+        double roundResetYaw;
+
+        /// A match client whose sockets come from `net` (the game's INetFactory; the tests' LoopbackNet).
+        public MatchClient(INetFactory net)
+        {
+            Socket = new MatchSocket(net);
+            Packer = new MatchInputPacker(Clock, Socket);
+        }
+
+        // ------------------------------------------------------------------------------------- the parts
+
+        public MatchSocket Socket { get; }
+        public MatchClock Clock { get; } = new MatchClock();
+        public MatchInputPacker Packer { get; }
+        public MatchView View { get; } = new MatchView();
+        public MatchOwnFighter Own { get; } = new MatchOwnFighter();
+        /// The others and the frags in the air, drawn a little in the past (View.Others).
+        public MatchOthers Others => View.Others;
+
+        /// ws:// to 127.0.0.1 allowed (the tests' rooms, STEP 4's local referee). Never set in the game.
+        public bool AllowLocalWs
+        {
+            get => Socket.AllowLocalWs;
+            set => Socket.AllowLocalWs = value;
+        }
+
+        // ------------------------------------------------------------------------------------- what it says
+
+        /// The player's wish to be ready (Ready).
+        public bool WantReady => wantReady;
+        /// READY went on this socket, and its value.
+        public bool ReadySentOnSocket => readySocket == Socket.Connects && readySocket > 0;
+        public bool ReadyValueSent => readySent;
+        /// A new round's reset (the room moved the fighter), not yet taken by the player's input (TakeRoundReset).
+        public bool RoundResetPending => roundReset;
+
+        /// Frames run, READYs sent, room messages read, WELCOMEs the clock could not run (a broken room: the socket is
+        /// closed), the room's moves of the fighter that reset the input (ResetForRound).
+        public long Frames { get; private set; }
+        public int ReadiesSent { get; private set; }
+        public long MessagesRead { get; private set; }
+        public int WelcomesRefused { get; private set; }
+        public int RoundResets { get; private set; }
+
+        // ------------------------------------------------------------------------------------- a match
+
+        /// A new match on a new socket to `url` with `ticket` (TICKETS): every part forgotten and made afresh, then the
+        /// socket's Connect (its answer: Ok, or why nothing was made).
+        public MatchConnect Begin(string url, string ticket, double nowMs)
+        {
+            Socket.Close();                             // (the match before's socket, if one is left: nothing without one)
+            Clock.Reset();
+            Packer.Reset();
+            View.Reset();
+            Own.Reset();
+            Input = default;
+            wantReady = false;
+            readySocket = -1;
+            readySent = false;
+            closedTold = -1;
+            movedSeen = 0;
+            roundReset = false;
+            roundResetYaw = 0;
+            Frames = 0;
+            ReadiesSent = 0;
+            MessagesRead = 0;
+            WelcomesRefused = 0;
+            RoundResets = 0;
+            return Socket.Connect(url, ticket, nowMs);
+        }
+
+        /// The player's wish: in (true) or not (false) for the start of the match. READY goes in the LOBBY phase (the
+        /// file's head).
+        public void Ready(bool on) => wantReady = on;
+
+        /// The player pressed these (JUMP, RELOAD, HEAL, THROW, WALL, or a FIRE tap): each goes on the next input tick.
+        public void Press(ushort buttons) => Packer.Press(buttons);
+
+        /// A new round's reset, once: true when the room moved the fighter since the last take, with the look it turned
+        /// to (Godot radians, pitch 0), for the player's own input: ResetForRound(ref it, yaw) (the file's head).
+        public bool TakeRoundReset(out double yaw)
+        {
+            yaw = roundResetYaw;
+            if (!roundReset) return false;
+            roundReset = false;
+            return true;
+        }
+
+        /// A new round's reset of the player's input (the file's head: fighter.gd reset_for_round, rules.js _place): the
+        /// look to `yaw` with pitch 0; nothing held (FIRE, ADS, SPRINT, REVIVE, ASSIST: ads, sprinting and firing off, the
+        /// revive stopped, until the player presses again); standing (set_stance(STAND)); the gun in hand (set_loadout:
+        /// the round's first weapon, the room's current). The stick stays: it is the player's thumb now.
+        public static void ResetForRound(ref MatchInputSample input, double yaw)
+        {
+            input.Yaw = yaw;
+            input.Pitch = 0;
+            input.Held = 0;
+            input.Stance = (byte)MatchStance.Stand;
+            input.Hand = (byte)MatchKit.Gun;
+        }
+
+        /// Leaving for good: LEAVE, then the socket closes (MatchSocket.Leave).
+        public void Leave() => Socket.Leave();
+
+        /// Closing the socket here (MatchSocket.Close).
+        public void Close() => Socket.Close();
+
+        // ------------------------------------------------------------------------------------- the frame
+
+        /// The frame at the phone's nowMs (MatchClock's ms): see the file's head.
+        public void Frame(double nowMs)
+        {
+            Frames++;
+            Socket.Poll(nowMs);
+            while (Socket.Read()) Take(Socket.Message, nowMs);
+            if (Socket.End != MatchSocketEnd.None && closedTold != Socket.Connects)
+            {
+                closedTold = Socket.Connects;
+                Clock.OnClosed(nowMs);
+            }
+            if (Socket.CanSend)
+            {
+                SendReadyIfOwed();
+                if (Clock.TryPing(nowMs, out uint phoneTime)) Socket.SendPing(phoneTime);
+            }
+            View.Advance(nowMs);
+            if (Socket.CanSend || !Clock.Running)
+            {
+                // (every frame but between a KICK read and its close, when no tick may go: see the file's head)
+                int due = Packer.Begin(nowMs);
+                if (due > 0)
+                {
+                    MatchInputSample s = Input;
+                    s.ViewTick = View.Others.RenderTick;
+                    for (int i = 0; i < due; i++) Packer.Add(in s);
+                }
+            }
+            Own.Advance(nowMs);
+        }
+
+        void Take(MatchRoomMessage m, double nowMs)
+        {
+            MessagesRead++;
+            switch (m.Type)
+            {
+                case RoomMsg.Welcome:
+                    // (the socket's HELLO went as it opened: their round trip is the line's before the first PONG)
+                    if (!Clock.OnWelcome(in m.Welcome, nowMs, Socket.OpenedAt))
+                    {
+                        // tick_hz, snap_every or input_batch 0, or more than 8 ticks an INPUT: no clock runs on it
+                        WelcomesRefused++;
+                        Socket.Close();
+                        return;
+                    }
+                    View.OnMessage(m, nowMs);
+                    Own.OnWelcome();
+                    break;
+                case RoomMsg.Pong:
+                    Clock.OnPong(m.Time, m.Tick, nowMs);
+                    break;
+                case RoomMsg.Ping:
+                    break;                              // answered by the socket as it was read
+                case RoomMsg.Snapshot:
+                    Clock.OnSnapshot(m.Snapshot, nowMs);
+                    if (View.OnMessage(m, nowMs) && View.HasMe && View.Me.Tick == m.Snapshot.Tick)
+                    {
+                        Own.OnSnapshot(in View.Me, nowMs);
+                        if (Own.MovedByRoom != movedSeen)
+                        {
+                            movedSeen = Own.MovedByRoom;
+                            NewRound();
+                        }
+                    }
+                    break;
+                default:
+                    View.OnMessage(m, nowMs);           // ROSTER, ROUND, KICK, ERROR, RESULT
+                    break;
+            }
+        }
+
+        void SendReadyIfOwed()
+        {
+            // (this socket's own WELCOME read: a reconnect's READY goes once the room took the slot back)
+            if (!Socket.Welcomed || !View.HasRound || View.Phase != MatchPhase.Lobby) return;
+            bool onThisSocket = readySocket == Socket.Connects;
+            bool owed = onThisSocket ? readySent != wantReady : wantReady;
+            if (!owed) return;
+            if (!Socket.SendReady(wantReady)) return;
+            readySocket = Socket.Connects;
+            readySent = wantReady;
+            ReadiesSent++;
+        }
+
+        // the room moved the fighter (a new round's spawn): the input resets for the round, its look to the side's
+        // spawn yaw with pitch 0 (the file's head)
+        void NewRound()
+        {
+            int team = View.Team;
+            roundResetYaw = team >= 0 && team % 2 == 1 ? SpawnBYaw : SpawnAYaw;
+            roundReset = true;
+            RoundResets++;
+            ResetForRound(ref Input, roundResetYaw);
+        }
+    }
+}

@@ -1,14 +1,16 @@
-"""weapon_ar.glb - modern assault rifle (~0.85 m). Origin = pistol grip hand point.
-Barrel along +Y, top +Z, right side +X."""
+"""weapon_ar.glb - the M4A1: a carbine (~0.85 m) with a flat-top rail, an M4-pattern collapsible stock
+on its buffer tube, a curved 30-round magazine and a red dot. Its kit (DEFS "attach") is on it: the
+MUZZLE device, a vertical FOREGRIP under the support hand and the STOCK. One material (gunlib).
+Origin = pistol grip hand point. Barrel along +Y, top +Z, right side +X."""
 import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import *
+from gunlib import *
 
 reset()
-GM = mat('GunMetal', '#4f555d', metallic=0.7, rough=0.4)
-PO = mat('Polymer', '#1d1e21', metallic=0.0, rough=0.62)
-AC = mat('Accent', '#f2781c', metallic=0.1, rough=0.45)
+GM = sw('GunMetal')
+PO = sw('Polymer')
+AC = sw('Orange')
 
 ZB = 0.095  # bore axis height above the grip point
 
@@ -83,9 +85,8 @@ for a, b in slots:
 # accent front ring
 fr = [(x * 1.06, ZB + (z - ZB) * 1.06) for (x, z) in prof]
 part(bm_prism(fr, 'Y', 0.440, 0.452), AC, name='hg_ring')
-# hand stop under handguard
-part(bm_prism([(0.384, 0.0725), (0.410, 0.0725), (0.403, 0.057), (0.391, 0.057)], 'X', -0.0095, 0.0095),
-     PO, bevel=0.0018, name='handstop')
+# FOREGRIP: a vertical grip where the support hand holds the gun (LeftHand's y: the palm on it)
+vertical_grip(PO, AC, 0.279, ZB - hh, height=0.060, depth=0.028)
 
 # ---------------------------------------------------------------- top rail (picatinny)
 part(bm_prism([(-0.0080, 0.1195), (0.0080, 0.1195), (0.0106, 0.1230), (0.0106, 0.1262), (-0.0106, 0.1262),
@@ -130,8 +131,4 @@ part(bm_prism([(-0.270, 0.124), (-0.270, -0.027), (-0.283, -0.030), (-0.286, -0.
 # stock latch underneath tube
 part(bm_box(-0.006, 0.006, -0.150, -0.125, 0.074, 0.082), GM, bevel=0.001, name='latch')
 
-ob = finalize('Weapon_AR')
-empty('Muzzle', (0, 0.565, ZB))
-empty('LeftHand', (0, 0.330, ZB - 0.012))
-report(ob, 'weapon_ar', 3000)
-export('weapon_ar')
+finish('weapon_ar', 'Weapon_AR', 3000, (0, 0.565, ZB), (-0.024, 0.279, 0.039))
