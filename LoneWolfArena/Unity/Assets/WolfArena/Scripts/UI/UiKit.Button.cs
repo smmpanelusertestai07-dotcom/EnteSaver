@@ -256,15 +256,16 @@ namespace WolfArena.UI
     }
 
     /// <summary>
-    /// The CanvasItem draw calls ui.gd's own drawing makes (draw_polygon, draw_colored_polygon, draw_polyline),
-    /// recorded in order (what tests compare with Godot's), then painted into an element: polygons as triangles
-    /// (UiMesh: not anti-aliased, as Godot's), polylines with Painter2D. Cleared by Paint; reused, so a repaint
-    /// allocates nothing once its lists have grown. (The hud lane's ICanvas2D takes over the rest of ui.gd's
-    /// drawing in STEP 2.)
+    /// The CanvasItem draw calls ui.gd's own drawing makes (draw_polygon, draw_colored_polygon, draw_polyline,
+    /// draw_line, draw_rect, and login.gd's draw_texture_rect_region), recorded in order (what tests compare with
+    /// Godot's), then painted into an element: polygons and filled rects as triangles (UiMesh: not anti-aliased, as
+    /// Godot's), lines and polylines with Painter2D, textures as quads (UiMesh.PaintTexture). Cleared by Paint;
+    /// reused, so a repaint allocates nothing once its lists have grown. (The hud lane's ICanvas2D takes over the
+    /// rest of ui.gd's drawing in STEP 2.)
     /// </summary>
     public sealed class PolyCanvas
     {
-        public enum OpKind { Polygon, ColoredPolygon, Polyline }
+        public enum OpKind { Polygon, ColoredPolygon, Polyline, Line, Rect, Texture }
 
         public struct Op
         {
@@ -273,6 +274,8 @@ namespace WolfArena.UI
             public Color Color;          // ColoredPolygon, Polyline
             public float Width;          // Polyline
             public bool Antialiased;     // Polyline
+            public Texture Texture;      // Texture: drawn over Rect (its part Part: 0..1, v up), tinted Color
+            public Rect Rect, Part;
         }
 
         public readonly List<Op> Ops = new List<Op>();
@@ -310,6 +313,52 @@ namespace WolfArena.UI
             Ops.Add(new Op { Kind = OpKind.Polyline, Start = Add(points), Count = points.Count, Color = color, Width = width, Antialiased = antialiased });
         }
 
+        /// <summary>CanvasItem.draw_line: a segment `width` px wide (-1: a thin line), butt ends.</summary>
+        public void DrawLine(Vector2 from, Vector2 to, Color color, float width = -1f, bool antialiased = false)
+        {
+            int start = Points.Count;
+            Points.Add(from);
+            Points.Add(to);
+            PointColors.Add(Color.clear);
+            PointColors.Add(Color.clear);
+            Ops.Add(new Op { Kind = OpKind.Line, Start = start, Count = 2, Color = color, Width = width, Antialiased = antialiased });
+        }
+
+        /// <summary>CanvasItem.draw_rect: filled, a rect; else its outline as Godot 4 draws it, a polyline round the
+        /// corners (`width` centred on the edges), or a grown rect when the width is not smaller than a side.</summary>
+        public void DrawRect(Rect rect, Color color, bool filled = true, float width = -1f)
+        {
+            // Rect2.abs()
+            var r = Rect.MinMaxRect(Mathf.Min(rect.xMin, rect.xMax), Mathf.Min(rect.yMin, rect.yMax), Mathf.Max(rect.xMin, rect.xMax), Mathf.Max(rect.yMin, rect.yMax));
+            if (!filled && (width >= r.width || width >= r.height))
+            {
+                float g = 0.5f * width;
+                r = Rect.MinMaxRect(r.xMin - g, r.yMin - g, r.xMax + g, r.yMax + g);
+                filled = true;
+            }
+            int start = Points.Count;
+            Points.Add(r.position);
+            Points.Add(new Vector2(r.xMax, r.yMin));
+            Points.Add(r.max);
+            Points.Add(new Vector2(r.xMin, r.yMax));
+            for (int i = 0; i < 4; i++) PointColors.Add(Color.clear);
+            if (filled)
+            {
+                Ops.Add(new Op { Kind = OpKind.Rect, Start = start, Count = 4, Color = color });
+                return;
+            }
+            Points.Add(r.position);
+            PointColors.Add(Color.clear);
+            Ops.Add(new Op { Kind = OpKind.Polyline, Start = start, Count = 5, Color = color, Width = width });
+        }
+
+        /// <summary>CanvasItem.draw_texture_rect_region: the part `part` of `texture` (0..1 of it, v up, as
+        /// UiMesh.PaintTexture takes it) stretched over `rect`, every texel times `modulate`.</summary>
+        public void DrawTextureRectRegion(Texture texture, Rect rect, Rect part, Color modulate)
+        {
+            Ops.Add(new Op { Kind = OpKind.Texture, Start = Points.Count, Count = 0, Color = modulate, Texture = texture, Rect = rect, Part = part });
+        }
+
         int Add(IReadOnlyList<Vector2> points)
         {
             int start = Points.Count;
@@ -336,9 +385,14 @@ namespace WolfArena.UI
                         mesh.AddPolygon(scratch, scratchColors);
                         break;
                     case OpKind.ColoredPolygon:
+                    case OpKind.Rect:
                         mesh.AddColoredPolygon(scratch, op.Color);
                         break;
-                    default:
+                    case OpKind.Texture:
+                        mesh.Paint(mgc);   // what came before lies under the texture
+                        UiMesh.PaintTexture(mgc, op.Texture, op.Rect, op.Color, op.Part);
+                        break;
+                    default:   // Polyline, Line
                         mesh.Paint(mgc);   // what came before lies under the line
                         if (op.Count < 2) break;
                         var p = mgc.painter2D;

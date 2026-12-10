@@ -1,0 +1,1890 @@
+{
+	"files": {
+		"assets/ui/avatars/claw_mark.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "38a16aa31a75358772c7a1020d5f05751cae806399e3a9a14e5bf57b4b368cf6",
+			"size": [256,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/avatars/feral.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "6a7509b2c779d09c15e982bf2890ce0542043b6c128ca9387c5a0dd3f9f0b2d0",
+			"size": [256,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/avatars/frostbite.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "e07eb8e3e07fde908ef9cde75876ebc4cf4a0ff0b55b06956f95e514622776ae",
+			"size": [256,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/avatars/howler.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "b639cf3aeb64a7945befccd7245df1b72cd62670b36aec6b07e80c3448613f6f",
+			"size": [256,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/avatars/neon_fang.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "bfdedb1c15c93bbcfc2bcd79445b50f3587a1db1e26274987dcf148f7c7d2c61",
+			"size": [256,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/avatars/night_mask.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "1659d9f3febe9aad42dc9098949ede4a2d1d0ed7dc563c6bacbba199069b438c",
+			"size": [256,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/avatars/toxic.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "dbcdad530b81b04889042e0a9ac0c1fb26e37644356a1cd595fc36ead46646e8",
+			"size": [256,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/avatars/visor.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "62749288069b91099b2ccfaad83b8a2b49e2284265b929b3d3f56d52c9f26358",
+			"size": [256,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/banners/banner_1.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "447c4b2d5d7a0bdce964cbf0b01dad5e0dc14fadc24d0fce0d626ec72b85e83b",
+			"size": [600,200],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/banners/banner_10.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "9c001482520e4b6779300d17a45c9c3839ac9a494a8c3a61f879306c90f819de",
+			"size": [600,200],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/banners/banner_11.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "020d8e5727f6b5509df92a6928d4f95915ef39a5aec8a169f5ba5bcd903cd85b",
+			"size": [600,200],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/banners/banner_12.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "d5db0bd28657423bce4fa0ae18ad1e7bd3569c7ad188eb92f3c3a3880a72b9db",
+			"size": [600,200],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/banners/banner_2.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "f2c05836003ea84bd46d142caced1085168a3dcde149f7e628faf15135fa992f",
+			"size": [600,200],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/banners/banner_3.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "b904c36cd3bd4456d8f5a67f25fe07b8acf8018f189360614866b3ef8294058b",
+			"size": [600,200],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/banners/banner_4.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "96488e27290d2a5245dd153640670b7a3a215440395321c0bf0c42f30cb2d1e6",
+			"size": [600,200],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/banners/banner_5.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "22450814e237a7279323c453e64431095d5b38977b2c257241131e1d569399ab",
+			"size": [600,200],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/banners/banner_6.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "b3057eca1b58a2ccde4a36c4ea642c92dc8c79d2edf4b40ba3b5bc60b3a44000",
+			"size": [600,200],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/banners/banner_7.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "d52f5072b302a394fee6a2751669b38f16038e7f6dacf1c93cf8ccc553e9b5c6",
+			"size": [600,200],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/banners/banner_8.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "37f8c8b5bee3a7ebc96b09a67e8f172b2212248b819f8c50d4910ab5e71d5cf2",
+			"size": [600,200],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/banners/banner_9.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "499cdc64f1049dd30b653d09f46ecf0866d59944417b96f0f725b99c360f877a",
+			"size": [600,200],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/boot_splash.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": false,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "4e92385b0110570b6acbc56c379c33829c1d5005a4f881d5915b67f441d8c3ba",
+			"size": [512,512],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/bundle_default.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "a5cd11749e4b0d02650a8d3a7087d7dab5ed4fdc863fff798767dc97fcd2a5ba",
+			"size": [300,400],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/bundle_desert.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "91d36a4fac53bb199fd2768a0bcdf041b6d98ee5121f6436062fbd528bf11a1e",
+			"size": [300,400],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/bundle_neon.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "ff337c148074cf9d4f8a078d3ddf4e9cbf5f69c8361b3ce77cd1b92d992c701c",
+			"size": [300,400],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/bundle_royal.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "0b769efd572bbc185946ed38325ca61e88de204c39afa238cf1569e527773c27",
+			"size": [300,400],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/bundle_shadow.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "d7006af5660a6e44f717e3cbc4f7a111c3d44f20255047db90ae46913c0c8043",
+			"size": [300,400],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/bundle_wolf.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "460ae6d8988b21d2cef86da8d0dea1de265c9b22344f6b8dec63f463c71a45f4",
+			"size": [300,400],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/emblem.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "38cdb84da43a75c65de11c81c6ab4ce861ceb538e8aad3ec4096ca9a2d8777f9",
+			"size": [256,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/badge_elim.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "ef0a3a0f29274a6197b7aad3d72276f8b280a7be9d41cced37de7bbd646da0df",
+			"size": [384,384],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/gem.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "5a7319566d24d14ffe0d754958e3384b98e7d696e42a359ad5cef3fd85ab7cd9",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/gem_small.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "93c94a6a5802684e2a50d7fb6592cbd1b4b8927c5a1d1a0a79cbc120221895c9",
+			"size": [64,64],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/item_grenade.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "7a750f2923b157e0e2b1260752d2c08b46d02524ddd52866e5e78a85dedc63e0",
+			"size": [256,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/stance_crouch.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "c058dfe70cd2dbb2ee6711bfb38306187093ed499162ca49bdb1634679cccbf2",
+			"size": [256,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/stance_jump.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "49f73d2ef0a6c2a81c81a0243b52ba07a8b2a635598e87a5a0460d4dbe0336ca",
+			"size": [256,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/stance_prone.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "0d3601cb061c6aa79c54690ec425f3e7875337b186d72bc67801c123746387ea",
+			"size": [256,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/stance_sprint.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "9ca418a43b8677f16960c49b0f3c37713dd421305b444a8c73cf0f5fae22d760",
+			"size": [256,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_change_gun.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "e6bc8f9bff5fc92ab5e01e82454cdf8c7c7e6af8d20242cd23571405a26a2b93",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_chevron.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "af005a36d0069c3f8ceda8454af59ca44e36cdd9aacaa70c1636a3db23da4b02",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_crosshair.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "b93aa85c3acf1786e5c550a98335277132ba91abc2c1cacd6f5917f6eb3b86f3",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_eye.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "1d6fa943f8cf11f89a7a5b13f7f1604cca2d5d521de9e388b0e92bba30408d6c",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_fire.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "683905eefdc159d30792cc52e88b95bc3d61c7150eb9364e9499f885cfa4a625",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_fist.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "48663a642dc88afa3625e011a94773183b1abb47f32aa14a739b7c41edcc6403",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_friend_add.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "395a64077f4ab0bcd9aefdd7440ebf8fe10b706f57268292162863e721313f33",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_friends.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "3d0de61c257970f3abe07baa6365aac1923f3b85ccdb75f0e56d1da7b20fc39f",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_guest.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "583741758f8fbcf94e5b8e17aa023199fbed858679bc953b68b2ad3b6fb56974",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_headshot.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "2e48415b5ecc047cf559258b45608d7e380153dd248fe94aa27468f81b3924bb",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_helmet.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "69f6527cabb4f697b9575f72449cf1090a69255d8d3f500ce1d291be28852a13",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_hud.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "cbc85ff56cc65eeb0ef4d977ff071fa16a69de3998fa28233b39e4dc384016f9",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_info.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "9fe7b2170d40aa8ed217c1495603341e223ce1108e2e16e369be95e7bec211d2",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_mag.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "03a4706363e4f8eb2aa97625b8b0ee05e8b4522de0751c73243ebde63928dda0",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_medkit.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "88492da0f380b08e2c5a05935c51833d6ecb0a24d9514fd2acff950dfacfc621",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_online.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "245717a40a6ea70399736d54630b06718274506059900a706ec3188488892e5c",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_player.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "df1ecc54760d533d1a83edd095e7335d046f5e7b93d45aa2819e62ca18146f79",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_profile.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "d9901ca417a829d34ee631dcd7634083627e5c2c274ea03da2b309a0ea93bfa2",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_prone.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "828cfd41e62c9dbd39973e6ab70e12f22e5fea5d6eb637bedbe7c31e93e775bc",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_reload.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "313f31e3b712edf9acb90e983420e73a30edc07151bd349d9436cb8fe92a1a53",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_scope.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "aa26aece5debc7b23d8ff4b54ff74bdd548bac9b94b3d9ac70e20e989bc1507a",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_scope_on.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "e03f1b54840c5e0778861054cfb91bf4b04aeb70ffd79df100275dbcf669882e",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_scoreboard.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "fe4b9d27fbaf23430788d5af4efb66708bcef4153024b00fca9d5ff4e73df667",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_settings.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "0d3eab642610ca135f339e83bfe8a5c780f294e45d5fdfc6721f461b2c06998e",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_skull.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "6166eca989e11121589b71788f2747de91dc66f075b719be99b015b5a0c9a74b",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_splat.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "dfab2ddbedd7e62db1a81c48dbca2514fbc1c7aa6005280939626f858230fe3d",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_sprint.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "0832994f9df327a5dedda9c173bd4d178dec72a556e2fff1f182770dd89dd8bf",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_star.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "0b4e418d4aa630a142cc53ab1db7f846ddcf71534b989ceac57f605edd8a6b6a",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_team_duel.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "d9207bc137b613969d69c1df1fe2d58df27d3fddf5674616cdf5e17637e0541c",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_team_duo.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "bfcecf9bd6e5038b8ffe25866a37d20f640680b14beeb59503b9f19a281db694",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_team_solo.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "3ff2c5036601e766d517338d44f41802cfaf2de34d0451974ea6bd145277d16e",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_team_squad.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "1784771f4e89c0546d7228667923d7a5c78853242fc556efc09ff0ba93be634e",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_tick.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "76b20cc12b549b81d77ae912b2d262ff57a008352d6b2913e9084ac9975ccb4b",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_timer.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "0a391f947040bb66a0f0a54760f7372f5b278b5da78736a577759ec819f18aff",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_trophy.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "edb64c885737922dce9e2183bd97fc7db09f6940dbf49f77794f6d1656aadbde",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_vest.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "7a45b9dd1c3f5ffbd91d2a77c698b31af928133687324f894e97f57f84728366",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_wall.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "30785bcb622cb4ce815bb5092a7316aa137d474d3754ed7bae99c51af3529477",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_wardrobe.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "fa5715c6f178620017efa4958506e2d5bdc14b5d803e978a886223ef8253b109",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/v_zone.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "87c92f85f04ab5fc2ac3116179fe3697d7cfc582358b395fef42ab1ed73a9a4a",
+			"size": [192,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/weapon_ar.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "9dc399a541267ddb2d43c8aad09aee4ef5c4782634a430d3e251845b62f44861",
+			"size": [512,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/weapon_pistol.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "9a2b28b46f40c4081f9cd09591be2dcfd7164481f45ec8177f062bdecbfbbcdc",
+			"size": [320,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/weapon_sg.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "082a5f947933de420c4764894678284e44884d1f751c3e193e8c577c9cdb9299",
+			"size": [512,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/weapon_sg_lever.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "39417568aecda4a55057f1adc42cd4e5cc449af47611bbabaac2793cfdad84fb",
+			"size": [512,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/weapon_sidearm.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "f67819e062da0d73896eca5658334b4a8357e3bebcd0e424b3a3306fffdca2ea",
+			"size": [320,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/weapon_smg.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "3c9e59699ea533882e1da219f307b5c9d7db0c923291e2c080b05860b2812a6b",
+			"size": [512,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/weapon_sniper.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "750c4aaf68fe95cc29ebe7ea55554f63475aa27211ad4df6cc76e03965dd55cd",
+			"size": [512,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/keyart.jpg": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": false,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "79e2e2d9ee9a7017da832acc07b63ab1b23fdac68e13f1cc7035a9ba1641c497",
+			"size": [1920,1080],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/keyart_clean.jpg": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": false,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "1903139b2e8af2cd42e0a9da07343709124952f5a4cbdf37b0ef66cfa2899002",
+			"size": [1920,1080],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/lobby_skyline.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "3c3f9deb5cfa3a9a5650ee7bd28fb08d9837fd8d7787e42c2ef6489bb12db1b2",
+			"size": [2048,384],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/logo.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "1f93b12d3338d75ca901fa09c1f9e0a455acaddc76cdf0f7495626cf0f1fc711",
+			"size": [900,266],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/mode_lonewolf.jpg": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 1,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "c351b6741ff38dc78caea986fb85c27a8f3cc07e7dc8eeab741537093e70e344",
+			"size": [640,360],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/settings/arena.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": false,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "33fbe5e9247eca4d9c9cf047c976bb53ad43eb34dd1ae6b78c64b17607e20dec",
+			"size": [455,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/settings/gfx_0.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": false,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "3f3fbe2f0b2932ed604aba91ea3539cc84a099021a9abf882767ce3cec59fd5d",
+			"size": [256,144],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/settings/gfx_1.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": false,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "e8ec0f2c9cebe78b43f84d236d50ce547c27e09720b2aebdf16e5d0570b5a151",
+			"size": [256,144],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/settings/gfx_2.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": false,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "2c1884d33b20b1672d977dadc11b133d78dd85bca566e406a9e356249386e6b0",
+			"size": [256,144],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/settings/gfx_3.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": false,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "0e99f7479690002884d6315959ca9bffeeb6fdf21af78cda34e8deb064d37a54",
+			"size": [256,144],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/settings/hud.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": false,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "d534076c46b2c7ed6a03dfe2e484678201953b927298d82ad4d9d0131f45f863",
+			"size": [455,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/settings/hud_eye.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": false,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "7910dee9c4ff9ace29acd62ea4645dc49e58da7062ba641e925e6f908553be56",
+			"size": [455,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/settings/info_gunshot.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": false,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "9adcd66d7f5786bc05f736e5913613a635c56fed903a2af17ebca772d2e6db18",
+			"size": [455,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/settings/info_hit.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": false,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "33dd13f6fed764d383c750816fb9988309dc210ea89858b898d78e90d4891539",
+			"size": [455,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/settings/info_outline.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": false,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "bff75a0b3a3efb7742bb34c6b6b6cdc44baa0afc5c41f502728dc19b97a2c9b5",
+			"size": [455,256],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/settings/map_north.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": false,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "0fc3cc70d02054a7ddcd7f1938dbbb281c50bc3a4f3a227361f75d0518d417c3",
+			"size": [128,128],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/settings/map_turn.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": false,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "3c8a5895f568686af9ec55f3c5d14a2442c0ab8d3cb08aaaaa1699da50f89639",
+			"size": [128,128],
+			"type": "CompressedTexture2D"
+		}
+	},
+	"godot": "4.7.2-stable (official)",
+	"made_by": "LoneWolfArena/Unity/Goldens/UI/make_ui.gd",
+	"pin": "19eeff1",
+	"sources": ["assets/ui"],
+	"what": "assets/ui: every image of the game's UI (UI.texture, UI.icon_texture, HudDraw.tex), with its Godot import ([remap] importer and type, the [params] that decide how it is stored and drawn: compress/mode 0 lossless, 1 lossy; mipmaps/generate), its size in pixels and the SHA-256 of the file"
+}

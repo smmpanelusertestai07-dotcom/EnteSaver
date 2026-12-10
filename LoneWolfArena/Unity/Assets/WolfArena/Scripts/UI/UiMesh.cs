@@ -1,3 +1,6 @@
+// Ported from the Godot Engine 4.7.2 (Triangulate::triangulate: core/math/triangulate.cpp), MIT: Copyright (c)
+// 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The
+// notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -9,6 +12,8 @@ namespace WolfArena.UI
     /// which StyleBoxFlat.draw, draw_polygon and draw_colored_polygon end in), painted into a UI Toolkit element by
     /// Paint (MeshGenerationContext.Allocate: no anti-aliasing of its own, as Godot's polygons; StyleBoxFlat
     /// brings its own 1 px fringe). Reused between repaints: nothing is allocated once the lists have grown.
+    /// Triangulate ports the engine's ear clipping (core/math/triangulate.cpp) from the Godot Engine (MIT): its
+    /// notice ships as Licences.txt's Godot Engine entry.
     /// </summary>
     public sealed class UiMesh
     {
@@ -143,7 +148,8 @@ namespace WolfArena.UI
         /// <summary>
         /// Geometry2D.intersect_polygons for a CONVEX clip polygon (Sutherland-Hodgman): the part of `subject` inside
         /// `clip`, into `into` (cleared first; empty when they do not meet). `scratch` is a second buffer. The
-        /// points come out in the subject's order (Godot's Clipper may start the same polygon at another point).
+        /// points come out in the subject's order (Godot's Clipper may start the same polygon at another point); a
+        /// point on a clip edge is kept once (Clipper's polygons have no repeated point).
         /// </summary>
         public static void ClipConvex(IReadOnlyList<Vector2> subject, IReadOnlyList<Vector2> clip, List<Vector2> into, List<Vector2> scratch)
         {
@@ -163,12 +169,12 @@ namespace WolfArena.UI
                     float dc = orient * Cross(a, b, cur), dp = orient * Cross(a, b, prev);
                     if (dc >= 0f)
                     {
-                        if (dp < 0f) into.Add(Cut(prev, cur, dp, dc));
+                        if (dp < 0f && dc > 0f) into.Add(Cut(prev, cur, dp, dc));   // (cur on the edge: it is the cut)
                         into.Add(cur);
                     }
-                    else if (dp >= 0f)
+                    else if (dp > 0f)
                     {
-                        into.Add(Cut(prev, cur, dp, dc));
+                        into.Add(Cut(prev, cur, dp, dc));   // (prev on the edge: it is the cut, already in)
                     }
                 }
             }
@@ -196,6 +202,34 @@ namespace WolfArena.UI
             }
             for (int i = 0; i < ni; i++) md.SetNextIndex((ushort)Indices[i]);
             Clear();
+        }
+
+        /// <summary>CanvasItem.draw_texture_rect (no tiling): `texture` stretched over `rect` (an element's local
+        /// pixels), every texel multiplied by `tint` (Godot's modulate). The texture's own 0..1 coordinates: the
+        /// renderer moves them into UI Toolkit's atlas when it put the texture in one.</summary>
+        public static void PaintTexture(MeshGenerationContext mgc, Texture texture, Rect rect, Color tint)
+        {
+            PaintTexture(mgc, texture, rect, tint, new Rect(0f, 0f, 1f, 1f));
+        }
+
+        /// <summary>The same with only the part `part` of the texture (0..1, v up; a negative height turns it
+        /// upside down) stretched over `rect`.</summary>
+        public static void PaintTexture(MeshGenerationContext mgc, Texture texture, Rect rect, Color tint, Rect part)
+        {
+            if (texture == null || !(rect.width > 0f) || !(rect.height > 0f)) return;
+            var md = mgc.Allocate(4, 6, texture);
+            var uv = part;
+            // UI Toolkit's y goes down, a texture's v up: the rect's top row shows the texture's top (uv yMax)
+            md.SetNextVertex(new Vertex { position = new Vector3(rect.xMin, rect.yMax, Vertex.nearZ), tint = tint, uv = new Vector2(uv.xMin, uv.yMin) });
+            md.SetNextVertex(new Vertex { position = new Vector3(rect.xMin, rect.yMin, Vertex.nearZ), tint = tint, uv = new Vector2(uv.xMin, uv.yMax) });
+            md.SetNextVertex(new Vertex { position = new Vector3(rect.xMax, rect.yMin, Vertex.nearZ), tint = tint, uv = new Vector2(uv.xMax, uv.yMax) });
+            md.SetNextVertex(new Vertex { position = new Vector3(rect.xMax, rect.yMax, Vertex.nearZ), tint = tint, uv = new Vector2(uv.xMax, uv.yMin) });
+            md.SetNextIndex(0);
+            md.SetNextIndex(1);
+            md.SetNextIndex(2);
+            md.SetNextIndex(2);
+            md.SetNextIndex(3);
+            md.SetNextIndex(0);
         }
     }
 }

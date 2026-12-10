@@ -167,8 +167,30 @@ so that the Unity game computes what the Godot game computes; compiled into the 
   MIT licence. Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
   Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. NOTICE.
   The files that hold a port, each with what it ports (whoever ports another engine routine names its file
-  here in the same commit; Tests/Game/World/WorldLicenceTests.cs checks the world lane's code against this
-  list):
+  here in the same commit; Tests/UI/UiLicenceTests.cs checks the ui lane's code against this list and
+  Tests/Game/World/WorldLicenceTests.cs the world lane's; each file named here carries the engine's
+  attribution itself):
+  - Scripts/UI/StyleBox.cs: StyleBoxFlat's drawing (adapt_values, set_inner_corner_radius,
+    draw_rounded_rectangle, draw) and StyleBox's margins (scene/resources/style_box_flat.cpp, style_box.cpp)
+  - Scripts/UI/UiMesh.cs: Triangulate::triangulate, John W. Ratcliff's ear clipping as the engine has it
+    (core/math/triangulate.cpp)
+  - Scripts/UI/UiScroll.cs: ScrollContainer's touch drag, glide and layout, ScrollBar's grip and paging
+    (scene/gui/scroll_container.cpp, scroll_bar.cpp)
+  - Scripts/UI/UiSlider.cs: Range's value rules, Slider's drawing and drag (scene/gui/range.cpp, slider.cpp)
+  - Scripts/UI/UiButton.cs: Button's draw modes, theme items and drawing (scene/gui/button.cpp,
+    base_button.cpp)
+  - Scripts/UI/UiKit.Art.cs (GradientTexture2D): GradientTexture2D's pixels, Gradient::get_color_at_offset,
+    Geometry2D::get_closest_point_to_segment_uncapped (scene/resources/gradient_texture.cpp, gradient.h,
+    core/math/geometry_2d.h)
+  - Scripts/UI/UiColor.cs: Color::lightened, Color::darkened, Color::lerp (core/math/color.cpp, color.h)
+  - Scripts/UI/UiGrid.cs: GridContainer's layout and minimum size (scene/gui/grid_container.cpp)
+  - Scripts/UI/UiTween.cs: Tween's steps and its property, interval and callback tweeners, and run_equation's
+    back::out and linear::in (scene/animation/tween.cpp, easing_equations.h). The engine credits its easing
+    equations as Robert Penner's Easing Functions, MIT: Copyright (c) 2001 Robert Penner, a copyright line
+    that goes with the game too
+  - Scripts/UI/UiFocus.cs: the viewport's focus on a press (Viewport::_gui_input_event: the walk up from the
+    control under the pointer to the first that takes the focus, ended by one that stops the mouse)
+    (scene/main/viewport.cpp)
   - Scripts/Game/World/MapKit.cs (GodotCylinder, GodotBox, GodotSphere): CylinderMesh::create_mesh_array,
     BoxMesh::create_mesh_array, SphereMesh::create_mesh_array (scene/resources/3d/primitive_meshes.cpp)
   - Scripts/Game/World/GodotXform.cs: Basis::set_axis_angle, Basis::from_euler (set_euler), Basis::xform,

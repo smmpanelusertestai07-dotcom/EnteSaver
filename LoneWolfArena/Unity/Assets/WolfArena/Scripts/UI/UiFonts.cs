@@ -184,9 +184,12 @@ namespace WolfArena.UI
                 if (t != null) t.hideFlags = HideFlags.DontUnloadUnusedAsset;
         }
 
-        /// <summary>Tests: destroys the font assets this instance made (the app keeps its fonts for its life).</summary>
+        /// <summary>Tests: destroys the font assets this instance made (the app keeps its fonts for its life), once
+        /// TextCore has done what it still had to do with them (ApplyPendingAtlases).</summary>
         public void Dispose()
         {
+            if (made.Count > 0)
+                ApplyPendingAtlases();
             foreach (var asset in made)
             {
                 if (asset == null) continue;
@@ -200,6 +203,31 @@ namespace WolfArena.UI
             made.Clear();
             assets.Clear();
             fonts.Clear();
+        }
+
+        /// <summary>
+        /// TextCore's FontAsset.UpdateFontAssetsInUpdateQueue (internal: found by name), which UI Toolkit runs at its
+        /// next update or event: a dynamic atlas's new glyphs wait for their texture's Apply, and a font's for its
+        /// feature tables, in static queues. An atlas destroyed while it waits there makes every later run of the queue
+        /// throw (MissingReferenceException on the destroyed texture, and the queue is never emptied: every panel's
+        /// next focus or press fails from then on), so a test's fonts are destroyed only after this. In the Editor it
+        /// fails where this Unity has no such method (then find how TextCore applies its atlases now).
+        /// </summary>
+        public static void ApplyPendingAtlases()
+        {
+            var update = typeof(TFontAsset).GetMethod("UpdateFontAssetsInUpdateQueue",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
+                null, Type.EmptyTypes, null);
+            if (update == null)
+            {
+#if UNITY_EDITOR
+                throw new InvalidOperationException("TextCore's FontAsset has no UpdateFontAssetsInUpdateQueue() in this Unity: "
+                    + "find how it applies its atlases now (UiFonts.ApplyPendingAtlases)");
+#else
+                return;
+#endif
+            }
+            update.Invoke(null, null);
         }
 
         static void Destroy(UnityEngine.Object o)

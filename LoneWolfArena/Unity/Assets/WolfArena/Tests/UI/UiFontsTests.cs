@@ -135,5 +135,59 @@ namespace WolfArena.UI.Tests
                 Core.Services.Reset();
             }
         }
+
+        /// <summary>
+        /// A test's fonts go without leaving TextCore anything to do with them. Text laid out on a live panel adds its
+        /// glyphs to the font's dynamic atlas and leaves the atlas's Apply waiting in TextCore's static queue (run at UI
+        /// Toolkit's next update or event); an atlas destroyed while it waited there made every later run of the queue
+        /// throw (MissingReferenceException), so a field's focus and a press failed in every test after it. Dispose
+        /// applies it first (UiFonts.ApplyPendingAtlases), and a field on another panel takes the focus afterwards.
+        /// </summary>
+        [Test]
+        public void DisposedFontsLeaveTextCoreNothingWaiting()
+        {
+            var own = new UiFonts();
+            var host = new GameObject("FontsHost");
+            try
+            {
+                var root = UiRoot.Create(host.transform, own).rootVisualElement;
+                var label = new UnityEngine.UIElements.Label("Glyphs drawn here first: QJZ qjz 7% ~");
+                label.style.unityFontDefinition = UnityEngine.UIElements.FontDefinition.FromSDFFont(own.FontAsset("semi"));
+                root.Add(label);
+                ScreenTree.LayOut(root);
+                Assert.That(Waiting(), Is.GreaterThan(0), "the layout left the atlas's Apply waiting in TextCore's queue");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+            own.Dispose();
+            Assert.That(Waiting(), Is.EqualTo(0), "Dispose applied it before destroying the atlas");
+            Assert.DoesNotThrow(UiFonts.ApplyPendingAtlases, "TextCore's next run of its queue");
+            var next = new GameObject("FontsHost");
+            try
+            {
+                var root = UiRoot.Create(next.transform, fonts).rootVisualElement;
+                var field = new UiLineEdit { name = "Field" };
+                root.Add(field);
+                ScreenTree.LayOut(root);
+                Assert.DoesNotThrow(field.Focus, "a field's focus on the next panel");
+                Assert.That(field.HasFocus, Is.True);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(next);
+            }
+        }
+
+        /// <summary>The atlases waiting for their Apply in TextCore's queue (FontAsset's internal
+        /// k_FontAssets_AtlasTexturesUpdateQueue, found by name).</summary>
+        static int Waiting()
+        {
+            var queue = typeof(FontAsset).GetField("k_FontAssets_AtlasTexturesUpdateQueue",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(queue, Is.Not.Null, "TextCore's atlas queue in this Unity (FontAsset.k_FontAssets_AtlasTexturesUpdateQueue)");
+            return ((System.Collections.ICollection)queue.GetValue(null)).Count;
+        }
     }
 }

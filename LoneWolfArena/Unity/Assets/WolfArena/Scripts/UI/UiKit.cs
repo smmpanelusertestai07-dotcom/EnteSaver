@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -73,6 +74,48 @@ namespace WolfArena.UI
         /// (slanted digits); any other kind is "bold". The font file; text in UI Toolkit takes it with SetFont.
         /// </summary>
         public static Font Font(string kind = "bold") => Fonts.Font(kind);
+
+        static readonly FontMetrics measure = new FontMetrics();
+
+        /// <summary>
+        /// Font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x of font(kind): the line's width in canvas
+        /// pixels, the sum of its glyphs' advances in the kind's file at `size` (FontMetrics) and, for an emboldened
+        /// kind, Godot's embolden * size / 64 px more for each glyph (UiFonts.VARIATIONS): the width UI Toolkit lays
+        /// the text out at (its bold spacing is the embolden: UiFonts). Godot's own width can be a pixel or two off
+        /// it: at sizes over 20 its text server rounds each glyph's advance to a whole pixel (to a half or a quarter
+        /// below), and it kerns (PLAY AS GUEST in heavy 36: 165 px there).
+        /// </summary>
+        public static float StringWidth(string kind, string text, int size)
+        {
+            if (string.IsNullOrEmpty(text))
+                return 0f;
+            var fonts = Fonts;
+            measure.Fonts = fonts;
+            float w = measure.Width(fonts.FontAsset(kind), text, size);
+            if (UiFonts.VARIATIONS.TryGetValue(kind, out var v) && v.Embolden > 0f)
+            {
+                int glyphs = 0;
+                for (int i = 0; i < text.Length; i++)
+                    if (!char.IsLowSurrogate(text[i]))
+                        glyphs++;
+                w += glyphs * v.Embolden * size / 64f;
+            }
+            return w;
+        }
+
+        /// <summary>Font.get_ascent(size) and get_descent(size) of font(kind): how far the line's top is above its
+        /// baseline and its bottom below it (the face's ascent and descent lines, FontMetrics).</summary>
+        public static float Ascent(string kind, int size)
+        {
+            var fonts = Fonts;
+            return measure.Ascent(fonts.FontAsset(kind), size);
+        }
+
+        public static float Descent(string kind, int size)
+        {
+            var fonts = Fonts;
+            return measure.Descent(fonts.FontAsset(kind), size);
+        }
 
         /// <summary>add_theme_font_override("font", font(kind)) on a text element: the kind's font asset and the
         /// style its derived kinds are drawn with.</summary>
@@ -195,6 +238,71 @@ namespace WolfArena.UI
             };
             return l;
         }
+
+        /// <summary>ui.gd ellipsis: "Long names end in "..." inside the label's width (instead of growing or cutting a
+        /// glyph)": clip_text and text_overrun_behavior OVERRUN_TRIM_ELLIPSIS (one line, cut at the label's edge, the
+        /// cut marked "..."). Godot leaves out the "..." where fewer than 6 characters would be left; UI Toolkit always
+        /// marks the cut (the names it is used for keep far more at their sizes).</summary>
+        public static Label Ellipsis(Label l)
+        {
+            l.style.overflow = Overflow.Hidden;
+            l.style.whiteSpace = WhiteSpace.NoWrap;
+            l.style.textOverflow = TextOverflow.Ellipsis;
+            return l;
+        }
+
+        /// <summary>ui.gd center_italic: "The synthetic italic ("italic" font) leans the glyph tops right while a label
+        /// centres the upright advances: a centred italic title looks about 0.11 x its size right of centre. This
+        /// shifts such a label back (call after its anchors/offsets are set)": offset_left and offset_right less
+        /// roundf(size * 0.11) (the margins UiKit.Anchor set).</summary>
+        public static Label CenterItalic(Label l, int size)
+        {
+            float dx = (float)Math.Round(size * 0.11, MidpointRounding.AwayFromZero);
+            float left = l.style.marginLeft.keyword == StyleKeyword.Undefined ? l.style.marginLeft.value.value : 0f;
+            l.style.marginLeft = left - dx;
+            // held by its right edge too (anchors apart): that edge moves as well (the right margin is the negative
+            // offset_right); a label with a size of its own keeps it
+            if (l.style.right.keyword == StyleKeyword.Undefined)
+            {
+                float right = l.style.marginRight.keyword == StyleKeyword.Undefined ? l.style.marginRight.value.value : 0f;
+                l.style.marginRight = right + dx;
+            }
+            return l;
+        }
+
+        static readonly ConditionalWeakTable<Label, StyleBox> labelStyles = new ConditionalWeakTable<Label, StyleBox>();
+
+        /// <summary>
+        /// Label.add_theme_stylebox_override("normal", box): the box under the text, its content margins the text's
+        /// padding (login.gd's version plate). The port draws a StyleBoxFlat with square corners, no border and no
+        /// skew (its background colour) and a StyleBoxEmpty (nothing); no screen ported so far gives a label any
+        /// other, and one that does fails here.
+        /// </summary>
+        public static void SetLabelStyle(Label l, StyleBox box)
+        {
+            if (box is StyleBoxFlat f)
+            {
+                if (f.BorderWidthLeft != 0 || f.BorderWidthTop != 0 || f.BorderWidthRight != 0 || f.BorderWidthBottom != 0
+                    || f.CornerRadiusTopLeft != 0 || f.CornerRadiusTopRight != 0 || f.CornerRadiusBottomRight != 0
+                    || f.CornerRadiusBottomLeft != 0 || f.Skew != Vector2.zero || !f.DrawCenter)
+                    throw new NotSupportedException("a label's StyleBoxFlat with a border, round corners or a skew is not ported yet");
+                l.style.backgroundColor = f.BgColor;
+            }
+            else if (box is StyleBoxEmpty)
+            {
+                l.style.backgroundColor = Color.clear;
+            }
+            else
+            {
+                throw new NotSupportedException("a label's " + (box?.GetType().Name ?? "null") + " is not ported yet");
+            }
+            SetPadding(l, box);
+            labelStyles.Remove(l);
+            labelStyles.Add(l, box);
+        }
+
+        /// <summary>The StyleBox SetLabelStyle gave a label (null: none, Godot's default theme's empty one).</summary>
+        public static StyleBox LabelStyle(Label l) => labelStyles.TryGetValue(l, out var box) ? box : null;
 
         /// <summary>ui.gd set_caption: a button's caption: a hero button's "Caption" label, else the button's own text.</summary>
         public static void SetCaption(Button b, string text)

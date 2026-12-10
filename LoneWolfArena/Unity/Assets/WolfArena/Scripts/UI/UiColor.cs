@@ -1,10 +1,14 @@
+// Ported from the Godot Engine 4.7.2 (Color: core/math/color.cpp, color.h), MIT: Copyright (c) 2014-present Godot
+// Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships with
+// the game (Assets/WolfArena/Licences.txt, "Godot Engine").
 using UnityEngine;
 using WolfArena.Core;
 
 namespace WolfArena.UI
 {
     /// <summary>Godot's Color methods ui.gd uses (core/math/color.cpp, float maths as Godot's), on Unity colours:
-    /// both engines give UI colours in sRGB, so the same numbers draw the same colour.</summary>
+    /// both engines give UI colours in sRGB, so the same numbers draw the same colour. Ported from the Godot Engine
+    /// (MIT): its notice ships as Licences.txt's Godot Engine entry.</summary>
     public static class UiColor
     {
         /// <summary>Color.lightened: each channel moved `amount` of the way to 1; alpha kept.</summary>
@@ -30,8 +34,8 @@ namespace WolfArena.UI
         public static Color WithAlpha(Color c, float alpha) => new Color(c.r, c.g, c.b, alpha);
     }
 
-    /// <summary>Godot's Time.get_ticks_msec for the UI: the registered IClock (the data lane's; a FakeClock in
-    /// tests), else Unity's time since the app started.</summary>
+    /// <summary>Godot's Time.get_ticks_msec and Time.get_ticks_usec for the UI: the registered IClock (the data
+    /// lane's; a FakeClock in tests), else Unity's time since the app started.</summary>
     public static class UiTime
     {
         public static long TicksMs
@@ -40,6 +44,15 @@ namespace WolfArena.UI
             {
                 if (Services.TryGet<IClock>(out var clock)) return clock.TicksMs;
                 return (long)(Time.realtimeSinceStartupAsDouble * 1000.0);
+            }
+        }
+
+        public static long TicksUs
+        {
+            get
+            {
+                if (Services.TryGet<IClock>(out var clock)) return clock.TicksUs;
+                return (long)(Time.realtimeSinceStartupAsDouble * 1000000.0);
             }
         }
     }
