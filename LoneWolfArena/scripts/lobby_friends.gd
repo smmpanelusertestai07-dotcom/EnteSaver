@@ -44,11 +44,11 @@ var _friend_query := ""                # FRIENDS tab search (an ID or a name)
 ## every player online: YES unless the host switches it off); kept while the tab is redrawn.
 var room_draft := {"page": "room", "name": "", "pin": "", "pin_auto": false, "size": 1, "rules": RoomRules.classic(1), "public": true, "fee": 0, "paid": false}
 var _room_join_code := ""              # the room this phone asked to join (for its status line)
+var _look_n := 0                       # the game server's look-ups of a room join_public sent: only the newest one's answer counts (_look_holds)
 var rooms_size := 0                    # the room list's team-size tab (0 ALL TEAM SIZES, 1 SOLO, 2 DUO, 4 SQUAD)
 var rooms_open_only := false           # ... and its OPEN ONLY field (RoomList)
 var rooms_paid := false                # the CUSTOM ROOM page's tab: CUSTOM ROOM (free rooms) or PAID CUSTOM
 var _rooms_on := false                 # this lobby asked the cloud for the live room list (Cloud.start_rooms)
-var _group_ok := false                 # the player said yes to leaving their group for a room (_ask_leave_group)
 const TAP_GUARD_MS := 350              # a tap on a room's row this soon after the rows moved is not trusted
 var _dir_on := false                   # this window asked the cloud for the player cards
 var _place := {}                       # the tab and scroll a player's card was opened from: {"kind", "scroll"}
@@ -227,6 +227,9 @@ func process(delta: float) -> void:
 ## too: Cloud.start_directory(by)).
 ## back: it opens again under a player's card that closed (X, back, BLOCK, DUEL 1 VS 1): the list
 ## scrolls back to where that card was opened from, so a long ALL PLAYERS keeps the player's place.
+## refresh false: the CUSTOM ROOM list does not read the PAID rooms from the game's server again
+## (LEAVE GROUP's page: the server takes one call at a time, and the join's look-up of the room goes
+## first; _ask_leave_group).
 ## The page's tabs: [kind, caption]. REQUESTS shows the count of requests waiting.
 ## CUSTOM ROOM ("rooms": the public room list; "room": create / the room this phone is in) and PLAY
 ## WITHOUT INTERNET ("local") are pages of their own (SELECT MODE's bottom row opens them), each with
@@ -251,7 +254,7 @@ static func requests_caption(n: int) -> String:
 	return "REQUESTS  %d" % n if n > 0 else "REQUESTS"
 
 
-func open(kind := "online", back := false) -> void:
+func open(kind := "online", back := false, refresh := true) -> void:
 	var cloud := Game.cloud_service()
 	if kind == "rooms" and Server.update_needed() and cloud.room_code == "" and cloud.join_state == "":
 		LobbyCoins.update_panel(lobby)   # (a version the server no longer takes: no online rooms until the update)
@@ -277,7 +280,7 @@ func open(kind := "online", back := false) -> void:
 	if rooms_page:
 		lobby.dialogs.modal.set_meta("rooms_live", true)     # the live room list while this page is open (_follow_rooms)
 		_follow_rooms()
-		if kind == "rooms" or (inside and cloud.room_code == ""):
+		if refresh and (kind == "rooms" or (inside and cloud.room_code == "")):
 			Server.fetch_open()          # the PAID rooms (their rows marked; a player's room page: its ENTRY)
 		if not inside:
 			# this phone's banner strip at the top left, as on the room's page (RoomPage builds its own)
@@ -574,24 +577,34 @@ func _update_rooms_badge() -> void:
 ## host THAT card names (Cloud.join_room: only that host's signed answers count), never at another
 ## card that carries the same ID (anyone can publish one). No card (a typed ID that is not listed):
 ## the host that proves the password. A player in a group is asked first (_ask_leave_group): going
-## into a room ends the group they lead, or takes them out of the one they are in.
+## into a room ends the group they lead, or takes them out of the one they are in. Their LEAVE GROUP
+## (`left`) holds for this join to its end: the group is left only when the room lets them in
+## (Cloud._room_enter), so the server's answer about the room, which comes later, finds them still
+## in it and must not ask again (it did, and its LEAVE GROUP asked the server again: no way in).
 ## A PAID CUSTOM room (its challenge on the game's server: `pc`, else the one the server has for
 ## this ID and host: ServerApi.fetch_code asks it while the server answers, ServerApi.card_for is the
 ## list's) asks its ENTRY FEE first and joins only once the fee is paid (_pay_entry); a fee the
 ## server did not take says why, and the room is not joined. checked: the server was asked already.
-func join_public(code: String, pin: String, card := {}, pc := {}, checked := false) -> void:
+## While the server is asked (LOOKING AT ROOM...) the player may move on: its answer goes on only
+## while the page that asked is still the one open and no other room was asked about since
+## (_look_holds). After X, Android back, another page or popup, or another room tapped, the answer is
+## dropped: nothing is joined, no page comes back, a group stays as it was (as on CANCEL).
+func join_public(code: String, pin: String, card := {}, pc := {}, checked := false, left := false) -> void:
 	Audio.play("ui_click", -4.0)
 	var cloud := Game.cloud_service()
-	if cloud.in_group() and not cloud.in_room() and not _group_ok:
-		_ask_leave_group(join_public.bind(code, pin, card, pc), "rooms")
+	if cloud.in_group() and not cloud.in_room() and not left:
+		_ask_leave_group(join_public.bind(code, pin, card, pc, checked, true), "rooms")
 		return
 	if pc.is_empty() and not checked and Server.reachable():
 		note("LOOKING AT ROOM %s..." % code)
+		_look_n += 1
+		var n := _look_n
+		var page := _page_id()
 		Server.fetch_code(code, func(ok: bool, list: Array) -> void:
-			if not is_instance_valid(lobby) or not lobby.is_inside_tree() or _net_kind != "rooms":
+			if not _look_holds(page, n):
 				return               # (the player went somewhere else meanwhile)
 			var found := ServerApi.paid_card(list, code, String(card.get("id", ""))) if ok else {}
-			join_public(code, pin, card, found, true))
+			join_public(code, pin, card, found, true, left))
 		return
 	if pc.is_empty():
 		pc = Server.card_for(code, String(card.get("id", "")))
@@ -599,6 +612,21 @@ func join_public(code: String, pin: String, card := {}, pc := {}, checked := fal
 		_pay_entry(pc, _join_now.bind(code, pin, card, true), "rooms")
 		return
 	_join_now(code, pin, card)
+
+
+## Whether the game server's answer about a room (join_public's look-up number `n`, asked from the
+## page or popup whose instance id is `page`) goes on: the lobby is up, that page is still the one
+## open (not closed with X or back, not replaced by another page or popup) and no other room was
+## asked about since. Any page counts, not only the list: TRY ANOTHER PASSWORD's popup comes from a
+## join's page. (By id: a page closed meanwhile is a freed node.)
+func _look_holds(page: int, n: int) -> bool:
+	return n == _look_n and page != 0 and is_instance_valid(lobby) and lobby.is_inside_tree() and _page_id() == page
+
+
+## The page or popup open now, by its instance id (0: none).
+func _page_id() -> int:
+	var m: Control = lobby.dialogs.modal if is_instance_valid(lobby) and lobby.dialogs != null else null
+	return m.get_instance_id() if m != null and is_instance_valid(m) else 0
 
 
 ## The room joined (join_public, after its fee when it has one: `paid`; a room this phone went into
@@ -702,17 +730,21 @@ func pay_in_room(pc: Dictionary) -> void:
 
 
 ## "LEAVE YOUR GROUP?" before a room is joined or created by a player in a group (one tap on a row
-## must not end a group without a word): LEAVE GROUP goes on (`then`), CANCEL and back return to
-## the page `back_to` ("rooms": the list, "room": the create form, its draft kept).
+## must not end a group without a word): CANCEL and back return to the page `back_to` ("rooms": the
+## list, "room": the create form, its draft kept); LEAVE GROUP too, and goes on there (`then`, which
+## carries the answer: join_public's and create_room's `left`), so a join or a paid room that waits
+## for the game's server says so on that page (LOOKING AT ROOM..., CREATING THE PAID ROOM...) and
+## the lobby is never left bare meanwhile. LEAVE GROUP's page does not read the PAID rooms again
+## (open's `refresh`): the server takes one call at a time, and that refresh, sent in front of the
+## join's look-up of the room, made LOOKING AT ROOM... wait for both (up to twice
+## ServerApi.HTTP_TIMEOUT_S on a slow network).
 func _ask_leave_group(then: Callable, back_to: String) -> void:
 	var leads := Game.cloud_service().is_group_leader()
-	var go := func() -> void:
-		_group_ok = true
-		then.call()
-		_group_ok = false
 	lobby.dialogs.confirm("LEAVE YOUR GROUP?", "A custom room is a group of its own. %s" % (
 		"Your group ends when you go into a room: its players are back in their own lobbies." if leads
-		else "You leave your group when you go into a room."), "LEAVE GROUP", go, open.bind(back_to))
+		else "You leave your group when you go into a room."), "LEAVE GROUP", func() -> void:
+			open(back_to, false, false)
+			then.call(), open.bind(back_to))
 	lobby.dialogs.modal.set_meta("rooms_live", true)
 
 
@@ -807,8 +839,9 @@ func redraw_room() -> void:
 
 
 ## CREATE ROOM: the draft's password (4 to 6 digits), mode and rules (the name with them); with an
-## ENTRY FEE the challenge on the game's server first (_create_paid).
-func create_room() -> void:
+## ENTRY FEE the challenge on the game's server first (_create_paid). A player in a group is asked
+## first (_ask_leave_group); left: they said LEAVE GROUP.
+func create_room(left := false) -> void:
 	if _creating:
 		return
 	var p := String(room_draft.pin)
@@ -819,8 +852,8 @@ func create_room() -> void:
 		_refresh_friends()
 		return
 	var cloud := Game.cloud_service()
-	if cloud.in_group() and not cloud.in_room() and not _group_ok:
-		_ask_leave_group(create_room, "room")
+	if cloud.in_group() and not cloud.in_room() and not left:
+		_ask_leave_group(create_room.bind(true), "room")
 		return
 	var rules: Dictionary = (room_draft.rules as Dictionary).duplicate()
 	rules.name = RoomRules.clean_name(String(room_draft.name)) if RoomRules.clean_name(String(room_draft.name)) != "" \

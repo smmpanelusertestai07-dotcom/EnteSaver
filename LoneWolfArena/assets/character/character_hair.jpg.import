@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://yo621duon065"
-path="res://.godot/imported/character_hair.png-493acf9097c660c1077e21dc5048c44e.ctex"
+uid="uid://dnbhpnfjc4rnc"
+path="res://.godot/imported/character_hair.jpg-1486a0ae62a2dabaac7ee9f4c57accc7.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "2c6f539b572d0f45a8fcf2768d1b3f7e"
+"md5": "9b3f9a4c253a6e4f504e893ddd6e21dd"
 }
 
 [deps]
 
-source_file="res://assets/character/character_hair.png"
-dest_files=["res://.godot/imported/character_hair.png-493acf9097c660c1077e21dc5048c44e.ctex"]
+source_file="res://assets/character/character_hair.jpg"
+dest_files=["res://.godot/imported/character_hair.jpg-1486a0ae62a2dabaac7ee9f4c57accc7.ctex"]
 
 [params]
 

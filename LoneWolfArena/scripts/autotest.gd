@@ -10,15 +10,34 @@ extends Node
 ##   --autotest=aim     : aim-assist checks (pull, head stop, tracking, red crosshair).
 ##   --autotest=script:res://tests/<name>.gd : runs that script's run(autotest) (tours, checks).
 ## Pass with: godot --path . -- --autotest=screens --shots=/abs/dir
+##
+## A script's exit code is what its run() gives, the number of its checks that failed (0: all
+## passed; script_exit_code). The run fails as well, each time with its own FAIL line, when
+## - run() did not reach its end (exit EXIT_STOPPED): a SCRIPT ERROR in run() itself stopped it
+##   there (ScriptErrors.watch), and its await then gave the default of its return type, the 0 of
+##   `-> int` that reads as "every check passed" (this harness once exited 0 for such a run); or
+##   run() gave no number at all;
+## - a SCRIPT ERROR (a GDScript runtime error: the function it is in stops half way) is logged while
+##   the script runs, in the test's own code or in the game's: a helper of run() or a game function
+##   stopped, run() went on and its count cannot be trusted (ScriptErrors; exit at least 1).
+## Engine errors and push_error() are not SCRIPT ERRORs and do not fail a run.
 
 const BOOT_SCENE := "res://scenes/loading.tscn"
+## The exit code of a script whose run() did not reach its end (above any count of failed checks).
+const EXIT_STOPPED := 101
+## A count of failed checks exits as at most this (the shell keeps 8 bits: 256 would read as 0).
+const EXIT_MAX_FAILS := 100
 
 var shots_dir := ""
 var log_lines: PackedStringArray = []
+var _script_errors: ScriptErrors
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if Game.autotest.begins_with("script:"):
+		_script_errors = ScriptErrors.new()      # (from the boot on: a script test counts every SCRIPT ERROR)
+		OS.add_logger(_script_errors)
 	shots_dir = Game.shots_dir if Game.shots_dir != "" else OS.get_user_data_dir().path_join("shots")
 	DirAccess.make_dir_recursive_absolute(shots_dir)
 	_log("autotest mode=%s shots=%s" % [Game.autotest, shots_dir])
@@ -61,8 +80,133 @@ func _run_script(path: String) -> void:
 		return
 	var runner: Node = scr.new()
 	add_child(runner)
-	var code: Variant = await runner.call("run", self)
-	get_tree().quit(int(code) if typeof(code) == TYPE_INT else 0)
+	if _script_errors:
+		_script_errors.watch(scr.resource_path if scr.resource_path != "" else path, "run")
+	var result: Variant = await runner.call("run", self)
+	var errors := _script_errors.lines() if _script_errors else PackedStringArray()
+	var count := _script_errors.count() if _script_errors else 0
+	var unkept := _script_errors.unkept() if _script_errors else 0
+	var stopped_at := _script_errors.stopped_at() if _script_errors else 0
+	if _script_errors:
+		OS.remove_logger(_script_errors)
+	for line in script_fail_lines(path, result, errors, unkept, stopped_at):
+		print(line)
+	var code := script_exit_code(result, count, stopped_at)
+	_log(script_summary(path, code, result, count, stopped_at))
+	get_tree().quit(code)
+
+
+## The harness's last line for a script test (logged "[autotest] <it>"): the exit code, what run()
+## gave and how many SCRIPT ERRORs came, in lower case: tools/qa/run_checks.sh fails a run for any
+## step log holding the words in capitals, and this line is in every script step's log.
+static func script_summary(path: String, code: int, result: Variant, script_errors: int, stopped_at := 0) -> String:
+	return "%s: exit %d (run() gave %s%s, %s)" % [path, code, str(result),
+		" when a script error stopped it at line %d" % stopped_at if stopped_at > 0 else "",
+		"no script error" if script_errors == 0 else "%d script error%s" % [script_errors, "" if script_errors == 1 else "s"]]
+
+
+## A script test's exit code from what its run() gave, how many SCRIPT ERRORs were logged while it
+## ran and the line of run() one of them stopped it at (0: none; ScriptErrors.stopped_at): its count
+## of failed checks (at most EXIT_MAX_FAILS; a negative one counts as 1), at least 1 with a SCRIPT
+## ERROR, EXIT_STOPPED when run() did not reach its end (stopped, or it gave no number).
+static func script_exit_code(result: Variant, script_errors: int, stopped_at := 0) -> int:
+	if stopped_at > 0 or typeof(result) != TYPE_INT:
+		return EXIT_STOPPED
+	var n := int(result)
+	var code := 0 if n == 0 else clampi(n, 1, EXIT_MAX_FAILS)
+	return maxi(code, 1) if script_errors > 0 else code
+
+
+## The harness's own FAIL lines for a script test (as the tests' "FAIL  <what>"): one when run() did
+## not reach its end (a SCRIPT ERROR stopped it at line `stopped_at`, or it gave no number), one for
+## each SCRIPT ERROR kept (`errors`: ScriptErrors.lines) and one for those past them (`unkept`).
+static func script_fail_lines(path: String, result: Variant, errors: PackedStringArray, unkept := 0,
+		stopped_at := 0) -> PackedStringArray:
+	var out := PackedStringArray()
+	if stopped_at > 0:
+		out.append("FAIL  %s ran to its end (a SCRIPT ERROR stopped its run() at line %d)" % [path, stopped_at])
+	elif typeof(result) != TYPE_INT:
+		out.append("FAIL  %s ran to its end (its run() gave %s, no count of failed checks)" % [path, str(result)])
+	for e in errors:
+		out.append("FAIL  SCRIPT ERROR " + e)
+	if unkept > 0:
+		out.append("FAIL  %d more SCRIPT ERROR%s" % [unkept, "" if unkept == 1 else "S"])
+	return out
+
+
+## The GDScript runtime errors (SCRIPT ERROR: the function they happen in stops there) logged while
+## it is added (OS.add_logger), from any thread. Each different one is kept once with how often it
+## came, up to KEEP of them; the rest are only counted (unkept): never more than KEEP in memory.
+## One function can be watched (a test's run(): watch), for the line a SCRIPT ERROR stopped it at.
+class ScriptErrors extends Logger:
+	const KEEP := 20
+	var _seen := {}                          # "at <file>:<line> in <function>: <message>" -> times
+	var _order: PackedStringArray = []
+	var _all := 0
+	var _unkept := 0
+	var _watch_file := ""
+	var _watch_function := ""
+	var _stopped_at := 0                     # the watched function's first SCRIPT ERROR's line (0: none)
+	var _lock := Mutex.new()
+
+	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool,
+			error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type != Logger.ERROR_TYPE_SCRIPT:
+			return
+		var what := "at %s:%d in %s: %s" % [file, line, function, rationale if rationale != "" else code]
+		_lock.lock()
+		_all += 1
+		if _seen.has(what):
+			_seen[what] = int(_seen[what]) + 1
+		elif _order.size() < KEEP:
+			_seen[what] = 1
+			_order.append(what)
+		else:
+			_unkept += 1
+		if _stopped_at == 0 and function == _watch_function and file == _watch_file and _watch_file != "":
+			_stopped_at = maxi(line, 1)
+		_lock.unlock()
+
+	## Watches `function` of the script at `file` (a test's run(), by its res:// path): GDScript stops a
+	## function at its first SCRIPT ERROR, so one logged there from now on means it did not reach its
+	## end (stopped_at), whatever its await then gives.
+	func watch(file: String, function: String) -> void:
+		_lock.lock()
+		_watch_file = file
+		_watch_function = function
+		_stopped_at = 0
+		_lock.unlock()
+
+	## The line a SCRIPT ERROR stopped the watched function at (its first one there), 0 when none came.
+	func stopped_at() -> int:
+		_lock.lock()
+		var n := _stopped_at
+		_lock.unlock()
+		return n
+
+	## How many were logged (all of them, also the unkept).
+	func count() -> int:
+		_lock.lock()
+		var n := _all
+		_lock.unlock()
+		return n
+
+	## How many came after KEEP different ones were kept, each a new one (only counted).
+	func unkept() -> int:
+		_lock.lock()
+		var n := _unkept
+		_lock.unlock()
+		return n
+
+	## The kept ones in the order they first came, each with " (xN)" when it came N > 1 times.
+	func lines() -> PackedStringArray:
+		_lock.lock()
+		var out := PackedStringArray()
+		for what in _order:
+			var n := int(_seen[what])
+			out.append(what if n == 1 else "%s (x%d)" % [what, n])
+		_lock.unlock()
+		return out
 
 
 ## Helpers for tour scripts: shot(name), wait(sec), touch(index, pos, pressed), drag(index, pos, rel).

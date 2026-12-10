@@ -169,6 +169,15 @@ func _init(id := "?", api: ServerApi = null) -> void:
 	server = api
 
 
+## The game is closing (its Cloud goes): the keys still being derived on the worker thread are
+## waited for, so that no job of this script is still running as the engine shuts down. (The job
+## holds this object while it runs: the wait has to come from its owner, Cloud._notification.)
+func end_jobs() -> void:
+	if _derive != -1:
+		WorkerThreadPool.wait_for_task_completion(_derive)
+		_derive = -1
+
+
 # ---------------------------------------------------------------- the phone
 
 ## The id this phone's copy is made from, "" where the restore is off: Android 8 or newer (an id per

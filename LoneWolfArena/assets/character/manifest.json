@@ -1,6 +1,6 @@
 {
  "file": "character.glb",
- "height_m": 1.78,
+ "height_m": 1.783,
  "units": "meters; glTF Y-up; character faces +Z in glTF/Godot (Blender -Y); right hand on -X; feet at y=0",
  "bones": {
   "all": [
@@ -132,7 +132,7 @@
   },
   {
    "name": "Body_Feet",
-   "triangles": 1048,
+   "triangles": 1046,
    "category": "body",
    "bundle": null
   },
@@ -144,13 +144,13 @@
   },
   {
    "name": "Body_Head",
-   "triangles": 6962,
+   "triangles": 7102,
    "category": "body",
    "bundle": null
   },
   {
    "name": "Body_LegsLower",
-   "triangles": 928,
+   "triangles": 932,
    "category": "body",
    "bundle": null
   },
@@ -162,7 +162,7 @@
   },
   {
    "name": "Body_Torso",
-   "triangles": 3122,
+   "triangles": 2982,
    "category": "body",
    "bundle": null
   },
@@ -186,7 +186,7 @@
   },
   {
    "name": "Hair_Default",
-   "triangles": 3460,
+   "triangles": 2308,
    "category": "hair",
    "bundle": null
   },
@@ -198,7 +198,7 @@
   },
   {
    "name": "Outfit_default_Shorts",
-   "triangles": 1552,
+   "triangles": 1176,
    "category": "outfit",
    "bundle": "default"
   },
@@ -216,25 +216,25 @@
   },
   {
    "name": "Outfit_desert_Cap",
-   "triangles": 1799,
+   "triangles": 1800,
    "category": "outfit",
    "bundle": "desert"
   },
   {
    "name": "Outfit_desert_Pants",
-   "triangles": 1356,
+   "triangles": 1416,
    "category": "outfit",
    "bundle": "desert"
   },
   {
    "name": "Outfit_desert_Shirt",
-   "triangles": 2999,
+   "triangles": 3000,
    "category": "outfit",
    "bundle": "desert"
   },
   {
    "name": "Outfit_neon_Jacket",
-   "triangles": 5197,
+   "triangles": 5198,
    "category": "outfit",
    "bundle": "neon"
   },
@@ -276,21 +276,27 @@
   },
   {
    "name": "Outfit_shadow_Helmet",
-   "triangles": 2599,
+   "triangles": 2600,
    "category": "outfit",
    "bundle": "shadow"
   },
   {
    "name": "Outfit_shadow_Pants",
-   "triangles": 1496,
+   "triangles": 1476,
    "category": "outfit",
    "bundle": "shadow"
   },
   {
    "name": "Outfit_shadow_Top",
-   "triangles": 3598,
+   "triangles": 3599,
    "category": "outfit",
    "bundle": "shadow"
+  },
+  {
+   "name": "Outfit_wolf_Gear",
+   "triangles": 1332,
+   "category": "outfit",
+   "bundle": "wolf"
   },
   {
    "name": "Outfit_wolf_Hood",
@@ -300,19 +306,31 @@
   },
   {
    "name": "Outfit_wolf_Jacket",
-   "triangles": 3659,
+   "triangles": 2784,
    "category": "outfit",
    "bundle": "wolf"
   },
   {
    "name": "Outfit_wolf_Joggers",
-   "triangles": 1192,
+   "triangles": 1512,
+   "category": "outfit",
+   "bundle": "wolf"
+  },
+  {
+   "name": "Outfit_wolf_Mask",
+   "triangles": 300,
    "category": "outfit",
    "bundle": "wolf"
   },
   {
    "name": "Outfit_wolf_Shoes",
    "triangles": 2200,
+   "category": "outfit",
+   "bundle": "wolf"
+  },
+  {
+   "name": "Outfit_wolf_Tee",
+   "triangles": 1305,
    "category": "outfit",
    "bundle": "wolf"
   }
@@ -347,9 +365,9 @@
    "hide": [
     "Body_Feet"
    ],
-   "outfit_triangles": 5820,
-   "total_triangles_with_full_body_hair": 30370,
-   "visible_triangles_when_hide_applied": 29322
+   "outfit_triangles": 5444,
+   "total_triangles_with_full_body_hair": 28844,
+   "visible_triangles_when_hide_applied": 27798
   },
   {
    "id": "desert",
@@ -366,9 +384,9 @@
     "Body_Feet",
     "Hair_Default"
    ],
-   "outfit_triangles": 8554,
-   "total_triangles_with_full_body_hair": 33104,
-   "visible_triangles_when_hide_applied": 26354
+   "outfit_triangles": 8616,
+   "total_triangles_with_full_body_hair": 32016,
+   "visible_triangles_when_hide_applied": 26416
   },
   {
    "id": "neon",
@@ -385,9 +403,9 @@
     "Body_LegsLower",
     "Body_Feet"
    ],
-   "outfit_triangles": 7601,
-   "total_triangles_with_full_body_hair": 32151,
-   "visible_triangles_when_hide_applied": 26733
+   "outfit_triangles": 7602,
+   "total_triangles_with_full_body_hair": 31002,
+   "visible_triangles_when_hide_applied": 25582
   },
   {
    "id": "shadow",
@@ -408,9 +426,9 @@
     "Body_Feet",
     "Hair_Default"
    ],
-   "outfit_triangles": 11891,
-   "total_triangles_with_full_body_hair": 36441,
-   "visible_triangles_when_hide_applied": 21457
+   "outfit_triangles": 11873,
+   "total_triangles_with_full_body_hair": 35273,
+   "visible_triangles_when_hide_applied": 21579
   },
   {
    "id": "royal",
@@ -428,23 +446,24 @@
     "Body_Feet"
    ],
    "outfit_triangles": 9799,
-   "total_triangles_with_full_body_hair": 34349,
-   "visible_triangles_when_hide_applied": 25809
+   "total_triangles_with_full_body_hair": 33199,
+   "visible_triangles_when_hide_applied": 24797
   },
   {
    "id": "wolf",
    "display_name": "NIGHT ALPHA",
    "meshes": [
     "Outfit_wolf_Jacket",
+    "Outfit_wolf_Tee",
     "Outfit_wolf_Hood",
     "Outfit_wolf_Joggers",
     "Outfit_wolf_Shoes",
-    "Outfit_neon_Mask",
+    "Outfit_wolf_Gear",
+    "Outfit_wolf_Mask",
     "Outfit_shadow_Gloves"
    ],
    "hide": [
     "Body_ArmsUpper",
-    "Body_ArmsLower",
     "Body_LegsUpper",
     "Body_LegsLower",
     "Body_Feet"
@@ -453,19 +472,29 @@
     "Outfit_wolf_Jacket": {
      "albedo": "character_wolf_Jacket.jpg",
      "glow": "character_wolf_Jacket_glow.png",
-     "roughness": 0.72
+     "roughness": 0.55
     },
     "Outfit_wolf_Hood": {
-     "albedo": "character_wolf_Hood.jpg",
-     "glow": "character_wolf_Hood_glow.png",
+     "albedo": "character_wolf_Jacket.jpg",
+     "glow": "character_wolf_Jacket_glow.png",
+     "roughness": 0.7
+    },
+    "Outfit_wolf_Tee": {
+     "albedo": "character_wolf_Tee.jpg",
+     "glow": "character_wolf_Tee_glow.png",
      "roughness": 0.8
+    },
+    "Outfit_wolf_Gear": {
+     "albedo": "character_wolf_Gear.jpg",
+     "glow": "character_wolf_Gear_glow.png",
+     "roughness": 0.45
     },
     "Outfit_wolf_Joggers": {
      "albedo": "character_wolf_Joggers.jpg",
      "glow": "character_wolf_Joggers_glow.png",
      "roughness": 0.85
     },
-    "Outfit_neon_Mask": {
+    "Outfit_wolf_Mask": {
      "albedo": "character_wolf_Mask.jpg",
      "glow": "character_wolf_Mask_glow.png",
      "roughness": 0.8
@@ -482,9 +511,9 @@
      "roughness": 0.55
     }
    },
-   "outfit_triangles": 10153,
-   "total_triangles_with_full_body_hair": 34703,
-   "visible_triangles_when_hide_applied": 29285,
+   "outfit_triangles": 12331,
+   "total_triangles_with_full_body_hair": 35731,
+   "visible_triangles_when_hide_applied": 31295,
    "made_by": "its meshes: the character pipeline (tools/character/char_config.py, build_stage_b.py); its textures: tools/character/make_wolf_bundle.py (UV-space painting)"
   }
  ],
@@ -691,24 +720,27 @@
   }
  },
  "notes": [
-  "Built with MPFB 2.0.18 (MakeHuman) inside Blender 5.0.1: male, age 25 (age macro 0.5), muscle 0.78, weight 0.54, proportions 0.9, race mix caucasian 0.5 / asian 0.3 / african 0.2 plus face/torso detail targets; height macro solved numerically for 1.78 m. Skin = MakeHuman young_caucasian_male texture graded to medium-brown.",
+  "Built with MPFB 2.0.18 (MakeHuman) inside Blender 5.0.1 from two bodies of the same height (1.78 m, height macro solved numerically). The GAMEPLAY skeleton is fitted to the 1.12 / 1.13 build (char_config.RIG_MACRO: male, age 25, muscle 0.78, weight 0.54, proportions 0.9, race mix caucasian 0.5 / asian 0.3 / african 0.2, face and torso targets). The body players see (1.14, char_config.MACRO) is slim-athletic: muscle 0.70, weight 0.32, proportions 1.0, a narrower waist, a slimmer neck, a less square jaw. It and every outfit are fitted with its own MPFB rig, then moved onto the gameplay skeleton by linear-blend skinning (build_stage_b.remap_to_rig: the joints differ by 1.2 cm at most, at the hands), so the bones, the hit zones, the camera, the aim and every clip are bit-identical to 1.13's (tests/hero_body_unit.gd checks the bones and the gameplay clips). Skin = MakeHuman young_caucasian_male texture graded to a warm light brown (textures.SKIN_TARGET).",
+  "Licences: the base mesh and its targets (MPFB 2.0.18), the skin young_caucasian_male and the eyes (high-poly, with brown_eye.png) are MakeHuman system assets, CC0 1.0, as are the clothes, eyebrows and eyelashes from the MakeHuman system assets and asset packs (the game's credits: scripts/licences.gd).",
+  "Face (1.14): eyebrow004 (MakeHuman system assets, CC0), thickened and darkened in stage B; the irises darkened to a near-black brown. The lobby lights the face with a narrow, shadowless spot (Lobby.face_light).",
+  "Hair (1.14): our own sculpted mass, made by tools/character/make_hair.py (procedural and seeded, no external input): a quiff swept up and to his right, chunky clumps with a strand texture and a warm highlight, opaque and single-sided, every vertex on the head bone, its top under make_hair.MAX_Z: at most 2.5 cm over the head hit zone (tests/hero_body_unit.gd). LW_HAIR=proxy builds the MakeHuman hair culturalibre_hair_05 (CC-0, author culturalibre) instead; 1.12 / 1.13 wore culturalibre_hair_02.",
   "Rig = MPFB 'game_engine' (53 deform bones incl. fingers). MPFB names its root bone 'Root'; it was renamed to 'root'.",
   "Body was decimated from 26.8k to ~19.5k triangles with per-region budgets (head 6.9k, hands 3.9k, feet 1k), then split by dominant bone weight into 8 parts. Seam vertices are duplicated with identical skin weights and the unsplit body's normals are stored as custom normals, so the parts are watertight and seamless when all are shown.",
-  "Body_Head uses its own 453x1024 crop of the 2048 source skin atlas (material M_Skin_Head) for a sharper face; the rest of the body uses M_Skin_Body (1024). A dark short-hair tone is painted on the scalp under the hair cards so the head still reads as short dark hair where Hair_Default is hidden.",
-  "Hair_Default is hidden in DESERT FOX (cap) and SHADOW OPS (helmet) because the hair cards clip through the cap/helmet crown; the painted scalp shows as a short buzz under them.",
+  "Body_Head uses its own 453x1024 crop of the 2048 source skin atlas (material M_Skin_Head) for a sharper face; the rest of the body uses M_Skin_Body (1024). The scalp is painted with the hair's near-black brown, under the hair and as a short fade down the sides and the nape (make_hair.scalp_mask, worked out per texel), so the head reads as short faded hair where Hair_Default is hidden.",
+  "Hair_Default is hidden in DESERT FOX (cap) and SHADOW OPS (helmet): the quiff would come through the cap / helmet crown; the painted fade shows under them.",
   "Body_Feet is hidden in every bundle (all have footwear; footwear soles were lifted 3-26 mm so they sit on Z=0). Bundle 'hide' lists only contain parts fully enclosed by that outfit (ray-cast coverage + MakeHuman delete groups + visual checks), so applying them never opens a hole; parts not listed may be partially covered and stay visible.",
   "Clothes: ROOKIE = elvs crude t-shirt (flat white), toigo wool pants cut 7.5 cm above the knee into charcoal shorts (no male shorts in the packs; MakeHuman jeans shorts are hot-pants), shoes05 white sneakers. DESERT FOX = namuhekam polo (khaki), cortu cargo pants (olive, subdivided once), toigo ankle boots (brown), toigo baseball cap re-coloured plain tan (original print removed). NEON STRIKER = male_casualsuit05 jacket+shirt+jeans re-coloured black jacket / cyan striped shirt / dark jeans, shoes05 with cyan accents, medical mouth mask re-coloured black with cyan edges and tightened to the face. SHADOW OPS = fisherman sweater (black), cargo pants (black), shoes03 boots (black), M1 helmet (dense camouflage-net shell removed, shell deepened, matte black), toigo short gloves (black). ROYAL GOLD = galactic warrior uniform re-coloured white with gold panels, shoes01 re-coloured gold (metallic 0.6).",
-  "Layered garments were de-intersected in the rest pose (outer layers pushed outside inner layers / skin). Minor clipping can still appear at extreme joint angles (e.g. death pose hips, deep crouch).",
+  "Layered garments were de-intersected in the rest pose (outer layers pushed outside inner layers / skin). Trousers under a top are cut 2.5 cm above the top's hem (their waistband and belt loops never come through it); the DESERT FOX polo's separate hem band is dropped and its hem levelled, like the ROOKIE tee's; the SHADOW OPS sweater's folded hem and cuff linings are dropped (they slipped out under the hem). The tops and the trousers' waists take the skin's weights (the trousers blend back to their own weights 20 to 5 cm above the knee), so hems and waists move together. Minor clipping can still appear at extreme joint angles (e.g. death pose hips, deep crouch).",
   "All animations are 30 fps, baked FK (rotation keys on all bones, location on pelvis; root never moves). Locomotion is in place: run cycles 0.7 s / stride 1.4 m (2.0 m/s at 1x), crouch_fwd 1.0 s / 1.0 m. death translates the pelvis ~0.5 m backwards while falling (root stays at origin). Looping clips have last frame == first frame.",
   "Gameplay clips (idle, run_*, crouch_*, jump) keep both wrists at a fixed grip relative to spine_03 (rifle follows the chest). The gun is not in the file; previews show a placeholder rifle parented to hand_r.",
   "glTF/Godot axes: Blender (x, y, z) -> glTF (x, z, -y). The character faces +Z in Godot; *_godot rifle positions are already converted.",
-  "All outfit materials are double-sided (glTF doubleSided) because garments contain legitimate inner faces (collars, hems, liners, cap brim); body/eyes are single-sided.",
-  "Known minor artifact: the skin-tight ROOKIE t-shirt can show a few millimetre-sized specks of skin near its hem in some poses (garments were de-intersected against skin and inner layers in both directions, and tight tops use skin-transferred weights, but the tee is very close to the body).",
+  "All outfit materials are double-sided (glTF doubleSided) because garments contain legitimate inner faces (collars, hems, liners, cap brim); body, eyes and hair are single-sided.",
+  "The skin-tight ROOKIE tee is grown 6 mm along its normals in the game (CharacterModel.TEE_GROW_M) so the skin and the shorts stay under it in every pose.",
   "No twist bones in the game_engine rig: forearm roll is carried by the hand bone, so extreme wrist twists can pinch slightly at the wrist.",
-  "NIGHT ALPHA (wolf) = its own pieces from the pipeline (stage B): male_casualsuit05 without its jeans (jacket and tee), the monk's hood lying off the head shortened and laid on the back, the cortu cargo pants tapered into joggers whose cuffs end over the high-tops, shoes05 with its sock widened into high-top shafts; plus the NEON STRIKER mask and the SHADOW OPS gloves. Textures painted by tools/character/make_wolf_bundle.py over the MakeHuman CC0 fabric grain: black zip jacket with neon piping, the game's wolf mark on chest, back and sleeve, black tee with a white hem, the hood's rim piped, cargo joggers with straps, buckles and a chain, a wolf-muzzle mask, fingerless gloves (alpha), black and white high-tops with lit soles; glow (emission) masks for the neon parts. Sources: male_casualsuit05 and shoes05 (MakeHuman system assets), donitz_monk_robe_hood_off (by Donitz, pack suits02), cortu_cargo_pants (by Cortu, pack pants01), joepal_medical_mouth_protection (by Joel Palmius, pack masks01), toigo_gloves_short (by MargaretToigo, pack gloves01): all CC0 1.0, static.makehumancommunity.org/assets/assetpacks."
+  "NIGHT ALPHA (wolf) = its own pieces from the pipeline (stage B), as the owner's concept: the fisherman sweater made into a cropped zip jacket worn open (sleeves cut at mid-forearm and bunched, the body cut at the belt line, the front cut open, the cut edges turned in as facings), the tucked t-shirt under it (drawn down under the belt, what the jacket hides culled), the monk's hood lying off the head shortened and laid on the back, the cortu cargo pants tapered into joggers (their waistband cut under the belt, their cuffs gathered on the high-tops in fold rings), shoes05 with its sock widened into high-top shafts, a fitted mask made by stage B (a panel from the nose bridge to under the chin with a centre seam, on the NEON STRIKER mask's ear loops), and the gear made by stage B (belt and buckle, five straps down the thighs with their buckles, two round the left thigh, a cargo pocket with its flap, a chain, wrist bands, a watch); plus the SHADOW OPS gloves. Textures painted by tools/character/make_wolf_bundle.py: black jacket with neon piping, ribbed hem and cuffs, sleeve stripes, welt pockets, a wolf and a claw badge, the game's wolf mark on the back; the hood in the jacket's atlas, its rim piped; a black tee with the big wolf head, a claw mark, a white undershirt below and a chain with a fang; joggers with cargo pockets and lit cuffs; the gear's straps with lit edges, a lit line or studs, lit wrist bands; a mask with a zigzag grin of fangs; fingerless gloves (alpha) with lit hexagons; black high-tops with a padded white rim, white side panels and laces, a white midsole over lit soles; glow (emission) masks for the neon parts. Sources: toigo_fisherman_sweater and toigo_basic_tucked_t-shirt (by MRT, pack shirts01), shoes05 (MakeHuman system assets), donitz_monk_robe_hood_off (by Donitz, pack suits02), cortu_cargo_pants (by Cortu, pack pants01), joepal_medical_mouth_protection (by Joel Palmius, pack masks01: the mask's ear loops), toigo_gloves_short (by MargaretToigo, pack gloves01): all CC0 1.0, static.makehumancommunity.org/assets/assetpacks; the gear and the mask's front panel are made by stage B itself."
  ],
- "triangles_body_head_hair_face": 24550,
- "glb_size_mb": 4.848,
+ "triangles_body_head_hair_face": 23400,
+ "glb_size_mb": 4.713,
  "textures": [
   {
    "name": "skin_body",
@@ -717,7 +749,7 @@
     1024,
     1024
    ],
-   "kb": 91.5
+   "kb": 102.1
   },
   {
    "name": "skin_head",
@@ -726,7 +758,7 @@
     453,
     1024
    ],
-   "kb": 49.3
+   "kb": 54.5
   },
   {
    "name": "eyebrows",
@@ -735,7 +767,7 @@
     256,
     256
    ],
-   "kb": 49.3
+   "kb": 30.9
   },
   {
    "name": "eyelashes",
@@ -753,16 +785,16 @@
     512,
     512
    ],
-   "kb": 23.7
+   "kb": 21.4
   },
   {
    "name": "hair",
-   "mime": "image/png",
+   "mime": "image/jpeg",
    "size": [
     512,
     512
    ],
-   "kb": 248.3
+   "kb": 23.2
   },
   {
    "name": "default_Shoes",
@@ -992,8 +1024,8 @@
    },
    {
     "name": "M_Hair",
-    "alphaMode": "MASK",
-    "doubleSided": true
+    "alphaMode": "OPAQUE",
+    "doubleSided": false
    },
    {
     "name": "M_default_Shoes",
@@ -1081,6 +1113,11 @@
     "doubleSided": true
    },
    {
+    "name": "M_wolf_Gear",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
     "name": "M_wolf_Hood",
     "alphaMode": "OPAQUE",
     "doubleSided": true
@@ -1096,7 +1133,17 @@
     "doubleSided": true
    },
    {
+    "name": "M_wolf_Mask",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
     "name": "M_wolf_Shoes",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_wolf_Tee",
     "alphaMode": "OPAQUE",
     "doubleSided": true
    }

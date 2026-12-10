@@ -1,44 +1,47 @@
 """The legendary outfit NIGHT ALPHA (bundle id "wolf"): the textures of its pieces, painted here in UV
-space. Its own meshes come from the character pipeline (tools/character/char_config.py, stage B:
-the casual suit cut to its jacket and tee, a hood lying behind the neck, cargo pants tapered into
-joggers, sneakers grown into high-tops); it also wears the NEON STRIKER mask and the SHADOW OPS
-gloves (char_config.SHARED_PARTS), with textures of its own.
+space, piece by piece as the owner's concept of it. Its own meshes come from the character pipeline
+(tools/character/char_config.py, stage B): a knit top made into a cropped zip jacket worn open with its
+sleeves pushed up, a tee under it, a hood lying behind the neck, cargo pants tapered into joggers,
+sneakers grown into high-tops, a fitted mask from the nose bridge to under the chin, and the gear (a
+belt, buckled straps down and round the thighs, a cargo pocket, a chain over the hip, a band round each
+wrist and a watch); it also wears the SHADOW OPS gloves (char_config.SHARED_PARTS), with a texture of
+its own.
 
 How: every mesh is baked into a UV-space G-buffer (for each texel the triangle's rest-pose position
 and normal, its UV island, its bone weights; padded past the islands' borders so mipmaps never bleed
-black). The garment's open edges (the jacket's front edges and hem, the cuffs, the collar, the tee's
-hem, the trousers' ankles) are found as the boundary loops of the mesh welded by position, and
-every texel knows its 3D distance to them (the hood's rim: its top edge all round the neck);
-the motifs are drawn by 3D position, so they run on
-across UV seams and islands without a break: the chest wolf (the game's own wolf mark from
-tools/media/make_icon.py drawn as neon line art) is a crest on the left chest, whole on the one
-piece of the jacket that faces the front there (fit_crest: the open fronts leave only ~4 cm of the
-tee between them and lie in front of it, so a picture across fronts and tee broke at their edges);
-the back wolf is drawn the right way round for a viewer behind; nothing is mirrored or stretched. The fabric keeps the source textures' fine
-grain (MakeHuman CC0), re-graded to black.
+black). The jacket's cut edges are found on the mesh (its open edges are the inner ends of the
+facings stage B turns inside; the edge one sees is the ring of vertices next to them) and every
+texel knows its 3D distance to them: the piping on the zip edges, the ribbed hem and cuffs follow
+them. The motifs are drawn by 3D position, so they run on across UV seams and islands without a
+break: the tee's big wolf head (the game's own wolf mark from tools/media/make_icon.py drawn as neon
+line art) reads the right way round from the front, the back wolf from behind; nothing is mirrored
+or stretched. The gear is painted by the UV rectangles stage B laid it out in (CFG.WOLF_GEAR_UV).
 
 Writes into assets/character/ (with Godot .import settings like the other outfits' textures:
 lossless, mipmaps):
-  character_wolf_Jacket.jpg      1024  jacket and tee (albedo)
+  character_wolf_Jacket.jpg      1024  the jacket and the hood (one atlas: stage B packs both)
   character_wolf_Jacket_glow.png 1024  their glow (emission mask, the neon blue: grey = strength)
-  character_wolf_Hood.jpg         512  the hood lying behind the neck, its rim piped
-  character_wolf_Hood_glow.png    512
-  character_wolf_Joggers.jpg     1024  cargo joggers: straps, buckles, a chain, ribbed cuffs
+  character_wolf_Tee.jpg          512  the tee: the big wolf head, the white undershirt, a chain
+  character_wolf_Tee_glow.png     512
+  character_wolf_Gear.jpg         512  belt and buckle, straps and their buckles, the thigh straps,
+                                       the cargo pocket, chain, wrist bands, watch
+  character_wolf_Gear_glow.png    512
+  character_wolf_Joggers.jpg     1024  cargo joggers: cargo pockets, knee seams, ribbed cuffs
   character_wolf_Joggers_glow.png 1024
-  character_wolf_Mask.jpg         256  the face mask with the wolf muzzle line art
+  character_wolf_Mask.jpg         256  the face mask: a centre seam, a zigzag grin of fangs in neon
   character_wolf_Mask_glow.png    256
   character_wolf_Gloves.png       512  fingerless gloves (alpha cuts the fingers free)
-  character_wolf_Gloves_glow.png  512  the wrist bands
-  character_wolf_Shoes.jpg        512  black and white high-tops, blue soles
+  character_wolf_Gloves_glow.png  512
+  character_wolf_Shoes.jpg        512  black and white high-tops, lit soles
   character_wolf_Shoes_glow.png   512
 and adds (or replaces) the "wolf" bundle in assets/character/manifest.json: its meshes, the body
-parts it hides, and "skins": the textures that replace each mesh's own while it is worn (read by
-scripts/character_model.gd). The lobby's aura art (the flame wolf head) is made by
-tools/media/make_aura.py.
+parts it hides (char_config.BUNDLE_HIDE), and "skins": the textures that replace each mesh's own
+while it is worn (read by scripts/character_model.gd). The lobby's aura art (the flame wolf head) is
+made by tools/media/make_aura.py.
 
 usage: python3 tools/character/make_wolf_bundle.py [--out DIR] [--preview DIR]
   --out DIR      write the textures there instead of assets/character (the manifest is left alone)
-  --preview DIR  also write UV-layout previews (islands, edges, regions) for checking
+  --preview DIR  also write UV-layout previews for checking
 Needs numpy, Pillow and scipy (as tools/media/make_icon.py). Deterministic."""
 from __future__ import annotations
 
@@ -49,7 +52,7 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 from scipy import ndimage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,6 +60,7 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools", "media"))
 from gltf_read import Glb  # noqa: E402
+import char_config as CFG  # noqa: E402  (BUNDLE_HIDE, WOLF_GEAR_UV)
 import make_icon as WOLF  # noqa: E402  (the game's wolf mark: P, OUTLINE_R, FACETS, EYE, NOSE, ...)
 
 ARGS = sys.argv[1:]
@@ -73,24 +77,27 @@ GLB = os.path.join(CHAR, "character.glb")
 BUNDLE = "wolf"
 NAME = "NIGHT ALPHA"
 
-# The bundle: the meshes it wears (its own and two of other bundles'), the body parts it hides.
-JACKET, HOOD, JOGGERS, SHOES = "Outfit_wolf_Jacket", "Outfit_wolf_Hood", "Outfit_wolf_Joggers", "Outfit_wolf_Shoes"
-MASK, GLOVES = "Outfit_neon_Mask", "Outfit_shadow_Gloves"
-# The jacket covers the arms, the joggers the legs, the high-tops the feet; the gloves are
-# fingerless, so the hands stay.
-HIDE = ["Body_ArmsUpper", "Body_ArmsLower", "Body_LegsUpper", "Body_LegsLower", "Body_Feet"]
+# The bundle: the meshes it wears (its own and the SHADOW OPS gloves), the body parts it hides.
+JACKET, TEE, HOOD, JOGGERS, SHOES, GEAR = ("Outfit_wolf_Jacket", "Outfit_wolf_Tee", "Outfit_wolf_Hood",
+                                           "Outfit_wolf_Joggers", "Outfit_wolf_Shoes", "Outfit_wolf_Gear")
+MASK, GLOVES = "Outfit_wolf_Mask", "Outfit_shadow_Gloves"
+# The jacket covers the upper arms, the joggers the legs, the high-tops the feet; the sleeves are
+# pushed up (the forearms show) and the gloves are fingerless, so the hands stay.
+HIDE = CFG.BUNDLE_HIDE[BUNDLE]
 # Where the pieces come from (MakeHuman community asset packs, all CC0), for the manifest's note.
-SOURCES = ("male_casualsuit05 and shoes05 (MakeHuman system assets), donitz_monk_robe_hood_off (by Donitz, "
-           "pack suits02), cortu_cargo_pants (by Cortu, pack pants01), joepal_medical_mouth_protection (by Joel "
-           "Palmius, pack masks01), toigo_gloves_short (by MargaretToigo, pack gloves01): all CC0 1.0, "
-           "static.makehumancommunity.org/assets/assetpacks")
+SOURCES = ("toigo_fisherman_sweater and toigo_basic_tucked_t-shirt (by MRT, pack shirts01), shoes05 (MakeHuman "
+           "system assets), donitz_monk_robe_hood_off (by Donitz, pack suits02), cortu_cargo_pants (by Cortu, pack "
+           "pants01), joepal_medical_mouth_protection (by Joel Palmius, pack masks01: the mask's ear loops), "
+           "toigo_gloves_short (by MargaretToigo, pack gloves01): all CC0 1.0, "
+           "static.makehumancommunity.org/assets/assetpacks; the gear and the mask's front panel are made by stage B "
+           "itself")
 
 # Colours (sRGB 0..1). The blacks are lifted off pure black so the outfit still reads in a dim
 # match; the neon is the game's cyan pushed to blue.
-JACKET_BLACK = np.array([0.085, 0.088, 0.098])
-TEE_BLACK = np.array([0.072, 0.074, 0.082])
-JOGGER_BLACK = np.array([0.105, 0.108, 0.118])
-RIB_BLACK = np.array([0.060, 0.062, 0.070])
+JACKET_BLACK = np.array([0.075, 0.078, 0.088])
+TEE_BLACK = np.array([0.062, 0.064, 0.072])
+JOGGER_BLACK = np.array([0.095, 0.098, 0.108])
+RIB_BLACK = np.array([0.050, 0.052, 0.060])
 WHITE = np.array([0.90, 0.91, 0.92])
 SILVER = np.array([0.66, 0.68, 0.72])
 NEON = np.array([0.20, 0.72, 1.00])        # the glow's colour in the albedo (the emission adds light)
@@ -99,36 +106,22 @@ GUNMETAL = np.array([0.30, 0.32, 0.36])
 EMBLEM_FILL = np.array([0.025, 0.06, 0.13])   # the wolves' dark navy ground
 
 AX_X, AX_Y, AX_Z = np.eye(3)
-# The chest wolf: a crest on the hero's left chest (fit_crest), in the box of the biggest square of
-# CREST_ZONE (x0, x1, y0, y1: rest pose, m, seen from the front) where one piece of the jacket is the
-# front-most surface and faces the front (|normal z| > CREST_FACING), CREST_INSET inside it, CREST_MAX
-# at most (the mark fills 91 % of its box); the clear margin the zip, stitches and wear keep from it.
-CREST_ZONE = (0.03, 0.24, 1.15, 1.47)
-CREST_FACING = 0.8
-CREST_INSET = 0.004
-CREST_MAX = 0.09
-CHEST_CLEAR = 0.008
-# The joggers (rest pose heights, m): the cargo pockets' centre, the left thigh's band, the
-# hanging straps' angle round the thigh from the front (rad), their buckle and their end.
+# The tee's wolf head: centre (rest pose, m) and its box (the mark fills 91 % of it), between the
+# open jacket's edges; the claw mark under it.
+TEE_WOLF_C = np.array([0.0, 1.300, 0.16])
+TEE_WOLF_BOX = 0.19
+TEE_CLAW_C = np.array([0.0, 1.170, 0.16])
+# The tee's black part ends at TEE_WHITE_Y: under it the white undershirt shows down to the belt.
+TEE_WHITE_Y = 1.115
+# The jacket's badges (centre x, y on the chest): the wolf on the left chest, the claw on the right.
+BADGE_Y = 1.375
+BADGE_X = 0.125
+BADGE_SIZE = 0.052
+# The joggers (rest pose heights, m): the cargo pockets' centre.
 POCKET_Y = 0.70
-BAND_Y = 0.845
-STRAP_ANGLE = 0.55
-STRAP_BUCKLE = 0.80
-STRAP_END = 0.60
-# the second strap, down the outside of the thigh over the cargo pocket (angle, buckle, end)
-STRAP2_ANGLE = 1.95
-STRAP2_BUCKLE = 0.86
-STRAP2_END = 0.66
-# The chain across the front of the thigh, where the lobby's camera sees it: hung from the front
-# strap's buckle (its inner side) to a ring high on the inner front, sagging CHAIN_SAG below the
-# line between them; (angle round the thigh, height) of its ends. Filled links CHAIN_PITCH apart,
-# face-on ovals (CHAIN_LINK long, CHAIN_WIDTH wide) between links seen edge-on.
-CHAIN_A = (STRAP_ANGLE - 0.2, STRAP_BUCKLE)
-CHAIN_B = (-0.5, 0.875)
-CHAIN_SAG = 0.13
-CHAIN_PITCH = 0.022
-CHAIN_LINK = 0.03
-CHAIN_WIDTH = 0.019
+# The high-tops: the padded white rim's lower edge (rest pose height, m); the joggers' cuffs
+# (build_stage_b.CUFF_Z, 0.185) cover the shaft over it.
+SHOE_RIM_Y = 0.165
 
 
 # ---------------------------------------------------------------- UV bake
@@ -313,38 +306,6 @@ def opening_edge(loop, neck):
     return np.stack([inner[:-1], inner[1:]], 1)
 
 
-def fit_crest(bake, cand, grid=0.004):
-    """The crest's place: the biggest square of CREST_ZONE (seen from the front, x right, y up) where
-    one island of `cand` is the front-most surface everywhere and faces the front. Returns (centre
-    (3,), side m, island). The front-most texel of each grid cell wins (sorted by depth)."""
-    x0, x1, y0, y1 = CREST_ZONE
-    nx, ny = int(round((x1 - x0) / grid)), int(round((y1 - y0) / grid))
-    m = bake.inside & (bake.pos[..., 2] > 0.0)
-    p, isl, nz = bake.pos[m], bake.isl[m], np.abs(bake.nrm[m][:, 2])
-    ix = np.floor((p[:, 0] - x0) / grid).astype(np.int64)
-    iy = np.floor((y1 - p[:, 1]) / grid).astype(np.int64)
-    sel = (ix >= 0) & (ix < nx) & (iy >= 0) & (iy < ny)
-    p, isl, nz, cell = p[sel], isl[sel], nz[sel], (iy * nx + ix)[sel]
-    order = np.lexsort((p[:, 2], cell))[::-1]          # per cell, the nearest to the viewer first
-    cells, first = np.unique(cell[order], return_index=True)
-    top = np.full(ny * nx, -1)
-    facing = np.zeros(ny * nx)
-    top[cells] = isl[order][first]
-    facing[cells] = nz[order][first]
-    top, facing = top.reshape(ny, nx), facing.reshape(ny, nx)
-    best = None
-    for i in sorted(cand):
-        ok = ndimage.binary_closing((top == i) & (facing > CREST_FACING), iterations=1)
-        d = ndimage.distance_transform_cdt(ok, metric="chessboard")
-        r, c = np.unravel_index(int(np.argmax(d)), d.shape)
-        side = (2 * int(d[r, c]) - 1) * grid
-        if best is None or side > best[1]:
-            cx, cy = x0 + (c + 0.5) * grid, y1 - (r + 0.5) * grid
-            near = (isl == i) & (np.abs(p[:, 0] - cx) < grid * 2) & (np.abs(p[:, 1] - cy) < grid * 2)
-            best = (np.array([cx, cy, p[near, 2].max() if near.any() else 0.15]), side, int(i))
-    return best
-
-
 def pick(segs, cond):
     sel = [np.stack([a, b]) for a, b, i in segs if cond(a, b, i)]
     return np.array(sel) if sel else np.zeros((0, 2, 3))
@@ -517,369 +478,158 @@ def write_import(path):
     open(imp, "w").write("\n".join(lines))
 
 
-# ---------------------------------------------------------------- the jacket (+ tee, joggers)
+# ---------------------------------------------------------------- the jacket and the hood (one atlas)
 
-def paint_jacket(glb, heads):
-    S = 1024
+COLLAR_Y = 1.465                           # above it the jacket is its own ribbed collar (no facing)
+
+
+def cut_edges(b):
+    """The jacket's cut edges as one sees them, segments (k, 2, 3): stage B turned each cut edge in as
+    a facing, so the mesh's open edges are the facings' inner ends, and the edge one sees is the ring
+    of vertices next to them. Also the open edges themselves (the collar's rim has no facing)."""
+    wid, edges = _open_edges(b)
+    bnd = {k for e in edges for k in e}
+    pos = {}
+    for i, w in enumerate(wid):
+        pos.setdefault(int(w), b.P[i])
+    adj, pairs = {}, set()
+    for f in b.F:
+        for u, v in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0])):
+            wu, wv = int(wid[u]), int(wid[v])
+            if wu == wv:
+                continue
+            adj.setdefault(wu, set()).add(wv)
+            adj.setdefault(wv, set()).add(wu)
+            pairs.add((min(wu, wv), max(wu, wv)))
+    near = {w for k in bnd for w in adj.get(k, ()) if w not in bnd}
+    seen = np.array([[pos[u], pos[v]] for u, v in pairs if u in near and v in near])
+    opened = np.array([[pos[int(u)], pos[int(v)]] for u, v in edges])
+    return seen, opened
+
+
+def segment_distance_2d(xy, a, b):
+    """Distance (m) of points xy (..., 2) to the segment a-b in their plane."""
+    ab = np.asarray(b, float) - a
+    t = np.clip(((xy - a) @ ab) / max(ab @ ab, 1e-12), 0, 1)
+    return np.linalg.norm(xy - (a + t[..., None] * ab), axis=-1)
+
+
+def claw_art(res, line=0.07):
+    """Our claw badge: a rounded square outline and three slanted claw marks (unit box, y down)."""
+    S = res * 4
+    im = Image.new("L", (S, S), 0)
+    d = ImageDraw.Draw(im)
+    w = int(line * S)
+    d.rounded_rectangle([w * 0.6, w * 0.6, S - w * 0.6, S - w * 0.6], radius=int(S * 0.2), outline=255, width=w)
+    for k in (-1, 0, 1):
+        x0 = 0.5 + k * 0.17
+        d.line([(S * (x0 + 0.09), S * 0.24), (S * (x0 - 0.09), S * 0.76)], fill=255, width=int(w * 1.1))
+    return np.asarray(im.resize((res, res), Image.LANCZOS), float) / 255.0
+
+
+def paint_jacket(glb, heads, S):
+    """Black leather-look zip jacket: neon piping on the zip edges with silver teeth beside it, a ribbed
+    hem with two lit lines and a lit tab, ribbed cuffs on the pushed-up sleeves, two lit stripes down
+    each upper sleeve, lit welt pockets, a wolf badge on the left chest and a claw badge on the right,
+    small chains hanging at the collar, the big wolf on the back, a ribbed collar with a lit rim."""
     b = Bake(glb, JACKET, S)
-    segs = boundary_segments(b)
-    # Islands by what they are (found from their rest-pose places, not hard-coded ids).
-    cent = {}
-    for i in np.unique(b.vert_isl):
-        cent[i] = b.P[b.vert_isl == i].mean(0)
+    seen, opened = cut_edges(b)
+    mid = seen.mean(1)
+    body = np.abs(mid[:, 0]) <= 0.3
+    hem_y = seen[body][:, :, 1].min()
+    cuffs = seen[~body]
+    hem = seen[body & (seen[:, :, 1].max(1) < hem_y + 0.025)]
+    zips = seen[body & (seen[:, :, 1].max(1) >= hem_y + 0.025) & (mid[:, 1] < COLLAR_Y) & (mid[:, 2] > 0)]
+    rim = opened[opened.mean(1)[:, 1] > COLLAR_Y]
+    d_hem, d_zip, d_cuff, d_rim = (b.edge_distance(e) for e in (hem, zips, cuffs, rim))
+    x, y, z = b.pos[..., 0], b.pos[..., 1], b.pos[..., 2]
+    sleeve = b.bone_weight(lambda n: n.startswith(("upperarm", "lowerarm"))) > 0.5
+    collar = y > COLLAR_Y
+    front = (z > 0.02) & ~sleeve
+    col = np.empty((S, S, 3))
+    col[:] = JACKET_BLACK
+    col *= ((0.84 + 0.3 * noise(S, 80, 62, 3)) * (0.94 + 0.12 * noise(S, 3, 61, 2)))[..., None]
+    glow = np.zeros((S, S))
+    st = stitches(b, b.inside, 3.0, 3.0)
+    col = col * (1 + 0.8 * np.clip(st, 0, 1) * ~collar)[..., None]
 
-    def ids(cond):
-        return [i for i, c in cent.items() if cond(c, b.P[b.vert_isl == i])]
-    sleeves = ids(lambda c, p: abs(c[0]) > 0.3)
-    jacket_shell = ids(lambda c, p: c[1] > 0.85 and abs(c[0]) <= 0.3 and i_is_jacket(p))
-    collar = ids(lambda c, p: c[1] > 1.4 and abs(c[0]) > 0.04 and p[:, 1].min() > 1.25 and p[:, 1].min() < 1.3)
-    tee = [i for i in ids(lambda c, p: c[1] > 0.85 and abs(c[0]) <= 0.3) if i not in jacket_shell and i not in collar]
-    shell = set(jacket_shell) | set(sleeves) | set(collar)
-    m_shell = b.island_mask(shell)
-    m_tee = b.island_mask(tee)
-    m_sleeve = b.island_mask(sleeves)
-    m_collar = b.island_mask(collar)
+    def lit(mask, strength=1.0, colour=NEON):
+        nonlocal col, glow
+        col = blend(col, colour, mask)
+        glow = np.maximum(glow, np.clip(mask, 0, 1) * strength)
 
-    # The open edges: the jacket's (front edges + hem: one loop), the cuffs, the collar's opening
-    # (its edge round the neck, not its edge lying on the shoulders); the tee's hem.
-    shell_segs = [s for s in segs if s[2] in shell and s[2] not in collar and s[2] not in sleeves]
-    hem_y = min(min(a[1], bb[1]) for a, bb, _ in shell_segs)
-    hem = pick(shell_segs, lambda a, bb, i: max(a[1], bb[1]) < hem_y + 0.035)
-    zip_e = pick(shell_segs, lambda a, bb, i: min(a[1], bb[1]) >= hem_y + 0.035 and a[2] > 0.02 and bb[2] > 0.02)
-    cuffs = pick(segs, lambda a, bb, i: i in sleeves)
-    opening = np.concatenate([opening_edge(lp, heads["neck_01"]) for lp in boundary_loops(b, set(collar))])
-    tee_hem = pick(segs, lambda a, bb, i: i in tee and max(a[1], bb[1]) < 1.0)
-    d_hem = b.edge_distance(hem)
-    d_zip = b.edge_distance(zip_e)
-    d_cuff = b.edge_distance(cuffs)
-    d_open = b.edge_distance(opening)
-    d_teehem = b.edge_distance(tee_hem)
-
-    # The chest wolf, placed first: nothing else (zip, stitches, wear) crosses it. A crest on the
-    # hero's left chest, drawn on one piece of the jacket only, where that piece faces the front
-    # unbroken (above the pocket flap, beside the lapel): whole from every side, never cut by an edge.
-    res = 768
-    lines, fill, eyes = wolf_art(res)
-    front_shell = [i for i in jacket_shell if cent[i][0] > 0.0 and cent[i][2] > 0.0]
-    crest_c, crest_side, crest_isl = fit_crest(b, front_shell)
-    crest_box = min(CREST_MAX, crest_side - 2 * CREST_INSET)
-    if crest_box < 0.06:
-        raise SystemExit("the chest crest has no room on the left chest (%.3f m): check CREST_ZONE" % crest_side)
-    print("chest crest: %.3f m at x %.3f y %.3f on island %d" % (crest_box, crest_c[0], crest_c[1], crest_isl))
-    u, v, ok = project(b, crest_c, AX_X, AX_Y, AX_Z, crest_box, crest_box, 0.3)
-    front = (b.pos[..., 2] > 0.05) & ~m_sleeve & b.cov
-    ok &= front & (b.isl == crest_isl)
-    ln, fl, ey = (sample(a, u, v) * ok for a in (lines, fill, eyes))
-    # every front texel's distance (m, in the front plane) to the wolf's silhouette: the zip, the
-    # stitches and the wear keep clear of it
-    sil = wolf_silhouette()
-    poly = np.stack([crest_c[0] + (sil[:, 0] - 0.5) * crest_box, crest_c[1] + (0.5 - sil[:, 1]) * crest_box], 1)
-    d_em = np.where(fl > 0.5, 0.0, np.where(front, polygon_distance(b.pos[..., :2], poly, front), np.inf))
-    clear = np.clip((d_em - CHEST_CLEAR) / 0.002, 0, 1)
-
-    grain = luminance_detail(glb.image("neon_Jacket"), S, 0.55)
-    fine = noise(S, 6, 11, 2)
-    broad = noise(S, 90, 12, 3)
-    col = np.zeros((S, S, 3))
-    # base fabrics
-    shell_c = JACKET_BLACK * (0.86 + 0.28 * broad)[..., None] * grain[..., None]
-    col = np.where(m_shell[..., None], shell_c, col)
-    tee_c = TEE_BLACK * (0.92 + 0.16 * fine)[..., None]
-    col = np.where(m_tee[..., None], tee_c, col)
-    # light wear: the jacket's edges a little lighter
-    wear = np.clip(1 - np.minimum(np.minimum(d_hem, d_cuff), d_zip) / 0.025, 0, 1) * (noise(S, 14, 13) > 0.55)
-    col = col * (1 + 0.35 * wear * m_shell * clear)[..., None]
-
-    # --- the jacket: a gunmetal zip on the front edges, the piping beside it
-    zip_teeth = smooth_band(d_zip, 0.0, 0.006, 0.0015) * m_shell * (b.pos[..., 1] > hem_y + 0.04) * clear
-    teeth = (np.sin(b.pos[..., 1] / 0.0042 * 2 * np.pi) > -0.1) * 0.35 + 0.65
-    col = blend(col, GUNMETAL * teeth[..., None], zip_teeth)
-    pipe_zip = smooth_band(d_zip, 0.009, 0.0145, 0.002) * m_shell
-    # hem: a ribbed waistband with a glowing line along its top and a lit edge
-    band = smooth_band(d_hem, -1, 0.05, 0.003) * m_shell
-    col = blend(col, RIB_BLACK * rib(b, b.pos[..., 0] + b.pos[..., 2], 0.006, 0.18)[..., None], band)
-    pipe_hem = (smooth_band(d_hem, 0.046, 0.052, 0.0018) + smooth_band(d_hem, 0.0, 0.0045, 0.0015)) * m_shell
-    # cuffs: ribbed, a glowing ring
-    cband = smooth_band(d_cuff, -1, 0.045, 0.003) * m_sleeve
-    col = blend(col, RIB_BLACK * rib(b, b.pos[..., 1] * 0.7 + b.pos[..., 2], 0.005, 0.2)[..., None], cband)
-    pipe_cuff = (smooth_band(d_cuff, 0.038, 0.045, 0.0018) + smooth_band(d_cuff, 0.0, 0.004, 0.0015)) * m_sleeve
-    # the collar (under the hood's rim round the neck): ribbed black, its opening lit
-    col = blend(col, RIB_BLACK * 1.15, m_collar * 0.6)
-    pipe_collar = smooth_band(d_open, 0.003, 0.0085, 0.0018) * m_collar
-    # sleeves: a thin glowing line down the outer side, shoulder to cuff
-    pipe_sleeve = np.zeros((S, S))
+    # the ribbed hem: a lit line along its top and its edge, a lit tab with two studs (right front)
+    band = smooth_band(d_hem, -1, 0.038, 0.002) * ~sleeve
+    col = blend(col, RIB_BLACK * rib(b, x + z, 0.0055, 0.22)[..., None], band)
+    lit((smooth_band(d_hem, 0.0, 0.0035, 0.0012) + smooth_band(d_hem, 0.031, 0.036, 0.0012)) * ~sleeve)
+    tab = (np.abs(x + 0.115) < 0.021) & (d_hem < 0.03) & front
+    tab_in = (np.abs(x + 0.115) < 0.016) & (d_hem < 0.025) & (d_hem > 0.005) & front
+    col = blend(col, RIB_BLACK * 0.8, tab)
+    lit(tab & ~tab_in, 0.9)
+    for sx in (-0.123, -0.107):
+        col = blend(col, SILVER, front & (np.hypot(x - sx, d_hem - 0.015) < 0.0032))
+    # the zip edges: the piping, the teeth beside it
+    zip_on = (y > hem_y + 0.035) & ~collar
+    lit(smooth_band(d_zip, -1, 0.0065, 0.0012) * zip_on)
+    teeth = (np.sin(y / 0.0052 * 2 * np.pi) > 0.0) & (d_zip > 0.0075) & (d_zip < 0.0105) & zip_on
+    col = blend(col, SILVER * 0.85, teeth)
+    # small chains hanging at the collar on both fronts, a tab at their end
+    chain_y = (y < COLLAR_Y - 0.005) & (y > 1.365)
+    links = (np.sin((y - 1.365) / 0.0068 * 2 * np.pi) > -0.35)
+    col = blend(col, SILVER, chain_y & links & (np.abs(d_zip - 0.0175) < 0.0016) & front)
+    col = blend(col, SILVER * 0.9, (y < 1.368) & (y > 1.338) & (np.abs(d_zip - 0.0175) < 0.0052) & front)
+    # the cuffs of the pushed-up sleeves: ribbed, lit at the edge and along the top
+    cband = smooth_band(d_cuff, -1, 0.034, 0.002) * sleeve
+    col = blend(col, RIB_BLACK * rib(b, y + z, 0.005, 0.22)[..., None], cband)
+    lit((smooth_band(d_cuff, 0.0, 0.0035, 0.0012) + smooth_band(d_cuff, 0.029, 0.034, 0.0012)) * sleeve)
+    # two lit stripes down the outer side of each upper sleeve, shoulder to elbow
     for side in (1, -1):
         sh = heads["upperarm_l" if side > 0 else "upperarm_r"]
         el = heads["lowerarm_l" if side > 0 else "lowerarm_r"]
-        wr = heads["hand_l" if side > 0 else "hand_r"]
-        for a0, a1 in ((sh, el), (el, wr)):
-            ax = (a1 - a0) / np.linalg.norm(a1 - a0)
-            out = np.cross(ax, np.array([0.0, 0.0, 1.0])) * -side      # away from the body
-            out = out / np.linalg.norm(out)
-            rel = b.pos - a0
-            t = rel @ ax
-            seg_len = np.linalg.norm(a1 - a0)
-            radial = rel - t[..., None] * ax
-            rn = radial / np.maximum(np.linalg.norm(radial, axis=-1, keepdims=True), 1e-9)
-            ang = np.arccos(np.clip(rn @ out, -1, 1))
-            r = np.linalg.norm(radial, axis=-1)
-            arc = ang * r
-            on = (t > -0.01) & (t < seg_len + 0.01) & (d_cuff > 0.05)
-            pipe_sleeve = np.maximum(pipe_sleeve, smooth_band(arc, -1, 0.0028, 0.0015) * on * m_sleeve * (side * b.pos[..., 0] > 0))
-    # stitching along the panels' seams (the UV islands' borders), slightly lighter
-    st = stitches(b, b.inside & m_shell, 3.2, 3.0)
-    col = col * (1 + 0.9 * np.clip(st, 0, 1) * clear)[..., None]
-
-    # --- the tee: black jersey, a white hem showing at the waist under the jacket
-    white = smooth_band(d_teehem, -1, 0.06, 0.004) * m_tee
-    col = blend(col, WHITE * (0.94 + 0.06 * fine)[..., None], white)
-
-    # --- the chest crest: a dark navy patch, neon lines, lit eyes
-    col = blend(col, EMBLEM_FILL, fl * 0.92)
-    col = blend(col, NEON, ln)
-    col = blend(col, NEON_CORE, np.clip(ey * 1.2, 0, 1))
-    chest_glow = np.maximum.reduce([ln, ey, fl * 0.12])
-    # --- the back wolf: bigger, the right way round for a viewer behind (right = -x)
-    c_back = np.array([0.0, 1.27, -0.12])
-    u, v, ok = project(b, c_back, -AX_X, AX_Y, -AX_Z, 0.27, 0.27, 0.3)
-    ok &= (b.pos[..., 2] < 0.0) & m_shell & ~m_sleeve
-    ln_b, fl_b, ey_b = (sample(a, u, v) * ok for a in (lines, fill, eyes))
-    col = blend(col, EMBLEM_FILL, fl_b * 0.75)
-    col = blend(col, NEON, ln_b)
-    col = blend(col, NEON_CORE, np.clip(ey_b * 1.2, 0, 1))
-    back_glow = np.maximum.reduce([ln_b, ey_b, fl_b * 0.1])
-    # --- a small wolf high on the left sleeve (outer side, facing out and forward)
-    sh, el = heads["upperarm_l"], heads["lowerarm_l"]
-    ax = (sh - el) / np.linalg.norm(sh - el)
-    outward = np.cross(ax, AX_Z)                 # away from the body (+x, up)
-    outward /= np.linalg.norm(outward)
-    nrm = outward * 0.75 + np.array([0.0, 0.0, 0.66])
-    nrm /= np.linalg.norm(nrm)
-    right = np.cross(ax, nrm)
-    right /= np.linalg.norm(right)
-    c_sl = sh + (el - sh) * 0.36 + nrm * 0.05
-    u, v, ok = project(b, c_sl, right, ax, nrm, 0.075, 0.075, 0.45)
-    ok &= m_sleeve & (b.pos[..., 0] > 0) & (((b.pos - (sh + el) * 0.5) @ nrm) > 0)    # the near side only
-    ln_s, fl_s, ey_s = (sample(a, u, v) * ok for a in (lines, fill, eyes))
-    col = blend(col, EMBLEM_FILL, fl_s * 0.8)
-    col = blend(col, NEON, ln_s)
-    col = blend(col, NEON_CORE, ey_s)
-    sleeve_glow = np.maximum(ln_s, ey_s)
-
-    piping = np.clip(pipe_zip + pipe_hem + pipe_cuff + pipe_collar + pipe_sleeve, 0, 1) * (fl < 0.5)
-    col = blend(col, NEON, piping)
-    glow = np.clip(np.maximum.reduce([piping, chest_glow, back_glow * 0.9, sleeve_glow]), 0, 1)
-    glow = np.maximum(glow, ndimage.gaussian_filter(glow, 1.2) * 0.6)
-    regions = {"shell": m_shell, "tee": m_tee, "sleeves": m_sleeve}
-    return b, col, glow, regions
-
-
-def i_is_jacket(p):
-    """A jacket panel (back or front with pockets), not the tee: it reaches the hem (y < 0.93)
-    or is a pocket on the front (z > 0.1, x off centre)."""
-    c = p.mean(0)
-    return p[:, 1].min() < 0.94 or (abs(c[0]) > 0.07 and c[2] > 0.1 and (p[:, 1].max() - p[:, 1].min()) < 0.12)
-
-
-def leg_frame(b, heads, s):
-    """Per texel, round the thigh of side s (+1 left, -1 right): (theta, r): the angle round the
-    leg (0 = the front, +pi/2 = the outer side) and the distance from the hip-to-knee axis."""
-    a0 = heads["thigh_l" if s > 0 else "thigh_r"]
-    a1 = heads["calf_l" if s > 0 else "calf_r"]
-    ax = (a1 - a0) / np.linalg.norm(a1 - a0)
-    fwd = AX_Z - (AX_Z @ ax) * ax
-    fwd /= np.linalg.norm(fwd)
-    out = AX_X * s
-    out = out - (out @ ax) * ax - (out @ fwd) * fwd
-    out /= np.linalg.norm(out)
-    rel = b.pos - a0
-    radial = rel - (rel @ ax)[..., None] * ax
-    return np.arctan2(radial @ out, radial @ fwd), np.linalg.norm(radial, axis=-1)
-
-
-def paint_joggers(glb, heads):
-    """Black cargo joggers (the cargo pants eased at the thighs and tapered by the pipeline): ribbed
-    cuffs on the high-tops with a lit ring, knee seams, a cargo pocket on the outer thigh, a strap
-    hanging down the front of the thigh from under the jacket (black webbing, glowing edges, a
-    buckle, eyelets, a metal tip) and a shorter one down the outside over the pocket, a buckled band
-    round the thigh, a chain of silver links hanging across the front of the thigh from the front
-    strap's buckle (chain()), stitched back pockets.
-    The two legs share one texture (the pants' UVs are mirrored): it is painted on the leg whose
-    texels the bake keeps and the other leg wears it mirrored, so every motif is on both legs."""
-    S = 1024
-    b = Bake(glb, JOGGERS, S)
-    cuffs = pick(boundary_segments(b), lambda a, bb, i: max(a[1], bb[1]) < 0.3)
-    d_ankle = b.edge_distance(cuffs)
-    leg_side = np.where(b.cov, np.sign(b.pos[..., 0]), 0)
-    m_legs = leg_side != 0
-    # the leg whose texels the bake kept (the other one shares them, mirrored): the one-off motifs
-    # (the band, the chain) are drawn on it
-    kept = 1 if (leg_side == 1).sum() >= (leg_side == -1).sum() else -1
-    grain = luminance_detail(glb.image("shadow_Pants"), S, 0.5)
-    fine = noise(S, 5, 21, 2)
-    broad = noise(S, 70, 22, 3)
-    col = np.empty((S, S, 3))
-    col[:] = JOGGER_BLACK
-    col *= ((0.84 + 0.22 * broad + 0.08 * fine) * grain)[..., None]
-    glow = np.zeros((S, S))
-    x, y, z = b.pos[..., 0], b.pos[..., 1], b.pos[..., 2]
-    # the cuffs: a ribbed band (it folds inside at the bottom), a lit ring along its top
-    cuff = smooth_band(d_ankle, -1, 0.055, 0.004)
-    col = blend(col, RIB_BLACK * rib(b, x + z, 0.005, 0.22)[..., None], cuff)
-    ring = smooth_band(d_ankle, 0.052, 0.058, 0.0016)
-    col = blend(col, NEON, ring)
-    glow = np.maximum(glow, ring * 0.9)
-    for s in (1, -1):
-        on = leg_side == s
-        k = heads["calf_l" if s > 0 else "calf_r"]
-        # knee seams: two curved lines across the front of the knee
-        for dy in (0.045, -0.035):
-            curve = np.abs((y - (k[1] + dy)) - 6.0 * (x - k[0]) ** 2)
-            line = np.clip(1 - curve / 0.0022, 0, 1) * (z > k[2] + 0.02) * (np.abs(x - k[0]) < 0.065) * on
-            col = col * (1 + 0.8 * line)[..., None]
-        th, r = leg_frame(b, heads, s)
-        # the cargo pocket on the outer thigh: a panel, its flap, stitched edges
-        pa = (th - np.pi / 2) * r / 0.07          # across the pocket, -1..1
-        py = (y - POCKET_Y) / 0.075               # up the pocket, -1..1
-        pocket = on & (np.abs(pa) < 1) & (np.abs(py) < 1)
-        col = blend(col, JOGGER_BLACK * 0.8, pocket * 0.9)
-        edge = on & (((np.abs(np.abs(pa) - 0.93) < 0.05) & (np.abs(py) < 1))
-                     | ((np.abs(np.abs(py) - 0.94) < 0.05) & (np.abs(pa) < 1)))
-        col = col * (1 + 0.9 * edge)[..., None]
-        flap = on & (np.abs(pa) < 1.05) & (py > 0.45) & (py < 1.1)
-        col = blend(col, JOGGER_BLACK * 0.6, flap * 0.95)
-        col = col * (1 + 0.7 * (on & (np.abs(pa) < 1.0) & (np.abs(py - 0.53) < 0.03)))[..., None]
-        if s == kept:
-            # a buckled band round the outer half of the thigh (no glow: the straps carry it)
-            bt = on & (np.abs(y - BAND_Y) < 0.011) & (th > 0.25) & (th < 2.7)
-            col = blend(col, RIB_BLACK * 0.75 * (1 + 0.1 * np.sin(th * r / 0.003 * 2 * np.pi))[..., None], bt)
-            col = col * (1 + 0.6 * (bt & (np.abs(np.abs(y - BAND_Y) - 0.0085) < 0.0014)))[..., None]
-            bk = on & (np.abs(y - BAND_Y) < 0.016) & (np.abs((th - 1.35) * r) < 0.017)
-            bh = on & (np.abs(y - BAND_Y) < 0.0075) & (np.abs((th - 1.35) * r) < 0.009)
-            col = blend(col, SILVER, bk & ~bh)
-            col = blend(col, RIB_BLACK * 0.5, bh)
-        # the hanging strap down the front of the thigh
-        hw = 0.014                                # half its width
-        sa = (th - STRAP_ANGLE) * r / hw          # across the strap, -1..1
-        along = on & (y < 0.95) & (y > STRAP_END)
-        strap = along & (np.abs(sa) < 1)
-        weave = 1 + 0.12 * np.sin(y / 0.003 * 2 * np.pi)
-        col = blend(col, RIB_BLACK * 0.75 * weave[..., None], strap)
-        sedge = along & (np.abs(np.abs(sa) - 0.8) < 0.16)
-        col = blend(col, NEON, sedge)
-        glow = np.maximum(glow, sedge * 0.95)
-        buckle = on & (np.abs(sa) < 1.45) & (np.abs(y - STRAP_BUCKLE) < 0.015)
-        hole = on & (np.abs(sa) < 0.8) & (np.abs(y - STRAP_BUCKLE) < 0.0065)
-        col = blend(col, SILVER, buckle & ~hole)
-        col = blend(col, RIB_BLACK * 0.5, hole)
-        for ey_ in (STRAP_BUCKLE - 0.06, STRAP_BUCKLE - 0.095, STRAP_BUCKLE - 0.13):
-            col = blend(col, SILVER, on & ((sa * hw) ** 2 + (y - ey_) ** 2 < 0.0034 ** 2))
-        col = blend(col, SILVER * 0.9, on & (np.abs(sa) < 1.0) & (y < STRAP_END + 0.016) & (y > STRAP_END - 0.002))
-        # the second strap down the outside of the thigh, over the cargo pocket
-        sa2 = (th - STRAP2_ANGLE) * r / 0.011
-        along2 = on & (y < 0.93) & (y > STRAP2_END)
-        col = blend(col, RIB_BLACK * 0.75 * weave[..., None], along2 & (np.abs(sa2) < 1))
-        sedge2 = along2 & (np.abs(np.abs(sa2) - 0.8) < 0.16)
-        col = blend(col, NEON, sedge2)
-        glow = np.maximum(glow, sedge2 * 0.95)
-        buckle2 = on & (np.abs(sa2) < 1.45) & (np.abs(y - STRAP2_BUCKLE) < 0.013)
-        hole2 = on & (np.abs(sa2) < 0.8) & (np.abs(y - STRAP2_BUCKLE) < 0.0055)
-        col = blend(col, SILVER, buckle2 & ~hole2)
-        col = blend(col, RIB_BLACK * 0.5, hole2)
-        col = blend(col, SILVER * 0.9, on & (np.abs(sa2) < 1.0) & (y < STRAP2_END + 0.014) & (y > STRAP2_END - 0.002))
-        if s == kept:
-            chain_c, chain_g = chain(th, r, y, on)
-            col = col * (1 - 0.5 * chain_g[0])[..., None]            # its shadow on the cloth
-            col = blend(col, chain_c, chain_g[1])
-            glow = np.maximum(glow, chain_g[1] * 0.3)                 # it catches the neon
-    # back pockets: stitched outlines on the seat
-    for s in (1, -1):
-        px = s * 0.085
-        bx = (x - px) / 0.06
-        by_ = (y - 0.90) / 0.065
-        back = m_legs & (z < -0.04) & (b.nrm[..., 2] < -0.3)
-        pk = back & ((np.abs(np.abs(bx) - 1) < 0.045) & (np.abs(by_) < 1) | (np.abs(by_ + 1) < 0.045) & (np.abs(bx) < 1)
-                     | (np.abs(by_ - 0.72) < 0.04) & (np.abs(bx) < 1))
-        col = col * (1 + 0.8 * pk)[..., None]
-    st = stitches(b, b.inside, 3.2, 3.0)
-    col = col * (1 + 0.9 * np.clip(st, 0, 1))[..., None]
+        ax = (el - sh) / np.linalg.norm(el - sh)
+        out = np.cross(ax, AX_Z) * -side
+        out /= np.linalg.norm(out)
+        rel = b.pos - sh
+        t = rel @ ax
+        radial = rel - t[..., None] * ax
+        r = np.linalg.norm(radial, axis=-1)
+        ang = np.arccos(np.clip((radial / np.maximum(r, 1e-9)[..., None]) @ out, -1, 1))
+        on = (t > 0.03) & (t < np.linalg.norm(el - sh) - 0.01) & sleeve & (side * x > 0)
+        lit(smooth_band(ang * r, 0.0045, 0.0085, 0.0012) * on)
+    # lit welt pockets, slanted, on the lower fronts
+    for side in (1, -1):
+        dw = segment_distance_2d(b.pos[..., :2], np.array([side * 0.158, 1.088]), np.array([side * 0.128, 1.192]))
+        lit(smooth_band(dw, -1, 0.0032, 0.001) * (side * x > 0) * (z > 0.0) * (b.nrm[..., 2] > 0.15) * ~sleeve)
+    # the badges: the wolf on the left chest, the claw on the right
+    lines, fill, eyes = wolf_art(256, line=0.055, facet_lines=False)
+    u, v, ok = project(b, np.array([BADGE_X, BADGE_Y, 0.15]), AX_X, AX_Y, AX_Z, BADGE_SIZE, BADGE_SIZE, 0.3)
+    ok &= front & (x > 0.06)
+    col = blend(col, EMBLEM_FILL, sample(fill, u, v) * ok * 0.9)
+    lit(np.maximum(sample(lines, u, v), sample(eyes, u, v)) * ok)
+    claw = claw_art(256)
+    u, v, ok = project(b, np.array([-BADGE_X, BADGE_Y, 0.15]), AX_X, AX_Y, AX_Z, BADGE_SIZE * 0.85,
+                       BADGE_SIZE * 0.85, 0.3)
+    ok &= front & (x < -0.06)
+    lit(sample(claw, u, v) * ok)
+    # the big wolf on the back, the right way round for a viewer behind (right = -x)
+    lines, fill, eyes = wolf_art(768)
+    u, v, ok = project(b, np.array([0.0, 1.27, -0.12]), -AX_X, AX_Y, -AX_Z, 0.25, 0.25, 0.3)
+    ok &= (z < 0.0) & ~sleeve & ~collar
+    col = blend(col, EMBLEM_FILL, sample(fill, u, v) * ok * 0.75)
+    lit(sample(lines, u, v) * ok, 0.9)
+    lit(np.clip(sample(eyes, u, v) * ok * 1.2, 0, 1), 1.0, NEON_CORE)
+    # the collar: ribbed black, its rim lit
+    col = np.where(collar[..., None], RIB_BLACK * rib(b, x + z, 0.005, 0.2)[..., None] * 1.15, col)
+    lit(smooth_band(d_rim, -1, 0.004, 0.0012) * collar)
     glow = np.maximum(glow, ndimage.gaussian_filter(glow, 1.2) * 0.6)
     return b, col, glow
 
 
-def chain(th, r, y, on, n=600):
-    """The chain on one thigh (leg_frame's th, r and the height y per texel): (colour, (shadow,
-    cover)): silver links (the face-on ones lit along their top rim, the cloth showing through
-    their hole), a soft shadow under them. Every texel takes its nearest point on the chain's curve (in metres on the
-    cloth: angle x radius across, height up), so the links follow the thigh."""
-    f = np.linspace(0.0, 1.0, n)
-    (ta, ya), (tb, yb) = CHAIN_A, CHAIN_B
-    tp = ta + (tb - ta) * f
-    yp = ya + (yb - ya) * f - CHAIN_SAG * (1.0 - (2.0 * f - 1.0) ** 2)
-    zone = on & (th > min(ta, tb) - 0.5) & (th < max(ta, tb) + 0.5) & (y > yp.min() - 0.05) & (y < max(ya, yb) + 0.05)
-    rr = float(np.median(r[zone])) if zone.any() else 0.08
-    seg = np.hypot(np.diff(tp) * rr, np.diff(yp))
-    sp = np.concatenate([[0.0], np.cumsum(seg)])               # arc length along the chain (m)
-    tan = np.stack([np.gradient(tp) * rr, np.gradient(yp)], -1)
-    tan /= np.linalg.norm(tan, axis=-1, keepdims=True)
-    up = np.stack([-tan[:, 1], tan[:, 0]], -1)
-    up *= np.sign(up[:, 1:2] + 1e-9)                            # the side away from the ground
-    idx = np.nonzero(zone)
-    tq, rq, yq = th[idx], r[idx], y[idx]
-    best = np.full(len(tq), np.inf)
-    arg = np.zeros(len(tq), np.int64)
-    for i0 in range(0, n, 100):
-        dh = (tq[:, None] - tp[None, i0:i0 + 100]) * rq[:, None]
-        dv = yq[:, None] - yp[None, i0:i0 + 100]
-        d2 = dh * dh + dv * dv
-        k = np.argmin(d2, 1)
-        m = d2[np.arange(len(tq)), k] < best
-        best[m] = d2[np.arange(len(tq)), k][m]
-        arg[m] = i0 + k[m]
-    dh = (tq - tp[arg]) * rq
-    dv = yq - yp[arg]
-    across = dh * up[arg, 0] + dv * up[arg, 1]
-    along_all = sp[arg] + dh * tan[arg, 0] + dv * tan[arg, 1]
-    inside = (along_all > CHAIN_PITCH * 0.5) & (along_all < sp[-1] - CHAIN_PITCH * 0.5)
-    k = np.floor(along_all / CHAIN_PITCH + 0.5)
-    along = along_all - k * CHAIN_PITCH
-    a, w = CHAIN_LINK * 0.5, CHAIN_WIDTH * 0.5
-    oval = (along / a) ** 2 + (across / w) ** 2
-    hole = (along / (a * 0.55)) ** 2 + (across / (w * 0.38)) ** 2
-    face = (k % 2 == 0) & (oval < 1.0) & (hole >= 1.0) & inside    # (the cloth shows through its hole)
-    edge = (k % 2 == 1) & (np.abs(along) < a * 0.92) & (np.abs(across) < w * 0.32) & inside
-    # the shadow: the same shapes a few mm lower, softened
-    sh_across = across + 0.004 * up[arg, 1]
-    sh = ((((along / a) ** 2 + (sh_across / w) ** 2) < 1.15) | ((np.abs(along) < a) & (np.abs(sh_across) < w * 0.45))) & inside
-    lit = np.clip(0.5 + 0.5 * across / w, 0, 1)                 # 0 at the bottom rim, 1 at the top
-    shade = np.where(face, 0.62 + 0.7 * lit ** 2, 0.8 + 0.25 * lit)
-    colq = SILVER[None, :] * shade[:, None]
-    cover = (face | edge).astype(float)
-    S = th.shape[0]
-    col = np.zeros((S, S, 3))
-    cov = np.zeros((S, S))
-    shadow = np.zeros((S, S))
-    col[idx] = colq
-    cov[idx] = cover
-    shadow[idx] = sh.astype(float)
-    shadow = ndimage.gaussian_filter(shadow, 1.0) * (1 - cov)
-    # rings where it hangs: at the buckle and on the cloth
-    for (tt, yy) in (CHAIN_A, CHAIN_B):
-        ring = on & np.isfinite(r) & ((((th - tt) * r) ** 2 + (y - yy) ** 2) < 0.0075 ** 2) \
-            & ((((th - tt) * r) ** 2 + (y - yy) ** 2) > 0.0042 ** 2)
-        col = np.where(ring[..., None], SILVER * 1.1, col)
-        cov = np.maximum(cov, ring)
-    return col, (shadow, cov)
-
-
-# ---------------------------------------------------------------- the hood
-
-def paint_hood(glb, heads):
+def paint_hood(glb, heads, S):
     """The hood lying behind the neck: black cloth, a dark lining, its rim piped in neon. The rim is
     the hood's top edge all round the neck (the crumpled cloth has folds everywhere, so the rim is
     found by place: at each angle round the neck, the hood's highest points)."""
-    S = 512
-    b = Bake(glb, HOOD, S, pad=6)
+    b = Bake(glb, HOOD, S)
     neck = heads["neck_01"]
     rel = b.pos - neck
     theta = np.arctan2(rel[..., 0], rel[..., 2])            # 0: the front, +-pi: the back
@@ -907,64 +657,370 @@ def paint_hood(glb, heads):
     return b, col, glow
 
 
+def paint_jacket_atlas(glb, heads):
+    """The jacket's and the hood's texture: each texel from the piece whose UV island it is in; in the
+    gutters between islands, from the nearer piece's padding."""
+    S = 1024
+    bj, cj, gj = paint_jacket(glb, heads, S)
+    bh, ch, gh = paint_hood(glb, heads, S)
+    use_hood = ndimage.distance_transform_edt(~bh.inside) < ndimage.distance_transform_edt(~bj.inside)
+    return bj, np.where(use_hood[..., None], ch, cj), np.where(use_hood, gh, gj)
+
+
+# ---------------------------------------------------------------- the tee
+
+def paint_tee(glb):
+    """Black jersey with the big wolf head (the game's wolf mark in neon lines, its eyes lit) and a
+    claw mark under it; under the tee's own hem the white undershirt, down to the belt; a thin silver
+    chain round the neck with a fang pendant."""
+    S = 512
+    b = Bake(glb, TEE, S, pad=6)
+    x, y, z = b.pos[..., 0], b.pos[..., 1], b.pos[..., 2]
+    col = np.empty((S, S, 3))
+    col[:] = TEE_BLACK
+    col *= (0.9 + 0.18 * noise(S, 6, 71, 2))[..., None]
+    glow = np.zeros((S, S))
+    # the white undershirt under the black tee's hem (a straight hem, level all round), the hem's
+    # shadow on it
+    hem = np.full_like(y, TEE_WHITE_Y)
+    white = smooth_band(hem - y, 0.0, 1.0, 0.0015)
+    col = blend(col, WHITE * (0.93 + 0.07 * noise(S, 4, 72, 2))[..., None], white)
+    col = col * (1 - 0.45 * smooth_band(hem - y, 0.0, 0.007, 0.003))[..., None]
+    front = (z > 0.02) & (b.nrm[..., 2] > 0.2)
+    # the wolf head
+    lines, fill, eyes = wolf_art(768, line=0.03)
+    u, v, ok = project(b, TEE_WOLF_C, AX_X, AX_Y, AX_Z, TEE_WOLF_BOX, TEE_WOLF_BOX, 0.3)
+    ok &= front
+    ln, fl, ey = (sample(a, u, v) * ok for a in (lines, fill, eyes))
+    col = blend(col, EMBLEM_FILL, fl * 0.85)
+    col = blend(col, NEON, ln)
+    col = blend(col, NEON_CORE, np.clip(ey * 1.2, 0, 1))
+    glow = np.maximum.reduce([glow, ln, ey, fl * 0.1])
+    # the claw mark under it
+    claw = claw_art(256)
+    u, v, ok = project(b, TEE_CLAW_C, AX_X, AX_Y, AX_Z, 0.05, 0.05, 0.3)
+    cl = sample(claw, u, v) * ok * front
+    col = blend(col, NEON, cl)
+    glow = np.maximum(glow, cl * 0.9)
+    # the chain round the neck and its fang pendant
+    yc = 1.418 + 0.088 * (x / 0.062) ** 2
+    near = front & (np.abs(x) < 0.064)
+    k = np.floor(x / 0.0045)
+    link = near & (np.abs(y - yc) < np.where(k % 2 == 0, 0.0017, 0.0010))
+    col = blend(col, TEE_BLACK * 0.4, near & (np.abs(y - yc + 0.0025) < 0.0015))      # its shadow
+    col = blend(col, SILVER * (1.0 + 0.25 * np.sin(x / 0.0045 * np.pi))[..., None], link)
+    fang = front & (np.abs(x) < 0.0075 * np.clip((y - 1.392) / 0.026, 0, 1)) & (y < 1.418) & (y > 1.392)
+    col = blend(col, SILVER * 1.1, fang)
+    col = blend(col, NEON, front & (np.hypot(x, y - 1.411) < 0.0022))
+    glow = np.maximum(glow, front & (np.hypot(x, y - 1.411) < 0.0022))
+    st = stitches(b, b.inside, 2.5, 2.5)
+    col = col * (1 + 0.5 * np.clip(st, 0, 1))[..., None]
+    glow = np.maximum(glow, ndimage.gaussian_filter(glow.astype(float), 1.0) * 0.6)
+    return b, col, glow
+
+
+# ---------------------------------------------------------------- the gear
+
+def paint_gear():
+    """The gear's texture, by the UV rectangles stage B laid its parts out in (CFG.WOLF_GEAR_UV)."""
+    S = 512
+    col = np.zeros((S, S, 3))
+    glow = np.zeros((S, S))
+    used = np.zeros((S, S), bool)
+    rows, cols_ = np.mgrid[0:S, 0:S]
+    v_img = 1.0 - (rows + 0.5) / S
+    u_img = (cols_ + 0.5) / S
+
+    def rect(name):
+        u0, v0, u1, v1 = CFG.WOLF_GEAR_UV[name]
+        m = (u_img >= u0) & (u_img <= u1) & (v_img >= v0) & (v_img <= v1)
+        return m, (u_img - u0) / (u1 - u0), (v_img - v0) / (v1 - v0), (u1 - u0, v1 - v0)
+
+    def put(m, c, g=0.0):
+        nonlocal col, glow, used
+        col = np.where(m[..., None], c, col)
+        glow = np.where(m, g, glow)
+        used |= m
+
+    grain = (0.9 + 0.2 * noise(S, 3, 81, 2))[..., None]
+    # the belt: black leather, stitched along both edges, three holes behind the buckle
+    m, uu, vv, (du, dv) = rect("belt")
+    c = np.empty((S, S, 3))
+    c[:] = np.array([0.055, 0.057, 0.064])
+    c = c * grain
+    stitch = ((np.abs(vv - 0.16) < 0.04) | (np.abs(vv - 0.84) < 0.04)) & (np.sin(uu * 240 * np.pi) > 0)
+    c = blend(c, np.array([0.30, 0.31, 0.34]), stitch)
+    for hu in (0.955, 0.972, 0.989):
+        c = blend(c, np.array([0.01, 0.01, 0.012]), (np.abs(uu - hu) < 0.0035) & (np.abs(vv - 0.5) < 0.13))
+    put(m, c)
+    m, uu, vv, _ = rect("belt_edge")
+    put(m, np.array([0.04, 0.042, 0.048]))
+    # the buckle: a silver frame, black inside, our wolf mark lit
+    m, uu, vv, _ = rect("buckle")
+    frame = (np.minimum.reduce([uu, 1 - uu, vv, 1 - vv]) < 0.14)
+    lines, fill, eyes = wolf_art(256, line=0.06, facet_lines=False)
+    au, av = (uu - 0.5) / 0.62 + 0.5, (0.5 - vv) / 0.62 + 0.5
+    mark = np.maximum(sample(lines, au, av), sample(eyes, au, av)) * (~frame)
+    c = np.where(frame[..., None], SILVER * (0.9 + 0.2 * vv)[..., None], np.array([0.03, 0.032, 0.036]))
+    c = blend(c, NEON, mark)
+    put(m, c, 0.0)
+    glow = np.where(m, mark, glow)
+    m, _, vv, _ = rect("buckle_side")
+    put(m, GUNMETAL * 1.2)
+    # the wrist bands: black, a lit stripe round the middle in segments
+    for side in ("l", "r"):
+        m, uu, vv, _ = rect("band_" + side)
+        seg = (np.abs(vv - 0.5) < 0.2) & (((uu * 14) % 1.0) < 0.86)
+        c = np.empty((S, S, 3))
+        c[:] = np.array([0.04, 0.042, 0.048])
+        c = blend(c, NEON * 0.9 + NEON_CORE * 0.1, seg)
+        put(m, c)
+        glow = np.where(m, seg * 1.0, glow)
+    m, _, _, _ = rect("band_edge")
+    put(m, np.array([0.05, 0.052, 0.058]))
+    # the watch: a silver bezel, a lit ring, two hands
+    m, uu, vv, _ = rect("watch")
+    r = np.hypot(uu - 0.5, vv - 0.5)
+    c = np.empty((S, S, 3))
+    c[:] = np.array([0.03, 0.032, 0.036])
+    c = blend(c, SILVER * 0.8, (r > 0.40) & (r < 0.5))
+    ring = (r > 0.31) & (r < 0.37)
+    c = blend(c, NEON, ring)
+    hands = ((np.abs(uu - 0.5) < 0.03) & (vv > 0.5) & (vv < 0.78)) | ((np.abs(vv - 0.5) < 0.03) & (uu > 0.5) & (uu < 0.7))
+    c = blend(c, NEON_CORE, hands)
+    put(m, c)
+    glow = np.where(m, ring * 1.0 + hands * 0.8, glow)
+    m, _, _, _ = rect("watch_side")
+    put(m, GUNMETAL)
+    # the straps (their rectangle holds STRAP_V_LEN m of strap, v0 at the free end): black webbing,
+    # a metal tip; the wide one studded between lit edges, the tab with one lit line down its middle,
+    # the long ones lit along both edges
+    for k, look in enumerate(("studs", "line", "edges")):
+        m, uu, vv, (du, dv) = rect("strap%d" % k)
+        c = np.empty((S, S, 3))
+        c[:] = RIB_BLACK * 1.25
+        c = c * (1 + 0.12 * np.sin(vv * 160 * np.pi))[..., None]
+        if look == "line":
+            lit = np.abs(uu - 0.5) < 0.09
+        else:
+            lit = (np.abs(uu - 0.12) < 0.07) | (np.abs(uu - 0.88) < 0.07)
+        c = blend(c, NEON, lit)
+        studs = np.zeros_like(uu, bool)
+        if look == "studs":
+            for sv in np.arange(0.07, 1.0, 0.075):
+                studs |= np.hypot((uu - 0.5) * du, (vv - sv) * dv) < 0.0105
+            c = blend(c, NEON_CORE * 0.7 + NEON * 0.3, studs)
+        tip = vv < 0.035
+        c = blend(c, SILVER * 0.85, tip)
+        put(m, c)
+        glow = np.where(m, np.maximum(lit * 0.95, studs * 1.0) * ~tip, glow)
+    # the straps round the left thigh: webbing with a lit line round the middle
+    m, uu, vv, _ = rect("legband")
+    c = np.empty((S, S, 3))
+    c[:] = RIB_BLACK * 1.25
+    lit = np.abs(vv - 0.5) < 0.16
+    c = blend(c, NEON, lit)
+    put(m, c)
+    glow = np.where(m, lit * 0.9, glow)
+    # the strap buckles: a silver frame round a lit bar
+    m, uu, vv, _ = rect("sbuckle")
+    frame = np.minimum.reduce([uu, 1 - uu, vv, 1 - vv]) < 0.2
+    bar = (np.abs(vv - 0.5) < 0.12) & (np.abs(uu - 0.5) < 0.3)
+    c = np.where(frame[..., None], SILVER * (0.85 + 0.25 * vv)[..., None], np.array([0.03, 0.032, 0.036]))
+    c = blend(c, NEON_CORE * 0.4 + NEON * 0.6, bar)
+    put(m, c)
+    glow = np.where(m, bar * 0.9, glow)
+    m, _, _, _ = rect("metal")
+    put(m, GUNMETAL * 1.3)
+    # the cargo pocket: the joggers' black, stitched round, a small lit tag; its flap stitched, lit
+    # along its lower edge, a silver snap
+    for part in ("pocket", "flap"):
+        m, uu, vv, (du, dv) = rect(part)
+        c = np.empty((S, S, 3))
+        c[:] = JOGGER_BLACK * 0.92
+        c = c * grain
+        inset = np.minimum(np.minimum(uu, 1 - uu) * du, np.minimum(vv, 1 - vv) * dv)
+        st = (np.abs(inset - 0.012) < 0.0025) & (np.sin((uu * du + vv * dv) * 900) > 0)
+        c = blend(c, np.array([0.34, 0.35, 0.38]), st)
+        g_ = np.zeros_like(uu)
+        if part == "pocket":
+            tag = (np.abs(uu - 0.3) < 0.14) & (np.abs(vv - 0.72) < 0.05)
+            c = blend(c, NEON, tag)
+            g_ = tag * 1.0
+        else:
+            lit = (vv > 0.1) & (vv < 0.2) & (uu > 0.06) & (uu < 0.94)
+            snap = np.hypot((uu - 0.5) * du, (vv - 0.48) * dv) < 0.016
+            c = blend(c, NEON, lit)
+            c = blend(c, SILVER, snap)
+            g_ = lit * 0.95
+        put(m, c)
+        glow = np.where(m, g_, glow)
+    m, _, _, _ = rect("pocket_side")
+    put(m, JOGGER_BLACK * 0.6)
+    # the chain: silver links, round and flat in turn
+    m, uu, vv, (du, dv) = rect("chain")
+    n_links = 30
+    t = vv * n_links
+    k_ = np.floor(t)
+    f = t - k_
+    ring_ = np.where(k_ % 2 == 0, np.abs(np.sin(f * np.pi)) > 0.35, np.abs(uu - 0.5) < 0.5)
+    c = np.where(ring_[..., None], SILVER * (0.75 + 0.35 * np.abs(np.sin(uu * 4 * np.pi)))[..., None],
+                 np.array([0.12, 0.125, 0.135]))
+    put(m, c)
+    # the gutters: each texel outside the parts takes its nearest part's colour (no black at mip levels)
+    _, (iy, ix) = ndimage.distance_transform_edt(~used, return_indices=True)
+    col = col[iy, ix]
+    glow = glow[iy, ix]
+    glow = np.maximum(glow, ndimage.gaussian_filter(glow, 1.0) * 0.5)
+    return col, glow
+
+
+# ---------------------------------------------------------------- the joggers
+
+def leg_frame(b, heads, s):
+    """Per texel, round the thigh of side s (+1 left, -1 right): (theta, r): the angle round the
+    leg (0 = the front, +pi/2 = the outer side) and the distance from the hip-to-knee axis."""
+    a0 = heads["thigh_l" if s > 0 else "thigh_r"]
+    a1 = heads["calf_l" if s > 0 else "calf_r"]
+    ax = (a1 - a0) / np.linalg.norm(a1 - a0)
+    fwd = AX_Z - (AX_Z @ ax) * ax
+    fwd /= np.linalg.norm(fwd)
+    out = AX_X * s
+    out = out - (out @ ax) * ax - (out @ fwd) * fwd
+    out /= np.linalg.norm(out)
+    rel = b.pos - a0
+    radial = rel - (rel @ ax)[..., None] * ax
+    return np.arctan2(radial @ out, radial @ fwd), np.linalg.norm(radial, axis=-1)
+
+
+def paint_joggers(glb, heads):
+    """Black cargo joggers (the cargo pants eased at the thighs and tapered by the pipeline; the
+    straps, the belt and the chain are the gear's): ribbed cuffs gathered on the high-tops with a lit
+    ring, knee seams, a cargo pocket with its flap on each outer thigh, stitched back pockets. The two
+    legs share one texture (the pants' UVs are mirrored), so every motif is on both legs."""
+    S = 1024
+    b = Bake(glb, JOGGERS, S)
+    cuffs = pick(boundary_segments(b), lambda a, bb, i: max(a[1], bb[1]) < 0.3)
+    d_ankle = b.edge_distance(cuffs)
+    leg_side = np.where(b.cov, np.sign(b.pos[..., 0]), 0)
+    m_legs = leg_side != 0
+    grain = luminance_detail(glb.image("shadow_Pants"), S, 0.5)
+    col = np.empty((S, S, 3))
+    col[:] = JOGGER_BLACK
+    col *= ((0.84 + 0.22 * noise(S, 70, 22, 3) + 0.08 * noise(S, 5, 21, 2)) * grain)[..., None]
+    glow = np.zeros((S, S))
+    x, y, z = b.pos[..., 0], b.pos[..., 1], b.pos[..., 2]
+    # the cuffs: a ribbed band gathered on the shoes (it folds inside at the bottom), a lit ring
+    cuff = smooth_band(d_ankle, -1, 0.055, 0.004)
+    col = blend(col, RIB_BLACK * rib(b, x + z, 0.005, 0.22)[..., None], cuff)
+    ring = smooth_band(d_ankle, 0.052, 0.058, 0.0016)
+    col = blend(col, NEON, ring)
+    glow = np.maximum(glow, ring * 0.9)
+    # the gathers over the cuff: soft folds
+    gath = smooth_band(d_ankle, 0.055, 0.11, 0.01) * (1 + 0.5 * np.sin((x + z) / 0.012 * 2 * np.pi))
+    col = col * (1 - 0.12 * np.clip(gath, 0, 1.5))[..., None]
+    for s in (1, -1):
+        on = leg_side == s
+        k = heads["calf_l" if s > 0 else "calf_r"]
+        # knee seams: two curved lines across the front of the knee
+        for dy in (0.045, -0.035):
+            curve = np.abs((y - (k[1] + dy)) - 6.0 * (x - k[0]) ** 2)
+            line = np.clip(1 - curve / 0.0022, 0, 1) * (z > k[2] + 0.02) * (np.abs(x - k[0]) < 0.065) * on
+            col = col * (1 + 0.8 * line)[..., None]
+        th, r = leg_frame(b, heads, s)
+        # the cargo pocket on the outer thigh: a panel, its flap, stitched edges
+        pa = (th - np.pi / 2) * r / 0.07          # across the pocket, -1..1
+        py = (y - POCKET_Y) / 0.075               # up the pocket, -1..1
+        pocket = on & (np.abs(pa) < 1) & (np.abs(py) < 1)
+        col = blend(col, JOGGER_BLACK * 0.8, pocket * 0.9)
+        edge = on & (((np.abs(np.abs(pa) - 0.93) < 0.05) & (np.abs(py) < 1))
+                     | ((np.abs(np.abs(py) - 0.94) < 0.05) & (np.abs(pa) < 1)))
+        col = col * (1 + 0.9 * edge)[..., None]
+        flap = on & (np.abs(pa) < 1.05) & (py > 0.45) & (py < 1.1)
+        col = blend(col, JOGGER_BLACK * 0.6, flap * 0.95)
+        col = col * (1 + 0.7 * (on & (np.abs(pa) < 1.0) & (np.abs(py - 0.53) < 0.03)))[..., None]
+    # back pockets: stitched outlines on the seat
+    for s in (1, -1):
+        px = s * 0.085
+        bx = (x - px) / 0.06
+        by_ = (y - 0.90) / 0.065
+        back = m_legs & (z < -0.04) & (b.nrm[..., 2] < -0.3)
+        pk = back & ((np.abs(np.abs(bx) - 1) < 0.045) & (np.abs(by_) < 1) | (np.abs(by_ + 1) < 0.045) & (np.abs(bx) < 1)
+                     | (np.abs(by_ - 0.72) < 0.04) & (np.abs(bx) < 1))
+        col = col * (1 + 0.8 * pk)[..., None]
+    st = stitches(b, b.inside, 3.2, 3.0)
+    col = col * (1 + 0.9 * np.clip(st, 0, 1))[..., None]
+    glow = np.maximum(glow, ndimage.gaussian_filter(glow, 1.2) * 0.6)
+    return b, col, glow
+
+
 # ---------------------------------------------------------------- the mask
 
+# NIGHT ALPHA's own mask (stage B: a fitted panel from the nose bridge to under the chin, its middle
+# a seam; the ear loops in a strip under the panel's UVs): the art's box on its front (rest pose,
+# glTF: centre, width = height, m), the grin across its lower half.
+MASK_ART_C = np.array([0.0, 1.595, 0.17])
+MASK_ART_SIZE = 0.15
+
+
 def paint_mask(glb):
+    """Black cloth, its centre seam stitched; a grin of fangs in neon across the lower half (over the
+    mouth); the ear loops plain black."""
     S = 256
     b = Bake(glb, MASK, S, pad=6)
     col = np.zeros((S, S, 3))
     col[:] = np.array([0.05, 0.052, 0.06])
     col *= (0.9 + 0.2 * noise(S, 4, 31, 2))[..., None]
-    # the wolf muzzle in line art, drawn on the mask's front (x -0.07..0.07, y 1.545..1.69)
+    x = b.pos[..., 0]
+    front = b.cov & (b.pos[..., 2] > 0.06)
+    # the seam down the middle: a dark fold with a stitched highlight each side
+    col = col * (1 - 0.45 * np.clip(1 - np.abs(x) / 0.0012, 0, 1) * front)[..., None]
+    stitch = front & (np.abs(np.abs(x) - 0.0032) < 0.0007) & (np.sin(b.pos[..., 1] / 0.004 * 2 * np.pi) > 0)
+    col = col * (1 + 0.9 * stitch)[..., None]
     art = mask_art(512)
-    u, v, ok = project(b, np.array([0.0, 1.615, 0.17]), np.array([1.0, 0, 0]), np.array([0, 1.0, 0]),
-                       np.array([0, 0, 1.0]), 0.135, 0.135, 0.05)
-    ok &= b.pos[..., 2] > 0.06
-    ln = sample(art, u, v) * ok
+    u, v, ok = project(b, MASK_ART_C, AX_X, AX_Y, AX_Z, MASK_ART_SIZE, MASK_ART_SIZE, 0.05)
+    ln = sample(art, u, v) * ok * front
     col = blend(col, NEON, ln)
-    # the straps (ear loops): black with a thin lit edge where they leave the mask
+    col = blend(col, NEON_CORE, np.clip(ln * 1.6 - 0.9, 0, 1))
     glow = np.maximum(ln, ndimage.gaussian_filter(ln, 1.0) * 0.6)
     return b, col, glow
 
 
 def mask_art(res):
-    """Our wolf muzzle: the nose pad, the bridge and the snout's outline, the lips' W with two
-    fangs, whisker dots. Unit box over the mask's front, y down."""
+    """Our grin of fangs: a wide smile (its corners turned up) outlined in neon, a zigzag of sharp
+    teeth from corner to corner between its lips, the two canines longest. Unit box over the mask's
+    front (MASK_ART_C, MASK_ART_SIZE), u across from his right, v down: the mouth's middle at v 0.6
+    (rest height 1.58 m)."""
     S = res * 4
     im = Image.new("L", (S, S), 0)
     d = ImageDraw.Draw(im)
 
     def p(x, y):
         return (x * S, y * S)
-    w = int(0.022 * S)
-    # nose pad (an inverted rounded triangle) high on the bridge
-    d.polygon([p(0.40, 0.26), p(0.60, 0.26), p(0.555, 0.335), p(0.50, 0.36), p(0.445, 0.335)], fill=255)
-    # the bridge: two lines rising from the nose to the top edge
-    d.line([p(0.43, 0.26), p(0.40, 0.08)], fill=255, width=int(w * 0.8))
-    d.line([p(0.57, 0.26), p(0.60, 0.08)], fill=255, width=int(w * 0.8))
-    # philtrum down to the lips
-    d.line([p(0.50, 0.36), p(0.50, 0.49)], fill=255, width=w)
-    # the lips: a wide W, corners turned up
-    d.line([p(0.17, 0.43), p(0.28, 0.52), p(0.40, 0.535), p(0.50, 0.49), p(0.60, 0.535), p(0.72, 0.52), p(0.83, 0.43)],
-           fill=255, width=w, joint="curve")
-    # fangs from the upper lip
-    for s in (-1, 1):
-        x0 = 0.5 + s * 0.135
-        d.polygon([p(x0 - 0.035, 0.528), p(x0 + 0.035, 0.528), p(x0 + s * 0.012, 0.66)], fill=255)
-    # small teeth between them
-    for x0 in (0.44, 0.50, 0.56):
-        d.polygon([p(x0 - 0.018, 0.515), p(x0 + 0.018, 0.515), p(x0, 0.575)], fill=200)
-    # the snout's outline from the bridge out to the cheeks
-    d.line([p(0.40, 0.10), p(0.24, 0.24), p(0.12, 0.40)], fill=255, width=int(w * 0.8), joint="curve")
-    d.line([p(0.60, 0.10), p(0.76, 0.24), p(0.88, 0.40)], fill=255, width=int(w * 0.8), joint="curve")
-    # the chin's chevron
-    d.line([p(0.34, 0.72), p(0.50, 0.80), p(0.66, 0.72)], fill=230, width=int(w * 0.75), joint="curve")
-    # whisker dots
-    for s in (-1, 1):
-        for (x0, y0) in ((0.30, 0.36), (0.25, 0.40), (0.33, 0.42)):
-            cx = 0.5 + s * (0.5 - x0)
-            r = 0.014
-            d.ellipse([p(cx - r, y0 - r), p(cx + r, y0 + r)], fill=220)
+    w = int(0.028 * S)
+    us = np.linspace(0.13, 0.87, 41)
+    t = (us - 0.5) / 0.37                                   # -1..1 across
+    upper = 0.47 + 0.05 * (1 - t * t)                       # the upper lip: its corners up
+    lower = 0.47 + 0.23 * (1 - t * t) ** 0.8                # the lower lip: a deep smile
+    d.line([p(u, v) for u, v in zip(us, upper)], fill=255, width=w, joint="curve")
+    d.line([p(u, v) for u, v in zip(us, lower)], fill=255, width=w, joint="curve")
+    # the teeth: from the corners, alternately down from the upper lip and up from the lower one
+    tips = np.linspace(0.13, 0.87, 10)
+    zz = []
+    for k, u in enumerate(tips):
+        tt = (u - 0.5) / 0.37
+        up_v = 0.47 + 0.05 * (1 - tt * tt)
+        lo_v = 0.47 + 0.23 * (1 - tt * tt) ** 0.8
+        zz.append(p(u, up_v if k % 2 == 0 else lo_v))
+    d.line(zz, fill=255, width=int(w * 0.85), joint="curve")
+    for k in (3, 6):                                         # the canines: filled fangs from the upper lip
+        u = (tips[k - 1] + tips[k]) / 2
+        tt = (u - 0.5) / 0.37
+        top = 0.47 + 0.05 * (1 - tt * tt)
+        d.polygon([p(u - 0.035, top), p(u + 0.035, top), p(u, top + 0.15)], fill=255)
+    for q in (0.13, 0.87):
+        r = w / S * 0.5
+        d.ellipse([p(q - r, 0.47 - r), p(q + r, 0.47 + r)], fill=255)
     return np.asarray(im.resize((res, res), Image.LANCZOS), float) / 255.0
 
 
@@ -984,30 +1040,47 @@ def paint_gloves(glb, heads):
     alpha = np.where(tips > 0.5, 0.0, 1.0)
     roll = (tips > 0.32) & (tips <= 0.5)
     col = blend(col, RIB_BLACK * 0.8, roll)
-    # wrist band: a glowing strap round the cuff with a silver stud
+    # the cuff (under the gear's wrist band) ribbed; on the back of each hand a lit hexagon, a lit
+    # line over the knuckles (the back of the hand: away from the palm, palm = the hand's axis x its
+    # thumb side for the left hand)
     glow = np.zeros((S, S))
-    for side, hand, fore in ((1, "hand_l", "lowerarm_l"), (-1, "hand_r", "lowerarm_r")):
-        h, f = heads[hand], heads[fore]
+    for side, sfx in ((1, "l"), (-1, "r")):
+        h, f = heads["hand_" + sfx], heads["lowerarm_" + sfx]
         ax = (h - f) / np.linalg.norm(h - f)
         t = (b.pos - h) @ ax                 # metres past the wrist toward the fingers
         on = b.cov & (side * b.pos[..., 0] > 0)
-        # (the glove's cuff opens 1.3 cm up the forearm from the wrist)
-        band = on & (t < 0.024)
-        col = blend(col, RIB_BLACK, band)
-        lines = on & ((np.abs(t + 0.0085) < 0.0026) | (np.abs(t - 0.0175) < 0.0026))
-        col = blend(col, NEON, lines)
-        glow = np.maximum(glow, lines * 1.0)
+        col = blend(col, RIB_BLACK, on & (t < 0.024))
+        mid = heads["middle_01_" + sfx]
+        a_h = (mid - h) / np.linalg.norm(mid - h)
+        thumb_side = heads["index_01_" + sfx] - heads["pinky_01_" + sfx]
+        palm = np.cross(a_h, thumb_side / np.linalg.norm(thumb_side)) * side
+        back = -palm - a_h * float(-palm @ a_h)
+        back /= np.linalg.norm(back)
+        across = np.cross(back, a_h)
+        c = h + a_h * 0.045
+        rel = b.pos - c
+        pu, pv = rel @ across, rel @ a_h
+        top = on & ((b.nrm @ back) > 0.35) & ((rel @ back) > -0.01)
+        hexd = np.maximum.reduce([np.abs(pu) * 0.866 + np.abs(pv) * 0.5, np.abs(pv)])
+        hexl = top & (np.abs(hexd - 0.0105) < 0.0018)
+        col = blend(col, NEON, hexl)
+        knuck = top & (np.abs(pv - 0.072) < 0.0022) & (np.abs(pu) < 0.03)
+        col = blend(col, NEON, knuck)
+        glow = np.maximum(glow, np.maximum(hexl, knuck) * 1.0)
     glow = np.maximum(glow, ndimage.gaussian_filter(glow, 1.0) * 0.6)
     return b, col, glow, alpha
 
 
 def paint_shoes(glb):
-    """Black and white high-tops (the sneakers' sock grown by the pipeline into a padded shaft flush
-    with the shoe's collar; the joggers' cuffs cover its top): a black upper and shaft; a white toe
-    cap, white side panels along the bottom of the shoe rising toward the heel and a white heel
-    counter; white laces criss-crossed between silver eyelets on a dark tongue up the front; on
-    each outer ankle a black disc with the game's wolf mark in neon (the mark faces front, so it
-    reads the same on both feet, whose UVs are mirrored); a white rim over a midsole lit blue all
+    """Black high-tops with white accents as in the concept (the sneakers' sock grown by the pipeline
+    into a padded shaft flush with the shoe's collar; the joggers' cuffs gathered on its top): a
+    black toe box, vamp, sides and shaft; round the shaft's top, just under the cuffs, a padded white
+    rim (SHOE_RIM_Y up) with a lit seam under it; a white panel low on the foot's back half, round the
+    heel (our own cut: its front edge slanted back with two fang notches, its top rising toward the
+    heel), a black heel tab on it; white laces criss-crossed between silver eyelets on a black tongue
+    up the front; on
+    each outer ankle a black disc with the game's wolf mark in neon (the mark faces front, so it reads
+    the same on both feet, whose UVs are mirrored); a thick white midsole over a sole lit blue all
     round (the outfit's signature from afar), a dark outsole with lit tread."""
     S = 512
     b = Bake(glb, SHOES, S, pad=6)
@@ -1022,28 +1095,41 @@ def paint_shoes(glb):
     col[:] = black                                                # black upper and shaft
     col *= base[..., None]
     white = WHITE * base[..., None]
-    # white toe cap; white side panels along the bottom (their top edge rises from the toe cap to
-    # the heel, a soft curve); a white heel counter
-    col = blend(col, white, (z > 0.15) & (y < 0.075) & (y > 0.026))
-    panel_top = np.interp(z, [-0.06, 0.02, 0.15], [0.072, 0.062, 0.045])
-    sides = (np.abs(nx) > 0.3) & (y > 0.026)
-    col = blend(col, white, sides * smooth_band(panel_top - y, 0.0, 1.0, 0.0015))
-    col = blend(col, white, (nz < -0.45) & (y < 0.085) & (y > 0.026))
-    # the tongue up the front of the foot and the shaft, laces criss-crossed between eyelets
+    # the white panel low on the foot's back half, round the heel (our own cut: its front edge slanted
+    # back with two fang notches, its top rising toward the heel, under the shoe's own collar), its
+    # edges stitched; a black heel tab on it
+    notch = 0.007 * np.abs(((y - 0.046) / 0.022) % 1.0 - 0.5) * 2
+    z_front = 0.085 - (y - 0.04) * 0.55 - notch                   # its front edge, slanted back
+    y_top = 0.07 + np.clip(0.05 - z, 0.0, 0.12) * 0.16            # its top edge, rising toward the heel
+    panel = (y > 0.04) & (y < y_top) & (z < z_front)
+    col = blend(col, white, panel)
+    edge = (y > 0.04) & (((np.abs(z - z_front) < 0.0018) & (y < y_top)) | ((np.abs(y - y_top) < 0.0015) & (z < z_front)))
+    col = col * (1 - 0.35 * edge)[..., None]
+    col = blend(col, black * base[..., None], (nz < -0.5) & (y < 0.105) & (y > 0.04) & (np.abs(x - cx) < 0.01))
+    # the tongue up the front of the foot and the shaft, laces criss-crossed between eyelets (up to
+    # the rim)
     u = (x - cx) / 0.013                                          # across the lacing, eyelets at +-1.2
     v = (y - 0.072) / 0.0125                                      # up it, an eyelet row per unit
-    front = (nz > 0.35) & (y > 0.068) & (y < 0.2)
-    col = blend(col, np.array([0.05, 0.052, 0.06]), front & (np.abs(u) < 1.45))
+    front = (nz > 0.35) & (y > 0.068) & (y < SHOE_RIM_Y)
+    col = blend(col, np.array([0.045, 0.047, 0.054]) * base[..., None], front & (np.abs(u) < 1.45))
     col = col * (1 + 0.5 * (front & (np.abs(np.abs(u) - 1.45) < 0.08)))[..., None]   # the tongue's edge
     lace = np.zeros_like(u)
     for k_ in (1, -1):
         dv = np.abs(((v - (1 + k_ * u) / 2) + 0.5) % 1 - 0.5)
         lace = np.maximum(lace, np.clip(1 - dv / 0.14, 0, 1) * (np.abs(u) < 1.15))
-    lace *= front & (v > 0.0) & (v < 10.2)
+    v_top = (SHOE_RIM_Y - 0.006 - 0.072) / 0.0125
+    lace *= front & (v > 0.0) & (v < v_top)
     col = blend(col, WHITE * 0.95 * (0.82 + 0.18 * np.clip(lace * 1.6, 0, 1))[..., None], np.clip(lace * 2.2, 0, 1))
     eye_d = np.hypot((np.abs(u) - 1.2) * 0.013, (v - np.round(v)) * 0.0125)
-    eyelets = front & (v > -0.2) & (v < 10.4) & (np.abs(u) < 1.4)
+    eyelets = front & (v > -0.2) & (v < v_top + 0.2) & (np.abs(u) < 1.4)
     col = blend(col, SILVER, eyelets & (eye_d < 0.0022) & (eye_d > 0.0009))
+    # the padded white rim round the shaft's top (the cuffs cover it a little higher up; its lower
+    # edge rolled, so shaded), the lit seam under it
+    rim_ = smooth_band(y - SHOE_RIM_Y, 0.0, 1.0, 0.0012)
+    roll = 0.8 + 0.2 * smooth_band(y - SHOE_RIM_Y, 0.004, 1.0, 0.003)
+    col = blend(col, white * roll[..., None], rim_)
+    seam = np.abs(y - SHOE_RIM_Y + 0.0035) < 0.0015
+    col = blend(col, NEON, seam)
     # the outer ankle: a black disc, a lit ring round it, the wolf mark in neon inside
     lines, _, eyes = wolf_art(256, line=0.05, facet_lines=False)
     disc_glow = np.zeros((S, S))
@@ -1059,9 +1145,9 @@ def paint_shoes(glb):
         mark = np.maximum(sample(lines, u_, v_), sample(eyes, u_, v_)) * ok
         col = blend(col, NEON, mark)
         disc_glow = np.maximum(disc_glow, np.maximum(mark, ring * 0.8))
-    # a white rim over the midsole, the midsole lit blue, a dark outsole with lit tread
-    rim = (y <= 0.031) & (y > 0.0245)
-    col = blend(col, WHITE * 0.95, rim)
+    # a thick white midsole over the sole lit blue, a dark outsole with lit tread
+    midsole = (y <= 0.040) & (y > 0.0245)
+    col = blend(col, WHITE * 0.95 * (0.9 + 0.1 * base)[..., None], midsole)
     mid = (y <= 0.0245) & (y > 0.005)
     lit = NEON * 0.85 + NEON_CORE * 0.15 * np.clip(1 - np.abs(y - 0.015) / 0.008, 0, 1)[..., None]
     col = blend(col, lit, mid)
@@ -1069,7 +1155,7 @@ def paint_shoes(glb):
     col = blend(col, np.array([0.06, 0.065, 0.075]), sole)
     tread = sole & (np.sin(z / 0.012 * 2 * np.pi) > 0.6)
     col = blend(col, NEON * 0.85, tread)
-    glow = np.clip(np.maximum.reduce([mid * 1.0, tread * 0.7, disc_glow]), 0, 1)
+    glow = np.clip(np.maximum.reduce([mid * 1.0, tread * 0.7, disc_glow, seam * 0.8]), 0, 1)
     glow = np.maximum(glow, ndimage.gaussian_filter(glow, 1.0) * 0.6)
     return b, col, glow
 
@@ -1080,7 +1166,7 @@ def update_manifest(skins):
     path = os.path.join(CHAR, "manifest.json")
     m = json.load(open(path))
     tri = {x["name"]: x["triangles"] for x in m["meshes"]}
-    meshes = [JACKET, HOOD, JOGGERS, SHOES, MASK, GLOVES]
+    meshes = [JACKET, TEE, HOOD, JOGGERS, SHOES, GEAR, MASK, GLOVES]
     base = m.get("triangles_body_head_hair_face", 0)
     entry = {
         "id": BUNDLE, "display_name": NAME, "meshes": meshes, "hide": HIDE, "skins": skins,
@@ -1091,15 +1177,24 @@ def update_manifest(skins):
                    "its textures: tools/character/make_wolf_bundle.py (UV-space painting)",
     }
     m["bundles"] = [x for x in m["bundles"] if x.get("id") != BUNDLE] + [entry]
-    note = ("NIGHT ALPHA (wolf) = its own pieces from the pipeline (stage B): male_casualsuit05 without its "
-            "jeans (jacket and tee), the monk's hood lying off the head shortened and laid on the back, the cortu "
-            "cargo pants tapered into joggers whose cuffs end over the high-tops, shoes05 with its sock widened "
-            "into high-top shafts; plus the NEON STRIKER mask and the SHADOW OPS gloves. Textures painted by "
-            "tools/character/make_wolf_bundle.py over the MakeHuman CC0 fabric grain: black zip jacket with neon "
-            "piping, the game's wolf mark on chest, back and sleeve, black tee with a white hem, the hood's rim "
-            "piped, cargo joggers with straps, buckles and a chain, a wolf-muzzle mask, fingerless gloves "
-            "(alpha), black and white high-tops with lit soles; glow (emission) masks for the neon parts. "
-            "Sources: " + SOURCES + ".")
+    note = ("NIGHT ALPHA (wolf) = its own pieces from the pipeline (stage B), as the owner's concept: the fisherman "
+            "sweater made into a cropped zip jacket worn open (sleeves cut at mid-forearm and bunched, the body cut at "
+            "the belt line, the front cut open, the cut edges turned in as facings), the tucked t-shirt under it "
+            "(drawn down under the belt, what the jacket hides culled), the monk's hood lying off the head shortened "
+            "and laid on the back, the cortu cargo pants tapered into joggers (their waistband cut under the belt, "
+            "their cuffs gathered on the high-tops in fold rings), shoes05 with its sock widened into high-top "
+            "shafts, a fitted mask made by stage B (a panel from the nose bridge to under the chin with a centre seam, "
+            "on the NEON STRIKER mask's ear loops), and the gear made by stage B (belt and buckle, five straps down "
+            "the thighs with their buckles, two round the left thigh, a cargo pocket with its flap, a chain, wrist "
+            "bands, a watch); plus the SHADOW OPS gloves. Textures painted by tools/character/make_wolf_bundle.py: "
+            "black jacket "
+            "with neon piping, ribbed hem and cuffs, sleeve stripes, welt pockets, a wolf and a claw badge, the "
+            "game's wolf mark on the back; the hood in the jacket's atlas, its rim piped; a black tee with the big "
+            "wolf head, a claw mark, a white undershirt below and a chain with a fang; joggers with cargo pockets "
+            "and lit cuffs; the gear's straps with lit edges, a lit line or studs, lit wrist bands; a mask with a "
+            "zigzag grin of fangs; fingerless gloves (alpha) with lit hexagons; black high-tops with a padded white "
+            "rim, white side panels and laces, a white midsole over lit soles; glow "
+            "(emission) masks for the neon parts. Sources: " + SOURCES + ".")
     m["notes"] = [n for n in m.get("notes", []) if not n.startswith("NIGHT ALPHA")] + [note]
     with open(path, "w") as f:
         json.dump(m, f, indent=1)
@@ -1142,12 +1237,16 @@ def main():
             skins[mesh]["alpha_cut"] = True
         print("wrote", a_name, g_name)
 
-    b, col, glow, _ = paint_jacket(glb, heads)
-    preview_layout(b, col, glow, "jacket")
-    put(JACKET, "Jacket", col, glow, roughness=0.72)
-    b, col, glow = paint_hood(glb, heads)
-    preview_layout(b, col, glow, "hood")
-    put(HOOD, "Hood", col, glow, roughness=0.8)
+    b, col, glow = paint_jacket_atlas(glb, heads)
+    preview_layout(b, col, glow, "jacket_hood")
+    put(JACKET, "Jacket", col, glow, roughness=0.55)
+    skins[HOOD] = dict(skins[JACKET], roughness=0.7)          # (the same atlas)
+    b, col, glow = paint_tee(glb)
+    preview_layout(b, col, glow, "tee")
+    put(TEE, "Tee", col, glow, roughness=0.8)
+    col, glow = paint_gear()
+    preview_layout(None, col, glow, "gear")
+    put(GEAR, "Gear", col, glow, roughness=0.45)
     b, col, glow = paint_joggers(glb, heads)
     preview_layout(b, col, glow, "joggers")
     put(JOGGERS, "Joggers", col, glow, roughness=0.85)

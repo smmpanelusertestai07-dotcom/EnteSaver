@@ -1385,7 +1385,17 @@ ROUND 8 - OUT OF THE MATCH
   once per host (meta "room" = the card, "full"), redrawn when its card shows something else,
   taken out when its room went. `join_public` and `create_room` ask LEAVE YOUR GROUP? first
   (`_ask_leave_group(then, back_to)`: ConfirmOk / ConfirmCancel) when this player is in a group
-  with someone: a room ends the group it leads or takes it out of the one it is in.
+  with someone: a room ends the group it leads or takes it out of the one it is in. CANCEL and
+  LEAVE GROUP both open `back_to` again (the list, the create form); LEAVE GROUP goes on there with
+  the answer, which holds for that join to its end (`join_public(..., left)`, `create_room(left)`):
+  the group is left only when the room lets the player in (Cloud._room_enter), so the game
+  server's look-up of the room (LOOKING AT ROOM...) does not ask again. LEAVE GROUP's page skips
+  its refresh of the PAID rooms (`open(back_to, false, false)`, open's `refresh`): the server takes
+  one call at a time, and the look-up goes out first. The look-up's answer goes on only while the
+  page that asked is still the one open and no other room was asked about since
+  (`LobbyFriends._look_holds`, `_look_n`; the page by its instance id): after X, back, or another
+  page or popup, nothing is joined and no page comes back; any page counts, not only the list (TRY
+  ANOTHER PASSWORD's popup comes from the join page).
   SELECT MODE's ModeWay_rooms opens "rooms" and carries RoomsOpen ("<n> OPEN",
   `LobbyDialogs.set_rooms_count(page, n)`, kept live by LobbyFriends._update_rooms_badge; the number a
   page shows is kept on that page, meta "rooms_open", so a page built again gets its tag at once).

@@ -36,9 +36,12 @@ func run(at: Node) -> int:
 	await at.wait(1.0)
 	_check(lobby.find_child("PingChip", true, false) != null, "the lobby shows the ping chip")
 	await at.shot("n01_lobby_ping")
-	# Voice: the [mic | speaker] pill under the character, and its MIC MODE popup.
+	# Voice: the [mic | speaker] pill, and its MIC MODE popup. (changed on purpose in 1.14: alone it
+	# stands at the left over the chat strip, nothing sits on the hero)
 	var pill := lobby.find_child("VoicePill", true, false) as VoiceButtons
-	_check(pill != null and pill.visible, "the lobby shows the voice pill under the character")
+	var strip := lobby.find_child("ChatStrip", true, false) as Control
+	_check(pill != null and pill.visible and strip != null and pill.get_global_rect().end.y <= strip.global_position.y,
+		"the lobby shows the voice pill over the chat strip")
 	if pill:
 		pill.popup = VoiceButtons.open_popup(pill.get_parent() as Control, "mic", pill.global_position + Vector2(VoiceButtons.PILL.x * 0.5, -10.0), false)
 		await at.wait(0.3)
