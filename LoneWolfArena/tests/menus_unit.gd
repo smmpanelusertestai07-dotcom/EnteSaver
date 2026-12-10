@@ -25,7 +25,7 @@ class DraftFriends extends LobbyFriends:
 	func redraw_room() -> void:
 		redraws += 1
 
-	func open(kind := "online", back := false) -> void:
+	func open(kind := "online", back := false, _refresh := true) -> void:
 		opened = kind + (" (back)" if back else "")
 
 

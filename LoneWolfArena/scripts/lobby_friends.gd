@@ -44,6 +44,7 @@ var _friend_query := ""                # FRIENDS tab search (an ID or a name)
 ## every player online: YES unless the host switches it off); kept while the tab is redrawn.
 var room_draft := {"page": "room", "name": "", "pin": "", "pin_auto": false, "size": 1, "rules": RoomRules.classic(1), "public": true, "fee": 0, "paid": false}
 var _room_join_code := ""              # the room this phone asked to join (for its status line)
+var _look_n := 0                       # the game server's look-ups of a room join_public sent: only the newest one's answer counts (_look_holds)
 var rooms_size := 0                    # the room list's team-size tab (0 ALL TEAM SIZES, 1 SOLO, 2 DUO, 4 SQUAD)
 var rooms_open_only := false           # ... and its OPEN ONLY field (RoomList)
 var rooms_paid := false                # the CUSTOM ROOM page's tab: CUSTOM ROOM (free rooms) or PAID CUSTOM
@@ -226,6 +227,9 @@ func process(delta: float) -> void:
 ## too: Cloud.start_directory(by)).
 ## back: it opens again under a player's card that closed (X, back, BLOCK, DUEL 1 VS 1): the list
 ## scrolls back to where that card was opened from, so a long ALL PLAYERS keeps the player's place.
+## refresh false: the CUSTOM ROOM list does not read the PAID rooms from the game's server again
+## (LEAVE GROUP's page: the server takes one call at a time, and the join's look-up of the room goes
+## first; _ask_leave_group).
 ## The page's tabs: [kind, caption]. REQUESTS shows the count of requests waiting.
 ## CUSTOM ROOM ("rooms": the public room list; "room": create / the room this phone is in) and PLAY
 ## WITHOUT INTERNET ("local") are pages of their own (SELECT MODE's bottom row opens them), each with
@@ -250,7 +254,7 @@ static func requests_caption(n: int) -> String:
 	return "REQUESTS  %d" % n if n > 0 else "REQUESTS"
 
 
-func open(kind := "online", back := false) -> void:
+func open(kind := "online", back := false, refresh := true) -> void:
 	var cloud := Game.cloud_service()
 	if kind == "rooms" and Server.update_needed() and cloud.room_code == "" and cloud.join_state == "":
 		LobbyCoins.update_panel(lobby)   # (a version the server no longer takes: no online rooms until the update)
@@ -276,7 +280,7 @@ func open(kind := "online", back := false) -> void:
 	if rooms_page:
 		lobby.dialogs.modal.set_meta("rooms_live", true)     # the live room list while this page is open (_follow_rooms)
 		_follow_rooms()
-		if kind == "rooms" or (inside and cloud.room_code == ""):
+		if refresh and (kind == "rooms" or (inside and cloud.room_code == "")):
 			Server.fetch_open()          # the PAID rooms (their rows marked; a player's room page: its ENTRY)
 		if not inside:
 			# this phone's banner strip at the top left, as on the room's page (RoomPage builds its own)
@@ -581,6 +585,10 @@ func _update_rooms_badge() -> void:
 ## this ID and host: ServerApi.fetch_code asks it while the server answers, ServerApi.card_for is the
 ## list's) asks its ENTRY FEE first and joins only once the fee is paid (_pay_entry); a fee the
 ## server did not take says why, and the room is not joined. checked: the server was asked already.
+## While the server is asked (LOOKING AT ROOM...) the player may move on: its answer goes on only
+## while the page that asked is still the one open and no other room was asked about since
+## (_look_holds). After X, Android back, another page or popup, or another room tapped, the answer is
+## dropped: nothing is joined, no page comes back, a group stays as it was (as on CANCEL).
 func join_public(code: String, pin: String, card := {}, pc := {}, checked := false, left := false) -> void:
 	Audio.play("ui_click", -4.0)
 	var cloud := Game.cloud_service()
@@ -589,8 +597,11 @@ func join_public(code: String, pin: String, card := {}, pc := {}, checked := fal
 		return
 	if pc.is_empty() and not checked and Server.reachable():
 		note("LOOKING AT ROOM %s..." % code)
+		_look_n += 1
+		var n := _look_n
+		var page := _page_id()
 		Server.fetch_code(code, func(ok: bool, list: Array) -> void:
-			if not is_instance_valid(lobby) or not lobby.is_inside_tree() or _net_kind != "rooms":
+			if not _look_holds(page, n):
 				return               # (the player went somewhere else meanwhile)
 			var found := ServerApi.paid_card(list, code, String(card.get("id", ""))) if ok else {}
 			join_public(code, pin, card, found, true, left))
@@ -601,6 +612,21 @@ func join_public(code: String, pin: String, card := {}, pc := {}, checked := fal
 		_pay_entry(pc, _join_now.bind(code, pin, card, true), "rooms")
 		return
 	_join_now(code, pin, card)
+
+
+## Whether the game server's answer about a room (join_public's look-up number `n`, asked from the
+## page or popup whose instance id is `page`) goes on: the lobby is up, that page is still the one
+## open (not closed with X or back, not replaced by another page or popup) and no other room was
+## asked about since. Any page counts, not only the list: TRY ANOTHER PASSWORD's popup comes from a
+## join's page. (By id: a page closed meanwhile is a freed node.)
+func _look_holds(page: int, n: int) -> bool:
+	return n == _look_n and page != 0 and is_instance_valid(lobby) and lobby.is_inside_tree() and _page_id() == page
+
+
+## The page or popup open now, by its instance id (0: none).
+func _page_id() -> int:
+	var m: Control = lobby.dialogs.modal if is_instance_valid(lobby) and lobby.dialogs != null else null
+	return m.get_instance_id() if m != null and is_instance_valid(m) else 0
 
 
 ## The room joined (join_public, after its fee when it has one: `paid`; a room this phone went into
@@ -708,13 +734,16 @@ func pay_in_room(pc: Dictionary) -> void:
 ## list, "room": the create form, its draft kept); LEAVE GROUP too, and goes on there (`then`, which
 ## carries the answer: join_public's and create_room's `left`), so a join or a paid room that waits
 ## for the game's server says so on that page (LOOKING AT ROOM..., CREATING THE PAID ROOM...) and
-## the lobby is never left bare meanwhile.
+## the lobby is never left bare meanwhile. LEAVE GROUP's page does not read the PAID rooms again
+## (open's `refresh`): the server takes one call at a time, and that refresh, sent in front of the
+## join's look-up of the room, made LOOKING AT ROOM... wait for both (up to twice
+## ServerApi.HTTP_TIMEOUT_S on a slow network).
 func _ask_leave_group(then: Callable, back_to: String) -> void:
 	var leads := Game.cloud_service().is_group_leader()
 	lobby.dialogs.confirm("LEAVE YOUR GROUP?", "A custom room is a group of its own. %s" % (
 		"Your group ends when you go into a room: its players are back in their own lobbies." if leads
 		else "You leave your group when you go into a room."), "LEAVE GROUP", func() -> void:
-			open(back_to)
+			open(back_to, false, false)
 			then.call(), open.bind(back_to))
 	lobby.dialogs.modal.set_meta("rooms_live", true)
 
