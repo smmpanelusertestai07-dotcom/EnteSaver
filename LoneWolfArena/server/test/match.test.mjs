@@ -1,0 +1,564 @@
+// The match server's side of wa-api (src/match.js; design/MATCH_SERVER.txt TICKETS, MATCHMAKING,
+// RESULTS, ANTI-CHEAT), end to end against the real Cloudflare host's Worker and matchmaker object
+// (match/src/cf/, the rooms' objects stood in for, or real ones over stand-ins for the runtime) and
+// the real Node host (match/src/node/, over HTTP and WebSockets on this machine):
+// tickets for quick, custom and paid rooms, bans and the low-trust pool at the ticket, the hosts'
+// reports (scores, bans, the breaker, a paid room's verdict settled by the usual rule), a whole
+// match from the ticket to the reports in D1, and migration 0011 changing nothing that was there.
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { handle, makeRoomObject } from '../match/src/cf/room_do.js';
+import { makeMatchmakerObject } from '../match/src/cf/mm_do.js';
+import { C as CT, KICK, MODE, PROTO, S, encodeClient } from '../match/src/core/codec.js';
+import { Base as CfBase, FakeCtx, FakeSocket } from '../match/test/cf_fakes.mjs';
+import { NodeHost } from '../match/src/node/server.js';
+import { NodeStore } from '../match/src/node/store.js';
+import { decodeServer } from '../match/src/core/codec.js';
+import { NUMBERS_V } from '../match/src/core/gen/weapons.js';
+import { signedJson } from '../match/src/host/sign.js';
+import { readTicket } from '../match/src/host/ticket.js';
+import { MATCH_MAX } from '../src/config.js';
+import worker from '../src/index.js';
+import {
+  D1Shim, MIGRATION_FILES, MIN, T0, audit, challenge, clock, coins, makeEnv, makeKeys, migrationSql, players, post, q, q1, startWith,
+} from './helpers.mjs';
+
+before(async () => {
+  clock.set(T0);
+  await makeKeys(40);
+});
+after(() => clock.restore());
+
+const TICKET_KEY = 'test-only-ticket-key-0123456789abcdef';
+const SERVER_KEY = 'test-only-server-key-0123456789abcdef';
+const DAY_S = 86400;
+
+class Base {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+}
+
+/** A host as wa-match is: its Worker, one matchmaker object, the rooms' objects recording make(). */
+function fakeHost() {
+  const made = [];
+  const env = {
+    MATCH_SERVER_KEY: SERVER_KEY,
+    ROOM: { idFromName: (name) => ({ name }), get: () => ({ make: async (config) => (made.push(config), true) }) },
+  };
+  const mm = new (makeMatchmakerObject(Base))({}, env);
+  env.MM = { idFromName: (name) => ({ name }), get: () => mm };
+  return { made, mm, fetch: (req) => handle(req, env) };
+}
+
+function setup(vars = {}) {
+  const cf = fakeHost();
+  const env = makeEnv({ MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY: SERVER_KEY, MATCH_CF_URL: 'https://wa-match.test', MATCH: cf, ...vars });
+  return { env, cf };
+}
+
+const ask = (env, p, body) => post(env, p, '/v1/match/ticket', { proto: PROTO, numbers: NUMBERS_V, q: `q-${p.name}`, ...body });
+
+async function report(env, body, o = {}) {
+  const s = await signedJson(o.key ?? SERVER_KEY, 'POST', '/v1/match/report', body, o.at ?? Date.now());
+  const res = await worker.fetch(new Request('http://wa.test/v1/match/report', { method: 'POST', headers: s.headers, body: s.body }), env);
+  return { status: res.status, body: await res.json() };
+}
+
+let reports = 0;
+const reportId = () => `rep-${String(++reports).padStart(6, '0')}`;
+const measures = (o = {}) => ({ enc: 0, r: [0, 0], s: [0, 0], h: [0, 0], a: [0, 0], ...o });
+const AIMBOT = measures({ r: [5, 3], s: [10, 5] });     // flags R and S: 6 points, k + 6
+
+/** A result row as the room writes it (room.js _resultRow). */
+function row(room, list, o = {}) {
+  return {
+    room, mode: o.mode ?? MODE.SOLO, winner: o.winner ?? 0, reason: o.reason ?? 0, endTick: 9000, lateTicks: 0,
+    players: list.map(([p, team, m = measures(), extra = {}], slot) => ({
+      slot, team, kills: 0, deaths: 0, damage: 0, headshots: 0, flags: 0, account: p.id, joined: true, left: false,
+      counts: {}, measures: m, ...extra,
+    })),
+  };
+}
+
+const result = (env, room, list, o = {}) => report(env, { id: o.id ?? reportId(), host: 'cf', kind: 'result', row: row(room, list, o) });
+const tamper = (env, p, reason = 'FLOOD', o = {}) =>
+  report(env, { id: o.id ?? reportId(), host: 'cf', kind: 'tamper', room: 'q-1', account: p.id, reason, evidence: `${reason} 172 dropped in 10 s, room q-1` });
+
+test('quick 1 v 1: wait, then a seat and a ticket for each; the room made on its host first', async () => {
+  const { env, cf } = setup();
+  const [a, b] = await players(env, 2);
+  const w = await ask(env, a, { mode: MODE.SOLO });
+  assert.equal(w.status, 200, JSON.stringify(w.body));
+  assert.deepEqual({ ...w.body, now: 0 }, { ok: true, wait: true, retry_ms: 2000, waiting: 1, now: 0 });
+  clock.add(1000);
+  const sb = await ask(env, b, { mode: MODE.SOLO, outfit: 'night' });
+  assert.equal(sb.status, 200, JSON.stringify(sb.body));
+  assert.equal(cf.made.length, 1);
+  const room = cf.made[0].id;
+  assert.deepEqual([sb.body.room, sb.body.slot, sb.body.team, sb.body.mode], [room, 1, 1, MODE.SOLO]);
+  assert.equal(sb.body.url, `wss://wa-match.test/v1/match/${room}`);
+  const claims = await readTicket(TICKET_KEY, sb.body.ticket);
+  assert.equal(claims.room, room);
+  assert.equal(claims.account, b.id);
+  assert.deepEqual([claims.slot, claims.team, claims.mode, claims.name, claims.outfit], [1, 1, MODE.SOLO, b.name, 'night']);
+  assert.equal(claims.expires, Math.floor(Date.now() / 1000) + 120);
+  const sa = await ask(env, a, { mode: MODE.SOLO });
+  assert.deepEqual([sa.body.room, sa.body.slot, sa.body.team], [room, 0, 0]);
+  assert.notEqual((await readTicket(TICKET_KEY, sa.body.ticket)).nonce, claims.nonce, 'a fresh nonce for every ticket');
+  assert.deepEqual(cf.made[0].players.map((p) => p.account), [a.id, b.id]);
+  clock.set(T0);
+});
+
+test('the ask checked: bad fields, no host, a host that cannot be reached, another version', async () => {
+  const { env } = setup();
+  const [a] = await players(env, 1);
+  for (const body of [
+    { mode: 0 }, { mode: 5 }, { mode: MODE.SOLO, q: '' }, { mode: MODE.SOLO, q: 'a b' }, { mode: MODE.SOLO, proto: 'x' },
+    { mode: MODE.SOLO, group: 'x' }, { mode: MODE.SOLO, group: ['x'] }, { mode: MODE.SOLO, group: Array(5).fill(a.id) },
+    { code: '12345' }, { code: 'new', team: 2 }, { code: 'new', rules: 5 }, { tid: 'XYZ' }, { mode: MODE.SOLO, start: 'yes' },
+    { mode: MODE.SOLO, outfit: 'o'.repeat(65) },
+  ]) {
+    const r = await ask(env, a, body);
+    assert.deepEqual([r.status, r.body.err], [400, 'bad'], JSON.stringify(body));
+  }
+  assert.deepEqual((await ask(env, a, { mode: MODE.SOLO, proto: PROTO + 1 })).body.err, 'version');
+  assert.equal((await ask(env, a, { mode: MODE.SOLO, proto: PROTO + 1 })).status, 409);
+  // no host configured; the Cloudflare host with no public address; a Node host that is down
+  const none = setup({ MATCH_CF_URL: undefined, MATCH: undefined }).env;
+  const [n] = await players(none, 1);
+  assert.deepEqual([(await ask(none, n, { mode: MODE.SOLO })).status, (await ask(none, n, { mode: MODE.SOLO })).body.err], [503, 'match_off']);
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => {
+    throw new TypeError('connection refused');
+  };
+  try {
+    const down = setup({ MATCH_CF_URL: undefined, MATCH_NODE_URL: 'https://node.test' }).env;
+    const [d] = await players(down, 1);
+    assert.deepEqual((await ask(down, d, { mode: MODE.SOLO })).body.err, 'match_off');
+  } finally {
+    globalThis.fetch = real;
+  }
+  // keys that do not match: the host refuses the ask, the phone hears match_off
+  const wrong = setup({ MATCH_SERVER_KEY: 'another-server-key-0123456789abcdef' }).env;
+  const [x] = await players(wrong, 1);
+  assert.deepEqual((await ask(wrong, x, { mode: MODE.SOLO })).body.err, 'match_off');
+});
+
+test('BR goes to the Node host only; without one it is off', async () => {
+  const { env } = setup();
+  const [a] = await players(env, 1);
+  assert.equal((await ask(env, a, { mode: MODE.BR })).body.err, 'match_off');
+  const node = fakeHost();
+  const real = globalThis.fetch;
+  globalThis.fetch = (req) => (new URL(req.url).host === 'node.test' ? node.fetch(req) : real(req));
+  try {
+    const both = setup({ MATCH_NODE_URL: 'https://node.test/' });
+    const [p, r] = await players(both.env, 2);
+    assert.equal((await ask(both.env, p, { mode: MODE.BR })).body.wait, true);
+    assert.equal((await ask(both.env, r, { mode: MODE.SOLO })).body.wait, true);
+    assert.deepEqual(node.mm.stats().waiting, { '4:n': 1 }, 'the BR ask went to the Node host');
+    assert.deepEqual(both.cf.mm.stats().waiting, { '1:n': 1 }, '1 v 1 to Cloudflare');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('bans at the ticket: refused while one holds (until, level); lifted or ended ones do not count', async () => {
+  const { env } = setup();
+  const [a, b] = await players(env, 2);
+  const now = Math.floor(Date.now() / 1000);
+  const add = (p, o) =>
+    env.DB.db
+      .prepare('INSERT INTO match_actions (report, account, at, reason, level, until, evidence, room, lifted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(`x${Math.random()}`, p.id, Date.now(), o.reason ?? 'FLOOD', o.level, o.until, '', 'q-1', o.lifted ?? 0);
+  add(a, { level: 1, until: now + 100 });
+  const r = await ask(env, a, { mode: MODE.SOLO });
+  assert.deepEqual([r.status, r.body.err, r.body.until, r.body.level], [403, 'banned', now + 100, 1]);
+  add(b, { level: 1, until: now });                               // ended this second
+  add(b, { level: 2, until: 0, lifted: 1 });                      // lifted by the breaker
+  add(b, { level: 0, until: -1 });                                // a kick only
+  assert.equal((await ask(env, b, { mode: MODE.SOLO })).status, 200);
+  add(b, { level: 3, until: 0 });                                 // for good
+  const g = await ask(env, b, { mode: MODE.SOLO });
+  assert.deepEqual([g.status, g.body.until, g.body.level], [403, 0, 3]);
+  const left = await post(env, a, '/v1/match/ticket', { leave: true });
+  assert.equal(left.status, 200, 'a banned phone may still leave');
+});
+
+test('the low-trust pool: a low account meets only low ones; a group with one low member queues low', async () => {
+  const { env, cf } = setup();
+  const [a, b, c, d, e] = await players(env, 5);
+  env.DB.db.prepare('INSERT INTO match_trust (account, t, k, low, matches, updated) VALUES (?, 3, 0, 1, 2, 0)').run(a.id);
+  assert.equal((await ask(env, a, { mode: MODE.SOLO })).body.wait, true);
+  assert.equal((await ask(env, b, { mode: MODE.SOLO })).body.wait, true, 'b is not matched with a');
+  assert.deepEqual(cf.mm.stats().waiting, { '1:n': 1, '1:low': 1 });
+  // d asks in a group with a (low): its group queues low
+  const group = [a.id, d.id];
+  assert.equal((await ask(env, d, { mode: MODE.DUO, group })).body.wait, true);
+  assert.deepEqual(cf.mm.stats().waiting['2:low'], 1);
+  assert.equal((await ask(env, c, { mode: MODE.SOLO })).body.room !== undefined, true, 'c meets b');
+  assert.equal(cf.made[0].players.some((p) => p.account === a.id), false);
+  assert.equal(e.id.length, 32);
+});
+
+test('leave: out of the queue on every host', async () => {
+  const { env } = setup();
+  const [a, b, c] = await players(env, 3);
+  await ask(env, a, { mode: MODE.SOLO });
+  const l = await post(env, a, '/v1/match/ticket', { leave: true });
+  assert.deepEqual([l.status, l.body.left], [200, true]);
+  assert.equal((await ask(env, b, { mode: MODE.SOLO })).body.wait, true, 'a is gone');
+  assert.ok((await ask(env, c, { mode: MODE.SOLO })).body.room);
+});
+
+test('custom room: a code, its lobby, the owner\'s start; the room plays the rules sent', async () => {
+  const { env, cf } = setup();
+  const [a, b] = await players(env, 2);
+  const rules = JSON.stringify([1, 5, true, false, true, false, 150, 1, 1, 'fixed', 'ar', true, false, 'ROOM']);
+  const o = await ask(env, a, { code: 'new', rules });
+  assert.equal(o.status, 200, JSON.stringify(o.body));
+  assert.match(o.body.code, /^[1-9][0-9]{5}$/);
+  assert.deepEqual(o.body.members, [{ name: a.name, team: 0, owner: true }]);
+  const j = await ask(env, b, { code: o.body.code });
+  assert.deepEqual(j.body.members.map((m) => m.team), [0, 1]);
+  assert.deepEqual([(await ask(env, b, { code: '999999' })).status], [404]);
+  assert.deepEqual((await ask(env, b, { code: o.body.code, start: true })).body.err, 'owner');
+  const s = await ask(env, a, { code: o.body.code, start: true });
+  assert.equal(s.status, 200);
+  assert.match(s.body.room, /^c-/);
+  assert.equal(cf.made[0].rules.rounds, 5);
+  assert.equal(cf.made[0].rules.gun, 'fixed');
+  const sb = await ask(env, b, { code: o.body.code });
+  assert.deepEqual([sb.body.room, sb.body.slot, sb.body.team], [s.body.room, 1, 1]);
+});
+
+// ------------------------------------------------------------ paid rooms
+
+/** The room a paid challenge is bound to (t-<tid>-<16 random hex>; null: not bound). */
+const paidRoomOf = (env, tid) => q1(env, 'SELECT room FROM match_paid WHERE tid = ?', tid)?.room ?? null;
+
+async function paidPair(env, o = {}) {
+  const [a, b] = await players(env, 2, o.prefix ?? 'PAID');
+  const tid = await challenge(env, a, [b], { fee: 10 });
+  await startWith(env, a, tid, [[a, 0], [b, 1]]);
+  return { a, b, tid };
+}
+
+test('paid room: bound at the first ticket, the same seats for both; the phones\' votes refused; the verdict settles it', async () => {
+  const { env, cf } = setup();
+  const { a, b, tid } = await paidPair(env);
+  const before = [coins(env, a), coins(env, b)];
+  const sa = await ask(env, a, { tid });
+  assert.equal(sa.status, 200, JSON.stringify(sa.body));
+  const room = sa.body.room;
+  assert.match(room, new RegExp(`^t-${tid}-[0-9a-f]{16}$`), 'the tid is public, the room id is not');
+  assert.equal(sa.body.mode, MODE.SOLO);
+  const bound = q1(env, 'SELECT room, host, verdict FROM match_paid WHERE tid = ?', tid);
+  assert.deepEqual(bound, { room, host: 'cf', verdict: null });
+  const sb = await ask(env, b, { tid, q: 'another-q' });
+  assert.equal(sb.body.room, room);
+  assert.deepEqual([sa.body.slot, sb.body.slot].sort(), [0, 1]);
+  assert.equal(sb.body.team, 1);
+  assert.equal(cf.made.length, 1, 'made once');
+  assert.deepEqual(cf.made[0].players.map((p) => [p.account, p.team]).sort(), [[a.id, 0], [b.id, 1]].sort());
+  // the Godot way of voting is refused for a room the referee decides
+  const v = await post(env, a, `/v1/t/${tid}/result`, { win_team: 0 });
+  assert.deepEqual([v.status, v.body.err], [409, 'referee']);
+  // the room's verdict: b's side won
+  assert.equal((await result(env, `t-${tid}`, [[a, 0], [b, 1]], { winner: 0 })).body.applied, true, 'the tid alone is another room');
+  assert.equal(q1(env, 'SELECT state FROM challenges WHERE tid = ?', tid).state, 'started', 'which decides nothing');
+  const r = await result(env, room, [[a, 0], [b, 1]], { winner: 1 });
+  assert.deepEqual([r.status, r.body.applied], [200, true], JSON.stringify(r.body));
+  const c = q1(env, 'SELECT state, outcome FROM challenges WHERE tid = ?', tid);
+  assert.equal(c.state, 'done');
+  assert.equal(JSON.parse(c.outcome).win_team, 1);
+  assert.deepEqual([coins(env, a), coins(env, b)], [before[0], before[1] + 20], 'the pot to the winner');
+  assert.equal(q1(env, 'SELECT verdict FROM match_paid WHERE tid = ?', tid).verdict, 1);
+  assert.equal((await result(env, room, [[a, 0], [b, 1]], { winner: 0 })).body.applied, false, 'one report per room');
+  assert.equal(q1(env, 'SELECT state FROM challenges WHERE tid = ?', tid).state, 'done');
+  assert.equal((await ask(env, a, { tid })).status, 409, 'no ticket once it is decided');
+  audit(env);
+});
+
+test('paid room: VOID or a draw refunds everybody; no report leaves the deadline\'s refund', async () => {
+  // (a VOID never pays, whatever winner a report names)
+  for (const o of [{ reason: 2, winner: 255 }, { reason: 0, winner: 255 }, { reason: 2, winner: 0 }]) {
+    const { env } = setup();
+    const { a, b, tid } = await paidPair(env);
+    const before = [coins(env, a), coins(env, b)];
+    await ask(env, a, { tid });
+    const r = await result(env, paidRoomOf(env, tid), [[a, 0], [b, 1]], o);
+    assert.equal(r.body.applied, true);
+    assert.equal(q1(env, 'SELECT state FROM challenges WHERE tid = ?', tid).state, 'refunded');
+    assert.deepEqual([coins(env, a), coins(env, b)], [before[0] + 10, before[1] + 10]);
+    audit(env);
+  }
+});
+
+test('paid room: only its players, only while started, and never after a phone voted (the old way decides it)', async () => {
+  const { env } = setup();
+  const { a, b, tid } = await paidPair(env);
+  const [x] = await players(env, 1, 'OUT');
+  assert.deepEqual([(await ask(env, x, { tid })).status, (await ask(env, x, { tid })).body.err], [403, 'player']);
+  assert.equal((await ask(env, x, { tid: '0123456789abcdef' })).status, 404);
+  const open = await challenge(env, x, [], { code: '654321' });
+  assert.deepEqual((await ask(env, x, { tid: open })).body.err, 'state');
+  // past its deadline (before the sweep settles it): no room any more
+  clock.add(MATCH_MAX);
+  assert.deepEqual((await ask(env, a, { tid })).body.err, 'state');
+  clock.set(T0);
+  // a phone voted before any ticket: not bound, the phones decide as before
+  const v = await post(env, a, `/v1/t/${tid}/result`, { win_team: 0 });
+  assert.equal(v.status, 200, JSON.stringify(v.body));
+  assert.deepEqual((await ask(env, b, { tid })).body.err, 'state');
+  assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_paid').n, 0);
+  assert.equal((await post(env, b, `/v1/t/${tid}/result`, { win_team: 0 })).status, 200);
+  assert.equal(q1(env, 'SELECT state FROM challenges WHERE tid = ?', tid).state, 'done');
+  audit(env);
+});
+
+test('paid room: a report for an unbound t- room is a plain result (no votes written)', async () => {
+  const { env } = setup();
+  const { a, b, tid } = await paidPair(env);
+  assert.equal((await result(env, `t-${tid}-0123456789abcdef`, [[a, 0], [b, 1]], { winner: 0 })).body.applied, true);
+  assert.equal(q1(env, 'SELECT state FROM challenges WHERE tid = ?', tid).state, 'started');
+  assert.equal(q(env, 'SELECT vote FROM entries WHERE tid = ? AND vote IS NOT NULL', tid).length, 0);
+});
+
+// ------------------------------------------------------------ reports and the account rules
+
+test('reports: signed with MATCH_SERVER_KEY only, well formed only', async () => {
+  const { env } = setup();
+  const [a, b] = await players(env, 2);
+  const body = { id: reportId(), host: 'cf', kind: 'result', row: row('q-x1', [[a, 0], [b, 1]]) };
+  assert.equal((await report(env, body, { key: 'another-server-key-0123456789abcdef' })).status, 401);
+  assert.equal((await report(env, body, { at: Date.now() - 61000 })).status, 401);
+  const unsigned = await worker.fetch(new Request('http://wa.test/v1/match/report', { method: 'POST', body: JSON.stringify(body) }), env);
+  assert.equal(unsigned.status, 401);
+  const nokey = setup({ MATCH_SERVER_KEY: undefined }).env;
+  assert.equal((await report(nokey, body)).status, 401, 'no key: no report is taken');
+  for (const bad of [
+    { ...body, id: 'short' }, { ...body, host: 'x' }, { ...body, kind: 'x' }, { ...body, row: null }, { ...body, row: { ...body.row, room: 'a b' } },
+    { ...body, row: { ...body.row, players: [{ ...body.row.players[0], account: 'x' }] } },
+    { ...body, row: { ...body.row, players: [body.row.players[0], body.row.players[0]] } },
+    { ...body, row: { ...body.row, reason: 3 } }, { id: reportId(), host: 'cf', kind: 'tamper', room: 'q-1', account: a.id, reason: 'AIM' },
+    { id: reportId(), host: 'cf', kind: 'tamper', room: 'q-1', account: a.id, reason: 'NOPE' },
+  ]) assert.equal((await report(env, bad)).status, 400, JSON.stringify(bad).slice(0, 120));
+  const ok1 = await report(env, body);
+  assert.deepEqual([ok1.status, ok1.body.applied], [200, true]);
+  assert.equal((await report(env, body)).body.applied, false, 'the same report again: nothing');
+  // the same report twice at once (a host that sent it again while the first was on its way)
+  const twice = { id: reportId(), host: 'cf', kind: 'result', row: row('q-x2', [[a, 0, AIMBOT], [b, 1]]) };
+  const both = await Promise.all([report(env, twice), report(env, twice)]);
+  assert.deepEqual(both.map((r) => r.body.applied).sort(), [false, true]);
+  assert.equal(q1(env, 'SELECT matches FROM match_trust WHERE account = ?', a.id).matches, 2, 'counted once');
+  const kept = q1(env, 'SELECT host, mode, reason, winner, players, row FROM match_results WHERE room = ?', 'q-x1');
+  assert.deepEqual({ ...kept, row: JSON.parse(kept.row).players.length }, { host: 'cf', mode: 1, reason: 0, winner: 0, players: 2, row: 2 });
+});
+
+test('scores: flags move t and k; a low account is moved to the pool; k at 9 bans (1 day) and starts again', async () => {
+  const { env } = setup();
+  const [a, b, c] = await players(env, 3);
+  await result(env, 'q-s1', [[a, 0, AIMBOT], [b, 1], [c, 1, measures(), { left: true }]]);
+  assert.deepEqual(q1(env, 'SELECT t, k, low, matches FROM match_trust WHERE account = ?', a.id), { t: 6, k: 6, low: 1, matches: 1 });
+  assert.deepEqual(q1(env, 'SELECT t, k, low, matches FROM match_trust WHERE account = ?', b.id), { t: 0, k: 0, low: 0, matches: 1 });
+  assert.equal(q1(env, 'SELECT * FROM match_trust WHERE account = ?', c.id), null, 'left without a flag: unchanged');
+  assert.equal(q(env, 'SELECT * FROM match_actions').length, 0);
+  // the next flagged match: k = 0.8 x 6 + 6 = 10.8 -> a ban, k from 0 again
+  await result(env, 'q-s2', [[a, 0, AIMBOT], [b, 1]]);
+  assert.deepEqual(q1(env, 'SELECT t, k, low, matches FROM match_trust WHERE account = ?', a.id), { t: 10.8, k: 0, low: 1, matches: 2 });
+  const ban = q1(env, 'SELECT reason, level, until, lifted, evidence FROM match_actions WHERE account = ?', a.id);
+  assert.deepEqual({ ...ban, evidence: undefined }, { reason: 'AIM', level: 1, until: Math.floor(Date.now() / 1000) + DAY_S, lifted: 0, evidence: undefined });
+  assert.match(ban.evidence, /^AIM R 1 S 1 H 0 A 0, room q-s2$/);
+  const r = await ask(env, a, { mode: MODE.SOLO });
+  assert.deepEqual([r.status, r.body.err, r.body.level], [403, 'banned', 1]);
+  // a VOID match without flags changes nothing; with flags it counts
+  await result(env, 'q-s3', [[b, 0], [c, 1, AIMBOT]], { reason: 2 });
+  assert.equal(q1(env, 'SELECT matches FROM match_trust WHERE account = ?', b.id).matches, 2, 'b played q-s1 and q-s2 only');
+  assert.equal(q1(env, 'SELECT k FROM match_trust WHERE account = ?', c.id).k, 6);
+});
+
+test('tampering: banned at once, the ladder 1 day, 7 days, for good; a report counts once', async () => {
+  const { env } = setup();
+  const [a] = await players(env, 1);
+  const id = reportId();
+  const r1 = await tamper(env, a, 'FLOOD', { id });
+  assert.deepEqual([r1.status, r1.body.applied], [200, true]);
+  assert.equal((await tamper(env, a, 'FLOOD', { id })).body.applied, false);
+  const now = () => Math.floor(Date.now() / 1000);
+  const levels = () => q(env, 'SELECT level, until FROM match_actions WHERE account = ? ORDER BY id', a.id);
+  assert.deepEqual(levels(), [{ level: 1, until: now() + DAY_S }]);
+  clock.add(DAY_S * 1000);
+  assert.equal((await ask(env, a, { mode: MODE.SOLO })).status, 200, 'the day is over');
+  await tamper(env, a, 'IMPOSSIBLE');
+  await tamper(env, a, 'BAD_MESSAGE');
+  assert.deepEqual(levels().map((x) => x.level), [1, 2, 3]);
+  assert.equal(levels()[1].until, now() + 7 * DAY_S);
+  assert.equal(levels()[2].until, 0, 'the third is for good');
+  clock.add(400 * DAY_S * 1000);
+  const r = await ask(env, a, { mode: MODE.SOLO });
+  assert.deepEqual([r.status, r.body.until, r.body.level], [403, 0, 3]);
+  clock.set(T0);
+});
+
+test('the breaker: a 21st account banned for one reason within the hour lifts those bans; that reason kicks only for 24 h', async () => {
+  const { env } = setup();
+  const many = await players(env, 23, 'BRK');
+  for (let i = 0; i < 20; i++) await tamper(env, many[i], 'TOO_BIG');
+  assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_actions WHERE lifted = 0 AND level = 1').n, 20, '20: no breaker yet');
+  assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_breaker').n, 0);
+  await tamper(env, many[20], 'TOO_BIG');
+  assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_actions WHERE lifted = 1').n, 21, 'all 21 lifted');
+  assert.equal((await ask(env, many[0], { mode: MODE.SOLO })).status, 200, 'a lifted ban lets the account play');
+  await tamper(env, many[21], 'TOO_BIG');
+  assert.deepEqual(q1(env, 'SELECT level, until FROM match_actions WHERE account = ?', many[21].id), { level: 0, until: -1 }, 'a kick only');
+  await tamper(env, many[21], 'FLOOD');
+  assert.equal(q1(env, "SELECT level FROM match_actions WHERE account = ? AND reason = 'FLOOD'", many[21].id).level, 1, 'other reasons still ban');
+  clock.add(24 * 3600 * 1000);
+  await tamper(env, many[22], 'TOO_BIG');
+  assert.equal(q1(env, 'SELECT level FROM match_actions WHERE account = ?', many[22].id).level, 1, 'after 24 h it bans again');
+  await tamper(env, many[0], 'FLOOD');
+  assert.equal(q1(env, "SELECT level FROM match_actions WHERE account = ? AND reason = 'FLOOD'", many[0].id).level, 1, 'a lifted ban never counts');
+  clock.set(T0);
+});
+
+test('aim bans count with the breaker too', async () => {
+  const { env } = setup();
+  env.DB.db.prepare("INSERT INTO match_breaker (reason, until, at) VALUES ('AIM', ?, ?)").run(Date.now() + MIN, Date.now());
+  const [a, b] = await players(env, 2);
+  env.DB.db.prepare('INSERT INTO match_trust (account, t, k, low, matches, updated) VALUES (?, 6, 6, 1, 1, 0)').run(a.id);
+  await result(env, 'q-b1', [[a, 0, AIMBOT], [b, 1]]);
+  assert.deepEqual(q1(env, 'SELECT level, until FROM match_actions WHERE account = ?', a.id), { level: 0, until: -1 });
+  assert.equal((await ask(env, a, { mode: MODE.SOLO })).status, 200);
+});
+
+test('end to end: a ticket lets a phone into the real room; its kick bans, its result lands; the next ticket is refused', async () => {
+  // wa-match as deployed: its Worker, its matchmaker and real room objects (stand-ins for the
+  // runtime), its reports to wa-api through the API binding
+  const objects = new Map();
+  const host = { MATCH_SERVER_KEY: SERVER_KEY, MATCH_TICKET_KEY: TICKET_KEY };
+  host.ROOM = {
+    idFromName: (name) => ({ name }),
+    get: (id) => {
+      if (!objects.has(id.name)) objects.set(id.name, new (makeRoomObject(CfBase))(new FakeCtx(), host));
+      return objects.get(id.name);
+    },
+  };
+  const mm = new (makeMatchmakerObject(CfBase))({}, host);
+  host.MM = { idFromName: (name) => ({ name }), get: () => mm };
+  const env = makeEnv({ MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY: SERVER_KEY, MATCH_CF_URL: 'https://wa-match.test', MATCH: { fetch: (req) => handle(req, host) } });
+  host.API = { fetch: (req) => worker.fetch(req, env) };
+  const until = async (cond, what) => {
+    for (let i = 0; i < 20000 && !cond(); i++) await new Promise((r) => setImmediate(r));
+    assert.ok(cond(), what);
+  };
+  const [a, b] = await players(env, 2);
+  await ask(env, a, { mode: MODE.SOLO });
+  clock.add(1000);
+  const tb = (await ask(env, b, { mode: MODE.SOLO })).body;
+  const ta = (await ask(env, a, { mode: MODE.SOLO })).body;
+  assert.equal(ta.room, tb.room);
+  const obj = objects.get(ta.room);
+  assert.ok(obj && obj.room, 'made on its own object');
+  const sockets = [];
+  for (const t of [ta, tb]) {
+    const ws = new FakeSocket();
+    obj.take(ws);
+    obj.webSocketMessage(ws, encodeClient({ type: CT.HELLO, proto: PROTO, numbers: NUMBERS_V, ticket: t.ticket }).slice().buffer);
+    sockets.push(ws);
+  }
+  await until(() => sockets.every((ws) => ws.got.length > 0), 'both tickets checked');
+  assert.deepEqual(sockets.map((ws) => [ws.got[0].type, ws.got[0].you]), [[S.WELCOME, 0], [S.WELCOME, 1]]);
+  for (const ws of sockets) obj.webSocketMessage(ws, encodeClient({ type: CT.READY, ready: 1 }).slice().buffer);
+  // a's phone sends what no honest client does: kicked and banned; b wins (a left)
+  obj.webSocketMessage(sockets[0], 'a text frame');
+  assert.equal(sockets[0].last(S.KICK).reason, KICK.BAD_MESSAGE);
+  assert.deepEqual([sockets[1].last(S.RESULT).winner, sockets[1].last(S.RESULT).reason], [1, 1]);
+  await until(() => obj.outbox.size === 0 && obj.outbox.sending === null, 'both reports taken by wa-api');
+  const res = q1(env, 'SELECT room, report, host, mode, reason, winner, players FROM match_results');
+  assert.deepEqual(res, { room: ta.room, report: `${ta.room}:r`, host: 'cf', mode: MODE.SOLO, reason: 1, winner: 1, players: 2 });
+  const act = q1(env, 'SELECT report, account, reason, level, room FROM match_actions');
+  assert.deepEqual(act, { report: `${ta.room}:t:0:${a.id}`, account: a.id, reason: 'BAD_MESSAGE', level: 1, room: ta.room });
+  assert.equal(q1(env, 'SELECT matches FROM match_trust WHERE account = ?', b.id).matches, 1, 'b played it to the end');
+  const again = await ask(env, a, { mode: MODE.SOLO, q: 'q-again' });
+  assert.deepEqual([again.status, again.body.err, again.body.level], [403, 'banned', 1]);
+  assert.equal(again.body.until, Math.floor(Date.now() / 1000) + DAY_S);
+  obj.room._close();
+  await until(() => obj.ctx.storage.kept() === null, 'the room object emptied its storage');
+  clock.set(T0);
+});
+
+test('end to end on the Node host: wa-api asks it over HTTP, phones play over real WebSockets, its report lands', async () => {
+  // the Node host as a VM runs it (src/node/), its reports to wa-api's own handler
+  let env = null;
+  const store = new NodeStore({
+    file: ':memory:', key: SERVER_KEY,
+    post: (path, headers, body) => worker.fetch(new Request(`http://wa.test${path}`, { method: 'POST', headers, body }), env),
+  });
+  const node = new NodeHost({ ticketKey: TICKET_KEY, serverKey: SERVER_KEY, store, log: () => {} });
+  const { port } = await node.listen(0, '127.0.0.1');
+  env = makeEnv({ MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY: SERVER_KEY, MATCH_NODE_URL: `http://127.0.0.1:${port}` });
+  const until = async (cond, what) => {
+    for (let i = 0; i < 2000 && !cond(); i++) await new Promise((r) => setTimeout(r, 5));
+    assert.ok(cond(), what);
+  };
+  try {
+    const [a, b] = await players(env, 2);
+    await ask(env, a, { mode: MODE.SOLO });
+    clock.add(1000);
+    const tb = (await ask(env, b, { mode: MODE.SOLO })).body;
+    const ta = (await ask(env, a, { mode: MODE.SOLO })).body;
+    assert.equal(ta.url, `ws://127.0.0.1:${port}/v1/match/${ta.room}`);
+    assert.equal(tb.url, ta.url);
+    assert.ok(node.rooms.get(ta.room), 'made on the Node host');
+    const phones = [ta, tb].map((t) => {
+      const ws = new WebSocket(t.url);
+      ws.binaryType = 'arraybuffer';
+      const ph = { ws, got: [], code: null };
+      ws.onmessage = (e) => ph.got.push(decodeServer(new Uint8Array(e.data)));
+      ws.onclose = (e) => (ph.code = e.code);
+      ph.open = new Promise((ok) => (ws.onopen = ok));
+      ph.send = (msg) => ws.send(encodeClient(msg));
+      ph.last = (type) => ph.got.filter((m) => m.type === type).at(-1);
+      return ph;
+    });
+    await Promise.all(phones.map((ph) => ph.open));
+    phones.forEach((ph, i) => ph.send({ type: CT.HELLO, proto: PROTO, numbers: NUMBERS_V, ticket: [ta, tb][i].ticket }));
+    await until(() => phones.every((ph) => ph.last(S.WELCOME)), 'both tickets checked');
+    assert.deepEqual(phones.map((ph) => ph.last(S.WELCOME).you), [0, 1]);
+    phones.forEach((ph) => ph.send({ type: CT.READY, ready: 1 }));
+    await until(() => phones[0].got.some((m) => m.type === S.ROUND && m.round === 1), 'the round began');
+    phones[1].send({ type: CT.LEAVE });
+    await until(() => phones[0].last(S.RESULT) && phones[1].code !== null, 'b left: a wins');
+    assert.deepEqual([phones[0].last(S.RESULT).winner, phones[0].last(S.RESULT).reason, phones[1].code], [0, 1, 4000 + KICK.LEFT]);
+    await until(() => store.outbox.size === 0 && store.outbox.sending === null, 'reported to wa-api');
+    const res = q1(env, 'SELECT room, report, host, mode, reason, winner, players FROM match_results');
+    assert.deepEqual(res, { room: ta.room, report: `${ta.room}:r`, host: 'node', mode: MODE.SOLO, reason: 1, winner: 0, players: 2 });
+    assert.equal(q1(env, 'SELECT matches FROM match_trust WHERE account = ?', a.id).matches, 1, 'a played it to the end');
+    assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_actions').n, 0, 'nobody punished for leaving');
+    phones[0].ws.close();
+  } finally {
+    await node.stop();
+    clock.set(T0);
+  }
+});
+
+test('migration 0011: new tables only; every earlier table and index exactly as it was', () => {
+  const upTo = (last) => {
+    const DB = new D1Shim();
+    for (const f of MIGRATION_FILES.filter((x) => x <= last)) DB.db.exec(migrationSql(f));
+    return DB.db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => ({ ...r }));
+  };
+  const f11 = MIGRATION_FILES.find((f) => f.startsWith('0011'));
+  assert.equal(f11, '0011_match_results.sql');
+  const prev = MIGRATION_FILES[MIGRATION_FILES.indexOf(f11) - 1];
+  const before = upTo(prev);
+  const after = upTo(f11);
+  for (const o of before) assert.deepEqual(after.find((x) => x.name === o.name), o, o.name);
+  const added = after.filter((o) => !before.some((x) => x.name === o.name)).map((o) => o.name);
+  assert.ok(added.every((n) => n.startsWith('match_')), added.join());
+  assert.deepEqual(added.filter((n) => !n.includes('_at') && !n.includes('_account') && !n.includes('_reason')).sort(),
+    ['match_actions', 'match_breaker', 'match_paid', 'match_results', 'match_trust']);
+});

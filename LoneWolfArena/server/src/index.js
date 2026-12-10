@@ -7,6 +7,7 @@ import { WEBHOOK_PATHS, buy, buyState, done, sweepOrders, tx, webhook } from './
 import { beat, cancel, create, getOne, invite, join, leave, openList, result, start } from './challenges.js';
 import { RESTORE_BODY } from './config.js';
 import { HttpError, fail, readBody } from './http.js';
+import { REPORT_MAX, REPORT_PATH, TICKET_PATH, report, ticket, unlessReferee } from './match.js';
 import { restoreFind, restoreForget, restoreSave } from './restore.js';
 import { cfgOf } from './settings.js';
 import { sweep } from './settle.js';
@@ -21,7 +22,8 @@ import { EMPTY_SHA256, sha256Hex } from './util.js';
 //   'money'       closed by `maintenance` only.
 // Never closed: status, hello, every read, a challenge's leave and cancel (they give fees back),
 // beat and result (a running match goes on to its end), an order's state (a payment made is
-// always credited), the restore calls, the payment webhook and the cron.
+// always credited), the restore calls, the payment webhook, the cron and the match server's two
+// calls (src/match.js: a ticket, a host's report; they move no coins).
 const ROUTES = new Map([
   ['/v1/status', ['GET', status]],
   ['/v1/hello', ['POST', hello]],
@@ -38,6 +40,8 @@ const ROUTES = new Map([
   ['/v1/restore/save', ['POST', restoreSave, '', RESTORE_BODY]],
   ['/v1/restore/find', ['POST', restoreFind]],
   ['/v1/restore/forget', ['POST', restoreForget]],
+  [TICKET_PATH, ['POST', ticket]],
+  [REPORT_PATH, ['POST', report, '', REPORT_MAX]],
 ]);
 
 const ACTIONS = {
@@ -47,7 +51,8 @@ const ACTIONS = {
   invite: [invite, 'paid'],
   start: [start, 'paid'],
   beat: [beat],
-  result: [result],
+  // (a paid challenge the online referee decides takes its verdict from the room: src/match.js)
+  result: [unlessReferee(result)],
 };
 const TID_PATH = /^\/v1\/t\/([0-9a-f]{16})(?:\/(join|leave|cancel|invite|start|beat|result))?$/;
 const OID_PATH = /^\/v1\/buy\/(WA[0-9A-F]{24})$/;
