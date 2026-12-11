@@ -764,52 +764,9 @@ namespace WolfArena.Net.Protocol
         // Cloud.Mqtt.cs: STEP 2d) before the step that ports it: each does nothing, or gives the empty value, until
         // then, and that step's commit deletes its line here. While they stand, the lobby is idle (no announce, no
         // card, no presence) and what the relay hands over reaches no section (_on_publish: nothing takes it).
-        // social STEP 3, Cloud.Rooms.cs, Cloud.GroupCode.cs, Cloud.Seek.cs:
-        internal void PumpRooms(long ticks) { }                                  // _pump_rooms
-        // (what the group voice reads of the groups: Godot's own bodies until social STEP 3 ports them and deletes these
-        // lines; ulane/social's stubs of InGroup, GroupHas (Cloud.Lobby.cs) and GroupSend (Cloud.Chat.cs) were
-        // removed when the integrator merged both)
-        public bool InRoom() => !Grp.IsEmpty() && GV.Str(Group.Get("room", "")) != "";   // in_room
-        public bool InGroup() => !Group.IsEmpty() && Group.Get("members") is List<object> m && m.Count > 1;   // in_group
-        internal bool GroupHas(string id)                                        // _group_has
-        {
-            if (Group.IsEmpty() || !(Group.Get("members") is List<object> members))
-                return false;
-            foreach (object m in members)
-            {
-                if (m is GDict d && d.Has("id") && GV.Str(d["id"]) == id)
-                    return true;
-            }
-            return false;
-        }
-        internal string MemberKey(string f)                                      // _member_key
-        {
-            string known = GV.Str((Grp.Get("msk", new GDict()) as GDict)?.Get(f, "") ?? "");
-            if (known != "")
-                return known;
-            if (Peers.Get(f, new GDict()) is GDict p && IsIntable(p.Get("ts", 0L)) && GV.Int(p.Get("ts", 0L)) > 0
-                && p.Get("pk") is string pk && GStr.Left(GStr.Sha256Text(pk), 32) == f)
-                return pk;
-            return "";
-        }
-        internal void GroupSend(GDict d) { }                                     // _group_send (its _group_packet: social STEP 3)
-        public bool RoomWaitingHost() => false;                                  // room_waiting_host
-        public bool RoomHeld() => false;                                         // room_held
-        public string AwayCode() => "";                                          // away_code
-        internal void RoomAnswerLate(long now) { }                               // _room_answer_late
-        internal string RoomTag(byte[] key, string what, string sender) => "";   // _room_tag
+        // the social lane's next step: the GROUP CODE join (cloud.gd 5798-6100, Cloud.GroupCode.cs; the groups, rooms and
+        // seats are ported: Cloud.Groups.cs, Cloud.Rooms.cs)
         internal void TickCode(double delta, long now) { }                       // _tick_code
-        internal void TickGroup(double delta, long now) { }                      // _tick_group
-        internal void ListenRooms() { }                                          // _listen_rooms
-        internal void OnRoomCard(string id, byte[] payload, bool kept) { }       // _on_room_card
-        internal void RoomCardBack() { }                                         // _room_card_back
-        internal void OnRoomAskAway(GDict d) { }                                 // _on_room_ask_away
-        internal void OnRoomAsk(GDict d) { }                                     // _on_room_ask
         internal GDict OnCodeAsk(GDict d, bool accepted = false) => new GDict(); // _on_code_ask
-        internal void OnGroup(byte[] payload) { }                                // _on_group
-        // the social lane's NetGroup (net_group.gd, social STEP 1c), not on this branch yet: throwing until it is merged
-        // here; relay's catch-up then points Cloud.SessionFile's MultiFromFile at NetGroup.RosterFrom and deletes this line
-        // (CATCH-UP social):
-        static List<object> NetGroupRosterFrom(object v, long size) => throw new NotImplementedException();   // NetGroup.roster_from
     }
 }

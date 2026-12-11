@@ -807,7 +807,13 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             Assert.That(roomsTold, Is.EqualTo(1), "the open room list is told once (menus_unit.gd)");
             Assert.That(started, Is.EqualTo(new[] { true }), "a session from the file starts once the relay is up, deferred");
             Assert.That(cl.ResumeEmit, Is.False);
-            Assert.That(cl.Grp["beat_t"], Is.EqualTo(0.0), "the group hears this phone again at once");
+            // (the CONNACK sets beat_t to 0.0, so the group hears this phone again at once: _tick_group sends the beat in
+            // that frame and the next one is a beat away)
+            bool beat = false;
+            foreach (byte[] p in rig.Packets())
+                beat |= (p[0] & 0xF0) == 0x30 && RelayLimits.TopicOf(p) == R + "/g/cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
+            Assert.That(beat, Is.True, "the group hears this phone again at once");
+            Assert.That(GV.Float(cl.Grp["beat_t"]), Is.GreaterThan(Cloud.GROUP_BEAT_S - 0.1), "... and its next beat is a beat away");
             Assert.That(cl.GvTopic, Is.EqualTo(R + "/g/cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd/v"),
                 "the voice topic is listened to again: forgotten at the CONNACK, asked for in the same frame (_sync_group_voice: "
                 + "the speaker on ALL, Godot's default)");

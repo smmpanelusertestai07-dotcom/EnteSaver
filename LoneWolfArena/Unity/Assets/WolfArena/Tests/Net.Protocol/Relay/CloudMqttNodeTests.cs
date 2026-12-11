@@ -249,7 +249,10 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                 Assert.That(RelayGolden.Long(p, "max_per_s"), Is.LessThanOrEqualTo(most), who + ": the relay's own count of its busiest second");
                 Assert.That(RelayGolden.Long(p, "after_close"), Is.EqualTo(0), who + ": nothing sent on a link the relay had cut");
             }
-            Assert.That(RelayGolden.Long(a, "publishes"), Is.EqualTo(4 + NodeSession.Burst), "A's PUBLISHes all read");
+            // (each phone's first PUBLISH clears its own room card topic, an empty retained message at the CONNACK: a
+            // card a killed app left there goes, cloud.gd _room_card_back; nobody here listens to the room cards)
+            Assert.That(RelayGolden.Long(a, "publishes"), Is.EqualTo(1 + 4 + NodeSession.Burst), "A's PUBLISHes all read");
+            Assert.That(RelayGolden.Long(b, "publishes"), Is.EqualTo(1), "B's one PUBLISH: its room card topic cleared");
             Assert.That(RelayGolden.Long(a, "pingreqs"), Is.GreaterThan(4), "A's PINGREQ rode with the burst");
             Assert.That(RelayGolden.Long(a, "max_per_s"), Is.GreaterThan((long)Cloud.SEND_RATE), "the burst ran at the pace's full rate");
             Assert.That(RelayGolden.Long(a, "disconnects"), Is.EqualTo(1));
@@ -257,8 +260,8 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                 "A's link was cut at its DISCONNECT, its last message, never before (RATE_PER_S, a bad packet, MAX_SUBS)");
             Assert.That(RelayGolden.Long(b, "disconnects"), Is.EqualTo(0));
             Assert.That(RelayGolden.Long(b, "closed_at"), Is.EqualTo(-1), "B's link stayed up");
-            Assert.That(RelayGolden.Long(b, "publishes_in"), Is.EqualTo(RelayGolden.Long(a, "publishes") + 1),
-                "B heard all A said, and the card the relay kept once more");
+            Assert.That(RelayGolden.Long(b, "publishes_in"), Is.EqualTo(RelayGolden.Long(a, "publishes") - 1 + 1),
+                "B heard all A said but its room card topic cleared, and the card the relay kept once more");
             Assert.That(RelayGolden.Long(b, "retained_in"), Is.EqualTo(1), "... that one flagged retained");
             Assert.That(RelayGolden.Long(a, "publishes_in"), Is.EqualTo(1), "A heard its own lobby announce");
             List<(string topic, string payload, bool retain)> said = NodeSession.Published(a.Get("id"), b.Get("id"));

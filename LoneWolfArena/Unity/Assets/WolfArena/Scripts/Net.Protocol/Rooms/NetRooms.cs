@@ -2,9 +2,8 @@
 // Ported from the Godot game at the pin 19eeff1: scripts/net_rooms.gd (Tools/ported_from/social.txt), function by
 // function under the mirror names (PLAN 2.9): the card texts and JSON, the card check, the live list with its queue,
 // its time window and clock rule, QUICK JOIN, the rules' few words for a row (summary), and the parts of this phone's
-// own card that are its own state (again, cleared), and hub (STEP 2d: DELETE MY DATA resets it). Not yet: my_fields,
-// stop, away and process (this phone's own card: they need Cloud's room state and publish_room_card, the social
-// lane's Cloud.Rooms.cs in STEP 3).
+// own card (my_fields, stop, away, again, cleared, process: main 25416e0's, with Cloud.Rooms.cs), and hub (STEP 2d:
+// DELETE MY DATA resets it).
 // RoomRules (room_rules.gd: clean_name, default_name, parse, sanitize, summary, NAME_MAX) is the foundation lane's
 // Core.Rules RoomRules, and Cloud.MAX_MESSAGE the relay lane's Cloud.cs: NetRooms calls them as Godot does. What
 // else net_rooms.gd reads of the rest of the game through Godot's globals (Game.is_friend, is_blocked, clean_name,
@@ -825,6 +824,67 @@ namespace WolfArena.Net.Protocol
             return GStr.Left(string.Join(" - ", parts.GetRange(0, Math.Min(2, parts.Count))), (int)FIELD_MAX);    // (what Game.clean_text keeps)
         }
 
+        /// net_rooms.gd my_fields: what this phone's public room card says now ({} when it hosts no public room).
+        /// While the room's match runs (its host away in it or on its results: Cloud.RoomAgain) the card stays,
+        /// PLAYING ("pl"), until the room opens again after it (or will not: Cloud.RoomAwayEnd clears it). Its signed
+        /// "filled" is then its "total": a 1.10.x / 1.11.0 phone reads none of the extension, and a room with a free
+        /// place would be open to it (listed, QUICK JOIN) while the host answers its ask with "rwait" (unknown to
+        /// 1.11.0) or not at all (1.10.x: no "an"): 15 s of JOINING, then NO ROOM FOUND. FULL is never joined there.
+        /// The players the room has are "pf" (under "xs"). [C#: the host's name is GameState.ProfileToShare()'s
+        /// (Cloud.ShareName: the card goes to other phones, the data lane's rule 1).]
+        public static GDict MyFields(Cloud cloud)
+        {
+            if (cloud == null)
+                return new GDict();
+            GDict wasRoom = cloud.RoomAgain;
+            if (cloud.RoomCode == "" && GV.Truthy(wasRoom.Get("host")) && GV.Truthy(wasRoom.Get("public")))
+            {
+                long aSize = GV.Int(wasRoom.Get("size", 1L));
+                GDict aRules = RoomRules.Sanitize(wasRoom.Get("rules", new GDict()));
+                return new GDict
+                {
+                    { "host", cloud.ShareName() }, { "name", GV.Str(aRules.Get("name", "")) }, { "size", aSize }, { "filled", 2 * aSize },
+                    { "pf", GMath.Clampi(GV.Int(wasRoom.Get("filled", 1L)), 1, 2 * aSize) }, { "total", 2 * aSize },
+                    { "rules", Summary(aRules, aSize > 1) }, { "pw", GV.Str(wasRoom.Get("pin", "")) != "" }, { "code", GV.Str(wasRoom.Get("code", "")) },
+                    { "rr", RoomRules.Text(aRules) }, { "pl", true },
+                };
+            }
+            if (cloud.RoomCode == "" || !cloud.RoomPublic || !cloud.InRoom() || GV.Str(cloud.Group.Get("leader", "")) != cloud.MyId || cloud.InMatchNow())
+                return new GDict();
+            long size = GV.Int(cloud.Group.Get("size", 1L));
+            GDict rules = RoomRules.Sanitize(cloud.RoomRules);
+            long members = cloud.Group.Get("members") is List<object> m ? m.Count : 0;
+            return new GDict
+            {
+                { "host", cloud.ShareName() }, { "name", GV.Str(rules.Get("name", "")) }, { "size", size },
+                { "filled", GMath.Clampi(members, 1, 2 * size) }, { "total", 2 * size }, { "rules", Summary(rules, size > 1) },
+                { "pw", cloud.RoomPin != "" }, { "code", cloud.RoomCode }, { "rr", RoomRules.Text(rules) },
+            };
+        }
+
+        /// net_rooms.gd stop: stops publishing and takes the card off the relay (the room closed, the lobby is left).
+        public void Stop(Cloud cloud)
+        {
+            if (Hosting == "" || (cloud != null && GV.Truthy(MyFields(cloud).Get("pl"))))
+                return;                      // (the room's match: its card stays, PLAYING, Cloud keeps it said)
+            Hosting = "";
+            SentSig = "";
+            ResendAt = 0;
+            cloud?.PublishRoomCard(new GDict());
+        }
+
+        /// net_rooms.gd away: the app goes to the background: nobody can join while it sleeps, so the card leaves the
+        /// relay; `process` publishes it again when the app is back.
+        public void Away(Cloud cloud)
+        {
+            if (Hosting == "" || SentSig == "")
+                return;
+            SentSig = "";
+            Every = 0.0;
+            ResendAt = 0;
+            cloud?.PublishRoomCard(new GDict());
+        }
+
         /// net_rooms.gd again: the relay is back (Cloud): this phone's open room says its card again at once.
         public void Again() => Every = 0.0;
 
@@ -838,6 +898,107 @@ namespace WolfArena.Net.Protocol
             if (Hosting == "" || SentSig == "" || ResendAt != 0)
                 return;
             ResendAt = Math.Max(ticks, ResentMs + RESEND_MS);
+        }
+
+        /// net_rooms.gd process: every frame from the lobby (and from Cloud while the host is away in its room's
+        /// match: no lobby then): this phone's PUBLIC room's card, again every CARD_EVERY_S and at once when what it
+        /// says changed; cleared once the room is closed, private or gone. Once a frame, whoever calls.
+        /// [C#: "once a frame" is once a tick time (Godot's Engine.get_process_frames(); the lobby's and Cloud's calls
+        /// in one frame pass the same tick time). PER FRAME: Godot makes my_fields, and its text, every frame; this
+        /// makes them only when what my_fields reads of Cloud changed (CardStamp: the same objects, the same card), so
+        /// a frame with nothing to send allocates nothing. Godot's str(f) is GodotJson's text of it: either is only
+        /// compared with itself.]
+        public void Process(double delta, Cloud cloud) => Process(delta, cloud, Ticks());
+
+        public void Process(double delta, Cloud cloud, long ticks)
+        {
+            if (cloud == null || ticks == frameTicks)
+                return;
+            frameTicks = ticks;
+            var now = new CardStamp(cloud);
+            if (stampF == null || !ReferenceEquals(stampCloud, cloud) || !now.Same(stamp))
+            {
+                stamp = now;
+                stampCloud = cloud;
+                stampF = MyFields(cloud);
+                stampSig = stampF.IsEmpty() ? "" : GodotJson.Stringify(stampF);
+            }
+            GDict f = stampF;
+            if (f.IsEmpty())
+            {
+                Stop(cloud);
+                return;
+            }
+            string code = GV.Str(f["code"]);
+            if (Hosting != code)
+            {
+                Hosting = code;
+                Every = 0.0;
+                SentSig = "";
+            }
+            Every -= delta;
+            if (Every > 0.0 && stampSig == SentSig)
+            {
+                if (ResendAt != 0 && ticks >= ResendAt)
+                {
+                    ResendAt = 0;
+                    ResentMs = ticks;
+                    cloud.PublishRoomCard(f, true);
+                }
+                return;
+            }
+            if (cloud.PublishRoomCard(f))
+            {
+                Every = CARD_EVERY_S;
+                SentSig = stampSig;
+                ResendAt = 0;
+            }
+            else
+                Every = 2.0;                 // offline: again soon
+        }
+
+        // process's frame (_frame: the tick time it last ran at) and the card it made last, with what my_fields read
+        // of the Cloud then.
+        long frameTicks = long.MinValue;
+        CardStamp stamp;
+        Cloud stampCloud;
+        GDict stampF;
+        string stampSig = "";
+
+        /// What my_fields reads of Cloud, as objects: the same objects (and counts and texts) make the same card.
+        /// Cloud replaces room_again and room_rules whole (room_keep, _open_room; nothing writes my_fields' keys of
+        /// them in place); a GDict keeps a value's boxed object until it is set again.
+        readonly struct CardStamp
+        {
+            readonly object again, group, leader, size, members, room, rules, name;
+            readonly string code, pin, me;
+            readonly bool listed, grp, inMatch;
+            readonly int count;
+
+            internal CardStamp(Cloud c)
+            {
+                again = c.RoomAgain;
+                group = c.Group;
+                leader = c.Group.Get("leader");
+                size = c.Group.Get("size");
+                members = c.Group.Get("members");
+                count = members is List<object> m ? m.Count : -1;
+                room = c.Group.Get("room");
+                rules = c.RoomRules;
+                name = c.ProfileNameStamp();
+                code = c.RoomCode;
+                pin = c.RoomPin;
+                me = c.MyId;
+                listed = c.RoomPublic;
+                grp = c.Grp.IsEmpty();
+                inMatch = c.InMatchNow();
+            }
+
+            internal bool Same(in CardStamp o) =>
+                ReferenceEquals(again, o.again) && ReferenceEquals(group, o.group) && ReferenceEquals(leader, o.leader)
+                && ReferenceEquals(size, o.size) && ReferenceEquals(members, o.members) && count == o.count
+                && ReferenceEquals(room, o.room) && ReferenceEquals(rules, o.rules) && ReferenceEquals(name, o.name)
+                && code == o.code && pin == o.pin && me == o.me && listed == o.listed && grp == o.grp && inMatch == o.inMatch;
         }
 
         // --- Godot's helpers -------------------------------------------------------------------------------------
