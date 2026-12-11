@@ -19,8 +19,9 @@ namespace WolfArena.UI.Tests
         public bool HasFeature(string tag) => Mobile && string.Equals(tag, "mobile", StringComparison.Ordinal);
         public void Vibrate(int ms) => Buzzes.Add(ms);
         public int VirtualKeyboardHeight => 0;
-        public string ClipboardGet() => "";
-        public void ClipboardSet(string text) { }
+        public string Clipboard = "";        // what ClipboardSet put there last
+        public string ClipboardGet() => Clipboard;
+        public void ClipboardSet(string text) => Clipboard = text;
         public void OpenUrl(string url) { }
         public float ScreenRefreshRate => RefreshRate;
         public float[] SafeAreaInsets => new float[4];

@@ -85,10 +85,10 @@ namespace WolfArena.UI.Tests
             }
             Assert.That(art, Is.EqualTo(8 + 12 + 6), "assets/ui/avatars, banners and the bundles' portraits at the pin");
             // settings_panel.gd DISPLAY: the arena at each graphics level (gfx_<level>.png), the two minimaps; the preview
-            // pages' pictures (our HUD, with the free look eye, and INFO_PIC's gunshot marks) and the arena behind HIT
-            // FEEDBACK's live preview and the HUD page's tile
+            // pages' pictures (our HUD, with the free look eye, and INFO_PIC's gunshot marks and, 1.14's for Damage numbers
+            // by the owner's decision of 4 Dec, its hit) and the arena behind the HUD page's tile
             var pics = new[] { "gfx_0.png", "gfx_1.png", "gfx_2.png", "gfx_3.png", "map_turn.png", "map_north.png", "hud.png", "hud_eye.png",
-                "info_gunshot.png", "arena.png" };
+                "info_gunshot.png", "info_hit.png", "arena.png" };
             foreach (var pic in pics)
                 Assert.That(copies, Does.Contain("settings/" + pic), "the settings picture " + pic);
             Assert.That(copies.Count, Is.EqualTo(3 + 54 + 26 + pics.Length),
