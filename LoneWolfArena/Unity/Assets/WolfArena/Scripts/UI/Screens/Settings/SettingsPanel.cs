@@ -1518,6 +1518,13 @@ namespace WolfArena.UI
         /// microphone, such as the cloud test phones; the tone is what the others hear, and the voice log lines go to
         /// the system log) and back" (NetVoice.ToneSource). The hub is the app's NetVoice.Hub (its Net step makes it,
         /// where Godot's hub() makes one on demand): without one (a test) START does nothing.
+        /// Godot 4.7.2's BaseButton ends a press with `pressed`, then `button_up` (its on_action_event), so a
+        /// long press let go on the button is a press of START (or STOP) first, then the switch: mic_test's "no MIC TEST"
+        /// return in `pressed` never meets a real press (its button_down puts the time back first), only a press emitted
+        /// by code after a long press. The port keeps that order: button_down trickles down (it sees the press before
+        /// the Button's Clickable takes it), button_up is a callback on the button after the Clickable's, whose `clicked`
+        /// is the press (an element's callbacks run in the order they were registered, the Clickable's in Button's
+        /// constructor, and it stops only the event's way on to other elements).
         /// </summary>
         UiBox MicTest()
         {
@@ -1543,7 +1550,7 @@ namespace WolfArena.UI
             {
                 if (e.button == 0) held = UiTime.TicksMs;
             }, TrickleDown.TrickleDown);
-            b.RegisterCallback<PointerUpEvent>(e =>                         // button_up (before the press it ends)
+            b.RegisterCallback<PointerUpEvent>(e =>                         // button_up: after the press it ends
             {
                 if (e.button != 0) return;
                 if (held > 0 && UiTime.TicksMs - held >= TONE_HOLD_MS)
@@ -1556,10 +1563,10 @@ namespace WolfArena.UI
                 {
                     held = 0;
                 }
-            }, TrickleDown.TrickleDown);
+            });
             b.Pressed += () =>
             {
-                if (held < 0)                 // the long press switched the tone: no MIC TEST
+                if (held < 0)                 // the long press switched the tone: no MIC TEST (a press emitted by code)
                 {
                     held = 0;
                     return;

@@ -1286,10 +1286,14 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>The MIC TEST's hidden switch (voice_buttons.gd): START held TONE_HOLD_MS swaps the microphone for
-        /// the test tone and back, says so under the meter and starts no test; a shorter press is START. On a live
-        /// panel (the button's down and up).</summary>
-        [Test]
-        public void HoldingStartSwitchesTheTestTone()
+        /// the test tone and back and says so under the meter; a shorter press switches nothing. Real presses in the
+        /// middle of the button on a laid-out live panel, a finger's and the mouse's: Godot 4.7.2 ends a press with
+        /// `pressed`, then `button_up` (measured headless: button_down, pressed, button_up for both), so a long press let
+        /// go on the button is a press of START (or STOP) first, then the switch; on Android without the microphone the
+        /// long press asks for it, as on the Godot phone.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void HoldingStartSwitchesTheTestTone(bool touch)
         {
             var hubWas = NetVoice.Hub;
             bool toneWas = NetVoice.ToneSource;
@@ -1299,33 +1303,51 @@ namespace WolfArena.UI.Tests
                 NetVoice.ToneSource = false;
                 var hub = new NetVoice(game, null, clock, log, null);
                 NetVoice.Hub = hub;
+                var screen = new VisualElement { name = "Screen" };         // the 1280 x 720 canvas, whatever this window's size
+                screen.style.position = Position.Absolute;
+                screen.style.left = 0f;
+                screen.style.top = 0f;
+                screen.style.width = VIEW.x;
+                screen.style.height = VIEW.y;
+                UiRoot.Create(host.transform, fonts).rootVisualElement.Add(screen);
                 var p = new SettingsPanel();
                 p.Ready(VIEW);
-                UiRoot.Create(host.transform, fonts).rootVisualElement.Add(p);
+                screen.Add(p);
                 p.ShowTab(3);
                 var b = Button(p, "MicTestButton");
-                Assert.That(b.panel, Is.Not.Null, "the button is on the document's panel");
-                var away = new Vector2(-1000f, -1000f);        // (the release is no click of its own: the press follows)
-                void Hold(long ms)
+                void Hold(long ms)            // down in the middle of the button, held `ms`, up there
                 {
-                    SendTo(b, PointerDownEvent.GetPooled(new Event { type = EventType.MouseDown, button = 0, mousePosition = away }));
-                    clock.Ms += ms;
-                    SendTo(b, PointerUpEvent.GetPooled(new Event { type = EventType.MouseUp, button = 0, mousePosition = away }));
-                    b.EmitPressed();
+                    ScreenTree.LayOut(p);
+                    Press.TapOn(b, touch, () => clock.Ms += ms);
                 }
                 Hold(SettingsPanel.TONE_HOLD_MS);
-                Assert.That(NetVoice.ToneSource, Is.True, "held 3 s: the test tone instead of the microphone");
-                Assert.That(p.MicNote, Is.EqualTo("TEST TONE ON"));
-                Assert.That(hub.TestLoop, Is.False, "the long press starts no test");
-                Assert.That(b.text, Is.EqualTo("START"));
-                Hold(SettingsPanel.TONE_HOLD_MS + 500);
-                Assert.That(NetVoice.ToneSource, Is.False, "held again: the microphone back");
-                Assert.That(p.MicNote, Is.EqualTo("TEST TONE OFF"));
-                Assert.That(hub.TestLoop, Is.False);
-                Hold(SettingsPanel.TONE_HOLD_MS - 1);
-                Assert.That(NetVoice.ToneSource, Is.False, "a shorter press switches nothing");
-                Assert.That(hub.TestLoop, Is.True, "it is START");
+                Assert.That(hub.TestLoop, Is.True, "held 3 s and let go on START: the press first, the test runs");
                 Assert.That(b.text, Is.EqualTo("STOP"));
+                Assert.That(NetVoice.ToneSource, Is.True, "then button_up's switch: the test tone instead of the microphone");
+                Assert.That(p.MicNote, Is.EqualTo("TEST TONE ON"), "the meter's note (drawn once the test stops)");
+                Hold(SettingsPanel.TONE_HOLD_MS + 500);
+                Assert.That(hub.TestLoop, Is.False, "held on STOP: the test stops");
+                Assert.That(b.text, Is.EqualTo("START"));
+                Assert.That(NetVoice.ToneSource, Is.False, "and the microphone is back");
+                Assert.That(p.MicNote, Is.EqualTo("TEST TONE OFF"));
+                Hold(SettingsPanel.TONE_HOLD_MS - 1);
+                Assert.That(hub.TestLoop, Is.True, "a shorter press is START");
+                Assert.That(b.text, Is.EqualTo("STOP"));
+                Assert.That(NetVoice.ToneSource, Is.False, "and switches nothing");
+                Assert.That(p.MicNote, Is.EqualTo("TEST TONE OFF"));
+                Hold(0);
+                Assert.That(hub.TestLoop, Is.False, "a tap on STOP ends the test");
+                Assert.That(b.text, Is.EqualTo("START"));
+                // Android without the microphone's permission: the long press asks for it (START), then switches
+                hub.OnAndroid = true;
+                hub.OsGranted = () => false;
+                hub.OsRequest = () => false;
+                Hold(SettingsPanel.TONE_HOLD_MS);
+                Assert.That(hub.PermState, Is.EqualTo(NetVoice.PERM_WAITING), "START asked the system for the microphone");
+                Assert.That(hub.TestLoop, Is.False, "no microphone yet: no test");
+                Assert.That(b.text, Is.EqualTo("START"));
+                Assert.That(NetVoice.ToneSource, Is.True, "then the switch: the test tone");
+                Assert.That(p.MicNote, Is.EqualTo("TEST TONE ON"), "the switch's note over START's ALLOW THE MICROPHONE FIRST");
                 p.ShowTab(0);
                 Assert.That(hub.TestLoop, Is.False);
             }
