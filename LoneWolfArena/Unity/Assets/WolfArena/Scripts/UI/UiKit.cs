@@ -217,10 +217,16 @@ namespace WolfArena.UI
             return l;
         }
 
-        /// <summary>ui.gd outlined: an outline round the glyphs (outline_size px, font_outline_color).</summary>
+        /// <summary>A Godot outline_size as UI Toolkit's text outline width. Godot 4.7.2's outline reaches a quarter of
+        /// outline_size beyond the glyphs (FreeType's stroker at outline_size x 16 / 64 px; Canvas2D.OUTLINE_RADIUS),
+        /// and UI Toolkit's outline eats into the glyphs as far as it reaches out of them, so outline_size itself
+        /// would hollow the letters (WARDROBE's outline 3 left a thin rim): the screenshot pairs match at a quarter.</summary>
+        public const float OUTLINE_SCALE = 0.25f;
+
+        /// <summary>ui.gd outlined: an outline round the glyphs (outline_size, font_outline_color; OUTLINE_SCALE).</summary>
         public static Label Outlined(Label l, int size = 5, Color? color = null)
         {
-            l.style.unityTextOutlineWidth = size;
+            l.style.unityTextOutlineWidth = size * OUTLINE_SCALE;
             l.style.unityTextOutlineColor = color ?? new Color(0f, 0f, 0f, 0.8f);
             return l;
         }
