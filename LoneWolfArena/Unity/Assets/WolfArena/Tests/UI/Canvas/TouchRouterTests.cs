@@ -572,8 +572,10 @@ namespace WolfArena.UI.Tests
             // While other threads allocate (in the whole suite, for one: the workers LoginTests' profile leaves making
             // RSA keys), Unity's GC.Alloc recorder, though it counts this thread only, now and then counts an allocation
             // this thread did not make: with a thread allocating, an empty delegate showed one in up to 142 of 300
-            // windows. So a frame that shows one is measured again, up to 10 frames; a frame that allocates does so
-            // every time.
+            // windows. So a frame that shows one is measured again, up to 10 frames: a frame that allocates every time
+            // fails, but one that allocates only now and then (a list that grows, work every few frames) may pass. Once
+            // LoginTests wait for those workers (cloud.gd waits for its key job when it goes, NOTIFICATION_PREDELETE, and
+            // device_restore.gd end_jobs: not ported yet), one frame is measured again.
             var none = ((NUnit.Framework.Constraints.IResolveConstraint)Is.Not.AllocatingGCMemory()).Resolve();
             bool clean = false;
             for (int i = 0; i < 9 && !clean; i++)

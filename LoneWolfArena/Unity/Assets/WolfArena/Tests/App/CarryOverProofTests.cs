@@ -17,8 +17,8 @@
 // fails while any of the twelve is not proven; for the integrator's parity check (PLAN 10.2) and the switch-over:
 //     LW_CARRY_OVER_PROOF=1 uwrun test <worktree> playmode WolfArena.App.Tests.CarryOverProofTests
 // (no gate sets it, as LW_LIVE_STATUS; an [Explicit] test would not do: uwrun's filter is a regular expression, and
-// one that matches an explicit test's name runs it). A lane that merges a reader whose tests the ledger does not name
-// yet (hud_layout) fails the gate until its row names them: the lane, or the integrator in the merge, fills it in.
+// one that matches an explicit test's name runs it). A lane that merges a reader whose row names no tests yet fails
+// the gate until its row names them: the lane, or the integrator in the merge, fills it in.
 // That test and the stub check run in the Editor only (they read every test assembly, and the Editor-only ones
 // are in no player). EachOfTheTwelveIsQuarantinedOnThePhonesStore...: the quarantine itself, which every lane's reader
 // calls (CarryOver.Quarantine), holds for all twelve on the phone's own store (FileStore), with its snapshot.
