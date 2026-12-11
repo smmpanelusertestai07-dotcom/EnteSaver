@@ -309,8 +309,8 @@ namespace WolfArena.Game
 
         /// <summary>
         /// apply_bundle(): wears an outfit: every body mesh on and every outfit mesh off, then the bundle's meshes on and
-        /// the body parts it encloses off. (A bundle with a body of its own, or skins, wears them from STEP 2: until then
-        /// the outfits without an entry in the manifest wear ROOKIE's.)
+        /// the body parts it encloses off. (Not yet: the bundle bodies (BundleBody) and the skins: until they come, a bundle
+        /// without an entry in the manifest wears ROOKIE's, and NIGHT ALPHA ("wolf") its outfit's meshes without their skins.)
         /// </summary>
         public void ApplyBundle(string bundleId)
         {
