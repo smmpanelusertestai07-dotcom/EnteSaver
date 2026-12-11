@@ -151,17 +151,27 @@ namespace WolfArena.Game
         readonly SecureNum grenades = new SecureNum(CombatGuard.Current, FighterRules.START_GRENADES);
         double healT;
         bool healUsed;
+        Sound3D healSound;              // _heal_sound: the heal's loop (the app's Audio's player; it never ends by itself)
+        Arena arena;                    // the arena the fighter is in (Godot's `arena`: its player hears the near misses)
         Transform zoneRoot;
         readonly HitZone[] zones = new HitZone[FighterRules.HITBOX_DEFS.Count];
         readonly Collider[] zoneColliders = new Collider[FighterRules.HITBOX_DEFS.Count];
         MotionStance zonesStance = (MotionStance)(-1);
-        static readonly RaycastHit[] rayHits = new RaycastHit[32];
+        static RaycastHit[] rayHits = new RaycastHit[32];      // trace()'s hits: grown when a ray fills it (Trace)
 
         // ------------------------------------------------------------------ the kit
+
+        static bool unmaskedReported;   // a built game's fighter without the Guard: said once (CombatGuard)
 
         /// <summary>The kit and the hit zones of a new fighter: the default pick's kit (set_loadout), its zones built.</summary>
         protected void InitCombat()
         {
+            if (!CombatGuard.Masked && !Application.isEditor && !unmaskedReported)
+            {
+                unmaskedReported = true;
+                Debug.LogError("WolfArena: a fighter made without the Guard (no IGuardLink registered: the App's data step "
+                    + "registers it before any match)");
+            }
             BuildHitZones();
             SetLoadout(Weapons.DEFAULT_PICK);
             if (!group.Contains(this))
@@ -207,6 +217,7 @@ namespace WolfArena.Game
         protected virtual void OnDisable()
         {
             group.Remove(this);
+            StopHealSound();            // (Godot's loop goes with the scene that frees the fighter)
         }
 
         /// <summary>current: the kit's index in hand.</summary>
@@ -395,6 +406,7 @@ namespace WolfArena.Game
                 return;
             motion.Alive = false;
             motion.Healing = false;
+            StopHealSound();
             motion.Ads = false;
             motion.Sprinting = false;
             motion.Velocity = new GVec3(0f, Math.Min(motion.Velocity.y, 0f), 0f);
@@ -417,6 +429,7 @@ namespace WolfArena.Game
             throwing = false;
             throwAimed = false;
             CancelHeal();
+            StopHealSound();
             motion.Healing = false;
             hp.SetValue(HpMax);
             medkits.SetValue(FighterRules.START_MEDKITS);
@@ -429,7 +442,10 @@ namespace WolfArena.Game
             PlaceHitZones(0.0);
         }
 
-        /// <summary>start_heal(): a medkit: HEAL_WINDUP s, then HEAL_RATE HP/s up to HEAL_AMOUNT (the sight drops).</summary>
+        /// <summary>
+        /// start_heal(): a medkit: HEAL_WINDUP s, then HEAL_RATE HP/s up to HEAL_AMOUNT (the sight drops); the heal's
+        /// loop plays where it began (-6 dB) until the heal ends.
+        /// </summary>
         public bool StartHeal()
         {
             if (motion.Healing || Medkits <= 0 || HpValue >= HpMax || !motion.Alive || motion.Knocked || motion.Reviving)
@@ -441,14 +457,42 @@ namespace WolfArena.Game
             HealLeft = FighterRules.HEAL_TIME;
             motion.Ads = false;
             Weapon().CancelReload();
+            StartHealSound();
             return true;
         }
 
-        /// <summary>cancel_heal().</summary>
+        /// <summary>cancel_heal(): the heal and its loop stop.</summary>
         public void CancelHeal()
         {
             if (motion.Healing)
+            {
                 motion.Healing = false;
+                StopHealSound();
+            }
+        }
+
+        /// <summary>Whether the heal's loop plays (fighter.gd: is_instance_valid(_heal_sound)).</summary>
+        public bool HealSoundPlaying => healSound.Valid;
+
+        // _heal_sound = Audio.play_at("heal", global_position, -6.0): the app's Audio gives the loop's player to stop
+        // later; another IAudio (a test's) only hears it played.
+        void StartHealSound()
+        {
+            StopHealSound();
+            if (!Services.TryGet<IAudio>(out var audio))
+                return;
+            if (audio is Audio app)
+                healSound = app.PlayAt("heal", GodotSpace.ToGodot(transform.position), -6.0);
+            else
+                audio.PlayAt("heal", GodotSpace.ToGodot(transform.position), -6.0);
+        }
+
+        /// <summary>_stop_heal_sound(): "The heal sound loops, so it never finishes on its own."</summary>
+        void StopHealSound()
+        {
+            if (healSound.Valid)
+                healSound.QueueFree();
+            healSound = default;
         }
 
         /// <summary>_update_heal(delta): the medkit goes at the wind-up's end, then the HP comes at HEAL_RATE.</summary>
@@ -475,6 +519,7 @@ namespace WolfArena.Game
             if (healT >= FighterRules.HEAL_TIME || HpValue >= HpMax - 0.001)
             {
                 motion.Healing = false;
+                StopHealSound();
                 PlayAt("heal_done", -4.0);
             }
         }
@@ -640,6 +685,22 @@ namespace WolfArena.Game
             SyncMotionFlags();
         }
 
+        /// <summary>
+        /// fighter.gd _land(), after the movement of a tick that came down on a floor (_was_air and now on the floor:
+        /// FighterMotion's Landed, with the drop from the highest point since leaving the floor): the landing's sound
+        /// where the body stands, and past FALL_SAFE the fall's damage, (drop - FALL_SAFE) x FALL_DMG_PER_M as "fall"
+        /// (no armour, the fractions kept, nobody's), which can eliminate.
+        /// </summary>
+        protected void Landing()
+        {
+            if (!motion.Landed)
+                return;
+            PlayAt("land", -9.0);
+            double drop = motion.LandDrop;
+            if (drop > FighterMotion.FALL_SAFE)
+                TakeDamage(FighterMotion.FallDamage(drop), "fall", null, transform.position, "fall");
+        }
+
         /// <summary>The weapon in hand's numbers the movement reads (FighterMotionState's CATCH-UP guns fields).</summary>
         protected void SyncMotionFlags()
         {
@@ -778,12 +839,16 @@ namespace WolfArena.Game
 
         /// <summary>
         /// trace(from, dir, dist, mask): the nearest thing the ray meets (the hit zones too: they are triggers the
-        /// query asks for), never the fighter's own zones (_exclude); false when nothing. `dir` is a unit vector.
+        /// query asks for), never the fighter's own zones (_exclude); false when nothing. `dir` is a unit vector. A ray
+        /// that fills the buffer is cast again with one twice the size (a full buffer holds any of the hits, not the
+        /// nearest ones), so the nearest hit is never lost, as Godot's intersect_ray always gives it.
         /// </summary>
         public bool Trace(Vector3 from, Vector3 dir, float dist, int mask, out RaycastHit hit)
         {
             hit = default;
-            int n = Physics.RaycastNonAlloc(from, dir, rayHits, dist, mask, QueryTriggerInteraction.Collide);
+            int n;
+            while ((n = Physics.RaycastNonAlloc(from, dir, rayHits, dist, mask, QueryTriggerInteraction.Collide)) >= rayHits.Length)
+                rayHits = new RaycastHit[rayHits.Length * 2];
             int at = -1;
             float best = float.PositiveInfinity;
             for (int i = 0; i < n; i++)
@@ -897,6 +962,8 @@ namespace WolfArena.Game
                         Effects.ImpactSound(this, endPos, col);
                 }
             }
+            if (!IsPlayerSelf && ArenaPlayer() is FighterBase me)
+                NearMiss(me, rayOrigin, baseDir, tally);
             AfterShot(w, ref tally);
             Effects.MuzzleFlash(this, muzzle, AimForward(), d.Pellets > 1);
             if (IsPlayerSelf)
@@ -905,6 +972,29 @@ namespace WolfArena.Game
                 PlayAt(d.Sound, muzzle, 2.0, d.Pitch * rng.RandfRange(0.95, 1.05), 120.0);
             Gunshot?.Invoke(this);
             return true;
+        }
+
+        /// <summary>
+        /// arena.get("player"): the player of the arena this fighter is in (its parent's Arena, found once), or null.
+        /// </summary>
+        FighterBase ArenaPlayer()
+        {
+            if (arena == null)
+                arena = GetComponentInParent<Arena>();
+            return arena != null ? arena.Player : null;
+        }
+
+        /// <summary>
+        /// _near_miss(me, from, dir, tally): another fighter's shot from `from` along `dir` (the line before the spread;
+        /// Unity space) that passed within 1.5 m of the player's head (FighterRules.WhizPoint) without hitting the
+        /// player: the near-miss whiz there, -6 dB, heard within 30 m, its pitch drawn from the shooter's generator.
+        /// </summary>
+        void NearMiss(FighterBase me, Vector3 from, Vector3 dir, ShotTally tally)
+        {
+            if (!me.motion.Alive || !me.isActiveAndEnabled || tally.Target == me)
+                return;
+            if (FighterRules.WhizPoint(GodotSpace.ToGodot(me.HeadPosition()), GodotSpace.ToGodot(from), GodotSpace.ToGodot(dir), out GVec3 at))
+                PlayAt("bullet_whiz", GodotSpace.ToUnity(at), -6.0, rng.RandfRange(0.92, 1.1), 30.0);
         }
 
         /// <summary>
@@ -946,7 +1036,7 @@ namespace WolfArena.Game
                 Stats.Damage += tally.Body + tally.Head;
                 if (tally.Head > 0.0)
                     Stats.Headshots++;
-                if (tally.Killed)
+                if (tally.Killed && (this is IFighterView me ? me.Team : -1) < 0)
                     Stats.Kills++;              // (team modes: the referee counts the eliminations)
                 var view = target as IFighterView;
                 if (tally.Head > 0.0)

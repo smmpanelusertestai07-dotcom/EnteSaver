@@ -8,6 +8,7 @@ using WolfArena.Core;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Game.World;
+using WolfArena.Save;
 using Object = UnityEngine.Object;
 
 namespace WolfArena.Game.Tests
@@ -49,6 +50,7 @@ namespace WolfArena.Game.Tests
             map = new GreyboxMap();
             // a counted match: the bot's HP drops (the dummy's endless HP is the practice's)
             arena = Arena.Create(parent.transform, map, GreyboxMap.NewMotionWorld(), camera, null, false);
+            arena.OnWeaponPicked(Weapons.DEFAULT_PICK);     // round 1's pick landed (the prep's pick: ArenaPickTests)
             audio.Calls.Clear();
         }
 
@@ -345,10 +347,14 @@ namespace WolfArena.Game.Tests
                 "RECOIL_KEEP of the kick stays in the aim");
             Assert.That(p.Weapon().Cooldown, Is.LessThan(d.Interval), "the tick ran the weapon's timers after the shot");
 
-            // held: the automatic fires on at its interval
+            // held: the automatic fires on at its interval: the next shot on the tick after the cooldown, counted down a
+            // tick at a time (weapon_state.gd tick: maxf(cooldown - delta, 0.0)), is out
+            int every = 0;
+            for (double cooldown = d.Interval; cooldown > 0.0; every++)
+                cooldown = GMath.Maxf(cooldown - FighterMotion.Dt, 0.0);
             for (int i = 0; i < 60; i++)
                 p.Tick();
-            Assert.That(p.Ammo, Is.LessThan(29).And.GreaterThanOrEqualTo(30 - 1 - (int)Math.Ceiling(1.0 / d.Interval)));
+            Assert.That(p.Ammo, Is.EqualTo(29 - 60 / every), "a shot every " + every + " ticks");
             int left = p.Ammo;
             p.SetFiring(false);
             for (int i = 0; i < 30; i++)
@@ -560,6 +566,229 @@ namespace WolfArena.Game.Tests
             Assert.That(w.Reserve, Is.EqualTo(30), "a magazine's worth is left as it is");
             Assert.That(practice.Player.TakeDamage(100.0, "body", practice.Bot, Vector3.zero), Is.EqualTo(50.0), "shown");
             Assert.That(practice.Player.Hp, Is.EqualTo(200f), "not taken");
+        }
+
+        // The player put `metres` above the hall's middle (open to the sky: the spawns' alcoves have a ceiling at 4.6 m;
+        // reset_for_round's global_position = pos: its floor state carries on, as a CharacterBody3D's does) and ticked
+        // until it lands: the ticks that took (-1: it never did).
+        int FallFrom(float metres)
+        {
+            Player p = arena.Player;
+            p.ResetForRound(map.ZoneCenter + Vector3.up * metres, map.SpawnAYaw);
+            int before = audio.Calls.Count(c => c == "PlayAt land -9");
+            for (int i = 1; i <= 240; i++)
+            {
+                p.Tick();
+                if (audio.Calls.Count(c => c == "PlayAt land -9") > before)
+                    return i;
+            }
+            return -1;
+        }
+
+        [Test]
+        public void AFallPastFourMetresTakesTwelveAMetreAndEveryLandingSounds()
+        {
+            // fighter.gd _land(): the drop from the highest point since the floor; past FALL_SAFE (4 m) the fall takes
+            // FALL_DMG_PER_M (12) a metre, no armour, nobody's, as "fall"
+            Player p = arena.Player;
+            for (int i = 0; i < 3; i++)
+                p.Tick();
+            Assert.That(FallFrom(6f), Is.GreaterThan(1));
+            Assert.That(p.Hp, Is.EqualTo(176f).Within(0.05f), "(6 - 4) x 12 = 24");
+            Assert.That(p.Hp, Is.EqualTo(200f - (6f - p.transform.position.y - 4f) * 12f).Within(0.002f), "the drop to where it stands");
+            Assert.That(p.LastHitCause, Is.EqualTo("fall"));
+            Assert.That(p.LastAttacker, Is.Null);
+            Assert.That(p.Alive, Is.True);
+            Assert.That(audio.Calls.Count(c => c == "PlayAt land -9"), Is.EqualTo(1), "Audio.play_at(\"land\", global_position, -9.0)");
+
+            // under FALL_SAFE: the landing's sound only
+            Assert.That(FallFrom(3.9f), Is.GreaterThan(1));
+            Assert.That(p.Hp, Is.EqualTo(200f));
+            Assert.That(audio.Calls.Count(c => c == "PlayAt land -9"), Is.EqualTo(2));
+            Assert.That(FighterMotion.FallDamage(4.0), Is.Zero, "4 m is safe");
+
+            // the bot falls the same way
+            Bot b = arena.Bot;
+            b.ResetForRound(map.ZoneCenter + Vector3.right * 4f + Vector3.up * 8f, map.SpawnBYaw);
+            for (int i = 0; i < 240 && audio.Calls.Count(c => c == "PlayAt land -9") < 3; i++)
+                b.Tick();
+            Assert.That(b.Hp, Is.EqualTo(152f).Within(0.05f), "(8 - 4) x 12 = 48");
+            Assert.That(b.LastHitCause, Is.EqualTo("fall"));
+        }
+
+        [Test]
+        public void TheTraceKeepsTheNearestHitWhenMoreThingsLieOnTheRayThanItsBufferHolds()
+        {
+            // intersect_ray gives the nearest hit however many things the ray crosses: 40 thin boxes in a row, made from
+            // the far end (the nearest last), high above the map
+            for (int i = 39; i >= 0; i--)
+            {
+                var box = new GameObject("FighterCombatTests box " + i, typeof(BoxCollider));
+                box.layer = Layers.World;
+                box.transform.SetParent(parent.transform, false);
+                box.transform.position = new Vector3(500f + i, 50f, 0f);
+                box.transform.localScale = new Vector3(0.2f, 1f, 1f);
+            }
+            Physics.SyncTransforms();
+            Assert.That(arena.Player.Trace(new Vector3(490f, 50f, 0f), Vector3.right, 100f, Layers.HitscanMask, out RaycastHit hit), Is.True);
+            Assert.That(hit.collider.name, Is.EqualTo("FighterCombatTests box 0"));
+            Assert.That(hit.distance, Is.EqualTo(9.9f).Within(1e-3f));
+        }
+
+        [Test]
+        public void TheHealsLoopPlaysFromItsStartUntilTheHealEnds()
+        {
+            // fighter.gd _heal_sound: Audio.play_at("heal", global_position, -6.0), a loop (Audio.LOOPING) stopped by
+            // _stop_heal_sound at the heal's end, a cancel, the death and the next round
+            Audio sounds = Audio.CreateForTests();
+            try
+            {
+                Services.Register<IAudio>(sounds);
+                Player p = arena.Player;
+                p.TakeDamage(100.0, "zone", null, p.transform.position, "zone");
+                Assert.That(p.HealSoundPlaying, Is.False);
+                p.UseMedkit();
+                Assert.That(p.Healing, Is.True);
+                Assert.That(p.HealSoundPlaying, Is.True);
+                Assert.That(sounds.Playing3D, Is.EqualTo(1));
+                for (int i = 0; i < 400 && p.Healing; i++)
+                    p.Tick();
+                Assert.That(p.Healing, Is.False);
+                Assert.That(p.HealSoundPlaying, Is.False, "the heal's end");
+
+                p.UseMedkit();
+                Assert.That(p.HealSoundPlaying, Is.True);
+                p.CancelHeal();
+                Assert.That(p.HealSoundPlaying, Is.False, "cancel_heal");
+
+                p.UseMedkit();
+                Assert.That(p.HealSoundPlaying, Is.True);
+                p.TakeDamage(500.0, "zone", null, p.transform.position, "zone");    // (the zone's damage keeps a heal on)
+                Assert.That(p.Alive, Is.False);
+                Assert.That(p.HealSoundPlaying, Is.False, "die");
+
+                p.ResetForRound(map.SpawnA, map.SpawnAYaw);
+                p.TakeDamage(50.0, "zone", null, p.transform.position, "zone");
+                p.UseMedkit();
+                Assert.That(p.HealSoundPlaying, Is.True);
+                p.ResetForRound(map.SpawnA, map.SpawnAYaw);
+                Assert.That(p.HealSoundPlaying, Is.False, "reset_for_round");
+            }
+            finally
+            {
+                sounds.Shutdown();
+                Object.DestroyImmediate(sounds.gameObject);
+            }
+        }
+
+        [Test]
+        public void AShotThatPassesThePlayersHeadWhizzesThere()
+        {
+            // fighter.gd _near_miss: another fighter's shot within 1.5 m of the player's head, not on the player
+            Player p = arena.Player;
+            Bot b = BotAhead(10f);
+            b.HoldFire = false;
+            bool BotShootsAt(Vector3 target)
+            {
+                b.Weapon().Cooldown = 0.0;
+                Vector3 from = b.EyePosition();
+                Vector3 dir = (target - from).normalized;
+                b.FocusDir = GodotSpace.ToGodot(dir);
+                b.FocusPellets = 1;
+                b.FocusSpread = 0.0;
+                return b.PerformShot(from, dir);
+            }
+            Assert.That(BotShootsAt(p.HeadPosition() + Vector3.forward), Is.True);
+            Assert.That(audio.Calls, Does.Contain("PlayAt bullet_whiz -6"), "1 m beside the head");
+            Assert.That(p.Hp, Is.EqualTo(200f));
+
+            audio.Calls.Clear();
+            Assert.That(BotShootsAt(p.HeadPosition() + Vector3.forward * 3f), Is.True);
+            Assert.That(audio.Calls, Does.Not.Contain("PlayAt bullet_whiz -6"), "3 m beside it");
+
+            audio.Calls.Clear();
+            Assert.That(BotShootsAt(p.ChestPosition()), Is.True);
+            Assert.That(p.Hp, Is.LessThan(200f));
+            Assert.That(audio.Calls, Does.Not.Contain("PlayAt bullet_whiz -6"), "a hit on the player");
+
+            // the player's own shots never whiz
+            audio.Calls.Clear();
+            p.HoldFire = false;
+            ShootAt(b.HeadPosition() + Vector3.forward);
+            Assert.That(audio.Calls, Does.Not.Contain("PlayAt bullet_whiz -6"));
+        }
+
+        [Test]
+        public void AShotgunsAndASniperRiflesShotsBuzzAPhoneWhoseShootingVibrationIsOn()
+        {
+            // player.gd: if pellets > 1 or class == "SNIPER": Game.vibrate(25, "shooting")
+            var phone = new Phone();
+            Services.Register<IPlatform>(phone);
+            var game = new GameState(new EmptyFiles(), null, null, null);
+            Services.Register(game);
+            Player p = arena.Player;
+            p.HoldFire = false;
+            p.AssistOn = false;
+            void Shoot()
+            {
+                p.Weapon().Cooldown = 0.0;
+                p.SetFiring(true);
+                p.Tick();
+                p.SetFiring(false);
+            }
+
+            p.SetLoadout("sg");
+            p.Weapon().Cooldown = 0.0;
+            Shoot();
+            Assert.That(p.Stats.Shots, Is.EqualTo(1));
+            Assert.That(phone.Buzzes, Is.Empty, "a new install's VIBRATION: shooting off");
+
+            game.Settings["vibrate_shooting"] = true;
+            Shoot();
+            Assert.That(p.Stats.Shots, Is.EqualTo(2));
+            Assert.That(phone.Buzzes, Is.EqualTo(new[] { 25 }));
+
+            p.SetLoadout("ar");
+            p.Weapon().Cooldown = 0.0;
+            Shoot();
+            Assert.That(p.Stats.Shots, Is.EqualTo(3));
+            Assert.That(phone.Buzzes, Is.EqualTo(new[] { 25 }), "an automatic rifle's shot");
+
+            p.SetLoadout("sniper");
+            p.Weapon().Cooldown = 0.0;
+            p.SetFiring(true);                          // (hold_fire_scope: held scopes in, letting go fires)
+            p.SetFiring(false);
+            Assert.That(p.Stats.Shots, Is.EqualTo(4));
+            Assert.That(phone.Buzzes, Is.EqualTo(new[] { 25, 25 }));
+
+            phone.Mobile = false;
+            p.SetLoadout("sg");
+            p.Weapon().Cooldown = 0.0;
+            Shoot();
+            Assert.That(p.Stats.Shots, Is.EqualTo(5));
+            Assert.That(phone.Buzzes, Is.EqualTo(new[] { 25, 25 }), "not a phone: OS.has_feature(\"mobile\")");
+        }
+
+        sealed class Phone : IPlatform
+        {
+            public readonly List<int> Buzzes = new List<int>();
+            public bool Mobile = true;
+            public string OsName => "Android";
+            public string UniqueId => "";
+            public string Model => "";
+            public bool HasFeature(string tag) => tag == "mobile" && Mobile;
+            public void Vibrate(int ms) => Buzzes.Add(ms);
+            public int VirtualKeyboardHeight => 0;
+            public string ClipboardGet() => "";
+            public void ClipboardSet(string text) { }
+            public void OpenUrl(string url) { }
+            public float ScreenRefreshRate => 60f;
+            public float[] SafeAreaInsets => new float[4];
+            public bool MicGranted => false;
+            public void RequestMic(Action<bool> done) => done?.Invoke(false);
+            public string SigningCheck(IList<byte[]> acceptedCertSha256) => "ok";
+            public string ArchitectureName => "arm64";
+            public bool PerAppIds() => false;
         }
 
         sealed class RecordingAudio : IAudio

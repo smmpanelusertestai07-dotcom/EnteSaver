@@ -228,6 +228,7 @@ namespace WolfArena.Game
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
             tickTo = transform.localPosition;
             ticked = true;
+            Landing();                              // fighter.gd: if _was_air and now_floor: _land()
             if (motion.Alive)
                 TurnToAim();
             PlaceHitZones(bodyTurn);
@@ -1021,10 +1022,23 @@ namespace WolfArena.Game
                 double cap = held && anchor != "head"
                     ? GMath.RadToDeg(Math.Max(ClimbTop() - Math.Max(holdF, 0.0) * Math.Max(headLo - chestP, 0.0), 0.0))
                     : double.NaN;
-                recoil.Apply(w, motion.Ads, motion.Stance, rng, held, cap, ref AimPitch);
+                if (recoil.Apply(w, motion.Ads, motion.Stance, rng, held, cap, ref AimPitch))
+                    Vibrate(25, "shooting");            // a shotgun's or a sniper rifle's shot
                 if (ScopeType() == "sniper" && motion.Ads && !scopeHold)
                     motion.Ads = false;
             }
+        }
+
+        /// <summary>
+        /// game.gd vibrate(ms, kind): a buzz of `ms` when the settings' VIBRATION row of `kind` is on (GameState's
+        /// VibrationOn; no GameState: a new install's, whose "shooting" is off), on a phone (OS.has_feature("mobile")).
+        /// </summary>
+        public static void Vibrate(int ms, string kind)
+        {
+            if (!Services.TryGet<GameState>(out var game) || !game.VibrationOn(kind))
+                return;
+            if (Services.TryGet<IPlatform>(out var platform) && platform.HasFeature("mobile"))
+                platform.Vibrate(ms);
         }
 
         /// <summary>

@@ -112,6 +112,7 @@ namespace WolfArena.Game
             CombatTick(FighterMotion.Dt);           // (its _think, the brain: STEP 3)
             motion = FighterMotion.Step(motion, world);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
+            Landing();                              // fighter.gd: if _was_air and now_floor: _land()
             FaceAim();
             ShowStance();
             PlaceHitZones(0.0);
