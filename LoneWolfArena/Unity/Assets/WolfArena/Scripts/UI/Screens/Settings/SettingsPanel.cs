@@ -1131,6 +1131,7 @@ namespace WolfArena.UI
         void AskQuestion(string title, string text, string okText, Action onOk, bool danger = false)
         {
             CloseAsk();
+            if (InMatch) { AskBand(title, text, okText, onOk); return; }    // in a match: the band (smallui: SettingsPanel.Band.cs)
             var layer = new VisualElement { name = "Confirm" };
             UiKit.FullRect(layer);
             UiLayout.SetMouseFilter(layer, UiLayout.MOUSE_FILTER_STOP);
@@ -1174,6 +1175,7 @@ namespace WolfArena.UI
         /// <summary>_close_ask: the open question goes (CANCEL, back, or before its OK runs).</summary>
         public void CloseAsk()
         {
+            (askLayer as HudQuestion)?.Dismiss();     // (as CANCEL: renamed, hidden, gone)
             askLayer?.RemoveFromHierarchy();
             askLayer = null;
         }
