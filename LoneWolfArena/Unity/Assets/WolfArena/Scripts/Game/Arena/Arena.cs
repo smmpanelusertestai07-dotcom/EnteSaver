@@ -402,6 +402,7 @@ namespace WolfArena.Game
             _ = BotBundles[Rng.Randi() % (uint)BotBundles.Length];      // bot_bundles[_rng.randi() % bot_bundles.size()]
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
             Bot.SetLoadout(pick);
+            Bot.Configure(GV.Int(Setting("difficulty")), Player);      // bot.configure(Game.settings.difficulty, player)
             Bot.HoldFire = true;
             Bot.Frozen = true;
             if (Practice)

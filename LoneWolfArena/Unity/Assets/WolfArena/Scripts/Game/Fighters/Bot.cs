@@ -21,7 +21,7 @@ namespace WolfArena.Game
     /// meet, the damage and the death; each tick runs its weapon's timers before the movement.
     /// </summary>
     [DefaultExecutionOrder(1)]
-    public sealed class Bot : FighterBase, IFighterView
+    public sealed partial class Bot : FighterBase, IFighterView
     {
         // The capsule's colour until the character model: map_builder.gd's ORANGE (the HUD's colour of the other side).
         static readonly Color BodyColor = new Color32(0xe2, 0x7a, 0x24, 0xff);
@@ -85,6 +85,7 @@ namespace WolfArena.Game
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
             FaceAim();
             ShowStance();
+            ResetBrain();                           // bot.gd's own part (Bot.Brain.cs)
         }
 
         /// <summary>
@@ -109,6 +110,7 @@ namespace WolfArena.Game
         /// </summary>
         public void Tick()
         {
+            BrainTick(FighterMotion.Dt);            // stance_lock, then _think unless frozen (Bot.Brain.cs)
             CombatTick(FighterMotion.Dt);           // (its _think, the brain: STEP 3)
             motion = FighterMotion.Step(motion, world);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
