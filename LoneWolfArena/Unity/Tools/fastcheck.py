@@ -1678,7 +1678,8 @@ def main(argv):
         for name in sorted(results, key=lambda n: (by_name[n].pass_ != "E", by_name[n].asm.name)):
             rc, ms, at, text = results[name]
             job = by_name[name]
-            found = diagnostics(text, job)
+            found = sorted(diagnostics(text, job), key=lambda x: (  # (stable: by file, line and column)
+                x[1]["file"] or "", x[1]["line"] or 0, x[1]["column"] or 0))
             if rc != 0 and not any(r["severity"] == "error" for _, r in found):
                 found.append(("%s: error: the compiler failed (exit %d): %s" % (
                     job.asm.path, rc, " ".join(text.split())[:400]), {
