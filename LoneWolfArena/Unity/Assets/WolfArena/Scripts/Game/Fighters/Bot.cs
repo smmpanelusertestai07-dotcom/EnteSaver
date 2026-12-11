@@ -62,7 +62,7 @@ namespace WolfArena.Game
         public Transform Body { get; private set; }
 
         /// <summary>The character model (character_model.gd), or null when the capsule stands in for it.</summary>
-        public CharacterModel Model => model;
+        public override CharacterModel Model => model;
 
         /// <summary>
         /// A bot under `parent` (arena.gd _spawn_fighters: Bot.new(), named "Bot") moving through `world`, drawn as the

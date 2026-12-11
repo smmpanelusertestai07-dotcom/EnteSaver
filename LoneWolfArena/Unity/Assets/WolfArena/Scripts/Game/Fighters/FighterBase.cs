@@ -8,7 +8,9 @@
 // the teams; the near-miss whiz and the bots' own shots with the bot's brain. Combat STEP 2: the items (shield_spot,
 // deploy_shield, throw_grenade, grenade_launch, _release_grenade: Grenade.cs), the "fighters" group, can_see(), the
 // bones the aim assist reads (model.bone_position, head_up) and the model's cues (play_hit, play_throw: events until
-// the hero lane's character model plays them).
+// the hero lane's character model plays them). The integration (unity/integrate): the fight plays its actions on the
+// chars lane's CharacterModel (Model) where fighter.gd calls character_model.gd: set_loadout, await_pick, the swap,
+// the reload, the heal, the shot's kick, the punch, the hit, the throw, the death and reset_for_round's revive.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -178,6 +180,23 @@ namespace WolfArena.Game
                 group.Add(this);            // (the Editor outside play mode sends no OnEnable)
         }
 
+        /// <summary>
+        /// fighter.gd's `model` (character_model.gd): the character model that draws the fighter (Player.Model,
+        /// Bot.Model), or null while a capsule stands in for it (no character GLB). The fight plays its actions on it
+        /// where fighter.gd calls the model.
+        /// </summary>
+        public virtual CharacterModel Model => null;
+
+        // `if model:`: the model, null when there is none or Unity destroyed it (so `?.` is safe on it)
+        CharacterModel Drawn
+        {
+            get
+            {
+                CharacterModel m = Model;
+                return m != null ? m : null;
+            }
+        }
+
         /// <summary>weapon(): the weapon in hand.</summary>
         public WeaponState Weapon() => weapons[current];
 
@@ -243,6 +262,7 @@ namespace WolfArena.Game
             weapons.Add(new WeaponState("fists"));
             weapons.Add(new WeaponState(Weapons.SIDEARM));
             current = Weapons.GUN;
+            Drawn?.SetLoadout(weapons[Weapons.GUN].Def.Model);     // model.back_model and model.equip_weapon(the gun's model)
             OnWeaponSwitched();
         }
 
@@ -255,6 +275,7 @@ namespace WolfArena.Game
                 current = Weapons.FISTS;
             }
             AwaitingPick = true;
+            Drawn?.EmptyHands();            // model.empty_hands(): no gun held, none on the back
             OnWeaponSwitched();
         }
 
@@ -287,6 +308,7 @@ namespace WolfArena.Game
             current = index;
             WeaponState w = Weapon();
             w.Cooldown = GMath.Maxf(w.Cooldown, w.Def.Equip);
+            Drawn?.PlaySwap(w.Def.Model, (float)w.Def.Equip);       // model.play_swap(model, equip)
             PlayAt("weapon_draw", IsPlayerSelf ? -6.0 : -10.0);
             OnWeaponSwitched();
         }
@@ -303,6 +325,7 @@ namespace WolfArena.Game
             if (!w.StartReload())
                 return false;
             PlayAt(w.Def.Pellets == 1 ? "reload_mag" : "reload_shell", IsPlayerSelf ? -4.0 : -8.0);
+            Drawn?.PlayReload((float)w.Def.Reload);                 // model.play_reload(reload)
             return true;
         }
 
@@ -382,15 +405,20 @@ namespace WolfArena.Game
             return dmg;
         }
 
-        /// <summary>model.play_hit(): the flinch of a hit taken (HitReacted).</summary>
+        /// <summary>model.play_hit(): the flinch of a hit taken (the model's hit_react; HitReacted).</summary>
         protected virtual void PlayHit()
         {
             HitReacts++;
+            Drawn?.PlayHit();
             HitReacted?.Invoke();
         }
 
-        /// <summary>model.play_throw(): the toss (ThrowPlayed).</summary>
-        protected virtual void PlayThrow() => ThrowPlayed?.Invoke();
+        /// <summary>model.play_throw(): the toss (the model's throw clip; ThrowPlayed).</summary>
+        protected virtual void PlayThrow()
+        {
+            Drawn?.PlayThrow();
+            ThrowPlayed?.Invoke();
+        }
 
         /// <summary>hit_landed.emit(target, amount, headshot, pos, killed): a report of this fighter's hit (a frag's too).</summary>
         public void ReportHit(FighterBase target, double amount, bool headshot, Vector3 pos, bool killed) =>
@@ -412,6 +440,7 @@ namespace WolfArena.Game
             motion.Velocity = new GVec3(0f, Math.Min(motion.Velocity.y, 0f), 0f);
             SetHitZones(false);
             motion.Knocked = false;
+            Drawn?.PlayDeath();             // model.play_death()
             if (!QuietDeath && LastHitCause != "left")
                 Effects.Eliminated(this, transform.position);
             Died?.Invoke(this, killer, headshot);
@@ -435,6 +464,7 @@ namespace WolfArena.Game
             medkits.SetValue(FighterRules.START_MEDKITS);
             shields.SetValue(FighterRules.START_SHIELDS);
             grenades.SetValue(FighterRules.START_GRENADES);
+            Drawn?.Revive();                // model.revive(): on its feet again (undoes play_death and play_victory)
             SetLoadout(weapons.Count > 0 ? weapons[Weapons.GUN].Id : Weapons.DEFAULT_PICK);
             LastDamageTime = -99.0;
             LastAttackedTime = -99.0;
@@ -457,6 +487,7 @@ namespace WolfArena.Game
             HealLeft = FighterRules.HEAL_TIME;
             motion.Ads = false;
             Weapon().CancelReload();
+            Drawn?.PlayHeal(true);          // model.play_heal(true): the heal's loop, the kit in the left hand
             StartHealSound();
             return true;
         }
@@ -467,6 +498,7 @@ namespace WolfArena.Game
             if (motion.Healing)
             {
                 motion.Healing = false;
+                Drawn?.PlayHeal(false);
                 StopHealSound();
             }
         }
@@ -519,6 +551,7 @@ namespace WolfArena.Game
             if (healT >= FighterRules.HEAL_TIME || HpValue >= HpMax - 0.001)
             {
                 motion.Healing = false;
+                Drawn?.PlayHeal(false);
                 StopHealSound();
                 PlayAt("heal_done", -4.0);
             }
@@ -965,6 +998,7 @@ namespace WolfArena.Game
             if (!IsPlayerSelf && ArenaPlayer() is FighterBase me)
                 NearMiss(me, rayOrigin, baseDir, tally);
             AfterShot(w, ref tally);
+            Drawn?.OnFire();                // model.on_fire(): the gun's kick
             Effects.MuzzleFlash(this, muzzle, AimForward(), d.Pellets > 1);
             if (IsPlayerSelf)
                 Play(d.Sound, -1.0, d.Pitch * rng.RandfRange(0.96, 1.04));
@@ -1065,6 +1099,7 @@ namespace WolfArena.Game
                 Land(ref tally, zone.Owner, zone.Zone, d.Damage * Weapons.ZoneMult(d, zone.Zone) * Weapons.PenMult(d, zone.Zone), res.point);
                 Effects.HitSpark(this, res.point, -baseDir, zone.Zone == "head");
             }
+            Drawn?.OnPunch();               // model.on_punch(): a jab, the right and the left hand in turn
             PlayAt("punch_swish", -8.0, rng.RandfRange(0.95, 1.08));
             if (landed)
                 PlayAt("punch_hit", -4.0, rng.RandfRange(0.95, 1.05));

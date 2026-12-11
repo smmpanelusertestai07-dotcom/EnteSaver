@@ -128,7 +128,7 @@ namespace WolfArena.Game
         public Transform Body { get; private set; }
 
         /// <summary>The character model (character_model.gd), or null when the capsule stands in for it.</summary>
-        public CharacterModel Model => model;
+        public override CharacterModel Model => model;
 
         /// <summary>Whether the own model shows (model.visible: hidden in the scope and with the camera at the head).</summary>
         public bool ModelVisible => model != null ? model.Visible : bodyRenderer.enabled;
