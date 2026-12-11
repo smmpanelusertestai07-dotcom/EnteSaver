@@ -334,6 +334,10 @@ namespace WolfArena.UI.Hud
         /// Where the player's feet are (global_position), Unity space.
         public Vector3 Position => Fighter?.Position ?? Vector3.zero;
 
+        /// The player's own body (its transform: the controls' component), which HudNet's marker ray skips; null when
+        /// the controls are no component (the tests' stand-ins).
+        public Transform Body => (p as Component) != null ? ((Component)p).transform : null;
+
         /// hp_max (Fighter.MAX_HP while the player does not tell).
         public float HpMax => body != null ? ReadOf(M.HpMax, body, b => b.HpMax, MAX_HP) : MAX_HP;
 

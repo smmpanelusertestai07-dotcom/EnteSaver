@@ -1,8 +1,9 @@
-// HUD's drawing (hud.gd main: _draw, _draw_controls, zoom_label, _draw_button, fire_scale, _draw_cycle_arrows,
-// _draw_joystick, _draw_weapon_panel, ammo_bar, _panel_bar, _fist_tile, _slot_cell, _draw_picking_slots, _infinity)
-// on the HUD's Canvas2D, with HudDraw's button language; the info widgets in HUD.Info.cs and HUD.Bands.cs. Per frame
-// nothing is allocated (the numbers' texts are made once).
+// HUD's drawing (hud.gd main: _draw, _draw_away, _draw_controls, zoom_label, _draw_button, fire_scale,
+// _draw_cycle_arrows, _draw_joystick, _draw_weapon_panel, ammo_bar, _panel_bar, _fist_tile, _slot_cell,
+// _draw_picking_slots, _infinity, _draw_editor) on the HUD's Canvas2D, with HudDraw's button language; the info widgets
+// in HUD.Info.cs and HUD.Bands.cs. Per frame nothing is allocated (the numbers' texts are made once).
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using WolfArena.Core;
@@ -30,12 +31,15 @@ namespace WolfArena.UI.Hud
         public void DrawOn(ICanvas2D ci)
         {
             GVec2 vs = Vs;
+            double u = HudLayout.Unit(vs);
             if (editorMode)
-                return;                    // _draw_editor: the HUD editor's own drawing comes with the editor
+            {
+                DrawEditor(ci, vs, u);
+                return;
+            }
             if (player == null)
                 return;
             Vector2 v = size;
-            double u = HudLayout.Unit(vs);
             Vector2 c = v * 0.5f;
             bool alive = player.Alive && !matchOver;
             bool scoped = alive && player.IsScoped();
@@ -43,7 +47,7 @@ namespace WolfArena.UI.Hud
             if (scoped)
                 DrawScope(ci, c, v);
             DrawDamageDirs(ci, c, u);
-            // (_draw_away: an online match's RECONNECTING lines, with the online layer)
+            DrawAway(ci, v, u);
             if (alive)
             {
                 if (player.ReadyItem != "")
@@ -87,6 +91,238 @@ namespace WolfArena.UI.Hud
             DrawTips(ci, v, u);
             if (SettingOn("show_fps", false))
                 DrawFps(ci, v, u);
+        }
+
+        // ------------------------------------------------------------------ online: away players
+
+        readonly List<string> awayLines = new List<string>(4);
+        readonly Dictionary<string, string> awayTexts = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// Online: "<NAME> RECONNECTING..." over every fighter whose player is AWAY (RemoteFighter.away: frozen until it
+        /// is back), at the top of the screen while it is behind the camera; this phone's own "RECONNECTING..." while it
+        /// rejoins its match (Cloud.rejoining).
+        void DrawAway(ICanvas2D ci, Vector2 vs, double u)
+        {
+            Camera cam = player?.Camera;
+            IReadOnlyList<IFighterView> fighters = arena?.Fighters;
+            if (fighters == null || cam == null)
+                return;
+            string f = HudDraw.Face("bold");
+            int fs = (int)(0.034 * u);
+            double top = vs.y * 0.2;
+            awayLines.Clear();
+            if (arena.Online && NetLink != null && NetLink.Rejoining())
+                awayLines.Add("RECONNECTING...");
+            for (int i = 0; i < fighters.Count; i++)
+            {
+                IFighterView x = fighters[i];
+                if (!(x is IAwayFighterView r) || !r.Away || !x.Alive)
+                    continue;
+                string txt = AwayText(x.DisplayName);
+                Vector3 head = x.Position + Vector3.up * 2.3f;
+                if (Behind(cam, head))
+                {
+                    awayLines.Add(txt);
+                    continue;
+                }
+                float w = ci.StringWidth(f, txt, fs);
+                AwayString(ci, f, Project(cam, head, vs.y) - new Vector2(w * 0.5f, 0f), txt, fs);
+            }
+            for (int i = 0; i < awayLines.Count; i++)
+            {
+                float w = ci.StringWidth(f, awayLines[i], fs);
+                AwayString(ci, f, P((vs.x - w) * 0.5, top), awayLines[i], fs);
+                top += fs * 1.3;
+            }
+        }
+
+        static void AwayString(ICanvas2D ci, string f, Vector2 at, string txt, int fs)
+        {
+            ci.DrawStringOutline(f, at, txt, HAlign.Left, -1f, fs, Math.Max(3, fs / 6), new Color(0f, 0f, 0f, 0.8f));
+            ci.DrawString(f, at, txt, HAlign.Left, -1f, fs, new Color(1.0f, 0.85f, 0.3f));
+        }
+
+        /// "%s RECONNECTING..." % name, made once a name.
+        string AwayText(string name)
+        {
+            name ??= "";
+            if (!awayTexts.TryGetValue(name, out string t))
+                awayTexts[name] = t = name + " RECONNECTING...";
+            return t;
+        }
+
+        // ------------------------------------------------------------------ the HUD editor's preview
+
+        static readonly Dictionary<string, string> SHORT_LABELS = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["settings"] = "MENU", ["fire_l"] = "L FIRE",
+        };
+        static readonly TextPart[] EditorFeed =
+        {
+            new TextPart("PLAYER  ", Color.white), new TextPart("Eliminated  ", HudDraw.FEED_ELIM), new TextPart("BOT", Color.white),
+            new TextPart("  (VIPER AR)", new Color(1f, 1f, 1f, 0.82f)),
+        };
+        static readonly Dictionary<string, string> OffLabels = new Dictionary<string, string>(StringComparer.Ordinal);
+        readonly List<Rect> editorTaken = new List<Rect>(32), editorWidgets = new List<Rect>(40);
+        readonly Vector2[] editorSpots = new Vector2[6];
+
+        /// _draw_editor: what the HUD editor shows: the crosshair, the score bar, the HP block, the zone strip, a sample
+        /// feed line, the weapon panel, every control and the gear as in a match, and each widget's label (under it, or
+        /// above, left, right: the first spot clear of the other labels and widgets), the selected one's in yellow with
+        /// its ring. The network layer's buttons are drawn by its preview (AttachNetPreview); their labels only once
+        /// one is picked up.
+        void DrawEditor(ICanvas2D ci, GVec2 vs, double u)
+        {
+            Vector2 v = size;
+            Vector2 c = v * 0.5f;
+            HudDraw.Ring(ci, c, 0.026 * u, new Color(0f, 0f, 0f, 0.45f), 3.4);
+            HudDraw.Ring(ci, c, 0.026 * u, Color.white, 1.6);
+            HudDraw.Disk(ci, c, 2.0, Color.white);
+            DrawScoreBar(ci, v, u);
+            DrawHpBlock(ci, v, u, null);
+            DrawZoneStrip(ci, v);
+            int fs = (int)(0.03 * u);
+            Vector2 feedC = P(v.x * 0.5, v.y * FEED_Y_SOLO);
+            double feedW = HudDraw.TextParts(ci, EditorFeed, feedC, fs, 1, 3, FEED_FONT, 0.8);
+            DrawWeaponPanel(ci, vs);                   // as in a match: the panel, the buttons, the gear
+            DrawControls(ci, vs);
+            DrawButton(ci, "settings", vs);
+            // Labels under (or above) each widget, nudged so they never sit on top of each other or on another widget
+            // (the small corner gear's label goes beside it, not onto the weapon panel).
+            editorTaken.Clear();
+            editorWidgets.Clear();
+            editorTaken.Add(Rc(feedC.x - feedW * 0.5, feedC.y - fs * 0.6, feedW, fs * 1.2));
+            for (int pass = 0; pass < 2; pass++)
+            {
+                IReadOnlyList<string> ids = pass == 0 ? HudLayout.ORDER : HudLayout.NET;
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    string wid = ids[i];
+                    GDict ww = W(wid);
+                    Rect wr = R(HudLayout.HitRect(wid, ww, vs));
+                    if (wid == "minimap")
+                        wr.height += (float)(wr.width * HudLayout.STRIP_H);
+                    else if (wid == "fire_r")
+                        wr = GrowR(wr, HudLayout.Radius(ww, vs) * FIRE_HALO);
+                    editorWidgets.Add(wr);
+                }
+            }
+            if (editorPanel.width > 0f && editorPanel.height > 0f)
+                editorWidgets.Add(editorPanel);        // a label under the editor's panel could not be read
+            if (netLayer != null)
+            {
+                // (the online buttons that follow SPEAKER and MIC: TALK, CHAT, MUTE)
+                IReadOnlyList<HudNet.NetButton> nc = netLayer.ButtonCenters();
+                for (int i = 0; i < nc.Count; i++)
+                {
+                    if (IsNetWidget(nc[i].Id))
+                        continue;
+                    float nr = netLayer.Reach(nc[i].Id);
+                    editorWidgets.Add(new Rect(nc[i].C - new Vector2(nr, nr), new Vector2(nr, nr) * 2f));
+                }
+            }
+            int lfs = (int)(0.022 * u);
+            for (int pass = 0; pass < 2; pass++)
+            {
+                IReadOnlyList<string> ids = pass == 0 ? HudLayout.ORDER : HudLayout.NET;
+                for (int i = 0; i < ids.Count; i++)
+                    DrawEditorLabel(ci, ids[i], pass == 1, vs, v, lfs);
+            }
+        }
+
+        void DrawEditorLabel(ICanvas2D ci, string id, bool netWidget, GVec2 vs, Vector2 v, int lfs)
+        {
+            GDict w = W(id);
+            Rect r = R(HudLayout.HitRect(id, w, vs));
+            bool sel = id == selectedId;
+            if (netWidget && !sel)
+                return;                    // (their glyphs say what they are; the name shows once one is picked up)
+            string label = EditorLabel(id);
+            string kind = HudLayout.Kind(id);
+            bool round = kind == "button" || kind == "joy";
+            // Labels keep clear of the selection ring (r + 5) and of the fire button's dotted halo.
+            Rect lr0 = round ? GrowR(r, (id == "fire_r" ? HudLayout.Radius(w, vs) * FIRE_HALO : 0.0) + 6.0) : r;
+            double lw = HudDraw.TextWidth(ci, label, lfs, "bold") + 8.0;
+            double lh = lfs * 1.2;
+            Vector2 below = P(lr0.center.x, lr0.yMax + (kind == "square" ? r.height * HudLayout.STRIP_H : 0.0) + lh * 0.5 + 2.0);
+            Vector2 above = P(lr0.center.x, lr0.y - lh * 0.5 - 2.0);
+            Vector2 left = P(lr0.x - lw * 0.5 - 2.0, lr0.center.y);
+            Vector2 right = P(lr0.xMax + lw * 0.5 + 2.0, lr0.center.y);
+            bool belowFirst = below.y < v.y - lh * 0.5;
+            editorSpots[0] = belowFirst ? below : above;
+            editorSpots[1] = belowFirst ? above : left;
+            editorSpots[2] = belowFirst ? left : right;
+            editorSpots[3] = belowFirst ? right : below;
+            editorSpots[4] = below + P(0.0, lh);
+            editorSpots[5] = above - P(0.0, lh);
+            // First free spot, slid back on screen at the edges; when none is free (a widget dragged onto others) the
+            // one that covers the least: other labels count ten times more than widgets, so a label never lands on
+            // another label while a free-ish spot exists.
+            Rect lr = default;
+            double best = double.PositiveInfinity;
+            double area = lw * lh;
+            var ls = P(lw, lh);
+            for (int k = 0; k < editorSpots.Length; k++)
+            {
+                Vector2 pos = editorSpots[k] - ls * 0.5f;
+                Vector2 hi = Vector2.Max(v - ls, Vector2.zero);
+                var cand = new Rect(new Vector2(Mathf.Clamp(pos.x, 0f, hi.x), Mathf.Clamp(pos.y, 0f, hi.y)), ls);
+                Rect inner = GrowR(cand, -1.0);
+                double score = 0.0;
+                for (int t = 0; t < editorTaken.Count; t++)
+                    score += 10.0 * Overlap(editorTaken[t], inner) / area;
+                for (int t = 0; t < editorWidgets.Count; t++)
+                    score += Overlap(editorWidgets[t], inner) / area;
+                if (score < best - 0.0001)
+                {
+                    best = score;
+                    lr = cand;
+                }
+                if (score <= 0.0)
+                    break;
+            }
+            editorTaken.Add(lr);
+            HudDraw.Text(ci, label, lr.center, lfs, sel ? A(HudDraw.YELLOW, 1.0) : new Color(1f, 1f, 1f, 0.8f), 1, 3, "bold");
+            if (!sel)
+                return;
+            if (round)
+                HudDraw.Ring(ci, r.center, r.width * 0.5 + 5.0, HudDraw.YELLOW, 2.5);
+            else
+                ci.DrawRect(GrowR(r, 5.0), HudDraw.YELLOW, false, 2.5f);
+        }
+
+        /// A widget's label in the editor: SHORT_LABELS, else HudLayout.LABELS; " (OFF)" when SETTINGS > CONTROLS turned
+        /// it off (placed, not shown in a match).
+        string EditorLabel(string id)
+        {
+            string label = SHORT_LABELS.TryGetValue(id, out string sl) ? sl : GV.Str(HudLayout.LABELS.Get(id, id));
+            if (id == "repick" || ButtonEnabled(id, Game))
+                return label;
+            if (!OffLabels.TryGetValue(label, out string off))
+                OffLabels[label] = off = label + " (OFF)";
+            return off;
+        }
+
+        static bool IsNetWidget(string id)
+        {
+            for (int i = 0; i < HudLayout.NET.Count; i++)
+            {
+                if (HudLayout.NET[i] == id)
+                    return true;
+            }
+            return false;
+        }
+
+        /// Rect2.grow(by).
+        static Rect GrowR(Rect r, double by) =>
+            new Rect((float)(r.x - by), (float)(r.y - by), (float)(r.width + by * 2.0), (float)(r.height + by * 2.0));
+
+        /// Rect2.intersection(b).get_area().
+        static double Overlap(Rect a, Rect b)
+        {
+            double w = Math.Min(a.xMax, b.xMax) - Math.Max(a.xMin, b.xMin);
+            double h = Math.Min(a.yMax, b.yMax) - Math.Max(a.yMin, b.yMin);
+            return w > 0.0 && h > 0.0 ? w * h : 0.0;
         }
 
         Texture2D Glyph(string id) =>

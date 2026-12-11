@@ -511,7 +511,7 @@ namespace WolfArena.UI.Hud.Tests
             hud.EditorMode = true;
             canvas.Clear();
             hud.DrawOn(canvas);
-            Assert.That(canvas.Calls, Is.Empty, "the HUD editor draws the HUD itself");
+            Assert.That(canvas.Calls, Is.Not.Empty, "the HUD editor's preview (hud.gd _draw_editor): the controls and their labels");
         }
 
         // ------------------------------------------------------------------ the rest of hud.gd's API the arena calls

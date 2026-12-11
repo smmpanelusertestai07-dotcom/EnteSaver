@@ -45,8 +45,23 @@ namespace WolfArena.UI.Hud
             router?.Update(space);
         }
 
-        // hud.gd _input's guard: the HUD editor, no player, hidden (under the in-match menu or the results).
-        bool Deaf => editorMode || player == null || !visible;
+        bool inputOn = true;                   // set_process_input: off while HudNet's chat panel, bubble or MIC MODE is open
+        bool repickRefused;                    // the arena said CHANGE GUN is not supported (Arena.Repick threw)
+        Rect specFriendRect;                   // ADD FRIEND on the SPECTATING card (empty while not drawn)
+
+        // hud.gd _input's guard: the HUD editor, no player, hidden (under the in-match menu or the results), its input
+        // off (set_process_input(false)).
+        bool Deaf => editorMode || player == null || !visible || !inputOn;
+
+        /// set_process_input(on): the HUD's own touches on or off (HudNet turns them off while its chat panel, its
+        /// quick bubble or MIC MODE is open, after ReleaseAll).
+        public void SetProcessInput(bool on) => inputOn = on;
+
+        /// is_processing_input().
+        public bool IsProcessingInput() => inputOn;
+
+        /// _spec_friend_rect: ADD FRIEND on the SPECTATING card as last drawn (empty while not drawn).
+        public Rect SpectateFriendRect => specFriendRect;
 
         bool ITouchHandler.TouchDown(int index, Vector2 position, ref TouchClaim claim)
         {
@@ -68,13 +83,19 @@ namespace WolfArena.UI.Hud
                 OnUp(canceled, claim);
         }
 
-        // hud.gd _on_down: the panels first (the weapon pick, the scoreboard). (The SPECTATING card's ADD FRIEND comes
-        // with the cloud's friends.)
+        // hud.gd _on_down: the SPECTATING card's ADD FRIEND first, then the panels (the weapon pick, the scoreboard).
         void OnDown(int index, GVec2 pos, ref TouchClaim claim)
         {
             GVec2 vs = Vs;
             claim.Kind = KIND_UI;
             claim.Id = "";
+            if (specFriendRect.width > 0f && specFriendRect.height > 0f
+                && new Rect(specFriendRect.x - 6f, specFriendRect.y - 6f, specFriendRect.width + 12f, specFriendRect.height + 12f).Contains(V(pos)))
+            {
+                SpectateAddFriend();
+                claim.Id = "friend";
+                return;
+            }
             if (panels.Visible && panels.Tap(V(pos)))
             {
                 claim.Id = "panel";
@@ -203,8 +224,9 @@ namespace WolfArena.UI.Hud
             return true;
         }
 
-        /// TRAINING GROUND's target dummy lets the gun be changed during the fight (Arena.Repick).
-        bool CanRepick() => !editorMode && arena != null && arena.Practice;
+        /// TRAINING GROUND's target dummy lets the gun be changed during the fight (Arena.Repick; Godot also asks
+        /// arena.has_method("repick"): an arena whose Repick throws NotSupportedException has none, CHANGE GUN goes).
+        bool CanRepick() => !editorMode && arena != null && arena.Practice && !repickRefused;
 
         // hud.gd _press
         void Press(string id, ref TouchClaim claim)
@@ -278,7 +300,15 @@ namespace WolfArena.UI.Hud
                     break;
                 case "repick":
                     ReleaseAll();
-                    arena.Repick();
+                    try
+                    {
+                        arena.Repick();
+                    }
+                    catch (NotSupportedException e)
+                    {
+                        repickRefused = true;      // (logged once: the button is gone from now on)
+                        Debug.LogWarning("WolfArena: CHANGE GUN is not supported by this arena (" + e.Message + "): the button is hidden");
+                    }
                     break;
             }
         }

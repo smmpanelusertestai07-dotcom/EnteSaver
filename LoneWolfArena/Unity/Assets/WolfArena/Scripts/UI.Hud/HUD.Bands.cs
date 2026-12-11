@@ -196,9 +196,11 @@ namespace WolfArena.UI.Hud
 
         /// Eliminated and following the killer's view: SPECTATING and their name at the bottom right (the controls are
         /// hidden then; the kill feed keeps the bottom centre), with a small row of what this player still carried when
-        /// eliminated (walls, frags, medkits) and, against a player online, ADD FRIEND (SpectateFriendState).
+        /// eliminated (walls, frags, medkits) and, against a player online, ADD FRIEND (SpectateFriendState): the same
+        /// friend request as the results', greyed as REQUEST SENT once sent and FRIENDS when they already are.
         void DrawSpectating(ICanvas2D ci, Vector2 vs, double u)
         {
+            specFriendRect = default;
             if (HasTeam)
                 return;
             IFighterView who = player?.SpectatingNow();
@@ -234,7 +236,16 @@ namespace WolfArena.UI.Hud
                 }
                 y += 0.05 * u;
             }
-            // (ADD FRIEND: a match against a player online, with the online layer; SpectateFriendState is "" offline)
+            if (friend != "")
+            {
+                Rect br = Rc(c.x - w * 0.5 + 0.03 * u, y + 0.008 * u, w - 0.06 * u, 0.06 * u);
+                bool on = friend == "add";
+                ci.DrawRect(br, on ? A(UiKit.ACCENT, 0.95) : new Color(0.3f, 0.3f, 0.32f, 0.75f));
+                string caption = friend == "add" ? "ADD FRIEND" : friend == "sent" ? "REQUEST SENT" : friend == "friends" ? "FRIENDS" : "";
+                HudDraw.Text(ci, caption, br.center, (int)(0.024 * u), on ? UiKit.INK : new Color(1f, 1f, 1f, 0.6f), 1, 0, "bold");
+                if (on)
+                    specFriendRect = br;
+            }
         }
 
         /// The 1 vs 1 player is out of the round: a small card at the bottom left while it spectates: "ELIMINATED BY

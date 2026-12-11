@@ -170,6 +170,11 @@ namespace WolfArena.UI.Hud.Tests
         public readonly List<GDict> Rows = new List<GDict>();
         public bool RowsNotYet;
         public int RoundNow = 1;
+        public bool OnlineNow;
+        /// watched_player_id(f) (null: "" for everyone).
+        public Func<IFighterView, string> Watched;
+        /// Repick throws NotSupportedException (an arena without CHANGE GUN).
+        public bool RepickUnsupported;
 
         public int Phase => PhaseNow;
         public float PrepLeft => PrepLeftNow;
@@ -185,7 +190,7 @@ namespace WolfArena.UI.Hud.Tests
         public string Mode => "training";
         public string ModeName => "TRAINING GROUND";
         public bool Practice => PracticeNow;
-        public bool Online => false;
+        public bool Online => OnlineNow;
         public int Stage() => 1;
         public float StageLeft() => StageLeftNow;
         public string ZoneState => "stationary";
@@ -200,7 +205,7 @@ namespace WolfArena.UI.Hud.Tests
         public string PreselectedPick() => "ar";
         public string LegalPick(string id) => id;
         public GDict EliminatedBy => EliminatedByNow;
-        public string WatchedPlayerId(IFighterView f) => "";
+        public string WatchedPlayerId(IFighterView f) => Watched != null ? Watched(f) : "";
         public IReadOnlyList<IFighterView> Fighters => FightersNow;
         public IFighterView Player => null;
         public IFighterView Bot => BotNow;
@@ -212,7 +217,12 @@ namespace WolfArena.UI.Hud.Tests
             RowsNotYet ? throw new NotSupportedException("WolfArena: Arena.ScoreboardRows comes with unity/arena STEP 2b") : Rows;
         public void OpenPause() => Log.Add("OpenPause");
         public void RecordLeft() => Log.Add("RecordLeft");
-        public void Repick() => Log.Add("Repick");
+        public void Repick()
+        {
+            if (RepickUnsupported)
+                throw new NotSupportedException("WolfArena: no CHANGE GUN here");
+            Log.Add("Repick");
+        }
     }
 
     /// A fighter of DUO / SQUAD (IFighterView, ITeamFighterView): its team, knocked and its knock HP, whom it revives.

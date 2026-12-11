@@ -8,8 +8,8 @@
 //    player too): a number box in the member's colour (SLOT_COLORS: 1 cyan, 2 orange, 3 pink, 4 purple), the name (the
 //    player's yellow), the leader's flag (Leader) and a thin HP bar; KNOCKED: a red cross and the bleed-out bar (green
 //    while a teammate revives them); OUT: grey; LEFT: grey with LEFT. No "+" rows: nobody can be invited into a
-//    running match. It takes the first free place of: under the zone strip, right of the minimap (and beside HudNet's
-//    buttons, which come with the online layer; never on a button: PanelRect);
+//    running match. It takes the first free place of: under the zone strip, right of the minimap, beside or under
+//    HudNet's buttons (never on a button: PanelRect);
 //  - ALLY TAGS: the member's number box in its colour and the name over each standing teammate's head (none behind the
 //    camera or off screen: TagPoint); enemies get no name tag (the reference shows none);
 //  - KNOCKED-ALLY MARKERS: a red cross with the distance on a knocked teammate, pinned to the screen edge toward them
@@ -349,8 +349,9 @@ namespace WolfArena.UI.Hud
         double U() => HudLayout.Unit(G(Size));
 
         /// blocked_rects(): the screen rects the team layer keeps clear of: every round button the HUD shows (at its
-        /// touch size), the stick's home, the minimap with its strip, the weapon panel and the score bar. (HudNet's
-        /// buttons and ping chip come with the online layer.) The list is the layer's own, filled again each call.
+        /// touch size), the stick's home, the minimap with its strip, the weapon panel, the score bar, and HudNet's
+        /// buttons, its ping chip and the strip right of the weapon panel at the top. The list is the layer's own, filled
+        /// again each call.
         public IReadOnlyList<Rect> BlockedRects()
         {
             blocked.Clear();
@@ -390,8 +391,21 @@ namespace WolfArena.UI.Hud
                     }
                 }
             }
-            blocked.Add(WeaponRect());
+            Rect wp = WeaponRect();
+            blocked.Add(wp);
             blocked.Add(hud.ScoreRect());
+            HudNet net = hud.Net;
+            if (net != null)
+            {
+                PingChip ping = net.PingBox();
+                if (ping.Shown && net.PingShown())
+                    blocked.Add(R(ping.Rect));     // the ping chip beside the gear (online)
+                IReadOnlyList<HudNet.NetButton> cs = net.ButtonCenters();
+                for (int i = 0; i < cs.Count; i++)
+                    blocked.Add(new Rect(cs[i].C - new Vector2(HudNet.R, HudNet.R) * 1.15f, new Vector2(HudNet.R * 2.3f, HudNet.R * 2.3f + 22f)));
+                double right = vs.x - HudLayout.Inset.y;
+                blocked.Add(Rc(wp.xMax, 0.0, Math.Max(right - wp.xMax, 1.0), 96.0));
+            }
             return blocked;
         }
 
@@ -432,7 +446,24 @@ namespace WolfArena.UI.Hud
             cands.Clear();
             cands.Add(new Rect(new Vector2(rightSide ? mr.x : mr.xMax - ps.x, (float)stripEnd), ps));
             cands.Add(new Rect(new Vector2((float)xBeside, mr.y), ps));
-            // (beside / under HudNet's buttons: two more places with the online layer)
+            HudNet net = hud.Net;
+            if (net != null)
+            {
+                IReadOnlyList<HudNet.NetButton> cs = net.ButtonCenters();
+                if (cs.Count > 0)
+                {
+                    var lo = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+                    var hi = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+                    for (int i = 0; i < cs.Count; i++)
+                    {
+                        lo = Vector2.Min(lo, cs[i].C);
+                        hi = Vector2.Max(hi, cs[i].C);
+                    }
+                    var nr = new Rect(lo - new Vector2(HudNet.R, HudNet.R) * 1.15f, hi - lo + new Vector2(HudNet.R * 2.3f, HudNet.R * 2.3f + 22f));
+                    cands.Add(new Rect(new Vector2((float)(rightSide ? nr.xMax + gap : nr.x - gap - ps.x), mr.y), ps));
+                    cands.Add(new Rect(new Vector2((float)xBeside, nr.yMax + 4f), ps));
+                }
+            }
             return FreeSpot(cands, blocked);
         }
 

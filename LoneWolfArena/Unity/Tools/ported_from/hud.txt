@@ -128,8 +128,11 @@ scripts/hud.gd 041233d 65f9cbc
   (_on_hit_landed, confirm_kill, _add_float_number, dmg_alive, dmg_offset, _on_damaged, add_damage_dir, reveal,
   shot_heard, gun_alert, gun_alert_alpha, footstep, _update_seen and _process's hit timers; of the hit settings
   only "damage_numbers" is read: the HIT FEEDBACK page leaves Godot, its look is fixed); feed_verb, solo_feed_y,
-  side_color, hit_kind and _place_minimap in HUD.cs. Not yet: _draw_away and ADD FRIEND (spectate_friend_state),
-  both online, and _draw_editor. Its tests:
+  side_color, hit_kind and _place_minimap in HUD.cs. Step 3: bind's HudNet.attach (always, offline too),
+  set_process_input, spectate_friend_state and spectate_add_friend (HUD.cs, through IHudNetLink), _on_down's ADD
+  FRIEND and _draw_spectating's button (HUD.Touch.cs, HUD.Bands.cs), _draw_away and _draw_editor with its label
+  placement (HUD.Draw.cs), _process's mark_ui of FIRE and the joystick (once). CHANGE GUN on an arena whose Repick
+  throws NotSupportedException (has_method("repick") false) hides itself after one warning. Its tests:
   Tests/UI.Hud/HudTouchTests.cs, with tests/run_tests.gd _test_hud_close_up's FIRE growth and magazine bar,
   _test_hud_look's CHANGE GUN, and shots_hud.gd's tap on PRONE; Tests/UI.Hud/HudInfoTests.cs, with
   tests/hud_feedback_unit.gd _test_death_card, _test_solo_feed's solo_feed_y and _test_gun_alert, run_tests.gd
@@ -160,7 +163,7 @@ scripts/hud_panels.gd 041233d 65f9cbc
   throws NotSupportedException shows stand-in rows. Tests/UI.Hud/HudPanelsTests.cs, with
   tests/round_rules_unit.gd _pick_panel and weapons_unit.gd _panel_fits.
 scripts/hud_team.gd 041233d 5015257
-  All of it but HudNet's places (online): Scripts/UI.Hud/HudTeam.cs (wanted, the read API: player, my_team, members,
+  All of it: Scripts/UI.Hud/HudTeam.cs (wanted, the read API: player, my_team, members,
   status, badge, slot_color, leader, revive_progress, team_rows, revive_target, reviving, revive_shown, reviver_of,
   spectated, team_hp; tag_point, edge_point, free_spot; blocked_rects, panel_size, panel_rect, revive_center,
   revive_radius, spectate_rects, next_shown, bar_rect; _input's REVIVE and NEXT: button_at, press; _process; _draw:
@@ -169,7 +172,27 @@ scripts/hud_team.gd 041233d 5015257
   hud2's contract for the team arena and its fighters). HUD.Bind makes it (attach) and gives it the fingers first
   (TouchRouter.AddFirst); its canvas sits over the minimap's and under the panels'. Tests/UI.Hud/HudTeamTests.cs,
   with tests/team_hud_unit.gd _test_rows_and_revive and _test_geometry (edge_point, tag_point, free_spot,
-  ally_marks).
+  ally_marks). blocked_rects and panel_rect keep clear of HudNet (its ping chip, its buttons, the strip right of the
+  weapon panel, offline too: the layer is always attached): HudNetTests.
+scripts/hud_net.gd 041233d 5015257
+  All of it: Scripts/UI.Hud/HudNet.cs and HudNet.Panels.cs (attach, button_centers, _input with button_distance's
+  arbitration as a TouchRouter layer before HudTeam and the HUD, _press, set_talk, the chat feed (add_line,
+  _on_chat, _on_sticker, wrap_words), open_panel / set_channel / _restyle / close_panel, open_bubble / _fill_bubble /
+  close_bubble, open_voice_popup, place_marker with _aim_point (a physics ray), member_number, _process and _draw:
+  the ping chip, the buttons, the speaking list, the markers, the feed, the note; draw_sticker). It reads Game.session
+  and NetVoice.hub() through IHudNetLink / IHudVoice (Scripts/Game/Contracts/HudNetContracts.cs, hud2's contract for
+  the online lane to implement and register; HudNetRules forwards net_chat.gd 4065538, net_ping.gd and
+  net_voice.gd faf0b6b's statics from Net.Protocol). With no IHudNetLink registered an online match shows the grey
+  ping and CHAT (its panel says CHAT IS OFF), no voice and no ADD FRIEND. Tests/UI.Hud/HudNetTests.cs, with
+  tests/run_tests.gd _test_hud_net_buttons, anim_check.gd _check_net_layer_taps (scripted fingers; the panels'
+  own taps are UI Toolkit's) and net_feature_check.gd's wrap_words.
+scripts/voice_buttons.gd 041233d c9d17ea
+  open_popup's in-match half (MIC MODE: _item, PUSH TO TALK as a toggle button with a drawn tick box in place of
+  Godot's CheckBox, _mute_row, SpeakingMark), channel_players, draw_mic, draw_speaker, _people, _slash:
+  Scripts/UI.Hud/HudNet.Panels.cs. The lobby's VoiceButtons row is the ui lane's.
+scripts/net_ping.gd 041233d 9c801cd
+  draw and wifi (the match HUD's ping mark): Scripts/UI.Hud/HudNet.Panels.cs (DrawPingMark, Wifi); color, bars,
+  label from Net.Protocol's NetPing.
 scripts/weapons.gd 041233d 65f9cbc
   What the HUD reads (Scripts/UI.Hud/HudKit.cs): each gun's icon, mag, reserve, scope and attachments; GUN, FISTS,
   SIDE, CYCLE, DEFAULT_PICK, SIDEARM; player.gd sight_of. Step 2: the whole DEFS table and what the pick shows

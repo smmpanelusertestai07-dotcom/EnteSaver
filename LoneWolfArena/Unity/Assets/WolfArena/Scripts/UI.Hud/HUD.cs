@@ -5,8 +5,8 @@
 // The hits and the match's marks (HUD.Hits.cs, hud_hits.gd's fixed look), the info widgets (HUD.Info.cs: crosshair,
 // scope, hit marker, damage numbers, HP block, kill feed, score bar, prep, break, result and round bands, banners,
 // cards, tips) and the minimap (HudMinimap.cs) draw over the controls as hud.gd's _draw; over them DUO / SQUAD's layer
-// (HudTeam.cs: hud_team.gd) and the weapon pick and the scoreboard (HudPanels.cs: hud_panels.gd), each on its own
-// canvas. Not ported yet: the online layer (hud_net.gd: nothing offline) and the HUD editor's drawing.
+// (HudTeam.cs: hud_team.gd), the online layer (HudNet.cs: hud_net.gd, nothing offline) and the weapon pick and the
+// scoreboard (HudPanels.cs: hud_panels.gd), each on its own canvas; in the HUD editor its preview (HUD.Draw.cs).
 // The frame as Godot's: the fingers in the frame's input phase (InputPhase: before the physics ticks, as _input),
 // then Update (_process: the stick's move_dir and sprint for the next tick, the timers, a redraw).
 using System;
@@ -199,6 +199,12 @@ namespace WolfArena.UI.Hud
         /// DUO / SQUAD's layer (hud_team.gd): made by Bind for a team arena (HudTeam.Wanted), null in a 1 vs 1.
         HudTeam team;
 
+        /// The network layer (hud_net.gd): made by Bind for every match (it shows nothing offline), and by the HUD
+        /// editor as its preview (AttachNetPreview).
+        HudNet netLayer;
+        IHudNetLink netLink;
+        bool uiMarked;
+
         // ------------------------------------------------------------------ making it
 
         /// The match's HUD under `parent` (arena.gd: the HUD layer): fingers from `source` (the screen's, and the mouse
@@ -249,7 +255,7 @@ namespace WolfArena.UI.Hud
             panelsElement = panels.MakeElement(fonts);
             canvas.Add(panelsElement);
             uiFonts = fonts;
-            AddTeamElement();
+            AddLayerElements();
             size = ScreenCanvas();
             UpdateSafeArea();
             PlaceMinimap();
@@ -269,6 +275,7 @@ namespace WolfArena.UI.Hud
 
         void OnDestroy()
         {
+            DetachNet();
             DisconnectPlayer();
             router?.Dispose();
             router = null;
@@ -331,7 +338,7 @@ namespace WolfArena.UI.Hud
         }
 
         /// bool(Game.settings.get(key, fallback))
-        bool SettingOn(string key, bool fallback) => TryGetSetting(Game, key, out object v) ? GV.Truthy(v) : fallback;
+        internal bool SettingOn(string key, bool fallback) => TryGetSetting(Game, key, out object v) ? GV.Truthy(v) : fallback;
 
         /// int(Game.settings.get(key, fallback))
         long SettingInt(string key, long fallback) => TryGetSetting(Game, key, out object v) ? GV.Int(v) : fallback;
@@ -407,8 +414,9 @@ namespace WolfArena.UI.Hud
             minimap.Place(R(HudLayout.MinimapRect(w, Vs)), Opacity(w));
         }
 
-        /// hud.gd bind(p, a): the player and the arena the HUD shows and drives, the player's hits and damage, and in
-        /// DUO / SQUAD the team layer (HudTeam). (HudNet shows nothing offline.)
+        /// hud.gd bind(p, a): the player and the arena the HUD shows and drives, the player's hits and damage, the
+        /// network layer (HudNet: the ping chip, chat and voice online, nothing offline) and in DUO / SQUAD the team
+        /// layer (HudTeam).
         public void Bind(IPlayerControls p, IArenaView a)
         {
             DisconnectPlayer();
@@ -418,24 +426,69 @@ namespace WolfArena.UI.Hud
                 ConnectPlayer(p);
             minimap?.Bind(this, a);
             panels.Bind(this, a);
-            // DUO / SQUAD: teammates, ally tags, knocked markers, REVIVE, spectating (HudTeam.attach): asked about a
-            // finger before the HUD, drawn over the minimap and under the panels.
+            // The ping chip, chat and voice in an online (or LOCAL) match; nothing offline (HudNet.attach). DUO / SQUAD:
+            // teammates, ally tags, knocked markers, REVIVE, spectating (HudTeam.attach). Both are asked about a finger
+            // before the HUD (the network layer first) and drawn over the minimap and under the panels (the team layer
+            // under the network layer's buttons and chat panel).
+            DetachNet();
             DetachTeam();
+            repickRefused = false;
+            netLayer = new HudNet(this, NetLink, a != null && a.Online);
             if (HudTeam.Wanted(a))
             {
                 team = new HudTeam(this, (ITeamArenaView)a);
                 router?.AddFirst(team);
-                AddTeamElement();
             }
+            router?.AddFirst(netLayer);
+            AddLayerElements();
             feedLines = HasTeam ? 3 : 2;
         }
 
-        void AddTeamElement()
+        /// The team's and the network layer's elements under the panels, in that order (made once there are fonts).
+        void AddLayerElements()
         {
-            if (team == null || team.Element != null || canvas == null || uiFonts == null)
+            if (canvas == null || uiFonts == null)
                 return;
+            if (team != null && team.Element == null)
+                canvas.Insert(PanelsIndex(), team.MakeElement(uiFonts));
+            if (netLayer != null && netLayer.Element == null)
+                canvas.Insert(PanelsIndex(), netLayer.MakeElement(uiFonts));
+        }
+
+        int PanelsIndex()
+        {
             int at = panelsElement != null ? canvas.IndexOf(panelsElement) : -1;
-            canvas.Insert(at >= 0 ? at : canvas.childCount, team.MakeElement(uiFonts));
+            return at >= 0 ? at : canvas.childCount;
+        }
+
+        void DetachNet()
+        {
+            if (netLayer == null)
+                return;
+            router?.Remove(netLayer);
+            netLayer.Detach();
+            netLayer.Element?.RemoveFromHierarchy();
+            netLayer = null;
+        }
+
+        /// The HUD editor's HudNet.attach(hud, true, true): every network button drawn at its place (TALK with PUSH TO
+        /// TALK on), no touches, no service.
+        public HudNet AttachNetPreview()
+        {
+            DetachNet();
+            netLayer = new HudNet(this, null, true, true);
+            AddLayerElements();
+            return netLayer;
+        }
+
+        /// The network layer (HudNet; null before Bind).
+        public HudNet Net => netLayer;
+
+        /// Game.session as the HUD reads it (the registered IHudNetLink when not set; null: no session).
+        public IHudNetLink NetLink
+        {
+            get => netLink ?? (Services.TryGet<IHudNetLink>(out var l) ? l : null);
+            set => netLink = value;
         }
 
         void DetachTeam()
@@ -749,10 +802,35 @@ namespace WolfArena.UI.Hud
             return new GRect2((float)(size.x * 0.5 - 0.33 * u), 0f, (float)(0.66 * u), (float)(0.09 * u));
         }
 
-        // The SPECTATING card's ADD FRIEND comes with the team layer and the cloud's friends.
-        public string SpectateFriendState(IFighterView who) => "";
+        /// ADD FRIEND on the SPECTATING card for the player watched (`who`): "add" (can be sent), "sent" (a request is
+        /// waiting), "friends" (they already are), or "" (no button: a bot, a match without internet, a blocked player;
+        /// also with no session to send the request through).
+        public string SpectateFriendState(IFighterView who)
+        {
+            if (arena == null || who == null)
+                return "";
+            string id = arena.WatchedPlayerId(who) ?? "";
+            GameState g = Game;
+            if (id.Length == 0 || (g != null && g.IsBlocked(id)))
+                return "";
+            if (g != null && g.IsFriend(id))
+                return "friends";
+            IHudNetLink l = NetLink;
+            if (l == null)
+                return "";
+            return l.FriendAsked(id) ? "sent" : "add";
+        }
 
-        public bool SpectateAddFriend() => false;
+        /// A tap on the SPECTATING card's ADD FRIEND: the friend request goes to the player watched.
+        public bool SpectateAddFriend()
+        {
+            IFighterView who = player?.SpectatingNow();
+            if (SpectateFriendState(who) != "add")
+                return false;
+            bool ok = NetLink.RequestFriend(arena.WatchedPlayerId(who));
+            canvas?.QueueRedraw();
+            return ok;
+        }
 
         /// What the HUD shows now (the checks read it; drawn with the rest of hud.gd's drawing).
         public CenterText Center => center;
@@ -792,6 +870,7 @@ namespace WolfArena.UI.Hud
                 canvas?.QueueRedraw();
                 minimap?.QueueRedraw();
                 team?.Tick(delta);         // (it draws nothing in the editor: redrawn blank)
+                netLayer?.Tick(delta);     // (the editor's preview)
                 return;
             }
             if (player != null)
@@ -821,11 +900,19 @@ namespace WolfArena.UI.Hud
             }
             panels.Tick(delta, real);
             team?.Tick(delta);
+            netLayer?.Tick(delta);
             if (panels.Watching && arena != null && (!string.IsNullOrEmpty(arena.PickedWeapon) || arena.Phase != 0))
                 panels.ClosePick();            // the pick watched arrived (or the prep is over)
             if (panels.BoardOpen)
                 SetBoardAvoid();
             PlaceMinimap();
+            if (!uiMarked && player != null && size.y >= 240f && canvas != null && canvas.panel != null)
+            {
+                // Where FIRE and the joystick are on screen, for the on-device CI test (logged once).
+                uiMarked = true;
+                GameMarks.MarkUi("fire", canvas, V(HudLayout.Center(W("fire_r"), Vs)));
+                GameMarks.MarkUi("joystick", canvas, V(HudLayout.Center(W("joystick"), Vs)));
+            }
             canvas?.QueueRedraw();
             minimap?.QueueRedraw();
         }
