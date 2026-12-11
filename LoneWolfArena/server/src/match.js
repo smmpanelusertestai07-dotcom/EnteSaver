@@ -139,10 +139,11 @@ const STANDING_SQL = `SELECT
   (SELECT MAX(low) FROM match_trust WHERE account IN (SELECT value FROM json_each(?3))) AS low`;
 
 /**
- * A paid challenge's room, bound to the referee at the first ask of one of its players. Its id is
- * t-<tid>-<16 random hex>: the tid of an open challenge is public (GET /v1/t/open), the room's id
- * only its players' tickets carry. Binding it changes no other player's vote: each roster player
- * votes through the room only once he took a seat in it himself (seat).
+ * A paid challenge's room, bound to the referee at the first ask of one of its players while it is
+ * started, whatever the phones voted before. Its id is t-<tid>-<16 random hex>: the tid of an open
+ * challenge is public (GET /v1/t/open), the room's id only its players' tickets carry. Binding it
+ * changes no player's vote: each roster player votes through the room only once he took a seat in
+ * it himself (seat), and a vote his phone sent before stays (a player's first vote counts).
  */
 async function paidRoom(cx, acct, tid, hosts) {
   const db = cx.env.DB;
@@ -158,10 +159,13 @@ async function paidRoom(cx, acct, tid, hosts) {
   if (!bound) {
     const host = hostFor(hosts, mode);
     if (!host) throw new HttpError(503, 'match_off');
-    // only a challenge no phone has reported on yet (else the phones' votes decide it, as before)
+    // any started challenge, also one a phone has reported on: a player who comes to the room after
+    // another one's phone report gets his seat, his entering and his vote all the same (review of
+    // 11 Dec 2026, R-1: a room refused once a phone had voted kept the others out of the match,
+    // and from NOSTART that one report decided alone)
     await db
       .prepare(`INSERT INTO match_paid (tid, room, host, at) SELECT ?1, ?2, ?3, ?4
-        WHERE EXISTS (SELECT 1 FROM challenges WHERE tid = ?1 AND state = 'started' AND first_report = 0)
+        WHERE EXISTS (SELECT 1 FROM challenges WHERE tid = ?1 AND state = 'started')
         ON CONFLICT DO NOTHING`)
       .bind(tid, `t-${tid}-${randomHex(8)}`, host.name, cx.now)
       .run();

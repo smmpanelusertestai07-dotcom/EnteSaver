@@ -304,7 +304,7 @@ test('paid room: VOID or a draw refunds everybody; no report leaves the deadline
   }
 });
 
-test('paid room: only its players, only while started, and never after a phone voted (the old way decides it)', async () => {
+test('paid room: only its players, only while started; a phone\'s vote before any ticket keeps nobody out of the room', async () => {
   const { env } = setup();
   const { a, b, tid } = await paidPair(env);
   const [x] = await players(env, 1, 'OUT');
@@ -316,13 +316,18 @@ test('paid room: only its players, only while started, and never after a phone v
   clock.add(MATCH_MAX);
   assert.deepEqual((await ask(env, a, { tid })).body.err, 'state');
   clock.set(T0);
-  // a phone voted before any ticket: not bound, the phones decide as before
+  // a's phone voted before any ticket (a won): b's ticket binds the room all the same and seats b,
+  // a's ticket seats a, and a's first vote stays (the room's report is b's vote)
   const v = await post(env, a, `/v1/t/${tid}/result`, { win_team: 0 });
   assert.equal(v.status, 200, JSON.stringify(v.body));
-  assert.deepEqual((await ask(env, b, { tid })).body.err, 'state');
-  assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_paid').n, 0);
-  assert.equal((await post(env, b, `/v1/t/${tid}/result`, { win_team: 0 })).status, 200);
-  assert.equal(q1(env, 'SELECT state FROM challenges WHERE tid = ?', tid).state, 'done');
+  const sb = await ask(env, b, { tid });
+  assert.equal(sb.status, 200, JSON.stringify(sb.body));
+  assert.equal(sb.body.room, paidRoomOf(env, tid));
+  assert.equal((await ask(env, a, { tid })).status, 200);
+  assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_seats WHERE tid = ?', tid).n, 2);
+  assert.deepEqual((await post(env, b, `/v1/t/${tid}/result`, { win_team: 0 })).body.err, 'referee');
+  assert.equal((await result(env, paidRoomOf(env, tid), [[a, 0], [b, 1]], { winner: 0 })).body.applied, true);
+  assert.deepEqual(stateOf(env, tid), ['done', 0, 'votes']);
   audit(env);
 });
 
@@ -451,6 +456,34 @@ test('paid room: bound with nobody seated (no ticket was given): its report is n
   assert.deepEqual(votesOf(env, tid), [null, null]);
   for (const p of [a, b]) assert.equal((await post(env, p, `/v1/t/${tid}/result`, { win_team: 0 })).status, 200);
   assert.deepEqual(stateOf(env, tid), ['done', 0, 'votes']);
+  audit(env);
+  clock.set(T0);
+});
+
+test('paid room: one early phone report keeps nobody out: the other player\'s ticket binds the room and seats him, and that report alone decides nothing', async () => {
+  // (the review of 11 Dec 2026, R-1: the room was refused once a phone had voted, so a player whose
+  // online client then had no match never entered it, and from NOSTART that report decided alone)
+  // b's phone says b won 5 s after START, before anyone asked for a ticket; a's online client asks
+  // for the room 5 s later and plays in it alone (b never comes), with no beat of its own
+  const { env } = setup();
+  const { a, b, tid } = await paidPair(env);
+  const before = [coins(env, a), coins(env, b)];
+  const { started } = q1(env, 'SELECT started FROM challenges WHERE tid = ?', tid);
+  clock.set(started + 5 * SEC);
+  assert.deepEqual((await post(env, b, `/v1/t/${tid}/result`, { win_team: 1 })).body.settled, false);
+  clock.set(started + 10 * SEC);
+  const sa = await ask(env, a, { tid });
+  assert.equal(sa.status, 200, JSON.stringify(sa.body));
+  assert.deepEqual(q(env, 'SELECT account FROM match_seats WHERE tid = ?', tid).map((x) => x.account), [a.id]);
+  assert.equal(q1(env, 'SELECT beat FROM entries WHERE tid = ? AND pid = ?', tid, a.id).beat, started + 10 * SEC, 'a entered the match');
+  clock.set(started + NOSTART);
+  await sweep(env);
+  assert.deepEqual(stateOf(env, tid), ['started', null, null], "NOSTART: b's report does not decide alone");
+  // the room's VOID (its lobby without b), late: a's -1 against b's 1
+  clock.set(started + NOSTART + MIN);
+  assert.equal((await result(env, paidRoomOf(env, tid), [[a, 0]], { reason: 2, winner: 255 })).body.applied, true);
+  assert.deepEqual(stateOf(env, tid), ['refunded', -1, 'split']);
+  assert.deepEqual([coins(env, a) - before[0], coins(env, b) - before[1]], [10, 10], 'b gets its fee back, never the pot');
   audit(env);
   clock.set(T0);
 });
