@@ -23,6 +23,8 @@
 // y; Godot's own sample <rect>s. The rest is here because the payment page's QR comes from a third party's
 // generator, which may change: what ThorVG draws of it, the port draws too.
 // Engine-free: Unity's Texture2D takes the pixels (UI/Screens/Coins).
+// The ThorVG rules named below are ported from ThorVG (MIT, Copyright (c) 2020-2026 The ThorVG Project), as
+// the Godot Engine 4.7.2 bundles it: Licences.txt holds the entry and its NOTICE.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

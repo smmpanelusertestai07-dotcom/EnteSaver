@@ -17,7 +17,7 @@ written) prints, in this order, the game's own line ("an original game ... excep
 below"), the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, "Made with Unity" (the engine),
 then every NOTICE entry below with its copyright lines, then the licence texts: the Apache License 2.0
 (with the LLVM Exceptions for libc++), the MIT licence (the Godot Engine, RadeonRays, the Sobol sampler,
-musl, Grisu2, FastNoiseLite, Robert Penner's Easing Functions), NVIDIA's FXAA licence (its conditions and
+musl, Grisu2, FastNoiseLite, Robert Penner's Easing Functions, ThorVG), NVIDIA's FXAA licence (its conditions and
 disclaimer word for word), the Boost and zlib
 licences, the Unicode License v3 (word for word). The texts come from the packages' own "Third Party
 Notices" and LICENSE files (Library/PackageCache), for the Android libraries the Apache License 2.0, and
@@ -260,6 +260,14 @@ Scripts/Game/Arena/FastNoiseLite.cs - FastNoiseLite's OpenSimplex2S noise with i
 wall's foam has the Godot game's shape
   MIT, Copyright (c) 2023 Jordan Peck and Contributors. Altered (C#, only the noise and fractal the resource's
   defaults take), as the file says. The copyright line and the MIT licence text go with the game. NOTICE.
+  Compiled into the game's code (libil2cpp.so, named above).
+
+Scripts/Server/Coins/QrSvg.cs - ThorVG's rules for reading and drawing an SVG (its size and units, viewBox and
+preserveAspectRatio, colours, opacity, style selectors, and the fast track that draws an axis-aligned rectangle
+with whole-pixel edges), as the Godot Engine 4.7.2 bundles it (thirdparty/thorvg, behind
+Image.load_svg_from_buffer), ported to C# so the payment QR has the Godot game's pixels
+  MIT, Copyright (c) 2020-2026 The ThorVG Project. Altered (C#, only what QR generators' SVGs need), as the
+  file says. The copyright line and the MIT licence text go with the game. NOTICE.
   Compiled into the game's code (libil2cpp.so, named above).
 
 Resources/Art/props/*.glb and *_colliders.json, Resources/Art/Textures/*.png, Resources/Audio/* (sounds and
