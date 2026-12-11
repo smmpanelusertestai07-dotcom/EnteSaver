@@ -408,5 +408,58 @@ namespace WolfArena.Server.Tests
             Assert.That(goneEnds, Is.Empty);
             Assert.That(gone.Ended, Is.EqualTo(""));
         }
+
+        [Test]
+        public void TheClocksTextIsMadeOnceASecond()
+        {
+            var watch = new PayWatch(new GDict { ["oid"] = OID, ["until_ms"] = 1_000_000L }, new Asked().Ask);
+            string a = watch.Step(900_001, 0.0, out _);
+            Assert.That(a, Is.EqualTo("01:40"));
+            Assert.That(watch.Step(900_500, 0.0, out _), Is.SameAs(a), "the same second: the same text (the page sets nothing)");
+            Assert.That(watch.Step(900_999, 0.0, out _), Is.SameAs(a));
+            string b = watch.Step(901_000, 0.0, out _);
+            Assert.That(b, Is.EqualTo("01:39"));
+            Assert.That(b, Is.Not.SameAs(a));
+        }
+
+        static object sink;
+
+        static long Allocated(Action body, int times)
+        {
+            body();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < times; i++) body();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        [Test]
+        public void APayPageFrameAllocatesNothing()
+        {
+            // 900 frames of 1 ms, all within one second of the clock and between two polls (BUY_POLL_S)
+            var asked = new Asked();
+            var watch = new PayWatch(new GDict { ["oid"] = OID, ["until_ms"] = 1_000_000L }, asked.Ask);
+            long now = 900_001;
+            watch.Step(now, 0.0, out _);
+            Action one = () => watch.Step(++now, 0.001, out _);
+            long probe = Allocated(() => sink = new byte[1024], 4);
+            if (probe >= 4 * 1024)
+            {
+                Assert.That(Allocated(one, 900), Is.EqualTo(0), "bytes allocated by 900 frames");
+            }
+            else
+            {
+#if UNITY_5_3_OR_NEWER
+                // Unity's Mono counts no thread's bytes: the Test Framework's GC.Alloc recorder does.
+                Assert.That(() => { sink = new byte[1024]; }, UnityEngine.TestTools.Constraints.Is.AllocatingGCMemory(), "Unity's GC.Alloc recorder, given a 1 KB array");
+                one();
+                Assert.That(() => { for (int i = 0; i < 900; i++) one(); }, UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "900 frames");
+#else
+                Assert.Fail("GC.GetAllocatedBytesForCurrentThread counted " + probe.ToString(System.Globalization.CultureInfo.InvariantCulture) + " of 4096 bytes on this runtime");
+#endif
+            }
+            Assert.That(now, Is.EqualTo(900_902L), "(all within the clock's one second)");
+            Assert.That(asked.Oids, Is.Empty, "(no poll among them)");
+            Assert.That(watch.Step(now, 0.0, out _), Is.EqualTo("01:40"));
+        }
     }
 }

@@ -199,9 +199,13 @@ namespace WolfArena.UI
                 frame.ModalClosed -= gone;
             };
             frame.ModalClosed += gone;
+            string shown = null;
             root.schedule.Execute(ts =>
             {
                 string text = watch.Step(UiTime.TicksMs, ts.deltaTime / 1000.0, out bool red);
+                if (ReferenceEquals(text, shown))
+                    return;                              // (the same second: its text and colour are on already)
+                shown = text;
                 left.text = text;
                 left.style.color = red ? UiKit.BAD : UiKit.TEXT;
             }).Every(0);

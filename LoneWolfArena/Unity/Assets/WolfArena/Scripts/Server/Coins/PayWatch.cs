@@ -9,10 +9,13 @@ namespace WolfArena.Server
 {
     public sealed class PayWatch
     {
+        static readonly object ZERO = 0L;          // (order.get("until_ms", 0)'s default, boxed once)
         readonly GDict order;
         readonly Action<string, Action<bool, string, string>> buyState;
         double poll = ServerApi.BUY_POLL_S;
         bool asking;
+        long shownS = long.MinValue;               // the whole second the clock's text is of
+        string shown = "";
 
         /// <summary>ended: "paid", "failed" or "expired" once shown ("" before).</summary>
         public string Ended { get; private set; } = "";
@@ -31,12 +34,19 @@ namespace WolfArena.Server
         }
 
         /// <summary>One frame of _process: `nowTicks` this phone's ticks (Time.get_ticks_msec), `delta` the frame's
-        /// seconds. Gives the clock's text and whether it is red (under RED_S).</summary>
+        /// seconds. Gives the clock's text and whether it is red (under RED_S). The text is made again only when the
+        /// whole second changes (the same string until then: the page sets its label again only then), so a frame
+        /// allocates nothing.</summary>
         public string Step(long nowTicks, double delta, out bool red)
         {
-            long leftMs = GV.Int(order.Get("until_ms", 0L)) - nowTicks;
+            long leftMs = GV.Int(order.Get("until_ms", ZERO)) - nowTicks;
             long leftS = GMath.Ceili(leftMs / 1000.0);
-            string text = CoinsTexts.Clock(leftS);
+            if (leftS != shownS)
+            {
+                shownS = leftS;
+                shown = CoinsTexts.Clock(leftS);
+            }
+            string text = shown;
             red = leftS < CoinsTexts.RED_S;
             if (Ended == "" && leftMs <= 0)
                 End("expired");

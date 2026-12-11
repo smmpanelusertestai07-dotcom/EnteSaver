@@ -31,6 +31,24 @@ namespace WolfArena.UI
 
         static Texture2D gemTex, gemSmallTex;
 
+        // The drawings' points, filled again at each call (a coin's shine is drawn every frame while it runs: nothing
+        // is allocated there). The UI draws on the main thread only.
+        static readonly Vector2[] fang = new Vector2[3];
+        static readonly List<Vector2> band = new List<Vector2>(4), disc = new List<Vector2>(16);
+        static readonly List<Vector2> clipA = new List<Vector2>(24), clipB = new List<Vector2>(24);
+        static readonly Vector2[] Round16 = MakeRound16();
+
+        static Vector2[] MakeRound16()
+        {
+            var pts = new Vector2[16];
+            for (int i = 0; i < 16; i++)
+            {
+                float ang = Mathf.PI * 2f * i / 16f;
+                pts[i] = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
+            }
+            return pts;
+        }
+
         /// <summary>draw_coin: a gold disc with a darker rim and an inner ring around a small fang mark, `r` its
         /// radius, centred on `c`.</summary>
         public static void DrawCoin(ICanvas2D ci, Vector2 c, float r)
@@ -40,7 +58,10 @@ namespace WolfArena.UI
             HudDraw.Disk(ci, c, r * 0.84f, UiKit.ACCENT);
             HudDraw.Ring(ci, c, r * 0.6f, UiKit.ACCENT_EDGE, Mathf.Max(1.5f, r * 0.1f));
             float k = r * 0.3f;
-            ci.DrawColoredPolygon(new[] { c + new Vector2(-k, -k * 0.75f), c + new Vector2(k, -k * 0.75f), c + new Vector2(0f, k * 1.15f) }, UiKit.ACCENT_EDGE);
+            fang[0] = c + new Vector2(-k, -k * 0.75f);
+            fang[1] = c + new Vector2(k, -k * 0.75f);
+            fang[2] = c + new Vector2(0f, k * 1.15f);
+            ci.DrawColoredPolygon(fang, UiKit.ACCENT_EDGE);
         }
 
         /// <summary>draw_gem: our gem centred on `c` (2.2 r across, 1.9 r high): gem.png from a 20 px radius up,
@@ -65,31 +86,35 @@ namespace WolfArena.UI
         {
             float x = Mathf.Lerp(-r * 1.6f, r * 1.6f, k);
             float a = Mathf.Sin(k * Mathf.PI) * 0.75f;
-            var band = new List<Vector2>
-            {
-                c + new Vector2(x - r * 0.25f, -r), c + new Vector2(x + r * 0.2f, -r), c + new Vector2(x - r * 0.2f, r), c + new Vector2(x - r * 0.65f, r),
-            };
-            var disc = new List<Vector2>(16);
+            band.Clear();
+            band.Add(c + new Vector2(x - r * 0.25f, -r));
+            band.Add(c + new Vector2(x + r * 0.2f, -r));
+            band.Add(c + new Vector2(x - r * 0.2f, r));
+            band.Add(c + new Vector2(x - r * 0.65f, r));
+            disc.Clear();
             for (int i = 0; i < 16; i++)
-            {
-                float ang = Mathf.PI * 2f * i / 16f;
-                disc.Add(c + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * r * 0.86f);
-            }
+                disc.Add(c + Round16[i] * r * 0.86f);
             List<Vector2> poly = ClipConvex(band, disc);
             if (poly.Count >= 3)
                 ci.DrawColoredPolygon(poly, new Color(1f, 1f, 0.92f, a));
         }
 
-        /// <summary>`subject` clipped to the convex polygon `clip` (Sutherland-Hodgman).</summary>
-        public static List<Vector2> ClipConvex(List<Vector2> subject, List<Vector2> clip)
+        /// <summary>`subject` clipped to the convex polygon `clip` (Sutherland-Hodgman), in one of the two buffers
+        /// clipA and clipB (good until the next call).</summary>
+        static List<Vector2> ClipConvex(List<Vector2> subject, List<Vector2> clip)
         {
-            var output = new List<Vector2>(subject);
+            List<Vector2> output = clipA, input = clipB;
+            output.Clear();
+            for (int i = 0; i < subject.Count; i++)
+                output.Add(subject[i]);
             float turn = Cross(clip[1] - clip[0], clip[2] - clip[1]) >= 0f ? 1f : -1f;
             for (int i = 0; i < clip.Count && output.Count > 0; i++)
             {
                 Vector2 a = clip[i], b = clip[(i + 1) % clip.Count];
-                var input = output;
-                output = new List<Vector2>(input.Count + 2);
+                List<Vector2> was = input;
+                input = output;
+                output = was;
+                output.Clear();
                 for (int j = 0; j < input.Count; j++)
                 {
                     Vector2 p = input[j], q = input[(j + 1) % input.Count];
