@@ -431,7 +431,8 @@ const outcomeOf = (snap) => (snap.c.outcome ? JSON.parse(snap.c.outcome) : null)
 // player has not entered the match, reports wait (settled false) up to NOSTART after START: then
 // the votes of those who entered decide, and the missing player has no vote (src/settle.js
 // decide, MONEY_AUTO R9). A player who took a seat in the online referee's room of this challenge
-// votes through that room: 409 "referee" (src/match.js; every other player's report counts).
+// votes through that room: 409 "referee" (src/match.js; every other player's report counts, and
+// waits for the room's report while he has no vote: src/settle.js byVotes).
 export async function result(cx, tid) {
   const b = parseJson(cx.raw);
   if (b.win_team !== 0 && b.win_team !== 1 && b.win_team !== -1) throw bad();

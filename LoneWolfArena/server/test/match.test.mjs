@@ -4,8 +4,8 @@
 // the real Node host (match/src/node/, over HTTP and WebSockets on this machine):
 // tickets for quick, custom and paid rooms, bans and the low-trust pool at the ticket, the hosts'
 // reports (scores, bans, the breaker, a paid room's verdict settled by the usual rule: the vote of
-// each player who took a seat in it), a whole match from the ticket to the reports in D1, and
-// migrations 0011 and 0013 changing nothing that was there.
+// each player who took a seat in it, which the other votes wait for), a whole match from the ticket
+// to the reports in D1, and migrations 0011 and 0013 changing nothing that was there.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { handle, makeRoomObject } from '../match/src/cf/room_do.js';
@@ -18,8 +18,9 @@ import { decodeServer } from '../match/src/core/codec.js';
 import { NUMBERS_V } from '../match/src/core/gen/weapons.js';
 import { signedJson } from '../match/src/host/sign.js';
 import { readTicket } from '../match/src/host/ticket.js';
-import { MATCH_MAX, NOSTART } from '../src/config.js';
+import { MATCH_MAX, NOSTART, REPORT_WAIT } from '../src/config.js';
 import worker from '../src/index.js';
+import { DUE_ROOMS_SQL, dueParams } from '../src/settle.js';
 import {
   D1Shim, MIGRATION_FILES, MIN, SEC, T0, audit, challenge, clock, coins, get, makeEnv, makeKeys, migrationSql, players, post, q, q1,
   startWith, sweep,
@@ -454,13 +455,142 @@ test('paid room: bound with nobody seated (no ticket was given): its report is n
   clock.set(T0);
 });
 
-test('paid room: a database without migration 0013 (no seats): the phones\' votes count as before', async () => {
+// A seated player's vote is the room's report, which his phone cannot send for him (409
+// "referee"): until the room reports he is present, and the other players' votes wait for his
+// (src/settle.js seatSql, byVotes). Without it the review of 11 Dec 2026 found (R-5): an unseated
+// player's phone report won REPORT_WAIT later against a seated player whose room report was late
+// and whose client did not beat, though that player could not answer by phone.
+
+test('paid room: a seated player\'s vote is the room\'s to give: the other\'s phone report waits for it past REPORT_WAIT, NOSTART and the cron; the room\'s report or the deadline ends the wait', async () => {
+  // a takes its seat and plays in the room (the online client sends no beat and, seated, no vote);
+  // b never takes one, and its phone says b won 5 s later. The room's report is late (the host's
+  // outbox tries again: 30 s, then 1, 2, 4 ... minutes), or never comes (a host gone for good).
+  const seen = [];
+  for (const end of ['void', 'a won', 'none']) {
+    const { env } = setup();
+    const { a, b, tid } = await paidPair(env);
+    const before = [coins(env, a), coins(env, b)];
+    const { started, deadline } = q1(env, 'SELECT started, deadline FROM challenges WHERE tid = ?', tid);
+    clock.set(started + 5 * SEC);
+    assert.equal((await ask(env, a, { tid })).status, 200);
+    clock.set(started + 10 * SEC);
+    const vb = await post(env, b, `/v1/t/${tid}/result`, { win_team: 1 });
+    assert.deepEqual([vb.status, vb.body.settled], [200, false], JSON.stringify(vb.body));
+    assert.deepEqual((await post(env, a, `/v1/t/${tid}/result`, { win_team: 0 })).body.err, 'referee', 'a cannot answer by phone');
+    for (const t of [10 * SEC + REPORT_WAIT, NOSTART, NOSTART + 10 * MIN]) {
+      clock.set(started + t);
+      await sweep(env);
+      assert.equal((await get(env, b, '/v1/me')).status, 200, "a member's read settles what is due");
+      assert.deepEqual(stateOf(env, tid), ['started', null, null], `b's report alone decides nothing at +${t / SEC} s`);
+    }
+    if (end === 'void') assert.equal((await result(env, paidRoomOf(env, tid), [[a, 0]], { reason: 2, winner: 255 })).body.applied, true);
+    if (end === 'a won') assert.equal((await result(env, paidRoomOf(env, tid), [[a, 0]], { winner: 0 })).body.applied, true);
+    if (end === 'none') {
+      clock.set(deadline);
+      await sweep(env);
+    }
+    seen.push([end, ...stateOf(env, tid), coins(env, a) - before[0], coins(env, b) - before[1]]);
+    audit(env);
+    clock.set(T0);
+  }
+  // (the room's VOID is a's -1, its verdict a's 0: against b's 1, a refund as two phones that do
+  // not agree; no report: the deadline's refund, a's vote never came)
+  assert.deepEqual(seen, [
+    ['void', 'refunded', -1, 'split', 10, 10],
+    ['a won', 'refunded', -1, 'split', 10, 10],
+    ['none', 'refunded', -1, 'unconfirmed', 10, 10],
+  ]);
+});
+
+test('paid room 2 v 2: three phone votes wait for the seated fourth\'s room, however many reported; then the votes decide', async () => {
   const { env } = setup();
-  env.DB.db.exec('DROP TABLE match_seats');
-  const { a, b, tid } = await paidPair(env);
-  for (const p of [a, b]) assert.equal((await post(env, p, `/v1/t/${tid}/result`, { win_team: 1 })).status, 200);
-  assert.deepEqual(stateOf(env, tid), ['done', 1, 'votes']);
+  const [a, b, c, d] = await players(env, 4, 'WAIT');
+  const tid = await challenge(env, a, [b, c, d], { fee: 10, size: 2 });
+  await startWith(env, a, tid, [[a, 0], [b, 0], [c, 1], [d, 1]]);
+  const { started } = q1(env, 'SELECT started FROM challenges WHERE tid = ?', tid);
+  clock.set(started + 5 * SEC);
+  assert.equal((await ask(env, a, { tid })).status, 200, 'a is seated');
+  clock.set(started + MIN);
+  for (const [p, side] of [[c, 1], [d, 1], [b, 0]]) assert.equal((await post(env, p, `/v1/t/${tid}/result`, { win_team: side })).status, 200);
+  // more than half of the roster reported (R11 would drop a player who only beats): 2 to 1 of 4
+  // present, a's vote is still to come
+  clock.set(started + NOSTART + MIN);
+  await sweep(env);
+  assert.deepEqual(stateOf(env, tid), ['started', null, null]);
+  // the room VOIDs (a alone came to it): a's -1, and no side has more than half of the votes
+  assert.equal((await result(env, paidRoomOf(env, tid), [[a, 0]], { reason: 2, winner: 255 })).body.applied, true);
+  assert.deepEqual(votesOf(env, tid).sort((x, y) => x - y), [-1, 0, 1, 1]);
+  assert.deepEqual(stateOf(env, tid), ['refunded', -1, 'split']);
   audit(env);
+  clock.set(T0);
+});
+
+test('paid room: the wait ends with the room\'s report: a seat taken after it holds nothing, and the room\'s verdict decides REPORT_WAIT later', async () => {
+  const { env } = setup();
+  const { a, b, tid } = await paidPair(env);
+  const before = [coins(env, a), coins(env, b)];
+  const { started } = q1(env, 'SELECT started FROM challenges WHERE tid = ?', tid);
+  clock.set(started + 5 * SEC);
+  assert.equal((await ask(env, b, { tid })).status, 200);
+  // a never came to the room: it reports b's side won (b's vote)
+  clock.set(started + 3 * MIN);
+  assert.equal((await result(env, paidRoomOf(env, tid), [[b, 1]], { winner: 1 })).body.applied, true);
+  // a takes a seat after the report: it is in the match (the seat's beat) with no vote, and it can
+  // no longer vote by phone; it holds nothing open
+  clock.set(started + 4 * MIN);
+  assert.equal((await ask(env, a, { tid })).status, 200);
+  assert.deepEqual((await post(env, a, `/v1/t/${tid}/result`, { win_team: 0 })).body.err, 'referee');
+  clock.set(started + 5 * MIN);
+  await sweep(env);
+  assert.deepEqual(stateOf(env, tid), ['started', null, null], 'the seat counts as a beat: a is present within BEAT_GAP of it');
+  clock.set(started + 6 * MIN);
+  await sweep(env);
+  assert.deepEqual(stateOf(env, tid), ['done', 1, 'votes']);
+  assert.deepEqual([coins(env, a) - before[0], coins(env, b) - before[1]], [0, 20]);
+  audit(env);
+  clock.set(T0);
+});
+
+test('the cron: a room whose votes wait for a seated player\'s room comes after the rooms it can decide', async () => {
+  clock.set(T0);
+  const { env } = setup();
+  // started first (the earliest deadline): a seated, b's phone report REPORT_WAIT old at NOSTART
+  const { a, b, tid: waits } = await paidPair(env);
+  clock.set(T0 + 5 * SEC);
+  assert.equal((await ask(env, a, { tid: waits })).status, 200);
+  clock.set(T0 + 10 * SEC);
+  assert.equal((await post(env, b, `/v1/t/${waits}/result`, { win_team: 1 })).status, 200);
+  // a minute later: h plays and reports its win, p never enters the match (paid at NOSTART, R9)
+  clock.set(T0 + MIN);
+  const [h, p] = await players(env, 2, 'HOP');
+  const tid = await challenge(env, h, [p], { fee: 10, code: '399999' });
+  await startWith(env, h, tid, [[h, 0], [p, 1]]);
+  clock.set(T0 + MIN + 30 * SEC);
+  assert.equal((await post(env, h, `/v1/t/${tid}/beat`)).status, 200);
+  clock.set(T0 + 2 * MIN);
+  assert.equal((await post(env, h, `/v1/t/${tid}/result`, { win_team: 0 })).body.settled, false);
+  clock.set(T0 + MIN + NOSTART);
+  assert.deepEqual(q(env, DUE_ROOMS_SQL, ...dueParams(Date.now(), 100)).map((x) => x.tid), [tid, waits], 'both due; the one it can decide first');
+  await sweep(env);
+  assert.deepEqual([stateOf(env, tid), stateOf(env, waits)], [['done', 0, 'votes'], ['started', null, null]]);
+  audit(env);
+  clock.set(T0);
+});
+
+test('paid room: wa-api needs migration 0013 (every decision reads the seats): without it a call that would decide fails and writes nothing', async () => {
+  const { env } = setup();
+  const { a, b, tid } = await paidPair(env);
+  env.DB.db.exec('DROP TABLE match_seats');
+  const before = [coins(env, a), coins(env, b)];
+  const { beat } = q1(env, 'SELECT beat FROM entries WHERE tid = ? AND pid = ?', tid, a.id);
+  clock.add(SEC);
+  const r = await post(env, a, `/v1/t/${tid}/beat`);
+  assert.deepEqual([r.status, r.body.err], [500, 'server']);
+  assert.equal(q1(env, 'SELECT beat FROM entries WHERE tid = ? AND pid = ?', tid, a.id).beat, beat, 'the beat and the read are one batch: nothing written');
+  for (const p of [a, b]) assert.deepEqual((await post(env, p, `/v1/t/${tid}/result`, { win_team: 1 })).status, 500);
+  assert.deepEqual(votesOf(env, tid), [null, null]);
+  assert.deepEqual([coins(env, a), coins(env, b)], before);
+  clock.set(T0);
 });
 
 // ------------------------------------------------------------ reports and the account rules

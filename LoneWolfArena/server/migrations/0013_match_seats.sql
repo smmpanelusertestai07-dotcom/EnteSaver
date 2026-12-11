@@ -4,8 +4,8 @@
 -- /v1/t/<tid>/result gets 409 "referee". Every other roster player keeps his phone's vote, so one
 -- player's ticket never takes another player's vote. Only wa-api writes it (src/match.js, POST
 -- /v1/match/ticket). A new table only: nothing else changes. Apply it before the wa-api that reads
--- it: without it that wa-api takes every vote from the phones (no seat), but its ticket for a paid
--- room and that room's report fail with 500.
+-- it: that wa-api reads it in every decision of a paid match (src/settle.js seatSql: until the room
+-- reports, the votes wait for a seated player's), so without it its votes, beats and cron fail (500).
 CREATE TABLE match_seats (
   tid TEXT NOT NULL,                     -- challenges.tid (a challenge match_paid binds)
   account TEXT NOT NULL,                 -- the roster player given the seat (accounts.id)

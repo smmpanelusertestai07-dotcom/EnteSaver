@@ -176,9 +176,11 @@ async function paidRoom(cx, acct, tid, hosts) {
 /**
  * A seat in a paid challenge's room, given to one of its roster players (his ticket is signed):
  * from now on the room's report is his vote, unless he voted before (a player's first vote counts),
- * and his phone's own report gets 409 "referee" (match_seats). The ask also counts as his entering
- * the match, as a beat does (entries.beat: the server's own record that he came, MONEY_AUTO R8 and
- * R9). Both only while the challenge is started and he is on its roster; the beat never goes back.
+ * and his phone's own report gets 409 "referee" (match_seats). Until the room reports he counts as
+ * present: the other players' votes wait for his (src/settle.js seatSql, byVotes; the deadline
+ * ends the wait). The ask also counts as his entering the match, as a beat does (entries.beat: the
+ * server's own record that he came, MONEY_AUTO R8 and R9). Both only while the challenge is started
+ * and he is on its roster; the beat never goes back.
  */
 async function seat(env, tid, account, now) {
   const db = env.DB;
@@ -242,14 +244,12 @@ export async function ticket(cx) {
 /**
  * Whether this roster player votes through the referee's room of this paid challenge: he took a
  * seat in it (match_seats). His phone's own vote (POST /v1/t/<tid>/result) is then refused, 409
- * "referee"; the other players of the challenge keep theirs, bound or not.
+ * "referee"; the other players of the challenge keep theirs, bound or not. (Every decision reads
+ * match_seats, src/settle.js seatSql: a wa-api without migration 0013 cannot work, so an error here
+ * is an error, never "no seat".)
  */
 export async function votesInRoom(env, tid, account) {
-  try {
-    return !!(await env.DB.prepare('SELECT 1 AS x FROM match_seats WHERE tid = ?1 AND account = ?2').bind(tid, account).first('x'));
-  } catch {
-    return false;                               // (0013 not applied yet: no seat was given)
-  }
+  return !!(await env.DB.prepare('SELECT 1 AS x FROM match_seats WHERE tid = ?1 AND account = ?2').bind(tid, account).first('x'));
 }
 
 // ------------------------------------------------------------ POST /v1/match/report
@@ -381,7 +381,8 @@ async function applyResult(env, id, host, r, now) {
   // a paid room the referee decides: its verdict (the winning team; -1 for a draw or a VOID) is the
   // vote of each roster player it seated, as his own report would be: a player's first vote counts
   // (one his phone sent before he took his seat stays), and a player who never took a seat keeps
-  // his phone's vote. One player's ticket never decides for another.
+  // his phone's vote. One player's ticket never decides for another. (Until this report, a seated
+  // player without a vote is present and the others' votes wait for his: src/settle.js seatSql.)
   const tid = PAID_ROOM_RE.exec(r.room)?.[1] ?? null;
   const verdict = r.reason !== VOID && (r.winner === 0 || r.winner === 1) ? r.winner : -1;
   if (tid) {

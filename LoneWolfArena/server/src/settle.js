@@ -13,9 +13,17 @@ import { istDay, randomHex } from './util.js';
 
 const CH_SQL = `SELECT tid, host, host_name, name, code, fee, size, total, public, pw, rules, created, invited,
   state, started, ended, deadline, pot, first_report, outcome FROM challenges WHERE tid = ?1`;
+
+// The entry `e` (an entries row of a challenge) is seated in the online referee's room its challenge
+// is bound to, and that room has not reported yet: his vote is the room's to give (src/match.js
+// seat, applyResult; his phone's own report gets 409 "referee"), so the votes wait for it (byVotes).
+// match_seats is migration 0013's, match_paid 0011's: every decision reads them.
+const seatSql = (e) => `EXISTS (SELECT 1 FROM match_seats s JOIN match_paid p ON p.tid = s.tid
+    WHERE s.tid = ${e}.tid AND s.account = ${e}.pid AND p.verdict IS NULL)`;
+
 // (a player who joined and left more than once keeps one row: at most 2 x size entries are live)
-const EN_SQL = `SELECT pid, name, amt, held, st, team, joined, beat, vote, voted, cheat, prize FROM entries
-  WHERE tid = ?1 ORDER BY st = 'left', joined, pid LIMIT 64`;
+const EN_SQL = `SELECT pid, name, amt, held, st, team, joined, beat, vote, voted, cheat, prize, ${seatSql('entries')} AS seat
+  FROM entries WHERE tid = ?1 ORDER BY st = 'left', joined, pid LIMIT 64`;
 
 export const snapStatements = (db, tid) => [db.prepare(CH_SQL).bind(tid), db.prepare(EN_SQL).bind(tid)];
 export const toSnap = (cRes, eRes) => (cRes.results[0] ? { c: cRes.results[0], entries: eRes.results } : null);
@@ -91,7 +99,11 @@ export function decide(c, entries, now) {
 // set drops its vote: that player is not counted at all), plus the ones who did not report yet whose
 // last beat is within BEAT_GAP of the first report, while that report is less than REPORT_WAIT old -
 // or, past that, while they are still beating and at most half of the roster has reported (a match
-// can still be on: one early report must not take the votes of players who are still playing).
+// can still be on: one early report must not take the votes of players who are still playing) -
+// and the ones seated in the online referee's room of the challenge while that room has not
+// reported (e.seat: seatSql): their vote is the room's report, which their phones cannot send
+// for them (409 "referee"), so another player's report never decides without it; the deadline
+// still ends the wait ('unconfirmed' below), as for a room whose host never reports.
 // A side with more votes than half of present wins (-1: "a draw / no result", refund, 'draw'). With
 // no such side: refund once every present player reported ('split'; 'novotes' when no vote counts),
 // or once the deadline passed (and the first report, if any, is REPORT_WAIT old) while a present
@@ -110,7 +122,7 @@ function byVotes(c, roster, entered, now) {
   for (const e of entered) {
     if (hasVote(e)) {
       if (!e.cheat) present.push(e);
-    } else if (e.beat >= first - BEAT_GAP && (fresh || (fewReported && e.beat >= now - BEAT_GAP))) {
+    } else if (e.seat || (e.beat >= first - BEAT_GAP && (fresh || (fewReported && e.beat >= now - BEAT_GAP)))) {
       present.push(e);
     }
   }
@@ -154,7 +166,10 @@ const viewed = (r, viewer) => {
 // rule, counted: missingCount in SQL). Every settle of a started room (decide: R8, R9) holds only
 // while it is what the decision saw, as it holds only while the votes are: a beat or a report that
 // came after the decision's read and put a missing player in the match makes the batch change
-// nothing, and the next settle decides on what is there.
+// nothing, and the next settle decides on what is there. (A seat's wait, byVotes, ends only with
+// the room's report, which writes the vote of every seated player who had none: the votes' guard.
+// A seat given after the read is the seated player's beat, as a beat: MISSING_N when he was
+// missing.)
 const MISSING_N = `(SELECT COUNT(*) FROM entries x WHERE x.tid = challenges.tid AND x.st = 'in' AND x.vote IS NULL
   AND x.beat <= challenges.started AND challenges.started > 0)`;
 
@@ -267,9 +282,10 @@ export async function settleActive(env, acct, now) {
 
 // A roster player holds the started match `c` open at the cron's moment (?5 = now - BEAT_GAP): he
 // is in it without a report and still beating (decide() waits for his vote, R11), or nobody has
-// reported yet and he entered it (decide() waits for a report, or the deadline).
+// reported yet and he entered it (decide() waits for a report, or the deadline), or he is seated
+// in the referee's room and it has not reported (decide() waits for the room's report: seatSql).
 const heldOpenSql = (c) => `EXISTS (SELECT 1 FROM entries y WHERE y.tid = ${c}.tid AND y.st = 'in' AND y.vote IS NULL
-    AND (y.beat >= ?5 OR (${c}.first_report = 0 AND y.beat > ${c}.started)))`;
+    AND (y.beat >= ?5 OR (${c}.first_report = 0 AND y.beat > ${c}.started) OR ${seatSql('y')}))`;
 
 // The cron (every 5 minutes): settles the due challenges (the ones only time decides first, a few
 // per run: the free plan allows few D1 queries per invocation) and deletes per-IP counters of
