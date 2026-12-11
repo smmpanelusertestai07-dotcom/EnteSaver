@@ -1,0 +1,159 @@
+// Test helpers (smallui lane): Goldens/UI/smallui_help.json (make_smallui.gd: Godot 4.7.2 running the game's own
+// hud_question.gd, how_to_play.gd and mode_help.gd at main b2353d6), Godot's text metrics from it, a recorded drawing
+// compared with Godot's, and the services the screens use (as SettingsPanelTests registers them).
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using NUnit.Framework;
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Game.World;
+using WolfArena.Save;
+
+namespace WolfArena.UI.Tests
+{
+    static class SmalluiGolden
+    {
+        /// <summary>The Godot game's commit the golden was made from (main, the lane's base).</summary>
+        public const string PIN = "b2353d6";
+        /// <summary>GDScript computes in doubles and hands Godot float32s, as the port does.</summary>
+        public const float TOLERANCE = 1e-4f;
+        const string REGENERATE = " (after a move of the base: make Goldens/UI/smallui_help.json again with make_smallui.gd)";
+
+        static Dictionary<string, object> golden;
+
+        public static Dictionary<string, object> G()
+        {
+            if (golden == null)
+            {
+                golden = (Dictionary<string, object>)CanvasGolden.Load("UI", "smallui_help.json");
+                Assert.That((string)golden["pin"], Is.EqualTo(PIN), "smallui_help.json is main " + PIN + "'s" + REGENERATE);
+            }
+            return golden;
+        }
+
+        public static Dictionary<string, object> Part(string key) => Golden.Obj(G()[key]);
+
+        public static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>Godot's own text metrics (text_metrics: Font.get_string_size(text).x, get_ascent and get_descent of
+        /// a face, per kind and size): a text Godot did not draw fails the test.</summary>
+        public sealed class GodotMetrics : ITextMetrics
+        {
+            readonly Dictionary<string, object> byKind = Golden.Obj(G()["text_metrics"]);
+
+            Dictionary<string, object> At(string kind, int size)
+            {
+                if (byKind.TryGetValue(kind, out var sizes) && Golden.Obj(sizes).TryGetValue(N(size), out var m))
+                    return Golden.Obj(m);
+                throw new AssertionException("Godot drew no text in \"" + kind + "\" at " + N(size) + REGENERATE);
+            }
+
+            public float StringWidth(string fontKind, string text, int fontSize)
+            {
+                var widths = Golden.Obj(At(fontKind, fontSize)["widths"]);
+                if (!widths.TryGetValue(text, out var w))
+                    throw new AssertionException("Godot did not draw \"" + text + "\" in \"" + fontKind + "\" at " + N(fontSize) + REGENERATE);
+                return Golden.F(w);
+            }
+
+            public float Ascent(string fontKind, int fontSize) => Golden.F(At(fontKind, fontSize)["ascent"]);
+
+            public float Descent(string fontKind, int fontSize) => Golden.F(At(fontKind, fontSize)["descent"]);
+        }
+
+        /// <summary>A canvas that records the calls, measuring text as Godot did.</summary>
+        public static RecordingCanvas Canvas(Vector2 size) => new RecordingCanvas(new GodotMetrics()) { Size = size };
+
+        /// <summary>The recorded calls are Godot's, one by one (Godot's parameter names; numbers within TOLERANCE). A
+        /// filled polygon may start at another of its points (ui.gd draw_hazard's stripes come from Geometry2D's
+        /// clipper, the port's from UiMesh.ClipConvex).</summary>
+        public static void AssertCalls(IReadOnlyList<CanvasCall> mine, object godot, string what)
+        {
+            var g = Golden.List(godot);
+            for (int i = 0; i < Math.Min(mine.Count, g.Count); i++)
+            {
+                var gc = Golden.Obj(g[i]);
+                string at = what + ": call " + N(i) + " (" + (string)gc["op"] + ")";
+                if ((string)gc["op"] == "draw_colored_polygon" && mine[i].Op == "draw_colored_polygon")
+                {
+                    UiKitDrawTests.AssertSamePolygon((Vector2[])mine[i]["points"], CanvasGolden.Vs(gc["points"]), at);
+                    var c = (Color)mine[i]["color"];
+                    var gcol = CanvasGolden.C(gc["color"]);
+                    Assert.That(new[] { c.r, c.g, c.b, c.a }, Is.EqualTo(new[] { gcol.r, gcol.g, gcol.b, gcol.a }).Within(TOLERANCE), at + " color");
+                    Assert.That(Golden.List(gc["uvs"]).Count == 0 && gc["texture"] == null, Is.True, at + ": untextured in Godot too");
+                    continue;
+                }
+                Assert.That(CanvasGolden.Mismatch(mine[i], gc, TOLERANCE), Is.Null, at);
+            }
+            Assert.That(mine.Count, Is.EqualTo(g.Count), what + ": how many calls");
+        }
+
+        /// <summary>A copy of a golden tree without the Buttons' "disabled" (ScreenTree checks a button's own
+        /// properties, and not that one): each disabled button's name goes to `disabled`.</summary>
+        public static Dictionary<string, object> WithoutDisabled(Dictionary<string, object> node, List<string> disabled)
+        {
+            var copy = new Dictionary<string, object>(node, StringComparer.Ordinal);
+            if (node.TryGetValue("props", out var p))
+            {
+                var props = new Dictionary<string, object>(Golden.Obj(p), StringComparer.Ordinal);
+                if (props.TryGetValue("disabled", out var d))
+                {
+                    if ((bool)d)
+                        disabled.Add((string)node["name"]);
+                    props.Remove("disabled");
+                }
+                copy["props"] = props;
+            }
+            if (node.TryGetValue("children", out var ch))
+            {
+                var kids = new List<object>();
+                foreach (var k in Golden.List(ch))
+                    kids.Add(WithoutDisabled(Golden.Obj(k), disabled));
+                copy["children"] = kids;
+            }
+            return copy;
+        }
+    }
+
+    /// <summary>The services a screen of the lane uses, as SettingsPanelTests registers them (fonts, fakes, a fresh
+    /// GameState with make_ui.gd's settings, an automated run's AUTO graphics); Dispose drops them.</summary>
+    sealed class SmalluiServices : IDisposable
+    {
+        public readonly UiFonts Fonts = new UiFonts();
+        public readonly FakeAudio Audio = new FakeAudio();
+        public readonly FakeLog Log = new FakeLog();
+        public readonly FakeClock Clock = new FakeClock { Ms = 1000 };
+        public readonly FakeFiles Files = new FakeFiles();
+        public readonly GameState Game;
+
+        public SmalluiServices()
+        {
+            Services.Reset();
+            CarryOver.ResetForTests();
+            Game = new GameState(Files, Clock, new Guard("0123456789abcdef", "", new List<string>(), Clock, Log), Log);
+            Game.AfterDeleteMyData();
+            foreach (var pair in GameState.DEFAULT_SETTINGS) Game.Settings[pair.Key] = pair.Value;
+            foreach (var pair in GameState.FIXED_SETTINGS) Game.Settings[pair.Key] = pair.Value;
+            var profile = GameState.DefaultProfile();
+            profile["name"] = "NEO WOLF 7";
+            profile["name_set"] = true;
+            Game.Profile = profile;
+            Services.Register<IUiFonts>(Fonts);
+            Services.Register<IAudio>(Audio);
+            Services.Register<ILog>(Log);
+            Services.Register<IClock>(Clock);
+            Services.Register<GameState>(Game);
+            Services.Register<IPlatform>(new FakePlatform());
+            Services.Register<AutoGraphics>(new AutoGraphics(Game, null, () => 1) { Autotest = "unit" });
+            UiKit.MarginsForTest = new Vector2(-1f, -1f);
+        }
+
+        public void Dispose()
+        {
+            CarryOver.ResetForTests();
+            Services.Reset();
+            Fonts.Dispose();
+        }
+    }
+}

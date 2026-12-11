@@ -153,9 +153,7 @@ namespace WolfArena.UI
                 l.name = "QuitWarning";
                 l.style.whiteSpace = WhiteSpace.Normal;
                 UiLayout.SetCustomMinimumSize(l, new Vector2(540f, 0f));
-                l.style.width = 540f;
-                v.AddChild(l);
-                l.PlaceBehind(v[v.childCount - 2]);       // (under the question; the buttons' row is below it)
+                v.AddChild(l);       // (under the question; the band's buttons are below it: HudQuestion's column)
             }
         }
 
