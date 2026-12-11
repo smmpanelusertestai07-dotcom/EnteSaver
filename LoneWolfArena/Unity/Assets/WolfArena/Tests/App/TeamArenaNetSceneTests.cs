@@ -8,11 +8,12 @@
 // seats and play it with the engine-free MatchClient on the game's sockets too. The match starts (all four here and
 // READY), the player's stick moves its fighter on the room (YOUR STATE), its teammate is drawn (the room always sends
 // teammates), then the player leaves (LEAVE, then the socket closes here: MatchSocket.Leave; the room ends the slot,
-// its report says left), the others too, and the room counted none of the player's ticks impossible or twice, and the
-// host reported no action (no ban, no kick for cheating).
+// its report says left), the others too, and the room counted none of the player's ticks impossible, twice, early or
+// dropped, and the host reported no action (no ban, no kick for cheating).
 // A Unity slot mirrors only the project, not the server's code beside it, so the stack runs beside the test run, on the
-// ports this test looks for, from the worktree's LoneWolfArena/Unity folder (it stops when its stdin closes):
-//   node Goldens/Match/local_match.mjs 47850 47851
+// api port this test looks for (the match host on a port the system picks: wa-api's seats name it), from the worktree's
+// LoneWolfArena/Unity folder (it stops when its stdin closes):
+//   node Goldens/Match/local_match.mjs 47850 0
 // Ignored when nothing listens on 127.0.0.1:47850. Nothing here talks to anything but 127.0.0.1 (LW_SERVER_URL, set for
 // the test only, points ServerApi there: a test server, ServerConfig.MaySend).
 using System;
@@ -157,7 +158,7 @@ namespace WolfArena.App.Tests
         {
             if (!Listening(ApiPort))
                 Assert.Ignore("nothing listens on 127.0.0.1:" + ApiPort + ": start the local match stack beside the run "
-                    + "(node Goldens/Match/local_match.mjs 47850 47851)");
+                    + "(node Goldens/Match/local_match.mjs 47850 0)");
             Environment.SetEnvironmentVariable("LW_SERVER_URL", Api);
             Assert.That(ServerConfig.IsTestServer(ServerApi.BaseUrl()), Is.True);
             Application.targetFrameRate = 60;
@@ -305,31 +306,59 @@ namespace WolfArena.App.Tests
                 yield return null;
             }
 
-            // the room's counts of the player's ticks, and the host's report
-            Call roomAsked = Ask(http, "GET", "/local/room?id=" + mine.Room);
-            Call reportAsked = Ask(http, "GET", "/local/report");
+            // the room's counts of the player's ticks, once the room has ended every slot (the sockets closed here at once:
+            // the room hears each close a moment later, so the room is asked again until it shows all four left), and the
+            // host's report
+            GDict mineThere = null;
+            string roomText = "";
             until = Time.realtimeSinceStartup + WaitS;
-            while (!roomAsked.Done || !reportAsked.Done)
+            while (true)
+            {
+                Call roomAsked = Ask(http, "GET", "/local/room?id=" + mine.Room);
+                while (!roomAsked.Done)
+                {
+                    Pump(api, http);
+                    Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "the stack answers");
+                    yield return null;
+                }
+                GDict room = Parse(roomAsked, "/local/room");
+                roomText = GodotJson.Stringify(room);
+                mineThere = null;
+                bool allLeft = true;
+                foreach (object o in (List<object>)room.Get("players"))
+                {
+                    var p = (GDict)o;
+                    if (GV.Str(p.Get("account")) == key.MyId)
+                        mineThere = p;
+                    if (!GV.Truthy(p.Get("left")))
+                        allLeft = false;
+                }
+                Assert.That(mineThere, Is.Not.Null, "the player's account in the room: " + roomText);
+                if (allLeft)
+                    break;
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "the room ends every slot after LEAVE: " + roomText);
+                float askAgain = Time.realtimeSinceStartup + 0.2f;
+                while (Time.realtimeSinceStartup < askAgain)
+                {
+                    Pump(api, http);
+                    yield return null;
+                }
+            }
+            Call reportAsked = Ask(http, "GET", "/local/report");
+            while (!reportAsked.Done)
             {
                 Pump(api, http);
                 Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "the stack answers");
                 yield return null;
             }
-            GDict room = Parse(roomAsked, "/local/room");
-            GDict mineThere = null;
-            foreach (object o in (List<object>)room.Get("players"))
-            {
-                var p = (GDict)o;
-                if (GV.Str(p.Get("account")) == key.MyId)
-                    mineThere = p;
-            }
-            Assert.That(mineThere, Is.Not.Null, "the player's account in the room: " + GodotJson.Stringify(room));
             Debug.Log("WolfArena test: online: the room's counts of the player's ticks: " + GodotJson.Stringify(mineThere.Get("counts")));
             Assert.That(GV.Truthy(mineThere.Get("joined")), Is.True);
             Assert.That(GV.Truthy(mineThere.Get("left")), Is.True, "left");
             var counts = (GDict)mineThere.Get("counts");
             Assert.That(GV.Int(counts.Get("impossible", 0L)), Is.EqualTo(0), "no tick the room counts impossible");
             Assert.That(GV.Int(counts.Get("duplicate", 0L)), Is.EqualTo(0), "no tick sent twice");
+            Assert.That(GV.Int(counts.Get("early", 0L)), Is.EqualTo(0), "no tick sent early");
+            Assert.That(GV.Int(counts.Get("dropped", 0L)), Is.EqualTo(0), "no tick the room dropped");
             GDict report = Parse(reportAsked, "/local/report");
             Assert.That((List<object>)report.Get("actions"), Is.Empty, "no ban, no kick for cheating: " + GodotJson.Stringify(report));
         }

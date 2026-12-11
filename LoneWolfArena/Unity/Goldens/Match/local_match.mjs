@@ -13,7 +13,9 @@
 //   node LoneWolfArena/Unity/Goldens/Match/local_match.mjs [<api port> [<match port>]]
 //
 // (the ports: 0, the default, lets the system pick; the PlayMode test of the TeamArenaNet scene, which a Unity slot runs
-// without the server's code beside it, looks for the stack at api 47850, match 47851: TeamArenaNetSceneTests' head)
+// without the server's code beside it, looks for the stack's wa-api at 47850, the online lane's mock port (Tools/AGENTS.txt),
+// with the match host on a port the system picks (wa-api's seats name it): `local_match.mjs 47850 0`, as
+// TeamArenaNetSceneTests' head says)
 // prints one line once both listen, then runs until its stdin closes (the test that started it ends) or SIGINT/SIGTERM:
 //   local_match: api http://127.0.0.1:<port> match http://127.0.0.1:<port>
 // The game asks wa-api at the api address (LW_SERVER_URL, read by ServerApi in the Editor and under dotnet only: never in
