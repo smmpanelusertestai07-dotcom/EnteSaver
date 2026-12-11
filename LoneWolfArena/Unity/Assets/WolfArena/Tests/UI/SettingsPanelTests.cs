@@ -1086,6 +1086,145 @@ namespace WolfArena.UI.Tests
             AssertNote(refused, "ALLOW THE MICROPHONE FIRST", "the note while the test is off");
         }
 
+        // ------------------------------------------------------------------ HUD
+
+        [Test]
+        public void TheHudPageIsGodots()
+        {
+            var p = Open();
+            Assert.That(p.Current, Is.EqualTo(6), "the panel opens on HUD");
+            AssertPage(p, PageTree("hud 1280x720"), "settings HUD");
+        }
+
+        /// <summary>make_ui.gd's "hud in a match": the whole panel a match opens without the in-match menu's editor
+        /// (CUSTOM is a note there: the lobby's editor would end the match; the hint says so).</summary>
+        [Test]
+        public void InAMatchWithoutItsEditorTheHudPageSaysWhy()
+        {
+            var p = Open(inMatch: true);
+            ScreenTree.AssertNode(p, PageTree("hud in a match 1280x720"), "settings in a match", TIMED);
+            Assert.That(p.Q("EditHud"), Is.Null, "no CUSTOM");
+            Assert.That(p.Q<Label>("EditHudNote").text, Is.EqualTo("CUSTOM HUD: IN THE LOBBY"));
+            Assert.That(p.Hint.text, Is.EqualTo(SettingsPanel.HUD_IN_MATCH_HINT));
+            p.ShowTab(2);
+            Assert.That(p.Hint.text, Is.Not.EqualTo(SettingsPanel.HUD_IN_MATCH_HINT), "the hint is HUD's");
+            Assert.That(p.HudTile, Is.Null, "the picture goes with its page");
+            p.ShowTab(6);
+            Assert.That(p.Hint.text, Is.EqualTo(SettingsPanel.HUD_IN_MATCH_HINT), "back on HUD");
+        }
+
+        /// <summary>make_ui.gd's "hud in a match with its editor": the in-match menu sets edit_hud before the panel is
+        /// ready; CUSTOM saves the settings, then opens that editor over the match.</summary>
+        [Test]
+        public void InAMatchCustomOpensTheMenusEditor()
+        {
+            int opened = 0;
+            var root = new VisualElement { name = "Match" };
+            var p = new SettingsPanel { EditHud = () => opened++ };
+            p.Ready(VIEW, true);
+            root.Add(p);
+            var flow = new FakeSceneFlow();
+            Services.Register<ISceneFlow>(flow);
+            AssertPage(p, PageTree("hud in a match with its editor 1280x720"), "settings HUD in a match with its editor");
+            game.Settings["vol_music"] = 35L;
+            Button(p, "EditHud").EmitPressed();
+            Assert.That(opened, Is.EqualTo(1), "the in-match menu's editor");
+            Assert.That(flow.Calls, Is.Empty, "not the lobby's (it would end the match)");
+            Assert.That(GV.Int(SavedSettings()["vol_music"]), Is.EqualTo(35L), "the settings saved first");
+            Assert.That(changes, Is.EqualTo(1), "and applied (save_settings)");
+            Assert.That(audio.Played, Does.Contain(("ui_click", -4.0)));
+        }
+
+        /// <summary>run_tests.gd's HUD case ("our HUD's picture with CUSTOM on it, no RESET") and CUSTOM in the lobby:
+        /// the settings saved, then the HUD editor's scene (Game.goto_hud_editor).</summary>
+        [Test]
+        public void CustomSavesTheSettingsThenOpensTheEditor()
+        {
+            var p = Open();
+            p.ShowTab(7);
+            p.ShowTab(6);
+            Assert.That(p.Q("EditHud"), Is.Not.Null);
+            Assert.That(p.Q("HudTile"), Is.SameAs(p.HudTile));
+            Assert.That(p.HudTile.parent.parent, Is.SameAs(p.Body), "the picture in the page's rows");
+            Assert.That(p.Q("EditHud").parent.parent, Is.SameAs(p.HudTile), "CUSTOM on it");
+            Assert.That(UiLayout.IsVisible(p.ResetButton), Is.False, "no RESET");
+            Assert.That(UiLayout.IsVisible(p.Pane), Is.False, "no preview");
+            Assert.That(p.Hint.text, Is.Empty);
+            Assert.That(SettingsPanel.TAB_KEYS[6], Is.Empty, "the page has no setting");
+            Assert.That(UiKit.Texture(SettingsPanel.PIC_DIR + "arena.png"), Is.Not.Null, "the settings picture arena.png is in the game");
+            game.Settings["sens_general"] = 140L;
+            Assert.That(files.Files.ContainsKey(GameState.SETTINGS_PATH), Is.False);
+            Button(p, "EditHud").EmitPressed();         // no scene flow (a test, a scene on its own): only the save
+            Assert.That(GV.Int(SavedSettings()["sens_general"]), Is.EqualTo(140L), "the settings saved");
+            Assert.That(changes, Is.EqualTo(1), "and applied (save_settings)");
+            var flow = new FakeSceneFlow();
+            Services.Register<ISceneFlow>(flow);
+            game.Settings["sens_general"] = 60L;
+            Button(p, "EditHud").EmitPressed();
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_hud_editor" }), "the HUD editor's scene");
+            Assert.That(GV.Int(SavedSettings()["sens_general"]), Is.EqualTo(60L), "the settings saved first");
+            Assert.That(changes, Is.EqualTo(2));
+        }
+
+        /// <summary>make_ui.gd's hud_tile_draw: the HUD page's tile drawn at its size (the page opened on a 1280 x 720
+        /// screen): the arena picture under the tab, draw_layout into it, the yellow frame, the MY HUD tab.</summary>
+        [Test]
+        public void TheHudTileIsDrawnAsGodotDrawsIt()
+        {
+            var gold = Golden.Obj(G()["hud_tile_draw"]);
+            var calls = CanvasGolden.Calls(gold);
+            var gs = Golden.List(gold["size"]);
+            var size = new Vector2(Golden.F(gs[0]), Golden.F(gs[1]));
+            Assert.That((string)calls[1]["op"], Is.EqualTo("draw_layout"));
+            var gr = Golden.List(Golden.List(calls[1]["args"])[0]);
+            var layoutRect = new Rect(Golden.F(gr[0]), Golden.F(gr[1]), Golden.F(gr[2]), Golden.F(gr[3]));
+            calls.RemoveAt(1);
+            var p = Open();
+            var tile = p.HudTile;
+            Assert.That(tile, Is.Not.Null);
+            var seen = new List<(ICanvas2D ci, Rect r, int before)>();
+            var rec = new RecordingCanvas { Size = size };
+            try
+            {
+                SettingsPanel.DrawLayout = (ci, r) => seen.Add((ci, r, rec.Calls.Count));
+                SettingsPanel.DrawHudTile(rec, UiKit.Texture(SettingsPanel.PIC_DIR + "arena.png"));
+                AssertCalls(rec.Calls, calls, "the HUD tile");
+                Assert.That(seen.Count, Is.EqualTo(1), "draw_layout once");
+                Assert.That(seen[0].ci, Is.SameAs(rec), "on the tile's canvas");
+                Assert.That(seen[0].before, Is.EqualTo(1), "over the picture, under the frame");
+                AssertRect(seen[0].r, layoutRect, "draw_layout's rect");
+                // the tile's own drawing (its Draw): the same, at the size the layout gives it
+                seen.Clear();
+                tile.Size = size;
+                tile.Rebuild();
+                Assert.That(seen.Count, Is.EqualTo(1), "the tile draws the layout");
+                Assert.That(seen[0].ci, Is.SameAs(tile));
+                AssertRect(seen[0].r, layoutRect, "the tile's draw_layout rect");
+                Assert.That(tile.Errors, Is.EqualTo(0));
+            }
+            finally
+            {
+                SettingsPanel.DrawLayout = null;
+            }
+            // without the hud lane's drawing, and without the picture: a dark plate under the frame
+            var bare = new RecordingCanvas { Size = size };
+            SettingsPanel.DrawHudTile(bare, null);
+            Assert.That(bare.Calls.Count, Is.EqualTo(4));
+            Assert.That(bare.Calls[0].Op, Is.EqualTo("draw_rect"));
+            AssertRect((Rect)bare.Calls[0]["rect"], layoutRect, "the plate");
+            Assert.That(bare.Calls[0]["color"], Is.EqualTo(new Color(0.14f, 0.12f, 0.15f)));
+            Assert.That(bare.Calls[0]["filled"], Is.EqualTo(true));
+            AssertCalls(bare.Calls.GetRange(1, 3), calls.GetRange(1, 3), "the frame and the tab");
+        }
+
+        static void AssertRect(Rect port, Rect gold, string what)
+        {
+            Assert.That(port.x, Is.EqualTo(gold.x).Within(1e-3f), what + " x");
+            Assert.That(port.y, Is.EqualTo(gold.y).Within(1e-3f), what + " y");
+            Assert.That(port.width, Is.EqualTo(gold.width).Within(1e-3f), what + " width");
+            Assert.That(port.height, Is.EqualTo(gold.height).Within(1e-3f), what + " height");
+        }
+
         // ------------------------------------------------------------------ the drawing
 
         static List<Vector2> Points(object o)

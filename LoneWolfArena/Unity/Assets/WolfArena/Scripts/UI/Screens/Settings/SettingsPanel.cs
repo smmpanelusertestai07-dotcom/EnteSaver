@@ -245,6 +245,7 @@ namespace WolfArena.UI
         public const string VIBRATION_HINT = "Each switch buzzes once when you turn it on.";
         public const string SENSITIVITY_HINT = "0-200. Higher turns faster for the same swipe.";
         public const string SOUND_HINT = "0 mutes a channel. Changes are heard at once.";
+        public const string HUD_IN_MATCH_HINT = "Leaving for the editor now would end this match: open it from the lobby.";
 
         /// <summary>voice_buttons.gd TONE_HOLD_MS: "MIC TEST's START held this long: the hidden test tone switch".</summary>
         public const int TONE_HOLD_MS = 3000;
@@ -293,6 +294,7 @@ namespace WolfArena.UI
         readonly Dictionary<string, UiBox> sensRows = new Dictionary<string, UiBox>(StringComparer.Ordinal);   // SENSITIVITY's steppers by setting
         UiBox presetSeg;                 // SENSITIVITY's DEFAULT / HIGH ("SensPreset")
         Canvas2D micLevel;               // SOUND's MIC TEST meter ("MicLevel") while the page shows it
+        Canvas2D hudTile;                // the HUD page's picture of the player's layout ("HudTile")
         string micNote = "";             // the meter's note under it (LevelMeter.note)
         Vector2 viewport;
         double saveLeft = -1.0;          // the SaveSoon timer: seconds left, < 0 stopped
@@ -306,6 +308,11 @@ namespace WolfArena.UI
 
         /// <summary>"True when opened during a match (set by the pause menu)": the column leaves out LOBBY_ONLY.</summary>
         public bool InMatch { get; private set; }
+
+        /// <summary>edit_hud: "Set by the in-match menu (PauseMenu): CUSTOM then opens the editor over the match" (set it
+        /// before Ready, which builds the HUD page). In a match without it CUSTOM is a note: the lobby's editor would
+        /// end the match.</summary>
+        public Action EditHud { get; set; }
 
         /// <summary>signal closed: the panel closed (saved; it is out of the tree).</summary>
         public event Action Closed;
@@ -682,8 +689,6 @@ namespace WolfArena.UI
         // ---- Not ported yet: the ui lane's settings panel part 2 (WIP 8a43533) opens these pages but stopped before
         // writing them. These stand-ins only let the project compile: each page opens empty until its port replaces
         // its line here.
-        VisualElement hudTile;
-        void BuildHud() { }
         void BuildInformation() { }
         void BuildHitFeedback() { }
 
@@ -1323,6 +1328,128 @@ namespace WolfArena.UI
         void SetRunMode(int v) => Apply("run_mode", (long)v);
         void SetJoystick(int v) => Apply("dynamic_joystick", v == 0);
         void SetPrecision(int v) => Apply("aim_precision", (long)v);
+
+        // ---------------------------------------------------------------- HUD
+
+        /// <summary>
+        /// _build_hud: the player's HUD as a picture ("HudTile": the arena with their layout drawn into it, framed in
+        /// yellow under a MY HUD tab; 0.62 of the room right of the column, 420 to 760 px wide, 16:9 under the tab)
+        /// with CUSTOM on it ("EditHud": the HUD editor), and beside it what the editor does. In a match CUSTOM opens
+        /// the editor over the match (EditHud); opened in a match without it, the picture says "CUSTOM HUD: IN THE
+        /// LOBBY" ("EditHudNote") and the hint why. The page has no setting (no RESET).
+        /// </summary>
+        void BuildHud()
+        {
+            var h = new UiBox(false);
+            h.Separation = 22;
+            var vs = layout.width > 0f ? layout.size : viewport;
+            double tw = Clampd(((double)vs.x - MENU_W - 74.0) * 0.62, 420.0, 760.0);
+            var tile = new Canvas2D { name = "HudTile" };
+            tile.style.position = StyleKeyword.Null;      // a Control in the row: not the canvas's own full-parent place
+            tile.style.left = StyleKeyword.Null;
+            tile.style.top = StyleKeyword.Null;
+            tile.style.right = StyleKeyword.Null;
+            tile.style.bottom = StyleKeyword.Null;
+            UiLayout.SetMouseFilter(tile, UiLayout.MOUSE_FILTER_STOP);    // a Control's own (drag_scroll passes it on)
+            UiLayout.SetCustomMinimumSize(tile, new Vector2((float)tw, (float)(tw * 9.0 / 16.0 + 30.0)));
+            var tex = UiKit.Texture(PIC_DIR + "arena.png");
+            tile.Draw += ci => DrawHudTile(ci, tex);
+            var center = new UiCenter();
+            UiKit.Anchor(center, 0f, 0f, 1f, 1f, 0f, 30f, 0f, 0f);       // PRESET_FULL_RECT, offset_top 30
+            tile.Add(center);
+            if (InMatch && EditHud == null)
+            {
+                var note = UiKit.Label("CUSTOM HUD: IN THE LOBBY", 18, UiKit.TEXT, "bold");
+                note.name = "EditHudNote";
+                UiKit.Outlined(note, 5);
+                center.Add(note);
+            }
+            else
+            {
+                center.Add(EditHudButton(InMatch ? EditHud : GotoHudEditor));
+            }
+            h.AddChild(tile);
+            hudTile = tile;
+            var side = new UiBox(true);
+            side.Separation = 10;
+            UiLayout.SetSizeFlagsHorizontal(side, UiLayout.SIZE_EXPAND_FILL);
+            side.AddChild(UiKit.Section("CUSTOM HUD"));
+            foreach (var t in new[]
+            {
+                "Move every button where your thumbs want it.", "Make each one bigger or smaller, and see-through.",
+                "SAVE in the editor uses it in your next match" + (InMatch ? " and in this one at once." : "."),
+            })
+            {
+                var l = UiKit.Label(t, 17, UiKit.TEXT_DIM, "semi");
+                l.style.whiteSpace = WhiteSpace.Normal;        // autowrap_mode WORD_SMART
+                side.AddChild(l);
+            }
+            h.AddChild(side);
+            body.AddChild(h);
+            if (InMatch && EditHud == null)
+                hint.text = HUD_IN_MATCH_HINT;
+        }
+
+        /// <summary>The HUD page's picture ("HudTile") while it shows, else null.</summary>
+        public Canvas2D HudTile => hudTile;
+
+        /// <summary>
+        /// draw_layout(ci, r): "The player's own HUD layout (HudLayout.current(): their saved places, sizes and
+        /// see-through) drawn into `r` as if it were the screen, with the HUD's own drawing (HudDraw): the round buttons
+        /// with their glyphs, the stick, the weapon panel's slots and the minimap's square; the buttons the settings
+        /// turn off (HUD.button_enabled; SPRINT under the run mode DRAG) are left out." The hud lane's to set, with
+        /// HudLayout and HUD (not ported yet): until then the tile shows the arena under its frame.
+        /// </summary>
+        public static Action<ICanvas2D, Rect> DrawLayout { get; set; }
+
+        static readonly Vector2[] tabPoints = new Vector2[4];    // the MY HUD tab's corners (scratch: one thread)
+
+        /// <summary>The HUD tile's drawing (_build_hud's draw signal): the arena picture under the tab's 30 px (a dark
+        /// plate while it is missing), the player's layout over it (DrawLayout), a yellow frame, and "the header tab
+        /// over the picture: a yellow trapezoid with the layout's name". Public for the tests, which draw it on a
+        /// RecordingCanvas.</summary>
+        public static void DrawHudTile(ICanvas2D ci, Texture2D tex)
+        {
+            var size = ci.Size;
+            var r = new Rect(0f, 30f, size.x, (float)(size.y - 30.0));
+            if (tex != null)
+                ci.DrawTextureRect(tex, r, Color.white);
+            else
+                ci.DrawRect(r, new Color(0.14f, 0.12f, 0.15f));
+            DrawLayout?.Invoke(ci, r);
+            ci.DrawRect(new Rect(r.x + 1f, r.y + 1f, r.width - 2f, r.height - 2f), UiKit.ACCENT, false, 2f);    // r.grow(-1.0)
+            float cx = size.x * 0.5f;
+            tabPoints[0] = new Vector2(cx - 90f, 2f);
+            tabPoints[1] = new Vector2(cx + 90f, 2f);
+            tabPoints[2] = new Vector2(cx + 74f, 32f);
+            tabPoints[3] = new Vector2(cx - 74f, 32f);
+            ci.DrawColoredPolygon(tabPoints, UiKit.ACCENT);
+            ci.DrawString("bold", new Vector2(cx - 90f, 25f), "MY HUD", HAlign.Center, 180f, 20, UiKit.INK);
+        }
+
+        /// <summary>_edit_hud_button: "CUSTOM (node EditHud): saves the settings, then `open` opens the editor (the
+        /// lobby's scene, or in a match the in-match menu's editor over it)."</summary>
+        UiButton EditHudButton(Action open)
+        {
+            var b = UiKit.Button("CUSTOM", 22, "primary", new Vector2(230f, 58f));
+            b.name = "EditHud";
+            b.Icon = UiKit.IconTexture("v_hud");
+            b.ExpandIcon = true;
+            b.AddThemeConstantOverride("icon_max_width", 26);
+            b.Pressed += () =>
+            {
+                Game.SaveSettings();
+                open?.Invoke();
+            };
+            return b;
+        }
+
+        /// <summary>Game.goto_hud_editor: the HUD editor's scene (App's ISceneFlow).</summary>
+        static void GotoHudEditor()
+        {
+            if (Services.TryGet<ISceneFlow>(out var flow))
+                flow.GotoHudEditor();
+        }
 
         // ---------------------------------------------------------------- SOUND
 
