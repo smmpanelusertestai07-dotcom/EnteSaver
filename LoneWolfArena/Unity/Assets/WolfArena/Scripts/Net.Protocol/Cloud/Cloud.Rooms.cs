@@ -888,7 +888,7 @@ namespace WolfArena.Net.Protocol
 
         /// cloud.gd _room_let_in: the host lets a player with the right password into its room's group: a place waits
         /// for them (_grp.invited, as for a group invite, kept while they keep asking). False when the room is full.
-        bool RoomLetIn(string from)
+        internal bool RoomLetIn(string from)
         {
             if (GroupHas(from))
                 return true;
@@ -901,7 +901,7 @@ namespace WolfArena.Net.Protocol
 
         /// cloud.gd _room_sec: the room group's id, keys and size (16 + 32 + 32 + 1 bytes) RSA-wrapped for a player's
         /// key, as base64 ("" when that key is no key).
-        string RoomSec(string pk)
+        internal string RoomSec(string pk)
         {
             var pub = new CryptoKey();
             if (pub.LoadFromString(pk, true) != CryptoKey.OK)
