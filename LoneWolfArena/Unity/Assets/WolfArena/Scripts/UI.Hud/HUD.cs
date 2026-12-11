@@ -80,6 +80,9 @@ namespace WolfArena.UI.Hud
         /// hud_team.gd's text colours: the player's team, the other team.
         public static readonly Color BLUE_TEXT = new Color(0.55f, 0.82f, 1.0f);
         public static readonly Color ORANGE_TEXT = new Color(1.0f, 0.68f, 0.45f);
+        /// hud_team.gd's KNOCKED red and OUT / LEFT grey.
+        public static readonly Color KNOCK_RED = new Color(0.95f, 0.24f, 0.2f);
+        public static readonly Color OUT_GREY = new Color(0.55f, 0.56f, 0.6f);
         public static readonly string[,] TIPS =
         {
             { "joystick", "MOVE" }, { "fire_r", "HOLD TO FIRE \u00b7 DRAG TO AIM" }, { "wall", "TAP: SHIELD WALL" },
@@ -188,13 +191,8 @@ namespace WolfArena.UI.Hud
 
         readonly List<FeedLine> killFeed = new List<FeedLine>(4);
 
-        // HudPanels' weapon pick and scoreboard, as far as the arena's calls go (the panels' drawing and taps come next)
-        bool pickOpen, pickDone, boardOpen;
-        string pickChoice = "", pickWatch = "";
-        double pickLeft, pickTotal;
-        Action<string> pickCallback;
-        readonly List<string> pickOptions = new List<string>(16);
-        readonly HashSet<string> pickCooldown = new HashSet<string>(StringComparer.Ordinal);
+        /// The weapon pick and the scoreboard (hud_panels.gd), drawn over everything else.
+        readonly HudPanels panels = new HudPanels();
 
         // ------------------------------------------------------------------ making it
 
@@ -217,6 +215,7 @@ namespace WolfArena.UI.Hud
         {
             router = new TouchRouter(source);
             router.Add(this);
+            panels.Bind(this, arena);
             if (layout.IsEmpty())
                 ReloadLayout();
             if (!withCanvas)
@@ -241,6 +240,8 @@ namespace WolfArena.UI.Hud
             minimap = new HudMinimap(fonts);
             minimap.Bind(this, arena);
             canvas.Add(minimap.Element);
+            // The panels over the minimap (Godot's child controls in this order: the minimap, then the panels).
+            canvas.Add(panels.MakeElement(fonts));
             size = ScreenCanvas();
             UpdateSafeArea();
             PlaceMinimap();
@@ -408,11 +409,15 @@ namespace WolfArena.UI.Hud
             if (p != null)
                 ConnectPlayer(p);
             minimap?.Bind(this, a);
+            panels.Bind(this, a);
             feedLines = HasTeam ? 3 : 2;
         }
 
         /// DUO / SQUAD's team layer (HudTeam): none until the team modes come.
         bool HasTeam => false;
+
+        /// HudTeam.wanted(a): a HUD bound to `a` gets the team layer: a team arena with more than one player a team.
+        public static bool TeamWanted(IArenaView a) => a is ITeamArenaView t && t.TeamSize > 1;
 
         /// hud.gd show_center: during the prep the HUD draws its own block, so the arena's words are not repeated on it.
         public void ShowCenter(string text, float seconds, Color? color = null, int fsize = 96, string sub = "")
@@ -493,76 +498,37 @@ namespace WolfArena.UI.Hud
             return player.Alive || step == "band";
         }
 
-        /// The weapon pick (HudPanels.open_pick): the choice, and on_pick once when the time is up. (Its panel, its
-        /// taps and SELECT come with the panels.)
+        /// The weapon pick panel (HudPanels.open_pick); a 1 vs 1 passes the guns on cooldown and the ROUNDS strip (who
+        /// picks for each round).
         public void OpenWeaponPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
             IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null)
         {
-            OpenPick(options, preselect, seconds, onPick, cooldown, "");
+            panels.OpenPick(options, preselect, seconds, onPick, Round(), cooldown, strip, "", LastRound());
         }
 
+        /// The side that does not pick: the same panel read-only (HudPanels.open_pick's `watch`) with `picker`'s name in
+        /// the header; Process closes it once the arena's PickedWeapon is set or the prep is over.
         public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker,
             IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null)
         {
-            OpenPick(options, "", seconds, null, cooldown, string.IsNullOrEmpty(picker) ? "THE OTHER PLAYER" : picker);
+            panels.OpenPick(options, "", seconds, null, Round(), cooldown, strip, string.IsNullOrEmpty(picker) ? "THE OTHER PLAYER" : picker,
+                LastRound());
         }
 
-        void OpenPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
-            IReadOnlyDictionary<string, int> cooldown, string watch)
+        int Round() => arena != null ? arena.RoundIndex : 1;
+
+        /// _last_round: the match's last round for the pick header's pair of rounds (0 against the target dummy, and for
+        /// an arena without last_round).
+        int LastRound()
         {
-            pickOptions.Clear();
-            if (options != null)
-                pickOptions.AddRange(options);
-            if (pickOptions.Count == 0)
-                pickOptions.Add(HudKit.DEFAULT_PICK);
-            pickCooldown.Clear();
-            if (cooldown != null)
-                foreach (var e in cooldown)
-                    pickCooldown.Add(e.Key);
-            pickWatch = watch;
-            preselect ??= "";
-            pickChoice = pickOptions.Contains(preselect) && !pickCooldown.Contains(preselect) ? preselect : pickOptions[0];
-            if (pickCooldown.Contains(pickChoice))
-            {
-                foreach (string o in pickOptions)
-                {
-                    if (!pickCooldown.Contains(o))
-                    {
-                        pickChoice = o;
-                        break;
-                    }
-                }
-            }
-            if (watch != "")
-                pickChoice = "";
-            pickTotal = Math.Max(seconds, 0.1);
-            pickLeft = pickTotal;
-            pickCallback = watch != "" ? null : onPick;
-            pickDone = watch != "";
-            pickOpen = true;
-            boardOpen = false;
+            if (arena == null || arena.Practice || !(arena is Arena a))
+                return 0;
+            return a.LastRound();
         }
 
         public void CloseWeaponPick()
         {
-            pickDone = true;
-            pickCallback = null;
-            pickOpen = false;
-            pickWatch = "";
-        }
-
-        bool PickWatching => pickOpen && pickWatch != "";
-
-        // HudPanels.finish_pick: on_pick once, with the choice.
-        void FinishPick()
-        {
-            if (pickDone)
-                return;
-            pickDone = true;
-            pickOpen = false;
-            var cb = pickCallback;
-            pickCallback = null;
-            cb?.Invoke(pickChoice);
+            panels.ClosePick();
         }
 
         /// The weapon panel while the round's gun is being picked: "" when it is not, "picking" while the other side
@@ -571,8 +537,8 @@ namespace WolfArena.UI.Hud
         {
             if (player == null || editorMode || !player.AwaitingPick)
                 return "";
-            if (pickOpen && !PickWatching && HudKit.Has(pickChoice))
-                return pickChoice;
+            if (panels.PickOpen && !panels.Watching && HudKit.Has(panels.PickChoice))
+                return panels.PickChoice;
             return "picking";
         }
 
@@ -761,12 +727,15 @@ namespace WolfArena.UI.Hud
         public Vector3 KillXPos => killXPos;
         public double KillXTime => killXT;
 
-        /// The scoreboard is open (HudPanels.board_open; drawn with the panels).
-        public bool BoardOpen => boardOpen;
+        /// The weapon pick and the scoreboard.
+        public HudPanels Panels => panels;
+
+        /// The scoreboard is open (HudPanels.board_open).
+        public bool BoardOpen => panels.BoardOpen;
 
         /// The weapon pick is open (HudPanels.pick_open) and what it has chosen.
-        public bool PickOpen => pickOpen;
-        public string PickChoice => pickChoice;
+        public bool PickOpen => panels.PickOpen;
+        public string PickChoice => panels.PickChoice;
 
         // ------------------------------------------------------------------ the frame
 
@@ -812,22 +781,11 @@ namespace WolfArena.UI.Hud
                 if (killFeed[i].T <= 0.0)
                     killFeed.RemoveAt(i);
             }
-            // HudPanels.tick: the pick's timer runs on the game's time
-            if (pickOpen && !pickDone)
-            {
-                pickLeft -= delta;
-                if (pickLeft <= 0.0)
-                {
-                    pickLeft = 0.0;
-                    FinishPick();
-                }
-            }
-            else if (PickWatching)
-            {
-                pickLeft = Math.Max(pickLeft - delta, 0.0);
-            }
-            if (PickWatching && arena != null && (!string.IsNullOrEmpty(arena.PickedWeapon) || arena.Phase != 0))
-                CloseWeaponPick();             // the pick watched arrived (or the prep is over)
+            panels.Tick(delta, real);
+            if (panels.Watching && arena != null && (!string.IsNullOrEmpty(arena.PickedWeapon) || arena.Phase != 0))
+                panels.ClosePick();            // the pick watched arrived (or the prep is over)
+            if (panels.BoardOpen)
+                SetBoardAvoid();
             PlaceMinimap();
             canvas?.QueueRedraw();
             minimap?.QueueRedraw();

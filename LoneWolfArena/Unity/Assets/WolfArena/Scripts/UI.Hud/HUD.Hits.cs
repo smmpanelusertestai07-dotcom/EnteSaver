@@ -434,7 +434,7 @@ namespace WolfArena.UI.Hud
 
         // ------------------------------------------------------------------ the app's sound and buzz
 
-        static void Play(string sound, double volumeDb, double pitch = 1.0)
+        internal static void Play(string sound, double volumeDb, double pitch = 1.0)
         {
             if (Services.TryGet<IAudio>(out var audio))
                 audio.Play(sound, volumeDb, pitch);

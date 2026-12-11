@@ -516,7 +516,7 @@ namespace WolfArena.UI.Hud
         }
 
         /// str(n) without a new string each frame.
-        static string Num(int n)
+        internal static string Num(int n)
         {
             if (n < 0 || n >= Nums.Length)
                 return n.ToString(CultureInfo.InvariantCulture);

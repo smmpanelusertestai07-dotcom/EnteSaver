@@ -68,13 +68,18 @@ namespace WolfArena.UI.Hud
                 OnUp(canceled, claim);
         }
 
-        // hud.gd _on_down. (The SPECTATING card's ADD FRIEND and the panels' taps come with the team layer and the panels:
-        // they are asked first.)
+        // hud.gd _on_down: the panels first (the weapon pick, the scoreboard). (The SPECTATING card's ADD FRIEND comes
+        // with the cloud's friends.)
         void OnDown(int index, GVec2 pos, ref TouchClaim claim)
         {
             GVec2 vs = Vs;
             claim.Kind = KIND_UI;
             claim.Id = "";
+            if (panels.Visible && panels.Tap(V(pos)))
+            {
+                claim.Id = "panel";
+                return;
+            }
             if (matchOver)
                 return;
             if (ScoreRectG().HasPoint(pos))
@@ -411,13 +416,32 @@ namespace WolfArena.UI.Hud
             autoSprint = false;
         }
 
-        // hud.gd _toggle_scoreboard (the board's drawing and what it keeps clear of come with the panels)
+        // hud.gd _toggle_scoreboard
         void ToggleScoreboard()
         {
-            if (boardOpen)
-                boardOpen = false;
-            else if (!pickOpen)
-                boardOpen = true;
+            if (panels.BoardOpen)
+            {
+                panels.CloseBoard();
+            }
+            else
+            {
+                SetBoardAvoid();
+                panels.OpenBoard();
+            }
+        }
+
+        /// hud.gd _board_avoid: the widgets the scoreboard keeps clear of: the minimap (with its zone strip) and the
+        /// weapon panel.
+        void SetBoardAvoid()
+        {
+            GVec2 vs = Vs;
+            GRect2 mr = HudLayout.MinimapRect(W("minimap"), vs);
+            mr.size.y = (float)(mr.size.y + mr.size.x * HudLayout.STRIP_H + 2.0);
+            GDict w = W("weapons");
+            GRect2 main = HudLayout.WeaponMain(w, vs);
+            GRect2 last = HudLayout.WeaponSlot(w, vs, 2);      // (weapon_slots(...)[2], without the array: per frame while open)
+            panels.SetAvoid(R(mr), Rect.MinMaxRect(Math.Min(main.position.x, last.position.x), Math.Min(main.position.y, last.position.y),
+                Math.Max(End(main).x, End(last).x), Math.Max(End(main).y, End(last).y)));
         }
 
         /// hud.gd release_all(): every finger let go (their drags and lifts no longer come), the stick and the sprint

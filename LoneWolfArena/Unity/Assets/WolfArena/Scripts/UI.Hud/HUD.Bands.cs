@@ -64,7 +64,7 @@ namespace WolfArena.UI.Hud
         /// Prep phase with the pick panel closed: PREPARE + big red countdown.
         void DrawPrep(ICanvas2D ci, Vector2 vs, double u)
         {
-            if (arena == null || editorMode || arena.Phase != 0 || pickOpen)
+            if (arena == null || editorMode || arena.Phase != 0 || panels.PickOpen)
                 return;
             double left = Math.Max(arena.PrepLeft, 0.0);
             int n = (int)Math.Ceiling(left);
@@ -575,7 +575,7 @@ namespace WolfArena.UI.Hud
         void DrawCenterText(ICanvas2D ci, Vector2 vs, double u)
         {
             double t = center.T;
-            if (t <= 0.0 || string.IsNullOrEmpty(center.Text) || pickOpen)
+            if (t <= 0.0 || string.IsNullOrEmpty(center.Text) || panels.PickOpen)
                 return;
             double dur = center.Dur;
             double a = GMath.Clampf(t / 0.3, 0.0, 1.0) * GMath.Clampf((dur - t) / 0.12 + 0.2, 0.0, 1.0);
@@ -597,7 +597,7 @@ namespace WolfArena.UI.Hud
 
         void DrawTips(ICanvas2D ci, Vector2 vs, double u)
         {
-            if (tipsTime <= 0.0 || pickOpen || matchOver)
+            if (tipsTime <= 0.0 || panels.PickOpen || matchOver)
                 return;
             double a = GMath.Clampf(tipsTime, 0.0, 1.0);
             GVec2 g = Vs;

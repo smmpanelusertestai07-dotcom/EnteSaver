@@ -120,7 +120,7 @@ scripts/hud.gd 041233d 65f9cbc
   shot_heard, gun_alert, gun_alert_alpha, footstep, _update_seen and _process's hit timers; of the hit settings
   only "damage_numbers" is read: the HIT FEEDBACK page leaves Godot, its look is fixed); feed_verb, solo_feed_y,
   side_color, hit_kind and _place_minimap in HUD.cs. Not yet: _draw_away, _draw_team_matchup and ADD FRIEND
-  (spectate_friend_state: online), _board_avoid (the scoreboard's), _draw_editor. Its tests:
+  (spectate_friend_state: online), _draw_editor. Its tests:
   Tests/UI.Hud/HudTouchTests.cs, with tests/run_tests.gd _test_hud_close_up's FIRE growth and magazine bar,
   _test_hud_look's CHANGE GUN, and shots_hud.gd's tap on PRONE; Tests/UI.Hud/HudInfoTests.cs, with
   tests/hud_feedback_unit.gd _test_death_card, _test_solo_feed's solo_feed_y and _test_gun_alert, run_tests.gd
@@ -138,11 +138,20 @@ scripts/hud_minimap.gd 041233d 23554b2
 scripts/hud_draw.gd 041233d 65f9cbc
   weapon_tex's fallback (weapon_ar) and text_popped (one font size, grown by the drawing): Scripts/UI/Canvas/HudDraw.cs.
 scripts/hud_panels.gd 041233d 65f9cbc
-  open_pick, close_pick and the pick's tick (the choice and its timeout): HUD.OpenWeaponPick, WatchWeaponPick,
-  CloseWeaponPick and Process. Its drawing and taps: step 2.
+  All of it: Scripts/UI.Hud/HudPanels.cs. The weapon pick (open_pick, close_pick, pick_header, the cards, the
+  resting strip, the stat panel and its chips, the countdown ring, SELECT and the close X, the watched pick) and
+  the scoreboard (open_board, close_board, set_avoid, the 1 vs 1 columns, the team rows), drawn on its own Canvas2D
+  over the minimap's. HUD.cs opens and ticks it (open/watch/close_weapon_pick, _process), HUD.Touch.cs gives it
+  the taps first (_on_down) and sets its avoid rects (_board_avoid). The team rows read ITeamArenaView
+  (Scripts/Game/Contracts/HudTeamContracts.cs, hud2's contract for the team arena); ScoreboardRows that still
+  throws NotSupportedException shows stand-in rows. Tests/UI.Hud/HudPanelsTests.cs, with
+  tests/round_rules_unit.gd _pick_panel and weapons_unit.gd _panel_fits.
 scripts/weapons.gd 041233d 65f9cbc
   What the HUD reads (Scripts/UI.Hud/HudKit.cs): each gun's icon, mag, reserve, scope and attachments; GUN, FISTS,
-  SIDE, CYCLE, DEFAULT_PICK, SIDEARM; player.gd sight_of.
+  SIDE, CYCLE, DEFAULT_PICK, SIDEARM; player.gd sight_of. Step 2: the whole DEFS table and what the pick shows
+  (weapon_name, class_of, attachments_of, stat_bars, move_mult, magazine_text, attach_effect, PICKABLE, STATS,
+  ATTACH_EFFECT, CLASS_MOVE), with the combat lane's names so its Weapons port can replace them. Tests: the stat
+  bars, magazine_text and attach_effect Godot gives (weapons_unit.gd) in HudPanelsTests.
 scripts/fighter.gd 041233d 65f9cbc, scripts/weapon_state.gd 041233d 7ecf593
   next_weapon, can_draw and can_reload as the HUD asks them (Scripts/UI.Hud/HudPlayer.cs), from the player's kit
   (IKitView: Scripts/Game/Contracts/HudKitContracts.cs, the hud lane's contract for the player to implement) or,

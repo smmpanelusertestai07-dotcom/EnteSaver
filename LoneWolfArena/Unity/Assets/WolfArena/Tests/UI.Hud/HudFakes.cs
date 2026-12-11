@@ -150,8 +150,9 @@ namespace WolfArena.UI.Hud.Tests
         public bool AwaitingPick => Picking;
     }
 
-    /// The arena as the HUD reads it: the phase, the round, the target dummy; CHANGE GUN and the pause logged.
-    public sealed class FakeArena : IArenaView
+    /// The arena as the HUD reads it: the phase, the round, the target dummy, the scoreboard's rows (RowsNotYet: they
+    /// throw as the arena lane's still do); CHANGE GUN and the pause logged.
+    public class FakeArena : IArenaView
     {
         public readonly List<string> Log = new List<string>();
         public int PhaseNow = 1;
@@ -163,13 +164,16 @@ namespace WolfArena.UI.Hud.Tests
         public IFighterView BotNow;
         public GDict EliminatedByNow = new GDict();
         public readonly List<IFighterView> FightersNow = new List<IFighterView>();
+        public readonly List<GDict> Rows = new List<GDict>();
+        public bool RowsNotYet;
+        public int RoundNow = 1;
 
         public int Phase => PhaseNow;
         public float PrepLeft => PrepLeftNow;
         public float TimeLeft => 0f;
         public float Elapsed => 0f;
         public float MatchTime => 0f;
-        public int RoundIndex => 1;
+        public int RoundIndex => RoundNow;
         public int RoundsToWin => 5;
         public int ScorePlayer => ScorePlayerNow;
         public int ScoreBot => ScoreBotNow;
@@ -201,10 +205,61 @@ namespace WolfArena.UI.Hud.Tests
         public Rect MapRect => new Rect(-40f, -40f, 80f, 80f);
         public Texture MinimapTexture => null;
         public IReadOnlyList<Rect> Obstacles => Array.Empty<Rect>();
-        public IReadOnlyList<GDict> ScoreboardRows() => Array.Empty<GDict>();
+        public IReadOnlyList<GDict> ScoreboardRows() =>
+            RowsNotYet ? throw new NotSupportedException("WolfArena: Arena.ScoreboardRows comes with unity/arena STEP 2b") : Rows;
         public void OpenPause() => Log.Add("OpenPause");
         public void RecordLeft() => Log.Add("RecordLeft");
         public void Repick() => Log.Add("Repick");
+    }
+
+    /// A fighter of DUO / SQUAD (IFighterView, ITeamFighterView): its team, knocked and its knock HP, whom it revives.
+    public sealed class FakeTeamFighter : IFighterView, ITeamFighterView
+    {
+        public string Name = "MATE";
+        public bool AliveNow = true, Me, KnockedNow;
+        public float HpNow = 200f, KnockHpNow = 100f;
+        public int TeamNow;
+        public Vector3 At;
+        public IFighterView RevivingNow;
+
+        public string DisplayName => Name;
+        public bool IsPlayer => Me;
+        public bool Alive => AliveNow;
+        public float Hp => HpNow;
+        public int Team => TeamNow;
+        public string PlayerId => "";
+        public Vector3 Position => At;
+        public float DrawnYawGodot => 0f;
+        public bool Knocked => KnockedNow;
+        public float KnockHp => KnockHpNow;
+        public IFighterView Reviving => RevivingNow;
+    }
+
+    /// A team arena (ITeamArenaView over FakeArena): its members by team, their status, the revive and NEXT logged.
+    public sealed class FakeTeamArena : FakeArena, ITeamArenaView
+    {
+        public int TeamSizeNow = 2, MyTeamNow;
+        public readonly List<IFighterView> Blue = new List<IFighterView>(), Orange = new List<IFighterView>();
+        public readonly Dictionary<IFighterView, string> StatusNow = new Dictionary<IFighterView, string>();
+        public readonly Dictionary<IFighterView, float> ReviveNow = new Dictionary<IFighterView, float>();
+        public IFighterView Candidate, SpectatedNow, Leader;
+
+        public int TeamSize => TeamSizeNow;
+        public int MyTeam => MyTeamNow;
+        public IReadOnlyList<IFighterView> Members(int team) => team == 0 ? Blue : Orange;
+        public IFighterView TeamLeader(int team) => Leader;
+        public string StatusOf(IFighterView f) =>
+            f != null && StatusNow.TryGetValue(f, out string st) ? st : f == null || !f.Alive ? "out" : "up";
+        public IFighterView ReviveCandidate(IFighterView f) => Candidate;
+        public float ReviveProgress(IFighterView target) => target != null && ReviveNow.TryGetValue(target, out float p) ? p : -1f;
+        public IFighterView Spectated() => SpectatedNow;
+        public bool StartRevive(IFighterView f, IFighterView target)
+        {
+            Log.Add("StartRevive " + (target?.DisplayName ?? "-"));
+            return true;
+        }
+        public void CancelRevive(IFighterView f) => Log.Add("CancelRevive");
+        public void SpectateNext() => Log.Add("SpectateNext");
     }
 
     /// user:// with nothing in it (the tests set the GameState's settings and layout themselves).
