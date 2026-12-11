@@ -8,7 +8,7 @@
     "node": ">=22.5"
   },
   "scripts": {
-    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.mjs relay/test/*.test.mjs pay/test/*.test.mjs admin/test/*.test.mjs dl/test/*.test.mjs match/test/*.test.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.mjs relay/test/*.test.mjs pay/test/*.test.mjs admin/test/*.test.mjs dl/test/*.test.mjs match/test/*.test.mjs qa/test/*.test.mjs",
     "db:local": "wrangler d1 migrations apply wolf-arena --local",
     "dev": "wrangler dev --local --port 8787 --test-scheduled",
     "smoke": "node tools/smoke.mjs",

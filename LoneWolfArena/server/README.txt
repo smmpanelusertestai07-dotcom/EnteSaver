@@ -52,6 +52,8 @@ FILES
                              fonts and pictures; tools/pack.sh (publishes a build or goes back to
                              the previous one), tools/make_site.py (the pictures, from the game's
                              own screenshots), tools/check_local.mjs (an optional check in workerd)
+  qa/                        Worker "wa-qa": the QA download link, the download site's test slot
+                             alone, with a KV namespace and a secret of its own (qa/README.txt)
   test/*.test.mjs            wa-api's tests (a D1 stand-in on node:sqlite, real RSA keys)
   relay/test/*.test.mjs      the relay's tests (stand-ins for the Durable Object's storage, sockets
                              and alarm; the game's own packets)
@@ -59,6 +61,7 @@ FILES
   admin/test/*.test.mjs      wa-admin's tests (the same D1 stand-in, the real fetch handler)
   dl/test/*.test.mjs         wa-dl's tests (a KV stand-in, the same D1 stand-in, the real fetch
                              handler; pack.sh against a stand-in of the KV API on 127.0.0.1)
+  qa/test/*.test.mjs         wa-qa's tests (its answers are wa-dl's at the test link; deploy.sh)
   tools/smoke.mjs            walks the API (and with --relay the relay) against running Workers the
                              way two phones would
   tools/fill_bought.sql      fills accounts.bought_paise again (migration 0009's own fill; DEPLOY)
