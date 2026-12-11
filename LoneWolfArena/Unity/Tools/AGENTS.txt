@@ -77,7 +77,8 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       scene that logs errors still gives its picture, with the count and the first error: read it).
   uwrun status
       The slots, who holds them, the Unity Editors running, the APK builds, the memory available, the
-      slots' free disk and the runs waiting for a slot, in their turn.
+      slots' free disk and the runs waiting for a slot (and the APK builds and shots waiting for their
+      turn), in their turn.
   Tools/dotnet_test.sh [filter]
       check_project.py and its unit tests, then the engine-free assemblies' NUnit tests under dotnet,
       twice: as the machine is, then under de-DE (the locale de_DE.UTF-8, from which .NET takes the
@@ -148,15 +149,20 @@ free disk)
     Free space (your old APKs and Logs/, your scratch files), then run again; never lower the limit to
     squeeze a run in (ask the integrator). Keep big outputs out of the repository.
   - Memory: an Editor takes 2 to 4 GB, an APK build more. A run starts its Editor only while the machine
-    has UW_MIN_FREE_MB MB available (MemAvailable; default 5000), else it waits as for a slot and says
-    so, with the memory there is. At most UW_APK_MAX APK builds run at once (default 1; the next one
-    waits for its turn holding no slot). Every Editor runs with UW_JOB_WORKERS job threads
-    (-job-worker-count; default 2), an APK build's Gradle with a heap of UW_GRADLE_HEAP_MB MB (default
-    2048). uwrun prints the memory available as a run starts and ends and the least while it ran, and
+    has UW_MIN_FREE_MB MB available (MemAvailable; default 5000), and UW_EDITOR_MB more (default 3000)
+    for each other run that took its slot less than UW_EDITOR_START_S seconds ago (default 120: its
+    Editor is still taking its memory), else it waits as for a slot and says so, with the memory there
+    is; the first Editor (no other run holds a slot) starts with what there is. At most UW_APK_MAX APK
+    builds run at once (default 1; the next one waits for its turn holding no slot). Every Editor runs
+    with UW_JOB_WORKERS job threads (-job-worker-count; default 2), an APK build's Gradle with a heap of
+    UW_GRADLE_HEAP_MB MB (default 2048; set for every build). Each Editor leaves a C# compiler server
+    (VBCSCompiler) behind for about 10 minutes: uwrun stops those of ended runs that nobody can reach
+    any more (never the one the next compile goes to) as a run ends and while one waits for memory.
+    uwrun prints the memory available as a run starts and ends and the least while it ran, and
     writes it to the machine's run log ($UW_SLOT_DIR/uwrun-runs.log: a line as each run starts and
     ends), which shows what the runs take. These, UW_SLOTS and the queue's (UW_PRIORITY_LANES,
-    UW_PRIORITY_AGE_S: THE UNITY EDITOR) are the machine's settings, in its env.sh (they outrank the
-    caller's environment): the integrator's, never changed for a run.
+    UW_PRIORITY_AGE_S: THE UNITY EDITOR) are the machine's settings, in its env.sh alone (uwrun drops
+    the caller's): the integrator's, never changed for a run.
   - Godot: every Godot run (goldens, a mock server, reverse goldens) gets its own user folder:
         XDG_DATA_HOME=<scratch>/<lane>/xdg godot --headless ...
     (<scratch> is the port's scratch folder the brief names). Without it Godot uses its default user
@@ -175,7 +181,9 @@ THE UNITY EDITOR
     wait; never kill another run's Editor. The waiting runs take the slots in turn: the runs of the
     lanes in UW_PRIORITY_LANES (env.sh; a run's lane is its worktree's branch, ulane/<lane>) before
     the others, and a run that has waited UW_PRIORITY_AGE_S seconds (10 minutes) before them all, so
-    no run waits for ever. uwrun says how many waiting runs go first; `uwrun status` shows the line.
+    no run waits for ever. The APK builds waiting for their turn (UW_APK_MAX) and the shots take it in
+    the same order, and a run that holds its turn goes first for a slot. uwrun says how many waiting
+    runs go first; `uwrun status` shows the lines.
   - A run mirrors your worktree's Assets, Packages, ProjectSettings and Goldens into its slot: what is
     not in your worktree does not exist for the build. Nothing else of yours is copied. Goldens/
     (LoneWolfArena/Unity/Goldens, outside Assets: never imported, never shipped) holds the golden files

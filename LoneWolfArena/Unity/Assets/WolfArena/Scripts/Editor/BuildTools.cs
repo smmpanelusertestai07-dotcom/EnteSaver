@@ -114,7 +114,6 @@ namespace WolfArena.EditorTools
             var saved = goldens ? new GoldenBuild.Saved() : null;
             // (never the goldens APK: uwrun refuses that, and it is ARM64 alone already)
             var fast = !goldens && Environment.GetEnvironmentVariable("WA_FAST") == "1" ? new FastSaved() : null;
-            int? heapBefore = null;
             try
             {
                 string output = Argument("-buildOutput") ?? Environment.GetEnvironmentVariable("WA_APK_OUT");
@@ -154,7 +153,8 @@ namespace WolfArena.EditorTools
                 int heap = GradleHeapMb();
                 if (heap > 0)
                 {
-                    heapBefore = UnityEditor.Android.AndroidExternalToolsSettings.maxJvmHeapSize;
+                    // (a preference every Editor of the user shares: set for every build, never put back, so no build
+                    // depends on what an earlier one, or a killed one, left there)
                     UnityEditor.Android.AndroidExternalToolsSettings.maxJvmHeapSize = heap;
                     what += ", Gradle heap " + heap.ToString(CultureInfo.InvariantCulture) + " MB";
                 }
@@ -195,17 +195,6 @@ namespace WolfArena.EditorTools
                     catch (Exception e)
                     {
                         // (as above)
-                        Debug.LogException(e);
-                    }
-                }
-                if (heapBefore.HasValue)
-                {
-                    try
-                    {
-                        UnityEditor.Android.AndroidExternalToolsSettings.maxJvmHeapSize = heapBefore.Value;
-                    }
-                    catch (Exception e)
-                    {
                         Debug.LogException(e);
                     }
                 }
@@ -258,10 +247,10 @@ namespace WolfArena.EditorTools
         }
 
         /// <summary>
-        /// Gradle's heap for this build in MB: WA_GRADLE_HEAP_MB (uwrun's UW_GRADLE_HEAP_MB; 512 to 16384), 0 when it is
-        /// not set (Unity's own setting, 4096 MB unless changed). Unity gives Gradle -Xmx from its Android external tools
-        /// setting (maxJvmHeapSize, an Editor preference every Editor of the user shares): Build sets it for the build
-        /// and puts it back after it.
+        /// Gradle's heap for this build in MB: WA_GRADLE_HEAP_MB (uwrun's UW_GRADLE_HEAP_MB, 4096 for its 0: Unity's
+        /// default; 512 to 16384), which uwrun gives every build; 0 when it is not set (Unity's setting as it is). Unity
+        /// gives Gradle -Xmx from its Android external tools setting (maxJvmHeapSize, an Editor preference every Editor
+        /// of the user shares): Build sets it for every build and does not put it back (a killed build could not).
         /// </summary>
         static int GradleHeapMb()
         {
