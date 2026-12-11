@@ -27,6 +27,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WolfArena.Core.Rules", "Wol
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WolfArena.Core.Rules.Tests", "WolfArena.Core.Rules.Tests\WolfArena.Core.Rules.Tests.csproj", "{B15CACC9-4A4C-4A43-831B-67CC06D74954}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WolfArena.Tour.Tests", "WolfArena.Tour.Tests\WolfArena.Tour.Tests.csproj", "{6C90F96A-6722-41E0-82A7-09188C69D8F7}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -84,5 +86,9 @@ Global
 		{B15CACC9-4A4C-4A43-831B-67CC06D74954}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B15CACC9-4A4C-4A43-831B-67CC06D74954}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{B15CACC9-4A4C-4A43-831B-67CC06D74954}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6C90F96A-6722-41E0-82A7-09188C69D8F7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6C90F96A-6722-41E0-82A7-09188C69D8F7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6C90F96A-6722-41E0-82A7-09188C69D8F7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6C90F96A-6722-41E0-82A7-09188C69D8F7}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
