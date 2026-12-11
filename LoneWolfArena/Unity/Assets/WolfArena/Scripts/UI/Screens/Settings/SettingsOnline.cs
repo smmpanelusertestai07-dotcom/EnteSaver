@@ -23,6 +23,10 @@ namespace WolfArena.UI
     /// Every row is a change on the panel (SettingsPanel.Apply: at once, saved a moment later); the panel's RESET puts
     /// the eight back (TAB_KEYS[4]). The column leaves the tab out while a match runs (LOBBY_ONLY): its switches act
     /// from the next match on.
+    /// The rows and words are Godot's. The port has no direct path (NetDirect is not ported: OWNER CHANGE 5 Dec 22:40,
+    /// online matches go to the match server), so nothing reads direct_connect: once the match client is in, DIRECT
+    /// CONNECTION's row and note wait for the owner's word, as the Privacy Notice's DIRECT CONNECTION part does
+    /// (OWNER_2240_SERVER). The hint and the CHAT notes speak of chat and voice, which stay end-to-end.
     /// </summary>
     public static class SettingsOnline
     {
