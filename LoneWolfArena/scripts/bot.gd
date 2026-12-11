@@ -625,14 +625,17 @@ func _set_move_world(dir: Vector3) -> void:
 	move_dir = Vector2(local.x, -local.z)
 
 
+## Something solid within 1.3 m that way at knee height: the map, a wall or another fighter (a
+## teammate too: bots walk round each other, not into them).
 func _blocked(dir: Vector3) -> bool:
 	var d := dir
 	d.y = 0.0
 	if d.length() < 0.1:
 		return false
 	d = d.normalized()
-	var res := trace(global_position + Vector3.UP * 0.6, d, 1.3, LAYER_WORLD | LAYER_SHIELD)
-	return not res.is_empty()
+	var from := global_position + Vector3.UP * 0.6
+	var q := PhysicsRayQueryParameters3D.create(from, from + d * 1.3, LAYER_WORLD | LAYER_SHIELD | LAYER_BODY | LAYER_PUPPET, [get_rid()])
+	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
 ## Sets a detour point about 2.5 m to the side of the way the bot was trying to go (the side

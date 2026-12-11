@@ -1,0 +1,786 @@
+extends Node
+## Bodies never end up inside the map, walls, props or each other (headless is fine):
+##   godot --headless --path . -- --autotest=script:res://tests/collide_check.gd
+## In the TRAINING GROUND, on a stage of its own built beside the map (a wall, a corner, a doorway,
+## stairs, a crate and a barrel, a low shelf, a thin wall, a slope, another fighter, a thin corner):
+## - at each spot the player goes stand -> prone -> stand and stand -> crouch -> stand (the HUD's
+##   buttons), jumps into what is there, and slides along it (the stick at an angle into it)
+##   standing, crouched and prone (stairs and slope: up and down them): after every physics tick its
+##   movement capsule (and lying, its pads) overlaps nothing by PEN_MAX or more, its feet stay on
+##   the near side of what it pressed against (no pass-through), the drawn body never jumps more
+##   than POP_MAX in a tick without the stick, and a stance with no room is refused with nothing
+##   moved (lying down in a tight corner: then it lies down a step out of it; lying under the low
+##   shelf, standing up, crouching and JUMP are refused, NO ROOM, until it crawls out); also on top of
+##   another fighter, and a fighter knocked down against a wall and in a tight corner, a thick one
+##   and a thin one, lying every way (no room there: it falls out to where it fits, never through
+##   a wall, then lies still);
+## - the player walks into the training dummy, a bot and the other phone's fighter (a RemoteFighter
+##   put where its states say), standing, crouched and prone, head on and off centre, and into the
+##   dummy lying prone: no overlap after any tick, never through (head on it stops on its side);
+##   bots walk into each other head on, off centre, four into one spot, one crawling: the same;
+## - the other phone's fighter's states come into the standing player and stop inside it: the
+##   player is eased out (at most Fighter.SOFT_PUSH a tick: a light push, no jerk) to no overlap,
+##   on its own side;
+## - TRAINING SQUAD's bots playing on their own (4 v 4, everyone invulnerable) for SQUAD_S: no
+##   living fighter overlaps the map, a wall or another by PEN_MAX after any tick.
+## Prints "COLLIDE CHECK DONE bad=N" and exits with N.
+
+const STAND := Fighter.Stance.STAND
+const CROUCH := Fighter.Stance.CROUCH
+const PRONE := Fighter.Stance.PRONE
+const PEN_MAX := 0.01            # m: the deepest overlap allowed (contacts rest within a millimetre)
+const POP_MAX := 0.05            # m a tick the drawn body may move without the stick (a nudge eases over)
+const SQUAD_S := 20.0
+const SOLID := Fighter.MASK_ROOM | Fighter.LAYER_BODY | Fighter.LAYER_PUPPET
+## The stage: beside the map (whose floor ends long before), on a floor of its own.
+const O := Vector3(150.0, 0.0, 150.0)
+## Each spot: where the player stands (feet, from O) facing `yaw`; `face`/`n`/`half`: the near face
+## of what it presses against (a point on it from O, its outward normal, how far it reaches to either
+## side of that point; no normal: nothing to press through); `moves`: [stick, ticks] each, run from
+## the spot standing, crouched and prone (the stick is camera-relative: y up = ahead); `tight`: no
+## room for the lying body within Fighter.NUDGE_MAX (lying down is refused there: it lies down a
+## step out).
+const SPOTS := [
+	{"name": "wall", "at": Vector3(0.0, 0.0, -1.63), "yaw": 0.0, "face": Vector3(0, 0, -2), "n": Vector3(0, 0, 1), "half": 6.0,
+		"moves": [[Vector2(0.7, 0.7), 45], [Vector2(-0.7, 0.7), 45]]},
+	{"name": "wall at the back", "at": Vector3(-1.5, 0.0, -1.63), "yaw": PI, "face": Vector3(0, 0, -2), "n": Vector3(0, 0, 1), "half": 6.0,
+		"moves": [[Vector2(0.7, -0.7), 45]]},
+	{"name": "wall at the right", "at": Vector3(1.5, 0.0, -1.63), "yaw": PI / 2.0, "face": Vector3(0, 0, -2), "n": Vector3(0, 0, 1), "half": 6.0,
+		"moves": [[Vector2(0.7, 0.7), 45]]},
+	{"name": "corner", "at": Vector3(7.87, 0.0, -1.63), "yaw": PI / 4.0, "face": Vector3(7.5, 0, -2), "n": Vector3(0.7071, 0, 0.7071), "half": 0.5,
+		"moves": [[Vector2(0.0, 1.0), 45], [Vector2(0.7, 0.7), 45], [Vector2(-0.7, 0.7), 45]], "tight": true},
+	{"name": "doorway, through it", "at": Vector3(20.0, 0.0, -1.5), "yaw": 0.0, "face": Vector3(), "n": Vector3(),
+		"moves": [[Vector2(0.0, 1.0), 60], [Vector2(0.0, -1.0), 60]]},
+	{"name": "doorway, across it", "at": Vector3(20.0, 0.0, -2.15), "yaw": PI / 2.0, "face": Vector3(), "n": Vector3(),
+		"moves": [[Vector2(0.0, 1.0), 40], [Vector2(0.0, -1.0), 40]]},
+	{"name": "stairs, facing up", "at": Vector3(30.0, 0.45, -2.225), "yaw": 0.0, "face": Vector3(), "n": Vector3(),
+		"moves": [[Vector2(0.0, 1.0), 70], [Vector2(0.0, -1.0), 70]]},
+	{"name": "stairs, across", "at": Vector3(30.0, 0.45, -2.225), "yaw": PI / 2.0, "face": Vector3(), "n": Vector3(),
+		"moves": [[Vector2(0.7, 0.7), 45], [Vector2(-0.7, -0.7), 45]]},
+	{"name": "crate", "at": Vector3(40.0, 0.0, -1.63), "yaw": 0.0, "face": Vector3(40, 0, -2), "n": Vector3(0, 0, 1), "half": 0.5,
+		"moves": [[Vector2(0.7, 0.7), 45], [Vector2(-0.7, 0.7), 45]]},
+	{"name": "barrel", "at": Vector3(43.17, 0.0, -2.4), "yaw": PI / 2.0, "face": Vector3(), "n": Vector3(),
+		"moves": [[Vector2(0.5, 0.85), 45], [Vector2(-0.5, 0.85), 45]]},
+	{"name": "shelf edge", "at": Vector3(50.0, 0.0, -1.63), "yaw": 0.0, "face": Vector3(50, 0, -3), "n": Vector3(0, 0, 1), "half": 2.0,
+		"moves": [[Vector2(0.0, 1.0), 60], [Vector2(0.7, 0.7), 45]]},
+	{"name": "thin wall", "at": Vector3(60.0, 0.0, -1.63), "yaw": 0.0, "face": Vector3(60, 0, -2), "n": Vector3(0, 0, 1), "half": 4.0,
+		"moves": [[Vector2(0.7, 0.7), 45], [Vector2(0.0, 1.0), 30]]},
+	{"name": "slope, facing up", "at": Vector3(70.0, 0.85, -3.9), "yaw": 0.0, "face": Vector3(), "n": Vector3(),
+		"moves": [[Vector2(0.0, 1.0), 60], [Vector2(0.0, -1.0), 60]]},
+	{"name": "slope, across", "at": Vector3(70.0, 0.85, -3.9), "yaw": PI / 2.0, "face": Vector3(), "n": Vector3(),
+		"moves": [[Vector2(0.7, 0.7), 45], [Vector2(-0.7, -0.7), 45]]},
+	{"name": "another fighter", "at": Vector3(80.0, 0.0, -1.27), "yaw": 0.0, "face": Vector3(), "n": Vector3(),
+		"moves": [[Vector2(0.0, 1.0), 45], [Vector2(0.7, 0.7), 45]]},
+]
+const FIGHTER_SPOT := Vector3(80.0, 0.0, -2.0)       # the still bot the "another fighter" spot is beside
+
+var bad := 0
+var at: Node
+var arena: Node
+var p: Player
+var dummy: Bot
+var stage: Node3D
+var still_bot: Bot
+var _case := ""
+var _pen := 0.0
+var _pen_what := ""
+var _pop := 0.0
+var _last_drawn := Vector3.INF
+var _crossed := ""
+var _trail := {}                 # fighter -> its last few ticks (shown with an overlap)
+var _only: PackedStringArray     # LW_COLLIDE_ONLY="spots squad": only those parts (all when empty)
+
+
+## A bot without its AI (its movement as any bot's): walks straight at `goal`; none: stands still.
+class Walker extends Bot:
+	var goal := Vector3.INF
+
+	func _think(_delta: float) -> void:
+		if goal == Vector3.INF:
+			move_dir = Vector2.ZERO
+			return
+		var to := goal - global_position
+		to.y = 0.0
+		if to.length() < 0.15:
+			move_dir = Vector2.ZERO
+			return
+		aim_yaw = atan2(-to.x, -to.z)
+		move_dir = Vector2(0, 1)
+
+
+func run(autotest: Node) -> int:
+	at = autotest
+	Game.practice = true
+	Game.goto_arena()
+	await at.wait(0.6)
+	arena = get_tree().current_scene
+	var guard := 0.0
+	while int(arena.get("phase")) != 1 and guard < 40.0:
+		if int(arena.get("phase")) == 0 and float(arena.get("prep_left")) > 0.6:
+			arena.set("prep_left", 0.5)
+		await at.wait(0.1)
+		guard += 0.1
+	p = arena.get("player")
+	dummy = arena.get("bot")
+	_expect(p != null and dummy != null and int(arena.get("phase")) == 1, "the TRAINING GROUND reached FIGHT")
+	if p == null or dummy == null or int(arena.get("phase")) != 1:
+		return _done()
+	p.invulnerable = true
+	dummy.invulnerable = true
+	_expect(dummy.frozen, "the training dummy stands still (frozen)")
+	_only = OS.get_environment("LW_COLLIDE_ONLY").split(" ", false)
+	_build_stage()
+	still_bot = _walker("STILL BOT", FIGHTER_SPOT, PI)
+	await _tick(5)
+	if _part("spots"):
+		for spot: Dictionary in SPOTS:
+			await _spot(spot)
+	if _part("shelf"):
+		await _shelf()
+	if _part("top"):
+		await _on_top()
+	if _part("knock"):
+		await _knocked_at_wall()
+		await _knocked_in_corners()
+	still_bot.queue_free()
+	await _tick(3)
+	if _part("bodies"):
+		await _walk_into_bodies()
+	if _part("bots"):
+		await _bots_into_each_other()
+	if _part("puppet"):
+		await _puppet_comes_in()
+	if _part("squad"):
+		await _squad()
+	return _done()
+
+
+func _part(nm: String) -> bool:
+	return _only.is_empty() or nm in _only
+
+
+func _done() -> int:
+	at.log_line("COLLIDE CHECK DONE bad=%d" % bad)
+	return bad
+
+
+func _expect(ok: bool, what: String) -> void:
+	if not ok:
+		bad += 1
+	at.log_line(("ok   " if ok else "FAIL ") + what)
+
+
+func _tick(n := 1) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+# ---------------------------------------------------------------- the stage
+
+func _build_stage() -> void:
+	stage = Node3D.new()
+	stage.name = "CollideStage"
+	arena.add_child(stage)
+	_box(Vector3(40, -0.5, 0), Vector3(110, 1, 40))                      # its floor
+	# wall (face z = -2)
+	_box(Vector3(0, 1.5, -2.25), Vector3(12, 3, 0.5))
+	# corner (faces z = -2 and x = 7.5)
+	_box(Vector3(10.5, 1.5, -2.25), Vector3(6, 3, 0.5))
+	_box(Vector3(7.25, 1.5, 0.5), Vector3(0.5, 3, 5))
+	# doorway: 1 m wide, 2.1 m high, in a 0.3 m wall (faces z = -2 and -2.3)
+	_box(Vector3(16.75, 1.5, -2.15), Vector3(5.5, 3, 0.3))
+	_box(Vector3(23.25, 1.5, -2.15), Vector3(5.5, 3, 0.3))
+	_box(Vector3(20, 2.55, -2.15), Vector3(1.0, 0.9, 0.3))
+	# stairs: 8 steps of 0.1 m up 0.35 m each toward -z from z = -1, then a landing at 0.8 m
+	for k in range(1, 9):
+		_box(Vector3(30, 0.05 * k, -1.0 - 0.35 * (k - 0.5)), Vector3(3, 0.1 * k, 0.35))
+	_box(Vector3(30, 0.4, -5.3), Vector3(3, 0.8, 3))
+	# a crate (face z = -2) and a barrel
+	_box(Vector3(40, 0.5, -2.5), Vector3(1, 1, 1))
+	_barrel(Vector3(42.5, 0.5, -2.4), 0.3, 1.0)
+	# a low shelf off a wall: 0.9-1.0 m up, 0.8 m deep (room to lie under it, not to crouch)
+	_box(Vector3(50, 1.5, -3.25), Vector3(5, 3, 0.5))
+	_box(Vector3(50, 0.95, -2.6), Vector3(2, 0.1, 0.8))
+	# a thin wall: 0.2 m
+	_box(Vector3(60, 1.5, -2.1), Vector3(8, 3, 0.2))
+	# a 15 degree slope rising toward -z from z = -1 (0.777 m up at z = -3.9)
+	var a := deg_to_rad(15.0)
+	_box(Vector3(70, 0.777 - 0.2 * cos(a), -3.9 - 0.2 * sin(a)), Vector3(3, 0.4, 6.4), Vector3(a, 0, 0))
+	# a thin corner, a container's (walls 0.2 m; faces z = -2 and x = 86)
+	_box(Vector3(89, 1.5, -2.1), Vector3(6, 3, 0.2))
+	_box(Vector3(85.9, 1.5, 0.8), Vector3(0.2, 3, 6))
+
+
+func _box(center: Vector3, size: Vector3, rot := Vector3.ZERO) -> void:
+	var shape := BoxShape3D.new()
+	shape.size = size
+	_solid(shape, Transform3D(Basis.from_euler(rot), O + center))
+
+
+func _barrel(center: Vector3, r: float, h: float) -> void:
+	var shape := CylinderShape3D.new()
+	shape.radius = r
+	shape.height = h
+	_solid(shape, Transform3D(Basis.IDENTITY, O + center))
+
+
+func _solid(shape: Shape3D, xf: Transform3D) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = Fighter.LAYER_WORLD
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	body.add_child(cs)
+	stage.add_child(body)
+	body.global_transform = xf
+
+
+func _walker(nm: String, local: Vector3, yaw := 0.0) -> Walker:
+	var w := Walker.new()
+	w.name = nm.replace(" ", "")
+	w.display_name = nm
+	arena.add_child(w)
+	w.global_position = O + local
+	w.setup_fighter("default", Weapons.DEFAULT_PICK)
+	w.invulnerable = true
+	w.aim_yaw = yaw
+	w.rotation.y = yaw
+	return w
+
+
+func _puppet(nm: String, local: Vector3) -> RemoteFighter:
+	var r := RemoteFighter.new()
+	r.name = nm.replace(" ", "")
+	r.display_name = nm
+	arena.add_child(r)
+	r.global_position = O + local
+	r.setup_fighter("default", Weapons.DEFAULT_PICK)
+	r.invulnerable = true
+	return r
+
+
+## The other phone's state for puppet r: standing at `pos` (world) facing `yaw` in stance `st`.
+func _feed(r: RemoteFighter, pos: Vector3, yaw: float, st := 0) -> void:
+	r.apply_state(PackedFloat32Array([pos.x, pos.y, pos.z, yaw, 0.0, float(st), 8.0, 0.0, 200.0, 1.0]), Time.get_ticks_msec())
+
+
+# ---------------------------------------------------------------- measuring
+
+## The deepest overlap (m) of f's body (its movement capsule, lying also its pads) with the map, the
+## walls and the other fighters, as the physics server has them (taken at the start of a tick: every
+## body where the last one left it), and what it is in.
+func _overlap(f: Fighter) -> Array:
+	if not f.alive or f.collision_layer == 0 or not f.is_inside_tree():
+		return [0.0, ""]
+	var space := f.get_world_3d().direct_space_state
+	var deepest := 0.0
+	var what := ""
+	var shapes: Array = [f._collider]
+	for pad: CollisionShape3D in f._pads:
+		if not pad.disabled:
+			shapes.append(pad)
+	for cs: CollisionShape3D in shapes:
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = cs.shape
+		q.transform = cs.global_transform
+		q.collision_mask = SOLID
+		q.exclude = [f.get_rid()]
+		q.margin = 0.0
+		var pts := space.collide_shape(q, 32)
+		for i in range(0, pts.size() - 1, 2):
+			var d := (pts[i] as Vector3).distance_to(pts[i + 1])
+			if d > deepest:
+				deepest = d
+				what = "%s's %s" % [f.display_name, cs.name]
+				if d >= PEN_MAX:
+					what += " in " + _names(space, q)
+	return [deepest, what]
+
+
+func _names(space: PhysicsDirectSpaceState3D, q: PhysicsShapeQueryParameters3D) -> String:
+	var out: Array = []
+	for h: Dictionary in space.intersect_shape(q, 8):
+		var c: Object = h.get("collider")
+		var nm := "?"
+		if c is Fighter:
+			nm = (c as Fighter).display_name
+		elif c is ShieldWall:
+			nm = "a wall"
+		elif c is Node:
+			nm = String((c as Node).name)
+			if (c as Node).get_parent() == stage:
+				nm = "the stage at %s" % str(((c as Node3D).global_position - O).snapped(Vector3.ONE * 0.01))
+		out.append(nm)
+	return ", ".join(out)
+
+
+func _begin(tag: String) -> void:
+	_case = tag
+	_pen = 0.0
+	_pen_what = ""
+	_pop = 0.0
+	_last_drawn = Vector3.INF
+	_crossed = ""
+	_trail.clear()
+
+
+## Takes the overlaps of `who` now into the case's worst, and the player's drawn step when `still`.
+func _measure(who: Array, still := false) -> void:
+	var found: Array = []
+	for f: Fighter in who:
+		if not is_instance_valid(f):
+			continue
+		var o := _overlap(f)
+		var trail: Array = _trail.get(f, [])
+		trail.append("%s %s yaw %.2f v %s %s%s" % [str((f.global_position - O).snapped(Vector3.ONE * 0.001)), ["stand", "crouch", "prone"][int(f.stance)],
+			f.prone_yaw if f.prone else f.aim_yaw, str(f.velocity.snapped(Vector3.ONE * 0.01)), "floor" if f.is_on_floor() else "air",
+			" pen %.3f" % float(o[0]) if float(o[0]) > 0.001 else ""])
+		if trail.size() > 6:
+			trail.pop_front()
+		_trail[f] = trail
+		if float(o[0]) >= PEN_MAX and _pen < PEN_MAX and found.is_empty():
+			found = [f, String(o[1])]
+		if float(o[0]) > _pen:
+			_pen = float(o[0])
+			_pen_what = String(o[1])
+	if not found.is_empty():
+		# the first overlap of the case: the ticks before, of it and of every fighter near it
+		var f0: Fighter = found[0]
+		at.log_line("  %s (positions from the stage's corner; the squad's from it too)" % found[1])
+		for f: Fighter in who:
+			if is_instance_valid(f) and f.global_position.distance_to(f0.global_position) < 3.0:
+				at.log_line("    %s:\n      %s" % [f.display_name, "\n      ".join(_trail.get(f, []))])
+	if still and p in who:
+		var d := p.drawn_position()
+		if _last_drawn != Vector3.INF:
+			_pop = maxf(_pop, d.distance_to(_last_drawn))
+		_last_drawn = d
+	else:
+		_last_drawn = Vector3.INF
+
+
+## Runs `ticks` physics ticks: `input` (the HUD's part: the stick, a button) right before each, the
+## overlaps of `who` right after each (still: the stick left alone, the drawn body's step counts;
+## spot: the player's feet stay on its near side, else _crossed says where).
+func _run(ticks: int, who: Array, input := Callable(), still := false, spot := {}) -> void:
+	for i in ticks + 1:
+		await get_tree().physics_frame
+		_measure(who, still)
+		if not spot.is_empty() and _crossed == "" and not _near_side(p, spot):
+			_crossed = ", THROUGH it at tick %d: feet at %s" % [i, str((p.global_position - O).snapped(Vector3.ONE * 0.01))]
+		if input.is_valid() and i < ticks:
+			input.call(i)
+
+
+func _end(extra_ok := true, extra := "") -> void:
+	_expect(_pen < PEN_MAX and extra_ok, "%s: deepest overlap %.4f m%s%s" % [_case, _pen,
+		(" (%s)" % _pen_what) if _pen >= PEN_MAX else "", extra])
+
+
+## Puts f at `pos` (world feet) facing `yaw`, standing, still.
+func _place(f: Fighter, pos: Vector3, yaw: float) -> void:
+	f.move_dir = Vector2.ZERO
+	f.sprinting = false
+	f.want_jump = false
+	if f.stance != STAND:
+		f.set_stance(STAND, true, true)
+	f.global_position = pos
+	f.velocity = Vector3.ZERO
+	f.aim_yaw = yaw
+	f.aim_pitch = 0.0
+	f.rotation.y = yaw
+	f.prone_yaw = yaw
+	f.body_turn = 0.0
+	if f is Player:
+		(f as Player).face_aim()
+
+
+## The player's stick for the next tick (the HUD's joystick: camera-relative, y ahead).
+func _stick(v: Vector2) -> Callable:
+	return func(_i: int) -> void:
+		p.move_dir = v
+
+
+# ---------------------------------------------------------------- the spots
+
+## One spot: stance changes, a jump, and its moves in each stance (see SPOTS).
+func _spot(spot: Dictionary) -> void:
+	var nm := String(spot.name)
+	var pos: Vector3 = O + (spot.at as Vector3)
+	var yaw := float(spot.yaw)
+	_place(p, pos, yaw)
+	await _tick(20)
+	# stand -> prone -> stand, then crouch and up (the HUD's buttons). Where the lying body has no
+	# room (a tight corner: it would need more than Fighter.NUDGE_MAX), lying down is refused with
+	# nothing moved; the player then lies down a step out of it, as a player would.
+	var lay: bool = await _stance_case("%s: prone" % nm, spot, "prone", STAND, PRONE)
+	if not lay:
+		_expect(bool(spot.get("tight", false)), "%s: lying down refused only where the lying body has no room (a tight corner)" % nm)
+		_begin("%s: a step out to lie down" % nm)
+		var out := await _step_out(spot, pos, yaw)
+		_end(out >= 0.0, ", %.2f m out" % out if out >= 0.0 else ", no room within 0.75 m")
+		await _stance_case("%s: prone, a step out" % nm, spot, "prone", STAND, PRONE)
+	for step: Array in [["stand up from prone", "prone", PRONE, STAND], ["crouch", "crouch", STAND, CROUCH],
+			["stand up from the crouch", "crouch", CROUCH, STAND]]:
+		await _stance_case("%s: %s" % [nm, step[0]], spot, step[1], step[2], step[3])
+	# a jump into it (or ahead)
+	_begin("%s: jump" % nm)
+	var into: Vector2 = (spot.moves[0] as Array)[0]
+	var jump := func(i: int) -> void:
+		p.move_dir = into
+		if i == 0:
+			p.do_jump()
+	await _run(70, [p, still_bot], jump, false, spot)
+	_end(_crossed == "", _side_note(p, spot) + _crossed)
+	# its moves, standing, crouched and prone
+	for st: int in [STAND, CROUCH, PRONE]:
+		for mv: Array in spot.moves:
+			_place(p, pos, yaw)
+			await _tick(10)
+			if st != STAND and not _take(st) and st == PRONE:
+				await _step_out(spot, pos, yaw)          # (no room to lie down right there)
+				_take(st)
+			if st != STAND:
+				await _tick(30)
+			_begin("%s: %s, the stick at %s for %d ticks" % [nm, ["standing", "crouched", "prone"][st], str(mv[0]), int(mv[1])])
+			var took := int(p.stance) == st
+			await _run(int(mv[1]), [p, still_bot], _stick(mv[0]), false, spot)
+			p.move_dir = Vector2.ZERO
+			_end(took and _crossed == "", _side_note(p, spot) + _crossed + ("" if took else ", never %s" % ["standing", "crouched", "prone"][st]))
+	p.move_dir = Vector2.ZERO
+
+
+## The player put standing at the nearest point out from `pos` along the spot's face normal (0.15 m
+## steps, at most 0.75 m) where its lying body has room (Fighter.stance_plan): how far out; -1: none.
+func _step_out(spot: Dictionary, pos: Vector3, yaw: float) -> float:
+	var n: Vector3 = spot.get("n", Vector3.ZERO)
+	if n != Vector3.ZERO:
+		for k: float in [0.15, 0.3, 0.45, 0.6, 0.75]:
+			_place(p, pos + n * k, yaw)
+			await _tick(10)
+			if not p.stance_plan(PRONE).is_empty():
+				return k
+	_place(p, pos, yaw)
+	await _tick(10)
+	return -1.0
+
+
+## From stance `from`, presses the HUD's `button` ("prone" or "crouch"), which takes the player to
+## stance `want`, and checks the ticks after: no overlap, no pop of the drawn body; refused (no
+## room), the body has not moved. True when the player took `want`.
+func _stance_case(tag: String, spot: Dictionary, button: String, from: int, want: int) -> bool:
+	_begin(tag)
+	var names := ["standing", "crouched", "prone"]
+	if int(p.stance) != from:
+		_end(false, ", not %s to begin with but %s" % [names[from], names[int(p.stance)]])
+		return false
+	var before := p.global_position
+	await get_tree().physics_frame
+	var given := p.toggle_prone() if button == "prone" else p.toggle_crouch()
+	await _run(40, [p, still_bot], Callable(), true)
+	var ok := _pop <= POP_MAX and _near_side(p, spot)
+	var note := ", drawn step at most %.3f m" % _pop
+	if given:
+		ok = ok and int(p.stance) == want
+		note += ", %s, moved %.2f m" % [names[int(p.stance)], before.distance_to(p.global_position)]
+	else:
+		ok = ok and int(p.stance) == from and before.distance_to(p.global_position) < 0.02
+		note += ", refused (no room): still %s, moved %.3f m" % [names[int(p.stance)], before.distance_to(p.global_position)]
+	_end(ok, note + _side_note(p, spot))
+	return given and int(p.stance) == want
+
+
+## Takes stance st with the HUD's buttons: false when refused (no room).
+func _take(st: int) -> bool:
+	if st == PRONE:
+		return p.toggle_prone()
+	if st == CROUCH:
+		return p.toggle_crouch()
+	return true
+
+
+## The feet stay on the near side of the face the spot presses against (never through it); round
+## its end is not through it.
+func _near_side(f: Fighter, spot: Dictionary) -> bool:
+	var n: Vector3 = spot.get("n", Vector3.ZERO)
+	if n == Vector3.ZERO:
+		return true
+	var rel := f.global_position - (O + (spot.face as Vector3))
+	return rel.dot(n) > 0.0 or absf(rel.dot(n.cross(Vector3.UP).normalized())) > float(spot.half)
+
+
+func _side_note(f: Fighter, spot: Dictionary) -> String:
+	var n: Vector3 = spot.get("n", Vector3.ZERO)
+	if n == Vector3.ZERO:
+		return ""
+	return ", feet %.2f m off the face" % (f.global_position - (O + (spot.face as Vector3))).dot(n)
+
+
+## Under the low shelf: prone fits, crawling under it works, getting up is refused there (no room,
+## nothing moved), and once crawled out the body stands up.
+func _shelf() -> void:
+	var under := {"face": Vector3(50, 0, -3), "n": Vector3(0, 0, 1), "half": 2.0}
+	_place(p, O + Vector3(50, 0, -1.3), 0.0)
+	await _tick(15)
+	_take(PRONE)
+	await _tick(30)
+	_begin("shelf: crawling in under it")
+	await _run(90, [p], _stick(Vector2(0, 1)))
+	p.move_dir = Vector2.ZERO
+	await _tick(5)
+	var depth := p.global_position.z - O.z
+	_end(int(p.stance) == PRONE and depth < -2.3 and _near_side(p, under), ", lying %.2f m in front of the wall at z -3" % (depth + 3.0))
+	for st: int in [STAND, CROUCH]:
+		_begin("shelf: %s under it" % ("standing up" if st == STAND else "crouching"))
+		var before := p.global_position
+		var given := p.toggle_prone() if st == STAND else p.toggle_crouch()
+		await _run(20, [p], Callable(), true)
+		_end(not given and int(p.stance) == PRONE and before.distance_to(p.global_position) < 0.02,
+			", refused: %s, still prone: %s, moved %.3f m" % [str(not given), str(int(p.stance) == PRONE), before.distance_to(p.global_position)])
+	# JUMP lying under it stands up first (Fighter._physics_process): refused the same, and told once
+	_begin("shelf: JUMP under it")
+	var told := [0]
+	var tell := func(_s: int) -> void: told[0] += 1
+	p.stance_refused.connect(tell)
+	var at_jump := p.global_position
+	p.do_jump()
+	await _run(20, [p], Callable(), true)
+	p.stance_refused.disconnect(tell)
+	_end(int(p.stance) == PRONE and at_jump.distance_to(p.global_position) < 0.02 and int(told[0]) == 1 and _pop <= POP_MAX,
+		", still prone: %s, moved %.3f m, NO ROOM told %d time(s)" % [str(int(p.stance) == PRONE), at_jump.distance_to(p.global_position), int(told[0])])
+	_begin("shelf: crawling out and standing up")
+	await _run(80, [p], _stick(Vector2(0, -1)))
+	p.move_dir = Vector2.ZERO
+	var given_up := p.toggle_prone()
+	await _run(30, [p], Callable(), true)
+	_end(given_up and int(p.stance) == STAND and _pop <= POP_MAX, ", stood up: %s, drawn step at most %.3f m" % [str(given_up), _pop])
+
+
+## On top of another fighter (landed on its head): prone, then up again.
+func _on_top() -> void:
+	still_bot.global_position = O + FIGHTER_SPOT
+	_place(p, O + FIGHTER_SPOT + Vector3(0.05, 1.85, 0.0), 0.0)
+	_begin("on top of another fighter: landing on its head")
+	await _run(30, [p, still_bot])
+	_end()
+	for step: Array in [["prone", PRONE], ["stand up", STAND]]:
+		_begin("on top of another fighter: %s" % step[0])
+		p.toggle_prone()
+		await _run(60, [p, still_bot])
+		_end(true, ", %s at %s" % [["standing", "crouched", "prone"][int(p.stance)], str((p.global_position - O).snapped(Vector3.ONE * 0.01))])
+	_place(p, O + Vector3(84, 0, 0), 0.0)
+	await _tick(5)
+
+
+## A fighter knocked down against a wall lies where it fits (forced prone), and stays clear.
+func _knocked_at_wall() -> void:
+	var w := _walker("KNOCKED BOT", Vector3(-1.5, 0.0, -1.63), 0.0)
+	w.team = 0
+	await _tick(10)
+	_begin("knocked down facing a wall")
+	w.knock(null)
+	await _run(60, [w])
+	_end(w.knocked and int(w.stance) == PRONE and w.global_position.z - O.z > -2.0, ", knocked prone: %s, feet %.2f m off the wall" % [
+		str(w.knocked and int(w.stance) == PRONE), w.global_position.z - O.z + 2.0])
+	w.queue_free()
+	await _tick(3)
+
+
+## Knocked down in a tight corner, the corner's and a thin one (a container's), lying every way:
+## the lying body has no room within Fighter.NUDGE_MAX there, so it falls out to where it fits (at
+## most the last of Fighter.FORCE_REACH, along a clear way): never inside, never through a wall,
+## then it lies still.
+func _knocked_in_corners() -> void:
+	for corner: Array in [["corner", Vector3(7.5, 0.0, -2.0)], ["thin corner", Vector3(86.0, 0.0, -2.0)]]:
+		var c: Vector3 = corner[1]
+		var spot := c + Vector3(0.37, 0.0, 0.37)
+		for k in 8:
+			var yaw := wrapf(PI / 4.0 + k * PI / 4.0, -PI, PI)
+			var w := _walker("KNOCKED BOT", spot, yaw)
+			w.team = 0
+			await _tick(10)
+			_begin("knocked down in the %s, facing %.2f" % [corner[0], yaw])
+			w.knock(null)
+			var lay := w.global_position
+			var fell := Vector2(lay.x - O.x - spot.x, lay.z - O.z - spot.z).length()
+			var seen := [0.0, ""]          # how far it moved after its fall; where it went through
+			var watch := func(i: int) -> void:
+				seen[0] = maxf(float(seen[0]), w.global_position.distance_to(lay))
+				if String(seen[1]) == "" and (w.global_position.x - O.x <= c.x or w.global_position.z - O.z <= c.z):
+					seen[1] = ", THROUGH a wall at tick %d" % i
+			await _run(45, [w], watch)
+			var down := w.knocked and int(w.stance) == PRONE
+			_end(down and fell <= float(Fighter.FORCE_REACH.back()) + 0.01 and float(seen[0]) < 0.01 and String(seen[1]) == "",
+				", knocked prone: %s, fell %.2f m, then moved %.3f m%s" % [str(down), fell, float(seen[0]), String(seen[1])])
+			w.queue_free()
+			await _tick(2)
+
+
+# ---------------------------------------------------------------- bodies
+
+## The player walks into the training dummy, a bot and the other phone's fighter: standing,
+## crouched and prone, head on and off centre; and into the dummy lying prone.
+func _walk_into_bodies() -> void:
+	var bot := _walker("BOT", Vector3(10, 0, 8))
+	var pup := _puppet("PUPPET", Vector3(20, 0, 8))
+	_place(dummy, O + Vector3(0, 0, 8), 0.0)
+	await _tick(10)
+	var hold_puppet := func(i: int) -> void:
+		if i % 3 == 0:
+			_feed(pup, O + Vector3(20, 0, 8), 0.0)
+	for i in 20:
+		await get_tree().physics_frame
+		hold_puppet.call(i)
+	await at.wait(0.3)
+	for t: Array in [[dummy, "the training dummy"], [bot, "a bot"], [pup, "the other phone's fighter"]]:
+		var target: Fighter = t[0]
+		var c := Vector3(target.global_position.x, O.y, target.global_position.z)
+		for st: int in [STAND, CROUCH, PRONE]:
+			for off: float in [0.0, 0.3]:
+				_place(p, c + Vector3(off, 0, 2.6), 0.0)
+				await _tick(8)
+				if st != STAND:
+					_take(st)
+					await _tick(30)
+				_begin("the player %s into %s%s" % [["walking", "walking crouched", "crawling"][st], t[1], ", off centre" if off > 0.0 else ", head on"])
+				var closest := INF
+				var tz := target.global_position.z
+				var drive := func(i: int) -> void:
+					p.move_dir = Vector2(0, 1)
+					if target == pup:
+						hold_puppet.call(i)
+				for i in (150 if st == PRONE else 90):
+					await get_tree().physics_frame
+					_measure([p, target])
+					drive.call(i)
+					closest = minf(closest, p.global_position.z - tz)
+				await get_tree().physics_frame
+				_measure([p, target])
+				p.move_dir = Vector2.ZERO
+				# head on it never gets past the other's middle (off centre it may slide round it)
+				_end(off > 0.0 or closest > 0.3, ", closest %.2f m along the way" % closest)
+	# the dummy lying prone: the player walks into its pads
+	dummy.set_stance(PRONE, true, true)
+	await _tick(10)
+	for off: float in [0.0, 0.6, -0.6]:
+		_place(p, O + Vector3(off, 0, 10.2), 0.0)
+		await _tick(8)
+		_begin("the player walking into the dummy lying prone, %.1f m to the side" % off)
+		await _run(90, [p, dummy], _stick(Vector2(0, 1)))
+		p.move_dir = Vector2.ZERO
+		_end()
+	dummy.set_stance(STAND, true, true)
+	bot.queue_free()
+	pup.queue_free()
+	await _tick(3)
+
+
+## Bots walking into each other: head on, off centre, four into one spot, one crawling.
+func _bots_into_each_other() -> void:
+	_place(p, O + Vector3(-10, 0, 12), 0.0)
+	_place(dummy, O + Vector3(-8, 0, 14), 0.0)
+	for off: float in [0.0, 0.3]:
+		var a := _walker("BOT A", Vector3(30, 0, 8))
+		var b := _walker("BOT B", Vector3(35, 0, 8 + off))
+		await _tick(10)
+		a.goal = O + Vector3(36, 0, 8)
+		b.goal = O + Vector3(29, 0, 8 + off)
+		_begin("two bots walking into each other%s" % (", off centre" if off > 0.0 else ", head on"))
+		var swapped := false
+		for i in 150:
+			await get_tree().physics_frame
+			_measure([a, b])
+			if off == 0.0 and a.global_position.x > b.global_position.x:
+				swapped = true
+		_end(not swapped, ", passed through each other: %s" % str(swapped))
+		a.queue_free()
+		b.queue_free()
+		await _tick(3)
+	var pile: Array = []
+	for k in 4:
+		var dir := Vector3(0, 0, 1).rotated(Vector3.UP, k * PI / 2.0)
+		var w := _walker("BOT %d" % k, Vector3(30, 0, 8) + dir * 3.0)
+		pile.append(w)
+	await _tick(10)
+	for w: Walker in pile:
+		w.goal = O + Vector3(30, 0, 8)
+	_begin("four bots walking into one spot")
+	await _run(150, pile)
+	_end()
+	for w: Walker in pile:
+		w.queue_free()
+	await _tick(3)
+	var crawler := _walker("CRAWLING BOT", Vector3(30, 0, 8))
+	var stander := _walker("STANDING BOT", Vector3(30, 0, 5.5))
+	await _tick(10)
+	crawler.set_stance(PRONE, true)
+	await _tick(10)
+	crawler.goal = O + Vector3(30, 0, 4)
+	_begin("a bot crawling into a standing one")
+	await _run(150, [crawler, stander])
+	_end(crawler.global_position.z > stander.global_position.z, ", crawler %.2f m from the other" % (crawler.global_position.z - stander.global_position.z))
+	crawler.queue_free()
+	stander.queue_free()
+	await _tick(3)
+
+
+## The other phone's fighter's states come into the standing player and stop inside it (its phone
+## saw this one late): the player is eased out, a little each tick, on its own side.
+func _puppet_comes_in() -> void:
+	var pup := _puppet("PUPPET", Vector3(20, 0, 4))
+	var spot := O + Vector3(20, 0, 8)
+	_place(p, spot, PI)
+	for i in 20:
+		await get_tree().physics_frame
+		if i % 3 == 0:
+			_feed(pup, O + Vector3(20, 0, 4), 0.0)
+	await at.wait(0.3)
+	var z := 4.0
+	var stop_z := 8.0 - 0.55       # centres 0.55 m apart: 0.17 m inside the player
+	var step_max := 0.0
+	var last := p.global_position
+	var after: Array = []
+	_begin("the other phone's fighter coming into the standing player")
+	for i in 150:
+		await get_tree().physics_frame
+		p.move_dir = Vector2.ZERO
+		var o := _overlap(p)
+		if i > 0:
+			step_max = maxf(step_max, p.global_position.distance_to(last))
+		last = p.global_position
+		if z >= stop_z and i > 80:
+			after.append(float(o[0]))
+		if i % 3 == 0:
+			_feed(pup, O + Vector3(20, 0, z), 0.0)
+		z = minf(z + 3.0 / 60.0, stop_z)
+	var end_pen := float(after[-1]) if not after.is_empty() else INF
+	_pen = end_pen
+	_pen_what = "the player in the other phone's fighter at the end"
+	_end(step_max <= Fighter.SOFT_PUSH + 0.002 and p.global_position.z > pup.global_position.z,
+		", pushed at most %.3f m a tick (light: %.2f), player %.2f m past the other" % [step_max, Fighter.SOFT_PUSH,
+		p.global_position.z - pup.global_position.z])
+	pup.queue_free()
+	await _tick(3)
+
+
+## TRAINING SQUAD's bots playing on their own for SQUAD_S: no living fighter overlaps the map, a
+## wall or another.
+func _squad() -> void:
+	Game.practice = false
+	Game.team_match = TeamArena.offline_match(4, "training", 1)
+	Game.goto_arena()
+	await at.wait(1.0)
+	var ta := get_tree().current_scene
+	await at.wait_for_phase(ta, 1, 40.0)
+	_expect(int(ta.get("phase")) == 1, "TRAINING SQUAD reached FIGHT")
+	if int(ta.get("phase")) != 1:
+		return
+	var fs: Array = ta.get("fighters")
+	for f: Fighter in fs:
+		f.invulnerable = true
+	var pl: Player = ta.get("player")
+	if pl != null:
+		pl.frozen = true
+	_begin("TRAINING SQUAD, %d fighters for %.0f s" % [fs.size(), SQUAD_S])
+	await _run(int(SQUAD_S * 60.0), fs)
+	_end()
