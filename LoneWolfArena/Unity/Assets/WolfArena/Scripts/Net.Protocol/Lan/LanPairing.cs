@@ -1,0 +1,147 @@
+// The lan lane, STEP 1: Assets/WolfArena/Scripts/Net.Protocol/Lan/LanPairing.cs, ported from scripts/lan.gd on main
+// b2353d6 (Tools/ported_from/lan.txt), its pairing (lan.gd 308-387: pairing_key, pair_text, room_keys, pair_message,
+// check_pair) and the frame a message goes on the connection in (_frame_to, lan.gd 481). Byte for byte as Godot's, so a
+// Unity phone and a Godot phone pair (Goldens/Lan/lan.json: Godot's keys for each code, Godot's pairing messages and
+// its host's answers to them; LanGoldenTests). The crypto is Core.Crypto's (Godot's Crypto: HMAC-SHA256, RSA PKCS#1
+// v1.5, constant_time_compare), the signatures Cloud's own (_sign, verify_signed).
+// THE C# DIFFERENCES: Godot's Arrays here are List<object> ([message, [aes, mac]], [aes, mac]) and its Dictionaries GDict,
+// as Cloud's port keeps them. A pairing message whose "t" is a number, a bool, an array or a dictionary: Godot's != with
+// "pair" is a script error (the host's _poll_server stops there and never answers it); here it is refused as "bad".
+using System;
+using System.Collections.Generic;
+using WolfArena.Core;
+using WolfArena.Core.Crypto;
+using WolfArena.Core.Rules;
+
+namespace WolfArena.Net.Protocol
+{
+    public sealed partial class Lan
+    {
+        // ---------------------------------------------------------------- pairing (lan.gd 308-387)
+
+        /// The key the pairing code stretches to (the host's nonce and id make it new for each HOST).
+        public static byte[] PairingKey(string pin, string nonce, string hostId)
+        {
+            byte[] k = GStr.Sha256Buffer("lonewolfarena-lan|" + pin + "|" + nonce + "|" + hostId);
+            byte[] salt = GStr.Utf8(nonce);
+            for (long i = 0; i < STRETCH; i++)
+                k = GCrypto.HmacDigest(HashType.Sha256, k, salt);
+            return k;
+        }
+
+        /// What a pairing message signs and tags: who asks whom (with the name and outfit it shows), the wrapped secret
+        /// and the host's nonce.
+        public static string PairText(string guestId, string hostId, string box, string nonce, string who, string bundle) =>
+            "lanpair|" + guestId + "|" + hostId + "|" + box + "|" + nonce + "|" + who + "|" + bundle;
+
+        /// The room's AES-256 and HMAC keys from the guest's secret and the pairing key: [aes, mac].
+        public static List<object> RoomKeys(byte[] secret, byte[] pkey) => new List<object>
+        {
+            GCrypto.HmacDigest(HashType.Sha256, pkey, Joined(secret, "aes")),
+            GCrypto.HmacDigest(HashType.Sha256, pkey, Joined(secret, "mac")),
+        };
+
+        /// secret.duplicate() with the label's UTF-8 appended.
+        static byte[] Joined(byte[] secret, string label)
+        {
+            secret ??= Array.Empty<byte>();
+            byte[] tail = GStr.Utf8(label);
+            var all = new byte[secret.Length + tail.Length];
+            Buffer.BlockCopy(secret, 0, all, 0, secret.Length);
+            Buffer.BlockCopy(tail, 0, all, secret.Length, tail.Length);
+            return all;
+        }
+
+        /// The guest's "pair" message for a listed host and the code typed: [message, [aes, mac]] ([] when the host's key
+        /// does not load).
+        public List<object> PairMessage(GDict h, string pin)
+        {
+            var pub = new CryptoKey();
+            if (pub.LoadFromString(GV.Str(h["pk"]), true) != CryptoKey.OK)
+                return new List<object>();
+            byte[] secret = GCrypto.GenerateRandomBytes(32);
+            byte[] wrapped = GCrypto.Encrypt(pub, secret);
+            if (wrapped.Length == 0)
+                return new List<object>();
+            string box = GStr.Base64(wrapped);
+            string hostId = GV.Str(h["id"]), nonce = GV.Str(h["nonce"]);
+            string name = GV.Str(game.Profile["name"]), bundle = GV.Str(game.Profile["bundle"]);
+            byte[] pkey = PairingKey(pin, nonce, hostId);
+            string text = PairText(Cloud.MyId, hostId, box, nonce, name, bundle);
+            var msg = new GDict
+            {
+                ["lw"] = PROTOCOL, ["t"] = "pair", ["id"] = Cloud.MyId, ["name"] = name, ["bundle"] = bundle,
+                ["pk"] = Cloud.PkPem, ["box"] = box, ["nonce"] = nonce,
+                ["tag"] = GStr.HexEncode(GCrypto.HmacDigest(HashType.Sha256, pkey, GStr.Utf8(text))),
+                ["sig"] = Cloud.Sign(text),
+            };
+            return new List<object> { msg, RoomKeys(secret, pkey) };
+        }
+
+        /// The host's check of a "pair" message: {"ok": true, "who": {id, name, bundle}, "keys": [aes, mac]} or
+        /// {"ok": false, "why": "code" | "busy" | "bad"}. A wrong code counts towards MAX_TRIES.
+        public GDict CheckPair(GDict d)
+        {
+            foreach (string k in PairTexts)
+            {
+                if (!(d.Get(k) is string s) || GStr.Length(s) > 1200)
+                    return Refused("bad");
+            }
+            string id = (string)d["id"];
+            if (!Number(d.Get("lw")) || GV.Int(d["lw"]) != PROTOCOL || !(d.Get("t") is string t) || t != "pair" || id == Cloud.MyId
+                || id != GStr.Left(GStr.Sha256Text((string)d["pk"]), 32))
+                return Refused("bad");
+            if (Role != "host" || Cloud.Room != "" || Cloud.InSession)
+                return Refused("busy");
+            if (game.IsBlocked(id))
+                return Refused("busy");
+            if ((string)d["nonce"] != Nonce)
+                return Refused("code");         // made for an older code
+            byte[] pkey = PairingKey(Code, Nonce, Cloud.MyId);
+            string text = PairText(id, Cloud.MyId, (string)d["box"], Nonce, (string)d["name"], (string)d["bundle"]);
+            byte[] tag = GCrypto.HmacDigest(HashType.Sha256, pkey, GStr.Utf8(text));
+            string theirs = (string)d["tag"];
+            if (GStr.Length(theirs) != 64 || !GCrypto.ConstantTimeCompare(tag, GStr.HexDecode(theirs)))
+            {
+                Tries += 1;
+                if (Tries >= MAX_TRIES)
+                    ShowNewCode();
+                return Refused("code");
+            }
+            if (!Cloud.VerifySigned((string)d["pk"], text, (string)d["sig"]))
+                return Refused("bad");
+            byte[] secret = GCrypto.Decrypt(Cloud.Key, GStr.FromBase64((string)d["box"]));
+            if (secret.Length != 32)
+                return Refused("bad");
+            string who = game.CleanName(GStr.Left((string)d["name"], 64));
+            return new GDict
+            {
+                ["ok"] = true, ["keys"] = RoomKeys(secret, pkey),
+                ["who"] = new GDict
+                {
+                    ["id"] = id, ["name"] = who != "" ? who : "PLAYER",
+                    ["bundle"] = SaveTables.BundleInfoId(GStr.Left((string)d["bundle"], 32)),
+                },
+            };
+        }
+
+        static readonly string[] PairTexts = { "id", "name", "bundle", "pk", "box", "nonce", "tag", "sig" };
+
+        static GDict Refused(string why) => new GDict { ["ok"] = false, ["why"] = why };
+
+        // ---------------------------------------------------------------- frames (lan.gd 481-496)
+
+        /// (_frame_to) A message on a connection as one frame: its JSON's UTF-8 after a 2-byte length.
+        internal void FrameTo(ITcpPeer tcp, GDict d) => tcp.PutData(Frame(GStr.Utf8(GodotJson.Stringify(d))));
+
+        /// A frame: the 2-byte length (big-endian; Godot keeps only its low 16 bits), then the bytes.
+        internal static byte[] Frame(byte[] b)
+        {
+            var f = new byte[2 + b.Length];
+            f[0] = (byte)(b.Length >> 8 & 0xFF);
+            f[1] = (byte)(b.Length & 0xFF);
+            Buffer.BlockCopy(b, 0, f, 2, b.Length);
+            return f;
+        }
+    }
+}
