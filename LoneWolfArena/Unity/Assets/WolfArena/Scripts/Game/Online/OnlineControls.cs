@@ -1,17 +1,23 @@
 // online lane: Assets/WolfArena/Scripts/Game/Online/OnlineControls.cs, assembly WolfArena.Game (namespace WolfArena.Game.Online).
 // The player's controls in an online match until the HUD drives it (the hud lane's HUD binds IPlayerControls, the
-// offline Player's; the online match has no Player: its input is MatchSession.Wish, Godot's units and radians). Made as
-// arena's TempTouchDriver reads the screen (UnityEngine.Input, Active Input Handling "Both": PLAN 2.4), with
-// player.gd's look numbers:
-//   - a finger going down in the left 40 % of the screen is a floating move stick (its base where it went down, its
-//     ring STICK_RING of the screen's height; still under STICK_DEAD of the ring, as hud.gd's dead zone), y forward;
-//   - any other finger, and in the Editor the mouse with its left button held, is a look drag: player.gd's LOOK, the
-//     full look rate LOOK_YAW degrees per screen height of drag at the default general sensitivity (65: x 1.325), the
-//     pitch at LOOK_PITCH of it, kept to the room's PITCH_MIN .. PITCH_MAX;
-//   - in the Editor W A S D move (player.gd _keyboard_fallback), SHIFT sprints (held), SPACE jumps (a press).
-// It writes Wish's stick, look and SPRINT each frame before MatchSession's Update reads them (DefaultExecutionOrder);
-// a new round's reset (MatchSession.RoundReset) turns Wish's look itself, and the drag goes on from there. Allocates
-// nothing per frame.
+// offline Player's; the online match has no Player: its input is MatchSession.Wish, Godot's units and radians). The
+// fingers as the TRAINING GROUND's TempTouchDriver reads them (UnityEngine.Input, Active Input Handling "Both": PLAN
+// 2.4; Godot's places: pixels from the top left, a drag's y down), with its hud.gd numbers and player.gd's look:
+//   - a finger going down in the stick's zone (hud.gd _in_joy_zone with the dynamic joystick: the left 40 % of the
+//     screen below its top 34 %) is the floating move stick (TempTouchDriver.Stick: its base kept in the zone, its ring
+//     HudLayout's default joystick size, still under 0.12 of the ring, the base following a finger past FLOAT_REACH,
+//     and the sprint of run mode MIXED: pushed forward past the ring for 0.12 s locks SPRINT until the push falls under
+//     0.85 or turns off forward: hud.gd _update_movement);
+//   - any other finger is a look stroke (player.gd look_begin, add_look, look_end): its rate follows the finger's
+//     distance from where it went down (LOOK.curve: Player.LookTravel, as player.gd _stroke_rate), at the General
+//     sensitivity setting (sens_general: Player.LookDegPerPx), the pitch at LOOK.pitch of the yaw's rate, kept to
+//     PITCH_MIN .. PITCH_MAX (Player.Look);
+//   - in the Editor the mouse with its left button held is one more finger, W A S D move at a full push over the stick
+//     (player.gd _keyboard_fallback) with SHIFT to sprint, and SPACE jumps (a press).
+// No button on the screen yet (JUMP, FIRE and the rest are the HUD's). It writes Wish's stick, look and SPRINT each
+// frame before MatchSession's Update reads them (DefaultExecutionOrder); a new round's reset (MatchSession.RoundReset)
+// turns Wish's look itself, and a stroke goes on from there. Allocates nothing per frame.
+using System;
 using UnityEngine;
 using WolfArena.Net.Protocol.Match;
 
@@ -21,96 +27,164 @@ namespace WolfArena.Game.Online
     [DefaultExecutionOrder(-100)]
     public sealed class OnlineControls : MonoBehaviour
     {
-        /// The stick's zone: the left part of the screen (hud.gd's joystick zone, 40 % of the width).
-        public const float STICK_ZONE = 0.4f;
-        /// The stick's ring, as a part of the screen's height, and its dead zone in rings (hud.gd STICK_DEAD 0.12).
-        public const float STICK_RING = 0.12f;
-        public const float STICK_DEAD = 0.12f;
-        /// player.gd LOOK: degrees per screen height of drag at sensitivity 0, the gain of the default general
-        /// sensitivity (1 + 65 / 100 x 0.5), and the pitch's share of the yaw's rate.
-        public const double LOOK_YAW = 136.0;
-        public const double LOOK_GAIN = 1.325;
-        public const double LOOK_PITCH = 0.72;
+        const int MouseFinger = int.MinValue;
 
         /// The match this drives (TeamArenaNetEntry sets it).
         public MatchSession Session;
 
-        int stickFinger = -1, lookFinger = -1;
-        Vector2 stickBase, stickAt, lookAt;
-        bool mouseLook;
+        TempTouchDriver.Stick stick;
+        int stickFinger;
+        bool lookHeld;
+        int lookFinger;
+        Vector2 stroke;                 // player.gd _stroke: the look finger from where it went down (screen heights)
         Vector2 lastMouse;
+
+        /// The move stick's state (for the tests).
+        public TempTouchDriver.Stick MoveStick => stick;
+
+        /// A look stroke is down (for the tests).
+        public bool LookHeld => lookHeld;
 
         void Update()
         {
             if (Session == null)
                 return;
-            float height = Mathf.Max(Screen.height, 1);
-            float ring = STICK_RING * height;
-            Vector2 look = Vector2.zero;
+            var vs = new Vector2(Screen.width, Screen.height);
+            Rect safe = Screen.safeArea;
+            var inset = new Vector2(safe.xMin, Mathf.Max(vs.x - safe.xMax, 0f));
             for (int i = 0; i < Input.touchCount; i++)
             {
                 Touch t = Input.GetTouch(i);
-                if (t.phase == TouchPhase.Began)
-                {
-                    if (stickFinger < 0 && t.position.x < STICK_ZONE * Screen.width)
-                    {
-                        stickFinger = t.fingerId;
-                        stickBase = stickAt = t.position;
-                    }
-                    else if (lookFinger < 0)
-                    {
-                        lookFinger = t.fingerId;
-                        lookAt = t.position;
-                    }
-                }
-                else if (t.fingerId == stickFinger)
-                {
-                    stickAt = t.position;
-                    if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled)
-                        stickFinger = -1;
-                }
-                else if (t.fingerId == lookFinger)
-                {
-                    look += t.position - lookAt;
-                    lookAt = t.position;
-                    if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled)
-                        lookFinger = -1;
-                }
+                Finger(t.fingerId, t.phase, new Vector2(t.position.x, vs.y - t.position.y),
+                    new Vector2(t.deltaPosition.x, -t.deltaPosition.y), vs, inset);
             }
-            Vector2 move = stickFinger >= 0 ? (stickAt - stickBase) / ring : Vector2.zero;
-            if (move.magnitude < STICK_DEAD)
-                move = Vector2.zero;
-            bool sprint = false;
             if (Application.isEditor)
+                EditorMouse(vs, inset);
+            Step(Time.deltaTime);
+            if (Application.isEditor)
+                Keyboard();
+        }
+
+        /// <summary>
+        /// One finger's event (Godot's places: `pos` pixels from the top left, `rel` the drag since the last event with
+        /// y down) on a screen `vs` with the safe area's left and right insets `inset`: hud.gd _on_down's stick zone,
+        /// else a look stroke; the stick's drag or the stroke's look; its end.
+        /// </summary>
+        public void Finger(int id, TouchPhase phase, Vector2 pos, Vector2 rel, Vector2 vs, Vector2 inset)
+        {
+            if (Session == null)
+                return;
+            switch (phase)
             {
-                if (Input.GetKey(KeyCode.W)) move.y += 1f;
-                if (Input.GetKey(KeyCode.S)) move.y -= 1f;
-                if (Input.GetKey(KeyCode.D)) move.x += 1f;
-                if (Input.GetKey(KeyCode.A)) move.x -= 1f;
-                sprint = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
-                if (Input.GetKeyDown(KeyCode.Space))
-                    Session.Press(MatchButtons.Jump);
-                var mouse = (Vector2)Input.mousePosition;
-                if (Input.GetMouseButtonDown(0))
-                    mouseLook = true;
-                else if (!Input.GetMouseButton(0))
-                    mouseLook = false;
-                else if (mouseLook)
-                    look += mouse - lastMouse;
-                lastMouse = mouse;
+                case TouchPhase.Began:
+                    if (!stick.Held && TempTouchDriver.InJoyZone(pos, vs))
+                    {
+                        stickFinger = id;
+                        stick.Start(pos, vs, TempTouchDriver.StickRadius(vs, inset));
+                    }
+                    else if (!lookHeld)
+                    {
+                        lookFinger = id;
+                        lookHeld = true;
+                        stroke = Vector2.zero;
+                    }
+                    break;
+                case TouchPhase.Moved:
+                case TouchPhase.Stationary:
+                    if (stick.Held && id == stickFinger)
+                        stick.Drag(pos, TempTouchDriver.StickRadius(vs, inset));
+                    else if (lookHeld && id == lookFinger && rel != Vector2.zero)
+                        Look(rel, vs.y);
+                    break;
+                default:
+                    if (stick.Held && id == stickFinger)
+                        stick.Release();
+                    else if (lookHeld && id == lookFinger)
+                        lookHeld = false;
+                    break;
             }
-            move = Vector2.ClampMagnitude(move, 1f);
+        }
+
+        /// <summary>
+        /// One frame of `delta` seconds of hud.gd _update_movement: the stick's move into Wish's stick, and SPRINT held
+        /// while the sprint lock wants it (set_sprint(true) every such frame, false after).
+        /// </summary>
+        public void Step(float delta)
+        {
+            if (Session == null)
+                return;
+            Vector2 move = stick.Update(delta, true, out bool sprintOn, out _);
             Session.Wish.MoveX = move.x;
             Session.Wish.MoveY = move.y;
-            if (sprint)
+            SetSprint(sprintOn);
+        }
+
+        // player.gd add_look for a look stroke of `rel` pixels (y down) on a view `viewHeight` pixels high: the General
+        // sensitivity's rate, at LOOK.curve's share for the finger's way from where it went down.
+        void Look(Vector2 rel, float viewHeight)
+        {
+            float vh = Mathf.Max(viewHeight, 1f);
+            double degPerPx = Player.LookDegPerPx(vh, Player.Setting("sens_general", Player.SENS_GENERAL_DEFAULT));
+            double rate = StrokeRate(rel / vh);
+            Player.Look(ref Session.Wish.Yaw, ref Session.Wish.Pitch, rel, degPerPx, rate);
+        }
+
+        // player.gd _stroke_rate() of the look stroke: the rate (a share of the full one) of a move (screen heights) that
+        // takes the finger from one distance from where it went down to another, exact for any size of move.
+        double StrokeRate(Vector2 move)
+        {
+            Vector2 from = stroke;
+            Vector2 to = from + move;
+            stroke = to;
+            double d0 = from.magnitude;
+            double d1 = to.magnitude;
+            if (Math.Abs(d1 - d0) < 1e-5)
+                return (Player.LookTravel(d0 + 0.001) - Player.LookTravel(Math.Max(d0 - 0.001, 0.0))) / (0.001 + Math.Min(d0, 0.001));
+            return (Player.LookTravel(d1) - Player.LookTravel(d0)) / (d1 - d0);
+        }
+
+        void SetSprint(bool on)
+        {
+            if (on)
                 Session.Wish.Held |= MatchButtons.Sprint;
             else
                 Session.Wish.Held = (ushort)(Session.Wish.Held & ~MatchButtons.Sprint);
-            // a drag right turns the look right (Godot's yaw about +Y: smaller); a drag up looks up
-            double radPerPx = LOOK_YAW * LOOK_GAIN * MatchProtocol.Deg / height;
-            Session.Wish.Yaw -= look.x * radPerPx;
-            double pitch = Session.Wish.Pitch + look.y * radPerPx * LOOK_PITCH;
-            Session.Wish.Pitch = pitch < MatchProtocol.PitchMin ? MatchProtocol.PitchMin : pitch > MatchProtocol.PitchMax ? MatchProtocol.PitchMax : pitch;
+        }
+
+        // The Editor: the mouse's left button is a finger.
+        void EditorMouse(Vector2 vs, Vector2 inset)
+        {
+            var mouse = new Vector2(Input.mousePosition.x, vs.y - Input.mousePosition.y);
+            if (Input.GetMouseButtonDown(0))
+                Finger(MouseFinger, TouchPhase.Began, mouse, Vector2.zero, vs, inset);
+            else if (Input.GetMouseButton(0))
+                Finger(MouseFinger, TouchPhase.Moved, mouse, mouse - lastMouse, vs, inset);
+            else if (Input.GetMouseButtonUp(0))
+                Finger(MouseFinger, TouchPhase.Ended, mouse, Vector2.zero, vs, inset);
+            lastMouse = mouse;
+        }
+
+        // player.gd _keyboard_fallback (not on a phone): W A S D move at a full push over the stick, SHIFT sprints; SPACE
+        // jumps.
+        void Keyboard()
+        {
+            if (Input.GetKeyDown(KeyCode.Space))
+                Session.Press(MatchButtons.Jump);
+            var k = Vector2.zero;
+            if (Input.GetKey(KeyCode.W))
+                k.y += 1f;
+            if (Input.GetKey(KeyCode.S))
+                k.y -= 1f;
+            if (Input.GetKey(KeyCode.A))
+                k.x -= 1f;
+            if (Input.GetKey(KeyCode.D))
+                k.x += 1f;
+            if (k == Vector2.zero)
+                return;
+            k = k.normalized;
+            Session.Wish.MoveX = k.x;
+            Session.Wish.MoveY = k.y;
+            SetSprint(Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
         }
     }
 }
