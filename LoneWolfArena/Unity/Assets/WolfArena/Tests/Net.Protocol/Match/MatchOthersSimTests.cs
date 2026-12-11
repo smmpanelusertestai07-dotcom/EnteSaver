@@ -187,13 +187,15 @@ namespace WolfArena.Net.Protocol.Tests.Match
             SimRoom room = m.Room;
             SimPhone phone = m.Phone;
             // the view the room hears: the phone's render time when it sampled the INPUT's first tick (to 1/256), and
-            // how far back it is from the tick before the step against how far back the room believes one
-            var firsts = new HashSet<long>(phone.SentFirst);
+            // how far back it is from the tick before the step against how far back the room believes one. Only the
+            // first tick of the INPUT the room took carries a view of its own: the room gives tick i of an INPUT its
+            // view + i, and a seq that led an INPUT the room dropped as early may come again as a later tick of another
+            // (the early rebase gives it again, in INPUTs that may start a seq before)
             double sumLag = 0, sumMeasure = 0;
             for (int i = 0; i < room.ViewOf.Count; i++)
             {
                 long seq = room.ViewSeq[i];
-                if (firsts.Contains(seq) && phone.Sampled.TryGetValue(seq, out MatchInputSample sample) && !double.IsNaN(sample.ViewTick))
+                if (room.ViewLed[i] && phone.Sampled.TryGetValue(seq, out MatchInputSample sample) && !double.IsNaN(sample.ViewTick))
                 {
                     res.HeardChecked++;
                     res.WorstHeard = Math.Max(res.WorstHeard, Math.Abs(room.ViewOf[i] - sample.ViewTick));
@@ -315,13 +317,16 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public void LostSegmentsStopTheDrawingForAMomentWithoutACut()
         {
             // each lost segment holds the line up 220 ms (TCP sends it again): the drawing passes the newest snapshot,
-            // carries the others on to the limit and stops them there, and the burst that follows is no new timeline
+            // carries the others on to the limit and stops them there, and the burst that follows is no new timeline.
+            // How many frames it interpolates hangs on how many segments of the way down the match loses: 82 to 95 %
+            // (89 % on average) over the seeds 500 .. 539 of this match, with this clock and the one before it, so at
+            // least 80 % (90 %, the old mark, held for half of those seeds only)
             Result r = Play("a squad, 2 % of segments lost", 505, 8, 40, 40, 5, 0.02, 30000);
             Always(r);
             Assert.That(r.O.FramesPastLimit, Is.GreaterThan(0));
             Assert.That(r.W.Stopped, Is.GreaterThan(0));
             Assert.That(r.O.Cuts, Is.EqualTo(0));
-            Assert.That(r.W.Interpolated, Is.GreaterThanOrEqualTo(0.9 * r.W.Drawn));
+            Assert.That(r.W.Interpolated, Is.GreaterThanOrEqualTo(0.8 * r.W.Drawn));
             Assert.That(r.W.Flashes, Is.EqualTo(r.FlagsPassed));
         }
 

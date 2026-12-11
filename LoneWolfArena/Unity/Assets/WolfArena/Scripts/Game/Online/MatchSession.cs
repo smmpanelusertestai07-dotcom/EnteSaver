@@ -105,7 +105,8 @@ namespace WolfArena.Game.Online
         /// The match as the phone knows it (null before the first Begin).
         public MatchClient Client => client;
 
-        /// ws:// to 127.0.0.1 allowed (the tests' rooms, STEP 4's local referee). Never set in the game.
+        /// ws:// to 127.0.0.1 allowed (the tests' rooms, the local match stack): OnlineMatch sets it only when the game's
+        /// server is a test server on this machine (LW_SERVER_URL, read in the Editor only); never in a phone's build.
         public bool AllowLocalWs
         {
             get => allowLocalWs;

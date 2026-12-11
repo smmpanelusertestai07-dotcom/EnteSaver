@@ -144,7 +144,8 @@ free disk)
     once in one worktree. A Godot run may touch tracked .import files: restore them
     (git checkout -- <path>), never commit them.
   - Mock servers: each lane's mock listens on its own port, so no lane's test talks to another lane's
-    mock: relay 47821, social 47831 and 47832 (its second mock), server 47841, data 47851.
+    mock: relay 47821, social 47831 and 47832 (its second mock), server 47841, data 47851, online 47850 (the local
+    match stack's wa-api, Goldens/Match/local_match.mjs 47850 0: its match host on a port the system picks).
   - dotnet: through Tools/dotnet_test.sh (telemetry off, one MSBuild node: -maxcpucount:1); a direct
     dotnet call sources the machine's env.sh first and passes -m:1.
 
