@@ -10,7 +10,7 @@
 
 import { World } from './world.js';
 import { Mover, stepMove, setStance, setSprint, doJump, STAND, CROUCH, PRONE } from './motion.js';
-import { NUDGE_MAX, FORCE_REACH, planStance, turnProne, keepApart, keepOut } from './bodies.js';
+import { initBody, fitStance, moveBody } from './bodies.js';
 import * as C from './combat.js';
 import {
   FIGHTER, ROUND, ARENA, TEAM, ROOM, KIT, WEAPON_IDS, SHIELD, PLAYER,
@@ -171,11 +171,7 @@ export class Match {
       f.wasFiring = false;
       f.assist = false;
       f.view = -1;
-      f.m.salt = p.slot * 1999 + 7;               // bodies.js: its own side off a body it is right on top of,
-      f.m.bodyYaw = 0;                            // the way its lying body lies,
-      f.m.pushes = 0;                             // the times the room moved it for room,
-      f.m.nudge = 0;                              // how far a stance change moved it on this tick,
-      f.m.fromX = 0; f.m.fromY = 0; f.m.fromZ = 0; // and where its move on this tick began
+      initBody(f.m, p.slot);                      // (bodies.js: the numbers its body's rules keep)
       this.fighters[p.slot] = f;
       this.solids.push(f.m);
       this.teamSize[p.team]++;
@@ -801,12 +797,7 @@ export class Match {
     // is_firing_recently: the shot's tick and the 11 after it (0.2 s); half a tick of slack so that
     // the clock's rounding never decides the 12th (the phone predicts it from YOUR STATE's ms)
     m.firedRecently = this.time - f.lastShot < C.FIRE_MOVE_S - DT / 2;
-    turnProne(this.world, this.solids, m, DT);
-    const b0 = m.body;
-    m.fromX = b0.x; m.fromY = b0.y; m.fromZ = b0.z;   // (a stand-up for a jump in the step may move it: _fit)
-    const fall = stepMove(this.mover, m, N);
-    keepApart(this.mover, this.solids, m, m.fromX, m.fromY, m.fromZ);
-    keepOut(this.mover, m);
+    const fall = moveBody(this.mover, this.solids, m, N, DT);
     if (fall > 0 && f.alive) C.takeDamage(this, f, fall, C.ZONE.FALL, null, C.CAUSE.FALL);
     // footsteps (heard by those near who cannot see the runner)
     const b = m.body;
@@ -826,28 +817,9 @@ export class Match {
     }
   }
 
-  /**
-   * set_stance's room (motion.js mover.fit): stance s's body must fit among the map, the walls and
-   * the other fighters where it is, or moved a little (at most NUDGE_MAX on a tick, all its stance
-   * changes together), or lying down turned (bodies.js planStance: it is moved there and stops, and
-   * lies that way); false: no room. Forced (a knock) it takes the stance all the same: where it
-   * fits as near as it can (FORCE_REACH: it falls out of a tight corner, along a clear way), else
-   * where it is, lying along its facing.
-   */
+  /** set_stance's room (motion.js mover.fit): stance s's body must fit (bodies.js fitStance). */
   _fit(m, s, force) {
-    const b = m.body, r = N.radii[s], h = N.heights[s];
-    let ok = planStance(this.world, this.solids, m, s, r, h, _room, Math.max(NUDGE_MAX - m.nudge, 0));
-    for (let i = 0; !ok && force && i < FORCE_REACH.length; i++) ok = planStance(this.world, this.solids, m, s, r, h, _room, FORCE_REACH[i]);
-    if (!ok && !force) return false;
-    if (ok && (_room.x !== b.x || _room.z !== b.z)) {
-      m.nudge += Math.hypot(_room.x - b.x, _room.z - b.z);
-      b.place(_room.x, _room.y, _room.z);
-      m.fromX = _room.x; m.fromY = _room.y; m.fromZ = _room.z;
-      b.vx = 0; b.vz = 0;
-      m.pushes++;
-    }
-    m.bodyYaw = _room.yaw;
-    return true;
+    return fitStance(this.world, this.solids, m, s, N.radii[s], N.heights[s], force);
   }
 
   /** The look: every tick, also when the fighter may not move (the camera turns). */
@@ -1018,7 +990,6 @@ export class Match {
 
 const _spawn = { x: 0, y: 0, z: 0, yaw: 0 };
 const _spot = { x: 0, y: 0, z: 0, yaw: 0 };
-const _room = { x: 0, y: 0, z: 0, yaw: 0 };
 
 function copy(to, from) {
   to.x = from.x; to.y = from.y; to.z = from.z;

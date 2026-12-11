@@ -20,12 +20,14 @@
 //               never across a wall
 // A move state here carries, besides motion.js's: bodyYaw (the way the lying body lies), salt (a
 // number of its own: the side it takes off a body it is right on top of) and pushes (a count of the
-// times these moved it). The lying body lies level (fighter.gd's leans with a slope).
+// times these moved it): initBody. The lying body lies level (fighter.gd's leans with a slope).
+// The room and a phone predicting its own fighter run the same three: initBody, fitStance (its
+// mover's fit) and moveBody (the step with these around it).
 //
 // Nothing here allocates on a tick.
 
 import { LAYER_WORLD, LAYER_SHIELD, capsuleBoxContacts } from './world.js';
-import { FLOOR_MAX } from './motion.js';
+import { FLOOR_MAX, stepMove } from './motion.js';
 
 const f32 = Math.fround;
 const MASK = LAYER_WORLD | LAYER_SHIELD;
@@ -48,7 +50,21 @@ const WALL_Y = Math.cos(FLOOR_MAX);
 
 export const PART = 7;                // a part: [ax, ay, az, bx, by, bz, r] (a pad: a = b)
 export const MAX_PARTS = 1 + PRONE_PADS.length;
-const NEAR = 3.2;                     // m: bodies farther apart than this on the floor never touch
+export const NEAR = 3.2;              // m: bodies farther apart than this on the floor never touch
+
+/**
+ * Gives move state m the numbers these keep, for the fighter in slot `slot` (on the room, or on its
+ * own phone predicting it): salt, bodyYaw, pushes, nudge (how far its stance changes moved it on
+ * this tick) and from (where its move on this tick began). m.
+ */
+export function initBody(m, slot) {
+  m.salt = slot * 1999 + 7;
+  m.bodyYaw = 0;
+  m.pushes = 0;
+  m.nudge = 0;
+  m.fromX = 0; m.fromY = 0; m.fromZ = 0;
+  return m;
+}
 
 /** Overlaps found: the way out (unit) and the depth of each. */
 export class Contacts {
@@ -274,6 +290,31 @@ export function planStance(world, solids, m, s, r, h, out, most = NUDGE_MAX) {
 }
 const _noTurn = [0];
 
+/**
+ * set_stance's room (motion.js mover.fit) for move state m among the solids: stance s's body
+ * (radius r, height h) must fit among the map, the walls and the other fighters where it is, or
+ * moved a little (at most NUDGE_MAX on a tick, all its stance changes together: m.nudge), or lying
+ * down turned (planStance: it is moved there and stops, and lies that way); false: no room. Forced
+ * (a knock) it takes the stance all the same: where it fits as near as it can (FORCE_REACH: it
+ * falls out of a tight corner, along a clear way), else where it is, lying along its facing.
+ */
+export function fitStance(world, solids, m, s, r, h, force) {
+  const b = m.body;
+  let ok = planStance(world, solids, m, s, r, h, _room, Math.max(NUDGE_MAX - m.nudge, 0));
+  for (let i = 0; !ok && force && i < FORCE_REACH.length; i++) ok = planStance(world, solids, m, s, r, h, _room, FORCE_REACH[i]);
+  if (!ok && !force) return false;
+  if (ok && (_room.x !== b.x || _room.z !== b.z)) {
+    m.nudge += Math.hypot(_room.x - b.x, _room.z - b.z);
+    b.place(_room.x, _room.y, _room.z);
+    m.fromX = _room.x; m.fromY = _room.y; m.fromZ = _room.z;
+    b.vx = 0; b.vz = 0;
+    m.pushes++;
+  }
+  m.bodyYaw = _room.yaw;
+  return true;
+}
+const _room = { x: 0, y: 0, z: 0, yaw: 0 };
+
 /** Nothing of the map or a wall between feet (x, y, z) and (tx, y, tz), low, in the middle and high on a body `top` tall. */
 export function wayClear(world, x, y, z, tx, tz, top) {
   for (let i = 0; i < 3; i++) {
@@ -461,4 +502,19 @@ export function keepOut(mover, m) {
   const into = -(b.vx * nx + b.vy * ny + b.vz * nz);
   if (into > 0) { b.vx = f32(b.vx + nx * into); b.vy = f32(b.vy + ny * into); b.vz = f32(b.vz + nz * into); }
   return true;
+}
+
+/**
+ * fighter.gd's movement (design MOVEMENT 3) with the body's rules around the engine's step: the
+ * lying body turns (turnProne), the step (motion.js stepMove), then the body is kept out of the
+ * other fighters (keepApart) and the map (keepOut). The room's and a phone's own. stepMove's fall.
+ */
+export function moveBody(mover, solids, m, N, dt) {
+  turnProne(mover.world, solids, m, dt);
+  const b = m.body;
+  m.fromX = b.x; m.fromY = b.y; m.fromZ = b.z;   // (a stand-up for a jump in the step may move it: fitStance)
+  const fall = stepMove(mover, m, N);
+  keepApart(mover, solids, m, m.fromX, m.fromY, m.fromZ);
+  keepOut(mover, m);
+  return fall;
 }
