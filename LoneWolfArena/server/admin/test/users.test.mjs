@@ -467,7 +467,7 @@ describe('DELETE', () => {
   });
 
   test('an open order made before ORDERS_WATCHED_FROM holds nothing: the owner settles it by hand and no check will end it; the page shows it as his; a payment its webhook still brings after the delete is an orphan', async () => {
-    // an account of 2 Dec with its orders as the live database has them: one TranzUPI said FAILURE
+    // an account of 2 Dec with two orders as an older wa-api left them: one TranzUPI said FAILURE
     // for, one nobody paid, both open (next_check 0)
     clock.set(ORDERS_WATCHED_FROM - 8 * DAY);
     const env = adminEnv({ TEST_MODE: 'false' });

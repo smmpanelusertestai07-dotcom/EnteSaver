@@ -431,8 +431,8 @@ test('0009 on a lived database (0001-0008 with data): every row kept, bought_pai
 // them): orders in every state (paid, orphan, pending for a minute, pending since two days, failed
 // an hour ago), and two more as the wa-api before 0012 makes them (its statement names its columns):
 // one unpaid since three days, one made a moment before the deploy; an orphan of a phone that can
-// come back; and one TranzUPI said FAILURE for, made before ORDERS_WATCHED_FROM (as the live
-// database has them: the owner settles those by hand). 0012 copies pay_orders into a new table (the
+// come back; and one TranzUPI said FAILURE for, made before ORDERS_WATCHED_FROM (as an older
+// wa-api left it: the owner settles those by hand). 0012 copies pay_orders into a new table (the
 // state upi_refunded, D13: SQLite cannot change a CHECK in place) and adds columns to withdrawals.
 test('0012 on a lived database: every row kept, the new order columns at their defaults, the old wa-api works on it; the first cron run asks every open order once, never one made before ORDERS_WATCHED_FROM', async () => {
   clock.set(T0);

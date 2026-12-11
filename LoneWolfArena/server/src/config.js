@@ -126,7 +126,9 @@ export const FAILED_CHECKS = Object.freeze([10, 60, 360, 1440, 4320].map((m) => 
 // one: the cron never selects it (src/pay.js DUE_SQL) and the PAY page's poll does not ask (isOpen);
 // it holds no DELETE in the admin panel, and its reason promises no coins (byHand, orderReason).
 // TranzUPI's own webhook still decides it, as it decides a closed order: a payment TranzUPI pushes
-// to us is credited. Nothing in the database is changed for it.
+// to us is credited, also after the owner ADDed its coins by hand (an ADD does not close the order,
+// so the coins would come twice: check its state in the admin panel's ORDERS before and after).
+// Nothing in the database is changed for it.
 export const ORDERS_WATCHED_FROM = Date.UTC(2026, 11, 10, 18, 30); // 11 Dec 2026, 00:00 IST
 // A check TranzUPI did not answer does not count: the order is asked again after MISS_WAIT, twice
 // that after a second miss in a row, and so on up to MISS_WAIT_MAX (an outage delays the checks,

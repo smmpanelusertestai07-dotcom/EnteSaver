@@ -286,9 +286,9 @@ export async function unblock(cx) {
 // running challenge, while no coin order of it is open (openOf: a payment may still come in; 409
 // "orders" {count, until}: until is when the last of them is checked at the most, a time that does
 // not move; the delete can go ahead once that check ends it, answered or not: src/pay.js
-// ORDER_GIVE_UP; one the owner settles by hand holds nothing: OPEN_ORDERS), and while no
-// withdrawal of it is being paid (claimed with
-// withdrawals.js claim: 409 "claimed", answer it first; the delete would reject it while the money
+// ORDER_GIVE_UP; one the owner settles by hand holds nothing: OPEN_ORDERS), and
+// while no withdrawal of it is being paid (claimed with withdrawals.js claim:
+// 409 "claimed", answer it first; the delete would reject it while the money
 // is on its way, and the diamonds could go back to the player's new phone). In one batch: its waiting
 // withdrawals are rejected (the coins back to WINNING, a withdraw_back row each), its remaining coins
 // are written off (a writeoff row), its restore blob is deleted, then the account row. The ledger,

@@ -800,12 +800,12 @@ TABLES (migrations/0001..0013, applied in order; D1 runs each file as one batch)
   admin it was marked REFUNDED BY UPI (0 and '' otherwise); return_credit = 1 for an order that
   became an orphan while the Worker variable CREDIT_ON_RETURN was on (THE CREDIT ON RETURN takes
   only those), 0 otherwise: every orphan at the deploy has 0 and is never credited on return (the
-  owner may have refunded it by UPI already). Every order open at the deploy is due
-  at the cron's next run (asked once each, the oldest first, after the new wa-api's orders due: a
-  payment an older wa-api never credited is credited then, an old unpaid order closed; 5 a run,
-  so N such orders take about N minutes). The wa-api before 0012 works on with it
-  (its statements name their columns), so 0012 is applied before the wa-api that reads it is
-  deployed.
+  owner may have refunded it by UPI already). Every order open at the deploy and made from
+  ORDERS_WATCHED_FROM on (an older one is the owner's: THE ORDER CHECKS) is due at the cron's
+  next run (asked once each, the oldest first, after the new wa-api's orders due: a payment an
+  older wa-api never credited is credited then, an old unpaid order closed; 5 a run, so N such
+  orders take about N minutes). The wa-api before 0012 works on with it (its statements name
+  their columns), so 0012 is applied before the wa-api that reads it is deployed.
   0012 also adds withdrawals.claimed_at (when an admin claimed the request: the panel's CLAIM,
   POST withdrawals/claim; 0: not claimed), claimed_by (that admin; '' until then) and req_op (the
   phone's op; '' when none), each with a default, and the unique index withdrawals_req_op (pid,
@@ -1390,7 +1390,7 @@ CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   MISS_WAIT 5 min (doubling) up to MISS_WAIT_MAX 30 min (no reply) or ODD_WAIT_MAX 6 h (a reply
   without a usable word); ORDER_GIVE_UP 7 days (after an order's last check: then closed without
   an answer); ORDER_SWEEP_N 5; ORDER_SWEEP_MS 20 s; ORDERS_WATCHED_FROM 11 Dec 2026, 00:00 IST
-  (an order made before it is the owner's to settle by hand: no check asks about it);
+  (an unfinished order made before it is the owner's to settle by hand: no check asks about it);
   SWEEP_MISSES 2; PAY_WAIT 5 s; POLL_WAIT 3 s; BUY_WAIT 6 s;
   WITHDRAW_AMOUNTS [100] (cfg.withdraw_amounts); WITHDRAWS_PER_DAY 3; WITHDRAW_MIN_BOUGHT 10
   rupees (cfg.withdraw_min_bought; 0 = off); WITHDRAW_WAIT 72 h; CLAIM_WAIT 24 h; WITHDRAW_SWEEP_N 5;

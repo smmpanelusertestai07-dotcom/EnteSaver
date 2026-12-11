@@ -1,7 +1,7 @@
 // ORDERS THE OWNER SETTLES BY HAND (design/MONEY_AUTO.txt E1 "Owner:", his decision of 11 Dec 2026;
 // src/config.js ORDERS_WATCHED_FROM): an order made before ORDERS_WATCHED_FROM (11 Dec 2026, 00:00
-// IST) that is not finished (pending or failed, not closed: as the live database has those of 3 and
-// 4 Dec, next_check 0 after migration 0012) is the owner's to settle by hand. No automatic check asks
+// IST) that is not finished (pending or failed, not closed, as an older wa-api left it:
+// next_check 0 after migration 0012) is the owner's to settle by hand. No automatic check asks
 // TranzUPI about it, neither the cron nor the PAY page's poll (the fake TranzUPI's gw.asked shows no
 // request about it), and it never holds back the checks of a newer order; its reason promises no
 // coins; TranzUPI's own webhook still decides it. Its account's admin DELETE: admin/test/users.test.mjs.
@@ -22,7 +22,7 @@ after(() => clock.restore());
 
 const HOUR = 60 * MIN;
 const CUT = C.ORDERS_WATCHED_FROM;
-// the players' accounts are made a few days before ORDERS_WATCHED_FROM, as the live ones were
+// the players' accounts are made a few days before ORDERS_WATCHED_FROM
 const EARLY = Date.UTC(2026, 11, 2, 6); // 2 Dec 2026, 11:30 IST
 const FAILED = 'Payment failed. If money left your bank, your bank returns it.';
 const UNCONFIRMED = 'The payment service never confirmed a payment for this QR, so no coins were added.';

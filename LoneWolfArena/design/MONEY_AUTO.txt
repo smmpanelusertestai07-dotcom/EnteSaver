@@ -28,6 +28,8 @@ referee (a seat in its room is one player's vote, and his ticket counts as his e
 check of those fixes the same day: a seated player's vote is waited for until his room reports, and a
 phone's early report no longer keeps the others out of the room): see their "Built:" and "Fix:" lines.
 Questions for the owner from it: R9 ("Owner:" of 11 Dec) and R10 ("Owner:").
+The owner's decision of 11 Dec 2026 makes an exception to WHY: an order made before 11 Dec 2026, 00:00 IST
+that is not finished is his to settle by hand; no automatic check asks TranzUPI about it (E1's "Owner:").
 
 MARKS
   BUG    the code does the wrong thing today: coins never come, land in the wrong place, or stay held
@@ -550,7 +552,9 @@ E1  THE CRON FAILS FOR A DAY                                  BUILT for orders (
             closed failed one, a pending one "The payment service never confirmed a payment for this QR, so
             no coins were added."); it holds no admin DELETE (admin/src/users.js OPEN_ORDERS; GET orders and
             GET user: open false, by_hand true). Its webhook is as it was: a payment TranzUPI pushes is
-            credited (an orphan after a DELETE). Nothing in the database is changed for it.
+            credited (an orphan after a DELETE). Nothing in the database is changed for it. Settling one
+            by hand: an ADD does not close the order (nothing in the panel does), so a SUCCESS its webhook
+            brings later credits it again; check its state in ORDERS before the ADD and after it.
             Test: orders_by_hand.test.mjs; migration.test.mjs "0012"; admin/test/users.test.mjs "an open
             order made before ORDERS_WATCHED_FROM holds nothing".
 

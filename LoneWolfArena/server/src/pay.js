@@ -6,14 +6,15 @@
 // NOTHING WAITS ON A PERSON (design/MONEY_AUTO.txt D1-D17, E1-E3; SERVER.txt BUY COINS):
 // - Three things ask TranzUPI about an order: its webhook (through wa-pay), the PAY page's poll
 //   (GET /v1/buy/<oid>) and the cron (sweepOrders), which asks every OPEN order (pending or failed,
-//   not closed) on its own schedule, the one due first first: config ORDER_CHECKS after it was made,
-//   FAILED_CHECKS after TranzUPI said FAILURE. A check without a usable answer counts for nothing:
-//   the order is asked again after MISS_WAIT, doubling up to MISS_WAIT_MAX (no reply: TranzUPI is
-//   down) or ODD_WAIT_MAX (a reply that says nothing usable about it). An open order ends by an
-//   answered check past its last time (closed: "No payment came"), or, when TranzUPI still gives
-//   no usable answer ORDER_GIVE_UP after that, by the next check (closed: "never confirmed"), so
-//   nothing waits for TranzUPI for good; its webhook still credits a payment confirmed later.
-// - The owner settles by hand an order made before config ORDERS_WATCHED_FROM: only its webhook asks.
+//   not closed, made from config ORDERS_WATCHED_FROM on) on its own schedule, the one due first
+//   first: config ORDER_CHECKS after it was made, FAILED_CHECKS after TranzUPI said FAILURE. A check
+//   without a usable answer counts for nothing: the order is asked again after MISS_WAIT, doubling
+//   up to MISS_WAIT_MAX (no reply: TranzUPI is down) or ODD_WAIT_MAX (a reply that says nothing
+//   usable about it). An open order ends by an answered check past its last time (closed: "No
+//   payment came"), or, when TranzUPI still gives no usable answer ORDER_GIVE_UP after that, by the
+//   next check (closed: "never confirmed"), so nothing waits for TranzUPI for good; its webhook
+//   still credits a payment confirmed later.
+// - The owner settles by hand an unfinished order made before ORDERS_WATCHED_FROM: only its webhook asks.
 // - SUCCESS credits the order whatever it was (pending, failed, closed), once: the coins go to the
 //   account the player uses now (HOME: through RESTORE COINS), or nowhere when that account was
 //   deleted ('orphan': while the Worker variable CREDIT_ON_RETURN is on, credited when the same
@@ -380,9 +381,9 @@ export function creditOnReturn(db, id, op, now, on) {
 // order_id (or orderId) and verify_key (or verifyKey). Its word alone adds nothing: the order must
 // be ours, the verify_key must match, and check-order-status decides. A refused call is logged (a
 // wrong guess about TranzUPI's format shows there); the cron credits the payment all the same. It
-// decides an order the owner settles by hand too (byHand: no automatic check asks about one), as it
-// decides a closed one: a payment TranzUPI pushes to us is credited (the owner's decision of 11 Dec
-// 2026 left the webhook as it was).
+// decides an order the owner settles by hand too (byHand: no automatic check asks about one, so a
+// refused call leaves it to him), as it decides a closed one: a payment TranzUPI pushes to us is
+// authoritative and is credited (ORDERS_WATCHED_FROM stops only the checks wa-api makes by itself).
 export async function webhook(req, env, now) {
   if (req.method !== 'POST') return text(405, 'POST only');
   const type = req.headers.get('content-type') || '';
